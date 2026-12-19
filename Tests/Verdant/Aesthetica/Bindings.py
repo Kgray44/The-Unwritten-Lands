@@ -46,12 +46,12 @@ def check_bound(material, name, wetness, u):
 
 
 def check_wildwood_uv(points, habitat):
-    """Read back the installed 204 UV0. Run after timing, on the exact c28d665d route."""
+    """Read the installed 204 Drumlins UV0 after timing on the 845b1ddb route."""
     # Ground local cm and Wildwood::Habitat potentials from CatchmentSurvey.
     # No assumptions about vertex order or the number of added creek points.
-    expected = {(1200,0,1178):(.24487247,.58546007), (3600,0,940):(.08844355,.11009980),
-                (4800,0,827):(.77184725,.22815277), (5600,0,751):(.54254955,.45745048),
-                (4000,-400,890):(.29364180,.54887170), (5200,400,799):(.61268690,.38731316)}
+    expected = {(1200,0,1108):(.54554910,.42265670), (3600,0,874):(.22177385,.16970621),
+                (4800,0,714):(.87991583,.12008417), (5600,0,618):(.65787940,.34212060),
+                (4000,-400,819):(.46753192,.46542610), (5200,400,692):(.66244800,.33755200)}
     if len(points)!=len(habitat) or len(points)<257*257:
         raise ValueError("Missing Wildwood ground or partial UV0")
     found = set()

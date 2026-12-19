@@ -1,4 +1,4 @@
-"""Dry, unlit Wildwood material inputs from CatchmentSurvey.cpp, not UE.
+"""Dry, unlit Drumlins material inputs from CatchmentSurvey.cpp, not UE.
 
 Sea zero, default swash envelope, no channel fit. Report dry island weights
 outside the channel corridor and a continuously sampled 204 arrival strip.
@@ -16,7 +16,7 @@ from FaciesScale import geology
 from Bindings import check_wildwood_uv
 
 Y = np.array([.2126,.7152,.0722])
-DIGEST = "d68842bf9df0cd87f63c4725d1e69b6102eddbf14bc910595a435bc8ad6aa534"
+DIGEST = "9fe163356af984d7ec360e6346a43298c7ac8ff8b7b2114016182697e7c31b11"
 
 
 def blend(a,b,t):
@@ -102,11 +102,32 @@ def island(grid):
     assert np.all(beach[h<=1.18]==0.) and np.all(beach[exposed==1.]==0.)
 
 
+def off_route(grid,ordinal=5212377):
+    """Stratify by substrate before choosing any pixels. XY targets only."""
+    z,channel,_,rock,_,d,nz,s,_,w,f,_ = grid.transpose(2,0,1)
+    j,i = np.indices(z.shape)
+    radius = np.hypot(i-128,j-128)*4.
+    outer = (z>0.)&(channel>26.)&(radius>112.)
+    rng = np.random.default_rng(ordinal)
+    for label,valid in (
+        ("forest",outer&(w>.86)&(z>8)&(nz>.978)&(d>.39)),
+        ("meadow",outer&(f>.75)&(w<.15)&(z>8)&(nz>.979)),
+        ("shore",outer&(s>.76)&(z>1.84)&(z<2.7)&(nz>.978)),
+        ("face",outer&(rock>.8)&(nz<.66)&(d<.64)&(z>9)),
+        ("scree",outer&(rock>.53)&(d>.72)&(nz>.73)&(nz<.87)),
+        ("bank",(radius>88.)&(z>4.)&(channel>7.)&(channel<=12.)&(nz>.978))):
+        candidates = np.flatnonzero(valid)
+        if not len(candidates):
+            continue
+        row,col = divmod(int(rng.choice(candidates)),257)
+        yield label,4*col-512,4*row-512
+
+
 def track(grid):
     # A two-metre strip sampled every 3.2 cm. At these vertices all rock,
     # channel, sand and apron paths are inactive. Default DetailStrength .88.
     a = grid[127:130,131:143]
-    assert np.all((a[:,:,0]>=7.)&(a[:,:,1]>26.)&(a[:,:,6]>.965)&(a[:,:,8]>.063)&(a[:,:,5]==.5))
+    assert np.all((a[:,:,0]>5.5)&(a[:,:,1]>26.)&(a[:,:,6]>.965)&(a[:,:,8]>.063)&(a[:,:,5]==.5))
     yy,xx = np.mgrid[-1.024:1.024:.032,12.:56.:.032]
     p = np.column_stack((xx.ravel(),yy.ravel(),np.zeros(xx.size)))
     site = field(p,grid)
@@ -129,21 +150,25 @@ def track(grid):
         high = height-.5
         roots,peat,damp,sediment,silt,turf,litter,_ = soil(site,signals)
         near = 1.-u(.012,.066,foot)
-        rise = .88*near*near
+        land = u(4.5,7.,site[:,0])
+        amount = .88*(1.+land*(near-1.))
+        rise = amount*near
         chip = sat(19.*(b-.53*r)+1.56*high)
         grit = blend(silt,packed[:,:3]*(.83+.35*sediment[:,None]),rise*chip)
         mat = sat(roots+rise*(.27*ty-1.60*high-.78*chip))
         light = 1.+rise*(np.clip(.53+5.5*r-1.24*high+2.2*(ao-.91)+.30*tx+.37*ty+.20*w,.32,1.84)-1.)
         litter = blend(litter,packed[:,:3]*[.91,.88,.79],rise*sat(.32+3.2*high-.72*chip))
-        moss = u(.25,.78,damp*(.37+.52*peat)+.37*y+.44*tx-.64*high*.88*near)
+        moss = u(.25,.78,damp*(.37+.52*peat)+.37*y+.44*tx-.64*high*amount)
         duff_layer = blend(litter,[.046,.066,.024],moss)
         color = blend(grit,blend(turf,duff_layer,peat),mat)*light[:,None]
         rough = np.clip(.756+.12*mat*(.31+.46*peat+.23*moss)+.061*z+.059*(1.-light)-.036*damp,.58,.96)
         shade = 1.+.24*x+.17*y+.11*z
         assert np.isfinite(color).all() and color.min()>0 and color.max()<1 and shade.min()>0.
         strong = (woods>.64)&(meadow<.35)
-        light_gap = (woods<.30)&(meadow>.52)
-        for label,gate in (("meadow",light_gap),("woods",strong)):
+        # Drumlins has an open swale rather than meadow on the start line.
+        light_gap = woods<.30
+        assert np.any(light_gap) and np.any(strong)
+        for label,gate in (("swale",light_gap),("woods",strong)):
             rgb = color[gate].mean(0)
             print(span,label,int(gate.sum()),"RGB",rgb,"Y",round(rgb@Y,4),
                   "duff fraction",round(peat[gate].mean(),3),"rough",round(rough[gate].mean(),3))
@@ -161,7 +186,7 @@ def track(grid):
             before = blend(packed[:,:3],amount[:,None]*[.70,.89,.40],.87*old)
             mineral = geology(hard,x,y)@[[1.28,1.025,.81],[.70,.79,.94],[1.19,1.18,1.14]]
             tint = blend([1.18,.94,.72],[.68,.90,.74],.13+.71*u(.18,.86,moist))
-            before *= tint*(1.+.26*(mineral-1.))
+            before *= 1.+land[:,None]*(tint*(1.+.26*(mineral-1.))-1.)
             for label,c in (("Fracture",before),("Catchment",color)):
                 tone = c@Y
                 # Difference first to reject agreement from shared climate.
@@ -169,7 +194,7 @@ def track(grid):
                 delta = np.diff(tone.reshape(xx.shape),axis=1)
                 corr = [np.corrcoef(a.ravel(),b.ravel())[0,1] for a,b in (
                     (delta[:-24,:-32],delta[24:,32:]),(delta[:-32,24:],delta[32:,:-24]))]
-                print(label,"mean meadow/wood Y",round(tone[light_gap].mean(),4),round(tone[strong].mean(),4),
+                print(label,"mean swale/wood Y",round(tone[light_gap].mean(),4),round(tone[strong].mean(),4),
                       "3.2cm abs step p50/95",np.percentile(np.abs(delta),[50,95]),
                       "tile step correlations",np.array(corr))
 
@@ -182,4 +207,5 @@ if __name__=="__main__":
     np.set_printoptions(precision=4,suppress=True)
     check_route(inputs)
     island(inputs)
+    print("off-route substrate targets",list(off_route(inputs)))
     track(inputs)

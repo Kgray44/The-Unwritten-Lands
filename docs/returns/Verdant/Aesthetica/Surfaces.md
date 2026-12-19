@@ -314,7 +314,13 @@ Gorge shot 15 has new leaf coverage in the old crop, raising standard deviation 
 
 `V4ScarpFacesA` staged privately at `520ae2eb` with the verified 8,520-byte parent, Entry config and content-only project. Both recipe imports and source triangle counts passed. Awaiting Core’s direct authoring signal. No editor launch or new binary.
 
-## Wildwood · Catchment
+## Wildwood · Drumlins Catchment
+
+PASS private UE 5.9 authoring `fc2ae9d1`, native `c66c6421`. Current target is Core `46613037`, Drumlins `54530107`, 204 / `845b1ddb`. Supersedes the Uplands study below. Same optional hook, shader, originals and fallback. `V4CatchmentA.log` recorded the expected graph digest and author marker. Lease `window-aesthetica-1797660048678992700.json` released with exit 0 and no contention. Both native LFS assets total 118,012 bytes. Native.py verified 21 staged and 40 private packages, with 19 unchanged inputs. UE stats 151 vertex instructions, 2,695 → 2,944 pixel instructions, 14 samplers in both. Editor statistics omit custom samples. This is not a frame timing.
+
+PASS Drumlins MSVC replay and six revised anchors. Same survey commands with pinned Core headers and SHA-256 `9fe163356af984d7ec360e6346a43298c7ac8ff8b7b2114016182697e7c31b11`. 66,049 nodes, one 10.020 ms setup observation, 1,056,784 bytes scratch. The new X 12–56 m strip crosses a swale, with Woods .222 → .880 at X 36–48. At 8 mm the unlit swale and woodland mean Y changed from .0582 / .0630 to .0740 / .0592. Median absolute 3.2 cm step fell from .0128 to .0092. Watch for over-softening and excess green in moist duff. Use the off-route sampler before visual selection. Forest (−192,−140), meadow (−216,128), dry strand (312,216), face (−260,−44), scree (104,44) and bank (76,−72) are substrate targets in metres. Core must check actual fitted ground and occupancy. NOT RUN for this handoff in ordinary play, including matched movement, GPU time, residency and lighting acceptance.
+
+## Superseded Uplands study · Catchment
 
 READY for private authoring on Core signal. Shader and portable helper `b26f38ea` (includes `3f6324c4`) on `codex/verdant-aesthetica`, Core control `3a920f0f`, producer `54530104`, seed 204, digest `c28d665d`. No shared edits or new native packages. Keep the Fracture control and original UV0 on every other world.
 

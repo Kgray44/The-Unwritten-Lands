@@ -1,6 +1,6 @@
 // Compile against Core's source root. Output is the uncarved Wildwood
 // control lattice for CatchmentScale.py, never a save or a placement map.
-#include <Verdant/Terra/Uplands.h>
+#include <Verdant/Terra/Drumlins.h>
 #include <Verdant/Wildwood.h>
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Catchment.h"
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Watershed.h"
@@ -31,8 +31,8 @@ int main()
     using namespace Terra::Valley;
     using namespace Verdant::Aesthetica;
     using Verdant::Wildwood::Habitat;
-    const auto W=Uplands::Generate({204,512.,84.});
-    if (!W.Valid() || W.Producer!=0x54530104u || W.Digest!=0xc28d665du) return 1;
+    const auto W=Drumlins::Generate({204,512.,84.});
+    if (!W.Valid() || W.Producer!=0x54530107u || W.Digest!=0x845b1ddbu) return 1;
     Points grid,uv;
     for (int k=0;k<Count;++k) grid.Emplace(X(k)*100.,Y(k)*100.);
     const auto start=std::chrono::steady_clock::now();
