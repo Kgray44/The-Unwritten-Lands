@@ -18,7 +18,7 @@ def reserve(c, d):
 
 
 def busy(*, profiling=False):
-    if host.playing() or host.PENDING.exists() or host.ACTIVE.exists():
+    if host.playing() or host.ACTIVE.exists() or (host.PENDING.exists() and not host.review_during_deferral()):
         return True
     for process in psutil.process_iter(["name"]):
         name = (process.info["name"] or "").lower()

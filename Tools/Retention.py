@@ -114,6 +114,25 @@ def inventory(root):
     return known
 
 
+def protected_oldest(root, known):
+    """Read only under registry lock. Never interpret absence as permission to prune."""
+    if len(known) != 4:
+        return None
+    oldest = min(known)
+    windows = root / "Slots" / str(oldest) / "Windows"
+    regular(windows)
+    for name in ("UnwrittenLands", "Engine"):
+        base = windows / name
+        if base.exists():
+            regular(base)
+            saved = base / "Saved"
+            if saved.exists():
+                regular(saved)
+                if saved.is_dir():
+                    return oldest
+    return None
+
+
 def release(root, seq, busy, *, dry_run=True, failed=False):
     """One verified oldest or a specifically owned failed candidate. Never skip a busy slot."""
     slot = root / "Slots" / str(seq)

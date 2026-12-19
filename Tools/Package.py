@@ -276,6 +276,40 @@ def player_window():
         time.sleep(60)
 
 
+def protected_request(job, oldest):
+    return dict(id=job["id"], sha=job["sha"], protected=oldest, reason="slot-local Saved")
+
+
+def defer_protected(job, known):
+    oldest = Retention.protected_oldest(ROOT, known)
+    if oldest is None:
+        return False
+    write(LOG / f"{job['id']:03}-protected.json", protected_request(job, oldest))
+    print("Packaging deferred. Protected Saved directory in", oldest,
+          "pending request", job["id"], flush=True)
+    return True
+
+
+def review_during_deferral():
+    """Only under both worker and registry locks. A runnable request always wins."""
+    if ACTIVE.exists():
+        return False
+    try:
+        job = load(PENDING)
+        seq = job["id"]
+        if type(seq) is not int or seq <= 0:
+            return False
+        path = LOG / f"{seq:03}-protected.json"
+        Retention.regular(path)
+        known = Retention.inventory(ROOT)
+        oldest = Retention.protected_oldest(ROOT, known)
+        return (oldest is not None and seq > max(known)
+                and load(LOG / f"{seq:03}-request.json") == job
+                and load(path) == protected_request(job, oldest))
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return False
+
+
 def worker(resume=False):
     with contextlib.ExitStack() as held:
         # A short Core, character or UI test may hold the shared Unreal
@@ -305,6 +339,8 @@ def worker(resume=False):
                 slot = SLOTS / str(seq)
                 if type(seq) is not int or seq <= load(LATEST)["id"] or slot.exists():
                     raise ValueError("Refusing invalid reservation")
+                if defer_protected(job, known):
+                    return
                 if len(known) == 4:
                     print(
                         "Oldest verified",

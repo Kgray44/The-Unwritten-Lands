@@ -36,6 +36,41 @@ class Retention(unittest.TestCase):
     def release(self, n=7, **kwargs):
         return release(self.root, n, lambda: False, dry_run=False, **kwargs)
 
+    @unittest.skipUnless(__import__("os").name == "nt", "Windows worker locks")
+    def test_only_confirmed_protected_request_frees_review(self):
+        import Package as host
+        from unittest.mock import patch
+        job = {"id": 11, "sha": "test"}
+        pending = self.root / "pending.json"
+        active = self.root / "active.json"
+        for path in (pending, self.evidence / "011-request.json"):
+            path.write_text(json.dumps(job))
+        folder = self.slots / "7/Windows/UnwrittenLands/Saved"
+        folder.mkdir(parents=True)
+        (folder/"player.sav").write_bytes(b"player")
+        with patch.multiple(host, ROOT=self.root, PENDING=pending, ACTIVE=active,
+                            LOG=self.evidence, SLOTS=self.slots, LATEST=self.root/"latest.json"), \
+             patch.object(host, "preflight"), patch.object(host, "player_window"), \
+             patch.object(host, "playing", return_value=False):
+            self.assertFalse(host.review_during_deferral())
+            host.worker()
+            with host.lock("worker"), host.lock("registry"):
+                self.assertEqual(host.load(pending), job)
+                self.assertEqual(len(inventory(self.root)), 4)
+                self.assertTrue(host.review_during_deferral())
+                with self.assertRaises(RuntimeError):
+                    self.release()
+                self.assertEqual((folder/"player.sav").read_bytes(), b"player")
+                active.write_text("{}")
+                self.assertFalse(host.review_during_deferral())
+                active.unlink()
+                pending.write_text(json.dumps(dict(job,sha="different")))
+                self.assertFalse(host.review_during_deferral())
+                pending.write_text(json.dumps(job))
+                folder.rename(self.root / "fixture")
+                self.assertFalse(host.review_during_deferral())
+                self.assertEqual((self.root/"fixture/player.sav").read_bytes(), b"player")
+
     def test_rotate_then_failure(self):
         self.assertEqual(release(self.root, 7, lambda: False), self.slots / "7")
         self.assertEqual(len(inventory(self.root)), 4)
