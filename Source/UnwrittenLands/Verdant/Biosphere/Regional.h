@@ -49,7 +49,6 @@ struct Soil
 {
     double Elevation,East,North,Curvature,Water,Wind,Rock,Loam,Hardness,Temperature;
     double Sediment,Scour,Talus,Area,CoastDistance,Channel;
-    bool Scree,Strand,Alluvium;
     bool Valid() const
     {
         for (double v:{Water,Wind,Rock,Loam,Hardness}) if (!(v>=0. && v<=1.)) return false;
@@ -62,8 +61,7 @@ inline Soil FromValley(const Terra::Valley::Site& p)
 {
     return {p.ElevationM,-p.NormalX/p.NormalZ,-p.NormalY/p.NormalZ,p.CurvaturePerM,
         p.Moisture,p.Exposure,p.Bedrock,p.Soil,p.Hardness,p.TemperatureC,
-        p.SedimentM,p.ScourM,p.TalusM,p.AreaM2,p.CoastM,p.ChannelM,
-        p.Substrate==Terra::Cover::Scree,p.Substrate==Terra::Cover::Strand,p.Substrate==Terra::Cover::Alluvium};
+        p.SedimentM,p.ScourM,p.TalusM,p.AreaM2,p.CoastM,p.ChannelM};
 }
 struct Habitat
 {
@@ -78,13 +76,19 @@ inline Habitat Describe(const Coast::Field& f,double x,double y,const Soil& g,do
     auto p=Mosaic::Survey(f,x,y,z,g.East,g.North,g.Curvature,bank,shade);
     const double altitude=Ramp(.27,.94,z/f.Relief);
     const double salt=std::max(1.-Ramp(.75,2.4,z),(1.-Ramp(2.,36.,g.CoastDistance))*(1.-Ramp(2.,14.,z)));
-    const double coast=g.Strand ? std::max(.64,salt) : salt;
+    // Terra's dominant triangle corner is a category, unsuitable for
+    // weighting edges. As in V4 Watershed, retained talus is already part
+    // of mobile sediment. Keep fine alluvium and coarse slides disjoint.
+    const double fine=std::max(0.,g.Sediment-g.Talus);
+    const double scree=Ramp(.01,.11,g.Talus)*Ramp(.10,.40,p.Grade);
+    const double alluvium=Ramp(.005,.13,fine)*(1.-Ramp(.11,.32,p.Grade));
+    const double coast=std::max(salt,(1.-Ramp(1.,10.,g.CoastDistance))*(1.-Ramp(1.,4.,z)));
     p.Canopy=shade;
-    p.Stone=Sat(.84*g.Rock+.16*g.Hardness+.25*g.Talus+.22*double(g.Scree));
-    p.Soil=Sat(g.Loam+.12*g.Sediment-.19*g.Scour-.21*g.Talus);
+    p.Stone=Sat(.84*g.Rock+.16*g.Hardness+.25*g.Talus+.22*scree);
+    p.Soil=Sat(g.Loam+.12*fine-.19*g.Scour-.21*g.Talus);
     p.Wind=g.Wind;
     const double catchment=Ramp(32.,1200.,g.Area);
-    p.Drainage=Sat(.56+.38*p.Grade+.18*p.Stone+.12*p.Crest-.24*catchment-.20*bank-.11*double(g.Alluvium));
+    p.Drainage=Sat(.56+.38*p.Grade+.18*p.Stone+.12*p.Crest-.24*catchment-.20*bank-.11*alluvium);
     // Use a root-zone estimate. Loam holds some of the available
     // water between rain events, exposed rock and steep ground drain.
     p.Water=Sat(.9*g.Water+.17*p.Soil*(1.-.55*p.Drainage)+.13*bank+.06*catchment-.08*p.Grade);
@@ -173,10 +177,10 @@ inline double Fitness(const Profile& form,const Habitat& h,Mosaic::Tree cohort)
         case 101:return fit*(1.20-.94*age);
         case 102:return fit*(.22+age)*(.51+p.Wind);
         case 103:return fit*(.12+.43*p.Wind+.60*gap)*(cohort==Mosaic::Tree::Snag ? 3. : .67);
-        case 201:return fit*(.12+.49*gap);
+        case 201:return fit*(.16+.46*gap+.38*(1.-age));
         case 202:return fit*(.18+.97*age)*(1.-.57*p.Wind);
         case 203:return fit*(.12+.87*age)*(.54+.56*p.Wind);
-        case 301:return fit*pioneer*(.10+.60*gap);
+        case 301:return fit*pioneer*(.09+.79*gap+.35*(1.-age));
         case 302:return fit*pioneer*(1.13-.88*age);
         default:return 0.;
     }
@@ -198,6 +202,12 @@ inline const Profile* Select(const Ticket& key,int i,int j,double x,double y,con
         {top=score;best=&form;}
     }
     return top>.018 ? best : nullptr;
+}
+inline bool Approach(const Tree& t)
+{
+    // Keep low foliage and its sway outside the first-person corridor.
+    const double r=t.Clearance<2.2 ? std::max(t.Root,t.Crown) : t.Root;
+    return std::hypot(t.X,t.Y)>=6.+r && (t.X< -r || std::abs(t.Y)>=2.28+r);
 }
 inline bool Compete(const Tree& a,const Tree& b)
 {

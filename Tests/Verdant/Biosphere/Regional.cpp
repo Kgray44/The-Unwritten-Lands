@@ -1,4 +1,5 @@
 #include "RegionalFixture.h"
+#include "Verdant/Terra/ValleyTiles.h"
 #include "Verdant/Biosphere/Walk.h"
 #include <chrono>
 #include <cstdio>
@@ -9,13 +10,13 @@ using Group=std::map<std::pair<int,int>,R::Result>;
 using Clock=std::chrono::steady_clock;
 using B::Key;
 
-static R::Result Generate(const R::Ticket& id,const Trial& w,R::Plan& plan)
+static R::Result Generate(const R::Ticket& id,const Trial& w,R::Plan& plan,R::PatchSlots* cache=nullptr)
 {
     plan.Reset();
     for (int n=0;n<22;++n)
     {
         assert(!plan.Resolve(id,w));
-        const auto state=plan.Advance(id,w.Land,w);
+        const auto state=plan.Advance(id,w.Land,w,cache);
         if (state==B::Status::Ready)
         {
             const auto* t=plan.Resolve(id,w);
@@ -58,14 +59,18 @@ static void Check(const Group& result,const Trial& w)
             ++herbs.Counts[int(p.Kind)];
         }
         assert(herbs.Counts==t.Layer.Mix.Counts && t.Layer.Mix.Revision==1);
+        int physical=0;
         for (const auto& p:t.Trees())
         {
             assert(p.Id==R::TrunkId(p.I,p.J) && owned(p.X,p.Y) && ids.insert(p.Id).second);
             const auto* f=R::LibraryTree::Find(p.Form);
-            assert(f && p.Intent!=R::Collision::RequiresAuthority && w.Support(p).value());
+            assert(f && p.Intent==f->Intent && p.Intent!=R::Collision::RequiresAuthority && w.Support(p).value());
+            assert(R::Approach(p));
+            physical+=int(p.Intent==R::Collision::ExistingProxy);
             assert(p.Scale>=f->MinScale && p.Scale<=f->MaxScale && p.Crown==f->CrownM*p.Scale);
             assert(w.Ground(p.X,p.Y)==p.Z);
         }
+        assert(physical==t.Physical);
         for (int i=-1;i<=1;++i)
         for (int j=-1;j<=1;++j)
         {
@@ -114,9 +119,16 @@ static void Invalidation(const R::Result& t,Trial& w,R::Plan& work)
     const auto empty=Generate(id,w,work);
     assert(empty.Count==0 && empty.Layer.Count==0 && empty.Layer.Mix.Revision==1);
     w.Protected=false;
-    w.Cut=t.Trees().front().Id;
+    std::vector<R::Tree> expected(t.Trees().begin(),t.Trees().end());
+    const auto stem=std::find_if(expected.begin(),expected.end(),[](const auto& p){
+        return p.Intent==R::Collision::ExistingProxy;
+    });
+    assert(stem!=expected.end());
+    w.Cut=stem->Id;
+    expected.erase(stem);
     const auto cut=Generate(w.Input(id.Tile.X,id.Tile.Y),w,work);
-    assert(cut.Count==t.Count-1 && std::equal(cut.Trees().begin(),cut.Trees().end(),t.Trees().begin()+1));
+    assert(cut.Count==t.Count-1 && cut.Physical==t.Physical-1);
+    assert(std::equal(cut.Trees().begin(),cut.Trees().end(),expected.begin(),expected.end()));
     assert(std::equal(cut.Layer.Plants().begin(),cut.Layer.Plants().end(),t.Layer.Plants().begin(),t.Layer.Plants().end()));
     assert(!work.Resolve(id,w));
     w.Cut=0;
@@ -124,6 +136,44 @@ static void Invalidation(const R::Result& t,Trial& w,R::Plan& work)
     spruce.Forms=R::Palette::Spruce;
     const auto only=Generate(spruce,w,work);
     for (const auto& p:only.Trees()) assert(p.Form/100==1);
+}
+
+static void Reentry(const Group& group,Trial& w,R::Plan& plan)
+{
+    // Four neighbouring 48 m patches, each at two Terra presentation
+    // resolutions and identical snapshot inputs. Warm both owners first.
+    auto cache=std::make_unique<R::PatchSlots>();
+    double solo=0.,shared=0.,peak=0.;
+    int accepted=0,physical=0;
+    for (int i=-2;i<=1;++i)
+    {
+        const auto& reference=group.at({4*i,-4});
+        const auto& key=reference.Input;
+        V::PatchKey p{w.Land.Field.Seed,w.Land.Digest,V::Revision,8,i,-1,4};
+        auto coarse=V::Section(w.Land,p);
+        p.SpacingM=1;
+        auto fine=V::Section(w.Land,p);
+        assert(coarse.Valid() && fine.Valid() && fine.Vertices.size()>coarse.Vertices.size());
+        for (int pass=0;pass<2;++pass)
+        for (int n=0;n<16;++n)
+        {
+            const int k=pass ? (5*n+11)%16 : n;
+            auto id=w.Input(4*i+k%4,-4+k/4);
+            id.Serial=key.Serial+1+n;
+            const auto start=Clock::now();
+            const auto tile=Generate(id,w,plan,pass ? cache.get() : nullptr);
+            const double ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+            (pass ? shared : solo)+=ms;
+            if (pass) {peak=std::max(peak,ms);accepted+=tile.Count+tile.Layer.Count;physical+=tile.Physical;}
+            const auto& before=group.at({id.Tile.X,id.Tile.Y});
+            assert(Digest(before)==Digest(tile) && tile.Layer.Mix.Counts==before.Layer.Mix.Counts);
+            for (const auto& tree:tile.Trees())
+                assert(V::Owner(tree.X)==i && V::Owner(tree.Y)==-1);
+        }
+    }
+    std::printf("patch64=%d bodies=%d uncached=%.3f cached=%.3f peak=%.3f hits=%d misses=%d cache_bytes=%zu\n",
+        accepted,physical,solo,shared,peak,cache->Hits,cache->Misses,sizeof(*cache));
+    assert(cache->Hits>cache->Misses);
 }
 
 static void Survey(unsigned seed,unsigned digest)
@@ -182,6 +232,7 @@ static void Survey(unsigned seed,unsigned digest)
         if (!edited && t.Physical>0 && t.Layer.Count>0) {Invalidation(t,w,*work);edited=true;}
     }
     assert(edited);
+    Reentry(group,w,*work);
     for (int i:{-43,42}) for (int j:{-43,42})
     {
         const auto corner=Generate(w.Input(i,j),w,*work);

@@ -61,6 +61,48 @@ inline double BorderDistance(const Request& r,double x,double y)
     return std::max({0.,TileM*r.X-x,x-TileM*(r.X+1),TileM*r.Y-y,y-TileM*(r.Y+1)});
 }
 
+// Optional per-job storage for one Terra 48 m patch. Cache only complete
+// pre-competition slots in the same immutable snapshot. A miss, eviction,
+// different observer or different scheduling order cannot affect thinning.
+// One writer per cache. No global lifetime and no reference to live actors.
+class PatchSlots
+{
+    static constexpr int Across=4*Side+2*Halo;
+    Ticket Bound{};
+    int FirstI=0,FirstJ=0;
+    std::array<unsigned char,Across*Across> State{};
+    std::array<Candidate,Across*Across> Entries{};
+public:
+    int Hits=0,Misses=0;
+    void Reset() {Bound={};State.fill(0);Hits=Misses=0;}
+    void Bind(Ticket t)
+    {
+        // An owner serial identifies one tile submission. The world,
+        // terrain, rules, edits, epoch and palette identify the snapshot.
+        t.Tile.X=int(std::floor(t.Tile.X/4.));
+        t.Tile.Y=int(std::floor(t.Tile.Y/4.));
+        t.Serial=1;
+        if (t==Bound) return;
+        State.fill(0);
+        Bound=t;
+        FirstI=t.Tile.X*(4*Side)-Halo;
+        FirstJ=t.Tile.Y*(4*Side)-Halo;
+    }
+    int Index(int i,int j) const {return i-FirstI+(j-FirstJ)*Across;}
+    bool Get(int index,Candidate& candidate,int& count)
+    {
+        if (!State[index]) {++Misses;return false;}
+        ++Hits;
+        if (State[index]==2) {candidate=Entries[index];++count;}
+        return true;
+    }
+    void Put(int index,const Candidate* candidate)
+    {
+        State[index]=candidate ? 2 : 1;
+        if (candidate) Entries[index]=*candidate;
+    }
+};
+
 // Grow a bounded neighbourhood, arbitrate against every eligible rival,
 // then reuse the existing understory generator under accepted crowns.
 // An eligible herb competitor can be 2.46 m outside the tile, its
@@ -77,14 +119,12 @@ class Plan
     Status State=Status::Off;
     Result Output{};
     template<class Owner>
-    Status Propose(int i,int j,const Floor<Owner>& land)
+    Status Propose(int i,int j,double x,double y,const Floor<Owner>& land)
     {
         const auto& r=Bound.Tile;
         const auto& f=r.Field;
         const auto roll=[&](int n){return Coast::Unit(f.Seed,i,j,9200+n);};
-        const double x=Pitch*(i+.09+.82*roll(0)),y=Pitch*(j+.09+.82*roll(1));
-        if (BorderDistance(r,x,y)>Influence+Conflict ||
-            std::max(std::abs(x),std::abs(y))>f.Radius-2. ||
+        if (std::max(std::abs(x),std::abs(y))>f.Radius-2. ||
             std::hypot(x,y)<6. || (x>=0. && std::abs(y)<2.28)) return Status::Ready;
         const auto h=land.At(x,y);
         const auto& s=h.Ground;
@@ -95,10 +135,10 @@ class Plan
         const double scale=Coast::Mix(form->MinScale,form->MaxScale,.63*roll(3)+.37*h.Maturity);
         const double root=form->RootM*scale,crown=form->CrownM*scale;
         if (!(root>0. && root<=1.25 && crown>0. && crown<=ShadeReach)) return Status::Unsupported;
-        if (std::hypot(x,y)<6.+root || (x>=-root && std::abs(y)<2.28+root)) return Status::Ready;
         const Tree p{TrunkId(i,j),i,j,form->Code,form->Class,form->Intent,x,y,s.Z,
             360.*roll(4),scale,root,crown,scale*form->TrunkRadiusM,scale*form->TrunkHeightM,
             scale*form->ClearanceM,scale*form->ReliefM,form->MaxGrade,h.Maturity,h.Grove};
+        if (!Approach(p)) return Status::Ready;
         const auto ok=land.Authority.Support(p);
         if (!ok) return Status::Incomplete;
         if (!*ok) return Status::Ready;
@@ -142,7 +182,7 @@ public:
     void Reset() {Count=Kept=Row=0;State=Status::Off;Herbs.Reset();Output.Count=Output.Physical=0;Output.Layer.Mix={};}
     int Proposed() const {return Count;}
     template<class Owner>
-    Status Advance(const Ticket& input,const Terra::Valley::World& world,const Owner& owner)
+    Status Advance(const Ticket& input,const Terra::Valley::World& world,const Owner& owner,PatchSlots* cache=nullptr)
     {
         if (State!=Status::Pending && State!=Status::Off) return State;
         if (!input.Valid()) return State=Status::Unsupported;
@@ -154,10 +194,20 @@ public:
         const Floor<Owner> land{Bound,world,owner,{Winners.data(),std::size_t(Kept)}};
         if (Row<Width)
         {
+            if (cache) cache->Bind(input);
+            const int j=r.Y*Side-Halo+Row;
             for (int i=r.X*Side-Halo;i<(r.X+1)*Side+Halo;++i)
             {
-                const auto status=Propose(i,r.Y*Side-Halo+Row,land);
+                const double x=Pitch*(i+.09+.82*Coast::Unit(r.Field.Seed,i,j,9200));
+                const double y=Pitch*(j+.09+.82*Coast::Unit(r.Field.Seed,i,j,9201));
+                // Relevance is tile-specific and must never enter the cache.
+                if (BorderDistance(r,x,y)>Influence+Conflict) continue;
+                const int slot=cache ? cache->Index(i,j) : 0;
+                if (cache && cache->Get(slot,All[Count],Count)) continue;
+                const int before=Count;
+                const auto status=Propose(i,j,x,y,land);
                 if (status!=Status::Ready) return State=status;
+                if (cache) cache->Put(slot,Count>before ? &All[before] : nullptr);
             }
             ++Row;
         }
