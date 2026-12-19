@@ -6,6 +6,9 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "StaticMeshCompiler.h"
+#endif
 
 UHierarchicalInstancedStaticMeshComponent* AIsland::WildwoodCarrier() const
 {
@@ -134,11 +137,27 @@ bool AIsland::PlantWildwood()
         if (const auto* Expected=Forest::StudyMesh(F.Code,F.Crown,Alternative))
         {
             auto* Test=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(Alternative));
+            // Async editor mesh compilation can outlive package loading.
+            // Finish only the requested comparison mesh, then verify its data.
+            const bool Building=Test && Test->IsCompiling();
+            if (Building)
+                FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Test,1));
             if (!Test || Test->IsCompiling() || !Test->HasValidRenderData(true) ||
                 Test->GetNumLODs()!=4 || Test->GetStaticMaterials().Num()!=1 ||
-                Test->GetMaterial(0)!=Base) return false;
+                Test->GetMaterial(0)!=Base)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s exists=%d building=%d base=%s"),
+                    *Alternative,int(Test!=nullptr),int(Building),*Base->GetName());
+                return false;
+            }
             for (int32 L=0;L<4;++L)
-                if (Test->GetNumSections(L)!=1 || Test->GetNumTriangles(L)!=int32(Expected[L])) return false;
+                if (Test->GetNumSections(L)!=1 || Test->GetNumTriangles(L)!=int32(Expected[L]))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s lod=%d tris=%d expected=%u"),
+                        *Alternative,L,Test->GetNumTriangles(L),Expected[L]);
+                    return false;
+                }
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ART approved=%s building=%d"),*Alternative,int(Building));
             Mesh=Test;
             MeshName=Alternative;
         }

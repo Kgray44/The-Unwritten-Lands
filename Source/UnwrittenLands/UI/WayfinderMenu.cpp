@@ -92,6 +92,8 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
 {
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
     Building = true;
+    WoodlandPreview.Reset();
+    WoodlandRow=INDEX_NONE;
     CancelRead();
     ++Generation;
     // Remember the parent before rebuilding the rows. A validation error
@@ -360,6 +362,7 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Glacier Shelf"), [this]{ RunVisit(EWayfinderVisit::Shelf); }, TEXT("High rock walls"));
         Add(TEXT("Tidal Sound"), [this]{ RunVisit(EWayfinderVisit::Sound); }, TEXT("Wide estuary"));
         Add(TEXT("River Gorge"), [this]{ RunVisit(EWayfinderVisit::Gorge); }, TEXT("Wooded valley"));
+        WoodlandRow=Rows.Num();
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
         break;
     case EFieldPage::Confirm:
@@ -395,12 +398,12 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
     auto Start = [this, Slot, Operation]{
         Travel = Operation;
         Destination = Slot;
-        Show(EFieldPage::Working);
-        // Start only on explicit confirmation. The timer holds the assets through
-        // Visit and drops the handle on cancellation without a load callback.
+        // Transfer only this request's preload to the ticker. Other pages
+        // release their hints immediately, including on cancellation.
         TSharedPtr<FStreamableHandle> Forest;
         if (Operation==EWayfinderVisit::Wildwood && Session->Solo())
-            Forest=Verdant::Wildwood::PrefetchTrees();
+            Forest=WoodlandPreview ? MoveTemp(WoodlandPreview) : Verdant::Wildwood::PrefetchTrees();
+        Show(EFieldPage::Working);
         RequestTimer = FTSTicker::GetCoreTicker().AddTicker(
             FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit, MoveTemp(Forest)),.12f);
     };
@@ -556,6 +559,9 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
+    if (Page==EFieldPage::Valleys && Index==WoodlandRow && Session->Solo())
+        WoodlandPreview=Verdant::Wildwood::PrefetchTrees();
+    else WoodlandPreview.Reset();
     if (SettingsKeys)
     {
         const bool Overview=Page==EFieldPage::Settings;

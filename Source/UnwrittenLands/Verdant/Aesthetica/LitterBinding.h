@@ -105,10 +105,19 @@ public:
         {
             const auto Data=Rows->Pixels(*World,*Trees,Snapshot);
             if (Data.empty()) return Stop();
-            const TConstArrayView64<uint8> Pixels(reinterpret_cast<const uint8*>(Data.data()),int64(Data.size_bytes()));
-            Live.Reset(UTexture2D::CreateTransient(Grid::Size,Grid::Size,PF_R8G8B8A8,NAME_None,Pixels));
+            // CreateTransient with initial pixels would enqueue a first resource
+            // before setting linear sampling, forcing a second initialization.
+            Live.Reset(UTexture2D::CreateTransient(Grid::Size,Grid::Size,PF_R8G8B8A8));
             auto* Texture=Live.Get();
             if (!IsValid(Texture)) return Stop();
+            auto* Storage=Texture->GetPlatformData();
+            if (!Storage || Storage->Mips.Num()!=1) return Stop();
+            auto& Mip=Storage->Mips[0].BulkData;
+            if (Mip.GetBulkDataSize()!=int64(Data.size_bytes())) return Stop();
+            void* Out=Mip.Lock(LOCK_READ_WRITE);
+            if (Out) FMemory::Memcpy(Out,Data.data(),Data.size_bytes());
+            Mip.Unlock();
+            if (!Out) return Stop();
             Texture->SRGB=false;
             Texture->NeverStream=true;
             Texture->Filter=TF_Bilinear;

@@ -117,6 +117,8 @@ private:
     int32 Offset = 0;
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
     FTSTicker::FDelegateHandle RequestTimer;
+    int32 WoodlandRow = INDEX_NONE;
+    TSharedPtr<struct FStreamableHandle> WoodlandPreview;
     int32 HomeRow = 0;
     int32 GazePage = 0;
     int32 CameraRow = 0, ResponseRow = 0;
