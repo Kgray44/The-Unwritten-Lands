@@ -55,12 +55,14 @@ def warp(q):
 
 def forecast(p,jac,mips,minimum=0):
     dx,dy = jac[:,0,:2],jac[:,1,:2]
-    minor,major = np.sort(np.linalg.norm(jac[:,:,:2],axis=2),axis=1).T
+    xx,yy,xy = (np.sum(a*b,axis=1) for a,b in ((dx,dx),(dy,dy),(dx,dy)))
     area = np.abs(dx[:,0]*dy[:,1]-dx[:,1]*dy[:,0])
+    major = np.sqrt(.5*(xx+yy+np.hypot(xx-yy,2.*xy)))
+    minor = area/np.maximum(.000001,major)
     span = np.maximum(np.sqrt(area),.40*major)
     visible = (1.-u(.016,.0275,major))*(1.-u(.008,.017,minor))
-    old = 1.-u(.005,.016,major)
-    near = np.maximum(old,visible)
+    old = 1.-u(.005,.016,np.sqrt(np.maximum(xx,yy)))
+    near = visible
     assert np.all(near[major>=.028]==0.)
     weight = 1.-u(.042,.123,span)
     foot = np.linalg.norm(jac[:,:,:2]+jac[:,:,2:]*[.14,-.19],axis=2).max(axis=1)
@@ -83,6 +85,20 @@ def forecast(p,jac,mips,minimum=0):
 
 
 def inspect(grid,mips):
+    # Rotate the screen basis while leaving all world footprints unchanged.
+    a = np.deg2rad(np.arange(361))
+    s,c = np.sin(a),np.cos(a)
+    axes = np.stack((c,-s,s,c),axis=1).reshape(-1,2,2)
+    for long,short in ((.020,.004),(.015,.012),(.028,.003),(.085,.029),(.0,.0)):
+        jac = np.zeros((len(a),2,3))
+        jac[:,:,:2] = axes*[long,short]
+        p = np.repeat([[13.,.22,9.]],len(a),axis=0)
+        _,near,major,minor,w,*_ = forecast(p,jac,mips)
+        assert np.max(abs(major-long))<1.e-9 and np.max(abs(minor-short))<1.e-9
+        assert np.ptp(near)<1.e-10 and np.ptp(w)<1.e-10
+        if long==.020:
+            print("20 x 4 mm rotated near weight min/max",near.min(),near.max())
+            assert near.min()>.71
     # Geometric Jacobian, including points beyond the route and both
     # sides of the origin. The warp must preserve area orientation.
     rng = np.random.default_rng(13771)

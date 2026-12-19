@@ -14,17 +14,21 @@ PARAMS = {"SodMix":1., "SodRelief":1.}
 # through mip 5. Retain the existing streamed-dimension check afterwards.
 NEAR = """
 float vsMix = saturate(SodMix);
-float vsMinor = min(length(vlX),length(vlY));
-float vsVisible = (1.-smoothstep(.016,.0275,vlWidth))*(1.-smoothstep(.008,.017,vsMinor));
-vlNear = lerp(vlNear,max(vlNear,vsVisible),vsMix);
+// Singular lengths keep grazing coverage stable through rotations of
+// the screen axes. Avoid subtracting two nearly equal eigenvalues.
+float vsXX = dot(vlX,vlX), vsYY = dot(vlY,vlY);
+float vsArea = abs(vlX.x*vlY.y-vlX.y*vlY.x);
+float vsMajor = sqrt(.5*(vsXX+vsYY+length(float2(vsXX-vsYY,2.*dot(vlX,vlY)))));
+float vsMinor = vsArea/max(.000001,vsMajor);
+float vsVisible = (1.-smoothstep(.016,.0275,vsMajor))*(1.-smoothstep(.008,.017,vsMinor));
+vlNear = lerp(vlNear,vsVisible,vsMix);
 """
 
 # Resolve a continuous, less repetitive clod scale beneath the loose
 # litter. Two different headings, unequal periods and a slowly bending
 # metric chart. Both axes use the same Jacobian for filtering and tilt.
 ROOTS = """
-    float vsArea = abs(vlX.x*vlY.y-vlX.y*vlY.x);
-    float vsSpan = max(sqrt(vsArea),.40*vlWidth);
+    float vsSpan = max(sqrt(vsArea),.40*vsMajor);
     float vsWeight = vsMix*vlLayer*(1.-smoothstep(.042,.123,vsSpan));
     [branch] if (vsWeight>0.)
     {

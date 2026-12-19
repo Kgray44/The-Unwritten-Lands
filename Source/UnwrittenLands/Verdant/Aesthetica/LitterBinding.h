@@ -64,9 +64,10 @@ public:
         if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Sod/MI_Sod.MI_Sod"))
         {
             auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VsField"));
+            const float Mix=Mid->K2_GetScalarParameterValue(TEXT("SodMix"));
+            const float Relief=Mid->K2_GetScalarParameterValue(TEXT("SodRelief"));
             if (!IsValid(Field) || Field->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Sod/T_Sod_Field.T_Sod_Field") ||
-                Mid->K2_GetScalarParameterValue(TEXT("SodMix"))!=1.f ||
-                Mid->K2_GetScalarParameterValue(TEXT("SodRelief"))!=1.f) return Stage;
+                !(Mix>=0.f && Mix<=1.f && Relief>=0.f && Relief<=1.5f)) return Stage;
         }
         else if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
             return Stage;
