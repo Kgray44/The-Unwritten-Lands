@@ -26,7 +26,7 @@ canvas{width:100%;cursor:crosshair;display:block}p{max-width:90ch;color:#c2d5cf}
 <nav><button onclick="pair(0,1)">Original and Cove</button><button onclick="pair(2,3)">Two new valleys</button><button onclick="pair(4,5)">Experimental coastlines</button><button onclick="pair(1,6)">Cove and river trough</button><button onclick="contours=!contours;draw()">Toggle 10 m contours</button></nav>
 <section><article><select aria-label="Left world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article><article><select aria-label="Right world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article></section>
 <div>0 m &nbsp;<span id=key></span>&nbsp; 120 m &nbsp; · &nbsp; Blue shows elevation below sea level.</div>
-<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The maps omit trees, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. All three experimental shapes are offline studies.</p>
+<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The maps omit trees, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. The three experimental worlds have been walked in Unreal Editor and are outside the game menu.</p>
 <a href="VerdantField.html">Compare the actual Unreal walks →</a>
 <script>
 const items="""+json.dumps(series)+""";
@@ -44,7 +44,7 @@ function pair(a,b){data[0].s.value=a;data[1].s.value=b;draw()}
 function draw(){
  for(const obj of data){
   let {c,s,tile}=obj,n=+s.value,h=fields[n],ctx=tile.getContext('2d'),im=ctx.createImageData(257,257),peak=-Infinity,count=0;
-  get(c,'small').textContent=(n<2?'Windows 112':n<4?'113 · editor walk':'Offline · experimental')+'   /   '+items[n][1];
+  get(c,'small').textContent=(n<2?'Windows 112':n<4?'113 · editor walk':'Editor · experimental')+'   /   '+items[n][1];
   for(let j=0;j<257;j++)for(let i=0;i<257;i++){
    let a=i+257*j,z=h[a]*.01,r=h[a+(i<256?1:0)]*.01,d=h[a+(j<256?257:0)]*.01;
    peak=Math.max(peak,z);count+=z>0;

@@ -1,5 +1,21 @@
 # Genesis delivery log
 
+## 114 / Verdant Valleys and Uplands / UE 5.9
+
+Windows 113 FAIL. Creek.cpp used the passage header outside an editor-only include. Revision 4178896a corrects that boundary. Editor compilation and Windows syntax checks passed. Windows 114 dispatched at 40f5f726. The release requires all three solo valley checks. The last confirmed Windows build at dispatch was 112.
+
+Standalone editor PASS at 40f5f726. 114-BluffWalkA canceled, reopened and selected Amber Bluff, walked, saved with K and returned with B after N. The original five tree groups remain the 114 defaults. Experimental 114-BluffWalkB and 114-BirchWalkB added five maple and birch meshes across the two valleys. Compared with 114-BluffWalkA and 113-BirchWalkA, both retained every parent tree pose on arrival and return. The more varied crowns keep the beach visible. Some trunks remain unnaturally straight.
+
+Separate Uplands trials passed Tests/Verdant/Genesis.py on 114-Uplands205A, 207A and 222A. Each covered a 47.7 m walk with V, 871 floor samples and a fitted stream. These three geographies have no menu entry, persistence or multiplayer qualification.
+
+| Editor landscape | Mixed trees | Physical trunks among them | Extra herbs | Stream sections | Walking frame / GPU p95 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Glacial bench | 55 | 48 | 1,010 | 755 | 13.54 / 12.51 |
+| Open estuary | 45 | 31 | 700 | 565 | 12.18 / 11.47 |
+| River trough | 70 | 62 | 934 | 725 | 13.09 / 12.08 |
+
+These counts describe the opening woodland. The surrounding forest still shares the existing placement system. The timings cover 168 frames at 1280 × 720 per walk, excluding screenshot windows. The glacial wall still looks smooth and the estuary exposes sparse tops. Local/VerdantAtlas.html compares the seven generated elevation grids. Local/VerdantField.html compares 260 captures across 20 walks.
+
 ## 113 / three solo valleys / UE 5.9 standalone editor PASS
 
 F10 → Explore Verdant Valleys → Verdant Cove, Birch Strand or Amber Bluff → Return to the world. Cancel starts focused. Use K on dry ground before leaving to preserve your current position. Each choice starts a fresh journey in a repeatable landscape. N and older journeys keep their prior generation. Walk toward the coast and tap V after two seconds. Compare Birch Strand’s shaded approach with the open meadow and right-hand cliff of Amber Bluff at view 12 in Local/VerdantField.html. The viewer checks 182 original frames across 14 walks.
