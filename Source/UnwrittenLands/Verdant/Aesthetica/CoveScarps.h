@@ -51,7 +51,7 @@ public:
     template<class World,class Ground>
     std::optional<FIndices> Resolve(int Version, const World* W, int Count, const Ground& Bed) const
     {
-        if (Invalid || !Eligible(Version,W) || Count<4 || Count>1200) return {};
+        if (Invalid || !Eligible(Version,W) || Count!=1200) return {};
         FIndices Result=Slots;
         std::sort(Result.begin(),Result.end());
         if (Result.front()<0 || Result.back()>=Count ||

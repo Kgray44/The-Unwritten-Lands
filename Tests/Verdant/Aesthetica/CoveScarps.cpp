@@ -54,7 +54,14 @@ int main()
         }
         assert(!invalid.Resolve(8,&w,1200,bed));
     }
-    assert(!group.Resolve(8,&w,306,bed) && !group.Resolve(8,&w,1201,bed));
+    assert(!group.Resolve(8,&w,1199,bed) && !group.Resolve(8,&w,1201,bed));
+    FCoveScarps badIndex;
+    for (auto cell:cells)
+    {
+        if (cell.Index==306) cell.Index=1200;
+        observe(badIndex,cell,0.);
+    }
+    assert(!badIndex.Resolve(8,&w,1200,bed));
     assert(!group.Resolve(8,&w,1200,[&](int x,int y){return bed(x,y)+(x==104 && y==24?.01:0.);}));
     ++w.Field.Seed;
     assert(!group.Resolve(8,&w,1200,bed));
