@@ -1,6 +1,6 @@
 """Extract only the five retained placement methods into a bounded test directory.
 
-The C++ replay exercises the owner's actual 7b30ca9c choices with portable
+The C++ replay exercises the owner's actual cc929d34 choices with portable
 vector and batch carriers. No substitute scatter or .uproject writes.
 """
 from pathlib import Path
@@ -8,12 +8,18 @@ import subprocess
 import sys
 
 source = "Source/UnwrittenLands/Landscape/"
+revision = "cc929d34"
+# The saved map overrides GrassCover to 2.35f. Class defaults produce
+# a plausible but incorrect corridor. Requalify any replacement map.
+asset = "Content/UnwrittenLands/Worlds/Maps/L_Windward.umap"
+blob = subprocess.check_output(["git", "rev-parse", revision + ":" + asset], text=True).strip()
+assert blob == "764cdbc7c263cb5b84d81225e2cf67fc1d11f51c"
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 
 
 def read(name):
-    return subprocess.check_output(["git", "show", "7b30ca9c:" + source + name], text=True)
+    return subprocess.check_output(["git", "show", revision + ":" + source + name], text=True)
 
 
 stand = read("LivingLandscape.cpp")

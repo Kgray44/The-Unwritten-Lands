@@ -192,6 +192,7 @@ static void BankFailures(WalkStand& s,const Group& walk)
 static void CheckFord(WalkStand& s,const Group& walk,bool manifest)
 {
     const auto all=Banks(s,walk,0.);
+    assert(all.size()==237 && Hash(all)==0x2cd7db2742090b2full);
     const std::span<const Plant> bank{all.data()+walk.size(),all.size()-walk.size()};
     if (manifest)
         for (const auto& p:bank)
@@ -265,9 +266,10 @@ int main(int argc,char**)
     s.Nodes.clear();
     const auto first=Build(s,edits);
     const auto again=Build(s,edits);
-    assert(!first.empty() && again==first);
+    assert(first.size()==216 && Hash(first)==0xd4249be093f4ba08ull && again==first);
     WalkRoots roots;
     while (!roots.Ready()) assert(roots.Scan(s,97));
+    assert(roots.Count()==809);
     std::printf("retained=%d\n",roots.Count());
     Route tiles;
     std::set<Key> ids;
