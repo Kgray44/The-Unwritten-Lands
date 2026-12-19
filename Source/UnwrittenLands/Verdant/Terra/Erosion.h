@@ -27,45 +27,47 @@ struct Cell
 };
 using Grid=std::vector<Cell>;
 
-template<class Op>
+template<int Width=N,class Op>
 inline void Interior(const Op& visit)
 {
-    for (int j=1;j<N-1;++j)
-    for (int i=1;i<N-1;++i) visit(j*N+i);
+    for (int j=1;j<Width-1;++j)
+    for (int i=1;i<Width-1;++i) visit(j*Width+i);
 }
 
 // Same diagonal split and tie order as Coast::Catchment. A crossing of
 // the other diagonal must descend through the actual midpoint. No sink
 // filling, wraparound or arbitrary drainage through the tile edge.
+template<int Width=N,bool CoastEdges=false>
 inline void Route(Grid& grid)
 {
-    Interior([&](int k)
+    Interior<Width>([&](int k)
     {
         auto& a=grid[k];
         a.To=0;
         double best=0.;
-        for (int d:{-1,1,-N,N,1-N,N-1,N+1,-N-1})
+        for (int d:{-1,1,-Width,Width,1-Width,Width-1,Width+1,-Width-1})
         {
             const double b=grid[k+d].Z;
-            if (std::abs(d)==N+1)
+            if (std::abs(d)==Width+1)
             {
                 int side=d>0?1:-1;
-                double mid=.5*(grid[k+side].Z+grid[k+side*N].Z);
-                if (!(b<mid && mid<a.Z)) continue;
+                double mid=.5*(grid[k+side].Z+grid[k+side*Width].Z);
+                if ((CoastEdges && b<=0.) || !(b<mid && mid<a.Z)) continue;
             }
-            const double grade=(a.Z-b)/((std::abs(d)==N || std::abs(d)==1)?1.:std::sqrt(2.));
+            const double grade=(a.Z-b)/((std::abs(d)==Width || std::abs(d)==1)?1.:std::sqrt(2.));
             if (grade>best) { best=grade; a.To=d; }
         }
     });
 }
+template<int Width=N>
 inline void Drain(Grid& grid)
 {
-    Route(grid);
+    Route<Width>(grid);
     for (auto& c:grid) c.Area=1;
     for (int step=0;step<Hops;++step)
     {
         for (auto& c:grid) c.Next=1;
-        Interior([&](int k)
+        Interior<Width>([&](int k)
         {
             const auto& c=grid[k];
             if (c.To) grid[k+c.To].Next+=c.Area;
@@ -74,20 +76,21 @@ inline void Drain(Grid& grid)
     }
 }
 
-// One solid class, unit plan area. Take loose material before cutting
+// One solid class, metre thickness. Take loose material before cutting
 // rock. The receiver owns the same quantity the source lost. Local
 // stream power and repose are art controls, not a live river model.
+template<int Width=N,int Spacing=1>
 inline void Move(Grid& grid,const Profile& p,bool slide,BakeCost& stats)
 {
-    Route(grid);
-    Interior([&](int k)
+    Route<Width>(grid);
+    Interior<Width>([&](int k)
     {
         auto& a=grid[k];
         if (!a.To || a.Pass==0.) return;
         auto& b=grid[k+a.To];
         if (b.Pass==0.) return;
         const double drop=a.Z-b.Z;
-        const double run=(std::abs(a.To)==1 || std::abs(a.To)==N)?1.:std::sqrt(2.);
+        const double run=Spacing*((std::abs(a.To)==1 || std::abs(a.To)==Width)?1.:std::sqrt(2.));
         const double capacity=slide
             ? p.Thermal*.21*std::max(0.,drop-p.Repose*run)
             : p.Hydraulic*.042*std::sqrt(double(a.Area))*std::max(0.,drop/run-.025);
@@ -101,7 +104,7 @@ inline void Move(Grid& grid,const Profile& p,bool slide,BakeCost& stats)
         a.Delta-=amount;
         b.Delta+=amount;
         b.Incoming+=amount;
-        (slide?stats.ThermalM3:stats.HydraulicM3)+=amount;
+        (slide?stats.ThermalM3:stats.HydraulicM3)+=amount*Spacing*Spacing;
     });
     for (auto& c:grid)
     {
