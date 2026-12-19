@@ -23,7 +23,7 @@ constexpr double Margin=.18;
 struct Point
 {
     double X,Y,Z,Offset;
-    float R,G,B;
+    float R,G,B,Coverage;
 };
 struct Skin
 {
@@ -55,15 +55,26 @@ inline Point Weather(const Coast::Field& field,double x,double y,double z)
     const double bed=Ramp(.018,.20,part)*(1.-Ramp(.83,1.,part));
     const double block=Unit(field.Seed,layer,int(std::floor(breakAt)),7106);
     const double shelf=(.52+.25*band+.16*block+.07*grit)*(1.-.38*part);
-    const double dx=(x-56.)/7.8,dy=(y+86.-1.04*dx)/5.8;
+    const double dx=(x-56.)/7.85,dy=(y+86.-1.04*dx)/5.95;
     const double boundary=std::min({x-X0,X0+4*CellsX-x,y-Y0,Y0+4*CellsY-y});
-    const double cover=Ramp(0.,.60,boundary)*(1.-Ramp(.56,1.08,dx*dx+dy*dy+.36*seam+.13*grit));
-    const double lift=Coast::Mix(-.032,.005+.053*bed*intact*shelf,cover);
+    // A wash follows the long joints through the middle block. It runs
+    // out beyond both ends of the exposure, opening the boulder cut.
+    const double wash=std::abs(cut-26.25+.22*seam);
+    const double chip=field.Noise(x+.34*y,y,.28,7107);
+    const double fragments=.30*grit+.21*chip+.17*(block-.5);
+    const double rim=1.-dx*dx-dy*dy-.42*seam+fragments;
+    const double banks=Ramp(.16,.95,wash+fragments);
+    const double contact=Ramp(0.,1.18,boundary)*Ramp(-.22,.58,rim)*banks;
+    const double exposed=contact*(.68+.32*intact);
+    const double lift=Coast::Mix(-.032,.004+.053*bed*intact*shelf,exposed);
     const double quartz=Ramp(.87,.98,band)*Ramp(.12,.22,part)*(1.-Ramp(.22,.38,part));
-    const double light=(.46+.54*intact*bed)*(.84+.26*block+.09*grit);
+    const double light=(.51+.49*intact*bed)*(.82+.26*block+.08*grit+.10*chip);
     const double iron=Ramp(.32,.84,band+.24*seam);
-    return {x,y,z+lift,lift,float(light*(.11+.10*iron)+.13*quartz),
-        float(light*(.134+.033*iron)+.125*quartz),float(light*(.153-.044*iron)+.115*quartz)};
+    const double dust=.125+.022*grit+.015*chip;
+    const double alpha=Ramp(0.,.014,lift)*Ramp(.30,.93,contact);
+    return {x,y,z+lift,lift,float(Coast::Mix(dust,light*(.132+.059*iron)+.095*quartz,alpha)),
+        float(Coast::Mix(dust*.97,light*(.129+.030*iron)+.090*quartz,alpha)),
+        float(Coast::Mix(dust*.90,light*(.118-.011*iron)+.081*quartz,alpha)),float(alpha)};
 }
 
 // readDry rejects missing/contact samples. The caller must grant the
@@ -120,7 +131,18 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
         // diagonal of it. Bury all three and omit that face completely.
         if (nearest<Taper)
         {
-            point.Offset=Coast::Mix(-.032,point.Offset,Coast::Ramp(0.,Taper,nearest));
+            // Keep the full safety collar. Break the outer runout into
+            // individual scree tips instead of drawing a circular rim.
+            const double chips=field.Noise(point.X,point.Y,.31,7108);
+            const double t=Coast::Ramp(0.,Taper,nearest);
+            const double wear=t*(1.-(1.-t)*std::clamp(.76-1.4*chips,0.,1.));
+            point.Offset=Coast::Mix(-.032,point.Offset,wear);
+            const float edge=float(Coast::Ramp(0.,.014,point.Offset)*wear);
+            const double tone=.119+.032*chips;
+            point.R=float(Coast::Mix(tone,point.R,edge));
+            point.G=float(Coast::Mix(tone*.97,point.G,edge));
+            point.B=float(Coast::Mix(tone*.90,point.B,edge));
+            point.Coverage*=edge;
             point.Z=z+point.Offset;
         }
         result.Points.push_back(point);
