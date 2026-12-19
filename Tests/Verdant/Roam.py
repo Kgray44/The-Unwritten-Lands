@@ -34,7 +34,7 @@ def route(choice, study=False, shore=False, stream=False, close=False, corries=F
     return ",".join(commands)
 
 
-def approach():
+def approach(near=False):
     # Climb test using player movement. Never place or reposition an animal.
     prefix = book_route("menu","Wildwood").split("831:Input.+key W")[0]
     return prefix + ",".join([
@@ -43,15 +43,15 @@ def approach():
         "949:Input.-key W","954:Shot","971:Genesis.BookRoute ReadEye","975:Shot",
         "1030:Shot","1145:Shot","1160:Input.+key S","1203:Input.-key S",
         "1500:Genesis.BookRoute ReadEye","1501:Shot","1520:Input.+key W","1542:Shot",
-        "1563:Input.-key W","1577:Genesis.BookRoute ReadEye","1580:Shot","1640:Shot","1840:Shot"])
+        f"{1569 if near else 1563}:Input.-key W","1577:Genesis.BookRoute ReadEye","1580:Shot","1640:Shot","1840:Shot"])
 
 
-def check_climb(log):
+def check_climb(log, near=False):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FOREST digest=845b1ddb" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition",data)
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
-    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==approach()
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==approach(near)
     tree=re.search(r"WILDS_SITE kind=6 p=X=([-.0-9]+) Y=([-.0-9]+)",data)
     x,y=map(float,tree.groups())
     import math
@@ -64,6 +64,15 @@ def check_climb(log):
     assert "WILDS_ALARM kind=6 " in data
     assert any(910<=float(t)*24<1160 for _,t in climbs)
     assert any(1520<=float(t)*24<1840 for _,t in climbs)
+    if near:
+        # Walk six more frames on the second approach. Sight alone may be
+        # blocked by the trunk when the squirrel is clinging to its far side.
+        assert 1.3<gaps[-1]<1.8 and 2.4<gaps[1]<2.9
+        heard=re.findall(r"WILDS_ALARM kind=6 clock=([.0-9]+) target=1 .*?cue=2 x=([-.0-9]+) y=([-.0-9]+)",data)
+        first={key for key,t in climbs if 910<=float(t)*24<1160}
+        assert any(1520<=float(t)*24<1577 and math.hypot(float(a)-x,float(b)-y)<.1 and
+                   (key,t) in climbs for t,a,b in heard for key in first)
+    print("PASS", "closer return" if near else "equal distance")
 
 
 def audit(log):
@@ -356,6 +365,10 @@ if __name__=="__main__":
         print(route("Wildwood",study=True,stream=True))
     elif sys.argv[1]=="--water":
         print(route("Wildwood",stream=True))
+    elif sys.argv[1]=="--approach-near":
+        print(approach(True))
+    elif sys.argv[1]=="--climb-near":
+        check_climb(Path(sys.argv[2]),True)
     elif sys.argv[1]=="--climb":
         check_climb(Path(sys.argv[2]))
     elif sys.argv[1] in ("--book","--study","--coast"):

@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Woodland soil and wildlife · 19 December 2026
+
+**Editor PASS** on `67576d340315119ba8fbce76c451bbd6319c4188`. The Windows 125 worker received that revision. The verified Windows release at handoff remains 124.
+
+- The Wildwood, High Corrie and Ridge GroundA picker walks each bound Mulch on two visits. The three packed terrain channels matched at all 127,987 / 131,612 / 127,987 vertices. Close ground gains broken twigs, moss and conifer litter. Part of the open right bank at the Wildwood pool also turns darker.
+- The three Stride SoilA editor walks without shots each recorded 314 floor samples. In that order, walking p95 was 11.01 / 11.54 / 11.75 ms and entry peaked at 173.55 / 172.18 / 175.43 ms. The fused field pass took 2.45 / 2.54 / 2.74 ms. The matched Ridge allocation study recorded no provider calls on either run. No collision speedup measured. The editor timings include diagnostic work and cannot establish a change in packaged performance.
+- LightNoon and LightCloud passed 12 paired Wildwood camera holds. The fixed bright and cloudy conditions are test profiles. Fine debris reads well in the grove. Exposed stone still loses contrast and some trunks retain sharp pegs.
+- PoolA and PoolB in High Corrie matched eight camera holds and all three depth and speed samples. The riffle remained 18.324 cm deep at 2.63522 m/s. With the experimental surface the share of the central patch above luma 245 fell from 21.93% to 9.12%. At the still pool it rose from 12.44% to 13.75%. Keep the ordinary water for now.
+- **FAIL** for the repeated equal-distance response in ClimbA. At 2.61 m from the first Wildwood trunk the second approach did not provoke another climb. The squirrel was on the far side of the trunk. **PASS** for the distinct ClimbB route. Six more frames of forward input brought the player to 1.53 m. The same squirrel responded to footsteps at 65.292 s. Run Roam.py with `--approach-near` to generate this route and `--climb-near` to verify its log. The original test remains available. Grip detail was obscured by the trunk.
+
+The local FieldWalk viewer loaded 730 image pairs, including the three ordinary editor approaches, daylight and High Corrie stream controls. These are original gameplay stills. The approach sequence uses the recorded intervals between shots.
+
 ## Windows 124 · 19 December 2026
 
 **PASS** for Windows Development `6cd8a765878326916c13e9b627bc795df259b8a2`. Published and verified receipts agree. All nine solo routes passed the package worker. Independent WoodlandPublication replay passed Wildwood, High Corrie and Wildwood Ridge. The Ridge walk saved at 47.718 m after the picker entry, with the original 1,446-tree identity, 6,464 additional low plants, 312 shrubs, one deer family and five squirrels. Changing destinations saves a new arrival. Save on dry ground before leaving.

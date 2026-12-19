@@ -11,6 +11,9 @@ from urllib.request import url2pathname
 PAGES=(
     ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
     ("RidgeWindows124","Wildwood and the ridge",11,"Two separate destinations in Windows 124. Compare the slope above the trail and the tree line against the sky."),
+    ("WildwoodSoil","Wildwood floor",11,"Two ordinary editor visits before and after the forest floor change. Look at the approach and the return under the trees."),
+    ("CorrieSoil","High Corrie floor",11,"The same destination before and after the woodland floor update. Follow the ground between the grasses."),
+    ("RidgeSoil","Ridge floor",11,"The unrefined Ridge approach and return on the same island. Compare the ground in the shade."),
     ("Daylight","Midday and cloud",11,"The same Wildwood walk with a high sun and then a dry cloud layer. The host controls the lighting in both editor runs."),
     ("RidgeJourney","Ridge approach",11,"Ordinary menu journeys in the editor. The same walking inputs lead across different terrain in Wildwood and Wildwood Ridge."),
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
