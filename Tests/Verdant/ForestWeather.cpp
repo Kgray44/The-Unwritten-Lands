@@ -1,6 +1,9 @@
 #include "Verdant/CanopyWind.h"
 #include "Verdant/Journey.h"
+// The engine reserves this assertion macro. Probe the same include environment.
+#define check(expr) static_assert(false,"engine macro in slope query")
 #include "Verdant/Biosphere/Belt.h"
+#undef check
 #include "Verdant/Biosphere/Brakes.h"
 #include "Verdant/Arbor/Hillside.h"
 #include <cassert>

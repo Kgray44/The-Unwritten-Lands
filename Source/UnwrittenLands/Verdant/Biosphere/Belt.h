@@ -108,19 +108,7 @@ public:
             const int i=int(cell%Side)-N,j=int(cell/Side)-N;
             const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
             const auto site=w.At(x,y);
-            if (!site) return false;
-            // Barycentric interpolation of all-one samples can overshoot a
-            // unit endpoint by a few ulps in a contracted multiply-add.
-            if (!Usable(*site))
-            {
-                Site rounded=*site;
-                const auto snap=[](double x){return x>1. && x<=1.+1.e-12 ? 1. : x;};
-                rounded.Soil=snap(rounded.Soil);
-                rounded.Bedrock=snap(rounded.Bedrock);
-                rounded.Exposure=snap(rounded.Exposure);
-                rounded.Moisture=snap(rounded.Moisture);
-                if (!Usable(rounded)) return false;
-            }
+            if (!site || !Usable(*site)) return false;
             const auto& s=*site;
             if (s.ElevationM<2.9 || s.ElevationM>=89. || s.ChannelM<13. || s.CoastM<5. ||
                 s.NormalZ<.887 || s.Soil<=.12 || s.Moisture>=.94 || s.Bedrock>=.87 ||
@@ -240,9 +228,9 @@ private:
             const int k=Terra::Valley::Index(i+128,j+128);
             const double a=x-4.*i,b=y-4.*j;
             const double e=w.HeightCm(k+1),n=w.HeightCm(k+257);
-            auto check=[&](double z){worst=std::max(worst,(e-z)*(e-z)+(n-z)*(n-z));};
-            if (meets(a,b)) check(w.HeightCm(k));
-            if (meets(4.-a,4.-b)) check(w.HeightCm(k+258));
+            auto SampleGrade=[&](double z){worst=std::max(worst,(e-z)*(e-z)+(n-z)*(n-z));};
+            if (meets(a,b)) SampleGrade(w.HeightCm(k));
+            if (meets(4.-a,4.-b)) SampleGrade(w.HeightCm(k+258));
         }
         return std::sqrt(worst)/400.;
     }
