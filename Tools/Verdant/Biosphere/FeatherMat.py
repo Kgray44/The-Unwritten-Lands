@@ -32,7 +32,10 @@ def pad(m):
             a = -tau*(j%n)/n
             t = min(k/steps, 1.)
             p, light = top(a, t)
-            pigment = mul(tint(light), (1.-.39*t**4)*(.73+.50*noise(5355, k, j%n)))
+            # Segments converge at the centre. Fade angular pigment
+            # differences there so the growth rings do not form spokes.
+            grain = 1.+min(1., t*t*2.6)*(.50*noise(5355, k, j%n)-.27)
+            pigment = mul(tint(light), (1.-.39*t**4)*grain)
             normal = (.11*sin(p[0]), .12*cos(p[1]), 1.)
             if k==steps:
                 normal = ray(a, .67, 1.)
