@@ -124,6 +124,36 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         P=Target-220.*Tangent+FVector(-Tangent.Y,Tangent.X,0.)*(Command==TEXT("Bank") ? 280. : 90.);
         P.Z+=Command==TEXT("Mouth") ? 350. : 156.;
     }
+    else if (Command==TEXT("Bark") || Command==TEXT("Seedling") || Command==TEXT("Bedside"))
+    {
+        // Use the same bearings and reference ground even when the detail layer is disabled.
+        if (!Island.IsWildwood() || Island.Digest!=0x845b1ddbu ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WildwoodCloseReview"))) return false;
+        const bool Bark=Command==TEXT("Bark"), Young=Command==TEXT("Seedling");
+        Target=Bark ? FVector(1302.,193.,0.) : Young ? FVector(2617.1,-1067.3,0.) : FVector(4770.,4.,0.);
+        double GroundZ;
+        if (!Island.FloorAt(Origin.TransformPosition(Target),GroundZ)) return false;
+        Target.Z=GroundZ+(Young ? 19. : 4.);
+        const FVector Base=Target+(Bark ? FVector(0.,-128.,0.) : Young ? FVector(-69.,85.,0.) : FVector(-146.,0.,0.));
+        const auto* Cover=Island.ReadyCanopy();
+        if (!Cover) return false;
+        bool Clear=false;
+        for (int I=0;I<8 && !Clear;++I)
+        {
+            P=Target+(Base-Target).RotateAngleAxis(I*45.,FVector::UpVector);
+            double H;
+            if (!Island.FloorAt(Origin.TransformPosition(P),H)) continue;
+            P.Z=H+(Young ? 94. : 117.);
+            Clear=true;
+            for (size_t N=0;N<Cover->Count();++N)
+            {
+                const auto Tree=Cover->Parent(N);
+                if (!Tree || FMath::Square(P.X*.01-Tree->X)+FMath::Square(P.Y*.01-Tree->Y)<.46)
+                { Clear=false; break; }
+            }
+        }
+        if (!Clear) return false;
+    }
     else if (Command==TEXT("Berm") || Command==TEXT("Bay"))
     {
         const auto* Cover=Island.ReadyCanopy();

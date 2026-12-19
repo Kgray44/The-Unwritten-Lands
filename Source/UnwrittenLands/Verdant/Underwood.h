@@ -107,6 +107,12 @@ struct FLayer
         const auto Q=FRotationMatrix::MakeFromZX(FVector(-Hit->East,-Hit->North,1.).GetSafeNormal(),
             FRotator(0.,B.Yaw,0.).Vector()).ToQuat();
         Poses[K].Emplace(Q,Local,FVector(B.Size));
+        if ((B.Code==409 || B.Code==411 || B.Code==413) &&
+            (FMath::Square(B.X-13.02)+FMath::Square(B.Y-1.93)<1.44 ||
+             FMath::Square(B.X-26.171)+FMath::Square(B.Y+10.673)<.04) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WildwoodCloseReview")))
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DETAIL id=%llu code=%u xy=%.3f,%.3f z=%.5f"),
+                   uint64(B.Id),unsigned(B.Code),B.X,B.Y,Z);
         auto& Key=K>=GroundSlots ? BrushHash : Hash;
         Key=((Key^B.Id)*1099511628211ull^B.Code)*1099511628211ull;
         if (K>=GroundSlots) ++BrushCount;

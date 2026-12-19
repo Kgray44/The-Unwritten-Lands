@@ -11,14 +11,17 @@ REMOTE = ("Grove", "Margin", "Crag", "Summit", "Shore", "Pool", "Bank", "Mouth",
 REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 
-def route(choice, study=False, shore=False, stream=False):
+CLOSE=("Bark","Seedling","Bedside")
+
+
+def route(choice, study=False, shore=False, stream=False, close=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -65,6 +68,10 @@ def audit(log):
     move = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+)", data)
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
+    if "-WildwoodCloseReview" in data:
+        sites=CLOSE
+        if "-WildwoodRegrowth" in data:
+            print("Fitted close subjects",re.findall(r"WILDWOOD_DETAIL id=(\d+) code=(\d+)",data))
     if "-WildwoodReachReview" in data:
         sites=REACH
         hits=re.findall(r"REGION_WATER site=(\w+) reach=(\d+) depth_m=([.\d]+) speed_m_s=([.\d]+) flow_m3_s=([.\d]+) wet=([.\d]+)",data)
@@ -79,6 +86,7 @@ def audit(log):
     assert re.findall(r"VALLEY_GENESIS recipe=8 digest=(\w+)", data)==[eyes[0][0]]
     keys = re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)
     if "-WildwoodSward" in data:
+        assert int(re.search(r"WILDWOOD_TREAD cushions=(\d+)",data)[1])>0
         key,=re.findall(r"WILDWOOD_CANOPY parents=\d+ snapshot=(\w+)",data)
         patches=re.findall(r"WILDWOOD_SWARD tile=([-/\d]+) snapshot=(\w+) sampled=(\d+) kept=(\d+)",data)
         assert patches and {p[1] for p in patches}=={key}
@@ -149,6 +157,8 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--close":
+        print(route("Wildwood",close=True))
     elif sys.argv[1]=="--water":
         print(route("Wildwood",stream=True))
     elif sys.argv[1]=="--climb":
