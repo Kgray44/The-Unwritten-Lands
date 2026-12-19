@@ -11,11 +11,120 @@
 #if WITH_EDITOR
 #include "Horizon.h"
 #include "EngineUtils.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Verdant/Wildwood.h"
 #include "GameFramework/Character.h"
 #endif
 
 namespace
 {
+#if WITH_EDITOR
+// Private survey cameras only. The original pawn stays on its real footing.
+// Rank terrain samples independently of display settings or foliage visibility.
+bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
+{
+    const auto* Grid=Island.ReadyValley();
+    if (!Grid || !Island.IsVerdantJourney()) return false;
+    auto* Camera=Cast<ACameraActor>(PC.GetViewTarget());
+    const FName Tag(TEXT("VerdantSurvey"));
+    if (Camera && !Camera->ActorHasTag(Tag)) return false;
+    const auto Origin=Island.GetActorTransform();
+    if (Command==TEXT("ReadEye"))
+    {
+        FVector Eye;
+        FRotator Rot;
+        PC.GetPlayerViewPoint(Eye,Rot);
+        const auto Local=Origin.InverseTransformPosition(Eye);
+        UE_LOG(LogTemp,Display,TEXT("REGION_EYE digest=%08x detached=%d xyz=%.2f,%.2f,%.2f direction=%.3f,%.3f"),
+            Island.Digest,int(Camera!=nullptr),Local.X,Local.Y,Local.Z,Rot.Pitch,Rot.Yaw);
+        return true;
+    }
+    if (Command==TEXT("Resume"))
+    {
+        if (Camera) { PC.SetViewTarget(PC.GetPawn()); Camera->Destroy(); }
+        return true;
+    }
+    if (!Camera)
+    {
+        if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
+        if (Command==TEXT("Underfoot")) { PC.SetControlRotation(FRotator(-72.,12.,0.)); return true; }
+        if (Command==TEXT("Ahead")) { PC.SetControlRotation(FRotator(0.,0.,0.)); return true; }
+    }
+    FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
+    const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
+    if (Stream)
+    {
+        const auto Path=Island.TraceCreekCourse();
+        if (Path.Num()<12) return false;
+        const int K=Command==TEXT("Mouth") ? Path.Num()-3 :
+            Path.Num()*(Command==TEXT("Bank") ? 7 : 3)/10;
+        Target=Origin.InverseTransformPosition(Path[K]);
+        auto Tangent=Origin.InverseTransformVector(Path[K+1]-Path[K-1]).GetSafeNormal2D();
+        P=Target-220.*Tangent+FVector(-Tangent.Y,Tangent.X,0.)*(Command==TEXT("Bank") ? 280. : 90.);
+        P.Z+=Command==TEXT("Mouth") ? 350. : 156.;
+    }
+    else if (Command==TEXT("Divide"))
+    {
+        P=FVector(16400.,-9700.,11800.);
+        Target=FVector(4200.,0.,1300.);
+    }
+    else
+    {
+        // Traverse each axis in an odd stride. A fixed key makes the same
+        // landscape repeatable even when the rendering layer is replaced.
+        const bool Forest=Command==TEXT("Grove"), Rock=Command==TEXT("Crag");
+        const bool High=Command==TEXT("Summit"), Beach=Command==TEXT("Shore");
+        const bool Meadow=Command==TEXT("Margin");
+        if (!(Forest || Rock || High || Beach || Meadow)) return false;
+        bool Found=false;
+        for (uint32 I=0;I<65536;++I)
+        {
+            const uint32 Key=(I*27581u+Island.Digest)&65535u;
+            const double X=4.*(int(Key%256)-128),Y=4.*(int(Key/256)-128);
+            if (FMath::Abs(X)>438. || FMath::Abs(Y)>438. || X*X+Y*Y<140.*140.) continue;
+            const auto S=Grid->At(X,Y);
+            if (!S || S->ElevationM<1.4 || S->ChannelM<16.) continue;
+            const double Grade=std::tan(S->SlopeRad);
+            const auto H=Verdant::Wildwood::Habitat(Grid->Field,X,Y,S->ElevationM,Grade,S->Moisture);
+            if (!(Forest && H.Woods>.84 && Grade<.28) &&
+                !(Meadow && H.Meadow>.58 && Grade<.22 && S->CoastM>30.) &&
+                !(Rock && S->Bedrock>.8 && Grade>.8) &&
+                !(High && S->ElevationM>67. && Grade<.51) &&
+                !(Beach && S->ElevationM<3. && S->CoastM<14. && Grade<.32)) continue;
+            Target=FVector(X*100., Y*100., S->ElevationM*100.);
+            const auto Down=FVector(S->NormalX,S->NormalY,0.).GetSafeNormal();
+            if (Beach || High)
+            {
+                P=Target+FVector(0.,0.,180.);
+                Target+=Down*2000.-FVector(0.,0.,High ? 600. : 230.);
+            }
+            else P=Target+Down*(Rock ? 450. : 123.)+FVector(0.,0.,Rock ? 84. : 168.);
+            Found=true;
+            break;
+        }
+        if (!Found) return false;
+    }
+    double Surface;
+    if (!Island.FloorAt(Origin.TransformPosition(P),Surface)) return false;
+    P.Z=FMath::Max(P.Z,Surface+84.);
+    if (!Camera)
+    {
+        FActorSpawnParameters Spawn;
+        Spawn.ObjectFlags|=RF_Transient;
+        Camera=PC.GetWorld()->SpawnActor<ACameraActor>(Origin.TransformPosition(P),FRotator::ZeroRotator,Spawn);
+        if (!Camera) return false;
+        Camera->Tags.Add(Tag);
+        Camera->GetCameraComponent()->SetFieldOfView(83.f);
+    }
+    Camera->SetActorLocationAndRotation(Origin.TransformPosition(P),Origin.TransformVector(Target-P).Rotation());
+    PC.SetViewTarget(Camera);
+    UE_LOG(LogTemp,Display,TEXT("REGION_SITE name=%s digest=%08x xyz=%.2f,%.2f,%.2f target=%.2f,%.2f,%.2f"),
+        *Command,Island.Digest,P.X,P.Y,P.Z,Target.X,Target.Y,Target.Z);
+    return true;
+}
+#endif
+
 void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
 {
     const TCHAR* Cmd=FCommandLine::Get();
@@ -33,6 +142,15 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     const auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
+        FParse::Param(Cmd,TEXT("VerdantRoam")) && FParse::Param(Cmd,TEXT("CoveMenuReview")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        for (TActorIterator<AIsland> It(World);It;++It)
+            if (ReviewRegion(*PC,*It,Args[0])) return;
+        UE_LOG(LogTemp,Warning,TEXT("REGION_REJECT site=%s"),*Args[0]);
+        return;
+    }
     const bool UplandLook=FParse::Param(Cmd,TEXT("UplandLook")) &&
         FParse::Param(Cmd,TEXT("VerdantGenesis")) && FParse::Param(Cmd,TEXT("ValleyUplands")) &&
         FParse::Param(Cmd,TEXT("ValleyPilot")) && FParse::Param(Cmd,TEXT("ValleyForest")) &&

@@ -602,7 +602,7 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
-def wildwood_receipt(visit):
+def wildwood_receipt(visit, *, cover=True, vale=True):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
@@ -611,9 +611,14 @@ def wildwood_receipt(visit):
     required = ("VALLEY_READY recipe=8 available=1 producer=54530107 digest=845b1ddb",
                 "UPLANDS digest=845b1ddb ", "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 ",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 ", "fields=1 sampled=",
-                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Fracture", "WILDS_COVE digest=845b1ddb recipe=8 fitted=144 ",
+                "VERDANT_SURFACES rock=MI_Gneiss soil=" + ("MI_Catchment" if cover else "MI_Fracture"),
+                "WILDS_COVE digest=845b1ddb recipe=8 fitted=144 ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LANDSCAPE ready trees=")
     if not all(marker in arrival for marker in required):
+        return None
+    mapped = re.findall(r"VALLEY_MESH points=(\d+) faces=254330 fields=1 sampled=(\d+) stream=144 ", arrival)
+    samples = re.findall(r"WILDWOOD_COVER sampled=(\d+) points=(\d+) material=MI_Catchment ", arrival)
+    if mapped != [("127987", "127987")] or samples != (mapped if cover else []) or "WILDWOOD_COVER fallback" in arrival:
         return None
     forest = re.findall(r"WILDWOOD_FOREST digest=845b1ddb trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=([0-9a-f]{16}) ", arrival)
     floor = re.findall(r"WILDWOOD_FLOOR roots=(\d+) outside=(\d+) trunks=(\d+) lupines=(\d+) faces=(\d+) patches=(\d+)", arrival)
@@ -629,7 +634,22 @@ def wildwood_receipt(visit):
         return None
     if sum(int(n) for _,_,n in forms)!=trees or sum(int(n) for code,_,n in forms if code not in ("201","301"))!=bodies:
         return None
-    return forest[0], floor[0], forms
+    herbs = sorted(re.findall(r"WILDWOOD_HERB code=(\d+) form=(\w+) stems=(\d+) class=([123]) lod=4\b", arrival))
+    if vale:
+        if "WILDWOOD_VALE forms=18" not in arrival or not herbs:
+            return None
+        codes = set()
+        for key, name, count, kind in herbs:
+            code = int(key)
+            if (code in codes or not 501<=code<=518 or int(count)<=0 or
+                    int(kind)!=(3 if code<=504 else 1 if code<=510 else 2)):
+                return None
+            codes.add(code)
+        if len(codes)!=18 or len({h[1] for h in herbs})!=18 or sum(int(h[2]) for h in herbs)>roots-lupines:
+            return None
+    elif herbs or "WILDWOOD_VALE forms=18" in arrival:
+        return None
+    return forest[0], floor[0], forms, herbs
 
 
 def valley_ready(data, place, art):

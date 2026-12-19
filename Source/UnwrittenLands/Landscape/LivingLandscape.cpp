@@ -1,5 +1,6 @@
 #include "LivingLandscape.h"
 #include "../Verdant/Wildwood.h"
+#include "../Verdant/Biosphere/Vale.h"
 #include "../Verdant/Lupine.h"
 #include "ReefSites.h"
 #include "Riffle.h"
@@ -54,6 +55,13 @@ constexpr const TCHAR* Names[]={TEXT("Fir"), TEXT("Pine"), TEXT("Birch"), TEXT("
     TEXT("Sedge"),TEXT("Reed"),TEXT("Lyme"),TEXT("Shale"),TEXT("Arch"),TEXT("Stack"),TEXT("Wrack"),TEXT("Scarp"),
     TEXT("Crook"),TEXT("Splitwood"),TEXT("Brushwood"),TEXT("SlateFans"),TEXT("Washstones"),TEXT("QuartzChips")};
 static_assert(UE_ARRAY_COUNT(Names)==Total);
+namespace Vale=Verdant::Biosphere::Vale;
+constexpr int ValeCount=UE_ARRAY_COUNT(Vale::Forms), DisplayCount=Total+ValeCount;
+FString BatchName(int K)
+{
+    if (K<Total) return Names[K];
+    return FString::Printf(TEXT("Vale_%s"),UTF8_TO_TCHAR(Vale::Forms[K-Total].Name));
+}
 int StemClass(int K)
 {
     if (K<Floor || K>=Arch) return 0;
@@ -88,7 +96,11 @@ struct FWindwardStand
     FSoftObjectPath ArtPath,HerbPath;
     TWeakObjectPtr<UMaterialInterface> HerbBase;
     TWeakObjectPtr<UMaterialInstanceDynamic> Stems[3];
-    int Motion[Living::Total]={};
+    int Motion[Living::DisplayCount]={};
+    // Visual variants stay outside the original survey and occupancy slots.
+    TArray<FSoftObjectPath> ValePaths;
+    TArray<FTransform> ValePlants[Living::ValeCount];
+    bool ValeReady=false;
     TWeakObjectPtr<UStaticMesh> BeachArt[6];
     TArray<FSoftObjectPath> BeachPaths;
     bool VariedBeach=false;
@@ -98,6 +110,7 @@ struct FWindwardStand
     UStaticMesh* ArtFor(int K) const
     {
         if (!K) return Owner->Spruce.Get();
+        if (K>=Living::Total) return Cast<UStaticMesh>(ValePaths[K-Living::Total].ResolveObject());
         if (K>=Living::Beach) return BeachArt[K-Living::Beach].Get();
         if (!Palette.IsValid()) return nullptr;
         const auto* Asset=Palette->Species.Find(FName(Living::Names[K]));
@@ -138,7 +151,7 @@ struct FWindwardStand
         TWeakObjectPtr<Living::Batch> Group;
         int Prefix=0;
     };
-    FFirstPatch First[Living::Total];
+    FFirstPatch First[Living::DisplayCount];
     TUniquePtr<Mosaic::ReefSearch> Reefs;
     bool ReplaceCanopy=false, Shingle=false;
     bool Wild=false;
@@ -331,6 +344,23 @@ struct FWindwardStand
         {
             HerbPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind.M_HerbWind"));
             Assets.Add(HerbPath);
+            bool RequestVale=Wild;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("WildwoodHerbControl"))) RequestVale=false;
+#endif
+            if (RequestVale)
+            {
+                for (const auto& Form:Living::Vale::Forms)
+                {
+                    const FString Name=FString::Printf(TEXT("SM_Vale_%s"),UTF8_TO_TCHAR(Form.Name));
+                    const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Biosphere/")+Name;
+                    if (!FPackageName::DoesPackageExist(Package)) { ValePaths.Reset(); break; }
+                    ValePaths.Emplace(Package+TEXT(".")+Name);
+                }
+                Assets.Append(ValePaths);
+            }
         }
         if (Original)
         {
@@ -377,6 +407,7 @@ struct FWindwardStand
         WaterSites.Empty();
         RockCells.Empty();
         for (auto& Group:Plants) Group.Empty();
+        for (auto& Group:ValePlants) Group.Empty();
         Course.Empty();
         Reaches.Empty();
         Reefs.Reset();
@@ -617,6 +648,27 @@ struct FWindwardStand
 
     // Broken groups follow the local contour, with seedlings and flowers
     // spreading into openings. Read light from the actual new trunk map.
+    // Related plants share a colony. Moist hollows, shaded slopes, the
+    // high tide fringe and open meadows select distinct growth habits.
+    static unsigned ValeForm(Mosaic::Herb Kind,double Water,double Shade,double Exposure,double Patch)
+    {
+        using H=Mosaic::Herb;
+        switch (Kind)
+        {
+        case H::Fern:
+            if (Shade>.31 && Water>.46) return Patch<.55 ? 501 : 502;
+            return Water>.55 || Patch<.37 ? 503 : 504;
+        case H::Yarrow: return Patch<.48 ? 505 : 506;
+        case H::Sorrel: return Water>.52 ? 507 : 510;
+        case H::Fireweed: return Water>.51 ? 508 : 509;
+        case H::Oat: return Patch<.58 ? 511 : 512;
+        case H::Lyme: return Patch<.62 ? 513 : 514;
+        case H::Sedge: return Water>.70 || Patch<.35 ? 516 : 515;
+        case H::Fescue: return Exposure>.56 || Patch<.43 ? 517 : 518;
+        default: return 0;
+        }
+    }
+
     void WoodlandFloor(int I,int J,double Pitch)
     {
         using H=Mosaic::Herb;
@@ -680,7 +732,23 @@ struct FWindwardStand
                 Patch.Grow(Field.Seed,I*8+K,J,FVector(U,V,Height)*100.,Size);
                 ++Spikes;
             }
-            else Group.Emplace(Turn,FVector(U*100.,V*100.,100.*(Height-Seat.Down)),FVector(Size,Size,Tall));
+            else
+            {
+                auto* Target=&Group;
+                if (ValeReady)
+                {
+                    const auto Code=ValeForm(Kind,S->Moisture,Shade,S->Exposure,R(98));
+                    if (const auto* Form=Living::Vale::Find(Code))
+                    {
+                        const double Reach=Form->TiltedRadiusM*Size;
+                        // Keep the original rooted clump where a larger crown
+                        // would touch rock or wood. No second placement roll.
+                        if (Gap>Reach+.18 && (Reach<=.44 || !OnStone(U,V,Reach)))
+                            Target=&ValePlants[Code-501];
+                    }
+                }
+                Target->Emplace(Turn,FVector(U*100.,V*100.,100.*(Height-Seat.Down)),FVector(Size,Size,Tall));
+            }
             ++Flowers;
             if (U<0. || U>=144. || std::abs(V)>=48.) ++Beyond;
         }
@@ -881,7 +949,7 @@ struct FWindwardStand
         {
             const int Stem=Motion[K];
             auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
-            const bool Stone=(K>=Arch-1 && K<=Stack) || K==Scarp || K>=Beach+3;
+            const bool Stone=(K>=Arch-1 && K<=Stack) || K==Scarp || (K>=Beach+3 && K<Total);
             auto& Surface=Stem ? Stems[Stem-1] : (Stone ? Rock : Leaves);
             if (!Surface.IsValid())
             {
@@ -898,13 +966,13 @@ struct FWindwardStand
         B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         B->SetCanEverAffectNavigation(false);
         B->SetCastShadow(K<Floor || K==Arch || K==Stack);
-        B->SetEvaluateWorldPositionOffset(K<Arch-1);
+        B->SetEvaluateWorldPositionOffset(K<Arch-1 || K>=Total);
         // M_HerbWind supplies the per-instance 36 cm displacement bound.
         if (Motion[K])
         {
             B->SetWorldPositionOffsetDisableDistance(0);
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE herb=%s class=%d material=%s"),
-                Names[K],Motion[K],*GetNameSafe(B->GetMaterial(0)));
+                *BatchName(K),Motion[K],*GetNameSafe(B->GetMaterial(0)));
         }
         B->SetBoundsScale(!K ? 1.55f : 1.08f);
         B->InstancingRandomSeed=int32(Coast::Scramble(Field.Seed^(311u+K))&0x7ffffffeu)+1;
@@ -923,7 +991,7 @@ struct FWindwardStand
     bool Submit(int K,bool Early=false)
     {
         using namespace Living;
-        auto& Group=Plants[K];
+        auto& Group=K<Total ? Plants[K] : ValePlants[K-Total];
         if (Group.IsEmpty()) return true;
         if ((!ReplaceCanopy && K<Trees) || (!ReviewReefs && (K==Arch || K==Stack))) return false;
         const double BeforeSubmit=FPlatformTime::Seconds();
@@ -941,12 +1009,19 @@ struct FWindwardStand
             Patch.Group=B;
             Patch.Prefix=N;
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE early kind=%s count=%d register_ms=%.4f elapsed_ms=%.3f"),
-                Names[K],N,1000.*(FPlatformTime::Seconds()-BeforeSubmit),1000.*(FPlatformTime::Seconds()-Began));
+                *BatchName(K),N,1000.*(FPlatformTime::Seconds()-BeforeSubmit),1000.*(FPlatformTime::Seconds()-Began));
             return true;
         }
         Count+=N;
+        if (K>=Total)
+        {
+            const auto& Form=Vale::Forms[K-Total];
+            if (B->GetMaterial(0)!=Stems[Form.StemClass-1].Get()) return false;
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HERB code=%u form=%s stems=%d class=%d lod=%d"),
+                Form.Code,UTF8_TO_TCHAR(Form.Name),N,Form.StemClass,B->GetStaticMesh()->GetNumLODs());
+        }
         UE_LOG(LogTemp,Display,TEXT("LANDSCAPE batch=%s instances=%d bytes=%llu register_ms=%.4f"),
-               Names[K],N,uint64(B->PerInstanceSMData.GetAllocatedSize()),1000.*(FPlatformTime::Seconds()-BeforeSubmit));
+               *BatchName(K),N,uint64(B->PerInstanceSMData.GetAllocatedSize()),1000.*(FPlatformTime::Seconds()-BeforeSubmit));
         Group.Empty();
         return true;
     }
@@ -1011,8 +1086,8 @@ struct FWindwardStand
             (Wild ? Stock.Get()!=Owner->WildwoodCarrier() || Stock->IsVisible() :
                     (!ReplaceCanopy && !Stock->IsVisible()))) return false;
         const Mosaic::ArrivalGrid Grid{Cells};
-        const int End[]={N,N,Trees,Grid.Nearby()+(Wild ? 0 : Grid.Turf()),int(UE_ARRAY_COUNT(FirstHerbs)),
-            Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,VariedBeach ? Total : Beach};
+        const int End[]={N,N,Trees,Grid.Nearby()+(Wild ? 0 : Grid.Turf()),int(UE_ARRAY_COUNT(FirstHerbs))+(ValeReady ? ValeCount : 0),
+            Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,ValeReady ? DisplayCount : VariedBeach ? Total : Beach};
         const int Budget[]={1024,384,1,144,1,360,48,6,1};
         static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
         const double Start=FPlatformTime::Seconds();
@@ -1048,7 +1123,9 @@ struct FWindwardStand
             }
             else if (Phase==FirstPass)
             {
-                if (!Submit(Floor+int(FirstHerbs[Cursor]),true)) return false;
+                constexpr int EarlyCount=int(UE_ARRAY_COUNT(FirstHerbs));
+                const int Key=Cursor<EarlyCount ? Floor+int(FirstHerbs[Cursor]) : Total+Cursor-EarlyCount;
+                if (!Submit(Key,true)) return false;
             }
             else if (Phase==FloorPass)
             {
@@ -1284,7 +1361,7 @@ struct FWindwardStand
         // The engine bulk-serializes this array as packed matrices.
         const double FingerprintStart=FPlatformTime::Seconds();
         static_assert(sizeof(FInstancedStaticMeshInstanceData)==sizeof(FMatrix));
-        uint32 ByKind[Living::Total]={};
+        uint32 ByKind[Living::DisplayCount]={};
         for (int J=0;J<Batches.Num();++J)
         {
             if (const auto* B=Batches[J].Get())
@@ -1313,8 +1390,8 @@ struct FWindwardStand
             const FVector C=B->Bounds.Origin,E=B->Bounds.BoxExtent;
             const bool Built=B->IsRegistered() && !B->IsAsyncBuilding() && B->IsTreeFullyBuilt();
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE transforms=%s count=%d crc=%08x pso=%d"),
-                   Living::Names[K],B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
-            Emit(K+1,Living::Names[K],B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
+                   *Living::BatchName(K),B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
+            Emit(K+1,*Living::BatchName(K),B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
                  !K ? -1 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
         }
         for (const auto& Ref:Mists)
@@ -1422,6 +1499,18 @@ struct FWindwardStand
 #endif
         }
         if (Waiting) return ++WaitFrames<600;
+        ValeReady=Wild && ValePaths.Num()==ValeCount && HerbBase.IsValid();
+        for (int I=0;ValeReady && I<ValeCount;++I)
+        {
+            auto* Mesh=ArtFor(Total+I);
+            if (Mesh && Mesh->IsCompiling()) return ++WaitFrames<600;
+            const auto& Form=Vale::Forms[I];
+            ValeReady=Mesh && Mesh->HasValidRenderData(true) && Mesh->GetNumLODs()==4 &&
+                Mesh->GetStaticMaterials().Num()==1 && Mesh->GetMaterial(0)==HerbBase.Get() &&
+                FSoftObjectPath(Mesh)==ValePaths[I];
+            if (ValeReady) Motion[Total+I]=Form.StemClass;
+        }
+        if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d"),ValeReady ? ValeCount : 0);
         WaitFrames=0;
         Validated=true;
         return true;

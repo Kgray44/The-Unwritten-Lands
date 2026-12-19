@@ -1,6 +1,6 @@
 #include "Horizon.h"
 #include "Verdant/Wildwood.h"
-#include "Verdant/Arbor/Broadleaf.h"
+#include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -104,24 +104,17 @@ bool AIsland::PlantWildwood()
     if (!Trunks->IsRegistered() || Trunks->GetInstanceCount()!=Physical.Num()) return false;
     for (int32 K=0;K<Physical.Num();++K)
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
-    const auto Path=[](const FString& Name)
-    {
-        return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Name,*Name);
-    };
     const double Registered=FPlatformTime::Seconds();
     double AssetSeconds=0.;
-    auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Path(TEXT("M_RedSpruceCove")));
+    auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
     for (const auto& Entry:Forms)
     {
         const auto& F=Entry.Value;
-        const auto* Row=Art::MeshFor(F.Code);
-        const FString MeshName=F.Crown ? FString::Printf(TEXT("SM_Broadleaf_%s"),UTF8_TO_TCHAR(F.Crown->Name)) :
-            F.Code==202 ? FString(TEXT("SM_SugarMapleCove_Vault")) :
-            FString::Printf(TEXT("SM_%s_%s"),UTF8_TO_TCHAR(Row->MeshStem),UTF8_TO_TCHAR(Row->Variant));
+        const FString MeshName=Forest::TreeMesh(F.Code,F.Crown);
         const double Loading=FPlatformTime::Seconds();
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path(MeshName));
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(MeshName));
         AssetSeconds+=FPlatformTime::Seconds()-Loading;
         if (!Mesh || !Mesh->GetMaterial(0)) return false;
         auto* Base=Mesh->GetMaterial(0);

@@ -1,12 +1,16 @@
 # Genesis delivery log
 
-## 117 development / Wildwood
+## 118 integration / living floor
 
-Source 3a920f0f and follow-up replace the original tree scatter, supplemental opening, ground colonies and grass anchors for this fresh solo journey. The forest owns a hidden collision component and 13 visible Verdant tree forms. Existing journeys and N keep their recipes. Wildwood reuses the fitted stream, boulder and shingle systems, inert shore debris, Fracture and herb materials. Lupines use procedural geometry with wind but have no individual foot response yet.
+The standalone 117 control below uses Fracture and the prior herb meshes. The next comparison uses two new habitat coordinates at each final terrain vertex and 18 original four-level herb models with the existing wind and footprint material. Old soil and herbs can be compared independently in a private editor test. Deer and squirrels are also in source. Native gameplay, cost and owner review of these changes remain open.
 
-PASS on the initial 204 Uplands study in portable tests. All seven journeys regenerated. Wildwood yielded 1,749 candidates before obstacles and 1,658 after approximate boulder exclusions in the atlas. The order reversal, spacing and blocked-site controls passed. The atlas script loaded all eight maps and compared Windward with Wildwood. Neither total represents final Unreal placement. Fidelity and performance source reviews identified early bloom submission, hidden trunk discovery and the cost of synchronous asset and collision work. The follow-up separates those timings.
+## Wildwood 117 / 46613037
 
-NOT RUN for the native Wildwood build, solo F10 walk, K/N/B restore, Windows or multiplayer. Windows 115 player session has priority. Recheck collision and shade, final trees and flowers, movement, weather and load time on the next free editor slot.
+PASS for the standalone 1280 × 720 D3D12 editor walk 117-WildwoodWalkA. Entered via the solo menu, changed perspective, saved at (47.718, 3.463) m, generated a different island and returned. Drumlins 845b1ddb replaced the first Uplands prototype before any Wildwood release. The earlier c28d665d atlas candidate is historical. Seven signed journeys regenerated in portable tests. The previous six and Windward retain their geography.
+
+Both visits produced 1,608 trees in 13 forms with 1,541 physical trunks and identical placement signature 6911f098e9386a2b. The trunk component carries queries only. No original tree scatter or additive pilot. 1,566 tree sites and 16,339 of 17,122 plant roots fell outside the old opening. 665 lupines use procedural geometry. Existing river, boulder, shingle, coastal debris and surface systems remain. The fitted river passed 675 sections and zero reach mismatches.
+
+FAIL for sustained 60 fps in this editor sample. Of 168 walking frames away from photos, 11 exceeded 33.33 ms. Frame p95 was 34.68 ms and GPU p95 was 8.83 ms. Entry and return peaked at 783 and 631 ms. The Shelf control used different geography and background load. Sparse spruce leaders, repeated pale rock discs, flat ground and a smooth diagonal skyline remain visible at shot 14. Windows 117 was submitted to the single worker. No multiplayer or owner acceptance claim.
 
 ## 116 development / three Uplands journeys
 

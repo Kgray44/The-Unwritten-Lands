@@ -4,9 +4,9 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**117 in development** adds Wildwood to the solo valley picker in source. It grows a mixed forest from the terrain, generates the understory across the island and builds individual lupine stalks, foliage and flowers. The Windows 115 game does not contain this journey. Native entry, travel and return are pending.
+**Wildwood** passed a standalone Unreal Editor walk at 46613037. In a build with seven solo destinations, press **F10**, open **Explore Verdant Valleys** and choose **Wildwood**. Walk toward the coast with **W**, switch view with **V** and turn toward the hillside on the right. **K** saves on dry ground. This journey grows its own mixed forest, undergrowth and lupines across the island. Expect travel and walking hitches, repeated stone clusters and sparse spruce tops. The launcher identifies the current verified Windows build.
 
-**116 in testing** adds Glacier Shelf, Tidal Sound and River Gorge to the solo valley menu. All three passed standalone editor entry, walking, save and return at 03dff7b8. N and existing journeys keep their original generation rules. Check the launcher for the current Windows version.
+**Windows 116 verified** adds Glacier Shelf, Tidal Sound and River Gorge to the solo valley menu. All three passed standalone editor entry, walking, save and return at 03dff7b8. N and existing journeys keep their original generation rules. Check the launcher for the current Windows version.
 
 **Verdant Valleys 114** passed Windows testing at `40f5f726`. In solo play, F10 → Explore Verdant Valleys opens a choice of Verdant Cove, Birch Strand and Amber Bluff. Save with K on dry ground first. Choosing a valley starts a new journey and saves the arrival. Existing journeys keep their original geography.
 

@@ -1,8 +1,14 @@
 # Genesis integration register
 
-## Wayfinder II authorization · 18 December 2026
+## Wayfinder II / 19 December 2026
 
-[Guide 53 · Wayfinder II](53-WAYFINDER-II.md) records owner rejection of the prior player-facing interface and the abandoned local uncommitted redesign. Core should grant a fresh clean implementation scope from an admitted GitHub head and record its actual branch/paths/lease/adapters/return; do not transfer old local WIP or destructively reset anything. One replacement Wayfinder assignment with independently qualified UI slices; gameplay/domain ownership and Core integration/package authority retained. This entry records policy only, not dispatch, qualification or new release.
+[Guide 53](53-WAYFINDER-II.md) admitted via documentation PR 83 at aeb20c9d. The clean codex/wayfinder-ii worktree fast-forwarded to that GitHub revision. The abandoned local redesign stays excluded. The matching source baseline Editor build WII-Editor exited 0. Further isolated compiles and offscreen renders use the shared UnrealLease, with priority to play and the single package worker.
+
+UI owns UI/WayfinderII, Tests/WayfinderII, Content/UnwrittenLands/WayfinderII and docs/returns/WayfinderII. The scoped HUD, actions, menu, style, options and settings entry changes remain private for review. Core retains controller routing, settings and save semantics, authority and registration. Overlay sprint release ffe867f0 preserves the existing modal path.
+
+Seven requested backend returns are under separate review. Free Gaze 997a9ba9 and Field Camera 319556a2 cover overlay and shutter ownership. Embodiment supplied the WII01 consent and pose patch. Identity d638485d covers local fitting. Journey 55d1a593 covers private surveyed map access. Homestead bc34c70e and Ingenuity 2f1ec38f require live authorized hosts and remain unavailable without them. No trial registration or private backend ancestry is implied.
+
+Functional evidence is separate from actual in-game design, interaction, immersion, accessibility and cost. Owner approval remains NOT RUN. World integration continues independently.
 
 ## Verdant admission · 18 December 2026
 

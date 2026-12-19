@@ -1,6 +1,9 @@
 #include "Horizon.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
+#include "Verdant/Wildwood.h"
+#include "Verdant/ForestAssets.h"
+#include "Verdant/Aesthetica/Catchment.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -447,6 +450,9 @@ void AIsland::Build()
     ClearGenerated();
     const double Start = FPlatformTime::Seconds();
     const Coast::Field Field = FieldFor(Recipe);
+    TSharedPtr<FStreamableHandle> ForestLoad;
+    if (Cove && Field.Seed==Verdant::CoveSelection::Wildwood.Seed)
+        ForestLoad=Verdant::Wildwood::PrefetchTrees();
     std::optional<Verdant::FValleyGrid> Prepared;
     if (Valley)
     {
@@ -649,7 +655,7 @@ void AIsland::Build()
     }
     auto& GroundPoints=Bed.IsEmpty()?P:Bed;
     auto& GroundFaces=Bed.IsEmpty()?Triangles:BedFaces;
-    TArray<FVector2D> GeologyUV,DepositUV;
+    TArray<FVector2D> GeologyUV,DepositUV,HabitatUV;
     if (Prepared)
     {
         if (Digest!=Prepared->Digest() || Bed.IsEmpty() || ChannelPath.Num()<2 || Outflow.Rate<=0.)
@@ -699,9 +705,39 @@ void AIsland::Build()
                     FMath::IsNearlyEqual(Joints,1.f) && FMath::IsNearlyEqual(Relief,1.12f) && Fields>0.f)
                 {
                     Layer=Study;
+                    // UV0 and its consumer are a pair. The channel geometry,
+                    // bank data and all legacy terrain material inputs stay intact.
+                    bool UseCover=IsWildwood();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (FApp::IsUnattended() && FParse::Param(Args,TEXT("WaymarkTest")) &&
+                        FParse::Param(Args,TEXT("RenderOffscreen")) &&
+                        FParse::Param(Args,TEXT("WildwoodFloorControl"))) UseCover=false;
+#endif
+                    if (UseCover)
+                    {
+                        const double CoverStart=FPlatformTime::Seconds();
+                        auto* Cover=LoadObject<UMaterialInterface>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Catchment/MI_Catchment.MI_Catchment"));
+                        UTexture *CoverSection=nullptr,*CoverJoint=nullptr;
+                        float Gain=0.f,RockGain=0.f,RockDepth=0.f,ValleyGain=0.f;
+                        if (Cover &&
+                            Cover->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CatchmentMix")),Gain) &&
+                            Cover->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointMix")),RockGain) &&
+                            Cover->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointRelief")),RockDepth) &&
+                            Cover->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),ValleyGain) &&
+                            Cover->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VfField")),CoverSection) &&
+                            Cover->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VgField")),CoverJoint) &&
+                            CoverSection==SectionMap && CoverJoint==JointMap && Gain==1.f &&
+                            RockGain==Joints && RockDepth==Relief && ValleyGain==Fields &&
+                            Verdant::Aesthetica::FillCatchment(*ValleyWorld,GroundPoints,HabitatUV,Verdant::Wildwood::Habitat))
+                            Layer=Cover;
+                        else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COVER fallback to Fracture"));
+                        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COVER sampled=%d points=%d material=%s ms=%.3f"),
+                            HabitatUV.Num(),GroundPoints.Num(),*Layer->GetName(),1000.*(FPlatformTime::Seconds()-CoverStart));
+                    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                     // Only the isolated book passage can opt into the new dry soil.
-                    if (Cove && Recipe.Seed!=int32(Verdant::CoveSelection::Published.Seed) &&
+                    if (Cove && !IsWildwood() && Recipe.Seed!=int32(Verdant::CoveSelection::Published.Seed) &&
                         FParse::Param(Args,TEXT("CoveHumus")))
                     {
                         auto* SoilStudy=LoadObject<UMaterialInterface>(nullptr,
@@ -758,13 +794,14 @@ void AIsland::Build()
     auto GroundBytes=[&]() -> uint64
     {
         return OwnedBytes()+Bed.GetAllocatedSize()+BedFaces.GetAllocatedSize()+
-            BedUV.GetAllocatedSize()+Banks.GetAllocatedSize()+GeologyUV.GetAllocatedSize()+DepositUV.GetAllocatedSize();
+            HabitatUV.GetAllocatedSize()+BedUV.GetAllocatedSize()+Banks.GetAllocatedSize()+GeologyUV.GetAllocatedSize()+DepositUV.GetAllocatedSize();
     };
     if (Probe.Audit) Probe.AtSection=GroundBytes();
     double MeshStart = FPlatformTime::Seconds();
     {
         TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(GenesisGroundSection,Probe.Audit);
-        GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,Bed.IsEmpty()?UV:BedUV,
+        GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,
+            HabitatUV.IsEmpty()?(Bed.IsEmpty()?UV:BedUV):HabitatUV,
             Banks,GeologyUV,DepositUV,Color,Tangents,GetWorld()->IsGameWorld());
     }
     if (Probe.Audit)
@@ -904,7 +941,12 @@ void AIsland::Build()
     }
     if (Probe.Audit) Probe.AtPopulate=GroundBytes();
     Populate(P);
-    if (IsWildwood() && !PlantWildwood()) { ClearGenerated(); return; }
+    if (IsWildwood())
+    {
+        const bool Resident=ForestLoad && ForestLoad->HasLoadCompleted();
+        if (!PlantWildwood()) { ClearGenerated(); return; }
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RESIDENCY prefetched=%d"),int(Resident));
+    }
     if (SurfaceTest && WetStone && WetShingle && Soil && WetStone->Parent==WetShingle->Parent)
     {
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SURFACES rock=%s soil=%s"),

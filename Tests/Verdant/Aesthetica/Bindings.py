@@ -4,6 +4,10 @@ import math
 ROOT = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 WATERSHED = "Valley/MI_Watershed"
 ESCARPMENT = "Escarpment/MI_Escarpment"
+FRACTURE = "Fracture/MI_Fracture"
+HUMUS = "Humus/MI_Humus"
+FACIES = "Facies/MI_Facies"
+CATCHMENT = "Catchment/MI_Catchment"
 
 
 def path(stem):
@@ -22,11 +26,11 @@ def check_bound(material, name, wetness, u):
         raise ValueError("Disabled new shading on " + name)
     rock = name in ("F1/MI_Gneiss", "F3/MI_Shoulder")
     sets = [("Va", "F1", "Gneiss" if rock else "Duff")]
-    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT):
+    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES, CATCHMENT):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
-    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT):
+    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES, CATCHMENT):
         sets.append(("Vc", "F1", "Gneiss"))
         if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
             raise ValueError("Disabled cliff layer")
@@ -41,7 +45,31 @@ def check_bound(material, name, wetness, u):
     return applied
 
 
-def verify_watershed(land, escarpment=False):
+def check_wildwood_uv(points, habitat):
+    """Read the installed 204 Drumlins UV0 after timing on the 845b1ddb route."""
+    # Ground local cm and Wildwood::Habitat potentials from CatchmentSurvey.
+    # No assumptions about vertex order or the number of added creek points.
+    expected = {(1200,0,1108):(.54554910,.42265670), (3600,0,874):(.22177385,.16970621),
+                (4800,0,714):(.87991583,.12008417), (5600,0,618):(.65787940,.34212060),
+                (4000,-400,819):(.46753192,.46542610), (5200,400,692):(.66244800,.33755200)}
+    if len(points)!=len(habitat) or len(points)<257*257:
+        raise ValueError("Missing Wildwood ground or partial UV0")
+    found = set()
+    for p,uv in zip(points,habitat):
+        if not (0.<=uv.x<=1. and 0.<=uv.y<=1.):
+            raise ValueError("Wildwood habitat outside unit range")
+        xyz = (p.x,p.y,p.z)
+        key = (round(p.x),round(p.y),round(p.z))
+        if key in expected and math.dist(xyz,key)<.05:
+            if math.dist((uv.x,uv.y),expected[key])>2.e-5:
+                raise ValueError(f"Wrong Wildwood habitat at {key}")
+            found.add(key)
+    if len(found)!=len(expected):
+        raise ValueError(f"Missing Wildwood control points {expected.keys()-found}")
+    return len(found)
+
+
+def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies=False, catchment=False):
     """V8 ground only. Separately require VALLEY_MESH fields=1 and sampled=points."""
     import unreal as u
     air = land.sample_environment(land.get_actor_location())
@@ -49,14 +77,22 @@ def verify_watershed(land, escarpment=False):
         raise ValueError("Missing current island wetness")
     ground, = land.get_components_by_class(u.GenesisTerrain)
     mat = ground.get_material(0)
-    wet = check_bound(mat, ESCARPMENT if escarpment else WATERSHED, air.wetness, u)
+    if sum((humus,facies,catchment))>1:
+        raise ValueError("Choose a single Fracture derivative")
+    fracture = fracture or humus or facies or catchment
+    target = HUMUS if humus else FRACTURE if fracture else ESCARPMENT if escarpment else WATERSHED
+    if facies:
+        target = FACIES
+    if catchment:
+        target = CATCHMENT
+    wet = check_bound(mat, target, air.wetness, u)
     mix = mat.get_scalar_parameter_value("ValleyMix")
     if not 0 < mix <= 1 or not 0 < mat.get_scalar_parameter_value("DetailStrength") <= 1:
         raise ValueError("Disabled watershed")
     for k in ("TileCm", "ShingleCm"):
         if not math.isclose(mat.get_scalar_parameter_value(k), 128.):
             raise ValueError("Unexpected watershed scale " + k)
-    if escarpment:
+    if escarpment or fracture:
         field = mat.get_texture_parameter_value("VfField")
         if not field or field.get_path_name() != path("Escarpment/T_Fissure_Field"):
             raise ValueError("Wrong cliff section")
@@ -64,7 +100,34 @@ def verify_watershed(land, escarpment=False):
                 0 < mat.get_scalar_parameter_value("SectionRelief") <= 1.5):
             raise ValueError("Cliff scale or relief")
         u.log("VA_ESCARPMENT section_m=24")
-    u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps={10 if escarpment else 9} tile_cm=128")
+    if fracture:
+        field = mat.get_texture_parameter_value("VgField")
+        if not field or field.get_path_name()!=path("Fracture/T_Fracture_Field"):
+            raise ValueError("Wrong rock detail")
+        if not (0<mat.get_scalar_parameter_value("JointMix")<=1. and
+                0<mat.get_scalar_parameter_value("JointRelief")<=1.6):
+            raise ValueError("Disabled rock detail or invalid relief")
+        u.log("VA_FRACTURE section_m=12.8")
+    if humus:
+        amount = mat.get_scalar_parameter_value("HumusMix")
+        if not 0 < amount <= 1 or not 0 < mat.get_scalar_parameter_value("LooseCover") <= 1:
+            raise ValueError("Disabled ground treatment or loose scatter")
+        u.log(f"VA_HUMUS mix={amount:.4f}")
+    if facies:
+        amount = mat.get_scalar_parameter_value("FaciesMix")
+        if not 0 < amount <= 1:
+            raise ValueError("Disabled regional treatment")
+        u.log(f"VA_FACIES mix={amount:.4f}")
+    if catchment:
+        amount = mat.get_scalar_parameter_value("CatchmentMix")
+        if not math.isclose(amount,1.,abs_tol=1.e-5):
+            raise ValueError("Inactive or partial Catchment")
+        # This copies the full section. Do not include it in frame timing.
+        points,_,_,habitat,_ = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(ground,0)
+        anchors = check_wildwood_uv(points,habitat)
+        u.log(f"VA_CATCHMENT mix={amount:.4f} uv0={len(habitat)} anchors={anchors}")
+    maps = 11 if fracture else 10 if escarpment else 9
+    u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps={maps} tile_cm=128")
 
 
 def verify(land, edition, shoulder=False):
@@ -92,6 +155,51 @@ def verify(land, edition, shoulder=False):
     u.log(f"VA_BOUND {edition} wet={air.wetness:.4f} soil={soil:.4f} rock={rock:.4f} "
           f"shingle={gravel:.4f} fitted={fitted.get_instance_count()} washed={washed.get_instance_count()} "
           f"stone={stone}")
+
+
+def verify_spall(land, switched=False):
+    """Compare the returned transform digest between control and trial, outside timings."""
+    from hashlib import sha256
+    import unreal as u
+    stock = "/Game/UnwrittenLands/Landscape/SM_Scarp.SM_Scarp"
+    spall = path("Cove/SM_Spall")
+    counts = {stock: 0, spall: 0}
+    # Local translations in cm after the original normal sink.
+    sites = {(26,5): (9357.700,1834.166,901.271), (28,5): (10282.012,1876.402,874.314),
+             (29,5): (10617.826,1979.224,971.647), (29,4): (10615.107,1673.716,483.217)}
+    found, poses, rock = set(), [], None
+    for c in land.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+        mesh = c.get_editor_property("static_mesh")
+        if not mesh or mesh.get_path_name() not in counts or not c.get_instance_count():
+            continue
+        kind = mesh.get_path_name()
+        mat = c.get_material(0)
+        if (counts[kind] or c.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION or
+                c.get_editor_property("cast_shadow") or not isinstance(mat,u.MaterialInstanceDynamic) or
+                mat.get_editor_property("parent").get_path_name()!=
+                "/Game/UnwrittenLands/Landscape/M_LittoralBeds.M_LittoralBeds" or
+                rock is not None and mat!=rock):
+            raise ValueError("Unexpected Scarp batch, contact or wet MID")
+        rock = mat
+        counts[kind] = c.get_instance_count()
+        for i in range(counts[kind]):
+            tr = c.get_instance_transform(i,False)
+            p = tr.translation
+            for cell,expected in sites.items():
+                if math.dist((p.x,p.y,p.z),expected)<.05:
+                    if cell in found or kind!=(spall if switched else stock):
+                        raise ValueError(f"Unexpected replacement at {cell}")
+                    found.add(cell)
+            pts = [p]+[tr.transform_location(u.Vector(*v)) for v in ((100,0,0),(0,100,0),(0,0,100))]
+            poses.append(tuple(round(a*100) for pt in pts for a in (pt.x,pt.y,pt.z)))
+    if counts[spall]!=(4 if switched else 0) or sum(counts.values())!=1200 or found!=set(sites):
+        raise ValueError(f"Missing accepted cells or changed counts {found} {counts}")
+    wet = rock.get_scalar_parameter_value("Wetness")
+    if not 0<=wet<=1:
+        raise ValueError("Invalid rock wetness")
+    digest = sha256(repr(sorted(poses)).encode()).hexdigest()
+    u.log(f"VA_SCARP stock={counts[stock]} spall={counts[spall]} wet={wet:.4f} poses={digest}")
+    return digest
 
 
 def _verify_shelves(land, target, prefix, scale):
