@@ -86,7 +86,14 @@ struct FCoveSupports
                 if (!FMath::IsFinite(Bed) || FMath::Abs(Bed-Floor)>1.e-6) return SurveyStage::Rejected;
                 Delta=FMath::Max(Delta,FMath::Abs(Bed-Floor));
                 const bool Dry=Contact.Body==Confluence::EBody::Dry;
-                if (!Dry) ++Wet;
+                // This particular collar can see moving swash but never the creek.
+                // Use the same local inland cutoff as AIsland::SampleGround.
+                if (!Dry)
+                {
+                    if (Contact.Body!=Confluence::EBody::Coast || Floor>=120.)
+                        return SurveyStage::Rejected;
+                    ++Wet;
+                }
                 Samples.Add(FloorContact{X,Y,Floor,Dry ? ContactKind::Dry : ContactKind::Wet});
             }
         }
@@ -103,16 +110,20 @@ struct FCoveSupports
         const auto Boxes=Mask->Resolve(Bound);
         if (!Boxes) return;
         const uint32 Shape=FCrc::MemCrc32(Boxes->data(),int32(Boxes->size_bytes()));
-        uint32 FloorHash=0;
+        uint32 FloorHash=0,WaterHash=0;
         for (const auto& P:Samples)
         {
             FloorHash=FCrc::MemCrc32(&P.FloorCm,sizeof(P.FloorCm),FloorHash);
-            FloorHash=FCrc::MemCrc32(&P.Kind,sizeof(P.Kind),FloorHash);
+            WaterHash=FCrc::MemCrc32(&P.Kind,sizeof(P.Kind),WaterHash);
+            if (P.Kind==Terra::Valley::Cove::ContactKind::Wet)
+            {
+                UE_LOG(LogTemp,Display,TEXT("COVE_SWASH x=%d y=%d floor_cm=%.17g"),P.X,P.Y,P.FloorCm);
+            }
         }
         const auto& N=Mask->Counts();
-        UE_LOG(LogTemp,Display,TEXT("COVE_SUPPORTS stand_only=1 read=%d stones=%d trunks=%d retained=%d scarps=%d trees=%d herbs=%d contacts=%d wet=%d max_cm=%.10f grade=%.8f boxes=%d shape=%08x floor=%08x visits=%d work_ms=%.4f peak_ms=%.4f"),
+        UE_LOG(LogTemp,Display,TEXT("COVE_SUPPORTS stand_only=1 read=%d stones=%d trunks=%d retained=%d scarps=%d trees=%d herbs=%d contacts=%d wet=%d max_cm=%.10f grade=%.8f boxes=%d shape=%08x floor=%08x water=%08x visits=%d work_ms=%.4f peak_ms=%.4f"),
             N.Read,N.Rocks,N.Trunks,N.Retained,N.Scarps,N.Trees,N.Herbs,Samples.Num(),Wet,Delta,
-            Bound.Permit.Key.WalkGrade,int32(Boxes->size()),Shape,FloorHash,Visits,Total,Peak);
+            Bound.Permit.Key.WalkGrade,int32(Boxes->size()),Shape,FloorHash,WaterHash,Visits,Total,Peak);
     }
 };
 }

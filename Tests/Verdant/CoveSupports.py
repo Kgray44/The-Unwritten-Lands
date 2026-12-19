@@ -2,9 +2,26 @@
 from pathlib import Path
 import re
 import sys
+import math
+import zlib
 
 from Cove import audit
 from CoveDetail import read
+
+def water(visit, fields):
+    # Only the known 1166 Cove collar is allowed to report moving coastal water.
+    assert "VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c" in visit
+    points = re.findall(r"COVE_SWASH x=(-?\d+) y=(-?\d+) floor_cm=(\S+)", visit)
+    assert visit.count("COVE_SWASH ") == len(points) == int(fields["wet"])
+    stream = bytearray([1]) * (57 * 57)  # ContactKind::Dry
+    for x, y, z in points:
+        x, y, z = int(x), int(y), float(z)
+        assert 44 <= x <= 100 and -4 <= y <= 52 and math.isfinite(z) and z < 120
+        i = (y + 4) * 57 + x - 44
+        assert stream[i] == 1
+        stream[i] = 2  # ContactKind::Wet
+    assert f"{zlib.crc32(stream):08x}" == fields["water"]
+
 
 def inspect(log):
     text=log.read_text(errors="replace")
@@ -26,8 +43,9 @@ def inspect(log):
         assert 0<=float(d["max_cm"])<=1.e-6 and 0<float(d["grade"])<10
         assert all(int(d[k],16)>0 for k in ("shape","floor"))
         assert 0<int(d["visits"])<=160
+        water(visit, d)
         print(line)
-        evidence.append({k:v for k,v in d.items() if k not in ("visits","work_ms","peak_ms")})
+        evidence.append({k:v for k,v in d.items() if k not in ("visits","work_ms","peak_ms","water","wet")})
     assert len(evidence)==2 and evidence[0]==evidence[1]
 
 if __name__=="__main__":
