@@ -57,6 +57,10 @@ public:
     bool bValleySpruce=false;
     UPROPERTY(Config)
     bool bValleyMaterials=false;
+    UPROPERTY(Config)
+    bool bValleyWalk=false;
+    UPROPERTY(Config)
+    bool bValleyLedge=false;
 
     // An optional second native palette. Keep the stock authoring default
     // when unset. The cooked directory remains under Core's control.

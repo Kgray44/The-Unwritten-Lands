@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Landscape/LivingLandscape.h"
+#include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
 #include "Character/ExplorerMotion.h"
@@ -443,7 +444,7 @@ void AIsland::Build()
     const auto OriginalStone=BoulderOverride;
     const auto OriginalBank=BankMaterial;
     bool Duff=GetDefault<ULivingLandscape>()->bValleyMaterials;
-    bool Pebbles=false;
+    bool Pebbles=false,Shoulder=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
     if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
@@ -452,6 +453,7 @@ void AIsland::Build()
     {
         Duff=FParse::Param(Args,TEXT("ValleyDuff"));
         Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
+        Shoulder=FParse::Param(Args,TEXT("ValleyShoulder"));
     }
 #endif
     const bool SurfaceTest=Duff!=Pebbles && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
@@ -460,7 +462,7 @@ void AIsland::Build()
         OriginalBank && OriginalBank->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StreamDeposits.MI_StreamDeposits");
     if (SurfaceTest)
     {
-        auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Gneiss.MI_Gneiss"));
+        auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,Verdant::Aesthetica::BoulderPath(Shoulder));
         auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,Duff ?
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Duff.MI_Duff") :
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F2/MI_Shingle.MI_Shingle"));

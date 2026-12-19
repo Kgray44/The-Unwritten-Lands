@@ -59,7 +59,10 @@ def valley(world, pawn, land):
         import runpy
         from pathlib import Path
         edition, = selected
-        runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))["verify"](land, edition)
+        bindings = runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))
+        bindings["verify"](land, edition, shoulder="-ValleyShoulder" in flags)
+        if "-ValleyLedge" in flags:
+            bindings["verify_ledge"](land)
     # Survey perpendicular to the fitted reach nearest the walker's ford.
     # Compare the same dry banks, wet edge and core during both traversals.
     path = land.trace_creek_course()

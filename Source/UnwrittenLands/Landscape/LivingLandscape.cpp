@@ -3,7 +3,8 @@
 #include "Riffle.h"
 #include "Valley.h"
 #include "Scarp.h"
-#include "../Verdant/Biosphere/WindwardUE.h"
+#include "../Verdant/Biosphere/WalkUE.h"
+#include "../Verdant/Aesthetica/RidgeSurface.h"
 #include "../Verdant/Terra/WindwardOutcrop.h"
 #include "../Verdant/Stand.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -141,6 +142,9 @@ struct FWindwardStand
     int Cursor=0,Count=0;
     bool ValleyReview=false,TouchScarp=false,UseRock=false,UsePlants=false,UseSpruce=false;
     TSharedPtr<Verdant::Arbor::FSpruceStand> Spruces;
+    Verdant::Aesthetica::FRidgeSurface Ridge;
+    TUniquePtr<Verdant::Biosphere::FWalk> Planting;
+    bool UseWalk=false,UseLedge=false;
     int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
     static bool Touches(double X,double Y,double Radius)
@@ -178,7 +182,10 @@ struct FWindwardStand
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SITE trees=%d stones=%d scarp=%d revision=%d"),Trunks,Stones,int(TouchScarp),Revision);
         if (!UseRock) return;
         const bool ClearSite=ReviewCleared() && !TouchScarp && Masks.Num()<=64;
-        Outcrop=Terra::InstallOutcrop(*Owner.Get(),Rock.Get(),ClearSite,Masks);
+        auto* Stone=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ClearSite);
+        Outcrop=Terra::InstallOutcrop(*Owner.Get(),Stone,ClearSite,Masks);
+        if (Outcrop.IsValid() && Stone && Stone!=Rock.Get())
+            UE_LOG(LogTemp,Display,TEXT("VERDANT_LEDGE material=%s"),*GetNameSafe(Stone->Parent.Get()));
     }
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
     int WaitFrames=0;
@@ -244,6 +251,8 @@ struct FWindwardStand
             UseRock=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("TerraTrial")) : Cfg->bValleyRock;
             UsePlants=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveTrial")) : Cfg->bValleyPlants;
             UseSpruce=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ArborReview")) : Cfg->bValleySpruce;
+            UseWalk=UsePlants && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveWalk")) : Cfg->bValleyWalk);
+            UseLedge=UseRock && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ValleyLedge")) : Cfg->bValleyLedge);
         }
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
@@ -267,6 +276,7 @@ struct FWindwardStand
             }
             Assets.Append(BeachPaths);
         }
+        Ridge.Append(Assets,UseLedge);
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
         WorkMs=PeakMs=1000.*(FPlatformTime::Seconds()-Began);
@@ -277,6 +287,8 @@ struct FWindwardStand
         Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
         Outcrop.Reset();
+        Planting.Reset();
+        Ridge.Reset();
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
@@ -751,6 +763,7 @@ struct FWindwardStand
         const FLinearColor Wind(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f);
         const float Epoch=float(Sample.ServerSeconds-Now);
         const float Wetness=Sample.Wetness*RainDarkening;
+        Ridge.Weather(Wetness);
         if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
         for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
@@ -880,7 +893,17 @@ struct FWindwardStand
                     ScarpProbes,Accepted,ScarpProbes-Accepted,ScarpMs,TurfCount,TurfMs);
             }
 #endif
-            if (Phase==StrandPass) PreviewGrove();
+            if (Phase==StrandPass)
+            {
+                if (!UseWalk) PreviewGrove();
+                else if (Verdant::Biosphere::ContinueWalk(*this,Planting,ReviewCleared(),Start))
+                {
+                    const double Cost=1000.*(FPlatformTime::Seconds()-Start);
+                    WorkMs+=Cost;
+                    PeakMs=FMath::Max(PeakMs,Cost);
+                    return true;
+                }
+            }
             if (Phase==StrandPass && ReviewReefs) Landmarks();
             if (Phase==CanopyPass)
             {
