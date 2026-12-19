@@ -298,7 +298,10 @@ inline double RouteDistance(const CreekRoute& route,double x,double y)
     return std::sqrt(best);
 }
 
-inline void Fields(World& world,const Erosion::Grid& grid)
+// Reuse distance only within a solve whose original route is retained.
+// The sea, geology and all drainage-dependent fields are still recomputed.
+template<class Distance>
+inline void FieldsForRoute(World& world,const Erosion::Grid& grid,const Distance& distance)
 {
     auto& nodes=world.Nodes;
     for (auto& n:nodes) n.CoastM=n.Cm<=0?0.f:2048.f;
@@ -318,7 +321,7 @@ inline void Fields(World& world,const Erosion::Grid& grid)
     {
         auto& n=nodes[k];
         const auto& c=grid[k];
-        n.ChannelM=float(RouteDistance(world.Course,X(k),Y(k)));
+        n.ChannelM=distance(k);
         n.Geology=c.Shape.Bed; n.Hardness=float(c.Shape.Hardness);
         n.SedimentM=float(c.Mobile); n.ScourM=float(c.Scour); n.TalusM=float(c.Talus);
         if (n.Cm<=0)
@@ -346,6 +349,11 @@ inline void Fields(World& world,const Erosion::Grid& grid)
             (channel>.35 || c.Mobile>c.Scour+.006) && draw>.28 && grade<.25 ? Cover::Alluvium :
             n.Bedrock>.55 ? Cover::Bedrock : Cover::Soil;
     }
+}
+
+inline void Fields(World& world,const Erosion::Grid& grid)
+{
+    FieldsForRoute(world,grid,[&](int k){return float(RouteDistance(world.Course,X(k),Y(k)));});
 }
 }
 
