@@ -36,6 +36,31 @@ def band_energy(luma):
     return n/k,100*spectrum[k]/max(1.e-9,spectrum[band].sum()),np.std(high)
 
 
+def highlight(pair, site):
+    """Fixed Corrie screen areas chosen on Shoals before the Brook draw.
+
+    Test whether a broad highlight persists on the *same* pixels. The two
+    samples are 14 steps apart. The shadow edge also crosses bed pebbles.
+    """
+    if site=="Stillwater":
+        # Between the rock silhouette and the bottom visible at right.
+        glare=np.stack([v[126:386,690:812] for v in pair])
+        # Slanted light / shade boundary above the submerged stones.
+        # Locate the strongest 6 px step on each of 66 scanlines.
+        shade=np.stack([v[30:96,757:874] for v in pair])
+        jump=np.abs(shade[:,:,6:]-shade[:,:,:-6])
+        print("Pool edge median row maximum, six pixels",*(round(float(n),2)
+              for n in np.median(jump.max(axis=2),axis=1)))
+    elif site=="Riffle":
+        glare=np.stack([v[230:430,584:804] for v in pair])
+    else:
+        return
+    hot=glare>245.
+    print(site,"glare mean %, persistent %, changed %, median absolute Y step",
+          *(round(float(n),3) for n in (100*hot.mean(),100*(hot[0]&hot[1]).mean(),
+            100*(hot[0]!=hot[1]).mean(),np.median(abs(glare[0]-glare[1])))))
+
+
 def measure(log):
     text=log.read_text(errors="replace")
     assert "-WildwoodReachReview" in text
@@ -59,6 +84,8 @@ def measure(log):
     for name,areas in areas_by_site.items():
         idx=first+2*REACH.index(name)
         pair=[frame(folder,i) for i in (idx,idx+1)]
+        if corrie:
+            highlight(pair,name)
         if name=="Riffle" and not corrie:
             for i,v in enumerate(pair):
                 print("Highlight period px / share % / RMS",idx+i,*(round(float(t),3) for t in band_energy(v)))
