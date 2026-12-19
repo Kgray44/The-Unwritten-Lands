@@ -40,7 +40,9 @@ struct FWalkSnapshot
             Scene.Revision==Expected.AuthoredRevision && Expected.AuthoredRevision==1 &&
             Expected.Seed==1166 && Expected.TerrainDigest==0x84a44bd3u && Expected.RecipeVersion==7 &&
             Expected.RadiusM==512.f && Expected.ReliefM==84.f && a->TreeCover==.64f &&
-            a->GrassCover==1.f && Scene.ClumpCover==1.f && !Scene.ReplaceCanopy && WalkAllowed(Scene.ValleyReview);
+            // L_Windward serializes this override. The 1.f class default
+            // produces different ShortTurf masks on an otherwise identical island.
+            a->GrassCover==2.35f && Scene.ClumpCover==1.f && !Scene.ReplaceCanopy && WalkAllowed(Scene.ValleyReview);
     }
     bool Covers(const Request& r) const
     {
