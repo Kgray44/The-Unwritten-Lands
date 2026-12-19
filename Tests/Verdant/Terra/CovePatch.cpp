@@ -1,4 +1,4 @@
-#include "../../../Source/UnwrittenLands/Verdant/Terra/CoveSurface.h"
+#include "../../../Source/UnwrittenLands/Verdant/Terra/CoveBoundary.h"
 #include "../../../Source/UnwrittenLands/CoastRill.h"
 #include "../../../Source/UnwrittenLands/Performance/Ground/BedLayout.h"
 #include <cassert>
@@ -508,6 +508,8 @@ static void Complete(const V::World& w,Mesh& m,const C::Change& change,
         first,ms[9],ms[18],ms.back(),elapsed(t),checksum);
 }
 
+#include "CoveBoundary.inl"
+
 int main(int argc,char** argv)
 {
     assert(argc==2);
@@ -553,6 +555,7 @@ int main(int argc,char** argv)
         change.Points.size(),change.Indices.size()/3,change.Bytes());
     Verify(w,mesh,change,areas);
     Complete(w,mesh,change,areas,read,false);
+    BoundaryChecks(w,mesh,id,areas);
 
     assert(moved>200 && change.Added<1000 && peak<=16.5001);
     auto stale=id;
