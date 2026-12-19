@@ -19,7 +19,7 @@ struct FNursePlan
     {
         return I<2 ? Arbor::Compact::Forms[I] : Arbor::Pocket::Forms[I-2];
     }
-    struct Shoot { FRow Row; int Index; int Next; };
+    struct Shoot { FRow Row; int Index; int Next; int Group; };
     std::vector<Shoot> Rows;
     int Families=0;
     double Ms=0.;
@@ -92,6 +92,9 @@ public:
         Head.assign(Side*Side,-1);
         Rows.reserve(Stand.size());
         const unsigned Seed=Coast::Scramble(Land.Producer^Land.Digest^0x56b0973du);
+        // Survey distinct sectors in order. The first wave keeps priority,
+        // while additional groups follow the sheltered side of the patch.
+        for (unsigned Arc=0;Arc<3;++Arc)
         for (size_t N=0;N<Stand.size();++N)
         {
             if (Job.Cancelled.Load()) return false;
@@ -105,19 +108,20 @@ public:
             const double Patch=Land.Field.Noise(Parent.X,Parent.Y,31.,Seed);
             const double Pulse=Coast::Ramp(-.48,.21,Patch+.31*C->Disturbance+.21*C->Shrub);
             if (Draw(0)>=Pulse*W::Unit(.30+.63*C->Density+.32*C->Shrub-.24*C->Exposure)) continue;
-            const double Heading=Draw(1)*6.283185307;
-            const double Radius=2.9+2.6*Draw(2);
+            if (Arc && (Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) continue;
+            const double Heading=Draw(1)*6.283185307+Arc*2.39996323;
+            const double Radius=2.9+2.6*Draw(2)+Arc*1.2;
             const double X0=Parent.X+Radius*std::cos(Heading),Y0=Parent.Y+Radius*std::sin(Heading);
             const size_t First=Rows.size();
             for (unsigned K=0;K<36 && Rows.size()-First<Limit;++K)
             {
-                const unsigned Offset=8*K+8;
+                const unsigned Offset=8*K+8+Arc*320;
                 const double A=Heading+2.39996323*K+.48*Draw(Offset);
                 const double D=.4+3.9*std::sqrt((K+Draw(Offset+1))/36.);
                 const double X=.001*std::round(1000.*(X0+D*std::cos(A)));
                 const double Y=.001*std::round(1000.*(Y0+D*std::sin(A)));
                 if (std::abs(X)>=477. || std::abs(Y)>=477.) continue;
-                const double Size=.001*std::round(900.+160.*(.34*Draw(3)+.66*Draw(Offset+2)));
+                const double Size=.001*std::round(900.+160.*(.12*Draw(3+Arc*320)+.88*Draw(Offset+2)));
                 const double Crown=.60*Size;
                 if (!Room(X,Y,Crown+Pad) || Job.OnStone(X,Y,Crown+Pad)) continue;
                 const auto S=Land.At(X,Y);
@@ -127,17 +131,17 @@ public:
                     S->Substrate==Terra::Cover::Strand) continue;
                 const auto Cover=Rights.Trees.At(Land,X,Y);
                 if (!Cover || Cover->Sun<.025 || (Cover->Duff<.10 && Cover->Shade<.08)) continue;
-                const int Index=Species(*C,*Cover,.55*Draw(4)+.45*Draw(Offset+3));
+                const int Index=Species(*C,*Cover,.30*Draw(4+Arc*320)+.70*Draw(Offset+3));
                 const auto& Art=Form(Index);
                 const uint64 Cell=uint64(V-1)*Wildwood::Limit*2+unsigned(U-1);
-                const uint64 Id=(Parent.Id&0xffffffff00000000ull)|0xc3000000ull|(Cell<<6)|K;
+                const uint64 Id=(Parent.Id&0xffffffff00000000ull)|(0xc3000000ull+(uint64(Arc)<<24))|(Cell<<6)|K;
                 const FRow Site{{Id,Art.Code,X,Y,S->ElevationM,Size,Draw(Offset+4)*360.},Parent.Id,Art.RootM*Size,Crown};
                 if (!Fits(Rights,Stand,Site,Index)) continue;
                 const auto Foot=Terra::Woodland::Footprint(Land,X,Y,Crown);
                 if (!Foot || Foot->Grade>Art.MaxGrade || Foot->Grade*Art.RootM>Art.ReliefM ||
                     Foot->Above+.02>Art.BranchM*Size) continue;
                 int& BinHead=Head[Bin(Y)*Side+Bin(X)];
-                Rows.push_back({Site,Index,BinHead});
+                Rows.push_back({Site,Index,BinHead,Families});
                 BinHead=int(Rows.size()-1);
             }
             if (Rows.size()==First+1)

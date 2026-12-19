@@ -9,6 +9,7 @@ struct FNursery
     TArray<FTransform> Sprouts[FPlan::Kinds];
     TWeakObjectPtr<Batch> Meshes[FPlan::Kinds];
     int Frames=0,GroupIndex=0,Patches=0,Remote=0;
+    TMap<FIntPoint,TArray<int32>> TallCells;
     size_t Cursor=0;
     uint64 Signature=14695981039346656037ull;
     double WorkMs=0.,PeakMs=0.;
@@ -41,9 +42,9 @@ struct FNursery
         auto* A=S.Owner.Get();
         if (++Frames>300 || !A || A->WorldId!=S.World || A->AuthoredRevision!=1 ||
             A->GetNetMode()!=NM_Standalone || A->Recipe.ForestVersion!=2 ||
-            Trial.Stand!=A->MidstoryStand || !Trial.Plan || !Trial.Retained || !Trial.Retained->Current() ||
+            Trial.Stand!=A->MidstoryStand || !Trial.Plan || !Trial.Retained ||
             A->ReadyCanopy()!=Owner.PlannedTrees || A->ReadyValley()!=Owner.PlannedTerrain ||
-            !S.HerbBase.IsValid() || !S.Stems[0].IsValid()) return Result::Failed;
+            !Trial.Retained->Current() || !S.HerbBase.IsValid() || !S.Stems[0].IsValid()) return Result::Failed;
         if (!Draft)
         {
             if (!Task.IsValid()) return Result::Failed;
@@ -53,25 +54,49 @@ struct FNursery
         }
         const auto Leaders=Trial.Plan->Resolve(Owner.Token);
         if (!Leaders) return Result::Failed;
+        const auto Cell=[](const auto& P)
+        {
+            return FIntPoint(FMath::FloorToInt(P.X*.25),FMath::FloorToInt(P.Y*.25));
+        };
+        if (TallCells.IsEmpty())
+        {
+            for (int32 I=0;I<int32(Leaders->size());++I)
+            {
+                const auto& Tall=(*Leaders)[I];
+                if (Tall.Crown+2.*FPlan::Pad+.636>=4.) return Result::Failed;
+                TallCells.FindOrAdd(Cell(Tall.Plant)).Add(I);
+            }
+        }
         while (Cursor<Draft->Rows.size() && Left())
         {
-            const uint64 Parent=Draft->Rows[Cursor].Row.Parent;
+            const int PatchIndex=Draft->Rows[Cursor].Group;
             size_t Accepted[FPlan::Limit];
             int CountHere=0;
-            while (Cursor<Draft->Rows.size() && Draft->Rows[Cursor].Row.Parent==Parent)
+            while (Cursor<Draft->Rows.size() && Draft->Rows[Cursor].Group==PatchIndex)
             {
                 const size_t Ordinal=Cursor++;
                 const auto& Row=Draft->Rows[Ordinal].Row;
                 const auto& P=Row.Plant;
                 const double Edge=Row.Crown+FPlan::Pad;
                 bool NearTree=false;
-                for (const auto& Tall:*Leaders)
-                    if (FMath::Square(Tall.Plant.X-P.X)+FMath::Square(Tall.Plant.Y-P.Y)<=
-                        FMath::Square(Tall.Crown+FPlan::Pad+Edge)) {NearTree=true;break;}
+                const FIntPoint BaseCell=Cell(P);
+                for (int Y=-1;Y<=1 && !NearTree;++Y)
+                for (int X=-1;X<=1 && !NearTree;++X)
+                    if (const auto* Bucket=TallCells.Find(BaseCell+FIntPoint(X,Y)))
+                        for (const int32 T:*Bucket)
+                        {
+                            const auto& Tall=(*Leaders)[T];
+                            if (FMath::Square(Tall.Plant.X-P.X)+FMath::Square(Tall.Plant.Y-P.Y)<=
+                                FMath::Square(Tall.Crown+FPlan::Pad+Edge)) {NearTree=true;break;}
+                        }
                 if (NearTree) continue;
                 const auto Decision=FYoungTrial::Check(S,Owner,Row,Edge);
                 if (Decision==W::GapSaplings::Right::Unknown) return Result::Failed;
-                if (Decision==W::GapSaplings::Right::Open) Accepted[CountHere++]=Ordinal;
+                if (Decision==W::GapSaplings::Right::Open)
+                {
+                    if (CountHere>=FPlan::Limit) return Result::Failed;
+                    Accepted[CountHere++]=Ordinal;
+                }
             }
             if (CountHere<2) continue;
             ++Patches;
