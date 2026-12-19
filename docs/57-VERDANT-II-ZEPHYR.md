@@ -4,6 +4,10 @@
 
 **Goal.** Stand still for a minute. A gust reaches a particular crown, a leaf breaks free, rolls edge-on, drifts behind a branch and catches near a log. In an exposed clearing, a few seeds ride the same gust farther. Quiet intervals are part of the effect.
 
+## Radiance collaboration
+
+V7 keeps detailed debris, emission and source ownership. Compare the existing visible pool with a bounded fine layer under [guide 71](71-RADIANCE-ATMOSPHERE.md). Record visible density in light and shade, origin, quiet intervals, wet suppression and overdraw. Treat population ranges as experiments. Preserve natural pauses and avoid duplicate insects or a second weather simulation. Review [RQ04 and RQ08](74-RADIANCE-QUALIFICATION.md).
+
 ## Start with the current renderer
 
 Inspect the admitted Zephyr, Drift, Blade and Underlight components, Arbor's shed points and any latest local return. Trace actual parent selection, material binding, wind, local weather, ground samples and residence limits. Preserve working procedural geometry. Evaluate Niagara for a specific capacity or appearance gain after checking installed support, native dependencies, cook, quality fallback and cost. Core admits any shared module, plugin or material changes. No mandatory renderer migration.

@@ -1,5 +1,9 @@
 # Performance and optimization
 
+## Radiance · cost of a clearer frame
+
+Use [guide 74](74-RADIANCE-QUALIFICATION.md) with existing targets. Record actual primary, secondary and output sizes alongside AA history and effective display mode. Compare deformation uploads, velocity, temporal reconstruction, cloud shadows, fog, particle overdraw, material and output costs independently. Repeat with capture disabled for timing. Reuse O03 findings and check two-view pressure. Document any reduced-cost alternative and its visible tradeoff. Preserve the ordinary frame budget.
+
 ## Confluence · water qualification
 
 See [the water contracts](33-CONFLUENCE.md) and [evidence](STATUS.md). Compare the same revision, native resolution, preset, power, warmup, weather, view, trajectory and load. Separate dry ford, rain, tidal outlet, moving legs, foreground photography and startup. Do not mix audit logging and screenshots into timing. Record raw, steady, excluded frames with reasons, p50/p95/p99, maximum and threshold counts. Distinguish package from PIE.
