@@ -19,13 +19,8 @@ int main()
         ++portals;
         assert(Bark::Clear(*grip));
         assert(std::abs(std::remainder(grip->Angle-angle,Bark::Circle))<.96);
-        bool high=false;
-        for (double offset:{0.,.48,-.48,.96,-.96})
-        {
-            const Bark::Hold b{grip->Angle+offset,94.};
-            high|=Bark::ClearPath(*grip,b) && Bark::ClearPath(b,*grip);
-        }
-        assert(high);
+        const auto high=Recovery(*grip);
+        assert(high && high->Height>=94. && Bark::ClearPath(*grip,*high) && Bark::ClearPath(*high,*grip));
         const auto p=Bark::Surface(grip->Angle,grip->Height,true);
         assert(std::abs(std::hypot(p.X-4.,p.Y+2.)-16.)<1.e-9);
         for (int j=0;j<32;++j)
@@ -51,6 +46,14 @@ int main()
     people={{{42.,0.},{-65.,0.}}};
     assert(!Flight(a,b,people,false,false));
     assert(Merit({0.,42.},people)>0. && Merit({42.,42.},people)<0.);
+    for (double now:{1.,1.1,1.2,1.3})
+    {
+        assert(!RetryDue(now,1.32,false,13,13));
+        assert(!RetryDue(now,1.32,false,13,5));
+        assert(RetryDue(now,1.32,true,13,13));
+        assert(RetryDue(now,1.32,false,13,15));
+    }
+    assert(RetryDue(1.32,1.32,false,13,13));
     int legs=0;
     for (bool fleeing:{true,false}) for (int cm=50;cm<=980;++cm)
     {

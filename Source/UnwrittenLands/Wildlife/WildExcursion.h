@@ -15,6 +15,19 @@ inline bool Pair(double separation,double fromHome)
     return separation>=MinPair && separation<=MaxPair && fromHome>=0. && fromHome<=HomeRadius;
 }
 
+// On arrival scramble through a second, higher grip instead of settling
+// just above the roots. The same path must permit a later descent.
+inline std::optional<Bark::Hold> Recovery(Bark::Hold low)
+{
+    for (double z:{106.,94.})
+        for (double turn:{0.,.48,-.48,.96,-.96})
+        {
+            const Bark::Hold high{low.Angle+turn,z};
+            if (Bark::ClearPath(low,high) && Bark::ClearPath(high,low)) return high;
+        }
+    return {};
+}
+
 // A committed exit and return use the same lower grip. It must have a
 // clean line to a higher escape grip as well as to the current position.
 inline std::optional<Bark::Hold> Portal(double front,std::optional<Bark::Hold> here={})
@@ -24,11 +37,7 @@ inline std::optional<Bark::Hold> Portal(double front,std::optional<Bark::Hold> h
         const double angle=front+(i%2?1.:-1.)*((i+1)/2)*.19;
         const Bark::Hold low{std::remainder(angle,Bark::Circle),56.};
         if (!Bark::Clear(low) || (here && (!Bark::ClearPath(*here,low) || !Bark::ClearPath(low,*here)))) continue;
-        for (double turn:{0.,.48,-.48,.96,-.96})
-        {
-            const Bark::Hold high{low.Angle+turn,94.};
-            if (Bark::ClearPath(low,high) && Bark::ClearPath(high,low)) return low;
-        }
+        if (Recovery(low)) return low;
     }
     return {};
 }
@@ -76,6 +85,13 @@ int Flight(Hare::XY home,Hare::XY next,const People& people,bool returning,bool 
     if (b<0.) return -1;
     const double rank=a-b+(std::sqrt(next.Size2())-std::sqrt(home.Size2()))*.001;
     return std::abs(rank)<.09 ? (returning?-1:1) : rank>0.?-1:1;
+}
+
+// A failed probe is not a feeding pause. A continuing alarm must
+// respect its retry deadline unless a previously unavailable route opens.
+inline bool RetryDue(double now,double deadline,bool fresh,std::uint32_t before,std::uint32_t available)
+{
+    return now>=deadline || fresh || (available & ~before)!=0;
 }
 
 inline double Step(double remaining,bool fleeing,double seed)

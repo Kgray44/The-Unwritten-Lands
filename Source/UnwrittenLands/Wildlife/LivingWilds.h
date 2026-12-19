@@ -172,6 +172,8 @@ struct FWildCrossing
     FVector First=FVector::ZeroVector,Last=FVector::ZeroVector;
     int32 Source=INDEX_NONE,Target=INDEX_NONE;
     uint32 Bounds=0;
+    double RetryAfter=0.;
+    uint32 BlockedOptions=0;
     bool bReturn=false;
 };
 
