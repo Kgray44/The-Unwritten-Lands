@@ -1,5 +1,8 @@
 #include "Horizon.h"
 #include "CoastSwash.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/Terra/CorriesFloor.h"
+#endif
 #include "CoastRill.h"
 
 TArray<FVector> AIsland::TraceCreekCourse() const
@@ -42,6 +45,10 @@ bool AIsland::SupportsRootCone(const FTransform& Pose,double RadiusCm,double Min
     const auto* Section=Surface->GetProcMeshSection(0);
     if (!Section || Section->ProcVertexBuffer.Num()<257*257) return false;
     const FVector P=Pose.GetLocation();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReliefJob && (!ReliefJob->Ready ||
+        !ReliefJob->Ready->Preserved(.01*P.X,.01*P.Y,.01*RadiusCm))) return false;
+#endif
     double Ground;
     if (!FloorAt(GetActorTransform().TransformPosition(P),Ground) || !(Ground>=P.Z)) return false;
     const double Cell=Recipe.Radius*100./128.;
@@ -112,6 +119,20 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
                               : Z(258)*(U+V-1.)+Z(1)*(1.-V)+Z(257)*(1.-U);
     if (!Carved)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (ReliefJob)
+        {
+            if (!ReliefJob->Ready) return false;
+            const auto Hit=ReliefJob->Ready->SampleCm(Local.X,Local.Y);
+            if (!Hit) return false;
+            if (Hit->Refined)
+            {
+                Height=Hit->HeightCm;
+                if (FloorNormal) *FloorNormal=FVector(Hit->NX,Hit->NY,Hit->NZ);
+                return Height>120.;
+            }
+        }
+#endif
         Height=Original;
         if (FloorNormal)
         {

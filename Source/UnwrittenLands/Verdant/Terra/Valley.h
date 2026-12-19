@@ -1,5 +1,8 @@
 #pragma once
 #include "Regions.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "TerrainAccess.h"
+#endif
 #include "../../CoastCreek.h"
 #include <queue>
 #include <utility>
@@ -57,6 +60,9 @@ struct World
     BakeCost Cost{};
     double FillM3=0.;
     Coast::U32 Producer=Revision;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    std::shared_ptr<const Terrain::Contacts> TrialFloor;
+#endif
     bool Valid() const {return Nodes.size()==Count && Digest && Course.Count>1;}
     double HeightCm(int k) const {return Nodes[k].Cm;}
 
@@ -126,6 +132,9 @@ public:
         p.ChannelM=blend(&Node::ChannelM);
         if (p.ChannelM<32.) p.ChannelM=Detail::RouteDistance(Course,x,y);
         p.WaterM=std::min(p.CoastM,p.ChannelM);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (TrialFloor && !TrialFloor->Adjust(x,y,p)) return {};
+#endif
         return p;
     }
 };

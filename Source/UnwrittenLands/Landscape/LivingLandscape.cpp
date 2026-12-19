@@ -665,6 +665,10 @@ struct FWindwardStand
         const auto B=Mosaic::Bedding(Field,X,Y,U,V,[this](double A,double D){return Ground(A,D);});
         if (!B.Width) return;
         const double Reach=std::hypot(1.61*B.Width,.96*B.Height)+.17;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (const auto* W=Owner->ReadyValley(); W && W->TrialFloor &&
+            !W->TrialFloor->Preserved(U,V,std::max(1.80,Reach))) return;
+#endif
         if (OnStone(U,V,Reach)) return;
         double Gap;
         Cover(U,V,Gap);

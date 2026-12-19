@@ -140,25 +140,14 @@ inline bool Block(Mask& locked,std::span<const Exclusion> areas)
     return true;
 }
 
-inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& out)
+// A 48 m patch keeps the original two endpoints on every long
+// edge. Stitch the 1 m and 2 m interiors to those same endpoints.
+inline bool Tessellate(const World& world,const Relief& r,const Mask& active,int blocks,
+    int westM,int southM,int pitch,Change& out)
 {
-    // A 1 m rim of zero offsets lets each active block retain a long
-    // edge against the stock mesh. Include a neighbour only if that rim
-    // would otherwise cut through a displaced triangle.
-    Mask active{};
-    int blocks=0;
-    for (int j=0;j<Cells;++j)
-    for (int i=0;i<Cells;++i)
-    {
-        const int id=i+Cells*j;
-        for (int y=std::max(0,j*Step-1);y<=std::min(Span,j*Step+5);++y)
-        for (int x=std::max(0,i*Step-1);x<=std::min(Span,i*Step+5);++x)
-            if (r.At(x,y)) active[id]=true;
-        if (active[id] && locked[id]) return false;
-        blocks+=int(active[id]);
-    }
-    if (!blocks) return false;
-    out.Indices.reserve(96*blocks);
+    if ((pitch!=1 && pitch!=2) || blocks<=0 || blocks>Cells*Cells) return false;
+    const int first=Index(128+westM/Step,128+southM/Step);
+    out.Indices.reserve((pitch==1?96:24)*blocks);
     out.Points.reserve(std::min(25*blocks,Size*Size));
     std::array<int,Size*Size> local{};
     auto point=[&](int x,int y)
@@ -166,12 +155,12 @@ inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& o
         int& id=local[x+y*Size];
         if (!id)
         {
-            const int base=First+x/Step+Width*(y/Step);
+            const int base=first+x/Step+Width*(y/Step);
             const bool original=x%Step==0 && y%Step==0;
             const int index=original?base:out.Id.Vertices+out.Added++;
             const double z=original?world.HeightCm(base):
-                .25*std::round(400.*world.At(West+x,South+y)->ElevationM)+.1*r.At(x,y);
-            out.Points.push_back({West+x,South+y,z,index});
+                .25*std::round(400.*world.At(westM+x,southM+y)->ElevationM)+.1*r.At(x,y);
+            out.Points.push_back({westM+x,southM+y,z,index});
             id=int(out.Points.size());
         }
         return std::uint16_t(id-1);
@@ -197,12 +186,13 @@ inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& o
             auto& group=out.Map[2*id+side];
             group.First=int(out.Indices.size());
             int total=0;
-            for (int v=0;v<Step;++v)
-            for (int u=0;u<Step;++u)
+            for (int v=0;v<Step;v+=pitch)
+            for (int u=0;u<Step;u+=pitch)
             for (int far=0;far<2;++far)
             {
-                if (int(u+v+far>=Step)!=side) continue;
-                const int a=corner(u+far,v+far),b=corner(u+far,v+1-far),c=corner(u+1-far,v+far);
+                if (int(u+v+pitch*far>=Step)!=side) continue;
+                const int h=far*pitch;
+                const int a=corner(u+h,v+h),b=corner(u+h,v+pitch-h),c=corner(u+pitch-h,v+h);
                 if (a==b || b==c || c==a) continue;
                 const int area=(c%5-a%5)*(b/5-a/5)-(b%5-a%5)*(c/5-a/5);
                 if (area<=0) return false;
@@ -214,6 +204,27 @@ inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& o
         }
     }
     return true;
+}
+
+inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& out)
+{
+    // A 1 m rim of zero offsets lets each active block retain a long
+    // edge against the stock mesh. Include a neighbour only if that rim
+    // would otherwise cut through a displaced triangle.
+    Mask active{};
+    int blocks=0;
+    for (int j=0;j<Cells;++j)
+    for (int i=0;i<Cells;++i)
+    {
+        const int id=i+Cells*j;
+        for (int y=std::max(0,j*Step-1);y<=std::min(Span,j*Step+5);++y)
+        for (int x=std::max(0,i*Step-1);x<=std::min(Span,i*Step+5);++x)
+            if (r.At(x,y)) active[id]=true;
+        if (active[id] && locked[id]) return false;
+        blocks+=int(active[id]);
+    }
+    if (!blocks) return false;
+    return Tessellate(world,r,active,blocks,West,South,1,out);
 }
 }
 

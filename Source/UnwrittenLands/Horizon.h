@@ -24,6 +24,9 @@ class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
+#endif
 namespace Verdant::Biosphere::Woodland { class Canopy; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
@@ -483,6 +486,9 @@ private:
     UPROPERTY(Transient, DuplicateTransient)
     TObjectPtr<UGenesisTerrain> Surface;
     TSharedPtr<const Terra::Valley::World> ValleyWorld;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<Terra::Valley::Terrain::CorriesJob<FVector>> ReliefJob;
+#endif
     FGuid ValleyOwnerId;
 
     UPROPERTY(Transient)
@@ -666,7 +672,7 @@ private:
 
     UFUNCTION()
     void OnRep_Recipe();
-    void Build();
+    void Build(bool FirstSurvey=false);
 };
 
 UCLASS()

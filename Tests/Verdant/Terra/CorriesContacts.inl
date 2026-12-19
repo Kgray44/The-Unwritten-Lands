@@ -1,0 +1,255 @@
+#include "Verdant/Terra/CorriesFloor.h"
+#include "Verdant/Biosphere/Woodland.h"
+#include "Verdant/Arbor/Broadleaf.h"
+#include "CoastRoots.h"
+namespace Bridge
+{
+template<class Item>
+struct Array:std::vector<Item>
+{
+    using std::vector<Item>::vector;
+    int Num() const {return int(this->size());}
+    void Add(Item item){this->push_back(item);}
+    void Emplace(Vec d,bool){this->push_back(d);}
+    const Item* GetData() const{return this->data();}
+    void Reset(int n){this->clear();this->reserve(n);}
+    void Append(const Item* p,int n){this->insert(this->end(),p,p+n);}
+};
+using Floor=T::CorriesFloor<Vec>;
+
+static void Streams(const Mesh& m,const Floor& ready)
+{
+    Array<Vec> bed(m.P.begin(),m.P.end()),normals(m.P.size()),tangents(m.P.size());
+    Array<int> faces(m.Faces.begin(),m.Faces.end());
+    Array<double> uv,bank,geo,deposit,color;
+    for (const auto& p:m.P)
+    {
+        uv.Add(p.X);bank.Add(p.Y);geo.Add(p.Z);deposit.Add(p.X+p.Y);color.Add(.77);
+    }
+    auto append=[&]{return ready.Append(bed,faces,normals,uv,bank,geo,deposit,color,tangents,
+        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);});};
+    const auto near=ready.SampleCm(14.,23.);
+    assert(near && near->Refined);
+    for (int k:{0,near->SourceSlot,faces.Num()-3})
+    {
+        std::swap(faces[k],faces[k+1]);
+        assert(!append() && bed.size()==m.P.size() && faces.size()==m.Faces.size());
+        std::swap(faces[k],faces[k+1]);
+    }
+    faces.pop_back();
+    assert(!append());
+    faces.push_back(m.Faces.back());
+    const auto start=Clock::now();
+    assert(append());
+    const double elapsed=Elapsed(start);
+    assert(!append());
+    for(size_t k=m.P.size();k<bed.size();++k)
+    {
+        assert(uv[k]==bed[k].X && bank[k]==bed[k].Y && deposit[k]==uv[k]+bank[k]);
+        assert(std::abs(geo[k]-bed[k].Z)<=68.00001 && std::abs(color[k]-.77)<1.e-10);
+        assert(normals[k].Z>0. && tangents[k].X>0.);
+    }
+    for(int k=0;k<faces.Num();k+=3)
+    {
+        const auto& a=bed[faces[k]];const auto& b=bed[faces[k+1]];const auto& c=bed[faces[k+2]];
+        const auto x=(a.X+b.X+c.X)/3.,y=(a.Y+b.Y+c.Y)/3.;
+        if (std::max(std::abs(x),std::abs(y))>=48000.) continue;
+        const auto hit=ready.SampleCm(x,y);
+        assert(hit && hit->Slot==k && std::abs(hit->HeightCm-(a.Z+b.Z+c.Z)/3.)<1.e-5);
+    }
+    std::printf("appended points=%d indices=%d scalar streams ms=%.3f\n",bed.Num(),faces.Num(),elapsed);
+}
+
+struct Axis
+{
+    double X,Y,Z;
+    Axis operator*(double k) const {return {X*k,Y*k,Z*k};}
+    Axis operator+(Axis v) const {return {X+v.X,Y+v.Y,Z+v.Z};}
+    Vec Value() const {return {X,Y,Z};}
+};
+static void Seats(const Floor& ready)
+{
+    int count=0,different=0;
+    double peak=0.;
+    const auto height=[&](double x,double y){return ready.SampleCm(x,y)->HeightCm;};
+    for(int j=0;j<72;++j)
+    for(int i=0;i<144;++i)
+    {
+        const double x=71.*i+17.,y=67.*j-930.,angle=Coast::Unit(232,i,j,4321)*6.28;
+        const auto hit=*ready.SampleCm(x,y);
+        if (!hit.Refined) continue;
+        const Axis base{x,y,hit.HeightCm};
+        const double a=std::cos(angle),b=std::sin(angle);
+        const Axis u{a,b,-(a*hit.NX+b*hit.NY)/hit.NZ},v{-b,a,(b*hit.NX-a*hit.NY)/hit.NZ};
+        const double coarse=Coast::MarramSeat(base,u,v,100.,height);
+        const auto gap=ready.Seat(base.Value(),u.Value(),v.Value());
+        assert(gap && *gap+1.e-6>=coarse);
+        different+=*gap>coarse+.001;
+        peak=std::max(peak,*gap-coarse);
+        const Vec seated{x,y,hit.HeightCm-*gap};
+        assert(*ready.Seat(seated,u.Value(),v.Value())<1.e-6);
+        ++count;
+    }
+    assert(count>2000 && different>0);
+    std::printf("root hulls=%d missed by 1 m lattice=%d peak=%.5f cm\n",count,different,peak);
+}
+
+// Swept XY for a 44 cm pawn against rotated stock capsules and
+// conservative stone spheres. Keep the signed water masks out of the
+// obstacle list. Verify a continuous floor corridor by covering each
+// <=20 cm step with overlapping 54 cm half-width boxes.
+static void Passage(const V::World& land,const Floor& floor,const std::vector<StockFixture::Rock>& bodies)
+{
+    auto clearance=[&](double x,double y,double u,double v)
+    {
+        double best=500.;
+        for (const auto& m:bodies)
+        {
+            const double t=std::clamp(((m.X-x)*u+(m.Y-y)*v)/std::max(1.e-15,u*u+v*v),0.,1.);
+            best=std::min(best,std::hypot(m.X-x-u*t,m.Y-y-v*t)-m.R-.44);
+        }
+        return best;
+    };
+    double grade=0.;
+    int probes=0,fine=0;
+    auto path=[&](double x,double y,double u=0.,double v=0.)
+    {
+        const int steps=int(std::ceil(std::hypot(u,v)*5.));
+        for (int i=0;i<=steps;++i)
+        {
+            const double t=steps?double(i)/steps:0.,a=x+t*u,b=y+t*v;
+            const auto hit=floor.SampleCm(100.*a,100.*b);
+            const auto site=land.At(a,b);
+            assert(hit && site && hit->HeightCm>120. && std::abs(100.*site->ElevationM-hit->HeightCm)<1.e-6);
+            if (hit->Refined)
+            {
+                assert(site->NormalX==hit->NX && site->NormalY==hit->NY && site->NormalZ==hit->NZ);
+                ++fine;
+            }
+            assert(floor.Roots(a,b,.54,.99183330));
+            grade=std::max(grade,std::hypot(hit->NX,hit->NY)/hit->NZ);
+            ++probes;
+        }
+        const double gap=clearance(x,y,u,v);
+        assert(gap>0.);
+        return gap;
+    };
+    const double origin=path(0.,0.);
+    double starts=500.;
+    for (int i=0;i<8;++i)
+        starts=std::min(starts,path(-2.5*(i/3),2.5*((i+1)%3-1)));
+    const double forward=path(0.,0.,47.718,0.);
+    const double across=path(47.718,0.,0.,3.463);
+    const double resume=path(47.718,3.463,8.84,0.);
+    // Regression witness. The same lateral offset applied too early
+    // would hit a trunk. Do not silently promote a whole walking strip.
+    const double early=clearance(0.,3.5,47.718,0.);
+    assert(early<0. && fine>0);
+    std::printf("swept gaps m %.4f %.4f %.4f %.4f %.4f early=%.4f slots=%d/%d maxGrade=%.5f\n",
+        origin,starts,forward,across,resume,early,fine,probes,grade);
+}
+
+static void Population(const V::World& w,const TerrainCheck::River& fit,const std::shared_ptr<const Floor>& ready)
+{
+    namespace F=Verdant::Wildwood;
+    namespace B=Verdant::Biosphere::Woodland;
+    namespace A=Verdant::Arbor::Stand;
+    // Same accepted channel and stone masks as PlantWildwood. Traverse
+    // in signed cell order and rebuild independently on each surface.
+    std::vector<StockFixture::Rock> masks;
+    constexpr double ex=1.1020941162109375,ey=.834791030883789,ez=.8763725280761719;
+    const double length=std::hypot(ex,ey,ez);
+    for(int i=0;i<=fit.Mouth;++i)
+        masks.push_back({fit.Course.Path[i].X,fit.Course.Path[i].Y,13.});
+    Coast::ScatterShingle(w.Field,fit.Course,[&](const Coast::Shingle& s)
+    {
+        const auto h=Coast::RillFace(s.X*4.,s.Y*4.);
+        if (fit.Nodes.contains({h.X,h.Y}) && fit.Nodes.contains({h.X+h.Step,h.Y}) &&
+            fit.Nodes.contains({h.X,h.Y+h.Step}))
+            masks.push_back({s.X,s.Y,.5*length*std::max({s.Length/ex,s.Width/ey,s.Height/ez})});
+    });
+    const auto z=[&](int k){return w.HeightCm(k);};
+    for(int j=-93;j<93;++j)
+    for(int i=-93;i<93;++i)
+    {
+        Coast::StoneSite s;
+        if (!Coast::BoulderAt(w.Field,i,j,true,z,s) || !V::BoulderSupported(8,s,z)) continue;
+        const double yaw=s.Yaw*std::numbers::pi/180.,roll=s.Roll*std::numbers::pi/180.;
+        const double a=-.022149391174316406*s.Scale;
+        const double b=-.07550971984863281*s.ScaleY*std::cos(roll)+.09458621978759766*s.ScaleZ*std::sin(roll);
+        masks.push_back({s.X+a*std::cos(yaw)-b*std::sin(yaw),s.Y+a*std::sin(yaw)+b*std::cos(yaw),
+            length*std::max({s.Scale,s.ScaleY,s.ScaleZ})});
+    }
+    auto clear=[&](double x,double y,double r){
+        for (const auto& m:masks)
+            if ((x-m.X)*(x-m.X)+(y-m.Y)*(y-m.Y)<(r+m.R)*(r+m.R)) return false;
+        return true;
+    };
+    auto grow=[&](const V::World& land,bool trial)
+    {
+        std::uint64_t signature=14695981039346656037ull;
+        B::Canopy canopy;
+        std::vector<StockFixture::Rock> occupied(masks.begin()+fit.Mouth+1,masks.end());
+        assert(occupied.size()==1537+1453);
+        int bodies=0,onNew=0;
+        for(int j=-F::Limit;j<F::Limit;++j)
+        for(int i=-F::Limit;i<F::Limit;++i)
+        {
+            const auto p=F::Grow(land,i,j,.64f,clear);
+            if (!p) continue;
+            assert(canopy.Add(*p));
+            const auto* shape=A::Find(p->Form);
+            if (shape->Intent==A::Collision::ExistingProxy)
+            {
+                ++bodies;
+                const double angle=p->Yaw*std::numbers::pi/180.;
+                const double u=p->Scale*std::cos(angle),v=p->Scale*std::sin(angle);
+                occupied.push_back({p->X+.04*u+.02*v,p->Y+.04*v-.02*u,shape->TrunkRadiusM*p->Scale});
+            }
+            const auto* crown=A::CrownFor(p->Form,p->Id);
+            signature=((signature^p->Id)*1099511628211ull^(p->Form*4+(crown?crown->Slot:0u)))*1099511628211ull;
+            if (!trial) continue;
+            const auto h=ready->SampleCm(p->X*100.,p->Y*100.);
+            assert(h && std::abs(.01*h->HeightCm-p->Z)<1.e-6);
+            if (!ready->Preserved(p->X,p->Y,shape->RootM*p->Scale))
+            {
+                ++onNew;
+                assert(ready->Roots(p->X,p->Y,shape->RootM*p->Scale,shape->ReliefM/shape->RootM));
+            }
+        }
+        assert(canopy.Freeze(land) && canopy.Current(land));
+        std::printf("trial=%d canopy=%zu bodies=%d refinedRoots=%d id=%llx\n",
+            int(trial),canopy.Count(),bodies,onNew,static_cast<unsigned long long>(signature));
+        if (!trial) assert(canopy.Count()==1008 && bodies==932 && signature==0xb87cdc07da1d1bcbull);
+        else
+        {
+            assert(canopy.Count()==997 && bodies==921 && signature==0xd4d673b2d2660105ull && onNew==94);
+            Passage(land,*ready,occupied);
+        }
+        return canopy;
+    };
+    auto active=w;
+    active.TrialFloor=ready;
+    const auto old=grow(w,false);
+    const auto young=grow(active,true);
+    assert(!old.Current(active) && !young.Current(w));
+}
+
+static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights rights,
+    const std::vector<T::Stock::Tile>& tiles,const Mesh& m,const TerrainCheck::River& fit)
+{
+    T::CorriesJob<Vec> job;
+    job.Input=key;job.Rights=rights;job.Selected=key.Base;
+    job.Selected.Layout=0x8d90676au;
+    job.Tiles=tiles;
+    job.Boxes.emplace();
+    TerrainCheck::River signedFit(w);
+    const auto report=job.Capture(w,signedFit.Course,signedFit.Budget);
+    assert(report && report->Route.OutletM3s==signedFit.Budget.Rate && report->MaxFluxErrorM3s<.0001);
+    assert(job.Stage(w,fit.Course,m.Faces,m.P));
+    assert(!job.Stage(w,fit.Course,m.Faces,m.P));
+    Streams(m,*job.Ready);
+    Seats(*job.Ready);
+    Population(w,fit,job.Ready);
+}
+}

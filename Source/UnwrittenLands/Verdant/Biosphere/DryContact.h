@@ -18,6 +18,9 @@ inline std::optional<Fit> DryContact(const World& w,const Bud& b,double actualZ,
     const double x=b.X,y=b.Y,r=b.SupportM;
     if (!wholeDry || !(r>0. && r<=.75 && b.MaxGrade>0. && b.ReliefM>0. && actualZ>1.2 &&
         x>=-511. && x<=511. && y>=-511. && y<=511.)) return {};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (w.TrialFloor && !w.TrialFloor->Preserved(x,y,r)) return {};
+#endif
     const auto site=w.At(x,y);
     if (!site || !Usable(*site) || std::abs(site->ElevationM-actualZ)>.00001 ||
         site->ChannelM<10. || site->CoastM<2.) return {};

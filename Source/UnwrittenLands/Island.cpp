@@ -10,6 +10,8 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
+#include "Verdant/Terra/CorriesFloor.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -271,7 +273,7 @@ void AIsland::BeginPlay()
         FParse::Value(FCommandLine::Get(),TEXT("ValleySeed="),Recipe.Seed);
     }
     if (HasAuthority()) WorldId = FGuid::NewGuid();
-    if (!Ready && WorldId.IsValid()) Build();
+    if (!Ready && WorldId.IsValid()) Build(true);
 }
 
 void AIsland::AttachExplorer(APawn* Pawn)
@@ -418,6 +420,9 @@ void AIsland::ClearGenerated()
     BuildingLitter=false;
     StandingTrunks=0;
     WoodlandParents.Reset();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    ReliefJob.Reset();
+#endif
     WildwoodTrunks.Reset();
     WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();
@@ -496,8 +501,9 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
     return Result;
 }
 
-void AIsland::Build()
+void AIsland::Build(bool FirstSurvey)
 {
+    (void)FirstSurvey;
     // Constructed before all temporary arrays so the audit includes cleanup.
     Unwritten::Ground::FGroundProbe Probe;
     Ready = false;
@@ -514,9 +520,65 @@ void AIsland::Build()
     if (Cove && Verdant::CoveSelection::ForestSeed(Field.Seed))
         ForestLoad=Verdant::Wildwood::PrefetchTrees();
     std::optional<Verdant::FValleyGrid> Prepared;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<Terra::Valley::World> Draft;
+#endif
     if (Valley)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Draft=MakeShared<Terra::Valley::World>(FreshValley(Field));
+        ValleyWorld=Draft;
+        // Only the first build of a disposable standalone study may replace
+        // the floor. The base digest still identifies the signed watershed.
+        if (ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("CorrieRelief")))
+        {
+            namespace Detail=Terra::Valley::Terrain;
+            const TCHAR* Line=FCommandLine::Get();
+            const auto* Mode=GetWorld()->GetAuthGameMode<AHorizonMode>();
+            const auto* Walker=Mode && Mode->DefaultPawnClass ?
+                Cast<ACharacter>(Mode->DefaultPawnClass->GetDefaultObject()) : nullptr;
+            const auto* Movement=Walker ? Walker->GetCharacterMovement() : nullptr;
+            const bool NewSurvey=FirstSurvey && HasAuthority() && WorldId.IsValid() && !IsShowcase() &&
+                AuthoredRevision==1 && FParse::Param(Line,TEXT("WildwoodStudy")) &&
+                FParse::Param(Line,TEXT("WildwoodCorries")) && FParse::Param(Line,TEXT("BookRoute")) &&
+                !FParse::Param(Line,TEXT("LoadWaymark")) && !FParse::Param(Line,TEXT("ValleyReturn")) &&
+                Terra::Valley::Corries::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest);
+            const bool NoOtherLayers=!FParse::Param(Line,TEXT("HomesteadTrial")) &&
+                !FParse::Param(Line,TEXT("IngenuityField")) && !FParse::Param(Line,TEXT("CoveSupports")) &&
+                !FParse::Param(Line,TEXT("CoveWest")) && !FParse::Param(Line,TEXT("ValleyPilot")) &&
+                Generated.IsEmpty() && StoneTiles.IsEmpty() && MeadowTiles.IsEmpty() &&
+                !StandingTrunks && !WoodlandParents && !Surface && CreekNodes.IsEmpty();
+            const bool Stock=Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()) && Grass &&
+                Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram");
+            if (!NewSurvey || !NoOtherLayers || !Stock || !Movement || !CreekMaterial)
+            {
+                UE_LOG(LogTemp,Error,TEXT("CORRIE_RELIEF refused fresh=%d empty=%d stock=%d movement=%d"),
+                    int(NewSurvey),int(NoOtherLayers),int(Stock),int(Movement!=nullptr));
+                ClearGenerated();
+                return;
+            }
+            const double Limit=FMath::Tan(FMath::DegreesToRadians(double(Movement->GetWalkableFloorAngle())));
+            ReliefJob=MakeShared<Detail::CorriesJob<FVector>>();
+            auto& Job=*ReliefJob;
+            // This synchronous survey runs once, before occupancy. The first
+            // revisions cover the fitted bed, stock footprints and no edits.
+            const Detail::Stamp Stamp{{WorldId.A,WorldId.B,WorldId.C,WorldId.D},Field.Seed,
+                Draft->Digest,Draft->Producer,Detail::Revision,1,1,1,0,1,Recipe.Version,Limit};
+            Job.Input={Stamp,1,1,0};
+            Job.Selected=Stamp;
+            Job.Selected.Layout=0x8d90676au;
+            Job.Tiles.push_back({-4,-4,1});
+            for (int Y=-1;Y<=1;++Y)
+            for (int X=0;X<=2;++X)
+                Job.Tiles.push_back({X,Y,Y==0 && X<2 ? 1 : 2});
+            Job.Boxes.emplace();
+            // CoastSwash excludes elevations >= 1.2 m. This recipe has only
+            // the surveyed tide and one channel, checked again before Stage.
+            Job.Rights={{NewSurvey,NoOtherLayers,NoOtherLayers},Stock,true,true};
+        }
+#else
         ValleyWorld=MakeShared<Terra::Valley::World>(FreshValley(Field));
+#endif
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
@@ -874,6 +936,34 @@ void AIsland::Build()
                 BankMaterial=Layer;
             else UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS missing or disabled watershed material"));
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (ReliefJob)
+        {
+            const auto& Job=*ReliefJob;
+            const Terra::Valley::Terrain::Guid OwnerId{WorldId.A,WorldId.B,WorldId.C,WorldId.D};
+            const auto Packed=[](const auto& W,const FLinearColor& A,const FLinearColor& B,const FLinearColor& C)
+            {
+                const auto P0=A.ToFColor(false),P1=B.ToFColor(false),P2=C.ToFColor(false);
+                auto MixByte=[&](uint8 X,uint8 Y,uint8 Z){return float(W.Mix(X,Y,Z)/255.);};
+                return FLinearColor(MixByte(P0.R,P1.R,P2.R),MixByte(P0.G,P1.G,P2.G),
+                    MixByte(P0.B,P1.B,P2.B),MixByte(P0.A,P1.A,P2.A));
+            };
+            if (!Draft || !Mapped || !Job.Ready || !Job.Ready->Valid() || !IsWildwood() ||
+                !WorldId.IsValid() || OwnerId!=Job.Input.Base.WorldId || AuthoredRevision!=1 ||
+                !HasAuthority() || GetNetMode()!=NM_Standalone || !GetWorld()->IsGameWorld() ||
+                !Job.Ready->Append(Bed,BedFaces,Normals,HabitatUV.IsEmpty()?BedUV:HabitatUV,
+                    Banks,GeologyUV,DepositUV,Color,Tangents,Packed))
+            {
+                ClearGenerated();
+                return;
+            }
+            Draft->TrialFloor=Job.Ready;
+            const auto& Cost=Job.Ready->Stats();
+            UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF version=%08x layout=%08x shape=%08x cells=%d added=%d changed=%d triangles=%d grade=%.10f bytes=%llu"),
+                Job.Selected.Version,Job.Selected.Layout,Cost.Shape,Cost.Cells,Cost.Added,Cost.Changed,Cost.Triangles,
+                Job.Selected.WalkGrade,static_cast<unsigned long long>(Cost.WorkBytes));
+        }
+#endif
         UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),
             GroundPoints.Num(),GroundFaces.Num()/3,int(Mapped),GeologyUV.Num(),ChannelPath.Num(),Outflow.Rate,
             1000.*(FPlatformTime::Seconds()-Begin));
@@ -1091,6 +1181,68 @@ void AIsland::Build()
     const double Now=GetWorld()->GetTimeSeconds();
     ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReliefJob)
+    {
+        // Validate cooked triangles, CPU floor and the habitat lookup together,
+        // before this initial Build returns to the player or vegetation jobs.
+        const auto& Floor=*ReliefJob->Ready;
+        const FTransform LocalFrame=GetActorTransform();
+        const FProcMeshSection* Section=Surface->GetProcMeshSection(0);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(CorrieSurface),true);
+        const double T0=FPlatformTime::Seconds();
+        int32 Samples=0,Refined=0;
+        double MaxError=0.;
+        auto TestSite=[&](double X,double Y)
+        {
+            const auto Hit=Floor.SampleCm(X*100.,Y*100.);
+            const auto Site=ValleyWorld->At(X,Y);
+            if (!Hit || !Site || Hit->HeightCm<=120.) return false;
+            const FVector Point=LocalFrame.TransformPosition(FVector(X*100.,Y*100.,Hit->HeightCm));
+            const FVector Up=LocalFrame.TransformVector(FVector(0.,0.,150.));
+            double Z=0.;
+            FHitResult Trace;
+            if (!FloorAt(Point,Z) || !Surface->LineTraceComponent(Trace,Point+Up,Point-Up,Params)) return false;
+            const double MeshZ=LocalFrame.InverseTransformPosition(Trace.ImpactPoint).Z;
+            const double Error=FMath::Max3(FMath::Abs(MeshZ-Hit->HeightCm),FMath::Abs(Z-Hit->HeightCm),
+                                           FMath::Abs(100.*Site->ElevationM-Hit->HeightCm));
+            MaxError=FMath::Max(Error,MaxError);
+            ++Samples;
+            Refined+=int(Hit->Refined);
+            return FMath::IsFinite(Error) && Error<=.1;
+        };
+        auto Leg=[&](double X,double Y,double DX=0.,double DY=0.)
+        {
+            const int32 Steps=FMath::CeilToInt(std::hypot(DX,DY)*5.);
+            for (int32 K=0;K<=Steps;++K)
+            {
+                const double T=Steps ? double(K)/Steps : 0.;
+                if (!TestSite(X+DX*T,Y+DY*T)) return false;
+            }
+            return true;
+        };
+        bool Verified=Section && Section->bEnableCollision && Surface->IsQueryCollisionEnabled() &&
+            Section->ProcVertexBuffer.Num()==137762 && Section->ProcIndexBuffer.Num()==821544 && Leg(0.,0.);
+        for (int32 K=0;Verified && K<8;++K) Verified=Leg(-2.5*(K/3),2.5*((K+1)%3-1));
+        Verified=Verified && Leg(0.,0.,47.718,0.) && Leg(47.718,0.,0.,3.463) &&
+            Leg(47.718,3.463,8.84,0.) && Samples==314 && Refined==309;
+        const int32 RouteSamples=Samples,RouteRefined=Refined;
+        // Displaced sites across all patches, including the isolated summit.
+        for (int32 I=131612;Verified && I<137762;I+=43)
+        {
+            const auto Pnt=Section->ProcVertexBuffer[I].Position;
+            Verified=TestSite(.01*Pnt.X,.01*Pnt.Y);
+        }
+        UE_LOG(LogTemp,Display,TEXT("CORRIE_CONTACT verified=%d walk=%d fine=%d remote=%d peak_cm=%.6f check_ms=%.3f"),
+            int(Verified),RouteSamples,RouteRefined,Samples-RouteSamples,MaxError,1000.*(FPlatformTime::Seconds()-T0));
+        if (!Verified)
+        {
+            Ready=false;
+            ClearGenerated();
+            return;
+        }
+    }
+#endif
     if (IsWildwood() && Soil && Soil->Parent &&
         (Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

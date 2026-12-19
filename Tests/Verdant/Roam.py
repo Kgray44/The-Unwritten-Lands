@@ -150,14 +150,30 @@ def audit(log):
         if corries:
             assert "UPLANDS digest=996ef6ce raw=56 fitted=154 " in data
             assert "GENESIS_DISCHARGE rate_m3_s=0.51468 sections=720 " in data
-            assert "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 " in data
+            if "-CorrieRelief" in data:
+                assert data.count("CORRIE_RELIEF survey_ms=")==1
+                (shape,grade),=re.findall(r"CORRIE_RELIEF version=54530111 layout=8d90676a shape=([a-f0-9]{8}) "
+                    r"cells=816 added=6150 changed=6043 triangles=13932 grade=([\d.]+)",data)
+                assert shape=="962f9de9" and abs(float(grade)-.99183330)<1.e-6
+                peak,=re.findall(r"CORRIE_CONTACT verified=1 walk=314 fine=309 remote=144 peak_cm=([\d.]+)",data)
+                assert float(peak)<=.1
+                assert "WILDWOOD_FOREST digest=996ef6ce trees=997 bodies=921 " in data
+                assert "groups=13 ids=d4d673b2d2660105 " in data
+                assert "WILDWOOD_CANOPY parents=997 " in data and "trunks=921 " in data
+                assert "VALLEY_MESH points=137762 faces=273848 fields=1 sampled=137762 stream=154 " in data
+            else:
+                assert "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 " in data
         else:
             assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
         assert "WILDWOOD_FOREST digest="+signature in data and "WILDWOOD_FLOOR roots=" in data
         points=66049+(65425 if corries else 61809)+1024
         # Stitched fans add vertices. Check the final bed count alongside the fine grid.
         n,=re.findall(r"WILDWOOD_COVER sampled=(\d+) points=\1 ",data)
-        assert "LANDSCAPE ready trees=" in data and int(n)<=points and "VALLEY_MESH points="+n+" " in data
+        if "-CorrieRelief" in data:
+            assert corries and n=="131612"
+            assert "LANDSCAPE ready trees=" in data and "VALLEY_MESH points="+str(int(n)+6150)+" " in data
+        else:
+            assert "LANDSCAPE ready trees=" in data and int(n)<=points and "VALLEY_MESH points="+n+" " in data
         if not corries:
             assert n=="127987"
         assert "VALLEY_PILOT" not in data and "LANDSCAPE stock fallback" not in data

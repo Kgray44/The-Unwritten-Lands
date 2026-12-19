@@ -2,6 +2,9 @@
 #include "Habitat.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/GroundGrass.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/Terra/CorriesFloor.h"
+#endif
 #include "Verdant/WoodlandDisplay.h"
 #include "CoastLandform.h"
 #include "CoastRill.h"
@@ -355,6 +358,9 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     TOptional<FRootBed> RootBed;
     int32 Seated=0,Narrowed=0;
     double Worst=0.,Residual=0.;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool BadSeat=false;
+#endif
     auto Seat=[&](FTransform& Plant)
     {
         // FitGrass already accounts for the tilted envelope and gusts. Only
@@ -408,6 +414,14 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
         const FVector Along=Plant.TransformVector(FVector::RightVector);
         auto Gap=[&](double Scale,double Sink)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (ReliefJob && !ReliefJob->Ready->Preserved(.01*Base.X,.01*Base.Y,.01*Radius))
+            {
+                const auto Needed=ReliefJob->Ready->Seat(Base-FVector(0.,0.,Sink),Across*Scale,Along*Scale);
+                if (!Needed) BadSeat=true;
+                return Needed.value_or(0.);
+            }
+#endif
             return Coast::MarramSeat(Base-FVector(0.,0.,Sink),Across*Scale,Along*Scale,
                                      Fine ? CreekPitch : Pitch,Floor);
         };
@@ -488,9 +502,23 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             double Z=P.Z+DX.Z*(Upper ? 1.-A : A)+DY.Z*(Upper ? 1.-B : B);
             FVector Normal=(DX^DY).GetSafeNormal();
             if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z,0.,nullptr,&Normal);
+            double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (ReliefJob)
+            {
+                if (!ReliefJob->Ready) continue;
+                const auto Hit=ReliefJob->Ready->SampleCm(X*100.,Y*100.);
+                if (!Hit) continue;
+                if (Hit->Refined)
+                {
+                    Z=Hit->HeightCm;
+                    Normal=FVector(Hit->NX,Hit->NY,Hit->NZ);
+                    Grade=FMath::Max(FMath::Abs(Hit->NX),FMath::Abs(Hit->NY))/Hit->NZ;
+                }
+            }
+#endif
             if (Z<=105.) continue;
             if (Coast::HasCoves(Recipe.SurfaceVersion()) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
-            const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Stats) ++Stats->Habitat;
 #endif
@@ -559,7 +587,13 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 const double SeatStart=Stats ? FPlatformTime::Seconds() : 0.;
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                BadSeat=false;
+#endif
                 Seat(Plants.Last());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (BadSeat) { Plants.Pop(EAllowShrinking::No); continue; }
+#endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (Stats)
                 {

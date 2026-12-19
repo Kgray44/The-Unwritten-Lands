@@ -13,6 +13,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
+#include "Verdant/Terra/CorriesFloor.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -147,6 +148,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
     const bool Corries=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReliefJob && (!Corries || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
@@ -161,6 +163,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         // the unobstructed rivers in the same signed cross-section checks.
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            ReliefJob ? ReliefJob->Capture(*ValleyWorld,Course,Budget) :
+#endif
             Corries ? Terra::Valley::Corries::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             StormTrial ? Terra::Valley::Storm::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
@@ -512,6 +517,19 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             int(Planned),Region.Num(),P.Num(),Seams.Num(),BedIndices.Num(),
             static_cast<unsigned long long>(Cells.GetAllocatedSize()+Seams.GetAllocatedSize()));
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReliefJob)
+    {
+        const double SurveyStart=FPlatformTime::Seconds();
+        if (!Planned || !ReliefJob->Stage(*ValleyWorld,Course,
+            {BedIndices.GetData(),size_t(BedIndices.Num())},{Bed.GetData(),size_t(Bed.Num())}))
+        {
+            UE_LOG(LogTemp,Error,TEXT("CORRIE_RELIEF refused post-carve survey"));
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF survey_ms=%.3f"),1000.*(FPlatformTime::Seconds()-SurveyStart));
+    }
+#endif
     for (int I=Offset;I<Offset+P.Num();++I)
     {
         if (!Normals[I].Normalize()) Normals[I]=FVector::UpVector;

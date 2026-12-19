@@ -89,6 +89,13 @@ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double
     if (!Free(X,Y,R)) return {};
     // All triangles in the root footprint must fit, including across the
     // diagonal. The producer has a 4 m dry grid away from the fitted channel.
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (W.TrialFloor && !W.TrialFloor->Preserved(X,Y,R))
+    {
+        if (!W.TrialFloor->Roots(X,Y,R,A.ReliefM/A.RootM)) return {};
+    }
+    else
+#endif
     for (int V=int(std::floor((Y-R)/4.));V<=int(std::floor((Y+R)/4.));++V)
     for (int U=int(std::floor((X-R)/4.));U<=int(std::floor((X+R)/4.));++U)
     {
