@@ -100,6 +100,57 @@ Two extra closed boxes at grade 1 give separate regression shapes ff1b45b0 / 5b2
 - **Fresh stand.** 1,948 supported boulders, 956 shingle, 1,397 trees and 1,310 physical trunks. Ordered identity `73759023e16cbb8d`. Canopy snapshot `3df4ed697028dc7c` precise and `8d315b302371b77b` fast. Both reject old stands. Recheck understory, juvenile variants, wildlife and scarp contact on the trial.
 - **Cost and reproduction.** Ryzen AI 7 350, idle priority, MSVC 19.44 x64 C++20 /Ox /MD /W4 /WX. Overlay this header and this return's Terra tests on a private Core source and test extract. Build `Cuesta.cpp` with development and editor 1 /fp:precise, then development and editor 0 /fp:fast. Include Source/UnwrittenLands, its Landscape directory and Tests/Verdant/Terra. For `SeepageStand.cpp` also copy the separate Terra AreteSeepage.h control, follow the WalkReplay --passage setup below and use editor 0 for both. No engine invocation required. One full generation including Arêtes took 212.818 / 296.532 ms under variable load. Five identical warm replays of the added pass including rebuild gave median 24.972 / 30.515 ms at the implementation pin. Keep this off active frames. Incremental integer buffers occupy at most 1,056,784 bytes beside the slope array. Reported rebuild scratch 18,031,377 bytes and node storage 3,962,940 bytes. 24 mixed 4 m / 1 m CPU section pairs matched on all 1,176 edge samples. Pair p50 .309 / .291 ms, p95 .636 / .712 ms, peak pair allocation 605,016 bytes. These sections interpolate the common physical surface. No additional vertices are required in the live 4 m mesh.
 
+**Matched editor views, separate Cuesta study.** At Core `0080b3d33ec3a44c84863ff84b4fc302702a89b6` I reviewed 118-WildwoodWalkRockB vs CuestaA 09–11 and Divide 32–33. Identical logged RIDGE_EYE 9/10/11 and Divide, different terrain and population. The right wall has a stronger upper band. A yellow lower ledge now hides the base of the wall. Angular green cuts remain in both Divide controls. Aesthetica traced examples to interpolated deposit balance passing through neutral between fine and coarse vertices. Keep that investigation separate.
+
+[Tread.cpp](../../../../Tests/Verdant/Terra/Tread.cpp) traces the first dry triangle from those recorded eyes. Count columns x842–1201 where the first hit moves over 50 cm nearer between adjacent pixel centres in rows 240–359. RockB 0/0/0, CuestaA 240/311/360 of 360 with median jumps 2.55/2.77/2.86 m. At frame 11 x1000 y299 the near point is (66.722,13.234), the prior row (68.799,14.404) m. The lower foreground edge (64,16) to (68,12) retains 12.48/11.25 m heights. The latter is reserved for arrival. Behind it (68,16), (72,16), (76,12) lose 2.66/3.25/3.33 m. The upper band runs 17 m along a different set of edges. A future trial could limit excavation behind such protected treads. Keep both witnesses intact.
+
+### Cutbank · fresh dry river margins
+
+**READY FOR INTEGRATION, offline PASS.** [Cutbank.h](../../../../Source/UnwrittenLands/Verdant/Terra/Cutbank.h) and [Cutbank.cpp](../../../../Tests/Verdant/Terra/Cutbank.cpp) at `ad89f3c2bee0b21224b6f5192f1fe2b4f934ea37` supersede 89f5e9e9. Core control `06d9547c74b43d986a1d1284038e5915b376d31d`. One optional surface revision 5453011a, v8 only, fresh 4 m Drumlins 204 (845b1ddb), Arêtes 204 (cdc194a5) or Corries 232 (996ef6ce). No Cuesta, finer floor, existing world, Journey or save admission. No live switch. Look for a broader low shelf inside a bend and a steeper shoulder on the opposite bank. Water width, stones, UVs and the river course stay put.
+
+**Cause.** 118-WildwoodWalkPoolA 23 shows a long smooth far ramp beyond scattered shingle. The two fitted channels reach the 72 cm half-width floor at 31/24 inland stations, with runs of 15/8. CoastRill uses one curved transition to the original ground. Its low shelf tapers out on narrow bars and steep reaches. Shingle changes coverage, leaving that profile intact. The new pass follows signed turn over several neighbouring sections, with a downstream lag, existing stone fraction and irregular bar length. It cuts a lower tread inside the bend and retains a higher outside shoulder, staying under the original uncarved floor. This is a dry landform adjustment with no new sediment or water budget.
+
+**Matched transects.** Measure both sides at every fitted inland station from index 4 through Count−7 with level ≥1.55 m and |Y| ≥20 m. Of 126/135 stations, 111/123 lie over 6 m from all flow obstacle centres. Sample those margins .5–2 m outside the local half-width every .125 m. Count a bank as nearly straight if both 1 m chords starting at .5 and 1 m deviate by less than 25 mm at their midpoint. Count a station as moved if either bank changes by ≥20 mm. Both 204 worlds give the same totals despite different stands.
+
+| Frozen contact coverage | 204 near straight / 222 | 232 near straight / 246 | Stations moved 204 / 232 | Shape 204 / 232 |
+|---|---:|---:|---:|---|
+| Stock surface | 154 | 175 | 0 / 0 | Unchanged |
+| 430 · full dry fixture | 90 | 116 | 85 / 99 | 04f59ed3 / 60cc2e0c |
+| 432 · dry plus bank winners | 103 | 127 | 77 / 90 | f6c07ff2 / c2b2d083 |
+| 431 · dry plus all 282 / 243 bank candidates | 134 | 163 | 34 / 36 | d5b02de7 / cb799039 |
+
+Dry coverage includes all fixture tree roots, boulders, shingle, primary ground cover and even rejected regrowth, brush and juvenile offers. The 30/26 winners match Biosphere's 0585fa59 ordered ID and species receipts ee45e26cd112e554 / 37d3b1bef78c2348. Every original clipped seat and low/high water witness passed on both bank masks. These fixtures cannot authorize live occupancy. The planted pass moves 4,043/4,764 vertices on 10,961/12,914 faces, peak 94/104 mm. Chord deviation p95 rises from 38/35 to 66/74 mm. Approximate raised/cut volumes by vertex area are 2.12/3.61 and 2.11/4.19 m³.
+
+**Fixed approach checks.** BookRoute preselection at zero rain. Numbers are maximum absolute change in mm across each fixed transect. Ranking uses identity, independently of shape. Core must still test live Confluence, eye clearance and the 7 cm visibility sweep. Retain both large and small responses.
+
+| Source | Reach / TurnBank indices | Dry | Planted | All candidates |
+|---|---|---|---|---|
+| Drumlins | 5 / 84 | 9.4 / 35.9 | 0.8 / 35.9 | 0 / 0 |
+| Arêtes | 13 / 122 | 17.4 / 90 | 0 / 90 | 0 / 12.9 |
+| Corries | 9 / 95 | 48.2 / 27.3 | 48.2 / 8.7 | 0 / 13.2 |
+
+At Corries Reach k9 (rank f523a5b7), provisional eye (−70.268, −44.617, 20.167) m. At offsets .5, .75, 1, 1.25, 1.5 m the positive bank stands 178, 263, 349, 427, 493 mm above the reference level before and 182, 283, 397, 459, 491 mm after. Opposite bank 107, 152, 191, 219, 245 → 107, 142, 157, 179, 239 mm. No viewpoint is used in generation.
+
+**Protection and use.** Keep a snapshot of the original pre-tail fitted course and budget with the obstacle span alive. Collect unique post-tail owners immediately after Budget.Apply. Use island metres and signed 25 cm lattice indices. Freeze the complete occupancy and exclusion survey, including outside supports, crossings, edits, water envelopes and installations. Only Core can attest completeness and a fresh world.
+
+```cpp
+namespace B = Terra::Valley::Cutbank;
+// Each B::Sample holds I, J, Bed, Depth, Wet, Along, Cross.
+const B::Key key{w.Producer,w.Digest,B::Revision,lifetime,contacts,fresh,complete};
+const auto plan = B::Stage(key,8,w,fitted,budget,nodes,clearance);
+if (!plan) return false;
+const auto edits = plan->Resolve(liveKey,readOwner);
+if (!edits) return false;
+```
+
+Resolve clearance(key,i,j) to optional metres from the nearest protected boundary clamped to [0,1]. Unknown means no plan. A .36 m buffer exceeds a full face diagonal. Freeze lifetime and contacts through commit, invalidating on any change. readOwner(i,j) returns a pointer to the original Sample or RillVertex. Keep the immutable plan alive while using the borrowed edits. Record the full key and Shape(). Any failure keeps the stock surface. In private staging apply After to Bed before constructing the matching P.Z, CreekNodes.W, tidal WaterUV height and Bed.Z. Leave signed Depth, flow and Banks unchanged. Rebuild normals and tangents, use one mesh for collision, ground, foliage and water, repeat all contact checks and publish together only after readiness. No in-place live swap.
+
+Both modes preserve 9,924/10,283 wet nodes, all wet faces, 4 m anchors, 675/720 signed sections, 38,864/63,200 m² basins and 2/3 obstacles. Outlet rates precise / fast are .505548214 / .505548210 and .514678275 / .514687362 m³/s respectively, each unchanged vs its own control. All affected one-rings drain downhill. Changed triangle grades ≤.62. Packed centroid error ≤.00000080 m. Reverse input order matches. Missing, stale, partial, previously applied and wet-owner tests reject.
+
+**Reproduce.** Overlay this pin's Terra tests and Cutbank.h on a private source extract of the control. Use Biosphere test fixtures from 12009798ce6008e4a010ea52e972811b42d6d994. Run WalkReplay.py with a scratch directory and --passage, then WildwoodReplay.py with the same directory and Young. Its a3bfaf10 LivingLandscape.cpp matches this control. Use MSVC 19.44 x64 C++20 /Ox /MD /W4 /WX /wd4505, development 1, WITH_EDITOR=0, BIOSPHERE_MARGIN and BIOSPHERE_RIDGE, scratch includes first, Source/UnwrittenLands, its Landscape directory and Tests/Verdant/Terra. Test /fp:precise and /fp:fast separately. Tread.cpp uses the Cuesta setup above with editor 1.
+
+**Cost.** Ryzen AI 7 350 idle priority. Planted Stage in ms precise / fast, Drumlins 15.619 / 17.213, Corries 19.647 / 20.377, Arêtes 14.460 / 17.983. Single measurements including fitted checks and mask lookup, excluding capture and publication. Run outside active frames. Largest tested grid requires 2,398,829 scratch bytes, 3,140,400 input bytes and up to 130,128 bytes of edits across these fixtures, excluding allocator overhead and occupancy. No added terrain vertices, indices or streaming owner. **NOT RUN** for live collision, streaming, upload, rendered bank comparison or package. Retain ordinary controls and compare Reach and TurnBank with the same recorded pose and weather.
+
 ### RockA · 4 m Arêtes and the separate moisture trial
 
 **Standalone editor control PASS.** Core `490d17ed5adf8b67d6a86585945eb332a7b58732`, 118-WildwoodWalkRockA. At 11 the overlapping ridge remains visible without the extra 78,507 vertices of AreteA. The wall and apron still look smooth. At Divide 32 the left upland has conspicuous angular green branches above and below the shadowed spur. The upper-right dip remains broad. Moisture can influence vegetation and tint, but cannot alter the silhouette. Core owns ordinary save qualification separately.
