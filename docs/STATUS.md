@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Underfoot · 19 December 2026
+
+**Editor PASS. Windows 132 queued at d167212a.** The initial worker stopped before rotation when it detected player data inside the oldest slot. The previous four builds remained intact. Use Play.cmd to keep player data separate. Windows 131 was the latest verified build at dispatch.
+
+Ridge SideControl and SideD followed the same 14.79 m path, as did FirstControl and FirstD. Each pair matched 104 floor positions, camera poses and six ordered plant receipts. BrushFilm.py checked 96 successive editor frames at 30 Hz per take and the deterministic game mix. The three menu frames ahead of the walk are excluded. The initial 24 Hz experiment had a shorter audio clock and the first detached camera could not start recording. Both were corrected before comparison.
+
+The blueberry yields near the trailing boot and recovers by the end of the side view. Through the first-person camera grass and motion blur obscure much of the movement. The squirrel changes position between takes. Each trial logged seven leaf or needle accents. The side recording has an audible dry crunch. The twig layer passed the offline selector test only. Wet conditions, a prolonged stationary press, other players and the GPU cost of the extra canopy read remain unqualified.
+
+**Default editor menu PASS** on 1d169c64 with FootA and a return to each destination. All six visits loaded four clips, used the measured plant dimensions and matched the correct canopy texture. Dense.py --wide and BrushArrival.py passed positive and negative controls. The Windows build adds a separate shader readiness check. Its muted smoke route checks clip loading only.
+
+| 1280 × 720 editor walk | Layered steps across two visits | Frame p95 ms | GPU p95 ms |
+| --- | ---: | ---: | ---: |
+| Wildwood | 21 | 14.48 | 12.01 |
+| High Corrie | 24 | 13.32 | 13.16 |
+| Wildwood Ridge | 10 | 12.30 | 11.51 |
+
+Each timing sample contains 114 moving frames outside screenshot windows. No isolated speedup or sustained high-resolution frame rate follows from these walks. No wildlife entrance passed all current placement checks. Keep ordinary escape routes. The proposed fresh forest with event reservations and additional saplings is a separate offline experiment.
+
 ## Windows 131 · 19 December 2026
 
 **Packaged Windows PASS** at 1fa74d46. The worker published 131. The verified, published and launcher receipts matched. All three new solo menu visits loaded the broader spruce crowns. Wildwood used them on 5,502 trees, High Corrie on 3,561 and Wildwood Ridge on 5,334. The three stand totals and ordered tree identities match 130. All 23,439 trees had a release profile for drifting material.

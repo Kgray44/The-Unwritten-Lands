@@ -6,6 +6,10 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
+
+**Underfoot · editor tested** · On Wildwood Ridge a blueberry bush now bends as a boot passes its outer branches. Walk over dry leaf litter and spruce needles to hear the additional sounds. See [contact tests and Windows delivery](docs/STATUS.md).
+
 **Windows 131 verified** · Save on dry ground with **K**. In solo play select a new **Wildwood**, **High Corrie** or **Wildwood Ridge** visit from **F10 → Explore Verdant Valleys**. Hold **W**, toggle the view with **V** and look up beneath the spruce. Broader boughs fill more of the sky. Pause to look for drifting leaves and seeds. Try **Y** for wind and **R** for rain. [Matched comparisons and limits](docs/STATUS.md) include a separate Wildwood squirrel approach and tests after a shower. Older saves retain their earlier forest.
 
 **Windows 130 verified** · Save with **K** on dry ground and start a new solo visit through **F10 → Explore Verdant Valleys**. Look for maple crowns in **Wildwood**, pale birch trunks on **High Corrie** and wind-shaped spruce on **Wildwood Ridge**. Follow the trail with **W**, change view with **V** and step among young trees and shrubs. Listen for differences in wind and footfalls. The larger forests retain the same trunk locations as 129. Existing saves keep their earlier tree mix. [Measured limitations](docs/STATUS.md) include open sightlines, exposed slopes and uneven frame pacing.
