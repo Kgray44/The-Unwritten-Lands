@@ -1,4 +1,5 @@
 #include "Verdant/Wildwood.h"
+#include "Verdant/Journey.h"
 #include "Horizon.h"
 #include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Arbor/Bankwood.h"
@@ -340,6 +341,22 @@ bool AIsland::PlantWildwood()
                 Shapes[0].Num()+Shapes[1].Num()+Shapes[2].Num()==F.Poses.Num();
             if (FullCanopy)
                 for (int Slot=0;Slot<3;++Slot) Split[Slot]=Full[Slot];
+            if (FullCanopy && Digest==Verdant::CoveSelection::Wildwood.Digest &&
+                Forest::ReviewLayer(TEXT("WoodlandCompetition")))
+            {
+                UStaticMesh* Trial[3]={};
+                if (Forest::CompetitionAvailable())
+                    for (const auto& Shape:Art::Competition101)
+                    {
+                        auto* Tree=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+                        if (Tree && Tree->GetPathName()==Forest::ForestPath(UTF8_TO_TCHAR(Shape.Mesh)))
+                            Trial[Shape.Slot]=Tree;
+                    }
+                const bool CompleteSet=Trial[0] && Trial[1] && Trial[2];
+                if (CompleteSet)
+                    for (int Slot=0;Slot<3;++Slot) Split[Slot]=Trial[Slot];
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_COMPETITION active=%d"),int(CompleteSet));
+            }
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_CANOPY complete=%d ordinary=%d hillside=%d"),
                 int(FullCanopy),F.Poses.Num(),Hills[0].Num()+Hills[1].Num()+Hills[2].Num());
         }

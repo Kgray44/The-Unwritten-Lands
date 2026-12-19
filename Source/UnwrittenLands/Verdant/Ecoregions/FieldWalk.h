@@ -44,6 +44,11 @@ struct Trial
     std::optional<Traverse::Stop> Pending;
     bool Listen=false,Recording=false;
     double RecordStart=0.;
+    // Paired visual survey only. The pawn, route and physical tests stay live.
+    bool Panorama=false;
+    unsigned Bearing=0;
+    double TurnStart=0.;
+    FVector ReferenceEye=FVector::ZeroVector;
 
     // Only the isolated game's deterministic output mix. No microphone,
     // global desktop device, gain changes or environmental overrides.
@@ -226,6 +231,38 @@ struct Trial
             const auto& Q=Path.Path[Path.Stations[unsigned(*Pending)]];
             if (std::hypot(Feet.X-Q.X,Feet.Y-Q.Y)>.30 || std::abs(Feet.Z-Q.GroundM)>.35)
                 return TEXT("drift");
+            if (Bearing)
+            {
+                // Four more directions from the same first-person eye, then
+                // restore the incoming heading before releasing movement.
+                if (Move->Velocity.Size()>=1.) return TEXT("view-motion");
+                FRotator Aim=BearingToTarget();
+                if (Bearing==1) Aim.Pitch=88.;
+                else if (Bearing<5) Aim.Yaw+=90.*(Bearing-1);
+                Aim.Normalize();
+                Controller->SetControlRotation(Aim);
+                if (Time-TurnStart<.375 || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
+                FVector Eye;
+                FRotator Actual;
+                Controller->GetPlayerViewPoint(Eye,Actual);
+                if (!Actual.Equals(Aim,1.5f)) return nullptr;
+                if (FVector::Dist(Eye,ReferenceEye)>8.) return TEXT("view-origin");
+                if (Bearing<5)
+                {
+                    const FVector Local=Origin.InverseTransformPosition(Eye);
+                    UE_LOG(LogTemp,Display,TEXT("DEEP_VIEW stop=%u view=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
+                        unsigned(*Pending),Bearing,Local.X,Local.Y,Local.Z,Actual.Pitch,Actual.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
+                    FScreenshotRequest::RequestScreenshot(false);
+                    ++Bearing;
+                    TurnStart=Time;
+                    return nullptr;
+                }
+                Bearing=0;
+                Pending.reset();
+                ProgressTime=Time;
+                if (Done) return Visits==Traverse::Stops ? TEXT("complete") : TEXT("missed");
+                return nullptr;
+            }
             // Finish the preceding turn during the dwell. At the final stop
             // Target still describes the last incoming segment.
             const FRotator Look=BearingToTarget();
@@ -249,6 +286,14 @@ struct Trial
             }
             if (!Observe(Feet,Clock)) return TEXT("station");
             FinishAudio(true);
+            if (Panorama)
+            {
+                FRotator Initial;
+                Controller->GetPlayerViewPoint(ReferenceEye,Initial);
+                Bearing=1;
+                TurnStart=ProgressTime=Time;
+                return nullptr;
+            }
             Pending.reset();
             ProgressTime=Time;
             if (Done) return Visits==Traverse::Stops ? TEXT("complete") : TEXT("missed");
@@ -336,6 +381,8 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
     if (!Route || Route->Path.size()<2) return false;
     auto State=MakeShared<Trial>(Back);
     State->Side=Side;
+    State->Panorama=Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")) &&
+        Wildwood::ReviewLayer(TEXT("DeepwoodWalk"));
     State->Listen=Wildwood::ReviewLayer(TEXT("V15Listen"));
     if (State->Listen && (Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
         UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic))

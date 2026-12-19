@@ -18,6 +18,30 @@ def field(line):
     return dict(re.findall(r"(\w+)=([^\s]+)", line))
 
 
+def panorama(lines):
+    """Check capture requests only. Judge the actual sky and sightlines in the images."""
+    frames = [field(s) for s in lines if re.search(r"\b(?:V15|DEEP)_VIEW ", s)]
+    require(len(frames) == 25, "expected five views at each stop")
+    seen = set()
+    for i in range(0, 25, 5):
+        front = frames[i]
+        stop = int(front["stop"])
+        require(0 <= stop < 5 and stop not in seen, "repeated station")
+        seen.add(stop)
+        center = tuple(map(float, front["xyz_cm"].split(",")))
+        yaw = float(front["direction"].split(",")[1])
+        for k, turn in enumerate((0, 0, 90, 180, 270)):
+            f = frames[i+k]
+            eye = tuple(map(float, f["xyz_cm"].split(",")))
+            pitch, heading = map(float, f["direction"].split(","))
+            require(int(f["stop"]) == stop and int(f.get("view", "0")) == k, "unordered view")
+            require(len(eye) == 3 and math.dist(center, eye) <= 8.02 and
+                    f["fov"] == front["fov"] and 0 < float(f["fov"]) < 180, "eye or lens changed")
+            require(abs(pitch-(88 if k == 1 else 0)) <= 1.51 and
+                    abs(math.remainder(heading-yaw-turn, 360)) <= 2., "view angle")
+    return frames
+
+
 def rows_for(stations, digest, survey):
     with stations.open(newline="", encoding="utf-8-sig") as data:
         rows = [r for r in csv.DictReader(data) if r["Digest"] == digest and r["Survey"] == survey]
@@ -169,10 +193,15 @@ if __name__ == "__main__":
     p.add_argument("--deposits", choices=["0", "1"])
     p.add_argument("--vale", action="store_true")
     p.add_argument("--views", action="store_true")
+    p.add_argument("--panorama", action="store_true")
     p.add_argument("--grouped", choices=["0", "1"])
     p.add_argument("--audio", type=Path)
     p.add_argument("--north", action="store_true", help="require the separate Spring140C north study")
     a = p.parse_args()
     with a.log.open(encoding="utf-8-sig", errors="replace") as log:
+        if a.panorama:
+            panorama(log)
+            log.seek(0)
+            a.views = True
         print("V15 checked", inspect(log, a.stations, a.sound, a.deposits, a.vale, a.views, a.grouped, a.audio, a.north),
               "sound", a.sound, "deposits", a.deposits, "vale", a.vale, "views", a.views, "north", a.north)

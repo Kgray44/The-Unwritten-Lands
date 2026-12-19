@@ -43,6 +43,11 @@ inline constexpr Profile Forms[]={
 };
 constexpr const Profile* Find(std::string_view Mesh)
 {
+    // Both crown sets retain the exact same four attachment vertices.
+    // Keep their numeric profile IDs stable across old and new displays.
+    if (Mesh=="SM_Competition_Pennon") Mesh="SM_Canopy_Pennon";
+    else if (Mesh=="SM_Competition_Drape") Mesh="SM_Canopy_Drape";
+    else if (Mesh=="SM_Competition_Saddle") Mesh="SM_Canopy_Saddle";
     for (const auto& P:Forms)
         if (Mesh==P.Mesh) return &P;
     return nullptr;

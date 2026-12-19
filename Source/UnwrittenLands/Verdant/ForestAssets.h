@@ -5,7 +5,7 @@
 #include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
 #include "Arbor/Hillwood.h"
-#include "Arbor/Canopy.h"
+#include "Arbor/Competition.h"
 #include "Arbor/Scaffold.h"
 #include "Arbor/Underspray.h"
 #include "Engine/AssetManager.h"
@@ -61,6 +61,17 @@ inline const uint32* DisplayMesh(unsigned Code,const Arbor::Stand::CrownMesh* Cr
     return nullptr;
 }
 
+// The same three physical slots also carry the hillside split. Do not
+// request a partial set, or switch individual trees as a view moves.
+inline bool CompetitionAvailable()
+{
+    if (!ReviewLayer(TEXT("WoodlandCompetition")) || !NewStand() || !WideCanopy()) return false;
+    for (const auto& Form:Arbor::Stand::Competition101)
+        if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(
+                ForestPath(UTF8_TO_TCHAR(Form.Mesh))))) return false;
+    return true;
+}
+
 inline TSharedPtr<FStreamableHandle> PrefetchTrees()
 {
     TArray<FSoftObjectPath> Paths;
@@ -99,6 +110,9 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         // display for legacy saves and for an unavailable replacement set.
         if (WideCanopy())
             for (const auto& Tree:Arbor::Stand::Canopy101)
+                Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
+        if (CompetitionAvailable())
+            for (const auto& Tree:Arbor::Stand::Competition101)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         for (const auto& Tree:Arbor::Hillside::Bankwood)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));

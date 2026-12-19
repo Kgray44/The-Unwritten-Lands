@@ -1,5 +1,5 @@
 """Parser fixtures only. Never count synthetic events as native evidence."""
-from Native import inspect, rows_for, north_study
+from Native import inspect, rows_for, north_study, panorama
 from pathlib import Path
 
 
@@ -62,7 +62,20 @@ def test():
             except ValueError:
                 continue
             raise AssertionError("route arm")
-    print("Parser fixtures passed, 12 positive and 106 negative cases")
+    frames = []
+    for stop in range(4, -1, -1):
+        frames.append(f"V15_VIEW stop={stop} xyz_cm=0,0,155 direction=0,90 fov=90")
+        for k, angle in enumerate(("88,90", "0,180", "0,-90", "0,0"), 1):
+            frames.append(f"DEEP_VIEW stop={stop} view={k} xyz_cm=0,0,155 direction={angle} fov=90")
+    assert len(panorama(frames)) == 25
+    for old, new in [("view=2", "view=3"), ("88,90", "60,90"), ("0,0,155", "0,10,155"),
+                     ("0,-90", "0,90"), ("fov=90", "fov=95"), ("DEEP_VIEW", "ABSENT")]:
+        try:
+            panorama("\n".join(frames).replace(old, new, 1).splitlines())
+        except ValueError:
+            continue
+        raise AssertionError(old)
+    print("Parser fixtures passed, 13 positive and 112 negative cases")
 
 
 if __name__ == "__main__":

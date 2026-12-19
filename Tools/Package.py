@@ -854,7 +854,7 @@ def maple_ready(visit,place):
     return re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Reach count=(\d+)\b",visit)==[("Scaffold",str(count))]
 
 
-def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
+def dense_ready(visit, *, windows=False, corrie=False, ridge=False, competition=False):
     place="Ridge" if ridge else "Corrie" if corrie else "Wildwood"
     key,old,n,bodies,hills,ids,editor,game,floor,layers=BELTS[place]
     wide="WILDWOOD_DISPLAY generation=8" in visit
@@ -864,6 +864,12 @@ def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
         ids,editor,game,profile,layers=MIXED_STANDS[place]
     models=re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+) count=(\d+)\b",visit)
     names=("Canopy_Pennon","Canopy_Drape","Canopy_Saddle")
+    if competition:
+        if windows or corrie or ridge or not wide or re.findall(r"WOODLAND_COMPETITION active=(\d+)",visit)!=["1"]:
+            return False
+        names=tuple(name.replace("Canopy_","Competition_") for name in names)
+    elif "WOODLAND_COMPETITION active=1" in visit:
+        return False
     hillsides=names+HILL_FORMS[3:] if wide else HILL_FORMS
     if wide and maple_ready(visit,place):
         hillsides=tuple("Scaffold_Reach" if name=="Bankwood_Reach" else name for name in hillsides)
