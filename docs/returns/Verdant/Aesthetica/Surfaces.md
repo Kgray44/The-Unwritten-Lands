@@ -5,9 +5,10 @@ Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extensio
 ## Evidence
 
 - PASS isolated. Four checks cover the two exact original graphs, footprint preservation, channel and rain inputs, wrapped gradients, directions and three source sets. All five offline shaders compiled with Windows SDK DXC 10.0.26100.0. The two constrained source reviews on `98b1a628` led to filtering only the fine relief by footprint and keeping the original materials for cost comparisons.
-- PASS staging. Private V4AuthorB contains only the verified four original packages and nine input maps in a content-only project. The missing-package check rejects the empty output.
+- FAIL private UE 5.9 authoring at `af7f8bb8`. In `V4AuthorB.log`, the BC7 build requested 1024² but the pre-save size check failed on `T_Gneiss_ORH`. The two saved textures also contained workstation-specific Interchange identifiers. Keep this project private alongside `window-aesthetica-1797640282004874000.json` (exit 1). No output from B is eligible for admission.
+- PASS staging. `be2d4154` uses the TGA factory and checks 1024² after saving, when Unreal has finished compiling that texture. Fresh V4AuthorC contains the four checked original packages and nine verified inputs. Its first lease request yielded to a player before launch (75). The fix still needs a native run.
 - PASS isolated binding logic with six synthetic dry, intermediate and wet examples across F1/F2. Rejected 18 synthetic defects covering inactive mix, invalid wetness and missing maps. No Unreal binding claim.
-- NOT RUN native authoring, V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and streaming measurements, cook, package and human acceptance. Resume at Core's authoring handoff, then on its matched capture or a concrete integration issue. The unmodified player build has none of these new materials.
+- NOT RUN corrected native authoring, V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and streaming measurements, cook, package and human acceptance. Resume at Core's authoring handoff, then on its matched capture or a concrete integration issue. The unmodified player build has none of these new materials.
 
 ## What prompted the change
 
