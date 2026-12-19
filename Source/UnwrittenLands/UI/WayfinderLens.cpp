@@ -3,6 +3,8 @@
 #include "ViewBlur.h"
 #include "../Engineering/WindwardWorkshop.h"
 #include "../Equipment/FieldCamera.h"
+#include "../Camera/FreeGazeCamera.h"
+#include "UnrealClient.h"
 #include "Engine/World.h"
 #include "../Horizon.h"
 #include "EngineUtils.h"
@@ -49,7 +51,7 @@ bool UWayfinderLens::ProcessViewRotation(AActor* Target, float, FRotator&, FRota
 bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
 {
     if (!Profile.IsValid() || !CameraOwner || !CameraOwner->GetOwningPlayerController()) return false;
-    const auto* PC = CameraOwner->GetOwningPlayerController();
+    auto* PC = CameraOwner->GetOwningPlayerController();
     const auto& Options = Profile->Options;
     if (!Coast.IsValid())
         for (TActorIterator<AIsland> It(PC->GetWorld()); It; ++It) { Coast = *It; break; }
@@ -99,7 +101,11 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     if (Trial && OnPawn)
     {
         const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
-        if (Kit && Kit->OwnsOptics()) Target = EBlurView::OpticalPawn;
+        const auto* Gaze = UFreeGazeCamera::Find(PC);
+        const auto* Overlay = Cast<AWaymarkHUD>(PC->GetHUD());
+        if ((Kit && Kit->OwnsOptics()) || (Gaze && Gaze->HasOpticalBlend()) ||
+            (Overlay && Overlay->CaptureFrame==GFrameCounter) || FScreenshotRequest::IsScreenshotRequested() ||
+            GIsHighResScreenshot || GIsDumpingMovie) Target = EBlurView::OpticalPawn;
     }
     else if (Trial && PC->GetWorld())
     {

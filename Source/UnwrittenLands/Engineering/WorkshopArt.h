@@ -5,6 +5,9 @@
 #include "ForgeWiringArt.h"
 #include "StrandMesh.h"
 #include "WireContact.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Radiance/Review.h"
+#endif
 #include "FieldCable.h"
 #include "SceneContact.h"
 #include "../Horizon.h"
@@ -178,7 +181,27 @@ struct FWorkshopArt
         }
         if (Field && L.Wires) Field->Apply(*Parent,Cords,L.Wires,Redraw,Seconds);
         Jacket::Resolve(Cords,L.Wires,Redraw,Seconds);
-        for (int I=0;I<L.Wires;++I) if (Redraw[I]) Cords[I].Span.Publish();
+        for (int I=0;I<L.Wires;++I)
+        {
+            auto& Cord=Cords[I];
+            const bool Published=Redraw[I] && Cord.Span.Publish();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            static const bool ObserveLeads=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
+            if (ObserveLeads && !Field)
+            {
+                const auto& W=L.Cables[I];
+                const bool Installed=!Held && Cord.Exposed && Cord.Id==W.Id &&
+                    (Published || !Redraw[I]);
+                Radiance::Track(Installed ? Cord.Span.LiveMesh() : nullptr,0,48,
+                    FName(TEXT("Lead"),int32(W.Id)+1),Retarget);
+                if (Installed && (Retarget || Published))
+                    UE_LOG(LogTemp,Display,TEXT("MOTION_LEAD f=%llu id=%u from=%u.%d to=%u.%d reset=%d awake=%d"),
+                        GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Retarget),int32(Cord.Span.Awake()));
+            }
+#else
+            (void)Published;
+#endif
+        }
         for (int I=0;I<L.Routes;++I)
         {
             const auto& T=C.Network.Tracks[I];

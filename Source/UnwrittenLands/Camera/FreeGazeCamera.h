@@ -96,6 +96,7 @@ class UFreeGazeCamera : public UCameraModifier
 public:
     UFreeGazeCamera(const FObjectInitializer& Init);
     static UFreeGazeCamera* Find(APlayerController* PC);
+    bool HasOpticalBlend() const { return Raise.Weight()>0.; }
     EGazePhase Request(UActorComponent* Owner, const FGazeRequest& Spec, FGazeToken& Out);
     bool Update(UActorComponent* Owner, FGazeToken Token, const FGazeRequest& Spec);
     EGazePhase Observe(UActorComponent* Owner, FGazeToken Token, FGazeView& Out) const;

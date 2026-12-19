@@ -3,11 +3,14 @@
 
 #if !UE_BUILD_SHIPPING
 #include "ObservatoryAccess.h"
+#include "Radiance/Review.h"
 #include "RunningBuild.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "UnrealClient.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Misc/Paths.h"
 #endif
 
@@ -32,9 +35,14 @@ class FUnwrittenReviewModule final : public FDefaultGameModuleImpl
             !FParse::Value(Args,TEXT("MotionCount="),Count) ||
             !FParse::Value(Args,TEXT("ResX="),X) || !FParse::Value(Args,TEXT("ResY="),Y) ||
             X<1 || Y<1 || X>2560 || Y>1600 || Start<1 || Start>3000 || Count<1 || Count>384) return;
-        MotionFrame=FCoreDelegates::OnBeginFrame.AddLambda([Start,Count]()
+        // Request after input, optics and HUD have finished, immediately before
+        // ProcessScreenShots. An earlier request blocks ordinary field actions.
+        MotionFrame=UGameViewportClient::OnViewportRendered().AddLambda([Start,Count](FViewport* Viewport)
         {
+            if (!GEngine || !GEngine->GameViewport || !Viewport || Viewport!=GEngine->GameViewport->Viewport) return;
             if (GFrameCounter<uint64(Start) || GFrameCounter>=uint64(Start+Count)) return;
+            const auto Size=Viewport->GetSizeXY();
+            if (Size.X>2560 || Size.Y>1600 || Size.X<=0 || Size.Y<=0) return;
             const FString File=FPaths::ScreenShotDir()/FString::Printf(TEXT("Motion%05llu.png"),GFrameCounter);
             if (FScreenshotRequest::IsScreenshotRequested() || IFileManager::Get().FileExists(*File))
             {
@@ -49,9 +57,10 @@ class FUnwrittenReviewModule final : public FDefaultGameModuleImpl
     void ReleaseCapture()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        FCoreDelegates::OnBeginFrame.Remove(MotionFrame);
+        UGameViewportClient::OnViewportRendered().Remove(MotionFrame);
         MotionFrame.Reset();
 #endif
+        Radiance::Stop();
         if (!Capture) return;
         Capture->Stop();
         if (Review)
@@ -83,6 +92,7 @@ public:
         const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
         if (Root.IsEmpty()) return;
 #if UE_BUILD_DEVELOPMENT
+        Radiance::Start();
         ArmSequence(Args);
 #endif
         if (FParse::Param(Args,TEXT("ObservatoryReview")))

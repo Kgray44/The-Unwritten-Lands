@@ -1,4 +1,7 @@
 #include "ExplorerWardrobe.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Radiance/Review.h"
+#endif
 
 #include "ExplorerDrape.h"
 #include "ExplorerTunicPattern.h"
@@ -773,6 +776,19 @@ struct FExplorerMantle
         if (!Mesh.GetNumSections())
             Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,Tint,Tangents,false,false);
         else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        static const bool ObserveHem=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
+        if (ObserveHem)
+        {
+            constexpr int32 Hem=Fabric::N-Fabric::W+Fabric::W/2;
+            const int32 Number=int32(Mesh.GetUniqueID())+1;
+            Radiance::Track(&Mesh,0,Hem,FName(TEXT("Hem"),Number),Restart);
+            Radiance::Track(&Mesh,0,Hem-Fabric::W,FName(TEXT("HemInner"),Number),Restart);
+            Radiance::Track(&Mesh,0,Fabric::N-1,FName(TEXT("HemRight"),Number),Restart);
+            UE_LOG(LogTemp,Display,TEXT("MOTION_CLOTH f=%llu id=%u reset=%d windCmS=%s wet=%.3f pack=%d"),
+                GFrameCounter,Mesh.GetUniqueID(),int32(Restart),*Wind.ToString(),double(Tint[Hem].R),int32(bFitPack));
+        }
+#endif
     }
 
     int Move(USkeletalMeshComponent& Body, UProceduralMeshComponent& Mesh, USkeletalMeshComponent* Shirt,
