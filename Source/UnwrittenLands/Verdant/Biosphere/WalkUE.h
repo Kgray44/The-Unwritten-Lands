@@ -70,9 +70,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     if (start-stepStart>=.001) return true;
     if (!state)
     {
-        state=MakeUnique<FWalk>(scene.ValleyReview &&
-            FParse::Param(FCommandLine::Get(),TEXT("FordBanks")),
-            scene.ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("MeadowDrifts")));
+        state=MakeUnique<FWalk>(scene.UseBanks,scene.UseMeadow);
         state->RegionKey=Region(*scene.Owner.Get());
     }
     FWalk& w=*state;

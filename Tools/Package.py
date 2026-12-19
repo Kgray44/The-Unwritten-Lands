@@ -241,7 +241,7 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge)=True\s*$",
+            verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             target="Win64 Development",
@@ -455,7 +455,11 @@ def verdant_ready(data, layers):
         for name in names.split():
             if not re.search(rf"LANDSCAPE herb={name} class={group} material=MID_M_HerbWind(?:_\d+)?\b", data):
                 return False
-    if ("Walk" in layers and "Plants" not in layers) or ("Ledge" in layers and "Rock" not in layers):
+    required = {"Walk":{"Plants"}, "Banks":{"Walk"}, "Meadow":{"Walk"}, "Roots":{"Spruce"},
+                "Ledge":{"Rock"}, "Bedrock":{"Materials"}, "Outcrop":{"Rock","Bedrock"}}
+    if any(not required.get(name,set()).issubset(layers) for name in layers):
+        return False
+    if "Ledge" in layers and "Outcrop" in layers:
         return False
     checks = {
         "Walk": r"VERDANT_WALK phase=5 state=6 retained=\d+ proposed=([1-9]\d*) checked=\1 offered=\1 ids=[0-9a-f]{16} ",
@@ -464,9 +468,31 @@ def verdant_ready(data, layers):
         "Plants": r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1",
         "Spruce": r"ARBOR V02 READY control=0 total=7666 digest=84a44bd3",
         "Materials": r"VERDANT_SURFACES rock=MI_Gneiss soil=MI_Duff",
+        "Bedrock": r"VERDANT_SURFACES rock=MI_Gneiss soil=MI_Bedrock\b",
+        "Outcrop": r"VERDANT_LEDGE material=MI_Outcrop\b",
+        "Banks": r"VERDANT_BANKS withheld=0 offered=21 channel=21 dry_rim=168\b",
+        "Meadow": r"VERDANT_MEADOW withheld=0 offered=59\b",
+        "Roots": r"ARBOR V02 selected=46 ",
     }
+    if "Bedrock" in layers:
+        checks["Materials"] = checks["Bedrock"]
     if "Walk" in layers:
+        count,ids = {
+            (False,False):(216,"d4249be093f4ba08"),
+            (True,False):(237,"2cd7db2742090b2f"),
+            (False,True):(275,"33949a0facb6637f"),
+            (True,True):(296,"8a792f54428d106e"),
+        }["Banks" in layers, "Meadow" in layers]
+        checks["Walk"] = (rf"VERDANT_WALK phase=5 state=6 retained=\d+ proposed={count} "
+                          rf"checked={count} offered={count} ids={ids} ")
         checks["Plants"] = checks["Walk"]
+    if "Spruce" in layers:
+        generation = "D" if "Roots" in layers else "C"
+        for i,(form,count) in enumerate((("Spire",17),("Gale",18),("Break",11))):
+            if f"ARBOR V02 split={i} mesh=SM_RedSpruce{generation}_{form} instances={count} " not in data:
+                return False
+        if "ARBOR V02 split=3 mesh=SM_FirNanite instances=7620 " not in data:
+            return False
     return all(key in checks and re.search(checks[key], data) for key in layers)
 
 

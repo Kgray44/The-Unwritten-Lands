@@ -61,6 +61,18 @@ public:
     bool bValleyWalk=false;
     UPROPERTY(Config)
     bool bValleyLedge=false;
+    // Each addition can be withdrawn independently. The trail and original
+    // Windward surface guards still apply before any instance is allocated.
+    UPROPERTY(Config)
+    bool bValleyBanks=false;
+    UPROPERTY(Config)
+    bool bValleyMeadow=false;
+    UPROPERTY(Config)
+    bool bValleyRoots=false;
+    UPROPERTY(Config)
+    bool bValleyBedrock=false;
+    UPROPERTY(Config)
+    bool bValleyOutcrop=false;
 
     // An optional second native palette. Keep the stock authoring default
     // when unset. The cooked directory remains under Core's control.

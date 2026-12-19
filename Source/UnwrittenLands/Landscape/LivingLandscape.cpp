@@ -147,16 +147,17 @@ struct FWindwardStand
     Verdant::Aesthetica::FRidgeSurface Ridge;
     TUniquePtr<Verdant::Biosphere::FWalk> Planting;
     bool UseWalk=false,UseLedge=false,UseOutcrop=false;
+    bool UseBanks=false,UseMeadow=false,UseNewRoots=false;
     int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
     TWeakObjectPtr<UProceduralMeshComponent> NorthComponent;
     Terra::North::Masks NorthScarps;
-    bool NorthTrial=false,NorthStaged=false;
+    bool NorthStaged=false;
     Terra::Crest::Masks CrestScarps;
-    bool CrestTrial=false;
 #endif
+    bool NorthTrial=false,CrestTrial=false;
     static bool Touches(double X,double Y,double Radius)
     {
         return std::hypot(X-std::clamp(X,48.,64.),Y-std::clamp(Y,-92.,-80.))<=Radius;
@@ -274,10 +275,12 @@ struct FWindwardStand
             UsePlants=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveTrial")) : Cfg->bValleyPlants;
             UseSpruce=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ArborReview")) : Cfg->bValleySpruce;
             UseWalk=UsePlants && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveWalk")) : Cfg->bValleyWalk);
+            UseBanks=UseWalk && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("FordBanks")) : Cfg->bValleyBanks);
+            UseMeadow=UseWalk && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("MeadowDrifts")) : Cfg->bValleyMeadow);
+            UseNewRoots=UseSpruce && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ArborRoots")) : Cfg->bValleyRoots);
             UseLedge=UseRock && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ValleyLedge")) : Cfg->bValleyLedge);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             NorthTrial=ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("TerraNorth"));
-            const bool PairShelf=ValleyReview && UseRock && FParse::Param(FCommandLine::Get(),TEXT("ValleyOutcrop"));
+            const bool PairShelf=UseRock && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ValleyOutcrop")) : Cfg->bValleyOutcrop);
             if (NorthTrial || PairShelf)
             {
                 auto* Terrain=A->FindComponentByClass<UGenesisTerrain>();
@@ -286,7 +289,6 @@ struct FWindwardStand
                     GroundMID->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock");
                 UseRock=PairShelf && UseOutcrop;
             }
-#endif
         }
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
@@ -1014,7 +1016,7 @@ struct FWindwardStand
             if (UseSpruce && ReviewCleared())
                 Spruces=Verdant::Arbor::Start(*Owner.Get(),Stock.Get(),
                     ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborControl")),
-                    ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborRoots")));
+                    UseNewRoots);
             WaterSites.Empty();
             Reaches.Empty();
             Course.Empty();
