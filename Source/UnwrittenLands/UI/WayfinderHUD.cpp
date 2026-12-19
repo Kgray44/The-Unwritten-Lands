@@ -218,7 +218,9 @@ void FWayfinderSession::Visit(EWayfinderVisit Operation, const FString& Slot)
     switch (Operation)
     {
     case EWayfinderVisit::Save: PC->SaveWaymark(); break;
-    case EWayfinderVisit::Cove: PC->ExploreCove(); break;
+    case EWayfinderVisit::Cove: PC->ExploreCove(ECoveRoute::Cove); break;
+    case EWayfinderVisit::Birch: PC->ExploreCove(ECoveRoute::Birch); break;
+    case EWayfinderVisit::Bluff: PC->ExploreCove(ECoveRoute::Bluff); break;
     case EWayfinderVisit::New: PC->NewIsland(); break;
     case EWayfinderVisit::Latest: PC->ContinueWalk(); break;
     case EWayfinderVisit::Earlier: PC->EarlierWalk(); break;

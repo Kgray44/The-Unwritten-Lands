@@ -132,14 +132,18 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
         }
     }
+    // Check both new valleys against the real channel obstacle before the
+    // tidal extension. Preserve the original route and older recipes.
+    bool CheckPassage=FromGrid && GetNetMode()==NM_Standalone &&
+        Recipe.Seed!=int32(Verdant::CoveSelection::Published.Seed) &&
+        Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    // Verify the actual obstructed discharge before the tidal extension.
-    // This isolated walk has no authority to upgrade a save or admit a seed.
-    if (FromGrid && GetNetMode()==NM_Standalone && FApp::IsUnattended() &&
+    CheckPassage|=FromGrid && GetNetMode()==NM_Standalone && FApp::IsUnattended() &&
         FParse::Param(FCommandLine::Get(),TEXT("CovePassage")) &&
-        ((FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
-          FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"))) ||
-         (Recipe.Seed!=1166 && Verdant::CoveSelection::Matches(Recipe.Seed,Digest))))
+        FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
+#endif
+    if (CheckPassage)
     {
         const double CheckStart=FPlatformTime::Seconds();
         const auto Passage=Terra::Valley::Arrival::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
@@ -152,7 +156,6 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             Digest,Drainage.Count,Course.Count,Passage->OriginM,Passage->WalkEndM,Passage->MaxGrade,
             Passage->BankClearanceM,Obstacles.Num(),Passage->OutletM3s,(FPlatformTime::Seconds()-CheckStart)*1000.);
     }
-#endif
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
     // The submerged boundary belongs to the shared water query, even without a renderer.

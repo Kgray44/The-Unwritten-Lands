@@ -213,8 +213,12 @@ void SWayfinderMenu::BuildPage()
         Rows.Last().Hint=TEXT("Start a fresh island. Your earlier waymarks will still be in the Journal.");
         if (Solo && Session->PC->CanExploreCove())
         {
-            Add(TEXT("Explore Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Solo"));
-            Rows.Last().Hint=TEXT("Walk a mountain valley through red spruce, maple and birch to the sea.");
+            Add(TEXT("Explore Verdant Valleys"), [this]{
+                ReturnTo=Page;
+                ReturnRow=Focus;
+                Show(EFieldPage::Valleys);
+            }, TEXT("Solo"));
+            Rows.Last().Hint=TEXT("Choose a new journey to Verdant Cove, Birch Strand or Amber Bluff.");
         }
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
         OfferActions();
@@ -344,6 +348,17 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Back"), [this]{ Back(); });
         break;
     }
+    case EFieldPage::Valleys:
+        Title = TEXT("Choose a valley");
+        Detail = TEXT("Start a new journey here? Your arrival will be saved. Unsaved progress in this world will be lost.");
+        Add(TEXT("Cancel"), [this]{ Back(); });
+        Add(TEXT("Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Spruce forest"));
+        Rows.Last().Hint=TEXT("Follow the shadow of the headland through red spruce to the sea.");
+        Add(TEXT("Birch Strand"), [this]{ RunVisit(EWayfinderVisit::Birch); }, TEXT("Birch grove"));
+        Rows.Last().Hint=TEXT("Walk among pale birch trunks and wildflowers to a sheltered beach.");
+        Add(TEXT("Amber Bluff"), [this]{ RunVisit(EWayfinderVisit::Bluff); }, TEXT("Open meadow"));
+        Rows.Last().Hint=TEXT("Cross tall golden grass between the sea and a steep rock face.");
+        break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
             ReturnTo==EFieldPage::Developer || ReturnTo==EFieldPage::Faces ? TEXT("World settings") : TEXT("Before you leave");
@@ -387,10 +402,10 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Start();
         return;
     }
-    if (Operation==EWayfinderVisit::Cove)
+    if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff)
     {
-        Ask(TEXT("Start a new visit to Verdant Cove? Your arrival will be saved. Your current position will not be saved."),
-            TEXT("Explore Verdant Cove"), Start);
+        // The valley picker is the confirmation page, with Cancel focused.
+        if (Page==EFieldPage::Valleys) Start();
         return;
     }
     const FString DestinationLabel=Operation==EWayfinderVisit::Selected && Rows.IsValidIndex(Focus)
@@ -465,7 +480,7 @@ void SWayfinderMenu::Back()
         return;
     }
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
-    else if (Page == EFieldPage::Confirm || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
+    else if (Page == EFieldPage::Confirm || Page == EFieldPage::Valleys || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
     else if (Page == EFieldPage::Write)
     {
         FocusMenu();

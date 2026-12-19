@@ -1475,8 +1475,8 @@ TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
     if (Stand->ValleyStand.Job) return {};
     auto* Bodies=Stand->ValleyStand.Carriers.Get();
     const int32 Expected=Stand->ValleyStand.VerifiedBodies;
-    const bool Original=Island.Digest==Verdant::CoveSelection::Published.Digest;
-    if (!Island.IsVerdantCove() || Expected<=0 || (Original && Expected!=23) ||
+    if (!Island.IsVerdantCove() || Expected<=0 ||
+        Expected!=Verdant::CoveSelection::PhysicalTrees(Island.Digest) ||
         !Bodies || Bodies->GetOwner()!=&Island || !Bodies->IsRegistered() ||
         !Bodies->IsQueryCollisionEnabled() || Bodies->GetInstanceCount()!=Expected) return false;
     for (int32 I=0;I<Expected;++I)

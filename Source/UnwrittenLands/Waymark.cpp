@@ -364,7 +364,7 @@ bool AHorizonController::CanExploreCove() const
         !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
 }
 
-void AHorizonController::ExploreCove()
+void AHorizonController::ExploreCove(ECoveRoute Route)
 {
     auto* Island=SoloIsland(this);
     if (!Island || !CanExploreCove()) { JourneyResult(TEXT("The cove is unavailable in this world.")); return; }
@@ -374,17 +374,26 @@ void AHorizonController::ExploreCove()
     Mark->Recipe.Version=Terra::Valley::Recipe;
     Mark->Recipe.Radius=512.f;
     Mark->Recipe.Relief=84.f;
-    const auto& Entry=Verdant::CoveSelection::Menu();
-    Mark->Recipe.Seed=int32(Entry.Seed);
+    using namespace Verdant::CoveSelection;
+    const FEntry* Entry=nullptr;
+    switch (Route)
+    {
+    case ECoveRoute::Cove: Entry=&Published; break;
+    case ECoveRoute::Birch: Entry=&Birch; break;
+    case ECoveRoute::Bluff: Entry=&Bluff; break;
+    default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
+    }
+    Mark->Recipe.Seed=int32(Entry->Seed);
+    const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed);
     // Visit rebuilds and verifies this exact geography before saving.
-    Mark->TerrainDigest=Entry.Digest;
+    Mark->TerrainDigest=Entry->Digest;
     bool Fallback=false;
     if (!Island->Visit(*Mark,GetCharacter(),Fallback))
-    { JourneyResult(TEXT("No safe landing in Verdant Cove. Staying here.")); return; }
+    { JourneyResult(FString::Printf(TEXT("No safe landing in %s. Staying here."),Place)); return; }
     SetControlRotation(FRotator::ZeroRotator);
     AwaitCove(Mark);
-    JourneyResult(Store(Mark,LastSlot) ? TEXT("Verdant Cove arrival saved. Return to the world to finish landing.")
-        : TEXT("Arrived in Verdant Cove. Save failed. Earlier waymarks kept."),true);
+    JourneyResult(Store(Mark,LastSlot) ? FString::Printf(TEXT("%s arrival saved. Return to the world to finish landing."),Place)
+        : FString::Printf(TEXT("Arrived at %s. Save failed. Earlier waymarks kept."),Place),true);
 }
 
 void AHorizonController::AwaitCove(UWaymark* Mark)
@@ -415,7 +424,7 @@ void AHorizonController::FinishCove()
     UE_LOG(LogTemp,Display,TEXT("VERDANT_ARRIVAL placed=%d fallback=%d wait_s=%.3f"),int(Placed),int(Fallback),Elapsed);
     if (Same)
         JourneyResult(!Placed ? TEXT("Forest unavailable. Stayed at the cove entrance.") :
-            Fallback ? TEXT("Waymark obstructed. Moved to the cove entrance.") : TEXT("Verdant Cove"),Placed);
+            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed),Placed);
 }
 
 void AHorizonController::NewIsland()
@@ -470,7 +479,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     if (Entering)
     {
         AwaitCove(Mark);
-        JourneyResult(TEXT("Verdant Cove. Return to the world to finish landing."),true);
+        JourneyResult(FString::Printf(TEXT("%s. Return to the world to finish landing."),Verdant::CoveSelection::Name(Mark->Recipe.Seed)),true);
         return;
     }
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))

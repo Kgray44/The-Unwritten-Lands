@@ -10,10 +10,10 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys
 };
 
-enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove };
+enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff };
 
 struct FFieldRow
 {

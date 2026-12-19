@@ -25,6 +25,8 @@ class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
 
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff };
+
 struct FExplorerKey
 {
     FKey Original;
@@ -702,7 +704,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
     bool CanExploreCove() const;
-    void ExploreCove();
+    void ExploreCove(ECoveRoute Route);
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void SaveWaymark();
     UFUNCTION(BlueprintCallable, Category="Discovery")
