@@ -3,7 +3,7 @@
 #include "Biosphere/PilotUE.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Biosphere/WestStandUE.h"
-#include "Biosphere/CoveSurveyUE.h"
+#include "CoveSupports.h"
 #endif
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 
@@ -85,6 +85,7 @@ struct FStandTrial : FStandLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TUniquePtr<Biosphere::Regional::FWestStand> West;
     FStandLayer Extension;
+    TUniquePtr<FCoveSupports> Supports;
     uint64 Token=0;
     Biosphere::Regional::SurveyStock Frozen{};
 
@@ -96,7 +97,9 @@ struct FStandTrial : FStandLayer
     {
         using namespace Biosphere::Regional;
         const TCHAR* Args=FCommandLine::Get();
-        if (!Cleared || !FParse::Param(Args,TEXT("CoveWest")) || !FApp::IsUnattended() ||
+        const bool WestTest=FParse::Param(Args,TEXT("CoveWest"));
+        const bool StandTest=FParse::Param(Args,TEXT("CoveSupports"));
+        if (!Cleared || WestTest==StandTest || !FApp::IsUnattended() ||
             FParse::Param(Args,TEXT("CoveWestControl")) || !FParse::Param(Args,TEXT("SaveToUserDir")) ||
             FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() ||
             !FParse::Param(Args,TEXT("BookRoute")) || !FParse::Param(Args,TEXT("CoveMenuReview")) ||
@@ -114,14 +117,26 @@ struct FStandTrial : FStandLayer
                 int(Stock.Valid()),Stock.Trunks,S.RockGroup,A,B,Stock.Plants[24]);
             return nullptr;
         }
-        if (!West)
+        if (!Token)
         {
             static uint64 Serial=0; // game thread, new serial on each stand
             Token=++Serial;
             Frozen=Stock;
-            West=MakeUnique<FWestStand>();
+            if (StandTest) Supports=MakeUnique<FCoveSupports>();
+            else West=MakeUnique<FWestStand>();
         }
         if (Stock!=Frozen) return nullptr;
+        if (StandTest)
+        {
+            const auto Result=Supports->Advance(S,*Job,Opening,Token,Cleared,Start);
+            Pending=Result==SurveyStage::Pending;
+            if (Result==SurveyStage::Rejected)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("COVE_SUPPORTS rejected visits=%d contacts=%d"),Supports->Visits,Supports->Samples.Num());
+                Supports.Reset();
+            }
+            return nullptr;
+        }
         const WestPermit Permit{Opening.Input,Token,Opening.Input.Edits,true,Cleared};
         const auto State=West->Advance(S,*Job,Cleared,Permit,Start);
         Pending=State!=Phase::Ready && State!=Phase::Fallback;
@@ -142,6 +157,9 @@ struct FStandTrial : FStandLayer
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         West.Reset();
+        Supports.Reset();
+        Token=0;
+        Frozen={};
 #endif
         Job.Reset();
     }
@@ -149,7 +167,6 @@ struct FStandTrial : FStandLayer
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Extension.Clear();
-        Token=0;
 #endif
         Cancel();
         FStandLayer::Clear();
@@ -167,7 +184,12 @@ struct FStandTrial : FStandLayer
     {
         if (!Job) return false;
         using EStage=Biosphere::Regional::Phase;
+        // Capture only resumes after the pilot has resolved the frozen stand.
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const auto Status=Supports ? EStage::Ready : Job->Advance(S,Cleared,Start);
+#else
         const auto Status=Job->Advance(S,Cleared,Start);
+#endif
         if (Status!=EStage::Ready && Status!=EStage::Fallback) return true;
         const auto* Batch=Job->Resolve(S,Cleared);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -187,6 +209,7 @@ struct FStandTrial : FStandLayer
         UE_LOG(LogTemp,Display,TEXT("VALLEY_PILOT proxies=%d herbs=%d commit_ms=%.3f"),
             Batch->Physical,int(Batch->Plants().size()),(FPlatformTime::Seconds()-Start)*1000.);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Supports) Supports->Report();
         if (Added)
         {
             if (Extension.Register(*S.Owner.Get(),*S.Stock.Get(),*Added))
