@@ -315,7 +315,9 @@ void Pair(const char* name,const Route::FEntry& route,View eye)
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+#ifndef BIOSPHERE_RIDGE134_ONLY
     Pair("Wildwood",Route::Wildwood,{{-156.6215,-8.5578,45.3485},{-156.,-4.,44.47}});
     Pair("Corrie",Route::Corrie,{{12.4856,141.0195,54.1296},{8.,140.,52.97}});
+#endif
     Pair("Ridge",Route::Ridge,{{-339.3644,139.137,13.6866},{-336.,136.,13.86}});
 }

@@ -65,6 +65,10 @@ const auto valid=[&](const ER::Envelope& f,std::span<const ER::Part> rows)
 {
     return ER::Accept(early,fresh,w,c,f,rows,true,known);
 };
+#ifdef BIOSPHERE_SITE134
+if (place=="Ridge")
+#include "Ridge134.inl"
+#endif
 const auto reserveBegin=Clock::now();
 assert(valid(frame,packet));
 for (auto& d:packet) granted.push_back({d.X,d.Y,d.RadiusM});
