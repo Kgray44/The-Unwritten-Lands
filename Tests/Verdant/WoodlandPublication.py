@@ -7,9 +7,13 @@ from Cove import moss_ready, woodland_ready, wildwood_receipt
 
 def read(log,windows):
     corrie="Corrie" in log.stem
+    ridge="Ridge" in log.stem
     parents,ids=(1008,"b87cdc07da1d1bcb") if corrie else (1608,"6911f098e9386a2b")
+    if ridge:
+        assert not corrie
+        parents,ids=1446,"128116e085d8e493"
     def ready(raw,windows=windows):
-        return woodland_ready(raw,windows=windows,corrie=corrie)
+        return woodland_ready(raw,windows=windows,corrie=corrie,ridge=ridge)
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data
     assert not re.search(r"Fatal error|Ensure condition|Failed to compile Material|: Error:",data)
@@ -17,7 +21,16 @@ def read(log,windows):
     assert len(visits)==(1 if windows else 2)
     for raw in visits:
         visit=raw.split("CsvExecCommand : Input.+key N",1)[0]
-        assert wildwood_receipt(visit,litter=True,corrie=corrie,windows=windows)
+        assert wildwood_receipt(visit,litter=True,corrie=corrie,windows=windows,ridge=ridge)
+        if ridge:
+            assert not wildwood_receipt(visit,litter=True,windows=windows)
+            for original in ("digest=cdc194a5", "producer=54530116", "prefix=100", "ids=2f034c04d7e7e877",
+                             "WILDWOOD_LITTER building=1", "slot=1 mesh=SM_SpruceFlush_Drawn"):
+                assert original in visit and not wildwood_receipt(visit.replace(original,"wrong"),
+                    litter=True,windows=windows,ridge=True),original
+            assert not wildwood_receipt(visit+" CORRIE_RELIEF",litter=True,windows=windows,ridge=True)
+        else:
+            assert not wildwood_receipt(visit,litter=True,windows=windows,ridge=True)
         if corrie:
             assert not wildwood_receipt(visit,litter=True,corrie=True,windows=not windows)
             for before,after in (("0.51469","0.51468"),("0.514687362","0.514678275")):
@@ -26,7 +39,7 @@ def read(log,windows):
                 label="outlet=" if len(before)>8 else "rate_m3_s="
                 assert not wildwood_receipt(visit.replace(label+before,label+after),litter=True,corrie=True,windows=windows)
         if " moss=" in visit.split("WILDWOOD_VALE forms=",1)[-1].splitlines()[0]:
-            assert moss_ready(visit,corrie=corrie) and not moss_ready(visit,corrie=not corrie)
+            assert moss_ready(visit,corrie=corrie,ridge=ridge) and not moss_ready(visit,corrie=not corrie)
             if "WILDWOOD_DISPLAY generation=3" in visit:
                 for needle in ("SM_SpruceFlush_Spire","SM_SpruceFlush_Drawn","SM_SpruceFlush_Relay",
                                "material=MI_Swale ", "SM_Lowbush_WhortleFull", "berries=1"):
@@ -50,4 +63,4 @@ def read(log,windows):
 
 if __name__=="__main__":
     for path in map(Path,sys.argv[1:]):
-        read(path,path.stem.endswith(("-WildwoodSmoke","-CorrieSmoke")))
+        read(path,path.stem.endswith(("-WildwoodSmoke","-CorrieSmoke","-RidgeSmoke")))

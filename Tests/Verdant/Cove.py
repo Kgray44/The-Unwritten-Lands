@@ -63,7 +63,7 @@ PASSAGES = {
 }
 
 
-BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222, "Wildwood": 204, "Corrie": 232}
+BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222, "Wildwood": 204, "Corrie": 232, "Ridge": 204}
 UPLANDS = {"Shelf": 10, "Sound": 10, "Gorge": 11}
 
 
@@ -71,6 +71,8 @@ def book_route(route, choice, cancel=False):
     # One fresh profile. Continue Journey is hidden and Cancel starts focused.
     more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
             "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    if choice=="Ridge":
+        more[choice]="".join(f"{f}:Genesis.BookRoute Down," for f in (251,253,255,257,259,261,263,264))
     if choice=="Corrie":
         more[choice]="".join(f"{f}:Genesis.BookRoute Down," for f in (251,253,255,257,259,261,263))
     if choice in UPLANDS or choice=="Wildwood":
@@ -128,7 +130,9 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     # A cold start must recover the previous geography from the mark alone.
     if route == "load":
         assert "-WildwoodRidge" not in data
-    ridge = book == "Wildwood" and (
+    if book == "Ridge":
+        assert "-WildwoodRidge" not in data
+    ridge = book == "Ridge" or book == "Wildwood" and (
         prior_terrain == "cdc194a5" if route == "load" else "-WildwoodRidge" in data)
     if ridge:
         assert "-WildwoodAretes" not in data and "-CorrieRelief" not in data and "-WildwoodCompare" not in data
@@ -177,7 +181,7 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     assert len(visits) == (2 if route == "menu" else 1)
     groups = ridge_stamps = None
     for visit in visits:
-        if book in ("Wildwood","Corrie"):
+        if book in ("Wildwood","Corrie","Ridge"):
             proof=wildwood_receipt(visit,ridge=ridge,corrie=book=="Corrie", cover="-WildwoodFloorControl" not in data,
                                    vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof

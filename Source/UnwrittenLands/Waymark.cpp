@@ -40,15 +40,6 @@ bool CoveReturn()
 #endif
 }
 
-// Restrict new ridge arrivals to a private development profile until
-// the coarse geography and both travel directions have been qualified.
-const Verdant::CoveSelection::FEntry& WildwoodArrival()
-{
-    using namespace Verdant::CoveSelection;
-    return Verdant::Wildwood::ReviewLayer(TEXT("WildwoodRidge")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("BookRoute")) ? Ridge : Verdant::CoveSelection::Wildwood;
-}
-
 bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
 {
     return Recipe.Version==Terra::Valley::Recipe && Recipe.Radius==512.f &&
@@ -440,14 +431,15 @@ bool AHorizonController::CanExploreCove() const
 TSharedPtr<FWoodlandReturn> AHorizonController::PrepareWoodland(ECoveRoute Route)
 {
     check(IsInGameThread());
-    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Corrie) || !CanExploreCove()) return {};
+    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
     auto* Land=SoloIsland(this);
     if (!Land || GetWorld()->GetRealTimeSeconds()<NextVisit) return {};
     static TWeakPtr<uint8> InFlight;
     if (InFlight.IsValid()) return {};
     TSharedPtr<uint8> Slot=MakeShared<uint8>(0);
     InFlight=Slot;
-    const auto& Entry=Route==ECoveRoute::Corrie ? Verdant::CoveSelection::Corrie : WildwoodArrival();
+    const auto& Entry=Route==ECoveRoute::Corrie ? Verdant::CoveSelection::Corrie :
+        Route==ECoveRoute::Ridge ? Verdant::CoveSelection::Ridge : Verdant::CoveSelection::Wildwood;
     auto Ticket=MakeShared<FWoodlandReturn>(this,Land,Entry,MoveTemp(Slot));
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ENTRY requested=1"));
     return Ticket;
@@ -481,7 +473,8 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     case ECoveRoute::Sound: Entry=&Sound; break;
     case ECoveRoute::Gorge: Entry=&Gorge; break;
     case ECoveRoute::Corrie: Entry=&Verdant::CoveSelection::Corrie; break;
-    case ECoveRoute::Wildwood: Entry=&WildwoodArrival(); break;
+    case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
+    case ECoveRoute::Ridge: Entry=&Verdant::CoveSelection::Ridge; break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
     }
     if (Draft)

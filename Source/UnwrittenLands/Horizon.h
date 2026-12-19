@@ -30,7 +30,7 @@ namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 namespace Verdant::Biosphere::Woodland { class Canopy; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
 
 struct FExplorerKey
 {

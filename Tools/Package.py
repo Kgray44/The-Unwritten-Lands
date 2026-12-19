@@ -239,11 +239,13 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             # Test the ASCII token directly. Windows ANSI cannot decode every UTF-8 menu label.
+            ridge=b"EWayfinderVisit::Ridge" in sp.check_output(
+                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             corrie=b"EWayfinderVisit::Corrie" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             wildwood=b"EWayfinderVisit::Wildwood" in sp.check_output(
@@ -547,7 +549,9 @@ def smoke_cove(key, slot, art=(), place="Cove"):
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
     if place=="Corrie":
         frames=(251,253,255,257,259,261,263)
-    more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:(*VALLEYS,"Wildwood","Corrie").index(place)])
+    if place=="Ridge":
+        frames=(251,253,255,257,259,261,263,264)
+    more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:(*VALLEYS,"Wildwood","Corrie","Ridge").index(place)])
     profile = ROOT / "Tests" / ("BookRoute-" + place + key)
     log = LOG / (key + "-" + place + "Smoke.log")
     if profile.exists() or log.exists():
@@ -606,20 +610,20 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
-def moss_ready(visit, *, corrie=False):
+def moss_ready(visit, *, corrie=False, ridge=False):
     """The same immutable ground grants have separate approved displays."""
-    mats, worn = (474,1) if corrie else (453,2)
+    mats, worn = (610,1) if ridge else (474,1) if corrie else (453,2)
     full="WILDWOOD_DISPLAY generation=3" in visit
     plants=[("SM_Lowbush_FeatherMat",str(mats),"0","0")]
     if full:
-        plants.append(("SM_Lowbush_WhortleFull","1528" if corrie else "1887","48" if corrie else "120","1"))
+        plants.append(("SM_Lowbush_WhortleFull","1739" if ridge else "1528" if corrie else "1887","100" if ridge else "48" if corrie else "120","1"))
     return (re.findall(r"WILDWOOD_VALE forms=(\d+) moss=(\d+) berries=(\d+)",visit)==[("18","1",str(int(full)))] and
             re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d+)",visit)==
                 plants and
             re.findall(r"WILDWOOD_TREAD cushions=(\d+)",visit)==[str(worn)])
 
 
-def woodland_ready(arrival, *, windows=False, corrie=False):
+def woodland_ready(arrival, *, windows=False, corrie=False, ridge=False):
     """Rendered inputs and all new groups for each solo woodland."""
     # Snapshot folds raw IEEE positions and scales. Keep separate exact
     # references from the original Windows 118 and standalone editor walks.
@@ -630,11 +634,11 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
     generation="WILDWOOD_DISPLAY generation="+generations[0]
     if generations==["3"]:
         shapes=re.findall(r"WILDWOOD_CROWNS slot=(\d+) mesh=(\w+) count=(\d+)",arrival)
-        expected=(159,148,125) if corrie else (270,267,254)
+        expected=(222,223,226) if ridge else (159,148,125) if corrie else (270,267,254)
         if shapes!=[(str(i),"SM_SpruceFlush_"+name,str(expected[i]))
                     for i,name in enumerate(("Spire","Drawn","Relay"))]:
             return False
-        if not moss_ready(arrival,corrie=corrie) or arrival.count("material=MI_Swale ")!=1:
+        if not moss_ready(arrival,corrie=corrie,ridge=ridge) or arrival.count("material=MI_Swale ")!=1:
             return False
     markers = (generation, "WILDWOOD_LITTER bound=1 ",
                "WILDWOOD_TREAD cushions=2", "WILDWOOD_FOREST digest=845b1ddb trees=1608 bodies=1541 outside=1566 groups=13 ids=6911f098e9386a2b",
@@ -642,6 +646,19 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
                "WILDWOOD_CANOPY parents=1608 snapshot="+snapshot,
                "WILDWOOD_LITTER building=1 digest=845b1ddb snapshot="+snapshot,
                "WILDWOOD_SCARPS accepted=1200 visible=1050 omitted=150 groups=3")
+    if ridge:
+        if corrie or generations!=["3"]:
+            return False
+        snapshot="bd64c81665605191" if windows else "b9fac58170fe6347"
+        markers=(generation,"WILDWOOD_LITTER bound=1 ",
+                 "WILDWOOD_TREAD cushions=1",
+                 "WILDWOOD_CANOPY parents=1446 snapshot="+snapshot,
+                 "WILDWOOD_LITTER building=1 digest=cdc194a5 snapshot="+snapshot,
+                 "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 outside=1406 groups=13 ids=128116e085d8e493",
+                 "WILDWOOD_FLOOR roots=16268 outside=15505 trunks=1366 lupines=627 faces=250566 patches=101",
+                 "WILDWOOD_SCARPS accepted=551 visible=483 omitted=68 groups=3",
+                 "WILDWOOD_REGROWTH proposed=7106 added=6464 ids=61e30bfaf0a332ea",
+                 "WILDWOOD_COPSE proposed=332 added=312 ids=2f034c04d7e7e877")
     if corrie:
         # Lock the accepted, ordered populations across both builds. The raw
         # local canopy fingerprint must also match the exact upload source.
@@ -692,16 +709,17 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
         surface=study
     digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51469" if windows else "0.51468",720) if corrie else (
         "845b1ddb","54530107",144,254330,"0.50555",675)
-    # Fresh private 4 m comparison. Publication always requires the
-    # released geography, even on the same seed.
+    # The same seed can identify two different catchments. Never admit a refined trial.
     if ridge:
-        if windows or corrie or "CORRIE_RELIEF" in arrival or study is not None:
+        if corrie or "CORRIE_RELIEF" in arrival or study is not None:
             return None
         digest,producer="cdc194a5","54530116"
+        if not woodland_ready(arrival,windows=windows,ridge=True):
+            return None
         if not all(arrival.count(marker)==1 for marker in (
             "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 ",
             "groups=13 ids=128116e085d8e493 ",
-            "WILDWOOD_CANOPY parents=1446 snapshot=b9fac58170fe6347 ",
+            "UPLANDS digest=cdc194a5 raw=52 fitted=144 ",
             "WILDWOOD_DISPLAY generation=3", "WILDWOOD_LITTER bound=1 ",
             "WILDWOOD_REGROWTH proposed=", "WILDWOOD_COPSE proposed=",
             "WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat",
@@ -761,10 +779,11 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
 
 
 def valley_ready(data, place, art):
-    if place in ("Wildwood","Corrie"):
+    if place in ("Wildwood","Corrie","Ridge"):
+        ridge=place=="Ridge"
         corrie=place=="Corrie"
-        digest="996ef6ce" if corrie else "845b1ddb"
-        keys=["Down","Down","Enter"]+["Down"]*(8 if corrie else 7)+["Enter","Enter"]
+        digest="cdc194a5" if ridge else "996ef6ce" if corrie else "845b1ddb"
+        keys=["Down","Down","Enter"]+["Down"]*(9 if ridge else 8 if corrie else 7)+["Enter","Enter"]
         if re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)!=keys or data.count("VALLEY_GENESIS recipe=8")!=1:
             return False
         if "LogExit: Exiting." not in data or re.search(r"Fatal error|Ensure condition|Failed to compile Material|: Error:",data):
@@ -773,8 +792,8 @@ def valley_ready(data, place, art):
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest="+digest+r" x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
                 visit.count("WILDWOOD_DISPLAY generation=3")==1 and
-                moss_ready(visit,corrie=corrie) and woodland_ready(visit,windows=True,corrie=corrie) and
-                wildwood_receipt(visit,litter=True,corrie=corrie,windows=True) is not None)
+                (ridge or woodland_ready(visit,windows=True,corrie=corrie)) and moss_ready(visit,corrie=corrie,ridge=ridge) and
+                wildwood_receipt(visit,litter=True,corrie=corrie,windows=True,ridge=ridge) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
     keys = ["Down", "Down", "Enter"] + ["Down"] * (list(VALLEYS).index(place) + 1) + ["Enter", "Enter"]
@@ -891,6 +910,8 @@ def smoke(job):
             destinations += ("Wildwood",)
         if job.get("corrie"):
             destinations += ("Corrie",)
+        if job.get("ridge"):
+            destinations += ("Ridge",)
         for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place)

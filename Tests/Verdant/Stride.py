@@ -6,8 +6,8 @@ from Cove import book_route, wildwood_receipt, woodland_ready
 from CoveDetail import capture, summary, TIMES, GAUGES
 
 
-def route():
-    menu = book_route("menu","Wildwood").split(",1200:")[0].split(",")
+def route(choice="Wildwood"):
+    menu = book_route("menu",choice).split(",1200:")[0].split(",")
     return ",".join(x for x in menu if not x.endswith(("Shot"," Frame")))
 
 
@@ -16,9 +16,9 @@ def run(log):
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
-    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route(), events
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route("Ridge" if "WILDWOOD_FOREST digest=cdc194a5 " in data and "-WildwoodRidge" not in data else "Wildwood"), events
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
-    ridge = "-WildwoodRidge" in data
+    ridge = "-WildwoodRidge" in data or "WILDWOOD_FOREST digest=cdc194a5 " in data
     proof=wildwood_receipt(session, ridge=ridge, cover=True, vale="-WildwoodHerbControl" not in data,
                           litter="WILDWOOD_LITTER building=" in data)
     if ridge:
@@ -62,7 +62,7 @@ def run(log):
 
 if __name__=="__main__":
     if sys.argv[1]=="--route":
-        print(route())
+        print(route(sys.argv[2]) if len(sys.argv)>2 else route())
     else:
         baseline=run(Path(sys.argv[1]))
         for other in sys.argv[2:]:
