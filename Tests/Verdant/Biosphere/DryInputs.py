@@ -9,6 +9,7 @@ assert not (root/".git").exists() and (root/"core.tar").exists()
 target = root/"Tests/Verdant/Biosphere"
 src = "Source/UnwrittenLands/Verdant/Biosphere"
 assert target.is_dir()
+(target/"StandView.inl").write_bytes((here/"StandView.inl").read_bytes())
 
 
 def between(name, a, b):
