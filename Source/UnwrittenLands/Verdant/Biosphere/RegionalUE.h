@@ -1,5 +1,6 @@
 #pragma once
 #include "RegionalContact.h"
+#include "UplandTicket.h"
 #include "../Contracts.h"
 
 namespace Verdant::Biosphere::Regional
@@ -79,5 +80,20 @@ inline TOptional<FCandidate> TrunkCandidate(const FRegion& region,const Tree& p,
     c.RadiusM=p.Root;
     c.Suitability=p.Score;
     return c;
+}
+
+// The original opening still uses the three-argument overload. This
+// overload is reserved for the independently resolved Uplands extension.
+inline TOptional<FCandidate> TrunkCandidate(const FRegion& region,const Tree& p,const FAsset& asset,
+                                           const Ticket& input)
+{
+    const auto& id=region.World;
+    if (!Upland205(input) || !UplandPoint(p.X,p.Y) || p.Id!=TrunkId(p.I,p.J) ||
+        input.World!=std::array<std::uint32_t,4>{id.A,id.B,id.C,id.D} || input.Terrain!=region.TerrainDigest ||
+        region.Seed!=205 || region.AuthoredRevision!=1 || region.RadiusM!=512.f || region.ReliefM!=84.f)
+        return {};
+    auto candidate=TrunkCandidate(region,p,asset);
+    if (candidate) candidate->RuleRevision=input.Rules;
+    return candidate;
 }
 }

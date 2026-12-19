@@ -4,13 +4,16 @@
 
 namespace Verdant::Biosphere::Regional
 {
+struct RegionalBatch;
+
 // Diagnostic only. Compare within a fixed terrain, producer, library,
 // stock snapshot and rules. No struct padding, engine transforms or time.
 // Family/ID and kind/ID are already sorted by Pilot before Resolve.
 struct PilotProof
 {
     Key Ids=14695981039346656037ull,Trunks=Ids,Full=Ids;
-    explicit PilotProof(const PilotBatch& batch)
+    template<class Batch> requires (std::is_same_v<Batch,PilotBatch> || std::is_same_v<Batch,RegionalBatch>)
+    explicit PilotProof(const Batch& batch)
     {
         const auto add=[](Key& hash,Key word){hash=(hash^word)*1099511628211ull;};
         for (const auto& p:batch.Trees())
