@@ -1,5 +1,6 @@
 #pragma once
 #include "CoveSurface.h"
+#include "GroundFrame.h"
 
 namespace Terra::Valley::Terrain
 {
@@ -232,8 +233,7 @@ inline bool Limit(const World& w,Cove::Change& change,double walk,Counts& cost)
     return true;
 }
 
-template<class Position>
-bool Patch(const World& w,const Request& p,const std::vector<int>& slots,std::span<const Position> pos,
+inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
     Batch& batch,Counts& cost)
 {
     const int west=West(p.X),south=South(p.Y);
@@ -252,9 +252,8 @@ bool Patch(const World& w,const Request& p,const std::vector<int>& slots,std::sp
         bool clear=true;
         for (int id:{k,k+1,k+Width,k+Width+1})
         {
-            const auto& a=w.Nodes[id];const auto& b=pos[id];
-            if (a.Cm<=500 || a.CoastM<=24.f || a.ChannelM<=18.f ||
-                b.X!=100*X(id) || b.Y!=100*Y(id) || b.Z!=a.Cm) clear=false;
+            const auto& a=w.Nodes[id];
+            if (a.Cm<=500 || a.CoastM<=24.f || a.ChannelM<=18.f) clear=false;
         }
         if (!clear) continue;
         active[cell]=true;
@@ -310,7 +309,10 @@ public:
         for (int k=0;k<Count;++k)
         {
             const auto& n=w.Nodes[k];
-            if (n.Cm< -Half*100 || n.Cm>Half*100 ||
+            // Bed starts with the entire immutable original lattice,
+            // including the anchors bypassed by the fitted triangles.
+            if (pos[k].X!=100*X(k) || pos[k].Y!=100*Y(k) || pos[k].Z!=n.Cm ||
+                n.Cm< -Half*100 || n.Cm>Half*100 ||
                 !(n.Hardness>=0.f && n.Hardness<=1.f && n.Bedrock>=0.f && n.Bedrock<=1.f &&
                 n.TalusM>=0.f && n.SedimentM>=n.TalusM && n.ScourM>=0.f &&
                 std::isfinite(n.SedimentM+n.ScourM+n.ChannelM+n.CoastM))) return {};
@@ -337,7 +339,7 @@ public:
         out.Id=id;
         auto& cost=out.Statistics;
         cost.Shape=Coast::Scramble(id.Layout^id.Digest);
-        for (const auto& p:plan) if (!Build::Patch(w,p,slots,pos,batch,cost)) return {};
+        for (const auto& p:plan) if (!Build::Patch(w,p,slots,batch,cost)) return {};
         if (!cost.Changed) return {};
         std::sort(batch.Map.begin(),batch.Map.end(),[](const auto& a,const auto& b){return a.Slot<b.Slot;});
         cost.Added=batch.Added;
@@ -370,6 +372,44 @@ public:
         if (vertex<Data.Id.Vertices) return Blend{vertex,vertex,vertex,1.,0.,0.};
         const auto& p=Positions()[vertex];
         return Build::Weights(int(p.X/100.),int(p.Y/100.));
+    }
+
+    // Supply exactly Stats().Added entries. Accumulate only the
+    // appended normals from the final positions, across parent
+    // diagonals. Preserve stock endpoint frames on every transition.
+    // Tangent X is Right x N, as in Creek.cpp. Collision and grass
+    // still use SampleCm's geometric face normal.
+    struct Frame { Ground::Direction Normal,Tangent; };
+    bool Frames(const Stamp& id,std::span<Frame> added) const
+    {
+        if (!Current(id) || int(added.size())!=Statistics.Added) return false;
+        std::fill(added.begin(),added.end(),Frame{});
+        const auto p=Positions();
+        const auto f=Indices();
+        for (const auto& r:Replacements())
+        for (int k=r.First;k<r.First+r.Count;k+=3)
+        {
+            const auto& a=p[f[k]];
+            const auto& b=p[f[k+1]];
+            const auto& c=p[f[k+2]];
+            const double x=(c.Y-a.Y)*(b.Z-a.Z)-(c.Z-a.Z)*(b.Y-a.Y);
+            const double y=(c.Z-a.Z)*(b.X-a.X)-(c.X-a.X)*(b.Z-a.Z);
+            const double z=(c.X-a.X)*(b.Y-a.Y)-(c.Y-a.Y)*(b.X-a.X);
+            for (int i=0;i<3;++i)
+            {
+                const int j=f[k+i]-Data.Id.Vertices;
+                if (j<0) continue;
+                auto& n=added[j].Normal;
+                n.X+=x;n.Y+=y;n.Z+=z;
+            }
+        }
+        for (auto& a:added)
+        {
+            if (!(a.Normal.Z>0.)) return false;
+            a.Normal=a.Normal.Unit();
+            a.Tangent=Ground::Direction{a.Normal.Z,0.,-a.Normal.X}.Unit();
+        }
+        return true;
     }
 
     // Island-local cm. GroundHit::Slot owns the three final indices,

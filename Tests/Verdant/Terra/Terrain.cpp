@@ -301,6 +301,14 @@ static void Guards(const V::World& w,Mesh& m,const Surface& s,T::Stamp id,std::v
     std::swap(plan[0],plan[1]);
     assert(!T::Layout(plan));
     std::swap(plan[0],plan[1]);
+    // Never silently reduce the layout when a clear or distant anchor
+    // differs from the signed course's immutable height source.
+    for (int k:{V::Arrival::NodeAt(60,20),V::Arrival::NodeAt(-384,-400)})
+    {
+        m.P[k].Z+=1.;
+        assert(!build(id,grant));
+        m.P[k].Z-=1.;
+    }
     const int first=m.Faces[0];
     m.Faces[0]=-1;
     assert(!build(id,grant));
@@ -358,6 +366,23 @@ static void Reproduce(const Mesh& m,const V::World& w,const Surface& s,const T::
     assert(count>8000);
 }
 
+static void Frames(const Surface& s,T::Stamp key)
+{
+    const auto start=Clock::now();
+    std::vector<Surface::Frame> frames(s.Stats().Added);
+    assert(s.Frames(key,frames));
+    std::printf("frames=%zu temporary=%zu ms=%.3f\n",frames.size(),frames.capacity()*sizeof(frames[0]),Elapsed(start));
+    for (const auto& a:frames)
+    {
+        const auto n=a.Normal,t=a.Tangent;
+        assert(n.Z>0. && t.X>0. && t.Y==0. && std::abs(n.X*t.X+n.Z*t.Z)<1.e-12);
+        assert(std::abs(std::hypot(n.X,n.Y,n.Z)-1.)<1.e-12 && std::abs(std::hypot(t.X,t.Z)-1.)<1.e-12);
+    }
+    assert(!s.Frames(key,{}));
+    ++key.Lifetime;
+    assert(!s.Frames(key,frames));
+}
+
 static void Trial(const V::World& w)
 {
     TerrainCheck::River fit(w);
@@ -372,6 +397,7 @@ static void Trial(const V::World& w)
     assert(st.Shape==(w.Field.Seed==204?0x303e2b61u:0x5671fc14u));
     std::printf("%08x cells=%d diff=%d added=%d triangles=%d max=%.4f bytes=%zu scratch=%zu ms=%.3f stamp=%08x\n",
         w.Digest,st.Cells,st.Changed,st.Added,st.Triangles,st.MaxOffsetM,s->Bytes(),st.WorkBytes,Elapsed(go),st.Shape);
+    Frames(*s,id);
     Verify(w,m,*s,id);
     Boundaries(*s,id,m,fit);
     Reproduce(m,w,*s,id,plan);
