@@ -222,9 +222,9 @@ inline bool Form(World& w,RF::Land& land,Ledger& sum)
         }
     };
     swapSupply();
-    if (!Till::Drift::Outwash(w,land)) return false;
+    const bool moved=Till::Drift::Outwash(w,land);
     swapSupply();
-    if (!RF::Rebuild(w,land,sum.Melt.ExportCm)) return false;
+    if (!moved || !RF::Rebuild(w,land,sum.Melt.ExportCm)) return false;
     land.assign(Count,{});
     RF::Reserve(w,land);
     RF::Draws(w,land);

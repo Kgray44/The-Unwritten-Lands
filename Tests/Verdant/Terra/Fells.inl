@@ -1,17 +1,21 @@
 #include "Verdant/Terra/Fells.h"
 namespace C=V::Fells;
-// Project every actual edge in front of the eye and retain the top
-// envelope. Pixel centres and roll/yaw zero from the logged approach.
+// At fixed screen X, each terrain edge crossing gives one point on
+// the vertical section through the camera. Depth is reciprocal-linear
+// in projected space. A nearer crest only hides another wall when
+// the section falls away and crosses the same screen row again.
+struct Crossing {double Row,Depth;};
+struct Lip {double Row,Depth;int Run;};
 static std::array<double,1280> Skyline(const V::World& w,const Eye& e)
 {
     const double pitch=e.Pitch*std::numbers::pi/180.;
     const double c=std::cos(pitch),s=std::sin(pitch);
-    std::array<double,1280> rows;
-    rows.fill(720.);
+    std::vector<std::vector<Crossing>> profile(1280);
+    struct Screen {double Column,Row,Inverse;};
     const auto project=[&](int k){
         const double x=V::X(k)-e.X,z=w.HeightCm(k)*.01-e.Z;
         const double d=x*c+z*s;
-        return std::pair{640.+640.*(V::Y(k)-e.Y)/d,360.-640.*(z*c-x*s)/d};
+        return Screen{640.+640.*(V::Y(k)-e.Y)/d,360.-640.*(z*c-x*s)/d,1./d};
     };
     for (int j=0;j<256;++j)
     for (int i=0;i<256;++i)
@@ -21,15 +25,55 @@ static std::array<double,1280> Skyline(const V::World& w,const Eye& e)
         for (auto [a,b]:{std::pair{k,k+1},std::pair{k,k+257},std::pair{k+1,k+257}})
         {
             auto l=project(a),r=project(b);
-            if (l.first>r.first) std::swap(l,r);
-            const int start=std::max(0,int(std::ceil(l.first-.5)));
-            for (int x=start;x<1280 && x+.5<r.first;++x)
+            if (l.Column>r.Column) std::swap(l,r);
+            const int start=std::max(648,int(std::ceil(l.Column-.5)));
+            for (int x=start;x<=1201 && x+.5<r.Column;++x)
             {
-                const double t=(x+.5-l.first)/(r.first-l.first);
-                rows[x]=std::min(rows[x],Coast::Mix(l.second,r.second,t));
+                const double t=(x+.5-l.Column)/(r.Column-l.Column);
+                profile[x].push_back({Coast::Mix(l.Row,r.Row,t),1./Coast::Mix(l.Inverse,r.Inverse,t)});
             }
         }
     }
+    std::array<double,1280> rows;
+    rows.fill(720.);
+    std::vector<Lip> prior,now;
+    int widest=0,low=0,columns=0,events=0,end=0;
+    double bottom=0.,range=0.;
+    for (int x=648;x<=1201;++x)
+    {
+        auto& line=profile[x];
+        std::sort(line.begin(),line.end(),[](auto a,auto b){return a.Depth<b.Depth;});
+        now.clear();
+        for (size_t i=0;i<line.size();++i)
+        {
+            const auto& p=line[i];
+            if (p.Row>=rows[x]) continue;
+            rows[x]=p.Row;
+            if (x<680 || !i || p.Row<0. || p.Row>460. || i+1==line.size() ||
+                line[i+1].Row<=p.Row) continue;
+            size_t j=i+2;
+            while (j<line.size() && line[j].Row>=p.Row) ++j;
+            if (j==line.size()) continue;
+            const auto& a=line[j-1];
+            const auto& b=line[j];
+            const double t=(p.Row-a.Row)/(b.Row-a.Row);
+            const double far=1./Coast::Mix(1./a.Depth,1./b.Depth,t);
+            if (far-p.Depth<=.5) continue;
+            int run=1;
+            for (const auto& q:prior)
+                if (std::abs(q.Row-p.Row)<=4. && std::abs(q.Depth-p.Depth)<=2.) run=std::max(run,1+q.Run);
+            now.push_back({p.Row,p.Depth,run});
+            ++events;
+            low+=p.Row>=240.;
+            if (run>widest) {widest=run;end=x;bottom=p.Row;range=p.Depth;}
+        }
+        columns+=!now.empty();
+        prior.swap(now);
+    }
+    if (w.Producer==C::Producer) assert(!low && widest<200 && columns>0);
+    if (w.Producer==V::Cuesta::Producer) assert(low>500 && widest>200);
+    std::printf("occlusion %08x cols=%d events=%d low=%d longest=%d ends=(%d,%.1f) distance=%.1f\n",
+        w.Digest,columns,events,low,widest,end,bottom,range);
     return rows;
 }
 static void Sky(const V::World& w,const Eye& e)
