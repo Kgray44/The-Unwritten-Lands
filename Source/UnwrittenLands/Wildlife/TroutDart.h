@@ -6,6 +6,9 @@ namespace Wilds::Dart
 {
 // Survey-frame centimetres. Only the host chooses legs. Every observer
 // samples those same endpoints on the server clock, including offscreen.
+// Mirrors the pose's distinct center and endpoint limits (10.8 and
+// 9.8 cm), with extra clearance for interpolation between probes.
+inline constexpr double BodyM=.115,TipM=.101;
 struct Foot { double X,Y,Z,Speed,Still; };
 struct Point { double X,Y; };
 inline double Square(double x) {return x*x;}
@@ -18,7 +21,9 @@ Drift Sample(const Leg& move,double now,Drift ordinary)
     if (!move.Mode || (move.Mode==2 && now>=move.Start+move.Duration)) return ordinary;
     const double t=std::clamp((now-move.Start)/move.Duration,0.,1.);
     const auto p=At({move.X,move.Y},{move.ToX,move.ToY},t*t*(3.-2.*t));
-    const double thrust=std::copysign(1.,move.ToX-move.X)*Ramp(0.,.14,t)*(1.-Ramp(.78,1.,t));
+    if (move.Mode==3) return {p.X,p.Y,0.};
+    const double length=std::hypot(move.ToX-move.X,move.ToY-move.Y);
+    const double thrust=(move.ToX-move.X)/std::max(.01,length)*Ramp(0.,.14,t)*(1.-Ramp(.78,1.,t));
     const double tail=move.Mode==2 ? ordinary.Travel*Ramp(.78,1.,t) : 0.;
     return {p.X,p.Y,Coast::Mix(move.Turn,thrust,Ramp(0.,.14,t))+tail};
 }
@@ -48,11 +53,11 @@ bool Corridor(Point a,Point b,const Wet& wet)
     const int n=std::max(1,int(std::ceil(Range(a,b)/18.)));
     const double length=std::max(.01,Range(a,b));
     const double dx=(b.X-a.X)/length,dy=(b.Y-a.Y)/length;
-    if (!wet(a.X-dx*16.,a.Y-dy*16.) || !wet(b.X+dx*16.,b.Y+dy*16.)) return false;
+    if (!wet(a.X-dx*16.,a.Y-dy*16.,TipM) || !wet(b.X+dx*16.,b.Y+dy*16.,TipM)) return false;
     for (int i=0;i<=n;++i)
     {
         const auto q=At(a,b,double(i)/n);
-        for (double s:{0.,-17.,17.}) if (!wet(q.X-s*dy,q.Y+s*dx)) return false;
+        for (double s:{0.,-17.,17.}) if (!wet(q.X-s*dy,q.Y+s*dx,s==0.?BodyM:TipM)) return false;
     }
     return true;
 }
@@ -82,7 +87,7 @@ Change Guide(Leg& move,double now,Drift current,double up,double down,
         return Change{alarm,true};
     };
     const bool running=move.Mode && now<move.Start+move.Duration;
-    if (running && move.Mode==1 && Clear(here,end,feet,145.)) return {alarm,false};
+    if (running && move.Mode==1 && Clear(here,end,feet,400.)) return {alarm,false};
     if (running && move.Mode==2 && !alarm && Clear(here,end,feet,170.)) return {};
     if (running && move.Mode==3) return {alarm,false};
     if (!alarm)
@@ -127,7 +132,8 @@ Change Guide(Leg& move,double now,Drift current,double up,double down,
         if (sign*(edge-here.X)<=0.) continue;
         const double distance=std::min(run,std::abs(edge-here.X));
         tryGoal({here.X+sign*distance,here.Y});
-        if (Range(here,best)<36. && distance>55.) tryGoal({here.X+sign*distance*.42,here.Y});
+        if (Range(here,best)<36. && distance>20.) tryGoal({here.X+sign*distance*.42,here.Y});
+        if (Range(here,best)<15. && distance>65.) tryGoal({here.X+sign*25.,here.Y});
     }
     if (Range(here,best)<45.)
     {

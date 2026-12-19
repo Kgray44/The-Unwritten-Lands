@@ -17,7 +17,7 @@ using Feet=std::vector<D::Foot>;
 static D::Point Point(Drift d){return {d.Along,d.Across};}
 int main()
 {
-    const auto wet=[](double x,double y){return std::abs(x)<=650. && std::abs(y)<=120.;};
+    const auto wet=[](double x,double y,double){return std::abs(x)<=650. && std::abs(y)<=120.;};
     const auto idle=[](double time){return Swim(19223,0,time,625.,625.);};
     int cases=0;
     for (int i=0;i<120;++i)
@@ -41,7 +41,7 @@ int main()
                 const auto t=now+j*leg.Duration/40.;
                 const auto p=Point(D::Sample(leg,t,idle(t)));
                 const double gap=D::Range(p,pressure);
-                assert(gap+.001>=previous && wet(p.X,p.Y));
+                assert(gap+.001>=previous && wet(p.X,p.Y,D::BodyM));
                 previous=gap;
             }
             assert(previous>=45.);
@@ -85,15 +85,16 @@ int main()
         Feet close{{sign*599.,0.,0.,0.,60.}};
         auto c=D::Guide(pin,0.,tip,625.,625.,close,true,.6,wet,center);
         assert(c.Alarm && pin.Mode==1 && pin.ToX==tip.Along && std::abs(pin.ToY)>80.);
-        auto blocked=[](double,double){return false;};
+        auto blocked=[](double,double,double){return false;};
         Leg stop;
         c=D::Guide(stop,0.,tip,625.,625.,close,true,.6,blocked,center);
         assert(c.Alarm && stop.Mode==3 && stop.X==stop.ToX && stop.Y==stop.ToY);
+        assert(D::Sample(stop,.18,tip).Travel==0.);
         D::Guide(stop,.4,tip,625.,625.,close,true,.6,wet,center);
         assert(stop.Mode==1);
     }
     // A dry interruption or a person anywhere on the line disqualifies it.
-    assert(!D::Corridor({0.,0.},{320.,0.},[](double x,double){return x<120. || x>160.;}));
+    assert(!D::Corridor({0.,0.},{320.,0.},[](double x,double,double){return x<120. || x>160.;}));
     assert(!D::Clear({0.,0.},{340.,0.},Feet{{183.,0.,0.,0.,0.}},145.));
     Leg hold;
     people={{0.,0.,-10.,0.,200.}};

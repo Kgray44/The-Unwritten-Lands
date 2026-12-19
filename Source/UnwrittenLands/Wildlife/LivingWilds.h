@@ -104,6 +104,7 @@ struct FWildDart
     UPROPERTY() double Start=0.;
     UPROPERTY() double Duration=1.;
     UPROPERTY() double Turn=0.;
+    UPROPERTY() double StartYaw=0.;
 };
 
 USTRUCT()

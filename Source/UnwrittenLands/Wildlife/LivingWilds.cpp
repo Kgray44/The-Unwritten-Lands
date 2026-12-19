@@ -137,11 +137,11 @@ static Cue GuideSchool(const AIsland& Land,FWildSite& S,double Now,
         Nearby.Add(Dart::Foot{Offset|S.Forward,Offset|Right,Visitor.Feet.Z,Visitor.Speed,Visitor.StillFor});
     }
     if (Nearby.IsEmpty() && S.TroutLeg.IsEmpty()) return Cue::None;
-    const auto Wet=[&](double X,double Y)
+    const auto Wet=[&](double X,double Y,double Minimum)
     {
         const auto Water=Confluence::At(Land,S.Origin+X*S.Forward+Y*Right);
         return Water.World==Land.WorldId && Water.Body==Confluence::EBody::Channel &&
-            Water.SurfaceM.IsSet() && Water.DepthM>=.115;
+            Water.SurfaceM.IsSet() && Water.DepthM>=Minimum;
     };
     Cue Result=Cue::None;
     bool Active=false;
@@ -152,10 +152,23 @@ static Cue GuideSchool(const AIsland& Land,FWildSite& S,double Now,
         {
             ++Work.Positions;
             const auto Fish=Motion(Land,S,I,Now,1.,0.,FVector::ZeroVector,&Current);
-            if (!Fish.Valid)
+            // A shallow turn can invalidate the nose while the center
+            // remains submerged. Keep guiding it. Only discard an invalid
+            // leg out of range after checking the ordinary wet pose.
+            if (!Fish.Valid && Nearby.IsEmpty())
             {
-                Active|=S.TroutLeg.IsValidIndex(I) && S.TroutLeg[I].Mode!=0;
-                continue;
+                const auto Normal=Swim(S.Key,I,Now,S.UpstreamCm,S.DownstreamCm);
+                if (Wet(Normal.Along,Normal.Across,Dart::BodyM))
+                {
+                    const auto Saved=S.TroutLeg[I];
+                    S.TroutLeg[I].Mode=0;
+                    if (Motion(Land,S,I,Now,1.,0.,FVector::ZeroVector,&Normal).Valid)
+                    {
+                        Updated=true;
+                        continue;
+                    }
+                    S.TroutLeg[I]=Saved;
+                }
             }
             for (int J=0;J<Nearby.Num();++J)
                 Nearby[J].Z-=Fish.Position.Z;
@@ -167,6 +180,7 @@ static Cue GuideSchool(const AIsland& Land,FWildSite& S,double Now,
             if (Change.Updated)
             {
                 if (S.TroutLeg.IsEmpty()) S.TroutLeg.SetNum(Catalogue[Trout].Group);
+                Move.StartYaw=double(Fish.Facing.Yaw)-8.*FMath::Sin(Now*2.+Tau*Unit(Member(S.Key,I)))-12.*S.Alarm(Now);
                 S.TroutLeg[I]=Move;
                 Updated=true;
                 if (Audit)

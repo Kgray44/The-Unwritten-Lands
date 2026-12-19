@@ -106,12 +106,16 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         if (S.TroutLeg.IsValidIndex(Index))
         {
             const auto& Move=S.TroutLeg[Index];
-            if ((Move.Mode==1 || Move.Mode==2) && T<Move.Start+Move.Duration)
+            if (Move.Mode && T<Move.Start+Move.Duration)
             {
                 const double DartPhase=(T-Move.Start)/Move.Duration;
-                const double Course=F.Rotation().Yaw+FMath::RadiansToDegrees(FMath::Atan2(Move.ToY-Move.Y,Move.ToX-Move.X));
-                A.Facing.Yaw+=FMath::FindDeltaAngleDegrees(double(A.Facing.Yaw),Course)*
-                    Ramp(0.,.14,DartPhase)*(1.-Ramp(.78,1.,DartPhase));
+                if (Move.Mode!=3)
+                {
+                    const double Course=F.Rotation().Yaw+FMath::RadiansToDegrees(FMath::Atan2(Move.ToY-Move.Y,Move.ToX-Move.X));
+                    A.Facing.Yaw+=FMath::FindDeltaAngleDegrees(double(A.Facing.Yaw),Course)*(1.-Ramp(.78,1.,DartPhase));
+                }
+                A.Facing.Yaw=Move.StartYaw+FMath::FindDeltaAngleDegrees(Move.StartYaw,double(A.Facing.Yaw))*
+                    Ramp(0.,.18,DartPhase);
             }
         }
         A.Facing.Yaw+=8.*FMath::Sin(T*2.+Seed)+12.*Alert;

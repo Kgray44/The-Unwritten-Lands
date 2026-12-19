@@ -2,7 +2,17 @@
 // dependency. Not evidence for final collision, boulders or Confluence velocity.
 #include "../../Source/UnwrittenLands/CoastDischarge.h"
 #include "../../Source/UnwrittenLands/Wildlife/WildTravel.h"
+#include "../../Source/UnwrittenLands/Wildlife/TroutDart.h"
 #include <cassert>
+#ifdef NDEBUG
+#error Run with assertions enabled.
+#endif
+
+struct FishMove
+{
+    int Mode=0;
+    double X=0.,Y=0.,ToX=0.,ToY=0.,Start=0.,Duration=1.,Turn=0.;
+};
 #include <cstdio>
 #include <map>
 #include <set>
@@ -12,7 +22,7 @@ struct Report
     std::set<uint32_t> Pools;
     int Suitable=0,Rejected=0,Interior=0,Shallow=0;
     double Shallowest=1000.,MinCenter=1000.,MinEnd=1000.;
-    int Checks=0,Invalid=0;
+    int Checks=0,Invalid=0,Escaped=0,Held=0,DartSamples=0,Failed=0;
     double Longest=0.,Shortest=999.;
     bool operator==(const Report&) const = default;
 };
@@ -80,7 +90,6 @@ static Report Trial(Coast::Field field)
             if (!good) {++report.Rejected; continue;}
             ++report.Suitable;
             // Probe the inside of the footprint as well as the survey grid.
-            // Extremes include the 14 cm escape and the longest tail reach.
             // This is a stress test, not a replacement for the final triangles.
             for (int x=-7;x<=7;++x)
             for (int y=-4;y<=4;++y)
@@ -99,7 +108,47 @@ static Report Trial(Coast::Field field)
             const int up=Wilds::SwimReach(-1,wet),down=Wilds::SwimReach(1,wet);
             report.Longest=std::max(report.Longest,.01*(up+down));
             report.Shortest=std::min(report.Shortest,.01*(up+down));
-            const double escape=point(.59,side).Depth>point(-.59,side).Depth?.14:-.14;
+            // Exercise the production host decision over the fitted v7
+            // channel. Every body starts in contact. Check intermediate
+            // centers and a turning fish's head/tail envelope as well.
+            const auto water=[&](double x,double y,double minimum){ return point(.01*x,side+.01*y).Depth>=minimum; };
+            for (int slot=0;slot<3;++slot)
+            for (double clock:{4.,17.,31.,43.})
+            {
+                const auto normal=[&](double t){return Wilds::Swim(id,slot,t,up,down);};
+                const auto start=normal(clock);
+                std::array<Wilds::Dart::Foot,1> walkers{{{start.Along,start.Across,-12.,0.,99.}}};
+                FishMove move;
+                const auto change=Wilds::Dart::Guide(move,clock,start,up,down,walkers,false,
+                    Wilds::Unit(Wilds::Member(id,slot)),water,normal);
+                assert(change.Alarm && change.Updated);
+                if (move.Mode==3)
+                {
+                    ++report.Held;
+                    std::printf("Held seed %u slot %d key %u at %.1f,%.1f reach %d/%d\n",
+                        field.Seed,slot,id,start.Along,start.Across,up,down);
+                    continue;
+                }
+                assert(move.Mode==1);
+                ++report.Escaped;
+                double prior=0.;
+                for (int stepIndex=0;stepIndex<=24;++stepIndex)
+                {
+                    const double t=clock+move.Duration*stepIndex/24.;
+                    const auto fish=Wilds::Dart::Sample(move,t,normal(t));
+                    const double gap=std::hypot(fish.Along-start.Along,fish.Across-start.Across);
+                    assert(gap>=prior-.001); prior=gap;
+                    const double x=fish.Along*.01,y=side+fish.Across*.01;
+                    ++report.DartSamples;
+                    bool valid=point(x,y).Depth>.108;
+                    for (int turn=0;turn<8;++turn)
+                    {
+                        const auto angle=.7853981633974483*turn;
+                        valid&=point(x+.16*std::cos(angle),y+.16*std::sin(angle)).Depth>.098;
+                    }
+                    if (!valid) ++report.Failed;
+                }
+            }
             for (int j=0;j<3;++j)
             for (int frame=0;frame<144;++frame)
             {
@@ -108,7 +157,7 @@ static Report Trial(Coast::Field field)
                 const double t=frame*.61;
                 const auto fish=Wilds::Swim(id,j,t,up,down);
                 const double alarm=(frame%5)*.25;
-                const double x=.01*fish.Along+alarm*escape;
+                const double x=.01*fish.Along;
                 const double y=side+.01*fish.Across;
                 const auto center=point(x,y);
                 double yaw=0.;
@@ -135,7 +184,7 @@ int main()
 {
     int open=0, closed=0, sites=0, probes=0,shallow=0;
     double minimum=1000.,center=1000.,tip=1000.;
-    int checks=0,invalid=0;
+    int checks=0,invalid=0,fled=0,held=0,samples=0,bad=0;
     for (unsigned seed:{1166u,37u,83u,211u,41u,51u,93u,112u})
     {
         const Coast::Field field{seed,512.,84.};
@@ -145,6 +194,7 @@ int main()
         if (a.Suitable) std::printf("seed %u, potential reach %.2f..%.2f m, %d invalid\n",seed,a.Shortest,a.Longest,a.Invalid);
         if (a.Suitable) ++open;
         else ++closed;
+        fled+=a.Escaped; held+=a.Held; samples+=a.DartSamples; bad+=a.Failed;
         sites+=a.Suitable;
         minimum=std::min(minimum,a.Shallowest);
         center=std::min(center,a.MinCenter);
@@ -157,7 +207,8 @@ int main()
     std::printf("Footprint probes %d interior shallow %d min depth %.4f m\n",probes,shallow,minimum);
     std::printf("Path samples %d, invalid %d, min center column %.4f m, min endpoint column %.4f m\n",
         checks,invalid,center,tip);
-    if (invalid) return 1;
+    std::printf("On-body trials %d escaped %d held %d samples %d unsafe %d\n",fled+held,fled,held,samples,bad);
+    if (invalid || bad || !fled || fled+held!=sites*12) return 1;
     assert(open>0 && probes==135*sites && checks==432*sites);
     std::printf("PASS repeated 8 v7 channel fits, %d suitable, %d empty, %d candidate reaches before spacing\n",
         open,closed,sites);
