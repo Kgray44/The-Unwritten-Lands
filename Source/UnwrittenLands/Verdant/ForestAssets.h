@@ -5,6 +5,7 @@
 #include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
 #include "Arbor/Hillwood.h"
+#include "Arbor/Canopy.h"
 #include "Arbor/Bankwood.h"
 #include "Arbor/Underspray.h"
 #include "Engine/AssetManager.h"
@@ -72,6 +73,11 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::Mesh)));
         for (const auto& Tree:Arbor::Hillside::Hillwood)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
+        // All three crown slots are required. Retain the previous complete
+        // display for legacy saves and for an unavailable replacement set.
+        if (WideCanopy())
+            for (const auto& Tree:Arbor::Stand::Canopy101)
+                Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         for (const auto& Tree:Arbor::Hillside::Bankwood)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
     }

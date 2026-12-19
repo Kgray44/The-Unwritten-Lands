@@ -65,6 +65,11 @@ inline bool RunningWater()
     return Enabled;
 }
 
+inline bool WideCanopy()
+{
+    return !ReviewLayer(TEXT("WoodlandNarrow"));
+}
+
 inline bool DisplayLayer(const TCHAR* Switch)
 {
     return !Comparison() || FParse::Param(FCommandLine::Get(),Switch);

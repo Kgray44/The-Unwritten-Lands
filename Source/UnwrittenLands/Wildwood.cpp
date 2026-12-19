@@ -230,7 +230,7 @@ bool AIsland::PlantWildwood()
     for (int32 K=0;K<Physical.Num();++K)
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
     const double Registered=FPlatformTime::Seconds();
-    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? TEXT("7") : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? (Forest::WideCanopy() ? TEXT("8") : TEXT("7")) : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
@@ -290,7 +290,7 @@ bool AIsland::PlantWildwood()
         // One complete replacement set on the same six draw lists. Keep the
         // signed species, transforms, lower support and physical carrier.
         bool FullCanopy=false;
-        if (MixedWoods && HillMesh && Spires && F.Code==101 && Forest::ReviewLayer(TEXT("WoodlandCanopy")))
+        if (MixedWoods && HillMesh && Spires && F.Code==101 && Forest::WideCanopy())
         {
             UStaticMesh* Full[3]={};
             bool Building=false;
