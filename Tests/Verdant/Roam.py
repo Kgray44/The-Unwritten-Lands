@@ -249,7 +249,10 @@ def audit(log):
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
     if "-BrookWater" in data or "-CapillaryWater" in data or "-WhiteRunWater" in data:
         assert "-WildwoodWater" in data and "-CreekFlowAudit" in data
-    if "-WildwoodReachReview" in data and "-WildwoodWater" not in data:
+    if "-WoodlandRunCheck" in data and "-WoodlandOutlet" not in data:
+        from Package import run_installed
+        assert "-WildwoodWater" not in data and run_installed(data,"digest=996ef6ce" in data)
+    elif "-WildwoodReachReview" in data and "-WildwoodWater" not in data:
         # A stock comparison must really render the original film and no optical UVs.
         original = re.findall(r"WILDWOOD_RIVER film=([^ ]+) sampled=([0-9]+) points=([0-9]+) bytes=([0-9]+)", data)
         nodes = "65425" if "-WildwoodCorries" in data else "61809"

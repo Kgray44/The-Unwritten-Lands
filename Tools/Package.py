@@ -801,6 +801,12 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
     return forest[0], floor[0], forms, herbs
 
 
+def run_installed(data, corrie):
+    n=65425 if corrie else 61809
+    films=re.findall(r"WILDWOOD_RIVER ([^\r\n]+)",data)
+    return films==[f"film=M_WhiteRun sampled={n} points={n} bytes={16*n}"]
+
+
 def valley_ready(data, place, art):
     if place in ("Wildwood","Corrie","Ridge"):
         ridge=place=="Ridge"
@@ -814,7 +820,7 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest="+digest+r" x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
-                visit.count("WILDWOOD_DISPLAY generation=5")==1 and
+                run_installed(visit,corrie) and visit.count("WILDWOOD_DISPLAY generation=5")==1 and
                 (ridge or woodland_ready(visit,windows=True,corrie=corrie)) and moss_ready(visit,corrie=corrie,ridge=ridge) and
                 wildwood_receipt(visit,litter=True,corrie=corrie,windows=True,ridge=ridge) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,

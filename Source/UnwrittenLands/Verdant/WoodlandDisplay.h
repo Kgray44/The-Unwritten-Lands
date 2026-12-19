@@ -49,6 +49,16 @@ inline bool YoungForest()
     return Enabled;
 }
 
+inline constexpr const TCHAR* RunPackage=TEXT("/Game/UnwrittenLands/Verdant/Water/M_WhiteRun");
+inline constexpr const TCHAR* RunObject=TEXT("/Game/UnwrittenLands/Verdant/Water/M_WhiteRun.M_WhiteRun");
+
+inline bool RunningWater()
+{
+    static const bool Enabled=YoungForest() && !ReviewLayer(TEXT("WoodlandOutlet")) &&
+        !ReviewLayer(TEXT("WildwoodWater"));
+    return Enabled;
+}
+
 inline bool DisplayLayer(const TCHAR* Switch)
 {
     return !Comparison() || FParse::Param(FCommandLine::Get(),Switch);

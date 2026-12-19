@@ -65,6 +65,8 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
             for (const auto& Shape:Arbor::Stand::SpruceFlush)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
     }
+    if (RunningWater() && FPackageName::DoesPackageExist(RunPackage))
+        Paths.Emplace(RunObject);
     if (YoungForest())
     {
         for (const auto& Form:Arbor::Underspray::Forms)

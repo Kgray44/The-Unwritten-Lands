@@ -10,10 +10,12 @@
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Verdant/StoneFilter.h"
+#include "Verdant/CoveSelection.h"
+#include "Verdant/WoodlandDisplay.h"
+#include "Misc/PackageName.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Async/ParallelFor.h"
-#include "Verdant/WoodlandDisplay.h"
 #include "Verdant/StreamPatch.h"
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
@@ -300,29 +302,41 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // Keep physical fitting, the tidal tail and world displacement on the
     // original channel. Only expose additional pixel inputs to the new film.
     UMaterialInterface* Film=CreekMaterial.Get();
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    const TCHAR* ReviewLine=FCommandLine::Get();
     if (Render && Tidal && HasDrift && IsWildwood() && Outflow.Rate>0. &&
-        Film->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_RiverOutlet.M_RiverOutlet") &&
-        FApp::IsUnattended() && FParse::Param(ReviewLine,TEXT("WaymarkTest")) &&
-        FParse::Param(ReviewLine,TEXT("RenderOffscreen")) && FParse::Param(ReviewLine,TEXT("WildwoodWater")) &&
-        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+        Film->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_RiverOutlet.M_RiverOutlet"))
     {
-        const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
-        const bool Irregular=FParse::Param(ReviewLine,TEXT("RiffleWater"));
-        const bool Shoals=FParse::Param(ReviewLine,TEXT("ShoalWater"));
-        const bool Brook=FParse::Param(ReviewLine,TEXT("BrookWater"));
-        const bool WhiteRun=FParse::Param(ReviewLine,TEXT("WhiteRunWater"));
-        const bool Capillary=FParse::Param(ReviewLine,TEXT("CapillaryWater"));
-        auto* Fresh=(int(WhiteRun)+int(Capillary)+int(Brook)+int(Shoals)+int(Irregular)+int(Riffles)>1) ? nullptr :
-            LoadObject<UMaterialInterface>(nullptr,WhiteRun ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_WhiteRun.M_WhiteRun") : Capillary ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Capillary.M_Capillary") : Brook ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Brook.M_Brook") : Shoals ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Shoals.M_Shoals") : Irregular ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Riffle.M_Riffle") : Riffles ?
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :
-            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
+        UMaterialInterface* Fresh=nullptr;
+        // Physical channel, tide and query inputs remain owned by the outlet.
+        // Restrict the new film to signed solo valleys and the original grants.
+        if (FromGrid && AuthoredRevision==1 && GetNetMode()==NM_Standalone &&
+            Verdant::Wildwood::RunningWater() &&
+            Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Digest) &&
+            FPackageName::DoesPackageExist(Verdant::Wildwood::RunPackage))
+        {
+            Fresh=LoadObject<UMaterialInterface>(nullptr,Verdant::Wildwood::RunObject);
+            if (Fresh && Fresh->GetPathName()!=Verdant::Wildwood::RunObject) Fresh=nullptr;
+        }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWater")))
+        {
+            const TCHAR* ReviewLine=FCommandLine::Get();
+            const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
+            const bool Irregular=FParse::Param(ReviewLine,TEXT("RiffleWater"));
+            const bool Shoals=FParse::Param(ReviewLine,TEXT("ShoalWater"));
+            const bool Brook=FParse::Param(ReviewLine,TEXT("BrookWater"));
+            const bool WhiteRun=FParse::Param(ReviewLine,TEXT("WhiteRunWater"));
+            const bool Capillary=FParse::Param(ReviewLine,TEXT("CapillaryWater"));
+            Fresh=(int(WhiteRun)+int(Capillary)+int(Brook)+int(Shoals)+int(Irregular)+int(Riffles)>1) ? nullptr :
+                LoadObject<UMaterialInterface>(nullptr,WhiteRun ?
+                Verdant::Wildwood::RunObject : Capillary ?
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_Capillary.M_Capillary") : Brook ?
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_Brook.M_Brook") : Shoals ?
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_Shoals.M_Shoals") : Irregular ?
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_Riffle.M_Riffle") : Riffles ?
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :
+                TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
+        }
+#endif
         float Mix=0.f,CurrentDrift=0.f,CandidateReach=0.f,OriginalSwash=0.f;
         if (Fresh &&
             Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ClearReach")),Mix) && Mix==1.f &&
@@ -332,7 +346,6 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             Film->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),OriginalSwash) &&
             CandidateReach==OriginalSwash) Film=Fresh;
     }
-#endif
     const bool UseDepth=Film!=CreekMaterial.Get();
     TArray<FLinearColor> Color;
     TArray<FProcMeshTangent> Tangent;

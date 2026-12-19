@@ -113,7 +113,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool SampleSites=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
-    const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle"),Wake=Command==TEXT("Boil");
+    const bool Glide=Command.Len()==7 && Command.StartsWith(TEXT("Glide")) && Command.Right(2).IsNumeric()
+        && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck"));
+    const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle") || Glide,Wake=Command==TEXT("Boil");
     const unsigned Family=Command==TEXT("SpruceBase") ? 1u : Command==TEXT("MapleBase") ? 2u :
         Command==TEXT("BirchBase") ? 3u : 0u;
     if (Family)
@@ -201,6 +203,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const FVector WakeRock=Island.Digest==0x996ef6ceu ? FVector(8987.458,-5362.094,0.) :
             FVector(1475.51,-4625.93,0.);
         Confluence::FWaterQuery BestHit;
+        FVector Downstream=FVector::ZeroVector;
         for (int K=3;K+3<Course.Num();++K)
         {
             const FVector Along=(Course[K+1]-Course[K-1]).GetSafeNormal2D();
@@ -234,10 +237,20 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 Target=Local;
                 P=Origin.InverseTransformPosition(Eye);
                 BestHit=Water;
+                Downstream=Along;
                 Best=Score;
             }
         }
         if (Best<=0. || (Wake && Best<.14)) return false;
+        if (Glide)
+        {
+            // Sweep a temporary camera across the measured riffle. The pawn
+            // remains on its registered floor and the flow query is unchanged.
+            const int Step=FCString::Atoi(*Command.Right(2));
+            if (Step<0 || Step>48) return false;
+            const FVector Side(-Downstream.Y,Downstream.X,0.);
+            P=Target+Origin.InverseTransformVector(-Downstream*330.+Side*(5.*Step-120.)+FVector(0.,0.,105.));
+        }
         UE_LOG(LogTemp,Display,TEXT("REGION_WATER site=%s reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f wet=%.4f"),
             *Command,*BestHit.Reach,BestHit.DepthM,BestHit.DepthMeanEstimateMps->Size(),*BestHit.DischargeM3s,BestHit.Wetness);
     }

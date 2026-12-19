@@ -36,6 +36,8 @@ PAGES=(
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
     ("RidgeDetail","Rock detail",11,"The same glacial formation with and without the finer surface. Check the contact at the skyline, then compare the Divide."),
     ("RidgeGrass","Path shoulder",11,"Follow the open ground right of the trail. The second walk admits thin patches where daylight reaches damp ground."),
+    ("CorrieRun","Corrie · broken current","Riffle","Original water and an editor test restricted to shallow, fast runs. Compare the streaks of reflected sky with the gravel beneath them."),
+    ("WildwoodRun","Wildwood · broken current","Riffle","Inspect the moving reflection at the riffle, then switch to Pool to compare the calmer surface."),
     ("CorrieWater127","Corrie · pool glare","Pool","Original water and the Capillary study. Glare spreads at the pool even though it recedes at the riffle."),
     ("WildwoodWater127","Wildwood · gravel and current","Riffle","Original water and the Capillary study. Check the bright ribbon of light over the gravel."),
     ("HighCapillary","Corrie · shallow riffle","Riffle","Two editor studies. Look for broken light across the riffle and the dark edge of the far boulder at the pool."),
