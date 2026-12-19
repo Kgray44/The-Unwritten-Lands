@@ -46,7 +46,8 @@ class SWorkshop final : public SLeafWidget
 #if WITH_EDITOR
     bool FollowGrip=false;
     TArray<Ingenuity::Forge::Wire> BeforeRemoval;
-    Bench::Id RemovedSwitch=0;
+    Bench::Id RemovedSwitch=0,ReviewLamp=0;
+    Jig::Vec LampHome{};
     TOptional<FTransform> FrontView;
 #endif
 #if WII_HAS_REFIT
@@ -208,7 +209,7 @@ class SWorkshop final : public SLeafWidget
         if (Mode==Tool::Rim && !Id && Shown.Sequence) return {Action::Confirm,0,-1,Shown};
         return {Action::Pick,Id,Pin};
     }
-    Target Resolve(FKey Key) const
+    Target Resolve(FKey Key,const FModifierKeysState* Modifiers=nullptr) const
     {
         if (Key==EKeys::LeftMouseButton || Key==EKeys::Gamepad_FaceButton_Bottom)
         {
@@ -239,7 +240,7 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::W) return {Action::Lead};
         if (Key==EKeys::R) return {Action::Rim};
         if (Key==EKeys::U) return {Action::Undo};
-        const auto Mods=FSlateApplication::Get().GetModifierKeys();
+        const auto Mods=Modifiers ? *Modifiers : FSlateApplication::Get().GetModifierKeys();
         if (Mods.IsControlDown() && (Key==EKeys::Z || Key==EKeys::Y))
             return {Key==EKeys::Y || Mods.IsShiftDown() ? Action::Redo : Action::Undo};
         if (IdleTool() && (Key==EKeys::Gamepad_FaceButton_Top || Key==EKeys::V))
@@ -438,7 +439,7 @@ class SWorkshop final : public SLeafWidget
         Shown={};
         if (R.Status==Bench::Result::Rejected) Say(UTF8_TO_TCHAR(R.Detail));
     }
-    void Press(FKey Key)
+    void Press(FKey Key,const FModifierKeysState* Modifiers=nullptr)
     {
         if (HeldKey.IsValid() && Down.Op==Action::Leave) return;
 #if WII_HAS_REFIT
@@ -477,7 +478,7 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::LeftMouseButton && !HasMouseCapture()) return;
         if (SelectedWire && !OnWire(Hover.Op) &&
             (Key==EKeys::Delete || Key==EKeys::V || Key==EKeys::Gamepad_FaceButton_Top)) return;
-        const Target Hit=Resolve(Key);
+        const Target Hit=Resolve(Key,Modifiers);
 #if WITH_EDITOR
         if (FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")))
             UE_LOG(LogTemp,Display,TEXT("BENCH_PRESS action=%d target=%llu handle=%llu hover=%d"),
@@ -793,7 +794,7 @@ public:
             {
                 const auto& Part=L.Parts[I];
                 if (Part.Type==Kind::Switch) RemovedSwitch=Part.Id;
-                if (Part.Type==Kind::Lamp) ++Lamps;
+                if (Part.Type==Kind::Lamp) { ++Lamps; ReviewLamp=Part.Id; LampHome=Part.Pos; }
             }
             int Branches=0;
             BeforeRemoval.Reset();
@@ -862,6 +863,83 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        if (Command==TEXT("BenchDown") || Command==TEXT("BenchUp"))
+        {
+            const bool Pressing=Command==TEXT("BenchDown");
+            TSet<FKey> ButtonsDown;
+            if (Pressing) ButtonsDown.Add(EKeys::LeftMouseButton);
+            const FPointerEvent Event(0,Pointer,Pointer,ButtonsDown,EKeys::LeftMouseButton,0.f,FModifierKeysState());
+            if (Pressing)
+            {
+                OnMouseButtonDown(GetCachedGeometry(),Event);
+                return HeldKey==EKeys::LeftMouseButton && Pull.Held();
+            }
+            OnMouseButtonUp(GetCachedGeometry(),Event);
+            return !HeldKey.IsValid();
+        }
+        if (Command==TEXT("BenchSlide") || Command==TEXT("BenchSlideMore") ||
+            Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp"))
+        {
+            if (!Pull.Held() || !HasMouseCapture()) return false;
+            FVector2D End=Pointer;
+            if (Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp"))
+            {
+                const auto& LayoutNow=Host->Read().Installed;
+                const bool Stock=Command==TEXT("BenchToLamp");
+                int I=-1;
+                for (int K=0;K<LayoutNow.Count;++K)
+                    if (LayoutNow.Parts[K].Type==Kind::Switch) I=K;
+                if (!Stock && I<0) return false;
+                const auto P=Stock ? Jig::Vec{33.,125.,145.} : LayoutNow.Parts[I].Post(0);
+                if (!Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
+                    Host->Frame().TransformPosition(FVector(P.X,P.Y,P.Z)),End,true)) return false;
+            }
+            else End.X-=Command==TEXT("BenchSlide") ? 9. : 5.;
+            TSet<FKey> Mouse;
+            Mouse.Add(EKeys::LeftMouseButton);
+            const FPointerEvent Event(0,End,Pointer,Mouse,EKeys::Invalid,0.f,FModifierKeysState());
+            OnMouseMove(GetCachedGeometry(),Event);
+            return Pull.Dragging();
+        }
+        if (Command==TEXT("BenchLampAim") || Command==TEXT("BenchCableAim") ||
+            Command==TEXT("BenchPowerFlow") || Command.StartsWith(TEXT("BenchCheck")))
+        {
+            const auto& View=Host->Read();
+            const auto& L=View.Installed;
+            const int I=L.Index(ReviewLamp);
+            if (I<0 || BeforeRemoval.Num()!=3 || Mode!=Tool::Inspect || Pull.Held()) return false;
+            const auto P=L.Parts[I].Pos;
+            if (Command==TEXT("BenchLampAim")) return Aim(FVector(P.X,P.Y,P.Z));
+            if (Command==TEXT("BenchCableAim") || Command==TEXT("BenchPowerFlow"))
+            {
+                const auto Cable=Host->TraceLead(View.Seen,BeforeRemoval[1].Id);
+                if (Cable.State.Status!=Bench::Result::Available || Cable.Item!=BeforeRemoval[1].Id) return false;
+                if (Command==TEXT("BenchPowerFlow"))
+                {
+                    if (!View.Turning || !Cable.Amps || !Cable.DropV || !Cable.LossW || !OnWire(Hover.Op) ||
+                        Hover.Item!=Cable.Item || !(*Cable.LossW>0.) || !(FMath::Abs(*Cable.Amps)>.01)) return false;
+                    UE_LOG(LogTemp,Display,TEXT("BENCH_POWER id=%llu amps=%.9f drop=%.9f loss=%.9f ohms=%.9f"),
+                        uint64(Cable.Item),*Cable.Amps,*Cable.DropV,*Cable.LossW,Cable.Ohms);
+                    return true;
+                }
+                const auto Mid=Cable.PointsCm[Cable.PointsCm.size()/2];
+                return Aim(FVector(Mid.X,Mid.Y,Mid.Z));
+            }
+            const bool Cut=Command==TEXT("BenchCheckCut"),Longer=Command==TEXT("BenchCheckPlus");
+            int N=0;
+            for (int K=0;K<BeforeRemoval.Num();++K)
+            {
+                if (Cut && K==1) continue;
+                auto Expected=BeforeRemoval[K];
+                if (Longer && K==1) Expected.CutCm+=5.;
+                if (N>=L.Wires || L.Cables[N++]!=Expected) return false;
+            }
+            const auto Offset=P-LampHome;
+            const bool Move=Command==TEXT("BenchCheckMove");
+            UE_LOG(LogTemp,Display,TEXT("BENCH_EDIT check=%s wires=%d item=%llu offset=%.6f"),
+                *Command,L.Wires,uint64(BeforeRemoval[1].Id),Offset.Norm());
+            return N==L.Wires && (Move ? Offset.Y<-3. && Offset.Norm()<17. : Offset.Norm()<.001);
+        }
         // Use the same positions and alternating endpoint order as the
         // portable LeadRoute case. No direct placement or connection calls.
         if (Command==TEXT("BenchFanPlace"))
@@ -969,7 +1047,8 @@ public:
 #if WITH_EDITOR
             FollowGrip=false;
 #endif
-            Press(Key);
+            const auto Mods=Event.GetModifierKeys();
+            Press(Key,&Mods);
         }
         return FReply::Handled();
     }
@@ -1531,6 +1610,15 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
     if (Command==TEXT("BenchDelete")) return Tap(EKeys::Delete);
     if (Command==TEXT("BenchUndo")) return Tap(EKeys::U);
+    if (Command==TEXT("BenchMore")) return Tap(EKeys::RightBracket);
+    if (Command==TEXT("BenchLess")) return Tap(EKeys::LeftBracket);
+    if (Command==TEXT("BenchRedo"))
+    {
+        const FKeyEvent Event(EKeys::Y,FModifierKeysState(false,false,true,false,false,false,false,false,false),0,false,0,0);
+        Workshop->OnKeyDown(Workshop->GetCachedGeometry(),Event);
+        Workshop->OnKeyUp(Workshop->GetCachedGeometry(),Event);
+        return true;
+    }
     if (Command==TEXT("BenchConfirm")) return Tap(EKeys::Enter);
     if (Command==TEXT("BenchCrank")) return Tap(EKeys::C);
     if (Command==TEXT("BenchPress") || Command==TEXT("BenchRelease"))

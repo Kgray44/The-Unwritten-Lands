@@ -62,5 +62,6 @@ public:
 private:
     TSharedPtr<FWindwardRig> Rig;
     bool BoardAvailable() const;
+    bool ClearAfterAccess(FPointCm LocalPoint,FKeyId Moving) const;
     void Retire();
 };

@@ -396,7 +396,12 @@ bool UWindwardWorkshop::BoardAvailable() const
 bool UWindwardWorkshop::Clear(FPointCm LocalPoint) const {return Clear(LocalPoint,0);}
 bool UWindwardWorkshop::Clear(FPointCm LocalPoint,FKeyId Moving) const
 {
-    if (!Rig || !Rig->CanWrite() || !Rig->ClearPoint(LocalPoint)) return false;
+    return Rig && Rig->CanWrite() && ClearAfterAccess(LocalPoint,Moving);
+}
+// Synchronous only. The caller checks reach and authority once for this pick.
+bool UWindwardWorkshop::ClearAfterAccess(FPointCm LocalPoint,FKeyId Moving) const
+{
+    if (!Rig->ClearPoint(LocalPoint)) return false;
     const FPointCm Eye{-590.,0.,163.};
     const auto Delta=LocalPoint-Eye;
     const double Depth=Delta.Norm();
@@ -455,7 +460,7 @@ UWindwardWorkshop::FKeyId UWindwardWorkshop::LeadHit(FPointCm Eye,FPointCm Direc
     Ingenuity::Forge::Spatial::Polyline Points{};
     for (int I=0;I<L.Wires;++I)
         if (Rig->Art.ReadLead(C,I,Points))
-            Picks.Offer(L.Cables[I].Id,Points,Eye,Unit,[&](FPointCm P){return Clear(P);});
+            Picks.Offer(L.Cables[I].Id,Points,Eye,Unit,[&](FPointCm P){return ClearAfterAccess(P,0);});
     if (Overlaps) *Overlaps=Picks.Count;
     return Picks.Pick(Cycle);
 }

@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 
-def route(handle=False,branches=False):
+def route(handle=False,branches=False,direct=False):
     seq = []
 
     def key(frame, name):
@@ -29,6 +29,11 @@ def route(handle=False,branches=False):
         commands = commands.replace("Confirm Crank", "Confirm Low0 Click S1 Click Confirm G1 Click Low1 Click Confirm "
                                     "Loft0 Click S1 Click Confirm G1 Click Loft1 Click Frame Confirm Crank")
         commands = commands.replace("Click","Pointer")
+    if direct:
+        if branches or not handle:
+            raise ValueError("Use --direct with --handle on a single lamp")
+        commands = commands.replace("TrayLamp Click PlaceLamp Frame Click Wire G0 Click S0 Click Frame Confirm",
+                                    "TrayLamp Down ToLamp Frame Up G0 Down ToSwitch Frame Up Wire")
     if handle:
         commands = commands.replace("Confirm Crank Toggle", "Confirm Handle Click Toggle")
     # Check both edits before cranking, preserving the original run time
@@ -40,6 +45,15 @@ def route(handle=False,branches=False):
     for i, name in enumerate(("Record", "Toggle", "Delete", "Removed", "Frame", "Undo", "Restored", "Frame")):
         key(550 + 7*drive + 4*i, "Bench" + name)
     delay=8*(drive-31)+8
+    if direct:
+        edits = '''LampAim Down Slide Frame Back Up CheckHome
+            LampAim Down Slide SlideMore Frame Up CheckMove Frame Undo CheckHome
+            CableAim Frame More CheckPlus CableAim Less CheckHome
+            CableAim Delete CheckCut Undo CheckHome Redo CheckCut Undo CheckHome
+            Refit Frame Back Restored'''.split()
+        for i,name in enumerate(edits):
+            key(550+7*drive+36+8*i,"Bench"+name)
+        delay+=8*len(edits)+12
     if branches:
         for i,name in enumerate(("Side", "Frame", "Front")):
             key(550 + 7*drive + 35 + 12*i, "Bench"+name)
@@ -63,6 +77,10 @@ def route(handle=False,branches=False):
         for frame, name in ((854,"Meter"),(856,"Grip"),(862,"Press"),(865,"Release"),
                             (893,"Meter"),(897,"Frame"),(906,"Crank"),(944,"Meter"),(948,"Frame")):
             late(frame,"Bench"+name)
+    if direct:
+        late(953,"BenchCableAim")
+        late(960,"BenchPowerFlow")
+        late(963,"BenchFrame")
     delta = delay+(96 if handle else 0)
     key(878 + delta, "BenchExit")
     walk = ["900:Input.+key V", "901:Input.-key V", "914:Shot",
@@ -121,9 +139,9 @@ def check_meter(text, bulbs=1):
     return readings
 
 
-def check(path,handle=False,branches=False):
+def check(path,handle=False,branches=False,direct=False):
     text = Path(path).read_text(errors="replace")
-    expected = re.findall(r"Genesis.BookRoute (Bench\w+)",route(handle,branches))
+    expected = re.findall(r"Genesis.BookRoute (Bench\w+)",route(handle,branches,direct))
     actual = re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)",text)
     if actual != [(command,"1") for command in expected]:
         raise ValueError(f"Workshop controls {len(actual)}/{len(expected)}. Refusals "
@@ -134,7 +152,21 @@ def check(path,handle=False,branches=False):
         raise ValueError("Missing installed branch topology")
     if "LogExit: Exiting" not in text or re.search(r"Ensure condition failed|Fatal error|: Error:",text):
         raise ValueError("Unclean session")
-    if branches and text.count("REEL_OPEN device=")!=1:
+    if direct:
+        edits=re.findall(r"BENCH_EDIT check=BenchCheck(\w+) wires=(\d+) item=(\d+) offset=([\d.]+)",text)
+        if [a for a,*_ in edits]!="Home Move Home Plus Home Cut Home Cut Home".split() or len({e[2] for e in edits})!=1:
+            raise ValueError(f"Wrong edit history {edits}")
+        for kind,count,wire,motion in edits:
+            if int(count)!=(2 if kind=="Cut" else 3) or (float(motion)>3.)!=(kind=="Move"):
+                raise ValueError(f"Unexpected displacement or wire loss {edits}")
+        flow=re.findall(r"BENCH_POWER id=(\d+) amps=([-\d.]+) drop=([-\d.]+) loss=([\d.]+) ohms=([\d.]+)",text)
+        if len(flow)!=1 or flow[0][0]!=edits[0][2]:
+            raise ValueError("Missing current on installed wire")
+        amps,drop,loss,ohms=map(float,flow[0][1:])
+        if min(loss,ohms)<=0 or abs(drop-amps*ohms)>1e-6 or abs(drop*amps-loss)>1e-6:
+            raise ValueError(f"Wrong conductor readback {flow}")
+        print("PASS drag, cancellation, move cm",edits[1][3],"cut, redo, slack and powered lead",flow)
+    if (branches or direct) and text.count("REEL_OPEN device=")!=1:
         raise ValueError("Refit did not open on the wired board")
     if branches:
         bulbs,leads=2,5
@@ -155,11 +187,14 @@ def check(path,handle=False,branches=False):
 if __name__ == "__main__":
     import argparse
     parser=argparse.ArgumentParser()
+    parser.add_argument("--direct",action="store_true")
     parser.add_argument("--fan",action="store_true")
     parser.add_argument("--branches",action="store_true")
     parser.add_argument("--handle",action="store_true")
     parser.add_argument("log",nargs="?")
     args=parser.parse_args()
+    if args.direct and (args.fan or args.branches or not args.handle):
+        parser.error("Use --direct with --handle only")
     if args.fan:
         if args.branches or args.handle:
             parser.error("The fan uses an unpowered board")
@@ -168,6 +203,6 @@ if __name__ == "__main__":
         else:
             print(fan())
     elif args.log:
-        check(args.log,args.handle,args.branches)
+        check(args.log,args.handle,args.branches,args.direct)
     else:
-        print(route(args.handle,args.branches))
+        print(route(args.handle,args.branches,args.direct))
