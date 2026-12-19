@@ -1,5 +1,25 @@
 # Genesis delivery log
 
+## Wind in the canopy · 19 December 2026
+
+**Standalone Unreal 5.9 PASS for movement and return. Young tree timing varied. Windows 138 deferred.** At a2a8fafc the ordinary mixed solo forest uses new spruce, maple and birch materials for 11 mature tree groups. Upper branches roll with the common wind. Small shoots bend and recover at a different phase. BoughSway is editable in the three new native masters. The wind that drives the sea, ground cover and wildlife stays unchanged. A missing material or shader falls back to the previous set. The four young tree species still use their original wind response.
+
+Bough138A used -WoodlandBoughControl and Bough138B used the new materials. Both faced straight up from the same Wildwood stand with an 83° field of view. Tests/Verdant/Boughs.py checked 13 original 1280 × 720 captures per phase per run, 0.375 simulation seconds apart. The table reports the mean percentage of each crop switching between sky and foliage across adjacent captures, previous → new.
+
+| Wind | Broadleaf tips | Spruce fringe |
+| --- | ---: | ---: |
+| Normal, 6.3 m/s | 3.09 → 3.99 | 12.62 → 15.12 |
+| Gust, 13.3 m/s | 5.05 → 6.57 | 13.60 → 17.91 |
+| Eased, 6.3 m/s | 3.96 → 4.95 | 13.25 → 16.24 |
+
+The sampled silhouettes move more in all six comparisons. This measures screen changes at one site. It cannot establish continuous smoothness, travel readability or physical branch displacement. Against the light, spruce tips still show dark, repeated comb shapes.
+
+Grove138A passed ordinary arrival, save, departure and return on Wildwood, High Corrie and Wildwood Ridge. Each visit used all three masters and retained the exact 137 young tree identities and counts. The seed planner now reuses each parent's habitat across sectors. Nursery.py's stricter readiness test **failed** on Wildwood return. The four groups completed 29 frames after W, versus 106 and 41 frames before W in High Corrie and Ridge. Solo138C passed the unattended launcher journey with the same Wildwood timing test failing by one frame. Grove138B repeated Wildwood with the same input sequence and finished 25 frames early. Late appearance remains possible.
+
+Across photographed editor runs Grove137A → Grove138A, frame p95 for 2080–2129 in ms was 12.50 → 14.53, 14.74 → 16.01 and 12.44 → 12.62 in valley order. For 2430–2479 it was 12.75 → 12.72, 14.80 → 15.22 and 11.71 → 13.18. These single runs include loading variation and cannot isolate shader or planner cost.
+
+Windows request ac9483e0 checks all 11 material groups and includes 132–137. The worker deferred before rotation to protect the Saved directory inside build 128. Windows 131 remains the verified package. Interactive owner review, multiplayer and Windows 138 are untested.
+
 ## Sheltered young woodland · 19 December 2026
 
 **Standalone Unreal 5.9 PASS. Windows 137 deferred.** The ordinary solo mixed forest now has groups of two to six flexible young trees. Seed trees, climate, shade, leaf litter, exposure, soil and terrain guide each group. Young plants use the existing wind and contact material. They have no collision, do not change the parent stand and never displace existing plants. They appear after the taller saplings. Older forest versions and multiplayer skip the new layer.
