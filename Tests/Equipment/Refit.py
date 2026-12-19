@@ -3,7 +3,7 @@ import argparse
 import re
 from pathlib import Path
 
-def route():
+def route(field=False):
     steps = ["250:Genesis.BookRoute Enter"]
     def tap(frame, action):
         steps.append(f"{frame}:Genesis.BookRoute Bench{action}")
@@ -30,12 +30,18 @@ def route():
     tap(1250,"Refit")
     tap(1270,"Frame")
     tap(1290,"Exit")
+    if field:
+        import GrappleWalk
+        tap(1330,"Open")
+        for command in GrappleWalk.route().split(","):
+            frame, action = command.split(":", 1)
+            steps.append(f"{int(frame)+1150}:{action}")
     return ",".join(steps)
 
-def verify(text):
+def verify(text, field=False):
     assert "LogExit: Exiting" in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:",text)
-    expected=re.findall(r"Genesis.BookRoute (Bench\w+)",route())
+    expected=re.findall(r"Genesis.BookRoute (Bench\w+)",route(field))
     seen=re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)",text)
     assert seen==[(cmd,"1") for cmd in expected], seen
     opened=re.findall(r"REEL_OPEN device=(\d+) revision=(\d+) energy=([.\d]+)",text)
@@ -61,11 +67,17 @@ def verify(text):
     assert "REEL_RESTORE " in text
     disk = re.findall(r"REEL_DISK device=(\d+) revision=(\d+) parts=9 energy=([.\d]+) exact=1",text)
     assert opened[1] in disk, disk
+    if field:
+        import GrappleWalk
+        drawn=re.findall(r"REEL_DRAW device=(\d+) revision=(\d+) reach=24\.0000 diameter=0\.00100 reduction=4\.000 energy=([.\d]+)",text)
+        assert len(drawn)==1 and drawn[0][:2]==opened[1][:2] and abs(float(drawn[0][2])-left)<.0001, drawn
+        GrappleWalk.verify(text)
     print("PASS",rev,"revisions",left,"J",opened)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--log",type=Path)
+    p.add_argument("--field",action="store_true")
     args=p.parse_args()
-    if args.log: verify(args.log.read_text(errors="replace"))
-    else: print(route())
+    if args.log: verify(args.log.read_text(errors="replace"),args.field)
+    else: print(route(args.field))
