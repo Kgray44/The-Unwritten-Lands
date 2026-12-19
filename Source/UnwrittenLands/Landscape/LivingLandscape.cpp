@@ -14,6 +14,9 @@
 #include "../Verdant/StandTrial.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
+#include "FloorRelief.h"
+#include "../Verdant/Ecoregions/Regional.h"
+static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
 #include "Misc/App.h"
@@ -182,6 +185,11 @@ struct FWindwardStand
     bool Wild=false;
     int32 Flowers=0, Beyond=0;
     int32 Spikes=0,FlowerFaces=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool ReliefTrial=false;
+    bool RegionalTrial=false;
+    int32 ReliefReads=0,ReliefMissing=0,ReliefLower=0,ReliefLift=0,ReliefKept=0;
+#endif
     TMap<FIntPoint,Verdant::Wildwood::FLupines> Blooms;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Petals;
     TMultiMap<FIntPoint,FVector2D> WoodlandRoots;
@@ -268,6 +276,12 @@ struct FWindwardStand
     {
         Wild=A->IsWildwood();
         ReplaceCanopy=Mixed && !Wild;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ReliefTrial=Wild && A->Recipe.Version==8 && A->Recipe.ForestVersion==2 && Revision==1 &&
+            A->GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRelief")) &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandReliefControl"));
+        RegionalTrial=ReliefTrial && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRegional"));
+#endif
         if (!Wild && (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
             FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))))
             ValleyStand.Job=MakeUnique<Verdant::Biosphere::Regional::FPilot>();
@@ -780,6 +794,10 @@ struct FWindwardStand
         const double Dx=std::cos(Angle),Dy=std::sin(Angle);
         const int StemsHere=3+int(6.*R(4));
         const double Vigor=.75+.49*R(5);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Living::FloorRelief::Reading Relief;
+        bool ReadColony=false;
+#endif
         for (int K=0;K<StemsHere;++K)
         {
             const int N=8+8*K;
@@ -829,6 +847,9 @@ struct FWindwardStand
             else
             {
                 auto* Target=&Group;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                unsigned ReliefCode=0;
+#endif
                 if (ValeReady)
                 {
                     const auto Code=ValeForm(Kind,S->Moisture,Shade,S->Exposure,R(98));
@@ -841,10 +862,53 @@ struct FWindwardStand
                         {
                             Target=&ValePlants[Code-501];
                             ++ValeByHerb[int(Kind)];
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                            ReliefCode=Code;
+#endif
                         }
                     }
                 }
                 Target->Emplace(Turn,FVector(U*100.,V*100.,100.*(Height-Seat.Down)),FVector(Size,Size,Tall));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (ReliefTrial && Living::FloorRelief::Eligible(ReliefCode))
+                {
+                    if (!ReadColony)
+                    {
+                        ReadColony=true;
+                        ++ReliefReads;
+                        const auto* Sources=Owner->ReadyCanopy();
+                        const auto Mat=Sources && Digest==WorldData->Digest ?
+                            Sources->At(*WorldData,X,Y) : std::nullopt;
+                        const auto Region=Mat ? Verdant::Ecoregions::Sample(*WorldData,X,Y,*S,
+                            std::nullopt,Owner->RegionalProfiles()) : std::nullopt;
+                        if (Region && RegionalTrial)
+                        {
+                            // Only the post-placement response. Keep the signed
+                            // stand, original deposit map and every prior claim.
+                            const auto Bias=Verdant::Ecoregions::Regional::Plants(*Region,*Mat);
+                            Relief={Bias.Fronds,Bias.Short,Bias.Bank};
+                        }
+                        else if (Region)
+                            Relief=Living::FloorRelief::Read(*Region,Mat->Shade,Mat->Duff,Mat->Moss);
+                        else ++ReliefMissing;
+                    }
+                    const double Show=Living::FloorRelief::Height(Relief,ReliefCode,Size,Tall,Shade,
+                        [&](double Depth)
+                        {
+                            const auto Check=Mosaic::Seat(U,V,Height,.30*Size,.61,Depth,false,
+                                [this](double A,double B){return Ground(A,B);});
+                            if (Check && Check.Down<=Seat.Down) return true;
+                            ++ReliefKept;
+                            return false;
+                        });
+                    if (Show!=Tall)
+                    {
+                        Target->Last().SetScale3D(FVector(Size,Size,Show));
+                        if (Show>Tall) ++ReliefLift;
+                        else ++ReliefLower;
+                    }
+                }
+#endif
             }
             ++Flowers;
             if (U<0. || U>=144. || std::abs(V)>=48.) ++Beyond;
@@ -1634,6 +1698,11 @@ struct FWindwardStand
             Boulders.Empty();
             Roots.Empty();
             WoodlandRoots.Empty();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (ReliefTrial)
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_RELIEF reads=%d missing=%d lower=%d lift=%d seat_kept=%d regional=%d"),
+                    ReliefReads,ReliefMissing,ReliefLower,ReliefLift,ReliefKept,int(RegionalTrial));
+#endif
             if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FLOOR roots=%d outside=%d trunks=%d lupines=%d faces=%d patches=%d"),Flowers,Beyond,N,Spikes,FlowerFaces,Petals.Num());
             Reefs.Reset();
         }

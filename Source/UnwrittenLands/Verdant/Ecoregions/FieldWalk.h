@@ -3,6 +3,7 @@
 #include "../../Horizon.h"
 #include "../../Hydrology/WaterQuery.h"
 #include "UnrealClient.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "Camera/PlayerCameraManager.h"
 #include "../WoodlandDisplay.h"
 #include "Walk.h"
@@ -38,6 +39,31 @@ struct Trial
     FVector LastCenter=FVector::ZeroVector,Start=FVector::ZeroVector;
     double Time=0.,ProgressTime=0.,Best=1.e9,Settled=0.;
     std::optional<Traverse::Stop> Pending;
+    bool Listen=false,Recording=false;
+    double RecordStart=0.;
+
+    // Only the isolated game's deterministic output mix. No microphone,
+    // global desktop device, gain changes or environmental overrides.
+    void FinishAudio(bool Keep)
+    {
+        if (!Recording) return;
+        Recording=false;
+        if (!Controller.IsValid() || !World.IsValid() || World->bIsTearingDown) return;
+        const unsigned Vertex=Path.Stations[unsigned(*Pending)];
+        const FString Name=Keep ? FString::Printf(TEXT("%08x-%u-%d-%u"),
+            Path.Digest,unsigned(Path.Area),int(Reverse),Vertex) : FString(TEXT("V15_Incomplete"));
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(Controller.Get(),
+            EAudioRecordingExportType::WavFile,Name,TEXT(""));
+        UE_LOG(LogTemp,Display,TEXT("V15_EXPORT name=%s requested=1 seconds=%.3f keep=%d"),
+            *Name,Time-RecordStart,int(Keep));
+    }
+
+    FRotator BearingToTarget() const
+    {
+        const auto& To=Path.Path[Target];
+        const auto& From=Path.Path[Reverse ? Target+1 : Target-1];
+        return Origin.TransformVectorNoScale(FVector(To.X-From.X,To.Y-From.Y,0.)).Rotation();
+    }
     explicit Trial(bool Back):Guide(Back),Reverse(Back) {}
 
     unsigned Count() const { return unsigned(Path.Path.size()-1); }
@@ -177,19 +203,29 @@ struct Trial
             const auto& Q=Path.Path[Path.Stations[unsigned(*Pending)]];
             if (std::hypot(Feet.X-Q.X,Feet.Y-Q.Y)>.30 || std::abs(Feet.Z-Q.GroundM)>.35)
                 return TEXT("drift");
-            bool Facing=true;
-            if (!Done)
-            {
-                const auto& NextPoint=Path.Path[Target];
-                const FVector Along=Origin.TransformVectorNoScale(FVector(NextPoint.X-Q.X,NextPoint.Y-Q.Y,0.));
-                const auto Desired=Along.Rotation();
-                const auto View=FMath::RInterpConstantTo(Controller->GetControlRotation(),Desired,Delta,135.f);
-                Controller->SetControlRotation(View);
-                Facing=View.Equals(Desired,1.);
-            }
-            Settled=Facing && Move->Velocity.Size()<1. ? Settled+Delta : 0.;
+            // Finish the preceding turn during the dwell. At the final stop
+            // Target still describes the last incoming segment.
+            const FRotator Look=BearingToTarget();
+            Controller->SetControlRotation(FMath::RInterpConstantTo(
+                Controller->GetControlRotation(),Look,Delta,135.f));
+            const bool Still=Move->Velocity.Size()<1. && Controller->GetControlRotation().Equals(Look,1.f);
+            if (Recording && !Still) return TEXT("audio-motion");
+            Settled=Still ? Settled+Delta : 0.;
             if (Settled<1.) return nullptr;
+            if (Listen)
+            {
+                if (!Recording)
+                {
+                    RecordStart=ProgressTime=Time;
+                    UAudioMixerBlueprintLibrary::StartRecordingOutput(Controller.Get(),6.f);
+                    Recording=true;
+                    return nullptr;
+                }
+                if (Time-RecordStart<5.) return nullptr;
+                if (Time-RecordStart>5.25) return TEXT("audio-clock");
+            }
             if (!Observe(Feet,Clock)) return TEXT("station");
+            FinishAudio(true);
             Pending.reset();
             ProgressTime=Time;
             if (Done) return Visits==Traverse::Stops ? TEXT("complete") : TEXT("missed");
@@ -212,10 +248,7 @@ struct Trial
         const FVector Aim=Origin.TransformVectorNoScale(FVector(G->East,G->North,0.));
         if (!G->Finished)
         {
-            const auto& To=Path.Path[Target];
-            const auto& From=Path.Path[Reverse ? Target+1 : Target-1];
-            const FVector Bearing=Origin.TransformVectorNoScale(FVector(To.X-From.X,To.Y-From.Y,0.));
-            const FRotator Look=Bearing.Rotation();
+            const FRotator Look=BearingToTarget();
             Controller->SetControlRotation(Visits ? FMath::RInterpConstantTo(
                 Controller->GetControlRotation(),Look,Delta,135.f) : Look);
         }
@@ -236,6 +269,7 @@ struct Trial
 
     void End(const TCHAR* Why)
     {
+        FinishAudio(false);
         FWorldDelegates::OnWorldPostActorTick.Remove(TickHandle);
         FWorldDelegates::OnWorldCleanup.Remove(CleanupHandle);
         UE_LOG(LogTemp,Display,TEXT("V15_END digest=%08x survey=%u reverse=%d result=%s probe=%u target=%u visits=%u t=%.3f"),
@@ -271,6 +305,10 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
     auto Route=Traverse::Replay(*W,*T,Area);
     if (!Route || Route->Path.size()<2) return false;
     auto State=MakeShared<Trial>(Back);
+    State->Listen=Wildwood::ReviewLayer(TEXT("V15Listen"));
+    if (State->Listen && (Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
+        UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic))
+        return false;
     State->Controller=&PC;
     State->Island=&Island;
     State->World=PC.GetWorld();

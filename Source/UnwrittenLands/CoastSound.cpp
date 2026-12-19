@@ -4,6 +4,9 @@
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/Ecoregions/Presentation.h"
+#endif
 #include "Verdant/WoodlandDisplay.h"
 #include "Habitat.h"
 #include "Camera/PlayerCameraManager.h"
@@ -311,6 +314,8 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     const float Fade=1.f-FMath::Exp(-Dt/.38f);
     Verdant::Sound::Mix Local{float(Cover.Woods)*FMath::Min(1.f,Island->TreeCover/.64f),
         float(Cover.Meadow)*FMath::Min(1.f,Island->GrassCover),0.f,0.f,0.f,0.f};
+    float WindTransfer=1.f,SurfTransfer=1.f;
+    bool RegionalMix=false;
     if (Island->Recipe.ForestVersion>=2 && Island->IsWildwood())
     {
         const auto* Trees=Island->ReadyCanopy();
@@ -326,6 +331,27 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
                     Site->Exposure,Site->ElevationM,Local.Grass};
                 const auto Region=Verdant::Ecoregions::Sample(*Valley,XY.X,XY.Y,*Site,Mat->Shade,Island->RegionalProfiles());
                 Local=Region ? Verdant::Sound::Listen(Ear,*Region) : Verdant::Sound::Listen(Ear);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                static const bool Trial=Verdant::Wildwood::ReviewLayer(TEXT("V15Audio")) &&
+                    Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+                if (Trial && GetNetMode()==NM_Standalone && Island->Recipe.ForestVersion==2)
+                {
+                    const FVector2D Airflow=Island->WindAt(Clock);
+                    const auto AtEar=Verdant::Ecoregions::Present(*Valley,*Trees,XY.X,XY.Y,
+                        {Airflow.X,Airflow.Y,Island->RainAt(P,Clock)},Island->RegionalProfiles());
+                    if (AtEar)
+                    {
+                        RegionalMix=true;
+                        WindTransfer=AtEar->Audio.GroundWind;
+                        SurfTransfer=Surface.Valid && !Surface.IsCreek ? 1.f : AtEar->Audio.SurfAt(Beach);
+                        // Smooth the standing voices. Keep the actual foot contact local.
+                        Local.Wood=AtEar->Voices.Wood;
+                        Local.Grass=AtEar->Voices.Grass;
+                        Local.Broadleaf=AtEar->Voices.Broadleaf;
+                        Local.Upland=AtEar->Voices.Upland;
+                    }
+                }
+#endif
                 if (Region && Island->Showers && Clock>=NextRainReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
                 {
                     unsigned Lead=0;
@@ -347,7 +373,7 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         DryLeafTread+=Fade*(Local.Crackle-DryLeafTread);
     }
     PoolTone+=Fade*((Surface.Valid ? 1.f : 0.f)-PoolTone);
-    const float Shelter=Exposure*(1.f-.24f*WoodTone);
+    const float Shelter=Exposure*(RegionalMix ? WindTransfer : 1.f-.24f*WoodTone);
     WindLevel=FMath::Lerp(WindLevel,Shelter*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
     // Use the actual rising swash close to shore. Let the wash outlast
     // a retreating wave without playing the same pulse on dry inland banks.
@@ -357,7 +383,7 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     const float SurfGain=FMath::Clamp(.72f+.28f*Island->SwellAt(Clock),.7f,1.2f);
     const float ProfileGain=Island->HasFace() ? Island->ClimateAt(Clock).Surf : 1.f;
     const float TargetSurf=FMath::Min(1.f,(.05f+.84f*Beach)*(.8f+.2f*Speed)*SurfGain*ProfileGain);
-    SurfLevel=FMath::Lerp(SurfLevel,TargetSurf,1.f-FMath::Exp(-Dt/.75f));
+    SurfLevel=FMath::Lerp(SurfLevel,SurfTransfer*TargetSurf,1.f-FMath::Exp(-Dt/.75f));
     auto Mix = [this,Island](TWeakObjectPtr<UAudioComponent>& Loop, USoundBase* Sound, float Volume)
     {
         const float Gain=Island->Ambience*Volume;
@@ -408,6 +434,10 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
             if (Island->Recipe.ForestVersion>=2)
             {
                 const FVector EarPoint=Island->GetActorTransform().InverseTransformPosition(P);
+                UE_LOG(LogTemp,Display,TEXT("V15_MIX t=%.3f xy=%.2f,%.2f trial=%d windMul=%.4f surfMul=%.4f windGain=%.4f surfGain=%.4f windPlaying=%d surfPlaying=%d"),
+                    Clock,XY.X,XY.Y,int(RegionalMix),RegionalMix ? WindTransfer : 1.f-.24f*WoodTone,SurfTransfer,
+                    Island->Ambience*WindLevel,Island->Ambience*FMath::Min(1.15f,SurfLevel*(1.f+.32f*BreakerLevel)),
+                    int(WindLoop.IsValid() && WindLoop->IsPlaying()),int(SurfLoop.IsValid() && SurfLoop->IsPlaying()));
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_LISTENER view=%d xyz=%.2f,%.2f,%.2f"),int(AtView),EarPoint.X,EarPoint.Y,EarPoint.Z);
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOUND wood=%.3f grass=%.3f broadleaf=%.3f exposed=%.3f cushion=%.3f crackle=%.3f"),
                     WoodTone,GrassTone,BroadleafTone,UplandTone,SoftTread,DryLeafTread);

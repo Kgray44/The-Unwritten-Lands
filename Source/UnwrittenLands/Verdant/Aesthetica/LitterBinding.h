@@ -5,6 +5,10 @@
 #include "UObject/StrongObjectPtr.h"
 #include "../Biosphere/Woodland.h"
 #include "LitterField.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../WoodlandDisplay.h"
+#include "../Ecoregions/LitterView.h"
+#endif
 #include "WildwoodStudies.h"
 
 namespace Verdant::Aesthetica::Litter
@@ -25,6 +29,10 @@ class FBinding
     TUniquePtr<Grid> Rows;
     EStage Stage=EStage::Fallback;
     int Checks=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool Regional=false;
+    uint32 FieldCRC=0;
+#endif
 
     EStage Stop()
     {
@@ -89,6 +97,11 @@ public:
         Snapshot=Trees->Snapshot();
         Surface=Mid;
         Rows=MakeUnique<Grid>();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Regional=Land.Recipe.ForestVersion==2 && Land.GetNetMode()==NM_Standalone &&
+            Wildwood::ReviewLayer(TEXT("V15Deposits")) && Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+        FieldCRC=0;
+#endif
         return Stage=EStage::Rows;
     }
 
@@ -110,7 +123,11 @@ public:
             const bool Dense=Land.Recipe.ForestVersion!=0;
             for (int I=0;I<(Dense ? 7 : 3);++I)
             {
-                const auto Result=Rows->Next(*World,*Trees,Snapshot);
+                const auto Result=
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    Regional ? Rows->Next(*World,Ecoregions::Regional::LitterView{*Trees,Land.RegionalProfiles()},Snapshot) :
+#endif
+                    Rows->Next(*World,*Trees,Snapshot);
                 if (Result==Grid::Result::Invalid) return Stop();
                 if (Result==Grid::Result::Complete) return Stage=EStage::Upload;
                 if (FPlatformTime::Seconds()-StartTime>=(Dense ? .00056 : .00019)) break;
@@ -121,6 +138,10 @@ public:
         {
             const auto Data=Rows->Pixels(*World,*Trees,Snapshot);
             if (Data.empty()) return Stop();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::ReviewLayer(TEXT("WoodlandSample")))
+                FieldCRC=FCrc::MemCrc32(Data.data(),int32(Data.size_bytes()));
+#endif
             // CreateTransient with initial pixels would enqueue a first resource
             // before setting linear sampling, forcing a second initialization.
             Live.Reset(UTexture2D::CreateTransient(Grid::Size,Grid::Size,PF_R8G8B8A8));
@@ -161,6 +182,11 @@ public:
             Mid->SetScalarParameterValue(TEXT("CanopyValid"),1.f);
             if (Mid->K2_GetScalarParameterValue(TEXT("CanopyValid"))!=1.f) return Stop();
             Stage=EStage::Bound;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::ReviewLayer(TEXT("WoodlandSample")))
+                UE_LOG(LogTemp,Display,TEXT("V15_DEPOSITS bound=1 trial=%d digest=%08x parents=%016llx crc=%08x"),
+                    int(Regional),Digest,(unsigned long long)Snapshot,FieldCRC);
+#endif
         }
         return Stage;
     }
