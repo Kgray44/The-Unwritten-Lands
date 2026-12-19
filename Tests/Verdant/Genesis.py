@@ -49,6 +49,9 @@ def read(path):
         if "-ValleyUplands" in data:
             assert "-ValleyCove" not in data and "-CovePassage" not in data
             expected = UPLANDS[seed][0]
+            if "-ValleyRavines" in data:
+                assert seed==205 and not re.search(r"-(ValleyPilot|UplandStand|ValleyForest|LoadWaymark)\b",data)
+                expected = "2d098083"
         elif "-ValleyCove" in data:
             expected = {1166:"13780f7c",31:"d18624af",109:"0aeba0a3"}[seed]
         else:
@@ -112,7 +115,11 @@ def uplands(data, xyz):
                  "-WaymarkTest","-ReachVerify","-SaveToUserDir"):
         assert flag in data, flag
     assert not re.search(r"GENESIS_ROCK_FLOW blocked|end=fallback|VALLEY_RETURN|Incompatible save|Failed to compile Material",data)
-    assert one(data,"VALLEY_READY")==dict(recipe="8",available="1",producer="54530104",digest=digest)
+    producer="54530104"
+    if "-ValleyRavines" in data:
+        assert seed==205
+        producer,digest="54530105","2d098083"
+    assert one(data,"VALLEY_READY")==dict(recipe="8",available="1",producer=producer,digest=digest)
     assert one(data,"VERDANT_SURFACES")==dict(rock="MI_Gneiss",soil="MI_Fracture")
     assert int(one(data,"VALLEY_MESH")["stream"])==fitted
     assert int(one(data,"GENESIS_DISCHARGE")["sections"])==sections

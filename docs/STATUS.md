@@ -1,12 +1,26 @@
 # Genesis delivery log
 
-## Varied solo woodland / source checkpoint after 114
+## 115 / varied solo woodland / standalone editor PASS
+
+The Windows worker accepted b90a3d10 with the three solo valley smoke tests and the new canopy checks. Windows 114 remains the last verified release at dispatch. No package result is assumed.
+
+115-BluffWalkA and 115-BirchWalkA used the ordinary solo book menu with no experimental tree switch. Both reproduced the original parent placements, physical trunks and all new groups on entry and return after K, N and B. Use Tests/Verdant/Cove.py --ordinary-variety --variety-control with 114-BluffWalkA or 113-BirchWalkA respectively. Add --cancel on Bluff. The canopy buttons in Local/VerdantField.html use these comparisons. The viewer now covers 325 original frames.
+
+On 168 walking frames per arm outside capture windows, Birch p95 was 11.58 ms, Bluff p95 was 13.84 ms. Bluff frames 850–852 exceeded 16.67 ms, peaking at 26.15 ms. GPU p95 on Bluff was 10.94 ms. The earlier trial had no slow frames in this window. Attribution is unresolved. Some bare trunks, broad leaf clusters and repeated cliff details remain visible.
+
+### Fresh editor studies outside the menu
+
+Connected.cpp reproduced 170 opening trees and 533 additional proposals over 44 patches per geography. For 205 alone, UplandStand.cpp replayed 16 tiles in both orders with 17 trees, 12 proposed bodies and 271 herbs. StageUpland compiled in the editor. The paired -UplandLook route with and without -UplandStand in Tests/Verdant/UplandLook.py is pending. It faces southwest because the eastbound walk misses the new trees.
+
+A separate -ValleyRavines study uses -ValleyUplands -ValleySeed=205 and the same terrain and surface settings, with ValleyPilot, ValleyForest and UplandStand omitted on both arms. The portable Ravines.cpp comparison passed with 168 lowered and 151 raised points, at most 3.53 m change, 755 stream sections and 0.387033095 m³/s outlet. The new digest 2d098083 cannot reuse the original woodland permit. This terrain change still needs native compilation and matched images.
+
+### Earlier controlled canopy trial
 
 The five additional maple and birch meshes are selected deterministically by tree ID for Birch Strand and Amber Bluff. Turning off bCoveVariety restores the five original display groups. Placement, wind, save identity and physical trunks remain unchanged. The setting requires bCoveCrowns. The older Cove keeps its original tree meshes.
 
 The editor trial compared 168 walking frames per arm outside screenshot windows. Birch Strand increased from 5 to 9 groups and median draws from 335 to 347. Walking frame p95 rose from 12.18 to 12.33 ms. Amber Bluff increased from 5 to 10 groups and 308 to 325 draws. Frame p95 rose from 11.27 to 11.37 ms. First canopy readiness increased from 0.493 to 0.653 seconds on Birch and 0.507 to 0.912 on Bluff. World changes can still take over 300 ms.
 
-The new Windows display path passed MSVC syntax checking. CanopyPublication.py replayed the editor log excerpts and rejected missing, doubled, substituted and empty groups. These are parser tests. The new ordinary setting still requires an editor rebuild, both book walks with --ordinary-variety and --variety-control, and packaged verification.
+The new Windows display path passed MSVC syntax checking. CanopyPublication.py replayed the editor log excerpts and rejected missing, doubled, substituted and empty groups. These are parser tests. The ordinary editor checks are recorded above.
 
 ## 114 / Verdant Valleys and Uplands / UE 5.9
 

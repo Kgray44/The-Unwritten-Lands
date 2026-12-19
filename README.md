@@ -6,6 +6,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Verdant Valleys 114** passed Windows testing at `40f5f726`. In solo play, F10 → Explore Verdant Valleys opens a choice of Verdant Cove, Birch Strand and Amber Bluff. Save with K on dry ground first. Choosing a valley starts a new journey and saves the arrival. Existing journeys keep their original geography.
 
+**115 in testing** adds five maple and birch crown shapes in Birch Strand and Amber Bluff. Both ordinary editor walks passed. Windows packaging was dispatched at `b90a3d10`.
+
 **Cove 112** passed the standalone editor walk and return at `14a1cd47`. The verified Windows package is available from the local launcher. In solo Windward, save with K on dry ground, then open F10, choose Explore Verdant Cove, confirm and select Return to the world. Walk forward with W and tap V after two seconds. The maple on the left has a branching lower crown, the spruce by the water holds more needles and the cliff on the right has stronger surface relief. The new valley is solo only. [Build evidence and current trials](docs/STATUS.md)
 
 **Verdant Cove 111** passed Windows verification at `e156c11d`. In solo Windward, open the book with F10 and choose **Explore Verdant Cove**, confirm and select **Return to the world**. It opens a separate mountain valley and writes an arrival waymark. Save your current spot first with K on dry ground. Windward and other journeys keep their original terrain. Check the launcher for the published number.

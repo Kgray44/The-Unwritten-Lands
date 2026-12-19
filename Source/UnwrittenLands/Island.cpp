@@ -4,7 +4,7 @@
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Verdant/Terra/UplandsStudy.h"
+#include "Verdant/Terra/RavinesStudy.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -74,6 +74,17 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
         if (!Study::Find(Field,Terra::Valley::Recipe) || !FParse::Param(Line,TEXT("SaveToUserDir")) ||
             !FParse::Param(Line,TEXT("ValleyFooting")) || FParse::Param(Line,TEXT("ValleyCove")) ||
             FParse::Param(Line,TEXT("CovePassage")) || FParse::Param(Line,TEXT("LoadWaymark"))) return {};
+        if (FParse::Param(Line,TEXT("ValleyRavines")))
+        {
+            // Compare the landform alone. Opening and continuation receipts
+            // belong to the original relief and cannot authorize this trial.
+            namespace Wall=Terra::Valley::Ravines;
+            if (!Wall::Accepts(Field,Terra::Valley::Recipe) || FParse::Param(Line,TEXT("ValleyPilot")) ||
+                FParse::Param(Line,TEXT("UplandStand")) || FParse::Param(Line,TEXT("ValleyForest"))) return {};
+            auto Cut=Wall::Generate(Field);
+            if (!Wall::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
+            return Cut;
+        }
         auto Result=Study::Generate(Field);
         if (!Study::Matches(Field,Terra::Valley::Recipe,Result.Producer,Result.Digest)) return {};
         return Result;
@@ -646,7 +657,8 @@ void AIsland::Build()
 #endif
             bool KnownSurface=Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            KnownSurface|=Terra::Valley::Uplands::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
+            KnownSurface|=Terra::Valley::Uplands::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest) ||
+                Terra::Valley::Ravines::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
 #endif
             if (Escarpment && Fracture && KnownSurface)
             {

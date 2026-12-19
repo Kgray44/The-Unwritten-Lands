@@ -12,7 +12,7 @@
 #include "Verdant/StoneFilter.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Verdant/Terra/UplandsStudy.h"
+#include "Verdant/Terra/RavinesStudy.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -145,12 +145,15 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if (FromGrid && ValleyWorld->Producer==Terra::Valley::Uplands::Producer)
+    const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
+    if (RavinesTrial || (FromGrid && ValleyWorld->Producer==Terra::Valley::Uplands::Producer))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
         // the unobstructed rivers in the same signed cross-section checks.
         const double CheckStart=FPlatformTime::Seconds();
-        const auto Study=Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
+        const auto Study=RavinesTrial
+            ? Terra::Valley::Ravines::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget)
+            : Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
         if (!Study)
         {
             UE_LOG(LogTemp,Error,TEXT("UPLANDS rejected digest=%08x fitted=%d rocks=%d"),
