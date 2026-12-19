@@ -14,22 +14,22 @@ class LaunchPriority(unittest.TestCase):
             fixture=Path(__file__).with_name("Play.ps1").read_text()
             self.assertEqual(fixture.count("Start-Process"),1)
             (root/"Play.ps1").write_text(fixture.replace("Start-Process","Invoke-GameFixture"))
-            for file in ("latest.json","Slots/32/receipt.json","Evidence/032-verified.json"):
+            for file in ("latest.json","Slots/142/receipt.json","Evidence/142-verified.json"):
                 path=root/file
                 path.parent.mkdir(parents=True,exist_ok=True)
-                path.write_text('{"id":32,"sha":"sample"}')
+                path.write_text('{"id":142,"sha":"sample"}')
             (root/"Review.ps1").write_text(r"""
 $ErrorActionPreference='Stop'
 function Invoke-GameFixture {
     param([string]$FilePath,[string]$ArgumentList,[switch]$PassThru)
-    if(!(Test-Path -LiteralPath "$PSScriptRoot\lease-32-$PID")){throw 'No pre-launch marker'}
-    if($FilePath -ne "$PSScriptRoot\Slots\32\Windows\UnwrittenLands.exe"){throw 'Unexpected path'}
+    if(!(Test-Path -LiteralPath "$PSScriptRoot\lease-142-$PID")){throw 'No pre-launch marker'}
+    if($FilePath -ne "$PSScriptRoot\Slots\142\Windows\UnwrittenLands.exe"){throw 'Unexpected path'}
     if(!$PassThru -or $ArgumentList -notlike '*-SaveToUserDir*'){throw 'No isolated data root'}
     if($fail){throw 'Simulated failure'}
     if($ArgumentList -ne $expected){throw "Unexpected mode $ArgumentList"}
     $child=[PSCustomObject]@{Id=7654}
     $child | Add-Member ScriptMethod WaitForExit {
-        if(![IO.File]::Exists("$PSScriptRoot\lease-32-$PID")){throw 'Lease dropped early'}
+        if(![IO.File]::Exists("$PSScriptRoot\lease-142-$PID")){throw 'Lease dropped early'}
     }
     return $child
 }
@@ -40,11 +40,18 @@ if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked fai
 $fail=$false
 $expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
 & "$PSScriptRoot\Play.ps1"
+try { & "$PSScriptRoot\Play.ps1" -Tether; throw 'Accepted unsupported package' }
+catch { if($_.Exception.Message -ne 'This build has no Tether preview'){throw} }
 $expected+=" -StockCamera"
 & "$PSScriptRoot\Play.ps1" -StockCamera
 $expected="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
 & "$PSScriptRoot\Play.ps1" -Showcase
 if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked marker'}
+foreach($item in 'latest.json','Slots/142/receipt.json','Evidence/142-verified.json'){
+    Set-Content -LiteralPath "$PSScriptRoot\$item" -Value '{"id":142,"sha":"sample","tether_trial":true}'
+}
+$expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir -FreeGaze -FieldCamera -TetherTrial"
+& "$PSScriptRoot\Play.ps1" -Tether
 if((Get-Content -LiteralPath "$PSScriptRoot\last-player-exit") -ne '7654'){throw 'Missing grace'}
 """)
             result=subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",

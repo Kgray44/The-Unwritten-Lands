@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## 142 candidate · standalone Development Editor
+
+- **PASS** Bench142B at 663bd40f. After three connections, the exposed wooden grip started the drive. With the switch closed it showed 45.85 rpm and 3.89 W. Braking on the moving grip gave zero and restored editing. C restarted it at 39 rpm and 2.81 W. Walking displaced all three cables and each recovered. Bench142A had targeted the overlapping hub and failed. Use the outer grip.
+- **PASS** Wildwood, High Corrie and Ridge placed 33, 34 and 32 riparian trees on both banks in Hook142B, Corrie142A and Ridge142A at c1753356. The latter two used fixed views. A gap to the mature forest remains. No change to steep-slope eligibility.
+- **PASS** Hook142B on the new Wildwood rock lip, local metres (65.400,62.508,31.431), from (59.893,62.480,29.234). Both perspectives missed, recalled, caught, turned and released. Each catch had 75 cm of slack. No change to support admission. Third person still obscures the tool with a raised shoulder. First person shows the line most clearly.
+- **Measured** LineRest142A and LineDraw142A at 663bd40f. GrappleWalk.py --rest and --draw, no shots captured, identical ledge and view commands, 1280×720, fixed simulation at 24 Hz. 490 frames starting 40 after HookStart. Stowed to active frame time median 11.18 to 11.57 ms, p95 12.95 to 13.79 ms, maximum 26.26 to 29.96 ms. GPU p95 12.07 to 12.19 ms. A single editor pair includes input and pose changes. No isolated attribution or sustained package claim.
+- **PASS portable only** Line142C hand control and drive transfer with a simulated 80 kg load. Lift 102.04 cm, braking held height, payout 29.17 cm. **NOT RUN** Live T02 movement, landing and recovery, multiplayer and Windows 142 gameplay. Launching the optional T01 preview does not enable traction.
+
 ## Project Tether • initial editor result
 
 PR 86 was merged and reconciled with the game changes. Windows 141 remains the ordinary release. No Tether package has been promoted.

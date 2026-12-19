@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Project Tether · 142 candidate
+
+Core integrated Tether body fit 963869ae and diagnostics 978e493b with both grip targets and the existing camera. Ingenuity Drive 61e0daa9 and Tether hand controls through b40703d5 are separate from live T01. Core keeps the 25 N shot-only resolver. Tether.cmd opts into the preview via the existing launcher and player lease when both verified records advertise it. Play.cmd stays unchanged. Hook142B and the repeat without screenshots passed. See [evidence and remaining issues](STATUS.md). Next qualify the shoulder view and obstructions, then a separately rated low ledge with accepted body travel and safe release.
+
 ## Project Tether · Core admission, 19 December 2026
 
 One owner-opened **Project Tether** chat confirmed on `codex/tether` in a separate sparse worktree at game `d35e4dd1ba8002c124bb1f9aa068182eacc099c4`. Its first return is the device declaration `96de34c3c43bc13af3727b83baba6f2b63f83f76`. [PR 86](https://github.com/Kgray44/The-Unwritten-Lands/pull/86) supplies design, not game ancestry for the specialist. Exclusive writes are `Source/UnwrittenLands/Tether/`, `Tests/Tether/`, `docs/returns/Tether/` and reserved `Content/UnwrittenLands/Tether/`. Binary work needs explicit single-writer admission. Core runs native authoring and tests through the primary `Tools/UnrealLease.py core` path. No borrowed specialist role, additional worker or launch against a player. Private portable fixtures only in a coordinated idle window. The same four slots, storage floors and package controls apply.

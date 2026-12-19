@@ -1,5 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
-param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera)
+param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera,[switch]$Tether)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -21,6 +21,11 @@ try {
     }
     $options="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
     # The game owns the default, including direct starts outside this script.
+    if($Tether) {
+        if($StockCamera -or $Showcase){throw 'Tether needs the ordinary field camera'}
+        if($verified.tether_trial -ne $true -or $receipt.tether_trial -ne $true){throw 'This build has no Tether preview'}
+        $FieldCamera=$true
+    }
     if($StockCamera) {
         if($FieldCamera -or $Showcase){throw 'Choose one camera mode'}
         $options+=' -StockCamera'
@@ -29,6 +34,7 @@ try {
         if($id -lt 80){throw 'This build predates the field camera preview'}
         $options+=' -FreeGaze -FieldCamera'
     }
+    if($Tether){$options+=' -TetherTrial'}
     if($Showcase) {
         if($FieldCamera){throw 'Choose either the camera walk or the reference showcase'}
         if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}

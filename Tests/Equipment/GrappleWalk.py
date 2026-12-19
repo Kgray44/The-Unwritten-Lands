@@ -32,6 +32,19 @@ def route():
     return ",".join(actions)
 
 
+def timing(active):
+    """Same menu, collision-checked setup, V switch and view commands. No captures."""
+    commands = []
+    for item in route().split(","):
+        frame, command = item.split(":", 1)
+        if command.startswith("Shot") or command == "Genesis.BookRoute Frame":
+            continue
+        if not active and int(frame)>1150 and command.startswith("Input.") and not command.endswith(" V"):
+            continue
+        commands.append(item)
+    return ",".join(commands)
+
+
 def verify(data):
     assert "LogExit: Exiting" in data and "TETHER_START feet=" in data
     assert not re.search(r"REGION_REJECT|: Error:|Fatal error|Ensure condition failed",data)
@@ -50,5 +63,7 @@ def verify(data):
 if __name__=="__main__":
     if len(sys.argv)==1:
         print(route())
+    elif sys.argv[1] in ("--rest", "--draw"):
+        print(timing(sys.argv[1]=="--draw"))
     else:
         verify(Path(sys.argv[1]).read_text(errors="replace"))
