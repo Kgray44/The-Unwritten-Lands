@@ -134,6 +134,43 @@ def check_capture(scene, text, size):
         if not cross or max(cross) < 1:
             raise ValueError("No measurable lateral wind during standing interval")
         print("Standing peak lateral wind (cm/s)", max(cross))
+    return host, views
+
+
+def compare_blur(control, candidate):
+    """Reject mismatched captures before comparing their images or GPU samples."""
+    a, b = control
+    c, d = candidate
+    if not a or a.keys() != c.keys() or a.keys() != b.keys() or a.keys() != d.keys():
+        raise ValueError("Mismatched frame sets")
+    changed = []
+    for f, left in a.items():
+        right = c[f]
+        if left["trial"] != "0" or right["trial"] != "1":
+            raise ValueError(f"Wrong control or treatment at {f}")
+        for k in ("view", "saved", "reduced", "first", "kit", "weight"):
+            if left[k] != right[k]:
+                raise ValueError(f"Different {k} at {f}")
+        for k in ("primary", "secondary", "output", "target", "aa", "method", "historyPct",
+                  "dynamic", "dpi", "mode", "hdr", "cut", "fov", "blurShow", "blurQuality",
+                  "dofShow", "dofQuality", "focus", "iris", "evBias"):
+            if b[f][k] != d[f][k]:
+                raise ValueError(f"Different rendered {k} at {f}")
+        old, new = float(b[f]["blur"]), float(d[f]["blur"])
+        if not math.isfinite(old) or not math.isfinite(new):
+            raise ValueError("Invalid amount")
+        effective = old
+        if right["view"] in ("0", "1"):
+            saved = int(right["saved"])
+            effective = 0 if saved < 0 or right["reduced"] == "1" else saved/100
+        if not math.isclose(new, effective, abs_tol=.0001):
+            raise ValueError(f"Final blur {new} expected {effective} at {f}")
+        if not math.isclose(old, new, abs_tol=.0001):
+            changed.append(f)
+    print(f"Matched camera settings, final blur changed on {len(changed)}/{len(a)} frames.")
+    if not changed:
+        print("No treatment difference. Cannot attribute any visual change to blur.")
+    return changed
 
 
 def verify(directory, scene, size):
@@ -159,13 +196,17 @@ if __name__ == "__main__":
     p.add_argument("--frames", action="store_true")
     p.add_argument("--verify", type=Path)
     p.add_argument("--log", type=Path)
+    p.add_argument("--control", type=Path, help="matched baseline log for a blur comparison")
     p.add_argument("--size", type=int, nargs=2, default=(1280, 720))
     args = p.parse_args()
     if args.verify:
         if not args.log:
             p.error("--verify requires --log from the same diagnostic run")
-        check_capture(args.scene, args.log.read_text(errors="replace"), tuple(args.size))
+        run = check_capture(args.scene, args.log.read_text(errors="replace"), tuple(args.size))
         verify(args.verify, args.scene, tuple(args.size))
+        if args.control:
+            control = check_capture(args.scene, args.control.read_text(errors="replace"), tuple(args.size))
+            compare_blur(control, run)
     else:
         if args.frames:
             first, length = WINDOW[args.scene]
