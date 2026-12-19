@@ -429,6 +429,13 @@ struct FWindwardStand
                 else Assets.Append(FacePaths);
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Wild)
+        {
+            auto Margin=FWoodlandBank::Claim(*A);
+            if (Regrowth && Regrowth->Wetland.Meshes.Num()) Regrowth->River=MoveTemp(Margin);
+        }
+#endif
         Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop,DistantRock && UseOutcrop);
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
@@ -1322,9 +1329,9 @@ struct FWindwardStand
         {
             namespace U=Verdant::Underwood;
             const auto Status=Regrowth->Advance(*this,Trees,Total,DisplayCount,Start);
-            const double Slice=1000.*(FPlatformTime::Seconds()-Start);
-            Regrowth->WorkMs+=Slice;
-            Regrowth->PeakMs=FMath::Max(Regrowth->PeakMs,Slice);
+            const double PriorWork=Regrowth->WorkMs,PriorPeak=Regrowth->PeakMs;
+            const int Proposed=Regrowth->Check,Added=Regrowth->Total;
+            const uint64 GrantHash=Regrowth->Hash;
             if (Status==U::FLayer::Result::Done)
             {
                 for (int K=0;K<U::Slots;++K)
@@ -1339,8 +1346,6 @@ struct FWindwardStand
                             U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                     }
                 Count+=Regrowth->Total+Regrowth->BrushCount+Regrowth->ExtraCount;
-                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_REGROWTH proposed=%d added=%d ids=%016llx work_ms=%.3f peak_ms=%.3f"),
-                    Regrowth->Check,Regrowth->Total,Regrowth->Hash,Regrowth->WorkMs,Regrowth->PeakMs);
                 Regrowth.Reset();
             }
             else if (Status==U::FLayer::Result::Failed)
@@ -1351,6 +1356,16 @@ struct FWindwardStand
                 if (!LowbushReady) DryMatter.Reset();
             }
             const double Cost=1000.*(FPlatformTime::Seconds()-Start);
+            if (Regrowth)
+            {
+                Regrowth->WorkMs=PriorWork+Cost;
+                Regrowth->PeakMs=FMath::Max(PriorPeak,Cost);
+            }
+            else if (Status==U::FLayer::Result::Done)
+            {
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_REGROWTH proposed=%d added=%d ids=%016llx work_ms=%.3f peak_ms=%.3f reveal_ms=%.3f"),
+                    Proposed,Added,GrantHash,PriorWork+Cost,FMath::Max(PriorPeak,Cost),Cost);
+            }
             WorkMs+=Cost;
             PeakMs=FMath::Max(PeakMs,Cost);
             return true;

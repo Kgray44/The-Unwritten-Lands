@@ -547,6 +547,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     {
         // P contains the signed stations' vertex positions, before tide
         // displacement. Mask indexing includes the coarse terrain prefix.
+        const double CaptureStart=FPlatformTime::Seconds();
         auto Margin=MakeShared<FWoodlandBank>();
         static uint64 Serial=0;
         Margin->Ticket=++Serial;
@@ -554,19 +555,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Margin->Field=ValleyWorld;
         if (Margin->Plan.Capture(*ValleyWorld,Margin->Ticket,Course,Mouth))
         {
-            Margin->Masks.Reserve(P.Num());
-            for (int I=0;I<P.Num();++I)
-            {
-                const FIntPoint Key(FMath::RoundToInt(P[I].X/CreekPitch),FMath::RoundToInt(P[I].Y/CreekPitch));
-                if (!CreekNodes.Contains(Key)) break;
-                Margin->Masks.Add(Key,Banks[Offset+I]);
-            }
-            if (Margin->Masks.Num()==P.Num())
-            {
-                BankDraft=Margin;
-                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_MARGIN nodes=%d course=%d bytes=%llu"),P.Num(),Mouth+1,
-                    uint64(Margin->Masks.GetAllocatedSize()+Margin->Plan.Bytes()));
-            }
+            Margin->Offset=Offset;
+            Margin->Nodes=P.Num();
+            BankDraft=Margin;
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_MARGIN nodes=%d course=%d capture_ms=%.3f bytes=%llu"),
+                P.Num(),Mouth+1,1000.*(FPlatformTime::Seconds()-CaptureStart),uint64(Margin->Plan.Bytes()));
         }
     }
 #endif

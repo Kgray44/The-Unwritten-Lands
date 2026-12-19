@@ -66,7 +66,12 @@ struct FLayer
             {
                 const FString Leaf=TEXT("SM_")+Name(I);
                 const FString Path=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
-                if (!FPackageName::DoesPackageExist(Path)) { Meshes.Reset(); return; }
+                if (!FPackageName::DoesPackageExist(Path))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_EXTRA unavailable=%s"),*Leaf);
+                    Meshes.Reset();
+                    return;
+                }
                 Meshes.Emplace(Path+TEXT(".")+Leaf);
             }
             Assets.Append(Meshes);
@@ -172,6 +177,9 @@ struct FLayer
         if (K<BrushEnd || K>=Slots || Code(K)!=B.Code || Class(K)!=B.StemClass) return false;
         const auto Q=FRotationMatrix::MakeFromZX(FVector(-Contact.East,-Contact.North,1.).GetSafeNormal(),
             FRotator(0.,B.Yaw,0.).Vector()).ToQuat();
+        if (Poses[K].IsEmpty())
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SITE code=%u id=%llu xy=%.5f,%.5f z=%.5f"),
+                unsigned(B.Code),uint64(B.Id),B.X,B.Y,Contact.Z);
         Poses[K].Emplace(Q,FVector(B.X,B.Y,Contact.Z)*100.,FVector(B.Size));
         Part.Ids=((Part.Ids^B.Id)*1099511628211ull^B.Code)*1099511628211ull;
         ++Part.Count;
@@ -437,8 +445,10 @@ struct FLayer
     Result GrowMargin(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
         auto& Island=*S.Owner.Get();
-        if (!River) River=FWoodlandBank::Claim(Island);
         if (!River || !River->Current(Island,Terrain)) return Result::Failed;
+        while (River->Masks.Num()<River->Nodes && Left())
+            if (!River->IndexMore(Island)) return Result::Failed;
+        if (River->Masks.Num()!=River->Nodes || !Left()) return Result::Pending;
         const auto Read=[&](int I,int J){return River->Read(Island,I,J);};
         const auto Clear=[&](double X,double Y,double R)
         {
@@ -483,10 +493,15 @@ struct FLayer
             };
             const auto Water=Confluence::AtReach(Island,ToWorld(Row->WitnessX,Row->WitnessY,Row->Plane.Z));
             const auto Root=Confluence::At(Island,ToWorld(B.X,B.Y,Row->Plane.Z));
+            const double ErrorM=FMath::Abs(S.Ground(B.X,B.Y)-Row->Plane.Z);
             if (Water.World!=S.World || Root.World!=S.World || Water.Body!=Confluence::EBody::Channel ||
                 !Water.DischargeM3s.IsSet() || !(Water.DischargeM3s.GetValue()>0.) ||
-                Root.Body!=Confluence::EBody::Dry || FMath::Abs(S.Ground(B.X,B.Y)-Row->Plane.Z)>.00001)
+                Root.Body!=Confluence::EBody::Dry || !(ErrorM<=.00001))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_MARGIN rejected=%llu xy=%.5f,%.5f error_m=%.8f water=%d root=%d"),
+                    uint64(B.Id),B.X,B.Y,ErrorM,int(Water.Body),int(Root.Body));
                 return Result::Failed;
+            }
             if (!StoreExtra(Wetland,FirEnd+int(B.Code)-431,B,Row->Plane)) return Result::Failed;
         }
         if (Wetland.Checked<int(*N) || !Left()) return Result::Pending;
