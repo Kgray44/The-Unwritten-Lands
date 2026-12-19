@@ -4,7 +4,9 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Windward 108** is the verified Windows build. Hold W and press V to inspect 46 red spruce along the opening woodland and 296 added plants along the trail, meadow and ford. The existing island geography is preserved. See [the route, comparisons and limitations](docs/STATUS.md).
+**Windward 109** is the verified Windows build. Hold W toward the sea, tap V after three seconds and look to the right as the meadow opens. The red spruce now cover 6,497 of the original 7,666 tree positions. The new mountain valley generator is still in editor testing. See [the route, comparisons and limitations](docs/STATUS.md).
+
+**Windward 108** introduced 46 red spruce along the opening woodland and 296 added plants along the trail, meadow and ford. The existing island geography is preserved.
 
 **Windward 106** adds an understorey clearing, forest soil and stone treatments, plant motion under wind and footsteps, trout escapes and six shoreline variations. Hold W from the opening view and switch perspective with V. See [release evidence](docs/STATUS.md).
 

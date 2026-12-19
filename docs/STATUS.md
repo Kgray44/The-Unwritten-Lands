@@ -1,10 +1,12 @@
 # Genesis delivery log
 
-## Windward 109 · editor PASS · 18 December 2026
+## Windward 109 · Windows PASS · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
 From Windward's starting view, hold W toward the sea and tap V after three seconds. Watch the trees on the right as the view opens into the meadow. Look up at the broken tops, leaning trees and spaces between branches. Some crowns look too sparse, particularly against the sky. The expanded forest uses the same trunk positions, collision and island terrain.
+
+The published, verified, launcher and slot records match 287ecce6. The packaged automatic walk covered 68.44 m. The new forest became visible at frame 251. On the capture machine compare Local/Windward109.html for the paired video and Local/Verdant.html#game for stills. The 108 and 109 Windows recordings match all 487 floor samples and 204 capture commands over 31.055 m. The GPU p95 in 56 stationary pre-capture frames at 1280 × 720 rose from 13.48 to 14.59 ms. Frame p95 changed from 15.44 to 15.49 ms. These short measurements do not establish a sustained frame rate. The first packaged test also spent about 41 seconds closing after the window was destroyed, with graphics pipeline waits logged.
 
 At 287ecce6 (runtime aba59382), the standalone editor walk changed 46 fitted red spruce to 6,497 across the original standalone Windward island. Spire, Gale and Break account for 3,227, 2,353 and 917 trees. Another 1,169 retain the fir mesh where the roots could not be verified against the ground. All 7,666 physical trunks and 296 additional plants remain. The closest authored forms have 21,296, 21,545 and 15,812 triangles respectively against the fir's 21,108 source triangles. The improvements are in structure, variation and coverage. The 4 m base terrain grid is unchanged.
 
