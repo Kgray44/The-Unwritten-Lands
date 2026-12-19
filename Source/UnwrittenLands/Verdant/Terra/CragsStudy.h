@@ -17,10 +17,11 @@ inline constexpr bool Matches(const Coast::Field& f,int version,Coast::U32 produ
 namespace Check
 {
 inline std::optional<Uplands::Survey> Aligned(Coast::U32 signature,const Coast::Field& f,int version,const World& w,
-                                            const Coast::Rill& r,const Coast::Discharge& q)
+                                            const Coast::Rill& r,const Coast::Discharge& q,
+                                            const Uplands::Study& control=Uplands::Woodland)
 {
-    constexpr auto& control=Uplands::Woodland;
-    static_assert(control.Terrain.Digest==0x845b1ddbu && control.Obstacles==2);
+    if (control.Terrain.Seed!=f.Seed || control.Obstacles<0 || size_t(control.Obstacles)>control.Reference.size())
+        return {};
     if (!w.Valid() || version!=Recipe || w.Digest!=signature || w.Field.Seed!=f.Seed ||
         w.Field.Radius!=f.Radius || w.Field.Relief!=f.Relief) return {};
     auto t=control.Terrain;
@@ -30,7 +31,7 @@ inline std::optional<Uplands::Survey> Aligned(Coast::U32 signature,const Coast::
     if (!Arrival::Checks::Drainage(w,t) || !Arrival::Checks::Strip(w,p) ||
         r.Count!=t.FittedPoints || r.Cell!=Step || r.Divisions!=16 || r.Pitch!=.25 ||
         !r.SmoothBed || !r.Shelves || r.Rocks.size()!=size_t(control.Obstacles) ||
-        q.AreaM2!=t.AreaM2 || q.End!=t.Sections/q.Subdivisions || q.Supply.size()!=size_t(t.Sections) ||
+        q.AreaM2!=t.AreaM2 || q.End!=t.Sections/q.Subdivisions || q.End>=r.Count || q.Supply.size()!=size_t(t.Sections) ||
         q.VelocityUnit!=1.8 || q.Spring!=q.Supply.front() || q.Rate!=q.Supply.back() ||
         !(q.Rate>q.Spring && q.Spring>0. && std::abs(q.Rate-t.OutletM3s)<.0001)) return {};
     for (int i=0;i<control.Obstacles;++i)
