@@ -1,5 +1,8 @@
 #include "LivingWilds.h"
 #include "WildTravel.h"
+#include "WildClimb.h"
+#include "WildGlade.h"
+#include "Engine/StaticMesh.h"
 #include "WildCoveUE.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -51,6 +54,9 @@ void ALivingWilds::Survey(double Now)
         if (B->IsQueryCollisionEnabled()) Stones=B;
         else ++ShingleBatches;
     }
+    // The mixed stand renders separate crowns. Only its retained query
+    // carrier has physical trunks, including when hidden from the camera.
+    if (Trial && Island->IsWildwood()) Trees=Island->WildwoodCarrier();
     const auto Creek=Island->TraceCreekCourse();
     if (Trial && (Creek.Num()<2 || !Cove::Ready(*Island,Trees,Stones)))
     {
@@ -262,6 +268,137 @@ void ALivingWilds::Survey(double Now)
             break;
         }
     }
+    const double AfterChannel=FPlatformTime::Seconds();
+    const bool Forest=Trial && !FParse::Param(FCommandLine::Get(),TEXT("NoWildsForest"));
+    int Climbers=0,Probes=0;
+    if (Forest && Trees && Island->Spruce && Island->Spruce->GetFName()==TEXT("SM_FirNanite"))
+    {
+        const FVector Center=Map.GetLocation()+FVector(0.,0.,830.);
+        TArray<FTransform> Stands;
+        for (const int32 Index:Trees->GetInstancesOverlappingSphere(Center,8000.f,true))
+        {
+            FTransform Tree;
+            if (!Trees->GetInstanceTransform(Index,Tree,true) || Tree.GetScale3D().GetMin()<.8 ||
+                Tree.GetScale3D().GetMax()>1.85) continue;
+            Stands.Add(Tree);
+        }
+        Stands.Sort([Center](const FTransform& A,const FTransform& B)
+        {
+            const auto LA=A.GetLocation(),LB=B.GetLocation();
+            const double DA=FVector::DistSquared2D(LA,Center),DB=FVector::DistSquared2D(LB,Center);
+            return DA!=DB ? DA<DB : LA.X!=LB.X ? LA.X<LB.X : LA.Y<LB.Y;
+        });
+        FCollisionQueryParams Params;
+        Params.AddIgnoredComponent(Trees);
+        for (const auto& Tree:Stands)
+        {
+            if (Probes>=96 || Climbers>=5) break;
+            ++Probes;
+            const auto Base=Tree.GetLocation();
+            if (!Separated(Squirrel,Base,1450.) || !Separated(Thrush,Base,240.)) continue;
+            const auto Soil=Water(Base);
+            if (Soil.Body!=EBody::Dry || FMath::Abs(Soil.BedM*100.-Base.Z)>12.) continue;
+            const auto Near=Trees->GetInstancesOverlappingSphere(Base,760.f,true);
+            if (Near.Num()<2) continue;
+            const auto Conditions=Habitat(Base);
+            if (!Conditions) continue;
+            const auto& C=*Conditions;
+            if (Fitness(Squirrel,C)<.09) continue;
+            // Clear the lower bole of rocks or built geometry. Exclude the
+            // tree component itself and reject a close second stem by base.
+            bool Crowded=false,Neighbor=false;
+            for (const int32 Index:Near)
+            {
+                FTransform Other;
+                if (!Trees->GetInstanceTransform(Index,Other,true)) continue;
+                const auto D=FVector::DistSquared2D(Base,Other.GetLocation());
+                if (D>1. && D<150.*150.) {Crowded=true;break;}
+                if (D>=150.*150. && D<=760.*760.) Neighbor=true;
+            }
+            if (!Neighbor || Crowded || GetWorld()->SweepTestByObjectType(
+                Tree.TransformPosition(FVector(4.,-2.,66.)),Tree.TransformPosition(FVector(4.,-2.,128.)),
+                FQuat::Identity,FCollisionObjectQueryParams(ECC_WorldStatic),
+                FCollisionShape::MakeSphere(39.f),Params)) continue;
+            const auto LocalAim=Tree.InverseTransformVectorNoScale(Center-Base);
+            const double Front=FMath::Atan2(LocalAim.Y,LocalAim.X);
+            const FVector M=Local(Base);
+            const uint32 Id=Site(Field.Seed,R.Version,Squirrel,FMath::RoundToInt(M.X*10.),FMath::RoundToInt(M.Y*10.));
+            for (int I=0;I<14;++I)
+            {
+                const Bark::Hold Grip{Front+.39*(I%2?1.:-1.)*((I+1)/2),60.+37.*PathUnit(Id,I,285u)};
+                if (!Bark::Clear(Grip) || Bark::Choose(Id,1,Grip,Grip,true,false,Front+UE_DOUBLE_PI).Distance<12.) continue;
+                Add(Squirrel,Base,(Center-Base).GetSafeNormal2D(),C.Shelter);
+                auto& Animal=Census.Sites.Last();
+                auto& Leg=Animal.Climb.AddDefaulted_GetRef();
+                Leg.Tree=Tree;
+                Leg.bSharedTrunk=Island->IsWildwood();
+                Leg.From=FVector2D(Grip.Angle,Grip.Height);
+                Leg.To=Leg.From;
+                Leg.Start=Now;
+                Animal.NextForage=Now+1.4+4.5*Unit(Animal.Key);
+                ++Climbers;
+                break;
+            }
+        }
+    }
+    const double AfterClimb=FPlatformTime::Seconds();
+    int Families=0,CheckedPatches=0;
+    if (Forest && Trees)
+    {
+        // Search the forest edge in island space. The first ring is
+        // approachable on foot. Never use a camera or a pawn as a seed.
+        for (int I=0;I<76 && CheckedPatches<12;++I)
+        {
+            const auto Clearing=Herd::Glade(Field.Seed,I);
+            const double X=Clearing.Location.X,Y=Clearing.Location.Y;
+            FVector P=Map.TransformPosition(FVector(X*100.,Y*100.,0.));
+            const auto Soil=Water(P);
+            if (Soil.Body!=EBody::Dry || Soil.BedM<3.2 ||
+                !Separated(Rabbit,P,600.)) continue;
+            P.Z=100.*Soil.BedM;
+            // Crown bounds can overlap a clearing even when every
+            // physical root is far outside the forest edge.
+            bool AtEdge=false;
+            for (int32 Index:Trees->GetInstancesOverlappingSphere(P,1400.f,true))
+            {
+                FTransform Tree;
+                if (Trees->GetInstanceTransform(Index,Tree,true) &&
+                    FVector::DistSquared2D(P,Tree.GetLocation())<=1400.*1400.) {AtEdge=true;break;}
+            }
+            if (!AtEdge) continue;
+            const auto Conditions=Habitat(P);
+            if (!Conditions) continue;
+            const auto& C=*Conditions;
+            if (Fitness(Deer,C)<.075) continue;
+            ++CheckedPatches;
+            const double Direction=Clearing.Heading+FMath::DegreesToRadians(Map.Rotator().Yaw);
+            const FVector Course(FMath::Cos(Direction),FMath::Sin(Direction),0.);
+            const auto HerdPositions=Herd::AtGlade({P.X*.01,P.Y*.01},Direction);
+            FVector Positions[Herd::Size];
+            bool Fits=true;
+            for (int K=0;K<Herd::Size && Fits;++K)
+            {
+                const auto At=HerdPositions[K];
+                auto& Foot=Positions[K];
+                Foot=FVector(100.*At.X,100.*At.Y,P.Z);
+                Fits=GladeFit(*GetWorld(),*Island,Foot,Foot,Now,Course);
+            }
+            if (!Fits) continue;
+            Add(Deer,P,Course,C.Shelter);
+            auto& Group=Census.Sites.Last();
+            Group.FeedingCenter=P;
+            Group.NextForage=Now+3.+Unit(Group.Key)*3.;
+            for (int K=0;K<Herd::Size;++K)
+            {
+                auto& D=Group.Herd.AddDefaulted_GetRef();
+                D.From=Positions[K];
+                D.To=D.From;
+                D.Yaw=float(Course.Rotation().Yaw);
+            }
+            ++Families;
+            break;
+        }
+    }
     if (Trial)
     {
         // Do not publish a mixed snapshot after a world or producer change.
@@ -272,13 +409,16 @@ void ALivingWilds::Survey(double Now)
             Census={};
             return;
         }
+        UE_LOG(LogTemp,Display,TEXT("WILDS_FOREST digest=%08x enabled=%d squirrels=%d families=%d probes=%d patches=%d climb_ms=%.3f glade_ms=%.3f"),
+               Census.Terrain,int(Forest),Climbers,Families,Probes,CheckedPatches,
+               1000.*(AfterClimb-AfterChannel),1000.*(FPlatformTime::Seconds()-AfterClimb));
         UE_LOG(LogTemp,Display,TEXT("WILDS_COVE digest=%08x recipe=%d fitted=%d shoals=%d lanterns=%d rabbits=%d copper=%d"),
                Census.Terrain,Census.Recipe,Creek.Num(),Shoals,Lanterns,Rabbits,Butterflies);
     }
     const double End=FPlatformTime::Seconds();
     UE_LOG(LogTemp,Display,TEXT("WILDS_SURVEY groups=%d creek=%d cost_ms=%.3f clock=%.2f coast_ms=%.3f perch_ms=%.3f meadow_ms=%.3f channel_ms=%.3f"),
            Census.Sites.Num(),Creek.Num(),1000.*(End-Start),Now,1000.*(AfterCoast-Start),
-           1000.*(AfterPerch-AfterCoast),1000.*(AfterMeadow-AfterPerch),1000.*(End-AfterMeadow));
+           1000.*(AfterPerch-AfterCoast),1000.*(AfterMeadow-AfterPerch),1000.*(AfterChannel-AfterMeadow));
     if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
         for (const auto& S:Census.Sites)
             UE_LOG(LogTemp,Display,TEXT("WILDS_SITE kind=%d p=%s forward=%s"),

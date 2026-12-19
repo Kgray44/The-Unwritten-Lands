@@ -1,6 +1,8 @@
 #pragma once
 #include "WildShapes.h"
 #include "WildTravel.h"
+#include "WildClimb.h"
+#include "WildGlade.h"
 #include "TroutDart.h"
 #include "LivingWilds.h"
 #include "../Hydrology/WaterQuery.h"
@@ -129,6 +131,12 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         A.Effort=FMath::Min(1.,.41+.26*Active+.33*Alert+.21*FMath::Abs(Leg.Travel));
         break;
     }
+    case Deer:
+        DeerPose(A,Land,S,Index,T,Active);
+        break;
+    case Squirrel:
+        ClimbPose(A,S,T,Alert,Active);
+        break;
     case Rabbit:
     {
         double Lift=0.,Step=0.;

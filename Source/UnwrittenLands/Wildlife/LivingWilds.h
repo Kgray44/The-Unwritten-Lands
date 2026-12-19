@@ -107,6 +107,35 @@ struct FWildDart
     UPROPERTY() double StartYaw=0.;
 };
 
+// Host-selected support and one timestamped climbing segment. Local
+// coordinates are bark angle in radians and height in tree centimetres.
+USTRUCT()
+struct FWildClimb
+{
+    GENERATED_BODY()
+    UPROPERTY() FTransform Tree=FTransform::Identity;
+    UPROPERTY() bool bSharedTrunk=false;
+    UPROPERTY() FVector2D From=FVector2D::ZeroVector;
+    UPROPERTY() FVector2D To=FVector2D::ZeroVector;
+    UPROPERTY() double Start=0.;
+    UPROPERTY() float Duration=.5f;
+    UPROPERTY() float Facing=0.f;
+    UPROPERTY() float TravelCm=0.f;
+    UPROPERTY() float Heading=0.f;
+};
+
+USTRUCT()
+struct FWildDeer
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector From=FVector::ZeroVector;
+    UPROPERTY() FVector To=FVector::ZeroVector;
+    UPROPERTY() float Yaw=0.f;
+    UPROPERTY() FVector4 Reach=FVector4(0.,0.,0.,0.);
+    UPROPERTY() FVector4 Lift=FVector4(0.,0.,0.,0.);
+    UPROPERTY() float Bob=0.f;
+};
+
 USTRUCT()
 struct FWildSite
 {
@@ -131,6 +160,14 @@ struct FWildSite
     UPROPERTY() bool bAlarm=false;
     UPROPERTY() bool bHold=false;
     UPROPERTY() TArray<FWildBound> RabbitLeg;
+    UPROPERTY() TArray<FWildClimb> Climb;
+    uint32 ClimbAttempt=0;
+    UPROPERTY() TArray<FWildDeer> Herd;
+    UPROPERTY() double HerdStart=0.;
+    UPROPERTY() double GatherAt=-1.;
+    UPROPERTY() float HerdDuration=0.f;
+    UPROPERTY() bool bRunning=false;
+    uint32 HerdDecision=0;
     UPROPERTY() TArray<FWildDart> TroutLeg;
     // Host-only browsing context. Origin remains the immutable habitat.
     FVector FeedingCenter=FVector::ZeroVector;

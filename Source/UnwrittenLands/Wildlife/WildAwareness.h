@@ -14,8 +14,9 @@ struct Encounter
 
 // Shared by the interest query and the authoritative sensing pass. Bounds
 // include wind drift, path extent and animal dimensions in centimetres.
-constexpr double ReachCm[]={10800.,1700.,600.,600.,700.,350.};
-static_assert(std::size(ReachCm)==Rabbit+1);
+constexpr double ReachCm[]={10800.,1700.,600.,600.,700.,350.,320.,0.,620.};
+static_assert(std::size(ReachCm)==Deer+1);
+constexpr bool LiveSpecies(int type) {return (type>=0 && type<=Squirrel) || type==Deer;}
 
 inline double AlertDistance(Species type,double speed,bool wary)
 {
@@ -36,10 +37,10 @@ inline double WatchingDistance(Species type,double stillFor,bool wary)
     // The closer zone stays protected even on a very long observation.
     // A passing gull gets a new view of the beach on each circuit.
     if (type>=Count) return 0.;
-    if (type==Gull || type>Rabbit) return AlertDistance(type,0.,wary);
-    constexpr double Protected[]={0.,2.8,.6,.38,1.25,3.2};
-    constexpr double Patience[]={0.,3.1,2.1,1.8,2.5,4.2};
-    static_assert(std::size(Protected)==Rabbit+1 && std::size(Patience)==Rabbit+1);
+    if (type==Gull || !LiveSpecies(type)) return AlertDistance(type,0.,wary);
+    constexpr double Protected[]={0.,2.8,.6,.38,1.25,3.2,1.9,0.,9.};
+    constexpr double Patience[]={0.,3.1,2.1,1.8,2.5,4.2,3.2,0.,5.7};
+    static_assert(std::size(Protected)==Deer+1 && std::size(Patience)==Deer+1);
     const double rest=Ramp(Patience[type],Patience[type]+1.25,stillFor);
     return Coast::Mix(AlertDistance(type,0.,wary),Protected[type]*(wary?1.2:1.),rest);
 }

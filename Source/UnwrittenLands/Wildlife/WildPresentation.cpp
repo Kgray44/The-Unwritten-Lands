@@ -52,7 +52,7 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
     for (int32 I=0;I<Census.Sites.Num();++I)
     {
         const auto& Site=Census.Sites[I];
-        if (Site.Kind>Wilds::Rabbit) continue;
+        if (!Wilds::LiveSpecies(Site.Kind)) continue;
         const auto& Info=Wilds::Catalogue[Site.Kind];
         auto& R=Out.AddDefaulted_GetRef();
         R.Id=FGuid(Wilds::HabitatVersion,uint32(Census.Recipe),uint32(Site.Kind),Site.Key);
@@ -60,6 +60,7 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         R.Terrain=Census.Terrain;
         R.Serial=Site.Serial;
         R.Center=Site.Kind==Wilds::Rabbit ? Site.RabbitPoint(Clock->GetServerWorldTimeSeconds()) : Site.Origin;
+        if (Site.Kind==Wilds::Deer) R.Center=Wilds::HerdCenter(Site,Clock->GetServerWorldTimeSeconds());
         R.RadiusCm=Wilds::ReachCm[Site.Kind];
         R.Clock=Clock->GetServerWorldTimeSeconds();
         R.HearingCm=Info.HearRange*100.;
@@ -138,13 +139,13 @@ void ALivingWilds::Draw(double Now)
     for (int I=0;I<Census.Sites.Num();++I)
     {
         const auto& S=Census.Sites[I];
-        if (S.Kind>Rabbit) continue;
+        if (!LiveSpecies(S.Kind)) continue;
         const auto Type=Species(S.Kind);
         const auto& Info=Catalogue[Type];
         auto& Patch=Cache.Patches[I];
         Patch.Key=S.Key;
         double Distance=1.e10;
-        FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : S.Origin;
+        FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : Type==Deer ? HerdCenter(S,Now) : S.Origin;
         if (Type==Thrush && S.FlightTime>0.f)
             Interest=Motion(*Island,S,0,Now,1.,0.,Wind).Position;
         // Use the travelling flock for close/distant update cadence.
@@ -190,8 +191,9 @@ void ALivingWilds::Draw(double Now)
             auto* Markings=Palette->Species.Find(Patch.SpeciesName);
             const auto& Style=Markings ? *Markings : Default;
             const float Gain=Island->Ambience*FMath::Clamp(Style.CallGain,0.f,1.f);
-            const double Gust=Island->GustAt(S.Origin,Now);
-            const double Rain=Island->RainAt(S.Origin,Now);
+            const FVector WeatherPoint=Type==Deer ? Interest : S.Origin;
+            const double Gust=Island->GustAt(WeatherPoint,Now);
+            const double Rain=Island->RainAt(WeatherPoint,Now);
             const double ActivityLevel=Activity(Type,Sky.Elevation,Rain,Wind.Size()+Gust,S.Shelter);
             // A resting lantern under daylight has no visible signal or call.
             // Keep its habitat and alarm. Wake before the first glimmer.
@@ -228,7 +230,7 @@ void ALivingWilds::Draw(double Now)
 #endif
                 Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Mesh->SetGenerateOverlapEvents(false);
-                Mesh->SetCastShadow(Type==Gull || Type==Thrush || Type==Rabbit);
+                Mesh->SetCastShadow(Type==Gull || Type==Thrush || Type==Rabbit || Type==Deer || Type==Squirrel);
                 Mesh->SetMaterial(0,Palette->Surface);
                 Mesh->SetupAttachment(GetRootComponent());
                 Mesh->SetWorldLocation(S.Origin);
@@ -256,7 +258,7 @@ void ALivingWilds::Draw(double Now)
             }
 #if WITH_EDITOR
             if (Audit && FParse::Param(FCommandLine::Get(),TEXT("WildTravel")) &&
-                (Type==Thrush || Type==Trout || Type==Gull) && Tail>.5)
+                (Type==Thrush || Type==Trout || Type==Gull || Type==Deer || Type==Squirrel) && Tail>.5)
             {
                 for (int J=0;J<Animals.Num();++J)
                 {
@@ -280,7 +282,7 @@ void ALivingWilds::Draw(double Now)
             {
                 const uint32 Id=Member(S.Key,J);
                 auto& A=Animals[J];
-                if (Type!=Rabbit) A.Beat*=FMath::Clamp(Style.BeatRate,.8f,1.2f);
+                if (Type!=Rabbit && Type!=Deer && Type!=Squirrel) A.Beat*=FMath::Clamp(Style.BeatRate,.8f,1.2f);
                 if (!J) Speaker=A.Position;
                 if (Audit && Type==Trout)
                 {
@@ -299,19 +301,29 @@ void ALivingWilds::Draw(double Now)
                 if (!Mesh || Tail<=0.) continue;
                 TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_BuildShape,Audit);
                 Shape.Center=Inverse.RotateVector(A.Position-Root);
+                // Anchor distance scaling at hoof or bark contact. Shrinking
+                // around a torso instead makes the animal float at range.
+                if (Tail<1. && Type==Deer)
+                    Shape.Center.Z-=(1.-Tail)*74.*DeerScale(J);
+                if (Tail<1. && Type==Squirrel && A.Valid)
+                    Shape.Center+=(1.-Tail)*(BarkAt(S.Climb[0],ClimbAt(S.Climb[0],Now).At)-A.Position);
                 Shape.Q=Inverse*A.Facing.Quaternion();
-                Shape.Scale=Tail*(A.Valid?1.:0.)*(.94+.12*Unit(Id))*(Type==Thrush?.452:1.);
+                Shape.Scale=Tail*(A.Valid?1.:0.)*(Type==Deer?DeerScale(J):Type==Squirrel?1.:(.94+.12*Unit(Id)))*(Type==Thrush?.452:1.);
                 switch (Type)
                 {
                 case Gull: case Thrush: Shape.Bird(Type==Gull,A); break;
                 case Lantern: case Copper: Shape.Insect(Type==Lantern,A); break;
                 case Trout: Shape.Fish(A); break;
                 case Rabbit: Shape.Hare(A); break;
+                case Deer: DrawDeer(Shape,A,*Island,J,S,Now); break;
+                case Squirrel:
+                    if (A.Valid) DrawClimber(Shape,A,S.Climb[0],Now);
+                    break;
                 default: break;
                 }
                 if (A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
                     Patch.Last.Add({Census.World,Id,Patch.SpeciesName,A.Position,
-                                    float(Info.Length*31.)});
+                                    float(Info.Length*31.*(Type==Deer?DeerScale(J):1.))});
             }
             if (Mesh && Tail>0.)
             {

@@ -24,17 +24,20 @@ inline bool OccupiedLane(const FWildSite& Site,TConstArrayView<Walker> Players)
 
 struct SenseWork
 {
-    int Positions=0,Traces=0,WaterTests=0;
+    int Positions=0,Traces=0,WaterTests=0,DeerSweeps=0;
 };
 
 // Authority only. The render cache, viewer direction, photograph and journal
 // have no part in deciding whether the animal sees or hears an approach.
 inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,double Now,
-                     TConstArrayView<Walker> Players,SenseWork& Work)
+                     TConstArrayView<Walker> Players,SenseWork& Work,FVector& Away)
 {
-    if (Site.Kind>Rabbit || Players.IsEmpty()) return Cue::None;
+    if (Site.Kind>Squirrel || Players.IsEmpty()) return Cue::None;
     const auto Type=Species(Site.Kind);
     const auto& Definition=Catalogue[Type];
+    const bool Directional=Type==Squirrel;
+    Cue NearestCue=Cue::None;
+    double Nearest=1.e20;
     const auto At=[&](FVector P)->Cue
     {
         for (const Walker& Visitor:Players)
@@ -42,20 +45,27 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
             const Encounter Approach{.0001*FVector::DistSquared2D(Visitor.Feet,P),
                 (Visitor.Feet.Z-P.Z)*.01,Visitor.Speed,Visitor.StillFor};
             const Cue Result=Notice(Type,Approach,Site.bAlarm);
-            if (Result==Cue::None) continue;
+            if (Result==Cue::None || Approach.PlanarSquared>Nearest) continue;
             const FVector Head=Visitor.Feet+FVector(0,0,148);
             Work.Traces+=int(Result==Cue::Sight);
             const bool Blocked=Result==Cue::Sight &&
                 World.LineTraceTestByObjectType(P,Head,FCollisionObjectQueryParams(ECC_WorldStatic));
-            if (Perceived(Result,Blocked)) return Result;
+            if (Perceived(Result,Blocked))
+            {
+                if (!Directional) return Result;
+                const auto Out=(P-Visitor.Feet).GetSafeNormal2D();
+                if (Approach.PlanarSquared==Nearest &&
+                    (Out.X<Away.X || (Out.X==Away.X && Out.Y<=Away.Y))) continue;
+                Nearest=Approach.PlanarSquared;
+                NearestCue=Result;
+                Away=Out;
+            }
         }
         return Cue::None;
     };
 
-    // Retain a guarded refuge as well as the moving animals. A bird must
-    // not repeatedly try to land on an occupied perch. Never treat the
-    // empty centre of a wide aerial circuit or an unoccupied pool as an animal.
-    if (Type!=Gull && Type!=Trout)
+    // Preserve existing refuge checks. A climber is sensed at its current grip.
+    if (Type!=Gull && Type!=Trout && Type!=Squirrel)
     {
         const double Height=Type==Rabbit ? 17. : 36.;
         const auto Home=At(Site.Origin+FVector(0,0,Height));
@@ -79,6 +89,6 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
         const auto Response=At(Animal.Position);
         if (Response!=Cue::None) return Response;
     }
-    return Cue::None;
+    return NearestCue;
 }
 }

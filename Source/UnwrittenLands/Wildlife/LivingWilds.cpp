@@ -110,6 +110,8 @@ int64 ALivingWilds::ReviewCensus() const
             const auto& Leg=S.RabbitLeg[0];
             Hash=Coast::Scramble(Hash^S.Serial^GetTypeHash(Leg.Start)^GetTypeHash(Leg.To)^GetTypeHash(Leg.From));
         }
+        if (S.Kind==Wilds::Deer || S.Kind==Wilds::Squirrel)
+            Hash=Coast::Scramble(Hash^S.Serial);
         if (S.Kind==Wilds::Trout)
             for (const auto& D:S.TroutLeg)
                 Hash=Coast::Scramble(Hash^S.Serial^D.Mode^GetTypeHash(D.Start)^GetTypeHash(D.ToX)^GetTypeHash(D.ToY));
@@ -226,6 +228,11 @@ void ALivingWilds::Sense(double Now)
     Visitors=MoveTemp(Present);
     for (FWildSite& Site:Census.Sites)
     {
+        if (Site.Kind==Wilds::Deer)
+        {
+            if (Wilds::GuideDeer(*GetWorld(),*Island,Site,Now,Players,Work,Audit)) ForceNetUpdate();
+            continue;
+        }
         if (Site.Kind==Wilds::Rabbit)
         {
             if (Wilds::GuideRabbit(*GetWorld(),*Island,Site,Now,Players,Work,Audit)) ForceNetUpdate();
@@ -233,11 +240,27 @@ void ALivingWilds::Sense(double Now)
         }
         if (Site.Kind==Wilds::Thrush && Wilds::LandThrush(Site,Now)) ForceNetUpdate();
         bool Moved=false;
+        FVector Away=FVector::ZeroVector;
         const auto Response=Site.Kind==Wilds::Trout ?
             Wilds::GuideSchool(*Island,Site,Now,Players,Work,Audit,Moved) :
-            Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work);
+            Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work,Away);
         if (Moved) ForceNetUpdate();
         const bool Near=Response!=Wilds::Cue::None;
+        if (Site.Kind==Wilds::Squirrel && Site.Climb.Num() &&
+            (Near || Now>=Site.NextForage))
+        {
+            const auto Sky=Island->ClimateAt(Now);
+            const double Active=Wilds::Activity(Wilds::Squirrel,Sky.Elevation,Island->RainAt(Site.Origin,Now),
+                Island->WindAt(Now).Size()+Island->GustAt(Site.Origin,Now),Site.Shelter);
+            if (Wilds::GuideClimber(Site,Now,Near,Away,Active))
+            {
+                ForceNetUpdate();
+                const auto& Leg=Site.Climb[0];
+                if (Audit)
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_CLIMB key=%u clock=%.3f threat=%d from=%.3f,%.3f to=%.3f,%.3f duration=%.3f"),
+                        Site.Key,Now,int32(Near),Leg.From.X,Leg.From.Y,Leg.To.X,Leg.To.Y,Leg.Duration);
+            }
+        }
         if (Site.Kind==Wilds::Thrush && Wilds::FlushThrush(*GetWorld(),*Island,Site,Now,Players,Near))
         {
             ForceNetUpdate();
@@ -258,8 +281,8 @@ void ALivingWilds::Sense(double Now)
         ForceNetUpdate();
     }
     if (Audit)
-        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d corridor_queries=%d"),
-               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces,Work.WaterTests);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d corridor_queries=%d deer_sweeps=%d"),
+               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces,Work.WaterTests,Work.DeerSweeps);
 }
 
 void ALivingWilds::Tick(float DeltaSeconds)
