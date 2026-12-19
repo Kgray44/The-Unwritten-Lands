@@ -1,11 +1,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/Function.h"
 #include "Action.h"
 
 class APawn;
 class UMaterialInterface;
 struct FHitResult;
+
+namespace Ingenuity::LineV1
+{
+class Line;
+struct Stamp;
+struct State;
+}
 
 namespace Tether
 {
@@ -63,8 +71,20 @@ public:
     FVector HeadLocation() const;
     bool GripTargets(FVector& Left, FVector& Right) const;
 
+    // Game thread only. Inspect copies the current seat, never a lift rating.
+    // Pass its stamp to ClaimLine and the drive's current stamp to WithLine.
+    // Borrow the line only within the callback. Never cache its address.
+    using FLineUse = TFunctionRef<bool(Ingenuity::LineV1::Line&)>;
+    bool InspectSeat(Ingenuity::LineV1::State& Out, FHitResult& First, FSupport& Seat) const;
+    bool ClaimLine(const Ingenuity::LineV1::Stamp& Expected, FLineUse Begin);
+    // Return false from Use to retire the claim. A drive release also ends
+    // the claim even when Use returns true. Stale and nested calls do nothing.
+    bool WithLine(const Ingenuity::LineV1::Stamp& Expected, FLineUse Use);
+    bool Claimed() const;
+
 private:
     struct FDevice;
-    TUniquePtr<FDevice> Device;
+    // A movement callback can synchronously clear the equipment on overlap.
+    TSharedPtr<FDevice> Device;
 };
 }

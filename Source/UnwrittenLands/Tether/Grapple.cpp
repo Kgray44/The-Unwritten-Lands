@@ -84,6 +84,8 @@ struct FGrapple::FDevice
     Line::Key Grant{};
     Id Player = 0;
     FTransform Pose;
+    FVector MountOffset = FVector::ZeroVector;
+    bool Mounted = false;
     double Lift = 0.;
 #if UE_BUILD_DEVELOPMENT
     const bool Review = FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
@@ -151,7 +153,7 @@ struct FGrapple::FDevice
         Impact = {Cm(First.Location),Cm(First.ImpactPoint),Cm(First.ImpactNormal),!!First.bStartPenetrating};
         return true;
     }
-    bool Resolve(End& Out)
+    bool Resolve(End& Out, FSupport* Info = nullptr)
     {
         FSupport Seat;
         auto Reject=[&](const TCHAR* Reason)
@@ -170,6 +172,7 @@ struct FGrapple::FDevice
         Refusal = TEXT("mount-or-route");
 #endif
         Out = {Seat.Body,Seat.Component,Seat.Generation,Cm(Seat.Local),Cm(Seat.World)};
+        if (Info) *Info = Seat;
         return true;
     }
     bool ClearPath(Point A, Point B, bool Seated) const
@@ -185,6 +188,23 @@ struct FGrapple::FDevice
         return false;
     }
 
+    bool LocalSeat() const
+    {
+        auto* Pawn = Owner.Get();
+        return Pawn && Pawn->HasAuthority() && Pawn->IsLocallyControlled() &&
+            IsValid(Pawn->GetWorld()) && Pawn->GetWorld()->GetNetMode()==NM_Standalone &&
+            Shot.Mode==EStage::Seated && Shot.Read().Mode==Line::Phase::Latched &&
+            Shot.Read().Current.Tag.Identity==Grant;
+    }
+
+    bool ReadSeat(FSupport& Support)
+    {
+        if (!LocalSeat()) return false;
+        const auto& S = Shot.Read().Current;
+        End Check{};
+        return Resolve(Check,&Support) && Check==S.B && ClearPath(S.A.WorldCm,S.B.WorldCm,true);
+    }
+
     bool Update(const FFrame& F, double Dt)
     {
 #if UE_BUILD_DEVELOPMENT
@@ -192,6 +212,38 @@ struct FGrapple::FDevice
         Refusal = nullptr;
 #endif
         Shot.SetFocus(F.Focused);
+        if (Mounted && (Shot.Claimed() || Shot.Mode==EStage::Recall))
+        {
+            // Keep the accepted orientation. Moving the eye or changing
+            // hands must not change rope length. During recall only, carry
+            // the last body-relative offset along with the moving capsule.
+            const FVector Tip = Shot.Claimed() ? Unreal(Shot.Read().Current.A.WorldCm) :
+                F.Pawn->GetActorLocation()+MountOffset;
+            Pose.SetLocation(Tip);
+            if (Shot.Mode==EStage::Recall) Shot.Advance(*this,Cm(Tip),Dt);
+        }
+        else UpdateFreePose(F,Dt);
+#if UE_BUILD_DEVELOPMENT
+        if (Review && Before!=Shot.Serial &&
+            (Shot.Cue==ECue::Glanced || Shot.Cue==ECue::Lost || Shot.Cue==ECue::Blocked))
+        {
+            if (First.bBlockingHit) Rejected(Refusal ? Refusal : TEXT("contact"),First);
+            UE_LOG(LogTemp,Display,TEXT("TETHER_FAILED_SHOT cue=%d first=%d muzzle=%s head=%s view=%s forward=%s"),
+                int(Shot.Cue),int(F.FirstPerson),*Pose.GetLocation().ToString(),*Unreal(Shot.Head).ToString(),
+                *F.Eye.ToString(),*F.Forward.ToString());
+        }
+#endif
+        if (Shot.Mode==EStage::Ready)
+        {
+            First = FHitResult();
+            Mounted = false;
+        }
+        Sound.Update(Shot.Cue,Shot.Serial,Dt);
+        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt);
+    }
+
+    void UpdateFreePose(const FFrame& F, double Dt)
+    {
         Lift = FMath::FInterpConstantTo(Lift, Shot.Up ? 1. : 0., Dt, 7.5);
         if (Shot.Pending) Lift = 1.;
         const double Low = 1.-Lift*Lift*(3.-2.*Lift);
@@ -210,31 +262,18 @@ struct FGrapple::FDevice
                 Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ());
         }
         Shot.Advance(*this,Cm(Tip),Dt);
-#if UE_BUILD_DEVELOPMENT
-        if (Review && Before!=Shot.Serial &&
-            (Shot.Cue==ECue::Glanced || Shot.Cue==ECue::Lost || Shot.Cue==ECue::Blocked))
-        {
-            if (First.bBlockingHit) Rejected(Refusal ? Refusal : TEXT("contact"),First);
-            UE_LOG(LogTemp,Display,TEXT("TETHER_FAILED_SHOT cue=%d first=%d muzzle=%s head=%s view=%s forward=%s"),
-                int(Shot.Cue),int(F.FirstPerson),*Tip.ToString(),*Unreal(Shot.Head).ToString(),
-                *F.Eye.ToString(),*F.Forward.ToString());
-        }
-#endif
-        if (Shot.Mode==EStage::Ready) First = FHitResult();
-        Sound.Update(Shot.Cue,Shot.Serial,Dt);
-        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt);
     }
 };
 
 FGrapple::FGrapple() = default;
-FGrapple::~FGrapple() = default;
+FGrapple::~FGrapple() { Clear(); }
 
 bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Material)
 {
     if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material)) return false;
     auto* Root = F.Pawn->GetRootComponent();
     if (!IsValid(Root) || !Root->IsRegistered()) return false;
-    auto D = MakeUnique<FDevice>();
+    auto D = MakeShared<FDevice>();
     D->Owner = F.Pawn;
     D->ResolveHit = Resolve;
     D->Player = F.Player;
@@ -248,8 +287,8 @@ bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Mate
 void FGrapple::Tick(const FFrame& F, double Seconds)
 {
     if (!Device) return;
-    if (!Device->Owns(F) || !FMath::IsFinite(Seconds) || Seconds<0. ||
-        !Device->Update(F,Seconds)) Clear();
+    if (!Device->Owns(F) || !FMath::IsFinite(Seconds) || Seconds<0.) { Clear(); return; }
+    if (!Device->Shot.InUse() && !Device->Update(F,Seconds)) Clear();
 }
 void FGrapple::Raise(bool Up) { if (Device) Device->Shot.Raise(Up); }
 bool FGrapple::Trigger(bool Down) { return Device && Device->Shot.Trigger(Down); }
@@ -260,7 +299,11 @@ bool FGrapple::Stow()
     Clear();
     return true;
 }
-void FGrapple::Clear() { Device.Reset(); }
+void FGrapple::Clear()
+{
+    if (Device && Device->Shot.InUse()) Device->Shot.Release(ECue::Lost);
+    Device.Reset();
+}
 bool FGrapple::Equipped() const { return !!Device; }
 bool FGrapple::Raised() const { return Device && Device->Shot.Up; }
 bool FGrapple::Loaded() const { return Device && Device->Shot.Loaded(); }
@@ -277,4 +320,50 @@ bool FGrapple::GripTargets(FVector& Left, FVector& Right) const
     Right = Device->Pose.TransformPosition(FFieldThrower::RightGrip);
     return true;
 }
+
+bool FGrapple::InspectSeat(Line::State& Out, FHitResult& First, FSupport& Seat) const
+{
+    Out = {};
+    First = FHitResult();
+    Seat = {};
+    FSupport Current;
+    if (!IsInGameThread() || !Device || !Device->ReadSeat(Current)) return false;
+    Out = Device->Shot.Read();
+    First = Device->First;
+    Seat = Current;
+    return true;
+}
+
+bool FGrapple::ClaimLine(const Line::Stamp& Expected, FLineUse Begin)
+{
+    if (!IsInGameThread() || !Device) return false;
+    const auto Held = Device;
+    FSupport Current;
+    if (Held->Shot.InUse() || Held->Shot.Claimed() || Held->Shot.Read().Current.Tag!=Expected ||
+        !Held->ReadSeat(Current)) return false;
+    const FVector Tip = Unreal(Held->Shot.Read().Current.A.WorldCm);
+    const FVector Offset = Tip-Held->Owner->GetActorLocation();
+    if (Offset.ContainsNaN() || Offset.SizeSquared()>150.*150. ||
+        !Held->Shot.ClaimLine(Expected,Begin)) return false;
+    Held->MountOffset = Offset;
+    Held->Mounted = true;
+    Held->Pose.SetLocation(Tip);
+    return true;
+}
+
+bool FGrapple::WithLine(const Line::Stamp& Expected, FLineUse Use)
+{
+    if (!IsInGameThread() || !Device) return false;
+    // Deferred overlaps can clear the host from within the movement call.
+    // Keep only this device alive until the borrow ends. Never reacquire it.
+    const auto Held = Device;
+    if (!Held->Shot.Claimed() || Held->Shot.InUse() || Held->Shot.Read().Current.Tag!=Expected) return false;
+    if (!Held->LocalSeat()) { Held->Shot.Release(ECue::Lost); return false; }
+    const bool Kept = Held->Shot.WithLine(Expected,Use);
+    if (Held->Shot.Mode!=EStage::Ready)
+        Held->Pose.SetLocation(Unreal(Held->Shot.Read().Current.A.WorldCm));
+    return Kept;
+}
+
+bool FGrapple::Claimed() const { return Device && Device->Shot.Claimed(); }
 }

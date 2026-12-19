@@ -37,11 +37,33 @@ public:
         return Cord ? Cord->Read() : Empty;
     }
 
+    bool Claimed() const { return Driven && Read().Mode==Line::Phase::Latched; }
+    bool InUse() const { return Borrowed; }
+
+    template<class Operation>
+    bool ClaimLine(Line::Stamp Expected, Operation&& Begin)
+    {
+        return Visit(Expected,true,Begin);
+    }
+
+    template<class Operation>
+    bool WithLine(Line::Stamp Expected, Operation&& Use)
+    {
+        return Visit(Expected,false,Use);
+    }
+
     void Release(ECue Why = ECue::Released)
     {
         Pending = false;
         if (!Loaded()) return;
-        if (!Cord->Release(Read().Current.Tag).Ok) { Finish(ECue::Lost); return; }
+        Driven = false;
+        // Transfer may have already released this exact line. Preserve its
+        // last accepted sample for recall instead of releasing it twice.
+        if (Read().Mode!=Line::Phase::Released && !Cord->Release(Read().Current.Tag).Ok)
+        {
+            if (!Borrowed) Finish(ECue::Lost);
+            return;
+        }
         Mode = EStage::Recall;
         Age = 0.;
         Notify(Why);
@@ -49,6 +71,7 @@ public:
 
     void Reset()
     {
+        if (Borrowed) { Release(ECue::Lost); return; }
         if (Cord) Finish(ECue::Lost);
         Pending = Held = Up = false;
     }
@@ -100,6 +123,9 @@ public:
     template<class World>
     void Advance(World& W, Point Muzzle, double Seconds)
     {
+        // Movement alone owns the line clock from successful Begin until
+        // release. This includes ticks between two movement substeps.
+        if (Driven || Borrowed) return;
         if (!Cord) { Head = Muzzle; return; }
         if (!Line::Detail::WorldPoint(Muzzle) || !Finite(Seconds) || Seconds < 0.)
         {
@@ -160,6 +186,38 @@ public:
 private:
     std::optional<Line::Line> Cord;
     Point Acceleration{}, Velocity{};
+    bool Driven = false, Borrowed = false;
+
+    template<class Operation>
+    bool Visit(Line::Stamp Expected, bool Starting, Operation& Use)
+    {
+        if (Borrowed || Driven==Starting || Mode!=EStage::Seated ||
+            Read().Mode!=Line::Phase::Latched || Expected!=Read().Current.Tag) return false;
+        const auto Before = Read().Current;
+        Borrowed = true;
+        const bool Keep = Use(*Cord);
+        Borrowed = false;
+
+        // No callback may replace the seated head or reuse a different shot.
+        const auto& Now = Read().Current;
+        if ((Read().Mode!=Line::Phase::Latched && Read().Mode!=Line::Phase::Released) ||
+            Now.Tag.Identity!=Before.Tag.Identity || Now.Tag.Route!=Before.Tag.Route ||
+            !Line::Detail::SameMount(Now.A,Before.A) || Now.B!=Before.B)
+        {
+            Finish(ECue::Lost);
+            return false;
+        }
+        if (Read().Mode==Line::Phase::Released)
+        {
+            Release();
+            return false;
+        }
+        // A refused Begin leaves the light catch alone. Failed movement
+        // after a successful Begin can never fall back to unpowered Idle.
+        if (Starting && Now==Before) Driven = Keep;
+        else if (Starting || !Keep) Release(ECue::Lost);
+        return Driven;
+    }
 
     static bool Finite(double V) { return Ingenuity::Flex::ContactDetail::FiniteCm(V); }
     static bool Unit(Point V) { return Finite(V.Dot(V)) && std::abs(V.Dot(V)-1.) < .001; }
@@ -167,6 +225,7 @@ private:
 
     void Finish(ECue Why)
     {
+        Driven = false;
         Cord->Destroy(Read().Current.Tag.Identity);
         Cord.reset();
         Mode = EStage::Ready;
