@@ -6,6 +6,8 @@
 #include "Wildlife/WildAwareness.h"
 #include "Wildlife/WildHerd.h"
 #include "Wildlife/WildBark.h"
+#include "Wildlife/WildWarren.h"
+#include <iomanip>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -21,6 +23,57 @@ using Stand=Grove::Woods::Canopy;
 static void Require(bool ok,const char* why)
 {
     if (!ok) throw std::runtime_error(why);
+}
+
+
+namespace Shelter=Wilds::Warren;
+using Opening=Shelter::Mouth;
+using Stage=Shelter::Step;
+using Point=Shelter::XY;
+
+static void Retreat(const Opening& p)
+{
+    const Point out{p.OutX,p.OutY};
+    Point at=out.Scale(Shelter::Reach);
+    const std::array<Point,1> runner{out.Scale(3.)};
+    const std::array<Point,2> both{runner[0],out.Scale(-1.7)};
+    const std::array<Point,0> empty{};
+    auto stage=Stage::Free;
+    Require(Shelter::Route(stage,at,out,false,runner,0.,0.).Action==Stage::Free,"no sight or sound");
+    for (int leg=0;leg<2;++leg)
+    {
+        Require(Shelter::Route(stage,at,out,true,both,0.,0.).Action==Stage::Free,"person in escape lane");
+        const auto route=Shelter::Route(stage,at,out,true,runner,0.,0.);
+        Require(route.Action==(leg==0?Stage::Approach:Stage::Enter),"entry order");
+        Require(route.Delta.Size2()<=1.65*1.65+.0001 && Hare::Away(runner,route.Delta),"bad approach");
+        at=Herd::Add(at,route.Delta);
+        stage=route.Action;
+    }
+    Require(std::abs(at.Dot(out)+Shelter::Pocket)<1.e-7,"missed chamber");
+    const auto quiet=Shelter::Rest(p.Key,7);
+    Require(quiet>=3.5 && quiet<=6.5,"quiet period");
+    Require(Shelter::Route(stage,at,out,false,runner,30.,quiet).Action==Stage::Wait,"occupied exit");
+    Require(Shelter::Route(Stage::Wait,at,out,false,empty,quiet-.1,quiet).Action==Stage::Wait,"early exit");
+    const auto back=Shelter::Route(Stage::Wait,at,out,false,empty,quiet+.1,quiet);
+    Require(back.Action==Stage::Leave && std::abs(Herd::Add(at,back.Delta).Dot(out)-.55)<1.e-7,"exit");
+    const auto midway=Herd::Add(at,back.Delta.Scale(.5));
+    Shelter::Resident revoked{p,Stage::Leave,quiet,30.};
+    Shelter::Revoke(revoked);
+    Require(revoked.Home.Id==p.Id && revoked.Phase==Stage::Free &&
+        revoked.RetryAt==0. && revoked.QuietUntil==0. &&
+        Shelter::Route(revoked.Phase,midway,out,false,empty,31.,0.).Action==Stage::Free &&
+        Shelter::Route(revoked.Phase,out.Scale(3.),out,true,runner,32.,0.).Action==Stage::Approach,"revoked exit");
+    const auto interrupted=Shelter::Route(Stage::Leave,midway,out,true,runner,30.,quiet);
+    Require(interrupted.Action==Stage::Enter && Hare::Away(runner,interrupted.Delta) &&
+        Herd::Delta(at,Herd::Add(midway,interrupted.Delta)).Size2()<1.e-8,"exit interrupted");
+    Require(Shelter::Route(Stage::Leave,midway,out,true,both,30.,quiet).Action==Stage::Retry,"exit flanked");
+    Require(Shelter::Route(Stage::Retry,midway,out,true,runner,31.,quiet).Action==Stage::Enter,"retry");
+    const double duck=Shelter::Duck(.35,.43,1.,true,true);
+    Require(duck>0. && duck<1. && Shelter::Duck(0.,.12,duck,true,false)==duck &&
+        Shelter::Duck(.12,.12,duck,true,false)==1.,"interrupted crouch");
+    Require(Shelter::Route(Stage::Free,out.Scale(7.),out,true,runner,0.,0.).Action==Stage::Free,"far chase");
+    const auto beside=Herd::Add(out.Scale(2.),Point{-out.Y*2.,out.X*2.});
+    Require(Shelter::Route(Stage::Free,beside,out,true,runner,0.,0.).Action==Stage::Free,"unsafe side approach");
 }
 
 static std::vector<Stem> ReadTrees(const std::string& file,int expected)
@@ -297,6 +350,7 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
     const auto world=Land::ForestFor({entry.Seed,512.,84.},entry.Digest);
     Require(Cove::Reference(&world,1) && world.Digest==entry.Digest,"wrong terrain");
     std::vector<Animal> first;
+    std::vector<std::uint64_t> original;
     for (int pass=0;pass<2;++pass)
     {
         Stand canopy;
@@ -307,7 +361,30 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
         Grove::Visit(version,7,world,canopy,no);
         Grove::Visit(version,8,world,Stand{},no);
         Route route{world,trees};
-        const auto n=Grove::Visit(version,8,world,canopy,[&](auto r,auto c){return route.Try(r,c);});
+        std::vector<std::uint64_t> ids;
+        const auto n=Grove::Visit(version,8,world,canopy,[&](auto r,auto c)
+        {
+            if (!route.Try(r,c)) return false;
+            if (r.Kind!=Rabbit) return true;
+            const auto out=Herd::Direction(c.Heading).Scale(-1.);
+            const double x=c.X-out.X*Shelter::Reach,y=c.Y-out.Y*Shelter::Reach;
+            const auto site=world.At(x,y);
+            Require(bool(site),"missing lip");
+            const auto m=Shelter::Offer(version,world.Digest,c.Tree.Id,c.Key,x,y,site->ElevationM,out.X,out.Y);
+            if (version!=2) {Require(!m.Id,"legacy allocation");return true;}
+            Require(m.Id && std::find(ids.begin(),ids.end(),m.Id)==ids.end(),"duplicate habitat");
+            Require(Shelter::Offer(1,world.Digest,c.Tree.Id,c.Key,x,y,m.Z,out.X,out.Y).Id==0,"v1");
+            Require(Shelter::Offer(2,world.Digest,c.Tree.Id,c.Key,x,y,m.Z,0.,0.).Id==0,"bad axis");
+            ids.push_back(m.Id);
+            Retreat(m);
+            if (!pass)
+                std::cout<<std::setprecision(16)<<"MOUTH,"<<name<<","<<m.Id<<","<<m.TreeId<<","<<m.Key
+                    <<","<<x<<","<<y<<","<<m.Z<<","<<out.X<<","<<out.Y<<std::endl;
+            return true;
+        });
+        if (version==2) Require(ids.size()>=8,"insufficient lanes");
+        if (pass) Require(ids==original,"different warrens on reload");
+        else original=ids;
         Require(n.Probes<=Grove::ProbeLimit,"probe cap");
         Require(route.Sites.size()>=40 && n.Families[0] && n.Families[2] &&
             n.Refuges[0]>=2 && n.Refuges[1]>=2 && n.Refuges[2]>=4 &&

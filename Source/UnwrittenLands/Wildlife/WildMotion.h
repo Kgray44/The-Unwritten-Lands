@@ -161,6 +161,18 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         const double Vigilance=FMath::Max3(Alert,A.Listen,Arc);
         A.Rest*=1.-Vigilance;
         A.Head=(1.-Vigilance)*Ramp(-.36,.46,FMath::Sin(T*2.2+Seed))*Active;
+        if (S.RabbitLeg.Num() && (S.RabbitLeg[0].bLow || S.RabbitLeg[0].InitialDuck>0.f))
+        {
+            // Remain a full-size, observable animal inside a physical
+            // arch. Fold the ears and duck instead of hiding the mesh.
+            const auto& Leg=S.RabbitLeg[0];
+            const double Duck=Leg.Crouch(T);
+            A.Head=Coast::Mix(A.Head,.68,Duck);
+            A.Rest=Coast::Mix(A.Rest,1.,Duck);
+            A.Look*=1.-Duck;
+            A.Listen*=1.-Duck;
+            if (Leg.bLow) A.Facing.Pitch-=11.*FMath::Sin(Tau*Step);
+        }
         break;
     }
     default: A.Valid=false; break;

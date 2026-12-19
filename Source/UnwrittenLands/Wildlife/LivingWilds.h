@@ -4,9 +4,15 @@
 #include "GameFramework/Actor.h"
 #include "Engine/DataAsset.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "WildWarren.h"
 #include "LivingWilds.generated.h"
 
 class AIsland;
+class ALivingWilds;
+// The physical owner binds once the exact entrance and floor are ready.
+// A missing or stale admission cannot replace ordinary animal behavior.
+DECLARE_DELEGATE_RetVal_TwoParams(bool,FWildCoverQuery,const AIsland&,const Wilds::Warren::Mouth&);
+
 class UProceduralMeshComponent;
 class USoundBase;
 class UAudioComponent;
@@ -67,11 +73,14 @@ class UWildlifeWorld : public UWorldSubsystem
 {
     GENERATED_BODY()
 public:
+    bool ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const;
+    FWildCoverQuery WarrenCover;
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     TConstArrayView<FWildSubject> Subjects() const;
     bool Observe(FVector Eye,FVector Direction,FWildSubject& Out) const;
 private:
     friend class ALivingWilds;
+    TWeakObjectPtr<ALivingWilds> Host;
     TWeakObjectPtr<AIsland> Source;
     TArray<FWildSubject> Presented;
 };
@@ -88,6 +97,13 @@ struct FWildBound
     UPROPERTY() float InitialLift=0.f;
     UPROPERTY() float StartYaw=0.f;
     UPROPERTY() bool bFeeding=false;
+    UPROPERTY() bool bLow=false;
+    UPROPERTY() bool bLeaving=false;
+    UPROPERTY() float InitialDuck=0.f;
+    double Crouch(double Time) const
+    {
+        return Wilds::Warren::Duck(Time-Start,Duration,InitialDuck,bLow,bLeaving);
+    }
 };
 
 // Server-clock, in the surveyed reach frame. Per-member transient
@@ -170,6 +186,7 @@ struct FWildSite
     uint32 HerdDecision=0;
     UPROPERTY() TArray<FWildDart> TroutLeg;
     // Host-only browsing context. Origin remains the immutable habitat.
+    Wilds::Warren::Resident Den;
     FVector FeedingCenter=FVector::ZeroVector;
     double FeedAt=-1.;
     uint32 BrowseAttempt=0;
@@ -207,6 +224,7 @@ class ALivingWilds : public AActor
     GENERATED_BODY()
 public:
     ALivingWilds();
+    bool ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const;
     bool ReadRegions(TArray<FWildRegion>& Out) const;
 #if WITH_EDITOR
     // Private unattended review only. Shipping observations use the local view.

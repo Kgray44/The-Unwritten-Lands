@@ -464,10 +464,35 @@ void ALivingWilds::Survey(double Now)
             const FVector Cover=P+Aim*(100.*Understory::RefugeM);
             if (!RefugeFit(*GetWorld(),*Island,P,Cover,Now)) return false;
             Add(Rabbit,P,Aim,C->Shelter);
-            Census.Sites.Last().Key=Choice.Key;
+            auto& Resident=Census.Sites.Last();
+            Resident.Key=Choice.Key;
+            if (SurveyForestVersion==2)
+            {
+                // The lane already passed the same full-width contact
+                // check as a live hop. Offer its ground lip, never a cut.
+                const auto Opening=P+Aim*(100.*Warren::Reach);
+                const auto Lip=Water(Opening);
+                if (Lip.World==Census.World && Lip.Body==EBody::Dry)
+                {
+                    const auto Ground=Local(FVector(Opening.X,Opening.Y,100.*Lip.BedM));
+                    const auto Outward=Map.InverseTransformVectorNoScale(-Aim).GetSafeNormal2D();
+                    Resident.Den.Home=Warren::Offer(SurveyForestVersion,Census.Terrain,Stem.Id,
+                        Choice.Key,Ground.X,Ground.Y,Ground.Z,Outward.X,Outward.Y);
+                }
+            }
             return true;
         };
         const auto Extra=Understory::Visit(SurveyForestVersion,R.Version,*Valley,*Canopy,Accept);
+        if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+        {
+            for (const auto& S:Census.Sites)
+            {
+                const auto& M=S.Den.Home;
+                if (M.Id)
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_MOUTH id=%llu tree=%llu key=%u lip=%.4f,%.4f,%.4f out=%.6f,%.6f"),
+                        uint64(M.Id),uint64(M.TreeId),M.Key,M.X,M.Y,M.Z,M.OutX,M.OutY);
+            }
+        }
         UE_LOG(LogTemp,Display,TEXT("WILDS_UNDERSTORY digest=%08x parents=%d families=%d/%d/%d refuges=%d/%d/%d climbers=%d/%d/%d probes=%d cost_ms=%.3f"),
             Census.Terrain,int(Canopy->Count()),Extra.Families[0],Extra.Families[1],Extra.Families[2],
             Extra.Refuges[0],Extra.Refuges[1],Extra.Refuges[2],Extra.Climbers[0],Extra.Climbers[1],

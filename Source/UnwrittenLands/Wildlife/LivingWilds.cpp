@@ -30,7 +30,25 @@ void UWildlifeWorld::OnWorldBeginPlay(UWorld& InWorld)
         Net!=NM_Client,Net==NM_Standalone || Net==NM_ListenServer,
         !WITH_EDITOR && UE_BUILD_DEVELOPMENT,Isolated,
         FParse::Param(Args,TEXT("LivingWilds")),FParse::Param(Args,TEXT("NoLivingWilds")))) return;
-    InWorld.SpawnActor<ALivingWilds>();
+    Host=InWorld.SpawnActor<ALivingWilds>();
+}
+
+bool UWildlifeWorld::ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const
+{
+    Out.Reset();
+    return Host.IsValid() && Host->ReadWarrens(Land,Out);
+}
+
+bool ALivingWilds::ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const
+{
+    Out.Reset();
+    if (!HasAuthority() || Island.Get()!=&Land || !Land.Ready || !bUnderstory ||
+        SurveyForestVersion!=2 || Land.Recipe.ForestVersion!=2 || !Census.World.IsValid() ||
+        Land.WorldId!=Census.World || Land.Digest!=Census.Terrain || Land.Recipe.Version!=Census.Recipe ||
+        Land.AuthoredRevision!=Census.Revision || !Land.ReadyCanopy() || !Wilds::AdmitsHabitat(Land)) return false;
+    for (const auto& S:Census.Sites)
+        if (S.Kind==Wilds::Rabbit && S.Den.Home.Id) Out.Add(S.Den.Home);
+    return true;
 }
 
 TConstArrayView<FWildSubject> UWildlifeWorld::Subjects() const
@@ -318,6 +336,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
         {
             if (Island->Recipe.Version==8 && PendingCove==Island->WorldId && Now<NextSense) return;
             Release();
+            if (auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>()) View->WarrenCover.Unbind();
             Visitors.Reset();
             Survey(Now);
             if (!Census.World.IsValid())
