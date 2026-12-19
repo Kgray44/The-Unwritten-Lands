@@ -73,19 +73,26 @@ public:
     template<class Advance>
     Outcome Interval(double Seconds,Advance&& Next)
     {
-        if (!Open || !L::Steps(Seconds)) return Outcome::Invalid;
-        for (int Pass=0;Pass<48 && Seconds>=1.e-6;++Pass)
+        const int Count=L::Steps(Seconds);
+        if (!Open || !Count) return Outcome::Invalid;
+        // Split only the slot containing contact. Redistributing its tail
+        // over the whole render frame changes acceleration with frame rate.
+        const double Slot=Seconds/Count;
+        int Pass=0;
+        for (int Index=0;Index<Count;++Index)
         {
-            const int Count=L::Steps(Seconds);
-            if (!Count) return Outcome::Invalid;
-            const double H=Seconds/Count;
-            Used=0.;
-            const Outcome Result=Next(H);
-            if (Result!=Outcome::Accepted) return Result;
-            if (!(Used>0. && Used<=H+1.e-10)) return Outcome::Invalid;
-            Seconds-=Used;
+            double Left=Slot;
+            while (Left>=1.e-6)
+            {
+                if (++Pass>48) return Outcome::Invalid;
+                Used=0.;
+                const Outcome Result=Next(Left);
+                if (Result!=Outcome::Accepted) return Result;
+                if (!(Used>0. && Used<=Left+1.e-10)) return Outcome::Invalid;
+                Left-=Used;
+            }
         }
-        return Seconds<1.e-6 ? Outcome::Accepted : Outcome::Invalid;
+        return Outcome::Accepted;
     }
     const L::Ledger& Read() const { return Motor.Read(); }
 

@@ -110,6 +110,7 @@ int main()
     assert(!Owner.Release(Cable) && Player.Joules==Debit && Player.Applied==420);
     // A real shot has additional paid length. Substeps must include
     // the fraction after take-up and must not spend any power against air.
+    double ReferenceHeight=0.,ReferenceWork=0.;
     for (bool Fitted : {false,true})
     for (double Hz : {24.,30.,60.,120.})
     {
@@ -155,6 +156,9 @@ int main()
         for (int I=0;I<int(Hz);++I) assert(Pull.Interval(1./Hz,Advance)==Outcome::Accepted);
         assert(std::abs(W.Location.Z-Above)<1.e-5);
         assert(std::abs(5000.-W.Joules-Pull.Read().InputJ)<1.e-7);
+        if (Hz==24.) {ReferenceHeight=Above; ReferenceWork=Pull.Read().InputJ;}
+        assert(std::abs(Above-ReferenceHeight)<1.e-5);
+        assert(std::abs(Pull.Read().InputJ-ReferenceWork)<1.e-5);
         std::printf("ground %.0f Hz lift %.6f cm debit %.6f J\n",Hz,Above,Pull.Read().InputJ);
         assert(Pull.Release(Slack));
     }
