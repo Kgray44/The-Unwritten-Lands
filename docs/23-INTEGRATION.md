@@ -1,5 +1,13 @@
 # Genesis integration register
 
+## First refit · Core admission, 19 December 2026
+
+[PR 87](https://github.com/Kgray44/The-Unwritten-Lands/pull/87) updates direction. The shared game base for T00, T01 and T01R is `cc4f9f3df175af08606abeb599ed185e3623a334`. Existing writers and the primary lease below continue unchanged. Reviewed all three files of [the bench](https://github.com/Kgray44/The-Unwritten-Lands/tree/eae357f25f53314858bb266b58c5290d68f07a70/Tests/Tether) over `b8f84e94`. Keep the existing Spur and newer Strand, take only Transmission and the adapted single Engineering assembly. The bench reports 40 checks in each configuration. Its paired definition keys and caller-supplied rest flags cannot authorize inventory edits.
+
+- Ingenuity owns Engineering/ReelAssembly.h, Transmission.h, drive mechanics and Tests/Ingenuity. Tether owns device and physical table in the existing leaves. Wayfinder II owns UI/WayfinderII/Workshop.cpp, ReelRefit and corresponding UI tests. Core owns Equipment/ReelHost, the controller, Waymark, body acceptance, testing and release.
+- Start with a fitted tool. In solo Windward, open the idle Workshop and test the same marked load before changing parts, after exchanging two gears together, then after restoring them. Test the drum and cord separately. Return to the field and reload the same tool. Compare identities, revision, energy, reach, diameter and accepted travel. The small 40 N reference is separate from player tuning.
+- Native refit, owner play, peer reconciliation and powered traversal **NOT RUN**. Keep the independent catch and recall route. T10 expands this system.
+
 ## Project Tether · 142 candidate
 
 Core integrated Tether body fit 963869ae and diagnostics 978e493b with both grip targets and the existing camera. Ingenuity Drive 61e0daa9 and Tether hand controls through b40703d5 are separate from live T01. Core keeps the 25 N shot-only resolver. Tether.cmd opts into the preview via the existing launcher and player lease when both verified records advertise it. Play.cmd stays unchanged. Hook142B and the repeat without screenshots passed. See [evidence and remaining issues](STATUS.md). Next qualify the shoulder view and obstructions, then a separately rated low ledge with accepted body travel and safe release.

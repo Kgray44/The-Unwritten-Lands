@@ -2,7 +2,7 @@
 
 [Charter](62-TETHER.md) · [Shared mechanics](63-TETHER-ROPE.md) · [Handling](64-TETHER-GAMEPLAY.md) · [Integration](65-TETHER-INTEGRATION.md) · [Performance](26-PERFORMANCE-QUALIFICATION.md)
 
-**Test plan, 19 December 2026.** All Tether cases start as **NOT RUN**. Record actual results in existing returns and the Core delivery log. Preserve PASS, FAIL, NOT RUN and OWNER ACCEPTED LIMITATION by case and mode. A design decision, branch, clip or compiler result alone cannot pass gameplay.
+**Test plan, 19 December 2026.** All native Tether cases start as **NOT RUN**. The [isolated T00 bench](https://github.com/Kgray44/The-Unwritten-Lands/tree/eae357f25f53314858bb266b58c5290d68f07a70/Tests/Tether) passed 40 checks under MSVC 14.44 in both optimized and runtime-checked builds on 19 December. It establishes a candidate calculation and edit path only. Record actual results in existing returns and the Core delivery log. Preserve PASS, FAIL, NOT RUN and OWNER ACCEPTED LIMITATION by case and mode. A design decision, branch, clip or compiler result alone cannot pass gameplay.
 
 ## First ten minutes
 
@@ -19,7 +19,9 @@ Use an ordinary solo journey from the current launcher or record the actual edit
 
 | Case | Positive control | Failure or comparison |
 | --- | --- | --- |
+| T00 | [Refit bench](63-TETHER-ROPE.md#first-refit) on the same device. Change one assembly at a time, restore stock and reproduce the stall. | Invalid mesh, duplicate ID, stale version, loaded edit, insufficient energy, weak brake, cord overload, spool overflow, exact stall and adjacent loads. |
 | T01 | Normal shot follows real muzzle to validated support. Shared span feeds and retracts. | Miss, obstructed muzzle, fast moving blocker, repeated input, stale acceptance, range limit, cancel in flight and missing support. |
+| T01R | On the ordinary work surface, change matched gears, drum and rope, retry a marked load, leave, use the same field tool and reload. Verify installed geometry, drive costs, inventory conservation and two observers. | Cancel, incompatible swap, stale peer edit, missing part, old save, interrupted transfer, stow, disconnect and retry. No duplication, lost item or energy refill. |
 | T02 | Tension lifts a representative explorer. Brake holds, payout descends and a cleared lip accepts a landing. | Insufficient drive, overload, stalled pull, low ceiling, step hitch, release while winding and menu focus loss. |
 | T03 | Time a free swing at two lengths. Release near the bottom and later on the arc. Compare velocity before and after. | Walking inward gives slack. A brake does not freeze lateral motion. No unexplained speed gain over repeated passive cycles. |
 | T04 | Same line pulls a free load. An offset hit rotates it. With both endpoints free, both respond. | Swap mass, anchor and friction independently. Block the load, reverse the offset and check torque sign and duplicate impulses. |

@@ -72,7 +72,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 ## 2026-12-19 · Project Tether
 
-[First crossing and T01–T10](62-TETHER.md) add a handheld grapple in parallel with the existing work. Prove ordinary catch and recall, then a low ledge, brake and descent. Extend to swinging, loads, obstacle routing, refined handling, consensual rescue, boats and modular rigging. Each step uses the [shared Ingenuity line](63-TETHER-ROPE.md) and [separate qualification](66-TETHER-QUALIFICATION.md). Do not gate the crossing on canoe or workshop completion.
+[First crossing and T00–T10](62-TETHER.md) add a handheld grapple in parallel with the existing work. Start [T00 and T01R](63-TETHER-ROPE.md#first-refit) immediately with the stock tool, physical gear, drum and rope changes, and a same-load retry. In parallel prove ordinary catch and recall, then a low ledge, brake and descent. Extend to swinging, loads, obstacle routing, refined handling, consensual rescue, boats and modular rigging. Each step uses the [shared Ingenuity line](63-TETHER-ROPE.md) and [separate qualification](66-TETHER-QUALIFICATION.md). Do not gate the crossing on canoe or workshop completion.
 
 ## 2026-12-18 · Productive execution and engineering expansion
 
