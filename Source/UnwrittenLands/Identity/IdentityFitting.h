@@ -44,6 +44,7 @@ public:
     void EndPlay(const EEndPlayReason::Type Reason) override;
     void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
     bool Preview(const Identity::FLook& Look,const Identity::FCreatorClaim* Claim=nullptr);
+    bool HasPortraitForms() const;
     bool HasPackChoice() const { return bPackReady; }
 #if WITH_EDITOR
     TWeakPtr<struct FIdentityInspection> ReviewView;
@@ -102,6 +103,17 @@ private:
     uint8 HatStyle=0;
     int LastWet=-1;
     bool bReadable=false;
+    void ReleaseIdlePortraits();
+    void FinishPortraitForms();
+    uint32 PendingPortrait=0;
+    FGuid PendingCoast;
+    TWeakObjectPtr<AHorizonController> PendingOwner;
+    bool bPortraitRequest=false;
+    bool bPortraitFinished=false;
+    void StreamPortraitForms();
+    TSharedPtr<struct FStreamableHandle> PortraitLoad;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMesh>> PortraitForms;
     bool bAuthoredPack=false;
     bool bPackReady=false;
     bool bPrepared=false;

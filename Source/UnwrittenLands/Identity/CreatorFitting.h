@@ -51,11 +51,13 @@ struct FCreatorState
     FLinearColor BootDye=FLinearColor::White;
     FLinearColor CapeDye=FLinearColor::White;
     bool bCanEquipPack=false;
+    bool bPortraitForms=false;
     bool bPreviewing=false;
 
     TOptional<FCreatorOption> Option(int Slot,int Item) const;
     static TOptional<FCreatorPreset> Preset(int Index);
-    bool CanFit(const FLook& Look) const { return Look.Pack()!=0 && (!Look.Id[TrailPack] || bCanEquipPack); }
+    bool CanFit(const FLook& Look) const { return Look.Pack()!=0 && (!Look.Id[TrailPack] || bCanEquipPack) &&
+        (bPortraitForms || (Look.Id[Face]<3 && Look.Id[Cut]<3)); }
 };
 
 // One stable instance per local modal on the game thread. Wayfinder owns entry,

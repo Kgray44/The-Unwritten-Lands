@@ -39,6 +39,7 @@ TOptional<FCreatorOption> FCreatorState::Option(int Slot,int Item) const
 {
     if (!Creator::ValidOption(Slot,Item)) return {};
     const ESlot Key=static_cast<ESlot>(Slot);
+    if (!bPortraitForms && (Key==Face || Key==Cut) && Item>=3) return {};
     const auto& Value=Options(Key)[Item];
     FCreatorOption Entry{Key,Item,Value.Label,{},Creator::Removes(Key,Item),
         Key!=TrailPack || !Item || bCanEquipPack};
@@ -102,6 +103,7 @@ ECreatorResult FCreatorFitting::Begin(AHorizonController* Owner)
     World=Coast->WorldId;
     Target=Fit;
     Fit->ActiveCreator=&Draft;
+    Fit->StreamPortraitForms();
     // Warm the optional mesh only for this fitting. Gear still chooses its
     // authored override, validates the mount and owns the actual attachment.
     const auto* Gear=Owner->GetPawn()->FindComponentByClass<UExplorerGear>();
@@ -110,7 +112,8 @@ ECreatorResult FCreatorFitting::Begin(AHorizonController* Owner)
         PackPreparation=UAssetManager::GetStreamableManager().RequestAsyncLoad(
             FSoftObjectPath(TEXT("/Game/UnwrittenLands/Characters/SM_TrailPack.SM_TrailPack")));
     }
-    const auto Started=Draft.Begin(*Fit);
+    const auto& Saved=Fit->Profile().Active;
+    const auto Started=Draft.Begin(*Fit,Fit->HasPortraitForms() || (Saved.Id[Face]<3 && Saved.Id[Cut]<3));
     if (Started!=ECreatorResult::Ok) Release();
     return Started;
 }
@@ -141,7 +144,8 @@ ECreatorResult FCreatorFitting::Read(FCreatorState& Out)
     Out.Status=Target->FitStatus();
     Out.bDirty=!Draft.Same(Target->Profile(),Book);
     Out.bCanEquipPack=Target->HasPackChoice();
-    Out.UndoStatus=Draft.UndoStatus(Out.bCanEquipPack);
+    Out.bPortraitForms=Target->HasPortraitForms();
+    Out.UndoStatus=Draft.UndoStatus(Out.bCanEquipPack,Out.bPortraitForms);
     Out.BootDye=Target->BootDye;
     Out.CapeDye=Target->CapeDye;
     Out.bPreviewing=Draft.HasPreview();
@@ -166,6 +170,12 @@ ECreatorResult FCreatorFitting::Shuffle()
     if (Result!=ECreatorResult::Ok) return Result;
     auto Next=Draft.Read();
     Next.Active.Shuffle();
+    if (!Target->HasPortraitForms())
+    {
+        Next.Active.Id[Face]%=3;
+        Next.Active.Id[Cut]%=3;
+        if (Next.Active==Draft.Read().Active) Next.Active.Step(Eyes,1);
+    }
     return Draft.Change(*Target.Get(),Next);
 }
 
@@ -245,7 +255,11 @@ ECreatorResult FCreatorFitting::Apply()
 
 void FCreatorFitting::Release()
 {
-    if (Target.IsValid() && Target->ActiveCreator==&Draft) Target->ActiveCreator=nullptr;
+    if (Target.IsValid() && Target->ActiveCreator==&Draft)
+    {
+        Target->ActiveCreator=nullptr;
+        Target->ReleaseIdlePortraits();
+    }
     PackPreparation.Reset();
     Target.Reset();
     Island.Reset();

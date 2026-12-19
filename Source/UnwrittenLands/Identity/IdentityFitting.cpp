@@ -3,6 +3,9 @@
 #include "Components/PointLightComponent.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
+#include "PortraitForms.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeExit.h"
 #include "../UI/WayfinderHUD.h"
@@ -81,6 +84,11 @@ void UIdentityFitting::BeginPlay()
 void UIdentityFitting::EndPlay(const EEndPlayReason::Type Reason)
 {
     ActiveCreator=nullptr;
+    PendingPortrait=0;
+    if (PortraitLoad) PortraitLoad->CancelHandle();
+    bPortraitRequest=bPortraitFinished=false;
+    PortraitLoad.Reset();
+    PortraitForms.Reset();
     GetWorld()->GetTimerManager().ClearTimer(Retry);
     if (auto* Walker=Cast<APawn>(GetOwner()))
         Walker->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UIdentityFitting::ControllerChanged);
@@ -92,6 +100,8 @@ void UIdentityFitting::ControllerChanged(APawn*,AController*,AController*)
 {
     ActiveCreator=nullptr;
     if (bEditing) Revert();
+    PendingPortrait=0;
+    ReleaseIdlePortraits();
     LastAccepted=0;
     LastChange=-1.;
     Guest={};
@@ -106,6 +116,71 @@ bool UIdentityFitting::Ready() const
 {
     return bPrepared && Dress.IsValid() && Attire.IsValid() && IsValid(Dress->Portrait) &&
         IsValid(Dress->Tunic) && IsValid(Dress->Boots) && IsValid(Dress->Cloak);
+}
+
+bool UIdentityFitting::HasPortraitForms() const
+{
+    return PortraitForms.Num()==6 && Ready() && Dress->PortraitAsset==PortraitForms[0];
+}
+
+void UIdentityFitting::StreamPortraitForms()
+{
+    if (bPortraitRequest || !Ready() || !UAssetManager::IsInitialized()) return;
+    bPortraitRequest=true;
+    if (!IsValid(Dress->PortraitAsset) || Dress->PortraitAsset->GetPathName()!=Identity::Portrait::Source(0) ||
+        Dress->Portrait->GetStaticMesh()!=Dress->PortraitAsset || !IsValid(Dress->PortraitFinish) ||
+        Dress->PortraitFinish->GetPathName()!=TEXT("/Game/UnwrittenLands/Characters/Portrait/M_ChestnutFace.M_ChestnutFace")) return;
+    TArray<FSoftObjectPath> Paths;
+    for (int I=1; I<6; ++I)
+    {
+        const FSoftObjectPath MeshPath(Identity::Portrait::Source(I));
+        if (!FPackageName::DoesPackageExist(MeshPath.GetLongPackageName())) return;
+        Paths.Add(MeshPath);
+    }
+    PortraitLoad=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
+        FStreamableDelegate::CreateUObject(this,&UIdentityFitting::FinishPortraitForms));
+}
+
+void UIdentityFitting::FinishPortraitForms()
+{
+    if (!HasBegunPlay() || !bPortraitRequest) return;
+    bPortraitFinished=true;
+    if (Ready())
+    {
+        TArray<TObjectPtr<UStaticMesh>> Loaded;
+        Loaded.Add(Dress->PortraitAsset);
+        for (int I=1; I<6; ++I)
+        {
+            auto* Asset=Cast<UStaticMesh>(FSoftObjectPath(Identity::Portrait::Source(I)).ResolveObject());
+            if (!IsValid(Asset) || Asset->GetNumLODs()<2 || Asset->GetMaterial(0)!=Dress->PortraitFinish) break;
+            Loaded.Add(Asset);
+        }
+        if (Loaded.Num()==6) PortraitForms=MoveTemp(Loaded);
+    }
+    const uint32 Code=PendingPortrait;
+    PendingPortrait=0;
+    auto* Walker=Cast<APawn>(GetOwner());
+    if (Code && Walker && PendingOwner.IsValid() && Walker->GetController()==PendingOwner.Get())
+    {
+        // Repeat all owner, world, allowlist and rate checks after streaming.
+        if (!HasPortraitForms() || !Accept(PendingCoast,Code)) ClientDeclined(Code);
+    }
+    else if (HasPortraitForms() && !bEditing && Trim!=Identity::V1::Unselected) OnRep_Detail();
+    ReleaseIdlePortraits();
+}
+
+void UIdentityFitting::ReleaseIdlePortraits()
+{
+    if (bEditing || ActiveCreator || PendingPortrait || !bPortraitRequest) return;
+    // Guest Commit leaves the selected mesh in view until authority answers.
+    // Keep the original at hand so a rejection can undo that swap.
+    if (HasPortraitForms() && Dress->Portrait->GetStaticMesh()!=PortraitForms[0].Get()) return;
+    Identity::FLook Worn;
+    if (Identity::V1::ReadDetail(Trim,Worn.Id) && Identity::Portrait::Model(Worn)) return;
+    bPortraitRequest=bPortraitFinished=false;
+    if (PortraitLoad) PortraitLoad->CancelHandle();
+    PortraitLoad.Reset();
+    PortraitForms.Reset();
 }
 
 void UIdentityFitting::Prepare()
@@ -164,7 +239,11 @@ void UIdentityFitting::Prepare()
     if (bReadable && Original.IsEmpty() && bAuthoredPack && Trim==Identity::V1::Unselected)
         Local.Active.Id[Identity::TrailPack]=1;
     TActorIterator<AIsland> Island(GetWorld());
-    if (Island && bReadable && !Original.IsEmpty()) SubmitLook(Island->WorldId);
+    if (Island && bReadable && !Original.IsEmpty())
+    {
+        if (Identity::Portrait::Model(Local.Active)) StreamPortraitForms();
+        SubmitLook(Island->WorldId);
+    }
 }
 
 void UIdentityFitting::SubmitLook(const FGuid& WorldId)
@@ -177,7 +256,9 @@ void UIdentityFitting::SubmitLook(const FGuid& WorldId)
 Identity::FGuestFit::EState UIdentityFitting::FitStatus()
 {
     using EState=Identity::FGuestFit::EState;
-    if (!Guest.Code) return EState::Current;
+    if (PendingPortrait) return EState::Applying;
+    const bool Missing=Identity::Portrait::Model(Local.Active) && !HasPortraitForms();
+    if (!Guest.Code) return Missing ? EState::SavedOnly : EState::Current;
     if (!Ready()) return EState::Applying;
     const auto& Selection=Attire->Fitting();
     const auto& Actual=Selection.Look;
@@ -186,7 +267,8 @@ Identity::FGuestFit::EState UIdentityFitting::FitStatus()
         Trim==Identity::V1::Detail(Local.Active.Id) && Actual.SkinTone==Expected.SkinTone &&
         Actual.HairColor==Expected.HairColor && Actual.IrisColor==Expected.IrisColor &&
         Actual.TipLengthCm==Expected.TipLengthCm;
-    return Guest.Observe(FPlatformTime::Seconds(),Matching);
+    const EState State=Guest.Observe(FPlatformTime::Seconds(),Matching);
+    return Missing && State==EState::Current ? EState::SavedOnly : State;
 }
 
 UIdentityFitting* UIdentityFitting::ForMenu(AHorizonController* PC)
@@ -217,7 +299,7 @@ bool UIdentityFitting::FitPack(const Identity::FLook& Look)
 
 bool UIdentityFitting::Preview(const Identity::FLook& Look,const Identity::FCreatorClaim* Claim)
 {
-    if (Claim!=ActiveCreator) return false;
+    if (Claim!=ActiveCreator || !Look.Pack() || (Identity::Portrait::Model(Look) && !HasPortraitForms())) return false;
     if (!Ready() || !LocalOwner.IsValid() || LocalOwner->GetPawn()!=GetOwner() || !FitPack(Look)) return false;
     bEditing=true;
     Dress->SetAppearance(Look.Appearance(BaseLook));
@@ -238,7 +320,7 @@ void UIdentityFitting::Revert(const Identity::FCreatorClaim* Claim)
 
 bool UIdentityFitting::Commit(Identity::FProfile Next,const Identity::FCreatorClaim* Claim)
 {
-    if (Claim!=ActiveCreator) return false;
+    if (Claim!=ActiveCreator || !Next.Active.Pack() || (Identity::Portrait::Model(Next.Active) && !HasPortraitForms())) return false;
     if (!bReadable || !Ready() || !LocalOwner.IsValid() || LocalOwner->GetPawn()!=GetOwner() ||
         FitStatus()==Identity::FGuestFit::EState::Applying ||
         Next.Player!=Local.Player || !LocalOwner->LocalWalkState().bReady ||
@@ -257,7 +339,10 @@ bool UIdentityFitting::Commit(Identity::FProfile Next,const Identity::FCreatorCl
 
 void UIdentityFitting::ServerDress_Implementation(FGuid WorldId,uint32 Code)
 {
-    if (!Accept(WorldId,Code)) ClientDeclined(Code);
+    // A later submission supersedes the pending one. ControllerChanged
+    // also clears this ticket, including a transfer back to the same owner.
+    PendingPortrait=0;
+    if (!Accept(WorldId,Code) && !PendingPortrait) ClientDeclined(Code);
 }
 
 void UIdentityFitting::ClientDeclined_Implementation(uint32 Code)
@@ -282,6 +367,22 @@ bool UIdentityFitting::Accept(const FGuid& WorldId,uint32 Code)
     if (!Island || !Island->Ready || !WorldId.IsValid() || WorldId!=Island->WorldId || Island->IsShowcase()) return false;
     // An authority-side Blueprint may have applied another valid face
     // under the same layers. Attire owns comparison of the actual values.
+    if (Identity::Portrait::Model(Look))
+    {
+        // Before changing Attire, reject a missing or incompatible rig. On
+        // restore the same five packages may still be streaming locally.
+        StreamPortraitForms();
+        if (!HasPortraitForms())
+        {
+            if (PortraitLoad && !bPortraitFinished)
+            {
+                PendingOwner=PC;
+                PendingCoast=WorldId;
+                PendingPortrait=Code;
+            }
+            return false;
+        }
+    }
     const auto Requested=Look.Appearance(FExplorerAppearance{});
     if (LastAccepted==Code && State->Worn==Look.Layers() && State->Fitting().bCustom)
         return State->ChooseAppearance(PC,Requested);
@@ -306,14 +407,28 @@ void UIdentityFitting::OnRep_Detail()
     FLook Look;
     if (Trim==V1::Unselected) Look.Id[TrailPack]=bAuthoredPack;
     else if (!V1::ReadDetail(Trim,Look.Id)) return;
+    if (Identity::Portrait::Model(Look) && !HasPortraitForms()) StreamPortraitForms();
     FitPack(Look);
     Detail(Look);
+    ReleaseIdlePortraits();
 }
 
 void UIdentityFitting::Detail(const Identity::FLook& Look)
 {
     using namespace Identity;
     const uint8 Boot=Look.Id[Footwear], Cape=Look.Id[Mantle];
+    if (HasPortraitForms())
+    {
+        auto* Mesh=PortraitForms[Portrait::Model(Look)].Get();
+        if (Dress->Portrait->GetStaticMesh()!=Mesh)
+        {
+            // Keep the existing animated MID, eyelids, hair field, shadow,
+            // first-person visibility and every child attachment.
+            UMaterialInterface* Surface=Dress->Portrait->GetMaterial(0);
+            Dress->Portrait->SetStaticMesh(Mesh);
+            if (Dress->Portrait->GetMaterial(0)!=Surface) Dress->Portrait->SetMaterial(0,Surface);
+        }
+    }
     Dress->Portrait->SetRelativeScale3D(BaseScale*FVector(1.,Options(Face)[Look.Id[Face]].Fit,1.));
     if (auto* PortraitDye=Cast<UMaterialInstanceDynamic>(Dress->Portrait->GetMaterial(0)))
     {

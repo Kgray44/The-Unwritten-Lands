@@ -230,6 +230,23 @@ constexpr bool Inspection()
         !StepInspection<BearingCount>(Bearing,1) && Bearing==-1;
 }
 
+constexpr bool MissingSculpt()
+{
+    Target T;
+    Draft D{};
+    T.Active=&D;
+    T.State=Status::SavedOnly;
+    T.Local.Active.Id[Face]=4;
+    T.Local.Active.Id[Cut]=3;
+    const auto Original=T.Local;
+    if (D.Begin(T,false)!=R::Ok || D.HasPreview() || T.Previews || D.Read()!=Original) return false;
+    if (D.Preset(T,0)!=R::Ok || D.UndoStatus(true,false)!=R::Unavailable ||
+        D.UndoStatus(true,true)!=R::Ok) return false;
+    D.Discard(&T);
+    return T.Local==Original && !T.Submissions;
+}
+
+static_assert(MissingSculpt());
 static_assert(Inspection());
 static_assert(RejectInvalid());
 static_assert(AbortAndReopen());

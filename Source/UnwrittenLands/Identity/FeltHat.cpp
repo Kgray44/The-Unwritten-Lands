@@ -71,6 +71,16 @@ void CutFelt(UProceduralMeshComponent& Mesh,uint8 Style)
 
 }
 
+#if WITH_EDITOR
+namespace Identity::Cards
+{
+void BuildFelt(UProceduralMeshComponent& Mesh,uint8 Style)
+{
+    CutFelt(Mesh,Style);
+}
+}
+#endif
+
 void UIdentityFitting::Millinery(uint8 Style)
 {
     if (Style==HatStyle) return;

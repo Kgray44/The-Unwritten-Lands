@@ -102,16 +102,18 @@ public:
 
     constexpr bool IsOpen() const { return Open; }
     constexpr bool HasPreview() const { return Previewing; }
-    constexpr Result UndoStatus(bool PackAvailable) const
+    constexpr Result UndoStatus(bool PackAvailable,bool FormsAvailable=true) const
     {
         if (!Open) return Result::Closed;
         if (History.Num()==0) return Result::NoUndo;
-        return History.Last().Active.Id[TrailPack] && !PackAvailable ? Result::MissingPack : Result::Ok;
+        const auto& Previous=History.Last().Active;
+        if (!FormsAvailable && (Previous.Id[Face]>=3 || Previous.Id[Cut]>=3)) return Result::Unavailable;
+        return Previous.Id[TrailPack] && !PackAvailable ? Result::MissingPack : Result::Ok;
     }
     constexpr const TBook& Read() const { return Book; }
 
     template<class TFit>
-    constexpr Result Begin(TFit& Fit)
+    constexpr Result Begin(TFit& Fit,bool AllowSavedPreview=true)
     {
         if (Open) return Result::Busy;
         if (!Fit.Writable() || !Fit.Profile().Active.Pack()) return Result::Unreadable;
@@ -122,7 +124,7 @@ public:
         Open=true;
         // Preserve an unavailable pack in the draft. The player can remove it
         // explicitly or discard without silently rewriting the saved outfit.
-        if (State==FGuestFit::EState::SavedOnly && (!Book.Active.Id[TrailPack] || Fit.HasPackChoice()))
+        if (AllowSavedPreview && State==FGuestFit::EState::SavedOnly && (!Book.Active.Id[TrailPack] || Fit.HasPackChoice()))
         {
             const Result Outcome=Show(Fit,Book);
             if (Outcome!=Result::Ok) Clear();

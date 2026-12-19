@@ -8,7 +8,7 @@ namespace Identity
 // Persist the item number within a slot, never an array index from a menu.
 // V1 reserves bits 27..31 for the version. Never reuse retired item numbers.
 enum ESlot : std::uint8_t { Skin=0, Eyes=1, Hair=2, Cut=3, Face=4, Coat=5, Footwear=6, Mantle=7, Hat=8, Brows=9, TrailPack=10, Count=11 };
-inline constexpr std::uint8_t Available[Count]={8,8,8,3,3,2,3,7,5,4,2};
+inline constexpr std::uint8_t Available[Count]={8,8,8,4,5,2,3,7,5,4,2};
 
 namespace V1
 {
@@ -65,7 +65,10 @@ constexpr std::uint8_t Coverage(const FIds& Id)
 
 constexpr std::uint16_t Detail(const FIds& Id)
 {
-    return Id[Face] | (Id[Footwear]<<3) | (Id[Mantle]<<6) | (Id[Hat]<<9) | (Id[Brows]<<12) | (Id[TrailPack]<<14);
+    // Bit 5 was permanently zero. Shoes have a two-bit ID. Only the new
+    // mesh cut needs a trim bit, as tip length still travels via Attire.
+    static_assert(Available[Footwear]<=4 && Available[Cut]==4);
+    return Id[Face] | (Id[Footwear]<<3) | ((Id[Cut]==3u)<<5) | (Id[Mantle]<<6) | (Id[Hat]<<9) | (Id[Brows]<<12) | (Id[TrailPack]<<14);
 }
 
 constexpr bool ReadDetail(std::uint16_t Value,FIds& Id)
@@ -73,13 +76,14 @@ constexpr bool ReadDetail(std::uint16_t Value,FIds& Id)
     if (Value>>15) return false;
     FIds Next{};
     Next[Face]=Value&7;
-    Next[Footwear]=(Value>>3)&7;
+    Next[Footwear]=(Value>>3)&3;
+    Next[Cut]=(Value&32u) ? 3 : 0;
     Next[Mantle]=(Value>>6)&7;
     Next[Hat]=(Value>>9)&7;
     Next[Brows]=(Value>>12)&3;
     Next[TrailPack]=(Value>>14)&1;
     if (!Pack(Next)) return false;
-    for (auto Slot:{Face,Footwear,Mantle,Hat,Brows,TrailPack}) Id[Slot]=Next[Slot];
+    for (auto Slot:{Face,Footwear,Mantle,Hat,Brows,TrailPack,Cut}) Id[Slot]=Next[Slot];
     return true;
 }
 }

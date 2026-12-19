@@ -3,7 +3,10 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #if PLATFORM_WINDOWS
+// Keep Win32's legacy 'near' macro out of following unity sources.
+#pragma push_macro("near")
 #include "Windows/WindowsHWrapper.h"
+#pragma pop_macro("near")
 #endif
 
 namespace Identity
@@ -28,10 +31,12 @@ TConstArrayView<FOption> Options(ESlot Slot)
         {TEXT("Auburn"),FromBytes(130,66,35)}, {TEXT("Smoke"),FromBytes(89,86,83)}};
     static const FOption Ends[]={
         {TEXT("Natural"),FLinearColor::White,.45f}, {TEXT("Trimmed"),FLinearColor::White,-1.f},
-        {TEXT("Long"),FLinearColor::White,2.f}};
+        {TEXT("Long"),FLinearColor::White,2.f},
+        {TEXT("Swept tuck"),FLinearColor::White,0.f}};
     static const FOption Shapes[]={
         {TEXT("Classic")}, {TEXT("Narrow"),FLinearColor::White,.935f},
-        {TEXT("Broad"),FLinearColor::White,1.075f}};
+        {TEXT("Broad"),FLinearColor::White,1.075f},
+        {TEXT("Kite")},{TEXT("Cairn")}};
     static const FOption Arches[]={
         {TEXT("Natural"),FLinearColor::White,.305f,.94f}, {TEXT("Fine"),FLinearColor::White,.204f,.59f},
         {TEXT("Full"),FLinearColor::White,.402f,1.f},

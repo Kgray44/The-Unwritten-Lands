@@ -47,7 +47,8 @@ int main()
         V1::FIds Remote{};
         assert(V1::ReadDetail(V1::Detail(First),Remote));
         for (auto I:{Face,Footwear,Mantle,Hat,Brows,TrailPack}) assert(Remote[I]==First[I]);
-        for (auto I:{Skin,Eyes,Hair,Cut,Coat}) assert(!Remote[I]);
+        assert(Remote[Cut]==(First[Cut]==3 ? 3 : 0));
+        for (auto I:{Skin,Eyes,Hair,Coat}) assert(!Remote[I]);
         if (!First[TrailPack])
         {
             unsigned Old=(1u<<27)|(unsigned(First[Brows])<<16);
@@ -81,7 +82,7 @@ int main()
         assert(V1::Detail(Received)==Value);
         ++Accepted;
     }
-    assert(Accepted==1u*Available[Face]*Available[Footwear]*Available[Mantle]*Available[Hat]*Available[Brows]*Available[TrailPack]);
+    assert(Accepted==2u*Available[Face]*Available[Footwear]*Available[Mantle]*Available[Hat]*Available[Brows]*Available[TrailPack]);
     std::printf("IW01 PASS %u combinations, all layer masks, %u valid detail words of 65536\n",Choices,Accepted);
 }
 #endif
