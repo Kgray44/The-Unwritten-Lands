@@ -209,7 +209,9 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
         const auto& a=m.P[h.A];const auto& b=m.P[h.B];const auto& c=m.P[h.C];
         assert(v.X==h.Mix(a.X,b.X,c.X) && v.Y==h.Mix(a.Y,b.Y,c.Y));
         const auto d=std::abs(v.Z-h.Mix(a.Z,b.Z,c.Z));
-        if(v.X>4800 && v.X<10000 && v.Y>1200 && v.Y<4000)
+        // The second Aretes ridge sits behind the first at X~144 m.
+        const int endX=key.Version==T::AreteRevision?14800:10000;
+        if(v.X>4800 && v.X<endX && v.Y>1200 && v.Y<4000)
         {
             steep+=d>5.;wall=std::max(wall,d);
         }
@@ -236,7 +238,7 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
         holds,grade,contacts,walk,maxGrade,wall,steep);
     assert(steep>=(s.Stats().Cells>1000?200:150));
     assert(maxGrade<.285 && grade>1000 && holds>200000);
-    if (key.Version==T::TorRevision) assert(walk<1.e-6);
+    if (T::RockPlan(key.Version)) assert(walk<1.e-6);
     else assert(walk>1.);
 }
 
@@ -693,5 +695,6 @@ int main()
     const auto corries=V::Corries::Generate({232,512.,84.});
     Coverage(corries);
     Headwall(corries);
-    Tors(till);
+    Ridge(till,false);
+    Ridge(till,true);
 }

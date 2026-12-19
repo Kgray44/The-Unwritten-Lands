@@ -202,7 +202,7 @@ static void Passage(const V::World& land,const Floor& floor,const std::vector<St
     // Regression witness. The same lateral offset applied too early
     // would hit a trunk. Do not silently promote a whole walking strip.
     const double early=clearance(0.,3.5,47.718,0.);
-    if (land.Producer==V::Tors::Producer) assert(fine==0);
+    if (land.Producer==V::Tors::Producer || land.Producer==V::Aretes::Producer) assert(fine==0);
     else assert(early<0. && fine>0);
     std::printf("swept gaps m %.4f %.4f %.4f %.4f %.4f early=%.4f slots=%d/%d maxGrade=%.5f\n",
         origin,starts,forward,across,resume,early,fine,probes,grade);
@@ -249,7 +249,7 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
         std::uint64_t signature=14695981039346656037ull;
         B::Canopy canopy;
         std::vector<StockFixture::Rock> occupied(masks.begin()+fit.Mouth+1,masks.end());
-        assert(occupied.size()==(land.Producer==V::Tors::Producer?1883+956:1537+1453));
+        assert(occupied.size()==(land.Producer==V::Tors::Producer?1883+956:land.Producer==V::Aretes::Producer?1901+956:1537+1453));
         int bodies=0,onNew=0;
         for(int j=-F::Limit;j<F::Limit;++j)
         for(int i=-F::Limit;i<F::Limit;++i)
@@ -279,7 +279,16 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
         assert(canopy.Freeze(land) && canopy.Current(land));
         std::printf("trial=%d canopy=%zu bodies=%d refinedRoots=%d id=%llx\n",
             int(trial),canopy.Count(),bodies,onNew,static_cast<unsigned long long>(signature));
-        if (land.Producer==V::Tors::Producer)
+        if (land.Producer==V::Aretes::Producer)
+        {
+            if (trial)
+            {
+                assert(canopy.Count()==1437 && bodies==1358 && signature==0x9d1649c3ad0c67aaull && onNew==14);
+                Passage(land,*ready,occupied);
+            }
+            else assert(canopy.Count()==1446 && bodies==1366 && signature==0x128116e085d8e493ull);
+        }
+        else if (land.Producer==V::Tors::Producer)
         {
             if (trial)
             {
@@ -318,7 +327,7 @@ static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights
     assert(job.Stage(w,fit.Course,m.Faces,m.P));
     assert(!job.Stage(w,fit.Course,m.Faces,m.P));
     const bool high=key.Base.Version==T::HeadwallRevision;
-    const bool tors=key.Base.Version==T::TorRevision;
+    const bool tors=T::RockPlan(key.Base.Version);
     Streams(m,*job.Ready,high || tors,tors);
     if (high || tors) Materials(w,m,*job.Ready);
     Seats(*job.Ready,tors);

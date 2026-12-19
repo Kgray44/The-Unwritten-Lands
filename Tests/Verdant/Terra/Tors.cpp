@@ -1,4 +1,4 @@
-#include "Verdant/Terra/Tors.h"
+#include "Verdant/Terra/Aretes.h"
 #include "CragProof.h"
 namespace C=V::Tors;
 // Independently project the full gradient into the six incident sectors.
@@ -22,13 +22,72 @@ static double Descent(const V::World& w,int k)
     return steepest;
 }
 
-
+static void Ice(const V::World& old)
+{
+    namespace I=V::Aretes;
+    const auto& f=old.Field;
+    C::Ledger mass;
+    const auto start=Clock::now();
+    const auto w=I::Generate(f,&mass);
+    const auto ms=Elapsed(start);
+    assert(w.Valid() && I::Matches(f,8,w.Producer,w.Digest) && !C::Matches(f,8,w.Producer,w.Digest));
+    assert(!I::Matches(f,7,w.Producer,w.Digest) && !I::Generate({232,512.,84.}).Valid());
+    assert(mass.CutCm==mass.FinesCm+mass.TalusCm && mass.TalusCm==67144 && mass.FinesCm==11332);
+    assert(mass.Melt.CutCm==mass.Melt.ExportCm+mass.Melt.FanCm);
+    // The changed catchment can redistribute dry outwash. The signed
+    // water, landing and total height over that corridor stay fixed.
+    const auto landing=V::Till::Generate(f);
+    int changed=0,large=0,slides=0,net=0,redistributed=0;
+    for (int k=0;k<V::Count;++k)
+    {
+        const auto& a=old.Nodes[k];
+        const auto& b=w.Nodes[k];
+        const int cm=b.Cm-a.Cm;
+        if (V::X(k)>=-16 && V::X(k)<=68 && std::abs(V::Y(k))<=12)
+        {
+            net+=cm;
+            if (cm) assert(V::X(k)>=-8 && V::X(k)<=64 && std::hypot(V::X(k),V::Y(k))>5. &&
+                a.ChannelM>27. && a.Cm>440 && a.CoastM>26.);
+            const int delta=b.Cm-landing.Nodes[k].Cm;
+            redistributed+=delta!=0;
+            assert(std::abs(delta)<=20);
+        }
+        else if (a.ChannelM<26. || a.Cm<650 || a.CoastM<12.) assert(!cm);
+        changed+=cm!=0;
+        large+=std::abs(cm)>=100;
+        if (b.TalusM>a.TalusM+.005f)
+        {
+            ++slides;
+            assert(Descent(w,k)<=.620001);
+        }
+    }
+    assert(!net && redistributed==9);
+    assert(w.Nodes==I::Generate(f).Nodes && slides>1000 && large>1000);
+    std::printf("Aretes %08x changed=%d major=%d talus=%d gen_ms=%.3f melt=%d export=%d\n",
+        w.Digest,changed,large,slides,ms,mass.Melt.CutCm,mass.Melt.ExportCm);
+    TerrainCheck::River base(old),fit(w);
+    const auto proof=I::Inspect(f,8,w,fit.Course,fit.Budget);
+    assert(proof && !I::Inspect(f,8,old,fit.Course,fit.Budget));
+    const auto grid=Verdant::FValleyGrid::Prepare(f,w);
+    assert(grid && grid->Digest()==w.Digest);
+    const auto walk=Approach(w,fit.Course,proof->Route,grid);
+    std::printf("arrival %d forward=%.3f turn=%.3f resume=%.3f flux=%.9g\n",
+        walk.Starts,walk.Forward,walk.Cross,walk.Resume,proof->MaxFluxErrorM3s);
+    assert(walk.Clear() && walk.Starts>=7 && walk.Forward>1.8 && proof->Route.MaxGrade<.22);
+    base.Stock(old);
+    fit.Stock(w);
+    TerrainCheck::CompareCreek(base,fit);
+    for (const auto& s:fit.Sites) assert(Seated(w,fit.Course,s)>.015);
+    Fields(w);
+    Seams(w);
+}
 
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     const Coast::Field f{204,512.,84.};
     const auto base=V::Drumlins::Generate(f);
+    Ice(base);
     const auto prior=V::Till::Generate(f);
     const auto start=Clock::now();
     C::Ledger ledger;

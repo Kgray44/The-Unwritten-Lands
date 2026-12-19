@@ -106,7 +106,9 @@ public:
             Live.Base.Digest==Corries::Signature;
         const bool tors=Live.Base.Version==TorRevision && Live.Base.Seed==204 &&
             Live.Base.Producer==Tors::Producer && Live.Base.Digest==Tors::Signature;
-        return (north || tors) && Data.Current(Live,Selected);
+        const bool arete=Live.Base.Version==AreteRevision && Live.Base.Seed==204 &&
+            Live.Base.Producer==Aretes::Producer && Live.Base.Digest==Aretes::Signature;
+        return (north || tors || arete) && Data.Current(Live,Selected);
     }
 
     // For immutable dry ground only. Leave BedAt, coastal swash and all
@@ -236,7 +238,8 @@ struct CorriesJob
     {
         const bool north=w.Producer==Corries::Producer && Input.Base.Seed==232;
         const bool tors=Input.Base.Version==TorRevision && Tors::Matches(w.Field,Recipe,w.Producer,w.Digest);
-        if (Ready || Proof || !Boxes || (!north && !tors) ||
+        const bool arete=Input.Base.Version==AreteRevision && Aretes::Matches(w.Field,Recipe,w.Producer,w.Digest);
+        if (Ready || Proof || !Boxes || (!north && !tors && !arete) ||
             Selected.Layout==0 || Boxes->size()!=size_t(Input.External)) return {};
         auto check=Selected;
         check.Layout=0;
