@@ -689,8 +689,14 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,WaterArea,OpticalBed,{},Color,Tangent,false);
         Flow->SetMaterial(0,Film);
         if (IsWildwood())
+        {
+            // Certify the payload handed to the mesh, independent of allocator slack.
+            const uint64 Payload=uint64(OpticalBed.Num())*sizeof(FVector2D);
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RIVER film=%s sampled=%d points=%d bytes=%llu"),
-                *Film->GetName(),OpticalBed.Num(),P.Num(),uint64(OpticalBed.GetAllocatedSize()));
+                *Film->GetName(),OpticalBed.Num(),P.Num(),Payload);
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_OPTICAL_BUFFER allocated_bytes=%llu"),
+                uint64(OpticalBed.GetAllocatedSize()));
+        }
         if (GetWorld()->IsGameWorld())
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);

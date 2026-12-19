@@ -50,6 +50,13 @@ def visits(log):
         assert run_installed(visit,corrie)
         assert not run_installed(visit,not corrie)
         assert not run_installed(visit+visit,corrie)
+        # Older captures have no independent allocator observation.
+        note="WILDWOOD_OPTICAL_BUFFER allocated_bytes="
+        if note in visit:
+            capacity,=re.findall(note+r"(\d+)\b",visit)
+            payload=(65425 if corrie else 61809)*16
+            assert int(capacity)>=payload
+            assert run_installed(visit.replace(note+capacity,note+str(payload+8192)),corrie)
         for before,after in (("film=M_WhiteRun","film=M_RiverOutlet"),(" sampled="," sampled=0"),
                              (" bytes="," bytes=1"),(" points="," points=-")):
             assert not run_installed(visit.replace(before,after),corrie)
