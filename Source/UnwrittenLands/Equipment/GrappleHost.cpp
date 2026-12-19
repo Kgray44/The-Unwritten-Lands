@@ -125,13 +125,13 @@ void AHorizonController::UpdateCameraManager(float Dt)
     const bool Draw=!HandDrawHeld && (WasInputKeyJustPressed(EKeys::Six) || WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick));
     HandDrawHeld=IsInputKeyDown(EKeys::Six) || IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
     if (!Grapple && !Draw) return;
-    auto* Player=GetCharacter();
-    auto* Move=IsValid(Player) ? Player->GetCharacterMovement() : nullptr;
-    auto* Expression=IsValid(Player) ? Player->FindComponentByClass<UExplorerExpression>() : nullptr;
+    auto* WalkerPawn=GetCharacter();
+    auto* Move=IsValid(WalkerPawn) ? WalkerPawn->GetCharacterMovement() : nullptr;
+    auto* Expression=IsValid(WalkerPawn) ? WalkerPawn->FindComponentByClass<UExplorerExpression>() : nullptr;
     if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Move || !IsValid(PlayerCameraManager) ||
-        Player->GetController()!=this || CoveDestination || ReturningForest || !Player->InputEnabled() ||
+        WalkerPawn->GetController()!=this || CoveDestination || ReturningForest || !WalkerPawn->InputEnabled() ||
         Move->IsSwimming() || Move->MovementMode==MOVE_None || !Expression ||
-        Expression->Expression.Gesture!=EExplorerGesture::Idle || (Grapple && !Grapple->Current(*Player)))
+        Expression->Expression.Gesture!=EExplorerGesture::Idle || (Grapple && !Grapple->Current(*WalkerPawn)))
     {
         Grapple.Reset();
         return;
@@ -162,10 +162,10 @@ void AHorizonController::UpdateCameraManager(float Dt)
     const bool Trying=!Grapple || Shot;
     if (Trying && Focus)
     {
-        auto* Camera=UFreeGazeCamera::Find(this);
+        auto* GazeRig=UFreeGazeCamera::Find(this);
         FSceneViewProjectionData Projection;
         FGazeIntent Intent;
-        if (!Camera || !Camera->ReadIntent(Intent,Projection) || Intent.bCut || Intent.bEquipment ||
+        if (!GazeRig || !GazeRig->ReadIntent(Intent,Projection) || Intent.bCut || Intent.bEquipment ||
             Pressed(EKeys::LeftAlt) || Pressed(EKeys::O))
         {
             if (!Grapple) return;
@@ -182,13 +182,13 @@ void AHorizonController::UpdateCameraManager(float Dt)
         auto Pending=MakeShared<FGrappleHost>();
         Pending->Land=*It;
         Pending->Surface=It->Surface.Get();
-        Pending->Walker=Player;
-        Pending->Last=Player->GetActorLocation();
+        Pending->Walker=WalkerPawn;
+        Pending->Last=WalkerPawn->GetActorLocation();
         Pending->World=It->WorldId;
         Pending->Revision=FGrappleHost::Key(**It);
         Pending->Generation=++HandGeneration;
         Tether::FFrame Start;
-        if (!Pending->Current(*Player) || !Pending->Frame(*this,Start,true)) return;
+        if (!Pending->Current(*WalkerPawn) || !Pending->Frame(*this,Start,true)) return;
         auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
         if (!Finish || !Pending->Tool.Equip(Start,&FGrappleGround::Resolve,Finish)) return;
         Grapple=MoveTemp(Pending);
@@ -198,9 +198,9 @@ void AHorizonController::UpdateCameraManager(float Dt)
         return;
     }
     auto& H=*Grapple;
-    H.Last=Player->GetActorLocation();
+    H.Last=WalkerPawn->GetActorLocation();
     if (!Focus || Recall || Pressed(EKeys::O) || Pressed(EKeys::LeftAlt)) H.CancelInput();
-    if (!Focus && GetViewTarget()!=Player) { Grapple.Reset(); return; }
+    if (!Focus && GetViewTarget()!=WalkerPawn) { Grapple.Reset(); return; }
     if (Focus && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)) H.Neutral=true;
     Tether::FFrame F;
     if (!H.Frame(*this,F,Focus && H.Neutral)) { Grapple.Reset(); return; }
