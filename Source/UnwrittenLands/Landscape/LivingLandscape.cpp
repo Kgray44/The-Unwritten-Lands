@@ -477,7 +477,11 @@ struct FWindwardStand
         Ridge.Reset();
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
-        if (YoungPending) YoungPending->YoungTrial->Retire();
+        if (YoungPending)
+        {
+            if (!YoungPending->LeadersShown) YoungPending->YoungTrial->Retire();
+            YoungPending->Nursery.Retire();
+        }
         YoungPending.Reset();
         for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
         YoungBatches.Reset();
@@ -1871,6 +1875,28 @@ struct FWindwardStand
         auto Left=[Start]{return FPlatformTime::Seconds()-Start<.0024;};
         if (!YoungPending || !Left()) return;
         auto& Trial=*YoungPending->YoungTrial;
+        if (YoungPending->LeadersShown)
+        {
+            auto& Layer=YoungPending->Nursery;
+            const double Began=FPlatformTime::Seconds();
+            const auto Step=Layer.Advance(*this,*YoungPending,Left);
+            const double Ms=(FPlatformTime::Seconds()-Began)*1000.;
+            Layer.WorkMs+=Ms;
+            Layer.PeakMs=FMath::Max(Layer.PeakMs,Ms);
+            if (Step==Result::Pending) return;
+            Layer.Retire();
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
+                int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
+            YoungPending.Reset();
+            if (Phase==Complete)
+            {
+                Reaches.Empty();
+                Course.Empty();
+                RockCells.Empty();
+                Load.Reset();
+            }
+            return;
+        }
         auto* TreesNow=Owner->ReadyCanopy();
         auto* TerrainNow=Owner->ReadyValley();
         const double BeganYoung=FPlatformTime::Seconds();
@@ -1887,13 +1913,18 @@ struct FWindwardStand
         }
         if (Status!=Result::Pending)
         {
-            YoungPending.Reset();
-            if (Phase==Complete)
+            if (Status==Result::Done && YoungPending->Nursery.Task.IsValid())
+                YoungPending->LeadersShown=true;
+            else
             {
-                Reaches.Empty();
-                Course.Empty();
-                RockCells.Empty();
-                Load.Reset();
+                YoungPending.Reset();
+                if (Phase==Complete)
+                {
+                    Reaches.Empty();
+                    Course.Empty();
+                    RockCells.Empty();
+                    Load.Reset();
+                }
             }
         }
         const double Cost=(FPlatformTime::Seconds()-BeganYoung)*1000.;

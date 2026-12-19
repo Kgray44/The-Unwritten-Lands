@@ -1,0 +1,136 @@
+// Optional four-form understory, published after the existing saplings.
+// Older cohorts have unconditional priority, including invisible holds.
+struct FNursery
+{
+    using FPlan=FNursePlan;
+    TFuture<TSharedPtr<FPlan>> Task;
+    TSharedPtr<FPlan> Draft;
+    TArray<FSoftObjectPath> Models;
+    TArray<FTransform> Sprouts[FPlan::Kinds];
+    TWeakObjectPtr<Batch> Meshes[FPlan::Kinds];
+    int Frames=0,GroupIndex=0,Patches=0,Remote=0;
+    size_t Cursor=0;
+    uint64 Signature=14695981039346656037ull;
+    double WorkMs=0.,PeakMs=0.;
+    bool Published=false;
+
+    void Request(TArray<FSoftObjectPath>& Assets)
+    {
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const FString Leaf=FString(I<2 ? TEXT("SM_Compact_") : TEXT("SM_Pocket_"))+
+                UTF8_TO_TCHAR(FPlan::Form(I).Name);
+            const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
+            if (!FPackageName::DoesPackageExist(Package)) {Models.Reset();return;}
+            Models.Emplace(Package+TEXT(".")+Leaf);
+        }
+        Assets.Append(Models);
+    }
+
+    void Retire()
+    {
+        if (!Published)
+            for (auto& Ref:Meshes)
+                if (auto* B=Ref.Get()) B->DestroyComponent();
+    }
+
+    template<class State,class Time>
+    Result Advance(State& S,FLayer& Owner,const Time& Left)
+    {
+        auto& Trial=*Owner.YoungTrial;
+        auto* A=S.Owner.Get();
+        if (++Frames>300 || !A || A->WorldId!=S.World || A->AuthoredRevision!=1 ||
+            A->GetNetMode()!=NM_Standalone || A->Recipe.ForestVersion!=2 ||
+            Trial.Stand!=A->MidstoryStand || !Trial.Plan || !Trial.Retained || !Trial.Retained->Current() ||
+            A->ReadyCanopy()!=Owner.PlannedTrees || A->ReadyValley()!=Owner.PlannedTerrain ||
+            !S.HerbBase.IsValid() || !S.Stems[0].IsValid()) return Result::Failed;
+        if (!Draft)
+        {
+            if (!Task.IsValid()) return Result::Failed;
+            if (!Task.IsReady()) return Result::Pending;
+            Draft=Task.Get();
+            if (!Draft || Draft->Rows.empty()) return Result::Failed;
+        }
+        const auto Leaders=Trial.Plan->Resolve(Owner.Token);
+        if (!Leaders) return Result::Failed;
+        while (Cursor<Draft->Rows.size() && Left())
+        {
+            const uint64 Parent=Draft->Rows[Cursor].Row.Parent;
+            size_t Accepted[FPlan::Limit];
+            int CountHere=0;
+            while (Cursor<Draft->Rows.size() && Draft->Rows[Cursor].Row.Parent==Parent)
+            {
+                const size_t Ordinal=Cursor++;
+                const auto& Row=Draft->Rows[Ordinal].Row;
+                const auto& P=Row.Plant;
+                const double Edge=Row.Crown+FPlan::Pad;
+                bool NearTree=false;
+                for (const auto& Tall:*Leaders)
+                    if (FMath::Square(Tall.Plant.X-P.X)+FMath::Square(Tall.Plant.Y-P.Y)<=
+                        FMath::Square(Tall.Crown+FPlan::Pad+Edge)) {NearTree=true;break;}
+                if (NearTree) continue;
+                const auto Decision=FYoungTrial::Check(S,Owner,Row,Edge);
+                if (Decision==W::GapSaplings::Right::Unknown) return Result::Failed;
+                if (Decision==W::GapSaplings::Right::Open) Accepted[CountHere++]=Ordinal;
+            }
+            if (CountHere<2) continue;
+            ++Patches;
+            for (int I=0;I<CountHere;++I)
+            {
+                const auto& Shoot=Draft->Rows[Accepted[I]];
+                const auto& P=Shoot.Row.Plant;
+                Sprouts[Shoot.Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
+                Signature=(Signature^P.Id)*1099511628211ull;
+                Signature=(Signature^P.Form)*1099511628211ull;
+                Remote+=P.X*P.X+P.Y*P.Y>10000.;
+            }
+        }
+        if (Cursor<Draft->Rows.size() || !Left()) return Result::Pending;
+        if (GroupIndex<FPlan::Kinds)
+        {
+            const int I=GroupIndex++;
+            const auto& Art=FPlan::Form(I);
+            auto* Mesh=Cast<UStaticMesh>(Models[I].ResolveObject());
+            if (Sprouts[I].IsEmpty() || !Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) ||
+                Mesh->GetPathName()!=Models[I].ToString() || Mesh->GetNumLODs()!=4 ||
+                Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=S.HerbBase.Get()) return Result::Failed;
+            for (int L=0;L<4;++L)
+                if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int(Art.Triangles[L])) return Result::Failed;
+            auto* B=NewObject<Batch>(A,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Meshes[I]=B;
+            B->SetupAttachment(A->GetRootComponent());
+            B->SetVisibility(false);
+            B->SetStaticMesh(Mesh);
+            B->SetMaterial(0,S.Stems[0].Get());
+            B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            B->SetGenerateOverlapEvents(false);
+            B->SetCanEverAffectNavigation(false);
+            B->SetCastShadow(true);
+            B->SetEvaluateWorldPositionOffset(true);
+            B->SetCullDistances(3600,5200);
+            B->InstancingRandomSeed=int32(Coast::Scramble(S.Digest^Art.Code)&0x7ffffffeu)+1;
+            S.Brush.Shape(*B);
+            B->AddInstances(Sprouts[I],false,false,false);
+            B->RegisterComponent();
+            return B->IsRegistered() ? Result::Pending : Result::Failed;
+        }
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* B=Meshes[I].Get();
+            if (!B || !B->IsRegistered() || B->GetInstanceCount()!=Sprouts[I].Num()) return Result::Failed;
+            if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching()) return Result::Pending;
+        }
+        for (auto& Ref:Meshes)
+        {
+            Ref->SetVisibility(true);
+            S.YoungBatches.Add(Ref);
+        }
+        Published=true;
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY patches=%d fir=%d birch=%d pine=%d beech=%d remote=%d ids=%016llx candidates=%d worker_ms=%.3f"),
+            Patches,Sprouts[0].Num(),Sprouts[1].Num(),Sprouts[2].Num(),Sprouts[3].Num(),Remote,Signature,
+            int(Draft->Rows.size()),Draft->Ms);
+        return Result::Done;
+    }
+};
+FNursery Nursery;
+bool LeadersShown=false;

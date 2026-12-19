@@ -2,7 +2,7 @@
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
-#include "ForestPlan.h"
+#include "Nurse.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
@@ -82,6 +82,7 @@ struct FLayer
 {
     enum class Result { Pending, Failed, Done };
 #include "YoungTrial.inl"
+#include "Nursery.inl"
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     static uint64 NewTicket()
@@ -343,7 +344,7 @@ struct FLayer
         }
         return true;
     }
-    TUniquePtr<W::Thicket> Thicket;
+    TSharedPtr<W::Thicket> Thicket;
     int BrushCheck=0,BrushUpload=GroundSlots,BrushWaiting=0,BrushCount=0;
     uint64 BrushHash=14695981039346656037ull;
     struct FSection
@@ -372,13 +373,13 @@ struct FLayer
     };
     FSection Juveniles,Wetland;
     int ExtraCount=0;
-    TUniquePtr<W::AdvanceGrowth> Growth;
+    TSharedPtr<W::AdvanceGrowth> Growth;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
     FSoftObjectPath Bristle;
 #endif
-    TUniquePtr<W::DryShade> Drifts;
-    TUniquePtr<W::Brakes> Colonies;
+    TSharedPtr<W::DryShade> Drifts;
+    TSharedPtr<W::Brakes> Colonies;
     FSection Shade,Ferns;
     int ShadeTicks=0,FernTicks=0;
     bool BrushReady=false,GroundVisible=false;
@@ -439,6 +440,9 @@ struct FLayer
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
                 YoungTrial->Request(Assets);
+                if (YoungTrial->Layered && !Wildwood::ReviewLayer(TEXT("WoodlandRefuges")) &&
+                    !Wildwood::ReviewLayer(TEXT("WoodlandBare")))
+                    Nursery.Request(Assets);
             }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
@@ -663,8 +667,24 @@ struct FLayer
             if (!Preparation.IsReady()) return ++PlanningTicks<600 ? Result::Pending : Result::Failed;
             const bool Complete=Preparation.Get();
             Preparation=TFuture<bool>();
-            Prepared->Stones.Empty();
             if (!Complete) return Result::Failed;
+            // Keep the four completed predecessors at their original addresses.
+            // The worker only reads their sealed buffers while the game thread
+            // validates real ground contacts and submits the earlier cohorts.
+            if (Prepared->Ferns && Nursery.Models.Num()==FNursePlan::Kinds && S.Owner->MidstoryStand)
+            {
+                Nursery.Task=Async(EAsyncExecution::ThreadPool,
+                    [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,
+                     Mixed=S.Owner->MidstoryStand,Ticket=Token]()->TSharedPtr<FNursePlan>
+                    {
+                        const W::Rights Prior{*Canopy,*World,Ticket,Job->Prior,*Job->Brush,
+                            *Job->Young,*Job->Shade,*Job->Ferns};
+                        auto Plan=MakeShared<FNursePlan>();
+                        if (!Plan->Build(*Job,Prior,*Mixed)) return {};
+                        return Plan;
+                    });
+            }
+            else Prepared->Stones.Empty();
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_PLAN ready=1 complete=%d ticks=%d worker_ms=%.3f"),
                 Prepared->Ferns ? 1 : 0,PlanningTicks,Prepared->DurationMs);
         }
@@ -829,10 +849,10 @@ struct FLayer
     Result AdvanceBrush(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
         if (!Left()) return Result::Pending;
-        if (!Thicket) Thicket=MoveTemp(Prepared->Brush);
+        if (!Thicket) Thicket=Prepared->Brush;
         if (!Thicket)
         {
-            Thicket=MakeUnique<W::Thicket>();
+            Thicket=MakeShared<W::Thicket>();
             if (!Thicket->Begin(Trees,Terrain,Token,Work)) return Result::Failed;
         }
         while (!Thicket->Ready() && Left())
@@ -923,10 +943,10 @@ struct FLayer
     template<class Stand,class Time>
     Result GrowYoung(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
-        if (!Growth) Growth=MoveTemp(Prepared->Young);
+        if (!Growth) Growth=Prepared->Young;
         if (!Growth)
         {
-            Growth=MakeUnique<W::AdvanceGrowth>();
+            Growth=MakeShared<W::AdvanceGrowth>();
             if (!Growth->Begin(Trees,Terrain,Token,Work,*Thicket)) return Result::Failed;
         }
         while (!Growth->Ready() && Left())
@@ -1125,9 +1145,9 @@ struct FLayer
                 (S.Owner->Recipe.ForestVersion!=0 ||
                  (Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))))
             {
-                Drifts=MoveTemp(Prepared->Shade);
+                Drifts=Prepared->Shade;
                 if (Drifts) return Result::Pending;
-                Drifts=MakeUnique<W::DryShade>();
+                Drifts=MakeShared<W::DryShade>();
                 if (Drifts->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth)) return Result::Pending;
                 FinishSection(Shade,BankEnd,TEXT("Shade"),Result::Failed);
                 Drifts.Reset();
@@ -1162,9 +1182,9 @@ struct FLayer
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
             if (Step==Result::Done && (S.Owner->Recipe.ForestVersion!=0 || Wildwood::ReviewLayer(TEXT("WoodlandBrakes"))))
             {
-                Colonies=MoveTemp(Prepared->Ferns);
+                Colonies=Prepared->Ferns;
                 if (Colonies) return Result::Pending;
-                Colonies=MakeUnique<W::Brakes>();
+                Colonies=MakeShared<W::Brakes>();
                 if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,S.Owner->Recipe.ForestVersion==2)) return Result::Pending;
                 FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Result::Failed);
                 Colonies.Reset();

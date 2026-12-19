@@ -24,10 +24,10 @@ inline bool StoneAt(const FStoneGrid& RockCells,double X,double Y,double Radius)
 struct FForestPlan
 {
     W::Regeneration Prior;
-    TUniquePtr<W::Thicket> Brush;
-    TUniquePtr<W::AdvanceGrowth> Young;
-    TUniquePtr<W::DryShade> Shade;
-    TUniquePtr<W::Brakes> Ferns;
+    TSharedPtr<W::Thicket> Brush;
+    TSharedPtr<W::AdvanceGrowth> Young;
+    TSharedPtr<W::DryShade> Shade;
+    TSharedPtr<W::Brakes> Ferns;
     FStoneGrid Stones;
     TAtomic<bool> Cancelled{false};
     double DurationMs=0.;
@@ -38,11 +38,11 @@ struct FForestPlan
     }
 
     template<class Layer,class... Inputs>
-    bool Prepare(TUniquePtr<Layer>& Out,const W::Canopy& Trees,const W::World& Terrain,
+    bool Prepare(TSharedPtr<Layer>& Out,const W::Canopy& Trees,const W::World& Terrain,
                  uint64 Token,const Inputs&... Earlier)
     {
         if (Cancelled.Load()) return false;
-        auto Next=MakeUnique<Layer>();
+        auto Next=MakeShared<Layer>();
         if (!Next->Begin(Trees,Terrain,Token,Prior,Earlier...)) return false;
         while (!Next->Ready())
             if (Cancelled.Load() || !Next->Step(Trees,Terrain,Token,Prior,Earlier...,16)) return false;
@@ -59,7 +59,7 @@ struct FForestPlan
         if (!Prepare(Brush,Trees,Terrain,Token) ||
             !Prepare(Young,Trees,Terrain,Token,*Brush) ||
             !Prepare(Shade,Trees,Terrain,Token,*Brush,*Young)) return !Cancelled.Load();
-        auto Last=MakeUnique<W::Brakes>();
+        auto Last=MakeShared<W::Brakes>();
         if (!Last->Begin(Trees,Terrain,Token,Prior,*Brush,*Young,*Shade,true)) return true;
         while (!Last->Ready())
         {
