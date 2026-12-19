@@ -286,7 +286,7 @@ void ALivingWilds::Sense(double Now)
             const double Active=Wilds::Activity(Wilds::Squirrel,Sky.Elevation,Island->RainAt(Here,Now),
                 Island->WindAt(Now).Size()+Island->GustAt(Here,Now),Site.Shelter);
             if (Wilds::GuideSquirrel(*GetWorld(),*Island,Site,Now,Near,Away,Active,bUnderstory,
-                                     SurveyForestVersion==2,Players,Audit))
+                                     SurveyForestVersion==2,Players,Audit,Work))
             {
                 ForceNetUpdate();
                 const auto& Leg=Site.Climb[0];
@@ -316,8 +316,9 @@ void ALivingWilds::Sense(double Now)
         ForceNetUpdate();
     }
     if (Audit)
-        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d corridor_queries=%d deer_sweeps=%d"),
-               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces,Work.WaterTests,Work.DeerSweeps);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d corridor_queries=%d deer_sweeps=%d squirrel_plans=%d squirrel_probes=%d squirrel_sweeps=%d"),
+               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces,Work.WaterTests,Work.DeerSweeps,
+               Work.SquirrelPlans,Work.SquirrelProbes,Work.SquirrelSweeps);
 }
 
 void ALivingWilds::Tick(float DeltaSeconds)

@@ -25,6 +25,7 @@ inline bool OccupiedLane(const FWildSite& Site,TConstArrayView<Walker> Players)
 struct SenseWork
 {
     int Positions=0,Traces=0,WaterTests=0,DeerSweeps=0;
+    int SquirrelPlans=0,SquirrelProbes=0,SquirrelSweeps=0;
 };
 
 // Authority only. The render cache, viewer direction, photograph and journal

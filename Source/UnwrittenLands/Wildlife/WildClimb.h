@@ -9,9 +9,10 @@
 namespace Wilds
 {
 struct Walker;
+struct SenseWork;
 FVector SquirrelPoint(const FWildSite& Site,double Time);
 bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,bool Threat,
-                   FVector Away,double Active,bool Dense,bool Mixed,TConstArrayView<Walker> Players,bool Audit);
+                   FVector Away,double Active,bool Dense,bool Mixed,TConstArrayView<Walker> Players,bool Audit,SenseWork& Work);
 void ExcursionPose(Pose& A,const FWildExcursion& Run,double T,double Alert,double Active);
 FVector GripToe(const FWildClimb& Leg,Bark::Hold Contact,double Facing,int I);
 inline Bark::Hold Grip(const FVector2D& P) { return {P.X,P.Y}; }

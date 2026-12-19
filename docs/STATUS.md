@@ -1,5 +1,12 @@
 # Genesis delivery log
 
+## Windows 140 dispatched and follow-up experiments
+
+The worker accepted request 140 at 336b4fa9. Build 139 was the latest published Windows version at dispatch.
+
+Subsequent local changes are outside that package. In the editor comparison, V15Stand weights forest and upland communities independently using eight samples at 8 m. Compare both directions with identical weather, relief, regional plants, deposits and sound settings. The standard generation path remains unchanged. CheckNative passed 12 valid and 106 invalid synthetic cases. Banks.py generates eight observation points per destination including the two views along the river from the same bend. Its reader passed three positive control fixtures and rejected 15 incomplete or mismatched cases. The wildlife audit counts new trip plans, floor probes and collision sweeps per sensing tick, with no new movement cap. Combined Unreal build, rendered comparisons, two-way walks and profiling for these follow-ups remain NOT RUN.
+
+
 ## Between the birches · 19 December 2026
 
 **Windows 139 PASS** at f8a5b6a2. Fuller young birch and beech, stronger gust response and background preparation for returns. The nine travel checks passed. The Wildwood walk still had a 159 ms frame. No general performance improvement claimed.

@@ -42,10 +42,12 @@ struct Trail
     UWorld& World;
     const AIsland& Land;
     double Now;
+    SenseWork* Audit;
 
     bool Dry(FVector& P) const
     {
         double H;
+        if (Audit) ++Audit->SquirrelProbes;
         if (!Land.FloorAt(P,H) || !FMath::IsFinite(H)) return false;
         auto Local=Land.GetActorTransform().InverseTransformPosition(P);
         Local.Z=H;
@@ -89,6 +91,7 @@ struct Trail
         {
             const auto A=At(double(I),double(Segments),Height);
             auto Point=FMath::Lerp(From,To,A.Travel)+FVector(0.,0.,A.Lift);
+            if (Audit) ++Audit->SquirrelSweeps;
             if (World.SweepTestByObjectType(Previous,Point,FQuat::Identity,
                 FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(5.f))) return false;
             if (I<Segments)
@@ -125,6 +128,7 @@ struct Trail
             auto P=FMath::Lerp(First,Last,double(I)/N);
             if (!Dry(P) || FMath::Abs(P.Z-Previous.Z)>.36*FVector::Dist2D(Previous,P)) return false;
             const FVector Lift(0.,0.,7.);
+            if (Audit) ++Audit->SquirrelSweeps;
             if (World.SweepTestByObjectType(Previous+Lift,P+Lift,FQuat::Identity,
                 FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(5.2f))) return false;
             Previous=P;
@@ -414,7 +418,7 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
 namespace Wilds
 {
 bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,bool Threat,
-                   FVector Away,double Active,bool Dense,bool Mixed,TConstArrayView<Walker> Players,bool Audit)
+                   FVector Away,double Active,bool Dense,bool Mixed,TConstArrayView<Walker> Players,bool Audit,SenseWork& Work)
 {
     if (!Land.HasAuthority() || Site.Climb.Num()!=1) return false;
     const auto& Leg=Site.Climb[0];
@@ -435,7 +439,7 @@ bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         if (IsValid(Trees) && Trees->IsRegistered() && Trees->IsQueryCollisionEnabled() &&
             Trees->IsPhysicsStateCreated() && Land.ReadyCanopy())
         {
-            const Excursion::Trail Path{World,Land,Now};
+            const Excursion::Trail Path{World,Land,Now,Audit ? &Work : nullptr};
             if (Crossing)
             {
                 const bool Moved=Excursion::Travel(Path,*Trees,Site,Threat,Away,Players,Audit);
@@ -443,6 +447,7 @@ bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
                 return Moved;
             }
             Site.NextCrossing=Now+6.+4.*PathUnit(Site.Key,Site.ClimbAttempt,456u);
+            if (Audit) ++Work.SquirrelPlans;
             if (Excursion::Plan(Path,*Trees,Site))
             {
                 ++Site.Serial;
