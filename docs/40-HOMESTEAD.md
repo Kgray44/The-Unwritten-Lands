@@ -1,5 +1,7 @@
 # 40 · Project Homestead
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) replaces prototype player-facing construction menus and F-key harness with a visual catalog, real world placement ghost and feedback, contextual object use, intuitive remappable controls, optional snapping/fine placement, edit/remove/recovery. Preserve the developer harness, validation, permissions, supports and save contracts; Wayfinder builds the presentation through approved Homestead adapters. Editor-trial coverage is not a shipped feature.
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route

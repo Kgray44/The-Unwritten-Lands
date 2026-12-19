@@ -1,5 +1,7 @@
 # 45 · Ingenuity — physically assembled engineering sandbox
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the native graphical/spatial selection, placement, routing and inspect experience for these physical systems. Multiple genuine candidates, free placement/optional snap, meaningful geometry and units, visual plus non-color cues, with diagnostics secondary to in-world manipulation. Existing engineering contracts and measurements remain authoritative.
+
 Owner-directed expansion · 18 December 2026. Extends [41](41-INGENUITY.md), [35](35-FIRST-EXPEDITION.md), [43](43-EXPANSION-INTEGRATION.md), [40](40-HOMESTEAD.md), [33](33-CONFLUENCE.md) and [21](21-WAYFINDER.md). Design requirements, not a claim of shipped gameplay. Build original physically meaningful, beautiful, optional creative engineering in the ordinary world. The player constructs machines, not just places magic machine blocks. No mandatory crafting grind, survival, story or progression lock; not real-world equipment design/certification. Work in coherent playable increments under [44](44-PRODUCTIVE-EXECUTION.md).
 
 ## Identity, composition, and ownership

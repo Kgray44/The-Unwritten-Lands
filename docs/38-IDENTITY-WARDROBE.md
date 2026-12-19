@@ -1,5 +1,7 @@
 # 38 · Project Identity & Wardrobe
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs a fresh, dedicated game-native creator/wardrobe with a large live character, direct visual presets/swatches/garment selection, orbit/zoom/framing, saved outfit visuals and transactional apply/discard. No generic text-stepper UI as primary, no invented morphs or pieces. Identity retains real fitting/catalog/persistence and Embodiment retains rig/cloth; Wayfinder owns presentation.
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route
