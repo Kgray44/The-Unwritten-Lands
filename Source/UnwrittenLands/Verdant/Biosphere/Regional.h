@@ -1,5 +1,6 @@
 #pragma once
 #include "Understory.h"
+#include "UplandOpening.h"
 #include "../Arbor/Stand.h"
 #include "../Terra/Valley.h"
 
@@ -33,7 +34,8 @@ struct Ticket
     {
         const auto& r=Tile;
         return World!=std::array<std::uint32_t,4>{} && Terrain && Edits && Epoch && Serial &&
-            Rules==Revision && (TerrainRevision==Terra::Valley::Revision || TerrainRevision==EastCove) &&
+            Rules==Revision && (TerrainRevision==Terra::Valley::Revision || TerrainRevision==EastCove ||
+                (Forms==Palette::Expanded && UplandOpening(r.Field,TerrainRevision,Terrain))) &&
             (Forms==Palette::Spruce || Forms==Palette::Expanded) &&
             r.Recipe==8 && r.Library==1 && r.Profile==1 &&
             r.Field.Radius==512. && r.Field.Relief==84. &&
