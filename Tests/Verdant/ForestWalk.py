@@ -68,7 +68,8 @@ def walk(log):
         assert len(sites)+3==len(eyes)
     relief=re.findall(r"CORRIE_RELIEF version=(\w+) layout=(\w+) shape=(\w+)",text[:start])
     if "-CorrieRelief" in text:
-        assert relief==[("54530111","8d90676a","962f9de9")] and "CORRIE_CONTACT verified=1" in text[:start]
+        expected=("54530113","fcff4eba","b8b9f9b5") if "-CorrieHeadwall" in text else ("54530111","8d90676a","962f9de9")
+        assert relief==[expected] and "CORRIE_CONTACT verified=1" in text[:start]
     else:
         assert not relief
     return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)

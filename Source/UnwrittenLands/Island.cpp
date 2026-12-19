@@ -582,15 +582,26 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             auto& Job=*ReliefJob;
             // This synchronous survey runs once, before occupancy. The first
             // revisions cover the fitted bed, stock footprints and no edits.
+            const bool Headwall=FParse::Param(Line,TEXT("CorrieHeadwall"));
+            const auto SurfaceRevision=Headwall ? Detail::HeadwallRevision : Detail::Revision;
             const Detail::Stamp Stamp{{WorldId.A,WorldId.B,WorldId.C,WorldId.D},Field.Seed,
-                Draft->Digest,Draft->Producer,Detail::Revision,1,1,1,0,1,Recipe.Version,Limit};
+                Draft->Digest,Draft->Producer,SurfaceRevision,1,1,1,0,1,Recipe.Version,Limit};
             Job.Input={Stamp,1,1,0};
             Job.Selected=Stamp;
-            Job.Selected.Layout=0x8d90676au;
+            Job.Selected.Layout=Headwall ? 0xfcff4ebau : 0x8d90676au;
             Job.Tiles.push_back({-4,-4,1});
-            for (int Y=-1;Y<=1;++Y)
-            for (int X=0;X<=2;++X)
-                Job.Tiles.push_back({X,Y,Y==0 && X<2 ? 1 : 2});
+            if (Headwall)
+            {
+                for (int Y=-1;Y<=2;++Y)
+                for (int X=Y<=0 ? 0 : -1;X<=(Y==2 ? 1 : 2);++X)
+                    Job.Tiles.push_back({X,Y,(Y==0 || Y==1) && X>=0 && X<=1 ? 1 : 2});
+            }
+            else
+            {
+                for (int Y=-1;Y<=1;++Y)
+                for (int X=0;X<=2;++X)
+                    Job.Tiles.push_back({X,Y,Y==0 && X<2 ? 1 : 2});
+            }
             Job.Boxes.emplace();
             // CoastSwash excludes elevations >= 1.2 m. This recipe has only
             // the surveyed tide and one channel, checked again before Stage.
@@ -1242,14 +1253,17 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             }
             return true;
         };
+        const bool Headwall=ReliefJob->Selected.Version==Terra::Valley::Terrain::HeadwallRevision;
+        const int32 VertexCount=Headwall ? 141520 : 137762;
+        const int32 IndexCount=Headwall ? 843564 : 821544;
         bool Verified=Section && Section->bEnableCollision && Surface->IsQueryCollisionEnabled() &&
-            Section->ProcVertexBuffer.Num()==137762 && Section->ProcIndexBuffer.Num()==821544 && Leg(0.,0.);
+            Section->ProcVertexBuffer.Num()==VertexCount && Section->ProcIndexBuffer.Num()==IndexCount && Leg(0.,0.);
         for (int32 K=0;Verified && K<8;++K) Verified=Leg(-2.5*(K/3),2.5*((K+1)%3-1));
         Verified=Verified && Leg(0.,0.,47.718,0.) && Leg(47.718,0.,0.,3.463) &&
             Leg(47.718,3.463,8.84,0.) && Samples==314 && Refined==309;
         const int32 RouteSamples=Samples,RouteRefined=Refined;
         // Displaced sites across all patches, including the isolated summit.
-        for (int32 I=131612;Verified && I<137762;I+=43)
+        for (int32 I=131612;Verified && I<VertexCount;I+=43)
         {
             const auto Pnt=Section->ProcVertexBuffer[I].Position;
             Verified=TestSite(.01*Pnt.X,.01*Pnt.Y);

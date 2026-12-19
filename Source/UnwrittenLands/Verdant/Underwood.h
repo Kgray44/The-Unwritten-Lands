@@ -463,7 +463,7 @@ struct FLayer
         };
         auto& Plan=River->Plan;
         while (!Plan.Ready() && Left())
-            if (!Plan.Step(Terrain,Trees,River->Ticket,4,Read,Clear)) return Result::Failed;
+            if (!Plan.Step(Terrain,Trees,River->Ticket,1,Read,Clear)) return Result::Failed;
         if (!Plan.Ready()) return Result::Pending;
         const auto N=Plan.Count(Terrain,Trees,River->Ticket);
         if (!N) return Result::Failed;

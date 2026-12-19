@@ -11,11 +11,13 @@ from Roam import audit, CORRIES, SPRING
 
 def pair(before, after):
     legs=[]
+    higher="-CorrieHeadwall" in after.read_text(errors="replace")
     for path, fine in ((before,False),(after,True)):
         log=path.read_text(errors="replace")
         eyes=audit(path)
         assert "-WildwoodCorries" in log and "-WildwoodStudy" in log
-        assert ("-CorrieRelief" in log)==fine
+        assert ("-CorrieRelief" in log)==(fine or higher)
+        assert ("-CorrieHeadwall" in log)==(higher and fine)
         sites=tuple(re.findall(r"REGION_SITE name=(\w+) digest=",log))
         assert sites in (CORRIES,SPRING)
         directory=path.parents[1]/"Tests"/("BookRoute-"+path.stem)/"Saved/Screenshots/WindowsEditor"

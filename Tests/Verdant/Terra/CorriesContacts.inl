@@ -2,6 +2,7 @@
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/Arbor/Broadleaf.h"
 #include "CoastRoots.h"
+#include "Verdant/Aesthetica/Catchment.h"
 namespace Bridge
 {
 template<class Item>
@@ -17,7 +18,7 @@ struct Array:std::vector<Item>
 };
 using Floor=T::CorriesFloor<Vec>;
 
-static void Streams(const Mesh& m,const Floor& ready)
+static void Streams(const Mesh& m,const Floor& ready,bool high)
 {
     Array<Vec> bed(m.P.begin(),m.P.end()),normals(m.P.size()),tangents(m.P.size());
     Array<int> faces(m.Faces.begin(),m.Faces.end());
@@ -46,7 +47,7 @@ static void Streams(const Mesh& m,const Floor& ready)
     for(size_t k=m.P.size();k<bed.size();++k)
     {
         assert(uv[k]==bed[k].X && bank[k]==bed[k].Y && deposit[k]==uv[k]+bank[k]);
-        assert(std::abs(geo[k]-bed[k].Z)<=68.00001 && std::abs(color[k]-.77)<1.e-10);
+        assert(std::abs(geo[k]-bed[k].Z)<=(high?180.00001:68.00001) && std::abs(color[k]-.77)<1.e-10);
         assert(normals[k].Z>0. && tangents[k].X>0.);
     }
     for(int k=0;k<faces.Num();k+=3)
@@ -58,6 +59,59 @@ static void Streams(const Mesh& m,const Floor& ready)
         assert(hit && hit->Slot==k && std::abs(hit->HeightCm-(a.Z+b.Z+c.Z)/3.)<1.e-5);
     }
     std::printf("appended points=%d indices=%d scalar streams ms=%.3f\n",bed.Num(),faces.Num(),elapsed);
+}
+
+// Reuse the native pre-displacement habitat and mineral samplers.
+// Water vertices stay in place. An added dry vertex must inherit zero
+// bank weights and all other weights from its own coarse parent.
+struct Pair
+{
+    double X,Y;
+    Pair operator*(double t) const {return {t*X,t*Y};}
+    Pair operator+(Pair other) const {return {X+other.X,Y+other.Y};}
+};
+struct Channels: Array<Pair>
+{
+    void Reset(){clear();}
+    void Reserve(int n){reserve(n);}
+    void Emplace(double x,double y){push_back({x,y});}
+};
+
+static void Materials(const V::World& w,const Mesh& m,const Floor& ready)
+{
+    Array<Vec> bed(m.P.begin(),m.P.end()),normals(m.P.size()),tangents(m.P.size());
+    Array<int> faces(m.Faces.begin(),m.Faces.end());
+    Channels habitat,bank,mineral,deposit;
+    assert(Verdant::Aesthetica::FillCatchment(w,bed,habitat,Verdant::Wildwood::Habitat));
+    assert(Verdant::FillValleyFields(w,bed,mineral,deposit));
+    Array<double> colour;
+    for(int k=0;k<bed.Num();++k)
+    {
+        bank.Emplace(k<V::Count?0.:1.,0.);
+        colour.Add(double((k*13)%256));
+    }
+    assert(ready.Append(bed,faces,normals,habitat,bank,mineral,deposit,colour,tangents,
+        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);}));
+    int count=0;
+    for(int k=int(m.P.size());k<bed.Num();++k)
+    {
+        const auto& p=bed[k];
+        const auto t=Coast::RillFace(p.X/400.,p.Y/400.);
+        const int a=V::Index(t.X+128,t.Y+128),b=a+t.Step,c=a+t.Step*V::Width;
+        for(const auto* stream:{&habitat,&mineral,&deposit})
+        {
+            const auto& values=*stream;
+            assert(std::abs(t.At(values[a].X,values[b].X,values[c].X)-values[k].X)<1.e-7);
+            assert(std::abs(t.At(values[a].Y,values[b].Y,values[c].Y)-values[k].Y)<1.e-7);
+        }
+        assert(bank[k].X==0. && bank[k].Y==0.);
+        assert(std::abs(t.At(colour[a],colour[b],colour[c])-colour[k])<1.e-7);
+        const auto n=normals[k],u=tangents[k];
+        assert(n.Z>0. && u.X>0. && std::abs(n.X*u.X+n.Y*u.Y+n.Z*u.Z)<1.e-8);
+        ++count;
+    }
+    assert(count==9908);
+    std::printf("verified inherited UVs and frames %d\n",count);
 }
 
 struct Axis
@@ -149,7 +203,7 @@ static void Passage(const V::World& land,const Floor& floor,const std::vector<St
         origin,starts,forward,across,resume,early,fine,probes,grade);
 }
 
-static void Population(const V::World& w,const TerrainCheck::River& fit,const std::shared_ptr<const Floor>& ready)
+static void Population(const V::World& w,const TerrainCheck::River& fit,const std::shared_ptr<const Floor>& ready,bool high)
 {
     namespace F=Verdant::Wildwood;
     namespace B=Verdant::Biosphere::Woodland;
@@ -223,7 +277,8 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
         if (!trial) assert(canopy.Count()==1008 && bodies==932 && signature==0xb87cdc07da1d1bcbull);
         else
         {
-            assert(canopy.Count()==997 && bodies==921 && signature==0xd4d673b2d2660105ull && onNew==94);
+            if (high) assert(canopy.Count()==987 && bodies==911 && signature==0x6bb0b0e4bac0387cull && onNew==122);
+            else assert(canopy.Count()==997 && bodies==921 && signature==0xd4d673b2d2660105ull && onNew==94);
             Passage(land,*ready,occupied);
         }
         return canopy;
@@ -236,11 +291,11 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
 }
 
 static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights rights,
-    const std::vector<T::Stock::Tile>& tiles,const Mesh& m,const TerrainCheck::River& fit)
+    const std::vector<T::Stock::Tile>& tiles,const Mesh& m,const TerrainCheck::River& fit,Coast::U32 layout=0x8d90676au)
 {
     T::CorriesJob<Vec> job;
     job.Input=key;job.Rights=rights;job.Selected=key.Base;
-    job.Selected.Layout=0x8d90676au;
+    job.Selected.Layout=layout;
     job.Tiles=tiles;
     job.Boxes.emplace();
     TerrainCheck::River signedFit(w);
@@ -248,8 +303,10 @@ static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights
     assert(report && report->Route.OutletM3s==signedFit.Budget.Rate && report->MaxFluxErrorM3s<.0001);
     assert(job.Stage(w,fit.Course,m.Faces,m.P));
     assert(!job.Stage(w,fit.Course,m.Faces,m.P));
-    Streams(m,*job.Ready);
+    const bool high=key.Base.Version==T::HeadwallRevision;
+    Streams(m,*job.Ready,high);
+    if (high) Materials(w,m,*job.Ready);
     Seats(*job.Ready);
-    Population(w,fit,job.Ready);
+    Population(w,fit,job.Ready,high);
 }
 }

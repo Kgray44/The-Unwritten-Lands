@@ -7,6 +7,7 @@ namespace Terra::Valley::Terrain
 // A frozen physical layout for a fresh, unoccupied island. Core owns
 // the post-carve survey and publication. No view enters this identity.
 inline constexpr Coast::U32 Revision=0x54530111u;
+inline constexpr Coast::U32 HeadwallRevision=0x54530113u;
 inline constexpr int MaxPatches=64;
 // The half-open layout keeps the landing trail inside the tiles.
 // Origin phase is one 12 m habitat cell south, still a 4 m anchor.
@@ -45,10 +46,11 @@ struct Counts
     Coast::U32 Shape=0;
 };
 
-inline Coast::U32 Layout(std::span<const Request> plan)
+inline Coast::U32 Layout(std::span<const Request> plan,Coast::U32 version=Revision)
 {
     if (plan.empty() || plan.size()>MaxPatches) return 0;
-    Coast::U32 hash=Revision;
+    if (version!=Revision && version!=HeadwallRevision) return 0;
+    Coast::U32 hash=version;
     int last=-1;
     for (const auto& p:plan)
     {
@@ -233,8 +235,10 @@ inline bool Limit(const World& w,Cove::Change& change,double walk,Counts& cost)
     return true;
 }
 
+#include "Headwall.inl"
+
 inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
-    Batch& batch,Counts& cost)
+    Batch& batch,Counts& cost,bool headwall)
 {
     const int west=West(p.X),south=South(p.Y);
     Mask active{};
@@ -263,8 +267,21 @@ inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
     }
     if (!count) return true;
     const auto r=Sculpt(w,west,south,active);
+    const double priorMax=cost.MaxOffsetM;
     if (!Cove::Adapter::Tessellate(w,r,active,count,west,south,p.SpacingM,change) ||
         !Limit(w,change,batch.Id.Key.WalkGrade,cost)) return false;
+    if (headwall)
+    {
+        if (!Beds::Carve(w,west,south,active,change,batch.Id.Key.WalkGrade,cost)) return false;
+        // A bench can erase the largest offset from the first pass.
+        cost.MaxOffsetM=priorMax;
+        for (const auto& point:change.Points)
+        {
+            const auto b=Weights(point.X,point.Y);
+            const double base=b.Mix(w.HeightCm(b.A),w.HeightCm(b.B),w.HeightCm(b.C));
+            cost.MaxOffsetM=std::max(cost.MaxOffsetM,.01*std::abs(point.Zcm-base));
+        }
+    }
     for (auto range:change.Map)
     {
         if (!range.Count) continue;
@@ -298,8 +315,9 @@ public:
     {
         if (!grant.FreshUnedited || !grant.BeforePlacement || !grant.AllExclusions ||
             !w.Valid() || id.Authored!=1 || !id.Geometry || !id.Exclusions || !id.Lifetime ||
-            !id.Layout || id.Layout!=Layout(plan) || id.WorldId==Guid{} ||
-            id.Version!=Revision || id.Seed!=w.Field.Seed || id.RecipeVersion!=Recipe ||
+            !id.Layout || id.Layout!=Layout(plan,id.Version) || id.WorldId==Guid{} ||
+            (id.Version!=Revision && !(id.Version==HeadwallRevision && id.Seed==232 &&
+                id.Producer==0x54530110u && id.Digest==0x996ef6ceu)) || id.Seed!=w.Field.Seed || id.RecipeVersion!=Recipe ||
             id.Producer!=w.Producer || id.Digest!=w.Digest || w.Field.Radius!=Half ||
             w.Field.Relief!=84. || !(id.WalkGrade>0. && id.WalkGrade<10.) ||
             pos.size()<Count || pos.size()>1200000 || faces.size()%3 ||
@@ -339,7 +357,7 @@ public:
         out.Id=id;
         auto& cost=out.Statistics;
         cost.Shape=Coast::Scramble(id.Layout^id.Digest);
-        for (const auto& p:plan) if (!Build::Patch(w,p,slots,batch,cost)) return {};
+        for (const auto& p:plan) if (!Build::Patch(w,p,slots,batch,cost,id.Version==HeadwallRevision)) return {};
         if (!cost.Changed) return {};
         std::sort(batch.Map.begin(),batch.Map.end(),[](const auto& a,const auto& b){return a.Slot<b.Slot;});
         cost.Added=batch.Added;

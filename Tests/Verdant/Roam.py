@@ -173,6 +173,7 @@ def audit(log):
         signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
         assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
+        assert "-CorrieHeadwall" not in data or (corries and "-CorrieRelief" in data)
         seep="-WildwoodSeepage" in data
         if seep:
             assert "-CorrieRelief" not in data and "VALLEY_READY recipe=8 available=1 producer=54530112 digest="+signature in data
@@ -186,15 +187,21 @@ def audit(log):
             assert "GENESIS_DISCHARGE rate_m3_s=0.51468 sections=720 " in data
             if "-CorrieRelief" in data:
                 assert data.count("CORRIE_RELIEF survey_ms=")==1
-                (shape,grade),=re.findall(r"CORRIE_RELIEF version=54530111 layout=8d90676a shape=([a-f0-9]{8}) "
-                    r"cells=816 added=6150 changed=6043 triangles=13932 grade=([\d.]+)",data)
-                assert shape=="962f9de9" and abs(float(grade)-.99183330)<1.e-6
-                peak,=re.findall(r"CORRIE_CONTACT verified=1 walk=314 fine=309 remote=144 peak_cm=([\d.]+)",data)
+                if "-CorrieHeadwall" in data:
+                    surface="version=54530113 layout=fcff4eba shape=b8b9f9b5 cells=1239 added=9908 changed=9785 triangles=22118"
+                    remote,trees,trunks,ids,vertices,faces=231,987,911,"6bb0b0e4bac0387c",141520,281188
+                    assert "WILDWOOD_FLOOR roots=14981 " in data
+                else:
+                    surface="version=54530111 layout=8d90676a shape=962f9de9 cells=816 added=6150 changed=6043 triangles=13932"
+                    remote,trees,trunks,ids,vertices,faces=144,997,921,"d4d673b2d2660105",137762,273848
+                grade,=re.findall("CORRIE_RELIEF "+surface+r" grade=([\d.]+)",data)
+                assert abs(float(grade)-.99183330)<1.e-6
+                peak,=re.findall(f"CORRIE_CONTACT verified=1 walk=314 fine=309 remote={remote} "+r"peak_cm=([\d.]+)",data)
                 assert float(peak)<=.1
-                assert "WILDWOOD_FOREST digest=996ef6ce trees=997 bodies=921 " in data
-                assert "groups=13 ids=d4d673b2d2660105 " in data
-                assert "WILDWOOD_CANOPY parents=997 " in data and "trunks=921 " in data
-                assert "VALLEY_MESH points=137762 faces=273848 fields=1 sampled=137762 stream=154 " in data
+                assert f"WILDWOOD_FOREST digest=996ef6ce trees={trees} bodies={trunks} " in data
+                assert f"groups=13 ids={ids} " in data
+                assert f"WILDWOOD_CANOPY parents={trees} " in data and f"trunks={trunks} " in data
+                assert f"VALLEY_MESH points={vertices} faces={faces} fields=1 sampled={vertices} stream=154 " in data
             elif not seep:
                 assert "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 " in data
         else:
@@ -205,7 +212,7 @@ def audit(log):
         n,=re.findall(r"WILDWOOD_COVER sampled=(\d+) points=\1 ",data)
         if "-CorrieRelief" in data:
             assert corries and n=="131612"
-            assert "LANDSCAPE ready trees=" in data and "VALLEY_MESH points="+str(int(n)+6150)+" " in data
+            assert "LANDSCAPE ready trees=" in data and "VALLEY_MESH points="+str(vertices)+" " in data
         else:
             assert "LANDSCAPE ready trees=" in data and int(n)<=points and "VALLEY_MESH points="+n+" " in data
         if not corries:

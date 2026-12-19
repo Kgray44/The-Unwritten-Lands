@@ -309,7 +309,8 @@ public:
         const auto& id=key.Base;
         if (!w.Valid() || !key.Water || !key.Footprints || key.External<0 || key.External>32768 ||
             !id.Lifetime || !id.Geometry || !id.Exclusions || id.Authored!=1 || id.Layout ||
-            id.RecipeVersion!=Recipe || id.Version!=Revision || id.WorldId==Guid{} ||
+            id.RecipeVersion!=Recipe || (id.Version!=Revision && !(id.Version==HeadwallRevision &&
+            Corries::Matches(w.Field,Recipe,w.Producer,w.Digest))) || id.WorldId==Guid{} ||
             id.Seed!=w.Field.Seed || id.Producer!=w.Producer || id.Digest!=w.Digest ||
             !(id.WalkGrade>0. && id.WalkGrade<10.) || w.Course.Count>Coast::CreekRoute::Capacity ||
             r.Count<4 || r.Count>Coast::BendCapacity || !Cover::Finite(q.Rate)) return {};
@@ -380,7 +381,7 @@ public:
             }
         }
         Stamp id=live.Base;
-        id.Layout=Layout(plan);
+        id.Layout=Layout(plan,id.Version);
         if (!stats.Eligible || !id.Layout) return {};
         auto result=Surface<Position>::Stage(w,id,rights.Generation,plan,faces,pos);
         if (!result || result->Stats().Cells!=stats.Eligible) return {};
