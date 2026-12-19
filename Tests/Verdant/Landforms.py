@@ -65,7 +65,7 @@ function pair(a,b){data[0].s.value=a;data[1].s.value=b;draw()}
 function draw(){
  for(const obj of data){
   let {c,s,tile}=obj,n=+s.value,h=fields[n],ctx=tile.getContext('2d'),im=ctx.createImageData(257,257),peak=-Infinity,count=0;
-  get(c,'small').textContent=(n<2?'Windows 112':n<4?'113 · editor walk':'Editor · experimental')+'   /   '+items[n][1];
+  get(c,'small').textContent=(n<4?'Windows 114':'Editor · experimental')+'   /   '+items[n][1];
   for(let j=0;j<257;j++)for(let i=0;i<257;i++){
    let a=i+257*j,z=h[a]*.01,r=h[a+(i<256?1:0)]*.01,d=h[a+(j<256?257:0)]*.01;
    peak=Math.max(peak,z);count+=z>0;
