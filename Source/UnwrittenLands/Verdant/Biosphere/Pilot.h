@@ -19,7 +19,10 @@ class PilotBatch
     std::vector<Plant> Herbs;
     std::array<PilotGroup,16> Families{};
     int Used=0;
+    PilotArea Area=PilotArea::Opening;
 public:
+    bool IsExtension() const {return Area==PilotArea::West;}
+    int TileCount() const {return IsExtension() ? ExtensionTiles : RouteTiles;}
     Ticket Input{};
     int Physical=0;
     std::array<HerbMix,RouteTiles> HabitatMix{};

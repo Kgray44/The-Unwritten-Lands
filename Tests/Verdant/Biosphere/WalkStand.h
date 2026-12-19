@@ -91,8 +91,8 @@ struct WalkStand:StockFixture
 
     WalkStand() {Populate(false);}
     template<class World,class Keep>
-    WalkStand(const World& world,const Keep& keep):StockFixture(world,keep) {Populate(true);}
-    void Populate(bool wide)
+    WalkStand(const World& world,const Keep& keep,bool west=false):StockFixture(world,keep,west) {Populate(true,west);}
+    void Populate(bool wide,bool includeWest=false)
     {
         for (int k=0;k<River.Count;++k)
         {
@@ -101,10 +101,10 @@ struct WalkStand:StockFixture
         }
         const Mosaic::ArrivalGrid grid{72};
         constexpr double pitch=512./72;
-        const int east=wide ? 26 : 13,side=wide ? 12 : 5;
+        const int west=includeWest ? -20 : -6,east=wide ? 26 : 13,side=wide ? 12 : 5;
         auto colony=[&](auto cell){
             const int i=cell.X,j=cell.Y;
-            if (i< -6 || i>east || std::abs(j)>side) return;
+            if (i<west || i>east || std::abs(j)>side) return;
             Colony((i+Coast::Unit(Field.Seed,i,j,911))*pitch,(j+Coast::Unit(Field.Seed,i,j,912))*pitch,i,j,0.,0.);
         };
         for (int i=0;i<grid.Nearby();++i) colony(grid.Early(i));
@@ -112,7 +112,7 @@ struct WalkStand:StockFixture
         for (int i=0;i<grid.All();++i)
         {
             const auto c=grid.Island(i);
-            if (c.X< -6 || c.X>east || std::abs(c.Y)>side) continue;
+            if (c.X<west || c.X>east || std::abs(c.Y)>side) continue;
             for (int k=0;k<4;++k) FacesOfRock(2*c.X+k%2,2*c.Y+k/2,.5*pitch);
             if (!grid.IsEarly(c)) colony(c);
         }

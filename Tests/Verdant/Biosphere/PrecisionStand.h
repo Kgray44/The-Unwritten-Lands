@@ -20,7 +20,7 @@ struct PrecisionStand:WalkStand
     bool SampleGround=false,StockShade=false;
     PrecisionStand() {IndexBed();}
     template<class World,class Keep>
-    PrecisionStand(const World& world,const Keep& keep):WalkStand(world,keep)
+    PrecisionStand(const World& world,const Keep& keep,bool west=false):WalkStand(world,keep,west)
     {
         SampleGround=StockShade=true;
         IndexBed();
