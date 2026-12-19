@@ -9,10 +9,47 @@
 
 namespace Z=Verdant::Zephyr;
 
+namespace Seats=Verdant::Arbor::ShedPoints;
+
+static std::uint8_t Profile(unsigned code,unsigned cycle=0)
+{
+    // Mock Core's display array with alternating compatible variants.
+    std::vector<std::uint8_t> matches;
+    for (std::size_t i=0;i<std::size(Seats::Forms);++i)
+        if (Seats::Forms[i].Code==code) matches.push_back(std::uint8_t(i));
+    assert(!matches.empty());
+    return matches[cycle%matches.size()];
+}
+
+static void SignedSeats()
+{
+    unsigned samples=0;
+    for (const auto& model:Seats::Forms)
+    {
+        assert(Seats::Find(model.Mesh)==&model);
+        for (const auto& point:model.Seats)
+        {
+            for (double yaw:{90.,-90.,180.,0.})
+            {
+                const Verdant::Wildwood::Stem tree{9,model.Code,-31.,17.,4.,1.06,yaw};
+                const auto p=Z::RestPoint(tree,point);
+                const double x=yaw==90. ? -point.Y : yaw==-90. ? point.Y : yaw==180. ? -point.X : point.X;
+                const double y=yaw==90. ? point.X : yaw==-90. ? -point.X : yaw==180. ? -point.Y : point.Y;
+                assert((p-Z::V{-31.+1.06*x,17.+1.06*y,4.+1.06*point.Z}).Squared()<1.e-20);
+                ++samples;
+            }
+        }
+    }
+    const Verdant::Wildwood::Stem maple{1,202,0.,0.,0.,1.,0.};
+    for (std::uint8_t invalid:{std::uint8_t(255),std::uint8_t(254),Profile(101)})
+        assert(!Z::Shed({maple,invalid},0).Active());
+    std::printf("profiles=%zu signedSeatTransforms=%u\n",std::size(Seats::Forms),samples);
+}
+
 static void ContactCases()
 {
     const Z::Surface bed{1.},river{1.25,{0.,0.,1.},{-.65,.23,.6},true};
-    auto leaf=Z::Shed({1,202,0.,0.,0.,1.,0.},42);
+    auto leaf=Z::Shed({{1,202,0.,0.,0.,1.,0.},Profile(202)},42);
     const auto origin=leaf.P;
     for (int n=0;n<600;++n)
     {
@@ -73,7 +110,7 @@ static void Conditions()
     assert(Z::Activity(site,gale,true,false,.22)==Kind::Grit);
     assert(!Z::Activity(site,{{8.,1.,0.},.77,.65,.2},true,false,.22));
     Z::Pool pool;
-    auto leaf=Z::Shed({1,202,0.,0.,0.,1.,0.},42);
+    auto leaf=Z::Shed({{1,202,0.,0.,0.,1.,0.},Profile(202)},42);
     leaf.Age=1.;
     leaf.P={.7,0.,0.};
     leaf.State=Z::Phase::Rest;
@@ -92,7 +129,7 @@ static void Conditions()
     assert(pool.Admit(leaf));
     pool.Brush({.9,0.,0.},{1.,0.,0.},1.);
     assert(pool.Slots[4].Velocity.Z>0.);
-    Z::Flake bead=Z::Shed({42,102,0.,0.,0.,1.,0.},18);
+    Z::Flake bead=Z::Shed({{42,102,0.,0.,0.,1.,0.},Profile(102)},18);
     Z::Drip(bead);
     const auto start=bead.P;
     for (int i=0;i<150 && bead.Active();++i)
@@ -105,7 +142,7 @@ static void Conditions()
 }
 
 static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W::World& world,
-                     const std::set<std::uint64_t>& ids)
+                     const std::set<std::uint64_t>& ids,Z::Profiles profiles)
 {
     auto contact=[&](Z::V p)->std::optional<Z::Surface>
     {
@@ -123,13 +160,13 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
     unsigned reads=0;
     Z::Surface invalid{3.,{0.,0.,1.},{.2,.3,0.},true};
     invalid.Depth=.4;
-    assert(!Z::WashIn(stand,{},invalid,123,reads).Active());
+    assert(!Z::WashIn(stand,profiles,{},invalid,123,reads).Active());
     invalid.Creek=true;
     invalid.Depth=.02;
-    assert(!Z::WashIn(stand,{},invalid,123,reads).Active());
+    assert(!Z::WashIn(stand,profiles,{},invalid,123,reads).Active());
     invalid.Depth=.4;
     invalid.Current={};
-    assert(!Z::WashIn(stand,{},invalid,123,reads).Active() && !reads);
+    assert(!Z::WashIn(stand,profiles,{},invalid,123,reads).Active() && !reads);
     Z::Pool edge;
     Z::Flake twig;
     twig.Type=Z::Kind::Twig;
@@ -158,8 +195,8 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
         for (int n=0;n<1800;++n)
         {
             const Z::Breeze breeze{{3.,0.,0.},.48};
-            const auto extra=ambient.Advance(pool,world,stand,eye,breeze,1./60.,contact,[]{return true;});
-            const auto frame=pool.Advance(stand,eye,breeze,1./60.,contact);
+            const auto extra=ambient.Advance(pool,world,stand,profiles,eye,breeze,1./60.,contact,[]{return true;});
+            const auto frame=pool.Advance(stand,profiles,eye,breeze,1./60.,contact);
             assert(extra.Reads<=216 && extra.Queries+frame.Queries<=25);
             unsigned live=0;
             for (const auto& f:pool.Slots) if (f.ArrivedByWater)
@@ -194,6 +231,7 @@ int main()
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0,_WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
+    SignedSeats();
     ContactCases();
     Conditions();
     namespace J=Verdant::CoveSelection;
@@ -211,12 +249,27 @@ int main()
     assert(stand.Freeze(world) && stand.Count()==8922);
     const auto digest=stand.Snapshot();
     unsigned shapes[4]{},frames=0,peak=0,peakReads=0,sheds=0,shown=0;
-    CreekRun(fixture,stand,world,ids);
+    std::vector<std::uint8_t> profiles(stand.Count(),255);
+    const auto tree=*stand.Parent(0);
+    const Z::V centre{tree.X,tree.Y,tree.Z+1.};
+    unsigned misses=0;
+    assert(!Z::Select(stand,{},centre,2,misses) && !misses);
+    assert(!Z::Select(stand,profiles,centre,2,misses));
+    profiles[0]=Profile(tree.Form);
+    const auto one=Z::Select(stand,profiles,centre,2,misses);
+    assert(one && one->Tree.Id==tree.Id);
+    assert(!Z::Select(stand,Z::Profiles(profiles).first(1),centre,2,misses));
+    for (std::size_t i=0;i<stand.Count();++i) profiles[i]=Profile(stand.Parent(i)->Form,unsigned(i));
+    CreekRun(fixture,stand,world,ids,profiles);
     unsigned activity[int(Z::Kind::Gnat)+1]{},contacts=0,maxContacts=0,airborneFrames=0;
     for (std::size_t k=0;k<stand.Count();++k)
     {
         const auto s=*stand.Parent(k);
-        const auto f=Z::Shed(s,unsigned(k));
+        const auto f=Z::Shed({s,profiles[k]},unsigned(k));
+        bool occupied=false;
+        for (const auto& point:Seats::Forms[profiles[k]].Seats)
+            if ((Z::RestPoint(s,point)-f.P).Squared()<1.e-20) occupied=true;
+        assert(occupied);
         assert(f.Parent==s.Id && f.P.Z>s.Z);
         const auto* art=Art::Find(s.Form);
         assert(std::hypot(f.P.X-s.X,f.P.Y-s.Y)<art->CrownM*s.Scale);
@@ -242,8 +295,8 @@ int main()
         for (int i=0;i<3600;++i)
         {
             const Z::Breeze air{{3.,1.,0.},.48+.35*std::sin(i*.02),i<600 ? .95 : 0.,i<1200 ? .75 : 0.};
-            const auto extras=ambient.Advance(pool,world,stand,eye,air,1./60.,floor,[]{return true;});
-            auto frame=pool.Advance(stand,eye,air,1./60.,floor);
+            const auto extras=ambient.Advance(pool,world,stand,profiles,eye,air,1./60.,floor,[]{return true;});
+            auto frame=pool.Advance(stand,profiles,eye,air,1./60.,floor);
             assert(extras.Queries<=1 && extras.Reads<=216 && extras.Emitted<=1);
             ++frames;
             contacts+=frame.Queries+extras.Queries;
@@ -269,14 +322,14 @@ int main()
                 if (Z::Visibility(f,eye)>.1) ++shown;
             }
         }
-        assert(!pool.Advance(stand,eye,{},.01,[](Z::V){return std::optional<Z::Surface>{};}).Alive);
+        assert(!pool.Advance(stand,profiles,eye,{},.01,[](Z::V){return std::optional<Z::Surface>{};}).Alive);
     }
     Z::Pool distant;
     distant.Delay=1.;
-    auto needle=Z::Shed({1,101,0.,0.,0.,1.,0.},1);
+    auto needle=Z::Shed({{1,101,0.,0.,0.,1.,0.},Profile(101)},1);
     needle.P={6.,0.,1.};
     assert(distant.Admit(needle));
-    const auto hidden=distant.Advance(stand,{}, {},.01,[](Z::V){return std::optional<Z::Surface>{};});
+    const auto hidden=distant.Advance(stand,profiles,{}, {},.01,[](Z::V){return std::optional<Z::Surface>{};});
     assert(!hidden.Queries && !hidden.Alive);
     assert(activity[int(Z::Kind::Drop)] && airborneFrames && maxContacts<=25);
     std::printf("contacts=%u peakContacts=%u framesWithAirborneCrownMaterial=%u\n",contacts,maxContacts,airborneFrames);
@@ -285,7 +338,7 @@ int main()
                 activity[int(Z::Kind::Dust)],activity[int(Z::Kind::Grit)],activity[int(Z::Kind::Gnat)]);
     for (auto n:shapes) assert(n>0);
     unsigned reads=0;
-    assert(!Z::Select(stand,{510.,510.,0.},0,reads));
+    assert(!Z::Select(stand,profiles,{510.,510.,0.},0,reads));
     assert(stand.Snapshot()==digest && peak && shown && sheds);
     std::printf("PASS Wildwood parents=%zu maple=%u birch=%u needle=%u samara=%u frames=%u emitted=%u peakLive=%u peakReads=%u visibleParticleFrames=%u\n",
         stand.Count(),shapes[0],shapes[1],shapes[2],shapes[3],frames,sheds,peak,peakReads,shown);

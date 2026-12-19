@@ -1,6 +1,6 @@
 # V7 Zephyr · crown fall and local weather
 
-Local branch `codex/verdant-zephyr` from `cbdc9541`. Core alone integrates. Original C++ geometry. No new assets, world writer, save fields, persistent wildlife, Niagara or build dependency.
+Local branch `codex/verdant-zephyr` synchronized to Core `0b9ba888`. Requires Arbor `0e5c1f31` header `Verdant/Arbor/ShedPoints.h`. Core alone integrates. Original C++ geometry. No new assets, world writer, save fields, persistent wildlife, Niagara or build dependency.
 
 ## Core hook
 
@@ -8,14 +8,14 @@ Forward-declare `namespace Verdant::Zephyr { struct FLocal; }` and keep one `TSh
 
 ```cpp
 // AIsland::Tick after UpdateShore(Time)
-const auto Activity = Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,Material);
+const auto Activity = Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,Material,VisibleBudget,SeatProfiles);
 // Optional in Shore.cpp beside GrassLegs Put for shared boot scatter
 Verdant::Zephyr::Brush(ZephyrLocal,F.Brush,F.Heading,F.Pressure);
 // ClearGenerated and EndPlay before component sweep
 Verdant::Zephyr::Release(ZephyrLocal);
 ```
 
-Final optional Update argument is a stable display budget from 0 to 24. Zero or null material releases the component. Removing these hooks rolls back the effect. No game input binding. Requires a live ReadyCanopy and local view zero. Standalone Wildwood paths only at this base. Per-frame FStats gives ParentReads, Emitted, Contacts, Alive, Resting, Floating, Visible, SubmittedTriangles and CpuMs. Visible counts distance-selected fans before occlusion and framing. CpuMs is game-thread submission only. One transient section capped at 408 vertices, 384 triangles including collapsed unused slots. Maximum 24 active, one extra ecological surface probe per frame. No collision, shadows, nav, network or separate resource worker.
+Core supplies the stable display budget from 0 to 24 and a borrowed `const TArray<uint8>& SeatProfiles` aligned with the frozen canopy's Parent(index). Resolve the exact mesh stem after fallback and display selection. Record its zero-based Arbor::ShedPoints::Forms index, or 255 for an absent match. Rebuild the transient table on display changes and discard it with the canopy. A wrong table size suppresses all tree emission. A missing or out-of-range entry or wrong form excludes that parent before selection. Meadow activity remains independent. No profile index is saved or replicated. Zero or null material releases the component. Removing these hooks rolls back the effect. No game input binding. Requires a live ReadyCanopy and local view zero. Standalone Wildwood paths only at this base. Per-frame FStats gives ParentReads, Emitted, Contacts, Alive, Resting, Floating, Visible, SubmittedTriangles and CpuMs. Visible counts distance-selected fans before occlusion and framing. CpuMs is game-thread submission only. One transient section capped at 408 vertices, 384 triangles including collapsed unused slots. Maximum 24 active, one extra ecological surface probe per frame. No collision, shadows, nav, network or separate resource worker.
 
 ## Reproduction
 
@@ -29,7 +29,7 @@ cl.exe /nologo /EHsc /std:c++20 /O2 /utf-8 /W3 /I"$work" /ISource/UnwrittenLands
 & "$work/Motion.exe"
 ```
 
-The fixture rebuilds Wildwood BeltMix with rock and channel exclusions. It inspects geometry for each admitted stem, then stands near every 743rd parent for one simulated minute. Terrain uses Valley samples. Controlled tests use synthetic weather and a prescribed water surface and current. No rendered image or native timing follows from these numbers.
+The fixture rebuilds Wildwood BeltMix with rock and channel exclusions. The test supplies a table of alternating compatible profiles to exercise different variants independently of Core's actual loaded mesh selection. When running before Arbor header admission, use an exact temporary copy of `0e5c1f31:Source/UnwrittenLands/Verdant/Arbor/ShedPoints.h` at `$work/Verdant/Arbor/ShedPoints.h`. No copied Arbor files are committed. It inspects geometry for each admitted stem, then stands near every 743rd parent for one simulated minute. Terrain uses Valley samples. Controlled tests use synthetic weather and a prescribed water surface and current. No rendered image or native timing follows from these numbers.
 
 ## Evidence
 
@@ -49,4 +49,4 @@ NOT RUN in Unreal, integrated game, package, multiplayer or owner acceptance. Th
 
 Core should match V06, V11, V12 and V13 views with budget 0 and 24 at equal weather, time, camera, quality and resolution. Walk off the opening route beneath maple and birch. Look up and hold still 30–60 s, turn, follow a leaf down, walk over resting litter, cross a meadow, watch canopy drips after a shower and check the creek during an onshore gust. Compare frame deltas, close scale, slope seating, wind, re-entry, long turns, water contact and menu/save transitions. No guaranteed leaf at a particular creek. The planting clearance keeps trunks back from water.
 
-Origins use frozen parent positions and scaled lower crown envelopes, not sampled occupied branches. Meadow cues use local habitat suitability. Dust uses canopy sun and daylight proxies. Wetness approximates retained canopy rain. The current surface query does not represent arbitrary loose props or rock tops. Fine objects may be subpixel. Wilds retains butterflies and lantern beetles. No mist material, seasonal input, foam replacement or durable debris. Next trigger is admitted Arbor occupied-cluster data or a Core integration or route finding.
+Crown releases use one of four measured LOD0 foliage points on the actual matching profile, scaled and rotated by the parent yaw, then translated to the frozen stem. These are rest poses. Live vertex wind offsets and lower LOD substitutions are not sampled. Meadow cues use local habitat suitability. Dust uses canopy sun and daylight proxies. Wetness approximates retained canopy rain. The current surface query does not represent arbitrary loose props or rock tops. Fine objects may be subpixel. Wilds retains butterflies and lantern beetles. No mist material, seasonal input, foam replacement or durable debris. Next trigger is a Core integration or route finding. Verify the live display table at the matching mesh, especially slope variants and fallback.

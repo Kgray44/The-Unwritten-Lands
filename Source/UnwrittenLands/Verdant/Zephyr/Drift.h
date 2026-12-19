@@ -1,5 +1,7 @@
 #pragma once
 #include "../Biosphere/Woodland.h"
+#include "Verdant/Arbor/ShedPoints.h"
+#include <span>
 
 namespace Verdant::Zephyr
 {
@@ -59,16 +61,40 @@ inline double Draw(unsigned key,unsigned lane)
     return (Coast::Scramble(key^((lane+1)*0x91e10da5u))>>8)/16777216.;
 }
 
+// Borrow the exact per-parent display table for this update only. Profile
+// numbers are transient, never serialized or inferred from the species.
+using Profiles=std::span<const std::uint8_t>;
+static_assert(std::size(Arbor::ShedPoints::Forms)<=255);
+struct Branch
+{
+    Wildwood::Stem Tree;
+    std::uint8_t Profile;
+    bool Matched() const
+    {
+        return Profile<std::size(Arbor::ShedPoints::Forms) &&
+               Arbor::ShedPoints::Forms[Profile].Code==Tree.Form;
+    }
+};
+
+inline V RestPoint(const Wildwood::Stem& tree,const Arbor::ShedPoints::Point& seat)
+{
+    // UE positive yaw rotates local +X toward +Y, after uniform scale.
+    const double yaw=Tau*tree.Yaw/360.,c=std::cos(yaw),s=std::sin(yaw);
+    return {tree.X+tree.Scale*(c*seat.X-s*seat.Y),
+            tree.Y+tree.Scale*(s*seat.X+c*seat.Y),tree.Z+tree.Scale*seat.Z};
+}
+
 // Parent() returns immutable copies in signed cell order. Binary search just
 // the nearby rows, including saplings absent from the collision carrier.
 // Never regenerate a proposal or infer a tree from a floor texture.
-inline std::optional<Wildwood::Stem> Select(const Biosphere::Woodland::Canopy& stand,
-                                          V eye,unsigned key,unsigned& reads)
+inline std::optional<Branch> Select(const Biosphere::Woodland::Canopy& stand,Profiles profiles,
+                                    V eye,unsigned key,unsigned& reads)
 {
     constexpr auto limit=Wildwood::Limit;
+    if (profiles.size()!=stand.Count()) return {};
     if (!(std::abs(eye.X)<512. && std::abs(eye.Y)<512.) || !stand.Count()) return {};
     const int cx=int(std::floor(eye.X/3.08)),cy=int(std::floor(eye.Y/3.08));
-    std::optional<Wildwood::Stem> winner;
+    std::optional<Branch> winner;
     double best=0.;
     for (int y=std::max(-limit,cy-4);y<=std::min(limit-1,cy+4);++y)
     {
@@ -91,29 +117,32 @@ inline std::optional<Wildwood::Stem> Select(const Biosphere::Woodland::Canopy& s
             const auto p=stand.Parent(lo);
             ++reads;
             if (!p || unsigned(p->Id)>last) break;
+            const Branch source{*p,profiles[lo]};
+            if (!source.Matched()) continue;
             const double d2=(V{p->X,p->Y,p->Z+2.}-eye).Squared();
             if (d2>=144.) continue;
             const double weight=(1.-d2/144.)/(4.+d2)*(p->Form/100==1 ? .48 : 1.);
             // Weighted reservoir, independent of the world's placement RNG.
-            if (Draw(key,unsigned(p->Id))*(best+weight)<weight) winner=p;
+            if (Draw(key,unsigned(p->Id))*(best+weight)<weight) winner=source;
             best+=weight;
         }
     }
     return winner;
 }
 
-inline Flake Shed(const Wildwood::Stem& stem,unsigned key)
+inline Flake Shed(const Branch& source,unsigned key)
 {
+    if (!source.Matched()) return {};
+    const auto& stem=source.Tree;
     const auto* art=Arbor::Stand::Find(stem.Form);
     if (!art || art->Intent==Arbor::Stand::Collision::RequiresAuthority || stem.Form>=400) return {};
     const bool small=art->Class==Arbor::Stand::Age::Sapling;
     const double theta=Tau*(stem.Yaw/360.+Draw(key,0));
-    const double r=art->CrownM*stem.Scale*(.31+.43*Draw(key,1));
-    // Lower crown envelope, not a sampled mesh vertex.
-    const double h=(art->ClearanceM+(small ? .42 : 1.15)*(1.+1.9*Draw(key,2)))*stem.Scale;
+    const auto& model=Arbor::ShedPoints::Forms[source.Profile];
+    const auto& seat=model.Seats[unsigned(4.*Draw(key,1))];
     Flake f;
     f.Parent=stem.Id;
-    f.P={stem.X+r*std::cos(theta),stem.Y+r*std::sin(theta),stem.Z+h};
+    f.P=RestPoint(stem,seat);
     f.Type=stem.Form/100==1 ? Kind::Needle : stem.Form/100==3 ? Kind::Birch :
            (!small && Draw(key,3)<.24 ? Kind::Samara : Kind::Maple);
     const double a=Draw(key,4);
@@ -257,7 +286,7 @@ struct Pool
     }
 
     template<class Contact>
-    Frame Advance(const Biosphere::Woodland::Canopy& stand,V eye,Breeze air,double delta,Contact&& sample)
+    Frame Advance(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V eye,Breeze air,double delta,Contact&& sample)
     {
         Frame result;
         if (!(delta>0.) || !std::isfinite(delta)) return result;
@@ -269,7 +298,7 @@ struct Pool
             Delay=(.45+1.38*Draw(key,10))*(1.+.7*air.Rain)/(.72+air.Gust);
             for (auto& f:Slots) if (!f.Active())
             {
-                const auto stem=Select(stand,eye,key,result.Reads);
+                const auto stem=Select(stand,profiles,eye,key,result.Reads);
                 if (stem)
                 {
                     f=Shed(*stem,key);

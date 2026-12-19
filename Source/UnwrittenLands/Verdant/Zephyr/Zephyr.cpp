@@ -110,7 +110,7 @@ void Brush(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,doubl
 }
 
 FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaSeconds,
-              UMaterialInterface* Material,int32 VisibleBudget)
+              UMaterialInterface* Material,int32 VisibleBudget,const TArray<uint8>& SeatProfiles)
 {
     FStats Stats;
     const double Start=FPlatformTime::Seconds();
@@ -157,9 +157,10 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         const auto Sky=Island.ClimateAt(Time);
         return Sky.Elevation>3.f && Sky.Light>0.f;
     };
-    const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Eye,Air,
+    const Profiles Seats(SeatProfiles.GetData(),static_cast<std::size_t>(SeatProfiles.Num()));
+    const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Seats,Eye,Air,
                                                    DeltaSeconds,Contact,Daylight);
-    const auto FrameStats=Local->Drift.Advance(*Stand,Eye,Air,DeltaSeconds,Contact);
+    const auto FrameStats=Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);
     Stats.Emitted=int32(FrameStats.Emitted+AmbientStats.Emitted);
     Stats.Contacts=int32(FrameStats.Queries+AmbientStats.Queries);

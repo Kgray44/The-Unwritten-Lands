@@ -33,7 +33,7 @@ inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,b
 // The creek has a planting setback. Represent material already carried in
 // from an upstream bank, never an airborne release over open water.
 // Try just one side per opportunity and keep only signed, upstream parents.
-inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,V point,const Surface& hit,
+inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V point,const Surface& hit,
                     unsigned key,unsigned& reads)
 {
     const V drift{hit.Current.X,hit.Current.Y,0.};
@@ -41,9 +41,9 @@ inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,V point,const Surfa
     const V along=drift.Unit();
     const V across{-along.Y,along.X,0.};
     const V bank=point-along*10.+across*(Draw(key,23)<.5 ? -17. : 17.);
-    const auto stem=Select(stand,bank,key,reads);
+    const auto stem=Select(stand,profiles,bank,key,reads);
     if (!stem) return {};
-    const double dx=stem->X-point.X,dy=stem->Y-point.Y;
+    const double dx=stem->Tree.X-point.X,dy=stem->Tree.Y-point.Y;
     if (dx*along.X+dy*along.Y> -1. || dx*dx+dy*dy>30.*30.) return {};
     auto f=Shed(*stem,key);
     if (!f.Parent) return {};
@@ -75,7 +75,7 @@ inline bool EntryOpen(const Pool& pool,V point,V eye,V current)
 // Camera defines the budget area only, never an attachment or a moving origin.
 template<class Contact>
 inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                    const Pool& pool,V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
+                    Profiles profiles,const Pool& pool,V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
 {
     const double bearing=Tau*Draw(key,15),radius=.8+4.4*Draw(key,16);
     const double x=eye.X+radius*std::cos(bearing),y=eye.Y+radius*std::sin(bearing);
@@ -99,7 +99,7 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     if (!hit) return {};
     if (hit->Creek && EntryOpen(pool,{x,y,hit->Height},eye,hit->Current))
     {
-        const auto debris=WashIn(stand,{x,y,hit->Height},*hit,key,result.Reads);
+        const auto debris=WashIn(stand,profiles,{x,y,hit->Height},*hit,key,result.Reads);
         if (debris.Active()) return debris;
     }
     const auto kind=Activity(patch,air,daylight,hit->Water,Draw(key,17));
@@ -131,7 +131,7 @@ struct Underlight
 
     template<class Contact,class Light>
     Frame Advance(Pool& pool,const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                  V eye,Breeze air,double delta,Contact&& sample,Light&& daylight)
+                  Profiles profiles,V eye,Breeze air,double delta,Contact&& sample,Light&& daylight)
     {
         Frame result;
         if (!(delta>0.) || !std::isfinite(delta)) return result;
@@ -142,7 +142,7 @@ struct Underlight
         const double water=std::max(air.Rain,air.Wet);
         if (water>.09 && Draw(key,12)<std::min(.92,water*(.85+.56*air.Gust)))
         {
-            if (const auto parent=Select(stand,eye,key,result.Reads))
+            if (const auto parent=Select(stand,profiles,eye,key,result.Reads))
             {
                 auto f=Shed(*parent,key);
                 if (f.Parent)
@@ -154,7 +154,7 @@ struct Underlight
         }
         else
         {
-            if (pool.Admit(Nearby(world,stand,pool,eye,air,daylight(),key,sample,result))) ++result.Emitted;
+            if (pool.Admit(Nearby(world,stand,profiles,pool,eye,air,daylight(),key,sample,result))) ++result.Emitted;
         }
         return result;
     }

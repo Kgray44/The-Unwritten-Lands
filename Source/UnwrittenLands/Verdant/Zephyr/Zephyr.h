@@ -14,8 +14,10 @@ struct FStats
 };
 
 // Game thread, one handle per island. Null material or zero budget disables.
+// SeatProfiles is in frozen Parent(index) order. Each element is the index
+// of the actual display in Arbor::ShedPoints::Forms, or 255 if unavailable.
 FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaSeconds,
-              UMaterialInterface* Material,int32 VisibleBudget=24);
+              UMaterialInterface* Material,int32 VisibleBudget,const TArray<uint8>& SeatProfiles);
 void Brush(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double Pressure);
 void Release(TSharedPtr<FLocal>& Local);
 }
