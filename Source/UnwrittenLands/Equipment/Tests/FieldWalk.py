@@ -90,6 +90,71 @@ def route(world,pc,pawn,kit):
         actual = gs.get_player_camera_manager(world,0).get_fov_angle()
         u.log(f"FIELD_RESTORED {label} initial={normal:.2f} actual={actual:.2f}")
         assert abs(actual-normal)<.25
+    if "-FieldMinimal" in args:
+        assert {"-FreeGaze","-FieldEdges","-FieldEvidence","-FieldStorage","-FieldMotion"}<=set(args)
+        assert pc.local_walk_state().solo and not kit.verified_prints
+        def snapshot(index):
+            # The owning PIE viewport issues the diagnostic request.
+            key("MotionFrame"+str(index),True)
+            yield .35
+        yield from tap("C")
+        yield .5
+        yield from tap("RightMouseButton")
+        yield 1.
+        check(4,False)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=10.,yaw=-26.))
+        yield .75
+        yield from tap("Tab")
+        yield from tap("Tab")
+        u.log("FIELD_MINIMAL empty")
+        yield from tap("PageUp")
+        assert not kit.has_field_preview()
+        yield from snapshot(0)
+        u.log("FIELD_MINIMAL full")
+        key("DiskFull",True)
+        try:
+            yield from tap("LeftMouseButton")
+            check(4,False)
+            assert not kit.verified_prints
+            yield from snapshot(1)
+        finally:
+            key("DiskFull",False)
+        u.log("FIELD_MINIMAL retry")
+        yield from shot()
+        u.log("FIELD_MINIMAL saved")
+        yield from snapshot(2)
+        pc.set_control_rotation(u.Rotator(roll=0,pitch=-52.,yaw=15.))
+        yield 1.
+        u.log("FIELD_MINIMAL down")
+        yield from snapshot(3)
+        now=gs.get_time_seconds(world)
+        for button,back in (("PageUp","PageUp"),("Gamepad_RightThumbstick","Gamepad_FaceButton_Right")):
+            u.log("FIELD_MINIMAL "+button)
+            yield from tap(button)
+            until=time.monotonic()+4.5
+            while not kit.has_field_preview() and time.monotonic()<until:
+                yield .05
+            assert kit.has_field_preview()
+            yield .25
+            yield from snapshot(4 if button=="PageUp" else 7)
+            if button=="PageUp":
+                u.log("FIELD_MINIMAL detail")
+                yield from tap("MouseScrollUp")
+                yield from snapshot(5)
+            u.log("FIELD_MINIMAL back-"+button)
+            yield from tap(back)
+            check(4,False)
+            assert not kit.has_field_preview() and kit.verified_prints==1
+            assert abs(gs.get_player_camera_manager(world,0).get_fov_angle()-39.6)<.15
+            yield from snapshot(6 if button=="PageUp" else 8)
+        assert gs.get_time_seconds(world)>now and not gs.is_game_paused(world)
+        yield from tap("C")
+        yield .85
+        check(0,False)
+        restored("minimal")
+        yield from walk()
+        u.log("FIELD_MINIMAL complete")
+        return
     def dry_shore(island):
         check(0,False)
         # Only move the PIE pawn while stowed. Use the actual dry shore.

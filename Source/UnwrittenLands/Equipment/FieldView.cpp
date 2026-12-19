@@ -709,7 +709,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Action.State==Phase::Viewing && Applied && (Routed(EKeys::PageUp,D.ReviewLast) || Press(EKeys::Gamepad_RightThumbstick)))
     {
         if (Reviewing) CloseReview();
-        else if (Display!=2) OpenReview();
+        else OpenReview();
         return;
     }
     if (Reviewing)
@@ -741,7 +741,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (!ReviewTexture && FPlatformTime::Seconds()>ReviewDeadline)
         {
             CloseReview();
-            Notice(TEXT("Preview unavailable"));
+            Notice(TEXT("Preview unavailable"),true);
         }
     }
     if (!Reviewing && Action.State==Phase::Viewing && Applied && Routed(EKeys::I,D.LastHistogram))
@@ -852,8 +852,9 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Snap) Shutter(PC);
 }
 
-void UFieldCamera::Notice(const FString& Text)
+void UFieldCamera::Notice(const FString& Text,bool IsError)
 {
+    MessageIsError=IsError;
     Message=Text;
     MessageUntil=FPlatformTime::Seconds()+1.4;
     UE_LOG(LogTemp,Display,TEXT("FIELD_CAMERA %s"),*Text);
@@ -867,10 +868,15 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     if (!Looking() && !Held && !EquipHint && MessageUntil<=Now) return;
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);
+    // Minimal mode hides the live instruments. An explicit review and a
+    // failed shutter still need a visible response. Never change Display here.
+    const bool Minimal=Looking() && Display==2;
+    const bool ShowReview=ReviewWanted && !PendingId && LatestPrint.IsSet();
+    const bool Quiet=Minimal && !ShowReview && !(MessageIsError && MessageUntil>Now);
     const bool DebugShot=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")) && !PendingId;
     if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
         PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || (Overlay->CleanView && Suppressed.Get()!=Overlay) || Overlay->GuideOpen ||
-        Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2 && PrintFormat==FieldKit::PrintShape::Full) ||
+        Overlay->CaptureFrame==GFrameCounter || (Quiet && PrintFormat==FieldKit::PrintShape::Full) ||
         (!DebugShot && FScreenshotRequest::IsScreenshotRequested()) || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
     const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,Canvas->SizeX,Canvas->SizeY);
@@ -884,8 +890,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         if (Right<W) HUD->DrawRect(Mat,Right,0,W-Right,H);
         if (Gate.Top) HUD->DrawRect(Mat,Gate.Left,0,Gate.Width,Gate.Top);
         if (Bottom<H) HUD->DrawRect(Mat,Gate.Left,Bottom,Gate.Width,H-Bottom);
-        if (Display==2) return;
     }
+    if (Quiet) return;
     const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const float Scale=FMath::Min(W/580.f,FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f));
     auto Text=[&](const FString& Value,float X,float Y)
@@ -926,11 +932,11 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             : FString::Printf(TEXT("[ %s ]  Equip field camera"),*Equip);
         Row(Prompt,Margin,true);
     }
-    if (Looking() && Display!=2)
+    if (Looking() && (!Minimal || ShowReview))
     {
         const FLinearColor Ink(1.f,.86f,.59f,.91f);
         const float X=W*.5f,Y=H*.5f,Pad=H*.043f;
-        if (ReviewWanted && !PendingId && LatestPrint.IsSet())
+        if (ShowReview)
         {
             if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
             const auto& Last=LatestPrint.GetValue();

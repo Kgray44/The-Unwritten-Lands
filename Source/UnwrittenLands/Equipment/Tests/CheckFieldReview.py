@@ -34,7 +34,62 @@ def switches(segment,detail):
     return segment.split("FIELD_AID selected=")
 
 
+def verify_minimal(text,folder):
+    assert not re.search("FIELD_WALK (FAIL|DEFER)|Fatal error|Ensure condition failed|LogPython: Error|Unhandled Exception",text)
+    assert text.count("FIELD_WALK PASS")==1 and "FIELD_RESTORED minimal" in text and "FIELD_WALK distance=" in text
+    assert text.count("GENESIS_PHOTO position=")==text.count("FIELD_PRINT ok=1")==1
+    assert text.count("FIELD_INPUT +Tab ")==text.count("FIELD_REVIEW verified=")==2
+    expected=["empty","full","retry","saved","down","PageUp","detail","back-PageUp",
+              "Gamepad_RightThumbstick","back-Gamepad_RightThumbstick","complete"]
+    parts=text.split("FIELD_MINIMAL ")[1:]
+    assert [p.split()[0] for p in parts]==expected
+    assert "FIELD_CAMERA No recent field photograph" in parts[0]
+    assert "FIELD_CAMERA Storage unavailable" in parts[1] and "GENESIS_PHOTO position=" in parts[2]
+    assert "FIELD_PRINT ok=1" in parts[2] and "FIELD_CAMERA Photograph saved" in parts[2]
+    assert "FIELD_LOUPE detail=1" in parts[6]
+    for i,key in ((0,"PageUp"),(1,"LeftMouseButton"),(2,"LeftMouseButton"),(5,"PageUp"),(6,"MouseScrollUp"),
+                  (7,"PageUp"),(8,"Gamepad_RightThumbstick"),(9,"Gamepad_FaceButton_Right")):
+        assert f"FIELD_INPUT +{key} " in parts[i]
+    paths=[]
+    assert text.count("FIELD_VIEWPORT i=")==9
+    for i,part in enumerate(parts[:-1]):
+        leaf,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',part)
+        if i!=2:
+            receipt=f"FIELD_VIEWPORT i={i if i<2 else i-1} leaf={leaf} phase=4 "
+            assert part.index(receipt)<part.index("Tracing Screenshot")
+        path=folder/(leaf+".png")
+        assert not path.is_symlink() and path.resolve().parent==folder.resolve() and path.stat().st_size<=32*1024**2
+        paths.append(path)
+    w,h=png_size(paths[2])
+    assert w>=640 and h>=360 and w*h<=1920*1080
+    assert len(set(paths))==10 and all(png_size(p)==(w,h) for p in paths)
+    for opened,closed in ((5,7),(8,9)):
+        assert "FIELD_REVIEW closed" in parts[closed]
+        verify_preview(parts[opened],folder,[paths[2]],paths[2])
+    def rgb(i):
+        with Image.open(paths[i]) as im:
+            return np.asarray(im.convert("RGB"),dtype=np.int16)
+    scale=min(w/580.,max(.85,min(2.,h/800.)))
+    # Same direction before and after the retry. Both transient failure panels
+    # should have a high-contrast leading rule absent from the clean finder.
+    x,y=round(.043*h+8*scale),round(.043*h)
+    strip=np.s_[y+2:y+int(28*scale),x-1:x+int(3*scale)+1]
+    saved=rgb(3)
+    for i in (0,1):
+        assert np.abs(rgb(i)[strip]-saved[strip]).mean()>15, "Inspect the missing failure panel"
+    # Verify the live ground view comes back, with neither the review nor
+    # the ordinary bottom control strip left on the screen.
+    down=rgb(4)
+    for i in (7,9):
+        delta=np.abs(rgb(i)-down)
+        assert delta.mean()<12 and delta[int(.88*h):].mean()<12
+    assert np.abs(rgb(5)-down).mean()>12, "Choose a view distinct from the photo"
+    print("PASS minimal review, retry and return. Inspect warnings, detail and clean frames",*paths)
+
+
 def verify(text,folder):
+    if "-FieldMinimal" in text.split():
+        return verify_minimal(text,folder)
     prints = evidence(text,folder)
     assert "FIELD_SURVEY PASS" in text and len(prints)==8
     verify_preview(text,folder,[photo[0] for photo in prints],prints[2][0])

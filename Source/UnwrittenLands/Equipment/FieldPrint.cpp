@@ -306,7 +306,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
         !Lens.Valid() || PendingId || Verifying || FScreenshotRequest::IsScreenshotRequested() ||
         GIsHighResScreenshot || FPlatformTime::Seconds()-LastRequest<.45)
     {
-        Notice(TEXT("Shutter busy"));
+        Notice(TEXT("Shutter busy"),true);
         return;
     }
     const auto Size=Viewport->Viewport->GetRenderTargetTextureSizeXY();
@@ -314,7 +314,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     if (Size.X<=0 || Size.Y<=0 || Size.X>8192 || Size.Y>8192 || int64(Size.X)*Size.Y>9*1024*1024 ||
         Viewport->Viewport->GetSceneHDREnabled())
     {
-        Notice(TEXT("Use a standard SDR viewport"));
+        Notice(TEXT("Use a standard SDR viewport"),true);
         return;
     }
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
@@ -326,7 +326,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
 #endif
     if (!Accessible || Free<(30ull<<30)+(128ull<<20))
     {
-        Notice(TEXT("Storage unavailable"));
+        Notice(TEXT("Storage unavailable"),true);
         return;
     }
     PendingId=Action.Start(FieldKit::Phase::Capturing);
@@ -416,7 +416,7 @@ void UFieldCamera::Rendered(FViewport* Viewport)
     {
         Action.Finish(PendingId);
         PendingId=0;
-        Notice(TEXT("Shutter unavailable"));
+        Notice(TEXT("Shutter unavailable"),true);
         return;
     }
     PendingPath=FScreenshotRequest::GetFilename();
@@ -461,7 +461,7 @@ void UFieldCamera::CheckPrint()
         if (StudyCancel) StudyCancel->store(true);
         FinishingStudy=false;
 #endif
-        if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
+        if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"),true);
         PendingId=0;
         PendingPath.Reset();
         return;
@@ -646,7 +646,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
 #endif
                 }
             }
-            if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"),!Ok);
             const double Completed=FPlatformTime::Seconds();
             if (Kit->RequestedAt>0.)
             {
@@ -850,11 +850,11 @@ void UFieldCamera::ToggleReviewMarks()
 
 void UFieldCamera::OpenReview()
 {
-    if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
+    if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy"),true); return; }
     if (!LatestPrint.IsSet() || LatestPrint->Filename!=FPaths::GetCleanFilename(LatestPrint->Filename) ||
         LatestPrint->JournalCaption(LatestPrint->Filename,LatestPrint->ImageHash).IsEmpty())
     {
-        Notice(TEXT("No recent field photograph"));
+        Notice(TEXT("No recent field photograph"),true);
         return;
     }
     const auto Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/LatestPrint->Filename);
@@ -901,7 +901,7 @@ void UFieldCamera::OpenReview()
             if (!Kit->ReviewTexture)
             {
                 Kit->CloseReview();
-                Kit->Notice(TEXT("Preview unavailable"));
+                Kit->Notice(TEXT("Preview unavailable"),true);
                 return;
             }
             if (!Small.Centre.IsEmpty())

@@ -275,6 +275,7 @@ private:
     double LastChange = -1.;
     double LastRequest = -1.;
     double MessageUntil = 0.;
+    bool MessageIsError=false;
     FString Message;
     FIntPoint OutputSize = FIntPoint::ZeroValue;
     FString PendingPath;
@@ -286,7 +287,7 @@ private:
     void CaptureProcessed();
     uint32 PendingId = 0;
     bool Verifying = false;
-    void Notice(const FString& Text);
+    void Notice(const FString& Text,bool IsError=false);
     bool HandsOccupied() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
