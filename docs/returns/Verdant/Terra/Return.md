@@ -6,6 +6,13 @@
 
 **Private comparison only.** Core admitted the V05 change at a8b074b1 and the new V01 face at ad11fcfe. Core 5c221421 wires both into the separate F4 review. Ordinary Windward keeps the existing floor and rock. No new player controls.
 
+### Compact V05 trial · e235e212d7594315e7ff3e972de42ce091c28124
+
+- Apply separately over 5c221421. Same InstallOutcrop call, 38 dry support queries, seven masks and 8,862 triangles. Three rolling rows preserve all neighbors needed for feathering and shading. Skip expensive weather evaluation inside the exclusion collar and reuse hash corners within a noise cell. The seven-mask replay reduced weather calls from 9,064 to 7,994 and staged points from 12,513 to 4,896. Vector capacity fell from 895,536 to 550,540 B, excluding row scratch, Unreal arrays, component and GPU memory. No scheduling, collision or material changes.
+- **PASS offline.** In 60 alternating warm pairs against the exact 5c221421 header, generation median/p95/max went from 2.6683/3.8794/4.0929 to 1.7753/2.5973/2.6591 ms. Portable normal and tangent calculation alone went from 0.4851/0.7227/0.7587 to 0.1966/0.2835/0.3003 ms. The shared-helper regression also passed, with one 166.701 ms dense outlier under contention. These low-priority CPU timings cannot predict Core's loaded 5.14 ms median. Native staging, registration, GPU upload, motion and loaded performance remain **NOT RUN** on the compact pin.
+- Exact remapping preserved every triangle corner in order, XYZ, UV0, material RGBA, derivative operands and the portable normal and tangent. Tested reversed, empty, fully covering, invalid and 64/65 masks, wet and shifted support and the centimetre round trip. Local metre bounds tighten from (48, −92, 9.898)–(64, −80, 24.248) to (48.75, −91.5, 11.8337)–(63.375, −82.375, 23.1416), exactly the original referenced extent. Compare V05-strata both ways and the distant V01-slope view with F4 fixed for culling and shadow differences. Restore the previous WindwardOutcrop.h to use the dense path.
+- Compile Compact.cpp as below for the shared implementation. For the historical comparison, export `git show 5c221421:Source/UnwrittenLands/Verdant/Terra/Outcrop.h` to Local/Stock.h, changing only `namespace Outcrop` to `namespace Stock` and the GroundFrame.h include to `../Source/UnwrittenLands/Verdant/Terra/GroundFrame.h`. The ground header matches blob 6887dff5. Add `/I. /FILocal/Stock.h /DTERRA_STOCK` to the Compact.cpp command. Keep assertions enabled.
+
 ### Windward 107 contact and north face
 
 - **PASS matching, FAIL shelf transition.** Core's 107-ValleyBaseA and 107-ValleyLiveB match across 104 original poses, 149 wet river queries and the three 41-point ford cuts. Compare Saved/Screenshots/WindowsEditor/Valley-V05-strata-000.png and 048 in each run. With 95088d92 and F3 MI_Ledge, the lower edge still reads as a pale strip on the soil and the rock around the central boulder changes abruptly. V01-000 shows a smooth slant on the right. The combined trial also changed Arbor, Grove and ValleyDuff. These frames predate both fixes below. Keep the revised 107 cameras separate from 106.
@@ -80,7 +87,7 @@ From an MSVC developer shell at the project root, after storage admission, use a
 
 ```powershell
 New-Item -ItemType Directory -Force Local | Out-Null
-foreach ($name in 'Outcrop','Exclusions','Shelf','Crest','North','Tile','Contacts','FieldSites','Regions') {
+foreach ($name in 'Outcrop','Exclusions','Shelf','Compact','Crest','North','Tile','Contacts','FieldSites','Regions') {
     cl.exe /nologo /std:c++20 /EHsc /W4 /WX /O2 /fp:precise "/FoLocal/$name.obj" "/FeLocal/$name.exe" "Tests/Verdant/Terra/$name.cpp" /link /INCREMENTAL:NO
     if ($LASTEXITCODE) { throw $name }
     if ($name -eq 'Regions') { & "Local/$name.exe" Local/TerraRun }
