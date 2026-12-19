@@ -25,6 +25,10 @@ struct StockFixture:Fixture
         }
         return best;
     }
+    // A full passage replay fits the bed before growing any stock.
+    struct TerrainOnly {};
+    template<class World>
+    StockFixture(TerrainOnly,const World& world):Fixture(world,8) {}
     StockFixture():Fixture(1166)
     {
         auto hash=Coast::Scramble(Field.Seed^7u);
