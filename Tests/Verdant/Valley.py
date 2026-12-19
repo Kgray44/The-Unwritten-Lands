@@ -14,7 +14,7 @@ if outcrops:
     assert "-VerdantReview" in flags and "-ValleyBedrock" in flags
     assert ("-ValleyOutcrop" in flags)==("-TerraTrial" in flags)
     assert not flags & {"-ValleyLedge", "-TerraCrest"}
-if "-FordBanks" in flags:
+if {"-FordBanks","-MeadowDrifts"} & flags:
     assert {"-GroveWalk", "-GroveTrial"} <= flags
 if "-ArborRoots" in flags:
     assert "-ArborReview" in flags and "-ArborControl" not in flags

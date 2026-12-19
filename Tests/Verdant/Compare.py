@@ -84,18 +84,32 @@ def compare_performance(before,after):
                   "REVIEW" if delta>1. else "")
 
 
-def audit_banks(text):
-    if "-FordBanks" not in text:
+def audit_extensions(text):
+    ford, meadow = "-FordBanks" in text, "-MeadowDrifts" in text
+    if not ford:
         assert "VERDANT_BANKS " not in text
+    if not meadow:
+        assert "VERDANT_MEADOW " not in text
+    if not (ford or meadow):
         return
     assert "-GroveWalk" in text and "-GroveTrial" in text
     # Original Windward, including the authored GrassCover override. A partial
-    # fallback is safe to play but cannot be presented as the bank comparison.
-    banks, = re.findall(r"VERDANT_BANKS withheld=(\d+) offered=(\d+) channel=(\d+) dry_rim=(\d+)\b",text)
-    assert banks==("0","21","21","168"), banks
+    # fallback is safe to play but cannot qualify either optional layer.
+    if ford:
+        banks, = re.findall(r"VERDANT_BANKS withheld=(\d+) offered=(\d+) channel=(\d+) dry_rim=(\d+)\b",text)
+        assert banks==("0","21","21","168"), banks
+        assert text.index("VERDANT_BANKS ")<text.index("LANDSCAPE ready")
+    if meadow:
+        plants, = re.findall(r"VERDANT_MEADOW withheld=(\d+) offered=(\d+)\b",text)
+        assert plants==("0","59"), plants
+        assert text.index("VERDANT_MEADOW ")<text.index("LANDSCAPE ready")
+    expected = {
+        (True, False): ("980","237","2cd7db2742090b2f","cca16c112f5ccec7"),
+        (False, True): ("809","275","33949a0facb6637f","33681aa4314cda80"),
+        (True, True): ("980","296","8a792f54428d106e","1dc77b6e7bd2fd0d"),
+    }
     walk, = re.findall(r"VERDANT_WALK phase=5 state=6 retained=(\d+) proposed=(\d+) checked=\2 offered=\2 ids=(\w+) full=(\w+) ",text)
-    assert walk==("980","237","2cd7db2742090b2f","cca16c112f5ccec7"), walk
-    assert text.index("VERDANT_BANKS ")<text.index("LANDSCAPE ready")
+    assert walk==expected[ford,meadow], walk
 
 
 def audit(logfile, reports=None):
@@ -144,7 +158,7 @@ def audit(logfile, reports=None):
         assert "-ValleyBedrock" in text and "-TerraTrial" in text
         assert "VERDANT_LEDGE material=MI_Outcrop" in text
         assert re.search(r"TERRA V05 digest=84a44bd3 exclusions=7 verts=\d+ tris=8862 ",text)
-    audit_banks(text)
+    audit_extensions(text)
     if "-GroveWalk" in text:
         assert "-GroveTrial" in text and "VERDANT_GROVE" not in text
         placed, = re.findall(r"VERDANT_WALK phase=5 state=6 retained=\d+ proposed=([1-9]\d*) checked=\1 offered=\1 ids=[0-9a-f]{16} full=[0-9a-f]{16} ", text)
