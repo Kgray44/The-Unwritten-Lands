@@ -94,6 +94,10 @@ struct FDisplay
     double StartTime=FPlatformTime::Seconds();
     int32 Built=0,Total=0,Skipped=0,Samples=0;
     bool Shown=false,Released=false;
+    const EStandArea Area;
+
+    explicit FDisplay(EStandArea InArea) : Area(InArea) {}
+    const TCHAR* Label() const {return Area==EStandArea::Extension ? TEXT("V8_EXT") : TEXT("V8");}
 
     bool Copy(AIsland& Island,const Regional::PilotBatch& Batch,const TMap<uint64,FTransform>& Proxies)
     {
@@ -101,7 +105,7 @@ struct FDisplay
         Origin=Island.GetActorTransform();
         Key=Region(Island);
         Input=Batch.Input;
-        if (!Current(Island,Key,Input) || !ValidRows(Batch.Trees(),Batch.Groups(),Batch.Physical)) return false;
+        if (!Current(Island,Key,Input) || !ValidBatch(Batch,Area)) return false;
         TSet<uint64> Seen;
         TArray<FSoftObjectPath> Paths;
 #if WITH_EDITOR
@@ -128,6 +132,7 @@ struct FDisplay
                 const FTransform* Proxy=Proxies.Find(Tree.Id);
                 if (!Proxy && Art->Intent==EIntent::ExistingProxy)
                 {
+                    if (Area==EStandArea::Extension) return false;
                     ++Skipped;
                     continue;
                 }
@@ -202,9 +207,9 @@ struct FDisplay
         }
         F.Poses.Empty();
         if (!F.ShootMask.IsNull())
-            UE_LOG(LogTemp,Display,TEXT("ARBOR V8 shoots=%s form=%u"),*Parent->GetName(),F.Code);
-        UE_LOG(LogTemp,Display,TEXT("ARBOR V8 group=%u mesh=%s count=%d poses=%08x build_ms=%.3f"),
-            F.Code,*Mesh->GetName(),F.Count,F.Hash,1000.*(FPlatformTime::Seconds()-Begin));
+            UE_LOG(LogTemp,Display,TEXT("ARBOR %s shoots=%s form=%u"),Label(),*Parent->GetName(),F.Code);
+        UE_LOG(LogTemp,Display,TEXT("ARBOR %s group=%u mesh=%s count=%d poses=%08x build_ms=%.3f"),
+            Label(),F.Code,*Mesh->GetName(),F.Count,F.Hash,1000.*(FPlatformTime::Seconds()-Begin));
         return true;
     }
 
@@ -263,8 +268,8 @@ struct FDisplay
             }
             for (auto& F:Families) F.Component->SetVisibility(true);
             Shown=true;
-            UE_LOG(LogTemp,Display,TEXT("ARBOR V8 READY total=%d groups=%d skipped=%d digest=%08x producer=%08x elapsed=%.3f"),
-                Total,Families.Num(),Skipped,Key.TerrainDigest,Input.TerrainRevision,FPlatformTime::Seconds()-StartTime);
+            UE_LOG(LogTemp,Display,TEXT("ARBOR %s READY total=%d groups=%d skipped=%d digest=%08x producer=%08x elapsed=%.3f"),
+                Label(),Total,Families.Num(),Skipped,Key.TerrainDigest,Input.TerrainRevision,FPlatformTime::Seconds()-StartTime);
         }
         ++Samples;
         return true;
@@ -277,27 +282,39 @@ struct FDisplay
         for (auto& F:Families) if (F.Component.IsValid()) F.Component->DestroyComponent();
         if (Load && !Load->HasLoadCompleted()) Load->CancelHandle();
         Load.Reset();
-        UE_LOG(LogTemp,Display,TEXT("ARBOR V8 end=%s visible=%d total=%d samples=%d built=%d"),
-            Why,Shown,Total,Samples,Built);
+        UE_LOG(LogTemp,Display,TEXT("ARBOR %s end=%s visible=%d total=%d samples=%d built=%d"),
+            Label(),Why,Shown,Total,Samples,Built);
         Shown=false;
     }
 
     ~FDisplay() { if (!Released && IsInGameThread()) Release(TEXT("owner")); }
 };
 
-TSharedPtr<FDisplay> Stage(AIsland& Island,const Regional::PilotBatch& Batch,
-    const TMap<uint64,FTransform>& ProxyIslandCm)
+static TSharedPtr<FDisplay> StageArea(AIsland& Island,const Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm,EStandArea Area)
 {
     check(IsInGameThread());
-    auto D=MakeShared<FDisplay>();
+    auto D=MakeShared<FDisplay>(Area);
     if (!D->Copy(Island,Batch,ProxyIslandCm))
     {
         D->Release(TEXT("rejected"));
         return {};
     }
-    UE_LOG(LogTemp,Display,TEXT("ARBOR V8 stage=%d skipped=%d groups=%d copy_ms=%.3f"),
-        D->Total,D->Skipped,D->Families.Num(),1000.*(FPlatformTime::Seconds()-D->StartTime));
+    UE_LOG(LogTemp,Display,TEXT("ARBOR %s stage=%d skipped=%d groups=%d copy_ms=%.3f"),
+        D->Label(),D->Total,D->Skipped,D->Families.Num(),1000.*(FPlatformTime::Seconds()-D->StartTime));
     return D;
+}
+
+TSharedPtr<FDisplay> Stage(AIsland& Island,const Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm)
+{
+    return StageArea(Island,Batch,ProxyIslandCm,EStandArea::Opening);
+}
+
+TSharedPtr<FDisplay> StageExtension(AIsland& Island,const Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm)
+{
+    return StageArea(Island,Batch,ProxyIslandCm,EStandArea::Extension);
 }
 
 bool Refresh(TSharedPtr<FDisplay>& Display,const FLinearColor& Wind,float Epoch,float Response,float Wetness)

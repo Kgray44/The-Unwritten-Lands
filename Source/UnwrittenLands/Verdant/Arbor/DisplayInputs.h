@@ -26,12 +26,16 @@ inline bool CurrentGrant(const Regional::Ticket& T,const Terra::Valley::World& S
     return OriginMatches(T,Source) && T==Expected;
 }
 
+enum class EStandArea { Opening, Extension };
+
 // Consume only the contiguous, immutable batch the pilot resolved. No
 // selection, reordering, new placement keys or ownership of the spans.
 inline bool ValidRows(std::span<const Regional::Tree> Trees,
-    std::span<const Regional::PilotGroup> Groups,int Physical)
+    std::span<const Regional::PilotGroup> Groups,int Physical,EStandArea Area=EStandArea::Opening)
 {
-    if (Trees.empty() || Trees.size()>Regional::RouteTiles*Regional::Slots ||
+    const bool Extra=Area==EStandArea::Extension;
+    const std::size_t TileCount=Extra ? Regional::ExtensionTiles : Regional::RouteTiles;
+    if (Trees.empty() || Trees.size()>TileCount*Regional::Slots ||
         Groups.empty() || Groups.size()>16) return false;
     int Next=0,Required=0;
     std::uint32_t LastForm=0;
@@ -45,9 +49,10 @@ inline bool ValidRows(std::span<const Regional::Tree> Trees,
         std::uint64_t LastId=0;
         for (const auto& Tree : Trees.subspan(Next,G.Count))
         {
+            const bool Opening=Tree.X>=0. && Tree.X<144. && Tree.Y>=-48. && Tree.Y<48.;
             if (Tree.Form!=G.Form || Tree.Class!=P->Class || Tree.Intent!=P->Intent ||
                 Tree.Id<=LastId || Tree.Id!=Regional::TrunkId(Tree.I,Tree.J) ||
-                !(Tree.X>=0. && Tree.X<144. && Tree.Y>=-48. && Tree.Y<48.) ||
+                (Extra ? Opening || !Regional::ExtensionPoint(Tree.X,Tree.Y) : !Opening) ||
                 !std::isfinite(Tree.Z) || !std::isfinite(Tree.Yaw) ||
                 !(Tree.Scale>=P->MinScale && Tree.Scale<=P->MaxScale) ||
                 Tree.Radius!=P->TrunkRadiusM*Tree.Scale || Tree.Height!=P->TrunkHeightM*Tree.Scale ||
@@ -60,5 +65,15 @@ inline bool ValidRows(std::span<const Regional::Tree> Trees,
         Next+=G.Count;
     }
     return Next==int(Trees.size()) && Physical==Required;
+}
+
+inline bool ValidBatch(const Regional::PilotBatch& Batch,EStandArea Area)
+{
+    const bool Extra=Area==EStandArea::Extension;
+    if (Batch.IsExtension()!=Extra) return false;
+    if (Extra && (Batch.Input.TerrainRevision!=Regional::EastCove || Batch.Input.Terrain!=0x13780f7cu ||
+        Batch.Input.Edits!=1 || Batch.Input.Tile.Field.Seed!=1166))
+        return false;
+    return ValidRows(Batch.Trees(),Batch.Groups(),Batch.Physical,Area);
 }
 }

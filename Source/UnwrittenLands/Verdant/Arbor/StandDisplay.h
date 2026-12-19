@@ -14,6 +14,11 @@ struct FDisplay;
 TSharedPtr<FDisplay> Stage(AIsland& Island,const Biosphere::Regional::PilotBatch& Batch,
     const TMap<uint64,FTransform>& ProxyIslandCm);
 
+// Extra Cove rows require a separate handle and all physical grants.
+// Retiring it never releases the opening stand or its proxy ownership.
+TSharedPtr<FDisplay> StageExtension(AIsland& Island,const Biosphere::Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm);
+
 // Drive from Living Landscape's existing weather cadence, including while
 // staging. True means pending or visible. False releases all additive work.
 bool Refresh(TSharedPtr<FDisplay>& Display,const FLinearColor& Wind,float Epoch,float Response,float Wetness);
