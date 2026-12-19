@@ -1465,7 +1465,7 @@ void ULivingLandscape::Tick(float DeltaTime)
 void ULivingLandscape::CancelCoveBodies(const AIsland& Island)
 {
     if (Stand && Stand->Owner.Get()==&Island && Stand->World==Island.WorldId)
-        Stand->ValleyStand.Job.Reset();
+        Stand->ValleyStand.Cancel();
 }
 
 TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const

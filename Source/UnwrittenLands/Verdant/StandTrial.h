@@ -1,15 +1,18 @@
 #pragma once
 #include "Arbor/StandDisplay.h"
 #include "Biosphere/PilotUE.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Biosphere/WestStandUE.h"
+#include "Biosphere/CoveSurveyUE.h"
+#endif
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 
 namespace Verdant
 {
 // Disposable, standalone v8 worlds only. One owner stages the original
 // trunk proxies and keeps their renderer available until all art is ready.
-struct FStandTrial
+struct FStandLayer
 {
-    TUniquePtr<Biosphere::Regional::FPilot> Job;
     TSharedPtr<Arbor::Pilot::FDisplay> Display;
     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Carriers;
 
@@ -18,7 +21,6 @@ struct FStandTrial
         Arbor::Pilot::Retire(Display);
         if (auto* C=Carriers.Get()) C->DestroyComponent();
         Carriers.Reset();
-        Job.Reset();
     }
     void Weather(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
     {
@@ -70,8 +72,82 @@ struct FStandTrial
                     !C->GetBodyInstance(NAME_None,false,I)) return false;
             }
         }
-        Display=Arbor::Pilot::Stage(Island,Batch,Authorized);
+        Display=Batch.IsExtension() ? Arbor::Pilot::StageExtension(Island,Batch,Authorized)
+                                    : Arbor::Pilot::Stage(Island,Batch,Authorized);
         return Display.IsValid();
+    }
+
+};
+
+struct FStandTrial : FStandLayer
+{
+    TUniquePtr<Biosphere::Regional::FPilot> Job;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TUniquePtr<Biosphere::Regional::FWestStand> West;
+    FStandLayer Extension;
+    uint64 Token=0;
+    Biosphere::Regional::SurveyStock Frozen{};
+
+    // One fresh, unedited menu destination. Live revalidation is done before
+    // every quantum while the opening job still owns the entire stock prefix.
+    template<class Scene>
+    const Biosphere::Regional::PilotBatch* Extra(const Scene& S,
+        const Biosphere::Regional::PilotBatch& Opening,bool Cleared,double Start,bool& Pending)
+    {
+        using namespace Biosphere::Regional;
+        const TCHAR* Args=FCommandLine::Get();
+        if (!Cleared || !FParse::Param(Args,TEXT("CoveWest")) || !FApp::IsUnattended() ||
+            !FParse::Param(Args,TEXT("BookRoute")) || !FParse::Param(Args,TEXT("CoveMenuReview")) ||
+            !FParse::Param(Args,TEXT("WaymarkTest")) || !FParse::Param(Args,TEXT("RenderOffscreen")) ||
+            FParse::Param(Args,TEXT("LoadWaymark")) || FParse::Param(Args,TEXT("VerdantGenesis")) ||
+            S.Owner->GetNetMode()!=NM_Standalone || !S.Owner->IsVerdantCove()) return nullptr;
+        const auto Stock=FCoveStock<Scene>{S}.Counts();
+        int32 Stones=0;
+        for (int N:Stock.Rocks) Stones+=N;
+        if (!Stock.Valid() || Stock.Trunks!=5395 || Stones!=1542 || Stock.Plants[24]!=1200)
+            return nullptr;
+        if (!West)
+        {
+            static uint64 Serial=0; // game thread, new serial on each stand
+            Token=++Serial;
+            Frozen=Stock;
+            West=MakeUnique<FWestStand>();
+        }
+        if (Stock!=Frozen) return nullptr;
+        const WestPermit Permit{Opening.Input,Token,Opening.Input.Edits,true,Cleared};
+        const auto State=West->Advance(S,*Job,Cleared,Permit,Start);
+        Pending=State!=Phase::Ready && State!=Phase::Fallback;
+        if (State!=Phase::Ready) return nullptr;
+        const auto* Candidate=West->Resolve(S,*Job,Cleared,Permit);
+        if (!Candidate || Candidate->Trees().size()!=17 || Candidate->Physical!=15 ||
+            Candidate->Plants().size()!=605) return nullptr;
+        const PilotProof Proof(*Candidate);
+        return Proof.Ids==0x6b8a90af0e069305ull && Proof.Trunks==0x74d7b3b70f98e90dull &&
+            Proof.Full==0xeb20d869cb5c3874ull ? Candidate : nullptr;
+    }
+#endif
+    void Cancel()
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        West.Reset();
+#endif
+        Job.Reset();
+    }
+    void Clear()
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Extension.Clear();
+        Token=0;
+#endif
+        Cancel();
+        FStandLayer::Clear();
+    }
+    void Weather(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
+    {
+        FStandLayer::Weather(Wind,Epoch,Response,Wetness);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Extension.Weather(Wind,Epoch,Response,Wetness);
+#endif
     }
 
     template<class Scene>
@@ -82,6 +158,11 @@ struct FStandTrial
         const auto Status=Job->Advance(S,Cleared,Start);
         if (Status!=EStage::Ready && Status!=EStage::Fallback) return true;
         const auto* Batch=Job->Resolve(S,Cleared);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        bool Pending=false;
+        const auto* Added=Batch ? Extra(S,*Batch,Cleared,Start,Pending) : nullptr;
+        if (Pending) return true;
+#endif
         if (!Batch || !Register(*S.Owner.Get(),*S.Stock.Get(),*Batch))
         {
             UE_LOG(LogTemp,Warning,TEXT("VALLEY_PILOT retained original stand phase=%d ready=%d"),
@@ -93,7 +174,22 @@ struct FStandTrial
             S.Plants[FirstHerb+int(Herb.Kind)].Add(Biosphere::Pose(Herb));
         UE_LOG(LogTemp,Display,TEXT("VALLEY_PILOT proxies=%d herbs=%d commit_ms=%.3f"),
             Batch->Physical,int(Batch->Plants().size()),(FPlatformTime::Seconds()-Start)*1000.);
-        Job.Reset();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Added)
+        {
+            if (Extension.Register(*S.Owner.Get(),*S.Stock.Get(),*Added))
+            {
+                for (const auto& Herb:Added->Plants())
+                    S.Plants[FirstHerb+int(Herb.Kind)].Add(Biosphere::Pose(Herb));
+                UE_LOG(LogTemp,Display,TEXT("VALLEY_WEST proxies=%d herbs=%d"),
+                    Added->Physical,int(Added->Plants().size()));
+            }
+            else Extension.Clear();
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("CoveWest")) && !Extension.Display)
+            UE_LOG(LogTemp,Warning,TEXT("VALLEY_WEST retained opening only"));
+#endif
+        Cancel();
         return false;
     }
 };
