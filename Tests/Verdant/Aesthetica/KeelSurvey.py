@@ -86,10 +86,7 @@ def survey(archive,forest):
             print("low floor eligibility",points[11*k].event,np.round(xy[centre],2),
                   "height, stone, response",np.round([z[centre],stone[centre],per_log[k]],5))
         assert (per_log>.5).any()
-        # Supply a repeatable V08 inspection point, without assigning a live pose.
-        k = np.flatnonzero(per_log>.5)[0]
-        print("V08 candidate",points[11*k].event,certified[points[11*k].event],
-              "centre XYZ m",np.round(rows[k,5,:3],3))
+        print(name,"geometry fixture only, no live V08 candidates under 2e74f668 mixed rights")
 
 
 if __name__=="__main__":

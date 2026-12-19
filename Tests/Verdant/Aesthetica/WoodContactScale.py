@@ -84,6 +84,18 @@ class ContactTests(unittest.TestCase):
             bad = replace(KEY,terrain=1)
             W.pack(bad,[replace(q,ticket=bad) for q in p],certified=cert)
 
+    def test_no_grants(self):
+        # 2e74f668 full mixed population. Zero granted events must have no
+        # binding and no sheet allocation, even with the correct world key.
+        from unittest.mock import patch
+        with patch.object(W,"bytearray",create=True) as alloc:
+            for rows in ([],[replace(POINT,grounded=False)],[replace(POINT,clearance=.01)]):
+                with self.assertRaisesRegex(ValueError,"No admitted grounded support"):
+                    W.pack(KEY,rows)
+            alloc.assert_not_called()
+        sheet = W.pack(KEY,[POINT])
+        self.assertIsNone(replace(sheet,count=0).read(KEY))
+
     def test_identity(self):
         sheet = W.pack(KEY,[POINT])
         for name,v in vars(KEY).items():

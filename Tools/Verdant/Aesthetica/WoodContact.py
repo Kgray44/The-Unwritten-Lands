@@ -115,7 +115,8 @@ class Sheet:
     count: int
 
     def read(self,current):
-        if current!=self.ticket or not current.valid() or len(self.pixels)!=4*TEXELS:
+        if (current!=self.ticket or not current.valid() or not 0<self.count<=MAX_RECORDS
+                or len(self.pixels)!=4*TEXELS):
             return None
         return self.pixels
 
@@ -146,6 +147,10 @@ def pack(ticket,points,*,certified=None):
                       ((a.x,i),(a.y,j),(b.x,i),(b.y,j))]
                 bucket.append(((*xy,r,d,n,0),heights))
                 count += 1
+    if not count:
+        # Full rights may veto every candidate, including a valid terrain fit.
+        # No data or material work is necessary on that population.
+        raise ValueError("No admitted grounded support")
     data = bytearray(4*TEXELS)
     offset = 0
     for cell,bucket in sorted(bins.items()):
