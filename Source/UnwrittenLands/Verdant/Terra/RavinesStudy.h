@@ -16,7 +16,7 @@ inline std::optional<Uplands::Survey> Inspect(const Coast::Field& f,int version,
     auto trial=control->Terrain;
     trial.Digest=Signature;
     Uplands::Survey out;
-    if (!Arrival::Checks::Drainage(w,trial) || !Arrival::Checks::Strip(w,out.Route) ||
+    if (r.Divisions!=16 || !Arrival::Checks::Drainage(w,trial) || !Arrival::Checks::Strip(w,out.Route) ||
         !Arrival::Checks::Fitted(w,trial,r,q,out.Route)) return {};
     const auto& a=r.Rocks.front();
     const auto& b=control->Reference[0];
