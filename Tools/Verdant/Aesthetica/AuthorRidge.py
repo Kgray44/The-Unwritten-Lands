@@ -20,8 +20,28 @@ def link(node, pin, expr, output=""):
     require(MEL.connect_material_expressions(expr, output, node, pin), "Pin " + pin)
 
 
-def ledge(source):
-    master = TOOLS.duplicate_asset("M_Ledge", FOLDER, source)
+def add(master, cls, **props):
+    expr = MEL.create_material_expression(master, cls)
+    require(expr, str(cls))
+    for k, v in props.items():
+        expr.set_editor_property(k, v)
+    return expr
+
+
+def controls(master, node, prefix, scalars):
+    for channel in CHANNELS:
+        tex = ASSETS.load_asset(F1 + "T_Gneiss_" + channel)
+        require(isinstance(tex, ue.Texture2D), channel)
+        name = prefix + channel + "Map"
+        link(node, name, add(master, ue.MaterialExpressionTextureObjectParameter, parameter_name=name,
+             group="Verdant surface", texture=tex, sampler_type=PROFILES[channel][1]))
+    for key, value in scalars.items():
+        link(node, key, add(master, ue.MaterialExpressionScalarParameter, parameter_name=key,
+             group="Verdant surface", default_value=value))
+
+
+def shelf(source, name, folder, tangent, output):
+    master = TOOLS.duplicate_asset(name, folder, source)
     require(master and master != source, "Ledge copy")
     node = MEL.get_material_property_input_node(master, PROP.MP_BASE_COLOR)
     previous = MEL.get_material_property_input_node(master, PROP.MP_ROUGHNESS)
@@ -33,34 +53,24 @@ def ledge(source):
     require(previous.get_editor_property("code").strip() == "return .81-.39*saturate(Wetness);", "Roughness")
     for prop in (PROP.MP_NORMAL, PROP.MP_AMBIENT_OCCLUSION):
         require(not MEL.get_material_property_input_node(master, prop), "Occupied output")
-    master.set_editor_property("tangent_space_normal", False)
+    master.set_editor_property("tangent_space_normal", tangent)
     MEL.delete_material_expression(master, previous)
     node.set_editor_property("description", "Windward exposed shelf")
 
-    def add(cls, **props):
-        expr = MEL.create_material_expression(master, cls)
-        require(expr, str(cls))
-        for k, v in props.items():
-            expr.set_editor_property(k, v)
-        return expr
-
-    link(node, "Edge", add(ue.MaterialExpressionVertexColor), "A")
-    link(node, "RidgeNormal", add(ue.MaterialExpressionVertexNormalWS))
-    for channel in CHANNELS:
-        tex = ASSETS.load_asset(F1 + "T_Gneiss_" + channel)
-        require(isinstance(tex, ue.Texture2D), channel)
-        name = "Va" + channel + "Map"
-        link(node, name, add(ue.MaterialExpressionTextureObjectParameter, parameter_name=name,
-             group="Verdant surface", texture=tex, sampler_type=PROFILES[channel][1]))
-    for key, value in Ridge.PARAMS.items():
-        link(node, key, add(ue.MaterialExpressionScalarParameter, parameter_name=key,
-             group="Verdant surface", default_value=value))
+    link(node, "Edge", add(master, ue.MaterialExpressionVertexColor), "A")
     out = ue.CustomMaterialOutputType
-    for name, prop, fmt in (("ShelfNormal", PROP.MP_NORMAL, out.CMOT_FLOAT3),
-                            ("ShelfAO", PROP.MP_AMBIENT_OCCLUSION, out.CMOT_FLOAT1),
-                            ("ShelfRough", PROP.MP_ROUGHNESS, out.CMOT_FLOAT1)):
+    for name, prop, fmt in ((output+"Normal", PROP.MP_NORMAL, out.CMOT_FLOAT3),
+                            (output+"AO", PROP.MP_AMBIENT_OCCLUSION, out.CMOT_FLOAT1),
+                            (output+"Rough", PROP.MP_ROUGHNESS, out.CMOT_FLOAT1)):
         MEL.add_custom_output(node, name, fmt)
         require(MEL.connect_material_property(node, name, prop), name)
+    return master, node
+
+
+def ledge(source):
+    master, node = shelf(source, "M_Ledge", FOLDER, False, "Shelf")
+    link(node, "RidgeNormal", add(master, ue.MaterialExpressionVertexNormalWS))
+    controls(master, node, "Va", Ridge.PARAMS)
     node.set_editor_property("code", Ridge.LEDGE)
     return master, Ridge.LEDGE
 
@@ -77,15 +87,15 @@ def shoulder(source):
     return master, code
 
 
-def main():
+def author(flag, folder, tasks):
     require(PROJECT.parent == STAGE and (PROJECT/"VASurfaces.uproject").is_file(), "Private project only")
-    require({"-AuthorVerdantRidge", "-unattended", "-RenderOffscreen"} <=
+    require({flag, "-unattended", "-RenderOffscreen"} <=
             set(ue.SystemLibrary.get_command_line().split()), "Use approved lease launch")
-    for kind in ("Ledge", "Shoulder"):
+    for kind, *_ in tasks:
         for prefix in ("M_", "MI_"):
-            available(FOLDER, prefix + kind)
-    for kind, src, build in (("Ledge", Ridge.SKIN, ledge), ("Shoulder", F1+"M_Gneiss", shoulder)):
-        available(FOLDER, "M_" + kind)
+            available(folder, prefix + kind)
+    for kind, src, build, instance in tasks:
+        available(folder, "M_" + kind)
         source = require(ASSETS.load_asset(src), src)
         material, body = build(source)
         MEL.layout_material_expressions(material)
@@ -95,14 +105,14 @@ def main():
         report(source)
         report(material)
         name = "MI_" + kind
-        available(FOLDER, name)
-        if kind == "Shoulder":
-            stock = ASSETS.load_asset(F1+"MI_Gneiss")
+        available(folder, name)
+        if instance:
+            stock = ASSETS.load_asset(instance)
             require(stock and stock.get_editor_property("parent") == source, "F1 instance")
-            mi = TOOLS.duplicate_asset(name, FOLDER, stock)
+            mi = TOOLS.duplicate_asset(name, folder, stock)
             require(mi and mi != stock, name)
         else:
-            mi = TOOLS.create_asset(name, FOLDER, ue.MaterialInstanceConstant,
+            mi = TOOLS.create_asset(name, folder, ue.MaterialInstanceConstant,
                                     ue.MaterialInstanceConstantFactoryNew())
             require(mi, name)
         MEL.set_material_instance_parent(mi, material)
@@ -110,7 +120,8 @@ def main():
         require(mi.get_editor_property("parent") == material, name)
         require(ASSETS.save_loaded_asset(mi, False), "Save " + name)
         ue.log("VA_GRAPH %s %s" % (name, sha256(body.encode()).hexdigest()))
+
+if __name__ == "__main__":
+    author("-AuthorVerdantRidge", FOLDER, (("Ledge", Ridge.SKIN, ledge, None),
+            ("Shoulder", F1+"M_Gneiss", shoulder, F1+"MI_Gneiss")))
     ue.log("VA_RIDGE_AUTHORED")
-
-
-main()
