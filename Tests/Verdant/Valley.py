@@ -66,6 +66,8 @@ def valley(world, pawn, land):
     # Survey perpendicular to the fitted reach nearest the walker's ford.
     # Compare the same dry banks, wet edge and core during both traversals.
     path = land.trace_creek_course()
+    u.log(f"VALLEY_STOCK trees={land.get_editor_property('tree_cover'):.9f} "
+          f"grass={land.get_editor_property('grass_cover'):.9f} course={len(path)}")
     ford = origin + v(-584.,-1698.,0.)
     k = min(range(1,len(path)-1), key=lambda i: (path[i].x-ford.x)**2+(path[i].y-ford.y)**2)
     axis = path[k+1]-path[k-1]
