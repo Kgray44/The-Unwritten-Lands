@@ -254,7 +254,8 @@ class WalkPlan
     std::array<HerbMix,WalkTiles+FordTiles> Accepted{};
     int WalkCount=0;
     bool BankRejected=false;
-    bool Meadow,MeadowRejected=false;
+    bool Meadow;
+    DriftThinning Thinning;
     int Prefix=0,Cell=0;
     std::vector<Prospect> Proposals;
     std::vector<Plant> Cuts;
@@ -263,11 +264,11 @@ class WalkPlan
         Prefix=Count();
         return Stage=Meadow ? WalkStage::Drifts : WalkStage::Ready;
     }
-    WalkStage WithholdDrifts()
+    WalkStage WithholdDrifts(DriftStop why)
     {
         Plants.resize(Prefix);
         Verified=Prefix;
-        MeadowRejected=true;
+        Thinning.Reason=why;
         return Stage=WalkStage::Ready;
     }
     // This partition is optional only once every original walk root
@@ -291,7 +292,8 @@ public:
     explicit WalkPlan(bool banks=false,bool meadow=false):Roots(banks),Meadow(meadow) {}
     int BankCount() const {return Next>WalkTiles && Prefix>=WalkCount ? Prefix-WalkCount : 0;}
     int MeadowCount() const {return Meadow && Stage==WalkStage::Offered ? Count()-Prefix : 0;}
-    bool WithheldDrifts() const {return MeadowRejected;}
+    bool WithheldDrifts() const {return Thinning.Reason!=DriftStop::None;}
+    DriftStop DriftFailure() const {return Thinning.Reason;}
     bool Withheld() const {return BankRejected;}
     WalkStage State() const {return Stage;}
     int Count() const {return int(Plants.size());}
@@ -369,24 +371,26 @@ public:
             const int i=7+Cell%5,j=Cell/5-2;
             const auto r=WalkTile(s.Field,2*(i/2)+(j>=0 ? 1 : 0));
             Bank channel;
-            if (!edits.Covers(r) || !IndexBank(r,s,channel)) return WithholdDrifts();
+            if (!edits.Covers(r) || !IndexBank(r,s,channel)) return WithholdDrifts(DriftStop::Coverage);
             WalkMasks<Edits> masks{Roots,channel,edits};
             WalkFloor<Stand,Edits> land{{s,masks}};
-            if (SurveyDrift(i,j,s.Field,land,Plants,Cuts,Proposals)!=Status::Ready) return WithholdDrifts();
+            if (SurveyDrift(i,j,s.Field,land,Plants,Cuts,Proposals)!=Status::Ready)
+                return WithholdDrifts(DriftStop::Survey);
             if (++Cell==DriftCells) Stage=WalkStage::Thin;
         }
         else if (Stage==WalkStage::Thin)
         {
-            const auto status=ResolveDrifts(Proposals,edits,Plants,Original,WalkLimit);
+            const auto status=Thinning.Advance(Proposals,edits,Plants,Original,WalkLimit);
+            if (status==Status::Pending) return Stage;
             if (status==Status::Cancelled) return Reject();
-            if (status!=Status::Ready) return WithholdDrifts();
+            if (status!=Status::Ready) return WithholdDrifts(Thinning.Reason);
             Stage=WalkStage::CheckDrifts;
         }
         else if (Stage==WalkStage::CheckDrifts)
         {
             const int end=std::min(Count(),Verified+12);
             for (;Verified<end;++Verified)
-                if (!validate(Plants[Verified])) return edits.Current() ? WithholdDrifts() : Reject();
+                if (!validate(Plants[Verified])) return edits.Current() ? WithholdDrifts(DriftStop::Validation) : Reject();
             if (Verified==Count())
             {
                 for (int n=Prefix;n<Count();++n)
