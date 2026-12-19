@@ -255,6 +255,7 @@ def enqueue(summary, level, limitations):
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             woodland_bower=True,
+            woodland_branches=True,
             woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
@@ -607,7 +608,7 @@ def bower_ready(data):
     return data.count("WOODLAND_COPSE_MESH ")==8 and sorted(actual)==sorted(expected)
 
 
-def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False):
+def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -646,6 +647,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False):
         raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
     if bower and place in ("Wildwood","Corrie","Ridge") and not bower_ready(data):
         raise SmokeFailed(f"{place} mixed shrub meshes incomplete, pointer unchanged")
+    if branches and place in MIXED_STANDS and not (maple_ready(data,place) and lower_ready(data)):
+        raise SmokeFailed(f"{place} hillside maple or juvenile group incomplete, pointer unchanged")
     if not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
@@ -717,6 +720,26 @@ MIXED_STANDS={
 }
 
 
+def lower_ready(visit):
+    """Only Candle fir and Bow hemlock take the new shoots. Keep both controls."""
+    expected=[]
+    for layer,slots in (("YOUNG",(21,22,23,24)),("COLONY",(33,37,38,39))):
+        names=("CandleFir","ShadeFir","BowHemlock","LayerHemlock")
+        for code,(name,slot) in enumerate(zip(names,slots),441):
+            rows=re.findall(rf"WILDWOOD_{layer} code={code} form=Underspray_{name} total=([1-9]\d*) class=1\b",visit)
+            if len(rows)!=1:
+                return False
+            model="LowCrown" if code in (441,443) else "Underspray"
+            expected.append((str(code),f"SM_{model}_{name}",str(slot),rows[0]))
+    actual=re.findall(r"WOODLAND_LOWER code=(\d+) mesh=(\w+) slot=(\d+) count=(\d+)\b",visit)
+    return visit.count("WOODLAND_LOWER ")==8 and sorted(actual)==sorted(expected)
+
+
+def maple_ready(visit,place):
+    count=MIXED_STANDS[place][3][5]
+    return re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Reach count=(\d+)\b",visit)==[("Scaffold",str(count))]
+
+
 def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
     place="Ridge" if ridge else "Corrie" if corrie else "Wildwood"
     key,old,n,bodies,hills,ids,editor,game,floor,layers=BELTS[place]
@@ -728,6 +751,8 @@ def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
     models=re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+) count=(\d+)\b",visit)
     names=("Canopy_Pennon","Canopy_Drape","Canopy_Saddle")
     hillsides=names+HILL_FORMS[3:] if wide else HILL_FORMS
+    if wide and maple_ready(visit,place):
+        hillsides=tuple("Scaffold_Reach" if name=="Bankwood_Reach" else name for name in hillsides)
     if wide:
         if re.findall(r"WOODLAND_SEATS total=(\d+) missing=(\d+)",visit)!=[(str(n),"0")]:
             return False
@@ -1151,7 +1176,7 @@ def smoke(job):
         for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False),
-                       job.get("woodland_bower", False))
+                       job.get("woodland_bower", False), job.get("woodland_branches", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
