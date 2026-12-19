@@ -865,6 +865,17 @@ struct FWindwardStand
         Mesh->CreateMeshSection_LinearColor(0,P.Points,P.Indices,P.Normals,P.UV,{},{},{},P.Colors,P.Tangents,false,false);
         Mesh->RegisterComponent();
         if (!Mesh->IsRegistered()) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && defined(VERDANT_ZEPHYR_BLOOM) && VERDANT_ZEPHYR_BLOOM
+        if (Wild && P.TrialBlooms() && Owner.IsValid() && Mesh->GetOwner()==Owner.Get() && Mesh->IsVisible())
+        {
+            for (int32 Edge:P.PetalEdges)
+            {
+                if (!P.Points.IsValidIndex(Edge) || !P.Points.IsValidIndex(Edge+1)) continue;
+                const FVector Bud=(P.Points[Edge]+P.Points[Edge+1])*.5;
+                Verdant::Zephyr::Bloom(*Owner.Get(),Mesh,Bud);
+            }
+        }
+#endif
         FlowerFaces+=P.Indices.Num()/3;
         It.RemoveCurrent();
         return true;

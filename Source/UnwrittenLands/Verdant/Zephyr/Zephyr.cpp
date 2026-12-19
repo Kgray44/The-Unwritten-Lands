@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 
 namespace Verdant::Zephyr
@@ -38,6 +40,31 @@ struct FLocal
                        Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-FloorWorldZ) : 0.};
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    using FlowerOwner=TWeakObjectPtr<UProceduralMeshComponent>;
+    TUniquePtr<Lupines<FlowerOwner>> Buds;
+
+    static TSharedPtr<FLocal>& Handle(AIsland& Island){return Island.ZephyrLocal;}
+
+    Bud NextBloom(V Eye,double Dt)
+    {
+        if (!Buds) return {};
+        const auto Registered=[](const FlowerOwner& Patch)
+        {
+            const auto* Mesh=Patch.Get();
+            return Mesh && Mesh->IsRegistered() && Mesh->IsVisible();
+        };
+        for (auto& Particle:Drift.Slots)
+        {
+            if (!Particle.Active() || Particle.Type!=Kind::Bee) continue;
+            if (!Buds->Valid(Particle.Bloom,Registered) || (Particle.Anchor-Eye).Squared()>36.) Particle={};
+            return {};
+        }
+        if (Ambient.Delay>Dt || Ambient.Step.Speed>0.) return {};
+        return Buds->Nearest(Eye,Registered);
+    }
+#endif
+
     Pool Drift;
     Underlight Ambient;
     FGuid World;
@@ -48,7 +75,7 @@ struct FLocal
     TArray<FColor> Colors;
     int32 Capacity{};
 
-    void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats)
+    void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats,const APlayerCameraManager& View)
     {
         auto* Mesh=Batch.Get();
         const int32 Count=Budget*Stride;
@@ -58,6 +85,19 @@ struct FLocal
         int32 N=0;
         const DrawList Draw(Drift,Eye,unsigned(Budget));
         Stats.Visible=int32(Draw.Count);
+#if WITH_EDITOR
+        static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit")) &&
+                                  FParse::Param(FCommandLine::Get(),TEXT("ZephyrSight"));
+        Framing Lens;
+        unsigned InAir=0,OnWater=0,AtRest=0;
+        if (Measure)
+        {
+            const auto Aim=View.GetCameraRotation().Quaternion();
+            const auto Axis=[&](FVector Basis){return LocalVector(Pose.InverseTransformVectorNoScale(Aim.RotateVector(Basis)));};
+            Lens={Eye,Axis(FVector::ForwardVector),Axis(FVector::RightVector),Axis(FVector::UpVector),
+                  std::tan(View.GetFOVAngle()*Tau/720.)};
+        }
+#endif
         for (unsigned Index=0;Index<Draw.Count;++Index)
         {
             const auto& Item=Draw.Items[Index];
@@ -65,7 +105,15 @@ struct FLocal
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
-            for (const auto& Vertex:Blade(Particle,Item.Scale))
+            const auto Fan=Blade(Particle,Item.Scale);
+#if WITH_EDITOR
+            if (Measure && Lens.Contains(Fan))
+            {
+                auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
+                Framed|=1u<<unsigned(Particle.Type);
+            }
+#endif
+            for (const auto& Vertex:Fan)
             {
                 Points[N]=Native(Vertex.Point)*100.;
                 Normals[N]=Native(Vertex.Normal);
@@ -75,6 +123,10 @@ struct FLocal
                 ++N;
             }
         }
+#if WITH_EDITOR
+        if (Measure)
+            UE_LOG(LogTemp,Display,TEXT("ZEPHYR_SIGHT air=%x water=%x rest=%x"),InAir,OnWater,AtRest);
+#endif
         if (!N)
         {
             if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
@@ -122,6 +174,28 @@ struct FLocal
     }
 };
 
+void Bloom(AIsland& Island,UProceduralMeshComponent* Mesh,FVector BudLocalCm)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Trial=FParse::Param(FCommandLine::Get(),TEXT("ZephyrBlooms"));
+    if (!Trial || Island.GetNetMode()!=NM_Standalone || !IsValid(Mesh) || Mesh->GetOwner()!=&Island ||
+        !Mesh->IsRegistered() || !Mesh->IsVisible() || BudLocalCm.ContainsNaN()) return;
+    auto& Local=FLocal::Handle(Island);
+    if (!Local)
+    {
+        const auto* Stand=Island.ReadyCanopy();
+        if (!Stand) return;
+        Local=MakeShared<FLocal>();
+        Local->World=Island.WorldId;
+        Local->Signature=Stand->Snapshot();
+        Local->Pose=Island.GetActorTransform();
+    }
+    if (Local->World!=Island.WorldId) return;
+    if (!Local->Buds) Local->Buds=MakeUnique<Lupines<FLocal::FlowerOwner>>();
+    Local->Buds->Add(LocalVector(BudLocalCm)*.01,FLocal::FlowerOwner(Mesh));
+#endif
+}
+
 void Release(TSharedPtr<FLocal>& Local)
 {
     if (!Local) return;
@@ -134,6 +208,22 @@ void Brush(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,doubl
     if (!Local || PointCm.ContainsNaN() || Heading.ContainsNaN()) return;
     Local->Drift.Brush(LocalVector(Local->Pose.InverseTransformPosition(PointCm))*.01,
                        LocalVector(Local->Pose.InverseTransformVectorNoScale(Heading)),Pressure);
+}
+
+void Plant(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double SpeedCmS,double DepthCm,double SoleWetness)
+{
+    if (!Local || PointCm.ContainsNaN() || Heading.ContainsNaN() || !FMath::IsFinite(SpeedCmS) ||
+        !(SpeedCmS>460. && DepthCm<=0. && SoleWetness>=0.)) return;
+    const auto Point=LocalVector(Local->Pose.InverseTransformPosition(PointCm))*.01;
+    const auto Axis=LocalVector(Local->Pose.InverseTransformVectorNoScale(Heading).GetSafeNormal2D());
+    if (Axis.Squared()<.99 || std::abs(Point.X)>=512. || std::abs(Point.Y)>=512.) return;
+    const auto Moved=Local->Drift.Plant(Point,Axis,.01*SpeedCmS,DepthCm,SoleWetness);
+    if (!Moved.Leaves && SoleWetness<.48) Local->Ambient.Queue({Point,Axis,.01*SpeedCmS});
+#if WITH_EDITOR
+    static const bool AuditPlant=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
+    if (AuditPlant) UE_LOG(LogTemp,Display,TEXT("ZEPHYR_PLANT speed=%.2f leaves=%u scatter=%u"),
+        SpeedCmS,Moved.Leaves,Moved.Insects);
+#endif
 }
 
 FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaSeconds,
@@ -175,8 +265,12 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         return Sky.Elevation>3.f && Sky.Light>0.f;
     };
     const Profiles Seats(SeatProfiles.GetData(),static_cast<std::size_t>(SeatProfiles.Num()));
+    Bud Flower;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Flower=Local->NextBloom(Eye,DeltaSeconds);
+#endif
     const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Seats,Eye,Air,
-                                                   DeltaSeconds,Contact,Daylight,Island.RegionalProfiles());
+                                                   DeltaSeconds,Contact,Daylight,Island.RegionalProfiles(),Flower);
     const auto FrameStats=Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);
     Stats.Emitted=int32(FrameStats.Emitted+AmbientStats.Emitted);
@@ -184,8 +278,19 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Stats.Alive=int32(FrameStats.Alive);
     Stats.Resting=int32(FrameStats.Resting);
     Stats.Floating=int32(FrameStats.Floating);
-    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats);
+    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View);
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
+#if WITH_EDITOR
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
+    if (Audit && AmbientStats.Released) UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LITTER lift=%u"),AmbientStats.Released);
+    if (Audit && (AmbientStats.Drips || FrameStats.Impacts || FrameStats.Settled ||
+                  FrameStats.Released || FrameStats.WaterEntries || AmbientStats.WaterEntries))
+    {
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_EVENT t=%.3f rain=%.3f drip=%u impact=%u settle=%u lift=%u enter=%u"),
+            Time,Air.Rain,AmbientStats.Drips,FrameStats.Impacts,FrameStats.Settled,
+            FrameStats.Released,FrameStats.WaterEntries+AmbientStats.WaterEntries);
+    }
+#endif
     return Stats;
 }
 }

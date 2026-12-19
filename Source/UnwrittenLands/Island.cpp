@@ -1918,8 +1918,27 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
         const AGameStateBase* Clock=World->GetGameState();
         if (!Clock && GetNetMode()==NM_Client) return;
         const double Time=Clock ? Clock->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
+        int32 VisibleBudget=WoodlandDriftBudget;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        static const bool CompareDrift=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")) &&
+            Verdant::Wildwood::ReviewLayer(TEXT("VerdantRoam")) &&
+            (Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit")) || Verdant::Wildwood::ReviewLayer(TEXT("ZephyrMeasure")));
+        if (CompareDrift && GetNetMode()==NM_Standalone)
+        {
+            static const bool Disable=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOff"));
+            if (Disable) VisibleBudget=0;
+            static bool Logged=false;
+            if (!Logged)
+            {
+                const auto* Material=WoodlandDriftMaterial.Get();
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_CONTROL budget=%d disabled=%d material=%s blend=%d"),
+                    VisibleBudget,int(Disable),*GetNameSafe(Material),Material ? int(Material->GetBlendMode()) : -1);
+                Logged=true;
+            }
+        }
+#endif
         const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
-            WoodlandDriftMaterial.Get(),WoodlandDriftBudget,WoodlandSeats);
+            WoodlandDriftMaterial.Get(),VisibleBudget,WoodlandSeats);
         static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
         if (AuditDrift)
         {

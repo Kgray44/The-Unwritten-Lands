@@ -92,6 +92,71 @@ static void ContactCases()
     assert(leaf.State==Z::Phase::Rest && leaf.Velocity.Squared()==0.);
 }
 
+static void Projection()
+{
+    const Z::Framing lens{{},{1.,0.,0.},{0.,1.,0.},{0.,0.,1.},1.};
+    Z::Flake drop;
+    drop.P={3.,0.,0.};
+    Z::Drip(drop);
+    drop.Velocity.Z=-4.;
+    assert(lens.Contains(Z::Blade(drop,1.)));
+    assert(!lens.Contains(Z::Blade(drop,.005)));
+    drop.P={3.,0.,1.8};
+    assert(!lens.Contains(Z::Blade(drop,1.)));
+    drop.P={3.,3.2,0.};
+    assert(!lens.Contains(Z::Blade(drop,1.)));
+    drop.P={-3.,0.,0.};
+    assert(!lens.Contains(Z::Blade(drop,1.)));
+}
+
+static void BendAndStrand()
+{
+    const Z::Surface stream{1.,{0.,0.,1.},{1.,0.,0.},true};
+    const Z::Surface pool{1.,{0.,0.,1.},{},true};
+    const Z::Surface shore{1.01};
+    const Z::Breeze gust{{6.,0.,0.},.9};
+    for (double side:{-1.,1.})
+    {
+        Z::Flake leaf;
+        leaf.Life=12.;
+        leaf.Tint=.53;
+        Z::Touch(leaf,stream);
+        auto bend=stream;
+        bend.Current={0.,side,0.};
+        Z::Touch(leaf,bend);
+        assert(leaf.Angle==0. && leaf.Turn*side>1.);
+        for (int n=0;n<12;++n)
+        {
+            Z::Move(leaf,gust,1./24.);
+            Z::Touch(leaf,bend);
+        }
+        assert(leaf.Angle*side>.91 && std::abs(leaf.Turn)<.06);
+        assert(std::abs(leaf.P.Y-side*.5)<1.e-10 && leaf.P.X==0.);
+        Z::Touch(leaf,pool);
+        const auto still=leaf;
+        Z::Move(leaf,gust,1./24.);
+        assert((leaf.P-still.P).Squared()==0. && leaf.Angle==still.Angle);
+        Z::Touch(leaf,shore);
+        for (int n=0;n<24;++n)
+        {
+            Z::Move(leaf,gust,1./24.);
+            Z::Touch(leaf,shore);
+        }
+        assert(leaf.State==Z::Phase::Rest && !leaf.Lifted && leaf.Cling>0.);
+        auto tide=stream;
+        tide.Height=1.02;
+        Z::Touch(leaf,tide);
+        assert(leaf.State==Z::Phase::Float && leaf.Velocity.X==1.);
+        Z::Touch(leaf,shore);
+        for (int n=0;n<90 && !leaf.Lifted;++n)
+        {
+            Z::Move(leaf,gust,1./24.);
+            Z::Touch(leaf,shore);
+        }
+        assert(leaf.Lifted && leaf.State==Z::Phase::Air && leaf.P.Z>shore.Height);
+    }
+}
+
 static void Conditions()
 {
     Z::Patch site{.1,.9,.8,.43,13.,.3,.2,80.};
@@ -103,8 +168,33 @@ static void Conditions()
     assert(!Z::Activity(site,{},true,false,.22));
     assert(Z::Activity(site,mild,true,true,.22)==Kind::Gnat);
     assert(!Z::Activity(site,gale,true,true,.22));
+    auto lee=site;
+    lee.Shelter=.8;
+    lee.Shade=.74;
+    lee.Moisture=.56;
+    const Z::Breeze wind{{7.,1.,0.},.6,0.,.42};
+    assert(Z::Activity(lee,wind,true,false,.12)==Kind::Gnat);
+    assert(!Z::Activity(lee,wind,false,false,.12));
+    lee.Shelter=0.;
+    assert(!Z::Activity(lee,wind,true,false,.12));
+    // Shifting inside one cell cannot tug a hatch along with the camera.
+    assert((Z::Pocket({.1,.19,1.6},21,8)-Z::Pocket({.8,1.1,2.2},21,8)).Squared()==0.);
+    Z::Flake hovering;
+    hovering.Type=Kind::Gnat;
+    hovering.P=hovering.Anchor={1.,2.,1.43};
+    hovering.Shelter=.8;
+    hovering.Life=6.;
+    for (int i=0;i<96;++i)
+    {
+        Z::Move(hovering,wind,1./24.);
+        assert((hovering.P-hovering.Anchor).Squared()<.38);
+    }
+    assert(hovering.Life==6.);
+    Z::Move(hovering,{{7.,1.,0.},.5,.6,.62},1./24.);
+    assert(hovering.Life<5.);
     site.Shade=.48;
     assert(Z::Activity(site,mild,true,false,.22)==Kind::Dust);
+    assert(!Z::Activity(site,{{3.,2.,0.},.3,0.,.15},true,false,.22));
     site.Exposure=.8;
     site.Bedrock=.7;
     assert(Z::Activity(site,gale,true,false,.22)==Kind::Grit);
@@ -157,6 +247,53 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
         }
         return hit;
     };
+    // Mirror the survey rock and offsets of BookRoute Boil with fitted Rill
+    // vertices. Only native Core can verify the triangle, sweep and actual view.
+    const Z::V wake{14.7551,-46.2593,0.};
+    double best=6.15;
+    Z::Framing upstream;
+    for (int k=3;k+3<land.Course.Num();++k)
+    {
+        const auto delta=land.Course[k+1]-land.Course[k-1];
+        const Z::V along=Z::V{delta.X,delta.Y,0.}.Unit();
+        const Z::V side{-along.Y,along.X,0.};
+        const auto& path=land.River.Path[k];
+        for (int j=-2;j<=2;++j)
+        {
+            Z::V p=Z::V{path.X,path.Y,0.}+side*(.44*j);
+            const double score=(p-wake).Squared();
+            if (score>=best) continue;
+            const auto hit=*contact(p);
+            if (hit.Depth<.055 || hit.Height<2.) continue;
+            p.Z=hit.Height;
+            const auto eye=p+along*2.6+side*.98+Z::V{0.,0.,1.32};
+            const auto aim=(p-eye).Unit();
+            const auto right=Z::V{0.,0.,1.}.Cross(aim).Unit();
+            upstream={eye,aim,right,aim.Cross(right),1.};
+            best=score;
+        }
+    }
+    assert(upstream.HalfWidth>0.);
+    Z::Pool channel;
+    Z::Underlight riparian;
+    unsigned arrived=0,framed=0;
+    for (int i=0;i<1440;++i)
+    {
+        const Z::Breeze wind{{3.,0.,0.},.48};
+        const auto extra=riparian.Advance(channel,world,stand,profiles,upstream.Eye,wind,1./24.,contact,[]{return true;});
+        const auto frame=channel.Advance(stand,profiles,upstream.Eye,wind,1./24.,contact);
+        assert(extra.Queries+frame.Queries<=25 && extra.Reads+frame.Reads<=432);
+        arrived+=extra.WaterEntries;
+        const Z::DrawList draw(channel,upstream.Eye,24);
+        for (unsigned n=0;n<draw.Count;++n)
+        {
+            const auto& f=channel.Slots[draw.Items[n].Slot];
+            if (f.State!=Z::Phase::Float) continue;
+            if (upstream.Contains(Z::Blade(f,draw.Items[n].Scale))) {++framed;break;}
+        }
+    }
+    std::printf("Fitted wake eye=%.2f,%.2f,%.2f arrived=%u projectedFrames=%u/1440\n",
+                upstream.Eye.X,upstream.Eye.Y,upstream.Eye.Z,arrived,framed);
     unsigned reads=0;
     Z::Surface invalid{3.,{0.,0.,1.},{.2,.3,0.},true};
     invalid.Depth=.4;
@@ -183,7 +320,7 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
     twig.Velocity=current;
     Z::Move(twig,{{0.,9.,0.},1.},.05);
     assert(twig.Velocity.X==1. && twig.Velocity.Y==0. && twig.Velocity.Z<-.49);
-    unsigned visits=0,twigs=0,foliage=0,flowFrames=0,peak=0;
+    unsigned visits=0,twigs=0,foliage=0,flowFrames=0,peak=0,banked=0,entries=0;
     for (int k=5;k<land.Course.Num();k+=23)
     {
         const auto& station=land.River.Path[k];
@@ -192,12 +329,14 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
         Z::V eye{station.X,station.Y,station.Z+1.6};
         Z::Pool pool;
         Z::Underlight ambient;
-        for (int n=0;n<1800;++n)
+        for (int n=0;n<3600;++n)
         {
             const Z::Breeze breeze{{3.,0.,0.},.48};
             const auto extra=ambient.Advance(pool,world,stand,profiles,eye,breeze,1./60.,contact,[]{return true;});
             const auto frame=pool.Advance(stand,profiles,eye,breeze,1./60.,contact);
             assert(extra.Reads<=216 && extra.Queries+frame.Queries<=25);
+            banked+=frame.Settled;
+            entries+=extra.WaterEntries;
             unsigned live=0;
             for (const auto& f:pool.Slots) if (f.ArrivedByWater)
             {
@@ -220,19 +359,25 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
             peak=std::max(live,peak);
         }
     }
-    std::printf("Wildwood creek stations=%u twigs=%u otherDrift=%u floatingParticleFrames=%u peakDebris=%u\n",
-                visits,twigs,foliage,flowFrames,peak);
-    assert(visits>0 && twigs && foliage && flowFrames);
+    std::printf("Wildwood creek stations=%u twigs=%u otherDrift=%u floatingParticleFrames=%u peakDebris=%u settled=%u\n",
+                visits,twigs,foliage,flowFrames,peak,banked);
+    assert(visits>0 && twigs && foliage && flowFrames && entries==twigs+foliage);
 }
+
+#include "Response.h"
 
 int main()
 {
+    std::setvbuf(stdout,nullptr,_IONBF,0);
 #ifdef _MSC_VER
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0,_WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
     SignedSeats();
     ContactCases();
+    Projection();
+    Pollination();
+    BendAndStrand();
     Conditions();
     namespace J=Verdant::CoveSelection;
     auto world=J::ForestFor({J::Wildwood.Seed,512.,84.},J::Wildwood.Digest);
@@ -260,6 +405,8 @@ int main()
     assert(one && one->Tree.Id==tree.Id);
     assert(!Z::Select(stand,Z::Profiles(profiles).first(1),centre,2,misses));
     for (std::size_t i=0;i<stand.Count();++i) profiles[i]=Profile(stand.Parent(i)->Form,unsigned(i));
+    HabitatMinute(stand,world,profiles);
+    FootContact(stand,world,profiles);
     CreekRun(fixture,stand,world,ids,profiles);
     // Use the same actual near-ground draws and weather for both climate
     // snapshots. Only the regional baseline temperature is changed.
@@ -287,7 +434,44 @@ int main()
     }
     assert(warmSites>0);
     std::printf("Ambient field draws temperate=%u cold=0\n",warmSites);
-    unsigned activity[int(Z::Kind::Gnat)+1]{},contacts=0,maxContacts=0,airborneFrames=0;
+    // World-anchored origins and vertical movement at standing camera height.
+    // Test a 60 s interval at the editor route cadence with no look-dependent input.
+    unsigned tufts=0,midge=0,eyeBand=0,drifted=0;
+    for (std::size_t k=0;k<stand.Count();k+=401)
+    {
+        const auto p=*stand.Parent(k);
+        const Z::V eye{p.X+.9,p.Y,p.Z+1.58};
+        Z::Pool meadow;
+        Z::Underlight airLife;
+        for (int n=0;n<1440;++n)
+        {
+            const Z::Breeze wind{{3.,.5,0.},.52+.39*std::sin(n*.053),0.,0.};
+            const auto activityFrame=airLife.Advance(meadow,world,stand,profiles,eye,wind,1./24.,surface,[]{return true;});
+            const auto frame=meadow.Advance(stand,profiles,eye,wind,1./24.,surface);
+            assert(activityFrame.Queries+frame.Queries<=25 && activityFrame.Emitted+frame.Emitted<=2);
+            unsigned cluster=0;
+            for (const auto& a:meadow.Slots)
+            {
+                if (!a.Active() || (a.Type!=Z::Kind::Tuft && a.Type!=Z::Kind::Gnat)) continue;
+                if (a.Type==Z::Kind::Gnat) ++cluster;
+                if (a.Age<.05)
+                {
+                    if (a.Type==Z::Kind::Tuft) ++tufts;
+                    else ++midge;
+                }
+                if (std::abs(a.P.Z-eye.Z)<.42 && Z::Visibility(a,eye)>.4)
+                {
+                    ++eyeBand;
+                    if (a.Type==Z::Kind::Tuft && a.P.X>a.Anchor.X+.45) ++drifted;
+                }
+            }
+            assert(cluster<=4);
+        }
+    }
+    std::printf("sheltered births tuft=%u gnat=%u eyeBand=%u downwindTufts=%u\n",tufts,midge,eyeBand,drifted);
+    assert(tufts && midge && eyeBand && drifted);
+    unsigned shedWet=0,shedDry=0,landed=0,settled=0,released=0,nearEye=0;
+    unsigned activity[int(Z::Kind::Bee)+1]{},contacts=0,maxContacts=0,airborneFrames=0;
     for (std::size_t k=0;k<stand.Count();++k)
     {
         const auto s=*stand.Parent(k);
@@ -312,18 +496,25 @@ int main()
         const Z::V eye{s.X+1.,s.Y,s.Z+1.65};
         Z::Pool pool;
         Z::Underlight ambient;
+        double rain=0.;
         auto floor=[&](Z::V p)->std::optional<Z::Surface>
         {
             const auto site=world.At(p.X,p.Y);
             if (!site) return {};
-            return Z::Surface{site->ElevationM,{site->NormalX,site->NormalY,site->NormalZ}};
+            return Z::Surface{site->ElevationM,{site->NormalX,site->NormalY,site->NormalZ},{},false,-1.,rain};
         };
         for (int i=0;i<3600;++i)
         {
-            const Z::Breeze air{{3.,1.,0.},.48+.35*std::sin(i*.02),i<600 ? .95 : 0.,i<1200 ? .75 : 0.};
+            // Three-second rain ramps, a wet floor after clearing, then dry gusts.
+            rain=Coast::Ramp(0.,180.,i)*(1.-Coast::Ramp(600.,780.,i));
+            const Z::Breeze air{{3.,1.,0.},.48+.35*std::sin(i*.02),rain,i<1800 ? .75 : 0.};
             const auto extras=ambient.Advance(pool,world,stand,profiles,eye,air,1./60.,floor,[]{return true;});
             auto frame=pool.Advance(stand,profiles,eye,air,1./60.,floor);
             assert(extras.Queries<=1 && extras.Reads<=216 && extras.Emitted<=1);
+            (rain>0. ? shedWet : shedDry)+=extras.Drips;
+            landed+=frame.Impacts;
+            settled+=frame.Settled;
+            released+=frame.Released;
             ++frames;
             contacts+=frame.Queries+extras.Queries;
             maxContacts=std::max(maxContacts,frame.Queries+extras.Queries);
@@ -344,11 +535,27 @@ int main()
                 ++activity[int(f.Type)];
                 if (f.Type<=Z::Kind::Drop) assert(ids.contains(f.Parent));
                 assert(f.P.Z>=floor(f.P)->Height);
-                if (f.Type==Z::Kind::Drop) assert(i<1350);
+                if (f.Type==Z::Kind::Drop)
+                {
+                    assert(i<2750);
+                    if (i>=780 && std::abs(f.P.Z-eye.Z)<.6 && Z::Visibility(f,eye)>.25) ++nearEye;
+                }
                 if (Z::Visibility(f,eye)>.1) ++shown;
             }
         }
         assert(!pool.Advance(stand,profiles,eye,{},.01,[](Z::V){return std::optional<Z::Surface>{};}).Alive);
+    }
+    std::printf("rain=%u after=%u impacts=%u settled=%u lifted=%u afterEyeBand=%u\n",
+                shedWet,shedDry,landed,settled,released,nearEye);
+    assert(shedWet && shedDry && landed && settled && released && nearEye);
+    // Wet ground with no intercepted rain cannot generate a drip.
+    Z::Pool dry;
+    Z::Underlight dew;
+    for (int i=0;i<1440;++i)
+    {
+        const Z::Breeze air{{1.,0.,0.},.7,0.,1.};
+        assert(!dew.Advance(dry,world,stand,profiles,centre,air,1./24.,surface,[]{return true;}).Drips);
+        dry.Advance(stand,profiles,centre,air,1./24.,surface);
     }
     // The HighFork release is outside the visible sphere until it falls.
     const auto* high=Seats::Find("SM_Folia_HighFork");

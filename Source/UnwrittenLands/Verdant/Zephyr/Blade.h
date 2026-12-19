@@ -48,6 +48,43 @@ struct DrawList
     }
 };
 
+// Diagnostic only. Project a submitted fan into a reference 1920x1080
+// image. Require its centre in frame and one pixel of extent on either
+// axis. No raster, occlusion, motion blur or exposure inference.
+struct Framing
+{
+    V Eye{},Forward{},Right{},Up{};
+    double HalfWidth{};
+
+    bool Contains(const std::array<Vertex,Stride>& fan) const
+    {
+        if (!(HalfWidth>0.)) return false;
+        double left=0.,right=0.,top=0.,bottom=0.;
+        for (int i=0;i<Stride;++i)
+        {
+            const V d=fan[i].Point-Eye;
+            const auto dot=[=](V u){return d.X*u.X+d.Y*u.Y+d.Z*u.Z;};
+            const double depth=dot(Forward);
+            if (depth<=.1) return false;
+            const double x=dot(Right)/depth,y=dot(Up)/depth;
+            if (!i)
+            {
+                if (std::abs(x)>HalfWidth || std::abs(y)>HalfWidth*.5625) return false;
+                left=right=x;
+                top=bottom=y;
+            }
+            else
+            {
+                left=std::min(left,x);
+                right=std::max(right,x);
+                bottom=std::min(bottom,y);
+                top=std::max(top,y);
+            }
+        }
+        return std::max(right-left,top-bottom)*960.>=HalfWidth;
+    }
+};
+
 inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
 {
     constexpr V Maple[Rim]={
@@ -59,23 +96,90 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
     constexpr V Wing[Rim]={
         {.58,0.},{.51,.103},{.32,.16},{.16,.159},{0.,.13},{-.16,.085},{-.27,.076},{-.37,.055},
         {-.42,0.},{-.4,-.058},{-.28,-.074},{-.15,-.054},{0.,-.049},{.14,-.047},{.32,-.043},{.48,-.03}};
+    // Draw a convex bead with a short tapered trail along the actual flight.
+    // No camera-facing geometry. The two side arcs keep the outline in profile.
+    if (f.Type==Kind::Drop)
+    {
+        const double speed=std::sqrt(f.Velocity.Squared());
+        const V up=speed>.01 ? f.Velocity*(-1./speed) : V{0.,0.,1.};
+        const V width=up.Cross(std::abs(up.X)<.8 ? V{1.,0.,0.} : V{0.,1.,0.}).Unit();
+        const V depth=up.Cross(width);
+        const double r=f.Length*.5*scale;
+        const double tail=r+std::min(.035,speed*.008)*scale;
+        std::array<Vertex,Stride> bead;
+        bead[0]={f.P+depth*r,depth,{.88,.93,.97}};
+        for (int i=0;i<Rim;++i)
+        {
+            const double a=Tau*i/Rim,u=std::cos(a),v=std::sin(a);
+            const double vertical=u>0. ? tail : r;
+            const double x=v*(1.-.55*std::max(0.,u));
+            const V radial=up*u+width*x;
+            const V edge=up*(vertical*u)+width*(r*x);
+            const double light=.64-.24*u+.17*v;
+            bead[i+1]={f.P+edge,radial.Unit(),V{.55,.73,.84}*light};
+        }
+        return bead;
+    }
+    if (f.Type==Kind::Tuft)
+    {
+        // A hanging achene with alternating plumes curving up to a light rim.
+        const double sway=.22*std::sin(4.*f.Age+f.PhaseRad);
+        const V stem=V{-.19*f.Velocity.X+sway,-.19*f.Velocity.Y,1.}.Unit();
+        const V a=stem.Cross({1.,0.,0.}).Unit(),b=stem.Cross(a);
+        const double length=f.Length*scale;
+        std::array<Vertex,Stride> plume;
+        plume[0]={f.P-stem*(.48*length),stem,{.29,.17,.063}};
+        for (int i=0;i<Rim;++i)
+        {
+            const double theta=Tau*i/Rim+f.Angle;
+            const V ray=a*std::cos(theta)+b*std::sin(theta);
+            const double spread=i%2 ? .065 : .40+.05*std::sin(3.*theta);
+            const V offset=ray*spread+stem*(i%2 ? .02 : .38+.09*std::cos(2.*theta));
+            plume[i+1]={f.P+offset*length,(stem+ray*.5).Unit(),V{.93,.88,.72}*(i%2 ? .57 : .95)};
+        }
+        return plume;
+    }
+    if (f.Type==Kind::Bee)
+    {
+        // A short, striped body with two swept wings. Fold at the bud.
+        const V front{std::cos(f.Angle),std::sin(f.Angle),0.};
+        const V side{-front.Y,front.X,0.};
+        const double length=f.Length*scale;
+        const double beat=.34+.43*std::sin(f.Age*67.+f.PhaseRad);
+        const bool perched=(f.P-f.Anchor).Squared()<.0009 && !f.Lifted;
+        constexpr V rim[Rim]={{.5,0.},{.42,.17},{.19,.19},{.14,.67},{-.18,.76},{-.24,.55},{-.14,.2},{-.4,.16},
+                              {-.53,0.},{-.4,-.16},{-.14,-.2},{-.24,-.55},{-.18,-.76},{.14,-.67},{.19,-.19},{.42,-.17}};
+        std::array<Vertex,Stride> body;
+        body[0]={f.P+f.Up*(.16*length),f.Up,{.54,.27,.033}};
+        for (int i=0;i<Rim;++i)
+        {
+            auto q=rim[i];
+            const bool wing=std::abs(q.Y)>.4;
+            if (wing)
+            {
+                q.Z=std::abs(q.Y)*(perched ? .28 : beat);
+                if (perched) {q.Y*=.42;q.X-=.24;}
+            }
+            const V ink=wing ? V{.57,.53,.39} : i==7 || i==9 ? V{.78,.39,.045} : V{.04,.026,.013};
+            body[i+1]={f.P+(front*q.X+side*q.Y+f.Up*q.Z)*length,(f.Up+side*q.Y).Unit(),ink};
+        }
+        return body;
+    }
     const bool air=f.State==Phase::Air,needle=f.Type==Kind::Needle,seed=f.Type==Kind::Samara;
     const V flat{std::cos(f.Angle),std::sin(f.Angle),0.};
     const V side=f.Up.Cross(flat).Unit();
     const V along=side.Cross(f.Up);
     const double phase=f.PhaseRad+f.Age*(5.+f.Tint*2.);
     const double bank=air ? (seed ? .42 : 1.36*std::sin(phase)+.45*std::sin(phase*2.)) : 0.;
-    const double pitch=f.Type==Kind::Drop ? 1.57 : air ? (seed ? -.21 : .67*std::cos(phase*.84)) : 0.;
+    const double pitch=air ? (seed ? -.21 : .67*std::cos(phase*.84)) : 0.;
     const V axis=along*std::cos(pitch)+f.Up*std::sin(pitch);
     const V across=side*std::cos(bank)+axis.Cross(side)*std::sin(bank);
     const V normal=axis.Cross(across);
     const V tint=needle ? V{.15,.079,.021} : seed ? V{.47,.32,.11} :
                  f.Type==Kind::Birch ? V{.49,.35,.048} : V{.36,.129,.034};
     const V pigment=f.Type==Kind::Twig ? V{.115,.052,.018} :
-                    f.Type==Kind::Drop ? V{.49,.62,.66} :
                     f.Type==Kind::Gnat ? V{.057,.037,.015} :
                     f.Type==Kind::Grit ? V{.17,.128,.087} :
-                    f.Type==Kind::Tuft ? V{.74,.71,.58} :
                     f.Type>=Kind::Pollen ? V{.58,.432,.16} :
                     tint*(1.-f.Tint)+V{.16,.213,.038}*f.Tint;
     std::array<Vertex,Stride> out;
@@ -92,8 +196,8 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
         if (f.Type>=Kind::Drop)
         {
             const double a=Tau*i/Rim;
-            const double width=f.Type==Kind::Tuft ? (i%2 ? .12 : .5) : .47;
-            const double aspect=f.Type==Kind::Drop ? .33 : f.Type==Kind::Gnat ? .44 : 1.;
+            const double width=.47;
+            const double aspect=f.Type==Kind::Gnat ? .44 : 1.;
             q={width*std::cos(a),aspect*width*std::sin(a),0.};
         }
         const double curl=.21*q.Y*q.Y+.048*q.X*q.X;

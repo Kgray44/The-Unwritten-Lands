@@ -38,12 +38,28 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
-    if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear"))
+    if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear") ||
+        Command==TEXT("ZephyrWind") || Command==TEXT("ZephyrStill"))
     {
         if (!Island.IsWildwood() || Island.Recipe.Version!=8 || Island.Recipe.ForestVersion!=2 ||
             !Island.HasAuthority() || Island.GetNetMode()!=NM_Standalone ||
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")) ||
-            !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit"))) return false;
+            !(Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit")) ||
+              Verdant::Wildwood::ReviewLayer(TEXT("ZephyrMeasure")))) return false;
+        if (Command==TEXT("ZephyrWind"))
+        {
+            if (Island.HasFace() || Island.WindVelocity.IsNearlyZero()) return false;
+            Island.TurnWind(); // False means the front is easing.
+            return true;
+        }
+        if (Command==TEXT("ZephyrStill"))
+        {
+            if (Island.HasFace() || Camera) return false;
+            // One disposable calm control per run. All consumers see the same wind.
+            Island.WindVelocity=FVector2D::ZeroVector;
+            UE_LOG(LogTemp,Display,TEXT("ZEPHYR_CONTROL calm=1"));
+            return true;
+        }
         return Island.SetRainIntensity(Command==TEXT("ZephyrStorm") ? 1.f : 0.f);
     }
     // The review profiles live only on this disposable editor actor. Exercise

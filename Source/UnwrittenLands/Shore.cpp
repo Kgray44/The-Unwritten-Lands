@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Verdant/Zephyr/Zephyr.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
@@ -395,8 +396,16 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             // Local presentation only. A landing can have two supported
             // soles in this update. The controller coalesces their sound.
             if (Continuous && Walker->IsLocallyControlled())
+            {
                 if (auto* PC=Cast<AHorizonController>(Walker->GetController()))
                     PC->PlayPlant(*this,Local,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && defined(VERDANT_ZEPHYR_PLANT) && VERDANT_ZEPHYR_PLANT
+                static const bool TrialPlant=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrPlant")) &&
+                    !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOff"));
+                if (TrialPlant && ZephyrLocal && !Stone)
+                    Verdant::Zephyr::Plant(ZephyrLocal,PlantPos,Heading,Speed,WetDepth,F.Sole.Wetness);
+#endif
+            }
             if (Spray && (Fx.Dust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,Fx.Dust,Fx.Droplets);
             if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
             {

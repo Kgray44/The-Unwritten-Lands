@@ -1,6 +1,10 @@
 #pragma once
 #include "ProceduralMeshComponent.h"
 #include "../CoastField.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Zephyr/Zephyr.h"
+#include "WoodlandDisplay.h"
+#endif
 
 namespace Verdant::Wildwood
 {
@@ -13,6 +17,16 @@ struct FLupines
     TArray<FProcMeshTangent> Tangents;
     TArray<FLinearColor> Colors;
     TArray<FVector2D> UV;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && defined(VERDANT_ZEPHYR_BLOOM) && VERDANT_ZEPHYR_BLOOM
+    // First edge of the folded middle petal of each spike. The buffer is
+    // discarded with the patch immediately after component registration.
+    TArray<int32> PetalEdges;
+    static bool TrialBlooms()
+    {
+        static const bool Enabled=ReviewLayer(TEXT("ZephyrBlooms")) && !ReviewLayer(TEXT("ZephyrOff"));
+        return Enabled;
+    }
+#endif
 
     void Grow(unsigned Seed,int I,int J,const FVector& Base,double Scale)
     {
@@ -76,6 +90,9 @@ struct FLupines
             const auto A=Axis(H),D=Radial(Angle)*Size,W=Radial(Angle+1.5708)*Size;
             const auto B=A+2.25*D+.66*Size*Z;
             Blade(A,B,.39*W,Bloom,2.2);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && defined(VERDANT_ZEPHYR_BLOOM) && VERDANT_ZEPHYR_BLOOM
+            if (K==Buds/2 && PetalEdges.Num()<64 && TrialBlooms()) PetalEdges.Add(Points.Num());
+#endif
             Blade(B,B+1.6*Size*Z-.54*D,.91*W,FMath::Lerp(Bloom,FLinearColor(.9f,.72f,.89f),float(.22+.42*T)),.43);
             Blade(B,B+.85*D-.5*Size*Z,.79*W,Bloom,.33);
         }
