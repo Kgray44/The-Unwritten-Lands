@@ -80,6 +80,16 @@ int main()
     assert(Build(s.Field,7,s.Digest,1,true,masks,changed).Points.empty());
     assert(Build(s.Field,7,s.Digest,1,true,masks,wet).Points.empty());
     auto bad=masks;
+    for (int count:{-1,Terra::Outcrop::MaxExclusions+1})
+    {
+        bad.Count=count;
+        bad.Add(60.,-102.,1.);
+        assert(!bad.Valid && make(bad).Points.empty());
+        bad=masks;
+    }
+    bad.Items[0].X=NAN;
+    assert(make(bad).Points.empty());
+    bad=masks;
     bad.Add(NAN,1.,.25); assert(make(bad).Points.empty());
     bad=masks; bad.Add(64.,-99.,0.); assert(make(bad).Points.empty());
     bad=masks; bad.Add(60.,-102.,20.); assert(make(bad).Faces.empty());

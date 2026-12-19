@@ -18,7 +18,8 @@ struct Masks
     void Add(double x,double y,double radius)
     {
         if (!Valid) return;
-        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius) || radius<=0.)
+        if (Count<0 || Count>Outcrop::MaxExclusions || !std::isfinite(x) || !std::isfinite(y) ||
+            !std::isfinite(radius) || radius<=0.)
         {
             Valid=false;
             return;
@@ -122,6 +123,10 @@ inline Outcrop::Point Rib(const Coast::Field& f,double x,double y,double z,const
     const double limit=std::min({x-X0,X0+4*Columns-x,y-Y0,Y0+4*Rows-y});
     const double skirt=Ramp(0.,1.45,limit)*Ramp(0.,Taper,clearance);
     const double shape=skirt*(1.-Ramp(-1.12,.66,edge+chip));
+    // Buried neighbours still supply normals at the live edges. Keep
+    // their exact height and tint without evaluating invisible joints.
+    const double dust=.121+.021*grit+.024*debris;
+    if (shape==0.) return {x,y,z-.032,-.032,float(dust),float(.97*dust),float(.90*dust),0.f};
     // Same tilted strata as the lower shelf, offset short joints at
     // each parting. Concentrated runoff cuts into the softer faces.
     const double p=z-.118*y+.13*fold+.048*flaw;
@@ -140,7 +145,6 @@ inline Outcrop::Point Rib(const Coast::Field& f,double x,double y,double z,const
     const double mineral=hard*(.68+.32*tone);
     const double vein=Ramp(.76,.98,tone)*Ramp(.08,.21,t)*(1.-Ramp(.21,.42,t));
     const double patina=(.59+.41*cleft)*(.88+.21*tone+.14*grit-.22*run+.14*scour);
-    const double dust=.121+.021*grit+.024*debris;
     return {x,y,z+lift,lift,float(Mix(dust,patina*(.122+.102*mineral+.045*debris)+.118*vein,alpha)),
         float(Mix(.97*dust,patina*(.119+.076*mineral+.018*debris)+.109*vein,alpha)),
         float(Mix(.90*dust,patina*(.111+.049*mineral)+.098*vein,alpha)),float(alpha)};
@@ -153,6 +157,12 @@ Outcrop::Skin Build(const Coast::Field& f,int recipe,Coast::U32 digest,int autho
     if (!cleared || authored!=1 || recipe!=7 || digest!=Outcrop::Windward || f.Seed!=1166 ||
         f.Radius!=512. || f.Relief!=84. || !masks.Valid || masks.Count<0 ||
         masks.Count>Outcrop::MaxExclusions) return {};
+    for (int i=0;i<masks.Count;++i)
+    {
+        const auto& d=masks.Items[i];
+        if (!std::isfinite(d.X) || !std::isfinite(d.Y) || !(d.Radius>0.) || !std::isfinite(d.Radius))
+            return {};
+    }
     constexpr int stride=Columns+1;
     Supports floor{};
     for (int j=0;j<=Rows;++j)
