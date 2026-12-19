@@ -87,7 +87,7 @@ class Line
 {
     friend class Drive;
     State Value{};
-    bool Retired=false;
+    bool Retired=false,Coupled=false;
     Id BeforeLatch=0;
     void Set(const Sample& S,Phase Mode)
     {
@@ -99,6 +99,7 @@ class Line
     Result Move(const Sample& S,Phase Next)
     {
         const auto& Old=Value.Current;
+        if (Coupled && Next==Phase::Latched) return {false,"Use the attached drive"};
         if (S.Tag.Identity!=Old.Tag.Identity || S.Tag.Step<=Old.Tag.Step)
             return {false,"Stale line or step"};
         const auto Check=Detail::Check(S,Value.CapacityM);
