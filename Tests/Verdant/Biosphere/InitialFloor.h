@@ -54,6 +54,18 @@ struct InitialFloor:WoodlandFixture
     SpikeBuffer* Regrowth=&Retained;
     std::map<FIntPoint,std::vector<FVector>> Bodies;
     std::vector<Rock> Prior;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    double Ground(double x,double y) const
+    {
+        const auto& w=*Land.Source;
+        if (w.TrialFloor && !w.TrialFloor->Preserved(x,y,0.))
+        {
+            const auto hit=w.At(x,y);
+            return hit ? hit->ElevationM : -100.;
+        }
+        return WoodlandFixture::Ground(x,y);
+    }
+#endif
     bool OnStone(double x,double y,double r) const {return !Clear(x,y,r,false);}
     double Cover(double x,double y,double& nearRoot) const
     {
