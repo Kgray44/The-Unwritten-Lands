@@ -1,4 +1,4 @@
-"""Add one private Cove static mesh. Leave the Landscape palette and material alone."""
+"""Author the Cove mesh or the two additional scarps in a fresh private project."""
 from pathlib import Path
 import sys
 import unreal as ue
@@ -12,18 +12,35 @@ import Spall
 
 def author():
     require(PROJECT.parent == STAGE and (PROJECT/"VASurfaces.uproject").is_file(), "Private project only")
-    require({"-AuthorVerdantSpall","-unattended","-RenderOffscreen"} <=
-            set(ue.SystemLibrary.get_command_line().split()), "Use approved lease launch")
+    args = set(ue.SystemLibrary.get_command_line().split())
+    original = "-AuthorVerdantSpall" in args
+    extra = "-AuthorVerdantScarpFaces" in args
+    require(original!=extra and {"-unattended","-RenderOffscreen"}<=args, "Use approved lease launch")
+    if extra:
+        import ScarpFaces
+        folder,names,tag = ScarpFaces.FOLDER,ScarpFaces.ADDITIONS,"VA_SCARP_FACES"
+        require(names==("SM_SlipBed","SM_Splinters"), "Unexpected Scarp inputs")
+    else:
+        folder,names,tag = Spall.FOLDER,(Spall.NAME,),"VA_SPALL"
     editor = ue.get_editor_subsystem(ue.StaticMeshEditorSubsystem)
     require(editor and hasattr(ue,"GeometryScript_NewAssetUtils"), "Geometry Script editor")
-    available(Spall.FOLDER,Spall.NAME)
+    for mesh_name in names:
+        available(folder,mesh_name)
     rock = ASSETS.load_asset(Spall.ROCK)
     require(isinstance(rock,ue.Material) and rock.get_path_name()==Spall.ROCK+".M_LittoralBeds",
             "Original Landscape stone required")
-    path = Spall.FOLDER+"/"+Spall.NAME
+    for mesh_name in names:
+        available(folder,mesh_name)
+        shapes = [ScarpFaces.model(Flora,mesh_name,k) if extra else Spall.model(Flora,k)
+                  for k in range(len(Spall.SIZES))]
+        build(editor,rock,folder,mesh_name,shapes,tag)
+    ue.log(tag+"_AUTHORED")
+
+
+def build(editor,rock,folder,mesh_name,shapes,tag):
+    path = folder+"/"+mesh_name
     levels, counts = [], []
-    for level in range(len(Spall.SIZES)):
-        shape = Spall.model(Flora,level)
+    for shape in shapes:
         buffers = ue.GeometryScriptSimpleMeshBuffers(
             vertices=[ue.Vector(*p) for p in shape.points],
             triangles=[ue.IntVector(*t) for t in shape.faces],
@@ -36,10 +53,10 @@ def author():
         counts.append(len(shape.faces))
     options = ue.GeometryScriptCreateNewStaticMeshAssetOptions(enable_collision=False,
         enable_nanite=False, enable_recompute_normals=False, enable_recompute_tangents=True)
-    available(Spall.FOLDER,Spall.NAME)
+    available(folder,mesh_name)
     art, status = ue.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh_lods(
         levels,path,options)
-    require(art and art.get_path_name()==path+"."+Spall.NAME, f"Create {path} {status}")
+    require(art and art.get_path_name()==path+"."+mesh_name, f"Create {path} {status}")
     art.set_material(0,rock)
     # Match the original Scarp's conservative authoring bounds and LOD policy.
     for sign in ("positive","negative"):
@@ -54,9 +71,9 @@ def author():
     for i,count in enumerate(counts):
         triangles = art.get_num_triangles(i)
         require(triangles==count and art.get_num_sections(i)==1, "Unexpected render geometry")
-        ue.log(f"VA_SPALL lod={i} triangles={triangles} vertices={art.get_num_vertices(i)} sections=1")
+        label = tag if mesh_name==Spall.NAME else tag+" "+mesh_name
+        ue.log(f"{label} lod={i} triangles={triangles} vertices={art.get_num_vertices(i)} sections=1")
     require(ASSETS.save_loaded_asset(art,False), "Save "+path)
-    ue.log("VA_SPALL_AUTHORED")
 
 
 author()

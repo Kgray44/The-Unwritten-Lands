@@ -44,8 +44,8 @@ struct Region
 }
 
 // Random even anchors, with a different rock at the intervening odd cell.
-// Both axes contribute. Adjacent cells sharing an edge cannot get the same
-// variant. Signed coordinates, independent of culling and acceptance order.
+// Adjacent cells start with different variants. Clearance can later require
+// a paired seam or stock. No culling or acceptance order enters the hash.
 inline Face Shape(std::uint32_t Seed,int I,int J)
 {
     auto Axis=[](std::uint32_t Salt,int K)
@@ -159,7 +159,8 @@ class Display
     struct V3
     {
         double X,Y,Z;
-        double Project(V3 Other) const { return std::abs(X*Other.X+Y*Other.Y+Z*Other.Z); }
+        double Dot(V3 Other) const { return X*Other.X+Y*Other.Y+Z*Other.Z; }
+        double Project(V3 Other) const { return std::abs(Dot(Other)); }
     };
     struct Site
     {
@@ -167,6 +168,7 @@ class Display
         double A,D,W,H;
         int Next;
         Face Choice;
+        int Partner=-1;
     };
     struct Box
     {
@@ -191,11 +193,37 @@ class Display
     {
         const V3 Delta{P.Position.X-Q.Position.X,P.Position.Y-Q.Position.Y,P.Position.Z-Q.Position.Z};
         // All authored vertices within 1.761 m of the unsunk pivot at max scale.
-        if (Delta.Project(Delta)>3.53*3.53) return true;
+        if (Delta.Dot(Delta)>3.53*3.53) return true;
         const Box L(P),R(Q);
         for (V3 Axis:{L.Along,L.Across,L.Up,R.Along,R.Across,R.Up})
             if (Axis.Project(Delta)>L.Radius(Axis)+R.Radius(Axis)+.002) return true;
-        return false; // uncertain pairs retain both originals
+        return false;
+    }
+    // For an isolated pair, try opposing edges of a single oblique joint.
+    // In local metres t=y-.65*x is >=-.405 on Splinters, <=.670 on SlipBed.
+    // Project both solids onto P's transformed t axis. Bound Q's differing
+    // slope, width, height and normal offset rather than assuming parallelism.
+    static bool Joint(const Site& P,const Site& Q)
+    {
+        const Box L(P),R(Q);
+        const V3 Axis{L.Across.X/P.H-.65*L.Along.X/P.W,
+                      L.Across.Y/P.H-.65*L.Along.Y/P.W,L.Across.Z/P.H};
+        const double V=Axis.Dot(R.Across)*Q.H;
+        if (V<=0.) return false;
+        const double U=Axis.Dot(R.Along)*Q.W;
+        const double Extent=1.121*std::abs(U+.65*V)+.670*V+.148*Axis.Project(R.Up);
+        return Axis.Dot(P.Position)-Axis.Dot(Q.Position)>.405+Extent+.005;
+    }
+    Face Resolve(int K) const
+    {
+        const auto& P=Items[K];
+        if (P.Partner==-1) return P.Choice;
+        if (P.Partner<0 || P.Choice==Face::Stock) return Face::Stock;
+        const auto& Q=Items[P.Partner];
+        if (Q.Partner!=K || Q.Choice==Face::Stock) return Face::Stock;
+        const bool Above=Joint(P,Q),Below=Joint(Q,P);
+        if (Above==Below) return Face::Stock;
+        return Above ? Face::Splinters : Face::SlipBed;
     }
     std::array<Site,Limit> Items{};
     std::array<int,256> Columns{}; // 4 m strips, one-based links
@@ -222,7 +250,11 @@ public:
         for (int N=Columns[K];N;N=Items[N-1].Next)
         {
             auto& Q=Items[N-1];
-            if (!Separate(P,Q)) P.Choice=Q.Choice=Face::Stock;
+            if (!Separate(P,Q))
+            {
+                P.Partner=P.Partner==-1 ? N-1 : -2;
+                Q.Partner=Q.Partner==-1 ? Slot : -2;
+            }
         }
         Items[Count++]=P;
         Columns[C]=Count;
@@ -231,10 +263,10 @@ public:
     // Only after the pilot survey. Write to scratch display lists and keep
     // the original submission if any asset, binding or upload is unavailable.
     template<class Emit>
-    bool Partition(int Accepted,bool AllMeshesReady,const Emit& Output) const
+    [[nodiscard]] bool Partition(int Accepted,bool AllMeshesReady,const Emit& Output) const
     {
         if (!Valid || !AllMeshesReady || Accepted!=Count || !Count) return false;
-        for (int K=0;K<Count;++K) Output(K,Items[K].Choice);
+        for (int K=0;K<Count;++K) if (!Output(K,Resolve(K))) return false;
         return true;
     }
 };

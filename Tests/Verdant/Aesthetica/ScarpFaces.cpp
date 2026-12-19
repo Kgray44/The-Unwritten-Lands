@@ -36,14 +36,28 @@ int main()
     pair.Record(0,-.01,0.,12.,flat,Face::Spall);
     pair.Record(1,.01,.01,12.01,flat,Face::Splinters);
     int seen=0;
-    auto emit=[&](int k,Face f){assert(k==seen++ && f==Face::Stock);};
+    auto emit=[&](int k,Face f){assert(k==seen++ && f==Face::Stock);return true;};
     assert(!pair.Partition(2,false,emit) && !pair.Partition(1,true,emit) && !seen);
     assert(pair.Partition(2,true,emit) && seen==2);
+    assert(!pair.Partition(2,true,[](int k,Face){return k==0;}));
     pair.Record(2,10.,0.,12.,flat,Face::SlipBed);
     assert(!pair.Partition(2,true,emit));
     Display<2> missing;
     missing.Record(1,0.,0.,12.,flat,Face::Spall);
     assert(!missing.Partition(1,true,emit) && seen==2);
+
+    // Close, coplanar pair with one clear oblique cut. A third neighbour
+    // or one unreliable support must put the whole cluster back to stock.
+    Display<3> paired;
+    paired.Record(0,0.,0.,12.,flat,Face::Spall);
+    paired.Record(1,.8,-.5,11.5,flat,Face::Spall);
+    assert(paired.Partition(2,true,[](int k,Face f){return f==(k ? Face::SlipBed : Face::Splinters);}));
+    paired.Record(2,1.,-.5,11.5,flat,Face::Spall);
+    assert(paired.Partition(3,true,[](int,Face f){return f==Face::Stock;}));
+    Display<2> original;
+    original.Record(0,0.,0.,12.,flat,Face::Stock);
+    original.Record(1,.8,-.5,11.5,flat,Face::Spall);
+    assert(original.Partition(2,true,[](int,Face f){return f==Face::Stock;}));
 
     using namespace Terra::Valley;
     struct Trial { Coast::U32 Seed,Digest; int Profile; };
@@ -94,7 +108,7 @@ int main()
             all.Record(k,s.u,s.v,s.z,s.b,s.face);
         }
         int out=0;
-        assert(all.Partition(size,true,[&](int k,Face f){assert(k==out++); result[k]=f;}));
+        assert(all.Partition(size,true,[&](int k,Face f){assert(k==out++); result[k]=f;return true;}));
         assert(out==size);
         std::array<int,4> counts{};
         Display<4096> reverse;
@@ -111,6 +125,7 @@ int main()
         assert(reverse.Partition(size,true,[&](int k,Face f){
             assert(f==result[size-1-k]);
             ++counts[int(f)];
+            return true;
         }));
         const auto elapsed=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start);
         int floorStock=0;
@@ -120,7 +135,7 @@ int main()
         {
             const auto& s=sites[k];
             floorStock+=s.face==Face::Stock;
-            assert(result[k]==Face::Stock || result[k]==s.face);
+            assert(result[k]==Face::Stock || s.face!=Face::Stock);
             std::printf("%d %d %d %d %.12f %.12f %.12f %.12f %.12f %.12f %.12f\n",
                 s.i,s.j,int(s.face),int(result[k]),s.u,s.v,s.z,s.b.RiseX,s.b.RiseY,s.b.Width,s.b.Height);
         }

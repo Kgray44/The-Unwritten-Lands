@@ -4,7 +4,7 @@ import sys
 
 import numpy as np
 
-from CheckSpall import Flora, basis, contact, projection, topology
+from CheckSpall import Flora, basis, clip, contact, projection, topology
 from Tools.Verdant.Aesthetica import ScarpFaces as F
 
 # Estimated +X eyes, 90 degree horizontal, 1280x720. The centres are
@@ -16,7 +16,8 @@ WALKS = (
     ("0aeba0a3",16,(47.86753,3.46336,6.62599),
      {(24,11):(1252,168),(25,12):(1276,98),(33,13):(1053,199)}),
     ("88e632a1",7,(28.57604,0.,10.64991),
-     {(18,9):(1255,130),(18,8):(1176,240),(19,8):(1128,238),(20,9):(1095,217)}),
+     {(18,9):(1255,130),(18,8):(1176,240),(19,8):(1128,238),(20,9):(1095,217),
+      (19,10):(1213,95),(20,10):(1198,108)}),
     ("88e632a1",11,(43.62604,0.,8.79688),
      {(22,10):(1244,90),(25,10):(1147,86),(26,10):(1107,92),(27,11):(1101,53)}),
     ("1d843395",7,(28.57604,0.,14.27101),{(19,8):(1087,114)}),
@@ -37,6 +38,11 @@ def sources():
             assert np.all(p.min(0)>[-112.1,-77.1,-15.1]) and np.all(p.max(0)<[112.1,77.1,8.88])
             assert np.all(p[crown].min(0)>=[-102.4,-69.2,3.8])
             assert np.all(p[crown].max(0)<=[102.4,67.7,8.88])
+            cut = p[:,1]-.65*p[:,0]
+            if name=="SM_Splinters":
+                assert cut.min()>=-40.5
+            elif name=="SM_SlipBed":
+                assert cut.max()<=67.
             crossing = t[crown[t].any(1) & ~crown[t].all(1)]
             assert np.all(np.array(m.normals)[crossing]==Flora.UP)
             assert set(p[crossing,2].ravel())=={-11.,3.8}
@@ -72,7 +78,7 @@ def vertices(sites, grid, meshes):
     for index,levels in enumerate(meshes[1:],1):
         points = np.vstack([m.points for m in levels])
         back = points[:,2]<0
-        ids = np.flatnonzero(sites[:,2]==index)
+        ids = np.flatnonzero(np.where(sites[:,3],sites[:,3],sites[:,2])==index)
         for start in range(0,len(ids),128):
             group = ids[start:start+128]
             transforms = [basis(row[4:]) for row in sites[group]]
@@ -102,19 +108,50 @@ def separation(sites,meshes):
             if not (row[3] or other[3]):
                 continue
             (a,l,_),(b,r,_) = [basis(s[4:]) for s in (row,other)]
-            axes = np.vstack((l,r)).T
+            def axes_for(frame):
+                x,y,z = frame/np.linalg.norm(frame,axis=1)[:,None]
+                cut = y/np.linalg.norm(frame[1])-.65*x/np.linalg.norm(frame[0])
+                return [x,y,z,cut/np.linalg.norm(cut)]
+            axes = np.vstack((axes_for(l),axes_for(r))).T
             left = (a+points[int(row[3])]@l*.01)@axes
             right = (b+points[int(other[3])]@r*.01)@axes
             gap = np.maximum(left.min(0)-right.max(0),right.min(0)-left.max(0))
-            assert gap.max()>.001, (row,other)
+            assert gap.max()>.002, (row,other)
             pairs+=1
     return pairs
+
+
+def rim_width(mesh,chips,site,eye):
+    # Each LOD1 fragment starts with a buried centre and two matching
+    # rings. The second ring clears the terrain. Measure its narrowest
+    # projected width after viewport clipping, before scene occlusion.
+    origin,frame,_ = basis(site)
+    p = origin+np.array(mesh.points)@frame*.01-eye
+    assert (p[:,0]>0).all()
+    uv = np.column_stack((639.5+640*p[:,1]/p[:,0],359.5-640*p[:,2]/p[:,0]))
+    start,widths = 0,[]
+    for _,_,outline in chips:
+        n = len(outline)
+        ring = list(uv[start+1+n:start+1+2*n])
+        start+=2+4*n
+        ring = clip(clip(ring,lambda a:a[0]),lambda a:1279-a[0])
+        ring = clip(clip(ring,lambda a:a[1]),lambda a:719-a[1])
+        if len(ring)<3:
+            continue
+        d = np.array(ring)[:,None,:]-np.array(ring)
+        axes = d[np.linalg.norm(d,axis=2)>1.e-8]@np.array([[0,1],[-1,0]])
+        axes/=np.linalg.norm(axes,axis=1)[:,None]
+        widths.append(float(np.ptp(ring@axes.T,axis=0).min()))
+    assert start==len(p)
+    return max(widths,default=0.)
 
 
 def inspect(digest,sites,heights,meshes):
     picked = {(int(r[0]),int(r[1])):r for r in sites}
     assert len(picked)==len(sites)
-    assert np.all((sites[:,3]==0) | (sites[:,2]==sites[:,3]))
+    assert np.all((sites[:,3]==0) | (sites[:,2]!=0))
+    if digest=="88e632a1":
+        assert (picked[19,10][3],picked[20,10][3])==(3,2)
     extremes = vertices(sites,heights,meshes)
     pairs = separation(sites,meshes)
     counts = np.bincount(sites[:,3].astype(int),minlength=4)
@@ -129,6 +166,7 @@ def inspect(digest,sites,heights,meshes):
             continue
         witness.update(cells)
         near = {}
+        widths = []
         for level in (0,1):
             totals = np.zeros((2,2))
             for key,observed in cells.items():
@@ -141,14 +179,19 @@ def inspect(digest,sites,heights,meshes):
                 assert 0.<variant[0]<original[0] and variant[1]<original[1]
                 if not level:
                     near[key]=variant[0]
+                else:
+                    chips = tuple(F.SHAPES.values())[face-1]
+                    widths.append(rim_width(meshes[face][level],chips,site,eye))
                 assert np.isclose(variant[0],near[key],rtol=.01)
                 totals+=np.array([original,variant])
             print("  shot",shot,"LOD",level,"stock vs selected, total and >30 deg px^2",totals.round(2).tolist())
+        print("  widest surviving fragment per site, min caliper px",np.round(widths,2))
+        assert min(widths)>1.
     ranges = []
     for key in witness:
         row = picked[key]
         assert row[2]
-        for level,mesh in enumerate(meshes[int(row[2])]):
+        for level,mesh in enumerate(meshes[int(row[3] or row[2])]):
             low,high,rim,_ = contact(mesh,row[4:],grid,grid.keys())
             if not level:
                 close = rim

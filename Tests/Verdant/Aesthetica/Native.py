@@ -14,7 +14,8 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
-            escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False):
+            escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
+            scarp_faces_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -30,7 +31,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[texture] = []
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
-                    spall_only, fracture_only, humus_only, facies_only))
+                    spall_only, fracture_only, humus_only, facies_only, scarp_faces_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     derived = humus_only or facies_only
@@ -83,11 +84,18 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references[edition+"/M_Outcrop"] = rock
         for kind in ("Bedrock", "Outcrop"):
             references[edition+"/MI_"+kind] = [edition+"/M_"+kind]
-    if spall_only:
+    if spall_only or scarp_faces_only:
         references.clear()
-    if spall_only or (root / "Cove").exists():
+    with_faces = not isolated and (root / "Scarps").exists()
+    if spall_only or with_faces or ((root / "Cove").exists() and not scarp_faces_only):
         references["Cove/"+Spall.NAME] = [Spall.ROCK]
-    if spall_only:
+    if scarp_faces_only or with_faces:
+        from Tools.Verdant.Aesthetica import ScarpFaces
+        if ScarpFaces.ADDITIONS!=("SM_SlipBed","SM_Splinters"):
+            raise ValueError("Unexpected Scarp mesh recipe")
+        for name in ScarpFaces.ADDITIONS:
+            references["Scarps/"+name] = [Spall.ROCK]
+    if spall_only or scarp_faces_only:
         rock = Path("Content/UnwrittenLands/Landscape/M_LittoralBeds.uasset")
         pin = subprocess.check_output(["git", "show", "38d60c69:"+rock.as_posix()], cwd=ROOT, text=True)
         if "oid sha256:"+sha256((project/rock).read_bytes()).hexdigest() not in pin.splitlines():
@@ -140,10 +148,11 @@ if __name__ == "__main__":
     parser.add_argument("--watershed", action="store_true", help="Check the isolated V8 project")
     parser.add_argument("--escarpment", action="store_true", help="Check the isolated cliff project")
     parser.add_argument("--spall", action="store_true", help="Check the isolated Cove mesh project")
+    parser.add_argument("--scarp-faces", action="store_true", help="Check only the two additional scarps")
     parser.add_argument("--fracture", action="store_true", help="Check the isolated 12.8 m section")
     parser.add_argument("--humus", action="store_true", help="Check the isolated Cove soil pair")
     parser.add_argument("--facies", action="store_true", help="Check the isolated regional pair")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
-                             args.facies), indent=2))
+                             args.facies, args.scarp_faces), indent=2))
