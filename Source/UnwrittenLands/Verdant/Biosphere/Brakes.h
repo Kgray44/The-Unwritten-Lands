@@ -14,7 +14,7 @@ public:
     static constexpr std::size_t MaxRows=Regeneration::MaxParents*PerParent;
     static constexpr double Gap=.035;
 private:
-    static_assert(MaxRows<32767 && (Windows+1)*Trials<=1024 && Wildwood::Limit==154);
+    static_assert(MaxRows<2147483647 && (Windows+1)*Trials<=1024 && Wildwood::Limit==154);
     // 27 bits for the 308 by 308 parent cells and ten original slot bits.
     // 0xb8..0xbf belongs to this optional layer, separate from 0xb7.
     static constexpr unsigned Cells=2*Wildwood::Limit;
@@ -25,7 +25,7 @@ private:
     std::uint64_t Token{};
     std::size_t Cursor{},Count{};
     bool Failed=false;
-    std::vector<std::int16_t> Heads,Next;
+    std::vector<Colonies::Link> Heads,Next;
     std::vector<Bud> Rows;
     struct Patch
     {
@@ -237,7 +237,7 @@ private:
                 const auto& row=group[k];
                 auto& head=Heads[Bin(row.Y)*Side+Bin(row.X)];
                 Next.push_back(head);
-                head=std::int16_t(Rows.size());
+                head=Colonies::Link(Rows.size());
                 Rows.push_back(row);
             }
         }
@@ -297,7 +297,7 @@ public:
     std::size_t Bytes() const
     {
         return sizeof(*this)+Patches.capacity()*sizeof(Patch)+Rows.capacity()*sizeof(Bud)+
-            (Heads.capacity()+Next.capacity())*sizeof(std::int16_t);
+            (Heads.capacity()+Next.capacity())*sizeof(Colonies::Link);
     }
 };
 }

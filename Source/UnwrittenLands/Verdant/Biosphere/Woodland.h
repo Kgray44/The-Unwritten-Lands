@@ -59,6 +59,10 @@ class Canopy
     std::vector<Source> Parents;
     std::vector<int> Heads;
     Coast::U32 Digest{},Producer{},Seed{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    std::weak_ptr<const Terra::Valley::Terrain::Contacts> Trial;
+    bool Refined=false;
+#endif
     std::uint64_t Signature=14695981039346656037ull;
     bool Failed=false;
     static int Cell(double x)
@@ -120,6 +124,10 @@ public:
             node.Next=first;
             first=k;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Trial=w.TrialFloor;
+        Refined=bool(w.TrialFloor);
+#endif
         Producer=w.Producer;
         Seed=w.Field.Seed;
         Digest=w.Digest;
@@ -127,6 +135,9 @@ public:
     }
     bool Current(const World& w) const
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Refined!=bool(w.TrialFloor) || (Refined && Trial.lock()!=w.TrialFloor)) return false;
+#endif
         return !Failed && Digest && w.Valid() && w.Producer==Producer && w.Digest==Digest &&
             w.Field.Seed==Seed && w.Field.Radius==512. && w.Field.Relief==84.;
     }

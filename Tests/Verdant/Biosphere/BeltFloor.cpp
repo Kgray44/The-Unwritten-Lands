@@ -8,8 +8,16 @@
 #include <set>
 #include "InitialFloor.h"
 #include "Verdant/Journey.h"
+// UE reserves all three function-like macros. A local lambda called
+// through one of them can silently skip a real admission calculation.
+#define check(...) static_assert(false,"check macro in portable growth")
+#define ensure(...) static_assert(false,"ensure macro in portable growth")
+#define verify(...) static_assert(false,"verify macro in portable growth")
 #include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Biosphere/Brakes.h"
+#undef verify
+#undef ensure
+#undef check
 #include "Verdant/Arbor/Underspray.h"
 
 namespace

@@ -228,9 +228,9 @@ private:
             const int k=Terra::Valley::Index(i+128,j+128);
             const double a=x-4.*i,b=y-4.*j;
             const double e=w.HeightCm(k+1),n=w.HeightCm(k+257);
-            auto check=[&](double z){worst=std::max(worst,(e-z)*(e-z)+(n-z)*(n-z));};
-            if (meets(a,b)) check(w.HeightCm(k));
-            if (meets(4.-a,4.-b)) check(w.HeightCm(k+258));
+            auto SampleGrade=[&](double z){worst=std::max(worst,(e-z)*(e-z)+(n-z)*(n-z));};
+            if (meets(a,b)) SampleGrade(w.HeightCm(k));
+            if (meets(4.-a,4.-b)) SampleGrade(w.HeightCm(k+258));
         }
         return std::sqrt(worst)/400.;
     }

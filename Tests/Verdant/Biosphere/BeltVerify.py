@@ -87,6 +87,10 @@ if __name__ == "__main__":
         new = summary(fast, island+" slope")
         assert new[:2] == summary(precise, island+" slope")[:2]
         trial = summary(fast, island+"Mixed slope")
+        same = summary(precise, island+"Mixed slope")
+        assert same[:2] == trial[:2], island
+        assert (precise/(island+"MixedCanopy.rgba")).read_bytes() == (fast/(island+"MixedCanopy.rgba")).read_bytes()
+        compare(precise/(island+"Mixed.csv"), fast/(island+"Mixed.csv"), fast/(island+"Mixed.csv"))
         count = compare(trees/(island+"Slope.csv"), fast/(island+"Slope.csv"), fast/(island+"Mixed.csv"))
         assert new[0][:3] == (digest, count, slope) and trial[0][:3] == (digest, count, mixed)
         assert new[0][3:] == trial[0][3:]
@@ -94,4 +98,4 @@ if __name__ == "__main__":
             raw = (fast/(island+suffix)).read_bytes()
             assert len(raw) == size and raw == (precise/(island+suffix)).read_bytes()
             assert (raw == (fast/(island+"Mixed"+suffix)).read_bytes()) == (suffix == "Cm.bin")
-    print("PASS 128 controls, original and slope receipts, cross-mode fields and fast mixed anchors")
+    print("PASS 128 controls, original and slope receipts, cross-mode fields and mixed anchors")

@@ -49,7 +49,7 @@ std::optional<Fit> Seat(const Read& read,double x,double y,const Arbor::Wetland:
     const auto p=At(read,x,y);
     if (!p || p->Ground.Z<1.25 || std::hypot(p->East,p->North)>art.MaxGrade) return {};
     double high=0.;
-    const auto check=[&](double u,double v){
+    const auto seated=[&](double u,double v){
         const auto point=At(read,u,v);
         if (!point || !(point->Ground.Upper<-.0005)) return false;
         const double gap=std::abs(point->Ground.Z-p->Ground.Z-(u-x)*p->East-(v-y)*p->North);
@@ -60,17 +60,17 @@ std::optional<Fit> Seat(const Read& read,double x,double y,const Arbor::Wetland:
     const auto line=[](double v){return Pitch*std::ceil(v/Pitch);};
     for (double u=line(l);u<=h;u+=Pitch)
         for (double v=line(b);v<=t;v+=Pitch)
-            if (!check(u,v)) return {};
+            if (!seated(u,v)) return {};
     for (double u:{l,h})
     {
-        if (!check(u,b) || !check(u,t)) return {};
-        for (double v=line(b);v<=t;v+=Pitch) if (!check(u,v)) return {};
-        for (double q=line(u+b);q<=u+t;q+=Pitch) if (!check(u,q-u)) return {};
+        if (!seated(u,b) || !seated(u,t)) return {};
+        for (double v=line(b);v<=t;v+=Pitch) if (!seated(u,v)) return {};
+        for (double q=line(u+b);q<=u+t;q+=Pitch) if (!seated(u,q-u)) return {};
     }
     for (double v:{b,t})
     {
-        for (double u=line(l);u<=h;u+=Pitch) if (!check(u,v)) return {};
-        for (double q=line(l+v);q<=h+v;q+=Pitch) if (!check(q-v,v)) return {};
+        for (double u=line(l);u<=h;u+=Pitch) if (!seated(u,v)) return {};
+        for (double q=line(l+v);q<=h+v;q+=Pitch) if (!seated(q-v,v)) return {};
     }
     return Fit{p->Ground.Z,p->East,p->North,high};
 }

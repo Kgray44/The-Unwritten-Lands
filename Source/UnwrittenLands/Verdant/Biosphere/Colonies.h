@@ -196,7 +196,10 @@ class Colonies
     }
 
 public:
-    static constexpr std::size_t MaxParents=2048,MaxPrior=32768,PerParent=12;
+    // Capacity only. Allocate against the actual frozen canopy below.
+    // Dense stand plans have more than 32767 potential child slots.
+    static constexpr std::size_t MaxParents=12288,MaxPrior=32768,PerParent=12;
+    using Link=std::int32_t;
     static constexpr std::size_t MaxRows=PerParent*MaxParents;
     bool Begin(const Canopy& canopy,const World& w,std::uint64_t token,std::size_t prior)
     {
