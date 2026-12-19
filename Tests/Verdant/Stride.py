@@ -19,7 +19,7 @@ def run(log):
     assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route(), events
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
     proof=wildwood_receipt(session, cover=True, vale="-WildwoodHerbControl" not in data,
-                          litter="-WildwoodLitter" in data)
+                          litter="WILDWOOD_LITTER building=" in data)
     assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
     assert proof[1][:4]==("17122","16339","1541","665")
     assert "WILDWOOD_TRAVEL requested=1" in data

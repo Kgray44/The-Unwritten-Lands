@@ -602,6 +602,30 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
+def woodland_ready(arrival):
+    """Rendered inputs and all new groups for the original solo Wildwood."""
+    markers = ("WILDWOOD_DISPLAY generation=2", "WILDWOOD_LITTER bound=1 ",
+               "WILDWOOD_TREAD cushions=2", "WILDWOOD_FOREST digest=845b1ddb trees=1608 bodies=1541 outside=1566 groups=13 ids=6911f098e9386a2b",
+               "WILDWOOD_FLOOR roots=17122 outside=16339 trunks=1541 lupines=665 ",
+               "WILDWOOD_CANOPY parents=1608 snapshot=f369b846551a948a",
+               "WILDWOOD_SCARPS accepted=1200 visible=1050 omitted=150 groups=3")
+    if not all(arrival.count(key)==1 for key in markers) or re.search(r"WILDWOOD_\w+ (?:fallback|rejected)",arrival):
+        return False
+    young = re.findall(r"WILDWOOD_YOUNG code=(\d+) form=\w+ total=(\d+) class=\d",arrival)
+    wanted = set(range(401,415)) | {503,504,518} | set(range(521,525))
+    if len(young)!=len(wanted) or {int(k) for k,n in young if int(n)>0}!=wanted:
+        return False
+    for name,brush in (("REGROWTH",False), ("COPSE",True)):
+        rows=re.findall(r"WILDWOOD_"+name+r" proposed=(\d+) added=(\d+) ids=([0-9a-f]{16})",arrival)
+        if len(rows)!=1 or int(rows[0][0])<int(rows[0][1]):
+            return False
+        if sum(int(n) for k,n in young if (int(k)>=521)==brush)!=int(rows[0][1]):
+            return False
+    art = re.findall(r"WILDWOOD_ART approved=(SM_\w+) ",arrival)
+    shown = re.findall(r"WILDWOOD_FORM code=\d+ mesh=(SM_(?:Folia|RedSpruceLeader)_\w+) count=",arrival)
+    return len(set(art))==11 and sorted(art)==sorted(shown)
+
+
 def wildwood_receipt(visit, *, cover=True, vale=True, litter=False):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
@@ -663,7 +687,7 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=845b1ddb x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
-                wildwood_receipt(visit) is not None)
+                woodland_ready(visit) and wildwood_receipt(visit,litter=True) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
     keys = ["Down", "Down", "Enter"] + ["Down"] * (list(VALLEYS).index(place) + 1) + ["Enter", "Enter"]

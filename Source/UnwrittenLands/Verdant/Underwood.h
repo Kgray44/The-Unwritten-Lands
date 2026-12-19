@@ -1,6 +1,6 @@
 #pragma once
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Biosphere/Thicket.h"
+#include "WoodlandDisplay.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -49,9 +49,7 @@ struct FLayer
     bool Request(TArray<FSoftObjectPath>& Assets)
     {
         const TCHAR* Cmd=FCommandLine::Get();
-        if (!FApp::IsUnattended() || !FParse::Param(Cmd,TEXT("WildwoodRegrowth")) ||
-            !FParse::Param(Cmd,TEXT("RenderOffscreen")) || !FParse::Param(Cmd,TEXT("WaymarkTest")) ||
-            !FParse::Param(Cmd,TEXT("SaveToUserDir")) || FParse::Param(Cmd,TEXT("HomesteadTrial")) ||
+        if (FParse::Param(Cmd,TEXT("HomesteadTrial")) ||
             FParse::Param(Cmd,TEXT("IngenuityField")) || FParse::Param(Cmd,TEXT("LoadWaymark"))) return false;
         for (int I=0;I<14;++I)
         {
@@ -61,7 +59,7 @@ struct FLayer
             Paths.Emplace(Package+TEXT(".")+Leaf);
         }
         Assets.Append(Paths);
-        if (FParse::Param(Cmd,TEXT("WildwoodCopse")))
+        if (Wildwood::DisplayLayer(TEXT("WildwoodCopse")))
         {
             for (int I=GroundSlots;I<Slots;++I)
             {
@@ -300,4 +298,3 @@ struct FLayer
     }
 };
 }
-#endif

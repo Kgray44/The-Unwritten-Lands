@@ -167,7 +167,7 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     for visit in visits:
         if book=="Wildwood":
             proof=wildwood_receipt(visit, cover="-WildwoodFloorControl" not in data,
-                                   vale="-WildwoodHerbControl" not in data)
+                                   vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof
             groups=proof
             continue

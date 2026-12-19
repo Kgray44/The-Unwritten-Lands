@@ -1,9 +1,8 @@
 #pragma once
 #include "Arbor/Broadleaf.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "WoodlandDisplay.h"
 #include "Arbor/Leader.h"
 #include "Arbor/Folia.h"
-#endif
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 
@@ -21,16 +20,10 @@ inline FString TreeMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crown)
     return FString::Printf(TEXT("SM_%s_%s"),UTF8_TO_TCHAR(Row->MeshStem),UTF8_TO_TCHAR(Row->Variant));
 }
 
-// Keep one handle through the build. There is no callback that can outlive
-// the island. The synchronous resolver still checks every required asset.
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-// Qualification only, with the same parent, transform, carrier and weather.
-inline const uint32* StudyMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crown,FString& Name)
+// Same placement, contact, trunk and weather as the original form.
+inline const uint32* DisplayMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crown,FString& Name)
 {
-    const auto* Line=FCommandLine::Get();
-    if (!FApp::IsUnattended() || !FParse::Param(Line,TEXT("RenderOffscreen")) ||
-        !FParse::Param(Line,TEXT("WaymarkTest")) || !FParse::Param(Line,TEXT("SaveToUserDir"))) return nullptr;
-    if (Code<200 && FParse::Param(Line,TEXT("WildwoodLeader")))
+    if (Code<200 && DisplayLayer(TEXT("WildwoodLeader")))
     {
         if (const auto* Tree=Arbor::Stand::LeaderFor(Code))
         {
@@ -38,7 +31,7 @@ inline const uint32* StudyMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crow
             return Tree->Triangles;
         }
     }
-    if (Code>=200 && FParse::Param(Line,TEXT("WildwoodFolia")))
+    if (Code>=200 && DisplayLayer(TEXT("WildwoodFolia")))
     {
         if (const auto* Tree=Arbor::Stand::FoliaFor(Code,Crown ? Crown->Slot : 0u))
         {
@@ -48,7 +41,6 @@ inline const uint32* StudyMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crow
     }
     return nullptr;
 }
-#endif
 
 inline TSharedPtr<FStreamableHandle> PrefetchTrees()
 {
@@ -57,10 +49,8 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
     auto Add=[&](unsigned Code,const Arbor::Stand::CrownMesh* Crown)
     {
         Paths.Emplace(ForestPath(TreeMesh(Code,Crown)));
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         FString Candidate;
-        if (StudyMesh(Code,Crown,Candidate)) Paths.Emplace(ForestPath(Candidate));
-#endif
+        if (DisplayMesh(Code,Crown,Candidate)) Paths.Emplace(ForestPath(Candidate));
     };
     for (unsigned Code:{101u,102u,103u,201u,202u,203u,301u,302u}) Add(Code,nullptr);
     for (const auto& Crown:Arbor::Stand::Broadleaf) Add(Crown.Code,&Crown);

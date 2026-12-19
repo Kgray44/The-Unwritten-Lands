@@ -6,7 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if WITH_EDITOR
 #include "StaticMeshCompiler.h"
 #endif
 
@@ -120,6 +120,7 @@ bool AIsland::PlantWildwood()
     for (int32 K=0;K<Physical.Num();++K)
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
     const double Registered=FPlatformTime::Seconds();
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=2"));
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
@@ -132,36 +133,28 @@ bool AIsland::PlantWildwood()
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(MeshName));
         if (!Mesh || !Mesh->GetMaterial(0)) return false;
         auto* Base=Mesh->GetMaterial(0);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         FString Alternative;
-        if (const auto* Expected=Forest::StudyMesh(F.Code,F.Crown,Alternative))
+        if (const auto* Expected=Forest::DisplayMesh(F.Code,F.Crown,Alternative))
         {
             auto* Test=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(Alternative));
-            // Async editor mesh compilation can outlive package loading.
-            // Finish only the requested comparison mesh, then verify its data.
-            const bool Building=Test && Test->IsCompiling();
+            bool Building=false;
+#if WITH_EDITOR
+            Building=Test && Test->IsCompiling();
             if (Building)
                 FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Test,1));
-            if (!Test || Test->IsCompiling() || !Test->HasValidRenderData(true) ||
-                Test->GetNumLODs()!=4 || Test->GetStaticMaterials().Num()!=1 ||
-                Test->GetMaterial(0)!=Base)
-            {
-                UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s exists=%d building=%d base=%s"),
-                    *Alternative,int(Test!=nullptr),int(Building),*Base->GetName());
-                return false;
-            }
-            for (int32 L=0;L<4;++L)
-                if (Test->GetNumSections(L)!=1 || Test->GetNumTriangles(L)!=int32(Expected[L]))
-                {
-                    UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s lod=%d tris=%d expected=%u"),
-                        *Alternative,L,Test->GetNumTriangles(L),Expected[L]);
-                    return false;
-                }
-            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ART approved=%s building=%d"),*Alternative,int(Building));
-            Mesh=Test;
-            MeshName=Alternative;
-        }
 #endif
+            bool Valid=Test && !Test->IsCompiling() && Test->HasValidRenderData(true) &&
+                Test->GetNumLODs()==4 && Test->GetStaticMaterials().Num()==1 && Test->GetMaterial(0)==Base;
+            for (int32 L=0;Valid && L<4;++L)
+                Valid=Test->GetNumSections(L)==1 && Test->GetNumTriangles(L)==int32(Expected[L]);
+            if (Valid)
+            {
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ART approved=%s building=%d"),*Alternative,int(Building));
+                Mesh=Test;
+                MeshName=Alternative;
+            }
+            else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s fallback=%s"),*Alternative,*MeshName);
+        }
         AssetSeconds+=FPlatformTime::Seconds()-Loading;
         auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
         if (!Mat) return false;

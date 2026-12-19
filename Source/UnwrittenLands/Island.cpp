@@ -2,6 +2,7 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/Wildwood.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Verdant/ForestAssets.h"
 #include "Verdant/Aesthetica/Catchment.h"
 #include "Verdant/Aesthetica/LitterBinding.h"
@@ -792,10 +793,8 @@ void AIsland::Build()
                             Verdant::Aesthetica::FillCatchment(*ValleyWorld,GroundPoints,HabitatUV,Verdant::Wildwood::Habitat))
                         {
                             Layer=Cover;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                            if (GetNetMode()==NM_Standalone && GetWorld()->IsGameWorld() && FApp::IsUnattended() &&
-                                FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("RenderOffscreen")) &&
-                                FParse::Param(Args,TEXT("SaveToUserDir")) && FParse::Param(Args,TEXT("WildwoodLitter")) &&
+                            if (GetNetMode()==NM_Standalone && GetWorld()->IsGameWorld() &&
+                                Verdant::Wildwood::DisplayLayer(TEXT("WildwoodLitter")) &&
                                 FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter")))
                             {
                                 auto* Trial=LoadObject<UMaterialInterface>(nullptr,
@@ -815,7 +814,6 @@ void AIsland::Build()
                                     Layer=Trial;
                                 else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_LITTER fallback=Catchment"));
                             }
-#endif
                         }
                         else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COVER fallback to Fracture"));
                         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COVER sampled=%d points=%d material=%s ms=%.3f"),
