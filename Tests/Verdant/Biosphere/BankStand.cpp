@@ -274,14 +274,13 @@ static void replay(const char* label,const Route::FEntry& entry,std::size_t expe
     }
     // Simulated readback proves only the gate, not UE pose fidelity.
     std::vector<Plan::Mounted> packed;
-    for (const auto& q:rows)
-    {
-        const auto& p=q.Row.Tree;
+    const auto mounted=[](const W::Stem& p)->Plan::Mounted{
         const auto angle=p.Yaw*std::numbers::pi/180.;
         const double u=p.Scale*std::cos(angle),v=p.Scale*std::sin(angle);
-        packed.push_back({{p.Id,p.Form,{p.X,p.Y,p.Z},{u,v,0.},{-v,u,0.},{0.,0.,p.Scale}},
-            {p.X+.04*u+.02*v,p.Y+.04*v-.02*u,p.Z+1.99*p.Scale},{0.,0.,1.},.16*p.Scale,4.67*p.Scale});
-    }
+        return {{p.Id,p.Form,{p.X,p.Y,p.Z},{u,v,0.},{-v,u,0.},{0.,0.,p.Scale}},
+            {p.X+.04*u+.02*v,p.Y+.04*v-.02*u,p.Z+1.99*p.Scale},{0.,0.,1.},.16*p.Scale,4.67*p.Scale};
+    };
+    for (const auto& q:rows) packed.push_back(mounted(q.Row.Tree));
     const auto covered=[](const auto&,const auto&){return std::optional<bool>{true};};
     assert(plan.CheckPacked(key,w,packed,covered));
     if (!packed.empty())

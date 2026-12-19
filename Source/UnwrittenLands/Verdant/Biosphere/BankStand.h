@@ -166,6 +166,27 @@ public:
         if (!Current(key,w) || !Ready()) return {};
         return std::span<const Offer>(Added);
     }
+    // One pose check for the stock axis and projected forms using that
+    // same proxy. Never infer a valid mesh, bed or physics registration
+    // from a matrix. The caller certifies those separately per row.
+    static bool Aligned(const Stem& p,const Mounted& m)
+    {
+        const auto* form=TreeArt::Find(p.Form);
+        if (!form || form->Intent!=TreeArt::Collision::ExistingProxy) return false;
+        const auto& a=*form;
+        // 20 m above and 2 m below pivot are conservative ceilings for
+        // these parent profiles. Reject any larger library in Proof.
+        if (!PlantContact::Fits(p,m.Display,a.CrownM,2.,20.) ||
+            !PlantContact::Valid(m.Center) || !PlantContact::Valid(m.Axis) ||
+            !PlantContact::Finite(m.Radius) || !PlantContact::Finite(m.Height)) return false;
+        const double yaw=p.Yaw*.017453292519943295;
+        const double u=std::cos(yaw)*p.Scale,v=std::sin(yaw)*p.Scale;
+        const PlantContact::Vector target{p.X+.04*u+.02*v,p.Y+.04*v-.02*u,p.Z+1.99*p.Scale};
+        const double error=PlantContact::Norm(PlantContact::Delta(m.Center,target))+
+            .5*m.Height*PlantContact::Norm(PlantContact::Delta(m.Axis,{0.,0.,1.}))+
+            .5*std::abs(m.Height-a.TrunkHeightM*p.Scale)+2.*std::abs(m.Radius-a.TrunkRadiusM*p.Scale);
+        return m.Height>0. && m.Radius>0. && error<=.001;
+    }
     // Resolve returns a proposal only. Pack and register offscreen, then
     // ask the actual owner to certify these readbacks in proposal order.
     // The callback binds the displayed mesh and maximum motion envelope,
@@ -180,19 +201,7 @@ public:
             const auto& q=Added[n];
             const auto& p=q.Row.Tree;
             const auto& m=mounts[n];
-            const auto& a=*TreeArt::Find(p.Form);
-            // 20 m above and 2 m below pivot are conservative ceilings for
-            // these parent profiles. Reject any larger library in Proof.
-            if (!PlantContact::Fits(p,m.Display,a.CrownM,2.,20.) ||
-                !PlantContact::Valid(m.Center) || !PlantContact::Valid(m.Axis) ||
-                !PlantContact::Finite(m.Radius) || !PlantContact::Finite(m.Height)) return false;
-            const double yaw=p.Yaw*.017453292519943295;
-            const double u=std::cos(yaw)*p.Scale,v=std::sin(yaw)*p.Scale;
-            const PlantContact::Vector target{p.X+.04*u+.02*v,p.Y+.04*v-.02*u,p.Z+1.99*p.Scale};
-            const double error=PlantContact::Norm(PlantContact::Delta(m.Center,target))+
-                .5*m.Height*PlantContact::Norm(PlantContact::Delta(m.Axis,{0.,0.,1.}))+
-                .5*std::abs(m.Height-a.TrunkHeightM*p.Scale)+2.*std::abs(m.Radius-a.TrunkRadiusM*p.Scale);
-            if (!(m.Height>0. && m.Radius>0. && error<=.001)) return false;
+            if (!Aligned(p,m)) return false;
             const std::optional<bool> ok=confirmed(q,m);
             if (!ok.value_or(false)) return false;
         }

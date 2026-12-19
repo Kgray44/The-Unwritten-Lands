@@ -41,6 +41,20 @@
              <<q.Grade<<','<<q.Relief<<','<<q.Clearance<<'\n';
     }
     assert(out51);
+    std::vector<Plan::Mounted> slopeMounts;
+    for (const auto& r:result) slopeMounts.push_back(mounted(r.Row.Tree));
+    assert(steep.CheckPacked(key,w,escrow,slopeMounts,covered));
+    assert(!steep.CheckPacked(key,w,escrow+1,slopeMounts,covered));
+    if (!slopeMounts.empty())
+    {
+        assert(!steep.CheckPacked(key,w,escrow,slopeMounts,
+            [](const auto&,const auto&){return std::optional<bool>{};}));
+        slopeMounts.front().Display.Pivot[2]+=.00026;
+        assert(!steep.CheckPacked(key,w,escrow,slopeMounts,covered));
+        slopeMounts.front()=mounted(result.front().Row.Tree);
+        slopeMounts.front().Axis[1]+=.00055;
+        assert(!steep.CheckPacked(key,w,escrow,slopeMounts,covered));
+    }
     std::printf("bank steep %s tests=%u soil=%u crown=%u open=%u closed=%u singles=%u groups=%u n=%zu ms=%.2f\n",
         label,count.Tested,count.Suitable,count.CrownVeto,count.SoilVeto,count.Busy,count.Singles,
         count.Clusters,result.size(),run51);

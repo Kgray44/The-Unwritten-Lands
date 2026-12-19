@@ -98,6 +98,25 @@ public:
         if (!Ready() || !Current(key,w,artRevision)) return {};
         return std::span<const Tree>(Poses);
     }
+    // This list excludes the adults and bank trees. Require the matching
+    // escrow for the three new A51 meshes and an explicit post-pack
+    // certificate of the current full-disc, dry, soil and collision holds.
+    template<class Proof>
+    bool CheckPacked(const Permit& key,const World& w,Id revision,
+                     std::span<const BankStand::Mounted> mounts,const Proof& confirmed) const
+    {
+        const auto rows=Resolve(key,w,revision);
+        if (!rows || rows->size()!=mounts.size()) return false;
+        for (std::size_t n=0;n<mounts.size();++n)
+        {
+            const auto& q=(*rows)[n];
+            const auto& m=mounts[n];
+            if (!BankStand::Aligned(q.Row.Tree,m)) return false;
+            const std::optional<bool> vote=confirmed(q,m);
+            if (!vote.value_or(false)) return false;
+        }
+        return Current(key,w,revision);
+    }
 private:
     static constexpr int N=Wildwood::Limit,Side=2*N;
     static unsigned Cell(int i,int j){return unsigned((j+N)*Side+i+N);}
