@@ -267,18 +267,22 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (!Clear) return false;
     }
     else if (Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
+             Command==TEXT("ShadeFir") || Command==TEXT("LayerHemlock") ||
              Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
     {
-        const bool ForestSurvey=(Command==TEXT("Fir") || Command==TEXT("Hemlock")) &&
+        const bool Secondary=Command==TEXT("ShadeFir") || Command==TEXT("LayerHemlock");
+        const bool ForestSurvey=(Secondary || Command==TEXT("Fir") || Command==TEXT("Hemlock")) &&
             Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShoots"));
-        if (!Island.IsWildwood() || (!ForestSurvey &&
-            (!FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) ||
-             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"))))) return false;
+        const bool BankStudy=!Secondary && FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"));
+        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy)) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
         const TCHAR* Form=Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
+            Command==TEXT("ShadeFir") ? TEXT("SM_Underspray_ShadeFir") :
+            Command==TEXT("LayerHemlock") ? TEXT("SM_Underspray_LayerHemlock") :
             Command==TEXT("Rush") ? TEXT("SM_Wetland_SoftRush") : TEXT("SM_Wetland_Bluejoint");
         TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
         Island.GetComponents(Groups);

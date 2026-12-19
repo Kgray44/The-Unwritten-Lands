@@ -1,12 +1,12 @@
 # Genesis integration register
 
-## Woodland return · 19 December 2026, 05:52 EST
+## Woodland return · 19 December 2026, 06:25 EST
 
 | Track | Evidence and integration | Next decision |
 |---|---|---|
 | Terra | Ridge at four-metre spacing with the fitted creek passed the ninth picker entry and return on `6cd8a765`. Finer terrain remains a disposable comparison. | Keep the old Wildwood signature. Consider `cff65c32` only with a fresh forest and a separate producer. |
-| Arbor | `a1419bd0` improved both fir and hemlock in SaplingsB and MarginsB. Both surveys kept the same physical sites. | The four juvenile forms remain in review. Check the regular needle fringe and wind before release. |
-| Biosphere | DuneBent native asset `3366ca10` passed after `c76c4636` distinguished Marram source triangles from generated detail levels. The new tiers contain 1,328 / 342 / 57 triangles against 1,140 / 570 / 285 rendered. | Compare DuneBent after independent authoring, retaining the original Marram footprint and shader. |
+| Arbor | `a1419bd0` improved both fir and hemlock in SaplingsB and MarginsB. Both surveys kept the same physical sites. | YoungA in all three ordinary forests passed both visits. Check all four close silhouettes and contact shadows with WoodlandShoots. |
+| Biosphere | DuneBent native asset `3366ca10` passed after `c76c4636` distinguished Marram source triangles from generated detail levels. The new tiers contain 1,328 / 342 / 57 triangles against 1,140 / 570 / 285 rendered. | DuneBent preserved 6,323 transforms on 89 tiles but was too dark under both skies. Keep Marram. SunBent 12009798 needs separate native and lighting checks. |
 | Aesthetica | Mulch `653a7eef` restored organic material in both groves, also darkening part of the dry bank. Paired hold costs in `5a93caa1`. | GroundA and SoilA passed all three editor routes. Windows 125 passed all three full forest receipts. Watch the darker dry bank. |
 | Wayfinder II | Private C4 `4675166e` passed 76 scripted stages at 2560×1600. Core independently applied and reversed 65 files in a scratch index on `6cd8a765` with the two camera deltas. | Combined runtime, physical controls, performance and owner review remain open. No optional host activation. |
 

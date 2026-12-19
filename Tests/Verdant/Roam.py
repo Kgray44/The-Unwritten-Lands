@@ -14,7 +14,7 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
 DUFF=("NeedleFloor","LeafFloor","Grove","Margin","Pool","Crag","Shore")
-SHOOTS=("Fir","Hemlock","Grove","Margin")
+SHOOTS=("Fir","Hemlock","ShadeFir","LayerHemlock","Grove","Margin")
 BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
@@ -97,9 +97,16 @@ def audit(log):
         assert "WILDWOOD_DISPLAY generation=5" in data and "-WildwoodStudy" not in data
         assert "WILDWOOD_EXTRA layer=Wetland" not in data
         selected=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
-        assert [f for f,_,_ in selected]==["Underspray_CandleFir","Underspray_BowHemlock"]
-        for form,count,key in selected:
-            assert int(count)>0 and f"form={form} total={count} class=1" in data
+        names=("CandleFir","BowHemlock","ShadeFir","LayerHemlock")
+        assert [f for f,_,_ in selected]==["Underspray_"+name for name in names]
+        assert data.count("REGION_PLANT ")==len(names)
+        for code,(form,count,key) in zip((441,443,442,444),selected):
+            assert int(count)>0 and data.count(f"WILDWOOD_YOUNG code={code} form={form} total={count} class=1")==1
+        choice={"845b1ddb":"Wildwood","996ef6ce":"Corrie","cdc194a5":"Ridge"}[eyes[0][0]]
+        commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+        assert ",".join(f"{n}:{cmd}" for cmd,n in commands)==route(choice,shoots=True)
+        before=data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0]
+        assert woodland_ready(before,corrie=choice=="Corrie",ridge=choice=="Ridge")
         print("Forest sample",selected)
     if "-WildwoodBotany" in data:
         sites=BOTANY

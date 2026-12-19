@@ -1,8 +1,24 @@
 # Genesis delivery log
 
+## Young conifers · 19 December 2026
+
+**Editor PASS** on 086ccd23. Worker request 126 uses d20bbdba, identical game inputs with a correction to a negative test. **Windows 125 remains the verified reference for this comparison.** Publication and owner acceptance for 126 are separate.
+
+The solo picker, walk, lateral turn, save, new world and return succeeded on each YoungA route. Frames use the same seeds and 278 approach positions in each GroundA and YoungA pair. Counts are displayed instances island-wide, including trees away from the path. All four forms appeared twice with the same accepted identities. Older trunks and the fitted stream retain their original collision. The experimental bank plants are absent.
+
+| Destination | Candle fir | Shade fir | Bow hemlock | Layer hemlock | Walking p95 ms | GPU p95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Wildwood | 53 | 32 | 66 | 50 | 12.31 → 14.21 | 9.73 → 9.55 |
+| High Corrie | 36 | 24 | 51 | 33 | 11.03 → 12.09 | 10.75 → 11.11 |
+| Wildwood Ridge | 52 | 25 | 69 | 52 | 9.89 → 10.44 | 9.13 → 9.50 |
+
+Each pair uses one editor run per revision and 168 walking frames outside capture windows. Frame p95 increased on all three walks. First-visit regrowth work spanned 33.59–42.62 ms over multiple frames, with a maximum step of 1.415 ms on Ridge. The builds also differ in terrain scheduling. Profile without captures before attributing cost. The young trees are subtle in the wide approach. Close views of the two less exposed forms remain unverified.
+
 ## Woodland comparisons · 19 December 2026
 
 Editor PASS on a3bfaf10 for the three paired Stride SerialA and PoolA routes. Both paths matched the installed ground and sea hashes and 314 floor samples per route. All 66,049 coarse shading frames per visit and all signed creek nodes matched. The alternate creek path checks 53,325 patch interiors on Wildwood and Ridge, 56,475 on Corrie. It stays experimental.
+
+The separate ColdA and QuickA editor walks disabled reference checks and shots. Wildwood frame construction fell from 3.77 to 1.07 ms and creek work from 15.41 to 11.66 ms. Entry peak fell from 169.28 to 161.40 ms. Ridge ran the alternate first. Frame construction fell from 4.05 to 1.13 ms, creek work from 17.20 to 13.57 ms and entry peak from 184.62 to 176.99 ms. These are single paired runs with both changes combined. Only parallel terrain frames enter the ordinary candidate.
 
 DuneBent remains a study. The Wildwood GrassA and BentA runs matched all 89 distinct installed tile signatures and 314 floor samples. LightNoon/BentNoon and LightCloud/BentCloud each passed twelve paired camera holds. Frame 14 at x100–439, y515–560 gained dark clumps in both conditions. Pixels below 45/255 Rec.709 luma rose from 0.6% to 13.6% at noon and 0.1% to 3.4% under cloud. The ordinary game keeps Marram.
 
