@@ -9,11 +9,19 @@
 #include "FreeGazeCamera.generated.h"
 
 class ACharacter;
+class AWayfinderHUD;
 class UFreeGazeCamera;
 class USpringArmComponent;
 namespace FreeGaze { struct FViewPair; }
 
 struct FGazeToken
+{
+    TWeakObjectPtr<UFreeGazeCamera> Camera;
+    uint64 Generation = 0;
+};
+
+// A transient local look diversion. This never grants optical ownership.
+struct FGazeOverlayToken
 {
     TWeakObjectPtr<UFreeGazeCamera> Camera;
     uint64 Generation = 0;
@@ -94,6 +102,11 @@ public:
     bool Release(UActorComponent* Owner, FGazeToken Token);
     // Local and all-or-nothing. Wayfinder owns persistence and Apply/Cancel.
     bool ApplyOptions(const FreeGaze::FCameraOptions& Options);
+    // Acquire before taking focus. Recheck before acting. Release on every
+    // exit, including cancellation. The HUD retains Slate and cursor custody.
+    FGazeOverlayToken BeginOverlay(AWayfinderHUD* HUD);
+    bool HasOverlay(AWayfinderHUD* HUD, FGazeOverlayToken Token);
+    bool EndOverlay(AWayfinderHUD* HUD, FGazeOverlayToken Token);
     void BeginModal();
     // One weak, local preview while the book owns focus. False keeps the swept travel camera.
     TDelegate<bool(ACharacter*, FMinimalViewInfo&)> InspectModal;
@@ -165,6 +178,15 @@ public:
     float EyeFov = 0.f;
 
 private:
+    TWeakObjectPtr<AWayfinderHUD> OverlayHUD;
+    TWeakObjectPtr<APlayerController> OverlayController;
+    TWeakObjectPtr<UWorld> OverlayWorld;
+    uint64 OverlayGeneration = 0, OverlayEndFrame = MAX_uint64;
+    bool SameOverlayOwner(const APlayerController* PC) const;
+    bool CanOverlay(const AWayfinderHUD* HUD) const;
+    bool OverlayBlocksLook();
+    bool OverlayActive();
+    void RevokeOverlay();
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<USpringArmComponent> Arm;
     TWeakObjectPtr<class UExplorerGear> Outfit;

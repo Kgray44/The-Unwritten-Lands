@@ -2,6 +2,8 @@
 #include "AudioDevice.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 #include "GameFramework/GameUserSettings.h"
 
 void SWayfinderMenu::Percent(FString Label, int32& Value, int32 Min, int32 Max)
@@ -33,6 +35,67 @@ void SWayfinderMenu::Accessibility()
         Draft.HighContrast ? TEXT("On") : TEXT("Off"));
     Add(TEXT("Reduce menu motion"), [this]{ Draft.ReducedMotion=!Draft.ReducedMotion; Show(Page,Focus); },
         Draft.ReducedMotion ? TEXT("On") : TEXT("Off"));
+}
+
+static FString GesturePath(const UWayfinderPreferences& Preferences)
+{
+    return IFileManager::Get().ConvertToAbsolutePathForExternalAppForWrite(
+        *(Preferences.Directory()/TEXT("GestureInput.txt")));
+}
+
+void FWayfinderSession::LoadGestureInput()
+{
+#if PLATFORM_WINDOWS
+    if (!Preferences.IsValid()) return;
+    GestureFile=GesturePath(*Preferences.Get());
+    GestureInput=WayfinderII::ReadGestureInput(*GestureFile);
+#endif
+}
+
+bool FWayfinderSession::ApplyGestureInput(bool Press)
+{
+#if PLATFORM_WINDOWS
+    if (!Preferences.IsValid() || !HUD.IsValid() || GestureFile.IsEmpty() ||
+        GestureFile!=GesturePath(*Preferences.Get()) || GestureInput==WayfinderII::EGestureInput::Protected)
+        return false;
+    if (Press==PressToOpen()) return true;
+    if (!IFileManager::Get().MakeDirectory(*Preferences->Directory(),true)) return false;
+    const auto Temp=GestureFile+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".part");
+    if (!WayfinderII::SaveGestureInput(*GestureFile,*Temp,GestureInput,Press)) return false;
+    HUD->CloseGestureWheel();
+    GestureInput=Press ? WayfinderII::EGestureInput::Press : WayfinderII::EGestureInput::Hold;
+    return true;
+#else
+    return false;
+#endif
+}
+
+void SWayfinderMenu::GestureSettings()
+{
+    Kicker=TEXT("INTERFACE     /     ACCESSIBILITY");
+    Title=TEXT("Gesture input");
+    Detail=GestureError.IsEmpty() ? TEXT("Invitations always require a deliberate reply.") : GestureError;
+    auto Option=[this](bool Press,const TCHAR* Label,const TCHAR* Hint){
+        Add(Label,[this,Press]{
+            PressDraft=Press;
+            GestureError.Reset();
+            Show(Page,Focus);
+        },PressDraft==Press ? TEXT("Selected") : TEXT(""));
+        Rows.Last().Hint=Hint;
+    };
+    Option(false,TEXT("Hold and release"),TEXT("Hold the gesture key and aim. Release in the centre to cancel."));
+    Option(true,TEXT("Press and confirm"),TEXT("Press once to open. Aim or use arrows, then Enter, A or click. Esc or B cancels."));
+    Add(TEXT("Apply"),[this]{
+        if (Session->ApplyGestureInput(PressDraft)) Back();
+        else
+        {
+            GestureError=TEXT("Could not save gesture input. Your previous setting is still active.");
+            Show(Page,Focus);
+        }
+    });
+    Rows.Last().Hint=GestureError.IsEmpty() ? TEXT("Save the selected gesture control for this player.") : GestureError;
+    Add(TEXT("Cancel"),[this]{ Back(); });
+    Rows.Last().Hint=TEXT("Leave without saving.");
 }
 
 void SWayfinderMenu::QuickSettings()
@@ -90,6 +153,7 @@ int32 SWayfinderMenu::SectionForPage() const
     case EFieldPage::Camera: return 3;
     case EFieldPage::Look: return 4;
     case EFieldPage::Controls: return 5;
+    case EFieldPage::GestureInput:
     case EFieldPage::Interface: return 6;
 #if !UE_BUILD_SHIPPING
     case EFieldPage::Developer:
@@ -117,6 +181,7 @@ bool SWayfinderMenu::HasChanges() const
     case EFieldPage::Look:
     case EFieldPage::Settings:
     case EFieldPage::Interface: return Draft.Encode()!=Session->Preferences->Options.Encode();
+    case EFieldPage::GestureInput: return PressDraft!=Session->PressToOpen();
     case EFieldPage::Graphics: return !(Levels==OriginalLevels);
     case EFieldPage::Display:
         if (auto* VideoSettings=GEngine ? GEngine->GetGameUserSettings() : nullptr)

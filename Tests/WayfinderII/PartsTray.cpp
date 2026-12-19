@@ -1,0 +1,184 @@
+#include "PartsTray.h"
+#include <cassert>
+#include <memory>
+#include <set>
+#include <vector>
+
+int main()
+{
+    using namespace WayfinderII::Jig;
+    using namespace Ingenuity::Forge;
+    using namespace Ingenuity::Forge::Spatial;
+    assert(BodyVisible(Trace::Profile,20,10,22,18,960,400));
+    for (auto Other:{Trace::Socket,Trace::Near,Trace::Axis,Trace::Pitch,Trace::Connected,Trace::Limited,Trace::Blocked})
+        assert(!BodyVisible(Other,20,10,22,18,960,400));
+    assert(!BodyVisible(Trace::Profile,-20,10,22,18,960,400));
+    assert(!BodyVisible(Trace::Profile,20,10,20,10,960,400));
+    assert(!BodyVisible(Trace::Profile,20,10,20,400,960,400));
+    assert(!BodyVisible(Trace::Profile,20,10,NAN,18,960,400));
+    struct Station
+    {
+        std::unique_ptr<Composer> Parts=std::make_unique<Composer>();
+        std::unique_ptr<Editor> Tool=std::make_unique<Editor>();
+        Grant AccessNow{1,42,Access::Edit};
+        Knife Blade{};
+        int Requests=0,Commits=0;
+        Snapshot Read() const { return Observe(AccessNow,*Parts,Blade); }
+        Proposal Preview(Stamp Seen,Placement P)
+        {
+            ++Requests;
+            return Tool->Preview(AccessNow,*Parts,Blade,Seen,P);
+        }
+        void Cancel(Token K) { Tool->Cancel(K); }
+        Reply Submit(Token K) { ++Commits; return Tool->Commit(AccessNow,*Parts,Blade,K); }
+    };
+    auto Face=[](double Y,double Z){return Sight{{-180,Y,Z},{1,0,0}};};
+    for (double W:{960.,1280.,2560.})
+    for (double Scale:{.8,1.,1.3})
+    {
+        const auto Bar=TrayLayout::Fit(W,W==2560.?1600.:W*9./16.,Scale);
+        assert(Bar.Cell>0 && Bar.Left>0 && Bar.Top>0);
+        assert(Bar.Hit(Bar.Left-1,Bar.Top)<0 && Bar.Hit(Bar.Left,Bar.Top+Bar.Cell)<0);
+        assert(Bar.Hit(W,Bar.Top)<0 && Bar.Hit(NAN,Bar.Top)<0);
+        for (int I=0;I<Bar.Count;++I)
+            assert(Bar.Hit(Bar.Left+(I+.5)*Bar.Cell,Bar.Top+.5*Bar.Cell)==I);
+    }
+    assert(!TrayLayout::Fit(20,200,1.).Cell);
+    using Lines=std::vector<std::array<double,4>>;
+    std::set<Lines> Symbols;
+    Station Bench;
+    auto S=Bench.Read();
+    PartsTray Tray;
+    CarriedPart Hand;
+    for (int I=0;I<TrayLayout::Count;++I)
+    {
+        const auto K=Catalog[I];
+        Lines Mark;
+        Silhouette(K,[&](double A,double B,double C,double D){
+            assert(std::abs(A)<20. && std::abs(B)<20. && std::abs(C)<20. && std::abs(D)<20.);
+            Mark.push_back({A,B,C,D});
+        });
+        assert(!Mark.empty() && Symbols.insert(Mark).second);
+        Tray.Select(I);
+        Tray.Press(S);
+        assert(Hand.Lift(S,Bench,Tray) && Hand.Settings().Raw.Type==K);
+        assert(!Tray.Release(S) && !Hand.Show(S,Bench)->Ghost && !Hand.Show(S,Bench)->Key.Sequence);
+        assert(Hand.Aim(S,Bench,Face(7.,140.)).Status==Result::Preview);
+        auto Q=Hand.Show(S,Bench);
+        assert(Q && Q->Ghost && Q->Ghost->Type==K && Q->Ghost->Pos.Y==7.);
+        const auto Old=Q->Key;
+        const auto Cost=Bench.Requests;
+        Hand.Aim(S,Bench,Face(7.,140.));
+        assert(Cost==Bench.Requests);
+        Hand.Cancel(Bench);
+        assert(Hand.Confirm(S,Bench,Old).Status==Result::Rejected);
+    }
+    assert(Bench.Commits==0 && Bench.Parts->Built.Count==0);
+    Tray.Step(1);
+    assert(Tray.Selection()==0);
+    Tray.Press(S);
+    Tray.Step(1);
+    Tray.Step(-1);
+    assert(!Hand.Lift(S,Bench,Tray));
+    Tray.Press(S);
+    ++Bench.AccessNow.Binding;
+    S=Bench.Read();
+    assert(!Hand.Lift(S,Bench,Tray));
+    Bench.AccessNow.Mode=Access::Inspect;
+    Tray.Press(S);
+    Tray.Refresh(Bench.Read());
+    assert(!Tray.Release(S));
+    Tray.Press(Bench.Read());
+    assert(!Tray.Release(S));
+    Bench.AccessNow.Mode=Access::Edit;
+    Tray.Press(S);
+    assert(Hand.Lift(S,Bench,Tray));
+    Hand.Aim(S,Bench,Face(2.2,140.));
+    using A=Adjustment;
+    auto Change=[&](A What,int Step=1,bool Fine=false){return Hand.Adjust(S,Bench,What,Step,Fine);};
+    auto Ghost=[&]{return Hand.Show(S,Bench)->Ghost.value();};
+    const auto Before=Hand.Show(S,Bench)->Key;
+    Change(A::Grid);
+    assert(Ghost().Pos.Y==0. && Hand.Settings().Raw.Pos.Y==2.2);
+    assert(Hand.Confirm(S,Bench,Before).Status==Result::Rejected);
+    Change(A::Grid);
+    assert(Ghost().Pos.Y==2.2);
+    Change(A::Yaw,1,true);
+    Change(A::Tilt,-1,true);
+    Change(A::Angles);
+    assert(Ghost().Yaw==0 && Ghost().Tilt==0);
+    Change(A::Angles);
+    Change(A::Surface);
+    assert(Ghost().Pos.X==36 && Ghost().Tilt==0);
+    Change(A::Surface);
+    assert(Ghost().Pos.X==0 && Ghost().Yaw>0 && Ghost().Tilt<0);
+    Change(A::Spin,1,true);
+    assert(Ghost().Spin>0.);
+    Change(A::Depth,1,true);
+    assert(Ghost().Pos.X==.1);
+    Change(A::Module);
+    Change(A::Size);
+    assert(Ghost().Teeth.Module==1.5 && Ghost().Teeth.Count==21);
+    int Tips=0;
+    const auto G=Ghost();
+    Outline(G,Ports{},[&](Vec From,Vec To,Trace Style){
+        if (Style==Trace::Axis || ((From-G.Pos).Norm()>G.Radius+1.e-6)) return;
+        if (Style==Trace::Pitch)
+            assert(std::abs(G.Azimuth(To-G.Pos)-G.Spin)<1.e-6);
+        assert(std::abs((To-G.Pos).Norm()-G.Outside())<1.e-6);
+        ++Tips;
+    });
+    assert(Tips==21);
+    assert(Hand.Aim(S,Bench,{{0,0,0},{0,1,0}}).Status==Result::Rejected &&
+        Hand.Show(S,Bench)->State.Why==Reason::BadGeometry && !Hand.Show(S,Bench)->Key.Sequence);
+    assert(Hand.Aim(S,Bench,Face(488.,140.)).Status==Result::Rejected);
+    assert(!Hand.Show(S,Bench)->Key.Sequence);
+    Hand.Aim(S,Bench,Face(2.,140.));
+    auto Old=Hand.Show(S,Bench)->Key;
+    Bench.AccessNow.Mode=Access::Pending;
+    assert(!Hand.Show(Bench.Read(),Bench));
+    assert(Hand.Confirm(S,Bench,Old).Status==Result::Rejected && Bench.Commits==0);
+    Bench.AccessNow.Mode=Access::Edit;
+    auto Lift=[&](Kind K,double Y){
+        S=Bench.Read();
+        Tray.Select(int(std::find(Catalog.begin(),Catalog.end(),K)-Catalog.begin()));
+        Tray.Press(S);
+        assert(Hand.Lift(S,Bench,Tray));
+        Hand.Aim(S,Bench,Face(Y,140.));
+    };
+    auto Place=[&]{
+        auto Key=Hand.Show(S,Bench)->Key;
+        assert(Hand.Confirm(S,Bench,Key).Status==Result::Committed);
+        assert(Hand.Confirm(S,Bench,Key).Status==Result::Rejected);
+    };
+    Lift(Kind::Gear,-40.);
+    Place();
+    Lift(Kind::Gear,40.);
+    Place();
+    Lift(Kind::Gear,1.);
+    assert(Change(A::Magnet).Status==Result::Preview);
+    assert(Hand.Show(S,Bench)->SnapCount==2);
+    assert(Change(A::Target).Status==Result::Preview && Hand.Settings().Candidate==1);
+    auto Target=Hand.Show(S,Bench)->SnapIds[1];
+    Hand.Aim(S,Bench,Face(1.1,140.));
+    assert(Hand.Settings().Candidate==1 && Hand.Show(S,Bench)->SnapIds[1]==Target);
+    auto SnapKey=Hand.Show(S,Bench)->Key;
+    assert(Change(A::Module).Why==Reason::Stale && !Hand.Show(S,Bench)->Key.Sequence);
+    assert(Hand.Confirm(S,Bench,SnapKey).Status==Result::Rejected);
+    assert(Change(A::Module).Status==Result::Preview && Hand.Settings().Candidate==1);
+    Hand.Aim(S,Bench,Face(80.,140.));
+    assert(Hand.Show(S,Bench)->SnapCount==1 && Hand.Settings().Candidate==0 &&
+        Hand.Show(S,Bench)->SnapIds[0]==Target);
+    Hand.Aim(S,Bench,Face(-80.,140.));
+    assert(!Hand.Show(S,Bench)->Key.Sequence && !Hand.Show(S,Bench)->Ghost);
+    assert(Change(A::Target).Status==Result::Preview && Hand.Show(S,Bench)->SnapIds[0]!=Target);
+    Hand.Aim(S,Bench,Face(1.,140.));
+    assert(Change(A::Magnet).Status==Result::Rejected && Ghost().Pos.Y==1.);
+    Change(A::Magnet);
+    Place();
+    assert(Bench.Commits==3 && Bench.Read().Installed.Count==3);
+    Lift(Kind::Shaft,180.);
+    Change(A::Size,-1,true);
+    assert(std::abs(Ghost().Length-79.9)<1.e-6);
+    Hand.Cancel(Bench);
+}

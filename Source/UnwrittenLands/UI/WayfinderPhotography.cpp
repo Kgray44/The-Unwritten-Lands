@@ -4,13 +4,6 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
-#include "Brushes/SlateImageBrush.h"
-#include "Engine/Texture2D.h"
-#include "ImageUtils.h"
-#include "UObject/StrongObjectPtr.h"
-#include "Widgets/Images/SImage.h"
-#include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SScaleBox.h"
 
 void SWayfinderMenu::LensPage()
 {
@@ -98,7 +91,16 @@ void SWayfinderMenu::FrameKey(FKey Key, bool Repeat)
 {
     auto* Lens = Session->Lens.Get();
     if (!Lens) { Back(); return; }
-    if (Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left) Lens->Pan -= 2.f;
+    if (Key==EKeys::PageUp || Key==EKeys::Gamepad_RightShoulder ||
+        Key==EKeys::PageDown || Key==EKeys::Gamepad_LeftShoulder)
+    {
+        const int Delta=(Key==EKeys::PageUp || Key==EKeys::Gamepad_RightShoulder) ? -1 : 1;
+        const auto* PC=Session->PC.Get();
+        const int Current=Lens->Angle ? Lens->Angle : PC && PC->PlayerCameraManager ?
+            FMath::RoundToInt(PC->PlayerCameraManager->GetFOVAngle()/10.f)*10 : 90;
+        Lens->Angle=FMath::Clamp(Current+10*Delta,20,110);
+    }
+    else if (Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left) Lens->Pan -= 2.f;
     else if (Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right) Lens->Pan += 2.f;
     else if (Key == EKeys::Up || Key == EKeys::Gamepad_DPad_Up) Lens->Tilt += 2.f;
     else if (Key == EKeys::Down || Key == EKeys::Gamepad_DPad_Down) Lens->Tilt -= 2.f;
@@ -129,40 +131,4 @@ void SWayfinderMenu::LeaveLens()
     ShotPath.Reset();
     if (Session->HUD.IsValid()) Session->HUD->Viewfinder(false);
     Feedback.Reset();
-}
-
-// Load a single selected game capture. No directory recursion, external paths,
-// generated thumbnails on disk or eager decoding while paging the journal.
-
-void SWayfinderMenu::LoadPrint()
-{
-    PrintImage.Reset();
-    const FString File = FPaths::ScreenShotDir() / SelectedPrint;
-    TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*File));
-    if (!Reader || Reader->TotalSize()<33 || Reader->TotalSize()>32*1024*1024) return;
-    TArray<uint8> Data;
-    Data.SetNumUninitialized(int32(Reader->TotalSize()));
-    Reader->Serialize(Data.GetData(),Data.Num());
-    const uint8 PngHeader[] = {137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
-    if (Reader->IsError() || FMemory::Memcmp(Data.GetData(),PngHeader,sizeof(PngHeader)) ||
-        Data[24]!=8 || (Data[25]!=2 && Data[25]!=6)) return;
-    auto Dimension = [&Data](int32 I){
-        return uint32(Data[I])<<24 | uint32(Data[I+1])<<16 | uint32(Data[I+2])<<8 | Data[I+3];
-    };
-    const uint32 Width = Dimension(16), Height = Dimension(20);
-    if (!Width || !Height || Width>8192 || Height>8192 || Width*Height>9*1024*1024) return;
-    const double Start = FPlatformTime::Seconds();
-    UTexture2D* Photo = FImageUtils::ImportBufferAsTexture2D(Data);
-    if (!Photo) return;
-    ReadPrintInfo(Data);
-    PrintSize = FString::Printf(TEXT("%u × %u"),Width,Height);
-    // Keep both brush and texture alive exactly as long as the Slate image.
-    auto Brush = MakeShared<FSlateImageBrush>(Photo,FVector2D(Width,Height));
-    auto Keep = TStrongObjectPtr<UTexture2D>(Photo);
-    PrintImage = SNew(SBox)
-        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
-            [ SNew(SImage).Image_Lambda([Brush,Keep]() -> const FSlateBrush*{
-                return Keep.IsValid() ? &Brush.Get() : nullptr;
-            }) ] ];
-    UE_LOG(LogTemp,Verbose,TEXT("WAYFINDER local print %u x %u %.2f ms"),Width,Height,(FPlatformTime::Seconds()-Start)*1000.);
 }

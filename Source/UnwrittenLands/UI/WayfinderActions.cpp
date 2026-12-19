@@ -1,4 +1,15 @@
 #include "WayfinderMenu.h"
+#include "WayfinderII/GestureWheel.h"
+#include "WayfinderII/GestureOutcome.h"
+#include "WayfinderII/Tide.h"
+#include "WayfinderII/OverlayAccess.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerInput.h"
+#include "TimerManager.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
 #if __has_include("../Wildlife/LivingWilds.h")
 #include "../Wildlife/LivingWilds.h"
 #include "Camera/PlayerCameraManager.h"
@@ -34,7 +45,7 @@ static FString Shortcut(const AHorizonController* PC)
         ? PC->KeyLabel(EKeys::E) : TEXT("F10");
 }
 
-static FString Name(ACharacter* Other)
+FString Name(ACharacter* Other)
 {
     if (IsValid(Other))
         if (const auto* Player = Other->GetPlayerState())
@@ -47,7 +58,7 @@ static FString Name(ACharacter* Other)
     return TEXT("Explorer");
 }
 
-static FString Activity(Pair Kind)
+FString Activity(Pair Kind)
 {
     switch (Kind)
     {
@@ -60,7 +71,7 @@ static FString Activity(Pair Kind)
     }
 }
 
-static FVector Target(ACharacter* Walker, Pair Kind)
+FVector Target(ACharacter* Walker, Pair Kind)
 {
     if (Kind!=Pair::Portrait && Kind!=Pair::SharedView) return FVector::ZeroVector;
     FVector Eye;
@@ -69,7 +80,7 @@ static FVector Target(ACharacter* Walker, Pair Kind)
     return Eye + Aim.Vector() * (Kind==Pair::Portrait ? 420. : 1800.);
 }
 
-static FExplorerGestureState Read(ACharacter* Walker)
+FExplorerGestureState Read(ACharacter* Walker)
 {
     if (IsValid(Walker))
         if (const auto* Expression=Walker->FindComponentByClass<UExplorerExpression>())
@@ -81,7 +92,143 @@ static FExplorerGestureState Read(ACharacter* Walker)
 void AWayfinderHUD::OpenFieldActions()
 {
     if (Menu || !Session || Session->FrontDoor || !Session->IsReady() || Session->PC->LocalWalkState().bShowcase) return;
-    OpenBook(true);
+    if (LegacyActions()) { OpenBook(true); return; }
+    OpenGestureWheel(Session->PC->BoundKey(EKeys::E),false);
+}
+
+bool AWayfinderHUD::LegacyActions() const
+{
+#if WITH_EDITOR
+    // Preserve the existing isolated book regressions as book tests.
+    if (FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        (FParse::Param(FCommandLine::Get(),TEXT("WayfinderReview")) ||
+         FParse::Param(FCommandLine::Get(),TEXT("WayfinderPair")))) return true;
+#endif
+    return FParse::Param(FCommandLine::Get(),TEXT("LegacyFieldActions"));
+}
+
+void AWayfinderHUD::PadActions()
+{
+    if (!LegacyActions()) OpenGestureWheel(EKeys::Gamepad_Special_Left,false);
+}
+
+void AWayfinderHUD::OpenGestureWheel(FKey Key,bool Toggle)
+{
+    if (ConstructionActive() || Wheel || Menu || !Session || Session->FrontDoor || !Session->IsReady() ||
+        !Player.IsValid() || !Viewport.IsValid() || CleanView || CaptureFrame==GFrameCounter) return;
+    auto* PC=Session->PC.Get();
+    auto* Body=PC->GetCharacter();
+    const auto Walk=PC->LocalWalkState();
+    if (!Body || PC->IsPaused() || Walk.bShowcase || PC->GetViewTarget()!=Body ||
+        PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
+    if (Viewport->IgnoreInput() || PC->bShowMouseCursor || (!Toggle && PC->WasInputKeyJustReleased(
+        Key.IsGamepadKey() ? Key : EKeys::E))) return;
+    const auto ViewWidget=Viewport->GetGameViewportWidget();
+    if (!ViewWidget || !FSlateApplication::IsInitialized()) return;
+#if WITH_EDITOR
+    if (Toggle && FParse::Param(FCommandLine::Get(),TEXT("WheelReview")))
+        UE_LOG(LogTemp,Display,TEXT("WII menu handoff focus=%d capture=%d active=%d lock=%d cameraBusy=%d"),
+            ViewWidget->HasKeyboardFocus(),ViewWidget->HasMouseCapture(),FSlateApplication::Get().IsActive(),
+            int(Viewport->GetMouseLockMode()),WayfinderII::CameraBusy(*PC));
+#endif
+    if (!ViewWidget->HasKeyboardFocus() || !ViewWidget->HasMouseCapture() ||
+        !FSlateApplication::Get().IsActive() || Viewport->GetMouseLockMode()!=EMouseLockMode::LockOnCapture) return;
+    PriorCapture=Viewport->GetMouseCaptureMode();
+    PriorLock=Viewport->GetMouseLockMode();
+    if (PriorCapture!=EMouseCaptureMode::CapturePermanently &&
+        PriorCapture!=EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown) return;
+    if (WayfinderII::CameraBusy(*PC)) return;
+    if (!Body->FindComponentByClass<UExplorerHands>() || !Body->FindComponentByClass<UExplorerExpression>())
+    {
+        OpenBook(true);
+        return;
+    }
+    auto Gate=MakeShared<WayfinderII::FOverlayAccess>();
+    if (!Gate->Begin(this,PC,UFreeGazeCamera::Find(PC),Walk.bSprinting)) return;
+    GestureAccess=Gate;
+    HadCursor=PC->bShowMouseCursor;
+    GuideOpen=false;
+    SAssignNew(Wheel,WayfinderII::SWheel,Session.ToSharedRef(),Key,Toggle || Session->PressToOpen());
+    // ReleaseMenuSprint enters the camera modal. The wheel never takes that path.
+    if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    Viewport->AddViewportWidgetForPlayer(Player.Get(),Wheel.ToSharedRef(),120);
+    PC->SetShowMouseCursor(false);
+    PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Wheel).SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways));
+}
+
+void AWayfinderHUD::CloseGestureWheel(bool Book,bool Restore)
+{
+    if (!Wheel) return;
+    // Losing Slate focus to a successor is a transfer, not a request to
+    // recapture the mouse on behalf of the game.
+    auto Focused=FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetKeyboardFocusedWidget() : TSharedPtr<SWidget>();
+    if (Focused && !Wheel->HasAnyUserFocus().IsSet() &&
+        (!Viewport.IsValid() || Focused.Get()!=Viewport->GetGameViewportWidget().Get())) Restore=false;
+    Wheel->Detach();
+    GestureAccess.Reset();
+    if (Viewport.IsValid() && Player.IsValid())
+        Viewport->RemoveViewportWidgetForPlayer(Player.Get(),Wheel.ToSharedRef());
+    Wheel.Reset();
+    if (!Session || !Session->PC.IsValid()) return;
+    auto* PC=Session->PC.Get();
+    if (!Restore || !Viewport.IsValid() || !Viewport->IgnoreInput() ||
+        Viewport->GetMouseCaptureMode()!=EMouseCaptureMode::NoCapture ||
+        Viewport->GetMouseLockMode()!=EMouseLockMode::LockAlways) return;
+    PC->SetShowMouseCursor(HadCursor);
+    if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(PriorCapture==EMouseCaptureMode::CapturePermanently));
+    Viewport->SetMouseLockMode(PriorLock);
+    if (Book) OpenBook(true);
+}
+
+void AWayfinderHUD::TrackGesture(ACharacter* Walker,const WayfinderII::FSubmittedGesture& Request)
+{
+    using WayfinderII::EObserved;
+    GetWorldTimerManager().ClearTimer(GestureTimer);
+    const auto Subject=TWeakObjectPtr<ACharacter>(Walker);
+    const FString Waiting=TEXT("Waiting for a response\u2026");
+    DismissNotification(Waiting);
+    const double Start=GetWorld()->GetTimeSeconds();
+    auto Observe=[this,Subject,Request,Start,Waiting,PressMode=Session->PressToOpen(),Shown=false]() mutable {
+        const auto* Island=Session && Session->PC.IsValid() ? Session->Island() : nullptr;
+        const auto* State=Subject.IsValid() ? Subject->FindComponentByClass<UExplorerExpression>() : nullptr;
+        const bool Same=State && Island && Island->WorldId==Request.World && Session->PressToOpen()==PressMode &&
+            Session->PC->GetCharacter()==Subject.Get() && Session->IsReady();
+        EObserved Result=EObserved::Replaced;
+        if (Same)
+        {
+            const auto& Now=State->Expression;
+            const auto* Game=GetWorld()->GetGameState();
+            if (!Now.Ticket.IsValid() || (Game && Now.EndSeconds>Game->GetServerWorldTimeSeconds()))
+                Result=WayfinderII::ObserveGesture(Request.Previous,Request.Solo,Request.Offer,Request.Answer,
+                    Now.Gesture,Now.Invitation,Now.Ticket==Request.Ticket,Now.Ticket.IsValid(),
+                    Request.Partner.IsValid() && Now.Partner.Get()==Request.Partner.Get(),Subject->HasAuthority());
+        }
+        const double Age=GetWorld()->GetTimeSeconds()-Start;
+        const bool Visible=Same && !CleanView && !Menu && !Wheel && CaptureFrame!=GFrameCounter;
+        if (Result!=EObserved::Waiting || Age>=2.)
+        {
+            DismissNotification(Waiting);
+            if (Visible && Result==EObserved::Matched) WayfinderII::Cue(*Session,true);
+            if (Visible && Result==EObserved::Unavailable) Notify(TEXT("Action unavailable. Try again."));
+            if (Visible && Result==EObserved::Waiting) Notify(TEXT("No confirmation yet."));
+            GetWorldTimerManager().ClearTimer(GestureTimer);
+            return;
+        }
+        if (!Shown && Age>=.3 && Visible)
+        {
+            Shown=true;
+            Notify(Waiting);
+        }
+    };
+    // The local authority runs these commands synchronously. Remote requests
+    // only produce a confirmation cue after the matching state arrives.
+    if (Walker->HasAuthority())
+    {
+        GestureTimer=GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,MoveTemp(Observe)));
+        return;
+    }
+    GetWorldTimerManager().SetTimer(GestureTimer,FTimerDelegate::CreateWeakLambda(this,MoveTemp(Observe)),.1f,true);
 }
 
 void AWayfinderHUD::CheckInvitation()
@@ -95,8 +242,10 @@ void AWayfinderHUD::CheckInvitation()
     auto* Walker=Session->PC->GetCharacter();
     const auto State=FieldActions::Read(Walker);
     const bool Sent=State.Gesture==EExplorerGesture::Offered;
+    const auto* Game=GetWorld()->GetGameState();
     const bool Active=(Sent || State.Gesture==EExplorerGesture::Invited) &&
-        State.Ticket.IsValid() && IsValid(State.Partner);
+        State.Ticket.IsValid() && IsValid(State.Partner) && Game &&
+        State.EndSeconds>Game->GetServerWorldTimeSeconds();
     if (!InvitationNotice.IsEmpty() && (!Active || State.Ticket!=LastInvitation))
     {
         DismissNotification(InvitationNotice);
@@ -127,6 +276,46 @@ void SWayfinderMenu::OfferActions()
             ActionGesture=uint8(State.Gesture);
             ActionTicket=State.Ticket;
             RegisterActiveTimer(.35f,FWidgetActiveTimerDelegate::CreateSP(this,&SWayfinderMenu::RefreshAction,Generation));
+        }
+        if (!Session->HUD->LegacyActions() && Page==EFieldPage::Home)
+        {
+            Add(TEXT("Gestures"),[this]{
+                // A ticker registered by another ticker may run immediately.
+                // Give Slate a frame to process GameOnly before testing capture.
+                const auto Owner=Session->HUD;
+                const auto Controller=Session->PC;
+                if (!Owner.IsValid() || !Controller.IsValid() || !Session->Island()) return;
+                const auto Subject=TWeakObjectPtr<ACharacter>(Controller->GetCharacter());
+                const auto Level=TWeakObjectPtr<UWorld>(Controller->GetWorld());
+                const auto WorldId=Session->Island()->WorldId;
+                const uint64 ClosedFrame=GFrameCounter;
+                const double Until=FPlatformTime::Seconds()+.4;
+                Owner->CloseFieldMenu();
+                FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+                    [Owner,Controller,Subject,Level,WorldId,ClosedFrame,Until](float){
+                    auto* HUD=Owner.Get();
+                    auto* Local=Controller.Get();
+                    if (!HUD || !Local || Local->GetHUD()!=HUD || !HUD->Session ||
+                        HUD->Session->PC.Get()!=Local || !Subject.IsValid() || Local->GetPawn()!=Subject.Get() ||
+                        !Level.IsValid() || Local->GetWorld()!=Level.Get() || FPlatformTime::Seconds()>Until ||
+                        !HUD->Session->Island() || HUD->Session->Island()->WorldId!=WorldId ||
+                        HUD->IsFieldMenuOpen() || HUD->IsGestureWheelOpen() || HUD->ConstructionActive() ||
+                        !FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsActive()) return false;
+                    if (GFrameCounter==ClosedFrame) return true;
+                    // Never revive a stale request or wait for a later focus change.
+                    if (GFrameCounter!=ClosedFrame+1) return false;
+#if WITH_EDITOR
+                    if (FParse::Param(FCommandLine::Get(),TEXT("WheelReview")))
+                        UE_LOG(LogTemp,Display,TEXT("WII pause return next frame"));
+#endif
+                    HUD->OpenGestureWheel(EKeys::Invalid,true);
+                    if (!HUD->IsGestureWheelOpen() && !HUD->IsFieldMenuOpen())
+                        HUD->Notify(TEXT("Gestures unavailable. Try again from the field."));
+                    return false;
+                }));
+            },Invited ? FString(TEXT("Invitation")) : FieldActions::Shortcut(PC));
+            Rows.Last().Hint=TEXT("Choose without holding. Aim or use arrows, then confirm with Enter or A.");
+            return;
         }
         Add(TEXT("Field actions"),[this]{ BeginActions(); },
             Invited ? FString(TEXT("Invitation")) : FieldActions::Shortcut(PC));

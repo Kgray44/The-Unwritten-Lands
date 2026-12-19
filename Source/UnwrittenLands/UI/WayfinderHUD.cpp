@@ -1,5 +1,6 @@
 #include "WayfinderHUD.h"
 #include "WayfinderMenu.h"
+#include "WayfinderII/GestureWheel.h"
 #include "WayfinderLens.h"
 #include "../Equipment/FieldCamera.h"
 #include "Camera/PlayerCameraManager.h"
@@ -31,6 +32,7 @@ void AWayfinderHUD::BeginPlay()
     Session->Preferences = Player->GetSubsystem<UWayfinderPreferences>();
     if (!Session->Preferences.IsValid()) { Session.Reset(); return; }
     Session->Preferences->ReadProfile();
+    Session->LoadGestureInput();
     if (OwnerPC->PlayerCameraManager)
     {
         Session->Lens = Cast<UWayfinderLens>(OwnerPC->PlayerCameraManager->AddNewCameraModifier(UWayfinderLens::StaticClass()));
@@ -41,6 +43,7 @@ void AWayfinderHUD::BeginPlay()
     WatchPrints();
 #if WITH_EDITOR
     StartReview();
+    StartWheelReview();
 #endif
     EnableInput(OwnerPC);
     if (InputComponent)
@@ -48,6 +51,7 @@ void AWayfinderHUD::BeginPlay()
         InputComponent->BindKey(EKeys::F10, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
         if (AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; }))
             InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWayfinderHUD::OpenFieldActions);
+        InputComponent->BindKey(EKeys::Gamepad_Special_Left, IE_Pressed, this, &AWayfinderHUD::PadActions);
         InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
         if (GetWorld()->WorldType == EWorldType::Game)
             InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AWayfinderHUD::OpenFieldMenu);
@@ -72,6 +76,8 @@ void AWayfinderHUD::TryFrontDoor()
 
 void AWayfinderHUD::OpenFieldMenu()
 {
+    if (ConstructionActive()) { CancelConstruction(); return; }
+    if (Wheel) { CloseGestureWheel(); return; }
     OpenBook(false);
 }
 
@@ -123,6 +129,8 @@ void AWayfinderHUD::CloseFieldMenu()
 
 void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 {
+    CancelConstruction();
+    CloseGestureWheel(false,RestoreFocus);
     if (!Menu) return;
     if (Session->Performance) Session->MarkPerformance(false);
     Menu->Cleanup();
@@ -148,6 +156,7 @@ void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
+    GetWorldTimerManager().ClearTimer(GestureTimer);
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     if (Session && Session->PC.IsValid()) Session->PC->GetOnNewPawnNotifier().RemoveAll(this);
     ReleaseMenu(Reason != EEndPlayReason::Quit);
@@ -162,6 +171,8 @@ void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
 void AWayfinderHUD::PossessionChanged(APawn*)
 {
     if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
+    GetWorldTimerManager().ClearTimer(GestureTimer);
+    DismissNotification(TEXT("Waiting for a response…"));
     WatchedCamera.Reset();
     WatchPrints();
     ReleaseMenu(true);
@@ -177,7 +188,10 @@ void AWayfinderHUD::DrawHUD()
         LastMarkedPhoto = CaptureFrame;
         if (Session && Session->Performance) Session->MarkPerformance(true);
     }
-    if (Menu) return;
+    if (Wheel && (CleanView || CaptureFrame==GFrameCounter)) CloseGestureWheel();
+    if (Menu || Wheel) return;
+    if (Construction) DrawConstruction();
+    if (ConstructionActive()) return;
     if (Session && !CleanView && CaptureFrame != GFrameCounter) CheckInvitation();
     Super::DrawHUD();
     if (Session && !CleanView && CaptureFrame != GFrameCounter)

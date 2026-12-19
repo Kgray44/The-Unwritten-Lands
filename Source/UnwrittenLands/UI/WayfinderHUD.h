@@ -4,6 +4,8 @@
 #include "WayfinderHUD.generated.h"
 
 class SWayfinderMenu;
+namespace WayfinderII { struct FSubmittedGesture; class SWheel; class FOverlayAccess; class FPlacement; }
+enum class EExplorerGesture : uint8;
 class FWayfinderSession;
 
 // Selected explicitly by the test URL. Windward's normal mode remains Core's.
@@ -32,6 +34,18 @@ public:
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
     void OpenFieldActions();
+    bool IsGestureWheelOpen() const { return Wheel.IsValid(); }
+    void OpenGestureWheel(FKey Key,bool Toggle);
+    void CloseGestureWheel(bool Book=false,bool Restore=true);
+    void TrackGesture(ACharacter* Walker,const WayfinderII::FSubmittedGesture& Request);
+    bool LegacyActions() const;
+    // Core supplies the approved logical keys and routes pressed edges only.
+    void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
+    void OpenConstruction();
+    void UseFieldTarget();
+    void ConstructionInput(int32 Command);
+    bool ConstructionActive() const;
+    void CancelConstruction();
     void SetActionBook(bool Active);
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void CloseFieldMenu();
@@ -49,6 +63,18 @@ public:
     TSharedPtr<FWayfinderSession> Session;
 private:
     TSharedPtr<SWayfinderMenu> Menu;
+    friend class WayfinderII::SWheel;
+    TSharedPtr<WayfinderII::FOverlayAccess> GestureAccess;
+    TSharedPtr<WayfinderII::SWheel> Wheel;
+    TSharedPtr<WayfinderII::FPlacement> Construction;
+    void DrawConstruction();
+    FTimerHandle GestureTimer;
+    EMouseCaptureMode PriorCapture=EMouseCaptureMode::CapturePermanently;
+    EMouseLockMode PriorLock=EMouseLockMode::LockOnCapture;
+#if WITH_EDITOR
+    void StartWheelReview();
+#endif
+    void PadActions();
     TWeakObjectPtr<UGameViewportClient> Viewport;
     TWeakObjectPtr<ULocalPlayer> Player;
     bool HadCursor = false;

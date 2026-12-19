@@ -166,6 +166,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 private:
+    friend struct FFieldAccess;
     friend class UFieldOpticalTrial;
     friend class UFieldGripTrial;
     uint64 PlacedFrame=MAX_uint64;

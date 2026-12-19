@@ -152,9 +152,20 @@ bool AWayfinderHUD::ReviewStep(float)
         return false;
     };
     if (!Session || !Session->PC.IsValid() || !Session->IsReady()) return Fail();
+    if (Session->ReviewPrintVersion && (!Menu || Session->ReviewViewer.Pin()!=Menu ||
+        Menu->Page!=EFieldPage::Print || Menu->ReviewGeneration()!=
+            Session->ReviewPrintVersion+(Menu->ReadingFiles() ? 0u : 1u)))
+    {
+        UE_LOG(LogTemp,Error,TEXT("WAYFINDER stale photograph viewer at step %d"),ReviewIndex);
+        return Fail();
+    }
     if (Menu && Menu->ReadingFiles())
     {
-        if (++FileWaits>80) return Fail();
+        if (++FileWaits>80)
+        {
+            UE_LOG(LogTemp,Error,TEXT("WAYFINDER file wait timed out at step %d"),ReviewIndex);
+            return Fail();
+        }
         ReviewAt=Now+.2;
         return true;
     }
@@ -182,14 +193,33 @@ bool AWayfinderHUD::ReviewStep(float)
         Key(EKeys::Enter);
         return true;
     };
+    auto AwaitPrint=[&](){
+        if (!At(EFieldPage::Print) || !Menu->ReadingFiles() || Session->ReviewPrintVersion) return Fail();
+        Session->ReviewViewer=Menu;
+        Session->ReviewPrintVersion=Menu->ReviewGeneration();
+        return true;
+    };
+    if (Session->ReviewPrintVersion)
+    {
+        Session->ReviewPrintVersion=0;
+        Session->ReviewViewer.Reset();
+        if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
+        // Resume the exact remaining inputs of this step once, only after
+        // the selected photograph has populated the same viewer.
+        if (ReviewIndex==34) return true;
+        if (ReviewIndex==14 && Menu->Rows.Num()!=5) return Fail();
+        if (ReviewIndex==21) Key(EKeys::Enter);
+        if (ReviewIndex==22) Key(EKeys::Escape);
+        ++ReviewIndex;
+        return true;
+    }
     // Advance from the asynchronously populated album and give the print
     // its own rendered frame before the existing step 34 capture.
     if (ReviewIndex==34 && At(EFieldPage::Album) && FParse::Param(FCommandLine::Get(),TEXT("WayfinderWalk")))
     {
         if (Menu->Rows.Num()!=3 || !Menu->HasReviewFocus(0)) return Fail();
         Key(EKeys::Enter);
-        if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
-        return true;
+        return AwaitPrint();
     }
     UE_LOG(LogTemp, Display, TEXT("WAYFINDER step=%d page=%d focus=%d keyboard=%d cursor=%d pause=%d"),
         ReviewIndex, Menu ? int32(Menu->Page) : -1, Menu ? Menu->Focus : -1,
@@ -424,7 +454,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 Menu->Rows.Num()!=3 || Menu->Rows[0].Value!=TEXT("★   Landscapes")) return Fail();
             Key(EKeys::Up);
             Key(EKeys::Enter);
-            break;
+            return AwaitPrint();
         case 42:
             if (!Focused(EFieldPage::Print,TEXT("Write about this"))) return Fail();
             Shot(TEXT("Restored"));
@@ -1277,8 +1307,7 @@ bool AWayfinderHUD::ReviewStep(float)
         case 14:
             if (!At(EFieldPage::Album) || Menu->Rows.Num() != 3 || !Menu->HasReviewFocus(0)) return Fail();
             Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Print,TEXT("Write about this")) || Menu->Rows.Num() != 5) return Fail();
-            break;
+            return AwaitPrint();
         case 15: Shot(TEXT("Print")); break;
         case 16:
             Key(EKeys::Escape);
@@ -1316,16 +1345,12 @@ bool AWayfinderHUD::ReviewStep(float)
             Key(EKeys::Down);
             if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(1)) return Fail();
             Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
-            Key(EKeys::Enter);
-            break;
+            return AwaitPrint();
         case 22:
             if (!At(EFieldPage::Write) || !Menu->HasFocusedDescendants()) return Fail();
             Key(EKeys::Enter);
-            if (!Focused(EFieldPage::Write, TEXT("Save entry")) || !Go(TEXT("Cancel")) ||
-                !Focused(EFieldPage::Print, TEXT("Write about this"))) return Fail();
-            Key(EKeys::Escape);
-            break;
+            if (!Focused(EFieldPage::Write, TEXT("Save entry")) || !Go(TEXT("Cancel"))) return Fail();
+            return AwaitPrint();
         case 23:
             if (!At(EFieldPage::Album) || !Menu->HasReviewFocus(1)) return Fail();
             Shot(TEXT("ReturnPhoto"));

@@ -1,0 +1,266 @@
+#pragma once
+#include "WorkshopHands.h"
+
+namespace WayfinderII::Jig
+{
+// One row of component silhouettes above the lower edge of the local view.
+// Coordinates are viewport pixels. Draw and pointer pick share the same cells.
+struct TrayLayout
+{
+    static constexpr int Count=int(Model::Catalog.size());
+    double Left,Top,Cell;
+    static TrayLayout Fit(double Width,double Height,double Scale)
+    {
+        const double Unit=(std::min)({Width/(Count+1.),Height/6.,70.*Scale});
+        if (!(Unit>=28.) || !std::isfinite(Width+Height+Scale)) return {};
+        return {(Width-Count*Unit)*.5,Height-1.9*Unit,Unit};
+    }
+    int Hit(double X,double Y) const
+    {
+        if (!(Cell>0. && X>=Left && X<Left+Count*Cell && Y>=Top && Y<Top+Cell)) return -1;
+        const int I=int((X-Left)/Cell);
+        return I<Count ? I : -1;
+    }
+};
+
+// Original profile marks, not an engineering drawing. The full-size ghost
+// comes from the station, with its actual dimensions and connection points.
+template<class Stroke>
+void Silhouette(Kind Type,Stroke Line)
+{
+    auto Ring=[&](double X,double Y,double R,int N=12){
+        for (int I=0;I<N;++I)
+        {
+            const double A=Tau*I/N,B=Tau*(I+1)/N;
+            Line(X+R*std::cos(A),Y+R*std::sin(A),X+R*std::cos(B),Y+R*std::sin(B));
+        }
+    };
+    auto Spokes=[&](int N,double R,double L){
+        for (int I=0;I<N;++I)
+        {
+            const auto X=std::cos(Tau*I/N),Y=std::sin(Tau*I/N);
+            Line(X*R,Y*R,X*L,Y*L);
+        }
+    };
+    switch (Type)
+    {
+    case Kind::Gear: Ring(0,0,12); Ring(0,0,4,8); Spokes(12,12,16); break;
+    case Kind::Shaft:
+        Ring(-11,9,4,8); Line(-14,6,8,-13); Line(-8,12,14,-7);
+        Line(8,-13,12,-13); Line(12,-13,15,-10); Line(15,-10,14,-7); break;
+    case Kind::Bearing:
+        Ring(0,-3,10); Ring(0,-3,4,8); Line(-10,-3,-14,10); Line(10,-3,14,10);
+        Line(-16,10,16,10); Line(-16,14,16,14); break;
+    case Kind::Crank:
+        Ring(-8,7,6); Line(-4,2,6,-11); Line(-2,7,10,-8);
+        Line(6,-11,14,-11); Line(10,-8,14,-8); Line(14,-11,14,-8); break;
+    case Kind::Brake:
+        Ring(0,0,9); Line(-14,-8,-14,8); Line(-14,8,-10,12);
+        Line(14,-8,14,8); Line(14,8,10,12); Line(-14,-8,-10,-12); Line(14,-8,10,-12); break;
+    case Kind::Flywheel: Ring(0,0,16,20); Ring(0,0,12); Ring(0,0,3,8); Spokes(6,3,12); break;
+    case Kind::Pulley:
+        Ring(0,1,12); Ring(0,1,4,8); Line(-12,-10,12,-10);
+        Line(-12,-15,12,-15); Line(-15,-15,-15,0); Line(15,-15,15,0); break;
+    case Kind::Sprocket: Ring(0,0,10); Ring(0,0,4,8); Spokes(8,10,16); break;
+    case Kind::Generator:
+        Ring(0,0,14,16); Line(-9,2,-4,-5); Line(-4,-5,4,5); Line(4,5,9,-2);
+        Line(-7,12,-7,17); Line(7,12,7,17); break;
+    case Kind::Lamp:
+        Ring(0,-5,10); Line(-5,4,-4,10); Line(5,4,4,10);
+        Line(-5,10,5,10); Line(-4,14,4,14); Line(-4,-6,0,-2); Line(0,-2,4,-6); break;
+    case Kind::Switch:
+        Ring(-11,5,3,8); Ring(11,5,3,8); Line(-9,3,9,-10);
+        Line(-16,5,-14,5); Line(14,5,16,5); break;
+    }
+}
+
+class PartsTray
+{
+    int Focus=0;
+    struct Pick { Model::Stamp Seen; int Index; };
+    std::optional<Pick> Held;
+public:
+    int Selection() const { return Focus; }
+    void Refresh(const Model::Snapshot& S)
+    {
+        if (Held && (Held->Seen!=S.Seen || !Available(S))) Cancel();
+    }
+    static bool Available(const Model::Snapshot& S)
+    {
+        return S.Read.Status==Model::Result::Available && S.Write.Status==Model::Result::Available &&
+            S.Installed.Count<MaxParts && S.Installed.Next<0xfffffffeu;
+    }
+    void Cancel() { Held.reset(); }
+    void Select(int Index)
+    {
+        if (Index!=Focus) Cancel();
+        Focus=Index>=0 && Index<TrayLayout::Count ? Index : -1;
+    }
+    void Step(int Direction)
+    {
+        if (Direction==1 || Direction==-1)
+            Select(Focus<0 ? 0 : (Focus+Direction+TrayLayout::Count)%TrayLayout::Count);
+    }
+    void Press(const Model::Snapshot& S)
+    {
+        Cancel();
+        if (Available(S) && Focus>=0 && Focus<TrayLayout::Count) Held=Pick{S.Seen,Focus};
+    }
+    std::optional<Model::Placement> Release(const Model::Snapshot& S)
+    {
+        const auto Start=Held;
+        Cancel();
+        if (!Start || Start->Index!=Focus || !Available(S) || Start->Seen!=S.Seen) return {};
+        return Model::Placement{Make(Model::Catalog[Focus])};
+    }
+};
+
+enum class Adjustment { Depth, Yaw, Tilt, Spin, Size, Module, Grid, Angles, Surface, Magnet, Target };
+
+// One local object carried from the tray. Keep the unrounded pose distinct
+// from the magnetic proposal. Never edit a host layout or infer engagement.
+class CarriedPart
+{
+    Model::Placement Draft{};
+    Model::Stamp Seen{};
+    Model::Proposal Trial{};
+    Model::Id Chosen=0;
+    bool Holding=false,Aimed=false;
+    template<class Station>
+    void DropTrial(Station& Host)
+    {
+        if (Trial.Key.Sequence) Host.Cancel(Trial.Key);
+        Trial={};
+    }
+    template<class Station>
+    bool AccessNow(const Model::Snapshot& S,Station& Host)
+    {
+        if (Holding && Seen==S.Seen && PartsTray::Available(S)) return true;
+        Cancel(Host);
+        return false;
+    }
+    template<class Station>
+    Model::Reply Fit(Station& Host)
+    {
+        DropTrial(Host);
+        Trial=Host.Preview(Seen,Draft);
+        // The host orders nearby parts anew on each pose. Preserve a deliberate
+        // selection by component ID even when another rim enters the set.
+        if (Chosen)
+        {
+            int Slot=0;
+            while (Slot<Trial.SnapCount && Trial.SnapIds[Slot]!=Chosen) ++Slot;
+            if (Slot==Trial.SnapCount)
+            {
+                if (Trial.Key.Sequence) Host.Cancel(Trial.Key);
+                Trial.Key={};
+                Trial.Ghost.reset();
+                if (Trial.State.Status==Model::Result::Preview || Trial.State.Status==Model::Result::Rejected)
+                    Trial.State=Model::Reject(Model::Reason::Stale,"Target lost. Choose another or turn off snap");
+            }
+            else if (Draft.Candidate!=Slot)
+            {
+                Draft.Candidate=Slot;
+                DropTrial(Host);
+                Trial=Host.Preview(Seen,Draft);
+            }
+        }
+        return Trial.State;
+    }
+public:
+    template<class Station>
+    void Cancel(Station& Host)
+    {
+        DropTrial(Host);
+        Draft={};
+        Seen={};
+        Chosen=0;
+        Holding=Aimed=false;
+    }
+    template<class Station>
+    bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray)
+    {
+        const auto PartToLift=Tray.Release(S);
+        if (!PartToLift) return false;
+        Cancel(Host);
+        Draft=*PartToLift;
+        Seen=S.Seen;
+        Holding=true;
+        Trial.State={Model::Result::Available,Model::Reason::None,"Aim at the jig"};
+        return true;
+    }
+    template<class Station>
+    Model::Reply Aim(const Model::Snapshot& S,Station& Host,Sight Ray)
+    {
+        if (!AccessNow(S,Host)) return Model::Reject(Model::Reason::Stale,"Select the part again");
+        const auto Point=Ray.AtDepth(Draft.Raw.Pos.X);
+        if (!Point)
+        {
+            DropTrial(Host);
+            Aimed=false;
+            Trial.State=Model::Reject(Model::Reason::BadGeometry,"Face the jig");
+            return Trial.State;
+        }
+        if (Aimed && (*Point-Draft.Raw.Pos).Norm()<1.e-6) return Trial.State;
+        Draft.Raw.Pos=*Point;
+        if (!Chosen) Draft.Candidate=0;
+        Aimed=true;
+        return Fit(Host);
+    }
+    template<class Station>
+    Model::Reply Adjust(const Model::Snapshot& S,Station& Host,Adjustment What,int Step,bool Fine=false)
+    {
+        if (!AccessNow(S,Host) || !Aimed || (Step!=-1 && Step!=1))
+            return Model::Reject(Model::Reason::NoDraft,"Aim at the jig first");
+        auto& P=Draft.Raw;
+        const double Cm=Step*(Fine ? .1 : 1.);
+        const double Angle=Step*Tau/(Fine ? 360. : 24.);
+        switch (What)
+        {
+        case Adjustment::Depth: P.Pos.X+=Cm; break;
+        case Adjustment::Yaw: P.Yaw=std::remainder(P.Yaw+Angle,Tau); break;
+        case Adjustment::Tilt: P.Tilt=std::remainder(P.Tilt+Angle,Tau); break;
+        case Adjustment::Spin: P.Spin=std::remainder(P.Spin+Angle,Tau); break;
+        case Adjustment::Size:
+            if (P.Type==Kind::Shaft) P.Length=std::clamp(P.Length+Cm,4.,80.);
+            else if (P.Type==Kind::Gear || P.Wheel()) P.Teeth.Count=std::clamp(P.Teeth.Count+Step,20,48);
+            else return Model::Reject(Model::Reason::WrongKind,"Fixed size");
+            P.Size();
+            break;
+        case Adjustment::Module:
+            if (P.Type!=Kind::Gear) return Model::Reject(Model::Reason::WrongKind,"Choose a spur gear");
+            P.Teeth.Module=P.Teeth.Module==2. ? 1.5 : 2.;
+            P.Size();
+            break;
+        case Adjustment::Grid: Draft.Grid=!Draft.Grid; break;
+        case Adjustment::Angles: Draft.Angular=!Draft.Angular; break;
+        case Adjustment::Surface: Draft.Surface=!Draft.Surface; break;
+        case Adjustment::Magnet: Draft.Magnet=!Draft.Magnet; Chosen=0; break;
+        case Adjustment::Target:
+            if (!Trial.SnapCount) return Model::Reject(Model::Reason::NoDraft,"No snap target");
+            Draft.Candidate=Trial.Ghost ? (Draft.Candidate+Step+Trial.SnapCount)%Trial.SnapCount : 0;
+            Chosen=Trial.SnapIds[Draft.Candidate];
+            break;
+        }
+        if (!Chosen) Draft.Candidate=0;
+        return Fit(Host);
+    }
+    template<class Station>
+    const Model::Proposal* Show(const Model::Snapshot& S,Station& Host)
+    {
+        return AccessNow(S,Host) ? &Trial : nullptr;
+    }
+    const Model::Placement& Settings() const { return Draft; }
+    template<class Station>
+    Model::Reply Confirm(const Model::Snapshot& S,Station& Host,Model::Token Displayed)
+    {
+        if (!AccessNow(S,Host) || !Aimed || !Displayed.Sequence || Trial.Key!=Displayed ||
+            Trial.State.Status!=Model::Result::Preview || !Trial.Ghost)
+            return Model::Reject(Model::Reason::Stale,"Check the part preview");
+        const auto Key=Trial.Key;
+        Trial={};
+        Cancel(Host);
+        return Host.Submit(Key);
+    }
+};
+}

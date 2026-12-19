@@ -136,7 +136,7 @@ bool UFreeGazeCamera::Matches(UActorComponent* Owner, FGazeToken Token) const
 EGazePhase UFreeGazeCamera::Request(UActorComponent* Owner, const FGazeRequest& Spec, FGazeToken& Out)
 {
     if (bReset || !IsValid(Owner) || !Owner->IsRegistered() || Instrument.IsValid() || !Spec.Valid() ||
-        !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Owner->GetOwner()!=Walker.Get())
+        !Walker.IsValid() || Walker.Get()!=ActiveWalker() || Owner->GetOwner()!=Walker.Get() || OverlayActive())
         return EGazePhase::Rejected;
     PriorLens = RenderedOptics;
     Exchange = {};
@@ -210,8 +210,80 @@ bool UFreeGazeCamera::ApplyOptions(const FreeGaze::FCameraOptions& Options)
     return true;
 }
 
+bool UFreeGazeCamera::SameOverlayOwner(const APlayerController* PC) const
+{
+    return IsValid(PC) && CameraOwner && CameraOwner->GetOwningPlayerController()==PC &&
+        PC->PlayerCameraManager==CameraOwner && PC->IsLocalController() && PC->GetLocalPlayer() &&
+        IsValid(GetWorld()) && !IsDisabled();
+}
+
+// Call only after verifying the local owner. A pause can revoke the action
+// while we still need to absorb queued look on that same controller.
+bool UFreeGazeCamera::CanOverlay(const AWayfinderHUD* HUD) const
+{
+    const auto* PC=CameraOwner->GetOwningPlayerController();
+    return IsValid(HUD) && PC->GetHUD()==HUD && HUD->GetWorld()==GetWorld() &&
+        Walker.IsValid() && Walker.Get()==PC->GetPawn() && Walker.Get()==PC->GetViewTarget() &&
+        !PC->IsPaused() && !bReset && Arm.IsValid() &&
+        !Instrument.IsValid() && Raise.Weight()==0. && !InspectModal.IsBound() && !HUD->IsFieldMenuOpen();
+}
+
+void UFreeGazeCamera::RevokeOverlay()
+{
+    if (OverlayController.IsExplicitlyNull() || OverlayEndFrame!=MAX_uint64) return;
+    // Revoke the action now. Possession can change before this controller's
+    // accumulated look is processed. Never carry a pawn or a pose across it.
+    OverlayHUD.Reset();
+    OverlayEndFrame=GFrameCounter;
+}
+
+bool UFreeGazeCamera::OverlayBlocksLook()
+{
+    if (OverlayController.IsExplicitlyNull()) return false;
+    if ((OverlayEndFrame==MAX_uint64 || OverlayEndFrame==GFrameCounter) &&
+        SameOverlayOwner(OverlayController.Get()) && OverlayWorld.Get()==GetWorld())
+    {
+        if (OverlayEndFrame==MAX_uint64 && !CanOverlay(OverlayHUD.Get())) RevokeOverlay();
+        return true;
+    }
+    OverlayController.Reset();
+    OverlayWorld.Reset();
+    OverlayHUD.Reset();
+    return false;
+}
+
+bool UFreeGazeCamera::OverlayActive()
+{
+    return OverlayBlocksLook() && OverlayEndFrame==MAX_uint64;
+}
+
+FGazeOverlayToken UFreeGazeCamera::BeginOverlay(AWayfinderHUD* HUD)
+{
+    auto* PC=CameraOwner ? CameraOwner->GetOwningPlayerController() : nullptr;
+    if (OverlayActive() || !SameOverlayOwner(PC) || !CanOverlay(HUD)) return {};
+    OverlayHUD=HUD;
+    OverlayController=PC;
+    OverlayWorld=GetWorld();
+    OverlayEndFrame=MAX_uint64;
+    return {this,++OverlayGeneration};
+}
+
+bool UFreeGazeCamera::HasOverlay(AWayfinderHUD* HUD, FGazeOverlayToken Token)
+{
+    return Token.Camera.Get()==this && Token.Generation==OverlayGeneration && HUD && OverlayHUD.Get()==HUD &&
+        OverlayActive();
+}
+
+bool UFreeGazeCamera::EndOverlay(AWayfinderHUD* HUD, FGazeOverlayToken Token)
+{
+    if (!HasOverlay(HUD,Token)) return false;
+    RevokeOverlay();
+    return true;
+}
+
 void UFreeGazeCamera::BeginModal()
 {
+    RevokeOverlay();
     // Pause can suppress the next camera update. Keep the pose that
     // belongs to the currently displayed view until that update runs.
     Cancel();
@@ -222,6 +294,7 @@ void UFreeGazeCamera::BeginModal()
 
 void UFreeGazeCamera::Discontinuity()
 {
+    RevokeOverlay();
     if (bPresentation) Present(Arm.IsValid() && Arm->TargetArmLength<=.01f);
     bPresentation = false;
     bNearBody = false;
@@ -298,11 +371,18 @@ void UFreeGazeCamera::SubmitBase(ACharacter* Pawn, bool bFirst, float FollowCm,
     BaseDistance = FMath::Clamp(FollowCm,150.f,600.f);
     BaseSocket = Socket;
     BaseFov = FMath::Clamp(NormalFov,20.f,120.f);
-    InspectGoal = FMath::Clamp(TargetFov,20.f,BaseFov);
+    if (!OverlayBlocksLook()) InspectGoal = FMath::Clamp(TargetFov,20.f,BaseFov);
 }
 
 bool UFreeGazeCamera::ProcessViewRotation(AActor* Target, float, FRotator& Rotation, FRotator& Delta)
 {
+    if (OverlayBlocksLook())
+    {
+        // Keep the travel basis and held orbit. The live solver still
+        // follows the body, applies comfort settings and sweeps geometry.
+        Delta=FRotator::ZeroRotator;
+        return false;
+    }
     bHeld = false;
     auto* Pawn = ActiveWalker();
     // ToggleView can submit during input dispatch, before the normal end-of-tick handoff.

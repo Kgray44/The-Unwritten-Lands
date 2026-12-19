@@ -1,0 +1,254 @@
+#pragma once
+
+#if __has_include("../../Engineering/Spatial.h")
+#include "../../Engineering/Spatial.h"
+#include "RimRoute.h"
+#include "PartsTray.h"
+#include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "Styling/CoreStyle.h"
+#include "UnrealClient.h"
+#include "../../Equipment/FieldAccess.h"
+#include "FieldInk.h"
+#include "GameFramework/PlayerController.h"
+
+namespace WayfinderII::Jig
+{
+inline bool InView(AWayfinderHUD& HUD)
+{
+    auto* PC=Cast<AHorizonController>(HUD.GetOwningPlayerController());
+    if (!PC || !PC->IsLocalController() || PC->IsPaused() || !HUD.Session ||
+        HUD.Session->PC.Get()!=PC || !HUD.Session->Preferences.IsValid() || HUD.GuideOpen ||
+        HUD.IsFieldMenuOpen() || HUD.IsGestureWheelOpen() || HUD.ConstructionActive() || HUD.CleanView ||
+        HUD.CaptureFrame==GFrameCounter || (FScreenshotRequest::IsScreenshotRequested() &&
+        !FScreenshotRequest::ShouldShowUI())) return false;
+    const auto Camera=FFieldAccess::Read(*PC);
+    return Camera.Local && !Camera.Active() && !Camera.InspectReserved && !Camera.HideHUD;
+}
+
+// Absolute viewport pixels as supplied by the station's local pointer or reticle.
+inline std::optional<Sight> AimAt(AWayfinderHUD& HUD,const FTransform& Frame,FVector2D Pixel)
+{
+    FVector Origin,Ray;
+    if (!InView(HUD) || !Frame.IsValid() ||
+        !HUD.GetOwningPlayerController()->DeprojectScreenPositionToWorld(Pixel.X,Pixel.Y,Origin,Ray)) return {};
+    const auto A=Frame.InverseTransformPosition(Origin);
+    const auto D=Frame.InverseTransformVector(Ray).GetSafeNormal();
+    if (D.IsNearlyZero() || A.ContainsNaN() || D.ContainsNaN()) return {};
+    return Sight{{A.X,A.Y,A.Z},{D.X,D.Y,D.Z}};
+}
+
+// The station supplies its jig transform and a depth/occlusion predicate.
+// Keep both in the local player's view. Never query an unobserved station.
+template<class Visible>
+bool Draw(AWayfinderHUD& HUD,const FTransform& Jig,const Model::Snapshot& S,
+    Model::Stamp Seen,const Model::Proposal& Proposal,Visible CanSee,
+    FVector2D ProfileBounds=FVector2D::ZeroVector)
+{
+    auto* PC=HUD.GetOwningPlayerController();
+    if (!InView(HUD) || !Jig.IsValid()) return false;
+    const FFieldInk Ink(*HUD.Session);
+    bool VisibleBody=false,Reuse=false;
+    Vec Last{};
+    FVector End=FVector::ZeroVector;
+    FVector2D Screen=FVector2D::ZeroVector;
+    const bool Valid=Preview(S,Seen,Proposal,[&](Vec A,Vec B,Trace T){
+        // Consecutive ring and track segments share one projected endpoint.
+        // The cache is scoped to this paint and never bypasses occlusion.
+        const bool Joined=Reuse && Last.X==A.X && Last.Y==A.Y && Last.Z==A.Z;
+        const auto From=Joined ? End : Jig.TransformPosition(FVector(A.X,A.Y,A.Z));
+        const auto U=Screen;
+        End=Jig.TransformPosition(FVector(B.X,B.Y,B.Z));
+        Last=B;
+        Reuse=PC->ProjectWorldLocationToScreen(End,Screen,true);
+        FVector2D Begin=U,V=Screen;
+        if (!Reuse || (!Joined && !PC->ProjectWorldLocationToScreen(From,Begin,true)) ||
+            !CanSee(From,End)) return;
+        if (!VisibleBody && ProfileBounds.X>0.)
+            VisibleBody=BodyVisible(T,Begin.X,Begin.Y,V.X,V.Y,ProfileBounds.X,ProfileBounds.Y);
+        const auto Color=T==Trace::Blocked ? FLinearColor(1,.32f,.15f) :
+            T==Trace::Connected || T==Trace::Socket || T==Trace::Lead ? Ink.Brass :
+            T==Trace::Near || T==Trace::Profile ? Ink.Mist : Ink.Ivory;
+        if (T==Trace::Chain || T==Trace::Limited) V=Begin+(V-Begin)*(T==Trace::Chain ? .72 : .38);
+        HUD.DrawLine(Begin.X,Begin.Y,V.X,V.Y,Ink.Deep,4.5f*Ink.Scale);
+        HUD.DrawLine(Begin.X,Begin.Y,V.X,V.Y,Color,Ink.Scale*(T==Trace::Profile ? 1.f : T==Trace::Chain ? 3.5f : 2.3f));
+    });
+    return Valid && (ProfileBounds.X<=0. || VisibleBody);
+}
+
+// The host owns the active input context. Return these exact screen bounds
+// for pointer hits. A hidden or read-only tray cannot retain a pressed part.
+inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snapshot& S,
+    PartsTray& Tray,const FString& Controls)
+{
+    if (!InView(HUD) || S.Read.Status!=Model::Result::Available)
+    { Tray.Cancel(); return {}; }
+    Tray.Refresh(S);
+    const FFieldInk Ink(*HUD.Session);
+    const auto Bar=TrayLayout::Fit(Canvas.ClipX,Canvas.ClipY,Ink.Scale);
+    if (!Bar.Cell) { Tray.Cancel(); return {}; }
+    const bool Editable=Tray.Available(S);
+    const float K=float(Bar.Cell/70.);
+    const float Mid=Canvas.ClipX*.5f;
+    HUD.DrawRect(Ink.Deep,Bar.Left,Bar.Top,Bar.Cell*Bar.Count,Bar.Cell*1.56);
+    for (int I=0;I<Bar.Count;++I)
+    {
+        const double X=Bar.Left+(I+.5)*Bar.Cell,Y=Bar.Top+.5*Bar.Cell;
+        const bool Focus=I==Tray.Selection();
+        if (Focus)
+        {
+            HUD.DrawRect(Ink.Pine,X-.47*Bar.Cell,Bar.Top,.94*Bar.Cell,Bar.Cell);
+            HUD.DrawLine(X-.4*Bar.Cell,Bar.Top,X+.4*Bar.Cell,Bar.Top,Ink.Brass,4*K);
+            HUD.DrawLine(X-4*K,Y+26*K,X,Y+22*K,Ink.Ivory,2*K);
+            HUD.DrawLine(X+4*K,Y+26*K,X,Y+22*K,Ink.Ivory,2*K);
+        }
+        Silhouette(Model::Catalog[I],[&](double A,double B,double C,double D){
+            HUD.DrawLine(X+A*K*1.18,Y+B*K*1.18,X+C*K*1.18,Y+D*K*1.18,
+                !Editable ? Ink.Mist : Focus ? Ink.Brass : Ink.Ivory,(Focus ? 2.4f : 1.8f)*K);
+        });
+    }
+    FString Status;
+    if (!Editable)
+        Status=S.Write.Status!=Model::Result::Available ? FString(UTF8_TO_TCHAR(S.Write.Detail)) : FString(TEXT("Part limit reached"));
+    else
+    {
+        Status=Tray.Selection()>=0 ? FString(UTF8_TO_TCHAR(Name(Model::Catalog[Tray.Selection()]))) : FString(TEXT("Choose a part"));
+        if (!Controls.IsEmpty()) Status+=TEXT("      ")+Controls;
+    }
+    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.27*Bar.Cell),FText::FromString(Status),
+        FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(14*K))),Ink.Ivory);
+    Label.bCentreX=Label.bCentreY=true;
+    Canvas.DrawItem(Label);
+    return Editable ? Bar : TrayLayout{};
+}
+
+// Retreat the tray during placement. The carrier returns a key only for
+// the current visible preview. Every pose or fitting change replaces it.
+template<class Station,class Visible>
+Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Frame,
+    const Model::Snapshot& S,CarriedPart& Hand,Station& Host,Visible CanSee,const FString& Controls)
+{
+    if (!InView(HUD) || !Frame.IsValid()) { Hand.Cancel(Host); return {}; }
+    const auto* Trial=Hand.Show(S,Host);
+    if (!Trial) return {};
+    const auto& Settings=Hand.Settings();
+    const FFieldInk Ink(*HUD.Session);
+    const float K=FMath::Min3(Canvas.ClipX/760.f,Canvas.ClipY/440.f,Ink.Scale*1.3f);
+    const auto Font=FCoreStyle::GetDefaultFontStyle("Regular",FMath::Max(9,FMath::RoundToInt(13*K)));
+    auto Legend=[&](float Y,const FString& Text,FLinearColor Color){
+        const FVector2D Mid(Canvas.ClipX*.5,Canvas.ClipY-Y*K);
+        HUD.DrawRect(Ink.Deep,Mid.X-350*K,Mid.Y-15*K,700*K,30*K);
+        FCanvasTextItem Item(Mid,FText::FromString(Text),Font,Color);
+        Item.bCentreX=Item.bCentreY=true;
+        Canvas.DrawItem(Item);
+    };
+    if (!Controls.IsEmpty()) Legend(15,Controls,Ink.Mist);
+    if (!Trial->Ghost)
+    {
+        Legend(46,UTF8_TO_TCHAR(Trial->State.Detail),Ink.Brass);
+        return {};
+    }
+    const auto& PartShown=*Trial->Ghost;
+    const auto Pos=Frame.TransformPosition(FVector(PartShown.Pos.X,PartShown.Pos.Y,PartShown.Pos.Z));
+    FVector2D Spot;
+    auto* PC=HUD.GetOwningPlayerController();
+    if (!PC->ProjectWorldLocationToScreen(Pos,Spot,true) || Spot.X<8*K || Spot.X>Canvas.ClipX-8*K ||
+        Spot.Y<8*K || Spot.Y>Canvas.ClipY-100*K || !CanSee(Pos,Pos))
+    {
+        Legend(46,TEXT("Bring the part into view"),Ink.Brass);
+        return {};
+    }
+    const bool Painted=Draw(HUD,Frame,S,S.Seen,*Trial,CanSee,FVector2D(Canvas.ClipX,Canvas.ClipY-100*K));
+    const bool Ready=Painted && Trial->State.Status==Model::Result::Preview && Trial->Key.Sequence;
+    FString Caption=UTF8_TO_TCHAR(Name(PartShown.Type));
+    if (PartShown.Type==Kind::Gear || PartShown.Type==Kind::Sprocket)
+        Caption+=FString::Printf(TEXT("   %d teeth"),PartShown.Teeth.Count);
+    if (PartShown.Type==Kind::Gear)
+        Caption+=FString::Printf(TEXT("   module %.1f cm"),PartShown.Teeth.Module);
+    if (PartShown.Type==Kind::Shaft)
+        Caption+=FString::Printf(TEXT("   %.1f cm"),PartShown.Length);
+    if (PartShown.Type==Kind::Pulley)
+        Caption+=FString::Printf(TEXT("   radius %.1f cm"),PartShown.Radius);
+    Caption+=TEXT("     /     ");
+    Caption+=Painted ? UTF8_TO_TCHAR(Trial->State.Detail) : TEXT("Bring the outline into view");
+    Legend(75,Caption,Ready ? Ink.Ivory : Ink.Brass);
+    FString Aids=FString::Printf(TEXT("Depth %.1f cm"),PartShown.Pos.X);
+    if (Settings.Grid) Aids+=TEXT("    Grid 5 cm");
+    if (Settings.Angular) Aids+=TEXT("    Angles 15 deg");
+    if (Settings.Surface) Aids+=TEXT("    On plate");
+    if (Settings.Magnet)
+        Aids+=Trial->SnapCount ? FString::Printf(TEXT("    Snap %d / %d"),Settings.Candidate+1,Trial->SnapCount) :
+            FString(TEXT("    No snap in reach"));
+    if (!Settings.Grid && !Settings.Angular && !Settings.Surface && !Settings.Magnet) Aids+=TEXT("    Free");
+    Legend(45,Aids,Ink.Mist);
+    return Ready ? Trial->Key : Model::Token{};
+}
+
+// Paint the selected order even for a refused path. Never invent the
+// missing belt segment or offer a key while a marker is out of sight.
+template<class Station,class Visible>
+Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Frame,
+    const Model::Snapshot& S,RimRoute& Route,Station& Host,Visible CanSee)
+{
+    if (!InView(HUD) || !Frame.IsValid()) { Route.Cancel(Host); return {}; }
+    const FFieldInk Ink(*HUD.Session);
+    const float K=FMath::Min3(Canvas.ClipX/660.f,Canvas.ClipY/440.f,Ink.Scale*1.3f);
+    const auto Font=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(12*K)));
+    auto Label=[&](FVector2D At,const FString& Value,float Width,FLinearColor Tint){
+        HUD.DrawRect(Ink.Deep,At.X-Width*K,At.Y-15*K,2*Width*K,30*K);
+        FCanvasTextItem Item(At,FText::FromString(Value),Font,Tint);
+        Item.bCentreX=Item.bCentreY=true;
+        Canvas.DrawItem(Item);
+    };
+    bool Complete=true;
+    int Count=0;
+    const auto* Trial=Route.Show(S,Host,[&](const Part& R,int Order){
+        const auto Pos=Frame.TransformPosition(FVector(R.Pos.X,R.Pos.Y,R.Pos.Z));
+        FVector2D At;
+        ++Count;
+        if (!HUD.GetOwningPlayerController()->ProjectWorldLocationToScreen(Pos,At,true) ||
+            At.X<16*K || At.X>Canvas.ClipX-16*K || At.Y<16*K || At.Y>Canvas.ClipY-92*K)
+        { Complete=false; return; }
+        Label(At,FString::FromInt(Order),15,Order==1 ? Ink.Brass : Ink.Ivory);
+    });
+    if (!Count) return {};
+    const FVector2D Footer(Canvas.ClipX*.5,Canvas.ClipY-45*K);
+    if (!Trial || !Complete)
+    {
+        Label(Footer,Complete ? TEXT("Choose the next rim") : TEXT("Bring all rims into view"),148,Ink.Ivory);
+        return {};
+    }
+    int Painted=0;
+    if (!Draw(HUD,Frame,S,S.Seen,*Trial,[&](FVector A,FVector B){
+        if (!CanSee(A,B)) return false;
+        ++Painted;
+        return true;
+    })) return {};
+    FString Status=UTF8_TO_TCHAR(Trial->State.Detail);
+    if (Trial->Path)
+    {
+        const auto& T=*Trial->Path;
+        Status+=T.Links ? FString::Printf(TEXT("    %d links"),T.Links) :
+            FString::Printf(TEXT("    Belt %.1f cm"),T.Rest);
+        if (T.SlackCm>0.) Status+=FString::Printf(TEXT("    %.1f cm slack"),T.SlackCm);
+    }
+    const bool Ready=Painted>0 && Trial->State.Status==Model::Result::Preview;
+    if (!Painted && Trial->Key.Sequence) Status=TEXT("Bring the path into view");
+    Label(Footer,Status,312,Ready ? Ink.Ivory : Ink.Brass);
+    return Ready ? Trial->Key : Model::Token{};
+}
+
+inline FString Readings(const Model::Snapshot& S,Model::Id PartId)
+{
+    const auto Pick=S.Inspect(PartId);
+    if (Pick.State.Status!=Model::Result::Available) return UTF8_TO_TCHAR(Pick.State.Detail);
+    FString Text=UTF8_TO_TCHAR(Name(Pick.Shape.Type));
+    const auto& V=Pick.Measures;
+    if (V.Rpm) Text+=FString::Printf(TEXT("    %.1f rpm"),*V.Rpm);
+    if (V.GeneratorA) Text+=FString::Printf(TEXT("    %.3f A"),*V.GeneratorA);
+    if (V.LampW) Text+=FString::Printf(TEXT("    %.2f W"),*V.LampW);
+    if (const auto Force=Pull(S,PartId)) Text+=FString::Printf(TEXT("    %.1f N pull"),*Force);
+    return Text;
+}
+}
+#endif

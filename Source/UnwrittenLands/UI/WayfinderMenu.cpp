@@ -1,14 +1,17 @@
 #include "WayfinderMenu.h"
 #include "../Verdant/ForestAssets.h"
+#include "WayfinderII/Tide.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession, bool Direct)
 {
     Session = InSession;
+    WayfinderII::PrepareCues(*Session);
     DirectActions=Direct;
     Show(Direct ? EFieldPage::Actions : EFieldPage::Home);
     if (!Session->Preferences->Options.ReducedMotion && Session->HUD->RevealSeconds > 0.f)
@@ -31,6 +34,7 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
+    if (LiveFitting || ChartOpen) return FReply::Unhandled();
     const FKey Key = Event.GetKey();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
@@ -108,7 +112,16 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
-    if (Next != EFieldPage::Print) PrintImage.Reset();
+    if (Next != EFieldPage::Print) { PrintImage.Reset(); OpeningPrint=false; }
+    if (Next==EFieldPage::Journal && (Page==EFieldPage::Print || Page==EFieldPage::Album ||
+        (Page==EFieldPage::Write && NoteFrom==EFieldPage::Print)))
+    {
+        Archive.Reset();
+        SelectedPrint.Reset();
+        PrintStatus.Reset();
+        PrintSize.Reset();
+        ScanPhotographs=true;
+    }
     Folio.Reset();
     if (Next==EFieldPage::Settings && Page!=Next && Page!=EFieldPage::Confirm)
     {
@@ -170,6 +183,27 @@ void SWayfinderMenu::Settings()
     }, Modes[int32(Draft.Mode)]);
     Accessibility();
     Add(TEXT("Inspection grid"), [this]{ Draft.Grid = !Draft.Grid; Show(Page, Focus); }, Switch(Draft.Grid));
+    if (!Session->HUD->LegacyActions())
+    {
+        GestureRow=Rows.Num();
+        if (Session->GestureInput==WayfinderII::EGestureInput::Protected)
+        {
+            Add(TEXT("Gesture input"),nullptr,TEXT("Hold (read-only)"));
+            Detail=TEXT("Gesture preferences could not be read. The original file is protected.");
+        }
+        else
+        {
+            Add(TEXT("Gesture input"),[this]{
+                LeaveSettings([this]{
+                    Draft=Session->Preferences->Options;
+                    PressDraft=Session->PressToOpen();
+                    GestureError.Reset();
+                    Show(EFieldPage::GestureInput);
+                });
+            },Session->PressToOpen() ? TEXT("Press") : TEXT("Hold"));
+            Rows.Last().Hint=TEXT("Choose how to open and confirm gestures. This setting saves separately.");
+        }
+    }
     Add(TEXT("Reset interface"), [this]{
         const FWayfinderOptions Defaults;
         Draft.Mode=Defaults.Mode;
@@ -238,7 +272,7 @@ void SWayfinderMenu::BuildPage()
                 ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::C))
                 : TEXT("Compose a photograph with focus, aperture and exposure controls.");
         }
-        if (Ready && !Showcase) WardrobeEntry();
+        if (Ready && !Showcase) OfferFitting();
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
@@ -261,7 +295,10 @@ void SWayfinderMenu::BuildPage()
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
         if (Ready && !Showcase && Session->FrontDoor &&
             AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){return Key.Original==EKeys::E;}))
-            Rows[0].Hint=FString::Printf(TEXT("Once ashore, press %s for Field actions or %s for your field guide."),
+            Rows[0].Hint=Session->PressToOpen() && !Session->HUD->LegacyActions() ?
+                FString::Printf(TEXT("Press %s for gestures. Aim and confirm with Enter or A. Press %s for your field guide."),
+                    *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H)) :
+                FString::Printf(TEXT("Hold %s and aim for gestures. Release to choose. Press %s for your field guide."),
                 *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H));
         break;
     }
@@ -273,7 +310,9 @@ void SWayfinderMenu::BuildPage()
         Rows.Last().Hint=TEXT("Write about a place you found or revisit an earlier entry. Your notes stay on this device.");
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
+        OfferChart();
         Journal();
+        WaymarksBegin=Rows.Num();
         Detail = TEXT("Waymarks are available in ordinary solo play.");
         if (Session->Solo())
         {
@@ -327,6 +366,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::KeepDisplay:
     case EFieldPage::Display: Video(); break;
     case EFieldPage::Interface: Settings(); break;
+    case EFieldPage::GestureInput: GestureSettings(); break;
     case EFieldPage::Performance: PerformancePage(); break;
     case EFieldPage::Tuning: Tuning(); break;
     case EFieldPage::Developer:
@@ -485,6 +525,12 @@ void SWayfinderMenu::Back()
         Show(Page, GroupRow);
         return;
     }
+    if (Page==EFieldPage::GestureInput)
+    {
+        GestureError.Reset();
+        Show(EFieldPage::Interface,GestureRow);
+        return;
+    }
     if (Page == EFieldPage::Invite || Page == EFieldPage::Equipment)
     {
         Show(EFieldPage::Actions,ActionRow);
@@ -515,7 +561,7 @@ void SWayfinderMenu::Back()
         FocusMenu();
         // The print texture was released when its page closed. Reopen only
         // the selected print, with the existing missing-file fallback.
-        if (NoteFrom == EFieldPage::Print) LoadPrint();
+        if (NoteFrom == EFieldPage::Print) { LoadPrint(DraftRow); return; }
         if (NoteFrom == EFieldPage::Lens) Session->HUD->Viewfinder(true);
         Show(NoteFrom, DraftRow);
     }
@@ -549,6 +595,7 @@ void SWayfinderMenu::Choose(int32 Index)
 {
     if (Building || !Session->HUD.IsValid() || !Session->PC.IsValid() ||
         !Rows.IsValidIndex(Index) || !Rows[Index].Execute) return;
+    WayfinderII::Cue(*Session,true);
     FocusRow(Index);
     // The callback can replace Rows or remove the menu from the player layer.
     const auto KeepAlive = SharedThis(this);
@@ -570,12 +617,14 @@ void SWayfinderMenu::FocusRow(int32 Index)
     if (Building || !Rows.IsValidIndex(Index) || !Rows[Index].Execute || Focus == Index) return;
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
+    if (Focus!=INDEX_NONE) WayfinderII::Cue(*Session,false);
     Focus = Index;
     if (Page==EFieldPage::Valleys && WoodlandRow!=INDEX_NONE && Index>=WoodlandRow && Index<=WoodlandRow+2 && Session->Solo())
     {
         if (!WoodlandPreview) WoodlandPreview=Verdant::Wildwood::PrefetchTrees();
     }
     else WoodlandPreview.Reset();
+    if (ChapterScroll && Highlights.IsValidIndex(Index)) ChapterScroll->ScrollDescendantIntoView(Highlights[Index],false);
     if (SettingsKeys)
     {
         const bool Overview=Page==EFieldPage::Settings;
@@ -632,7 +681,8 @@ void SWayfinderMenu::Step(int32 Direction)
 
 void SWayfinderMenu::NavigateBack()
 {
-    if (Page==EFieldPage::Settings) SwitchSection(Sections.Num()-1);
+    if (Page==EFieldPage::GestureInput) Back();
+    else if (Page==EFieldPage::Settings) SwitchSection(Sections.Num()-1);
     else if (InSettings() && !(Page==EFieldPage::Camera && GazePage) && HasChanges()) SwitchSection(INDEX_NONE);
     else Back();
 }
@@ -640,6 +690,7 @@ void SWayfinderMenu::NavigateBack()
 FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
+    if (LiveFitting || ChartOpen) return FReply::Unhandled();
     if (Page == EFieldPage::Frame)
     {
         FrameKey(Key,Event.IsRepeat());
@@ -663,6 +714,7 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInputEvent& Event)
 {
+    if (LiveFitting || ChartOpen) return FReply::Unhandled();
     if (Event.GetKey() == EKeys::Gamepad_LeftY)
     {
         const float V = Event.GetAnalogValue();
@@ -679,6 +731,7 @@ FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& 
         CaptureBinding(Event.GetEffectingButton());
         return FReply::Handled();
     }
+    if (LiveFitting || ChartOpen) return FReply::Unhandled();
     if (Event.GetEffectingButton() == EKeys::RightMouseButton) NavigateBack();
     else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();

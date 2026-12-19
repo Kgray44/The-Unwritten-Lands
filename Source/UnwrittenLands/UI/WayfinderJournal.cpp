@@ -1,4 +1,6 @@
 #include "WayfinderMenu.h"
+#include "WayfinderII/FieldInk.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
@@ -158,11 +160,13 @@ void SWayfinderMenu::Journal()
     ReadNotes();
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     const bool Contrast=Session->Preferences->Options.HighContrast;
-    const auto Paper=Contrast ? FLinearColor::Black : Colour(242,232,205);
-    const auto Ink=Contrast ? FLinearColor::White : Colour(27,56,59);
-    const auto Rust=Contrast ? Session->HUD->Brass : Colour(132,61,37);
-    auto Words=[](FString S,FName Face,int32 Size,FLinearColor Tint,int32 Tracking=0){
-        auto Type=FCoreStyle::GetDefaultFontStyle(Face,Size);
+    const WayfinderII::FFieldInk Palette(*Session);
+    const bool Classic=FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal"));
+    const auto Paper=Classic && !Contrast ? Colour(242,232,205) : Contrast ? Palette.Deep : Colour(25,48,50);
+    const auto Ink=Classic && !Contrast ? Colour(27,56,59) : Palette.Ivory;
+    const auto Rust=Classic && !Contrast ? Colour(132,61,37) : Palette.Brass;
+    auto Words=[&](FString S,FName Face,int32 Size,FLinearColor Tint,int32 Tracking=0){
+        auto Type=FCoreStyle::GetDefaultFontStyle(Face,FMath::RoundToInt(Size*(Classic ? 1.f : Palette.Scale)));
         Type.LetterSpacing=Tracking;
         return SNew(STextBlock).Text(FText::FromString(S)).ColorAndOpacity(Tint).Font(Type)
             .WrapTextAt(516).LineHeightPercentage(1.12f);
@@ -172,7 +176,11 @@ void SWayfinderMenu::Journal()
             [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.CopyWithNewOpacity(.36f)).Padding(0) ];
     };
     const FString Date=FDateTime::UtcNow().ToString(TEXT("%d   /   %m   /   %Y      %H:%M UTC"));
-    Folio=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Session->HUD->SlateSea).Padding(FMargin(9,4,4,6))
+    const int32 Heading=FMath::RoundToInt(FRotator::ClampAxis(
+        FMath::RadiansToDegrees(FMath::Atan2(Sample.Wind.Y,Sample.Wind.X))))%360;
+    const FString Direction=Sample.Wind.Size()<.05 ? FString(TEXT("Calm")) :
+        FString::Printf(TEXT("towards %s"),Points[((Heading+22)/45)%8]);
+    Folio=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Palette.Brass.CopyWithNewOpacity(.55f)).Padding(FMargin(2,0,0,0))
         [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(46,40))
             [ SNew(SVerticalBox)
                 + SVerticalBox::Slot().AutoHeight()
@@ -189,12 +197,16 @@ void SWayfinderMenu::Journal()
                     [ SNew(SVerticalBox)
                         + SVerticalBox::Slot().AutoHeight()[ Words(Angle,"Bold",19,Rust) ]
                         + SVerticalBox::Slot().AutoHeight().Padding(0,12,0,6)[ Words(Wind,"Regular",16,Ink) ]
+                        + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[ Words(Direction,"Regular",13,Rust) ]
                         + SVerticalBox::Slot().AutoHeight()[ Words(Rain,"Regular",16,Ink) ] ] ]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,20)[ Rule() ]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
                 [ Words(Latest.IsEmpty() ? TEXT("FIELD NOTES") : TEXT("LATEST FIELD NOTE"),"Bold",11,Rust,150) ]
                 + SVerticalBox::Slot()
-                [ Words(Latest.IsEmpty() ? TEXT("Write your first entry in Field notes.") : Latest,"Italic",16,Ink) ]
+                [ SNew(SScaleBox).HAlign(HAlign_Left).VAlign(VAlign_Top).Stretch(EStretch::ScaleToFit)
+                    .StretchDirection(EStretchDirection::DownOnly)
+                    [ Words(!NotesReady ? TEXT("Opening field notes…") :
+                        Latest.IsEmpty() ? TEXT("Write your first entry in Field notes.") : Latest,"Italic",16,Ink) ] ]
                 + SVerticalBox::Slot().AutoHeight()[ Rule() ]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
                 [ Words(TEXT("Readings at opening     ·     Notes from all journeys"),"Regular",12,Ink) ]

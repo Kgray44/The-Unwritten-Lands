@@ -2,7 +2,9 @@
 
 #include "WayfinderHUD.h"
 #include "Containers/Ticker.h"
+#include "Hash/Blake3.h"
 #include "WayfinderPreferences.h"
+#include "WayfinderII/GestureInput.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
 
@@ -10,7 +12,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
@@ -29,9 +31,16 @@ struct FFieldRow
     int32 MinPercent=0, MaxPercent=100;
 };
 
+namespace WayfinderII { class FTide; }
 class FWayfinderSession
 {
 public:
+    TSharedPtr<WayfinderII::FTide> Tide;
+    WayfinderII::EGestureInput GestureInput=WayfinderII::EGestureInput::Protected;
+    FString GestureFile;
+    void LoadGestureInput();
+    bool ApplyGestureInput(bool Press);
+    bool PressToOpen() const { return GestureInput==WayfinderII::EGestureInput::Press; }
     TWeakObjectPtr<AWayfinderHUD> HUD;
     TWeakObjectPtr<AHorizonController> PC;
     bool IsReady() const;
@@ -45,10 +54,13 @@ public:
     bool OffersPerformance() const;
 #if WITH_EDITOR
     bool ReviewPerformance(int32 Condition);
+    TWeakPtr<SWayfinderMenu> ReviewViewer;
+    uint32 ReviewPrintVersion=0;
 #endif
     void MarkPerformance(bool Photo, bool Opening=false);
     void EndPerformance();
     bool FrontDoor = false;
+    TSharedRef<std::atomic<bool>,ESPMode::ThreadSafe> Decoding=MakeShared<std::atomic<bool>,ESPMode::ThreadSafe>(false);
     TMap<FString,float> TuningDefaults;
     TOptional<FVector2D> OriginalWind;
     struct FInk { FLinearColor Sea, Paper, Brass; float Fade; };
@@ -75,6 +87,11 @@ public:
     const FString& LatestEntry() const { return Latest; }
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
+    uint32 ReviewGeneration() const { return Generation; }
+    const FString& ReviewPrintName() const { return SelectedPrint; }
+    TFunction<void(SWayfinderMenu&)> ReviewBeforeUpload;
+    FIntPoint ReviewUploadedSize=FIntPoint::ZeroValue;
+    FString ReviewUploadedName;
 #endif
     EFieldPage Page = EFieldPage::Home;
     int32 Focus = INDEX_NONE;
@@ -113,6 +130,10 @@ private:
     uint8 ActionGesture = 0;
     TWeakObjectPtr<ACharacter> ActionPartner, Companion;
     void Compose();
+    void ComposeLanding();
+    void ComposeJournal();
+    int32 WaymarksBegin=INDEX_NONE;
+    TSharedPtr<class SScrollBox> ChapterScroll;
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
     int32 Offset = 0;
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
@@ -128,6 +149,10 @@ private:
     FString OutfitName;
     TSharedRef<SWidget> WardrobeSample(int32 Row) const;
     void WardrobeEntry();
+    void OfferFitting();
+    bool LiveFitting=false;
+    void OfferChart();
+    bool ChartOpen=false;
     void WardrobePage();
     void WardrobeBack();
     void CloseWardrobe();
@@ -136,6 +161,10 @@ private:
     void FieldOfView();
     void Accessibility();
     void QuickSettings();
+    void GestureSettings();
+    bool PressDraft=false;
+    int32 GestureRow=0;
+    FString GestureError;
     bool InSettings() const;
     bool HasChanges() const;
     void SwitchSection(int32 Section);
@@ -227,9 +256,12 @@ private:
     FString PrintStatus;
     int32 AlbumFilter=0;
     bool ScanPhotographs=true;
-    void ReadPrintInfo(TConstArrayView<uint8> Bytes);
+    void ReadPrintInfo(const FBlake3Hash& Hash,const TArray<uint8>& Packed);
     void ExportPrint();
-    void LoadPrint();
+    void LoadPrint(int32 Preferred=0);
+    FDateTime PrintModified;
+    bool OpeningPrint=false;
+    void ContactSheet(TArray<FString> Leaves);
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
     int32 PrintOffset = 0;

@@ -1,10 +1,13 @@
 #include "WayfinderMenu.h"
+#include "WayfinderII/Headland.h"
+#include "WayfinderLens.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -158,9 +161,14 @@ const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
 void SWayfinderMenu::Compose()
 {
     using namespace Wayfinder;
+    ChapterScroll.Reset();
     ChangeStatus.Reset();
     SettingsKeys.Reset();
     if (InSettings()) { ComposeSettings(); return; }
+    if (Page==EFieldPage::Home && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
+    { ComposeLanding(); return; }
+    if (Page==EFieldPage::Journal && Folio && !FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal")))
+    { ComposeJournal(); return; }
     const auto* HUD = Session->HUD.Get();
     const auto& Options=ReadingOptions();
     const auto Ivory = Options.HighContrast ? FLinearColor::White : HUD->Paper;
@@ -174,11 +182,23 @@ void SWayfinderMenu::Compose()
         ChildSlot
         [
             SNew(SOverlay)
-            + SOverlay::Slot()[ SNew(SThirds).Visibility(Thirds ? EVisibility::HitTestInvisible : EVisibility::Collapsed) ]
-            + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(15)
-            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(FMargin(18,10))
+            + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(20)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(FMargin(16,8))
+                [ SNew(STextBlock).Font(Type("Bold",13)).ColorAndOpacity(Ivory)
+                    .Text_Lambda([Weak=Session->Lens]{
+                        const auto* Lens=Weak.Get();
+                        if (!Lens) return FText::GetEmpty();
+                        FString Label=Lens->Angle ? FString::Printf(TEXT("%d°"),Lens->Angle) : FString(TEXT("Natural view"));
+                        if (Lens->FocusMetres) Label+=FString::Printf(TEXT("     %d m     f/%.1f"),Lens->FocusMetres,Lens->Iris);
+                        Label+=FString::Printf(TEXT("     %+.1f EV"),Lens->Compensation);
+                        return FText::FromString(Label);
+                    }) ] ]
+        + SOverlay::Slot()[ SNew(SThirds).Visibility(Thirds ? EVisibility::HitTestInvisible : EVisibility::Collapsed) ]
+            + SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(15)
+            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Center)
+              [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Options.HighContrast ? FLinearColor::Black : HUD->SlateSea).Padding(FMargin(18,10))
                 [ SNew(STextBlock).Font(Type("Regular",13)).ColorAndOpacity(Ivory)
-                    .Text(FText::FromString(TEXT("Arrows / D-pad   Pan & tilt      Space / X   Grid      Enter / A   Capture      Esc / B   Back"))) ] ]
+                    .Text(FText::FromString(TEXT("Arrows / D-pad   Aim    PgUp / PgDn or RB / LB   Zoom    Space / X   Grid    Enter / A   Shoot    Esc / B   Back"))) ] ] ]
         ];
         return;
     }
@@ -321,6 +341,151 @@ void SWayfinderMenu::Compose()
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];
+}
+
+void SWayfinderMenu::ComposeJournal()
+{
+    using namespace Wayfinder;
+    const WayfinderII::FFieldInk Ink(*Session);
+    const auto Version=Generation;
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto* Flat=&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    Markers.Reset();
+    Highlights.Reset();
+    Names.Reset();
+    Editor.Reset();
+    auto Index=SNew(SVerticalBox);
+    auto Entries=SNew(SVerticalBox);
+    auto Points=[&](int Pt){ return FMath::RoundToInt(Pt*Ink.Scale); };
+    Index->AddSlot().AutoHeight().Padding(8,0,0,4)
+        [ SNew(STextBlock).Text(FText::FromString(TEXT("PRIVATE    /    ON THIS DEVICE")))
+            .Font(Type("Bold",Points(10),125)).ColorAndOpacity(Ink.Brass) ];
+    Index->AddSlot().AutoHeight().Padding(6,0,0,14)
+        [ SNew(SScaleBox).HAlign(HAlign_Left).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+            [ SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light",Points(29))).ColorAndOpacity(Ink.Ivory) ] ];
+    for (int I=0;I<Rows.Num();++I)
+    {
+        if (I==WaymarksBegin && I<Rows.Num()-1)
+            Entries->AddSlot().AutoHeight().Padding(8,14,0,6)
+                [ SNew(STextBlock).Text(FText::FromString(TEXT("WAYMARKS    /    UTC")))
+                    .Font(Type("Bold",Points(10),125)).ColorAndOpacity(Ink.Brass) ];
+        const auto& Row=Rows[I];
+        auto& Marker=Markers.AddDefaulted_GetRef();
+        auto& Highlight=Highlights.AddDefaulted_GetRef();
+        auto& Name=Names.AddDefaulted_GetRef();
+        const bool Chapter=I<WaymarksBegin;
+        Entries->AddSlot().AutoHeight()
+        [ SNew(SBox).HeightOverride((Chapter ? 46.f : 36.f)*Ink.Scale)
+            [ SNew(SButton).ButtonStyle(Flat).IsEnabled(!!Row.Execute).IsFocusable(false)
+                .HAlign(HAlign_Fill).VAlign(VAlign_Fill).ContentPadding(0)
+                .OnHovered_Lambda([this,I,Version]{ if (Generation==Version) FocusRow(I); })
+                .OnClicked_Lambda([this,I,Version]{ if (Generation==Version) Choose(I); return FReply::Handled(); })
+                [ SAssignNew(Highlight,SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
+                    .Padding(FMargin(8,1)).VAlign(VAlign_Center)
+                    [ SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                            [ SNew(SBox).WidthOverride(24)
+                                [ SAssignNew(Marker,STextBlock).Font(Type("Regular",Points(10))).ColorAndOpacity(Ink.Brass) ] ]
+                        + SHorizontalBox::Slot().VAlign(VAlign_Center)
+                            [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                                .HAlign(HAlign_Left)[ SAssignNew(Name,STextBlock).Text(FText::FromString(Row.Label))
+                                    .Font(Type("Regular",Points(Chapter ? 17 : 14))).ColorAndOpacity(Ink.Ivory) ] ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                            [ SNew(STextBlock).Font(Type("Regular",Points(12))).ColorAndOpacity(Ink.Mist)
+                                .Text(FText::FromString(Chapter ? FString() : Row.Value)) ]
+                    ] ] ] ];
+    }
+    Index->AddSlot().FillHeight(1)
+        [ SAssignNew(ChapterScroll,SScrollBox) + SScrollBox::Slot()[ Entries ] ];
+    Index->AddSlot().AutoHeight().Padding(8,10,0,5)
+        [ SNew(SBox).MinDesiredHeight(66)
+            [ SAssignNew(Description,STextBlock).Font(Type("Regular",Points(13))).WrapTextAt(390)
+                .Text(FText::FromString(Detail)).ColorAndOpacity(Ink.Mist) ] ];
+    Index->AddSlot().AutoHeight().Padding(8,0)
+        [ SNew(STextBlock).Font(Type("Regular",Points(11))).ColorAndOpacity(Ink.Brass)
+            .Text(FText::FromString(TEXT("↑ ↓   Move       Enter / A   Open       Esc / B   Back"))) ];
+    ChildSlot.Padding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            [ SNew(SBox).WidthOverride(1170).HeightOverride(828.f).VAlign(VAlign_Center)
+                .Padding(FMargin(32,18))
+                [ SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().FillWidth(.43f)
+                        [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Deep).Padding(28)[ Index ] ]
+                    + SHorizontalBox::Slot().FillWidth(.57f)
+                        [ SNew(SBox).MinDesiredHeight(644)[ Folio.ToSharedRef() ] ]
+                ] ] ];
+}
+
+void SWayfinderMenu::ComposeLanding()
+{
+    using namespace Wayfinder;
+    const WayfinderII::FFieldInk Ink(*Session);
+    const bool Start=Session->FrontDoor;
+    const bool Paused=Session->PC->IsPaused();
+    const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const auto* Flat=&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    const auto Version=Generation;
+    Markers.Reset();
+    Highlights.Reset();
+    Names.Reset();
+    Editor.Reset();
+    auto Main=SNew(SVerticalBox);
+    if (Start)
+    {
+        Main->AddSlot().AutoHeight().HAlign(HAlign_Left)
+            [ SNew(WayfinderII::SHeadland,Ink.Brass) ];
+        Main->AddSlot().AutoHeight().Padding(0,8,0,32)
+            [ SNew(STextBlock).Font(Type("Light",38,-8)).LineHeightPercentage(.97f)
+                .Text(FText::FromString(TEXT("The Unwritten\nLands"))).ColorAndOpacity(Ink.Ivory) ];
+    }
+    else
+    {
+        Main->AddSlot().AutoHeight().Padding(12,0,0,15)
+            [ SNew(STextBlock).Font(Type("Light",26)).ColorAndOpacity(Ink.Ivory)
+                .Text(FText::FromString(Paused ? TEXT("Paused") : TEXT("In the field"))) ];
+    }
+    for (int I=0;I<Rows.Num();++I)
+    {
+        auto& Marker=Markers.AddDefaulted_GetRef();
+        auto& Highlight=Highlights.AddDefaulted_GetRef();
+        auto& Name=Names.AddDefaulted_GetRef();
+        const auto& Row=Rows[I];
+        Main->AddSlot().AutoHeight()
+        [ SNew(SBox).HeightOverride(Start ? 45 : 40).Visibility(Row.Execute ? EVisibility::Visible : EVisibility::Collapsed)
+            [ SNew(SButton).ButtonStyle(Flat).IsFocusable(false).HAlign(HAlign_Fill).VAlign(VAlign_Fill).ContentPadding(0)
+                .OnHovered_Lambda([this,I,Version]{ if (Generation==Version) FocusRow(I); })
+                .OnClicked_Lambda([this,I,Version]{ if (Generation==Version) Choose(I); return FReply::Handled(); })
+                [ SAssignNew(Highlight,SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent)
+                    .VAlign(VAlign_Center).Padding(FMargin(12,0,16,0))
+                    [ SNew(SHorizontalBox)
+                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [ SNew(SBox).WidthOverride(23)[ SAssignNew(Marker,STextBlock).Font(Type("Regular",9)).ColorAndOpacity(Ink.Brass) ] ]
+                        +SHorizontalBox::Slot().VAlign(VAlign_Center)
+                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
+                            [ SAssignNew(Name,STextBlock).Font(Type(I==0 ? "Bold" : "Regular",Start ? 17 : 15))
+                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Ink.Ivory) ] ]
+                    ] ] ] ];
+    }
+    Main->AddSlot().AutoHeight().Padding(12,16,4,0)
+        [ SNew(SBox).HeightOverride(82)
+            [ SAssignNew(Description,STextBlock).Font(Type("Regular",12)).WrapTextAt(Start ? 378 : 335)
+                .Text(FText::FromString(Detail)).ColorAndOpacity(Ink.Mist) ] ];
+    Main->AddSlot().AutoHeight().Padding(12,0)
+        [ SNew(STextBlock).Font(Type("Regular",11)).ColorAndOpacity(Ink.Brass)
+            .Text(FText::FromString(TEXT("Enter / A    Select      Esc / B    Back"))) ];
+    TSharedRef<SWidget> Content=Main;
+    if (!Start) Content=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(
+        ReadingOptions().HighContrast ? 1.f : .94f)).Padding(FMargin(14,22))[ Main ];
+    ChildSlot.Padding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+        [ SNew(SOverlay)
+            +SOverlay::Slot()
+                [ SNew(SShading,Ink.Deep,Ink.Scale,false)
+                    .Visibility(Start ? EVisibility::HitTestInvisible : EVisibility::Collapsed) ]
+            +SOverlay::Slot().Padding(26)
+                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Left).VAlign(VAlign_Center)
+                    [ SNew(SBox).WidthOverride(Start ? 470 : 421).MinDesiredHeight((Start ? 850.f : 800.f)/Ink.Scale)
+                        .Padding(FMargin(Start ? 45 : 14,5,5,5)).VAlign(VAlign_Center)[ Content ] ] ]
+        ];
 }
 
 void SWayfinderMenu::ComposeSettings()
