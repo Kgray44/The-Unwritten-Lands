@@ -1,6 +1,6 @@
 #pragma once
 #include "StandMeshes.h"
-#include "Verdant/Biosphere/Pilot.h"
+#include "../Biosphere/Pilot.h"
 
 namespace Verdant::Arbor::Pilot
 {

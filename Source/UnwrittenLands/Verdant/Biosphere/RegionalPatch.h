@@ -1,6 +1,6 @@
 #pragma once
 #include "Succession.h"
-#include "Verdant/Terra/ValleyTiles.h"
+#include "../Terra/ValleyTiles.h"
 
 namespace Verdant::Biosphere::Regional
 {
