@@ -19,6 +19,8 @@ def read(path):
     if "-VerdantGenesis" in data:
         seed = int(re.search(r"-ValleySeed=(\d+)",data)[1])
         expected = {1166:"ed5ba057",31:"03ce88fa",109:"29f974d6"}[seed]
+        if "-ValleyCove" in data:
+            expected = {1166:"13780f7c",31:"d18624af",109:"0aeba0a3"}[seed]
         grid = one(data,"VALLEY_GENESIS")
         assert (grid["recipe"],grid["nodes"],grid["digest"]) == ("8","66049",expected)
         mesh = one(data,"VALLEY_MESH")

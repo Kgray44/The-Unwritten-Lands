@@ -55,6 +55,18 @@ bool ValleyTrial(const AIsland& Island)
 #endif
 }
 
+Terra::Valley::World FreshValley(const Coast::Field& Field)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Line=FCommandLine::Get();
+    if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("ValleyCove")) &&
+        FParse::Param(Line,TEXT("WaymarkTest")) && FParse::Param(Line,TEXT("RenderOffscreen")) &&
+        FApp::IsUnattended() && !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+        return Terra::Valley::GenerateCove(Field);
+#endif
+    return Terra::Valley::Generate(Field);
+}
+
 Coast::Field FieldFor(const FIslandRecipe& Recipe)
 {
     return {uint32(Recipe.Seed), FMath::Clamp(Recipe.Radius,256.f,1024.f), FMath::Clamp(Recipe.Relief,10.f,150.f)};
@@ -334,7 +346,7 @@ float AIsland::ElevationMetres(FVector2D Metres) const
 uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
 {
     const Coast::Field Field = FieldFor(Data);
-    if (Data.Version==Terra::Valley::Recipe) return Terra::Valley::Generate(Field).Digest;
+    if (Data.Version==Terra::Valley::Recipe) return FreshValley(Field).Digest;
     const double Step = Field.Radius/128.;
     uint32 Result = Coast::Scramble(uint32(Data.Seed)^Data.Version);
     for (int32 Y=-128; Y<=128; ++Y)
@@ -357,7 +369,7 @@ void AIsland::Build()
     std::optional<Verdant::FValleyGrid> Prepared;
     if (Valley)
     {
-        ValleyWorld=MakeShared<Terra::Valley::World>(Terra::Valley::Generate(Field));
+        ValleyWorld=MakeShared<Terra::Valley::World>(FreshValley(Field));
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest)
         {

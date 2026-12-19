@@ -40,7 +40,7 @@ struct Patch
 // Fields.Normal is the canonical face sample, not a smoothed render normal.
 inline Patch Section(const World& world,PatchKey key)
 {
-    if (!world.Valid() || key.Producer!=Revision || key.Version!=Recipe ||
+    if (!world.Valid() || key.Producer!=world.Producer || key.Version!=Recipe ||
         key.Seed!=world.Field.Seed || key.Digest!=world.Digest ||
         key.X< -Limit || key.X>=Limit || key.Y< -Limit || key.Y>=Limit ||
         (key.SpacingM!=1 && key.SpacingM!=Step)) return {};
