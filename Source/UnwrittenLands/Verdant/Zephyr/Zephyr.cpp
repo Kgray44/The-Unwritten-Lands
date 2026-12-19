@@ -3,6 +3,7 @@
 #include "Underlight.h"
 #include "../../Horizon.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -85,6 +86,13 @@ struct FLocal
         int32 N=0;
         const DrawList Draw(Drift,Eye,unsigned(Budget));
         Stats.Visible=int32(Draw.Count);
+        Sunbeam Beam;
+        Beam.Strength=0.;
+        if (const auto* Key=Island.Sun.Get(); Key && Key->IsVisible() && Draw.Count)
+        {
+            Beam.Toward=LocalVector(Pose.InverseTransformVectorNoScale(-Key->GetForwardVector()));
+            Beam.Strength=Coast::Ramp(.05,.17,Beam.Toward.Z)*Coast::Ramp(.05,6.,Key->Intensity);
+        }
 #if WITH_EDITOR
         static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit")) &&
                                   FParse::Param(FCommandLine::Get(),TEXT("ZephyrSight"));
@@ -105,7 +113,7 @@ struct FLocal
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
-            const auto Fan=Blade(Particle,Item.Scale);
+            const auto Fan=Blade(Particle,Item.Scale,Beam);
 #if WITH_EDITOR
             if (Measure && Lens.Contains(Fan))
             {

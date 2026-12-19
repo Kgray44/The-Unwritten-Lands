@@ -44,6 +44,7 @@ struct Flake
     double Age{},Life{},PhaseRad{},Angle{},Length{},Tint{},Landed{};
     bool Lifted{};
     double LocalGust=-1.,LocalRain=-1.;
+    double SunAccess{};
     bool ArrivedByWater{};
     V Anchor{};
     double Shelter{};
@@ -224,12 +225,19 @@ inline void Move(Flake& f,Breeze air,double dt)
             const bool grit=f.Type==Kind::Grit;
             const bool tuft=f.Type==Kind::Tuft;
             const double drive=push*(1.-.72*f.Shelter);
-            const double loft=tuft ? std::min(1.,drive*.46)*(.67+.59*air.Gust)*std::exp(-f.Age*.82) : 0.;
+            const double loft=tuft ? std::min(1.,drive*.46)*(.78+.74*air.Gust)*std::exp(-f.Age*.86) : 0.;
             if ((grit || f.Type==Kind::Dust) && (air.Rain>.005 || air.Wet>.08)) {f={};return;}
             if (!grit && air.Rain>.11) f.Life=std::min(f.Life,f.Age+.65);
-            const double lift=grit ? -.23 : -.095+.038*drive*air.Gust*std::sin(a*.63)+loft;
-            const V target=air.Wind*((grit ? .23 : tuft ? .24 : .38)*(.65+air.Gust)*(1.-.72*f.Shelter))+V{0.,0.,lift};
-            f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*5.));
+            // Sway across a moving gust. Wind speed scales both horizontal
+            // components, so the same plume can settle in a lull.
+            const double phase=f.PhaseRad+f.Age*(tuft ? 3.6 : 2.1+f.Tint);
+            const double pulse=grit ? 0. : std::min(1.,drive*.32)*(.4+.6*air.Gust);
+            const double lift=grit ? -.23 : loft-(tuft ? .14 : .064)+pulse*.19*std::sin(phase);
+            const double carry=grit ? .23 : tuft ? .21 : f.Type==Kind::Dust ? .15 : .24;
+            const double cross=grit ? 0. : (.028+.049*air.Gust)*std::cos(phase*.79+f.PhaseRad);
+            const V side{-air.Wind.Y,air.Wind.X,0.};
+            const V target=(air.Wind*(carry*(.65+air.Gust))+side*cross)*(1.-.72*f.Shelter)+V{0.,0.,lift};
+            f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*(tuft ? 3.8 : 5.)));
         }
         if (f.Type!=Kind::Bee) f.Angle+=dt*(1.+f.Tint*3.);
     }

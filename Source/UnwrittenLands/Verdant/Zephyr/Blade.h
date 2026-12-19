@@ -85,7 +85,20 @@ struct Framing
     }
 };
 
-inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
+// Island-local direction toward the existing sun. The native material
+// still supplies actual surface lighting and shadowing. No emissive tint.
+struct Sunbeam
+{
+    V Toward{0.,0.,1.};
+    double Strength{.6};
+
+    double Scatter(const Flake& f) const
+    {
+        return std::clamp(Strength*f.SunAccess,0.,1.);
+    }
+};
+
+inline std::array<Vertex,Stride> Blade(const Flake& f,double scale,Sunbeam beam={})
 {
     constexpr V Maple[Rim]={
         {.55,0.},{.24,.105},{.31,.28},{.08,.224},{.14,.48},{-.09,.38},{-.14,.18},{-.29,.26},
@@ -120,6 +133,35 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
         }
         return bead;
     }
+    if (f.Type==Kind::Pollen || f.Type==Kind::Dust)
+    {
+        // A plump irregular pollen cluster or a narrow curling flake of
+        // plant fibre. Opposing folds keep a profile as it rolls edge-on.
+        const bool dry=f.Type==Kind::Dust;
+        const double phase=f.PhaseRad+f.Age*(dry ? 3.7 : 2.6);
+        const double tilt=.71*std::sin(phase);
+        const V across{-std::sin(f.Angle),std::cos(f.Angle),0.};
+        const V along{across.Y*std::cos(tilt),-across.X*std::cos(tilt),std::sin(tilt)};
+        const V up=along.Cross(across);
+        const double caught=beam.Scatter(f);
+        const double incidence=std::abs(up.X*beam.Toward.X+up.Y*beam.Toward.Y+up.Z*beam.Toward.Z);
+        const double lit=caught*(.37+.63*incidence);
+        const V colour=dry ? V{.42,.33,.21}+V{.54,.56,.54}*lit :
+                             V{.61,.32,.055}+V{.38,.47,.28}*lit;
+        const double size=f.Length*scale;
+        std::array<Vertex,Stride> fleck;
+        fleck[0]={f.P+up*(size*.16),up,colour};
+        for (int i=0;i<Rim;++i)
+        {
+            const double t=Tau*i/Rim;
+            const double u=std::cos(t),v=std::sin(t);
+            const double r=(i%2 ? .39 : .5)*(1.+.08*std::sin(t*3.+f.PhaseRad));
+            const V side=along*u+across*(v*(dry ? .53 : .94));
+            const double fold=dry ? .17*u*v-.06 : -.12+.065*std::cos(3.*t);
+            fleck[i+1]={f.P+(side*r+up*fold)*size,(side+up*.54).Unit(),colour*(.72+.22*u)};
+        }
+        return fleck;
+    }
     if (f.Type==Kind::Tuft)
     {
         // A hanging achene with alternating plumes curving up to a light rim.
@@ -127,6 +169,7 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
         const V stem=V{-.19*f.Velocity.X+sway,-.19*f.Velocity.Y,1.}.Unit();
         const V a=stem.Cross({1.,0.,0.}).Unit(),b=stem.Cross(a);
         const double length=f.Length*scale;
+        const double caught=beam.Scatter(f);
         std::array<Vertex,Stride> plume;
         plume[0]={f.P-stem*(.48*length),stem,{.29,.17,.063}};
         for (int i=0;i<Rim;++i)
@@ -135,7 +178,9 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
             const V ray=a*std::cos(theta)+b*std::sin(theta);
             const double spread=i%2 ? .065 : .40+.05*std::sin(3.*theta);
             const V offset=ray*spread+stem*(i%2 ? .02 : .38+.09*std::cos(2.*theta));
-            plume[i+1]={f.P+offset*length,(stem+ray*.5).Unit(),V{.93,.88,.72}*(i%2 ? .57 : .95)};
+            const double rim=.5+.5*(beam.Toward.X*ray.X+beam.Toward.Y*ray.Y+beam.Toward.Z*ray.Z);
+            const V silk=V{.64,.55,.39}+V{.36,.43,.53}*(caught*(.54+.46*rim));
+            plume[i+1]={f.P+offset*length,(stem+ray*.5).Unit(),silk*(i%2 ? .56 : 1.)};
         }
         return plume;
     }

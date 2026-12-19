@@ -135,9 +135,25 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     f.Shelter=patch.Shelter;
     f.LocalRain=air.Rain;
     f.LocalGust=air.Gust;
-    f.Length=f.Type==Kind::Tuft ? .019+.009*f.Tint : f.Type==Kind::Gnat ? .006+.002*f.Tint : .0035;
+    // Pollen and dust stand for small clusters of grains and dry fibres.
+    // Keep them below seed scale, and leave open space between releases.
+    const bool fine=f.Type==Kind::Dust || f.Type==Kind::Pollen;
+    if (fine || f.Type==Kind::Tuft)
+    {
+        unsigned live=0;
+        for (const auto& other:pool.Slots)
+        {
+            if (!other.Active() || (other.Type!=Kind::Dust && other.Type!=Kind::Pollen && other.Type!=Kind::Tuft)) continue;
+            V d=other.Anchor-point;
+            d.Z=0.;
+            if (++live>=4 || d.Squared()<.16) return {};
+        }
+        f.SunAccess=std::clamp(patch.Sun,0.,1.);
+    }
+    f.Length=f.Type==Kind::Tuft ? .021+.008*f.Tint : f.Type==Kind::Gnat ? .006+.002*f.Tint :
+             f.Type==Kind::Pollen ? .004+.002*f.Tint : f.Type==Kind::Dust ? .003+.002*f.Tint : .0035;
     const double height=f.Type==Kind::Grit ? .11 : f.Type==Kind::Gnat ? .89+.86*Draw(key,21) :
-                        f.Type==Kind::Tuft ? .44+.59*patch.GrassHeight : .45+1.1*Draw(key,21);
+                        f.Type==Kind::Tuft ? .44+.59*patch.GrassHeight : .72+1.04*Draw(key,21);
     f.P=f.Anchor={x,y,hit->Height+height};
     if (f.Type==Kind::Tuft)
         f.Velocity.Z=.24*std::min(1.,air.Wind.Squared())*(1.+air.Gust);
