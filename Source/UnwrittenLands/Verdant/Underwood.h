@@ -106,6 +106,7 @@ struct FLayer
     TSharedPtr<FWoodlandBank> River;
     TUniquePtr<W::DryShade> Drifts;
     FSection Shade;
+    int ShadeTicks=0;
 #endif
     bool BrushReady=false;
     TArray<FTransform> Poses[Slots];
@@ -438,8 +439,8 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (First==BankEnd)
             {
-                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRIFTS proposed=%d added=%d ids=%016llx bytes=%llu"),
-                    Part.Checked,Part.Count,Part.Ids,uint64(Drifts->Bytes()));
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRIFTS proposed=%d added=%d ids=%016llx bytes=%llu ticks=%d"),
+                    Part.Checked,Part.Count,Part.Ids,uint64(Drifts->Bytes()),ShadeTicks);
                 return;
             }
 #endif
@@ -593,7 +594,9 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Drifts)
         {
-            const auto Step=GrowShade(S,Trees,Terrain,Original,Left);
+            // Include planning, fitting, registration and tree/PSO waits in
+            // this deadline. A late optional layer must not hold the forest.
+            const auto Step=++ShadeTicks<=48 ? GrowShade(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
             Drifts.Reset();
