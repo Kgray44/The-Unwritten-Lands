@@ -1,6 +1,6 @@
 # Verdant V3 · Windward understory
 
-**READY FOR CORE REVIEW · execution PARKED at the native comparison.** Branch `codex/verdant-biosphere` from `38d60c69`. B1/B2 source `189b5041` admitted on local Core at `ac298d3b`. Private editor call in `42f65ecc`, inspected through `134db29f`. B3/B4 adapters and joint tests in `1a9bc5a8`. Follow-up `9d287c59` fixes stale inputs and the upstream comparison. `48c3c8c1` screens Arbor A2 offline. All changes confined to the Biosphere leaves under Source/UnwrittenLands, Tests and docs/returns. No map, .uproject, asset, existing recipe, save, spawn or package writes.
+**READY FOR CORE REVIEW · execution PARKED at the native comparison.** Branch `codex/verdant-biosphere` from `38d60c69`. B1/B2 source `189b5041` admitted on local Core at `ac298d3b`. Private editor call in `42f65ecc`, inspected through `134db29f`. B3/B4 adapters and joint tests in `1a9bc5a8`. Follow-up `9d287c59` fixes stale inputs and the upstream comparison. `48c3c8c1` screens Arbor A2 offline. Core integrated the beach layout repair `3141a9e0` as `56cc9568`. Core `6a78fd3e` also reads `bValleyPlants` (default false) for a matching standalone reference island. The private preview still lacks a persistent removal reader. Keep these tests disposable. All changes confined to the Biosphere leaves under Source/UnwrittenLands, Tests and docs/returns. No map, .uproject, asset, existing recipe, save, spawn or package writes.
 
 ## WHAT YOU WILL NOTICE IN THE GAME
 
@@ -38,6 +38,25 @@ The table records the original survey at `189b5041`. First visit has one sample 
 **FAIL · A2 direct substitution.** No stock sapling changed. Arbor `dd30dcf5` Whip is the only decorative sugar maple form. Of 28 accepted saplings in the 1166 manifest, none met its artistic drainage minimum .42 (highest proxy .382). Substituting its 88 cm rest disk individually would conflict with a recorded neighbour's spacing at 15 sites. This is a conservative spacing test, not a mesh collision claim. Whip source height is 211.3 / 210.2 cm near / far with 17,253 / 717 triangles versus stock 106.2 cm and 77 triangles. Keep the existing library. A future maple requires its own approved site and clearance evaluation before competition. Crown, Elder and Windfall require authority.
 
 Reproduce with one admitted source tree on the named dependency revisions. Use the Windows storage guard and a bounded temporary output directory. Compile each Tests/Verdant/Biosphere CPP individually with `cl /std:c++20 /EHsc /W4 /O2 /fp:precise /I Source\UnwrittenLands`. Run Survey with argument `manifest` and capture stdout in survey.txt. Run Reentry and TerraPair. With the updated manifest, run `python -B Tests/Verdant/Biosphere/MapleFit.py survey.txt Tools/Verdant/Arbor` against the A2 revision. Assets.py takes survey.txt, Contacts.exe, Tools/Verdant/Arbor, Tools/Verdant/Aesthetica and output.html in order. It feeds Contacts the source root probes. The resulting data plot shows positions and measured mesh extents only.
+
+### Shore groups and forest floor
+
+**PASS · retained masks.** The previous slot check refused all 31-group stands. The repair applies independently to Core `75fd144e`. Retained.cpp passed both 25 and 31 slots, including empty optional groups, 1,536 selections from Mosaic::Form, the 8,192 group and 2,048 local limits and invalid inputs. Wrack and Scarp remain 23 and 24. Beach groups 25–30 preserve survey scale on Z. The shared shale slot conservatively uses the greater of X and Z. Array and transform carriers in this test stand in for Unreal.
+
+**FAIL · blanket A2 floor replacement.** Run `python -B Tests/Verdant/Biosphere/FloorFit.py survey.txt <arbor-checkout>` with NumPy, Survey manifest from this revision and Arbor `dea42fe2`. The test reads the eight ForestFloor.h profiles and projects vertices from all four source levels using each existing seat, bearing, width and height. A cross-product basis independently checked the fitted axes. Test the authored local padding box on flexible vertices only. This is an upper bound on XY reach, not measured wind, penetration or occlusion.
+
+| Form | Stock poses | Over spacing at rest | Over with padding | Within spacing and proxy preferences |
+|---|---:|---:|---:|---:|
+| Christmas | 37 | 0 | 11 | 0 |
+| Cushion | 34 | 0 | 0 | 6 |
+| Dog | 34 | 0 | 0 | 3 |
+| Orange | 8 | 0 | 0 | 4 |
+| Lowbush | 78 | 0 | 0 | 0 |
+| WakeRobin | 66 | 0 | 0 | 8 |
+| Rye | 156 | 43 | 154 | 1 |
+| Plume | 78 | 29 | 51 | 12 |
+
+All 491 form/pose checks fit the projected root pad. Cushion and Dog share the same 34 Moss sites. No measured moisture or authenticated support is available in this fixture. No substitutions authorized. Keep FProfile beside its FAsset and validate the exact support, site moisture, terrain contact, scale, tilt, fallback and all-tier clearance before admission. Orange requires exposed deciduous wood, Dog mossy soil. Neither follows from a generic dry hit. Keep stock where evidence is missing or a candidate exceeds the existing footprint. The added proxy rows leave all three placement digests unchanged.
 
 ## Admission and resumption
 
