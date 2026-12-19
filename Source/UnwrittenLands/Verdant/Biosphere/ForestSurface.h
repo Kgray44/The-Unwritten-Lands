@@ -22,7 +22,8 @@ struct Surface
     const Rights& Claims;
     bool Current(const Ticket& k) const
     {
-        return k.Valid() && k.Seed==Chart.Seed && k.Layout==Chart.Signature() &&
+        return k.Valid() && Land.Valid() && k.Layout==Land.ChartSignature() &&
+            k.Seed==Chart.Seed && k.Layout==Chart.Signature() &&
             k.Seed==Land.Seed() && k.Terrain==Land.Digest() &&
             std::abs(Chart.Start.X)<=1024. && std::abs(Chart.Start.Y)<=1024. && Claims.Current(k);
     }
@@ -42,8 +43,8 @@ struct Surface
         if (!c) return {};
         const auto air=D::Normals(s);
         const auto h=D::Pressure(*c);
-        return Site{g->ElevationM,g->Grade,g->CoastM,g->BankM,g->Soil,g->Bedrock,
-            h.Moisture,g->Exposure,g->Solar,g->Drainage,c->Salt,air.TemperatureC,air.TreelineM,
+        return Site{g->ElevationM,g->Grade,g->CoastM,g->BankM,Detail::Unit(g->Soil),Detail::Unit(g->Bedrock),
+            h.Moisture,Detail::Unit(g->Exposure),g->Solar,Detail::Unit(g->Drainage),c->Salt,air.TemperatureC,air.TreelineM,
             h.Enclosure,h.Open,h.Pioneer,h.Lee,h.Evergreen,h.Mature,h.Fallen,h.Density};
     }
     std::optional<Disk> Footprint(double x,double y,double r) const

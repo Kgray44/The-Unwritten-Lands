@@ -13,13 +13,10 @@ static_assert((Samples-1)*2*Extent+1==TextureSide);
 
 namespace Detail
 {
-template<class Ground,class Reader>
-std::optional<Woodland::Floor> Read(const Ticket& k,const Ground& land,double x,double y,const Reader& read)
+template<class SiteType,class Reader>
+std::optional<Woodland::Floor> Read(const Ticket& k,const SiteType& p,double x,double y,const Reader& read)
 {
     using Coast::Ramp;
-    const auto site=land.Sample(x,y);
-    if (!site) return {};
-    const auto& p=*site;
     if (!std::isfinite(p.ElevationM+p.Grade+p.Exposure+p.Solar+p.Moisture+p.Bedrock+
         p.Soil+p.TalusM+p.BankM+p.CurvaturePerM+p.NormalX+p.NormalY+p.Drainage+p.CoastM)) return {};
     Woodland::Floor f;
@@ -80,7 +77,9 @@ std::optional<Woodland::Floor> FloorAt(const Ticket& key,const Source& src,
                                       double x,double y,const Reader& read)
 {
     if (!src.Current(key) || !(std::abs(x)<=1024. && std::abs(y)<=1024.)) return {};
-    const auto f=Detail::Read(key,src.Land,x,y,read);
+    const auto p=src.Land.Sample(x,y);
+    if (!p) return {};
+    const auto f=Detail::Read(key,*p,x,y,read);
     if (!src.Current(key)) return {};
     return f;
 }
@@ -107,18 +106,30 @@ public:
     template<class Source,class Reader>
     bool Step(const Ticket& k,const Source& src,const Reader& read,unsigned budget)
     {
+        return Advance(k,src,read,budget,[](const auto&,const Woodland::Floor& f)
+            {return std::optional<Pixel>(Woodland::Channels(f));});
+    }
+protected:
+    template<class Source,class Reader,class Presentation>
+    bool Advance(const Ticket& k,const Source& src,const Reader& read,unsigned budget,Presentation map)
+    {
         if (Failed || !Started || !(k==Key) || !src.Current(k)) return Stop();
         while (budget && Done<Data.size())
         {
             --budget;
             const double x=TileM*X+2.*(Done%Samples),y=TileM*Y+2.*(Done/Samples);
-            const auto f=Detail::Read(k,src.Land,x,y,read);
+            const auto p=src.Land.Sample(x,y);
+            if (!p) return Stop();
+            const auto f=Detail::Read(k,*p,x,y,read);
             if (!f) return Stop();
-            Data[Done++]=Woodland::Channels(*f);
+            const auto adjusted=map(*p,*f);
+            if (!adjusted) return Stop();
+            Data[Done++]=*adjusted;
         }
         if (!src.Current(k)) return Stop();
         return true;
     }
+public:
     std::optional<std::span<const Pixel>> Resolve(const Ticket& k) const
     {
         if (!Ready() || !(k==Key)) return {};

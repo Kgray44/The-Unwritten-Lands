@@ -1,0 +1,70 @@
+// Offline terrain opportunity only. NO admission, water certification,
+// physical permission or substitute claim provider for the live world.
+#include "ForestSurvey.h"
+#include "Verdant/Terra/ProvinceGround.h"
+#include <charconv>
+#include <string_view>
+
+namespace S=ForestSurvey;
+namespace F=Verdant::Biosphere::ForestTiles;
+using Ground=Terra::Province::Ground;
+struct Potential
+{
+    F::Ticket Key;
+    const Ground& Land;
+    bool Current(const F::Ticket& k) const {return k==Key;}
+    std::optional<bool> Clear(const F::Ticket& k,const F::Query& q) const
+    {
+        if (!Current(k)) return {};
+        // Terrain design margins only. No live flow, rock, host or lane grant.
+        const auto& p=q.Candidate.Tree;
+        const auto d=Land.Footprint(p.X,p.Y,q.HighWaterRadiusM);
+        if (!d) return {};
+        return d->MinBankM>0. && d->MinCoastM>0.;
+    }
+};
+
+static S::Totals Study(unsigned seed)
+{
+    const auto chart=Verdant::Province::Make(seed);
+    const auto land=Ground::Build(seed,chart);
+    assert(land.Valid() && land.ChartSignature()==chart.Signature());
+    const F::Ticket key{seed,chart.Signature(),land.Digest(),0xdead0001,0xdead0002,0xdead0003};
+    const Potential probe{key,land};
+    const F::Surface surface{chart,land,probe};
+    auto atlas=std::make_unique<S::Atlas>();
+    const auto t=S::Inspect(key,surface,*atlas);
+    std::printf("POTENTIAL ONLY seed=%u layout=%016llx terrain=%016llx signature=%016llx trees=%u bodies=%u "
+        "max_tile=%u steep=%u banks=%u side_neg=%u side_pos=%u root_tests=%u blocked=%u lost=%u "
+        "gap=%u canopy=%u/%u hills=%u/%u cliffs=%u/%u bank_cover=%u/%u survey_ms=%.3f peak_tile_ms=%.3f\n",
+        seed,key.Layout,key.Terrain,t.Signature,t.Trees,t.Bodies,t.Widest,t.Escarpment,t.NearBank,t.Left,t.Right,
+        t.Suitable,t.Masked,t.Competition,t.Cohort,t.Shade,t.Dry,t.HillCover,t.EligibleHills,t.OpenCover,t.Open,
+        t.BankCover,t.Bank,t.ElapsedMs,t.PeakMs);
+    std::printf("uniform tiers %llu %llu %llu %llu\n",
+        t.Triangles[0],t.Triangles[1],t.Triangles[2],t.Triangles[3]);
+    for (unsigned code:{101u,102u,103u,201u,202u,203u,301u,302u})
+        std::printf("form=%u count=%llu\n",code,t.Forms[code]);
+    // Fail and report absent forms. Never plant an exception after the fact.
+    return t;
+}
+
+int main(int argc,char** argv)
+{
+    if (argc<2 || argc>5) return 2;
+    bool complete=true;
+    std::array<std::uint64_t,4> signatures{};
+    for (int i=1;i<argc;++i)
+    {
+        const std::string_view arg(argv[i]);
+        unsigned seed=0;
+        const auto last=arg.data()+arg.size();
+        const auto res=std::from_chars(arg.data(),last,seed);
+        if (res.ptr!=last || res.ec!=std::errc{}) return 2;
+        const auto t=Study(seed);
+        for (int j=1;j<i;++j) if (t.Signature==signatures[j-1]) complete=false;
+        signatures[i-1]=t.Signature;
+        for (unsigned code:{101u,102u,103u,201u,202u,203u,301u,302u})
+            if (!t.Forms[code]) complete=false;
+    }
+    return complete ? 0 : 1;
+}
