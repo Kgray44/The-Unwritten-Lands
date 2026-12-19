@@ -80,7 +80,7 @@ class CorriesFloor final:public Contacts
     }
 
     template<class Check>
-    bool Visit(double x,double y,double r,const Check& check) const
+    bool Visit(double x,double y,double r,const Check& accept) const
     {
         using namespace Stock::Cover;
         if (!(r>0. && r<=4. && std::abs(x)+r<480. && std::abs(y)+r<480.)) return false;
@@ -92,7 +92,7 @@ class CorriesFloor final:public Contacts
         {
             const int cell=(Width-1)*j+i;
             for(int k=index[cell];k<index[cell+1];k+=3)
-                if (!check(p[f[k]],p[f[k+1]],p[f[k+2]])) return false;
+                if (!accept(p[f[k]],p[f[k+1]],p[f[k+2]])) return false;
         }
         return true;
     }
@@ -102,12 +102,17 @@ public:
         :Data(std::move(built)),Live(live),Selected(selected){}
     bool Valid() const
     {
-        return Live.Base.Seed==232 && Live.Base.Producer==Corries::Producer &&
-            Live.Base.Digest==Corries::Signature && Data.Current(Live,Selected);
+        const bool north=Live.Base.Seed==232 && Live.Base.Producer==Corries::Producer &&
+            Live.Base.Digest==Corries::Signature;
+        const bool tors=Live.Base.Version==TorRevision && Live.Base.Seed==204 &&
+            Live.Base.Producer==Tors::Producer && Live.Base.Digest==Tors::Signature;
+        return (north || tors) && Data.Current(Live,Selected);
     }
 
     // For immutable dry ground only. Leave BedAt, coastal swash and all
     // original cells on their current authority. X,Y in cm here only.
+    size_t Bytes() const {return Data.Floor.Bytes();}
+    const Counts& Stats() const {return Data.Floor.Stats();}
     auto SampleCm(double x,double y) const {return Data.Floor.SampleCm(Selected,x,y);}
     bool Adjust(double x,double y,Site& site) const override
     {
@@ -220,7 +225,9 @@ struct CorriesJob
 
     std::optional<Uplands::Survey> Capture(const World& w,const Coast::Rill& course,const Coast::Discharge& q)
     {
-        if (Ready || Proof || !Boxes || w.Producer!=Corries::Producer || Input.Base.Seed!=232 ||
+        const bool north=w.Producer==Corries::Producer && Input.Base.Seed==232;
+        const bool tors=Input.Base.Version==TorRevision && Tors::Matches(w.Field,Recipe,w.Producer,w.Digest);
+        if (Ready || Proof || !Boxes || (!north && !tors) ||
             Selected.Layout==0 || Boxes->size()!=size_t(Input.External)) return {};
         auto check=Selected;
         check.Layout=0;

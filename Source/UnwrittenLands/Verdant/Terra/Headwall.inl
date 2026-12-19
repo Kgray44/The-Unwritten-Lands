@@ -46,8 +46,71 @@ inline int Profile(const World& w,const Cove::Point& p,double z)
     return int(std::round(1000.*std::clamp(offset,-1.8,1.65)));
 }
 
+// Measure the steepest descent from a talus seat over this triangle.
+// The gradient lies inside the sector or the maximum is on an edge.
+// Older bare facets may be steeper. Never steepen an existing unstable
+// sector, and do not push a stable deposit past its repose tangent.
+inline double DrainAngle(const Cove::Point& a,const Cove::Point& b,const Cove::Point& c,
+                         double base,double u,double v)
+{
+    const double bx=b.X-a.X,by=b.Y-a.Y,cx=c.X-a.X,cy=c.Y-a.Y;
+    const double det=bx*cy-by*cx;
+    const double x=((base-u)*cy-(base-v)*by)/det;
+    const double y=((base-v)*bx-(base-u)*cx)/det;
+    if ((x*cy-y*cx)*det>=0. && (bx*y-by*x)*det>=0.) return .01*std::hypot(x,y);
+    return .01*std::max({0.,(base-u)/std::hypot(bx,by),(base-v)/std::hypot(cx,cy)});
+}
+
+inline bool Talus(const World& w,const Cove::Point& a,const Cove::Point& b,const Cove::Point& c,
+                  const Cut& x,const Cut& y,const Cut& z)
+{
+    if (a.Index>=Count || w.Nodes[a.Index].TalusM<=0.f) return true;
+    const double limit=std::max(.62,DrainAngle(a,b,c,x.Base,y.Base,z.Base));
+    return DrainAngle(a,b,c,x.Z(),y.Z(),z.Z())<=limit+1.e-9;
+}
+
+// Sample the four surrounding profiles with shared cardinal slopes.
+// This removes the preferred direction of the coarse triangle diagonal.
+// Blend an abraded shoulder into a shorter lee fracture where the joint
+// crosses soft layers. The final limiter still owns drainage and grade.
+inline int Shear(const World& w,const Cove::Point& p,double z,int previous)
+{
+    using Coast::Ramp;
+    const auto b=Weights(p.X,p.Y);
+    const auto field=[&](auto member){return b.Mix(w.Nodes[b.A].*member,w.Nodes[b.B].*member,w.Nodes[b.C].*member);};
+    const double bare=Ramp(.23,.74,field(&Node::Bedrock))*(1.-Ramp(.06,.39,field(&Node::TalusM)));
+    const double cover=bare*Ramp(7.,15.,z)*Ramp(19.,32.,field(&Node::ChannelM));
+    if (cover<=0.) return 0;
+    const double x=p.X,y=p.Y;
+    const int i=(p.X+Half)/Step,j=(p.Y+Half)/Step;
+    const double u=(x-X(Index(i,j)))/Step,v=(y-Y(Index(i,j)))/Step;
+    const auto cubic=[](double a,double c,double d,double e,double t)
+    {
+        return c+.5*t*(d-a+t*(2.*a-5.*c+4.*d-e+t*(3.*(c-d)+e-a)));
+    };
+    const auto along=[&](int dy)
+    {
+        const int k=Index(i,j+dy);
+        return .01*cubic(w.HeightCm(k-1),w.HeightCm(k),w.HeightCm(k+1),w.HeightCm(k+2),u);
+    };
+    const double rounded=cubic(along(-1),along(0),along(1),along(2),v);
+    const double fold=w.Field.Noise(x+.32*y,y,31.,18350);
+    const double joint=x+.32*y-.17*rounded+3.6*fold;
+    const double plane=rounded-.118*y+.09*x+1.4*fold;
+    const double cut=std::abs(w.Field.Noise(joint,.38*plane,12.,18351));
+    const double rib=w.Field.Noise(joint,.43*plane,6.2,18354);
+    const double hard=field(&Node::Hardness);
+    const double band=plane/6.6+.19*w.Field.Noise(joint,plane,9.,18355);
+    const double f=band-std::floor(band);
+    const double bed=Ramp(.055,.30,f)-f;
+    const double rock=.45+.68*hard;
+    const double block=rock*(.78*rib+1.45*bed-.73*(1.-Ramp(.01,.27,cut)));
+    const double target=.94*(rounded-z)+block;
+    return int(std::round(cover*(1000.*target-previous)));
+}
+
 inline bool Carve(const World& w,int west,int south,const Mask& mask,Cove::Change& change,
-                  double walk,Counts& cost)
+                  double walk,Counts& cost,bool tors)
 {
     // The 4 m control is unchanged. If an interior anchor moves, the
     // final mesh references one new point there. The original remains
@@ -62,11 +125,11 @@ inline bool Carve(const World& w,int west,int south,const Mask& mask,Cove::Chang
         const auto b=Weights(p.X,p.Y);
         const double z=b.Mix(w.HeightCm(b.A),w.HeightCm(b.B),w.HeightCm(b.C));
         const int prev=int(std::round(10.*(p.Zcm-z)));
-        int mm=Profile(w,p,z*.01);
+        int mm=tors?Shear(w,p,z*.01,prev):Profile(w,p,z*.01);
         if (p.Index<change.Id.Vertices)
         {
             const int i=(p.X-west)/Step,j=(p.Y-south)/Step;
-            if (z<1800. || w.Nodes[p.Index].Bedrock<.45f || !Interior(mask,i,j)) mm=0;
+            if ((tors && w.Nodes[p.Index].TalusM>0.f) || z<1800. || w.Nodes[p.Index].Bedrock<.45f || !Interior(mask,i,j)) mm=0;
             if (mm) anchor[i+j*side]=int(cuts.size())+1;
         }
         mm=std::clamp(mm,-1800-prev,1800-prev);
@@ -86,13 +149,19 @@ inline bool Carve(const World& w,int west,int south,const Mask& mask,Cove::Chang
     // Use the same routed diagonals as Valley::Connect. The two-cell
     // margin includes every receiver which can see a changed anchor.
     Erosion::Grid coarse(side*side);
+    // Apply a common cutback once per iteration. The order and number
+    // of incident triangles must not independently erode the same lip.
+    std::vector<unsigned char> shrink(tors?cuts.size():0);
     bool stable=false;
-    for(int pass=0;pass<14 && !stable;++pass)
+    for(int pass=0;pass<(tors?24:14) && !stable;++pass)
     {
         stable=true;
         const auto reduce=[&](Cut& a)
         {
-            if (a.Mm) {a.Mm/=2;stable=false;}
+            if (!a.Mm) return;
+            if (tors && pass<10) shrink[&a-cuts.data()]=1;
+            else a.Mm/=2;
+            stable=false;
         };
         for (int j=0;j<side;++j)
         for (int i=0;i<side;++i)
@@ -133,9 +202,13 @@ inline bool Carve(const World& w,int west,int south,const Mask& mask,Cove::Chang
             const double ty=inv*((q.Z()-p.Z())*x-(r.Z()-p.Z())*u);
             const double old=std::hypot(gx,gy),grade=std::hypot(tx,ty);
             if ((old<=walk)==(grade<=walk) && std::abs(grade-walk)>.0001 &&
-                std::hypot(tx-gx,ty-gy)<=(old<=walk?.13:1.48) && gx*tx+gy*ty>0.) continue;
+                std::hypot(tx-gx,ty-gy)<=(old<=walk?.13:1.48) && gx*tx+gy*ty>0. &&
+                (!tors || (Talus(w,a,b,c,p,q,r) && Talus(w,b,c,a,q,r,p) && Talus(w,c,a,b,r,p,q)))) continue;
             reduce(p);reduce(q);reduce(r);
         }
+        if (tors && pass<10)
+            for (size_t i=0;i<cuts.size();++i)
+                if (shrink[i]) {cuts[i].Mm/=2;shrink[i]=0;}
     }
     if (!stable) return false;
     int added=0;

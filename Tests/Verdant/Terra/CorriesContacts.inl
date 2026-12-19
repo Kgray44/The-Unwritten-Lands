@@ -18,7 +18,7 @@ struct Array:std::vector<Item>
 };
 using Floor=T::CorriesFloor<Vec>;
 
-static void Streams(const Mesh& m,const Floor& ready,bool high)
+static void Streams(const Mesh& m,const Floor& ready,bool high,bool tors)
 {
     Array<Vec> bed(m.P.begin(),m.P.end()),normals(m.P.size()),tangents(m.P.size());
     Array<int> faces(m.Faces.begin(),m.Faces.end());
@@ -29,7 +29,7 @@ static void Streams(const Mesh& m,const Floor& ready,bool high)
     }
     auto append=[&]{return ready.Append(bed,faces,normals,uv,bank,geo,deposit,color,tangents,
         [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);});};
-    const auto near=ready.SampleCm(14.,23.);
+    const auto near=tors?ready.SampleCm(8414.,2023.):ready.SampleCm(14.,23.);
     assert(near && near->Refined);
     for (int k:{0,near->SourceSlot,faces.Num()-3})
     {
@@ -110,7 +110,7 @@ static void Materials(const V::World& w,const Mesh& m,const Floor& ready)
         assert(n.Z>0. && u.X>0. && std::abs(n.X*u.X+n.Y*u.Y+n.Z*u.Z)<1.e-8);
         ++count;
     }
-    assert(count==9908);
+    assert(count==ready.Stats().Added);
     std::printf("verified inherited UVs and frames %d\n",count);
 }
 
@@ -121,7 +121,7 @@ struct Axis
     Axis operator+(Axis v) const {return {X+v.X,Y+v.Y,Z+v.Z};}
     Vec Value() const {return {X,Y,Z};}
 };
-static void Seats(const Floor& ready)
+static void Seats(const Floor& ready,bool tors)
 {
     int count=0,different=0;
     double peak=0.;
@@ -129,7 +129,8 @@ static void Seats(const Floor& ready)
     for(int j=0;j<72;++j)
     for(int i=0;i<144;++i)
     {
-        const double x=71.*i+17.,y=67.*j-930.,angle=Coast::Unit(232,i,j,4321)*6.28;
+        const double x=71.*i+17.+(tors?4800.:0.),y=67.*j-930.;
+        const double angle=Coast::Unit(tors?204:232,i,j,4321)*6.28;
         const auto hit=*ready.SampleCm(x,y);
         if (!hit.Refined) continue;
         const Axis base{x,y,hit.HeightCm};
@@ -144,7 +145,7 @@ static void Seats(const Floor& ready)
         assert(*ready.Seat(seated,u.Value(),v.Value())<1.e-6);
         ++count;
     }
-    assert(count>2000 && different>0);
+    assert(count>(tors?500:2000) && different>0);
     std::printf("root hulls=%d missed by 1 m lattice=%d peak=%.5f cm\n",count,different,peak);
 }
 
@@ -198,7 +199,8 @@ static void Passage(const V::World& land,const Floor& floor,const std::vector<St
     // Regression witness. The same lateral offset applied too early
     // would hit a trunk. Do not silently promote a whole walking strip.
     const double early=clearance(0.,3.5,47.718,0.);
-    assert(early<0. && fine>0);
+    if (land.Producer==V::Tors::Producer) assert(fine==0);
+    else assert(early<0. && fine>0);
     std::printf("swept gaps m %.4f %.4f %.4f %.4f %.4f early=%.4f slots=%d/%d maxGrade=%.5f\n",
         origin,starts,forward,across,resume,early,fine,probes,grade);
 }
@@ -244,7 +246,7 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
         std::uint64_t signature=14695981039346656037ull;
         B::Canopy canopy;
         std::vector<StockFixture::Rock> occupied(masks.begin()+fit.Mouth+1,masks.end());
-        assert(occupied.size()==1537+1453);
+        assert(occupied.size()==(land.Producer==V::Tors::Producer?1883+956:1537+1453));
         int bodies=0,onNew=0;
         for(int j=-F::Limit;j<F::Limit;++j)
         for(int i=-F::Limit;i<F::Limit;++i)
@@ -274,7 +276,16 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
         assert(canopy.Freeze(land) && canopy.Current(land));
         std::printf("trial=%d canopy=%zu bodies=%d refinedRoots=%d id=%llx\n",
             int(trial),canopy.Count(),bodies,onNew,static_cast<unsigned long long>(signature));
-        if (!trial) assert(canopy.Count()==1008 && bodies==932 && signature==0xb87cdc07da1d1bcbull);
+        if (land.Producer==V::Tors::Producer)
+        {
+            if (trial)
+            {
+                assert(canopy.Count()==1451 && bodies==1372 && signature==0x7ed60788f0741e8cull && onNew==29);
+                Passage(land,*ready,occupied);
+            }
+            else assert(canopy.Count()==1454 && bodies==1375 && signature==0xc47a2b5e285270eaull);
+        }
+        else if (!trial) assert(canopy.Count()==1008 && bodies==932 && signature==0xb87cdc07da1d1bcbull);
         else
         {
             if (high) assert(canopy.Count()==987 && bodies==911 && signature==0x6bb0b0e4bac0387cull && onNew==122);
@@ -304,9 +315,10 @@ static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights
     assert(job.Stage(w,fit.Course,m.Faces,m.P));
     assert(!job.Stage(w,fit.Course,m.Faces,m.P));
     const bool high=key.Base.Version==T::HeadwallRevision;
-    Streams(m,*job.Ready,high);
-    if (high) Materials(w,m,*job.Ready);
-    Seats(*job.Ready);
+    const bool tors=key.Base.Version==T::TorRevision;
+    Streams(m,*job.Ready,high || tors,tors);
+    if (high || tors) Materials(w,m,*job.Ready);
+    Seats(*job.Ready,tors);
     Population(w,fit,job.Ready,high);
 }
 }

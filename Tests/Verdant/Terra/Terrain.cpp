@@ -213,7 +213,7 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
         {
             steep+=d>5.;wall=std::max(wall,d);
         }
-        assert(d<=(key.Version==T::HeadwallRevision?180.00001:68.00001));
+        assert(d<=(key.Version==T::Revision?68.00001:180.00001));
         // Use a nonlinear channel to distinguish interpolation of the
         // packed parent from re-evaluation at each added vertex.
         auto packed=[&](int i){
@@ -235,7 +235,9 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
     std::printf("held %d changed grade %d contacts %d walk(max cm/grade) %.2f/%.3f wall cm %.2f >5cm %d\n",
         holds,grade,contacts,walk,maxGrade,wall,steep);
     assert(steep>=(s.Stats().Cells>1000?200:150));
-    assert(maxGrade<.285 && walk>1. && grade>1000 && holds>200000);
+    assert(maxGrade<.285 && grade>1000 && holds>200000);
+    if (key.Version==T::TorRevision) assert(walk<1.e-6);
+    else assert(walk>1.);
 }
 
 
@@ -680,13 +682,16 @@ static void Coverage(const V::World& w)
 }
 
 #include "HeadwallSight.inl"
+#include "TorSight.inl"
 
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     Raster();
-    Coverage(V::Till::Generate({204,512.,84.}));
+    const auto till=V::Till::Generate({204,512.,84.});
+    Coverage(till);
     const auto corries=V::Corries::Generate({232,512.,84.});
     Coverage(corries);
     Headwall(corries);
+    Tors(till);
 }
