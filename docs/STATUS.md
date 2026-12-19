@@ -1,5 +1,27 @@
 # Genesis delivery log
 
+## Fuller crowns and local drift · 19 December 2026
+
+**Development Editor standalone PASS** on 1fa74d46 for three WideA menu visits and returns. In a mixed forest, follow the path with **W**, use **V** for first person, then look up under the spruce. Three broader crowns reuse the existing physical stands. On the first visit each destination showed all five batches of ferns, debris, young trees and shrubs as they became ready. The first batch appeared 154, 112 and 160 simulation frames before the last in Wildwood, High Corrie and Ridge. On return the signed species, tree counts, terrain and plant cohorts matched. All six visits passed Dense.py --wide including deliberate damage to receipts.
+
+| Editor walk, 114 moving frames at 1280 × 720 | Frame p95 ms | GPU p95 ms | Local motion peak objects |
+| --- | ---: | ---: | ---: |
+| Wildwood | 12.67 | 12.18 | 14 |
+| High Corrie | 16.81 | 13.82 | 15 |
+| Wildwood Ridge | 16.10 | 11.67 | 12 |
+
+Fixed 24 Hz simulation, frames 907–1097 excluding ±4 around each photo. Local peaks cover both visits. A dense interior in WildernessD took 20.02 ms frame / 19.83 ms GPU p95 over a 38-frame hold. Sustained 60 FPS, 1600p and co-op remain open.
+
+**Look-up improved, enclosure incomplete.** CrownFilmA/B on 44f0d587 compared identical approaches, positions and tree and ground identities at 24 Hz. ForestMotion.py joined the 264 consecutive frames per side across three cuts. In the five-second vertical hold the median fraction classified as clear blue sky fell from 79.02% to 49.30%. This is one lens and time of day. Bright gaps remain, undersides can look nearly black and sightlines beneath the boughs are still long.
+
+**Motion and climate.** WildernessD recorded 96 local updates per four seconds in all nine stationary windows, up from 40. Over 36 seconds the simulation recorded 86 emission events. These counts measure simulation, without a visibility guarantee. The local batch uses actual branch profiles, wind, rainfall, stream contacts and boot disturbance. The native Ecoregion Palette supplies 16 blended communities to ambient sound and movement. The default regional mix ran in Unreal. A custom designer palette and subjective audio quality are untested.
+
+**Wildlife and rain.** ClimbC followed the same squirrel on foot twice, at 2.61 m and 1.53 m horizontal distance from the trunk. It climbed to 122.05 cm, held for 6.125 seconds after losing sight of the player and moved 5.23 cm down. The equal-distance return in ClimbA missed a second alarm. The separate rain hold used a detached camera. The log recorded airborne drips on 140 frames between the zero-rain reading and camera release. The dry walk recorded none. This tests simulation and leaves the visual prominence of the drops open. Reproduce with `Tests/Verdant/Roam.py --refuge-route` at 24 Hz, then `--refuge` with the ClimbC log. Five damaged controls were rejected.
+
+**Habitat limitation.** In WideA, none of the 15, 17 and 21 proposed entrances respectively cleared all plant reservations. No animal uses an unverified opening. Terrain and relic trials remain separate. No physical log crossing, persistent burrow or new map is claimed.
+
+**Windows 131** entered packaging at 1fa74d46. The editor tests above are separate from packaged qualification. Windows 130 remained the verified reference at dispatch.
+
 ## The Living Wilderness · 19 December 2026
 
 **Windows 130 PASS** at c63622f8. The worker published the verified package. The published, verified and latest receipts matched. The three fresh menu walks kept 8,922, 6,423 and 8,094 trees with new hillslope species and shrub and juvenile colonies. See [the controls](../README.md). A K save before travel preserves a return point. Previous visits keep their earlier forest.

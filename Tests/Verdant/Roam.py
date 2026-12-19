@@ -52,19 +52,77 @@ def approach(near=False):
         f"{1569 if near else 1563}:Input.-key W","1577:Genesis.BookRoute ReadEye","1580:Shot","1640:Shot","1840:Shot"])
 
 
-def check_climb(log, near=False):
+def refuge_route():
+    return approach(True) + "," + ",".join([
+        "1850:Input.+key R","1851:Input.-key R","1980:Shot",
+        "2000:Input.+key R","2001:Input.-key R","2100:Genesis.BookRoute Stand",
+        "2160:Genesis.BookRoute ReadEye","2161:Shot","2250:Genesis.BookRoute Zenith",
+        "2310:Genesis.BookRoute ReadEye","2311:Shot","2440:Input.+key R",
+        "2441:Input.-key R","2560:Genesis.BookRoute RidgeEye","2561:Shot",
+        "2640:Genesis.BookRoute Stand","2700:Genesis.BookRoute ReadEye","2701:Shot",
+        "2880:Shot","3000:Genesis.BookRoute Resume","3060:Genesis.BookRoute ReadEye","3061:Shot"])
+
+
+def check_refuge(data):
+    """Wildwood ClimbC at 24 Hz. The weather hold uses a separate observation camera."""
+    assert "WILDWOOD_DISPLAY generation=8" in data and "WOODLAND_DRIFT cadence=frame" in data
+    events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events) == refuge_route()
+    walk, shower, heavy, clearing = data.split("CsvExecCommand : Input.-key R")
+    # Follow the resident by the path. Require both cues at its trunk and the
+    # very next motion on that same key, even if another animal also climbs.
+    legs = re.findall(r"WILDS_CLIMB key=3364502891 clock=([\d.]+) threat=(\d) "
+                      r"from=[^,\s]+,([\d.]+) to=[^,\s]+,([\d.]+)",walk)
+    alarms = re.findall(r"WILDS_ALARM kind=6 clock=([\d.]+) target=(\d) [^\n]*?"
+                        r"cue=(\d) x=631\.7 y=-725\.4 players=1 hold=(\d)",walk)
+    assert [a[1:] for a in alarms[:3]] == [("1","1","0"),("0","0","1"),("1","2","0")]
+    start, lost, again = [a[0] for a in alarms[:3]]
+    assert 910 <= float(start)*24 < 1160 and 1520 <= float(again)*24 < 1577
+    assert any(t == again and threat == "1" for t, threat, *_ in legs)
+    i = next(i for i, leg in enumerate(legs) if leg[:2] == (start,"1"))
+    peak = float(legs[i][3])
+    assert peak > 100 and float(legs[i][2]) < peak and float(start) < float(lost)
+    t, threat, z, end = legs[i+1]
+    delay, descent = float(t)-float(lost), peak-float(end)
+    assert threat == "0" and abs(float(z)-peak) < .01 and 5 <= delay <= 6.8 and 0 < descent <= 12.01
+    phases = re.findall(r"GENESIS_SHOWER start=([\d.]+) target=([\d.]+) wet=([\d.]+)",data)
+    assert [(float(a),float(b)) for a,b,_ in phases] == [(0,.52),(.52,1),(1,0)]
+    assert float(phases[-1][2]) > .5
+    eyes = re.findall(r"REGION_EYE digest=845b1ddb detached=1 xyz=(.+)",data)
+    assert len(eyes) == 3 and eyes[0] == eyes[2]
+    assert re.search(r"REGION_EYE digest=845b1ddb detached=0 ",clearing.split("CsvExecCommand : Genesis.BookRoute Resume")[1])
+    after = re.split(r"RIDGE_EYE detached=1 [^\n]*? rain=0\.000\b",clearing)
+    assert len(after) == 2
+    counts = []
+    for phase in (walk,shower,heavy,after[1].split("CsvExecCommand : Genesis.BookRoute Resume")[0]):
+        air = re.findall(r"WOODLAND_DRIFT parents=.*? air=(\w+) ", phase)
+        assert air
+        counts.append(sum(bool(int(mask,16) & 32) for mask in air))
+    assert counts[0] == 0 and min(counts[1:]) > 0
+    return f"upper grip {delay:.3f}s, step {descent:.3f}cm, airborne drip frames {counts}"
+
+
+def check_climb(log, near=False, refuge=False):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FOREST digest=845b1ddb" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition",data)
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
-    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==approach(near)
-    tree=re.search(r"WILDS_SITE kind=6 p=X=([-.0-9]+) Y=([-.0-9]+)",data)
-    x,y=map(float,tree.groups())
+    if refuge:
+        result=check_refuge(data)
+        data=data.split("CsvExecCommand : Input.+key R")[0]
+    else:
+        assert ",".join(f"{i}:{cmd}" for cmd,i in events)==approach(near)
     import math
+    # The nearest listed tree may be behind the player. Identify the trunk
+    # from the first alarm during the walk and match its rounded position.
+    alarms=re.findall(r"WILDS_ALARM kind=6 clock=([.0-9]+) target=1 .*? x=([-.0-9]+) y=([-.0-9]+)",data)
+    ax,ay=next((float(a),float(b)) for t,a,b in alarms if 910<=float(t)*24<1160)
+    sites=re.findall(r"WILDS_SITE kind=6 p=X=([-.0-9]+) Y=([-.0-9]+)",data)
+    [(x,y)]={(float(a),float(b)) for a,b in sites if math.hypot(float(a)-ax,float(b)-ay)<.1}
     gaps=[round(.01*math.hypot(float(a)-x,float(b)-y),2) for a,b in re.findall(
         r"REGION_EYE digest=845b1ddb detached=0 xyz=([-.0-9]+),([-.0-9]+),",data)]
     climbs=re.findall(r"WILDS_CLIMB key=(\d+) clock=([.0-9]+) threat=1",data)
-    print("Eye to first trunk XY (m)",gaps,"threat climbs",climbs[:8])
+    print("Eye to alarm trunk XY (m)",gaps,"threat climbs",climbs[:8])
     assert len(gaps)==4 and min(gaps[::2])>7. and max(gaps[1::2])<3.
     assert not re.search(r"WILDS_PATH kind=6 .*valid=0",data)
     assert "WILDS_ALARM kind=6 " in data
@@ -78,7 +136,7 @@ def check_climb(log, near=False):
         first={key for key,t in climbs if 910<=float(t)*24<1160}
         assert any(1520<=float(t)*24<1577 and math.hypot(float(a)-x,float(b)-y)<.1 and
                    (key,t) in climbs for t,a,b in heard for key in first)
-    print("PASS", "closer return" if near else "equal distance")
+    print("PASS", result if refuge else "closer return" if near else "equal distance")
 
 
 def scrambled(value):
@@ -587,6 +645,10 @@ if __name__=="__main__":
         print(route("Wildwood",study=True,stream=True))
     elif sys.argv[1]=="--water":
         print(route("Wildwood",stream=True))
+    elif sys.argv[1]=="--refuge-route":
+        print(refuge_route())
+    elif sys.argv[1]=="--refuge":
+        check_climb(Path(sys.argv[2]),True,True)
     elif sys.argv[1]=="--approach-near":
         print(approach(True))
     elif sys.argv[1]=="--climb-near":
