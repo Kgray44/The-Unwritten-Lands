@@ -65,7 +65,52 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
     const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle"),Wake=Command==TEXT("Boil");
-    if (Pool || Shoal || Wake)
+    const unsigned Family=Command==TEXT("SpruceBase") ? 1u : Command==TEXT("MapleBase") ? 2u :
+        Command==TEXT("BirchBase") ? 3u : 0u;
+    if (Family)
+    {
+        // Blind sample from the admitted population, never from a particular
+        // mesh, LOD or camera. Reject obstructed sightlines before ranking.
+        const auto* Stand=Island.ReadyCanopy();
+        if (!Stand || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodTransect"))) return false;
+        uint64 Winner=0;
+        uint32 Rank=0;
+        for (size_t I=0;I<Stand->Count();++I)
+        {
+            const auto Tree=Stand->Parent(I);
+            if (!Tree || Tree->Form/100!=Family || Tree->Form==201 || Tree->Form==301 ||
+                Tree->X*Tree->X+Tree->Y*Tree->Y<10000.) continue;
+            const uint32 Hash=Coast::Scramble(Island.Digest^uint32(Tree->Id)^0xc71ba35fu);
+            if (Winner && Hash<=Rank) continue;
+            const FVector Root(Tree->X*100.,Tree->Y*100.,Tree->Z*100.+37.);
+            const double Angle=double(Hash & 65535u)*UE_TWO_PI/65536.;
+            FVector Eye=Root+FVector(FMath::Cos(Angle)*183.,FMath::Sin(Angle)*183.,0.);
+            double FloorZ;
+            if (!Island.FloorAt(Origin.TransformPosition(Eye),FloorZ)) continue;
+            Eye.Z=FloorZ+124.;
+            if (Eye.Z<Root.Z+35. || Eye.Z>Root.Z+178.) continue;
+            bool Clear=true;
+            for (int N=1;N<12;++N)
+            {
+                const FVector Sample=Eye+(Root-Eye)*(N/12.);
+                if (!Island.FloorAt(Origin.TransformPosition(Sample),FloorZ) || FloorZ+16.>Sample.Z)
+                { Clear=false; break; }
+            }
+            if (!Clear) continue;
+            FHitResult Hit;
+            const FVector From=Origin.TransformPosition(Eye);
+            const FVector To=Origin.TransformPosition(Root);
+            if (PC.GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Visibility,
+                FCollisionShape::MakeSphere(14.f)) && FVector::Dist(Hit.Location,To)>58.) continue;
+            P=Eye;
+            Target=Root;
+            Winner=Tree->Id;
+            Rank=Hash;
+        }
+        if (!Winner) return false;
+        UE_LOG(LogTemp,Display,TEXT("REGION_ROOT family=%u id=%llu rank=%08x"),Family,Winner,Rank);
+    }
+    else if (Pool || Shoal || Wake)
     {
         // Compare the same signed reaches under both films. Rank measured
         // channel samples, not vertex colours or assumed camera distances.

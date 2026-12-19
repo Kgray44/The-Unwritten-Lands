@@ -12,17 +12,18 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 
 CLOSE=("Bark","Seedling","Bedside")
+TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -71,6 +72,16 @@ def audit(log):
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    if "-WildwoodTransect" in data:
+        sites=TRANSECT
+        sample=re.findall(r"REGION_ROOT family=(\d) id=(\d+) rank=([0-9a-f]{8})",data)
+        assert [int(f) for f,i,h in sample]==[1,2,3]
+        assert len({i for f,i,h in sample})==3
+        assert all(int(i)>>32==(232 if "-WildwoodCorries" in data else 204) for f,i,h in sample)
+        for name,_,_,target in re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)",data)[:3]:
+            x,y,_=map(float,target.split(","))
+            assert x*x+y*y>9999.9**2,name
+        print("Root sample",sample)
     if "-WildwoodCloseReview" in data:
         sites=CLOSE
         if "-WildwoodRegrowth" in data:
@@ -104,9 +115,10 @@ def audit(log):
         if "-CreekFlowAudit" in data:
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
-    if "-WildwoodLitter" in data:
+    if "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
-        assert "material=MI_Litter " in data and "soil=MI_Litter" in data
+        layer="MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:
         assert "WILDWOOD_REGROWTH fallback" not in data and data.count("WILDWOOD_REGROWTH proposed=")==1
@@ -181,6 +193,8 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--transect":
+        print(route("Wildwood",study=True,transect=True))
     elif sys.argv[1]=="--corries":
         print(route("Wildwood",study=True,corries=True))
     elif sys.argv[1]=="--close":
