@@ -149,12 +149,13 @@ private:
     friend class DryShade;
     // Query only after Resolve with the same live ticket. Retain all
     // proposed juvenile footprints, including later vetoes by the owner.
-    // Incoming tilted shrubs use the same two-bucket halo as Thicket.
+    // Tilted shrubs and upright gap saplings use the complete radius
+    // query in Thicket::Open, including the second 4 m bucket.
     // Crowded expands by the query plus .8 m for held juvenile discs.
     bool ClearFloor(const Regeneration& prior,const Thicket& brush,double x,double y,double r) const
     {
         return Ready() && Source==&brush && std::abs(x)<511. && std::abs(y)<511. &&
-            r>0. && r<1.5 && !Thicket::Corridor(x,y,r) && brush.Open(prior,x,y,r) && !Crowded(x,y,r);
+            r>0. && r<2.05 && !Thicket::Corridor(x,y,r) && brush.Open(prior,x,y,r) && !Crowded(x,y,r);
     }
 public:
     std::size_t Bytes() const

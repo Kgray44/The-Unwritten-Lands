@@ -173,4 +173,7 @@ void Woody(const std::string& name,const W::World& w,const InitialFloor& s,const
     for (int k=1;k<End;++k) if (veto[k]) std::printf(" %s=%u",Reasons[k],veto[k]);
     for (auto [code,n]:extra) std::printf(" %u=%u+%u",code,earlier[code],n);
     std::printf(" triangles=%llu/%llu/%llu/%llu\n",triangles[0],triangles[1],triangles[2],triangles[3]);
+#ifdef BIOSPHERE_GAP
+#include "GapStudy.inl"
+#endif
 }

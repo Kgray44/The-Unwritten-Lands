@@ -1,0 +1,203 @@
+#pragma once
+#include "Brakes.h"
+#include "Belt.h"
+#include "Regional.h"
+
+namespace Verdant::Biosphere::Woodland
+{
+// Disposable fresh mixed trial. Decorative satellites only, outside every
+// existing padded crown. Never add these rows to Canopy or proxy arrays.
+// Step takes frozen references on every call. Contact must certify the full
+// footprint against the owner's remaining rights (including oversize holds),
+// fitted water, exact dry height and live support. Unknown invalidates the job.
+class GapSaplings
+{
+public:
+    enum class Right { Unknown, Closed, Open };
+    struct Row
+    {
+        Stem Plant;
+        std::uint64_t Parent;
+        double Root,Crown;
+    };
+    struct Counts
+    {
+        unsigned Stations{},Terrain{},Grade{},Canopy{},Shelter{},Ecology{},Held{},Sibling{},Closed{};
+    };
+    struct Input
+    {
+        const Canopy& Trees;
+        const World& Land;
+        std::uint64_t Token;
+        const Regeneration& Prior;
+        const Thicket& Shrubs;
+        const AdvanceGrowth& Young;
+        const DryShade& Beds;
+        const Brakes& FloorPlan;
+    };
+    static constexpr unsigned Stations=40,PerParent=2;
+    static constexpr double Gap=.075;
+
+private:
+    static constexpr int Side=128;
+    static constexpr unsigned Cells=Wildwood::Limit*2;
+    static_assert(Cells*Cells<(1u<<17) && Stations<=64 && InfluenceM==8.);
+    static_assert(PerParent*Regeneration::MaxParents<32767);
+    const Brakes* Source=nullptr;
+    std::uint64_t Token{};
+    std::size_t Count{},Cursor{};
+    Counts Reject{};
+    bool Failed=false;
+    std::vector<std::int16_t> Head,Next;
+    std::vector<Row> Rows;
+
+    bool Stop(){Failed=true;return false;}
+    static int Bin(double x){return int((x+512.)*.125);}
+    static double Square(double a){return a*a;}
+    static double Snap(double a){return .001*std::round(1000.*a);}
+    bool Free(double x,double y,double edge) const
+    {
+        for (int j=Bin(y)-1;j<=Bin(y)+1;++j)
+        for (int i=Bin(x)-1;i<=Bin(x)+1;++i)
+        for (int k=Head[j*Side+i];k>=0;k=Next[k])
+        {
+            const auto& r=Rows[k];
+            if (Square(r.Plant.X-x)+Square(r.Plant.Y-y)<=Square(edge+r.Crown+Gap)) return false;
+        }
+        return true;
+    }
+
+    // Include adjacent cells and the second ring for seed sources at 10 m.
+    // Even a full 1.06 Reach plus a Switch and both pads fits one 8 m halo.
+    static double CrownSpace(const Canopy& c,double x,double y,unsigned& shelter)
+    {
+        double space=10.;
+        for (int j=Bin(y-10.);j<=Bin(y+10.);++j)
+        for (int i=Bin(x-10.);i<=Bin(x+10.);++i)
+        for (int k=c.Heads[j*Side+i];k>=0;k=c.Parents[k].Next)
+        {
+            const auto& p=c.Parents[k];
+            const double d2=Square(x-p.Tree.X)+Square(y-p.Tree.Y);
+            if (d2>100.) continue;
+            space=std::min(space,std::sqrt(d2)-p.Crown);
+            shelter+=TreeArt::Find(p.Tree.Form)->Intent==TreeArt::Collision::ExistingProxy;
+        }
+        return space;
+    }
+
+    template<class Contact>
+    bool Family(const Input& p,const Stem& tree,const Contact& contact)
+    {
+        const auto& adult=*TreeArt::Find(tree.Form);
+        if (adult.Class==TreeArt::Age::Sapling) return true;
+        const auto& w=p.Land;
+        const int u=int(tree.Id&65535u),v=int((tree.Id>>16)&65535u);
+        const auto seed=w.Field.Seed^Coast::Scramble(w.Producer);
+        const auto draw=[&](unsigned n){return Coast::Unit(seed,u,v,30630u+n);};
+        const double bearing=6.283185307*draw(0),vigor=draw(1);
+        const auto cell=std::uint64_t(v-1)*Cells+unsigned(u-1);
+        const auto& maple=*TreeArt::Find(201);
+        const auto& birch=*TreeArt::Find(301);
+        unsigned planted=0;
+        for (unsigned k=0;k<Stations && planted<PerParent;++k)
+        {
+            ++Reject.Stations;
+            // Independent stations on a broken skirt. A veto does not move
+            // any later station or change its identity. Open meadow stays open.
+            const unsigned key=8+8*k;
+            const double a=bearing+2.39996323*k+.46*(draw(key)-.5);
+            const double d=adult.CrownM*tree.Scale+1.32+4.36*draw(key+1);
+            const double x=Snap(tree.X+std::cos(a)*d),y=Snap(tree.Y+std::sin(a)*d);
+            if (std::abs(x)>=477. || std::abs(y)>=477.) {++Reject.Terrain;continue;}
+            const auto s=w.At(x,y);
+            if (!s || !Usable(*s)) return Stop();
+            if (s->ChannelM<18. || s->CoastM<8. || s->ElevationM<3. || s->ElevationM>79. ||
+                s->Bedrock>.65 || s->Soil<.26 || s->Exposure>.72 || s->Moisture<.155 ||
+                s->Moisture>.82 || s->Substrate==Terra::Cover::Strand || s->Substrate==Terra::Cover::Scree)
+                {++Reject.Terrain;continue;}
+            // Upright saplings require both the profile grade and the
+            // smaller centre-to-edge relief limit on every touched triangle.
+            const double rise=std::hypot(s->NormalX,s->NormalY)/s->NormalZ;
+            if (rise>birch.ReliefM/birch.RootM) {++Reject.Grade;continue;}
+            unsigned shelter=0;
+            const double space=CrownSpace(p.Trees,x,y,shelter);
+            if (space<=maple.CrownM*maple.MinScale+Gap) {++Reject.Canopy;continue;}
+            if (shelter<2) {++Reject.Shelter;continue;}
+            const auto floor=p.Trees.At(w,x,y);
+            if (!floor) return Stop();
+            const auto h=Regional::Describe(w.Field,x,y,Regional::FromValley(*s),s->ElevationM,floor->Shade);
+            if (!h.Ground.Valid()) return Stop();
+            const auto source=Mosaic::Succession(w.Field,int(std::floor(x/3.)),int(std::floor(y/3.)),
+                                                 x,y,h.Ground.Patch);
+            const double pocket=w.Field.Noise(x,y,13.,seed^30639u);
+            const double supply=Unit(.59+.21*h.Maturity+.41*pocket+.12*floor->Duff-.34*h.TreeLine);
+            const double whip=Regional::Fitness(maple,h,source)*(tree.Form/100==2 ? 1.8 : 1.);
+            const double twig=Regional::Fitness(birch,h,source)*(tree.Form/100==3 ? 1.5 : 1.);
+            if (draw(key+2)>=supply*Unit(2.*(whip+twig))) {++Reject.Ecology;continue;}
+            const auto& form=draw(key+3)*(whip+twig)<whip ? maple : birch;
+            const double size=Snap(form.MinScale+(form.MaxScale-form.MinScale)*(.62*draw(key+4)+.38*vigor));
+            const double root=size*form.RootM,crown=size*form.CrownM,edge=crown+Gap;
+            if (form.Intent!=TreeArt::Collision::Decorative || form.Class!=TreeArt::Age::Sapling ||
+                size<form.MinScale || size>form.MaxScale || !(edge<2.05 && root>0.)) return Stop();
+            if (space<=edge) {++Reject.Canopy;continue;}
+            if (Belt::Grade(w,x,y,root)>std::min(form.MaxGrade,form.ReliefM/form.RootM))
+                {++Reject.Grade;continue;}
+            if (!p.FloorPlan.OpenForSapling(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,edge)) {++Reject.Held;continue;}
+            if (!Free(x,y,edge)) {++Reject.Sibling;continue;}
+            // Reserve 0xc1 for the original parent cell and six station bits.
+            const auto id=(tree.Id&0xffffffff00000000ull)|0xc1000000ull|(cell<<6)|k;
+            const Row row{{id,form.Code,x,y,s->ElevationM,size,360.*draw(key+5)},tree.Id,root,crown};
+            const auto right=contact(row,edge);
+            if (right==Right::Closed) {++Reject.Closed;continue;}
+            if (right!=Right::Open) return Stop();
+            auto& first=Head[Bin(y)*Side+Bin(x)];
+            Next.push_back(first);
+            first=std::int16_t(Rows.size());
+            Rows.push_back(row);
+            ++planted;
+        }
+        return true;
+    }
+
+public:
+    bool Begin(const Input& p)
+    {
+        if (Failed || Source || !Belt::Control(p.Land) || !p.FloorPlan.Wood ||
+            !p.FloorPlan.Resolve(p.Trees,p.Land,p.Token,p.Prior,p.Shrubs,p.Young,p.Beds)) return Stop();
+        Source=&p.FloorPlan;
+        Token=p.Token;
+        Count=p.Trees.Count();
+        Head.assign(Side*Side,-1);
+        Rows.reserve(PerParent*Count);
+        Next.reserve(PerParent*Count);
+        return true;
+    }
+    bool Current(const Input& p) const
+    {
+        return !Failed && Source==&p.FloorPlan && Token==p.Token && Count==p.Trees.Count() &&
+               p.FloorPlan.Ready() && p.FloorPlan.Current(p.Trees,p.Land,Token,p.Prior,p.Shrubs,p.Young,p.Beds);
+    }
+    bool Ready() const {return !Failed && Source && Cursor==Count;}
+    template<class Contact>
+    bool Step(const Input& p,const Contact& contact,unsigned budget)
+    {
+        if (!budget || !Current(p)) return Stop();
+        for (;budget && Cursor<Count;--budget,++Cursor)
+        {
+            const auto tree=p.Trees.Parent(Cursor);
+            if (!tree || !Family(p,*tree,contact)) return Stop();
+        }
+        return true;
+    }
+    std::optional<std::span<const Row>> Resolve(const Input& p) const
+    {
+        if (!Ready() || !Current(p)) return {};
+        return std::span<const Row>(Rows);
+    }
+    const Counts& Stats() const {return Reject;}
+    std::size_t Bytes() const
+    {
+        return sizeof(*this)+(Head.capacity()+Next.capacity())*sizeof(std::int16_t)+Rows.capacity()*sizeof(Row);
+    }
+};
+}

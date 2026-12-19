@@ -10,6 +10,7 @@ namespace Verdant::Biosphere::Woodland
 // may remove a signed body. Slope trunks require the separate deep root mesh.
 class Belt
 {
+    friend class GapSaplings; // reuse exact grade and terrain controls
 public:
     struct Row
     {

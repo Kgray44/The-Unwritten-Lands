@@ -15,6 +15,10 @@
 #define verify(...) static_assert(false,"verify macro in portable growth")
 #include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Biosphere/Brakes.h"
+#ifdef BIOSPHERE_GAP
+#include "Verdant/Biosphere/GapSaplings.h"
+#include "Verdant/Arbor/StandMeshes.h"
+#endif
 #undef verify
 #undef ensure
 #undef check
