@@ -142,6 +142,9 @@ int main()
     assert(!Z::Activity(verge,{{3.,0.,0.},.58,.8,.87},true,false,.6));
     verge.Shade=.4;
     verge.Sun=.45;
+    assert(Z::Activity(verge,breeze,true,false,.3)==Kind::Pollen);
+    verge.Shade=.52;
+    verge.Meadow=.06;
     assert(Z::Activity(verge,breeze,true,false,.3)==Kind::Dust);
     assert(!Z::Activity(verge,{{3.,0.,0.},.58,0.,.1},true,false,.3));
     verge.Sun=.14;
