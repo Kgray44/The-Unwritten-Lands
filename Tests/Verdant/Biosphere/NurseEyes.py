@@ -29,12 +29,12 @@ def read(path):
 
 
 @lru_cache(maxsize=30)
-def opaque(form):
+def opaque(form,underleaf=False):
     if 501<=form<=518:
         import Vale
         module,name="Vale",list(Vale.HABITS)[form-501]
     elif form==206:
-        module,name="MoorMaple","MoorMaple"
+        module,name=("Underleaf" if underleaf else "MoorMaple"),"MoorMaple"
     elif form in LOW:
         module,name=("Underspray" if form<500 else "Bower"),LOW[form]
     else:
@@ -106,17 +106,19 @@ class Layer:
     def footprint(self,eye):
         return np.hypot(*(self.xyz[:,:2]-eye[:2]).T)-self.r
 
-    def cast(self,eye,bands,origin,sky):
+    def cast(self,eye,bands,origin,sky,maple=None,underleaf=False):
         depths=np.full((len(E.Heights),E.Angles),np.inf)
         for i in np.flatnonzero(self.footprint(eye)<=29.):
             row=self.rows[i]
             form=int(row["Form"])
+            if maple is not None and (form==206)!=maple:
+                continue
             factor=float(row["Scale"])
             local=self.xyz[i]-eye
             nearby=max(abs(local[:2]))<=8.+self.r[i]
             if not nearby and local[2]+3.*factor<min(E.Heights):
                 continue
-            tri,uv=opaque(form)
+            tri,uv=opaque(form,underleaf)
             angle=np.radians(float(row["Yaw"]))
             z=np.array([-float(row.get("East",0.)),-float(row.get("North",0.)),1.])
             z/=np.linalg.norm(z)
@@ -212,7 +214,59 @@ def stations(world,old,land,route):
         yield "resume","",i,np.array([x,3.463,E.ground(land,x,3.463)])
 
 
-def study(world,old,route,alpha,out,direction):
+
+def maple_pair():
+    # A52 is a display comparison. Reuse A47 roots, branch attachment,
+    # draw section and registration. Reject a changed tier or woody vertex.
+    import MoorMaple
+    import Underleaf
+    for lod,total in enumerate((14540,920,680,440)):
+        a,b=[module.model("MoorMaple",lod) for module in (MoorMaple,Underleaf)]
+        assert a.faces==b.faces and len(a.faces)==total and a.colors==b.colors
+        assert a.uv==b.uv and a.uv1==b.uv1
+        tree=np.array([round(tag[0]-uv[0])!=20 or uv[1]==0.
+                       for uv,tag in zip(a.uv,a.uv1,strict=True)])
+        assert tree.any() and (~tree).any()
+        assert np.array_equal(np.array(a.points)[tree],np.array(b.points)[tree])
+    assert opaque(206,True)[0].shape==opaque(206)[0].shape
+    assert not np.array_equal(opaque(206,True)[0],opaque(206)[0])
+
+
+def variants(alternatives,eye,bands,origin,sky,retained,paired):
+    for trial,added in alternatives.items():
+        arm=bands.copy()
+        sky.depth=retained.copy()
+        if not paired or trial!="Moor":
+            yield trial,added,added.cast(eye,arm,origin,sky),arm
+            continue
+        # One shared non-maple pass. Neither branch gets a second chance
+        # at selection or a different transform, even if it has no effect.
+        fixed=added.cast(eye,arm,origin,sky,maple=False)
+        common=sky.depth.copy()
+        for changed in (False,True):
+            sky.depth=common.copy()
+            photo=arm.copy()
+            leaves=added.cast(eye,photo,origin,sky,maple=True,underleaf=changed)
+            yield ("Underleaf" if changed else "Moor"),added,np.minimum(fixed,leaves),photo
+
+
+def compare_rows(writer,key,heights,ranges,earth,original,altered,cost):
+    before=(original<earth)&(original<=20.)
+    after=(altered<earth)&(altered<=20.)
+    gained=after&~before
+    lost=before&~after
+    if not ranges.size:
+        assert np.array_equal(original,altered)
+    for k,height in enumerate(heights):
+        young=(altered[k]>=5.)&gained[k]
+        gone=(original[k]>=5.)&lost[k]
+        assert after[k].sum()-before[k].sum()==gained[k].sum()-lost[k].sum()
+        writer.writerow([*key,height,len(ranges),cost,int(before[k].sum()),int(after[k].sum()),
+                         int(gained[k].sum()),int(lost[k].sum()),int(young.sum()),int(gone.sum()),
+                         int((young&(altered[k]<12.)).sum()),int((gone&(original[k]<12.)).sum())])
+
+
+def study(world,old,route,alpha,out,direction,paired=None):
     prefix=world+"Mixed"
     land=np.fromfile(prefix+"Cm.bin","<i4").reshape(257,257)
     adults=E.Stand(prefix)
@@ -246,10 +300,8 @@ def study(world,old,route,alpha,out,direction):
         prefix_bands=bands.mean(axis=1)
         sky_base=sky.report()
         retained=sky.depth.copy()
-        for trial,added in alternatives.items():
-            arm=bands.copy()
-            sky.depth=retained.copy()
-            plus=added.cast(eye,arm,origin,sky)
+        control=None
+        for trial,added,plus,arm in variants(alternatives,eye,bands,origin,sky,retained,paired):
             after=np.minimum(base,plus)
             after_bands=arm.mean(axis=1)
 
@@ -270,8 +322,14 @@ def study(world,old,route,alpha,out,direction):
                                         int(first[k,indices].sum())])
             r=added.footprint(eye)
             local_cost=sum(len(opaque(int(added.rows[j]["Form"]))[0]) for j in np.flatnonzero(r<=20.))
-            for k in range(4):
-                assert not (visible(base)[k]&~visible(after)[k]).any()
+            if paired and trial=="Moor":
+                control=(added,after,local_cost)
+            elif trial=="Underleaf":
+                assert control is not None and control[0] is added and control[2]==local_cost
+                near=np.array([r[j] for j in np.flatnonzero(r<=20.)
+                               if int(added.rows[j]["Form"])==206])
+                compare_rows(paired,(world,label,station,i),E.Heights,near,
+                             terrain,control[1],after,local_cost)
             out.writerow([trial,world,label,station,i,*eye,adult_cover,
                           int((r<=20.).sum()),r.min(initial=1024.),visible(tree).mean(),visible(wood).mean(),
                           visible(np.minimum(wood,low)).mean(),visible(base).mean(),visible(after).mean(),
@@ -287,7 +345,7 @@ def study(world,old,route,alpha,out,direction):
                           (terrain[2]<np.minimum(20.,after[2])).mean(),*sky_base,*sky.report(),local_cost])
 
 
-def main(arbor,old,route=None):
+def main(arbor,old,route=None,*,underleaf=False):
     sys.path[:0]=[str(Path(arbor)/leaf) for leaf in
                   ("Tools/Verdant/Arbor","Tools","Tests/Verdant/Arbor")]
     import Branchlets
@@ -296,8 +354,18 @@ def main(arbor,old,route=None):
     Zenith.validate()
     for code in [*LOW,113,314,114,315,206,501]:
         opaque(code)
+    if underleaf:
+        maple_pair()
     name="RecruitsRoute.csv" if route else "RecruitsEyes.csv"
-    with open(name,"x",newline="") as dst, open("Sectors"+name,"x",newline="") as sectors:
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        dst=stack.enter_context(open(name,"x",newline=""))
+        sectors=stack.enter_context(open("Sectors"+name,"x",newline=""))
+        paired=None
+        if underleaf:
+            paired=csv.writer(stack.enter_context(open("A52"+name,"x",newline="")))
+            paired.writerow("World,Stratum,Station,Index,Height,Maples,AddedL1,A47,A52,Gain,Loss,"
+                            "Gain5to20,Loss5to20,Gain5to12,Loss5to12".split(","))
         direction=csv.writer(sectors)
         direction.writerow("Trial,World,Stratum,Station,Index,X,Y,Z,Height,Yaw,Base45,After45,Ground45,Open45,First5to20".split(","))
         out=csv.writer(dst)
@@ -307,10 +375,10 @@ def main(arbor,old,route=None):
                      "AllFirst5to20,Base3to12,Base5to20,MedianBefore21,MedianAfter21,TerrainFirst,"
                      "SkyBefore,FoliageBefore,GroundBefore,SkyAfter,FoliageAfter,GroundAfter,AddedL1Within20".split(","))
         for world in WORLDS:
-            study(world,old,route,alpha,out,direction)
+            study(world,old,route,alpha,out,direction,paired)
             dst.flush()
     rows=read(name)
-    for trial in ("Recruits","Moor"):
+    for trial in sorted({r["Trial"] for r in rows}):
         for label in sorted({r["Stratum"] for r in rows}):
             for world in WORLDS:
                 group=[r for r in rows if r["Stratum"]==label and r["World"]==world and r["Trial"]==trial]
@@ -324,4 +392,4 @@ def main(arbor,old,route=None):
 if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("assertions required")
-    main(*sys.argv[1:])
+    main(*(a for a in sys.argv[1:] if a!="--underleaf"),underleaf="--underleaf" in sys.argv[1:])
