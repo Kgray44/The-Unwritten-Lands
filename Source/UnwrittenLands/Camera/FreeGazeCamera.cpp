@@ -557,8 +557,29 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Goal = FMath::Clamp(ArmCm*Scale,150.,600.);
     const bool Cut = bReset || Immediate;
     Distance = Goal+DistanceFollow.Advance(Distance-Goal,0.,Cut ? 0. : 10.,Dt,450.);
-    FramedShoulder = ShoulderCm+ShoulderFollow.Advance(FramedShoulder-ShoulderCm,0.,
-        Cut || HorizontalRate<=0. ? 0. : 9.,Dt,110.);
+    // Clear the centre ray for the raised grapple. The sight owns activation
+    // and the player's configured shoulder stays intact for the return.
+    double ShoulderGoal = ShoulderCm;
+    if (!Entering && !Modal && !bHeld && OpticalWeight==0. && !(Menu && Menu->IsGestureWheelOpen()))
+    {
+        const auto* Explorer = Cast<AHorizonController>(PC);
+        bool Latched = false;
+        if (Explorer && Explorer->GrappleSight(Latched))
+            ShoulderGoal = ShoulderCm<0.f ? -60. : 60.;
+    }
+#if WITH_EDITOR
+    if (bProbeFixedShoulder) ShoulderGoal=ShoulderCm;
+#endif
+    const double PriorSide = FramedShoulder;
+    const double SideRate = Cut || HorizontalRate<=0. ? 0. : 9.;
+    const auto FollowSide = [&](FreeGaze::FFollowAxis& Axis, double Side, double Step)
+    {
+        return ShoulderGoal+Axis.Advance(Side-ShoulderGoal,0.,SideRate,Step,120.);
+    };
+    FramedShoulder = FollowSide(ShoulderFollow,PriorSide,Dt);
+    // A tiny residual velocity can outlive the visible shift indefinitely.
+    const bool SideMoving = FMath::Abs(FramedShoulder-ShoulderGoal)>.0001 ||
+        FMath::Abs(ShoulderFollow.Velocity)>.001;
     if (Snap)
     {
         Offset = FVector::ZeroVector;
@@ -647,12 +668,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
     const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,BoomLength);
     const FVector Pivot = PrimaryStart + PairCentre + Offset + Ahead + FVector::UpVector*PivotLift;
-    const auto ThirdAt = [&](double Body, double Pitch, double Yaw)
+    const auto ThirdAt = [&](double Body, double Pitch, double Yaw, double Side)
     {
         const FRotator Bearing(FreeGaze::PitchAtWeight(Pitch,Body),Yaw,0.);
-        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-BoomLength,(1.-PairWeight)*(FramedShoulder+Sway),0.));
+        return Pivot+Bearing.RotateVector(ThirdSocket+FVector(-BoomLength,(1.-PairWeight)*(Side+Sway),0.));
     };
-    const FVector Third = ThirdAt(EyeWeight,LimitedPitch,Aim.Yaw);
+    const FVector Third = ThirdAt(EyeWeight,LimitedPitch,Aim.Yaw,FramedShoulder);
     const auto* Gear = Outfit.Get();
     const auto* Capsule = Pawn->GetCapsuleComponent();
     const double Limit = FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.);
@@ -768,7 +789,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // the edge of the frame before the owner-only clothing takes over.
     const FVector LensVector = OpticalWeight>0. ? Aim.RotateVector(RenderedOptics.EyeOffset) : FVector::ZeroVector;
     struct FPosture { double Drop, Pair; FVector Centre; };
-    const auto PathAt = [&](double Body, double Lens, const FVector& LensArm,
+    const auto PathAt = [&](double Body, double Lens, const FVector& LensArm, double Side,
                             const FRotator* Direction=nullptr, const FreeGaze::FShoulderMotion* FramingState=nullptr,
                             const FPosture* Posture=nullptr)
     {
@@ -798,9 +819,9 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 const double Angle = FreeGaze::ArmPitch(Direction->Pitch,DropRoom+Correction.Z,ArmLength);
                 const FRotator Bearing(FreeGaze::PitchAtWeight(Angle,Body),Direction->Yaw,0.);
                 ArmPose = Pivot+Correction+Bearing.RotateVector(ThirdSocket+FVector(-ArmLength,
-                    (1.-Pair)*(FramedShoulder+Shoulder.Sway(Distance)),0.));
+                    (1.-Pair)*(Side+Shoulder.Sway(Distance)),0.));
             }
-            else ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw);
+            else ArmPose = ThirdAt(Body,FreeGaze::ArmPitch(Direction->Pitch,DropRoom,BoomLength),Direction->Yaw,Side);
             EyePose += (Facing-Forward)*Reach;
             if (Body!=Lens)
             {
@@ -810,12 +831,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             }
             if (Lens>0.) Glass = Direction->RotateVector(Aim.UnrotateVector(LensArm));
         }
-        else if (Aim.Pitch>0. && Body!=EyeWeight) ArmPose = ThirdAt(Body,LimitedPitch,Aim.Yaw);
+        else if (Side!=FramedShoulder || (Aim.Pitch>0. && Body!=EyeWeight))
+            ArmPose = ThirdAt(Body,LimitedPitch,Aim.Yaw,Side);
         return FMath::Lerp(ArmPose,EyePose,Body) + Shift*(Body-Lens) +
-            Right*FreeGaze::ShoulderArc(Body,FramedShoulder) + Glass*Lens +
+            Right*FreeGaze::ShoulderArc(Body,Side) + Glass*Lens +
             FVector::UpVector*(72.*Body*(1.-Body));
     };
-    const FVector Target = PathAt(EyeWeight,OpticalWeight,LensVector);
+    const FVector Target = PathAt(EyeWeight,OpticalWeight,LensVector,FramedShoulder);
     // The existing arm provides the stock fallback. Its straight-back result
     // cannot certify the offset shoulder, raised eye or a free-look ray.
     FHitResult Hit;
@@ -1043,7 +1065,8 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Intent = {};
     Intent.Current = Intent.Predicted = Last;
     Intent.Destination = First || Raised ? RigEye+(Raised ? Aim.RotateVector(Optics.EyeOffset) : Personal) :
-        (Aim.Pitch>0. && EyeWeight>0. ? ThirdAt(0.,LimitedPitch,Aim.Yaw) : Third);
+        (SideMoving || (Aim.Pitch>0. && EyeWeight>0.) ?
+            ThirdAt(0.,LimitedPitch,Aim.Yaw,ShoulderGoal) : Third);
     Intent.EyeWeight = float(EyeWeight);
     Intent.bEquipment = Raised;
     Intent.bTowardEye = First || Raised;
@@ -1138,14 +1161,19 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
                 NextPose.Pair+=Response*(Together-PairWeight);
                 NextPose.Centre+=Response*(Companion*Together-PairCentre);
             }
+            // Subtract this frame's actual lateral travel before predicting
+            // the remaining shift. A copied spring cannot advance the live rig.
+            auto PreviewFollow = ShoulderFollow;
+            const double NextSide = SideMoving ? FollowSide(PreviewFollow,FramedShoulder,Horizon) : FramedShoulder;
             const bool Turning=Tracking || Aligning || HoldEye || MovingPosture;
             const bool Changing = Turning || Exchanging || PreviousLensVector!=LensVector ||
+                PriorSide!=FramedShoulder || NextSide!=FramedShoulder ||
                 PriorEye!=EyeWeight || PriorOptical!=OpticalWeight ||
                 NextEye!=EyeWeight || NextOptical!=OpticalWeight;
             const FVector Shift = Changing ? FreeGaze::ForecastShift(Step,
-                PathAt(PriorEye,PriorOptical,PreviousLensVector,Turning ? &Before.Rotation : nullptr,
+                PathAt(PriorEye,PriorOptical,PreviousLensVector,PriorSide,Turning ? &Before.Rotation : nullptr,
                     Tracking ? &PriorShoulder : nullptr,MovingPosture ? &OldPose : nullptr),
-                Target,PathAt(NextEye,NextOptical,FutureLensVector,Turning ? &Intent.Predicted.Rotation : nullptr,
+                Target,PathAt(NextEye,NextOptical,FutureLensVector,NextSide,Turning ? &Intent.Predicted.Rotation : nullptr,
                     Tracking ? &PreviewShoulder : nullptr,MovingPosture ? &NextPose : nullptr),
                 Horizon/Dt) : Step*(Horizon/Dt);
             Intent.Predicted.Location += Shift.GetClampedToMaxSize(180.);
