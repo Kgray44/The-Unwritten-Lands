@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Mixed woodland pilot · 91db2937 · Unreal Editor standalone only
+
+109-WoodlandBaseA and 109-WoodlandA used the revised 13780f7c cove, MI_Escarpment and the same loose stone support rule. Both walked 47.718 m with identical inputs, 871 matching floor records, the same fitted channel obstacle and 0.515194 m³/s outlet flow. The rim and slope tests retained 1,542 of the original 3,557 boulders. One isolated rock still reads poorly against the cliff.
+
+With ValleyPilot enabled in the disposable world, all 96 tiles resolved. The existing 5,395 trees remained. Five forms added eight red spruce, ten sugar maples and ten paper birches. Twenty-three have registered collision bodies and five are decorative. All five groups were visible before the walk. The existing stand writer added 872 understory plants. No whole-island replacement, path obstruction test outside this walk, save or network qualification.
+
+At 1280 × 720, stationary frames 300–419 had median draw calls 254 → 295, median GPU 11.64 → 11.91 ms and GPU p95 13.07 → 13.81 ms. Frame time p95 rose 16.06 → 20.52 ms. A 116.4 ms frame coincided with a render thread wait. Cause unresolved. Hold promotion for performance and visual work. Some broadleaf crowns repeat and several exposed spruce look bare. Local comparison in Verdant.html, Forest 0–12. The Genesis.py --woodland check reads the control and trial logs in that order.
+
 ## Fresh valley experiment · Unreal Editor only · 18 December 2026
 
 Windows 108 remains the playable release. The following tests used disposable standalone worlds with no save migration. The ordinary generator stays at revision 7. Fresh-world persistence, wildlife placement, full ecological replacement and multiplayer for revision 8 are unverified.

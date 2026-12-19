@@ -71,6 +71,33 @@ def walk(path):
     print("Walk PASS",len(xyz),"floor samples",xyz[0],xyz[-1])
 
 
+def woodland(left,right):
+    traces=[]
+    for path in (left,right):
+        walk(path)
+        data=path.read_text(errors="replace")
+        assert "soil=MI_Escarpment" in data and "GENESIS_GROVE SM_BoulderFit count=1542 " in data
+        assert "GENESIS_BASIN area_m2=84064.00 spring=0.317936 mid=0.458541 outlet=0.515194" in data
+        assert "VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c" in data
+        assert ("-ValleyPilot" in data)==(path==right)
+        traces.append((one(data,"GENESIS_CHANNEL_ROCK"),
+                       re.findall(r"FindFloor: BP_ThirdPersonCharacter.*?location ([^\r\n]+)",data),
+                       re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)))
+        if path==left:
+            assert "ARBOR V8" not in data
+            continue
+        assert "ready=1 hold=0 contact=0 asset=0" in data
+        assert "tiles=96 trees=28 physical=23 herbs=872 groups=5" in data
+        assert "VALLEY_PILOT proxies=23 herbs=872" in data
+        assert data.index("ARBOR V8 READY total=28 groups=5 skipped=0") < data.index("CsvExecCommand : Shot")
+        assert "ARBOR V8 end=travel visible=1 total=28" in data
+        assert re.findall(r"ARBOR V8 group=(\d+) mesh=SM_(\w+) count=(\d+)",data)==[
+            ("101","RedSpruceD_Spire","8"), ("201","SugarMaple_Whip","2"), ("202","SugarMaple_Vault","8"),
+            ("301","PaperBirch_Switch","3"), ("302","PaperBirch_Lantern","7")]
+    assert traces[0]==traces[1]
+    print("Woodland PASS",len(traces[0][1]),"matched floor samples and channel obstacle")
+
+
 def survey(path):
     data,folder = read(path)
     assert "-GenesisSurvey" in data and "VALLEY PASS" in data
@@ -106,6 +133,8 @@ if __name__=="__main__":
     assert __debug__ and len(sys.argv)>1
     if sys.argv[1]=="--survey":
         compare(*map(Path,sys.argv[2:]))
+    elif sys.argv[1]=="--woodland":
+        woodland(*map(Path,sys.argv[2:]))
     elif sys.argv[1]=="--identity":
         assert [identity(Path(p)) for p in sys.argv[2:]]==["00000000","54530101","54530103"]
     else:
