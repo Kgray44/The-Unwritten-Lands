@@ -65,7 +65,10 @@ def walk(log):
     assert rows
     print(log.stem,len(floor),key,counters)
     sites=re.findall(r"REGION_SITE name=(\w+) digest=",text)
-    if eyes:
+    glide="-WoodlandRunCheck" in text and "REGION_SITE name=Glide" in text
+    if glide:
+        assert len(eyes)==1 and len(sites)==50
+    elif eyes:
         assert len(sites)+3==len(eyes)
     relief=re.findall(r"CORRIE_RELIEF version=(\w+) layout=(\w+) shape=(\w+)",text[:start])
     if "-CorrieRelief" in text:
@@ -79,7 +82,7 @@ def walk(log):
         assert relief==[expected] and "CORRIE_CONTACT verified=1" in text[:start]
     else:
         assert not relief
-    return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)
+    return dict(glide=glide,views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)
 
 
 def compare(out,before,after=None):
@@ -89,7 +92,10 @@ def compare(out,before,after=None):
         from Roam import audit
         assert a["eyes"] and a["eyes"]==audit(before)
     b=a if sequence else walk(after)
-    assert a["platform"]==b["platform"]
+    assert a["platform"]==b["platform"] and a["glide"]==b["glide"]
+    if a["glide"]:
+        from WhiteRun import check
+        assert not sequence and check(before,True)==check(after,False)
     title={"cdc194a5":"Wildwood Ridge","996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
     if a["digest"]!=b["digest"]:
         title="Verdant"
@@ -109,6 +115,10 @@ def compare(out,before,after=None):
         held={i for i in held if i<2 or i==len(labels)-1 or a["sites"][i-2]==b["sites"][i-2]}
     frames=[]
     for k,u in a["views"].items():
+        if a["glide"] and k>=1120:
+            assert k in b["views"] and (k in range(1190,1239,4) or k==1321)
+            frames.append(["Back on foot" if k==1321 else f"Riffle · {k-1190:02}",u,b["views"][k]])
+            continue
         if k not in b["views"] or (k>=1120 and (k-1120)//88 not in held):
             continue
         name=f"Approach  ·  {k}" if k<1120 else labels[(k-1120)//88]+("  ·  II" if (k-1120)%88>70 else "")
@@ -124,7 +134,10 @@ def compare(out,before,after=None):
     data=json.dumps(frames).replace("<",r"\u003c")
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
-    if held:
+    if a["glide"]:
+        assert len(frames)==26
+        desc+=" · 13 photographs along a 2.4 m camera pass"
+    elif held:
         desc+=f" · {len(held)} matching camera holds"
     stats="".join(f"<span>{label} <b>{x['stats']['FrameTime']:.2f} ms</b> · GPU {x['stats']['GPUTime']:.2f} ms</span>"
         for label,x in (("Before",a),("After",b)))
@@ -161,6 +174,8 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 </script></html>"""
     if sequence:
         page=page.replace("Before","Earlier").replace("After","Later").replace("show(11)","show(2)")
+    if a["glide"]:
+        page=page.replace("show(11)","show(18)")
     out.write_text(page.replace("Wildwood",title).replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
                    .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")

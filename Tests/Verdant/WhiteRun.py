@@ -1,0 +1,71 @@
+"""Sweep the temporary editor camera over the elected Wildwood riffle."""
+from pathlib import Path
+import sys
+import re
+
+from WoodlandPublication import read
+
+from Cove import book_route
+from Package import run_installed
+
+
+def glide():
+    prefix=book_route("menu","Wildwood").split("1120:Shot,")[0].rstrip(",")
+    commands=[prefix,"1120:Genesis.BookRoute Glide00"]
+    for step in range(49):
+        commands.append(f"{1190+step}:Genesis.BookRoute Glide{step:02}")
+        if not step%4:
+            commands.append(f"{1190+step}:Shot")
+    return ",".join(commands+["1270:Genesis.BookRoute Resume","1320:Genesis.BookRoute ReadEye","1321:Shot"])
+
+
+def check(log,control):
+    text=log.read_text(errors="replace")
+    assert "LogExit: Exiting." in text and "-WoodlandRunCheck" in text
+    assert not re.search(r"REGION_REJECT|: Error:|Fatal error|Ensure condition|Failed to compile Material",text)
+    assert "-WildwoodWater" not in text and "-WildwoodStudy" not in text
+    if control:
+        assert "-WoodlandOutlet" in text and "WILDWOOD_RIVER film=M_RiverOutlet sampled=0 points=61809 bytes=0" in text
+    else:
+        assert "-WoodlandOutlet" not in text and run_installed(text,False)
+        assert re.search(r"WILDWOOD_OPTICS vertices=61809 missing=0 .* error_m=0\.0000000\d\d",text)
+    poses=re.findall(r"REGION_SITE name=Glide(\d+) digest=845b1ddb xyz=([-\d.,]+) target=([-\d.,]+)",text)
+    assert [int(p[0]) for p in poses]==[0]+list(range(49))
+    assert len({p[2] for p in poses})==1
+    assert len({p[1] for p in poses})==49
+    assert "REGION_EYE digest=845b1ddb detached=0" in text
+    water=re.findall(r"REGION_WATER site=Glide\d+ (reach=[^\r\n]+)",text)
+    assert len(water)==len(poses) and len(set(water))==1
+    frames=sorted((log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor").glob("ScreenShot*.png"))
+    assert len(frames)==29,len(frames)
+    return poses,water
+
+
+def visits(log):
+    windows=log.stem.endswith("Smoke")
+    read(log,windows)
+    corrie="Corrie" in log.stem
+    data=log.read_text(errors="replace")
+    for visit in data.split("VALLEY_GENESIS recipe=8")[1:]:
+        assert run_installed(visit,corrie)
+        assert not run_installed(visit,not corrie)
+        assert not run_installed(visit+visit,corrie)
+        for before,after in (("film=M_WhiteRun","film=M_RiverOutlet"),(" sampled="," sampled=0"),
+                             (" bytes="," bytes=1"),(" points="," points=-")):
+            assert not run_installed(visit.replace(before,after),corrie)
+        if not windows:
+            line,=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=\d+ peak_m=[.\d]+ error_m=([.\d]+)",visit)
+            assert int(line[0])==(65425 if corrie else 61809) and float(line[1])<1.e-6
+    print("PASS installed film and canopy",log.stem)
+
+
+if __name__=="__main__":
+    if sys.argv[1]=="--glide":
+        print(glide())
+    elif sys.argv[1]=="--visits":
+        assert len(sys.argv)>2
+        for name in sys.argv[2:]:
+            visits(Path(name))
+    else:
+        assert check(Path(sys.argv[1]),True)==check(Path(sys.argv[2]),False)
+        print("PASS fixed reach, 49 matching positions and return to pawn")
