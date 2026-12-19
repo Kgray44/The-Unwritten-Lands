@@ -143,6 +143,10 @@ bool AIsland::PlantWildwood()
         if (P->X<0. || P->X>=144. || FMath::Abs(P->Y)>=48.) ++Outer;
         return true;
     };
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> Midstory;
+    bool Certified=false;
+#endif
     auto Establish=[&]<class FBelt>()
     {
         static_assert(FBelt::SlopeLimit==Hill::Spire.MaxGrade);
@@ -173,6 +177,10 @@ bool AIsland::PlantWildwood()
         }
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BELT version=%d original=%u added=%u hillside=%u bodies=%u ids=%016llx"),
             Recipe.ForestVersion,N.Original,N.Added,N.Slopes,N.Physical,Identity);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if constexpr (std::is_same_v<FBelt,Verdant::Biosphere::Woodland::BeltMix>)
+            if (Forest::ReviewLayer(TEXT("WoodlandMidstory"))) Midstory=MakeShared<FBelt>(MoveTemp(Plan));
+#endif
         return true;
     };
     UStaticMesh* HillMesh=nullptr;
@@ -374,6 +382,9 @@ bool AIsland::PlantWildwood()
         }
         if (Complete)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            Certified=FullCanopy;
+#endif
             for (int Slot=0;Slot<3;++Slot)
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CROWNS slot=%d mesh=%s count=%d"),Slot,*Split[Slot]->GetName(),Shapes[Slot].Num());
         }
@@ -416,6 +427,13 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
     }
     WoodlandParents=Parents;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Midstory && Certified)
+    {
+        ReviewStand=MoveTemp(Midstory);
+        ReviewNeedles=Needles;
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CANOPY parents=%d snapshot=%016llx bytes=%llu"),Total,
         uint64(Parents->Snapshot()),uint64(Parents->Bytes()));
     WildwoodTrunks=Trunks;

@@ -29,7 +29,7 @@ namespace Terra::Valley { struct World; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 #endif
-namespace Verdant::Biosphere::Woodland { class Canopy; }
+namespace Verdant::Biosphere::Woodland { class Canopy; class BeltMix; }
 namespace Verdant::Zephyr { struct FLocal; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
@@ -480,6 +480,11 @@ public:
     const Terra::Valley::World* ReadyValley() const;
     // Game-thread borrow valid only until the current population is released.
     const Verdant::Biosphere::Woodland::Canopy* ReadyCanopy() const;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> ReviewStand;
+    TWeakObjectPtr<UMaterialInterface> ReviewNeedles;
+    void TrackYoungWind(UMaterialInstanceDynamic* Mat) { WoodlandWind.Add(Mat); }
+#endif
     bool IsVerdantCove() const;
     bool IsVerdantUplands() const;
     bool IsVerdantJourney() const;

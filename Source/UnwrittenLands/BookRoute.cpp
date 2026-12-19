@@ -167,6 +167,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool SampleSites=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+    const bool Young=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandMidstory")) &&
+        (Command==TEXT("YoungFir") || Command==TEXT("YoungBirch") || Command==TEXT("YoungHemlock"));
     const bool Drifts=SampleSites && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
         (Command==TEXT("ShadeSpruce") || Command==TEXT("ShadeFern"));
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
@@ -439,7 +441,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         }
         if (!Clear) return false;
     }
-    else if (Drifts || Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
+    else if (Young || Drifts || Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
              Command==TEXT("ShadeFir") || Command==TEXT("LayerHemlock") ||
              Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
     {
@@ -448,13 +450,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShoots"));
         const bool BankStudy=!Secondary && FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) &&
             FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"));
-        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy || Drifts)) return false;
+        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy || Drifts || Young)) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
         const TCHAR* Seedling=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBristle")) ?
             TEXT("SM_Bristle_SpruceSeedling") : TEXT("SM_Nursery_SpruceSeedling");
-        const TCHAR* Form=Drifts ? (Command==TEXT("ShadeSpruce") ? Seedling :
+        const TCHAR* Form=Young ? (Command==TEXT("YoungFir") ? TEXT("SM_Midstory_Steeple") :
+            Command==TEXT("YoungBirch") ? TEXT("SM_Midstory_Gilded") : TEXT("SM_Midstory_Curtain")) : Drifts ? (Command==TEXT("ShadeSpruce") ? Seedling :
             TEXT("SM_Vale_CopperCurl")) : Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
             Command==TEXT("ShadeFir") ? TEXT("SM_Underspray_ShadeFir") :
@@ -481,16 +484,17 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 if (Found && H<=Rank) continue;
                 double Z;
                 if (!Island.FloorAt(Pose.GetLocation(),Z) || FMath::Abs(Z-Root.Z)>(Drifts ? .02 : 4.)) continue;
-                const FVector Aim=Root+FVector(0.,0.,Drifts ? 11. : Command==TEXT("Bluejoint") ? 43. : 26.);
+                const FVector Aim=Root+FVector(0.,0.,Young ? 180. : Drifts ? 11. : Command==TEXT("Bluejoint") ? 43. : 26.);
                 for (int A=0;A<6;++A)
                 {
                     const double Bearing=double(H%360u)+60.*A;
-                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*(Drifts ? 92. : 146.);
+                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*(Young ? 455. : Drifts ? 92. : 146.);
                     if (!Island.FloorAt(Origin.TransformPosition(Eye),Z)) continue;
-                    Eye.Z=Z+99.;
-                    if (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.) continue;
+                    const double View=Young ? 158. : 99.;
+                    Eye.Z=Z+View;
+                    if (Young ? FMath::Abs(Eye.Z-Aim.Z)>110. : (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.)) continue;
                     const auto From=Origin.TransformPosition(Eye);
-                    if (Confluence::At(Island,Origin.TransformPosition(Eye-FVector(0.,0.,99.))).Body!=Confluence::EBody::Dry ||
+                    if (Confluence::At(Island,Origin.TransformPosition(Eye-FVector(0.,0.,View))).Body!=Confluence::EBody::Dry ||
                         PC.GetWorld()->SweepTestByChannel(From,Origin.TransformPosition(Aim),FQuat::Identity,
                             ECC_Visibility,FCollisionShape::MakeSphere(9.f))) continue;
                     P=Eye;

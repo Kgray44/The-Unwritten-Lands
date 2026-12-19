@@ -546,6 +546,10 @@ void AIsland::ClearGenerated()
     WoodlandSeats.Reset();
     WoodlandParents.Reset();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    ReviewStand.Reset();
+    ReviewNeedles.Reset();
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     ReliefJob.Reset();
 #endif
     WildwoodTrunks.Reset();

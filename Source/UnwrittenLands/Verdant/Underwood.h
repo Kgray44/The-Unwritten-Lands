@@ -6,6 +6,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
 #include "Biosphere/WoodlandRights.h"
+#include "Biosphere/CanopyLayer.h"
 #include "Relics/Windthrow.h"
 #include "Relics/SurveyStamp.h"
 #include "Misc/Base64.h"
@@ -77,6 +78,10 @@ inline FString Name(int K)
 // groups before DetailPass consumes them. Decorations never provide support.
 struct FLayer
 {
+    enum class Result { Pending, Failed, Done };
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "YoungTrial.inl"
+#endif
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
@@ -192,6 +197,11 @@ struct FLayer
             Assets.Append(BrushPaths);
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
+            {
+                YoungTrial=MakeUnique<FYoungTrial>();
+                YoungTrial->Request(Assets);
+            }
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
                 Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandBristle")))
             {
@@ -214,6 +224,9 @@ struct FLayer
 
     void Retire()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (YoungTrial) YoungTrial->Retire();
+#endif
         for (auto& Ref:Pending)
             if (auto* B=Ref.Get()) B->DestroyComponent();
     }
@@ -338,7 +351,6 @@ struct FLayer
         return Group->IsRegistered() && Group->GetInstanceCount()==Poses[Slot].Num();
     }
 
-    enum class Result { Pending, Failed, Done };
     template<class Stand>
     Result Advance(Stand& S,int First,int Original,int End,double Start)
     {
@@ -782,12 +794,34 @@ struct FLayer
         }
         if (Colonies)
         {
-            const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
-            if (Step==Result::Pending) return Step;
-            FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
+            if (!Ferns.Finished)
+            {
+                const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
+                if (Step==Result::Pending) return Step;
+                FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
-                SurveyShelter(S,Trees,Terrain);
+                if (Step!=Result::Done) YoungTrial.Reset();
+                if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
+                    SurveyShelter(S,Trees,Terrain);
+#endif
+            }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (YoungTrial)
+            {
+                const auto Status=YoungTrial->Advance(S,*this,Trees,Terrain,Left);
+                if (Status==Result::Pending) return Status;
+                if (Status==Result::Failed)
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WOODLAND_MIDSTORY ready=0 ticks=%d groups=%d"),YoungTrial->Ticks,YoungTrial->Next);
+                    YoungTrial->Retire();
+                    YoungTrial.Reset();
+                }
+                else
+                {
+                    YoungTrial->Plan.Reset();
+                    YoungTrial->Retained.Reset();
+                }
+            }
 #endif
             Colonies.Reset();
             Drifts.Reset();

@@ -20,9 +20,10 @@ struct Rights
 
     static constexpr double Limit=4.5;
 
+    friend class CanopyLayer;
     struct Neighbours
     {
-        double Room=10.;
+        double Room=10.,RootRoom=10.;
         unsigned Adults=0;
     };
     bool Current() const
@@ -37,14 +38,32 @@ struct Rights
     std::optional<Neighbours> Nearby(double x,double y) const
     {
         if (!Current() || !Inside(x,y)) return {};
+        return Stand(Trees,x,y);
+    }
+private:
+    friend class GapSaplings;
+    bool OpenFloor(double x,double y,double edge) const
+    {
+        return FloorPlan.OpenFloor(Prior,Shrubs,Young,Beds,x,y,edge);
+    }
+    static double Foot(const Stem& tree)
+    {
+        const auto& art=*TreeArt::Find(tree.Form);
+        const bool solid=art.Intent==TreeArt::Collision::ExistingProxy;
+        return (solid ? std::max(1.15,art.RootM) : art.RootM)*tree.Scale;
+    }
+    static Neighbours Stand(const Canopy& trees,double x,double y)
+    {
         Neighbours result;
-        Visit(x,y,[&](const Stem& tree,double distance,double crown){
+        Visit(trees,x,y,[&](const Stem& tree,double distance,double crown){
             result.Room=std::min(result.Room,distance-crown);
+            result.RootRoom=std::min(result.RootRoom,distance-Foot(tree));
             result.Adults+=TreeArt::Find(tree.Form)->Intent==TreeArt::Collision::ExistingProxy;
         });
         return result;
     }
 
+public:
     // Low debris may pass under an overlapping crown only when the owner
     // certifies separation from every rigid and moving part above the root.
     // Stand::ClearanceM alone does not cover dead branches. Hold 1.15 m
@@ -54,12 +73,15 @@ struct Rights
     {
         if (!Current() || !Inside(x,y) || !(radius>0. && radius<=Limit)) return {};
         if (!FloorPlan.OpenFloor(Prior,Shrubs,Young,Beds,x,y,radius)) return false;
+        return Space(Trees,x,y,radius,clearAbove);
+    }
+private:
+    template<class Clearance>
+    static std::optional<bool> Space(const Canopy& trees,double x,double y,double radius,const Clearance& clearAbove)
+    {
         bool blocked=false,unknown=false;
-        Visit(x,y,[&](const Stem& tree,double distance,double crown){
-            const auto& art=*TreeArt::Find(tree.Form);
-            const bool solid=art.Intent==TreeArt::Collision::ExistingProxy;
-            const double root=solid ? std::max(1.15,art.RootM)*tree.Scale : art.RootM*tree.Scale;
-            if (distance<=radius+root) blocked=true;
+        Visit(trees,x,y,[&](const Stem& tree,double distance,double crown){
+            if (distance<=radius+Foot(tree)) blocked=true;
             else if (!blocked && distance<=radius+crown)
             {
                 const std::optional<bool> ok=clearAbove(tree);
@@ -73,7 +95,7 @@ struct Rights
     }
 private:
     template<class Read>
-    void Visit(double x,double y,const Read& sample) const
+    static void Visit(const Canopy& trees,double x,double y,const Read& sample)
     {
         static_assert(InfluenceM==8.);
         static_assert([]{
@@ -84,9 +106,9 @@ private:
         }());
         for (int j=Canopy::Cell(y-10.);j<=Canopy::Cell(y+10.);++j)
         for (int i=Canopy::Cell(x-10.);i<=Canopy::Cell(x+10.);++i)
-        for (int k=Trees.Heads[j*Canopy::Side+i];k>=0;k=Trees.Parents[k].Next)
+        for (int k=trees.Heads[j*Canopy::Side+i];k>=0;k=trees.Parents[k].Next)
         {
-            const auto& p=Trees.Parents[k];
+            const auto& p=trees.Parents[k];
             const double dx=x-p.Tree.X,dy=y-p.Tree.Y,d2=dx*dx+dy*dy;
             if (d2>100.) continue;
             sample(p.Tree,std::sqrt(d2),p.Crown);

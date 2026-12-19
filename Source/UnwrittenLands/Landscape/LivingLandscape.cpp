@@ -143,6 +143,7 @@ struct FWindwardStand
     TArray<TWeakObjectPtr<Living::Batch>> Batches;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TArray<int> BatchKeys;
+    TArray<TWeakObjectPtr<Living::Batch>> YoungBatches;
     TArray<FIntPoint> TrialTree;
     bool CheckTreePose=false;
     int ReviewTicks=0,ScarpProbes=0,TurfCount=0;
@@ -474,6 +475,10 @@ struct FWindwardStand
         Ridge.Reset();
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
+        YoungBatches.Reset();
+#endif
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
         for (auto& M:Mists) if (M.IsValid()) M->DestroyComponent();
         Batches.Reset();
@@ -1380,6 +1385,15 @@ struct FWindwardStand
                         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_YOUNG code=%u form=%s total=%d class=%d"),
                             U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Regrowth->YoungTrial)
+                    for (auto& Ref:Regrowth->YoungTrial->Groups)
+                        if (auto* B=Ref.Get())
+                        {
+                            B->SetVisibility(true);
+                            YoungBatches.Add(B);
+                        }
+#endif
                 Count+=Regrowth->Total+Regrowth->BrushCount+Regrowth->ExtraCount;
                 Regrowth.Reset();
             }
