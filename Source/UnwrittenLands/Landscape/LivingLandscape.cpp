@@ -9,6 +9,7 @@
 #include "../Verdant/Stand.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
+#include "../Verdant/StandTrial.h"
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
 #include "Misc/App.h"
@@ -157,6 +158,7 @@ struct FWindwardStand
     TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
     TWeakObjectPtr<UProceduralMeshComponent> NorthComponent;
     Terra::North::Masks NorthScarps;
+    Verdant::FStandTrial ValleyStand;
     bool NorthStaged=false;
     Terra::Crest::Masks CrestScarps;
 #endif
@@ -218,6 +220,9 @@ struct FWindwardStand
     {
         ReplaceCanopy=Mixed;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))
+            ValleyStand.Job=MakeUnique<Verdant::Biosphere::Regional::FPilot>();
         if (LandscapeWalk::Requested(A->GetWorld()))
             ReplaceCanopy=(Mixed || FParse::Param(FCommandLine::Get(),TEXT("LandscapeMixed"))) &&
                 !FParse::Param(FCommandLine::Get(),TEXT("LandscapeGround"));
@@ -323,6 +328,9 @@ struct FWindwardStand
 
     void Clear()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ValleyStand.Clear();
+#endif
         Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
         Outcrop.Reset();
@@ -813,6 +821,9 @@ struct FWindwardStand
         const float Epoch=float(Sample.ServerSeconds-Now);
         const float Wetness=Sample.Wetness*RainDarkening;
         Ridge.Weather(Wetness);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ValleyStand.Weather(Wind,Epoch,LeafResponse,Wetness);
+#endif
         if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
         for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
@@ -961,6 +972,18 @@ struct FWindwardStand
 #endif
             if (Phase==StrandPass)
             {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (ValleyStand.Job && ValleyStand.Advance(*this,
+                    !UseWalk && !ReplaceCanopy && Revision==1 && ArtPath==Living::PalettePath() &&
+                    Owner.IsValid() && Owner->ReadyValley() && !FParse::Param(FCommandLine::Get(),TEXT("LoadWaymark")),
+                    Start,Living::Floor))
+                {
+                    const double Cost=1000.*(FPlatformTime::Seconds()-Start);
+                    WorkMs+=Cost;
+                    PeakMs=FMath::Max(PeakMs,Cost);
+                    return true;
+                }
+#endif
                 if (!UseWalk) PreviewGrove();
                 else if (Verdant::Biosphere::ContinueWalk(*this,Planting,ReviewCleared(),Start))
                 {
