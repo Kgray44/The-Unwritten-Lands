@@ -148,7 +148,8 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         Point.Z=Wet ? Flow.SurfaceZ : Hit.FloorZ;
         const V Current=Wet ? LocalVector(Pose.InverseTransformVectorNoScale(Flow.ParticleVelocity))*.01 : V{};
         if (Wet) Normal=Pose.InverseTransformVectorNoScale(Flow.Normal);
-        return Surface{Pose.InverseTransformPosition(Point).Z*.01,LocalVector(Normal),Current,Wet,Hit.Gust,Hit.Rain};
+        return Surface{Pose.InverseTransformPosition(Point).Z*.01,LocalVector(Normal),Current,Wet,Hit.Gust,Hit.Rain,
+                       Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-Hit.FloorZ) : 0.};
     };
     const auto Daylight=[&]()
     {

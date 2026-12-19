@@ -28,11 +28,41 @@ inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,b
     return {};
 }
 
+// The creek has a planting setback. Represent material already carried in
+// from an upstream bank, never an airborne release over open water.
+// Try just one side per opportunity and keep only signed, upstream parents.
+inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,V point,const Surface& hit,
+                    unsigned key,unsigned& reads)
+{
+    const V drift{hit.Current.X,hit.Current.Y,0.};
+    if (!hit.Water || !hit.Creek || hit.Depth<.04 || drift.Squared()<.01) return {};
+    const V along=drift.Unit();
+    const V across{-along.Y,along.X,0.};
+    const V bank=point-along*10.+across*(Draw(key,23)<.5 ? -17. : 17.);
+    const auto stem=Select(stand,bank,key,reads);
+    if (!stem) return {};
+    const double dx=stem->X-point.X,dy=stem->Y-point.Y;
+    if (dx*along.X+dy*along.Y> -1. || dx*dx+dy*dy>30.*30.) return {};
+    auto f=Shed(*stem,key);
+    if (!f.Parent) return {};
+    if (f.Type==Kind::Needle || Draw(key,24)<.25)
+    {
+        f.Type=Kind::Twig;
+        f.Length=.074+.082*Draw(key,25);
+    }
+    f.P=point;
+    f.P.Z=hit.Height;
+    f.ArrivedByWater=true;
+    f.Life=5.+4.*f.Tint;
+    Touch(f,hit);
+    return f;
+}
+
 // At most one nearby environmental probe per emission opportunity.
 // Camera defines the budget area only, never an attachment or a moving origin.
 template<class Contact>
 inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                    V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,unsigned& queries)
+                    V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
 {
     const double bearing=Tau*Draw(key,15),radius=.8+4.4*Draw(key,16);
     const double x=eye.X+radius*std::cos(bearing),y=eye.Y+radius*std::sin(bearing);
@@ -43,9 +73,14 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     const auto plants=Wildwood::Habitat(world.Field,x,y,site->ElevationM,std::tan(site->SlopeRad),site->Moisture);
     const Patch patch{cover->Shade,cover->Sun,plants.Meadow,site->Moisture,site->TemperatureC,
                       site->Exposure,site->Bedrock,site->WaterM};
-    ++queries;
+    ++result.Queries;
     const auto hit=sample(V{x,y,site->ElevationM});
     if (!hit) return {};
+    if (hit->Creek && Draw(key,22)<.63)
+    {
+        const auto debris=WashIn(stand,{x,y,hit->Height},*hit,key,result.Reads);
+        if (debris.Active()) return debris;
+    }
     const auto kind=Activity(patch,air,daylight,hit->Water,Draw(key,17));
     if (!kind) return {};
     Flake f;
@@ -96,8 +131,17 @@ struct Underlight
                 }
             }
         }
-        else if (pool.Admit(Nearby(world,stand,eye,air,daylight(),key,sample,result.Queries)))
-            ++result.Emitted;
+        else
+        {
+            const auto f=Nearby(world,stand,eye,air,daylight(),key,sample,result);
+            if (f.ArrivedByWater)
+            {
+                unsigned count=0;
+                for (const auto& slot:pool.Slots)
+                    if (slot.ArrivedByWater && (++count>=3 || (slot.P-f.P).Squared()<.36)) return result;
+            }
+            if (pool.Admit(f)) ++result.Emitted;
+        }
         return result;
     }
 };

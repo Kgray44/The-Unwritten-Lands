@@ -104,6 +104,74 @@ static void Conditions()
     assert(!bead.Active());
 }
 
+static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W::World& world,
+                     const std::set<std::uint64_t>& ids)
+{
+    auto contact=[&](Z::V p)->std::optional<Z::Surface>
+    {
+        const auto r=land.River.Vertex(land.Field,p.X,p.Y,land.Base(p.X,p.Y));
+        Z::Surface hit{r.Bed};
+        if (r.Depth>0.)
+        {
+            hit.Height+=r.Depth;
+            hit.Water=hit.Creek=true;
+            hit.Depth=r.Depth;
+            hit.Current={r.VX,r.VY,0.};
+        }
+        return hit;
+    };
+    unsigned reads=0;
+    Z::Surface invalid{3.,{0.,0.,1.},{.2,.3,0.},true};
+    invalid.Depth=.4;
+    assert(!Z::WashIn(stand,{},invalid,123,reads).Active());
+    invalid.Creek=true;
+    invalid.Depth=.02;
+    assert(!Z::WashIn(stand,{},invalid,123,reads).Active());
+    invalid.Depth=.4;
+    invalid.Current={};
+    assert(!Z::WashIn(stand,{},invalid,123,reads).Active() && !reads);
+    unsigned visits=0,twigs=0,foliage=0,flowFrames=0,peak=0;
+    for (int k=5;k<land.Course.Num();k+=23)
+    {
+        const auto& station=land.River.Path[k];
+        if (station.Z<1.2) continue;
+        ++visits;
+        Z::V eye{station.X,station.Y,station.Z+1.6};
+        Z::Pool pool;
+        Z::Underlight ambient;
+        for (int n=0;n<1800;++n)
+        {
+            const Z::Breeze breeze{{3.,0.,0.},.48};
+            const auto extra=ambient.Advance(pool,world,stand,eye,breeze,1./60.,contact,[]{return true;});
+            const auto frame=pool.Advance(stand,eye,breeze,1./60.,contact);
+            assert(extra.Reads<=216 && extra.Queries+frame.Queries<=25);
+            unsigned live=0;
+            for (const auto& f:pool.Slots) if (f.ArrivedByWater)
+            {
+                ++live;
+                assert(ids.contains(f.Parent));
+                if (f.Age<.02)
+                {
+                    if (f.Type==Z::Kind::Twig) ++twigs;
+                    else ++foliage;
+                }
+                if (f.State==Z::Phase::Float)
+                {
+                    const auto hit=*contact(f.P);
+                    assert(hit.Water && std::abs(f.P.Z-hit.Height-.005)<1.e-8);
+                    assert((hit.Current-f.Velocity).Squared()<1.e-16);
+                    ++flowFrames;
+                }
+            }
+            assert(live<=3);
+            peak=std::max(live,peak);
+        }
+    }
+    std::printf("Wildwood creek stations=%u twigs=%u otherDrift=%u floatingParticleFrames=%u peakDebris=%u\n",
+                visits,twigs,foliage,flowFrames,peak);
+    assert(visits>0 && twigs && foliage && flowFrames);
+}
+
 int main()
 {
 #ifdef _MSC_VER
@@ -127,7 +195,8 @@ int main()
     assert(stand.Freeze(world) && stand.Count()==8922);
     const auto digest=stand.Snapshot();
     unsigned shapes[4]{},frames=0,peak=0,peakReads=0,sheds=0,shown=0;
-    unsigned activity[10]{},contacts=0,maxContacts=0,airborneFrames=0;
+    CreekRun(fixture,stand,world,ids);
+    unsigned activity[int(Z::Kind::Gnat)+1]{},contacts=0,maxContacts=0,airborneFrames=0;
     for (std::size_t k=0;k<stand.Count();++k)
     {
         const auto s=*stand.Parent(k);
@@ -193,10 +262,11 @@ int main()
     assert(distant.Admit(needle));
     const auto hidden=distant.Advance(stand,{}, {},.01,[](Z::V){return std::optional<Z::Surface>{};});
     assert(!hidden.Queries && !hidden.Alive);
-    assert(activity[4] && airborneFrames && maxContacts<=25);
+    assert(activity[int(Z::Kind::Drop)] && airborneFrames && maxContacts<=25);
     std::printf("contacts=%u peakContacts=%u framesWithAirborneCrownMaterial=%u\n",contacts,maxContacts,airborneFrames);
     std::printf("particle frames drops=%u tufts=%u pollen=%u dust=%u grit=%u gnats=%u\n",
-                activity[4],activity[5],activity[6],activity[7],activity[8],activity[9]);
+                activity[int(Z::Kind::Drop)],activity[int(Z::Kind::Tuft)],activity[int(Z::Kind::Pollen)],
+                activity[int(Z::Kind::Dust)],activity[int(Z::Kind::Grit)],activity[int(Z::Kind::Gnat)]);
     for (auto n:shapes) assert(n>0);
     unsigned reads=0;
     assert(!Z::Select(stand,{510.,510.,0.},0,reads));

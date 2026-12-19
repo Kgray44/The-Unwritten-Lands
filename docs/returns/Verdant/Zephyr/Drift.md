@@ -37,7 +37,11 @@ PASS on `b7ab6260` with MSVC 14.44.35207. Of 8,922 one-draw samples from actual 
 
 Two bounded source reviews covered the stationary canopy to creek route. Revised motion consumes the previous particle contact's gust and rain and returns to flight over a retreating waterline. Short-range objects retire sooner and low display budgets select nearby movement first. No extra surface query for local weather.
 
-Revised portable regression pending a clear single-core test window. Keep the earlier pin available until the new replay passes.
+PASS on `6848ebc6` and on the subsequent creek addition. Same 46,800 forest frames, 1,033 emissions, 17 peak live, 348 peak parent reads, 414,076 contacts (peak 17). At least one falling tree particle passed distance selection in 44,363 frames. No rendered visibility inference.
+
+V13 adds incoming leaves, samaras and twigs on flowing creek water. One signed tree within 30 m on the upstream side must supply the local species. This models debris arriving from upstream, not the full journey from that branch. The existing nearby probe must find at least 4 cm of creek water flowing at least 0.1 m/s. At most three such fragments coexist in the original pool. Coastal water, dry banks and slack water cannot create them. Use the same adapter and hook.
+
+PASS portable V13 at six inland Wildwood stations for 30 s each. The existing Rill vertex evaluator supplied fitted bed, depth and current, separate from the runtime triangle and waterline query. Eleven twigs and 17 other fragments entered the pool, with 11,004 floating particle-frames and three peak incoming fragments. The replay checked surface height and horizontal velocity each floating step. A separate transition case tests losing water support.
 
 NOT RUN in Unreal, integrated game, package, multiplayer or owner acceptance. The native adapter is intended for Core's controlled integration window.
 

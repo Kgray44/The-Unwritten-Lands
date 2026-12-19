@@ -71,7 +71,8 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
     const V normal=axis.Cross(across);
     const V tint=needle ? V{.15,.079,.021} : seed ? V{.47,.32,.11} :
                  f.Type==Kind::Birch ? V{.49,.35,.048} : V{.36,.129,.034};
-    const V pigment=f.Type==Kind::Drop ? V{.49,.62,.66} :
+    const V pigment=f.Type==Kind::Twig ? V{.115,.052,.018} :
+                    f.Type==Kind::Drop ? V{.49,.62,.66} :
                     f.Type==Kind::Gnat ? V{.057,.037,.015} :
                     f.Type==Kind::Grit ? V{.17,.128,.087} :
                     f.Type==Kind::Tuft ? V{.74,.71,.58} :
@@ -83,6 +84,11 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
     {
         V q=seed ? Wing[i] : f.Type==Kind::Maple ? Maple[i] : Birch[i];
         if (needle) q.Y*=.16;
+        if (f.Type==Kind::Twig)
+        {
+            const double a=Tau*i/Rim;
+            q={.5*std::cos(a),.032*std::sin(a)*(1.+.26*std::cos(a)),0.};
+        }
         if (f.Type>=Kind::Drop)
         {
             const double a=Tau*i/Rim;

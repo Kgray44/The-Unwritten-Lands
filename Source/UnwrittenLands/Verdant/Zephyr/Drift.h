@@ -21,6 +21,8 @@ struct Surface
     V Normal{0.,0.,1.},Current{};
     bool Water{};
     double Gust=-1.,Rain=-1.;
+    bool Creek{};
+    double Depth{};
 };
 
 struct Breeze
@@ -29,7 +31,7 @@ struct Breeze
     double Gust{},Rain{},Wet{};
 };
 
-enum class Kind { Maple, Birch, Needle, Samara, Drop, Tuft, Pollen, Dust, Grit, Gnat };
+enum class Kind { Maple, Birch, Needle, Samara, Twig, Drop, Tuft, Pollen, Dust, Grit, Gnat };
 enum class Phase { Air, Rest, Float };
 struct Flake
 {
@@ -40,11 +42,13 @@ struct Flake
     double Age{},Life{},PhaseRad{},Angle{},Length{},Tint{},Landed{};
     bool Lifted{};
     double LocalGust=-1.,LocalRain=-1.;
+    bool ArrivedByWater{};
     bool Active() const {return Life>0.;}
 };
 
 inline double Reach(Kind type)
 {
+    if (type==Kind::Twig) return 12.;
     if (type>=Kind::Drop) return type==Kind::Tuft ? 8. : 5.;
     return type==Kind::Needle ? 4. : type==Kind::Samara ? 10. : 20.;
 }
@@ -137,7 +141,7 @@ inline void Move(Flake& f,Breeze air,double dt)
     if (f.LocalGust>=0.) air.Gust=f.LocalGust;
     if (f.LocalRain>=0.) air.Rain=f.LocalRain;
     const double push=std::sqrt(air.Wind.Squared());
-    if (f.State==Phase::Rest && !f.Lifted && f.Age-f.Landed>.35 &&
+    if (f.State==Phase::Rest && f.Type!=Kind::Twig && !f.Lifted && f.Age-f.Landed>.35 &&
         air.Gust>.64 && push>3. && air.Wet<.35 && air.Rain<.1)
         Lift(f,air.Wind*.21,1.45+air.Gust);
     if (f.State==Phase::Air && f.Type>=Kind::Drop)
@@ -176,7 +180,16 @@ inline void Move(Flake& f,Breeze air,double dt)
         f.Angle+=dt*(seed ? 19. : 1.6+2.5*swing)*(f.Tint>.5 ? 1. : -1.);
     }
     else if (f.State==Phase::Float)
-        f.Angle+=dt*(.21+.41*f.Tint)*std::sqrt(f.Velocity.Squared());
+    {
+        const double speed=std::sqrt(f.Velocity.Squared());
+        if (f.Type==Kind::Twig)
+        {
+            // An elongated fragment turns broadside into alignment with a bend.
+            const double flow=std::atan2(f.Velocity.Y,f.Velocity.X);
+            f.Angle+=dt*std::min(speed,2.)*std::sin(2.*(flow-f.Angle));
+        }
+        else f.Angle+=dt*(.21+.41*f.Tint)*speed;
+    }
     f.P=f.P+f.Velocity*dt;
 }
 
@@ -230,7 +243,7 @@ struct Pool
                 Lift(f,(delta.Unit()*1.7+heading*.45)*pressure,.8+pressure);
                 continue;
             }
-            if (!f.Parent || f.State!=Phase::Rest) continue;
+            if (!f.Parent || f.Type==Kind::Twig || f.State!=Phase::Rest) continue;
             if (delta.Squared()>.34*.34) continue;
             delta.Z=0.;
             Lift(f,(delta.Unit()+heading*.65)*pressure,1.+pressure);
