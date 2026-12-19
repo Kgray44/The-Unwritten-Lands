@@ -2,6 +2,7 @@
 // includes with Biosphere/WalkReplay.py <scratch> --passage. This path
 // only runs the signed water and stone pass before Wildwood::Grow.
 #include "Verdant/Terra/AreteSeepage.h"
+#include "Verdant/Terra/Cuesta.h"
 #include "../Biosphere/WoodlandFixture.h"
 
 namespace S=V::Seepage;
@@ -34,6 +35,7 @@ static auto Stand(const V::World& w)
     namespace F=Verdant::Wildwood;
     PassageStand stock(PassageStand::WaterOnly{},w,[](const auto& land,const auto& r,const auto& q)
     {
+        if (land.Producer==V::Cuesta::Producer) return V::Cuesta::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==R::Producer) return R::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==V::Aretes::Producer) return V::Aretes::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==S::Producer) return S::Inspect(land.Field,8,land,r,q).has_value();
@@ -74,7 +76,13 @@ static auto Stand(const V::World& w)
         w.Field.Seed,w.Producer,stock.Boulders,stock.Stones.size()-stock.Boulders,canopy.Count(),physical,
         static_cast<unsigned long long>(signature));
     const bool study=w.Producer==S::Producer;
-    if (w.Digest==V::Aretes::Signature)
+    if (w.Producer==V::Cuesta::Producer)
+    {
+        assert(w.Digest==V::Cuesta::Signature && stock.Boulders==1948 && stock.Stones.size()==1948+956);
+        assert(canopy.Count()==1397 && physical==1310 && signature==0x73759023e16cbb8dull);
+        std::printf("snapshot=%llx\n",static_cast<unsigned long long>(canopy.Snapshot()));
+    }
+    else if (w.Digest==V::Aretes::Signature)
     {
         assert(stock.Boulders==1901 && stock.Stones.size()==1901+956);
         const bool fresh=w.Producer==R::Producer;
@@ -104,6 +112,9 @@ static void Ridge()
     const auto old=V::Aretes::Generate(field),trial=R::Generate(field);
     const auto a=Stand(old),b=Stand(trial);
     assert(!a.Current(trial) && !b.Current(old));
+    const auto cut=V::Cuesta::Generate(field);
+    const auto c=Stand(cut);
+    assert(!c.Current(trial) && !c.Current(old) && !a.Current(cut) && !b.Current(cut));
     using Key=std::uint64_t;
     std::map<Key,W::Stem> prior;
     for (size_t i=0;i<a.Count();++i)
