@@ -82,15 +82,15 @@ public:
         Peak=FMath::Max(Peak,ms);
         if (Work.State()==Phase::Ready || Work.State()==Phase::Fallback)
         {
-            const auto* batch=Resolve(s,base,cleared,live);
+            const auto* batch=Work.Receipt();
             UE_LOG(LogTemp,Display,TEXT("VERDANT_UPLAND ready=%d hold=%d contact=%d asset=%d retained=%d tiles=%d trees=%d physical=%d herbs=%d groups=%d visits=%d quanta=%d ms=%.4f peak=%.4f bytes=%llu"),
                 int(batch!=nullptr),int(Work.Failure()),int(Work.ContactFailure()),int(HerbCheck.State),
-                Work.Indexed(),Work.CompletedTiles(),batch ? int(batch->Trees().size()) : 0,
-                batch ? batch->Physical : 0,batch ? int(batch->Plants().size()) : 0,
-                batch ? int(batch->Groups().size()) : 0,Visits,Quanta,Total,Peak,
+                Work.Indexed(),Work.CompletedTiles(),batch ? batch->Trees : 0,
+                batch ? batch->Physical : 0,batch ? batch->Herbs : 0,
+                batch ? batch->Groups : 0,Visits,Quanta,Total,Peak,
                 uint64(sizeof(*this)-sizeof(Work)+Work.Bytes()));
             if (!batch) {Failed=true;return Phase::Fallback;}
-            const PilotProof proof(*batch);
+            const auto& proof=batch->Proof;
             UE_LOG(LogTemp,Display,TEXT("VERDANT_UPLAND_PROOF ids=%016llx trunks=%016llx full=%016llx"),
                 uint64(proof.Ids),uint64(proof.Trunks),uint64(proof.Full));
         }

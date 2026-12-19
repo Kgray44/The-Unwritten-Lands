@@ -14,7 +14,7 @@ struct FCoveStock
 {
     const Stand& Scene;
 
-    SurveyStock Counts() const
+    SurveyStock Counts(bool uplandTrial=false) const
     {
         static_assert(std::extent_v<decltype(Scene.Plants)> == 31);
         const auto reject=[&](const TCHAR* reason){
@@ -23,7 +23,8 @@ struct FCoveStock
             return SurveyStock{};
         };
         const auto* island=Scene.Owner.Get();
-        if (!island || !island->IsVerdantCove() || Scene.Phase!=Stand::StrandPass || Scene.Cursor!=Mosaic::ReefSearch::Rays ||
+        if (!island || (uplandTrial ? island->IsVerdantCove() || Scene.Digest!=0x1d843395u : !island->IsVerdantCove()) ||
+            Scene.Phase!=Stand::StrandPass || Scene.Cursor!=Mosaic::ReefSearch::Rays ||
             Scene.ReviewReefs || Scene.UsePlants || Scene.UseWalk || Scene.RockItem ||
             Scene.RockGroup!=Scene.Boulders.Num() || Scene.RockGroup<1 ||
             Scene.RockGroup>SurveyStock::RockGroups) return reject(TEXT("phase"));

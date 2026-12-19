@@ -144,6 +144,16 @@ def uplands(data, xyz):
         assert f"ARBOR V8 READY total={trees} groups={5 if seed==205 else 6} skipped=0 digest={digest}" in first
         assert f"ARBOR V8 end=travel visible=1 total={trees}" in data
         assert "ARBOR V02 READY control=0" in first
+        if "-UplandStand" in data:
+            assert seed==205
+            for row in ("VERDANT_UPLAND ready=1 hold=0 contact=0 asset=0 retained=11948 tiles=16 trees=17 physical=12 herbs=271 groups=5 ",
+                        "VERDANT_UPLAND_PROOF ids=1535f2d595dafd62 trunks=431bdd1a25fec928 full=eb94c5a86e079305",
+                        "VALLEY_UPLAND proxies=12 herbs=271",
+                        "ARBOR V8_UPLAND READY total=17 groups=5 skipped=0 digest=1d843395"):
+                assert first.count(row)==1, row
+            assert "ARBOR V8_UPLAND end=travel visible=1 total=17" in data
+        else:
+            assert "ARBOR V8_UPLAND" not in data and "VALLEY_UPLAND" not in data
     else:
         assert "VALLEY_PILOT" not in data and "ARBOR V8 READY" not in data
     print("Uplands PASS",digest,sections,"sections",rocks,"rocks",p["residual"],"max error")

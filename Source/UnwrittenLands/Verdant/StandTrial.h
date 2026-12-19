@@ -3,6 +3,7 @@
 #include "Biosphere/PilotUE.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Biosphere/WestStandUE.h"
+#include "Biosphere/UplandStandUE.h"
 #include "CoveSupports.h"
 #endif
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -35,8 +36,9 @@ struct FStandLayer
         }
     }
 
+    template<class BatchType>
     bool Register(AIsland& Island,UHierarchicalInstancedStaticMeshComponent& Stock,
-                  const Biosphere::Regional::PilotBatch& Batch)
+                  const BatchType& Batch)
     {
         TMap<uint64,FTransform> Authorized;
         TArray<FTransform> Poses;
@@ -45,7 +47,14 @@ struct FStandLayer
             if (Row.Intent!=Arbor::Stand::Collision::ExistingProxy) continue;
             const auto Art=Arbor::Stand::Asset(Row.Form);
             if (!Art || Art->Fallback.ResolveObject()!=Stock.GetStaticMesh()) return false;
-            const auto Tree=Biosphere::Regional::TrunkCandidate(Region(Island),Row,*Art);
+            const auto Tree=[&](){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if constexpr (std::is_same_v<BatchType,Biosphere::Regional::RegionalBatch>)
+                    return Biosphere::Regional::TrunkCandidate(Region(Island),Row,*Art,Batch.Input);
+                else
+#endif
+                    return Biosphere::Regional::TrunkCandidate(Region(Island),Row,*Art);
+            }();
             if (!Tree || Authorized.Contains(Row.Id)) return false;
             Poses.Add(Tree->IslandCm);
             Authorized.Add(Row.Id,Tree->IslandCm);
@@ -74,8 +83,13 @@ struct FStandLayer
                     !C->GetBodyInstance(NAME_None,false,I)) return false;
             }
         }
-        Display=Batch.IsExtension() ? Arbor::Pilot::StageExtension(Island,Batch,Authorized)
-                                    : Arbor::Pilot::Stage(Island,Batch,Authorized);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if constexpr (std::is_same_v<BatchType,Biosphere::Regional::RegionalBatch>)
+            Display=Arbor::Pilot::StageUpland(Island,Batch,Authorized);
+        else
+#endif
+            Display=Batch.IsExtension() ? Arbor::Pilot::StageExtension(Island,Batch,Authorized)
+                                        : Arbor::Pilot::Stage(Island,Batch,Authorized);
         if (!Display.IsValid()) return false;
         // Only publish the count after every authorized pose has a body.
         VerifiedBodies=Poses.Num();
@@ -89,10 +103,41 @@ struct FStandTrial : FStandLayer
     TUniquePtr<Biosphere::Regional::FPilot> Job;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TUniquePtr<Biosphere::Regional::FWestStand> West;
+    TUniquePtr<Biosphere::Regional::FUplandStand> Upland;
     FStandLayer Extension;
     TUniquePtr<FCoveSupports> Supports;
     uint64 Token=0;
     Biosphere::Regional::SurveyStock Frozen{};
+
+    // Only the isolated 205 walk can extend its opening. FPilot::Resolve
+    // validates the producer, two rock groups, recipe and current origin.
+    // All original arrays remain frozen here until both jobs have resolved.
+    template<class Scene>
+    const Biosphere::Regional::RegionalBatch* ExtendUpland(const Scene& S,
+        const Biosphere::Regional::PilotBatch& Opening,bool Cleared,double Start,bool& Pending)
+    {
+        using namespace Biosphere::Regional;
+        const TCHAR* Args=FCommandLine::Get();
+        if (!Cleared || West || Supports || !FApp::IsUnattended() ||
+            !FParse::Param(Args,TEXT("UplandStand")) || !FParse::Param(Args,TEXT("ValleyFooting")) ||
+            !FParse::Param(Args,TEXT("SaveToUserDir")) || FParse::Param(Args,TEXT("BookRoute")) ||
+            FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() ||
+            S.Digest!=0x1d843395u || !UplandStock(S) || S.RockGroup!=2) return nullptr;
+        const auto Stock=FCoveStock<Scene>{S}.Counts(true);
+        if (!Stock.Valid()) return nullptr;
+        if (!Token)
+        {
+            static uint64 Serial=0;
+            Token=++Serial;
+            Frozen=Stock;
+            Upland=MakeUnique<FUplandStand>();
+        }
+        if (!Upland || Stock!=Frozen) return nullptr;
+        const UplandPermit Permit{Opening.Input,Token,Opening.Input.Edits,true,Cleared};
+        const auto State=Upland->Advance(S,*Job,Cleared,Permit,Start);
+        Pending=State!=Phase::Ready && State!=Phase::Fallback;
+        return State==Phase::Ready ? Upland->Resolve(S,*Job,Cleared,Permit) : nullptr;
+    }
 
     // One fresh, unedited menu destination. Live revalidation is done before
     // every quantum while the opening job still owns the entire stock prefix.
@@ -161,6 +206,7 @@ struct FStandTrial : FStandLayer
     void Cancel()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Upland.Reset();
         West.Reset();
         Supports.Reset();
         Token=0;
@@ -191,7 +237,7 @@ struct FStandTrial : FStandLayer
         using EStage=Biosphere::Regional::Phase;
         // Capture only resumes after the pilot has resolved the frozen stand.
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        const auto Status=Supports ? EStage::Ready : Job->Advance(S,Cleared,Start);
+        const auto Status=(Supports || Upland) ? EStage::Ready : Job->Advance(S,Cleared,Start);
 #else
         const auto Status=Job->Advance(S,Cleared,Start);
 #endif
@@ -200,6 +246,8 @@ struct FStandTrial : FStandLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         bool Pending=false;
         const auto* Added=Batch ? Extra(S,*Batch,Cleared,Start,Pending) : nullptr;
+        if (Pending) return true;
+        const auto* RegionalAddition=Batch && !Added ? ExtendUpland(S,*Batch,Cleared,Start,Pending) : nullptr;
         if (Pending) return true;
 #endif
         if (!Batch || !Register(*S.Owner.Get(),*S.Stock.Get(),*Batch))
@@ -215,6 +263,19 @@ struct FStandTrial : FStandLayer
             Batch->Physical,int(Batch->Plants().size()),(FPlatformTime::Seconds()-Start)*1000.);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Supports) Supports->Report();
+        if (RegionalAddition)
+        {
+            if (Extension.Register(*S.Owner.Get(),*S.Stock.Get(),*RegionalAddition))
+            {
+                for (const auto& Herb:RegionalAddition->Plants())
+                    S.Plants[FirstHerb+int(Herb.Kind)].Add(Biosphere::Pose(Herb));
+                UE_LOG(LogTemp,Display,TEXT("VALLEY_UPLAND proxies=%d herbs=%d"),
+                    Extension.VerifiedBodies,int(RegionalAddition->Plants().size()));
+            }
+            else Extension.Clear();
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("UplandStand")) && !Extension.Display)
+            UE_LOG(LogTemp,Warning,TEXT("VALLEY_UPLAND retained opening only"));
         if (Added)
         {
             if (Extension.Register(*S.Owner.Get(),*S.Stock.Get(),*Added))

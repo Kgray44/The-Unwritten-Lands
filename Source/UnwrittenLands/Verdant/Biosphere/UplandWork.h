@@ -108,11 +108,13 @@ class UplandWork
 {
     ConnectedPlan Work;
     UplandPermit Bound{};
+    std::optional<UplandReceipt> Completed;
     Hold Rejected=Hold::None;
     Phase Stop(Hold why) {Rejected=why;return Phase::Fallback;}
 public:
     explicit UplandWork(bool reverse=false):Work(reverse) {}
     Phase State() const {return Rejected!=Hold::None ? Phase::Fallback : Work.State();}
+    const UplandReceipt* Receipt() const {return State()==Phase::Ready && Completed ? &*Completed : nullptr;}
     Hold Failure() const {return Rejected!=Hold::None ? Rejected : Work.Failure();}
     Admission ContactFailure() const {return Work.ContactFailure();}
     int Indexed() const {return Work.Indexed();}
@@ -147,8 +149,12 @@ public:
         };
         const auto phase=Work.Advance(live.Grant(),UplandPatch,world,s,live,check);
         if (phase!=Phase::Ready) return phase;
-        const auto* b=Resolve(live,opening,s);
-        if (!b) return Stop(Hold::Stale);
+        // Snapshot only the finished counts and proof for telemetry. The
+        // owner still calls Resolve with the current opening at handoff.
+        const auto* b=Work.Resolve(live.Grant(),UplandPatch,s,live);
+        if (!b || !UplandStock(s) || !UplandOpeningReady(*opening)) return Stop(Hold::Stale);
+        Completed=InspectUpland(*b);
+        if (!Completed) return Stop(Hold::Preparation);
         std::array<int,SpeciesCount> added{};
         for (const auto& h:opening->Plants()) ++added[int(h.Kind)];
         for (const auto& h:b->Plants()) ++added[int(h.Kind)];

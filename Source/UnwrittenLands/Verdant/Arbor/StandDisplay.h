@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 class AIsland;
-namespace Verdant::Biosphere::Regional { class PilotBatch; }
+namespace Verdant::Biosphere::Regional { class PilotBatch; struct RegionalBatch; }
 
 namespace Verdant::Arbor::Pilot
 {
@@ -17,6 +17,11 @@ TSharedPtr<FDisplay> Stage(AIsland& Island,const Biosphere::Regional::PilotBatch
 // Extra Cove rows require a separate handle and all physical grants.
 // Retiring it never releases the opening stand or its proxy ownership.
 TSharedPtr<FDisplay> StageExtension(AIsland& Island,const Biosphere::Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm);
+
+// Separate signed revision-two patch. The caller supplies only this patch's
+// complete registered proxy map and retires this handle before revoking it.
+TSharedPtr<FDisplay> StageUpland(AIsland& Island,const Biosphere::Regional::RegionalBatch& Batch,
     const TMap<uint64,FTransform>& ProxyIslandCm);
 
 // Drive from Living Landscape's existing weather cadence, including while

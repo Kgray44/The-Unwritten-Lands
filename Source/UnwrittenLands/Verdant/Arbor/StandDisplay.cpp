@@ -1,7 +1,8 @@
 // Additive v8 pilot. No stock renderer, physical body or placement is changed.
 #include "StandDisplay.h"
 #include "Broadleaf.h"
-#include "DisplayInputs.h"
+#include "UplandInputs.h"
+#include <type_traits>
 #include "ValleyStand.h"
 #include "../Biosphere/RegionalUE.h"
 #include "../CoveSelection.h"
@@ -42,7 +43,7 @@ struct FFamily
     }
 };
 
-static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& Input)
+static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& Input,bool Connected)
 {
     if (!Island.Ready || !Island.GetRootComponent() || !Island.GetWorld() ||
         !Island.GetWorld()->Scene || Island.GetNetMode()!=NM_Standalone ||
@@ -50,7 +51,8 @@ static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& I
     const auto* Source=Island.ReadyValley();
     const auto& Id=Key.World;
     return Source && Source->Digest==Key.TerrainDigest &&
-        CurrentGrant(Input,*Source,{Id.A,Id.B,Id.C,Id.D},uint64(Key.AuthoredRevision)) &&
+        (Connected ? UplandGrant(Input,*Source,{Id.A,Id.B,Id.C,Id.D},uint64(Key.AuthoredRevision)) :
+            CurrentGrant(Input,*Source,{Id.A,Id.B,Id.C,Id.D},uint64(Key.AuthoredRevision))) &&
         Input.Tile.Field.Seed==uint32(Key.Seed) && Input.Tile.Field.Radius==Key.RadiusM &&
         Input.Tile.Field.Relief==Key.ReliefM;
 }
@@ -104,17 +106,29 @@ struct FDisplay
     int32 Built=0,Total=0,Skipped=0,Samples=0;
     bool Shown=false,Released=false;
     const EStandArea Area;
+    bool Connected=false;
 
     explicit FDisplay(EStandArea InArea) : Area(InArea) {}
-    const TCHAR* Label() const {return Area==EStandArea::Extension ? TEXT("V8_EXT") : TEXT("V8");}
+    const TCHAR* Label() const
+    {
+        if (Connected) return TEXT("V8_UPLAND");
+        return Area==EStandArea::Extension ? TEXT("V8_EXT") : TEXT("V8");
+    }
 
-    bool Copy(AIsland& Island,const Regional::PilotBatch& Batch,const TMap<uint64,FTransform>& Proxies)
+    template<class TBatch>
+    bool Copy(AIsland& Island,const TBatch& Batch,const TMap<uint64,FTransform>& Proxies)
     {
         Land=&Island;
         Origin=Island.GetActorTransform();
         Key=Region(Island);
         Input=Batch.Input;
-        if (!Current(Island,Key,Input) || !ValidBatch(Batch,Area)) return false;
+        if constexpr (std::is_same_v<TBatch,Regional::RegionalBatch>)
+        {
+            Connected=true;
+            if (Area!=EStandArea::Extension || !ValidUpland(Batch,Proxies.Num())) return false;
+        }
+        else if (!ValidBatch(Batch,Area)) return false;
+        if (!Current(Island,Key,Input,Connected)) return false;
         TSet<uint64> Seen;
         TArray<FSoftObjectPath> Paths;
         bool Crowns=Island.IsVerdantCove() && GetDefault<ULivingLandscape>()->bCoveCrowns;
@@ -164,7 +178,8 @@ struct FDisplay
                 }
                 // The pilot owns live mask/contact admission. Check the centre,
                 // family and full authorized pose again before copying.
-                const auto Candidate=Regional::TrunkCandidate(Key,Tree,*Art);
+                const auto Candidate=Connected ? Regional::TrunkCandidate(Key,Tree,*Art,Input) :
+                    Regional::TrunkCandidate(Key,Tree,*Art);
                 const auto Site=Sample(Island,FVector2D(Tree.X,Tree.Y));
                 if (!Candidate || !Site || !Binding.Matches(*Candidate,*Site,Proxy)) return false;
                 F.Poses.Add(Candidate->IslandCm);
@@ -229,7 +244,7 @@ struct FDisplay
             Paths.AddUnique(F.Art.Material);
             Families.Add(MoveTemp(F));
         }
-        if (Paths.IsEmpty()) return false;
+        if (Paths.IsEmpty() || (Connected && (Skipped || Total!=17 || Families.Num()!=5))) return false;
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         return Load.IsValid();
     }
@@ -281,7 +296,7 @@ struct FDisplay
     bool Advance(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
     {
         auto* Island=Land.Get();
-        if (Released || !Island || !Current(*Island,Key,Input) || !Island->GetActorTransform().Equals(Origin) ||
+        if (Released || !Island || !Current(*Island,Key,Input,Connected) || !Island->GetActorTransform().Equals(Origin) ||
             !Load || Load->WasCanceled() ||
             !FMath::IsFinite(Wind.R) || !FMath::IsFinite(Wind.G) || !FMath::IsFinite(Wind.B) ||
             !FMath::IsFinite(Epoch) || !FMath::IsFinite(Response) || !FMath::IsFinite(Wetness)) return false;
@@ -355,7 +370,8 @@ struct FDisplay
     ~FDisplay() { if (!Released && IsInGameThread()) Release(TEXT("owner")); }
 };
 
-static TSharedPtr<FDisplay> StageArea(AIsland& Island,const Regional::PilotBatch& Batch,
+template<class TBatch>
+static TSharedPtr<FDisplay> StageArea(AIsland& Island,const TBatch& Batch,
     const TMap<uint64,FTransform>& ProxyIslandCm,EStandArea Area)
 {
     check(IsInGameThread());
@@ -380,6 +396,24 @@ TSharedPtr<FDisplay> StageExtension(AIsland& Island,const Regional::PilotBatch& 
     const TMap<uint64,FTransform>& ProxyIslandCm)
 {
     return StageArea(Island,Batch,ProxyIslandCm,EStandArea::Extension);
+}
+
+TSharedPtr<FDisplay> StageUpland(AIsland& Island,const Regional::RegionalBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    check(IsInGameThread());
+    const TCHAR* Cmd=FCommandLine::Get();
+    int32 WorldSeed=0;
+    if (FParse::Value(Cmd,TEXT("ValleySeed="),WorldSeed) && WorldSeed==205 &&
+        FParse::Param(Cmd,TEXT("ValleyForest")) && FApp::IsUnattended() && FParse::Param(Cmd,TEXT("WaymarkTest")) &&
+        FParse::Param(Cmd,TEXT("RenderOffscreen")) && FParse::Param(Cmd,TEXT("SaveToUserDir")) &&
+        FParse::Param(Cmd,TEXT("VerdantGenesis")) && FParse::Param(Cmd,TEXT("ValleyUplands")) &&
+        FParse::Param(Cmd,TEXT("ValleyPilot")) && FParse::Param(Cmd,TEXT("UplandStand")) &&
+        !FParse::Param(Cmd,TEXT("LoadWaymark")) && !FParse::Param(Cmd,TEXT("ValleyCove")))
+        return StageArea(Island,Batch,ProxyIslandCm,EStandArea::Extension);
+#endif
+    return {};
 }
 
 bool Refresh(TSharedPtr<FDisplay>& Display,const FLinearColor& Wind,float Epoch,float Response,float Wetness)
