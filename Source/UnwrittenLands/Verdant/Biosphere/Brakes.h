@@ -35,6 +35,16 @@ private:
     std::vector<Patch> Patches;
     static_assert(DryShade::PerParent<=8);
 
+    friend class GapSaplings;
+    friend struct Rights;
+    // Read-only after the mixed pass. The guard on the enlarged query
+    // leaves all earlier (including unpublished) plant rights intact.
+    bool OpenFloor(const Regeneration& prior,const Thicket& brush,const AdvanceGrowth& young,
+                        const DryShade& shade,double x,double y,double edge) const
+    {
+        return Ready() && Wood && Source==&shade && std::abs(x)<500. && std::abs(y)<500. &&
+               edge>0. && edge<=4.5 && !Crowded(x,y,edge) && shade.ClearFloor(prior,brush,young,x,y,edge);
+    }
     bool Stop(){Failed=true;return false;}
     static double Snap(double v){return .001*std::round(v*1000.);}
     static int Bin(double v){return int((v+512.)*.125);}
@@ -46,7 +56,7 @@ private:
     }
     bool Crowded(double x,double y,double edge) const
     {
-        // All centres are inland and every disc is < 1.5 m including gap.
+        // Held discs < 1.5 m and queries <= 4.5 m fit an 8 m halo.
         const int u=Bin(x),v=Bin(y);
         for (int j=v-1;j<=v+1;++j)
         for (int i=u-1;i<=u+1;++i)

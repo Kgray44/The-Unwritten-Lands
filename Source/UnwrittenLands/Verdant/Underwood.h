@@ -5,6 +5,10 @@
 #include "Biosphere/Brakes.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
+#include "Biosphere/WoodlandRights.h"
+#include "Relics/Windthrow.h"
+#include "../Wildlife/LivingWilds.h"
+#include "Engine/World.h"
 #endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
@@ -654,6 +658,56 @@ struct FLayer
     }
 
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Read the exact live offers while the complete population still owns
+    // its vetoed footprints. This screen grants no body or rabbit refuge.
+    template<class Stand>
+    void SurveyShelter(const Stand& S,const W::Canopy& Trees,const W::World& Terrain) const
+    {
+        const auto* Land=S.Owner.Get();
+        const auto* Registry=Land->GetWorld()->template GetSubsystem<UWildlifeWorld>();
+        TArray<Wilds::Warren::Mouth> Offers;
+        const W::Rights Rights{Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,*Colonies};
+        if (!Rights.Current() || !Registry || !Registry->ReadWarrens(*Land,Offers))
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_REFUGES current=0"));
+            return;
+        }
+        int32 Seated=0,Clear=0;
+        for (const auto& M:Offers)
+        {
+            size_t Lo=0,Hi=Trees.Count();
+            while (Lo<Hi)
+            {
+                const auto Mid=(Hi+Lo)/2;
+                const auto Parent=Trees.Parent(Mid);
+                if (!Parent) return;
+                if (Parent->Id<M.TreeId) Lo=Mid+1;
+                else Hi=Mid;
+            }
+            const auto Seat=Relics::Entrance(Terrain,Trees,Lo,M,[](double,double,double){return true;});
+            if (!Seat) continue;
+            ++Seated;
+            bool Stone=false,Prior=false,Blocked=false;
+            const auto Inspect=[&](double X,double Y,double Radius)
+            {
+                Stone|=S.OnStone(X,Y,Radius);
+                for (const auto& V:Large)
+                    if (FMath::Square(X-V.X)+FMath::Square(Y-V.Y)<=FMath::Square(Radius+V.Z)) Prior=true;
+                Blocked|=!Rights.Clear(X,Y,Radius).value_or(false);
+                return true;
+            };
+            if (!Seat->Bed.ClearAll(Inspect)) continue;
+            for (const auto& Fan:Seat->Spoil) Inspect(Fan.Centre.X,Fan.Centre.Y,Fan.RadiusM);
+            Clear+=int(!Stone && !Prior && !Blocked);
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIP key=%u id=%llu stone=%d large=%d plants=%d"),
+                M.Key,uint64(M.Id),int(Stone),int(Prior),int(Blocked));
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_REFUGES current=1 offers=%d seated=%d clear=%d admitted=0"),
+            Offers.Num(),Seated,Clear);
+    }
+#endif
+
     template<class Stand,class Time>
     Result AdvanceExtra(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -681,6 +735,10 @@ struct FLayer
             const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
+                SurveyShelter(S,Trees,Terrain);
+#endif
             Colonies.Reset();
             Drifts.Reset();
             Growth.Reset();
