@@ -23,6 +23,9 @@ vale = Path(__file__).resolve().parents[3]/"Tools/Verdant/Biosphere/Vale.json"
 for n, plant in enumerate(json.loads(vale.read_text())["forms"], 501):
     TIERS[n] = tuple(plant["triangles"])
 
+for plant in json.loads(vale.with_name("Copse.json").read_text())["forms"]:
+    TIERS[plant["code"]] = tuple(plant["triangles"])
+
 
 def route(log):
     locations = [[], []]
@@ -69,7 +72,7 @@ def poses(path):
             records[key] = (code, float(row["X"]), float(row["Y"]), float(row["Radius"]))
             for word in (key,code):
                 value = ((value^word)*1099511628211) & ((1<<64)-1)
-    assert len(records)==7396 and value==0xf34bbd3f3cd90e35
+    assert (len(records),value) in ((7396,0xf34bbd3f3cd90e35),(341,0x83f1085767e76715))
     return records
 
 
@@ -77,14 +80,15 @@ def survey(records,visits,mark):
     # An index is used only for the test. Compare coverage to the direct
     # query at the saved position and the densest off-route anchor.
     bins = defaultdict(list)
+    reach = max(row[3] for row in records.values())
     for key,(_,x,y,r) in records.items():
-        assert 0<r<1
+        assert 0<r<1.5
         bins[math.floor(x/12),math.floor(y/12)].append(key)
 
     def within(pos,radius,direct=False):
         x,y = pos
         def span(t):
-            return range(math.floor((t-radius-1)/12),math.floor((t+radius+1)/12)+1)
+            return range(math.floor((t-radius-reach)/12),math.floor((t+radius+reach)/12)+1)
         keys = records if direct else (k for i in span(x) for j in span(y) for k in bins.get((i,j),()))
         return frozenset(k for k in keys if (x-records[k][1])**2+(y-records[k][2])**2<=(radius+records[k][3])**2)
 

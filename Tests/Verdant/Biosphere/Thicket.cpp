@@ -59,11 +59,41 @@ static void Populate(const W::World& w,InitialFloor& s,W::Canopy& canopy,
     while (!work.Ready()) assert(work.Step(canopy,w,token,16));
 }
 
+// Terra's two dry eye-to-crest segments. Count conservative XY crossings.
+// A crossing is a candidate for native occlusion review, not a blocked ray.
+static void Transect(const InitialFloor& s,const std::vector<W::Bud>& under,
+                     const std::vector<W::Bud>& shrubs,double x,double y,double endX,double endY)
+{
+    const double dx=endX-x,dy=endY-y;
+    const auto distance=[&](double a,double b){
+        const double t=std::clamp(((a-x)*dx+(b-y)*dy)/(dx*dx+dy*dy),0.,1.);
+        return std::hypot(a-x-t*dx,b-y-t*dy);
+    };
+    int trees=0,canopies=0,herbs=0,extra=0,woody=0;
+    double margin=1.e5;
+    for (const auto& p:s.Parents)
+    {
+        const auto* form=Art::Find(p.Form);
+        trees+=distance(p.X,p.Y)<=form->RootM*p.Scale;
+        canopies+=distance(p.X,p.Y)<=form->CrownM*p.Scale;
+        margin=std::min(margin,std::hypot(p.X-x,p.Y-y)-form->RootM*p.Scale);
+    }
+    for (const auto& p:s.Prior) herbs+=distance(p.X,p.Y)<=p.R;
+    for (const auto& p:under) extra+=distance(p.X,p.Y)<=p.RadiusM;
+    for (const auto& p:shrubs) woody+=distance(p.X,p.Y)<=p.RadiusM;
+    std::printf("toward=%.0f,%.0f roots=%d crowns=%d prior=%d low=%d shrubs=%d eye_root_gap=%.3f\n",
+        endX,endY,trees,canopies,herbs,extra,woody,margin);
+}
+
 static void Test(W::World w,const char* file)
 {
     InitialFloor s(w,true);
     if (w.Producer==V::Drumlins::Producer)
     {
+        for (const auto& p:s.Roots117)
+            if (p.X>=43. && p.X<=50. && std::abs(p.Y)<1.06)
+                std::printf("trail x=%.5f y=%.5f moss=%d cell=%d,%d,%d\n",p.X,p.Y,
+                    int(p.Kind==Mosaic::Herb::Moss),p.I,p.J,p.K);
         std::ofstream vale("Walk118.csv");
         vale<<std::setprecision(17)<<"Code,X,Y,Z,Size,Tall,Nx,Ny,Nz,Hx,Hy\n";
         for (const auto& g:s.Captured)
@@ -208,6 +238,13 @@ static void Test(W::World w,const char* file)
         poses<<b.Id<<','<<b.Parent<<','<<b.Code<<','<<b.X<<','<<b.Y<<','<<fit->Z<<','<<b.Yaw<<','
              <<b.Size<<','<<fit->East<<','<<fit->North<<','<<b.RadiusM<<','<<f->Sun<<','
              <<site->Moisture<<','<<f->Shade<<'\n';
+    }
+    if (w.Producer==V::Till::Producer || w.Producer==0x5453010eu)
+    {
+        std::vector<W::Bud> under;
+        for (const auto& p:prefix) if (Screen(s,p)) under.push_back(p);
+        Transect(s,under,accepted,-300.485281,288.485281,-292.,280.);
+        Transect(s,under,accepted,-392.,44.,-404.,44.);
     }
     poses.close();
     assert(poses && west && seam && counts.size()==4 && group.size()<accepted.size());
