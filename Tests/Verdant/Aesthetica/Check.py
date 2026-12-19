@@ -19,7 +19,7 @@ from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
-from Tools.Verdant.Aesthetica import StoneSeat
+from Tools.Verdant.Aesthetica import SodLayer, StoneSeat
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -27,6 +27,22 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_sod(self):
+        cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
+        cover = Catchment.derive(Fracture.derive(cliff))
+        stock = LitterLayer.derive(cover)
+        for bad in (cover,stock+"// changed"):
+            with self.assertRaises(ValueError):
+                SodLayer.derive(bad)
+        derived = SodLayer.derive(stock)
+        self.assertEqual(derived.replace(SodLayer.ROOTS,"").replace(SodLayer.NEAR,""),stock)
+        self.assertEqual(derived.split("float reservoir =")[1],stock.split("float reservoir =")[1])
+        self.assertEqual(derived.count("VsField.SampleGrad(VgFieldSampler"),2)
+        self.assertNotIn("ddx",SodLayer.ROOTS)
+        self.assertNotIn("ddy",SodLayer.ROOTS)
+        self.assertLess(derived.index(SodLayer.NEAR),derived.index("VlPigment.GetDimensions"))
+        self.assertLess(derived.index("[branch] if (vlLayer>0.)"),derived.index(SodLayer.ROOTS))
+
     def test_stone_seat(self):
         stock = Surfaces.derive("Gneiss",SOURCE["Gneiss"])
         trial = StoneSeat.derive(stock)
@@ -590,7 +606,8 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    habitat = kind in ("Catchment","Litter")
+    litter = kind in ("Litter","Sod")
+    habitat = kind=="Catchment" or litter
     fracture = habitat or kind in ("Fracture","Humus","Facies")
     cliff = kind=="Escarpment" or fracture
     valley = kind=="Watershed" or cliff
@@ -606,8 +623,10 @@ def compile_body(dxc, kind, original, candidate, distance=False):
             code = Facies.derive(code)
         if habitat:
             code = Catchment.derive(code)
-        if kind=="Litter":
+        if litter:
             code = LitterLayer.derive(code)
+        if kind=="Sod":
+            code = SodLayer.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -641,8 +660,10 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Facies.PARAMS) + ";\n"
     if habitat:
         head += "float " + ",".join(Catchment.PARAMS) + ";\n"
-    if kind=="Litter":
+    if litter:
         head += "float4 VlOrigin; float " + ",".join(LitterLayer.PARAMS) + ";\n"
+    if kind=="Sod":
+        head += "float " + ",".join(SodLayer.PARAMS) + ";\n"
     if kind=="StoneSeat":
         head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
@@ -650,8 +671,10 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
     if fracture:
         head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
-    if kind=="Litter":
+    if litter:
         head += "Texture2D " + ",".join(LitterLayer.MAPS) + ";\n"
+    if kind=="Sod":
+        head += "Texture2D VsField;\n"
     if kind=="StoneSeat":
         head += "Texture2D SeatGrid;\n"
     for prefix in ("Va", "Vb", "Vc"):
@@ -701,7 +724,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
-                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9}
+                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9, "Sod": 24}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -731,4 +754,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Catchment", SOURCE["Duff"], True)
         compile_body(args.dxc, "Litter", SOURCE["Duff"], True)
         compile_body(args.dxc, "StoneSeat", SOURCE["Gneiss"], True)
+        compile_body(args.dxc, "Sod", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

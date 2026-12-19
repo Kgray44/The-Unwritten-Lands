@@ -56,8 +56,19 @@ public:
         const auto* World=Land.ReadyValley();
         const auto* Trees=Land.ReadyCanopy();
         if (!World || !Trees || !Trees->Snapshot() || !Land.WorldId.IsValid() ||
-            !IsValid(Mid) || !IsValid(Mid->Parent.Get()) ||
-            Mid->Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
+            !IsValid(Mid) || !IsValid(Mid->Parent.Get()))
+            return Stage;
+        // Selection remains with the owner of the ground component. The
+        // opt-in secondary layer reuses the same canopy with no extra state.
+        const FString Parent=Mid->Parent->GetPathName();
+        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Sod/MI_Sod.MI_Sod"))
+        {
+            auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VsField"));
+            if (!IsValid(Field) || Field->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Sod/T_Sod_Field.T_Sod_Field") ||
+                Mid->K2_GetScalarParameterValue(TEXT("SodMix"))!=1.f ||
+                Mid->K2_GetScalarParameterValue(TEXT("SodRelief"))!=1.f) return Stage;
+        }
+        else if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
             return Stage;
         const FTransform Pose=Land.GetActorTransform();
         if (!Pose.IsValid() || !Pose.GetRotation().Equals(FQuat::Identity) ||

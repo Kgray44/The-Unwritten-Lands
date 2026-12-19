@@ -1,0 +1,25 @@
+{
+  "name": "T_Sod_Field.tga",
+  "seed": 7110403,
+  "size_px": 1024,
+  "width_mm": 6400.0,
+  "numpy": "2.4.4",
+  "fields": [
+    "unit normal X",
+    "unit normal Y",
+    "linear dry multiplier / 2",
+    "height +/-48 mm"
+  ],
+  "origin": "The Unwritten Lands original V4 matted soil, broken clods, stones and roots",
+  "features": {
+    "peds": 4499,
+    "embedded": 1036,
+    "runners": 368
+  },
+  "bytes": 4194322,
+  "sha256": "b2a468c6670ae56305051ddb070775c70a36fb224d214ea293a4ef99ecbebc91",
+  "sources": {
+    "Sod.py": "390739321bf991e29d68d5c19ad3344d7d9cab552cc99312cb6f33209805a196",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}
