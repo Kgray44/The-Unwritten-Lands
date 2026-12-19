@@ -6,6 +6,7 @@
 #include "../Terra/Valley.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/AssetManager.h"
+#include "../../Landscape/LivingLandscape.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -108,14 +109,16 @@ struct FDisplay
         if (!Current(Island,Key,Input) || !ValidBatch(Batch,Area)) return false;
         TSet<uint64> Seen;
         TArray<FSoftObjectPath> Paths;
-#if WITH_EDITOR
-        // Optional visual comparison only. Preserve the exact approved poses,
-        // material dependencies, proxy and form hash on both legs.
-        const bool Crowns=Input.TerrainRevision==Regional::EastCove && Input.Terrain==0x13780f7cu &&
-            FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
-            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
-            FParse::Param(FCommandLine::Get(),TEXT("ArborCoveCrowns"));
+        bool Crowns=Island.IsVerdantCove() && GetDefault<ULivingLandscape>()->bCoveCrowns;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
+        {
+            Crowns|=FParse::Param(FCommandLine::Get(),TEXT("ArborCoveCrowns"));
+            if (FParse::Param(FCommandLine::Get(),TEXT("CoveCrownControl"))) Crowns=false;
+        }
 #endif
+        Crowns=Crowns && Input.TerrainRevision==Regional::EastCove && Input.Terrain==0x13780f7cu;
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);
@@ -147,7 +150,6 @@ struct FDisplay
                 F.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),F.Hash);
             }
             if (F.Poses.IsEmpty()) continue;
-#if WITH_EDITOR
             if (Crowns && F.Code==101)
             {
                 F.ShootMask=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/M_RedSpruceCove.M_RedSpruceCove"));
@@ -157,7 +159,6 @@ struct FDisplay
             {
                 F.Art.Mesh=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_SugarMapleCove_Vault.SM_SugarMapleCove_Vault"));
             }
-#endif
             F.Count=F.Poses.Num();
             Total+=F.Count;
             Paths.AddUnique(F.Art.Mesh);

@@ -618,10 +618,16 @@ void AIsland::Build()
             auto* Layer=LoadObject<UMaterialInterface>(nullptr,Escarpment ?
                 TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Escarpment/MI_Escarpment.MI_Escarpment") :
                 TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Valley/MI_Watershed.MI_Watershed"));
+            bool Fracture=Cove && LandscapeSettings->bCoveFracture;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Escarpment && Digest==0x13780f7cu && FApp::IsUnattended() &&
-                FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("RenderOffscreen")) &&
-                FParse::Param(Args,TEXT("ValleyFracture")))
+            if (FApp::IsUnattended() && FParse::Param(Args,TEXT("WaymarkTest")) &&
+                FParse::Param(Args,TEXT("RenderOffscreen")))
+            {
+                Fracture|=FParse::Param(Args,TEXT("ValleyFracture"));
+                if (FParse::Param(Args,TEXT("CoveSurfaceControl"))) Fracture=false;
+            }
+#endif
+            if (Escarpment && Digest==0x13780f7cu && Fracture)
             {
                 auto* Study=LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/MI_Fracture.MI_Fracture"));
@@ -639,7 +645,6 @@ void AIsland::Build()
                     Layer=Study;
                 else UE_LOG(LogTemp,Warning,TEXT("VERDANT_FRACTURE fallback to Escarpment"));
             }
-#endif
             float Mix=0.f;
             if (Layer && Layer->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),Mix) && Mix>0.f)
                 BankMaterial=Layer;

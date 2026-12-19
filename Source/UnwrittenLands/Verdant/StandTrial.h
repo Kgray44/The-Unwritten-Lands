@@ -104,10 +104,16 @@ struct FStandTrial : FStandLayer
             FParse::Param(Args,TEXT("LoadWaymark")) || FParse::Param(Args,TEXT("VerdantGenesis")) ||
             S.Owner->GetNetMode()!=NM_Standalone || !S.Owner->IsVerdantCove()) return nullptr;
         const auto Stock=FCoveStock<Scene>{S}.Counts();
-        int32 Stones=0;
-        for (int N:Stock.Rocks) Stones+=N;
-        if (!Stock.Valid() || Stock.Trunks!=5395 || Stones!=1542 || Stock.Plants[24]!=1200)
+        // Creek shingle uses the same mesh as the large boulders. Both
+        // independently block placement, regardless of HISM discovery order.
+        const int A=Stock.Rocks[0], B=Stock.Rocks[1];
+        const bool Complete=S.RockGroup==2 && ((A==1032 && B==1542) || (B==1032 && A==1542));
+        if (!Stock.Valid() || Stock.Trunks!=5395 || !Complete || Stock.Plants[24]!=1200)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("COVE_STOCK valid=%d trees=%d groups=%d stones=%d,%d scarps=%d"),
+                int(Stock.Valid()),Stock.Trunks,S.RockGroup,A,B,Stock.Plants[24]);
             return nullptr;
+        }
         if (!West)
         {
             static uint64 Serial=0; // game thread, new serial on each stand
@@ -119,7 +125,11 @@ struct FStandTrial : FStandLayer
         const WestPermit Permit{Opening.Input,Token,Opening.Input.Edits,true,Cleared};
         const auto State=West->Advance(S,*Job,Cleared,Permit,Start);
         Pending=State!=Phase::Ready && State!=Phase::Fallback;
-        if (State!=Phase::Ready) return nullptr;
+        if (State!=Phase::Ready)
+        {
+            if (!Pending) UE_LOG(LogTemp,Warning,TEXT("COVE_STOCK no extension permit=%d"),int(Permit.Valid()));
+            return nullptr;
+        }
         const auto* Candidate=West->Resolve(S,*Job,Cleared,Permit);
         if (!Candidate || Candidate->Trees().size()!=17 || Candidate->Physical!=15 ||
             Candidate->Plants().size()!=605) return nullptr;

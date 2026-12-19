@@ -243,6 +243,8 @@ def enqueue(summary, level, limitations):
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
+            cove_art=re.findall(r"^bCove(Crowns|Fracture)=True\s*$",
+                                sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             cove=level.endswith("/L_Windward") and "Aesthetica/Escarpment" in
                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True),
@@ -503,7 +505,7 @@ def verdant_ready(data, layers):
     return all(key in checks and re.search(checks[key], data) for key in layers)
 
 
-def smoke_cove(key, slot):
+def smoke_cove(key, slot, art=()):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     profile = ROOT / "Tests" / ("BookRoute-Cove" + key)
@@ -532,13 +534,19 @@ def smoke_cove(key, slot):
             os.environ["UNWRITTEN_REVIEW_ROOT"] = old
     data = log.read_text(errors="replace")
     required = ("VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
-                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Escarpment", "fields=1 sampled=129673",
+                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if "Fracture" in art else "Escarpment"),
+                "fields=1 sampled=129673",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
                 "VALLEY_PILOT proxies=23 herbs=872 ", "ARBOR V02 selected=3896 ",
                 "ARBOR V02 READY control=0 total=5395 digest=13780f7c",
                 "ARBOR V8 READY total=28 groups=5 skipped=0 digest=13780f7c",
                 "WILDS_COVE digest=13780f7c recipe=8 fitted=130 ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LogExit: Exiting.")
+    if "Crowns" in art:
+        required += ("ARBOR V8 shoots=M_RedSpruceCove form=101",
+                     "ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count=8 ")
+        if re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",data)!=["0","1","2"]:
+            raise SmokeFailed("Cove spruce crown materials missing, pointer unchanged")
     saves = re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=13780f7c x=([\d.]+)", data)
     if (any(receipt not in data for receipt in required) or
             re.search(r"Fatal error|Ensure condition|end=fallback|Failed to compile Material", data) or
@@ -612,7 +620,7 @@ def smoke(job):
     ):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
     if job.get("cove"):
-        smoke_cove(key, slot)
+        smoke_cove(key, slot, job.get("cove_art", ()))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

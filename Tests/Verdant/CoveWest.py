@@ -20,7 +20,7 @@ def read(log,active):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
     assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Failed to compile Material",data)
-    assert re.findall(r"-CoveWest(\w*)\b",data)==([""] if active else ["Control"])
+    assert set(re.findall(r"-CoveWest(\w*)\b",data))==({""} if active else {"Control"})
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
     assert ",".join(f"{i}:{k}" for k,i in events)==route()
     s=data.split("VALLEY_GENESIS recipe=8")[1]

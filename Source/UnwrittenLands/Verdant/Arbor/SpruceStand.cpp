@@ -5,6 +5,7 @@
 #include "../../CoastField.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/AssetManager.h"
+#include "../../Landscape/LivingLandscape.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -299,6 +300,8 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool N
     if (!Control)
     {
         TArray<FSoftObjectPath> Paths;
+        bool Crowns=NewRoots && !Stand->Forest.IsEmpty() && Island.IsVerdantCove() &&
+            GetDefault<ULivingLandscape>()->bCoveCrowns;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const TCHAR* Args=FCommandLine::Get();
         const bool Review=NewRoots && !Stand->Forest.IsEmpty() && FApp::IsUnattended() &&
@@ -306,14 +309,16 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool N
         Stand->CloseStudy=Review && Island.Recipe.Version==7 && Island.Digest==0x84a44bd3 &&
             FParse::Param(Args,TEXT("ArborForestClose")) && !FParse::Param(Args,TEXT("ArborForestCrowns")) &&
             !FParse::Param(Args,TEXT("ArborForestShort")) && !FParse::Param(Args,TEXT("ArborCoveCrowns"));
-        if (Review && FParse::Param(Args,TEXT("ArborForestCrowns")) &&
-            (!FParse::Param(Args,TEXT("CoveMenuReview")) || Island.IsVerdantCove()))
+        Crowns|=Review && FParse::Param(Args,TEXT("ArborForestCrowns")) &&
+            (!FParse::Param(Args,TEXT("CoveMenuReview")) || Island.IsVerdantCove());
+        if (Review && FParse::Param(Args,TEXT("CoveCrownControl"))) Crowns=false;
+        Stand->ShorterTiers=Crowns && Review && FParse::Param(Args,TEXT("ArborForestShort"));
+#endif
+        if (Crowns)
         {
             Stand->CrownTest=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/M_RedSpruceCove.M_RedSpruceCove"));
-            Stand->ShorterTiers=FParse::Param(Args,TEXT("ArborForestShort"));
             Paths.Add(Stand->CrownTest);
         }
-#endif
         for (const auto& Form:Forms) Paths.Add(Stand->DisplayAsset(Form).Mesh);
         Stand->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         if (!Stand->Stream) return {};

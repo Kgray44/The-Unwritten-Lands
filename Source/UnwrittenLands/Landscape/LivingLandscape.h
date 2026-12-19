@@ -72,6 +72,11 @@ public:
     // Extend the fitted spruce forms to supported trees across Windward.
     UPROPERTY(Config)
     bool bValleyForest=false;
+    // Solo Cove only. Keep each visual change independent of placement and saves.
+    UPROPERTY(Config)
+    bool bCoveCrowns=false;
+    UPROPERTY(Config)
+    bool bCoveFracture=false;
     UPROPERTY(Config)
     bool bValleyBedrock=false;
     UPROPERTY(Config)

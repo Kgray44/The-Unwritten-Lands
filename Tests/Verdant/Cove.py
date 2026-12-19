@@ -37,7 +37,7 @@ def snapshot(profile):
     return digest.hexdigest()
 
 
-def audit(log, route):
+def audit(log, route, current=False):
     data = log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
     assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Incompatible save", data)
@@ -65,7 +65,7 @@ def audit(log, route):
             "VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
             "GENESIS_BASIN area_m2=84064.00 spring=0.317936 mid=0.458541 outlet=0.515194",
             "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
-            "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Escarpment",
+            "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if current else "Escarpment"),
             "fields=1 sampled=129673",
             "VERDANT_PILOT_PROOF ids=2a6aa01eb9609e6a trunks=0f41108fc0a7ac08",
             "VALLEY_PILOT proxies=23 herbs=872 ",
@@ -76,6 +76,11 @@ def audit(log, route):
             "VERDANT_ARRIVAL placed=1 fallback=0 ",
         ):
             assert visit.count(receipt) == 1, receipt
+        if current:
+            assert not re.search(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b",data)
+            assert re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",visit)==["0","1","2"]
+            assert visit.count("ARBOR V8 shoots=M_RedSpruceCove form=101")==1
+            assert visit.count("ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count=8 ")==1
         assert visit.index("VALLEY_PILOT proxies=") < visit.index("VERDANT_ARRIVAL")
         poses = re.findall(r"ARBOR V8 group=(.+?) build_ms=", visit)
         assert len(poses) == 5 and (groups is None or poses == groups)
@@ -94,6 +99,7 @@ def audit(log, route):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
     parser.add_argument("--route", choices=ROUTES)
     parser.add_argument("files", nargs="*")
     args = parser.parse_args()
@@ -101,10 +107,10 @@ if __name__ == "__main__":
         print(ROUTES[args.route])
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
-        menu = audit(Path(args.files[0]), "menu")
+        menu = audit(Path(args.files[0]), "menu", args.detail)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load")
+            assert menu == audit(Path(args.files[2]), "load", args.detail)
         print("PASS", menu[1], digest)
 

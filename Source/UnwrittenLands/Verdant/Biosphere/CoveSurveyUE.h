@@ -17,11 +17,16 @@ struct FCoveStock
     SurveyStock Counts() const
     {
         static_assert(std::extent_v<decltype(Scene.Plants)> == 31);
+        const auto reject=[&](const TCHAR* reason){
+            UE_LOG(LogTemp,Warning,TEXT("COVE_STOCK rejected=%s phase=%d cursor=%d plants=%d walk=%d rocks=%d groups=%d"),
+                reason,int(Scene.Phase),Scene.Cursor,int(Scene.UsePlants),int(Scene.UseWalk),Scene.RockGroup,Scene.Batches.Num());
+            return SurveyStock{};
+        };
         const auto* island=Scene.Owner.Get();
         if (!island || !island->IsVerdantCove() || Scene.Phase!=Stand::StrandPass || Scene.Cursor!=Mosaic::ReefSearch::Rays ||
             Scene.ReviewReefs || Scene.UsePlants || Scene.UseWalk || Scene.RockItem ||
             Scene.RockGroup!=Scene.Boulders.Num() || Scene.RockGroup<1 ||
-            Scene.RockGroup>SurveyStock::RockGroups) return {};
+            Scene.RockGroup>SurveyStock::RockGroups) return reject(TEXT("phase"));
         const auto attached=[&](const auto* group,const UStaticMesh* mesh){
             return group && group->IsRegistered() && group->GetOwner()==island &&
                 group->GetAttachParent()==island->GetRootComponent() &&
@@ -31,18 +36,18 @@ struct FCoveStock
         if (!attached(Scene.Stock.Get(),island->Spruce.Get()) ||
             island->Spruce->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/SM_FirNanite.SM_FirNanite") ||
             !island->Boulder ||
-            island->Boulder->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/SM_BoulderFit.SM_BoulderFit")) return {};
+            island->Boulder->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/SM_BoulderFit.SM_BoulderFit")) return reject(TEXT("assets"));
         SurveyStock held;
         held.Trunks=Scene.OriginalTrees;
         for (int i=0;i<Scene.RockGroup;++i)
         {
             const auto* group=Scene.Boulders[i].Get();
-            if (!attached(group,island->Boulder.Get()) || group->GetInstanceCount()<=0) return {};
-            for (int j=0;j<i;++j) if (Scene.Boulders[j].Get()==group) return {};
+            if (!attached(group,island->Boulder.Get()) || group->GetInstanceCount()<=0) return reject(TEXT("rock"));
+            for (int j=0;j<i;++j) if (Scene.Boulders[j].Get()==group) return reject(TEXT("duplicate rock"));
             held.Rocks[i]=group->GetInstanceCount();
         }
         const int uploads=Scene.Batches.Num();
-        if (uploads!=Scene.BatchKeys.Num() || uploads>SpeciesCount) return {};
+        if (uploads!=Scene.BatchKeys.Num() || uploads>SpeciesCount) return reject(TEXT("upload count"));
         int prefixes=0;
         for (int k=0;k<31;++k)
         {
@@ -50,21 +55,21 @@ struct FCoveStock
             // Submit(Early) holds the original prefix in Plants until
             // the final append. Validate that upload, never add it twice.
             const auto& early=Scene.First[k];
-            if (early.Prefix<0 || early.Prefix>held.Plants[k]) return {};
+            if (early.Prefix<0 || early.Prefix>held.Plants[k]) return reject(TEXT("prefix"));
             const auto* group=early.Group.Get();
             if (!early.Prefix)
             {
-                if (group) return {};
+                if (group) return reject(TEXT("empty group"));
                 continue;
             }
-            if (!attached(group,Scene.ArtFor(k)) || group->GetInstanceCount()!=early.Prefix) return {};
+            if (!attached(group,Scene.ArtFor(k)) || group->GetInstanceCount()!=early.Prefix) return reject(TEXT("mesh"));
             int found=0;
             for (int i=0;i<uploads;++i)
                 if (Scene.BatchKeys[i]==k && Scene.Batches[i].Get()==group) ++found;
-            if (found!=1) return {};
+            if (found!=1) return reject(TEXT("missing upload"));
             ++prefixes;
         }
-        if (prefixes!=uploads) return {};
+        if (prefixes!=uploads) return reject(TEXT("extra upload"));
         return held;
     }
 

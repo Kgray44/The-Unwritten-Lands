@@ -15,11 +15,14 @@ MENU = ROUTES["menu"].split(",1450:")[0]
 FLAGS = ("ArborForestCrowns", "ArborCoveCrowns", "ValleyFracture")
 
 
-def route(data):
+def route(data, defaults=False):
     assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
     assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Failed to compile Material", data)
     assert not any(f in data for f in ("-ArborForestShort", "-ArborForestClose"))
     flags = tuple(f for f in FLAGS if "-"+f in data)
+    if defaults:
+        assert not flags and "-CoveCrownControl" not in data and "-CoveSurfaceControl" not in data
+        flags=FLAGS
     events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
     assert ",".join(f"{i}:{cmd}" for cmd, i in events if int(i) <= 1220) == MENU
     assert re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) == [
@@ -59,21 +62,24 @@ def route(data):
     return flags,(mixed,stock,animals,floor,basin,rock,full)
 
 
-def read(path):
-    flags, proof = route(path.read_text(errors="replace"))
+def read(path, defaults=False):
+    flags, proof = route(path.read_text(errors="replace"),defaults)
     saved = path.parents[1]/"Tests"/("BookRoute-"+path.stem)/"Saved"
-    csv, = (saved/"Profiling/CSV").glob("*.csv")
-    with csv.open(encoding="utf-8-sig") as stream:
-        header, frames, info = capture(stream)
-    assert len(frames)>1220
+    # A profile used for a restart also has a second, shorter capture.
+    expected = {int(i) for i in re.findall(r"(\d+):Shot", MENU)}
+    matches = []
+    for csv in (saved/"Profiling/CSV").glob("*.csv"):
+        with csv.open(encoding="utf-8-sig") as stream:
+            header, frames, info = capture(stream)
+        shots = {i for i,r in enumerate(frames, start=1) if "CsvExecCommand : Shot" in r[0]}
+        if len(frames)>1220 and {i for i in shots if i<=1220}==expected:
+            matches.append((header,frames,info,shots))
+    assert len(matches)==1, (path, "ambiguous or missing menu capture", len(matches))
+    (header,frames,info,shots), = matches
     for i in range(17):
         shot, = (saved/"Screenshots").glob(f"*/ScreenShot{i:05}.png")
         with shot.open("rb") as src:
             assert src.read(24)[16:24]==bytes.fromhex("00000500000002d0")
-    # Log frame numbers start at 1. CSV events occupy the preceding zero-based row.
-    shots = {i for i,r in enumerate(frames, start=1) if "CsvExecCommand : Shot" in r[0]}
-    expected = {int(i) for i in re.findall(r"(\d+):Shot", MENU)}
-    assert {i for i in shots if i<=1220}==expected
     print(path.stem, flags, len(proof[3]),"floor samples")
     for a,b in ((700,820),(831,1098)):
         rows=[frames[i-1] for i in range(a,b) if a==700 or all(abs(i-j)>4 for j in shots)]
@@ -91,6 +97,6 @@ if __name__=="__main__":
     control, evidence = read(Path(sys.argv[1]))
     assert not control
     for arg in sys.argv[2:]:
-        options, actual = read(Path(arg))
+        options, actual = read(Path(arg.removeprefix("--detail=")),arg.startswith("--detail="))
         assert options and actual==evidence, arg
         print("Matched input, floor, terrain, stream, placements, wildlife and capture context", arg)
