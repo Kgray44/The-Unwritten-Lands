@@ -60,7 +60,8 @@ inline double Structure(const Coast::Field& f,const Drumlins::Layout& p,
     return relief*comb;
 }
 
-inline bool Carve(World& w,Rockfall::Land& land)
+template<class Relief>
+inline bool Shape(World& w,Rockfall::Land& land,const Relief& relief)
 {
     Erosion::Grid grid(Count);
     // Preserve a real descending mesh path from each protected sample
@@ -89,7 +90,7 @@ inline bool Carve(World& w,Rockfall::Land& land)
         c.Z=.01*a.Cm;
         if (land[k].Locked) continue;
         c.Pass=Coast::Ramp(0.,5.,c.Clearance);
-        c.Delta=c.Pass*Structure(w.Field,plan,a,land[k],k);
+        c.Delta=c.Pass*relief(w.Field,plan,a,land[k],k);
     }
     // Smooth the displacement, not the underlying floor. This keeps
     // the long breaks connected without flattening the original crests.
@@ -125,6 +126,11 @@ inline bool Carve(World& w,Rockfall::Land& land)
             !grid[k+Width].Clearance && !grid[k-Width].Clearance)) w.Nodes[k]=old[k];
     }
     return true;
+}
+
+inline bool Carve(World& w,Rockfall::Land& land)
+{
+    return Shape(w,land,Structure);
 }
 }
 

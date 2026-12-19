@@ -80,7 +80,7 @@ inline double Fetch(const World& w,int k)
     return Coast::Ramp(1.2,6.1,sum);
 }
 
-inline void Shape(const World& w,RF::Land& land)
+inline void Plan(const World& w,RF::Land& land)
 {
     using Coast::Ramp;
     // Keep the entire river basin, plus both halo rings. Only the
@@ -135,6 +135,11 @@ inline void Shape(const World& w,RF::Land& land)
         auto& to=land[s.Next];
         to.Space=std::min(to.Space,w.Nodes[k].Cm-w.Nodes[s.Next].Cm-1-s.Loss);
     }
+}
+
+inline void Shape(const World& w,RF::Land& land)
+{
+    Plan(w,land);
     Till::Drift::Settle(w,land);
 }
 }
