@@ -247,7 +247,7 @@ def audit(log):
     if "-CheckCatchment" in data:
         expected="131612" if "-WildwoodCorries" in data else "127987"
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
-    if "-BrookWater" in data:
+    if "-BrookWater" in data or "-CapillaryWater" in data:
         assert "-WildwoodWater" in data and "-CreekFlowAudit" in data
     if "-WildwoodWater" in data:
         expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
@@ -260,6 +260,9 @@ def audit(log):
         if "-BrookWater" in data:
             assert expected=="M_Freshwater"
             expected="M_Brook"
+        if "-CapillaryWater" in data:
+            assert expected=="M_Freshwater"
+            expected="M_Capillary"
         (samples,points),=re.findall(r"WILDWOOD_RIVER film="+expected+r" sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
         if "-CreekFlowAudit" in data:

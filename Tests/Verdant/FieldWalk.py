@@ -9,7 +9,7 @@ from urllib.request import url2pathname
 
 # Only pages produced by ForestWalk. Entries are optional until their paired run passes.
 PAGES=(
-    ("CorrieWindows126","High Corrie · young trees",0,"Windows 125 and 126. Look left beneath the open canopy. The young trees are much smaller than the mature trunks. Cape motion varies between visits."),
+    ("CorrieWindows126","High Corrie · young trees",7,"Windows 125 and 126. Look at the sunlit ground just left of the white trunk on the right. Step back three views for seedlings on both sides of the path."),
     ("WildwoodWindows126","Wildwood · young trees",2,"Windows 125 and 126. Follow the woodland path and check the shaded gaps beyond the grass."),
     ("RidgeWindows126","Ridge · young trees",2,"Windows 125 and 126. Compare the coastal approach. The new trees are sparse here."),
     ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
@@ -34,6 +34,9 @@ PAGES=(
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
     ("RidgeDetail","Rock detail",11,"The same glacial formation with and without the finer surface. Check the contact at the skyline, then compare the Divide."),
     ("RidgeGrass","Path shoulder",11,"Follow the open ground right of the trail. The second walk admits thin patches where daylight reaches damp ground."),
+    ("HighBrook","Corrie · stream glare","Riffle","Two experimental surfaces. The riffle loses some glare. Switch to Pool to see the altered reflection beneath the rock."),
+    ("WildwoodBrook","Wildwood · stream glare","Pool","The same change broadens the glare over the gravel. This material remains experimental."),
+    ("ShelfCompare","Ridge · bedrock ledges",11,"Two fresh islands, each with its own forest. Inspect the tilted ledges above the path, then select Divide for the distant view."),
     ("HighShoals","High Corrie water","Riffle","Compare two surface treatments on the same water. Inspect the shallow riffle and the spill around the second boulder."),
     ("UnderstoryFir","New growth","Hemlock","The same young trees under two shoot profiles. Check the needles against the ground and the silhouette against the sky."),
     ("UnderstoryNorth","Young firs in High Corrie","Fir","Same tree positions in both views. Check the gaps between young branches and the grass at their feet."),

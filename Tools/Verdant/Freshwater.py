@@ -217,8 +217,30 @@ float swift = smoothstep(.45,1.85,inlandSpeed);"""),
     return body
 
 
-def variant(current,irregular,shoal=False,wind=False):
-    require(sum(map(bool,(current,irregular,shoal,wind)))<=1,"choose one current treatment")
+# Brook spread a saturated reflection over a large part of the gravel.
+# Account once for the slope already represented by the advected facets.
+# Only transfer lost variance from a filtered packet to the microfacet lobe.
+TRANSFER = """
+float visibleBand=1.-smoothstep(.009,.035,footprint);
+float capillaryRms=.074*.32*breeze*saturate(Relief);
+float lostVariance=capillaryRms*capillaryRms*(1.-visibleBand*visibleBand);
+brokenGloss=sqrt(sqrt(width2*width2+poolCover*poolCover*lostVariance));
+"""
+
+
+def capillary(source):
+    text=brook(source)
+    old="""float capillary2=.027+.047*breeze+.024*unresolved;
+brokenGloss=sqrt(sqrt(width2*width2+poolCover*capillary2*capillary2));"""
+    require(text.count(old)==1 and text.count("float attenuation=1.-smoothstep(.009,.035,footprint);")==1,
+            "mismatched filtered band")
+    return text.replace(old,TRANSFER)
+
+
+def variant(current,irregular,shoal=False,wind=False,transfer=False):
+    require(sum(map(bool,(current,irregular,shoal,wind,transfer)))<=1,"choose one current treatment")
+    if transfer:
+        return PROJECT.with_name("Capillary127"),capillary,"M_Capillary"
     if wind:
         return PROJECT.with_name("Brook127"),brook,"M_Brook"
     if shoal:
@@ -230,8 +252,8 @@ def variant(current,irregular,shoal=False,wind=False):
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False,shoal=False,wind=False):
-    project,expression,_=variant(current,irregular,shoal,wind)
+def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False):
+    project,expression,_=variant(current,irregular,shoal,wind,transfer)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -247,7 +269,7 @@ def stage(current=False,irregular=False,shoal=False,wind=False):
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -285,8 +307,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary")
     else:
         import unreal
         author(unreal)
