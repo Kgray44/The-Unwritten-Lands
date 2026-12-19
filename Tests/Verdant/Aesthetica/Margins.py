@@ -1,0 +1,148 @@
+"""Check real SaplingsA/MarginsA root positions and dry woodland coverage.
+
+BankSurvey.cpp with /fp:precise, default plus /DVERDANT_CORRIES_SURVEY.
+Crown and terrain inputs as in UnderstoryScale.py. The material estimate
+uses the interpolated grade proxy and 3.5 mm width, with no streamed mip,
+shadow, occlusion, rain or exposure model. Never moves a single plant.
+"""
+import argparse
+from pathlib import Path
+import re
+
+import numpy as np
+
+import BankScale
+from UnderstoryScale import CASES, LitterScale, field, ground, load, u
+
+ROUTES = (("SaplingsA","845b1ddb","Rill204/BankA.bin",BankScale.DIGEST),
+          ("MarginsA","996ef6ce","Rill232/BankA.bin",
+           "4bccc33b4e04b9ed3497d9aafc86bb23c2dfab675606dce1eb184439ecc19fe1"))
+NAMES = ("Fir","Hemlock","Rush","Bluejoint")
+FORMS = ("Juvenile_CandleFir","Juvenile_BowHemlock","Wetland_SoftRush","Wetland_Bluejoint")
+
+
+def positions(evidence,route):
+    tag,digest = route[:2]
+    src = evidence/("118-WildwoodWalk"+tag+".log")
+    text = src.read_text(errors="replace")
+    assert "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Litter" in text
+    prior = text.index("WILDWOOD_LITTER bound=1")
+    for i,(name,form) in enumerate(zip(NAMES,FORMS)):
+        shot = 16+i*2
+        plant = text.index("REGION_PLANT mesh=SM_"+form+" ")
+        pattern = "REGION_SITE name="+name+" digest="+digest+r" xyz=(\S+) target=(\S+)"
+        match, = re.finditer(pattern,text)
+        assert prior<plant<match.start()
+        prior = text.index(f'Tracing Screenshot "ScreenShot{shot+1:05d}"',match.end())
+        eye,aim = (np.fromstring(v,sep=",")*.01 for v in match.groups())
+        pivot = aim-[0.,0.,.43 if name=="Bluejoint" else .26]
+        assert abs(np.linalg.norm((pivot-eye)[:2])-1.46)<.0002
+        f = (aim-eye)/np.linalg.norm(aim-eye)
+        r = np.array([-f[1],f[0],0.])
+        up = np.cross(f,r/np.linalg.norm(r))
+        py = 359.5-640.*((pivot-eye)@up)/(np.tan(np.deg2rad(41.5))*((pivot-eye)@f))
+        yield name,shot,pivot,py
+
+
+def mantle(site,canopy,tilt,room,width,wet,mask):
+    z,_,_,rock,_,deposit,nz,_,_,woods,gap,_ = site.T
+    x,y,_,_,tx,_ = tilt
+    needles,leaves,_,bare = canopy.T
+    receive = u(.015,.18,room)*u(.35,.64,woods-.25*gap)
+    receive *= (1.-u(.035,.10,1.-nz))*(1.-u(.08,.27,rock))
+    receive *= (1.-u(.50,.52,deposit))*(1.-u(0.,.01,wet))
+    receive *= (1.-u(0.,.05,mask))*u(3.86,4.42,z)*(1.-u(.018,.045,width))
+    held = receive*u(.06,.50,needles+leaves)*(1.-bare)*np.clip(.78+.31*x-.22*y+.13*tx,.48,.90)
+    return receive,held
+
+
+def evaluate(grid,crown,xy):
+    site = field(xy,grid)
+    z,_,_,rock,_,deposit,nz,sand,delta,woods,gap,_ = site.T
+    near = np.full(len(site),.0035)
+    p = np.column_stack((xy,z))
+    signals = ground(p,near)[1]
+    x,y,a,b,_,_ = signals
+    inland = u(1.38,3.86,z+1.75*(.65*x+.45*y+.28*a+.16*b))
+    coast = (1.-inland)
+    stone = 1.-u(.017,.063,delta)
+    shell = u(.07,.93,sand+.23*x+.17*a+.08*b)
+    beach = coast*shell*(1.-stone)
+    stone += (1.-stone)*coast*(1.-shell)
+    land = u(4.5,7.,z)
+    grade = 1.-nz
+    loose = np.maximum(u(.52,.86,deposit),.61*(1.-u(.14,.48,deposit)))*(1.-u(.27,.51,grade))
+    apron = u(.085,.82,loose*(1.+.61*x-.38*y+.26*a))
+    face = u(.20,.72,rock+.16*x+.09*y+.04*a+.34*u(.10,.37,grade))
+    face *= u(.035,.165,grade)*(1.-.84*apron)*land
+    bluff = u(.17,.38,grade)*(1.-apron)*u(1.18,2.38,z)*(1.-u(0.,.08,beach))
+    wall = np.maximum(face,bluff)
+    capacity = u(1.18,1.76,z)*inland*(1.-wall)*(1.-u(.08,.24,grade))
+    old = capacity*(1.-stone)*(1.-land*apron)
+    room = np.maximum(0.,capacity-old)
+    canopy = LitterScale.bilinear(crown,xy*.5+256.)
+    mask = np.maximum(wall,beach)
+    wet = np.zeros_like(z)
+    allowed,fraction = mantle(site,canopy,signals,room,near,wet,mask)
+    hold = fraction*capacity
+    new = old+hold*room
+    assert np.all((0.<=old)&(old<=new)&(new<=capacity+1.e-7))
+    protected = ((woods-.25*gap<=.35)|(grade>=.10)|(rock>=.27)|(deposit>=.52)
+                 |(z<=3.86)|(mask>=.05)|(canopy[:,:2].sum(axis=1)<=.06))
+    assert np.array_equal(new[protected],old[protected])
+    for width,water in ((.0035,.01),(.045,0.),(.20,1.)):
+        assert not np.any(mantle(site,canopy,signals,room,z*0.+width,z*0.+water,mask)[0])
+    assert not np.any(mantle(site,canopy,signals,room*0.,near,wet,mask)[0])
+    assert not np.any(mantle(site,canopy*0.,signals,room,near,wet,mask)[1])
+    # A partly enabled layer cannot occlude the full apron.
+    for mix in (0.,.03,.25,.5,.75,1.):
+        held = mantle(site,canopy,signals,room*mix,near,wet,mask)[1]*capacity*mix
+        assert np.all((held<=mix)&(held<=hold))
+    return old,new,allowed,hold,land*apron,canopy
+
+
+def main(evidence):
+    for route,(name,cover,mesh,cd,gd,_) in zip(ROUTES,CASES):
+        grid = load(mesh,gd,(257,257,12),"<f4").astype(float)
+        crown = load(cover,cd,(513,513,4),np.uint8)
+        banks = load(*route[2:],(209,465,4),"<f4").astype(float)
+        for label,shot,pivot,py in positions(evidence,route):
+            tree = label in NAMES[:2]
+            center = pivot[None,:2]
+            site = field(center,grid)[0]
+            if tree:
+                assert site[1]>26.
+                floor = site[0]
+            else:
+                assert -32.<pivot[0]<84. and -76.<pivot[1]<-24.
+                floor,gravel,wet,depth = BankScale.at(center,banks)[0]
+                assert gravel==wet==0. and depth<0.
+            err = (pivot[2]-floor)*1.e3
+            print(name,label,shot,"pivot minus fitted floor mm, projected row",round(err,4),round(py,2))
+            assert abs(err)<.10
+            if not tree:
+                continue
+            y,x = np.mgrid[-30:31,-30:31]
+            support = center+np.column_stack((x.ravel(),y.ravel()))*.01
+            before,after,_,held,apron,parents = evaluate(grid,crown,support)
+            print("60 cm window, mean layer before, after, exposed apron before, after, parent mass",
+                  np.round([before.mean(),after.mean(),apron.mean(),(apron*(1.-held)).mean(),
+                            parents[:,:2].sum(axis=1).mean()],4))
+            if name=="Drumlins":
+                assert (after-before).mean()>.25
+            else:
+                assert (after-before).mean()<.08
+
+        # Count possible additional dynamic work, not texture residency.
+        j,i = np.nonzero((grid[:,:,0]>0.)&(grid[:,:,1]>26.))
+        xy = np.column_stack((4.*i-512.,4.*j-512.))
+        prior,trial,offer,kept,_,_ = evaluate(grid,crown,xy)
+        print(name,len(i),"dry nodes, changed >.01, new site fetch, new near atlas branches",
+              np.sum(trial-prior>.01),np.sum((prior==0.)&(offer>0.)),np.sum((prior==0.)&(kept>0.)))
+        assert 0<np.sum(trial-prior>.01)<len(i)*.10
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("evidence",type=Path,help="Core Evidence directory")
+    main(parser.parse_args().evidence)

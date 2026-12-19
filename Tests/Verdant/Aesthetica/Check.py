@@ -87,14 +87,25 @@ class SurfaceTests(unittest.TestCase):
         combined = Mulch.derive(swale)
         self.assertEqual(combined.count(Mulch.FADE),1)
         self.assertIn("1.-smoothstep(.045,.121,vlWidth)",Mulch.FADE)
-        self.assertEqual(combined.replace(Mulch.FADE,Mulch.TINT),
+        self.assertEqual(combined.count("VlCanopy.SampleLevel(VgFieldSampler,vlGridUV,0.)"),1)
+        self.assertEqual(combined.count("VlCanopy.SampleLevel"),2)
+        self.assertNotRegex(Mulch.RETAIN,r"ddx|ddy|Seed|Time|Camera|GroundWetness|Position")
+        self.assertLess(combined.index("vmHold *="),combined.index("float vlReplace"))
+        self.assertIn("step(.999,CanopyValid)*saturate(LitterMix)*vkMix",Mulch.RETAIN)
+        # Recover the previous Mulch recipe at the same anchors. The new
+        # gate can only add litter cover and mask the competing dry chips.
+        restored = combined.replace(Mulch.BROKEN,Mulch.APRON).replace(Mulch.RETAIN,"")
+        site = "[branch] if (vlLayer>0.)\n{\n"
+        self.assertEqual(restored.count(site),1)
+        restored = restored.replace(site,site+Mulch.SITE)
+        self.assertEqual(restored.replace(Mulch.FADE,Mulch.TINT),
                          Understory.derive(drift).replace(SwaleLayer.OLD,SwaleLayer.NEW))
-        self.assertEqual(combined.split("float reservoir =")[1],swale.split("float reservoir =")[1])
-        self.assertEqual(combined.split("float vlDrop =")[0],swale.split("float vlDrop =")[0])
+        self.assertEqual(restored.split("float reservoir =")[1],swale.split("float reservoir =")[1])
+        self.assertEqual(restored.split("float vlDrop =")[0],swale.split("float vlDrop =")[0])
         self.assertEqual(combined.count("VrField.SampleGrad"),2)
         self.assertEqual(combined.count("VlPigment.SampleGrad"),2)
         self.assertEqual(combined.count("VlField.SampleGrad"),2)
-        self.assertEqual(Mulch.PARAMS,{"HumusCover":1.})
+        self.assertEqual(Mulch.PARAMS,{"HumusCover":1.,"LitterRetention":1.})
 
     def test_swale(self):
         cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
@@ -785,7 +796,7 @@ def compile_body(dxc, kind, original, candidate, distance=False):
     if berm:
         head += "float " + ",".join(BermLayer.PARAMS) + ";\n"
     if understory:
-        head += "float " + ",".join(Understory.PARAMS) + ";\n"
+        head += "float " + ",".join(Mulch.PARAMS if kind=="Mulch" else Understory.PARAMS) + ";\n"
     if kind=="StoneSeat":
         head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"

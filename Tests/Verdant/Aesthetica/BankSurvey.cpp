@@ -1,7 +1,10 @@
-// Isolated 204 bank controls for BankScale. Use db5178aa headers.
+// Isolated bank controls. Use db5178aa for 204 or 0585fa59 for Corries.
 // Only the inland bed and bank masks. No film, mouth extension or velocity.
 #include <CoastRill.h>
 #include <Verdant/Terra/Drumlins.h>
+#ifdef VERDANT_CORRIES_SURVEY
+#include <Verdant/Terra/Corries.h>
+#endif
 #include <cstdio>
 #ifdef _WIN32
 #include <io.h>
@@ -10,8 +13,13 @@
 
 int main()
 {
+#ifdef VERDANT_CORRIES_SURVEY
+    const auto W=Terra::Valley::Corries::Generate({232,512.,84.});
+    if (!W.Valid() || W.Producer!=0x54530110u || W.Digest!=0x996ef6ceu) return 1;
+#else
     const auto W=Terra::Valley::Drumlins::Generate({204,512.,84.});
     if (!W.Valid() || W.Producer!=0x54530107u || W.Digest!=0x845b1ddbu) return 1;
+#endif
     const auto Z=[&](int K){return double(W.HeightCm(K));};
     Coast::Rill Course;
     Course.Build(W.Field,W.Course,Z,true,true,Coast::HasJoinedBed(7));
