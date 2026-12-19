@@ -72,6 +72,7 @@ struct FGrappleHost
         F.Player=uint64(PC.GetUniqueID())+1;
         F.Generation=Generation;
         F.FirstPerson=PC.FirstPersonWalk();
+        F.BodyGrip=true;
         F.Focused=Focused;
         return !F.Eye.ContainsNaN() && !F.Forward.ContainsNaN() && F.Forward.IsNormalized() &&
             FVector::DistSquared(F.Eye,F.Pawn->GetActorLocation())<1200.*1200. && Tether::FGrapple::Fit(F);

@@ -14,12 +14,13 @@ def route():
     actions += ["1120:Genesis.BookRoute HookStart","1150:Shot"]
     tap(1160,"Six")
     for t in (1180,1430):
-        actions += [f"{t}:Genesis.BookRoute HookMiss",f"{t+12}:Input.+key RightMouseButton",f"{t+20}:Shot"]
+        actions += [f"{t}:Genesis.BookRoute HookMiss",f"{t+8}:Genesis.BookRoute HookMiss",f"{t+12}:Input.+key RightMouseButton",f"{t+20}:Shot ShowUI"]
         tap(t+24,"LeftMouseButton")
         actions += [f"{t+30}:Shot",f"{t+84}:Genesis.BookRoute HookAim",f"{t+99}:Genesis.BookRoute HookAim",
-                    f"{t+112}:Genesis.BookRoute HookAim",f"{t+121}:Shot"]
+                    f"{t+112}:Genesis.BookRoute HookAim",f"{t+118}:Genesis.BookRoute HookAim",
+                    f"{t+121}:Shot ShowUI",f"{t+124}:Genesis.BookRoute HookAim"]
         tap(t+126,"LeftMouseButton")
-        actions += [f"{t+128}:Shot",f"{t+142}:Shot",f"{t+152}:Genesis.BookRoute HookLook",f"{t+166}:Shot"]
+        actions += [f"{t+128}:Shot",f"{t+142}:Shot ShowUI",f"{t+152}:Genesis.BookRoute HookLook",f"{t+166}:Shot"]
         tap(t+174,"Seven")
         actions += [f"{t+177}:Shot"]
         tap(t+192,"Seven")

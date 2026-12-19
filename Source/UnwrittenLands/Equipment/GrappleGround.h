@@ -14,10 +14,22 @@ struct FGrappleGround
     static bool Resolve(APawn* Pawn,const FHitResult& Hit,Tether::FSupport& Out)
     {
         Out={};
+        GrappleGround::Profile Lip{};
+        const auto Refuse=[&](const TCHAR* Reason)
+        {
+#if UE_BUILD_DEVELOPMENT
+            static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
+            if (Review) UE_LOG(LogTemp,Display,TEXT("TETHER_GROUND refusal=%s point=%s rock=%.5f normal=%.4f approach=%.4f fore=%.3f heel=%.3f back=%.3f left=%.3f right=%.3f"),
+                Reason,*Hit.ImpactPoint.ToString(),Lip.Bedrock,Lip.NormalZ,Lip.Approach,Lip.Fore,Lip.Heel,Lip.Back,Lip.Left,Lip.Right);
+#else
+            (void)Reason;
+#endif
+            return false;
+        };
         if (!IsValid(Pawn) || !Pawn->HasAuthority() || Pawn->GetNetMode()!=NM_Standalone ||
             !Pawn->IsPlayerControlled() || !Hit.IsValidBlockingHit() || Hit.ImpactPoint.ContainsNaN() ||
             Hit.TraceStart.ContainsNaN() || Hit.TraceEnd.ContainsNaN() || Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized())
-            return false;
+            return Refuse(TEXT("authority-or-hit"));
         auto* Island=Cast<AIsland>(Hit.GetActor());
         auto* Ground=Cast<UGenesisTerrain>(Hit.GetComponent());
         if (!IsValid(Island) || !IsValid(Ground) || !Island->HasAuthority() || !Island->Ready ||
@@ -26,22 +38,26 @@ struct FGrappleGround
             Ground->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
             Ground->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block ||
             !Island->WorldId.IsValid() || !Island->IsWildwood() || Island->IsShowcase() ||
-            Island->AuthoredRevision!=1 || Island->Recipe.ForestVersion!=2) return false;
+            Island->AuthoredRevision!=1 || Island->Recipe.ForestVersion!=2) return Refuse(TEXT("surface"));
         const auto* Field=Island->ReadyValley();
         const FVector P=Hit.ImpactPoint;
         const FVector Local=Island->GetActorTransform().InverseTransformPosition(P);
         if (!Field || Local.ContainsNaN() || Local.Z<120. ||
-            FVector::DistSquared(P,Pawn->GetActorLocation())>2500.*2500.) return false;
+            FVector::DistSquared(P,Pawn->GetActorLocation())>2500.*2500.) return Refuse(TEXT("range"));
         const auto Soil=Field->At(Local.X*.01,Local.Y*.01);
-        if (!Soil || Soil->Bedrock<.25 || FMath::Abs(100.*Soil->ElevationM-Local.Z)>1.) return false;
+        if (!Soil) return Refuse(TEXT("unknown"));
+        Lip.Bedrock=Soil->Bedrock;
+        Lip.NormalZ=Hit.ImpactNormal.Z;
+        if (Lip.Bedrock<.25) return Refuse(TEXT("substrate"));
+        if (FMath::Abs(100.*Soil->ElevationM-Local.Z)>1.) return Refuse(TEXT("elevation"));
 
         const FVector Into=(FVector(Hit.TraceEnd)-FVector(Hit.TraceStart)).GetSafeNormal();
         const FVector Along=Into.GetSafeNormal2D();
-        if (Along.IsNearlyZero()) return false;
+        if (Along.IsNearlyZero()) return Refuse(TEXT("vertical"));
         const FVector Across=FVector::CrossProduct(FVector::UpVector,Along);
         const auto* State=Island->GetWorld()->GetGameState();
         const double Clock=State ? State->GetServerWorldTimeSeconds() : Island->GetWorld()->GetTimeSeconds();
-        if (!FMath::IsFinite(Clock)) return false;
+        if (!FMath::IsFinite(Clock)) return Refuse(TEXT("clock"));
         const auto Sample=[&](double X,double Y,double& Z)
         {
             const FVector Probe=P+Along*X+Across*Y;
@@ -55,11 +71,12 @@ struct FGrappleGround
             Z=Floor-P.Z;
             return true;
         };
-        GrappleGround::Profile Lip{Soil->Bedrock,Hit.ImpactNormal.Z,-FVector::DotProduct(Into,Hit.ImpactNormal),0,0,0,0,0};
+        Lip.Approach=-FVector::DotProduct(Into,Hit.ImpactNormal);
         double Centre;
         if (!Sample(0,0,Centre) || FMath::Abs(Centre)>1. || !Sample(-85,0,Lip.Fore) ||
             !Sample(25,0,Lip.Heel) || !Sample(85,0,Lip.Back) || !Sample(25,-20,Lip.Left) ||
-            !Sample(25,20,Lip.Right) || !Lip.Seats()) return false;
+            !Sample(25,20,Lip.Right)) return Refuse(TEXT("dry-floor"));
+        if (!Lip.Seats()) return Refuse(TEXT("shape"));
 
         FHitResult Physical;
         FCollisionQueryParams Test(SCENE_QUERY_STAT(GrappleSeat),true,Pawn);
@@ -67,7 +84,7 @@ struct FGrappleGround
         if (!Island->GetWorld()->LineTraceSingleByChannel(Physical,P+FVector(0,0,24),P-FVector(0,0,6),
             ECC_Visibility,Test) || !Physical.IsValidBlockingHit() || Physical.GetComponent()!=Ground ||
             !Physical.ImpactPoint.Equals(P,1.) || FVector::DotProduct(Physical.ImpactNormal,Hit.ImpactNormal)<.995)
-            return false;
+            return Refuse(TEXT("physical"));
         // IDs are scoped to the world+recipe stamp. One generated terrain
         // body, one collision section. A transient Chaos index is not its ID.
         Out.Body=0x5445525241494eULL;

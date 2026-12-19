@@ -20,7 +20,9 @@ inline bool Run(APlayerController& PC,AIsland& Land,const FString& Command)
         !PC.PlayerCameraManager) return false;
     struct FMark { FVector Feet, Lip; };
     static const FMark Marks[]={
-        {{59.893,63.362,29.322},{64.880,63.008,31.117}},
+        // The original face centroid looked rocky, but the hit itself
+        // interpolates below .25. Keep it as a negative control.
+        {{59.893,62.480,29.234},{65.400,62.508,31.431}},
         {{96.687,57.192,51.052},{99.890,58.602,52.811}},
         {{101.944,62.100,53.500},{105.494,63.945,55.477}},
         {{144.705,66.760,44.396},{141.096,64.072,46.757}}
@@ -63,7 +65,7 @@ inline bool Run(APlayerController& PC,AIsland& Land,const FString& Command)
         const FVector Eye=PC.PlayerCameraManager->GetCameraCacheView().Location;
         const FVector Target=Origin.TransformPosition(M.Lip*100.);
         FRotator View=(Target-Eye).Rotation();
-        if (Command==TEXT("HookMiss")) View.Pitch=50.;
+        if (Command==TEXT("HookMiss")) { View.Pitch=36.; View.Yaw-=19.; }
         else if (Command==TEXT("HookLook")) View.Yaw+=40.;
         else if (Command!=TEXT("HookAim")) return false;
         PC.SetControlRotation(View);

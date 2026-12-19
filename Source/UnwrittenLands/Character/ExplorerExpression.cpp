@@ -5,6 +5,11 @@
 #include "ExplorerDynamics.h"
 #include "ExplorerSeat.h"
 #include "../Horizon.h"
+#if UE_BUILD_DEVELOPMENT
+#include "ExplorerGear.h"
+#include "../Equipment/FieldCamera.h"
+#include "Camera/PlayerCameraManager.h"
+#endif
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
 
@@ -1182,6 +1187,35 @@ struct FPose
         Align(B,C,Ray*Arc.Length-K);
     }
 
+#if UE_BUILD_DEVELOPMENT
+    // T01 grip centres are inside the stock. Offset the wrist before solving,
+    // then align the evaluated palm, preserving the graph's finger curl.
+    bool SupportGrip(bool bRight,const FVector& Centre,const FVector& Fingers,const FVector& Span)
+    {
+        const int32 Arm=Find(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"));
+        const int32 Elbow=Find(bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+        const int32 Wrist=Find(bRight ? TEXT("hand_r") : TEXT("hand_l"));
+        const int32 Middle=Find(bRight ? TEXT("middle_01_r") : TEXT("middle_01_l"));
+        const int32 Index=Find(bRight ? TEXT("index_01_r") : TEXT("index_01_l"));
+        const int32 Pinky=Find(bRight ? TEXT("pinky_01_r") : TEXT("pinky_01_l"));
+        if (Arm<0 || Elbow<0 || Wrist<0 || Middle<0 || Index<0 || Pinky<0) return false;
+        const auto At=[this](int32 I){ return Bones[I].GetLocation(); };
+        const FVector Area=(At(Middle)-At(Wrist))^(At(Pinky)-At(Index));
+        if (Area.ContainsNaN() || Area.SizeSquared()<1.) return false;
+        const FQuat Palm=FRotationMatrix::MakeFromZY(Fingers,Span).ToQuat();
+        const FVector Goal=Centre-Palm.RotateVector(FVector(bRight ? 2. : -2.5,0.,5.));
+        const FVector Pole=ActorToMesh.RotateVector(FVector(-.45,bRight ? .7 : -.7,-1.));
+        const FVector Ray=Goal-At(Arm);
+        if (Ray.ContainsNaN() || Ray.SizeSquared()>90.*90. || Ray.SizeSquared()<1. ||
+            (Ray.GetSafeNormal()^Pole).IsNearlyZero() || At(Elbow).ContainsNaN() ||
+            (At(Elbow)-At(Arm)).SizeSquared()<=4. || (At(Wrist)-At(Elbow)).SizeSquared()<=4.) return false;
+        ReachFor(Arm,Elbow,Wrist,Goal,Pole);
+        const FQuat From=FRotationMatrix::MakeFromZY(At(Middle)-At(Wrist),At(Pinky)-At(Index)).ToQuat();
+        Rotate(Wrist,Palm*From.Inverse());
+        return true;
+    }
+#endif
+
     bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FVector& Normal,double Phase,double TimeInSeat)
     {
         const int32 Pelvis=Find(TEXT("pelvis"));
@@ -1530,6 +1564,55 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         LastPose.FocusPoint=Walker->GetActorTransform().TransformPosition(LocalContact);
     }
     const double Strength=LastStrength*(WasContact ? ContactAlpha : 1.-Ease((Now-LastSample)/.22));
+#if UE_BUILD_DEVELOPMENT
+    // Leave seats, gesture recovery, montages and the camera's own hand layer alone.
+    if (AHorizonController::GrappleTrial() && State.Gesture==Gesture::Idle && Strength<=.001 &&
+        Walker->IsLocallyControlled() && !Walker->IsPlayingRootMotion() &&
+        Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying())
+    {
+        const auto* PC=Cast<AHorizonController>(Walker->GetController());
+        if (PC && PC->GetPawn()==Walker && PC->GrappleInHand())
+        {
+            const auto* Kit=Walker->FindComponentByClass<UFieldCamera>();
+            const bool NearView=PC->FirstPersonWalk();
+            const auto* Display=Body;
+            if (NearView && Body->bOwnerNoSee)
+            {
+                const auto* Gear=Walker->FindComponentByClass<UExplorerGear>();
+                Display=Gear ? Gear->NearBody.Get() : nullptr;
+            }
+            FVector Left,Right;
+            float Lift=0.f;
+            if (IsValid(Display) && Display->IsRegistered() && Display->IsVisible() && !Display->bOwnerNoSee &&
+                Display->GetSkeletalMeshAsset()==Asset &&
+                (!Kit || (Kit->CameraPhase()==0 && !Kit->GripTargets(Left,Right,Lift))) &&
+                PC->GrappleGrip(Left,Right) && !Left.ContainsNaN() && !Right.ContainsNaN())
+            {
+                FPose Grip{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+                const auto& Mesh=Body->GetComponentTransform();
+                const FVector Axis=Mesh.InverseTransformVectorNoScale(Left-Right).GetSafeNormal();
+                const FVector Across=(Basis.GetAxisZ()^Axis).GetSafeNormal();
+                if (Across.IsNormalized())
+                {
+                    const FVector Fingers=Axis*.45+Across*.89;
+                    bool Held=Grip.SupportGrip(false,Mesh.InverseTransformPosition(Left),
+                        Fingers,(Axis^Across)^Fingers);
+                    // Both targets come from the independent body or eye grip.
+                    // The lowered tool rotates around the same right palm.
+                    if (IsValid(PC->PlayerCameraManager))
+                    {
+                        const auto& Eye=PC->PlayerCameraManager->GetCameraCacheView();
+                        const FQuat Look=Eye.Rotation.Vector().ToOrientationQuat();
+                        Held=Grip.SupportGrip(true,Mesh.InverseTransformPosition(Right),
+                            Mesh.InverseTransformVectorNoScale(Look.GetAxisX()),
+                            Mesh.InverseTransformVectorNoScale(-Look.GetAxisZ())) || Held;
+                    }
+                    if (Held) { IdleSeconds=0.; LastAttention=-1.; return; }
+                }
+            }
+        }
+    }
+#endif
     if (Strength > .001)
     {
         FPose Pose{Bones, Asset->GetRefSkeleton(), Required, Basis, Strength};
