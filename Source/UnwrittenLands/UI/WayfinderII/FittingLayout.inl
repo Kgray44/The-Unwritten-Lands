@@ -5,6 +5,7 @@ inline void SFitting::Build()
 {
     using namespace Identity;
     const auto KeepAlive=SharedThis(this);
+    NewCards=false;
     ++LayoutVersion;
     Focus=FitFocus{Focus.Wanted};
     Buttons.Reset();
@@ -23,7 +24,9 @@ inline void SFitting::Build()
         const bool Extra=Command==FitControl::Shuffle || Command==FitControl::Reset || Command==FitControl::Previous;
         (Extra ? Secondary : Actions)->AddSlot().FillWidth(Command==FitControl::Apply ? 1.6f : 1.f).Padding(3)[ Button({Command},Title,MoveTemp(Fn),false,{},Enabled) ];
     };
-    static const TCHAR* SlotNames[]={TEXT("Skin"),TEXT("Eyes"),TEXT("Hair"),TEXT("Hair tips"),TEXT("Face width"),
+    const TCHAR* SlotNames[]={TEXT("Skin"),TEXT("Eyes"),TEXT("Hair"),
+        Data.bPortraitForms ? TEXT("Hair style") : TEXT("Hair tips"),
+        Data.bPortraitForms ? TEXT("Face shape") : TEXT("Face width"),
         TEXT("Outerwear"),TEXT("Footwear"),TEXT("Cloak"),TEXT("Hat"),TEXT("Brows"),TEXT("Pack"),TEXT("Presets")};
     auto Category=[&](int Id){
         const int Columns=Panel==EPanel::Appearance ? 4 : 3;
@@ -113,7 +116,7 @@ inline void SFitting::Build()
                     if (!Preset) continue;
                     Grid->AddSlot(I%3,I/3)
                     [ Button({FitControl::Preset,I},Preset->Label,[this,I]{ Refresh(Fitting.Preset(I)); },Current==Preset->Appearance,
-                        Palette(Preset->Appearance,true)) ];
+                        Palette(Preset->Appearance,true),true,Card(Portraits->Preset(I))) ];
                 }
             }
             else
@@ -127,8 +130,8 @@ inline void SFitting::Build()
                     if (O->Swatch) Swatch.Add(O->Swatch.GetValue());
                     FString Label=O->Label;
                     if (!O->bAvailable) Label+=TEXT("  (unavailable)");
-                    TSharedPtr<SWidget> Mark;
-                    if (Panel==EPanel::Clothing || !O->Swatch) Mark=SNew(SFittingMark,*O,Ink->Ivory);
+                    auto Mark=Card(Portraits->Option(ESlot(Slot),I));
+                    if (!Mark && (Panel==EPanel::Clothing || !O->Swatch)) Mark=SNew(SFittingMark,*O,Ink->Ivory);
                     Grid->AddSlot(I%Columns,I/Columns)
                     [ Button({FitControl::Variant,I,Slot},Label,[this,I,Id=Slot]{ Refresh(Fitting.Select(Id,I)); },Data.Draft.Id[Slot]==I,
                         MoveTemp(Swatch),O->bAvailable,Mark) ];

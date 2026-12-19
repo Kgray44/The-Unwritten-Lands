@@ -4,6 +4,9 @@
 #include "FittingMarks.h"
 #include "FittingFocus.h"
 #include "../../Identity/CreatorFitting.h"
+#include "../../Identity/CreatorThumbnails.h"
+#include "Engine/Texture2D.h"
+#include "Widgets/Images/SImage.h"
 #include "../../Identity/IdentityFitting.h"
 #include "../../Camera/FreeGazeCamera.h"
 #include "Framework/Application/SlateApplication.h"
@@ -32,6 +35,27 @@ class SFitting final : public SCompoundWidget
     static constexpr int Sets=Presets+1;
     Identity::FCreatorFitting Fitting;
     Identity::FCreatorState Data;
+    TSharedPtr<Identity::FCreatorThumbnails> Portraits;
+    bool NewCards=false;
+    TSharedPtr<SWidget> Card(UTexture2D* Texture)
+    {
+        if (!Texture) return {};
+        // The image owns the brush and the cache that pins its texture.
+        // Button replacement or closing the menu may outlive this widget.
+        auto Brush=MakeShared<FSlateBrush>();
+        Brush->DrawAs=ESlateBrushDrawType::Image;
+        Brush->SetResourceObject(Texture);
+        Brush->SetImageSize(FVector2f(256,256));
+        return SNew(SBox).HeightOverride(56.f*Ink->Scale).HAlign(HAlign_Center)
+        [
+            SNew(SBox).WidthOverride(56.f*Ink->Scale)
+            [
+                SNew(SImage).Image_Lambda([Brush,Keep=Portraits]() -> const FSlateBrush* {
+                    return Keep.IsValid() ? &Brush.Get() : nullptr;
+                })
+            ]
+        ];
+    }
     TSharedPtr<FIdentityInspection> View;
     TWeakObjectPtr<UFreeGazeCamera> Camera;
     TSharedPtr<FWayfinderSession> Player;
@@ -254,6 +278,10 @@ public:
         Camera=UFreeGazeCamera::Find(Player->PC.Get());
         if (!Camera.IsValid() || Camera->InspectModal.IsBound() || Fitting.Begin(Player->PC.Get())!=Result::Ok ||
             Fitting.Read(Data)!=Result::Ok) return false;
+        Portraits=MakeShared<Identity::FCreatorThumbnails>();
+        Portraits->Load(FSimpleDelegate::CreateLambda([Weak=SharedThis(this).ToWeakPtr()]{
+            if (auto Self=Weak.Pin()) Self->NewCards=true;
+        }));
         View=MakeShared<FIdentityInspection>();
         View->Coast=Player->Island();
         View->Subject=Player->PC->GetPawn();
@@ -276,6 +304,20 @@ public:
             Player->PC->GetPawn()!=View->Subject.Get() || Player->Island()!=View->Coast.Get() ||
             Player->PC->FirstPersonWalk() || Player->PC->GetViewTarget()!=View->Subject.Get())
         { Leave(false); return EActiveTimerReturnType::Stop; }
+        // React only to newly available choices. Never interrupt naming,
+        // an active pointer action or a discard confirmation.
+        const auto& App=FSlateApplication::Get();
+        if (!Naming && !ConfirmExit && !App.HasAnyMouseCaptor() && App.GetPressedMouseButtons().IsEmpty())
+        {
+            const auto* Kit=UIdentityFitting::ForMenu(Player->PC.Get());
+            if (Kit && (NewCards || Kit->HasPortraitForms()!=Data.bPortraitForms ||
+                Kit->HasPackChoice()!=Data.bCanEquipPack))
+            {
+                if (Fitting.Read(Data)!=Result::Ok) { Leave(false); return EActiveTimerReturnType::Stop; }
+                Focus.Remember(Buttons,[](const FChoice& Choice){return Choice.Widget->HasAnyUserFocus().IsSet();});
+                Build();
+            }
+        }
         return EActiveTimerReturnType::Continue;
     }
     bool SupportsKeyboardFocus() const override { return true; }
