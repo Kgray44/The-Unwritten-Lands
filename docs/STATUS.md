@@ -1,5 +1,22 @@
 # Genesis delivery log
 
+## Fresh valley experiment · Unreal Editor only · 18 December 2026
+
+Windows 108 remains the playable release. The following tests used disposable standalone worlds with no save migration. The ordinary generator stays at revision 7. Fresh-world persistence, wildlife placement, full ecological replacement and multiplayer for revision 8 are unverified.
+
+Using the native code at 560f9721, three independent worlds passed the 47.718 m W and V walk and the fitted channel check with zero mismatches. Each had 583 floor samples and 13 captures. The first valley changed elevation by more than 1 m at 49,625 of 66,049 samples, including submerged points. That comparison uses the same seed on the 4 m grid. It does not demonstrate finer terrain resolution. The first and second rows below use identical drainage inputs apart from the terrain change. Flow values are from the engine with the placed rocks included.
+
+| Walk | Terrain digest | Fitted stream | Catchment | Spring to outlet |
+|---|---|---:|---:|---:|
+| 109-Valley1166A | ed5ba057 | 206.84 m | 86,848 m² | 0.299 → 0.513 m³/s |
+| 109-CoveWalkA at 06b2f16d | 13780f7c | 206.84 m | 84,064 m² | 0.318 → 0.515 m³/s |
+| 109-Valley31A | 03ce88fa | 206.71 m | 66,640 m² | 0.350 → 0.576 m³/s |
+| 109-Valley109A | 29f974d6 | 215.72 m | 127,792 m² | 0.219 → 0.379 m³/s |
+
+109-SurveyOldA and 109-SurveyNewA matched all 39 camera and weather records across three aerial paths. 109-SubstrateA and 109-SurveyWetA at da53c3f9 added watershed shading on the first valley. The engine populated both additional material channels on all 129,673 emitted ground vertices and verified the bound material in PIE. Across three stationary 40-frame samples, GPU p95 ranged from 7.285–9.303 ms before and 7.586–8.240 ms after. These short samples include different builds. The cliff still showed drawn lines and isolated stones. 109-CoveSurveyA also matched the 39 camera and weather records. The later cove opens ledges for trees but leaves smooth areas. Terrain generation remains synchronous during initial loading. The original three worlds took 65–86 ms for the generator alone.
+
+The new maple and paper birch families passed native asset checks. The 1,252 tree and 20,510 understory proposals for ed5ba057 come from a portable fixture. The engine runs above still use the original stand placement. Do not reuse these proposals for 13780f7c.
+
 ## Windward 108 · Windows PASS · 18 December 2026
 
 3574e49d enables the corrected spruce and 296 decorative plants on the original standalone Windward. Windows Development published and verified on 3574e49d. Unreal Editor standalone PASS on a fresh profile with W and V, 31.055 m and 204 captures. All 46 spruce were ready before the walk. The 7,666 physical tree transforms and v7 terrain digest 84a44bd3 remain unchanged. No new multiplayer or old save qualification.
