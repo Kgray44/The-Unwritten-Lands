@@ -7,7 +7,9 @@
 #include "Camera/PlayerCameraManager.h"
 #include "../WoodlandDisplay.h"
 #include "Walk.h"
-#include "Frozen.h"
+#include "Pinch.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Presentation.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -33,6 +35,7 @@ struct Trial
     FDelegateHandle TickHandle,CleanupHandle;
     Traverse::Route Path;
     Traverse::Walk Guide;
+    Traverse::Bypass Side=Traverse::Bypass::None;
     bool Reverse=false,Placed=false,Started=false,Done=false;
     unsigned SampleIndex=0,Target=0,Visits=0;
     float Radius=0,Half=0;
@@ -50,8 +53,9 @@ struct Trial
         Recording=false;
         if (!Controller.IsValid() || !World.IsValid() || World->bIsTearingDown) return;
         const unsigned Vertex=Path.Stations[unsigned(*Pending)];
-        const FString Name=Keep ? FString::Printf(TEXT("%08x-%u-%d-%u"),
+        FString Name=Keep ? FString::Printf(TEXT("%08x-%u-%d-%u"),
             Path.Digest,unsigned(Path.Area),int(Reverse),Vertex) : FString(TEXT("V15_Incomplete"));
+        if (Side!=Traverse::Bypass::None) Name+=FString::Printf(TEXT("-side%u"),unsigned(Side));
         UAudioMixerBlueprintLibrary::StopRecordingOutput(Controller.Get(),
             EAudioRecordingExportType::WavFile,Name,TEXT(""));
         UE_LOG(LogTemp,Display,TEXT("V15_EXPORT name=%s requested=1 seconds=%.3f keep=%d"),
@@ -68,6 +72,19 @@ struct Trial
 
     unsigned Count() const { return unsigned(Path.Path.size()-1); }
     unsigned At(unsigned I) const { return Reverse ? Count()-I : I; }
+
+    void Describe(const FHitResult& Hit) const
+    {
+        const auto* Batch=Cast<UInstancedStaticMeshComponent>(Hit.GetComponent());
+        if (!Batch) return;
+        FTransform Pose;
+        if (Hit.Item<0 || !Batch->GetInstanceTransform(Hit.Item,Pose,true)) return;
+        const auto P=Origin.InverseTransformPosition(Pose.GetLocation())*.01;
+        const auto S=Pose.GetScale3D();
+        UE_LOG(LogTemp,Display,TEXT("V15_OBSTACLE side=%u probe=%u mesh=%s item=%d count=%d xyz_m=%.5f,%.5f,%.5f yaw=%.3f scale=%.4f,%.4f,%.4f penetration=%d"),
+            unsigned(Side),SampleIndex,*GetNameSafe(Batch->GetStaticMesh().Get()),Hit.Item,Batch->GetInstanceCount(),
+            P.X,P.Y,P.Z,Pose.Rotator().Yaw,S.X,S.Y,S.Z,int(Hit.bStartPenetrating));
+    }
 
     bool Ground(const FHitResult& Hit) const
     {
@@ -102,6 +119,7 @@ struct Trial
         };
         if (!Sweep(Base+FVector(0,0,Half+44.),Base+FVector(0,0,Half-10.)) || !Ground(Hit))
         {
+            Describe(Hit);
             UE_LOG(LogTemp,Warning,TEXT("V15_SUPPORT x=%.2f y=%.2f hit=%s item=%d"),
                 P.X+(Q.X-P.X)*T,P.Y+(Q.Y-P.Y)*T,*GetNameSafe(Hit.GetComponent()),Hit.Item);
             return false;
@@ -110,6 +128,7 @@ struct Trial
         if (!SampleIndex) Start=Center;
         else if (Sweep(LastCenter,Center) || Sweep(Center,LastCenter))
         {
+            Describe(Hit);
             UE_LOG(LogTemp,Warning,TEXT("V15_BLOCK from=%u to=%u sub=%u hit=%s item=%d"),
                 At(A),At(A+1),SampleIndex-16*A,*GetNameSafe(Hit.GetComponent()),Hit.Item);
             return false;
@@ -292,7 +311,10 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     const bool Back=Command.EndsWith(TEXT("Reverse"));
     const bool Hold=Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
-    if (!Hold && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
+    using Traverse::Bypass;
+    const auto Side=Command==(Back ? TEXT("V15PrimaryNorthReverse") : TEXT("V15PrimaryNorth")) ? Bypass::North :
+        Command==(Back ? TEXT("V15PrimarySouthReverse") : TEXT("V15PrimarySouth")) ? Bypass::South : Bypass::None;
+    if (!Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
     auto* Walker=PC.GetCharacter();
     const auto* Cap=Walker ? Walker->GetCapsuleComponent() : nullptr;
     const auto* W=Island.ReadyValley();
@@ -302,9 +324,14 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         Cap->GetScaledCapsuleRadius()>44.01f || !Island.GetActorScale3D().Equals(FVector::OneVector,.001) ||
         !Island.GetActorUpVector().Equals(FVector::UpVector,.001)) return false;
     const auto Area=Hold ? Traverse::Survey::Holdout : Traverse::Survey::Primary;
-    auto Route=Traverse::Replay(*W,*T,Area);
+    Traverse::Inspection Check;
+    auto Route=Side==Bypass::None ? Traverse::Replay(*W,*T,Area) : Traverse::Pinch(*W,*T,Side,Check);
+    if (Side!=Bypass::None)
+        UE_LOG(LogTemp,Display,TEXT("V15_PINCH side=%u veto=%u x=%.2f y=%.2f maxGrade=%.5f"),
+            unsigned(Side),unsigned(Check.Why),Check.X,Check.Y,Check.MaxGrade);
     if (!Route || Route->Path.size()<2) return false;
     auto State=MakeShared<Trial>(Back);
+    State->Side=Side;
     State->Listen=Wildwood::ReviewLayer(TEXT("V15Listen"));
     if (State->Listen && (Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
         UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic))
@@ -330,8 +357,8 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         auto HoldState=State;
         if (const auto* Why=HoldState->Step(Delta)) HoldState->End(Why);
     });
-    UE_LOG(LogTemp,Display,TEXT("V15_BEGIN digest=%08x parents=%016llx survey=%u reverse=%d metres=%u"),
-        State->Path.Digest,(unsigned long long)State->Path.Parents,unsigned(Area),int(Back),State->Count()*4);
+    UE_LOG(LogTemp,Display,TEXT("V15_BEGIN digest=%08x parents=%016llx survey=%u reverse=%d metres=%u side=%u"),
+        State->Path.Digest,(unsigned long long)State->Path.Parents,unsigned(Area),int(Back),State->Count()*4,unsigned(Side));
     return true;
 }
 }
