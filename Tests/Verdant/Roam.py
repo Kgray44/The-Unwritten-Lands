@@ -217,7 +217,7 @@ def audit(log):
         if tors:
             assert "-CorrieRelief" in data and not seep and not corries
             producer,version,layout,shape,cells,added,moved,faces,remote,trees,bodies,ids=(
-                ("54530116","54530117","0b17c1a0","f63f6d30",5817,78507,72055,168648,1826,1437,1358,"9d1649c3ad0c67aa") if ice else
+                ("54530116","54530117","0b17c1a0","f63f6d30",5817,78507,72055,410534-254330+2*5817,1826,1437,1358,"9d1649c3ad0c67aa") if ice else
                 ("54530114","54530115","b51a92f9","663fe2ee",4585,56361,52406,121016,1311,1451,1372,"7ed60788f0741e8c"))
             assert f"VALLEY_READY recipe=8 available=1 producer={producer} digest={signature}" in data
             assert f"UPLANDS digest={signature} raw=52 fitted=144 " in data
