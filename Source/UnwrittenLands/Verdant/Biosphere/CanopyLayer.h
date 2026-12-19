@@ -140,6 +140,10 @@ public:
     {
         return !Plan.Cursor && Current(token) && Verified==Stems.size();
     }
+    bool BeforeGrowth(std::uint64_t token,const World& w,const Canopy& trees) const
+    {
+        return !Retained && &Land==&w && &Trees==&trees && Inspected(token);
+    }
     // Whole circular prism. Endpoints include terrain pitch, wind, the
     // approach and spoil where applicable, in absolute island metres.
     // This only certifies canopy and plant rights, never live acceptance.

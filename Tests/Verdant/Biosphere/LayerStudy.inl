@@ -24,6 +24,9 @@ W::CanopyLayer late(p),early(c,w,baseline);
 assert(!late.ClearEvent(tag,0.,0.,.5,0.,1.));
 assert(late.Begin(deck,tag,true) && early.Begin(deck,fresh,true));
 while (!late.Inspected(tag)) assert(late.Inspect(tag,41));
+#ifdef BIOSPHERE_EVENT_PREVIEW
+const auto inspectStart=Clock::now();
+#endif
 while (!early.Inspected(fresh)) assert(early.Inspect(fresh,13));
 assert(!late.ClearEvent(tag+1,0.,0.,.5,0.,1.));
 assert(!early.ClearEvent(fresh,0.,0.,.5,1.,0.));
@@ -31,6 +34,10 @@ assert(!early.ClearEvent(fresh,500.,0.,.1,0.,1.));
 assert(!late.ClearEvent(tag,0.,0.,.5,0.,1.).value());
 #ifdef BIOSPHERE_SWEEP
 #include "SweepTest.inl"
+#endif
+#ifdef BIOSPHERE_EVENT_PREVIEW
+const double inspectMs=Milliseconds(inspectStart);
+#include "ReserveEvents.inl"
 #endif
 const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string& kind)
 {
@@ -116,6 +123,10 @@ const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string&
                 counts.Stations,counts.Canopy,counts.Held,counts.Grade,counts.Closed,
                 trianglesByTier[0],trianglesByTier[1],trianglesByTier[2],trianglesByTier[3]);
 };
+#ifdef BIOSPHERE_EVENT_PREVIEW
+runLayer(early,fresh,"Preview");
+#include "ReservedFloor.inl"
+#else
 runLayer(late,tag,"Late");
 runLayer(early,fresh,"Early");
 {
@@ -136,4 +147,5 @@ runLayer(early,fresh,"Early");
 
 #ifdef BIOSPHERE_RIPARIAN
 #include "RiparianTest.inl"
+#endif
 #endif
