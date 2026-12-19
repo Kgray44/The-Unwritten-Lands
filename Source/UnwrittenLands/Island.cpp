@@ -512,7 +512,7 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
     return Result;
 }
 
-void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> Generated)
+void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
 {
     (void)FirstSurvey;
     // Constructed before all temporary arrays so the audit includes cleanup.
@@ -536,11 +536,11 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> Generated)
 #endif
     if (Valley)
     {
-        const bool Precomputed=Cove && Generated.IsValid();
-        if (!Precomputed) Generated=MakeShared<Terra::Valley::World>(FreshValley(Field));
-        else UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRAFT consumed=%08x"),Generated->Digest);
+        const bool Precomputed=Cove && DryValley.IsValid();
+        if (!Precomputed) DryValley=MakeShared<Terra::Valley::World>(FreshValley(Field));
+        else UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRAFT consumed=%08x"),DryValley->Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        Draft=MoveTemp(Generated);
+        Draft=MoveTemp(DryValley);
         if (Draft->Producer==Terra::Valley::Seepage::Producer &&
             (!FirstSurvey || !ValleyTrial(*this) || AuthoredRevision!=1 || !WorldId.IsValid() ||
              !HasAuthority() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")))) return;
@@ -594,7 +594,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> Generated)
             Job.Rights={{NewSurvey,NoOtherLayers,NoOtherLayers},Stock,true,true};
         }
 #else
-        ValleyWorld=MoveTemp(Generated);
+        ValleyWorld=MoveTemp(DryValley);
 #endif
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);

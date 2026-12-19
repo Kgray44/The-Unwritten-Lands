@@ -606,6 +606,15 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
+def moss_ready(visit, *, corrie=False):
+    """Ordinary solo routes use FeatherMat alone on every moss root."""
+    mats, worn = (474,1) if corrie else (453,2)
+    return (re.findall(r"WILDWOOD_VALE forms=(\d+) moss=(\d+) berries=(\d+)",visit)==[("18","1","0")] and
+            re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d+)",visit)==
+                [("SM_Lowbush_FeatherMat",str(mats),"0","0")] and
+            re.findall(r"WILDWOOD_TREAD cushions=(\d+)",visit)==[str(worn)])
+
+
 def woodland_ready(arrival, *, windows=False, corrie=False):
     """Rendered inputs and all new groups for each solo woodland."""
     # Snapshot folds raw IEEE positions and scales. Keep separate exact
@@ -650,15 +659,21 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
     return len(set(art))==11 and sorted(art)==sorted(shown)
 
 
-def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False):
+def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False, windows=False):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
     surface="MI_Drift" if drift and litter else "MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
-    digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51468",720) if corrie else (
+    digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51469" if windows else "0.51468",720) if corrie else (
         "845b1ddb","54530107",144,254330,"0.50555",675)
+    # High Corrie has distinct MSVC fast (game) and precise (editor)
+    # discharge fits on the same geography. Verify the full signed outlet too.
+    if corrie:
+        outlet="0.514687362" if windows else "0.514678275"
+        if re.findall(r"UPLANDS digest=996ef6ce raw=56 fitted=154 [^\r\n]+ rocks=3 outlet=([.\d]+) residual=",arrival)!=[outlet]:
+            return None
     required = (f"VALLEY_READY recipe=8 available=1 producer={producer} digest={digest}",
                 f"UPLANDS digest={digest} ", f"GENESIS_DISCHARGE rate_m3_s={rate} sections={sections} ",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 ", "fields=1 sampled=",
@@ -716,7 +731,8 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest="+digest+r" x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
-                woodland_ready(visit,windows=True,corrie=corrie) and wildwood_receipt(visit,litter=True,corrie=corrie) is not None)
+                moss_ready(visit,corrie=corrie) and woodland_ready(visit,windows=True,corrie=corrie) and
+                wildwood_receipt(visit,litter=True,corrie=corrie,windows=True) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
     keys = ["Down", "Down", "Enter"] + ["Down"] * (list(VALLEYS).index(place) + 1) + ["Enter", "Enter"]

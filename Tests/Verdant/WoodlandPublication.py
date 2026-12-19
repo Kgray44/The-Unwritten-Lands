@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 import re
-from Cove import woodland_ready, wildwood_receipt
+from Cove import moss_ready, woodland_ready, wildwood_receipt
 
 
 def read(log,windows):
@@ -17,7 +17,19 @@ def read(log,windows):
     assert len(visits)==(1 if windows else 2)
     for raw in visits:
         visit=raw.split("CsvExecCommand : Input.+key N",1)[0]
-        assert wildwood_receipt(visit,litter=True,corrie=corrie)
+        assert wildwood_receipt(visit,litter=True,corrie=corrie,windows=windows)
+        if corrie:
+            assert not wildwood_receipt(visit,litter=True,corrie=True,windows=not windows)
+            for before,after in (("0.51469","0.51468"),("0.514687362","0.514678275")):
+                if not windows:
+                    before,after=after,before
+                label="outlet=" if len(before)>8 else "rate_m3_s="
+                assert not wildwood_receipt(visit.replace(label+before,label+after),litter=True,corrie=True,windows=windows)
+        if " moss=" in visit.split("WILDWOOD_VALE forms=",1)[-1].splitlines()[0]:
+            assert moss_ready(visit,corrie=corrie) and not moss_ready(visit,corrie=not corrie)
+            for marker in ("moss=1 berries=0","WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat","WILDWOOD_TREAD cushions="):
+                assert not moss_ready(visit.replace(marker,"",1),corrie=corrie)
+            assert not moss_ready(visit+" WILDWOOD_LOWBUSH mesh=SM_Lowbush_Whortle count=1887 prefix=120 class=1",corrie=corrie)
         assert ready(visit) and not woodland_ready(visit,windows=windows,corrie=not corrie)
         assert not ready(visit,windows=not windows)
         for marker in ("WILDWOOD_CANOPY parents=", "WILDWOOD_LITTER building=", "WILDWOOD_LITTER bound=",
