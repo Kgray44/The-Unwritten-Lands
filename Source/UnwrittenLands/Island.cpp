@@ -3,6 +3,7 @@
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #include "Verdant/ValleyGrid.h"
+#include "Verdant/StoneFilter.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
 #include "Character/ExplorerMotion.h"
@@ -858,6 +859,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
         if (!Mesh) return;
         const double PlaceStart=FPlatformTime::Seconds();
         TArray<FTransform> Instances;
+        const bool CheckStones=Layer==2 && Verdant::CheckStoneSupport(Recipe.Version,Mesh);
+        const auto OriginalHeight=[&](int K){return Points[K].Z;};
         const int32 Cells = Layer==3 && GrassCover<=0.f ? 0 : FMath::Min(360, FMath::FloorToInt(Field.Radius/Cell));
         for (int32 j=-Cells;j<Cells;++j)
         for (int32 i=-Cells;i<Cells;++i)
@@ -865,8 +868,8 @@ void AIsland::Populate(const TArray<FVector>& Points)
             if (Layer==2)
             {
                 Coast::StoneSite Site;
-                if (!Coast::BoulderAt(Field,i,j,Coast::HasCoves(Recipe.SurfaceVersion()),
-                    [&](int K){return Points[K].Z;},Site)) continue;
+                if (!Coast::BoulderAt(Field,i,j,Coast::HasCoves(Recipe.SurfaceVersion()),OriginalHeight,Site)) continue;
+                if (CheckStones && !Terra::Valley::BoulderSupported(Recipe.Version,Site,OriginalHeight)) continue;
                 FVector Pos(Site.X*100.,Site.Y*100.,Site.GroundCm);
                 if (!ChannelPath.IsEmpty()) BedAt(FVector(Pos.X,Pos.Y,0.),Pos.Z);
                 Pos.Z-=15.*Site.Scale;

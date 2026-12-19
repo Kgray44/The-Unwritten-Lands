@@ -9,6 +9,7 @@
 #include "Hydrology/Section.h"
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
+#include "Verdant/StoneFilter.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -58,6 +59,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         {
             // Visit the same placement cells as Populate, once near the channel.
             TSet<FIntPoint> Seen;
+            const bool CheckStones=Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get());
             const int Cells=FMath::FloorToInt(Field.Radius/5.5);
             const FBox Bounds=Boulder->GetBoundingBox();
             const FVector Span=Bounds.GetExtent();
@@ -73,6 +75,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     Seen.Add(FIntPoint(X,Y),&Visited);
                     Coast::StoneSite Site;
                     if (Visited || !Coast::BoulderAt(Field,X,Y,true,Z,Site)) continue;
+                    if (CheckStones && !Terra::Valley::BoulderSupported(Recipe.Version,Site,Z)) continue;
                     const auto Base=Course.Vertex(Field,Site.X,Site.Y,Site.GroundCm*.01);
                     const FTransform Pose(FRotator(0.,Site.Yaw,Site.Roll),
                         FVector(100.*Site.X,100.*Site.Y,100.*Base.Bed-15.*Site.Scale),
