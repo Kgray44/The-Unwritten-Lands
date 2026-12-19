@@ -143,6 +143,9 @@ struct FWindwardStand
     Stage Phase=RootsPass;
     int Cursor=0,Count=0;
     bool ValleyReview=false,TouchScarp=false,UseRock=false,UsePlants=false,UseSpruce=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool RiverAudited=false;
+#endif
     TSharedPtr<Verdant::Arbor::FSpruceStand> Spruces;
     Verdant::Aesthetica::FRidgeSurface Ridge;
     TUniquePtr<Verdant::Biosphere::FWalk> Planting;
@@ -177,9 +180,6 @@ struct FWindwardStand
     }
     void ReviewValley()
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (ValleyReview) Verdant::AuditRiver(*Owner.Get(),Course);
-#endif
         if (!ValleyReview && !UseRock) return;
         UE_LOG(LogTemp,Display,TEXT("VERDANT_BANK trial=%d groups=%d ford=%d"),int(Shingle),ValleyShale,FordShale);
         TArray<FVector> Masks;
@@ -268,6 +268,7 @@ struct FWindwardStand
         const bool Reference=A->GetNetMode()==NM_Standalone && Digest==0x84a44bd3 && Revision==1 &&
             A->Recipe.Seed==1166 && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
             !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) && !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
+        bool DistantRock=false;
         if (Reference)
         {
             const auto* Cfg=GetDefault<ULivingLandscape>();
@@ -285,8 +286,10 @@ struct FWindwardStand
             {
                 auto* Terrain=A->FindComponentByClass<UGenesisTerrain>();
                 const auto* GroundMID=Terrain ? Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0)) : nullptr;
-                UseOutcrop=!CrestTrial && !UseLedge && GroundMID && IsValid(GroundMID->Parent.Get()) &&
-                    GroundMID->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock");
+                const bool Bound=GroundMID && IsValid(GroundMID->Parent.Get());
+                DistantRock=Bound && GroundMID->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4B/MI_Bedrock.MI_Bedrock");
+                UseOutcrop=!CrestTrial && !UseLedge && Bound && (DistantRock ||
+                    GroundMID->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock"));
                 UseRock=PairShelf && UseOutcrop;
             }
         }
@@ -312,7 +315,7 @@ struct FWindwardStand
             }
             Assets.Append(BeachPaths);
         }
-        Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop);
+        Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop,DistantRock && UseOutcrop);
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
         WorkMs=PeakMs=1000.*(FPlatformTime::Seconds()-Began);
@@ -1329,6 +1332,13 @@ struct FWindwardStand
             }
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Tide can change whether the last creek station belongs to the sea.
+        // Compare the same simulation instant, independent of mesh completion.
+        if (ValleyReview && !RiverAudited && Owner->GetWorld()->GetTimeSeconds()>=12.)
+        {
+            RiverAudited=true;
+            Verdant::AuditRiver(*Owner.Get(),Owner->TraceCreekCourse());
+        }
         if (Phase==Complete) Audit();
 #endif
         if (Leaves.IsValid() || Rock.IsValid() || !Mists.IsEmpty() || !Batches.IsEmpty()) Weather();

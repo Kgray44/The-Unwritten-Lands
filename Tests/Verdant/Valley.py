@@ -9,6 +9,9 @@ assert {"-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= f
 assert len({"-VerdantReview", "-ResponseReview"} & flags)==1
 surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2", "-ValleyBedrock": "F4"}
 assert len(surfaces.keys() & flags)<=1
+if "-ValleyDistance" in flags:
+    assert "-ValleyBedrock" in flags and "-VerdantReview" in flags
+    surfaces["-ValleyBedrock"]="F4B"
 outcrops = len({"-TerraNorth", "-ValleyOutcrop"} & flags)
 if outcrops:
     assert "-VerdantReview" in flags and "-ValleyBedrock" in flags
@@ -74,7 +77,7 @@ def valley(world, pawn, land):
         if "-ValleyLedge" in flags:
             bindings["verify_ledge"](land)
         if outcrops:
-            bindings["verify_outcrop"](land, expected=outcrops)
+            bindings["verify_outcrop"](land, expected=outcrops, edition=edition)
     # Survey perpendicular to the fitted reach nearest the walker's ford.
     # Compare the same dry banks, wet edge and core during both traversals.
     path = land.trace_creek_course()

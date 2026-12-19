@@ -120,6 +120,9 @@ def audit(logfile, reports=None):
     assert text.index("LANDSCAPE ready") < text.index("VALLEY_BEGIN")
     assert "VALLEY PASS" in text and "Log file closed" in text
     river, = re.findall(r"VERDANT_RIVER PASS (.+?) ms=", text)
+    if "server_s=" in river:
+        assert 11.999 <= float(river.split("server_s=")[1]) <= 12.043, river
+        assert text.index("VERDANT_RIVER PASS") < text.index("VALLEY_BEGIN")
     assert "VERDANT_RIVER FAIL" not in text
     print(river)
     sections = re.findall(r"VALLEY_FORD step=(\d+) segment=(\d+) wet=(\d+) cm=([^\r\n]+)",text)
@@ -165,7 +168,12 @@ def audit(logfile, reports=None):
         assert int(placed)>24 and text.index("VERDANT_WALK")<text.index("LANDSCAPE ready")
     elif "-GroveTrial" in text:
         assert re.search(r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1", text)
-    for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2"), ("-ValleyBedrock","F4")):
+    bedrock="F4B" if "-ValleyDistance" in text else "F4"
+    if bedrock=="F4B":
+        assert "-ValleyBedrock" in text and "server_s=" in river
+        if outcrops:
+            assert re.search(r"VA_OUTCROP plots=\d+ [^\r\n]+edition=F4B\b",text)
+    for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2"), ("-ValleyBedrock",bedrock)):
         if switch in text:
             assert f"VA_BOUND {variant} " in text
     if "-ArborReview" in text:

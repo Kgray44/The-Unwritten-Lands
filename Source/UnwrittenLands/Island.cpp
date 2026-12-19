@@ -446,7 +446,7 @@ void AIsland::Build()
     const auto* LandscapeSettings=GetDefault<ULivingLandscape>();
     bool Bedrock=LandscapeSettings->bValleyMaterials && LandscapeSettings->bValleyBedrock;
     bool Duff=LandscapeSettings->bValleyMaterials && !Bedrock;
-    bool Pebbles=false,Shoulder=false;
+    bool Pebbles=false,Shoulder=false,DistantRock=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
     if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
@@ -456,6 +456,7 @@ void AIsland::Build()
         Duff=FParse::Param(Args,TEXT("ValleyDuff"));
         Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
         Bedrock=FParse::Param(Args,TEXT("ValleyBedrock"));
+        DistantRock=Bedrock && FParse::Param(Args,TEXT("ValleyDistance"));
         Shoulder=FParse::Param(Args,TEXT("ValleyShoulder"));
     }
 #endif
@@ -467,7 +468,8 @@ void AIsland::Build()
     if (SurfaceTest)
     {
         auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,Verdant::Aesthetica::BoulderPath(Shoulder));
-        auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,Bedrock ?
+        auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,DistantRock ?
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4B/MI_Bedrock.MI_Bedrock") : Bedrock ?
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock") : Duff ?
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Duff.MI_Duff") :
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F2/MI_Shingle.MI_Shingle"));

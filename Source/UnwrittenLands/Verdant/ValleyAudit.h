@@ -6,8 +6,7 @@
 
 namespace Verdant
 {
-// Sample the existing island at one engine time. The path is already
-// prepared for the Landscape river pass. No query can allocate water.
+// Sample the fitted channel at one engine time, including its tidal end.
 inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
 {
     int Wet=0,Regression=0,Missing=0;
@@ -50,7 +49,8 @@ inline void AuditRiver(const AIsland& Island,const TArray<FVector>& Course)
         Sea->Water.Body==Confluence::EBody::Coast && !Dry->Water.DischargeM3s.IsSet() &&
         !Sea->Water.DischargeM3s.IsSet() && !Sample(Island,FVector2D(2048.,0.)).IsSet() &&
         !Missing && !Regression && Wet>=100 && Last>1.15*First && MaxError<1.e-6;
-    UE_LOG(LogTemp,Display,TEXT("VERDANT_RIVER %s wet=%d missing=%d regression=%d wetness=%.5f spring=%.6f mouth=%.6f error_m=%.9f ms=%.3f"),
-        Ok ? TEXT("PASS"):TEXT("FAIL"),Wet,Missing,Regression,Wetness,First,Last,MaxError,1000.*(FPlatformTime::Seconds()-Start));
+    UE_LOG(LogTemp,Display,TEXT("VERDANT_RIVER %s wet=%d missing=%d regression=%d wetness=%.5f spring=%.6f mouth=%.6f error_m=%.9f server_s=%.6f ms=%.3f"),
+        Ok ? TEXT("PASS"):TEXT("FAIL"),Wet,Missing,Regression,Wetness,First,Last,MaxError,
+        Dry.IsSet() ? Dry->Water.ServerSeconds : -1.,1000.*(FPlatformTime::Seconds()-Start));
 }
 }
