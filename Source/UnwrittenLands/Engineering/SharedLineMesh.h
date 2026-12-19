@@ -23,6 +23,7 @@ class FLineMesh
     }
 public:
     FLineMesh()=default;
+    ~FLineMesh() {Clear();}
     FLineMesh(const FLineMesh&)=delete;
     FLineMesh& operator=(const FLineMesh&)=delete;
     Result Build(USceneComponent* Root,UMaterialInterface* Finish,double RadiusCm,FLinearColor Tint)
@@ -56,14 +57,15 @@ public:
         if (Last.Step && (S.Tag.Identity!=Last.Identity || S.Tag.Step<Last.Step || S.Tag.Route<Last.Route ||
             (S.Tag.Step==Last.Step && Previous==Phase::Released && View.Live())))
             return {false,"Stale strand view"};
-        Previous=View.Mode;
         if (!View.Live() || S.PaidM==0.)
         {
             Hide();
-            Last=S.Tag;
+            Last=S.Tag; Previous=View.Mode;
             return {true,"Hidden"};
         }
         if (!Flex::ContactDetail::FiniteCm(WindCmS)) {Hide();return {false,"Invalid wind"};}
+        if (!Flex::ContactDetail::FiniteCm(S.A.WorldCm-Origin) ||
+            !Flex::ContactDetail::FiniteCm(S.B.WorldCm-Origin)) Hide();
         if (Hidden) Origin=S.A.WorldCm;
         bool Changed=false;
         const auto Air=Flex::LineAcceleration(WindCmS,S.B.WorldCm-S.A.WorldCm,.105);
@@ -73,7 +75,7 @@ public:
         if ((Hidden || Changed) && !Tube.Publish()) {Clear();return {false,"Strand mesh lost"};}
         if (Hidden) Mesh->SetVisibility(true);
         Hidden=false;
-        Last=S.Tag;
+        Last=S.Tag; Previous=View.Mode;
         return Status;
     }
     void Clear()

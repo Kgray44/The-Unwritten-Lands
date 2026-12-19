@@ -88,6 +88,7 @@ class Line
     friend class Drive;
     State Value{};
     bool Retired=false;
+    Id BeforeLatch=0;
     void Set(const Sample& S,Phase Mode)
     {
         Value.Current=S;
@@ -113,6 +114,7 @@ class Line
             return {false,"Take-up requires recall or drive"};
         if (Value.Mode==Phase::Latched && Next==Phase::Latched && S.PaidM!=Old.PaidM)
             return {false,"Latched payout requires drive"};
+        BeforeLatch=Next==Phase::Latched && Value.Mode==Phase::Flight ? Old.Tag.Route : 0;
         Set(S,Next);
         return {true,"Updated"};
     }
@@ -153,9 +155,11 @@ public:
     Result Release(Stamp Tag)
     {
         const auto& Old=Value.Current.Tag;
-        if (!Value.Live() || Tag.Identity!=Old.Identity || Tag.Route!=Old.Route || Tag.Step<Old.Step)
+        const bool Simultaneous=BeforeLatch && Value.Mode==Phase::Latched && Tag.Step==Old.Step &&
+            Tag.Route==BeforeLatch && Old.Route==BeforeLatch+1;
+        if (!Value.Live() || Tag.Identity!=Old.Identity || (Tag.Route!=Old.Route && !Simultaneous) || Tag.Step<Old.Step)
             return {false,"Stale release"};
-        Value.Current.Tag=Tag;
+        Value.Current.Tag.Step=Tag.Step;
         Value.Mode=Phase::Released;
         return {true,"Released"};
     }
@@ -185,6 +189,6 @@ Result Shape(Flex::Span<Links>& Body,const State& View,Point OriginCm,double Sec
     if (!FiniteCm(A) || !FiniteCm(B)) return {false,"Move the presentation origin closer"};
     Changed=Body.Advance(Seconds,A,B,S.PaidM*100.,AccelerationCmS2);
     if (Body.Nodes.front()!=A || Body.Nodes.back()!=B) return {false,"Invalid strand settings"};
-    return {true,Changed ? "Changed" : "Resting"};
+    return {true,Changed ? "Changed" : Body.Sleeping ? "Resting" : "Unchanged"};
 }
 }

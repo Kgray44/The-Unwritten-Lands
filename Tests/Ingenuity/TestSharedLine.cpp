@@ -69,11 +69,26 @@ int main()
         ++S.Tag.Step;
         S.B.WorldCm=S.A.WorldCm+Delta*(double(I)/30.);
         S.PaidM=1.2*I/30.;
-        CHECK(L.Recall(S).Ok);
+        CHECK(L.Recall(S).Ok && !L.Recall(S).Ok);
         CHECK(Shape(Rope,L.Read(),Origin,1./60.,Dirty).Ok && Rope.Nodes.back()==S.B.WorldCm-Origin);
     }
     CHECK(!L.Destroy({}).Ok && L.Destroy(Shot).Ok && !L.Destroy(Shot).Ok);
     CHECK(!L.Read().Live() && !L.Create(S,24.).Ok && !L.Recall(S).Ok);
+    CHECK(!Shape(Rope,L.Read(),Origin,0.,Dirty).Ok);
+    // Release may race the transition to a new support route.
+    Line First,Second;
+    auto Flight=S;
+    Flight.Tag.Step=1;
+    Flight.Tag.Route=1;
+    auto Catch=Flight;
+    ++Catch.Tag.Step;
+    ++Catch.Tag.Route;
+    ++Catch.B.Component;
+    auto Release=Flight.Tag;
+    ++Release.Step;
+    CHECK(First.Create(Flight,24.).Ok && First.Release(Release).Ok && !First.Latch(Catch).Ok);
+    CHECK(Second.Create(Flight,24.).Ok && Second.Latch(Catch).Ok && Second.Release(Release).Ok);
+    CHECK(!First.Read().Live() && !Second.Read().Live());
     Line Miss;
     ++S.Tag.Identity.Generation;
     CHECK(Miss.Create(S,24.).Ok);
