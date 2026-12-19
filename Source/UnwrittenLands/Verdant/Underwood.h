@@ -2,7 +2,7 @@
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
-#include "Biosphere/Brakes.h"
+#include "ForestPlan.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
@@ -27,7 +27,6 @@
 
 namespace Verdant::Underwood
 {
-namespace W=Biosphere::Woodland;
 using Batch=UHierarchicalInstancedStaticMeshComponent;
 inline constexpr int GroundSlots=17, BrushEnd=GroundSlots+int(std::size(Biosphere::Copse::Forms));
 inline constexpr int FirEnd=BrushEnd+int(std::size(Arbor::Juvenile::Forms));
@@ -91,7 +90,14 @@ struct FLayer
         return ++Serial;
     }
 
-    W::Regeneration Work;
+    TSharedRef<FForestPlan> Prepared=MakeShared<FForestPlan>();
+    W::Regeneration& Work=Prepared->Prior;
+    TFuture<bool> Preparation;
+    const W::Canopy* PlannedTrees=nullptr;
+    const W::World* PlannedTerrain=nullptr;
+    int PlanningTicks=0;
+
+    ~FLayer() { Prepared->Cancelled.Store(true); }
     TArray<FSoftObjectPath> LowCrown;
     bool LowChecked=false;
 
@@ -648,6 +654,20 @@ struct FLayer
             }
 #endif
         }
+        // A return or rebuild can retire this owner before the job ends.
+        // Never inspect the prefix while its worker still owns it.
+        if (PlannedTrees && (Trees!=PlannedTrees || Terrain!=PlannedTerrain ||
+            S.Owner->Recipe.ForestVersion!=2)) return Result::Failed;
+        if (Preparation.IsValid())
+        {
+            if (!Preparation.IsReady()) return ++PlanningTicks<600 ? Result::Pending : Result::Failed;
+            const bool Complete=Preparation.Get();
+            Preparation=TFuture<bool>();
+            Prepared->Stones.Empty();
+            if (!Complete) return Result::Failed;
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_PLAN ready=1 complete=%d ticks=%d worker_ms=%.3f"),
+                Prepared->Ferns ? 1 : 0,PlanningTicks,Prepared->DurationMs);
+        }
         if (!Work.Current(*Trees,*Terrain,Token)) return Result::Failed;
         while (PriorKind<=End && TimeLeft())
         {
@@ -729,6 +749,24 @@ struct FLayer
             YoungTrial.Reset();
         }
 #endif
+        if (!PlannedTrees && S.Owner->Recipe.ForestVersion==2 && YoungTrial &&
+            !BrushPaths.IsEmpty() && Juveniles.Meshes.Num() && !Wetland.Meshes.Num() &&
+            !Wildwood::ReviewLayer(TEXT("WoodlandRefuges")) && !Wildwood::ReviewLayer(TEXT("WoodlandSerial")))
+        {
+            if (!TimeLeft()) return Result::Pending;
+            PlannedTrees=Trees;
+            PlannedTerrain=Terrain;
+            Prepared->Stones=S.RockCells;
+            Preparation=Async(EAsyncExecution::ThreadPool,
+                [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,Ticket=Token]()
+                {
+                    const double Began=FPlatformTime::Seconds();
+                    const bool Complete=Job->Generate(*Canopy,*World,Ticket);
+                    Job->DurationMs=(FPlatformTime::Seconds()-Began)*1000.;
+                    return Complete;
+                });
+            return Result::Pending;
+        }
         while (!Work.Ready() && TimeLeft())
             if (!Work.Step(*Trees,*Terrain,Token,16)) return Result::Failed;
         if (!Work.Ready()) return Result::Pending;
@@ -791,6 +829,7 @@ struct FLayer
     Result AdvanceBrush(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
         if (!Left()) return Result::Pending;
+        if (!Thicket) Thicket=MoveTemp(Prepared->Brush);
         if (!Thicket)
         {
             Thicket=MakeUnique<W::Thicket>();
@@ -884,6 +923,7 @@ struct FLayer
     template<class Stand,class Time>
     Result GrowYoung(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
+        if (!Growth) Growth=MoveTemp(Prepared->Young);
         if (!Growth)
         {
             Growth=MakeUnique<W::AdvanceGrowth>();
@@ -1085,6 +1125,8 @@ struct FLayer
                 (S.Owner->Recipe.ForestVersion!=0 ||
                  (Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))))
             {
+                Drifts=MoveTemp(Prepared->Shade);
+                if (Drifts) return Result::Pending;
                 Drifts=MakeUnique<W::DryShade>();
                 if (Drifts->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth)) return Result::Pending;
                 FinishSection(Shade,BankEnd,TEXT("Shade"),Result::Failed);
@@ -1120,6 +1162,8 @@ struct FLayer
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
             if (Step==Result::Done && (S.Owner->Recipe.ForestVersion!=0 || Wildwood::ReviewLayer(TEXT("WoodlandBrakes"))))
             {
+                Colonies=MoveTemp(Prepared->Ferns);
+                if (Colonies) return Result::Pending;
                 Colonies=MakeUnique<W::Brakes>();
                 if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,S.Owner->Recipe.ForestVersion==2)) return Result::Pending;
                 FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Result::Failed);

@@ -544,13 +544,7 @@ struct FWindwardStand
 
     bool OnStone(double X,double Y,double Radius) const
     {
-        const FIntPoint Cell(FMath::FloorToInt(X/8.),FMath::FloorToInt(Y/8.));
-        for (int J=-2;J<=2;++J)
-        for (int I=-2;I<=2;++I)
-            if (const auto* Rocks=RockCells.Find(Cell+FIntPoint(I,J)))
-                for (const auto& R:*Rocks)
-                    if (FMath::Square(R.X-X)+FMath::Square(R.Y-Y)<FMath::Square(R.Z+Radius)) return true;
-        return false;
+        return Verdant::Underwood::StoneAt(RockCells,X,Y,Radius);
     }
 
     double Cover(double X,double Y,double& Near) const
@@ -1593,9 +1587,9 @@ struct FWindwardStand
                     ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborControl")),
                     UseNewRoots,MoveTemp(Forest));
             WaterSites.Empty();
-            Reaches.Empty();
             if (!YoungPending)
             {
+                Reaches.Empty();
                 Course.Empty();
                 RockCells.Empty();
                 Load.Reset();
@@ -1896,6 +1890,7 @@ struct FWindwardStand
             YoungPending.Reset();
             if (Phase==Complete)
             {
+                Reaches.Empty();
                 Course.Empty();
                 RockCells.Empty();
                 Load.Reset();

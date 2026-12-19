@@ -31,6 +31,7 @@ namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 #endif
 namespace Verdant::Biosphere::Woodland { class Canopy; class BeltMix; }
 namespace Verdant::Zephyr { struct FLocal; }
+namespace Verdant::Underwood { struct FLayer; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
 enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
@@ -505,6 +506,7 @@ private:
     FDelegateHandle WoodlandFrame;
     void AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds);
     friend struct Verdant::Zephyr::FLocal;
+    friend struct Verdant::Underwood::FLayer;
     void AttachExplorer(APawn* Pawn);
     UPROPERTY(VisibleAnywhere, Category="Island")
     TObjectPtr<UProceduralMeshComponent> Land;
