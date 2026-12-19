@@ -30,10 +30,17 @@ def grass_receipt(data):
     for key,count,signature in rows:
         assert tiles.setdefault(key,(count,signature))==(count,signature),key
     assert len(tiles)>1
-    return tiles
+    return display,tiles
 
 
-def run(log):
+def grass_pair(control,candidate):
+    # These are installed transforms, not a frame-by-frame visibility test.
+    assert control and candidate and control[0]=="SM_Marram" and candidate[0]=="SM_DuneBent"
+    assert control[1] and control[1]==candidate[1]
+    return len(control[1])
+
+
+def run(log,*,diagnostic=False):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
@@ -78,6 +85,10 @@ def run(log):
     assert stamps==[int(i) for cmd,i in events],stamps
     assert len(frames)>=1150
     print(log.stem, re.findall(r"WILDWOOD_(?:RESIDENCY|TRAVEL) [^\r\n]+",data))
+    grass=grass_receipt(data)
+    assert bool(grass)==diagnostic, "Use --grass-pair for diagnostic logs only"
+    if diagnostic:
+        return meta,floor,proof,grass
     arrival=[float(r[header.index("FrameTime")]) for r in frames[289:819]]
     print("Entry 290..819 peak ms",max(arrival),"at",290+arrival.index(max(arrival)),
           "over 50 ms",sum(ms>50 for ms in arrival))
@@ -88,12 +99,19 @@ def run(log):
         misses=[lo+i for i,r in enumerate(rows) if float(r[header.index("FrameTime")])>1000/60]
         print(label,hi-lo,"p95", {k:round(v["p95"],3) for k,v in table.items()},
               "frame p99",table["FrameTime"]["p99"],"misses",len(misses),misses[:12])
-    return meta,floor,proof,grass_receipt(data)
+    return meta,floor,proof
 
 
 if __name__=="__main__":
     if sys.argv[1]=="--route":
         print(route(sys.argv[2]) if len(sys.argv)>2 else route())
+    elif sys.argv[1]=="--grass-pair":
+        assert len(sys.argv)==4
+        control=run(Path(sys.argv[2]),diagnostic=True)
+        candidate=run(Path(sys.argv[3]),diagnostic=True)
+        assert control[:3]==candidate[:3]
+        count=grass_pair(control[3],candidate[3])
+        print("PASS",count,"distinct tiles and",len(control[1]),"floor samples")
     else:
         baseline=run(Path(sys.argv[1]))
         for other in sys.argv[2:]:
