@@ -21,7 +21,7 @@ public:
     const Counts& Stats() const {return Tally;}
     std::span<const Row> Rows() const {return Complete ? std::span<const Row>(Stand) : std::span<const Row>{};}
 
-    template<class Mask>
+    template<bool Independent=false,class Mask>
     bool Build(const World& w,double density,const Mask& clear,bool slope)
     {
         if (Started || !slope) return false;
@@ -30,14 +30,15 @@ public:
         // remain exact. Never relax the previous 1.15 m support or mask.
         {
             Belt base;
-            if (!base.Build(w,density,clear,true)) return false;
+            if (!base.Build<Independent>(w,density,clear,true)) return false;
             static_cast<Belt::Counts&>(Tally)=base.Stats();
             Stand.assign(base.Rows().begin(),base.Rows().end());
         }
         std::vector<unsigned> index(Side*Side);
         std::vector<std::uint64_t> ranked;
         ranked.reserve(Tally.Slopes);
-        const auto seed=Coast::Scramble(w.Producer^w.Field.Seed^0x95ade351u);
+        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
+        const auto seed=Coast::Scramble(w.Producer^domain^0x95ade351u);
         for (unsigned k=0;k<Stand.size();++k)
         {
             const auto& r=Stand[k];
@@ -58,7 +59,7 @@ public:
             auto& p=r.Tree;
             const auto s=w.At(p.X,p.Y);
             if (!s) return false;
-            const auto form=Choose(w,*s,r,seed);
+            const auto form=Choose<Independent>(w,*s,r,seed);
             if (form==101) continue;
             const auto& a=*TreeArt::Find(form);
             const auto& base=*TreeArt::Find(101);
@@ -87,18 +88,20 @@ private:
         return unsigned(((id>>16)&65535u)-1)*Side+unsigned(id&65535u)-1;
     }
 
+    template<bool Independent>
     static unsigned Choose(const World& w,const Site& s,const Row& row,unsigned seed)
     {
         using Coast::Ramp;
         const auto& p=row.Tree;
-        const auto h=Belt::Habitat(w,p.X,p.Y,s);
+        const auto h=Belt::Habitat<Independent>(w,p.X,p.Y,s);
         const int i=int(p.Id&65535u),j=int((p.Id>>16)&65535u);
         const auto draw=[&](int k){return Coast::Unit(seed,i,j,24740+k);};
         const double soil=Ramp(.24,.67,s.Soil)*(1.-Ramp(.31,.62,s.Bedrock));
         const double moist=Ramp(.19,.38,s.Moisture)*(1.-Ramp(.67,.89,s.Moisture));
         const double mild=1.-Ramp(37.,76.,p.Z);
         const double age=row.Growth.Maturity;
-        const double lineage=w.Field.Noise(p.X+8.*h.Pioneer,p.Y,27.,24758);
+        const auto field=Independent ? Lineage::EcologyField(w) : w.Field;
+        const double lineage=field.Noise(p.X+8.*h.Pioneer,p.Y,27.,24758);
         const double stand=.19*lineage+.13*(age-.45);
         const bool corrie=w.Producer==0x54530110u,ridge=w.Producer==0x54530116u;
         const double deposit=Ramp(.035,.18,s.SedimentM);

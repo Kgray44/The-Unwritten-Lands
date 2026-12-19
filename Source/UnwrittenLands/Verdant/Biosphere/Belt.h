@@ -27,18 +27,20 @@ public:
     struct District
     {
         double Cover, Grove, Wet, Shelter, Pioneer;
+        double Evergreen{}, Mature{}, Fallen{};
     };
     static constexpr unsigned MaxRows=12288;
     static constexpr double SlopeLimit=.52;
 
     // Long-term habitat potential. Distinct drainage and age fields even
     // on the two worlds with the same scatter seed. Never a wet contact.
+    template<bool Independent=false>
     static District Habitat(const World& w,double x,double y,const Site& p)
     {
         using Coast::Ramp;
         const bool corrie=w.Producer==Corrie, ridge=w.Producer==Ridge;
         const int k=corrie ? 24620 : ridge ? 24640 : 24600;
-        const auto& f=w.Field;
+        const auto f=Independent ? Lineage::EcologyField(w) : w.Field;
         const double lean=f.Noise(x,y,43.,k);
         const double folds=f.Noise(x+16.*lean,y-11.*lean,81.,k+1);
         const double pocket=f.Noise(x+6.*folds,y+3.*lean,17.,k+2);
@@ -62,18 +64,29 @@ public:
         const double saturation=1.-Ramp(.77,.94,p.Moisture);
         const double cover=fringe*treeLine*soil*saturation*
             Unit((corrie ? .19 : ridge ? .29 : .38)+.87*grove+.27*old+.24*wet+.11*pocket);
-        return {cover,grove,wet,lee,pioneer};
+        if constexpr (Independent)
+        {
+            const auto region=Lineage::Pressure(w,x,y,p);
+            const double live=fringe*treeLine*soil*saturation;
+            return {std::min(live,Lineage::Edge(cover,region)),.55*grove+.45*region.Enclosure,wet,
+                    .52*lee+.48*region.Lee,.48*pioneer+.52*region.Pioneer,
+                    region.Evergreen,region.Mature,region.Fallen};
+        }
+        else return {cover,grove,wet,lee,pioneer};
     }
 
     std::span<const Row> Rows() const {return Complete ? std::span<const Row>(Stand) : std::span<const Row>{};}
     const Counts& Stats() const {return Tally;}
 
-    template<class Mask>
+    template<bool Independent=false,class Mask>
     bool Build(const World& w,double density,const Mask& clear,bool slope=false)
     {
         if (Started) return false;
         Started=true;
-        const auto expected=Control(w);
+        if constexpr (Independent) if (!slope || !Lineage::Eligible(w)) return false;
+        const auto expected=Independent ? MaxRows : Control(w);
+        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
+        constexpr double guard=Independent ? Lineage::GuardM : 0.;
         if (!expected || density!=double(.64f)) return false;
         Stand.reserve(MaxRows);
         std::vector<unsigned> index(Cells);
@@ -83,17 +96,19 @@ public:
         for (int i=-N;i<N;++i)
         {
             Wildwood::DisplayGrowth g;
-            const auto p=Wildwood::Grow(w,i,j,density,clear,&g);
+            const auto p=Wildwood::Grow<Independent>(w,i,j,density,clear,&g);
             if (!p) continue;
             if (Stand.size()>=expected) return false;
             Put(index,Cell(i,j),{*p,g,true,false});
         }
-        if (Tally.Original!=expected) return false;
+        // The fresh dry run has no stock prefix quota. The exact receipt,
+        // including this count, is required before physical registration.
+        if (!Tally.Original || (!Independent && Tally.Original!=expected)) return false;
 
         // A fixed permutation of the entire signed lattice. Independent
         // of which cells passed, tile scheduling, observers or quality.
         std::vector<unsigned> order(Cells);
-        const auto salt=Coast::Scramble(w.Field.Seed^w.Producer^0xd124725bu);
+        const auto salt=Coast::Scramble(domain^w.Producer^0xd124725bu);
         for (unsigned k=0;k<Cells;++k)
         {
             const unsigned b=Coast::Scramble(salt^k)%(k+1u);
@@ -113,7 +128,7 @@ public:
             const auto cell=order[k];
             if (index[cell]) continue;
             const int i=int(cell%Side)-N,j=int(cell/Side)-N;
-            const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
+            const auto [x,y,rank]=Wildwood::Scatter(domain,i,j);
             const auto site=w.At(x,y);
             if (!site || !Usable(*site)) return false;
             const auto& s=*site;
@@ -124,21 +139,21 @@ public:
                 ++Tally.SiteVeto;
                 continue;
             }
-            const auto h=Habitat(w,x,y,s);
+            const auto h=Habitat<Independent>(w,x,y,s);
             if (Coast::Unit(salt,i,j,24670)>=h.Cover)
             {
                 ++Tally.OpeningVeto;
                 continue;
             }
-            Row r=Recruit(w,s,h,i,j,x,y,rank,salt);
+            Row r=Recruit<Independent>(w,s,h,i,j,x,y,rank,salt);
             const auto& form=*TreeArt::Find(r.Tree.Form);
-            const double grade=Grade(w,x,y,form.RootM*r.Tree.Scale);
+            const double grade=Grade(w,x,y,form.RootM*r.Tree.Scale+guard);
             if (grade>form.ReliefM/form.RootM)
             {
                 // Some shoulders are too steep for the broad hardwood base
                 // but inside the original red spruce envelope.
                 const auto& fir=*TreeArt::Find(101);
-                const double firGrade=form.RootM==fir.RootM ? grade : Grade(w,x,y,fir.RootM*r.Tree.Scale);
+                const double firGrade=form.RootM==fir.RootM ? grade : Grade(w,x,y,fir.RootM*r.Tree.Scale+guard);
                 if (firGrade<=fir.ReliefM/fir.RootM) r.Tree.Form=101;
                 else
                 {
@@ -151,7 +166,7 @@ public:
                     continue;
                 }
             }
-            if (!Offer(index,cell,i,j,r,clear)) return false;
+            if (!Offer(index,cell,i,j,r,clear,guard)) return false;
         }
         for (unsigned k=0;k<pending;++k)
         {
@@ -162,14 +177,14 @@ public:
             else
             {
                 // Overflow retains the original recomputation and order.
-                const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
+                const auto [x,y,rank]=Wildwood::Scatter(domain,i,j);
                 const auto p=w.At(x,y);
                 if (!p) return false;
-                r=Recruit(w,*p,Habitat(w,x,y,*p),i,j,x,y,rank,salt);
+                r=Recruit<Independent>(w,*p,Habitat<Independent>(w,x,y,*p),i,j,x,y,rank,salt);
             }
             r.Tree.Form=101;
             r.Slope=true;
-            if (!Offer(index,cell,i,j,r,clear)) return false;
+            if (!Offer(index,cell,i,j,r,clear,guard)) return false;
         }
         std::sort(Stand.begin(),Stand.end(),[](const Row& a,const Row& b){return a.Tree.Id<b.Tree.Id;});
         Complete=true;
@@ -198,13 +213,17 @@ private:
     static unsigned Cell(int i,int j) {return unsigned((j+N)*Side+i+N);}
     static bool Physical(const TreeArt::Profile& p) {return p.Intent==TreeArt::Collision::ExistingProxy;}
 
+    template<bool Independent>
     static Row Recruit(const World& w,const Site& s,const District& h,int i,int j,double x,double y,
                        double rank,unsigned salt)
     {
         const auto draw=[&](int n){return Coast::Unit(salt,i,j,24671+n);};
         const bool ridge=w.Producer==Ridge,corrie=w.Producer==Corrie;
-        const double age=Unit(.55+.48*w.Field.Noise(x,y,32.,ridge ? 24656 : corrie ? 24636 : 24616)
-                               +.23*h.Grove-.36*h.Pioneer+.26*(rank-.5));
+        const double age=Independent ?
+            Unit(.55+.48*Lineage::EcologyField(w).Noise(x,y,32.,24656)
+                 +.17*h.Grove-.36*h.Pioneer+.25*(h.Mature-.35)+.26*(rank-.5)) :
+            Unit(.55+.48*w.Field.Noise(x,y,32.,ridge ? 24656 : corrie ? 24636 : 24616)
+                 +.23*h.Grove-.36*h.Pioneer+.26*(rank-.5));
         const double cold=Coast::Ramp(15.,74.,s.ElevationM);
         const double deposit=Coast::Ramp(.025,.13,s.SedimentM)*Coast::Ramp(.5,.72,s.Soil);
         const double hollow=Coast::Ramp(.31,.49,s.Moisture)*h.Shelter;
@@ -215,8 +234,8 @@ private:
         const bool birch=draw(1)<fringe+.48*h.Pioneer+.27*h.Wet;
         unsigned code;
         if (small) code=birch ? 301 : 201;
-        else if (draw(2)<fir)
-            code=draw(3)<.036+.10*s.Exposure ? 103 :
+        else if (draw(2)<(Independent ? .54*fir+.46*h.Evergreen : fir))
+            code=draw(3)<(Independent ? .025+.085*s.Exposure+.12*h.Fallen : .036+.10*s.Exposure) ? 103 :
                 s.Exposure+.31*draw(4)>(ridge ? .46 : .66) ? 102 : 101;
         else code=birch ? 302 : h.Shelter+.25*age>.66 ? 202 : 203;
         const double size=.90+.16*(.61*draw(5)+.39*age);
@@ -261,11 +280,11 @@ private:
         if (Physical(*TreeArt::Find(r.Tree.Form))) ++Tally.Physical;
     }
     template<class Mask>
-    bool Offer(std::vector<unsigned>& index,unsigned cell,int i,int j,const Row& r,const Mask& clear)
+    bool Offer(std::vector<unsigned>& index,unsigned cell,int i,int j,const Row& r,const Mask& clear,double guard)
     {
         const auto& p=r.Tree;
         const auto& a=*TreeArt::Find(p.Form);
-        const double foot=p.Scale*a.RootM;
+        const double foot=p.Scale*a.RootM+guard;
         if ((p.X*p.X+p.Y*p.Y)<(6.71+foot)*(6.71+foot) ||
             (p.X> -foot && p.X<68.+foot && std::abs(p.Y)<3.55+foot) ||
             (p.X>43.-foot && p.X<61.+foot && p.Y> -foot && p.Y<7.+foot) ||
@@ -289,7 +308,7 @@ private:
             const bool both=Physical(a) && Physical(b);
             // Keep 1.80 m clear between the two vertical capsules even
             // if both (.04,-.02) offsets rotate towards one another.
-            if (both && inside(1.8+.205*(p.Scale+q.Scale))) {++Tally.ProxyVeto;return true;}
+            if (both && inside(1.8+.205*(p.Scale+q.Scale)+guard)) {++Tally.ProxyVeto;return true;}
             if (inside(foot+b.RootM*q.Scale+.14)) {++Tally.RootVeto;return true;}
             // Crown interlock in mixed forest, light wells for juveniles.
             if (inside(std::max(both ? 2.46 : 1.63,

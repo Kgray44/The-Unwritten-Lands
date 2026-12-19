@@ -98,8 +98,11 @@ public:
         Parents.push_back({p,p.Scale*a->CrownM,age});
         return true;
     }
+    template<bool Independent=false>
     bool Freeze(const World& w)
     {
+        if constexpr (Independent) if (!Lineage::Eligible(w)) return Stop();
+        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
         if (Digest || Failed || !w.Valid() || !w.Producer || w.Field.Radius!=512. || w.Field.Relief!=84.)
             return false;
         std::sort(Parents.begin(),Parents.end(),[](const auto& a,const auto& b){return a.Tree.Id<b.Tree.Id;});
@@ -113,7 +116,7 @@ public:
             const int v=int((p.Id>>16)&65535u)-Wildwood::Limit-1;
             if (u< -Wildwood::Limit || u>=Wildwood::Limit || v< -Wildwood::Limit || v>=Wildwood::Limit)
                 return Stop();
-            const auto anchor=Wildwood::Scatter(w.Field.Seed,u,v);
+            const auto anchor=Wildwood::Scatter(domain,u,v);
             if (std::abs(anchor.X-p.X)>.00001 || std::abs(anchor.Y-p.Y)>.00001) return Stop();
             const auto ground=w.At(p.X,p.Y);
             if (!ground || std::abs(ground->ElevationM-p.Z)>.00001) return Stop();

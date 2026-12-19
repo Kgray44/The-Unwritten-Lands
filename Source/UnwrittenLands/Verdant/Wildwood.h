@@ -2,6 +2,7 @@
 #include "../Habitat.h"
 #include "Terra/Valley.h"
 #include "Arbor/Stand.h"
+#include "Biosphere/Lineage.h"
 
 namespace Verdant::Wildwood
 {
@@ -49,12 +50,14 @@ inline Seedling Scatter(unsigned Seed,int I,int J)
             3.08*(J+.04+.92*Coast::Unit(Seed,I,J,14135)),Coast::Unit(Seed,I,J,14136)};
 }
 constexpr int Limit=154;
-template<class Clear>
+template<bool Independent=false,class Clear>
 inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double Density,const Clear& Free,
                                 DisplayGrowth* Growth=nullptr)
 {
     if (I< -Limit || I>=Limit || J< -Limit || J>=Limit || !W.Valid()) return {};
-    const auto& F=W.Field;
+    namespace L=Biosphere::Lineage;
+    if constexpr (Independent) if (!L::Eligible(W)) return {};
+    const auto F=Independent ? L::EcologyField(W) : W.Field;
     const auto [X,Y,P]=Scatter(F.Seed,I,J);
     if (X*X+Y*Y<45. || (X>0. && X<68. && Y>-3.55 && Y<3.55) ||
         (X>43. && X<61. && Y>0. && Y<7.)) return {};
@@ -63,7 +66,15 @@ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double
     if (!Site || Site->ElevationM<2.9 || Site->ElevationM>89. || Site->NormalZ<.97 ||
         Site->ChannelM<13. || Site->CoastM<5.) return {};
     const auto& S=*Site;
-    const auto H=Habitat(F,X,Y,S.ElevationM,std::tan(S.SlopeRad),S.Moisture);
+    auto H=Habitat(F,X,Y,S.ElevationM,std::tan(S.SlopeRad),S.Moisture);
+    double Evergreen=0.;
+    if constexpr (Independent)
+    {
+        const auto Profile=L::Pressure(W,X,Y,S);
+        if (Profile.Open>.76) return {};
+        H.Woods=L::Edge(H.Woods,Profile);
+        Evergreen=Profile.Evergreen;
+    }
     if (Rand(0)>=Density*(.138+1.56*H.Woods+.29*H.Meadow)*(1.-.77*S.Bedrock)) return {};
     for (int V=J-1;V<=J+1;++V)
     for (int U=I-1;U<=I+1;++U)
@@ -78,14 +89,18 @@ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double
     const double Pioneer=F.Noise(X,Y,22.,14150)+.4*(Rand(2)-.5);
     const bool Young=Rand(3)<.07+.19*Coast::Ramp(.2,.64,-Age);
     unsigned Code;
-    if (Rand(4)<.18+.46*Cool+.20*H.Woods-.36*Pioneer)
+    if (Rand(4)<(Independent ? .16+.32*Cool+.12*H.Woods-.24*Pioneer+.58*Evergreen :
+                               .18+.46*Cool+.20*H.Woods-.36*Pioneer))
         Code=Rand(5)<.13 ? 103u : S.Exposure+.32*Rand(6)>.62 ? 102u : 101u;
     else if (Pioneer>.12 || S.Moisture>.61 || Age<-.3)
         Code=Young ? 301u : 302u;
     else Code=Young ? 201u : H.Woods>.53 ? 202u : 203u;
     const auto& A=*Arbor::Stand::Find(Code);
     const double Scale=.90+.16*(.72*Rand(7)+.28*Coast::Ramp(-.7,.7,Age));
-    const double R=A.RootM*Scale;
+    const double R=A.RootM*Scale+(Independent ? L::GuardM : 0.);
+    if constexpr (Independent)
+        if (std::hypot(X,Y)<6.71+R || (X> -R && X<68.+R && std::abs(Y)<3.55+R) ||
+            (X>43.-R && X<61.+R && Y> -R && Y<7.+R)) return {};
     if (!Free(X,Y,R)) return {};
     // All triangles in the root footprint must fit, including across the
     // diagonal. The producer has a 4 m dry grid away from the fitted channel.
@@ -105,7 +120,7 @@ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double
         if ((X+Y-2.*R<=4.*(U+V+1) && std::hypot(H1-H0,H2-H0)>M) ||
             (X+Y+2.*R>=4.*(U+V+1) && std::hypot(H1-H3,H2-H3)>M)) return {};
     }
-    const auto Id=(std::uint64_t(F.Seed)<<32)|(std::uint64_t(J+Limit+1)<<16)|std::uint64_t(I+Limit+1);
+    const auto Id=(std::uint64_t(W.Field.Seed)<<32)|(std::uint64_t(J+Limit+1)<<16)|std::uint64_t(I+Limit+1);
     if (Growth) *Growth={S.Exposure,Coast::Ramp(-.7,.7,Age)};
     return Stem{Id,Code,X,Y,S.ElevationM,Scale,360.*Rand(8)};
 }
