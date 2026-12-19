@@ -245,7 +245,7 @@ private:
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);
-    bool CommitVisit(float);
+    bool CommitVisit(float, TSharedPtr<struct FStreamableHandle> Forest);
     FString Destination;
     TArray<TSharedPtr<class SBorder>> Highlights;
     TArray<TSharedPtr<class STextBlock>> Markers;

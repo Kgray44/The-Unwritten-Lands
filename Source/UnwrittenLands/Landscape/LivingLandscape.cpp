@@ -1173,6 +1173,29 @@ struct FWindwardStand
         // Keep the prefix in Plants for the ordinary per-species limit.
         // Remove it only when appending, never clear live instances.
         if (Patch.Prefix) Group.RemoveAt(0,Patch.Prefix,EAllowShrinking::No);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Trial the rigid cushions underfoot only at final display. All root
+        // tests and neighbouring plants keep their original clearance.
+        if (Wild && !Early && K==Floor+int(Mosaic::Herb::Moss) && Revision==1 &&
+            FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WildwoodSward")))
+        {
+            int Worn=0;
+            for (auto& Pose:Group)
+            {
+                const FVector P=Pose.GetLocation()*.01;
+                const double End=FMath::Max(-P.X,P.X-65.);
+                const double D=FMath::Sqrt(FMath::Square(FMath::Max(0.,End))+P.Y*P.Y);
+                if (D>=1.06) continue;
+                auto Scale=Pose.GetScale3D();
+                Scale.Z*=.28+.72*FMath::SmoothStep(.24,1.06,D);
+                Pose.SetScale3D(Scale);
+                ++Worn;
+            }
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TREAD cushions=%d"),Worn);
+        }
+#endif
         if (!Group.IsEmpty()) B->AddInstances(Group,false,false,false);
         if (N!=B->GetInstanceCount()) return false;
         if (Early)

@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Verdant/ForestAssets.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -395,7 +396,13 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Travel = Operation;
         Destination = Slot;
         Show(EFieldPage::Working);
-        RequestTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit),.12f);
+        // Start only on explicit confirmation. The timer holds the assets through
+        // Visit and drops the handle on cancellation without a load callback.
+        TSharedPtr<FStreamableHandle> Forest;
+        if (Operation==EWayfinderVisit::Wildwood && Session->Solo())
+            Forest=Verdant::Wildwood::PrefetchTrees();
+        RequestTimer = FTSTicker::GetCoreTicker().AddTicker(
+            FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit, MoveTemp(Forest)),.12f);
     };
     if (Save)
     {
@@ -420,7 +427,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
-bool SWayfinderMenu::CommitVisit(float)
+bool SWayfinderMenu::CommitVisit(float, TSharedPtr<FStreamableHandle> Forest)
 {
     RequestTimer.Reset();
     if (Page != EFieldPage::Working || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
@@ -428,6 +435,9 @@ bool SWayfinderMenu::CommitVisit(float)
     if (!Session->Solo()) Result(TEXT("No solo landing available. No request sent."));
     else
     {
+        if (Travel==EWayfinderVisit::Wildwood)
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TRAVEL requested=%d resident=%d"),
+                int(Forest.IsValid()),int(Forest && Forest->HasLoadCompleted()));
         Session->Visit(Travel, Destination);
         const auto State = Session->PC->LocalWalkState();
         if (State.bJourneySucceeded) Offset = 0;
