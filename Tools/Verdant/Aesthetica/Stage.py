@@ -6,28 +6,39 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from Surfaces import ORIGINALS
+from Surfaces import CHANNELS, ORIGINALS
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "Tests/Verdant/Aesthetica/Generated"
 ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
-def stage(source, job, bars=False):
-    if not job.isalnum() or job in ("F1", "F2"):
+def stage(source, job, bars=False, ridge=False):
+    if not job.isalnum() or job in ("F1", "F2", "F3"):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
-    for base, _ in ORIGINALS.values():
-        for tag in ("M_", "MI_"):
-            rel = ASSETS / (tag + base + ".uasset")
-            pointer = subprocess.check_output(["git", "show", "38d60c69:"+rel.as_posix()],
-                                              cwd=ROOT, text=True)
-            path = source / rel
-            if "oid sha256:"+sha256(path.read_bytes()).hexdigest() not in pointer.splitlines():
-                raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
-            copies.append((path, project/rel))
-    for edition in (("F1", "F2") if bars else ("F1",)):
+
+    def asset(folder, rel, ref="38d60c69"):
+        pointer = subprocess.check_output(["git", "show", ref+":"+rel.as_posix()],
+                                          cwd=ROOT, text=True)
+        path = folder / rel
+        if "oid sha256:"+sha256(path.read_bytes()).hexdigest() not in pointer.splitlines():
+            raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
+        copies.append((path, project/rel))
+
+    if ridge:
+        if bars:
+            raise ValueError("Use independent private projects")
+        asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
+        for name in ("M_Gneiss", "MI_Gneiss", *("T_Gneiss_"+ch for ch in CHANNELS)):
+            asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F1"/(name+".uasset"), "e2e9315f")
+    else:
+        for base, _ in ORIGINALS.values():
+            for tag in ("M_", "MI_"):
+                asset(source, ASSETS / (tag + base + ".uasset"))
+    editions = () if ridge else (("F1", "F2") if bars else ("F1",))
+    for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
             path = OUTPUT / edition / name
@@ -55,6 +66,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", type=Path, help="Read-only source project with resolved Windward materials")
     p.add_argument("job")
-    p.add_argument("--bars", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--bars", action="store_true")
+    mode.add_argument("--ridge", action="store_true")
     args = p.parse_args()
-    stage(args.source, args.job, args.bars)
+    stage(args.source, args.job, args.bars, args.ridge)

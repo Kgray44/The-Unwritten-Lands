@@ -18,7 +18,8 @@ def check_bound(material, name, wetness, u):
         raise ValueError(f"{name} wetness {applied} expected {wetness}")
     if not 0 < material.get_scalar_parameter_value("SurfaceMix") <= 1:
         raise ValueError("Disabled new shading on " + name)
-    sets = [("Va", "F1", "Gneiss" if name == "F1/MI_Gneiss" else "Duff")]
+    rock = name in ("F1/MI_Gneiss", "F3/MI_Shoulder")
+    sets = [("Va", "F1", "Gneiss" if rock else "Duff")]
     if name == "F2/MI_Shingle":
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
@@ -32,7 +33,7 @@ def check_bound(material, name, wetness, u):
     return applied
 
 
-def verify(land, edition):
+def verify(land, edition, shoulder=False):
     """Call once after Windward is ready. Load nothing and mutate no components."""
     import unreal as u
     ground = {"F1": "F1/MI_Duff", "F2": "F2/MI_Shingle"}[edition]
@@ -49,8 +50,44 @@ def verify(land, edition):
     wear = land.get_editor_property("shingle_wear")
     if len(batches) != 2 or not 0 < wear <= 1:
         raise ValueError("Unexpected Windward stone groups or inactive shingle wear")
-    rock = check_bound(fitted.get_material(0), "F1/MI_Gneiss", air.wetness, u)
+    stone = "F3/MI_Shoulder" if shoulder else "F1/MI_Gneiss"
+    rock = check_bound(fitted.get_material(0), stone, air.wetness, u)
     damp = .28*wear
-    gravel = check_bound(washed.get_material(0), "F1/MI_Gneiss", damp+(1-damp)*air.wetness, u)
+    gravel = check_bound(washed.get_material(0), stone, damp+(1-damp)*air.wetness, u)
     u.log(f"VA_BOUND {edition} wet={air.wetness:.4f} soil={soil:.4f} rock={rock:.4f} "
-          f"shingle={gravel:.4f} fitted={fitted.get_instance_count()} washed={washed.get_instance_count()}")
+          f"shingle={gravel:.4f} fitted={fitted.get_instance_count()} washed={washed.get_instance_count()} "
+          f"stone={stone}")
+
+
+def verify_ledge(land):
+    """Read the installed shelf and compare wetness with the actual Landscape MID."""
+    import unreal as u
+    shelf = path("F3/MI_Ledge")
+    stock = "/Game/UnwrittenLands/Landscape/M_LittoralBeds.M_LittoralBeds"
+    wet, plots = [], []
+    for mesh in land.get_components_by_class(u.MeshComponent):
+        if mesh.get_num_materials() < 1:
+            continue
+        mat = mesh.get_material(0)
+        if not isinstance(mat, u.MaterialInstanceDynamic):
+            continue
+        parent = mat.get_editor_property("parent").get_path_name()
+        if parent == stock:
+            wet.append(mat.get_scalar_parameter_value("Wetness"))
+        if parent != shelf:
+            continue
+        if (not isinstance(mesh, u.ProceduralMeshComponent) or mesh.get_num_sections() != 1 or
+                mesh.get_collision_enabled() != u.CollisionEnabled.NO_COLLISION or
+                mesh.get_editor_property("cast_shadow")):
+            raise ValueError("Unexpected shelf component or contact policy")
+        if not math.isclose(mat.get_scalar_parameter_value("TileCm"), 128.):
+            raise ValueError("Unexpected ledge scale")
+        for suffix in ("Base", "Normal", "ORH"):
+            tex = mat.get_texture_parameter_value("Va"+suffix+"Map")
+            if not tex or tex.get_path_name() != path("F1/T_Gneiss_"+suffix):
+                raise ValueError("Unexpected shelf texture " + suffix)
+        plots.append(mat.get_scalar_parameter_value("Wetness"))
+    if not plots or not wet or not all(0 <= w <= 1 and math.isclose(w, wet[0], abs_tol=.001)
+                                       for w in wet+plots):
+        raise ValueError(f"Missing or inconsistent Landscape wetness {wet} shelf {plots}")
+    u.log(f"VA_LEDGE plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128")
