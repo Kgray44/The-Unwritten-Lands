@@ -111,13 +111,24 @@ Status TileRows::Advance(const Request& r,const Snapshot& land,Tile& out,int row
     out.Count=0;
     out.Mix={};
     if (!r.Profile) return Status::Off;
-    if (!r.Valid()) return Status::Unsupported;
+    // A signed new-world sampler is the only path to the regional layer.
+    // All original v7 callers still require Request::Valid().
+    if constexpr (requires {land.Regional(r);})
+    {
+        if (!land.Regional(r)) return Status::Unsupported;
+    }
+    else if (!r.Valid()) return Status::Unsupported;
     // Raw test samplers can be global. Indexed inputs must bind their
     // geography before the first roll, even for an otherwise empty tile.
     if constexpr (requires {land.Covers(r);})
         if (!land.Covers(r)) return Status::Incomplete;
     const auto& f=r.Field;
     const double x0=r.X*TileM,y0=r.Y*TileM;
+    const auto outside=[&](double x,double y){
+        if constexpr (requires {land.Regional(r);})
+            return std::max(std::abs(x),std::abs(y))>f.Radius-2.;
+        else return std::hypot(x,y)>f.Radius-2.;
+    };
     // Neighbour proposals beyond two maximum spacings cannot compete for
     // a root in this tile. Filter before requesting expensive bed samples.
     auto relevant=[&](double x,double y,double margin){
@@ -141,7 +152,7 @@ Status TileRows::Advance(const Request& r,const Snapshot& land,Tile& out,int row
         auto roll=[&](unsigned stage){return Coast::Unit(f.Seed,i,j,4600+stage);};
         const double cx=i*CellM+Inset+(CellM-2.*Inset)*roll(0);
         const double cy=j*CellM+Inset+(CellM-2.*Inset)*roll(1);
-        if (!relevant(cx,cy,conflict+Spread) || std::hypot(cx,cy)>f.Radius-2.) continue;
+        if (!relevant(cx,cy,conflict+Spread) || outside(cx,cy)) continue;
         const auto center=land.Read(cx,cy);
         if (!center.Valid()) return Status::Incomplete;
         const auto community=CommunityAt(f,cx,cy,center);
@@ -161,7 +172,7 @@ Status TileRows::Advance(const Request& r,const Snapshot& land,Tile& out,int row
             const double distance=k ? .48+(Spread-.48)*std::sqrt(roll(lane+2)) : 0.;
             const double along=distance*std::cos(angle),across=width*distance*std::sin(angle);
             const double x=cx+along*ux-across*uy,y=cy+along*uy+across*ux;
-            if (!relevant(x,y,conflict) || !Access(x,y,0.) || std::hypot(x,y)>f.Radius-2.) continue;
+            if (!relevant(x,y,conflict) || !Access(x,y,0.) || outside(x,y)) continue;
             const auto s=k ? land.Read(x,y) : center;
             if (!s.Valid()) return Status::Incomplete;
             if (s.Z<.32 || s.Patch.Grade>.61) continue;
@@ -172,7 +183,10 @@ Status TileRows::Advance(const Request& r,const Snapshot& land,Tile& out,int row
             const double scale=(.77+(MaxScale-.77)*roll(lane+5))*(1.-.19*distance/Spread);
             const double pad=scale*spec.Pad;
             if (!relevant(x,y,scale*spec.Space+conflict*.5) || !Access(x,y,pad)) continue;
-            const auto clear=land.Clear(x,y,pad);
+            const auto clear=[&]{
+                if constexpr (requires {land.Regional(r);}) return land.Clear(x,y,scale*spec.Space);
+                else return land.Clear(x,y,pad);
+            }();
             if (!clear) return Status::Incomplete;
             if (!*clear) continue;
             const bool flat=pick.Kind==Herb::Litter || pick.Kind==Herb::Shale;
