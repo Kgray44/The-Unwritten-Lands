@@ -34,7 +34,7 @@ def pinned(revision, folder):
     """Check Core's actual comparison files against Arbor's immutable LFS blobs."""
     require(re.fullmatch("[0-9a-f]{40}",revision),"full local commit required")
     root = Path(__file__).resolve().parents[3]
-    names = ["M_RedSpruce"]+[prefix+"_RedSpruce_"+n for n in VARIANTS for prefix in ("MI","SM")]
+    names = ["M_RedSpruceC","T_RedSpruce_Shoots"]+[prefix+"_RedSpruceC_"+n for n in VARIANTS for prefix in ("MI","SM")]
     total = 0
     for name in names:
         key = "Content/UnwrittenLands/Verdant/Arbor/"+name+".uasset"

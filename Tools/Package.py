@@ -241,7 +241,7 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
-            verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials)=True\s*$",
+            verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             target="Win64 Development",
@@ -455,12 +455,18 @@ def verdant_ready(data, layers):
         for name in names.split():
             if not re.search(rf"LANDSCAPE herb={name} class={group} material=MID_M_HerbWind(?:_\d+)?\b", data):
                 return False
+    if ("Walk" in layers and "Plants" not in layers) or ("Ledge" in layers and "Rock" not in layers):
+        return False
     checks = {
+        "Walk": r"VERDANT_WALK phase=5 state=6 retained=\d+ proposed=([1-9]\d*) checked=\1 offered=\1 ids=[0-9a-f]{16} ",
+        "Ledge": r"VERDANT_LEDGE material=MI_Ledge\b",
         "Rock": r"TERRA V05 digest=84a44bd3 exclusions=\d+ verts=[1-9]\d* tris=[1-9]\d*",
         "Plants": r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1",
         "Spruce": r"ARBOR V02 READY control=0 total=7666 digest=84a44bd3",
         "Materials": r"VERDANT_SURFACES rock=MI_Gneiss soil=MI_Duff",
     }
+    if "Walk" in layers:
+        checks["Plants"] = checks["Walk"]
     return all(key in checks and re.search(checks[key], data) for key in layers)
 
 
