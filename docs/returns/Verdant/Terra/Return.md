@@ -1,10 +1,32 @@
 # Windward · jointed outcrop and terrain tiles
 
-**READY FOR INTEGRATION** · [draft #82](https://github.com/Kgray44/The-Unwritten-Lands/pull/82) · `codex/verdant-terra` from `38d60c69edfccd4c151fb477e8567a3e01b79a58`. Core's [scope grant](../../../23-INTEGRATION.md) is at 98ea11f3. Authorization [#81](https://github.com/Kgray44/The-Unwritten-Lands/pull/81) merged at e8e896da. Code and tests end at `9bb0637d94b7cf428f58ecafdd4e66ea4aaec20a`. Only Terra leaves changed. Original code, no new binary assets or dependencies.
+**READY FOR INTEGRATION** · [draft #82](https://github.com/Kgray44/The-Unwritten-Lands/pull/82) · `codex/verdant-terra` from `38d60c69edfccd4c151fb477e8567a3e01b79a58`. Core's [scope grant](../../../23-INTEGRATION.md) is at 98ea11f3. Authorization [#81](https://github.com/Kgray44/The-Unwritten-Lands/pull/81) merged at e8e896da. North source `4b45e13720825fcba2506222e699e8db7b585783`, south source `e6e671f6d499bae25df827f4e35546aa47f22d4e`, offline reproduction `ae2ff9671d2a055b39e5dd2ad0deeebadda773ae`. Only Terra leaves changed. Original code, no new binary assets or dependencies.
 
 ## WHAT YOU WILL NOTICE IN THE GAME
 
-**No Terra release in ordinary 106.** Core 2ee0cb47 records the first joint review. The shelf appeared in the private trial. Core took its correction as a186053d. The correction and uphill ribs still need matched capture and traversal checks. No new player controls. Keep the original floor, water, supports and clearances.
+**Private comparison only.** Core admitted the V05 change at a8b074b1 and the new V01 face at ad11fcfe. Core 5c221421 wires both into the separate F4 review. Ordinary Windward keeps the existing floor and rock. No new player controls.
+
+### Windward 107 contact and north face
+
+- **PASS matching, FAIL shelf transition.** Core's 107-ValleyBaseA and 107-ValleyLiveB match across 104 original poses, 149 wet river queries and the three 41-point ford cuts. Compare Saved/Screenshots/WindowsEditor/Valley-V05-strata-000.png and 048 in each run. With 95088d92 and F3 MI_Ledge, the lower edge still reads as a pale strip on the soil and the rock around the central boulder changes abruptly. V01-000 shows a smooth slant on the right. The combined trial also changed Arbor, Grove and ValleyDuff. These frames predate both fixes below. Keep the revised 107 cameras separate from 106.
+- **V05-strata** at (56, −75, +1.56) to (56, −80, +1.56), aim (56, −87, +0.95), island metres above ground. e6e671f6 moves the toe uphill to y = −82.375 m, adds a higher course and matches the ground normal, tangent and zero blend weight across entire contact triangles. Keep all seven exclusions. The three roots and four stones leave 8,862 faces, 2,544 contact triangles, 325.8 mm minimum mask gap, 47.993 mm maximum vertical relief, maximum substrate normal Z 0.784824 and interpolated G−B 0.022059. Portable generation warm p50/p95 3.546/4.536 ms over 30 passes. Buried coverage was zero in the loaded-mask replay and an unmasked check with 18 additional height variations within the 0.1 mm support tolerance.
+- **V01** at (11, 152, +1.72) to (11, 149, +1.72), aim (25, 0, +15). 4b45e137 adds oblique quartzite, slate and iron-stained ledges on [10,18] × [142,154] m, clipped around existing scarps. The 117-byte, 1 m field uses 72 quartzite, 38 slate and 7 sandstone samples and signed centimetre scour from the zero-relief regional bake 54520101, key e186077c. No erosion in play. Relief subdivisions at 1/12 m follow each original 4 m diagonal. The 62 support checks include the halo and both face interiors. Projection estimates 3.48–6.09% of the 83° frame before scene occlusion. Inspect 000–008 and the reverse at 088–096 for shimmer.
+- **PASS isolated.** Five eligible scarps, zero local trunks or boulders, 4,278 of 14,065 vertices staged, 7,911 faces, 1,268 contact triangles, 25.368 m² projected exposed centroids, 190 mm minimum mask gap, 27.365 mm peak relief, 154.885 m minimum fixture course distance. Maximum normal Z 0.714795 and G−B 0.018954. Reverse mask order retained topology, height, color and coverage. Also tested invalid and between-node masks, changed floor, wet samples, stale identity and clearance denial. Aesthetica independently reported all 3,812 terminal faces across both revisions at ground strength 1 and Edge 0.
+- **North cost.** First isolated generation 1.771 ms, 30 warm p50/p95/worst 2.083/3.166/3.223 ms. Source vectors 841,008 B plus actual section staging, component and GPU storage. Test one install at a time and keep all occupancy through the final install. No new physical shapes, shadow casters, tile queue, hydrology, placements or saved entities. Ground collision remains authoritative. Check foot and camera clearance, ford, boot impressions and wet response before any promotion.
+- **Integration.** Core's editor Development Valley review holds `-ValleyBedrock` fixed. Add `-TerraTrial -ValleyOutcrop` for the south or `-TerraNorth` for the north. Compare each change against F4 ground alone, then together. Require MI_Bedrock plus MI_Outcrop with matching weather, local UV0 and zero bank UV1. Keep every accepted Scarp, tree and rock mask, revision 1, clear engineering footprint and original 84a44bd3. Call InstallNorth before releasing the stand indices. Drop each flag and destroy its transient component independently for rollback. Leave the upper ribs separate. **PASS** MSVC /Zs on all three adapters with installed UE 5.9 headers. **NOT RUN** F4 native build, paired captures, traversal, upload, collision readiness, package or human acceptance of these changes.
+
+### 107 measurements before the fixes
+
+WindowsEditor Development 5.9 CL 61469031, D3D12 SM6, quality 3, RTX 5070 Laptop 621.01, 1280 × 720, dry, 24 Hz simulation. Power and thermals unverified. Saved/Profiling/CSV files `Profile(20261218_201829).csv` and `Profile(20261218_202107).csv` in BaseA and LiveB respectively. 40 stationary samples before each first shot. All times in ms. With 40 samples the p99 equals the maximum.
+
+| Station and run | Frame median / p95 / p99 / worst | Game p95 | Render p95 | GPU p95 |
+|---|---|---:|---:|---:|
+| V01 BaseA | 9.446 / 11.979 / 12.804 / 12.804 | 10.168 | 11.235 | 9.369 |
+| V01 LiveB | 9.317 / 11.220 / 11.944 / 11.944 | 8.541 | 10.935 | 9.690 |
+| V05-strata BaseA | 9.253 / 10.334 / 11.089 / 11.089 | 9.208 | 10.024 | 9.159 |
+| V05-strata LiveB | 12.287 / 26.187 / 218.079 / 218.079 | 24.398 | 33.761 | 8.161 |
+
+**FAIL 16.67 ms frame target at V05-strata.** At CSV indices 1073–1074 the game thread reached 165.219 ms and render thread 73.774 ms, with GPU under 8 ms. The screenshot command was at 1082. Installation had already completed about 25 seconds earlier. LiveB frame 152 recorded 2.339 ms generation, 0.191 staging, 0.582 section and 1.287 registration for the earlier 9,401 faces. No attribution of the stall to a particular layer. Isolate the layers and check ordinary motion before promotion.
 
 ### First matched shelf
 
@@ -58,13 +80,17 @@ From an MSVC developer shell at the project root, after storage admission, use a
 
 ```powershell
 New-Item -ItemType Directory -Force Local | Out-Null
-foreach ($name in 'Outcrop','Exclusions','Tile','Contacts','FieldSites','Regions') {
+foreach ($name in 'Outcrop','Exclusions','Shelf','Crest','North','Tile','Contacts','FieldSites','Regions') {
     cl.exe /nologo /std:c++20 /EHsc /W4 /WX /O2 /fp:precise "/FoLocal/$name.obj" "/FeLocal/$name.exe" "Tests/Verdant/Terra/$name.cpp" /link /INCREMENTAL:NO
     if ($LASTEXITCODE) { throw $name }
     if ($name -eq 'Regions') { & "Local/$name.exe" Local/TerraRun }
     elseif ($name -ne 'Exclusions') { & "Local/$name.exe" }
     if ($LASTEXITCODE) { throw $name }
 }
+cl.exe /nologo /std:c++20 /EHsc /W4 /WX /O2 /fp:precise /FoLocal/NorthBake.obj /FeLocal/NorthBake.exe Tests/Verdant/Terra/NorthBake.cpp /link /INCREMENTAL:NO
+if ($LASTEXITCODE) { throw 'NorthBake' }
+$baked = & Local/NorthBake.exe
+if ($LASTEXITCODE -or (Compare-Object (Get-Content Source/UnwrittenLands/Verdant/Terra/NorthField.inl) $baked -SyncWindow 0)) { throw 'North field' }
 & Local/Exclusions.exe survey | Set-Content -Encoding ascii Local/TerraRun/Exposure.txt
 if ($LASTEXITCODE) { throw 'Exclusions' }
 python -B Tools/Verdant/Terra/Compare.py Local/TerraRun
