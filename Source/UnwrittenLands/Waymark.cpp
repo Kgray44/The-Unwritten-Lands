@@ -205,7 +205,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
         (Destination.Recipe.Version==Terra::Valley::Recipe &&
-         Destination.Recipe.Seed==int32(Verdant::CoveSelection::Wildwood.Seed) &&
+         Verdant::CoveSelection::ForestSeed(uint32(Destination.Recipe.Seed)) &&
          (!(TreeCover>0.f) || !Spruce || !Boulder)) ||
         (Destination.Recipe.Version>Coast::LatestRecipe &&
             (AuthoredRevision!=1 || Destination.Region!=FName(TEXT("L_Windward")) ||
@@ -388,6 +388,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route)
     case ECoveRoute::Shelf: Entry=&Shelf; break;
     case ECoveRoute::Sound: Entry=&Sound; break;
     case ECoveRoute::Gorge: Entry=&Gorge; break;
+    case ECoveRoute::Corrie: Entry=&Verdant::CoveSelection::Corrie; break;
     case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
     }
@@ -510,7 +511,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     // requires an immediate receipt. Never restart a selected slot search.
     if (Entering && !Selected && !IsPaused() && Mark->Schema==1 && Mark->AuthoredRevision==1 &&
         Island->AuthoredRevision==1 && Mark->Region==RegionName(GetWorld()) && Mark->WorldId.IsValid() &&
-        Mark->Recipe.Seed==int32(Verdant::CoveSelection::Wildwood.Seed) &&
+        Verdant::CoveSelection::ForestSeed(uint32(Mark->Recipe.Seed)) &&
         CoveRecipe(Mark->Recipe,Mark->TerrainDigest))
     {
         ReturningForest=Verdant::Wildwood::PrefetchTrees();
@@ -521,7 +522,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
             CoveDestination=Mark;
             CoveWalker=GetCharacter();
             LandingStarted=GetWorld()->GetRealTimeSeconds();
-            JourneyResult(TEXT("Loading Wildwood…"));
+            JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed)));
             return;
         }
     }

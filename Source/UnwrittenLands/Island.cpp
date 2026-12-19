@@ -10,7 +10,6 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
-#include "Verdant/Terra/Corries.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -144,6 +143,8 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
     if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("WaymarkTest")) &&
         FApp::IsUnattended()) return Terra::Valley::Generate(Field);
 #endif
+    if (Field.Seed==Verdant::CoveSelection::Corrie.Seed)
+        return Terra::Valley::Corries::Generate(Field);
     if (Field.Seed==Verdant::CoveSelection::Wildwood.Seed)
         return Terra::Valley::Drumlins::Generate(Field);
     if (Terra::Valley::Uplands::Find(Field,Terra::Valley::Recipe))
@@ -374,10 +375,9 @@ bool AIsland::IsVerdantUplands() const
 
 bool AIsland::IsWildwood() const
 {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
-        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodCorries")) &&
-            Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
+        return Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
@@ -511,7 +511,7 @@ void AIsland::Build()
     const double Start = FPlatformTime::Seconds();
     const Coast::Field Field = FieldFor(Recipe);
     TSharedPtr<FStreamableHandle> ForestLoad;
-    if (Cove && Field.Seed==Verdant::CoveSelection::Wildwood.Seed)
+    if (Cove && Verdant::CoveSelection::ForestSeed(Field.Seed))
         ForestLoad=Verdant::Wildwood::PrefetchTrees();
     std::optional<Verdant::FValleyGrid> Prepared;
     if (Valley)

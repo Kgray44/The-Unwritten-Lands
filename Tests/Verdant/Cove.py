@@ -63,7 +63,7 @@ PASSAGES = {
 }
 
 
-BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222, "Wildwood": 204}
+BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222, "Wildwood": 204, "Corrie": 232}
 UPLANDS = {"Shelf": 10, "Sound": 10, "Gorge": 11}
 
 
@@ -71,6 +71,8 @@ def book_route(route, choice, cancel=False):
     # One fresh profile. Continue Journey is hidden and Cancel starts focused.
     more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
             "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    if choice=="Corrie":
+        more[choice]="".join(f"{f}:Genesis.BookRoute Down," for f in (251,253,255,257,259,261,263))
     if choice in UPLANDS or choice=="Wildwood":
         more[choice] = "".join(f"{f}:Genesis.BookRoute Down," for f in (252,254,256,259,262,264)[:list(BOOK).index(choice)])
     commands = ROUTES[route].replace("265:Genesis.BookRoute Down,",
@@ -123,7 +125,9 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert "-CoveMenuReview" in data and "-CovePassage" not in data
         assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
         passage = BOOK[book]
-    if book=="Wildwood":
+    if book=="Corrie":
+        terrain="996ef6ce"
+    elif book=="Wildwood":
         terrain = "845b1ddb"
     elif passage is None:
         terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
@@ -165,12 +169,12 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     assert len(visits) == (2 if route == "menu" else 1)
     groups = None
     for visit in visits:
-        if book=="Wildwood":
-            proof=wildwood_receipt(visit, cover="-WildwoodFloorControl" not in data,
+        if book in ("Wildwood","Corrie"):
+            proof=wildwood_receipt(visit,corrie=book=="Corrie", cover="-WildwoodFloorControl" not in data,
                                    vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof
             if "WILDWOOD_DISPLAY generation=2" in visit and "-WildwoodCompare" not in data:
-                assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0])
+                assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0],corrie=book=="Corrie")
             groups=proof
             continue
         if upland:

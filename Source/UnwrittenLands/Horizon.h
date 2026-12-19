@@ -27,7 +27,7 @@ namespace Terra::Valley { struct World; }
 namespace Verdant::Biosphere::Woodland { class Canopy; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie };
 
 struct FExplorerKey
 {

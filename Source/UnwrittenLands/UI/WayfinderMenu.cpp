@@ -364,6 +364,7 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("River Gorge"), [this]{ RunVisit(EWayfinderVisit::Gorge); }, TEXT("Wooded valley"));
         WoodlandRow=Rows.Num();
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
+        Add(TEXT("High Corrie"), [this]{ RunVisit(EWayfinderVisit::Corrie); }, TEXT("Glacial bowl"));
         break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
@@ -401,7 +402,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         // Transfer only this request's preload to the ticker. Other pages
         // release their hints immediately, including on cancellation.
         TSharedPtr<FStreamableHandle> Forest;
-        if (Operation==EWayfinderVisit::Wildwood && Session->Solo())
+        if ((Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie) && Session->Solo())
             Forest=WoodlandPreview ? MoveTemp(WoodlandPreview) : Verdant::Wildwood::PrefetchTrees();
         Show(EFieldPage::Working);
         RequestTimer = FTSTicker::GetCoreTicker().AddTicker(
@@ -416,7 +417,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
     }
     if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff ||
         Operation==EWayfinderVisit::Shelf || Operation==EWayfinderVisit::Sound || Operation==EWayfinderVisit::Gorge ||
-        Operation==EWayfinderVisit::Wildwood)
+        Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie)
     {
         // The valley picker is the confirmation page, with Cancel focused.
         if (Page==EFieldPage::Valleys) Start();
@@ -438,7 +439,7 @@ bool SWayfinderMenu::CommitVisit(float, TSharedPtr<FStreamableHandle> Forest)
     if (!Session->Solo()) Result(TEXT("No solo landing available. No request sent."));
     else
     {
-        if (Travel==EWayfinderVisit::Wildwood)
+        if (Travel==EWayfinderVisit::Wildwood || Travel==EWayfinderVisit::Corrie)
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TRAVEL requested=%d resident=%d"),
                 int(Forest.IsValid()),int(Forest && Forest->HasLoadCompleted()));
         Session->Visit(Travel, Destination);
@@ -559,8 +560,10 @@ void SWayfinderMenu::FocusRow(int32 Index)
     const auto* HUD = Session->HUD.Get();
     if (!HUD) return;
     Focus = Index;
-    if (Page==EFieldPage::Valleys && Index==WoodlandRow && Session->Solo())
-        WoodlandPreview=Verdant::Wildwood::PrefetchTrees();
+    if (Page==EFieldPage::Valleys && (Index==WoodlandRow || Index==WoodlandRow+1) && Session->Solo())
+    {
+        if (!WoodlandPreview) WoodlandPreview=Verdant::Wildwood::PrefetchTrees();
+    }
     else WoodlandPreview.Reset();
     if (SettingsKeys)
     {

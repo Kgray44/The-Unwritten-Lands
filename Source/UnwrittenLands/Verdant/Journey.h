@@ -1,5 +1,6 @@
 #pragma once
 #include "Terra/UplandsStudy.h"
+#include "Terra/Corries.h"
 
 namespace Verdant::CoveSelection
 {
@@ -18,6 +19,18 @@ inline constexpr auto& Shelf=Terra::Valley::Uplands::Studies[0].Terrain;
 inline constexpr auto& Sound=Terra::Valley::Uplands::Studies[1].Terrain;
 inline constexpr auto& Gorge=Terra::Valley::Uplands::Studies[2].Terrain;
 inline constexpr auto& Wildwood=Terra::Valley::Uplands::Woodland.Terrain;
+// The study reference describes the basin before erosion. Store only
+// the final surface identity in the journey, never the reference digest.
+inline constexpr FEntry Corrie=[](){
+    auto Entry=Terra::Valley::Corries::Reference.Terrain;
+    Entry.Digest=Terra::Valley::Corries::Signature;
+    return Entry;
+}();
+static_assert(Corrie.Seed==232 && Corrie.Digest==0x996ef6ceu);
+inline constexpr bool ForestSeed(std::uint32_t Seed)
+{
+    return Seed==Wildwood.Seed || Seed==Corrie.Seed;
+}
 static_assert(Wildwood.Seed==204 && Wildwood.Digest==0x845b1ddbu);
 static_assert(Shelf.Seed==205 && Shelf.Digest==0x1d843395u);
 static_assert(Sound.Seed==207 && Sound.Digest==0xbf9257bau);
@@ -32,6 +45,7 @@ inline constexpr const FEntry* ForSeed(std::int32_t Seed)
     if (static_cast<std::uint32_t>(Seed)==Sound.Seed) return &Sound;
     if (static_cast<std::uint32_t>(Seed)==Gorge.Seed) return &Gorge;
     if (static_cast<std::uint32_t>(Seed)==Wildwood.Seed) return &Wildwood;
+    if (static_cast<std::uint32_t>(Seed)==Corrie.Seed) return &Corrie;
     return nullptr;
 }
 
@@ -56,6 +70,7 @@ inline constexpr bool MatchesProducer(const Coast::Field& Field,int RecipeVersio
 {
     if (!Matches(static_cast<std::int32_t>(Field.Seed),Digest)) return false;
     return Terra::Valley::Arrival::Matches(Field,RecipeVersion,Producer,Digest) ||
-        Terra::Valley::Uplands::Matches(Field,RecipeVersion,Producer,Digest);
+        Terra::Valley::Uplands::Matches(Field,RecipeVersion,Producer,Digest) ||
+        Terra::Valley::Corries::Matches(Field,RecipeVersion,Producer,Digest);
 }
 }
