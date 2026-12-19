@@ -14,6 +14,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
+#include "Verdant/Terra/Seepage.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -149,14 +150,15 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const bool Corries=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (ReliefJob && (!Corries || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
+    const bool SeepageTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Seepage::Producer;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool RavinesTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
+    constexpr bool RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
 #endif
-    if (Corries || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (Corries || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -164,6 +166,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            SeepageTrial ? Terra::Valley::Seepage::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             ReliefJob ? ReliefJob->Capture(*ValleyWorld,Course,Budget) :
 #endif
             Corries ? Terra::Valley::Corries::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
@@ -180,6 +183,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 Digest,Course.Count,Obstacles.Num());
             return;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (SeepageTrial)
+            UE_LOG(LogTemp,Display,TEXT("VALLEY_SEEPAGE digest=%08x field=%08x"),
+                Digest,Terra::Valley::Seepage::FieldStamp(*ValleyWorld));
+#endif
         const auto& Route=Study->Route;
         UE_LOG(LogTemp,Display,TEXT("UPLANDS digest=%08x raw=%d fitted=%d ground=%.3f end=%.3f grade=%.6f bank=%.3f rocks=%d outlet=%.9f residual=%.9f check_ms=%.4f"),
             Digest,Drainage.Count,Course.Count,Route.OriginM,Route.WalkEndM,Route.MaxGrade,Route.BankClearanceM,

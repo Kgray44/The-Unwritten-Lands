@@ -11,6 +11,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
+#include "Verdant/Terra/Seepage.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #endif
 #include "Verdant/ValleyGrid.h"
@@ -86,6 +87,13 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             if (!FParse::Param(Line,TEXT("VerdantRoam")) ||
                 FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
+            if (FParse::Param(Line,TEXT("WildwoodSeepage")))
+            {
+                if ((Field.Seed==232)!=FParse::Param(Line,TEXT("WildwoodCorries")) ||
+                    FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("WildwoodStorm")) ||
+                    FParse::Param(Line,TEXT("WildwoodSpurs")) || FParse::Param(Line,TEXT("WildwoodTill"))) return {};
+                return Terra::Valley::Seepage::Generate(Field);
+            }
             if (FParse::Param(Line,TEXT("WildwoodCorries")))
             {
                 if (Field.Seed!=232 || FParse::Param(Line,TEXT("WildwoodStorm")) ||
@@ -380,6 +388,9 @@ bool AIsland::IsWildwood() const
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
         return Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Seepage::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodSeepage")) &&
+            Terra::Valley::Seepage::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
@@ -527,6 +538,9 @@ void AIsland::Build(bool FirstSurvey)
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Draft=MakeShared<Terra::Valley::World>(FreshValley(Field));
+        if (Draft->Producer==Terra::Valley::Seepage::Producer &&
+            (!FirstSurvey || !ValleyTrial(*this) || AuthoredRevision!=1 || !WorldId.IsValid() ||
+             !HasAuthority() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")))) return;
         ValleyWorld=Draft;
         // Only the first build of a disposable standalone study may replace
         // the floor. The base digest still identifies the signed watershed.

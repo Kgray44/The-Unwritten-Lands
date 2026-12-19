@@ -66,18 +66,23 @@ def walk(log):
     sites=re.findall(r"REGION_SITE name=(\w+) digest=",text)
     if eyes:
         assert len(sites)+3==len(eyes)
-    return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,stats=counters,name=name,platform=folder)
+    relief=re.findall(r"CORRIE_RELIEF version=(\w+) layout=(\w+) shape=(\w+)",text[:start])
+    if "-CorrieRelief" in text:
+        assert relief==[("54530111","8d90676a","962f9de9")] and "CORRIE_CONTACT verified=1" in text[:start]
+    else:
+        assert not relief
+    return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)
 
 
 def compare(out,before,after):
     a,b=map(walk,(before,after))
     assert a["platform"]==b["platform"]
-    same=a["digest"]==b["digest"]
+    same=a["digest"]==b["digest"] and a["relief"]==b["relief"]
     if same:
         assert a["poses"]==b["poses"]
     held={i for i,(u,v) in enumerate(zip(a["eyes"],b["eyes"]))
           if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
-    pretty={"Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
+    pretty={"Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
             "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
             "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
             "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}

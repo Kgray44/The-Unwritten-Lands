@@ -110,6 +110,37 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (!Winner) return false;
         UE_LOG(LogTemp,Display,TEXT("REGION_ROOT family=%u id=%llu rank=%08x"),Family,Winner,Rank);
     }
+    else if (Command==TEXT("Spring") || Command==TEXT("Catchment") || Command==TEXT("Fell"))
+    {
+        if (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodHeadwaters"))) return false;
+        if (Command==TEXT("Fell"))
+        {
+            // Use fixed 4 m anchors so the eye does not follow trial relief.
+            const int X=Island.Recipe.Seed==232 ? -168 : -228;
+            const int Y=Island.Recipe.Seed==232 ? -180 : 8;
+            const auto Here=Grid->At(X,Y),Downhill=Grid->At(X+8,Y-8);
+            if (!Here || !Downhill) return false;
+            Target=FVector(X*100.,Y*100.,100.*Here->ElevationM);
+            P=Target+FVector(800.,-800.,860.);
+            P.Z=FMath::Max(P.Z,100.*Downhill->ElevationM+520.);
+        }
+        else
+        {
+            const auto Course=Island.TraceCreekCourse();
+            if (Course.Num()<5) return false;
+            const auto Spring=Confluence::AtReach(Island,Course[0]);
+            if (!Spring.SurfaceM.IsSet() || !Spring.DischargeM3s.IsSet() || !Spring.Reach.IsSet() ||
+                Spring.Body!=Confluence::EBody::Channel || *Spring.DischargeM3s<=0. || Spring.DepthM<=0.) return false;
+            const FVector Along=Origin.InverseTransformVector(Course[2]-Course[0]).GetSafeNormal2D();
+            if (Along.IsNearlyZero()) return false;
+            const FVector Side(-Along.Y,Along.X,0.);
+            Target=Origin.InverseTransformPosition(FVector(Course[0].X,Course[0].Y,*Spring.SurfaceM*100.));
+            P=Target+(Command==TEXT("Spring") ? Along*310.+Side*119.+FVector(0.,0.,175.) :
+                Along*920.-Side*630.+FVector(0.,0.,1440.));
+            UE_LOG(LogTemp,Display,TEXT("REGION_SOURCE site=%s reach=%d depth_m=%.5f flow_m3_s=%.7f"),
+                *Command,*Spring.Reach,Spring.DepthM,*Spring.DischargeM3s);
+        }
+    }
     else if (Pool || Shoal || Wake)
     {
         // Compare the same signed reaches under both films. Rank measured

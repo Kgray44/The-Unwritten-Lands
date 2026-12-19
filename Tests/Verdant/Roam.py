@@ -13,17 +13,18 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
+SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -72,6 +73,11 @@ def audit(log):
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    if "-WildwoodHeadwaters" in data:
+        sites=SPRING
+        records=re.findall(r"REGION_SOURCE site=(\w+) reach=(\d+) depth_m=([.\d]+) flow_m3_s=([.\d]+)",data)
+        assert tuple(a for a,*_ in records)==SPRING[:2]
+        assert all(int(k)==0 and float(z)>0 and float(q)>0 for _,k,z,q in records)
     if "-WildwoodTransect" in data:
         sites=TRANSECT
         sample=re.findall(r"REGION_ROOT family=(\d) id=(\d+) rank=([0-9a-f]{8})",data)
@@ -150,6 +156,14 @@ def audit(log):
         signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
         assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
+        seep="-WildwoodSeepage" in data
+        if seep:
+            assert "-CorrieRelief" not in data and "VALLEY_READY recipe=8 available=1 producer=54530112 digest="+signature in data
+            stamp,trees,bodies,ids,roots=(("aa577d69",1011,933,"bdc0c2eb7dc89b73",15008) if corries else
+                                        ("1f1d6eba",1604,1539,"4d723532562ef23a",17094))
+            assert f"VALLEY_SEEPAGE digest={signature} field={stamp}" in data
+            assert f"WILDWOOD_FOREST digest={signature} trees={trees} bodies={bodies} " in data
+            assert "groups=13 ids="+ids+" " in data and f"WILDWOOD_FLOOR roots={roots} " in data
         if corries:
             assert "UPLANDS digest=996ef6ce raw=56 fitted=154 " in data
             assert "GENESIS_DISCHARGE rate_m3_s=0.51468 sections=720 " in data
@@ -164,7 +178,7 @@ def audit(log):
                 assert "groups=13 ids=d4d673b2d2660105 " in data
                 assert "WILDWOOD_CANOPY parents=997 " in data and "trunks=921 " in data
                 assert "VALLEY_MESH points=137762 faces=273848 fields=1 sampled=137762 stream=154 " in data
-            else:
+            elif not seep:
                 assert "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 " in data
         else:
             assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
@@ -212,6 +226,8 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--spring":
+        print(route("Wildwood",study=True,source=True))
     elif sys.argv[1]=="--transect":
         print(route("Wildwood",study=True,transect=True))
     elif sys.argv[1]=="--corries":
