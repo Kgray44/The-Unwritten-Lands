@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Branch structure · 19 December 2026
+
+**Unreal 5.9 standalone editor PASS. Windows 134 deferred.** The request at 2b61613c supersedes 133 and carries its shrub, contact and audio changes. Build 128 still contains player data. Rotation stopped before removal. Use Play.cmd for the verified Windows 131 build.
+
+Branches134A at c25cceef entered each forest from the solo menu, walked, switched view and saved. A new journey followed by the previous waymark restored the same forest. The three changes preserve the existing plant positions, occupancy, trunk bodies and shared wind. The display now checks two juvenile layers and uses the hillside maple's own leaf release points. Lower.py, Dense.py --wide and BrushArrival.py passed all six visits. The game retains the original forms if the replacements cannot be validated. Windows publication requires the new meshes.
+
+| Destination | Fir | Hemlock | Hillside maple | Existing trees |
+| --- | ---: | ---: | ---: | ---: |
+| Wildwood | 2,379 | 794 | 305 | 8,922 |
+| High Corrie | 1,529 | 636 | 55 | 6,423 |
+| Wildwood Ridge | 2,235 | 571 | 20 | 8,094 |
+
+The first two columns are juvenile plants, counted separately from the stand. The maples belong to the stand. Lower134A and B and Reach134A at e6399029 isolated the changes in Wildwood. At the 43.5 m approach the low horizontal shelf on the right maple is gone. Bow hemlock fills more of the lower stem. Candle fir still competes with tall grass. Shade fir kept its original mesh. The ranked views matched on the first visit. The second verified the restored batches. The broad pale wall, long views beneath high crowns and similar Wildwood and Ridge approaches remain open issues.
+
+**Wildwood performance.** Captures suggested a slower first walk with the new conifers. Without shots, Time134A and B at e6399029 measured 14.16 → 14.11 ms p95 frame and 13.60 → 13.43 ms p95 GPU over rows 886–1097. On the combined photographic return some groups were still appearing after movement began. Settle134A and B at 2b61613c repeated the combined test without shots. Final shrub reveal occurred at frames 2064 and 2060 before moving again at 2400. On the outward walk, frame/GPU p95 changed from 13.62/13.10 to 14.16/12.85 ms over 212 frames. On the 50 moving return frames they changed from 11.41/11.26 to 12.06/11.60 ms. Neither settled interval exceeded 16.67 ms. The higher cost during loading remains unresolved. These are short offscreen runs at 1280 × 720. They do not establish full-resolution performance, multiplayer or owner approval.
+
+**Preview only.** Site134A tested Ridge twice. A rock prevents use of the first station on a proposed rabbit lane. Both runs removed the entire affected shelter and retained three log proposals and one other shelter, 206 checked parts, stamp d83e805d757882c0. No world edits, shelter use or fallen tree collision were activated. A compact planting experiment had little effect at independent interior viewpoints. It remains offline.
+
 ## Fuller woodland shrubs · 19 December 2026
 
 **Unreal 5.9 standalone editor PASS. Windows 133 deferred.** The request at 1a4abb80 includes the underfoot audio and brush response from 132 and supersedes that pending request. The oldest package contains local player data. Rotation stopped before removal. Windows 131 remains the latest verified game.
