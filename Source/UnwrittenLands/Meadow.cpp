@@ -735,11 +735,11 @@ void AIsland::SelectMeadowStudy()
         Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
         GrassOverride->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass") &&
         MeadowLODScale(Grass.Get())==.70f;
-    const bool Sun=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"));
+    const bool UseSunBent=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"));
     const bool Dune=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent"));
-    const TCHAR* Path=Sun ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent.SM_SunBent") :
+    const TCHAR* Path=UseSunBent ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent.SM_SunBent") :
         TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_DuneBent.SM_DuneBent");
-    UStaticMesh* Candidate=Stock && (Sun!=Dune) ? LoadObject<UStaticMesh>(nullptr,Path) : nullptr;
+    UStaticMesh* Candidate=Stock && (UseSunBent!=Dune) ? LoadObject<UStaticMesh>(nullptr,Path) : nullptr;
     if (Candidate && Candidate->IsCompiling())
         FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Candidate,1));
     bool Valid=Candidate && Candidate->GetPathName()==Path && !Candidate->IsCompiling() && !Grass->IsCompiling() &&
@@ -755,6 +755,6 @@ void AIsland::SelectMeadowStudy()
             FMath::Abs(Candidate->GetSourceModel(L).ScreenSize.Default-Screens[L])<.00001f;
     if (Valid) MeadowStudyGrass=Candidate;
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_%s selected=%d fallback=%d"),
-        Sun ? TEXT("SUNBENT") : TEXT("DUNEBENT"),int(Valid),int(!Valid));
+        UseSunBent ? TEXT("SUNBENT") : TEXT("DUNEBENT"),int(Valid),int(!Valid));
 }
 #endif

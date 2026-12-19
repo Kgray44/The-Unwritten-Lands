@@ -2,7 +2,7 @@
 
 ## Woodland delivery · 19 December 2026, 06:43 EST
 
-Windows 126 published at `d20bbdba`. Arbor's four Underspray meshes use Biosphere's validated ground contacts in the three ordinary forests. Each forest passed a packaged visit and return with the expected counts and placement identities. See the [timings](STATUS.md). Separate guarded editor work includes new survey cameras, a wind-driven river film and Terra's tilted rock beds. No changes to the travel list or existing world identities.
+Windows 126 published at `d20bbdba`. Arbor's four Underspray meshes use Biosphere's validated ground contacts in the three ordinary forests. Each forest passed a packaged visit, walk and save with the expected counts and placement identities. The separate editor routes also tested returning to the saved forest. See the [timings](STATUS.md). Separate guarded editor work includes new survey cameras, a wind-driven river film and Terra's tilted rock beds. No changes to the travel list or existing world identities.
 
 ## Woodland return · 19 December 2026, 06:25 EST
 
