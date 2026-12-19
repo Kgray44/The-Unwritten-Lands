@@ -5,8 +5,8 @@ lighting, foliage, bank fit, streaming, compressed mips or timing estimates.
 """
 import numpy as np
 
-from UnderstoryScale import Bake,CASES,LitterScale,duff,ground,load,walk_back
-from SwaleScale import material,profile,weight
+from UnderstoryScale import Bake,CASES,LitterScale,duff,ground,load,walk_back,u
+from SwaleScale import BOXES,material,pose,profile,weight
 
 TAIL=(.016,.028,.04,.045,.055,.065,.076,.088,.1,.111,.121,.14,.18,.24)
 
@@ -50,6 +50,20 @@ def joint_cost():
     print(n,"inclined footprints, overlap of close atlas and far relief",np.sum((t>0.)&(widths<.016)))
 
 
+def divide(g):
+    # Exact 83 degree camera and four reference windows from Divide 35.
+    # Only support is needed here. At zero tint and zero atlas the two
+    # programs agree for all species and all ground/vegetation masks.
+    for box in BOXES:
+        p=pose(box,g)[0]
+        left,top,right,bottom=box
+        sy,sx=np.gradient(p[:,:2].reshape(bottom-top,right-left,2),axis=(0,1))
+        width=np.maximum(np.linalg.norm(sx,axis=2),np.linalg.norm(sy,axis=2))
+        t=u(.045,.121,width)
+        print("Divide",box,len(p),"active atlas / possible tint",np.sum(width<.016),np.sum(t<1.))
+        assert np.all(width>=.016) and np.all(t==1.)
+
+
 def main():
     joint_cost()
     maps=LitterScale.maps(Bake.DEST/"Litter")
@@ -58,15 +72,18 @@ def main():
     for name,cover,grid,cd,gd,points in CASES:
         a=load(cover,cd,(513,513,4),np.uint8)
         g=load(grid,gd,(257,257,12),"<f4").astype(float)
+        if name=="Drumlins":
+            divide(g)
         for point in points[:2]:
-            history=walk_back(a,g,maps,substrate,point,project,TAIL)
+            history=walk_back(a,g,maps,substrate,point,project,TAIL,fade=True)
             control,combined=history.T
             steps=np.abs(np.diff(combined))
             print(name,point,"unlit Y from atlas to 24 cm per px",np.round(history.T,5))
             print("max mean Y step, beyond atlas, at distance",
                   np.round([steps.max(),steps[3:].max(),steps[6:].max()],6))
             assert np.isfinite(history).all()
-            assert steps[6:].max()<.001
+            assert np.array_equal(combined[-4:],control[-4:])
+            assert steps[6:].max()<.002
             if point==points[0]:
                 assert combined[0]<control[0]-.012
                 assert np.ptp(combined[:5])<.01 and steps.max()<.009

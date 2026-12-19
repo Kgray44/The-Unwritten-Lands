@@ -45,7 +45,7 @@ def compare(a,g,p,maps):
     return before,after
 
 
-def walk_back(a,g,maps,duff,point,project=ground,tail=(.016,.028)):
+def walk_back(a,g,maps,duff,point,project=ground,tail=(.016,.028),fade=False):
     # Compare both layers at the same XY as the projected footprint grows.
     # Flat, dry, unobstructed ground with sea zero. One isotropic texel per
     # screen pixel at mips 2, 3 and 4, then two points beyond the atlas.
@@ -102,9 +102,10 @@ def walk_back(a,g,maps,duff,point,project=ground,tail=(.016,.028)):
             conifer = blend([.082,.048,.021],[.130,.074,.032],leaves/np.maximum(.001,needles+leaves))
             dew = sat(.26*damp+.88*moss)
             tone = np.clip(1.+.45*x-.33*y+.24*tx,.66,1.42)
+            reach_tint = 1.-u(.045,.121,foot) if fade else 1.
             result = []
             for toggle in (0.,1.):
-                under = sat(.31*peat+drop-.28*bare+.44*toggle*profile*(1.-drop))
+                under = sat(.31*peat+drop-.28*bare+.44*toggle*profile*(1.-drop)*reach_tint)
                 floor = blend(blend(turf,conifer,under),[.051,.067,.025],.47*dew)
                 floor = blend(floor,silt,bare)*tone[:,None]
                 direct = blend(bulk,floor,layer*(.28+.59*drop))
@@ -120,6 +121,8 @@ def walk_back(a,g,maps,duff,point,project=ground,tail=(.016,.028)):
             else:
                 # Disallow outside influences in the Grove computation.
                 assert layer.min()>.9999
+            if fade and width>=.121:
+                assert np.array_equal(*result)
             history.append([np.mean(c@Y) for c in result])
     return np.asarray(history)
 

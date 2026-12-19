@@ -68,7 +68,10 @@ class SurfaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Mulch.derive(bad)
         combined = Mulch.derive(swale)
-        self.assertEqual(combined,Understory.derive(drift).replace(SwaleLayer.OLD,SwaleLayer.NEW))
+        self.assertEqual(combined.count(Mulch.FADE),1)
+        self.assertIn("1.-smoothstep(.045,.121,vlWidth)",Mulch.FADE)
+        self.assertEqual(combined.replace(Mulch.FADE,Mulch.TINT),
+                         Understory.derive(drift).replace(SwaleLayer.OLD,SwaleLayer.NEW))
         self.assertEqual(combined.split("float reservoir =")[1],swale.split("float reservoir =")[1])
         self.assertEqual(combined.split("float vlDrop =")[0],swale.split("float vlDrop =")[0])
         self.assertEqual(combined.count("VrField.SampleGrad"),2)
