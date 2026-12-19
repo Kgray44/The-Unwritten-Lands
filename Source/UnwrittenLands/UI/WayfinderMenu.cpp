@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Homestead/Homestead.h"
 #include "../Verdant/ForestAssets.h"
 #include "WayfinderII/Tide.h"
 #include "Engine/World.h"
@@ -297,6 +298,15 @@ void SWayfinderMenu::BuildPage()
                 : TEXT("Compose a photograph with focus, aperture and exposure controls.");
         }
         if (Ready && !Showcase) OfferFitting();
+        if (Solo && Ready && !Showcase && !Session->FrontDoor)
+        {
+            auto* Builder=Session->PC->FindComponentByClass<UHomeBuilder>();
+            if (Builder && Builder->CatalogAccess()==EHomeBlock::None && UHomeBuilder::Offers(EHomeKind::Lantern))
+            {
+                Add(TEXT("Build"),[this]{ Session->HUD->EnterConstruction(); },TEXT("Solo"));
+                Rows.Last().Hint=TEXT("Place lights, furniture and shelter. Save your changes before leaving.");
+            }
+        }
         FString WorkshopHint;
         if (Solo && Ready && !Showcase && !Session->FrontDoor && Session->HUD->WorkshopOffer(WorkshopHint))
         {

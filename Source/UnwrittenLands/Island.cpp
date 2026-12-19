@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Homestead/Homestead.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
 #include "Interface_CollisionDataProviderCore.h"
@@ -243,6 +244,7 @@ bool UGenesisTerrain::GetPhysicsTriMeshData(FTriMeshCollisionData* Data,bool All
 
 AIsland::AIsland()
 {
+    CreateDefaultSubobject<UHomestead>(TEXT("Homestead"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> DriftArt(
         TEXT("/Game/UnwrittenLands/Wildlife/M_WildPlumage.M_WildPlumage"));
     WoodlandDriftMaterial=DriftArt.Object;
@@ -370,6 +372,9 @@ void AIsland::BeginPlay()
     }
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build(true);
+    if (Ready && HasAuthority() && GetNetMode()==NM_Standalone)
+        if (auto* Homes=FindComponentByClass<UHomestead>(); Homes && !Homes->State().World.IsValid())
+            Homes->Restore(WorldId,{});
 }
 
 void AIsland::AttachExplorer(APawn* Pawn)

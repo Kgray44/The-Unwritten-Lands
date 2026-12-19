@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Homestead/Homestead.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "UI/WayfinderHUD.h"
@@ -66,6 +67,7 @@ void AHorizonMode::Admit(AHorizonController* Player)
 
 AHorizonController::AHorizonController()
 {
+    CreateDefaultSubobject<UHomeBuilder>(TEXT("HomeBuilder"));
     static ConstructorHelpers::FObjectFinder<UInputMappingContext> Move(TEXT("/Game/Input/IMC_Default.IMC_Default"));
     static ConstructorHelpers::FObjectFinder<UInputMappingContext> Look(TEXT("/Game/Input/IMC_MouseLook.IMC_MouseLook"));
     Mappings.Add(Move.Object);

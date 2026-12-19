@@ -49,6 +49,7 @@ public:
     void DispatchDevices();
     void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
     void OpenConstruction();
+    void EnterConstruction();
     void UseFieldTarget();
     void ConstructionInput(int32 Command);
     bool ConstructionActive() const;

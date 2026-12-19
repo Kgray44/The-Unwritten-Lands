@@ -2,6 +2,7 @@
 #include "WayfinderMenu.h"
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
+#include "../Homestead/Homestead.h"
 #include "../Equipment/FieldAccess.h"
 #include "../Character/ExplorerExpression.h"
 #include "WayfinderLens.h"
@@ -32,13 +33,28 @@ const TArray<FKey>& FieldDeviceKeys()
 }
 }
 
+void AWayfinderHUD::EnterConstruction()
+{
+    if (!Menu || !Session || Session->FrontDoor || !Session->PC.IsValid()) return;
+    auto* PC=Session->PC.Get();
+    if (!PC->HasAuthority() || PC->GetNetMode()!=NM_Standalone || PC->GrappleInHand()) return;
+    const TWeakObjectPtr<APawn> Body=PC->GetPawn();
+    CancelDevice();
+    CloseFieldMenu();
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Body]{
+        if (!Body.IsValid() || !Session || !Session->PC.IsValid() || Menu || Workshop || Wheel ||
+            Body.Get()!=Session->PC->GetPawn() || FFieldAccess::Read(*Session->PC.Get()).BlocksNewInteraction()) return;
+        OpenConstruction();
+    }));
+}
+
 void AWayfinderHUD::DispatchDevices()
 {
-    if (!Session || !Session->PC.IsValid() || !DevicePrompt) return;
+    if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor) return;
     auto& PC=*Session->PC.Get();
     using Action=WayfinderII::EDeviceInput;
     const auto& Keys=FieldDeviceKeys();
-    if (PC.WasInputKeyJustPressed(Keys[int32(Action::Cancel)])) { CancelDevice(); return; }
+    if (PC.WasInputKeyJustPressed(Keys[int32(Action::Cancel)])) { CancelConstruction(); CancelDevice(); return; }
     int32 Press=INDEX_NONE;
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
@@ -54,7 +70,16 @@ void AWayfinderHUD::DispatchDevices()
     const auto* Pawn=PC.GetCharacter();
     const auto* Pose=Pawn ? Pawn->FindComponentByClass<UExplorerExpression>() : nullptr;
     if (!Pose || Pose->Expression.Gesture!=EExplorerGesture::Idle) { CancelDevice(); return; }
-    DeviceInput(Action(Press));
+    if (ConstructionActive())
+    {
+        // Place, cancel, rotate left/right, align, move, remove.
+        constexpr int32 Command[]={0,-1,4,6,2,3,5,-1};
+        static_assert(UE_ARRAY_COUNT(Command)==int32(Action::Cancel));
+        if (Command[Press]>=0) ConstructionInput(Command[Press]);
+        return;
+    }
+    if (!DeviceReady()) { CancelDevice(); return; }
+    if (!DeviceInput(Action(Press)) && Press==int32(Action::Use) && !DeviceActive()) UseFieldTarget();
 }
 
 void AWayfinderHUD::BeginPlay()
@@ -72,6 +97,8 @@ void AWayfinderHUD::BeginPlay()
     Session->Preferences->ReadProfile();
     Session->LoadGestureInput();
     ConfigureDevices(FieldDeviceKeys());
+    if (GetNetMode()==NM_Standalone)
+        ConfigureConstruction(EKeys::E,{EKeys::E,EKeys::Slash,EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Nine,EKeys::Right});
     if (OwnerPC->PlayerCameraManager)
     {
         Session->Lens = Cast<UWayfinderLens>(OwnerPC->PlayerCameraManager->AddNewCameraModifier(UWayfinderLens::StaticClass()));

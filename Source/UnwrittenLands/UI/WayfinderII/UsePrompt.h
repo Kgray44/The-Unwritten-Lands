@@ -78,8 +78,8 @@ public:
         const FFieldInk Ink(Player);
         const float S=FMath::Min3(Canvas->ClipY/800.f,Canvas->ClipX/480.f,1.8f)*Ink.Scale;
         const float X=Canvas->ClipX*.5f, Y=Canvas->ClipY*.64f;
-        const auto Face=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(12*S)));
-        FCanvasTextItem Text(FVector2D(X,Y),FText::FromString(Caption),Face,Ink.Ivory);
+        FCanvasTextItem Text(FVector2D(X,Y),FText::FromString(Caption),GEngine->GetMediumFont(),Ink.Ivory);
+        Text.Scale=FVector2D(S,S);
         Text.bCentreX=Text.bCentreY=true;
         Player.HUD->DrawRect(Ink.Deep,X-132*S,Y-19*S,264*S,38*S);
         Player.HUD->DrawRect(Ink.Brass,X-132*S,Y-19*S,3*S,38*S);

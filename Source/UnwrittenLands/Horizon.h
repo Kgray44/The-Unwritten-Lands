@@ -188,6 +188,8 @@ public:
     UPROPERTY()
     FReelRecord Reel;
     UPROPERTY()
+    TArray<uint8> HomeData;
+    UPROPERTY()
     FGuid WorldId;
     UPROPERTY()
     FIslandRecipe Recipe;

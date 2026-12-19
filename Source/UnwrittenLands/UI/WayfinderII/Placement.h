@@ -44,7 +44,7 @@ class FPlacement : public TSharedFromThis<FPlacement>
     double RefusalUntil=0.;
     FBuildKeys Keys;
     bool Building=false;
-    uint64 Painted=0;
+    uint64 Painted=0,CatalogFrame=0;
     FString Line,Controls,MoveKey,RemoveKey;
     double EditAt=0.;
     EMouseLockMode Lock=EMouseLockMode::LockOnCapture;
@@ -151,6 +151,7 @@ public:
         });
         PC->ReleaseMenuSprint();
         if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+        CatalogFrame=GFrameCounter;
         SAssignNew(Catalog,Workshop::SCatalog,Player,Recent,MoveTemp(Callback));
         View->AddViewportWidgetForPlayer(PC->GetLocalPlayer(),Catalog.ToSharedRef(),120);
         PC->SetShowMouseCursor(true);
@@ -229,7 +230,7 @@ public:
         { Cancel(); return; }
         if (Catalog)
         {
-            if (!Catalog->HasAnyUserFocus().IsSet() || Owner->CatalogAccess()!=EHomeBlock::None) Cancel();
+            if ((!Catalog->HasAnyUserFocus().IsSet() && GFrameCounter>CatalogFrame) || Owner->CatalogAccess()!=EHomeBlock::None) Cancel();
             return;
         }
         if (!Building) { Prompt.Draw(Player,Canvas,Keys.Use); return; }
@@ -303,7 +304,8 @@ public:
         HUD->DrawRect(Ink.Deep,Centre.X-450*S,Centre.Y-35*S,900*S,70*S);
         auto Label=[&](const FString& Text,float Y,FLinearColor Tint){
             FCanvasTextItem Item(Centre+FVector2D(0,Y*S),FText::FromString(Text),
-                FCoreStyle::GetDefaultFontStyle("Regular",FMath::Max(8,FMath::RoundToInt(12*S))),Tint);
+                GEngine->GetMediumFont(),Tint);
+            Item.Scale=FVector2D(S,S);
             Item.bCentreX=Item.bCentreY=true;
             Canvas->DrawItem(Item);
         };

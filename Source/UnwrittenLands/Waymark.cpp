@@ -2,6 +2,8 @@
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "Engineering/WindwardWorkshop.h"
+#include "Homestead/Homestead.h"
+#include "UI/WayfinderHUD.h"
 #if __has_include("Engineering/FieldDevices.h")
 #include "Engineering/FieldDevices.h"
 #endif
@@ -282,6 +284,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
              (CoveReturn() && !CoveLanding(Destination.LocalPosition)))) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
+    auto* Homes=FindComponentByClass<UHomestead>();
+    if (!Homes || Homes->NeedsSave() || Destination.HomeData.Num()>8192) return false;
     if (AHorizonController::FieldTrial())
         if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
@@ -312,10 +316,27 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         // Only the requested landing can consume the draft. Rollback always rebuilds.
         Build(false,Arrival ? Arrival->Take(Destination) : nullptr,Terrain);
     };
+    if (auto* PC=Cast<APlayerController>(Walker->GetController()))
+    {
+        if (auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD())) HUD->CancelConstruction();
+        if (auto* Builder=PC->FindComponentByClass<UHomeBuilder>()) Builder->Cancel();
+    }
+    const auto PreviousHomes=Homes->State();
+    if (!Homes->ClearForTravel()) return false;
     if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Expected,Pending);
-    auto Restore = [&](){ if (!Reuse) Rebuild(Previous,PreviousWorld,PreviousDigest); return false; };
+    auto Restore = [&]()
+    {
+        Homes->ClearForTravel();
+        WorldId=PreviousWorld;
+        if (!Reuse) Rebuild(Previous,PreviousWorld,PreviousDigest);
+        Homes->Replace(PreviousHomes);
+        ensureMsgf(Homes->CollisionReady(),TEXT("Failed to restore structure collision after travel"));
+        return false;
+    };
     if (!Ready || Digest!=Expected || (Recipe.Version==Terra::Valley::Recipe && !CoveReady(*this)))
         return Restore();
+    WorldId=Destination.WorldId;
+    if (!Homes->Restore(WorldId,Destination.HomeData)) return Restore();
     FVector Target;
     // A new Cove first lands at the protected origin. FinishCove reuses
     // this same sweep after the physical stand is registered.
@@ -328,8 +349,11 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     {
         const FVector Origin=GetActorLocation()+FVector(XY.X,XY.Y,0.);
         FHitResult Hit;
-        if (!GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,25000),Origin,ECC_Visibility,Params)
-            || Hit.GetComponent()!=Surface || Hit.ImpactNormal.Z<.74 || Hit.ImpactPoint.Z<Origin.Z+10.) return false;
+        const bool Inside=!Destination.HomeData.IsEmpty() && !Fallback && !Staging &&
+            FMath::IsWithinInclusive(XY.Z,50.,25000.);
+        const double StartZ=Inside ? XY.Z : 25000.;
+        if (!GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,StartZ),Origin,ECC_Visibility,Params)
+            || (Hit.GetComponent()!=Surface && !Homes->Floor(Hit.GetComponent())) || Hit.ImpactNormal.Z<.74 || Hit.ImpactPoint.Z<Origin.Z+10.) return false;
         Target=Hit.ImpactPoint+FVector(0,0,112);
         float Radius=43.f, Half=99.f;
         if (IsVerdantJourney())
@@ -346,7 +370,11 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (Local.ContainsNaN() || Local.Size2D()>=Recipe.Radius*98. || !Place(Local))
     {
         Fallback=true;
-        if (!Place(FVector::ZeroVector)) return Restore();
+        bool Found=Place(FVector::ZeroVector);
+        if (!Destination.HomeData.IsEmpty())
+            for (int I=0;I<16 && !Found;++I)
+                Found=Place(FRotator(0.,45.*I,0.).Vector()*(I<8 ? 500. : 1000.));
+        if (!Found) return Restore();
     }
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
     Walker->GetCharacterMovement()->StopMovementImmediately();
@@ -427,11 +455,15 @@ void AHorizonController::SaveWaymark()
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     UWaymark* Mark=Capture(Island);
     if (!BookmarkReel(*Mark)) { JourneyResult(TEXT("Check your reel before saving.")); return; }
+    auto* Homes=Island->FindComponentByClass<UHomestead>();
+    if (!Homes || !Homes->Store(Mark->HomeData))
+    { JourneyResult(TEXT("Construction could not be saved. Earlier saves kept.")); return; }
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
     if (CoveReturn() && Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
     const bool Saved=Store(Mark,LastSlot);
+    if (Saved) Homes->MarkSaved();
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);
 }
 
@@ -453,6 +485,7 @@ TSharedPtr<FWoodlandReturn> AHorizonController::PrepareWoodland(ECoveRoute Route
     if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
     auto* Land=SoloIsland(this);
     if (!Land || GetWorld()->GetRealTimeSeconds()<NextVisit) return {};
+    if (const auto* Homes=Land->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave()) return {};
     static TWeakPtr<uint8> InFlight;
     if (InFlight.IsValid()) return {};
     TSharedPtr<uint8> Slot=MakeShared<uint8>(0);
@@ -475,6 +508,8 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
 {
     auto* Island=SoloIsland(this);
     if (!Island || !CanExploreCove()) { JourneyResult(TEXT("The cove is unavailable in this world.")); return; }
+    if (const auto* Homes=Island->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave())
+    { JourneyResult(TEXT("Save your construction changes before leaving.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     const double Requested=Draft ? Draft->Started : FPlatformTime::Seconds();
     auto* Mark=Capture(Island);
@@ -616,6 +651,8 @@ void AHorizonController::NewIsland()
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("New islands are available in solo play.")); return; }
+    if (const auto* Homes=Island->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave())
+    { JourneyResult(TEXT("Save your construction changes before leaving.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
     UWaymark* Mark=Capture(Island);
@@ -641,6 +678,8 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Continue is available in solo play.")); return; }
+    if (const auto* Homes=Island->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave())
+    { JourneyResult(TEXT("Save your construction changes before leaving.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     const double Requested=FPlatformTime::Seconds();
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
