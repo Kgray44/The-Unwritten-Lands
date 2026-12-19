@@ -499,7 +499,7 @@ UE 5.9.0 CL 61469031 Development WindowsEditor, D3D12 SM6, RTX 5070 Laptop GPU d
 
 ### Massif · exposed upland rock at standing height
 
-**READY for private authoring** at `198aaa97`. PASS source and bounded fidelity and performance reviews. NOT RUN in UE. The six recorded walks below all use Mulch.
+Initial source at `198aaa97`. The six recorded walks below all use Mulch. See the later matched Massif failure before considering promotion.
 
 - At 1280 × 720, BookRoute shot 14, frame 1075, the broad face to the right of the grove reads as a single pale ramp with fine parallel scratches. In the lower window [748,948) × [300,354), mean 8-bit luma is 147.1/147.8 for LightNoon/BentNoon and 124.4/125.0 for LightCloud/BentCloud. Windows 125 Wildwood and Ridge give 136.1/137.4. The low sun brings out the joints but leaves a long orange band. Ridge already has strong fissures. The two Windows islands have different terrain and trees.
 - `MassifWalk.py <managed root>` links the 72 original PNGs from `Tests/BookRoute-118-WildwoodWalk{Light,Bent}{Noon,Cloud}` and `Tests/BookRoute-{Wildwood,Ridge}125` in private `Generated/Review/CliffWalk.html`. Frames 820–1075, stills 3–14. Editor pairs match logged pawn, terrain, forest, canopy and Scarp records. Windows pairs match horizontal positions only. See the corresponding editor logs or `125-{Wildwood,Ridge}Smoke.log` under Evidence.
@@ -518,7 +518,24 @@ Mean normalized 60 cm differences along strike rose .151 → .194, .196 → .248
 
 **Core handoff.** Stage.py `. V4MassifA --massif` verified 30 existing packages, 59,732,187 bytes. On direct signal only, private Entry via shared lease, `AuthorMassif.py -AuthorVerdantMassif`. Require `VA_MASSIF_AUTHORED`, clean shader log, graph `ba55448f7bdf7e9b202b9216e2c065911860fe330afbc4699e327ee650d57b2a` and `Native.py <job-folder> --massif`. Only M, MI and T in Massif. The inert `WildwoodMassif.patch` applies to `1a4571a1`. In the existing standalone unattended development editor review, add `-WildwoodMassif` to a confirmed Mulch run, excluding Granofels. Require `WILDWOOD_MASSIF bound=1 material=MI_Massif`, soil and canopy bindings. Omit the switch for control. Repeat shot 14 in both profiles and ordinary light on identical geography before promotion.
 
-DXC ps_6_0 /O3 harness 51,544 → 54,528 bytes. Static sample sites 26 → 28. Eligible pixels add a dimensions query, one or two filtered reads and arithmetic using Fracture's wrap sampler. One additional linear 1024² BC7 field, 11 nominal mips, 1,398,128 bytes. Native shader and sampler stats, cooked size, sampled residency and GPU costs remain unmeasured. Time separate cold and warm walks without photography.
+DXC ps_6_0 /O3 harness 51,544 → 54,528 bytes. Static sample sites 26 → 28. Eligible pixels add a dimensions query, one or two filtered reads and arithmetic using Fracture's wrap sampler. One additional linear 1024² BC7 field, 11 nominal mips, 1,398,128 bytes. Time separate cold and warm walks without photography.
+
+### Matched Massif failure and two separate corrections
+
+**PASS native and bound, FAIL visual.** Private V4MassifA used the `198aaa97` recipe and 30 matching inputs at HEAD `a5c5b684`. UE 5.9.0 CL 61469031, window-aesthetica-1797682178367849700.json, clean release. Native.py accepted all 33 packages and the expected graph. Three new LFS packages at `2a312eda`, 2,433,918 bytes. Private D3D12 SM5 statistics for Mulch → Massif were 151 → 151 vertex instructions, 3,461 → 3,675 pixel instructions and 14 → 14 samplers. The reported zero pixel samples is unusable. Game SM6 frame cost, cooked size and residency remain open.
+
+Core `0080b3d3` → `22c8600d`, `118-WildwoodWalkRockB` → `RockC` and `CuestaA` → `CuestaB` on the same job prefix. [LaminaStudy.py](../../../../Tests/Verdant/Aesthetica/LaminaStudy.py) accepts the managed root. With `--viewer` it links the 20 original BookRoute PNGs in Generated/Review/Massif.html. All 12 REGION_EYE and four RIDGE_EYE records, accepted forest, canopy, terrain and displayed stone counts match within each pair. The logged sun is 24° elevation and 132° yaw. Each standing eye precedes its capture by a tick.
+
+Massif paints paired dark strokes across the right cliff and repeats them on distant hills. Long displacement discontinuities and flank tint compound each other. In shot 9 the proportion of sampled wall pixels with (trial luma + 4)/(control luma + 4) below .75 is 8.28% on Aretes and 9.39% on Cuesta. Five dark hits across 20 rows persist at 4.29% and 6.47% of eligible centres. Corresponding figures for Divide 32 are 1.41% and .39%. Approach path median absolute 8-bit luma change is 1.00/.93. Keep Mulch as control.
+
+**Offline only** at `63fbfa8b`. The private WildwoodLamina.patch checks against `22c8600d`. In Core’s existing standalone editor Massif trial keep the successful soil and canopy bindings. Require WILDWOOD_BEDS bound=1 with exactly the selected flag. Omit both to retain original Massif.
+
+- Add `-WildwoodSubdued` for MassifMix .28 and MassifRelief .75 on the existing MID. No new asset. This reduces strength while retaining long joint traces.
+- Separately add `-WildwoodLamina` for an original 48 m replacement section with short inclined cuts and tapered bedding. Use the original 1/1 controls and the same VxField slot. No new graph, samples or sampler states. Budget a synchronous setup load and up to another nominal 1,398,128 BC7 bytes because the parent still references Massif. Source and seed in Lamina.json. Stage.py `. V4LaminaA --lamina` passed. On direct signal only use AuthorLamina.py with `-AuthorVerdantLamina`, require VA_LAMINA_AUTHORED and Native.py `<project> --lamina`. Admit only T_Lamina_Field.
+
+Terrain replay, source mips and neutral diffuse response exclude BC7, actor occlusion, exposure and temporal filtering. At shot 9 the p95 change in normal orientation from Mulch is 17.5°/18.0° for Massif, 3.8°/3.9° for Subdued and 4.9°/5.5° for Lamina. The respective standard deviations of log reflectance ratios are .380/.386, .082/.083 and .146/.146. Original modeled vs observed log changes correlate .42 on approach 9 and .97 at Divide, so estimates guide selection only.
+
+With `--directions`, require a darker centre than both shoulders at four of five points across 20 rows or columns including the centre. At the logged sun, Divide’s strongest 5% per direction produce steep runs at 1.93%/2.03% of centres for Massif, 1.69%/1.68% for Subdued and .37%/.36% for Lamina. Some weaker shallow runs replace them. At simulated noon Cuesta 11 still gives .80% shallow runs at a fixed .80 ratio. Inspect 9–11, 32/33, the lower ledge and the return walk under ordinary, noon and overcast light before promotion.
 
 ### Cuesta approach and Divide
 

@@ -121,7 +121,34 @@ def windows(boxes,array):
     return parts
 
 
-def compare(row,maps,mix,relief):
+def ridges(image,threshold):
+    # Sample lines spanning 20 rows or columns. Require a dark core with
+    # bilateral lighter shoulders. Four of five points must agree. Track
+    # both steep and shallow tangents to catch a rotated artifact too.
+    strengths = []
+    for swap in (False,True):
+        data = image.T if swap else image
+        best = np.zeros_like(data,dtype=bool)
+        for dx in range(-4,5):
+            along = np.array([5,dx])
+            across = np.array([-dx,5])
+            valleys = np.minimum(np.roll(data,across,(0,1)),np.roll(data,-across,(0,1)))
+            score = data/valleys
+            core = score[5:-5,5:-5]
+            cut = np.percentile(core,5) if threshold is None else threshold
+            dark = score<min(1.,cut)
+            votes = sum(np.roll(dark,along*j,(0,1)).astype(np.uint8) for j in (-2,-1,0,1,2))
+            best |= (votes>=4)&dark
+        strengths.append(best.T if swap else best)
+    return np.stack(strengths)[:,15:-15,15:-15].reshape(2,-1)
+
+
+def bilateral(boxes,signal,threshold):
+    marks = np.concatenate([ridges(a,threshold) for a in windows(boxes,signal)],axis=1)
+    return 100.*marks.mean(1)
+
+
+def compare(row,maps,mix,relief,directions=False):
     shot,boxes,p,n,jac,masks,measured = row
     old,new,a,b,ao,angle,read,*_ = S.response(p,n,jac,maps,masks,mix=mix,relief=relief)
     # Diffuse response only. Same source rock, fill and original normals.
@@ -136,10 +163,15 @@ def compare(row,maps,mix,relief):
     tilt = np.percentile(angle,95)
     # Signed changes under two other lighting profiles. Preserve colour
     # variation independently of the amount of normal perturbation.
-    tails = []
+    tails,lighting = [],[signal]
     for key in (9./1.15,2./1.35):
         ratio = new/old*(diffuse(b,61.,157.,key)+(ao-1.))/diffuse(a,61.,157.,key)
         tails.append(np.percentile(ratio,2))
+        lighting.append(ratio)
+    if directions:
+        # Per-direction fifth percentile makes repeated faint strokes
+        # comparable even after reducing the whole material's intensity.
+        return np.concatenate([bilateral(boxes,y,cut) for cut in (.80,None) for y in lighting])
     return np.r_[probe,assoc,tilt,np.std(np.log(new/old)),tails]
 
 
@@ -174,7 +206,7 @@ def verify_sampling(row,layers):
             assert np.array_equal(old,new) and np.array_equal(a,b) and np.all(ao==1.)
 
 
-def review(root):
+def review(root,directions=False):
     swale = [x-.5 for x in S.pyramid(S.Bake.DEST/"Swale/T_Swale_Field.tga",512)]
     base = (S.pyramid(S.Bake.DEST/"Escarpment/T_Fissure_Field.tga",1024),
             S.pyramid(S.Bake.DEST/"Fracture/T_Fracture_Field.tga",2048))
@@ -184,16 +216,26 @@ def review(root):
         grid = S.load(file,key,(257,257,12),"<f4").astype(float)
         print(digest,PAIRS[k])
         data = evidence(root,k)
-        image_review(*data[:2])
+        if not directions:
+            image_review(*data[:2])
         # 32/33 share a camera. Sample it once and measure both PNGs above.
-        print("Model p02, median, %<.60, %tracks, correlation to original change,",
-              "p95 normal degrees, SD log albedo ratio, noon and cloud p02")
+        if directions:
+            print("Steep/shallow % pairs. Observed .88 and p05, modeled .80 and p05 for logged, noon, cloud")
+        else:
+            print("Model p02, median, %<.60, %tracks, correlation to original change,",
+                  "p95 normal degrees, SD log albedo ratio, noon and cloud p02")
         for row in study(data,grid,swale):
-            original = compare(row,old,1.,1.)
-            subdued = compare(row,old,.28,.75)
-            lamina = compare(row,refit,1.,1.)
+            original = compare(row,old,1.,1.,directions)
+            subdued = compare(row,old,.28,.75,directions)
+            lamina = compare(row,refit,1.,1.,directions)
+            if directions:
+                print(row[0],"observed",np.round([bilateral(row[1],np.exp(row[-1]),t) for t in (.88,None)],3))
             for name,values in (("Massif",original),("Subdued",subdued),("Lamina",lamina)):
                 print(row[0],name," ".join(f"{v:.4f}" for v in values))
+            if directions:
+                assert np.isfinite(lamina).all()
+                assert lamina[:6].max()<original[:6].max()
+                continue
             # These thresholds refer to the relative diffuse proxy. The
             # displayed screenshots above cannot certify either candidate.
             assert original[4]>.30 and np.isfinite(lamina).all()
@@ -234,6 +276,8 @@ def viewer(root):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path,help="Managed root with Tests and Evidence")
-    parser.add_argument("--viewer",action="store_true",help="Link original gameplay PNGs only")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--viewer",action="store_true",help="Link original gameplay PNGs only")
+    mode.add_argument("--directions",action="store_true",help="Test steep and shallow sustained contrast")
     args = parser.parse_args()
-    viewer(args.root) if args.viewer else review(args.root)
+    viewer(args.root) if args.viewer else review(args.root,args.directions)
