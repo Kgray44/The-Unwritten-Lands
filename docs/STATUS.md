@@ -1,4 +1,15 @@
 # Genesis delivery log
+
+## Between the birches · 19 December 2026
+
+**Windows 139 PASS** at f8a5b6a2. Fuller young birch and beech, stronger gust response and background preparation for returns. The nine travel checks passed. The Wildwood walk still had a 159 ms frame. No general performance improvement claimed.
+
+**Next candidate, standalone PASS for the Wildwood encounter.** The Development Editor game at c005c0df used the normal fresh solo menu at 24 Hz. In Scamper140E five squirrels changed trees ten times with 53 ground bounds. Resident 3364502891 reacted to a running observer on the ground at 20.292 s, reached tree 4044 from 4000 at 21.292 s and climbed to a 106 cm grip. Frames 07, 10 and 15 show the ground approach, leap and climb. Reproduce with Tests/Verdant/Excursions.py --follow and verify with Tests/Wildlife/Crossing.py LOG --key 3364502891 --flight --rise. No wildlife commands. Multiplayer and packaged encounters NOT RUN.
+
+Wayfinder II keeps all nine destinations. Settings shows the running version under Developer. Wildwood bound all three new leaf materials and the warm fair-weather light at 4565 K. The airborne simulation uses local light and wind. Sustained visibility and cost still need comparison.
+
+**Experimental only.** Spring140C placed 8 alders and 25 willows on both banks. The wide adult gap and bare slopes remain visible. The first reverse biome walk failed its collision check at a boulder before setup. The new northern detour retains all five stops and requires independent verification. No existing world was regenerated.
+
 ## Enclosure and return readiness · 19 December 2026
 
 **Windows 138 remains the verified baseline for this comparison.** Core integrated [the field guides](54-VERDANT-II.md) and retained the [progress report](VERDANT-PROGRESS.md). Build 139 was in packaging when the owner launched 138. The player has priority. Core's later changes below are local candidates, outside both packages.

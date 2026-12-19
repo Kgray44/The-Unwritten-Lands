@@ -8,9 +8,9 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
-**Windows 138 published** · Open Play.cmd and choose **F10 → Explore Verdant Valleys** for a fresh solo forest. Look above the trail with **V** and change wind with **Y**. This release adds taller saplings, small tree groups, fuller shrubs, footstep and brush response, and stronger canopy movement to the dense stands of 131. All nine destinations passed Windows travel. [Walking tests and limitations](docs/STATUS.md) include slower frames on all three forest routes.
+**Windows 139 published** · Open Play.cmd and choose **F10 → Explore Verdant Valleys** for a fresh solo forest. Young yellow birch and beech have fuller lower branches, and taller young trees bend further in gusts. All nine destinations passed Windows travel. [Walking tests](docs/STATUS.md) still show stalls, especially in Wildwood.
 
-**Young woodland · Windows 139 in packaging** · Young birch and beech have fuller lower branches. Tall young trees bend further in gusts. [See the matched views, tradeoffs and return test](docs/STATUS.md). Play.cmd always selects the latest verified build.
+**Next Windows candidate** · Open **F10 → Settings → Developer** to see the running build. Hold **E** for Gestures. In Wildwood, watch the ground between trunks and approach a feeding squirrel. Look for warmer daylight, richer leaf colour and windborne seeds in sunny clearings. River planting and regional walk studies remain experimental.
 
 **Canopy wind · Windows 138** · Choose **F10 → Explore Verdant Valleys** and enter Wildwood, High Corrie or Wildwood Ridge. Press **V**, look up under a tree and tap **Y** to raise the wind. Tap **Y** again to ease it. Mature spruce, maple and birch crowns now sway more, with finer movement at the tips. [Matched Wildwood views and test results](docs/STATUS.md) show stronger movement. Young trees can still appear late on return. The standalone tests use the same solo menu as the Windows builds.
 

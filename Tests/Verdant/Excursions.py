@@ -23,6 +23,19 @@ def approach(lead=28):
                            (event.split(":",1) for event in events))
 
 
+def follow():
+    # Same approach through the first sight cue. Stop and face the next trunk
+    # while the resident is still crossing. Only steer the player's view.
+    start=approach().split("492:Shot")[0]
+    assert start.endswith("482:Shot,")
+    return start+(
+        "486:Shot,489:Input.-key W,490:Shot,491:Genesis.BookRoute Ahead,"
+        "493:Genesis.BookRoute ReadEye,494:Shot,497:Shot,500:Shot,503:Shot,"
+        "506:Shot,509:Shot,512:Shot,516:Shot,524:Shot,540:Shot,565:Shot,"
+        "580:Genesis.BookRoute Watch,582:Input.+key S,599:Input.-key S,"
+        "670:Shot,856:Shot,1010:Shot,1170:Shot")
+
+
 def inspect(text):
     assert "LogExit: Exiting" in text and "WILDWOOD_DISPLAY generation=8" in text
     assert not re.search("Fatal error|Ensure condition failed|: Error:|REGION_REJECT",text)
@@ -85,7 +98,9 @@ def inspect(text):
 
 
 if __name__=="__main__":
-    if sys.argv[1]=="--route":
+    if sys.argv[1]=="--follow":
+        print(follow())
+    elif sys.argv[1]=="--route":
         print(approach())
     else:
         inspect(Path(sys.argv[1]).read_text(errors="replace"))
