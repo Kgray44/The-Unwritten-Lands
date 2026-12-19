@@ -1067,16 +1067,14 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
                                         Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
                                         DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
                                     {
-                                        const bool Mulch=!Verdant::Wildwood::Comparison() ||
-                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch"));
-                                        Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
-                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
-                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
-                                            Verdant::Wildwood::DisplayLayer(TEXT("WildwoodSwale")) &&
-                                            !Mulch &&
-                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")) &&
-                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
-                                            Mulch);
+                                        const bool StudyMode=Verdant::Wildwood::Comparison();
+                                        const bool ForestFloor=StudyMode && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory"));
+                                        const bool Dunes=StudyMode && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm"));
+                                        const bool Mulch=StudyMode ? Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")) :
+                                            !Verdant::Wildwood::PreviousGround();
+                                        const bool Swale=Verdant::Wildwood::DisplayLayer(TEXT("WildwoodSwale")) &&
+                                            !Mulch && !ForestFloor && !Dunes;
+                                        Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,ForestFloor,Dunes,Swale,Mulch);
                                         if (Mulch && Layer==DriftStudy)
                                         {
                                             Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,false,false,true);

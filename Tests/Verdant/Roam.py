@@ -313,7 +313,7 @@ def audit(log):
                 ("2",crown+"Relay","254")]
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
             cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
-            litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data,study=extra[0] if extra else None)
+            litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data,study=extra[0] if extra and not ordinary else None)
         assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
         assert proof[1][:4]==("17122","16339","1541","665")
     for e, desired in zip(eyes, ((12.,90.),(-72.,12.))):

@@ -18,6 +18,13 @@ inline bool ReviewLayer(const TCHAR* Switch)
 #endif
 }
 
+// An ordinary comparison walk can isolate the previous ground without
+// also disabling unrelated trees and floor layers.
+inline bool PreviousGround()
+{
+    return ReviewLayer(TEXT("WildwoodSwale"));
+}
+
 // Display only. The owning island checks the signed world and stock grants.
 // An isolated control can request individual layers against the prior forest.
 inline bool Comparison()

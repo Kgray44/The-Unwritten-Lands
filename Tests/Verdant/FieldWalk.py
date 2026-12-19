@@ -58,6 +58,7 @@ def record(path,title,initial,caption):
 
 def build(root):
     data=[record(root/(stem+".html"),*spec) for stem,*spec in PAGES if (root/(stem+".html")).is_file()]
+    data.sort(key=lambda item:item["kind"]!="Windows Development")
     assert data and data[0]["kind"]=="Windows Development"
     html=Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     (root/"VerdantWalk.html").write_text(html.replace("/*PAIRS*/",json.dumps(data).replace("<",r"\u003c")),encoding="utf8")

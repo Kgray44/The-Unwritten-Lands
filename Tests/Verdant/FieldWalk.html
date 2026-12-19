@@ -7,7 +7,7 @@ header,nav,footer,.bar{display:flex;align-items:center;justify-content:space-bet
 h1,h2{margin:0;font:normal clamp(1.9rem,4vw,3.2rem)/1.15 Georgia,serif}h2{font-size:1.8rem}
 small,#kind,summary,button{letter-spacing:.06em}small,#kind{color:#e9c486;text-transform:uppercase;font-size:.76rem}
 p{color:#c3d4c8;margin:.75rem 0}a{color:#f6cf96;text-underline-offset:4px}header{padding-bottom:1rem;border-bottom:1px solid #43524b}
-.layout{display:grid;grid-template-columns:255px 1fr;gap:2.1vw;margin:1.5rem 0}aside{display:grid;gap:6px;align-content:start}article{min-width:0}
+.layout{display:grid;grid-template-columns:255px 1fr;gap:2.1vw;margin:1.5rem 0}aside{display:grid;gap:6px;align-content:start;position:sticky;top:.7rem;max-height:calc(100vh - 1.4rem);align-self:start;overflow:auto;padding:4px 10px 4px 4px;scrollbar-color:#516f64 #111c1a}article{min-width:0}
 button,select{font:inherit;color:inherit;background:#192926;border:1px solid #4a655d;padding:.55rem .8rem;border-radius:4px;cursor:pointer}
 aside button{text-align:left;border-color:transparent}aside small{margin:.9rem 0 .3rem}aside small:first-child{margin-top:0}
 [aria-pressed=true]{background:#d5e3c7;color:#13251e}button:hover,select:hover{border-color:#e8bc7a}*:focus-visible{outline:3px solid #e4b273}
@@ -16,7 +16,7 @@ img{width:100%;position:absolute;inset:0;user-select:none;pointer-events:none}#c
 #cut::before{content:"↔";position:absolute;top:49%;left:-17px;border-radius:100%;width:36px;line-height:36px;text-align:center;background:#fff;color:#162721;font-size:20px}
 input{width:100%;accent-color:#e6c581;margin:0;min-height:28px}footer{color:#becfc5;font-size:.9rem}strong{font-variant-numeric:tabular-nums;color:#fff}
 #note{font-size:.9rem}legend{color:#ecddae}#tag{font-size:.8rem;color:#b6bda9}aside p{font-size:.92rem}nav{gap:6px}
-@media(max-width:900px){.layout{grid-template-columns:1fr}aside{display:flex;flex-wrap:wrap}aside p,aside small{display:none}aside button{font-size:.9rem}select{max-width:54vw}header{gap:.3em}footer{gap:4px}}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;display:flex;max-width:94vw;white-space:nowrap;scroll-snap-type:x proximity}aside button{scroll-snap-align:start}.bar a{overflow-wrap:anywhere;max-width:100%}aside p,aside small{display:none}aside button{font-size:.9rem}select{max-width:54vw}header{gap:.3em}footer{gap:4px}}
 </style>
 <main>
 <header><div><small>The Unwritten Lands &nbsp; / &nbsp; Project Verdant</small><h1>Field photographs</h1></div><div id="tag">UNREAL ENGINE 5 &nbsp; / &nbsp; 1280 × 720</div></header>
@@ -60,7 +60,7 @@ entries.forEach((item,i)=>{
  if(!i||entries[i-1].kind!==item.kind){let h=document.createElement('small');h.textContent=item.kind;$('tabs').append(h)}
  const b=document.createElement('button');b.textContent=item.title;b.onclick=()=>select(i);buttons.push(b);$('tabs').append(b)
 });
-const hint=document.createElement('p');hint.textContent='In solo play, press F10 and choose Explore Verdant Valleys. Open Wildwood or High Corrie. Walk with W and switch views with V.';$('tabs').append(hint);
+const hint=document.createElement('p');hint.textContent='In solo play, press F10 and choose Explore Verdant Valleys. Open Wildwood or High Corrie. In Windows 124, try Wildwood Ridge too. Walk with W and switch views with V.';$('tabs').append(hint);
 $('prev').onclick=()=>show(scene.selectedIndex-1);$('next').onclick=()=>show(scene.selectedIndex+1);scene.onchange=()=>show(scene.selectedIndex);
 slider.oninput=()=>split(+slider.value);$('before').onclick=()=>split(100);$('after').onclick=()=>split(0);$('middle').onclick=()=>split(50);
 function drag(e){const r=pair.getBoundingClientRect();split(100*(e.clientX-r.left)/r.width)}

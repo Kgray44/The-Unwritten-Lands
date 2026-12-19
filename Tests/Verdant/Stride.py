@@ -16,14 +16,20 @@ def run(log):
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
-    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route("Ridge" if "WILDWOOD_FOREST digest=cdc194a5 " in data and "-WildwoodRidge" not in data else "Wildwood"), events
+    digest,=re.findall(r"WILDWOOD_FOREST digest=([0-9a-f]+) ",data)
+    choice={"cdc194a5":"Ridge","996ef6ce":"Corrie","845b1ddb":"Wildwood"}[digest]
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route("Wildwood" if "-WildwoodRidge" in data else choice),events
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
     ridge = "-WildwoodRidge" in data or "WILDWOOD_FOREST digest=cdc194a5 " in data
-    proof=wildwood_receipt(session, ridge=ridge, cover=True, vale="-WildwoodHerbControl" not in data,
+    corrie=choice=="Corrie"
+    proof=wildwood_receipt(session, ridge=ridge,corrie=corrie, cover=True, vale="-WildwoodHerbControl" not in data,
                           litter="WILDWOOD_LITTER building=" in data)
     if ridge:
         assert proof and proof[0][:2]==("1446","1366") and proof[0][-1]=="128116e085d8e493"
         assert proof[1][2]=="1366"
+    elif corrie:
+        assert proof and proof[0]==("1008","932","834","13","b87cdc07da1d1bcb")
+        assert proof[1][:4]==("14988","14215","932","614")
     else:
         assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
         assert proof[1][:4]==("17122","16339","1541","665")
@@ -34,7 +40,7 @@ def run(log):
     if ridge:
         assert all(session.index(tag)<start for tag in ("WILDWOOD_COPSE proposed=", "WILDWOOD_LITTER bound=1"))
     elif "WILDWOOD_DISPLAY generation=" in data and "-WildwoodCompare" not in data:
-        assert woodland_ready(session[:start])
+        assert woodland_ready(session[:start],corrie=corrie)
     if "-WildwoodRegrowth" in data:
         assert session.index("WILDWOOD_REGROWTH proposed=")<start
     if "-WildwoodLitter" in data:
@@ -50,6 +56,9 @@ def run(log):
     assert stamps==[int(i) for cmd,i in events],stamps
     assert len(frames)>=1150
     print(log.stem, re.findall(r"WILDWOOD_(?:RESIDENCY|TRAVEL) [^\r\n]+",data))
+    arrival=[float(r[header.index("FrameTime")]) for r in frames[289:819]]
+    print("Entry 290..819 peak ms",max(arrival),"at",290+arrival.index(max(arrival)),
+          "over 50 ms",sum(ms>50 for ms in arrival))
     for label,lo,hi in [("move",831,1098),("after V",890,1098),("standing",700,820)]:
         rows=frames[lo-1:hi-1]
         table={k:summary([float(r[header.index(k)]) for r in rows])

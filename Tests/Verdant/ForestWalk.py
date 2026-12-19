@@ -29,7 +29,7 @@ def walk(log):
         assert key=={"Wildwood":"845b1ddb","Corrie":"996ef6ce","Ridge":"cdc194a5"}[package[2]]
         save=root/"Tests"/("BookRoute-"+package[2]+build)/"Saved"
         folder="Windows"
-        name=f"{package[2]} · Windows {build} · {receipts[0]['sha'][:8]}"
+        name=f"Windows {build} · {package[2]} · {receipts[0]['sha'][:8]}"
     else:
         save=root/"Tests"/("BookRoute-"+log.stem)/"Saved"
         folder="WindowsEditor"
