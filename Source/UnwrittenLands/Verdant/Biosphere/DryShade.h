@@ -75,6 +75,7 @@ private:
             const double reach=pad+.43+draw(n+3)*1.59;
             const double cx=tree.X+reach*std::cos(bearing),cy=tree.Y+reach*std::sin(bearing);
             const double drift=draw(n+4),vigor=draw(n+5);
+            unsigned recruits=0;
             for (unsigned k=0;k<Siblings && Rows.size()<limit;++k)
             {
                 const int j=n+8+int(k)*8;
@@ -108,7 +109,9 @@ private:
                 const double pick=.58*drift+.42*draw(j+3);
                 const double size=.62*vigor+.38*draw(j+4);
                 const double seed=Unit(.10+.31*f->Needles+.26*f->Regrowth+.17*f->Breakage);
-                const bool spruce=f->Sun>.10 && pick<seed && p->Moisture>.17;
+                // Only the first pair of successful recruits can overtop a
+                // drift. Later slots retain their own ID and low habit.
+                const bool spruce=recruits<2 && f->Sun>.10 && pick<seed && p->Moisture>.17;
                 const unsigned code=spruce?414u:f->Sun>.37 && pick>.73?518u:
                     p->Moisture>.34 && f->Drainage<.36 && f->Shade>.48?504u:503u;
                 const auto cell=std::uint64_t(v)*512u+unsigned(u);
@@ -142,6 +145,7 @@ private:
                 Next.push_back(head);
                 head=std::int16_t(Rows.size());
                 Rows.push_back(row);
+                recruits+=unsigned(spruce);
             }
         }
         return true;
@@ -151,6 +155,9 @@ public:
                const Thicket& brush,const AdvanceGrowth& young)
     {
         if (Source || Failed || !young.Resolve(c,w,token,prior,brush)) return Stop();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (w.TrialFloor) return Stop();
+#endif
         Source=&young;
         Token=token;
         Count=c.Count();
