@@ -259,21 +259,34 @@ static void Camera(const V::World& w,const C::Change& change)
         return change.FloorM(change.Id,x,y).value_or(w.At(x,y)->ElevationM);
     };
     const double aim=floor(57.,40.);
-    double clearance=100.,sight=100.;
+    double clearance=100.,sight=100.,direct=100.,low=100.,high=0.;
+    const double control=w.At(57.,40.)->ElevationM;
+    const double focus=std::max(control,aim)+.01;
     assert(std::abs(aim-w.At(57.,40.)->ElevationM)>.16);
     for (int i=0;i<=48;++i)
     {
         const double eyeX=56.+2.*i/48.;
+        // Project each actual surface with a fixed eye, aim and 83° horizontal lens.
+        const double range=std::hypot(eyeX-57.,2.);
+        const auto project=[&](double h){
+            return 640.*std::tan(std::atan2(h-38.9,range)-std::atan2(focus-38.9,range))/
+                std::tan(41.5*std::numbers::pi/180.);
+        };
+        const double separation=std::abs(project(control)-project(aim));
+        low=std::min(low,separation);
+        high=std::max(high,separation);
         for (int n=0;n<=128;++n)
         {
             const double t=n/128.,x=std::lerp(eyeX,57.,t),y=38.+2.*t;
-            const double z=std::lerp(38.9,std::max(aim,w.At(57.,40.)->ElevationM)+.01,t);
+            const double z=std::lerp(38.9,focus,t);
             const double a=w.At(x,y)->ElevationM,b=floor(x,y);
             if (!n) clearance=std::min(clearance,z-std::max(a,b));
+            if (n<128) direct=std::min({direct,std::lerp(38.9,control,t)-a,std::lerp(38.9,aim,t)-b});
             sight=std::min({sight,z-a,z-b});
         }
     }
-    assert(clearance>1.5 && sight>0.);
+    std::printf("actual sight gap %.6f m projected separation %.3f..%.3f px\n",direct,low,high);
+    assert(clearance>1.5 && sight>0. && direct>0. && low>20.);
     std::printf("aim=%.4f control=%.4f clearance=%.4f line=%.6f\n",
         aim,w.At(57.,40.)->ElevationM,clearance,sight);
 }
@@ -298,7 +311,7 @@ int main(int argc,char** argv)
     assert(input.eof() && (totals==std::array<int,5>{8,60,368,8,299}));
     const C::Permit id{{C::Trial,{9,7,3,1},1,1,V::DetailRevision,.95},1,
                        int(mesh.P.size()),mesh.Faces.Num(),true,true};
-    auto pos=[&](int k)->const Vec& {return mesh.P.at(k);};
+    const std::span<const Vec> pos(mesh.P);
     constexpr int side=C::Size+2*V::Detail::Collar;
     std::vector<Terra::Boundary> snapshot;
     const auto start=Clock::now();
@@ -343,6 +356,8 @@ int main(int argc,char** argv)
     stale=id; stale.SurveyComplete=false;
     assert(!stage(stale));
     assert(!change.FloorM(id,47.,16.) && !change.FloorM(id,NAN,40.));
+    assert(!C::Prepare(w,id,mesh.Faces,pos.first(5),areas,read));
+    assert(!C::Prepare(w,id,mesh.Faces,pos.first(pos.size()-1),areas,read));
     assert(!C::Prepare(w,id,mesh.Faces,pos,areas,[](int,int){return Terra::Boundary{};}));
     const int k=C::Adapter::First+7*257+3;
     mesh.P.at(k).Z+=.1; // stale edited anchor, even if untouched

@@ -83,13 +83,14 @@ using Mask=std::array<bool,Cells*Cells>;
 // Any overlapping noncanonical triangle invalidates the entire patch,
 // even if its endpoints are outside it. No mutation of the input buffers.
 template<class Position>
-bool Match(const World& world,Change& out,std::span<const int> faces,const Position& pos)
+bool Match(const World& world,Change& out,std::span<const int> faces,std::span<const Position> pos)
 {
+    if (pos.size()!=size_t(out.Id.Vertices)) return false;
     for (int j=0;j<=Cells;++j)
     for (int i=0;i<=Cells;++i)
     {
         const int k=First+i+Width*j;
-        const auto& v=pos(k);
+        const auto& v=pos[k];
         if (v.X!=100*X(k) || v.Y!=100*Y(k) || v.Z!=world.HeightCm(k)) return false;
     }
     const auto valid=[&](int k){return k>=0 && k<out.Id.Vertices;};
@@ -97,9 +98,9 @@ bool Match(const World& world,Change& out,std::span<const int> faces,const Posit
     {
         const int a=faces[n],b=faces[n+1],c=faces[n+2];
         if (!valid(a) || !valid(b) || !valid(c)) return false;
-        const auto& p=pos(a);
-        const auto& q=pos(b);
-        const auto& r=pos(c);
+        const auto& p=pos[a];
+        const auto& q=pos[b];
+        const auto& r=pos[c];
         if (!std::isfinite(p.X+p.Y+q.X+q.Y+r.X+r.Y)) return false;
         if (std::max({p.X,q.X,r.X})<100*West || std::min({p.X,q.X,r.X})>100*(West+Span) ||
             std::max({p.Y,q.Y,r.Y})<100*South || std::min({p.Y,q.Y,r.Y})>100*(South+Span)) continue;
@@ -216,13 +217,13 @@ inline bool Emit(const World& world,const Relief& r,const Mask& locked,Change& o
 }
 }
 
-// Supply an immutable snapshot. Position(index) reads actual island-local
+// Supply an immutable snapshot. The position span holds actual island-local
 // XYZ centimetres. Read(x,y) returns Terra::Boundary in metres including
 // the full fitted channel, water and shore margins. SurveyComplete requires
 // all stock, pilot, retained, road, edit and installation envelopes.
 template<class Position,class Read>
 std::optional<Change> Prepare(const World& world,const Permit& permit,std::span<const int> faces,
-    const Position& pos,std::span<const Exclusion> areas,const Read& read)
+    std::span<const Position> pos,std::span<const Exclusion> areas,const Read& read)
 {
     if (!permit.Approved || !permit.SurveyComplete || !permit.GeometryRevision ||
         permit.Key.Patch!=Trial || !world.Valid() || world.Producer!=Trial.Producer ||
