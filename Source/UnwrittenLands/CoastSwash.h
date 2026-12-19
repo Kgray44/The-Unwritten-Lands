@@ -26,9 +26,12 @@ inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,do
 {
     if (jetSpeed) *jetSpeed=0.;
     SwellSample s=AtPoint(x,y,t,d,gain,chop,spread);
-    if (!(reach>0.) || d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
+    if (d<=-1.2 || d>=3.9 || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(t) || !std::isfinite(d) || !std::isfinite(gain) ||
         !std::isfinite(chop) || !std::isfinite(reach)) return s;
+    // SwashReach controls the shore displacement, not the river supply.
+    // Preserve the unmodified sea surface when swash is disabled.
+    if (!(reach>0.) && !(outflow.Rate>0.)) return s;
     const double strength=std::clamp(gain,0.,2.)*std::clamp(reach,0.,1.);
     x-=s.OffsetX;
     y-=s.OffsetY;
@@ -36,19 +39,23 @@ inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,do
     {
         return outflow.Crest(X,Y,T,Runup(X,Y,T,d,strength),strength);
     };
-    s.Height+=Z(x,y,t);
+    if (reach>0.) s.Height+=Z(x,y,t);
     // Phase follows the original sea mesh, but a wave may now be
     // visible over an excavated channel that used to be dry sand.
     s.Wet=d+incision+s.Height>0.;
     // Differentiate at constant bottom depth, as with the deep water bands.
     if (s.Wet && outflow.Rate>0.)
     {
-        const double speed=outflow.Jet(x,y)*.48;
+        // Fade the horizontal estimate at both depth cutoffs of this
+        // model. A hull crossing a contour should not lose 0.48 m/s in
+        // one station. Use the very same term for particle and drift.
+        const double support=Ramp(-1.2,-.69,d)*(1.-Ramp(3.,3.9,d));
+        const double speed=outflow.Jet(x,y)*.48*support;
         if (jetSpeed) *jetSpeed=speed;
         s.VX+=speed*outflow.U;
         s.VY+=speed*outflow.V;
     }
-    if (s.Wet && (strength>0. || outflow.Rate>0.))
+    if (reach>0. && s.Wet && (strength>0. || outflow.Rate>0.))
     {
         constexpr double e=.015625;
         s.SlopeX+=(Z(x+e,y,t)-Z(x-e,y,t))/(2.*e);
