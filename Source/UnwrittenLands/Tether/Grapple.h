@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Action.h"
 
 class APawn;
 class UMaterialInterface;
@@ -30,8 +31,6 @@ struct FSupport
 // verify the same support and permissions, even with the camera turned away.
 using FResolve = bool(*)(APawn*, const FHitResult&, FSupport&);
 
-enum class EStage : uint8 { Stowed, Ready, Flight, Seated, Recall };
-enum class ECue : uint8 { None, Fired, Blocked, Glanced, Missed, Caught, Released, Lost, Returned };
 
 class FGrapple
 {

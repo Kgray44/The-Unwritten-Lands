@@ -1,0 +1,257 @@
+#pragma once
+
+#include "Action.h"
+#include "../Engineering/SharedLine.h"
+#include <optional>
+
+namespace Tether
+{
+namespace Line = Ingenuity::LineV1;
+using Line::End;
+using Line::Point;
+using Line::Id;
+
+struct FImpact
+{
+    Point Centre{}, Contact{}, Normal{};
+    bool Penetrating = false;
+};
+
+// The host obtains the actual first hit and retains its component reference.
+// Only this device owns the hook, never the player or the target.
+class FShot : public FAction
+{
+public:
+    static constexpr double CapacityM = 24.;
+    static constexpr double RadiusCm = 3.;
+    static constexpr double SpeedCmS = 3600.;
+    static constexpr double ReturnCmS = 4800.;
+    static constexpr double MaxAge = .85;
+    static constexpr double Step = 1./120.;
+
+    Point Head{}, Facing{1.,0.,0.};
+    double Age = 0.;
+    const Line::State& Read() const
+    {
+        static constexpr Line::State Empty{};
+        return Cord ? Cord->Read() : Empty;
+    }
+
+    void Release(ECue Why = ECue::Released)
+    {
+        Pending = false;
+        if (!Loaded()) return;
+        if (!Cord->Release(Read().Current.Tag).Ok) { Finish(ECue::Lost); return; }
+        Mode = EStage::Recall;
+        Age = 0.;
+        Notify(Why);
+    }
+
+    void Reset()
+    {
+        if (Cord) Finish(ECue::Lost);
+        Pending = Held = Up = false;
+    }
+
+    // Start only on the input edge. The caller generates a fresh host key,
+    // never a client-selected target. Gravity is the current world's cm/s².
+    template<class World>
+    void Launch(World& W, Line::Key Key, End Mount, Point Eye, Point Forward, double Gravity)
+    {
+        if (!Pending) return;
+        Pending = false;
+        Head = Mount.WorldCm;
+        if (Mode != EStage::Ready || !Focus || !Up || !Line::Detail::Valid(Key) ||
+            !Line::Detail::Valid(Mount) || !Line::Detail::WorldPoint(Eye) ||
+            !Unit(Forward) || !Finite(Gravity) || Gravity > 0. || Gravity < -4000. ||
+            W.Covered(Head, RadiusCm))
+        {
+            Notify(ECue::Blocked);
+            return;
+        }
+
+        // Compensate for muzzle parallax and a low ballistic arc to the
+        // sighted surface. Every metre of the resulting flight is swept.
+        constexpr double Reach = CapacityM*100.;
+        const Point Target = W.Sight(Eye, Eye + Forward*(Reach + (Eye-Head).Size()));
+        const Point Offset = Target-Head;
+        if (!Line::Detail::WorldPoint(Target) || Offset.Size() < 20. ||
+            Offset.Dot(Forward) < .35*Offset.Size())
+        {
+            Notify(ECue::Blocked);
+            return;
+        }
+        Acceleration = {0.,0.,Gravity};
+        Point Aim = Offset;
+        for (int I=0; I<3; ++I)
+        {
+            const double T = std::min(Reach, Aim.Size()) / SpeedCmS;
+            Aim = Offset - Acceleration*(.5*T*T);
+        }
+        Facing = Aim*(1./Aim.Size());
+        Velocity = Facing*SpeedCmS;
+        Age = 0.;
+        Line::Sample Start{{Key,1,1},Mount,Hook(Key),0.};
+        if (!Cord.emplace().Create(Start,CapacityM).Ok) { Finish(ECue::Lost); return; }
+        Mode = EStage::Flight;
+        Notify(ECue::Fired);
+    }
+
+    template<class World>
+    void Advance(World& W, Point Muzzle, double Seconds)
+    {
+        if (!Cord) { Head = Muzzle; return; }
+        if (!Line::Detail::WorldPoint(Muzzle) || !Finite(Seconds) || Seconds < 0.)
+        {
+            Finish(ECue::Lost);
+            return;
+        }
+        if (!Focus && Mode == EStage::Flight) Release();
+        if (Mode == EStage::Recall)
+        {
+            Retrieve(W,Muzzle,Seconds);
+            return;
+        }
+        if (Mode == EStage::Seated)
+        {
+            auto S = Next(Muzzle);
+            End Check{};
+            if (!W.Resolve(Check) || !Line::Detail::SameMount(S.B,Check) ||
+                !Line::Detail::Valid(Check) || (Check.WorldCm-Head).Size() > .1 ||
+                !W.ClearPath(Muzzle,Head,true) || !Cord->Idle(S).Ok)
+                Finish(ECue::Lost);
+            return;
+        }
+
+        // Do not skip unchecked motion through a hitch. Limit work to 12
+        // sweeps and one direct path check at the accepted frame endpoint.
+        if (Seconds > 12.*Step || Age+Seconds > MaxAge)
+        {
+            Release(ECue::Missed);
+            return;
+        }
+        const int Count = std::clamp(int(std::ceil(Seconds/Step)),1,12);
+        const double Dt = Seconds / Count;
+        for (int I=0; I<Count; ++I)
+        {
+            const Point To = Head + Velocity*Dt + Acceleration*(.5*Dt*Dt);
+            FImpact Hit;
+            if (W.Sweep(Head,To,RadiusCm,Hit))
+            {
+                Impact(W,Muzzle,Hit,To);
+                return;
+            }
+            if ((To-Muzzle).Size() >= CapacityM*100.)
+            {
+                Release(ECue::Missed);
+                return;
+            }
+            Head = To;
+            Velocity = Velocity + Acceleration*Dt;
+            Facing = Velocity*(1./Velocity.Size());
+            Age += Dt;
+        }
+        auto S = Next(Muzzle);
+        S.B.WorldCm = Head;
+        S.PaidM = std::max(S.PaidM,(Head-Muzzle).Size()*.01);
+        if (!W.ClearPath(Muzzle,Head,false) || !Cord->Feed(S).Ok) Finish(ECue::Lost);
+    }
+
+private:
+    std::optional<Line::Line> Cord;
+    Point Acceleration{}, Velocity{};
+
+    static bool Finite(double V) { return Ingenuity::Flex::ContactDetail::FiniteCm(V); }
+    static bool Unit(Point V) { return Finite(V.Dot(V)) && std::abs(V.Dot(V)-1.) < .001; }
+    End Hook(const Line::Key& Key) const { return {Key.Line,Key.Line,Key.Generation,{},Head}; }
+
+    void Finish(ECue Why)
+    {
+        Cord->Destroy(Read().Current.Tag.Identity);
+        Cord.reset();
+        Mode = EStage::Ready;
+        Age = 0.;
+        Notify(Why);
+    }
+    Line::Sample Next(Point Muzzle) const
+    {
+        auto S = Read().Current;
+        ++S.Tag.Step;
+        S.A.WorldCm = Muzzle;
+        return S;
+    }
+    static void SwapHead(Line::Sample& S, const End& Tip)
+    {
+        if (!Line::Detail::SameMount(S.B,Tip)) ++S.Tag.Route;
+        S.B = Tip;
+    }
+
+    template<class World>
+    void Impact(World& W, Point Muzzle, const FImpact& Hit, Point To)
+    {
+        const Point Segment = To-Head;
+        const double Along = std::clamp((Hit.Centre-Head).Dot(Segment) /
+            std::max(1.e-12,Segment.Dot(Segment)),0.,1.);
+        if (Hit.Penetrating || !Line::Detail::WorldPoint(Hit.Centre) ||
+            !Line::Detail::WorldPoint(Hit.Contact) ||
+            (Hit.Centre-(Head+Segment*Along)).Size() > .1 ||
+            (Hit.Contact-Hit.Centre).Size() > RadiusCm+1. ||
+            (Hit.Contact-Muzzle).Size() > CapacityM*100.)
+        {
+            Release(ECue::Blocked);
+            return;
+        }
+        auto S = Next(Muzzle);
+        const double Reach = (Hit.Contact-Muzzle).Size()*.01;
+        End Support{};
+        if (Reach >= .35 && Unit(Hit.Normal) && Facing.Dot(Hit.Normal) <= -.10 &&
+            W.Resolve(Support) && Line::Detail::Valid(Support) &&
+            (Support.WorldCm-Hit.Contact).Size() <= 1. &&
+            W.ClearPath(Muzzle,Support.WorldCm,true))
+        {
+            SwapHead(S,Support);
+            // Leave a short free tail for settling and changing grip. No
+            // take-up or force while latched in T01. Moving beyond it ends
+            // the shot rather than moving a body without a traction owner.
+            S.PaidM = std::min(CapacityM,std::max(S.PaidM,Reach+.75));
+            if (!Cord->Latch(S).Ok) { Finish(ECue::Lost); return; }
+            Head = Support.WorldCm;
+            Facing = Hit.Normal*(-1.);
+            Mode = EStage::Seated;
+            Age = 0.;
+            Notify(ECue::Caught);
+            return;
+        }
+
+        Head = Hit.Centre;
+        S.B.WorldCm = Head;
+        S.PaidM = std::max(S.PaidM,(Head-Muzzle).Size()*.01);
+        if (!Cord->Feed(S).Ok) { Finish(ECue::Lost); return; }
+        Release(Reach < .35 ? ECue::Blocked : ECue::Glanced);
+    }
+
+    template<class World>
+    void Retrieve(World& W, Point Muzzle, double Seconds)
+    {
+        Age += Seconds;
+        const Point Delta = Muzzle-Head;
+        const double Distance = Delta.Size();
+        const double Run = Seconds*ReturnCmS;
+        if (Distance <= Run+.5 || Age >= .65)
+        {
+            Head = Muzzle;
+            Finish(ECue::Returned);
+            return;
+        }
+        // Recall is cosmetic. An occluded return retires in place, never
+        // passes through a new blocker and cannot seat a second time.
+        if (!W.ClearPath(Muzzle,Head,false)) { Finish(ECue::Returned); return; }
+        Facing = Delta*(-1./Distance);
+        Head = Head + Delta*(Run/Distance);
+        auto S = Next(Muzzle);
+        SwapHead(S,Hook(S.Tag.Identity));
+        S.PaidM = std::max((Distance-Run)*.01,S.PaidM-Run*.01);
+        if (!Cord->Recall(S).Ok) Finish(ECue::Returned);
+    }
+};
+}
