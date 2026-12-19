@@ -369,12 +369,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // ownership, discharge, rock lips and normal addition keep their old order.
     struct FPoolCell { int32 Key,First,Last; };
     struct FPoolPoint { Coast::RillVertex V; Coast::RockStrike Strike; };
-    constexpr int32 Across=15, PerCell=Across*Across, BatchSize=32;
+    constexpr int32 InnerSide=15, PerCell=InnerSide*InnerSide, BatchSize=32;
     TArray<FPoolCell> Jobs;
     TArray<FPoolPoint> Buffer;
     const FPoolPoint* Interior=nullptr;
     int32 Job=0, Used=0, BaseX=0, BaseY=0;
-    if (Planned && Prepared && D==Across+1 && FromGrid && IsWildwood() && Render &&
+    if (Planned && Prepared && D==InnerSide+1 && FromGrid && IsWildwood() && Render &&
         GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("CreekInteriors")))
     {
         Jobs.Reserve(Region.Num());
@@ -395,14 +395,14 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             {
                 const auto& Cell=In[L];
                 const int32 X0=Cell.Key%257-128,Y0=Cell.Key/257-128;
-                for (int32 B=1;B<=Across;++B)
-                for (int32 A=1;A<=Across;++A)
+                for (int32 B=1;B<=InnerSide;++B)
+                for (int32 A=1;A<=InnerSide;++A)
                 {
-                    const int32 I=X0*(Across+1)+A,J=Y0*(Across+1)+B;
+                    const int32 I=X0*(InnerSide+1)+A,J=Y0*(InnerSide+1)+B;
                     const auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
                     const int32 K=(F.Y+128)*257+128+F.X;
                     const double H=F.At(LandPoints[K].Z,LandPoints[K+F.Step].Z,LandPoints[K+257*F.Step].Z);
-                    auto& Sample=Out[L*PerCell+(B-1)*Across+A-1];
+                    auto& Sample=Out[L*PerCell+(B-1)*InnerSide+A-1];
                     Sample.V=Course.Vertex(Field,I*Course.Pitch,J*Course.Pitch,H*.01,
                                            Cell.First,Cell.Last,Reaches,&Sample.Strike);
                 }
@@ -431,7 +431,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Interior && !Shared)
         {
-            const auto& Point=Interior[(J-BaseY-1)*Across+I-BaseX-1];
+            const auto& Point=Interior[(J-BaseY-1)*InnerSide+I-BaseX-1];
             V=Point.V;
             Strike=Point.Strike;
             ++Used;

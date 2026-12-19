@@ -46,6 +46,7 @@ def ground_receipt(data,parallel):
     assert ("-CreekInteriors" in data)==parallel
     assert ("-GroundSerialFrames" in data)!=parallel
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
+    assert re.findall(r"GENESIS_GROUND_FRAMES parallel=([01]) count=66049 verified=1",session)==[str(int(parallel))]
     land,=re.findall(r"digest=([0-9a-f]+) nodes=66049",session)
     corrie=land=="996ef6ce"
     nodes=65425 if corrie else 61809

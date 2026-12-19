@@ -931,12 +931,12 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         Normals.SetNumUninitialized(Count);
         Tangents.SetNum(Count);
         Color.SetNumUninitialized(Count);
-        auto Fill=[&FrameAt,Up=Normals.GetData(),Axes=Tangents.GetData(),Tints=Color.GetData()](int32 Lane)
+        auto FillFrames=[&FrameAt,Up=Normals.GetData(),Axes=Tangents.GetData(),Tints=Color.GetData()](int32 Lane)
         {
             for (int32 K=Count*Lane/8;K<Count*(Lane+1)/8;++K)
                 Tints[K]=FrameAt(K,Up[K],Axes[K]);
         };
-        ParallelFor(8,Fill);
+        ParallelFor(8,FillFrames);
     }
     else
     {
@@ -951,6 +951,28 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
             else Color.Add(Tint);
         }
     }
+#if UE_BUILD_DEVELOPMENT
+    if (Probe.Verify && Prepared && !ReuseShore)
+    {
+        for (int32 K=0;K<Count;++K)
+        {
+            FVector Up;
+            FProcMeshTangent Axis;
+            const auto Tint=FrameAt(K,Up,Axis);
+            if (FMemory::Memcmp(&Up,&Normals[K],sizeof(FVector)) ||
+                FMemory::Memcmp(&Axis.TangentX,&Tangents[K].TangentX,sizeof(FVector)) ||
+                Axis.bFlipTangentY!=Tangents[K].bFlipTangentY ||
+                FMemory::Memcmp(&Tint,&Color[K],sizeof(FLinearColor)))
+            {
+                UE_LOG(LogTemp,Error,TEXT("GENESIS_GROUND_FRAMES mismatch=%d"),K);
+                ClearGenerated();
+                return;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROUND_FRAMES parallel=%d count=%d verified=1"),
+            int(WoodlandFrames),Count);
+    }
+#endif
     if (Probe.Audit)
     {
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROUND_FRAMES parallel=%d count=%d ms=%.4f"),
