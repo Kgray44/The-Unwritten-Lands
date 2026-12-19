@@ -70,12 +70,12 @@ def route(handle=False,branches=False):
 
 
 def check_meter(text, bulbs=1):
-    readings = re.findall(r"BENCH_METER turning=([01]) rpm=([-\d.]+) lamps=(\d+) watts=([\d.]+) editable=([01])", text)
+    readings = re.findall(r"BENCH_METER turning=([01]) rpm=([-\d.]+) lamps=(\d+) watts=([\d.]+) editable=([01]) lit=(\d+)", text)
     if len(readings)!=3:
         raise ValueError("Missing crank, brake or restart observation")
-    for i,(turning,rpm,lamps,watts,editable) in enumerate(readings):
+    for i,(turning,rpm,lamps,watts,editable,lit) in enumerate(readings):
         running = i!=1
-        if int(turning)!=running or int(editable)==running or int(lamps)!=bulbs:
+        if int(lit)!=(bulbs if running else 0) or int(turning)!=running or int(editable)==running or int(lamps)!=bulbs:
             raise ValueError("Wrong drive, edit lock or lamp count")
         if running and (float(rpm)<=0. or float(watts)<=.5):
             raise ValueError("Drive spinning or load not proved")

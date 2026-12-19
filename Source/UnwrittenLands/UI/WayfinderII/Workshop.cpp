@@ -519,11 +519,17 @@ public:
             if (Mode!=Tool::Inspect || I<0 || !View.BySlot[I].Rpm || View.Overload || View.Overcurrent)
                 return false;
             double Total=0.;
-            int Lamps=0;
+            int Lamps=0, Lit=0;
             for (int K=0;K<View.Installed.Count;++K)
-                if (View.BySlot[K].LampW) { Total+=*View.BySlot[K].LampW; ++Lamps; }
-            UE_LOG(LogTemp,Display,TEXT("BENCH_METER turning=%d rpm=%.5f lamps=%d watts=%.5f editable=%d"),
-                int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available));
+                if (View.BySlot[K].LampW)
+                {
+                    const auto Watts=*View.BySlot[K].LampW;
+                    Total+=Watts;
+                    ++Lamps;
+                    if (Watts>.5) ++Lit;
+                }
+            UE_LOG(LogTemp,Display,TEXT("BENCH_METER turning=%d rpm=%.5f lamps=%d watts=%.5f editable=%d lit=%d"),
+                int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available),Lit);
             return Lamps>0;
         }
         if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp"))
