@@ -14,6 +14,7 @@ struct Key
 {
     Ticket Forest;
     std::uint64_t Events{},Lower{};
+    bool Fringe{}; // separate Lower revision, never inferred from loaded art
     bool operator==(const Key&) const=default;
     bool Valid() const {return Forest.Valid() && Events && Lower;}
 };
@@ -26,7 +27,7 @@ struct Shoot
 };
 inline constexpr unsigned Attempts=5, MaxRows=10*10*Attempts;
 inline constexpr unsigned Revision=1;
-static_assert(Living::Understory::Revision==1);
+static_assert(Living::Understory::Revision==1 && Living::Understory::FringeRevision==1);
 struct Counts
 {
     unsigned Patches{},Opening{},Attempted{},Unsupported{},Prior{},Thin{},Rival{},Accepted{};
@@ -143,7 +144,8 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
         const auto f=Detail::Read(k,*p,x,y,read);
         if (!c || !f) return false;
         const auto plants=D::Understory(*c,*f);
-        const auto shape=Living::Understory::Response(*p,*f,plants);
+        const auto shape=key.Fringe ? Living::Understory::Response<true>(*p,*f,plants) :
+            Living::Understory::Response(*p,*f,plants);
         if (!shape) return false;
         const double gap=D::Pressure(*c).Open;
         const double rim=Coast::Ramp(.08,.52,c->Closure)*(1.-gap)*p->Soil;
@@ -244,6 +246,8 @@ public:
     }
     void Cancel(){Bad=true;}
     bool Ready() const {return !Bad && Started && Cursor==Steps;}
+    int TileX() const {return X;}
+    int TileY() const {return Y;}
     const Counts& Stats() const {return Count;}
     std::optional<std::span<const Shoot>> Resolve(const Key& k) const
     {

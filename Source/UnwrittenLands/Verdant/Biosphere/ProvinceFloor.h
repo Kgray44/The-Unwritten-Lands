@@ -101,6 +101,8 @@ public:
         Started=true;Key=k;X=x;Y=y;
         return true;
     }
+    int TileX() const {return X;}
+    int TileY() const {return Y;}
     bool Ready() const {return Started && !Failed && Done==Data.size();}
     void Cancel(){Failed=true;}
     template<class Source,class Reader>

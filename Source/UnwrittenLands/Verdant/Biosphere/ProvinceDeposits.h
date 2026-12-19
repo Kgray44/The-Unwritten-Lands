@@ -39,6 +39,8 @@ public:
     using Patch::Begin;
     using Patch::Cancel;
     using Patch::Ready;
+    using Patch::TileX;
+    using Patch::TileY;
     using Patch::Resolve;
     template<class Source,class Reader>
     bool Step(const Ticket& k,const Source& src,const Reader& read,unsigned budget)

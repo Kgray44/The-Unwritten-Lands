@@ -2,6 +2,12 @@
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
 #include "Verdant/Terra/ProvinceGround.h"
+#ifdef V3_DISTRICTS
+#include "../Ecoregions/DistrictReport.h"
+#endif
+#ifdef V3_POCKETS
+#include "ThicketSurvey.h"
+#endif
 #include <charconv>
 #include <string_view>
 
@@ -24,7 +30,7 @@ struct Potential
     }
 };
 
-static S::Totals Study(unsigned seed)
+static S::Totals Study(unsigned seed,bool& complete)
 {
     const auto chart=Verdant::Province::Make(seed);
     const auto land=Ground::Build(seed,chart);
@@ -34,6 +40,14 @@ static S::Totals Study(unsigned seed)
     const F::Surface surface{chart,land,probe};
     auto atlas=std::make_unique<S::Atlas>();
     const auto t=S::Inspect(key,surface,*atlas);
+#ifdef V3_DISTRICTS
+    const bool habitats=DistrictReport::Study(key,surface,*atlas);
+    std::printf("district coverage=%d\n",int(habitats));
+    complete=complete && habitats;
+#endif
+#ifdef V3_POCKETS
+    S::Lower(key,surface,*atlas);
+#endif
     std::printf("POTENTIAL ONLY seed=%u layout=%016llx terrain=%016llx signature=%016llx trees=%u bodies=%u "
         "max_tile=%u steep=%u banks=%u side_neg=%u side_pos=%u root_tests=%u blocked=%u lost=%u "
         "gap=%u canopy=%u/%u hills=%u/%u cliffs=%u/%u bank_cover=%u/%u survey_ms=%.3f peak_tile_ms=%.3f\n",
@@ -45,6 +59,8 @@ static S::Totals Study(unsigned seed)
     for (unsigned code:{101u,102u,103u,201u,202u,203u,301u,302u})
         std::printf("form=%u count=%llu\n",code,t.Forms[code]);
     // Fail and report absent forms. Never plant an exception after the fact.
+    for (unsigned code:{101u,102u,103u,201u,202u,203u,301u,302u})
+        if (!t.Forms[code]) complete=false;
     return t;
 }
 
@@ -60,11 +76,9 @@ int main(int argc,char** argv)
         const auto last=arg.data()+arg.size();
         const auto res=std::from_chars(arg.data(),last,seed);
         if (res.ptr!=last || res.ec!=std::errc{}) return 2;
-        const auto t=Study(seed);
+        const auto t=Study(seed,complete);
         for (int j=1;j<i;++j) if (t.Signature==signatures[j-1]) complete=false;
         signatures[i-1]=t.Signature;
-        for (unsigned code:{101u,102u,103u,201u,202u,203u,301u,302u})
-            if (!t.Forms[code]) complete=false;
     }
     return complete ? 0 : 1;
 }
