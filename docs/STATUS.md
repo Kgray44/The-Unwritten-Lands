@@ -1,10 +1,14 @@
 # Genesis delivery log
 
-## Verdant Cove 111 / e156c11d / standalone editor PASS, Windows dispatched
+## Verdant Cove 111 / e156c11d / Windows PASS, 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
 Windward still opens on familiar ground. In solo play use K on dry ground to save your spot. Choose **Explore Verdant Cove** in the book or F10, confirm and select **Return to the world**. Walk toward the sea with W and tap V after two seconds. A mixed stand opens onto flowers and a steep headland on the right. The 13 matched editor views in Local/Cove111.html compare this walk with Windward 109. View 12 shows the biggest change. The rock face is still smooth, some spruce tops look bare and the maple has a visible gap between layers of foliage.
+
+The Windows launcher, slot, request, publication and verification records match e156c11d. 111-CoveSmoke passed both river comparisons (80,321 and 63,505 vertices), opened Cove from the book, walked 47.718 m and saved. Local/Cove111Windows.html compares the 109 editor walk and 111 Windows game at the same 13 shot commands. View 12 shows the new cliff. These are different terrains. The Windows and editor opening plant IDs agree. The exact transform hashes of the physical trees differ between targets, under investigation. No cross-target or multiplayer equivalence claim.
+
+At 1280 × 720 on an RTX 5070 Laptop GPU, the 168 walking frames outside the capture windows had median/p95 frame times of 10.31/11.78 ms, GPU 9.80/11.26 ms and game thread 5.39/6.50 ms. Median draw calls were 339. The change of world peaked at 618 ms per frame. This short fixed-step test does not establish sustained performance. The separate cold restart was in the editor.
 
 The terrain and planting counts below apply to 111. The menu offers one repeatable v8 geography. N and older journeys retain their prior generation. The 1 m terrain study, higher resolution spruce, western mixed stands and alternative cliff material are outside this release. Cove multiplayer is untested.
 
