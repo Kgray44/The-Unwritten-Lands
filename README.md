@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+[Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Verified changes and test limits](docs/STATUS.md)
+
 *A world not yet discovered. A story not yet written.*
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.

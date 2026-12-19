@@ -2,6 +2,8 @@
 
 Owner authorization · 18 December 2026. High-priority immediate expansion of The Unwritten Lands. Target design, not an implemented feature or release claim. The owner wants natural, exceptionally beautiful, nearly photographic playable landscapes, not stylized low-detail proxies improved only by lighting. Fantasy comes from the world's geography and discoveries, not cartoonish nature. Preserve peaceful exploration, real seeded geography, Unreal-native authorability, existing gameplay and one canonical world. Reference scenes are original, inspired by natural temperate mountains, not reproductions of commercial game scenes.
 
+[Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds V06–V15.
+
 ## Governing map
 
 | Guide | Responsibility |

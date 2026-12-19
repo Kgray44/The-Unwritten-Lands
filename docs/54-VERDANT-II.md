@@ -1,0 +1,32 @@
+# 54 · Verdant II — The Living Wilderness
+
+Owner expansion, 19 December 2026. Continues guides 44 and 46–52. These are development assignments. Check [delivery evidence](STATUS.md) for actual availability.
+
+## Ownership
+
+Genesis Core owns world, collision, contact, weather, sound mix, save version, shared files, integration, the Unreal lease and the single publication worker. Preserve saved geography and existing forests. Use a fresh version for a changed persistent population. Keep old visits and missing-content behavior testable.
+
+Each row reserves its own leaf under Source/UnwrittenLands/Verdant, Content/UnwrittenLands/Verdant, Tools/Verdant, Tests/Verdant and docs/returns/Verdant. Preserve earlier grants. No concurrent asset authors, second placement writer or per-observer physical world.
+
+| Track and leaf | First practical result |
+| --- | --- |
+| V1 Terra | Forestable benches, exact footing for fallen wood, burrows and wet banks |
+| V2 Arbor | Fuller asymmetric crowns, suppressed trees, life stages, deadwood and habitat meshes |
+| V3 Biosphere | Clustered regeneration, 1–3 m thickets, 3–10 m midstory and connected forest, with real clearings |
+| V4 Aesthetica | Continuous needle and leaf deposits, shaded moisture, organic detail and physical contact |
+| V5 Ecoregions | Editable regional climate, age and disturbance fields with overlapping local communities |
+| V6 Relics | Deterministic windthrow, connected root plate, decay, debris, fungal growth and habitat proposals |
+| V7 Zephyr | Local parent-sourced leaves, seeds, droplets, insects and drift using shared gusts, contact and actual water |
+
+Ecoregions reads signed sites in island metres. Scope regional variation to the full terrain identity. Blend old-growth conifer, northern hardwood, mixed, regenerating, mossy, meadow, clearing, riparian, marsh, mountain, subalpine, alpine, dune, rocky coast, coastal timber and storm damage. Keep measured canopy distinct from suitability. A forest may have a dark fern hollow, an open rocky shoulder and a wet river corridor. The same influences should guide species, vertical structure, ground, animal refuges, wind and sound.
+
+Biosphere adjudicates prospective occupancy against frozen rights and verified physical supports. Relics supplies connected events with stable identities. Keep significant wood, hollows, pits and traversable logs physically consistent through saves and observer changes. Wilds owns animal identity, behavior, tracks and refuge use. Only enable disappearance into a verified entrance and chamber. Living Landscape owns vegetation response. Reuse actual footfalls, brush, wind, rain, flow and spatial creek sources. Zephyr realizes bounded cosmetic movement without persistent actors per leaf. Protect fallen wood and shelter clearances around boats, construction and wildlife.
+
+## Evidence
+
+Retain prior routes. V06 old-growth interior, V07 thicket, V08 fallen tree and decay, V09 damp floor, V10 animal shelter, V11 airborne meadow life, V12 post-storm woodland, V13 forest to stream, V14 mountain to alpine, V15 continuous exploration. Record missing features honestly.
+
+* Inspect randomly selected square metres away from the approach. Preserve bare results. Compare upward and eye-level views, moving foliage, daylight and shade. Separate sky pixels from canopy estimates. Experiment with 25–45% open, 50–75% mixed, 70–90% mature, 80–95% evergreen and 70–95% regenerating closure. Check sightlines of 5–20 m in dense pockets and retain open understories elsewhere.
+* Observe undisturbed for 30–60 seconds. Review actual motion and listen. Blind destination names for recognition. Walk off-route and check for age, disturbance, decay, shelter, regeneration and changing terrain. Detached cameras cannot prove traversal.
+* Compare two players on different settings when possible. Preserve physics and identities at all distances. Optimize by projected size and measured cost. Start with 0–5, 5–20, 20–60, 60–200, 200–1,000 and beyond 1,000 metres. Include sprints, fast turns, clearings, streams and overhead views. Separate screenshot work from timing. Record actual raster and output sizes separately, with a 60 FPS target on the RTX 5070 Laptop GPU.
+* Verify editor, Windows, multiplayer, performance and human visual acceptance independently. Preserve valuable expensive variants behind isolated trials. Keep delivering through guide 16 while independent implementation continues.
