@@ -54,7 +54,9 @@ def record(path,title,initial,caption):
             assert parts.scheme=="file" and not parts.netloc
             p=Path(url2pathname(parts.path))
             assert p.is_file() and p.suffix==".png" and p.parent.name==("Windows" if live else "WindowsEditor")
-    return dict(title=title,start=initial,caption=caption,frames=pairs,names=names,timing=timing,
+    steps=[int(f[0].split()[-1]) for f in pairs if f[0].startswith("Approach ")]
+    cadence=steps==[820,857,886,907,928,949,970,991,1012,1033,1054,1075]
+    return dict(title=title,cadence=cadence,start=initial,caption=caption,frames=pairs,names=names,timing=timing,
                 source=path.name,kind="Windows Development" if live else "Editor study")
 
 def build(root):
