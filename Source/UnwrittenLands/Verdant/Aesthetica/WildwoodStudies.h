@@ -123,5 +123,5 @@ inline bool Granofels(UMaterialInstanceDynamic* Mid)
     }
     return true;
 }
-}
 #endif
+}
