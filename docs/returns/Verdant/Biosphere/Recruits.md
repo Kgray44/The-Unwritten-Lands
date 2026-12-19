@@ -72,6 +72,12 @@ NurseEyes.py uses Enclosure.py, Zenith.py, Arbor source with Pocket, Brushwood a
 
 Use the V5 Stations.csv at `37f94080` plus `1efdc200`, taking every fifth vertex and all named stations. The primary and holdout path lengths are 304 and 448 m for Wildwood and 508 and 560 m for Ridge. Corrie has a 228 m holdout only. Its primary failed to connect. Never interpolate a missing path or pass stations into the growth code. Keep the Dense134 88 sites per world, trail, saved approach, actual Grove139A eyes 06, 09 and 14 and biased thicket strips separately labelled. Compare the 45-degree sectors for open directions, net new hits per added local level-one geometry, and the change in sky, with stable original grants. An unknown packing proof or small arm-wide gain does not merit promotion.
 
+### Corridor transfer
+
+Run `ForestPassage.py <mixed control directory> <Stations.csv>` with one of `--bank <bank output directory>`, `--lineage <RidgeLineage.csv>` or `--recruits <recruit output directory>`. The 517 input vertices form 512 segments on five independent connected paths, in addition to the approach and resume controls. Each origin is bound to its original parent stamp. These old survey coordinates test transfer to the new version. They are never inputs to placement or candidate selection.
+
+At each segment test the complete rotated trunk capsule footprint, a .44 m pawn sweep and .024 m pair reserve. Ignore Z conservatively. Report minimum margin censored at 5 m, the union length of overlaps and the longest uninterrupted clear run. Repeat each path in reverse. The separate decorative measurement uses full crowns for Nurse, late A35, lower woody plants and shoots. Contact with a flexible tip says nothing about blocking a player. These are static nominal corridor tests. Newly placed trunks touching a path require a fresh route query and native verification before entry. A body-free segment is not proof of a traversable grade, complete ground, exposed foot clearance or successful streaming.
+
 ### Verification checkpoint
 
 * **PASS, source data** for the paired 96 controls, current approach coincidences and independent scatter calculation.
