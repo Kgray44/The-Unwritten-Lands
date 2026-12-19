@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
 import Freshwater as water
 
 
-def shader(dxc,current=False,irregular=False,shoal=False):
+def shader(dxc,current=False,irregular=False,shoal=False,brook=False):
     src=water.source(water.ROOT/water.INPUT)
     code=water.broken(src) if current else water.derive(src)
     stripped=code
@@ -28,6 +28,15 @@ def shader(dxc,current=False,irregular=False,shoal=False):
             assert code.split("// BedData.x is")[0]==water.riffle(src).split("float tumbling=")[0]
         assert "chopPhase" not in code and "chips" not in code and code.count(water.FACETS)==1
         assert "float2 ripple=0." in code and "ddx" not in water.FACETS
+    if brook:
+        code=water.brook(src)
+        assert code.count(water.POOL)==code.count(water.POOL_LIGHT)==1
+        assert code.count(water.FACETS)==1 and "inlandSpeed" in code
+        assert code.split("float3 normal = cross")[1].split("sparkle = saturate")[0]==src.split(
+            "float3 normal = cross")[1].split("sparkle = saturate")[0]
+        assert code.count("StormSpecular = DrySpecular")==1
+        assert code.count("slope+=wadeSlope*Relief;")==1
+        assert code.count("foam=saturate(foam+wadeFoam*WakeGain);")==1
     try:
         water.derive(src+"// local edit")
     except ValueError:
@@ -70,6 +79,8 @@ float4 main() : SV_Target0 {
         native=native.with_name("M_Riffle.uasset")
     if shoal:
         native=native.with_name("M_Shoals.uasset")
+    if brook:
+        native=native.with_name("M_Brook.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1
@@ -83,3 +94,4 @@ if __name__=="__main__":
     shader(sys.argv[1],True)
     shader(sys.argv[1],irregular=True)
     shader(sys.argv[1],shoal=True)
+    shader(sys.argv[1],brook=True)

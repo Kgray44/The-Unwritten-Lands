@@ -308,8 +308,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
         const bool Irregular=FParse::Param(ReviewLine,TEXT("RiffleWater"));
         const bool Shoals=FParse::Param(ReviewLine,TEXT("ShoalWater"));
-        auto* Fresh=(int(Shoals)+int(Irregular)+int(Riffles)>1) ? nullptr :
-            LoadObject<UMaterialInterface>(nullptr,Shoals ?
+        const bool Brook=FParse::Param(ReviewLine,TEXT("BrookWater"));
+        auto* Fresh=(int(Brook)+int(Shoals)+int(Irregular)+int(Riffles)>1) ? nullptr :
+            LoadObject<UMaterialInterface>(nullptr,Brook ?
+            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Brook.M_Brook") : Shoals ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Shoals.M_Shoals") : Irregular ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Riffle.M_Riffle") : Riffles ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :

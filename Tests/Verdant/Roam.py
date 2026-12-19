@@ -192,6 +192,9 @@ def audit(log):
         if "-ShoalWater" in data:
             assert "-BrokenCurrent" not in data and "-RiffleWater" not in data
             expected="M_Shoals"
+        if "-BrookWater" in data:
+            assert expected=="M_Freshwater"
+            expected="M_Brook"
         (samples,points),=re.findall(r"WILDWOOD_RIVER film="+expected+r" sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
         if "-CreekFlowAudit" in data:

@@ -175,8 +175,52 @@ float tumbling=riverMix*activeReach*"""),
     return body
 
 
-def variant(current,irregular,shoal=False):
-    require(sum(map(bool,(current,irregular,shoal)))<=1,"choose one current treatment")
+# Only the inland pixel film changes. Drift includes the velocity unit
+# used to pack the vertex colours. Retain the original outlet response.
+POOL = """
+// Smooth wind-driven capillaries in a slow reach, carried by the existing
+// packets. Even a stagnant cell can have a windward and a sheltered side.
+float breeze=saturate(length(wind)/12.);
+float2 axis=wind*rsqrt(.25+dot(wind,wind));
+float2 acrossWind=float2(-axis.y,axis.x);
+float poolCover=riverMix*(1.-smoothstep(.26,1.38,speed*abs(Drift)))
+    *(1.-impactBand)*(1.-.75*shear)*smoothstep(.018,.14,riverDepth);
+float2 windFacet=axis*ripple.x+.52*acrossWind*ripple.y;
+slope+=Relief*poolCover*breeze*.074*windFacet;
+"""
+
+POOL_LIGHT = """
+// Use a bounded optical path through the shallow film. Keep the inherited
+// Single Layer Water volume and never modify the underlying depth.
+// Slope variance increases the square of the microfacet width. In UE
+// roughness units this combines in fourth powers, preserving rough foam.
+float opticalPath=riverDepth*min(1.32,rsqrt(.43+.57*Parameters.CameraVector.z*Parameters.CameraVector.z));
+float veilDepth=1.-exp2(-2.45*opticalPath);
+veil+=waterMask*(.116*(veilDepth-through)+.054*veilDepth*(1.-aeration));
+float width2=brokenGloss*brokenGloss;
+float capillary2=.027+.047*breeze+.024*unresolved;
+brokenGloss=sqrt(sqrt(width2*width2+poolCover*capillary2*capillary2));
+"""
+
+def brook(source):
+    body=shoals(source)
+    for old,new in (
+        ("float swift = smoothstep(.45,1.85,speed);",
+         """float inlandSpeed=lerp(speed,speed*abs(Drift),
+    saturate(ClearReach)*smoothstep(.69,1.45,-ChannelUV.x)*step(.00001,RiverJet.b));
+float swift = smoothstep(.45,1.85,inlandSpeed);"""),
+        ("// Follow the same folded, advected packets", POOL+"// Follow the same folded, advected packets"),
+        ("SurfaceRough=saturate(lerp(baseRough", POOL_LIGHT+"SurfaceRough=saturate(lerp(baseRough"),
+    ):
+        require(body.count(old)==1,old)
+        body=body.replace(old,new)
+    return body
+
+
+def variant(current,irregular,shoal=False,wind=False):
+    require(sum(map(bool,(current,irregular,shoal,wind)))<=1,"choose one current treatment")
+    if wind:
+        return PROJECT.with_name("Brook127"),brook,"M_Brook"
     if shoal:
         return PROJECT.with_name("Shoals123"),shoals,"M_Shoals"
     if irregular:
@@ -186,8 +230,8 @@ def variant(current,irregular,shoal=False):
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False,shoal=False):
-    project,expression,_=variant(current,irregular,shoal)
+def stage(current=False,irregular=False,shoal=False,wind=False):
+    project,expression,_=variant(current,irregular,shoal,wind)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -203,7 +247,7 @@ def stage(current=False,irregular=False,shoal=False):
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -241,8 +285,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook")
     else:
         import unreal
         author(unreal)
