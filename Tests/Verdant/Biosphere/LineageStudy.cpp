@@ -10,6 +10,9 @@
 #ifdef BIOSPHERE_OLDGROWTH
 #include "Verdant/Terra/Woodland.h"
 #include "Verdant/Arbor/OldGrowth.h"
+#ifdef BIOSPHERE_DOMINANTS
+#include "Verdant/Arbor/Dominants.h"
+#endif
 #endif
 namespace Verdant::Biosphere::Lineage
 {
