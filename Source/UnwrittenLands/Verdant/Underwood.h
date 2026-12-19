@@ -8,6 +8,7 @@
 #include "Biosphere/WoodlandRights.h"
 #include "Relics/Windthrow.h"
 #include "Relics/SurveyStamp.h"
+#include "Misc/Base64.h"
 #include "../Wildlife/LivingWilds.h"
 #include "Engine/World.h"
 #endif
@@ -82,6 +83,22 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Relics::FSurveyStamp Footprints;
     int Observed=0,ExpectedFootprints=0;
+    bool ExportInventory=false;
+    // Capture the actual doubles handed to Keep. No reconstruction from
+    // rounded logs and no gameplay dependency on the capture.
+    double SurveyBlock[16*3]{};
+    void RecordDisc(double X,double Y,double R)
+    {
+        const int Offset=Observed%16;
+        SurveyBlock[3*Offset]=X;
+        SurveyBlock[3*Offset+1]=Y;
+        SurveyBlock[3*Offset+2]=R;
+        if (Offset==15 || Observed+1==ExpectedFootprints)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DISCS start=%d raw=%s"),Observed-Offset,
+                *FBase64::Encode(reinterpret_cast<const uint8*>(SurveyBlock),uint32(3*(Offset+1)*sizeof(double))));
+        }
+    }
 #endif
     TArray<FSoftObjectPath> BrushPaths;
     TUniquePtr<W::Thicket> Thicket;
@@ -348,6 +365,7 @@ struct FLayer
             if (S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
             {
                 ExpectedFootprints=Expected;
+                ExportInventory=Wildwood::ReviewLayer(TEXT("WoodlandInventory"));
                 Footprints.Word(Expected);
             }
 #endif
@@ -387,6 +405,7 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (ExpectedFootprints)
                 {
+                    if (ExportInventory) RecordDisc(Disk.X,Disk.Y,Radius);
                     Footprints.Disc(Disk.X,Disk.Y,Radius);
                     if (++Observed==ExpectedFootprints)
                         UE_LOG(LogTemp,Display,TEXT("WOODLAND_PRIOR digest=%08x canopy=%016llx count=%d stamp=%016llx"),
@@ -700,6 +719,13 @@ struct FLayer
         {
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIP id=%llu key=%u stamp=%016llx"),
                 uint64(M.Id),M.Key,uint64(Relics::FSurveyStamp::Lip(M)));
+            if (ExportInventory)
+            {
+                const double Coords[]={M.X,M.Y,M.Z,M.OutX,M.OutY};
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_OFFER id=%llu tree=%llu key=%u raw=%s"),
+                    uint64(M.Id),uint64(M.TreeId),M.Key,
+                    *FBase64::Encode(reinterpret_cast<const uint8*>(Coords),sizeof(Coords)));
+            }
             size_t Lo=0,Hi=Trees.Count();
             while (Lo<Hi)
             {
