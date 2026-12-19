@@ -24,6 +24,7 @@ class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
+namespace Verdant::Biosphere::Woodland { class Canopy; }
 
 enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood };
 
@@ -450,6 +451,8 @@ public:
     static uint32 RecipeDigest(const FIslandRecipe& Data);
     // Game-thread borrow only. Recheck WorldId, digest and producer at commit.
     const Terra::Valley::World* ReadyValley() const;
+    // Game-thread borrow valid only until the current population is released.
+    const Verdant::Biosphere::Woodland::Canopy* ReadyCanopy() const;
     bool IsVerdantCove() const;
     bool IsVerdantUplands() const;
     bool IsVerdantJourney() const;
@@ -648,6 +651,7 @@ private:
     float FrontProgress(double Time, bool SeaResponse) const;
     void FindSun();
     void UpdateSun(double Time);
+    TSharedPtr<const Verdant::Biosphere::Woodland::Canopy> WoodlandParents;
     bool PlantWildwood();
     int32 StandingTrunks=0;
     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> WildwoodTrunks;

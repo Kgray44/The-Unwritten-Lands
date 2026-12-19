@@ -117,7 +117,7 @@ inline bool Carve(World& w,Rockfall::Land& land)
         const auto k=w.Course.Points[i].Index;
         if (old[k].AreaM2!=w.Nodes[k].AreaM2) return false;
     }
-    Detail::Fields(w,grid);
+    Detail::FieldsForRoute(w,grid,[&](int k){return old[k].ChannelM;});
     for (int k=0;k<Count;++k)
     {
         if (grid[k].Clearance || w.Nodes[k].AreaM2!=old[k].AreaM2 || w.Nodes[k].Receiver!=old[k].Receiver) continue;

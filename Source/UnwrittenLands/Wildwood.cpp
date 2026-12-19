@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Verdant/Wildwood.h"
+#include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -9,6 +10,14 @@
 UHierarchicalInstancedStaticMeshComponent* AIsland::WildwoodCarrier() const
 {
     return IsWildwood() ? WildwoodTrunks.Get() : nullptr;
+}
+
+const Verdant::Biosphere::Woodland::Canopy* AIsland::ReadyCanopy() const
+{
+    const auto* SourceWorld=ReadyValley();
+    if (!SourceWorld || !IsWildwood() || !WoodlandParents || !WoodlandParents->Current(*SourceWorld) ||
+        !WildwoodTrunks.IsValid() || WildwoodTrunks->GetInstanceCount()!=StandingTrunks) return nullptr;
+    return WoodlandParents.Get();
 }
 
 bool AIsland::PlantWildwood()
@@ -58,6 +67,7 @@ bool AIsland::PlantWildwood()
         const Art::CrownMesh* Crown=nullptr;
         TArray<FTransform> Poses;
     };
+    auto Parents=MakeShared<Verdant::Biosphere::Woodland::Canopy>();
     TMap<unsigned,FForm> Forms;
     TArray<FTransform> Physical;
     uint64 Identity=14695981039346656037ull;
@@ -67,6 +77,7 @@ bool AIsland::PlantWildwood()
     {
         const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear);
         if (!P) continue;
+        if (!Parents->Add(*P)) return false;
         const auto* Crown=Art::CrownFor(P->Form,P->Id);
         const auto Key=P->Form*4+(Crown ? Crown->Slot : 0u);
         auto& F=Forms.FindOrAdd(Key);
@@ -79,6 +90,7 @@ bool AIsland::PlantWildwood()
         ++Total;
         if (P->X<0. || P->X>=144. || FMath::Abs(P->Y)>=48.) ++Outer;
     }
+    if (!Parents->Freeze(*ValleyWorld) || Parents->Count()!=size_t(Total)) return false;
     const double Placed=FPlatformTime::Seconds();
     if (Physical.IsEmpty() || Physical.Num()>32768) return false;
     // The shared trunk mesh carries queries only. Its transform is taken
@@ -138,6 +150,9 @@ bool AIsland::PlantWildwood()
         if (!Group->IsRegistered() || Group->GetInstanceCount()!=F.Poses.Num()) return false;
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
+    WoodlandParents=Parents;
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CANOPY parents=%d snapshot=%016llx bytes=%llu"),Total,
+        uint64(Parents->Snapshot()),uint64(Parents->Bytes()));
     WildwoodTrunks=Trunks;
     StandingTrunks=Physical.Num();
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f bodies_ms=%.3f assets_ms=%.3f groups_ms=%.3f"),

@@ -381,6 +381,7 @@ const Terra::Valley::World* AIsland::ReadyValley() const
 void AIsland::ClearGenerated()
 {
     StandingTrunks=0;
+    WoodlandParents.Reset();
     WildwoodTrunks.Reset();
     WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();

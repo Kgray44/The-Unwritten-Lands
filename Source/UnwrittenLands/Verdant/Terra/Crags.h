@@ -237,7 +237,7 @@ inline bool Rebuild(World& w,const Land& land)
         if (a.Index!=b.Index || a.DistanceM!=b.DistanceM || a.Fraction!=b.Fraction ||
             before[a.Index].AreaM2!=w.Nodes[a.Index].AreaM2) return false;
     }
-    Detail::Fields(w,grid);
+    Detail::FieldsForRoute(w,grid,[&](int k){return before[k].ChannelM;});
     w.Digest=Coast::Scramble(w.Field.Seed^Recipe);
     for (int k=0;k<Count;++k)
     {
