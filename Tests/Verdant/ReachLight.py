@@ -23,6 +23,19 @@ def frame(folder, index):
         return np.asarray(shot.convert("RGB"),dtype=np.float32) @ np.array([.2126,.7152,.0722])
 
 
+def band_energy(luma):
+    # Compare the same riffle highlight in the two recorded frames. Sum row
+    # power after detrending. A single horizontal period dominates River C.
+    region=luma[267:341,525:699]
+    n=region.shape[1]
+    x=np.linspace(-1.,1.,n)
+    high=region-region.mean(axis=1,keepdims=True)-np.outer(region@x/(x@x),x)
+    spectrum=np.sum(abs(np.fft.rfft(high*np.hanning(n)))**2,axis=0)
+    band=np.arange(6,38)
+    k=band[np.argmax(spectrum[band])]
+    return n/k,100*spectrum[k]/max(1.e-9,spectrum[band].sum()),np.std(high)
+
+
 def measure(log):
     text=log.read_text(errors="replace")
     assert "-WildwoodReachReview" in text and "-WildwoodStudy" not in text
@@ -36,6 +49,9 @@ def measure(log):
     for name,areas in PATCHES.items():
         idx=19+2*REACH.index(name)
         pair=[frame(folder,i) for i in (idx,idx+1)]
+        if name=="Riffle":
+            for i,v in enumerate(pair):
+                print("Highlight period px / share % / RMS",idx+i,*(round(float(t),3) for t in band_energy(v)))
         for area,(x,y,r,b) in zip(("centre","bed"),areas):
             planes=np.stack([v[y:b,x:r] for v in pair])
             print(name,area,*(round(float(a),3) for a in (

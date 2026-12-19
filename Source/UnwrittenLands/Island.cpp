@@ -959,9 +959,10 @@ void AIsland::Build(bool FirstSurvey)
             }
             Draft->TrialFloor=Job.Ready;
             const auto& Cost=Job.Ready->Stats();
-            UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF version=%08x layout=%08x shape=%08x cells=%d added=%d changed=%d triangles=%d grade=%.10f bytes=%llu"),
+            UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF version=%08x layout=%08x shape=%08x cells=%d added=%d changed=%d triangles=%d grade=%.10f scratch_bytes=%llu floor_bytes=%llu"),
                 Job.Selected.Version,Job.Selected.Layout,Cost.Shape,Cost.Cells,Cost.Added,Cost.Changed,Cost.Triangles,
-                Job.Selected.WalkGrade,static_cast<unsigned long long>(Cost.WorkBytes));
+                Job.Selected.WalkGrade,static_cast<unsigned long long>(Cost.WorkBytes),
+                static_cast<unsigned long long>(Job.Ready->Bytes()));
         }
 #endif
         UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),

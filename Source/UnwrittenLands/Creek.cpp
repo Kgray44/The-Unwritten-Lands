@@ -290,7 +290,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {
         const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
-        auto* Fresh=LoadObject<UMaterialInterface>(nullptr,Riffles ?
+        const bool Irregular=FParse::Param(ReviewLine,TEXT("RiffleWater"));
+        auto* Fresh=(Irregular && Riffles) ? nullptr : LoadObject<UMaterialInterface>(nullptr,Irregular ?
+            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Riffle.M_Riffle") : Riffles ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
         float Mix=0.f,CurrentDrift=0.f,CandidateReach=0.f,OriginalSwash=0.f;

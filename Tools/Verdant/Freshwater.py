@@ -116,9 +116,60 @@ def broken(source):
     return body
 
 
-def stage(current=False):
-    (broken if current else derive)(source(ROOT/INPUT))
-    project=PROJECT.with_name("Current119") if current else PROJECT
+# River C showed regular crossed highlights at 12-17 pixels. Advect a
+# continuous random slope vector in the same two packets as the foam.
+# The cubic interpolation and packet envelope are both C1 at resets.
+FACETS = """
+    float2 tile=float2(dot(q,float2(14.34,8.17)),dot(q,float2(-8.17,14.34)));
+    tile+=.37*float2(g-.46*riffle,bend.y+riffle);
+    int2 cell=int2(floor(tile));
+    float2 tCell=frac(tile);
+    float2 sCell=tCell*tCell*(3.-2.*tCell);
+    uint baseHash=asuint(cell.x)*0x9e3779b9u+asuint(cell.y)*0x85ebca6bu+bits;
+    uint4 keys=baseHash+uint4(0u,0x9e3779b9u,0x85ebca6bu,0x24234424u);
+    keys=(keys^(keys>>16u))*0x7feb352du;
+    keys=(keys^(keys>>15u))*0x846ca68bu;
+    keys^=keys>>16u;
+    float4 weights=float4(1.-sCell.x,sCell.x,1.-sCell.x,sCell.x)
+        *float4(1.-sCell.y,1.-sCell.y,sCell.y,sCell.y);
+    float2 facet=float2(dot(weights,float4(keys&65535u)),dot(weights,float4(keys>>16u)))*(2./65535.)-1.;
+    // Transfer unresolved facets to roughness downstream.
+    float attenuation=1.-smoothstep(.009,.035,footprint);
+    ripple+=w*attenuation*facet*(.72+.28*crestPatch);
+    bore+=w*attenuation*crestPatch*smoothstep(.12,.86,.63*facet.x-.38*facet.y+.25*lineMask);
+"""
+
+def riffle(source):
+    text=broken(source)
+    for old,new in (
+        (PACKET,FACETS),
+        ("float chips=0.,bore=0.;","float2 ripple=0.; float bore=0.;"),
+        ("float rolling=tumbling*Relief*chips;\nslope+=rolling*(.23*side+.13*dir);",
+         """float rolling=tumbling*Relief*smoothstep(.25,1.35,speed*abs(Drift));
+slope+=rolling*(.19*ripple.x*side+.115*ripple.y*dir);"""),
+        (".044*abs(chips)",".044*length(ripple)"),
+        ("brokenGloss=min(.46,brokenGloss+frosted);",
+         """// The sheltered surface still receives the shared wind. Preserve
+// clear gravel under the calmer pools and avoid a broad white glare.
+float shelterFilm=(1.-smoothstep(.24,.91,speed*abs(Drift)))*waterMask;
+brokenGloss=min(.46,brokenGloss+frosted*(1.-.86*shelterFilm)+.022*shelterFilm);""")):
+        require(text.count(old)==1,old)
+        text=text.replace(old,new)
+    return text
+
+
+def variant(current,irregular):
+    require(not (current and irregular),"choose one current treatment")
+    if irregular:
+        return PROJECT.with_name("Riffle121"),riffle,"M_Riffle"
+    if current:
+        return PROJECT.with_name("Current119"),broken,"M_BrokenCurrent"
+    return PROJECT,derive,"M_Freshwater"
+
+
+def stage(current=False,irregular=False):
+    project,expression,_=variant(current,irregular)
+    expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
     shutil.copyfile(ROOT/INPUT,project/INPUT)
@@ -133,9 +184,7 @@ def stage(current=False):
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    current="-BrokenCurrent" in args
-    project=PROJECT.with_name("Current119") if current else PROJECT
-    expression=broken if current else derive
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -143,7 +192,6 @@ def author(u):
     expected=expression(source(project/INPUT))
     edit=u.MaterialEditingLibrary
     assets=u.EditorAssetLibrary
-    name="M_BrokenCurrent" if current else "M_Freshwater"
     require(not assets.does_asset_exist(DEST+"/"+name),"refuse existing asset")
     original=assets.load_asset("/Game/UnwrittenLands/Environment/M_RiverOutlet")
     require(original and original.get_editor_property("shading_model")==u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER,
@@ -174,8 +222,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"]):
-        stage(sys.argv[1]=="--stage-current")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle")
     else:
         import unreal
         author(unreal)

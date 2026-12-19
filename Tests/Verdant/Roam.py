@@ -110,6 +110,9 @@ def audit(log):
         assert sum(int(p[1]) for p in repeated.values())>0
     if "-WildwoodWater" in data:
         expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
+        if "-RiffleWater" in data:
+            assert "-BrokenCurrent" not in data
+            expected="M_Riffle"
         (samples,points),=re.findall(r"WILDWOOD_RIVER film="+expected+r" sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
         if "-CreekFlowAudit" in data:

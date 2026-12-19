@@ -108,6 +108,7 @@ public:
 
     // For immutable dry ground only. Leave BedAt, coastal swash and all
     // original cells on their current authority. X,Y in cm here only.
+    size_t Bytes() const {return Data.Floor.Bytes();}
     const Counts& Stats() const {return Data.Floor.Stats();}
     auto SampleCm(double x,double y) const {return Data.Floor.SampleCm(Selected,x,y);}
     bool Adjust(double x,double y,Site& site) const override
