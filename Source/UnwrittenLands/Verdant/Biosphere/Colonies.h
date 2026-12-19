@@ -23,6 +23,7 @@ struct Bud
 // pending groups and procedural flowers. Existing grants always win.
 class Colonies
 {
+    friend class Regeneration;
     static constexpr int Width=256;
     struct Disk {double X,Y,R; int Next;};
     struct Bucket {int Head=-1,Count=0;};
@@ -61,11 +62,15 @@ class Colonies
         return true;
     }
     static double Snap(double v){return .001*std::round(1000.*v);}
-    bool Offer(const Stem& tree,int ordinal,unsigned code,double x,double y,double yaw,double scale)
+    static Bud Start(const Stem& tree,int ordinal,unsigned code,double x,double y,double yaw,double scale)
     {
         const auto cell=((tree.Id>>16)&65535u)*512u+(tree.Id&65535u);
         const auto id=(tree.Id&0xffffffff00000000ull)|0xb0000000ull|(cell<<4)|unsigned(ordinal);
-        Bud b{id,tree.Id,code,0,x,y,Snap(yaw),Snap(scale),0.,0.,0.,0.};
+        return {id,tree.Id,code,0,x,y,Snap(yaw),Snap(scale),0.,0.,0.,0.};
+    }
+    bool Offer(const Stem& tree,int ordinal,unsigned code,double x,double y,double yaw,double scale)
+    {
+        auto b=Start(tree,ordinal,code,x,y,yaw,scale);
         if (const auto* a=Arbor::Litter::Find(code))
         {
             if (b.Size<a->MinScale || b.Size>a->MaxScale) return Stop();
@@ -83,6 +88,11 @@ class Colonies
             b.ReliefM=.18*b.Size*herb->BuriedM;
         }
         else return Stop();
+        return Place(b);
+    }
+    bool Place(const Bud& b)
+    {
+        const double x=b.X,y=b.Y;
         if (!(b.RadiusM>0. && b.RadiusM<=.725 && b.SupportM>0. && b.SupportM<=b.RadiusM)) return Stop();
         const double edge=b.RadiusM+.025;
         if (x*x+y*y<(3.+edge)*(3.+edge) || (x> -edge && x<68.+edge && std::abs(y)<1.06+edge) ||
@@ -189,6 +199,11 @@ public:
     static constexpr std::size_t MaxRows=PerParent*MaxParents;
     bool Begin(const Canopy& canopy,const World& w,std::uint64_t token,std::size_t prior)
     {
+        return Initialize(canopy,w,token,prior,PerParent);
+    }
+private:
+    bool Initialize(const Canopy& canopy,const World& w,std::uint64_t token,std::size_t prior,std::size_t slots)
+    {
         if (Token || Failed || !token || !canopy.Current(w) || canopy.Count()>MaxParents ||
             prior>MaxPrior) return Stop();
         Token=token;
@@ -199,10 +214,11 @@ public:
         Snapshot=canopy.Snapshot();
         Expected=prior;
         Index.resize(Width*Width);
-        Held.reserve(prior+(1+PerParent)*Stems);
-        Drafts.reserve(PerParent*Stems);
+        Held.reserve(prior+(1+slots)*Stems);
+        Drafts.reserve(slots*Stems);
         return true;
     }
+public:
     // Feed actual swept discs from the owner in any order before Step.
     bool Keep(double x,double y,double radius)
     {

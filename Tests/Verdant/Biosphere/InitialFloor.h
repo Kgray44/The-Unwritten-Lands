@@ -4,6 +4,7 @@
 #include "Verdant/Biosphere/DryContact.h"
 #include "RootedPatch.h"
 
+namespace Living {namespace Vale=Verdant::Biosphere::Vale;}
 struct InitialFloor:WoodlandFixture
 {
     struct WorldRef
@@ -13,6 +14,8 @@ struct InitialFloor:WoodlandFixture
         double GrassCover=2.35f;
     } Land;
     const WorldRef* Owner=&Land;
+    bool ValeReady;
+    List<PoseSample> ValePlants[18];
     int Flowers=0,Beyond=0,Spikes=0;
     struct FMath { static int FloorToInt(double v){return int(std::floor(v));} };
     using FIntPoint=std::pair<int,int>;
@@ -47,7 +50,7 @@ struct InitialFloor:WoodlandFixture
 
 #include "WoodlandFloor.inl"
 
-    explicit InitialFloor(const W::World& w):WoodlandFixture(w),Land{&w}
+    explicit InitialFloor(const W::World& w,bool vale=false):WoodlandFixture(w),Land{&w},ValeReady(vale)
     {
         for (const auto& p:Parents)
             if (Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy)
@@ -65,13 +68,29 @@ struct InitialFloor:WoodlandFixture
             if (!grid.IsEarly(p)) WoodlandFloor(p.X,p.Y,512./72.);
         }
         // Conservative screening discs for every replayed 117 grant,
-        // including the separate procedural lupine buffer. Live integration
-        // requires the owner's actual envelopes after substitutions.
+        // including the separate procedural lupine buffer. Retained Vale rows
+        // use their actual grade- and motion-inclusive swept envelopes.
         const auto hold=[&](const PoseSample& p){
             Prior.push_back({p.Location.X*.01,p.Location.Y*.01,.62*std::max(p.Scale.X,p.Scale.Z)});
         };
         for (const auto& group:Plants) for (const auto& p:group) hold(p);
         for (const auto& p:Blooms.Stems) hold(p);
+        if (vale)
+        {
+            int count=0;
+            for (int k=0;k<18;++k)
+            {
+                const auto& art=Living::Vale::Forms[k];
+                std::printf(" %u=%d",art.Code,ValePlants[k].Num());
+                for (const auto& p:ValePlants[k])
+                {
+                    Prior.push_back({p.Location.X*.01,p.Location.Y*.01,art.TiltedRadiusM*p.Scale.X});
+                    ++count;
+                }
+            }
+            std::printf(" replaced=%d\n",count);
+            assert(count>0);
+        }
         std::printf("world=%08x trees=%zu id=%016llx rocks=%d shingle=%d prior=%zu outside=%d spikes=%d\n",
             w.Digest,Parents.size(),Identity,Boulders,int(Stones.size())-Boulders,Prior.size(),Beyond,Spikes);
         assert(int(Prior.size())==Flowers && Spikes==Blooms.Stems.Num());

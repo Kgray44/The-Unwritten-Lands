@@ -1,12 +1,16 @@
 #include "InitialFloor.h"
+#include "Verdant/Biosphere/Regeneration.h"
+#include <fstream>
+#include <iomanip>
 #include <set>
 #include <numeric>
 
-static void Prove(const W::World& w)
+template<class Layer=W::Colonies>
+static void Prove(const W::World& w,bool vale=false,const char* dest=nullptr)
 {
-    InitialFloor s(w);
+    InitialFloor s(w,vale);
     W::Canopy canopy,reordered;
-    W::Colonies plan,replay;
+    Layer plan,replay;
     constexpr std::uint64_t token=1009;
     for (const auto& p:s.Parents) assert(canopy.Add(p));
     assert(canopy.Freeze(w));
@@ -25,7 +29,17 @@ static void Prove(const W::World& w)
     const auto resolved=plan.Resolve(canopy,w,token);
     assert(resolved && !plan.Resolve(canopy,w,token+1));
     const auto rows=*resolved;
-    assert(rows.size()<=s.Parents.size()*W::Colonies::PerParent);
+    assert(rows.size()<=s.Parents.size()*Layer::PerParent);
+    if (vale)
+    {
+        W::Colonies original;
+        assert(original.Begin(canopy,w,token,s.Prior.size()));
+        for (const auto& p:s.Prior) assert(original.Keep(p.X,p.Y,p.R));
+        while (!original.Ready()) assert(original.Step(canopy,w,token,13));
+        const auto prefix=original.Resolve(canopy,w,token);
+        assert(prefix && prefix->size()<rows.size() && std::ranges::equal(*prefix,rows.first(prefix->size())));
+        std::printf("base=%zu extra=%zu ",prefix->size(),rows.size()-prefix->size());
+    }
     std::sort(steps.begin(),steps.end());
     std::printf("proposals=%zu index=%.4fms plan=%.4fms steps=%zu p95=%.4fms peak=%.4fms bytes=%zu\n",
         rows.size(),indexMs,std::accumulate(steps.begin(),steps.end(),0.),steps.size(),
@@ -40,10 +54,10 @@ static void Prove(const W::World& w)
     while (!replay.Ready()) assert(replay.Step(reordered,w,token+1,1+rng()%31));
     const auto other=replay.Resolve(reordered,w,token+1);
     assert(other && std::ranges::equal(rows,*other));
-    W::Colonies missing,aborted;
+    Layer missing,aborted;
     assert(missing.Begin(canopy,w,token,2) && missing.Keep(0.,0.,.5) && !missing.Step(canopy,w,token,8));
     assert(!aborted.Begin(canopy,w,token,W::Colonies::MaxPrior+1));
-    W::Colonies stale;
+    Layer stale;
     assert(stale.Begin(canopy,w,token,0) && !stale.Step(canopy,w,token+1,1));
     // Independent sweep on X, not the production four-metre buckets.
     // Include every original grant and root, even for disjoint groups.
@@ -67,6 +81,9 @@ static void Prove(const W::World& w)
         if (p.Code==401 || p.Code==402 || p.Code==407 || p.Code==410) assert(group==2);
         if (p.Code==403 || p.Code==404 || p.Code==409) assert(group==3);
         if (p.Code==405 || p.Code==406 || p.Code==408) assert(group==1);
+        if (p.Code==412) assert(group==2);
+        if (p.Code==413) assert(group==3);
+        if (p.Code==414) assert(group==1);
         const auto radius=p.RadiusM+.025;
         for (auto it=discs.lower_bound(p.X-4.);it!=discs.end() && it->first<=p.X+4.;++it)
         {
@@ -94,11 +111,20 @@ static void Prove(const W::World& w)
         accepted.push_back(p);
     }
     const double screening=Milliseconds(phase);
+    std::ofstream poses;
+    if (dest)
+    {
+        poses.open(dest);
+        assert(poses);
+        poses<<std::setprecision(17)<<"Id,Parent,Code,X,Y,Z,Yaw,Size,East,North,Radius,Support,Residual\n";
+    }
     for (const auto& p:accepted)
     {
         const double z=s.Ground(p.X,p.Y);
         const auto fit=W::DryContact(w,p,z,true);
         assert(fit && !W::DryContact(w,p,z+.05,true) && !W::DryContact(w,p,z,false));
+        if (dest) poses<<p.Id<<','<<p.Parent<<','<<p.Code<<','<<p.X<<','<<p.Y<<','<<z<<','<<p.Yaw<<','
+            <<p.Size<<','<<fit->East<<','<<fit->North<<','<<p.RadiusM<<','<<p.SupportM<<','<<fit->Residual<<'\n';
         for (int j=-4;j<=4;++j) for (int i=-4;i<=4;++i)
         {
             const double u=.25*i*p.SupportM,v=.25*j*p.SupportM;
@@ -114,6 +140,8 @@ static void Prove(const W::World& w)
         outside+=p.X<0. || p.X>=144. || std::abs(p.Y)>=48.;
         stands+=p.Code>=500;
     }
+    if (vale) assert(forms[411] && forms[412] && forms[413] && forms[414]);
+    if (dest){poses.close();assert(poses);}
     assert(!accepted.empty() && outside && stands && forms.size()>=12);
     std::printf("accepted=%zu ids=%016llx low=%d near=%d outside=%d rejected=%d/%d/%d screen=%.2fms\n",
         accepted.size(),hash,stands,near,outside,wet,rocks,relief,screening);
@@ -128,4 +156,7 @@ int main()
     Prove(V::Drumlins::Generate(field));
     Prove(V::Crags::Generate(field));
     Prove(V::Spurs::Generate(field));
+    Prove<W::Regeneration>(V::Drumlins::Generate(field),true,"Drumlins.csv");
+    Prove<W::Regeneration>(V::Crags::Generate(field),true,"Crags.csv");
+    Prove<W::Regeneration>(V::Spurs::Generate(field),true,"Spurs.csv");
 }
