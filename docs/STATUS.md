@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Verdant Cove 110 / 642b9a75 / standalone editor PASS, Windows requested
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+From the opening book or F10 in Windward solo play, select **Explore Verdant Cove**, confirm, then **Return to the world**. A new arrival waymark is saved. K saves the old position first if desired. Keep looking ahead and walk with W toward the water. Tap V after two seconds. Watch the change from mixed woodland to a flowered opening between steep rock faces. Compare it with the same walk in Windward using Local/Cove110.html on the test machine. All 17 input and shot commands line up across 13 pairs. Lighting time and ground elevations differ.
+
+This is one reproducible new geography, with a distinct journey ID for each visit created from the menu. N still generates ordinary islands. Existing waymarks retain their recipe. The new 4 m base grid feeds the fitted river, 1,542 supported boulders and moisture and rock fields on 129,673 mesh points. The forest replaces 3,896 of 5,395 existing conifer appearances. The 96-tile opening area adds 8 red spruce, 10 sugar maples, 10 paper birches, 23 solid trunks in total and 872 understory placements. The wildlife survey reported seven shoals. This does not establish every animal was sighted. No new multiplayer claim.
+
+110-CoveRestartA and B rejected an intact save. The drainage cost read an uninitialized outlet offset. Tests/Verdant/CoveFlow.cpp reproduces the missing channel with an invalid endpoint and verifies 130 fitted points after initialization. Drainage, Bends and Discharge passed. 110-CoveRestartC opened the original unchanged private saves with L and B, restored the requested spot within 1 cm at (47.718, 3.463) m and continued 8.84 m. Tests/Verdant/Cove.py checked the three file names and hashes against 110-CoveMenuA. Fresh 110-CoveMenuC repeated the Slate menu, W, V, D, K, N and B route. Both returned with no fallback, 63,505 verified reach vertices, zero mismatches and 0.515194 cubic metres per second at the outlet.
+
+At 1280 x 720 on MenuC, frame and GPU p95 were 12.81 and 12.25 ms standing (700-819), 12.56 and 11.91 ms walking (168 frames excluding captures and four neighbors on each side). World changes peaked at 287 and 350 ms. RestartC took 2.18 real seconds to return after B in a fixed-step test. Briefly held movement, smooth cliff faces, thin crowns and repetitive branch shapes remain. A finer terrain grid and wider ecological population are still experimental. Windows publication requires both Windward and Cove smoke checks.
+
 ## Windward 109 · Windows PASS · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
