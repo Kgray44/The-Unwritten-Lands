@@ -3,13 +3,16 @@
 #include <Verdant/Terra/Valley.h>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #ifdef _WIN32
 #include <io.h>
 #include <fcntl.h>
 #endif
 
-int main()
+int main(int argc,char** argv)
 {
+    const bool duff=argc==2 && std::string_view(argv[1])=="--duff";
+    if (argc!=1 && !duff) return 4;
 #ifdef _WIN32
     if (_setmode(_fileno(stdout),_O_BINARY)==-1) return 2;
 #endif
@@ -21,8 +24,8 @@ int main()
     for (int k=0;k<Count;++k)
     {
         const double x=X(k),y=Y(k),z=h(k);
-        double delta=0.;
-        if (x>=64 && x<=184 && y>=4 && y<=36)
+        double delta=0.,red=0.,slope=0.;
+        if (duff ? (x>=-4 && x<=72 && std::abs(y)<=16) : (x>=64 && x<=184 && y>=4 && y<=36))
         {
             const double dx=(h(k+1)-h(k-1))*.125,dy=(h(k+Width)-h(k-Width))*.125;
             const double nz=1./std::sqrt(1.+dx*dx+dy*dy);
@@ -35,8 +38,16 @@ int main()
                 return std::round((ground+(rock-ground)*exposed)*255.)/255.;
             };
             delta=channel(.29,.185,.106,.115)-channel(.165,.066,.038,.100);
+            red=channel(.39,.22,.044,.13);
+            slope=1.-nz;
         }
         const auto& n=w.Nodes[k];
+        if (duff)
+        {
+            double site[]={z,n.ChannelM,delta,red,slope,n.Moisture,n.TalusM,n.SedimentM};
+            if (std::fwrite(site,sizeof(site),1,stdout)!=1) return 3;
+            continue;
+        }
         double row[]={z,n.ChannelM,delta,n.Hardness,n.TalusM,n.SedimentM};
         if (std::fwrite(row,sizeof(row),1,stdout)!=1) return 3;
     }

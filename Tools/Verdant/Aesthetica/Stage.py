@@ -14,8 +14,9 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False, fracture=False):
-    if not job.isalnum() or job in ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture"):
+          spall=False, fracture=False, humus=False):
+    editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture", "Humus")
+    if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -28,9 +29,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus)) > 1:
         raise ValueError("Use independent private projects")
-    cliff = escarpment or fracture
+    cliff = escarpment or fracture or humus
     valley = watershed or cliff
     if spall:
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
@@ -47,9 +48,13 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         if cliff:
             for prefix in ("M_", "MI_"):
                 asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Valley"/(prefix+"Watershed.uasset"), "fca42b01")
-            if fracture:
+            if fracture or humus:
                 for item in ("M_Escarpment", "MI_Escarpment", "T_Fissure_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Escarpment"/(item+".uasset"), "dbc97998")
+            if humus:
+                for item in ("M_Fracture", "MI_Fracture", "T_Fracture_Field"):
+                    asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Fracture"/(item+".uasset"), "f84e6cd4")
+        if escarpment or fracture:
             name = "Fracture" if fracture else "Escarpment"
             data = json.loads(Path(__file__).with_name(name+".json").read_text())
             path = OUTPUT/name/("T_Fracture_Field.tga" if fracture else "T_Fissure_Field.tga")
@@ -99,5 +104,6 @@ if __name__ == "__main__":
     mode.add_argument("--escarpment", action="store_true")
     mode.add_argument("--spall", action="store_true")
     mode.add_argument("--fracture", action="store_true")
+    mode.add_argument("--humus", action="store_true")
     args = p.parse_args()
     stage(**vars(args))

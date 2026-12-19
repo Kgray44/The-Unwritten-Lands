@@ -18,7 +18,7 @@ from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
-from Tools.Verdant.Aesthetica import Fracture, Joints
+from Tools.Verdant.Aesthetica import Fracture, Humus, Joints
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -26,6 +26,32 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_humus(self):
+        base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        control = Fracture.derive(Escarpment.derive(base))
+        trial = Humus.derive(control)
+        with self.assertRaises(ValueError):
+            Humus.derive(control+"// edited")
+        for edge in ("float reservoir =", "float3 vcDx =", "float vbShore ="):
+            self.assertEqual(control.split(edge)[1],trial.split(edge)[1])
+        self.assertEqual(control.split("float loose =")[0],trial.split(Humus.GATE)[0])
+        self.assertEqual(control.split("float2 vaAxis")[1].split("base = lerp(base,vaFloor")[0],
+                         trial.split("float2 vaAxis")[1].split(Humus.DUFF)[0])
+        for token in (".SampleGrad(", "ddx(", "ddy(", "[branch]", "vaHigh =", "vaAmount ="):
+            self.assertEqual(control.count(token),trial.count(token))
+        self.assertNotRegex(Humus.DUFF+Humus.GATE, r"ddx|ddy|Sample|Clock|TimeOffset|frac\(")
+        # Match the dry eligibility envelope against active swash, bank,
+        # sand, rock and missing-site cases including moving sea level.
+        h,coast,bank,slope,stone,site = np.meshgrid(
+            [.1,1.25,3.6,4.1,4.6,6.,8.,10.],[1.,3.2,3.86,4.,4.24],[0.,.0025,.3,1.],
+            [0.,.02,.035,.15,.9],[0.,1.],[0.,1.])
+        for line in (1.18,3.83,7.93):
+            gate = site*(1.-stone)*(1.-Bake.smooth(.018,.035,slope))
+            gate *= Bake.smooth(3.86,4.23,coast)*Bake.smooth(line,line+.64,h)
+            gate *= 1.-Bake.smooth(0.,.0025,bank)
+            skip = (slope>=.035)|(bank>=.0025)|(h<=line)|(coast<=3.86)|(stone==1)|(site==0)
+            self.assertTrue(np.all(gate[skip]==0.) and gate.max()==1.)
+
     def test_fracture(self):
         base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
         control = Escarpment.derive(base)
@@ -479,14 +505,17 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    valley = kind in ("Watershed","Escarpment","Fracture")
-    cliff = kind in ("Escarpment","Fracture")
+    fracture = kind in ("Fracture","Humus")
+    cliff = kind=="Escarpment" or fracture
+    valley = kind=="Watershed" or cliff
     if valley:
         code = Watershed.from_duff(Surfaces.derive("Duff", original))
         if cliff:
             code = Escarpment.derive(code)
-        if kind=="Fracture":
+        if fracture:
             code = Fracture.derive(code)
+        if kind=="Humus":
+            code = Humus.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -510,12 +539,14 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Watershed.PARAMS) + ";\n"
     if cliff:
         head += "float " + ",".join(Escarpment.PARAMS) + ";\n"
-    if kind=="Fracture":
+    if fracture:
         head += "float " + ",".join(Fracture.PARAMS) + ";\n"
+    if kind=="Humus":
+        head += "float " + ",".join(Humus.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
-    if kind=="Fracture":
+    if fracture:
         head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
@@ -561,7 +592,8 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
-                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18}
+                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
+                 "Humus": 18}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -584,4 +616,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Watershed", SOURCE["Duff"], True)
         compile_body(args.dxc, "Escarpment", SOURCE["Duff"], True)
         compile_body(args.dxc, "Fracture", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Humus", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)
