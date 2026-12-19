@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Ridge journey · 19 December 2026
+
+**PASS in standalone editor** on `6cd8a765`. In 118-RidgeWalkMenuA the ninth entry in Explore Verdant Valleys reached Wildwood Ridge, walked in both views and saved. N travelled to another world. B restored the original world ID, ground `cdc194a5` and location (47.71753, 3.46336) m. Both visits populated 1,446 trees with 1,366 physical trunks. Earlier private 118-WildwoodWalkRidgeA and LoadRidgeA confirmed cold load. RollbackA rejected a failed landing and an inconsistent saved identity. Existing Wildwood still uses `845b1ddb`. New entries require the matching terrain signature at generation, restoration and rollback.
+
+**Visual review** on `490d17ed`. The new glacial mass breaks the skyline into overlapping shoulders. The uphill wall is still sparse and the trees on the divide are too regular. AreteB and RockA compare finer terrain against the four-metre surface. The new silhouette comes mainly from the broad terrain. The finer version adds 78,507 vertices for limited visible gain on approach. Keep it outside saves.
+
+**Timing caveat** for MenuA. The captured editor walk reached 21.83 ms p95 across 168 selected frames, GPU 8.50 ms, during concurrent gallery verification. No steady 60 FPS claim. Paired organic floor studies DuffA/C and DuffB/D recovered moss and twigs in both groves. GPU median at the grove rose by 0.44 and 0.35 ms respectively. The darker right bank and pale root joins need daylight review.
+
 ## Windows 123 · 19 December 2026
 
 **PASS** for Win64 Development `489fcdd895d48df39957b8a0817eccde825b1664`. The published and verified records agree. Wildwood and High Corrie passed WoodlandPublication with the same geographic identities and original tree IDs. Choose either from solo F10 → Explore Verdant Valleys. The three spruce profiles now have 270/267/254 instances in Wildwood and 159/148/125 in High Corrie. Look for branching low shrubs and less regular distant soil. The large pale rock faces and the straight right-hand grade on the Wildwood approach still stand out.

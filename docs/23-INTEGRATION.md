@@ -1,5 +1,17 @@
 # Genesis integration register
 
+## Woodland return · 19 December 2026, 05:24 EST
+
+| Track | Evidence and integration | Next decision |
+|---|---|---|
+| Terra | Ridge at four-metre spacing with the fitted creek passed the ninth picker entry and return on `6cd8a765`. Finer terrain remains a disposable comparison. | Keep the old Wildwood signature. Consider `cff65c32` only with a fresh forest and a separate producer. |
+| Arbor | `a1419bd0` improved both fir and hemlock in SaplingsB and MarginsB. Both surveys kept the same physical sites. | The four juvenile forms remain in review. Check the regular needle fringe and wind before release. |
+| Biosphere | The grass gap treatment at `490d17ed` added five fitted clumps to tile 4/0 but left open ground at 11. `d3c888b8` is source only. | Compare DuneBent after independent authoring, retaining the original Marram footprint and shader. |
+| Aesthetica | Mulch `653a7eef` restored organic material in both groves, also darkening part of the dry bank. Paired hold costs in `5a93caa1`. | Check the integrated canopy and actual moving cost on all three signed destinations. |
+| Wayfinder II | Private C4 `4675166e` passed 76 scripted stages at 2560×1600. Core independently applied and reversed 65 files in a scratch index on `6cd8a765` with the two camera deltas. | Combined runtime, physical controls, performance and owner review remain open. No optional host activation. |
+
+Core owns the current shared changes. The `7be10740` visual and optimization reviews identified material selection ambiguity and a High Corrie timing gap. `16ad16ed` retains the isolated Swale control and checks each route separately. `5a9b88cf` adds disposable lighting profiles only.
+
 ## Woodland review · 19 December 2026, 04:52 EST
 
 | Track | Last confirmed return | Next admission |
