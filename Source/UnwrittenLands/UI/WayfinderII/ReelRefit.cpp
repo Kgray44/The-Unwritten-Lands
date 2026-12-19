@@ -345,7 +345,7 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
     Button(Op::Back,.868,.024,.122,.07,Pad ? TEXT("B  Bench") : TEXT("Esc  Bench"));
     Panel(.012,.159,.217,.603,Ink.Sea);
     Button(Op::Cover,.022,.174,.197,.082,(Pad ? FString(TEXT("Up    ")) : FString(TEXT("O    ")))+
-        (Open ? TEXT("Close plate") : TEXT("Open plate")),Edit,Open);
+        (Open ? TEXT("Close plate") : TEXT("Open plate")),Edit);
     const auto& Build=View.Installed;
     const auto& Parts=View.Parts;
     auto LabelFor=[&](uint64 Id)->FString{
@@ -358,7 +358,9 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
             Edit && Open,Open && Group==I);
         Text(.12,Y+.108,.19,14.,Label,Ink.Mist);
     };
-    PartRow(0,Op::Driver,TEXT("Gear pair"),FString::Printf(TEXT("%d   /   %d teeth"),
+    PartRow(0,Op::Driver,TEXT("Gear pair"),Proposed && Group==0 && Swappable() ?
+        FString::Printf(TEXT("%d/%d to %d/%d teeth"),int32(Actual.Driver.Count),int32(Actual.Driven.Count),
+            int32(Shown.Driver.Count),int32(Shown.Driven.Count)) : FString::Printf(TEXT("%d   /   %d teeth"),
         int32(Actual.Driver.Count),int32(Actual.Driven.Count)));
     PartRow(1,Op::Drum,TEXT("Drum"),LabelFor(Build.Spool.Instance));
     PartRow(2,Op::Cord,TEXT("Cord"),LabelFor(Build.Line.Instance));
@@ -380,12 +382,12 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
         Measure(1,TEXT("Loaded speed"),Speed(Actual),Speed(Next));
         Measure(2,TEXT("Reach"),Reach(Actual),Reach(Next));
         if (Measured)
-            Measure(3,TEXT("Travel    /    time"),FString::Printf(TEXT("%.2f m   /   %.2f s"),Distance,Duration),FString());
+            Measure(3,TEXT("Travel    /    time"),FString::Printf(TEXT("%.2f m   /   %.2f s"),View.TravelM-Released,Elapsed),FString());
         else Measure(3,TEXT("Line rating"),FString::Printf(TEXT("%.0f N"),Actual.LimitN),
             FString::Printf(TEXT("%.0f N"),Next.LimitN));
         const auto& Assessment=Proposed ? Next : Actual;
         const FString State=Assessment.Why ? FString(UTF8_TO_TCHAR(Assessment.Why)) : FString();
-        Text(.879,.714,.2,14.,State,Ink.Brass);
+        Text(.879,.714,.2,14.,Playing() ? FString(TEXT("Pulling...")) : State,Ink.Brass);
     }
     Panel(0,.782,1,.218,Ink.Deep);
     Button(Op::Previous,.012,.795,.102,.086,Pad ? TEXT("LB  Prev") : TEXT("Q  Prev"),Open && Edit);
@@ -405,7 +407,7 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
         (Pad ? TEXT("Y   Review") : TEXT("Enter   Review")),Swappable(),Reviewing);
     Hot=Hit(Pixel);
     if (Held.IsValid()) Latch.Track(Stamp(Resolve(Held,Pixel)));
-    FString Prompt=Notice;
+    FString Prompt=Playing() ? FString(TEXT("Pulling the test carriage...")) : Notice;
     if (Prompt.IsEmpty() && Proposed && !Swappable()) Prompt=Quote.Reason;
     if (Prompt.IsEmpty() && !Proposed && !Quote.CanTry) Prompt=Quote.Reason;
     if (Prompt.IsEmpty() && Measured && Trial.Why) Prompt=UTF8_TO_TCHAR(Trial.Why);
