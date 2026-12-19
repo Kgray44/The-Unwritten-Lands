@@ -51,6 +51,34 @@ class CorriesFloor final:public Contacts
     Stock::Ticket Live;
     Stamp Selected;
 
+    // Publication must still see the entire captured source topology.
+    // Unchanged ranges are already in the final array. Each removed pair
+    // is uniquely determined by its canonical 4 m cell. No second copy.
+    bool SameFaces(std::span<const int> source) const
+    {
+        const auto f=Data.Floor.Indices();
+        const auto offsets=Data.Floor.CellOffsets();
+        const auto edits=Data.Floor.Replacements();
+        if (edits.size()%2) return false;
+        int from=0,next=0;
+        for (size_t i=0;i<edits.size();i+=2)
+        {
+            const auto& a=edits[i];
+            const auto& b=edits[i+1];
+            if (a.Slot<from || size_t(a.Slot+6)>source.size() || b.Slot!=a.Slot+3 ||
+                a.First-next!=a.Slot-from || !std::equal(f.begin()+next,f.begin()+a.First,source.begin()+from))
+                return false;
+            const auto it=std::lower_bound(offsets.begin(),offsets.end(),a.First);
+            if (it==offsets.end() || *it!=a.First) return false;
+            const int cell=int(it-offsets.begin()),k=cell+cell/(Width-1);
+            const int pair[]={k,k+Width,k+1,k+1,k+Width,k+Width+1};
+            if (!std::equal(pair,pair+6,source.begin()+a.Slot)) return false;
+            from=a.Slot+6;
+            next=b.First+b.Count;
+        }
+        return std::equal(f.begin()+next,f.end(),source.begin()+from,source.end());
+    }
+
     template<class Check>
     bool Visit(double x,double y,double r,const Check& check) const
     {
@@ -155,6 +183,7 @@ public:
         const int n=bed.Num();
         if (n!=int(p.size())-floor.Stats().Added || normals.Num()!=n || tangents.Num()!=n ||
             uv.Num()!=n || banks.Num()!=n || geology.Num()!=n || deposit.Num()!=n || colours.Num()!=n ||
+            !SameFaces({faces.GetData(),size_t(faces.Num())}) ||
             !std::equal(p.begin(),p.begin()+n,bed.GetData(),[](const auto& a,const auto& b)
                 {return a.X==b.X && a.Y==b.Y && a.Z==b.Z;})) return false;
         std::vector<typename Surface<Position>::Frame> frames(floor.Stats().Added);

@@ -26,10 +26,23 @@ static void Streams(const Mesh& m,const Floor& ready)
     {
         uv.Add(p.X);bank.Add(p.Y);geo.Add(p.Z);deposit.Add(p.X+p.Y);color.Add(.77);
     }
-    assert(ready.Append(bed,faces,normals,uv,bank,geo,deposit,color,tangents,
-        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);}));
-    assert(!ready.Append(bed,faces,normals,uv,bank,geo,deposit,color,tangents,
-        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);}));
+    auto append=[&]{return ready.Append(bed,faces,normals,uv,bank,geo,deposit,color,tangents,
+        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);});};
+    const auto near=ready.SampleCm(14.,23.);
+    assert(near && near->Refined);
+    for (int k:{0,near->SourceSlot,faces.Num()-3})
+    {
+        std::swap(faces[k],faces[k+1]);
+        assert(!append() && bed.size()==m.P.size() && faces.size()==m.Faces.size());
+        std::swap(faces[k],faces[k+1]);
+    }
+    faces.pop_back();
+    assert(!append());
+    faces.push_back(m.Faces.back());
+    const auto start=Clock::now();
+    assert(append());
+    const double elapsed=Elapsed(start);
+    assert(!append());
     for(size_t k=m.P.size();k<bed.size();++k)
     {
         assert(uv[k]==bed[k].X && bank[k]==bed[k].Y && deposit[k]==uv[k]+bank[k]);
@@ -44,7 +57,7 @@ static void Streams(const Mesh& m,const Floor& ready)
         const auto hit=ready.SampleCm(x,y);
         assert(hit && hit->Slot==k && std::abs(hit->HeightCm-(a.Z+b.Z+c.Z)/3.)<1.e-5);
     }
-    std::printf("appended points=%d indices=%d\n",bed.Num(),faces.Num());
+    std::printf("appended points=%d indices=%d scalar streams ms=%.3f\n",bed.Num(),faces.Num(),elapsed);
 }
 
 struct Axis
