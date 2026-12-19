@@ -1,6 +1,6 @@
 #pragma once
 #include "../Biosphere/DryContact.h"
-#include "Verdant/Terra/ForestContact.h"
+#include "../Terra/ForestContact.h"
 
 namespace Verdant::Relics
 {

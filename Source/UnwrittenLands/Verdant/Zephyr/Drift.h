@@ -1,6 +1,6 @@
 #pragma once
 #include "../Biosphere/Woodland.h"
-#include "Verdant/Arbor/ShedPoints.h"
+#include "../Arbor/ShedPoints.h"
 #include <span>
 
 namespace Verdant::Zephyr

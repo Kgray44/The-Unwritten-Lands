@@ -1,6 +1,6 @@
 #pragma once
 #include "Contact.h"
-#include "Verdant/Arbor/Blowdown.h"
+#include "../Arbor/Blowdown.h"
 
 namespace Verdant::Relics
 {
