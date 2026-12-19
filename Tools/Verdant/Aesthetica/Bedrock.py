@@ -127,8 +127,11 @@ float2 slope=0.;
 float rough=.7,shade=1.,relief=1.;
 SurfaceAO=1.;
 """ + SECTION + """
-float3 vcShift = clamp(Pigment.rgb-float3(.146,.135,.116),-.076,.130);
-base += vcShift*(.59*smoothstep(.05,.96,Edge));
+// Modulate the dark grain proportionately. A constant iron correction
+// clips the red channel in deep fissures, erasing fine mineral structure.
+float3 vcNeutral = float3(.146,.135,.116);
+float3 vcShift = clamp(Pigment.rgb-vcNeutral,-.076,.130);
+base += vcShift*(.59*smoothstep(.05,.96,Edge))*saturate(base/vcNeutral);
 SurfaceNormal = normalize(float3(-slope*GrainRelief*.78*relief,1));
 SurfaceRough = clamp(rough,.12,1.);
 return saturate(base*GroundTint.rgb*shade);

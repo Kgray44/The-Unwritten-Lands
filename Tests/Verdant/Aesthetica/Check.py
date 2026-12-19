@@ -91,6 +91,26 @@ class SurfaceTests(unittest.TestCase):
         self.assertTrue(np.all(check(samples)==1.))
         self.assertGreater((samples @ planes[0,0]).min(),.999)
 
+    def test_pigment_range(self):
+        # Stress-test dark fissures, quartz and both limits of a Terra
+        # tint. These are linear values before lighting or tonemapping.
+        self.assertIn("saturate(base/vcNeutral)", Bedrock.OUTCROP)
+        self.assertIn("smoothstep(.05,.96,Edge)", Bedrock.OUTCROP)
+        src = (Bake.DEST/"F1/T_Gneiss_Base.tga").read_bytes()
+        c = np.frombuffer(src, np.uint8, offset=18).reshape(-1,3)[:,::-1].astype(np.float32)/255.
+        linear = np.where(c<=.04045, c/12.92, ((c+.055)/1.055)**2.4)
+        neutral = np.array([.146,.135,.116], np.float32)
+        dark = np.maximum(.022, np.array([.123,.126,.110], np.float32)
+                          + (linear-[.134,.130,.120])*.84)*(1.-.31)
+        bright = np.array([.174,.144,.122]) + (linear-[.134,.130,.120])*.84
+        self.assertGreater(np.count_nonzero(dark-.076*.59 < 0.),0)
+        for field, shift in ((dark,-.076),(bright,.130)):
+            mix = shift*.59*np.minimum(1.,field/neutral)
+            self.assertTrue(np.array_equal(field+mix*Bake.smooth(.05,.96,0.),field))
+            self.assertGreater(np.min(field+mix),.009)
+            self.assertLess(np.max(field+mix),.62)
+            self.assertGreater(np.min((field+mix)/field),.61)
+
     def test_fitted_shoulder(self):
         # Geometry only. _boulder is the pure source of SM_BoulderFit LOD0.
         # Neither the editor nor a cooked mesh is present in this test.
