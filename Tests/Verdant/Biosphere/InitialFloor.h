@@ -92,6 +92,28 @@ struct InitialFloor:WoodlandFixture
         return std::min(1.,shade);
     }
 
+#ifdef BIOSPHERE_MARGIN
+    // Match the owner's pre-display disc, including an off-centre box,
+    // local pitch, unequal height and class-specific motion.
+    void HoldNative(Mosaic::Herb kind,double x,double y,double size,double tall,FVector up,FVector axis)
+    {
+        struct Bounds {FVector Low,High;bool Motion;};
+        static const Bounds boxes[]={
+#include "FloorBounds.inl"
+        };
+        assert(unsigned(kind)<std::size(boxes));
+        const auto& box=boxes[unsigned(kind)];
+        const auto c=(box.Low+box.High)*.5,e=(box.High-box.Low)*.5;
+        const auto v=(up^axis).GetSafeNormal()*size;
+        const auto u=((v^up).GetSafeNormal())*size;
+        const auto n=up*tall;
+        const auto offset=u*c.X+v*c.Y+n*c.Z;
+        const auto ext=u.GetAbs()*e.X+v.GetAbs()*e.Y+n.GetAbs()*e.Z;
+        const auto r=.01*(std::hypot(offset.X,offset.Y)+std::hypot(ext.X,ext.Y))+(box.Motion?.36:0.);
+        assert(r>0. && r<=3.);
+        Prior.push_back({x*100.*.01,y*100.*.01,r});
+    }
+#endif
 #include "WoodlandFloor.inl"
 
     using Bed=std::map<std::pair<int,int>,Coast::RillVertex>;
@@ -126,6 +148,10 @@ struct InitialFloor:WoodlandFixture
         // Conservative screening discs for every replayed 117 grant,
         // including the separate procedural lupine buffer. Retained Vale rows
         // use their actual grade- and motion-inclusive swept envelopes.
+#ifdef BIOSPHERE_MARGIN
+        assert(ValeReady && Retained.Flowers.Disks.size()==Blooms.Stems.size());
+        Prior.insert(Prior.end(),Retained.Flowers.Disks.begin(),Retained.Flowers.Disks.end());
+#else
         const auto hold=[&](const PoseSample& p){
             Prior.push_back({p.Location.X*.01,p.Location.Y*.01,.62*std::max(p.Scale.X,p.Scale.Z)});
         };
@@ -137,6 +163,7 @@ struct InitialFloor:WoodlandFixture
             assert(spikes.size()==Blooms.Stems.size());
             Prior.insert(Prior.end(),spikes.begin(),spikes.end());
         }
+#endif
         if (vale)
         {
             int count=0;
