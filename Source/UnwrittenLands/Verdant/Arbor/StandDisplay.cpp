@@ -1,5 +1,8 @@
 // Additive v8 pilot. No stock renderer, physical body or placement is changed.
 #include "StandDisplay.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Broadleaf.h"
+#endif
 #include "DisplayInputs.h"
 #include "ValleyStand.h"
 #include "../Biosphere/RegionalUE.h"
@@ -25,6 +28,9 @@ struct FFamily
 {
     uint32 Code=0,Hash=0;
     FAsset Art;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const Stand::CrownMesh* Crown=nullptr;
+#endif
     FSoftObjectPath ShootMask;
     TArray<FTransform> Poses;
     TWeakObjectPtr<FCanopy> Component;
@@ -64,8 +70,16 @@ static EReadiness CheckArt(FFamily& F,UWorld& W)
     const auto* Expected=Stand::MeshFor(F.Code);
     if (!Expected || !Mat ||
         !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4) return EReadiness::Failed;
+    const auto* Triangles=Expected->Triangles;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (F.Crown)
+    {
+        if (F.Crown->Code!=F.Code) return EReadiness::Failed;
+        Triangles=F.Crown->Triangles;
+    }
+#endif
     for (int32 L=0;L<4;++L)
-        if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Expected->Triangles[L]))
+        if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Triangles[L]))
             return EReadiness::Failed;
     auto* Resource=Mat->GetMaterialResource(W.Scene->GetShaderPlatform());
     if (!Resource) return EReadiness::Pending;
@@ -120,6 +134,14 @@ struct FDisplay
 #endif
         Crowns=Crowns && Input.TerrainRevision==Regional::EastCove &&
             CoveSelection::Matches(int32(Input.Tile.Field.Seed),uint32(Input.Terrain));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const TCHAR* Cmd=FCommandLine::Get();
+        const bool Variety=Crowns && Area==EStandArea::Opening && FApp::IsUnattended() &&
+            (Key.TerrainDigest==CoveSelection::Birch.Digest || Key.TerrainDigest==CoveSelection::Bluff.Digest) &&
+            FParse::Param(Cmd,TEXT("WaymarkTest")) && FParse::Param(Cmd,TEXT("RenderOffscreen")) &&
+            FParse::Param(Cmd,TEXT("BookRoute")) && FParse::Param(Cmd,TEXT("SaveToUserDir")) &&
+            FParse::Param(Cmd,TEXT("ArborVariety"));
+#endif
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);
@@ -129,6 +151,9 @@ struct FDisplay
             F.Code=Group.Form;
             F.Art=*Art;
             F.Poses.Reserve(Group.Count);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            TArray<uint64> Granted;
+#endif
             for (const auto& Tree : Batch.Trees().subspan(Group.First,Group.Count))
             {
                 if (Seen.Contains(Tree.Id)) return false;
@@ -146,6 +171,9 @@ struct FDisplay
                 const auto Site=Sample(Island,FVector2D(Tree.X,Tree.Y));
                 if (!Candidate || !Site || !Binding.Matches(*Candidate,*Site,Proxy)) return false;
                 F.Poses.Add(Candidate->IslandCm);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Variety) Granted.Add(Tree.Id);
+#endif
                 F.Hash=FCrc::MemCrc32(&Tree.Id,sizeof(Tree.Id),F.Hash);
                 const FMatrix Matrix=Candidate->IslandCm.ToMatrixWithScale();
                 F.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),F.Hash);
@@ -160,6 +188,48 @@ struct FDisplay
             {
                 F.Art.Mesh=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_SugarMapleCove_Vault.SM_SugarMapleCove_Vault"));
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            // Split only the accepted poses. Slot zero keeps the actual
+            // parent mesh, including the existing Cove Vault override.
+            if (Variety)
+            {
+                if (Granted.Num()!=F.Poses.Num()) return false;
+                UE_LOG(LogTemp,Display,TEXT("ARBOR A4 original=%u poses=%08x"),F.Code,F.Hash);
+                if (F.Code==202 || F.Code==203 || F.Code==302)
+                {
+                    FFamily Slots[3];
+                    for (int32 I=0;I<Granted.Num();++I)
+                    {
+                        const auto* Crown=Stand::CrownFor(F.Code,Granted[I]);
+                        const uint32 Slot=Crown ? Crown->Slot : 0u;
+                        if (Slot>=3u) return false;
+                        auto& S=Slots[Slot];
+                        S.Crown=Crown;
+                        S.Poses.Add(F.Poses[I]);
+                        S.Hash=FCrc::MemCrc32(&Granted[I],sizeof(uint64),S.Hash);
+                        const FMatrix Matrix=F.Poses[I].ToMatrixWithScale();
+                        S.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),S.Hash);
+                    }
+                    for (auto& S : Slots)
+                    {
+                        if (S.Poses.IsEmpty()) continue;
+                        S.Code=F.Code;
+                        S.Art=F.Art;
+                        if (S.Crown)
+                        {
+                            const FString Item=FString::Printf(TEXT("SM_Broadleaf_%s"),UTF8_TO_TCHAR(S.Crown->Name));
+                            S.Art.Mesh=FSoftObjectPath(FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Item,*Item));
+                        }
+                        S.Count=S.Poses.Num();
+                        Total+=S.Count;
+                        Paths.AddUnique(S.Art.Mesh);
+                        Paths.AddUnique(S.Art.Material);
+                        Families.Add(MoveTemp(S));
+                    }
+                    continue;
+                }
+            }
+#endif
             F.Count=F.Poses.Num();
             Total+=F.Count;
             Paths.AddUnique(F.Art.Mesh);

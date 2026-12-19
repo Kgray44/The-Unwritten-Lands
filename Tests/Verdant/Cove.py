@@ -64,8 +64,38 @@ def book_route(route, choice, cancel=False):
     return commands
 
 
-def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False):
+# A4 is display-only. Keep the original five parent pose checks from the
+# control run, then check each nonempty subgroup and its own return hash.
+def broadleaf_groups(visit, book, control):
+    birch = book == "Birch"
+    frames = re.findall(r"ARBOR A4 original=(\d+) poses=([a-f0-9]{8})\b", visit)
+    original = [re.fullmatch(r"(\d+) mesh=\w+ count=\d+ poses=([a-f0-9]{8})", p).groups() for p in control]
+    assert len(frames) == 5 and frames == original
+    expected = {
+        ("101", "SM_RedSpruceD_Spire"): 12 if birch else 10,
+        ("202", "SM_SugarMapleCove_Vault"): 1 if birch else 2,
+        ("202", "SM_Broadleaf_Bower"): 1 if birch else 2,
+        ("202", "SM_Broadleaf_HighFork"): 4 if birch else 1,
+        ("203", "SM_SugarMaple_Reach"): 1,
+        ("301", "SM_PaperBirch_Switch"): 7 if birch else 2,
+        ("302", "SM_PaperBirch_Lantern"): 6 if birch else 2,
+        ("302", "SM_Broadleaf_Pillar"): 8 if birch else 2,
+        ("302", "SM_Broadleaf_Arch"): 8 if birch else 3,
+    }
+    if not birch:
+        expected["203", "SM_Broadleaf_Fan"] = 1
+    found = re.findall(r"ARBOR V8 group=(\d+) mesh=(\w+) count=(\d+) poses=[a-f0-9]{8} build_ms=", visit)
+    assert len(found) == len(expected) == visit.count("ARBOR V8 group=")
+    assert {(form, mesh): int(n) for form, mesh, n in found} == expected, found
+
+
+def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None):
     data = log.read_text(errors="replace")
+    if control is not None:
+        assert book in ("Birch", "Bluff") and re.search(r"-ArborVariety\b", data)
+    else:
+        assert "-ArborVariety" not in data and "ARBOR A4 " not in data
+    n_groups = 5 if control is None else (9 if book == "Birch" else 10)
     assert ("-CoveHumus" in data) == humus and (not humus or passage is not None)
     if book:
         assert current and passage is None and not humus
@@ -124,19 +154,23 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             f"VALLEY_PILOT proxies={proxies} herbs={herbs} ",
             f"ARBOR V02 selected={selected} ",
             f"ARBOR V02 READY control=0 total={forest} digest={terrain}",
-            f"ARBOR V8 READY total={trees} groups=5 skipped=0 digest={terrain}",
+            f"ARBOR V8 READY total={trees} groups={n_groups} skipped=0 digest={terrain}",
             f"WILDS_COVE digest={terrain} recipe=8 fitted={fitted} ",
             "VERDANT_ARRIVAL placed=1 fallback=0 ",
         ):
             assert visit.count(receipt) == 1, receipt
         if current:
-            assert not re.search(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b",data)
+            flags = re.findall(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b", data)
+            assert set(flags) == ({"ArborVariety"} if control is not None else set())
             assert re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",visit)==["0","1","2"]
             assert visit.count("ARBOR V8 shoots=M_RedSpruceCove form=101")==1
-            assert visit.count(f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ")==1
+            if control is None:
+                assert visit.count(f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ")==1
+            else:
+                broadleaf_groups(visit, book, control)
         assert visit.index("VALLEY_PILOT proxies=") < visit.index("VERDANT_ARRIVAL")
         poses = re.findall(r"ARBOR V8 group=(.+?) build_ms=", visit)
-        assert len(poses) == 5 and (groups is None or poses == groups)
+        assert len(poses) == n_groups and (groups is None or poses == groups)
         groups = poses
     x, y = map(float, home[-2:])
     assert 4600 < x < 4900 and abs(y) > 200
@@ -154,6 +188,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--book", choices=BOOK)
     parser.add_argument("--cancel", action="store_true")
+    parser.add_argument("--variety-control", type=Path, help="Original five-group menu log for a matched ArborVariety walk")
     parser.add_argument("--humus", action="store_true")
     parser.add_argument("--passage", type=int, choices=PASSAGES)
     parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
@@ -164,10 +199,14 @@ if __name__ == "__main__":
         print(book_route(args.route, args.book, args.cancel) if args.book else ROUTES[args.route])
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
-        menu = audit(Path(args.files[0]), "menu", args.detail or bool(args.book), args.passage, args.humus, args.book, args.cancel)
+        control = None
+        if args.variety_control:
+            assert args.book in ("Birch", "Bluff")
+            control = audit(args.variety_control, "menu", True, book=args.book, cancel=args.cancel)[2]
+        menu = audit(Path(args.files[0]), "menu", args.detail or bool(args.book), args.passage, args.humus, args.book, args.cancel, control)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book)
+            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book, control=control)
         print("PASS", menu[1], digest)
 
