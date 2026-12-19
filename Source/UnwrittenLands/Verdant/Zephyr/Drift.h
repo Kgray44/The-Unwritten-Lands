@@ -1,0 +1,254 @@
+#pragma once
+#include "../Biosphere/Woodland.h"
+
+namespace Verdant::Zephyr
+{
+// All distances are island-local metres. Only the native adapter touches UObjects.
+struct V
+{
+    double X{},Y{},Z{};
+    V operator+(V b) const {return {X+b.X,Y+b.Y,Z+b.Z};}
+    V operator-(V b) const {return {X-b.X,Y-b.Y,Z-b.Z};}
+    V operator*(double s) const {return {X*s,Y*s,Z*s};}
+    double Squared() const {return X*X+Y*Y+Z*Z;}
+    V Cross(V b) const {return {Y*b.Z-Z*b.Y,Z*b.X-X*b.Z,X*b.Y-Y*b.X};}
+    V Unit() const {return *this*(1./std::sqrt(std::max(1.e-16,Squared())));}
+};
+
+struct Surface
+{
+    double Height{};
+    V Normal{0.,0.,1.},Current{};
+    bool Water{};
+};
+
+struct Breeze
+{
+    V Wind{};
+    double Gust{},Rain{},Wet{};
+};
+
+enum class Kind { Maple, Birch, Needle, Samara, Drop, Tuft, Pollen, Dust, Grit, Gnat };
+enum class Phase { Air, Rest, Float };
+struct Flake
+{
+    std::uint64_t Parent{};
+    Kind Type{};
+    Phase State{};
+    V P{},Velocity{},Up{0.,0.,1.};
+    double Age{},Life{},PhaseRad{},Angle{},Length{},Tint{},Landed{};
+    bool Lifted{};
+    bool Active() const {return Life>0.;}
+};
+
+inline constexpr double Tau=6.283185307179586;
+inline double Draw(unsigned key,unsigned lane)
+{
+    return (Coast::Scramble(key^((lane+1)*0x91e10da5u))>>8)/16777216.;
+}
+
+// Parent() returns immutable copies in signed cell order. Binary search just
+// the nearby rows, including saplings absent from the collision carrier.
+// Never regenerate a proposal or infer a tree from a floor texture.
+inline std::optional<Wildwood::Stem> Select(const Biosphere::Woodland::Canopy& stand,
+                                          V eye,unsigned key,unsigned& reads)
+{
+    constexpr auto limit=Wildwood::Limit;
+    if (!(std::abs(eye.X)<512. && std::abs(eye.Y)<512.) || !stand.Count()) return {};
+    const int cx=int(std::floor(eye.X/3.08)),cy=int(std::floor(eye.Y/3.08));
+    std::optional<Wildwood::Stem> winner;
+    double best=0.;
+    for (int y=std::max(-limit,cy-4);y<=std::min(limit-1,cy+4);++y)
+    {
+        const unsigned row=unsigned(y+limit+1)<<16;
+        const unsigned first=row+unsigned(std::max(-limit,cx-4)+limit+1);
+        const unsigned last=row+unsigned(std::min(limit-1,cx+4)+limit+1);
+        if (last<first) continue;
+        std::size_t lo=0,hi=stand.Count();
+        while (lo<hi)
+        {
+            const auto mid=(lo+hi)/2;
+            const auto p=stand.Parent(mid);
+            ++reads;
+            if (!p) return {};
+            if (unsigned(p->Id)<first) lo=mid+1;
+            else hi=mid;
+        }
+        for (;lo<stand.Count();++lo)
+        {
+            const auto p=stand.Parent(lo);
+            ++reads;
+            if (!p || unsigned(p->Id)>last) break;
+            const double d2=(V{p->X,p->Y,p->Z+2.}-eye).Squared();
+            if (d2>=144.) continue;
+            const double weight=(1.-d2/144.)/(4.+d2)*(p->Form/100==1 ? .48 : 1.);
+            // Weighted reservoir, independent of the world's placement RNG.
+            if (Draw(key,unsigned(p->Id))*(best+weight)<weight) winner=p;
+            best+=weight;
+        }
+    }
+    return winner;
+}
+
+inline Flake Shed(const Wildwood::Stem& stem,unsigned key)
+{
+    const auto* art=Arbor::Stand::Find(stem.Form);
+    if (!art || art->Intent==Arbor::Stand::Collision::RequiresAuthority || stem.Form>=400) return {};
+    const bool small=art->Class==Arbor::Stand::Age::Sapling;
+    const double theta=Tau*(stem.Yaw/360.+Draw(key,0));
+    const double r=art->CrownM*stem.Scale*(.31+.43*Draw(key,1));
+    // Lower crown envelope, not a sampled mesh vertex.
+    const double h=(art->ClearanceM+(small ? .42 : 1.15)*(1.+1.9*Draw(key,2)))*stem.Scale;
+    Flake f;
+    f.Parent=stem.Id;
+    f.P={stem.X+r*std::cos(theta),stem.Y+r*std::sin(theta),stem.Z+h};
+    f.Type=stem.Form/100==1 ? Kind::Needle : stem.Form/100==3 ? Kind::Birch :
+           (!small && Draw(key,3)<.24 ? Kind::Samara : Kind::Maple);
+    const double a=Draw(key,4);
+    f.Length=f.Type==Kind::Needle ? .010+.007*a : f.Type==Kind::Birch ? .05+.04*a :
+             f.Type==Kind::Samara ? .025+.015*a : .07+.06*a;
+    f.PhaseRad=Tau*Draw(key,5);
+    f.Angle=theta;
+    f.Tint=Draw(key,6);
+    f.Life=9.+6.*Draw(key,7);
+    return f;
+}
+
+inline void Lift(Flake& f,V horizontal,double speed)
+{
+    f.Lifted=true;
+    f.State=Phase::Air;
+    f.Velocity=horizontal+V{0.,0.,speed};
+    f.Up={0.,0.,1.};
+}
+
+inline void Move(Flake& f,Breeze air,double dt)
+{
+    f.Age+=dt;
+    const double push=std::sqrt(air.Wind.Squared());
+    if (f.State==Phase::Rest && !f.Lifted && f.Age-f.Landed>.35 &&
+        air.Gust>.64 && push>3. && air.Wet<.35 && air.Rain<.1)
+        Lift(f,air.Wind*.21,1.45+air.Gust);
+    if (f.State==Phase::Air && f.Type>=Kind::Drop)
+    {
+        const double a=f.PhaseRad+f.Age*7.;
+        if (f.Type==Kind::Drop)
+        {
+            f.Velocity=f.Velocity+(air.Wind*.11-f.Velocity)*(1.-std::exp(-dt*1.8));
+            f.Velocity.Z-=9.81*dt;
+        }
+        else if (f.Type==Kind::Gnat)
+        {
+            // Self-propelled, short hovering arcs. No wildlife identity.
+            const V dart{.44*std::sin(a),.38*std::cos(.71*a),.24*std::sin(1.37*a)};
+            f.Velocity=f.Velocity+(dart+air.Wind*.064-f.Velocity)*(1.-std::exp(-dt*9.));
+        }
+        else
+        {
+            const bool grit=f.Type==Kind::Grit;
+            const double lift=grit ? -.23 : -.095+.038*push*air.Gust*std::sin(a*.63);
+            const V target=air.Wind*((grit ? .23 : .38)*(.65+air.Gust))+V{0.,0.,lift};
+            f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*5.));
+        }
+        f.Angle+=dt*(1.+f.Tint*3.);
+    }
+    else if (f.State==Phase::Air)
+    {
+        const bool seed=f.Type==Kind::Samara,needle=f.Type==Kind::Needle;
+        const double phase=f.PhaseRad+f.Age*(5.+2.*f.Tint);
+        const double swing=std::sin(phase);
+        const double fall=(needle ? 1.98 : seed ? .81 : 1.21+.22*swing)*(1.+.3*air.Rain);
+        const double carry=(needle ? .14 : seed ? .41 : .24)*(.58+.81*air.Gust);
+        const V across{-air.Wind.Y,air.Wind.X,0.};
+        const V target=air.Wind*carry+across*(.087*swing)+V{0.,0.,-fall};
+        f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*(f.Lifted ? 4. : 6.)));
+        f.Angle+=dt*(seed ? 19. : 1.6+2.5*swing)*(f.Tint>.5 ? 1. : -1.);
+    }
+    else if (f.State==Phase::Float)
+        f.Angle+=dt*(.21+.41*f.Tint)*std::sqrt(f.Velocity.Squared());
+    f.P=f.P+f.Velocity*dt;
+}
+
+inline void Touch(Flake& f,const Surface& s)
+{
+    const double z=s.Height+(s.Water ? .005 : .0025);
+    if (f.State==Phase::Air && f.P.Z>z) return;
+    if (f.Type>=Kind::Drop) {f={};return;}
+    if (f.State==Phase::Air) f.Landed=f.Age;
+    f.P.Z=z;
+    f.Up=s.Normal;
+    f.State=s.Water ? Phase::Float : Phase::Rest;
+    f.Velocity=s.Water ? V{s.Current.X,s.Current.Y,0.} : V{};
+}
+
+struct Frame
+{
+    unsigned Reads{},Emitted{},Queries{},Alive{},Resting{},Floating{};
+};
+
+struct Pool
+{
+    static constexpr unsigned Budget=24;
+    std::array<Flake,Budget> Slots{};
+    unsigned Sequence{};
+    double Delay{};
+
+    bool Admit(Flake f)
+    {
+        if (!f.Active()) return false;
+        for (auto& slot:Slots) if (!slot.Active()) {slot=f;return true;}
+        return false;
+    }
+
+    void Brush(V point,V heading,double pressure)
+    {
+        if (!(pressure>.15)) return;
+        for (auto& f:Slots)
+        {
+            if (!f.Parent || f.State!=Phase::Rest || f.Lifted) continue;
+            V delta=f.P-point;
+            if (delta.Squared()>.34*.34) continue;
+            delta.Z=0.;
+            Lift(f,(delta.Unit()+heading*.65)*pressure,1.+pressure);
+        }
+    }
+
+    template<class Contact>
+    Frame Advance(const Biosphere::Woodland::Canopy& stand,V eye,Breeze air,double delta,Contact&& sample)
+    {
+        Frame result;
+        if (!(delta>0.) || !std::isfinite(delta)) return result;
+        const double dt=std::min(delta,1./15.);
+        Delay-=dt;
+        if (Delay<=0.)
+        {
+            const unsigned key=Coast::Scramble(unsigned(stand.Snapshot())^(++Sequence*0xae137d53u));
+            Delay=(.45+1.38*Draw(key,10))*(1.+.7*air.Rain)/(.72+air.Gust);
+            for (auto& f:Slots) if (!f.Active())
+            {
+                const auto stem=Select(stand,eye,key,result.Reads);
+                if (stem)
+                {
+                    f=Shed(*stem,key);
+                    if (f.Parent) ++result.Emitted;
+                }
+                break;
+            }
+        }
+        for (auto& f:Slots) if (f.Active())
+        {
+            Move(f,air,dt);
+            if (f.Age>=f.Life || (f.P-eye).Squared()>20.*20.) {f={};continue;}
+            ++result.Queries;
+            const auto hit=sample(f.P);
+            if (!hit) {f={};continue;}
+            Touch(f,*hit);
+            if (!f.Active()) continue;
+            ++result.Alive;
+            if (f.State==Phase::Rest) ++result.Resting;
+            if (f.State==Phase::Float) ++result.Floating;
+        }
+        return result;
+    }
+};
+}
