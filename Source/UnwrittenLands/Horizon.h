@@ -46,6 +46,7 @@ class UGenesisTerrain : public UProceduralMeshComponent
     GENERATED_BODY()
 public:
     FString GeometryKey;
+    virtual bool GetPhysicsTriMeshData(FTriMeshCollisionData* Data,bool All) override;
     virtual void GetMeshId(FString& OutMeshId) override { OutMeshId = GeometryKey; }
 };
 

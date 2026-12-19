@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Interface_CollisionDataProviderCore.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/Wildwood.h"
@@ -188,6 +189,38 @@ Coast::Field FieldFor(const FIslandRecipe& Recipe)
 {
     return {uint32(Recipe.Seed), FMath::Clamp(Recipe.Radius,256.f,1024.f), FMath::Clamp(Recipe.Relief,10.f,150.f)};
 }
+}
+
+// UE 5.9 appends collision data element by element. Only reserve space on
+// the original single-section layout, after PMC has filtered bad faces.
+// Super retains the exact winding, UV policy, materials and cooking flags.
+bool UGenesisTerrain::GetPhysicsTriMeshData(FTriMeshCollisionData* Data,bool All)
+{
+    const FProcMeshSection* Section=GetNumSections()==1 ? GetProcMeshSection(0) : nullptr;
+    if (!Data) return false;
+    if (!Section || !Section->bEnableCollision || !Data->Vertices.IsEmpty() ||
+        !Data->Indices.IsEmpty() || !Data->MaterialIndices.IsEmpty())
+        return Super::GetPhysicsTriMeshData(Data,All);
+    const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("GroundAudit"));
+    const bool Reserve=!FParse::Param(FCommandLine::Get(),TEXT("GroundGrowthControl"));
+    const double Start=Audit ? FPlatformTime::Seconds() : 0.;
+    if (Reserve)
+    {
+        const int32 FacesCount=Section->ProcIndexBuffer.Num()/3;
+        Data->Vertices.Reserve(Section->ProcVertexBuffer.Num());
+        Data->Indices.Reserve(FacesCount);
+        Data->MaterialIndices.Reserve(FacesCount);
+    }
+    const bool Success=Super::GetPhysicsTriMeshData(Data,All);
+    if (Audit)
+    {
+        const double Ms=1000.*(FPlatformTime::Seconds()-Start);
+        const uint64 Bytes=Data->Vertices.GetAllocatedSize()+Data->Indices.GetAllocatedSize()+
+            Data->MaterialIndices.GetAllocatedSize();
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROUND_PROVIDER reserve=%d ok=%d points=%d faces=%d materials=%d bytes=%llu ms=%.4f"),
+            int(Reserve),int(Success),Data->Vertices.Num(),Data->Indices.Num(),Data->MaterialIndices.Num(),Bytes,Ms);
+    }
+    return Success;
 }
 
 AIsland::AIsland()
