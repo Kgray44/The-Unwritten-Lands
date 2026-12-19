@@ -155,6 +155,10 @@ def audit(log):
         assert eyes[0][0]=="845b1ddb"
         if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
             assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
+        if "-WildwoodSpire" in data:
+            assert re.findall(r"WILDWOOD_CROWNS slot=(\d) mesh=(\w+) count=(\d+)",data)==[
+                ("0","SM_RedSpruceLeader_Spire","270"),("1","SM_SpireCrown_Drawn","267"),
+                ("2","SM_SpireCrown_Relay","254")]
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
             cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
             litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data)

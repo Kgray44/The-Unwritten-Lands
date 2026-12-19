@@ -72,13 +72,17 @@ bool AIsland::PlantWildwood()
     };
     auto Parents=MakeShared<Verdant::Biosphere::Woodland::Canopy>();
     TMap<unsigned,FForm> Forms;
+    // Split drawing lists only. The form, masks and physical order stay canonical.
+    const bool Spires=Forest::ReviewLayer(TEXT("WildwoodSpire"));
+    TArray<FTransform> Shapes[3];
     TArray<FTransform> Physical;
     uint64 Identity=14695981039346656037ull;
     int32 Total=0,Outer=0;
     for (int J=-Forest::Limit;J<Forest::Limit;++J)
     for (int I=-Forest::Limit;I<Forest::Limit;++I)
     {
-        const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear);
+        Forest::DisplayGrowth Growth;
+        const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear,Spires ? &Growth : nullptr);
         if (!P) continue;
         if (!Parents->Add(*P)) return false;
         const auto* Crown=Art::CrownFor(P->Form,P->Id);
@@ -88,6 +92,11 @@ bool AIsland::PlantWildwood()
         F.Crown=Crown;
         const FTransform Pose(FRotator(0.,P->Yaw,0.),FVector(P->X,P->Y,P->Z)*100.,FVector(P->Scale));
         F.Poses.Add(Pose);
+        if (Spires && P->Form==101)
+        {
+            const auto* Shape=Art::SpireFor(P->Form,P->Id,Growth.Exposure,Growth.Maturity);
+            Shapes[Shape ? Shape->Slot : 0u].Add(Pose);
+        }
         if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
         ++Total;
@@ -133,11 +142,9 @@ bool AIsland::PlantWildwood()
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(MeshName));
         if (!Mesh || !Mesh->GetMaterial(0)) return false;
         auto* Base=Mesh->GetMaterial(0);
-        FString Alternative;
-        if (const auto* Expected=Forest::DisplayMesh(F.Code,F.Crown,Alternative))
+        auto Checked=[&](const FString& Alternative,const uint32* Expected,bool& Building) -> UStaticMesh*
         {
             auto* Test=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(Alternative));
-            bool Building=false;
 #if WITH_EDITOR
             Building=Test && Test->IsCompiling();
             if (Building)
@@ -147,11 +154,24 @@ bool AIsland::PlantWildwood()
                 Test->GetNumLODs()==4 && Test->GetStaticMaterials().Num()==1 && Test->GetMaterial(0)==Base;
             for (int32 L=0;Valid && L<4;++L)
                 Valid=Test->GetNumSections(L)==1 && Test->GetNumTriangles(L)==int32(Expected[L]);
-            if (Valid)
+            return Valid ? Test : nullptr;
+        };
+        FString Alternative;
+        UStaticMesh* Split[3]={};
+        if (const auto* Expected=Forest::DisplayMesh(F.Code,F.Crown,Alternative))
+        {
+            bool Building=false;
+            if (auto* Test=Checked(Alternative,Expected,Building))
             {
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ART approved=%s building=%d"),*Alternative,int(Building));
                 Mesh=Test;
                 MeshName=Alternative;
+                if (Spires && F.Code==101)
+                {
+                    Split[0]=Mesh;
+                    for (const auto& Shape:Art::SpireCrowns)
+                        Split[Shape.Slot]=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+                }
             }
             else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s fallback=%s"),*Alternative,*MeshName);
         }
@@ -161,19 +181,51 @@ bool AIsland::PlantWildwood()
         if (F.Code<200) Mat->CopyMaterialUniformParameters(Base);
         Mat->SetScalarParameterValue(TEXT("Response"),1.f);
         WoodlandWind.Add(Mat);
-        auto* Group=Make(Mesh);
-        Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Group->SetMaterial(0,Mat);
-        Group->SetCastShadow(true);
-        Group->SetEvaluateWorldPositionOffset(true);
-        Group->SetLODDistanceScale(.72f);
-        Group->SetBoundsScale(1.08f);
-        Group->SetCullDistances(28000,35000);
-        Group->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
-        Group->InstancingRandomSeed=int32(Coast::Scramble(uint32(Recipe.Seed)^Entry.Key)&0x7ffffffeu)+1;
-        Group->AddInstances(F.Poses,false,false,false);
-        Group->RegisterComponent();
-        if (!Group->IsRegistered() || Group->GetInstanceCount()!=F.Poses.Num()) return false;
+        auto Submit=[&](UStaticMesh* Display,const TArray<FTransform>& Rows,unsigned DisplayKey)
+        {
+            auto* Group=Make(Display);
+            Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Group->SetMaterial(0,Mat);
+            Group->SetCastShadow(true);
+            Group->SetEvaluateWorldPositionOffset(true);
+            Group->SetLODDistanceScale(.72f);
+            Group->SetBoundsScale(1.08f);
+            Group->SetCullDistances(28000,35000);
+            Group->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
+            Group->InstancingRandomSeed=int32(Coast::Scramble(uint32(Recipe.Seed)^DisplayKey)&0x7ffffffeu)+1;
+            Group->AddInstances(Rows,false,false,false);
+            Group->RegisterComponent();
+            if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+            return true;
+        };
+        const bool Vary=Spires && F.Code==101;
+        bool Complete=Vary && Split[0] && Split[1] && Split[2] &&
+            Shapes[0].Num()+Shapes[1].Num()+Shapes[2].Num()==F.Poses.Num();
+        if (Complete)
+        {
+            const int32 Before=Generated.Num();
+            for (int Slot=0;Slot<3;++Slot)
+                if (!Shapes[Slot].IsEmpty() && !Submit(Split[Slot],Shapes[Slot],Entry.Key+Slot))
+                {
+                    Complete=false;
+                    break;
+                }
+            if (!Complete)
+            {
+                for (int32 K=Before;K<Generated.Num();++K) Generated[K]->DestroyComponent();
+                Generated.SetNum(Before);
+            }
+        }
+        if (Complete)
+        {
+            for (int Slot=0;Slot<3;++Slot)
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CROWNS slot=%d mesh=%s count=%d"),Slot,*Split[Slot]->GetName(),Shapes[Slot].Num());
+        }
+        else
+        {
+            if (Vary) UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_CROWNS fallback=%s"),*MeshName);
+            if (!Submit(Mesh,F.Poses,Entry.Key)) return false;
+        }
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
     WoodlandParents=Parents;
