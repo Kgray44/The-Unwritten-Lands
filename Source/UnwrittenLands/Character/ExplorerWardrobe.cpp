@@ -414,7 +414,7 @@ struct FExplorerMantle
     TArray<FProcMeshTangent> Tangents;
     TArray<int32> Faces;
     FVector LastAnchor=FVector::ZeroVector, Wind=FVector::ZeroVector, Current=FVector::ZeroVector;
-    double FloorZ=-1.e6, SeaZ=-1.e6, LastYaw=0, Remainder=0;
+    double FloorZ=-1.e6, SeaZ=-1.e6, PendingTurn=0, Remainder=0;
     bool bReset=true;
     bool bFitPack=false;
     FVector PriorCenter=FVector::ZeroVector;
@@ -703,17 +703,18 @@ struct FExplorerMantle
         Accumulate(Normals,SheetIndices,Faces.Num(),0);
     }
 
-    void Display(UProceduralMeshComponent& Mesh,double Seconds,bool Restart)
+    void Display(UProceduralMeshComponent& Mesh,double Seconds,bool Restart,
+                 float TurnLag,ExplorerDrape::Point Drift,float Fraction)
     {
         CSV_SCOPED_TIMING_STAT_GLOBAL(WandererDisplay);
         auto submit=[&](const Fabric::Grid& positions)
         {
             for (int k=0;k<Fabric::N;++k) P[k]=ClothPoint(positions[k]);
         };
-        if (Seconds==0.)
+        if (Seconds==0. || Fraction>.005f || FMath::Abs(TurnLag)>.0001f || Drift.Square()>.0001f)
         {
             Fabric::Grid surface;
-            Sheet.BetweenSteps(Input,surface);
+            Sheet.BetweenSteps(Input,surface,TurnLag,Drift,Fraction);
             submit(surface);
         }
         else submit(Sheet.Position);
@@ -798,21 +799,22 @@ struct FExplorerMantle
         Mesh.SetWorldTransform(Frame);
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
         const FVector Travel=Center-PriorCenter;
-        const bool bRestart=bReset || Delta>.11f || Travel.SizeSquared()>100.*100. || FMath::Abs(Turn)>85.;
+        // Even a 180 degree reversal is motion, not a teleport.
+        const bool bRestart=bReset || Delta>.25f || Travel.SizeSquared()>100.*100.;
 #if WITH_EDITOR
         static const bool bObserve=FParse::Param(FCommandLine::Get(),TEXT("CheckRestingCloak"));
-        const TCHAR* Restart=bRestart && bObserve ? (bReset ? TEXT("init") : Delta>.11f ? TEXT("stall") :
-            Travel.SizeSquared()>100.*100. ? TEXT("warp") : TEXT("turn")) : nullptr;
+        const TCHAR* Restart=bRestart && bObserve ? (bReset ? TEXT("init") : Delta>.25f ? TEXT("stall") :
+            TEXT("warp")) : nullptr;
 #endif
         if (bRestart)
         {
             LastAnchor=PriorCenter=Center;
-            LastYaw=PriorYaw=Yaw;
+            PriorYaw=Yaw;
             Sheet.Reset();
             Remainder=0;
             bReset=false;
         }
-        Remainder+=bRestart ? Fabric::Step : Delta;
+        Remainder+=bRestart ? Fabric::Step : FMath::Clamp(Delta,0.f,10.f*Fabric::Step);
         const int Steps=FMath::Min(10,FMath::FloorToInt(Remainder/Fabric::Step));
         const double Seconds=Steps*Fabric::Step;
         Remainder-=Seconds;
@@ -820,13 +822,15 @@ struct FExplorerMantle
         // the full render delta here produces alternating impulses at 60 Hz.
         const double Tail=!bRestart && Delta>0 ? FMath::Clamp(Remainder/Delta,0.,1.) : 0.;
         const FVector End=Center-Travel*Tail;
-        const double EndYaw=Yaw-Turn*Tail;
+        // Keep the signed arc through the fixed-step boundary, including a
+        // complete reversal split over two renders with no intervening solve.
+        const double Pending=Fabric::SplitTurn(PendingTurn,Turn,Tail,Steps>0,bRestart);
         PriorCenter=Center;
         PriorYaw=Yaw;
         Input.Collar=Fit.Pose(Body,Shirt,YokeFrame,Frame,Input);
         Input.Shirt=Input.Collar && Input.SeamSin!=0.f ? &Fit.Panel : Input.Collar;
         auto bone=[&](FName Name){return DrapePoint(Frame.InverseTransformPosition(Body.GetSocketLocation(Name)));};
-        if (Steps || Input.Shirt || Input.Boots)
+        if (Steps || bVisible || Input.Shirt || Input.Boots)
         {
             Input.Hips=bone(TEXT("pelvis"));
             Input.Knees[0]=bone(TEXT("calf_l"));
@@ -840,20 +844,26 @@ struct FExplorerMantle
             }
         }
         Input.ShoulderTilt=float(FMath::Clamp(Axis.Z*.42,-4.,4.));
-        if (!Steps)
-        {
-            // Even between 90 Hz solves the tunic can move in a new pose.
-            if (bVisible && (Input.Shirt || Input.Boots || Radians!=LastTwist)) Display(Mesh,0.,false);
-            return 0;
-        }
-        const auto Speed=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/Seconds)).Limit(1550);
-        Input.YawRate=float(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LastYaw,EndYaw))/Seconds);
-        if (bRestart) LastTwist=Radians;
-        LastAnchor=End;
-        LastYaw=EndYaw;
         const ExplorerDrape::Frame::Arms Arms={
             bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
             bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
+        if (!Steps)
+        {
+            // Refresh just the contact segments. LastArms and sleeve lift
+            // still belong to the last completed solve.
+            if (bVisible) Input.FitSleeves(Arms,Arms,1.f);
+            // Even between 90 Hz solves the tunic can move in a new pose.
+            if (bVisible) Display(Mesh,0.,false,float(FMath::DegreesToRadians(Pending)),
+                DrapePoint(Frame.InverseTransformVector(Center-LastAnchor)),float(Remainder/Fabric::Step));
+            return 0;
+        }
+        // Limit drag input only. The frame itself travelled the full distance.
+        const auto Shift=DrapePoint(Frame.InverseTransformVector((End-LastAnchor)/double(Steps)));
+        const auto Speed=(Shift*(1.f/Fabric::Step)).Limit(1550);
+        const auto Excess=Shift-Speed*Fabric::Step;
+        Input.YawRate=float(FMath::DegreesToRadians(Pending-PendingTurn)/Seconds);
+        if (bRestart) LastTwist=Radians;
+        LastAnchor=End;
         if (bRestart) LastArms=Arms;
         const auto Air=DrapePoint(Frame.InverseTransformVector(Wind));
         const auto Water=DrapePoint(Frame.InverseTransformVector(Current));
@@ -883,14 +893,15 @@ struct FExplorerMantle
                 if (!bRestart) Sheet.FitPack(Input);
                 bFitPack=false;
             }
-            Sheet.Advance(Input,bRestart && i==0);
+            Sheet.Advance(Input,bRestart && i==0,Excess.Turn(C,S));
 #if WITH_EDITOR
             if (bObserve) WatchStart(Body,i==0 ? Restart : nullptr);
 #endif
         }
         LastArms=Arms;
         LastTwist=Radians;
-        if (bVisible) Display(Mesh,Seconds,bRestart);
+        if (bVisible) Display(Mesh,Seconds,bRestart,float(FMath::DegreesToRadians(Turn*Tail)),
+            DrapePoint(Frame.InverseTransformVector(Center-End)),float(Remainder/Fabric::Step));
         return Steps;
     }
 };
