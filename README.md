@@ -4,6 +4,8 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**Forest update in Unreal** · New solo visits to Wildwood, High Corrie and Wildwood Ridge grow much larger forests. Look for grass and fern colonies below the canopy and for squirrels, rabbits and deer farther from the path. Tree crowns respond more strongly in ordinary breezes. To see the new forest in an updated build, save on dry ground with **K**, then select the destination again from **F10 → Explore Verdant Valleys**. Returning to a previous save keeps its original trees.
+
 **Windows 128 verified** at `a02042bb`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **High Corrie**. Look left under the canopy for young firs and hemlocks. Wildwood and Wildwood Ridge have different mixes of the same four forms. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
 
 The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife and shallow water. In all three woodland destinations, look down beneath the trees for twigs, moss and broken litter. WhiteRun now breaks up reflected light over fast, shallow gravel runs in all three woodland destinations. The spray, cliff and dry understory studies remain experimental.

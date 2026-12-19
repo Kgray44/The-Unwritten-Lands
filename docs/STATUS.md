@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Larger forests · 19 December 2026
+
+**PASS** Development Editor standalone at aa2f14ed. The 129-EditorF build ran the three BeltD menu walks from Windward. Each arrived, walked 47.72 m, switched view, stepped sideways, saved, left for another world and restored its original ID and position. All six visits reproduced the corresponding forest, ground layers and wildlife survey. Tests/Verdant/Dense.py checks the logs and damaged copies. ForestWeather.cpp passed the version, capacity and 125,005 wind checks. Existing saves retain the old population. The new F10 destinations use forest version 1 with the original terrain and MI_Mulch.
+
+| Destination | Prior trees | Trees | Trunk bodies | Additional deer families / rabbit refuges / climbing squirrels | Walk frame / GPU p95 ms |
+|---|---:|---:|---:|---:|---:|
+| Wildwood | 1,608 | 8,922 | 8,594 | 4 / 15 / 33 | 14.36 / 12.78 |
+| High Corrie | 1,008 | 6,423 | 6,062 | 4 / 17 / 24 | 13.26 / 12.80 |
+| Wildwood Ridge | 1,446 | 8,094 | 7,701 | 3 / 21 / 27 | 13.84 / 12.47 |
+
+These are habitat counts. Animals may be hidden or far from the player. Timing uses 1280×720 CSV rows 831–1097, omitting each photo and three following rows. Single runs, loading hitches excluded. The combined change increases GPU work. The woodland floor finished binding by frames 516, 531 and 540. Wildwood ForestEye 21 and 23 look straight into the trees and up from the same point. The overhead gap is still large. The approach has thin repeated spruce and the two coastal walks still resemble one another. More variation and shade are needed. Windows verification, human judgement and multiplayer for this revision remain open.
+
 ## Windows 128 · 19 December 2026
 
 **PASS** Windows Development a02042bbfcd0043f2caea16a0e0df2dcd9a44d68. Verified and published receipts match. The three packaged forest walks registered WhiteRun and their own canopy snapshots. Wildwood reported 988,944 bytes of data in 991,232 allocated bytes. The corrected test separates these numbers. No change to the stream course, flow, player contact, or saves.

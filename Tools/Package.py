@@ -610,12 +610,96 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
+
+# Signed generation-specific receipts. Occupancy IDs exclude floating pose
+# variation, but the actual canopy texture must match its host build too.
+BELTS = {
+    "Wildwood": ("845b1ddb", 1608, 8922, 8594, 6268, "31ed407bb990c6e7",
+                 "851f73f7317eaad4", "baa891c70bb35532", (16135,15395,120),
+                 ((40517,33455,"98afb8ac6af7bcb1"), (589,490,"fd99116530bc3f5b"),
+                  (903,842,"34db40fc8a91640d"), (13621,13246,"c69295bad123c90e"), (21614,21614,"32bdc112959fe5ad"))),
+    "Corrie": ("996ef6ce", 1008, 6423, 6062, 4523, "152a9ba990d7c5c1",
+               "3ecfacc81cbb832f", "7b15581a94e2dd85", (14223,13471,204),
+               ((30695,25196,"05452df934396486"), (454,388,"d3729ddd54bc67dc"),
+                (644,615,"f6b1f2a28c12bf9e"), (5584,5444,"7f22f21dcdced9db"), (11585,11579,"c89ad5ef69eb9f79"))),
+    "Ridge": ("cdc194a5", 1446, 8094, 7701, 5634, "9df10d92daf25f0b",
+              "996e4481b780bc72", "5c8b6d5d80692001", (15334,14618,122),
+              ((37520,30680,"42612c30fd521a20"), (592,505,"39e9e9e4de3de068"),
+               (769,731,"f8fb7add7e00aef6"), (7933,7731,"b47b50513fd3f20a"), (14764,14760,"f59bf41b13a172c6"))),
+}
+
+
+def dense_ready(visit, *, windows=False, corrie=False, ridge=False):
+    place="Ridge" if ridge else "Corrie" if corrie else "Wildwood"
+    key,old,n,bodies,hills,ids,editor,game,floor,layers=BELTS[place]
+    snapshot=game if windows else editor
+    roots,outer,spikes=floor
+    if any(visit.count(marker)!=1 for marker in (
+            f"WILDWOOD_BELT version=1 original={old} added={n-old} hillside={hills} bodies={bodies} ids={ids}",
+            f"WILDWOOD_FOREST digest={key} trees={n} bodies={bodies} ",
+            f"groups=13 ids={ids} ", f"WILDWOOD_HILLSIDE mesh=SM_Hillside_Spire count={hills}",
+            f"WILDWOOD_FLOOR roots={roots} outside={outer} trunks={bodies} lupines={spikes} ",
+            f"WILDWOOD_CANOPY parents={n} snapshot={snapshot} ",
+            f"WILDWOOD_LITTER building=1 digest={key} snapshot={snapshot}",
+            "WILDWOOD_LITTER bound=1 ", "WILDWOOD_WIND flex=1.000 materials=13 ",
+            "WILDWOOD_VALE forms=18 moss=1 berries=1")):
+        return False
+    if re.search(r"WILDWOOD_\w+ .*(fallback|rejected)",visit):
+        return False
+    crowns=(329,354,332) if ridge else (222,221,226) if corrie else (399,396,388)
+    if re.findall(r"WILDWOOD_CROWNS slot=(\d+) mesh=(\w+) count=(\d+)",visit)!=[
+            (str(i),"SM_SpruceFlush_"+name,str(crowns[i])) for i,name in enumerate(("Spire","Drawn","Relay"))]:
+        return False
+    if (not moss_ready(visit,corrie=corrie,ridge=ridge) or visit.count("material=MI_Mulch ")!=1 or
+        re.findall(r"WILDWOOD_FIELDS samples=(\d+) ms=[\d.]+ combined=1\b",visit)!=["131612" if corrie else "127987"]):
+        return False
+    scarps=(551,483,68) if ridge else (854,756,98) if corrie else (1200,1050,150)
+    if re.findall(r"WILDWOOD_SCARPS accepted=(\d+) visible=(\d+) omitted=(\d+) groups=3 ",visit)!=[tuple(map(str,scarps))]:
+        return False
+    art=re.findall(r"WILDWOOD_ART approved=(SM_\w+) ",visit)
+    shown=re.findall(r"WILDWOOD_FORM code=\d+ mesh=(SM_(?:Folia|RedSpruceLeader)_\w+) count=",visit)
+    if len(set(art))!=11 or sorted(art)!=sorted(shown):
+        return False
+    counts=(239,136,185,171) if ridge else (218,150,117,130) if corrie else (301,201,181,159)
+    for i,name in enumerate(("CandleFir","ShadeFir","BowHemlock","LayerHemlock")):
+        if visit.count(f"WILDWOOD_YOUNG code={441+i} form=Underspray_{name} total={counts[i]} class=1")!=1:
+            return False
+    # Accept variation in actual collision sweeps. Confirm every species
+    # reached the outer woods, and none is confined to one distance band.
+    surveys=re.findall(rf"WILDS_UNDERSTORY digest={key} parents={n} families=(\d+)/(\d+)/(\d+) "
+                       r"refuges=(\d+)/(\d+)/(\d+) climbers=(\d+)/(\d+)/(\d+) probes=\d+ ",visit)
+    if len(surveys)!=1 or visit.count("WILDS_UNDERSTORY ")!=1:
+        return False
+    for i in (0,3,6):
+        near,middle,outer_band=map(int,surveys[0][i:i+3])
+        if not outer_band or not near+middle:
+            return False
+    young=set(range(401,415))|{503,504,518}
+    parts=(("REGROWTH","YOUNG",young),("COPSE","YOUNG",set(range(521,525))),
+           ("EXTRA layer=Juvenile","YOUNG",set(range(441,445))),
+           ("DRIFTS","SHADE",{414,503,504,518}),("BRAKES","COLONY",{441,521,503,504}))
+    for (label,kind,wanted),(draft,total,stamp) in zip(parts,layers):
+        if visit.count(f"WILDWOOD_{label} proposed={draft} added={total} ids={stamp}")!=1:
+            return False
+        rows=[(int(k),int(m)) for k,m in re.findall(r"WILDWOOD_"+kind+r" code=(\d+) form=\w+ total=(\d+) class=\d",visit) if int(k) in wanted]
+        if len(rows)!=len(wanted) or {k for k,m in rows if m}!=wanted or sum(m for k,m in rows)!=total:
+            return False
+    return True
+
+
+
 def moss_ready(visit, *, corrie=False, ridge=False):
     """The same immutable ground grants have separate approved displays."""
     mats, worn = (610,1) if ridge else (474,1) if corrie else (453,2)
-    full=bool(re.search(r"WILDWOOD_DISPLAY generation=[345]\b",visit))
+    full=bool(re.search(r"WILDWOOD_DISPLAY generation=[3456]\b",visit))
+    dense="WILDWOOD_DISPLAY generation=6" in visit
+    if dense:
+        mats=1416 if ridge else 1202 if corrie else 1368
     plants=[("SM_Lowbush_FeatherMat",str(mats),"0","0")]
-    if full:
+    if dense:
+        plants.append(("SM_Lowbush_WhortleFull","1163" if ridge else "1125" if corrie else "1220",
+                       "65" if ridge else "35" if corrie else "76","1"))
+    elif full:
         plants.append(("SM_Lowbush_WhortleFull","1739" if ridge else "1528" if corrie else "1887","100" if ridge else "48" if corrie else "120","1"))
     return (re.findall(r"WILDWOOD_VALE forms=(\d+) moss=(\d+) berries=(\d+)",visit)==[("18","1",str(int(full)))] and
             re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d+)",visit)==
@@ -629,6 +713,8 @@ def woodland_ready(arrival, *, windows=False, corrie=False, ridge=False):
     # references from the original Windows 118 and standalone editor walks.
     snapshot="8f2d44726f3c417b" if windows else "f369b846551a948a"
     generations=re.findall(r"WILDWOOD_DISPLAY generation=(\w+)",arrival)
+    if generations==["6"]:
+        return dense_ready(arrival,windows=windows,corrie=corrie,ridge=ridge)
     if generations not in (["2"],["3"],["4"],["5"]):
         return False
     generation="WILDWOOD_DISPLAY generation="+generations[0]
@@ -722,16 +808,19 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
     surface="MI_Drift" if drift and litter else "MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
-    if re.search(r"WILDWOOD_DISPLAY generation=[345]\b",arrival):
+    if re.search(r"WILDWOOD_DISPLAY generation=[3456]\b",arrival):
         if not (cover and vale and litter) or study is not None:
             return None
-        surface="MI_Mulch" if re.search(r"WILDWOOD_DISPLAY generation=[45]\b",arrival) else "MI_Swale"
+        surface="MI_Mulch" if re.search(r"WILDWOOD_DISPLAY generation=[456]\b",arrival) else "MI_Swale"
     if study is not None:
         if windows or not (drift and litter) or study not in ("MI_Swale","MI_Mulch","MI_Understory","MI_Berm"):
             return None
         surface=study
     digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51469" if windows else "0.51468",720) if corrie else (
         "845b1ddb","54530107",144,254330,"0.50555",675)
+    dense="WILDWOOD_DISPLAY generation=6" in arrival
+    if dense and not ridge and not woodland_ready(arrival,windows=windows,corrie=corrie):
+        return None
     # The same seed can identify two different catchments. Never admit a refined trial.
     if ridge:
         if corrie or "CORRIE_RELIEF" in arrival or study is not None:
@@ -740,8 +829,8 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
         if not woodland_ready(arrival,windows=windows,ridge=True):
             return None
         if not all(arrival.count(marker)==1 for marker in (
-            "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 ",
-            "groups=13 ids=128116e085d8e493 ",
+            "WILDWOOD_FOREST digest=cdc194a5 trees=8094 bodies=7701 " if dense else "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 ",
+            "groups=13 ids=9df10d92daf25f0b " if dense else "groups=13 ids=128116e085d8e493 ",
             "UPLANDS digest=cdc194a5 raw=52 fitted=144 ",
             "WILDWOOD_LITTER bound=1 ",
             "WILDWOOD_REGROWTH proposed=", "WILDWOOD_COPSE proposed=",
@@ -781,7 +870,8 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
         return None
     if len({name for _,name,_ in forms})!=groups or any(int(n)<=0 for _,_,n in forms):
         return None
-    if sum(int(n) for _,_,n in forms)!=trees or sum(int(n) for code,_,n in forms if code not in ("201","301"))!=bodies:
+    hills=BELTS["Ridge" if ridge else "Corrie" if corrie else "Wildwood"][4] if dense else 0
+    if hills+sum(int(n) for _,_,n in forms)!=trees or hills+sum(int(n) for code,_,n in forms if code not in ("201","301"))!=bodies:
         return None
     herbs = sorted(re.findall(r"WILDWOOD_HERB code=(\d+) form=(\w+) stems=(\d+) class=([123]) lod=4\b", arrival))
     if vale:
@@ -820,7 +910,7 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest="+digest+r" x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
-                run_installed(visit,corrie) and visit.count("WILDWOOD_DISPLAY generation=5")==1 and
+                run_installed(visit,corrie) and visit.count("WILDWOOD_DISPLAY generation=6")==1 and
                 (ridge or woodland_ready(visit,windows=True,corrie=corrie)) and moss_ready(visit,corrie=corrie,ridge=ridge) and
                 wildwood_receipt(visit,litter=True,corrie=corrie,windows=True,ridge=ridge) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,
