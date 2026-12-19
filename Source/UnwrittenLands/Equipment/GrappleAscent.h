@@ -102,6 +102,7 @@ public:
             Move->Mass,Shot.PaidM,Cable.SlackM,Pier->ReserveJ);
         return true;
     }
+    bool OnEdge() const {return Stepping && OwnsMode;}
     void Brake() {Rig.Input(false,false,false);}
     bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward)
     {
@@ -116,7 +117,8 @@ public:
             const double Dx=FMath::Clamp(StepEnd-Start.X,0.,170.*Dt);
             FHitResult Hit;
             Move->MoveUpdatedComponent(FVector(Dx,0,0),Player.GetActorQuat(),true,&Hit);
-            if (Hit.bBlockingHit || Hit.bStartPenetrating) return false;
+            if (Hit.bBlockingHit || Hit.bStartPenetrating ||
+                !Player.GetActorLocation().Equals(Start+FVector(Dx,0,0),.01)) return false;
             if (Player.GetActorLocation().X<StepEnd-.01) return true;
             UE_LOG(LogTemp,Display,TEXT("REEL_STEP finished=1"));
             return false;

@@ -166,7 +166,14 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (!Focus && Grapple) Grapple->CancelInput();
     const auto Pressed=[&](FKey K){return IsInputKeyDown(K) || WasInputKeyJustPressed(K) || WasInputKeyJustReleased(K);};
     const bool Recall=WasInputKeyJustPressed(EKeys::Seven) || WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
-    if (Grapple && Recall && Focus)
+    // The rope has already been released on a supported step. Consume
+    // further equipment edges until the foot lands or the sweep fails.
+    bool Crossing=false;
+#if WITH_EDITOR
+    Crossing=Grapple && Grapple->Ascent && Grapple->Ascent->OnEdge();
+    if (Crossing) Grapple->CancelInput();
+#endif
+    if (!Crossing && Grapple && Recall && Focus)
     {
         Grapple->CancelInput();
 #if WITH_EDITOR
@@ -174,7 +181,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
 #endif
         Grapple->Tool.Release();
     }
-    if (Grapple && Draw && Focus && !Recall)
+    if (!Crossing && Grapple && Draw && Focus && !Recall)
     {
         if (Grapple->Tool.Stow())
         {
@@ -230,7 +237,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
     H.Last=WalkerPawn->GetActorLocation();
     if (!Focus || Recall || Pressed(EKeys::O) || Pressed(EKeys::LeftAlt)) H.CancelInput();
     if (!Focus && GetViewTarget()!=WalkerPawn) { Grapple.Reset(); return; }
-    if (Focus && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)
+    if (Focus && !Crossing && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)
 #if WITH_EDITOR
         && (!H.Ascent || !Pressed(EKeys::S))
 #endif
@@ -295,7 +302,7 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
         return true;
     }
     if (Command==TEXT("HookPierDown")) { SetControlRotation(FRotator(-52,0,0)); return true; }
-    if (Command==TEXT("HookPierFront")) { SetControlRotation(FRotator(0,0,0)); return true; }
+    if (Command==TEXT("HookPierFront")) { SetControlRotation(FRotator(-40,0,0)); return true; }
     if (Command!=TEXT("HookPierRead")) return false;
     auto* Move=Walker->GetCharacterMovement();
     FFindFloorResult Floor;

@@ -6,7 +6,9 @@ from GrappleWalk import book_route
 
 
 def route(low=False, third=False):
-    seq = [book_route("menu","Wildwood").split("1120:Shot,")[0].rstrip(",")]
+    # Keep the player on the surveyed arrival clearing. The standard walk
+    # would carry the character uphill before the station can be checked.
+    seq = [book_route("menu","Wildwood").split("831:Input.+key W,")[0].rstrip(",")]
     def mark(t, name):
         seq.append(f"{t}:Genesis.BookRoute HookPier{name}")
     def tap(t,key,count=2):
@@ -14,7 +16,7 @@ def route(low=False, third=False):
     def show(t):
         seq.append(f"{t}:Shot ShowUI")
     mark(1120,"Low" if low else "")
-    if third:
+    if not third:
         tap(1124,"V")
     tap(1152,"Six")
     tap(1160,"RightMouseButton",112)
@@ -35,6 +37,10 @@ def route(low=False, third=False):
     show(1350)
     mark(1376,"Read")
     tap(1380,"W")
+    if not low:
+        tap(1383,"Seven")
+        tap(1387,"Six")
+        tap(1391,"LeftMouseButton")
     show(1398)
     mark(1412,"Read")
     tap(1418,"Seven")
@@ -52,7 +58,8 @@ def verify(text,low=False,third=False):
     assert text.count("REEL_SITE base=")==text.count("REEL_START mass=")==1
     assert re.search(rf"REEL_SITE .* low={int(low)}\b",text)
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
-    assert text.count("TETHER_STOW ")==1
+    assert text.count("TETHER_STOW ")==text.count("TETHER_DRAW ")==1
+    assert len(re.findall(r"TETHER_CUE .*cue=1 stage=2 ",text))==1
     initial=float(re.search(r"REEL_START .*reserve=([\d.]+)",text)[1])
     phases=[[],[],[],[],[],[]]
     marks=[]
