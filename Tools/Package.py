@@ -607,11 +607,15 @@ def canopy_ready(data, place):
 
 
 def moss_ready(visit, *, corrie=False):
-    """Ordinary solo routes use FeatherMat alone on every moss root."""
+    """The same immutable ground grants have separate approved displays."""
     mats, worn = (474,1) if corrie else (453,2)
-    return (re.findall(r"WILDWOOD_VALE forms=(\d+) moss=(\d+) berries=(\d+)",visit)==[("18","1","0")] and
+    full="WILDWOOD_DISPLAY generation=3" in visit
+    plants=[("SM_Lowbush_FeatherMat",str(mats),"0","0")]
+    if full:
+        plants.append(("SM_Lowbush_WhortleFull","1528" if corrie else "1887","48" if corrie else "120","1"))
+    return (re.findall(r"WILDWOOD_VALE forms=(\d+) moss=(\d+) berries=(\d+)",visit)==[("18","1",str(int(full)))] and
             re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d+)",visit)==
-                [("SM_Lowbush_FeatherMat",str(mats),"0","0")] and
+                plants and
             re.findall(r"WILDWOOD_TREAD cushions=(\d+)",visit)==[str(worn)])
 
 
@@ -620,7 +624,19 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
     # Snapshot folds raw IEEE positions and scales. Keep separate exact
     # references from the original Windows 118 and standalone editor walks.
     snapshot="8f2d44726f3c417b" if windows else "f369b846551a948a"
-    markers = ("WILDWOOD_DISPLAY generation=2", "WILDWOOD_LITTER bound=1 ",
+    generations=re.findall(r"WILDWOOD_DISPLAY generation=(\w+)",arrival)
+    if generations not in (["2"],["3"]):
+        return False
+    generation="WILDWOOD_DISPLAY generation="+generations[0]
+    if generations==["3"]:
+        shapes=re.findall(r"WILDWOOD_CROWNS slot=(\d+) mesh=(\w+) count=(\d+)",arrival)
+        expected=(159,148,125) if corrie else (270,267,254)
+        if shapes!=[(str(i),"SM_SpruceFlush_"+name,str(expected[i]))
+                    for i,name in enumerate(("Spire","Drawn","Relay"))]:
+            return False
+        if not moss_ready(arrival,corrie=corrie) or arrival.count("material=MI_Swale ")!=1:
+            return False
+    markers = (generation, "WILDWOOD_LITTER bound=1 ",
                "WILDWOOD_TREAD cushions=2", "WILDWOOD_FOREST digest=845b1ddb trees=1608 bodies=1541 outside=1566 groups=13 ids=6911f098e9386a2b",
                "WILDWOOD_FLOOR roots=17122 outside=16339 trunks=1541 lupines=665 ",
                "WILDWOOD_CANOPY parents=1608 snapshot="+snapshot,
@@ -634,7 +650,7 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
         # fingerprints. Reject any disagreement on the first Corrie smoke.
         if signatures!=["4f98c093d6fc181a" if windows else "620447cf45bbd9c4"]:
             return False
-        markers=("WILDWOOD_DISPLAY generation=2","WILDWOOD_LITTER bound=1 ",
+        markers=(generation,"WILDWOOD_LITTER bound=1 ",
                  "WILDWOOD_LITTER building=1 digest=996ef6ce snapshot="+signatures[0],
                  "WILDWOOD_TREAD cushions=1",
                  "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 outside=834 groups=13 ids=b87cdc07da1d1bcb",
@@ -666,6 +682,10 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
     surface="MI_Drift" if drift and litter else "MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
+    if "WILDWOOD_DISPLAY generation=3" in arrival:
+        if not (cover and vale and litter) or study is not None:
+            return None
+        surface="MI_Swale"
     if study is not None:
         if windows or not (drift and litter) or study not in ("MI_Swale","MI_Mulch","MI_Understory","MI_Berm"):
             return None
@@ -735,6 +755,7 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest="+digest+r" x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
+                visit.count("WILDWOOD_DISPLAY generation=3")==1 and
                 moss_ready(visit,corrie=corrie) and woodland_ready(visit,windows=True,corrie=corrie) and
                 wildwood_receipt(visit,litter=True,corrie=corrie,windows=True) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,

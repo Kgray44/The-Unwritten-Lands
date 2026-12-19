@@ -17,6 +17,7 @@ PAGES=(
     ("HighCorrieHeadwall","Eroded rock","Headwall","A second erosion pass changes the ledges above the approach. Inspect the ridgeline and the rock face beneath it."),
     ("Riffle","Moving water","Riffle","Compare the spacing of reflections above the shallow gravel. Switch to the second view for a later instant."),
     ("Seepage","Hillside drainage","Divide","The heights are fixed. Soil moisture and the resulting plant communities were generated independently."),
+    ("FullCrown","Shoots and berries",11,"Look at the spruce tips above the path and the low blueberry canes in the grove. Tree and plant positions are identical."),
     ("Swale","Distance detail","Divide","Check the distant slope for regular dots, then compare the same ground from the path."),
 )
 def record(path,title,initial,caption):

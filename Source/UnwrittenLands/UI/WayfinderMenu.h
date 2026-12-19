@@ -38,7 +38,7 @@ public:
     bool Solo() const;
     AIsland* Island() const;
     FString SessionLabel() const;
-    void Visit(EWayfinderVisit Operation, const FString& Slot);
+    void Visit(EWayfinderVisit Operation, const FString& Slot,struct FWoodlandReturn* Draft=nullptr);
     TWeakObjectPtr<UWayfinderPreferences> Preferences;
     TWeakObjectPtr<class UWayfinderLens> Lens;
     TSharedPtr<class FWayfinderPerformance> Performance;
@@ -247,7 +247,7 @@ private:
     EActiveTimerReturnType Reveal(double, float);
     double Opened = 0.;
     void Result(FString Text);
-    bool CommitVisit(float, TSharedPtr<struct FStreamableHandle> Forest);
+    bool CommitVisit(float,TSharedPtr<struct FStreamableHandle> Forest,TSharedPtr<FWoodlandReturn> Draft);
     FString Destination;
     TArray<TSharedPtr<class SBorder>> Highlights;
     TArray<TSharedPtr<class STextBlock>> Markers;

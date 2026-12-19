@@ -728,7 +728,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
     bool CanExploreCove() const;
-    void ExploreCove(ECoveRoute Route);
+    void ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft=nullptr);
+    TSharedPtr<FWoodlandReturn> PrepareWoodland(ECoveRoute Route);
+    bool PreparingWoodland(const FWoodlandReturn& Draft) const;
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void SaveWaymark();
     UFUNCTION(BlueprintCallable, Category="Discovery")

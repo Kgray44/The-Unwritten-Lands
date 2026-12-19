@@ -1,6 +1,5 @@
 #pragma once
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "CoreMinimal.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -37,6 +36,9 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
     if (int32(bWood)+int32(bBeach)+int32(bSwale)+int32(bMulch)!=1 || !IsValid(Drift) ||
         Drift->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
         return Drift;
+#if !(WITH_EDITOR && UE_BUILD_DEVELOPMENT)
+    if (!bSwale) return Drift;
+#endif
     const TCHAR* Kind=bMulch ? TEXT("Mulch") : bSwale ? TEXT("Swale") : bWood ? TEXT("Understory") : TEXT("Berm");
     const FString Package=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/%s/MI_%s"),Kind,Kind);
     if (!FPackageName::DoesPackageExist(Package)) return Drift;
@@ -79,6 +81,7 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
     return Trial;
 }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 // Bind only the existing cliff inputs on a newly created Wildwood soil MID.
 // Never change WetStone, the parent material, collision, masks or weather.
 inline bool Granofels(UMaterialInstanceDynamic* Mid)

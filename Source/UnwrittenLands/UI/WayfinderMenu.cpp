@@ -402,11 +402,16 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         // Transfer only this request's preload to the ticker. Other pages
         // release their hints immediately, including on cancellation.
         TSharedPtr<FStreamableHandle> Forest;
+        TSharedPtr<FWoodlandReturn> Draft;
         if ((Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie) && Session->Solo())
+        {
             Forest=WoodlandPreview ? MoveTemp(WoodlandPreview) : Verdant::Wildwood::PrefetchTrees();
+            Draft=Session->PC->PrepareWoodland(Operation==EWayfinderVisit::Wildwood ?
+                ECoveRoute::Wildwood : ECoveRoute::Corrie);
+        }
         Show(EFieldPage::Working);
         RequestTimer = FTSTicker::GetCoreTicker().AddTicker(
-            FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit, MoveTemp(Forest)),.12f);
+            FTickerDelegate::CreateSP(this, &SWayfinderMenu::CommitVisit, MoveTemp(Forest), MoveTemp(Draft)),.12f);
     };
     if (Save)
     {
@@ -431,8 +436,12 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         ? TEXT("Begin New Journey") : TEXT("Travel"), Start);
 }
 
-bool SWayfinderMenu::CommitVisit(float, TSharedPtr<FStreamableHandle> Forest)
+bool SWayfinderMenu::CommitVisit(float,TSharedPtr<FStreamableHandle> Forest,TSharedPtr<FWoodlandReturn> Draft)
 {
+    // The working page remains cancellable while only immutable numbers
+    // are being prepared. Do not transfer authority or save on completion.
+    if (Draft && Page==EFieldPage::Working && Session->HUD.IsValid() &&
+        Session->HUD->IsFieldMenuOpen() && Session->Solo() && Session->PC->PreparingWoodland(*Draft)) return true;
     RequestTimer.Reset();
     if (Page != EFieldPage::Working || !Session->HUD.IsValid() || !Session->HUD->IsFieldMenuOpen())
         return false;
@@ -442,7 +451,7 @@ bool SWayfinderMenu::CommitVisit(float, TSharedPtr<FStreamableHandle> Forest)
         if (Travel==EWayfinderVisit::Wildwood || Travel==EWayfinderVisit::Corrie)
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TRAVEL requested=%d resident=%d"),
                 int(Forest.IsValid()),int(Forest && Forest->HasLoadCompleted()));
-        Session->Visit(Travel, Destination);
+        Session->Visit(Travel, Destination,Draft.Get());
         const auto State = Session->PC->LocalWalkState();
         if (State.bJourneySucceeded) Offset = 0;
         Result(State.JourneyMessage);

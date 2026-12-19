@@ -43,7 +43,15 @@ def measure(path):
     grants=[]
     for code in ("CANOPY parents","REGROWTH proposed","COPSE proposed","FLOOR roots","SCARPS accepted"):
         value,=re.findall("WILDWOOD_"+code+r"=([^\r\n]+)",text)
-        grants.append(value.split(" work_ms")[0].split(" submit_ms")[0])
+        if code=="CANOPY parents":
+            # The memory footprint of the owner can change independently
+            # of its ordered population. Keep the complete snapshot.
+            parent,size = re.fullmatch(r"(\d+ snapshot=[0-9a-f]{16}) bytes=(\d+)",value).groups()
+            assert int(size)>0
+            print("canopy bytes",size)
+            grants.append(parent)
+        else:
+            grants.append(value.split(" work_ms")[0].split(" submit_ms")[0])
     return visit["poses"],route,grants
 
 

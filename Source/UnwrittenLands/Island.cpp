@@ -907,8 +907,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
                                     Detail->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/T_Litter_Field.T_Litter_Field"))
                                     Layer=Trial;
                                 else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_LITTER fallback=Catchment"));
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                                if (Layer==Trial && Trial && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDrift")))
+                                if (Layer==Trial && Trial && Verdant::Wildwood::DisplayLayer(TEXT("WildwoodDrift")))
                                 {
                                     UTexture *DriftMap=nullptr,*DriftFloor=nullptr,*Drop=nullptr,*Mask=nullptr;
                                     float CanopyState=0.f,LandGain=0.f,BankGain=0.f,DriftGain=0.f,DriftDepth=0.f;
@@ -931,11 +930,13 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
                                         Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
-                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSwale")),
+                                            Verdant::Wildwood::DisplayLayer(TEXT("WildwoodSwale")) &&
+                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")) &&
+                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")) &&
+                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")));
                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
                                 }
-#endif
                             }
                         }
                         else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COVER fallback to Fracture"));
@@ -1293,10 +1294,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
 #endif
     if (IsWildwood() && Soil && Soil->Parent &&
         (Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
          || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
          || Verdant::Aesthetica::Study::Extra(Soil->Parent->GetPathName())
-#endif
         ))
     {
         LitterFrames=0;

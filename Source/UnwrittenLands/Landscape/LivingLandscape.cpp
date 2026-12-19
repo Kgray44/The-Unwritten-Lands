@@ -380,13 +380,13 @@ struct FWindwardStand
                     ValePaths.Emplace(Package+TEXT(".")+Name);
                 }
                 Assets.Append(ValePaths);
-                BerryTrial=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLowbush"));
+                BerryTrial=Verdant::Wildwood::DisplayLayer(TEXT("WildwoodLowbush"));
                 const bool Moss=Verdant::Wildwood::DisplayLayer(TEXT("WildwoodMoss")) &&
                     (!Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) ||
                      Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMoss")));
                 if (Revision==1 && A->GetNetMode()==NM_Standalone && (BerryTrial || Moss))
                 {
-                    FullBerry=BerryTrial && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWhortleFull"));
+                    FullBerry=BerryTrial && Verdant::Wildwood::DisplayLayer(TEXT("WildwoodWhortleFull"));
                     Lowbush.SetNum(2);
                     for (int I=BerryTrial ? 0 : 1;I<2;++I)
                     {

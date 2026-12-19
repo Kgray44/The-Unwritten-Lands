@@ -134,9 +134,10 @@ def audit(log):
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
     extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
     assert len(extra)<=1 and (not extra or "-WildwoodDrift" in data)
-    if "-WildwoodLitter" in data or "-WildwoodDrift" in data:
+    ordinary="WILDWOOD_DISPLAY generation=3" in data
+    if ordinary or "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
-        layer=extra[0] if extra else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        layer="MI_Swale" if ordinary else extra[0] if extra else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
         assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:
@@ -234,7 +235,7 @@ def audit(log):
         assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]
     if keys[3:-2]==["Down"]*7:
         assert eyes[0][0]=="845b1ddb"
-        if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
+        if "WILDWOOD_DISPLAY generation=" in data and "-WildwoodCompare" not in data:
             assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
         if "-WildwoodLowbush" in data:
             assert re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d)",data)==[

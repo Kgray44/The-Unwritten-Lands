@@ -173,7 +173,7 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             proof=wildwood_receipt(visit,corrie=book=="Corrie", cover="-WildwoodFloorControl" not in data,
                                    vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof
-            if "WILDWOOD_DISPLAY generation=2" in visit and "-WildwoodCompare" not in data:
+            if "WILDWOOD_DISPLAY generation=" in visit and "-WildwoodCompare" not in data:
                 assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0],corrie=book=="Corrie")
             if re.search(r"WILDWOOD_VALE forms=\d+ moss=",visit) and "-WildwoodCompare" not in data and "-WildwoodHerbControl" not in data:
                 assert moss_ready(visit,corrie=book=="Corrie")

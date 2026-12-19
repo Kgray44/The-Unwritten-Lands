@@ -73,7 +73,7 @@ bool AIsland::PlantWildwood()
     auto Parents=MakeShared<Verdant::Biosphere::Woodland::Canopy>();
     TMap<unsigned,FForm> Forms;
     // Split drawing lists only. The form, masks and physical order stay canonical.
-    const bool Spires=Forest::ReviewLayer(TEXT("WildwoodSpire"));
+    const bool Spires=Forest::DisplayLayer(TEXT("WildwoodSpire"));
     TArray<FTransform> Shapes[3];
     TArray<FTransform> Physical;
     uint64 Identity=14695981039346656037ull;
@@ -129,7 +129,7 @@ bool AIsland::PlantWildwood()
     for (int32 K=0;K<Physical.Num();++K)
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
     const double Registered=FPlatformTime::Seconds();
-    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=2"));
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),Forest::Comparison() ? TEXT("study") : TEXT("3"));
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
@@ -171,7 +171,7 @@ bool AIsland::PlantWildwood()
                     Split[0]=Mesh;
                     for (const auto& Shape:Art::SpireCrowns)
                         Split[Shape.Slot]=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
-                    if (Split[1] && Split[2] && Forest::ReviewLayer(TEXT("WildwoodSpruceFlush")))
+                    if (Split[1] && Split[2] && Forest::DisplayLayer(TEXT("WildwoodSpruceFlush")))
                     {
                         UStaticMesh* Flush[3]={};
                         for (const auto& Shape:Art::SpruceFlush)

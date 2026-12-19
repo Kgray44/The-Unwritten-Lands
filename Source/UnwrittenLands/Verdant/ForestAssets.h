@@ -55,11 +55,11 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
     };
     for (unsigned Code:{101u,102u,103u,201u,202u,203u,301u,302u}) Add(Code,nullptr);
     for (const auto& Crown:Arbor::Stand::Broadleaf) Add(Crown.Code,&Crown);
-    if (ReviewLayer(TEXT("WildwoodSpire")))
+    if (DisplayLayer(TEXT("WildwoodSpire")))
     {
         for (const auto& Shape:Arbor::Stand::SpireCrowns)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
-        if (ReviewLayer(TEXT("WildwoodSpruceFlush")))
+        if (DisplayLayer(TEXT("WildwoodSpruceFlush")))
             for (const auto& Shape:Arbor::Stand::SpruceFlush)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
     }

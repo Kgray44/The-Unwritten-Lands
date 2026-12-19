@@ -60,9 +60,8 @@ public:
             !IsValid(Mid) || !IsValid(Mid->Parent.Get()))
             return Stage;
         // Selection remains with the owner of the ground component. The
-        // opt-in secondary layer reuses the same canopy with no extra state.
+        // distance layer reuses the same canopy with no extra state.
         const FString Parent=Mid->Parent->GetPathName();
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift") ||
             Verdant::Aesthetica::Study::Extra(Parent))
         {
@@ -73,9 +72,7 @@ public:
             if (!IsValid(Field) || Field->GetPathName()!=Verdant::Aesthetica::Study::FieldPath(Parent) ||
                 Mix!=1.f || Relief!=1.f || Bank!=1.f) return Stage;
         }
-        else
-#endif
-        if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
+        else if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
             return Stage;
         const FTransform Pose=Land.GetActorTransform();
         if (!Pose.IsValid() || !Pose.GetRotation().Equals(FQuat::Identity) ||

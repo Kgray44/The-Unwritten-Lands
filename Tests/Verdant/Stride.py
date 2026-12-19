@@ -26,7 +26,7 @@ def run(log):
     start=session.index('CsvExecCommand : Input.+key W"')
     end=session.index('CsvExecCommand : Input.-key D"')
     assert session.index("LANDSCAPE ready trees=1541")<start
-    if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
+    if "WILDWOOD_DISPLAY generation=" in data and "-WildwoodCompare" not in data:
         assert woodland_ready(session[:start])
     if "-WildwoodRegrowth" in data:
         assert session.index("WILDWOOD_REGROWTH proposed=")<start
