@@ -277,7 +277,7 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
-            valley_gallery=True, woodland_banks=True, tether_trial=True, reel_refit=True,
+            live_creator=True, valley_gallery=True, woodland_banks=True, tether_trial=True, reel_refit=True,
             woodland_bower=True,
             woodland_branches=True,
             woodland_midstory=True,
@@ -1255,6 +1255,50 @@ def valley_ready(data, place, art):
             saves[0][0] == saves[1][0] and float(saves[1][1]) > 4500)
 
 
+def fitting_input():
+    # Fresh profile, solo Windward. F10 reaches the HUD via PlayerInput.
+    # Continue is disabled, so seven native focus changes reach Wardrobe.
+    events = [(176, "Shot"), (190, "Input.+key F10"), (191, "Input.-key F10"), (210, "Shot")]
+    events += [(216 + 4*i, "Down") for i in range(7)]
+    events += [(244, "Shot"), (249, "Enter"), (270, "Shot"), (282, "PageUp"), (302, "Shot"),
+               (313, "Right"), (317, "Enter"), (340, "Shot"), (348, "Escape"), (356, "Shot"),
+               (363, "Gamepad_FaceButton_Right"), (375, "PageDown"), (382, "PageDown"),
+               (393, "Shot"), (400, "Escape"), (408, "Right"), (413, "Enter"),
+               (430, "Shot"), (439, "Escape"), (456, "Shot")]
+    return ",".join(f"{frame}:" + (key if key.startswith("Input.") else "Genesis.PlayerInput "+key)
+                    for frame, key in events)
+
+
+def fitting_ready(data):
+    if any(s in data for s in ("Wayfinder diagnostic WardrobeEntry", "Wayfinder fitting unavailable",
+                               "Fatal error", "-BookRoute", "-IdentityReview", "-LegacyWardrobe")):
+        return False
+    for token in ("WAYFINDER_SELECTED Wardrobe", "FITTING_VIEW panel=1 slot=5", "Wayfinder opened SFitting",
+                  "FITTING_VIEW panel=0 slot=11", "dirty=1", "discard=1", "discard=0",
+                  "FITTING_VIEW panel=2", "discard=1", "PLAYER_INPUT Shot focus=SWayfinderMenu",
+                  "PLAYER_INPUT Shot focus=SViewport", "LogExit: Exiting."):
+        _, found, data = data.partition(token)
+        if not found:
+            return False
+    return True
+
+
+def smoke_fitting(job, key, slot):
+    profile = ROOT / "Tests" / ("PlayerProof-Window" + key)
+    log = LOG / (key + "-Creator.log")
+    if profile.exists() or log.exists():
+        raise SmokeFailed("Creator needs a fresh isolated profile")
+    run([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
+         "-SaveToUserDir", f"-UserDir={profile}", "-Windowed", "-ForceRes", "-ResX=1280",
+         "-ResY=720", "-Deterministic", "-fps=24", "-seconds=21", "-NoIni", "-NoScreenMessages",
+         f"-abslog={log}", "-ExecCmds=CsvProfile FRAMES=470", "-csvExecCmds=" + fitting_input()],
+        LOG / (key + "-CreatorProcess.log"))
+    data = log.read_text(errors="replace")
+    if (not matches_build(data, job) or not fitting_ready(data) or
+            len(list((profile / "Saved/Screenshots/Windows").glob("*.png"))) != 10):
+        raise SmokeFailed("Ordinary F10 creator activation or discard recovery incomplete")
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -1320,6 +1364,9 @@ def smoke(job):
         and (ROOT / "Tests" / key / "Saved").exists()
     ):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
+    if job.get("live_creator") and job.get("ridge"):
+        preflight()
+        smoke_fitting(job, key, slot)
     if job.get("cove"):
         destinations = tuple(VALLEYS) if job.get("uplands") else ("Cove", "Birch", "Bluff")
         if job.get("wildwood"):
