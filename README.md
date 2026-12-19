@@ -8,6 +8,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
+**Fuller shrubs · Windows 133 queued** · The editor walk and saved return now use fuller blueberry, garnet, greywand and hazel shrubs across all three mixed forests. The [contact comparison](docs/STATUS.md) follows a blueberry bush as the character brushes past. Windows 131 remains the verified build.
+
 **Young woodland · editor trial** · Three species of young trees fill some gaps beneath mature crowns. The [matched views and timing results](docs/STATUS.md) cover all three forests. The trial leaves existing saves unchanged.
 
 **Underfoot · editor tested** · On Wildwood Ridge a blueberry bush now bends as a boot passes its outer branches. Walk over dry leaf litter and spruce needles to hear the additional sounds. See [contact tests and Windows delivery](docs/STATUS.md).

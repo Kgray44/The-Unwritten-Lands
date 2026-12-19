@@ -1,5 +1,15 @@
 # Genesis delivery log
 
+## Fuller woodland shrubs · 19 December 2026
+
+**Unreal 5.9 standalone editor PASS. Windows 133 deferred.** The request at 1a4abb80 includes the underfoot audio and brush response from 132 and supersedes that pending request. The oldest package contains local player data. Rotation stopped before removal. Windows 131 remains the latest verified game.
+
+Bloom133A at b37df4f8 went through the regular solo menu, walked and revisited all three forests. Four fuller shrubs appeared in each of the two growth layers. Bower.py matched the eight groups to the original plant identities and counts on both visits. Wildwood had 1,379, High Corrie 1,206 and Wildwood Ridge 1,205. Dense.py --wide and BrushArrival.py passed all six visits. Stock meshes remain available if the group fails validation. Windows publication now requires all eight groups.
+
+Bower133A and Bower133B at 2e4a7794 recorded the same 14.79 m Ridge approach with brush response active throughout. BrushFilm.py --both-active verifies 104 floor samples, the walk, seven leaf sounds in each take and 192 successive frames across both takes. Bluehill looks fuller around the trailing boot and bends back after passing. The squirrel moved between takes. Direct sunlight still makes some leaves look flat. Open gaps persist under the right-hand trees in Wildwood. This comparison does not establish performance or physical contact with the other three species.
+
+First133B at 2e4a7794 found a stone exclusion at the start of the second Ridge rabbit lane twice. The proposed shelters remain disabled. No existing animal routes or saves changed.
+
 ## Young woodland · 19 December 2026
 
 **Editor comparison PASS.** These are isolated trials. Windows 131 remains the verified player build. Start with a new solo visit via F10. The ordinary opening walk still has long sightlines. Three additional species alone make little difference there.
