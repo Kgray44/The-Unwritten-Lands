@@ -72,27 +72,31 @@ inline double Shoulder(const Coast::Field& f,const Drumlins::Layout& ice,
 inline bool Form(World& w,RF::Land& land)
 {
     const auto ice=Drumlins::Describe(w.Field.Seed);
-    std::vector<double> surface(Count),move(Count);
+    std::vector<double> surface(Count);
     for (int k=0;k<Count;++k)
         if (!land[k].Locked)
             surface[k]=.01*w.HeightCm(k)+Shoulder(w.Field,ice,w.Nodes[k],land[k],k);
-    for (int pass=0;pass<2;++pass)
     {
-        std::fill(move.begin(),move.end(),0.);
-        for (int k=0;k<Count;++k)
+        // Release the exchange buffer before allocating the routing grid.
+        std::vector<double> move(Count);
+        for (int pass=0;pass<2;++pass)
         {
-            if (land[k].Locked) continue;
-            for (int d:{1,Width,Width+1,Width-1})
+            if (pass) std::fill(move.begin(),move.end(),0.);
+            for (int k=0;k<Count;++k)
             {
-                if (land[k+d].Locked) continue;
-                const double diff=surface[k+d]-surface[k];
-                const double around=d==1 || d==Width?.147:.057;
-                const double wind=(d==1?-diff:ice.Strike*diff);
-                const double exchange=around*diff*(1.-.55*Coast::Ramp(2.,7.,wind));
-                move[k]+=exchange;move[k+d]-=exchange;
+                if (land[k].Locked) continue;
+                for (int d:{1,Width,Width+1,Width-1})
+                {
+                    if (land[k+d].Locked) continue;
+                    const double diff=surface[k+d]-surface[k];
+                    const double around=d==1 || d==Width?.147:.057;
+                    const double wind=(d==1?-diff:ice.Strike*diff);
+                    const double exchange=around*diff*(1.-.55*Coast::Ramp(2.,7.,wind));
+                    move[k]+=exchange;move[k+d]-=exchange;
+                }
             }
+            for (int k=0;k<Count;++k) surface[k]+=move[k];
         }
-        for (int k=0;k<Count;++k) surface[k]+=move[k];
     }
     return Spurs::Ice::Shape(w,land,[&](const auto&,const auto&,const Node& a,const auto&,int k){
         return surface[k]-.01*a.Cm;

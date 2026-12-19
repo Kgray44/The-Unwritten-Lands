@@ -79,8 +79,9 @@ static void Compare(const Sky& a,const Sky& b,const char* label,bool check=false
 // candidates. No substitutions even if a patch is almost fully held.
 static void Blind(const V::World& w,const S::Candidate<Vec>& trial,std::vector<S::Tile> sites)
 {
-    auto key=[](const S::Tile& tile) {
-        return Coast::Scramble(0xb01c7af6u^Coast::U32(32*(tile.Y+10)+tile.X+10));
+    const auto seed=w.Producer==V::Aretes::Producer?0x09ddb4aeu:0xb01c7af6u;
+    auto key=[seed](const S::Tile& tile) {
+        return Coast::Scramble(seed^Coast::U32(32*(tile.Y+10)+tile.X+10));
     };
     std::erase_if(sites,[](auto tile) {
         return std::hypot(T::West(tile.X,T::TorRevision)+24.,T::South(tile.Y)+24.)<160.;
@@ -225,10 +226,25 @@ static void Ridge(const V::World& prior,bool next)
     const Mesh game(base,original);
     Compare(a,Skyline(game.P,game.Faces),"Drumlins");
     Compare(a,a,"Till");
-    Compare(a,Skyline(m.P,m.Faces),next?"Aretes4":"Tors4");
-    Compare(a,Skyline(s.Positions(),s.Indices()),next?"Aretes":"Tors",next);
+    const auto coarse=Skyline(m.P,m.Faces);
+    const auto finalSky=Skyline(s.Positions(),s.Indices());
+    Compare(a,coarse,next?"Aretes4":"Tors4");
+    Compare(a,finalSky,next?"Aretes":"Tors",next);
+    Compare(coarse,finalSky,next?"AretesRelief":"TorsRelief");
     if (next)
     {
+        // Both meshes still have a long straight run at 822..884.
+        // Identify its parent and check what retained the original edge.
+        const auto x=43.61604+finalSky[850-First].Distance;
+        const auto y=(850.5-640.)*finalSky[850-First].Distance/640.;
+        const int i=int(std::floor(x/4.)),j=int(std::floor(y/4.));
+        const auto hit=s.SampleCm(id,100.*x,100.*y);
+        assert(hit);
+        S::Cover::Grid survey;
+        S::Totals locks;
+        assert(survey.Rocks(w,fit.Course,locks) && survey.Ribs(w,locks,tiles));
+        std::printf("straight x=%.3f y=%.3f cell=%d,%d fine=%d flags=%d\n",x,y,i,j,
+            int(hit->Refined),int(survey.Flags(V::Index(128+i,128+j))));
         // Earlier TillA screenshots. Use the same reconstructed world
         // eye for both terrains, including the original dry floor Z.
         int frame=4;
@@ -251,7 +267,7 @@ static void Ridge(const V::World& prior,bool next)
     assert(repeat && repeat->Identity==id && repeat->Floor.Stats().Shape==stats.Shape);
     assert(std::equal(s.Positions().begin(),s.Positions().end(),repeat->Floor.Positions().begin(),repeat->Floor.Positions().end()));
     assert(std::equal(s.Indices().begin(),s.Indices().end(),repeat->Floor.Indices().begin(),repeat->Floor.Indices().end()));
-    if (!next) Blind(w,*ready,tiles);
+    Blind(w,*ready,tiles);
     Deposits(w,*ready);
     Frames(s,id);
     Verify(w,m,s,id,false);
