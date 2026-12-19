@@ -44,6 +44,10 @@ def parse(lines):
         if kind in ("START", "STOP"):
             continue
         frame = int(row["f"])
+        # UE can render several startup families before the first engine tick
+        # with identical frame and view IDs. None has a unique predecessor.
+        if frame == 0:
+            continue
         if kind == "BUFFER":
             table, key = buffers, frame
         elif kind == "VIEW":

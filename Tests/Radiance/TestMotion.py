@@ -33,6 +33,12 @@ def rows(lines):
 
 
 class MotionTest(unittest.TestCase):
+    def test_startup_families_are_not_gameplay(self):
+        data = sample(0) + sample(0) + sample(1) + sample(2)
+        self.assertEqual([r["status"] for r in rows(data)], ["reset_or_gap", "vector"])
+        with self.assertRaises(ValueError):
+            rows(data + sample(2))
+
     def test_signed_velocity(self):
         for x, y in [(0., 0.), (2., -.3), (-11.2, 4.3), (515., -120.)]:
             for w, h in [(1280, 720), (2560, 1600), (3840, 2160)]:
