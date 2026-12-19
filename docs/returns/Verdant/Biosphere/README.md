@@ -1,4 +1,8 @@
-# Verdant V3 · Windward understory
+# Verdant V3 · Biosphere
+
+**Wildwood** · [Vale meshes, canopy masks, connected low colonies and nursery](Wildwood.md) are ready for Core review. Core owns activation and the shared writer. Earlier builds below remain separate.
+
+## Historical Windward understory
 
 **READY FOR CORE REVIEW · 107 walk confirmed in the editor, ford in Core source, B3 meadow separate. Execution parked for native admission.** Branch `codex/verdant-biosphere` from `38d60c69`. Work confined to the Biosphere leaves. No map, asset, plugin, launcher, package or save writes. No Unreal lease held. Core owns builds, activation, shared contracts, captures and the one Landscape writer.
 
