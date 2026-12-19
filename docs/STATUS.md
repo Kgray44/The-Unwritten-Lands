@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Cove 112 / 14a1cd47 / standalone editor PASS, Windows requested
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+In solo Windward use K on dry ground to save your spot. Choose F10 → Explore Verdant Cove, confirm and select Return to the world. Hold W toward the coast and tap V after two seconds. Watch the lower maple fork at left and the spruce against the sea. Rock joints become more visible across the cliff on the right. The slope around the single large stone still looks smooth. The shape of the land, river, tree locations and older journeys are preserved. The two visual settings are independent.
+
+Use Local/VerdantField.html on the test machine. New valley compares the 109 Windward editor route with 111 on Windows. Choose 111 editor on the left and 112 combined editor on the right for the matched walk. View 12 shows the change. The isolated 112-CrownsA and 112-FractureA arms at 2be78760 passed on their own. 112-CoveMenuA at 14a1cd47 used both defaults. Tests/Verdant/CoveDetail.py matched 400 floor samples, plant and wildlife placement receipts, water, input and capture context to 111-CoveMenuA. Tests/Verdant/Cove.py --detail verified K, N, B and resuming movement at the saved location after returning. The previous editor restart remains separate.
+
+At 1280 × 720 the 168 walking frames outside shot windows gave frame p95 12.43 → 12.68 ms and GPU p95 11.89 → 11.89 ms. Median draws held at 339. Switching worlds still hitches. Entering Cove peaked at 269 ms and B at 323 ms in this run. These are short editor measurements. Windows requires a separate smoke result.
+
+112-Passage31A and 112-Passage109A passed as isolated editor tests only. These new Cove variants produced 65,600 and 125,824 m² basins and outlet rates of 0.563696 and 0.380302 m³/s, checked over 590 and 630 sections respectively. Each walk covered 47.718 m. The menu still offers only the established Cove. 112-WestLiveA retained the opening with no extension. The corrected two-group shingle and boulder check awaits a new paired test. Close spruce meshes entered Core separately at 2d309c5b after the 112 snapshot. Their five detail levels passed authoring verification and remain outside normal play.
+
 ## Verdant Cove 111 / e156c11d / Windows PASS, 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME

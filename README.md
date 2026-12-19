@@ -4,6 +4,8 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**Cove 112** passed the standalone editor walk and return at `14a1cd47`. Its Windows package was requested. The maple on the left has a branching lower crown, the spruce by the water holds more needles and the cliff on the right has stronger surface relief. Check the launcher for the published number.
+
 **Verdant Cove 111** passed Windows verification at `e156c11d`. In solo Windward, open the book with F10 and choose **Explore Verdant Cove**, confirm and select **Return to the world**. It opens a separate mountain valley and writes an arrival waymark. Save your current spot first with K on dry ground. Windward and other journeys keep their original terrain. Check the launcher for the published number.
 
 **Windward 109** passed the Windows route. Hold W toward the sea, tap V after three seconds and look to the right as the meadow opens. The red spruce now cover 6,497 of the original 7,666 tree positions. That release uses the previous terrain generator. See [the route, comparisons and limitations](docs/STATUS.md).
