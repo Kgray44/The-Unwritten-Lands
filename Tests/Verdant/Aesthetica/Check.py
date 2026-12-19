@@ -20,6 +20,7 @@ from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
 from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory, SwaleLayer, Mulch, Headwall
+from Tools.Verdant.Aesthetica import Massif
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -75,6 +76,25 @@ class SurfaceTests(unittest.TestCase):
             Headwall.foliation(Ridge.shoulder(rock))
         with self.assertRaises(ValueError):
             Headwall.regolith(SwaleLayer.derive(litter))
+
+    def test_massif(self):
+        parent = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        for layer in (Escarpment,Fracture,Catchment,LitterLayer,SwaleLayer,Mulch):
+            parent = layer.derive(parent)
+        for bad in ("",parent+" ",parent.replace("saturate(CliffMix)","1.")):
+            with self.assertRaises(ValueError):
+                Massif.derive(bad)
+        trial = Massif.derive(parent)
+        self.assertEqual(trial.count("VxField.SampleGrad(VgFieldSampler,"),2)
+        self.assertNotIn("VxFieldSampler",trial)
+        self.assertLess(trial.index("float vcWet ="),trial.index("float vxBreak ="))
+        self.assertLess(trial.index("float vxBreak ="),trial.index("base = lerp(base,vcRockColor"))
+        self.assertEqual(trial.count("vcMask ="),parent.count("vcMask ="))
+        for insert in (Massif.GATE,Massif.chart(0),Massif.chart(1),Massif.EXPOSURE):
+            self.assertEqual(trial.count(insert),1)
+            self.assertNotRegex(insert,r"ddx|ddy|Seed|Time|Camera|Position|discard")
+            trial = trial.replace(insert,"")
+        self.assertEqual(trial,parent)
 
     def test_mulch(self):
         cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
@@ -723,7 +743,8 @@ class SurfaceTests(unittest.TestCase):
 
 def compile_body(dxc, kind, original, candidate, distance=False):
     berm = kind=="Berm"
-    understory = kind in ("Understory","Mulch")
+    mulch = kind in ("Mulch","Massif")
+    understory = kind=="Understory" or mulch
     drift = kind in ("Drift","Swale") or berm or understory
     litter = kind in ("Litter","Sod","Regolith") or drift
     habitat = kind=="Catchment" or litter
@@ -749,11 +770,13 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         if kind=="Sod":
             code = SodLayer.derive(code)
         if drift:
-            code = SwaleLayer.derive(code) if kind in ("Swale","Mulch") else DriftLayer.derive(code)
+            code = SwaleLayer.derive(code) if kind=="Swale" or mulch else DriftLayer.derive(code)
         if berm:
             code = BermLayer.derive(code)
         if understory:
-            code = Mulch.derive(code) if kind=="Mulch" else Understory.derive(code)
+            code = Mulch.derive(code) if mulch else Understory.derive(code)
+        if kind=="Massif":
+            code = Massif.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -798,12 +821,16 @@ def compile_body(dxc, kind, original, candidate, distance=False):
     if berm:
         head += "float " + ",".join(BermLayer.PARAMS) + ";\n"
     if understory:
-        head += "float " + ",".join(Mulch.PARAMS if kind=="Mulch" else Understory.PARAMS) + ";\n"
+        head += "float " + ",".join(Mulch.PARAMS if mulch else Understory.PARAMS) + ";\n"
+    if kind=="Massif":
+        head += "float " + ",".join(Massif.PARAMS) + ";\n"
     if kind=="StoneSeat":
         head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
+    if kind=="Massif":
+        head += "Texture2D VxField;\n"
     if fracture:
         head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
     if litter:
@@ -865,7 +892,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
                  "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9,
                  "Sod": 24, "Drift": 24, "Swale": 24, "Berm": 26, "Understory": 26, "Mulch": 26,
-                 "Foliation": 9, "Regolith": 22}
+                 "Foliation": 9, "Regolith": 22, "Massif": 28}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -901,6 +928,7 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Berm", SOURCE["Duff"], True)
         compile_body(args.dxc, "Understory", SOURCE["Duff"], True)
         compile_body(args.dxc, "Mulch", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Massif", SOURCE["Duff"], True)
         compile_body(args.dxc, "Foliation", SOURCE["Gneiss"], True)
         compile_body(args.dxc, "Regolith", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

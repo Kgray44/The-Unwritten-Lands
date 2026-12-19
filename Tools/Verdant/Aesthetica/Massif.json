@@ -1,0 +1,26 @@
+{
+  "name": "T_Massif_Field.tga",
+  "width_m": 48.0,
+  "units_m": [
+    11.0,
+    13.0,
+    10.0,
+    14.0
+  ],
+  "size_px": 1024,
+  "seed": 295041,
+  "numpy": "2.4.4",
+  "fields": [
+    "normal X",
+    "normal Y",
+    "relative mineral reflectance",
+    "ambient visibility"
+  ],
+  "origin": "The Unwritten Lands original V4 folded cliff section, no external content",
+  "sources": {
+    "MassifField.py": "9e1c35e973412bf02886d1615b68be799c8f40441db6a1ab5b478d1fb4315d70",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  },
+  "bytes": 4194322,
+  "sha256": "931c2fb61da500defe0db0bc15a4201b96780973740b7612bbf3ba5aeb591f68"
+}

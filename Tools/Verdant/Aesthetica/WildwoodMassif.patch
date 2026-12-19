@@ -1,0 +1,79 @@
+--- a/Source/UnwrittenLands/Verdant/Aesthetica/WildwoodStudies.h
++++ b/Source/UnwrittenLands/Verdant/Aesthetica/WildwoodStudies.h
+@@ -11,4 +11,7 @@
+ inline bool Swale(const FString& Parent)
+ {
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/MI_Massif.MI_Massif")) return true;
++#endif
+     return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale.MI_Swale")
+         || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch");
+@@ -85,4 +88,50 @@
+
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++// Called only for the existing standalone review path after Mulch has
++// been admitted. Any missing, edited or incompatible input keeps Mulch.
++inline UMaterialInterface* Massif(UMaterialInterface* Control)
++{
++    check(IsInGameThread());
++    if (!IsValid(Control) || Control->GetPathName()!=
++        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch")) return Control;
++    const TCHAR* Package=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/MI_Massif");
++    if (!FPackageName::DoesPackageExist(Package)) return Control;
++    const FString Object=FString(Package)+TEXT(".MI_Massif");
++    auto* Trial=LoadObject<UMaterialInstance>(nullptr,*Object);
++    if (!IsValid(Trial) || Trial->GetPathName()!=Object || !IsValid(Trial->Parent.Get()) ||
++        Trial->Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/M_Massif.M_Massif"))
++        return Control;
++    for (const TCHAR* Name : {TEXT("LitterMix"),TEXT("CanopyValid"),TEXT("LitterRetention"),TEXT("HumusCover"),
++         TEXT("GroundWetness"),TEXT("WetDarkening"),TEXT("WetGloss"),TEXT("DetailStrength"),TEXT("GrainRelief"),
++         TEXT("DriftMix"),TEXT("DriftRelief"),TEXT("ValleyMix"),TEXT("BankBlend"),TEXT("CatchmentMix"),
++         TEXT("CliffMix"),TEXT("CliffTileCm"),TEXT("CliffRelief"),TEXT("JointMix"),TEXT("JointRelief"),
++         TEXT("SectionM"),TEXT("SectionRelief"),TEXT("SurfaceMix"),TEXT("PebbleMix")})
++    {
++        const FHashedMaterialParameterInfo Key(Name);
++        float A=0.f,B=0.f;
++        if (!Control->GetScalarParameterValue(Key,A) || !Trial->GetScalarParameterValue(Key,B) || A!=B)
++            return Control;
++    }
++    for (const TCHAR* Name : {TEXT("VlCanopy"),TEXT("VlPigment"),TEXT("VlField"),TEXT("VrField"),
++         TEXT("VgField"),TEXT("VfField"),TEXT("VcBaseMap"),TEXT("VcNormalMap"),TEXT("VcORHMap"),
++         TEXT("VaBaseMap"),TEXT("VaNormalMap"),TEXT("VaORHMap"),TEXT("VbBaseMap"),TEXT("VbNormalMap"),TEXT("VbORHMap")})
++    {
++        const FHashedMaterialParameterInfo Key(Name);
++        UTexture *A=nullptr,*B=nullptr;
++        if (!Control->GetTextureParameterValue(Key,A) || !Trial->GetTextureParameterValue(Key,B) ||
++            !IsValid(A) || A!=B) return Control;
++    }
++    for (const TCHAR* Name : {TEXT("MassifMix"),TEXT("MassifRelief")})
++    {
++        float Gain=0.f;
++        if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Gain) || Gain!=1.f) return Control;
++    }
++    UTexture* Section=nullptr;
++    if (!Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VxField")),Section) ||
++        !IsValid(Section) || Section->GetPathName()!=
++        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/T_Massif_Field.T_Massif_Field")) return Control;
++    return Trial;
++}
++
+ // Bind only the existing cliff inputs on a newly created Wildwood soil MID.
+ // Never change WetStone, the parent material, collision, masks or weather.
+--- a/Source/UnwrittenLands/Island.cpp
++++ b/Source/UnwrittenLands/Island.cpp
+@@ -1185,4 +1185,15 @@
+                                             UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_MULCH fallback=%s"),*Layer->GetName());
+                                         }
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++                                        if (Mulch && GetNetMode()==NM_Standalone &&
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
++                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
++                                        {
++                                            auto* Candidate=Verdant::Aesthetica::Study::Massif(Layer);
++                                            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_MASSIF bound=%d material=%s"),
++                                                int32(Candidate!=Layer),*GetNameSafe(Candidate));
++                                            Layer=Candidate;
++                                        }
++#endif
+                                     }
+                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));

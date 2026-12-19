@@ -17,7 +17,8 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
-            understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None):
+            understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None,
+            massif_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -35,12 +36,16 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
                     litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only,
-                    mulch is not None, headwall is not None))
+                    mulch is not None, headwall is not None, massif_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
     extension = understory_only or berm_only
+    if massif_only or (root / "Massif").exists():
+        from Tools.Verdant.Aesthetica import Massif
+        if massif_only:
+            mulch = Massif.SWALE
     if mulch is not None and not re.fullmatch("[0-9a-f]{40}",mulch):
         raise ValueError("Supply the full approved Swale commit")
     landscape = drift_only or swale_only or extension or mulch is not None or headwall=="Regolith"
@@ -112,6 +117,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         shaders["Mulch"] = Mulch.derive(shaders["Swale"])
         references["Mulch/M_Mulch"] = references["Swale/M_Swale"]
         references["Mulch/MI_Mulch"] = ["Mulch/M_Mulch"]
+    if massif_only or (root / "Massif").exists():
+        shaders["Massif"] = Massif.derive(shaders["Mulch"])
+        references["Massif/T_Massif_Field"] = []
+        references["Massif/M_Massif"] = references["Mulch/M_Mulch"]+["Massif/T_Massif_Field"]
+        references["Massif/MI_Massif"] = ["Massif/M_Massif"]
     if understory_only or (root / "Understory").exists():
         from Tools.Verdant.Aesthetica import Understory
         shaders["Understory"] = Understory.derive(shaders["Drift"])
@@ -187,9 +197,12 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                 or ((fracture_only or derived) and key.startswith("Escarpment/"))
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
                 or ((sod_only or landscape) and key.startswith("Litter/"))
-                or (extension and key.startswith("Drift/")) or (mulch is not None and key.startswith("Swale/"))):
+                or (extension and key.startswith("Drift/")) or (mulch is not None and key.startswith("Swale/"))
+                or (massif_only and key.startswith("Mulch/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
                     "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c","Swale":mulch}
+            if massif_only:
+                pins["Mulch"] = Massif.MULCH
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
@@ -241,9 +254,10 @@ if __name__ == "__main__":
     parser.add_argument("--granofels", action="store_true", help="Check the three fine cliff maps")
     parser.add_argument("--swale", action="store_true", help="Check the separate distant turf treatment")
     parser.add_argument("--mulch",metavar="SWALE_REV",help="Verify the woodland parent and its exact Swale input")
+    parser.add_argument("--massif", action="store_true", help="Verify the dry cliff study and its exact inputs")
     parser.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch, args.headwall), indent=2))
+                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch, args.headwall, args.massif), indent=2))
