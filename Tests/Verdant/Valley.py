@@ -5,6 +5,10 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 flags = set(u.SystemLibrary.get_command_line().split())
+survey = "-GenesisSurvey" in flags
+if survey:
+    assert "-VerdantReview" in flags and "-WaymarkTest" in flags
+    assert not flags & {"-GroveTrial","-TerraTrial","-ArborReview","-ContactReview","-RibsReview"}
 assert {"-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= flags
 assert len({"-VerdantReview", "-ResponseReview"} & flags)==1
 surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2", "-ValleyBedrock": "F4"}
@@ -81,6 +85,11 @@ def valley(world, pawn, land):
     # Survey perpendicular to the fitted reach nearest the walker's ford.
     # Compare the same dry banks, wet edge and core during both traversals.
     path = land.trace_creek_course()
+    assert len(path) > 2
+    if survey:
+        for i in (0,len(path)//2,len(path)-1):
+            q = path[i] - origin
+            u.log(f"SURVEY_COURSE index={i} cm={q.x:.3f},{q.y:.3f},{q.z:.3f}")
     u.log(f"VALLEY_STOCK trees={land.get_editor_property('tree_cover'):.9f} "
           f"grass={land.get_editor_property('grass_cover'):.9f} course={len(path)}")
     ford = origin + v(-584.,-1698.,0.)
@@ -112,7 +121,11 @@ def valley(world, pawn, land):
     camera.set_field_of_view(83.)
     command("CsvProfile Start")
     for name, start, end, aim in STATIONS:
-        a, b, focus = point(*start), point(*end), point(*aim)
+        if survey:
+            # Equal eye positions in island coordinates even if the ground moved.
+            a, b, focus = (origin + v(*xyz) for xyz in (start,end,aim))
+        else:
+            a, b, focus = point(*start), point(*end), point(*aim)
         line = (b-a)*(1./(b-a).length())
         here = a - line*300.
         pawn.set_actor_location(point(here.x-origin.x, here.y-origin.y, 115.), False, True)
@@ -164,6 +177,13 @@ STATIONS = (
     ("V02-path", (1109,57,167), (2439,57,167), (3730,0,180)),
 )
 
+
+if survey:
+    STATIONS = (
+        ("Watershed", (38200,-21200,24700), (34200,-15500,22900), (0,0,3600)),
+        ("Divide", (-18000,-32000,16700), (-9800,-29300,15900), (0,12800,6200)),
+        ("Estuary", (22900,3700,13300), (19100,2500,12600), (1800,-1800,900)),
+    )
 
 if "-RibsReview" in flags:
     STATIONS += (("V01-ribs", (6800,-10200,165), (6400,-10300,165), (6000,-10400,10)),)
