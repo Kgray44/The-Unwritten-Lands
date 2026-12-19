@@ -73,15 +73,18 @@ function select(i){
  play.hidden=!current.cadence;buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
  for(const k of ['caption','kind','title'])$(k).textContent=current[k];
  $('left').textContent=current.names[0];$('right').textContent=current.names[1];$('all').href=current.source;
+ const moments=current.sequence?['Earlier','Later']:['Before','After'];
+ $('old').alt=$('before').textContent=moments[0];
+ $('newer').alt=$('after').textContent=moments[1];
  scene.replaceChildren(...current.frames.map(([name],j)=>new Option(name,j)));
- $('timing').replaceChildren(...current.timing.map(([frame,gpu],k)=>{const el=document.createElement('strong');el.textContent=(k?'After':'Before')+'   ·   '+frame+' ms frame   /   '+gpu+' ms GPU';return el}));
+ $('timing').replaceChildren(...current.timing.map(([frame,gpu],k)=>{const el=document.createElement('strong');el.textContent=(current.sequence?'Approach':moments[k])+'   ·   '+frame+' ms frame   /   '+gpu+' ms GPU';return el}));
  split(50);show(current.start);
 }
 entries.forEach((item,i)=>{
  if(!i||entries[i-1].kind!==item.kind){let h=document.createElement('small');h.textContent=item.kind;$('tabs').append(h)}
  const b=document.createElement('button');b.textContent=item.title;b.onclick=()=>select(i);buttons.push(b);$('tabs').append(b)
 });
-const hint=document.createElement('p');hint.textContent='In solo play, press F10 and choose Explore Verdant Valleys. Open Wildwood or High Corrie. In Windows 124, try Wildwood Ridge too. Walk with W and switch views with V.';$('tabs').append(hint);
+const hint=document.createElement('p');hint.textContent='In solo play, press F10 and choose Explore Verdant Valleys. Open Wildwood, High Corrie or Wildwood Ridge. Walk with W and switch views with V.';$('tabs').append(hint);
 $('prev').onclick=()=>show(scene.selectedIndex-1);$('next').onclick=()=>show(scene.selectedIndex+1);scene.onchange=()=>show(scene.selectedIndex);
 slider.oninput=()=>split(+slider.value);$('before').onclick=()=>split(100);$('after').onclick=()=>split(0);$('middle').onclick=()=>split(50);
 function drag(e){const r=pair.getBoundingClientRect();split(100*(e.clientX-r.left)/r.width)}

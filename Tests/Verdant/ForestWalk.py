@@ -82,8 +82,13 @@ def walk(log):
     return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,relief=relief,stats=counters,name=name,platform=folder)
 
 
-def compare(out,before,after):
-    a,b=map(walk,(before,after))
+def compare(out,before,after=None):
+    a=walk(before)
+    sequence=after is None
+    if sequence:
+        from Roam import audit
+        assert a["eyes"] and a["eyes"]==audit(before)
+    b=a if sequence else walk(after)
     assert a["platform"]==b["platform"]
     title={"cdc194a5":"Wildwood Ridge","996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
     if a["digest"]!=b["digest"]:
@@ -96,6 +101,8 @@ def compare(out,before,after):
     pretty={"NeedleFloor":"Spruce litter","LeafFloor":"Broadleaf litter","Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
             "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
             "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
+            "TurnBank":"River bend","Reach":"Upstream","Slope":"Hillside","Stand":"Under the canopy",
+            "Fir":"Candle fir","Hemlock":"Bow hemlock","ShadeFir":"Shade fir","LayerHemlock":"Layer hemlock",
             "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}
     labels=["Across the slope","Underfoot",*(pretty.get(s,s) for s in a["sites"]),"Back on foot"]
     if a["sites"] and b["sites"]:
@@ -106,7 +113,14 @@ def compare(out,before,after):
             continue
         name=f"Approach  ·  {k}" if k<1120 else labels[(k-1120)//88]+("  ·  II" if (k-1120)%88>70 else "")
         frames.append([name,u,b["views"][k]])
-    assert len(frames)>=12
+    if sequence:
+        frames=[]
+        for i,label in enumerate(labels):
+            first=1120+88*i+63
+            frames.append([label,a["views"][first],a["views"][first+14]])
+        assert len(frames)==len(a["eyes"])
+    else:
+        assert len(frames)>=12
     data=json.dumps(frames).replace("<",r"\u003c")
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
@@ -114,6 +128,11 @@ def compare(out,before,after):
         desc+=f" · {len(held)} matching camera holds"
     stats="".join(f"<span>{label} <b>{x['stats']['FrameTime']:.2f} ms</b> · GPU {x['stats']['GPUTime']:.2f} ms</span>"
         for label,x in (("Before",a),("After",b)))
+    if sequence:
+        desc="Single editor visit · 14 simulation steps between photographs · detached sites between Underfoot and Back on foot"
+        stats=stats.split("</span>")[0].replace("Before","Approach")+"</span>"
+        b={**a,"name":"14 frames later"}
+        a={**a,"name":a["name"]+" · first exposure"}
     page="""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <title>Wildwood · Field comparison</title><style>
 *{box-sizing:border-box}body{background:#101a19;color:#f2f2e6;max-width:1420px;margin:auto;padding:2.4vw;font:16px/1.5 system-ui}
@@ -140,6 +159,8 @@ function drag(e){const r=pair.getBoundingClientRect();split(100*(e.clientX-r.lef
 pair.onpointerdown=e=>{e.preventDefault();pair.setPointerCapture(e.pointerId);drag(e)};
 pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 </script></html>"""
+    if sequence:
+        page=page.replace("Before","Earlier").replace("After","Later").replace("show(11)","show(2)")
     out.write_text(page.replace("Wildwood",title).replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
                    .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
@@ -147,5 +168,6 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 
 if __name__=="__main__":
     if len(sys.argv)==2: walk(Path(sys.argv[1]))
+    elif len(sys.argv)==4 and sys.argv[1]=="--holds": compare(*map(Path,sys.argv[2:]))
     elif len(sys.argv)==4: compare(*map(Path,sys.argv[1:]))
-    else: raise SystemExit("Use WALK.log or OUTPUT.html BEFORE.log AFTER.log")
+    else: raise SystemExit("Use WALK.log, --holds OUTPUT.html WALK.log or OUTPUT.html BEFORE.log AFTER.log")

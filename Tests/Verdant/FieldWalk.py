@@ -20,6 +20,10 @@ PAGES=(
     ("CorrieYoung","Corrie · young trees",0,"Ordinary editor approach before and after young fir and hemlock. Look under the tall trees on the left. Cape movement varies between runs."),
     ("WildwoodYoung","Wildwood · young trees",2,"The same forest and path. Small trees are scattered under the canopy away from the open track."),
     ("RidgeYoung","Ridge · young trees",2,"The young trees are sparse on this approach. Look beyond the rocks on the right."),
+    ("RidgeSites","Ridge · off the path","Hillside","One visit, two moments at each site. Inspect the steeper ground, the tree line and the river bend."),
+    ("CorrieSites","Corrie · off the path","River bend","Two moments per site. Follow the light across the water, then look up the wooded slope."),
+    ("WildwoodSites","Wildwood · off the path","Under the canopy","Two moments per site. Compare the open grove with a stand of trees, then follow the meadow edge."),
+    ("CorrieShoots","Corrie · four conifers","Layer hemlock","A single visit. Inspect the silhouettes and the movement of each kind of young conifer."),
     ("GrassNoon","Grass · noon",11,"Experimental grass at midday. Watch for dark clumps on the left and see how fine blades taper close up."),
     ("GrassCloud","Grass · cloud",11,"The same two meshes under cloud cover. Grass placement and character footing are unchanged."),
     ("Daylight","Midday and cloud",11,"The same Wildwood walk with a high sun and then a dry cloud layer. The host controls the lighting in both editor runs."),
@@ -54,7 +58,11 @@ def record(path,title,initial,caption):
     names=[unescape(n) for n in re.findall(r"<a id=(?:left|right)>([^<>]+)</a>",page)]
     timing=re.findall(r"<b>([\d.]+) ms</b> · GPU ([\d.]+) ms",page)
     live="Windows Development" in page
-    assert len(timing)==len(names)==2 and all(n.startswith("Windows ")==live for n in names)
+    sequence="14 simulation steps between photographs" in page
+    assert len(timing)==(1 if sequence else 2) and len(names)==2
+    assert all(n.startswith("Windows ")==live for n in names)
+    if sequence:
+        assert not live and names[1]=="14 frames later"
     if isinstance(initial,str):
         initial=next(i for i,f in enumerate(pairs) if f[0]==initial)
     assert 0<=initial<len(pairs)
@@ -67,7 +75,7 @@ def record(path,title,initial,caption):
             assert p.is_file() and p.suffix==".png" and p.parent.name==("Windows" if live else "WindowsEditor")
     steps=[int(f[0].split()[-1]) for f in pairs if f[0].startswith("Approach ")]
     cadence=steps==[820,857,886,907,928,949,970,991,1012,1033,1054,1075]
-    return dict(title=title,cadence=cadence,start=initial,caption=caption,frames=pairs,names=names,timing=timing,
+    return dict(title=title,sequence=sequence,cadence=cadence,start=initial,caption=caption,frames=pairs,names=names,timing=timing,
                 source=path.name,kind="Windows Development" if live else "Editor study")
 
 def build(root):
