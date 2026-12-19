@@ -48,7 +48,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
         const auto Stack=SNew(SOverlay);
         if (Plate)
         {
-            auto Window=SNew(SBox);
+            auto Window=SNew(SBox).Clipping(EWidgetClipping::ClipToBounds);
             Slots.Add(Window);
             Stack->AddSlot()[ Window ];
             Stack->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(9)
@@ -108,7 +108,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
                 if (!Frame) continue;
                 AsyncTask(ENamedThreads::GameThread,[Slot=Slots[I],Stop,I,Photo=MoveTemp(*Frame)]{
                     if (Stop->load()) return;
-                    if (auto Box=Slot.Pin()) if (auto View=WayfinderII::ContactImage(Photo))
+                    if (auto Box=Slot.Pin()) if (auto View=WayfinderII::ContactImage(Photo,true))
                     {
                         Box->SetContent(View.ToSharedRef());
                         UE_LOG(LogTemp,Display,TEXT("WAYFINDER_VALLEY_PLATE index=%d"),I+1);

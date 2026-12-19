@@ -61,14 +61,14 @@ inline TOptional<FieldAtlas::FFrame> DecodePhoto(const FString& Path,const std::
     return Small;
 }
 
-inline TSharedPtr<SWidget> ContactImage(const FieldAtlas::FFrame& Frame)
+inline TSharedPtr<SWidget> ContactImage(const FieldAtlas::FFrame& Frame, bool Fill=false)
 {
     auto* Texture=UTexture2D::CreateTransient(Frame.Size.X,Frame.Size.Y,PF_B8G8R8A8,NAME_None,Frame.BGRA);
     if (!Texture) return {};
     if (!Texture->GetResource()) Texture->UpdateResource();
     auto Brush=MakeShared<FSlateImageBrush>(Texture,FVector2D(Frame.Size.X,Frame.Size.Y));
     auto Keep=TStrongObjectPtr<UTexture2D>(Texture);
-    return SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+    return SNew(SScaleBox).Stretch(Fill ? EStretch::ScaleToFill : EStretch::ScaleToFit)
         [ SNew(SImage).Image_Lambda([Brush,Keep]() -> const FSlateBrush*{
             return Keep.IsValid() ? &Brush.Get() : nullptr;
         }) ];

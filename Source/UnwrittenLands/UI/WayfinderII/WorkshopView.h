@@ -5,6 +5,7 @@
 #include "RimRoute.h"
 #include "PartsTray.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "CanvasItem.h"
 #include "Styling/CoreStyle.h"
 #include "UnrealClient.h"
@@ -119,6 +120,8 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
     }
     FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.27*Bar.Cell),FText::FromString(Status),
         FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(14*K))),Ink.Ivory);
+    // UE 5.9 checks the canvas font even with an explicit Slate style.
+    Label.Font=GEngine->GetMediumFont();
     Label.bCentreX=Label.bCentreY=true;
     Canvas.DrawItem(Label);
     return Editable ? Bar : TrayLayout{};
@@ -141,6 +144,7 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         const FVector2D Mid(Canvas.ClipX*.5,Canvas.ClipY-Y*K);
         HUD.DrawRect(Ink.Deep,Mid.X-350*K,Mid.Y-15*K,700*K,30*K);
         FCanvasTextItem Item(Mid,FText::FromString(Text),Font,Color);
+        Item.Font=GEngine->GetMediumFont();
         Item.bCentreX=Item.bCentreY=true;
         Canvas.DrawItem(Item);
     };
@@ -199,6 +203,7 @@ Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     auto Label=[&](FVector2D At,const FString& Value,float Width,FLinearColor Tint){
         HUD.DrawRect(Ink.Deep,At.X-Width*K,At.Y-15*K,2*Width*K,30*K);
         FCanvasTextItem Item(At,FText::FromString(Value),Font,Tint);
+        Item.Font=GEngine->GetMediumFont();
         Item.bCentreX=Item.bCentreY=true;
         Canvas.DrawItem(Item);
     };

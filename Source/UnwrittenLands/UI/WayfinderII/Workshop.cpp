@@ -50,6 +50,7 @@ class SWorkshop final : public SLeafWidget
     double LastTime=0.,Until=0.;
     FString Note;
     bool Lost=false,Pad=false,HadPad=false,Ready=false;
+    const uint64 AttachedFrame=GFrameCounter;
     static constexpr int Buttons=8;
     float Unit=1.f;
     void Activation(bool Active) { if (!Active) Lost=true; }
@@ -384,6 +385,23 @@ public:
     bool Render(UCanvas& Surface)
     {
         Ready=false;
+        // The viewport applies UIOnly focus at the end of its input pass.
+        // A station opened by the core ticker can draw before that handoff.
+        // Accept no input or previews until Slate actually owns the focus.
+        if (!Lost && GFrameCounter<=AttachedFrame+1 && !HasAnyUserFocus().IsSet()) return true;
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")) && Owner.IsValid() && Host.IsValid())
+        {
+            auto* Control=Cast<AHorizonController>(Owner->GetOwningPlayerController());
+            if (Control && (!Current() || !Jig::InView(*Owner.Get()) || Host->Read().Read.Status!=Bench::Result::Available))
+            {
+                const auto Kit=FFieldAccess::Read(*Control);
+                UE_LOG(LogTemp,Display,TEXT("BENCH_CLOSE lost=%d focus=%d active=%d binding=%d local=%d camera=%d inspect=%d hidden=%d view=%d read=%d"),
+                    int32(Lost),int32(HasAnyUserFocus().IsSet()),int32(Host->Active(*Control)),int32(Binding==Host->Read().Seen.Binding),
+                    int32(Kit.Local),int32(Kit.Active()),int32(Kit.InspectReserved),int32(Kit.HideHUD),int32(Jig::InView(*Owner.Get())),int32(Host->Read().Read.Status));
+            }
+        }
+#endif
         if (!Current()) return false;
         auto& HUD=*Owner.Get();
         auto& H=*Host.Get();
@@ -412,11 +430,16 @@ public:
         Bar={};
         const auto Frame=H.Frame();
         const auto Ray=Jig::AimAt(HUD,Frame,Pointer);
-        if (!Ray) return false;
+        if (!Ray)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("Workshop reticle could not project into the board"));
+            return false;
+        }
         auto* PC=HUD.GetOwningPlayerController();
         const auto Font=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(13*Unit)));
         auto Label=[&](double X,double Y,const FString& Text,FLinearColor Tint){
             FCanvasTextItem Caption(FVector2D(X,Y),FText::FromString(Text),Font,Tint);
+            Caption.Font=GEngine->GetMediumFont();
             Caption.bCentreX=Caption.bCentreY=true;
             Surface.DrawItem(Caption);
         };
