@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -19,6 +20,7 @@ void AIsland::FindSun()
         Sun=Light;
         DayAngle=Light->GetComponentRotation();
         DayTemperature=Light->Temperature;
+        DayUsesTemperature=Light->bUseTemperature;
         DayIntensity=Light->Intensity;
         break;
     }
@@ -59,10 +61,29 @@ void AIsland::UpdateSun(double Time)
     if (!Sun.IsValid()) return;
     const bool DefaultSun=!Evening && SunStart==0.;
     const float Shower=RainStrength(Time);
-    if (DefaultSun && Shower==0.f && LastShower==0.f) return;
+    static const bool Neutral=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandNeutralSun"));
+    const float Warmth=(!Neutral && Ready && Recipe.ForestVersion==2 && IsWildwood()) ?
+        FMath::Clamp(WoodlandWarmth,0.f,1.f) : 0.f;
+    const bool PaletteChanged=Warmth!=AppliedWarmth;
+    if (DefaultSun && Shower==0.f && LastShower==0.f && !PaletteChanged) return;
     const float Progress=DefaultSun ? 1.f : FMath::Clamp(float((Time-SunStart)/FMath::Max(1.f,EveningSeconds)),0.f,1.f);
     const float T=FMath::SmoothStep(0.f,1.f,Evening ? Progress : 1.f-Progress);
-    if (LastLight==T && LastShower==Shower) return;
+    const bool ClockUnchanged=LastLight==T && LastShower==Shower;
+    if (ClockUnchanged && !PaletteChanged) return;
+    if (PaletteChanged)
+    {
+        AppliedWarmth=Warmth;
+        Sun->SetUseTemperature(DayUsesTemperature || Warmth>0.f);
+    }
+    // Warm the beam while leaving skylight, exposure and shadow detail alone.
+    // Keep a warmer authored sun. The same shower removes the extra amber.
+    const float Original=FMath::Lerp(DayTemperature,5300.f,T);
+    const float Gold=FMath::Min(Original,FMath::Lerp(5150.f,4030.f,T));
+    const float Kelvin=FMath::Lerp(FMath::Lerp(Original,Gold,Warmth),6500.f,Shower);
+    Sun->SetTemperature(Kelvin);
+    if (PaletteChanged)
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_SUN warmth=%.2f day_K=%.0f key_K=%.0f"),Warmth,DayTemperature,Kelvin);
+    if (ClockUnchanged) return;
     const bool LightChanged=LastLight!=T;
     LastLight=T;
     LastShower=Shower;
@@ -72,7 +93,6 @@ void AIsland::UpdateSun(double Time)
     Sun->SetWorldRotation(Angle);
     // Rain on ordinary islands preserves the daylight clock and camera.
     // Restore actual map defaults rather than a hard-coded clear profile.
-    Sun->SetTemperature(FMath::Lerp(FMath::Lerp(DayTemperature,5300.f,T),6500.f,Shower));
     Sun->SetIntensity(DayIntensity*(1.f-.72f*Shower));
     if (Fill.IsValid()) Fill->SetIntensity(DayFill*(1.f+.30f*T)*(1.f-.12f*Shower));
     if (CloudSurface && Climate.RainEpoch>=0.)

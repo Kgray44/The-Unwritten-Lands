@@ -435,6 +435,9 @@ public:
     TArray<TObjectPtr<USoundBase>> WoodlandSteps;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
     float Ambience = .54f;
+    // Direct sunlight only. Zero preserves the map's lighting.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="0",ClampMax="1"))
+    float WoodlandWarmth = .86f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="3",ClampMax="30",Units="deg"))
     float EveningElevation = 9.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(Units="deg"))
@@ -681,6 +684,8 @@ private:
     TWeakObjectPtr<class USkyLightComponent> Fill;
     TWeakObjectPtr<class UExponentialHeightFogComponent> Mist;
     float DayFill = 0, DayTemperature = 0, LastLight = 0;
+    float AppliedWarmth = 0.f;
+    bool DayUsesTemperature = false;
     float DayIntensity=0.f, LastShower=0.f, ClearCoverage=0.f, ClearDensity=0.f;
     bool HasCloudBaseline=false;
     float Density = 0, Falloff = 0, FogStart = 0;

@@ -266,6 +266,11 @@ void AIsland::ApplyFace(double Time)
     {
         Sun->SetWorldRotation(FRotator(-C.Elevation,C.Yaw,0.));
         Sun->SetIntensity(C.Light*FMath::Square(1.f-C.Moon));
+        if (AppliedWarmth>0.f)
+        {
+            Sun->SetUseTemperature(DayUsesTemperature);
+            AppliedWarmth=0.f;
+        }
         Sun->SetTemperature(C.Kelvin);
     }
     ApplyNight(C.Moon);

@@ -135,6 +135,7 @@ struct FBankTrees
                 uint64(P.Id),P.Form,P.X,P.Y,std::hypot(P.X-Q.WaterX,P.Y-Q.WaterY),P.Z-Q.Level,Q.Grade);
         }
         if (Checked<Candidates.Num() || !Left()) return Result::Pending;
+        if (Poses[0].IsEmpty() && Poses[1].IsEmpty()) return Result::Failed;
         if (Next<2)
         {
             const int I=Next++;
