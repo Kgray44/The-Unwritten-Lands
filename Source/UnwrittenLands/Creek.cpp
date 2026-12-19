@@ -16,18 +16,18 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         TArray<FVector>& Normals,TArray<FVector2D>& UV,TArray<FVector2D>& Banks,
         TArray<FLinearColor>& Colours,TArray<FProcMeshTangent>& Tangents)
 {
-    const int32 Layout=Recipe.SurfaceVersion();
-    if (!CreekMaterial || !Coast::HasCoves(Layout) || Terrain.Num()!=257*257) return;
+    const int32 SurfaceRecipe=Recipe.SurfaceVersion();
+    if (!CreekMaterial || !Coast::HasCoves(SurfaceRecipe) || Terrain.Num()!=257*257) return;
     const double Start=FPlatformTime::Seconds();
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto Z=[&](int K){return Terrain[K].Z;};
     Coast::Rill Course;
-    const auto Drainage=Coast::TraceCreek(Field,Layout,true,Z);
+    const auto Drainage=Coast::TraceCreek(Field,SurfaceRecipe,true,Z);
 #if !UE_BUILD_SHIPPING
     const double Traced=FPlatformTime::Seconds();
 #endif
-    Course.Build(Field,Drainage,Z,Recipe.Version>=4,Recipe.Version>=5,Coast::HasJoinedBed(Layout));
+    Course.Build(Field,Drainage,Z,Recipe.Version>=4,Recipe.Version>=5,Coast::HasJoinedBed(SurfaceRecipe));
 #if !UE_BUILD_SHIPPING
     const double Fitted=FPlatformTime::Seconds();
     int64 Candidates=0;
@@ -36,7 +36,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     float AuthoredDrift=1.f;
     const bool HasDrift=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),AuthoredDrift);
     // Hydrology must agree across peers even with a different material.
-    const bool Rapids=Layout==7
+    const bool Rapids=SurfaceRecipe==7
 #if !UE_BUILD_SHIPPING
         && !(GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("CalmCreek")))
 #endif
