@@ -104,9 +104,9 @@ bool Match(const World& world,Change& out,std::span<const int> faces,std::span<c
         if (!std::isfinite(p.X+p.Y+q.X+q.Y+r.X+r.Y)) return false;
         if (std::max({p.X,q.X,r.X})<100*West || std::min({p.X,q.X,r.X})>100*(West+Span) ||
             std::max({p.Y,q.Y,r.Y})<100*South || std::min({p.Y,q.Y,r.Y})>100*(South+Span)) continue;
-        const bool far=b==a+Width-1 && c==a+Width;
-        if ((!far && !(b==a+Width && c==a+1)) || a>=Count || b>=Count || c>=Count) return false;
-        const int k=a-int(far);
+        const bool oppositeFace=b==a+Width-1 && c==a+Width;
+        if ((!oppositeFace && !(b==a+Width && c==a+1)) || a>=Count || b>=Count || c>=Count) return false;
+        const int k=a-int(oppositeFace);
         const int i=k%Width-First%Width,j=k/Width-First/Width;
         if (i<0 || i>=Cells || j<0 || j>=Cells)
         {
@@ -115,7 +115,7 @@ bool Match(const World& world,Change& out,std::span<const int> faces,std::span<c
                 std::max({p.Y,q.Y,r.Y})>100*South && std::min({p.Y,q.Y,r.Y})<100*(South+Span)) return false;
             continue;
         }
-        auto& slot=out.Map[2*(i+Cells*j)+int(far)].Slot;
+        auto& slot=out.Map[2*(i+Cells*j)+int(oppositeFace)].Slot;
         if (slot!=-1) return false;
         slot=n;
     }
@@ -188,10 +188,10 @@ inline bool Tessellate(const World& world,const Relief& r,const Mask& active,int
             int total=0;
             for (int v=0;v<Step;v+=pitch)
             for (int u=0;u<Step;u+=pitch)
-            for (int far=0;far<2;++far)
+            for (int oppositeFace=0;oppositeFace<2;++oppositeFace)
             {
-                if (int(u+v+pitch*far>=Step)!=side) continue;
-                const int h=far*pitch;
+                if (int(u+v+pitch*oppositeFace>=Step)!=side) continue;
+                const int h=oppositeFace*pitch;
                 const int a=corner(u+h,v+h),b=corner(u+h,v+pitch-h),c=corner(u+pitch-h,v+h);
                 if (a==b || b==c || c==a) continue;
                 const int area=(c%5-a%5)*(b/5-a/5)-(b%5-a%5)*(c/5-a/5);
