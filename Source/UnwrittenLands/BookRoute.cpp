@@ -147,7 +147,10 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {
         for (TActorIterator<AIsland> It(World);It;++It)
-            if (ReviewRegion(*PC,*It,Args[0])) return;
+        {
+            AIsland* Site=*It;
+            if (Site && ReviewRegion(*PC,*Site,Args[0])) return;
+        }
         UE_LOG(LogTemp,Warning,TEXT("REGION_REJECT site=%s"),*Args[0]);
         return;
     }

@@ -13,7 +13,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
-#include "Verdant/Terra/SpursStudy.h"
+#include "Verdant/Terra/Till.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -147,12 +147,13 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool RavinesTrial=false,SpursTrial=false;
+    constexpr bool RavinesTrial=false,SpursTrial=false,TillTrial=false;
 #endif
-    if (SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -160,6 +161,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            TillTrial ? Terra::Valley::Till::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             SpursTrial ? Terra::Valley::Spurs::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             RavinesTrial ? Terra::Valley::Ravines::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
 #endif
@@ -281,14 +283,14 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     {
         auto* Fresh=LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
-        float Mix=0.f,CurrentDrift=0.f,Swash=0.f,OriginalSwash=0.f;
+        float Mix=0.f,CurrentDrift=0.f,CandidateReach=0.f,OriginalSwash=0.f;
         if (Fresh &&
             Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ClearReach")),Mix) && Mix==1.f &&
             Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),CurrentDrift) &&
             CurrentDrift==AuthoredDrift &&
-            Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Swash) &&
+            Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),CandidateReach) &&
             Film->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),OriginalSwash) &&
-            Swash==OriginalSwash) Film=Fresh;
+            CandidateReach==OriginalSwash) Film=Fresh;
     }
 #endif
     const bool UseDepth=Film!=CreekMaterial.Get();

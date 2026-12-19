@@ -8,9 +8,12 @@ PLAYER = ("Across", "Underfoot")
 REMOTE = ("Grove", "Margin", "Crag", "Summit", "Shore", "Pool", "Bank", "Mouth", "Divide")
 
 
-def route(choice):
+def route(choice, study=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
+    if study:
+        assert choice=="Wildwood" and prefix.count("820:Shot,")==1
+        prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
     for i, name in enumerate(PLAYER + REMOTE + ("Resume",)):
         frame = 1120 + 88*i
@@ -30,7 +33,19 @@ def audit(log):
     assert len({row[0] for row in eyes})==1
     assert re.findall(r"VALLEY_GENESIS recipe=8 digest=(\w+)", data)==[eyes[0][0]]
     keys = re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)
-    assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]
+    study = "-WildwoodStudy" in data
+    if study:
+        assert not keys and "-VerdantGenesis" in data and "-ValleySeed=204" in data
+        assert "VALLEY_RETURN action=saved" not in data
+        signature="9d70615f" if "-WildwoodTill" in data else "e5254341" if "-WildwoodSpurs" in data else "845b1ddb"
+        assert eyes[0][0]==signature
+        assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
+        assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
+        assert "WILDWOOD_FOREST digest="+signature in data and "WILDWOOD_FLOOR roots=" in data
+        assert "LANDSCAPE ready trees=" in data and "WILDWOOD_COVER sampled=127987 points=127987" in data
+        assert "VALLEY_PILOT" not in data and "LANDSCAPE stock fallback" not in data
+    else:
+        assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]
     if keys[3:-2]==["Down"]*7:
         assert eyes[0][0]=="845b1ddb"
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
@@ -44,13 +59,13 @@ def audit(log):
         assert pose[1:]==(view[0],view[2]), (pose,view)
     directory = log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved"/"Screenshots"/"WindowsEditor"
     pictures = sorted(directory.glob("ScreenShot*.png"))
-    assert len(pictures)==15+len(eyes)*2, len(pictures)
+    assert len(pictures)==(12 if study else 15)+len(eyes)*2, len(pictures)
     return eyes
 
 
 if __name__=="__main__":
-    if sys.argv[1]=="--book":
-        print(route(sys.argv[2]))
+    if sys.argv[1] in ("--book","--study"):
+        print(route(sys.argv[2],sys.argv[1]=="--study"))
     else:
         first = audit(Path(sys.argv[1]))
         for path in sys.argv[2:]:

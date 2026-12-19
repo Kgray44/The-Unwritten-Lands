@@ -10,7 +10,7 @@ PASS for the standalone 1280 × 720 D3D12 editor walk 117-WildwoodWalkA. Entered
 
 Both visits produced 1,608 trees in 13 forms with 1,541 physical trunks and identical placement signature 6911f098e9386a2b. The trunk component carries queries only. No original tree scatter or additive pilot. 1,566 tree sites and 16,339 of 17,122 plant roots fell outside the old opening. 665 lupines use procedural geometry. Existing river, boulder, shingle, coastal debris and surface systems remain. The fitted river passed 675 sections and zero reach mismatches.
 
-FAIL for sustained 60 fps in this editor sample. Of 168 walking frames away from photos, 11 exceeded 33.33 ms. Frame p95 was 34.68 ms and GPU p95 was 8.83 ms. Entry and return peaked at 783 and 631 ms. The Shelf control used different geography and background load. Sparse spruce leaders, repeated pale rock discs, flat ground and a smooth diagonal skyline remain visible at shot 14. Windows 117 was submitted to the single worker. No multiplayer or owner acceptance claim.
+FAIL for sustained 60 fps in this editor sample. Of 168 walking frames away from photos, 11 exceeded 33.33 ms. Frame p95 was 34.68 ms and GPU p95 was 8.83 ms. Entry and return peaked at 783 and 631 ms. The Shelf control used different geography and background load. Sparse spruce leaders, repeated pale rock discs, flat ground and a smooth diagonal skyline remain visible at shot 14. Windows 117 PASS. The packaged menu visit reproduced the forest and floor counts and saved at 47.718 m. The seven-destination Windows package was verified and published locally. No multiplayer or owner acceptance claim.
 
 ## 116 development / three Uplands journeys
 

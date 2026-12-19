@@ -124,12 +124,26 @@ bool AIsland::PlantWildwood()
     for (const auto& Entry:Forms)
     {
         const auto& F=Entry.Value;
-        const FString MeshName=Forest::TreeMesh(F.Code,F.Crown);
+        FString MeshName=Forest::TreeMesh(F.Code,F.Crown);
         const double Loading=FPlatformTime::Seconds();
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(MeshName));
-        AssetSeconds+=FPlatformTime::Seconds()-Loading;
         if (!Mesh || !Mesh->GetMaterial(0)) return false;
         auto* Base=Mesh->GetMaterial(0);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FString Alternative;
+        if (const auto* Expected=Forest::StudyMesh(F.Code,F.Crown,Alternative))
+        {
+            auto* Test=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(Alternative));
+            if (!Test || Test->IsCompiling() || !Test->HasValidRenderData(true) ||
+                Test->GetNumLODs()!=4 || Test->GetStaticMaterials().Num()!=1 ||
+                Test->GetMaterial(0)!=Base) return false;
+            for (int32 L=0;L<4;++L)
+                if (Test->GetNumSections(L)!=1 || Test->GetNumTriangles(L)!=int32(Expected[L])) return false;
+            Mesh=Test;
+            MeshName=Alternative;
+        }
+#endif
+        AssetSeconds+=FPlatformTime::Seconds()-Loading;
         auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
         if (!Mat) return false;
         if (F.Code<200) Mat->CopyMaterialUniformParameters(Base);
