@@ -15,14 +15,39 @@ COVER = """
 float vkMix = saturate(CatchmentMix)*veRegion*smoothstep(veLine,veLine+.58,heightM)
             *(1.-smoothstep(0.,.0025,max(BankUV.x,BankUV.y)));
 float vkEarth = vkMix*inland*(1.-stone)*(1.-vcMask)*(1.-vcDryLand*veApron);
-float vkWoods = smoothstep(.10,.86,HabitatUV.x+.23*field.x-.16*field.y);
-float vkOpen = smoothstep(.05,.82,HabitatUV.y+.21*field.y-.12*field.z);
+float vkSkirt = vkMix*(1.-vcMask)*vcDryLand*veApron;
 float vkDamp = smoothstep(.19,.74,veSite.z+.12*veFines-.08*veTalus);
-float vkRoot = saturate(.57+.42*vkOpen+.27*vkDamp-.63*veSite.y-.43*veTalus
-                        +.39*field.x-.24*field.y+.32*bedTilt.x);
 float vkSediment = saturate(.23+.85*veFines-.61*veTalus+.28*field.y);
 float3 vkDust = veSandstone*float3(.146,.095,.047)
               + veSlate*float3(.077,.075,.065)+veQuartz*float3(.137,.127,.102);
+"""
+
+# The strand tint must go under loose shells and stones. On the dry floor
+# retire the previous blade and chip marks with their normal and shadow.
+STRAND = """
+loose *= saturate(1.-vkEarth-vkSkirt);
+float vkBeach = vkMix*sandMask;
+[branch] if (vkBeach>0.)
+{
+    float vkHeavy = smoothstep(-.17,.24,.59*field.x-.78*field.y+.27*field.z
+                              +.53*bedTilt.x+.30*bedTilt.y+.24*veSlate-.15*vkSediment);
+    float3 vkShell = SandMineralTint.rgb*float3(1.14,1.19,1.28);
+    float3 vkLag = lerp(vkDust,float3(.092,.083,.070),.53);
+    float3 vkSand = lerp(vkShell,vkLag,.12+.67*vkHeavy);
+    base = lerp(base,vkSand,vkBeach);
+    rough += vkBeach*(.038-.092*vkHeavy);
+    slope *= 1.+vkBeach*(.39*vkHeavy-.11);
+}
+"""
+
+HABITAT = """
+// Fine variation breaks the edge only where a habitat is possible.
+float2 vkH = saturate(HabitatUV);
+float2 vkEdge = 4.*vkH*(1.-vkH);
+float vkWoods = smoothstep(.10,.86,vkH.x+vkEdge.x*(.23*field.x-.16*field.y));
+float vkOpen = smoothstep(.05,.82,vkH.y+vkEdge.y*(.21*field.y-.12*field.z));
+float vkRoot = saturate(.57+.42*vkOpen+.27*vkDamp-.63*veSite.y-.43*veTalus
+                        +.39*field.x-.24*field.y+.32*bedTilt.x);
 float3 vkSilt = lerp(vkDust,float3(.085,.055,.033),vkSediment);
 float3 vkHay = lerp(float3(.132,.106,.046),float3(.157,.146,.063),vkOpen);
 float3 vkTurf = lerp(vkHay,float3(.040,.076,.030),vkDamp);
@@ -48,8 +73,7 @@ DETAIL = """
                     vkRise*saturate(.32+3.2*vaHigh-.72*vkChip));
 """
 
-# All dry substrates share the same low-frequency climate and windfalls
-# transition through broken grass and moss, independent of stem visibility.
+# Break up the grass and moss boundary independently of stem visibility.
 FLOOR = """
 float vkMoss = smoothstep(.25,.78,vkFelt+.37*field.y+.44*bedTilt.x-.64*vaHigh*vaAmount);
 float3 vkDuff = lerp(vkLitter,float3(.046,.066,.024),vkMoss);
@@ -63,21 +87,8 @@ slope *= 1.+vkEarth*(.13-.24*vkNap+.24*vaHigh*vaAmount);
 
 // Keep broad dry fines distinct from sharp colluvial toes across mips.
 // Blend through the original exposure instead of hardening the mesh edge.
-float vkSkirt = vkMix*(1.-vcMask)*vcDryLand*veApron;
 float3 vkSpall = vkSilt*clamp(1.16+.62*field.x-.49*field.y+.39*bedTilt.x,.63,1.72);
 base = lerp(base,vkSpall,vkSkirt);
-
-// Strand sorting at several metres, broken with filtered decimetre grains.
-// Keep both ripple trains, shell fragments and the owner's SandMineralTint.
-float vkBeach = vkMix*sandMask;
-float vkHeavy = smoothstep(-.17,.24,.59*field.x-.78*field.y+.27*field.z
-                          +.53*bedTilt.x+.30*bedTilt.y+.24*veSlate-.15*vkSediment);
-float3 vkShell = SandMineralTint.rgb*float3(1.14,1.19,1.28);
-float3 vkLag = lerp(vkDust,float3(.092,.083,.070),.53);
-float3 vkSand = lerp(vkShell,vkLag,.12+.67*vkHeavy);
-base = lerp(base,vkSand,vkBeach);
-rough += vkBeach*(.038-.092*vkHeavy);
-slope *= 1.+vkBeach*(.39*vkHeavy-.11);
 """
 
 # Oxide follows open beds. Damp rock develops a muted skin on ledges,
@@ -106,7 +117,9 @@ CLAST = """
 def derive(source):
     code = reviewed(source,BASE)
     for anchor,block in (
-        ("float2 vaDx = ddx(vaUV)", COVER),
+        ("float loose = strength", COVER),
+        ("[branch] if (footprint<.035 && loose>0.)", STRAND),
+        ("float2 vaDx = ddx(vaUV)", HABITAT),
         ("float vaGreen =", DETAIL),
         ("float reservoir = saturate(GroundWetness);", FLOOR),
         ("    vcRockColor = max(.022,", ROCK),

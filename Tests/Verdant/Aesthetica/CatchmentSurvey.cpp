@@ -69,7 +69,7 @@ int main()
         const auto h=Habitat(W.Field,x,y,s->ElevationM,std::tan(s->SlopeRad),s->Moisture);
         if (uv[k]!=Point{h.Woods,h.Meadow}) return 9;
         const auto v=Watershed(*m);
-        double nz=1.,sand=0.,delta=0.;
+        double nz=1.,sand=0.,delta=0.,red=0.;
         if (z>0. && std::abs(x)<Half && std::abs(y)<Half)
         {
             const double dx=.00125*(W.HeightCm(k+1)-W.HeightCm(k-1));
@@ -86,10 +86,11 @@ int main()
                 return pack(land+(stone-land)*rock);
             };
             delta=color(.29,.185,.106,.115)-color(.165,.066,.038,.1);
+            red=color(.39,.22,.044,.13);
             sand=pack(shore.Sand*(1.-rock));
         }
         const float row[]={float(z),float(s->ChannelM),v.Hardness,v.Bedrock,v.Moisture,v.Deposit,
-                           float(nz),float(sand),float(delta),float(uv[k].X),float(uv[k].Y)};
+                           float(nz),float(sand),float(delta),float(uv[k].X),float(uv[k].Y),float(red)};
         if (std::fwrite(row,sizeof(row),1,stdout)!=1) return 10;
     }
     return std::fflush(stdout)!=0;

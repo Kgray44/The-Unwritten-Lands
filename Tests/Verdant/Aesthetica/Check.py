@@ -34,14 +34,17 @@ class SurfaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Catchment.derive(wrong)
         # No new sample sites, derivatives, placements, banks or swash paths.
-        blocks = (Catchment.COVER,Catchment.DETAIL,Catchment.FLOOR,Catchment.ROCK,Catchment.CLAST)
+        blocks = (Catchment.COVER,Catchment.STRAND,Catchment.HABITAT,Catchment.DETAIL,
+                  Catchment.FLOOR,Catchment.ROCK,Catchment.CLAST)
         restored = trial
         for block in blocks:
             self.assertEqual(restored.count(block),1)
             restored = restored.replace(block,"")
         self.assertEqual(restored,control)
         self.assertNotRegex("".join(blocks),r"(?i)\b(seed|camera|view|time|frac|floor|ddx|ddy)\b|\.Sample")
-        self.assertEqual(trial.count("HabitatUV."),2)
+        self.assertEqual(trial.count("saturate(HabitatUV)"),1)
+        self.assertLess(trial.index("base = lerp(base,vkSand"),trial.index("float mark = shape*mask"))
+        self.assertLess(trial.index("loose *= saturate(1.-vkEarth-vkSkirt)"),trial.index("loose>0."))
         self.assertEqual(trial.split("float2 printDelta=")[1],control.split("float2 printDelta=")[1])
         self.assertEqual(trial.split("float reservoir =")[1].split("float3 vcDx")[0],
                          control.split("float reservoir =")[1].split("float3 vcDx")[0])
