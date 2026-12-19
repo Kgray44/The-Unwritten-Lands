@@ -7,7 +7,22 @@ from EmbodimentMantle import require
 from EmbodimentSeams import survey, ZONES
 
 
+def supports(text):
+    names = ["downhill","uphill","across","raised"]
+    require(re.findall(r"EMBODY_SUPPORT (\w+) normal=",text)==names,"Missing support orientation")
+    require(re.findall(r"EMBODY_WALKOUT (\w+) forward=",text)==names[:2],"Missing walking interruption")
+    require(re.findall(r"EMBODY_SEAT rejected (\w+)",text)==["ledge","wall","step"],"Missing refusal")
+    measurements = re.findall(r"EMBODY_SOLE stage=(60[0-3]) index=52 foot=(\d) count=\S+ cm=([-\d.,]+)",text)
+    require([(int(i),int(f)) for i,f,_ in measurements]==
+            [(i,f) for i in range(600,604) for f in range(2)],"Missing hill heel samples")
+    for i,f,values in measurements:
+        d = list(map(float,values.split(",")))
+        require(len(d)==4 and abs(min(d[:2]))<.5 and min(d[2:])>-.5,
+                f"Review heel or tread {i} foot {f}")
+
+
 def audit(text):
+    supports(text)
     schedule = [i for i in range(312) if i%3==0 or 12<=i<=54 or 263<=i<=300]
     samples = re.findall(r"EMBODY_SITTING i=(\d+) drop=([\d.]+) pelvis=([-\d.]+) hand=([-\d.]+) wool=([-\d.]+)",text)
     require([int(i) for i,*_ in samples]==list(range(312)),"Incomplete descent or return")
@@ -31,10 +46,10 @@ def audit(text):
         print("foot",k,"minimum cm, frame",depth,frame,"held heel range",min(held),max(held),"at rest",dict(contacts)[180])
         require(min(held)>-.5 and max(held)<.5,"Review seated heel")
     require(cloth>=-.1 and not hit and not boots,"Review cloak contact")
-    require("Log file closed" in text and "EMBODY_EXPRESSION PASS seat" in text and
+    require("Log file closed" in text and "EMBODY_EXPRESSION ROUTE seat" in text and
             not re.search(r": Error:|LogMaterial: Warning:|EMBODY_\w+ (?:FAIL|DEFER)|GENESIS_REVIEW YIELD",text),
             "Incomplete session or errors")
-    print("EMBODY_SEATAUDIT PASS 312 poses and sampled contacts")
+    print("EMBODY_SEATAUDIT PASS 4 supports, 2 walkouts, 312 flat poses and sampled contacts")
 
 
 if __name__=="__main__":

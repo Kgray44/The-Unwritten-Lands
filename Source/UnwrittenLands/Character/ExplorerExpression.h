@@ -46,6 +46,14 @@ struct FExplorerGestureState
     UPROPERTY()
     FVector_NetQuantizeNormal SeatUp = FVector::UpVector;
 
+    // Ground sit only. The server sends the fitted heel and palm heights
+    // along the support normal, then the two heel-to-tread pitches.
+    UPROPERTY()
+    FVector_NetQuantize10 SeatLift = FVector::ZeroVector;
+
+    UPROPERTY()
+    FVector_NetQuantize10 SeatPitch = FVector::ZeroVector;
+
     // The person who offered leads the reach. Late observers receive the
     // same role even if they missed the invitation.
     UPROPERTY(BlueprintReadOnly, Category="Expression")
@@ -68,6 +76,24 @@ struct FExplorerGestureState
 
     UPROPERTY(BlueprintReadOnly, Category="Expression")
     float AimPitch = 0.f;
+};
+
+// Local collision receipts. Never replicated, saved or provided by the caller.
+struct FExplorerSeatContact
+{
+    TWeakObjectPtr<UPrimitiveComponent> Component;
+    int32 Item=INDEX_NONE;
+    FVector Point=FVector::ZeroVector, Normal=FVector::ZeroVector;
+    FTransform Transform=FTransform::Identity;
+};
+
+struct FExplorerSeatWitness
+{
+    FGuid World;
+    FVector Standing=FVector::ZeroVector;
+    TWeakObjectPtr<UPrimitiveComponent> Floor;
+    int32 FloorItem=INDEX_NONE;
+    TArray<FExplorerSeatContact> Hits;
 };
 
 // Per-foot support history on a single evaluated mesh.
@@ -135,6 +161,9 @@ public:
     UExplorerExpression();
     static UExplorerExpression* Install(ACharacter* Walker, bool bRequests = true);
     bool HasSeatSupport() const;
+    // Call on the game thread before recycling a support on authority.
+    // This also invalidates same-transform replacements between probes.
+    void InvalidateSeatSupport(const UPrimitiveComponent* Part,int32 Item=INDEX_NONE);
     UFUNCTION(BlueprintPure, Category="Expression")
     FVector SeatedNormal() const { return Expression.SeatUp; }
     bool HasSharedSightline(ACharacter* Companion, EExplorerInvitation Kind, FVector Focus) const;
@@ -243,6 +272,12 @@ private:
 
     // Only authority probes the floor. Never ask a peer to supply a
     // seat position, tilt or posture.
+    mutable double HintTime=-1.;
+    mutable FTransform HintAt=FTransform::Identity;
+    mutable TWeakObjectPtr<UPrimitiveComponent> HintFloor;
+    mutable int32 HintItem=INDEX_NONE;
+    mutable bool bHint=false;
+    FExplorerSeatWitness Support;
     mutable double NextSeatProbe = 0.;
     TWeakObjectPtr<APlayerController> OwnerAtStart;
     TWeakObjectPtr<UExplorerPoseLayer> Layer;

@@ -34,8 +34,11 @@ static bool Sample(UWorld& World, int32 Stage, int32 Index)
 
     // Independently check the actual blocking face against the intended
     // course. The entire boot footprint is well inside the same planar box.
-    const FVector Footing=Stage==0 ? FVector(2000.,18000.,16000.) : FVector(3270.,18000.,16036.);
-    const FVector Normal=Stage==0 ? FVector::UpVector : FVector(.24,0.,1.).GetSafeNormal();
+    // 600..602 face down, up and across the ramp. 603 uses its raised landing.
+    const bool Landing=Stage==603;
+    const FVector Footing=Landing ? FVector(2980.,18000.,16072.) :
+        Stage==0 ? FVector(2000.,18000.,16000.) : FVector(3270.,18000.,16036.);
+    const FVector Normal=(Stage==0 || Landing) ? FVector::UpVector : FVector(.24,0.,1.).GetSafeNormal();
     const FVector Here=Pawn->GetActorLocation();
     if (FVector::DistSquared2D(Here,Footing)>16.) return false;
     FHitResult Floor;
@@ -75,6 +78,8 @@ static bool Sample(UWorld& World, int32 Stage, int32 Index)
         const auto* C=Count[Foot];
         for (int32 N : Count[Foot]) if (N<3) return false;
         const auto* D=Gap[Foot];
+        if (Stage>=600 && Stage<=603 &&
+            (FMath::Abs(FMath::Min(D[0],D[1]))>=.5 || FMath::Min(D[2],D[3])<=-.5)) return false;
         const auto A=Boots->GetSocketLocation(Ankle[Foot]);
         const auto B=Boots->GetSocketLocation(Ball[Foot]);
         UE_LOG(LogTemp,Display,TEXT("EMBODY_SOLE stage=%d index=%d foot=%d count=%d,%d,%d,%d cm=%.4f,%.4f,%.4f,%.4f ankle=%.4f ball=%.4f"),

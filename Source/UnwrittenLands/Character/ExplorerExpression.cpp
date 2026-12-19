@@ -3,7 +3,9 @@
 #include "ExplorerHands.h"
 #include "ExplorerWardrobe.h"
 #include "ExplorerDynamics.h"
-#include "ExplorerSeat.h"
+#include "ExplorerSupport.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/ShapeComponent.h"
 #include "../Horizon.h"
 #if UE_BUILD_DEVELOPMENT
 #include "ExplorerGear.h"
@@ -50,57 +52,117 @@ static bool AtRest(const ACharacter* Walker)
         Anim && !Anim->IsAnyMontagePlaying() && !Mesh->IsSimulatingPhysics();
 }
 
-// Query the actual collision floor, including raised rocks and movable
-// course platforms. The capsule remains standing. A ledge under either
-// boot, unsupported hips or an obstacle along the reach veto the action.
-static bool SeatSupport(const ACharacter& Walker,FVector& Ground,FVector_NetQuantizeNormal* OutNormal=nullptr)
+// Trace the physical walking shape and the visible support independently.
+// A decorative shell, another pawn or a hidden blocker cannot grant a seat.
+static bool SeatSupport(const ACharacter& Walker,FExplorerGestureState& Fit,FExplorerSeatWitness* Receipt=nullptr,
+                        const FExplorerSeatWitness* Previous=nullptr)
 {
+    using namespace ExplorerSeat;
     const auto* Move=Walker.GetCharacterMovement();
     const auto* Body=Walker.GetMesh();
     const auto* Floor=Move ? &Move->CurrentFloor : nullptr;
-    if (!Floor || !Floor->IsWalkableFloor() || Floor->HitResult.ImpactNormal.Z<.997 ||
-        !Body || !Body->GetSkeletalMeshAsset() || !Body->GetAnimInstance() ||
-        Body->GetAnimInstance()->GetClass()->GetFName()!=FName(TEXT("ABP_Unarmed_C"))) return false;
     const auto* Capsule=Walker.GetCapsuleComponent();
-    if (!Capsule || !FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),90.f,1.f) ||
-        !Walker.GetActorScale3D().Equals(FVector::OneVector,.01)) return false;
     UWorld* World=Walker.GetWorld();
-    const FVector Origin=Walker.GetActorLocation();
-    const FVector Ahead=Walker.GetActorForwardVector(),Side=Walker.GetActorRightVector();
-    const FVector Up=FVector::UpVector;
-    // A capsule sweep meets a slope off-centre. Recover the height below
-    // the actor centre before testing the extended heel and supporting hand.
-    const FVector Normal=Floor->HitResult.ImpactNormal.GetSafeNormal();
-    if (Normal.ContainsNaN() || Normal.Z<.997) return false;
-    Ground=Origin-Up*(((Origin-Floor->HitResult.ImpactPoint)|Normal)/Normal.Z);
-    if (FMath::Abs(Origin.Z-Ground.Z-Capsule->GetScaledCapsuleHalfHeight())>5.) return false;
+    if (!World || !Floor || !Floor->IsWalkableFloor() || !Slope(Floor->HitResult.ImpactNormal.Z) ||
+        !Body || !Body->GetSkeletalMeshAsset() || !Body->GetAnimInstance() ||
+        Body->GetAnimInstance()->GetClass()->GetFName()!=FName(TEXT("ABP_Unarmed_C")) ||
+        !Capsule || !FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),90.f,1.f) ||
+        !Walker.GetActorScale3D().Equals(FVector::OneVector,.01)) return false;
+    const double Half=Capsule->GetScaledCapsuleHalfHeight(), Radius=Capsule->GetScaledCapsuleRadius();
+    const FVector Origin=Walker.GetActorLocation(), Vertical=FVector::UpVector;
+    const FVector Heading=Walker.GetActorForwardVector();
     TActorIterator<AIsland> Island(World);
-    if (!Island || !Island->Ready || !Island->WorldId.IsValid() || Island->IsShowcase()) return false;
-    const FCoastalWater Water=Island->WaterAt(Ground,Time(World));
-    if (Water.Valid && Water.SurfaceZ>Ground.Z-1.) return false;
+    if (!Island || !Island->Ready || !Island->WorldId.IsValid() || Island->IsShowcase() ||
+        (Previous && (Previous->World!=Island->WorldId || Previous->Hits.Num()!=Count+1))) return false;
+    const double Now=Time(World);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerSeat),false,&Walker);
-    // The area extends past the capsule in both directions. Include the
-    // supporting hand and the first contact of the cloak behind the seat.
-    for (const FVector2D Offset : {FVector2D(-16.,0.),FVector2D(-28.,29.),
-            FVector2D(-47.,0.),FVector2D(20.,-19.),FVector2D(39.,-21.),
-            FVector2D(45.,21.),FVector2D(63.,24.)})
+    Query.bReturnFaceIndex=true;
+    // Retain the entire upright capsule even while seated. A stand needs
+    // no relocation, uncrouch, input capture or collision override.
+    if (World->OverlapBlockingTestByChannel(Origin,FQuat::Identity,Capsule->GetCollisionObjectType(),
+        FCollisionShape::MakeCapsule(float(Radius-.5),float(Half-.5)),Query,
+        FCollisionResponseParams(Capsule->GetCollisionResponseToChannels()))) return false;
+    if (Receipt)
     {
-        const FVector P=Ground+Ahead*Offset.X+Side*Offset.Y;
-        FHitResult Hit;
-        if (!World->LineTraceSingleByChannel(Hit,P+Up*12.,P-Up*9.,ECC_Visibility,Query) ||
-            !Move->IsWalkable(Hit) || Hit.ImpactNormal.Z<.985 ||
-            FMath::Abs((Hit.ImpactPoint-Ground)|Normal)>2.15) return false;
-        if (Hit.ImpactPoint.Z<Ground.Z)
-        {
-            const FCoastalWater Patch=Island->WaterAt(Hit.ImpactPoint,Time(World));
-            if (Patch.Valid && Patch.SurfaceZ>Hit.ImpactPoint.Z-1.) return false;
-        }
+        Receipt->World=Island->WorldId;
+        Receipt->Standing=Origin;
+        Receipt->Floor=Floor->HitResult.GetComponent();
+        Receipt->FloorItem=Floor->HitResult.Item;
+        Receipt->Hits.Reset(Count+1);
     }
-    const FQuat Plane=FRotationMatrix::MakeFromZX(Normal,Ahead).ToQuat();
-    const FVector Centre=Ground+Plane.RotateVector(FVector(10.,0.,35.));
-    if (World->OverlapBlockingTestByChannel(Centre,Plane,ECC_Visibility,
-        FCollisionShape::MakeBox(FVector(62.,38.,31.)),Query)) return false;
-    if (OutNormal) *OutNormal=FVector_NetQuantizeNormal(Normal);
+    auto Contact=[&](int32 Index,const FVector& P,FHitResult& Hit)
+    {
+        const FVector A=P+Vertical*16., B=P-Vertical*16.;
+        FHitResult Seen;
+        if (!World->LineTraceSingleByChannel(Hit,A,B,ECC_Pawn,Query) || !Hit.IsValidBlockingHit() ||
+            !Move->IsWalkable(Hit) || !Slope(Hit.ImpactNormal.Z) || Hit.ImpactPoint.ContainsNaN() ||
+            Hit.ImpactNormal.ContainsNaN()) return false;
+        UPrimitiveComponent* Part=Hit.GetComponent();
+        if (!IsValid(Part) || !Part->IsRegistered() || Part->IsSimulatingPhysics(Hit.BoneName) ||
+            !Part->IsVisible() || Part->bHiddenInGame || Cast<UShapeComponent>(Part) ||
+            !IsValid(Part->GetOwner()) || Part->GetOwner()->IsHidden() || Cast<APawn>(Part->GetOwner()) ||
+            !Part->GetComponentVelocity().IsNearlyZero(.5) ||
+            !World->LineTraceSingleByChannel(Seen,A,B,ECC_Visibility,Query) || !Seen.IsValidBlockingHit() ||
+            Seen.GetComponent()!=Part || Seen.Item!=Hit.Item || Seen.ImpactPoint.ContainsNaN() ||
+            Seen.ImpactNormal.ContainsNaN() || FVector::DistSquared(Seen.ImpactPoint,Hit.ImpactPoint)>.25 ||
+            (Seen.ImpactNormal|Hit.ImpactNormal)<.998 ||
+            (Seen.FaceIndex!=INDEX_NONE && Hit.FaceIndex!=INDEX_NONE && Seen.FaceIndex!=Hit.FaceIndex)) return false;
+        FTransform At=Part->GetComponentTransform();
+        if (const auto* Instances=Cast<UInstancedStaticMeshComponent>(Part))
+            if (Hit.Item==INDEX_NONE || !Instances->GetInstanceTransform(Hit.Item,At,true)) return false;
+        if (Previous)
+        {
+            const auto& Old=Previous->Hits[Index];
+            if (Old.Component.Get()!=Part || Old.Item!=Hit.Item || !Old.Transform.Equals(At,.001) ||
+                FVector::DistSquared(Old.Point,Hit.ImpactPoint)>1. || (Old.Normal|Hit.ImpactNormal)<.999) return false;
+        }
+        const FCoastalWater Water=Island->WaterAt(Hit.ImpactPoint,Now);
+        if (!Dry(Water.Valid,Water.SurfaceZ,Hit.ImpactPoint.Z)) return false;
+        if (Receipt)
+        {
+            auto& Saved=Receipt->Hits.AddDefaulted_GetRef();
+            Saved.Component=Part;
+            Saved.Item=Hit.Item;
+            Saved.Transform=At;
+            Saved.Point=Hit.ImpactPoint;
+            Saved.Normal=Hit.ImpactNormal;
+        }
+        return true;
+    };
+    FHitResult Centre;
+    if (!Contact(0,Origin-Vertical*Half,Centre)) return false;
+    const FVector Ground=Centre.ImpactPoint, Normal=Centre.ImpactNormal.GetSafeNormal();
+    if (!Slope(Normal.Z) || (Floor->HitResult.ImpactNormal|Normal)<.94 ||
+        FMath::Abs((Floor->HitResult.ImpactPoint-Ground)|Normal)>4. ||
+        FMath::Abs(Origin.Z-Ground.Z-CapsuleHeight(Half,Radius,Normal.Z))>5.) return false;
+    // A capsule may touch a neighbouring triangle at a tile seam. Never
+    // transfer that tolerance to another physical instance in a rock field.
+    const auto* Base=Floor->HitResult.GetComponent();
+    if (!IsValid(Base) || ((Cast<UInstancedStaticMeshComponent>(Base) ||
+        Cast<UInstancedStaticMeshComponent>(Centre.GetComponent())) &&
+        (Base!=Centre.GetComponent() || Floor->HitResult.Item!=Centre.Item))) return false;
+    const FQuat Plane=FRotationMatrix::MakeFromZX(Normal,Heading).ToQuat();
+    const FVector Space=Ground+Plane.RotateVector(FVector(10.,0.,39.));
+    const auto Envelope=FCollisionShape::MakeBox(FVector(62.,38.,33.));
+    if (World->OverlapBlockingTestByChannel(Space,Plane,ECC_Visibility,Envelope,Query) ||
+        World->OverlapBlockingTestByChannel(Space,Plane,ECC_Pawn,Envelope,Query)) return false;
+    Bedding Bed;
+    for (int32 I=0;I<Count;++I)
+    {
+        const auto& Site=Sites[I];
+        const FVector P=Ground+Plane.RotateVector(FVector(Site.X,Site.Y,0.));
+        FHitResult Hit;
+        if (!Contact(I+1,P,Hit) || (Hit.ImpactNormal|Normal)<.94) return false;
+        if (Cast<UInstancedStaticMeshComponent>(Centre.GetComponent()) &&
+            (Centre.GetComponent()!=Hit.GetComponent() || Centre.Item!=Hit.Item)) return false;
+        Bed.Offset[I]=(Hit.ImpactPoint-Ground)|Normal;
+    }
+    if (!Bed.Fit()) return false;
+    Fit.FocusPoint=Ground+Normal*Bed.Offset[Hip];
+    Fit.SeatUp=FVector_NetQuantizeNormal(Normal);
+    Fit.SeatLift=FVector_NetQuantize10(FVector(Bed.Heel[0],Bed.Heel[1],Bed.Hand));
+    Fit.SeatPitch=FVector_NetQuantize10(FVector(Bed.Pitch[0],Bed.Pitch[1],0.));
+    Fit.AimYaw=float(Walker.GetActorRotation().Yaw);
     return true;
 }
 
@@ -282,11 +344,39 @@ bool UExplorerExpression::CanExpress() const
         ExplorerExpression::AtRest(Cast<ACharacter>(GetOwner()));
 }
 
+void UExplorerExpression::InvalidateSeatSupport(const UPrimitiveComponent* Part,int32 Item)
+{
+    HintTime=-1.;
+    if (!Part || !GetOwner() || !GetOwner()->HasAuthority() || Expression.Gesture!=EExplorerGesture::Sit)
+        return;
+    const bool Floor=Support.Floor.Get()==Part && (Item==INDEX_NONE || Support.FloorItem==Item);
+    const bool Contact=Support.Hits.ContainsByPredicate([&](const FExplorerSeatContact& Hit)
+    {
+        return Hit.Component.Get()==Part && (Item==INDEX_NONE || Hit.Item==Item);
+    });
+    if (Floor || Contact) ClearPair();
+}
+
 bool UExplorerExpression::HasSeatSupport() const
 {
-    FVector Ground;
     const auto* Walker=Cast<ACharacter>(GetOwner());
-    return Walker && ExplorerExpression::SeatSupport(*Walker,Ground);
+    if (!Walker || !Walker->GetCharacterMovement() || !GetWorld()) return false;
+    // The gesture wheel may paint many times per probe. Cache advice
+    // only. PerformGesture always repeats every check on authority.
+    const auto& Floor=Walker->GetCharacterMovement()->CurrentFloor;
+    if (!Floor.IsWalkableFloor()) return false;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const FTransform At=Walker->GetActorTransform();
+    if (Now>=HintTime && Now-HintTime<.10 && HintAt.Equals(At,.0001) &&
+        HintFloor.IsValid() && HintFloor.Get()==Floor.HitResult.GetComponent() &&
+        HintItem==Floor.HitResult.Item) return bHint;
+    HintTime=Now;
+    HintAt=At;
+    HintFloor=Floor.HitResult.GetComponent();
+    HintItem=Floor.HitResult.Item;
+    FExplorerGestureState Fit;
+    bHint=ExplorerExpression::SeatSupport(*Walker,Fit);
+    return bHint;
 }
 
 bool UExplorerExpression::HasSharedSightline(ACharacter* Companion,EExplorerInvitation Kind,FVector Focus) const
@@ -337,6 +427,7 @@ double UExplorerExpression::StandTime(double ServerNow) const
 void UExplorerExpression::Commit(const FExplorerGestureState& Next)
 {
     const FExplorerGestureState Previous=Expression;
+    if (Next.Gesture!=EExplorerGesture::Sit) Support.Hits.Reset();
     Expression = Next;
     // Stand starts idle immediately. Date this one transition on authority
     // so replication delay cannot restart the visual rise on each client.
@@ -377,9 +468,8 @@ bool UExplorerExpression::PerformGesture(APlayerController* Requester, EExplorer
         Next.AimYaw = Next.AimPitch = 0.f;
     if (Gesture == EExplorerGesture::Sit)
     {
-        if (!ExplorerExpression::SeatSupport(*CastChecked<ACharacter>(GetOwner()),Next.FocusPoint,&Next.SeatUp)) return false;
+        if (!ExplorerExpression::SeatSupport(*CastChecked<ACharacter>(GetOwner()),Next,&Support)) return false;
         Next.AimPitch=0.f;
-        Next.AimYaw=float(GetOwner()->GetActorRotation().Yaw);
         NextSeatProbe=Next.StartSeconds+ExplorerSeat::ProbeInterval;
     }
     Commit(Next);
@@ -480,16 +570,19 @@ bool UExplorerExpression::StillValid(bool bOnTick) const
         const auto* Seated=CastChecked<ACharacter>(GetOwner());
         const auto& Floor=Seated->GetCharacterMovement()->CurrentFloor;
         if (Expression.Invitation!=EExplorerInvitation::None || !Floor.IsWalkableFloor() ||
-            FVector::DistSquared2D(Seated->GetActorLocation(),Expression.FocusPoint)>2.*2. ||
-            (Floor.HitResult.ImpactNormal|Expression.SeatUp)<.9995 ||
-            FMath::Abs((Floor.HitResult.ImpactPoint-Expression.FocusPoint)|Expression.SeatUp)>2.15 ||
+            !Support.Floor.IsValid() || Support.Floor.Get()!=Floor.HitResult.GetComponent() ||
+            Support.FloorItem!=Floor.HitResult.Item ||
+            FVector::DistSquared(Seated->GetActorLocation(),Support.Standing)>2.*2. ||
+            (Floor.HitResult.ImpactNormal|Expression.SeatUp)<.94 ||
             FMath::Abs(FMath::FindDeltaAngleDegrees(Seated->GetActorRotation().Yaw,double(Expression.AimYaw)))>2.)
             return false;
         const double Now=ExplorerExpression::Time(GetWorld());
         if (Now<NextSeatProbe) return true;
         NextSeatProbe=Now+ExplorerSeat::ProbeInterval;
-        FVector Ground;
-        return ExplorerExpression::SeatSupport(*Seated,Ground);
+        FExplorerGestureState Check;
+        return ExplorerExpression::SeatSupport(*Seated,Check,nullptr,&Support) &&
+            Check.FocusPoint.Equals(Expression.FocusPoint,1.) && (Check.SeatUp|Expression.SeatUp)>.999 &&
+            Check.SeatLift.Equals(Expression.SeatLift,.8) && Check.SeatPitch.Equals(Expression.SeatPitch,2.);
     }
     if (Expression.Invitation == EExplorerInvitation::None) return true;
     const auto* Other = ExplorerExpression::On(Expression.Partner);
@@ -1216,7 +1309,7 @@ struct FPose
     }
 #endif
 
-    bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FVector& Normal,double Phase,double TimeInSeat)
+    bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FExplorerGestureState& Fit,double Phase,double TimeInSeat)
     {
         const int32 Pelvis=Find(TEXT("pelvis"));
         if (Pelvis<0) return false;
@@ -1230,12 +1323,24 @@ struct FPose
                 !Inverse.IsValidIndex(Ankle[S]) || !Inverse.IsValidIndex(Toe[S])) return false;
 
         const ExplorerSeat::Form Seat(Phase,TimeInSeat);
-        const FVector Up=Body.GetComponentTransform().InverseTransformVectorNoScale(Normal).GetSafeNormal();
-        const FQuat Surface=FRotationMatrix::MakeFromZX(Up,ActorToMesh.GetAxisX()).ToQuat();
+        const auto& MeshFrame=Body.GetComponentTransform();
+        const FVector Up=MeshFrame.InverseTransformVectorNoScale(Fit.SeatUp).GetSafeNormal();
+        const FVector Facing=MeshFrame.InverseTransformVectorNoScale(FRotator(0.,Fit.AimYaw,0.).Vector());
+        const FQuat Surface=FRotationMatrix::MakeFromZX(Up,Facing).ToQuat();
         const FVector Front=Surface.GetAxisX(),Right=Surface.GetAxisY();
         const FVector Origin=Body.GetComponentTransform().InverseTransformPosition(Floor);
         const FVector Target=Origin+Front*ExplorerSeat::Back+Up*ExplorerSeat::Hips;
         const FVector Shift=(Target-Bones[Pelvis].GetLocation())*Seat.Drop;
+        // Follow the slope at the hips, keeping the upper body closer
+        // to gravity. Undo the tilt on the starting heel while lowering.
+        const FVector Pivot=Bones[Pelvis].GetLocation();
+        const FQuat Tilt=FQuat::Slerp(FQuat::Identity,
+            FQuat::FindBetweenNormals(ActorToMesh.GetAxisZ(),Up),Seat.Drop);
+        if (!Tilt.IsIdentity())
+        {
+            Rotate(Pelvis,Tilt);
+            Rotate(Find(TEXT("spine_01")),FQuat::Slerp(FQuat::Identity,Tilt.Inverse(),.60));
+        }
         const FVector OriginalKnee[]={Bones[Knee[0]].GetLocation(),Bones[Knee[1]].GetLocation()};
         for (FBoneIndexType Index : Required.GetBoneIndicesArray())
             if (Index==Pelvis || Skeleton.BoneIsChildOf(Index,Pelvis))
@@ -1255,14 +1360,16 @@ struct FPose
             const FVector Across=Bind(A,FVector(-Side*14.2+1.,-3.04,-.04))-Heel;
             const FVector Sole=(Across^(Tread-Heel)).GetSafeNormal();
             const FQuat From=FRotationMatrix::MakeFromXZ(Tread-Heel,Sole).ToQuat();
-            const FQuat To=Surface*FRotator(S ? 22. : 2.,Side*(S ? 13. : 8.),0.).Quaternion();
+            const double TreadPitch=(S ? 22. : 2.)+Fit.SeatPitch[S];
+            const FQuat To=Surface*FRotator(TreadPitch,Side*(S ? 13. : 8.),0.).Quaternion();
             const FQuat TurnFoot=FQuat::Slerp(FQuat::Identity,To*From.Inverse(),Slide);
             const FQuat FinalFoot=(TurnFoot*Bones[A].GetRotation()).GetNormalized();
             // Roll the extended boot onto its heel. The small lift keeps the
             // back corner of the block heel clear as the toes come up.
             const FVector Plant=Origin+Front*(S ? ExplorerSeat::FrontFoot : ExplorerSeat::NearFoot)
-                +Right*(S ? 21. : -19.)+Up*(S ? 1.43 : .20);
-            const FVector GoalHeel=FMath::Lerp(Heel-Shift,Plant,Slide);
+                +Right*(S ? 21. : -19.)+Up*((S ? 1.43 : .20)+Fit.SeatLift[S]);
+            const FVector StartHeel=Pivot+Tilt.UnrotateVector(Heel-Shift-Pivot);
+            const FVector GoalHeel=FMath::Lerp(StartHeel,Plant,Slide);
             const FVector Goal=GoalHeel+TurnFoot.RotateVector(Bones[A].GetLocation()-Heel);
             const FVector Ray=(Goal-Bones[Thigh[S]].GetLocation()).GetSafeNormal();
             const FVector Forward=Front+Right*(Side*.28);
@@ -1291,7 +1398,7 @@ struct FPose
             const FVector Out=S ? Right : -Right;
             const FVector Joint=Bones[Shoulder[S]].GetLocation();
             const FVector Balance=Joint+Front*32.+Out*11.-Up*31.;
-            const FVector Place=S ? Origin-Front*16.+Right*28.+Up*3.8 :
+            const FVector Place=S ? Origin+Front*ExplorerSeat::Back+Right*28.+Up*(3.8+Fit.SeatLift.Z) :
                 Bones[Knee[0]].GetLocation()+Front*9.+Right*3.+Up*11.;
             const FVector Hold=FMath::Lerp(Balance,Place,Seat.Brace);
             const FVector Rest=Bones[Wrist[S]].GetLocation();
@@ -1301,12 +1408,12 @@ struct FPose
             const FVector Old=Bones[Elbow[S]].GetLocation()-Joint;
             const FVector Bend=(Old-Ray*(Old|Ray)).GetSafeNormal();
             ReachFor(Shoulder[S],Elbow[S],Wrist[S],End,FMath::Lerp(Bend,Pole,Seat.Arm));
-            FPose Hand{Bones,Skeleton,Required,ActorToMesh,Seat.Brace};
+            FPose Hand{Bones,Skeleton,Required,Surface,Seat.Brace};
             if (S && Seat.Brace>0.)
             {
                 // Open the supporting hand toward the ground. Account for
                 // any gap the elbow cannot reach without stretching.
-                const double Height=(Bones[Wrist[S]].GetLocation()-Origin)|Up;
+                const double Height=((Bones[Wrist[S]].GetLocation()-Origin)|Up)-Fit.SeatLift.Z;
                 const double Dip=FMath::Clamp((Height-1.8)/15.,.06,.42);
                 Hand.Palm(FVector(.82,.57,-Dip),FVector(-.57,.82,0.),false);
                 Hand.Aim(TEXT("thumb_01_r"),TEXT("thumb_02_r"),FVector(.96,-.22,-.16));
@@ -1501,18 +1608,38 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         const double Stop=Quiet ? ExplorerSeat::Stop : .28;
         const double Phase=Rising ? FMath::Min(LastPhase,Unwind) :
             Leaving ? FMath::Min(LastPhase,LastSit*FMath::Clamp(1.-(Now-LastSample)/Stop,0.,1.)) : LastSit;
-        if (LastPose.Gesture==Gesture::Sit && Phase>.001 && Move && Move->IsMovingOnGround() &&
+        const auto* Capsule=Walker->GetCapsuleComponent();
+        const double Lift=Capsule ? ExplorerSeat::CapsuleHeight(Capsule->GetScaledCapsuleHalfHeight(),
+            Capsule->GetScaledCapsuleRadius(),LastPose.SeatUp.Z) : 0.;
+        if (LastPose.Gesture==Gesture::Sit && Phase>.001 && Move && Move->IsMovingOnGround() && Capsule &&
             !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched &&
             Body->GetAnimInstance() && !Body->GetAnimInstance()->IsAnyMontagePlaying() &&
             FVector::DistSquared2D(Walker->GetActorLocation(),Floor)<(Leaving ? 130.*130. : 4.*4.) &&
-            FMath::Abs(Walker->GetActorLocation().Z-Floor.Z-92.)<8.)
+            FMath::Abs(Walker->GetActorLocation().Z-Floor.Z-Lift)<(Leaving ? 48. : 8.))
         {
             CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSeat);
             FPose Pose{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
             // While walking out the visual recovery follows the moving
             // capsule. The player never has to wait to move.
-            const FVector Base=Leaving ? FVector(Walker->GetActorLocation().X,Walker->GetActorLocation().Y,Floor.Z) : Floor;
-            if (Pose.Sit(*Body,Base,LastPose.SeatUp,Phase,Now-LastPose.StartSeconds))
+            FVector Base=Floor;
+            if (Leaving)
+            {
+                const FVector Walk=Walker->GetActorLocation()-Floor;
+                const FVector Horizontal(Walk.X,Walk.Y,0.);
+                const double Rise=-(Horizontal|LastPose.SeatUp)/FMath::Max(.86,LastPose.SeatUp.Z);
+                Base+=Horizontal+FVector::UpVector*Rise;
+                // The old patch is valid only while the walk is still
+                // crossing that plane. A step must release to locomotion.
+                if (Horizontal.SizeSquared()>4.*4.)
+                {
+                    const auto& NowFloor=Move->CurrentFloor;
+                    if (!NowFloor.IsWalkableFloor() ||
+                        (NowFloor.HitResult.ImpactNormal|LastPose.SeatUp)<.94 ||
+                        FMath::Abs((NowFloor.HitResult.ImpactPoint-Base)|LastPose.SeatUp)>4.)
+                        return;
+                }
+            }
+            if (Pose.Sit(*Body,Base,LastPose,Phase,Now-LastPose.StartSeconds))
             {
                 PreviousSeatPhase=Phase;
                 GroundTicket=LastPose.Ticket;
@@ -1520,7 +1647,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 // The cloth solver uses a horizontal limit. Include the
                 // uphill rise behind the seated hips for the trailing hem.
                 const FVector Behind=Walker->GetActorForwardVector()*47.;
-                SeatFloorZ=Floor.Z+FMath::Max(0.,(Behind|LastPose.SeatUp)/FMath::Max(.997,LastPose.SeatUp.Z));
+                SeatFloorZ=Base.Z+FMath::Max(0.,(Behind|LastPose.SeatUp)/FMath::Max(.86,LastPose.SeatUp.Z));
             }
         }
         return;

@@ -18,7 +18,9 @@ reel = "-SeatReel" in args
 deadline = time.monotonic()+150.
 done = False
 first = None
-places = (("slope",3270,18000,16036,0),("ledge",2000,18746,16000,90),
+places = (("downhill",3270,18000,16036,0),("uphill",3270,18000,16036,180),
+          ("across",3270,18000,16036,90),("raised",2980,18000,16072,0),
+          ("ledge",2000,18746,16000,90),
           ("wall",3827,18000,16000,0),("step",2545,18000,16000,0),
           ("flat",2000,18000,16000,0))
 stage = -1
@@ -87,7 +89,7 @@ def tick(dt):
         pos = pawn.get_actor_location()
         if i==0:
             assert expr.can_express() and abs(math.remainder(pawn.get_actor_rotation().yaw-places[stage][4],360.))<.1
-            if stage<4:
+            if places[stage][0] in ("ledge","wall","step"):
                 assert not expr.perform_gesture(pc,G.SIT),places[stage]
                 assert expr.expression.gesture==G.IDLE
                 u.log("EMBODY_SEAT rejected "+places[stage][0])
@@ -111,6 +113,48 @@ def tick(dt):
             ref = lengths
             assert min(ref)>15.,ref
         assert max(abs(a-b) for a,b in zip(lengths,ref))<.15,(i,ref,lengths)
+        if places[stage][0]!="flat":
+            name,x,y,z,yaw = places[stage]
+            walk = name in ("downhill","uphill")
+            if i<=56 or not walk:
+                assert (pos-origin).length()<.5
+                assert abs(math.remainder(pawn.get_actor_rotation().yaw-yaw,360.))<.1
+            if i==0:
+                assert hands.request_sit() and expr.expression.gesture==G.SIT
+                current = expr.expression.ticket.copy()
+            if 45<=i<=56:
+                ground = expr.expression.focus_point
+                up = expr.seated_normal()
+                nx = .24 if name!="raised" else 0.
+                assert abs(up.x-nx/math.hypot(1.,nx))<.003 and abs(up.y)<.003 and up.z>.96,up
+                assert abs(ground.z-z)<.5 and drop>.999,(name,ground,drop)
+                def height(point):
+                    d = point-ground
+                    return d.x*up.x+d.y*up.y+d.z*up.z
+                assert abs(height(pelvis)-14.5)<.25,(name,height(pelvis))
+                feet = [height(bone("foot_"+side)) for side in ("l","r")]
+                wrist = height(bone("hand_r"))
+                assert all(1.<h<22. for h in feet) and 0.<wrist<14.,(name,feet,wrist)
+                if i==52:
+                    u.log(f"EMBODY_SUPPORT {name} normal={up} hips={height(pelvis)} feet={feet} brace={wrist}")
+                    cmd(f"ExplorerSoleSurvey {600+stage} 52")
+                    if not reel:
+                        cmd("Shot")
+            if i==56:
+                if walk:
+                    pc.set_control_rotation(u.Rotator(yaw=yaw,pitch=-12.))
+                    cmd("Input.+key W")
+                else:
+                    assert hands.request_stand(current) and not hands.request_stand(current)
+            if walk and i==60:
+                cmd("Input.-key W")
+                along = (pos.x-origin.x)*(1. if name=="downhill" else -1.)
+                assert along>3. and expr.expression.gesture==G.IDLE and 0.<drop<1.,(name,along,drop)
+                u.log(f"EMBODY_WALKOUT {name} forward={along:.3f} phase={drop:.4f}")
+            if i==75:
+                assert expr.expression.gesture==G.IDLE and drop==0. and not hands.request_stand(current)
+                place(pawn)
+            return
         if i<=452:
             assert (pos-origin).length()<.5 and abs(pawn.get_actor_rotation().yaw)<.1,(pos,origin)
         if i<312:
@@ -179,7 +223,7 @@ def tick(dt):
             assert expr.expression.gesture==G.IDLE
             if reel:
                 u.log("EMBODY_FILM PASS seat 312 frames")
-            finish("PASS seat slope ledge wall step timed rise first person stand movement preview")
+            finish("ROUTE seat downhill uphill across raised ledge wall step timed rise first person stand movement preview")
             return
         if (i<312 if reel else i in stills):
             cmd("Shot")

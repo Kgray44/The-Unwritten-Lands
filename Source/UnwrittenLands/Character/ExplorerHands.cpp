@@ -74,7 +74,7 @@ FText UExplorerHands::GestureIssue(EExplorerGesture Gesture) const
     {
     case EExplorerGesture::Sit:
         if (!State->HasSeatSupport())
-            return LOCTEXT("Seat","Find a flat, dry spot with room to sit.");
+            return LOCTEXT("Seat","Find dry ground with room for your hips and boots.");
         break;
     case EExplorerGesture::Wave:
     case EExplorerGesture::Point:
