@@ -831,6 +831,7 @@ private:
     void ReleaseEnvironmentAudio();
     float RunnelLevel=0.f, RiffleLevel=0.f;
     float WoodTone=0.f, GrassTone=0.f, PoolTone=0.f, BreakerLevel=0.f;
+    float BroadleafTone=0.f, UplandTone=0.f, SoftTread=0.f, DryLeafTread=0.f;
     double NextCreekReport=0.;
     void MixCreek(AIsland* Island, const FVector& Ear, double Time, float Dt);
     float RainLevel=0.f;

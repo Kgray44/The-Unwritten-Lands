@@ -2,6 +2,8 @@
 #include "CoastField.h"
 #include "CoastGust.h"
 #include "CoastTread.h"
+#include "Verdant/Biosphere/Woodland.h"
+#include "Verdant/WoodlandSound.h"
 #include "Habitat.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -46,6 +48,7 @@ void AHorizonController::ReleaseEnvironmentAudio()
     }
     Stride=WindLevel=SurfLevel=RainLevel=RunnelLevel=RiffleLevel=0.f;
     WoodTone=GrassTone=PoolTone=BreakerLevel=0.f;
+    BroadleafTone=UplandTone=SoftTread=DryLeafTread=0.f;
     LastTreadTime=LastPlantTime=-1.;
 }
 
@@ -201,7 +204,12 @@ void AHorizonController::PlayPlant(AIsland& Island,const Coast::FootSurface& Sit
     const double WaterGain=Wet ? Mix.Water : 0.;
     if (BodyGain<.025 && WaterGain<.025) return;
     if (BodyGain>=.025)
-        UGameplayStatics::PlaySound2D(this,Dry,Island.Ambience*float(BodyGain),float(Mix.BodyPitch),0.f,nullptr,this,false);
+    {
+        const float Gain=1.f-.26f*SoftTread+.09f*DryLeafTread;
+        const float Pitch=1.f-.12f*SoftTread+.15f*DryLeafTread;
+        UGameplayStatics::PlaySound2D(this,Dry,Island.Ambience*float(BodyGain)*Gain,
+            float(Mix.BodyPitch)*Pitch,0.f,nullptr,this,false);
+    }
     if (WaterGain>=.025)
         UGameplayStatics::PlaySound2D(this,Wet,Island.Ambience*float(WaterGain),float(Mix.WaterPitch),0.f,nullptr,this,false);
     LastTreadTime=Time;
@@ -266,8 +274,30 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     }
     const auto Surface=Island->WaterAt(P,Clock);
     const float Fade=1.f-FMath::Exp(-Dt/.38f);
-    WoodTone+=Fade*(float(Cover.Woods)*FMath::Min(1.f,Island->TreeCover/.64f)-WoodTone);
-    GrassTone+=Fade*(float(Cover.Meadow)*FMath::Min(1.f,Island->GrassCover)-GrassTone);
+    Verdant::Sound::Mix Local{float(Cover.Woods)*FMath::Min(1.f,Island->TreeCover/.64f),
+        float(Cover.Meadow)*FMath::Min(1.f,Island->GrassCover),0.f,0.f,0.f,0.f};
+    if (Island->Recipe.ForestVersion>=2 && Island->IsWildwood())
+    {
+        const auto* Trees=Island->ReadyCanopy();
+        const auto* Valley=Island->ReadyValley();
+        if (Trees && Valley)
+        {
+            const auto Site=Valley->At(XY.X,XY.Y);
+            const auto Mat=Trees->At(*Valley,XY.X,XY.Y);
+            if (Site && Mat && Site->ElevationM>0.)
+            {
+                Local=Verdant::Sound::Listen({Mat->Shade,Mat->Needles,Mat->Leaves,Mat->Moss,
+                    FMath::Max(.55*Site->Moisture,double(Island->RainAt(P,Clock))),
+                    Site->Exposure,Site->ElevationM,Local.Grass});
+            }
+        }
+    }
+    WoodTone+=Fade*(Local.Wood-WoodTone);
+    GrassTone+=Fade*(Local.Grass-GrassTone);
+    BroadleafTone+=Fade*(Local.Broadleaf-BroadleafTone);
+    UplandTone+=Fade*(Local.Upland-UplandTone);
+    SoftTread+=Fade*(Local.Cushion-SoftTread);
+    DryLeafTread+=Fade*(Local.Crackle-DryLeafTread);
     PoolTone+=Fade*((Surface.Valid ? 1.f : 0.f)-PoolTone);
     const float Shelter=Exposure*(1.f-.24f*WoodTone);
     WindLevel=FMath::Lerp(WindLevel,Shelter*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
@@ -301,8 +331,12 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
             Voice->SetPitchMultiplier(Pitch);
         }
     };
-    Tone(WindLoop,7800.f-4550.f*WoodTone+3200.f*GrassTone,.99f-.15f*WoodTone+.095f*GrassTone);
-    Tone(SurfLoop,2600.f+Beach*(5300.f+4450.f*BreakerLevel),1.f);
+    // Broad leaves have a brighter rustle than needles. Wind is more exposed
+    // on high rock. Retain nearby surf and both directional creek voices.
+    Tone(WindLoop,7800.f-4550.f*WoodTone+3200.f*GrassTone+2400.f*BroadleafTone+950.f*UplandTone,
+        .99f-.15f*WoodTone+.095f*GrassTone+.105f*BroadleafTone+.07f*UplandTone);
+    Tone(SurfLoop,2600.f+Beach*(5300.f+4450.f*BreakerLevel)-780.f*(1.f-Beach)*WoodTone*
+        float(Island->Recipe.ForestVersion>=2),1.f);
     if (Island->Showers)
     {
         // Follow the local shower cell, including at a fixed coast camera.
@@ -323,6 +357,9 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         if (Clock>=NextRainReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
         {
             NextRainReport=Clock+.5;
+            if (Island->Recipe.ForestVersion>=2)
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOUND wood=%.3f grass=%.3f broadleaf=%.3f exposed=%.3f cushion=%.3f crackle=%.3f"),
+                    WoodTone,GrassTone,BroadleafTone,UplandTone,SoftTread,DryLeafTread);
             UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_AUDIO rain=%.3f gain=%.3f playing=%d view=%d"),
                 Rain,Island->Ambience*RainLevel,RainLoop.IsValid() && RainLoop->IsPlaying(),AtView);
         }
