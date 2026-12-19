@@ -38,11 +38,31 @@ class SurfaceTests(unittest.TestCase):
         self.assertLess(code.index("float2 vbDX"),code.index("if (vbZone"))
         self.assertIn("strength*veRegion*veNear*max(max(gravel,vbShore)",code)
         self.assertIn("max(max(soak*gravel,damp),absorption)",code)
-        self.assertIn("lerp(vcRock,veOutcrop*vcDryLand,veRegion)",code)
+        self.assertIn("lerp(vcRock,max(veOutcrop*vcDryLand,veBluff),veRegion)",code)
         self.assertIn("float4(RockUV,SoilUV)",code)
         self.assertEqual(code.count("GroundWetness"),base.count("GroundWetness"))
-        self.assertEqual(code.count("BankUV"),base.count("BankUV"))
+        self.assertEqual(code.count("max(BankUV.x,BankUV.y)"),2)
         self.assertNotIn("ShingleRelief",code)
+
+    def test_valley_bluff(self):
+        # Every course terminates smoothly before either cell boundary.
+        # Even a grazing ray must not reveal the course index transition.
+        centre = .22+.56*np.arange(65536)/65535.
+        for edge in (0.,1.):
+            u = np.clip((edge-centre)/.205,-1.,1.)
+            self.assertFalse(np.any(1.-u*u))
+        self.assertNotRegex(Watershed.WALL,r"ddx\(|ddy\(|Sample")
+        self.assertIn("float3(.09,-.118,1.)",Watershed.WALL)
+        self.assertIn("float3(1.,.32,-.17)",Watershed.WALL)
+        ss = Bake.smooth
+        # Exclusive shoreline correction at neutral runup. Check both
+        # protected water masks, the steep face and gently sloping apron.
+        def toe(height, slope=.55, bank=0., sand=0.):
+            return (ss(.17,.38,slope)*ss(1.18,2.38,height)*
+                    (1.-ss(0.,.0025,bank))*(1.-ss(0.,.08,sand)))
+        self.assertEqual(toe(3.),1.)
+        for value in (toe(1.18),toe(3.,.15),toe(3.,bank=.0025),toe(3.,sand=.08)):
+            self.assertEqual(value,0.)
 
     def test_watershed_range(self):
         # At an upland point, exhaust the material transitions, including
