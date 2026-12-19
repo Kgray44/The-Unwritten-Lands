@@ -82,10 +82,10 @@ private:
         const double u=(x+Half)/Step,v=(y+Half)/Step;
         const int i=std::min(int(u),Width-2),j=std::min(int(v),Width-2);
         const double s=u-i,t=v-j;
-        const bool far=s+t>1.;
+        const bool oppositeCorner=s+t>1.;
         const int k=Index(i,j);
-        return {Nodes[k+(far?Width+1:0)],Nodes[k+1],Nodes[k+Width],
-                std::abs(1.-s-t),std::min(s,1.-t),std::min(t,1.-s),far};
+        return {Nodes[k+(oppositeCorner?Width+1:0)],Nodes[k+1],Nodes[k+Width],
+                std::abs(1.-s-t),std::min(s,1.-t),std::min(t,1.-s),oppositeCorner};
     }
 
 public:
@@ -93,7 +93,7 @@ public:
     std::optional<MaterialSample> MaterialAt(double x,double y) const
     {
         if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
-        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
+        const auto [a,b,c,wa,wb,wc,oppositeCorner]=Locate(x,y);
         const auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
         return MaterialSample{blend(&Node::Hardness),blend(&Node::Bedrock),
             blend(&Node::Moisture),blend(&Node::TalusM),blend(&Node::SedimentM)};
@@ -109,10 +109,10 @@ public:
         if (TrialFloor) return {};
 #endif
         if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
-        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
+        const auto [a,b,c,wa,wb,wc,oppositeCorner]=Locate(x,y);
         const auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
-        const double east=.01*(far?a.Cm-c.Cm:b.Cm-a.Cm)/Step;
-        const double north=.01*(far?a.Cm-b.Cm:c.Cm-a.Cm)/Step;
+        const double east=.01*(oppositeCorner?a.Cm-c.Cm:b.Cm-a.Cm)/Step;
+        const double north=.01*(oppositeCorner?a.Cm-b.Cm:c.Cm-a.Cm)/Step;
         return PaintSample{{blend(&Node::Hardness),blend(&Node::Bedrock),blend(&Node::Moisture),
             blend(&Node::TalusM),blend(&Node::SedimentM)},.01*blend(&Node::Cm),std::atan(std::hypot(east,north))};
     }
@@ -122,13 +122,13 @@ public:
     std::optional<Site> At(double x,double y) const
     {
         if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
-        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
+        const auto [a,b,c,wa,wb,wc,oppositeCorner]=Locate(x,y);
         const auto& dominant=wa>=wb && wa>=wc?a:wb>=wc?b:c;
         auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
         Site p;
         p.ElevationM=.01*blend(&Node::Cm);
-        const double east=.01*(far?a.Cm-c.Cm:b.Cm-a.Cm)/Step;
-        const double north=.01*(far?a.Cm-b.Cm:c.Cm-a.Cm)/Step;
+        const double east=.01*(oppositeCorner?a.Cm-c.Cm:b.Cm-a.Cm)/Step;
+        const double north=.01*(oppositeCorner?a.Cm-b.Cm:c.Cm-a.Cm)/Step;
         const double grade=std::hypot(east,north);
         p.NormalZ=1./std::sqrt(1.+grade*grade);
         p.NormalX=-east*p.NormalZ; p.NormalY=-north*p.NormalZ;

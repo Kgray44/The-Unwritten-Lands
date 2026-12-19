@@ -616,8 +616,14 @@ static bool PaintForest(const Terra::Valley::World& World,const TArray<FVector>&
             A.Num()==N && B.Num()==N && D.Num()==N &&
             !FMemory::Memcmp(R,A.GetData(),Bytes) && !FMemory::Memcmp(S,B.GetData(),Bytes) &&
             !FMemory::Memcmp(C,D.GetData(),Bytes);
-        if (Complete) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS identical=%d channels=3"),N);
-        else UE_LOG(LogTemp,Error,TEXT("WILDWOOD_FIELDS mismatch"));
+        if (Complete)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS identical=%d channels=3"),N);
+        }
+        else
+        {
+            UE_LOG(LogTemp,Error,TEXT("WILDWOOD_FIELDS mismatch"));
+        }
     }
 #endif
     if (!Complete)

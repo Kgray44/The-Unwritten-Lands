@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Windows 124 · 19 December 2026
+
+**PASS** for Windows Development `6cd8a765878326916c13e9b627bc795df259b8a2`. Published and verified receipts agree. All nine solo routes passed the package worker. Independent WoodlandPublication replay passed Wildwood, High Corrie and Wildwood Ridge. The Ridge walk saved at 47.718 m after the picker entry, with the original 1,446-tree identity, 6,464 additional low plants, 312 shrubs, one deer family and five squirrels. Changing destinations saves a new arrival. Save on dry ground before leaving.
+
+| 1280×720 packaged runs | Walking p95, ms | GPU p95, ms | Peak entry frame, ms |
+|---|---:|---:|---:|
+| Wildwood 123 → 124 | 11.44 → 15.59 | 9.52 → 9.11 | 425.9 → 414.7 |
+| High Corrie 123 → 124 | 11.37 → 14.30 | 10.38 → 11.26 | 437.7 → 433.0 |
+| Wildwood Ridge 124 | 11.04 | 8.86 | 363.9 |
+
+ForestWalk matched all 278 approach positions on each returning destination and used 168 movement frames outside capture windows. Peak entry includes travel through frame 819. Single runs show worse tail latency on both existing walks. No isolated cause or sustained frame-rate verdict. The Ridge menu image has a green profiling counter over Glacier Shelf during capture. That overlay belongs to the test.
+
 ## Ridge journey · 19 December 2026
 
 **PASS in standalone editor** on `6cd8a765`. In 118-RidgeWalkMenuA the ninth entry in Explore Verdant Valleys reached Wildwood Ridge, walked in both views and saved. N travelled to another world. B restored the original world ID, ground `cdc194a5` and location (47.71753, 3.46336) m. Both visits populated 1,446 trees with 1,366 physical trunks. Earlier private 118-WildwoodWalkRidgeA and LoadRidgeA confirmed cold load. RollbackA rejected a failed landing and an inconsistent saved identity. Existing Wildwood still uses `845b1ddb`. New entries require the matching terrain signature at generation, restoration and rollback.
