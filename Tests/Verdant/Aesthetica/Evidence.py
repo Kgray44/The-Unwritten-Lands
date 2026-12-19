@@ -7,7 +7,7 @@ import re
 from PIL import Image
 
 
-def pairs(root):
+def pairs(root,swale=False):
     def logs(name):
         return (root/"Evidence"/(name+".log")).read_text(errors="replace")
 
@@ -24,6 +24,48 @@ def pairs(root):
             raise ValueError("Mismatched route "+str(left))
 
     rows=[]
+    if swale:
+        jobs = {k:"118-WildwoodWalkRoam"+k for k in "EFG"}
+        shots = {k:logs(name) for k,name in jobs.items()}
+        for k,text in shots.items():
+            kind = "Drift" if k=="E" else "Swale"
+            if ("VERDANT_SURFACES rock=MI_Gneiss soil=MI_"+kind not in text or
+                "WILDWOOD_LITTER building=1 digest=845b1ddb snapshot=f369b846551a948a" not in text or
+                "WILDWOOD_FOREST digest=845b1ddb trees=1608 bodies=1541 outside=1566 groups=13 ids=6911f098e9386a2b" not in text):
+                raise ValueError("Unexpected material or canopy "+k)
+            flags, = re.findall(r"Command Line: (.*)",text)
+            for switch,expected in (("Drift",True),("Swale",k!="E"),("WhortleFull",k=="G"),
+                                    ("SpruceFlush",k=="G")):
+                if ("-Wildwood"+switch in flags.split())!=expected:
+                    raise ValueError("Unexpected "+switch+" state "+k)
+        for name,first,versions,note in (
+            ("Divide",35,"EF","Inspect the lower meadow and the slope right of the creek. "
+             "The two broad bands left of the central trees remain."),
+            ("Pool",29,"EF","The soft gravel edge on the right persists. The bright reflection is still visible."),
+            ("Grove",19,"EF","Golden thatch persists beneath the trees. These views predate the Mulch trial."),
+            ("Margin",21,"EF","Compare the pale ground in the sun and the darker grass between tree shadows."),
+            ("Grove",19,"FG","Both use Swale. The fuller low shrub and the spruce changes are separate vegetation work."),
+            ("Divide",35,"FG","Both use Swale. Compare the hills under the updated vegetation.")):
+            poses=[]
+            for k in versions:
+                text = shots[k]
+                match, = re.finditer("REGION_SITE name="+name+r" (digest=845b1ddb .*)",text)
+                block = text[match.end():].split("REGION_SITE ",1)[0]
+                eye, = re.findall(r"REGION_EYE (digest=845b1ddb detached=1 .*)",block)
+                if (text.index("WILDWOOD_LITTER bound=1")>=match.start() or
+                    [int(v) for v in re.findall(r'Tracing Screenshot "ScreenShot(\d+)"',block)][:2]!=[first,first+1]):
+                    raise ValueError("Unregistered holds "+name)
+                poses.append((match.group(1),eye))
+            same(*poses)
+            frames=[[*[images("BookRoute-"+jobs[k],f"ScreenShot{n:05d}.png") for k in versions],f"Hold {n}"]
+                    for n in (first,first+1)]
+            terrain=versions=="EF"
+            rows.append(dict(label=name+(" · Ground" if terrain else " · Vegetation"),
+                             frames=frames,walk=False,note=note+" Two stationary captures.",
+                             tags=["Drift","Swale"] if terrain else ["Swale","Swale with Flush and WhortleFull"],
+                             source=" / ".join(jobs[k] for k in versions)+
+                                    ("  ·  6993e286 / 0585fa59" if terrain else "  ·  0585fa59")))
+        return rows
     sources=("106-ValleyBaseA","106-ValleyFloorA")
     shots=[logs(s) for s in sources]
     if "VA_BOUND F1" not in shots[1]:
@@ -146,10 +188,11 @@ route.onchange=select;select();
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path,help="Parent of Evidence and Tests")
+    parser.add_argument("--swale",action="store_true",help="Drumlins Roam E/F/G holds only")
     args=parser.parse_args()
-    stations=pairs(args.root)
+    stations=pairs(args.root,args.swale)
     document=PAGE.replace("STATIONS",json.dumps(stations,ensure_ascii=True).replace("<","\\u003c"))
-    target=Path(__file__).resolve().parent/"Generated/Review/Wildwood.html"
+    target=Path(__file__).resolve().parent/"Generated/Review"/("Swale.html" if args.swale else "Wildwood.html")
     target.parent.mkdir(parents=True,exist_ok=True)
     if target.exists() and target.read_text(encoding="utf-8")==document:
         print("Verified",target)

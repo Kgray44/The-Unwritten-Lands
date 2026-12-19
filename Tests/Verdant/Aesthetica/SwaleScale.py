@@ -1,4 +1,4 @@
-"""Compare photographed Litter and Drift holds, forecast the corrected slope.
+"""Compare registered Litter, Drift and Swale holds or forecast the slope.
 
 Use --evidence with the Tests root. Derive only from captured RGB and the
 registered ground, never from a generated gameplay image. The Swale probes
@@ -107,12 +107,53 @@ def frame(root,run,kind,box,phase,source,tilt):
     check="REGION_SITE name=Divide digest=845b1ddb xyz=16400.00,-9700.00,11800.00 target=4200.00,0.00,1300.00"
     assert log.index("WILDWOOD_LITTER bound=1")<log.index(check)
     path=root/("BookRoute-"+name)/"Saved/Screenshots/WindowsEditor"
+    measured=[]
     for i in (35,36):
         img=signal(path/("ScreenShot%05d.png"%i),box)
         c=residual(img,4).clip(-8,8)
         correlation=[cc(c,residual(a.reshape(img.shape),4)) for a in (source,*tilt.T)]
+        measured.append([img.mean(),np.median(abs(c)),lock(c,phase).max(),*correlation])
         print(run,i,"mean Y, median abs high-pass, strongest harmonic, corr pigment/dx/dy",
-              np.round([img.mean(),np.median(abs(c)),lock(c,phase).max(),*correlation],4))
+              np.round(measured[-1],4))
+    return np.asarray(measured)
+
+
+def holds(root):
+    """Reproduce the fixed-window photo evidence. No timing inference."""
+    import BankScale as bank
+    from Evidence import pairs
+    from UnderstoryScale import load
+    pairs(root.parent,swale=True)
+    grid = load("Drumlins204/Survey.bin",DIGEST,(257,257,12),"<f4").astype(float)
+    fitted = load("Rill204/BankA.bin",bank.DIGEST,(209,465,4),"<f4").astype(float)
+    levels,stock = material(),pyramid()
+    results = []
+    for box in BOXES:
+        print("Divide",box)
+        p,xy,sz,dx,dy = pose(box,grid)
+        phase = np.exp(lattice(xy,1)*2j*np.pi)
+        a,d = sample(stock,xy,dx,dy)
+        v,s = profile(levels,xy,dx,dy)
+        results.append([frame(root,"D","Litter",box,phase,ground(p,sz)[1][1],influence(xy,sz)),
+                        frame(root,"E","Drift",box,phase,a[:,1],d),
+                        frame(root,"F","Swale",box,phase,v,s),
+                        frame(root,"G","Swale",box,phase,v,s)])
+    rows = np.asarray(results).transpose(1,0,2,3).reshape(4,-1,6)
+    for tag,run in zip("DEFG",rows):
+        ratio = run[:,1]/rows[0,:,1]
+        print(tag,"relief relative to D, max mean Y delta from E, harmonic range",
+              np.round([ratio.min(),ratio.max(),abs(run[:,0]-rows[1,:,0]).max(),
+                        run[:,2].min(),run[:,2].max()],5))
+    old,x,y = bank.crossing((680,115,1220,677),bank.POOL,"Pool",fitted)
+    for tag in "DEFG":
+        job = "118-WildwoodWalkRoam"+tag
+        expected = "REGION_SITE name=Pool digest=845b1ddb xyz=-2072.36,-4048.44,1492.00 target=-1853.15,-4140.34,1336.00"
+        log = (root.parent/"Evidence"/(job+".log")).read_text(errors="replace")
+        assert log.index("WILDWOOD_LITTER bound=1")<log.index(expected)
+        path = root/("BookRoute-"+job)/"Saved/Screenshots/WindowsEditor"
+        print(tag,"Pool")
+        for shot in (29,30):
+            bank.register(old,x,y,path/f"ScreenShot{shot:05d}.png")
 
 
 def main(root):
@@ -148,5 +189,11 @@ def main(root):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence",type=Path)
-    main(parser.parse_args().evidence)
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--evidence",type=Path)
+    mode.add_argument("--holds",type=Path,help="Tests directory with RoamD through G")
+    args=parser.parse_args()
+    if args.holds:
+        holds(args.holds)
+    else:
+        main(args.evidence)
