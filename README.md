@@ -4,9 +4,9 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Windows 124 verified** at `6cd8a765`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **Wildwood Ridge** at the bottom of the list. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
+**Windows 125 verified** at `67576d34`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **Wildwood Ridge** at the bottom of the list. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
 
-The [woodland comparison notes](docs/STATUS.md) cover the next editor pass on forest floors, wildlife and shallow water. The new woodland soil is in the Windows 125 request. The experimental stream surface and new grass are separate.
+The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife and shallow water. In all three woodland destinations, look down beneath the trees for twigs, moss and broken litter. The experimental stream surface and new grass are separate.
 
 **Wildwood Ridge** takes you through mixed woodland towards the coast, with glacial spurs rising on the right. Look for deer among the trunks. **Wildwood** has a dense mixed forest above the shore. **High Corrie** opens into a glacial valley with a separate forest, an exposed high wall and a gravel stream. Look for three distinct young spruce crowns against the sky, fuller low blueberry bushes and a softer transition from stream gravel to grass. Cones, bark, moss and seedlings gather beneath the trees. Deer and squirrels respond to the player. Travel can still pause while collision and planting finish. The finer rock relief and experimental water remain separate from ordinary play. See the [delivery log](docs/STATUS.md) for performance and test limits.
 

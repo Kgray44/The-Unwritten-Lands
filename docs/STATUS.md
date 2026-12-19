@@ -2,7 +2,15 @@
 
 ## Woodland soil and wildlife · 19 December 2026
 
-**Editor PASS** on `67576d340315119ba8fbce76c451bbd6319c4188`. The Windows 125 worker received that revision. The verified Windows release at handoff remains 124.
+**Editor PASS** on `67576d340315119ba8fbce76c451bbd6319c4188`. **Windows 125 PASS** on the same revision across all nine destinations. The three forest walks each matched 278 moving positions in Windows 124.
+
+Windows 124 → 125, 1280×720. Walking p95 uses 168 moving frames per route outside the capture windows. Entry peaks span frames 290–819. One run per build, no sustained frame rate or isolated material cost claim.
+
+| Destination | Walking p95 ms | GPU p95 ms | Entry peak ms |
+|---|---|---|---|
+| Wildwood | 15.59 → 14.35 | 9.11 → 9.35 | 414.7 → 445.23 |
+| High Corrie | 14.30 → 13.36 | 11.26 → 10.75 | 433 → 395.71 |
+| Wildwood Ridge | 11.04 → 13.76 | 8.86 → 8.75 | 363.9 → 448.06 |
 
 - The Wildwood, High Corrie and Ridge GroundA picker walks each bound Mulch on two visits. The three packed terrain channels matched at all 127,987 / 131,612 / 127,987 vertices. Close ground gains broken twigs, moss and conifer litter. Part of the open right bank at the Wildwood pool also turns darker.
 - The three Stride SoilA editor walks without shots each recorded 314 floor samples. In that order, walking p95 was 11.01 / 11.54 / 11.75 ms and entry peaked at 173.55 / 172.18 / 175.43 ms. The fused field pass took 2.45 / 2.54 / 2.74 ms. The matched Ridge allocation study recorded no provider calls on either run. No collision speedup measured. The editor timings include diagnostic work and cannot establish a change in packaged performance.

@@ -66,7 +66,33 @@ def ground_receipt(data,parallel):
     return hashes
 
 
-def run(log,*,diagnostic=False,ground=False):
+def timing_receipt(session,choice,parallel):
+    """Compare measured walks with reference checks disabled.
+
+    This returns timing evidence only. Package receipts still require full
+    verification against the serial reference.
+    """
+    corrie=choice=="Corrie"
+    ridge=choice=="Ridge"
+    before=session.split('CsvExecCommand : Input.+key W"',1)[0]
+    assert woodland_ready(before,ridge=ridge,corrie=corrie)
+    nodes=65425 if corrie else 61809
+    assert "VERDANT_ARRIVAL placed=1 fallback=0 " in before
+    assert before.count("GENESIS_REACH prepared=")==before.count("GENESIS_GROUND_FRAMES ")==1
+    frames,=re.findall(rf"GENESIS_GROUND_FRAMES parallel={int(parallel)} count=66049 ms=([0-9.]+)",before)
+    reach,=re.findall(rf"GENESIS_REACH prepared=1 verify=0 mismatches=0 vertices={nodes} bytes=\d+ walk_ms=([0-9.]+)",before)
+    cost,=re.findall(r"GENESIS_GROUND_COST stage=1 [^\r\n]+ scope_ms=([0-9.]+)",before)
+    assert before.count("WILDWOOD_INTERIORS ")==int(parallel)
+    if parallel:
+        cells,used=(251,56475) if corrie else (237,53325)
+        assert re.search(rf"WILDWOOD_INTERIORS cells={cells} used={used} total={nodes} bytes=\d+ verify=0 mismatches=0",before)
+    print("Timed frames, reach, ground ms",frames,reach,cost)
+    forest,=re.findall(r"WILDWOOD_FOREST digest=\w+ trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=(\w+)",before)
+    roots,=re.findall(r"WILDWOOD_FLOOR roots=(\d+) outside=(\d+) trunks=(\d+) lupines=(\d+) ",before)
+    return forest,roots
+
+
+def run(log,*,diagnostic=False,ground=False,timed=None):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
@@ -77,7 +103,13 @@ def run(log,*,diagnostic=False,ground=False):
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
     ridge = "-WildwoodRidge" in data or "WILDWOOD_FOREST digest=cdc194a5 " in data
     corrie=choice=="Corrie"
-    proof=wildwood_receipt(session, ridge=ridge,corrie=corrie, cover=True, vale="-WildwoodHerbControl" not in data,
+    if timed is not None:
+        assert "-GroundAudit" in data
+        assert not any(flag in data for flag in ("-ReachVerify","-GroundVerify","-GrassProof","-CheckCatchment"))
+        assert ("-GroundSerialFrames" in data)!=timed and ("-CreekInteriors" in data)==timed
+        proof=timing_receipt(session,choice,timed)
+    else:
+        proof=wildwood_receipt(session, ridge=ridge,corrie=corrie, cover=True, vale="-WildwoodHerbControl" not in data,
                           litter="WILDWOOD_LITTER building=" in data)
     if ridge:
         assert proof and proof[0][:2]==("1446","1366") and proof[0][-1]=="128116e085d8e493"
@@ -133,6 +165,11 @@ def run(log,*,diagnostic=False,ground=False):
 if __name__=="__main__":
     if sys.argv[1]=="--route":
         print(route(sys.argv[2]) if len(sys.argv)>2 else route())
+    elif sys.argv[1]=="--timing-pair":
+        assert len(sys.argv)==4
+        control=run(Path(sys.argv[2]),timed=False)
+        assert control==run(Path(sys.argv[3]),timed=True)
+        print("PASS timing pair",len(control[1]),"floor samples")
     elif sys.argv[1]=="--ground-pair":
         assert len(sys.argv)==4
         left,right=map(Path,sys.argv[2:])

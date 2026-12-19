@@ -10,6 +10,9 @@ from urllib.request import url2pathname
 # Only pages produced by ForestWalk. Entries are optional until their paired run passes.
 PAGES=(
     ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
+    ("WildwoodWindows125","Wildwood · forest floor",11,"Windows 124 and 125. Follow the path under the branches and compare the litter between the grass stems."),
+    ("CorrieWindows125","Corrie · forest floor",11,"Windows 124 and 125. Compare the soil in shadow and the exposed ground uphill."),
+    ("RidgeWindows125","Ridge · forest floor",11,"Windows 124 and 125. Look between the trees as you approach the rock wall."),
     ("RidgeWindows124","Wildwood and the ridge",11,"Two separate destinations in Windows 124. Compare the slope above the trail and the tree line against the sky."),
     ("WildwoodSoil","Wildwood floor",11,"Two ordinary editor visits before and after the forest floor change. Look at the approach and the return under the trees."),
     ("CorrieSoil","High Corrie floor",11,"The same destination before and after the woodland floor update. Follow the ground between the grasses."),
