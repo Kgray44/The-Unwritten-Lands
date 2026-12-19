@@ -1,5 +1,19 @@
 # Genesis delivery log
 
+## Windward 106 · Clearing, wind and water · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+- Follow the starting path with W. Switch with V to see the added clearing plants, forest soil and new stone surfaces up close. In standalone play on the original Windward, the new ground changes use the existing terrain, streambed and tree positions.
+- Walk through the pink fireweed. Eleven plant groups respond to wind and contact. Try Y to compare calm and windy conditions. Moss, wood, litter and stone stay rigid.
+- Wade into the stream near a trout and follow its escape. Walk on to the beach to see three more wood shapes and three more stone groups.
+
+Windows Development 106 at 1e49d944, UE 5.9.0, passed the packaged 34.04 m input and smoke test on 84a44bd3. All five publication records agree. The single clearing offered 24 plants in 0.633 ms. Landscape reported a peak placement step of 5.340 ms and a 9.77 s cold arrival in that test. These are setup measurements. First-person views can still show angular petals.
+
+Controlled PIE 106-ResponseB on the same revision logged 36 nearby footprint samples and clearance of the print buffer, all six shore groups and two placements directly on one tracked fish. Separation after one second reached 3.02 and 3.15 m. All 11,127 pool checks were valid. Narrow reaches can still block an escape. The editor walkthrough and contact test did not request ReachAudit. The separate packaged test did and confirmed 685 sections and 0.39502 m³/s outlet flow. No new network qualification. Match both peers for the updated animal movement data.
+
+The 104 paired shots from the earlier four-layer study include experimental spruce and shelf geometry. Those two additions remain disabled in 106. The first spruce obstructed the camera and raised held forest GPU p95 by 5.89 ms. Revised needles, shelf and wider vegetation require a fresh comparison.
+
 ## Windward 105 · Wardrobe and coastal turns · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
