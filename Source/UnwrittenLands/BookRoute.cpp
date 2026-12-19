@@ -17,6 +17,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
+#include "Verdant/Journey.h"
 #include "Hydrology/WaterQuery.h"
 #include "GameFramework/Character.h"
 #endif
@@ -457,6 +458,40 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
             if (Site && ReviewRegion(*PC,*Site,Args[0])) return;
         }
         UE_LOG(LogTemp,Warning,TEXT("REGION_REJECT site=%s"),*Args[0]);
+        return;
+    }
+    if (Args[0]==TEXT("CheckReturn") && HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
+        FParse::Param(Cmd,TEXT("WildwoodRidge")) && FParse::Param(Cmd,TEXT("CheckRidgeRollback")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        // Exercise the real failed-landing path without writing a damaged save.
+        namespace J=Verdant::CoveSelection;
+        for (TActorIterator<AIsland> It(World);It;++It)
+        {
+            auto& Site=**It;
+            if (!Site.IsVerdantJourney() || Site.Digest!=J::Ridge.Digest) continue;
+            auto* Walker=PC->GetCharacter();
+            const FGuid Id=Site.WorldId;
+            const auto Here=Walker->GetActorLocation();
+            auto* Mark=NewObject<UWaymark>();
+            Mark->Schema=1;
+            Mark->Region=FName(TEXT("L_Windward"));
+            Mark->AuthoredRevision=Site.AuthoredRevision;
+            Mark->WorldId=Id;
+            Mark->Recipe=Site.Recipe;
+            Mark->TerrainDigest=J::Wildwood.Digest;
+            bool Fallback=false;
+            const bool Conflict=!Site.Visit(*Mark,Walker,Fallback) && Site.Digest==J::Ridge.Digest;
+            Mark->WorldId=FGuid::NewGuid();
+            Mark->Recipe.Version=7;
+            Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe)^1u;
+            const bool Refused=!Site.Visit(*Mark,Walker,Fallback);
+            const bool Restored=Site.WorldId==Id && Site.Digest==J::Ridge.Digest && Site.IsVerdantJourney() &&
+                Site.IsWildwood() && Walker->GetActorLocation().Equals(Here,.01);
+            UE_LOG(LogTemp,Display,TEXT("RIDGE_RETURN conflict=%d refused=%d restored=%d id=%s"),
+                int(Conflict),int(Refused),int(Restored),*Id.ToString(EGuidFormats::Digits));
+            return;
+        }
         return;
     }
     const bool UplandLook=FParse::Param(Cmd,TEXT("UplandLook")) &&

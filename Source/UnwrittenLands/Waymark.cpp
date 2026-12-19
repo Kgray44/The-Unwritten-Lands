@@ -268,6 +268,9 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
+        // One live world cannot simultaneously identify two signed surveys.
+        (Ready && WorldId==Destination.WorldId && Destination.Recipe.Version==Terra::Valley::Recipe &&
+         Digest!=Destination.TerrainDigest) ||
         (Destination.Recipe.Version==Terra::Valley::Recipe &&
          Verdant::CoveSelection::ForestSeed(uint32(Destination.Recipe.Seed)) &&
          (!(TreeCover>0.f) || !Spruce || !Boulder)) ||
