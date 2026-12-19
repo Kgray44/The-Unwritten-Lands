@@ -19,6 +19,7 @@ from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
+from Tools.Verdant.Aesthetica import StoneSeat
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -26,6 +27,20 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_stone_seat(self):
+        stock = Surfaces.derive("Gneiss",SOURCE["Gneiss"])
+        trial = StoneSeat.derive(stock)
+        with self.assertRaises(ValueError):
+            StoneSeat.derive(stock+"// changed")
+        self.assertEqual(StoneSeat.PARAMS,{"SeatValid":0.,"SeatMix":1.})
+        self.assertEqual(trial.count("SeatGrid.Load("),3)
+        self.assertEqual(trial.split("float damp =")[1],stock.split("float damp =")[1])
+        restored = trial
+        for block in (StoneSeat.CONTACT,StoneSeat.EDGE,StoneSeat.MOSS):
+            self.assertEqual(restored.count(block),1)
+            restored = restored.replace(block,"")
+        self.assertEqual(restored.replace("vsAltitude","localM.z"),stock)
+
     def test_catchment(self):
         base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
         control = Fracture.derive(Escarpment.derive(base))
@@ -601,6 +616,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         code = Surfaces.with_shingle(Surfaces.derive("Duff", original))
     elif kind == "Shoulder":
         code = Ridge.shoulder(Surfaces.derive("Gneiss", original))
+    elif kind == "StoneSeat":
+        code = StoneSeat.derive(Surfaces.derive("Gneiss", original))
     elif kind == "Ledge":
         code = Ridge.LEDGE
     else:
@@ -626,6 +643,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Catchment.PARAMS) + ";\n"
     if kind=="Litter":
         head += "float4 VlOrigin; float " + ",".join(LitterLayer.PARAMS) + ";\n"
+    if kind=="StoneSeat":
+        head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
@@ -633,6 +652,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
     if kind=="Litter":
         head += "Texture2D " + ",".join(LitterLayer.MAPS) + ";\n"
+    if kind=="StoneSeat":
+        head += "Texture2D SeatGrid;\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
             head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
@@ -680,7 +701,9 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
-                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22}
+                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9}
+        if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
+            raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -707,4 +730,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Facies", SOURCE["Duff"], True)
         compile_body(args.dxc, "Catchment", SOURCE["Duff"], True)
         compile_body(args.dxc, "Litter", SOURCE["Duff"], True)
+        compile_body(args.dxc, "StoneSeat", SOURCE["Gneiss"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

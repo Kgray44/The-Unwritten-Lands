@@ -14,9 +14,9 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False):
+          spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
-                "Humus", "Facies", "Catchment", "Litter")
+                "Humus", "Facies", "Catchment", "Litter", "StoneSeat")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -30,18 +30,18 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment, litter)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment, litter, seat)) > 1:
         raise ValueError("Use independent private projects")
     derived = humus or facies or catchment or litter
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-    elif ridge or bedrock or valley:
-        if not valley:
+    elif ridge or bedrock or valley or seat:
+        if ridge or bedrock:
             asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-        base = "Gneiss" if ridge else "Duff"
-        maps = ("Gneiss",) if ridge else ("Gneiss", "Duff")
+        base = "Gneiss" if ridge or seat else "Duff"
+        maps = ("Gneiss",) if ridge or seat else ("Gneiss", "Duff")
         for name in ("M_"+base, "MI_"+base, *("T_"+m+"_"+ch for m in maps for ch in CHANNELS)):
             asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F1"/(name+".uasset"), "e2e9315f")
         if valley:
@@ -70,7 +70,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
-    editions = () if ridge or bedrock or valley or spall else (("F1", "F2") if bars else ("F1",))
+    editions = () if ridge or bedrock or valley or spall or seat else (("F1", "F2") if bars else ("F1",))
     if litter:
         editions = ("Litter",)
     for edition in editions:
@@ -115,5 +115,6 @@ if __name__ == "__main__":
     mode.add_argument("--facies", action="store_true")
     mode.add_argument("--catchment", action="store_true")
     mode.add_argument("--litter", action="store_true")
+    mode.add_argument("--seat", action="store_true")
     args = p.parse_args()
     stage(**vars(args))

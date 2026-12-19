@@ -16,7 +16,7 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
-            scarp_faces_only=False, catchment_only=False, litter_only=False):
+            scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -33,7 +33,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
-                    litter_only))
+                    litter_only, seat_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     derived = humus_only or facies_only or catchment_only or litter_only
@@ -80,8 +80,13 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references.update({p:[] for p in extra})
         references["Litter/M_Litter"] = references["Catchment/M_Catchment"]+extra
         references["Litter/MI_Litter"] = ["Litter/M_Litter"]
-    if ridge_only:
+    if ridge_only or seat_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
+    if seat_only or (root / "StoneSeat").exists():
+        from Tools.Verdant.Aesthetica import StoneSeat
+        shaders["StoneSeat"] = StoneSeat.derive(shaders["Gneiss"])
+        references["StoneSeat/M_StoneSeat"] = references["F1/M_Gneiss"]
+        references["StoneSeat/MI_StoneSeat"] = ["StoneSeat/M_StoneSeat"]
     if ridge_only or (root / "F3").exists():
         shaders.update(Shoulder=Ridge.shoulder(shaders["Gneiss"]), Ledge=Ridge.LEDGE)
         for kind in ("Ledge", "Shoulder"):
@@ -168,7 +173,8 @@ if __name__ == "__main__":
     parser.add_argument("--facies", action="store_true", help="Check the isolated regional pair")
     parser.add_argument("--catchment", action="store_true", help="Check the isolated Wildwood pair")
     parser.add_argument("--litter", action="store_true", help="Check the isolated litter project")
+    parser.add_argument("--seat", action="store_true", help="Check the isolated dry stone trial")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
-                             args.facies, args.scarp_faces, args.catchment, args.litter), indent=2))
+                             args.facies, args.scarp_faces, args.catchment, args.litter, args.seat), indent=2))
