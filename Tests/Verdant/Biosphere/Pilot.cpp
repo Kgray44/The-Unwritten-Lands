@@ -1,5 +1,6 @@
 #include "PrecisionStand.h"
 #include "Verdant/Biosphere/PilotWork.h"
+#include "Verdant/Biosphere/PilotProof.h"
 #include "BankDepth.h"
 #include "Verdant/Terra/BoulderSupport.h"
 #include <string_view>
@@ -30,7 +31,7 @@ struct Receipt
 {
     std::vector<R::Tree> Stems;
     std::vector<Plant> Herbs;
-    Key Hash=14695981039346656037ull;
+    Key Hash=14695981039346656037ull,Ids{},Trunks{};
 };
 
 static Receipt Run(const V::World& land,PrecisionStand& s,bool backwards,int fault=0,Key cut=0)
@@ -133,6 +134,11 @@ static Receipt Run(const V::World& land,PrecisionStand& s,bool backwards,int fau
     }
     assert(trees==first && first==int(batch->Trees().size()) && physical==batch->Physical && herbs==int(out.Herbs.size()));
     assert(probes==9*(trees+herbs));
+    const R::PilotProof proof(*batch);
+    assert(proof.Full==out.Hash);
+    out.Ids=proof.Ids;
+    out.Trunks=proof.Trunks;
+    std::fprintf(stderr,"ids=%016llx trunks=%016llx ",out.Ids,out.Trunks);
     std::fprintf(stderr,"world=%08x producer=%08x retained=%d trees=%d physical=%d herbs=%d families=%zu probes=%d hash=%016llx steps=%d ms=%.4f peak=%.4f bytes=%zu\n",
         land.Digest,land.Producer,job->Indexed(),trees,physical,herbs,batch->Groups().size(),probes,out.Hash,steps,sum,peak,job->Bytes());
     for (int k=0;k<6;++k) std::fprintf(stderr," %d/%d",patchTrees[k],patchHerbs[k]);
@@ -155,10 +161,12 @@ static void Verify(const V::World& land,bool footing)
     std::fprintf(stderr,"footing=%d boulders=%d/%d in stock fixture\n",int(footing),kept,tested);
     const auto a=Run(land,s,false),b=Run(land,s,true);
     assert(!a.Stems.empty() && !a.Herbs.empty() && a.Hash==b.Hash && a.Stems==b.Stems && a.Herbs==b.Herbs);
+    assert(a.Ids==b.Ids && a.Trunks==b.Trunks);
     for (int k=1;k<=6;++k) Run(land,s,false,k);
     const auto& p=a.Stems.front();
     auto cut=Run(land,s,false,0,p.Id);
     assert(cut.Stems.size()+1==a.Stems.size() && cut.Herbs==a.Herbs);
+    assert(cut.Ids!=a.Ids && cut.Trunks!=a.Trunks && cut.Hash!=a.Hash);
 }
 
 static void CheckFootprints()

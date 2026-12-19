@@ -1,5 +1,6 @@
 #pragma once
 #include "PilotWork.h"
+#include "PilotProof.h"
 #include "RegionalUE.h"
 #include "WindwardUE.h"
 #include "../Arbor/ValleyStand.h"
@@ -164,6 +165,10 @@ public:
                 batch ? int(batch->Plants().size()) : 0,batch ? int(batch->Groups().size()) : 0,
                 Visits,Quanta,Total,Peak,uint64(Work.Bytes()));
             if (!batch) {Failed=true;return Phase::Fallback;}
+            const double proofStart=FPlatformTime::Seconds();
+            const PilotProof proof(*batch);
+            UE_LOG(LogTemp,Display,TEXT("VERDANT_PILOT_PROOF ids=%016llx trunks=%016llx full=%016llx proof_ms=%.4f"),
+                uint64(proof.Ids),uint64(proof.Trunks),uint64(proof.Full),1000.*(FPlatformTime::Seconds()-proofStart));
         }
         return Work.State();
     }
