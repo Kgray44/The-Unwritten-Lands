@@ -18,7 +18,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
             understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None,
-            massif_only=False):
+            massif_only=False, colluvium_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -36,15 +36,15 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
                     litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only,
-                    mulch is not None, headwall is not None, massif_only))
+                    mulch is not None, headwall is not None, massif_only, colluvium_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
     extension = understory_only or berm_only
-    if massif_only or (root / "Massif").exists():
+    if massif_only or colluvium_only or (root / "Massif").exists():
         from Tools.Verdant.Aesthetica import Massif
-        if massif_only:
+        if massif_only or colluvium_only:
             mulch = Massif.SWALE
     if mulch is not None and not re.fullmatch("[0-9a-f]{40}",mulch):
         raise ValueError("Supply the full approved Swale commit")
@@ -122,6 +122,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references["Massif/T_Massif_Field"] = []
         references["Massif/M_Massif"] = references["Mulch/M_Mulch"]+["Massif/T_Massif_Field"]
         references["Massif/MI_Massif"] = ["Massif/M_Massif"]
+    if colluvium_only or (root / "Colluvium").exists():
+        from Tools.Verdant.Aesthetica import Colluvium
+        shaders["Colluvium"] = Colluvium.derive(shaders["Mulch"])
+        references["Colluvium/M_Colluvium"] = references["Mulch/M_Mulch"]
+        references["Colluvium/MI_Colluvium"] = ["Colluvium/M_Colluvium"]
     if understory_only or (root / "Understory").exists():
         from Tools.Verdant.Aesthetica import Understory
         shaders["Understory"] = Understory.derive(shaders["Drift"])
@@ -198,10 +203,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
                 or ((sod_only or landscape) and key.startswith("Litter/"))
                 or (extension and key.startswith("Drift/")) or (mulch is not None and key.startswith("Swale/"))
-                or (massif_only and key.startswith("Mulch/"))):
+                or ((massif_only or colluvium_only) and key.startswith("Mulch/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
                     "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c","Swale":mulch}
-            if massif_only:
+            if massif_only or colluvium_only:
                 pins["Mulch"] = Massif.MULCH
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
@@ -225,6 +230,9 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
             shader = (Distance.derive(kind, body) if key.startswith("F4B/") else body).encode()
             if shader not in data.replace(b"\r", b""):
                 raise ValueError("Shader differs in " + key)
+            if kind=="Colluvium" and (Colluvium.VERTEX.encode() not in data.replace(b"\r",b"") or
+                    b"MaterialExpressionVertexInterpolator" not in data):
+                raise ValueError("Missing mixed sediment vertex calculation")
         if p.stem.startswith("T_") and (p.stem+".tga").encode() not in data:
             raise ValueError("Missing source tag " + key)
         inventory[key] = {"bytes": len(data), "sha256": sha256(data).hexdigest()}
@@ -255,9 +263,11 @@ if __name__ == "__main__":
     parser.add_argument("--swale", action="store_true", help="Check the separate distant turf treatment")
     parser.add_argument("--mulch",metavar="SWALE_REV",help="Verify the woodland parent and its exact Swale input")
     parser.add_argument("--massif", action="store_true", help="Verify the dry cliff study and its exact inputs")
+    parser.add_argument("--colluvium",action="store_true",help="Verify the isolated mixed sediment material")
     parser.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch, args.headwall, args.massif), indent=2))
+                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch,
+                             args.headwall, args.massif, args.colluvium), indent=2))

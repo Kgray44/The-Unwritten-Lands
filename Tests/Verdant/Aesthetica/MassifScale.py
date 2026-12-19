@@ -63,16 +63,21 @@ def shoot(grid,eye,rect,step=2):
     l,t,r,b = rect
     y,x = np.mgrid[t:b:step,l:r:step].reshape(2,-1)
     d = np.column_stack((np.ones(len(x)),(x-639.5)/640.,(359.5-y)/640.))
+    return intersect(grid,eye,d,(np.array([0,1./640,0]),np.array([0,0,-1./640])))
+
+
+def intersect(grid,eye,d,axes):
     planes = np.array([[1.,0.,1.],[0.,1.,1.],[0.,0.,0.]])
-    distance = 4.-(eye@planes)%4.
-    rate = d@planes
-    assert (rate>0.).all()
+    signed = d@planes
+    distance = 4.-(np.sign(signed)*(eye@planes))%4.
+    rate = abs(signed)
+    assert (rate>1.e-8).all()
     edge = distance/rate
-    prior = np.zeros(len(x))
+    prior = np.zeros(len(d))
     gap = eye[2]-field(np.broadcast_to(eye,d.shape),grid[:,:,:1])[:,0]
     assert gap.min()>0.
-    hit = np.zeros(len(x))
-    for _ in range(96):
+    hit = np.zeros(len(d))
+    for _ in range(350):
         ids = np.flatnonzero(hit==0.)
         if not len(ids):
             break
@@ -94,7 +99,7 @@ def shoot(grid,eye,rect,step=2):
     v,a,b = h[j+f,i+f],h[j,i+1],h[j+1,i]
     face = unit(np.column_stack((np.where(f,b-v,v-a),np.where(f,a-v,v-b),np.full(len(p),4.))))
     jac = np.stack([hit[:,None]*(axis-d*((face@axis)/(face*d).sum(1))[:,None])
-                    for axis in (np.array([0,1./640,0]),np.array([0,0,-1./640]))],axis=1)
+                    for axis in axes],axis=1)
     return p,n,jac,hit
 
 
