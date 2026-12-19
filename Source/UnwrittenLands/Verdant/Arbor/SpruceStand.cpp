@@ -41,6 +41,7 @@ struct FSpruceStand
     TSharedPtr<FStreamableHandle> Stream;
     FRegion Identity;
     int32 Total=0, Updates=0;
+    int32 Waiting=0;
     bool Control=false, Visible=false, NewRoots=false;
     double Started=FPlatformTime::Seconds();
 
@@ -154,10 +155,24 @@ struct FSpruceStand
                 }
             }
             if (!Groups[0].IsValid() && !Assemble()) return false;
-            for (const auto& G:Groups)
+            // Hidden components don't get the visible proxy's priority boost.
+            // Request it for all four batches together, even while another
+            // batch builds its tree. Keep the physical firs visible meanwhile.
+            int32 Trees=0, Pipelines=0;
+            for (int32 K=0;K<=FormCount;++K)
             {
+                const auto& G=Groups[K];
                 if (!G.IsValid() || !G->IsRegistered()) return false;
-                if (G->IsAsyncBuilding() || !G->IsTreeFullyBuilt() || G->IsPSOPrecaching()) return true;
+                if (G->IsAsyncBuilding() || !G->IsTreeFullyBuilt()) Trees|=1<<K;
+                if (G->IsPSOPrecaching() && G->CheckPSOPrecachingAndBoostPriority()) Pipelines|=1<<K;
+            }
+            if (Trees || Pipelines)
+            {
+                ++Waiting;
+                if (Waiting==1 || Waiting==8 || Waiting==32 || Waiting==128)
+                    UE_LOG(LogTemp,Display,TEXT("ARBOR V02 pending=%d trees=%x pipelines=%x elapsed=%.3f"),
+                        Waiting,uint32(Trees),uint32(Pipelines),FPlatformTime::Seconds()-Started);
+                return true;
             }
         }
         for (const auto& G:Groups) if (!G.IsValid() || !G->IsRegistered()) return false;
@@ -175,8 +190,8 @@ struct FSpruceStand
             for (auto& G:Groups) G->SetVisibility(true);
             Stock->SetVisibility(false,false);
             Visible=true;
-            UE_LOG(LogTemp,Display,TEXT("ARBOR V02 READY control=%d total=%d digest=%08x wind=%.3f,%.3f wet=%.3f"),
-                Control,Total,Identity.TerrainDigest,Wind.R,Wind.G,Wetness);
+            UE_LOG(LogTemp,Display,TEXT("ARBOR V02 READY control=%d total=%d digest=%08x wind=%.3f,%.3f wet=%.3f elapsed=%.3f"),
+                Control,Total,Identity.TerrainDigest,Wind.R,Wind.G,Wetness,FPlatformTime::Seconds()-Started);
         }
         return true;
     }

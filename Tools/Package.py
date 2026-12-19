@@ -519,7 +519,9 @@ def smoke(job):
             f"-abslog={log}",
             "-benchmark",
             "-fps=60",
-            *(["-seconds=8","-ReachAudit"] if banks else ["-seconds=4"]),
+            # Cover the entire grove on foot, including cold pipeline preparation.
+            *(["-seconds=16" if "Spruce" in job.get("verdant", []) else "-seconds=8",
+               "-ReachAudit"] if banks else ["-seconds=4"]),
             "-LogCmds=LogCharacterMovement VeryVerbose",
             "-ExecCmds=Input.+key W",
         ],
