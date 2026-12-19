@@ -78,6 +78,76 @@ Two extra closed boxes at grade 1 give separate regression shapes ff1b45b0 / 5b2
 - Forest control 1,008 trees / 932 bodies / `b87cdc07da1d1bcb`. Fresh candidate 997 / 921 / `d4d673b2d2660105`, 94 root footprints on changed ground. With a 44 cm pawn, rotated upright proxies and all protected stone spheres, projected clearances at origin, minimum over eight starts, forward, turn and resume are 7.4146, 3.8962, 3.3729, 4.9718 and 6.8339 m. Turn at (47.718, 0) through Y 3.463 and resume to X 56.558 m. Early travel along Y 3.5 overlaps a trunk by 0.1271 m. The 314 sampled heights match, 309 on refined faces. Maximum centreline grade 0.16996. Overlapping boxes cover the swept corridor for the face grade test.
 - Scarp now counts potential sites in the support window before thinning. All 56,160 cell flags per landscape matched the original full survey across 380 owners and the combined plan. Nine paired median scan costs in ms at `391f0309` were Till 6.9014 → 0.3996 precise and 8.4466 → 0.4103 fast, Corries 5.8846 → 0.2335 and 10.3831 → 0.4215. Full empty-survey Corries coverage and staging took 21.798 / 31.874 ms in that run and 16.101 ms precise in the final guard run. Keep this work off the play path. No whole-frame speedup or safe streaming radius has been established.
 
+### Wildwood 204 · a new glacial skyline
+
+**READY FOR INTEGRATION · offline PASS. Native Arêtes NOT RUN.** The shipped 121 Wildwood reference (Windows 14) still uses Drumlins. On Core's 118-WildwoodWalkTillA walk hold W and tap V, facing +X. In 11 the right ridge flattens and rises sharply again. Arêtes replaces this saddle with overlapping shoulders at different depths. It is a fresh geography for an opt-in trial. No change to the menu, launcher or saves.
+
+![Three projected ridge lines at the same eye](Ridge.svg)
+
+**Fixed-eye comparison.** [TorSight.inl](../../../../Tests/Verdant/Terra/TorSight.inl) measures the upper envelope of the final triangle edges at each pixel centre, columns 640–1030, 1280×720. Source is TillA at `db5178aa890e79eb0285c6966e4ed1e2ecc37f94`, log FindFloor plus 14 cm reach and 64 cm eye height, horizontal +X and 90° horizontal FOV. Use island metres (43.61604, 0, 9.41811) for 11 at CSV frame 1075. Excludes head motion, TAA, vegetation, rocks and lighting. The graph shows every tenth sample. Differences use all 391 columns clipped to the viewport. These are different recipes projected from the same eye. Only Core's native captures can establish visibility in play.
+
+| TillA frame | Arêtes mean / max shift vs Till, px | Columns over 4 px | Longest straight interval, Till → Arêtes, px |
+| --- | --- | --- | --- |
+| 04 | 15.694 / 41.120 | 334 | 38 → 34 |
+| 06 | 18.952 / 52.129 | 367 | 44 → 37 |
+| 08 | 23.455 / 63.717 | 367 | 54 → 41 |
+| 11 | 26.728 / 84.054 | 337 | 70 → 62 |
+
+At 11 the 4 m Arêtes base alone shifts the skyline 26.699 / 83.355 px. The direct 4 m to refined comparison adds 0.100 / 0.787 px of absolute difference. Visible changes in slope above a 0.01 px second difference count 13 for Drumlins, 19 Till, 37 Tors, 33 coarse Arêtes and 55 refined. The strongest Arêtes bend is a depth change at column 895, 51.7 to 99.8 m. The straight segment at 822–884 follows the protected boulder cell (24,4), through (98.085,17.915) m. Keep its support. Tors moves only 3.637 / 17.262 px vs Till. Compare coarse Arêtes first if cost limits the trial.
+
+**Implementation.** Drumlins supplies the signed basin. Staggered ice-aligned lobes, short sheared lee ends and joint cuts respond to grade, accumulated drainage and rock hardness. Smooth exposed shoulders before course conditioning and new erosion. Route melt debris and mobile outwash, then pluck and settle blocks. This models landforms by proxy. The coarse change moves 17,578 nodes vs Drumlins, 11,216 by at least 1 m, peak 91.83 m. Melt detaches 75,064.16 m³ and exports 68,923.84 m³. The last rockfall conserves 12,556.16 m³ including 10,743.04 m³ talus. All 3,442 nodes gaining over 5 mm of talus meet the 0.62 maximum descent tangent. Nine nodes in the protected dry approach redistribute up to 20 cm vs Till with zero net height change. Spawn remains fixed.
+
+**Source.** Tors base `8561817401447fecf5b4e1d76145ab54a6355545` and fine control `b01c7af634c9881368df26295a17c0045ad0ef3e`, clipped comparison and array reservations `1b93e29b4536e885b78b910374efe2aaab43d94e`. [Aretes.h](../../../../Source/UnwrittenLands/Verdant/Terra/Aretes.h) and optional physical relief `09ddb4aec05ffed7e4ec7aaa74386d126eab3da4`. Final tests and release of 528,392 temporary bytes before routing `36eeb7a6566120cfa81e50d9718e07dea121e6f2`. The latter preserves both controls. Take only Terra's `Crags.h`, `Couloirs.h`, `Tors.h`, `Aretes.h`, `Terrain.h`, `TerrainCoverage.h`, `Headwall.inl` and `CorriesFloor.h` at this last pin. Keep Core's Drumlins, shared files and all previous destinations. Tests used Core `236d8507f8b84cfa20590ed37174c5fcc84efccc`. Core `0585fa59c744eee776f1868848d1684efa149135` has the same Terra headers as that control.
+
+| Fresh solo v8, seed 204, ±512 m, 84 m nominal | Tors | Arêtes |
+| --- | --- | --- |
+| Producer / height digest | 54530114 / 04c24188 | 54530116 / cdc194a5 |
+| Optional physical revision | TorRevision 54530115 | AreteRevision 54530117 |
+| Layout / final shape | b51a92f9 / 663fe2ee | 0b17c1a0 / f63f6d30 |
+| 48 m patches at 1 m / 2 m | 40 / 8 | 61 / 3 |
+| 4 m cells changed / held by water / held by stock | 4,585 / 230 / 1,612 | 5,817 / 368 / 2,320 |
+| Added / moved vertices, replacement triangles | 56,361 / 52,406 / 121,016 | 78,507 / 72,055 / 167,838 |
+| Final vertices / indices | 184,348 / 1,098,528 | 206,494 / 1,231,602 |
+| Shifted high anchors / tested talus sectors | 438 / 11,077 | 405 / 16,103 |
+| Supported boulders / shingle | 1,883 / 956 | 1,901 / 956 |
+| 4 m trees / bodies / IDs | 1,454 / 1,375 / c47a2b5e285270ea | 1,446 / 1,366 / 128116e085d8e493 |
+| Refined trees / bodies / IDs | 1,451 / 1,372 / 7ed60788f0741e8c | 1,437 / 1,358 / 9d1649c3ad0c67aa |
+| Generation ms, precise / fast | 151.149 / 233.234 | 228.178 / 262.683 |
+| Selection and staging ms, precise / fast | 122.552 / 122.086 | 160.620 / 150.682 |
+| Frame preparation / scalar append fixture ms, precise | 1.261 / 6.806 | 1.837 / 10.136 |
+| Floor / staging scratch / frame scratch bytes | 9,190,948 / 4,581,050 / 2,705,328 | 10,284,316 / 6,288,530 / 3,768,336 |
+
+**Core integration**
+
+1. For the chosen namespace `Terra::Valley::Aretes` or `Tors`, call Generate, Matches and Inspect as for Corries. Capture the signed course before the tidal tail. Both match Drumlins on 675 signed sections, outlet 0.50554821 m³/s, maximum residual below 0.0000031 m³/s. Preserve the original 61,809 bed nodes, 121,344 channel and 2,517 fan triangles, 9,924 wet vertices and stock exclusions. No new water authority.
+2. For fine relief set both CorriesJob versions from the table. Set Input.Base.Layout to zero, Selected.Layout to the expected layout, tangent 0.9918332990. Use `Terrain::Stock::TorTiles(*Draft)` in returned order with origin (48x−24,48y−12) m. Selection uses rock, rise and curvature, with an 8 m halo for Arêtes. No camera input. Require the rights and complete coverage above. These pins assume an explicitly confirmed empty external survey. Any mismatch rejects the trial.
+3. Stage off the play thread. Use identical positions, index order, interpolated parent fields, shared frames, contact surface and collision before installing any new populations. Use the exact Seat test. On Arêtes a 1 m sampling lattice missed 88 of 4,644 grass hull contacts by up to 13.785 cm. The final mesh preserves all 25,544 coarse receiver links. The 0.675 grade threshold changes on 5,995 replacement faces away from reserved stock. Regenerate all occupancy. Keep the old ready world until publication. On failure discard the trial. Never upgrade a save or substitute a coarse stand.
+4. Check 314 walking points, zero fine on this route, plus remote vertices starting at 127,987 every 43 (1,311 Tors or 1,826 Arêtes). Projected gaps after 44 cm radius were 8.977 / 7.264 / 3.320 / 5.494 / 5.157 m at origin, eight starts, forward, turn and resume. Turn at X 47.718 m. Maximum sampled route grade 0.19294. Biosphere separately reported 16,290 primary sites, 1,718 on refined ground and no exposure in 14,980,504 sampled endpoints on Arêtes at `09ddb4ae` over `0585fa59`. Their conservative footprint vetoes 85 regrowth and two juvenile candidates. An advisory check resolved 45 of those 85 and both juveniles, leaving 40 uncertain. Keep all 87 vetoes for the first native comparison.
+
+**Reproduce.** Overlay those eight headers and Terra's tests on the isolated Core archive. Build `Tors.cpp` and `Terrain.cpp` with the MSVC flags above, defining TERRA_CONTACT_TRIAL for Terrain. The fast control omits the editor-only placement bridge. Both modes pass replay, old controls, dry edges, post-carve lookup, invalid tickets and 1,176 shared samples. Arêtes pair first / p50 / p95 took 0.545 / 0.249 / 0.571 ms precise and 0.478 / 0.399 / 0.629 ms fast, peak 605,016 bytes. These are CPU tile pairs under variable load. The larger generation and staging times exceed a 16.67 ms frame. No measured live streamer, upload, registration, residency or frame cost for this island yet.
+
+The frozen source prefixes b01c7af6 and 09ddb4ae independently order the eight blind parcels per trial, each centred at least 160 m away. Tors refined 13,072 of 16,992 dry samples. Arêtes refined 11,296 of 18,432. All eight Arêtes parcels moved, 1,545 samples up and 311 down by over 10 cm. No site substitutions. **Resume** on Core's fresh rendered walk, off-route ridge and collision contacts, a concrete guard failure or another assigned terrain increment.
+
+### Native reference checks on Core 0585fa59
+
+**Standalone editor PASS for the tested routes.** These are Core's original 118-WildwoodWalk runs under the paths above. All evidence below is separate from the proposed Arêtes island.
+
+- **CorriesB → CorriesC** with `-CorrieRelief -CorrieHeadwall`. Compare images 11, 16 Headwall and 18 Gravel. The upper grey band breaks up modestly. The yellow apron still has an angular lip. The near left stone looks pixelated, and the long right ramp in 11 persists. Gravel through the shallows in 18 appears seated. C logged `54530113 / fcff4eba / b8b9f9b5`, 987 trees, 911 bodies, 14,981 floor roots. All 314 walking samples including 309 fine and 231 remote passed, peak 0.000391 cm in 0.939 ms. Generation 237.038 ms, survey 20.413 ms, 7,062,916 floor and 1,417,538 scratch bytes. Island sample 418.66 ms, collision 259.23 ms and total 1,089.28 ms cover the wider build.
+- **HeadA → HeadB** on 204, Drumlins → Seepage, same height digest 845b1ddb. In 24 Divide the parallel green cuts below the two saplings fade. In 20 Fell the grassy rim and isolated left stone look similar. Forest changes from 1,608 / 1,541 trees / bodies to 1,604 / 1,539. B producer 54530112, field 1f1d6eba and forest 4d723532562ef23a. Generation 87.107 → 75.591 ms. New population and field identity limit attribution.
+
+**Raw CSV.** Under each run's Saved/Profiling/CSV use Profile(20261219_HHMMSS).csv with the suffix below. WindowsEditor D3D12, RTX 5070 Laptop, 1280×720, deterministic 24 fps simulation. Nearest ranks over 40 rows, event +20 through +59, counting from zero after the header. No sample exceeds 16.67 ms. Whole-frame CSV timings include other systems. Average rate is 40 divided by total logged FrameTime seconds. No separate display or generated-frame measurement.
+
+| Station / row | Run / suffix | Frame p50 / p95 / p99 and worst, ms | Game / render / GPU p95, ms | Rate, fps |
+| --- | --- | --- | --- | --- |
+| Headwall 1295 | CorriesB 032441 | 9.590 / 12.026 / 13.301 | 7.749 / 11.970 / 6.721 | 100.7 |
+| Headwall 1295 | CorriesC 035759 | 9.007 / 10.266 / 10.418 | 7.322 / 9.732 / 7.229 | 111.4 |
+| Divide 1647 | HeadA 040610 | 9.101 / 13.556 / 15.106 | 9.247 / 13.526 / 6.997 | 101.2 |
+| Divide 1647 | HeadB 040656 | 9.074 / 10.894 / 12.646 | 6.788 / 10.481 / 7.054 | 110.0 |
+| Fell 1471 | HeadA 040610 | 8.229 / 9.449 / 10.547 | 5.496 / 9.406 / 8.115 | 121.2 |
+| Fell 1471 | HeadB 040656 | 8.815 / 10.164 / 10.727 | 6.032 / 10.290 / 8.631 | 111.8 |
+
+No isolated frame-cost claim. Cold/warm streaming, preset and weather sweeps, memory residency, live motion, old-save overrides, co-op, packaged play and owner approval for these experiments remain open.
+
 ### CorriesB · native control and separate Headwall trial
 
 **Editor control PASS.** Core `23f2456109c4887476235d76bc276e40b3d54615`, `118-WildwoodWalkCorriesB`, `-CorrieRelief`, version `54530111`, layout `8d90676a`, shape `962f9de9`. Same north eye as CorriesA. In frame 16, upper rock has more relief but the bare apron still ends in an angular line. The right crest looks clipped and the near left rock shows coarse pixels. In 11 the right slope still reads as one long ramp. In 18 the channel contact remains continuous. A foreground lip can hide the next bed, so compare first visible intersections as well as heights at fixed XY.
@@ -85,7 +155,7 @@ Two extra closed boxes at grade 1 give separate regression shapes ff1b45b0 / 5b2
 - Core recorded 264.195 ms generation and 17.956 ms survey. 314 walk probes including 309 fine, 144 remote, peak error 0.000391 cm, 5.109 ms contact check. Native counts agree with the offline forest above, plus 14,989 floor roots. 1,162,754 scratch and 6,874,492 floor bytes.
 - WindowsEditor D3D12, RTX 5070 Laptop, 1280×720, deterministic 24 fps simulation. In the respective CorriesA/B run folders under `Saved/Profiling/CSV`, use `Profile(20261219_021745).csv` and `Profile(20261219_032441).csv`. Headwall event at zero-based row 1295 after the header. Rows 1315–1354 precede ReadEye and Shot. Nearest-rank FrameTime p50/p95 was 8.037/9.010 → 9.590/12.026 ms. Game, render and GPU p95 were 5.574/9.094/7.381 → 7.749/11.970/6.721 ms. No frames over 16.67 ms in either 40-frame sample. Revisions and populations differ. This short stationary comparison cannot isolate cost or qualify traversal.
 
-**Headwall · READY FOR INTEGRATION, offline PASS.** Take only `Terrain.h`, `TerrainCoverage.h` and `Headwall.inl` from `12a5cce03cf6a1e92f0db2e7056511061f3ea38e` over the Core control. Retain Core's CorriesFloor. Shape first supplied at `fdf075cd2a9cac2a170a201f85ca38de507808e3`. The final pin also measures peak displacement after the limiter. Keep the original selectable control. No saved destination may opt in.
+**Headwall · offline PASS and subsequent CorriesC editor PASS.** Take only `Terrain.h`, `TerrainCoverage.h` and `Headwall.inl` from `12a5cce03cf6a1e92f0db2e7056511061f3ea38e` over the Core control. Retain Core's CorriesFloor. Shape first supplied at `fdf075cd2a9cac2a170a201f85ca38de507808e3`. The final pin also measures peak displacement after the limiter. Keep the original selectable control. No saved destination may opt in.
 
 1. Fresh Corries 232 only. Use the signed survey, full stock coverage and independent selected stamp above. Set both versions to `Terrain::HeadwallRevision` (`54530113`). The following 14 ordered tiles give `fcff4eba / b8b9f9b5` only with confirmed empty external coverage and the measured walking tangent.
 
@@ -103,7 +173,7 @@ for (int Y=-1; Y<=2; ++Y)
 
 - Against B at frame 16 in the upper window, 331/540 fixed XY heights changed over 10 cm. Tracing both first terrain hits independently, 372/540 changed ray depth over 10 cm, 341 tilted over 5° and 34 changed parent triangle. Mean absolute depth change 22.559 cm. For frame 11 the estimated eye at (43.62604, 0, 9.41092) m facing +X gave 52/169 over 10 cm in x 1176–1279, y 134–237. Channel frame 18 retained 464/464 samples. These probes omit occlusion by other objects, shadows and materials.
 - Single offline observations in ms, precise/fast. Staging B 17.638/15.396, Headwall 24.782/27.874. Floor 7,062,916 bytes. Frame scratch 475,584 bytes, 0.271/0.260 ms. Editor-mode scalar stream append 4.234 ms. Keep staging off the live frame.
-- **NOT RUN** for native Headwall. Core needs matched 11/16/18 views, motion, floor and collision checks, material and placement verification. Isolated registration, upload, queued bytes, nearest safe collision distance, cold/warm streaming, restart, co-op, packaged play and owner acceptance remain open.
+- **Native follow-up.** See CorriesC above for the later contact checks and rendered comparison. Isolated collision registration and upload, queued bytes and nearest safe collision distance remain unavailable.
 
 ### Divide · dry hillslope moisture
 
@@ -111,7 +181,7 @@ for (int Y=-1; Y<=2; ++Y)
 
 **Observed.** `118-WildwoodWalkRoamE` Divide 35, 1280×720, 83° horizontal, island eye (164, −97, 118) m looking at (42, 0, 13). Two green lines run down the slope at pixels X 500–649, Y 210–329. They follow X 20 and 32–36 m, Y 16–44 m in dry ground. Across 16 sections the centres averaged 5.16 cm below the adjacent points, but had 5,015 m² contributing area on average and a +0.282 moisture contrast. The single drainage receiver concentrates the moisture contribution on narrow tracks. CorriesA 32 looks toward different exposed rock at the same eye and has no comparable pair there. The stream source near pixel (978,235) belongs to Core.
 
-**Change.** Transfer the long-term drainage contribution between nearby permeable soils, with less exchange across steeper faces, bare stone and protected banks. Four synchronous passes balance integer transfers. Existing receivers, contributing areas, heights, sediments, substrate and all other node fields remain identical. On the 204 lines moisture contrast drops to +0.018 and Aesthetica's vkDamp mask contrast drops from 0.7085 to 0.0893. The table uses 4,500 dry triangle intersections per seed, comparing each mask with the average 12 pixels either side. The test excludes occlusion, textures, lighting and shading. **NOT RUN** for a rendered candidate. Compare like-for-like Divide shots on the same seed, preset and light with identical foliage visibility, then check the fresh forest in motion.
+**Change.** Transfer the long-term drainage contribution between nearby permeable soils, with less exchange across steeper faces, bare stone and protected banks. Four synchronous passes balance integer transfers. Existing receivers, contributing areas, heights, sediments, substrate and all other node fields remain identical. On the 204 lines moisture contrast drops to +0.018 and Aesthetica's vkDamp mask contrast drops from 0.7085 to 0.0893. The table uses 4,500 dry triangle intersections per seed, comparing each mask with the average 12 pixels either side. The test excludes occlusion, textures, lighting and shading. See HeadA and HeadB above for the subsequent native comparison on 204.
 
 | Physical and habitat check | 204 | 232 |
 | --- | --- | --- |
