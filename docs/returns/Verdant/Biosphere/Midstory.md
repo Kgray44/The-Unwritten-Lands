@@ -80,7 +80,7 @@ The f612cc73 trial used MSVC /Ox /fp:precise on one idle-priority core. Early si
 
 For the narrow new version, use the original proposals only. `EventPriority.py` checks both input orders, takes complete 454 entrances first, then unique source stems in ascending event ID order. The 18 eligible groups all fit each other. Wildwood has three entrances and six fallen trees, Corrie four fallen trees, Ridge two entrances and three fallen trees. They add 477 / 292 / 230 discs and at most 53 / 53 / 50 per cell. These are increments to occupancy. Enforce the total limits of 128 per cell and 32,768 prior discs. Stage every part together, including approach and spoil. Discard an incomplete transaction.
 
-**Do not merge lists.** Four, zero and two early sapling positions conflict with these events. The coupled trial above used the original strict event decision, with zero event admissions. After the owner grants specific events, screen the entire growth pass against those swept discs and rebuild all derived plants. Separately arbitrate the 96 litter parts after growth. The existing early sapling controls would veto one of the 27 litter groups on each island. The full event-first rebuild and native acceptance are **NOT RUN**. The trigger is a fresh Core recipe and signed V6 event intake. Original saves keep the old order.
+**Do not merge lists.** Four, zero and two early sapling positions conflict with these events. The coupled trial above used the original strict event decision, with zero event admissions. After the owner grants specific events, screen the entire growth pass against those swept discs and rebuild all derived plants. Separately arbitrate the 96 litter parts after growth. The existing early sapling controls would veto one of the 27 litter groups on each island. The [fresh event preview](#fresh-event-preview--version-3) below tests the original 18 groups. Native acceptance still requires a fresh Core recipe and signed V6 intake. Original saves keep the old order.
 
 **PASS · portable banks** on the fitted freshwater reaches with all ordinary lower layers, late saplings and a prior 431–434 bank control of 30 / 26 / 30. `FreshBank::BankThicket` reads the finished Reader's two-metre stations. It uses actual signed 25 cm triangles, a positive freshwater witness, full swept grade and at least 5 mm dry clearance at maximum modeled wetness. Require local live ground and positive Confluence supply again before exposure. Keep one whole-reach competitor set with `Yields` across seams. An unavailable node cancels the dependent result.
 
@@ -104,7 +104,43 @@ Core owns field, save and recipe binding, final support, physical authorizations
 
 ## Fresh event preview · version 3
 
-**NOT RUN** pending a quiet window. Source only. No runtime enablement, save changes or release request.
+**PASS** for a single portable MSVC /Ox /fp:precise replay of `6a2dab1d` on one idle-priority core, against the frozen `2e74f668` inputs. This preview tests a fresh recipe. No runtime activation, retroactive edits, build 131 changes or timing claim. Native play, physical bodies, display, multiplayer, travel and streaming for this version remain **NOT RUN**.
+
+All 18 groups and 999 parts fit before A32. The retained v2 tree snapshots and earlier herb rights matched throughout. The strict v2 whole-crown control admitted zero groups. Before growth the test rejected a late or stale plan, unknown permission, missing parts, altered version, snapshot or producer, reordered parts and modified vertical bounds. After growth the same packet could no longer enter the plan.
+
+| World | Entrances + wood | Parts | A32 retained / control | A32 ordered IDs and forms | Floor prefix / busiest cell |
+|---|---:|---:|---:|---|---:|
+| Wildwood | 3 + 6 | 477 | 473 / 477 | `e6b20b34dc009313` | 18,500 / 54 |
+| High Corrie | 0 + 4 | 292 | 379 / 379 | `7dd1c1ec42907622` | 16,074 / 53 |
+| Ridge | 2 + 3 | 230 | 494 / 496 | `8071c7f370cb864e` | 16,824 / 50 |
+
+Only the six direct conflicts disappeared. All retained A32 placements matched the control at full precision. No additional sapling entered the plan. Rebuild the lower layers together. Counts below compare accepted rows against the original mixed v2 floor, so the differences include both the new midstory and the reserved events.
+
+| World | v2 accepted | v3 accepted / proposed | Unchanged | Lost / gained | Shared IDs with changed fields |
+|---|---:|---:|---:|---:|---:|
+| Wildwood | 64,119 | 63,490 / 70,574 | 63,173 | 900 / 271 | 46 |
+| High Corrie | 42,665 | 42,307 / 47,712 | 42,136 | 500 / 142 | 29 |
+| Ridge | 57,063 | 56,559 / 63,894 | 55,898 | 1,100 / 596 | 65 |
+
+All changed shared IDs belong to Brakes. Preserve version-specific identity on load. There were zero crossings between reserved events, A32 and the rebuilt lower rights, including proposals rejected at final contact. The closest residual separation after the extra pads was 0.000000226 / 0.000218875 / 0.002512610 m. In particular the first residual may disappear after coordinate rounding. Keep the signed double-precision rights, with separate validation on any packed representation. Do not introduce a tolerance that admits overlap.
+
+| World | Events | Fixed floor + events | Through A32 | Final rights |
+|---|---|---|---|---|
+| Wildwood | `ae5910ce0b4625fd` | `c6c308349f073658` | `39ba5b83e24d5631` | `cb1c9385c0ddefdd` |
+| High Corrie | `fba3cc9e3a8e10b2` | `27b4e5870e915b0e` | `d0bd8ebd4b9b3624` | `63bf3bf115d3599e` |
+| Ridge | `6c880e7b6ae9e6c3` | `25f64afc6489e451` | `9d34c267e1bdda1e` | `b4da2c78a5a70fe7` |
+
+| World | Events on walk / crossing / resume (m) | A32 on same segments (m) | Five plan bytes | Additional prefix, midstory and event bytes |
+|---|---:|---:|---:|---:|
+| Wildwood | 115.690 / 123.802 / 118.647 | 6.771 / 19.373 / 17.636 | 42,567,404 | 20,045,552 |
+| High Corrie | 180.429 / 200.041 / 200.041 | 3.614 / 12.492 / 6.379 | 30,939,394 | 14,667,644 |
+| Ridge | 34.027 / 47.921 / 43.723 | 3.613 / 9.995 / 13.443 | 38,686,756 | 18,221,816 |
+
+Memory counts are plan and vector storage only. They exclude the fixed world, test oracles, verification indexes, bodies and rendering. The A32 screens visited 343,036 / 241,624 / 307,232 stations. Uniform tier 1 would submit 1,066,468 / 864,304 / 1,176,472 additional triangles if all A32 were visible.
+
+**Separate Corrie15 alternative — veto.** The 15 cm inward variant for resident 1490971545 on tree 996436869249 passed the frozen canopy and original floor on all 24 discs. No contact with the four early wood groups or A32. The final floor blocked 23 of 24 discs through 38 intersections with accepted Brakes rows. Form 521 at 999540683716 and form 503 at 999540683725, 999540683727 and 999540683735 would lose their rights. Maximum overlap was 0.805885 m. Keep the existing residence fallback. This alternative was read-only throughout.
+
+### Reproduction and intake
 
 Use the same isolated 2e74f668 `BIOSPHERE_CANOPY_LAYER` study with `BIOSPHERE_EVENT_PREVIEW` alone in place of the sweep and riparian switches. In an empty scratch folder, keep the three original V6 `*-Holds.csv` files and the independent Corrie15 sweep. Run `python -B PreviewInputs.py <frozen-sweep-directory>` against the pinned original sweeps, verdicts and A32 controls. The test checks 9 / 4 / 5 whole events before any new midstory. Neither the extra Corrie mouth nor the edge variants participate in arbitration.
 
