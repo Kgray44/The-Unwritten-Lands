@@ -152,7 +152,8 @@ struct PassageStand:PrecisionStand
     // every cell so earlier scarps consume the same global 1200 slots.
 #include "LivingReplay.inl"
 
-    void Floor()
+    using EarlyRows=std::array<List<PoseSample>,31>;
+    void Floor(EarlyRows* early)
     {
         const Mosaic::ArrivalGrid grid{72};
         constexpr double pitch=512./72;
@@ -162,6 +163,12 @@ struct PassageStand:PrecisionStand
         };
         for (int i=0;i<grid.Nearby();++i) colony(grid.Early(i));
         for (int i=0;i<grid.Turf();++i) ShortTurf(i);
+        // Submit(Early) leaves the already uploaded prefix in Plants.
+        // Snapshot its occupancy fields before any later appends.
+        if (early)
+            for (const auto kind:{Herb::Fescue,Herb::Sorrel,Herb::Yarrow,Herb::Fireweed,
+                                 Herb::Oat,Herb::Fern,Herb::Litter,Herb::Bilberry})
+                (*early)[5+int(kind)]=Plants[5+int(kind)];
         for (int i=0;i<grid.All();++i)
         {
             const auto c=grid.Island(i);
@@ -178,7 +185,7 @@ struct PassageStand:PrecisionStand
         }) {}
 
     template<class Inspect>
-    PassageStand(const Terra::Valley::World& world,const Inspect& inspect):
+    PassageStand(const Terra::Valley::World& world,const Inspect& inspect,EarlyRows* early=nullptr):
         PrecisionStand(TerrainOnly{},world)
     {
         River.FocusRapids();
@@ -190,6 +197,6 @@ struct PassageStand:PrecisionStand
         assert(inspect(world,River,q));
         Canopy();
         TidalBed();
-        Floor();
+        Floor(early);
     }
 };
