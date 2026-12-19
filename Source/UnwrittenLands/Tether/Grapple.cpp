@@ -42,6 +42,15 @@ bool FGrapple::Fit(FFrame& F)
     const double Close = F.FirstPerson ? 1.-FMath::SmoothStep(40.,86.,EyeOffset.Size()) : 0.;
     const FVector NearTip = F.Eye + F.Aim.RotateVector({48.,10.5,-8.5});
     if (Close>=1.) F.Muzzle = NearTip;
+    else if (F.BodyGrip)
+    {
+        // The paired pose follows these targets. No bone reads on this
+        // path, including while the camera is travelling along the arm.
+        const FVector Chest = F.Pawn->GetActorLocation()+FVector(0.,0.,F.Pawn->BaseEyeHeight-20.);
+        const FVector Palm = Chest+F.Aim.RotateVector({26.,18.,0.});
+        const FVector ShoulderTip = Palm-F.Aim.RotateVector(FFieldThrower::RightGrip);
+        F.Muzzle = FMath::Lerp(ShoulderTip,NearTip,Close);
+    }
     else
     {
         const auto* Walker = Cast<ACharacter>(F.Pawn);

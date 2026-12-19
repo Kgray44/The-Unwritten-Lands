@@ -18,6 +18,9 @@ struct FFrame
     FQuat Aim = FQuat::Identity;
     uint64 WorldHi = 0, WorldLo = 0, WorldRevision = 0, Player = 0, Generation = 0;
     bool Focused = false, FirstPerson = false;
+    // Set only with the paired two-hand pose. Never feed an IK-adjusted
+    // right wrist back into the target for that same pose.
+    bool BodyGrip = false;
 };
 
 struct FSupport
