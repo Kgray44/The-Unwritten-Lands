@@ -1,5 +1,8 @@
 #include "WayfinderMenu.h"
 #include "../RunningBuild.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "WayfinderII/Headland.h"
 #include "WayfinderLens.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -683,6 +686,13 @@ void SWayfinderMenu::ComposeSettings()
     const FString SectionLabel=Page==EFieldPage::Developer
         ? FString::Printf(TEXT("DEVELOPER     /     %s"), Genesis::RunningBuild::Revision)
         : Overview ? TEXT("OVERVIEW") : Sections[Active].Label.ToUpper();
+#if UE_BUILD_DEVELOPMENT
+    if (Page==EFieldPage::Developer && FApp::IsUnattended() &&
+        FParse::Param(FCommandLine::Get(),TEXT("BookRoute")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_DEVELOPER heading=%s caption=%s"),*Heading,*SectionLabel);
+    }
+#endif
     Body->AddSlot().AutoHeight().Padding(0,2,0,15)
     [
         SNew(SBox).HeightOverride(70)
