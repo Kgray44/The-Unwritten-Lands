@@ -50,12 +50,15 @@ public:
                 const auto* row=LibraryTree::MeshFor(p.Form);
                 return row && row->Revision ? Admission::Ready : Admission::Profile;
             }
-            else if (const auto error=CheckStockPlant(s,5,t.Tile,region,p,HerbCheck))
+            else
             {
-                HerbCheck.State=*error;
-                return Admission::Profile;
+                if (const auto error=CheckStockPlant(s,5,t.Tile,region,p,HerbCheck))
+                {
+                    HerbCheck.State=*error;
+                    return Admission::Profile;
+                }
+                return Admission::Ready;
             }
-            return Admission::Ready;
         };
         const double start=FPlatformTime::Seconds();
         ++Visits;
