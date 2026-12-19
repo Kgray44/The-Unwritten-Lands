@@ -30,8 +30,14 @@ struct StockFixture:Fixture
         auto hash=Coast::Scramble(Field.Seed^7u);
         for (double z:Grid) hash=Coast::Scramble(hash^unsigned(int(std::lround(z))));
         assert(hash==0x84a44bd3u && River.Count==151);
-        for (int j=-11;j<=30;++j)
-        for (int i=-15;i<=28;++i)
+        Stock(false);
+    }
+    template<class World>
+    explicit StockFixture(const World& world):Fixture(world,8) {Stock(true);}
+    void Stock(bool wide)
+    {
+        for (int j=wide ? -25 : -11;j<=30;++j)
+        for (int i=-15;i<=(wide ? 53 : 28);++i)
         {
             auto roll=[&](int n){return Coast::Unit(Field.Seed,i,j,16+n);};
             const double x=(i+.12+.76*roll(0))*3.65,y=(j+.12+.76*roll(1))*3.65;
@@ -49,8 +55,8 @@ struct StockFixture:Fixture
         // LOD0 bounding box from Tools/GroveArt._boulder. Native bounds still win.
         constexpr double ex=1.10209408043,ey=.83479100236,ez=.87637257005;
         const double radius=std::hypot(ex,ey,ez);
-        for (int j=-9;j<=20;++j)
-        for (int i=-10;i<=19;++i)
+        for (int j=wide ? -18 : -9;j<=20;++j)
+        for (int i=-10;i<=(wide ? 36 : 19);++i)
         {
             Coast::StoneSite s;
             if (!Coast::BoulderAt(Field,i,j,true,[&](int n){return Grid[n];},s)) continue;
@@ -61,7 +67,7 @@ struct StockFixture:Fixture
                               radius*std::max({s.Scale,s.ScaleY,s.ScaleZ})});
         }
         Coast::ScatterShingle(Field,River,[&](const Coast::Shingle& s){
-            if (s.X>=-55. && s.X<=110. && s.Y>=-48. && s.Y<=110.)
+            if (wide || (s.X>=-55. && s.X<=110. && s.Y>=-48. && s.Y<=110.))
                 Stones.push_back({s.X,s.Y,radius*.5*std::max({s.Length/ex,s.Width/ey,s.Height/ez})});
         });
     }

@@ -41,6 +41,11 @@ struct Floor
         const auto soil=Valley.At(x,y);
         if (!soil || !(soil->NormalZ>0.)) return {};
         double cover=0.;
+        if constexpr (requires {Authority.Shade(x,y);})
+        {
+            cover=Authority.Shade(x,y);
+            if (!(cover>=0. && cover<=1.)) return {};
+        }
         for (const auto& n:Stand)
         {
             const auto& t=n.Value;
@@ -129,7 +134,7 @@ class Plan
         const auto h=land.At(x,y);
         const auto& s=h.Ground;
         if (!s.Valid()) return Status::Incomplete;
-        if (roll(2)>=h.Grove || s.Z<1.5) return Status::Ready;
+        if (roll(2)>=h.Grove*(1.-.85*s.Patch.Canopy) || s.Z<1.5) return Status::Ready;
         const auto* form=Select(Bound,i,j,x,y,h);
         if (!form) return Status::Ready;
         const double scale=Coast::Mix(form->MinScale,form->MaxScale,.63*roll(3)+.37*h.Maturity);
