@@ -14,20 +14,21 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
 DUFF=("NeedleFloor","LeafFloor","Grove","Margin","Pool","Crag","Shore")
+SAMPLE=("Grove","Stand","SpruceBase","Slope","Crag","Reach","TurnBank","Margin","Shore","Summit")
 SHOOTS=("Fir","Hemlock","ShadeFir","LayerHemlock","Grove","Margin")
 BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False, shoots=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False, shoots=False, sample=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=SHOOTS if shoots else DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=SAMPLE if sample else SHOOTS if shoots else DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -76,6 +77,56 @@ def check_climb(log, near=False):
     print("PASS", "closer return" if near else "equal distance")
 
 
+def scrambled(value):
+    value&=0xffffffff
+    value=((value^(value>>16))*0x7feb352d)&0xffffffff
+    value=((value^(value>>15))*0x846ca68b)&0xffffffff
+    return value^(value>>16)
+
+
+def check_sample(data,eyes):
+    """Confirm that the labelled views are the selected world sites."""
+    digest=eyes[0][0]
+    choice={"845b1ddb":"Wildwood","996ef6ce":"Corrie","cdc194a5":"Ridge"}[digest]
+    commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+    assert ",".join(f"{n}:{cmd}" for cmd,n in commands)==route(choice,sample=True)
+    before=data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0]
+    assert woodland_ready(before,corrie=choice=="Corrie",ridge=choice=="Ridge")
+    sites=re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)",data)
+    assert [s for s,*_ in sites]==list(SAMPLE)
+    observations=re.findall(r"REGION_SAMPLE site=(\w+) ([^\r\n]+)",data)
+    assert [s for s,_ in observations]==[s for s in SAMPLE if s!="SpruceBase"]
+    records=dict(observations)
+    seed=int(digest,16)
+    for site,key,xyz,aim in sites:
+        assert key==digest
+        x,y,z=(float(n)*.01 for n in aim.split(","))
+        if site=="SpruceBase":
+            ident,rank=re.findall(r"REGION_ROOT family=1 id=(\d+) rank=([0-9a-f]{8})",data)[0]
+            assert int(ident)>>32==(232 if choice=="Corrie" else 204)
+            assert int(rank,16)==scrambled(seed^int(ident)^0x71fcb523) and x*x+y*y>9999.9
+            continue
+        r=dict(field.split("=") for field in records[site].split())
+        i=int(r["index"])
+        if site in ("Reach","TurnBank"):
+            assert int(r["rank"],16)==scrambled(seed^i^0x3ed1102b)
+            assert abs(y)>=19.999 and float(r["depth_m"])>=.04 and float(r["flow_m3_s"])>0.
+            continue
+        grid=(i*27581+seed+(0x1e47 if site=="Stand" else 0xc381))&65535
+        assert i in range(65536) and grid==int(r["grid"])
+        gx,gy=4*(grid%256-128),4*(grid//256-128)
+        assert gx*gx+gy*gy>=140**2 and max(abs(gx),abs(gy))<=438
+        if site in ("Summit","Shore"):
+            x,y,_=(float(n)*.01 for n in xyz.split(","))
+        assert abs(gx-x)+abs(gy-y)<.001,(site,gx,gy,x,y)
+        grade=float(r["grade"])
+        assert {"Grove":float(r["woods"])>=.84, "Stand":float(r["woods"])>=.84,
+                "Slope":.38<=grade<=.74,"Crag":float(r["rock"])>=.8 and grade>=.8,
+                "Margin":float(r["meadow"])>=.58,"Shore":float(r["coast"])<=14.,
+                "Summit":float(r["height"])>=67.}[site]
+    print("Sample",choice,len(sites),"sites")
+
+
 def audit(log):
     data = log.read_text(errors="replace")
     assert "-VerdantRoam" in data and "LogExit: Exiting." in data
@@ -84,6 +135,8 @@ def audit(log):
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
     if "-WoodlandLight" in data:
+        from Stride import grass_selection
+        print("Grass display",grass_selection(data))
         mode,=re.findall(r'CsvExecCommand : Genesis.BookRoute (Noon|Cloud)" \[Frame 560\]',data)
         assert data.index("GENESIS_FACE settled=")<data.index('CsvExecCommand : Shot" [Frame 820]')
         light=re.findall(r"WOODLAND_LIGHT elevation=61.0 kelvin=6500 sun=([.\d]+) cover=([-.\d]+) air=([.\d]+) rain=0.000",data)
@@ -92,6 +145,9 @@ def audit(log):
         print(mode,light[0])
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    if "-WoodlandSample" in data:
+        sites=SAMPLE
+        check_sample(data,eyes)
     if "-WoodlandShoots" in data:
         sites=SHOOTS
         assert "WILDWOOD_DISPLAY generation=5" in data and "-WildwoodStudy" not in data
@@ -369,6 +425,8 @@ if __name__=="__main__":
     elif sys.argv[1]=="--light":
         assert sys.argv[2] in ("Noon","Cloud")
         print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
+    elif sys.argv[1]=="--sample":
+        print(route(sys.argv[2],sample=True))
     elif sys.argv[1]=="--shoots":
         print(route(sys.argv[2],shoots=True))
     elif sys.argv[1]=="--botany":

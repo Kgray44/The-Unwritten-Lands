@@ -96,6 +96,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (Command==TEXT("Ahead")) { PC.SetControlRotation(FRotator(0.,0.,0.)); return true; }
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
+    const bool SampleSites=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
     const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle"),Wake=Command==TEXT("Boil");
     const unsigned Family=Command==TEXT("SpruceBase") ? 1u : Command==TEXT("MapleBase") ? 2u :
@@ -105,7 +106,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         // Blind sample from the admitted population, never from a particular
         // mesh, LOD or camera. Reject obstructed sightlines before ranking.
         const auto* Stand=Island.ReadyCanopy();
-        if (!Stand || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodTransect"))) return false;
+        if (!Stand || (!SampleSites && !FParse::Param(FCommandLine::Get(),TEXT("WildwoodTransect")))) return false;
         uint64 Winner=0;
         uint32 Rank=0;
         for (size_t I=0;I<Stand->Count();++I)
@@ -113,7 +114,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             const auto Tree=Stand->Parent(I);
             if (!Tree || Tree->Form/100!=Family || Tree->Form==201 || Tree->Form==301 ||
                 Tree->X*Tree->X+Tree->Y*Tree->Y<10000.) continue;
-            const uint32 Hash=Coast::Scramble(Island.Digest^uint32(Tree->Id)^0xc71ba35fu);
+            const uint32 Hash=Coast::Scramble(Island.Digest^uint32(Tree->Id)^(SampleSites ? 0x71fcb523u : 0xc71ba35fu));
             if (Winner && Hash<=Rank) continue;
             const FVector Root(Tree->X*100.,Tree->Y*100.,Tree->Z*100.+37.);
             const double Angle=double(Hash & 65535u)*UE_TWO_PI/65536.;
@@ -224,6 +225,50 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (Best<=0. || (Wake && Best<.14)) return false;
         UE_LOG(LogTemp,Display,TEXT("REGION_WATER site=%s reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f wet=%.4f"),
             *Command,*BestHit.Reach,BestHit.DepthM,BestHit.DepthMeanEstimateMps->Size(),*BestHit.DischargeM3s,BestHit.Wetness);
+    }
+    else if (SampleSites && (Command==TEXT("Reach") || Command==TEXT("TurnBank")))
+    {
+        // Separate halves of the real channel. Rank by identity, never by
+        // whiteness, current speed, or the appearance of the bed.
+        const auto Path=Island.TraceCreekCourse();
+        const bool BankSide=Command==TEXT("TurnBank");
+        const int32 Mid=Path.Num()/2;
+        uint32 Rank=0;
+        int32 Chosen=INDEX_NONE;
+        Confluence::FWaterQuery Reading;
+        for (int32 K=BankSide ? Mid : 4; K<(BankSide ? Path.Num()-6 : Mid); ++K)
+        {
+            const uint32 Key=Coast::Scramble(Island.Digest^uint32(K)^0x3ed1102bu);
+            if (Chosen!=INDEX_NONE && Key<=Rank) continue;
+            const FVector Q=Path[K];
+            const auto Hit=Confluence::AtReach(Island,Q);
+            if (Hit.Body!=Confluence::EBody::Channel || !Hit.SurfaceM.IsSet() || !Hit.Reach.IsSet() ||
+                !Hit.DischargeM3s.IsSet() || !Hit.DepthMeanEstimateMps.IsSet() ||
+                *Hit.DischargeM3s<=0. || Hit.DepthM<.04) continue;
+            const FVector SurfacePoint(Q.X,Q.Y,*Hit.SurfaceM*100.);
+            const FVector Here=Origin.InverseTransformPosition(SurfacePoint);
+            if (Here.Z<155. || FMath::Abs(Here.Y)<2000.) continue;
+            const auto Along=(Path[K+1]-Path[K-1]).GetSafeNormal2D();
+            if (Along.IsNearlyZero()) continue;
+            const FVector Cross(-Along.Y,Along.X,0.);
+            const auto ViewPoint=SurfacePoint-Along*215.+Cross*((Key&1u ? 1. : -1.)*(BankSide ? 385. : 95.));
+            double GroundZ;
+            if (!Island.FloorAt(ViewPoint,GroundZ)) continue;
+            const auto FloorPoint=Origin.InverseTransformPosition(ViewPoint);
+            const FVector Pivot(FloorPoint.X,FloorPoint.Y,FMath::Max(GroundZ,Here.Z)+158.);
+            if (BankSide && Confluence::At(Island,Origin.TransformPosition(
+                    FVector(Pivot.X,Pivot.Y,GroundZ))).Body!=Confluence::EBody::Dry) continue;
+            if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(Pivot),SurfacePoint+FVector(0.,0.,12.),
+                FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(7.f))) continue;
+            Chosen=K;
+            Reading=Hit;
+            Rank=Key;
+            Target=Here;
+            P=Pivot;
+        }
+        if (Chosen==INDEX_NONE) return false;
+        UE_LOG(LogTemp,Display,TEXT("REGION_SAMPLE site=%s index=%d rank=%08x reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f"),
+            *Command,Chosen,Rank,*Reading.Reach,Reading.DepthM,Reading.DepthMeanEstimateMps->Size(),*Reading.DischargeM3s);
     }
     else if (Stream)
     {
@@ -364,10 +409,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const bool Deposits=Needles || Leaves;
         if (Deposits && (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodFloorSurvey"))))
             return false;
-        const bool Forest=Command==TEXT("Grove") || Deposits, Rock=Command==TEXT("Crag");
+        const bool Community=SampleSites && Command==TEXT("Stand");
+        const bool Hillside=SampleSites && Command==TEXT("Slope");
+        const bool Forest=Command==TEXT("Grove") || Deposits || Community, Rock=Command==TEXT("Crag");
         const bool High=Command==TEXT("Summit"), Beach=Command==TEXT("Shore");
         const bool Meadow=Command==TEXT("Margin");
-        if (!(Forest || Rock || High || Beach || Meadow)) return false;
+        if (!(Forest || Rock || High || Beach || Meadow || Hillside)) return false;
         TArray<FVector> Exclusions;
         TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
         Island.GetComponents(Groups);
@@ -387,7 +434,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         bool Found=false;
         for (uint32 I=0;I<65536;++I)
         {
-            const uint32 Salt=Needles ? 0xb721u : Leaves ? 0x387du : 0u;
+            const uint32 Salt=SampleSites ? (Community ? 0x1e47u : 0xc381u) : Needles ? 0xb721u : Leaves ? 0x387du : 0u;
             const uint32 Key=(I*27581u+Island.Digest+Salt)&65535u;
             const double X=4.*(int(Key%256)-128),Y=4.*(int(Key/256)-128);
             if (FMath::Abs(X)>438. || FMath::Abs(Y)>438. || X*X+Y*Y<140.*140.) continue;
@@ -401,7 +448,22 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 const auto Mat=Parents->At(*Grid,X,Y);
                 if (!Mat || (Needles ? Mat->Needles : Mat->Leaves)<.32) continue;
             }
-            if (!(Forest && (Deposits || (H.Woods>.84 && Grade<.28))) &&
+            if (SampleSites && Meadow)
+            {
+                // A local transition, not the broad centre of a meadow.
+                bool Edge=false;
+                for (const int Offset:{-12,12})
+                {
+                    const auto Next=Grid->At(X+Offset,Y);
+                    if (!Next || Next->ElevationM<1.4 || Next->ChannelM<16.) continue;
+                    const auto Adjacent=Verdant::Wildwood::Habitat(Grid->Field,X+Offset,Y,
+                        Next->ElevationM,std::tan(Next->SlopeRad),Next->Moisture);
+                    Edge|=Adjacent.Meadow<.42;
+                }
+                if (!Edge) continue;
+            }
+            if (!(Hillside && Grade>.38 && Grade<.74 && S->ElevationM>12.) &&
+                !(Forest && (Deposits || (H.Woods>.84 && Grade<.28))) &&
                 !(Meadow && H.Meadow>.58 && Grade<.22 && S->CoastM>30.) &&
                 !(Rock && S->Bedrock>.8 && Grade>.8) &&
                 !(High && S->ElevationM>67. && Grade<.51) &&
@@ -412,6 +474,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             {
                 P=Target+FVector(0.,0.,180.);
                 Target+=Down*2000.-FVector(0.,0.,High ? 600. : 230.);
+            }
+            else if (Community || Hillside)
+            {
+                // A wider community or exposed face, in the same physical world.
+                P=Target+Down*(Hillside ? 1020. : 460.)+FVector(0.,0.,Hillside ? 210. : 157.);
             }
             else P=Target+Down*(Rock ? 450. : 123.)+FVector(0.,0.,Rock ? 84. : 168.);
             if (Exclusions.ContainsByPredicate([&](const FVector& Disk)
@@ -441,6 +508,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 { Clear=false; break; }
             }
             if (!Clear) continue;
+            if (SampleSites)
+            {
+                UE_LOG(LogTemp,Display,TEXT("REGION_SAMPLE site=%s index=%u grid=%u grade=%.4f height=%.3f woods=%.4f meadow=%.4f rock=%.4f coast=%.3f"),
+                    *Command,I,Key,Grade,S->ElevationM,H.Woods,H.Meadow,S->Bedrock,S->CoastM);
+            }
             if (Deposits)
             {
                 const auto Mat=Parents->At(*Grid,X,Y);

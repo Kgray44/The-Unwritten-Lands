@@ -1457,7 +1457,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
             WindSurfaces.Add(MeadowWind);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (GetNetMode()==NM_Standalone && IsWildwood() && MeadowWind &&
-                Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent")))
+                (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent")) ||
+                 Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"))))
                 SelectMeadowStudy();
 #endif
         }

@@ -735,11 +735,14 @@ void AIsland::SelectMeadowStudy()
         Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
         GrassOverride->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass") &&
         MeadowLODScale(Grass.Get())==.70f;
-    UStaticMesh* Candidate=Stock ? LoadObject<UStaticMesh>(nullptr,
-        TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_DuneBent.SM_DuneBent")) : nullptr;
+    const bool Sun=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"));
+    const bool Dune=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent"));
+    const TCHAR* Path=Sun ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent.SM_SunBent") :
+        TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_DuneBent.SM_DuneBent");
+    UStaticMesh* Candidate=Stock && (Sun!=Dune) ? LoadObject<UStaticMesh>(nullptr,Path) : nullptr;
     if (Candidate && Candidate->IsCompiling())
         FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Candidate,1));
-    bool Valid=Candidate && !Candidate->IsCompiling() && !Grass->IsCompiling() &&
+    bool Valid=Candidate && Candidate->GetPathName()==Path && !Candidate->IsCompiling() && !Grass->IsCompiling() &&
         Candidate->GetStaticMaterials().Num()==1 && Candidate->GetMaterial(0)==GrassOverride.Get() &&
         Candidate->GetNumLODs()==3 && Grass->GetNumLODs()==3 && Candidate->GetNumSourceModels()==3 &&
         Candidate->GetBounds().Origin.Equals(Grass->GetBounds().Origin,.001) &&
@@ -751,6 +754,7 @@ void AIsland::SelectMeadowStudy()
             (!L || Candidate->GetNumTriangles(L)<=Grass->GetNumTriangles(L)) &&
             FMath::Abs(Candidate->GetSourceModel(L).ScreenSize.Default-Screens[L])<.00001f;
     if (Valid) MeadowStudyGrass=Candidate;
-    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DUNEBENT selected=%d fallback=%d"),int(Valid),int(!Valid));
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_%s selected=%d fallback=%d"),
+        Sun ? TEXT("SUNBENT") : TEXT("DUNEBENT"),int(Valid),int(!Valid));
 }
 #endif

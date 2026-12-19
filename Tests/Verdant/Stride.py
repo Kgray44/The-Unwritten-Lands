@@ -11,18 +11,21 @@ def route(choice="Wildwood"):
     return ",".join(x for x in menu if not x.endswith(("Shot"," Frame")))
 
 
+def grass_selection(data):
+    choices=("DuneBent","SunBent")
+    requested=[x for x in choices if "-Wildwood"+x in data]
+    assert len(requested)<=1
+    rows=re.findall(r"WILDWOOD_(DUNEBENT|SUNBENT) ([^\r\n]*)",data)
+    assert rows==[(x.upper(),"selected=1 fallback=0") for x in requested],rows
+    return "SM_"+(requested[0] if requested else "Marram")
+
+
 def grass_receipt(data):
     """Compare actual component placements only in the diagnostic run."""
-    requested="-WildwoodDuneBent" in data
-    if requested:
-        assert data.count("WILDWOOD_DUNEBENT ")==1
-        assert "WILDWOOD_DUNEBENT selected=1 fallback=0" in data
-    else:
-        assert "WILDWOOD_DUNEBENT " not in data
+    display=grass_selection(data)
     if "-GrassProof" not in data:
         assert "WILDWOOD_GRASS tile=" not in data
         return None
-    display="SM_DuneBent" if requested else "SM_Marram"
     rows=re.findall(r"WILDWOOD_GRASS tile=(-?\d+,-?\d+) base=SM_Marram display="+display+
                     r" lod=0\.70 installed=1 n=([1-9]\d*) poses=([0-9a-f]{8})(?=\s|$)",data)
     assert rows and len(rows)==data.count("WILDWOOD_GRASS tile=")
@@ -35,7 +38,7 @@ def grass_receipt(data):
 
 def grass_pair(control,candidate):
     # These are installed transforms, not a frame-by-frame visibility test.
-    assert control and candidate and control[0]=="SM_Marram" and candidate[0]=="SM_DuneBent"
+    assert control and candidate and control[0]=="SM_Marram" and candidate[0] in ("SM_DuneBent","SM_SunBent")
     assert control[1] and control[1]==candidate[1]
     return len(control[1])
 
