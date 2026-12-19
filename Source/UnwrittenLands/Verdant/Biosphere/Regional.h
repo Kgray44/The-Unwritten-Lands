@@ -17,6 +17,7 @@ using LibraryTree::Range;
 enum class Palette : unsigned { Spruce=1, Expanded=2 };
 inline constexpr unsigned Revision=1;
 inline constexpr unsigned EastCove=0x54530103u;
+inline constexpr unsigned ConnectedRevision=2;
 template<class World>
 constexpr unsigned ProducerOf(const World& w)
 {
@@ -34,8 +35,9 @@ struct Ticket
     {
         const auto& r=Tile;
         return World!=std::array<std::uint32_t,4>{} && Terrain && Edits && Epoch && Serial &&
-            Rules==Revision && (TerrainRevision==Terra::Valley::Revision || TerrainRevision==EastCove ||
-                (Forms==Palette::Expanded && UplandOpening(r.Field,TerrainRevision,Terrain))) &&
+            ((Rules==Revision && (TerrainRevision==Terra::Valley::Revision || TerrainRevision==EastCove ||
+                (Forms==Palette::Expanded && UplandOpening(r.Field,TerrainRevision,Terrain)))) ||
+             (Rules==ConnectedRevision && TerrainRevision==UplandProducer)) &&
             (Forms==Palette::Spruce || Forms==Palette::Expanded) &&
             r.Recipe==8 && r.Library==1 && r.Profile==1 &&
             r.Field.Radius==512. && r.Field.Relief==84. &&
@@ -194,7 +196,9 @@ inline double Fitness(const Profile& form,const Habitat& h,Mosaic::Tree cohort)
         default:return 0.;
     }
 }
-inline const Profile* Select(const Ticket& key,int i,int j,double x,double y,const Habitat& h)
+template<class PreferenceFor>
+inline const Profile* SelectWith(const Ticket& key,int i,int j,double x,double y,const Habitat& h,
+                                 const PreferenceFor& preference)
 {
     const auto& f=key.Tile.Field;
     const auto cohort=Mosaic::Succession(f,i,j,x,y,h.Ground.Patch);
@@ -203,7 +207,7 @@ inline const Profile* Select(const Ticket& key,int i,int j,double x,double y,con
     for (const auto& form:LibraryTree::Forms)
     {
         if (key.Forms==Palette::Spruce && form.Code/100!=1) continue;
-        const double weight=Fitness(form,h,cohort);
+        const double weight=preference(form,Fitness(form,h,cohort));
         if (weight<=0.) continue;
         // Explicit code lane, independent of the palette array order.
         const double score=weight*(.08+.92*Coast::Unit(f.Seed,i,j,9300+form.Code));
@@ -211,6 +215,10 @@ inline const Profile* Select(const Ticket& key,int i,int j,double x,double y,con
         {top=score;best=&form;}
     }
     return top>.018 ? best : nullptr;
+}
+inline const Profile* Select(const Ticket& key,int i,int j,double x,double y,const Habitat& h)
+{
+    return SelectWith(key,i,j,x,y,h,[](const Profile&,double weight){return weight;});
 }
 inline bool Approach(const Tree& t)
 {

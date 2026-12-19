@@ -58,9 +58,11 @@ bool StockFootprints(const Stand& s,const Matches& matches)
     return true;
 }
 
-class Occupancy
+template<bool Full>
+class RootIndex
 {
-    static constexpr int Width=24,Rows=18,Limit=8192;
+    static constexpr int Width=Full ? 128 : 24,Rows=Full ? 128 : 18,Limit=Full ? 32768 : 8192;
+    static constexpr int HalfHeight=Rows*4;
     struct Entry {RetainedRoot Disk;int Next;};
     std::array<int,Width*Rows> Heads{};
     std::vector<Entry> Data;
@@ -71,13 +73,15 @@ class Occupancy
     int West=-24,East=168;
     static_assert(48*ExtensionColumns+48<=Width*8);
 public:
-    explicit Occupancy(PilotArea area=PilotArea::Opening):Area(area)
+    explicit RootIndex(PilotArea area=PilotArea::Opening):Area(area)
     {
-        if (area==PilotArea::West) {West=-48*ExtensionColumns-24;East=24;}
+        if constexpr (Full) {West=-512;East=512;}
+        else if (area==PilotArea::West) {West=-48*ExtensionColumns-24;East=24;}
     }
     bool Owns(const Request& r) const
     {
-        return Area==PilotArea::Opening ? PilotTile(r) : ExtensionPoint(r.X*TileM,r.Y*TileM);
+        if constexpr (Full) return r.X>=-38 && r.X<38 && r.Y>=-38 && r.Y<38;
+        else return Area==PilotArea::Opening ? PilotTile(r) : ExtensionPoint(r.X*TileM,r.Y*TileM);
     }
     int Count() const {return int(Data.size());}
     int Stock(int group) const {return Original[group];}
@@ -98,13 +102,20 @@ public:
             {
                 Original[k]=s.Plants[k].Num();
                 if (Original[k]<0 || Original[k]>8192) return Status::Unsupported;
-                if (Area==PilotArea::West && Original[k] && (k<5 || k==21 || k==22))
+                if ((Full || Area==PilotArea::West) && Original[k] && (k<5 || k==21 || k==22))
                     return Status::Unsupported;
+            }
+            if constexpr (Full)
+            {
+                int count=0;
+                for (const auto n:Original) count+=n;
+                if (count>Limit) return Status::Unsupported;
+                Data.reserve(count);
             }
             Started=true;
         }
         if (!Stable(s)) return Status::Cancelled;
-        for (int budget=1024;Group<31 && budget>0;)
+        for (int budget=Full ? 256 : 1024;Group<31 && budget>0;)
         {
             // Stock trunks and rocks are already indexed by FWindwardStand.
             // Slots 21/22 are offshore landmarks, never roots.
@@ -113,10 +124,14 @@ public:
             --budget;
             if (t.ContainsNaN()) return Status::Incomplete;
             const auto p=t.GetLocation()*.01;
-            if (p.X<West || p.X>=East || p.Y< -72. || p.Y>=72.) continue;
+            if (p.X<West || p.X>=East || p.Y< -HalfHeight || p.Y>=HalfHeight)
+            {
+                if constexpr (Full) return Status::Incomplete;
+                else continue;
+            }
             const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
             if (!(radius>0. && radius<=3.5) || Count()>=Limit) return Status::Incomplete;
-            const int i=int((p.X-West)/8.),j=int((p.Y+72.)/8.);
+            const int i=int((p.X-West)/8.),j=int((p.Y+HalfHeight)/8.);
             if (i>=Width || j>=Rows) return Status::Incomplete;
             int& head=Heads[i+Width*j];
             Data.push_back({{p.X,p.Y,radius},head});
@@ -126,8 +141,8 @@ public:
     }
     bool Free(double x,double y,double radius) const
     {
-        if (Group!=31 || !(x>=West+7 && x<=East-7 && y>=-65. && y<=65. && radius>0. && radius<=1.25)) return false;
-        const int i=int((x-West)/8.),j=int((y+72.)/8.);
+        if (Group!=31 || !(x>=West+7 && x<=East-7 && y>=7-HalfHeight && y<=HalfHeight-7 && radius>0. && radius<=1.25)) return false;
+        const int i=int((x-West)/8.),j=int((y+HalfHeight)/8.);
         for (int u=std::max(0,i-1);u<=std::min(Width-1,i+1);++u)
         for (int v=std::max(0,j-1);v<=std::min(Rows-1,j+1);++v)
         for (int k=Heads[u+v*Width];k;k=Data[k-1].Next)
@@ -139,6 +154,8 @@ public:
         return true;
     }
 };
+
+using Occupancy=RootIndex<false>;
 
 // A 4 m T3 triangle and each refined 25 cm creek triangle share the
 // same diagonal. Bound relief on every intersected subcell. For small
