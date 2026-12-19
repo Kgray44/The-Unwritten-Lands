@@ -30,7 +30,7 @@ struct Rights
 
 struct Totals
 {
-    int Boulders=0,Shingle=0,Scarps=0;
+    int Boulders=0,Shingle=0,Scarps=0; // Scarps counts pre-thinning sites in the survey window
     int ProtectedWater=0,ProtectedStock=0,ProtectedOther=0,Eligible=0;
 };
 
@@ -163,7 +163,7 @@ public:
             out.Shingle==(w.Field.Seed==232?1453:956);
     }
 
-    bool Ribs(const World& w,Totals& out)
+    bool Ribs(const World& w,Totals& out,std::span<const Tile> tiles={})
     {
         // Reserve every possible stock rib BEFORE the 1200 cap, stone,
         // flood and forest rejection. No competing placement pass. A
@@ -176,15 +176,48 @@ public:
             const int k=Index(p.X+128,p.Y+128);
             return .01*p.At(w.HeightCm(k),w.HeightCm(k+p.Step),w.HeightCm(k+Width*p.Step));
         };
-        for (int j=-144;j<144;++j)
-        for (int i=-144;i<144;++i)
+        auto reserve=[&](int i,int j)
         {
             const double x=(i+Coast::Unit(w.Field.Seed,i,j,985))*pitch;
             const double y=(j+Coast::Unit(w.Field.Seed,i,j,986))*pitch;
             const auto b=Mosaic::Bedding(w.Field,i,j,x,y,bed);
-            if (!b.Width) continue;
+            if (!b.Width) return true;
             if (!Block(Rib(x,y,b),Scarp)) return false;
             ++out.Scarps;
+            return true;
+        };
+        if (tiles.empty())
+        {
+            // Full reference walk for checking maps without any pruning.
+            for (int j=-144;j<144;++j)
+            for (int i=-144;i<144;++i) if (!reserve(i,j)) return false;
+            return true;
+        }
+
+        // Any eligible support fits within 3 m of its site, including
+        // both display LODs. Round the enlarged interval out to entire
+        // jitter cells before evaluating the original immutable sites.
+        // A site spanning patches is evaluated once and blocks globally.
+        constexpr double reach=3.;
+        static_assert((1.61*1.361)*(1.61*1.361)+(.96*1.291)*(.96*1.291)<(reach-.17)*(reach-.17));
+        std::vector<std::uint64_t> visited(288*288/64);
+        for (auto tile:tiles)
+        {
+            if (tile.X< -10 || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return false;
+            const int x=West(tile.X),y=South(tile.Y);
+            auto first=[&](int a){return std::max(-144,int(std::floor((a-reach)/pitch))-1);};
+            auto last=[&](int a){return std::min(143,int(std::floor((a+Span+reach)/pitch))+1);};
+            const int x0=first(x),x1=last(x),y0=first(y),y1=last(y);
+            for(int j=y0;j<=y1;++j)
+            for(int i=x0;i<=x1;++i)
+            {
+                const int k=(j+144)*288+i+144;
+                auto& word=visited[k/64];
+                const auto bit=std::uint64_t(1)<<(k%64);
+                if (word&bit) continue;
+                word|=bit;
+                if (!reserve(i,j)) return false;
+            }
         }
         return true;
     }
@@ -271,7 +304,7 @@ public:
     // Call at the existing signed fit check. Layout must still be zero.
     // No spans or object pointers escape this call.
     static std::optional<Survey> Capture(const World& w,const Ticket& key,
-        const Coast::Rill& r,const Coast::Discharge& q)
+        const Coast::Rill& r,const Coast::Discharge& q,Uplands::Survey* report=nullptr)
     {
         const auto& id=key.Base;
         if (!w.Valid() || !key.Water || !key.Footprints || key.External<0 || key.External>32768 ||
@@ -300,6 +333,7 @@ public:
         // the bed. Match this adjustment only, never permit an XY refit.
         for(int i=r.Count-2;i>=0 && out.Signed[i].Z<.69;--i)
             out.Signed[i].Z=std::max(out.Signed[i].Z,out.Signed[i+1].Z+.002);
+        if (report) *report=*signedFit;
         return out;
     }
 
@@ -326,7 +360,7 @@ public:
             Cover::Grid grid;
             if (!grid.Wet(w,r,pos.size(),faces.size())) return {};
             for (const auto& a:*external) if (!grid.Block(a,Cover::External)) return {};
-            if (!grid.Rocks(w,r,stats) || !grid.Ribs(w,stats)) return {};
+            if (!grid.Rocks(w,r,stats) || !grid.Ribs(w,stats,tiles)) return {};
             for (const auto& tile:tiles)
             {
                 if (tile.X< -10 || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return {};

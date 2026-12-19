@@ -486,6 +486,61 @@ static void Supports(const V::World& w,const TerrainCheck::River& fit,const S::C
 #include "CorriesContacts.inl"
 #endif
 
+static void RibCost(const V::World& w,std::span<const S::Tile> route)
+{
+    using namespace S::Cover;
+    Grid reference;
+    S::Totals all;
+    assert(reference.Ribs(w,all));
+    int compared=0;
+    auto check=[&](std::span<const S::Tile> tiles)
+    {
+        Grid window;
+        S::Totals local;
+        assert(window.Ribs(w,local,tiles));
+        for(auto a:tiles)
+        for(int j=0;j<12;++j)
+        for(int i=0;i<12;++i)
+        {
+            const int k=V::Index(128+T::West(a.X)/4+i,128+T::South(a.Y)/4+j);
+            assert(reference.Flags(k)==window.Flags(k));
+            ++compared;
+        }
+    };
+    // Each tile alone exercises four edges even where adjacent
+    // ownership would otherwise hide an undersized search.
+    for(int y=-9;y<10;++y)
+    for(int x=-10;x<10;++x)
+    {
+        const S::Tile one{x,y,1};
+        check({&one,1});
+    }
+    check(route);
+    int localCount=0;
+    auto measure=[&](std::span<const S::Tile> tiles)
+    {
+        Grid window;
+        S::Totals count;
+        const auto start=Clock::now();
+        assert(window.Ribs(w,count,tiles));
+        const auto elapsed=Elapsed(start);
+        if (!tiles.empty()) localCount=count.Scarps;
+        else assert(count.Scarps==all.Scarps);
+        return elapsed;
+    };
+    std::array<double,9> full{},local{};
+    for(int i=0;i<9;++i)
+    {
+        if (i%2) {local[i]=measure(route);full[i]=measure({});}
+        else {full[i]=measure({});local[i]=measure(route);}
+    }
+    std::sort(local.begin(),local.end());
+    std::sort(full.begin(),full.end());
+    std::printf("rib cells %d full %d scoped %d medians %.4f -> %.4f ms\n",compared,all.Scarps,localCount,
+        full[4],local[4]);
+    assert(localCount>0 && localCount<all.Scarps);
+}
+
 static void Coverage(const V::World& w)
 {
     TerrainCheck::River fit(w);
@@ -520,6 +575,7 @@ static void Coverage(const V::World& w)
     const auto plan=Plan(w);
     Trial(w,m,fit,plan);
     for(const auto& a:plan) tiles.push_back({a.X,a.Y,a.SpacingM});
+    RibCost(w,tiles);
     {
         assert(!stock->Stage<Vec>(w,empty,rights,tiles,{},fit.Course,m.Faces,m.P));
         const auto startEmpty=Clock::now();
@@ -527,6 +583,7 @@ static void Coverage(const V::World& w)
         assert(ready && !ready->Current(ticket,ready->Identity) && !ready->Counts.ProtectedOther);
         const auto& floor=ready->Floor;
         const auto& stats=floor.Stats();
+        assert(stats.Shape==(w.Field.Seed==204?0x1c7c1929u:0x962f9de9u));
         std::printf("no external %08x shape=%08x ms=%.3f cells=%d added=%d moved=%d changedFaces=%d bytes=%zu\n",
             ready->Identity.Layout,stats.Shape,Elapsed(startEmpty),stats.Cells,stats.Added,
             stats.Changed,stats.Triangles,floor.Bytes());

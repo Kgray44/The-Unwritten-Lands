@@ -164,7 +164,8 @@ static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights
     job.Tiles=tiles;
     job.Boxes.emplace();
     TerrainCheck::River signedFit(w);
-    assert(job.Capture(w,signedFit.Course,signedFit.Budget));
+    const auto report=job.Capture(w,signedFit.Course,signedFit.Budget);
+    assert(report && report->Route.OutletM3s==signedFit.Budget.Rate && report->MaxFluxErrorM3s<.0001);
     assert(job.Stage(w,fit.Course,m.Faces,m.P));
     assert(!job.Stage(w,fit.Course,m.Faces,m.P));
     Streams(m,*job.Ready);

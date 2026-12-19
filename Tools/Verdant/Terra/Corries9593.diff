@@ -108,16 +108,19 @@ diff --git a/Source/UnwrittenLands/Creek.cpp b/Source/UnwrittenLands/Creek.cpp
 +#include "Verdant/Terra/CorriesFloor.h"
  #endif
  #include "Verdant/CoveSelection.h"
-@@ -202,4 +203,8 @@
-     float Gain=0.f;
-     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
-+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-+    if (ReliefJob && (!CorriesTrial || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()) ||
-+        !ReliefJob->Capture(*ValleyWorld,Course,Budget))) return;
-+#endif
-     const int Mouth=Course.Count-1;
-     // Keep the final physical fit even when an authored material lacks
-@@ -514,4 +519,8 @@
+@@ -149,4 +150,5 @@
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+     const bool CorriesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
++    if (ReliefJob && (!CorriesTrial || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
+     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
+     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
+@@ -164,4 +166,5 @@
+         const auto Study=
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++            ReliefJob ? ReliefJob->Capture(*ValleyWorld,Course,Budget) :
+             CorriesTrial ? Terra::Valley::Corries::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
+             StormTrial ? Terra::Valley::Storm::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
+@@ -514,4 +517,8 @@
              static_cast<unsigned long long>(Cells.GetAllocatedSize()+Seams.GetAllocatedSize()));
      }
 +#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -200,7 +203,16 @@ diff --git a/Source/UnwrittenLands/Water.cpp b/Source/UnwrittenLands/Water.cpp
 +#endif
  #include "CoastRill.h"
 
-@@ -113,4 +116,18 @@
+@@ -43,4 +46,8 @@
+     if (!Section || Section->ProcVertexBuffer.Num()<257*257) return false;
+     const FVector P=Pose.GetLocation();
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (ReliefJob && (!ReliefJob->Ready ||
++        !ReliefJob->Ready->Preserved(.01*P.X,.01*P.Y,.01*RadiusCm))) return false;
++#endif
+     double Ground;
+     if (!FloorAt(GetActorTransform().TransformPosition(P),Ground) || !(Ground>=P.Z)) return false;
+@@ -113,4 +120,18 @@
      if (!Carved)
      {
 +#if WITH_EDITOR && UE_BUILD_DEVELOPMENT

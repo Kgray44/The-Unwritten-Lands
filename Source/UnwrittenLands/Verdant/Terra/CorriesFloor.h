@@ -189,15 +189,17 @@ struct CorriesJob
     std::optional<Stock::Survey> Proof;
     std::shared_ptr<const CorriesFloor<Position>> Ready;
 
-    bool Capture(const World& w,const Coast::Rill& course,const Coast::Discharge& q)
+    std::optional<Uplands::Survey> Capture(const World& w,const Coast::Rill& course,const Coast::Discharge& q)
     {
         if (Ready || Proof || !Boxes || w.Producer!=Corries::Producer || Input.Base.Seed!=232 ||
-            Selected.Layout==0 || Boxes->size()!=size_t(Input.External)) return false;
+            Selected.Layout==0 || Boxes->size()!=size_t(Input.External)) return {};
         auto check=Selected;
         check.Layout=0;
-        if (check!=Input.Base) return false;
-        Proof=Stock::Survey::Capture(w,Input,course,q);
-        return Proof.has_value();
+        if (check!=Input.Base) return {};
+        Uplands::Survey report;
+        Proof=Stock::Survey::Capture(w,Input,course,q,&report);
+        if (!Proof) return {};
+        return report;
     }
 
     bool Stage(const World& w,const Coast::Rill& course,std::span<const int> faces,std::span<const Position> pos)
