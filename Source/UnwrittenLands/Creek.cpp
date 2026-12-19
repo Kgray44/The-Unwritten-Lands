@@ -14,6 +14,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Async/ParallelFor.h"
 #include "Verdant/WoodlandDisplay.h"
+#include "Verdant/StreamPatch.h"
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/WoodlandBank.h"
@@ -367,9 +368,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Only first-use interiors are independent. Shared corners/edges, index
     // ownership, discharge, rock lips and normal addition keep their old order.
-    struct FPoolCell { int32 Key,First,Last; };
-    struct FPoolPoint { Coast::RillVertex V; Coast::RockStrike Strike; };
-    constexpr int32 InnerSide=15, PerCell=InnerSide*InnerSide, BatchSize=32;
+    using FPoolCell=Verdant::StreamPatch::Cell;
+    using FPoolPoint=Verdant::StreamPatch::Point;
+    using Verdant::StreamPatch::InnerSide;
+    using Verdant::StreamPatch::PerCell;
+    using Verdant::StreamPatch::BatchSize;
     TArray<FPoolCell> Jobs;
     TArray<FPoolPoint> Buffer;
     const FPoolPoint* Interior=nullptr;
@@ -393,19 +396,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             ParallelFor(Count,[&Course,Field,Reaches,In=Jobs.GetData()+Job,Out=Buffer.GetData(),
                                LandPoints=Terrain.GetData()](int32 L)
             {
-                const auto& Cell=In[L];
-                const int32 X0=Cell.Key%257-128,Y0=Cell.Key/257-128;
-                for (int32 B=1;B<=InnerSide;++B)
-                for (int32 A=1;A<=InnerSide;++A)
-                {
-                    const int32 I=X0*(InnerSide+1)+A,J=Y0*(InnerSide+1)+B;
-                    const auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
-                    const int32 K=(F.Y+128)*257+128+F.X;
-                    const double H=F.At(LandPoints[K].Z,LandPoints[K+F.Step].Z,LandPoints[K+257*F.Step].Z);
-                    auto& Sample=Out[L*PerCell+(B-1)*InnerSide+A-1];
-                    Sample.V=Course.Vertex(Field,I*Course.Pitch,J*Course.Pitch,H*.01,
-                                           Cell.First,Cell.Last,Reaches,&Sample.Strike);
-                }
+                Verdant::StreamPatch::Project(Course,Field,Reaches,LandPoints,In[L],Out+L*PerCell);
             });
         }
         BaseX=(Key%257-128)*D;

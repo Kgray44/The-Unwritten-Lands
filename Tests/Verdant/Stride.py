@@ -61,7 +61,7 @@ def ground_receipt(data,parallel):
     if parallel:
         proof,=re.findall(r"WILDWOOD_INTERIORS cells=(\d+) used=(\d+) total=(\d+) bytes=(\d+) verify=1 mismatches=0",session)
         cells,used,total,size=map(int,proof)
-        assert used==225*cells and total==nodes and .8*nodes<used<nodes
+        assert (cells,used,total)==((251,56475,65425) if corrie else (237,53325,61809))
         assert 0<size<=1024*1024
     return hashes
 
