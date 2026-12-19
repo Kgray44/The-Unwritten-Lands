@@ -7,6 +7,9 @@ from GenesisPlayer import player_launched
 flags = set(u.SystemLibrary.get_command_line().split())
 survey = "-GenesisSurvey" in flags
 watershed = "-ValleyWatershed" in flags
+escarpment = "-ValleyEscarpment" in flags
+if escarpment:
+    assert watershed
 if watershed:
     assert survey and "-VerdantGenesis" in flags
     assert not flags & {"-ValleyBedrock","-ValleyDuff","-ValleyPebbles","-ValleyOutcrop"}
@@ -81,7 +84,7 @@ def valley(world, pawn, land):
         from pathlib import Path
         bindings = runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))
         if watershed:
-            bindings["verify_watershed"](land)
+            bindings["verify_watershed"](land,escarpment=escarpment)
         else:
             edition, = selected
             bindings["verify"](land, edition, shoulder="-ValleyShoulder" in flags)

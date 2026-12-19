@@ -595,7 +595,8 @@ void AIsland::Build()
         // original F4B ground in place when the trial cannot be realized.
         if (WatershedTrial && SurfaceTest && Mapped && BankMaterial!=OriginalBank)
         {
-            auto* Layer=LoadObject<UMaterialInterface>(nullptr,
+            auto* Layer=LoadObject<UMaterialInterface>(nullptr,FParse::Param(Args,TEXT("ValleyEscarpment")) ?
+                TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Escarpment/MI_Escarpment.MI_Escarpment") :
                 TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Valley/MI_Watershed.MI_Watershed"));
             float Mix=0.f;
             if (Layer && Layer->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),Mix) && Mix>0.f)
