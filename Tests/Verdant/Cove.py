@@ -108,7 +108,7 @@ def broadleaf_groups(visit, book, control):
     assert {(form, mesh): int(n) for form, mesh, n in found} == expected, found
 
 
-def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None, ordinary=False):
+def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None, ordinary=False, prior_terrain=None):
     data = log.read_text(errors="replace")
     upland = book in UPLANDS
     if upland:
@@ -125,7 +125,11 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert "-CoveMenuReview" in data and "-CovePassage" not in data
         assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
         passage = BOOK[book]
-    ridge=book=="Wildwood" and "-WildwoodRidge" in data
+    # A cold start must recover the previous geography from the mark alone.
+    if route == "load":
+        assert "-WildwoodRidge" not in data
+    ridge = book == "Wildwood" and (
+        prior_terrain == "cdc194a5" if route == "load" else "-WildwoodRidge" in data)
     if ridge:
         assert "-WildwoodAretes" not in data and "-CorrieRelief" not in data and "-WildwoodCompare" not in data
         terrain="cdc194a5"
@@ -240,7 +244,7 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     assert len(points) > 50
     assert all(abs(float(a)-x) < 1 and abs(float(b)-y) < 1 for a, b in points[-50:])
     assert float(re.findall(floor, walking)[-1][0]) > x + 400
-    return other, home, groups
+    return other, home, (groups, ridge_stamps) if ridge else groups
 
 
 if __name__ == "__main__":
@@ -269,6 +273,6 @@ if __name__ == "__main__":
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book, control=control, ordinary=args.ordinary_variety)
+            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book, control=control, ordinary=args.ordinary_variety, prior_terrain=menu[1][3])
         print("PASS", menu[1], digest)
 

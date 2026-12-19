@@ -112,6 +112,9 @@ def audit(log):
             print("Fitted close subjects",re.findall(r"WILDWOOD_DETAIL id=(\d+) code=(\d+)",data))
     if "-WildwoodReachReview" in data:
         sites=REACH
+        if "-WildwoodCorries" in data:
+            assert "GENESIS_CHANNEL_ROCK x=89.87458" in data
+            assert "UPLANDS digest=996ef6ce raw=56 fitted=154 " in data
         hits=re.findall(r"REGION_WATER site=(\w+) reach=(\d+) depth_m=([.\d]+) speed_m_s=([.\d]+) flow_m3_s=([.\d]+) wet=([.\d]+)",data)
         assert tuple(h[0] for h in hits)==REACH[:3]
         assert all(float(h[4])>0 and float(h[2])>=.055 for h in hits)
@@ -325,6 +328,8 @@ if __name__=="__main__":
         print(route("Wildwood",study=True,corries=True))
     elif sys.argv[1]=="--close":
         print(route("Wildwood",close=True))
+    elif sys.argv[1]=="--corrie-water":
+        print(route("Wildwood",study=True,stream=True))
     elif sys.argv[1]=="--water":
         print(route("Wildwood",stream=True))
     elif sys.argv[1]=="--climb":

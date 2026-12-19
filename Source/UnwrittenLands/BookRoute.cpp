@@ -149,6 +149,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodReachReview"))) return false;
         const auto Course=Island.TraceCreekCourse();
         double Best=-1.;
+        // Keep the second surveyed rock in each catchment fixed across films.
+        const FVector WakeRock=Island.Digest==0x996ef6ceu ? FVector(8987.458,-5362.094,0.) :
+            FVector(1475.51,-4625.93,0.);
         Confluence::FWaterQuery BestHit;
         for (int K=3;K+3<Course.Num();++K)
         {
@@ -168,7 +171,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 const double Speed=Water.DepthMeanEstimateMps->Size();
                 const double Score=Pool ? Water.DepthM/(.35+Speed) :
                     Shoal ? Speed/(1.+8.*FMath::Abs(Water.DepthM-.14)) :
-                    1./(1.+FVector::DistSquared2D(Local,FVector(1475.51,-4625.93,0.))*.0001);
+                    1./(1.+FVector::DistSquared2D(Local,WakeRock)*.0001);
                 if (Score<=Best) continue;
                 const FVector Eye=Point+Along*(Wake ? 260. : -145.)+Side*(Wake ? 98. : 124.)+FVector(0.,0.,Pool ? 171. : 132.);
                 bool Clear=true;
