@@ -2,8 +2,9 @@
 // Inputs are the saved Windward map settings and the original 31 groups.
 #include "PrecisionStand.h"
 #include <cstdio>
+#include <string_view>
 
-static std::vector<Plant> Accepted(PrecisionStand& s)
+static std::vector<Plant> Accepted(PrecisionStand& s,bool proof)
 {
     WalkPlan plan(true,true);
     StockMasks masks;
@@ -17,6 +18,18 @@ static std::vector<Plant> Accepted(PrecisionStand& s)
         full=PlacementDigest(full,p);
     }));
     assert(all.size()==296 && ids==0x8a792f54428d106eull && full==0x1dc77b6e7bd2fd0dull);
+    if (proof)
+    {
+        for (const auto& p:all)
+        {
+            std::printf("VERDANT_ROOT %016llx %d",p.Id,int(p.Kind));
+            for (double v:{p.X,p.Y,p.Z,p.East,p.North,p.YawDegrees,p.Scale,p.Height,p.Pad,p.Space,p.Suitability})
+                std::printf(" %016llx",std::bit_cast<Key>(v));
+            std::puts("");
+        }
+        std::printf("VERDANT_WALK phase=5 state=6 fixture=1 offered=%zu ids=%016llx full=%016llx\n",all.size(),ids,full);
+        return all;
+    }
     std::printf("accepted,%zu,%016llx,%016llx\n",all.size(),ids,full);
     for (size_t i=0;i<all.size();++i)
     {
@@ -115,11 +128,13 @@ static void Transect(const PrecisionStand& s,const std::vector<Plant>& all)
     }
 }
 
-int main()
+int main(int argc,char** argv)
 {
     PrecisionStand s;
     s.StockShade=s.SampleGround=true;
-    const auto all=Accepted(s);
+    const bool proof=argc==2 && std::string_view(argv[1])=="--proof";
+    const auto all=Accepted(s,proof);
+    if (proof) return 0;
     Screening(s,all);
     Transect(s,all);
 }

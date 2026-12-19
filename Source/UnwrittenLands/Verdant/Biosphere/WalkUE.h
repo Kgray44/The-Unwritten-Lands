@@ -139,11 +139,25 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     {
         if (w.Plan.State()==WalkStage::Ready)
         {
+#if UE_BUILD_DEVELOPMENT
+            // Opt-in diagnostic only. Do not score frame or append costs
+            // with synchronous trace logging enabled.
+            const bool proof=FParse::Param(FCommandLine::Get(),TEXT("GroveProof"));
+#endif
             const double appendStart=FPlatformTime::Seconds();
             if (w.Plan.OfferAll(scene,snapshot,[&](const Plant& p){
                 scene.Plants[5+int(p.Kind)].Add(Pose(p));
                 digest=(digest^p.Id)*1099511628211ull;
                 w.Full=PlacementDigest(w.Full,p);
+#if UE_BUILD_DEVELOPMENT
+                if (proof)
+                {
+                    const auto bits=[](double v){return std::bit_cast<uint64>(v);};
+                    UE_LOG(LogTemp,Display,TEXT("VERDANT_ROOT %016llx %d %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx"),
+                        uint64(p.Id),int(p.Kind),bits(p.X),bits(p.Y),bits(p.Z),bits(p.East),bits(p.North),bits(p.YawDegrees),
+                        bits(p.Scale),bits(p.Height),bits(p.Pad),bits(p.Space),bits(p.Suitability));
+                }
+#endif
             }))
             {
                 w.Stats.Offered=w.Plan.Count();
