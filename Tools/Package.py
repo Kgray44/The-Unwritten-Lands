@@ -675,7 +675,7 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
     return len(set(art))==11 and sorted(art)==sorted(shown)
 
 
-def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False, windows=False, study=None):
+def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False, windows=False, study=None, ridge=False):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
@@ -692,6 +692,23 @@ def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False,
         surface=study
     digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51469" if windows else "0.51468",720) if corrie else (
         "845b1ddb","54530107",144,254330,"0.50555",675)
+    # Fresh private 4 m comparison. Publication always requires the
+    # released geography, even on the same seed.
+    if ridge:
+        if windows or corrie or "CORRIE_RELIEF" in arrival or study is not None:
+            return None
+        digest,producer="cdc194a5","54530116"
+        if not all(arrival.count(marker)==1 for marker in (
+            "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 ",
+            "groups=13 ids=128116e085d8e493 ",
+            "WILDWOOD_CANOPY parents=1446 snapshot=b9fac58170fe6347 ",
+            "WILDWOOD_DISPLAY generation=3", "WILDWOOD_LITTER bound=1 ",
+            "WILDWOOD_REGROWTH proposed=", "WILDWOOD_COPSE proposed=",
+            "WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat",
+            "WILDWOOD_LOWBUSH mesh=SM_Lowbush_WhortleFull")):
+            return None
+        if re.search(r"WILDWOOD_\w+ (?:fallback|rejected)",arrival):
+            return None
     # High Corrie has distinct MSVC fast (game) and precise (editor)
     # discharge fits on the same geography. Verify the full signed outlet too.
     if corrie:

@@ -214,7 +214,15 @@ def audit(log):
             assert "groups=13 ids="+ids+" " in data and f"WILDWOOD_FLOOR roots={roots} " in data
         ice="-WildwoodAretes" in data
         tors="-WildwoodTors" in data or ice
-        if tors:
+        if ice and "-CorrieRelief" not in data:
+            assert "CORRIE_RELIEF" not in data and "CORRIE_CONTACT" not in data
+            assert "VALLEY_READY recipe=8 available=1 producer=54530116 digest=cdc194a5" in data
+            assert "UPLANDS digest=cdc194a5 raw=52 fitted=144 " in data
+            assert "WILDWOOD_FOREST digest=cdc194a5 trees=1446 bodies=1366 " in data
+            assert "groups=13 ids=128116e085d8e493 " in data
+            assert "WILDWOOD_CANOPY parents=1446 snapshot=b9fac58170fe6347 " in data
+            assert "VALLEY_MESH points=127987 faces=254330 fields=1 sampled=127987 stream=144 " in data
+        elif tors:
             assert "-CorrieRelief" in data and not seep and not corries
             producer,version,layout,shape,cells,added,moved,faces,remote,trees,bodies,ids=(
                 ("54530116","54530117","0b17c1a0","f63f6d30",5817,78507,72055,410534-254330+2*5817,1826,1437,1358,"9d1649c3ad0c67aa") if ice else
@@ -266,6 +274,10 @@ def audit(log):
             assert "LANDSCAPE ready trees=" in data and int(n)<=points and "VALLEY_MESH points="+n+" " in data
         if not corries:
             assert n=="127987"
+        if "-VerifyGroundUV" in data:
+            assert "-CheckCatchment" in data and "-CorrieRelief" in data
+            count=vertices-int(n)
+            assert data.count(f"CORRIE_FIELDS checked={count} expected={count} channels=4")==1
         assert "VALLEY_PILOT" not in data and "LANDSCAPE stock fallback" not in data
     else:
         assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]

@@ -674,7 +674,7 @@ private:
 
     UFUNCTION()
     void OnRep_Recipe();
-    void Build(bool FirstSurvey=false,TSharedPtr<Terra::Valley::World> DryValley={});
+    void Build(bool FirstSurvey=false,TSharedPtr<Terra::Valley::World> DryValley={},uint32 ExpectedTerrain=0);
 };
 
 UCLASS()

@@ -5,6 +5,7 @@
 #include "../Verdant/Terra/CoveArrival.h"
 #include "../Verdant/Terra/UplandsStudy.h"
 #include "../Verdant/Terra/Corries.h"
+#include "../Verdant/Terra/Aretes.h"
 
 namespace Wilds::Cove
 {
@@ -27,6 +28,8 @@ inline bool Reference(const Valley::World* world,int revision)
     // Core owns world selection. ReadyValley has already checked the live
     // recipe, owner and field. Use Terra's exact seed/producer/digest pairs.
     if (!world || !world->Valid() || revision!=1) return false;
+    if (world->Producer==Valley::Aretes::Producer)
+        return Valley::Aretes::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
     if (world->Producer==Valley::Corries::Producer)
         return Valley::Corries::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
     if (world->Producer==Valley::Uplands::Producer || world->Producer==Valley::Drumlins::Producer)

@@ -5,6 +5,7 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/ForestAssets.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Async/Async.h"
 #include "Engine/Canvas.h"
 #include "Components/CapsuleComponent.h"
@@ -37,6 +38,15 @@ bool CoveReturn()
 #else
     return false;
 #endif
+}
+
+// Restrict new ridge arrivals to a private development profile until
+// the coarse geography and both travel directions have been qualified.
+const Verdant::CoveSelection::FEntry& WildwoodArrival()
+{
+    using namespace Verdant::CoveSelection;
+    return Verdant::Wildwood::ReviewLayer(TEXT("WildwoodRidge")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("BookRoute")) ? Ridge : Verdant::CoveSelection::Wildwood;
 }
 
 bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
@@ -215,30 +225,29 @@ struct FWoodlandReturn
     TWeakObjectPtr<AIsland> Source;
     TWeakObjectPtr<ACharacter> Walker;
     FGuid Departure;
-    uint32 Seed=0;
+    uint32 Seed=0,Signature=0;
     bool Submitted=false;
 
     FWoodlandReturn(TSharedPtr<FStreamableHandle> InAssets,const UWaymark& Mark)
         : Assets(MoveTemp(InAssets)),Target(Mark.WorldId)
     {
-        Start({uint32(Mark.Recipe.Seed),Mark.Recipe.Radius,Mark.Recipe.Relief});
+        Start({uint32(Mark.Recipe.Seed),Mark.Recipe.Radius,Mark.Recipe.Relief},Mark.TerrainDigest);
     }
 
-    FWoodlandReturn(AHorizonController* PC,AIsland* Land,uint32 InSeed,TSharedPtr<uint8> Slot)
-        : Target(FGuid::NewGuid()),Traveller(PC),Source(Land),Walker(PC->GetCharacter()),Departure(Land->WorldId),Seed(InSeed)
+    FWoodlandReturn(AHorizonController* PC,AIsland* Land,const Verdant::CoveSelection::FEntry& Entry,TSharedPtr<uint8> Slot)
+        : Target(FGuid::NewGuid()),Traveller(PC),Source(Land),Walker(PC->GetCharacter()),Departure(Land->WorldId),Seed(Entry.Seed),Signature(Entry.Digest)
     {
-        Start({Seed,512.,84.},MoveTemp(Slot));
+        Start({Seed,512.,84.},Signature,MoveTemp(Slot));
     }
 
-    void Start(Coast::Field Field,TSharedPtr<uint8> Slot={})
+    void Start(Coast::Field Field,uint32 Requested,TSharedPtr<uint8> Slot={})
     {
-        Dry=Async(EAsyncExecution::ThreadPool,[Field,KeepAlive=MoveTemp(Slot)]()
+        Dry=Async(EAsyncExecution::ThreadPool,[Field,Requested,KeepAlive=MoveTemp(Slot)]()
         {
             // A cancelled ticket cannot queue a second background generation
             // while this one still owns the single numerical work slot.
             (void)KeepAlive;
-            return MakeShared<Terra::Valley::World>(Field.Seed==Verdant::CoveSelection::Corrie.Seed ?
-                Terra::Valley::Corries::Generate(Field) : Terra::Valley::Drumlins::Generate(Field)).ToSharedPtr();
+            return MakeShared<Terra::Valley::World>(Verdant::CoveSelection::ForestFor(Field,Requested)).ToSharedPtr();
         });
     }
 
@@ -274,6 +283,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         Gaze->Discontinuity();
     const FIslandRecipe Previous=Recipe;
     const FGuid PreviousWorld=WorldId;
+    const uint32 PreviousDigest=Digest;
     // Only the first schema's fresh arrival marks lacked a grid digest. Version 1
     // uses the original quantized grid to validate these before travel.
     const uint32 Expected = Destination.TerrainDigest==0 && Destination.LocalPosition.IsZero()
@@ -283,7 +293,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
     const bool ChangingValley=Previous.Version==Terra::Valley::Recipe ||
         Destination.Recipe.Version==Terra::Valley::Recipe;
-    auto Rebuild=[&](const FIslandRecipe& Next,const FGuid& Id,FWoodlandReturn* Arrival=nullptr)
+    auto Rebuild=[&](const FIslandRecipe& Next,const FGuid& Id,uint32 Terrain,FWoodlandReturn* Arrival=nullptr)
     {
         // The generator captures its owner when Build starts. The prior
         // stand must also release its bodies before the landing sweep.
@@ -294,10 +304,10 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         }
         Recipe=Next;
         // Only the requested landing can consume the draft. Rollback always rebuilds.
-        Build(false,Arrival ? Arrival->Take(Destination) : nullptr);
+        Build(false,Arrival ? Arrival->Take(Destination) : nullptr,Terrain);
     };
-    if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Pending);
-    auto Restore = [&](){ if (!Reuse) Rebuild(Previous,PreviousWorld); return false; };
+    if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Expected,Pending);
+    auto Restore = [&](){ if (!Reuse) Rebuild(Previous,PreviousWorld,PreviousDigest); return false; };
     if (!Ready || Digest!=Expected || (Recipe.Version==Terra::Valley::Recipe && !CoveReady(*this)))
         return Restore();
     FVector Target;
@@ -434,9 +444,8 @@ TSharedPtr<FWoodlandReturn> AHorizonController::PrepareWoodland(ECoveRoute Route
     if (InFlight.IsValid()) return {};
     TSharedPtr<uint8> Slot=MakeShared<uint8>(0);
     InFlight=Slot;
-    const auto Seed=Route==ECoveRoute::Corrie ? Verdant::CoveSelection::Corrie.Seed :
-        Verdant::CoveSelection::Wildwood.Seed;
-    auto Ticket=MakeShared<FWoodlandReturn>(this,Land,Seed,MoveTemp(Slot));
+    const auto& Entry=Route==ECoveRoute::Corrie ? Verdant::CoveSelection::Corrie : WildwoodArrival();
+    auto Ticket=MakeShared<FWoodlandReturn>(this,Land,Entry,MoveTemp(Slot));
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ENTRY requested=1"));
     return Ticket;
 }
@@ -469,14 +478,14 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     case ECoveRoute::Sound: Entry=&Sound; break;
     case ECoveRoute::Gorge: Entry=&Gorge; break;
     case ECoveRoute::Corrie: Entry=&Verdant::CoveSelection::Corrie; break;
-    case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
+    case ECoveRoute::Wildwood: Entry=&WildwoodArrival(); break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
     }
     if (Draft)
     {
         if (Draft->Submitted || Draft->Traveller.Get()!=this ||
             Draft->Source.Get()!=Island || !Draft->Walker.IsValid() || Draft->Walker.Get()!=GetCharacter() ||
-            Draft->Departure!=Island->WorldId || Draft->Seed!=Entry->Seed ||
+            Draft->Departure!=Island->WorldId || Draft->Seed!=Entry->Seed || Draft->Signature!=Entry->Digest ||
             !Draft->Target.IsValid() || !Verdant::CoveSelection::ForestSeed(Entry->Seed))
         {
             JourneyResult(TEXT("Your departure changed. Choose the valley again."));
@@ -487,7 +496,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
             1000.*(FPlatformTime::Seconds()-Draft->Started));
     }
     Mark->Recipe.Seed=int32(Entry->Seed);
-    const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed);
+    const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
     // Visit rebuilds and verifies this exact geography before saving.
     Mark->TerrainDigest=Entry->Digest;
     bool Fallback=false;
@@ -567,7 +576,7 @@ void AHorizonController::FinishCove()
     UE_LOG(LogTemp,Display,TEXT("VERDANT_ARRIVAL placed=%d fallback=%d wait_s=%.3f"),int(Placed),int(Fallback),Elapsed);
     if (Same)
         JourneyResult(!Placed ? TEXT("Forest unavailable. Stayed at the valley entrance.") :
-            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed),Placed);
+            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest),Placed);
 }
 
 void AHorizonController::NewIsland()
@@ -630,7 +639,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
             CoveDestination=Mark;
             CoveWalker=GetCharacter();
             LandingStarted=GetWorld()->GetRealTimeSeconds();
-            JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed)));
+            JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest)));
             return;
         }
     }
@@ -651,7 +660,7 @@ void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Ent
     if (Entering)
     {
         AwaitCove(Mark);
-        JourneyResult(FString::Printf(TEXT("%s. Return to the world to finish landing."),Verdant::CoveSelection::Name(Mark->Recipe.Seed)),true);
+        JourneyResult(FString::Printf(TEXT("%s. Return to the world to finish landing."),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest)),true);
         return;
     }
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))

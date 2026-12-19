@@ -148,12 +148,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
 #endif
+    const bool Ridge=FromGrid && ValleyWorld->Producer==Terra::Valley::Aretes::Producer;
     const bool Corries=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    const bool TorsTrial=FromGrid && (ValleyWorld->Producer==Terra::Valley::Tors::Producer ||
-        ValleyWorld->Producer==Terra::Valley::Aretes::Producer);
+    const bool TorsTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Tors::Producer;
     if (TorsTrial && !ReliefJob) return;
-    if (ReliefJob && ((!Corries && !TorsTrial) || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
+    if (ReliefJob && ((!Corries && !TorsTrial && !Ridge) || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
     const bool SeepageTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Seepage::Producer;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
@@ -162,7 +162,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #else
     constexpr bool TorsTrial=false,RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
 #endif
-    if (Corries || TorsTrial || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (Ridge || Corries || TorsTrial || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -173,6 +173,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             SeepageTrial ? Terra::Valley::Seepage::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             ReliefJob ? ReliefJob->Capture(*ValleyWorld,Course,Budget) :
 #endif
+            Ridge ? Terra::Valley::Aretes::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             Corries ? Terra::Valley::Corries::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             StormTrial ? Terra::Valley::Storm::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :

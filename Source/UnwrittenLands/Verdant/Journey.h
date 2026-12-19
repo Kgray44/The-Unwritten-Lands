@@ -1,6 +1,7 @@
 #pragma once
 #include "Terra/UplandsStudy.h"
 #include "Terra/Corries.h"
+#include "Terra/Aretes.h"
 
 namespace Verdant::CoveSelection
 {
@@ -31,6 +32,14 @@ inline constexpr bool ForestSeed(std::uint32_t Seed)
 {
     return Seed==Wildwood.Seed || Seed==Corrie.Seed;
 }
+// The two 204 surveys have distinct terrain signatures. A seed-only
+// request continues to mean the original Wildwood, including older saves.
+inline constexpr FEntry Ridge=[](){
+    auto Entry=Wildwood;
+    Entry.Digest=Terra::Valley::Aretes::Signature;
+    return Entry;
+}();
+static_assert(Ridge.Digest==0xcdc194a5u && Ridge.Seed==Wildwood.Seed);
 static_assert(Wildwood.Seed==204 && Wildwood.Digest==0x845b1ddbu);
 static_assert(Shelf.Seed==205 && Shelf.Digest==0x1d843395u);
 static_assert(Sound.Seed==207 && Sound.Digest==0xbf9257bau);
@@ -60,17 +69,35 @@ inline constexpr int PhysicalTrees(std::uint32_t Digest)
     return 0;
 }
 
+inline constexpr const FEntry* ForMark(std::int32_t Seed,std::uint32_t Digest)
+{
+    if (std::uint32_t(Seed)==Ridge.Seed && Digest==Ridge.Digest) return &Ridge;
+    const auto* Entry=ForSeed(Seed);
+    return Entry && Entry->Digest==Digest ? Entry : nullptr;
+}
+
 inline constexpr bool Matches(std::int32_t Seed,std::uint32_t Digest)
 {
-    const auto* Entry=ForSeed(Seed);
-    return Entry && Entry->Digest==Digest;
+    return ForMark(Seed,Digest)!=nullptr;
 }
 
 inline constexpr bool MatchesProducer(const Coast::Field& Field,int RecipeVersion,std::uint32_t Producer,std::uint32_t Digest)
 {
     if (!Matches(static_cast<std::int32_t>(Field.Seed),Digest)) return false;
+    if (Digest==Ridge.Digest) return Terra::Valley::Aretes::Matches(Field,RecipeVersion,Producer,Digest);
     return Terra::Valley::Arrival::Matches(Field,RecipeVersion,Producer,Digest) ||
         Terra::Valley::Uplands::Matches(Field,RecipeVersion,Producer,Digest) ||
         Terra::Valley::Corries::Matches(Field,RecipeVersion,Producer,Digest);
+}
+
+// Resolve the signed pair before launching a numerical job. Never fall
+// through to another producer if a request is stale or incomplete.
+inline Terra::Valley::World ForestFor(const Coast::Field& Field,std::uint32_t Digest)
+{
+    if (!ForestSeed(Field.Seed) || Field.Radius!=512. || Field.Relief!=84. ||
+        !Matches(std::int32_t(Field.Seed),Digest)) return {};
+    if (Digest==Ridge.Digest) return Terra::Valley::Aretes::Generate(Field);
+    if (Digest==Corrie.Digest) return Terra::Valley::Corries::Generate(Field);
+    return Terra::Valley::Drumlins::Generate(Field);
 }
 }

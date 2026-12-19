@@ -94,7 +94,7 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             if (Arete && Tor) return {};
             if (Arete || Tor)
             {
-                if (!FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
+                if ((Tor && !FParse::Param(Line,TEXT("CorrieRelief"))) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
                     FParse::Param(Line,TEXT("WildwoodCorries")) || FParse::Param(Line,TEXT("WildwoodSeepage")) ||
                     FParse::Param(Line,TEXT("WildwoodStorm")) || FParse::Param(Line,TEXT("WildwoodSpurs")) ||
                     FParse::Param(Line,TEXT("WildwoodTill")) || Field.Seed!=204) return {};
@@ -406,6 +406,9 @@ bool AIsland::IsVerdantUplands() const
 
 bool AIsland::IsWildwood() const
 {
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Aretes::Producer && !ValleyTrial(*this))
+        return GetNetMode()==NM_Standalone && Terra::Valley::Aretes::Matches(
+            FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
         return Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -417,7 +420,6 @@ bool AIsland::IsWildwood() const
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Aretes::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodAretes")) &&
-            FParse::Param(FCommandLine::Get(),TEXT("CorrieRelief")) &&
             Terra::Valley::Aretes::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Tors::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodTors")) &&
@@ -438,6 +440,9 @@ bool AIsland::IsWildwood() const
 bool AIsland::IsVerdantJourney() const
 {
     const auto* Grid=ReadyValley();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ReliefJob || (Grid && Grid->TrialFloor)) return false;
+#endif
     return Grid && AuthoredRevision==1 && GetNetMode()==NM_Standalone && !ValleyTrial(*this) &&
         Verdant::CoveSelection::MatchesProducer(Grid->Field,Recipe.Version,Grid->Producer,Digest);
 }
@@ -582,7 +587,7 @@ static bool ForestGroundFields(const Terra::Valley::World& World,const TArray<FV
     return true;
 }
 
-void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
+void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,uint32 ExpectedTerrain)
 {
     (void)FirstSurvey;
     // Constructed before all temporary arrays so the audit includes cleanup.
@@ -607,10 +612,18 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
     if (Valley)
     {
         const bool Precomputed=Cove && DryValley.IsValid();
-        if (!Precomputed) DryValley=MakeShared<Terra::Valley::World>(FreshValley(Field));
+        if (!Precomputed)
+        {
+            const bool SignedForest=Cove && ExpectedTerrain && Verdant::CoveSelection::ForestSeed(Field.Seed);
+            DryValley=MakeShared<Terra::Valley::World>(SignedForest ?
+                Verdant::CoveSelection::ForestFor(Field,ExpectedTerrain) : FreshValley(Field));
+        }
         else UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRAFT consumed=%08x"),DryValley->Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Draft=MoveTemp(DryValley);
+        // A private refined floor shares the signed coarse digest. Never
+        // accept its occupancy or its mesh as a normal journey.
+        if (Cove && (Draft->TrialFloor || ReliefJob)) return;
         if (Draft->Producer==Terra::Valley::Seepage::Producer &&
             (!FirstSurvey || !ValleyTrial(*this) || AuthoredRevision!=1 || !WorldId.IsValid() ||
              !HasAuthority() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")))) return;
@@ -686,6 +699,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
+            (Cove && ExpectedTerrain && ExpectedTerrain!=Prepared->Digest()) ||
             (Cove && !Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Prepared->Digest())))
         {
             UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS refused invalid elevation or drainage"));
@@ -1143,6 +1157,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
         // The section has copied its streams. The material decision above
         // still needed Bed. Leave P, UV and Triangles intact on all routes.
         Bed.Empty(); BedFaces.Empty(); BedUV.Empty(); Banks.Empty();
+        HabitatUV.Empty(); GeologyUV.Empty(); DepositUV.Empty();
         Color.Empty(); Tangents.Empty(); Normals.Empty();
         WaterP.Reserve(Count); Depth.Reserve(Count);
         for (int32 k=0;k<Count;++k)
@@ -1346,6 +1361,42 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
         const int32 IndexCount=Arete ? 1231602 : Tors ? 1098528 : Headwall ? 843564 : 821544;
         bool Verified=Section && Section->bEnableCollision && Surface->IsQueryCollisionEnabled() &&
             Section->ProcVertexBuffer.Num()==VertexCount && Section->ProcIndexBuffer.Num()==IndexCount && Leg(0.,0.);
+        if (Verified && FParse::Param(FCommandLine::Get(),TEXT("CheckCatchment")))
+        {
+            // Recover barycentric coordinates from the published XY stream,
+            // independently of the material weights used during construction.
+            const auto& Buffer=Section->ProcVertexBuffer;
+            const int32 First=Tors ? 127987 : 131612;
+            int32 Checked=0;
+            for (int32 I=First;Verified && I<VertexCount;++I)
+            {
+                const auto& V=Buffer[I];
+                const FVector2D XY(V.Position.X,V.Position.Y);
+                const int32 X=FMath::FloorToInt(XY.X/400.)+128,Y=FMath::FloorToInt(XY.Y/400.)+128;
+                if (X<0 || Y<0 || X>=256 || Y>=256) { Verified=false; break; }
+                const int32 K=Y*257+X;
+                const auto& B=Buffer[K+1];
+                const auto& C=Buffer[K+257];
+                const auto& A=Buffer[XY.X+XY.Y>B.Position.X+B.Position.Y ? K+258 : K];
+                const FVector2D AB(B.Position.X-A.Position.X,B.Position.Y-A.Position.Y);
+                const FVector2D AC(C.Position.X-A.Position.X,C.Position.Y-A.Position.Y);
+                const FVector2D AP(XY.X-A.Position.X,XY.Y-A.Position.Y);
+                const double Det=FVector2D::CrossProduct(AB,AC);
+                if (FMath::Abs(Det)!=160000.) { Verified=false; break; }
+                const double U=FVector2D::CrossProduct(AP,AC)/Det;
+                const double T=FVector2D::CrossProduct(AB,AP)/Det;
+                auto MatchesUV=[&](FVector2D FProcMeshVertex::*Channel)
+                {
+                    const auto Value=V.*Channel;
+                    const auto Expected=(A.*Channel)*(1.-U-T)+(B.*Channel)*U+(C.*Channel)*T;
+                    return !Value.ContainsNaN() && Value.Equals(Expected,1.e-7);
+                };
+                Verified=U>=0. && T>=0. && U+T<=1. && MatchesUV(&FProcMeshVertex::UV0) &&
+                    MatchesUV(&FProcMeshVertex::UV1) && MatchesUV(&FProcMeshVertex::UV2) && MatchesUV(&FProcMeshVertex::UV3);
+                Checked+=int32(Verified);
+            }
+            UE_LOG(LogTemp,Display,TEXT("CORRIE_FIELDS checked=%d expected=%d channels=4"),Checked,VertexCount-First);
+        }
         for (int32 K=0;Verified && K<8;++K) Verified=Leg(-2.5*(K/3),2.5*((K+1)%3-1));
         Verified=Verified && Leg(0.,0.,47.718,0.) && Leg(47.718,0.,0.,3.463) &&
             Leg(47.718,3.463,8.84,0.) && Samples==314 && Refined==(Tors ? 0 : 309);

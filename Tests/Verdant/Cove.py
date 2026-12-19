@@ -125,7 +125,11 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert "-CoveMenuReview" in data and "-CovePassage" not in data
         assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
         passage = BOOK[book]
-    if book=="Corrie":
+    ridge=book=="Wildwood" and "-WildwoodRidge" in data
+    if ridge:
+        assert "-WildwoodAretes" not in data and "-CorrieRelief" not in data and "-WildwoodCompare" not in data
+        terrain="cdc194a5"
+    elif book=="Corrie":
         terrain="996ef6ce"
     elif book=="Wildwood":
         terrain = "845b1ddb"
@@ -167,12 +171,21 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert len(actions) == 2
     visits = data.split("VALLEY_GENESIS recipe=8")[1:]
     assert len(visits) == (2 if route == "menu" else 1)
-    groups = None
+    groups = ridge_stamps = None
     for visit in visits:
         if book in ("Wildwood","Corrie"):
-            proof=wildwood_receipt(visit,corrie=book=="Corrie", cover="-WildwoodFloorControl" not in data,
+            proof=wildwood_receipt(visit,ridge=ridge,corrie=book=="Corrie", cover="-WildwoodFloorControl" not in data,
                                    vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof
+            if ridge:
+                assert f"WILDS_FOREST digest={terrain} enabled=1 squirrels=5 families=1 " in visit
+                stamps=tuple(re.findall(r"WILDWOOD_(REGROWTH|COPSE) proposed=(\d+) added=(\d+) ids=([a-f0-9]{16})",visit))
+                assert len(stamps)==2 and all(int(a)>=int(b)>0 for _,a,b,_ in stamps)
+                assert frozenset(row[0] for row in stamps)=={"REGROWTH","COPSE"}
+                assert ridge_stamps is None or ridge_stamps==stamps
+                ridge_stamps=stamps
+                groups=proof
+                continue
             if "WILDWOOD_DISPLAY generation=" in visit and "-WildwoodCompare" not in data:
                 assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0],corrie=book=="Corrie")
             if re.search(r"WILDWOOD_VALE forms=\d+ moss=",visit) and "-WildwoodCompare" not in data and "-WildwoodHerbControl" not in data:

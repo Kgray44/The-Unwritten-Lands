@@ -4,8 +4,9 @@
 
 namespace Verdant::CoveSelection
 {
-inline const TCHAR* Name(int32 Seed)
+inline const TCHAR* Name(int32 Seed,uint32 Signature=0)
 {
+    if (uint32(Seed)==Ridge.Seed && Signature==Ridge.Digest) return TEXT("Wildwood Ridge");
     if (uint32(Seed)==Birch.Seed) return TEXT("Birch Strand");
     if (uint32(Seed)==Bluff.Seed) return TEXT("Amber Bluff");
     if (uint32(Seed)==Shelf.Seed) return TEXT("Glacier Shelf");
