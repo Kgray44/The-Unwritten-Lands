@@ -36,12 +36,12 @@ bool FGrapple::Fit(FFrame& F)
     if (!LocalOwner(F) || F.Eye.ContainsNaN() || F.Forward.ContainsNaN() || !F.Forward.IsNormalized())
         return false;
     F.Aim = F.Forward.ToOrientationQuat();
-    if (F.FirstPerson)
-    {
-        // Leave the central ray open even when the shutter context takes
-        // over next. The rear cap is always forward of the near plane.
-        F.Muzzle = F.Eye + F.Aim.RotateVector({48.,10.5,-8.5});
-    }
+    // FirstPersonWalk changes on the input edge, before Free Gaze brings
+    // the eye in along the arm. Never put the muzzle on that distant arm.
+    const FVector EyeOffset = F.Eye-F.Pawn->GetPawnViewLocation();
+    const double Close = F.FirstPerson ? 1.-FMath::SmoothStep(40.,86.,EyeOffset.Size()) : 0.;
+    const FVector NearTip = F.Eye + F.Aim.RotateVector({48.,10.5,-8.5});
+    if (Close>=1.) F.Muzzle = NearTip;
     else
     {
         const auto* Walker = Cast<ACharacter>(F.Pawn);
@@ -58,7 +58,8 @@ bool FGrapple::Fit(FFrame& F)
             if ((Fingers^Across).SizeSquared()>1.)
                 Palm += FRotationMatrix::MakeFromZY(Fingers,Across).TransformVector(FVector(2.,0.,5.));
         }
-        F.Muzzle = Palm - F.Aim.RotateVector(FFieldThrower::RightGrip);
+        const FVector HandTip = Palm - F.Aim.RotateVector(FFieldThrower::RightGrip);
+        F.Muzzle = FMath::Lerp(HandTip,NearTip,Close);
     }
     return ValidFrame(F);
 }
