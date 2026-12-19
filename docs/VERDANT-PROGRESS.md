@@ -2,6 +2,12 @@
 
 The morning review described Windows 128. This comparison separates the released forest, later game changes and experiments. [Delivery log](STATUS.md) · [Verdant II scope](54-VERDANT-II.md)
 
+## December 19 evening update
+
+Windows 142 recorded 33 new alders and willows in Wildwood (17 left and 16 right), 34 in High Corrie (15 and 19) and 32 in Ridge (20 and 12). Their mature tree counts remained 8,922, 6,423 and 8,094. The three smoke runs recorded 8, 5 and 7 completed squirrel moves between different trees. All three used the warm 4565 K key light. The Ridge142A upstream and cross-bank views still show bare ground behind some of the young trees and a pale summit.
+
+The separate Ridge generator at 16eb2669 changes the positions, competition and age of trees using local shelter and soil. It is inactive in ordinary play. The current test requires the ordinary forest to match before and after the new one, rejects mismatched tree positions and checks clear landings. Measurements, in-game views, steeper terrain and ordinary biome promotion remain open. Saved forests keep their existing population.
+
 ## What changed on the ground
 
 The original dense landing failure is resolved. All three mixed forests passed ordinary Windows travel in 131. Windows 138 passed all nine destination tests and retained those tree IDs. The 278 ground samples per destination matched across Windows 128, 131 and 138. Select a fresh solo destination for this population. Loading an older journey retains its forest version.

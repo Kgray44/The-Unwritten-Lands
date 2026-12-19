@@ -1,4 +1,5 @@
 #include "LeadRoute.h"
+#include "../../Source/UnwrittenLands/Engineering/WireContact.h"
 #include <cassert>
 #include <memory>
 
@@ -124,5 +125,19 @@ int main()
     assert(!Route.Paired() && !LeadStart::Take(View,SwitchId,0));
     assert(View.Inspect(SwitchId).Sockets.Items[0].Attached==MaxWires);
     assert(CheckPosts(View.Installed,{0,SwitchId,LampId,1,0}).Why==Reason::Limit);
+    const Jacket::Sleeves Ends(View.Installed);
+    for (int I=0;I<MaxWires;++I)
+    {
+        assert(Ends.Valid[I]);
+        const auto& Path=Ends.Paths[I];
+        for (auto Held : {Id{},LampId,SwitchId})
+        {
+            auto Sample=[&](const Jacket::Sleeves* Prepared){
+                return Jacket::Nearby(View.Installed,I,Jacket::At(Path.P[2]),Jacket::At(Path.P[3]),
+                    Path.FreeCm,WireDetail::Radius,Held,Prepared);
+            };
+            assert(Sample(nullptr)==Sample(&Ends));
+        }
+    }
     assert(View.Installed.Remove(SwitchId) && View.Installed.Wires==0);
 }

@@ -44,6 +44,9 @@ class SWorkshop final : public SLeafWidget
     FVector2D PressPoint=FVector2D::ZeroVector;
 #if WITH_EDITOR
     bool FollowGrip=false;
+    TArray<Ingenuity::Forge::Wire> BeforeRemoval;
+    Bench::Id RemovedSwitch=0;
+    TOptional<FTransform> FrontView;
 #endif
 #if WII_HAS_REFIT
     FReelRefit RefitPanel;
@@ -113,6 +116,10 @@ class SWorkshop final : public SLeafWidget
             if (View.Installed.Parts[I].Type==Jig::Kind::Crank) return View.Installed.Parts[I].Id;
         return 0;
     }
+    bool IdleTool() const
+    {
+        return Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started());
+    }
     Target AtPointer() const
     {
         if (Pointer.Y<48*Unit)
@@ -121,7 +128,7 @@ class SWorkshop final : public SLeafWidget
             if (Button>=0 && Button<Buttons)
             {
                 const auto Choice=Action(int(Action::Starter)+Button);
-                if (Choice==Action::Confirm && Mode==Tool::Inspect)
+                if (Choice==Action::Confirm && IdleTool())
 #if WII_HAS_REFIT
                     return {Action::RefitReel};
 #else
@@ -180,7 +187,7 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Left)
             return Mode==Tool::Inspect ? Target{Action::Lift,0,Tray.Selection()} : Target{Action::Confirm,0,-1,Shown};
 #if WII_HAS_REFIT
-        if (Mode==Tool::Inspect && Key==EKeys::F) return {Action::RefitReel};
+        if (IdleTool() && Key==EKeys::F) return {Action::RefitReel};
 #endif
         if (Key==EKeys::S) return {Action::Starter};
         if (Key==EKeys::W) return {Action::Lead};
@@ -318,7 +325,7 @@ class SWorkshop final : public SLeafWidget
 #if WII_HAS_REFIT
         case Action::RefitReel:
         {
-            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            if (!IdleTool() || S.Turning || S.Write.Status!=Bench::Result::Available)
             { Say(TEXT("Brake and let the bench come to rest before refitting.")); return; }
             ResetTools();
             FString Reason;
@@ -431,6 +438,58 @@ public:
     {
         using Ingenuity::Forge::Kind;
         if (!Current() || !HasKeyboardFocus() || !Ready) return false;
+        if (Command==TEXT("BenchPointer"))
+        {
+            // Exercise the real widget handlers without moving the desktop cursor.
+            const FGeometry& Geo=GetCachedGeometry();
+            TSet<FKey> ButtonsDown;
+            ButtonsDown.Add(EKeys::LeftMouseButton);
+            const auto Event=[&]{return FPointerEvent(0,Pointer,Pointer,ButtonsDown,EKeys::LeftMouseButton,0.f,FModifierKeysState());};
+            OnMouseButtonDown(Geo,Event());
+            const bool Accepted=HeldKey==EKeys::LeftMouseButton;
+            ButtonsDown.Reset();
+            OnMouseButtonUp(Geo,Event());
+            return Accepted;
+        }
+        if (Command==TEXT("BenchSide") || Command==TEXT("BenchFront"))
+        {
+            auto* Lens=Owner->GetOwningPlayerController()->GetViewTarget();
+            if (!Lens || Lens==Walker.Get() || !IdleTool() || Host->Read().Turning) return false;
+            if (Command==TEXT("BenchFront"))
+            {
+                if (!FrontView.IsSet() || !Lens->SetActorTransform(FrontView.GetValue())) return false;
+                FrontView.Reset();
+                return true;
+            }
+            if (FrontView.IsSet()) return false;
+            FrontView=Lens->GetActorTransform();
+            const auto Pose=Host->Frame();
+            const auto Eye=Pose.TransformPosition(FVector(-249.,388.,190.));
+            const auto Focus=Pose.TransformPosition(FVector(15.,65.,149.));
+            return Lens->SetActorLocationAndRotation(Eye,(Focus-Eye).Rotation());
+        }
+        if (Command==TEXT("BenchRecord"))
+        {
+            const auto& L=Host->Read().Installed;
+            if (Mode!=Tool::Lead || Leads.Started() || L.Routes!=1 || (L.Wires!=3 && L.Wires!=7)) return false;
+            RemovedSwitch=0;
+            int Lamps=0;
+            for (int I=0;I<L.Count;++I)
+            {
+                const auto& Part=L.Parts[I];
+                if (Part.Type==Kind::Switch) RemovedSwitch=Part.Id;
+                if (Part.Type==Kind::Lamp) ++Lamps;
+            }
+            int Branches=0;
+            BeforeRemoval.Reset();
+            for (int I=0;I<L.Wires;++I)
+            {
+                BeforeRemoval.Add(L.Cables[I]);
+                if (L.Cables[I].Uses(RemovedSwitch,1)) ++Branches;
+            }
+            UE_LOG(LogTemp,Display,TEXT("BENCH_WIRING lamps=%d branches=%d wires=%d"),Lamps,Branches,L.Wires);
+            return RemovedSwitch && Branches==Lamps && L.Wires==2*Lamps+1;
+        }
         if (Command==TEXT("BenchGrip"))
         {
             FollowGrip=Host->Read().Turning && Mode==Tool::Inspect;
@@ -442,7 +501,15 @@ public:
             const bool Removed=Command==TEXT("BenchRemoved");
             int Switches=0;
             for (int I=0;I<LayoutNow.Count;++I) Switches+=int(LayoutNow.Parts[I].Type==Kind::Switch);
-            return Mode==Tool::Inspect && LayoutNow.Wires==(Removed ? 1 : 3) &&
+            if (!RemovedSwitch || BeforeRemoval.IsEmpty() || (LayoutNow.Index(RemovedSwitch)<0)!=Removed)
+                return false;
+            int Kept=0;
+            for (const auto& Wire:BeforeRemoval)
+            {
+                if (Removed && (Wire.A==RemovedSwitch || Wire.B==RemovedSwitch)) continue;
+                if (Kept>=LayoutNow.Wires || LayoutNow.Cables[Kept++]!=Wire) return false;
+            }
+            return Mode==Tool::Inspect && Kept==LayoutNow.Wires &&
                 Switches==(Removed ? 0 : 1) && LayoutNow.Routes==1;
         }
         if (Command==TEXT("BenchMeter"))
@@ -475,6 +542,8 @@ public:
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
         if (Command==TEXT("BenchPlaceSwitch")) return Aim(FVector(33.,55.,205.));
+        if (Command==TEXT("BenchPlaceLow")) return Aim(FVector(33.,125.,75.));
+        if (Command==TEXT("BenchPlaceHigh")) return Aim(FVector(33.,125.,220.));
         if (Command==TEXT("BenchPlaceLamp")) return Aim(FVector(33.,125.,145.));
         const auto& Set=Host->Read().Installed;
         for (int I=0;I<Set.Count;++I)
@@ -490,6 +559,9 @@ public:
             if (!Toggle && !(Part.Type==Kind::Generator && Command.StartsWith(TEXT("BenchG"))) &&
                 !(Part.Type==Kind::Switch && Command.StartsWith(TEXT("BenchS"))) &&
                 !(Part.Type==Kind::Lamp && Command.StartsWith(TEXT("BenchL")))) continue;
+            if (Part.Type==Kind::Lamp && (Command.StartsWith(TEXT("BenchLow")) ||
+                Command.StartsWith(TEXT("BenchLoft"))) &&
+                FMath::Abs(Part.Pos.Z-(Command.StartsWith(TEXT("BenchLow")) ? 75. : 220.))>8.) continue;
             const auto P=Toggle ? Part.Pos : Part.Post(Command.EndsWith(TEXT("1")) ? 1 : 0);
             return Aim(FVector(P.X,P.Y,P.Z));
         }
@@ -902,7 +974,7 @@ public:
                 (Mode==Tool::Rim && Op==Action::Rim) || (Mode==Tool::Remove && Op==Action::Remove) ||
                 (Op==Action::Confirm && Shown.Sequence);
             const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
-                (Op==Action::Confirm && Mode!=Tool::Inspect && !Shown.Sequence) ||
+                (Op==Action::Confirm && !IdleTool() && !Shown.Sequence) ||
                 (S.Turning && Op!=Action::Crank && Op!=Action::Leave);
             if (I)
             {
@@ -920,7 +992,7 @@ public:
                 Op==Action::Confirm && Mode==Tool::Inspect ? TEXT("Pick") : Titles[I];
             const TCHAR* KeyText=Keys[I];
 #if WII_HAS_REFIT
-            if (Mode==Tool::Inspect && Op==Action::Confirm)
+            if (IdleTool() && Op==Action::Confirm)
             {
                 CaptionText=Pad ? TEXT("Refit reel") : TEXT("Refit");
                 KeyText=TEXT("F");
@@ -929,7 +1001,7 @@ public:
             const auto Shade=Hot || On ? Ink.Brass : Dim ? Ink.Mist.CopyWithNewOpacity(.68f) : Ink.Ivory;
             if (!Pad)
             {
-                const double KeyWidth=I==6 && Mode!=Tool::Inspect ? 19. : I==5 || I==7 ? 13. : 8.;
+                const double KeyWidth=I==6 && !IdleTool() ? 19. : I==5 || I==7 ? 13. : 8.;
                 const double KeyX=X-(47.-KeyWidth)*Unit;
                 HUD.DrawRect(Ink.Deep,KeyX-KeyWidth*Unit,16*Unit,KeyWidth*2*Unit,19*Unit);
                 FCanvasTextItem KeyLabel(FVector2D(KeyX,25*Unit),FText::FromString(KeyText),

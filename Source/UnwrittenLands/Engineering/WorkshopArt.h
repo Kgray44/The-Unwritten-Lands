@@ -100,8 +100,9 @@ struct FWorkshopArt
         }
         if (Changed || Held!=MovingId)
         {
+            const Jacket::Sleeves Ends(L);
             for (int I=0;I<MaxWires;++I)
-                if (I<L.Wires) LeadView(L,I,Held);
+                if (I<L.Wires) LeadView(L,I,Held,Ends);
                 else Cords[I].Clear();
             for (int I=0;I<L.Routes;++I)
             {
@@ -325,7 +326,7 @@ private:
         }
     }
 
-    void LeadView(const Layout& L,int I,std::uint32_t Held)
+    void LeadView(const Layout& L,int I,std::uint32_t Held,const Jacket::Sleeves& Ends)
     {
         auto& Cord=Cords[I];
         const auto& W=L.Cables[I];
@@ -361,7 +362,7 @@ private:
         {
             const auto& U=Cord.A;
             const auto& V=Cord.B;
-            auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,Held);
+            auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,Held,&Ends);
             // Only add rail contacts that the free length could reach.
             const double Bow=.5*std::sqrt(std::max(0.,Cord.Length*Cord.Length-(V-U).SizeSquared()))+Cord.Gauge;
             if (std::max(U.Z,V.Z)+Bow>277.)

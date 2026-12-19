@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly)
+param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly, [switch]$WorkshopOnly)
 $ErrorActionPreference = 'Stop'
 if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
 function Confirm-PortableWindow {
@@ -27,8 +27,10 @@ if ($LASTEXITCODE) {throw 'MSVC setup'}
 $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
-if ($DriveOnly -and $ShotOnly) {throw 'Choose one fixture group'}
-$cases=if ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestLineView','Ingenuity/TestReelMounts','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff','WayfinderII/ReelRefit') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
+if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent) -gt 1) {throw 'Choose one fixture group'}
+$cases=if ($WorkshopOnly) {
+    @('Ingenuity/TestWindward','WayfinderII/LeadRoute','WayfinderII/PartsTray','WayfinderII/Workshop','WayfinderII/BenchRoute')
+} elseif ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestLineView','Ingenuity/TestReelMounts','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff','WayfinderII/ReelRefit') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
 foreach ($test in $cases) {
     Confirm-PortableWindow
     if ($ShotOnly -and $test -ne 'Tether/TestShot') {continue}
@@ -40,7 +42,7 @@ foreach ($test in $cases) {
         if ($LASTEXITCODE) { $failed+=$name; Get-Content $log -Tail 5 } else { Write-Output "PASS $name static assertions" }
         continue
     }
-    & cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" /I"Source/UnwrittenLands/UI/WayfinderII" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
     if (!$LASTEXITCODE) {
         Confirm-PortableWindow
         & $exe >> $log

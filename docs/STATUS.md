@@ -1,5 +1,12 @@
 # Genesis delivery log
 
+## Workshop branch wiring · next Windows candidate
+
+- Core integrated only the 15 runtime and test files from Bench 329fbff9 at ed0f86d3. All 15 matched the source commit. Existing Ingenuity drive, solo authority and Tether inventory stay in place. Wire exits bend at the fittings and the free span hangs under gravity. A terminal may branch up to the existing board budget of 24 wires. Duplicate connections remain invalid.
+- Try **W**, select two highlighted posts, then **Enter**. The next connection can start immediately. With no endpoint pending, aim at a device, press **Delete**, then **U**. The complete wiring should return in one action. At rest **F** also opens the grapple bench between leads.
+- Core added an exact before/after wire comparison, a three-lamp route with seven leads, synthetic pointer events through the widget, and an oblique view. Run Tests/Ingenuity/Workshop.py with the default route, --handle, and --branches --handle. Check the powered lamps, brake and restart, then walk into the loose lines. Run Tests/Equipment/Refit.py separately. Automated input does not establish physical mouse or controller behavior.
+- **NOT RUN** Combined native and Windows qualification pending. The prior Windows 143 request predates the wiring changes.
+
 ## 143 refit candidate · Unreal standalone Development Editor
 
 - **PASS** Fitting143D, 13199189, Tests/Equipment/Refit.py --field. On a fresh solo Windward board the installed 30/60 gears stalled against 2,100 N. With 18/72 the carriage pulled 0.50 m using 1,357.56228 J. Changing the drum and cord separately, returning them and restoring stock gears reproduced the stall. The last exchange reinstated 18/72.

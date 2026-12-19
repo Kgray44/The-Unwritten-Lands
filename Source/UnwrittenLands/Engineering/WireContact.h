@@ -1,6 +1,7 @@
 #pragma once
 #include "Forge.h"
 #include "Strand.h"
+#include <optional>
 
 namespace Ingenuity::Forge::Jacket
 {
@@ -10,9 +11,29 @@ using Flex::ContactDetail::Upper;
 
 inline Point At(Vec V) {return {V.X,V.Y,V.Z};}
 
+// Valid for one redraw only. A populated board has up to 24 leads.
+// Prepare each pair of fixed end sleeves once, then share that geometry
+// across all proximity checks without changing contact order or ranking.
+struct Sleeves
+{
+    WireDetail::Lead Paths[MaxWires];
+    bool Valid[MaxWires]{};
+    explicit Sleeves(const Layout& L)
+    {
+        if (L.Count<0 || L.Count>MaxParts || L.Wires<0 || L.Wires>MaxWires) return;
+        for (int I=0;I<L.Wires;++I)
+        {
+            const auto& W=L.Cables[I];
+            const int A=L.Index(W.A),B=L.Index(W.B);
+            Valid[I]=A>=0 && B>=0 && Paths[I].SetEnds(L.Parts[A],L.Parts[B],W);
+        }
+    }
+};
+
 // Rebuilt on installation edits only. Rank by proximity to the nominal
 // chord, rejecting anything farther than all the available slack permits.
-inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double Length,double Radius,std::uint32_t Held=0)
+inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double Length,double Radius,std::uint32_t Held=0,
+                              const Sleeves* Prepared=nullptr)
 {
     constexpr int Limit=Flex::ContactSet::Capacity;
     Flex::ContactSet Result;
@@ -55,9 +76,17 @@ inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double L
         if (I==Slot) continue;
         const auto& W=L.Cables[I];
         if (Held && (Held==W.A || Held==W.B)) continue;
-        const int M=L.Index(W.A),N=L.Index(W.B);
-        WireDetail::Lead Route;
-        if (M<0 || N<0 || !Route.SetEnds(L.Parts[M],L.Parts[N],W)) continue;
+        std::optional<WireDetail::Lead> Local;
+        if (Prepared)
+        {
+            if (!Prepared->Valid[I]) continue;
+        }
+        else
+        {
+            const int M=L.Index(W.A),N=L.Index(W.B);
+            if (M<0 || N<0 || !Local.emplace().SetEnds(L.Parts[M],L.Parts[N],W)) continue;
+        }
+        const auto& Route=Prepared ? Prepared->Paths[I] : *Local;
         for (int End=1;End<Route.Tip;++End)
         {
             if (End>=Route.First && End<Route.Last) continue;
