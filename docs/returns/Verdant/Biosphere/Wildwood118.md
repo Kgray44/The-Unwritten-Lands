@@ -190,3 +190,39 @@ New plans including prior insertions took 16.80–21.32 ms on 204 and 9.07–12.
 Use the private fixture assembly in Wildwood.md and Copse.md. Add Terra Corries.h c8a56ee4 after 0fa00e9d, the indicated Arbor headers, current Biosphere files and test includes. Use WildwoodReplay.py <scratch-tests> Roam to extract db5178aa and ValeTips.py <scratch-tests> Lowbush. Compile each named study separately with MSVC x64 /W4 /WX /std:c++20 /Ox /MD and a 16 MiB stack, assertions enabled. EdgeRead.py consumes the folder with Walk118.csv and the three EdgeSurvey CSVs. MSVC /fp:precise and /fp:fast matched the new bank and conifer IDs, species, XY, yaw and size. Conifer heights differed up to 2.27e−14 m. Prior poses have small floating-point differences, not a bitwise transform guarantee.
 
 Corries is a new occupancy replay. 1008 trees, 932 physical, identity b87cdc07da1d1bcb, 1537 boulders, 1453 shingle and 14988 prior roots including 11659 Vale. Origin, starts, forward, turn and resume XY gaps with .44 m sweep are 7.415, 3.896, 3.371, 4.972 and 4.873 m. The full parallel strip at y 3.5 has a −.127 m gap near (26.029,3.960). Turn at x 47.718 as tested. Outside the editor checks above, live traversal, further native groups, cross-client equivalence, save mutation, mixture with future refined terrain, packaging and owner acceptance remain unverified. Core owns activation, integration, actual terrain, water, runtime, authority and the next lease.
+
+### AreteA grass at the foot of the slope
+
+Core 489fcdd8, Development editor 118-WildwoodWalkAreteA, 1280×720. In the A/C evidence paths above use suffix AreteA. Follow W along +X, switch to first person with V and look just below the boulder on the right. Compare ScreenShot00009/10/11 at frames 1033/1054/1075. The pawn is at X=35.951/39.714/43.476 m, Y=0. The lower sloping gaps stay fixed on approach. The two thin stems in the nearer one are consistent with Vale 515 BronzeDrop at (49.077,1.831) and (48.860,2.698). The match is spatial. An engine object-ID mask was unavailable.
+
+**PASS for offline diagnosis.** The parallel appearance has contributions from the low-frequency woodland field and the 2.4 m tuft field. Even without tree shade, potential woods suppress cover. In signed metre cells X [47,52) Y [1,5), all 20 roots pass soil and slope, with grade at most .195, bedrock at most .404 and no actual canopy shade. Mean tuft weight is .037 and mean potential woods .716. Only three rolls survive the 1.26 upper bound. Swale leaves zero before any rock fit or seat. The route gap, legitimate cliff cutoff and sparser ground under tree shade need different treatment. Main-root counts on 3/−1, 4/−1 and 5/−1 exactly match native sampled/kept 103/89, 121/103 and 102/58. On 4/0 they are 86/63 against 89/64 including fringe and fitting. Both native visits agree.
+
+**Optional correction.** Sward.h gives thin grass a second direction through the original tuft field on moist, lit ground. It adds at most one noise sample per primary candidate. It adds at most .1 of the same rooting term before cover and density scaling. All centres and random draws stay fixed and the calculation has no camera input. The first trial put a new centre within the swept radius of a BronzeDrop. Fade the increase out below .90 stature, reaching zero at .60 to respect worn or suppressed patches. Preserve every existing grass acceptance and all physical grants.
+
+Core-only change to PlaceMeadow if admitted, behind an opt-in display flag fixed for the meadow residency. Include Verdant/Biosphere/Sward.h, make Chance mutable and put this inside the existing Parents branch in place of the 1.26 guard and sample. Keep the prior MaxGrass guard, final Roll test, ordinary height and every stone, bank and root check. Leave missing samples on their old fallback.
+
+```cpp
+const double Extra = Enabled && !Part
+    ? Verdant::Biosphere::Sward::Gap(Field,X,Y,Z*.01,Grade,SoilSample->Moisture,
+                                   Bend,GrassCover,Chance,Roll) : 0.;
+if (Roll>=1.26*(Chance+Extra)) continue;
+if (const auto Sample=Parents->At(*Woodland,X,Y))
+{
+    ++GroundReads;
+    const auto Site=Verdant::Wildwood::Swale(Field,X,Y,*Sample);
+    Chance+=Verdant::Biosphere::Sward::Lit(Extra,Sample->Shade,Site.Stature);
+    GrassChance=Site.Density;
+    Growth=Site.Stature;
+}
+```
+
+**PASS for primary acceptance before fitting.** Reverse enumeration, tiles across both axes and MSVC /fp:precise and /fp:fast agree on both occupancy masks. The near gap goes from 0 to 3 of 20, the nearest new centre 1.297 m beyond the two BronzeDrop discs. The next band at [56,60) × [1,10) goes from 10 to 11 of 36. The upper slope at [42,60) × [12,16) stays 0 of 72. On six approach tiles [36,72) × [−12,12), 457 → 467. The earlier terrain survey, seats and four signed populations still pass MarginReplay.
+
+| Test region [−48,144) × [−48,48) | Accepted | Canopy reads | Most additional centres / reads per 12 m tile | Primary masks |
+|---|---|---|---|---|
+| Aretes 204 with relief | 6,018 → 6,209 | 7,727 → 8,110 | 11 / 14 | 27b3d786b71624a4 → 7863a319538d7d89 |
+| Corries 232 original | 4,429 → 4,646 | 5,946 → 6,595 | 10 / 18 | d618ce6fd95ee127 → 4690ed12243a3a9c |
+
+Use Sward.cpp and Sward.h with the SaplingsA test setup above. Use Core 489fcdd8 directly for Source and Terra tests, plus BIOSPHERE_ARETES. No tip exports needed. For the separate fast diagnostic only add BIOSPHERE_FAST_STUDY. Existing raw canopy transform snapshots differ between precise and fast at the same tree IDs and form receipt. For 204 the editor matches precise 4582a3e09e605875, fast is afdb25cc8aec62d1. For 232 they are 620447cf45bbd9c4 and 4f98c093d6fc181a. Keep snapshot checks exact per build. No portable transform or save compatibility claim follows from the grass masks.
+
+One interleaved warm CPU sample per tile on 128 tiles per world, Ryzen AI 7 350, MSVC /Ox /fp:precise, idle process priority under concurrent work. Median µs per tile 108.5 → 113.8 and 93.7 → 98.8, respectively. P95 199.4 → 196.6 and 645.6 → 285.5 was particularly noisy. Treat only as an offline cost indication. **NOT RUN** for corrected UE imagery, final fringe, fit, seating, upload, rendering, game timing or network tests. Compare the same three walking shots and native tile receipts before enabling. Watch for added grass hiding the sedges, especially in wind.
