@@ -33,12 +33,10 @@ def route(field=False):
     if field:
         import GrappleWalk
         tap(1330,"Open")
-        # A saved pause menu enables Continue and confirms travel with Cancel selected.
+        # A saved pause menu enables Continue. The valley picker already confirms travel.
         steps.append("1345:Genesis.BookRoute Down")
         for command in GrappleWalk.route().split(","):
             frame, action = command.split(":", 1)
-            if frame=="408":
-                steps.append("1520:Genesis.BookRoute Down")
             steps.append(f"{int(frame)+1150}:{action}")
     return ",".join(steps)
 
