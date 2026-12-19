@@ -117,6 +117,10 @@ struct FWindwardStand
     int FaceCursor=0;
     TUniquePtr<Verdant::Underwood::FLayer> Regrowth;
     TWeakObjectPtr<UMaterialInstanceDynamic> DryMatter;
+    static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
+    static constexpr int Cushion=Living::Floor+int(Mosaic::Herb::Moss);
+    TArray<FSoftObjectPath> Lowbush;
+    bool LowbushReady=false;
     bool VariedBeach=false;
     TWeakObjectPtr<UWindwardPlanting> Palette;
     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
@@ -374,6 +378,17 @@ struct FWindwardStand
                     ValePaths.Emplace(Package+TEXT(".")+Name);
                 }
                 Assets.Append(ValePaths);
+                if (Revision==1 && A->GetNetMode()==NM_Standalone &&
+                    Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLowbush")))
+                {
+                    for (const TCHAR* Name:{TEXT("SM_Lowbush_Whortle"),TEXT("SM_Lowbush_FeatherMat")})
+                    {
+                        const FString Package=FString(TEXT("/Game/UnwrittenLands/Verdant/Biosphere/"))+Name;
+                        if (!FPackageName::DoesPackageExist(Package)) { Lowbush.Reset(); break; }
+                        Lowbush.Emplace(Package+TEXT(".")+Name);
+                    }
+                    Assets.Append(Lowbush);
+                }
                 if (Revision==1 && A->GetNetMode()==NM_Standalone && !ValePaths.IsEmpty() &&
                     Verdant::Wildwood::DisplayLayer(TEXT("WildwoodRegrowth")))
                 {
@@ -973,7 +988,11 @@ struct FWindwardStand
     Living::Batch* CreateBatch(int K,UStaticMesh* Variant=nullptr,[[maybe_unused]] int FaceIndex=-1)
     {
         using namespace Living;
-        UStaticMesh* Art=Variant ? Variant : ArtFor(K);
+        // Use the same batch and key for the early prefix and the final append.
+        const bool Low=LowbushReady && !Variant && (K==Berry || K==Cushion);
+        const bool RigidMat=Low && K==Cushion;
+        UStaticMesh* Art=Variant ? Variant : Low ?
+            Cast<UStaticMesh>(Lowbush[int(RigidMat)].ResolveObject()) : ArtFor(K);
         if (!Art || !Art->GetMaterial(0)) return nullptr;
         auto* B=NewObject<Batch>(Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
         Batches.Add(B);
@@ -992,15 +1011,22 @@ struct FWindwardStand
             const int Stem=Motion[K];
             auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
             const bool Stone=(K>=Arch-1 && K<=Stack) || K==Scarp || (K>=Beach+3 && K<Total);
-            auto& Surface=Stem ? Stems[Stem-1] : (Stone ? Rock : Leaves);
+            auto& Surface=RigidMat ? DryMatter : Stem ? Stems[Stem-1] : (Stone ? Rock : Leaves);
             if (!Surface.IsValid())
             {
                 Surface=UMaterialInstanceDynamic::Create(Parent,Owner.Get());
                 if (Stem && Surface.IsValid())
                     Surface->SetScalarParameterValue(TEXT("StemClass"),float(Stem));
+                if (RigidMat && Surface.IsValid())
+                {
+                    Surface->SetScalarParameterValue(TEXT("StemClass"),0.f);
+                    Surface->SetScalarParameterValue(TEXT("Response"),0.f);
+                    if (Regrowth) Regrowth->Rigid=Surface;
+                }
                 // Seed new foliage and stone before their first visible frame.
                 Weather(true);
             }
+            if (Low && (!Surface.IsValid() || Surface->Parent!=Parent)) return nullptr;
             // Custom palette materials retain their own authored parameters.
             if (Surface.IsValid() && Surface->Parent==Parent)
                 B->SetMaterial(0,Surface.Get());
@@ -1008,7 +1034,7 @@ struct FWindwardStand
         B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         B->SetCanEverAffectNavigation(false);
         B->SetCastShadow(K<Floor || K==Arch || K==Stack);
-        B->SetEvaluateWorldPositionOffset(K<Arch-1 || K>=Total);
+        B->SetEvaluateWorldPositionOffset(!RigidMat && (K<Arch-1 || K>=Total));
         // M_HerbWind supplies the per-instance 36 cm displacement bound.
         if (Motion[K])
         {
@@ -1181,6 +1207,13 @@ struct FWindwardStand
         }
         if (!Group.IsEmpty()) B->AddInstances(Group,false,false,false);
         if (N!=B->GetInstanceCount()) return false;
+        if (!Early && LowbushReady && (K==Berry || K==Cushion))
+        {
+            if (B->GetStaticMesh()!=Lowbush[int(K==Cushion)].ResolveObject() ||
+                B->GetMaterial(0)!=(K==Cushion ? DryMatter.Get() : Stems[0].Get())) return false;
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_LOWBUSH mesh=%s count=%d prefix=%d class=%d"),
+                *B->GetStaticMesh()->GetName(),N,Patch.Prefix,Motion[K]);
+        }
         if (Early)
         {
             Patch.Group=B;
@@ -1304,7 +1337,7 @@ struct FWindwardStand
                 UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=prior"));
                 Regrowth->Retire();
                 Regrowth.Reset();
-                DryMatter.Reset();
+                if (!LowbushReady) DryMatter.Reset();
             }
             const double Cost=1000.*(FPlatformTime::Seconds()-Start);
             WorkMs+=Cost;
@@ -1730,6 +1763,24 @@ struct FWindwardStand
                 Mesh->GetStaticMaterials().Num()==1 && Mesh->GetMaterial(0)==HerbBase.Get() &&
                 FSoftObjectPath(Mesh)==ValePaths[I];
             if (ValeReady) Motion[Total+I]=Form.StemClass;
+        }
+        // Both replacements depend on the original palette and exact motion
+        // contract. Resolve before the first bilberry becomes visible.
+        LowbushReady=ValeReady && Lowbush.Num()==2 && Motion[Berry]==1 && Motion[Cushion]==0;
+        constexpr int Triangles[2][4]={{3774,2274,700,420},{5998,1610,288,126}};
+        for (int I=0;LowbushReady && I<2;++I)
+        {
+            auto* Mesh=Cast<UStaticMesh>(Lowbush[I].ResolveObject());
+            if (Mesh && Mesh->IsCompiling() && WaitFrames<599) { ++WaitFrames; return true; }
+            const int Key=I ? Cushion : Berry;
+            auto* Original=ArtFor(Key);
+            LowbushReady=Original && Original->GetMaterial(0) &&
+                Original->GetPathName()==FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),Names[Key],Names[Key]) &&
+                Original->GetMaterial(0)->GetPathName()==TEXT("/Game/UnwrittenLands/Landscape/M_Woodland.M_Woodland") &&
+                Mesh && !Mesh->IsCompiling() && Mesh->HasValidRenderData(true) && Mesh->GetNumLODs()==4 &&
+                Mesh->GetStaticMaterials().Num()==1 && Mesh->GetMaterial(0)==HerbBase.Get() && FSoftObjectPath(Mesh)==Lowbush[I];
+            for (int L=0;LowbushReady && L<4;++L)
+                LowbushReady=Mesh->GetNumSections(L)==1 && Mesh->GetNumTriangles(L)==Triangles[I][L];
         }
         if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d"),ValeReady ? ValeCount : 0);
         WaitFrames=0;

@@ -155,6 +155,9 @@ def audit(log):
         assert eyes[0][0]=="845b1ddb"
         if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
             assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
+        if "-WildwoodLowbush" in data:
+            assert re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d)",data)==[
+                ("SM_Lowbush_FeatherMat","453","0","0"),("SM_Lowbush_Whortle","1887","120","1")]
         if "-WildwoodSpire" in data:
             assert re.findall(r"WILDWOOD_CROWNS slot=(\d) mesh=(\w+) count=(\d+)",data)==[
                 ("0","SM_RedSpruceLeader_Spire","270"),("1","SM_SpireCrown_Drawn","267"),
