@@ -10,6 +10,8 @@ from urllib.request import url2pathname
 # Only pages produced by ForestWalk. Entries are optional until their paired run passes.
 PAGES=(
     ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
+    ("RidgeWindows124","Wildwood and the ridge",11,"Two separate destinations in Windows 124. Compare the slope above the trail and the tree line against the sky."),
+    ("RidgeJourney","Ridge approach",11,"Ordinary menu journeys in the editor. The same walking inputs lead across different terrain in Wildwood and Wildwood Ridge."),
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
     ("RidgeDetail","Rock detail",11,"The same glacial formation with and without the finer surface. Check the contact at the skyline, then compare the Divide."),
     ("RidgeGrass","Path shoulder",11,"Follow the open ground right of the trail. The second walk admits thin patches where daylight reaches damp ground."),

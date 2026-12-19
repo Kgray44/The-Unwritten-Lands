@@ -5,6 +5,7 @@
 #include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
 #include "Engine/AssetManager.h"
+#include "Misc/PackageName.h"
 #include "Engine/StreamableManager.h"
 
 namespace Verdant::Wildwood
@@ -62,6 +63,18 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         if (DisplayLayer(TEXT("WildwoodSpruceFlush")))
             for (const auto& Shape:Arbor::Stand::SpruceFlush)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
+    }
+    // Start the checked material chain with the trees while the destination
+    // is highlighted. Keep the existing handle, residency and release owner.
+    if (!Comparison())
+    {
+        for (const TCHAR* Layer : {TEXT("Escarpment"),TEXT("Fracture"),TEXT("Catchment"),
+                                   TEXT("Litter"),TEXT("Drift"),TEXT("Swale"),TEXT("Mulch")})
+        {
+            const FString Package=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/%s/MI_%s"),Layer,Layer);
+            if (FPackageName::DoesPackageExist(Package))
+                Paths.Emplace(Package+TEXT(".MI_")+Layer);
+        }
     }
     return UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 }

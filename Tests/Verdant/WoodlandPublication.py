@@ -40,11 +40,15 @@ def read(log,windows):
                 assert not wildwood_receipt(visit.replace(label+before,label+after),litter=True,corrie=True,windows=windows)
         if " moss=" in visit.split("WILDWOOD_VALE forms=",1)[-1].splitlines()[0]:
             assert moss_ready(visit,corrie=corrie,ridge=ridge) and not moss_ready(visit,corrie=not corrie)
-            if "WILDWOOD_DISPLAY generation=3" in visit:
+            latest="WILDWOOD_DISPLAY generation=4" in visit
+            if latest:
+                assert not ready(visit.replace("combined=1","combined=0"))
+                assert not ready(visit.replace("MI_Mulch","MI_Swale"))
+            if latest or "WILDWOOD_DISPLAY generation=3" in visit:
                 for needle in ("SM_SpruceFlush_Spire","SM_SpruceFlush_Drawn","SM_SpruceFlush_Relay",
-                               "material=MI_Swale ", "SM_Lowbush_WhortleFull", "berries=1"):
+                               "material=MI_Mulch " if latest else "material=MI_Swale ", "SM_Lowbush_WhortleFull", "berries=1"):
                     assert needle in visit and not ready(visit.replace(needle,"missing"))
-                assert not ready(visit.replace("generation=3","generation=4"))
+                assert not ready(visit.replace("generation=4","generation=3") if latest else visit.replace("generation=3","generation=4"))
                 assert not ready(visit+" WILDWOOD_CROWNS slot=0 mesh=SM_SpruceFlush_Spire count=270")
             for marker in ("moss=1 berries=","WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat","WILDWOOD_TREAD cushions="):
                 assert not moss_ready(visit.replace(marker,"",1),corrie=corrie)

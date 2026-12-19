@@ -37,7 +37,7 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
         Drift->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
         return Drift;
 #if !(WITH_EDITOR && UE_BUILD_DEVELOPMENT)
-    if (!bSwale) return Drift;
+    if (!bSwale && !bMulch) return Drift;
 #endif
     const TCHAR* Kind=bMulch ? TEXT("Mulch") : bSwale ? TEXT("Swale") : bWood ? TEXT("Understory") : TEXT("Berm");
     const FString Package=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/%s/MI_%s"),Kind,Kind);
@@ -69,6 +69,8 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
     float Gain=0.f;
     if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(
         bBeach ? TEXT("BermMix") : TEXT("HumusCover")),Gain) || Gain!=1.f) return Drift;
+    if (bMulch && (!Trial->GetScalarParameterValue(
+        FHashedMaterialParameterInfo(TEXT("LitterRetention")),Gain) || Gain!=1.f)) return Drift;
     if (bBeach)
     {
         UTexture* Map=nullptr;

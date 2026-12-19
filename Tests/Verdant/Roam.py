@@ -165,11 +165,12 @@ def audit(log):
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
     extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
-    ordinary="WILDWOOD_DISPLAY generation=3" in data
+    mulch="WILDWOOD_DISPLAY generation=4" in data
+    ordinary=mulch or "WILDWOOD_DISPLAY generation=3" in data
     assert len(extra)<=1 and (not extra or ordinary or "-WildwoodDrift" in data)
     if ordinary or "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
-        layer=extra[0] if extra else "MI_Swale" if ordinary else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        layer=extra[0] if extra else "MI_Mulch" if mulch else "MI_Swale" if ordinary else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
         assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:

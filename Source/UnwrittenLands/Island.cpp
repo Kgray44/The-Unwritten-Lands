@@ -17,6 +17,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #endif
 #include "Verdant/ValleyGrid.h"
+#include "Verdant/ForestFields.h"
 #include "Verdant/StoneFilter.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
@@ -549,6 +550,52 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
     return Result;
 }
 
+// Stage UV0 separately until all material checks pass. Never publish an
+// incomplete lane, and never change the fallbacks on unrecognised surfaces.
+static bool PaintForest(const Terra::Valley::World& World,const TArray<FVector>& Points,
+    TArray<FVector2D>& Rock,TArray<FVector2D>& Soil,TArray<FVector2D>& Cover)
+{
+    constexpr int32 Lanes=8;
+    const int32 N=Points.Num();
+    if (N<Verdant::FValleyGrid::Count || !World.Valid()) return false;
+    const double Start=FPlatformTime::Seconds();
+    Rock.SetNumUninitialized(N);
+    Soil.SetNumUninitialized(N);
+    Cover.SetNumUninitialized(N);
+    const FVector* P=Points.GetData();
+    FVector2D *R=Rock.GetData(),*S=Soil.GetData(),*C=Cover.GetData();
+    bool Good[Lanes]={};
+    ParallelFor(Lanes,[=,&Good,&World](int32 K)
+    {
+        const int32 First=N*K/Lanes, Last=N*(K+1)/Lanes;
+        Good[K]=Verdant::ForestFields::Paint(World,P+First,Last-First,R+First,S+First,C+First);
+    });
+    const double Ms=1000.*(FPlatformTime::Seconds()-Start);
+    bool Complete=true;
+    for (bool Passed:Good) Complete&=Passed;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Complete && Verdant::Wildwood::ReviewLayer(TEXT("CheckCatchment")))
+    {
+        TArray<FVector2D> A,B,D;
+        const SIZE_T Bytes=sizeof(FVector2D)*N;
+        Complete=Verdant::FillValleyFields(World,Points,A,B) &&
+            Verdant::Aesthetica::FillCatchment(World,Points,D,Verdant::Wildwood::Habitat) &&
+            A.Num()==N && B.Num()==N && D.Num()==N &&
+            !FMemory::Memcmp(R,A.GetData(),Bytes) && !FMemory::Memcmp(S,B.GetData(),Bytes) &&
+            !FMemory::Memcmp(C,D.GetData(),Bytes);
+        if (Complete) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS identical=%d channels=3"),N);
+        else UE_LOG(LogTemp,Error,TEXT("WILDWOOD_FIELDS mismatch"));
+    }
+#endif
+    if (!Complete)
+    {
+        Rock.Reset(); Soil.Reset(); Cover.Reset();
+        return false;
+    }
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS samples=%d ms=%.3f combined=1"),N,Ms);
+    return true;
+}
+
 // Island owns the immutable valley and final carved points until the join.
 // Each lane writes its own array. Neither materials nor UObjects cross the join.
 static bool ForestGroundFields(const Terra::Valley::World& World,const TArray<FVector>& Points,TArray<FVector2D>& Result)
@@ -907,7 +954,12 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         }
         Prepared.reset();
         const double Begin=FPlatformTime::Seconds();
-        const bool Mapped=Verdant::FillValleyFields(*ValleyWorld,GroundPoints,GeologyUV,DepositUV);
+        TArray<FVector2D> PendingCover;
+        const bool Combined=WatershedTrial && SurfaceTest && BankMaterial!=OriginalBank && IsWildwood() &&
+            Verdant::Wildwood::DisplayLayer(TEXT("WildwoodPaint")) &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodFloorControl")) &&
+            PaintForest(*ValleyWorld,GroundPoints,GeologyUV,DepositUV,PendingCover);
+        const bool Mapped=Combined || Verdant::FillValleyFields(*ValleyWorld,GroundPoints,GeologyUV,DepositUV);
         // Both optional channels must cover the final carved mesh. Keep the
         // original F4B ground in place when the trial cannot be realized.
         if (WatershedTrial && SurfaceTest && Mapped && BankMaterial!=OriginalBank)
@@ -970,8 +1022,9 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
                             Cover->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VgField")),CoverJoint) &&
                             CoverSection==SectionMap && CoverJoint==JointMap && Gain==1.f &&
                             RockGain==Joints && RockDepth==Relief && ValleyGain==Fields &&
-                            ForestGroundFields(*ValleyWorld,GroundPoints,HabitatUV))
+                            (Combined || ForestGroundFields(*ValleyWorld,GroundPoints,HabitatUV)))
                         {
+                            if (Combined) HabitatUV=MoveTemp(PendingCover);
                             Layer=Cover;
                             if (GetNetMode()==NM_Standalone && GetWorld()->IsGameWorld() &&
                                 Verdant::Wildwood::DisplayLayer(TEXT("WildwoodLitter")) &&
@@ -1013,14 +1066,23 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
                                         DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VrField")),DriftMap) &&
                                         Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
                                         DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
+                                    {
+                                        const bool Mulch=!Verdant::Wildwood::Comparison() ||
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch"));
                                         Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
                                             Verdant::Wildwood::DisplayLayer(TEXT("WildwoodSwale")) &&
-                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")) &&
+                                            !Mulch &&
                                             !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")) &&
                                             !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
-                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")));
+                                            Mulch);
+                                        if (Mulch && Layer==DriftStudy)
+                                        {
+                                            Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,false,false,true);
+                                            UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_MULCH fallback=%s"),*Layer->GetName());
+                                        }
+                                    }
                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
                                 }
                             }

@@ -19,17 +19,17 @@ def walk(log):
     eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
     key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
     assert "WILDWOOD_FLOOR roots=" in text[:start]
-    package=re.fullmatch(r"(\d+)-(Wildwood|Corrie)Smoke",log.stem)
+    package=re.fullmatch(r"(\d+)-(Wildwood|Corrie|Ridge)Smoke",log.stem)
     root=log.parents[1]
     if package:
         build=package[1]
         receipts=[json.loads((root/"Evidence"/(build+"-"+label+".json")).read_text())
                   for label in ("verified","published")]
         assert receipts[0]==receipts[1] and str(receipts[0]["id"])==build
-        assert key=={"Wildwood":"845b1ddb","Corrie":"996ef6ce"}[package[2]]
+        assert key=={"Wildwood":"845b1ddb","Corrie":"996ef6ce","Ridge":"cdc194a5"}[package[2]]
         save=root/"Tests"/("BookRoute-"+package[2]+build)/"Saved"
         folder="Windows"
-        name=f"Windows {build} · {receipts[0]['sha'][:8]}"
+        name=f"{package[2]} · Windows {build} · {receipts[0]['sha'][:8]}"
     else:
         save=root/"Tests"/("BookRoute-"+log.stem)/"Saved"
         folder="WindowsEditor"
@@ -85,7 +85,7 @@ def walk(log):
 def compare(out,before,after):
     a,b=map(walk,(before,after))
     assert a["platform"]==b["platform"]
-    title={"996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
+    title={"cdc194a5":"Wildwood Ridge","996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
     if a["digest"]!=b["digest"]:
         title="Verdant"
     same=a["digest"]==b["digest"] and a["relief"]==b["relief"]

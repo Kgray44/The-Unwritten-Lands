@@ -99,6 +99,24 @@ public:
             blend(&Node::Moisture),blend(&Node::TalusM),blend(&Node::SedimentM)};
     }
 
+    // Appearance only. Reuse the canonical triangle without searching the
+    // entire creek for a distance neither ground material consumes. Detailed
+    // trial floors have their own adjustments and must use the full query.
+    struct PaintSample { MaterialSample Ground; double ElevationM,SlopeRad; };
+    std::optional<PaintSample> PaintAt(double x,double y) const
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (TrialFloor) return {};
+#endif
+        if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
+        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
+        const auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
+        const double east=.01*(far?a.Cm-c.Cm:b.Cm-a.Cm)/Step;
+        const double north=.01*(far?a.Cm-b.Cm:c.Cm-a.Cm)/Step;
+        return PaintSample{{blend(&Node::Hardness),blend(&Node::Bedrock),blend(&Node::Moisture),
+            blend(&Node::TalusM),blend(&Node::SedimentM)},.01*blend(&Node::Cm),std::atan(std::hypot(east,north))};
+    }
+
     // Single canonical cell also at shared vertices. Interpolate continuous
     // fields on Island's actual diagonal. The dominant corner owns classes.
     std::optional<Site> At(double x,double y) const
