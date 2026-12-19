@@ -2,7 +2,7 @@
 
 ## What you will notice in the game
 
-**Private UE 5.9 assets verified. Ordinary release NOT RUN.** No new controls or default world changes. Core can compare the same accepted shrub sites on the Wildwood, High Corrie and Ridge walks, with the previous canes, fruit and ground contacts still visible. Look below the first forks for short curved shoots, broader shade leaves, thinner sunlit tips and open gaps between the canes. The published game still requires Core's display selection and matched captures for this change.
+**Private UE 5.9 assets verified. Ordinary release NOT RUN.** No new controls or default world changes. Core can compare the same accepted shrub sites on the Wildwood, High Corrie and Ridge walks, with the previous canes, fruit and ground contacts still visible. Look below the first forks for short curved shoots, broader shade leaves, thinner sunlit tips and open gaps between the canes. See the [matched Core captures and compact tree study](CompactGrowth.md) for the later editor comparison.
 
 ## Bower
 

@@ -29,6 +29,8 @@ def scramble(x):
 def model_key(row, upcoming=False):
     code = int(row["Form"])
     ident = int(row["Id"])
+    if code in (113, 314):
+        return "Compact", ("SpindleFir" if code==113 else "Goldstem")
     if code in (111, 112, 311):
         return ("Layered" if upcoming else "Midstory"), {111:"Steeple", 112:"Curtain", 311:"Gilded"}[code]
     if code in (201, 301):
@@ -63,6 +65,8 @@ def geometry(module, name):
     tri = np.asarray(mesh.points, float)[f]*.01
     uv = np.asarray(mesh.uv, float)[f]
     assert np.isfinite(tri).all() and np.isfinite(uv).all()
+    if module=="Compact":
+        uv.fill(0.)  # opaque HerbWind, no needle or birch card cutout
     return tri, uv, tri[:,:,2].min(axis=1), tri[:,:,2].max(axis=1)
 
 
@@ -218,7 +222,7 @@ class Stand:
             a,b = math.cos(angle),math.sin(angle)
             rot = size*np.array([[a,b,0.],[-b,a,0.],[0.,0.,1.]])
             shift = self.pos[n]-eye
-            if np.max(np.abs(shift[:2])) <= 8.+float(row["Crown"]):
+            if origin is not None and np.max(np.abs(shift[:2])) <= 8.+float(row["Crown"]):
                 # Only count overhead hits higher than 1.58 m above
                 # the ground below each sample, excluding uphill trunks.
                 q = tri@rot+shift
