@@ -1,0 +1,307 @@
+diff --git a/Source/UnwrittenLands/Horizon.h b/Source/UnwrittenLands/Horizon.h
+--- a/Source/UnwrittenLands/Horizon.h
++++ b/Source/UnwrittenLands/Horizon.h
+@@ -498,6 +498,7 @@
+     bool IsVerdantJourney() const;
+     bool IsWildwood() const;
+     int32 WildwoodBodies() const { return StandingTrunks; }
++    bool InRidgeReview() const { return RidgeReviewWorld.IsValid() && WorldId==RidgeReviewWorld; }
+     UHierarchicalInstancedStaticMeshComponent* WildwoodCarrier() const;
+     bool Landing(FVector& Location, int32 Offset = 0) const;
+     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
+@@ -720,6 +721,9 @@
+     double LitterPeakMs=0.,LitterTotalMs=0.;
+     int32 LitterFrames=0;
+     bool PlantWildwood();
++    // Process-local, never replicated or saved. Retain across
++    // ClearGenerated so a failed departure rebuilds the right stand.
++    FGuid RidgeReviewWorld;
+     int32 StandingTrunks=0;
+     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> WildwoodTrunks;
+     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WoodlandWind;
+diff --git a/Source/UnwrittenLands/Wildwood.cpp b/Source/UnwrittenLands/Wildwood.cpp
+--- a/Source/UnwrittenLands/Wildwood.cpp
++++ b/Source/UnwrittenLands/Wildwood.cpp
+@@ -2,6 +2,7 @@
+ #include "Verdant/Journey.h"
+ #include "Horizon.h"
+ #include "Verdant/Biosphere/BeltMix.h"
++#include "Verdant/Biosphere/RidgeReview.h"
+ #include "Verdant/Arbor/Bankwood.h"
+ #include "Verdant/Arbor/Hillwood.h"
+ #include "Verdant/Arbor/Canopy.h"
+@@ -16,6 +17,7 @@
+ #include "MaterialShared.h"
+ #include "SceneInterface.h"
+ #include "PhysicsEngine/BodySetup.h"
++#include "PhysicsEngine/BodyInstance.h"
+ #if WITH_EDITOR
+ #include "StaticMeshCompiler.h"
+ #endif
+@@ -95,6 +97,13 @@
+     int32 Total=0,Outer=0;
+     namespace Hill=Verdant::Arbor::Hillside;
+     const bool MixedWoods=Recipe.ForestVersion==2;
++    namespace RidgeTrial=Verdant::Biosphere::Lineage;
++    const bool Independent=InRidgeReview();
++    if (Independent && (!MixedWoods || !ValleyWorld || !RidgeTrial::Eligible(*ValleyWorld) ||
++        !Forest::ReviewLayer(TEXT("RidgeLineage")) || !Forest::ShowMidstory() || !Forest::WoodyBanks()))
++        return false;
++    RidgeTrial::Receipt Packet{};
++    TArray<unsigned> TrialBodies;
+     // Canonical physical order and keys include every hillside tree. Split
+     // only the draw lists, using a single material per bank species.
+     TArray<FTransform> Hills[3];
+@@ -141,7 +150,11 @@
+             Display+=Shape ? Shape->Slot : 0u;
+         }
+         if (MixedWoods) DisplayOrder.Emplace(P->Id,Display);
+-        if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
++        if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy)
++        {
++            Physical.Add(Pose);
++            if (Independent) TrialBodies.Add(P->Form);
++        }
+         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
+         ++Total;
+         if (P->X<0. || P->X>=144. || FMath::Abs(P->Y)>=48.) ++Outer;
+@@ -154,7 +167,8 @@
+         static_assert(FBelt::SlopeLimit==Hill::Spire.MaxGrade);
+         static_assert(FBelt::MaxRows<=Verdant::Biosphere::Woodland::Colonies::MaxParents);
+         FBelt Plan;
+-        const bool Built=Plan.Build(*ValleyWorld,TreeCover,Clear,true);
++        const bool Built=Independent ? Plan.template Build<true>(*ValleyWorld,TreeCover,Clear,true) :
++            Plan.Build(*ValleyWorld,TreeCover,Clear,true);
+         const auto& N=Plan.Stats();
+         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SURVEY ok=%d original=%u added=%u slopes=%u physical=%u unsuitable=%u open=%u masks=%u"),
+             int(Built),N.Original,N.Added,N.Slopes,N.Physical,N.SiteVeto,N.OpeningVeto,N.MaskVeto);
+@@ -172,12 +186,13 @@
+              Digest==0x996ef6ceu ? 0xbd81ec3a3c469280ull : 0x0e1d287073a85e52ull) :
+             Digest==0x845b1ddbu ? 0x31ed407bb990c6e7ull :
+             Digest==0x996ef6ceu ? 0x152a9ba990d7c5c1ull : 0x9df10d92daf25f0bull;
+-        if (Identity!=SignedStand)
++        if (Independent) Packet={N.Original,unsigned(Total),N.Physical,N.Slopes,Identity,0};
++        else if (Identity!=SignedStand)
+         {
+             UE_LOG(LogTemp,Error,TEXT("WILDWOOD_BELT rejected digest=%08x trees=%d ids=%016llx"),Digest,Total,Identity);
+             return false;
+         }
+-        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BELT version=%d original=%u added=%u hillside=%u bodies=%u ids=%016llx"),
++        if (!Independent) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BELT version=%d original=%u added=%u hillside=%u bodies=%u ids=%016llx"),
+             Recipe.ForestVersion,N.Original,N.Added,N.Slopes,N.Physical,Identity);
+         if constexpr (std::is_same_v<FBelt,Verdant::Biosphere::Woodland::BeltMix>)
+             if (Forest::ShowMidstory() && GetNetMode()==NM_Standalone) Midstory=MakeShared<FBelt>(MoveTemp(Plan));
+@@ -211,7 +226,18 @@
+             if (P && !Admit(&*P,Growth,false)) return false;
+         }
+     }
+-    if (!Parents->Freeze(*ValleyWorld) || Parents->Count()!=size_t(Total)) return false;
++    const bool Frozen=Independent ? Parents->Freeze<true>(*ValleyWorld) : Parents->Freeze(*ValleyWorld);
++    if (!Frozen || Parents->Count()!=size_t(Total)) return false;
++    if (Independent)
++    {
++        Packet.Canopy=Parents->Snapshot();
++        const bool Accepted=RidgeTrial::Authorizes(Packet);
++        UE_LOG(LogTemp,Display,TEXT("RIDGE_LINEAGE revision=%u original=%u total=%u physical=%u slopes=%u display=%016llx canopy=%016llx accepted=%d"),
++            RidgeTrial::Revision,Packet.Original,Packet.Total,Packet.Physical,Packet.Slopes,
++            uint64(Packet.Display),uint64(Packet.Canopy),int(Accepted));
++        // No provisional trunk, component or dependent population on a miss.
++        if (!Accepted) return false;
++    }
+     const double Placed=FPlatformTime::Seconds();
+     if (Physical.IsEmpty() || Physical.Num()>32768) return false;
+     // The shared trunk mesh carries queries only. Its transform is taken
+@@ -226,6 +252,29 @@
+         Batch->SetGenerateOverlapEvents(false);
+         return Batch;
+     };
++    // Read back the actual registered instance. Work in local cm.
++    // Translation plus the three basis errors bounds point motion over
++    // the entire root and capsule. Keep 12 mm of the original 24 mm spare.
++    double MaxShiftCm=0.;
++    auto CheckedPose=[&](FBatch* Group,int32 K,const FTransform& Planned,unsigned Code)
++    {
++        FTransform Packed;
++        const auto* Form=Art::Find(Code);
++        if (!Form || !Group->GetInstanceTransform(K,Packed) || !Packed.IsValid()) return false;
++        const FVector Local=Packed.GetLocation();
++        double Shift=FVector::Distance(Local,Planned.GetLocation());
++        for (const FVector Axis:{FVector::ForwardVector,FVector::RightVector,FVector::UpVector})
++            Shift+=600.*FVector::Distance(Packed.TransformVector(Axis),Planned.TransformVector(Axis));
++        MaxShiftCm=FMath::Max(MaxShiftCm,Shift);
++        if (!(Shift<=.05)) return false;
++        const double X=Local.X*.01,Y=Local.Y*.01;
++        const double R=Packed.GetMaximumAxisScale()*Form->RootM+.012;
++        const auto Ground=ValleyWorld->At(X,Y);
++        return Ground && FMath::Abs(Local.Z-100.*Ground->ElevationM)<=.10 && Clear(X,Y,R) &&
++            FMath::Square(X)+FMath::Square(Y)>=FMath::Square(6.71+R) &&
++            !(X> -R && X<68.+R && FMath::Abs(Y)<3.55+R) &&
++            !(X>43.-R && X<61.+R && Y> -R && Y<7.+R);
++    };
+     auto* Trunks=Make(Spruce);
+     Trunks->SetHiddenInGame(true);
+     Trunks->SetVisibleInRayTracing(false);
+@@ -236,7 +285,19 @@
+     Trunks->RegisterComponent();
+     if (!Trunks->IsRegistered() || Trunks->GetInstanceCount()!=Physical.Num()) return false;
+     for (int32 K=0;K<Physical.Num();++K)
+-        if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
++    {
++        const auto* Body=Trunks->GetBodyInstance(NAME_None,false,K);
++        if (!Body) return false;
++        if (!Independent) continue;
++        FTransform Instance;
++        if (!Body->IsValidBodyInstance() || !TrialBodies.IsValidIndex(K) ||
++            !CheckedPose(Trunks,K,Physical[K],TrialBodies[K]) ||
++            !Trunks->GetInstanceTransform(K,Instance,true)) return false;
++        const FTransform Actual=Body->GetUnrealWorldTransform();
++        if (!Actual.IsValid() || !Instance.IsValid() ||
++            FVector::Distance(Actual.GetLocation(),Instance.GetLocation())>.05 ||
++            Actual.GetRotation().AngularDistance(Instance.GetRotation())>.0001) return false;
++    }
+     const double Registered=FPlatformTime::Seconds();
+     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? (Forest::WideCanopy() ? TEXT("8") : TEXT("7")) : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
+     double AssetSeconds=0.;
+@@ -386,6 +447,9 @@
+             Group->AddInstances(Rows,false,false,false);
+             Group->RegisterComponent();
+             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
++            if (Independent)
++                for (int32 K=0;K<Rows.Num();++K)
++                    if (!CheckedPose(Group,K,Rows[K],F.Code)) return false;
+             if (MixedWoods)
+             {
+                 const auto* Profile=Seats::Find(TCHAR_TO_UTF8(*Display->GetName()));
+@@ -466,7 +530,7 @@
+         }
+         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
+     }
+-    if (!Banks.IsEmpty()) return false;
++    if (!Banks.IsEmpty() || (Independent && !Certified)) return false;
+     if (MixedWoods)
+         UE_LOG(LogTemp,Display,TEXT("WOODLAND_BOUGHS active=%d spruce=%d maple=%d birch=%d sunleaf=%d"),
+             int(Bend),MovingGroups[0],MovingGroups[1],MovingGroups[2],int(Sunleaf));
+@@ -494,6 +558,13 @@
+         }
+         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
+     }
++    if (Independent)
++    {
++        UE_LOG(LogTemp,Display,TEXT("RIDGE_PACKED bodies=%d trees=%d max_shift_cm=%.6f"),
++            TrialBodies.Num(),Total,MaxShiftCm);
++        // A separate permission is needed to leave the verified scene live.
++        if (!Forest::ReviewLayer(TEXT("RidgeLineageWalk"))) return false;
++    }
+     WoodlandParents=Parents;
+     if (Midstory && Certified)
+     {
+diff --git a/Source/UnwrittenLands/Waymark.cpp b/Source/UnwrittenLands/Waymark.cpp
+--- a/Source/UnwrittenLands/Waymark.cpp
++++ b/Source/UnwrittenLands/Waymark.cpp
+@@ -6,6 +6,7 @@
+ #include "Verdant/CoveSelection.h"
+ #include "Verdant/ForestAssets.h"
+ #include "Verdant/WoodlandDisplay.h"
++#include "Verdant/Biosphere/RidgeReview.h"
+ #include "Async/Async.h"
+ #include "Engine/Canvas.h"
+ #include "Components/CapsuleComponent.h"
+@@ -46,6 +47,16 @@
+         Recipe.Relief==84.f && Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
+ }
+
++bool RidgeReviewAllowed(const UWaymark& Mark)
++{
++    namespace Forest=Verdant::Wildwood;
++    const auto& R=Mark.Recipe;
++    return Forest::ReviewLayer(TEXT("RidgeLineage")) && Forest::ShowMidstory() && Forest::WoodyBanks() &&
++        R.ForestVersion==2 && CoveRecipe(R,Mark.TerrainDigest) && Mark.AuthoredRevision==1 &&
++        uint32(R.Seed)==Verdant::CoveSelection::Ridge.Seed &&
++        Mark.TerrainDigest==Verdant::CoveSelection::Ridge.Digest && Mark.LocalPosition.IsZero();
++}
++
+ bool CompatibleForest(const UWaymark& Mark)
+ {
+     const auto& R=Mark.Recipe;
+@@ -118,7 +129,7 @@
+ UWaymark* Capture(AIsland* Island)
+ {
+     UWaymark* Mark = NewObject<UWaymark>();
+-    Mark->Schema = 1+Island->Recipe.ForestVersion;
++    Mark->Schema = Island->InRidgeReview() ? Verdant::Biosphere::Lineage::ReviewSchema : 1+Island->Recipe.ForestVersion;
+     Mark->Region = RegionName(Island->GetWorld());
+     Mark->AuthoredRevision = Island->AuthoredRevision;
+     Mark->WorldId = Island->WorldId;
+@@ -129,6 +140,7 @@
+
+ bool Store(UWaymark* Mark, FString& Last)
+ {
++    if (!Mark || Mark->Schema==Verdant::Biosphere::Lineage::ReviewSchema) return false;
+     // Use a unique slot for every bookmark. A failed write cannot replace an earlier world.
+     const FString Slot = Prefix()+LexToString(FDateTime::UtcNow().GetTicks())+TEXT("_")+FGuid::NewGuid().ToString();
+     TArray<uint8> Data;
+@@ -262,7 +274,11 @@
+
+ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback,FWoodlandReturn* Pending)
+ {
+-    if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || !CompatibleForest(Destination) ||
++    const bool PreviewId=RidgeReviewWorld.IsValid() && RidgeReviewWorld==Destination.WorldId;
++    const bool Admitted=PreviewId ?
++        Destination.Schema==Verdant::Biosphere::Lineage::ReviewSchema && RidgeReviewAllowed(Destination) :
++        CompatibleForest(Destination);
++    if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || !Admitted ||
+         (Destination.Recipe.ForestVersion && (TreeCover!=.64f || !Verdant::Wildwood::NewStand())) ||
+         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
+         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
+@@ -372,7 +388,7 @@
+     Result.bSprinting=Sprinting;
+     Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
+     Result.bWaymarks=Result.bSolo && !Result.bShowcase;
+-    Result.bCanSave=!CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
++    Result.bCanSave=!It->InRidgeReview() && !CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
+     return Result;
+ }
+
+@@ -411,6 +427,7 @@
+     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
+     AIsland* Island=SoloIsland(this);
+     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
++    if (Island->InRidgeReview()) { JourneyResult(TEXT("Temporary Ridge review. Saving is disabled.")); return; }
+     if (!DryFooting(*GetCharacter(),*Island))
+     { JourneyResult(TEXT("Find dry ground to save.")); return; }
+     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+@@ -508,6 +525,16 @@
+     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
+     // Visit rebuilds and verifies this exact geography before saving.
+     Mark->TerrainDigest=Entry->Digest;
++    // Consume the opt-in once, on a fresh menu request only. The dry worker
++    // cannot issue or recover this capability. A second visit is a control.
++    if (Route==ECoveRoute::Ridge && !Island->RidgeReviewWorld.IsValid() &&
++        Verdant::Wildwood::ReviewLayer(TEXT("RidgeLineage")))
++    {
++        if (!RidgeReviewAllowed(*Mark) || !Mark->WorldId.IsValid() || Mark->WorldId==Island->WorldId)
++        { JourneyResult(TEXT("Ridge review conditions unavailable. Staying here.")); return; }
++        Island->RidgeReviewWorld=Mark->WorldId;
++        Mark->Schema=Verdant::Biosphere::Lineage::ReviewSchema;
++    }
+     WoodlandInputTarget.Invalidate();
+     WoodlandRequestTime=Requested;
+     WoodlandRestoring=false;
+@@ -516,6 +543,8 @@
+     { JourneyResult(FString::Printf(TEXT("No safe landing in %s. Staying here."),Place)); return; }
+     SetControlRotation(FRotator::ZeroRotator);
+     AwaitCove(Mark);
++    if (Island->InRidgeReview())
++    { JourneyResult(TEXT("Temporary Ridge review. No waymark written."),true); return; }
+     JourneyResult(Store(Mark,LastSlot) ? FString::Printf(TEXT("%s arrival saved. Return to the world to finish landing."),Place)
+         : FString::Printf(TEXT("Arrived at %s. Save failed. Earlier waymarks kept."),Place),true);
+ }
+@@ -644,6 +673,8 @@
+     LastSlot=FPaths::GetBaseFilename(Slots[Index]);
+     const int64 Size=IFileManager::Get().FileSize(*(Folder/Slots[Index]));
+     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
++    if (Mark && (Mark->Schema==Verdant::Biosphere::Lineage::ReviewSchema ||
++        (Island->RidgeReviewWorld.IsValid() && Mark->WorldId==Island->RidgeReviewWorld))) Mark=nullptr;
+     const bool Entering=Mark && Mark->Recipe.Version==Terra::Valley::Recipe && !CoveReturn() &&
+         (Island->WorldId!=Mark->WorldId || !Island->IsVerdantJourney());
+     if (Entering)

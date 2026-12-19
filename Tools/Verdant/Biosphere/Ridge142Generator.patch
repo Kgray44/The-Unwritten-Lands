@@ -1,0 +1,358 @@
+diff --git a/Source/UnwrittenLands/Verdant/Wildwood.h b/Source/UnwrittenLands/Verdant/Wildwood.h
+--- a/Source/UnwrittenLands/Verdant/Wildwood.h
++++ b/Source/UnwrittenLands/Verdant/Wildwood.h
+@@ -2,6 +2,7 @@
+ #include "../Habitat.h"
+ #include "Terra/Valley.h"
+ #include "Arbor/Stand.h"
++#include "Biosphere/Lineage.h"
+
+ namespace Verdant::Wildwood
+ {
+@@ -49,12 +50,14 @@
+             3.08*(J+.04+.92*Coast::Unit(Seed,I,J,14135)),Coast::Unit(Seed,I,J,14136)};
+ }
+ constexpr int Limit=154;
+-template<class Clear>
++template<bool Independent=false,class Clear>
+ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double Density,const Clear& Free,
+                                 DisplayGrowth* Growth=nullptr)
+ {
+     if (I< -Limit || I>=Limit || J< -Limit || J>=Limit || !W.Valid()) return {};
+-    const auto& F=W.Field;
++    namespace L=Biosphere::Lineage;
++    if constexpr (Independent) if (!L::Eligible(W)) return {};
++    const auto F=Independent ? L::EcologyField(W) : W.Field;
+     const auto [X,Y,P]=Scatter(F.Seed,I,J);
+     if (X*X+Y*Y<45. || (X>0. && X<68. && Y>-3.55 && Y<3.55) ||
+         (X>43. && X<61. && Y>0. && Y<7.)) return {};
+@@ -63,7 +66,15 @@
+     if (!Site || Site->ElevationM<2.9 || Site->ElevationM>89. || Site->NormalZ<.97 ||
+         Site->ChannelM<13. || Site->CoastM<5.) return {};
+     const auto& S=*Site;
+-    const auto H=Habitat(F,X,Y,S.ElevationM,std::tan(S.SlopeRad),S.Moisture);
++    auto H=Habitat(F,X,Y,S.ElevationM,std::tan(S.SlopeRad),S.Moisture);
++    double Evergreen=0.;
++    if constexpr (Independent)
++    {
++        const auto Profile=L::Pressure(W,X,Y,S);
++        if (Profile.Open>.76) return {};
++        H.Woods=L::Edge(H.Woods,Profile);
++        Evergreen=Profile.Evergreen;
++    }
+     if (Rand(0)>=Density*(.138+1.56*H.Woods+.29*H.Meadow)*(1.-.77*S.Bedrock)) return {};
+     for (int V=J-1;V<=J+1;++V)
+     for (int U=I-1;U<=I+1;++U)
+@@ -78,14 +89,18 @@
+     const double Pioneer=F.Noise(X,Y,22.,14150)+.4*(Rand(2)-.5);
+     const bool Young=Rand(3)<.07+.19*Coast::Ramp(.2,.64,-Age);
+     unsigned Code;
+-    if (Rand(4)<.18+.46*Cool+.20*H.Woods-.36*Pioneer)
++    if (Rand(4)<(Independent ? .16+.32*Cool+.12*H.Woods-.24*Pioneer+.58*Evergreen :
++                               .18+.46*Cool+.20*H.Woods-.36*Pioneer))
+         Code=Rand(5)<.13 ? 103u : S.Exposure+.32*Rand(6)>.62 ? 102u : 101u;
+     else if (Pioneer>.12 || S.Moisture>.61 || Age<-.3)
+         Code=Young ? 301u : 302u;
+     else Code=Young ? 201u : H.Woods>.53 ? 202u : 203u;
+     const auto& A=*Arbor::Stand::Find(Code);
+     const double Scale=.90+.16*(.72*Rand(7)+.28*Coast::Ramp(-.7,.7,Age));
+-    const double R=A.RootM*Scale;
++    const double R=A.RootM*Scale+(Independent ? L::GuardM : 0.);
++    if constexpr (Independent)
++        if (std::hypot(X,Y)<6.71+R || (X> -R && X<68.+R && std::abs(Y)<3.55+R) ||
++            (X>43.-R && X<61.+R && Y> -R && Y<7.+R)) return {};
+     if (!Free(X,Y,R)) return {};
+     // All triangles in the root footprint must fit, including across the
+     // diagonal. The producer has a 4 m dry grid away from the fitted channel.
+@@ -105,7 +120,7 @@
+         if ((X+Y-2.*R<=4.*(U+V+1) && std::hypot(H1-H0,H2-H0)>M) ||
+             (X+Y+2.*R>=4.*(U+V+1) && std::hypot(H1-H3,H2-H3)>M)) return {};
+     }
+-    const auto Id=(std::uint64_t(F.Seed)<<32)|(std::uint64_t(J+Limit+1)<<16)|std::uint64_t(I+Limit+1);
++    const auto Id=(std::uint64_t(W.Field.Seed)<<32)|(std::uint64_t(J+Limit+1)<<16)|std::uint64_t(I+Limit+1);
+     if (Growth) *Growth={S.Exposure,Coast::Ramp(-.7,.7,Age)};
+     return Stem{Id,Code,X,Y,S.ElevationM,Scale,360.*Rand(8)};
+ }
+diff --git a/Source/UnwrittenLands/Verdant/Biosphere/Belt.h b/Source/UnwrittenLands/Verdant/Biosphere/Belt.h
+--- a/Source/UnwrittenLands/Verdant/Biosphere/Belt.h
++++ b/Source/UnwrittenLands/Verdant/Biosphere/Belt.h
+@@ -27,18 +27,20 @@
+     struct District
+     {
+         double Cover, Grove, Wet, Shelter, Pioneer;
++        double Evergreen{}, Mature{}, Fallen{};
+     };
+     static constexpr unsigned MaxRows=12288;
+     static constexpr double SlopeLimit=.52;
+
+     // Long-term habitat potential. Distinct drainage and age fields even
+     // on the two worlds with the same scatter seed. Never a wet contact.
++    template<bool Independent=false>
+     static District Habitat(const World& w,double x,double y,const Site& p)
+     {
+         using Coast::Ramp;
+         const bool corrie=w.Producer==Corrie, ridge=w.Producer==Ridge;
+         const int k=corrie ? 24620 : ridge ? 24640 : 24600;
+-        const auto& f=w.Field;
++        const auto f=Independent ? Lineage::EcologyField(w) : w.Field;
+         const double lean=f.Noise(x,y,43.,k);
+         const double folds=f.Noise(x+16.*lean,y-11.*lean,81.,k+1);
+         const double pocket=f.Noise(x+6.*folds,y+3.*lean,17.,k+2);
+@@ -62,18 +64,29 @@
+         const double saturation=1.-Ramp(.77,.94,p.Moisture);
+         const double cover=fringe*treeLine*soil*saturation*
+             Unit((corrie ? .19 : ridge ? .29 : .38)+.87*grove+.27*old+.24*wet+.11*pocket);
+-        return {cover,grove,wet,lee,pioneer};
++        if constexpr (Independent)
++        {
++            const auto region=Lineage::Pressure(w,x,y,p);
++            const double live=fringe*treeLine*soil*saturation;
++            return {std::min(live,Lineage::Edge(cover,region)),.55*grove+.45*region.Enclosure,wet,
++                    .52*lee+.48*region.Lee,.48*pioneer+.52*region.Pioneer,
++                    region.Evergreen,region.Mature,region.Fallen};
++        }
++        else return {cover,grove,wet,lee,pioneer};
+     }
+
+     std::span<const Row> Rows() const {return Complete ? std::span<const Row>(Stand) : std::span<const Row>{};}
+     const Counts& Stats() const {return Tally;}
+
+-    template<class Mask>
++    template<bool Independent=false,class Mask>
+     bool Build(const World& w,double density,const Mask& clear,bool slope=false)
+     {
+         if (Started) return false;
+         Started=true;
+-        const auto expected=Control(w);
++        if constexpr (Independent) if (!slope || !Lineage::Eligible(w)) return false;
++        const auto expected=Independent ? MaxRows : Control(w);
++        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
++        constexpr double guard=Independent ? Lineage::GuardM : 0.;
+         if (!expected || density!=double(.64f)) return false;
+         Stand.reserve(MaxRows);
+         std::vector<unsigned> index(Cells);
+@@ -83,17 +96,19 @@
+         for (int i=-N;i<N;++i)
+         {
+             Wildwood::DisplayGrowth g;
+-            const auto p=Wildwood::Grow(w,i,j,density,clear,&g);
++            const auto p=Wildwood::Grow<Independent>(w,i,j,density,clear,&g);
+             if (!p) continue;
+             if (Stand.size()>=expected) return false;
+             Put(index,Cell(i,j),{*p,g,true,false});
+         }
+-        if (Tally.Original!=expected) return false;
++        // The fresh dry run has no stock prefix quota. The exact receipt,
++        // including this count, is required before physical registration.
++        if (!Tally.Original || (!Independent && Tally.Original!=expected)) return false;
+
+         // A fixed permutation of the entire signed lattice. Independent
+         // of which cells passed, tile scheduling, observers or quality.
+         std::vector<unsigned> order(Cells);
+-        const auto salt=Coast::Scramble(w.Field.Seed^w.Producer^0xd124725bu);
++        const auto salt=Coast::Scramble(domain^w.Producer^0xd124725bu);
+         for (unsigned k=0;k<Cells;++k)
+         {
+             const unsigned b=Coast::Scramble(salt^k)%(k+1u);
+@@ -113,7 +128,7 @@
+             const auto cell=order[k];
+             if (index[cell]) continue;
+             const int i=int(cell%Side)-N,j=int(cell/Side)-N;
+-            const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
++            const auto [x,y,rank]=Wildwood::Scatter(domain,i,j);
+             const auto site=w.At(x,y);
+             if (!site || !Usable(*site)) return false;
+             const auto& s=*site;
+@@ -124,21 +139,21 @@
+                 ++Tally.SiteVeto;
+                 continue;
+             }
+-            const auto h=Habitat(w,x,y,s);
++            const auto h=Habitat<Independent>(w,x,y,s);
+             if (Coast::Unit(salt,i,j,24670)>=h.Cover)
+             {
+                 ++Tally.OpeningVeto;
+                 continue;
+             }
+-            Row r=Recruit(w,s,h,i,j,x,y,rank,salt);
++            Row r=Recruit<Independent>(w,s,h,i,j,x,y,rank,salt);
+             const auto& form=*TreeArt::Find(r.Tree.Form);
+-            const double grade=Grade(w,x,y,form.RootM*r.Tree.Scale);
++            const double grade=Grade(w,x,y,form.RootM*r.Tree.Scale+guard);
+             if (grade>form.ReliefM/form.RootM)
+             {
+                 // Some shoulders are too steep for the broad hardwood base
+                 // but inside the original red spruce envelope.
+                 const auto& fir=*TreeArt::Find(101);
+-                const double firGrade=form.RootM==fir.RootM ? grade : Grade(w,x,y,fir.RootM*r.Tree.Scale);
++                const double firGrade=form.RootM==fir.RootM ? grade : Grade(w,x,y,fir.RootM*r.Tree.Scale+guard);
+                 if (firGrade<=fir.ReliefM/fir.RootM) r.Tree.Form=101;
+                 else
+                 {
+@@ -151,7 +166,7 @@
+                     continue;
+                 }
+             }
+-            if (!Offer(index,cell,i,j,r,clear)) return false;
++            if (!Offer(index,cell,i,j,r,clear,guard)) return false;
+         }
+         for (unsigned k=0;k<pending;++k)
+         {
+@@ -162,14 +177,14 @@
+             else
+             {
+                 // Overflow retains the original recomputation and order.
+-                const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
++                const auto [x,y,rank]=Wildwood::Scatter(domain,i,j);
+                 const auto p=w.At(x,y);
+                 if (!p) return false;
+-                r=Recruit(w,*p,Habitat(w,x,y,*p),i,j,x,y,rank,salt);
++                r=Recruit<Independent>(w,*p,Habitat<Independent>(w,x,y,*p),i,j,x,y,rank,salt);
+             }
+             r.Tree.Form=101;
+             r.Slope=true;
+-            if (!Offer(index,cell,i,j,r,clear)) return false;
++            if (!Offer(index,cell,i,j,r,clear,guard)) return false;
+         }
+         std::sort(Stand.begin(),Stand.end(),[](const Row& a,const Row& b){return a.Tree.Id<b.Tree.Id;});
+         Complete=true;
+@@ -198,13 +213,17 @@
+     static unsigned Cell(int i,int j) {return unsigned((j+N)*Side+i+N);}
+     static bool Physical(const TreeArt::Profile& p) {return p.Intent==TreeArt::Collision::ExistingProxy;}
+
++    template<bool Independent>
+     static Row Recruit(const World& w,const Site& s,const District& h,int i,int j,double x,double y,
+                        double rank,unsigned salt)
+     {
+         const auto draw=[&](int n){return Coast::Unit(salt,i,j,24671+n);};
+         const bool ridge=w.Producer==Ridge,corrie=w.Producer==Corrie;
+-        const double age=Unit(.55+.48*w.Field.Noise(x,y,32.,ridge ? 24656 : corrie ? 24636 : 24616)
+-                               +.23*h.Grove-.36*h.Pioneer+.26*(rank-.5));
++        const double age=Independent ?
++            Unit(.55+.48*Lineage::EcologyField(w).Noise(x,y,32.,24656)
++                 +.17*h.Grove-.36*h.Pioneer+.25*(h.Mature-.35)+.26*(rank-.5)) :
++            Unit(.55+.48*w.Field.Noise(x,y,32.,ridge ? 24656 : corrie ? 24636 : 24616)
++                 +.23*h.Grove-.36*h.Pioneer+.26*(rank-.5));
+         const double cold=Coast::Ramp(15.,74.,s.ElevationM);
+         const double deposit=Coast::Ramp(.025,.13,s.SedimentM)*Coast::Ramp(.5,.72,s.Soil);
+         const double hollow=Coast::Ramp(.31,.49,s.Moisture)*h.Shelter;
+@@ -215,8 +234,8 @@
+         const bool birch=draw(1)<fringe+.48*h.Pioneer+.27*h.Wet;
+         unsigned code;
+         if (small) code=birch ? 301 : 201;
+-        else if (draw(2)<fir)
+-            code=draw(3)<.036+.10*s.Exposure ? 103 :
++        else if (draw(2)<(Independent ? .54*fir+.46*h.Evergreen : fir))
++            code=draw(3)<(Independent ? .025+.085*s.Exposure+.12*h.Fallen : .036+.10*s.Exposure) ? 103 :
+                 s.Exposure+.31*draw(4)>(ridge ? .46 : .66) ? 102 : 101;
+         else code=birch ? 302 : h.Shelter+.25*age>.66 ? 202 : 203;
+         const double size=.90+.16*(.61*draw(5)+.39*age);
+@@ -261,11 +280,11 @@
+         if (Physical(*TreeArt::Find(r.Tree.Form))) ++Tally.Physical;
+     }
+     template<class Mask>
+-    bool Offer(std::vector<unsigned>& index,unsigned cell,int i,int j,const Row& r,const Mask& clear)
++    bool Offer(std::vector<unsigned>& index,unsigned cell,int i,int j,const Row& r,const Mask& clear,double guard)
+     {
+         const auto& p=r.Tree;
+         const auto& a=*TreeArt::Find(p.Form);
+-        const double foot=p.Scale*a.RootM;
++        const double foot=p.Scale*a.RootM+guard;
+         if ((p.X*p.X+p.Y*p.Y)<(6.71+foot)*(6.71+foot) ||
+             (p.X> -foot && p.X<68.+foot && std::abs(p.Y)<3.55+foot) ||
+             (p.X>43.-foot && p.X<61.+foot && p.Y> -foot && p.Y<7.+foot) ||
+@@ -289,7 +308,7 @@
+             const bool both=Physical(a) && Physical(b);
+             // Keep 1.80 m clear between the two vertical capsules even
+             // if both (.04,-.02) offsets rotate towards one another.
+-            if (both && inside(1.8+.205*(p.Scale+q.Scale))) {++Tally.ProxyVeto;return true;}
++            if (both && inside(1.8+.205*(p.Scale+q.Scale)+guard)) {++Tally.ProxyVeto;return true;}
+             if (inside(foot+b.RootM*q.Scale+.14)) {++Tally.RootVeto;return true;}
+             // Crown interlock in mixed forest, light wells for juveniles.
+             if (inside(std::max(both ? 2.46 : 1.63,
+diff --git a/Source/UnwrittenLands/Verdant/Biosphere/BeltMix.h b/Source/UnwrittenLands/Verdant/Biosphere/BeltMix.h
+--- a/Source/UnwrittenLands/Verdant/Biosphere/BeltMix.h
++++ b/Source/UnwrittenLands/Verdant/Biosphere/BeltMix.h
+@@ -21,7 +21,7 @@
+     const Counts& Stats() const {return Tally;}
+     std::span<const Row> Rows() const {return Complete ? std::span<const Row>(Stand) : std::span<const Row>{};}
+
+-    template<class Mask>
++    template<bool Independent=false,class Mask>
+     bool Build(const World& w,double density,const Mask& clear,bool slope)
+     {
+         if (Started || !slope) return false;
+@@ -30,14 +30,15 @@
+         // remain exact. Never relax the previous 1.15 m support or mask.
+         {
+             Belt base;
+-            if (!base.Build(w,density,clear,true)) return false;
++            if (!base.Build<Independent>(w,density,clear,true)) return false;
+             static_cast<Belt::Counts&>(Tally)=base.Stats();
+             Stand.assign(base.Rows().begin(),base.Rows().end());
+         }
+         std::vector<unsigned> index(Side*Side);
+         std::vector<std::uint64_t> ranked;
+         ranked.reserve(Tally.Slopes);
+-        const auto seed=Coast::Scramble(w.Producer^w.Field.Seed^0x95ade351u);
++        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
++        const auto seed=Coast::Scramble(w.Producer^domain^0x95ade351u);
+         for (unsigned k=0;k<Stand.size();++k)
+         {
+             const auto& r=Stand[k];
+@@ -58,7 +59,7 @@
+             auto& p=r.Tree;
+             const auto s=w.At(p.X,p.Y);
+             if (!s) return false;
+-            const auto form=Choose(w,*s,r,seed);
++            const auto form=Choose<Independent>(w,*s,r,seed);
+             if (form==101) continue;
+             const auto& a=*TreeArt::Find(form);
+             const auto& base=*TreeArt::Find(101);
+@@ -87,18 +88,20 @@
+         return unsigned(((id>>16)&65535u)-1)*Side+unsigned(id&65535u)-1;
+     }
+
++    template<bool Independent>
+     static unsigned Choose(const World& w,const Site& s,const Row& row,unsigned seed)
+     {
+         using Coast::Ramp;
+         const auto& p=row.Tree;
+-        const auto h=Belt::Habitat(w,p.X,p.Y,s);
++        const auto h=Belt::Habitat<Independent>(w,p.X,p.Y,s);
+         const int i=int(p.Id&65535u),j=int((p.Id>>16)&65535u);
+         const auto draw=[&](int k){return Coast::Unit(seed,i,j,24740+k);};
+         const double soil=Ramp(.24,.67,s.Soil)*(1.-Ramp(.31,.62,s.Bedrock));
+         const double moist=Ramp(.19,.38,s.Moisture)*(1.-Ramp(.67,.89,s.Moisture));
+         const double mild=1.-Ramp(37.,76.,p.Z);
+         const double age=row.Growth.Maturity;
+-        const double lineage=w.Field.Noise(p.X+8.*h.Pioneer,p.Y,27.,24758);
++        const auto field=Independent ? Lineage::EcologyField(w) : w.Field;
++        const double lineage=field.Noise(p.X+8.*h.Pioneer,p.Y,27.,24758);
+         const double stand=.19*lineage+.13*(age-.45);
+         const bool corrie=w.Producer==0x54530110u,ridge=w.Producer==0x54530116u;
+         const double deposit=Ramp(.035,.18,s.SedimentM);
+diff --git a/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h b/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
+--- a/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
++++ b/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
+@@ -98,8 +98,11 @@
+         Parents.push_back({p,p.Scale*a->CrownM,age});
+         return true;
+     }
++    template<bool Independent=false>
+     bool Freeze(const World& w)
+     {
++        if constexpr (Independent) if (!Lineage::Eligible(w)) return Stop();
++        const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
+         if (Digest || Failed || !w.Valid() || !w.Producer || w.Field.Radius!=512. || w.Field.Relief!=84.)
+             return false;
+         std::sort(Parents.begin(),Parents.end(),[](const auto& a,const auto& b){return a.Tree.Id<b.Tree.Id;});
+@@ -113,7 +116,7 @@
+             const int v=int((p.Id>>16)&65535u)-Wildwood::Limit-1;
+             if (u< -Wildwood::Limit || u>=Wildwood::Limit || v< -Wildwood::Limit || v>=Wildwood::Limit)
+                 return Stop();
+-            const auto anchor=Wildwood::Scatter(w.Field.Seed,u,v);
++            const auto anchor=Wildwood::Scatter(domain,u,v);
+             if (std::abs(anchor.X-p.X)>.00001 || std::abs(anchor.Y-p.Y)>.00001) return Stop();
+             const auto ground=w.At(p.X,p.Y);
+             if (!ground || std::abs(ground->ElevationM-p.Z)>.00001) return Stop();
