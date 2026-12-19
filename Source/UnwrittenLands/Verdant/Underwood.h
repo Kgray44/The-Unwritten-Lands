@@ -119,7 +119,11 @@ struct FLayer
         int Tested=0,Lanes=0,Veto=0;
         const auto Ground=[&](double X,double Y,double Radius)
         {
-            if (S.OnStone(X,Y,Radius)) return false;
+            if (S.OnStone(X,Y,Radius))
+            {
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_HOLD stone=1 x=%.5f y=%.5f r=%.5f"),X,Y,Radius);
+                return false;
+            }
             for (const auto& Disc:Large)
                 if (FMath::Square(Disc.X-X)+FMath::Square(Disc.Y-Y)<=FMath::Square(Disc.Z+Radius)) return false;
             return true;
@@ -139,7 +143,12 @@ struct FLayer
             {
                 const double D=Wilds::Warren::Reach-3.*I/24.;
                 const double X=M.X+M.OutX*D,Y=M.Y+M.OutY*D;
-                if (!Ground(X,Y,.15) || !Dry(X,Y)) return false;
+                if (!Ground(X,Y,.15) || !Dry(X,Y))
+                {
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_LANE key=%u station=%d x=%.5f y=%.5f z=%.5f dry=%d flood=%d"),
+                        M.Key,I,X,Y,S.Ground(X,Y),int(Dry(X,Y)),int(S.Floodplain(X,Y,S.Ground(X,Y))));
+                    return false;
+                }
             }
             ++Lanes;
             return true;
@@ -181,6 +190,40 @@ struct FLayer
     }
 #endif
     TArray<FSoftObjectPath> BrushPaths;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // A display substitution across both ordinary and regrowth groups.
+    // Keep the stock meshes resident and validate the complete set first.
+    TArray<FSoftObjectPath> Bower;
+    bool BowerChecked=false;
+    void RequestBower(TArray<FSoftObjectPath>& Assets)
+    {
+        for (const auto& P:Biosphere::Copse::Forms)
+        {
+            const FString Leaf=FString(TEXT("SM_Bower_"))+UTF8_TO_TCHAR(P.Name);
+            const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Biosphere/")+Leaf;
+            if (!FPackageName::DoesPackageExist(Package)) { Bower.Reset(); return; }
+            Bower.Emplace(Package+TEXT(".")+Leaf);
+        }
+        Assets.Append(Bower);
+    }
+
+    bool BowerValid(const UMaterialInterface* Base) const
+    {
+        static constexpr int Counts[][4]={{11232,5800,2471,1602},{8920,4488,1788,1386},
+            {7460,4104,2017,1314},{6100,3368,1646,1281}};
+        static_assert(UE_ARRAY_COUNT(Counts)==BrushEnd-GroundSlots);
+        if (Bower.Num()!=BrushEnd-GroundSlots) return false;
+        for (int I=0;I<Bower.Num();++I)
+        {
+            auto* Mesh=Cast<UStaticMesh>(Bower[I].ResolveObject());
+            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
+                Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=Base) return false;
+            for (int L=0;L<4;++L)
+                if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=Counts[I][L]) return false;
+        }
+        return true;
+    }
+#endif
     TUniquePtr<W::Thicket> Thicket;
     int BrushCheck=0,BrushUpload=GroundSlots,BrushWaiting=0,BrushCount=0;
     uint64 BrushHash=14695981039346656037ull;
@@ -272,6 +315,7 @@ struct FLayer
             Assets.Append(BrushPaths);
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::ReviewLayer(TEXT("WoodlandBower"))) RequestBower(Assets);
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
@@ -377,6 +421,22 @@ struct FLayer
             for (int L=0;L<4;++L) if (unsigned(Mesh->GetNumTriangles(L))!=Counts[L]) return false;
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (K>=GroundSlots && K<BrushEnd && S.Owner->Recipe.ForestVersion==2 && Bower.Num())
+        {
+            if (!BowerChecked)
+            {
+                BowerChecked=true;
+                if (!BowerValid(S.HerbBase.Get())) Bower.Reset();
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_BOWER models=%d"),Bower.Num());
+            }
+            if (Bower.Num())
+            {
+                Mesh=Cast<UStaticMesh>(Bower[K-GroundSlots].ResolveObject());
+                if (!Mesh) return false;
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_COPSE_MESH code=%u mesh=%s slot=%d count=%d"),
+                    Code(K),*Mesh->GetName(),Slot,Poses[Slot].Num());
+            }
+        }
         // Replace only the extra nursery layer. The original 414 batch
         // remains the fallback and the control for all its own sites.
         if (Slot==BankEnd && Arbor::Bristle::Find(Code(K)) && !Bristle.IsNull())

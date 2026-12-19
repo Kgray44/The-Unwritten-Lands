@@ -188,7 +188,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         for (const auto* Group:Groups)
         {
             if (!Group->IsVisible() || !Group->IsRegistered() || !Group->GetStaticMesh() ||
-                Group->GetStaticMesh()->GetFName()!=TEXT("SM_Copse_Bluehill")) continue;
+                (Group->GetStaticMesh()->GetFName()!=TEXT("SM_Copse_Bluehill") &&
+                 Group->GetStaticMesh()->GetFName()!=TEXT("SM_Bower_Bluehill"))) continue;
             for (int Index=0;Index<Group->GetInstanceCount();++Index)
             {
                 FTransform Transform;
