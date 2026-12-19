@@ -168,6 +168,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             if (!Tree || FMath::Square(P.X*.01-Tree->X)+FMath::Square(P.Y*.01-Tree->Y)<1.) return false;
         }
     }
+    else if (Command==TEXT("Headwall") || Command==TEXT("Gravel"))
+    {
+        if (!Island.IsWildwood() || Island.Digest!=0x996ef6ceu ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WildwoodCorries"))) return false;
+        const bool Bank=Command==TEXT("Gravel");
+        P=Bank ? FVector(8977.6318,-4409.6169,642.1471) : FVector(4771.8,346.3,932.86);
+        Target=Bank ? FVector(9270.314,-5063.618,370.774) : P+FRotator(20.55028,90.,0.).Vector()*6000.;
+    }
     else if (Command==TEXT("Divide"))
     {
         P=FVector(16400.,-9700.,11800.);

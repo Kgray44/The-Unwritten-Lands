@@ -1,6 +1,6 @@
 #include "Verdant/GroundGrass.h"
 #include "Verdant/Terra/Drumlins.h"
-#include "Verdant/Terra/Storm.h"
+#include "Verdant/Terra/Corries.h"
 #include <cassert>
 #include <cstdio>
 #ifdef NDEBUG
@@ -58,4 +58,5 @@ int main()
     Check(Terra::Valley::Drumlins::Generate(f));
     Check(Terra::Valley::Till::Generate(f));
     Check(Terra::Valley::Storm::Generate(f));
+    Check(Terra::Valley::Corries::Generate({232,512.,84.}));
 }

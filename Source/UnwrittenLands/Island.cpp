@@ -9,7 +9,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
-#include "Verdant/Terra/Storm.h"
+#include "Verdant/Terra/Corries.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -81,10 +81,18 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             FParse::Param(Line,TEXT("CovePassage")) || FParse::Param(Line,TEXT("LoadWaymark"))) return {};
         if (FParse::Param(Line,TEXT("WildwoodStudy")))
         {
-            if (Field.Seed!=Verdant::CoveSelection::Wildwood.Seed ||
-                !FParse::Param(Line,TEXT("VerdantRoam")) ||
+            if (!FParse::Param(Line,TEXT("VerdantRoam")) ||
                 FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
+            if (FParse::Param(Line,TEXT("WildwoodCorries")))
+            {
+                if (Field.Seed!=232 || FParse::Param(Line,TEXT("WildwoodStorm")) ||
+                    FParse::Param(Line,TEXT("WildwoodSpurs")) || FParse::Param(Line,TEXT("WildwoodTill"))) return {};
+                auto Cut=Terra::Valley::Corries::Generate(Field);
+                if (!Terra::Valley::Corries::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
+                return Cut;
+            }
+            if (Field.Seed!=Verdant::CoveSelection::Wildwood.Seed) return {};
             if (FParse::Param(Line,TEXT("WildwoodStorm")))
             {
                 if (FParse::Param(Line,TEXT("WildwoodSpurs")) || FParse::Param(Line,TEXT("WildwoodTill"))) return {};
@@ -366,6 +374,9 @@ bool AIsland::IsVerdantUplands() const
 bool AIsland::IsWildwood() const
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodCorries")) &&
+            Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);

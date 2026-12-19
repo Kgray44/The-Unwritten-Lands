@@ -13,7 +13,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
-#include "Verdant/Terra/Storm.h"
+#include "Verdant/Terra/Corries.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -147,14 +147,15 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const bool CorriesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool RavinesTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
+    constexpr bool RavinesTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false,CorriesTrial=false;
 #endif
-    if (StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (CorriesTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -162,6 +163,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            CorriesTrial ? Terra::Valley::Corries::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             StormTrial ? Terra::Valley::Storm::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             TillTrial ? Terra::Valley::Till::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             SpursTrial ? Terra::Valley::Spurs::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :

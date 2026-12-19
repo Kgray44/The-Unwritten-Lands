@@ -25,8 +25,11 @@ inline GrassSite Swale(const Coast::Field& f,double x,double y,
     const double spread=Ramp(-.69,.48,swath+.34*warp+.32*ground.Regrowth);
     const double dim=std::clamp(.59*ground.Shade+.67*ground.Needles+.22*ground.Leaves,0.,1.);
     const double stress=std::clamp(.78*ground.Disturbance+.37*ground.Drainage,0.,1.);
-    const double density=(.44+.82*spread)*(1.-.78*dim)*(1.-.38*stress)*(1.-.69*worn);
-    const double stature=(.53+.47*spread)*(1.-.43*dim)*(1.-.36*stress)*(1.-.72*worn);
+    // Leave connected strips of full-height grass at the lit edge. Suppress
+    // recruitment under needles and on the tread without thinning it twice.
+    const double edge=Ramp(.19,.78,spread+.16*warp)*(1.-worn);
+    const double density=(.65+.61*spread)*(1.-.59*dim)*(1.-.22*stress)*(1.-.72*worn);
+    const double stature=(.72+.28*edge)*(1.-.31*dim)*(1.-.21*stress)*(1.-.7*worn);
     return {density,stature};
 }
 }

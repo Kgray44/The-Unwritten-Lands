@@ -12,16 +12,17 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 
 CLOSE=("Bark","Seedling","Bedside")
+CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -68,6 +69,8 @@ def audit(log):
     move = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+)", data)
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
+    if "-WildwoodCorries" in data:
+        sites=CORRIES
     if "-WildwoodCloseReview" in data:
         sites=CLOSE
         if "-WildwoodRegrowth" in data:
@@ -122,17 +125,28 @@ def audit(log):
             assert len(set(re.findall("WILDWOOD_FORM code=[0-9]+ mesh=SM_"+prefix+r"_(\w+)",data)))==total
     study = "-WildwoodStudy" in data
     if study:
-        assert not keys and "-VerdantGenesis" in data and "-ValleySeed=204" in data
+        corries="-WildwoodCorries" in data
+        assert not keys and "-VerdantGenesis" in data and ("-ValleySeed=232" if corries else "-ValleySeed=204") in data
         assert "VALLEY_RETURN action=saved" not in data
-        variants=[key for flag,key in (("-WildwoodStorm","4a250c54"), ("-WildwoodTill","9d70615f"),
+        variants=[key for flag,key in (("-WildwoodCorries","996ef6ce"), ("-WildwoodStorm","4a250c54"), ("-WildwoodTill","9d70615f"),
                                        ("-WildwoodSpurs","e5254341")) if flag in data]
         assert len(variants)<=1
         signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
         assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
-        assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
+        if corries:
+            assert "UPLANDS digest=996ef6ce raw=56 fitted=154 " in data
+            assert "GENESIS_DISCHARGE rate_m3_s=0.51468 sections=720 " in data
+            assert "WILDWOOD_FOREST digest=996ef6ce trees=1008 bodies=932 " in data
+        else:
+            assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
         assert "WILDWOOD_FOREST digest="+signature in data and "WILDWOOD_FLOOR roots=" in data
-        assert "LANDSCAPE ready trees=" in data and "WILDWOOD_COVER sampled=127987 points=127987" in data
+        points=66049+(65425 if corries else 61809)+1024
+        # Stitched fans add vertices. Check the final bed count alongside the fine grid.
+        n,=re.findall(r"WILDWOOD_COVER sampled=(\d+) points=\1 ",data)
+        assert "LANDSCAPE ready trees=" in data and int(n)<=points and "VALLEY_MESH points="+n+" " in data
+        if not corries:
+            assert n=="127987"
         assert "VALLEY_PILOT" not in data and "LANDSCAPE stock fallback" not in data
     else:
         assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]
@@ -157,6 +171,8 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--corries":
+        print(route("Wildwood",study=True,corries=True))
     elif sys.argv[1]=="--close":
         print(route("Wildwood",close=True))
     elif sys.argv[1]=="--water":
