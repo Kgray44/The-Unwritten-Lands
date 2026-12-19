@@ -28,7 +28,7 @@ def basis(site):
     return np.array([x,y,z])-.012*up, frame, up
 
 
-def topology(m, level):
+def topology(m, level, chips=Spall.CHIPS):
     points, faces = np.array(m.points), np.array(m.faces)
     assert len(faces) < (480,336)[level]
     assert (points.min(0) >= (-118.24,-87.74,-22.7)).all()
@@ -37,15 +37,15 @@ def topology(m, level):
     assert np.allclose(np.linalg.norm(m.normals,axis=1),1.)
     edges = Counter((a,b) for f in m.faces for a,b in zip(f,f[1:]+f[:1]))
     assert all(n==1 and edges[b,a]==1 for (a,b),n in edges.items())
-    assert len(points)-len(edges)//2+len(faces) == 2*len(Spall.CHIPS)
+    assert len(points)-len(edges)//2+len(faces) == 2*len(chips)
     # Every cross section is a radial contraction within its own outline.
     # Strict angular order and a separating axis exclude overlapping shards.
-    for (x,y),_,shape in Spall.CHIPS:
+    for (x,y),_,shape in chips:
         v = np.array(shape)[:,:2] - [x,y]
         angle = np.unwrap(np.arctan2(v[:,1],v[:,0]))
         sweep = np.diff(np.r_[angle,angle[0]+2*np.pi])
         assert (sweep>0).all() and (sweep<np.pi).all()
-    for a,b in combinations(Spall.CHIPS,2):
+    for a,b in combinations(chips,2):
         angle = np.arange(180)*np.pi/180.
         axes = np.array([np.cos(angle),np.sin(angle)])
         p,q = (np.array(t[2])[:,:2]@axes for t in (a,b))
@@ -69,7 +69,7 @@ def clip(poly, signed):
     return result
 
 
-def contact(m, site, grid):
+def contact(m, site, grid, lattice=LATTICE):
     # Signed distances are affine on both sides of every floor diagonal.
     # Check all intersection corners, including ones between mesh vertices.
     origin, frame, up = basis(site)
@@ -89,7 +89,7 @@ def contact(m, site, grid):
                         continue
                     x,y = (i,j) if sign==1 else (i+4,j+4)
                     keys = {(x,y),(i+4,j),(i,j+4)}
-                    assert keys<=LATTICE
+                    assert keys<=lattice
                     h = grid[x,y]
                     dx,dy = (grid[i+4,j]-h)*sign*.25,(grid[i,j+4]-h)*sign*.25
                     if sign<0:
@@ -108,7 +108,7 @@ def contact(m, site, grid):
     return min(buried),max(high),shared,(p.min(0),p.max(0))
 
 
-def projection(m, site, grid):
+def projection(m, site, grid, eyes=EYES):
     # Uniform subtriangle centroids. Integrate front-facing projected area
     # before self-occlusion. A risk estimate for high-contrast edge lighting.
     origin,frame,up = basis(site)
@@ -133,7 +133,7 @@ def projection(m, site, grid):
     bed = get(i+far,j+far)*np.abs(1-u-v)+get(i+4,j)*np.minimum(u,1-v)+get(i,j+4)*np.minimum(v,1-u)
     visible = z>bed
     result = []
-    for eye in EYES:
+    for eye in eyes:
         view = np.array(eye)-p
         pixels = np.maximum(0.,(view*area[:,None,:]).sum(2)) * (640.**2/(-view[:,:,0])**3)/len(weights)
         result.append([pixels[visible].sum(),pixels[visible & (n@up<np.cos(np.pi/6))].sum()])
