@@ -12,6 +12,10 @@ struct Request
     Coast::Field Field{};
     int Recipe{}, X{}, Y{}; // signed Meadow tile, 12 m half-open
     unsigned Profile{}, Library{};
+    bool Uses(const Coast::Field& field) const
+    {
+        return Field.Seed==field.Seed && Field.Radius==field.Radius && Field.Relief==field.Relief;
+    }
     bool Valid() const
     {
         return Recipe==7 && Profile==1 && Library==1 &&
@@ -93,6 +97,10 @@ Status Prepare(const Request& r,const Snapshot& land,Tile& out)
     out.Mix={};
     if (!r.Profile) return Status::Off;
     if (!r.Valid()) return Status::Unsupported;
+    // Raw test samplers can be global. Indexed inputs must bind their
+    // geography before the first roll, even for an otherwise empty tile.
+    if constexpr (requires {land.Covers(r);})
+        if (!land.Covers(r)) return Status::Incomplete;
     const auto& f=r.Field;
     const double x0=r.X*TileM,y0=r.Y*TileM;
     // Neighbour proposals beyond two maximum spacings cannot compete for

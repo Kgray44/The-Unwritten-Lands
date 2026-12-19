@@ -1,7 +1,6 @@
 #pragma once
 #include "../Contracts.h"
 #include "Landscape.h"
-#include "Retained.h"
 #include "Engine/StaticMesh.h"
 #include <type_traits>
 
@@ -9,7 +8,6 @@ namespace Verdant::Biosphere
 {
 // Private, opt-in comparison. Keep the original arrays and indices intact.
 // No registration, actor, mesh load, new tick, collision, save or global.
-enum class Window { Ford, Grove, Meadow };
 enum class Outcome { Inactive, Inputs, Capacity, Survey, Contact, Library, Offered };
 struct Observation
 {
@@ -23,10 +21,11 @@ template<class Stand>
 struct TrialMasks
 {
     const Stand& Scene;
-    using Root=RetainedRoot;
+    struct Root { double X,Y,Radius; };
     TArray<Root> Retained;
     Bank Channel;
     explicit TrialMasks(const Stand& s):Scene(s) {}
+    bool Covers(const Request& r) const { return Channel.Covers(r); }
     bool Current() const
     {
         const auto* a=Scene.Owner.Get();
@@ -60,7 +59,27 @@ struct TrialMasks
             if (!Channel.Include(r,prev.X,prev.Y,next.X,next.Y)) return false;
             prev=next;
         }
-        return IndexRetained(r,floorIndex,Scene,Retained);
+        // The last two Landscape slots are Wrack and Scarp. Arch/Stack
+        // are offshore and cannot occur inside these cleared windows.
+        constexpr int total=int(std::extent_v<decltype(Scene.Plants)>);
+        if (floorIndex+SpeciesCount+4!=total) return false;
+        for (int k=floorIndex;k<total;++k)
+        {
+            if (k>=floorIndex+SpeciesCount && k<total-2) continue;
+            if (Scene.Plants[k].Num()>8192) return false;
+            for (const FTransform& t:Scene.Plants[k])
+            {
+                const FVector v=t.GetLocation()*.01;
+                if (FMath::Abs(v.X-(r.X+.5)*TileM)>16. || FMath::Abs(v.Y-(r.Y+.5)*TileM)>16.) continue;
+                if (t.ContainsNaN() || Retained.Num()>=2048) return false;
+                const FVector scale=t.GetScale3D().GetAbs();
+                const double radius=k==total-1 ? std::hypot(1.61*scale.X,.96*scale.Y)+.17 :
+                    k==total-2 ? .93*scale.X : scale.X*(k-floorIndex==int(Herb::Shale) ?
+                    .50 : Library[k-floorIndex].Space);
+                Retained.Add(Root{v.X,v.Y,radius});
+            }
+        }
+        return true;
     }
 };
 
@@ -94,14 +113,8 @@ Observation Preview(Stand& scene,int floorIndex,Window window,bool cleared)
         region.Seed!=1166 || region.RadiusM!=512.f || region.ReliefM!=84.f ||
         region.TerrainDigest!=0x84a44bd3u || island->GrassCover<=0. || scene.ClumpCover<=0. ||
         scene.Course.Num()<2 || scene.Course.Num()>2048) return finish(Outcome::Inputs);
-    Request r{scene.Field,7,0,0,1,1};
-    switch (window)
-    {
-        case Window::Ford: r.X=-1;r.Y=-2;break;
-        case Window::Grove: r.X=1;break;
-        case Window::Meadow: r.X=4;break;
-        default: return finish(Outcome::Inputs);
-    }
+    const Request r=TrialWindow({uint32(region.Seed),region.RadiusM,region.ReliefM},window);
+    if (!r.Valid() || !r.Uses(scene.Field)) return finish(Outcome::Inputs);
     if (!masks.Index(r,floorIndex)) return finish(Outcome::Capacity);
     Tile tile;
     if (Prepare(r,Landscape{scene,masks},tile)!=Status::Ready) return finish(Outcome::Survey);
