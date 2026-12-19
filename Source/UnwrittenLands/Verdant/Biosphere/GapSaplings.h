@@ -15,6 +15,7 @@ class GapSaplings
 {
 public:
     friend class CompactGrowth;
+    friend class ReleaseGrowth;
     friend class CanopyLayer;
     enum class Right { Unknown, Closed, Open };
     struct Row
@@ -79,7 +80,7 @@ private:
         return true;
     }
 
-    template<class Context,class Contact>
+    template<bool Interior=false,class Context,class Contact>
     bool Family(const Context& p,const Stem& tree,const Contact& contact)
     {
         const auto& adult=*TreeArt::Find(tree.Form);
@@ -87,20 +88,22 @@ private:
         const auto& w=p.Land;
         const int u=int(tree.Id&65535u),v=int((tree.Id>>16)&65535u);
         const auto seed=w.Field.Seed^Coast::Scramble(w.Producer);
-        const auto draw=[&](unsigned n){return Coast::Unit(seed,u,v,30630u+n);};
+        constexpr unsigned salt=Interior ? 33210u : 30630u;
+        constexpr unsigned stationCount=Interior ? 64u : Stations;
+        const auto draw=[&](unsigned n){return Coast::Unit(seed,u,v,salt+n);};
         const double bearing=6.283185307*draw(0),vigor=draw(1);
         const auto cell=std::uint64_t(v-1)*Cells+unsigned(u-1);
         const auto& maple=*TreeArt::Find(201);
         const auto& birch=*TreeArt::Find(301);
         unsigned planted=0;
-        for (unsigned k=0;k<Stations && planted<PerParent;++k)
+        for (unsigned k=0;k<stationCount && planted<PerParent;++k)
         {
             ++Reject.Stations;
             // Independent stations on a broken skirt. A veto does not move
             // any later station or change its identity. Open meadow stays open.
             const unsigned key=8+8*k;
             const double a=bearing+2.39996323*k+.46*(draw(key)-.5);
-            const double d=adult.CrownM*tree.Scale+1.32+4.36*draw(key+1);
+            const double d=Interior ? 2.37+6.95*draw(key+1) : adult.CrownM*tree.Scale+1.32+4.36*draw(key+1);
             const double x=Snap(tree.X+std::cos(a)*d),y=Snap(tree.Y+std::sin(a)*d);
             if (std::abs(x)>=477. || std::abs(y)>=477.) {++Reject.Terrain;continue;}
             const auto s=w.At(x,y);
@@ -163,8 +166,9 @@ private:
             else if (Belt::Grade(w,x,y,root)>limit) {++Reject.Grade;continue;}
             if (!p.OpenFloor(x,y,edge)) {++Reject.Held;continue;}
             if (!Free(x,y,edge)) {++Reject.Sibling;continue;}
-            // Reserve 0xc1 for the original parent cell and six station bits.
-            const auto id=(tree.Id&0xffffffff00000000ull)|0xc1000000ull|(cell<<6)|k;
+            // The additional release pass has a separate cell domain.
+            constexpr auto domain=Interior ? 0xc2000000ull : 0xc1000000ull;
+            const auto id=(tree.Id&0xffffffff00000000ull)|domain|(cell<<6)|k;
             const Row row{{id,form.Code,x,y,s->ElevationM,size,360.*draw(key+5)},tree.Id,root,crown};
             if constexpr (layered)
             {

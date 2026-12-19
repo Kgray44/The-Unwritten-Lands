@@ -24,6 +24,9 @@
 #include "Verdant/Biosphere/CanopyLayer.h"
 #ifdef BIOSPHERE_EVENT_PREVIEW
 #include "Verdant/Biosphere/EventRights.h"
+#ifdef BIOSPHERE_RELEASE134
+#include "Verdant/Biosphere/ReleaseGrowth.h"
+#endif
 #ifdef BIOSPHERE_COMPACT
 #include "Verdant/Biosphere/CompactGrowth.h"
 #endif

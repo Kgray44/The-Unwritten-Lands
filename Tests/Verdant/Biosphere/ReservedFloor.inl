@@ -2,7 +2,11 @@
 // that control a second time. Compare lower layers with all signed v2
 // proposals, before and after final contact filtering.
 assert(!valid(frame,packet));
+#ifdef BIOSPHERE_RELEASE134
+#include "ReleaseStudy.inl"
+#else
 const auto reserved=early.Resolve(fresh).value();
+#endif
 std::map<EventId,W::Stem> control;
 std::ifstream archive(place+"-Control.txt");
 assert(archive);
@@ -69,7 +73,11 @@ for (auto d:granted) track(d,true);
 for (const auto& q:reserved) track({q.Plant.X,q.Plant.Y,q.Crown+Plan::Gap},true);
 const auto entryHigh=highCell;
 assert(entryHigh<=128);
+#ifdef BIOSPHERE_RELEASE134
+const auto epoch=release134+1;
+#else
 const auto epoch=fresh+1;
+#endif
 W::Regeneration floor2;
 W::Thicket brush2;
 W::AdvanceGrowth young2;
