@@ -7,8 +7,11 @@
 using Fit=TerrainCheck::River;
 namespace Bk=V::Cutbank;
 using Rock=StockFixture::Rock;
+static_assert(!std::is_default_constructible_v<Bk::Relief>);
+namespace Rush=W::FreshBank;
 struct Mask
 {
+    std::vector<Rush::Proposal> Roots;
     std::map<std::pair<int,int>,std::vector<Rock>> bins;
     void Keep(Rock s)
     {
@@ -30,7 +33,7 @@ struct Mask
 // Rebuild the principal masks from the current shared generators.
 // Include every offered understory disc, even one later rejected,
 // plus every bank candidate reaching the coverage callback.
-static void Hold(const InitialFloor& s,const V::World& w,const Fit& a,Mask& protect,Mask& extra)
+static void Hold(const InitialFloor& s,const V::World& w,const Fit& a,Mask& protect,Mask& planted,Mask& extra)
 {
     W::Canopy canopy;
     for (const auto& p:s.Parents)
@@ -61,25 +64,51 @@ static void Hold(const InitialFloor& s,const V::World& w,const Fit& a,Mask& prot
     };
     const auto low=keep(prior.Resolve(canopy,w,token));
     const auto shrubs=keep(brush.Resolve(canopy,w,token,prior));
-    const auto stems=keep(young.Resolve(canopy,w,token,prior,brush));
+    const auto growth=young.Resolve(canopy,w,token,prior,brush);
+    const auto stems=keep(growth);
     extra=protect;
-    namespace Bank=W::FreshBank;
-    Bank::Reader reader;
+    planted=protect;
+    Rush::Reader reader;
     assert(reader.Capture(w,token,a.Course,a.Mouth));
     int checks=0;
     const auto clear=[&](double x,double y,double r){
         extra.Keep({x,y,r});
         ++checks;
+        const double edge=r+.04;
+        if (!brush.ClearMargin(prior,x,y,edge) || s.OnStone(x,y,r) ||
+            s.Floodplain(x,y,s.Ground(x,y))) return false;
+        double root;
+        s.Cover(x,y,root);
+        if (root<edge+.25) return false;
+        // Conservative even for juvenile proposals that later fail.
+        for (const auto& b:*growth)
+            if (std::hypot(x-b.X,y-b.Y)<=edge+b.RadiusM) return false;
         return true;
     };
-    const auto read=[&](int i,int j)->std::optional<Bank::Node>{
+    const auto read=[&](int i,int j)->std::optional<Rush::Node>{
         const auto it=a.Nodes.find({i,j});
-        if (it==a.Nodes.end()) return Bank::Node{};
+        if (it==a.Nodes.end()) return Rush::Node{};
         const auto& v=it->second;
-        return Bank::Packed(float((v.Bed+v.Depth)*100.),float(v.Depth*100.),v.Gravel,v.Wet,
+        return Rush::Packed(float((v.Bed+v.Depth)*100.),float(v.Depth*100.),v.Gravel,v.Wet,
                             s.Base(.25*i,.25*j)<.69);
     };
     while (!reader.Ready()) assert(reader.Step(w,canopy,token,16,read,clear));
+    const auto count=reader.Count(w,canopy,token);
+    assert(count);
+    std::uint64_t hash=14695981039346656037ull;
+    for (size_t k=0;k<*count;++k)
+    {
+        const auto offer=reader.Get(w,canopy,token,k);
+        assert(offer);
+        const auto& b=offer->Plant;
+        hash=((hash^b.Id)*1099511628211ull^b.Code)*1099511628211ull;
+        planted.Keep({b.X,b.Y,b.RadiusM});
+        planted.Roots.push_back(*offer);
+    }
+    extra.Roots=planted.Roots;
+    std::printf("accepted bank %zu %016llx\n",*count,hash);
+    assert(*count==(w.Field.Seed==204?30u:26u));
+    assert(hash==(w.Field.Seed==204?0xee45e26cd112e554ull:0x37d3b1bef78c2348ull));
     std::printf("protected low=%zu shrub=%zu stems=%zu bank=%d\n",low,shrubs,stems,checks);
 }
 
@@ -204,7 +233,7 @@ static void Verify(const V::World& w,const Fit& a,Fit& b,const Bk::Relief& out,c
     {
         const auto& v=a.Nodes.at({e.I,e.J});
         auto& n=b.Nodes.at({e.I,e.J});
-        const auto gap=protect(out.Grant,e.I,e.J);
+        const auto gap=protect(protect.Grant,e.I,e.J);
         assert(n.Bed==v.Bed && e.Before==n.Bed && gap && *gap>.36);
         assert(v.Depth<=-.13 && !v.Wet && e.After>1.55 && (e.I%16 || e.J%16));
         assert(e.After<=w.At(.25*e.I,.25*e.J)->ElevationM);
@@ -249,7 +278,7 @@ static void Verify(const V::World& w,const Fit& a,Fit& b,const Bk::Relief& out,c
     }
     assert(wet==(w.Field.Seed==204?9924:10283) && faces>0 && peak<=.115001 && grade<=.620001 && drift<.00001);
     std::printf("shape=%08x wet=%d edits=%zu strong=%d gain/loss=%.3f/%.3f peak=%.3f faces=%d grade=%.5f err_m=%.8f\n",
-        out.Shape,wet,out.Changes.size(),strong,gain,loss,peak,faces,grade,drift);
+        out.Shape(),wet,out.Size(),strong,gain,loss,peak,faces,grade,drift);
 }
 static void Reject(const V::World& w,const Fit& a,const Coast::Rill& r,std::vector<Bk::Sample>& data,
                    const Mask& mask,const Bk::Relief& out)
@@ -281,14 +310,17 @@ static void Reject(const V::World& w,const Fit& a,const Coast::Rill& r,std::vect
         const auto denied=[&](const auto&,int,int){return std::optional{value};};
         assert(!Bk::Stage(key,8,w,r,a.Budget,data,denied));
     }
-    const auto& center=out.Changes[out.Changes.size()/2];
+    const auto read=[&](int i,int j){return &a.Nodes.at({i,j});};
+    const auto center=(*out.Resolve(key,read))[out.Size()/2];
     Mask hold=mask;
     hold.Grant=key;
     ++hold.Grant.Contacts;
     hold.Keep({.25*center.I,.25*center.J,1.25});
     const auto safe=Bk::Stage(hold.Grant,8,w,r,a.Budget,data,hold);
     assert(safe);
-    for (const auto& e:safe->Changes) assert(.25*std::hypot(e.I-center.I,e.J-center.J)>1.61);
+    const auto held=safe->Resolve(hold.Grant,read);
+    assert(held);
+    for (const auto& e:*held) assert(.25*std::hypot(e.I-center.I,e.J-center.J)>1.61);
 }
 static void Test(const V::World& w)
 {
@@ -297,17 +329,19 @@ static void Test(const V::World& w)
     a.Stock(w);
     std::printf("input=%08x nodes=%zu obstacles=%zu sections=%zu rate=%.9f\n",
         w.Digest,a.Nodes.size(),a.Rocks.size(),a.Budget.Supply.size(),a.Budget.Rate);
-    Mask protect,extra;
+    Mask protect,planted,extra;
     const auto stock=std::make_unique<InitialFloor>(w,true);
-    Hold(*stock,w,a,protect,extra);
+    Hold(*stock,w,a,protect,planted,extra);
     protect.Grant={w.Producer,w.Digest,Bk::Revision,312,430,true,true};
     extra.Grant=protect.Grant;
     ++extra.Grant.Contacts;
+    planted.Grant=protect.Grant;
+    planted.Grant.Contacts+=2;
     std::vector<Bk::Sample> data;
     for (const auto& [ij,v]:a.Nodes)
         data.push_back({ij.first,ij.second,v.Bed,v.Depth,v.Wet,v.Along,v.Cross});
     const auto control=Survey(w,a,a,false);
-    for (auto mask:{&protect,&extra})
+    for (auto mask:{&protect,&planted,&extra})
     {
         const auto& key=mask->Grant;
         Fit b(w);
@@ -319,13 +353,31 @@ static void Test(const V::World& w)
         const bool is204=w.Field.Seed==204;
         const auto expected=mask==&protect ? (is204?0x04f59ed3u:0x60cc2e0cu) :
                                             (is204?0xd5b02de7u:0xcb799039u);
-        assert(out->Shape==expected);
+        if (mask!=&planted) assert(out->Shape()==expected);
         std::reverse(data.begin(),data.end());
         const auto replay=Bk::Stage(key,8,w,r,a.Budget,data,*mask);
-        assert(replay && replay->Shape==out->Shape && replay->Changes==out->Changes);
+        assert(replay && replay->Shape()==out->Shape());
+        const auto read=[&](int i,int j){return &a.Nodes.at({i,j});};
+        const auto normal=out->Resolve(key,read),reverse=replay->Resolve(key,read);
+        assert(normal && reverse && std::equal(normal->begin(),normal->end(),reverse->begin(),reverse->end()));
         std::printf("mask=%llu stage_ms=%.3f ",key.Contacts,ms);
         Verify(w,a,b,*out,*mask);
-        const auto after=Survey(w,a,b,mask==&protect);
+        const auto afterRead=[&](int i,int j)->std::optional<Rush::Node>{
+            const auto it=b.Nodes.find({i,j});
+            if (it==b.Nodes.end()) return Rush::Node{};
+            const auto& v=it->second;
+            return Rush::Packed(float((v.Bed+v.Depth)*100.),float(v.Depth*100.),v.Gravel,v.Wet,
+                                stock->Base(.25*i,.25*j)<.69);
+        };
+        for (const auto& root:mask->Roots)
+        {
+            const auto& p=root.Plant;
+            const auto* form=Verdant::Arbor::Wetland::Find(p.Code);
+            assert(form && Rush::Seat(afterRead,p.X,p.Y,*form,p.Size)==root.Plane);
+            const auto wet=Rush::At(afterRead,root.WitnessX,root.WitnessY);
+            assert(wet && wet->Ground.Lower>0. && wet->Ground.Upper>0.);
+        }
+        const auto after=Survey(w,a,b,true);
         assert(after.Flat<control.Flat && after.Moved>=30 && after.Similar<=control.Similar);
         if (mask==&protect) assert(after.Moved>=80 && after.Flat+50<=control.Flat);
         if (mask==&protect && w.Producer==V::Drumlins::Producer) Reject(w,a,r,data,*mask,*out);

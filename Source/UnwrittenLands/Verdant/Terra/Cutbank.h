@@ -38,11 +38,18 @@ struct Edit
     double Before,After;
     bool operator==(const Edit&) const=default;
 };
-struct Relief
+class Relief
 {
     Key Grant;
     std::vector<Edit> Changes;
-    Coast::U32 Shape{};
+    Coast::U32 Fingerprint{};
+    Relief()=default;
+    template<class Clearance>
+    friend std::optional<Relief> Stage(const Key&,int,const World&,const Coast::Rill&,
+        const Coast::Discharge&,std::span<const Sample>,const Clearance&);
+public:
+    Coast::U32 Shape() const {return Fingerprint;}
+    std::size_t Size() const {return Changes.size();}
     bool Current(const Key& live) const {return live==Grant && !Changes.empty();}
 
     // Borrow the entire edit list or none. Read returns a pointer to
@@ -264,14 +271,15 @@ inline std::optional<Relief> Stage(const Key& grant,int version,const World& w,
             }
         }
     }
-    Relief out{grant,{},0};
+    Relief out;
+    out.Grant=grant;
     out.Changes.reserve(nodes.size()-std::count(mm.begin(),mm.end(),0));
     for (int n:index)
     {
         if (n<0 || !mm[n]) continue;
         const auto& a=nodes[n];
         out.Changes.push_back({a.I,a.J,a.Bed,z(n)});
-        out.Shape+=Coast::Scramble(Coast::Scramble(Coast::U32(slot(a.I,a.J)))^Coast::U32(mm[n]));
+        out.Fingerprint+=Coast::Scramble(Coast::Scramble(Coast::U32(slot(a.I,a.J)))^Coast::U32(mm[n]));
     }
     if (out.Changes.empty()) return {};
     return out;
