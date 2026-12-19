@@ -36,8 +36,9 @@ bool AHorizonController::CheckReelReturn(UWaymark& Mark)
     if (ReelEquipment.Device==Mark.Reel.Device)
     {
         if (ReelEquipment.OwnerId!=Mark.Reel.OwnerId) return false;
+        const double Remaining=FMath::Min(Mark.Reel.EnergyJ,ReelEquipment.EnergyJ);
         if (Mark.Reel.Revision<=ReelEquipment.Revision) Mark.Reel=ReelEquipment;
-        else Mark.Reel.EnergyJ=FMath::Min(Mark.Reel.EnergyJ,ReelEquipment.EnergyJ);
+        Mark.Reel.EnergyJ=Remaining;
     }
     return true;
 }

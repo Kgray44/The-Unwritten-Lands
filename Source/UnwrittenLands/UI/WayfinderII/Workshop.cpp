@@ -3,6 +3,12 @@
 #include "../../Engineering/WindwardWorkshop.h"
 #include "WorkshopView.h"
 #include "LeadRoute.h"
+#include "ReelRefit.h"
+#if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
+#define WII_HAS_REFIT 1
+#else
+#define WII_HAS_REFIT 0
+#endif
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
@@ -21,7 +27,7 @@ class SWorkshop final : public SLeafWidget
 {
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
-        Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust };
+        Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel };
     struct Target
     {
         Action Op=Action::None;
@@ -38,6 +44,9 @@ class SWorkshop final : public SLeafWidget
     FVector2D PressPoint=FVector2D::ZeroVector;
 #if WITH_EDITOR
     bool FollowGrip=false;
+#endif
+#if WII_HAS_REFIT
+    FReelRefit RefitPanel;
 #endif
     Jig::PartsTray Tray;
     Jig::CarriedPart Hand;
@@ -109,6 +118,9 @@ class SWorkshop final : public SLeafWidget
             if (Button>=0 && Button<Buttons)
             {
                 const auto Choice=Action(int(Action::Starter)+Button);
+#if WII_HAS_REFIT
+                if (Choice==Action::Confirm && Mode==Tool::Inspect) return {Action::RefitReel};
+#endif
                 // A brake press must not become a restart if the flywheel
                 // stops between press and release.
                 if (Choice==Action::Crank) return {Choice,0,int(Host->Read().Turning)};
@@ -145,6 +157,9 @@ class SWorkshop final : public SLeafWidget
         }
         if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Left)
             return Mode==Tool::Inspect ? Target{Action::Lift,0,Tray.Selection()} : Target{Action::Confirm,0,-1,Shown};
+#if WII_HAS_REFIT
+        if (Mode==Tool::Inspect && Key==EKeys::F) return {Action::RefitReel};
+#endif
         if (Key==EKeys::S) return {Action::Starter};
         if (Key==EKeys::W) return {Action::Lead};
         if (Key==EKeys::R) return {Action::Rim};
@@ -166,6 +181,17 @@ class SWorkshop final : public SLeafWidget
     void Press(FKey Key)
     {
         if (HeldKey.IsValid() && Down.Op==Action::Leave) return;
+#if WII_HAS_REFIT
+        if (RefitPanel.Active())
+        {
+            if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right) RefitPanel.Close();
+            else
+            {
+                if (Current() && Jig::InView(*Owner.Get())) RefitPanel.Press(Key,Pointer);
+                return;
+            }
+        }
+#endif
         if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right ||
             Key==EKeys::Escape || Key==EKeys::Gamepad_FaceButton_Right || Key==EKeys::RightMouseButton)
         {
@@ -207,6 +233,15 @@ class SWorkshop final : public SLeafWidget
     }
     void Release(FKey Key)
     {
+#if WII_HAS_REFIT
+        if (RefitPanel.Active())
+        {
+            if (Current() && Jig::InView(*Owner.Get())) RefitPanel.Release(Key,Pointer);
+            else RefitPanel.Close();
+            if (!RefitPanel.Active()) ResetTools();
+            return;
+        }
+#endif
         if (Key!=HeldKey) return;
         HeldKey=EKeys::Invalid;
         if (Down.Op==Action::Leave) { Lost=true; return; }
@@ -232,6 +267,18 @@ class SWorkshop final : public SLeafWidget
         };
         switch (Choice.Op)
         {
+#if WII_HAS_REFIT
+        case Action::RefitReel:
+        {
+            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            { Say(TEXT("Brake and let the bench come to rest before refitting.")); return; }
+            ResetTools();
+            FString Reason;
+            if (!RefitPanel.Begin(*Owner->GetOwningPlayerController(),Binding,Reason))
+                Say(Reason.IsEmpty() ? FString(TEXT("Reel refit unavailable")) : Reason);
+            return;
+        }
+#endif
         case Action::Starter: case Action::Undo: case Action::Crank:
             if (Mode!=Tool::Inspect)
             {
@@ -396,6 +443,9 @@ public:
     }
     void Detach()
     {
+#if WII_HAS_REFIT
+        RefitPanel.Close();
+#endif
         Lost=true;
         if (FSlateApplication::IsInitialized())
             FSlateApplication::Get().OnApplicationActivationStateChanged().RemoveAll(this);
@@ -419,6 +469,13 @@ public:
         const auto Key=Event.GetKey();
         Pad=Key.IsGamepadKey();
         if (Pad && FSlateApplication::Get().IsGamepadAttached()) HadPad=true;
+#if WII_HAS_REFIT
+        if (RefitPanel.Active())
+        {
+            if (!Event.IsRepeat()) Press(Key);
+            return FReply::Handled();
+        }
+#endif
         const int DX=(Key==EKeys::Right || Key==EKeys::Gamepad_DPad_Right)-
             (Key==EKeys::Left || Key==EKeys::Gamepad_DPad_Left);
         const int DY=(Key==EKeys::Down || Key==EKeys::Gamepad_DPad_Down)-
@@ -445,6 +502,9 @@ public:
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
     {
         const FVector2D Delta=Event.GetCursorDelta();
+#if WII_HAS_REFIT
+        if (RefitPanel.Active() && !Delta.IsNearlyZero()) RefitPanel.Moved(Pointer+Delta);
+#endif
         if (!Delta.IsNearlyZero()) { Pointer+=Delta; Pad=false; }
         return FReply::Handled();
     }
@@ -519,6 +579,19 @@ public:
         Painted=S.Seen;
         Shown={};
         Bar={};
+#if WII_HAS_REFIT
+        if (RefitPanel.Active())
+        {
+            if (!RefitPanel.Draw(HUD,Surface,Ink,Pointer,Pad))
+            {
+                RefitPanel.Close();
+                ResetTools();
+                Say(TEXT("Reel session ended. Check the work surface."));
+            }
+            else Ready=true;
+            return true;
+        }
+#endif
         const auto Frame=H.Frame();
         const auto Ray=Jig::AimAt(HUD,Frame,Pointer);
         if (!Ray)
@@ -683,7 +756,11 @@ public:
                 HUD.DrawLine(X-55*Unit,42*Unit,X+55*Unit,42*Unit,Ink.Brass,(On ? 4 : 2)*Unit);
             }
             const TCHAR* CaptionText=Op==Action::Crank && S.Turning ? TEXT("Brake") : Titles[I];
-            const FString Title=Pad ? FString(CaptionText) : FString::Printf(TEXT("%s  %s"),Keys[I],CaptionText);
+            FString Title=Pad ? FString(CaptionText) : FString::Printf(TEXT("%s  %s"),Keys[I],CaptionText);
+#if WII_HAS_REFIT
+            if (Mode==Tool::Inspect && Op==Action::Confirm)
+                Title=Pad ? TEXT("Refit reel") : TEXT("F  Refit reel");
+#endif
             Label(X,21*Unit,Title,Hot || On ? Ink.Brass : Ink.Ivory);
         }
         Label(Width*.5,60*Unit,Now<Until ? Note : Help,Now<Until ? Ink.Brass : Ink.Mist);
@@ -853,3 +930,5 @@ void AWayfinderHUD::EnterWorkshop() {}
 void AWayfinderHUD::DrawWorkshop() {}
 void AWayfinderHUD::LeaveWorkshop(bool) {}
 #endif
+
+#undef WII_HAS_REFIT

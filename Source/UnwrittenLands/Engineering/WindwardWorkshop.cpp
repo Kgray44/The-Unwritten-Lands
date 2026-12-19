@@ -308,10 +308,18 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
     return Open();
 }
 
+USceneComponent* UWindwardWorkshop::RefitRoot(const APlayerController& PC,uint64 Binding) const
+{
+    if (!Active(PC) || Rig->Access.Binding!=Binding || Rig->Model.Previewed.Key.Sequence ||
+        !Rig->CanWrite() || Read().Write.Status!=Ingenuity::Forge::Spatial::Result::Available) return nullptr;
+    return Rig->Stand->GetRootComponent();
+}
+
 void UWindwardWorkshop::Leave()
 {
     if (!Rig || !Rig->Editing()) return;
     auto& R=*Rig;
+    if (auto* PC=Cast<AHorizonController>(R.Driver.Get())) PC->Refit.Reset();
     R.Access.Binding=0;
     R.Access.Mode=Ingenuity::Forge::Spatial::Access::Absent;
     R.Model.Release();

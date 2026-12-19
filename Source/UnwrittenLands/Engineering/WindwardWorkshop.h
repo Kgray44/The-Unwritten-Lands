@@ -32,6 +32,7 @@ public:
     bool Active(const APlayerController& PC) const;
     void Leave();
     FTransform Frame() const;
+    USceneComponent* RefitRoot(const APlayerController& PC,uint64 Binding) const;
     const Ingenuity::Forge::Spatial::Snapshot& Read() const;
     bool Visible(FKeyId Part) const;
     bool Clear(FPointCm LocalPoint) const;

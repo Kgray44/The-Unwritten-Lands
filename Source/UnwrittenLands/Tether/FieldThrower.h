@@ -7,6 +7,7 @@
 #include "../Engineering/ReelAssembly.h"
 #include "../Engineering/SharedLineMesh.h"
 #include "Action.h"
+#include "ReelWorks.h"
 
 namespace Tether
 {
@@ -17,13 +18,11 @@ struct FFieldThrower
     using FMesh = UProceduralMeshComponent;
     using FPart = Ingenuity::Millwright::FJoinery;
     static inline const FVector RightGrip{-23.,0.,-8.}, LeftGrip{-7.,0.,-4.};
-    static inline const FVector Pivot{-19.,-4.,-1.};
-    FVector Axle{};
-    double DrumRadius = 0., CordRadius = 0.;
-    FLinearColor CordTint{};
+    FVector Pivot{};
+    FReelWorks Works;
 
     Ingenuity::LineV1::FLineMesh Strand;
-    TWeakObjectPtr<FMesh> Frame, Drum, Lever, Nose, Claws[3];
+    TWeakObjectPtr<FMesh> Frame, Lever, Nose, Claws[3];
     TWeakObjectPtr<UMaterialInterface> Finish;
     Ingenuity::LineV1::Key Drawn{};
     double Open = 0.;
@@ -38,27 +37,27 @@ struct FFieldThrower
             Piece.Reset();
         };
         for (auto& Claw : Claws) Drop(Claw);
-        Drop(Nose); Drop(Lever); Drop(Drum); Drop(Frame);
+        Works.Clear();
+        Drop(Nose); Drop(Lever); Drop(Frame);
         Finish.Reset();
     }
     bool Valid() const
     {
         for (const auto& Claw : Claws) if (!Claw.IsValid()) return false;
-        return Frame.IsValid() && Drum.IsValid() && Lever.IsValid() && Nose.IsValid() && Finish.IsValid();
+        return Frame.IsValid() && Works.Valid() && Lever.IsValid() && Nose.IsValid() && Finish.IsValid();
     }
 
     bool Build(USceneComponent* Root, UMaterialInterface* Material, const Ingenuity::Reel::Report& Parts)
     {
         using namespace Ingenuity::Millwright;
-        DrumRadius = Parts.RadiusM*100.;
-        CordRadius = Parts.DiameterM*50.;
-        Axle = {-15.,0.,-DrumRadius};
-        CordTint = Parts.Line.Definition==23 ? FLinearColor(.15f,.29f,.32f,.54f) :
-            Parts.Line.Definition==21 ? Cream : FLinearColor(.73f,.56f,.32f,.78f);
+        if (!FReelWorks::FitsView(Parts)) return false;
+        const double Side=Parts.WidthM*50.+.83;
+        const double Z=-Parts.RadiusM*100.;
+        Pivot={-19.,Side,-1.};
         Finish = Material;
         const FLinearColor Blue(.052f,.088f,.105f,.33f), Edge(.32f,.39f,.40f,.26f);
         const FLinearColor Patina(.13f,.255f,.212f,.64f);
-        FPart Stock, Spool, Brake, Head, Claw;
+        FPart Stock, Brake, Head, Claw;
         // A flared oiled grip with thin laminations, butt cap and an open
         // trigger guard. The spine splits around the line, leaving a sight.
         Stock.Rail({-25,0,-14},{-21,0,-2},4.6,3.5,Heart);
@@ -77,9 +76,9 @@ struct FFieldThrower
         Stock.Rail({-11,0,-4.7},{-3,0,-4.7},.45,4.3,Heart);
         for (double S : {-1.,1.})
         {
-            Stock.Rail({-24,S*2.9,-2.8},{-12,S*3.65,-2.8},2.6,.65,Blue);
-            Stock.Rail({-12,S*3.65,-2.8},{-1,S*1.7,-1.2},1.65,.65,Gunmetal);
-            Stock.Rail({-22,S*3.35,-2.4},{-13,S*4.,-2.4},.28,.22,Bronze);
+            Stock.Rail({-24,S*Side,Z},{-10,S*Side,Z},.44,1.24,Blue);
+            Stock.Rail({-10,S*Side,Z},{-1,S*1.7,-1.2},1.35,.5,Gunmetal);
+            Stock.Rail({-22,S*Side,Z+.63},{-12,S*Side,Z+.63},.28,.22,Bronze);
             Stock.Rail({-22,S*2.1,-1},{-22,S*1.25,1.8},.82,.53,Bronze);
             Stock.Rail({-6,S*2.,-2.2},{-2,S*1.65,-.65},.5,.45,Edge);
         }
@@ -87,27 +86,12 @@ struct FFieldThrower
         Stock.Rim({-.26,0,0},1.04,2.3,.52,Bronze,24);
         Stock.Rim({-2.55,0,0},1.08,2.2,.38,Patina,24);
         Stock.Rail({-2.,0.,2.},{-2.,0.,2.94},.4,.39,Cream);
-        Stock.Rail({-15.,0.,0.},{-2.,0.,0.},2.*CordRadius,2.*CordRadius,CordTint);
-
-        // Build rings about local X, then turn the entire drum onto Y.
-        for (int I=0; I<11; ++I)
-        {
-            const double X = (I-5)*.46;
-            Spool.Rim({X,0,0},2.28,DrumRadius,.44,Grain(CordTint,I),20);
-        }
+        // Sleeved drive body and two bushings on the actual input axis.
+        const double InputX=-15.-Parts.SpacingCm;
+        Stock.Rail({InputX,-Side,Z},{InputX,Side,Z},3.6,3.9,Enamel);
+        Stock.Rail({InputX,-Side-3.8,Z},{InputX,Side+.5,Z},.56,.56,Bronze);
         for (double S : {-1.,1.})
-        {
-            Spool.Rim({S*2.86,0,0},.72,3.36,.54,Blue,24);
-            Spool.Rim({S*3.11,0,0},2.98,3.45,.26,Bronze,24);
-            Spool.Rim({S*4.1,0,0},.15,1.08,.62,Bronze,16);
-            for (int I=0; I<6; ++I)
-            {
-                const FVector R = FRotator(0.,0.,I*60.).RotateVector(FVector::UpVector);
-                const FVector C(S*3.18,0.,0.);
-                Spool.Rail(C+R*.76,C+R*3.03,.22,.46,I ? Edge : Vermilion);
-            }
-        }
-        Spool.Rim({},.06,.79,9.,Gunmetal,16);
+            Stock.Rail({InputX,S*(Side-.7),Z},{InputX,S*Side,Z},3.85,4.15,Bronze);
         Brake.Rail({0,0,0},{-4.8,0,2.},.69,.82,Bronze);
         Brake.Rail({-4.7,0,2.},{-6.1,0,2.1},1.,1.4,Patina);
 
@@ -121,23 +105,20 @@ struct FFieldThrower
         Claw.Rail({-4.6,0,2.36},{-6.3,0,.92},.6,.55,Edge);
         Frame = Stock.FinishOn(Root,Material);
         Frame->SetAbsolute(true,true,true);
-        Drum = Spool.FinishOn(Frame.Get(),Material);
+        if (!Works.Build(Frame.Get(),Material,Parts)) return false;
         Lever = Brake.FinishOn(Frame.Get(),Material);
         Nose = Head.FinishOn(Root,Material);
         Nose->SetAbsolute(true,true,true);
         for (auto& Talon : Claws) Talon = Claw.FinishOn(Nose.Get(),Material);
-        return Valid() && Frame->IsRegistered() && Nose->IsRegistered() && Drum->IsRegistered() &&
+        return Valid() && Frame->IsRegistered() && Nose->IsRegistered() &&
             Lever->IsRegistered() && Claws[0]->IsRegistered() && Claws[1]->IsRegistered() && Claws[2]->IsRegistered();
     }
 
-    bool Present(const FTransform& Pose, const Ingenuity::LineV1::State& State,
-        FVector Tip, FVector Axis, EStage Stage, double Seconds)
+    void PoseParts(const FTransform& Pose, FVector Tip, FVector Axis, EStage Stage,
+        double Seconds, double PaidM, double Lid)
     {
-        if (!Valid()) return false;
         Frame->SetWorldTransform(Pose);
-        const double Roll = State.Current.PaidM*100./DrumRadius;
-        Drum->SetRelativeLocationAndRotation(Axle,FQuat(FVector::UpVector,UE_DOUBLE_HALF_PI)*
-            FQuat(FVector::ForwardVector,Roll));
+        Works.Pose(PaidM,Lid);
         Lever->SetRelativeLocationAndRotation(Pivot,FRotator(Stage==EStage::Seated ? 16. : -8.,0.,0.));
 
         const bool Docked = Stage==EStage::Ready;
@@ -151,6 +132,14 @@ struct FFieldThrower
             Claws[I]->SetRelativeLocationAndRotation(Ring.RotateVector({-1.4,0.,1.1}),
                 Ring*FRotator(8.-40.*Open,0.,0.).Quaternion());
         }
+    }
+
+    bool Present(const FTransform& Pose, const Ingenuity::LineV1::State& State,
+        FVector Tip, FVector Axis, EStage Stage, double Seconds)
+    {
+        if (!Valid()) return false;
+        PoseParts(Pose,Tip,Axis,Stage,Seconds,State.Current.PaidM,0.);
+        const bool Docked = Stage==EStage::Ready;
         if (Drawn.Line && (Docked || !(Drawn==State.Current.Tag.Identity)))
         {
             Strand.Clear();
@@ -159,7 +148,7 @@ struct FFieldThrower
         if (Docked) return true;
         if (!Drawn.Line)
         {
-            if (!Strand.Build(Frame.Get(),Finish.Get(),CordRadius,CordTint).Ok) return false;
+            if (!Strand.Build(Frame.Get(),Finish.Get(),Works.Diameter*.5,Works.Tint).Ok) return false;
             Drawn = State.Current.Tag.Identity;
         }
         return Strand.Present(State,Seconds).Ok;

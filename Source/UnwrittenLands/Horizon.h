@@ -867,6 +867,7 @@ private:
     bool WoodlandRestoring=false;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
+    friend class UWindwardWorkshop;
     friend struct ReelHost::FAccess;
     friend struct ReelHost::FSession;
     friend struct FGrappleHost;
