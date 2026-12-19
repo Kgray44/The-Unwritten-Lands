@@ -18,6 +18,7 @@ from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
+from Tools.Verdant.Aesthetica import Fracture, Joints
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -25,6 +26,46 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_fracture(self):
+        base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        control = Escarpment.derive(base)
+        trial = Fracture.derive(control)
+        self.assertEqual(trial.count("VgField.SampleGrad("),2)
+        self.assertEqual(trial.count("VfField.SampleGrad("),4)
+        for key in ("GroundWetness","RunupCm","WetEdgeBreakupCm","WetEdgeBlendCm","SeaLevelCm"):
+            self.assertEqual(control.count(key),trial.count(key))
+        self.assertEqual(control.split("float3 vcDx =")[0],trial.split("float3 vcDx =")[0])
+        self.assertEqual(control.split("float vbShore =")[1],trial.split("float vbShore =")[1])
+        self.assertNotRegex(Fracture.DETAIL,r"ddx\(|ddy\(|frac\(|floor\(")
+        with self.assertRaises(ValueError):
+            Fracture.derive(base)
+        # Tangent map of both fold waves including the oblique warp terms.
+        x,y = np.meshgrid(np.linspace(-1.,1.,41),np.linspace(-1.,1.,41))
+        det = 1.+(1.42*.187-.18*.093)*x+(-.43*.137+.92*.269)*y
+        det += (1.42*.92+.43*.18)*(.187*.269+.137*.093)*x*y
+        self.assertGreater(det.min(),.60)
+        self.assertLess(det.max(),1.54)
+
+    def test_joint_mips(self):
+        manifest = json.loads(Path(Joints.__file__).with_name("Fracture.json").read_text())
+        for file,digest in manifest["sources"].items():
+            code = Path(Joints.__file__).with_name(file).read_bytes().replace(b"\r",b"")
+            self.assertEqual(hashlib.sha256(code).hexdigest(),digest)
+        raw = (Bake.DEST/"Fracture"/Joints.NAME).read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),manifest["sha256"])
+        self.assertEqual(raw[12:18],bytes([0,8,0,8,32,40]))
+        self.assertEqual(Joints.PITCH,.00625)
+        field = np.frombuffer(raw,np.uint8,offset=18).reshape(Joints.N,Joints.N,4).astype(np.float32)/255.
+        self.assertGreaterEqual(field[:,:,3].min(),.35)
+        # Stored BGRA. Test every edge including strip boundaries.
+        for level in range(7):
+            for axis in (0,1):
+                delta = np.abs(field-np.roll(field,1,axis)).mean(axis=(1-axis,2))
+                self.assertLess(delta[::128>>level].max(),1.3*np.percentile(delta,99.5))
+            self.assertGreater(field[:,:,0].std(),.057)
+            n = len(field)//2
+            field = field.reshape(n,2,n,2,4).mean((1,3))
+
     def test_escarpment(self):
         before = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
         after = Escarpment.derive(before)
@@ -438,10 +479,14 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    if kind in ("Watershed","Escarpment"):
+    valley = kind in ("Watershed","Escarpment","Fracture")
+    cliff = kind in ("Escarpment","Fracture")
+    if valley:
         code = Watershed.from_duff(Surfaces.derive("Duff", original))
-        if kind == "Escarpment":
+        if cliff:
             code = Escarpment.derive(code)
+        if kind=="Fracture":
+            code = Fracture.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -461,13 +506,17 @@ def compile_body(dxc, kind, original, candidate, distance=False):
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
     head += "float " + ",".join(Surfaces.BAR_PARAMS) + "; float BedDetail, Wetness;\n"
     head += "float " + ",".join(Bedrock.PARAMS) + ", CliffMix;\n"
-    if kind in ("Watershed","Escarpment"):
+    if valley:
         head += "float " + ",".join(Watershed.PARAMS) + ";\n"
-    if kind == "Escarpment":
+    if cliff:
         head += "float " + ",".join(Escarpment.PARAMS) + ";\n"
+    if kind=="Fracture":
+        head += "float " + ",".join(Fracture.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
-    if kind == "Escarpment":
+    if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
+    if kind=="Fracture":
+        head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
             head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
@@ -483,10 +532,10 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
     float3 SurfaceNormal;
 """
-    if kind in ("Watershed","Escarpment"):
+    if valley:
         head = head.replace("float3 RockNormal:TEXCOORD3,", "float3 RockNormal:TEXCOORD3, "
                             "float2 RockUV:TEXCOORD4, float2 SoilUV:TEXCOORD5,")
-    if kind in ("Bedrock","Outcrop","Watershed","Escarpment"):
+    if valley or kind in ("Bedrock","Outcrop"):
         head += """
     struct PixelInputs { float3x3 TangentToWorld; } Parameters;
     Parameters.TangentToWorld = float3x3(float3(1,0,0),float3(0,1,0),RockNormal);
@@ -512,7 +561,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
-                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16}
+                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -534,4 +583,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Outcrop", None, True, distance=True)
         compile_body(args.dxc, "Watershed", SOURCE["Duff"], True)
         compile_body(args.dxc, "Escarpment", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Fracture", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

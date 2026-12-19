@@ -38,7 +38,7 @@ def available(folder, name):
     require(not ASSETS.does_asset_exist(folder+"/"+name), "Preserve " + name)
 
 
-def texture(kind, channel, edition):
+def texture(kind, channel, edition, size=1024):
     folder = OUTPUT + edition
     name = "T_" + kind + "_" + channel
     available(folder, name)
@@ -61,11 +61,11 @@ def texture(kind, channel, edition):
     # UE 5.9 GetSizeX/Y can return the proxy size while BC7 work is pending.
     # UTexture2D::PreSave finishes that asset's compilation before serialization.
     require(ASSETS.save_loaded_asset(tex, False), "Save " + name)
-    size = tex.blueprint_get_size_x(), tex.blueprint_get_size_y()
-    require(size == (1024, 1024), f"{name} saved dimensions {size}")
+    dimensions = tex.blueprint_get_size_x(), tex.blueprint_get_size_y()
+    require(dimensions == (size, size), f"{name} saved dimensions {dimensions}")
     for key, value in params.items():
         require(tex.get_editor_property(key) == value, name + " " + key)
-    ue.log("VA_TEXTURE %s %s %s" % (name, size, params))
+    ue.log("VA_TEXTURE %s %s %s" % (name, dimensions, params))
     return tex
 
 

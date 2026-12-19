@@ -14,8 +14,8 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False):
-    if not job.isalnum() or job in ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove"):
+          spall=False, fracture=False):
+    if not job.isalnum() or job in ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture"):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -28,25 +28,31 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture)) > 1:
         raise ValueError("Use independent private projects")
+    cliff = escarpment or fracture
+    valley = watershed or cliff
     if spall:
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-    elif ridge or bedrock or watershed or escarpment:
-        if not (watershed or escarpment):
+    elif ridge or bedrock or valley:
+        if not valley:
             asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
         base = "Gneiss" if ridge else "Duff"
         maps = ("Gneiss",) if ridge else ("Gneiss", "Duff")
         for name in ("M_"+base, "MI_"+base, *("T_"+m+"_"+ch for m in maps for ch in CHANNELS)):
             asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F1"/(name+".uasset"), "e2e9315f")
-        if watershed or escarpment:
+        if valley:
             for channel in CHANNELS:
                 asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F2"/("T_Shingle_"+channel+".uasset"), "e2e9315f")
-        if escarpment:
+        if cliff:
             for prefix in ("M_", "MI_"):
                 asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Valley"/(prefix+"Watershed.uasset"), "fca42b01")
-            data = json.loads(Path(__file__).with_name("Escarpment.json").read_text())
-            path = OUTPUT/"Escarpment/T_Fissure_Field.tga"
+            if fracture:
+                for item in ("M_Escarpment", "MI_Escarpment", "T_Fissure_Field"):
+                    asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Escarpment"/(item+".uasset"), "dbc97998")
+            name = "Fracture" if fracture else "Escarpment"
+            data = json.loads(Path(__file__).with_name(name+".json").read_text())
+            path = OUTPUT/name/("T_Fracture_Field.tga" if fracture else "T_Fissure_Field.tga")
             if data["name"] != path.name or sha256(path.read_bytes()).hexdigest() != data["sha256"]:
                 raise ValueError("Unreviewed section")
             copies.append((path, project/path.relative_to(ROOT)))
@@ -54,7 +60,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
-    editions = () if ridge or bedrock or watershed or escarpment or spall else (("F1", "F2") if bars else ("F1",))
+    editions = () if ridge or bedrock or valley or spall else (("F1", "F2") if bars else ("F1",))
     for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
@@ -92,5 +98,6 @@ if __name__ == "__main__":
     mode.add_argument("--watershed", action="store_true")
     mode.add_argument("--escarpment", action="store_true")
     mode.add_argument("--spall", action="store_true")
+    mode.add_argument("--fracture", action="store_true")
     args = p.parse_args()
-    stage(args.source, args.job, args.bars, args.ridge, args.bedrock, args.watershed, args.escarpment, args.spall)
+    stage(**vars(args))

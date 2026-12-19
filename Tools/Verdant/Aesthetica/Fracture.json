@@ -1,0 +1,20 @@
+{
+  "name": "T_Fracture_Field.tga",
+  "seed": 410663,
+  "size_px": 2048,
+  "width_m": 12.8,
+  "numpy": "2.4.4",
+  "fields": [
+    "unit normal X",
+    "unit normal Y",
+    "linear mineral value",
+    "ambient visibility"
+  ],
+  "origin": "The Unwritten Lands original V4 periodic sections and tapered fracture segments",
+  "bytes": 16777234,
+  "sha256": "5f047da1fb32a79b1ac4f9003d3a3446dee9096ea75a8424c682982c755dd25b",
+  "sources": {
+    "Joints.py": "d20add75410a4e0eba8ebad45c33267ea2d4c55199c05813d1d1e9e3b355df65",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}
