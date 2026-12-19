@@ -1,0 +1,264 @@
+#pragma once
+#include "Landscape.h"
+#include "MixedStand.h"
+#include "Retained.h"
+#include <vector>
+
+namespace Verdant::Biosphere
+{
+// Half-open route in metres, exactly six Meadow columns on both shoulders.
+// One frozen stock index, never insert new plants back into it. Every tile
+// sees the same prior exclusions even when inspected in reverse.
+inline constexpr int WalkTiles=12;
+inline constexpr int WalkLimit=768;
+inline Request WalkTile(const Coast::Field& field,int n)
+{
+    if (n<0 || n>=WalkTiles) return {};
+    return {field,7,n/2,n%2-1,1,1};
+}
+
+class WalkRoots
+{
+    // The query never extends past 5 m (3.5 m retained + 1.23 m proposal).
+    // Include 10 m beyond every outside edge for competing halo members.
+    static constexpr int Columns=19,Rows=9;
+    static constexpr int Limit=4096;
+    struct Node { RetainedRoot Root; int Next; };
+    std::array<int,Columns*Rows> Heads{};
+    std::vector<Node> Data;
+    int Group=5,Cursor=0;
+    bool Broken=false;
+public:
+    bool Ready() const {return Group==31 && !Broken;}
+    int Count() const {return int(Data.size());}
+    std::size_t Bytes() const {return Data.capacity()*sizeof(Node);}
+    template<class Stand>
+    bool Scan(const Stand& scene,int budget=2048)
+    {
+        static_assert(std::extent_v<decltype(scene.Plants)> == 31);
+        if (Broken || budget<1 || budget>2048) return false;
+        while (Group<31 && budget>0)
+        {
+            const auto& batch=scene.Plants[Group];
+            if (Group==21 || Group==22 || Cursor==batch.Num()) {++Group;Cursor=0;continue;}
+            if (batch.Num()>8192 || Cursor>batch.Num()) {Broken=true;return false;}
+            const auto& t=batch[Cursor++];
+            --budget;
+            const auto v=t.GetLocation()*.01;
+            if (std::abs(v.X-36.)>46. || std::abs(v.Y)>22.) continue;
+            const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
+            if (t.ContainsNaN() || !(radius>0. && radius<=3.5) || Count()>=Limit)
+            {Broken=true;return false;}
+            const int i=int((v.X+10.)/5.),j=int((v.Y+22.)/5.);
+            auto& head=Heads[j*Columns+i];
+            Data.push_back({{v.X,v.Y,radius},head});
+            head=Count();
+        }
+        return true;
+    }
+
+    bool Free(double x,double y,double space) const
+    {
+        if (!Ready() || !(x>=-5. && x<=77. && y>=-17. && y<=17. && space>0. && space<=1.23))
+            return false;
+        const int a=int((x+10.)/5.),b=int((y+22.)/5.);
+        for (int j=b-1;j<=std::min(b+1,Rows-1);++j)
+        for (int i=a-1;i<=std::min(a+1,Columns-1);++i)
+            for (int n=Heads[j*Columns+i];n;n=Data[n-1].Next)
+            {
+                const auto& r=Data[n-1].Root;
+                const double dx=x-r.X,dy=y-r.Y,d=space+r.Radius;
+                if (dx*dx+dy*dy<d*d) return false;
+            }
+        return true;
+    }
+};
+
+// Reserve the largest A2 mature root at each qualified stock cell even
+// when only the original fir is rendered. No dependency on palette or LOD.
+inline bool OutsideMapleRoots(double x,double y,double pad)
+{
+    for (const auto& a:MapleAnchors)
+    {
+        const double sy=a.Scale*(.83+.34*Coast::Unit(1166,a.I,a.J,22));
+        if (std::hypot(x-a.X,y-a.Y)<std::max(a.Scale,sy)+.01+pad) return false;
+    }
+    return true;
+}
+
+template<class Edits>
+struct WalkMasks
+{
+    const WalkRoots& Roots;
+    const Bank& Channel;
+    const Edits& Snapshot;
+    bool Current() const {return Snapshot.Current();}
+    bool Covers(const Request& r) const {return Snapshot.Covers(r);}
+    std::optional<Distances> DistancesAt(double x,double y) const
+    {
+        return Distances{Channel.Distance(x,y),{}};
+    }
+    std::optional<bool> Clear(double x,double y,double pad) const
+    {
+        if (!TrialClear(Channel.Distance(x,y),x,y,pad) ||
+            !OutsideMapleRoots(x,y,pad) || !Roots.Free(x,y,pad)) return false;
+        return Snapshot.Clear(x,y,pad);
+    }
+    std::optional<bool> Removed(Key id) const {return Snapshot.Removed(id);}
+};
+
+// A moist conifer floor is not necessarily a marsh. Off the channel,
+// favour open sedge pockets only in poorly drained, concave ground.
+// Keep moisture itself for bryophytes, fungi and shaded fern margins.
+template<class Stand,class Edits>
+struct WalkFloor:Landscape<Stand,WalkMasks<Edits>>
+{
+    Site Read(double x,double y) const
+    {
+        auto s=Landscape<Stand,WalkMasks<Edits>>::Read(x,y);
+        if (!s.Valid()) return {};
+        auto& p=s.Patch;
+        const double hollow=Ramp(-.04,.13,-p.Crest)*(1.-Ramp(.10,.35,p.Drainage));
+        const double open=Ramp(.16,.64,s.Sun);
+        p.Bog*=std::max(s.Bank,open*hollow*Ramp(.62,.92,p.Water));
+        p.Wood=Sat(p.Wood+.38*p.Soil*p.Canopy*(1.-open)*(1.-p.Stone));
+        return s;
+    }
+};
+
+// Filter after arbitration, so a larger exclusion cannot cause a dormant
+// neighbour to reappear. Keep the native PathCover taper in Prepare. Leave
+// the inner 2.28 m for short growth, the path itself for retained turf.
+template<class Stand,class Edits>
+Status PrepareWalk(const Request& r,const Stand& scene,const WalkRoots& roots,const Bank& channel,
+                   const Edits& snapshot,Tile& tile)
+{
+    tile.Count=0;
+    tile.Mix={};
+    if (!roots.Ready() || !r.Valid() || r.X<0 || r.X>=6 || r.Y< -1 || r.Y>=1 ||
+        r.Field.Seed!=1166 || r.Field.Radius!=512. || r.Field.Relief!=84. ||
+        scene.Field.Seed!=r.Field.Seed || scene.Field.Radius!=r.Field.Radius ||
+        scene.Field.Relief!=r.Field.Relief || !snapshot.Covers(r)) return Status::Incomplete;
+    WalkMasks<Edits> masks{roots,channel,snapshot};
+    WalkFloor<Stand,Edits> land{{scene,masks}};
+    const auto result=Prepare(r,land,tile);
+    if (result!=Status::Ready) return result;
+    const int count=tile.Count;
+    tile.Count=0;
+    tile.Mix={};
+    int kept=0;
+    HerbMix mix{};
+    for (int i=0;i<count;++i)
+    {
+        const auto& p=tile.Data[i];
+        const bool low=p.Kind==Herb::Moss || p.Kind==Herb::Sorrel || p.Kind==Herb::Litter ||
+                       p.Kind==Herb::Fungi || p.Kind==Herb::Fescue || p.Kind==Herb::Shale;
+        if (std::abs(p.Y)<(low ? 1.45 : 2.28)+p.Space || !Access(p.X,p.Y,p.Space)) continue;
+        const auto free=land.Clear(p.X,p.Y,p.Space);
+        if (!free) return Status::Incomplete;
+        if (!*free) continue;
+        ++mix.Counts[int(p.Kind)];
+        tile.Data[kept++]=p;
+    }
+    if (!snapshot.Current()) return Status::Cancelled;
+    mix.Revision=1;
+    tile.Mix=mix;
+    tile.Count=kept;
+    return Status::Ready;
+}
+
+// One writer, one immutable pre-append snapshot. A quantum examines at
+// most 2048 original transforms, one haloed tile, or 12 placement checks.
+// Activation appends only after all 12 tiles and all capacities pass.
+enum class WalkStage { Index, Grow, Validate, Ready, Rejected, Offered };
+class WalkPlan
+{
+    WalkRoots Roots;
+    std::vector<Plant> Plants;
+    std::array<int,31> Original{};
+    bool Started=false;
+    WalkStage Stage=WalkStage::Index;
+    int Next=0,Verified=0;
+    HerbMix Totals{};
+    std::array<HerbMix,WalkTiles> Accepted{};
+    template<class Stand>
+    bool Stable(const Stand& s) const
+    {
+        for (int i=5;i<31;++i)
+            if (Original[i]!=s.Plants[i].Num()) return false;
+        return true;
+    }
+public:
+    WalkStage State() const {return Stage;}
+    int Count() const {return int(Plants.size());}
+    int Checked() const {return Verified;}
+    int Indexed() const {return Roots.Count();}
+    std::size_t Bytes() const {return sizeof(*this)+Roots.Bytes()+Plants.capacity()*sizeof(Plant);}
+    const HerbMix* Mix(int tile) const
+    {
+        return Stage==WalkStage::Offered && tile>=0 && tile<WalkTiles ? &Accepted[tile] : nullptr;
+    }
+    WalkStage Reject() {return Stage=WalkStage::Rejected;}
+    template<class Stand,class Edits,class Check>
+    WalkStage Advance(const Stand& s,const Edits& edits,const Check& validate)
+    {
+        if (Stage==WalkStage::Rejected || Stage==WalkStage::Offered) return Stage;
+        if (!edits.Current() || s.Course.Num()<2 || s.Course.Num()>2048) return Reject();
+        if (!Started)
+        {
+            for (int i=5;i<31;++i) Original[i]=s.Plants[i].Num();
+            Started=true;
+        }
+        if (!Stable(s)) return Reject();
+        if (Stage==WalkStage::Index)
+        {
+            if (!Roots.Scan(s)) return Reject();
+            if (Roots.Ready())
+            {
+                Plants.reserve(WalkLimit);
+                Stage=WalkStage::Grow;
+            }
+        }
+        else if (Stage==WalkStage::Grow)
+        {
+            const auto r=WalkTile(s.Field,Next);
+            Bank bank;
+            auto a=s.Origin.InverseTransformPosition(s.Course[0])*.01;
+            for (int k=1;k<s.Course.Num();++k)
+            {
+                const auto b=s.Origin.InverseTransformPosition(s.Course[k])*.01;
+                if (!bank.Include(r,a.X,a.Y,b.X,b.Y)) return Reject();
+                a=b;
+            }
+            Tile tile;
+            if (PrepareWalk(r,s,Roots,bank,edits,tile)!=Status::Ready ||
+                Count()+tile.Count>WalkLimit) return Reject();
+            for (int k=0;k<SpeciesCount;++k)
+            {
+                Totals.Counts[k]+=tile.Mix.Counts[k];
+                if (Original[5+k]+Totals.Counts[k]>8192) return Reject();
+            }
+            for (const auto& p:tile.Plants()) Plants.push_back(p);
+            Accepted[Next++]=tile.Mix;
+            if (Next==WalkTiles) Stage=WalkStage::Validate;
+        }
+        else if (Stage==WalkStage::Validate)
+        {
+            const int end=std::min(Count(),Verified+12);
+            for (;Verified<end;++Verified)
+                if (!validate(Plants[Verified])) return Reject();
+            if (Verified==Count()) Stage=WalkStage::Ready;
+        }
+        return Stage;
+    }
+    template<class Stand,class Edits,class Append>
+    bool OfferAll(Stand& s,const Edits& edits,const Append& append)
+    {
+        if (Stage!=WalkStage::Ready) return false;
+        if (!edits.Current() || !Stable(s)) {Reject();return false;}
+        for (const auto& p:Plants) append(p);
+        Stage=WalkStage::Offered;
+        return true;
+    }
+};
+}
