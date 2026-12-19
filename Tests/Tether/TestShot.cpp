@@ -10,9 +10,9 @@ using namespace Tether;
 
 namespace
 {
-constexpr double Dt = 1./60.;
+constexpr double FixtureSeconds = 1./60.;
 constexpr Point Muzzle{0,12,107}, Eye{-40,0,120}, Forward{1,0,0};
-constexpr End A{7,7,5,{},Muzzle};
+constexpr End TestMount{7,7,5,{},Muzzle};
 constexpr Line::Key Key{2,3,4,6,5};
 
 // Camera can see a lip 9m away. An intervening thin screen can cross
@@ -55,11 +55,11 @@ void Start(FShot& S, Bank& W, Line::Key K=Key)
     S.Raise(true);
     CHECK(S.Trigger(true));
     CHECK(!S.Trigger(true));
-    S.Launch(W,K,A,Eye,Forward,-980.);
+    S.Launch(W,K,TestMount,Eye,Forward,-980.);
     CHECK(!S.Pending);
 }
 
-void Fly(FShot& S,Bank& W,double Step=Dt)
+void Fly(FShot& S,Bank& W,double Step=FixtureSeconds)
 {
     for (int I=0; I<180 && S.Mode==EStage::Flight; ++I)
     {
@@ -79,7 +79,7 @@ void Return(FShot& S,Bank& W)
     for (int I=0; I<40 && S.Mode!=EStage::Ready; ++I)
     {
         const double Paid=S.Read().Current.PaidM;
-        S.Advance(W,Muzzle,Dt);
+        S.Advance(W,Muzzle,FixtureSeconds);
         CHECK(S.Read().Current.PaidM<=Paid && !S.Loaded() && W.Resolves==Contacts);
     }
     CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Returned && !S.Read().Live());
@@ -108,7 +108,7 @@ Point Crossing(double Step)
     CHECK(S.Head==Contact && S.Read().Current.B.WorldCm==Contact);
     Ingenuity::Flex::Span<12> Span;
     bool Changed=false;
-    CHECK(Line::Shape(Span,S.Read(),Muzzle,Dt,Changed).Ok && Changed);
+    CHECK(Line::Shape(Span,S.Read(),Muzzle,FixtureSeconds,Changed).Ok && Changed);
     CHECK(Span.Nodes.front()==S.Read().Current.A.WorldCm-Muzzle && Span.Nodes.back()==Contact-Muzzle);
     CHECK(Span.Nodes[6].Z < -50.);
     S.Release();
@@ -116,7 +116,7 @@ Point Crossing(double Step)
     const auto Serial=S.Serial;
     S.Release();
     CHECK(S.Serial==Serial);
-    S.Advance(W,Muzzle,Dt);
+    S.Advance(W,Muzzle,FixtureSeconds);
     CHECK(S.Read().Current.Tag.Route==3 && S.Read().Mode==Line::Phase::Recalling);
     Return(S,W);
     return Contact;
@@ -132,7 +132,7 @@ void Rejections()
     W.Cover=false;
     S.Trigger(false);
     Start(S,W);
-    S.Advance(W,Muzzle,Dt);
+    S.Advance(W,Muzzle,FixtureSeconds);
     W.Screen=83.;
     Fly(S,W);
     CHECK(S.Cue==ECue::Glanced && S.Head.X<84.);
@@ -174,7 +174,7 @@ void Invalidation()
         if (I==1) W.Corridor=false;
         if (I==2) W.Lip=false;
         if (I==3) W.Seat.Y+=1.;
-        S.Advance(W,I==4 ? Muzzle-Point{120,0,0} : Muzzle,Dt);
+        S.Advance(W,I==4 ? Muzzle-Point{120,0,0} : Muzzle,FixtureSeconds);
         CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Lost && !S.Read().Live());
     }
     FShot S;
@@ -182,7 +182,7 @@ void Invalidation()
     S.SetFocus(true); S.Raise(true);
     CHECK(S.Trigger(true));
     S.SetFocus(false);
-    S.Launch(W,Key,A,Eye,Forward,-980.);
+    S.Launch(W,Key,TestMount,Eye,Forward,-980.);
     CHECK(!S.Loaded() && !S.Pending && !S.Up);
     Start(S,W);
     S.Advance(W,Muzzle,.2);
@@ -190,9 +190,9 @@ void Invalidation()
     Return(S,W);
     S.Trigger(false);
     Start(S,W);
-    S.Advance(W,Muzzle,Dt);
+    S.Advance(W,Muzzle,FixtureSeconds);
     S.SetFocus(false);
-    S.Advance(W,Muzzle,Dt);
+    S.Advance(W,Muzzle,FixtureSeconds);
     CHECK(!S.Loaded());
     S.Reset();
     CHECK(!S.Read().Live() && !S.Held);
@@ -204,7 +204,7 @@ void Invalidation()
     CHECK(S.Cue==ECue::Lost && !S.Read().Live());
     S.Reset();
     Start(S,W);
-    S.Advance(W,Muzzle,Dt);
+    S.Advance(W,Muzzle,FixtureSeconds);
     S.Release();
     S.Reset(); // travel
     CHECK(!S.Read().Live() && S.Mode==EStage::Ready);
