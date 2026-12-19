@@ -7,6 +7,9 @@ namespace Unwritten::Reach
 {
 // Element zero describes Path[0] -> Path[1]. Keep divisions in the
 // original order. A rounded reciprocal can change a nearest-reach tie.
+#if defined(_MSC_VER)
+#pragma float_control(precise, on, push)
+#endif
 struct FTerms
 {
     double X,Y,Length,TX,TY,Fall,Expansion;
@@ -21,6 +24,9 @@ struct FTerms
                 (R.Width[I]-R.Width[I-1])/L};
     }
 };
+#if defined(_MSC_VER)
+#pragma float_control(pop)
+#endif
 
 // Only for opt-in verification. Compare fields individually, including
 // signed zero. Never depend on compiler padding or rounded log output.

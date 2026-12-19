@@ -101,10 +101,10 @@ bool Trial(const Field& field)
     int mixed=0,expanded=0;
     double largestChange=0.;
     for (auto [x,y]:cells)
-    for (int step : {1,-1})
+    for (int direction : {1,-1})
     {
-        const int i=x+(step<0),j=y+(step<0);
-        const Key keys[]={{i,j},{i+step,j},{i,j+step}};
+        const int i=x+(direction<0),j=y+(direction<0);
+        const Key keys[]={{i,j},{i+direction,j},{i,j+direction}};
         double old[3],next[3],rise[3];
         int positive=0;
         bool tidal=false;

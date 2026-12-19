@@ -215,151 +215,164 @@ struct Rill
 private:
     template<bool Prepared>
     RillVertex Project(const Field& field,double x,double y,double floor,int first,int last,
-                       const Unwritten::Reach::FTerms* rows,RockStrike* strike=nullptr) const
+                       const Unwritten::Reach::FTerms* rows,RockStrike* strike) const;
+};
+
+// The game target allows reassociation. Keep projection in the same
+// arithmetic order for cached rows and the direct control, including
+// the divisions used at adjacent bends.
+#if defined(_MSC_VER)
+#pragma float_control(precise, on, push)
+#endif
+template<bool Prepared>
+inline RillVertex Rill::Project(const Field& field,double x,double y,double floor,int first,int last,
+                   const Unwritten::Reach::FTerms* rows,RockStrike* strike=nullptr) const
+{
+    RillVertex v;
+    v.Bed=floor;
+    double nearest=Margin*Margin, stage=0., fall=0., turn=0., half=1., expansion=0.;
+    double dx=0.,dy=0.,apron=0.,stone=0.;
+    int winner=0;
+    double alongSegment=0.;
+    for (int i=first;i<=std::min(Count-1,last);++i)
     {
-        RillVertex v;
-        v.Bed=floor;
-        double nearest=Margin*Margin, stage=0., fall=0., turn=0., half=1., expansion=0.;
-        double dx=0.,dy=0.,apron=0.,stone=0.;
-        int winner=0;
-        double alongSegment=0.;
-        for (int i=first;i<=std::min(Count-1,last);++i)
-        {
-            const auto& a=Path[i-1];
-            const auto& b=Path[i];
-            const double length=Prepared ? rows[i-1].Length : b.Along-a.Along;
-            const double tx=Prepared ? rows[i-1].TX : (b.X-a.X)/length;
-            const double ty=Prepared ? rows[i-1].TY : (b.Y-a.Y)/length;
-            const double px=x-(Prepared ? rows[i-1].X : a.X);
-            const double py=y-(Prepared ? rows[i-1].Y : a.Y);
-            const double t=std::clamp(px*tx+py*ty,0.,length);
-            const double u=px-t*tx,w=py-t*ty;
-            const double d=u*u+w*w;
-            if (d>=nearest) continue;
-            nearest=d;
-            dx=tx; dy=ty;
-            winner=i;
-            alongSegment=t;
-            v.Along=a.Along+t;
-            v.Cross=w*dx-u*dy;
-        }
-        if (nearest>=Margin*Margin || x*x+y*y<=36.) return v;
-        // Only the closest segment contributes to bed shape and flow.
-        {
-            const int i=winner;
-            const auto& a=Path[i-1];
-            const auto& b=Path[i];
-            const double length=b.Along-a.Along,t=alongSegment;
-            stage=Mix(a.Z,b.Z,t/length);
-            fall=Prepared ? rows[i-1].Fall : (a.Z-b.Z)/length;
-            turn=Mix(Turn[i-1],Turn[i],t/length);
-            half=Mix(Width[i-1],Width[i],t/length);
-            apron=Mix(Apron[i-1],Apron[i],t/length);
-            stone=Mix(Stone[i-1],Stone[i],t/length);
-            expansion=Prepared ? rows[i-1].Expansion : (Width[i]-Width[i-1])/length;
-        }
-        // Vary the wetted perimeter independently of the broad bends. Scour
-        // the outside of a turn and deposit a low bar on the inside.
-        half+=.083*field.Noise(x,y,.74,198);
-        const double dist=std::sqrt(nearest);
-        const double bank=std::max(0.,dist-half);
-        const double level=std::min(stage,floor-.035);
-        // Beyond the maximum blend width, both bank masks have already
-        // reached zero (bar <= 3). The uncut floor still sets dry depth.
-        constexpr double MaxBlend=3.69;
-        if (bank>=MaxBlend)
-        {
-            v.Depth=-std::clamp(floor-level,.001,.13);
-            return v;
-        }
-        // Only the wet interior uses the joined velocity frame. Preserve
-        // the dry shelf, the bank mask and the original stage everywhere.
-        const auto& start=Path[winner-1];
-        const auto& finish=Path[winner];
-        const double length=finish.Along-start.Along;
-        const double localFall=fall;
-        double progress=0.;
-        if (bank==0.)
-        {
-            // On an inside bend the nearest reach switches on the angle
-            // bisector. Measure progress between those two cuts.
-            const double head=std::max(0.,v.Cross*HalfTurnTangent[winner-1]);
-            const double tail=std::max(0.,v.Cross*HalfTurnTangent[winner]);
-            const double run=length-head-tail;
-            progress=run>.01 ? std::clamp((alongSegment-head)/run,0.,1.) : alongSegment/length;
-            const double reachDistance=length*std::min(progress,1.-progress);
-            const int other=progress<.5 ? winner-1 : winner+1;
-            const double blendLength=std::min(.75,.5*length);
-            if (reachDistance<blendLength && other>0 && other<Count)
-            {
-                const auto& from=Path[other-1];
-                const auto& to=Path[other];
-                const double span=to.Along-from.Along;
-                const double weight=.5*(1.-Ramp(0.,blendLength,reachDistance));
-                const double ux=Mix(dx,(to.X-from.X)/span,weight);
-                const double uy=Mix(dy,(to.Y-from.Y)/span,weight);
-                const double norm=std::sqrt(ux*ux+uy*uy);
-                if (norm>1.e-5)
-                {
-                    dx=ux/norm;
-                    dy=uy/norm;
-                }
-                fall=Mix(fall,(from.Z-to.Z)/span,weight);
-                expansion=Mix(expansion,(Width[other]-Width[other-1])/span,weight);
-            }
-        }
-        const double edge=dist/half;
-        const double inner=std::clamp(turn*v.Cross*3.,-1.,1.);
-        const double pool=field.Noise(x,y,4.6,184);
-        const double silt=field.Noise(x,y,.48,185);
-        const double grit=field.Noise(x,y,.21,186);
-        const double d=std::clamp(.245+.063*half+.103*pool-.085*Ramp(.03,.22,SmoothBed ? fall : localFall)
-                    -.12*inner+.033*silt+.018*grit,.13,MaxDepth);
-        // Incision only. No vertex may be raised above the unmodified
-        // triangle, including the shallow low bank of an asymmetric valley.
-        const double bar=std::clamp(apron*(1.+.38*inner+.16*pool)+.11*silt,.19,3.);
-        const double blend=std::min({MaxBlend,bar+1.36,std::max(.7,std::hypot(x,y)-6.)});
-        const double cut=level-d*(1.-std::min(1.,edge*edge));
-        const double f=std::clamp(bank/blend,0.,1.);
-        const double join=1.-std::pow(1.-f,1.38+.32*(1.-stone)-.24*inner+.07*silt);
-        // Cut a low shelf into broad, sheltered gravel bars. Leave the
-        // tight outer bends, narrow springs and steep rapids on their original profile.
-        v.Bed=f>=1. ? floor : std::min(floor,Mix(cut,floor,join));
-        v.Gravel=1.-Ramp(.055*bar,bar,bank);
-        if (Shelves && bank>0. && f<1. && bar>.52 && inner>-.89 && fall<.16)
-        {
-            const double deposit=Ramp(.52,1.81,bar)*Ramp(-.62,.67,inner+.27)
-                *(1.-Ramp(.05,.16,fall));
-            // The shelf tapers back into the unmodified valley wall.
-            // Limit extra incision where the surrounding relief is high.
-            const double toe=std::max(0.,v.Bed-level-.04);
-            const double barEnd=std::min(blend,bar+.45);
-            const double shelf=1.-Ramp(std::min(.44*bar,.6*barEnd),barEnd,bank);
-            const double incision=deposit*shelf*(.69*toe/(1.+1.65*toe));
-            v.Bed-=incision;
-            // Expose the finer mineral layer where the shelf cuts through
-            // turf. Break up its edge with the bed's existing sediment fields.
-            const double exposure=Ramp(.03,.10,incision)*(.58+.22*silt+.10*grit);
-            v.Gravel=Mix(v.Gravel,1.,exposure);
-        }
-        v.Depth=bank>0. ? -std::clamp(v.Bed-level,.001,.13) : level-v.Bed;
-        v.Wet=1.-Ramp(0.,std::min(bar*.75,.31+.13*silt),bank);
-        if (v.Depth>0.)
-        {
-            const double flowHalf=half+(progress-alongSegment/length)*(Width[winner]-Width[winner-1]);
-            const double flowTurn=Mix(Turn[winner-1],Turn[winner],progress);
-            const double focus=Mix(FlowFocus[winner-1],FlowFocus[winner],progress);
-            const auto flow=ChannelFlow(field,Mix(start.Along,finish.Along,progress),std::copysign(dist,v.Cross),
-                                        flowHalf,v.Depth,fall,flowTurn,expansion,focus);
-            v.VX=dx*flow.Forward-dy*flow.Left;
-            v.VY=dy*flow.Forward+dx*flow.Left;
-            v.Eddy=flow.Turbulence;
-            for (size_t i=0;i<Rocks.size();++i)
-                Rocks[i].Divert(x,y,level,v.VX,v.VY,v.Impact,strike,int(i));
-        }
+        const auto& a=Path[i-1];
+        const auto& b=Path[i];
+        const double length=Prepared ? rows[i-1].Length : b.Along-a.Along;
+        const double tx=Prepared ? rows[i-1].TX : (b.X-a.X)/length;
+        const double ty=Prepared ? rows[i-1].TY : (b.Y-a.Y)/length;
+        const double px=x-(Prepared ? rows[i-1].X : a.X);
+        const double py=y-(Prepared ? rows[i-1].Y : a.Y);
+        const double t=std::clamp(px*tx+py*ty,0.,length);
+        const double u=px-t*tx,w=py-t*ty;
+        const double d=u*u+w*w;
+        if (d>=nearest) continue;
+        nearest=d;
+        dx=tx; dy=ty;
+        winner=i;
+        alongSegment=t;
+        v.Along=a.Along+t;
+        v.Cross=w*dx-u*dy;
+    }
+    if (nearest>=Margin*Margin || x*x+y*y<=36.) return v;
+    // Only the closest segment contributes to bed shape and flow.
+    {
+        const int i=winner;
+        const auto& a=Path[i-1];
+        const auto& b=Path[i];
+        const double length=b.Along-a.Along,t=alongSegment;
+        stage=Mix(a.Z,b.Z,t/length);
+        fall=Prepared ? rows[i-1].Fall : (a.Z-b.Z)/length;
+        turn=Mix(Turn[i-1],Turn[i],t/length);
+        half=Mix(Width[i-1],Width[i],t/length);
+        apron=Mix(Apron[i-1],Apron[i],t/length);
+        stone=Mix(Stone[i-1],Stone[i],t/length);
+        expansion=Prepared ? rows[i-1].Expansion : (Width[i]-Width[i-1])/length;
+    }
+    // Vary the wetted perimeter independently of the broad bends. Scour
+    // the outside of a turn and deposit a low bar on the inside.
+    half+=.083*field.Noise(x,y,.74,198);
+    const double dist=std::sqrt(nearest);
+    const double bank=std::max(0.,dist-half);
+    const double level=std::min(stage,floor-.035);
+    // Beyond the maximum blend width, both bank masks have already
+    // reached zero (bar <= 3). The uncut floor still sets dry depth.
+    constexpr double MaxBlend=3.69;
+    if (bank>=MaxBlend)
+    {
+        v.Depth=-std::clamp(floor-level,.001,.13);
         return v;
     }
-};
+    // Only the wet interior uses the joined velocity frame. Preserve
+    // the dry shelf, the bank mask and the original stage everywhere.
+    const auto& start=Path[winner-1];
+    const auto& finish=Path[winner];
+    const double length=finish.Along-start.Along;
+    const double localFall=fall;
+    double progress=0.;
+    if (bank==0.)
+    {
+        // On an inside bend the nearest reach switches on the angle
+        // bisector. Measure progress between those two cuts.
+        const double head=std::max(0.,v.Cross*HalfTurnTangent[winner-1]);
+        const double tail=std::max(0.,v.Cross*HalfTurnTangent[winner]);
+        const double run=length-head-tail;
+        progress=run>.01 ? std::clamp((alongSegment-head)/run,0.,1.) : alongSegment/length;
+        const double reachDistance=length*std::min(progress,1.-progress);
+        const int other=progress<.5 ? winner-1 : winner+1;
+        const double blendLength=std::min(.75,.5*length);
+        if (reachDistance<blendLength && other>0 && other<Count)
+        {
+            const auto& from=Path[other-1];
+            const auto& to=Path[other];
+            const double span=to.Along-from.Along;
+            const double weight=.5*(1.-Ramp(0.,blendLength,reachDistance));
+            const double ux=Mix(dx,(to.X-from.X)/span,weight);
+            const double uy=Mix(dy,(to.Y-from.Y)/span,weight);
+            const double norm=std::sqrt(ux*ux+uy*uy);
+            if (norm>1.e-5)
+            {
+                dx=ux/norm;
+                dy=uy/norm;
+            }
+            fall=Mix(fall,(from.Z-to.Z)/span,weight);
+            expansion=Mix(expansion,(Width[other]-Width[other-1])/span,weight);
+        }
+    }
+    const double edge=dist/half;
+    const double inner=std::clamp(turn*v.Cross*3.,-1.,1.);
+    const double pool=field.Noise(x,y,4.6,184);
+    const double silt=field.Noise(x,y,.48,185);
+    const double grit=field.Noise(x,y,.21,186);
+    const double d=std::clamp(.245+.063*half+.103*pool-.085*Ramp(.03,.22,SmoothBed ? fall : localFall)
+                -.12*inner+.033*silt+.018*grit,.13,MaxDepth);
+    // Incision only. No vertex may be raised above the unmodified
+    // triangle, including the shallow low bank of an asymmetric valley.
+    const double bar=std::clamp(apron*(1.+.38*inner+.16*pool)+.11*silt,.19,3.);
+    const double blend=std::min({MaxBlend,bar+1.36,std::max(.7,std::hypot(x,y)-6.)});
+    const double cut=level-d*(1.-std::min(1.,edge*edge));
+    const double f=std::clamp(bank/blend,0.,1.);
+    const double join=1.-std::pow(1.-f,1.38+.32*(1.-stone)-.24*inner+.07*silt);
+    // Cut a low shelf into broad, sheltered gravel bars. Leave the
+    // tight outer bends, narrow springs and steep rapids on their original profile.
+    v.Bed=f>=1. ? floor : std::min(floor,Mix(cut,floor,join));
+    v.Gravel=1.-Ramp(.055*bar,bar,bank);
+    if (Shelves && bank>0. && f<1. && bar>.52 && inner>-.89 && fall<.16)
+    {
+        const double deposit=Ramp(.52,1.81,bar)*Ramp(-.62,.67,inner+.27)
+            *(1.-Ramp(.05,.16,fall));
+        // The shelf tapers back into the unmodified valley wall.
+        // Limit extra incision where the surrounding relief is high.
+        const double toe=std::max(0.,v.Bed-level-.04);
+        const double barEnd=std::min(blend,bar+.45);
+        const double shelf=1.-Ramp(std::min(.44*bar,.6*barEnd),barEnd,bank);
+        const double incision=deposit*shelf*(.69*toe/(1.+1.65*toe));
+        v.Bed-=incision;
+        // Expose the finer mineral layer where the shelf cuts through
+        // turf. Break up its edge with the bed's existing sediment fields.
+        const double exposure=Ramp(.03,.10,incision)*(.58+.22*silt+.10*grit);
+        v.Gravel=Mix(v.Gravel,1.,exposure);
+    }
+    v.Depth=bank>0. ? -std::clamp(v.Bed-level,.001,.13) : level-v.Bed;
+    v.Wet=1.-Ramp(0.,std::min(bar*.75,.31+.13*silt),bank);
+    if (v.Depth>0.)
+    {
+        const double flowHalf=half+(progress-alongSegment/length)*(Width[winner]-Width[winner-1]);
+        const double flowTurn=Mix(Turn[winner-1],Turn[winner],progress);
+        const double focus=Mix(FlowFocus[winner-1],FlowFocus[winner],progress);
+        const auto flow=ChannelFlow(field,Mix(start.Along,finish.Along,progress),std::copysign(dist,v.Cross),
+                                    flowHalf,v.Depth,fall,flowTurn,expansion,focus);
+        v.VX=dx*flow.Forward-dy*flow.Left;
+        v.VY=dy*flow.Forward+dx*flow.Left;
+        v.Eddy=flow.Turbulence;
+        for (size_t i=0;i<Rocks.size();++i)
+            Rocks[i].Divert(x,y,level,v.VX,v.VY,v.Impact,strike,int(i));
+    }
+    return v;
+}
+#if defined(_MSC_VER)
+#pragma float_control(pop)
+#endif
 
 // Barycentric coordinates in the very same diagonal split as the terrain.
 // A, B, C are indices in the subdivided lattice, not array offsets.
