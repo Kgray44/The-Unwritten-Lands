@@ -6,6 +6,9 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldFormat.h"
+#include "FieldMeter.h"
+#include "FieldSubject.h"
 #include "FieldHistogram.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
@@ -13,6 +16,7 @@
 #include "FieldCamera.generated.h"
 
 class AHorizonController;
+class ACharacter;
 class UFieldCamera;
 class UStaticMeshComponent;
 class USoundWave;
@@ -24,11 +28,17 @@ enum class EFieldReadiness : uint8 { Unknown, Preparing, Ready };
 struct FFieldPrint
 {
     static constexpr uint32 Version=1;
+    static constexpr uint32 ManualVersion=2;
+    static constexpr uint32 FormatVersion=3;
+    FieldKit::PrintShape Shape=FieldKit::PrintShape::Full;
+    FIntPoint SourcePixels=FIntPoint::ZeroValue;
     FGuid PhotoId;
     EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
     FBlake3Hash ImageHash{};
     FieldKit::PrintHistogram Histogram;
+    static FString LightLabel(const FieldKit::ExposureDials& Dials,double Bias=0.);
+    static FString DistanceLabel(const FieldKit::Optics& LensSetting,double Cm);
     FString JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const;
     TArray<uint8> PackDetails() const;
     // Worker only. Strip ancillary chunks and return a verified PNG to Wayfinder.
@@ -43,6 +53,7 @@ struct FFieldPrint
     FVector Position=FVector::ZeroVector;
     FRotator Rotation=FRotator::ZeroRotator;
     FieldKit::Optics Lens;
+    TOptional<FieldKit::ExposureDials> ManualLight;
     // Nonzero only for time-weighted SDR integrations, never a simulated ISO.
     double IntegratedSeconds=0.;
     int32 IntegratedSamples=0;
@@ -102,6 +113,10 @@ public:
     UPROPERTY(EditAnywhere, Category="Controls") FKey Shutter = EKeys::LeftMouseButton;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAirborne = true;
     UPROPERTY(EditAnywhere, Category="Controls") bool bAllowAutofocus = true;
+    UPROPERTY(EditAnywhere, Category="Controls") bool bFocusPortraitEyes = true;
+    // Advance shallow wildlife focus by at most one frame of consistent visible motion.
+    UPROPERTY(EditAnywhere, Category="Controls", meta=(EditCondition="bAllowAutofocus"))
+    bool bFollowSubjectMotion = true;
     UPROPERTY(EditAnywhere, Category="Controls") bool bToggleRaise = true;
 };
 
@@ -156,6 +171,7 @@ public:
     void UseCoreBindings(bool Active) { CoreBindings=Active; }
 #if WITH_EDITOR
     void TestReviewCancellation();
+    void TracePortraitEye(AHorizonController& PC) const;
     void SimulateFullDisk(bool Full) { SimulatedFullDisk=Full; }
     void SimulateBackground(bool Lost) { TestBackground=Lost; }
 #endif
@@ -166,12 +182,17 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 private:
+    friend struct FFieldAccess;
     friend class UFieldOpticalTrial;
     friend class UFieldGripTrial;
     uint64 PlacedFrame=MAX_uint64;
-    void PlaceInstrument();
+    void PlaceInstrument(const FVector* CarryWrist=nullptr);
     FieldKit::Mechanism Action;
     FieldKit::Optics Lens;
+    FieldKit::ExposureDials LightDials;
+    bool ManualExposure=false;
+    bool HasLightDials() const;
+    bool LightMatches(const FPostProcessSettings& Settings) const;
     UPROPERTY(ReplicatedUsing=OnIntent) uint8 SharedIntent = 0;
     UFUNCTION() void OnIntent();
     UFUNCTION(Server,Reliable) void ServerFirstView(bool First);
@@ -194,6 +215,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<USoundWave> Click;
     TSet<FKey> Latched;
 #if WITH_EDITOR
+    friend class FFieldLightProbe;
+    uint64 ConfirmedLightFrame=MAX_uint64;
     TSharedPtr<class FFieldLightProbe,ESPMode::ThreadSafe> LightProbe;
     void StartLightProbe();
     void StopLightProbe();
@@ -221,7 +244,12 @@ private:
     // A small, unfiltered crop from the same verified decode as the preview.
     UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewCentre;
     bool InspectCentre=false;
-    void OpenReview(bool Marked=false);
+    // Same verified snapshot while Page Up remains open. Upload the
+    // derived preview only on first use, and release it on close.
+    TArray64<uint8> ReviewAid;
+    UPROPERTY(Transient) TObjectPtr<class UTexture2D> ReviewEdges;
+    void OpenReview();
+    void ToggleReviewMarks();
     bool ReviewMarked=false;
     void CloseReview();
     TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> ReviewCancel;
@@ -234,17 +262,21 @@ private:
     int Display = 0;
     double CarryView=0.;
     bool Grid = false;
+    FieldKit::PrintShape PrintFormat=FieldKit::PrintShape::Full;
     uint32 ViewGeneration=0;
     double NextHint=0.;
     FFieldPrint Draft;
     EFieldReadiness Detail=EFieldReadiness::Unknown;
     TOptional<FFieldPrint> LatestPrint;
+    // Local, transient review only. No wildlife identity in the receipt.
+    TOptional<FVector2D> DraftBracket, LatestBracket;
     TArray<FFieldPrint> RecentPrints;
     void RefreshIntent(bool Closing);
     void RecordView(AHorizonController& PC);
     double LastChange = -1.;
     double LastRequest = -1.;
     double MessageUntil = 0.;
+    bool MessageIsError=false;
     FString Message;
     FIntPoint OutputSize = FIntPoint::ZeroValue;
     FString PendingPath;
@@ -256,7 +288,7 @@ private:
     void CaptureProcessed();
     uint32 PendingId = 0;
     bool Verifying = false;
-    void Notice(const FString& Text);
+    void Notice(const FString& Text,bool IsError=false);
     bool HandsOccupied() const;
     void UpdateInput(AHorizonController& PC);
     void Present();
@@ -265,21 +297,38 @@ private:
     bool Acquire(AHorizonController& PC);
     void Release();
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
+    int32 EyeChoice=INDEX_NONE;
     double NextFocus=0., FirstHintUntil=0.;
     FGuid TrackedWorld;
     uint32 TrackedId=0;
-    FVector2D TrackOffset=FVector2D::ZeroVector;
+    int32 TrackSlot=INDEX_NONE;
+    FieldKit::SubjectWindow TrackWindow;
+    FieldKit::FocusMotion SubjectMotion;
+    FieldKit::RingMeter AssistMeter;
+    double AssistCm=0.;
+    FVector AssistOrigin=FVector::ZeroVector,AssistDirection=FVector::ZeroVector;
+    double CentreSurface(AHorizonController& PC,double* FlowerCm=nullptr,int32* SelectedEye=nullptr) const;
+    FieldKit::Optics::Correction RingAssist(AHorizonController& PC,double Now);
+    double PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit,int32* SelectedEye=nullptr) const;
+    bool ClearSubject(AHorizonController& PC,const FVector& Centre) const;
+    TOptional<FVector2D> PresentedMark(AHorizonController& PC,int32 W,int32 H) const;
     FKey FocusHold, RingKey;
     double RingStart=0., RingSample=0.;
     int RingDirection=0;
     bool ShownEquip=false;
+    double PortraitEye(AHorizonController& PC,ACharacter& Person,const FVector& Origin,
+        const FVector& Direction,double Limit,int32& SelectedEye) const;
     void Focus(AHorizonController& PC,bool Explicit);
     void Shutter(AHorizonController& PC);
     void CheckPrint();
     void VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport=false);
 #if WITH_EDITOR
     TSharedPtr<struct FFieldStudy> Study;
+    TWeakPtr<struct FFieldReadback,ESPMode::ThreadSafe> PreviousTransfer;
+    bool CheckedReadback=false;
     bool FinishingStudy=false;
+    TSharedPtr<std::atomic<bool>,ESPMode::ThreadSafe> StudyCancel;
+    TUniqueFunction<bool(TArray<FColor>&,const std::atomic<bool>&)> DevelopStudy;
     void StopStudy();
     void SampleStudy(FViewport* Viewport);
     bool StartStudy(AHorizonController& PC);

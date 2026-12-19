@@ -2,6 +2,7 @@
 #include "../Character/ExplorerExpression.h"
 #include "BoneContainer.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Character.h"
 
@@ -23,9 +24,25 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
     const auto& Required=GetRequiredBones();
     auto& Bones=Body->GetEditableComponentSpaceTransforms();
     if (!Asset || !Required.IsValid() || Required.GetAsset()!=Asset || Bones.Num()!=Asset->GetRefSkeleton().GetNum()) return;
-    Kit->PlaceInstrument();
-    if (!Kit->GripTargets(Left,Right,Weight)) return;
     const auto& Skeleton=Asset->GetRefSkeleton();
+    // Before FinalizeBoneTransform the public socket reads the last
+    // published pose, which can already include our grip. Start at the
+    // current unfitted wrist instead. Authored carry sockets keep their arc.
+    FVector CarryWrist;
+    bool CarryByHand=false;
+    if (Kit->Action.Lift<1. && Kit->Definition && Kit->Definition->CarrySocket==TEXT("hand_r"))
+    {
+        const FName Hand=Kit->Definition->CarrySocket;
+        const int32 WristIndex=Skeleton.FindBoneIndex(Hand);
+        if (Bones.IsValidIndex(WristIndex) && Required.Contains(FBoneIndexType(WristIndex)) &&
+            !Body->GetSocketByName(Hand))
+        {
+            CarryWrist=Body->GetComponentTransform().TransformPosition(Bones[WristIndex].GetLocation());
+            CarryByHand=!CarryWrist.ContainsNaN();
+        }
+    }
+    Kit->PlaceInstrument(CarryByHand ? &CarryWrist : nullptr);
+    if (!Kit->GripTargets(Left,Right,Weight)) return;
     auto Fit=[&](FName Arm,FName Forearm,FName Wrist,FName Finger,FVector Target,double Side)
     {
         const int32 A=Skeleton.FindBoneIndex(Arm),B=Skeleton.FindBoneIndex(Forearm);
@@ -60,6 +77,16 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const FVector Elbow=Origin+Forward*Along+Pole*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
         Turn(A,B,Elbow-Origin);
         Turn(B,C,Origin+Forward*Reach-Position(B));
+        if (CarryByHand && Side>0.)
+        {
+            // While arm rotations are still blending, the actual wrist can
+            // lag its target. The instrument belongs to that wrist. Move
+            // both grip points together before fitting either set of fingers.
+            const FVector WristWorld=Body->GetComponentTransform().TransformPosition(Position(C));
+            const FVector Offset=WristWorld-Right;
+            Kit->Prop->AddWorldOffset(Offset);
+            Left+=Offset;
+        }
         // The support hand follows the barrel through pitch and yaw.
         // Point the palm across the underside, clear of the glass at X=8.
         const auto Instrument=Kit->Prop->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
@@ -222,6 +249,6 @@ void UFieldGripTrial::NativePostEvaluateAnimation()
         const auto Curl=FQuat::FindBetweenVectors(Distal,Tip);
         Bones[End].SetRotation((FQuat::Slerp(FQuat::Identity,Curl,Close)*Bones[End].GetRotation()).GetNormalized());
     };
-    Fit(TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),TEXT("middle_01_l"),Left,-1.);
     Fit(TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),TEXT("middle_01_r"),Right,1.);
+    Fit(TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),TEXT("middle_01_l"),Left,-1.);
 }
