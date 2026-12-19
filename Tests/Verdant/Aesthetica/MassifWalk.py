@@ -71,15 +71,44 @@ def walks(root):
                    source=f"{left} / {right} · 12 sampled positions · playback at 3 stills per second")
 
 
+def cuesta(root):
+    from ColluviumScale import STEPS, photos
+    paths = []
+    for name,digest,producer,forest in (("RockB","cdc194a5","54530116","128116e085d8e493"),
+                                        ("CuestaA","974c7610","54530119","73759023e16cbb8d")):
+        job = "118-WildwoodWalk"+name
+        log = (root/"Evidence"/(job+".log")).read_text(errors="replace")
+        if not all(token in log for token in ("producer="+producer+" digest="+digest,
+                                              "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Mulch",
+                                              "groups=13 ids="+forest,
+                                              "REGION_SITE name=Divide digest="+digest+
+                                              " xyz=16400.00,-9700.00,11800.00 target=4200.00,0.00,1300.00")):
+            raise ValueError("Unexpected terrain or ground "+name)
+        folder = root/"Tests"/("BookRoute-"+job)/"Saved/Screenshots/WindowsEditor"
+        paths.append({i:(folder/f"ScreenShot{i:05d}.png").resolve().as_uri() for i in photos(root,name,digest)})
+    for walk,shots,label,note in (
+        (True,(9,10,11),"Approach · standing height",
+         "Watch the yellow lip below the right wall near pixel (1000,300). These are three samples of the approach."),
+        (False,(32,33),"Divide · high view",
+         "Compare the green cuts left of the creek near pixel (348,546). Both holds use the same high viewpoint.")):
+        frames = [[paths[0][i],paths[1][i],f"Shot {i} · frame {STEPS[i-9][0]}" if walk else f"Hold {i}"] for i in shots]
+        yield dict(label=label,frames=frames,walk=walk,tags=["RockB · Aretes","CuestaA · Cuesta"],
+                   note=note+" Both use Mulch. The positions match. Terrain, trees and stones change.",
+                   source="0080b3d3 · 118-WildwoodWalkRockB / CuestaA · UE editor")
+
+
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path,help="Parent of Evidence and Tests")
-    data = list(walks(parser.parse_args().root))
+    parser.add_argument("--cuesta",action="store_true",help="Matched Aretes and Cuesta ground controls")
+    args = parser.parse_args()
+    data = list(cuesta(args.root) if args.cuesta else walks(args.root))
     page = PAGE.replace("STATIONS",json.dumps(data,ensure_ascii=True).replace("<","\\u003c"))
     page = page.replace("Before","Left").replace("After","Right").replace("Earlier capture","Left capture")
     page = page.replace("Later capture","Right capture").replace("Unreal Editor ·","Unreal ·")
-    page = page.replace("Matched gameplay","Cliff lighting controls").replace("station.walk?6:0","station.frames.length-1")
-    out = Path(__file__).resolve().parent/"Generated/Review/CliffWalk.html"
+    page = page.replace("Matched gameplay","Terrain and ground controls" if args.cuesta else "Cliff lighting controls")
+    page = page.replace("station.walk?6:0","station.walk?station.frames.length-1:0" if args.cuesta else "station.frames.length-1")
+    out = Path(__file__).resolve().parent/"Generated/Review"/("Cuesta.html" if args.cuesta else "CliffWalk.html")
     out.parent.mkdir(parents=True,exist_ok=True)
     if not out.exists() or out.read_text(encoding="utf-8")!=page:
         with out.open("x",encoding="utf-8",newline="\n") as stream:

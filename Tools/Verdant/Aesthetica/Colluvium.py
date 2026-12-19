@@ -20,8 +20,10 @@ float2 vuLoad = saturate(VuCover);
 float vuGap = dot(vuLoad,float2(.61,1.))-max(.61*veFines,veTalus);
 float vuOverlap = smoothstep(.02,.13,min(vuLoad.x,vuLoad.y));
 float vuLoose = .91*saturate(ColluviumMix)*vuOverlap*smoothstep(.05,.65,vuGap);
+// Fade before Mulch stops reading vlSite. Otherwise the transition to
+// zero vlDrop could reveal a mineral line at the canopy slope cutoff.
 vuLoose *= vcDryLand*(1.-smoothstep(0.,.01,vrBank))
-          *(1.-smoothstep(.12,.30,veSlope))*(1.-vlDrop);
+          *(1.-smoothstep(.08,.24,veSlope))*(1.-vlDrop);
 vkMat *= 1.-vuLoose;
 """
 

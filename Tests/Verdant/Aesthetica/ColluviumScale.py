@@ -83,7 +83,7 @@ def recovery(values,bary,slope,bank=0.,dry=1.,litter=0.,enabled=1.):
     base = np.maximum(.61*(1.-u(.14,.48,deposit)),u(.52,.86,deposit))
     loss = .61*fine+coarse-base
     mix = .91*enabled*u(.02,.13,np.minimum(fine,coarse))*u(.05,.65,loss)
-    mix *= dry*(1.-u(0.,.01,bank))*(1.-u(.12,.30,slope))*(1.-litter)
+    mix *= dry*(1.-u(0.,.01,bank))*(1.-u(.08,.24,slope))*(1.-litter)
     return mix,base
 
 
@@ -94,7 +94,10 @@ def check():
     assert mix[0]>.90 and np.all(mix[1:]==0.)
     for opts in (dict(bank=.01),dict(litter=1.),dict(dry=0.),dict(enabled=0.)):
         assert not recovery(triangles,same,0.,**opts)[0].any()
-    assert not recovery(triangles,same,.30)[0].any()
+    # The canopy tap disappears at .24. Its fallback must have zero influence there.
+    for grade in (.24,.25,.30):
+        assert not recovery(triangles,same,grade)[0].any()
+    assert 0.<recovery(triangles,same,.2399)[0][0]<2e-6
     rng = np.random.default_rng(18)
     vals = rng.uniform(0.,1.,(8192,3))
     f = rng.uniform(0.,1.,8192)

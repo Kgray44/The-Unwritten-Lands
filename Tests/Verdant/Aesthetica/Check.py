@@ -86,6 +86,8 @@ class SurfaceTests(unittest.TestCase):
             Colluvium.derive(Massif.derive(parent))
         self.assertEqual(trial.replace(Colluvium.RECOVER,""),parent)
         self.assertLess(trial.index("float vlDrop ="),trial.index("float2 vuLoad ="))
+        self.assertIn("1.-smoothstep(.08,.24,veSlope)",Colluvium.RECOVER)
+        self.assertIn("1.-smoothstep(.08,.24,veSlope)",trial.split("float vlLayer =")[1].split(";",1)[0])
         self.assertEqual(trial.split("float vkNap =")[1],parent.split("float vkNap =")[1])
         self.assertNotRegex(Colluvium.RECOVER+Colluvium.VERTEX,r"Sample|ddx|ddy|Seed|Camera|Position|Time")
 
