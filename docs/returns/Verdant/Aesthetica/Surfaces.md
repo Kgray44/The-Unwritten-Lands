@@ -442,6 +442,20 @@ Of 263,169 texels, 5,754 changed, including 4,465 in moss. Holding the uncarved 
 
 To replay in private scratch overlay the eight Terra headers from `09ddb4ae` on `0585fa59` (Crags, Couloirs, Tors, Aretes, Terrain, TerrainCoverage, Headwall.inl, CorriesFloor) and use Terra's Terrain.cpp and TorSight.inl at the same pin. For AretesFixture.h take WoodlandFixture.h with Verdant/Terra/Aretes.h included and add `if (a.Producer==V::Aretes::Producer) return V::Aretes::Inspect(a.Field,8,a,r,q).has_value();` ahead of Drumlins. Use WalkReplay.py --passage for the five unused legacy methods, scoping WITH_EDITOR=0 only inside LivingReplay.inl. MSVC C++20 /O2 /fp:precise, assertions on, include the source, Landscape, Terra and Biosphere test roots. Define VERDANT_ARETES_SURVEY. Capture CatchmentSurvey.cpp binary stdout as Survey.bin. Compile LitterField.cpp with AretesFloor.cpp, WITH_EDITOR=1 and UE_BUILD_DEVELOPMENT=1 and pass Fine.bin Coarse.bin. Run `Margins.aretes("Aretes09ddb4ae")` with the three files in Generated/Aretes09ddb4ae. It checks the byte digests.
 
+### Optional canopy update cadence
+
+Source `ee12b284` only. The Aesthetica header delta applies over Core `f8b3d355` in private scratch. Take just the delta so Core retains its material selector and Windows fix. Independent of Mulch, no authoring required. Existing full-row scheduling stays the comparison. The proposed job checks the same .19 ms elapsed time after each group of 57 samples, retaining the ceiling of three rows and the same one-time upload. This is a yield point, not a hard deadline. A stalled read or the upload can cost more.
+
+PASS portable MSVC x64 /O2 /fp:precise. [LitterField.cpp](../../../../Tests/Verdant/Aesthetica/LitterField.cpp) interleaves three builders and rotates their order. The control emulates the original three-row loop via Next. The first two islands used the non-editor interface and Aretes used the development floor above. One offline observation per island, wall time in ms. Each entry gives calls to finish, total CPU-side elapsed time and p95 per call. Different amounts of work per call.
+
+| Floor | 513 samples | 171 samples | 57 samples |
+|---|---:|---:|---:|
+| Drumlins | 193 / 37.32 / .295 | 205 / 35.78 / .236 | 211 / 34.67 / .206 |
+| Crags | 176 / 26.52 / .257 | 180 / 26.61 / .223 | 183 / 26.51 / .200 |
+| Aretes | 223 / 51.49 / .313 | 247 / 51.14 / .243 | 269 / 52.35 / .208 |
+
+All schedules matched every byte of the 1,052,676-byte reference per island. Missing samples and snapshot changes within rows also failed closed. At 60 advances/s the extra 18 and 46 calls would delay readiness by .30 s and .77 s. In the original 118-WildwoodWalkRoamF editor log, the Drumlins texture upload took .6162 ms and bound at frame counter 747, before screenshot 03 at 821. The route includes editor and capture work. The first-person switch at 884 is not evidence of when the ground first became visible. NOT RUN for the new cadence in UE. Check the first exposed ground during landing, the transition to full cover and the complete WILDWOOD_LITTER trace in a separate Core trial. Keep current cadence if the fallback becomes visible for longer or if upload dominates. No gain in total frame time claimed.
+
 ### Combined woodland soil after Swale review
 
 **Mulch**, source only. Carry forward the single verified Swale master by duplication into two new assets. Existing Litter pages, live canopy and the original Swale field supply both scales. No extra map, mesh, pass, upload or sampler over Swale. The same optional two reads per mixed atlas chart as Understory remain. DXC reports 26 static sites and 51,544 bytes. Separate controls HumusCover, LitterRetention, DriftMix and DriftRelief. At HumusCover zero the expected visual reference is Swale. Wet law, terrain fields, tree selection, texture filtering, shore response and prints retained. The original Litter and Drift remain separate.
