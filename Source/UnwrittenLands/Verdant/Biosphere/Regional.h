@@ -1,7 +1,7 @@
 #pragma once
 #include "Understory.h"
-#include "Verdant/Arbor/Stand.h"
-#include "Verdant/Terra/Valley.h"
+#include "../Arbor/Stand.h"
+#include "../Terra/Valley.h"
 
 namespace Verdant::Biosphere::Regional
 {
