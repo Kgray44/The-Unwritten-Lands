@@ -1,6 +1,7 @@
 #pragma once
 #include "Landscape.h"
 #include "Ford.h"
+#include "MeadowDrifts.h"
 #include "MixedStand.h"
 #include "Retained.h"
 #include <vector>
@@ -97,6 +98,7 @@ struct WalkMasks
     const WalkRoots& Roots;
     const Bank& Channel;
     const Edits& Snapshot;
+    bool DeferCuts=false;
     bool Current() const {return Snapshot.Current();}
     bool Covers(const Request& r) const {return Snapshot.Covers(r);}
     std::optional<Distances> DistancesAt(double x,double y) const
@@ -110,7 +112,11 @@ struct WalkMasks
             !OutsideMapleRoots(x,y,pad) || !Roots.Free(x,y,pad)) return false;
         return Snapshot.Clear(x,y,pad);
     }
-    std::optional<bool> Removed(Key id) const {return Snapshot.Removed(id);}
+    std::optional<bool> Removed(Key id) const
+    {
+        if (DeferCuts) return false;
+        return Snapshot.Removed(id);
+    }
 };
 
 // A moist conifer floor is not necessarily a marsh. Off the channel,
@@ -132,6 +138,22 @@ struct WalkFloor:Landscape<Stand,WalkMasks<Edits>>
     }
 };
 
+template<class Stand>
+bool IndexBank(const Request& r,const Stand& scene,Bank& channel)
+{
+    if (scene.Course.Num()<2 || scene.Course.Num()>2048) return false;
+    Bank fresh{};
+    auto a=scene.Origin.InverseTransformPosition(scene.Course[0])*.01;
+    for (int k=1;k<scene.Course.Num();++k)
+    {
+        const auto b=scene.Origin.InverseTransformPosition(scene.Course[k])*.01;
+        if (!fresh.Include(r,a.X,a.Y,b.X,b.Y)) return false;
+        a=b;
+    }
+    channel=fresh;
+    return true;
+}
+
 // Filter after arbitration, so a larger exclusion cannot cause a dormant
 // neighbour to reappear. Keep the native PathCover taper in Prepare. Leave
 // the inner 2.28 m for short growth, the path itself for retained turf.
@@ -143,12 +165,12 @@ public:
     void Reset() { Work.Reset(); Channel.Count=0; }
     template<class Stand,class Edits>
     Status Advance(const Request& r,const Stand& scene,const WalkRoots& roots,
-                   const Edits& snapshot,Tile& tile,int rows);
+                   const Edits& snapshot,Tile& tile,int rows,std::vector<Plant>* cuts=nullptr);
 };
 
 template<class Stand,class Edits>
 Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& roots,
-                           const Edits& snapshot,Tile& tile,int rows)
+                           const Edits& snapshot,Tile& tile,int rows,std::vector<Plant>* cuts)
 {
     tile.Count=0;
     tile.Mix={};
@@ -160,18 +182,9 @@ Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& 
         scene.Field.Relief!=r.Field.Relief || !snapshot.Covers(r)) return Status::Incomplete;
     if (!Work.Started())
     {
-        if (scene.Course.Num()<2 || scene.Course.Num()>2048) return Status::Incomplete;
-        Bank fresh{};
-        auto a=scene.Origin.InverseTransformPosition(scene.Course[0])*.01;
-        for (int k=1;k<scene.Course.Num();++k)
-        {
-            const auto b=scene.Origin.InverseTransformPosition(scene.Course[k])*.01;
-            if (!fresh.Include(r,a.X,a.Y,b.X,b.Y)) return Status::Incomplete;
-            a=b;
-        }
-        Channel=fresh;
+        if (!IndexBank(r,scene,Channel)) return Status::Incomplete;
     }
-    WalkMasks<Edits> masks{roots,Channel,snapshot};
+    WalkMasks<Edits> masks{roots,Channel,snapshot,cuts!=nullptr};
     WalkFloor<Stand,Edits> land{{scene,masks}};
     const auto result=Work.Advance(r,land,tile,rows);
     if (result!=Status::Ready) return result;
@@ -190,6 +203,19 @@ Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& 
         const auto free=land.Clear(p.X,p.Y,p.Space);
         if (!free) return Status::Incomplete;
         if (!*free) continue;
+        if (cuts)
+        {
+            // A harvested walk plant still excludes its old footprint from
+            // the later seed drift. Cutting it cannot grow a new neighbour.
+            const auto removed=snapshot.Removed(p.Id);
+            if (!removed) return Status::Incomplete;
+            if (*removed)
+            {
+                if (cuts->size()>=WalkLimit) return Status::Incomplete;
+                cuts->push_back(p);
+                continue;
+            }
+        }
         ++mix.Counts[int(p.Kind)];
         tile.Data[kept++]=p;
     }
@@ -214,7 +240,7 @@ inline Key PlacementDigest(Key hash,const Plant& p)
     return hash;
 }
 
-enum class WalkStage { Index, Grow, Validate, Ready, Rejected, Offered };
+enum class WalkStage { Index, Grow, Validate, Ready, Rejected, Offered, Drifts, Thin, CheckDrifts };
 class WalkPlan
 {
     WalkRoots Roots;
@@ -228,6 +254,22 @@ class WalkPlan
     std::array<HerbMix,WalkTiles+FordTiles> Accepted{};
     int WalkCount=0;
     bool BankRejected=false;
+    bool Meadow,MeadowRejected=false;
+    int Prefix=0,Cell=0;
+    std::vector<Prospect> Proposals;
+    std::vector<Plant> Cuts;
+    WalkStage FinishBase()
+    {
+        Prefix=Count();
+        return Stage=Meadow ? WalkStage::Drifts : WalkStage::Ready;
+    }
+    WalkStage WithholdDrifts()
+    {
+        Plants.resize(Prefix);
+        Verified=Prefix;
+        MeadowRejected=true;
+        return Stage=WalkStage::Ready;
+    }
     // This partition is optional only once every original walk root
     // has passed validation. Current and Stable are rechecked at OfferAll.
     WalkStage WithholdBank()
@@ -236,7 +278,7 @@ class WalkPlan
         Verified=WalkCount;
         Next=WalkTiles;
         BankRejected=true;
-        return Stage=WalkStage::Ready;
+        return FinishBase();
     }
     template<class Stand>
     bool Stable(const Stand& s) const
@@ -246,14 +288,16 @@ class WalkPlan
         return true;
     }
 public:
-    explicit WalkPlan(bool banks=false):Roots(banks) {}
-    int BankCount() const {return Next>WalkTiles ? Count()-WalkCount : 0;}
+    explicit WalkPlan(bool banks=false,bool meadow=false):Roots(banks),Meadow(meadow) {}
+    int BankCount() const {return Next>WalkTiles && Prefix>=WalkCount ? Prefix-WalkCount : 0;}
+    int MeadowCount() const {return Meadow && Stage==WalkStage::Offered ? Count()-Prefix : 0;}
+    bool WithheldDrifts() const {return MeadowRejected;}
     bool Withheld() const {return BankRejected;}
     WalkStage State() const {return Stage;}
     int Count() const {return int(Plants.size());}
     int Checked() const {return Verified;}
     int Indexed() const {return Roots.Count();}
-    std::size_t Bytes() const {return sizeof(*this)+Roots.Bytes()+Plants.capacity()*sizeof(Plant);}
+    std::size_t Bytes() const {return sizeof(*this)+Roots.Bytes()+Plants.capacity()*sizeof(Plant)+Proposals.capacity()*sizeof(Prospect)+Cuts.capacity()*sizeof(Plant);}
     const HerbMix* Mix(int tile) const
     {
         return Stage==WalkStage::Offered && tile>=0 && tile<Next ? &Accepted[tile] : nullptr;
@@ -283,7 +327,7 @@ public:
         {
             const auto r=Next<WalkTiles ? WalkTile(s.Field,Next) : FordTile(s.Field,Next-WalkTiles);
             Tile tile;
-            const auto status=Survey.Advance(r,s,Roots,edits,tile,2);
+            const auto status=Survey.Advance(r,s,Roots,edits,tile,2,Meadow && Next<WalkTiles ? &Cuts : nullptr);
             if (status==Status::Pending) return Stage;
             if (status!=Status::Ready || Count()+tile.Count>WalkLimit)
             {
@@ -312,7 +356,47 @@ public:
                 return WithholdBank();
             }
             if (Verified==Count())
-                Stage=Next==WalkTiles && Roots.HasBanks() ? WalkStage::Grow : WalkStage::Ready;
+            {
+                if (Next==WalkTiles && Roots.HasBanks()) Stage=WalkStage::Grow;
+                else return FinishBase();
+            }
+        }
+        else if (Stage==WalkStage::Drifts)
+        {
+            // One parent per quantum. The same frozen walk supplies
+            // competition for both shoulders, regardless of the ford trial.
+            if (Cell==0) Proposals.reserve(DriftLimit);
+            const int i=7+Cell%5,j=Cell/5-2;
+            const auto r=WalkTile(s.Field,2*(i/2)+(j>=0 ? 1 : 0));
+            Bank channel;
+            if (!edits.Covers(r) || !IndexBank(r,s,channel)) return WithholdDrifts();
+            WalkMasks<Edits> masks{Roots,channel,edits};
+            WalkFloor<Stand,Edits> land{{s,masks}};
+            if (SurveyDrift(i,j,s.Field,land,Plants,Cuts,Proposals)!=Status::Ready) return WithholdDrifts();
+            if (++Cell==DriftCells) Stage=WalkStage::Thin;
+        }
+        else if (Stage==WalkStage::Thin)
+        {
+            const auto status=ResolveDrifts(Proposals,edits,Plants,Original,WalkLimit);
+            if (status==Status::Cancelled) return Reject();
+            if (status!=Status::Ready) return WithholdDrifts();
+            Stage=WalkStage::CheckDrifts;
+        }
+        else if (Stage==WalkStage::CheckDrifts)
+        {
+            const int end=std::min(Count(),Verified+12);
+            for (;Verified<end;++Verified)
+                if (!validate(Plants[Verified])) return edits.Current() ? WithholdDrifts() : Reject();
+            if (Verified==Count())
+            {
+                for (int n=Prefix;n<Count();++n)
+                {
+                    const auto& p=Plants[n];
+                    const int owner=2*int(p.X/TileM)+(p.Y>=0. ? 1 : 0);
+                    ++Accepted[owner].Counts[int(p.Kind)];
+                }
+                Stage=WalkStage::Ready;
+            }
         }
         return Stage;
     }
