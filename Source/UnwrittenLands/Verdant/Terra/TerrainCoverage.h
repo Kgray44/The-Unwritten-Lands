@@ -50,6 +50,15 @@ inline bool Valid(Box a)
         a.MinX<=a.MaxX && a.MinY<=a.MaxY;
 }
 
+// Both the pre-placement survey and the final FacesOfRock gate use
+// this envelope. Include the full Scarp probe and both V4 display LODs.
+inline Box Rib(double x,double y,const Mosaic::Parting& b)
+{
+    if (!(b.Width>0. && b.Width<=1.361 && b.Height>0. && b.Height<=1.291)) return {1.,1.,0.,0.};
+    const double reach=std::max(1.80,std::hypot(1.61*b.Width,.96*b.Height)+.17);
+    return {x-reach,y-reach,x+reach,y+reach};
+}
+
 // Closed XY extents in island metres, including both owners at a grid
 // line. Clip AFTER testing overlap, even for centres outside all tiles.
 // The grid is deliberately global. A patch-local search misses supports
@@ -174,8 +183,7 @@ public:
             const double y=(j+Coast::Unit(w.Field.Seed,i,j,986))*pitch;
             const auto b=Mosaic::Bedding(w.Field,i,j,x,y,bed);
             if (!b.Width) continue;
-            const double reach=std::max(1.80,std::hypot(1.61*b.Width,.96*b.Height)+.17);
-            if (!Around(x,y,reach,Scarp)) return false;
+            if (!Block(Rib(x,y,b),Scarp)) return false;
             ++out.Scarps;
         }
         return true;
@@ -190,14 +198,19 @@ struct Candidate
     Stamp Identity{};
     Totals Counts{};
     Surface<Position> Floor;
-    bool Current(const Ticket& live) const {return Source==live && Floor.Current(Identity);}
+    // A single signed fit can stage several alternatives. Core must
+    // supply its selected final stamp independently of the candidate.
+    bool Current(const Ticket& live,const Stamp& selected) const
+    {
+        return Source==live && Identity==selected && Floor.Current(selected);
+    }
 
     // A second gate for consumers qualified on stock geometry only.
     // Test the entire support, never just the transform's containing face.
     // Preserved does not assert a canonical 4 m floor on a creek or fan.
-    bool Preserved(const Ticket& live,Box a) const
+    bool Preserved(const Ticket& live,const Stamp& selected,Box a) const
     {
-        if (!Current(live) || !Cover::Valid(a) || a.MinX< -Half || a.MinY< -Half ||
+        if (!Current(live,selected) || !Cover::Valid(a) || a.MinX< -Half || a.MinY< -Half ||
             a.MaxX>Half || a.MaxY>Half) return false;
         const auto index=Floor.CellOffsets();
         for(int j=Cover::First(a.MinY);j<=Cover::Last(a.MaxY);++j)

@@ -451,13 +451,13 @@ static void Supports(const V::World& w,const TerrainCheck::River& fit,const S::C
             b.MinX=std::min(b.MinX,x-.20);b.MaxX=std::max(b.MaxX,x+.20);
             b.MinY=std::min(b.MinY,y-.20);b.MaxY=std::max(b.MaxY,y+.20);
         }
-        assert(c.Preserved(c.Source,b));
+        assert(c.Preserved(c.Source,c.Identity,b));
         ++stones;
     }
     Coast::ScatterShingle(w.Field,fit.Course,[&](const Coast::Shingle& p)
     {
         const double r=.20+.5*std::hypot(p.Height,p.Width,p.Length);
-        assert(c.Preserved(c.Source,{p.X-r,p.Y-r,p.X+r,p.Y+r}));
+        assert(c.Preserved(c.Source,c.Identity,{p.X-r,p.Y-r,p.X+r,p.Y+r}));
         ++gravel;
     });
     assert(c.Counts.Boulders==stones && c.Counts.Shingle==gravel);
@@ -470,7 +470,7 @@ static void Supports(const V::World& w,const TerrainCheck::River& fit,const S::C
         const auto& a=p[f[k]];const auto& b=p[f[k+1]];const auto& d=p[f[k+2]];
         const double x=(a.X+b.X+d.X)/300.,y=(a.Y+b.Y+d.Y)/300.;
         const auto hit=*s.SampleCm(c.Identity,x*100.,y*100.);
-        assert(!c.Preserved(c.Source,{x,y,x,y}));
+        assert(!c.Preserved(c.Source,c.Identity,{x,y,x,y}));
         const auto site=*w.At(x,y);
         assert(site.ChannelM>18. && site.CoastM>24. && hit.HeightCm>120.);
         const double now=std::hypot(hit.NX,hit.NY)/hit.NZ;
@@ -506,9 +506,10 @@ static void Coverage(const V::World& w)
     for(const auto& a:plan) tiles.push_back({a.X,a.Y,a.SpacingM});
     const auto go=Clock::now();
     const auto result=proof->Stage<Vec>(w,ticket,rights,tiles,exclusions,fit.Course,m.Faces,m.P);
-    assert(result && result->Current(ticket));
+    assert(result);
     const auto& s=result->Floor;
-    const auto& id=result->Identity;
+    const auto id=result->Identity;
+    assert(result->Current(ticket,id));
     const auto& st=s.Stats();
     const auto& n=result->Counts;
     std::printf("mask %08x rocks=%d shingle=%d ribs=%d water=%d stock=%d other=%d eligible=%d ms=%.3f\n",
@@ -521,15 +522,28 @@ static void Coverage(const V::World& w)
     Boundaries(s,id,m,fit);
     assert(st.Shape==(w.Field.Seed==204?0xff1b45b0u:0x5b2f1579u));
     assert(n.Eligible+n.ProtectedStock+n.ProtectedOther+n.ProtectedWater==int(tiles.size())*144);
-    for(auto b:exclusions) assert(result->Preserved(ticket,b));
+    for(auto b:exclusions) assert(result->Preserved(ticket,id,b));
     Supports(w,fit,*result);
     auto stale=ticket;
     ++stale.Water;
-    assert(!result->Current(stale) && !result->Preserved(stale,exclusions[0]));
+    assert(!result->Current(stale,id) && !result->Preserved(stale,id,exclusions[0]));
     const auto build=[&](const S::Ticket& key,S::Rights g,std::optional<std::span<const S::Box>> boxes)
     {
         return proof->Stage<Vec>(w,key,g,tiles,boxes,fit.Course,m.Faces,m.P);
     };
+    {
+        // Same signed fit and ticket, different selected geometry.
+        const int spacing=tiles[0].SpacingM;
+        tiles[0].SpacingM=3-spacing;
+        const auto alternate=build(ticket,rights,exclusions);
+        tiles[0].SpacingM=spacing;
+        assert(alternate && alternate->Identity.Layout!=id.Layout);
+        assert(!alternate->Current(ticket,id) && !result->Current(ticket,alternate->Identity));
+        assert(!alternate->Preserved(ticket,id,exclusions[0]));
+        assert(!s.SampleCm(alternate->Identity,1800.,0.));
+    }
+    assert(!result->Preserved(ticket,id,S::Cover::Rib(12.,16.,{})));
+    assert(result->Preserved(ticket,id,S::Cover::Rib(14.,18.,{0.,1.,1.,1.})));
     assert(!build(stale,rights,exclusions));
     stale=ticket;
     ++stale.Footprints;
