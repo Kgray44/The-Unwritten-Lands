@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import Lowbush as berry
 import ValeAudit as audit
 import ValeAuthor
-from ValeGeometry import GOLD, add, along, noise, ray, shaft, sub
+from ValeGeometry import GOLD, add, along, noise, ray, right, shaft, strip, sub, STEM
 
 HABITS = {"WhortleFull": berry.HABITS["Whortle"]}
 MATERIAL, SIZES = berry.MATERIAL, berry.SIZES
@@ -47,7 +47,7 @@ def model(name, tier):
                 p = add(q, ray(b, f*3.6, f*f*1.85))
                 z = w+(1.-w)*.69*f
                 mesh.marker("leaf", p, z)
-                if (tier==3 and (j!=3 or k<4)) or (tier==2 and k<3):
+                if (tier==3 and (k<4 if j==3 else k!=3)) or (tier==2 and k<3):
                     continue
                 path.append(p)
                 weights.append(z)
@@ -56,7 +56,13 @@ def model(name, tier):
                 berry.blade(mesh, p, turn, 2000+24*i+j*6+k, f, z)
                 for index in range(begin, len(mesh.points)):
                     mesh.points[index] = along(p, sub(mesh.points[index], p), 1.45)
-            if len(path)>1:
+            if tier==3:
+                # At distance keep a leaf on both inner shoots. A tapered
+                # two-sided petiole reaches the exact last attachment at
+                # no extra triangle cost over the outer-only trial.
+                widths = [.12, .078, .045] if j==3 else [.12, 0.]
+                strip(mesh, path, widths, right(b), berry.GREEN, weights, STEM, keel=0.)
+            else:
                 shaft(mesh, path, .12, berry.GREEN, weights, .37, 3)
         shaft(mesh, forks, .25, berry.WOOD, hinges, .35, 4 if tier<2 else 3)
     return mesh
