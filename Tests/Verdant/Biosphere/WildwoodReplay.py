@@ -4,7 +4,8 @@ import subprocess
 import sys
 
 src = "Source/UnwrittenLands/Landscape/LivingLandscape.cpp"
-text = subprocess.check_output(["git", "show", "33b9fcf6:"+src], text=True)
+pin = {"117": "33b9fcf6", "118": "beefca21"}[sys.argv[2] if len(sys.argv) > 2 else "117"]
+text = subprocess.check_output(["git", "show", pin+":"+src], text=True)
 method = text[text.index("    static unsigned ValeForm("):text.index("    bool SubmitFlowers(")]
 assert method.count("void ") == 1 and "++Flowers;" in method and "if (ValeReady)" in method
 # Mirror the exact accepted transform before the stub discards orientation.

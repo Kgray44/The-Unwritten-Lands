@@ -30,6 +30,7 @@ struct InitialFloor:WoodlandFixture
     };
     std::vector<AcceptedRoot> Roots117;
     bool ValeReady;
+    int ValeByHerb[int(Mosaic::Herb::Count)]={};
     List<PoseSample> ValePlants[18];
     int Flowers=0,Beyond=0,Spikes=0;
     struct FMath { static int FloorToInt(double v){return int(std::floor(v));} };

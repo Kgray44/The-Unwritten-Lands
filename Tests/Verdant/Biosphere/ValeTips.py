@@ -9,17 +9,25 @@ sys.path.insert(0, str(tools))
 import Vale
 import ValeAudit
 
-catalog = json.loads(ValeAudit.RECEIPT.read_text(encoding="utf-8"))
+if sys.argv[2:] == ["Copse"]:
+    import Copse as library
+    import CopseAudit as catalogue
+    budget = 12500
+elif len(sys.argv) == 2:
+    library, catalogue, budget = Vale, ValeAudit, 10000
+else:
+    raise SystemExit("ValeTips.py <scratch> [Copse]")
+catalog = json.loads(catalogue.RECEIPT.read_text(encoding="utf-8"))
 tip = struct.Struct("<3f")
 rows = []
 for index, row in enumerate(catalog["forms"]):
     for tier in range(4):
-        mesh = Vale.model(row["name"], tier)
-        assert ValeAudit.inspect_mesh(mesh) == row["sha256"][tier]
+        mesh = library.model(row["name"], tier)
+        assert ValeAudit.inspect_mesh(mesh, budget) == row["sha256"][tier]
         for i in mesh.buried:
             xyz = tip.unpack(tip.pack(*mesh.points[i]))
             rows.append("{%d,%d,%.17g,%.17g,%.17g}," % (index, tier, *xyz))
 
-output = Path(sys.argv[1])/"ValeTips.inl"
+output = Path(sys.argv[1])/(library.__name__+"Tips.inl")
 output.write_text("\n".join(rows)+"\n", encoding="ascii")
 print(len(rows), "terminal vertices")

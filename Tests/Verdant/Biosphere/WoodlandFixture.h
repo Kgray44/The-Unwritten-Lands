@@ -1,6 +1,12 @@
 #pragma once
 #include "PassageStand.h"
 #include "Verdant/Terra/Crags.h"
+#if __has_include("Verdant/Terra/Till.h")
+#include "Verdant/Terra/Till.h"
+#endif
+#if __has_include("Verdant/Terra/Storm.h")
+#include "Verdant/Terra/Storm.h"
+#endif
 #include "Verdant/Terra/UplandsStudy.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/Arbor/Broadleaf.h"
@@ -46,6 +52,12 @@ struct WoodlandFixture:PassageStand
     explicit WoodlandFixture(const W::World& w):
         PassageStand(WaterOnly{},w,[](const auto& a,const auto& r,const auto& q){
             if (a.Producer==V::Drumlins::Producer) return V::Uplands::Inspect(a.Field,8,a,r,q).has_value();
+#if __has_include("Verdant/Terra/Till.h")
+            if (a.Producer==V::Till::Producer) return V::Till::Inspect(a.Field,8,a,r,q).has_value();
+#endif
+#if __has_include("Verdant/Terra/Storm.h")
+            if (a.Producer==V::Storm::Producer) return V::Storm::Inspect(a.Field,8,a,r,q).has_value();
+#endif
             return ((a.Producer==V::Crags::Producer && a.Digest==0x3f4774a5) ||
                     ((a.Producer==0x54530109 || a.Producer==0x5453010au) && a.Digest==0xe5254341)) && q.Supply.size()==675 &&
                 r.Count==144 && r.Rocks.size()==2 && q.AreaM2==38864 && std::abs(q.Rate-.505548214)<1.e-7;

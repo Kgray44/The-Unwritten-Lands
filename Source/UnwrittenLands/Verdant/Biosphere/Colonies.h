@@ -24,6 +24,7 @@ struct Bud
 class Colonies
 {
     friend class Regeneration;
+    friend class Thicket; // const access to the frozen disc index
     static constexpr int Width=256;
     struct Disk {double X,Y,R; int Next;};
     struct Bucket {int Head=-1,Count=0;};
