@@ -262,3 +262,19 @@ The optional SM_DuneBent builds new quadratic arcs between the original Marram e
 **PASS isolated UE 5.9 authoring** at c76c4636 in DuneBentc76c.log, window-biosphere-1797677172985990900.json. Editor and lease exited 0, uncontended. This supersedes the corrected author status above. Native asset only at 3366ca10c6f342d10f1b66aa93798893b00fac26. SM_DuneBent.uasset, 125,648 bytes, LFS a5fe544c5dd627c572a97787a8706f6873c9244c850e5318506200919c150ba5.
 
 Marram source models read back 1,140 / 342 / 57 triangles. UE rendered 1,140 / 570 / 285. DuneBent rendered 1,328 / 342 / 57 triangles and 1,784 / 570 / 171 vertices. The asset retains the authored levels individually, one section and one UV per level, M_StoneGrass only, no simple or convex collision. Screen thresholds 1 / .18 / .075 and original bounds passed native checks. No caller edits. **NOT RUN** integrated traversal, package, GPU timing and matched visuals. Compare RidgeWalkGroundA 7 and CorrieWalkGroundA 10 against the same views with the optional mesh. Watch near grass in both direct sun and shadow, and the change to fewer, wider blades at the first distance switch.
+
+### A22 juvenile-only, Windows 126 admission inputs
+
+**PASS portable** Core a3bfaf10, original 4 m surfaces only. YoungReceipt.cpp replays prior floor, regrowth and shrubs without a margin pass. YoungReceipt.py confirmed portable receipts against the existing 118 Ridge, Wildwood and Corrie WalkGroundA editor runs (both visits) and the three 125 Windows Smoke logs for the prior decks. Also matched the juvenile sections of 118 WildwoodWalkSaplingsB and WildwoodWalkMarginsB, including first IDs and four group counts. **NOT RUN** Windows 126 or an integrated 4 m Ridge A22 reveal. The portable test models ground, floodplain, channel and dry support with captured inputs. Live GUID, owner and water confirmation remain Core requirements.
+
+Codes 441–444 in order are CandleFir, ShadeFir, BowHemlock and LayerHemlock. Each table entry gives proposals / accepted. The two hashes apply to the entire layer in original order, feeding ID then code exactly as StoreExtra. YoungReceipt.py prints the corresponding per-form hashes.
+
+| 4 m deck | 441 | 442 | 443 | 444 | All | Proposed IDs | Accepted IDs |
+|---|---|---|---|---|---|---|---|
+| Ridge cdc194a5 | 52/52 | 25/25 | 71/69 | 53/52 | 201/198 | c27c7bb0282a0aa0 | 3d21fe42f05b2e8b |
+| Wildwood 845b1ddb | 53/53 | 32/32 | 70/66 | 53/50 | 208/201 | 7217f76fb29ae9bd | f2d44a499bf48a63 |
+| Corrie 996ef6ce | 37/36 | 24/24 | 52/51 | 33/33 | 146/144 | c24bf7941d2affa1 | 9df4eb3d10e1d4d7 |
+
+All 555 proposal rows, masks, parent IDs, positions XY, scale, yaw and radius matched byte-for-byte. All 12 vetoes were stones. No empty forms across an island. Within 12 m of the first 48 m along +X there are 4, 4 and 13 accepted centres. In the original six-patch opening the counts by form are 0/0/7/0, 0/0/5/2 and 4/4/15/7. Preserve empty local groups. At a3bfaf10 Underwood still gates growth and requests to editor review. Bind all four SM_Underspray assets consistently through request, residency, triangle validation and reveal. Arbor is already included by DefaultGame.ini. Preserve the previous grants on missing assets or rejection. Do not activate the separate margin reader.
+
+Use the SaplingsA setup with Source/UnwrittenLands at a3bfaf10 and WildwoodReplay.py Young in place of Saplings. Scope WITH_EDITOR=0 to LivingReplay.inl alone around the five legacy method declarations, restoring it at end of file. Compile YoungReceipt.cpp with BIOSPHERE_RIDGE and BIOSPHERE_MARGIN using both RidgeReplay configurations. Execute in separate fast and precise directories, capturing stdout as log.txt alongside Young.csv in each. The executable also compares 16-parent and single-parent steps and tests stale tokens. Run YoungReceipt.py with the parent of both output directories and the Evidence directory.
