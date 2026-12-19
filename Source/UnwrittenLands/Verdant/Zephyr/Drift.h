@@ -20,6 +20,7 @@ struct Surface
     double Height{};
     V Normal{0.,0.,1.},Current{};
     bool Water{};
+    double Gust=-1.,Rain=-1.;
 };
 
 struct Breeze
@@ -38,8 +39,15 @@ struct Flake
     V P{},Velocity{},Up{0.,0.,1.};
     double Age{},Life{},PhaseRad{},Angle{},Length{},Tint{},Landed{};
     bool Lifted{};
+    double LocalGust=-1.,LocalRain=-1.;
     bool Active() const {return Life>0.;}
 };
+
+inline double Reach(Kind type)
+{
+    if (type>=Kind::Drop) return type==Kind::Tuft ? 8. : 5.;
+    return type==Kind::Needle ? 4. : type==Kind::Samara ? 10. : 20.;
+}
 
 inline constexpr double Tau=6.283185307179586;
 inline double Draw(unsigned key,unsigned lane)
@@ -125,6 +133,9 @@ inline void Lift(Flake& f,V horizontal,double speed)
 inline void Move(Flake& f,Breeze air,double dt)
 {
     f.Age+=dt;
+    // Use the last support query at this particle, not the moving lens.
+    if (f.LocalGust>=0.) air.Gust=f.LocalGust;
+    if (f.LocalRain>=0.) air.Rain=f.LocalRain;
     const double push=std::sqrt(air.Wind.Squared());
     if (f.State==Phase::Rest && !f.Lifted && f.Age-f.Landed>.35 &&
         air.Gust>.64 && push>3. && air.Wet<.35 && air.Rain<.1)
@@ -171,7 +182,14 @@ inline void Move(Flake& f,Breeze air,double dt)
 
 inline void Touch(Flake& f,const Surface& s)
 {
+    f.LocalGust=s.Gust;
+    f.LocalRain=s.Rain;
     const double z=s.Height+(s.Water ? .005 : .0025);
+    if (f.State==Phase::Float && !s.Water && f.P.Z>z+.025)
+    {
+        f.State=Phase::Air;
+        f.Up={0.,0.,1.};
+    }
     if (f.State==Phase::Air && f.P.Z>z) return;
     if (f.Type>=Kind::Drop) {f={};return;}
     if (f.State==Phase::Air) f.Landed=f.Age;
@@ -205,8 +223,14 @@ struct Pool
         if (!(pressure>.15)) return;
         for (auto& f:Slots)
         {
-            if (!f.Parent || f.State!=Phase::Rest || f.Lifted) continue;
+            if (!f.Active() || f.Lifted) continue;
             V delta=f.P-point;
+            if (f.Type==Kind::Gnat && delta.Squared()<1.6)
+            {
+                Lift(f,(delta.Unit()*1.7+heading*.45)*pressure,.8+pressure);
+                continue;
+            }
+            if (!f.Parent || f.State!=Phase::Rest) continue;
             if (delta.Squared()>.34*.34) continue;
             delta.Z=0.;
             Lift(f,(delta.Unit()+heading*.65)*pressure,1.+pressure);
@@ -238,7 +262,12 @@ struct Pool
         for (auto& f:Slots) if (f.Active())
         {
             Move(f,air,dt);
-            if (f.Age>=f.Life || (f.P-eye).Squared()>20.*20.) {f={};continue;}
+            // Keep a short approach margin for falling needles above the viewer.
+            const double limit=std::min(20.,Reach(f.Type)+1.);
+            V deltaEye=f.P-eye;
+            if (f.State==Phase::Air && deltaEye.Z>0.) deltaEye.Z*=.65;
+            if (f.Age>=f.Life || deltaEye.Squared()>limit*limit || (f.P-eye).Squared()>400.)
+            {f={};continue;}
             ++result.Queries;
             const auto hit=sample(f.P);
             if (!hit) {f={};continue;}

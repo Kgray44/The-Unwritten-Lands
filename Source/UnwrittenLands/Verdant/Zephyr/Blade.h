@@ -11,11 +11,42 @@ struct Vertex { V Point,Normal,RGB; };
 inline double Visibility(const Flake& f,V eye)
 {
     const double d2=(f.P-eye).Squared();
-    const double farM=f.Type>=Kind::Drop ? (f.Type==Kind::Tuft ? 8. : 5.) :
-                      f.Type==Kind::Needle ? 4. : f.Type==Kind::Samara ? 10. : 20.;
+    const double farM=Reach(f.Type);
     return Coast::Ramp(.04,.18,d2)*(1.-Coast::Ramp(.49*farM*farM,farM*farM,d2))*
            Coast::Ramp(0.,.16,f.Age)*Coast::Ramp(0.,1.1,f.Life-f.Age);
 }
+
+struct DrawList
+{
+    struct Item { unsigned Slot{}; double Scale{},Score{}; };
+    std::array<Item,Pool::Budget> Items{};
+    unsigned Count{};
+
+    DrawList(const Pool& pool,V eye,unsigned budget)
+    {
+        for (unsigned i=0;i<pool.Slots.size();++i)
+        {
+            const auto& f=pool.Slots[i];
+            if (!f.Active()) continue;
+            const double scale=Visibility(f,eye);
+            if (scale<.01) continue;
+            // At reduced settings keep nearby motion before resting litter.
+            // Stable slot order on ties. Full budget never needs a sort.
+            const double score=(f.State==Phase::Rest ? 0. : 1.)+scale/(1.+(f.P-eye).Squared());
+            unsigned j=Count;
+            if (budget<Pool::Budget)
+            {
+                while (j && score>Items[j-1].Score)
+                {
+                    if (j<budget) Items[j]=Items[j-1];
+                    --j;
+                }
+            }
+            if (j<budget) Items[j]={i,scale,score};
+            if (Count<budget) ++Count;
+        }
+    }
+};
 
 inline std::array<Vertex,Stride> Blade(const Flake& f,double scale)
 {

@@ -33,12 +33,12 @@ struct FLocal
         Normals.SetNumUninitialized(Count);
         Colors.SetNumUninitialized(Count);
         int32 N=0;
-        for (const auto& Particle:Drift.Slots)
+        const DrawList Draw(Drift,Eye,unsigned(Budget));
+        Stats.Visible=int32(Draw.Count);
+        for (unsigned Index=0;Index<Draw.Count;++Index)
         {
-            if (!Particle.Active()) continue;
-            const double Scale=Visibility(Particle,Eye);
-            if (Scale<.01) continue;
-            for (const auto& Vertex:Blade(Particle,Scale))
+            const auto& Item=Draw.Items[Index];
+            for (const auto& Vertex:Blade(Drift.Slots[Item.Slot],Item.Scale))
             {
                 Points[N]=Native(Vertex.Point)*100.;
                 Normals[N]=Native(Vertex.Normal);
@@ -47,7 +47,6 @@ struct FLocal
                 Colors[N]=FLinearColor(float(C.X),float(C.Y),float(C.Z),0.f).ToFColor(false);
                 ++N;
             }
-            if (++Stats.Visible==Budget) break;
         }
         if (!N)
         {
@@ -149,7 +148,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         Point.Z=Wet ? Flow.SurfaceZ : Hit.FloorZ;
         const V Current=Wet ? LocalVector(Pose.InverseTransformVectorNoScale(Flow.ParticleVelocity))*.01 : V{};
         if (Wet) Normal=Pose.InverseTransformVectorNoScale(Flow.Normal);
-        return Surface{Pose.InverseTransformPosition(Point).Z*.01,LocalVector(Normal),Current,Wet};
+        return Surface{Pose.InverseTransformPosition(Point).Z*.01,LocalVector(Normal),Current,Wet,Hit.Gust,Hit.Rain};
     };
     const auto Daylight=[&]()
     {

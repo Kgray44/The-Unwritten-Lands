@@ -23,6 +23,13 @@ static void ContactCases()
     assert(leaf.State==Z::Phase::Rest);
     Z::Move(leaf,{{6.,0.,0.},.9,0.,.7},1./60.);
     assert(!leaf.Lifted);
+    auto sheltered=leaf;
+    Z::Touch(sheltered,{1.,{0.,0.,1.},{},false,.12,.0});
+    Z::Move(sheltered,{{6.,0.,0.},.9},1./60.);
+    assert(!sheltered.Lifted);
+    Z::Touch(sheltered,{1.,{0.,0.,1.},{},false,.9,.0});
+    Z::Move(sheltered,{{6.,0.,0.},.12},1./60.);
+    assert(sheltered.Lifted);
     Z::Pool boot;
     boot.Slots[0]=leaf;
     boot.Brush({}, {1.,0.,0.},1.);
@@ -39,6 +46,11 @@ static void ContactCases()
         Z::Touch(leaf,river);
     }
     assert(leaf.State==Z::Phase::Float && (leaf.P-start-Z::V{-.65,.23,0.}).Squared()<1.e-20);
+    auto retreat=leaf;
+    Z::Touch(retreat,bed);
+    assert(retreat.State==Z::Phase::Air && retreat.P.Z==leaf.P.Z);
+    Z::Move(retreat,{},1./60.);
+    assert(retreat.P.Z<leaf.P.Z && retreat.P.Z>bed.Height);
     Z::Touch(leaf,{1.26});
     assert(leaf.State==Z::Phase::Rest && leaf.Velocity.Squared()==0.);
 }
@@ -60,6 +72,26 @@ static void Conditions()
     site.Bedrock=.7;
     assert(Z::Activity(site,gale,true,false,.22)==Kind::Grit);
     assert(!Z::Activity(site,{{8.,1.,0.},.77,.65,.2},true,false,.22));
+    Z::Pool pool;
+    auto leaf=Z::Shed({1,202,0.,0.,0.,1.,0.},42);
+    leaf.Age=1.;
+    leaf.P={.7,0.,0.};
+    leaf.State=Z::Phase::Rest;
+    assert(pool.Admit(leaf));
+    leaf.State=Z::Phase::Air;
+    leaf.P={4.,0.,0.};
+    assert(pool.Admit(leaf));
+    leaf.P={1.,0.,0.};
+    assert(pool.Admit(leaf) && pool.Admit(leaf));
+    const Z::DrawList reduced(pool,{},2);
+    assert(reduced.Count==2 && reduced.Items[0].Slot==2 && reduced.Items[1].Slot==3);
+    assert(!Z::DrawList(pool,{},0).Count);
+    assert(Z::DrawList(pool,{},24).Count==4);
+    leaf.Type=Kind::Gnat;
+    leaf.Parent=0;
+    assert(pool.Admit(leaf));
+    pool.Brush({.9,0.,0.},{1.,0.,0.},1.);
+    assert(pool.Slots[4].Velocity.Z>0.);
     Z::Flake bead=Z::Shed({42,102,0.,0.,0.,1.,0.},18);
     Z::Drip(bead);
     const auto start=bead.P;
@@ -95,7 +127,7 @@ int main()
     assert(stand.Freeze(world) && stand.Count()==8922);
     const auto digest=stand.Snapshot();
     unsigned shapes[4]{},frames=0,peak=0,peakReads=0,sheds=0,shown=0;
-    unsigned activity[10]{};
+    unsigned activity[10]{},contacts=0,maxContacts=0,airborneFrames=0;
     for (std::size_t k=0;k<stand.Count();++k)
     {
         const auto s=*stand.Parent(k);
@@ -129,6 +161,16 @@ int main()
             auto frame=pool.Advance(stand,eye,air,1./60.,floor);
             assert(extras.Queries<=1 && extras.Reads<=216 && extras.Emitted<=1);
             ++frames;
+            contacts+=frame.Queries+extras.Queries;
+            maxContacts=std::max(maxContacts,frame.Queries+extras.Queries);
+            const Z::DrawList selection(pool,eye,Z::Pool::Budget);
+            bool airborne=false;
+            for (unsigned j=0;j<selection.Count;++j)
+            {
+                const auto& f=pool.Slots[selection.Items[j].Slot];
+                if (f.Parent && f.Type!=Z::Kind::Drop && f.State==Z::Phase::Air) airborne=true;
+            }
+            airborneFrames+=unsigned(airborne);
             peak=std::max(peak,frame.Alive);
             peakReads=std::max(peakReads,frame.Reads+extras.Reads);
             sheds+=frame.Emitted+extras.Emitted;
@@ -144,7 +186,15 @@ int main()
         }
         assert(!pool.Advance(stand,eye,{},.01,[](Z::V){return std::optional<Z::Surface>{};}).Alive);
     }
-    assert(activity[4]);
+    Z::Pool distant;
+    distant.Delay=1.;
+    auto needle=Z::Shed({1,101,0.,0.,0.,1.,0.},1);
+    needle.P={6.,0.,1.};
+    assert(distant.Admit(needle));
+    const auto hidden=distant.Advance(stand,{}, {},.01,[](Z::V){return std::optional<Z::Surface>{};});
+    assert(!hidden.Queries && !hidden.Alive);
+    assert(activity[4] && airborneFrames && maxContacts<=25);
+    std::printf("contacts=%u peakContacts=%u framesWithAirborneCrownMaterial=%u\n",contacts,maxContacts,airborneFrames);
     std::printf("particle frames drops=%u tufts=%u pollen=%u dust=%u grit=%u gnats=%u\n",
                 activity[4],activity[5],activity[6],activity[7],activity[8],activity[9]);
     for (auto n:shapes) assert(n>0);
