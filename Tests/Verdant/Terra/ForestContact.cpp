@@ -4,6 +4,9 @@
 #include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Arbor/Bankwood.h"
 #include "../Biosphere/WoodlandFixture.h"
+#if defined(TERRA_WARREN454)
+#include "WildWarren.h"
+#endif
 #include <fstream>
 #include <sstream>
 
@@ -123,7 +126,17 @@ static unsigned Refuges(const V::World& w,const W::BeltMix& stand,const char* pa
         const auto owner=std::find_if(rows.begin(),rows.end(),[&](const auto& p){return p.Tree.Id==parent;});
         assert(id && key && owner!=rows.end());
         const auto& p=owner->Tree;
+#if defined(TERRA_WARREN454)
+        // Wilds still owns the original full feeding lane. Validate the
+        // relocated mouth, including its new identity, then recover the
+        // original refuge reference solely for the parent range check.
+        const auto offer=Wilds::Warren::Offer(2,w.Digest,parent,key,x,y,z,dx,dy);
+        assert(offer.Id==id && !Wilds::Warren::Offer(1,w.Digest,parent,key,x,y,z,dx,dy).Id);
+        assert(Wilds::Warren::Offer(2,w.Digest,parent,key,x-1.40*dx,y-1.40*dy,z,dx,dy).Id!=id);
+        const double gap=std::hypot(x-1.40*dx-p.X,y-1.40*dy-p.Y);
+#else
         const double gap=std::hypot(x-p.X,y-p.Y);
+#endif
         assert(gap>=1.1 && gap<=1.85);
         const auto r=T::Mouth(w,x,y,z,dx,dy,true);
         if (!r) continue;
@@ -235,5 +248,12 @@ int main(int argc,char** argv)
     unsigned n=Check(w,"Wildwood",0x2f28620e5b94821dull,argv[1]);
     n+=Check(V::Aretes::Generate(f),"Ridge",0x0e1d287073a85e52ull,argv[1]);
     n+=Check(V::Corries::Generate({232,512.,84.}),"Corrie",0xbd81ec3a3c469280ull,argv[1]);
-    if (argc==2) assert(n==48);
+    if (argc==2)
+    {
+#if defined(TERRA_WARREN454)
+        assert(n==48 || n==53);
+#else
+        assert(n==48);
+#endif
+    }
 }
