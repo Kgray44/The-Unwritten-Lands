@@ -276,7 +276,7 @@ void AHorizonController::PlayerTick(float Delta)
     {
         const bool LocalCamera=Camera.IsValid() && IsLocalController();
         const auto* Kit=LocalCamera && FieldTrial() ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
-        const bool Inspect=LocalCamera && (!Kit || !Kit->ConsumesInspect()) && IsInputKeyDown(EKeys::RightMouseButton);
+        const bool Inspect=LocalCamera && !GrappleInHand() && (!Kit || !Kit->ConsumesInspect()) && IsInputKeyDown(EKeys::RightMouseButton);
         if (LocalCamera && UFreeGazeLocal::TrialEnabled() && Boom.IsValid())
         {
             if (auto* Gaze=UFreeGazeCamera::Find(this))

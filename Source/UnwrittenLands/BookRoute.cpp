@@ -24,6 +24,7 @@
 #include "Hydrology/WaterQuery.h"
 #include "GameFramework/Character.h"
 #include "Verdant/Ecoregions/FieldWalk.h"
+#include "Equipment/GrappleWalk.h"
 #endif
 
 namespace
@@ -39,6 +40,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    if (Command.StartsWith(TEXT("Hook"))) return GrappleWalk::Run(PC,Island,Command);
     if (Command.StartsWith(TEXT("V15")))
         return Verdant::Ecoregions::FieldWalk::Begin(PC,Island,Command);
     if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear") ||

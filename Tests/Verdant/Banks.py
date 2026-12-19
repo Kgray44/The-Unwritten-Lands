@@ -24,7 +24,8 @@ def route(choice):
 def verify(data, planted):
     assert "LogExit: Exiting" in data and "-WoodlandSample" in data
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:", data)
-    assert ("-WoodlandRiparianControl " if planted else "-WoodlandRiparian ") not in data
+    assert ("-WoodlandRiparianControl " in data) == (not planted)
+    assert planted or "-WoodlandRiparian " not in data
     sites = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)", data)
     assert tuple(row[0] for row in sites) == VIEWS
     digest = sites[0][1]

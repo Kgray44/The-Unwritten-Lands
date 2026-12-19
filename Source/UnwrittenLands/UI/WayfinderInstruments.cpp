@@ -75,7 +75,7 @@ void AWayfinderHUD::DrawInstruments()
         (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
     const auto& Style = Session->Preferences->Options;
     const float W = Canvas->ClipX, H = Canvas->ClipY;
-    if (Style.Grid && Session->PC->IsInputKeyDown(EKeys::RightMouseButton))
+    if (Style.Grid && !Session->PC->GrappleInHand() && Session->PC->IsInputKeyDown(EKeys::RightMouseButton))
     {
         for (int32 I : {1,2})
         {

@@ -22,6 +22,7 @@ FFieldAccess FFieldAccess::Read(AHorizonController& PC)
     // Quick O is independent of the equipment component. Include the release
     // sample so opening a wheel cannot turn a held shutter into confirmation.
     Out.Local=true;
+    Out.InspectReserved=PC.GrappleInHand();
     Out.CaptureFrame=HUD->CaptureFrame==GFrameCounter || FScreenshotRequest::IsScreenshotRequested() ||
         GIsHighResScreenshot || GIsDumpingMovie;
     Out.HideHUD=HUD->CleanView || Out.CaptureFrame;
@@ -39,7 +40,7 @@ FFieldAccess FFieldAccess::Read(AHorizonController& PC)
         return Out;
     }
     Out.Phase=Kit->Action.State;
-    Out.InspectReserved=Kit->ConsumesInspect();
+    Out.InspectReserved|=Kit->ConsumesInspect();
     Out.Finder=Kit->Looking();
     Out.Reviewing=Kit->ReviewWanted;
     Out.PreviewReady=Kit->HasFieldPreview();

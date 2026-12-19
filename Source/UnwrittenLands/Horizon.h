@@ -531,6 +531,8 @@ private:
 #endif
     TSharedPtr<struct FWoodlandBank> BankDraft;
     friend struct FWoodlandBank;
+    friend struct FGrappleGround;
+    friend class AHorizonController;
     FGuid ValleyOwnerId;
 
     UPROPERTY(Transient)
@@ -739,6 +741,10 @@ public:
     virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
+    static bool GrappleTrial();
+    bool GrappleInHand() const { return Grapple.IsValid(); }
+    virtual void UpdateCameraManager(float DeltaSeconds) override;
+    virtual void FlushPressedKeys() override;
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
     void PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
                    double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
@@ -850,6 +856,9 @@ private:
     bool WoodlandRestoring=false;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
+    TSharedPtr<struct FGrappleHost> Grapple;
+    uint64 HandGeneration=0;
+    bool HandDrawHeld=false;
     TWeakObjectPtr<ACharacter> Current;
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;

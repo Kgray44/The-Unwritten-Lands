@@ -449,7 +449,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     // A registered action arrives as its logical key after Core remapping.
     // Never perform a second physical-key test on that routed event.
     auto Routed=[&](FKey Logical,FKey TrialKey){return CoreBindings ? Press(Logical) : Fresh(TrialKey);};
-    if (Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up))
+    if ((Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up)) && !PC.GrappleInHand())
     {
         if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
         else if (PC.LocalWalkState().bReady && !HandsOccupied())

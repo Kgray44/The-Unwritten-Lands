@@ -31,6 +31,7 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
 
 void AHorizonController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    Grapple.Reset();
     RestoreQuality();
     ReleaseEnvironmentAudio();
     Super::EndPlay(Reason);

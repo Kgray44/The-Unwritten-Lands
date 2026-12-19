@@ -1,0 +1,203 @@
+#include "../Horizon.h"
+#include "GrappleGround.h"
+#include "FieldAccess.h"
+#include "../Engineering/WindwardWorkshop.h"
+#include "../Character/ExplorerExpression.h"
+#include "../Camera/FreeGazeCamera.h"
+#include "../UI/WayfinderHUD.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/GameViewportClient.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Misc/App.h"
+#include "SceneView.h"
+#include "UnrealClient.h"
+
+
+bool AHorizonController::GrappleTrial()
+{
+#if UE_BUILD_DEVELOPMENT
+    static const bool Selected=FieldTrial() && FParse::Param(FCommandLine::Get(),TEXT("TetherTrial"));
+    return Selected;
+#else
+    return false;
+#endif
+}
+
+#if UE_BUILD_DEVELOPMENT
+struct FGrappleHost
+{
+    Tether::FGrapple Tool;
+    TWeakObjectPtr<ACharacter> Walker;
+    TWeakObjectPtr<AIsland> Land;
+    TWeakObjectPtr<UGenesisTerrain> Surface;
+    FGuid World;
+    uint64 Revision=0, Generation=0, LastCue=0;
+    bool Neutral=false, FireDown=false;
+    FVector Last=FVector::ZeroVector;
+    ~FGrappleHost() { Tool.Clear(); }
+
+    static uint64 Key(const AIsland& A) { return (uint64(A.Digest)<<32)|uint32(A.AuthoredRevision); }
+    bool Current(ACharacter& Player) const
+    {
+        auto* A=Land.Get();
+        return A && A->Ready && A->WorldId==World && Key(*A)==Revision &&
+            Walker.Get()==&Player && A->GetWorld()==Player.GetWorld() && Surface.IsValid() &&
+            Surface->IsRegistered() && Surface->GetOwner()==A &&
+            FVector::DistSquared(Last,Player.GetActorLocation())<=400.*400.;
+    }
+
+    static bool Focus(AHorizonController& PC)
+    {
+        const auto* HUD=Cast<AWayfinderHUD>(PC.GetHUD());
+        auto* Client=PC.GetWorld()->GetGameViewport();
+        auto* Shop=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        return HUD && !HUD->IsFieldMenuOpen() && !HUD->IsGestureWheelOpen() &&
+            !HUD->ConstructionActive() && (!Shop || !Shop->Active(PC)) &&
+            PC.GetViewTarget()==PC.GetCharacter() && !PC.IsPaused() && !PC.bShowMouseCursor &&
+            !PC.IsMoveInputIgnored() && !PC.IsLookInputIgnored() &&
+            (FApp::IsUnattended() || (Client && Client->Viewport && Client->Viewport->IsForegroundWindow()));
+    }
+
+    bool Frame(AHorizonController& PC,Tether::FFrame& F,bool Focused)
+    {
+        const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+        F.Pawn=Walker.Get();
+        F.Eye=View.Location;
+        F.Forward=View.Rotation.Vector();
+        F.WorldHi=(uint64(World.A)<<32)|World.B;
+        F.WorldLo=(uint64(World.C)<<32)|World.D;
+        F.WorldRevision=Revision;
+        F.Player=uint64(PC.GetUniqueID())+1;
+        F.Generation=Generation;
+        F.FirstPerson=PC.FirstPersonWalk();
+        F.Focused=Focused;
+        return !F.Eye.ContainsNaN() && !F.Forward.ContainsNaN() && F.Forward.IsNormalized() &&
+            FVector::DistSquared(F.Eye,F.Pawn->GetActorLocation())<1200.*1200. && Tether::FGrapple::Fit(F);
+    }
+
+    void CancelInput()
+    {
+        Tool.Trigger(false);
+        Tool.Raise(false);
+        Neutral=false;
+        FireDown=false;
+    }
+};
+#endif
+
+void AHorizonController::FlushPressedKeys()
+{
+#if UE_BUILD_DEVELOPMENT
+    HandDrawHeld=true;
+    if (Grapple) Grapple->CancelInput();
+#endif
+    Super::FlushPressedKeys();
+}
+
+void AHorizonController::UpdateCameraManager(float Dt)
+{
+    Super::UpdateCameraManager(Dt);
+#if UE_BUILD_DEVELOPMENT
+    if (!GrappleTrial() || !IsLocalController()) return;
+    const bool Draw=!HandDrawHeld && (WasInputKeyJustPressed(EKeys::Six) || WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick));
+    HandDrawHeld=IsInputKeyDown(EKeys::Six) || IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
+    if (!Grapple && !Draw) return;
+    auto* Player=GetCharacter();
+    auto* Move=IsValid(Player) ? Player->GetCharacterMovement() : nullptr;
+    auto* Expression=IsValid(Player) ? Player->FindComponentByClass<UExplorerExpression>() : nullptr;
+    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !Move || !IsValid(PlayerCameraManager) ||
+        Player->GetController()!=this || CoveDestination || ReturningForest || !Player->InputEnabled() ||
+        Move->IsSwimming() || Move->MovementMode==MOVE_None || !Expression ||
+        Expression->Expression.Gesture!=EExplorerGesture::Idle || (Grapple && !Grapple->Current(*Player)))
+    {
+        Grapple.Reset();
+        return;
+    }
+    const bool Focus=FGrappleHost::Focus(*this);
+    if (!Focus && Grapple) Grapple->CancelInput();
+    const auto Pressed=[&](FKey K){return IsInputKeyDown(K) || WasInputKeyJustPressed(K) || WasInputKeyJustReleased(K);};
+    const bool Recall=WasInputKeyJustPressed(EKeys::Seven) || WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
+    if (Grapple && Recall && Focus)
+    {
+        Grapple->CancelInput();
+        Grapple->Tool.Release();
+    }
+    if (Grapple && Draw && Focus && !Recall)
+    {
+        if (Grapple->Tool.Stow())
+        {
+            UE_LOG(LogTemp,Display,TEXT("TETHER_STOW generation=%llu"),HandGeneration);
+            Grapple.Reset();
+        }
+        else Notify(FString::Printf(TEXT("Release the hook with %s before stowing."),*KeyLabel(EKeys::Seven)));
+        return;
+    }
+    if (!Focus && !Grapple) return;
+    const bool Aim=IsInputKeyDown(EKeys::RightMouseButton) || IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+    const bool Fire=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
+    const bool Shot=WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger);
+    const bool Trying=!Grapple || Shot;
+    if (Trying && Focus)
+    {
+        auto* Camera=UFreeGazeCamera::Find(this);
+        FSceneViewProjectionData Projection;
+        FGazeIntent Intent;
+        if (!Camera || !Camera->ReadIntent(Intent,Projection) || Intent.bCut || Intent.bEquipment ||
+            Pressed(EKeys::LeftAlt) || Pressed(EKeys::O))
+        {
+            if (!Grapple) return;
+            Grapple->CancelInput();
+        }
+    }
+    if (!Grapple)
+    {
+        const auto Lens=FFieldAccess::Read(*this);
+        if (Recall || !Move->IsMovingOnGround() || Lens.BlocksNewInteraction() || !Lens.InputAllowed || Lens.Saving) return;
+        TActorIterator<AIsland> It(GetWorld());
+        if (!It || !It->Ready || !It->WorldId.IsValid() || !It->IsWildwood() || !It->ReadyValley() ||
+            It->IsShowcase() || It->AuthoredRevision!=1 || It->Recipe.ForestVersion!=2) return;
+        auto Pending=MakeShared<FGrappleHost>();
+        Pending->Land=*It;
+        Pending->Surface=It->Surface.Get();
+        Pending->Walker=Player;
+        Pending->Last=Player->GetActorLocation();
+        Pending->World=It->WorldId;
+        Pending->Revision=FGrappleHost::Key(**It);
+        Pending->Generation=++HandGeneration;
+        Tether::FFrame Start;
+        if (!Pending->Current(*Player) || !Pending->Frame(*this,Start,true)) return;
+        auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
+        if (!Finish || !Pending->Tool.Equip(Start,&FGrappleGround::Resolve,Finish)) return;
+        Grapple=MoveTemp(Pending);
+        Notify(FString::Printf(TEXT("Grapple   %s aim   %s fire   %s release"),*KeyLabel(EKeys::RightMouseButton),
+            *KeyLabel(EKeys::LeftMouseButton),*KeyLabel(EKeys::Seven)));
+        UE_LOG(LogTemp,Display,TEXT("TETHER_DRAW generation=%llu digest=%08x first=%d"),HandGeneration,It->Digest,int(Start.FirstPerson));
+        return;
+    }
+    auto& H=*Grapple;
+    H.Last=Player->GetActorLocation();
+    if (!Focus || Recall || Pressed(EKeys::O) || Pressed(EKeys::LeftAlt)) H.CancelInput();
+    if (!Focus && GetViewTarget()!=Player) { Grapple.Reset(); return; }
+    if (Focus && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)) H.Neutral=true;
+    Tether::FFrame F;
+    if (!H.Frame(*this,F,Focus && H.Neutral)) { Grapple.Reset(); return; }
+    if (F.Focused)
+    {
+        H.Tool.Raise(Aim);
+        if (Shot && !H.FireDown && Aim) H.Tool.Trigger(true);
+        if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
+        H.FireDown=Fire;
+    }
+    H.Tool.Tick(F,Dt);
+    if (H.LastCue!=H.Tool.CueSerial())
+    {
+        H.LastCue=H.Tool.CueSerial();
+        UE_LOG(LogTemp,Display,TEXT("TETHER_CUE generation=%llu seq=%llu cue=%d stage=%d paid=%.4f slack=%.4f head=%s first=%d"),
+            HandGeneration,H.LastCue,int(H.Tool.LastCue()),int(H.Tool.Stage()),H.Tool.PaidMetres(),H.Tool.SlackMetres(),
+            *H.Tool.HeadLocation().ToString(),int(F.FirstPerson));
+    }
+    if (!H.Tool.Equipped()) Grapple.Reset();
+#endif
+}

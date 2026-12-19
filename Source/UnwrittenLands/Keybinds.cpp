@@ -100,6 +100,11 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
             Rows.Add({EKeys::Home,TEXT("Reset lens"),TEXT("Field camera")});
             Rows.Add({EKeys::End,TEXT("White balance"),TEXT("Field camera")});
             Rows.Add({EKeys::M,TEXT("Shutter sound"),TEXT("Field camera")});
+            if (GrappleTrial())
+            {
+                Rows.Add({EKeys::Six,TEXT("Draw or stow"),TEXT("Grapple")});
+                Rows.Add({EKeys::Seven,TEXT("Release line"),TEXT("Grapple")});
+            }
         }
         return Rows;
     }();
@@ -143,23 +148,26 @@ FString AHorizonController::BindingFile() const
 #endif
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
+    if (GrappleTrial()) return FPaths::ProjectSavedDir()/Folder/FString::Printf(
+        TEXT("Keys-%d-FieldCamera2-Grapple.ini"),Local->GetLocalPlayerIndex());
     return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions.ini"),
         Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 namespace
 {
-enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2 };
+enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
     const auto& Rows=AHorizonController::Bindings();
     const auto Known=[&](FKey Key)
     {
-        if (Source!=EKeySource::Current && Key==EKeys::E) return false;
+        if (Source!=EKeySource::Current && (Key==EKeys::Six || Key==EKeys::Seven)) return false;
+        if (Source!=EKeySource::Current && Source!=EKeySource::BeforeGrapple && Key==EKeys::E) return false;
         if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
         if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
-        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
+        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::BeforeGrapple || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
         return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
     };
     TMap<FKey,FKey> Candidate;
@@ -195,6 +203,12 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    if (GrappleTrial() && !IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-Grapple.ini"));
+        Path+=TEXT("-Actions.ini");
+        Source=EKeySource::BeforeGrapple;
+    }
     // Read the previous generation only. Never write a new action to an older profile.
     if (!IFileManager::Get().FileExists(*Path))
     {
@@ -399,6 +413,14 @@ bool FGenesisViewBindings::RunTest(const FString&)
     TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
     TestEqual(TEXT("Equip only with joint camera"),Unique.Contains(EKeys::C),AHorizonController::FieldTrial());
     TestEqual(TEXT("Shutter only with joint camera"),Unique.Contains(EKeys::LeftMouseButton),AHorizonController::FieldTrial());
+    if (AHorizonController::GrappleTrial())
+    {
+        TMap<FKey,FKey> Carried;
+        TestTrue(TEXT("Keep old actions on occupied grapple defaults"),
+            ReadBindings({TEXT("W=Six"),TEXT("E=Seven")},EKeySource::BeforeGrapple,Carried) &&
+            Carried.FindRef(EKeys::Six)==EKeys::W && Carried.FindRef(EKeys::W)==EKeys::Six &&
+            Carried.FindRef(EKeys::Seven)==EKeys::E && Carried.FindRef(EKeys::E)==EKeys::Seven);
+    }
     if (AHorizonController::FieldTrial())
     {
         TMap<FKey,FKey> Keys;
