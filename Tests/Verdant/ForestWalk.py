@@ -1,0 +1,111 @@
+"""Build a local split view from the original Unreal screenshots and matching CSV walk."""
+from pathlib import Path
+import json
+import re
+import sys
+from html import escape
+from CoveDetail import capture, summary, TIMES, GAUGES
+
+
+def walk(log):
+    text=log.read_text(errors="replace")
+    assert "LogExit: Exiting." in text and "Fatal error" not in text
+    assert "REGION_REJECT" not in text and ": Error:" not in text and "Ensure condition" not in text
+    start=text.index('CsvExecCommand : Shot" [Frame 820]')
+    end=text.index('CsvExecCommand : Input.-key W" [Frame 1098]',start)
+    segment=text[start:end]
+    floor=re.findall(r"FindFloor: BP_ThirdPersonCharacter.*?location ([^\r\n]+)",segment)
+    assert len(floor)>=265
+    eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
+    key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
+    assert "WILDWOOD_FLOOR roots=" in text[:start]
+    save=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved"
+    frameset=sorted((save/"Screenshots/WindowsEditor").glob("ScreenShot*.png"))
+    shots=[int(i) for i in re.findall(r'CsvExecCommand : Shot" \[Frame (\d+)\]',text)]
+    offset=0 if "-WildwoodStudy" in text else 3
+    assert len(frameset)==len(shots)+offset
+    views={}
+    for photo,frame in zip(frameset[offset:],shots):
+        with photo.open("rb") as stream:
+            assert stream.read(24)[16:24]==bytes.fromhex("00000500000002d0")
+        if 820<=frame<1098 or (eyes and frame>1120):
+            views[frame]=photo.as_uri()
+    rows=[]
+    for csv in (save/"Profiling/CSV").glob("*.csv"):
+        with csv.open(encoding="utf-8-sig") as stream:
+            header,frames,meta=capture(stream)
+        events=[i for i,r in enumerate(frames,1) if "CsvExecCommand : Shot" in r[0]]
+        if events!=shots:
+            continue
+        assert not rows
+        rows=[frames[i-1] for i in range(831,1098) if all(abs(i-j)>4 for j in shots)]
+        assert len(rows)==168
+        counters={}
+        for k in TIMES+GAUGES+("TextureStreaming/WantedMips","CPUUsage_Idle"):
+            if k in header:
+                values=[float(r[header.index(k)]) for r in rows]
+                counters[k]=round(summary(values)["p95"],3)
+                if k=="FrameTime":
+                    counters["above16"]=sum(v>1000/60 for v in values)
+                    counters["above33"]=sum(v>1000/30 for v in values)
+    assert rows
+    print(log.stem,len(floor),key,counters)
+    return dict(views=views,eyes=eyes,poses=floor,digest=key,stats=counters,name=log.stem)
+
+
+def compare(out,before,after):
+    a,b=map(walk,(before,after))
+    same=a["digest"]==b["digest"]
+    if same:
+        assert a["poses"]==b["poses"]
+    held=a["eyes"] and a["eyes"]==b["eyes"]
+    labels=("Across the slope","Underfoot","Grove","Meadow edge","Exposed rock","Summit",
+            "Shore","Pool","Bank","Estuary","Divide","Back on foot")
+    frames=[]
+    for k,u in a["views"].items():
+        if k not in b["views"] or (k>=1120 and not held):
+            continue
+        name=f"Approach  ·  {k}" if k<1120 else labels[(k-1120)//88]+("  ·  II" if (k-1120)%88>70 else "")
+        frames.append([name,u,b["views"][k]])
+    assert len(frames)>=12
+    data=json.dumps(frames).replace("<",r"\u003c")
+    desc=("Matching ground contacts through the approach" if same else
+          "Same walking inputs · different terrain and footing")
+    if held:
+        desc+=" · nine remote camera sites and three player holds"
+    stats="".join(f"<span>{label} <b>{x['stats']['FrameTime']:.2f} ms</b> · GPU {x['stats']['GPUTime']:.2f} ms</span>"
+        for label,x in (("Before",a),("After",b)))
+    page="""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Wildwood · Field comparison</title><style>
+*{box-sizing:border-box}body{background:#101a19;color:#f2f2e6;max-width:1420px;margin:auto;padding:2.4vw;font:16px/1.5 system-ui}
+header,nav,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}h1{font:normal 38px Georgia;margin:0}p{color:#b5cac2;margin:4px 0 16px}
+button,select{font:inherit;background:#253935;border:1px solid #719687;color:inherit;padding:7px 14px;border-radius:6px;cursor:pointer}
+figure{margin:14px auto;position:relative;aspect-ratio:16/9;overflow:hidden;background:#172422}img{width:100%;position:absolute;inset:0}
+#old{clip-path:inset(0 50% 0 0)}#cut{position:absolute;left:50%;height:100%;border-left:2px solid #f6d697;pointer-events:none}
+input{width:100%;margin:0;accent-color:#f6d697;cursor:ew-resize;min-height:25px}a{color:#ffdf9b}small{color:#b5cac2}footer{margin-top:18px}
+</style><header><h1>Wildwood</h1><nav><button id=prev>←</button><select aria-label="View" id=scene></select><button id=next>→</button></nav></header>
+<p>DESC</p><nav><a id=left>LEFT</a><a id=right>RIGHT</a></nav>
+<figure id=pair><img id=newer alt="After"><img id=old alt="Before"><div id=cut></div></figure>
+<input id=slider type=range min=0 max=100 value=50 aria-label="Reveal before image">
+<nav><button id=before>Before</button><small>Drag the divider or use the slider. Open either original above.</small><button id=after>After</button></nav>
+<footer>STATS</footer><small>Frame and GPU p95 · 168 moving frames outside screenshot windows · standalone editor · 1280 × 720</small>
+<script>
+const pictures=DATA;
+pictures.forEach(([name],i)=>scene.add(new Option(name,i)));
+function show(i){scene.selectedIndex=(i+pictures.length)%pictures.length;let v=pictures[scene.selectedIndex];
+old.src=left.href=v[1];newer.src=right.href=v[2]}
+function split(p){p=Math.min(100,Math.max(0,p));slider.value=p;cut.style.left=p+'%';old.style.clipPath='inset(0 '+(100-p)+'% 0 0)'}
+slider.oninput=()=>split(+slider.value);before.onclick=()=>split(100);after.onclick=()=>split(0);
+prev.onclick=()=>show(scene.selectedIndex-1);next.onclick=()=>show(scene.selectedIndex+1);scene.onchange=()=>show(scene.selectedIndex);
+function drag(e){const r=pair.getBoundingClientRect();split(100*(e.clientX-r.left)/r.width)}
+pair.onpointerdown=e=>{e.preventDefault();pair.setPointerCapture(e.pointerId);drag(e)};
+pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
+</script></html>"""
+    out.write_text(page.replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
+                   .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
+
+
+if __name__=="__main__":
+    if len(sys.argv)==2: walk(Path(sys.argv[1]))
+    elif len(sys.argv)==4: compare(*map(Path,sys.argv[1:]))
+    else: raise SystemExit("Use WALK.log or OUTPUT.html BEFORE.log AFTER.log")
