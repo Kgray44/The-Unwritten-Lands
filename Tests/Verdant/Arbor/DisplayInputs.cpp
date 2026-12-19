@@ -5,15 +5,45 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <iomanip>
+#include <iostream>
 
 namespace Display=Verdant::Arbor::Pilot;
 
-int main()
+int main(int argc,char** argv)
 {
-    auto world=V::Generate({1166,512.,84.});
+    const bool cove=argc==2 && std::string_view(argv[1])=="13780f7c";
+    auto world=cove ? V::GenerateCove({1166,512.,84.}) : V::Generate({1166,512.,84.});
     Trial trial(world);
+    if (argc==2)
+    {
+        auto receipt=trial.Input(0,0);
+        receipt.TerrainRevision=cove ? R::EastCove : V::Revision;
+        if (world.Digest!=(cove ? 0x13780f7cu : 0xed5ba057u) ||
+            (!cove && std::string_view(argv[1])!="ed5ba057") ||
+            !Display::OriginMatches(receipt,world)) return 1;
+        std::cout<<std::setprecision(17);
+        double x,y;
+        while (std::cin>>x>>y)
+        {
+            const double z=trial.Ground(x,y);
+            if (!std::isfinite(z)) return 2;
+            std::cout<<z<<'\n';
+        }
+        return std::cin.eof() ? 0 : 3;
+    }
     const auto ticket=trial.Input(0,0);
     assert(Display::OriginMatches(ticket,world));
+    auto grant=ticket;
+    grant.Epoch=grant.Serial=1;
+    assert(Display::CurrentGrant(grant,world,ticket.World,ticket.Edits));
+    assert(!Display::CurrentGrant(grant,world,ticket.World,ticket.Edits+1));
+    assert(!Display::CurrentGrant(grant,world,{1,4,2,10},ticket.Edits));
+    ++grant.Serial;
+    assert(!Display::CurrentGrant(grant,world,ticket.World,ticket.Edits));
+    --grant.Serial;
+    ++grant.Epoch;
+    assert(!Display::CurrentGrant(grant,world,ticket.World,ticket.Edits));
     world.Producer=R::EastCove;
     assert(!Display::OriginMatches(ticket,world));
     world.Producer=V::Revision;

@@ -36,9 +36,8 @@ static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& I
         Key.RecipeVersion!=8 || !Key.World.IsValid() || Region(Island)!=Key) return false;
     const auto* Source=Island.ReadyValley();
     const auto& Id=Key.World;
-    return Source && Regional::ProducerOf(*Source)==Input.TerrainRevision &&
-        Source->Digest==Key.TerrainDigest && OriginMatches(Input,*Source) &&
-        Input.World==std::array<std::uint32_t,4>{Id.A,Id.B,Id.C,Id.D} &&
+    return Source && Source->Digest==Key.TerrainDigest &&
+        CurrentGrant(Input,*Source,{Id.A,Id.B,Id.C,Id.D},uint64(Key.AuthoredRevision)) &&
         Input.Tile.Field.Seed==uint32(Key.Seed) && Input.Tile.Field.Radius==Key.RadiusM &&
         Input.Tile.Field.Relief==Key.ReliefM;
 }
@@ -57,27 +56,27 @@ static EReadiness CheckArt(FFamily& F,UWorld& W)
     for (int32 L=0;L<4;++L)
         if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Expected->Triangles[L]))
             return EReadiness::Failed;
-#if WITH_EDITOR
     auto* Resource=Mat->GetMaterialResource(W.Scene->GetShaderPlatform());
-    if (!Resource || !Resource->GetCompileErrors().IsEmpty()) return EReadiness::Failed;
+    if (!Resource) return EReadiness::Pending;
+#if WITH_EDITOR
+    if (!Resource->GetCompileErrors().IsEmpty()) return EReadiness::Failed;
     if (!Resource->IsGameThreadShaderMapComplete() && !F.RequestedShaders)
     {
         F.RequestedShaders=true;
         Resource->SubmitCompileJobs_GameThread(EShaderCompileJobPriority::Normal);
     }
     if (Mat->IsCompiling()) return EReadiness::Pending;
-    const auto* Map=Resource->GetGameThreadShaderMap();
-    if (!Map || !Map->IsValidForRendering()) return EReadiness::Pending;
-#else
-    (void)W;
-    if (!Mat->IsComplete()) return EReadiness::Pending;
 #endif
+    const auto* Map=Resource->GetGameThreadShaderMap();
+    if (!Resource->IsGameThreadShaderMapComplete() || !Map || !Map->IsValidForRendering())
+        return EReadiness::Pending;
     return EReadiness::Ready;
 }
 
 struct FDisplay
 {
     TWeakObjectPtr<AIsland> Land;
+    FTransform Origin=FTransform::Identity;
     FRegion Key;
     Regional::Ticket Input{};
     TSharedPtr<FStreamableHandle> Load;
@@ -89,6 +88,7 @@ struct FDisplay
     bool Copy(AIsland& Island,const Regional::PilotBatch& Batch,const TMap<uint64,FTransform>& Proxies)
     {
         Land=&Island;
+        Origin=Island.GetActorTransform();
         Key=Region(Island);
         Input=Batch.Input;
         if (!Current(Island,Key,Input) || !ValidRows(Batch.Trees(),Batch.Groups(),Batch.Physical)) return false;
@@ -178,7 +178,8 @@ struct FDisplay
     bool Advance(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
     {
         auto* Island=Land.Get();
-        if (Released || !Island || !Current(*Island,Key,Input) || !Load || Load->WasCanceled() ||
+        if (Released || !Island || !Current(*Island,Key,Input) || !Island->GetActorTransform().Equals(Origin) ||
+            !Load || Load->WasCanceled() ||
             !FMath::IsFinite(Wind.R) || !FMath::IsFinite(Wind.G) || !FMath::IsFinite(Wind.B) ||
             !FMath::IsFinite(Epoch) || !FMath::IsFinite(Response) || !FMath::IsFinite(Wetness)) return false;
         if (!Shown)
@@ -216,14 +217,23 @@ struct FDisplay
             M->SetScalarParameterValue(TEXT("Wetness"),Wetness);
         }
         if (Pending) return true;
-        ++Samples;
         if (!Shown)
         {
+            // A previously staged family may have lost its shader map or
+            // been rebound while another family streamed. Verify as a unit.
+            for (auto& F:Families)
+            {
+                const EReadiness State=CheckArt(F,*Island->GetWorld());
+                if (State==EReadiness::Failed || F.Component->GetStaticMesh()!=F.Art.Mesh.ResolveObject())
+                    return false;
+                if (State==EReadiness::Pending) return true;
+            }
             for (auto& F:Families) F.Component->SetVisibility(true);
             Shown=true;
             UE_LOG(LogTemp,Display,TEXT("ARBOR V8 READY total=%d groups=%d skipped=%d digest=%08x producer=%08x elapsed=%.3f"),
                 Total,Families.Num(),Skipped,Key.TerrainDigest,Input.TerrainRevision,FPlatformTime::Seconds()-StartTime);
         }
+        ++Samples;
         return true;
     }
 

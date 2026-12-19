@@ -21,6 +21,23 @@ inline std::optional<Ticket> RouteTile(Ticket base,int index)
     return PatchTile(base,key,index%16);
 }
 
+// Only these original meshes have measured envelopes in RetainedRadius.
+// The default palette path alone does not prove its entries are unchanged.
+template<class Stand,class Matches>
+bool StockFootprints(const Stand& s,const Matches& matches)
+{
+    static_assert(std::extent_v<decltype(s.Plants)> == 31 && SpeciesCount==16);
+    constexpr const char* shore[]={"Wrack","Scarp","Crook","Splitwood","Brushwood",
+                                   "SlateFans","Washstones","QuartzChips"};
+    for (int k=5;k<31;++k)
+    {
+        if (k==21 || k==22 || !s.Plants[k].Num()) continue;
+        const char* name=k<21 ? Library[k-5].Name : shore[k-23];
+        if (!matches(k,name)) return false;
+    }
+    return true;
+}
+
 class Occupancy
 {
     static constexpr int Width=24,Rows=18,Limit=8192;

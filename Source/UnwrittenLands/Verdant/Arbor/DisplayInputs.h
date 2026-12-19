@@ -14,6 +14,18 @@ inline bool OriginMatches(const Regional::Ticket& T,const Terra::Valley::World& 
         T.Terrain==Source.Digest && T.Tile.Uses(Source.Field);
 }
 
+// FPilot::Advance at 860e0ef9 issues one unedited, synchronous transaction
+// per origin. A later asynchronous or persistent producer must supply its
+// live grant instead of extending this pilot to additional epochs.
+inline bool CurrentGrant(const Regional::Ticket& T,const Terra::Valley::World& Source,
+    const std::array<std::uint32_t,4>& World,std::uint64_t Edits)
+{
+    const Regional::Ticket Expected{World,Source.Digest,Edits,1,1,
+        Regional::Revision,Regional::ProducerOf(Source),Regional::Palette::Expanded,
+        {Source.Field,8,0,0,1,1}};
+    return OriginMatches(T,Source) && T==Expected;
+}
+
 // Consume only the contiguous, immutable batch the pilot resolved. No
 // selection, reordering, new placement keys or ownership of the spans.
 inline bool ValidRows(std::span<const Regional::Tree> Trees,

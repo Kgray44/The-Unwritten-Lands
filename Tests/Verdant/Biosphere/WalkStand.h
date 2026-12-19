@@ -90,8 +90,8 @@ struct WalkStand:StockFixture
 #include "LivingReplay.inl"
 
     WalkStand() {Populate(false);}
-    template<class World>
-    explicit WalkStand(const World& world):StockFixture(world) {Populate(true);}
+    template<class World,class Keep>
+    WalkStand(const World& world,const Keep& keep):StockFixture(world,keep) {Populate(true);}
     void Populate(bool wide)
     {
         for (int k=0;k<River.Count;++k)

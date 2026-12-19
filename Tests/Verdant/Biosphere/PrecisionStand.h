@@ -19,8 +19,8 @@ struct PrecisionStand:WalkStand
     mutable std::map<std::pair<int,int>,double> Heights;
     bool SampleGround=false,StockShade=false;
     PrecisionStand() {IndexBed();}
-    template<class World>
-    explicit PrecisionStand(const World& world):WalkStand(world)
+    template<class World,class Keep>
+    PrecisionStand(const World& world,const Keep& keep):WalkStand(world,keep)
     {
         SampleGround=StockShade=true;
         IndexBed();

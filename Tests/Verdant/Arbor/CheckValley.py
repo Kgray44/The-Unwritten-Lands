@@ -50,6 +50,20 @@ def roots(code,recipe,name,ms):
 
 
 def main():
+    if len(sys.argv)==3 and sys.argv[1]=="--pilot":
+        manifest=Path(sys.argv[2]).read_text(encoding="utf-8-sig").splitlines()
+        assert manifest[0]=="Terrain,Id,Form,I,J,X,Y,Z,Yaw,Scale,Root,Crown"
+        for digest,n,physical in (("ed5ba057",25,20),("13780f7c",28,23)):
+            family=[line for line in manifest[1:] if line.startswith(digest+",")]
+            ids=[int(row.split(",")[1],16) for row in family]
+            rows=np.loadtxt(family,delimiter=",",usecols=range(2,12))
+            assert rows.shape==(n,10) and np.isfinite(rows).all() and len(set(ids))==n
+            assert sorted(zip(rows[:,0],ids))==list(zip(rows[:,0],ids))
+            assert np.count_nonzero(~np.isin(rows[:,0],[201,301]))==physical
+            assert set(rows[:,0])=={101,201,202,301,302}
+            print("after retained mask",digest,n,physical)
+            measure(rows,[ROOT/"Saved/ArborSeats/pilot.exe",digest])
+        return
     preview=np.loadtxt(StringIO(subprocess.check_output([PROBE],text=True)))
     assert preview.shape==(204,10)
     rows=preview
@@ -64,8 +78,12 @@ def main():
         assert set(map(tuple,preview))<=set(map(tuple,rows)), "preview poses changed"
         assert np.count_nonzero(~np.isin(rows[:,0],[201,301]))==1034
         assert np.all((rows[:,3:5]>=-512.) & (rows[:,3:5]<512.))
+    assert set(rows[:,0])=={101,103,201,202,203,301,302}
+    measure(rows,[PROBE,"--ground"])
+
+
+def measure(rows,ground):
     poses=Counter(rows[:,0].astype(int))
-    assert set(poses)=={101,103,201,202,203,301,302}
     total=np.zeros(4,np.int64)
     corridor=[]
     groups48=set()
@@ -112,9 +130,11 @@ def main():
             checks.extend(points+[x,y,z])
             groups.extend([code]*len(points))
     points=np.asarray(checks)
-    data="".join(f"{x} {y}\n" for x,y,_ in points)
-    out=subprocess.check_output([PROBE,"--ground"],input=data,text=True)
+    data="".join(f"{x} {y}\n" for x,y in np.vstack([rows[:,3:5],points[:,:2]]))
+    out=subprocess.check_output(ground,input=data,text=True)
     heights=np.fromstring(out,sep=" ")
+    assert np.allclose(heights[:len(rows)],rows[:,5],rtol=0.,atol=.00001)
+    heights=heights[len(rows):]
     assert len(heights)==len(points) and np.isfinite(heights).all()
     depths=100.*(heights-points[:,2])
     for code,count in sorted(poses.items()):

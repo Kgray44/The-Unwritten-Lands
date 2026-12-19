@@ -1,14 +1,16 @@
 """Extract only the five retained placement methods into a bounded test directory.
 
-The C++ replay exercises the owner's actual cc929d34 choices with portable
-vector and batch carriers. No substitute scatter or .uproject writes.
+The default replay uses cc929d34. Pass --pilot after the scratch directory
+for the separate 91db2937 v8 trial. No scatter or .uproject writes.
 """
 from pathlib import Path
 import subprocess
 import sys
 
 source = "Source/UnwrittenLands/Landscape/"
-revision = "cc929d34"
+if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--pilot"):
+    raise SystemExit("usage: WalkReplay.py scratch-directory [--pilot]")
+revision = "91db2937" if len(sys.argv) == 3 else "cc929d34"
 # The saved map overrides GrassCover to 2.35f. Class defaults produce
 # a plausible but incorrect corridor. Requalify any replacement map.
 asset = "Content/UnwrittenLands/Worlds/Maps/L_Windward.umap"
