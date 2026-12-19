@@ -9,6 +9,7 @@ namespace Verdant::Biosphere::Woodland
 // The owner keeps the preceding plan frozen and alive through resolution.
 class Thicket
 {
+    friend class ForestDetail; // read-only query of completed exclusions
     friend class AdvanceGrowth; // const query of completed exclusions only
 public:
     static constexpr std::size_t PerParent=6,MaxRows=Regeneration::MaxParents*PerParent;
