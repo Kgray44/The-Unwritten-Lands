@@ -25,7 +25,15 @@ def route(handle=False):
         S1 Click L0 Click Confirm L1 Click G1 Click Frame Confirm Crank Toggle Click"""
     if handle:
         commands = commands.replace("Confirm Crank Toggle", "Confirm Handle Click Toggle")
-    for i, name in enumerate(commands.split()):
+    # Check both edits before cranking, preserving the original run time
+    # for the meter. A successful key event alone does not prove an edit.
+    steps = commands.split()
+    drive = steps.index("Handle" if handle else "Crank")
+    for i, name in enumerate(steps[:drive]):
+        key(550 + 7*i, "Bench" + name)
+    for i, name in enumerate(("Toggle", "Delete", "Removed", "Undo", "Restored")):
+        key(550 + 7*drive + 6*i, "Bench" + name)
+    for i, name in enumerate(steps[drive:], drive):
         key(550 + 8*i, "Bench" + name)
     key(852, "BenchFrame")
     if handle:

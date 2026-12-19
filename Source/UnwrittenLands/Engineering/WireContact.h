@@ -57,12 +57,16 @@ inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double L
         if (Held && (Held==W.A || Held==W.B)) continue;
         const int M=L.Index(W.A),N=L.Index(W.B);
         WireDetail::Lead Route;
-        if (M<0 || N<0 || !Route.Set(L.Parts[M],L.Parts[N],W)) continue;
-        for (int End : {1,3})
+        if (M<0 || N<0 || !Route.SetEnds(L.Parts[M],L.Parts[N],W)) continue;
+        for (int End=1;End<Route.Tip;++End)
         {
+            if (End>=Route.First && End<Route.Last) continue;
+            // Shared crimps are allowed to touch at the terminal.
+            const auto& Self=L.Cables[Slot];
+            if (End<Route.First ? Self.Uses(W.A,W.From) : Self.Uses(W.B,W.To)) continue;
             Flex::ContactDetail::Solid Sleeve;
-            Sleeve.Origin=At(Route.P[End]);
-            Sleeve.Other=At(Route.P[End+1]);
+            Sleeve.Origin=At(Route.Path[End]);
+            Sleeve.Other=At(Route.Path[End+1]);
             Sleeve.Radius=WireDetail::Radius;
             Offer({Sleeve.Query(A,B,{-1.,0.,0.}).Gap,-1,Sleeve.Origin,Sleeve.Other});
         }

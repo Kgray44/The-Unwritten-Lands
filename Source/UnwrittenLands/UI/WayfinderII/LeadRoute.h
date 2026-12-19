@@ -3,6 +3,42 @@
 
 namespace WayfinderII::Jig
 {
+struct CircuitHint
+{
+    Wire Pair;
+    const char* Text;
+};
+inline std::optional<CircuitHint> StarterHint(const Layout& L)
+{
+    Model::Id G=0,S=0,B=0;
+    for (int I=0;I<L.Count;++I)
+    {
+        const auto& P=L.Parts[I];
+        if (!P.Terminal()) continue;
+        auto& Id=P.Type==Kind::Generator ? G : P.Type==Kind::Switch ? S : B;
+        if (Id) return {};
+        Id=P.Id;
+    }
+    if (!G || !S || !B) return {};
+    const CircuitHint Steps[]={
+        {{0,G,S,0,0},"Try generator + to switch +"},
+        {{0,S,B,1,0},"Try switch - to lamp +"},
+        {{0,B,G,1,1},"Try lamp - to generator -"}};
+    for (const auto& Step:Steps)
+    {
+        const auto& W=Step.Pair;
+        bool Found=false;
+        for (int I=0;I<L.Wires;++I)
+        {
+            const bool A=L.Cables[I].Uses(W.A,W.From),Z=L.Cables[I].Uses(W.B,W.To);
+            if (A!=Z) return {};
+            Found|=A && Z;
+        }
+        if (!Found) return Step;
+    }
+    return {};
+}
+
 // One lead owns the station's preview until cancelled or submitted.
 // The second post is selected explicitly, never inferred on release.
 class LeadRoute
@@ -20,6 +56,7 @@ class LeadRoute
             Host.Clear(S.Installed.Parts[I].Post(Pin));
     }
 public:
+    bool IsSource(Model::Id Id,int Pin) const { return Start && Id==From && Pin==Source; }
     bool Started() const { return Start.has_value(); }
     bool Paired() const { return Trial.Key.Sequence!=0; }
     template<class Station>

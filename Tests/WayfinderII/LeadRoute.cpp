@@ -34,6 +34,27 @@ struct Stand
 
 int main()
 {
+    Layout Starter;
+    auto FitHintPart=[&](Kind Type,double Y){
+        auto Item=Make(Type);
+        Item.Pos.Y=Y;
+        assert(Starter.Put(Item));
+        return Starter.Next-1;
+    };
+    const auto Gen=FitHintPart(Kind::Generator,-70.);
+    const auto KnifeId=FitHintPart(Kind::Switch,20.);
+    assert(!StarterHint(Starter));
+    const auto Light=FitHintPart(Kind::Lamp,120.);
+    assert(StarterHint(Starter)->Pair.Uses(Gen,0));
+    assert(Starter.Connect({0,KnifeId,Gen,0,0}));
+    assert(StarterHint(Starter)->Pair.Uses(KnifeId,1));
+    assert(Starter.Connect({0,KnifeId,Light,1,0}));
+    assert(StarterHint(Starter)->Pair.Uses(Gen,1));
+    assert(Starter.Connect({0,Light,Gen,1,1}) && !StarterHint(Starter));
+    Starter.Unplug(0);
+    FitHintPart(Kind::Lamp,175.);
+    assert(!StarterHint(Starter));
+
     auto H=std::make_unique<Stand>();
     auto& Host=*H;
     const Id SwitchId=Host.Install(Kind::Switch,-60.), LampId=Host.Install(Kind::Lamp,20.);
@@ -77,4 +98,31 @@ int main()
     assert(Route.Pick(View,Host,SwitchId,0).Status==Result::Available);
     assert(Route.Pick(View,Host,LampId,1).Why==Reason::Duplicate);
     assert(!Route.Paired());
+    Route.Cancel(Host);
+
+    // Wire repeatedly from one visible terminal. Check both endpoint
+    // orders, stable post identity, and the existing whole-bench budget.
+    for (int I=1;I<MaxWires;++I)
+    {
+        Placement Lamp{Make(Kind::Lamp)};
+        Lamp.Raw.Pos.Y=55.+30.*(I%6);
+        Lamp.Raw.Pos.Z=36.+35.*(I/6);
+        const auto PartDraft=Host.Preview(Host.Read().Seen,Lamp);
+        assert(PartDraft.State.Status==Result::Preview);
+        assert(Host.Submit(PartDraft.Key).Status==Result::Committed);
+        View=Host.Read();
+        const auto A=I%2 ? SwitchId : PartDraft.Item;
+        const auto B=I%2 ? PartDraft.Item : SwitchId;
+        assert(Route.Pick(View,Host,A,0).Status==Result::Available);
+        assert(Route.IsSource(A,0) && !Route.IsSource(B,0));
+        assert(Route.Pick(View,Host,B,0).Status==Result::Preview);
+        const auto Key=Route.Show(View,Host,Aim,Paint)->Key;
+        assert(Route.Confirm(View,Host,Key).Status==Result::Committed);
+    }
+    View=Host.Read();
+    assert(View.Installed.Wires==MaxWires);
+    assert(!Route.Paired() && !LeadStart::Take(View,SwitchId,0));
+    assert(View.Inspect(SwitchId).Sockets.Items[0].Attached==MaxWires);
+    assert(CheckPosts(View.Installed,{0,SwitchId,LampId,1,0}).Why==Reason::Limit);
+    assert(View.Installed.Remove(SwitchId) && View.Installed.Wires==0);
 }

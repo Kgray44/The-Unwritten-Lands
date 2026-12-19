@@ -112,7 +112,7 @@ struct Workbench
         {
             const auto& W=L.Cables[I];
             if (W.Id==Item) return Gate;
-            if (W.A==Item || W.B==Item) return Reject(Reason::Busy,"Disconnect its leads first");
+            // Layout::Remove unplugs all incident leads in the same undo record.
         }
         for (int I=0;I<L.Routes;++I)
         {

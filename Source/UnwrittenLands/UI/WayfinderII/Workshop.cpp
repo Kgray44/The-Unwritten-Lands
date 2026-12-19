@@ -27,7 +27,7 @@ class SWorkshop final : public SLeafWidget
 {
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
-        Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel };
+        Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid };
     struct Target
     {
         Action Op=Action::None;
@@ -56,6 +56,8 @@ class SWorkshop final : public SLeafWidget
     Tool Mode=Tool::Inspect;
     Jig::Adjustment Axis=Jig::Adjustment::Yaw;
     Target Hover{},Down{};
+    struct TerminalMark { FVector2D Pixel; Bench::Id Item; int Pin; };
+    TArray<TerminalMark,TInlineAllocator<16>> Marks;
     Bench::Token Shown{};
     FKey HeldKey;
     FVector2D Pointer=FVector2D::ZeroVector,Stick=FVector2D::ZeroVector,Extent=FVector2D::ZeroVector;
@@ -65,6 +67,7 @@ class SWorkshop final : public SLeafWidget
     bool Lost=false,Pad=false,HadPad=false,Ready=false;
     const uint64 AttachedFrame=GFrameCounter;
     static constexpr int Buttons=8;
+    static constexpr double ToolWidth=110.;
     float Unit=1.f;
     void Activation(bool Active) { if (!Active) Lost=true; }
     bool Current() const
@@ -112,14 +115,17 @@ class SWorkshop final : public SLeafWidget
     }
     Target AtPointer() const
     {
-        if (Pointer.Y<43*Unit)
+        if (Pointer.Y<48*Unit)
         {
-            const int Button=FMath::FloorToInt((Pointer.X-Extent.X*.5)/(119*Unit)+Buttons*.5);
+            const int Button=FMath::FloorToInt((Pointer.X-Extent.X*.5)/(ToolWidth*Unit)+Buttons*.5);
             if (Button>=0 && Button<Buttons)
             {
                 const auto Choice=Action(int(Action::Starter)+Button);
+                if (Choice==Action::Confirm && Mode==Tool::Inspect)
 #if WII_HAS_REFIT
-                if (Choice==Action::Confirm && Mode==Tool::Inspect) return {Action::RefitReel};
+                    return {Action::RefitReel};
+#else
+                    return {Action::Lift,0,Tray.Selection()};
 #endif
                 // A brake press must not become a restart if the flywheel
                 // stops between press and release.
@@ -135,14 +141,30 @@ class SWorkshop final : public SLeafWidget
             if (Index>=0 && Jig::PartsTray::Available(Host->Read())) return {Action::Lift,0,Index};
             if (Bar.Cell && Pointer.Y>=Bar.Top) return {};
         }
-        else if (Pointer.Y>Extent.Y-98*Unit) return {};
+        else if ((Mode==Tool::Rim || Mode==Tool::Part) && Pointer.Y>Extent.Y-98*Unit) return {};
         if (Mode==Tool::Part || (Mode==Tool::Lead && Leads.Paired()))
             return {Action::Confirm,0,-1,Shown};
         auto Ray=Jig::AimAt(*Owner.Get(),Host->Frame(),Pointer);
         if (!Ray) return {};
         int Pin=-1;
         const auto Id=Host->Hit(Ray->Eye,Ray->Direction,Pin);
-        if (Mode==Tool::Inspect && Id && Id==DriveHandle(Host->Read()))
+        if (Mode==Tool::Remove) return {Action::Dismantle,Id};
+        if (Mode==Tool::Lead && Pin<0 && (!Id || Id!=DriveHandle(Host->Read())))
+        {
+            // Use the same visible targets painted this frame. Exact hits
+            // win. Otherwise accept the nearest exposed post in the halo.
+            double Best=FMath::Square(10.*Unit);
+            Target NearPost;
+            for (const auto& Mark:Marks)
+            {
+                if (Id && Id!=Mark.Item) continue;
+                const double D=(Pointer-Mark.Pixel).SizeSquared();
+                if (D<Best) {Best=D; NearPost={Action::Pick,Mark.Item,Mark.Pin};}
+            }
+            if (NearPost.Item) return NearPost;
+        }
+        if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) &&
+            Id && Id==DriveHandle(Host->Read()))
             return {Action::Crank,Id,int(Host->Read().Turning)};
         if (Mode==Tool::Rim && !Id && Shown.Sequence) return {Action::Confirm,0,-1,Shown};
         return {Action::Pick,Id,Pin};
@@ -165,7 +187,25 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::R) return {Action::Rim};
         if (Key==EKeys::U) return {Action::Undo};
         if (Key==EKeys::C) return {Action::Crank,0,int(Host->Read().Turning)};
-        if (Key==EKeys::Delete) return {Action::Remove};
+        if (Key==EKeys::Delete)
+        {
+            const auto Aim=AtPointer();
+            if (Mode==Tool::Lead && !Leads.Started() && Aim.Item)
+            {
+                // Magnetic post assistance is for wiring only. Require a
+                // direct, independently verified body hit for deletion.
+                const auto Ray=Jig::AimAt(*Owner.Get(),Host->Frame(),Pointer);
+                int Pin=-1;
+                if (Ray && Host->Hit(Ray->Eye,Ray->Direction,Pin)==Aim.Item)
+                    return {Action::Dismantle,Aim.Item};
+            }
+            if ((Mode==Tool::Inspect || Mode==Tool::Remove) && Aim.Item &&
+                (Aim.Op==Action::Pick || Aim.Op==Action::Crank || Aim.Op==Action::Dismantle))
+                return {Action::Dismantle,Aim.Item};
+            return {Action::Remove};
+        }
+        if (Mode==Tool::Part && Key==EKeys::M) return {Action::Snap};
+        if (Mode==Tool::Part && Key==EKeys::G) return {Action::Grid};
         if (Key==EKeys::Tab || Key==EKeys::Gamepad_FaceButton_Top) return {Action::Adjust};
         if (Key==EKeys::Gamepad_LeftShoulder || Key==EKeys::Q)
             return {Mode==Tool::Inspect ? Action::Back : Action::Reverse};
@@ -254,8 +294,16 @@ class SWorkshop final : public SLeafWidget
         Ready=false;
         Execute(Choice);
     }
-    Bench::Id Removing=0;
-    Bench::Stamp RemoveSeen{};
+    static int LeadCount(const Bench::Snapshot& View,Bench::Id Id)
+    {
+        int Count=0;
+        for (int I=0;I<View.Installed.Wires;++I)
+        {
+            const auto& W=View.Installed.Cables[I];
+            Count+=int(W.A==Id || W.B==Id);
+        }
+        return Count;
+    }
     void Execute(Target Choice)
     {
         auto& H=*Host.Get();
@@ -280,6 +328,7 @@ class SWorkshop final : public SLeafWidget
         }
 #endif
         case Action::Starter: case Action::Undo: case Action::Crank:
+            if (Mode==Tool::Remove || (Mode==Tool::Lead && !Leads.Started())) ResetTools();
             if (Mode!=Tool::Inspect)
             {
                 Say(Pad ? TEXT("Press B to put the tool away first") : TEXT("Press Esc to put the tool away first"));
@@ -291,7 +340,6 @@ class SWorkshop final : public SLeafWidget
             return;
         case Action::Lead: case Action::Rim: case Action::Remove:
             ResetTools();
-            Removing=0;
             if (S.Write.Status!=Bench::Result::Available) { Report(S.Write); return; }
             Mode=Choice.Op==Action::Lead ? Tool::Lead : Choice.Op==Action::Rim ? Tool::Rim : Tool::Remove;
             return;
@@ -314,22 +362,34 @@ class SWorkshop final : public SLeafWidget
             if (Mode==Tool::Rim) Report(Rims.Adjust(S,H,Step));
             return;
         }
-        case Action::Pick:
-            if (Mode==Tool::Lead) Report(Leads.Pick(S,H,Id,Choice.Index));
-            else if (Mode==Tool::Rim) Report(Rims.Pick(S,H,Id));
-            else if (Mode==Tool::Remove)
+        case Action::Dismantle:
+        {
+            if (!Id) {Say(TEXT("Point at the part you want to remove"));return;}
+            const auto Gate=H.CanRemove(Seen,Id);
+            if (Gate.Status!=Bench::Result::Available) { Report(Gate); return; }
+            const int Count=LeadCount(S,Id);
+            const auto Answer=H.Remove(Seen,Id);
+            Report(Answer);
+            if (Answer.Status==Bench::Result::Committed)
             {
-                const auto Gate=H.CanRemove(Seen,Id);
-                if (Gate.Status!=Bench::Result::Available) { Removing=0; Report(Gate); }
-                else if (Id && Id==Removing && Seen==RemoveSeen && FPlatformTime::Seconds()<Until)
-                    Report(H.Remove(Seen,Id));
-                else
-                {
-                    Removing=Id;
-                    RemoveSeen=Seen;
-                    Say(TEXT("Select the same part again to remove it"));
-                }
+                FString Removed=Count ? FString::Printf(TEXT("Removed part and %d %s"),Count,
+                    Count==1 ? TEXT("wire") : TEXT("wires")) : FString(TEXT("Part removed"));
+                Say(Removed+(Pad ? TEXT("     Select Undo to restore") : TEXT("     U   Restore")));
             }
+            return;
+        }
+        case Action::Snap: case Action::Grid:
+            if (Mode==Tool::Part)
+                Report(Hand.Adjust(S,H,Choice.Op==Action::Snap ? Jig::Adjustment::Magnet : Jig::Adjustment::Grid,1));
+            return;
+        case Action::Pick:
+            if (Mode==Tool::Lead)
+            {
+                const auto Answer=Leads.Pick(S,H,Id,Choice.Index);
+                if (Answer.Status==Bench::Result::Available || Answer.Status==Bench::Result::Preview) Until=0.;
+                else Report(Answer);
+            }
+            else if (Mode==Tool::Rim) Report(Rims.Pick(S,H,Id));
             else if (Id)
             {
                 const int I=S.Installed.Index(Id);
@@ -352,14 +412,12 @@ class SWorkshop final : public SLeafWidget
                     ResetTools();
                 }
                 Report(Answer);
-                if (Wiring && Answer.Status==Bench::Result::Committed && H.Read().Installed.Wires<3)
+                if (Wiring && Answer.Status==Bench::Result::Committed &&
+                    H.Read().Installed.Wires<Ingenuity::Forge::MaxWires)
                 {
                     Mode=Tool::Lead;
-                    Say(TEXT("Lead fitted. Select the next post or cancel to leave Wire."));
+                    Until=0.;
                 }
-                else if (Wiring && Answer.Status==Bench::Result::Committed && DriveHandle(H.Read()))
-                    Say(Pad ? TEXT("Lead fitted. Select the crank to start") :
-                        TEXT("Lead fitted. Tap C or click the crank to start"));
             }
             return;
         default: return;
@@ -377,6 +435,15 @@ public:
         {
             FollowGrip=Host->Read().Turning && Mode==Tool::Inspect;
             return FollowGrip;
+        }
+        if (Command==TEXT("BenchRemoved") || Command==TEXT("BenchRestored"))
+        {
+            const auto& LayoutNow=Host->Read().Installed;
+            const bool Removed=Command==TEXT("BenchRemoved");
+            int Switches=0;
+            for (int I=0;I<LayoutNow.Count;++I) Switches+=int(LayoutNow.Parts[I].Type==Kind::Switch);
+            return Mode==Tool::Inspect && LayoutNow.Wires==(Removed ? 1 : 3) &&
+                Switches==(Removed ? 0 : 1) && LayoutNow.Routes==1;
         }
         if (Command==TEXT("BenchMeter"))
         {
@@ -592,6 +659,7 @@ public:
             return true;
         }
 #endif
+        Marks.Reset();
         const auto Frame=H.Frame();
         const auto Ray=Jig::AimAt(HUD,Frame,Pointer);
         if (!Ray)
@@ -625,8 +693,10 @@ public:
             const auto Controls=FString::Printf(TEXT("%s place    %s %s    %s    %s"),*Accept,
                 Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls);
-            const auto P=Ray->AtDepth(Hand.Settings().Raw.Pos.X);
-            if (P) Help=FString::Printf(TEXT("Y %.0f     Z %.0f cm      |      Switch 55, 205      Lamp 125, 145"),P->Y,P->Z);
+            if (Hand.Settings().Raw.PlateDevice())
+                Help=TEXT("Place on the board near the generator. Leave room between the posts.");
+            else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
+                TEXT("M   Toggle snap      G   Toggle grid      Shift   Fine adjustment");
         }
         else if (Mode==Tool::Rim)
         {
@@ -675,32 +745,46 @@ public:
                 {
                     const auto& Part=S.Installed.Parts[I];
                     if (!Part.Terminal()) continue;
-                    const TCHAR* Letter=Part.Type==Jig::Kind::Generator ? TEXT("G") :
-                        Part.Type==Jig::Kind::Switch ? TEXT("S") : TEXT("L");
                     for (int N=0;N<2;++N)
                     {
                         FVector2D Pixel;
                         const auto V=Part.Post(N);
                         if (!Project(V,Pixel) || !Sight.Clear(V)) continue;
-                        const auto X=Pixel.X,Y=Pixel.Y+(N ? 1 : -1)*21*Unit;
-                        HUD.DrawLine(Pixel.X,Pixel.Y,X,Y,Ink.Brass,1.5f*Unit);
+                        Marks.Add(TerminalMark{Pixel,Part.Id,N});
+                        const bool Origin=Leads.IsSource(Part.Id,N);
+                        const auto Tint=Origin ? Ink.Brass : Ink.Ivory;
+                        const double Radius=(Origin ? 7. : 4.5)*Unit;
                         for (int Side=0;Side<4;++Side)
                         {
                             const double A=Side*HALF_PI,B=A+HALF_PI;
-                            const double Radius=5*Unit;
-                            HUD.DrawLine(Pixel.X+Radius*FMath::Cos(A),Pixel.Y+Radius*FMath::Sin(A),
-                                Pixel.X+Radius*FMath::Cos(B),Pixel.Y+Radius*FMath::Sin(B),Ink.Ivory,1.6f*Unit);
+                            const auto U=Pixel+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
+                            const auto V2=Pixel+FVector2D(FMath::Cos(B),FMath::Sin(B))*Radius;
+                            HUD.DrawLine(U.X,U.Y,V2.X,V2.Y,Ink.Deep,3.4f*Unit);
+                            HUD.DrawLine(U.X,U.Y,V2.X,V2.Y,Tint,1.5f*Unit);
                         }
-                        HUD.DrawRect(Ink.Deep,X-13*Unit,Y-10*Unit,26*Unit,20*Unit);
-                        Label(X,Y,FString::Printf(TEXT("%s%d"),Letter,N),Ink.Ivory);
                     }
                 }
             }
-            Help=Trial ? Accept+TEXT(" fit lead    ")+Cancel :
-                FString(Leads.Started() ? TEXT("Select second post") : TEXT("Select first post"))+
-                TEXT("     G0 to S0     S1 to L0     L1 to G1     ")+Cancel;
+            if (Trial && Trial->CableM)
+                Help=FString::Printf(TEXT("%.2f m    %s to fit wire     %s"),*Trial->CableM,*Accept,*Cancel);
+            else if (Leads.Started()) Help=TEXT("Choose the other end     ")+Cancel;
+            else
+            {
+                Help=Pad ? TEXT("Choose a post     A on crank to run     B finish") :
+                    TEXT("Choose a post      C   Crank      Esc   Finish wiring");
+                // Give the starter circuit a next step only while its
+                // three devices are unambiguous. Never force that route.
+                const auto Hint=Jig::StarterHint(S.Installed);
+                if (Hint)
+                {
+                    Help=FString(UTF8_TO_TCHAR(Hint->Text))+TEXT("      ")+Cancel;
+                    for (const auto& Mark:Marks)
+                        if (Hint->Pair.Uses(Mark.Item,Mark.Pin))
+                            Jig::Stud(HUD,Mark.Pixel.X,Mark.Pixel.Y,2.5*Unit,Ink.Brass);
+                }
+            }
         }
-        else if (Mode==Tool::Remove) Help=TEXT("Select a part twice to remove it     ")+Cancel;
+        else if (Mode==Tool::Remove) Help=TEXT("Point at a part to see what will be removed     ")+Cancel;
         else
         {
             if (PointerMoved && !HeldKey.IsValid() && Jig::PartsTray::Available(S))
@@ -717,16 +801,72 @@ public:
                 Help=Pad ? TEXT("Select the switch to toggle power. Select Brake to stop.") :
                     TEXT("Click the switch to toggle power     C   Brake before editing");
             else if (!DriveHandle(S)) Help=TEXT("Fit a hand crank to a supported shaft");
-            else if (S.Installed.Wires<3)
+            else if (!S.Installed.Wires)
                 Help=Pad ? TEXT("Select the crank to turn it. Fit a switch and lamp for light.") :
                     TEXT("C   Turn crank      Add a switch and lamp      W   Wire posts");
-            else Help=Pad ? TEXT("Select the crank, then the switch") :
-                TEXT("Tap C or click the crank, then click the switch");
+            else Help=Pad ? TEXT("Select Wire to connect posts or the crank to run") :
+                TEXT("W   Wire      C   Crank      Del   Remove part      U   Undo");
         }
         Hover=AtPointer();
 
 
-        if (Mode==Tool::Inspect && Hover.Op==Action::Crank)
+        const bool DeleteAim=Hover.Op==Action::Dismantle && Hover.Item!=0;
+        if (Hover.Item && (DeleteAim || (Mode==Tool::Inspect && (Hover.Op==Action::Pick || Hover.Op==Action::Crank))))
+        {
+            const auto Selected=S.Inspect(Hover.Item);
+            const auto& P=Selected.Shape;
+            const auto Tint=DeleteAim ? FLinearColor(1.f,.34f,.16f) : Ink.Brass;
+            auto ScreenAt=[&](Jig::Vec V,FVector2D& At){
+                return PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(V.X,V.Y,V.Z)),At,true);
+            };
+            FVector2D Mid,Edge;
+            if (ScreenAt(P.Pos,Mid) && ScreenAt(P.Pos+P.Side()*P.Outside(),Edge))
+            {
+                const double Size=FMath::Max(12.*Unit,(Mid-Edge).Size()+4.*Unit);
+                for (int Corner=0;Corner<4;++Corner)
+                {
+                    const FVector2D D(Corner&1 ? 1. : -1.,Corner&2 ? 1. : -1.);
+                    const auto Point=Mid+D*Size;
+                    HUD.DrawLine(Point.X,Point.Y,Point.X-D.X*7*Unit,Point.Y,Tint,2*Unit);
+                    HUD.DrawLine(Point.X,Point.Y,Point.X,Point.Y-D.Y*7*Unit,Tint,2*Unit);
+                }
+            }
+            if (DeleteAim)
+            {
+                const int Count=LeadCount(S,Hover.Item);
+                const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
+                Help=FString::Printf(TEXT("%s   Remove %s     %d attached %s     %s"),
+                    *Accept,*Title,Count,Count==1 ? TEXT("wire") : TEXT("wires"),*Cancel);
+                for (int I=0;I<S.Installed.Wires;++I)
+                {
+                    const auto& W=S.Installed.Cables[I];
+                    if (W.A!=P.Id && W.B!=P.Id) continue;
+                    const auto Far=W.A==P.Id ? W.B : W.A;
+                    const auto& Other=S.Installed.Parts[S.Installed.Index(Far)];
+                    FVector2D End;
+                    if (ScreenAt(Other.Post(W.A==P.Id ? W.To : W.From),End))
+                        HUD.DrawRect(Tint,End.X-3*Unit,End.Y-3*Unit,6*Unit,6*Unit);
+                }
+            }
+        }
+        if (Mode==Tool::Lead && Hover.Op==Action::Pick && Hover.Item && Hover.Index>=0)
+        {
+            const auto Pick=S.Inspect(Hover.Item);
+            const auto& P=Pick.Shape;
+            const auto& Ports=Pick.Sockets;
+            for (int I=0;I<Ports.Count;++I)
+            {
+                const auto& Port=Ports.Items[I];
+                if (Port.Type!=Bench::PortKind::Post || Port.Pin!=Hover.Index) continue;
+                const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
+                Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,Port.Pin ? TEXT("-") : TEXT("+"),
+                    Port.Attached,Port.Attached==1 ? TEXT("wire") : TEXT("wires"),
+                    Leads.Started() ? TEXT("Choose end") : TEXT("Start wire"));
+                if (const auto Hint=Jig::StarterHint(S.Installed); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
+                    Help+=TEXT("     Suggested connection");
+            }
+        }
+        if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) && Hover.Op==Action::Crank)
         {
             if (!DriveHandle(S)) Help=TEXT("Choose Starter on an empty bench or fit a crank to a shaft");
             else if (S.Turning) Help=Pad ? TEXT("A   Brake the drive") : TEXT("Click or tap C to brake");
@@ -738,38 +878,88 @@ public:
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
                 Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+            if (!Pad && S.Write.Status==Bench::Result::Available)
+            {
+                const int Count=LeadCount(S,Hover.Item);
+                Help+=Count ? FString::Printf(TEXT("     Del   Remove with %d %s"),Count,
+                    Count==1 ? TEXT("wire") : TEXT("wires")) : FString(TEXT("     Del   Remove"));
+            }
         }
         static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Rims"),TEXT("Crank"),TEXT("Undo"),
             TEXT("Remove"),TEXT("Confirm"),TEXT("Leave")};
         static const TCHAR* Keys[]={TEXT("S"),TEXT("W"),TEXT("R"),TEXT("C"),TEXT("U"),TEXT("Del"),TEXT("Enter"),TEXT("F10")};
-        HUD.DrawRect(Ink.Deep,0,0,Width,79*Unit);
+        // A short tool rail, then one separate, context-sized instruction.
+        // Keep the field visible on both sides, including at ultrawide ratios.
+        const double Midpoint=Width*.5;
+        const double Half=Buttons*.5*ToolWidth*Unit;
+        Jig::Inlay(HUD,Ink,Midpoint,5*Unit,Half,41*Unit,Unit);
         for (int I=0;I<Buttons;++I)
         {
             const auto Op=Action(int(Action::Starter)+I);
-            const double X=Width*.5+(I-3.5)*119*Unit;
-            const bool Hot=Hover.Op==Op && Pointer.Y<43*Unit;
-            const bool On=(Op==Action::Crank && S.Turning) || (Mode==Tool::Lead && Op==Action::Lead) || (Mode==Tool::Rim && Op==Action::Rim) ||
-                (Mode==Tool::Remove && Op==Action::Remove);
+            const double X=Midpoint+(I-3.5)*ToolWidth*Unit;
+            const bool Hot=Pointer.Y<48*Unit && FMath::Abs(Pointer.X-X)<ToolWidth*.5*Unit;
+            const bool On=(Op==Action::Crank && S.Turning) || (Mode==Tool::Lead && Op==Action::Lead) ||
+                (Mode==Tool::Rim && Op==Action::Rim) || (Mode==Tool::Remove && Op==Action::Remove) ||
+                (Op==Action::Confirm && Shown.Sequence);
+            const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
+                (Op==Action::Confirm && Mode!=Tool::Inspect && !Shown.Sequence) ||
+                (S.Turning && Op!=Action::Crank && Op!=Action::Leave);
+            if (I)
+            {
+                const double Divider=X-.5*ToolWidth*Unit;
+                HUD.DrawLine(Divider,18*Unit,Divider,33*Unit,Ink.Brass.CopyWithNewOpacity(.42f),Unit);
+            }
             if (Hot || On)
             {
-                HUD.DrawRect(Ink.Pine,X-58*Unit,0,116*Unit,42*Unit);
-                HUD.DrawLine(X-55*Unit,42*Unit,X+55*Unit,42*Unit,Ink.Brass,(On ? 4 : 2)*Unit);
+                const auto Accent=Op==Action::Remove ? FLinearColor(1.f,.38f,.18f) : Ink.Brass;
+                HUD.DrawRect(Ink.Pine,X-51*Unit,9*Unit,102*Unit,33*Unit);
+                HUD.DrawLine(X-34*Unit,43*Unit,X+34*Unit,43*Unit,Accent,2*Unit);
+                Jig::Stud(HUD,X,43*Unit,3.5*Unit,Accent);
             }
-            const TCHAR* CaptionText=Op==Action::Crank && S.Turning ? TEXT("Brake") : Titles[I];
-            FString Title=Pad ? FString(CaptionText) : FString::Printf(TEXT("%s  %s"),Keys[I],CaptionText);
+            const TCHAR* CaptionText=Op==Action::Crank && S.Turning ? TEXT("Brake") :
+                Op==Action::Confirm && Mode==Tool::Inspect ? TEXT("Pick") : Titles[I];
+            const TCHAR* KeyText=Keys[I];
 #if WII_HAS_REFIT
             if (Mode==Tool::Inspect && Op==Action::Confirm)
-                Title=Pad ? TEXT("Refit reel") : TEXT("F  Refit reel");
+            {
+                CaptionText=Pad ? TEXT("Refit reel") : TEXT("Refit");
+                KeyText=TEXT("F");
+            }
 #endif
-            Label(X,21*Unit,Title,Hot || On ? Ink.Brass : Ink.Ivory);
+            const auto Shade=Hot || On ? Ink.Brass : Dim ? Ink.Mist.CopyWithNewOpacity(.68f) : Ink.Ivory;
+            if (!Pad)
+            {
+                const double KeyWidth=I==6 && Mode!=Tool::Inspect ? 19. : I==5 || I==7 ? 13. : 8.;
+                const double KeyX=X-(47.-KeyWidth)*Unit;
+                HUD.DrawRect(Ink.Deep,KeyX-KeyWidth*Unit,16*Unit,KeyWidth*2*Unit,19*Unit);
+                FCanvasTextItem KeyLabel(FVector2D(KeyX,25*Unit),FText::FromString(KeyText),
+                    FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(8,FMath::RoundToInt(9*Unit))),Ink.Brass);
+                KeyLabel.Font=GEngine->GetMediumFont();
+                KeyLabel.bCentreX=KeyLabel.bCentreY=true;
+                Surface.DrawItem(KeyLabel);
+            }
+            Label(X+(Pad ? 0 : I==6 && Mode!=Tool::Inspect ? 19 : I==5 || I==7 ? 13 : 9)*Unit,25*Unit,
+                I==6 && Mode!=Tool::Inspect ? TEXT("Fit") : CaptionText,Shade);
         }
-        Label(Width*.5,60*Unit,Now<Until ? Note : Help,Now<Until ? Ink.Brass : Ink.Mist);
+        const bool Notice=Now<Until;
+        const auto& Prompt=Notice ? Note : Help;
+        if (!Prompt.IsEmpty())
+        {
+            FCanvasTextItem Hint(FVector2D(Midpoint,64*Unit),FText::FromString(Prompt),Font,
+                Notice || DeleteAim ? Ink.Brass : Ink.Ivory);
+            Hint.Font=GEngine->GetMediumFont();
+            Hint.bCentreX=Hint.bCentreY=true;
+            const double Span=FMath::Min(460.*Unit,(Prompt.Len()*4.8+22.)*Unit);
+            HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Midpoint-Span,51*Unit,2*Span,26*Unit);
+            for (int Side:{-1,1}) Jig::Stud(HUD,Midpoint+Side*(Span-8*Unit),64*Unit,2.4*Unit,Ink.Brass);
+            Surface.DrawItem(Hint);
+        }
         for (int I=0;I<4;++I)
         {
             const FVector2D Axis2D=FVector2D(I==0 ? 1 : I==1 ? -1 : 0,I==2 ? 1 : I==3 ? -1 : 0);
             const auto A=Pointer+Axis2D*(3*Unit),B=Pointer+Axis2D*(12*Unit);
             HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Deep,4*Unit);
-            HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Ivory,2*Unit);
+            HUD.DrawLine(A.X,A.Y,B.X,B.Y,DeleteAim ? FLinearColor(1.f,.38f,.18f) : Hover.Item ? Ink.Brass : Ink.Ivory,2*Unit);
         }
         Ready=true;
         return true;
@@ -814,6 +1004,8 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
     if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
+    if (Command==TEXT("BenchDelete")) return Tap(EKeys::Delete);
+    if (Command==TEXT("BenchUndo")) return Tap(EKeys::U);
     if (Command==TEXT("BenchConfirm")) return Tap(EKeys::Enter);
     if (Command==TEXT("BenchCrank")) return Tap(EKeys::C);
     if (Command==TEXT("BenchPress") || Command==TEXT("BenchRelease"))

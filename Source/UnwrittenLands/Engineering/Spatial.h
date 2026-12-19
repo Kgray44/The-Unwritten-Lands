@@ -63,7 +63,7 @@ struct Port
     int Pin=-1;
     Vec CentreCm{},Axis{};
     double RadiusCm=0.,LengthCm=0.;
-    int Attached=0; // occupied lead seats on this post, maximum two
+    int Attached=0; // branch count on this binding post
     bool Accessible=true;
 };
 struct Ports
@@ -89,7 +89,7 @@ inline Ports Geometry(const Layout& L,const Part& P)
         auto& Q=Out.Items[Out.Count++];
         Q={P.Id,PortKind::Post,Pin,P.Post(Pin),Axis*(-1.)};
         for (int W=0;W<L.Wires;++W) Q.Attached+=int(L.Cables[W].Uses(P.Id,Pin));
-        Q.Accessible=WireDetail::Accessible(P) && Q.CentreCm.X>=WireDetail::Plane && Q.Attached<2;
+        Q.Accessible=WireDetail::Accessible(P) && Q.CentreCm.X>=WireDetail::Plane && L.Wires<MaxWires;
     }
     return Out;
 }
@@ -287,15 +287,12 @@ inline Reply CheckPosts(const Layout& L,Wire W)
         !WireDetail::Accessible(L.Parts[A]) || !WireDetail::Accessible(L.Parts[B]))
         return Reject(Reason::BadPost,"Choose exposed binding posts");
     if (W.A==W.B && W.From==W.To) return Reject(Reason::SamePost,"Select a different post");
-    int UsedA=0,UsedB=0;
     for (int I=0;I<L.Wires;++I)
     {
         const auto& Lead=L.Cables[I];
         const bool One=Lead.Uses(W.A,W.From),Two=Lead.Uses(W.B,W.To);
         if (One && Two) return Reject(Reason::Duplicate,"Posts already joined");
-        UsedA+=int(One);UsedB+=int(Two);
     }
-    if (UsedA>=2 || UsedB>=2) return Reject(Reason::PostFull,"Post full");
     if (L.Next>=0xfffffffeu || L.Wires==MaxWires) return Reject(Reason::Limit,"Lead limit reached");
     if (!L.WireClear(W)) return Reject(Reason::Clearance,"Route obstructed");
     return {Result::Available,Reason::None,"Compatible"};
@@ -404,7 +401,7 @@ class Editor
         if (!Cable.Set(Next.Parts[Next.Index(W.A)],Next.Parts[Selection],W))
             return Reject(Reason::Clearance,"Check post clearance");
         Out.Lead=Cable;
-        Out.CableM=Next.LengthM(W);
+        Out.CableM=.01*Cable.LengthCm();
         Out.Item=Next.Next;
         return {Result::Preview,Reason::None,"Lead fits locally"};
     }

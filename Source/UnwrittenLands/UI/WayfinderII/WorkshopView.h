@@ -29,6 +29,28 @@ inline bool InView(AWayfinderHUD& HUD)
     return Camera.Local && !Camera.Active() && !Camera.InspectReserved && (!Camera.HideHUD || WithUI);
 }
 
+// Brass end pins and an inset edge shared by the tool rail and the parts roll.
+inline void Stud(AWayfinderHUD& HUD,double X,double Y,double R,FLinearColor Colour)
+{
+    HUD.DrawLine(X-R,Y,X,Y-R,Colour,R);
+    HUD.DrawLine(X,Y-R,X+R,Y,Colour,R);
+    HUD.DrawLine(X+R,Y,X,Y+R,Colour,R);
+    HUD.DrawLine(X,Y+R,X-R,Y,Colour,R);
+}
+inline void Inlay(AWayfinderHUD& HUD,const FFieldInk& Ink,double X,double Y,double Half,double H,double K)
+{
+    const double L=X-Half,R=X+Half;
+    HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.60f),L-3*K,Y+3*K,2*Half+6*K,H+3*K);
+    HUD.DrawRect(Ink.Sea,L,Y,2*Half,H);
+    HUD.DrawLine(L,Y,R,Y,Ink.Brass,1.25*K);
+    HUD.DrawLine(L,Y+H,R,Y+H,Ink.Brass,1.25*K);
+    for (double End:{L,R})
+    {
+        HUD.DrawLine(End,Y,End,Y+H,Ink.Brass,K);
+        Stud(HUD,End,Y+.5*H,3*K,Ink.Brass);
+    }
+}
+
 // Absolute viewport pixels as supplied by the station's local pointer or reticle.
 inline std::optional<Sight> AimAt(AWayfinderHUD& HUD,const FTransform& Frame,FVector2D Pixel)
 {
@@ -93,14 +115,19 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
     const bool Editable=Tray.Available(S);
     const float K=float(Bar.Cell/70.);
     const float Mid=Canvas.ClipX*.5f;
-    HUD.DrawRect(Ink.Deep,Bar.Left,Bar.Top,Bar.Cell*Bar.Count,Bar.Cell*1.56);
+    Inlay(HUD,Ink,Mid,Bar.Top,Bar.Cell*Bar.Count*.5,Bar.Cell*1.02,K);
     for (int I=0;I<Bar.Count;++I)
     {
         const double X=Bar.Left+(I+.5)*Bar.Cell,Y=Bar.Top+.5*Bar.Cell;
         const bool Focus=I==Tray.Selection();
-        if (Focus)
+        if (I)
         {
-            HUD.DrawRect(Ink.Pine,X-.47*Bar.Cell,Bar.Top,.94*Bar.Cell,Bar.Cell);
+            const double Edge=X-.5*Bar.Cell;
+            HUD.DrawLine(Edge,Y-11*K,Edge,Y+11*K,Ink.Brass.CopyWithNewOpacity(.44f),K);
+        }
+        if (Focus && Editable)
+        {
+            HUD.DrawRect(Ink.Pine,X-.47*Bar.Cell,Bar.Top+2*K,.94*Bar.Cell,Bar.Cell-3*K);
             HUD.DrawLine(X-.4*Bar.Cell,Bar.Top,X+.4*Bar.Cell,Bar.Top,Ink.Brass,4*K);
             HUD.DrawLine(X-4*K,Y+26*K,X,Y+22*K,Ink.Ivory,2*K);
             HUD.DrawLine(X+4*K,Y+26*K,X,Y+22*K,Ink.Ivory,2*K);
@@ -134,7 +161,9 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         Status=Tray.Selection()>=0 ? FString(UTF8_TO_TCHAR(Name(Model::Catalog[Tray.Selection()]))) : FString(TEXT("Choose a part"));
         if (!Controls.IsEmpty()) Status+=TEXT("      ")+Controls;
     }
-    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.27*Bar.Cell),FText::FromString(Status),
+    const double HalfStatus=FMath::Min(Bar.Cell*Bar.Count*.5,(24.+Status.Len()*5.2)*K);
+    HUD.DrawRect(Ink.Deep,Mid-HalfStatus,Bar.Top+1.08*Bar.Cell,2.*HalfStatus,.44*Bar.Cell);
+    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.30*Bar.Cell),FText::FromString(Status),
         FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(14*K))),Ink.Ivory);
     // UE 5.9 checks the canvas font even with an explicit Slate style.
     Label.Font=GEngine->GetMediumFont();

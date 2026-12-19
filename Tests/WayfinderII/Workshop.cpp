@@ -142,5 +142,5 @@ int main()
     assert(!Route->Aim(Read(),AtLamp,All,Draw) && !Hand->Move(Read(),AtLamp,0,0,0,0));
     --AccessNow.Binding;
     const auto Lead=Draft(End->Connection);
-    assert(Preview(Read(),Read().Seen,Lead,Draw) && Leads==3);
+    assert(Preview(Read(),Read().Seen,Lead,Draw) && Leads==Lead.Lead->Tip-1);
 }

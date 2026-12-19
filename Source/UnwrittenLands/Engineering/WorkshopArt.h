@@ -335,27 +335,23 @@ private:
         const bool Positive=L.Parts[B].Type==Kind::Generator && L.Parts[A].Type!=Kind::Generator ?
             !W.To : !W.From;
         if (W.Id!=Cord.Id || Positive!=Cord.Positive || Local(Cord.Start)!=Local(Route.P[1]) ||
-            Local(Cord.End)!=Local(Route.P[4]))
+            Local(Cord.End)!=Local(Route.P[4]) || Cord.A!=Local(Route.P[2]) || Cord.B!=Local(Route.P[3]))
         {
             Cord.Clear();
             Cord.Id=W.Id;
             Cord.Positive=Positive;
             Cord.Start=Route.P[1]; Cord.End=Route.P[4];
             Millwright::FJoinery Boots;
-            double Slack=0.;
-            DrawLead(Boots,Cord.Start,Cord.End,false,Positive,&Cord.A,&Cord.B,&Slack);
+            DrawHarnessLead(Boots,Route,false,Positive);
             if (!Boots.Points.IsEmpty()) Cord.Ends=Mount(Boots);
-            const double Direct=(Cord.A-Cord.B).Size();
-            if (Direct>.001)
-            {
-                Cord.Length=Direct+Slack;
-                const auto Delta=Cord.End-Cord.Start;
-                Cord.Gauge=FMath::Min(WireDetail::Radius,.14*std::hypot(Delta.Y,Delta.Z));
-                Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
-                    Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue);
-                Cord.Span.Body.PlaneNormal={0.,0.,1.};
-                Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
-            }
+            Cord.A=Local(Route.P[2]);
+            Cord.B=Local(Route.P[3]);
+            Cord.Length=Route.FreeCm;
+            Cord.Gauge=WireDetail::Radius;
+            Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
+                Positive ? WiringArt::Signal : WiringArt::Return);
+            Cord.Span.Body.PlaneNormal={0.,0.,1.};
+            Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
         }
         const bool Show=W.A!=Held && W.B!=Held;
         if (auto* Mesh=Cord.Ends.Get()) Mesh->SetVisibility(Show);
@@ -366,9 +362,7 @@ private:
             const auto& U=Cord.A;
             const auto& V=Cord.B;
             auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,Held);
-            // The front-plane bridge has only the fillet savings as slack.
-            // Its reachable ellipse stays well within the jig depth. Check
-            // the side and ceiling rails only when the bow can reach them.
+            // Only add rail contacts that the free length could reach.
             const double Bow=.5*std::sqrt(std::max(0.,Cord.Length*Cord.Length-(V-U).SizeSquared()))+Cord.Gauge;
             if (std::max(U.Z,V.Z)+Bow>277.)
                 Nearby.AddBox({-29.,0.,297.-Cord.Gauge},{75.,260.,20.});
@@ -398,8 +392,7 @@ private:
         Millwright::FJoinery Guide;
         if (Preview->Lead)
         {
-            const auto& P=Preview->Lead->P;
-            DrawLead(Guide,P[1],P[4],true,false);
+            DrawHarnessLead(Guide,*Preview->Lead,true,false);
         }
         if (Preview->Path)
         {
@@ -420,7 +413,7 @@ private:
                 WireDetail::Lead Route;
                 const int A=Trial.Index(W.A),B=Trial.Index(W.B);
                 if (A>=0 && B>=0 && Route.Set(Trial.Parts[A],Trial.Parts[B],W))
-                    DrawLead(Guide,Route.P[1],Route.P[4],true,false);
+                    DrawHarnessLead(Guide,Route,true,false);
             }
             for (int I=0;I<L.Routes;++I)
             {

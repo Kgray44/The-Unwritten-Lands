@@ -135,15 +135,12 @@ struct Composer
         if (WireRevision!=Revision) {Note="Layout changed   Cancel and retry";return;}
         if (!WireDetail::Accessible(P)) {Note="Seat device against the plate";return;}
         if (Lead.A==Lead.B && Lead.From==Lead.To) {Note="Pick a different post";return;}
-        int UsedA=0,UsedB=0;
         for (int I=0;I<Built.Wires;++I)
         {
             const auto& W=Built.Cables[I];
             const bool A=W.Uses(Lead.A,Lead.From), B=W.Uses(Lead.B,Lead.To);
             if (A && B) {Note="Posts already joined";return;}
-            UsedA+=int(A); UsedB+=int(B);
         }
-        if (UsedA>=2 || UsedB>=2) {Note="Post full   Remove a lead first";return;}
         if (Built.Wires>=MaxWires) {Note="Lead limit reached";return;}
         CanLand=WireChoices[Active][Pin];
         Note=CanLand ? "Enter   Attach insulated lead" : "Route obstructed   Move a part";

@@ -64,13 +64,54 @@ int main()
     Install(Wire{0,Generator,S,0,0});
     Install(Wire{0,S,L,1,0});
     const auto LastWire=Install(Wire{0,L,Generator,1,1});
-    CHECKED(W.Act(G,W.View.Seen,Operation::Remove,S).Why==Reason::Busy);
+    const auto Wired=W.View.Installed;
+    Do(Operation::Remove,S);
+    CHECKED(W.View.Installed.Index(S)<0 && W.View.Installed.Wires==1);
+    CHECKED(W.View.Installed.Cables[0].Id==LastWire && W.View.Installed.Routes==1);
+    Do(Operation::Undo);
+    CHECKED(W.View.Installed.Index(S)>=0 && W.View.Installed.Wires==3 && W.View.Installed.Cables==Wired.Cables);
+    // Add two parallel lamps. The switch and generator return each
+    // accept three branches, in both source and destination order.
+    for (double Z : {75.,220.})
+    {
+        Bulb.Pos.Z=Z;
+        const auto Other=Install(Placement{Bulb});
+        Install(Wire{0,Other,S,0,1});
+        Install(Wire{0,Generator,Other,1,1});
+        CHECKED(CheckPosts(W.View.Installed,{0,S,Other,1,0}).Why==Reason::Duplicate);
+    }
+    const auto Post=W.View.Inspect(S).Sockets.Items[1];
+    CHECKED(Post.Attached==3 && Post.Accessible);
+    CHECKED(CheckPosts(W.View.Installed,{0,S,S,1,1}).Why==Reason::SamePost);
+    const auto Branches=W.View.Installed;
+    const auto BeforeDelete=W.View.Seen;
+    CHECKED(W.Can({102,11,Access::Inspect},BeforeDelete,Operation::Remove,S).Why==Reason::ReadOnly);
+    Do(Operation::Remove,S);
+    CHECKED(W.View.Installed.Wires==3 && W.View.Installed.Index(S)<0);
+    CHECKED(W.Act(G,BeforeDelete,Operation::Remove,L).Why==Reason::Stale);
+    for (int I=0;I<3;++I) CHECKED(W.View.Installed.Cables[I]==Branches.Cables[2+2*I]);
+    Do(Operation::Undo);
+    CHECKED(W.View.Installed.Cables==Branches.Cables && W.View.Installed.Wires==7);
+    for (int I=0;I<6;++I) Do(Operation::Undo);
+    CHECKED(W.View.Installed.Cables==Wired.Cables);
+    WireDetail::Lead Curve;
+    CHECKED(Curve.Set(W.View.Inspect(S).Shape,W.View.Inspect(L).Shape,Wired.Cables[1]));
+    double Measured=0.;
+    for (int I=1;I<Curve.Tip;++I)
+    {
+        CHECKED(Curve.Path[I].X>=20.39 && Curve.Path[I].X<=24.01);
+        Measured+=(Curve.Path[I+1]-Curve.Path[I]).Norm();
+    }
+    CHECKED(std::abs(Measured-100.*Wired.LengthM(Wired.Cables[1]))<1.e-6);
+    CHECKED(Curve.Path[Curve.First+6].Z<.5*(Curve.P[2].Z+Curve.P[3].Z)-1.);
+    std::printf("PASS three branches, cascade, undo and %.2f cm curved switch lead\n",Measured);
     Do(Operation::Remove,LastWire);
     CHECKED(W.View.Installed.Wires==2);
     Do(Operation::Undo);
     CHECKED(W.View.Installed.Wires==3);
     Do(Operation::Crank);
     CHECKED(W.C.Power.Omega==0.);
+    CHECKED(W.Can(G,W.View.Seen,Operation::Remove,S).Why==Reason::Moving);
     for (int I=0;I<120;++I) W.Advance(G,1./60.);
     CHECKED(*W.View.Inspect(L).Measures.LampW==0.);
     Do(Operation::Switch,S);

@@ -9,6 +9,7 @@ namespace WiringArt
 inline const FLinearColor ReturnBlue(.045f,.35f,.74f,.56f);
 inline const FLinearColor LiveRed(.89f,.068f,.024f,.57f);
 inline const FLinearColor Guide(.085f,.84f,.76f,.48f);
+inline const FLinearColor Signal(.44f,.032f,.016f,.84f), Return(.018f,.16f,.37f,.83f);
 inline const FLinearColor Rubber(.025f,.041f,.053f,.82f);
 }
 
@@ -136,102 +137,47 @@ inline void DrawKnife(Millwright::FJoinery& Out)
     Out.Rail(Tip-Y*3.13,Tip+Y*3.13,2.63,2.08,Cream);
 }
 
-// Board-space terminal centres. Sweep one jacket through two quarter
-// bends, keeping the span on the operator's side of the wheels at X=-60.
-inline void DrawLead(Millwright::FJoinery& Out,Vec A,Vec B,bool Preview,bool Positive,
-    FVector* Start=nullptr,FVector* End=nullptr,double* Slack=nullptr)
+// Build both strain reliefs on the sampled route. The live span owns
+// the middle twelve links. A preview uses their exact rest positions.
+inline void DrawHarnessLead(Millwright::FJoinery& Out,const WireDetail::Lead& Route,bool Preview,bool Positive)
 {
-    using namespace Millwright;
-    const auto Jacket=Preview ? WiringArt::Guide : Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue;
-    const FVector PostA(A.X,A.Y,A.Z),PostB(B.X,B.Y,B.Z);
-    const FVector X=FVector::ForwardVector,Delta(0.,B.Y-A.Y,B.Z-A.Z);
-    const double Span=Delta.Size();
-    constexpr double Front=WireDetail::Plane;
-    if (Span<.01)
+    using namespace WiringArt;
+    const auto Finish=Preview ? Guide : Positive ? Signal : Return;
+    const auto At=[&](int I){
+        const auto& P=Route.Path[I];
+        return FVector(P.X,P.Y,P.Z);
+    };
+    FVector Previous[8]{};
+    FVector Radial=FVector::UpVector;
+    for (int I=1;I<=Route.Tip;++I)
     {
-        // Coincident projections share one visible axial run.
-        if (Start) *Start=FVector(Front,A.Y,A.Z);
-        if (End) *End=FVector(Front,A.Y,A.Z);
-        if (Slack) *Slack=0.;
-        const double Lo=FMath::Min(Front,FMath::Min(A.X,B.X));
-        const double Hi=FMath::Max(Front,FMath::Max(A.X,B.X));
-        constexpr double Diameter=2.*WireDetail::Radius;
-        if (Hi-Lo>.01) Out.Rail({Lo,A.Y,A.Z},{Hi,A.Y,A.Z},Diameter,Diameter,Jacket);
-        return;
-    }
-    const FVector Along=Delta/Span,Across=Along^X;
-    const double Gauge=FMath::Min(WireDetail::Radius,.14*Span);
-    const double ReachA=FMath::Abs(Front-A.X),ReachB=FMath::Abs(Front-B.X);
-    const double Limit=FMath::Min(2.*Gauge,Span*.23);
-    const double BendA=FMath::Min(Limit,ReachA*.42),BendB=FMath::Min(Limit,ReachB*.42);
-    const FVector Leave=Front<A.X ? -X : X,Arrive=Front<B.X ? X : -X;
-    const FVector CornerA(Front,A.Y,A.Z),CornerB(Front,B.Y,B.Z);
-    FVector Previous[8];
-    bool Started=false;
-    auto Section=[&](FVector Centre,FVector Tangent)
-    {
-        const FVector Normal=Across^Tangent;
-        FVector Next[8];
-        for (int I=0;I<8;++I)
+        const bool Gap=!Preview && I>Route.First && I<=Route.Last;
+        if (Gap && I<Route.Last) continue;
+        const auto Centre=At(I);
+        const auto In=I==1 ? FVector::ZeroVector : (Centre-At(I-1)).GetSafeNormal();
+        const auto Next=I==Route.Tip ? FVector::ZeroVector : (At(I+1)-Centre).GetSafeNormal();
+        const auto Axis=(In+Next).GetSafeNormal();
+        Radial=(Radial-Axis*(Axis|Radial)).GetSafeNormal();
+        if (Radial.IsNearlyZero()) Radial=Axis.GetSafeNormal2D().IsNearlyZero() ?
+            FVector::RightVector : (Axis^FVector::UpVector).GetSafeNormal();
+        const auto Cross=Axis^Radial;
+        const int Seat=FMath::Min(I-1,Route.Tip-I);
+        const double R=WireDetail::Radius*(Seat==0 ? 1.85 : Seat==1 ? 1.65 : Seat==2 ? 1.32 : 1.);
+        const int Segment=FMath::Min(I-2,Route.Tip-I);
+        const auto Tint=Preview || Segment>=3 ? Finish : Segment==0 ? Millwright::Bronze : Rubber;
+        FVector Ring[8];
+        for (int J=0;J<8;++J)
         {
-            const double Angle=(I+.5)*Tau/8.;
-            Next[I]=Centre+(Normal*FMath::Cos(Angle)+Across*FMath::Sin(Angle))*Gauge;
+            const double Angle=J*Tau/8.;
+            Ring[J]=Centre+(Radial*FMath::Cos(Angle)+Cross*FMath::Sin(Angle))*R;
         }
-        if (Started)
-            for (int I=0;I<8;++I)
+        if (I>1 && !Gap)
+            for (int J=0;J<8;++J)
             {
-                const int J=(I+1)%8;
-                Out.Quad(Previous[I],Previous[J],Next[J],Next[I],Next[I]+Next[J]-Centre*2.,Jacket);
+                const int K=(J+1)%8;
+                Out.Quad(Previous[J],Previous[K],Ring[K],Ring[J],Ring[K]+Ring[J]-Centre*2.,Tint);
             }
-        for (int I=0;I<8;++I) Previous[I]=Next[I];
-        Started=true;
-    };
-    if (ReachA>0.)
-    {
-        Section(PostA,Leave);
-        for (int I=0;I<=4;++I)
-        {
-            const double C=FMath::Cos(I*Tau/16.),S=FMath::Sin(I*Tau/16.);
-            Section(CornerA+(Along*(1.-C)+Leave*(S-1.))*BendA,Leave*C+Along*S);
-        }
+        for (int J=0;J<8;++J) Previous[J]=Ring[J];
     }
-    else Section(CornerA,Along);
-    if (Start || End || Slack)
-    {
-        // Each fillet replaces 2r of the electrically measured route
-        // with pi*r/2 of fixed jacket. Give that exact saving to the
-        // movable run and omit only the bridge between the tangent rings.
-        const FVector First=CornerA+Along*BendA,Last=CornerB-Along*BendB;
-        if (Start) *Start=First;
-        if (End) *End=Last;
-        if (Slack) *Slack=(2.-.5*UE_DOUBLE_PI)*(BendA+BendB);
-        Started=false;
-        // Short flexible strain relief hides the changing exit tangent.
-        const double Width=2.34*Gauge;
-        Out.Rail(First-Along*(.33*Gauge),First+Along*(.89*Gauge),Width,Width,WiringArt::Rubber);
-        Out.Rail(Last-Along*(.89*Gauge),Last+Along*(.33*Gauge),Width,Width,WiringArt::Rubber);
-    }
-    if (ReachB>0.)
-    {
-        for (int I=0;I<=4;++I)
-        {
-            const double C=FMath::Cos(I*Tau/16.),S=FMath::Sin(I*Tau/16.);
-            Section(CornerB+(Along*(S-1.)+Arrive*(1.-C))*BendB,Along*C+Arrive*S);
-        }
-        Section(PostB,Arrive);
-    }
-    else Section(CornerB,Along);
-
-    // Insulated boots with crimped collars visible at oblique angles.
-    ForgeArt::FPattern Turn{Out,1.};
-    auto Boot=[&](FVector Base,FVector Direction,double Reach)
-    {
-        if (Reach<11.) return;
-        Turn.Pin(Base+Direction*3.42,1.42*Gauge,3.16,WiringArt::Rubber,12);
-        Turn.Pin(Base+Direction*2.53,1.57*Gauge,1.47,Bronze,12);
-        Turn.Pin(Base+Direction*4.72,1.49*Gauge,.63,Positive ? WiringArt::LiveRed : WiringArt::ReturnBlue,12);
-    };
-    Boot(PostA,Leave,ReachA);
-    Boot(PostB,-Arrive,ReachB);
 }
 }

@@ -124,7 +124,8 @@ bool Preview(const Model::Snapshot& S,const Model::Stamp& Seen,const Model::Prop
             }
         }
     }
-    if (P.Lead) for (int I=1;I<4;++I) Line(P.Lead->P[I],P.Lead->P[I+1],Trace::Lead);
+    if (P.Lead) for (int I=1;I<P.Lead->Tip;++I)
+        Line(P.Lead->Path[I],P.Lead->Path[I+1],Trace::Lead);
     if (P.Path && P.Path->Valid)
     {
         const auto& Track=*P.Path;

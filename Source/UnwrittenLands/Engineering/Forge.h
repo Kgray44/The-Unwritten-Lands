@@ -1,6 +1,7 @@
 #pragma once
 #include "Spur.h"
 #include "Flexible.h"
+#include "Strand.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -308,7 +309,7 @@ struct Wire
 
 namespace WireDetail
 {
-inline constexpr double Radius=.6, Plane=-60.;
+inline constexpr double Radius=.39, Plane=-60.; // minimum supported post depth, never a routing target
 
 inline bool Accessible(const Part& P)
 {
@@ -328,20 +329,66 @@ inline bool Clip(double Start,double Delta,double Extent,double& Lo,double& Hi)
 
 struct Lead
 {
-    // Mount face, post, two front-plane corners, second post and face.
-    // Only the three cable segments between the posts contribute length.
-    Vec P[6]{};
-    bool Set(const Part& A,const Part& B,const Wire& W)
+    // P holds the mounting faces, posts and free-span anchors. Use the
+    // same rounded exits and seeded strand for preview, clearance and cut length.
+    static constexpr int BendSteps=5, Links=12, First=1+BendSteps, Last=First+Links;
+    static constexpr int Tip=Last+BendSteps;
+    Vec P[6]{},Path[Tip+2]{};
+    double FreeCm=0.;
+    double LengthCm() const
+    {
+        double Total=FreeCm;
+        for (int I=1;I<First;++I)
+            Total+=(Path[I+1]-Path[I]).Norm()+(Path[Tip-I]-Path[Tip-I+1]).Norm();
+        return Total;
+    }
+    bool SetEnds(const Part& A,const Part& B,const Wire& W)
     {
         if (W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
         P[4]=B.Post(W.To);
         if (!(P[1].X>=Plane && P[4].X>=Plane)) return false;
-        P[0]=P[1]+A.Axis()*(9.-.5*A.Length);
-        P[5]=P[4]+B.Axis()*(9.-.5*B.Length);
-        P[2]={Plane,P[1].Y,P[1].Z};
-        P[3]={Plane,P[4].Y,P[4].Z};
+        Path[0]=P[0]=P[1]+A.Axis()*(9.-.5*A.Length);
+        Path[Tip+1]=P[5]=P[4]+B.Axis()*(9.-.5*B.Length);
+        const Vec Across{0.,P[4].Y-P[1].Y,P[4].Z-P[1].Z};
+        const double Span=Across.Norm();
+        const Vec Along=Across*(1./std::max(.001,Span));
+        // Curve away from each lug into the direction of travel. On a
+        // projecting generator, clear the housing rim before turning back
+        // towards a recessed switch or lamp. Never extend both ends to a
+        // common depth just because one component sits further forward.
+        auto Exit=[&](const Part& Body,Vec Post,Vec Direction,double Back,int Index,int Step)
+        {
+            const bool Raised=Body.Type==Kind::Generator && Back>8.;
+            const double Run=std::min(.42*Span,Raised ? 24. : 3.2);
+            const Vec Nose=Post-Body.Axis()*(Raised ? 9. : 3.6);
+            const Vec Anchor=Nose+Direction*Run;
+            for (int I=0;I<=BendSteps;++I)
+            {
+                const double T=double(I)/BendSteps,U=1.-T;
+                Path[Index+Step*I]=Post*(U*U)+Nose*(2.*U*T)+Anchor*(T*T);
+            }
+            return Anchor;
+        };
+        P[2]=Exit(A,P[1],Along,P[4].X-P[1].X,1,1);
+        P[3]=Exit(B,P[4],Along*(-1.),P[1].X-P[4].X,Tip,-1);
+        const double Chord=(P[3]-P[2]).Norm();
+        if (!(Chord>.1)) return false;
+        FreeCm=Chord+std::min(3.5,.025*Chord);
+        return true;
+    }
+    bool Set(const Part& A,const Part& B,const Wire& W)
+    {
+        if (!SetEnds(A,B,W)) return false;
+        Flex::Span<Links> Rest;
+        auto Point=[](Vec V){return Flex::Point{V.X,V.Y,V.Z};};
+        if (!Rest.Advance(0.,Point(P[2]),Point(P[3]),FreeCm)) return false;
+        for (int I=0;I<=Links;++I)
+        {
+            const auto V=Rest.Nodes[I];
+            Path[First+I]={V.X,V.Y,V.Z};
+        }
         return true;
     }
     bool Hits(const Part& Body,const Wire& W) const
@@ -350,10 +397,10 @@ struct Lead
         // mounting stub on its own housing is allowed to enter that body.
         const Vec Axis=Body.Axis();
         const double Reach=Body.Outside()+Radius;
-        for (int I=0;I<5;++I)
+        for (int I=0;I<=Tip;++I)
         {
-            if ((I==0 && Body.Id==W.A) || (I==4 && Body.Id==W.B)) continue;
-            const Vec Start=P[I]-Body.Pos, Delta=P[I+1]-P[I];
+            if ((I==0 && Body.Id==W.A) || (I==Tip && Body.Id==W.B)) continue;
+            const Vec Start=Path[I]-Body.Pos, Delta=Path[I+1]-Path[I];
             const double X=Start.Dot(Axis), DX=Delta.Dot(Axis);
             double Lo=0.,Hi=1.;
             if (!Clip(X,DX,.5*Body.Length+Radius,Lo,Hi)) continue;
@@ -367,12 +414,12 @@ struct Lead
     }
     bool Hits(const RouteDetail::Sweep& Band) const
     {
-        for (int I=0;I<5;++I)
+        for (int I=0;I<=Tip;++I)
         {
-            const Vec D=P[I+1]-P[I];
+            const Vec D=Path[I+1]-Path[I];
             double Lo=0.,Hi=1.;
-            if (!Clip(P[I].X-Band.X,D.X,Band.HalfWidth+Radius,Lo,Hi)) continue;
-            const Vec A=P[I]+D*Lo, B=P[I]+D*Hi;
+            if (!Clip(Path[I].X-Band.X,D.X,Band.HalfWidth+Radius,Lo,Hi)) continue;
+            const Vec A=Path[I]+D*Lo, B=Path[I]+D*Hi;
             const double Span=std::hypot(B.Y-A.Y,B.Z-A.Z);
             if (Span<1.e-10)
             {
@@ -420,8 +467,10 @@ public:
     double LengthM(const Wire& W) const
     {
         WireDetail::Lead G;
-        if (!LeadFor(W,G)) return 0.;
-        return .01*((G.P[1]-G.P[2]).Norm()+(G.P[2]-G.P[3]).Norm()+(G.P[3]-G.P[4]).Norm());
+        if (!W.A || !W.B || Count<0 || Count>MaxParts) return 0.;
+        const int A=Index(W.A),B=Index(W.B);
+        if (A<0 || B<0 || !G.SetEnds(Parts[A],Parts[B],W)) return 0.;
+        return .01*G.LengthCm();
     }
     bool WireClear(const Wire& W) const
     {
@@ -430,7 +479,6 @@ public:
         WireDetail::Lead G;
         if (!LeadFor(W,G) || (W.Id && (W.Id>=Next || W.A>=W.Id || W.B>=W.Id || Index(W.Id)>=0))) return false;
         bool Found=false;
-        int A=0,B=0;
         for (int I=0;I<Wires;++I)
         {
             const auto& Other=Cables[I];
@@ -444,10 +492,8 @@ public:
             // Crossings are insulated. Only a shared post is a junction.
             const bool One=Other.Uses(W.A,W.From), Two=Other.Uses(W.B,W.To);
             if (One && Two) return false;
-            A+=int(One);
-            B+=int(Two);
         }
-        if ((W.Id && !Found) || A>=2 || B>=2) return false;
+        if (W.Id && !Found) return false;
         for (int I=0;I<Count;++I)
             if (!Parts[I].Fits() || G.Hits(Parts[I],W)) return false;
         for (int I=0;I<Routes;++I)
