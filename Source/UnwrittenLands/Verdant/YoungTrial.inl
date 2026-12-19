@@ -3,6 +3,13 @@
 struct FYoungTrial
 {
     TArray<FSoftObjectPath> Paths;
+    struct FOffers
+    {
+        TUniquePtr<W::Rights> Rights;
+        TUniquePtr<W::CanopyLayer> Layer;
+        double Ms=0.;
+    };
+    TFuture<TSharedPtr<FOffers>> Offers;
     TUniquePtr<W::Rights> Retained;
     TUniquePtr<W::CanopyLayer> Plan;
     TSharedPtr<const W::BeltMix> Stand;
@@ -95,6 +102,24 @@ struct FYoungTrial
         {
             using G=W::GapSaplings;
             const auto Contact=[&](const G::Row& Row,double Edge){return Check(S,Owner,Row,Edge);};
+            if (Offers.IsValid())
+            {
+                if (Stand!=A->MidstoryStand || Owner.PlannedTrees!=&Trees || Owner.PlannedTerrain!=&Terrain)
+                    return Result::Failed;
+                if (!Offers.IsReady()) return Result::Pending;
+                auto Draft=Offers.Get();
+                Offers=TFuture<TSharedPtr<FOffers>>();
+                if (Draft)
+                {
+                    Retained=MoveTemp(Draft->Rights);
+                    Plan=MoveTemp(Draft->Layer);
+                    if (!Plan->Current(Ticket) || &Retained->Shrubs!=Owner.Thicket.Get() ||
+                        &Retained->Young!=Owner.Growth.Get() || &Retained->Beds!=Owner.Drifts.Get() ||
+                        &Retained->FloorPlan!=Owner.Colonies.Get()) return Result::Failed;
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_OFFERS candidates=%d worker_ms=%.3f"),
+                        int32(Plan->ContactCount()),Draft->Ms);
+                }
+            }
             if (!Plan)
             {
                 Stand=A->MidstoryStand;

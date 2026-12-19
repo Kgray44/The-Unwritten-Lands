@@ -27,17 +27,19 @@ struct FNursery
             Models.Emplace(Package+TEXT(".")+Leaf);
         }
         Assets.Append(Models);
-        if (!Wildwood::ReviewLayer(TEXT("WoodlandBrushwood"))) return;
+        Alternatives.SetNum(FPlan::Kinds);
         for (int I=0;I<FPlan::Kinds;++I)
         {
+            if (!Wildwood::BroadleafShoot(FPlan::Form(I).Code)) continue;
             const auto* Option=Arbor::Brushwood::Find(FPlan::Form(I).Code);
             if (!Option) {Alternatives.Reset();return;}
             const FString Leaf=FString(TEXT("SM_Brushwood_"))+UTF8_TO_TCHAR(Option->Name);
             const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
             if (!FPackageName::DoesPackageExist(Package)) {Alternatives.Reset();return;}
-            Alternatives.Emplace(Package+TEXT(".")+Leaf);
+            Alternatives[I]=FSoftObjectPath(Package+TEXT(".")+Leaf);
         }
-        Assets.Append(Alternatives);
+        for (const auto& Path:Alternatives)
+            if (!Path.IsNull()) Assets.Add(Path);
     }
 
     void Retire()
@@ -139,18 +141,19 @@ struct FNursery
                     if (Model->GetNumSections(L)!=1 || Model->GetNumTriangles(L)!=int(Spec.Triangles[L])) return nullptr;
                 return Model;
             };
-            if (I==0 && Alternatives.Num()==FPlan::Kinds)
+            if (I==0 && Alternatives.Num()==FPlan::Kinds && Wildwood::BroadleafShoot(314))
             {
                 UseBrushwood=true;
                 for (int J=0;J<FPlan::Kinds;++J)
                 {
+                    if (Alternatives[J].IsNull()) continue;
                     const auto* Option=Arbor::Brushwood::Find(FPlan::Form(J).Code);
                     if (!Option || !Valid(Alternatives[J],*Option)) {UseBrushwood=false;break;}
                 }
             }
             auto* Mesh=Valid(Models[I],Art);
             if (Sprouts[I].IsEmpty() || !Mesh) return Result::Failed;
-            if (UseBrushwood)
+            if (UseBrushwood && !Alternatives[I].IsNull())
             {
                 Mesh=Valid(Alternatives[I],*Arbor::Brushwood::Find(Art.Code));
                 if (!Mesh) return Result::Failed;
@@ -185,8 +188,11 @@ struct FNursery
             S.YoungBatches.Add(Ref);
         }
         Published=true;
-        if (Wildwood::ReviewLayer(TEXT("WoodlandBrushwood")))
-            UE_LOG(LogTemp,Display,TEXT("WOODLAND_BRUSHWOOD active=%d groups=%d"),int(UseBrushwood),FPlan::Kinds);
+        int Replaced=0;
+        if (UseBrushwood)
+            for (int I=0;I<FPlan::Kinds;++I)
+                if (!Alternatives[I].IsNull() && FSoftObjectPath(Meshes[I]->GetStaticMesh().Get())==Alternatives[I]) ++Replaced;
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_BRUSHWOOD active=%d groups=%d"),int(UseBrushwood),Replaced);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY patches=%d fir=%d birch=%d pine=%d beech=%d remote=%d ids=%016llx candidates=%d worker_ms=%.3f"),
             Patches,Sprouts[0].Num(),Sprouts[1].Num(),Sprouts[2].Num(),Sprouts[3].Num(),Remote,Signature,
             int(Draft->Rows.size()),Draft->Ms);

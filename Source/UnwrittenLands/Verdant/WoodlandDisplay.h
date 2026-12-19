@@ -92,6 +92,14 @@ inline bool FullShoots()
     return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandShootControl"));
 }
 
+// The complete four-species trial remains available for paired editor walks.
+// Only the two deciduous models are selected on normal mixed-forest visits.
+inline bool BroadleafShoot(unsigned Code)
+{
+    if (ReviewLayer(TEXT("WoodlandBrushwood"))) return true;
+    return (Code==314 || Code==315) && !ReviewLayer(TEXT("WoodlandYouthControl"));
+}
+
 inline bool DisplayLayer(const TCHAR* Switch)
 {
     return !Comparison() || FParse::Param(FCommandLine::Get(),Switch);

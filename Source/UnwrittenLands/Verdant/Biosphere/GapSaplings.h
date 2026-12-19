@@ -78,6 +78,14 @@ private:
         return true;
     }
 
+    void Append(const Row& row)
+    {
+        auto& first=Head[Bin(row.Plant.Y)*Side+Bin(row.Plant.X)];
+        Next.push_back(first);
+        first=std::int16_t(Rows.size());
+        Rows.push_back(row);
+    }
+
     template<class Context,class Contact>
     bool Family(const Context& p,const Stem& tree,const Contact& contact)
     {
@@ -177,10 +185,7 @@ private:
             const auto right=contact(row,edge);
             if (right==Right::Closed) {++Reject.Closed;continue;}
             if (right!=Right::Open) return Stop();
-            auto& first=Head[Bin(y)*Side+Bin(x)];
-            Next.push_back(first);
-            first=std::int16_t(Rows.size());
-            Rows.push_back(row);
+            Append(row);
             ++planted;
         }
         return true;

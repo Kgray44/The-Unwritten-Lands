@@ -21,6 +21,8 @@ class CanopyLayer
     GapSaplings Plan;
     std::span<const Belt::Row> Stems;
     std::size_t Verified=0;
+    std::vector<Row> Pending;
+    std::size_t NextContact=0;
     friend class GapSaplings;
 
     std::optional<Rights::Neighbours> Nearby(double x,double y) const
@@ -120,7 +122,32 @@ public:
         Plan.Allocate(Stems.size());
         return true;
     }
-    bool Ready() const {return Plan.Token && !Plan.Failed && Verified==Stems.size() && Plan.Cursor==Stems.size();}
+    bool Ready() const
+    {
+        return Plan.Token && !Plan.Failed && Verified==Stems.size() &&
+               Plan.Cursor==Stems.size() && NextContact==Pending.size();
+    }
+    // Generate an ordered superset from a sealed late stand. Treat every
+    // possible contact as closed on the worker so neither accepted siblings
+    // nor the per-parent limit can suppress a later candidate. Stations use
+    // independent draws. Only the owner can commit rows, in Step below.
+    template<class Cancel>
+    bool PrepareContacts(std::uint64_t token,const Cancel& cancelled)
+    {
+        if (!Retained || !Current(token) || Verified || Plan.Cursor) return Plan.Stop();
+        constexpr std::size_t limit=16384;
+        const auto collect=[&](const Row& row,double)
+        {
+            if (Pending.size()>=limit) return GapSaplings::Right::Unknown;
+            Pending.push_back(row);
+            return GapSaplings::Right::Closed;
+        };
+        while (Plan.Cursor<Stems.size())
+            if (cancelled() || !Step(token,collect,16)) return Plan.Stop();
+        Plan.Reject.Closed=0;
+        return Current(token) && !cancelled();
+    }
+    std::size_t ContactCount() const {return Pending.size();}
     // Consume only the parent validation budget. This leaves a single
     // window before any dependent sapling is considered. The owner may
     // arbitrate whole V6 events in this window and lock the winning set in
@@ -170,6 +197,25 @@ public:
     bool Step(std::uint64_t token,const Contact& contact,unsigned budget)
     {
         if (!budget || !Current(token)) return Plan.Stop();
+        if (Plan.Cursor==Stems.size() && NextContact<Pending.size())
+        {
+            // All offers for a parent are contiguous. Earlier admissions
+            // and live terrain contacts have exactly the serial priority.
+            for (;budget && NextContact<Pending.size();--budget,++NextContact)
+            {
+                const auto& row=Pending[NextContact];
+                const auto size=Plan.Rows.size();
+                if (size>=GapSaplings::PerParent &&
+                    Plan.Rows[size-GapSaplings::PerParent].Parent==row.Parent) continue;
+                const double edge=row.Crown+GapSaplings::Gap;
+                if (!Plan.Free(row.Plant.X,row.Plant.Y,edge)) {++Plan.Reject.Sibling;continue;}
+                const auto right=contact(row,edge);
+                if (right==GapSaplings::Right::Closed) {++Plan.Reject.Closed;continue;}
+                if (right!=GapSaplings::Right::Open) return Plan.Stop();
+                Plan.Append(row);
+            }
+            return true;
+        }
         if (Verified<Stems.size())
         {
             const auto start=Verified;
@@ -186,6 +232,6 @@ public:
         return std::span<const Row>(Plan.Rows);
     }
     const auto& Stats() const {return Plan.Stats();}
-    std::size_t Bytes() const {return sizeof(*this)-sizeof(Plan)+Plan.Bytes();}
+    std::size_t Bytes() const {return sizeof(*this)-sizeof(Plan)+Plan.Bytes()+Pending.capacity()*sizeof(Row);}
 };
 }

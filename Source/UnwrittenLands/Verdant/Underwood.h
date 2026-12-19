@@ -674,6 +674,24 @@ struct FLayer
             // validates real ground contacts and submits the earlier cohorts.
             if (Prepared->Ferns && Nursery.Models.Num()==FNursePlan::Kinds && S.Owner->MidstoryStand)
             {
+                if (YoungTrial && !Wildwood::ReviewLayer(TEXT("WoodlandSerialOffers")))
+                {
+                    YoungTrial->Stand=S.Owner->MidstoryStand;
+                    YoungTrial->Offers=Async(EAsyncExecution::ThreadPool,
+                        [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,
+                         Mixed=S.Owner->MidstoryStand,Ticket=Token]()->TSharedPtr<FYoungTrial::FOffers>
+                        {
+                            const double Began=FPlatformTime::Seconds();
+                            auto Draft=MakeShared<FYoungTrial::FOffers>();
+                            Draft->Rights=MakeUnique<W::Rights>(W::Rights{*Canopy,*World,Ticket,Job->Prior,
+                                *Job->Brush,*Job->Young,*Job->Shade,*Job->Ferns});
+                            Draft->Layer=MakeUnique<W::CanopyLayer>(*Draft->Rights);
+                            if (!Draft->Layer->Begin(*Mixed,Ticket,true) ||
+                                !Draft->Layer->PrepareContacts(Ticket,[&]{return Job->Cancelled.Load();})) return {};
+                            Draft->Ms=1000.*(FPlatformTime::Seconds()-Began);
+                            return Draft;
+                        });
+                }
                 Nursery.Task=Async(EAsyncExecution::ThreadPool,
                     [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,
                      Mixed=S.Owner->MidstoryStand,Ticket=Token]()->TSharedPtr<FNursePlan>

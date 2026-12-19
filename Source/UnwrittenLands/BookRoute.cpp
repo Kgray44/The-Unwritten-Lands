@@ -462,7 +462,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             TEXT("SM_Bristle_SpruceSeedling") : TEXT("SM_Nursery_SpruceSeedling");
         const bool Low=ForestSurvey && Island.Recipe.ForestVersion==2 && Verdant::Wildwood::FullShoots();
         const bool Layered=YoungSite && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
-        const bool FullSeedling=SeedGroup && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBrushwood"));
+        const bool FullSeedling=SeedGroup && Verdant::Wildwood::BroadleafShoot(
+            Command==TEXT("BirchGroup") ? 314u : Command==TEXT("BeechGroup") ? 315u :
+            Command==TEXT("PineGroup") ? 114u : 113u);
         const TCHAR* Form=FullSeedling ? (Command==TEXT("FirGroup") ? TEXT("SM_Brushwood_SpindleFir") :
             Command==TEXT("BirchGroup") ? TEXT("SM_Brushwood_Goldstem") :
             Command==TEXT("PineGroup") ? TEXT("SM_Brushwood_FiveNeedle") : TEXT("SM_Brushwood_CopperBud")) :
