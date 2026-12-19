@@ -8,7 +8,9 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
-**Earlier woodland on return · Windows 136 queued** · Fir, hemlock and yellow birch were ready before walking on all three [Unreal standalone return tests](docs/STATUS.md). Wildwood, High Corrie and Wildwood Ridge retain 262, 221 and 276 decorative young trees respectively. Windows 131 remains the latest verified package while build 128 contains protected player data.
+**Young woodland groups · Windows 137 queued** · In a solo visit through **F10 → Explore Verdant Valleys**, step away from the trail. Look for beech in Wildwood, fir and white pine in High Corrie and young yellow birch in Wildwood Ridge. Use **V** for a first-person view and **Y** to change the wind. [Unreal standalone results](docs/STATUS.md) include 9,028 new decorative trees across three valleys. Some stands still have long sightlines. Windows 131 remains the last verified package while 128 contains protected player data.
+
+**Earlier woodland on return · included in the 137 request** · Fir, hemlock and yellow birch were ready before walking on all three [Unreal standalone return tests](docs/STATUS.md). Wildwood, High Corrie and Wildwood Ridge retain 262, 221 and 276 decorative young trees respectively. Windows 131 remains the latest verified package while build 128 contains protected player data.
 
 **Branch structure · included in the 135 request** · In Wildwood, look at the maple against the slope to the right of the trail. Lower forks now connect to the main crown. Young fir and hemlock have fuller lower branches across all three mixed forests. [Editor results and performance limits](docs/STATUS.md) include the saved return. Windows 131 remains playable while the oldest package contains protected player data.
 

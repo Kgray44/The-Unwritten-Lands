@@ -1,5 +1,25 @@
 # Genesis delivery log
 
+## Sheltered young woodland · 19 December 2026
+
+**Standalone Unreal 5.9 PASS. Windows 137 deferred.** The ordinary solo mixed forest now has groups of two to six flexible young trees. Seed trees, climate, shade, leaf litter, exposure, soil and terrain guide each group. Young plants use the existing wind and contact material. They have no collision, do not change the parent stand and never displace existing plants. They appear after the taller saplings. Older forest versions and multiplayer skip the new layer.
+
+| Destination | Groups | Balsam fir | Yellow birch | White pine | American beech | Total | Beyond 100 m from origin |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wildwood | 1,452 | 482 | 1,132 | 778 | 1,275 | 3,667 | 3,393 |
+| High Corrie | 1,057 | 688 | 995 | 875 | 233 | 2,791 | 2,616 |
+| Wildwood Ridge | 1,045 | 503 | 966 | 705 | 396 | 2,570 | 2,350 |
+
+Grove137A at 4fdf888c passed the ordinary walk, camera switch, save, departure and return. ReturnWoods.py checked the earlier plant layers against Grove135B. Nursery.py checked identities, counts, order and rejection cases. In table order, new groups finished 162/234/207 frames before scripted movement on arrival and 32/97/50 on return. Trees137B also verified four registered mesh groups per valley and paired 1280 × 720 views of each from standing height. These are selected views. Wildwood 06 shows birch growing between trunks. Its 04 fir looks thin against the sky and 10 has large bare patches. The trail and exposed wall are still open in Grove137A 11 and 18.
+
+For the 50 return movement frames 2080–2129, frame p95 in ms from Grove136A to Grove137A was 15.49 → 12.50, 14.74 → 14.74 and 12.32 → 12.44. For 2430–2479 it was 12.07 → 12.75, 13.98 → 14.80 and 12.54 → 11.71. These single photographed editor runs do not isolate cost or establish native-resolution performance. Peak game-thread work in the new layer reached 2.54 ms. Placement computed on a worker and can finish later under load.
+
+Solo137C completed the unattended launcher test. On return the last four groups finished one frame **after** movement began. Depart137A switched away after the first plan and before the new groups appeared. Only the restored visit showed those groups, once with the expected identity. The exact cancellation point was not measured.
+
+Breeze137A held a standing-height view of a Wildwood fir against the sky. Y raised reported wind from 6.3 to 13.3 m/s and the next Y restored 6.3. FirMotion.py measured the horizontal centroid of the isolated upper foliage in six stills spaced nine simulation frames apart per condition. The spans were 22.75, 14.29 and 16.54 pixels at 1280 × 720. This verifies movement at one site. It does not establish smoothness or stronger motion in higher wind.
+
+Windows request 07499dce checks each group before publication and includes 132–136. The worker deferred before rotation because 128 contains player data. 131 remains the last verified Windows package. Multiplayer, owner visual review and interactive launch testing remain open.
+
 ## Earlier woodland on return · 19 December 2026
 
 **Standalone Unreal 5.9 PASS. Windows 136 deferred.** Grove136A at 13ee9fea uses one cancellable background job for the five dependent growth plans in ordinary solo mixed forests. The job owns a frozen rock index and pins terrain, trees and the ordered initial footprints. Live checks, registration and reveal stay on the game thread. The floodplain index now stays available until the last sapling check. Old forest recipes and the reserved-site experiment keep their serial path.
