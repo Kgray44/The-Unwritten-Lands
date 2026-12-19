@@ -168,14 +168,13 @@ def check(path):
             assert np.any((b<c)|(d<a))
         print("LOD",level,"vertices",len(p),"triangles",len(f),"min burial, max relief cm",
               np.round([min(r[0] for r in rows),max(r[1] for r in rows)],3))
-        projected = []
+        projected = {}
         for name,mesh in (("stock",stock),("spall",m)):
-            values = {k:projection(mesh,s,grid) for k,s in sites.items()}
-            totals = sum(values.values())
-            projected.append(totals)
+            projected[name] = {k:projection(mesh,s,grid) for k,s in sites.items()}
+            totals = sum(projected[name].values())
             print(name,"projected, >30 degree normal tilt px^2 (11,12)",totals.round(2).tolist())
-        assert np.all(projected[1][:,1] < projected[0][:,1])
-        for key,result in values.items():
+        for key,result in projected["spall"].items():
+            assert np.all(result[:,1] < projected["stock"][key][:,1]), key
             area = result[:,0]
             if level==0:
                 coverage[key] = area
