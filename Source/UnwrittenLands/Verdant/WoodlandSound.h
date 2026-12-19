@@ -40,6 +40,20 @@ struct Mix
 {
     float Wood, Grass, Broadleaf, Upland, Cushion, Crackle;
 };
+// One listener sample. Optical shade gates both sends so a treeless
+// patch cannot become muffled on the strength of a regional label alone.
+struct ShelterGain { float Wind=1.f,Surf=1.f; };
+inline ShelterGain UnderTrees(double shade,const Ecoregions::Community& c,float beach)
+{
+    if (!(shade>0. && shade<=1.)) return {};
+    const double intact=1.-.83*c.Weight(Ecoregions::Family::Storm);
+    const double baffle=shade*c.Closure*(.4+.6*c.Age)*intact;
+    const double lee=shade*(.5+.5*c.Shelter)*(1.-.52*c.Exposure);
+    const double inland=(1.-c.Salt)*(1.-std::clamp(beach,0.f,1.f));
+    return {float((1.-.42*lee)*(1.-.26*baffle)),
+            float((1.-.47*shade*inland)*(1.-.34*baffle*inland))};
+}
+
 inline Mix Listen(const Habitat& site)
 {
     const auto unit=[](double x){return float(std::clamp(x,0.,1.));};

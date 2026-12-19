@@ -34,6 +34,20 @@ int main()
     assert(oak.Broadleaf>pine.Broadleaf && oak.Crackle>wet.Crackle && wet.Crackle==0);
     Verdant::Ecoregions::Community damp{};
     damp.Mud=1.f;
+    auto mature=damp;
+    mature.Shelter=mature.Age=mature.Closure=1.f;
+    const auto forest=UnderTrees(1.,mature,0.f);
+    assert(forest.Wind>.42f && forest.Wind<.44f && forest.Surf>.34f && forest.Surf<.36f);
+    assert(UnderTrees(0.,mature,0.f).Wind==1.f && UnderTrees(NAN,mature,0.f).Surf==1.f);
+    assert(UnderTrees(1.,mature,1.f).Surf==1.f);
+    mature.Weights[unsigned(Verdant::Ecoregions::Family::Storm)]=1.f;
+    assert(UnderTrees(1.,mature,0.f).Wind>forest.Wind);
+    for (int i=0;i<=100;++i)
+    {
+        const auto less=UnderTrees(i*.01,mature,.2f);
+        const auto more=UnderTrees((i+1)/101.,mature,.2f);
+        assert(more.Surf<=less.Surf && more.Wind<=less.Wind);
+    }
     assert(Listen({1.,0.,.8,0.,1.,.1,32.,1.},damp).Crackle==0.f);
     assert(Listen({1.,0.,.8,0.,0.,.1,32.,1.},damp).Cushion>oak.Cushion);
     for (int bits=0;bits<256;++bits)
