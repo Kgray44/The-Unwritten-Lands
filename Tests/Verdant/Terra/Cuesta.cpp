@@ -106,6 +106,40 @@ static void Wall(const V::World& old,const V::World& w,Station e)
         e.Frame,hits,lowering/hits,peak,half,miss,normal,deep,was,high);
 }
 
+// A measured feature of the right wall, used only for verification.
+// Three consecutive mesh edges join (68,24) to (80,12). Require the
+// steeper side to stay on the same side of the contact, not alternate
+// across a set of isolated facets. Check 16 pairs of sightlines per edge
+// just inside both incident triangles throughout the approach.
+static int VisibleLip(const V::World& w,Station e)
+{
+    constexpr double angle=std::numbers::pi/180.;
+    int count=0;
+    for (int i=0;i<3;++i)
+    {
+        const double x=68.+4.*i,y=24.-4.*i;
+        const auto upper=w.At(x+8./3.,y-4./3.),lower=w.At(x+4./3.,y-8./3.);
+        assert(upper && lower && upper->ChannelM>26. && lower->ChannelM>26.);
+        const double across=w.At(x+4.,y-4.)->ElevationM-w.At(x,y)->ElevationM;
+        const double residual=std::abs(across+4.*(.09+.118))/std::hypot(4.,4.);
+        const bool continuous=lower->SlopeRad-upper->SlopeRad>=10.*angle &&
+            lower->SlopeRad>=55.*angle && residual<=.20;
+        for (int j=0;j<16;++j)
+        for (double side:{0.,4.})
+        {
+            const double along=.98*4.*(j+.5)/16.;
+            const double depth=x+along+.02*side-e.X,north=y-along-.02*(4.-side);
+            const double u=north/depth,v=(w.At(e.X+depth,north)->ElevationM-e.Z)/depth;
+            assert(u>0. && u<1. && v>0. && v<.5625);
+            assert(std::abs(First(w,e,u,v)-depth)<1.e-6);
+        }
+        if (e.Frame==14) std::printf("%08x edge %.0f,%.0f slope %.2f/%.2f bed residual %.4f\n",
+            w.Digest,x,y,upper->SlopeRad/angle,lower->SlopeRad/angle,residual);
+        count+=continuous;
+    }
+    return count;
+}
+
 // Measure connected slope breaks on a common, control-only sample.
 // Classify the same opposed pair of edges on each surface. A tread
 // passes into a much steeper riser without reversing the fall line.
@@ -246,7 +280,11 @@ int main()
     Verify(old,w,mass);
     constexpr Station walkEyes[]={{11,32.32854,10.74258},{12,36.09104,10.19355},
                                   {13,39.85354,9.57587},{14,43.61604,9.41811}};
-    for (const auto& e:walkEyes) Wall(old,w,e);
+    for (const auto& e:walkEyes)
+    {
+        Wall(old,w,e);
+        assert(VisibleLip(old,e)==0 && VisibleLip(w,e)==3);
+    }
     Distance(old,w);
     TerrainCheck::CompareLand(old,w);
 
