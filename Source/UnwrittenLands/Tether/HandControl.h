@@ -36,7 +36,7 @@ public:
         // The T01 light lip is NOT a rated lift anchor. In addition to
         // this guard the host must validate dynamic reactions every step.
         if (Used || !LineV1::Detail::Valid(Latch.Identity) || !Latch.Step || !Latch.Route ||
-            !Motor.Valid() || std::abs(Motor.RadiusM*100.-DrumRadiusCm)>1.e-9 ||
+            !Motor.Valid() ||
             !Flex::ContactDetail::FiniteCm(SupportN) || SupportN < Motor.BrakeN)
             return false;
         Used = Active = true;

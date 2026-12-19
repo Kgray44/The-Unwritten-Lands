@@ -1,5 +1,6 @@
 #include "../Horizon.h"
 #include "GrappleGround.h"
+#include "ReelStorage.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "GrappleAscent.h"
 #endif
@@ -32,6 +33,8 @@ bool AHorizonController::GrappleTrial()
 struct FGrappleHost
 {
     Tether::FGrapple Tool;
+    Ingenuity::Reel::Report Parts{};
+    uint64 OwnerKey=0;
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<AIsland> Land;
     TWeakObjectPtr<UGenesisTerrain> Surface;
@@ -91,7 +94,10 @@ struct FGrappleHost
         F.WorldHi=(uint64(World.A)<<32)|World.B;
         F.WorldLo=(uint64(World.C)<<32)|World.D;
         F.WorldRevision=Revision;
-        F.Player=uint64(PC.GetUniqueID())+1;
+        if (Parts.Device!=PC.ReelEquipment.Device || Parts.Revision!=PC.ReelEquipment.Revision ||
+            OwnerKey!=PC.ReelEquipment.OwnerId || PC.Refit) return false;
+        F.Player=OwnerKey;
+        F.Assembly=&Parts;
         F.Generation=Generation;
         F.FirstPerson=PC.FirstPersonWalk();
         F.BodyGrip=true;
@@ -216,6 +222,10 @@ void AHorizonController::UpdateCameraManager(float Dt)
         if (!It || !It->Ready || !It->WorldId.IsValid() || !It->IsWildwood() || !It->ReadyValley() ||
             It->IsShowcase() || It->AuthoredRevision!=1 || It->Recipe.ForestVersion!=2) return;
         auto Pending=MakeShared<FGrappleHost>();
+        ReelHost::Kit Kit;
+        if (Refit || !EnsureReel() || !ReelHost::Unpack(ReelEquipment,Kit)) return;
+        Pending->Parts=Ingenuity::Reel::Inspect(Ingenuity::Reel::Field(),Kit.Installed);
+        Pending->OwnerKey=ReelEquipment.OwnerId;
         Pending->Land=*It;
         Pending->Surface=It->Surface.Get();
         Pending->Walker=WalkerPawn;
@@ -227,6 +237,9 @@ void AHorizonController::UpdateCameraManager(float Dt)
         if (!Pending->Current(*WalkerPawn) || !Pending->Frame(*this,Start,true)) return;
         auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Equipment/M_FieldFinish.M_FieldFinish"));
         if (!Finish || !Pending->Tool.Equip(Start,&FGrappleGround::Resolve,Finish)) return;
+        UE_LOG(LogTemp,Display,TEXT("REEL_DRAW device=%llu revision=%llu reach=%.4f diameter=%.5f reduction=%.3f energy=%.4f"),
+            ReelEquipment.Device,ReelEquipment.Revision,Pending->Parts.ReachM,Pending->Parts.DiameterM,
+            Pending->Parts.Reduction,ReelEquipment.EnergyJ);
         Grapple=MoveTemp(Pending);
         Notify(FString::Printf(TEXT("Grapple   %s aim   %s fire   %s release"),*KeyLabel(EKeys::RightMouseButton),
             *KeyLabel(EKeys::LeftMouseButton),*KeyLabel(EKeys::Seven)));
@@ -252,7 +265,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
             H.Tool.Stage()==Tether::EStage::Seated)
         {
             auto Trial=MakeShared<GrappleMovement::FAscent>();
-            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier))
+            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier,ReelEquipment))
             {
                 H.Driver=this;
                 H.Ascent=Trial;
@@ -327,7 +340,7 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
     if (Walker && Held->Current(*Walker) && !ReturningForest && !CoveDestination &&
         GetNetMode()==NM_Standalone && HasAuthority() &&
         Walker->GetActorLocation().Equals(Before,.01) &&
-        Motion->Update(*Walker,Held->Tool,Seconds,Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W))) return;
+        Motion->Update(*Walker,Held->Tool,Seconds,Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),ReelEquipment)) return;
     Held->Tool.Release();
     Held->EndMotion();
 #endif

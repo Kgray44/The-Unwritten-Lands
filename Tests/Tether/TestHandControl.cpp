@@ -37,9 +37,9 @@ struct Stand
         ++S.Tag.Step;
         CHECK(Rope.Latch(S).Ok && Winch.Attach(Rope,TestMotor).Ok);
         CHECK(!Lever.Arm(S.Tag,TestMotor,25.)); // T01 surface
-        auto Mismatch=TestMotor;
-        Mismatch.RadiusM=.05;
-        CHECK(!Lever.Arm(S.Tag,Mismatch,5000.));
+        auto Invalid=TestMotor;
+        Invalid.RadiusM=0.;
+        CHECK(!Lever.Arm(S.Tag,Invalid,5000.));
         CHECK(Lever.Arm(S.Tag,TestMotor,5000.));
         Lever.Focus(true);
     }

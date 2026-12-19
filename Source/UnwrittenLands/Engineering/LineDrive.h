@@ -23,12 +23,17 @@ struct Profile
     // line in. Fixed effective drum radius. No electrical regeneration.
     double RadiusM=0.,StallNm=0.,FreeRadS=0.,PowerW=0.,Efficiency=0.;
     double BrakeN=0.,CatchLimitNs=0.,AccelMs2=0.,DescentMs=0.,MinimumM=0.;
+    // Input-side rotational energy expressed at drum angular speed.
+    // The drive and its assembly bindings are optional for legacy rigs.
+    double InertiaKgM2=0.;
+    Id Device=0,Revision=0,Owner=0;
     bool Valid() const
     {
         using Flex::ContactDetail::FiniteCm;
         for (double V:{RadiusM,StallNm,FreeRadS,PowerW,Efficiency,BrakeN,CatchLimitNs,AccelMs2,DescentMs})
             if (!FiniteCm(V) || V<=0.) return false;
-        return RadiusM>=.001 && RadiusM<=10. && FreeRadS*RadiusM<=100. &&
+        return FiniteCm(InertiaKgM2) && InertiaKgM2>=0. &&
+            ((!Device && !Revision && !Owner) || (Device && Revision && Owner)) && RadiusM>=.001 && RadiusM<=10. && FreeRadS*RadiusM<=100. &&
             DescentMs<=100. && AccelMs2<=1000. && Efficiency<=1. &&
             FiniteCm(MinimumM) && MinimumM>=0.;
     }
@@ -94,7 +99,7 @@ struct Proposal
     const char* Why="Not prepared";
     Reaction A{},B{};
     double Seconds=0.,PaidM=0.,RateMs=0.,TensionN=0.,ShaftNm=0.;
-    double InputJ=0.,BodyJ=0.,HeatJ=0.,ImpactJ=0.;
+    double InputJ=0.,BodyJ=0.,HeatJ=0.,ImpactJ=0.,RotorJ=0.;
     bool EndsLine() const {return Status==Response::Overload || Status==Response::Obstructed;}
 };
 struct Acceptance
@@ -108,9 +113,9 @@ struct Ledger
 {
     Stamp Tag{};
     double PhaseRad=0.,RateRadS=0.,InputJ=0.,BodyJ=0.,HeatJ=0.,ImpactJ=0.;
-    double TensionN=0.,LoadFraction=0.;
+    double TensionN=0.,LoadFraction=0.,RotorJ=0.;
     Response Status=Response::Unavailable;
-    double BalanceJ() const {return InputJ-BodyJ-HeatJ;}
+    double BalanceJ() const {return InputJ-BodyJ-HeatJ-RotorJ;}
 };
 
 class Drive
@@ -272,22 +277,34 @@ class Drive
             }
         }
         if (!(Force>=0. && Force<=Motor.BrakeN)) return false;
-        const double Input=std::max(0.,Work)/Motor.Efficiency;
+        // The motor pays for increasing shaft kinetic energy, including
+        // take-up while the line is unloaded. On reversal or a sudden stop
+        // the brake dissipates old spin. No credit is returned to inventory.
+        const double Kg=Motor.InertiaKgM2/(Motor.RadiusM*Motor.RadiusM);
+        const double FinalRate=StrokeIn.Rate(H);
+        const double Spin=.5*Kg*FinalRate*FinalRate;
+        const double Kept=std::min(Book.RotorJ,.5*Kg*StrokeIn.Begin*StrokeIn.Begin);
+        const double Gain=std::max(0.,Spin-Kept);
+        const double Assisted=std::min(Gain,std::max(0.,-Work)*Motor.Efficiency);
+        const double Input=std::max(0.,Work)/Motor.Efficiency+(Gain-Assisted);
+        const double Accelerating=Kg*std::max(0.,std::abs(FinalRate)-std::abs(StrokeIn.Begin))/H;
         const double MaxRate=std::max(StrokeIn.Begin,StrokeIn.Rate(H));
         const double Pull=Motor.Efficiency*Motor.StallNm/Motor.RadiusM*
             std::max(0.,1.-MaxRate/(Motor.FreeRadS*Motor.RadiusM));
-        if (L>Paid && (Force+Shock.Size()/H>Pull || Input>Motor.PowerW*H || Input>F.AvailableJ)) return false;
+        if (L>Paid && Force+Shock.Size()/H+Accelerating*Motor.Efficiency>Pull) return false;
+        if (Input>Motor.PowerW*H || Input>F.AvailableJ) return false;
         Out.Seconds=H;
         Out.A=At(F.A,ArmA,Shock,Smooth,H);
         Out.B=At(F.B,ArmB,Shock*(-1.),Smooth*(-1.),H);
         Out.PaidM=Paid;
         Out.RateMs=StrokeIn.Rate(H);
         Out.TensionN=Force;
-        Out.ShaftNm=Force*Motor.RadiusM/(L>Paid ? Motor.Efficiency : 1.);
+        Out.ShaftNm=Motor.RadiusM*(L>Paid ? Force/Motor.Efficiency+Accelerating : Force);
+        Out.RotorJ=Spin;
         Out.InputJ=Input;
         Out.BodyJ=Work-Impact;
         Out.ImpactJ=Impact;
-        Out.HeatJ=Input-Out.BodyJ;
+        Out.HeatJ=std::max(0.,Input-Out.BodyJ+(Book.RotorJ-Spin));
         return true;
     }
 
@@ -328,6 +345,9 @@ public:
         if (Bound || Rope.Coupled || S.Mode!=Phase::Latched || !P.Valid() ||
             P.MinimumM>S.Current.PaidM || S.Current.A.Body==S.Current.B.Body)
             return {false,"Requires a fresh latched pair and rated drive"};
+        const auto& Source=S.Current.A;
+        if (P.Device && (Source.Body!=P.Owner || Source.Component!=P.Device || Source.Generation!=P.Revision))
+            return {false,"Assembly changed since launch"};
         Motor=P;
         Bound=Rope.Coupled=true;
         Origin=Book.Tag=S.Current.Tag;
@@ -385,7 +405,11 @@ public:
             }
             if (SpeedOut>1.e-7 && std::abs(Paid-Chosen.PaidM)>1.e-12)
             {
-                if (std::abs(Paid-Chosen.PaidM)>=Room-1.e-10) Chosen.RateMs=0.;
+                if (std::abs(Paid-Chosen.PaidM)>=Room-1.e-10)
+                {
+                    Chosen.HeatJ+=Chosen.RotorJ;
+                    Chosen.RotorJ=Chosen.RateMs=0.;
+                }
                 return Save(F,Chosen,Wind ? Response::Winding : Response::Lowering,Wind ? "Winding" : "Paying out");
             }
         }
@@ -418,6 +442,8 @@ public:
         {
             const auto Released=Rope.Release(P.Tag);
             if (!Released.Ok) return Released;
+            Book.HeatJ+=Book.RotorJ;
+            Book.RotorJ=0.;
             Book.Status=P.Status;
             Book.RateRadS=Book.TensionN=Book.LoadFraction=0.;
         }
@@ -433,6 +459,7 @@ public:
             Book.RateRadS=P.RateMs/Motor.RadiusM;
             Book.InputJ+=P.InputJ;
             Book.BodyJ+=P.BodyJ;
+            Book.RotorJ=P.RotorJ;
             Book.HeatJ+=P.HeatJ;
             Book.ImpactJ+=P.ImpactJ;
             Book.TensionN=P.TensionN;
@@ -454,6 +481,8 @@ public:
         {
             Pending={};
             Book.RateRadS=Book.TensionN=Book.LoadFraction=0.;
+            Book.HeatJ+=Book.RotorJ;
+            Book.RotorJ=0.;
             Book.Tag=Rope.Read().Current.Tag;
             Book.Status=Response::Unavailable;
         }

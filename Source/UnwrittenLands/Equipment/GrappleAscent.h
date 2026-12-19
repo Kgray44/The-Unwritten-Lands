@@ -13,6 +13,8 @@ class FAscent
     Clearance Seat;
     Transfer Rig;
     FVector Offset{};
+    L::End Mount{};
+    double RadiusCm=0.;
     bool OwnsMode=false;
     bool Stepping=false;
     double StepEnd=0.;
@@ -28,7 +30,7 @@ class FAscent
             !A.Equals(Player.GetActorLocation()+Offset,.001)) return false;
         FHitResult Hit;
         const FCollisionQueryParams Q(SCENE_QUERY_STAT(ReelSpan),true,&Player);
-        const auto Sphere=FCollisionShape::MakeSphere(.52f);
+        const auto Sphere=FCollisionShape::MakeSphere(float(RadiusCm));
         auto* Scene=Player.GetWorld();
         if (Scene->SweepSingleByChannel(Hit,Player.GetActorLocation()+FVector(0,0,38),A,
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(3.f),Q)) return false;
@@ -78,36 +80,44 @@ public:
         auto* Move=Walker ? Walker->GetCharacterMovement() : nullptr;
         if (Move && InMode(*Move)) Move->SetMovementMode(MOVE_Falling);
     }
-    bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site)
+    bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site,const FReelRecord& Gear)
     {
         Tether::FSupport Support;
         L::State Cable;
         auto* Move=Player.GetCharacterMovement();
         if (!Site || !Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero() ||
             !Tool.InspectSeat(Cable,Contact,Support) || !Site->Resolve(Player,Contact,Support) ||
-            !Site->Current(Player) || Site->ReserveJ<=0. || Player.IsPlayingRootMotion()) return false;
+            !Site->Current(Player) || Gear.EnergyJ<=0. || Player.IsPlayingRootMotion()) return false;
         Pier=Site;
         const auto& Shot=Cable.Current;
         Offset=Vector(Shot.A.WorldCm)-Player.GetActorLocation();
         if (Offset.Size()>150. || (Vector(Shot.B.WorldCm)-Vector(Shot.A.WorldCm)).GetSafeNormal().Z<.94) return false;
         Seat={Shot.B,Support.RatingN,450.,true};
-        constexpr double R=Tether::DrumRadiusCm*.01;
-        // A finite test accumulator stays on the station across retries.
-        const L::Profile Drive{R,2200.*R,3./R,1500.,.8,3200.,450.,2.4,1.,.52};
+        const auto* Parts=Tool.Assembly();
+        const double Weight=Move->Mass*FMath::Abs(Move->GetGravityZ())*.01;
+        if (!Parts || !FMath::IsFinite(Weight) || Weight<=0. ||
+            Parts->Device!=Gear.Device || Parts->Revision!=Gear.Revision ||
+            Shot.A.Component!=Gear.Device || Shot.A.Generation!=Gear.Revision || Shot.A.Body!=Gear.OwnerId ||
+            Parts->AllowedN<=Weight || Parts->Motor.BrakeN<Weight ||
+            Parts->Motor.BrakeN>Seat.ContinuousN || Parts->Motor.CatchLimitNs>Seat.CatchNs) return false;
+        Mount=Shot.A;
+        RadiusCm=Parts->DiameterM*50.;
+        const auto& Drive=Parts->Motor;
         if (!Tool.ClaimLine(Shot.Tag,[&](L::Line& C){return Rig.Begin(C,Drive,Seat);})) return false;
         Move->SetMovementMode(MOVE_Custom,FCapsuleOwner::ReelMode);
         OwnsMode=InMode(*Move);
         if (!OwnsMode) { Tool.Release(); return false; }
         UE_LOG(LogTemp,Display,TEXT("REEL_START mass=%.3f paid=%.4f slack=%.4f reserve=%.2f"),
-            Move->Mass,Shot.PaidM,Cable.SlackM,Pier->ReserveJ);
+            Move->Mass,Shot.PaidM,Cable.SlackM,Gear.EnergyJ);
         return true;
     }
     bool OnEdge() const {return Stepping && OwnsMode;}
     void Brake() {Rig.Input(false,false,false);}
-    bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward)
+    bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward,FReelRecord& Gear)
     {
         auto* Move=Player.GetCharacterMovement();
-        if (!OwnsMode || !Move || !InMode(*Move) || !Pier->Current(Player) || !L::Steps(Dt) ||
+        if (Mount.Component!=Gear.Device || Mount.Generation!=Gear.Revision || Mount.Body!=Gear.OwnerId ||
+            !OwnsMode || !Move || !InMode(*Move) || !Pier->Current(Player) || !L::Steps(Dt) ||
             Player.IsPlayingRootMotion()) return false;
         if (Stepping)
         {
@@ -139,7 +149,7 @@ public:
         Rig.Input(Focus,Wind,Lower);
         auto Check=[this](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
             {return Path(P,Tag,A,B);};
-        FCapsuleOwner Owner(*Move,Player,Pier->ReserveJ,Check,Seat.Anchor,Offset);
+        FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
         Outcome Result=Outcome::Invalid;
         const bool Kept=Tool.WithLine(Rig.Read().Tag,[&](L::Line& C){
             Result=Rig.Interval(Dt,[&](double H){return Owner.Advance(Rig,C,Seat,H);});
@@ -156,7 +166,7 @@ public:
         const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
         UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
             int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),
-            Rig.Read().TensionN,Rig.Read().InputJ,Pier->ReserveJ);
+            Rig.Read().TensionN,Rig.Read().InputJ,Gear.EnergyJ);
         return Kept;
     }
 };

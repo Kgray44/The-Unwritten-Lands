@@ -117,7 +117,7 @@ public:
         if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
             P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
             (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
-                P.A.ImpulseNs!=L::Point{} || P.InputJ!=0.)))
+                P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
         const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
             P.A.ImpulseNs*F.A.InverseKg)*100.;

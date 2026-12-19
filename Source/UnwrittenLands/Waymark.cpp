@@ -416,6 +416,7 @@ void AHorizonController::SaveWaymark()
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     UWaymark* Mark=Capture(Island);
+    if (!BookmarkReel(*Mark)) { JourneyResult(TEXT("Check your reel before saving.")); return; }
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
     if (CoveReturn() && Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
@@ -467,6 +468,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     const double Requested=Draft ? Draft->Started : FPlatformTime::Seconds();
     auto* Mark=Capture(Island);
+    if (!BookmarkReel(*Mark)) { JourneyResult(TEXT("Check your reel before saving.")); return; }
     Mark->WorldId=Draft ? Draft->Target : FGuid::NewGuid();
     Mark->Recipe.Version=Terra::Valley::Recipe;
     Mark->Recipe.Radius=512.f;
@@ -577,6 +579,7 @@ void AHorizonController::FinishCove()
     bool Fallback=false;
     const bool Placed=Same && Bodies.Get(false) && Island->Visit(*CoveDestination,Walker,Fallback);
     WoodlandInputTarget.Invalidate();
+    if (Placed && WoodlandRestoring) ReelEquipment=CoveDestination->Reel;
     if (Placed && !Fallback && Island->Recipe.ForestVersion==2 && Island->IsWildwood())
     {
         WoodlandInputTarget=Island->WorldId;
@@ -606,6 +609,7 @@ void AHorizonController::NewIsland()
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
     NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
     UWaymark* Mark=Capture(Island);
+    if (!BookmarkReel(*Mark)) { JourneyResult(TEXT("Check your reel before saving.")); return; }
     Mark->WorldId=FGuid::NewGuid();
     Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,Coast::LatestRecipe);
     Mark->Recipe.ForestVersion=0;
@@ -677,13 +681,15 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Entering,int32 Index, int32 Count,FWoodlandReturn* Pending)
 {
     bool Fallback=false;
-    if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback,Pending))
+    if (!Mark || !CheckReelReturn(*Mark) || !Island->Visit(*Mark,GetCharacter(),Fallback,Pending))
     {
         CoveDestination=nullptr;
         CoveWalker.Reset();
         JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B)));
         return;
     }
+    Grapple.Reset();
+    if (!Entering) ReelEquipment=Mark->Reel;
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
     if (Entering)
     {

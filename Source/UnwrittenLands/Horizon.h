@@ -14,7 +14,10 @@
 #include "CoastWake.h"
 #include "CoastObstacle.h"
 #include "CoastSteering.h"
+#include "Equipment/ReelRecord.h"
 #include "Horizon.generated.h"
+
+namespace ReelHost { struct FAccess; struct FSession; }
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
@@ -181,6 +184,8 @@ class UWaymark : public USaveGame
 public:
     UPROPERTY()
     int32 Schema = 0;
+    UPROPERTY()
+    FReelRecord Reel;
     UPROPERTY()
     FGuid WorldId;
     UPROPERTY()
@@ -737,6 +742,7 @@ class AHorizonController : public APlayerController
     GENERATED_BODY()
 public:
     AHorizonController();
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Properties) const override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
     static const TArray<FExplorerKey>& Bindings();
@@ -861,10 +867,18 @@ private:
     bool WoodlandRestoring=false;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
+    friend struct ReelHost::FAccess;
+    friend struct ReelHost::FSession;
+    friend struct FGrappleHost;
+    UPROPERTY(Replicated)
+    FReelRecord ReelEquipment;
+    TSharedPtr<ReelHost::FSession> Refit;
+    bool EnsureReel();
+    bool BookmarkReel(UWaymark& Mark);
+    bool CheckReelReturn(UWaymark& Mark);
     TSharedPtr<struct FGrappleHost> Grapple;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     friend struct FGrappleGround;
-    friend struct FGrappleHost;
     TSharedPtr<struct FGrapplePier> TrainingPier;
 #endif
     UFUNCTION()

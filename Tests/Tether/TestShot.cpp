@@ -49,13 +49,13 @@ struct Bank
     }
 };
 
-void Start(FShot& S, Bank& W, Line::Key K=Key)
+void Start(FShot& S, Bank& W, Line::Key K=Key, double ReachM=24.)
 {
     S.SetFocus(true);
     S.Raise(true);
     CHECK(S.Trigger(true));
     CHECK(!S.Trigger(true));
-    S.Launch(W,K,TestMount,Eye,Forward,-980.);
+    S.Launch(W,K,TestMount,Eye,Forward,-980.,ReachM);
     CHECK(!S.Pending);
 }
 
@@ -67,7 +67,7 @@ void Fly(FShot& S,Bank& W,double Step=FixtureSeconds)
         const double Paid=S.Read().Current.PaidM;
         S.Advance(W,Muzzle,Step ? Step : std::array{1./91.,1./30.,1./150.,1./58.}[I%4]);
         CHECK(W.Sweeps-Before<=12);
-        CHECK(S.Read().Current.PaidM>=Paid && S.Read().Current.PaidM<=24.);
+        CHECK(S.Read().Current.PaidM>=Paid && S.Read().Current.PaidM<=S.Read().CapacityM);
     }
     CHECK(S.Mode!=EStage::Flight);
 }
@@ -182,7 +182,7 @@ void Invalidation()
     S.SetFocus(true); S.Raise(true);
     CHECK(S.Trigger(true));
     S.SetFocus(false);
-    S.Launch(W,Key,TestMount,Eye,Forward,-980.);
+    S.Launch(W,Key,TestMount,Eye,Forward,-980.,24.);
     CHECK(!S.Loaded() && !S.Pending && !S.Up);
     Start(S,W);
     S.Advance(W,Muzzle,.2);
@@ -208,6 +208,32 @@ void Invalidation()
     S.Release();
     S.Reset(); // travel
     CHECK(!S.Read().Live() && S.Mode==EStage::Ready);
+}
+
+void RefitRange()
+{
+    Bank W;
+    FShot S;
+    Start(S,W,Key,8.);
+    CHECK(S.Read().CapacityM==8.);
+    Fly(S,W);
+    CHECK(S.Mode==EStage::Recall && !W.Resolves);
+    Return(S,W);
+    S.Trigger(false);
+    auto NextKey=Key;
+    ++NextKey.Line;
+    End Revised=TestMount;
+    ++Revised.Generation;
+    CHECK(S.Trigger(true));
+    S.Launch(W,NextKey,Revised,Eye,Forward,-980.,9.2);
+    Fly(S,W);
+    CHECK(S.Mode==EStage::Seated && S.Read().Current.A==Revised);
+    CHECK(S.Read().Current.PaidM==9.2 && S.Read().SlackM<.21);
+    S.Release();
+    Return(S,W);
+    S.Trigger(false);
+    Start(S,W,NextKey,0.);
+    CHECK(S.Cue==ECue::Blocked && S.Mode==EStage::Ready);
 }
 
 void Measure()
@@ -246,6 +272,7 @@ int main()
     for (double Step : {1./60.,1./120.,0.}) CHECK((A30-Crossing(Step)).Size()<.02);
     Rejections();
     Invalidation();
+    RefitRange();
     Measure();
     std::printf("PASS portable Tether + shared span. Impact %.4f %.4f %.4f cm\n",A30.X,A30.Y,A30.Z);
 }

@@ -53,7 +53,7 @@ void Run(Stop How)
     Shot.SetFocus(true);
     Shot.Raise(true);
     CHECK(Shot.Trigger(true));
-    Shot.Launch(World,{1,0,3,4,5},{7,7,5,{},{}},{},{1.,0.,0.},0.);
+    Shot.Launch(World,{1,0,3,4,5},{7,7,5,{},{}},{},{1.,0.,0.},0.,24.);
     Shot.Advance(World,{},1./60.);
     const auto Catch = Shot.Read();
     CHECK(Shot.Mode==Tether::EStage::Seated && Catch.Current.B==World.Contact);
@@ -70,7 +70,8 @@ void Run(Stop How)
     ++Stale.Identity.Generation;
     CHECK(!Shot.ClaimLine(Stale,Begin));
     CHECK(Shot.ClaimLine(Tag,Begin) && Shot.Claimed());
-    auto Never = [](L::Line&) -> bool { std::fputs("unexpected line access\n",stderr); std::exit(1); };
+    unsigned Unexpected=0;
+    auto Never = [&](L::Line&) { ++Unexpected; return false; };
     CHECK(!Shot.ClaimLine(Tag,Never) && !Shot.WithLine(Stale,Never));
     const auto Checks = World.Checks;
     Shot.Advance(World,{0.,150.,0.},1./60.);
@@ -125,6 +126,7 @@ void Run(Stop How)
         CHECK(Shot.Read().Current.Tag.Identity==Tag.Identity && Shot.Read().Current.PaidM<Moved.PaidM);
         Shot.Advance(World,Moved.A.WorldCm,L::MaxStepS);
     }
+    CHECK(Unexpected==0);
     CHECK(Shot.Mode==Tether::EStage::Ready && !Shot.Read().Live() && World.Checks==Checks);
 }
 }

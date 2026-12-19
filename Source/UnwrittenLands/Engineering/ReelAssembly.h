@@ -81,6 +81,22 @@ struct Report
     double AllowedN=0.,FreeMps=0.,SpeedMps=0.,InputJ=0.,UsefulJ=0.,HeatJ=0.;
     double DistanceM=0.,Seconds=0.;
     LineV1::Profile Motor{};
+    // Up to eight seconds of measured displacement, at 15 samples/s.
+    // Engineering is never advanced by the display clock.
+    std::array<std::uint16_t,121> Trace{};
+    unsigned Samples=0;
+    double TravelAt(double ElapsedSeconds) const
+    {
+        if (!Flex::ContactDetail::FiniteCm(ElapsedSeconds) || ElapsedSeconds<=0. || !Samples) return 0.;
+        if (ElapsedSeconds>=Seconds) return DistanceM;
+        const double Time=ElapsedSeconds*15.;
+        const unsigned I=std::min({unsigned(Time),Samples-1,120u});
+        const bool Last=I+1>=Samples || I>=120;
+        const double Span=Last ? Seconds*15.-I : 1.;
+        const double A=DistanceM*Trace[I]/65535.;
+        const double B=Last ? DistanceM : DistanceM*Trace[I+1]/65535.;
+        return A+(B-A)*std::clamp((Time-I)/std::max(1.e-12,Span),0.,1.);
+    }
 };
 
 inline Part Make(Id Instance,Id Definition)
@@ -236,6 +252,10 @@ inline Report Inspect(const Catalog& C,const Build& B,double LoadN=0.,double Tra
     R.FreeMps=std::abs(Train.Rotation(DrumShaft,F.FreeRadS))*R.RadiusM;
     R.Motor={R.RadiusM,F.StallNm*R.Reduction,F.FreeRadS/R.Reduction,F.PowerW,F.Efficiency,
         Rating,std::min(F.CatchNs,Rating*F.CatchNs/F.HookN),F.Acceleration,F.DescentMs,F.MinimumM};
+    R.Motor.InertiaKgM2=R.InertiaKgM2*R.Reduction*R.Reduction;
+    R.Motor.Device=B.Device;
+    R.Motor.Revision=B.Revision;
+    R.Motor.Owner=B.Owner;
     if (!R.Motor.Valid()) return End(Result::Invalid,"Drive outside operating range");
     if (TravelM>R.ReachM) return End(Result::Range,"Not enough usable line");
     if (LoadN>R.LimitN) return End(Result::LineLimit,"Line working limit exceeded");
@@ -274,6 +294,7 @@ inline Report Preview(const Catalog& C,const Build& B,Selection Choice,Build& Ne
     default:return Deny("Unknown fitting");
     }
     if (Choice.Kind!=Slot::Pair && Choice.Second!=Part{}) return Deny("One fitting required");
+    if (&B==&Next) return Deny("Preview requires separate storage");
     if (Proposed==B) return Deny("Already fitted");
     for (Part P:{Choice.First,Choice.Second})
         for (Part Old:{B.Driver,B.Driven,B.Spool,B.Line})
@@ -282,5 +303,87 @@ inline Report Preview(const Catalog& C,const Build& B,Selection Choice,Build& Ne
     const auto Checked=Inspect(C,Proposed);
     if (Checked.State==Result::Ready) Next=Proposed;
     return Checked;
+}
+
+// A private, resettable proof mass on a vertical guide. No extra inventory,
+// camera, world actors, free energy source or authority here. Evaluate the
+// same drive and line as a shot. The host commits a successful debit once.
+// The independent reset of the passive test weight returns no shaft work.
+inline Report Trial(const Catalog& C,const Build& B,double LoadN=TrialN,double TravelM=TrialM)
+{
+    const auto Quote=Inspect(C,B,LoadN,TravelM);
+    auto Stop=[&](Result Code,const char* Why)
+    {
+        auto R=Quote;
+        R.State=Code;
+        R.Why=Why;
+        R.SpeedMps=R.InputJ=R.UsefulJ=R.HeatJ=0.;
+        return R;
+    };
+    if (Quote.State!=Result::Ready) return Stop(Quote.State,Quote.Why);
+    if (LoadN<.01 || TravelM<.001) return Stop(Result::Invalid,"Set a load and travel");
+    const double EndM=std::max(.01,Quote.Motor.MinimumM);
+    const double StartM=EndM+TravelM;
+    if (StartM>Quote.ReachM) return Stop(Result::Range,"Leave clearance at the end stop");
+    namespace L=LineV1;
+    constexpr double G=9.80665;
+    const auto Target=B.Owner==1 ? 2u : 1u;
+    L::Sample S{{{B.Owner,B.Device,B.CatalogVersion,B.Device,B.Revision},1,1},
+        {B.Owner,B.Device,B.Revision,{},{}},{Target,1,1,{},{0.,0.,-StartM*100.}},StartM};
+    L::Line Rope;
+    L::Drive Drive;
+    if (!Rope.Create(S,Quote.ReachM).Ok) return Stop(Result::Invalid,"Cannot install line");
+    ++S.Tag.Step;
+    auto Motor=Quote.Motor;
+    Motor.MinimumM=EndM;
+    if (!Rope.Latch(S).Ok || !Drive.Attach(Rope,Motor).Ok)
+        return Stop(Result::Invalid,"Cannot seat test load");
+    L::Body Anchor{},Mass{};
+    Anchor.Motion=L::Mobility::Fixed;
+    Mass.Motion=L::Mobility::Free;
+    Mass.InverseKg=G/LoadN;
+    Mass.AccelerationMs2.Z=-G;
+    Report Run=Quote;
+    Run.Samples=1;
+    for (int Step=0;Step<960;++Step)
+    {
+        const auto& Current=Rope.Read().Current;
+        Anchor.Mount=Current.A;
+        Mass.Mount=Current.B;
+        auto Tag=Current.Tag;
+        ++Tag.Step;
+        const double Budget=B.EnergyJ-Drive.Read().InputJ;
+        if (Budget<=1.e-9) return Stop(Result::Energy,"Not enough energy to finish");
+        const auto P=Drive.Propose(Rope,{Tag,Anchor,Mass,L::MaxStepS,Budget,L::Command::Wind,true});
+        if (!P.Ticket || P.EndsLine()) return Stop(Result::BrakeLimit,"Working limit at take-up");
+        if (P.Status==L::Response::Stalled)
+            return Stop(Budget<.001 ? Result::Energy : Result::Stall,"Load did not move");
+        const double Before=StartM-Current.PaidM;
+        if (!Drive.Commit(Rope,{P.Tag,P.Ticket,P.A,P.B,P.InputJ}).Ok)
+            return Stop(Result::Invalid,"Travel rejected");
+        Mass.VelocityMs.Z+=P.B.ImpulseNs.Z*Mass.InverseKg-G*P.Seconds;
+        const double After=StartM-P.PaidM;
+        const double Time=Run.Seconds+P.Seconds;
+        if (Run.Samples<Run.Trace.size() && double(Run.Samples)/15.<=Time)
+        {
+            const double Fraction=std::clamp((double(Run.Samples)/15.-Run.Seconds)/P.Seconds,0.,1.);
+            const double M=Before+(After-Before)*Fraction;
+            Run.Trace[Run.Samples++]=std::uint16_t(std::clamp(M/TravelM,0.,1.)*65535.+.5);
+        }
+        Run.Seconds=Time;
+        if (After>=TravelM-1.e-9)
+        {
+            Run.DistanceM=TravelM;
+            Run.InputJ=Drive.Read().InputJ;
+            // The carriage comes to rest at the stop. Any residual
+            // translation or drum rotation is dissipated in the brake.
+            Run.UsefulJ=TravelM*LoadN;
+            Run.HeatJ=Run.InputJ-Run.UsefulJ;
+            if (Run.HeatJ<0. || Run.InputJ>B.EnergyJ) return Stop(Result::Invalid,"Work mismatch");
+            Run.Why="Reached the mark";
+            return Run;
+        }
+    }
+    return Stop(Result::Stall,"Could not reach the mark in eight seconds");
 }
 }

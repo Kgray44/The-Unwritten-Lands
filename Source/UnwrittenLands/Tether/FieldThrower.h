@@ -4,6 +4,7 @@
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 #include "../Engineering/Millwright.h"
+#include "../Engineering/ReelAssembly.h"
 #include "../Engineering/SharedLineMesh.h"
 #include "Action.h"
 
@@ -16,8 +17,10 @@ struct FFieldThrower
     using FMesh = UProceduralMeshComponent;
     using FPart = Ingenuity::Millwright::FJoinery;
     static inline const FVector RightGrip{-23.,0.,-8.}, LeftGrip{-7.,0.,-4.};
-    static inline const FVector Axle{-15.,0.,-2.8}, Pivot{-19.,-4.,-1.};
-    static constexpr double DrumRadius = DrumRadiusCm;
+    static inline const FVector Pivot{-19.,-4.,-1.};
+    FVector Axle{};
+    double DrumRadius = 0., CordRadius = 0.;
+    FLinearColor CordTint{};
 
     Ingenuity::LineV1::FLineMesh Strand;
     TWeakObjectPtr<FMesh> Frame, Drum, Lever, Nose, Claws[3];
@@ -44,12 +47,17 @@ struct FFieldThrower
         return Frame.IsValid() && Drum.IsValid() && Lever.IsValid() && Nose.IsValid() && Finish.IsValid();
     }
 
-    bool Build(USceneComponent* Root, UMaterialInterface* Material)
+    bool Build(USceneComponent* Root, UMaterialInterface* Material, const Ingenuity::Reel::Report& Parts)
     {
         using namespace Ingenuity::Millwright;
+        DrumRadius = Parts.RadiusM*100.;
+        CordRadius = Parts.DiameterM*50.;
+        Axle = {-15.,0.,-DrumRadius};
+        CordTint = Parts.Line.Definition==23 ? FLinearColor(.15f,.29f,.32f,.54f) :
+            Parts.Line.Definition==21 ? Cream : FLinearColor(.73f,.56f,.32f,.78f);
         Finish = Material;
         const FLinearColor Blue(.052f,.088f,.105f,.33f), Edge(.32f,.39f,.40f,.26f);
-        const FLinearColor Flax(.64f,.48f,.27f,.85f), Patina(.13f,.255f,.212f,.64f);
+        const FLinearColor Patina(.13f,.255f,.212f,.64f);
         FPart Stock, Spool, Brake, Head, Claw;
         // A flared oiled grip with thin laminations, butt cap and an open
         // trigger guard. The spine splits around the line, leaving a sight.
@@ -79,13 +87,13 @@ struct FFieldThrower
         Stock.Rim({-.26,0,0},1.04,2.3,.52,Bronze,24);
         Stock.Rim({-2.55,0,0},1.08,2.2,.38,Patina,24);
         Stock.Rail({-2.,0.,2.},{-2.,0.,2.94},.4,.39,Cream);
-        Stock.Rail({-15.,0.,0.},{-2.,0.,0.},.55,.55,Flax);
+        Stock.Rail({-15.,0.,0.},{-2.,0.,0.},2.*CordRadius,2.*CordRadius,CordTint);
 
         // Build rings about local X, then turn the entire drum onto Y.
         for (int I=0; I<11; ++I)
         {
             const double X = (I-5)*.46;
-            Spool.Rim({X,0,0},2.28,DrumRadius,.44,Grain(Flax,I),20);
+            Spool.Rim({X,0,0},2.28,DrumRadius,.44,Grain(CordTint,I),20);
         }
         for (double S : {-1.,1.})
         {
@@ -151,7 +159,7 @@ struct FFieldThrower
         if (Docked) return true;
         if (!Drawn.Line)
         {
-            if (!Strand.Build(Frame.Get(),Finish.Get(),.52,{.73f,.56f,.32f,.78f}).Ok) return false;
+            if (!Strand.Build(Frame.Get(),Finish.Get(),CordRadius,CordTint).Ok) return false;
             Drawn = State.Current.Tag.Identity;
         }
         return Strand.Present(State,Seconds).Ok;

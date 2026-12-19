@@ -1,6 +1,7 @@
 #include "Grapple.h"
 
 #include "Shot.h"
+#include "../Engineering/ReelAssembly.h"
 #include "FieldThrower.h"
 #include "Ratchet.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -28,6 +29,13 @@ bool ValidFrame(const FFrame& F)
         F.Aim.IsNormalized() && (F.Aim.GetForwardVector() | F.Forward) > .999 &&
         (F.Muzzle-F.Pawn->GetActorLocation()).SizeSquared() < 180.*180. &&
         (F.Eye-F.Pawn->GetActorLocation()).SizeSquared() < 1500.*1500.;
+}
+
+bool Accepted(const Ingenuity::Reel::Report* R)
+{
+    return R && R->State==Ingenuity::Reel::Result::Ready && R->Device && R->Revision &&
+        R->ReachM>0. && R->ReachM<=10000. && R->DiameterM>0. && R->DiameterM<=.1 &&
+        R->RadiusM>0. && R->RadiusM<R->RimM && R->RimM<=1.;
 }
 }
 
@@ -82,6 +90,7 @@ struct FGrapple::FDevice
     FRatchet Sound;
     FHitResult First;
     Line::Key Grant{};
+    Ingenuity::Reel::Report Installed{};
     Id Player = 0;
     FTransform Pose;
     FVector MountOffset = FVector::ZeroVector;
@@ -115,7 +124,8 @@ struct FGrapple::FDevice
     {
         return F.Pawn == Owner.Get() && F.Player == Player && Grant.WorldHi==F.WorldHi &&
             Grant.WorldLo==F.WorldLo && Grant.WorldRevision==F.WorldRevision &&
-            Grant.Generation==F.Generation && ValidFrame(F);
+            Grant.Generation==F.Generation && ValidFrame(F) && Accepted(F.Assembly) &&
+            F.Assembly->Device==Installed.Device && F.Assembly->Revision==Installed.Revision;
     }
 
     FCollisionQueryParams Query() const
@@ -178,7 +188,7 @@ struct FGrapple::FDevice
     bool ClearPath(Point A, Point B, bool Seated) const
     {
         FHitResult Hit;
-        if (!CastBall(Hit,A,B,.52)) return true;
+        if (!CastBall(Hit,A,B,Installed.DiameterM*50.)) return true;
         // Accept only the terminal skin on the original support. A closer
         // face of the very same terrain mesh is still an obstruction.
         if ((Seated || Shot.Mode==EStage::Recall) && !Hit.bStartPenetrating &&
@@ -258,8 +268,10 @@ struct FGrapple::FDevice
             // and equipment generation guard against a previous journey.
             static Id Sequence = 0;
             Grant.Line = ++Sequence;
-            Shot.Launch(*this,Grant,{Player,Player,Grant.Generation,{},Cm(Tip)},Cm(F.Eye),
-                Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ());
+            // Keep the equipment generation on the shot key. Both the
+            // shot and every drive frame retain this exact device mount.
+            Shot.Launch(*this,Grant,{Player,Installed.Device,Installed.Revision,{},Cm(Tip)},Cm(F.Eye),
+                Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ(),Installed.ReachM);
         }
         Shot.Advance(*this,Cm(Tip),Dt);
     }
@@ -270,15 +282,17 @@ FGrapple::~FGrapple() { Clear(); }
 
 bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Material)
 {
-    if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material)) return false;
+    if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material) || !Accepted(F.Assembly))
+        return false;
     auto* Root = F.Pawn->GetRootComponent();
     if (!IsValid(Root) || !Root->IsRegistered()) return false;
     auto D = MakeShared<FDevice>();
     D->Owner = F.Pawn;
     D->ResolveHit = Resolve;
     D->Player = F.Player;
+    D->Installed = *F.Assembly;
     D->Grant = {F.WorldHi,F.WorldLo,F.WorldRevision,0,F.Generation};
-    if (!D->Prop.Build(Root,Material) || !D->Update(F,0.)) return false;
+    if (!D->Prop.Build(Root,Material,D->Installed) || !D->Update(F,0.)) return false;
     D->Sound.Build(Root);
     Device = MoveTemp(D);
     return true;
@@ -366,4 +380,8 @@ bool FGrapple::WithLine(const Line::Stamp& Expected, FLineUse Use)
 }
 
 bool FGrapple::Claimed() const { return Device && Device->Shot.Claimed(); }
+const Ingenuity::Reel::Report* FGrapple::Assembly() const
+{
+    return Device ? &Device->Installed : nullptr;
+}
 }

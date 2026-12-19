@@ -2,6 +2,8 @@
 
 namespace Tether
 {
+// Historical input for the isolated drive fixtures only. Field geometry
+// and controls consume the pitch of the accepted assembly.
 inline constexpr double DrumRadiusCm = 2.8;
 enum class EStage : unsigned char { Stowed, Ready, Flight, Seated, Recall };
 enum class ECue : unsigned char { None, Fired, Blocked, Glanced, Missed, Caught, Released, Lost, Returned };

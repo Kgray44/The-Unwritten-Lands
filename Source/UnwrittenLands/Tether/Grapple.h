@@ -7,6 +7,7 @@
 class APawn;
 class UMaterialInterface;
 struct FHitResult;
+namespace Ingenuity::Reel { struct Report; }
 
 namespace Ingenuity::LineV1
 {
@@ -29,6 +30,9 @@ struct FFrame
     // Set only with the paired two-hand pose. Never feed an IK-adjusted
     // right wrist back into the target for that same pose.
     bool BodyGrip = false;
+    // Current zero-load inspection from the host's accepted device record.
+    // Borrowed for one call. Never use a workbench preview here.
+    const Ingenuity::Reel::Report* Assembly = nullptr;
 };
 
 struct FSupport
@@ -81,6 +85,7 @@ public:
     // the claim even when Use returns true. Stale and nested calls do nothing.
     bool WithLine(const Ingenuity::LineV1::Stamp& Expected, FLineUse Use);
     bool Claimed() const;
+    const Ingenuity::Reel::Report* Assembly() const;
 
 private:
     struct FDevice;

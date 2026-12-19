@@ -19,7 +19,6 @@ struct FGrapplePier
     TArray<TPair<TWeakObjectPtr<UStaticMeshComponent>,FTransform>> Pieces;
     FVector Base{};
     FGuid World;
-    double ReserveJ=12000.;
     static constexpr double Height=150.;
     static constexpr double Edge=71.;
     ~FGrapplePier()

@@ -22,11 +22,9 @@ struct FImpact
 class FShot : public FAction
 {
 public:
-    static constexpr double CapacityM = 24.;
     static constexpr double RadiusCm = 3.;
     static constexpr double SpeedCmS = 3600.;
     static constexpr double ReturnCmS = 4800.;
-    static constexpr double MaxAge = .85;
     static constexpr double Step = 1./120.;
 
     Point Head{}, Facing{1.,0.,0.};
@@ -79,7 +77,7 @@ public:
     // Start only on the input edge. The caller generates a fresh host key,
     // never a client-selected target. Gravity is the current world's cm/s².
     template<class World>
-    void Launch(World& W, Line::Key Key, End Mount, Point Eye, Point Forward, double Gravity)
+    void Launch(World& W, Line::Key Key, End Mount, Point Eye, Point Forward, double Gravity, double UsableM)
     {
         if (!Pending) return;
         Pending = false;
@@ -87,6 +85,7 @@ public:
         if (Mode != EStage::Ready || !Focus || !Up || !Line::Detail::Valid(Key) ||
             !Line::Detail::Valid(Mount) || !Line::Detail::WorldPoint(Eye) ||
             !Unit(Forward) || !Finite(Gravity) || Gravity > 0. || Gravity < -4000. ||
+            !Finite(UsableM) || UsableM<=0. || UsableM>10000. ||
             W.Covered(Head, RadiusCm))
         {
             Notify(ECue::Blocked);
@@ -95,7 +94,7 @@ public:
 
         // Compensate for muzzle parallax and a low ballistic arc to the
         // sighted surface. Every metre of the resulting flight is swept.
-        constexpr double Reach = CapacityM*100.;
+        const double Reach = UsableM*100.;
         const Point Target = W.Sight(Eye, Eye + Forward*(Reach + (Eye-Head).Size()));
         const Point Offset = Target-Head;
         if (!Line::Detail::WorldPoint(Target) || Offset.Size() < 20. ||
@@ -115,7 +114,7 @@ public:
         Velocity = Facing*SpeedCmS;
         Age = 0.;
         Line::Sample Start{{Key,1,1},Mount,Hook(Key),0.};
-        if (!Cord.emplace().Create(Start,CapacityM).Ok) { Finish(ECue::Lost); return; }
+        if (!Cord.emplace().Create(Start,UsableM).Ok) { Finish(ECue::Lost); return; }
         Mode = EStage::Flight;
         Notify(ECue::Fired);
     }
@@ -151,7 +150,8 @@ public:
 
         // Do not skip unchecked motion through a hitch. Limit work to 12
         // sweeps and one direct path check at the accepted frame endpoint.
-        if (Seconds > 12.*Step || Age+Seconds > MaxAge)
+        const double ReachCm = Read().CapacityM*100.;
+        if (Seconds > 12.*Step || Age+Seconds > ReachCm/SpeedCmS+.2)
         {
             Release(ECue::Missed);
             return;
@@ -167,7 +167,7 @@ public:
                 Impact(W,Muzzle,Hit,To);
                 return;
             }
-            if ((To-Muzzle).Size() >= CapacityM*100.)
+            if ((To-Muzzle).Size() >= ReachCm)
             {
                 Release(ECue::Missed);
                 return;
@@ -255,7 +255,7 @@ private:
             !Line::Detail::WorldPoint(Hit.Contact) ||
             (Hit.Centre-(Head+Segment*Along)).Size() > .1 ||
             (Hit.Contact-Hit.Centre).Size() > RadiusCm+1. ||
-            (Hit.Contact-Muzzle).Size() > CapacityM*100.)
+            (Hit.Contact-Muzzle).Size() > Read().CapacityM*100.)
         {
             Release(ECue::Blocked);
             return;
@@ -272,7 +272,7 @@ private:
             // Leave a short free tail for settling and changing grip. No
             // take-up or force while latched in T01. Moving beyond it ends
             // the shot rather than moving a body without a traction owner.
-            S.PaidM = std::min(CapacityM,std::max(S.PaidM,Reach+.75));
+            S.PaidM = std::min(Read().CapacityM,std::max(S.PaidM,Reach+.75));
             if (!Cord->Latch(S).Ok) { Finish(ECue::Lost); return; }
             Head = Support.WorldCm;
             Facing = Hit.Normal*(-1.);
@@ -296,7 +296,7 @@ private:
         const Point Delta = Muzzle-Head;
         const double Distance = Delta.Size();
         const double Run = Seconds*ReturnCmS;
-        if (Distance <= Run+.5 || Age >= .65)
+        if (Distance <= Run+.5 || Age >= Read().CapacityM*100./ReturnCmS+.15)
         {
             Head = Muzzle;
             Finish(ECue::Returned);
