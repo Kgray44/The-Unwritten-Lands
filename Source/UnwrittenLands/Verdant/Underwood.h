@@ -1,6 +1,6 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Biosphere/Regeneration.h"
+#include "Biosphere/Thicket.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -11,16 +11,18 @@ namespace Verdant::Underwood
 {
 namespace W=Biosphere::Woodland;
 using Batch=UHierarchicalInstancedStaticMeshComponent;
-inline constexpr int Slots=17;
-inline unsigned Code(int K) {return K<14 ? unsigned(K+401) : K==16 ? 518u : unsigned(K+489);}
+inline constexpr int GroundSlots=17, Slots=GroundSlots+int(std::size(Biosphere::Copse::Forms));
+inline unsigned Code(int K) {return K>=GroundSlots ? unsigned(K-GroundSlots+521) : K<14 ? unsigned(K+401) : K==16 ? 518u : unsigned(K+489);}
 inline int Class(int K)
 {
+    if (K>=GroundSlots) return Biosphere::Copse::Find(Code(K))->StemClass;
     if (K<10) return 0;
     if (K<14) return Arbor::Nursery::Forms[K-10].StemClass;
     return Biosphere::Vale::Find(Code(K))->StemClass;
 }
 inline FString Name(int K)
 {
+    if (K>=GroundSlots) return FString::Printf(TEXT("Copse_%s"),UTF8_TO_TCHAR(Biosphere::Copse::Find(Code(K))->Name));
     if (K<10) return FString::Printf(TEXT("Litter_%s"),UTF8_TO_TCHAR(Arbor::Litter::Forms[K].Name));
     if (K<14) return FString::Printf(TEXT("Nursery_%s"),UTF8_TO_TCHAR(Arbor::Nursery::Forms[K-10].Name));
     return FString::Printf(TEXT("Young_%s"),UTF8_TO_TCHAR(Biosphere::Vale::Find(Code(K))->Name));
@@ -33,6 +35,10 @@ struct FLayer
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
+    TArray<FSoftObjectPath> BrushPaths;
+    TUniquePtr<W::Thicket> Thicket;
+    int BrushCheck=0,BrushUpload=GroundSlots,BrushWaiting=0,BrushCount=0;
+    uint64 BrushHash=14695981039346656037ull;
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
     TWeakObjectPtr<UMaterialInstanceDynamic> Rigid;
@@ -55,6 +61,22 @@ struct FLayer
             Paths.Emplace(Package+TEXT(".")+Leaf);
         }
         Assets.Append(Paths);
+        if (FParse::Param(Cmd,TEXT("WildwoodCopse")))
+        {
+            for (int I=GroundSlots;I<Slots;++I)
+            {
+                const FString Leaf=TEXT("SM_")+Name(I);
+                const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Biosphere/")+Leaf;
+                if (!FPackageName::DoesPackageExist(Package))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COPSE fallback=packages"));
+                    BrushPaths.Reset();
+                    return true;
+                }
+                BrushPaths.Emplace(Package+TEXT(".")+Leaf);
+            }
+            Assets.Append(BrushPaths);
+        }
         return true;
     }
 
@@ -80,13 +102,15 @@ struct FLayer
         if (!Hit) return true;
         const auto Sample=Confluence::At(*S.Owner.Get(),S.Origin.TransformPosition(Local));
         if (Sample.World!=S.World || Sample.Body!=Confluence::EBody::Dry) return true;
-        const int K=B.Code<501 ? int(B.Code)-401 : B.Code==518 ? 16 : int(B.Code)-489;
+        const int K=B.Code>=521 ? GroundSlots+int(B.Code)-521 : B.Code<501 ? int(B.Code)-401 : B.Code==518 ? 16 : int(B.Code)-489;
         if (K<0 || K>=Slots || Code(K)!=B.Code || Class(K)!=B.StemClass) return false;
         const auto Q=FRotationMatrix::MakeFromZX(FVector(-Hit->East,-Hit->North,1.).GetSafeNormal(),
             FRotator(0.,B.Yaw,0.).Vector()).ToQuat();
         Poses[K].Emplace(Q,Local,FVector(B.Size));
-        Hash=((Hash^B.Id)*1099511628211ull^B.Code)*1099511628211ull;
-        ++Total;
+        auto& Key=K>=GroundSlots ? BrushHash : Hash;
+        Key=((Key^B.Id)*1099511628211ull^B.Code)*1099511628211ull;
+        if (K>=GroundSlots) ++BrushCount;
+        else ++Total;
         return true;
     }
 
@@ -94,10 +118,14 @@ struct FLayer
     bool Send(Stand& S,int K,int Original)
     {
         if (Poses[K].IsEmpty()) return true;
-        auto* Mesh=K<14 ? Cast<UStaticMesh>(Paths[K].ResolveObject()) : S.ArtFor(Original+int(Code(K))-501);
+        auto* Mesh=K>=GroundSlots ? Cast<UStaticMesh>(BrushPaths[K-GroundSlots].ResolveObject()) :
+            K<14 ? Cast<UStaticMesh>(Paths[K].ResolveObject()) : S.ArtFor(Original+int(Code(K))-501);
         if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
             Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=S.HerbBase.Get()) return false;
         for (int L=0;L<4;++L) if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)<=0) return false;
+        if (K>=GroundSlots)
+            for (int L=0;L<4;++L)
+                if (unsigned(Mesh->GetNumTriangles(L))!=Biosphere::Copse::Find(Code(K))->Triangles[L]) return false;
         const int Stem=Class(K);
         auto* Mat=Stem ? S.Stems[Stem-1].Get() : Rigid.Get();
         if (!Stem && !Mat)
@@ -198,12 +226,12 @@ struct FLayer
                 if (!Fit(S,*Terrain,(*Rows)[Check])) return Result::Failed;
         }
         if (Check<int(Rows->size()) || !TimeLeft()) return Result::Pending;
-        if (Upload<Slots)
+        if (Upload<GroundSlots)
         {
             const int K=Upload++;
             return Send(S,K,Original) ? Result::Pending : Result::Failed;
         }
-        for (int K=0;K<Slots;++K)
+        for (int K=0;K<GroundSlots;++K)
         {
             if (Poses[K].IsEmpty()) continue;
             const auto* B=Pending[K].Get();
@@ -211,7 +239,58 @@ struct FLayer
             if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching())
                 return ++Waiting<240 ? Result::Pending : Result::Failed;
         }
-        return Total ? Result::Done : Result::Failed;
+        if (!Total) return Result::Failed;
+        if (BrushPaths.IsEmpty()) return Result::Done;
+        // Keep the original plan frozen. If this optional last pass fails,
+        // release only its own hidden groups and publish the prior layer.
+        const auto Brush=AdvanceBrush(S,*Trees,*Terrain,Original,TimeLeft);
+        if (Brush==Result::Pending) return Brush;
+        if (Brush==Result::Failed)
+        {
+            for (int K=GroundSlots;K<Slots;++K)
+            {
+                if (auto* B=Pending[K].Get()) B->DestroyComponent();
+                Pending[K].Reset();
+            }
+            BrushCount=0;
+            UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COPSE fallback=prior"));
+        }
+        else UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COPSE proposed=%d added=%d ids=%016llx"),
+                    BrushCheck,BrushCount,BrushHash);
+        return Result::Done;
+    }
+
+    template<class Stand,class Time>
+    Result AdvanceBrush(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
+    {
+        if (!Left()) return Result::Pending;
+        if (!Thicket)
+        {
+            Thicket=MakeUnique<W::Thicket>();
+            if (!Thicket->Begin(Trees,Terrain,Token,Work)) return Result::Failed;
+        }
+        while (!Thicket->Ready() && Left())
+            if (!Thicket->Step(Trees,Terrain,Token,Work,16)) return Result::Failed;
+        if (!Thicket->Ready()) return Result::Pending;
+        const auto Rows=Thicket->Resolve(Trees,Terrain,Token,Work);
+        if (!Rows) return Result::Failed;
+        while (BrushCheck<int(Rows->size()) && Left())
+        {
+            const auto& Bud=(*Rows)[BrushCheck++];
+            if (!Biosphere::Copse::Find(Bud.Code) || !Fit(S,Terrain,Bud)) return Result::Failed;
+        }
+        if (!Left() || BrushCheck<int(Rows->size())) return Result::Pending;
+        if (BrushUpload<Slots)
+            return Send(S,BrushUpload++,Original) ? Result::Pending : Result::Failed;
+        for (int K=GroundSlots;K<Slots;++K)
+        {
+            if (Poses[K].IsEmpty()) continue;
+            const auto* B=Pending[K].Get();
+            if (!B || !B->IsRegistered() || B->GetInstanceCount()!=Poses[K].Num()) return Result::Failed;
+            if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching())
+                return ++BrushWaiting<240 ? Result::Pending : Result::Failed;
+        }
+        return BrushCount>0 ? Result::Done : Result::Failed;
     }
 };
 }

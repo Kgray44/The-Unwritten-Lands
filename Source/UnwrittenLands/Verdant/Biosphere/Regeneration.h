@@ -9,6 +9,7 @@ namespace Verdant::Biosphere::Woodland
 // No re-ranking or eviction. Same interface and owner as Colonies.
 class Regeneration:private Colonies
 {
+    friend class Thicket; // read the existing immutable prefix only
     std::size_t Next{};
     bool Shoot(const World& w,const Canopy& canopy,const Stem& tree)
     {

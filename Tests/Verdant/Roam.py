@@ -99,6 +99,12 @@ def audit(log):
     if "-WildwoodRegrowth" in data:
         assert "WILDWOOD_REGROWTH fallback" not in data and data.count("WILDWOOD_REGROWTH proposed=")==1
         assert data.index("WILDWOOD_REGROWTH proposed=")<data.index('CsvExecCommand : Shot" [Frame 820]')
+    if "-WildwoodCopse" in data:
+        assert "-WildwoodRegrowth" in data and "WILDWOOD_COPSE fallback" not in data
+        (proposed,added),=re.findall(r"WILDWOOD_COPSE proposed=(\d+) added=(\d+)",data)
+        live=re.findall(r"WILDWOOD_YOUNG code=(52[1-4]) form=Copse_\w+ total=(\d+) class=1",data)
+        assert len({code for code,_ in live})==len(live)==4 and int(proposed)>=int(added)>0
+        assert sum(int(n) for _,n in live)==int(added)
     if "-WildwoodScarps" in data:
         assert "WILDWOOD_SCARPS fallback" not in data
         (n, kept, skipped, groups), = re.findall(r"WILDWOOD_SCARPS accepted=(\d+) visible=(\d+) omitted=(\d+) groups=(\d+)",data)
