@@ -1,6 +1,7 @@
 #pragma once
 #include "../Contracts.h"
 #include "Landscape.h"
+#include "Retained.h"
 #include "Engine/StaticMesh.h"
 #include <type_traits>
 
@@ -21,7 +22,7 @@ template<class Stand>
 struct TrialMasks
 {
     const Stand& Scene;
-    struct Root { double X,Y,Radius; };
+    using Root=RetainedRoot;
     TArray<Root> Retained;
     Bank Channel;
     explicit TrialMasks(const Stand& s):Scene(s) {}
@@ -59,27 +60,7 @@ struct TrialMasks
             if (!Channel.Include(r,prev.X,prev.Y,next.X,next.Y)) return false;
             prev=next;
         }
-        // The last two Landscape slots are Wrack and Scarp. Arch/Stack
-        // are offshore and cannot occur inside these cleared windows.
-        constexpr int total=int(std::extent_v<decltype(Scene.Plants)>);
-        if (floorIndex+SpeciesCount+4!=total) return false;
-        for (int k=floorIndex;k<total;++k)
-        {
-            if (k>=floorIndex+SpeciesCount && k<total-2) continue;
-            if (Scene.Plants[k].Num()>8192) return false;
-            for (const FTransform& t:Scene.Plants[k])
-            {
-                const FVector v=t.GetLocation()*.01;
-                if (FMath::Abs(v.X-(r.X+.5)*TileM)>16. || FMath::Abs(v.Y-(r.Y+.5)*TileM)>16.) continue;
-                if (t.ContainsNaN() || Retained.Num()>=2048) return false;
-                const FVector scale=t.GetScale3D().GetAbs();
-                const double radius=k==total-1 ? std::hypot(1.61*scale.X,.96*scale.Y)+.17 :
-                    k==total-2 ? .93*scale.X : scale.X*(k-floorIndex==int(Herb::Shale) ?
-                    .50 : Library[k-floorIndex].Space);
-                Retained.Add(Root{v.X,v.Y,radius});
-            }
-        }
-        return true;
+        return IndexRetained(r,floorIndex,Scene,Retained);
     }
 };
 
