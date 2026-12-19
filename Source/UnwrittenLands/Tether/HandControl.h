@@ -96,14 +96,17 @@ public:
         return true;
     }
 
-    // Call once after Drive::Commit with that same proposal and drive
-    // snapshot. A cancelled/partial sweep consumes neither trim nor clicks.
-    bool Observe(const Ingenuity::LineV1::Proposal& Applied, const State& Rope,
-                 const Ingenuity::LineV1::Ledger& Book)
+    // Supply the exact receipt consumed by a successful Drive::Commit.
+    // Cancel and retry can issue two otherwise identical proposals at
+    // the same step. Only the accepted ticket may move the drum.
+    bool Observe(const Ingenuity::LineV1::Proposal& Applied,
+                 const Ingenuity::LineV1::Acceptance& Receipt,
+                 const State& Rope, const Ingenuity::LineV1::Ledger& Book)
     {
         using namespace Ingenuity;
         const auto& Tag = Rope.Current.Tag;
-        if (!Active || !Applied.Ticket || Applied.Tag!=Tag || Tag.Identity!=Gauge.Accepted.Identity ||
+        if (!Active || !Applied.Ticket || Receipt.Tag!=Tag || Receipt.Ticket!=Applied.Ticket ||
+            Applied.Tag!=Tag || Tag.Identity!=Gauge.Accepted.Identity ||
             Tag.Route!=Gauge.Accepted.Route || Tag.Step<=Gauge.Accepted.Step ||
             Book.Tag!=Tag || Book.Status!=Applied.Status) return false;
         if (Applied.EndsLine() && Rope.Mode==Phase::Released)

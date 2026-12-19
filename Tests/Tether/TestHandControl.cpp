@@ -12,8 +12,8 @@ using Tether::FHandControl;
 
 // Rescale the Ingenuity fixture's angular speed and torque for the actual
 // 28 mm drum. Hold line speed and ideal pull constant. Synthetic store only.
-constexpr double R = Tether::DrumRadiusCm*.01;
-constexpr L::Profile TestMotor{R,110.*R/.05,3./R,1500.,.8,3200.,450.,2.4,1.,.1};
+constexpr double DrumPitch = Tether::DrumRadiusCm*.01;
+constexpr L::Profile TestMotor{DrumPitch,110.*DrumPitch/.05,3./DrumPitch,1500.,.8,3200.,450.,2.4,1.,.1};
 constexpr double Weight = 80.*9.80665;
 
 struct Stand
@@ -58,18 +58,25 @@ struct Stand
         CHECK(P.Ticket);
         return P;
     }
-    void Apply(const L::Proposal& P)
+    void Apply(const L::Proposal& P,const L::Proposal* Cancelled=nullptr)
     {
-        CHECK(!Lever.Observe(P,Rope.Read(),Winch.Read()));
-        CHECK(Winch.Commit(Rope,{P.Tag,P.Ticket,P.A,P.B,P.InputJ}).Ok);
+        const L::Acceptance Receipt{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
+        CHECK(!Lever.Observe(P,Receipt,Rope.Read(),Winch.Read()));
+        CHECK(Winch.Commit(Rope,Receipt).Ok);
         Store-=P.InputJ;
         Load.Mount=Rope.Read().Current.A;
         Load.VelocityMs=Load.VelocityMs+Load.AccelerationMs2*P.Seconds+P.A.ImpulseNs*Load.InverseKg;
         auto Stale=Winch.Read();
         --Stale.Tag.Step;
-        CHECK(!Lever.Observe(P,Rope.Read(),Stale));
-        CHECK(Lever.Observe(P,Rope.Read(),Winch.Read()));
-        CHECK(!Lever.Observe(P,Rope.Read(),Winch.Read()));
+        if (Cancelled)
+        {
+            CHECK(Cancelled->Tag==P.Tag && Cancelled->Ticket!=P.Ticket);
+            CHECK(Cancelled->PaidM==P.PaidM && Cancelled->TensionN==P.TensionN);
+            CHECK(!Lever.Observe(*Cancelled,Receipt,Rope.Read(),Winch.Read()));
+        }
+        CHECK(!Lever.Observe(P,Receipt,Rope.Read(),Stale));
+        CHECK(Lever.Observe(P,Receipt,Rope.Read(),Winch.Read()));
+        CHECK(!Lever.Observe(P,Receipt,Rope.Read(),Winch.Read()));
         const auto& G=Lever.Read();
         CHECK(G.Accepted==P.Tag && G.Status==P.Status && G.TensionN==P.TensionN);
         CHECK(G.Brace>=0. && G.Brace<=1. && std::abs(G.Brace*G.Brace-G.Needle)<1.e-9);
@@ -92,7 +99,7 @@ void Controls()
         S.Apply(S.Request(Wind));
         const auto& G=Hand.Read();
         CHECK(!G.Braked && G.DrumRadians>0. && G.SpeedRadS>0.);
-        CHECK(std::abs(G.DrumRadians*R+S.Rope.Read().Current.PaidM-4.)<1.e-9);
+        CHECK(std::abs(G.DrumRadians*DrumPitch+S.Rope.Read().Current.PaidM-4.)<1.e-9);
         Clicks+=G.Click;
         CHECK(G.Click==(G.ClickPitch>0.));
     }
@@ -120,9 +127,14 @@ void Controls()
     Hand.PayOut(false); Hand.Trigger(false);
     CHECK(!Hand.Trim(2) && Hand.Trim(-1));
     const auto Cancelled=S.Request(PayOut);
+    L::Acceptance Clamped{Cancelled.Tag,Cancelled.Ticket,Cancelled.A,Cancelled.B,Cancelled.InputJ};
+    Clamped.A.TravelM.Z+=.001;
+    const auto Before=S.Rope.Read();
+    CHECK(!S.Winch.Commit(S.Rope,Clamped).Ok && S.Rope.Read()==Before);
     CHECK(S.Winch.Cancel(Cancelled.Tag,Cancelled.Ticket).Ok);
-    CHECK(!Hand.Observe(Cancelled,S.Rope.Read(),S.Winch.Read()));
-    for (int I=0; I<15; ++I) S.Apply(S.Request(PayOut));
+    CHECK(!Hand.Observe(Cancelled,Clamped,S.Rope.Read(),S.Winch.Read()));
+    S.Apply(S.Request(PayOut),&Cancelled);
+    for (int I=1; I<15; ++I) S.Apply(S.Request(PayOut));
     S.Apply(S.Request(Brake));
     CHECK(Hand.Trim(1));
     S.Apply(S.Request(Wind));
@@ -159,8 +171,9 @@ void FailClosed()
     Race.Lever.Focus(false);
     CHECK(Race.Lever.Release() && !Race.Lever.Release());
     CHECK(Race.Winch.Release(Race.Rope,Race.Rope.Read().Current.Tag).Ok);
-    CHECK(!Race.Winch.Commit(Race.Rope,{P.Tag,P.Ticket,P.A,P.B,P.InputJ}).Ok);
-    CHECK(!Race.Lever.Observe(P,Race.Rope.Read(),Race.Winch.Read()));
+    const L::Acceptance Late{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
+    CHECK(!Race.Winch.Commit(Race.Rope,Late).Ok);
+    CHECK(!Race.Lever.Observe(P,Late,Race.Rope.Read(),Race.Winch.Read()));
     CHECK(Race.Winch.Read().InputJ==0. && !Race.Rope.Read().Live());
 }
 }
