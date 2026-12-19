@@ -2,6 +2,7 @@
 // StandView.inl, the uninstrumented original WoodlandFloor and Belt.h.
 #include <memory>
 #include <fstream>
+#include <sstream>
 #include <iomanip>
 #include <type_traits>
 #include <string>
@@ -19,6 +20,9 @@
 #include "Verdant/Biosphere/GapSaplings.h"
 #ifdef BIOSPHERE_RENEWAL
 #include "Verdant/Biosphere/Renewal.h"
+#ifdef BIOSPHERE_CANOPY_LAYER
+#include "Verdant/Biosphere/CanopyLayer.h"
+#endif
 #endif
 #include "Verdant/Arbor/StandMeshes.h"
 #endif
@@ -30,6 +34,9 @@
 namespace
 {
 namespace Route=Verdant::CoveSelection;
+#ifdef BIOSPHERE_CANOPY_LAYER
+std::unique_ptr<W::BeltMix> mixedDeck;
+#endif
 #include "Probe.inl"
 #include "StandView.inl"
 #ifdef BIOSPHERE_COPPICE
@@ -88,7 +95,13 @@ std::vector<W::Belt::Row> reference;
 template<class Plan>
 void Prepare(const W::World& w,WoodlandFixture& s)
 {
+#ifdef BIOSPHERE_CANOPY_LAYER
+    static_assert(std::is_same_v<Plan,W::BeltMix>);
+    mixedDeck=std::make_unique<Plan>();
+    auto& plan=*mixedDeck;
+#else
     Plan plan;
+#endif
     const auto clear=[&](double x,double y,double r){return s.Clear(x,y,r);};
     const auto start=Clock::now();
     assert(plan.Build(w,.64f,clear,true));
@@ -142,19 +155,37 @@ void Fields(const std::string& name,const W::World& w,const W::Canopy& trees)
     for (const auto& n:w.Nodes)
         heights.write(reinterpret_cast<const char*>(&n.Cm),sizeof(n.Cm));
     heights.close();
+#ifdef BIOSPHERE_CANOPY_LAYER
+    std::ofstream light(name+"Sun.rgba",std::ios::binary);
+#endif
     std::ofstream grid(name+"Canopy.rgba",std::ios::binary);
     static_assert(W::TextureSide==513 && sizeof(int)==4);
     std::uint64_t hash=14695981039346656037ull;
     for (int j=0;j<W::TextureSide;++j)
     {
         std::array<std::array<std::uint8_t,4>,W::TextureSide> line;
+#ifdef BIOSPHERE_CANOPY_LAYER
+        decltype(line) second{};
+#endif
         for (int i=0;i<W::TextureSide;++i)
         {
             const auto f=trees.At(w,i*2.-512.,j*2.-512.);
             assert(f);
             line[i]=W::Channels(*f);
+#ifdef BIOSPHERE_CANOPY_LAYER
+            W::Floor channels{};
+            channels.Needles=f->Shade;
+            channels.Leaves=f->Sun;
+            channels.Moss=f->Lichen;
+            channels.Disturbance=f->Regrowth;
+            second[i]=W::Channels(channels);
+#endif
             for (auto b:line[i]) hash=(hash^b)*1099511628211ull;
         }
+#ifdef BIOSPHERE_CANOPY_LAYER
+        light.write(reinterpret_cast<const char*>(second.data()),sizeof(second));
+        assert(light);
+#endif
         grid.write(reinterpret_cast<const char*>(line.data()),sizeof(line));
     }
     grid.close();

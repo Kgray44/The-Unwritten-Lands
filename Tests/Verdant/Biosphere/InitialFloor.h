@@ -3,6 +3,11 @@
 #include "Verdant/Terra/Spurs.h"
 #include "Verdant/Biosphere/DryContact.h"
 #include "RootedPatch.h"
+#ifdef BIOSPHERE_CANOPY_LAYER
+#include "Landscape/Scarp.h"
+#include "Landscape/Strand.h"
+#include "Landscape/ReefSites.h"
+#endif
 
 namespace Living {namespace Vale=Verdant::Biosphere::Vale;}
 struct InitialFloor:WoodlandFixture
@@ -114,6 +119,9 @@ struct InitialFloor:WoodlandFixture
         Prior.push_back({x*100.*.01,y*100.*.01,r});
     }
 #endif
+#ifdef BIOSPHERE_CANOPY_LAYER
+#include "HeldFaces.inl"
+#endif
 #include "WoodlandFloor.inl"
 
     using Bed=std::map<std::pair<int,int>,Coast::RillVertex>;
@@ -185,6 +193,9 @@ struct InitialFloor:WoodlandFixture
         std::printf("world=%08x trees=%zu id=%016llx rocks=%d shingle=%d prior=%zu outside=%d spikes=%d\n",
             w.Digest,Parents.size(),Identity,Boulders,int(Stones.size())-Boulders,Prior.size(),Beyond,Spikes);
         assert(int(Prior.size())==Flowers && Spikes==Blooms.Stems.Num());
+#ifdef BIOSPHERE_CANOPY_LAYER
+        HoldSurfaces(grid);
+#endif
         if (!prepare && w.Producer==V::Drumlins::Producer)
             assert(Flowers==17122 && Beyond==16339 && Spikes==665 && Identity==0x6911f098e9386a2bull);
     }

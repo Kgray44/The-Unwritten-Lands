@@ -23,6 +23,9 @@
     };
     const Plan::Input old{c,w,tag,prior,brush,young,shade,original};
     #include "RightsTest.inl"
+#ifdef BIOSPHERE_CANOPY_LAYER
+    #include "LayerStudy.inl"
+#else
 #ifdef BIOSPHERE_RENEWAL
     const auto selectPolicy=W::Renewal;
 #else
@@ -167,4 +170,5 @@
     std::printf("stations=%u terrain=%u grade=%u canopy=%u shelter=%u suitability=%u held=%u sibling=%u "
                 "closed=%u tris=%llu/%llu/%llu/%llu\n",v.Stations,v.Terrain,v.Grade,v.Canopy,v.Shelter,
                 v.Ecology,v.Held,v.Sibling,v.Closed,tris[0],tris[1],tris[2],tris[3]);
+#endif
 }

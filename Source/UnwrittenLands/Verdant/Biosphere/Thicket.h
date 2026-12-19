@@ -11,6 +11,7 @@ class Thicket
 {
     friend class ForestDetail; // read-only query of completed exclusions
     friend class AdvanceGrowth;
+    friend class CanopyLayer;
 public:
     static constexpr std::size_t PerParent=6,MaxRows=Regeneration::MaxParents*PerParent;
     static constexpr double GapM=.075;
@@ -36,7 +37,11 @@ private:
     }
     // Old queries assume r<=.75. A tilted shrub can reach across two
     // 4 m buckets, including the halo of a 3 m prior on a tile boundary.
-    bool Open(const Regeneration& prior,double x,double y,double r) const
+    static bool CompletePrefix(const Regeneration& prior)
+    {
+        return !prior.Started && prior.Held.size()==prior.Expected;
+    }
+    static bool PriorFree(const Regeneration& prior,double x,double y,double r)
     {
         constexpr int end=Colonies::Width-1;
         const int left=std::max(0,Colonies::Bin(x-r-3.));
@@ -50,6 +55,11 @@ private:
             const auto& p=prior.Held[k];
             if (Square(p.X-x)+Square(p.Y-y)<=Square(p.R+r)) return false;
         }
+        return true;
+    }
+    bool Open(const Regeneration& prior,double x,double y,double r) const
+    {
+        if (!PriorFree(prior,x,y,r)) return false;
         const int u=Bin(x),v=Bin(y);
         for (int j=std::max(v-1,0);j<=std::min(v+1,Side-1);++j)
         for (int i=std::max(u-1,0);i<=std::min(u+1,Side-1);++i)

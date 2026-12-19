@@ -2,6 +2,7 @@
 #include "WoodlandRights.h"
 #include "Belt.h"
 #include "Regional.h"
+#include <type_traits>
 
 namespace Verdant::Biosphere::Woodland
 {
@@ -13,6 +14,7 @@ namespace Verdant::Biosphere::Woodland
 class GapSaplings
 {
 public:
+    friend class CanopyLayer;
     enum class Right { Unknown, Closed, Open };
     struct Row
     {
@@ -53,6 +55,13 @@ private:
     std::vector<std::int16_t> Head,Next;
     std::vector<Row> Rows;
 
+    void Allocate(std::size_t count)
+    {
+        Count=count;
+        Head.assign(Side*Side,-1);
+        Rows.reserve(PerParent*Count);
+        Next.reserve(PerParent*Count);
+    }
     bool Stop(){Failed=true;return false;}
     static int Bin(double x){return int((x+512.)*.125);}
     static double Square(double a){return a*a;}
@@ -69,8 +78,8 @@ private:
         return true;
     }
 
-    template<class Contact>
-    bool Family(const Input& p,const Stem& tree,const Contact& contact)
+    template<class Context,class Contact>
+    bool Family(const Context& p,const Stem& tree,const Contact& contact)
     {
         const auto& adult=*TreeArt::Find(tree.Form);
         if (adult.Class==TreeArt::Age::Sapling) return true;
@@ -105,19 +114,17 @@ private:
             if (rise>(Recipe ? .52 : birch.ReliefM/birch.RootM)) {++Reject.Grade;continue;}
             const auto nearTrees=p.Nearby(x,y);
             if (!nearTrees) return Stop();
-            const double space=nearTrees->Room;
+            constexpr bool layered=!std::is_same_v<Context,Input>;
+            const double space=layered ? nearTrees->RootRoom : nearTrees->Room;
             const unsigned shelter=nearTrees->Adults;
             if (space<=(Recipe ? 1. : maple.CrownM*maple.MinScale)+Gap) {++Reject.Canopy;continue;}
             if (shelter<2) {++Reject.Shelter;continue;}
+            if (Recipe && !p.OpenFloor(x,y,1.+Gap)) {++Reject.Held;continue;}
             const auto floor=p.Trees.At(w,x,y);
             if (!floor) return Stop();
             Choice choice;
             if (Recipe)
             {
-                // Both old and new cohorts need a genuinely empty gap.
-                // Cheap spatial veto before evaluating the regional weights.
-                if (!p.FloorPlan.OpenFloor(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,1.+Gap))
-                    {++Reject.Held;continue;}
                 const auto candidate=Recipe(w,*s,tree,*floor,shelter,x,y,draw(key+2),draw(key+3));
                 if (!candidate) return Stop();
                 if (!candidate->Code) {++Reject.Ecology;continue;}
@@ -153,11 +160,20 @@ private:
                 if (grade>limit || grade*form.RadiusM+.02>form.LimbM) {++Reject.Grade;continue;}
             }
             else if (Belt::Grade(w,x,y,root)>limit) {++Reject.Grade;continue;}
-            if (!p.FloorPlan.OpenFloor(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,edge)) {++Reject.Held;continue;}
+            if (!p.OpenFloor(x,y,edge)) {++Reject.Held;continue;}
             if (!Free(x,y,edge)) {++Reject.Sibling;continue;}
             // Reserve 0xc1 for the original parent cell and six station bits.
             const auto id=(tree.Id&0xffffffff00000000ull)|0xc1000000ull|(cell<<6)|k;
             const Row row{{id,form.Code,x,y,s->ElevationM,size,360.*draw(key+5)},tree.Id,root,crown};
+            if constexpr (layered)
+            {
+                if (nearTrees->Room<=edge)
+                {
+                    const auto ok=p.Separated(row,edge);
+                    if (!ok) return Stop();
+                    if (!*ok) {++Reject.Canopy;continue;}
+                }
+            }
             const auto right=contact(row,edge);
             if (right==Right::Closed) {++Reject.Closed;continue;}
             if (right!=Right::Open) return Stop();
@@ -178,10 +194,7 @@ public:
         Recipe=recipe;
         Source=&p.FloorPlan;
         Token=p.Token;
-        Count=p.Trees.Count();
-        Head.assign(Side*Side,-1);
-        Rows.reserve(PerParent*Count);
-        Next.reserve(PerParent*Count);
+        Allocate(p.Trees.Count());
         return true;
     }
     bool Current(const Input& p) const
