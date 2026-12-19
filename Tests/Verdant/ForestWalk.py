@@ -18,7 +18,7 @@ def walk(log,settled=False):
     assert len(floor)>=265
     eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
     key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
-    first=886 if settled else 820
+    first=907 if settled=="mixed" else 886 if settled else 820
     ready=text.index(f'CsvExecCommand : Shot" [Frame {first}]')
     assert "WILDWOOD_FLOOR roots=" in text[:ready]
     package=re.fullmatch(r"(\d+)-(Wildwood|Corrie|Ridge)Smoke",log.stem)
@@ -55,7 +55,7 @@ def walk(log,settled=False):
             continue
         assert not rows
         rows=[frames[i-1] for i in range(max(first,831),1098) if all(abs(i-j)>4 for j in shots)]
-        assert len(rows)==(126 if settled else 168)
+        assert len(rows)==(114 if settled=="mixed" else 126 if settled else 168)
         counters={}
         for k in TIMES+GAUGES+("TextureStreaming/WantedMips","CPUUsage_Idle"):
             if k in header:
@@ -150,14 +150,14 @@ def compare(out,before,after=None,*,settled=False):
             frames.append([label,a["views"][first],a["views"][first+14]])
         assert len(frames)==len(a["eyes"])
     else:
-        assert len(frames)>=(10 if settled else 12)
+        assert len(frames)>=(9 if settled=="mixed" else 10 if settled else 12)
         if settled:
             assert after and same and not held
     data=json.dumps(frames).replace("<",r"\u003c")
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
     if settled:
-        desc+=" / settled walk from frame 886"
+        desc+=" / settled walk from frame "+("907" if settled=="mixed" else "886")
     if a["glide"]:
         assert len(frames)==(39 if fixed else 26)
         desc+=" · 13 photographs along a 2.4 m camera pass"
@@ -203,7 +203,7 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
     if a["glide"]:
         page=page.replace("show(11)","show(18)")
     if settled:
-        page=page.replace("168 moving","126 moving").replace("show(11)","show(9)")
+        page=page.replace("168 moving","114 moving" if settled=="mixed" else "126 moving").replace("show(11)",f"show({len(frames)-1})")
     out.write_text(page.replace("Wildwood",title).replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
                    .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
@@ -211,7 +211,8 @@ pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 
 if __name__=="__main__":
     if len(sys.argv)==2: walk(Path(sys.argv[1]))
+    elif len(sys.argv)==5 and sys.argv[1]=="--mixed": compare(*map(Path,sys.argv[2:]),settled="mixed")
     elif len(sys.argv)==5 and sys.argv[1]=="--settled": compare(*map(Path,sys.argv[2:]),settled=True)
     elif len(sys.argv)==4 and sys.argv[1]=="--holds": compare(*map(Path,sys.argv[2:]))
     elif len(sys.argv)==4: compare(*map(Path,sys.argv[1:]))
-    else: raise SystemExit("Use WALK.log, --holds OUTPUT.html WALK.log or OUTPUT.html BEFORE.log AFTER.log")
+    else: raise SystemExit("Use WALK.log, [--mixed|--settled] OUTPUT.html BEFORE.log AFTER.log, --holds OUTPUT.html WALK.log or OUTPUT.html BEFORE.log AFTER.log")
