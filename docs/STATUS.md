@@ -1,5 +1,12 @@
 # Genesis delivery log
 
+## Grass and river controls · 19 December 2026
+
+**Editor only** at `b037d544`. Both retained for comparison. The original grass and outlet remain in Windows 126.
+
+- GrassB and SunB matched the installed transforms across 89 tiles and all 314 floor samples. SunNoon and SunCloud matched 12 camera holds each with LightNoon and LightCloud. In frame 14 the left shoulder at x100–439 and y515–560 had 0.6 / 13.6 / 0.4% of pixels below Y′45 for original, DuneBent and SunBent at noon, then 0.1 / 3.4 / 0.1% under cloud. SunBent addresses darkness but leaves thinner-looking slopes at 7 and 14 and repeated fans in the grove. Keep the original coverage. GPU p95 for the 168 moving samples changed from 8.60 to 8.94 ms at noon and 8.72 to 8.54 ms under cloud.
+- PoolStockA vs PoolD and repeat PoolE, RiverStockA vs RiverCapillaryA. Each pair matched eight camera holds and stream observations. Against the ordinary outlet, Capillary reduced central pixels above Y′245 in the fast riffle from 18.27 to 4.64 / 4.61% in High Corrie and from 7.96 to 3.52% in Wildwood. Corrie stillwater increased from 8.67 to 13.69 / 13.67%. Wildwood stillwater measured 9.27 to 8.36%. PoolD's 80.46 ms spike did not repeat at the rock wake. No sustained timing or isolated shader cost claim.
+
 ## Woodland and stream studies · 19 December 2026
 
 **Editor only** at `0080b3d3`. Windows 126 remains the ordinary game.
