@@ -77,7 +77,10 @@ def replay(cover,pigment,field,p,habitat=None):
         from CatchmentScale import u as ramp
         forest,meadow,damp,enable = habitat.T
         _,_,moss,bare = bilinear(cover,np.clip(p*.5+256,0,512)).T
-        understory = enable*ramp(.35,.59,forest-.36*meadow+.15*moss-.26*bare)
+        understory = (enable>=.5)*ramp(.35,.59,forest-.36*meadow+.15*moss-.26*bare)
+    # Optional box-filtered atlas level. Preserve normalized texel centres.
+    scale = len(pigment)/2048.
+    assert scale in (1.,.5,.25,.125,.0625,.03125) and pigment.shape==field.shape
     d = np.stack((flip,flip),axis=1)
     for k,shift in enumerate((d,np.abs(d-[1,0]),np.abs(d-[0,1]))):
         active = bary[:,k]>.028
@@ -101,7 +104,7 @@ def replay(cover,pigment,field,p,habitat=None):
         phase = np.stack(((h>>16)&255,h>>24),axis=1)/256.
         delta = (p[active]-centre)/.84
         q = np.mod(np.stack(((delta*u).sum(axis=1),(delta*v).sum(axis=1)),axis=1)+phase,1.)
-        coord = 1024*np.stack((page%2,page//2),axis=1)+31.5+960*q
+        coord = (1024*np.stack((page%2,page//2),axis=1)+32.+960*q)*scale-.5
         base = bilinear(pigment,coord)
         base[:,:3] **= 2.
         attr = bilinear(field,coord)
@@ -114,12 +117,12 @@ def replay(cover,pigment,field,p,habitat=None):
             # Reuse the same transformed position on page 11. For full
             # replacement only this pair of samples executes in the shader.
             hit = blend>0.
-            humus = bilinear(pigment,coord[hit]+1024.)
+            humus = bilinear(pigment,coord[hit]+1024.*scale)
             humus[:,:3] **= 2.
             alpha = blend[hit]
             t = Bake.sat(alpha+alpha*(1.-alpha)*2.4*(humus[:,3]-base[hit,3]))
             base[hit] = Bake.mix(base[hit],humus,t[:,None])
-            attr[hit] = Bake.mix(attr[hit],bilinear(field,coord[hit]+1024.),t[:,None])
+            attr[hit] = Bake.mix(attr[hit],bilinear(field,coord[hit]+1024.*scale),t[:,None])
         base[:,3] -= .5
         n = attr[:,:2]*2.-1.
         attr[:,:2] = (n[:,0:1]*u+n[:,1:2]*v)/np.sqrt(np.maximum(.28,1.-np.sum(n*n,axis=1)))[:,None]

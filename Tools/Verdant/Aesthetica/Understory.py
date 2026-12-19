@@ -14,7 +14,9 @@ HABITAT = """
     // Humus is broken bark, fine soil, moss and short woody fragments.
     // The forest floor can retain it between crowns without inventing
     // spruce needles or deciduous litter where no parent contributes.
-    float vmGround = saturate(HumusCover)*smoothstep(.35,.59,
+    // A fractional user value would force two pages across entire groves.
+    // Switch the trial on or off. The habitat itself remains continuous.
+    float vmGround = step(.5,HumusCover)*smoothstep(.35,.59,
                       vkH.x-.36*vkH.y+.15*vlSite.z-.26*vlSite.w);
     float vlUnder = saturate(.31*vkWoods+vlDrop-.28*vlSite.w+.44*vmGround*(1.-vlDrop));"""
 

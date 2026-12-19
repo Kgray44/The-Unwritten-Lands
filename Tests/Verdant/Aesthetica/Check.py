@@ -40,6 +40,7 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(candidate.split("float vlPick")[1].split("float vlAngle")[0],
                          parent.split("float vlPick")[1].split("float vlAngle")[0])
         self.assertIn("vmBlend = vmGround*vlHay",candidate)
+        self.assertIn("vmGround = step(.5,HumusCover)",candidate)
         self.assertNotIn("ddx",Understory.PATCH)
 
     def test_berm(self):
