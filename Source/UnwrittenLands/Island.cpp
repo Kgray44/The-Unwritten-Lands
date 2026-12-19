@@ -643,7 +643,31 @@ void AIsland::Build()
                     SectionMap && SectionMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Escarpment/T_Fissure_Field.T_Fissure_Field") &&
                     JointMap && JointMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/T_Fracture_Field.T_Fracture_Field") &&
                     FMath::IsNearlyEqual(Joints,1.f) && FMath::IsNearlyEqual(Relief,1.12f) && Fields>0.f)
+                {
                     Layer=Study;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    // Only the isolated book passage can opt into the new dry soil.
+                    if (Cove && Recipe.Seed!=int32(Verdant::CoveSelection::Published.Seed) &&
+                        FParse::Param(Args,TEXT("CoveHumus")))
+                    {
+                        auto* SoilStudy=LoadObject<UMaterialInterface>(nullptr,
+                            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Humus/MI_Humus.MI_Humus"));
+                        UTexture *SoilJoint=nullptr,*SoilSection=nullptr;
+                        float Humus=0.f,SoilJoints=0.f,SoilRelief=0.f,SoilFields=0.f;
+                        if (SoilStudy &&
+                            SoilStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("HumusMix")),Humus) &&
+                            SoilStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointMix")),SoilJoints) &&
+                            SoilStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointRelief")),SoilRelief) &&
+                            SoilStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),SoilFields) &&
+                            SoilStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VfField")),SoilSection) &&
+                            SoilStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VgField")),SoilJoint) &&
+                            SoilSection==SectionMap && SoilJoint==JointMap && Humus==1.f && SoilJoints==Joints &&
+                            SoilRelief==Relief && SoilFields==Fields)
+                            Layer=SoilStudy;
+                        else UE_LOG(LogTemp,Warning,TEXT("COVE_HUMUS fallback to Fracture"));
+                    }
+#endif
+                }
                 else UE_LOG(LogTemp,Warning,TEXT("VERDANT_FRACTURE fallback to Escarpment"));
             }
             float Mix=0.f;

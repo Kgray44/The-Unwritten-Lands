@@ -49,8 +49,9 @@ PASSAGES = {
 }
 
 
-def audit(log, route, current=False, passage=None):
+def audit(log, route, current=False, passage=None, humus=False):
     data = log.read_text(errors="replace")
+    assert ("-CoveHumus" in data) == humus and (not humus or passage is not None)
     if passage is None:
         terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
         vertices, sampled, fitted, forest, selected = 63505, 129673, 130, 5395, 3896
@@ -91,7 +92,7 @@ def audit(log, route, current=False, passage=None):
             f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={terrain}",
             f"GENESIS_BASIN area_m2={basin}",
             f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
-            "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if current else "Escarpment"),
+            "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Humus" if humus else "Fracture" if current else "Escarpment"),
             f"fields=1 sampled={sampled} ",
             f"VERDANT_PILOT_PROOF ids={ids} trunks={trunks}{proof}",
             f"VALLEY_PILOT proxies={proxies} herbs={herbs} ",
@@ -125,6 +126,7 @@ def audit(log, route, current=False, passage=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--humus", action="store_true")
     parser.add_argument("--passage", type=int, choices=PASSAGES)
     parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
     parser.add_argument("--route", choices=ROUTES)
@@ -134,10 +136,10 @@ if __name__ == "__main__":
         print(ROUTES[args.route])
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
-        menu = audit(Path(args.files[0]), "menu", args.detail, args.passage)
+        menu = audit(Path(args.files[0]), "menu", args.detail, args.passage, args.humus)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail, args.passage)
+            assert menu == audit(Path(args.files[2]), "load", args.detail, args.passage, args.humus)
         print("PASS", menu[1], digest)
 
