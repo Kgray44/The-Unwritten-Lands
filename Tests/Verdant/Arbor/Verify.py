@@ -30,11 +30,14 @@ def check_pointer(pointer, data, name):
             "missing or wrong LFS content for "+name)
 
 
-def pinned(revision, folder):
+def pinned(revision, folder, needle=False):
     """Check Core's actual comparison files against Arbor's immutable LFS blobs."""
     require(re.fullmatch("[0-9a-f]{40}",revision),"full local commit required")
     root = Path(__file__).resolve().parents[3]
-    names = ["M_RedSpruceC","T_RedSpruce_Shoots"]+[prefix+"_RedSpruceC_"+n for n in VARIANTS for prefix in ("MI","SM")]
+    stem = "RedSpruceC" if needle else "RedSpruce"
+    names = ["M_"+stem]+[prefix+"_"+stem+"_"+n for n in VARIANTS for prefix in ("MI","SM")]
+    if needle:
+        names.append("T_RedSpruce_Shoots")
     total = 0
     for name in names:
         key = "Content/UnwrittenLands/Verdant/Arbor/"+name+".uasset"
@@ -61,12 +64,21 @@ def render_vertices(m):
 def authored(path, folder):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
     text = read(path)
-    jobs = re.findall(r"LogPython: ARBOR (A1|A2|A2F) PASS",text)
+    jobs = re.findall(r"LogPython: ARBOR (A1|A1C|A2|A2F|A2G) PASS",text)
     require(len(jobs)==1, "missing or ambiguous authoring receipt")
     if jobs==["A1"]:
         import Spruce as plants
         species = "RedSpruce"
         require(tuple(plants.HABITS)==VARIANTS,"unexpected A1 catalogue")
+    elif jobs==["A1C"]:
+        import Needle as plants
+        import Branchlets
+        species = "RedSpruceC"
+        require(tuple(plants.HABITS)==VARIANTS,"unexpected A1C catalogue")
+    elif jobs==["A2G"]:
+        import GroveMaple as plants
+        species = "SugarMaple"
+        require(tuple(plants.HABITS)==("Vault","Reach"),"unexpected A2G catalogue")
     elif jobs==["A2F"]:
         import ForestFloor as plants
         species = "ForestFloor"
@@ -77,13 +89,16 @@ def authored(path, folder):
         species = "SugarMaple"
         require(tuple(plants.HABITS)==("Whip","Crown","Elder","Windfall"),"unexpected A2 catalogue")
     expected = {"M_"+species}
+    if jobs==["A1C"]:
+        expected.add(Branchlets.NAME)
     for name in plants.HABITS:
         expected.update(prefix+"_"+species+"_"+name for prefix in ("SM","MI"))
         for level in range(len(plants.SIZES)):
             m = plants.model(name,level)
             key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={render_vertices(m)} sections=1"
             require(text.count(key)==1, "native mismatch "+key)
-    files = list(Path(folder).glob("M*_"+species+"*.uasset"))+list(Path(folder).glob("SM_"+species+"_*.uasset"))
+    files = [f for f in Path(folder).glob("*.uasset") if f.stem in expected or
+             f.stem.startswith(("MI_"+species+"_","SM_"+species+"_"))]
     require({f.stem for f in files}==expected, "unexpected asset set")
     for f in files:
         name = f.stem
@@ -97,9 +112,10 @@ def authored(path, folder):
     print("PASS",len(files),"native assets",sum(f.stat().st_size for f in files),"bytes")
 
 
-def split(text, control):
+def split(text, control, needle=False):
     rows = re.findall(r"ARBOR V02 split=(\d+) mesh=(\w+) instances=(\d+) poses=([0-9a-f]{8})",text)
-    expected = ["SM_RedSpruceC_"+n for n in VARIANTS]+["SM_FirNanite"]
+    stem = "SM_RedSpruceC_" if needle else "SM_RedSpruce_"
+    expected = [stem+n for n in VARIANTS]+["SM_FirNanite"]
     if control:
         expected = ["SM_FirNanite"]*4
     require([row[1] for row in rows]==expected,"missing or wrong meshes")
@@ -123,12 +139,12 @@ def stations(before, after):
         require(all(abs(x-y)<.001 for x,y in zip(a[label],b[label],strict=True)),label)
 
 
-def matched(control, candidate):
+def matched(control, candidate, needle=False):
     # Core owns the actual cameras, CSV, image and return-pose checks.
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from Compare import audit
     baseline = split(read(control), True)
-    require(baseline==split(read(candidate), False), "tree transforms changed")
+    require(baseline==split(read(candidate), False,needle), "tree transforms changed")
     stations(audit(control),audit(candidate))
     print("PASS matched stations, weather, river and grouped tree transforms",baseline)
 
@@ -138,13 +154,17 @@ if __name__=="__main__":
     options = cli.add_mutually_exclusive_group(required=True)
     options.add_argument("--author",nargs=2,metavar=("LOG","FOLDER"))
     options.add_argument("--pin",nargs=2,metavar=("COMMIT","FOLDER"))
+    options.add_argument("--pin-c",nargs=2,metavar=("COMMIT","FOLDER"))
+    options.add_argument("--pair-c",nargs=2,metavar=("CONTROL","CANDIDATE"))
     options.add_argument("--pair",nargs=2,metavar=("CONTROL","CANDIDATE"))
     args = cli.parse_args()
     if args.author:
         authored(*args.author)
     elif args.pin:
         pinned(*args.pin)
+    elif args.pin_c:
+        pinned(*args.pin_c,needle=True)
     else:
         if not __debug__:
             raise RuntimeError("Core audit requires assertions enabled")
-        matched(*args.pair)
+        matched(*(args.pair_c or args.pair),needle=bool(args.pair_c))

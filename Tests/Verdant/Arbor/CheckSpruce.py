@@ -32,6 +32,19 @@ def digest(mesh):
 
 
 class Recipe(unittest.TestCase):
+    def test_needle_front_faces(self):
+        for name in plant.HABITS:
+            m = plant.model(name,0)
+            idx = np.asarray(m.faces)
+            face = idx[np.asarray(m.uv)[idx[:,0],0]>9.5]
+            self.assertGreater(len(face),300)
+            base,other,tip = np.asarray(m.points)[face].transpose(1,0,2)
+            n = np.asarray(m.normals)[face[:,0]]
+            normal = np.cross(other-base,tip-base)
+            self.assertTrue((np.sum(normal*n,axis=1)<0.).all())
+            length = np.linalg.norm(tip-.5*(base+other),axis=1)
+            self.assertTrue(((length>=1.)&(length<=1.6)).all())
+
     def test_tangent_splits(self):
         # An inverted UV triangle shares positions, yet needs two more
         # render vertices on the fold. Keep the count exact for both cases.
@@ -82,6 +95,12 @@ class Recipe(unittest.TestCase):
                 "VALLEY_BEGIN", "VALLEY PASS",
                 "ARBOR V02 end=travel visible=1 samples=22 stock=1"])
         live = sample(False)
+        needle = live.replace("SM_RedSpruce_","SM_RedSpruceC_")
+        self.assertEqual(Verify.split(needle,False,needle=True),Verify.split(sample(True),True))
+        with self.assertRaises(ValueError):
+            Verify.split(live,False,needle=True)
+        with self.assertRaises(ValueError):
+            Verify.split(needle,False)
         self.assertEqual(Verify.split(live,False), Verify.split(sample(True),True))
         for broken in ("end=travel","stock=1","SM_RedSpruce_Gale","total=8","split=2"):
             with self.assertRaises(ValueError):

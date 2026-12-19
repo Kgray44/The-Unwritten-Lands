@@ -8,12 +8,21 @@ import unreal as u
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parents[1])]
 command = set(u.SystemLibrary.get_command_line().lower().split())
-if len(command & {"-arbora1","-arbormaple","-arborfloor"}) > 1:
+if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove"}) > 1:
     raise ValueError("Use one native asset set per authoring window")
-if "-arborfloor" in command:
+if "-arborneedle" in command:
+    import Needle as botanical
+    import NeedleTissue as Tissue
+    import Branchlets
+    SPECIES, JOB, FLAG = "RedSpruceC", "A1C", "-arborneedle"
+elif "-arborfloor" in command:
     import ForestFloor as botanical
     import FloorTissue as Tissue
     SPECIES, JOB, FLAG = "ForestFloor", "A2F", "-arborfloor"
+elif "-arborgrove" in command:
+    import GroveMaple as botanical
+    import MapleTissue as Tissue
+    SPECIES, JOB, FLAG = "SugarMaple", "A2G", "-arborgrove"
 elif "-arbormaple" in command:
     import Maple as botanical
     import MapleTissue as Tissue
@@ -48,7 +57,26 @@ def save(asset):
     u.log("ARBOR saved " + asset.get_path_name())
 
 
-def surface():
+def packed_sprays():
+    folder = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_content_dir())) / ROOT[6:]
+    source = folder/"SourceArt"/(Branchlets.NAME+".tga")
+    source.parent.mkdir(parents=True,exist_ok=True)
+    Branchlets.write(source)
+    task = u.AssetImportTask()
+    for key,value in dict(filename=source.as_posix(),destination_path=ROOT,
+                          replace_existing=False,automated=True,save=False).items():
+        task.set_editor_property(key,value)
+    assets.import_asset_tasks([task])
+    tex, = task.get_objects()
+    require(isinstance(tex,u.Texture2D) and tex.get_name()==Branchlets.NAME,"texture import")
+    tex.set_editor_property("srgb",False)
+    tex.set_editor_property("compression_settings",u.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("alpha_coverage_thresholds",u.Vector4(0.,0.,0.,.48))
+    tex.set_editor_property("do_scale_mips_for_alpha_coverage",True)
+    return tex
+
+
+def surface(texture=None):
     mat = assets.create_asset("M_"+SPECIES, ROOT, u.Material, u.MaterialFactoryNew())
     require(mat, "create master")
     M.set_base_material_usage(mat, u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
@@ -56,7 +84,7 @@ def surface():
     mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED if masked else u.BlendMode.BLEND_OPAQUE)
     mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mat.set_editor_property("two_sided", True)
-    mat.set_editor_property("opacity_mask_clip_value", .50)
+    mat.set_editor_property("opacity_mask_clip_value", .48 if texture else .50)
 
     def node(kind, **args):
         n = M.create_material_expression(mat, getattr(u, "MaterialExpression"+kind))
@@ -81,19 +109,26 @@ def surface():
     uv = node("TextureCoordinate")
     pigment = node("VertexColor")
     variation = node("PerInstanceRandom")
-    if masked:
-        custom("Filtered branchlets", Tissue.MASK, P.MP_OPACITY_MASK, F1, UV=uv, Randomness=variation)
     extra_pins = {}
-    if JOB=="A2":
+    if texture:
+        extra_pins["Needles"] = node("TextureObject",texture=texture,
+                                     sampler_type=u.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    if masked:
+        custom("Filtered branchlets", Tissue.MASK, P.MP_OPACITY_MASK, F1,
+               UV=uv, Randomness=variation, **extra_pins)
+    if JOB in ("A2","A2G"):
         extra_pins["PlateDepth"] = scalar("PlateDepth", .7)
     labels = {"A1":"Red spruce plates and needles", "A2":"Maple ridges and palmate veins",
-              "A2F":"Pinnae, cushions, lichen and gills"}
-    custom(labels[JOB], Tissue.SURFACE, P.MP_BASE_COLOR,
+              "A1C":"Fine plated bark and short spruce shoots", "A2F":"Pinnae, cushions, lichen and gills"}
+    custom(labels["A2" if JOB=="A2G" else JOB], Tissue.SURFACE, P.MP_BASE_COLOR,
            extra=(("Glow", F3, P.MP_SUBSURFACE_COLOR), ("Fibre", F3, P.MP_NORMAL),
                   ("Grain", F1, P.MP_ROUGHNESS)),
            UV=uv, Pigment=pigment, Randomness=variation, Facing=node("TwoSidedSign"),
-           Transmission=scalar("Transmission", .52), Wetness=scalar("Wetness", 0.), **extra_pins)
+           Transmission=scalar("Transmission", .22 if texture else .52),
+           Wetness=scalar("Wetness", 0.), **extra_pins)
     contact = {}
+    if JOB in ("A2","A2G"):
+        contact["ShaftLockCm"] = scalar("ShaftLockCm",215.)
     if JOB=="A2F":
         contact.update((key,scalar(key,0.)) for key in Tissue.SCALARS)
         contact.update((key,node("VectorParameter", parameter_name=key,
@@ -115,12 +150,14 @@ def instance(master, name):
                               u.MaterialInstanceConstantFactoryNew())
     M.set_material_instance_parent(mat, master)
     h = botanical.HABITS[name]
-    if JOB=="A1":
+    if JOB in ("A1","A1C"):
         params = {"HeightCm":h.height*(1-h.lost_top), "Compliance":h.stiffness}
     else:
         params = {"HeightCm":h.height, "Compliance":h.compliance}
-        if JOB=="A2":
+        if JOB in ("A2","A2G"):
             params["PlateDepth"] = min(1.,h.radius/27.)
+        if JOB=="A2G":
+            params["ShaftLockCm"] = botanical.LOCK
     for key, value in params.items():
         require(M.set_material_instance_scalar_parameter_value(mat, key, value), key)
     M.update_material_instance(mat)
@@ -175,11 +212,14 @@ def author():
             "requires private unattended editor")
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "editor or Geometry Script absent")
     names = ["M_"+SPECIES]+[prefix+"_"+SPECIES+"_"+n for n in botanical.HABITS for prefix in ("MI","SM")]
+    if JOB=="A1C":
+        names.append(Branchlets.NAME)
     for n in names:
         require(not E.does_asset_exist(ROOT+"/"+n), "occupied, preserve "+n)
     boundary()
-    master = surface()
-    pending = [master]
+    texture = packed_sprays() if JOB=="A1C" else None
+    master = surface(texture)
+    pending = [texture,master] if texture else [master]
     for name in botanical.HABITS:
         boundary()
         mat = instance(master, name)

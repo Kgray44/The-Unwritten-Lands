@@ -212,7 +212,9 @@ def brush(m, p, q, flex0, flex1, color, seed):
         ids = [m.v(add(root, mul(right, sign)), radial, color, weight, 10.5+sign*.5, 0.)
                for sign in (-1, 1)]
         end = m.v(add(root, delta), radial, mul(color, 1.52), weight+.01, 10.5, 1.)
-        m.faces.append((*ids, end))
+        # UE front faces wind clockwise when viewed from the outward radial
+        # normal. Leave positions, hinge weights and pigments unchanged.
+        m.faces.append((ids[1], ids[0], end))
 
 
 def shoots(m, limb, lod):
