@@ -264,8 +264,42 @@ def white_run(source):
     return before+mask+roughness+src[src.index("SurfaceOpacity = saturate(.10"):]
 
 
-def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False):
-    require(sum(map(bool,(current,irregular,shoal,wind,transfer,run)))<=1,"choose one current treatment")
+# The low glide over reach 44 revealed loops at crossings of the two
+# folded bands. Use one-sided crests and fragments of the existing
+# advected facets. Keep rock wakes and the quiet, distant and tidal film.
+SPINDRIFT = """
+    // Two samples of the cross-current envelope, separated along the
+    // local flow. Average analytically without extra texture or noise reads.
+    float2 lanePhase=bands+.64*g+.38*facet.y;
+    float lane=dot(sin(lanePhase),cos(.063*along));
+    float fray=smoothstep(-.23,.46,facet.x-.47*facet.y+.22*riffle);
+    float spill=smoothstep(.14,.91,lane+.24*facet.x);
+    float collapse=1.-smoothstep(.54,.96,phase);
+    flakes+=w*crestPatch*fray*(.11+.89*spill)*(.35+.65*collapse);
+"""
+FRAY = """
+// Fade out before the advected facets become subpixel. Bank foam,
+// footfalls, storm, rain and the wake of a rock remain independent.
+float fragment=riverMix*(1.-impactBand)*(1.-smoothstep(.005,.023,footprint));
+float strandFoam=WhiteWater*tumbling*(1.36*flakes+.19*bore+.045*traces);
+foam=lerp(foam,strandFoam,.86*fragment);
+"""
+
+
+def spindrift(source):
+    body=white_run(source)
+    for marker,chunk in (("float ribbons = 0.;","float flakes=0.;\n"),
+                         ("    ribbons += w*crestPatch",SPINDRIFT),
+                         ("// Follow the same folded, advected packets",FRAY)):
+        require(body.count(marker)==1,marker)
+        body=body.replace(marker,chunk+marker)
+    return body
+
+
+def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False,fray=False):
+    require(sum(map(bool,(current,irregular,shoal,wind,transfer,run,fray)))<=1,"choose one current treatment")
+    if fray:
+        return PROJECT.with_name("Spindrift128"),spindrift,"M_Spindrift"
     if run:
         return PROJECT.with_name("WhiteRun127"),white_run,"M_WhiteRun"
     if transfer:
@@ -281,8 +315,8 @@ def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False):
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,run=False):
-    project,expression,_=variant(current,irregular,shoal,wind,transfer,run)
+def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,run=False,fray=False):
+    project,expression,_=variant(current,irregular,shoal,wind,transfer,run,fray)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -298,7 +332,7 @@ def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,ru
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args,"-WhiteRunWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args,"-WhiteRunWater" in args,"-SpindriftWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -336,8 +370,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"],["--stage-run"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary",sys.argv[1]=="--stage-run")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"],["--stage-run"],["--stage-spindrift"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary",sys.argv[1]=="--stage-run",sys.argv[1]=="--stage-spindrift")
     else:
         import unreal
         author(unreal)

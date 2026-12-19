@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
 import Freshwater as water
 
 
-def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False,run=False):
+def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False,run=False,fray=False):
     src=water.source(water.ROOT/water.INPUT)
     code=water.broken(src) if current else water.derive(src)
     stripped=code
@@ -43,6 +43,17 @@ def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=Fa
         assert code.count("StormSpecular = DrySpecular")==1
         assert code.count("slope+=wadeSlope*Relief;")==1
         assert code.count("foam=saturate(foam+wadeFoam*WakeGain);")==1
+    if fray:
+        code=water.spindrift(src)
+        original=code
+        for extra in (water.SPINDRIFT,water.FRAY,"float flakes=0.;\n"):
+            assert original.count(extra)==1
+            original=original.replace(extra,"")
+        assert original==water.white_run(src)
+        assert code.index(water.FACETS)<code.index(water.SPINDRIFT)<code.index(water.FRAY)<code.index("float boil=")
+        assert "fragment=riverMix*(1.-impactBand)" in code
+        assert "w*crestPatch" in water.SPINDRIFT
+        assert water.variant(False,False,fray=True)[1](src)==code
     if run:
         code=water.white_run(src)
         assert code.count(water.RUN)==code.count(water.FACETS)==1
@@ -99,6 +110,8 @@ float4 main() : SV_Target0 {
         native=native.with_name("M_Capillary.uasset")
     if run:
         native=native.with_name("M_WhiteRun.uasset")
+    if fray:
+        native=native.with_name("M_Spindrift.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1
@@ -115,3 +128,4 @@ if __name__=="__main__":
     shader(sys.argv[1],brook=True)
     shader(sys.argv[1],transfer=True)
     shader(sys.argv[1],run=True)
+    shader(sys.argv[1],fray=True)

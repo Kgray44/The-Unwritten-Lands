@@ -95,7 +95,8 @@ def compare(out,before,after=None):
     assert a["platform"]==b["platform"] and a["glide"]==b["glide"]
     if a["glide"]:
         from WhiteRun import check
-        assert not sequence and check(before,True)==check(after,False)
+        trial="-SpindriftWater" in after.read_text(errors="replace")
+        assert not sequence and check(before,not trial)==check(after,False,trial)
     title={"cdc194a5":"Wildwood Ridge","996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
     if a["digest"]!=b["digest"]:
         title="Verdant"

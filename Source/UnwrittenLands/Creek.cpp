@@ -317,6 +317,16 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             if (Fresh && Fresh->GetPathName()!=Verdant::Wildwood::RunObject) Fresh=nullptr;
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // The glide comparison inherits the accepted film and can only
+        // substitute on the same fresh, solo channel. Leave normal play alone.
+        if (Fresh && Verdant::Wildwood::ReviewLayer(TEXT("SpindriftWater")) &&
+            Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck")))
+        {
+            const TCHAR* Path=TEXT("/Game/UnwrittenLands/Verdant/Water/M_Spindrift.M_Spindrift");
+            if (FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Water/M_Spindrift")))
+                if (auto* Alternative=LoadObject<UMaterialInterface>(nullptr,Path))
+                    if (Alternative->GetPathName()==Path) Fresh=Alternative;
+        }
         if (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWater")))
         {
             const TCHAR* ReviewLine=FCommandLine::Get();

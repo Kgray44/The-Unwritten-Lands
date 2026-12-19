@@ -19,15 +19,21 @@ def glide():
     return ",".join(commands+["1270:Genesis.BookRoute Resume","1320:Genesis.BookRoute ReadEye","1321:Shot"])
 
 
-def check(log,control):
+def check(log,control,spindrift=False):
     text=log.read_text(errors="replace")
     assert "LogExit: Exiting." in text and "-WoodlandRunCheck" in text
     assert not re.search(r"REGION_REJECT|: Error:|Fatal error|Ensure condition|Failed to compile Material",text)
     assert "-WildwoodWater" not in text and "-WildwoodStudy" not in text
+    assert ("-SpindriftWater" in text)==spindrift
     if control:
-        assert "-WoodlandOutlet" in text and "WILDWOOD_RIVER film=M_RiverOutlet sampled=0 points=61809 bytes=0" in text
+        assert not spindrift and "-WoodlandOutlet" in text and "WILDWOOD_RIVER film=M_RiverOutlet sampled=0 points=61809 bytes=0" in text
     else:
-        assert "-WoodlandOutlet" not in text and run_installed(text,False)
+        assert "-WoodlandOutlet" not in text
+        if spindrift:
+            assert re.findall(r"WILDWOOD_RIVER ([^\r\n]+)",text)==[
+                "film=M_Spindrift sampled=61809 points=61809 bytes=988944"]
+        else:
+            assert run_installed(text,False)
         assert re.search(r"WILDWOOD_OPTICS vertices=61809 missing=0 .* error_m=0\.0000000\d\d",text)
     poses=re.findall(r"REGION_SITE name=Glide(\d+) digest=845b1ddb xyz=([-\d.,]+) target=([-\d.,]+)",text)
     assert [int(p[0]) for p in poses]==[0]+list(range(49))
@@ -69,6 +75,9 @@ def visits(log):
 if __name__=="__main__":
     if sys.argv[1]=="--glide":
         print(glide())
+    elif sys.argv[1]=="--spindrift":
+        assert check(Path(sys.argv[2]),False)==check(Path(sys.argv[3]),False,True)
+        print("PASS WhiteRun and Spindrift on the same reach, scan and return")
     elif sys.argv[1]=="--visits":
         assert len(sys.argv)>2
         for name in sys.argv[2:]:
