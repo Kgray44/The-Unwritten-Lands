@@ -385,13 +385,15 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("REGION_WATER site=%s reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f wet=%.4f"),
             *Command,*BestHit.Reach,BestHit.DepthM,BestHit.DepthMeanEstimateMps->Size(),*BestHit.DischargeM3s,BestHit.Wetness);
     }
-    else if (SampleSites && (Command==TEXT("Reach") || Command==TEXT("TurnBank") || Command==TEXT("ForestBank")))
+    else if (SampleSites && (Command==TEXT("Reach") || Command==TEXT("TurnBank") || Command==TEXT("ForestBank") ||
+                             Command==TEXT("BankUp") || Command==TEXT("BankDown")))
     {
         // Separate halves of the real channel. Rank by identity, never by
         // whiteness, current speed, or the appearance of the bed.
         const auto Path=Island.TraceCreekCourse();
         const bool ForestBank=Command==TEXT("ForestBank");
-        const bool BankSide=ForestBank || Command==TEXT("TurnBank");
+        const bool AlongBank=Command==TEXT("BankUp") || Command==TEXT("BankDown");
+        const bool BankSide=ForestBank || AlongBank || Command==TEXT("TurnBank");
         const int32 Mid=Path.Num()/2;
         uint32 Rank=0;
         int32 Chosen=INDEX_NONE;
@@ -434,7 +436,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             Deflection=Bend;
             Reading=Hit;
             Rank=Key;
+            // Reuse TurnBank's dry eye in both directions, regardless of
+            // vegetation. Aim along the fitted current with a slight downward pitch.
             Target=Here;
+            if (AlongBank)
+            {
+                const auto Tangent=Origin.InverseTransformVectorNoScale(Along);
+                Target=Pivot+Tangent*(Command==TEXT("BankUp") ? -1800. : 1800.)-FVector(0.,0.,140.);
+            }
             P=Pivot;
         }
         if (Chosen==INDEX_NONE) return false;
