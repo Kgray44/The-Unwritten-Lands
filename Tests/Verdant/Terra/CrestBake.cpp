@@ -37,6 +37,6 @@ int main()
         }
     }
     assert(rock[0] && rock[1] && scour>0. && talus>0.);
-    std::fprintf(stderr,"PASS quartzite=%d slate=%d sandstone=%d scour_sum_m=%.3f talus_sum_m=%.3f\n",
+    std::fprintf(stderr,"PASS slate=%d sandstone=%d quartzite=%d scour_sum_m=%.3f talus_sum_m=%.3f\n",
         rock[0],rock[1],rock[2],scour,talus);
 }

@@ -30,5 +30,5 @@ int main()
         }
         std::puts("");
     }
-    std::fprintf(stderr,"PASS quartzite=%d slate=%d sandstone=%d\n",counts[0],counts[1],counts[2]);
+    std::fprintf(stderr,"PASS slate=%d sandstone=%d quartzite=%d\n",counts[0],counts[1],counts[2]);
 }
