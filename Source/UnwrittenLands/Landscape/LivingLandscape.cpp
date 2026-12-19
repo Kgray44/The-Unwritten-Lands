@@ -9,6 +9,7 @@
 #include "../Verdant/Stand.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
+#include "../Verdant/Terra/WindwardCrest.h"
 #include "Misc/App.h"
 #endif
 #include "Strand.h"
@@ -147,6 +148,11 @@ struct FWindwardStand
     bool UseWalk=false,UseLedge=false;
     int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
+    Terra::Crest::Masks CrestScarps;
+    bool CrestTrial=false;
+#endif
     static bool Touches(double X,double Y,double Radius)
     {
         return std::hypot(X-std::clamp(X,48.,64.),Y-std::clamp(Y,-92.,-80.))<=Radius;
@@ -180,6 +186,13 @@ struct FWindwardStand
                 if (Touches(P.X,P.Y,P.Z+.94)) Masks.Emplace(P.X,P.Y,P.Z+.20);
         const int Stones=Masks.Num()-Trunks;
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SITE trees=%d stones=%d scarp=%d revision=%d"),Trunks,Stones,int(TouchScarp),Revision);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (CrestTrial)
+        {
+            auto* Ribs=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ReviewCleared());
+            CrestComponent=Terra::InstallCrest(*Owner.Get(),Ribs,ReviewCleared(),Roots,RockCells,CrestScarps);
+        }
+#endif
         if (!UseRock) return;
         const bool ClearSite=ReviewCleared() && !TouchScarp && Masks.Num()<=64;
         auto* Stone=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ClearSite);
@@ -203,6 +216,8 @@ struct FWindwardStand
         ValleyReview=FParse::Param(FCommandLine::Get(),TEXT("VerdantReview")) &&
             FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) && FApp::IsUnattended() &&
             A->GetNetMode()==NM_Standalone && Digest==0x84a44bd3;
+        CrestTrial=ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("RibsReview")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("TerraCrest"));
         CheckTreePose=ReplaceCanopy && LandscapeWalk::Requested(A->GetWorld());
         WithScarp=!(LandscapeWalk::Requested(A->GetWorld()) &&
             FParse::Param(FCommandLine::Get(),TEXT("LandscapeOmitScarp")));
@@ -287,6 +302,10 @@ struct FWindwardStand
         Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
         Outcrop.Reset();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (CrestComponent.IsValid()) CrestComponent->DestroyComponent();
+        CrestComponent.Reset();
+#endif
         Planting.Reset();
         Ridge.Reset();
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
@@ -507,6 +526,9 @@ struct FWindwardStand
             if (Floodplain(Edge.X,Edge.Y,Edge.Z-.20)) return;
         }
         if ((ValleyReview || UseRock) && Touches(U,V,Reach)) TouchScarp=true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (CrestTrial) CrestScarps.Add(U,V,Reach);
+#endif
         Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
             FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
     }

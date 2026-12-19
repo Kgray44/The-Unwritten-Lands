@@ -148,6 +148,10 @@ STATIONS = (
 )
 
 
+if "-RibsReview" in flags:
+    STATIONS += (("V01-ribs", (6800,-10200,165), (6400,-10300,165), (6000,-10400,10)),)
+
+
 def tick(_dt):
     global ending, route, deadline
     if ending:

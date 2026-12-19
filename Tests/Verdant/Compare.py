@@ -11,13 +11,17 @@ SCENES = ("V01", "V02", "V03", "V04", "V05", "V01-slope", "V05-strata", "V02-pat
 WINDOWS = tuple(range(0,97,8))
 
 
-def holds(rows):
+def scenes(text):
+    return SCENES + (("V01-ribs",) if "-RibsReview" in text else ())
+
+
+def holds(rows, names=SCENES):
     # Timed from the CSV command event, independent of editor startup.
     # Each 68-tick camera settle leaves 24 ticks to stream, 40 to measure
     # and four ticks of separation before screenshot readback.
     shots = [(i,label) for i,row in enumerate(rows)
              for label in re.findall(r"Shot filename=Valley-(\S+)\.png", row[0])]
-    assert [label for _,label in shots]==[f"{s}-{j:03d}" for s in SCENES for j in WINDOWS]
+    assert [label for _,label in shots]==[f"{s}-{j:03d}" for s in names for j in WINDOWS]
     windows = {}
     for i,label in shots:
         if not label.endswith("-000"):
@@ -38,7 +42,7 @@ def timings(trace, text):
     quality = tuple(re.findall(r"Applying CVar settings from Section \[(\w+Quality@\w+)\]",text))
     assert quality and context["gpu"] and context["rhiname"]
     print(context,quality)
-    windows = holds(rows)
+    windows = holds(rows, scenes(text))
     warm = [row for group in windows.values() for row in group]
 
     def measure(group, name):
@@ -137,8 +141,12 @@ def audit(logfile, reports=None):
             fp.seek(16)
             size.add((int.from_bytes(fp.read(4),"big"),int.from_bytes(fp.read(4),"big")))
     assert len(size)==1
-    assert list(frames)==[f"{name}-{i:03d}" for name in SCENES for i in WINDOWS]
-    for name in SCENES:
+    if "-TerraCrest" in text:
+        assert "-RibsReview" in text and re.search(r"TERRA V01-ribs digest=84a44bd3 .* tris=[1-9]\d* ",text)
+    else:
+        assert "TERRA V01-ribs" not in text
+    assert list(frames)==[f"{name}-{i:03d}" for name in scenes(text) for i in WINDOWS]
+    for name in scenes(text):
         for i in WINDOWS[:6]:
             a,b=(frames[f"{name}-{j:03d}"] for j in (i,96-i))
             assert all(abs(x-y)<.01 for x,y in zip(a[2:8],b[2:8])), (name,i)
@@ -158,7 +166,7 @@ if __name__ == "__main__":
     if len(sys.argv)==3:
         other,candidate,trial = audit(sys.argv[2],reports)
         assert reference==trial, "river changed"
-        assert size==other
+        assert size==other and list(base)==list(candidate)
         for label,pose in base.items():
             assert all(abs(a-b)<.001 for a,b in zip(pose,candidate[label])), label
         compare_performance(*reports)
