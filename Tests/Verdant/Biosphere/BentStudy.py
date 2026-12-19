@@ -12,7 +12,7 @@ TOOLS = Path(__file__).resolve().parents[3]/"Tools"
 sys.path[:0] = [str(TOOLS/"Verdant/Biosphere"), str(TOOLS)]
 import DuneBent as bent
 from DuneBent import require
-from DuneBentAuthor import verify
+from DuneBentAuthor import check_profile, verify
 
 # Exercise the real Marram and GroveArt data constructors, with no editor calls.
 with patch.dict(sys.modules, unreal=ModuleType("unreal")):
@@ -190,6 +190,17 @@ def run():
             require(str(exc) == ("root or tip changed" if field == "points" else "flex mask"), str(exc))
         else:
             raise AssertionError("accepted invalid "+field)
+    # Simulated reduction counts for the exact stock reduction settings.
+    # The engine logs the actual render counts during the authoring pass.
+    for i, example in enumerate((1140, 570, 285)):
+        check_profile(i, len(old[i].faces), example, 0, 1./(2**i), len(new[i].faces))
+    for row in ((1, 570, 570, 0, .50, 342), (1, 342, 341, 0, .50, 342),
+                (2, 57, 285, 2, .25, 57), (2, 57, 285, 0, 1., 57)):
+        try:
+            check_profile(*row)
+        except ValueError:
+            continue
+        raise AssertionError("accepted incompatible stock profile")
     if len(sys.argv) == 2:
         verify(Path(sys.argv[1]))
     print("PASS 19 crowns, 798 root vertices, 399 tips, 64 motion poses per tier", receipt["triangles"])

@@ -19,6 +19,33 @@ def verify(content):
                 "recheck seating and motion before using changed "+path)
 
 
+def check_profile(i, source, rendered, base, ratio, proposed):
+    # The original UE author supplied three source meshes but left automatic
+    # reductions active. GetNumTriangles reads the *render* buffers.
+    require(source == (1140, 342, 57)[i], f"stock source L{i}={source}")
+    require(base == 0 and ratio == (1., .5, .25)[i], f"stock reduction L{i}={base}/{ratio}")
+    require(rendered == 1140 if i == 0 else proposed <= rendered <= 1140,
+            f"stock render L{i}={rendered}, proposed={proposed}")
+
+
+def check_stock(u, editor, stock, receipt):
+    require(isinstance(stock, u.StaticMesh) and stock.get_path_name() == bent.STOCK+".SM_Marram"
+            and editor.get_lod_count(stock) == 3, "stock mesh or source tiers")
+    options = u.GeometryScriptCopyMeshFromAssetOptions(request_tangents=False)
+    for i, proposed in enumerate(receipt["triangles"]):
+        lod = u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.SOURCE_MODEL, lod_index=i)
+        mesh, status = u.GeometryScript_AssetUtils.copy_mesh_from_static_mesh(
+            stock, u.DynamicMesh(), options, lod)
+        require(status == u.GeometryScriptOutcomePins.SUCCESS, f"stock source read L{i}")
+        source, rendered = mesh.get_triangle_count(), stock.get_num_triangles(i)
+        settings = editor.get_lod_reduction_settings(stock, i)
+        base = settings.get_editor_property("BaseLODModel")
+        ratio = settings.get_editor_property("percent_triangles")
+        u.log(f"BIOSPHERE_MARRAM lod={i} source={source} rendered={rendered} "
+              f"base={base} ratio={ratio} proposed={proposed}")
+        check_profile(i, source, rendered, base, ratio, proposed)
+
+
 def author(u):
     from Fir import _dynamic
     from Marram import _patch
@@ -34,15 +61,14 @@ def author(u):
     if assets.does_asset_exist(path) or (content/(path[6:]+".uasset")).exists():
         raise FileExistsError(path)
     stock, material = (assets.load_asset(name) for name in (bent.STOCK, bent.MATERIAL))
-    require(isinstance(stock, u.StaticMesh) and editor.get_lod_count(stock) == 3 and
-            [stock.get_num_triangles(i) for i in range(3)] == [1140, 342, 57], "stock mismatch")
+    receipt = json.loads(bent.RECEIPT.read_text(encoding="utf-8"))
+    check_stock(u, editor, stock, receipt)
     require(isinstance(material, u.Material) and material.get_path_name() == bent.MATERIAL+".M_StoneGrass"
             and material.get_editor_property("two_sided"), "motion material")
     edit = u.MaterialEditingLibrary
     scalars = {str(p).lower() for p in edit.get_scalar_parameter_names(material)}
     require({"grasslegcount", "grassprintcount"} <= scalars, "missing contacts")
     models = [bent.model(_patch(i), i) for i in range(3)]
-    receipt = json.loads(bent.RECEIPT.read_text(encoding="utf-8"))
     require(bent.describe(models) == receipt, "unreviewed mesh")
     boundary()
     options = u.GeometryScriptCreateNewStaticMeshAssetOptions(
