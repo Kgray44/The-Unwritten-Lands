@@ -5,7 +5,6 @@
 #include "Biosphere/Brakes.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
-#include "Arbor/LowCrown.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
@@ -18,6 +17,7 @@
 #endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
+#include "Arbor/LowCrown.h"
 #include "WoodlandBank.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -88,7 +88,6 @@ struct FLayer
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TArray<FSoftObjectPath> LowCrown;
     bool LowChecked=false;
 
@@ -120,6 +119,7 @@ struct FLayer
         return true;
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Survey the next edition against the real host inputs. Inspect only,
     // before the first regeneration step. Never write a hold or bind cover.
     struct FSurveyDisc { double X,Y,R; };
@@ -353,9 +353,8 @@ struct FLayer
             Assets.Append(BrushPaths);
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
             if (Mixed && !Wildwood::ReviewLayer(TEXT("WoodlandCopseControl"))) RequestBower(Assets);
+            if (Mixed && Wildwood::FullShoots()) RequestLowCrown(Assets);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Mixed && Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandLowCrown")))
-                RequestLowCrown(Assets);
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
@@ -476,7 +475,6 @@ struct FLayer
                     Code(K),*Mesh->GetName(),Slot,Poses[Slot].Num());
             }
         }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (K>=BrushEnd && K<FirEnd && LowCrown.Num())
         {
             if (!LowChecked)
@@ -495,6 +493,7 @@ struct FLayer
                     Code(K),*Mesh->GetName(),Slot,Poses[Slot].Num());
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // Replace only the extra nursery layer. The original 414 batch
         // remains the fallback and the control for all its own sites.
         if (Slot==BankEnd && Arbor::Bristle::Find(Code(K)) && !Bristle.IsNull())

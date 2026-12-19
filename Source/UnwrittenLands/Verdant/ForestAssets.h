@@ -80,7 +80,7 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         for (const auto& Tree:Arbor::Hillside::Bankwood)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
-        if (ReviewLayer(TEXT("WoodlandScaffold")))
+        if (UprightMaple())
         {
             const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::ScaffoldReach.Mesh));
             if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))

@@ -358,7 +358,7 @@ bool AIsland::PlantWildwood()
             if (!Profile || Base->GetName()!=UTF8_TO_TCHAR(Profile->Material)) return false;
             bool Building=false;
             auto* Tree=Checked(UTF8_TO_TCHAR(Profile->Mesh),Profile->Triangles,Building);
-            if (Tree && MixedWoods && F.Code==203 && Forest::ReviewLayer(TEXT("WoodlandScaffold")))
+            if (Tree && MixedWoods && F.Code==203 && Forest::UprightMaple())
             {
                 const auto& Candidate=Hill::ScaffoldReach;
                 const FString Name=UTF8_TO_TCHAR(Candidate.Mesh);

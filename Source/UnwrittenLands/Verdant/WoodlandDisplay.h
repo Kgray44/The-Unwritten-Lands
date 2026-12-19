@@ -70,6 +70,16 @@ inline bool WideCanopy()
     return !ReviewLayer(TEXT("WoodlandNarrow"));
 }
 
+inline bool UprightMaple()
+{
+    return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandMapleControl"));
+}
+
+inline bool FullShoots()
+{
+    return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandShootControl"));
+}
+
 inline bool DisplayLayer(const TCHAR* Switch)
 {
     return !Comparison() || FParse::Param(FCommandLine::Get(),Switch);
