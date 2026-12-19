@@ -23,9 +23,12 @@ static double Elapsed(Clock::time_point start)
     return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
 }
 
+#include "StreamSeat.inl"
+
 // Reconstruct Creek.cpp's obstacle from the supported sites and the
 // serialized SM_BoulderFit bounds, without reusing a prior world's rock.
-static std::vector<Coast::ChannelRock> Obstacles(const V::World& w,const Coast::Rill& r)
+static std::vector<Coast::ChannelRock> Obstacles(const V::World& w,const Coast::Rill& r,
+    std::vector<Coast::StoneSite>* sites=nullptr)
 {
     std::vector<Coast::ChannelRock> result;
     const auto z=[&](int k){return w.HeightCm(k);};
@@ -51,6 +54,7 @@ static std::vector<Coast::ChannelRock> Obstacles(const V::World& w,const Coast::
                 ey*std::abs(std::sin(roll))-y*std::sin(roll);
             const double by=ey*std::cos(roll);
             if (std::min(ex,by)<.12) continue;
+            if (sites) sites->push_back(s);
             result.push_back({s.X+x*std::cos(yaw)-side*std::sin(yaw),
                 s.Y+x*std::sin(yaw)+side*std::cos(yaw),std::cos(yaw),std::sin(yaw),ex,by,top});
         }
@@ -177,11 +181,59 @@ struct Walk
     bool Clear() const {return Starts>0 && std::min({Forward,Cross,Resume})>0.;}
 };
 
+// A view probe from the 48 m station, not a path up the wall. At x=48
+// this follows actual 4 m edges. Trunk and stone disks are conservative
+// plan-view blockers. Crowns, pilot, weather and rendering require Core.
+static void Sight(const StockFixture& stand,double height)
+{
+    const double eye=height+1.72;
+    const double slope=(stand.Base(48.,40.)-eye)/40.;
+    double gap=1.e6,sky=-1.e6;
+    int crest=0;
+    for (int y=4;y<=80;y+=4)
+    {
+        const double z=stand.Base(48.,y);
+        if (y<40) gap=std::min(gap,eye+slope*y-z);
+        if ((z-eye)/y>sky) {sky=(z-eye)/y;crest=y;}
+    }
+    auto distance=[](double x,double y){return std::hypot(x-48.,y-std::clamp(y,0.,40.));};
+    int trunks=0,rocks=0;
+    for (const auto& a:stand.Trees) trunks+=distance(a.X,a.Y)<=2.26;
+    for (const auto& a:stand.Stones)
+    {
+        if (distance(a.X,a.Y)>a.R+.20) continue;
+        ++rocks;
+        // Recover the stock rock and include its full radius in the
+        // sight test. A nearby 2D disk alone cannot show occlusion.
+        bool found=false;
+        const auto get=[&](int k){return stand.Grid[k];};
+        for (int i=7;i<=10;++i)
+        for (int j=-1;j<=8;++j)
+        {
+            Coast::StoneSite s;
+            if (!Coast::BoulderAt(stand.Field,i,j,true,get,s) || !V::BoulderSupported(8,s,get) ||
+                std::hypot(s.X-a.X,s.Y-a.Y)>.5) continue;
+            const double roll=s.Roll*std::numbers::pi/180.;
+            const double z=stand.Ground(s.X,s.Y)-.15*s.Scale+.09458623*s.ScaleZ*std::cos(roll)+
+                .07550971*s.ScaleY*std::sin(roll);
+            const double dy=std::clamp((a.Y+slope*(z-eye))/(1.+slope*slope),0.,40.);
+            const double clear=std::hypot(48.-a.X,dy-a.Y,eye+slope*dy-z)-a.R-.20;
+            std::printf("stock sight stone (%.3f,%.3f) sphere clearance m=%.4f\n",a.X,a.Y,clear);
+            found=true;
+        }
+        assert(found);
+    }
+    assert(gap>0. && !trunks);
+    std::printf("48m sight to y=40 gap_m=%.3f trunks=%d stones=%d highest_angle_y=%d pitch_deg=%.3f\n",
+        gap,trunks,rocks,crest,std::atan(sky)*180./std::numbers::pi);
+}
+
 static Walk Approach(const V::World& w,const Coast::Rill& r,const A::Passage& p,const auto& grid)
 {
     const Coast::Field f=w.Field;
     const auto ground=[&](double x,double y){return *grid->UncutMetres(x,y);};
     StockFixture stand(w,[](const auto& s,const auto& height){return V::BoulderSupported(8,s,height);});
+    if (U::Find(f,8)) Sight(stand,p.WalkEndM);
     auto sweep=[&](double x,double y,double x1,double y1)
     {
         const double u=x1-x,v=y1-y;
@@ -248,7 +300,8 @@ static void Run(unsigned seed,bool sweep)
     Coast::Rill r;
     r.Build(f,trace,z,true,true,true);
     r.FocusRapids();
-    const auto obstacles=Obstacles(w,r);
+    std::vector<Coast::StoneSite> sites;
+    const auto obstacles=Obstacles(w,r,&sites);
     r.Rocks=obstacles;
     Coast::Catchment basin;
     basin.Gather(trace,z);
@@ -269,6 +322,13 @@ static void Run(unsigned seed,bool sweep)
         return;
     }
     assert(walk.Clear());
+    for (const auto& site:sites)
+    {
+        const double depth=Seated(w,r,site);
+        std::printf("post-carve stone (%.3f,%.3f) minimum basal burial m=%.6f\n",site.X,site.Y,depth);
+        std::fflush(stdout);
+        assert(depth>=.015);
+    }
     const auto check=Clock::now();
     const auto pass=U::Inspect(f,8,w,r,q);
     const auto gate=Elapsed(check);
