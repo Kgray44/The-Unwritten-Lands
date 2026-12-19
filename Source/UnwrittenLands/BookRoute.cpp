@@ -782,8 +782,15 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("BookRoute-")) ||
         !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir)) return;
     auto* PC=World->GetFirstPlayerController();
-    const auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
+    auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (FParse::Param(Cmd,TEXT("WorkshopReview")) && Args[0].StartsWith(TEXT("Bench")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        const bool Accepted=HUD && HUD->ReviewWorkshop(Args[0]);
+        UE_LOG(LogTemp,Display,TEXT("BENCH_REVIEW command=%s accepted=%d"),*Args[0],int32(Accepted));
+        return;
+    }
     if (HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
         FParse::Param(Cmd,TEXT("VerdantRoam")) && FParse::Param(Cmd,TEXT("CoveMenuReview")) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())

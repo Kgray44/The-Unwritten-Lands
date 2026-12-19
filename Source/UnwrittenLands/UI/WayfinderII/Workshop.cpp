@@ -269,6 +269,44 @@ class SWorkshop final : public SLeafWidget
         }
     }
 public:
+#if WITH_EDITOR
+    // Move the local reticle. The next real HUD draw must still validate the
+    // preview and its target before Slate can accept a press and release.
+    bool ReviewAim(const FString& Command)
+    {
+        using Ingenuity::Forge::Kind;
+        if (!Current() || !HasKeyboardFocus() || !Ready) return false;
+        if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp"))
+        {
+            if (Bar.Cell<=0.) return false;
+            const Kind Wanted=Command.EndsWith(TEXT("Lamp")) ? Kind::Lamp : Kind::Switch;
+            for (int I=0;I<Jig::TrayLayout::Count;++I) if (Bench::Catalog[I]==Wanted)
+            {
+                Pointer=FVector2D(Bar.Left+(I+.5)*Bar.Cell,Bar.Top+.5*Bar.Cell);
+                return true;
+            }
+            return false;
+        }
+        auto Aim=[this](FVector Point){
+            return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
+                Host->Frame().TransformPosition(Point),Pointer,true);
+        };
+        if (Command==TEXT("BenchPlaceSwitch")) return Aim(FVector(33.,55.,205.));
+        if (Command==TEXT("BenchPlaceLamp")) return Aim(FVector(33.,125.,145.));
+        const auto& Set=Host->Read().Installed;
+        for (int I=0;I<Set.Count;++I)
+        {
+            const auto& Part=Set.Parts[I];
+            const bool Toggle=Command==TEXT("BenchToggle") && Part.Type==Kind::Switch;
+            if (!Toggle && !(Part.Type==Kind::Generator && Command.StartsWith(TEXT("BenchG"))) &&
+                !(Part.Type==Kind::Switch && Command.StartsWith(TEXT("BenchS"))) &&
+                !(Part.Type==Kind::Lamp && Command.StartsWith(TEXT("BenchL")))) continue;
+            const auto P=Toggle ? Part.Pos : Part.Post(Command.EndsWith(TEXT("1")) ? 1 : 0);
+            return Aim(FVector(P.X,P.Y,P.Z));
+        }
+        return false;
+    }
+#endif
     SLATE_BEGIN_ARGS(SWorkshop) {}
     SLATE_END_ARGS()
     void Construct(const FArguments&,AWayfinderHUD* HUD,UWindwardWorkshop* Station)
@@ -527,6 +565,43 @@ public:
 };
 }
 
+#if WITH_EDITOR
+bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
+{
+    if (Command==TEXT("BenchOpen")) { OpenFieldMenu(); return Menu.IsValid(); }
+    if (Command==TEXT("BenchFrame"))
+    {
+        FScreenshotRequest::RequestScreenshot(true);
+        return true;
+    }
+    auto Tap=[](FKey Key){
+        auto& Slate=FSlateApplication::Get();
+        const FKeyEvent Event(Key,FModifierKeysState(),0,false,0,0);
+        const bool Handled=Slate.ProcessKeyDownEvent(Event);
+        Slate.ProcessKeyUpEvent(Event);
+        return Handled;
+    };
+    if (Command==TEXT("BenchEnter") && Menu && Menu->Page==EFieldPage::Home)
+    {
+        for (int I=0;Menu && I<Menu->Rows.Num();++I)
+        {
+            if (Menu->Rows.IsValidIndex(Menu->Focus) && Menu->Rows[Menu->Focus].Label==TEXT("Workshop"))
+                return Tap(EKeys::Enter);
+            if (!Tap(EKeys::Down)) return false;
+        }
+        return false;
+    }
+    if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
+    if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
+    if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
+    if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
+    if (Command==TEXT("BenchConfirm")) return Tap(EKeys::Enter);
+    if (Command==TEXT("BenchCrank")) return Tap(EKeys::C);
+    if (Command==TEXT("BenchExit")) return Tap(EKeys::F10);
+    return Workshop->ReviewAim(Command);
+}
+#endif
+
 bool AWayfinderHUD::WorkshopOffer(FString& Hint) const
 {
     if (!Session || !Session->PC.IsValid() || !GetWorld()) return false;
@@ -570,6 +645,13 @@ void AWayfinderHUD::EnterWorkshop()
         auto* View=HUD->Viewport.Get();
         const auto Window=View->GetGameViewportWidget();
         const auto Capture=View->GetMouseCaptureMode();
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")))
+            UE_LOG(LogTemp,Display,TEXT("BENCH_INPUT next=%d active=%d focus=%d mouse=%d ignored=%d paused=%d blocked=%d lock=%d capture=%d"),
+                int32(GFrameCounter==Closed+1),int32(FSlateApplication::Get().IsActive()),int32(Window && Window->HasKeyboardFocus()),
+                int32(Window && Window->HasMouseCapture()),int32(View->IgnoreInput()),int32(PC->IsPaused()),
+                int32(FFieldAccess::Read(*PC).BlocksNewInteraction()),int32(View->GetMouseLockMode()),int32(Capture));
+#endif
         if (GFrameCounter!=Closed+1 || FPlatformTime::Seconds()>Deadline || !Window ||
             !Window->HasKeyboardFocus() || !Window->HasMouseCapture() || View->IgnoreInput() ||
             View->GetMouseLockMode()!=EMouseLockMode::LockOnCapture || PC->bShowMouseCursor || PC->IsPaused() ||
@@ -579,6 +661,10 @@ void AWayfinderHUD::EnterWorkshop()
             FFieldAccess::Read(*PC).BlocksNewInteraction())
         { HUD->Notify(TEXT("Return to the field and try Workshop again.")); return false; }
         const auto Answer=Host->Begin(*PC);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")))
+            UE_LOG(LogTemp,Display,TEXT("BENCH_BEGIN status=%d detail=%s"),int32(Answer.Status),UTF8_TO_TCHAR(Answer.Detail));
+#endif
         if (Answer.Status!=WayfinderII::Bench::Result::Available)
         { HUD->Notify(UTF8_TO_TCHAR(Answer.Detail)); return false; }
         if (!Host->Active(*PC) || !Host->Read().Seen.Binding) { Host->Leave(); return false; }

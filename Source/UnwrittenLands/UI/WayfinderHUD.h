@@ -57,6 +57,7 @@ public:
 #if WITH_EDITOR
     UFUNCTION(BlueprintCallable, Category="Wayfinder|Review")
     bool ReviewFieldChoice(const FString& Label);
+    bool ReviewWorkshop(const FString& Command);
 #endif
 
     virtual void BeginPlay() override;

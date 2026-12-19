@@ -1,6 +1,7 @@
 // Both spreads use the original menu rows. Travel, saves, input and hint
 // validation remain owned by SWayfinderMenu even while a view is loading.
 #include "ContactSheet.h"
+#include "Framework/Application/SlateApplication.h"
 
 void SWayfinderMenu::ComposeSpread(bool Valleys)
 {
@@ -9,6 +10,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     const auto* Flat=&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
     const auto Version=Generation;
+    const FVector2D OpenCursor=FSlateApplication::Get().GetCursorPos();
     const bool Contrast=ReadingOptions().HighContrast;
     const float TextScale=FMath::Clamp(Ink.Scale,.90f,1.22f);
     Editor.Reset();
@@ -60,7 +62,11 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
                 [ Caption ] ];
         return SNew(SButton).ButtonStyle(Flat).IsFocusable(false).IsEnabled(!!Row.Execute)
             .HAlign(HAlign_Fill).VAlign(VAlign_Fill).ContentPadding(0)
-            .OnHovered_Lambda([this,I,Version]{ if (Generation==Version) FocusRow(I); })
+            .OnHovered_Lambda([this,I,Version,OpenCursor]{
+                // Rebuilding beneath a stationary pointer must never arm travel.
+                if (Generation==Version && !FSlateApplication::Get().GetCursorPos().Equals(OpenCursor,1.))
+                    FocusRow(I);
+            })
             .OnClicked_Lambda([this,I,Version]{ if (Generation==Version) Choose(I); return FReply::Handled(); })
             [ SAssignNew(Highlights[I],SBorder).BorderImage(White).Padding(Plate ? 3 : 2)
                 .BorderBackgroundColor(FLinearColor::Transparent)[ Stack ] ];
@@ -150,5 +156,5 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
                 [ SNew(SBox).WidthOverride(Valleys ? 1100 : 772)
                     .HeightOverride(Valleys ? FOptionalSize(696) : FOptionalSize())
                     [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(Contrast ? 1.f : .965f))
-                        .Padding(Valleys ? FMargin(24,14) : FMargin(30,26))[ Body ] ] ] ];
+                        .Padding(Valleys ? FMargin(24,14) : FMargin(30,26))[ Body ] ] ] ] ];
 }
