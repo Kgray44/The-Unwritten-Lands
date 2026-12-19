@@ -8,6 +8,62 @@
 
 **Unreal Editor experiment.** Core tested disposable worlds at 560f9721 and the recut headland at 06b2f16d. On the 47.718 m W and V walk the sea opens ahead. Look to the right at the new tree ledges and receding cliff. In the Estuary survey the same headland is on the left. The older slope was one steep wall with stretched tan ground. Several isolated rocks and drawn lines remain in the recut trial. These captures predate the support filter and fine relief.
 
+### Wildwood · Corries and a finer physical floor
+
+**Windows 118 PASS on Core's route.** `4c2f712e9eb8c89ec361ac1cb53a5c43cac914fa`. Save on dry ground with K. In solo use F10 → Explore Verdant Valleys → Wildwood. Walk forward with W, then tap V. The published island still uses Drumlins 204, `54530107 / 845b1ddb`. In the matched 117 and 118 views the ground has more undergrowth and fewer bright flowers. The smooth wall and rows of pale disks remain conspicuous. Core reported 278 matched contact samples. Walking frame p95 over 168 frames rose from 11.967 to 13.602 ms. This comparison includes other systems.
+
+- Core evidence under `D:/UnwrittenLands` includes `Evidence/118-verified.json`, `Evidence/118-published.json` and `Tests/BookRoute-Wildwood{117,118}/Saved/Screenshots/Windows/ScreenShot00014.png`. Corresponding `Saved/Profiling/CSV` files are `Profile(20261219_012245).csv` and `Profile(20261219_015951).csv`.
+- **Editor only.** At `db5178aa890e79eb0285c6966e4ed1e2ecc37f94`, compare `118-WildwoodWalkRoamC` frames 07/11/14 to `118-WildwoodWalkTillA` 04/08/11, plus Till 13 Across and 32 Divide. These follow the same approach on different ground with fresh trees, so the cameras differ. Till breaks the original long ramp into a saddle and receding spurs. The high sunlit faces still show broad triangular planes. Native generation 114.867 → 145.096 ms. Tree and body counts 1,608/1,541 → 1,498/1,419. Visible Scarp instances 1,050 of 1,200 → 625 of 703. For editor runs use `Tests/BookRoute-<run>/Saved/Screenshots/WindowsEditor` and `Evidence/<run>.log`.
+- **Separate editor island.** Core `6ce6cb2be9129d198a7813815bca95cf53cce5c9` with `c15a3565cfb114d7a4654a3441f48b9ffef5bdf8`, `118-WildwoodWalkCorriesA` at 4 m. Generation 249.251 ms. Fresh forest 1,008 trees and 932 bodies, ID digest `b87cdc07da1d1bcb`. Placement 10.261 ms, bodies 6.343 ms. 854 accepted scarps, 756 visible. Frame 11 still has a smooth wall at right. In 16/17 the north ridge breaks into several distinct shoulders above a broad bare apron. In 18/19 the gravel is visible through the shallows at the left boulder. The far bank straightens at right. Frame 34 shows the boot, soil and litter. No evident gap in these views. The finer surface below has yet to be rendered.
+
+**Corries 232.** Use `c8a56ee4a6a0bc4f18459a2e3df8e655154316eb` over Core `0fa00e9d6eafdae859f2db471b3e995698e10f70` or Core's admitted copy. Add station test `3f251e27773796571a51933d0d051f8e1ececd87`. `Terra::Valley::Corries::{Generate,Matches,Inspect}`, recipe 8, producer `54530110`, digest `996ef6ce`. The headwalls follow actual drainage, protecting earlier coarse deposits from another cut. 16,059 heights changed from the seed's parent, 9,724 by at least a metre, peak 93.27 m. No existing destination changes. Never substitute the old forest. A legacy tree would obstruct the resumed route. Biosphere's fresh stand gave 7.415 m primary clearance and 3.896 m minimum over eight starts. Keep the turn at X 47.718 m. The entire parallel strip at Y 3.5 m is unsafe near X 26 m.
+
+**Portable PASS.** At the same MSVC settings as Till below, `Corries.cpp` and `CorriesViews.cpp` cover 56 raw and 154 fitted course points plus 11 tidal sections, 63,200 m², three supported obstacles and 720 signed sections. Outlet 0.514678275 and 0.514687362 m³/s, tolerance 0.00002. Bank half-width 0.720–2.702 m, apron 0.280–2.644 m. Minimum rim burial across nine near-stream stones 24.058 cm. Native river authority stays with Confluence. Offline generation 283.370 / 433.048 ms under variable load. 1,176 shared edge samples, pair p50 0.406 / 0.439 ms and p95 1.039 / 1.067 ms, peak pair 605,016 bytes. These tile times exclude the game streamer.
+
+### One physical terrain with 1, 2 and 4 m triangles
+
+**READY FOR INTEGRATION, offline PASS.** Apply the following Terra changes in order over the Corries and Till producers. The surface is for fresh trials only. Its physical layout stays fixed across all views.
+
+| Source | Purpose |
+| --- | --- |
+| `d2389290198e0d9291fde27f3612a08d81c2a2b0` | Terrain.h and shared dry tessellation in CovePatch and CoveSurface |
+| `fd399b1d04418712fbef8a0b8e33b4c5886022df` | Reject stale original anchors and provide shading frames for new vertices |
+| `f5fac9eff9fb93858132f273e5fe2b0c3c478401` | TerrainCoverage.h signed course, tide, bank, stock and external support masks |
+| `66f658343012b4b45a3b1a793321801fcfe99875` | Required selection check and full Scarp reach |
+| `da0b3d6d891602710cdf1103bb7146c13ee1155a` | Terrain.cpp with TerrainSight.inl, actual camera rays and empty external survey |
+
+The dry surface combines long-wave curvature, stratified joint recesses and low hummocks with the existing hydraulic and thermal transfers. The limiter checks each final triangle, including elongated transition triangles. Every previously draining vertex retains a descending edge. Parent corners and outer edges stay fixed. Only canonical cells with all four corners above 5 m and beyond the 18 m channel and 24 m shore margins may change. The physical fit remains a single mesh. No extra visual skin or new water solver.
+
+**Core caller**
+
+1. Use `T=Terra::Valley::Terrain` and `S=T::Stock`. Assign a new identity. Supply `T::Stamp{guid,seed,digest,producer,T::Revision,1,geometryRevision,exclusionRevision,0,buildToken,8,walkGrade}` using the actual character movement tangent. Use `S::Ticket{stamp,waterRevision,footprintRevision,externalCount}`. Change the token on every rebuild, including same-GUID reload. Invalidate the relevant revisions before changing any input. Require exact stock assets and their collision. Preserve the original pre-carve BoulderAt acceptance and support test in both callers.
+2. At the signed flow check before tidal extension, capture `auto proof=S::Survey::Capture(w,ticket,Course,Budget)`. This invokes the actual producer's Inspect. After the full bed is built, including all tide sections and fans, call `proof->Stage<FVector>(w,liveTicket,rights,tiles,external,Course,faces,pos)`. Supply immutable local cm spans from BedIndices and Bed. Rights require a fresh unedited island before placements, full exclusions, original assets, the confirmed 120 cm swash limit and no additional water. Freeze the same inputs through publication.
+3. Pass sorted `S::Tile{x,y,spacingMetres}` in Y then X order, up to 64. Origin is (48x, 48y−12) m. The test uses x 0 through 2, y −1 through 1 plus summit (−5,0) on Till or (−4,−4) on Corries. Select 1 m on the summit and (0,0), (1,0), 2 m elsewhere in this set. Remaining ground stays original. Supply a complete optional span of `S::Box{minX,minY,maxX,maxY}` in island metres. The caller owns road, installation, edit, other reserved support and clearance expansion. Include overlap even from outside a patch. Closed boxes hold both owners on a grid line. An engaged empty span expressly confirms none. Missing data fails.
+4. The result supplies Identity, Counts and Floor. Keep the selected stamp independently. Require `Current(liveTicket,selectedStamp)` even after staging alternatives on the same signed fit. Use Floor.Positions and Indices in identical order for display, collision and floor lookup. Keep original frames. For added vertices use Frames on exactly Stats().Added entries, plus Material's parent weights on linear packed RGBA and UV0–3. At an island XY in cm use `Floor.SampleCm(selectedStamp,x,y)`. Slot/3 identifies the staged primitive and SourceSlot/3 the original. Use weights (1−U−V,U,V). Retain the original water query. Missing results give no permission to place.
+5. Scarp requires its own original gates and `Preserved(liveTicket,selectedStamp,S::Cover::Rib(U,V,B))` for the whole stock footprint. Preserve the original canonical-only rule for any material or asset that requires it. Evaluate new grass, forest, engineering, traversal and other contacts against the final triangles. Discard a failed candidate in full. Keep the previous ready world until the same surface, collision, water, placements and queries agree. A fresh 4 m control needs independent identity and fresh placement. Never replace the floor underneath existing actors or reconstruct a saved layout with a different recipe.
+
+**Measured offline with Terrain.cpp.** The empty external survey uses the 0.99183330 tangent recorded in Core's `113-SupportsA`. The active native value still needs checking. Columns with two observations are /fp:precise and /fp:fast in that order.
+
+| Metric | Till 204 | Corries 232 |
+| --- | --- | --- |
+| Layout / shape | 935e4ff6 / 1c7c1929 | 8d90676a / 962f9de9 |
+| Changed 4 m cells / added vertices / displaced vertices | 819 / 5,579 / 5,475 | 816 / 6,150 / 6,043 |
+| Child triangles / replaced parents | 12,796 / 1,638 | 13,932 / 1,632 |
+| Preserved channel / fan triangles / wet vertices | 121,344 / 2,517 / 9,924 | 128,512 / 2,604 / 10,283 |
+| Verified boulder boxes / shingle | 1,839 / 956 | 1,537 / 1,453 |
+| Peak walk change and grade | 6.0 cm, 0.221 | 5.9 cm, 0.160 |
+| Contacts at child edges | 38,388 | 41,796 |
+| Signed fit verification ms, first ticket | 7.05 / 11.34 | 8.69 / 10.31 |
+| Coverage and staging ms | 22.96 / 28.94 | 28.95 / 30.26 |
+| Added frame generation ms | 0.117 / 0.191 | 0.226 / 0.187 |
+| Retained floor bytes / separate frame bytes | 6,673,540 / 267,792 | 6,874,492 / 295,200 |
+
+Two extra closed boxes at grade 1 give separate regression shapes ff1b45b0 / 5b2f1579. The tests reject superseded layouts, a one-centimetre stale anchor outside the plan, wrong winding, missing rights, malformed extents, incomplete tidal tail and changed obstacle height. The two modes agree on surface identities. The empty survey changes the 0.675 loose-stone grade classification on 312 / 265 unoccupied child faces. No tested walkability classification changed.
+
+**Comparison target.** At CorriesA's recorded 83° north eye (47.718, 3.463, 9.32860) m, yaw 90°, pitch 20.55028°, the upper face in frame 16 at x 600–959, y 204–299 gives 483 of 540 terrain probes over 1 cm and 466 with a normal change over 2°. Mean and maximum vertical changes 12.28 and 54.96 cm. The apron below gives only 149 of 720 over 1 cm. At the bank eye (89.776318, −44.096169, 6.421471) m, yaw −65.890258°, pitch −20.743933°, the frame 18 channel strip stays original at all 464 probes. Underfoot, using the same reference lens at the frame 34 pawn position, 1,628 of 3,783 changed by over 1 cm. These are intersections with the staged geometry, excluding foliage, rock and water shading. Compare the same eyes with the real native floor, lighting and control preset.
+
+**NOT RUN** for this finer surface in Unreal, Chaos contact and registration, upload, streaming queue, nearest safe collision and native frame cost, game saves, network, package and human acceptance. The timings exceed one 16.67 ms frame. Prepare off the play path. Core owns any activation, packaging, live collision and matched capture.
+
 ### Wildwood · separate glacial terrain and dry bank trials
 
 **Windows 117 control verified by Core.** At `46613037e4107a9d28e2deb33828b9317fb2e536` save on dry ground with K, use F10 → Explore Verdant Valleys → Wildwood in solo, walk forward with W and tap V. The glacial island, new forest and flowering ground are in the control. Frames 7, 11 and 14 of the editor route `117-WildwoodWalkA` still show a long straight ramp, uniformly smooth path and conspicuous disc-like stone groups. Aesthetica owns the last issue. The following changes are experimental. Do not change a loaded Wildwood or use its GUID, authoring, population, saves or supports for a new trial.
