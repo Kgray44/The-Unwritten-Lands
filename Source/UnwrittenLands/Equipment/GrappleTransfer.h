@@ -3,7 +3,7 @@
 #include "../Tether/HandControl.h"
 
 // Authority only. A is a translating character capsule and B is a fixed
-// terrain support. A moving body or a rotating offset needs another owner.
+// rated support. A moving body or a rotating offset needs another owner.
 namespace GrappleMovement
 {
 namespace L = Ingenuity::LineV1;
@@ -58,7 +58,41 @@ public:
         return true;
     }
     double ConsumedSeconds() const {return Used;}
+
+    // One engine interval can straddle a taut contact. Carry forward only
+    // accepted time. A hitch outside Drive's domain must end the transfer.
+    template<class Advance>
+    Outcome Interval(double Seconds,Advance&& Next)
+    {
+        if (!Open || !L::Steps(Seconds)) return Outcome::Invalid;
+        for (int Pass=0;Pass<48 && Seconds>=1.e-6;++Pass)
+        {
+            const int Count=L::Steps(Seconds);
+            if (!Count) return Outcome::Invalid;
+            const double H=Seconds/Count;
+            Used=0.;
+            const Outcome Result=Next(H);
+            if (Result!=Outcome::Accepted) return Result;
+            if (!(Used>0. && Used<=H+1.e-10)) return Outcome::Invalid;
+            Seconds-=Used;
+        }
+        return Seconds<1.e-6 ? Outcome::Accepted : Outcome::Invalid;
+    }
     const L::Ledger& Read() const { return Motor.Read(); }
+
+    // The floor supplies the static reaction while the user winds a slack
+    // shot from rest. FirstContact in the shared drive ends this interval
+    // at the exact taut time. Re-read the capsule before spending the rest.
+    static void RestOnFloor(L::Frame& F,const L::State& Rope,bool Supported)
+    {
+        if (Supported && Rope.SlackM>1.e-9 && F.A.Motion==L::Mobility::Free &&
+            F.A.VelocityMs==L::Point{} && F.A.OmegaRadS==L::Point{})
+        {
+            F.A.Motion=L::Mobility::Blocked;
+            F.A.InverseKg=0.;
+            F.A.AccelerationMs2={};
+        }
+    }
 
     // One synchronous game-thread transaction per substep. The caller owns
     // the reservation for AvailableJ. Stage must sweep the actual capsule
@@ -73,14 +107,17 @@ public:
             F.Tag.Identity!=Read().Tag.Identity || F.Tag.Route!=Read().Tag.Route ||
             F.Tag.Step<=Read().Tag.Step) return Outcome::Invalid;
         if (!Rated(Seat,HoldN,ImpactNs) || Seat.Anchor!=Support || F.B.Mount!=Support ||
-            F.B.Motion!=L::Mobility::Fixed || F.A.Motion!=L::Mobility::Free ||
+            F.B.Motion!=L::Mobility::Fixed || (F.A.Motion!=L::Mobility::Free &&
+                !(F.A.Motion==L::Mobility::Blocked && Cable.Read().SlackM>1.e-9)) ||
             F.A.OmegaRadS!=L::Point{} || F.A.InvPrincipal!=L::Point{} ||
             !F.PathClear || !Lever.Prepare(F,Cable.Read()))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
 
         const auto P=Motor.Propose(Cable,F);
         if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
-            P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ)
+            P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
+            (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
+                P.A.ImpulseNs!=L::Point{} || P.InputJ!=0.)))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
         const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
             P.A.ImpulseNs*F.A.InverseKg)*100.;

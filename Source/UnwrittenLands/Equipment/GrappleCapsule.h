@@ -12,7 +12,7 @@ namespace GrappleMovement
 class FCapsuleOwner
 {
 public:
-    using FCheck=bool(*)(ACharacter&,const L::Stamp&,const FVector&,const L::End&);
+    using FCheck=TFunctionRef<bool(ACharacter&,const L::Stamp&,const FVector&,const L::End&)>;
     static constexpr uint8 ReelMode=1;
 private:
     UCharacterMovementComponent& Move;
@@ -28,7 +28,7 @@ private:
             Move.MovementMode==MOVE_Custom && Move.CustomMovementMode==ReelMode &&
             IsValid(Walker.GetCapsuleComponent()) && Move.UpdatedComponent==Walker.GetCapsuleComponent() &&
             Walker.GetCharacterMovement()==&Move && Walker.GetCapsuleComponent()->IsQueryCollisionEnabled() &&
-            !Walker.GetCapsuleComponent()->IsSimulatingPhysics() && Revalidate;
+            !Walker.GetCapsuleComponent()->IsSimulatingPhysics();
     }
     struct FStep
     {
@@ -93,6 +93,14 @@ public:
         F.A.OffsetM={Offset.X*.01,Offset.Y*.01,Offset.Z*.01};
         F.A.VelocityMs={V.X*.01,V.Y*.01,V.Z*.01};
         F.A.AccelerationMs2={0.,0.,Move.GetGravityZ()*.01};
+        if (V.IsZero() && Rope.Read().SlackM>1.e-9)
+        {
+            FFindFloorResult Floor;
+            Move.FindFloor(Walker.GetActorLocation(),Floor,false);
+            Transfer::RestOnFloor(F,Rope.Read(),Floor.IsWalkableFloor() &&
+                Floor.GetDistanceToFloor()>=0. && Floor.GetDistanceToFloor()<=3. &&
+                Floor.HitResult.GetComponent() && !Floor.HitResult.GetComponent()->IsSimulatingPhysics());
+        }
         F.B.Motion=L::Mobility::Fixed;
         F.B.Mount=Fixed;
         F.Seconds=Seconds;

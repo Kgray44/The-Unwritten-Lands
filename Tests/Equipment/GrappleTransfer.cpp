@@ -97,6 +97,47 @@ int main()
     Seat.Current=false;
     assert(Owner.Step(Cable,Next(),Seat,Player)==Outcome::Released);
     assert(!Owner.Release(Cable) && Player.Joules==Debit && Player.Applied==420);
+    // A real shot has additional paid length. Substeps must include
+    // the fraction after take-up and must not spend any power against air.
+    for (double Hz : {24.,30.,60.,120.})
+    {
+        L::Line Slack;
+        auto Start=Shot;
+        Start.PaidM+=.75;
+        assert(Slack.Create(Start,24.).Ok);
+        ++Start.Tag.Step;
+        assert(Slack.Latch(Start).Ok);
+        Transfer Pull;
+        Seat.Current=true;
+        assert(Pull.Begin(Slack,Rig,Seat));
+        Walker W;
+        auto Advance=[&](double Dt){
+            auto F=Next();
+            F.Tag=Slack.Read().Current.Tag;
+            ++F.Tag.Step;
+            F.A.Mount=Slack.Read().Current.A;
+            F.A.VelocityMs=W.Velocity*.01;
+            F.AvailableJ=W.Joules;
+            F.Seconds=Dt;
+            const bool Supported=W.Location.Z==0.;
+            Transfer::RestOnFloor(F,Slack.Read(),Supported);
+            const auto Result=Pull.Step(Slack,F,Seat,W);
+            if (F.A.Motion==L::Mobility::Blocked)
+                assert(W.Location==L::Point{} && W.Velocity==L::Point{} && W.Joules==5000.);
+            return Result;
+        };
+        Pull.Input(true,true,false);
+        assert(Pull.Interval(.21,Advance)==Outcome::Invalid && W.Applied==0);
+        for (int I=0;I<int(Hz*2);++I) assert(Pull.Interval(1./Hz,Advance)==Outcome::Accepted);
+        const double Above=W.Location.Z;
+        assert(Above>95. && Above<170. && W.Joules<5000.);
+        Pull.Input(false,true,false);
+        for (int I=0;I<int(Hz);++I) assert(Pull.Interval(1./Hz,Advance)==Outcome::Accepted);
+        assert(std::abs(W.Location.Z-Above)<1.e-5);
+        assert(std::abs(5000.-W.Joules-Pull.Read().InputJ)<1.e-7);
+        std::printf("ground %.0f Hz lift %.6f cm debit %.6f J\n",Hz,Above,Pull.Read().InputJ);
+        assert(Pull.Release(Slack));
+    }
     std::printf("PASS capsule contract lift_cm=%.6f brake_cm=%.6f descent_cm=%.6f input_J=%.6f\n",
         Lift,Brake,Brake-Player.Location.Z,5000.-Debit);
 }
