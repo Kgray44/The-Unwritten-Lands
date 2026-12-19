@@ -1,0 +1,33 @@
+{
+  "revision": 1,
+  "path": "/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent",
+  "stock": "/Game/UnwrittenLands/Environment/SM_Marram",
+  "material": "/Game/UnwrittenLands/Environment/M_StoneGrass",
+  "materialSha256": "59b1943e51f3f54cd76f3c9d7c372e577a9e31e893aa0a028671fa41625d43a6",
+  "stockSha256": "b1ae9d88a17987c8049ba50dde683f7ac47231655a5c4f530744942a4ef287b2",
+  "screenSizes": [
+    1,
+    0.18,
+    0.075
+  ],
+  "extensionCm": [
+    20,
+    20,
+    0
+  ],
+  "triangles": [
+    1328,
+    342,
+    57
+  ],
+  "vertices": [
+    1784,
+    570,
+    171
+  ],
+  "geometrySha256": [
+    "ffdee9ac7c0fb16696c437d31e0357cfe1935940e13676ef635a3c7ff55c5ddc",
+    "39c9d2cca0b1c2c620bbc4561b1da11cca5c417602480e40c0add25cca9ef17c",
+    "45ad77e5e4a00c910658a8be740cdd5df17a637690c32d809d8ab8c0695b732a"
+  ]
+}

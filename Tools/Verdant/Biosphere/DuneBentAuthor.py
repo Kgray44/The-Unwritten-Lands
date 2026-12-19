@@ -46,37 +46,46 @@ def check_stock(u, editor, stock, receipt):
         check_profile(i, source, rendered, base, ratio, proposed)
 
 
+def selection(command_line):
+    flags = command_line.lower().split()
+    require({"-unattended", "-renderoffscreen"} <= set(flags) and
+            flags.count("-dunebent")+flags.count("-sunbent") == 1, "one private grass author only")
+    if "-sunbent" in flags:
+        import SunBent
+        return SunBent, "BIOSPHERE_SUN"
+    return bent, "BIOSPHERE_DUNE"
+
+
 def author(u):
     from Fir import _dynamic
     from Marram import _patch
-    flags = u.SystemLibrary.get_command_line().lower().split()
-    require({"-dunebent", "-unattended", "-renderoffscreen"} <= set(flags), "private DuneBent turn only")
+    recipe, label = selection(u.SystemLibrary.get_command_line())
     boundary()
     content = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_content_dir()))
     verify(content)
     editor = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     assets = u.EditorAssetLibrary
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "Geometry Script or editor missing")
-    path = bent.PATH
+    path = recipe.PATH
     if assets.does_asset_exist(path) or (content/(path[6:]+".uasset")).exists():
         raise FileExistsError(path)
     stock, material = (assets.load_asset(name) for name in (bent.STOCK, bent.MATERIAL))
-    receipt = json.loads(bent.RECEIPT.read_text(encoding="utf-8"))
+    receipt = json.loads(recipe.RECEIPT.read_text(encoding="utf-8"))
     check_stock(u, editor, stock, receipt)
     require(isinstance(material, u.Material) and material.get_path_name() == bent.MATERIAL+".M_StoneGrass"
             and material.get_editor_property("two_sided"), "motion material")
     edit = u.MaterialEditingLibrary
     scalars = {str(p).lower() for p in edit.get_scalar_parameter_names(material)}
     require({"grasslegcount", "grassprintcount"} <= scalars, "missing contacts")
-    models = [bent.model(_patch(i), i) for i in range(3)]
-    require(bent.describe(models) == receipt, "unreviewed mesh")
+    models = [recipe.model(_patch(i), i) for i in range(3)]
+    require(recipe.describe(models) == receipt, "unreviewed mesh")
     boundary()
     options = u.GeometryScriptCreateNewStaticMeshAssetOptions(
         enable_collision=False, enable_nanite=False, enable_recompute_normals=False,
         enable_recompute_tangents=True)
     art, status = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh_lods(
         [_dynamic(m) for m in models], path, options)
-    require(art and art.get_path_name() == path+".SM_DuneBent", f"creation failed {status}")
+    require(art and art.get_path_name() == path+"."+path.rsplit("/", 1)[1], f"creation failed {status}")
     art.set_material(0, material)
     for sign in ("positive", "negative"):
         art.set_editor_property(sign+"_bounds_extension", u.Vector(*bent.PAD))
@@ -103,7 +112,7 @@ def author(u):
         actual = art.get_num_triangles(i)
         sections = art.get_num_sections(i)
         uv = editor.get_num_uv_channels(art, i)
-        u.log(f"BIOSPHERE_DUNE lod={i} triangles={actual} expected={count} "
+        u.log(f"{label} lod={i} triangles={actual} expected={count} "
               f"vertices={art.get_num_vertices(i)} sections={sections} uv={uv}")
         require(actual == count and sections == 1 and uv >= 1, "native buffers")
     for attr in ("origin", "box_extent"):
@@ -112,7 +121,7 @@ def author(u):
     verify(content)
     boundary()
     require(assets.save_loaded_asset(art, False), "save "+path)
-    u.log("BIOSPHERE_DUNE PASS saved "+art.get_path_name())
+    u.log(label+" PASS saved "+art.get_path_name())
 
 
 if __name__ == "__main__":
