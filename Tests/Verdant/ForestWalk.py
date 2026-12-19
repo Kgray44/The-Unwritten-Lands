@@ -70,6 +70,9 @@ def walk(log):
     relief=re.findall(r"CORRIE_RELIEF version=(\w+) layout=(\w+) shape=(\w+)",text[:start])
     if "-CorrieRelief" in text:
         expected=("54530113","fcff4eba","b8b9f9b5") if "-CorrieHeadwall" in text else ("54530111","8d90676a","962f9de9")
+        if "-WildwoodAretes" in text:
+            assert key=="cdc194a5" and "-CorrieHeadwall" not in text and "-WildwoodTors" not in text
+            expected=("54530117","0b17c1a0","f63f6d30")
         if "-WildwoodTors" in text:
             assert key=="04c24188" and "-CorrieHeadwall" not in text
             expected=("54530115","b51a92f9","663fe2ee")
