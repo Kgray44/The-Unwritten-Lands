@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Windward 107 candidate · 18 December 2026
+
+81ae86c1 queued after 106. Check publication separately. Hold W down the opening path. Use V and look up through the branches or down at the planted shoulders. Original Windward solo retains all 7,666 physical tree positions. Spire, Gale and Break spruce replace 17, 18 and 11 visual forms. The 72 m corridor supplies 216 plants in place of the 24 from 106. No change to water, terrain, marks or persistent IDs.
+
+107-ValleyBaseC and LiveC used the same 0fe3720f runtime with explicit controls. All 104 pairs matched camera, clock, weather and river checks. At 1280 by 720 the 320 stationary samples per arm gave frame p95 of 15.34 and 15.87 ms, GPU 14.86 and 15.43 ms. V05 frame p95 increased from 15.52 to 17.20 ms. Four of 40 candidate samples exceeded 16.67 ms. No sustained rate claim. Roots remain angular, particularly on the left of the trail. The separate 107-MeadowEditor on the selected defaults matched the ordered plant and pose checks. Player priority interrupted the review at 27.35 m with 160 images. Lease 75, partial evidence only.
+
 ## Windward 106 · Clearing, wind and water · 18 December 2026
 
 ### WHAT YOU WILL NOTICE IN THE GAME
@@ -9,6 +15,8 @@
 - Wade into the stream near a trout and follow its escape. Walk on to the beach to see three more wood shapes and three more stone groups.
 
 Windows Development 106 at 1e49d944, UE 5.9.0, passed the packaged 34.04 m input and smoke test on 84a44bd3. All five publication records agree. The single clearing offered 24 plants in 0.633 ms. Landscape reported a peak placement step of 5.340 ms and a 9.77 s cold arrival in that test. These are setup measurements. First-person views can still show angular petals.
+
+105 and 106 Windows ran a matching 31.055 m W and V route. 204 images per run, all 487 floor records identical. The 56 stationary frames before the first capture gave median frame times of 12.35 and 14.05 ms, p95 of 14.03 and 22.85 ms. GPU p95 fell from 13.23 to 11.87 ms. Profiler processing and CPU availability changed substantially. This single pair does not isolate a rendering cost or establish an improvement.
 
 Controlled PIE 106-ResponseB on the same revision logged 36 nearby footprint samples and clearance of the print buffer, all six shore groups and two placements directly on one tracked fish. Separation after one second reached 3.02 and 3.15 m. All 11,127 pool checks were valid. Narrow reaches can still block an escape. The editor walkthrough and contact test did not request ReachAudit. The separate packaged test did and confirmed 685 sections and 0.39502 m³/s outlet flow. No new network qualification. Match both peers for the updated animal movement data.
 
