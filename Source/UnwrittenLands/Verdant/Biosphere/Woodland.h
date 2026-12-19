@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <bit>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -58,6 +59,7 @@ class Canopy
     std::vector<Source> Parents;
     std::vector<int> Heads;
     Coast::U32 Digest{},Producer{},Seed{};
+    std::uint64_t Signature=14695981039346656037ull;
     bool Failed=false;
     static int Cell(double x)
     {
@@ -66,6 +68,15 @@ class Canopy
     bool Stop() {Failed=true;return false;}
 public:
     std::size_t Count() const {return Parents.size();}
+    // Local identity of the accepted population, never a save or network key.
+    std::uint64_t Snapshot() const {return Signature;}
+    // Immutable signed order, including decorative saplings. No pointers
+    // into the owner's transient transforms or the index escape.
+    std::optional<Stem> Parent(std::size_t index) const
+    {
+        if (!Digest || Failed || index>=Count()) return {};
+        return Parents[index].Tree;
+    }
     std::size_t Bytes() const
     {
         return sizeof(*this)+Parents.capacity()*sizeof(Source)+Heads.capacity()*sizeof(int);
@@ -101,6 +112,10 @@ public:
             if (std::abs(anchor.X-p.X)>.00001 || std::abs(anchor.Y-p.Y)>.00001) return Stop();
             const auto ground=w.At(p.X,p.Y);
             if (!ground || std::abs(ground->ElevationM-p.Z)>.00001) return Stop();
+            const auto fold=[&](std::uint64_t n){Signature=(Signature^n)*1099511628211ull;};
+            fold(p.Id);
+            fold(p.Form);
+            for (double value:{p.X,p.Y,p.Z,p.Scale,p.Yaw}) fold(std::bit_cast<std::uint64_t>(value));
             int& first=Heads[Side*Cell(p.Y)+Cell(p.X)];
             node.Next=first;
             first=k;
