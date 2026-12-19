@@ -104,6 +104,22 @@ static double BrowseScore(const AIsland& Land,FVector P)
     return (.35*H.Meadow+.65*H.Cover)*Land.GrassCover*Coast::PathCover(Local.X,Local.Y);
 }
 
+static bool WarrenReady(UWorld& World,const AIsland& Land,const Warren::Mouth& Home)
+{
+    const auto* Registry=World.GetSubsystem<UWildlifeWorld>();
+    return Registry && Registry->WarrenCover.IsBound() && Registry->WarrenCover.Execute(Land,Home);
+}
+
+static void EntranceFrame(const AIsland& Land,const Warren::Mouth& M,FVector Body,
+                          Hare::XY& At,Hare::XY& Axis)
+{
+    const auto& Map=Land.GetActorTransform();
+    const auto Lip=Map.TransformPosition(100.*FVector(M.X,M.Y,M.Z));
+    const auto Out=Map.TransformVectorNoScale(FVector(M.OutX,M.OutY,0.)).GetSafeNormal2D();
+    At=Metres(Body-Lip);
+    Axis={Out.X,Out.Y};
+}
+
 // The cover owner never drives the animal. Only this host can choose,
 // interrupt or reject a leg. No provider, no refuge diversion.
 static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& Site,
@@ -136,10 +152,7 @@ static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& 
         ++Site.Serial;
         return true;
     };
-    const auto* Registry=World.GetSubsystem<UWildlifeWorld>();
-    const bool Ready=Registry && Registry->WarrenCover.IsBound() &&
-        Registry->WarrenCover.Execute(Land,Den.Home);
-    if (!Ready)
+    if (!WarrenReady(World,Land,Den.Home))
     {
         if (Den.Phase==Step::Free || Site.RabbitLeg.IsEmpty()) return Reset();
         const auto Stopped=Halt();
@@ -151,12 +164,9 @@ static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& 
         return Stopped;
     }
 
-    const auto& Map=Land.GetActorTransform();
     const auto& M=Den.Home;
-    const auto Lip=Map.TransformPosition(100.*FVector(M.X,M.Y,M.Z));
-    const auto Out=Map.TransformVectorNoScale(FVector(M.OutX,M.OutY,0.)).GetSafeNormal2D();
-    const auto At=Metres(Body-Lip);
-    const Hare::XY Axis{Out.X,Out.Y};
+    Hare::XY At,Axis;
+    EntranceFrame(Land,M,Body,At,Axis);
     TArray<Hare::XY,TInlineAllocator<4>> Local;
     bool Guarded=false;
     for (const auto& Person:Players)
@@ -332,9 +342,19 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         if (Active<.12) return Changed;
         double Best=-1.;
         const FVector Prior=Old ? Old->From : Site.Origin;
-        for (int I=0;I<8 && Clear<2;++I)
+        const auto& Home=Site.Den.Home;
+        const bool Resident=Home.Id && WarrenReady(World,Land,Home);
+        Warren::Choices Options;
+        if (Resident)
         {
-            const auto Step=Hare::Browse(Unit(Key),.72+.65*Unit(Key+uint32(I)+1u),I);
+            Hare::XY At,Axis;
+            EntranceFrame(Land,Home,Body,At,Axis);
+            Options=Warren::Graze(Key,At,Axis);
+        }
+        const int CountOptions=Resident?Options.Count:8;
+        for (int I=0;I<CountOptions && Clear<2;++I)
+        {
+            const auto Step=Resident?Options.Hops[I]:Warren::Bite(Key,I);
             FVector Option=Body+FVector(Step.X*100.,Step.Y*100.,0.);
             if (!Hare::FreshPatch(Metres(Option),Metres(Site.FeedingCenter),
                                   Metres(Site.Origin),Metres(Prior))) continue;

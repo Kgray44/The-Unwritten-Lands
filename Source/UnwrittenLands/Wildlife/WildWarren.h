@@ -54,6 +54,59 @@ struct Plan
 constexpr double Reach=1.60;
 constexpr double Pocket=.52,Threshold=.55;
 constexpr double QuietRadius=8.;
+
+// Ordinary grazing must not use the low chamber as a shortcut. Favour
+// different bites that still have a way back to the door. Once the
+// animal is chased away it can settle elsewhere without homing.
+inline XY Bite(std::uint32_t key,int i)
+{
+    return Hare::Browse(Unit(key),.72+.65*Unit(key+std::uint32_t(i)+1u),i);
+}
+
+struct Choices
+{
+    std::array<XY,8> Hops{};
+    int Count=0;
+};
+
+inline Choices Graze(std::uint32_t key,XY at,XY out)
+{
+    Choices moves;
+    const auto side=[&](XY p){return p.X*out.Y-p.Y*out.X;};
+    const double across=side(at);
+    const double along=at.Dot(out);
+    const bool onRun=along>=Threshold-.01 && along<=4.8 && std::abs(across)<=1.45;
+    int preferred=0;
+    for (int i=0;i<8;++i)
+    {
+        const auto delta=Bite(key,i);
+        const XY next{at.X+delta.X,at.Y+delta.Y};
+        const auto depth=next.Dot(out);
+        // Preserve the entrance for crouched retreat. Actual roots,
+        // obstructions and the complete leg still require a live sweep.
+        const double offset=side(next);
+        constexpr double front=Threshold-.001,back=-.82,width=.75;
+        if (depth<front && depth>back && std::abs(offset)<width) continue;
+        // A grazing hop can pass across the lip with both ends clear.
+        // Keep a path out for an animal already on the apron.
+        if ((along>=front || along<=back || std::abs(across)>=width) &&
+            std::min(along,depth)<front && std::max(along,depth)>back &&
+            std::min(across,offset)<width && std::max(across,offset)>-width) continue;
+        int slot=moves.Count++;
+        if (onRun && depth>=.8 && depth<=4.3 && std::abs(offset)<=1.2)
+        {
+            while (slot>preferred)
+            {
+                moves.Hops[slot]=moves.Hops[slot-1];
+                --slot;
+            }
+            ++preferred;
+        }
+        moves.Hops[slot]=delta;
+    }
+    return moves;
+}
+
 inline double Duck(double age,double duration,double initial,bool low,bool leaving)
 {
     if (leaving) return initial*(1.-Ramp(.65*duration,duration,age));

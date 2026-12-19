@@ -169,6 +169,73 @@ struct Route
     }
 };
 
+
+// Thirty-two feeding decisions after emerging. Compare identical
+// headings and terrain under the ordinary and admitted-cover policies.
+// Sampling does not replace collision, water or an actual game walk.
+struct Bouts
+{
+    int Moves=0,Exposed=0,Door=0,Reachable=0;
+};
+static Bouts BrowseRun(const Route& route,const Opening& m,bool admitted)
+{
+    const Point out{m.OutX,m.OutY},origin{m.X,m.Y};
+    const auto relative=[&](double along){return Herd::Add(origin,out.Scale(along));};
+    const auto feed=relative(Shelter::Reach),base=relative(Shelter::Threshold);
+    auto at=base,prev=relative(-Shelter::Pocket);
+    Bouts stats;
+    for (unsigned attempt=1;attempt<=32;++attempt)
+    {
+        const auto key=Scramble(m.Key^Scramble(attempt));
+        const auto options=Shelter::Graze(key,Herd::Delta(at,origin),out);
+        Require(options.Count>=0 && options.Count<=8,"feeding budget");
+        auto end=at;
+        double best=-1.;
+        int clear=0;
+        for (int i=0;i<(admitted?options.Count:8) && clear<2;++i)
+        {
+            const auto step=admitted?options.Hops[i]:Shelter::Bite(key,i);
+            const auto to=Herd::Add(at,step);
+            if (!Hare::FreshPatch(to,base,feed,prev)) continue;
+            bool dry=true;
+            for (int j=1;j<=8;++j)
+            {
+                const auto p=Herd::Add(at,step.Scale(j/8.));
+                if (!route.Clear(p.X,p.Y,.45)) {dry=false;break;}
+            }
+            if (!dry) continue;
+            const auto site=route.Terrain.At(to.X,to.Y);
+            double shade=0.;
+            for (const auto& t:route.Trees)
+                shade+=Cove::Shade(std::hypot(t.X-to.X,t.Y-to.Y));
+            const auto habitat=Cove::Read(route.Terrain,to.X,to.Y,
+                {site->ElevationM,std::tan(site->SlopeRad),std::min(shade,1.),2.35,true});
+            if (!habitat) continue;
+            const double score=Fitness(Rabbit,*habitat);
+            ++clear;
+            if (score>best) {best=score;end=to;}
+        }
+        if (!clear) continue;
+        Require(Herd::Delta(end,at).Size2()>.5 && Herd::Delta(end,prev).Size2()>.36,
+            "stationary or reversing");
+        prev=at;
+        at=end;
+        ++stats.Moves;
+        const auto here=Herd::Delta(at,origin);
+        for (int j=1;j<=20;++j)
+        {
+            const auto test=Herd::Delta(Herd::Add(prev,Herd::Delta(at,prev).Scale(j/20.)),origin);
+            if (test.Dot(out)<Shelter::Threshold-.001 && test.Dot(out)>-.82 &&
+                std::abs(test.X*out.Y-test.Y*out.X)<.75) {++stats.Door;break;}
+        }
+        const std::array<Point,1> foot{out.Scale(2.)};
+        const auto plan=Shelter::Route(Stage::Free,here,out,true,foot,0.,0.);
+        if (plan.Action==Stage::Free) ++stats.Exposed;
+        else ++stats.Reachable;
+    }
+    return stats;
+}
+
 static void Walk(const Route& route)
 {
     int outer[Count]{},mobile=0,bolts=0,climbs=0;
@@ -361,6 +428,7 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
         Grove::Visit(version,7,world,canopy,no);
         Grove::Visit(version,8,world,Stand{},no);
         Route route{world,trees};
+        Bouts feeding[2];
         std::vector<std::uint64_t> ids;
         const auto n=Grove::Visit(version,8,world,canopy,[&](auto r,auto c)
         {
@@ -378,10 +446,37 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
             ids.push_back(m.Id);
             Retreat(m);
             if (!pass)
+            {
+                std::vector<Stem> local;
+                for (const auto& t:trees)
+                {
+                    const auto* profile=Grove::Woods::TreeArt::Find(t.Form);
+                    if (profile->Intent==Grove::Woods::TreeArt::Collision::ExistingProxy &&
+                        std::hypot(t.X-x,t.Y-y)<16.) local.push_back(t);
+                }
+                for (int mode=0;mode<2;++mode)
+                {
+                    const auto stats=BrowseRun({world,local},m,mode==1);
+                    auto& total=feeding[mode];
+                    total.Moves+=stats.Moves;
+                    total.Exposed+=stats.Exposed;
+                    total.Door+=stats.Door;
+                    total.Reachable+=stats.Reachable;
+                }
+            }
+            if (!pass)
                 std::cout<<std::setprecision(16)<<"MOUTH,"<<name<<","<<m.Id<<","<<m.TreeId<<","<<m.Key
                     <<","<<x<<","<<y<<","<<m.Z<<","<<out.X<<","<<out.Y<<std::endl;
             return true;
         });
+        if (version==2 && !pass)
+        {
+            for (const auto& b:feeding)
+                std::cout<<name<<" grazing moves="<<b.Moves<<" crossing="<<b.Door
+                    <<" accessible="<<b.Reachable<<" outside="<<b.Exposed<<std::endl;
+            Require(feeding[1].Moves>=feeding[0].Moves*.95 && !feeding[1].Door && feeding[0].Door &&
+                feeding[1].Reachable>feeding[0].Reachable,"grazing regression");
+        }
         if (version==2) Require(ids.size()>=8,"insufficient lanes");
         if (pass) Require(ids==original,"different warrens on reload");
         else original=ids;
