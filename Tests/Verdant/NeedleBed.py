@@ -50,6 +50,17 @@ def read(log,trial):
             except AssertionError:
                 continue
             raise AssertionError(field)
+    brakes="-WoodlandBrakes" in data
+    if brakes:
+        (extra,space,ticks),=re.findall(r"WILDWOOD_BRAKES proposed=\d+ added=(\d+) ids=\w+ bytes=(\d+) ticks=(\d+)",text)
+        assert 0<int(ticks)<=96 and 0<int(space)<4*1024*1024
+        added+=int(extra)
+        for field in ("WILDWOOD_BRAKES proposed=","WILDWOOD_COLONY code=441","WILDWOOD_COLONY code=504"):
+            try:
+                shade_receipt(data.replace(field,"invalid"),receipt["digest"])
+            except (AssertionError,ValueError):
+                continue
+            raise AssertionError(field)
     markers=("RIVER film","CANOPY parents","FLOOR roots","FORM code","CROWNS slot","HERB code","YOUNG code",
              "LOWBUSH mesh","EXTRA layer","REGROWTH proposed","COPSE proposed","SCARPS accepted","FOREST digest")
     prior=[]
@@ -59,7 +70,7 @@ def read(log,trial):
         prior.extend(re.split(r" (?:placement|work|submit)_ms=",v)[0] for v in values)
     print(log.stem,"stand p95 frame/GPU",timing(log),"ms")
     print(re.search(r"WILDWOOD_REGROWTH [^\r\n]+",text)[0])
-    return receipt, (sorted(prior),int(n)-added,int(groups)-4*trial)
+    return receipt, (sorted(prior),int(n)-added,int(groups)-4*(trial+brakes))
 
 
 def image_at(run,frame):
@@ -92,11 +103,18 @@ def short_grass(data):
 def compare(before,after):
     data=after.read_text(errors="replace")
     short="-WoodlandShortGrass" in data
-    assert "-WoodlandShortGrass" not in before.read_text(errors="replace")
-    left,a=read(before,short)
+    brakes="-WoodlandBrakes" in data
+    control=before.read_text(errors="replace")
+    assert "-WoodlandBrakes" not in control
+    assert ("-WoodlandShortGrass" in control)==(brakes and short)
+    left,a=read(before,short or brakes)
     right,b=read(after,True)
     if short:
         short_grass(data)
+    if brakes and short:
+        short_grass(control)
+        assert grass_receipt(data)==grass_receipt(control)
+    if short or brakes:
         assert left["eyes"]==right["eyes"] and left["sites"]==right["sites"]
     assert left["poses"]==right["poses"] and left["eyes"][:12]==right["eyes"][:12]
     assert left["eyes"][-1][1]==right["eyes"][-1][1]=="0"

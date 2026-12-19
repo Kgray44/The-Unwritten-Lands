@@ -22,6 +22,14 @@ private:
     std::vector<std::int16_t> Heads,Next;
     std::vector<Bud> Rows;
 
+    friend class Brakes;
+    // After Resolve only. The earlier plans keep even owner-vetoed sites.
+    bool ClearFloor(const Regeneration& prior,const Thicket& brush,const AdvanceGrowth& young,
+                    double x,double y,double edge) const
+    {
+        return Ready() && Source==&young && young.ClearFloor(prior,brush,x,y,edge) &&
+               !Crowded(x,y,edge);
+    }
     bool Stop(){Failed=true;return false;}
     static double Snap(double v){return .001*std::round(v*1000.);}
     static int Bin(double v){return int((v+512.)*.125);}

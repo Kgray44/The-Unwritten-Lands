@@ -3,7 +3,7 @@
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Biosphere/DryShade.h"
+#include "Biosphere/Brakes.h"
 #endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
@@ -24,8 +24,14 @@ inline constexpr int BankEnd=FirEnd+int(std::size(Arbor::Wetland::Forms));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 // The last four ground models (414, 503, 504, 518) can be reused without
 // mutating the earlier registrations or changing their ordered receipts.
-inline constexpr int ShadeSlots=4, Slots=BankEnd+ShadeSlots;
-inline constexpr int Model(int K) { return K<BankEnd ? K : GroundSlots-ShadeSlots+K-BankEnd; }
+inline constexpr int ShadeSlots=4, ShadeEnd=BankEnd+ShadeSlots;
+inline constexpr int ColonyModels[]={BrushEnd,GroundSlots,14,15};
+inline constexpr int Slots=ShadeEnd+int(std::size(ColonyModels));
+inline constexpr int Model(int K)
+{
+    if (K>=ShadeEnd) return ColonyModels[K-ShadeEnd];
+    return K<BankEnd ? K : GroundSlots-ShadeSlots+K-BankEnd;
+}
 #else
 inline constexpr int Slots=BankEnd;
 inline constexpr int Model(int K) { return K; }
@@ -105,8 +111,9 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
     TUniquePtr<W::DryShade> Drifts;
-    FSection Shade;
-    int ShadeTicks=0;
+    TUniquePtr<W::Brakes> Colonies;
+    FSection Shade,Ferns;
+    int ShadeTicks=0,FernTicks=0;
 #endif
     bool BrushReady=false;
     TArray<FTransform> Poses[Slots];
@@ -179,7 +186,7 @@ struct FLayer
         const auto Sample=Confluence::At(*S.Owner.Get(),S.Origin.TransformPosition(Local));
         if (Sample.World!=S.World || Sample.Body!=Confluence::EBody::Dry) return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (ExtraSlot!=INDEX_NONE) return StoreExtra(Shade,ExtraSlot,B,*Hit);
+        if (ExtraSlot!=INDEX_NONE) return StoreExtra(ExtraSlot<ShadeEnd ? Shade : Ferns,ExtraSlot,B,*Hit);
 #endif
         if (Arbor::Juvenile::Find(B.Code))
             return StoreExtra(Juveniles,BrushEnd+int(B.Code)-441,B,*Hit);
@@ -248,7 +255,7 @@ struct FLayer
         if (!Mat) return false;
         auto* Group=NewObject<Batch>(S.Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (Slot>=BankEnd) Group->ComponentTags.Add(TEXT("NeedleBedReview"));
+        if (Slot>=BankEnd && Slot<ShadeEnd) Group->ComponentTags.Add(TEXT("NeedleBedReview"));
 #endif
         Pending[Slot]=Group;
         Group->SetupAttachment(S.Owner->GetRootComponent());
@@ -414,7 +421,11 @@ struct FLayer
     // still require separate publication, readiness checks and rollback.
     static int SectionSize(const FSection& Part,int First)
     {
-        return First==BankEnd ? Slots-BankEnd : Part.Meshes.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (First==BankEnd) return ShadeSlots;
+        if (First==ShadeEnd) return Slots-ShadeEnd;
+#endif
+        return Part.Meshes.Num();
     }
     template<class Stand>
     Result PublishSection(Stand& S,int Original,FSection& Part,int First)
@@ -440,6 +451,12 @@ struct FLayer
         {
             ExtraCount+=Part.Count;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (First==ShadeEnd)
+            {
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BRAKES proposed=%d added=%d ids=%016llx bytes=%llu ticks=%d"),
+                    Part.Checked,Part.Count,Part.Ids,uint64(Colonies->Bytes()),FernTicks);
+                return;
+            }
             if (First==BankEnd)
             {
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRIFTS proposed=%d added=%d ids=%016llx bytes=%llu ticks=%d"),
@@ -492,15 +509,35 @@ struct FLayer
         if (!Drifts->Ready()) return Result::Pending;
         const auto Rows=Drifts->Resolve(Trees,Terrain,Token,Work,*Thicket,*Growth);
         if (!Rows) return Result::Failed;
-        while (Shade.Checked<int(Rows->size()) && Left())
+        return FitSection(S,Terrain,Original,Left,Shade,BankEnd,*Rows);
+    }
+
+    template<class Stand,class Time>
+    Result GrowBrakes(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
+    {
+        if (!Growth || !Drifts || !Colonies) return Result::Failed;
+        while (!Colonies->Ready() && Left())
+            if (!Colonies->Step(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,S,1)) return Result::Failed;
+        if (!Colonies->Ready()) return Result::Pending;
+        const auto Rows=Colonies->Resolve(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts);
+        if (!Rows) return Result::Failed;
+        return FitSection(S,Terrain,Original,Left,Ferns,ShadeEnd,*Rows);
+    }
+
+    template<class Stand,class Time>
+    Result FitSection(Stand& S,const W::World& Terrain,int Original,const Time& Left,
+                      FSection& Part,int First,std::span<const W::Bud> Rows)
+    {
+        const int End=First+SectionSize(Part,First);
+        while (Part.Checked<int(Rows.size()) && Left())
         {
-            const auto& B=(*Rows)[Shade.Checked++];
-            int K=BankEnd;
-            while (K<Slots && Code(K)!=B.Code) ++K;
-            if (K==Slots || !Fit(S,Terrain,B,K)) return Result::Failed;
+            const auto& B=Rows[Part.Checked++];
+            int K=First;
+            while (K<End && Code(K)!=B.Code) ++K;
+            if (K==End || !Fit(S,Terrain,B,K)) return Result::Failed;
         }
-        if (Shade.Checked<int(Rows->size()) || !Left()) return Result::Pending;
-        return PublishSection(S,Original,Shade,BankEnd);
+        if (Part.Checked<int(Rows.size()) || !Left()) return Result::Pending;
+        return PublishSection(S,Original,Part,First);
     }
 
     template<class Stand,class Time>
@@ -595,6 +632,15 @@ struct FLayer
             return Result::Pending;
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Colonies)
+        {
+            const auto Step=++FernTicks<=96 ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
+            if (Step==Result::Pending) return Step;
+            FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
+            Colonies.Reset();
+            Drifts.Reset();
+            Growth.Reset();
+        }
         if (Drifts)
         {
             // Include planning, fitting, registration and tree/PSO waits in
@@ -602,6 +648,13 @@ struct FLayer
             const auto Step=++ShadeTicks<=48 ? GrowShade(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
+            if (Step==Result::Done && Wildwood::ReviewLayer(TEXT("WoodlandBrakes")))
+            {
+                Colonies=MakeUnique<W::Brakes>();
+                if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts)) return Result::Pending;
+                FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Result::Failed);
+                Colonies.Reset();
+            }
             Drifts.Reset();
             Growth.Reset();
         }

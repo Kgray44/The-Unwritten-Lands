@@ -103,6 +103,24 @@ def cliff_receipt(data):
 
 def shade_receipt(data,digest):
     """Check this optional layer independently of the earlier forest."""
+    if "-WoodlandBrakes" in data:
+        assert "-WoodlandShade" in data
+        planned,ids,counts={
+            "845b1ddb":(3285,"68073a2815ca17fe",(291,252,2143,599)),
+            "996ef6ce":(1896,"29bf351850a91e7f",(179,138,1043,534)),
+            "cdc194a5":(2781,"90922c19e8026011",(249,201,1810,521)),
+        }[digest]
+        header=f"WILDWOOD_BRAKES proposed={planned} added={sum(counts)} ids={ids} bytes="
+        assert data.count("WILDWOOD_BRAKES ")==1
+        assert data.index("WILDWOOD_DRIFTS proposed=")<data.index(header)<data.index("WILDWOOD_SHADE ")
+        stop=data.index("WILDWOOD_REGROWTH proposed=")
+        rows=re.findall(r"WILDWOOD_COLONY code=(\d+) form=(\w+) total=(\d+) class=(\d)\b",data[:stop])
+        names=("Underspray_CandleFir","Copse_Bluehill","Young_CopperCurl","Young_ForkedFan")
+        assert rows==[(str(code),name,str(count),stem) for code,name,count,stem in zip((441,521,503,504),names,counts,"1133")]
+        assert data.count("WILDWOOD_COLONY ")==4
+        print("Fern colonies",ids,sum(counts),counts)
+    else:
+        assert "WILDWOOD_BRAKES " not in data and "WILDWOOD_COLONY " not in data
     if "-WoodlandShade" not in data:
         assert "WILDWOOD_SHADE " not in data and "WILDWOOD_DRIFTS " not in data
         return
