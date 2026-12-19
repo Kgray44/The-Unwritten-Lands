@@ -258,6 +258,7 @@ def enqueue(summary, level, limitations):
             woodland_branches=True,
             woodland_midstory=True,
             woodland_prepared=True,
+            woodland_nursery=True,
             woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
@@ -631,6 +632,25 @@ def midstory_ready(data, place):
             0 <= data.find("WILDWOOD_BRAKES proposed=") < data.index(planned) < data.index(shown))
 
 
+# Frozen first-visit order. Preserve older jobs that predate the four mesh batches.
+NURSERY = {
+    "Wildwood": (1452, 482, 1132, 778, 1275, 3393, "d350b4ec057a5a73", 4038),
+    "Corrie": (1057, 688, 995, 875, 233, 2616, "9ca9e86102d7968b", 3064),
+    "Ridge": (1045, 503, 966, 705, 396, 2350, "865b2d476e87dfc1", 2925),
+}
+
+
+def nursery_ready(data, place):
+    patches, fir, birch, pine, beech, remote, ids, candidates = NURSERY[place]
+    plants = (f"WOODLAND_NURSERY patches={patches} fir={fir} birch={birch} pine={pine} "
+              f"beech={beech} remote={remote} ids={ids} candidates={candidates} worker_ms=")
+    done = "WOODLAND_NURSERY_READY complete=1 "
+    return (midstory_ready(data, place) and
+            data.count("WOODLAND_NURSERY ") == data.count(plants) == 1 and
+            data.count("WOODLAND_NURSERY_READY ") == data.count(done) == 1 and
+            data.index("WOODLAND_YOUNG_READY ") < data.index(plants) < data.index(done))
+
+
 def prepared_woodland(data):
     planned = "WOODLAND_PLAN ready=1 complete=1 "
     first = "WOODLAND_REVEAL first=0 "
@@ -640,7 +660,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False):
+               midstory=False, prepared=False, nursery=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -679,6 +699,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
     if bower and place in ("Wildwood","Corrie","Ridge") and not bower_ready(data):
         raise SmokeFailed(f"{place} mixed shrub meshes incomplete, pointer unchanged")
+    if nursery and place in NURSERY and not nursery_ready(data, place):
+        raise SmokeFailed(f"{place} incomplete young tree groups, pointer unchanged")
     if prepared and place in MIDSTORY and not prepared_woodland(data):
         raise SmokeFailed(f"{place} woodland plan incomplete, pointer unchanged")
     if midstory and place in MIDSTORY and not midstory_ready(data, place):
@@ -1213,7 +1235,8 @@ def smoke(job):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False),
                        job.get("woodland_bower", False), job.get("woodland_branches", False),
-                       job.get("woodland_midstory", False), job.get("woodland_prepared", False))
+                       job.get("woodland_midstory", False), job.get("woodland_prepared", False),
+                       job.get("woodland_nursery", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
