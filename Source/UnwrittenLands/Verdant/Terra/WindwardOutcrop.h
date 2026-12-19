@@ -9,7 +9,7 @@ namespace Terra
 {
 // Core calls once after Ready on the game thread. Supply the existing
 // Landscape M_LittoralBeds (or its wet MID), never load an asset here.
-// Retain the returned component in Island.Generated for normal removal.
+// Living Landscape owns the returned component and destroys it in Clear.
 inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterface* Stone,bool bCleared,
                                                 const TArray<FVector>& Exclusions={})
 {
@@ -26,6 +26,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
     }
     const auto& R=Island.Recipe;
     const auto Transform=Island.GetActorTransform();
+    Outcrop::Support Ground;
     const auto Skin=Outcrop::Build({uint32(R.Seed),R.Radius,R.Relief},R.Version,Island.Digest,bCleared,
         [&](double X,double Y,double& Z)
         {
@@ -34,7 +35,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
             if (Q.Body!=Confluence::EBody::Dry || Q.World!=Island.WorldId) return false;
             Z=.01*Transform.InverseTransformPosition(FVector(Point.X,Point.Y,Q.BedM*100.)).Z;
             return true;
-        },std::span<const Outcrop::Disk>(Local.data(),size_t(Exclusions.Num())));
+        },std::span<const Outcrop::Disk>(Local.data(),size_t(Exclusions.Num())),&Ground);
     if (Skin.Faces.empty()) return nullptr;
     const double Geometry=FPlatformTime::Seconds();
     TArray<FVector> P,N;
@@ -57,8 +58,13 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
         constexpr int32 W=Outcrop::W;
         const FVector DX=P[I+(I%W<W-1)]-P[I-(I%W>0)];
         const FVector DY=P[I+W*(I+W<Count)]-P[I-W*(I>=W)];
-        N.Add((DX^DY).GetSafeNormal());
-        Tangents.Emplace(DX.GetSafeNormal(),false);
+        const auto& V=Skin.Points[I];
+        const auto Base=Ground.At(V.X,V.Y);
+        const FVector Normal(Base.Normal.X,Base.Normal.Y,Base.Normal.Z);
+        const FVector Tangent(Base.Tangent.X,Base.Tangent.Y,Base.Tangent.Z);
+        const double Weight=V.Coverage;
+        N.Add((Normal+((DX^DY).GetSafeNormal()-Normal)*Weight).GetSafeNormal());
+        Tangents.Emplace((Tangent+(DX.GetSafeNormal()-Tangent)*Weight).GetSafeNormal(),false);
     }
     const double Prepared=FPlatformTime::Seconds();
     auto* Mesh=NewObject<UProceduralMeshComponent>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
