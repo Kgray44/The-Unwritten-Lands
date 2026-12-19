@@ -12,8 +12,9 @@ PAGE = "                float vmBlend = vmGround*vlHay;\n"
 END = "}\nfloat reservoir = saturate(GroundWetness);"
 
 # Ground space is in metres. A 960 texel patch spans .84 m. At the last
-# nonzero sample, the longer UV derivative is < .016/.60 = 26.67 mm,
-# inside the 32 texel (28 mm) wrap apron. Retain the mip residency guard.
+# nonzero sample even the Jacobian's longest axis is < .016/.60 = 26.67
+# mm. Bound it by the Frobenius norm, including almost parallel screen
+# gradients. Keep the 32 texel (28 mm) apron and mip residency guard.
 FOOTPRINT = """
 float ffRoom = step(.5,ForestFloorMix)*vcDryLand
              *(1.-smoothstep(.65,1.,stone))*(1.-smoothstep(.16,.67,veTalus))
@@ -21,7 +22,7 @@ float ffRoom = step(.5,ForestFloorMix)*vcDryLand
              *(1.-smoothstep(0.,.05,max(vcMask,sandMask)))
              *(1.-smoothstep(.12,.57,vlSite.w));
 float ffArea = abs(vlX.x*vlY.y-vlX.y*vlY.x);
-float ffWidth = max(.60*vlWidth,sqrt(ffArea));
+float ffWidth = sqrt(max(.36*(dot(vlX,vlX)+dot(vlY,vlY)),ffArea));
 vlNear = lerp(vlNear,1.-smoothstep(.005,.016,ffWidth),ffRoom);
 """
 # Keep measured leaf, needle and peat pages. Suppress only the potential

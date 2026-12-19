@@ -24,11 +24,23 @@ def footprints():
     minor = horizontal/640.
     major = horizontal**2/(640.*1.65)
     longer = np.maximum(minor,major)
-    effective = np.maximum(.60*longer,np.sqrt(minor*major))
+    effective = np.sqrt(np.maximum(.36*(minor**2+major**2),minor*major))
     before,after = (1.-u(.005,.016,d) for d in (longer,effective))
     assert np.all(after>=before)
     assert np.max(longer[after>0.])<32*.84/960.
     assert np.max(abs(np.diff(after)))<.025
+    # Include a diagonal skim where both screen gradients run down the
+    # same world direction. The old per-derivative bound missed this case.
+    a,b,angle = np.meshgrid(np.linspace(0.,.04,45),np.linspace(0.,.04,45),np.linspace(0.,np.pi,21))
+    area = a*b*abs(np.sin(angle))
+    trace = a*a+b*b
+    longest = np.sqrt(.5*(trace+np.sqrt(np.maximum(0.,trace*trace-4.*area*area))))
+    first = np.maximum(.60*np.maximum(a,b),np.sqrt(area))
+    safe = np.sqrt(np.maximum(.36*trace,area))
+    assert np.any((first<.016)&(longest>=.028))
+    assert np.all(longest[safe<.016]<.028)
+    assert np.all(safe<=np.maximum(a,b)+1.e-12)
+    print("diagonal probes, peak footprint m",longest.size,longest[safe<.016].max())
     print("near > .5 m, newly active near samples",horizontal[before>.5][-1],
           horizontal[after>.5][-1],sum((before==0.)&(after>0.)))
 
@@ -119,7 +131,7 @@ def study(archive):
     path = Bake.DEST.parents[3]/"Content/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch.uasset"
     source, = [x.decode("ascii") for x in path.read_bytes().split(b"\0") if b"float vkMat" in x]
     trial = ForestFloor.derive(source)
-    assert sha256(trial.encode()).hexdigest()=="f0ac721799e463f4859ba530ab5524f82def9b91823498a1c3a23006d6894646"
+    assert sha256(trial.encode()).hexdigest()=="d90fb6f7b4f1556d1fc4a376045d54c2898b9ba87fce6174e98bc170e626f97f"
     footprints()
     maps = atlas("Pigment"),atlas("Field")
     for case,digest in zip(CONTROLS,MIXED):
