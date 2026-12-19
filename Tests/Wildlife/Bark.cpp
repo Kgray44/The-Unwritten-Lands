@@ -2,8 +2,61 @@
 #include <cassert>
 #include <cstdio>
 
+
+// Rounded grips and server times from the two Wildwood ClimbB approaches.
+// Existing evidence supplies the inputs. The changed route runs offline.
+static void UpperGrip()
+{
+    using namespace Wilds::Bark;
+    constexpr uint32_t key=3364502891u;
+    const Hold low{-2.561,66.579},high{2.127,122.052};
+    const double alarmEnd=42.542;
+    const auto old=Choose(key,7,high,low,false,false,0.,true);
+    std::printf("Control grip %.3f %.3f\n",old.To.Angle,old.To.Height);
+    assert(old.Distance>0. && old.To.Height<80.);
+    const auto end=WatchUntil(key,alarmEnd);
+    assert(end>=alarmEnd+5. && end<=alarmEnd+6.6);
+    assert(end>45.042 && !Cautious(key,alarmEnd,45.042,false));
+    assert(Listen(key,alarmEnd,alarmEnd,.306)==.306 && Listen(key,alarmEnd,45.042,.1)==1.);
+    assert(Listen(key,alarmEnd,end,0.)==0. && Listen(key,-60.,.5,0.)==0.);
+    const double at=Listen(key,alarmEnd,48.542,0.);
+    const Wilds::Alarm renewed{48.542,at,1.};
+    assert(renewed.At(48.542,Wilds::Squirrel)==at && !Cautious(key,alarmEnd,48.542,true));
+    assert(Cautious(key,alarmEnd,end+.05,false));
+    const auto bite=Choose(key,7,high,low,false,false,0.,true,true);
+    assert(bite.Distance<=28. && bite.To.Height>=high.Height-12. && ClearPath(high,bite.To));
+    assert(bite.Distance>=11. && !Cautious(key,alarmEnd,end+1.1,false));
+    int total=0,steps=0,reacted=0;
+    for (uint32_t i=0;i<512;++i)
+    {
+        const Hold grip{Circle*i/512.,98.+30.*Wilds::Unit(i)};
+        if (!Clear(grip)) continue;
+        ++total;
+        const auto wait=WatchUntil(i,11.);
+        assert(wait>=16. && wait<=17.6);
+        assert(Cautious(i,11.,wait+.1,false) && !Cautious(i,11.,wait+.1,true));
+        assert(!Cautious(i,11.,19.,false));
+        const double away=grip.Angle+Circle*.5;
+        const auto next=Choose(i,18,grip,low,false,false,away,true,true);
+        if (next.Distance)
+        {
+            ++steps;
+            assert(next.To.Height>=grip.Height-12. && next.Distance<=28. && ClearPath(grip,next.To));
+        }
+        const auto fast=Choose(i,18,grip,low,true,false,away,true,true);
+        const auto ordinary=Choose(i,18,grip,low,true,false,away,true);
+        assert(fast.Distance==ordinary.Distance && fast.To.Angle==ordinary.To.Angle && fast.To.Height==ordinary.To.Height);
+        reacted+=fast.Distance>0.;
+    }
+    std::printf("Upper grips %d, tentative moves %d, repeated evasions %d, release %.3f, first grip %.3f\n",
+                total,steps,reacted,end,bite.To.Height);
+    std::fflush(stdout);
+    assert(total>=100 && steps>total*.80 && reacted>total*.80);
+}
+
 int main()
 {
+    UpperGrip();
     using namespace Wilds::Bark;
     int holds=0,routes=0,evade=0,unmoved=0;
     double least=1.e9;

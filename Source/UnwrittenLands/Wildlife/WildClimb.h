@@ -53,7 +53,8 @@ inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,dou
     const auto Attempt=++Site.ClimbAttempt;
     Site.NextForage=Now+(Threat?1.25:Shelter?17.:1.8)+PathUnit(Site.Key,Attempt,33u)*(Threat?1.:5.);
     if (!Threat && Shelter && Here.Height>108.) return false;
-    const auto Next=Bark::Choose(Site.Key,Attempt,Here,Grip(Leg.From),Threat,Shelter,Escape,Dense);
+    const bool Careful=Site.bHold && Bark::Cautious(Site.Key,Site.AlarmEpoch,Now,Threat);
+    const auto Next=Bark::Choose(Site.Key,Attempt,Here,Grip(Leg.From),Threat,Shelter,Escape,Dense,Careful);
     if (Next.Distance<.01 && (!NewThreat || Now>=Leg.Start+Leg.Duration)) return false;
     // No clear escape while foraging. Interrupt at the current grip
     // and try another route instead of finishing a move toward danger.
@@ -67,6 +68,7 @@ inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,dou
     Leg.Heading=float(Next.Distance<.01 ? Course.Facing : Metric.Heading);
     Leg.Duration=float((Threat?.25:.42)+Metric.Travel/(Threat?230.:107.));
     Site.NextForage+=Leg.Duration;
+    if (!Threat) Site.bHold=false;
     ++Site.Serial;
     return true;
 }

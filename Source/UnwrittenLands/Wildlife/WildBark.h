@@ -79,9 +79,34 @@ inline double Length(Hold a,Hold b)
 {
     return std::hypot(b.Height-a.Height,17.*std::remainder(b.Angle-a.Angle,Circle));
 }
+
+// A trunk can hide a running player halfway through a scramble. Finish
+// that climb, listen at the upper grip, then test a nearby foothold.
+// Use the last sensed alarm, never the location of a hidden player.
+inline double WatchUntil(uint32_t key,double lost)
+{
+    // The alarm epoch already travels with the host's movement. A
+    // second approach gets a fresh interval even on the same trunk.
+    return lost+5.+1.6*PathUnit(key,int64_t(lost),557u);
+}
+
+inline double Listen(uint32_t key,double lost,double now,double alarm)
+{
+    if (lost<0.) return alarm;
+    const double end=WatchUntil(key,lost);
+    return std::max(alarm,Ramp(0.,.42,now-lost)*(1.-Ramp(end-.8,end,now)));
+}
+
+inline bool Cautious(uint32_t key,double lost,double now,bool threat)
+{
+    if (threat || lost<0.) return false;
+    const double end=WatchUntil(key,lost);
+    return now>=end && now<=end+1.;
+}
+
 struct Move {Hold To; double Distance;};
 inline Move Choose(uint32_t key,uint32_t attempt,Hold here,Hold last,bool threat,
-                   bool shelter,double away,bool dense=false)
+                   bool shelter,double away,bool dense=false,bool cautious=false)
 {
     Move result{here,0.};
     double best=-1.e6;
@@ -89,8 +114,14 @@ inline Move Choose(uint32_t key,uint32_t attempt,Hold here,Hold last,bool threat
     for (uint32_t i=0;i<24;++i)
     {
         const double u=PathUnit(seed,i,267u);
-        const double a=(threat?away:here.Angle)+std::remainder(i*2.39996323+u-.5,Circle);
-        const Hold next{std::remainder(a,Circle),56.+72.*PathUnit(seed,i,127u)};
+        const double v=PathUnit(seed,i,127u);
+        // Search the adjacent bark after a scare. Try both sides in
+        // the existing budget, even in a narrow gap between two stubs.
+        const bool checkGrip=cautious && !threat;
+        const double turn=checkGrip ? (i%2 ? -1. : 1.)*(.18+1.26*u) :
+            std::remainder(i*2.39996323+u-.5,Circle);
+        const double z=checkGrip ? here.Height-12.+24.*v : 56.+72.*v;
+        const Hold next{std::remainder((threat?away:here.Angle)+turn,Circle),z};
         const double distance=Length(here,next);
         if (distance<11. || Length(last,next)<8. || !ClearPath(here,next)) continue;
         const double cover=std::cos(next.Angle-away)-std::cos(here.Angle-away);
@@ -99,6 +130,7 @@ inline Move Choose(uint32_t key,uint32_t attempt,Hold here,Hold last,bool threat
         // the trunk. It can stay hidden when already safely out of reach.
         if (threat && (rise< -4. || (rise<8. && cover<.25) || cover<-.35)) continue;
         if (shelter && !threat && rise<5.) continue;
+        if (cautious && !threat && (rise< -12. || distance>28.)) continue;
         const double merit=threat?27.*cover+.95*rise+8.*u:
             shelter?rise+10.*u:38.*u-.48*std::abs(distance-27.);
         if (merit>best) {best=merit;result={next,distance};}

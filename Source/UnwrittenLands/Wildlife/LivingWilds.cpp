@@ -1,6 +1,7 @@
 #include "LivingWilds.h"
 #include "WildEcology.h"
 #include "WildSenses.h"
+#include "WildClimb.h"
 #include "WildRabbit.h"
 #include "WildPerch.h"
 #include "../ExpeditionMode.h"
@@ -102,7 +103,9 @@ void ALivingWilds::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 double FWildSite::Alarm(double Time) const
 {
-    return Wilds::Alarm{AlarmEpoch,Initial,bAlarm?1.:0.}.At(Time,Wilds::Species(Kind));
+    const auto Level=Wilds::Alarm{AlarmEpoch,Initial,bAlarm?1.:0.}.At(Time,Wilds::Species(Kind));
+    return Kind==Wilds::Squirrel && bHold && !bAlarm ?
+        Wilds::Bark::Listen(Key,AlarmEpoch,Time,Level) : Level;
 }
 
 #if WITH_EDITOR
@@ -264,6 +267,17 @@ void ALivingWilds::Sense(double Now)
             Wilds::PlayerCue(*GetWorld(),*Island,Site,Now,Players,Work,Away);
         if (Moved) ForceNetUpdate();
         const bool Near=Response!=Wilds::Cue::None;
+        // Losing sight behind the trunk is different from being safe
+        // to feed. Keep the sampled scramble, including a fresh threat
+        // that interrupts this rest through GuideClimber's NewThreat.
+        if (Site.Kind==Wilds::Squirrel && Site.bAlarm && !Near &&
+            bUnderstory && SurveyForestVersion==2 && Site.Climb.Num()==1)
+        {
+            const auto& GripLeg=Site.Climb[0];
+            Site.bHold=GripLeg.bSharedTrunk && GripLeg.To.Y>=98. && Wilds::Bark::Clear(Wilds::Grip(GripLeg.To));
+            if (Site.bHold)
+                Site.NextForage=FMath::Max(Site.NextForage,Wilds::Bark::WatchUntil(Site.Key,Now));
+        }
         if (Site.Kind==Wilds::Squirrel && Site.Climb.Num() &&
             (Near || Now>=Site.NextForage))
         {
@@ -289,6 +303,7 @@ void ALivingWilds::Sense(double Now)
         if (Near==Site.bAlarm) continue;
         Site.Turn=float(Wilds::ReturnTurn(Now,Site.AlarmEpoch,Site.Turn,Site.bAlarm));
         Site.Initial=float(Site.Alarm(Now));
+        if (Near && Site.Kind==Wilds::Squirrel) Site.bHold=false;
         Site.AlarmEpoch=Now;
         Site.bAlarm=Near;
         ++Site.Serial;
