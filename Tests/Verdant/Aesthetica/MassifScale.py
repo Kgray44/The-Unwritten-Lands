@@ -290,6 +290,28 @@ def motion(grid,eye,p,n,jac,maps,swale):
     return np.column_stack((pigment,delta))
 
 
+def toe(grid,z,maps,swale):
+    # Dry mineral-to-grass edge just above the right boulder and beside it.
+    # Terrain only. A ledge or grass can occlude the actual receiver.
+    for box in ((990,304,1138,378),(1120,316,1248,400)):
+        eye = np.array([43.61604,0.,.01*float(z)+.64])
+        p,n,jac,_ = shoot(grid,eye,box,1)
+        masks = mask(grid,p,n,jac,swale)
+        old,new,a,b,ao,turn,extra,*_ = response(p,n,jac,maps,masks)
+        width = box[2]-box[0]
+        shape = (-1,width)
+        ratio = (new/old).reshape(shape)
+        rows = np.median(ratio,axis=1)
+        gain_y = gain(*masks,np.linalg.svd(jac,compute_uv=False)[:,1])*masks[0]
+        assert rows.min()>.93 and abs(np.diff(rows)).max()<.04
+        active = extra>0
+        assert np.array_equal(old[~active],new[~active])
+        assert np.array_equal(a[~active],b[~active])
+        print("toe",box[0],"mean effective weight, row median min/max, worst median step, ratio p05",
+              np.round([np.mean(gain_y),rows.min(),rows.max(),abs(np.diff(rows)).max(),
+                        np.percentile(ratio,5)],4))
+
+
 def review(grid,z,maps,swale):
     results,walk = [],[]
     neighbours = np.zeros((2,3))
@@ -343,7 +365,9 @@ def main(root):
             pyramid(Bake.DEST/"Fracture/T_Fracture_Field.tga",2048),material())
     for digest,z,file,key in WORLD:
         print(digest)
-        review(load(file,key,(257,257,12),"<f4").astype(float),z,maps,swale)
+        grid = load(file,key,(257,257,12),"<f4").astype(float)
+        review(grid,z,maps,swale)
+        toe(grid,z,maps,swale)
 
 
 if __name__=="__main__":

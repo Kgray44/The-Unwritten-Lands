@@ -1,0 +1,87 @@
+"""Local standing walk controls using unmodified game captures. No UE launch."""
+import argparse
+import json
+from pathlib import Path
+import re
+
+from PIL import Image
+
+from Evidence import PAGE
+
+FRAMES = (820,857,886,907,928,949,970,991,1012,1033,1054,1075)
+
+
+def route(root,name):
+    windows = name.endswith("125")
+    run = name if windows else "118-WildwoodWalk"+name
+    folder = root/"Tests"/("BookRoute-"+run)/"Saved/Screenshots"/("Windows" if windows else "WindowsEditor")
+    log = "125-"+name[:-3]+"Smoke" if windows else run
+    text = (root/"Evidence"/(log+".log")).read_text(errors="replace")
+    start = text.index('"CsvExecCommand : Shot" [Frame 820]')
+    header = text[:start]
+    if "WILDWOOD_LITTER bound=1" not in header or "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Mulch" not in header:
+        raise ValueError("Unexpected soil binding "+run)
+    if not windows:
+        profile = "Noon" if name.endswith("Noon") else "Cloud"
+        if "Cmd: Genesis.BookRoute "+profile not in header:
+            raise ValueError("No matching light selection "+run)
+    signature = []
+    for pattern in (r"VALLEY_READY recipe=8 available=1 producer=\w+ digest=\w+",
+                    r"VALLEY_MESH points=\d+ faces=\d+ fields=1 sampled=\d+ stream=\d+ rate=[\d.]+",
+                    r"WILDWOOD_FOREST digest=\w+ trees=\d+ bodies=\d+ outside=\d+ groups=\d+ ids=\w+",
+                    r"WILDWOOD_LITTER building=1 digest=\w+ snapshot=\w+",
+                    r"WILDWOOD_SCARPS accepted=\d+ visible=\d+ omitted=\d+ groups=\d+"):
+        key, = re.findall(pattern,header)
+        signature.append(key)
+    path,poses = [],[]
+    for i,frame in enumerate(FRAMES,3):
+        event = f'"CsvExecCommand : Shot" [Frame {frame}]'
+        anchor = text.index(event)+len(event)
+        fn = f"ScreenShot{i:05d}"
+        record = text[anchor:anchor+2000]
+        pose = re.search(r"FindFloor: .*? at location X=([\d.-]+) Y=([\d.-]+) Z=([\d.-]+)",record)
+        if not pose or (not windows and f'Tracing Screenshot "{fn}"' not in text[anchor:].split('"CsvExecCommand : Shot"',1)[0]):
+            raise ValueError("Missing floor or shot "+fn)
+        poses.append(pose.groups())
+        image = folder/(fn+".png")
+        with Image.open(image) as im:
+            if im.format!="PNG" or im.size!=(1280,720):
+                raise ValueError(fn)
+            im.verify()
+        path.append(image.resolve().as_uri())
+    return signature,poses,path
+
+
+def walks(root):
+    runs = (("BentNoon","BentCloud"),("LightNoon","LightCloud"),("Wildwood125","Ridge125"))
+    for left,right in runs:
+        a,p,one = route(root,left)
+        b,q,two = route(root,right)
+        ridge = right=="Ridge125"
+        if [v[:2] for v in p]!=[v[:2] for v in q] or (not ridge and (p!=q or a!=b)):
+            raise ValueError("Mismatched controls")
+        if "845b1ddb" not in a[0] or ("cdc194a5" if ridge else "845b1ddb") not in b[0]:
+            raise ValueError("Unexpected terrain")
+        note = ("Windows 125. Same route in plan. Terrain, elevation and vegetation change between islands."
+                if ridge else "Editor. Matched pawn positions, terrain, trees and canopy. Compare the right wall under clear and overcast skies.")
+        frames = [[x,y,f"{frame} · {float(pos[0])*.01:.1f} m"] for x,y,frame,pos in zip(one,two,FRAMES,p)]
+        yield dict(label="Windows 125 · Wildwood / Ridge" if ridge else "Drumlins · "+left+" / "+right,
+                   frames=frames,walk=True,note=note+" Both sides use Mulch. Massif awaits an engine comparison.",
+                   tags=[left,right] if ridge else ["Noon","Overcast"],
+                   source=f"{left} / {right} · 12 sampled positions · playback at 3 stills per second")
+
+
+if __name__=="__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root",type=Path,help="Parent of Evidence and Tests")
+    data = list(walks(parser.parse_args().root))
+    page = PAGE.replace("STATIONS",json.dumps(data,ensure_ascii=True).replace("<","\\u003c"))
+    page = page.replace("Before","Left").replace("After","Right").replace("Earlier capture","Left capture")
+    page = page.replace("Later capture","Right capture").replace("Unreal Editor ·","Unreal ·")
+    page = page.replace("Matched gameplay","Cliff lighting controls").replace("station.walk?6:0","station.frames.length-1")
+    out = Path(__file__).resolve().parent/"Generated/Review/CliffWalk.html"
+    out.parent.mkdir(parents=True,exist_ok=True)
+    if not out.exists() or out.read_text(encoding="utf-8")!=page:
+        with out.open("x",encoding="utf-8",newline="\n") as stream:
+            stream.write(page)
+    print(out,sum(len(item["frames"]) for item in data),"pairs")
