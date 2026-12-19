@@ -84,7 +84,13 @@ int main()
         const auto& p=all[i];
         assert(EdgeSpace(p.X,p.Y,p.Space) && !s.OnStone(p.X,p.Y,p.Space));
         const auto dry=[&](double x,double y){
-            return s.Ground(x,y)>2. && !Submerged(s,x,y,0.) && !Submerged(s,x,y,1.);
+            const auto z=s.Ground(x,y);
+            // At these fixed interior probes, evaluate derivatives on
+            // the actual bed face without spanning a diagonal.
+            constexpr double d=1.e-6;
+            const double grade=std::hypot(s.Ground(x+d,y)-z,s.Ground(x,y+d)-z)/d;
+            assert(std::abs(grade-std::hypot(z-s.Ground(x-d,y),z-s.Ground(x,y-d))/d)<1.e-6);
+            return EdgeSoil(Coast::FootSurfaceAt(s.Field,7,x,y,z,grade),z) && !Submerged(s,x,y,0.) && !Submerged(s,x,y,1.);
         };
         assert(dry(p.X,p.Y) && Rim(p,dry));
         ++belts.at(int((p.X-72.)/3.));
@@ -101,7 +107,8 @@ int main()
             assert(q.Id!=p.Id);
             gap=std::min(gap,std::hypot(q.X-p.X,q.Y-p.Y)-p.Space-q.Space);
         }
-        std::printf("edge,%016llx,%s,%.4f,%.4f,%.4f\n",p.Id,Library[int(p.Kind)].Name,p.X,p.Y,p.Z);
+        std::printf("root,edge,%016llx,%s,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n",
+            p.Id,Library[int(p.Kind)].Name,p.X,p.Y,p.Z,p.East,p.North,p.YawDegrees,p.Scale,p.Height,p.Space);
     }
     std::printf("belts=%d,%d,%d,%d path=%.4f stock=%.5f gap=%.5f\n",belts[0],belts[1],belts[2],belts[3],path,retained,gap);
     assert(retained>=0. && gap>=0. && path>=3. && all.size()>296);
@@ -124,4 +131,6 @@ int main()
     assert(Run(s,halo,1)==prior && Run(s,halo,2)==prior && Run(s,halo,3).empty());
     reversed.erase(reversed.begin()+296);
     assert(Run(s,halo,0,all.at(296).Id)==reversed);
+    s.Plants[23].Add({{9000.,0.,0.},{0.,0.,0.}});
+    assert(Run(s,halo,1)==prior);
 }

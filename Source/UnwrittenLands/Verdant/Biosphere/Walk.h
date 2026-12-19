@@ -27,6 +27,8 @@ class WalkRoots
     static constexpr int Columns=26,Rows=12;
     bool Banks,Edge=false;
     DuneHalo Halo;
+    int Extra=0;
+    bool Complete=true;
     static constexpr int Limit=4096;
     struct Node { RetainedRoot Root; int Next; };
     std::array<int,Columns*Rows> Heads{};
@@ -37,6 +39,7 @@ public:
     explicit WalkRoots(bool banks=false):Banks(banks) {}
     void EnableEdge() {Edge=true;}
     const DuneHalo& EdgeMask() const {return Halo;}
+    bool CompleteHalo() const {return Complete;}
     bool HasBanks() const {return Banks;}
     bool Ready() const {return Group==31 && !Broken;}
     int Count() const {return int(Data.size());}
@@ -56,8 +59,13 @@ public:
             const auto v=t.GetLocation()*.01;
             if (v.X>(Edge ? 94. : 82.) || v.Y>22. || v.X<(Banks ? -34. : -10.) || v.Y<(Banks ? -34. : -22.)) continue;
             const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
-            if (t.ContainsNaN() || !(radius>0. && radius<=3.5) || Count()>=Limit)
-            {Broken=true;return false;}
+            const bool invalid=t.ContainsNaN() || !(radius>0. && radius<=3.5);
+            if (v.X>82.)
+            {
+                if (invalid || Extra>=1024) {Complete=false;continue;}
+                ++Extra;
+            }
+            else if (invalid || Count()-Extra>=Limit) {Broken=true;return false;}
             if (Edge) Halo.Include(v.X,v.Y,radius);
             const int i=int((v.X+34.)/5.),j=int((v.Y+34.)/5.);
             auto& head=Heads[j*Columns+i];
@@ -436,7 +444,7 @@ public:
                 if (Required && !InEdge())
                 {
                     EdgeStart=Count();
-                    if (Roots.EdgeMask()!=*Required) return WithholdDrifts(DriftStop::Coverage);
+                    if (!Roots.CompleteHalo() || Roots.EdgeMask()!=*Required) return WithholdDrifts(DriftStop::Coverage);
                     Cell=0;
                     Thinning={};
                     Proposals.clear();

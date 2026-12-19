@@ -123,7 +123,11 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
         };
         if (w.Plan.InEdge())
         {
-            if (Rim(p,[&](double x,double y){return contact(x,y,false);})) return true;
+            if (contact(p.X,p.Y,false))
+            {
+                --w.EdgeRims; // Report the rim separately from the centre.
+                if (Rim(p,[&](double x,double y){return contact(x,y,false);})) return true;
+            }
         }
         else if (w.Banks && CheckBankContacts(scene,p,contact)) return true;
         w.Stats.State=Outcome::Contact;
