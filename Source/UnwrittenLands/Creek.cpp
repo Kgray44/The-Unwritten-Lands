@@ -150,7 +150,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #else
     constexpr bool RavinesTrial=false;
 #endif
-    if (RavinesTrial || (FromGrid && ValleyWorld->Producer==Terra::Valley::Uplands::Producer))
+    if (RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+        ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
         // the unobstructed rivers in the same signed cross-section checks.

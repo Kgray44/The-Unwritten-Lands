@@ -1,5 +1,5 @@
 #pragma once
-#include "Uplands.h"
+#include "Drumlins.h"
 #include "CoveArrival.h"
 
 namespace Terra::Valley::Uplands
@@ -23,11 +23,13 @@ inline constexpr Study Studies[]={
         {-78.553909,-48.830574,.827235,-.561856,1.839193,1.499931,13.097020},
         {-57.412946,-51.232102,-.779589,-.626292,.956958,.718400,10.975099}
     }}},
-    {{222,0x88e632a1u,57,155,725,70928,.476467356},0,{}},
-    {{204,0xc28d665du,55,162,745,134944,.850000000},2,{{
-        {-70.123627961,-47.186514549,-.988283190,-.152631374,.668811578,.446000613,14.285832873},
-        {14.755077732,-46.259313215,-.818720525,-.574192217,.335593679,.251363657,8.257284777}
-    }}}
+    {{222,0x88e632a1u,57,155,725,70928,.476467356},0,{}}
+};
+inline constexpr Study Woodland={
+    {204,0x845b1ddbu,52,144,675,38864,.505548214},2,{{
+        {-70.123627961,-47.186514549,-.988283190,-.152631374,.668811578,.446000613,18.995652745},
+        {14.755077732,-46.259313215,-.818720525,-.574192217,.335593679,.251363657,10.371284799}
+    }}
 };
 
 inline constexpr const Study* Find(const Coast::Field& f,int version)
@@ -39,6 +41,9 @@ inline constexpr const Study* Find(const Coast::Field& f,int version)
 
 inline constexpr bool Matches(const Coast::Field& f,int version,Coast::U32 producer,Coast::U32 digest)
 {
+    if (producer==Drumlins::Producer)
+        return version==Recipe && f.Radius==Half && f.Relief==84. &&
+            f.Seed==Woodland.Terrain.Seed && digest==Woodland.Terrain.Digest;
     const auto* s=Find(f,version);
     return s && producer==Producer && s->Terrain.Digest==digest;
 }
@@ -56,7 +61,7 @@ struct Survey
 inline std::optional<Survey> Inspect(const Coast::Field& f,int version,const World& w,
                                     const Coast::Rill& r,const Coast::Discharge& q)
 {
-    const auto* s=Find(f,version);
+    const auto* s=w.Producer==Drumlins::Producer ? &Woodland : Find(f,version);
     if (!s || !Matches(f,version,w.Producer,w.Digest) || !w.Valid() ||
         w.Field.Seed!=f.Seed || w.Field.Radius!=f.Radius || w.Field.Relief!=f.Relief) return {};
     Survey out;

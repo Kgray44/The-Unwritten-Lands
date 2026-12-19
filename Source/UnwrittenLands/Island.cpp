@@ -99,6 +99,8 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
     if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("WaymarkTest")) &&
         FApp::IsUnattended()) return Terra::Valley::Generate(Field);
 #endif
+    if (Field.Seed==Verdant::CoveSelection::Wildwood.Seed)
+        return Terra::Valley::Drumlins::Generate(Field);
     if (Terra::Valley::Uplands::Find(Field,Terra::Valley::Recipe))
         return Terra::Valley::Uplands::Generate(Field);
     return Terra::Valley::GenerateCove(Field);
@@ -329,7 +331,7 @@ bool AIsland::IsWildwood() const
 {
     return Recipe.Version==Terra::Valley::Recipe && uint32(Recipe.Seed)==Verdant::CoveSelection::Wildwood.Seed &&
         Digest==Verdant::CoveSelection::Wildwood.Digest && ValleyWorld &&
-        ValleyWorld->Producer==Terra::Valley::Uplands::Producer;
+        ValleyWorld->Producer==Terra::Valley::Drumlins::Producer;
 }
 
 bool AIsland::IsVerdantJourney() const

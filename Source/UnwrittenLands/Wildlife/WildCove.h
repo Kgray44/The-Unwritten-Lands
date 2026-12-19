@@ -26,7 +26,7 @@ inline bool Reference(const Valley::World* world,int revision)
     // Core owns world selection. ReadyValley has already checked the live
     // recipe, owner and field. Use Terra's exact seed/producer/digest pairs.
     if (!world || !world->Valid() || revision!=1) return false;
-    if (world->Producer==Valley::Uplands::Producer)
+    if (world->Producer==Valley::Uplands::Producer || world->Producer==Valley::Drumlins::Producer)
         return Valley::Uplands::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
     return Valley::Arrival::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
 }

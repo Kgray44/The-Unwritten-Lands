@@ -9,6 +9,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--trees', type=Path)
 # Wildwood.cpp --atlas > Local/Regional115/Wildwood.txt
 parser.add_argument('--wildwood',type=Path)
+parser.add_argument('--prior',type=Path,help='Wildwood c28d665d baseline atlas export')
 args=parser.parse_args()
 names=['Windward','Verdant Cove','Birch Strand','Amber Bluff','Glacier Shelf','Tidal Sound','River Gorge']
 digests=['84a44bd3','13780f7c','d18624af','0aeba0a3','1d843395','bf9257ba','88e632a1']
@@ -36,13 +37,26 @@ if args.wildwood:
     rows=args.wildwood.read_text().splitlines()
     assert rows[0].startswith('before obstacles trees=') and rows[0].endswith('models=13')
     z=list(map(int,rows[14].split()))
-    series.append(['Wildwood','c28d665d',base64.b64encode(struct.pack('<66049h',*z)).decode()])
+    series.append(['Wildwood','845b1ddb',base64.b64encode(struct.pack('<66049h',*z)).decode()])
     points={}
     for line in rows[15:]:
         k,x,y,form=line.split()
         assert k not in points and int(k)>>32==204
         points[k]=[float(x),float(y),int(form)//100]
     trees[7]=list(points.values())
+if args.prior:
+    assert args.wildwood
+    old=list(map(int,args.prior.read_text().splitlines()[14].split()))
+    def digest(values):
+        v=204^8
+        for h in [0,*values]:
+            v=(v^h)&0xffffffff
+            v=((v^(v>>16))*0x7feb352d)&0xffffffff
+            v=((v^(v>>15))*0x846ca68b)&0xffffffff
+            v^=v>>16
+        return f'{v:08x}'
+    assert len(old)==66049 and digest(old)=='c28d665d' and digest(z)=='845b1ddb'
+    series.append(['Wildwood · first draft','c28d665d',base64.b64encode(struct.pack('<66049h',*old)).decode()])
 page="""<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <title>Verdant · Terrain atlas</title><style>
 *{box-sizing:border-box}body{margin:0 auto;background:#101d21;color:#eff3e9;font:16px/1.48 system-ui;max-width:1220px;padding:3vw}
@@ -78,7 +92,7 @@ function pair(a,b){data[0].s.value=a;data[1].s.value=b;draw()}
 function draw(){
  for(const obj of data){
   let {c,s,tile}=obj,n=+s.value,h=fields[n],ctx=tile.getContext('2d'),im=ctx.createImageData(257,257),peak=-Infinity,count=0;
-  get(c,'small').textContent=(n<4?'Windows 114':n===7?'Wildwood · placement replay':'Editor 116')+'   /   '+items[n][1];
+  get(c,'small').textContent=(n<4?'Windows 114':n===8?'Original terrain study':n===7?'Wildwood · placement replay':'Editor 116')+'   /   '+items[n][1];
   for(let j=0;j<257;j++)for(let i=0;i<257;i++){
    let a=i+257*j,z=h[a]*.01,r=h[a+(i<256?1:0)]*.01,d=h[a+(j<256?257:0)]*.01;
    peak=Math.max(peak,z);count+=z>0;
@@ -112,8 +126,10 @@ pair(0,1)
 </script></body></html>"""
 if args.wildwood:
     page=page.replace('<nav>', '<nav><button onclick="pair(0,7)">Windward and Wildwood</button>')
-    page=page.replace('id=wood onchange','id=wood checked onchange').replace('pair(0,1)'+chr(10),'pair(0,7)'+chr(10))
+    page=page.replace('pair(0,1)'+chr(10),'pair(0,7)'+chr(10))
     page=page.replace('</p></div>', '</p><p>Wildwood uses a separate tree generator. <b style="color:#62eee5">Spruce</b>, <b style="color:#ffc169">maple</b> and <b style="color:#fffde8">birch</b> show new locations after estimated boulder clearance. The game checks final rock, gravel and channel boundaries. This preview shows candidates only.</p></div>')
+if args.prior:
+    page=page.replace('<nav>','<nav><button onclick="pair(8,7)">Wildwood before and after</button>').replace('pair(0,7)'+chr(10),'pair(8,7)'+chr(10))
 if not Path('Local/VerdantField.html').is_file():
     page=page.replace('<a href="VerdantField.html">Compare the actual Unreal walks →</a>', '')
 Path('Local/VerdantAtlas.html').write_text(page,encoding='utf8')

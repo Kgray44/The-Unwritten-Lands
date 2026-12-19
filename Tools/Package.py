@@ -608,14 +608,14 @@ def wildwood_receipt(visit):
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
-    required = ("VALLEY_READY recipe=8 available=1 producer=54530104 digest=c28d665d",
-                "UPLANDS digest=c28d665d ", "GENESIS_DISCHARGE rate_m3_s=0.85000 sections=745 ",
+    required = ("VALLEY_READY recipe=8 available=1 producer=54530107 digest=845b1ddb",
+                "UPLANDS digest=845b1ddb ", "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 ",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 ", "fields=1 sampled=",
-                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Fracture", "WILDS_COVE digest=c28d665d recipe=8 fitted=162 ",
+                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Fracture", "WILDS_COVE digest=845b1ddb recipe=8 fitted=144 ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LANDSCAPE ready trees=")
     if not all(marker in arrival for marker in required):
         return None
-    forest = re.findall(r"WILDWOOD_FOREST digest=c28d665d trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=([0-9a-f]{16}) ", arrival)
+    forest = re.findall(r"WILDWOOD_FOREST digest=845b1ddb trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=([0-9a-f]{16}) ", arrival)
     floor = re.findall(r"WILDWOOD_FLOOR roots=(\d+) outside=(\d+) trunks=(\d+) lupines=(\d+) faces=(\d+) patches=(\d+)", arrival)
     if len(forest)!=1 or len(floor)!=1:
         return None
@@ -640,7 +640,7 @@ def valley_ready(data, place, art):
         if "LogExit: Exiting." not in data or re.search(r"Fatal error|Ensure condition|Failed to compile Material|: Error:",data):
             return False
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
-        saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=c28d665d x=([\d.]+)",visit)
+        saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=845b1ddb x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
                 wildwood_receipt(visit) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,

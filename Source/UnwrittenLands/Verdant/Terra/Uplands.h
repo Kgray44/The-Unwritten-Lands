@@ -123,15 +123,11 @@ inline void Sample(Erosion::Cell& c,const Plan& p,const Coast::Field& f,int x,in
 // Both transport phases refresh the local drainage after the last slide.
 // The final conditioned graph, trace and site fields use the same actual
 // centimetres. A failed trace is unavailable, never a reseed or old Cove.
-inline World Generate(const Coast::Field& field)
+inline World DrainBasin(const Coast::Field& field,Coast::U32 producer,Erosion::Grid& grid)
 {
-    if (field.Radius!=Half || field.Relief!=84.) return {};
-    const auto plan=Describe(field.Seed);
-    Erosion::Grid grid(Count);
-    for (int k=0;k<Count;++k) Shape::Sample(grid[k],plan,field,X(k),Y(k));
     World w;
     w.Field=field;
-    w.Producer=Producer;
+    w.Producer=producer;
     for (int phase=0;phase<2;++phase)
     {
         Erosion::Drain<Width>(grid);
@@ -151,5 +147,14 @@ inline World Generate(const Coast::Field& field)
     for (const auto& n:w.Nodes) digest=Coast::Scramble(digest^Coast::U32(n.Cm));
     w.Digest=digest;
     return w;
+}
+
+inline World Generate(const Coast::Field& field)
+{
+    if (field.Radius!=Half || field.Relief!=84.) return {};
+    const auto plan=Describe(field.Seed);
+    Erosion::Grid grid(Count);
+    for (int k=0;k<Count;++k) Shape::Sample(grid[k],plan,field,X(k),Y(k));
+    return DrainBasin(field,Producer,grid);
 }
 }

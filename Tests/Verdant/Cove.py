@@ -124,7 +124,7 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
         passage = BOOK[book]
     if book=="Wildwood":
-        terrain = "c28d665d"
+        terrain = "845b1ddb"
     elif passage is None:
         terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
         vertices, sampled, fitted, forest, selected = 63505, 129673, 130, 5395, 3896

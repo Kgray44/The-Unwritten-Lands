@@ -13,7 +13,7 @@
 int main(int argc,char**)
 {
     namespace F=Verdant::Wildwood;
-    auto world=Terra::Valley::Uplands::Generate({204,512.,84.});
+    auto world=Terra::Valley::Drumlins::Generate({204,512.,84.});
     assert(world.Valid() && world.Digest==Verdant::CoveSelection::Wildwood.Digest);
     std::map<unsigned,int> forms;
     std::map<std::uint64_t,F::Stem> rows;
