@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from CatchmentScale import Bake, DIGEST, field, ground, read, u
+from CatchmentScale import Bake, DIGEST, field, ground, read, soil, u
 from Tools.Verdant.Aesthetica import Drift
 
 BOXES = [(260,542,495,694),(431,600,745,711),(848,419,956,591),(442,482,535,578)]
@@ -107,6 +107,7 @@ def sample(levels,xy,dx,dy,mip=0):
     s = chart(A,153.6,0.)
     t = chart(B,127.1,[.593,.351])
     v = (.72*s[:,:2]+.69*t[:,:2])*[1.08,.86]
+    v[:,1] += .21*v[:,0]
     d = .10*(.72*s[:,2:]@A+(.69*153.6/127.1)*t[:,2:]@B)
     return v.clip(-.5,.5),d
 
@@ -161,9 +162,17 @@ def main(evidence):
         p,xy,sz,dx,dy = pose(box,g)
         phase = np.exp(lattice(xy,1)*2j*np.pi)
         l,t,r,b = box
-        feature = ground(p,sz)[1][1]
+        signals = ground(p,sz)[1]
+        feature = signals[1]
         alpha = weight(dx,dy,p[:,2])
         corrected = Bake.mix(feature,sample(levels,xy,dx,dy)[0][:,1],alpha)
+        # The unlit root and forest potentials use all four octaves. Hold
+        # the original large patches while the problematic metre band fades.
+        fields = [signals[0],corrected]+[v*(1-alpha) for v in signals[2:]]
+        site = field(p,g)
+        error = abs(np.vstack(soil(site,fields)[:2])-np.vstack(soil(site,signals)[:2]))
+        print("root and forest potential absolute shift mean/p95",error.mean(),np.percentile(error,95))
+        assert error.mean()<.05 and np.percentile(error,95)<.13
         old,new = [residual(v.reshape(b-t,r-l),4) for v in (feature,corrected)]
         print(box,"mean weight",alpha.mean(),"unlit contrast sigma",old.std(),new.std(),
               "unlit octave 1 harmonic",lock(old,phase),lock(new,phase))

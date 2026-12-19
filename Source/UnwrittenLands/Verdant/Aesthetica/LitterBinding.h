@@ -69,6 +69,15 @@ public:
             if (!IsValid(Field) || Field->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Sod/T_Sod_Field.T_Sod_Field") ||
                 !(Mix>=0.f && Mix<=1.f && Relief>=0.f && Relief<=1.5f)) return Stage;
         }
+        else if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
+        {
+            auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VrField"));
+            const float Mix=Mid->K2_GetScalarParameterValue(TEXT("DriftMix"));
+            const float Relief=Mid->K2_GetScalarParameterValue(TEXT("DriftRelief"));
+            const float Bank=Mid->K2_GetScalarParameterValue(TEXT("BankBlend"));
+            if (!IsValid(Field) || Field->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field") ||
+                !(Mix>=0.f && Mix<=1.f && Relief>=0.f && Relief<=2.f && Bank>=0.f && Bank<=1.f)) return Stage;
+        }
         else if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
             return Stage;
         const FTransform Pose=Land.GetActorTransform();
