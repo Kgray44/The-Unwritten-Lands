@@ -9,6 +9,15 @@ from urllib.request import url2pathname
 
 # Only pages produced by ForestWalk. Entries are optional until their paired run passes.
 PAGES=(
+    ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
+    ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
+    ("RidgeDetail","Rock detail",11,"The same glacial formation with and without the finer surface. Check the contact at the skyline, then compare the Divide."),
+    ("RidgeGrass","Path shoulder",11,"Follow the open ground right of the trail. The second walk admits thin patches where daylight reaches damp ground."),
+    ("HighShoals","High Corrie water","Riffle","Compare two surface treatments on the same water. Inspect the shallow riffle and the spill around the second boulder."),
+    ("UnderstoryFir","New growth","Hemlock","The same young trees under two shoot profiles. Check the needles against the ground and the silhouette against the sky."),
+    ("UnderstoryNorth","Young firs in High Corrie","Fir","Same tree positions in both views. Check the gaps between young branches and the grass at their feet."),
+    ("OrganicFloor","Woodland soil","Spruce litter","Inspect the floor under spruce and broadleaf trees. The Grove shows open ground with little litter from the canopy."),
+    ("OrganicCorrie","High Corrie soil","Broadleaf litter","The same soil comparison on a separate forest and river system."),
     ("WildwoodWindows121","Into Wildwood",11,"The same walk on two Windows builds. Look along the spruce tips and the rock shelves on the right, then at the moss beneath your feet."),
     ("WildwoodWindows118","First growth",5,"The first wildflowers and grass changes on the approach. Watch the clearing ahead for deer."),
     ("WoodlandForest","Beneath the trees",14,"Drag across the litter and bare soil. The forest, rock outcrops and water changed together in this test."),
