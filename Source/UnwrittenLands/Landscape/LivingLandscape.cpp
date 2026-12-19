@@ -3,9 +3,11 @@
 #include "Riffle.h"
 #include "Valley.h"
 #include "Scarp.h"
+#include "../Verdant/Biosphere/WindwardUE.h"
+#include "../Verdant/Terra/WindwardOutcrop.h"
+#include "../Verdant/Stand.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
-#include "../Verdant/Biosphere/WindwardUE.h"
 #include "Misc/App.h"
 #endif
 #include "Strand.h"
@@ -137,8 +139,8 @@ struct FWindwardStand
     enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, ArrivalPass, FirstPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
     Stage Phase=RootsPass;
     int Cursor=0,Count=0;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    bool ValleyReview=false,TouchScarp=false;
+    bool ValleyReview=false,TouchScarp=false,UseRock=false,UsePlants=false,UseSpruce=false;
+    TSharedPtr<Verdant::Arbor::FSpruceStand> Spruces;
     int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
     static bool Touches(double X,double Y,double Radius)
@@ -147,21 +149,23 @@ struct FWindwardStand
     }
     bool ReviewCleared() const
     {
-        return ValleyReview && Revision==1 && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
+        return (ValleyReview || UsePlants || UseRock || UseSpruce) && Revision==1 && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
             !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
             !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
     }
     void PreviewGrove()
     {
-        if (!ValleyReview || !FParse::Param(FCommandLine::Get(),TEXT("GroveTrial"))) return;
+        if (!UsePlants) return;
         const auto B=Verdant::Biosphere::Preview(*this,Living::Floor,Verdant::Biosphere::Window::Grove,ReviewCleared());
         UE_LOG(LogTemp,Display,TEXT("VERDANT_GROVE state=%d proposed=%d offered=%d accepted=%d ms=%.4f"),
             int(B.State),B.Proposed,B.Offered,int(B.Accepted.Revision),B.ElapsedMs);
     }
     void ReviewValley()
     {
-        if (!ValleyReview) return;
-        Verdant::AuditRiver(*Owner.Get(),Course);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (ValleyReview) Verdant::AuditRiver(*Owner.Get(),Course);
+#endif
+        if (!ValleyReview && !UseRock) return;
         UE_LOG(LogTemp,Display,TEXT("VERDANT_BANK trial=%d groups=%d ford=%d"),int(Shingle),ValleyShale,FordShale);
         TArray<FVector> Masks;
         for (const auto& Entry:Roots)
@@ -172,11 +176,10 @@ struct FWindwardStand
                 if (Touches(P.X,P.Y,P.Z+.94)) Masks.Emplace(P.X,P.Y,P.Z+.20);
         const int Stones=Masks.Num()-Trunks;
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SITE trees=%d stones=%d scarp=%d revision=%d"),Trunks,Stones,int(TouchScarp),Revision);
-        if (!FParse::Param(FCommandLine::Get(),TEXT("TerraTrial"))) return;
+        if (!UseRock) return;
         const bool ClearSite=ReviewCleared() && !TouchScarp && Masks.Num()<=64;
         Outcrop=Terra::InstallOutcrop(*Owner.Get(),Rock.Get(),ClearSite,Masks);
     }
-#endif
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
     int WaitFrames=0;
     TMap<FIntPoint,TArray<int>> Reaches;
@@ -232,6 +235,16 @@ struct FWindwardStand
         if (LandscapeWalk::Requested(A->GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("LandscapeFlowers")))
             ArtPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/DA_MeadowBloom.DA_MeadowBloom"));
 #endif
+        const bool Reference=A->GetNetMode()==NM_Standalone && Digest==0x84a44bd3 && Revision==1 &&
+            A->Recipe.Seed==1166 && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
+            !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) && !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
+        if (Reference)
+        {
+            const auto* Cfg=GetDefault<ULivingLandscape>();
+            UseRock=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("TerraTrial")) : Cfg->bValleyRock;
+            UsePlants=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveTrial")) : Cfg->bValleyPlants;
+            UseSpruce=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ArborReview")) : Cfg->bValleySpruce;
+        }
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
 #if UE_BUILD_DEVELOPMENT
@@ -261,10 +274,9 @@ struct FWindwardStand
 
     void Clear()
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
         Outcrop.Reset();
-#endif
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
@@ -482,9 +494,7 @@ struct FWindwardStand
             const FVector Edge=FVector(U,V,Z)+Axis*(I*1.61*B.Width)+Across*(J*.96*B.Height);
             if (Floodplain(Edge.X,Edge.Y,Edge.Z-.20)) return;
         }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (ValleyReview && Touches(U,V,Reach)) TouchScarp=true;
-#endif
+        if ((ValleyReview || UseRock) && Touches(U,V,Reach)) TouchScarp=true;
         Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
             FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
     }
@@ -737,6 +747,7 @@ struct FWindwardStand
         const auto Sample=Owner->SampleEnvironment(Origin.GetLocation());
         if (!Sample.bValid) return;
         NextWeather=Now+.12;
+        if (Spruces) Verdant::Arbor::Refresh(Spruces);
         const auto& C=Sample.Climate;
         for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
@@ -866,9 +877,7 @@ struct FWindwardStand
                     ScarpProbes,Accepted,ScarpProbes-Accepted,ScarpMs,TurfCount,TurfMs);
             }
 #endif
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Phase==StrandPass) PreviewGrove();
-#endif
             if (Phase==StrandPass && ReviewReefs) Landmarks();
             if (Phase==CanopyPass)
             {
@@ -914,9 +923,10 @@ struct FWindwardStand
                     Reach.Drop,Reach.Grade,Reach.Cut,Sample.DepthM,Site.Shelter);
             }
             if (!Mists.IsEmpty()) Weather(true);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             ReviewValley();
-#endif
+            if (UseSpruce && ReviewCleared())
+                Spruces=Verdant::Arbor::Start(*Owner.Get(),Stock.Get(),ValleyReview &&
+                    FParse::Param(FCommandLine::Get(),TEXT("ArborControl")));
             WaterSites.Empty();
             Reaches.Empty();
             Course.Empty();

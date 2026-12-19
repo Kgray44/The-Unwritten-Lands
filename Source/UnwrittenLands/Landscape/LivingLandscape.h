@@ -48,6 +48,16 @@ public:
     UPROPERTY(Config)
     bool bReplaceCanopy = false;
 
+    // Independently reversible layers on the surveyed original Windward.
+    UPROPERTY(Config)
+    bool bValleyRock=false;
+    UPROPERTY(Config)
+    bool bValleyPlants=false;
+    UPROPERTY(Config)
+    bool bValleySpruce=false;
+    UPROPERTY(Config)
+    bool bValleyMaterials=false;
+
     // An optional second native palette. Keep the stock authoring default
     // when unset. The cooked directory remains under Core's control.
     UPROPERTY(Config, meta=(AllowedClasses="/Script/UnwrittenLands.WindwardPlanting"))

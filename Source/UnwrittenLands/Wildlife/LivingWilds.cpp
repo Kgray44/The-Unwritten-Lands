@@ -139,6 +139,7 @@ static Cue GuideSchool(const AIsland& Land,FWildSite& S,double Now,
     if (Nearby.IsEmpty() && S.TroutLeg.IsEmpty()) return Cue::None;
     const auto Wet=[&](double X,double Y,double Minimum)
     {
+        ++Work.WaterTests;
         const auto Water=Confluence::At(Land,S.Origin+X*S.Forward+Y*Right);
         return Water.World==Land.WorldId && Water.Body==Confluence::EBody::Channel &&
             Water.SurfaceM.IsSet() && Water.DepthM>=Minimum;
@@ -256,8 +257,8 @@ void ALivingWilds::Sense(double Now)
         ForceNetUpdate();
     }
     if (Audit)
-        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d"),
-               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_SENSE clock=%.3f ms=%.4f players=%d poses=%d rays=%d corridor_queries=%d"),
+               Now,1000.*(FPlatformTime::Seconds()-Start),Players.Num(),Work.Positions,Work.Traces,Work.WaterTests);
 }
 
 void ALivingWilds::Tick(float DeltaSeconds)

@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Landscape/LivingLandscape.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
 #include "Character/ExplorerMotion.h"
@@ -437,18 +438,26 @@ void AIsland::Build()
         if (ReuseShore) Color[k]=Tint;
         else Color.Add(Tint);
     }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    // Exercise the normal stone, shingle and soil material bindings on
-    // the disposable PIE copy only. Never modify a level or an asset.
+    // Override only unedited Windward defaults during construction. The
+    // resulting components retain their MIDs and weather bindings.
     const auto OriginalStone=BoulderOverride;
     const auto OriginalBank=BankMaterial;
+    bool Duff=GetDefault<ULivingLandscape>()->bValleyMaterials;
+    bool Pebbles=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
-    const bool Duff=FParse::Param(Args,TEXT("ValleyDuff"));
-    const bool Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
-    const bool SurfaceTest=Duff!=Pebbles && GetWorld()->WorldType==EWorldType::PIE &&
-        GetNetMode()==NM_Standalone && Recipe.Version==7 && Digest==0x84a44bd3 && AuthoredRevision==1 &&
-        FParse::Param(Args,TEXT("VerdantReview")) && FParse::Param(Args,TEXT("WaymarkTest")) &&
-        FParse::Param(Args,TEXT("unattended")) && FParse::Param(Args,TEXT("RenderOffscreen"));
+    if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
+        FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("unattended")) &&
+        FParse::Param(Args,TEXT("RenderOffscreen")))
+    {
+        Duff=FParse::Param(Args,TEXT("ValleyDuff"));
+        Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
+    }
+#endif
+    const bool SurfaceTest=Duff!=Pebbles && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
+        Recipe.Version==7 && Digest==0x84a44bd3 && AuthoredRevision==1 &&
+        OriginalStone && OriginalStone->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StoneDetail.MI_StoneDetail") &&
+        OriginalBank && OriginalBank->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StreamDeposits.MI_StreamDeposits");
     if (SurfaceTest)
     {
         auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Gneiss.MI_Gneiss"));
@@ -470,7 +479,6 @@ void AIsland::Build()
             BankMaterial=OriginalBank;
         }
     };
-#endif
     CacheGrassBounds();
     TArray<FVector> Bed;
     TArray<int32> BedFaces;

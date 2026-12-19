@@ -40,10 +40,7 @@ def valley(world, pawn, land):
 
     # Fixed camera stations on the existing island. Move the disposable
     # observer to bring ordinary streaming and local detail to each station.
-    yield from wait(240)
-    if "-ArborReview" in flags:
-        command("Arbor.V02")
-    yield from wait(192)
+    yield from wait(432)
     if "-HerbReview" in flags:
         import runpy
         from pathlib import Path

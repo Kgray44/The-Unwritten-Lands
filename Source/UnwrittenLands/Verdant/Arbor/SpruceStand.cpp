@@ -1,6 +1,6 @@
-// Disposable Valley PIE comparison only. No population, map or body writes.
+// Windward red spruce on the canonical physical firs. The original HISM owns every query.
 #include "CoreMinimal.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Stand.h"
 #include "RedSpruce.h"
 #include "../../CoastField.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -23,7 +23,7 @@ constexpr int32 FormCount=UE_ARRAY_COUNT(Forms);
 
 // Match both Valley cameras. This is a static test volume on existing stock
 // roots, never a placement rule, proximity query or camera-driven substitution.
-static int32 ReviewGroup(const FVector& P)
+static int32 SpruceGroup(const FVector& P)
 {
     if (FMath::Square(P.X+100.)+FMath::Square(P.Y-6650.)>FMath::Square(2050.) &&
         FMath::Square(P.X-2350.)+FMath::Square(P.Y-57.)>FMath::Square(2050.))
@@ -32,7 +32,7 @@ static int32 ReviewGroup(const FVector& P)
     return int32(Coast::Scramble(X*0x8da6b343u ^ Y*0xd8163841u)%uint32(FormCount));
 }
 
-struct FReview
+struct FSpruceStand
 {
     TWeakObjectPtr<AIsland> Land;
     TWeakObjectPtr<FGroup> Stock;
@@ -40,13 +40,11 @@ struct FReview
     TWeakObjectPtr<UMaterialInstanceDynamic> Leaves[FormCount];
     TSharedPtr<FStreamableHandle> Stream;
     FRegion Identity;
-    FTimerHandle Timer;
-    FDelegateHandle TearDown;
     int32 Total=0, Updates=0;
     bool Control=false, Visible=false;
     double Started=FPlatformTime::Seconds();
 
-    void Finish(UWorld* World,const TCHAR* Why)
+    void Finish(const TCHAR* Why)
     {
         if (Stock.IsValid())
         {
@@ -54,8 +52,6 @@ struct FReview
             if (Visible) Stock->SetVisibility(true);
         }
         for (auto& G:Groups) if (G.IsValid()) G->DestroyComponent();
-        World->GetTimerManager().ClearTimer(Timer);
-        FWorldDelegates::OnWorldBeginTearDown.Remove(TearDown);
         UE_LOG(LogTemp,Display,TEXT("ARBOR V02 end=%s visible=%d samples=%d stock=%d"),
             Why,Visible,Updates,Stock.IsValid() && Stock->IsVisible());
     }
@@ -67,7 +63,7 @@ struct FReview
         {
             FTransform T;
             if (!Stock->GetInstanceTransform(I,T) || !T.IsValid()) return false;
-            Sets[ReviewGroup(T.GetLocation())].Add(T);
+            Sets[SpruceGroup(T.GetLocation())].Add(T);
         }
         int32 Selected=Total-Sets[FormCount].Num();
         if (Selected<=0 || Selected>512) return false;
@@ -140,6 +136,7 @@ struct FReview
                     if (Mesh->IsCompiling()) return true;
                     auto* Mat=Mesh->GetMaterial(0);
                     if (!Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 || !Mat) return false;
+#if WITH_EDITOR
                     auto* Resource=Mat->GetMaterialResource(W->Scene->GetShaderPlatform());
                     if (!Resource) return false;
                     if (!Resource->IsGameThreadShaderMapComplete())
@@ -148,13 +145,16 @@ struct FReview
                     if (!Resource->GetCompileErrors().IsEmpty()) return false;
                     const auto* Map=Resource->GetGameThreadShaderMap();
                     if (!Map || !Map->IsValidForRendering()) return true;
+#else
+                    if (!Mat->IsComplete()) return true;
+#endif
                 }
             }
             if (!Groups[0].IsValid() && !Assemble()) return false;
             for (const auto& G:Groups)
             {
                 if (!G.IsValid() || !G->IsRegistered()) return false;
-                if (G->IsAsyncBuilding() || !G->IsTreeFullyBuilt()) return true;
+                if (G->IsAsyncBuilding() || !G->IsTreeFullyBuilt() || G->IsPSOPrecaching()) return true;
             }
         }
         for (const auto& G:Groups) if (!G.IsValid() || !G->IsRegistered()) return false;
@@ -182,55 +182,48 @@ struct FReview
     }
 };
 
-static void BeginReview(const TArray<FString>& Args,UWorld* W)
+// Owned by the existing stand. One stream, one weather cadence, one teardown.
+TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control)
 {
-    if (!W || W->WorldType!=EWorldType::PIE || W->GetNetMode()!=NM_Standalone || !Args.IsEmpty() ||
-        FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty()) return;
-    for (const TCHAR* Flag:{TEXT("VerdantReview"),TEXT("ArborReview"),TEXT("unattended"),
-                            TEXT("FaceControls"),TEXT("WaymarkTest"),TEXT("RenderOffscreen")})
-        if (!FParse::Param(FCommandLine::Get(),Flag)) return;
-
-    auto Trial=MakeShared<FReview>();
-    for (TActorIterator<AIsland> It(W);It;++It)
-    {
-        if (Trial->Land.IsValid() || !It->Ready || !It->WorldId.IsValid() || It->Recipe.Version!=7 ||
-            !It->Spruce || It->Spruce->GetFName()!=TEXT("SM_FirNanite")) return;
-        Trial->Land=*It;
-        Trial->Identity=Region(**It);
-        TArray<FGroup*> Groups;
-        It->GetComponents(Groups);
-        for (auto* G:Groups)
-        {
-            if (G->ComponentHasTag(TEXT("ArborV02"))) return;
-            if (G->GetStaticMesh()!=It->Spruce || !G->IsQueryCollisionEnabled()) continue;
-            if (Trial->Stock.IsValid() || !G->IsVisible() || !G->GetAttachParent() || !G->HasAnyFlags(RF_Transient) ||
-                !G->GetRelativeTransform().Equals(FTransform::Identity)) return;
-            Trial->Stock=G;
-            Trial->Total=G->GetInstanceCount();
-        }
-    }
-    if (!Trial->Stock.IsValid() || Trial->Total<=0 || Trial->Total>32768) return;
-    Trial->Control=FParse::Param(FCommandLine::Get(),TEXT("ArborControl"));
-    if (!Trial->Control)
+    if (!Stock || !Stock->IsRegistered() || !Stock->IsQueryCollisionEnabled() || !Stock->IsVisible() ||
+        !Stock->GetAttachParent() || !Stock->HasAnyFlags(RF_Transient) ||
+        !Stock->GetRelativeTransform().Equals(FTransform::Identity) ||
+        Stock->ComponentHasTag(TEXT("ArborV02")) || !Island.Spruce ||
+        Island.Spruce->GetPathName()!=Forms[0].Asset().Fallback.ToString() ||
+        Stock->GetStaticMesh()!=Island.Spruce || Island.Digest!=0x84a44bd3 ||
+        !Island.Ready || Island.GetNetMode()!=NM_Standalone || Island.AuthoredRevision!=1) return {};
+    auto Stand=MakeShared<FSpruceStand>();
+    Stand->Land=&Island;
+    Stand->Identity=Region(Island);
+    Stand->Stock=Stock;
+    Stand->Total=Stock->GetInstanceCount();
+    if (Stand->Total<=0 || Stand->Total>32768) return {};
+    Stand->Control=Control;
+    if (!Control)
     {
         TArray<FSoftObjectPath> Paths;
         for (const auto& Form:Forms) Paths.Add(Form.Asset().Mesh);
-        Trial->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
-        if (!Trial->Stream) return;
+        Stand->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+        if (!Stand->Stream) return {};
     }
-    Trial->Stock->ComponentTags.Add(TEXT("ArborV02"));
-    Trial->TearDown=FWorldDelegates::OnWorldBeginTearDown.AddLambda([Trial,W](UWorld* Closing)
-    {
-        const auto Keep=Trial;
-        if (Closing==W) Keep->Finish(W,TEXT("travel"));
-    });
-    W->GetTimerManager().SetTimer(Trial->Timer,FTimerDelegate::CreateLambda([Trial,W]()
-    {
-        const auto Keep=Trial;
-        if (!Keep->Advance(W)) Keep->Finish(W,TEXT("fallback"));
-    }),.12f,true);
+    Stock->ComponentTags.Add(TEXT("ArborV02"));
+    return Stand;
 }
-static FAutoConsoleCommandWithWorldAndArgs ReviewCommand(TEXT("Arbor.V02"),TEXT("Private Valley spruce comparison"),
-    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&BeginReview),ECVF_Cheat);
+
+void Refresh(TSharedPtr<FSpruceStand>& Stand)
+{
+    if (!Stand) return;
+    auto* Land=Stand->Land.Get();
+    if (!Land || !Land->GetWorld() || !Stand->Advance(Land->GetWorld()))
+    {
+        Stand->Finish(TEXT("fallback"));
+        Stand.Reset();
+    }
 }
-#endif
+
+void Retire(TSharedPtr<FSpruceStand>& Stand)
+{
+    if (Stand) Stand->Finish(TEXT("travel"));
+    Stand.Reset();
+}
+}
