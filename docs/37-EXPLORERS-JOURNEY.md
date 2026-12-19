@@ -1,5 +1,7 @@
 # 37 · The Explorer’s Journey
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the original field-journal and interactive cartographic surfaces: real discoveries, visual photo records, native pan/zoom, actual revealed geography, notes/waymarks and privacy, not generic navigation rows. Preserve Journey’s actual discovery and survey state; no fake map or second store.
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route

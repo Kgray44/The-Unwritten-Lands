@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Wayfinder II authorization · 18 December 2026
+
+[Guide 53 · Wayfinder II](53-WAYFINDER-II.md) records owner rejection of the prior player-facing interface and the abandoned local uncommitted redesign. Core should grant a fresh clean implementation scope from an admitted GitHub head and record its actual branch/paths/lease/adapters/return; do not transfer old local WIP or destructively reset anything. One replacement Wayfinder assignment with independently qualified UI slices; gameplay/domain ownership and Core integration/package authority retained. This entry records policy only, not dispatch, qualification or new release.
+
 ## Verdant admission · 18 December 2026
 
 PR #81 head 4cbea1ca merged at e8e896da. Core combined it at 91d99382 with c905ea61, unchanged game inputs. Four assignments dispatched and four private branches observed at 38d60c69 (104 plus report). Each owns **only** its named leaf under `Source/UnwrittenLands/Verdant/`, `Content/UnwrittenLands/Verdant/`, `Tools/Verdant/`, `Tests/Verdant/` and `docs/returns/Verdant/`. Exclusive new binaries, one writer each, original or cleared provenance. The lowercase leaf is also the role under the existing Unreal lease, on explicit handoff only. No shared map, plugin or config changes.

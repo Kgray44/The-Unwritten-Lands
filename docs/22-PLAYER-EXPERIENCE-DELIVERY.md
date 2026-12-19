@@ -1,5 +1,7 @@
 # 22 · Parallel player-experience delivery
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) is the current owner-priority UI replacement assignment, not an additional parallel agent. Replace the rejected player-facing presentation, not the game systems. Fresh committed scope, no abandoned local WIP, distinct activity-specific native interfaces with actual screenshots/motion and separate visual, interaction, immersion, accessibility, functional, performance and owner gates. Core remains sole integration/publisher; guide 44 applies.
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Include the seven assignments in guide 35. Route new equipment, poses, private records, contextual actions and remapping through the existing owners.
 
 Owner-directed expansion, 2026-12-16. Applies alongside AGENTS.md and guides 12–18. Genesis Core remains the sole integration and packaging authority. The owner explicitly wants two additional launchable tracks, Embodiment (guide 20) and Wayfinder (guide 21), while world development continues. The previous single-user-facing-chat policy remains for the Fidelity and Optimization refinement loop; these additional scoped implementation tracks may be separate user-managed Codex chats or delegated by Core, not both simultaneously for the same work. Do not stop world progress to redesign orchestration.

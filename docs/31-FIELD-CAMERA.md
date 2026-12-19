@@ -1,4 +1,6 @@
 # 31 · The Field Camera — physical photography and reusable equipment
+
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the camera's original viewfinder, instrument/glyph presentation, direct native camera controls, clean capture and visual review/gallery. Keep actual optics, physical equipment, private media/metadata and tested restoration; no universal menu for quick camera actions and no alternate camera system.
 Status: owner-authorized target, 2026-12-17. [Campaign](30-ART-OF-DISCOVERY.md) · [Free Gaze](32-FREE-GAZE.md) · [Wayfinder](21-WAYFINDER.md) · [Embodiment](20-EMBODIMENT.md).
 
 ## Player loop
