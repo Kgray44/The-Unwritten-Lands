@@ -1,5 +1,6 @@
 #include "../../Source/UnwrittenLands/UI/WayfinderII/PartsTray.h"
 #include "../../Source/UnwrittenLands/UI/WayfinderII/LeadRoute.h"
+#include "../../Source/UnwrittenLands/Engineering/WorkshopDrive.h"
 #include <cassert>
 #include <memory>
 
@@ -66,8 +67,58 @@ struct Bench
     }
 };
 
+void Seat(Kind Type,bool Pulley)
+{
+    auto H=std::make_unique<Bench>();
+    auto& L=H->C.Built;
+    auto Axle=Make(Kind::Shaft);
+    Axle.Pos={0.,0.,140.};
+    assert(L.Put(Axle));
+    if (Pulley)
+    {
+        auto Wheel=Make(Kind::Pulley);
+        Wheel.Pos=Axle.Pos;
+        assert(L.Put(Wheel));
+    }
+    const auto S=H->Read();
+    PartsTray Tray;
+    for (int I=0;I<TrayLayout::Count;++I)
+        if (Catalog[I]==Type) Tray.Select(I);
+    Tray.Press(S);
+    CarriedPart Held;
+    assert(Held.Lift(S,*H,Tray));
+    const Vec Eye{-590.,0.,163.};
+    const auto Aim=Axle.Pos+Vec{0.,3.,0.};
+    assert(Held.Aim(S,*H,Sight{Eye,(Aim-Eye)*(1./(Aim-Eye).Norm())}).Status==Result::Preview);
+    const auto& Trial=*Held.Show(S,*H);
+    assert(Trial.Ghost && Trial.Key.Sequence && Trial.SnapCount==1 && Compare(Axle,*Trial.Ghost).Connected());
+    if (Pulley && Type==Kind::Flywheel) assert(std::abs(Trial.Ghost->Pos.X)>9.);
+    auto Clear=[&](Vec V)
+    {
+        const auto Delta=V-Eye;
+        for (int I=0;I<L.Count;++I)
+        {
+            const double Depth=SurfaceHit(Eye,Delta*(1./Delta.Norm()),L.Parts[I]);
+            if (Depth>0. && Depth<Delta.Norm()-.1) return false;
+        }
+        return true;
+    };
+    assert(!Clear(Trial.Ghost->Pos));
+    assert(StockVisible(S,Trial,Clear));
+    assert(!StockVisible(S,Trial,[](Vec){return false;}));
+    auto Unattached=Trial;
+    Unattached.Neighbours.Count=0;
+    assert(!StockVisible(S,Unattached,Clear));
+    const auto T=Trial.Key;
+    assert(Held.Confirm(S,*H,T).Status==Result::Committed && H->Calls==1);
+    assert(Held.Confirm(S,*H,T).Status==Result::Rejected && H->Calls==1);
+    assert(Compare(L.Parts[L.Count-1],L.Parts[0]).Connected());
+}
+
 void Run()
 {
+    for (auto Type:{Kind::Flywheel,Kind::Crank})
+        for (bool Pulley:{false,true}) Seat(Type,Pulley);
     auto Rig=std::make_unique<Bench>();
     auto& H=*Rig;
     const Id A=H.Place(Kind::Switch,-60.),B=H.Place(Kind::Lamp,40.);

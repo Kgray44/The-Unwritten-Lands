@@ -177,7 +177,7 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
 // the current visible preview. Every pose or fitting change replaces it.
 template<class Station,class Visible>
 Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Frame,
-    const Model::Snapshot& S,CarriedPart& Hand,Station& Host,Visible CanSee,const FString& Controls)
+    const Model::Snapshot& S,CarriedPart& Hand,Station& Host,Visible CanSee,const FString& Controls,FString& Failure)
 {
     if (!InView(HUD) || !Frame.IsValid()) { Hand.Cancel(Host); return {}; }
     const auto* Trial=Hand.Show(S,Host);
@@ -195,9 +195,10 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         Canvas.DrawItem(Item);
     };
     if (!Controls.IsEmpty()) Legend(15,Controls,Ink.Mist);
+    Failure=UTF8_TO_TCHAR(Trial->State.Detail);
     if (!Trial->Ghost)
     {
-        Legend(46,UTF8_TO_TCHAR(Trial->State.Detail),Ink.Brass);
+        Legend(46,Failure,Ink.Brass);
         return {};
     }
     const auto& PartShown=*Trial->Ghost;
@@ -205,9 +206,15 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     FVector2D Spot;
     auto* PC=HUD.GetOwningPlayerController();
     if (!PC->ProjectWorldLocationToScreen(Pos,Spot,true) || Spot.X<8*K || Spot.X>Canvas.ClipX-8*K ||
-        Spot.Y<8*K || Spot.Y>Canvas.ClipY-100*K || !CanSee(Pos,Pos))
+        Spot.Y<8*K || Spot.Y>Canvas.ClipY-100*K || !StockVisible(S,*Trial,[&](Vec V){
+            const auto Point=Frame.TransformPosition(FVector(V.X,V.Y,V.Z));
+            FVector2D Pixel;
+            return PC->ProjectWorldLocationToScreen(Point,Pixel,true) && Pixel.X>=0. && Pixel.X<Canvas.ClipX &&
+                Pixel.Y>=0. && Pixel.Y<Canvas.ClipY-100*K && CanSee(Point,Point);
+        }))
     {
-        Legend(46,TEXT("Bring the part into view"),Ink.Brass);
+        if (Trial->State.Status==Model::Result::Preview) Failure=TEXT("Part hidden. Orbit to expose its rim.");
+        Legend(46,Failure,Ink.Brass);
         return {};
     }
     const bool Painted=Draw(HUD,Frame,S,S.Seen,*Trial,CanSee,FVector2D(Canvas.ClipX,Canvas.ClipY-100*K));
@@ -222,7 +229,9 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     if (PartShown.Type==Kind::Pulley)
         Caption+=FString::Printf(TEXT("   radius %.1f cm"),PartShown.Radius);
     Caption+=TEXT("     /     ");
-    Caption+=Painted ? UTF8_TO_TCHAR(Trial->State.Detail) : TEXT("Bring the outline into view");
+    if (Ready) Failure.Reset();
+    else if (!Painted && Trial->State.Status==Model::Result::Preview) Failure=TEXT("Bring the outline into view");
+    Caption+=Ready ? FString(UTF8_TO_TCHAR(Trial->State.Detail)) : Failure;
     Legend(75,Caption,Ready ? Ink.Ivory : Ink.Brass);
     FString Aids=FString::Printf(TEXT("Depth %.1f cm"),PartShown.Pos.X);
     if (Settings.Grid) Aids+=TEXT("    Grid 5 cm");

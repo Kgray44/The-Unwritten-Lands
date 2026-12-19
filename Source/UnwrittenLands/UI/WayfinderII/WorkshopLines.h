@@ -35,6 +35,32 @@ inline std::optional<double> Pull(const Model::Snapshot& S,Model::Id Rim)
 
 // Project only the host-supplied local geometry. A stamp change discards
 // the preview, including a replacement station with identical parts.
+template<class Clear>
+bool StockVisible(const Model::Snapshot& S,const Model::Proposal& Trial,Clear CanSee)
+{
+    if (!Trial.Ghost) return false;
+    const auto& P=*Trial.Ghost;
+    if (CanSee(P.Pos)) return true;
+    // A keyed bore is deliberately occupied. Only use a rim witness for
+    // an actual shaft joint in this proposal, never a free or unrelated part.
+    if (P.PlateDevice()) return false;
+    for (int I=0;I<Trial.Neighbours.Count;++I)
+    {
+        const auto& Contact=Trial.Neighbours.Items[I];
+        const int J=S.Installed.Index(Contact.Other);
+        if (J<0 || !Contact.Fit.Connected() ||
+            (P.Type==Kind::Shaft)==(S.Installed.Parts[J].Type==Kind::Shaft)) continue;
+        for (int N=0;N<8;++N)
+        {
+            const double A=N*Tau/8.;
+            const auto Offset=P.Side()*std::cos(A)+P.Up()*std::sin(A);
+            if (CanSee(P.Pos+Offset*(.94*P.Outside()))) return true;
+        }
+        break;
+    }
+    return false;
+}
+
 template<class Paint>
 void Outline(const Part& PartShown,const Model::Ports& Ports,Paint Line)
 {

@@ -126,7 +126,62 @@ class CarriedPart
     Model::Proposal Trial{};
     Model::Id Chosen=0;
     std::optional<Grip> Anchor;
-    bool Holding=false,Aimed=false,Free=false;
+    bool Holding=false,Aimed=false,Free=false,ManualDepth=false;
+    // A stock hub often lands on the pulley already keyed to this shaft.
+    // Find a nearby space between faces on the same axle. Keep the user's
+    // original point separate, and require a fresh host token for the fit.
+    template<class Station>
+    void SeatStock(const Model::Snapshot& S,Station& Host)
+    {
+        if (ManualDepth || Anchor || !Draft.Magnet || Draft.Surface || Draft.Grid || !Trial.Ghost ||
+            (Draft.Raw.Type!=Kind::Flywheel && Draft.Raw.Type!=Kind::Crank) ||
+            (Trial.State.Why!=Model::Reason::Collision && Trial.State.Why!=Model::Reason::Clearance) ||
+            Draft.Candidate<0 || Draft.Candidate>=Trial.SnapCount) return;
+        const auto& L=S.Installed;
+        const int J=L.Index(Trial.SnapIds[Draft.Candidate]);
+        if (J<0 || L.Parts[J].Type!=Kind::Shaft) return;
+        const auto& Shaft=L.Parts[J];
+        const auto Axis=Shaft.Axis();
+        const auto Hub=*Trial.Ghost;
+        const double Limit=.5*(Shaft.Length-Hub.Length);
+        double Best=1.e9;
+        auto Request=Draft;
+        auto Try=[&](double Offset)
+        {
+            if (std::abs(Offset)>Limit) return;
+            auto P=Hub;
+            P.Pos=Shaft.Pos+Axis*Offset;
+            const double Shift=(P.Pos-Hub.Pos).Norm();
+            if (Shift>=Best || !Compare(P,Shaft).Connected()) return;
+            auto Check=L;
+            if (!Check.Put(P)) return;
+            Best=Shift;
+            Request.Raw.Pos=P.Pos;
+        };
+        Try(-Limit);
+        Try(Limit);
+        for (int I=0;I<L.Count;++I)
+        {
+            if (I==J) continue;
+            const auto& Other=L.Parts[I];
+            const double Centre=Axis.Dot(Other.Pos-Shaft.Pos);
+            const double Gap=.5*(Other.Length+Hub.Length)+1.;
+            Try(Centre-Gap);
+            Try(Centre+Gap);
+        }
+        if (Best>=1.e9) return;
+        auto Offer=Host.Preview(Seen,Request);
+        if (Offer.State.Status==Model::Result::Preview && Offer.Ghost && Offer.Key.Sequence &&
+            Request.Candidate<Offer.SnapCount && Offer.SnapIds[Request.Candidate]==Shaft.Id &&
+            (Offer.Ghost->Pos-Request.Raw.Pos).Norm()<.001)
+        {
+            Trial=Offer;
+            Trial.State.Detail="Free space on shaft. Alt + wheel changes depth";
+            return;
+        }
+        if (Offer.Key.Sequence) Host.Cancel(Offer.Key);
+        Trial=Host.Preview(Seen,Draft);
+    }
     template<class Station>
     void DropTrial(Station& Host)
     {
@@ -143,7 +198,7 @@ class CarriedPart
         return false;
     }
     template<class Station>
-    Model::Reply Fit(Station& Host)
+    Model::Reply Fit(const Model::Snapshot& S,Station& Host)
     {
         DropTrial(Host);
         if (Free)
@@ -173,6 +228,7 @@ class CarriedPart
                 Trial=Host.Preview(Seen,Draft);
             }
         }
+        SeatStock(S,Host);
         return Trial.State;
     }
 public:
@@ -184,7 +240,7 @@ public:
         Seen={};
         Chosen=0;
         Anchor.reset();
-        Holding=Aimed=Free=false;
+        Holding=Aimed=Free=ManualDepth=false;
     }
     template<class Station>
     bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray)
@@ -193,6 +249,7 @@ public:
         if (!PartToLift) return false;
         Cancel(Host);
         Draft=*PartToLift;
+        Draft.Magnet=Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel;
         Seen=S.Seen;
         Holding=true;
         Trial.State={Model::Result::Available,Model::Reason::None,"Aim at the jig"};
@@ -238,7 +295,7 @@ public:
         Draft.Raw.Pos=*Point;
         if (!Chosen) Draft.Candidate=0;
         Aimed=true;
-        return Fit(Host);
+        return Fit(S,Host);
     }
     template<class Station>
     Model::Reply Adjust(const Model::Snapshot& S,Station& Host,Adjustment What,int Step,bool Fine=false)
@@ -250,7 +307,12 @@ public:
         const double Angle=Step*Tau/(Fine ? 360. : 24.);
         switch (What)
         {
-        case Adjustment::Depth: P.Pos.X+=Cm; break;
+        case Adjustment::Depth:
+            if (!ManualDepth && Trial.Ghost && Trial.Key.Sequence &&
+                (P.Type==Kind::Crank || P.Type==Kind::Flywheel)) P.Pos.X=Trial.Ghost->Pos.X;
+            ManualDepth=true;
+            P.Pos.X+=Cm;
+            break;
         case Adjustment::Yaw: P.Yaw=std::remainder(P.Yaw+Angle,Tau); break;
         case Adjustment::Tilt: P.Tilt=std::remainder(P.Tilt+Angle,Tau); break;
         case Adjustment::Spin: P.Spin=std::remainder(P.Spin+Angle,Tau); break;
@@ -276,7 +338,7 @@ public:
             break;
         }
         if (!Chosen) Draft.Candidate=0;
-        return Fit(Host);
+        return Fit(S,Host);
     }
     template<class Station>
     const Model::Proposal* Show(const Model::Snapshot& S,Station& Host)

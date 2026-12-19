@@ -82,7 +82,7 @@ class SWorkshop final : public SLeafWidget
     FVector2D Pointer=FVector2D::ZeroVector,Stick=FVector2D::ZeroVector,Extent=FVector2D::ZeroVector;
     FVector2D LastPointer=FVector2D::ZeroVector;
     double LastTime=0.,Until=0.;
-    FString Note;
+    FString Note,PlacementFailure;
     bool Lost=false,Pad=false,HadPad=false,Ready=false;
     const uint64 AttachedFrame=GFrameCounter;
     static constexpr int Buttons=8;
@@ -108,6 +108,7 @@ class SWorkshop final : public SLeafWidget
             if ((Mode==Tool::Part || Mode==Tool::Lead) && Pressed.Binding==Binding)
                 Host->ClearRejected(Pressed);
         }
+        PlacementFailure.Reset();
         Tray.Cancel();
         WireCycle=0;
         SelectedWire=0;
@@ -335,8 +336,9 @@ class SWorkshop final : public SLeafWidget
             (Wire && (!DropPost || DropPin<0 || !Leads.EndsAt(DropPost,DropPin))) ||
             (Moving && !H.Visible(Moving)) || (!Wire && Mode!=Tool::Part))
         {
+            const FString Problem=PlacementFailure.IsEmpty() ? FString(TEXT("Placement cancelled")) : PlacementFailure;
             ResetTools();
-            Say(Wire ? TEXT("No connection made") : TEXT("Placement cancelled"));
+            Say(Wire ? FString(TEXT("No connection made")) : Problem);
             return;
         }
         // A final input sample can change the snap or endpoint before
@@ -669,7 +671,10 @@ class SWorkshop final : public SLeafWidget
         {
             const int Step=Choice.Op==Action::Rotate ? 1 : -1;
             if (Mode==Tool::Part)
-                Report(Hand.Adjust(S,H,Axis,Step,FSlateApplication::Get().GetModifierKeys().IsShiftDown()));
+            {
+                const auto Mods=FSlateApplication::Get().GetModifierKeys();
+                Report(Hand.Adjust(S,H,Mods.IsAltDown() ? Jig::Adjustment::Depth : Axis,Step,Mods.IsShiftDown()));
+            }
             if (Mode==Tool::Rim) Report(Rims.Adjust(S,H,Step));
             return;
         }
@@ -719,7 +724,12 @@ class SWorkshop final : public SLeafWidget
             }
             return;
         case Action::Confirm:
-            if (!Choice.Shown.Sequence) { Say(TEXT("Finish a valid preview first")); return; }
+            if (!Choice.Shown.Sequence)
+            {
+                Say(Mode==Tool::Part && !PlacementFailure.IsEmpty() ? PlacementFailure :
+                    FString(TEXT("Finish a valid preview first")));
+                return;
+            }
             {
                 const bool Wiring=Mode==Tool::Lead;
                 const bool StayWiring=Wiring && !LooseLead;
@@ -1207,7 +1217,8 @@ public:
             const auto Controls=FString::Printf(TEXT("%s place    %s %s    %s    %s"),
                 Pull.Dragging() ? TEXT("Release to") : *Accept,
                 Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
-            Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls);
+            PlacementFailure.Reset();
+            Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
             if (!Pad && (Pull.Dragging() || Hand.Moving()))
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
                     TEXT("Wheel   Rotate      Alt + wheel   Depth      Shift   Fine      M   Snap      G   Grid");
