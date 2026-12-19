@@ -4,11 +4,13 @@
 #include "FittedLine.h"
 #include "FieldThrower.h"
 #include "Ratchet.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/App.h"
 
 namespace Tether
 {
@@ -111,6 +113,60 @@ struct FGrapple::FDevice
 #if UE_BUILD_DEVELOPMENT
     const bool Review = FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
     const TCHAR* Refusal = nullptr;
+    const bool ReviewSpan = Review && FApp::IsUnattended() &&
+        FParse::Param(FCommandLine::Get(),TEXT("TetherSpanReview"));
+    uint64 SpanSerial=0;
+    double SeatTime=0.;
+    FVector SeatView{};
+    int Samples=0;
+
+    // Inspect the actual displayed nodes at catch, after settling and on
+    // the first substantial turn. Never supply these probes to the drive.
+    void InspectSpan(const FFrame& F, double Dt, const Line::MeshView& View)
+    {
+        auto* Surface=First.GetComponent();
+        if (Shot.Mode!=EStage::Seated || Shot.Claimed() || !IsValid(Surface)) return;
+        if (SpanSerial!=Shot.Serial)
+        {
+            SpanSerial=Shot.Serial;
+            SeatTime=0.;
+            SeatView=F.Forward;
+            Samples=0;
+        }
+        else SeatTime+=Dt;
+        if (Samples>=3 || (Samples==1 && SeatTime<.4) ||
+            (Samples==2 && (F.Forward|SeatView)>.88)) return;
+        ++Samples;
+        const auto& S=Shot.Read().Current;
+        std::array<Point,13> Nodes{};
+        if (!Prop.Strand.ReadNodes(S.Tag,Nodes))
+        {
+            UE_LOG(LogTemp,Display,TEXT("TETHER_SPAN seq=%llu sample=%d visible=0"),SpanSerial,Samples);
+            return;
+        }
+        const auto Params=Query();
+        int Found=0,Under=0,Obscured=0;
+        const double Radius=Installed.DiameterM*50.;
+        for (int I=1; I<12; ++I)
+        {
+            const auto P=Unreal(Nodes[I]);
+            const FVector Top(P.X,P.Y,FMath::Max3(P.Z,S.A.WorldCm.Z,S.B.WorldCm.Z)+100.);
+            FHitResult Floor,Block;
+            const bool Sampled=Surface->LineTraceComponent(Floor,Top,P-FVector(0.,0.,250.),Params) &&
+                Floor.IsValidBlockingHit() && Floor.ImpactNormal.Z>0.;
+            const double Gap=Sampled ? P.Z-Floor.ImpactPoint.Z : 0.;
+            const bool Hidden=Owner->GetWorld()->LineTraceSingleByChannel(Block,F.Eye,P,ECC_Visibility,Params) &&
+                Block.Distance+.1<FVector::Distance(F.Eye,P);
+            Found+=int(Sampled);
+            Under+=int(Sampled && Gap<0.);
+            Obscured+=int(Hidden);
+            UE_LOG(LogTemp,Display,TEXT("TETHER_NODE i=%d world=%s surface=%d gapCm=%.3f obscured=%d drawRadiusCm=%.4f"),
+                I,*P.ToString(),int(Sampled),Gap,int(Hidden),View.DrawRadius(Radius,Cm(F.Eye),Nodes[I]-Cm(F.Eye)));
+        }
+        UE_LOG(LogTemp,Display,TEXT("TETHER_SPAN seq=%llu sample=%d first=%d visible=1 t=%.4f found=%d under=%d obscured=%d paid=%.4f slack=%.4f pinA=%.5f pinB=%.5f"),
+            SpanSerial,Samples,int(F.FirstPerson),SeatTime,Found,Under,Obscured,S.PaidM,Shot.Read().SlackM,
+            (Nodes.front()-S.A.WorldCm).Size(),(Nodes.back()-S.B.WorldCm).Size());
+    }
 #endif
 
     void Rejected(const TCHAR* Reason, const FHitResult& Hit) const
@@ -265,8 +321,12 @@ struct FGrapple::FDevice
         const bool Current=Shot.Claimed() && Meter.Tag==Shot.Read().Current.Tag;
         const bool Running=Current && (Meter.Status==Line::Response::Winding ||
             Meter.Status==Line::Response::Lowering);
-        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt,View,
+        const bool Shown=Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt,View,
             Current ? Meter.LoadFraction : 0.,Running);
+#if UE_BUILD_DEVELOPMENT
+        if (ReviewSpan && Shown) InspectSpan(F,Dt,View);
+#endif
+        return Shown;
     }
 
     void UpdateFreePose(const FFrame& F, double Dt)

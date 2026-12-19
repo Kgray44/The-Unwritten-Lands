@@ -15,6 +15,7 @@ class FAscent
     FVector Offset{};
     L::End Mount{};
     double RadiusCm=0.;
+    double RestFeet=0.;
     bool OwnsMode=false;
     bool Stepping=false;
     double StepEnd=0.;
@@ -89,6 +90,7 @@ public:
             !Tool.InspectSeat(Cable,Contact,Support) || !Site->Resolve(Player,Contact,Support) ||
             !Site->Current(Player) || Gear.EnergyJ<=0. || Player.IsPlayingRootMotion()) return false;
         Pier=Site;
+        RestFeet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
         const auto& Shot=Cable.Current;
         Offset=Vector(Shot.A.WorldCm)-Player.GetActorLocation();
         if (Offset.Size()>150. || (Vector(Shot.B.WorldCm)-Vector(Shot.A.WorldCm)).GetSafeNormal().Z<.94) return false;
@@ -107,6 +109,9 @@ public:
         Move->SetMovementMode(MOVE_Custom,FCapsuleOwner::ReelMode);
         OwnsMode=InMode(*Move);
         if (!OwnsMode) { Tool.Release(); return false; }
+        UE_LOG(LogTemp,Display,TEXT("REEL_CLAIM offset=%s anchor=%s speed=%.4f min=%.4f brake=%.4f rest=%.5f"),
+            *Offset.ToString(),*(Vector(Shot.B.WorldCm)-Site->Base).ToString(),
+            Parts->FreeMps,Drive.MinimumM,Drive.BrakeN,RestFeet);
         UE_LOG(LogTemp,Display,TEXT("REEL_START mass=%.3f paid=%.4f slack=%.4f reserve=%.2f"),
             Move->Mass,Shot.PaidM,Cable.SlackM,Gear.EnergyJ);
         return true;
@@ -151,6 +156,7 @@ public:
             {return Path(P,Tag,A,B);};
         FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
         Outcome Result=Outcome::Invalid;
+        const auto PriorStep=Rig.Read().Tag.Step;
         const bool Kept=Tool.WithLine(Rig.Read().Tag,[&](L::Line& C){
             Result=Rig.Interval(Dt,[&](double H){return Owner.Advance(Rig,C,Seat,H);});
             // Only a clear, still-current line may retain the brake after
@@ -163,7 +169,8 @@ public:
             }
             return Result==Outcome::Accepted;
         });
-        if (Kept && Result==Outcome::Accepted) Tool.Indicate(Rig.Read());
+        // A later sweep can block after one or more accepted substeps.
+        if (Kept && Rig.Read().Tag.Step>PriorStep) Tool.Indicate(Rig.Read());
         const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
         UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
             int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),

@@ -31,6 +31,16 @@ struct Walker
 
 int main()
 {
+    for (int Count=1;Count<=23;++Count)
+    {
+        const float Dt=float(Count*L::MaxStepS);
+        assert(L::Steps(Transfer::FrameSeconds(Dt))==Count);
+        const float NextFloat=std::nextafter(Dt,1.f);
+        assert(Transfer::FrameSeconds(NextFloat)==double(NextFloat));
+        assert(L::Steps(Transfer::FrameSeconds(NextFloat))==Count+1);
+    }
+    assert(!L::Steps(Transfer::FrameSeconds(.201f)));
+    assert(!L::Steps(Transfer::FrameSeconds(0.f)));
     L::Line Cable;
     constexpr double Radius=Tether::DrumRadiusCm*.01;
     L::Profile Rig{Radius,2200.*Radius,3./Radius,1500.,.8,3200.,450.,2.4,1.,.1};

@@ -59,6 +59,15 @@ public:
     }
     double ConsumedSeconds() const {return Used;}
 
+    // Restore exact 120 Hz multiples only when the engine's float is the
+    // correctly rounded representation. Never accept a larger hitch.
+    static double FrameSeconds(float Elapsed)
+    {
+        if (!(Elapsed>0.f && double(Elapsed)<=.2)) return double(Elapsed);
+        const double Rounded=std::round(double(Elapsed)/L::MaxStepS)*L::MaxStepS;
+        return float(Rounded)==Elapsed ? Rounded : double(Elapsed);
+    }
+
     // One engine interval can straddle a taut contact. Carry forward only
     // accepted time. A hitch outside Drive's domain must end the transfer.
     template<class Advance>

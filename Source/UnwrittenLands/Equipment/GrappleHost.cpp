@@ -311,7 +311,14 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
     if (Command==TEXT("HookPierAim"))
     {
         const FVector Eye=PlayerCameraManager->GetCameraCacheView().Location;
-        SetControlRotation((TrainingPier->Base+FVector(17.,4.,440.)-Eye).Rotation());
+        // The shoulder moves with yaw. Correct pitch in its vertical plane,
+        // otherwise each new sample moves the target sideways again.
+        const FVector Target=TrainingPier->Base+FVector(17.,4.,440.);
+        FVector ToBeam=Target-Eye;
+        if (!FirstPersonWalk()) ToBeam.Y=0.;
+        UE_LOG(LogTemp,Display,TEXT("REEL_AIM first=%d eye=%s angle=%s"),
+            int(FirstPersonWalk()),*(Eye-TrainingPier->Base).ToString(),*ToBeam.Rotation().ToString());
+        SetControlRotation(ToBeam.Rotation());
         return true;
     }
     if (Command==TEXT("HookPierDown")) { SetControlRotation(FRotator(-52,0,0)); return true; }
@@ -320,6 +327,8 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
     auto* Move=Walker->GetCharacterMovement();
     FFindFloorResult Floor;
     Move->FindFloor(Walker->GetActorLocation(),Floor,false);
+    UE_LOG(LogTemp,Display,TEXT("REEL_FOOT walkable=%d island=%d gap=%.4f vz=%.3f"),
+        int(Floor.IsWalkableFloor()),int(Floor.HitResult.GetActor()==&Island),Floor.GetDistanceToFloor(),Move->Velocity.Z);
     UE_LOG(LogTemp,Display,TEXT("REEL_READ grounded=%d deck=%d claimed=%d relative=%s"),
         int(Move->IsMovingOnGround()),int(Floor.IsWalkableFloor() && Floor.HitResult.GetComponent()==TrainingPier->Deck.Get()),
         int(Grapple && Grapple->Tool.Claimed()),*(Walker->GetActorLocation()-TrainingPier->Base).ToString());
@@ -335,12 +344,13 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
     const auto Motion=Held->Ascent;
     auto* Walker=GetCharacter();
     const bool Focus=Held->Neutral && FGrappleHost::Focus(*this);
-    const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton);
+    const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
     const bool Lower=IsInputKeyDown(EKeys::S);
     if (Walker && Held->Current(*Walker) && !ReturningForest && !CoveDestination &&
         GetNetMode()==NM_Standalone && HasAuthority() &&
         Walker->GetActorLocation().Equals(Before,.01) &&
-        Motion->Update(*Walker,Held->Tool,Seconds,Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),ReelEquipment)) return;
+        Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
+            Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),ReelEquipment)) return;
     Held->Tool.Release();
     Held->EndMotion();
 #endif

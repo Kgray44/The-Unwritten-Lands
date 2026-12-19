@@ -43,6 +43,28 @@ public:
         return {true,"Built"};
     }
     bool Awake() const {return !Hidden && Tube.Awake();}
+    // Presentation diagnostics only. Copy both pins and the eleven interior
+    // nodes from the last successful Present, including a sleeping span.
+    // Never use these positions to approve a route or calculate reactions.
+    bool ReadNodes(const Stamp& Expected,std::array<Point,13>& WorldCm) const
+    {
+        if (!IsInGameThread() || Hidden || !Last.Step || Last!=Expected) return false;
+        const auto* Mesh=Tube.LiveMesh();
+        if (!Mesh || !Parent.IsValid() || !Parent->IsRegistered() || !Mesh->IsRegistered() ||
+            Mesh->GetAttachParent()!=Parent.Get() || !Mesh->IsVisible() || Mesh->bHiddenInGame ||
+            !Mesh->IsMeshSectionVisible(0) || !IsValid(Mesh->GetOwner()) || Mesh->GetOwner()->IsHidden())
+            return false;
+        auto Copy=Tube.Body.Nodes;
+        const auto& ToWorld=Mesh->GetComponentTransform();
+        for (auto& P:Copy)
+        {
+            const auto V=ToWorld.TransformPosition(FVector(P.X,P.Y,P.Z));
+            P={V.X,V.Y,V.Z};
+            if (!Detail::WorldPoint(P)) return false;
+        }
+        WorldCm=Copy;
+        return true;
+    }
     Result Present(const State& View,double Seconds,Point WindCmS={},MeshView Camera={})
     {
         auto* Mesh=Tube.LiveMesh();

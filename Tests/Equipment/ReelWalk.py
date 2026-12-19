@@ -45,10 +45,23 @@ def route(low=False, third=False):
         tap(1391,"LeftMouseButton")
     show(1398)
     mark(1412,"Read")
-    tap(1418,"Seven")
-    tap(1440,"Six")
-    mark(1460,"Read")
-    show(1463)
+    if low:
+        # The failed step must leave the line intact. Lower to the original
+        # bank, then deliberately release and recover normal walking.
+        tap(1418,"S",65)
+        show(1442)
+        show(1476)
+        mark(1488,"Read")
+        show(1490)
+        tap(1494,"Seven")
+        tap(1516,"Six")
+        mark(1536,"Read")
+        show(1539)
+    else:
+        tap(1418,"Seven")
+        tap(1440,"Six")
+        mark(1460,"Read")
+        show(1463)
     return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
 
 
@@ -65,6 +78,8 @@ def verify(text,low=False,third=False):
     opening=re.search(r"REEL_START mass=([\d.]+) paid=([\d.]+) slack=([\d.]+) reserve=([\d.]+)",text)
     assert opening
     mass,paid,slack,initial=map(float,opening.groups())
+    rest=float(re.search(r"REEL_CLAIM .* rest=([-.\d]+)",text).group(1))
+    assert abs(rest)<4
     assert 0<mass<250 and .7<slack<paid<=24 and initial==12000
     assert text.index("TETHER_DRAW ")<text.index("cue=5 stage=3 ")<text.index("REEL_START ")
     assert text.index("REEL_HANDOFF ")<text.index("TETHER_STOW ")
@@ -78,15 +93,19 @@ def verify(text,low=False,third=False):
         if "REEL_STEP kept=" not in line:
             continue
         row={k:float(v) for k,v in re.findall(r"(\w+)=([-.\d]+)",line.split("REEL_STEP ")[1])}
-        assert row["kept"]==1 and row["result"]==2
+        assert row["kept"]==1
+        if row["result"]!=2:
+            # A swept floor can reject the very last lowering increment.
+            # Only accept this at the foot of the pier, before manual release.
+            assert low and len(marks) in (4,5) and row["result"]==1 and abs(row["feet"]-rest)<4
         assert row["input"]>=last and row["reserve"]>=0
         assert abs(initial-row["reserve"]-row["input"])<.001
         assert 0<=row["force"]<=3200 and row["paid"]>=.5199
         last=row["input"]
-        assert len(marks)<4
+        assert len(marks)<(6 if low else 4)
         assert row["wind"]+row["lower"]<=1 and row["focus"]==1
         phases[len(marks)].append(row)
-    assert len(marks)==5 and all(m==(0,0,1) for m in marks[:3])
+    assert len(marks)==(6 if low else 5) and all(m==(0,0,1) for m in marks[:3])
     assert sum(row["wind"] for row in phases[0])>=36 and last>0
     assert any(row["lower"] for row in phases[1]) and any(row["wind"] for row in phases[2])
     for group in (phases[0],phases[2]):
@@ -99,14 +118,23 @@ def verify(text,low=False,third=False):
     assert phases[0][-1]["paid"]<paid-slack
     assert phases[1][-1]["paid"]>phases[0][-1]["paid"]+.1
     assert phases[2][-1]["paid"]<phases[1][-1]["paid"]-.1
-    assert all(abs(r["feet"])<1. for r in phases[0] if r["paid"]>paid-slack+.01)
+    assert all(abs(r["feet"]-rest)<1. for r in phases[0] if r["paid"]>paid-slack+.01)
     # The ledger must account for at least the gain in gravitational
     # potential energy from the initially stationary pawn, allowing 1 cm
     # for reporting and a variable fractional contact step.
     assert last>=mass*9.80*(above[2]-1.)*.01
     if low:
         assert "REEL_HANDOFF clear=0" in text and "REEL_HANDOFF clear=1" not in text
-        assert marks[3:]==[(0,0,1),(1,0,0)]
+        assert marks[3:]==[(0,0,1),(0,0,1),(1,0,0)]
+        drop=phases[4]
+        assert len(drop)>=60 and sum(r["lower"] for r in drop)>=60
+        assert drop[0]["feet"]>150 and abs(drop[-1]["feet"]-rest)<4
+        assert drop[-1]["paid"]>drop[0]["paid"]+1.4
+        assert all(-125<=r["vz"]<=25 for r in drop)
+        readings=re.findall(r"REEL_FOOT walkable=(\d) island=(\d) gap=([-.\d]+) vz=([-.\d]+)",text)
+        assert len(readings)==6 and all(w==i=="1" and 0<=float(gap)<6 for w,i,gap,v in readings[-2:])
+        assert abs(float(readings[-1][3]))<1
+        assert re.search(r"REEL_READ grounded=0 deck=0 claimed=1[^\n]*\n(?:(?!REEL_READ).)*?Input\.\+key Seven.*?cue=6 stage=4.*?TETHER_STOW",text,re.S)
     else:
         assert "REEL_HANDOFF clear=1" in text and "REEL_STEP finished=1" in text
         assert marks[3:]==[(1,1,0),(1,1,0)]

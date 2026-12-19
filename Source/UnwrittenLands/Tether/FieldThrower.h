@@ -25,7 +25,8 @@ struct FFieldThrower
     TWeakObjectPtr<FMesh> Frame, Lever, Needle, Nose, Claws[3];
     TWeakObjectPtr<UMaterialInterface> Finish;
     Ingenuity::LineV1::Key Drawn{};
-    double Open = 0.;
+    double Open = 0., BrakeAngle = -8.;
+    bool Posed = false;
 
     void Clear()
     {
@@ -39,6 +40,7 @@ struct FFieldThrower
         for (auto& Claw : Claws) Drop(Claw);
         Works.Clear();
         Drop(Nose); Drop(Needle); Drop(Lever); Drop(Frame);
+        Posed=false;
         Finish.Reset();
     }
     bool Valid() const
@@ -98,7 +100,8 @@ struct FFieldThrower
         if (!FReelWorks::Bushings(Stock,Parts)) return false;
         // Rear-facing spring gauge. Full sweep is the working brake
         // limit of this assembly. The red index marks that limit.
-        Dial={InputX-2.56,-4.65,Z+1.25};
+        Dial={InputX-2.56,-4.65,Z+2.75};
+        Stock.Rail({InputX-1.,-4.65,Z},{InputX-1.74,-4.65,Z+2.52},1.24,1.92,Blue);
         Stock.Rim(Dial+FVector(.61,0,0),.04,2.28,.96,Blue,32);
         Stock.Rim(Dial+FVector(.13,0,0),2.06,2.31,.36,Bronze,32);
         for (int I=0; I<=8; ++I)
@@ -141,7 +144,10 @@ struct FFieldThrower
         Frame->SetWorldTransform(Pose);
         Works.Pose(PaidM,Lid);
         const bool Held=Stage==EStage::Seated && !Running;
-        Lever->SetRelativeLocationAndRotation(Pivot,FRotator(Held ? 16. : -8.,0.,0.));
+        const double BrakeTarget=Held ? 16. : -8.;
+        BrakeAngle=Posed ? FMath::FInterpConstantTo(BrakeAngle,BrakeTarget,Seconds,240.) : BrakeTarget;
+        Posed=true;
+        Lever->SetRelativeLocationAndRotation(Pivot,FRotator(BrakeAngle,0.,0.));
         Needle->SetRelativeLocationAndRotation(Dial,FQuat(FVector::ForwardVector,1.2-2.4*Load));
 
         const bool Docked = Stage==EStage::Ready;
