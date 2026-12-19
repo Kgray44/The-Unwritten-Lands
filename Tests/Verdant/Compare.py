@@ -1,16 +1,83 @@
 """Validate raw Windward station receipts. Never compare unmatched camera frames."""
 from pathlib import Path
-import csv
 import math
 import re
-import statistics
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"Tools"))
+from FrameAudit import TIMES, GAUGES, capture, summary
 
 SCENES = ("V01", "V02", "V03", "V04", "V05", "V01-slope", "V05-strata", "V02-path")
 WINDOWS = tuple(range(0,97,8))
 
 
-def audit(logfile):
+def holds(rows):
+    # Timed from the CSV command event, independent of editor startup.
+    # Each 68-tick camera settle leaves 24 ticks to stream, 40 to measure
+    # and four ticks of separation before screenshot readback.
+    shots = [(i,label) for i,row in enumerate(rows)
+             for label in re.findall(r"Shot filename=Valley-(\S+)\.png", row[0])]
+    assert [label for _,label in shots]==[f"{s}-{j:03d}" for s in SCENES for j in WINDOWS]
+    windows = {}
+    for i,label in shots:
+        if not label.endswith("-000"):
+            continue
+        assert i>=44
+        segment = rows[i-44:i-4]
+        assert len(segment)==40 and all("Shot " not in row[0] for row in segment)
+        windows[label[:-4]]=segment
+    return windows
+
+
+def timings(trace, text):
+    with trace.open(encoding="utf-8-sig") as fp:
+        header, rows, context = capture(fp)
+    end, = re.findall(r'CSVEvent "Cmd: CsvProfile Stop" \[Frame (\d+)\]', text, re.I)
+    count, = re.findall(r"LogCsvProfiler: Display:\s+Frames : (\d+)", text)
+    assert len(rows)==int(count)==int(end)+1 and len(rows)>=len(SCENES)*150
+    quality = tuple(re.findall(r"Applying CVar settings from Section \[(\w+Quality@\w+)\]",text))
+    assert quality and context["gpu"] and context["rhiname"]
+    print(context,quality)
+    windows = holds(rows)
+    warm = [row for group in windows.values() for row in group]
+
+    def measure(group, name):
+        if name not in header:
+            return None
+        idx=header.index(name)
+        values = [float(r[idx]) for r in group if len(r)>idx and r[idx]]
+        assert all(math.isfinite(v) and v>=0 for v in values),name
+        # UE zero-fills unavailable counters. Never infer a gain from a gap.
+        return summary(values) if len(values)==len(group) and min(values)>0 else None
+
+    report = {}
+    for title,group in (("full route including screenshots",rows),("stationary pre-shot",warm)):
+        print(title,len(group),"frames")
+        for key in (*TIMES,*GAUGES,"GPUSceneInstanceCount"):
+            result=measure(group,key)
+            if not result:
+                print(key,"missing or incomplete")
+                continue
+            print(key,"median/p95/p99/max",*(round(result[k],3) for k in ("median","p95","p99","maximum")))
+    for name,group in [*windows.items(),("overall",warm)]:
+        report[name]={k:measure(group,k) for k in ("GameThreadTime","RenderThreadTime","GPUTime")}
+    return context,quality,report
+
+
+def compare_performance(before,after):
+    assert before[:2]==after[:2],"machine, driver, engine, display or quality changed"
+    for scene,values in before[2].items():
+        for key,a in values.items():
+            b=after[2][scene][key]
+            if a is None or b is None:
+                print(scene,key,"no matched timing")
+                continue
+            delta=b["p95"]-a["p95"]
+            print(scene,key,f"stationary p95 {a['p95']:.3f} -> {b['p95']:.3f} ms ({delta:+.3f})",
+                  "REVIEW" if delta>1. else "")
+
+
+def audit(logfile, reports=None):
     log = Path(logfile)
     saved = log.parents[1]/"Tests"/log.stem/"Saved"
     text = log.read_text(errors="replace")
@@ -70,27 +137,22 @@ def audit(logfile):
             assert all(abs(x-y)<.01 for x,y in zip(a[2:8],b[2:8])), (name,i)
     print(log.stem, len(frames), size, "reverse pose PASS")
     trace, = (saved/"Profiling/CSV").glob("*.csv")
-    with trace.open(encoding="utf-8-sig") as fp:
-        rows = [r for r in csv.DictReader(fp) if (r.get("FrameTime") or "")[:1].isdigit()]
-    assert len(rows)>=len(SCENES)*150
-    for key in ("FrameTime","GameThreadTime","RenderThreadTime","GPUTime","GPUSceneInstanceCount"):
-        if key not in rows[0]:
-            print(key, "not measured")
-            continue
-        x = sorted(float(r[key]) for r in rows if r.get(key))
-        print(key, len(x), "median/p95/p99/max", *(round(y,3) for y in
-              (statistics.median(x), x[math.ceil(.95*len(x))-1],x[math.ceil(.99*len(x))-1],x[-1])))
+    report = timings(trace, text)
+    if reports is not None:
+        reports.append(report)
     return size,frames,river
 
 
 if __name__ == "__main__":
     if not __debug__: raise RuntimeError("Run the comparison with assertions enabled")
     assert len(sys.argv) in (2,3)
-    size,base,reference = audit(sys.argv[1])
+    reports=[]
+    size,base,reference = audit(sys.argv[1],reports)
     if len(sys.argv)==3:
-        other,candidate,trial = audit(sys.argv[2])
+        other,candidate,trial = audit(sys.argv[2],reports)
         assert reference==trial, "river changed"
         assert size==other
         for label,pose in base.items():
             assert all(abs(a-b)<.001 for a,b in zip(pose,candidate[label])), label
-        print("Matched pose, lens, simulation time and weather. Check renderer and machine settings independently.")
+        compare_performance(*reports)
+        print("Matched pose, lens, simulation time, weather and recorded hardware settings. Power and thermals unverified.")
