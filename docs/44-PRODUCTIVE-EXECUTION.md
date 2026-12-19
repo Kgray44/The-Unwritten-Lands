@@ -1,5 +1,9 @@
 # 44 · Productive execution, parking and resource conservation
 
+## Momentum · 19 December 2026
+
+A ready handoff need not end useful work. Keep the primary return immutable. Continue a bounded, independently valuable successor or focused research in the assigned scope while integration proceeds. Reassess benefit, dependencies, quota and risk at each return. Park when the next step needs evidence or access, duplicates work or offers little value. Resume on a concrete change. Keep player priority, storage checks, exclusive ownership, one worker and truthful evidence. Avoid polling, placeholder audits and idle agents.
+
 Owner directive · 18 December 2026. Mandatory across Genesis Core, all thirteen owner-authorized specialist chats, internal Fidelity/Optimization reviews, and future tracks. This governs development execution, not simulation fidelity. It supplements [12](12-CONTINUOUS-DEVELOPMENT.md), [17](17-RESOURCE-COORDINATION.md), [34](34-TANGIBLE-PLAYABLE-PROGRESS.md), and [43](43-EXPANSION-INTEGRATION.md). Where older wording says to continue immediately or always work while waiting, it means **only the next substantive, authorized, independently actionable increment**. No expectation of permanent activity, busywork or indefinite autonomous continuation. Preserve ambitious scope, independent promotion, player priority and all existing safety/verification gates.
 
 ## State and immediate triage

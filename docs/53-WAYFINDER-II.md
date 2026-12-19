@@ -1,5 +1,23 @@
 # 53 · Project Wayfinder II — native game interface overhaul
 
+## Creator recovery and visual acceptance · 19 December 2026
+
+[Track the owner decision and ordinary verification](https://github.com/Kgray44/The-Unwritten-Lands/issues/88). Record seven independent states for each substantial interface change.
+
+1. Source implemented
+2. Compiled
+3. Functionally verified
+4. Integrated
+5. Verified in the ordinary packaged game
+6. Visually reviewed
+7. Owner visually accepted
+
+Only the owner can close artistic acceptance. Continue clearly labelled work in progress and other game development. Supply real gameplay screenshots, before and after where available, interaction footage when practical, activation, build, revision and unresolved deviations.
+
+Require the Identity creator at compile time. Prove F10 → Wardrobe with the field camera stowed in third person. Require SFitting activation, a rendered character, preview, undo, discard, apply, named outfit, restart and input recovery. BookRoute, IdentityReview and LegacyWardrobe only qualify diagnostics. Preserve profile conflict and guest authority checks. Cover both input families, 720p and 2560×1600, scale, contrast, light, shade and obstructed inspection.
+
+Keep the live subject right of centre, choices grouped left, with pine gradients, amber selection, ivory type, independent focus and restrained cartographic details. Use real game assets for cached portraits and thumbnails. Expand head silhouettes, hair, features, complexion and build through compatible native assets and stable option IDs. Preserve the environment on pause with clear location and Resume. Carry this direction into expressive gestures, construction, engineering, journal, map, photography, settings and HUD. Core owns publication, Wayfinder II interaction, Identity profiles and customization, Embodiment representation, Optimization cost. Gameplay teams keep their mechanics.
+
 **Owner-directed · 18 December 2026 · immediate high-priority redesign.** This is the governing design and delivery contract for Wayfinder II, the replacement player-facing interface of The Unwritten Lands. It supersedes conflicting presentation and interaction directions in [21](21-WAYFINDER.md), not the proven gameplay, privacy, persistence, accessibility or authority contracts. Verdant and other independently useful development continue in parallel. This design is not evidence that the replacement has been implemented or shipped.
 
 ## 1. Owner decision and starting point

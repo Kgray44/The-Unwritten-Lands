@@ -262,7 +262,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Gestures, Wardrobe (third person), Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward, F10 > Workshop. S fits a starter drive. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it and its leads. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. Tether.cmd enables the optional solo field preview. In Wildwood use 6 to draw or stow, hold RMB to aim, LMB to fire and 7 to recall. Rock lips only. No climbing. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Gestures, Wardrobe (third person, Page Up and Page Down for Appearance and Outfits, drag to turn and scroll to zoom, Apply Look commits the draft), Build, Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward use F10 > Build, choose and press Enter, E to place or use, / cancels, K saves. 8 starts field devices, E operates or connects, G opens gestures. F10 > Workshop opens the board. S fits a starter drive. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it and its leads. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. Tether.cmd enables the optional solo field preview. In Wildwood use 6 to draw or stow, hold RMB to aim, LMB to fire and 7 to recall. Rock lips only. No climbing. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
@@ -724,12 +724,15 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
     log = LOG / (key + "-" + place + "Smoke.log")
     if profile.exists() or log.exists():
         raise RuntimeError("Cove proof requires a fresh profile and log")
+    # Keep the selector open for another five seconds before taking the
+    # gallery shot. Travel cancels pending reads. Preserve all later intervals
+    # and still require the exact nine attached images in the receipt.
     keys = ("205:Genesis.BookRoute Down,215:Genesis.BookRoute Down,230:Genesis.BookRoute Frame,"
-            "250:Genesis.BookRoute Enter,265:Genesis.BookRoute Down,279:Genesis.BookRoute Frame,"
-            "290:Genesis.BookRoute Enter,390:Genesis.BookRoute Frame,408:Genesis.BookRoute Enter,"
-            "820:Shot,831:Input.+key W,857:Shot,882:Input.+key V,883:Input.-key V,886:Shot,"
-            "907:Shot,928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,"
-            "1075:Shot,1098:Input.-key W,1120:Shot,1200:Input.+key K,1201:Input.-key K")
+            "250:Genesis.BookRoute Enter,265:Genesis.BookRoute Down,399:Genesis.BookRoute Frame,"
+            "410:Genesis.BookRoute Enter,510:Genesis.BookRoute Frame,528:Genesis.BookRoute Enter,"
+            "940:Shot,951:Input.+key W,977:Shot,1002:Input.+key V,1003:Input.-key V,1006:Shot,"
+            "1027:Shot,1048:Shot,1069:Shot,1090:Shot,1111:Shot,1132:Shot,1153:Shot,1174:Shot,"
+            "1195:Shot,1218:Input.-key W,1240:Shot,1320:Input.+key K,1321:Input.-key K")
     keys = keys.replace("265:Genesis.BookRoute Down,", more + "265:Genesis.BookRoute Down,")
     old = os.environ.get("UNWRITTEN_REVIEW_ROOT")
     os.environ["UNWRITTEN_REVIEW_ROOT"] = str(ROOT)
@@ -737,8 +740,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         run([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
              "-BookRoute", "-CoveMenuReview", "-WaymarkTest", "-SaveToUserDir", f"-UserDir={profile}",
              "-WildsAudit", "-ReachAudit", "-ReachVerify", "-Windowed", "-ForceRes", "-ResX=1280",
-             "-ResY=720", "-Deterministic", "-fps=24", "-seconds=54", "-NoIni", f"-abslog={log}",
-             "-ExecCmds=CsvProfile FRAMES=1250", "-LogCmds=LogCharacterMovement VeryVerbose",
+             "-ResY=720", "-Deterministic", "-fps=24", "-seconds=59", "-NoIni", f"-abslog={log}",
+             "-ExecCmds=CsvProfile FRAMES=1370", "-LogCmds=LogCharacterMovement VeryVerbose",
              "-csvExecCmds=" + keys], LOG / (key + "-" + place + "Process.log"))
     finally:
         if old is None:

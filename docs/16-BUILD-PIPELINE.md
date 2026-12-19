@@ -1,5 +1,9 @@
 # Background packaging and four-build retention
 
+## Combined releases · 19 December 2026
+
+Core groups compatible ready additions before the native build and verifies the combined result before enqueue. Keep separate rollback boundaries and name each visible route in the receipt. Queue one coherent revision per batch and keep only the newest pending request. An unfinished experiment stays separate. All existing rotation, admission and player protections remain in force.
+
 [Delivery workflow](08-DELIVERY.md) · [Resource policy](17-RESOURCE-COORDINATION.md) · [Core handoff](12-CONTINUOUS-DEVELOPMENT.md)
 
 **Packaging serves the player.** Core queues each coherent, player-visible checkpoint immediately, then continues development. Fidelity and Optimization start from the same saved revision. Neither the lead chat nor its subagents wait, poll to completion or condition their next task on a cook, smoke test or publication.
