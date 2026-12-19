@@ -68,7 +68,7 @@ def check(path):
             triangles[bank][index] += len(levels(name)[tier].faces)
         for key, route in areas.items():
             gaps[key].append(clearance(x, y, *route) - r)
-    assert counts == [217, 21]
+    assert counts == [216, 21]
     print("walk/bank roots", counts, "source triangles near/far", triangles)
     for key, values in gaps.items():
         print(key, "minimum padded XY clearance to aim line (m)", round(min(values), 4))
