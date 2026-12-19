@@ -11,6 +11,13 @@ from Tools.Verdant.Aesthetica import ScarpFaces as F
 # approximate readings of bright groups in the stored editor controls.
 # These are witnesses, never runtime placement or seed overrides.
 WALKS = (
+    ("845b1ddb",11,(32.33854,0.,10.79285),
+     {(24,0):(664,341),(22,1):(718,337),(21,1):(739,363),(23,2):(752,306),
+      (20,2):(797,334),(23,4):(830,242)}),
+    ("845b1ddb",14,(43.62604,0.,9.30845),
+     {(24,0):(672,314),(22,1):(740,306),(21,1):(771,333),(23,2):(786,264),
+      (20,2):(854,295),(23,4):(887,182),(20,5):(1037,123),(19,5):(1139,121),
+      (18,5):(1151,177),(17,4):(1252,235)}),
     ("0aeba0a3",14,(43.62604,0.,6.97592),
      {(24,11):(1243,195),(25,12):(1266,130),(33,13):(1059,218)}),
     ("0aeba0a3",16,(47.86753,3.46336,6.62599),
@@ -202,19 +209,23 @@ def inspect(digest,sites,heights,meshes):
     return np.r_[len(sites),(sites[:,2]==0).sum(),counts,pairs,len(witness)]
 
 
-def check(path):
+def check(path,drumlins=False):
     meshes = sources()
+    expected = {"845b1ddb":204,"3f4774a5":204} if drumlins else DIGESTS
     seen = {}
     with Path(path).open(encoding="ascii") as stream:
         for header in stream:
             seed,digest,count = header.split()
-            assert digest not in seen and DIGESTS[digest]==int(seed)
+            assert digest not in seen and expected[digest]==int(seed)
             heights = np.loadtxt(stream,max_rows=257)*.01
             sites = np.loadtxt(stream,max_rows=int(count))
             assert heights.shape==(257,257) and sites.shape==(int(count),11)
             assert np.isfinite(sites).all() and np.isin(sites[:,2:4],np.arange(4)).all()
             seen[digest] = inspect(digest,sites,heights,meshes)
-    assert set(seen)==set(DIGESTS)
+    assert set(seen)==set(expected)
+    if drumlins:
+        print("Drumlins and Crags",sum(seen.values()))
+        return
     print("six",sum(v for k,v in seen.items() if k!="2d098083"))
     print("with Ravines",sum(seen.values()))
 
@@ -222,4 +233,4 @@ def check(path):
 if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Assertions required")
-    check(sys.argv[1])
+    check(sys.argv[1],"--drumlins" in sys.argv)

@@ -104,7 +104,8 @@ def island(grid):
 
 def off_route(grid,ordinal=5212377):
     """Stratify by substrate before choosing any pixels. XY targets only."""
-    z,channel,_,rock,_,d,nz,s,_,w,f,_ = grid.transpose(2,0,1)
+    # Classify in the stored precision, including the 2.70 m shore limit.
+    z,channel,_,rock,_,d,nz,s,_,w,f,_ = np.asarray(grid,dtype="<f4").transpose(2,0,1)
     j,i = np.indices(z.shape)
     radius = np.hypot(i-128,j-128)*4.
     outer = (z>0.)&(channel>26.)&(radius>112.)

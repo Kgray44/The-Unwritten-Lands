@@ -4,6 +4,9 @@
 #include <Landscape/Scarp.h>
 #include <Landscape/ArrivalGrid.h>
 #include <Verdant/Terra/Ravines.h>
+#ifdef DRUMLINS_SCARPS
+#include <Verdant/Terra/Crags.h>
+#endif
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -61,15 +64,23 @@ int main()
 
     using namespace Terra::Valley;
     struct Trial { Coast::U32 Seed,Digest; int Profile; };
+#ifdef DRUMLINS_SCARPS
+    constexpr Trial trials[]={{204,0x845b1ddb,7},{204,0x3f4774a5,8}};
+#else
     constexpr Trial trials[]={{109,0x0aeba0a3,3},{1166,0x13780f7c,3},{31,0xd18624af,3},
                               {205,0x1d843395,4},{207,0xbf9257ba,4},{222,0x88e632a1,4},
                               {205,0x2d098083,5}};
+#endif
     std::fprintf(stderr,"display %zu bytes\n",sizeof(Display<>));
     for (const auto& [seed,digest,profile]:trials)
     {
         const Coast::Field field{seed,512.,84.};
+#ifdef DRUMLINS_SCARPS
+        const auto w=profile==7 ? Drumlins::Generate(field) : Crags::Generate(field);
+#else
         const auto w=profile==5 ? Ravines::Generate(field) :
                      profile==4 ? Uplands::Generate(field) : GenerateCove(field);
+#endif
         assert(w.Valid() && w.Digest==digest && w.Producer==0x54530100u+profile);
         const auto ground=[&](double x,double y)
         {
@@ -100,7 +111,8 @@ int main()
         // Reverse replay must give identical results at every signed cell.
         std::vector<Face> result(sites.size());
         const int size=int(sites.size());
-        assert(size>=1200 && size<=4096);
+        assert(size>0 && size<=4096);
+        if (profile<7) assert(size>=1200);
         Display<4096> all;
         for (int k=0;k<size;++k)
         {
