@@ -7,14 +7,14 @@ import re
 import subprocess
 
 from Check import F1, F2, ROOT, SOURCE, Surfaces
-from Tools.Verdant.Aesthetica import Bedrock, Distance, Escarpment, Fracture, Humus, Ridge, Spall, Watershed
+from Tools.Verdant.Aesthetica import Bedrock, Distance, Escarpment, Facies, Fracture, Humus, Ridge, Spall, Watershed
 
 REL = Path("Content/UnwrittenLands/Verdant/Aesthetica")
 GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
-            escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False):
+            escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -30,10 +30,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[texture] = []
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
-                    spall_only, fracture_only, humus_only))
+                    spall_only, fracture_only, humus_only, facies_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
-    cliff = escarpment_only or fracture_only or humus_only
+    derived = humus_only or facies_only
+    cliff = escarpment_only or fracture_only or derived
     if bedrock_only or distance_only or watershed_only or cliff:
         references = {k: v for k, v in references.items() if k.startswith("F1/") and
                       ("Duff" in k or k.startswith("F1/T_Gneiss_"))}
@@ -51,7 +52,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references[extra] = []
         references["Escarpment/M_Escarpment"] = references["Valley/M_Watershed"]+[extra]
         references["Escarpment/MI_Escarpment"] = ["Escarpment/M_Escarpment"]
-    if fracture_only or humus_only or (root / "Fracture").exists():
+    if fracture_only or derived or (root / "Fracture").exists():
         shaders["Fracture"] = Fracture.derive(shaders["Escarpment"])
         extra = "Fracture/T_Fracture_Field"
         references[extra] = []
@@ -61,6 +62,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         shaders["Humus"] = Humus.derive(shaders["Fracture"])
         references["Humus/M_Humus"] = references["Fracture/M_Fracture"]
         references["Humus/MI_Humus"] = ["Humus/M_Humus"]
+    if facies_only or (root / "Facies").exists():
+        shaders["Facies"] = Facies.derive(shaders["Fracture"])
+        references["Facies/M_Facies"] = references["Fracture/M_Fracture"]
+        references["Facies/MI_Facies"] = ["Facies/M_Facies"]
     if ridge_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if ridge_only or (root / "F3").exists():
@@ -95,8 +100,8 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         p = root / (key + ".uasset")
         data = p.read_bytes()
         if ((isolated and key.startswith(("F1/", "F2/"))) or (cliff and key.startswith("Valley/"))
-                or ((fracture_only or humus_only) and key.startswith("Escarpment/"))
-                or (humus_only and key.startswith("Fracture/"))):
+                or ((fracture_only or derived) and key.startswith("Escarpment/"))
+                or (derived and key.startswith("Fracture/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4"}
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
@@ -137,6 +142,8 @@ if __name__ == "__main__":
     parser.add_argument("--spall", action="store_true", help="Check the isolated Cove mesh project")
     parser.add_argument("--fracture", action="store_true", help="Check the isolated 12.8 m section")
     parser.add_argument("--humus", action="store_true", help="Check the isolated Cove soil pair")
+    parser.add_argument("--facies", action="store_true", help="Check the isolated regional pair")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
-                             args.watershed, args.escarpment, args.spall, args.fracture, args.humus), indent=2))
+                             args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
+                             args.facies), indent=2))

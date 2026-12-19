@@ -14,8 +14,8 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False, fracture=False, humus=False):
-    editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture", "Humus")
+          spall=False, fracture=False, humus=False, facies=False):
+    editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture", "Humus", "Facies")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -29,9 +29,10 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies)) > 1:
         raise ValueError("Use independent private projects")
-    cliff = escarpment or fracture or humus
+    derived = humus or facies
+    cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
@@ -48,10 +49,10 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         if cliff:
             for prefix in ("M_", "MI_"):
                 asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Valley"/(prefix+"Watershed.uasset"), "fca42b01")
-            if fracture or humus:
+            if fracture or derived:
                 for item in ("M_Escarpment", "MI_Escarpment", "T_Fissure_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Escarpment"/(item+".uasset"), "dbc97998")
-            if humus:
+            if derived:
                 for item in ("M_Fracture", "MI_Fracture", "T_Fracture_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Fracture"/(item+".uasset"), "f84e6cd4")
         if escarpment or fracture:
@@ -105,5 +106,6 @@ if __name__ == "__main__":
     mode.add_argument("--spall", action="store_true")
     mode.add_argument("--fracture", action="store_true")
     mode.add_argument("--humus", action="store_true")
+    mode.add_argument("--facies", action="store_true")
     args = p.parse_args()
     stage(**vars(args))

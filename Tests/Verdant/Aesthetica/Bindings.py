@@ -6,6 +6,7 @@ WATERSHED = "Valley/MI_Watershed"
 ESCARPMENT = "Escarpment/MI_Escarpment"
 FRACTURE = "Fracture/MI_Fracture"
 HUMUS = "Humus/MI_Humus"
+FACIES = "Facies/MI_Facies"
 
 
 def path(stem):
@@ -24,11 +25,11 @@ def check_bound(material, name, wetness, u):
         raise ValueError("Disabled new shading on " + name)
     rock = name in ("F1/MI_Gneiss", "F3/MI_Shoulder")
     sets = [("Va", "F1", "Gneiss" if rock else "Duff")]
-    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT, FRACTURE, HUMUS):
+    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
-    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT, FRACTURE, HUMUS):
+    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES):
         sets.append(("Vc", "F1", "Gneiss"))
         if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
             raise ValueError("Disabled cliff layer")
@@ -43,7 +44,7 @@ def check_bound(material, name, wetness, u):
     return applied
 
 
-def verify_watershed(land, escarpment=False, fracture=False, humus=False):
+def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies=False):
     """V8 ground only. Separately require VALLEY_MESH fields=1 and sampled=points."""
     import unreal as u
     air = land.sample_environment(land.get_actor_location())
@@ -51,8 +52,12 @@ def verify_watershed(land, escarpment=False, fracture=False, humus=False):
         raise ValueError("Missing current island wetness")
     ground, = land.get_components_by_class(u.GenesisTerrain)
     mat = ground.get_material(0)
-    fracture = fracture or humus
+    if facies and humus:
+        raise ValueError("Choose a single Fracture derivative")
+    fracture = fracture or humus or facies
     target = HUMUS if humus else FRACTURE if fracture else ESCARPMENT if escarpment else WATERSHED
+    if facies:
+        target = FACIES
     wet = check_bound(mat, target, air.wetness, u)
     mix = mat.get_scalar_parameter_value("ValleyMix")
     if not 0 < mix <= 1 or not 0 < mat.get_scalar_parameter_value("DetailStrength") <= 1:
@@ -81,6 +86,11 @@ def verify_watershed(land, escarpment=False, fracture=False, humus=False):
         if not 0 < amount <= 1 or not 0 < mat.get_scalar_parameter_value("LooseCover") <= 1:
             raise ValueError("Disabled ground treatment or loose scatter")
         u.log(f"VA_HUMUS mix={amount:.4f}")
+    if facies:
+        amount = mat.get_scalar_parameter_value("FaciesMix")
+        if not 0 < amount <= 1:
+            raise ValueError("Disabled regional treatment")
+        u.log(f"VA_FACIES mix={amount:.4f}")
     maps = 11 if fracture else 10 if escarpment else 9
     u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps={maps} tile_cm=128")
 
