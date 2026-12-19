@@ -145,6 +145,16 @@ public:
         if (!Ready() || !Current(c,w,token,prior,brush)) return {};
         return std::span<const Bud>(Rows);
     }
+private:
+    friend class DryShade;
+    // Query only after Resolve with the same live ticket. Retain all
+    // proposed juvenile footprints, including later vetoes by the owner.
+    bool ClearFloor(const Regeneration& prior,const Thicket& brush,double x,double y,double r) const
+    {
+        return Ready() && Source==&brush && std::abs(x)<511. && std::abs(y)<511. &&
+            r>0. && r<=.75 && !Thicket::Corridor(x,y,r) && brush.Open(prior,x,y,r) && !Crowded(x,y,r);
+    }
+public:
     std::size_t Bytes() const
     {
         return sizeof(*this)+Rows.capacity()*sizeof(Bud)+(Heads.capacity()+Next.capacity())*sizeof(std::int16_t);
