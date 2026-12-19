@@ -1,5 +1,7 @@
 # Verdant V3 · Biosphere
 
+**Bower** · [Four denser shrub meshes and a measured space comparison for young trees](Bower.md). Private authoring passed. Native play review is separate.
+
 **Survey133B** · [Native footprint corrections and the matched placement replay](Survey133.md) supersede estimated radii for these inputs.
 
 **Mixed forests** · [Windows 130, the corrected three-world replay and new midstory, log and riverbank trials](Midstory.md). The mixed forest is playable. The [event-first replay](Midstory.md#fresh-event-preview--version-3) fit all 18 groups on new-world inputs. It remains a private portable test. Core owns activation and publication.
