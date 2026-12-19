@@ -14,7 +14,7 @@ import numpy as np
 from EcotoneScale import CONTROLS, MIXED, atlas, dry, load
 from CatchmentScale import Bake, Y, blend, field, ground, sat, soil, u
 from LitterScale import bilinear, replay
-from FloorShade import shelter as shade_proxy
+from FloorShade import shelter as shade_proxy, sun_fixture
 from Tools.Verdant.Aesthetica import ForestFloor
 
 
@@ -46,16 +46,21 @@ def footprints():
           horizontal[after>.5][-1],sum((before==0.)&(after>0.)))
 
 
-def tint(site,c,signals,pack,wind,room):
+def tint(site,c,signals,pack,wind,room,climate=None):
     n,l,m,d = c.T
     x,y,f,w,tx,ty = signals
     _,_,damp,_,_,_,_,gap = soil(site,signals)
     patch = .54*x-.35*y+.32*tx+.18*f
     wood = u(.024,.46,(n+l)*(1.+.53*patch))
     fir = n/np.maximum(.09,n+l)
-    shelter = shade_proxy(n,l,m,d,site[:,4])
-    lichen = site[:,3]*(1.-m)*(.3+.44*wind)
-    growth = u(.08,.80,.30+.57*damp+.17*gap+.17*wood*(1.-wood)*2.
+    if climate is None:
+        shelter = shade_proxy(n,l,m,d,site[:,4])
+        lichen = site[:,3]*(1.-m)*(.3+.44*wind)
+        renewal = wood*(1.-wood)*2.
+    else:
+        # Optional offline sensitivity only. Leave sun to the renderer.
+        shelter,_,lichen,renewal = climate.T
+    growth = u(.08,.80,.30+.57*damp+.17*gap+.17*renewal
                -.22*wind-.18*site[:,3]+.53*patch)
     detail = .33*f+.30*w+.45*ty
     basin = 1.5*pack[:,3]
@@ -115,7 +120,7 @@ def random_squares(name,g,canopy):
           "mean support per plot",np.round(mean,3).tolist())
 
 
-def plots(name,g,canopy,maps):
+def plots(name,g,canopy,maps,sun=None):
     random_squares(name,g,canopy)
     # Preselect by safety, then raw parent/moss values. Do not rank the
     # generated colour, visibility or apparent beauty. No stable IDs change.
@@ -152,6 +157,13 @@ def plots(name,g,canopy,maps):
         assert np.array_equal(ma[:,1:3]>0.,mb[:,1:3]>0.)
         off = tint(site,c,signal,a,wind,room*0.)
         rgb,ao,moss,rot = tint(site,c,signal,b,wind,room)
+        if sun is not None:
+            climate = bilinear(sun,p*.5+256.)
+            direct = tint(site,c,signal,b,wind,room,climate)
+            delta = np.column_stack(((direct[0]-rgb)@Y,direct[1]-ao,direct[2]-moss,direct[3]-rot))
+            assert np.isfinite(delta).all()
+            print(name,label,"V3 mean absolute differences Y, AO, moss, rot and peak AO",
+                  np.round([*abs(delta).mean(axis=0),abs(delta[:,1]).max()],6))
         assert np.array_equal(off[1],a[:,7])
         assert np.all(abs(ca-cb)<=6.)
         print(name,label,centre[ix].tolist(),"Y old/new, AO old/new, moss, rot, atlas read change",
@@ -159,7 +171,7 @@ def plots(name,g,canopy,maps):
                         moss.mean(),rot.mean(),(cb-ca).mean()],4))
 
 
-def study(archive):
+def study(archive,sun=None):
     path = Bake.DEST.parents[3]/"Content/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch.uasset"
     source, = [x.decode("ascii") for x in path.read_bytes().split(b"\0") if b"float vkMat" in x]
     trial = ForestFloor.derive(source)
@@ -169,10 +181,13 @@ def study(archive):
     for case,digest in zip(CONTROLS,MIXED):
         name,_,grid,_,pin = case
         plots(name,load(grid,pin,(257,257,12),"<f4"),
-              load(archive/(name+"MixedCanopy.rgba"),digest,(513,513,4),np.uint8),maps)
+              load(archive/(name+"MixedCanopy.rgba"),digest,(513,513,4),np.uint8),maps,
+              None if sun is None else sun_fixture(sun,name,digest))
 
 
 if __name__=="__main__":
     args = ArgumentParser(description=__doc__)
     args.add_argument("archive",type=Path)
-    study(args.parse_args().archive)
+    args.add_argument("--sun",type=Path,help="Compare canopy shade, lichen and regrowth offline.")
+    inputs = args.parse_args()
+    study(inputs.archive,inputs.sun)

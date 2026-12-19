@@ -88,14 +88,55 @@ def transects(name,terrain,raster,stems,sun=None):
                         np.average(abs(grid-exact),weights=weight),np.percentile(direct,95),direct.max()],5))
 
 
+# 2e74f668, precise Biosphere Canopy2e74 companion textures.
+SUN = {
+    "Wildwood":"ebebaff811017bb15a304f9390cd37129320de20d6fe3a567adf7c7d19ca5dfe",
+    "Corrie":"a2c8089fff0d4f9b03022460f788565f3deff0aab7a15b75a5f4322fdb86032d",
+    "Ridge":"44e07634c28d797c07c45467162a7daa5eb7e9ac0517aa8d4f7765f27419a59b",
+}
+
+
+def check_shade(name,terrain,raster,stems,sun):
+    """Scatter accepted crowns directly onto the 2 m grid in bounded batches."""
+    cm = np.rint(terrain[:,:,0]*100.).astype(np.int32)
+    heights = np.empty((513,513),dtype=np.int32)
+    heights[::2,::2] = 2*cm
+    heights[1::2,::2] = cm[1:]+cm[:-1]
+    heights[::2,1::2] = cm[:,:-1]+cm[:,1:]
+    heights[1::2,1::2] = cm[1:,:-1]+cm[:-1,1:]
+    light = np.ones(heights.shape)
+    di,dj = np.mgrid[-4:5,-4:5].reshape(2,-1)
+    for first in range(0,len(stems),256):
+        form,x,y,r = stems[first:first+256].T[:,:,None]
+        i = np.floor(x*.5+256).astype(int)+di
+        j = np.floor(y*.5+256).astype(int)+dj
+        sq = (2*i-512.-x)**2+(2*j-512.-y)**2
+        keep = (sq<64.)&(i>=0)&(j>=0)&(i<513)&(j<513)
+        age = np.where(form==101,.73,np.where((form==201)|(form==301),.19,1.))
+        opacity = np.select([form==103,form<200,form==302],[.49,.89,.69],default=.81)
+        absorbed = age*opacity*(1.-u(.04*r*r,1.56*r*r,sq))
+        np.multiply.at(light,(j[keep],i[keep]),1.-absorbed[keep])
+    expected = np.where(heights>0,(1.-light)*255.+.5,0.).astype(np.uint8)
+    assert np.array_equal(sun[:,:,0],expected)
+    assert not np.any(sun[heights<=0])
+    # Secondary bounds from Woodland::Read and byte rounding. Sun exposure
+    # includes orientation. Moss attenuates the maximum possible lichen signal.
+    sunlight = sun[:,:,1].astype(float)
+    upper = light*1.10*255.+.5
+    lower = light*.64*255.-.5
+    assert np.all((sunlight<=upper)&((heights<=0)|(sunlight>=lower)))
+    assert np.all(sun[:,:,2]<=256.-.71*raster[:,:,2])
+    print(name,"native V3 shade matches",expected.size,"above sea level",np.count_nonzero(heights>0))
+
+
 def sun_fixture(folder,name,pin):
-    """Only the red channel is used as an oracle for V3 shade registration."""
+    """Require both companion layers from the same precise forest export."""
     companion = folder/(name+"MixedCanopy.rgba")
     assert sha256(companion.read_bytes()).hexdigest()==pin
     source = folder/(name+"MixedSun.rgba")
     assert source.stat().st_size==513*513*4
     data = source.read_bytes()
-    print(name,"V3 Sun SHA256",sha256(data).hexdigest())
+    assert sha256(data).hexdigest()==SUN[name]
     return np.frombuffer(data,dtype=np.uint8).reshape(513,513,4)
 
 
@@ -118,6 +159,8 @@ def compare(folder,logs,probe=False,sun=None):
             assert "WILDWOOD_LITTER bound=1" in log[anchor:].split("WILDWOOD_LITTER building=",2)[1]
         if probe or sun is not None:
             layer = None if sun is None else sun_fixture(sun,name,pin)
+            if layer is not None:
+                check_shade(name,terrain,raster,rows[:,1:],layer)
             transects(name,terrain,raster,rows[:,1:],layer)
         for tag,points in (("walk",np.mgrid[125:132,128:145]),("off",np.mgrid[8:249:4,8:249:4]),
                            ("held",np.mgrid[10:249:4,10:249:4])):
