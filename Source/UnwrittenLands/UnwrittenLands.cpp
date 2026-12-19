@@ -6,6 +6,10 @@
 #include "RunningBuild.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
+#endif
 
 // A review may already be running when the owner launches Play. Only a
 // leased, isolated offscreen game can volunteer to exit. Never exit an
@@ -16,8 +20,38 @@ class FUnwrittenReviewModule final : public FDefaultGameModuleImpl
     FTSTicker::FDelegateHandle PlayerCheck;
     FDelegateHandle PreExit;
     bool Review=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FDelegateHandle MotionFrame;
+    void ArmSequence(const TCHAR* Args)
+    {
+        // Isolated offscreen review only. Keep all injected actions intact,
+        // including those falling on the first frame after a discontinuity.
+        int32 Start=0, Count=0, X=0, Y=0;
+        if (!FParse::Param(Args,TEXT("BookRoute")) || !FParse::Param(Args,TEXT("SaveToUserDir")) ||
+            !FParse::Value(Args,TEXT("MotionStart="),Start) ||
+            !FParse::Value(Args,TEXT("MotionCount="),Count) ||
+            !FParse::Value(Args,TEXT("ResX="),X) || !FParse::Value(Args,TEXT("ResY="),Y) ||
+            X<1 || Y<1 || X>2560 || Y>1600 || Start<1 || Start>3000 || Count<1 || Count>384) return;
+        MotionFrame=FCoreDelegates::OnBeginFrame.AddLambda([Start,Count]()
+        {
+            if (GFrameCounter<uint64(Start) || GFrameCounter>=uint64(Start+Count)) return;
+            const FString File=FPaths::ScreenShotDir()/FString::Printf(TEXT("Motion%05llu.png"),GFrameCounter);
+            if (FScreenshotRequest::IsScreenshotRequested() || IFileManager::Get().FileExists(*File))
+            {
+                UE_LOG(LogTemp,Error,TEXT("MOTION_CONFLICT frame=%llu"),GFrameCounter);
+                return;
+            }
+            FScreenshotRequest::RequestScreenshot(File,true,false,false);
+            UE_LOG(LogTemp,Display,TEXT("MOTION_REQUEST frame=%llu dt=%.8f"),GFrameCounter,FApp::GetDeltaTime());
+        });
+    }
+#endif
     void ReleaseCapture()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FCoreDelegates::OnBeginFrame.Remove(MotionFrame);
+        MotionFrame.Reset();
+#endif
         if (!Capture) return;
         Capture->Stop();
         if (Review)
@@ -48,6 +82,9 @@ public:
             !FParse::Param(Args,TEXT("WaymarkTest"))) return;
         const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
         if (Root.IsEmpty()) return;
+#if UE_BUILD_DEVELOPMENT
+        ArmSequence(Args);
+#endif
         if (FParse::Param(Args,TEXT("ObservatoryReview")))
             if (auto* Session=GetCapture(true)) Review=Session->Start(1000./60.);
         const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD"));
