@@ -126,7 +126,7 @@ def audit(log):
     assert len({row[0] for row in eyes})==1
     assert re.findall(r"VALLEY_GENESIS recipe=8 digest=(\w+)", data)==[eyes[0][0]]
     keys = re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)
-    if "-WildwoodSward" in data:
+    if "-WildwoodSward" in data or "-WildwoodGap" in data:
         assert int(re.search(r"WILDWOOD_TREAD cushions=(\d+)",data)[1])>0
         key,=re.findall(r"WILDWOOD_CANOPY parents=\d+ snapshot=(\w+)",data)
         patches=re.findall(r"WILDWOOD_SWARD tile=([-/\d]+) snapshot=(\w+) sampled=(\d+) kept=(\d+)",data)
@@ -139,7 +139,14 @@ def audit(log):
         added={}
         for tile,n in re.findall(r"WILDWOOD_GAP tile=([-/\d]+) added=(\d+)",data):
             assert added.setdefault(tile,int(n))==int(n)
-        assert added and all(0<n<=repeated[tile][1] for tile,n in added.items())
+        assert added and all(0<n<=int(repeated[tile][1]) for tile,n in added.items())
+        if "-WildwoodAretes" in data and "-CorrieRelief" in data:
+            # AreteA tile 4/0 had 64 fitted plants on arrival and again on return.
+            before,after=data.split('CsvExecCommand : Shot" [Frame 1075]')
+            for segment in (before,after):
+                assert f"WILDWOOD_GAP tile=4/0 added={added['4/0']}\n" in segment
+                assert "WILDWOOD_SWARD tile=4/0 snapshot=4582a3e09e605875 " in segment
+            assert int(repeated["4/0"][1])==64+added["4/0"]
         print("Fitted additional grass",sum(added.values()),"in",len(added),"tiles", "4/0",added.get("4/0",0))
     if "-CheckCatchment" in data:
         expected="131612" if "-WildwoodCorries" in data else "127987"

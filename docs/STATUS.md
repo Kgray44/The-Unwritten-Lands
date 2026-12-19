@@ -1,5 +1,34 @@
 # Genesis delivery log
 
+## Windows 123 · 19 December 2026
+
+**PASS** for Win64 Development `489fcdd895d48df39957b8a0817eccde825b1664`. The published and verified records agree. Wildwood and High Corrie passed WoodlandPublication with the same geographic identities and original tree IDs. Choose either from solo F10 → Explore Verdant Valleys. The three spruce profiles now have 270/267/254 instances in Wildwood and 159/148/125 in High Corrie. Look for branching low shrubs and less regular distant soil. The large pale rock faces and the straight right-hand grade on the Wildwood approach still stand out.
+
+| Windows 121 → 123, ms | Wildwood | High Corrie |
+|---|---:|---:|
+| Entry peak, frames 290–819 | 571.2 → 425.9 | 692.6 → 437.7 |
+| Walking p95 | 12.94 → 11.44 | 12.43 → 11.37 |
+| GPU p95 on the same samples | 9.14 → 9.52 | 10.20 → 10.38 |
+| Draw calls p95 | 484 → 508 | 477 → 498 |
+
+One offscreen 1280×720 run per build per forest. ForestWalk matched 278 locomotion samples and selected 168 moving frames outside capture windows. Pacing improved in this sample while GPU time and draw counts increased. Entry still had four frames over 50 ms in Wildwood and three in High Corrie. The new ridge geography, finer collision, experimental water and replacement UI remain separate. No multiplayer or owner verdict inferred.
+
+## Woodland trials · 19 December 2026
+
+**Windows 122 FAIL** at `af6d54cd`. A namespace in WildwoodStudies.h closed only for the editor. Win64 compilation exited 6 before staging. Core retired only the failed reservation after confirming it contained just its own receipt. Windows 121 remained protected. `f8b3d355` closes the namespace in both targets.
+
+**Editor PASS** for the two ordinary solo visits on `af6d54cd`. F10 → Explore Verdant Valleys → Wildwood or High Corrie, W forward, V view, D right, K on dry ground, N, B. Both EntryA walks restored the mark at (47.71753, 3.46336) m. Escape on the next frame cancelled the Corrie trip with no travel or save. The book prepares terrain asynchronously. The game-thread work for generation fell from 106.73 to 1.02 ms in Wildwood and from 202.19 to 0.35 ms in High Corrie. First entry still hit 284 and 251 ms respectively. Return peaks were 302 and 298 ms. **FAIL** on exact meadow work parity for Wildwood. All 94 common tiles agreed but the old camera requested four distant tiles during handoff.
+
+**Visual comparisons** on 118-WildwoodWalkRoamE through H. The new floor in F recovered fine contrast on the Divide without restoring the visible dot grid. G filled the upper spruce tips and gave the low blueberry bushes more branches. Growth, signed water and the 278 approach samples remained comparable. The 168 moving frames in E/F/G/H gave whole-frame p95 of 10.83/14.32/16.50/12.00 ms and GPU p95 of 9.72/9.16/9.82/9.91 ms. Pre-entry load varied. The later repeat makes single-run attribution unsafe.
+
+**Isolated editor trials** on `0585fa59`. CorriesC verified 314 walking contacts and 231 distant samples against the same collision surface. The upper wall gained shallow recesses, while the apron remained pale and smooth. HeadB softened two straight moisture streaks, changing the tree population. SaplingsA and MarginsA seated 201 and 144 young conifers plus 30 and 26 streamside plants. Weak needle silhouettes and tall surrounding grass still obscure them. RiverD reduced white highlights on the riffle and increased them in calm water. Keep these trials outside ordinary worlds.
+
+**Editor PASS** on corrected 123 game sources. EntryB kept all 94 Wildwood and 79 High Corrie grass tiles consistent across visits. Both journeys returned to (47.71753, 3.46336) m. The peak frame at entry fell from 371 to 279 ms in Wildwood and from 448 to 231 ms in High Corrie against their earlier controls. Return peaks changed from 297 to 260 ms and 285 to 288 ms. These are individual comparisons, and the pauses still interrupt play.
+
+**Editor only** at `489fcdd8`. IceA and AreteA used matching movement inputs. The latter replaced the pointed skyline notch with overlapping shoulders and raised the relief in the distant divide. A long wall and repeated diagonal grooves remain. On the shared render and collision mesh, 314 walking and 1,826 remote checks agreed within 0.0004 cm. The finer surface added 78,507 vertices across 64 patches while retaining the 61,809 river nodes. Staging took 125 ms. The 168 movement samples outside captures had p95 frame times of 11.57 and 10.31 ms, with separately grown forests. A comparison against the same ridge without the fine surface is necessary to separate the gains.
+
+**Water trial** RiverB and RiverShoalA on the same signed reaches. Both use experimental surface shading. The area over 245 luma in the white riffle patch fell from 9.17% to 4.54%. The pool stayed near 7.99%. The measured depth payload agreed within 0.000001 m. The shallow film is hard to see over the quiet gravel. The old bank edge is still visible on the control soil.
+
 ## Windows 121 · 19 December 2026
 
 **PASS** for the Win64 Development publication at `a509b92dd7b0eaa7fcf2f5110039d73a2633b8a3`. The verified and published receipts agree. Both 121-WildwoodSmoke and 121-CorrieSmoke pass WoodlandPublication, including the platform-specific river and canopy signatures. Solo F10 opens Explore Verdant Valleys. The first walk now shows broken ledges, fuller spruce tops, shaded duff, moss and shrubs. Both forests registered a family of three deer and five squirrels. A registration count does not establish close hoof or paw contact.

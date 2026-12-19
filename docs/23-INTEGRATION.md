@@ -1,5 +1,17 @@
 # Genesis integration register
 
+## Woodland review · 19 December 2026, 04:52 EST
+
+| Track | Last confirmed return | Next admission |
+|---|---|---|
+| Terra | READY. AreteA on `489fcdd8` passed the 204 approach and Divide review. Coarse-only control from `a7f7938b` | Test the coarse route separately on the same approach, failed travel and cold load. Keep the Drumlins default and require the signed digest for every return. |
+| Arbor | READY. Second-flush spruce `63ca773b` on the release path. The 441–444 trial still shows sparse hemlock needles. | Author `8716bdba` separately. Compare held 16 and 18 with unchanged positions and wind. |
+| Biosphere | READY. Fuller Whortle `30648dff` on the release path. Gap correction `a780249f` in private Core review at `26c71c66`. | Count fitted additions on the same ridge walk and review 9–11 with occupancy fixed. |
+| Aesthetica | READY. Swale `58ce71c6` on the release path. Mulch `900b0c84` prepared. | One private material comparison on both islands, including real canopy deposits, the dry grove and the bank. |
+| Wayfinder II | C3 restored focus across the pause menu. FAIL on portrait timing and album fill. C4 `4675166e` compiled. | Run the corrected 2560×1600 route separately. Require actual design, immersion, input and accessibility review. No owner acceptance recorded. |
+
+All of these are independent of the abandoned UI work. Core owns shared code, saves and release. The optional Homestead and Ingenuity interfaces lack approved live hosts. No test harness registration.
+
 ## Windows 121 · 19 December 2026, 03:49 EST
 
 Published `a509b92d` after both woodland signatures passed in Win64 Development. Core owns the next separate editor qualification. Terrain `12a5cce0` is in the fresh Headwall route at `150d6774`. Bank and juvenile readers `e01982e5` and `7bf6a6db` use signed active water, staged UV reads and optional groups. `1d854d57` selects separate test assets and `86feea39` samples visible grants. None changes saved placements. The previous UI redesign stays abandoned. Wayfinder II C2 failed the return from Pause to Gestures. C3 compiled privately and still needs the real route and separate design, accessibility and owner decisions.
