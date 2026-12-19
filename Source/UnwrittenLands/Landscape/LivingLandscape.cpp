@@ -1460,6 +1460,16 @@ void ULivingLandscape::Tick(float DeltaTime)
     }
 }
 
+void ULivingLandscape::ReleaseIsland(const AIsland& Island)
+{
+    if (Stand && Stand->Owner.Get()==&Island)
+    {
+        Stand->Clear();
+        Stand.Reset();
+        RetryAt=0.;
+    }
+}
+
 void ULivingLandscape::Deinitialize()
 {
     if (Stand) Stand->Clear();

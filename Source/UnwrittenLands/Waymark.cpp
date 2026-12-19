@@ -2,6 +2,8 @@
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "CoastField.h"
+#include "Landscape/LivingLandscape.h"
+#include "Verdant/Terra/Valley.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -13,15 +15,63 @@
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 
 namespace
 {
+// Use the real solo save and travel code with an isolated profile. Recipe
+// eight has two experimental producers. Exercise only the measured Cove.
+// Do not widen the ordinary save reader or schema.
+bool CoveReturn()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Line=FCommandLine::Get();
+    if (!FParse::Param(Line,TEXT("ValleyReturn")) || !FApp::IsUnattended() ||
+        FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty()) return false;
+    for (const TCHAR* Option:{TEXT("WaymarkTest"),TEXT("VerdantGenesis"),TEXT("ValleyCove"),
+         TEXT("ValleyFooting"),TEXT("ValleyPilot"),TEXT("ValleyForest"),TEXT("RenderOffscreen"),
+         TEXT("ValleyWatershed"),TEXT("ValleyEscarpment"),TEXT("SaveToUserDir")})
+        if (!FParse::Param(Line,Option)) return false;
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
+{
+    return Recipe.Version==Terra::Valley::Recipe && Recipe.Seed==1166 && Recipe.Radius==512.f &&
+        Recipe.Relief==84.f && Digest==0x13780f7cu && CoveReturn();
+}
+
+bool CoveReady(const AIsland& Island)
+{
+    if (!CoveRecipe(Island.Recipe,Island.Digest) || Island.AuthoredRevision!=1) return false;
+    const auto* Grid=Island.ReadyValley();
+    return Grid && Grid->Producer==Terra::Valley::CoveRevision;
+}
+
+bool CoveLanding(const FVector& Local)
+{
+    // This test must also clear the trees that arrive after the ground.
+    // Both placement passes reserve the centre of the positive X track.
+    return !Local.ContainsNaN() && Local.X>=0. && Local.X<=4800. && FMath::Abs(Local.Y)<=50.;
+}
+
+void TraceReturn(const TCHAR* Action,const UWaymark& Mark)
+{
+    if (!CoveReturn()) return;
+    UE_LOG(LogTemp,Display,TEXT("VALLEY_RETURN action=%s version=%d id=%s digest=%08x x=%.3f y=%.3f"),
+        Action,Mark.Recipe.Version,*Mark.WorldId.ToString(EGuidFormats::Digits),Mark.TerrainDigest,
+        Mark.LocalPosition.X,Mark.LocalPosition.Y);
+}
+
 AIsland* SoloIsland(AHorizonController* PC)
 {
     if (!PC->IsLocalController() || !PC->GetLocalPlayer() || PC->GetNetMode()!=NM_Standalone || !IsValid(PC->GetCharacter())) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
     return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() &&
-        It->Recipe.Version<=Coast::LatestRecipe ? *It : nullptr;
+        (It->Recipe.Version<=Coast::LatestRecipe || CoveReady(**It)) ? *It : nullptr;
 }
 
 FName RegionName(UWorld* World)
@@ -31,6 +81,7 @@ FName RegionName(UWorld* World)
 
 FString Prefix()
 {
+    if (CoveReturn()) return TEXT("CoveProbe_");
     return FParse::Param(FCommandLine::Get(), TEXT("WaymarkTest")) ? TEXT("Probe_") : TEXT("Waymark_");
 }
 
@@ -77,6 +128,7 @@ bool Store(UWaymark* Mark, FString& Last)
         !UGameplayStatics::SaveDataToSlot(Data,Slot,0)) return false;
     TArray<uint8> Check;
     if (!UGameplayStatics::LoadDataFromSlot(Check,Slot,0) || Check!=Data) return false;
+    TraceReturn(TEXT("saved"),*Mark);
     Last = Slot;
     return true;
 }
@@ -150,7 +202,10 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
 {
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
-        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 || Destination.Recipe.Version>Coast::LatestRecipe ||
+        !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
+        (Destination.Recipe.Version>Coast::LatestRecipe &&
+            (AuthoredRevision!=1 || !CoveRecipe(Destination.Recipe,Destination.TerrainDigest) ||
+             !CoveLanding(Destination.LocalPosition))) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     if (AHorizonController::FieldTrial())
@@ -158,6 +213,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
         Gaze->Discontinuity();
     const FIslandRecipe Previous=Recipe;
+    const FGuid PreviousWorld=WorldId;
     // Only the first schema's fresh arrival marks lacked a grid digest. Version 1
     // uses the original quantized grid to validate these before travel.
     const uint32 Expected = Destination.TerrainDigest==0 && Destination.LocalPosition.IsZero()
@@ -165,13 +221,24 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     const bool Reuse = Ready && WorldId==Destination.WorldId && Expected==Digest &&
         Recipe.Seed==Destination.Recipe.Seed && Recipe.Version==Destination.Recipe.Version &&
         Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
-    if (!Reuse)
+    const bool ChangingValley=Previous.Version==Terra::Valley::Recipe ||
+        Destination.Recipe.Version==Terra::Valley::Recipe;
+    auto Rebuild=[&](const FIslandRecipe& Next,const FGuid& Id)
     {
-        Recipe=Destination.Recipe;
+        // The generator captures its owner when Build starts. The prior
+        // stand must also release its bodies before the landing sweep.
+        if (ChangingValley)
+        {
+            if (auto* Layer=GetWorld()->GetSubsystem<ULivingLandscape>()) Layer->ReleaseIsland(*this);
+            WorldId=Id;
+        }
+        Recipe=Next;
         Build();
-    }
-    auto Restore = [&](){ if (!Reuse) { Recipe=Previous; Build(); } return false; };
-    if (!Ready || Digest!=Expected) return Restore();
+    };
+    if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId);
+    auto Restore = [&](){ if (!Reuse) Rebuild(Previous,PreviousWorld); return false; };
+    if (!Ready || Digest!=Expected || (Recipe.Version==Terra::Valley::Recipe && !CoveReady(*this)))
+        return Restore();
     FVector Target;
     const FVector Local=Destination.LocalPosition;
     FCollisionQueryParams Params;
@@ -196,6 +263,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     Walker->GetCharacterMovement()->StopMovementImmediately();
     ShoreTracks.Remove(Walker);
     WorldId=Destination.WorldId;
+    TraceReturn(Fallback ? TEXT("fallback") : TEXT("visited"),Destination);
     return true;
 }
 
@@ -263,6 +331,8 @@ void AHorizonController::SaveWaymark()
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     UWaymark* Mark=Capture(Island);
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
+    if (Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
+    { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
     const bool Saved=Store(Mark,LastSlot);
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);

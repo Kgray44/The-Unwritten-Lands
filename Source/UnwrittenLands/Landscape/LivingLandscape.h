@@ -87,6 +87,9 @@ public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Tick(float DeltaTime) override;
     virtual void Deinitialize() override;
+    // Retire transient displays and their additional query bodies before
+    // placing a walker in another world on the same island actor.
+    void ReleaseIsland(const AIsland& Island);
     virtual TStatId GetStatId() const override;
     // Call only from local Record with the actual camera. Each query returns
     // one observed feature, never a list of undiscovered positions.
