@@ -49,7 +49,7 @@ inline UProceduralMeshComponent* InstallOutcrop(AIsland& Island,UMaterialInterfa
     for (const auto& V:Skin.Points)
     {
         P.Emplace(V.X*100.,V.Y*100.,V.Z*100.);
-        Color.Emplace(V.R,V.G,V.B,1.f);
+        Color.Emplace(V.R,V.G,V.B,V.Coverage);
         UV.Emplace(V.X,V.Y);
     }
     for (int32 I=0;I<Count;++I)
