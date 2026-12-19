@@ -520,6 +520,17 @@ Mean normalized 60 cm differences along strike rose .151 → .194, .196 → .248
 
 DXC ps_6_0 /O3 harness 51,544 → 54,528 bytes. Static sample sites 26 → 28. Eligible pixels add a dimensions query, one or two filtered reads and arithmetic using Fracture's wrap sampler. One additional linear 1024² BC7 field, 11 nominal mips, 1,398,128 bytes. Native shader and sampler stats, cooked size, sampled residency and GPU costs remain unmeasured. Time separate cold and warm walks without photography.
 
+### Cuesta approach and Divide
+
+**PASS for camera registration, unresolved visible defects.** Core `0080b3d3`, editor `118-WildwoodWalkRockB` and `118-WildwoodWalkCuestaA`. With repository root on PYTHONPATH, run `MassifWalk.py <managed root> --cuesta` for five pairs of original BookRoute PNGs in private `Generated/Review/Cuesta.html`. Both use Mulch. Aretes → Cuesta changes terrain, 1,446 → 1,397 trees and 483 → 325 visible Scarp groups.
+
+- Shots 9–11 match logged walker positions. In [842,1202) × [240,360), a nominal first-person replay of the 4 m survey finds a foreground lip on 249, 316 and 360 columns in Cuesta and zero in RockB. Median forward-depth jumps above 0.5 m are 2.61, 2.80 and 2.86 m. At shot 11 the median rock weight five rows either side falls from 1 to .157. Estimated Massif contribution falls from .54 to zero. Watch for stronger contrast at the yellow strip. A material cannot remove the occlusion.
+- Divide holds 32/33 match the elevated camera. In Cuesta down x348 at y530/546/562, observed red minus green is 47/10/48. Estimated UV3.y is .825/.498/.082. Fine and coarse corners cancel in the middle, exposing turf even as moisture stays high. Real canopy and dampness also contribute. `ColluviumScale.py <managed root>` projects both surveys without actor occlusion or lighting.
+
+**PASS offline only** at `91cb0d4c` plus `51077948`. Separate Mulch derivative Colluvium interpolates two existing mineral fractions independently. The maximum modeled reduction of turf weight is 0/.91/0 at those samples before root and litter influence. The reviewed fade ends at Mulch’s canopy slope cutoff. Vertex, edge, bank and litter checks and DXC VS/PS pass. Pixel harness 51,544 → 51,996 DXIL bytes, same 26 static sample sites. Extra float2 interpolation and arithmetic persist at zero mix. No extra textures, geometry, writers or lighting changes.
+
+**NOT RUN in UE.** Keep Massif first. On separate admission only, use Stage and Native `--colluvium`, AuthorColluvium with `-AuthorVerdantColluvium`, require `VA_COLLUVIUM_AUTHORED` and compare to stock Mulch. Verify native interpolator packing, refined triangles, wet transitions, woodland edges, Divide and timing without screenshots. Keep Mulch as fallback.
+
 ### Corries Headwall · two independent material tests
 
 Control `23f24561`, 118-WildwoodWalkCorriesB, Headwall 16/17. MI_Gneiss and MI_Litter, bound at 552, 83° FOV, camera (47.718, 3.463, 9.3286) m, pitch 20.55028°, yaw 90°. The new terrain study is a separate test. Preserve B, including layout `8d90676a` and shape `962f9de9`.
