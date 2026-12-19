@@ -78,7 +78,7 @@ struct FUnderbrush
     void Shape(UHierarchicalInstancedStaticMeshComponent& Group) const
     {
         if (!Active.IsValid()) return;
-        const auto* Mesh=Group.GetStaticMesh();
+        const auto* Mesh=Group.GetStaticMesh().Get();
         // GetBoundingBox includes authored WPO padding, e.g. an extra
         // 22 cm each side of HazelFan. Only the renderer needs that.
         FBox Box=Mesh->GetBoundingBox();

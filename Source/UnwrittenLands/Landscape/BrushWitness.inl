@@ -41,7 +41,7 @@ void WitnessBrush(float Wet)
             }
         }
         if (!Found) continue;
-        const auto* Art=Found->GetStaticMesh();
+        const auto* Art=Found->GetStaticMesh().Get();
         FBox Box=Art->GetBoundingBox();
         Box.Min+=Art->GetNegativeBoundsExtension();
         Box.Max-=Art->GetPositiveBoundsExtension();
