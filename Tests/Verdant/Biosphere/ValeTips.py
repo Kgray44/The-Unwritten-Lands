@@ -13,13 +13,16 @@ if sys.argv[2:] == ["Copse"]:
     import Copse as library
     import CopseAudit as catalogue
     budget = 12500
+elif sys.argv[2:] == ["WhortleFull"]:
+    import WhortleFull as library
+    catalogue, budget = library, 10000
 elif sys.argv[2:] == ["Lowbush"]:
     import Lowbush as library
     catalogue, budget = library, 10000
 elif len(sys.argv) == 2:
     library, catalogue, budget = Vale, ValeAudit, 10000
 else:
-    raise SystemExit("ValeTips.py <scratch> [Copse | Lowbush]")
+    raise SystemExit("ValeTips.py <scratch> [Copse | Lowbush | WhortleFull]")
 catalog = json.loads(catalogue.RECEIPT.read_text(encoding="utf-8"))
 tip = struct.Struct("<3f")
 rows = []
