@@ -90,7 +90,11 @@ def record(path,title,initial,caption):
             assert p.is_file() and p.suffix==".png" and p.parent.name==("Windows" if live else "WindowsEditor")
     steps=[int(f[0].split()[-1]) for f in pairs if f[0].startswith("Approach ")]
     cadence=steps==[820,857,886,907,928,949,970,991,1012,1033,1054,1075]
-    return dict(title=title,sequence=sequence,cadence=cadence,start=initial,caption=caption,frames=pairs,names=names,timing=timing,
+    riffle=[i for i,row in enumerate(pairs) if row[0].startswith("Riffle · ")]
+    if riffle:
+        assert cadence and riffle==list(range(12,25))
+        assert [pairs[i][0] for i in riffle]==[f"Riffle · {t:02}" for t in range(0,49,4)]
+    return dict(title=title,sequence=sequence,cadence=cadence,glide=bool(riffle),start=initial,caption=caption,frames=pairs,names=names,timing=timing,
                 source=path.name,kind="Windows Development" if live else "Editor study")
 
 def build(root):

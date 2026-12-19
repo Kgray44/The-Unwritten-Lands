@@ -23,7 +23,7 @@ input{width:100%;accent-color:#e6c581;margin:0;min-height:28px}footer{color:#bec
 <div class="layout"><aside id="tabs" aria-label="Comparisons"></aside>
 <article>
 <div class="bar"><div><span id="kind"></span><h2 id="title"></h2></div>
-<nav aria-label="View"><button id="walk" aria-pressed="false">Play approach</button><button id="prev" aria-label="Previous view">←</button><select id="scene" aria-label="Camera position"></select><button id="next" aria-label="Next view">→</button></nav></div>
+<nav aria-label="View"><button id="walk" aria-pressed="false">Play approach</button><button id="flow" hidden aria-pressed="false">Play current</button><button id="prev" aria-label="Previous view">←</button><select id="scene" aria-label="Camera position"></select><button id="next" aria-label="Next view">→</button></nav></div>
 <p id="caption"></p>
 <div class="bar"><a id="left" target="_blank" rel="noopener"></a><a id="right" target="_blank" rel="noopener"></a></div>
 <figure id="pair"><img id="newer" alt="After"><img id="old" alt="Before"><div id="cut"></div></figure>
@@ -37,23 +37,29 @@ input{width:100%;accent-color:#e6c581;margin:0;min-height:28px}footer{color:#bec
 const entries=/*PAIRS*/;
 const $=name=>document.getElementById(name),scene=$('scene'),slider=$('slider'),pair=$('pair');
 let current,handle=0,buttons=[],timer=0,playing=false;
-const play=$('walk');
+const play=$('walk'),flow=$('flow');
 function stopWalk(){
  clearTimeout(timer);playing=false;
  play.textContent='Play approach';play.setAttribute('aria-pressed','false');
+ flow.textContent='Play current';flow.setAttribute('aria-pressed','false');
 }
 function walkFrame(i){
  const at=j=>Number(current.frames[j][0].split(' ').pop());
- const end=i===11;
+ const end=i===11||i===24;
  show(i,true).then(ok=>{
   if(!ok||!playing)return;
   if(end){stopWalk();return}
   timer=setTimeout(()=>walkFrame(i+1),1000*(at(i+1)-at(i))/24);
  });
 }
-play.onclick=()=>{if(playing){stopWalk();return}
- playing=true;play.textContent='Stop approach';play.setAttribute('aria-pressed','true');walkFrame(0)
-};
+function start(button,first,label){
+ const stopping=button.getAttribute('aria-pressed')==='true';
+ stopWalk();
+ if(stopping)return;
+ playing=true;button.textContent=label;button.setAttribute('aria-pressed','true');walkFrame(first)
+}
+play.onclick=()=>start(play,0,'Stop approach');
+flow.onclick=()=>start(flow,12,'Stop current');
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWalk()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')stopWalk()});
 function split(p){p=Math.max(0,Math.min(100,p));slider.value=p;$('cut').style.left=p+'%';$('cut').hidden=p===100||p===0;$('old').style.clipPath='inset(0 '+(100-p)+'% 0 0)'}
@@ -65,12 +71,12 @@ function show(i,walking=false){
  imgs[0].src=$('left').href=one;imgs[1].src=$('right').href=two;
  $('note').textContent='Opening original frames…';
  return Promise.all(imgs.map(img=>img.decode())).then(()=>{if(handle!==seq)return;pair.style.visibility='visible';
- $('note').textContent=(scene.selectedIndex+1)+' / '+frames.length+'   ·   '+name+(walking?'   ·   12 original stills spaced by simulation time at 24 Hz.':'   ·   Drag across the image or use the slider. Select a run name to open the original.');return true})
+ $('note').textContent=(scene.selectedIndex+1)+' / '+frames.length+'   ·   '+name+(walking?(i>=12?'   ·   13 original stills taken four simulation frames apart.':'   ·   12 original stills spaced by simulation time at 24 Hz.'):'   ·   Drag across the image or use the slider. Select a run name to open the original.');return true})
  .catch(()=>{if(handle===seq){stopWalk();$('note').textContent='Original frame unavailable. Check the local evidence directory.'}})
 }
 function select(i){
  current=entries[i];
- play.hidden=!current.cadence;buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+ flow.hidden=!current.glide;play.hidden=!current.cadence;buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
  for(const k of ['caption','kind','title'])$(k).textContent=current[k];
  $('left').textContent=current.names[0];$('right').textContent=current.names[1];$('all').href=current.source;
  const moments=current.sequence?['Earlier','Later']:['Before','After'];
