@@ -470,7 +470,32 @@ Among 24,776 Drumlins and 24,841 Corries dry nodes outside the 26 m corridor, 51
 
 PASS native authoring at `653a7eef`. UE 5.9.0 CL 61469031, private V4MulchA, `AuthorMulch.py -AuthorVerdantMulch`. Lease `window-aesthetica-1797674097023015600.json` recorded checkout `e13ba660`, exits 0 and no contention. All authoring files and 28 input packages matched `900b0c84`. The project-original Swale master and field at `58ce71c6` and all earlier sources remain unchanged. No third-party input. VA_MULCH_AUTHORED and graph `48cc113ae7ba661ce52d0bf8cb1dd9124d69c64dda9c027a2e85c6a50f18a788` in V4MulchA.log. Native.py with --mulch and the full Swale pin verified all 30 packages. Full branch inventory passed for 54. Only M_Mulch (125,815 bytes) and MI_Mulch (11,592) added. Same 151 vertex instructions and 14 samplers. Pixel instructions rose from 3,324 to 3,461. The editor's sample field returned zero on both graphs and cannot quantify the custom reads.
 
-For a matched Development editor run on Core's `f8b3d355` selector, keep the same canopy builder and use `-WildwoodDrift -WildwoodMulch` with no other soil study. Check WILDWOOD_COVER material=MI_Mulch and WILDWOOD_LITTER bound=1 before both exposures. Compare Grove 19/20, Margin 21/22, Pool 29/30 and Divide 35/36 against Swale alone. Check the Corries MarginsA Grove 26/27 and Margin 28/29 separately using its own canopy and field. Remove Mulch selection to restore the Swale control. Missing or invalid trial material retains Drift. NOT RUN for binding, gameplay motion, visual acceptance or GPU cost.
+For a matched Development editor run on Core's `f8b3d355` selector, keep the same canopy builder and use `-WildwoodDrift -WildwoodMulch` with no other soil study. Check WILDWOOD_COVER material=MI_Mulch and WILDWOOD_LITTER bound=1 before both exposures. Compare Grove 19/20, Margin 21/22, Pool 29/30 and Divide 35/36 against Swale alone. Check the Corries MarginsA Grove 26/27 and Margin 28/29 separately using its own canopy and field. Remove Mulch selection to restore the Swale control. Missing or invalid trial material retains Drift. The Duff comparison below checks the first binding. Motion and isolated GPU costs remain open.
+
+### Mulch in the two playable forests
+
+PASS editor binding and paired holds, Core `490d17ed`. Prefer Mulch for the next ordinary trial, retaining Swale for rollback. [Duff.py](../../../../Tests/Verdant/Aesthetica/Duff.py) takes the parent of Evidence and Tests. It checks all registered eyes and targets, command lines, field coverage, mesh, accepted forest, approved displayed trees, canopy snapshot, selected material and bound state. It builds Generated/Review/Mulch.html with 28 comparisons linked to the original 1280 × 720 PNGs. Each station has two stationary exposures 14 ticks apart. The full jobs use `118-WildwoodWalkDuff` plus the letter below for the log and `BookRoute-` plus that job for Saved/Screenshots/WindowsEditor and Saved/Profiling/CSV.
+
+| Station | Drumlins A → C | Corries B → D | Observation |
+|---|---:|---:|---|
+| 16 spruce | 0.62% | 2.29% | Similar needle cover, gold grass persists. |
+| 18 broadleaf | 1.30% | 57.85% | Corries trades a dense carpet of rounded stones for finer litter, still soft in the centre. The bright Drumlins birch and blunt root joins persist. |
+| 20 Grove | 82.23% | 75.12% | Moss, overlapping twigs and brown soil interrupt the straw. Check pale pebbles in motion. |
+| 22 Margin | 0.002% | <0.001% | Pale sunlit Drumlins grass and dry Corries turf persist. |
+| 24 Pool | 15.19% | <0.001% | Drumlins dry right bank turns browner. The sharp white wedge in the water and broad wet gravel highlight remain in both worlds. |
+| 26 Crag | <0.001% | <0.001% | The pale flat pieces above the Drumlins scratches and the bright Corries strip predate Mulch. |
+| 28 Shore | <0.001% | <0.001% | Soft sand, bright reflections and the isolated dark shape on Corries remain. |
+
+Percentages count full-frame pixels where one channel changed at least 12/255 in the same direction on both exposures. This measures visible change including any light or foliage differences. It cannot identify material coverage. In Drumlins Pool the dry bank rectangle (1000,520)–(1280,720) changed from 119.41 to 108.65 mean display luma. The white wedge rectangle (240,350)–(460,510) changed from 117.56 to 117.40. In Drumlins broadleaf (120,0)–(300,180), the share at luma ≥240 on the mean of the two exposures was 27.96% → 28.07%. This is a bright-region check, not a linear exposure or clipping measurement.
+
+| Job | CSV Profile timestamp | GPU median / p95 ms | Frame median / p95 ms |
+|---|---|---:|---:|
+| A Swale 845b1ddb | 20261219_050552 | 6.55 / 8.35 | 8.14 / 10.11 |
+| C Mulch 845b1ddb | 20261219_050727 | 6.65 / 8.65 | 7.58 / 9.29 |
+| B Swale 996ef6ce | 20261219_050640 | 5.93 / 8.67 | 7.29 / 9.60 |
+| D Mulch 996ef6ce | 20261219_050813 | 5.99 / 8.38 | 7.64 / 9.85 |
+
+UE 5.9.0 CL 61469031 Development WindowsEditor, D3D12 SM6, RTX 5070 Laptop GPU driver 621.01. Drumlins had 1,608 trees and snapshot `f369b846551a948a`. Corries had 1,008 and `620447cf45bbd9c4`. One run per condition, fixed simulation at 24 Hz. Each row combines 40 event-free frames from 42 to 3 frames before each even shot, 280 total. The raw traces include photography outside those windows. Grove GPU medians alone went 5.55 → 5.99 and 5.36 → 5.71 ms. These are whole-frame observations. Check timing separately without photography and inspect arrival, rain, drying and the retreat through 5–16 mm detail fade before accepting the material for ordinary play. No new lighting, terrain, vegetation or material variant was introduced for this review.
 
 ### Corries Headwall · two independent material tests
 
