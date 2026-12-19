@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <numbers>
+#include <string_view>
 #ifdef NDEBUG
 #error Keep assertions enabled
 #endif
@@ -512,7 +513,7 @@ static void Complete(const V::World& w,Mesh& m,const C::Change& change,
 
 int main(int argc,char** argv)
 {
-    assert(argc==2);
+    assert(argc==2 || (argc==3 && std::string_view(argv[2])=="--survey"));
     const auto w=V::GenerateCove({1166,512.,84.});
     assert(w.Valid() && w.Digest==C::Trial.Digest);
     Mesh mesh(w);
@@ -530,6 +531,11 @@ int main(int argc,char** argv)
     assert(input.eof() && (totals==std::array<int,5>{8,60,368,8,299}));
     const C::Permit id{{C::Trial,{9,7,3,1},1,1,V::DetailRevision,.95},1,
                        int(mesh.P.size()),mesh.Faces.Num(),true,true};
+    if (argc==3)
+    {
+        BoundaryChecks(w,mesh,id,areas);
+        return 0;
+    }
     const std::span<const Vec> pos(mesh.P);
     constexpr int side=C::Size+2*V::Detail::Collar;
     std::vector<Terra::Boundary> snapshot;

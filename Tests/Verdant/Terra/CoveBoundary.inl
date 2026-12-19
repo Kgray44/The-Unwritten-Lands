@@ -174,13 +174,20 @@ static void BoundaryChecks(const V::World& w,Mesh& m,const C::Permit& id,
     const int anchor=V::Index(141,137);
     m.P[anchor].Z-=1.; reject(input); m.P[anchor].Z+=1.;
     assert(result->Read(57,40).FloorM==.01*saved.FloorCm);
-    std::vector<double> ms;
+    std::vector<double> ms,all;
     for (int pass=0;pass<20;++pass)
     {
         const auto t=Clock::now();
         const auto replay=B::Evaluate(&w,live,input);
         ms.push_back(timed(t));
         assert(replay);
+        const auto next=replay->Stage<Vec>(&w,live,input.Faces,input.Bed);
+        all.push_back(timed(t));
+        assert(next && replay->Current(live.Ready(island),live) && next->Current(live.Base));
+        assert(!replay->Current(live.Ready(island),revised));
+        const auto same=[](auto a,auto b){return std::equal(a.begin(),a.end(),b.begin(),b.end());};
+        assert(same(staged->Positions(),next->Positions()) && same(staged->Indices(),next->Indices()) &&
+            same(staged->CellOffsets(),next->CellOffsets()) && same(staged->Replacements(),next->Replacements()));
         for (const auto& node:floor)
         {
             const auto a=replay->Read(node.X,node.Y),b=result->Read(node.X,node.Y);
@@ -189,6 +196,8 @@ static void BoundaryChecks(const V::World& w,Mesh& m,const C::Permit& id,
         }
     }
     std::sort(ms.begin(),ms.end());
+    std::sort(all.begin(),all.end());
+    std::printf("screened survey + stage p50/95/worst_ms=%.4f/%.4f/%.4f\n",all[9],all[18],all.back());
     std::printf("PASS boundary survey replay p50/95/worst_ms=%.4f/%.4f/%.4f capture_bytes=%zu\n",
         ms[9],ms[18],ms.back(),floor.size()*sizeof(C::FloorContact));
 }
