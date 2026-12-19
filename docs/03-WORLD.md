@@ -37,6 +37,10 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Persistent engineered installations use stable world/recipe/entity identities, authored overlay/placement permissions, validated terrain/structure support and Core-controlled water edits. Do not modify canonical terrain or world recipe simply to fit machinery.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 [Terra](47-VERDANT-TERRA.md) extends seeded geological formation, multiresolution terrain, erosion and geographic fields; [Biosphere](49-VERDANT-BIOSPHERE.md) consumes those fields for deterministic ecological placement. Core owns world/recipe, physical terrain and hydrology; old worlds stay on their supported recipe unless explicitly migrated. No duplicate generator, hidden identity changes or forced new terrain under existing saves.
+
+## 2026-12-19 · The Living Wilderness
+
+[Ecoregions](55-VERDANT-II-ECOREGIONS.md) scopes stable climate, age and disturbance to the full world and terrain identity. Distinguish two terrain producers sharing a seed. Sample continuous influences across patch boundaries. Resolve [connected events](56-VERDANT-II-RELICS.md) against existing rights before committing a fresh population. Keep old visits reproducible. Prove a real V15 walk and disjoint holdout.

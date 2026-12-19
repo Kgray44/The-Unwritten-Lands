@@ -70,6 +70,10 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) is the major scoped conten
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Engineering visual direction: original timber/stone/metal modules, realistic gears/shafts/belts/chains/rope, fitting proportions, visible water discharge, real lights, weathering and machine audio; all motion/active state from solved output. Fidelity can review a matched workshop route; no gratuitous rereviews of unchanged visuals.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 [Verdant](46-VERDANT.md) upgrades the actual environment assets and procedural pipeline, not just rendering. [Arbor](48-VERDANT-ARBOR.md) owns botanical creation, [Aesthetica](50-VERDANT-AESTHETICA.md) owns scoped material/rock/appearance work, [Terra](47-VERDANT-TERRA.md) terrain proposals and [Biosphere](49-VERDANT-BIOSPHERE.md) population proposals. Existing Fidelity remains bounded refinement on the same immutable slice; Living Landscape retains composition. Use [51](51-VERDANT-QUALIFICATION.md) matched five views, motion, Five Faces and neutral illumination. No cosmetic screenshot-only success or duplicate asset ownership.
+
+## 2026-12-19 · The Living Wilderness
+
+Use [V06–V15](59-VERDANT-II-QUALIFICATION.md) on the same revision as Optimization. Preserve off-route ground, upward views and blind biome comparisons. Inspect full silhouettes in gusts and the first seconds after return. Distinguish an artistic defect from a correctness failure and name the smallest useful comparison.

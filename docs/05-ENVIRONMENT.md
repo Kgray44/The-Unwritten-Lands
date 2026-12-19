@@ -34,6 +34,10 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) builds major scenic region
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Use actual machine rotation, hydrology discharge and water levels, lighting and spatial machine/fluid ambience. Shared environmental wind and lighting drive actual supported device effects; no separate climate or fake generation.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 [Arbor](48-VERDANT-ARBOR.md), [Biosphere](49-VERDANT-BIOSPHERE.md) and [Aesthetica](50-VERDANT-AESTHETICA.md) provide botanically credible native assets, ecologically placed vegetation, verified PBR detail and natural sky/cloud/fog/shadow/exposure. Consume one shared weather/time/wind/wetness; no separate renderer or sky system. Evaluate native UE features and fallbacks instead of presuming experimental features available. Match visual/performance evidence under [51](51-VERDANT-QUALIFICATION.md).
+
+## 2026-12-19 · The Living Wilderness
+
+[Zephyr](57-VERDANT-II-ZEPHYR.md) reads accepted crown and terrain sources, local weather and flow. Use capped ambient activity, neutral-light controls and honest quiet intervals. [Aesthetica](50-VERDANT-AESTHETICA.md) owns surface response. Check dry clearing, sheltered woodland, post-rain canopy and river separately.

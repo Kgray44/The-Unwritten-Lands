@@ -91,6 +91,10 @@ Start LL01–LL04 concurrently where ownership permits; deliver a visibly better
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Provide accessible, beautiful workshop/mill site and original timber, stone, metal materials and landscape context for functioning installations; no competing machine, placement or water authority. Coordinate native assets with Core and avoid placeholder-only landscape.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 [Verdant](46-VERDANT.md) builds on this active assignment. Living Landscape remains responsible for original scenic composition, native authored and already-assigned Landscape overlays, discovery landmark/route and region continuity. Terra owns new geological candidate creation, Arbor botanical assets, Biosphere ecological PCG, Aesthetica scoped environmental materials/assets; no duplicate pipelines or automatic transfer of actual existing code/assets. Core negotiates precise paths, carries forward in-flight work and admits individual improvements. Living Landscape leads scenic reference valley/five views as part of ordinary gameplay in collaboration with Core; use [51](51-VERDANT-QUALIFICATION.md), continue authorized useful independent work, otherwise park.
+
+## 2026-12-19 · The Living Wilderness
+
+Preserve scenic routes, authored grants, vegetation response and the single population writer. Connect open grass, layered shade and a bank on an uninterrupted walk. [V5](55-VERDANT-II-ECOREGIONS.md) supplies gradients, [V6](56-VERDANT-II-RELICS.md) proposes history, and [V7](57-VERDANT-II-ZEPHYR.md) responds to shared motion. Feed sound and cosmetic effects once per contact. Check a return from the opposite direction.

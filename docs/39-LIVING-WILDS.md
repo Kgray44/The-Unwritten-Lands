@@ -73,6 +73,10 @@ Begin LW01/LW03 concurrently and integrate actual wildlife immediately when elig
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Wildlife and engineered structures share actual habitat/world overlays, clearance and authority. No camera-based loss of canonical animals or machines; future habitat interaction only where supported, no speculative work while blocked.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 [Biosphere](49-VERDANT-BIOSPHERE.md) and [Terra](47-VERDANT-TERRA.md) may provide versioned stable habitat/geography fields through Core. Wildlife retains species/behavior/identity, population/authority and existing tests. Do not create a competing vegetation ecology or duplicate geography; no off-camera population loss. Verdant dependencies defer only dependent tasks.
+
+## 2026-12-19 · The Living Wilderness
+
+[Relics](56-VERDANT-II-RELICS.md) proposes a socket. Wilds verifies approach, entrance, interior, blocked exit and retreat before enabling occupancy. Test a real rabbit refuge, climbing cavity or sheltered log with [V10](59-VERDANT-II-QUALIFICATION.md). Extend to nests, dens, worn crossings, bedding, grazed plants, feeding debris and future water habitats where supported. Preserve stable identity on return and distant observers. Cosmetic insects cannot duplicate interactive wildlife.

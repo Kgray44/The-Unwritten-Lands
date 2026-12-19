@@ -59,6 +59,10 @@ Living Horizon campaign adds scalable new content consumers: richer terrain/geol
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Optimize measured issues, not speculative busywork. Instrument physically assembled machine networks, candidate discovery and flexible transmission representations on real routes; avoid duplicate full builds/unchanged benchmark loops. Keep existing role and safe promotion, park after the concrete result.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-18 · Project Verdant
 
 Support [Verdant](46-VERDANT.md) and [51](51-VERDANT-QUALIFICATION.md) through existing O00–11, no new optimization chat. Profile near vegetation geometry/shadow/overdraw, tile/texture/geometry streaming, far silhouettes, actual frame-time distributions and persistent canonical state. Compare native virtualization vs practical LOD/instancing on supported configurations; avoid experimental defaults without admission. Preserve target quality and explicit tradeoffs. Park under guide 44 when no real increment.
+
+## 2026-12-19 · The Living Wilderness
+
+Profile entry and restored visits separately for the [living wilderness](59-VERDANT-II-QUALIFICATION.md). Measure progressive registration, delayed young growth, moving canopy shadows, local particle budgets and shared observer costs. Preserve collision, habitats and offscreen continuity. Fix the largest measured bottleneck on the same snapshot.

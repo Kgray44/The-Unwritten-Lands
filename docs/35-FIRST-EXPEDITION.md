@@ -90,6 +90,6 @@ Do not interpret expansion authorization as permission to purchase assets, run d
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Thirteen tracks are authorized, not required to run continuously. The workshop and physically assembled components become a defining independent Expedition experience; prioritize actual construction, preview, supported useful output, routed flexible media and real player inventions; Core admits incrementally. See guides 44–45.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-19 · Project Verdant II
 
-[Project Verdant](46-VERDANT.md) expands the landscape initiative with four additional scoped implementation tracks without canceling prior authorized gameplay. The thirteen-track count above describes the original Expedition, not an always-running quota. Core coordinates overlapping Living Landscape, existing Optimization and environmental consumers, with guide 44 parking and guide 51 acceptance.
+The original thirteen Expedition roles continue. [Verdant II](54-VERDANT-II.md) adds seven total environmental tracks across both phases, including three new specialties. Up to twenty conversations including Core are authorized if retained. This is capacity only. One existing Core, Landscape, Wilds and Optimization assignment each. Use [44](44-PRODUCTIVE-EXECUTION.md) and the [existing chat addenda](61-VERDANT-II-ADDENDA.md).

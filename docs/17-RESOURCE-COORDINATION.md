@@ -61,3 +61,7 @@ Seven new tracks share the very same primary checkout/install, host-local leases
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 Apply guide 44 in addition to machine leases/storage/desktop rules. Release safely held scarce leases on parking, retain branch/evidence/owner edits and do not terminate other processes or delete worktrees; continue only distinct valuable work if available. Classify observed status, not inferred from lease or branch. Model/reasoning use is also a finite resource.
+
+## 2026-12-19 · The Living Wilderness
+
+Use the existing lease for all seven [Verdant roles](58-VERDANT-II-INTEGRATION.md). Core verifies the named asset writer, project, branch, paths and safe handoff before native work. While one writer holds the lease, others can advance distinct independent work under guide 44. Preserve player priority, storage reserves and managed package limits.

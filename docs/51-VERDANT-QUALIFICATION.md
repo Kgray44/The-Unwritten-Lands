@@ -21,3 +21,7 @@ Isolation native fixture/automation; integrated same seed repeat, multiple seed/
 ## Publish incremental evidence
 
 Maturity: design → isolated fixture → native editor → integrated ordinary gameplay → package smoke → human acceptance (not assumed). PASS/FAIL/NOT RUN/OWNER ACCEPTED LIMITATION. Each specialist returns branch/head/base, exact asset/config/source revision and license, settings, matched route/captures/metrics, measurable visible outcome/limits, actual tests, compatibility and requested Core hook, smallest rollback and resume condition. Core promotes individually when safe, one coherent release at a time. Owner-facing WHAT YOU WILL NOTICE IN THE GAME: exact available build/revision, actual controls/location, expected observation, evidence, caveats. No manufactured runtime data; only launch under the existing verified lease. End at safe checkpoint; quality initiative is not permission to create idle tasks.
+
+## 2026-12-19 · The Living Wilderness
+
+Retain these five permanent routes. [Guide 59](59-VERDANT-II-QUALIFICATION.md) adds V06–V15, a ground square, upward canopy, natural enclosure, silent observation, unlabeled region recognition, disturbance history, off-route traversal and shared-world checks. Apply relevant scenes to each independent increment without imposing a campaign-wide release gate.
