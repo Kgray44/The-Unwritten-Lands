@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Verdant/Zephyr/Zephyr.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
@@ -491,6 +492,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             GrassBox+=FVector2D(F.Brush);
             const FLinearColor Point(F.Brush.X,F.Brush.Y,F.Pressure),Axis(F.Heading.X,F.Heading.Y,F.Brush.Z);
             Put(GrassLegs,BladePins,BrushCount,Point,Axis);
+            if (ZephyrLocal) Verdant::Zephyr::Brush(ZephyrLocal,F.Brush,F.Heading,F.Pressure);
             for (int32 I=0;I<3;++I) if (Targets[I]) Put(Herbs[I].Legs,BladePins,Brushes[I],Point,Axis);
         }
     }

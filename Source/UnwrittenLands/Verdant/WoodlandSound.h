@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "Ecoregions/Community.h"
 
 namespace Verdant::Sound
 {
@@ -24,5 +25,19 @@ inline Mix Listen(const Habitat& site)
     const float cushion=unit(.7*site.Moss+.48*site.Needles+.20*site.Wet);
     const float crackle=unit(site.Leaves*1.75)*(1.f-unit(site.Wet));
     return {wood,grass,broad,upland,cushion,crackle};
+}
+
+// Regional texture modulates measured voices. A bare, treeless site cannot
+// acquire a broadleaf sound, and rain still silences brittle leaf crunch.
+inline Mix Listen(const Habitat& site,const Ecoregions::Community& region)
+{
+    Mix out=Listen(site);
+    out.Grass=std::lerp(out.Grass,region.Grass*(1.f-out.Wood),.35f);
+    out.Broadleaf*=.55f+.45f*region.Rustle;
+    out.Upland=std::lerp(out.Upland,region.Exposure*(1.f-out.Wood)*
+        float(std::clamp((site.Height-24.)/40.,0.,1.)),.35f);
+    out.Cushion+=.42f*region.Mud*(1.f-out.Cushion);
+    out.Crackle*=.52f+.48f*region.Crunch;
+    return out;
 }
 }

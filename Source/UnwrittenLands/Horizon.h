@@ -28,6 +28,7 @@ namespace Terra::Valley { struct World; }
 namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 #endif
 namespace Verdant::Biosphere::Woodland { class Canopy; }
+namespace Verdant::Zephyr { struct FLocal; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
 enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
@@ -374,6 +375,11 @@ public:
     // Blend linear and soft wood response in the three Verdant forests.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="1"))
     float CrownFlex=1.f;
+    // Local, cosmetic crown fall and creek drift. Zero turns off the pool.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="24"))
+    int32 WoodlandDriftBudget=24;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UMaterialInterface> WoodlandDriftMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
     float TreeCover = .64f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")
@@ -676,6 +682,7 @@ private:
     void FindSun();
     void UpdateSun(double Time);
     TSharedPtr<const Verdant::Biosphere::Woodland::Canopy> WoodlandParents;
+    TSharedPtr<Verdant::Zephyr::FLocal> ZephyrLocal;
     TSharedPtr<Verdant::Aesthetica::Litter::FBinding> LitterGround;
     bool BuildingLitter=false;
     double LitterPeakMs=0.,LitterTotalMs=0.;

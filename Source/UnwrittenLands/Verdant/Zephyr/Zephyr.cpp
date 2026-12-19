@@ -117,7 +117,8 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     const auto* Stand=Island.ReadyCanopy();
     const auto* View=Stand && IsValid(Material) && VisibleBudget>0 && Island.GetNetMode()!=NM_DedicatedServer
         ? UGameplayStatics::GetPlayerCameraManager(&Island,0) : nullptr;
-    if (!View || !FMath::IsFinite(Time) || View->GetCameraLocation().ContainsNaN())
+    const auto* Valley=Island.ReadyValley();
+    if (!View || !Valley || !FMath::IsFinite(Time) || View->GetCameraLocation().ContainsNaN())
     {
         Release(Local);
         return Stats;
@@ -156,7 +157,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         const auto Sky=Island.ClimateAt(Time);
         return Sky.Elevation>3.f && Sky.Light>0.f;
     };
-    const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Island.ReadyValley(),*Stand,Eye,Air,
+    const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Eye,Air,
                                                    DeltaSeconds,Contact,Daylight);
     const auto FrameStats=Local->Drift.Advance(*Stand,Eye,Air,DeltaSeconds,Contact);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);

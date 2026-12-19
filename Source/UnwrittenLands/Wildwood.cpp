@@ -3,6 +3,7 @@
 #include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Arbor/Bankwood.h"
 #include "Verdant/Arbor/Hillwood.h"
+#include "Verdant/Arbor/Canopy.h"
 #include "Verdant/Biosphere/Colonies.h"
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -265,6 +266,22 @@ bool AIsland::PlantWildwood()
             }
             else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s fallback=%s"),*Alternative,*MeshName);
         }
+        // One complete replacement set on the same six draw lists. Keep the
+        // signed species, transforms, lower support and physical carrier.
+        bool FullCanopy=false;
+        if (MixedWoods && HillMesh && Spires && F.Code==101 && Forest::ReviewLayer(TEXT("WoodlandCanopy")))
+        {
+            UStaticMesh* Full[3]={};
+            bool Building=false;
+            for (const auto& Shape:Art::Canopy101)
+                Full[Shape.Slot]=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+            FullCanopy=Full[0] && Full[1] && Full[2] &&
+                Shapes[0].Num()+Shapes[1].Num()+Shapes[2].Num()==F.Poses.Num();
+            if (FullCanopy)
+                for (int Slot=0;Slot<3;++Slot) Split[Slot]=Full[Slot];
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_CANOPY complete=%d ordinary=%d hillside=%d"),
+                int(FullCanopy),F.Poses.Num(),Hills[0].Num()+Hills[1].Num()+Hills[2].Num());
+        }
         AssetSeconds+=FPlatformTime::Seconds()-Loading;
         auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
         if (!Mat) return false;
@@ -295,7 +312,7 @@ bool AIsland::PlantWildwood()
             {
                 if (Hills[I].IsEmpty()) continue;
                 bool Building=false;
-                auto* Tree=I==0 ? HillMesh : Checked(UTF8_TO_TCHAR(Hill::Hillwood[I-1].Mesh),
+                auto* Tree=FullCanopy ? Split[I] : I==0 ? HillMesh : Checked(UTF8_TO_TCHAR(Hill::Hillwood[I-1].Mesh),
                     Hill::Hillwood[I-1].Triangles,Building);
                 if (!Tree || !Submit(Tree,Hills[I],I ? 10000u+I : Entry.Key+3u)) return false;
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HILLSIDE mesh=%s count=%d"),*Tree->GetName(),Hills[I].Num());
@@ -336,6 +353,7 @@ bool AIsland::PlantWildwood()
         }
         else
         {
+            if (FullCanopy) return false;
             if (Vary) UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_CROWNS fallback=%s"),*MeshName);
             if (!Submit(Mesh,F.Poses,Entry.Key)) return false;
         }

@@ -113,7 +113,22 @@ struct FLayer
     TUniquePtr<W::Brakes> Colonies;
     FSection Shade,Ferns;
     int ShadeTicks=0,FernTicks=0;
-    bool BrushReady=false;
+    bool BrushReady=false,GroundVisible=false;
+    // Keep ownership here through the final handoff. Retire still removes
+    // every group if the stand, terrain revision or registration goes stale.
+    void Reveal(int First,int End)
+    {
+        int Shown=0;
+        for (int K=First;K<End;++K)
+        {
+            if (auto* B=Pending[K].Get())
+            {
+                B->SetVisibility(true);
+                Shown+=B->GetInstanceCount();
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_REVEAL first=%d end=%d count=%d"),First,End,Shown);
+    }
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
     TWeakObjectPtr<UMaterialInstanceDynamic> Rigid;
@@ -288,6 +303,10 @@ struct FLayer
         Group->SetEvaluateWorldPositionOffset(Stem!=0);
         Group->SetCullDistances(Stem ? 2600 : 1450,Stem ? 3700 : 2300);
         Group->InstancingRandomSeed=int32(Coast::Scramble(S.Field.Seed^Code(K))&0x7ffffffeu)+1;
+        if constexpr (requires { S.Brush.Shape(*Group); })
+        {
+            if (Stem) S.Brush.Shape(*Group);
+        }
         Group->AddInstances(Poses[Slot],false,false,false);
         Group->RegisterComponent();
         return Group->IsRegistered() && Group->GetInstanceCount()==Poses[Slot].Num();
@@ -378,6 +397,12 @@ struct FLayer
                 return ++Waiting<240 ? Result::Pending : Result::Failed;
         }
         if (!Total) return Result::Failed;
+        if (!GroundVisible && S.Owner->Recipe.ForestVersion==2)
+        {
+            Reveal(0,GroundSlots);
+            GroundVisible=true;
+            return Result::Pending;
+        }
         if (BrushPaths.IsEmpty()) return Result::Done;
         // Keep the original plan frozen. If this optional last pass fails,
         // release only its own hidden groups and publish the prior layer.
@@ -434,7 +459,9 @@ struct FLayer
             if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching())
                 return ++BrushWaiting<240 ? Result::Pending : Result::Failed;
         }
-        return BrushCount>0 ? Result::Done : Result::Failed;
+        if (!BrushCount) return Result::Failed;
+        if (S.Owner->Recipe.ForestVersion==2) Reveal(GroundSlots,BrushEnd);
+        return Result::Done;
     }
 
     // Reused forms own no additional asset requests. Their hidden batches
@@ -461,6 +488,7 @@ struct FLayer
             if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching())
                 return ++Part.Wait<240 ? Result::Pending : Result::Failed;
         }
+        if (S.Owner->Recipe.ForestVersion==2) Reveal(First,First+Part.Sent);
         return Result::Done;
     }
 

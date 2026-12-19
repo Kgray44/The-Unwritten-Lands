@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
 #include "Interface_CollisionDataProviderCore.h"
 #include "Landscape/LivingLandscape.h"
@@ -242,6 +243,9 @@ bool UGenesisTerrain::GetPhysicsTriMeshData(FTriMeshCollisionData* Data,bool All
 
 AIsland::AIsland()
 {
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> DriftArt(
+        TEXT("/Game/UnwrittenLands/Wildlife/M_WildPlumage.M_WildPlumage"));
+    WoodlandDriftMaterial=DriftArt.Object;
     static ConstructorHelpers::FObjectFinder<USoundBase> Run(TEXT("/Game/UnwrittenLands/Audio/SW_Runnel.SW_Runnel"));
     static ConstructorHelpers::FObjectFinder<USoundBase> Fast(TEXT("/Game/UnwrittenLands/Audio/SW_Riffle.SW_Riffle"));
     Runnel=Run.Object;
@@ -419,6 +423,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    Verdant::Zephyr::Release(ZephyrLocal);
     APawn::OnPawnBeginPlay.Remove(ExplorerStarted);
     Super::EndPlay(Reason);
 }
@@ -523,6 +528,7 @@ void AIsland::ClearGenerated()
     LitterGround.Reset();
     BuildingLitter=false;
     StandingTrunks=0;
+    Verdant::Zephyr::Release(ZephyrLocal);
     WoodlandParents.Reset();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     ReliefJob.Reset();
@@ -1916,6 +1922,17 @@ void AIsland::Tick(float DeltaSeconds)
         }
     }
     UpdateShore(Time);
+    if (Ready && Recipe.ForestVersion==2 && IsWildwood() && GetNetMode()!=NM_DedicatedServer)
+    {
+        const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
+            WoodlandDriftMaterial.Get(),WoodlandDriftBudget);
+        static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
+        if (AuditDrift)
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f"),
+                DriftStats.ParentReads,DriftStats.Emitted,DriftStats.Contacts,DriftStats.Alive,
+                DriftStats.Resting,DriftStats.Floating,DriftStats.Visible,DriftStats.SubmittedTriangles,DriftStats.CpuMs);
+    }
+    else if (ZephyrLocal) Verdant::Zephyr::Release(ZephyrLocal);
     if (MeadowWind && Ready && Surface)
     {
         if (IsWildwood())

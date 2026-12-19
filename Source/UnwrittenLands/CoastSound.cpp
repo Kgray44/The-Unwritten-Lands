@@ -286,9 +286,19 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
             const auto Mat=Trees->At(*Valley,XY.X,XY.Y);
             if (Site && Mat && Site->ElevationM>0.)
             {
-                Local=Verdant::Sound::Listen({Mat->Shade,Mat->Needles,Mat->Leaves,Mat->Moss,
+                const Verdant::Sound::Habitat Ear{Mat->Shade,Mat->Needles,Mat->Leaves,Mat->Moss,
                     FMath::Max(.55*Site->Moisture,double(Island->RainAt(P,Clock))),
-                    Site->Exposure,Site->ElevationM,Local.Grass});
+                    Site->Exposure,Site->ElevationM,Local.Grass};
+                const auto Region=Verdant::Ecoregions::Sample(*Valley,XY.X,XY.Y,*Site,Mat->Shade);
+                Local=Region ? Verdant::Sound::Listen(Ear,*Region) : Verdant::Sound::Listen(Ear);
+                if (Region && Island->Showers && Clock>=NextRainReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+                {
+                    unsigned Lead=0;
+                    for (unsigned I=1;I<Verdant::Ecoregions::FamilyCount;++I)
+                        if (Region->Weights[I]>Region->Weights[Lead]) Lead=I;
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_REGION family=%u weight=%.3f shade=%.3f rustle=%.3f mud=%.3f crunch=%.3f"),
+                        Lead,Region->Weights[Lead],Region->Canopy,Region->Rustle,Region->Mud,Region->Crunch);
+                }
             }
         }
     }

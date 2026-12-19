@@ -1,5 +1,6 @@
 #pragma once
 #include "Drift.h"
+#include "../Ecoregions/Community.h"
 
 namespace Verdant::Zephyr
 {
@@ -8,6 +9,7 @@ namespace Verdant::Zephyr
 struct Patch
 {
     double Shade{},Sun{},Meadow{},Moisture{},Temperature{},Exposure{},Bedrock{},WaterDistance{};
+    double Insects{.5};
 };
 
 inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,bool water,double draw)
@@ -15,7 +17,7 @@ inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,b
     const double wind2=air.Wind.Squared();
     if (air.Rain>.08 || site.Temperature<5.) return {};
     const bool humid=site.Moisture>.63 || site.WaterDistance<2.5 || water;
-    if (humid && site.Temperature>9. && wind2<18. && draw<.56)
+    if (humid && site.Temperature>9. && wind2<18. && draw<.24+.64*site.Insects)
         return Kind::Gnat;
     if (water || !daylight || air.Wet>.36) return {};
     if (site.Bedrock>.36 && site.Exposure>.56 && wind2>49. && air.Gust>.55)
@@ -82,8 +84,16 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     const auto cover=stand.At(world,x,y);
     if (!cover) return {};
     const auto plants=Wildwood::Habitat(world.Field,x,y,site->ElevationM,std::tan(site->SlopeRad),site->Moisture);
-    const Patch patch{cover->Shade,cover->Sun,plants.Meadow,site->Moisture,site->TemperatureC,
+    Patch patch{cover->Shade,cover->Sun,plants.Meadow,site->Moisture,site->TemperatureC,
                       site->Exposure,site->Bedrock,site->WaterM};
+    if (const auto region=Ecoregions::Sample(world,x,y,*site,cover->Shade))
+    {
+        patch.Meadow=std::lerp(patch.Meadow,double(region->Grass),.45);
+        patch.Temperature=region->TemperatureC;
+        patch.Exposure=region->Exposure;
+        patch.Moisture=std::lerp(patch.Moisture,double(region->Humidity),.45);
+        patch.Insects=region->Insects;
+    }
     ++result.Queries;
     const auto hit=sample(V{x,y,site->ElevationM});
     if (!hit) return {};
