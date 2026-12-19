@@ -726,6 +726,8 @@ public:
     void OpenWaymark(const FString& SlotId);
     UFUNCTION(BlueprintCallable, Category="Explorer")
     void ReleaseMenuSprint();
+    // A transient overlay can release sprint without taking modal camera ownership.
+    void ReleaseOverlaySprint();
     bool ClientReady = false;
 private:
     bool SentReady = false;

@@ -34,5 +34,10 @@ FIslandSample AIsland::SampleContact(FVector WorldPosition,FVector* FloorNormal)
 void AHorizonController::ReleaseMenuSprint()
 {
     if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->BeginModal();
+    ReleaseOverlaySprint();
+}
+
+void AHorizonController::ReleaseOverlaySprint()
+{
     if (IsLocalController() && Sprinting) StopSprint();
 }
