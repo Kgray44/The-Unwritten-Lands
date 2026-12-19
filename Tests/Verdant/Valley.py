@@ -44,6 +44,12 @@ def valley(world, pawn, land):
     if "-ArborReview" in flags:
         command("Arbor.V02")
     yield from wait(192)
+    if "-HerbReview" in flags:
+        import runpy
+        from pathlib import Path
+        response = runpy.run_path(str(Path(__file__).with_name("Response.py")))
+        yield from response["review"](world,pawn,land,command,flags)
+        return
     surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2"}
     selected = [name for flag, name in surfaces.items() if flag in flags]
     if selected:
