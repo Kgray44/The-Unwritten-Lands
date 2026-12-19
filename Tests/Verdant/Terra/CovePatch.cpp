@@ -1,4 +1,4 @@
-#include "../../../Source/UnwrittenLands/Verdant/Terra/CovePatch.h"
+#include "../../../Source/UnwrittenLands/Verdant/Terra/CoveSurface.h"
 #include "../../../Source/UnwrittenLands/CoastRill.h"
 #include "../../../Source/UnwrittenLands/Performance/Ground/BedLayout.h"
 #include <cassert>
@@ -14,7 +14,11 @@
 namespace V=Terra::Valley;
 namespace C=V::Cove;
 using Clock=std::chrono::steady_clock;
-struct Vec { double X,Y,Z; };
+struct Vec
+{
+    double X,Y,Z;
+    bool operator==(const Vec&) const=default;
+};
 struct Mesh
 {
     struct Output:std::vector<int>
@@ -32,8 +36,9 @@ struct Mesh
     std::vector<std::pair<int,int>> Wet;
 
     // Repeat the fresh trial's coarse order, actual RillPatch subdivisions
-    // and deferred FBedLayout seams. Only the source XY topology and the
-    // dry parent heights enter the adapter.
+    // and deferred FBedLayout seams. Match the tidal tail, near-mouth
+    // minimum fall and per-cell projection ranges from BuildCreek.
+    // Flow-only rock diversion and discharge do not modify RillVertex::Bed.
     explicit Mesh(const V::World& w)
     {
         for (int k=0;k<V::Count;++k)
@@ -59,6 +64,9 @@ struct Mesh
             r.Stone[i]=r.Stone[mouth];
             r.Apron[i]=r.Apron[mouth];
         }
+        for (int i=mouth-1;i>=0 && r.Path[i].Z<.69;--i)
+            r.Path[i].Z=std::max(r.Path[i].Z,r.Path[i+1].Z+.002);
+        std::vector<std::pair<int,int>> ranges(V::Count);
         std::vector<std::uint8_t> marks(V::Count);
         Unwritten::Ground::FBedLayout layout(marks);
         for (int k=1;k<r.Count;++k)
@@ -69,18 +77,27 @@ struct Mesh
                 std::min(3.,1.54*std::max(r.Apron[k-1],r.Apron[k])+.11)+1.36+r.Pitch;
             for (int j=int(std::floor((std::min(p.Y,q.Y)-pad)/4.));j*4<=std::max(p.Y,q.Y)+pad;++j)
             for (int i=int(std::floor((std::min(p.X,q.X)-pad)/4.));i*4<=std::max(p.X,q.X)+pad;++i)
+            {
+                auto& range=ranges.at((j+128)*257+i+128);
+                if (!range.first) range.first=k;
+                range.second=k;
                 layout.Include(i,j);
+            }
         }
         assert(layout.Finish(d));
         std::map<std::pair<int,int>,int> ids;
         Pending jobs;
         std::vector<int> scratch((d+1)*(d+1));
-        auto node=[&](int i,int j,int,bool){
+        auto node=[&](int i,int j,const std::pair<int,int>& range,bool){
             auto [it,created]=ids.try_emplace({i,j},int(P.size()));
             if (created)
             {
                 const double x=i*r.Pitch,y=j*r.Pitch;
-                P.push_back({100.*x,100.*y,100.*r.Vertex(w.Field,x,y,w.At(x,y)->ElevationM).Bed});
+                const auto f=Coast::RillFace(double(i)/d,double(j)/d);
+                const int k=V::Index(f.X+128,f.Y+128);
+                const double cm=f.At(w.HeightCm(k),w.HeightCm(k+f.Step),w.HeightCm(k+257*f.Step));
+                const auto v=r.Vertex(w.Field,x,y,.01*cm,range.first,range.second);
+                P.push_back({100.*x,100.*y,100.*v.Bed});
             }
             return it->second;
         };
@@ -89,7 +106,7 @@ struct Mesh
         {
             const int k=(y+128)*257+x+128;
             if (layout.IsPatch(k))
-                Coast::RillPatch(x,y,d,scratch.data(),0,node,[&](int u,int v,int t){Faces.Append({u,v,t});});
+                Coast::RillPatch(x,y,d,scratch.data(),ranges[k],node,[&](int u,int v,int t){Faces.Append({u,v,t});});
             else if (layout.NeedsFan(k)) layout.Defer(k,d,Faces,jobs);
             else Faces.Append({k,k+257,k+1,k+1,k+257,k+258});
         }
@@ -291,6 +308,195 @@ static void Camera(const V::World& w,const C::Change& change)
         aim,w.At(57.,40.)->ElevationM,clearance,sight);
 }
 
+using Candidate=C::Surface<Vec>;
+
+// Independent reconstruction from the original buffer plus the compact
+// proposal. Audit even the skirt indices that SampleGround must reject.
+static void CheckSurface(const Candidate& s,const Mesh& m,const C::Change& change)
+{
+    const auto& p=change.Id;
+    const auto pos=s.Positions();
+    const auto faces=s.Indices();
+    const auto offsets=s.CellOffsets();
+    assert(s.Current(p) && offsets.size()==65537 && offsets.front()==0 && offsets.back()==int(faces.size()));
+    assert(pos.size()==m.P.size()+change.Added && std::equal(m.P.begin(),m.P.end(),pos.begin()));
+    assert(!s.Final(-3) && !s.Final(1) && !s.Final(p.Indices));
+    assert(!s.Parent(-3) && !s.Parent(2) && !s.Parent(int(faces.size())));
+    for (auto v:change.Points) assert((pos[v.Index]==Vec{100.*v.X,100.*v.Y,v.Zcm}));
+    std::map<int,C::Range> splices;
+    for (auto r:change.Map) if (r.Count) assert(splices.emplace(r.Slot,r).second);
+    assert(splices.size()==s.Replacements().size());
+    int to=0,kept=0,protectedBed=0;
+    for (int slot=0;slot<p.Indices;slot+=3)
+    {
+        const auto it=splices.find(slot);
+        const bool keep=it==splices.end();
+        const int count=keep?3:it->second.Count;
+        assert((s.Final(slot)==C::Range{slot,to,count}));
+        if (keep)
+        {
+            ++kept;
+            if (m.Faces[slot]>=V::Count) ++protectedBed;
+        }
+        for (int i=0;i<count;++i)
+        {
+            const int original=keep?m.Faces[slot+i]:
+                change.Points.at(change.Indices.at(it->second.First+i)).Index;
+            assert(faces[to+i]==original);
+            if (i%3==0) assert((s.Parent(to+i)==C::Range{slot,to,count}));
+        }
+        to+=count;
+    }
+    assert(to==int(faces.size()) && protectedBed>120000);
+    int probes=0,regular=0,transition=0,dense=0,fans=0,dry=0,skirt=0;
+    double err=0.,angle=0.;
+    for (int k=0;k<65536;++k)
+    {
+        const int i=k%256,j=k/256;
+        const bool out=i<8 || i>=248 || j<8 || j>=248;
+        assert(offsets[k]<offsets[k+1]);
+        for (int n=offsets[k];n<offsets[k+1];n+=3)
+        {
+            const Vec a=pos[faces[n]],b=pos[faces[n+1]],c=pos[faces[n+2]];
+            const double x=(a.X+b.X+c.X)/3.,y=(a.Y+b.Y+c.Y)/3.;
+            assert(int(x/400.+128.)==i && int(y/400.+128.)==j);
+            const auto hit=s.SampleCm(p,x,y);
+            if (out) {assert(!hit);++skirt;continue;}
+            const auto r=*s.Parent(n);
+            assert(hit && hit->Slot==n && hit->SourceSlot==r.Slot && hit->Refined==(r.Count!=3));
+            assert(std::abs(hit->U-1./3.)<1.e-11 && std::abs(hit->V-1./3.)<1.e-11);
+            const auto& h=*hit;
+            const auto normal=[&](Vec v)
+            {
+                return std::abs(h.NX*(v.X-a.X)+h.NY*(v.Y-a.Y)+h.NZ*(v.Z-a.Z));
+            };
+            angle=std::max({angle,normal(b),normal(c)});
+            assert(h.NZ>0. && std::abs(h.NX*h.NX+h.NY*h.NY+h.NZ*h.NZ-1.)<1.e-12);
+            err=std::max(err,std::abs(h.HeightCm-(a.Z+b.Z+c.Z)/3.));
+            ++probes;
+            if (h.Refined)
+            {
+                const double area=(c.X-a.X)*(b.Y-a.Y)-(b.X-a.X)*(c.Y-a.Y);
+                if (area==10000.) ++regular; else ++transition;
+            }
+            else if (offsets[k+1]-offsets[k]==1536) ++dense;
+            else if (offsets[k+1]-offsets[k]>6) ++fans;
+            else ++dry;
+            // Long boundary joins, shared diagonals and creek-centroid fans.
+            const Vec corners[]={a,b,c};
+            for (int edge=0;edge<6;++edge)
+            {
+                const auto& v=corners[edge%3];
+                const auto& other=corners[(edge+int(edge>=3))%3];
+                const double u=(v.X+other.X)/2.,t=(v.Y+other.Y)/2.;
+                const auto z=s.SampleCm(p,u,t);
+                if (u>=48000. || t>=48000.) {assert(!z);continue;}
+                assert(z);
+                err=std::max(err,std::abs(z->HeightCm-(other.Z+v.Z)/2.));
+                ++probes;
+            }
+        }
+    }
+    std::printf("complete verts=%zu tris=%zu kept=%d protected=%d fine=%d transition=%d "
+        "creek=%d fan_zone=%d coarse=%d cutoff=%d probes=%d max_cm=%.3g normal_dot=%.3g bytes=%zu\n",
+        pos.size(),faces.size()/3,kept,protectedBed,regular,transition,dense,fans,dry,skirt,probes,
+        err,angle,s.Bytes());
+    assert(err<1.e-8 && angle<1.e-9 && dense && fans && dry && regular && transition && skirt);
+    for (double t:{-48000.01,-48000.,47999.99,48000.,51000.,double(NAN),double(INFINITY)})
+    {
+        const bool valid=t>=-48000. && t<48000.;
+        assert(bool(s.SampleCm(p,t,40.))==valid && bool(s.SampleCm(p,40.,t))==valid);
+    }
+}
+
+template<class Read>
+static void Complete(const V::World& w,Mesh& m,const C::Change& change,
+                     const std::vector<C::Exclusion>& masks,const Read& read,bool mixed)
+{
+    const auto& p=change.Id;
+    const auto begin=Clock::now();
+    const auto stage=[&](const C::Permit& permit)
+    {
+        return Candidate::Stage(w,permit,m.Faces,m.P,masks,read);
+    };
+    const auto s=stage(p);
+    const auto elapsed=[](auto t){return std::chrono::duration<double,std::milli>(Clock::now()-t).count();};
+    const double first=elapsed(begin);
+    assert(s);
+    CheckSurface(*s,m,change);
+    const auto hit=s->SampleCm(p,5700.,4000.);
+    assert(hit && hit->Refined!=mixed && std::abs(hit->HeightCm-(mixed?3725.5:3709.))<1.e-8);
+    if (mixed)
+    {
+        for (auto q:{Vec{5700.,4006.,0.},Vec{5410.,3804.,0.},Vec{6200.,3800.,0.}})
+        {
+            const auto z=s->SampleCm(p,q.X,q.Y);
+            assert(z && !z->Refined);
+            assert(std::abs(z->HeightCm-100.*w.At(q.X*.01,q.Y*.01)->ElevationM)<1.e-9);
+        }
+        return;
+    }
+    auto stale=p;
+    ++stale.GeometryRevision;
+    assert(!s->Current(stale) && !s->SampleCm(stale,5700.,4000.));
+    stale=p; ++stale.Key.Exclusions;
+    assert(!s->Current(stale));
+    stale=p; stale.Key.Patch.Version=7;
+    assert(!stage(stale) && !s->SampleCm(stale,5700.,4000.));
+    stale=p; ++stale.Key.Patch.Digest;
+    assert(!stage(stale));
+    stale=p; stale.SurveyComplete=false;
+    assert(!stage(stale));
+    assert(!Candidate::Stage(w,p,s->Indices(),s->Positions(),masks,read));
+    const double saved=m.P[V::Count].Z;
+    m.P[V::Count].Z=NAN;
+    assert(!stage(p));
+    m.P[V::Count].Z=saved;
+    std::swap(m.Faces[1],m.Faces[2]);
+    assert(!stage(p));
+    std::swap(m.Faces[1],m.Faces[2]);
+    // Duplicate a fan triangle in place of its equal-area neighbour.
+    bool fan=false;
+    for (int n=0;n+6<=p.Indices;n+=3)
+    {
+        if (m.Faces[n]<V::Count || m.Faces[n]!=m.Faces[n+3] ||
+            m.Faces[n+1]<V::Count || m.Faces[n+2]<V::Count || m.Faces[n+5]<V::Count) continue;
+        const int b=m.Faces[n+4],c=m.Faces[n+5];
+        m.Faces[n+4]=m.Faces[n+1];
+        m.Faces[n+5]=m.Faces[n+2];
+        assert(!stage(p));
+        m.Faces[n+4]=b;
+        m.Faces[n+5]=c;
+        fan=true;
+        break;
+    }
+    assert(fan);
+    assert(s->Positions()[V::Count].Z==saved && s->Indices()[1]==m.Faces[1]);
+    assert(w.Digest==C::Trial.Digest && w.Producer==C::Trial.Producer);
+    std::vector<double> ms;
+    auto same=[](auto a,auto b){return std::equal(a.begin(),a.end(),b.begin(),b.end());};
+    std::vector<C::Exclusion> reversed(masks.rbegin(),masks.rend());
+    for (int pass=0;pass<20;++pass)
+    {
+        const auto t=Clock::now();
+        const auto result=Candidate::Stage(w,p,m.Faces,m.P,reversed,read);
+        ms.push_back(elapsed(t));
+        assert(result && same(result->Indices(),s->Indices()) && same(result->Positions(),s->Positions()));
+        assert(same(result->CellOffsets(),s->CellOffsets()) && same(result->Replacements(),s->Replacements()));
+    }
+    std::sort(ms.begin(),ms.end());
+    const auto t=Clock::now();
+    double checksum=0.;
+    for (int n=0;n<100000;++n)
+    {
+        const auto h=s->SampleCm(p,4800.+(n*137%4800),n*173%4800);
+        assert(h);
+        checksum+=h->HeightCm;
+    }
+    std::printf("full stage first/p50/p95/max_ms=%.4f/%.4f/%.4f/%.4f 100k_patch_ms=%.4f sum=%.6f\n",
+        first,ms[9],ms[18],ms.back(),elapsed(t),checksum);
+}
+
 int main(int argc,char** argv)
 {
     assert(argc==2);
@@ -336,6 +542,7 @@ int main(int argc,char** argv)
         change.Points.size(),change.Indices.size()/3,change.Bytes());
     Verify(w,mesh,change,areas);
     Camera(w,change);
+    Complete(w,mesh,change,areas,read,false);
 
     assert(moved>200 && change.Added<1000 && peak<=16.5001);
     auto stale=id;
@@ -388,6 +595,7 @@ int main(int argc,char** argv)
     assert(guarded && !guarded->FloorM(masked,57.,40.06) && !guarded->FloorM(masked,54.1,38.04));
     assert(!guarded->FloorM(masked,62.,38.));
     Verify(w,mesh,*guarded,areas);
+    Complete(w,mesh,*guarded,areas,read,true);
     snapshot[(38+4)*side+62+4-C::West]=withheld;
     areas.pop_back();areas.pop_back();
     std::reverse(areas.begin(),areas.end());
@@ -405,5 +613,5 @@ int main(int argc,char** argv)
         ms[9],ms[18],ms.back(),sizeof(Terra::Boundary)*C::Size*C::Size+
         sizeof(V::Detail::Fine)*V::Detail::Stride*V::Detail::Stride+sizeof(std::int16_t)*C::Size*C::Size,
         snapshot.size()*sizeof(Terra::Boundary)+areas.size()*sizeof(C::Exclusion));
-    std::puts("PASS cove patch, fit, mask, stale denial, seam, CPU hit and 4 m exterior");
+    std::puts("PASS cove replacement, reconstructed creek, mesh lookup, fit, mask, stale denial, seam, CPU hit and 4 m exterior");
 }
