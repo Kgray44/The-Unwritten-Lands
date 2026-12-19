@@ -1,5 +1,15 @@
 # Genesis delivery log
 
+## Radiance R1 · after the Windows 145 snapshot
+
+**Integrated in local source** through `febce598`. One [assigned lead](23-INTEGRATION.md) returned the [measurement code and offline comparison](returns/Radiance/R1.md). The walking camera supplies 0.12 blur by default. The Workshop uses a separate camera outside the old preference check. The submitted cape and cable meshes lack a demonstrated previous local shape in the ordinary rendering path. The visible contribution of each factor is unresolved.
+
+**Control and candidate.** Use the same Development Editor revision. Only the candidate gets `-RadianceClarity`. The trial requests zero default blur on the walker and the owner's active Workshop lens, respects explicit percentages and suppresses blur under reduced motion without rewriting preferences. The optical view, cached lens transition and quick photograph retain their prior treatment. No AA, resolution, exposure, wire width, simulation, save or operating system changes.
+
+**PASS offline.** Eight motion decoder tests and three wire coverage tests. Synthetic route checks rejected 20 invalid inputs and the old Workshop144E sequence. Five paired settings fixtures accepted and seven invalid comparisons refused. Identity's existing card input fingerprint also passed. The fitting room now consumes optional cached portraits when available, with existing swatches and garment marks while absent. No new portrait art has been authored in this step.
+
+**Native checks pending.** Windows 145 held the shared resource at first admission. Use `Tests/Equipment/RadianceWalk.py RQ01 --frames` and `RQ03 --frames` under the Core lease, fresh profiles, isolated offscreen BookRoute and `-RadianceReview`. The first output line supplies the capture window and the second supplies CSV inputs. Use 24 Hz fixed simulation, at least 1600 CSV frames and check actual frame cadence separately. Repeat at 1280 × 720 and 2560 × 1600, verifying the internal rectangles, backbuffer and dynamic state. Check RQ02 on the same pair. Use `--verify <PNG-directory> --log <run-log> --size <width> <height>` and add `--control <baseline-log>` on the candidate. Inspect both sequences for silhouette persistence and contact. Omit measurement and capture flags for clean cost runs. No player-facing improvement, frame cost or HDR verdict yet.
+
 ## Windows 145 candidate · Windward, live fitting and field systems
 
 **Availability.** Windows 144 failed its Ridge gallery check. The travel command cancelled unfinished image requests. The launcher still pointed to 143 when 145 was prepared. Core lengthened the automated gallery interval by five seconds, retaining the nine-image requirement and normal player cancellation. Check the live registry for publication.

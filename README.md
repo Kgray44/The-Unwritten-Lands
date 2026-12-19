@@ -2,6 +2,8 @@
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
 
+[First Radiance comparison](docs/returns/Radiance/R1.md) follows the moving cape in Wildwood and restored Workshop wiring. The camera change is an opt-in development experiment. Windows 145 keeps the existing rendering defaults.
+
 [Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Launch prompts](docs/60-VERDANT-II-LAUNCH.md) · [Existing chat updates](docs/61-VERDANT-II-ADDENDA.md) · [Progress against twelve priorities](docs/VERDANT-PROGRESS.md) · [Verified changes and test limits](docs/STATUS.md)
 
 [Project Tether · Grappling hook](docs/62-TETHER.md) · [Shared rope physics](docs/63-TETHER-ROPE.md) · [New chat prompt](docs/67-TETHER-LAUNCH.md) · [Core and Ingenuity addenda](docs/68-TETHER-ADDENDA.md)
