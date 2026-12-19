@@ -108,6 +108,8 @@ struct FDisplay
         // Optional visual comparison only. Preserve the exact approved poses,
         // material dependencies, proxy and form hash on both legs.
         const bool Crowns=Input.TerrainRevision==Regional::EastCove && Input.Terrain==0x13780f7cu &&
+            FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
             FParse::Param(FCommandLine::Get(),TEXT("ArborCoveCrowns"));
 #endif
         for (const auto& Group : Batch.Groups())

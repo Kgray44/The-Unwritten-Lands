@@ -30,6 +30,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/Texture.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Character.h"
@@ -625,9 +626,15 @@ void AIsland::Build()
                 auto* Study=LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/MI_Fracture.MI_Fracture"));
                 float Joints=0.f,Relief=0.f,Fields=0.f;
+                UTexture* JointMap=nullptr;
+                UTexture* SectionMap=nullptr;
                 if (Study && Study->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointMix")),Joints) &&
                     Study->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("JointRelief")),Relief) &&
                     Study->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),Fields) &&
+                    Study->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VfField")),SectionMap) &&
+                    Study->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VgField")),JointMap) &&
+                    SectionMap && SectionMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Escarpment/T_Fissure_Field.T_Fissure_Field") &&
+                    JointMap && JointMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/T_Fracture_Field.T_Fracture_Field") &&
                     FMath::IsNearlyEqual(Joints,1.f) && FMath::IsNearlyEqual(Relief,1.12f) && Fields>0.f)
                     Layer=Study;
                 else UE_LOG(LogTemp,Warning,TEXT("VERDANT_FRACTURE fallback to Escarpment"));

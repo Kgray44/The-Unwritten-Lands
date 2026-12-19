@@ -14,7 +14,12 @@ def split(text, total, digest):
     assert "ARBOR V02 end=fallback" not in text
     assert re.search(r"ARBOR V02 end=travel visible=1 samples=[1-9]\d* stock=1", text)
     rows = re.findall(r"ARBOR V02 split=(\d+) mesh=(\w+) instances=([1-9]\d*) poses=([0-9a-f]{8})", text)
-    assert [r[:2] for r in rows] == list(enumerate_names())
+    expected=list(enumerate_names())
+    if "-ArborForestClose" in text:
+        assert digest=="84a44bd3" and "-WaymarkTest" in text and "-RenderOffscreen" in text
+        assert not any(flag in text for flag in ("-ArborForestCrowns","-ArborForestShort","-ArborCoveCrowns"))
+        expected=[(i,name.replace("RedSpruceD_","RedSpruceF_")) for i,name in expected]
+    assert [r[:2] for r in rows]==expected
     counts = [int(row[2]) for row in rows]
     selected, = re.findall(r"ARBOR V02 selected=(\d+) assemble_ms=",text)
     assert int(selected)==sum(counts[:3]) and sum(counts)==total

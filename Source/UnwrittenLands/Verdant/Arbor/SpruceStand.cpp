@@ -80,6 +80,19 @@ struct FSpruceStand
     }
     int32 Total=0, Updates=0;
     int32 Waiting=0;
+    bool CloseStudy=false;
+
+    FAsset DisplayAsset(const FForm& Form) const
+    {
+        FAsset A=Form.Asset(NewRoots);
+        if (CloseStudy)
+        {
+            const FString Item=FString::Printf(TEXT("SM_RedSpruceF_%s"),Form.Name);
+            A.Mesh=FSoftObjectPath(FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Item,*Item));
+            A.Revision=4;
+        }
+        return A;
+    }
     bool Control=false, Visible=false, NewRoots=false;
     double Started=FPlatformTime::Seconds();
 
@@ -117,7 +130,7 @@ struct FSpruceStand
             UMaterialInterface* Surface=Stock->GetMaterial(0);
             if (!Control && K<FormCount)
             {
-                const auto A=Forms[K].Asset(NewRoots);
+                const auto A=DisplayAsset(Forms[K]);
                 Mesh=Cast<UStaticMesh>(A.Mesh.ResolveObject());
                 if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetMaterial(0)!=A.Material.ResolveObject())
                     return false;
@@ -185,13 +198,23 @@ struct FSpruceStand
             {
                 if (!Stream || Stream->WasCanceled()) return false;
                 if (!Stream->HasLoadCompleted()) return true;
-                for (const auto& Form:Forms)
+                for (int32 K=0;K<FormCount;++K)
                 {
-                    auto* Mesh=Cast<UStaticMesh>(Form.Asset(NewRoots).Mesh.ResolveObject());
+                    auto* Mesh=Cast<UStaticMesh>(DisplayAsset(Forms[K]).Mesh.ResolveObject());
                     if (!Mesh) return false;
                     if (Mesh->IsCompiling()) return true;
                     auto* Mat=ParentFor(Mesh);
-                    if (!Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 || !Mat) return false;
+                    if (!Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=(CloseStudy ? 5 : 4) || !Mat) return false;
+                    if (CloseStudy)
+                    {
+                        static constexpr int32 Triangles[FormCount][5]={
+                            {56143,21296,6797,2599,460},
+                            {56800,21545,6969,2614,428},
+                            {39309,15812,5224,1882,286}};
+                        for (int32 L=0;L<5;++L)
+                            if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=Triangles[K][L])
+                                return false;
+                    }
 #if WITH_EDITOR
                     auto* Resource=Mat->GetMaterialResource(W->Scene->GetShaderPlatform());
                     if (!Resource) return false;
@@ -276,17 +299,22 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool N
     if (!Control)
     {
         TArray<FSoftObjectPath> Paths;
-        for (const auto& Form:Forms) Paths.Add(Form.Asset(NewRoots).Mesh);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const TCHAR* Args=FCommandLine::Get();
-        if (NewRoots && !Stand->Forest.IsEmpty() && FParse::Param(Args,TEXT("WaymarkTest")) &&
-            FParse::Param(Args,TEXT("RenderOffscreen")) && FParse::Param(Args,TEXT("ArborForestCrowns")))
+        const bool Review=NewRoots && !Stand->Forest.IsEmpty() && FApp::IsUnattended() &&
+            FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("RenderOffscreen"));
+        Stand->CloseStudy=Review && Island.Recipe.Version==7 && Island.Digest==0x84a44bd3 &&
+            FParse::Param(Args,TEXT("ArborForestClose")) && !FParse::Param(Args,TEXT("ArborForestCrowns")) &&
+            !FParse::Param(Args,TEXT("ArborForestShort")) && !FParse::Param(Args,TEXT("ArborCoveCrowns"));
+        if (Review && FParse::Param(Args,TEXT("ArborForestCrowns")) &&
+            (!FParse::Param(Args,TEXT("CoveMenuReview")) || Island.IsVerdantCove()))
         {
             Stand->CrownTest=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/M_RedSpruceCove.M_RedSpruceCove"));
             Stand->ShorterTiers=FParse::Param(Args,TEXT("ArborForestShort"));
             Paths.Add(Stand->CrownTest);
         }
 #endif
+        for (const auto& Form:Forms) Paths.Add(Stand->DisplayAsset(Form).Mesh);
         Stand->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         if (!Stand->Stream) return {};
     }
