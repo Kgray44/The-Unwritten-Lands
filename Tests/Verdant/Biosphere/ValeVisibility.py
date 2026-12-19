@@ -36,13 +36,13 @@ def project(row, mesh, eye):
     return np.stack([640.+640.*xyz[:, 1]*depth, 360.-640.*xyz[:, 2]*depth, depth], axis=1)
 
 
-def coverage(row, mesh, eye, sample=None):
+def coverage(row, mesh, eye, sample=None, *, projection=project, tissue=None, sub=SUB):
     """Winner at each subpixel by reciprocal depth. Work per chunk is
     bounded by the selected triangles and their projected boxes.
     """
-    frond = row["Code"] < 505
-    tissue = (geom.PINNA, geom.FERTILE) if frond else (geom.PETAL,)
-    points = project(row, mesh, eye)
+    if tissue is None:
+        tissue = (geom.PINNA, geom.FERTILE) if row["Code"] < 505 else (geom.PETAL,)
+    points = projection(row, mesh, eye)
     faces = np.asarray(mesh.faces)
     tags = np.isin(np.asarray(mesh.uv1)[:, 0].astype(int), tissue)
     target = tags[faces[:, 0]]
@@ -53,10 +53,10 @@ def coverage(row, mesh, eye, sample=None):
     if width <= 0 or height <= 0:
         return None
     window = points[faces].copy()
-    window[:, :, :2] = (window[:, :, :2]-lo)*SUB
+    window[:, :, :2] = (window[:, :, :2]-lo)*sub
     a, b = np.maximum(0, np.floor(window[:, :, :2].min(axis=1)).astype(int)), np.minimum(
-        (hi-lo)*SUB, np.ceil(window[:, :, :2].max(axis=1)).astype(int))
-    depth = np.zeros((height*SUB, width*SUB), dtype=float)
+        (hi-lo)*sub, np.ceil(window[:, :, :2].max(axis=1)).astype(int))
+    depth = np.zeros((height*sub, width*sub), dtype=float)
     visible = np.zeros_like(depth)
     if sample is not None:
         colors = np.asarray(mesh.colors)[:, :3]
@@ -90,9 +90,9 @@ def coverage(row, mesh, eye, sample=None):
             weights *= window[idx[hit], :, 2]/z[hit, None]
             ink[y[hit], x[hit]] = (weights[:, :, None]*colors[faces[idx[hit]]]).sum(axis=1)
     mask = (depth > 0.) & (visible == depth)
-    pixels = mask.reshape(height, SUB, width, SUB).mean(axis=(1, 3))
+    pixels = mask.reshape(height, sub, width, sub).mean(axis=(1, 3))
     if sample is not None:
-        premultiplied = (mask[:, :, None]*ink).reshape(height, SUB, width, SUB, 3).mean(axis=(1, 3))
+        premultiplied = (mask[:, :, None]*ink).reshape(height, sub, width, sub, 3).mean(axis=(1, 3))
         sample(lo, pixels, premultiplied)
     return float(pixels.sum()), int((pixels>=.5).sum()), float(pixels.max())
 
