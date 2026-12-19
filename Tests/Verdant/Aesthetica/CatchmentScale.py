@@ -5,6 +5,7 @@ outside the channel corridor and a continuously sampled 204 arrival strip.
 No lighting, weather, post, cooked compression, instance or residency model.
 """
 from hashlib import sha256
+from collections import namedtuple
 from pathlib import Path
 import sys
 
@@ -12,6 +13,7 @@ import numpy as np
 
 from HumusScale import Bake, duff, field, ground, read, sat, u
 from FaciesScale import geology
+from Bindings import check_wildwood_uv
 
 Y = np.array([.2126,.7152,.0722])
 DIGEST = "d68842bf9df0cd87f63c4725d1e69b6102eddbf14bc910595a435bc8ad6aa534"
@@ -19,6 +21,25 @@ DIGEST = "d68842bf9df0cd87f63c4725d1e69b6102eddbf14bc910595a435bc8ad6aa534"
 
 def blend(a,b,t):
     return Bake.mix(np.asarray(a),np.asarray(b),t[:,None])
+
+
+def check_route(grid):
+    point,uv = namedtuple("Point","x y z"),namedtuple("UV","x y")
+    points = [point(400*(i-128),400*(j-128),round(100.*grid[j,i,0])) for j,i in np.ndindex((257,257))]
+    values = [uv(*pair) for pair in grid[:,:,9:11].reshape(-1,2)]
+    assert check_wildwood_uv(points,values)==6
+    # Fractional banks can reorder vertices or repeat a seam.
+    points.reverse()
+    values.reverse()
+    assert check_wildwood_uv(points+points[:2],values+values[:2])==6
+    for bad in (values[:-1],[uv(0.,0.)]*len(points),[uv(-1.,1.)]+values[1:],
+                [uv(y,x) for x,y in values],[uv(np.nan,0.)]+values[1:]):
+        try:
+            check_wildwood_uv(points,bad)
+        except ValueError:
+            continue
+        raise AssertionError("Accepted invalid UV0")
+    print("UV0 six anchors, reorder and five rejection probes passed")
 
 
 def soil(site,signals):
@@ -159,5 +180,6 @@ if __name__=="__main__":
         raise ValueError("Review changed Wildwood fields")
     inputs = np.frombuffer(data,dtype="<f4").reshape(257,257,12).astype(float)
     np.set_printoptions(precision=4,suppress=True)
+    check_route(inputs)
     island(inputs)
     track(inputs)

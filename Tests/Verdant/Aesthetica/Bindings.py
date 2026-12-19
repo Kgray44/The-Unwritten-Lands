@@ -7,6 +7,7 @@ ESCARPMENT = "Escarpment/MI_Escarpment"
 FRACTURE = "Fracture/MI_Fracture"
 HUMUS = "Humus/MI_Humus"
 FACIES = "Facies/MI_Facies"
+CATCHMENT = "Catchment/MI_Catchment"
 
 
 def path(stem):
@@ -25,11 +26,11 @@ def check_bound(material, name, wetness, u):
         raise ValueError("Disabled new shading on " + name)
     rock = name in ("F1/MI_Gneiss", "F3/MI_Shoulder")
     sets = [("Va", "F1", "Gneiss" if rock else "Duff")]
-    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES):
+    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES, CATCHMENT):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
-    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES):
+    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT, FRACTURE, HUMUS, FACIES, CATCHMENT):
         sets.append(("Vc", "F1", "Gneiss"))
         if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
             raise ValueError("Disabled cliff layer")
@@ -44,7 +45,31 @@ def check_bound(material, name, wetness, u):
     return applied
 
 
-def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies=False):
+def check_wildwood_uv(points, habitat):
+    """Read back the installed 204 UV0. Run after timing, on the exact c28d665d route."""
+    # Ground local cm and Wildwood::Habitat potentials from CatchmentSurvey.
+    # No assumptions about vertex order or the number of added creek points.
+    expected = {(1200,0,1178):(.24487247,.58546007), (3600,0,940):(.08844355,.11009980),
+                (4800,0,827):(.77184725,.22815277), (5600,0,751):(.54254955,.45745048),
+                (4000,-400,890):(.29364180,.54887170), (5200,400,799):(.61268690,.38731316)}
+    if len(points)!=len(habitat) or len(points)<257*257:
+        raise ValueError("Missing Wildwood ground or partial UV0")
+    found = set()
+    for p,uv in zip(points,habitat):
+        if not (0.<=uv.x<=1. and 0.<=uv.y<=1.):
+            raise ValueError("Wildwood habitat outside unit range")
+        xyz = (p.x,p.y,p.z)
+        key = (round(p.x),round(p.y),round(p.z))
+        if key in expected and math.dist(xyz,key)<.05:
+            if math.dist((uv.x,uv.y),expected[key])>2.e-5:
+                raise ValueError(f"Wrong Wildwood habitat at {key}")
+            found.add(key)
+    if len(found)!=len(expected):
+        raise ValueError(f"Missing Wildwood control points {expected.keys()-found}")
+    return len(found)
+
+
+def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies=False, catchment=False):
     """V8 ground only. Separately require VALLEY_MESH fields=1 and sampled=points."""
     import unreal as u
     air = land.sample_environment(land.get_actor_location())
@@ -52,12 +77,14 @@ def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies
         raise ValueError("Missing current island wetness")
     ground, = land.get_components_by_class(u.GenesisTerrain)
     mat = ground.get_material(0)
-    if facies and humus:
+    if sum((humus,facies,catchment))>1:
         raise ValueError("Choose a single Fracture derivative")
-    fracture = fracture or humus or facies
+    fracture = fracture or humus or facies or catchment
     target = HUMUS if humus else FRACTURE if fracture else ESCARPMENT if escarpment else WATERSHED
     if facies:
         target = FACIES
+    if catchment:
+        target = CATCHMENT
     wet = check_bound(mat, target, air.wetness, u)
     mix = mat.get_scalar_parameter_value("ValleyMix")
     if not 0 < mix <= 1 or not 0 < mat.get_scalar_parameter_value("DetailStrength") <= 1:
@@ -91,6 +118,14 @@ def verify_watershed(land, escarpment=False, fracture=False, humus=False, facies
         if not 0 < amount <= 1:
             raise ValueError("Disabled regional treatment")
         u.log(f"VA_FACIES mix={amount:.4f}")
+    if catchment:
+        amount = mat.get_scalar_parameter_value("CatchmentMix")
+        if not math.isclose(amount,1.,abs_tol=1.e-5):
+            raise ValueError("Inactive or partial Catchment")
+        # This copies the full section. Do not include it in frame timing.
+        points,_,_,habitat,_ = u.ProceduralMeshLibrary.get_section_from_procedural_mesh(ground,0)
+        anchors = check_wildwood_uv(points,habitat)
+        u.log(f"VA_CATCHMENT mix={amount:.4f} uv0={len(habitat)} anchors={anchors}")
     maps = 11 if fracture else 10 if escarpment else 9
     u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps={maps} tile_cm=128")
 

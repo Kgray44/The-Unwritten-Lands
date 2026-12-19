@@ -314,6 +314,35 @@ Gorge shot 15 has new leaf coverage in the old crop, raising standard deviation 
 
 `V4ScarpFacesA` staged privately at `520ae2eb` with the verified 8,520-byte parent, Entry config and content-only project. Both recipe imports and source triangle counts passed. Awaiting Core’s direct authoring signal. No editor launch or new binary.
 
+## Wildwood · Catchment
+
+READY for private authoring on Core signal. Shader and portable helper `b26f38ea` (includes `3f6324c4`) on `codex/verdant-aesthetica`, Core control `3a920f0f`, producer `54530104`, seed 204, digest `c28d665d`. No shared edits or new native packages. Keep the Fracture control and original UV0 on every other world.
+
+The ordinary 116 Sound control showed almost featureless dry sand. Shelf showed a bright pale face, and Fracture's near floor does not know the new stand gaps. These are motivations across different geographies. Only a Wildwood pair can establish the change. The new material uses Core's forest and meadow potentials, watershed moisture and deposits, rock hardness, exposure, filtered heights and grain. It blends dry hay through moss and duff, sorts dark fines through dry strand, and varies ledges and loose clasts with local mineral and moisture. Ground cover describes suitability, independent of visible tree counts. No tree or plant positions are copied or produced. Biosphere supplies the plants.
+
+### What to bind
+
+- Only for the selected Wildwood trial and a validated `/Game/UnwrittenLands/Verdant/Aesthetica/Catchment/MI_Catchment.MI_Catchment` with `CatchmentMix=1` and existing Fracture fields, call `Verdant::Aesthetica::FillCatchment(*ValleyWorld,GroundPoints,HabitatUV,Verdant::Wildwood::Habitat)` once with an empty separate `TArray<FVector2D>`. Include `Verdant/Aesthetica/Catchment.h`. Each final XY uses the same uncarved site, rise/run and moisture as Wildwood. Select this UV0 and material together only on success. Keep original UV1 banks, UV2 hardness/bedrock, UV3 moisture/deposit, color, terrain and dynamic wetness. Missing field, disabled selection or failed validation keeps the original UV0 and Fracture. Zero wood and meadow together are valid.
+- `Stage.py . V4CatchmentA --catchment` staged 19 verified inputs, 35,112,925 bytes. Only on direct signal use the shared lease, private Entry project and `AuthorCatchment.py -AuthorVerdantCatchment`. Check `VA_CATCHMENT_AUTHORED`, errors, exit, shader `86664858b13cf063aa9b16e002da0d32e00064da1134771eb8ba9887b232394f` and `Native.py <job-folder> --catchment`. The only additions should be M and MI in Catchment. Project-original equations and existing V4 textures from F1/F2 `e2e9315f`, Escarpment `dbc97998` and Fracture `f84e6cd4`, with the same source manifests and project rights below. No imported assets or new license.
+- Outside the timing window use `Bindings.verify_watershed(land,catchment=True)`. Check `VA_CATCHMENT` with six anchors, all final UV0s in range, all eleven textures, wetness and existing `VALLEY_MESH` fields. This reads the complete mesh section. Keep timing and photography separate.
+
+### Evidence and limits
+
+PASS isolated. MSVC x64 C++20 /O2 /W4 /WX on `CatchmentSurvey.cpp` with Core's Source/UnwrittenLands include root matched 66,049 coarse vertices. Two single setup observations were 10.28 and 18.72 ms, 1,056,784 bytes of UV pairs before fitting the bed. Additional vertices cost 16 bytes each in scratch. Preserve binary stdout and pass it to `CatchmentScale.py` (SHA-256 `d68842bf9df0cd87f63c4725d1e69b6102eddbf14bc910595a435bc8ad6aa534`). Readback logic passed reordered and duplicate points and rejected five UV defects offline. Mocked MID switching rejected 18 invalid cases. The first material review caught pebble color covered by sand. The first zero-woods probe detected noise crossing the habitat endpoint. Both were corrected. Final fidelity and optimization source reviews passed.
+
+Over the uncarved dry grid beyond 26 m of the channel, 24,199 of 26,629 nodes had combined layer weights above .5. At individual weight above .5 there were 2,446 woodland, 1,592 meadow, 174 upper strand, 3,079 debris and 8,900 section nodes. These counts are neither screen coverage nor final terrain measurements. The 44 m by 2.048 m arrival strip used 3.2 cm sample spacing and an 8 mm filtering footprint. Values are dry linear palette inputs before final strength, loose marks, lighting and display.
+
+| Wildwood strip metric | Fracture | Catchment |
+|---|---:|---:|
+| Meadow / woodland mean Y | .0670 / .0640 | .1001 / .0602 |
+| Absolute Y step median / p95 | .0132 / .0507 | .0115 / .0472 |
+| One-tile step correlation along each rotated axis | .1120 / .1457 | .0603 / .0841 |
+| Offline DXC ps_6_0 bytes / static sample sites | 41,312 / 18 | 44,376 / 18 |
+
+Catchment keeps the meadow and woodland separated at 36 and 66 mm footprints. Lower step contrast could soften close litter. Brighter hay may wash out in direct sun. Both versions share 11 original maps (34,711,392 native asset bytes). The arithmetic and UV input grew. Actual GPU time, pixel instructions, resident bytes, cooked texture formats, bank fit and native visible change remain unmeasured.
+
+NOT RUN in Unreal. Core comparison should keep the new population, weather, settings, exposure and camera fixed. Walk X 12–56 m along Y 0 in both directions, especially X 36–48 where woods potential rises from .088 to .772. Inspect the dry strand obliquely, the adjacent wet edge, active riverbed, footprints and exposed face in neutral daylight, overcast and the shared Faces. Use the same original Fracture selection for rollback. No ordinary Catchment release or owner acceptance.
+
 ## Origin and cost
 
 V4 authored the fields from equations, seeded particle footprints and millimetre heights for The Unwritten Lands. No scan, photograph, external texture, extracted geometry, purchased pack or engine source was added. The derived graphs use the project's own StoneDetail and StreamDeposits masters and instances. The latter includes FootSoil. Project-owned work is for the project's authorized repository and builds. No separate third-party attribution or license is required for these procedural inputs. No new public license is granted here.
