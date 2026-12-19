@@ -1,4 +1,5 @@
 """UE 5.9 private native static mesh authoring. Never called during play."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,7 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import Vale
-from ValeAudit import RECEIPT, describe, require
+from ValeAudit import MATERIAL_SHA, RECEIPT, describe, require
 
 
 def request(line):
@@ -83,6 +84,12 @@ def create(u, editor, material, name, expected):
     return art
 
 
+def verify_material(source):
+    require(source.stat().st_size == 51282 and
+            hashlib.sha256(source.read_bytes()).hexdigest() == MATERIAL_SHA,
+            "M_HerbWind changed, recheck mask and displacement before authoring")
+
+
 def author(u):
     names = request(u.SystemLibrary.get_command_line())
     boundary()
@@ -90,9 +97,13 @@ def author(u):
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "Geometry Script or editor missing")
     assets = u.EditorAssetLibrary
     content = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_content_dir()))
+    source = content/(Vale.MATERIAL[6:]+".uasset")
+    verify_material(source)
     material = assets.load_asset(Vale.MATERIAL)
     require(isinstance(material, u.Material) and material.get_editor_property("two_sided") and
             material.get_path_name() == Vale.MATERIAL+".M_HerbWind", "missing two-sided herb material")
+    require(material.get_editor_property("max_world_position_offset_displacement") == 36.,
+            "unexpected herb WPO bound")
     edit = u.MaterialEditingLibrary
     pins = {str(k).lower() for k in edit.get_scalar_parameter_names(material)}
     vectors = {str(k).lower() for k in edit.get_vector_parameter_names(material)}
@@ -100,7 +111,8 @@ def author(u):
             and "wind" in vectors, "check wind and contact material")
     expected = json.loads(RECEIPT.read_text(encoding="utf-8"))
     require(expected["revision"] == 1 and expected["material"] == Vale.MATERIAL and
-            expected["screenSizes"] == Vale.SIZES, "catalog mismatch")
+            expected["materialSha256"] == MATERIAL_SHA and expected["screenSizes"] == Vale.SIZES,
+            "catalog mismatch")
     rows = {r["name"]: r for r in expected["forms"]}
     for name in names:
         path = Vale.path(name)
@@ -109,6 +121,7 @@ def author(u):
     # Validate all requested levels before persisting any asset. On a
     # partial save, inventory the outputs and request only missing forms.
     pending = [create(u, editor, material, name, rows[name]) for name in names]
+    verify_material(source)
     for asset in pending:
         boundary()
         require(assets.save_loaded_asset(asset, False), "save "+asset.get_path_name())

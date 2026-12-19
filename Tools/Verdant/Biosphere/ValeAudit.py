@@ -8,6 +8,7 @@ from struct import Struct
 import Vale
 from ValeGeometry import add, cross, sub, PIVOT
 
+MATERIAL_SHA = "ffe2fd5c52762f93d4333de155328ddb37974e83bb2b1f315c94952b7d2e7289"
 CAP = {1: .15, 2: .17, 3: .14}
 MIN_SCALE = .54
 MAX_SCALE = 1.4384
@@ -122,7 +123,7 @@ def describe(name, levels):
 
 
 def measure():
-    return dict(revision=1, material=Vale.MATERIAL, screenSizes=Vale.SIZES,
+    return dict(revision=1, material=Vale.MATERIAL, materialSha256=MATERIAL_SHA, screenSizes=Vale.SIZES,
                 xyScale=[MIN_SCALE, MAX_SCALE], heightRatio=[MIN_HEIGHT_RATIO, MAX_HEIGHT_RATIO],
                 maxGrade=MAX_GRADE, pivotCm=list(PIVOT),
                 forms=[describe(name, [Vale.model(name, j) for j in range(4)]) for name in Vale.HABITS])

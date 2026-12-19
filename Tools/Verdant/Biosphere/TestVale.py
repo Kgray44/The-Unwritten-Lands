@@ -29,6 +29,7 @@ def controls():
         reject(author.boundary)
     with patch.dict(os.environ, {"UNWRITTEN_REVIEW_YIELD": __file__}):
         reject(author.boundary)
+    reject(author.verify_material, audit.RECEIPT)
     for lod in (-1, 4, .5, False):
         reject(Vale.model, "SeaComb", lod)
     reject(Vale.model, "OldMesh", 0)

@@ -26,10 +26,13 @@ def frond(m, habit, index, a, spread, height, tint, fertile, lifted):
     width = spread*(.19 if habit.style == "vase" else .27)
     if lod >= 2:
         # Fold the paired silhouette round the original tip, no flat cards.
-        n = (pairs*2 if lod == 2 else 6)
+        n = pairs*2 if lod == 2 else 10
         path = [point(.18+.82*k/n) for k in range(n+1)]
+        # Keep separated lobes when the individual pinnae merge. Deep
+        # notches stop the outer arch from turning into a solid paddle.
+        lobe, notch = (1., .52) if lod == 2 else (1.12, .31)
         widths = [width*(.24+.76*sin(pi*(k+.7)/(n+1))**.7)*
-                  (1. if k % 2 else (.52 if lod == 2 else .79)) for k in range(n)]+[0.]
+                  (lobe if k % 2 else notch) for k in range(n)]+[0.]
         strip(m, path, widths, direction, tint, [.91*(.18+.82*k/n) for k in range(n+1)],
               FERTILE if fertile else PINNA, 2 if lod == 2 else 1, .21, hand*.42, .10)
         shaft(m, [PIVOT, ZERO, path[0]], .23, reed, [0., 0., .91*.18], .52, 3)
