@@ -4,6 +4,7 @@
 #include "WildRabbit.h"
 #include "WildPerch.h"
 #include "../ExpeditionMode.h"
+#include "WildCoveUE.h"
 #include "../Horizon.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -35,7 +36,7 @@ void UWildlifeWorld::OnWorldBeginPlay(UWorld& InWorld)
 TConstArrayView<FWildSubject> UWildlifeWorld::Subjects() const
 {
     if (Presented.IsEmpty() || !Source.IsValid() || !Source->Ready ||
-        !Unwritten::Expedition::HasHabitat(Source->Recipe.Version) ||
+        !Wilds::AdmitsHabitat(*Source.Get()) ||
         Source->WorldId!=Presented[0].World) return {};
     return Presented;
 }
@@ -275,7 +276,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
         if (Presentation) Release();
         return;
     }
-    if (!Unwritten::Expedition::HasHabitat(Island->Recipe.Version))
+    if (!Wilds::AdmitsHabitat(*Island))
     {
         if (Presentation) Release();
         if (HasAuthority() && Census.World.IsValid())
@@ -290,9 +291,17 @@ void ALivingWilds::Tick(float DeltaSeconds)
     {
         if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest || Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version)
         {
+            if (Island->Recipe.Version==8 && PendingCove==Island->WorldId && Now<NextSense) return;
             Release();
             Visitors.Reset();
             Survey(Now);
+            if (!Census.World.IsValid())
+            {
+                PendingCove=Island->WorldId;
+                NextSense=Now+.5;
+                return;
+            }
+            PendingCove.Invalidate();
             NextSense=Now;
             ForceNetUpdate();
         }

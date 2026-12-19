@@ -1,5 +1,6 @@
 #include "LivingWilds.h"
 #include "WildTravel.h"
+#include "WildCoveUE.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/World.h"
@@ -35,8 +36,33 @@ void ALivingWilds::Survey(double Now)
             if (S.Kind==Type && FVector::DistSquared2D(P,S.Origin)<Gap*Gap) return false;
         return true;
     };
-    const auto Habitat=[&](const FVector& P)
+    const bool Trial=R.Version==8;
+    TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
+    UHierarchicalInstancedStaticMeshComponent *Trees=nullptr,*Stones=nullptr;
+    int32 ShingleBatches=0;
+    for (auto* B:Batches)
     {
+        // Survey the physical stand even if a visual swap retains some
+        // decorative instances of the same spruce mesh.
+        if (B->GetStaticMesh()==Island->Spruce && B->IsQueryCollisionEnabled()) Trees=B;
+        // Creek shingle reuses the outcrop mesh without query collision.
+        // Component enumeration can reverse when a waymark rebuilds the island.
+        if (B->GetStaticMesh()!=Island->Boulder) continue;
+        if (B->IsQueryCollisionEnabled()) Stones=B;
+        else ++ShingleBatches;
+    }
+    const auto Creek=Island->TraceCreekCourse();
+    if (Trial && (Creek.Num()<2 || !Cove::Ready(*Island,Trees,Stones)))
+    {
+        if (PendingCove!=Census.World)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_COVE waiting for fitted stream and supported physical batches creek=%d trees=%d stones=%d"),
+                   Creek.Num(),Trees ? Trees->GetInstanceCount() : 0,Stones ? Stones->GetInstanceCount() : 0);
+        Census={};
+        return;
+    }
+    const auto Habitat=[&](const FVector& P) -> TOptional<SiteConditions>
+    {
+        if (Trial) return Cove::Habitat(*Island,P,Trees);
         const FVector M=Local(P);
         const auto H=Coast::HabitatAt(Field,M.X,M.Y,M.Z,0.);
         const double Woods=H.Woods*FMath::Clamp(Island->TreeCover*1.5,0.,1.);
@@ -64,20 +90,6 @@ void ALivingWilds::Survey(double Now)
     const double AfterCoast=FPlatformTime::Seconds();
     // Perch on the top of a real collision boulder on a forest margin.
     // HISM spatial query avoids enumerating all island trees at arrival.
-    TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
-    UHierarchicalInstancedStaticMeshComponent *Trees=nullptr,*Stones=nullptr;
-    int32 ShingleBatches=0;
-    for (auto* B:Batches)
-    {
-        // Survey the physical stand even if a visual swap retains some
-        // decorative instances of the same spruce mesh.
-        if (B->GetStaticMesh()==Island->Spruce && B->IsQueryCollisionEnabled()) Trees=B;
-        // Creek shingle reuses the outcrop mesh without query collision.
-        // Component enumeration can reverse when a waymark rebuilds the island.
-        if (B->GetStaticMesh()!=Island->Boulder) continue;
-        if (B->IsQueryCollisionEnabled()) Stones=B;
-        else ++ShingleBatches;
-    }
     if (FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
         UE_LOG(LogTemp,Display,TEXT("WILDS_PERCH rocks=%d decorativeBatches=%d trunks=%d"),
                Stones ? Stones->GetInstanceCount() : 0,ShingleBatches,Trees ? Trees->GetInstanceCount() : 0);
@@ -113,8 +125,10 @@ void ALivingWilds::Survey(double Now)
             if (!Stones->LineTraceComponent(Hit,P+Rise,P-Rise,FCollisionQueryParams()) ||
                 Hit.ImpactNormal.Z<.68) continue;
             P=Hit.ImpactPoint;
-            auto C=Habitat(P);
-            C.Trees=FMath::Max(C.Trees,FMath::Min(1.,.23*Near.Num()));
+            const auto Conditions=Habitat(P);
+            if (!Conditions) continue;
+            auto C=*Conditions;
+            if (!Trial) C.Trees=FMath::Max(C.Trees,FMath::Min(1.,.23*Near.Num()));
             if (Fitness(Thrush,C)<.065) continue;
             FVector D=(Center-P).GetSafeNormal2D();
             if (!Clear(P+FVector(0,0,35),P+360.*D+FVector(0,0,220),14.)) continue;
@@ -141,8 +155,10 @@ void ALivingWilds::Survey(double Now)
         if (W.Body!=EBody::Dry || W.BedM<2.8) continue;
         P.Z=100.*W.BedM;
         const FVector D=Map.TransformVectorNoScale(FVector(.46,Y>0.?1.:-1.,0.)).GetSafeNormal();
-        auto C=Habitat(P);
-        double Grade=0.;
+        const auto Conditions=Habitat(P);
+        if (!Conditions) continue;
+        auto C=*Conditions;
+        double Grade=C.Slope;
         for (const auto& J:{FVector(100,0,0),FVector(0,100,0),FVector(-100,0,0),FVector(0,-100,0)})
         {
             const auto Edge=Water(P+J);
@@ -169,8 +185,9 @@ void ALivingWilds::Survey(double Now)
             { Safe=false; break; }
             Prior=Step;
         }
+        if (!Safe) continue;
         const auto Cover=Habitat(Prior);
-        if (Safe && Cover.Shelter+Cover.Grass>=C.Shelter+C.Grass-.025)
+        if (Cover && Cover->Shelter+Cover->Grass>=C.Shelter+C.Grass-.025)
         {
             Add(Rabbit,P,D,C.Shelter);
             ++Rabbits;
@@ -180,7 +197,6 @@ void ALivingWilds::Survey(double Now)
     const double AfterMeadow=FPlatformTime::Seconds();
     // Prefer the deeper slow-water pockets. Validate the swim envelope,
     // including nose and tail, on the existing carved triangles.
-    const auto Creek=Island->TraceCreekCourse();
     int Shoals=0, Lanterns=0;
     for (int I=1;I<Creek.Num() && (Shoals<7 || Lanterns<6);++I)
     {
@@ -196,8 +212,10 @@ void ALivingWilds::Survey(double Now)
                 const auto Bank=Water(P);
                 if (Bank.Body!=EBody::Dry || Bank.BedM<1.9) continue;
                 P.Z=Bank.BedM*100.;
-                auto C=Habitat(P);
-                C.Water=1.;
+                const auto Conditions=Habitat(P);
+                if (!Conditions) continue;
+                auto C=*Conditions;
+                if (!Trial) C.Water=1.;
                 if (Fitness(Lantern,C)<.105) continue;
                 Add(Lantern,P,D,C.Shelter);
                 ++Lanterns;
@@ -228,7 +246,7 @@ void ALivingWilds::Survey(double Now)
                     Retreat=Along>0. ? 14. : -14.;
                 }
             }
-            if (!Fits) continue;
+            if (!Fits || (Trial && !Cove::Pool(*Island,P,Creek.Num()))) continue;
             P.Z=Pool.BedM*100.;
             Add(Trout,P,D,0.);
             auto& School=Census.Sites.Last();
@@ -243,6 +261,19 @@ void ALivingWilds::Survey(double Now)
             ++Shoals;
             break;
         }
+    }
+    if (Trial)
+    {
+        // Do not publish a mixed snapshot after a world or producer change.
+        if (!AdmitsHabitat(*Island) || Island->WorldId!=Census.World ||
+            Island->Digest!=Census.Terrain || Island->Recipe.Version!=Census.Recipe ||
+            Island->AuthoredRevision!=Census.Revision)
+        {
+            Census={};
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDS_COVE digest=%08x recipe=%d fitted=%d shoals=%d lanterns=%d rabbits=%d copper=%d"),
+               Census.Terrain,Census.Recipe,Creek.Num(),Shoals,Lanterns,Rabbits,Butterflies);
     }
     const double End=FPlatformTime::Seconds();
     UE_LOG(LogTemp,Display,TEXT("WILDS_SURVEY groups=%d creek=%d cost_ms=%.3f clock=%.2f coast_ms=%.3f perch_ms=%.3f meadow_ms=%.3f channel_ms=%.3f"),

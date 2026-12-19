@@ -1,5 +1,6 @@
 #include "WildRabbit.h"
 #include "RabbitFlight.h"
+#include "WildCoveUE.h"
 
 FVector FWildSite::RabbitPoint(double Time,double* Lift,double* Phase) const
 {
@@ -65,6 +66,7 @@ static Hare::XY Metres(FVector Point)
 static double BrowseScore(const AIsland& Land,FVector P)
 {
     const auto& R=Land.Recipe;
+    if (R.Version==8) return Cove::Browse(Land,P);
     const auto Local=Land.GetActorTransform().InverseTransformPosition(P)*.01;
     const auto H=Coast::HabitatAt(Coast::Field{uint32(R.Seed),R.Radius,R.Relief},
                                   Local.X,Local.Y,Local.Z,0.);
@@ -178,6 +180,7 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
             ++Attempts;
             if (!DryLeg(World,Land,Body,Option)) continue;
             const double Score=BrowseScore(Land,Option);
+            if (Score<0.) continue;
             ++Clear;
             if (Score>Best) { End=Option; Best=Score; }
         }

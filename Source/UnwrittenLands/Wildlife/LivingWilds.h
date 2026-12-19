@@ -189,6 +189,9 @@ private:
     FGuid DisplayWorld;
     TSharedPtr<FWildPresentation> Presentation;
     TArray<FWildVisitor,TInlineAllocator<4>> Visitors;
+    // Owner-only. While the fresh Cove waits for physical batches there
+    // is no census to sense. Reuse that deadline for bounded retries.
+    FGuid PendingCove;
     double NextSense=0.;
     void Survey(double Now);
     void Sense(double Now);
