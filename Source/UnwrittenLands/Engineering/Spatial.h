@@ -183,7 +183,7 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
     for (int W=0;W<L.Wires;++W)
     {
         const auto& Lead=L.Cables[W];
-        if (!Lead.Id || Lead.Id>=L.Next || Lead.A>=Lead.Id || Lead.B>=Lead.Id ||
+        if (!(Lead.CutCm>0. && Lead.CutCm<=1000.) || !Lead.Id || Lead.Id>=L.Next || Lead.A>=Lead.Id || Lead.B>=Lead.Id ||
             L.Index(Lead.A)<0 || L.Index(Lead.B)<0 || Lead.From<0 || Lead.From>1 || Lead.To<0 || Lead.To>1)
             return Reject(Reason::BadState,"Invalid installed conductor");
     }
@@ -249,6 +249,59 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
     return Out;
 }
 
+// Post-to-post centreline including both boots. The host substitutes the
+// actual rendered span for the middle links, without touching the circuit.
+using Polyline=std::array<Vec,WireDetail::Lead::Tip>;
+struct Conductor
+{
+    Reply State{};
+    Id Item=0;
+    Wire Connection{};
+    Polyline PointsCm{};
+    double CutCm=0.,SlackCm=0.,Ohms=0.;
+    std::optional<double> Amps,DropV,LossW;
+};
+inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp Seen,Id Item)
+{
+    Conductor Out;
+    Out.State=Detail::Check(G,C,Blade,false);
+    if (Out.State.Status!=Result::Available) return Out;
+    if (Seen!=Detail::Mark(G,C))
+    {
+        Out.State=Reject(Reason::Stale,"Workshop changed. Inspect again");
+        return Out;
+    }
+    const auto& L=C.Built;
+    for (int I=0;I<L.Wires;++I)
+    {
+        const auto& W=L.Cables[I];
+        if (W.Id!=Item) continue;
+        WireDetail::Lead Line;
+        if (!Line.Set(L.Parts[L.Index(W.A)],L.Parts[L.Index(W.B)],W))
+        {
+            Out.State=Reject(Reason::BadState,"Check installed lead");
+            return Out;
+        }
+        Out.Item=Item;
+        Out.Connection=W;
+        std::copy_n(Line.Path+1,Out.PointsCm.size(),Out.PointsCm.begin());
+        Out.CutCm=W.CutCm;
+        Out.SlackCm=std::max(0.,Line.FreeCm-(Line.P[2]-Line.P[3]).Norm());
+        Out.Ohms=Copper::LeadOhmPerM*.01*W.CutCm;
+        const auto& Network=C.Network;
+        if (Network.Valid && Network.Metered[I])
+        {
+            const double Current=Network.LeadAmps[I]*std::abs(C.Power.Omega);
+            Out.Amps=Current;
+            Out.DropV=Current*Out.Ohms;
+            Out.LossW=Current*Current*Out.Ohms;
+        }
+        return Out;
+    }
+    Out.State=Reject(Reason::UnknownPart,"Lead no longer installed");
+    return Out;
+}
+
 struct Placement
 {
     Part Raw{}; // Make(kind) for new stock, or the inspected part for a move
@@ -281,6 +334,7 @@ struct Proposal
 inline Reply CheckPosts(const Layout& L,Wire W)
 {
     const int A=L.Index(W.A),B=L.Index(W.B);
+    if (W.CutCm!=0.) return Reject(Reason::BadGeometry,"Cut a new lead between two posts");
     if (W.Id || !W.A || !W.B || A<0 || B<0)
         return Reject(Reason::UnknownPart,"Select installed endpoints");
     if (W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
@@ -387,7 +441,20 @@ class Editor
                 G.Teeth.Count==A.Teeth.Count && G.Teeth.Module==A.Teeth.Module && G.Length==A.Length)
                 return Reject(Reason::Unchanged,"Part has not moved");
         }
-        if (Scratch.Blocked) return Reject(Reason::Clearance,"Check installed routes");
+        if (Scratch.Blocked)
+        {
+            if (Old>=0) for (int I=0;I<Next.Wires;++I)
+            {
+                const auto& W=Next.Cables[I];
+                if (W.A!=P.Id && W.B!=P.Id) continue;
+                const auto& A=W.A==P.Id ? G : Next.Parts[Next.Index(W.A)];
+                const auto& B=W.B==P.Id ? G : Next.Parts[Next.Index(W.B)];
+                WireDetail::Lead Span;
+                if (!Span.SetEnds(A,B,W) && Span.TooShort)
+                    return Reject(Reason::Slack,"Cable too short. Move closer or fit a longer lead");
+            }
+            return Reject(Reason::Clearance,"Check wire, belt or chain clearance");
+        }
         Selection=Old<0 ? Next.Count : Old;
         Out.Item=Check.Id;
         return {Result::Preview,Reason::None,"Fits locally"};

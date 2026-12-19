@@ -24,10 +24,16 @@ struct Circuit
     // winding. Any upstream shaft conversion loss belongs to the drive.
     double Drag=0., Light=0., Amps=0.; // Amps * |speed| gives current magnitude
     std::array<double,32> Lamps{};
+    // Signed in lead A to B order. Disconnected islands have no sample.
+    std::array<bool,24> Metered{};
+    std::array<double,24> LeadAmps{};
 };
 
 inline constexpr double EmfPerRadS=3., ArmatureOhm=.5, LampOhm=12., SwitchOhm=.02;
-inline constexpr double LeadOhmPerM=.02, RatedRadS=10., LimitA=6.;
+// Reference insulated copper wire at nominal room temperature. Effective
+// metal area excludes the jacket. Retain the existing 0.02 ohm/m stock.
+inline constexpr double ResistivityOhmM=1.72e-8,AreaM2=.86e-6;
+inline constexpr double LeadOhmPerM=ResistivityOhmM/AreaM2, RatedRadS=10., LimitA=6.;
 
 // A floating two-terminal resistor network. Collapse junctions by star-mesh
 // reduction, then recover terminal voltages in reverse order. No frame state,
@@ -102,6 +108,8 @@ inline Circuit Solve(std::span<const Device> Devices, std::span<const Lead> Lead
 
     Circuit Out;
     Out.Valid=true;
+    for (int I=0;I<int(Leads.size());++I)
+        Out.Metered[I]=Seen[Leads[I].A] && Seen[Leads[I].B];
     const double Load=G(Plus,Minus);
     if (Load==0.) { Out.Why="Open circuit"; return Out; }
     const double Volts=EmfPerRadS/(1.+ArmatureOhm*Load);
@@ -110,6 +118,7 @@ inline Circuit Solve(std::span<const Device> Devices, std::span<const Lead> Lead
     if (Current*RatedRadS>LimitA+1.e-12)
     {
         Out.Trip=true;
+        Out.Metered={};
         Out.Why="Over 6 A at rated speed";
         return Out;
     }
@@ -130,6 +139,11 @@ inline Circuit Solve(std::span<const Device> Devices, std::span<const Lead> Lead
             Total+=Weight;
         }
         V[Order[K]]=Base+Offset/Total; // a dangling branch stays equipotential
+    }
+    for (int I=0;I<int(Leads.size());++I)
+    {
+        const auto& L=Leads[I];
+        if (Out.Metered[I]) Out.LeadAmps[I]=(V[L.A]-V[L.B])/(LeadOhmPerM*L.LengthM);
     }
     for (int I=0;I<Nodes;I+=2)
         if (Devices[I/2]==Device::Lamp && Seen[I])

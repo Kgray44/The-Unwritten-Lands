@@ -125,7 +125,8 @@ class CarriedPart
     Model::Stamp Seen{};
     Model::Proposal Trial{};
     Model::Id Chosen=0;
-    bool Holding=false,Aimed=false;
+    std::optional<Grip> Anchor;
+    bool Holding=false,Aimed=false,Free=false;
     template<class Station>
     void DropTrial(Station& Host)
     {
@@ -135,7 +136,9 @@ class CarriedPart
     template<class Station>
     bool AccessNow(const Model::Snapshot& S,Station& Host)
     {
-        if (Holding && Seen==S.Seen && PartsTray::Available(S)) return true;
+        if (Holding && Seen==S.Seen && S.Write.Status==Model::Result::Available &&
+            S.Read.Status==Model::Result::Available &&
+            (Anchor ? S.Installed.Index(Anchor->Start.Id)>=0 : PartsTray::Available(S))) return true;
         Cancel(Host);
         return false;
     }
@@ -143,6 +146,11 @@ class CarriedPart
     Model::Reply Fit(Station& Host)
     {
         DropTrial(Host);
+        if (Free)
+        {
+            Trial=Host.Preview(Seen,Settings());
+            return Trial.State;
+        }
         Trial=Host.Preview(Seen,Draft);
         // The host orders nearby parts anew on each pose. Preserve a deliberate
         // selection by component ID even when another rim enters the set.
@@ -175,7 +183,8 @@ public:
         Draft={};
         Seen={};
         Chosen=0;
-        Holding=Aimed=false;
+        Anchor.reset();
+        Holding=Aimed=Free=false;
     }
     template<class Station>
     bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray)
@@ -190,10 +199,33 @@ public:
         return true;
     }
     template<class Station>
-    Model::Reply Aim(const Model::Snapshot& S,Station& Host,Sight Ray)
+    bool Take(const Model::Snapshot& S,Station& Host,const Grip& Origin)
+    {
+        if (Origin.Seen!=S.Seen || S.Write.Status!=Model::Result::Available ||
+            !Host.Visible(Origin.Start.Id)) return false;
+        Cancel(Host);
+        Anchor=Origin;
+        Draft.Raw=Origin.Start;
+        Seen=Origin.Seen;
+        Holding=true;
+        return true;
+    }
+    Model::Id Moving() const { return Anchor ? Anchor->Start.Id : 0; }
+    bool Unguided() const { return Free; }
+    template<class Station>
+    Model::Reply Aim(const Model::Snapshot& S,Station& Host,Sight Ray,bool Bypass=false)
     {
         if (!AccessNow(S,Host)) return Model::Reject(Model::Reason::Stale,"Select the part again");
-        const auto Point=Ray.AtDepth(Draft.Raw.Pos.X);
+        auto Point=Ray.AtDepth(Draft.Raw.Pos.X);
+        if (Anchor)
+        {
+            const auto& P=Draft.Raw;
+            const auto& Start=Anchor->Start;
+            const auto Moved=Anchor->Move(S,Ray,P.Pos.X-Start.Pos.X,P.Yaw-Start.Yaw,
+                P.Tilt-Start.Tilt,P.Spin-Start.Spin);
+            if (Moved) Point=Moved->Raw.Pos;
+            else Point.reset();
+        }
         if (!Point)
         {
             DropTrial(Host);
@@ -201,7 +233,8 @@ public:
             Trial.State=Model::Reject(Model::Reason::BadGeometry,"Face the jig");
             return Trial.State;
         }
-        if (Aimed && (*Point-Draft.Raw.Pos).Norm()<1.e-6) return Trial.State;
+        if (Aimed && Free==Bypass && (*Point-Draft.Raw.Pos).Norm()<1.e-6) return Trial.State;
+        Free=Bypass;
         Draft.Raw.Pos=*Point;
         if (!Chosen) Draft.Candidate=0;
         Aimed=true;
@@ -250,7 +283,16 @@ public:
     {
         return AccessNow(S,Host) ? &Trial : nullptr;
     }
-    const Model::Placement& Settings() const { return Draft; }
+    Model::Placement Settings() const
+    {
+        auto Effective=Draft;
+        if (Free)
+        {
+            Effective.Magnet=Effective.Grid=Effective.Angular=Effective.Surface=false;
+            Effective.Candidate=0;
+        }
+        return Effective;
+    }
     template<class Station>
     Model::Reply Confirm(const Model::Snapshot& S,Station& Host,Model::Token Displayed)
     {

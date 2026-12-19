@@ -57,6 +57,8 @@ class LeadRoute
     }
 public:
     bool IsSource(Model::Id Id,int Pin) const { return Start && Id==From && Pin==Source; }
+    bool EndsAt(Model::Id Id,int Pin) const { return Paired() && Id==To && Pin==End; }
+    const Vec* Origin() const {return Start ? &Start->Origin : nullptr;}
     bool Started() const { return Start.has_value(); }
     bool Paired() const { return Trial.Key.Sequence!=0; }
     template<class Station>
@@ -100,6 +102,21 @@ public:
             return Trial.State;
         }
         return Model::Reject(Model::Reason::BadPost,"No matching post");
+    }
+    // During direct routing only the loose end changes. Never submit or
+    // cancel another proposal, even if a post is lost between render frames.
+    template<class Station>
+    Model::Reply Follow(const Model::Snapshot& S,Station& Host,Model::Id Id,int Pin)
+    {
+        if (!Start || !Current(S,Host)) return Model::Reject(Model::Reason::Stale,"Source lost");
+        if (EndsAt(Id,Pin)) return Trial.State;
+        if (Paired()) Host.Cancel(Trial.Key);
+        Trial={};
+        To=0;
+        End=-1;
+        if (!Id || Pin<0 || IsSource(Id,Pin))
+            return {Model::Result::Available,Model::Reason::None,"Drag onto a second post"};
+        return Pick(S,Host,Id,Pin);
     }
     template<class Station,class Paint>
     const Model::Proposal* Show(const Model::Snapshot& S,Station& Host,Sight Ray,Paint Line)

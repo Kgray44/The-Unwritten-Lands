@@ -54,6 +54,23 @@ struct FWorkshopArt
         return false;
     }
 
+    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm) const
+    {
+        if (MovingId || Shown!=C.GeometryRevision || Slot<0 || Slot>=C.Built.Wires || Slot>=MaxWires)
+            return false;
+        const auto& Cord=Cords[Slot];
+        if (!Cord.Exposed || Cord.Id!=C.Built.Cables[Slot].Id || !Cord.Ends.IsValid() ||
+            !Cord.Span.LiveMesh() || !Cord.Span.LiveMesh()->IsVisible()) return false;
+        PointsCm=Cord.Path;
+        const auto& Nodes=Cord.Span.Body.Nodes;
+        for (int I=0;I<=WireDetail::Lead::Links;++I)
+        {
+            const auto& P=Nodes[I];
+            PointsCm[WireDetail::Lead::First-1+I]={P.X,P.Y,P.Z};
+        }
+        return true;
+    }
+
     void Present(const Composer& C,const Knife& SwitchMotion,const Spatial::Proposal* Preview,
                  double Seconds,double ShaftSeconds,Flex::Point Air)
     {
@@ -67,18 +84,30 @@ struct FWorkshopArt
         const auto* Ghost=ValidGhost(L,Preview);
         const bool Accepted=Preview && Preview->State.Status==Spatial::Result::Preview;
         const auto Held=Accepted && Ghost ? Ghost->Id : 0u;
+        // Use the real installed mesh and its live strands for a valid
+        // move. Only the display copy travels. The controller continues
+        // to see the original assembly until it consumes the permit.
+        const int MovedSlot=Held ? L.Index(Held) : -1;
+        bool Retarget=Changed || Held!=MovingId;
+        if (MovedSlot>=0)
+        {
+            const auto& Old=Bodies[MovedSlot].Shape;
+            Retarget=Retarget || Local(Old.Pos)!=Local(Ghost->Pos) || Old.Spin!=Ghost->Spin ||
+                Old.Yaw!=Ghost->Yaw || Old.Tilt!=Ghost->Tilt || Old.Length!=Ghost->Length ||
+                Old.Radius!=Ghost->Radius;
+        }
         Cooling=SwitchMotion.Pending;
         for (int I=0;I<L.Count;++I)
         {
-            const auto& P=L.Parts[I];
+            const auto& P=I==MovedSlot ? *Ghost : L.Parts[I];
             // Divide only the last work actually paid for by the machine.
             // An unplugged generator can light its own pilot. A socketed
             // generator cannot use that same power for a second light.
             const double Share=C.Network.Valid && C.Network.Generator>0. ?
                 C.Network.Lamps[I]/C.Network.Generator : 0.;
-            PartView(Bodies[I],P,0,Held!=P.Id,C,SwitchMotion,Seconds,C.Power.OutputW*Share);
+            PartView(Bodies[I],P,0,true,C,SwitchMotion,Seconds,C.Power.OutputW*Share);
         }
-        if (Ghost) PartView(Bodies[MaxParts],*Ghost,Accepted ? 1 : -1,true,C,SwitchMotion,Seconds,0.);
+        if (Ghost && MovedSlot<0) PartView(Bodies[MaxParts],*Ghost,Accepted ? 1 : -1,true,C,SwitchMotion,Seconds,0.);
         else if (Bodies[MaxParts].Solid.IsValid()) Bodies[MaxParts].Clear();
         if (Changed)
         {
@@ -98,12 +127,17 @@ struct FWorkshopArt
             }
             Shown=C.GeometryRevision;
         }
+        if (Retarget && (L.Wires || Changed))
+        {
+            auto Display=L;
+            if (MovedSlot>=0) Display.Parts[MovedSlot]=*Ghost;
+            const Jacket::Sleeves Ends(Display);
+            for (int I=0;I<MaxWires;++I)
+                if (I<L.Wires) LeadView(Display,I,Ends);
+                else Cords[I].Clear();
+        }
         if (Changed || Held!=MovingId)
         {
-            const Jacket::Sleeves Ends(L);
-            for (int I=0;I<MaxWires;++I)
-                if (I<L.Wires) LeadView(L,I,Held,Ends);
-                else Cords[I].Clear();
             for (int I=0;I<L.Routes;++I)
             {
                 const auto& Wheels=L.Paths[I].Wheel;
@@ -164,6 +198,7 @@ private:
         Jacket::Sweep<12> Trace;
         FVector A{},B{};
         Vec Start{},End{};
+        Spatial::Polyline Path{};
         double Length=0.,Gauge=0.;
         std::uint32_t Id=0;
         bool Positive=false,Exposed=false;
@@ -181,6 +216,7 @@ private:
     FCord Cords[MaxWires];
     FLoopArt Loops[MaxRoutes],DraftLoop;
     FMesh DraftLead;
+    Millwright::FJoinery BootScratch;
     Spatial::Token DraftKey{};
     std::uint32_t Shown=0,MovingId=0;
     bool Cooling=false;
@@ -250,7 +286,7 @@ private:
             Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
             Old.Radius!=P.Radius || Old.Length!=P.Length;
         const bool Moved=MakeBody || Local(Old.Pos)!=Local(P.Pos) ||
-            Old.Yaw!=P.Yaw || Old.Tilt!=P.Tilt;
+            Old.Yaw!=P.Yaw || Old.Tilt!=P.Tilt || (P.PlateDevice() && Old.Spin!=P.Spin);
         const bool Spun=Moved || Old.Spin!=P.Spin;
         if (MakeBody)
         {
@@ -280,11 +316,12 @@ private:
         }
         Model.Shape=P;
         const auto Centre=Local(P.Pos);
-        const auto Fixed=FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt);
+        const auto Basis=FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt);
+        const auto Rotated=Basis*FQuat(FVector::ForwardVector,P.Spin);
+        const auto Fixed=P.PlateDevice() ? Rotated : Basis;
         if (auto* Solid=Model.Solid.Get())
         {
-            if (Spun) Solid->SetRelativeLocationAndRotation(Centre,
-                P.PlateDevice() ? Fixed : Fixed*FQuat(FVector::ForwardVector,P.Spin));
+            if (Spun) Solid->SetRelativeLocationAndRotation(Centre,Rotated);
             if (Solid->IsVisible()!=Show) Solid->SetVisibility(Show);
         }
         if (auto* Housing=Model.Housing.Get())
@@ -326,43 +363,54 @@ private:
         }
     }
 
-    void LeadView(const Layout& L,int I,std::uint32_t Held,const Jacket::Sleeves& Ends)
+    void LeadView(const Layout& L,int I,const Jacket::Sleeves& Ends)
     {
         auto& Cord=Cords[I];
         const auto& W=L.Cables[I];
         const int A=L.Index(W.A),B=L.Index(W.B);
-        WireDetail::Lead Route;
-        if (A<0 || B<0 || !Route.Set(L.Parts[A],L.Parts[B],W)) {Cord.Clear();return;}
+        if (A<0 || B<0 || !Ends.Valid[I]) {Cord.Clear();return;}
+        const auto& Route=Ends.Paths[I];
         const bool Positive=L.Parts[B].Type==Kind::Generator && L.Parts[A].Type!=Kind::Generator ?
             !W.To : !W.From;
-        if (W.Id!=Cord.Id || Positive!=Cord.Positive || Local(Cord.Start)!=Local(Route.P[1]) ||
-            Local(Cord.End)!=Local(Route.P[4]) || Cord.A!=Local(Route.P[2]) || Cord.B!=Local(Route.P[3]))
+        const bool NewCord=W.Id!=Cord.Id || Positive!=Cord.Positive ||
+            !Cord.Span.LiveMesh() || !Cord.Ends.IsValid();
+        if (NewCord || Local(Cord.Start)!=Local(Route.P[1]) || Local(Cord.End)!=Local(Route.P[4]) ||
+            Cord.A!=Local(Route.P[2]) || Cord.B!=Local(Route.P[3]) || Cord.Length!=Route.FreeCm)
         {
-            Cord.Clear();
-            Cord.Id=W.Id;
-            Cord.Positive=Positive;
+            WireDetail::Lead Shape;
+            if (!Shape.Set(L.Parts[A],L.Parts[B],W)) {Cord.Clear();return;}
+            auto& Boots=BootScratch;
+            Boots.Points.Reset(); Boots.Normals.Reset(); Boots.Colors.Reset(); Boots.Faces.Reset();
+            DrawHarnessLead(Boots,Shape,false,Positive);
+            if (NewCord)
+            {
+                Cord.Clear();
+                Cord.Id=W.Id;
+                Cord.Positive=Positive;
+                Cord.Ends=Mount(Boots);
+                Cord.Gauge=WireDetail::Radius;
+                Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
+                    Positive ? WiringArt::Signal : WiringArt::Return);
+                Cord.Span.Body.PlaneNormal={0.,0.,1.};
+                Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
+            }
+            else
+            {
+                // The same ten bend intervals, eight sides and colours.
+                // Preserve particle history through a continuous drag.
+                Cord.Ends->UpdateMeshSection(0,Boots.Points,Boots.Normals,{},{},{});
+            }
+            std::copy_n(Shape.Path+1,Cord.Path.size(),Cord.Path.begin());
             Cord.Start=Route.P[1]; Cord.End=Route.P[4];
-            Millwright::FJoinery Boots;
-            DrawHarnessLead(Boots,Route,false,Positive);
-            if (!Boots.Points.IsEmpty()) Cord.Ends=Mount(Boots);
-            Cord.A=Local(Route.P[2]);
-            Cord.B=Local(Route.P[3]);
+            Cord.A=Local(Route.P[2]); Cord.B=Local(Route.P[3]);
             Cord.Length=Route.FreeCm;
-            Cord.Gauge=WireDetail::Radius;
-            Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
-                Positive ? WiringArt::Signal : WiringArt::Return);
-            Cord.Span.Body.PlaneNormal={0.,0.,1.};
-            Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
         }
-        const bool Show=W.A!=Held && W.B!=Held;
-        if (auto* Mesh=Cord.Ends.Get()) Mesh->SetVisibility(Show);
-        Cord.Exposed=Show && Cord.Gauge>0. && Cord.Span.LiveMesh();
-        if (auto* Mesh=Cord.Span.LiveMesh()) Mesh->SetVisibility(Show);
+        Cord.Exposed=Cord.Gauge>0. && Cord.Span.LiveMesh();
         if (Cord.Exposed)
         {
             const auto& U=Cord.A;
             const auto& V=Cord.B;
-            auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,Held,&Ends);
+            auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,0,&Ends);
             // Only add rail contacts that the free length could reach.
             const double Bow=.5*std::sqrt(std::max(0.,Cord.Length*Cord.Length-(V-U).SizeSquared()))+Cord.Gauge;
             if (std::max(U.Z,V.Z)+Bow>277.)
@@ -400,22 +448,12 @@ private:
             const auto& T=*Preview->Path;
             DraftLoop.Build(Root.Get(),Coating.Get(),T,Preview->PlaneXcm,T.Links>0,{},1);
         }
-        // Show attached conductors and a fitted loop at the moved part's
-        // proposed pose. Neither the jig nor its live dynamics are edited.
+        // Attached conductors already follow the moving part above.
         const int Slot=Ghost && Ghost->Id ? L.Index(Ghost->Id) : -1;
-        if (Slot>=0)
+        if (Slot>=0 && Ghost->Wheel())
         {
             auto Trial=L;
             Trial.Parts[Slot]=*Ghost;
-            for (int I=0;I<L.Wires;++I)
-            {
-                const auto& W=L.Cables[I];
-                if (W.A!=Ghost->Id && W.B!=Ghost->Id) continue;
-                WireDetail::Lead Route;
-                const int A=Trial.Index(W.A),B=Trial.Index(W.B);
-                if (A>=0 && B>=0 && Route.Set(Trial.Parts[A],Trial.Parts[B],W))
-                    DrawHarnessLead(Guide,Route,true,false);
-            }
             for (int I=0;I<L.Routes;++I)
             {
                 const auto& Route=L.Paths[I];

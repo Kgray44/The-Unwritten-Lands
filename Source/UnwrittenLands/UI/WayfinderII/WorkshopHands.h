@@ -3,6 +3,41 @@
 
 namespace WayfinderII::Jig
 {
+// Movement is measured in viewport pixels relative to the pressed point.
+// Once the threshold is crossed, returning to the origin cannot click a control.
+struct PointerPull
+{
+    enum class Phase { Idle, Pending, Crossed, Moving, Drop };
+    Phase State=Phase::Idle;
+    double Threshold2=0.;
+    constexpr void Begin(double Width,double Height)
+    {
+        const double Scale=std::clamp((std::min)(Width/960.,Height/540.),.75,4.);
+        Threshold2=36.*Scale*Scale;
+        State=Phase::Pending;
+    }
+    constexpr void Motion(double X,double Y)
+    {
+        if (State==Phase::Pending && X*X+Y*Y>=Threshold2) State=Phase::Crossed;
+    }
+    constexpr bool Held() const {return State!=Phase::Idle;}
+    constexpr bool Dragging() const {return Held() && State!=Phase::Pending;}
+    constexpr bool Released() const {return State==Phase::Drop;}
+    constexpr bool StartMove()
+    {
+        if (State!=Phase::Crossed) return false;
+        State=Phase::Moving;
+        return true;
+    }
+    constexpr bool Drop()
+    {
+        if (State!=Phase::Moving) return false;
+        State=Phase::Drop;
+        return true;
+    }
+    constexpr void Cancel() {State=Phase::Idle;}
+};
+
 // Local centimetres, supplied by deprojecting the owning player's cursor
 // or reticle into the station. A parallel or backwards ray has no target.
 struct Sight

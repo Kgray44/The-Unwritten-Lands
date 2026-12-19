@@ -50,7 +50,11 @@ struct Part
     bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch;}
     bool Terminal() const {return PlateDevice() || Type==Kind::Generator;}
     // Binding posts stay with the housing when the armature turns.
-    Vec Post(int Pin) const {return Pos-Axis()*9.+Side()*(Pin ? 8. : -8.);}
+    Vec Post(int Pin) const
+    {
+        const auto Across=PlateDevice() ? Side()*std::cos(Spin)+Up()*std::sin(Spin) : Side();
+        return Pos-Axis()*9.+Across*(Pin ? 8. : -8.);
+    }
     double Outside() const {return Radius+(Type==Kind::Gear ? Teeth.Module : Type==Kind::Sprocket ? 1.05 : 0.);}
     void Size()
     {
@@ -300,6 +304,9 @@ struct Wire
 {
     std::uint32_t Id=0,A=0,B=0;
     int From=0,To=0;
+    // Physical cut, including both curved boots. Zero requests a new cut.
+    // Changing the post spacing only redistributes the free portion.
+    double CutCm=0.;
     bool operator==(const Wire&) const=default;
     bool Uses(std::uint32_t PartId,int Pin) const
     {
@@ -335,6 +342,7 @@ struct Lead
     static constexpr int Tip=Last+BendSteps;
     Vec P[6]{},Path[Tip+2]{};
     double FreeCm=0.;
+    bool TooShort=false;
     double LengthCm() const
     {
         double Total=FreeCm;
@@ -344,7 +352,9 @@ struct Lead
     }
     bool SetEnds(const Part& A,const Part& B,const Wire& W)
     {
-        if (W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
+        TooShort=false;
+        if (!FlexibleDetail::Finite(W.CutCm) || W.CutCm<0. || W.CutCm>1000. ||
+            (W.Id && !W.CutCm) || W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
         P[4]=B.Post(W.To);
@@ -375,7 +385,15 @@ struct Lead
         P[3]=Exit(B,P[4],Along*(-1.),P[1].X-P[4].X,Tip,-1);
         const double Chord=(P[3]-P[2]).Norm();
         if (!(Chord>.1)) return false;
-        FreeCm=Chord+std::min(3.5,.025*Chord);
+        FreeCm=0.;
+        if (W.CutCm>0.)
+        {
+            FreeCm=W.CutCm-LengthCm();
+            TooShort=FreeCm+1.e-7<Chord;
+            if (TooShort) return false;
+            FreeCm=std::max(FreeCm,Chord);
+        }
+        else FreeCm=Chord+std::min(3.5,.025*Chord);
         return true;
     }
     bool Set(const Part& A,const Part& B,const Wire& W)
@@ -470,7 +488,7 @@ public:
         if (!W.A || !W.B || Count<0 || Count>MaxParts) return 0.;
         const int A=Index(W.A),B=Index(W.B);
         if (A<0 || B<0 || !G.SetEnds(Parts[A],Parts[B],W)) return 0.;
-        return .01*G.LengthCm();
+        return .01*(W.CutCm>0. ? W.CutCm : G.LengthCm());
     }
     bool WireClear(const Wire& W) const
     {
@@ -506,6 +524,8 @@ public:
     bool Connect(Wire W)
     {
         if (W.Id || !Next || Next>=0xfffffffeu || !WireClear(W)) return false;
+        if (W.CutCm==0.) W.CutCm=100.*LengthM(W);
+        if (!(W.CutCm>0.)) return false;
         W.Id=Next++;
         Cables[Wires++]=W;
         return true;

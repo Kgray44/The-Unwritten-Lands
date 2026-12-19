@@ -146,9 +146,8 @@ struct FWindwardRig
         if (Model.Dirty || Art.Awake() || Sample)
         {
             const auto& P=Model.Previewed;
-            // Rejected proposals have no cancellation token. Wayfinder
-            // draws their explanatory outline until its own drag ends.
-            Art.Present(Model.C,Model.Blade,P.Key.Sequence ? &P : nullptr,Dt,Travel,Wind);
+            // A blocked pose has a red, non-committable ghost until release.
+            Art.Present(Model.C,Model.Blade,(P.Key.Sequence || P.Ghost) ? &P : nullptr,Dt,Travel,Wind);
 #if !UE_BUILD_SHIPPING
             const auto& C=Model.C;
             if (!LampSeen && C.Network.Valid && C.Power.OutputW>0. && C.Network.Generator>0.)
@@ -388,7 +387,14 @@ const Ingenuity::Forge::Spatial::Snapshot& UWindwardWorkshop::Read() const
     static const Ingenuity::Forge::Spatial::Snapshot Empty{};
     return Rig && Rig->Driver.IsValid() && Rig->OpenFor(*Rig->Driver.Get()) ? Rig->Model.View : Empty;
 }
-bool UWindwardWorkshop::Clear(FPointCm LocalPoint) const
+bool UWindwardWorkshop::BoardAvailable() const
+{
+    if (!Rig || !Rig->CanWrite()) return false;
+    const auto* PC=Cast<AHorizonController>(Rig->Driver.Get());
+    return PC && !PC->Refit;
+}
+bool UWindwardWorkshop::Clear(FPointCm LocalPoint) const {return Clear(LocalPoint,0);}
+bool UWindwardWorkshop::Clear(FPointCm LocalPoint,FKeyId Moving) const
 {
     if (!Rig || !Rig->CanWrite() || !Rig->ClearPoint(LocalPoint)) return false;
     const FPointCm Eye{-590.,0.,163.};
@@ -399,6 +405,7 @@ bool UWindwardWorkshop::Clear(FPointCm LocalPoint) const
     for (int I=0;I<L.Count;++I)
     {
         const auto& P=L.Parts[I];
+        if (P.Id==Moving) continue;
         if (P.Terminal() && ((P.Post(0)-LocalPoint).Norm()<.01 || (P.Post(1)-LocalPoint).Norm()<.01)) continue;
         const double T=Ingenuity::Forge::Spatial::SurfaceHit(Eye,Delta*(1./Depth),P);
         if (T>0. && T<Depth-.1) return false;
@@ -432,17 +439,72 @@ UWindwardWorkshop::FKeyId UWindwardWorkshop::Hit(FPointCm Origin,FPointCm Direct
     Pin=Picked.Pin;
     return Picked.Item;
 }
+UWindwardWorkshop::FKeyId UWindwardWorkshop::LeadHit(FPointCm Eye,FPointCm Direction,int Cycle,int* Overlaps) const
+{
+    if (Overlaps) *Overlaps=0;
+    if (Cycle<0 || !BoardAvailable() || Rig->Model.Previewed.Key.Sequence || Rig->Model.Previewed.Ghost)
+        return 0;
+    const double Length=Direction.Norm();
+    const auto& C=Rig->Model.C;
+    const auto& L=C.Built;
+    if (!L.Wires || !((Eye-FPointCm{-590.,0.,163.}).Norm()<100. && Direction.X>0.) ||
+        !Ingenuity::Forge::FlexibleDetail::Finite(Length) || Length<1.e-7 ||
+        Ingenuity::Forge::Spatial::Nearest(L,Eye,Direction).Item) return 0;
+    const auto Unit=Direction*(1./Length);
+    Ingenuity::Forge::Spatial::LeadPicks Picks;
+    Ingenuity::Forge::Spatial::Polyline Points{};
+    for (int I=0;I<L.Wires;++I)
+        if (Rig->Art.ReadLead(C,I,Points))
+            Picks.Offer(L.Cables[I].Id,Points,Eye,Unit,[&](FPointCm P){return Clear(P);});
+    if (Overlaps) *Overlaps=Picks.Count;
+    return Picks.Pick(Cycle);
+}
+Ingenuity::Forge::Spatial::Conductor UWindwardWorkshop::TraceLead(FSeen Seen,FKeyId Item) const
+{
+    if (!BoardAvailable()) return {};
+    const auto& M=Rig->Model;
+    auto Out=Ingenuity::Forge::Spatial::MeasureLead(Rig->Access,M.C,M.Blade,Seen,Item);
+    if (Out.State.Status!=Ingenuity::Forge::Spatial::Result::Available) return Out;
+    for (int I=0;I<M.C.Built.Wires;++I)
+        if (M.C.Built.Cables[I].Id==Item && Rig->Art.ReadLead(M.C,I,Out.PointsCm)) return Out;
+    Out={};
+    Out.State={Ingenuity::Forge::Spatial::Result::Pending,Ingenuity::Forge::Spatial::Reason::Busy,"Updating wire"};
+    return Out;
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanAdjustLead(FSeen Seen,FKeyId Item,int Steps) const
+{
+    if (!BoardAvailable()) return {};
+    Ingenuity::Forge::Layout Next;
+    return Rig->Model.CheckLead(Rig->Access,Seen,Item,Steps,Next);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::AdjustLead(FSeen Seen,FKeyId Item,int Steps)
+{
+    if (!BoardAvailable()) return {};
+    return Rig->Model.AdjustLead(Rig->Access,Seen,Item,Steps);
+}
 Ingenuity::Forge::Spatial::Proposal UWindwardWorkshop::Preview(FSeen Seen,const Ingenuity::Forge::Spatial::Request& Request)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
-    return Rig->Model.Preview(Rig->Access,Seen,Request);
+    if (!BoardAvailable()) return {};
+    auto Proposal=Rig->Model.Preview(Rig->Access,Seen,Request);
+    if (Proposal.Key.Sequence && Proposal.Lead &&
+        (!Clear(Proposal.Lead->P[1]) || !Clear(Proposal.Lead->P[4])))
+    {
+        Rig->Model.Cancel(Proposal.Key);
+        Proposal={};
+        Proposal.State=Ingenuity::Forge::Spatial::Reject(Ingenuity::Forge::Spatial::Reason::Clearance,"Post is hidden");
+    }
+    return Proposal;
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Submit(FToken Token)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     const auto& P=Rig->Model.Previewed;
-    if (P.Ghost && !Rig->ClearPoint(P.Ghost->Pos))
+    if (P.Key==Token && Token.Sequence && ((P.Ghost && !Rig->ClearPoint(P.Ghost->Pos)) ||
+        (P.Lead && (!Clear(P.Lead->P[1]) || !Clear(P.Lead->P[4])))))
+    {
+        Rig->Model.Cancel(Token);
         return Ingenuity::Forge::Spatial::Reject(Ingenuity::Forge::Spatial::Reason::Clearance,"View obstructed");
+    }
     return Rig->Model.Submit(Rig->Access,Token);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Cancel(FToken Token)
@@ -450,53 +512,69 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Cancel(FToken Token)
     if (!Rig || !Rig->Editing()) return {};
     return Rig->Model.Cancel(Token);
 }
+void UWindwardWorkshop::ClearRejected(FSeen Seen)
+{
+    if (Rig && Rig->Editing() && Rig->Model.View.Seen==Seen &&
+        !Rig->Model.Previewed.Key.Sequence && Rig->Model.Previewed.Ghost)
+        Rig->Model.ClearDraft();
+}
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanStarter(FSeen Seen) const
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Starter);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Starter(FSeen Seen)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Starter);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanUndo(FSeen Seen) const
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Undo);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Undo(FSeen Seen)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Undo);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanRedo(FSeen Seen) const
+{
+    if (!BoardAvailable()) return {};
+    return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Redo);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Redo(FSeen Seen)
+{
+    if (!BoardAvailable()) return {};
+    return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Redo);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanRemove(FSeen Seen,FKeyId Item) const
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Remove,Item);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Remove(FSeen Seen,FKeyId Item)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Remove,Item);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanCrank(FSeen Seen) const
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Crank);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Crank(FSeen Seen)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Crank);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanSwitch(FSeen Seen,FKeyId Item) const
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Can(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Switch,Item);
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Switch(FSeen Seen,FKeyId Item)
 {
-    if (!Rig || !Rig->CanWrite()) return {};
+    if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Switch,Item);
 }

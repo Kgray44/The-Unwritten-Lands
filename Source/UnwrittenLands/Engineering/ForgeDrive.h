@@ -21,6 +21,10 @@ struct Train
     // reflected to crank speed. An empty jack selects the built-in load.
     std::array<double,MaxParts> LoadsNm{},Lamps{},Amps{};
     std::array<bool,MaxParts> Plugged{};
+    // Build once on layout or contact changes. The instrument only needs
+    // the current angular speed to scale these signed branch coefficients.
+    std::array<bool,MaxWires> Metered{};
+    std::array<double,MaxWires> LeadAmps{};
     const char* CircuitStatus=nullptr;
     bool Tripped=false;
     bool Dynamo(const Layout& L,int I)
@@ -60,6 +64,11 @@ struct Train
             Tripped=true;
             CircuitStatus="Overcurrent   Check wiring";
             return true;
+        }
+        for (int W=0;W<L.Wires;++W) if (Circuit.Metered[W])
+        {
+            Metered[W]=true;
+            LeadAmps[W]=Circuit.LeadAmps[W]*Speed;
         }
         Amps[I]=Circuit.Amps*Speed;
         LoadsNm[I]=Circuit.Drag/.8;

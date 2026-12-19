@@ -37,7 +37,13 @@ public:
     const Ingenuity::Forge::Spatial::Snapshot& Read() const;
     bool Visible(FKeyId Part) const;
     bool Clear(FPointCm LocalPoint) const;
+    bool Clear(FPointCm LocalPoint,FKeyId Moving) const;
+    void ClearRejected(FSeen Seen);
     FKeyId Hit(FPointCm Eye,FPointCm Direction,int& Pin) const;
+    FKeyId LeadHit(FPointCm Eye,FPointCm Direction,int Cycle=0,int* Overlaps=nullptr) const;
+    Ingenuity::Forge::Spatial::Conductor TraceLead(FSeen Seen,FKeyId Item) const;
+    FReply CanAdjustLead(FSeen Seen,FKeyId Item,int Steps) const;
+    FReply AdjustLead(FSeen Seen,FKeyId Item,int Steps);
     Ingenuity::Forge::Spatial::Proposal Preview(FSeen Seen,const Ingenuity::Forge::Spatial::Request& Request);
     FReply Submit(FToken Token);
     FReply Cancel(FToken Token);
@@ -45,6 +51,8 @@ public:
     FReply Starter(FSeen Seen);
     FReply CanUndo(FSeen Seen) const;
     FReply Undo(FSeen Seen);
+    FReply CanRedo(FSeen Seen) const;
+    FReply Redo(FSeen Seen);
     FReply CanRemove(FSeen Seen,FKeyId Item) const;
     FReply Remove(FSeen Seen,FKeyId Item);
     FReply CanCrank(FSeen Seen) const;
@@ -53,5 +61,6 @@ public:
     FReply Switch(FSeen Seen,FKeyId Item);
 private:
     TSharedPtr<FWindwardRig> Rig;
+    bool BoardAvailable() const;
     void Retire();
 };

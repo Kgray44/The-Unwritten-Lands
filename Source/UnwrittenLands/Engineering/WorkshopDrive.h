@@ -6,7 +6,7 @@
 // reach and ownership. The existing Composer remains the sole drive.
 namespace Ingenuity::Forge::Spatial
 {
-enum class Operation { Starter, Undo, Remove, Crank, Switch };
+enum class Operation { Starter, Undo, Remove, Crank, Switch, Redo };
 
 struct Workbench
 {
@@ -54,6 +54,50 @@ struct Workbench
         return Answer;
     }
 
+    // Edit one existing cut. Keep the same endpoints and wire identity.
+    // The creative bench supplies the requested material explicitly.
+    Reply CheckLead(Grant G,Stamp Seen,Id Item,int Steps,Layout& Next) const
+    {
+        const auto Gate=Detail::Check(G,C,Blade,true);
+        if (Gate.Status!=Result::Available) return Gate;
+        if (Seen!=Detail::Mark(G,C)) return Reject(Reason::Stale,"Workshop changed. Inspect again");
+        if (Previewed.Key.Sequence || Previewed.Ghost)
+            return {Result::Pending,Reason::Busy,"Finish positioning the part"};
+        if (Steps!=-1 && Steps!=1) return Reject(Reason::BadGeometry,"Use a five centimetre increment");
+        Next=C.Built;
+        for (int I=0;I<Next.Wires;++I)
+        {
+            auto& W=Next.Cables[I];
+            if (W.Id!=Item) continue;
+            W.CutCm+=5.*Steps;
+            if (W.CutCm<=0.) return Reject(Reason::Slack,"Not enough slack to remove 5 cm");
+            if (W.CutCm>1000.) return Reject(Reason::Limit,"At the 10 m bench cut limit");
+            WireDetail::Lead Line;
+            if (!Line.Set(Next.Parts[Next.Index(W.A)],Next.Parts[Next.Index(W.B)],W))
+                return Reject(Reason::Slack,"Not enough slack to remove 5 cm");
+            for (int J=Line.First;J<=Line.Last;++J)
+            {
+                const auto& P=Line.Path[J];
+                if (P.Z<3.+WireDetail::Radius || P.Z>277.-WireDetail::Radius ||
+                    std::abs(P.Y)>245.-WireDetail::Radius || P.X< -98. || P.X>40.)
+                    return Reject(Reason::Clearance,"Lead would leave the board");
+            }
+            if (!Next.WireClear(W)) return Reject(Reason::Clearance,"Lead would hit a part or belt");
+            return {Result::Available,Reason::None,Steps>0 ? "Add 5 cm of wire" : "Shorten by 5 cm"};
+        }
+        return Reject(Reason::UnknownPart,"Lead no longer installed");
+    }
+    Reply AdjustLead(Grant G,Stamp Seen,Id Item,int Steps)
+    {
+        Layout Next;
+        const auto Allowed=CheckLead(G,Seen,Item,Steps,Next);
+        if (Allowed.Status!=Result::Available) return Allowed;
+        C.Change(Next,C.Active);
+        ClearDraft();
+        Refresh(G);
+        return {Result::Committed,Reason::None,Steps>0 ? "Added 5 cm" : "Removed 5 cm"};
+    }
+
     // This optional, undoable set uses the same physical mounting and
     // belt checks as individual placements. It installs no lamp or leads.
     static bool Starter(Layout& L)
@@ -94,6 +138,8 @@ struct Workbench
             return L.Count ? Reject(Reason::Busy,"Starter needs an empty bench") : Gate;
         if (Op==Operation::Undo)
             return C.Past>0 ? Gate : Reject(Reason::Unchanged,"No earlier edit");
+        if (Op==Operation::Redo)
+            return C.Future>0 ? Gate : Reject(Reason::Unchanged,"No edit to redo");
         if (Op==Operation::Crank)
         {
             if (C.Power.Braking) return {Result::Pending,Reason::Moving,"Brake settling"};
@@ -135,10 +181,10 @@ struct Workbench
             C.Change(Next,Next.Count-2);
             Note="Fit a switch and lamp, then connect their posts";
         }
-        else if (Op==Operation::Undo)
+        else if (Op==Operation::Undo || Op==Operation::Redo)
         {
-            C.History(false);
-            Note="Edit undone";
+            C.History(Op==Operation::Redo);
+            Note=Op==Operation::Redo ? "Edit redone" : "Edit undone";
         }
         else if (Op==Operation::Crank)
         {
@@ -220,6 +266,51 @@ inline double SurfaceHit(Vec Eye,Vec D,const Part& P)
     Hi=std::min(Hi,(-B+Root)/A);
     return Lo<=Hi ? Lo : 0.;
 }
+// A cursor can cross more than one conductor. Order whole leads by the
+// closest visible segment and resolve coincident runs by depth, then ID.
+struct LeadPicks
+{
+    struct Match
+    {
+        Id Item=0;
+        double Gap=0.,Depth=0.;
+        Vec PointCm{};
+    };
+    std::array<Match,MaxWires> List{};
+    int Count=0;
+    template<class Visible>
+    void Offer(Id Item,const Polyline& Line,Vec Eye,Vec Unit,Visible Clear)
+    {
+        if (!Item || Count>=MaxWires) return;
+        Match Best{};
+        for (int I=1;I<int(Line.size());++I)
+        {
+            const auto Start=Line[I-1]-Eye,Edge=Line[I]-Line[I-1];
+            const auto Across=Edge-Unit*Unit.Dot(Edge);
+            const double Along=std::clamp(-Start.Dot(Across)/std::max(1.e-12,Across.Dot(Across)),0.,1.);
+            const auto Offset=Start+Edge*Along;
+            const double Depth=Unit.Dot(Offset);
+            if (!(Depth>0. && Depth<3000.)) continue;
+            const double Gap=(Offset-Unit*Depth).Norm();
+            // At board distance this is about four pixels at 1280 width.
+            if (!(Gap<=WireDetail::Radius+.0036*Depth) || (Best.Item && Gap>=Best.Gap)) continue;
+            Best={Item,Gap,Depth,Eye+Offset};
+        }
+        if (!Best.Item || !Clear(Best.PointCm)) return;
+        int Position=Count++;
+        while (Position)
+        {
+            const auto& Prev=List[Position-1];
+            if (Prev.Gap<Best.Gap || (Prev.Gap==Best.Gap && (Prev.Depth<Best.Depth ||
+                (Prev.Depth==Best.Depth && Prev.Item<Best.Item)))) break;
+            List[Position]=Prev;
+            --Position;
+        }
+        List[Position]=Best;
+    }
+    Id Pick(int Cycle) const {return Cycle>=0 && Count ? List[Cycle%Count].Item : 0;}
+};
+
 struct Pick
 {
     Id Item=0;
