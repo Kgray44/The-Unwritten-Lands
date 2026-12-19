@@ -49,6 +49,13 @@ def route(handle=False,branches=False):
         delay+=120
     for i, name in enumerate(steps[drive:]):
         key(798 + delay + 8*i, "Bench" + name)
+    if branches:
+        # Three parallel 12 ohm lamps trip the stock 6 A protection.
+        # Brake, remove just the top lamp, then restart with the switch closed.
+        for offset,name in ((52,"Frame"),(64,"Crank"),(104,"Loft0"),
+                            (114,"Delete"),(122,"Frame"),(135,"Crank")):
+            key(798+delay+offset,"Bench"+name)
+        delay+=135
     def late(frame, name):
         key(frame+delay,name)
     late(852, "BenchFrame")
@@ -119,7 +126,8 @@ def check(path,handle=False,branches=False):
     expected = re.findall(r"Genesis.BookRoute (Bench\w+)",route(handle,branches))
     actual = re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)",text)
     if actual != [(command,"1") for command in expected]:
-        raise ValueError(f"Workshop control path incomplete: {actual}")
+        raise ValueError(f"Workshop controls {len(actual)}/{len(expected)}. Refusals "
+                         f"{[(i,v) for i,v in enumerate(actual) if v[1]!='1'][:8]}")
     bulbs=3 if branches else 1
     leads=2*bulbs+1
     if text.count(f"BENCH_WIRING lamps={bulbs} branches={bulbs} wires={leads}")!=1:
@@ -128,6 +136,8 @@ def check(path,handle=False,branches=False):
         raise ValueError("Unclean session")
     if branches and text.count("REEL_OPEN device=")!=1:
         raise ValueError("Refit did not open on the wired board")
+    if branches:
+        bulbs,leads=2,5
     if handle:
         print("Handle, brake, keyboard restart",check_meter(text,bulbs))
     if sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",text)) != list("123456789"):
