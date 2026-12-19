@@ -5,7 +5,7 @@ namespace WayfinderII
 enum class FitControl
 {
     Tab, Category, Variant, Outfit, Preset, Frame, Save, Rename, Replace,
-    Undo, Shuffle, Reset, Previous, Discard, Apply, SaveName, CancelName
+    Undo, Shuffle, Reset, Previous, Discard, Apply, SaveName, CancelName, Light
 };
 struct FitKey
 {

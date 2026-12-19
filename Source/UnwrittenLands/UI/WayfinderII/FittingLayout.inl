@@ -179,10 +179,16 @@ inline void SFitting::Build()
     if (!Naming && !ConfirmExit)
     {
         Gallery->AddSlot().AutoHeight().Padding(0,8,0,2)[ Frames ];
+        Gallery->AddSlot().AutoHeight().Padding(2,2,2,8)
+        [ Button({FitControl::Light},FillLight ? TEXT("Portrait light   /   On") : TEXT("Portrait light   /   Off"),[this]{
+            FillLight=!FillLight;
+            View->SetPresentation(Player->Preferences->Options.ReducedMotion,FillLight);
+            Build();
+        },FillLight) ];
         Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
             [ Text(TEXT("Drag to turn    /    Scroll to zoom"),Ink->Mist,12) ];
         Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
-            [ Text(TEXT("Right stick to turn    /    Y to reframe    /    LB RB to switch"),Ink->Mist,11) ];
+            [ Text(TEXT("Right stick    Turn & zoom      Y    Frame      LB RB    Tabs"),Ink->Mist,11) ];
     }
     Content->AddSlot().FillHeight(1)
         [ SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
@@ -191,22 +197,17 @@ inline void SFitting::Build()
         [ SAssignNew(Status,STextBlock).AutoWrapText(true)
             .Font(FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(13*Ink->Scale))).ColorAndOpacity(Ink->Brass) ];
     Content->AddSlot().AutoHeight()[ Actions ];
-    const auto Shade=Ink->Deep.CopyWithNewOpacity(Player->Preferences->Options.HighContrast ? 1.f : .95f);
     ChildSlot.Padding(0)
-    [ SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().FillWidth(.40f)
-            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Shade).Padding(FMargin(22,20)).HAlign(HAlign_Left)
-                [ SNew(SBox).WidthOverride(540*Ink->Scale)
-                    [ Content ] ] ]
-        +SHorizontalBox::Slot().FillWidth(.18f)
-            [ SNew(SSimpleGradient).Orientation(Orient_Vertical).StartColor(Shade)
-                .EndColor(Shade.CopyWithNewOpacity(0.f)).Visibility(EVisibility::HitTestInvisible) ]
-        +SHorizontalBox::Slot().FillWidth(.42f)[ SNew(SBox).Visibility(EVisibility::HitTestInvisible) ]
-    ];
+    [ SNew(SOverlay)
+        +SOverlay::Slot()[ SNew(Pause::SForestEdge,.39f,Player->Preferences->Options.HighContrast).Visibility(EVisibility::HitTestInvisible) ]
+        +SOverlay::Slot()
+        [ SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(.39f).Padding(FMargin(28,24,26,24))[ Content ]
+            +SHorizontalBox::Slot().FillWidth(.61f)[ SNew(SBox).Visibility(EVisibility::HitTestInvisible) ] ] ];
     if (FParse::Param(FCommandLine::Get(),TEXT("unattended")))
-        UE_LOG(LogTemp,Display,TEXT("FITTING_VIEW panel=%d slot=%d frame=%d bearing=%d dirty=%d outfits=%d naming=%d discard=%d skin=%d coat=%d"),
+        UE_LOG(LogTemp,Display,TEXT("FITTING_VIEW panel=%d slot=%d frame=%d bearing=%d dirty=%d outfits=%d naming=%d discard=%d skin=%d coat=%d eyes=%d"),
             int(Panel),Slot,int(View->Frame),int(View->Bearing),int(Data.bDirty),int(Data.Outfits.Num()),int(Naming),int(ConfirmExit),
-            int(Data.Draft.Id[Skin]),int(Data.Draft.Id[Coat]));
+            int(Data.Draft.Id[Skin]),int(Data.Draft.Id[Coat]),int(Data.Draft.Id[Eyes]));
     Message();
     if (NameField) FSlateApplication::Get().SetKeyboardFocus(NameField);
     else

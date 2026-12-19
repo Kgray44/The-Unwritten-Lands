@@ -17,7 +17,8 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/Colors/SSimpleGradient.h"
+#include "ForestEdge.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace WayfinderII
@@ -40,8 +41,8 @@ class SFitting final : public SCompoundWidget
     int Slot=Identity::Coat;
     int Outfit=INDEX_NONE;
     bool Naming=false,Renaming=false,Closed=false,ConfirmExit=false;
-    float Drag=0.f;
-    double NextAxis=0.;
+    bool FillLight=true;
+    double AxisTime[2]{};
     FString Feedback;
     TSharedPtr<SEditableTextBox> NameField;
     TSharedPtr<STextBlock> Status;
@@ -60,6 +61,7 @@ class SFitting final : public SCompoundWidget
         Closed=true;
         if (Camera.IsValid() && View && Camera->InspectModal.IsBoundToObject(View.Get()))
             Camera->InspectModal.Unbind();
+        if (View) View->ReleaseInspection();
         Fitting.Discard();
         View.Reset();
     }
@@ -110,7 +112,10 @@ class SFitting final : public SCompoundWidget
             Slot==Footwear ? Frame::Boots : Slot==TrailPack ? Frame::Shoulders : Frame::FullLength);
         // Keep a chosen inspection angle across facial features.
         if (Panel!=EPanel::Appearance || Slot==Presets)
+        {
+            View->ResetInspection();
             Creator::SelectBearing(*View,Slot==TrailPack ? 12 : 0);
+        }
         if (Slot==Sets) Focus.Wanted={FitControl::Outfit,Outfit};
         else if (Slot==Presets) Focus.Wanted={FitControl::Preset};
         else Focus.Wanted={FitControl::Variant,Data.Draft.Id[Slot],Slot};
@@ -136,7 +141,7 @@ class SFitting final : public SCompoundWidget
         const bool Tile=Key.Control==FitControl::Variant || Key.Control==FitControl::Outfit || Key.Control==FitControl::Preset;
         const bool Marked=Chosen && Tile;
         const FLinearColor Fill=Primary ? Ink->Brass : Marked ? Ink->Pine :
-            Tile ? Ink->Sea : FLinearColor::Transparent;
+            Tile ? Ink->Sea.CopyWithNewOpacity(1.f) : Ink->Deep;
         const auto Foreground=Primary ? Ink->Deep : Chosen ? Ink->Brass : Ink->Ivory;
         auto Face=SNew(SVerticalBox);
         const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
@@ -242,6 +247,7 @@ public:
         Player=InPlayer;
         Return=MoveTemp(Back);
         Ink.Emplace(*InPlayer);
+        Ink->Scale*=1.14f;
     }
     bool Start()
     {
@@ -255,6 +261,7 @@ public:
         View->OnObstructed=[Weak=SharedThis(this).ToWeakPtr()](bool){
             if (const auto Self=Weak.Pin()) Self->Message();
         };
+        View->SetPresentation(Player->Preferences->Options.ReducedMotion,FillLight);
         Camera->InspectModal.BindSP(View.ToSharedRef(),&FIdentityInspection::Inspect);
         Player->HUD->SetActionBook(true);
         RegisterActiveTimer(.33f,FWidgetActiveTimerDelegate::CreateSP(this,&SFitting::Check));
@@ -265,7 +272,7 @@ public:
     {
         if (Closed) return EActiveTimerReturnType::Stop;
         if (!Player->HUD.IsValid() || !Player->HUD->IsFieldMenuOpen()) { Release(); return EActiveTimerReturnType::Stop; }
-        if (!Camera.IsValid() || !Camera->InspectModal.IsBoundToObject(View.Get()) || !Player->PC.IsValid() ||
+        if (!Fitting.Current() || !Camera.IsValid() || !Camera->InspectModal.IsBoundToObject(View.Get()) || !Player->PC.IsValid() ||
             Player->PC->GetPawn()!=View->Subject.Get() || Player->Island()!=View->Coast.Get() ||
             Player->PC->FirstPersonWalk() || Player->PC->GetViewTarget()!=View->Subject.Get())
         { Leave(false); return EActiveTimerReturnType::Stop; }
@@ -302,34 +309,32 @@ public:
     }
     FReply OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& Event) override
     {
-        if (Event.GetKey()!=EKeys::Gamepad_RightX || Naming || ConfirmExit || Closed) return FReply::Unhandled();
-        if (FMath::Abs(Event.GetAnalogValue())>.6f && FPlatformTime::Seconds()>=NextAxis)
-        {
-            Identity::Creator::StepBearing(*View,Event.GetAnalogValue()>0 ? 1 : -1);
-            NextAxis=FPlatformTime::Seconds()+.11;
-        }
+        const bool Vertical=Event.GetKey()==EKeys::Gamepad_RightY;
+        if ((!Vertical && Event.GetKey()!=EKeys::Gamepad_RightX) || Naming || ConfirmExit || Closed || !View) return FReply::Unhandled();
+        double& Last=AxisTime[int(Vertical)];
+        const double Now=FPlatformTime::Seconds();
+        const double Dt=Now-Last>.1 ? 1./60. : FMath::Clamp(Now-Last,0.,.05);
+        Last=Now;
+        const double Raw=Event.GetAnalogValue();
+        const double Rate=FMath::Sign(Raw)*FMath::Clamp((FMath::Abs(Raw)-.18)/.82,0.,1.)*Dt;
+        if (Rate!=0.) View->AdjustInspection(Vertical ? 0. : Rate*110.,Vertical ? Rate*.7 : 0.);
         return FReply::Handled();
     }
     FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E) override
     {
         if (E.GetEffectingButton()!=EKeys::LeftMouseButton || Naming || ConfirmExit || Closed) return FReply::Handled();
-        Drag=0.f;
         return FReply::Handled().CaptureMouse(SharedThis(this));
     }
     FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent&) override { return FReply::Handled().ReleaseMouseCapture(); }
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& E) override
     {
         if (!HasMouseCapture() || Closed) return FReply::Unhandled();
-        Drag+=E.GetCursorDelta().X;
-        const int Steps=int(Drag/24.f);
-        Drag-=Steps*24.f;
-        if (Steps) Identity::Creator::StepBearing(*View,Steps);
+        if (View && !Naming && !ConfirmExit) View->AdjustInspection(E.GetCursorDelta().X*.25,0.);
         return FReply::Handled();
     }
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& E) override
     {
-        if (View && !Naming && !ConfirmExit) Identity::Creator::SelectFrame(*View,Frame(FMath::Clamp(
-            (View->Frame==3 ? 0 : View->Frame)+(E.GetWheelDelta()>0 ? 1 : -1),0,2)));
+        if (View && !Naming && !ConfirmExit) View->AdjustInspection(0.,E.GetWheelDelta()*.12);
         return FReply::Handled();
     }
 };

@@ -1,5 +1,13 @@
 #include "../WayfinderMenu.h"
 
+// Optional seams may still exist in specialists' isolated worktrees.
+// The integrated target must not silently lose these player controls.
+#if !__has_include("../../Homestead/HomeIntent.h") || !__has_include("../../Engineering/FieldDevices.h") || \
+    !__has_include("../../Engineering/WindwardWorkshop.h") || !__has_include("../../Engineering/Spatial.h") || \
+    !__has_include("../../Equipment/FieldAccess.h") || !__has_include("../../Equipment/ReelHost.h") || \
+    !__has_include("../../Tether/RefitTable.h") || !__has_include("../../Wildlife/LivingWilds.h")
+#error Incomplete Wayfinder gameplay dependencies
+#endif
 #include "Fitting.h"
 #include "FittingLayout.inl"
 
@@ -26,7 +34,8 @@ void SWayfinderMenu::OfferFitting()
             {
                 using EReason=Identity::ECreatorResult;
                 FString Why=TEXT("Wardrobe unavailable. Finish your current action and try again.");
-                switch (Identity::FCreatorFitting::Availability(PC))
+                if (!UFreeGazeCamera::Find(PC)) Why=TEXT("Wardrobe needs the standard explorer camera. Use the normal game launcher.");
+                else switch (Identity::FCreatorFitting::Availability(PC))
                 {
                 case EReason::ThirdPersonRequired: Why=TEXT("Switch to third person with ")+PC->KeyLabel(EKeys::V)+TEXT(" and reopen Wardrobe."); break;
                 case EReason::Unreadable: Why=TEXT("Your wardrobe file could not be read. It has been left untouched."); break;

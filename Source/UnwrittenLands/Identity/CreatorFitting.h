@@ -72,6 +72,7 @@ public:
     static ECreatorResult Availability(AHorizonController* Owner);
     ECreatorResult Begin(AHorizonController* Owner);
     ECreatorResult Read(FCreatorState& Out);
+    bool Current() { return Check()==ECreatorResult::Ok; }
     ECreatorResult Select(int Slot,int Item);
     ECreatorResult Preset(int Index);
     ECreatorResult Shuffle();

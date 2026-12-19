@@ -13,9 +13,10 @@ struct FRing
     bool Ribbon=false;
 };
 
-void CutFelt(UProceduralMeshComponent& Mesh, bool Wide)
+void CutFelt(UProceduralMeshComponent& Mesh,uint8 Style)
 {
-    const double Edge=Wide ? 22.5 : 17.3;
+    const bool Wide=Style==1, Rain=Style==3, Reed=Style==4;
+    const double Edge=Rain ? 21.2 : Reed ? 19.6 : Wide ? 22.5 : 17.3;
     const FRing Pattern[]={
         {Edge-.5,8.4,.46},{Edge,8.7,.71},{Edge-.1,9.,1.},{Edge-.55,8.98,.88},
         {Edge-.82,8.84,.55},{14.3,9.62,.84},{14.15,9.87,.45},
@@ -38,11 +39,15 @@ void CutFelt(UProceduralMeshComponent& Mesh, bool Wide)
         const FRing P=Pattern[Row];
         const double X=FMath::Cos(A),Y=FMath::Sin(A);
         const double Brim=FMath::Max(0.,(P.Radius-14.3)/(Edge-14.3));
-        const double Curl=Wide ? 1.1*Y*Y-.46*X : 1.8*Y*Y+.45*X;
+        // Rain sheds toward the nape. Reed has one sharply turned side
+        // and a rounder crown. Keep Wren's inner band and temple clearance.
+        const double Curl=Rain ? -1.65+1.05*X : Reed ? .32+3.8*FMath::Square(FMath::Max(0.,Y)) :
+            Wide ? 1.1*Y*Y-.46*X : 1.8*Y*Y+.45*X;
+        const double Rise=Reed && Row>=14 ? .38*(Row-13) : 0.;
         const double Dent=Wide ? .12*FMath::SmoothStep(13.,19.,P.Height)*FMath::Max(0.,X)*FMath::Square(FMath::Sin(2.*A)) : 0.;
         const double Radius=P.Radius*(1.-Dent);
         return FVector(X*Radius*1.04-.32,Y*Radius*.934,
-            P.Height+Curl*Brim+.26*Y+.35*FMath::Sin(3.*A)*Brim);
+            P.Height+Rise+Curl*Brim+.26*Y+.35*FMath::Sin(3.*A)*Brim);
     };
     for (int R=0; R<int(UE_ARRAY_COUNT(Pattern)); ++R)
     {
@@ -93,7 +98,7 @@ void UIdentityFitting::Millinery(uint8 Style)
     }
     if (Felt) Felt->SetVectorParameterValue(TEXT("Patinated brass"),Style==1 ?
         FLinearColor(.012f,.006f,.003f) : FLinearColor(.19f,.103f,.038f));
-    CutFelt(*Headwear,Style==1);
+    CutFelt(*Headwear,Style);
     HatStyle=Style;
     LastWet=-1;
     DampFelt();

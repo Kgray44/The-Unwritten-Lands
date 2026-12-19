@@ -18,7 +18,7 @@ struct FCreatorClaim {};
 
 namespace Creator
 {
-inline constexpr int PresetCount=6;
+inline constexpr int PresetCount=9;
 enum class EFrame { FullLength, Shoulders, Face, Boots };
 inline constexpr int FrameCount=4;
 inline constexpr int BearingCount=24;

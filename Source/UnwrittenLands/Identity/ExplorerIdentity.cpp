@@ -15,15 +15,17 @@ TConstArrayView<FOption> Options(ESlot Slot)
         {TEXT("Umber"),FromBytes(153,111,84)}, {TEXT("Walnut"),FromBytes(110,72,52)},
         {TEXT("Ebony"),FromBytes(78,49,39)}, {TEXT("Amber"),FromBytes(182,124,86)},
         {TEXT("Olive"),FromBytes(189,146,112)}, {TEXT("Rose"),FromBytes(216,164,143)},
-        {TEXT("Ivory"),FromBytes(231,192,165)}};
+        {TEXT("Ivory"),FromBytes(231,192,165)}, {TEXT("Sienna"),FromBytes(132,89,68)}};
     static const FOption Irises[]={
         {TEXT("Hazel"),{.062f,.048f,.023f}}, {TEXT("Slate blue"),FromBytes(87,122,145)},
         {TEXT("Moss"),FromBytes(94,122,80)}, {TEXT("Cocoa"),FromBytes(60,36,22)},
-        {TEXT("Honey"),FromBytes(142,98,44)}, {TEXT("Mist"),FromBytes(128,146,146)}};
+        {TEXT("Honey"),FromBytes(142,98,44)}, {TEXT("Mist"),FromBytes(128,146,146)},
+        {TEXT("Sea glass"),FromBytes(68,97,91)}, {TEXT("Espresso"),FromBytes(43,27,19)}};
     static const FOption Locks[]={
         {TEXT("Chestnut"),{.033f,.016f,.009f}}, {TEXT("Black"),FromBytes(22,18,17)},
         {TEXT("Copper"),FromBytes(144,65,31)}, {TEXT("Wheat"),FromBytes(188,147,94)},
-        {TEXT("Ash brown"),FromBytes(95,71,53)}, {TEXT("Silver"),FromBytes(172,171,161)}};
+        {TEXT("Ash brown"),FromBytes(95,71,53)}, {TEXT("Silver"),FromBytes(172,171,161)},
+        {TEXT("Auburn"),FromBytes(130,66,35)}, {TEXT("Smoke"),FromBytes(89,86,83)}};
     static const FOption Ends[]={
         {TEXT("Natural"),FLinearColor::White,.45f}, {TEXT("Trimmed"),FLinearColor::White,-1.f},
         {TEXT("Long"),FLinearColor::White,2.f}};
@@ -32,14 +34,17 @@ TConstArrayView<FOption> Options(ESlot Slot)
         {TEXT("Broad"),FLinearColor::White,1.075f}};
     static const FOption Arches[]={
         {TEXT("Natural"),FLinearColor::White,.305f,.94f}, {TEXT("Fine"),FLinearColor::White,.204f,.59f},
-        {TEXT("Full"),FLinearColor::White,.402f,1.f}};
+        {TEXT("Full"),FLinearColor::White,.402f,1.f},
+        {TEXT("Soft"),FLinearColor::White,.34f,.46f}};
     static const FOption Coats[]={{TEXT("Ridge tunic"),{.276f,.078f,.036f}},{TEXT("Base jacket"),{.067f,.126f,.152f}}};
     static const FOption Boots[]={
         {TEXT("Hill boots"),{.103f,.038f,.016f}},{TEXT("Base shoes"),{.144f,.054f,.023f}},{TEXT("Black leather"),FromBytes(45,41,39)}};
     static const FOption Cloaks[]={
         {TEXT("Juniper wool"),{.038f,.092f,.087f}},{TEXT("Off")},{TEXT("Madder wool"),FromBytes(143,50,32)},
-        {TEXT("Indigo wool"),FromBytes(40,65,108)},{TEXT("Ochre wool"),FromBytes(172,106,43)}};
-    static const FOption Hats[]={{TEXT("Off")},{TEXT("Ferry felt"),FromBytes(88,62,45)},{TEXT("Sounder"),FromBytes(40,62,67)}};
+        {TEXT("Indigo wool"),FromBytes(40,65,108)},{TEXT("Ochre wool"),FromBytes(172,106,43)},
+        {TEXT("Heather wool"),FromBytes(105,64,92)},{TEXT("Oat wool"),FromBytes(190,167,126)}};
+    static const FOption Hats[]={{TEXT("Off")},{TEXT("Ferry felt"),FromBytes(88,62,45)},{TEXT("Sounder"),FromBytes(40,62,67)},
+        {TEXT("Rain felt"),FromBytes(46,66,41)},{TEXT("Reed"),FromBytes(156,99,43)}};
     static const FOption Packs[]={{TEXT("Off")},{TEXT("Trail pack")}};
     static_assert(UE_ARRAY_COUNT(Packs)==Available[TrailPack] && UE_ARRAY_COUNT(Tones)==Available[Skin] && UE_ARRAY_COUNT(Irises)==Available[Eyes] &&
         UE_ARRAY_COUNT(Locks)==Available[Hair] && UE_ARRAY_COUNT(Ends)==Available[Cut] &&
@@ -112,8 +117,10 @@ void FLook::Dress(const FLook& Other)
 
 FLook FLook::Preset(int Index)
 {
-    static const FLook Looks[]={ {}, {{2,3,1,1,2}}, {{5,2,2,2,1}}, {{4,1,5,1,0}}, {{1,4,4,2,2}}, {{6,5,3,0,1}} };
-    static constexpr uint8 Arches[]={0,2,1,1,2,0};
+    static const FLook Looks[]={ {}, {{2,3,1,1,2}}, {{5,2,2,2,1}}, {{4,1,5,1,0}}, {{1,4,4,2,2}}, {{6,5,3,0,1}},
+        {{7,6,6,2,0}}, {{3,7,7,1,1}}, {{1,1,0,0,2}} };
+    static constexpr uint8 Arches[]={0,2,1,1,2,0,2,3,3};
+    static_assert(UE_ARRAY_COUNT(Arches)==UE_ARRAY_COUNT(Looks));
     const int Selected=FMath::Clamp(Index,0,int(UE_ARRAY_COUNT(Looks))-1);
     FLook Result=Looks[Selected];
     Result.Id[Brows]=Arches[Selected];

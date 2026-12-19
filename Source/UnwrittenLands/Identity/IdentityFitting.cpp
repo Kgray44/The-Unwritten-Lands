@@ -1,4 +1,6 @@
 #include "IdentityFitting.h"
+#include "../Character/ExplorerInspection.h"
+#include "Components/PointLightComponent.h"
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
 #include "Misc/PackageName.h"
@@ -336,12 +338,105 @@ void UIdentityFitting::Detail(const Identity::FLook& Look)
     Millinery(Look.Id[Hat]);
 }
 
+// Owned only by the local fitting session. No replicated light, extra
+// camera, offscreen world, material replacement or player setting writes.
+struct FExplorerInspectionRig
+{
+    ExplorerInspection::Orbit Motion;
+    TWeakObjectPtr<UPointLightComponent> Light;
+    double LastTime=0.;
+    bool Immediate=false, Neutral=true;
+
+    ~FExplorerInspectionRig() { Release(); }
+
+    void Release()
+    {
+        if (auto* Lamp=Light.Get())
+        {
+            Light.Reset();
+            Lamp->SetVisibility(false);
+            Lamp->DestroyComponent();
+        }
+    }
+
+    void Hide()
+    {
+        if (auto* Lamp=Light.Get(); Lamp && Lamp->IsVisible()) Lamp->SetVisibility(false);
+    }
+
+    void Illuminate(ACharacter& Walker,const FVector& Eye,const FVector& Camera,
+                    double Strength,float Day)
+    {
+        if (!Neutral || Strength<.01 || !FMath::IsFinite(Day)) { Hide(); return; }
+        const FVector Towards=(Camera-Eye).GetSafeNormal();
+        const FVector Side=(FVector::UpVector^Towards).GetSafeNormal();
+        // A broad source above and beside the lens catches the eyes under
+        // a brim. Avoid introducing a light on the far side of an obstruction.
+        const FVector Where=Eye+Towards*39.+Side*13.+FVector::UpVector*12.;
+        if (Walker.GetWorld()->LineTraceTestByChannel(Eye,Where,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(InspectionFill),false,&Walker)))
+        {
+            Hide();
+            return;
+        }
+        UPointLightComponent* Lamp=Light.Get();
+        if (!Lamp)
+        {
+            Lamp=NewObject<UPointLightComponent>(&Walker,NAME_None,RF_Transient);
+            Lamp->SetMobility(EComponentMobility::Movable);
+            Lamp->SetCanEverAffectNavigation(false);
+            Lamp->SetCastShadows(false);
+            Lamp->SetIndirectLightingIntensity(0.f);
+            Lamp->SetVolumetricScatteringIntensity(0.f);
+            Lamp->SetLightColor(FLinearColor(1.f,.978f,.95f));
+            Lamp->SetIntensityUnits(ELightUnits::Candelas);
+            Lamp->SetIntensity(0.f);
+            Lamp->SetAttenuationRadius(74.f);
+            Lamp->SetSourceRadius(4.f);
+            Lamp->SetSoftSourceRadius(8.f);
+            Lamp->SetSpecularScale(.42f);
+            Lamp->SetWorldLocation(Where);
+            Lamp->RegisterComponent();
+            Light=Lamp;
+        }
+        if (!Lamp->IsRegistered()) return;
+        Lamp->SetWorldLocation(Where);
+        Lamp->SetIntensity(float(Strength)*FMath::Lerp(.032f,.355f,FMath::Clamp(Day,0.f,1.f)));
+        if (!Lamp->IsVisible()) Lamp->SetVisibility(true);
+    }
+};
+
+void FIdentityInspection::SetPresentation(bool bReducedMotion,bool bNeutralFill)
+{
+    if (!Presentation) Presentation=MakeShared<FExplorerInspectionRig>();
+    Presentation->Immediate=bReducedMotion;
+    Presentation->Neutral=bNeutralFill;
+    if (!bNeutralFill) Presentation->Hide();
+}
+
+void FIdentityInspection::AdjustInspection(double DeltaDegrees,double DeltaZoomStops)
+{
+    if (Presentation) Presentation->Motion.Adjust(Frame,DeltaDegrees,DeltaZoomStops,FrameBrim);
+}
+
+void FIdentityInspection::ResetInspection()
+{
+    if (Presentation) Presentation->Motion.Reset(Frame);
+}
+
+void FIdentityInspection::ReleaseInspection()
+{
+    if (Presentation) Presentation->Release();
+    Presentation.Reset();
+}
+
 bool FIdentityInspection::Inspect(ACharacter* Walker,FMinimalViewInfo& View)
 {
     const bool WasBlocked=Blocked;
     Blocked=true;
     ON_SCOPE_EXIT
     {
+        if (Blocked && Presentation) Presentation->Hide();
         if ((!Evaluated || WasBlocked!=Blocked) && OnObstructed) OnObstructed(Blocked);
         Evaluated=true;
     };
@@ -363,17 +458,56 @@ bool FIdentityInspection::Inspect(ACharacter* Walker,FMinimalViewInfo& View)
         FVector(Frame==2 && FrameBrim ? 0. : 6.,0.,4.));
     const FVector Targets[]={Body,Eyes-FVector(0,0,22),Eyes,Body-FVector(0,0,61)};
     const double Heights[]={253.,116.,FrameBrim ? FMath::Clamp(90./Aspect,56.,72.) : 46.,92.};
-    const FVector Centre=Targets[Frame];
-    const FRotator Orbit(Frame==3 ? 12. : 2.,Subject->GetActorRotation().Yaw+Bearing*15.,0.);
-    const double Range=Heights[Frame]*1.58;
+    FVector Centre=Targets[Frame];
+    double SizeCm=Heights[Frame], Angle=Bearing*15., Elevation=Frame==3 ? 12. : 2.;
+    double PortraitWeight=Frame==2 ? 1. : 0.;
+    double FillWeight=0.;
+    if (Presentation)
+    {
+        if (!Coast.IsValid() || !Coast->Ready || !FMath::IsFinite(Aspect) || Aspect<=0.) return false;
+        // Modal inspection can run with game time paused. Sample elapsed
+        // real time here without advancing a second camera or pawn clock.
+        const double Now=FPlatformTime::Seconds();
+        const auto Pose=Presentation->Motion.Update(Frame,Bearing,Aspect,FrameBrim,
+            Now-Presentation->LastTime,Presentation->Immediate);
+        Presentation->LastTime=Now;
+        const auto& Head=Outfit->Portrait->GetComponentTransform();
+        const FVector Eye=Head.TransformPosition(FVector(6.,0.,4.));
+        const FVector Crown=Head.TransformPosition(FVector(0.,0.,4.));
+        // The nose is off-centre on a side orbit. Frame the whole head,
+        // including its occipital curve at the widest fitted proportions.
+        const FVector HeadCentre=Head.TransformPosition(FVector(2.,0.,3.));
+        Centre=Body+(HeadCentre-Body)*Pose.Face+(Eye-Body)*Pose.Shoulders+(Crown-HeadCentre)*Pose.Brim
+            -FVector::UpVector*(22.*Pose.Shoulders+69.*Pose.Boots);
+        SizeCm=Pose.Height;
+        Elevation=2.+7.*Pose.Boots;
+        Angle=Pose.Yaw;
+        PortraitWeight=Pose.Face;
+        FillWeight=Pose.Face+.55*Pose.Shoulders+.23*FMath::Max(0.,1.-Pose.Face-Pose.Shoulders-Pose.Boots);
+        if (Centre.ContainsNaN() || !FMath::IsFinite(SizeCm) || SizeCm<=0.) return false;
+    }
+    const FRotator Orbit(Elevation,Subject->GetActorRotation().Yaw+Angle,0.);
+    const double Range=SizeCm*1.58;
     FVector To=Centre+Orbit.Vector()*Range;
     FHitResult Hit;
     if (Subject->GetWorld()->SweepSingleByChannel(Hit,Centre,To,FQuat::Identity,ECC_Camera,
         FCollisionShape::MakeSphere(6.f),FCollisionQueryParams(SCENE_QUERY_STAT(WardrobeView),false,Subject.Get())))
         To=Hit.Location;
+    if (Presentation && !Hit.bStartPenetrating)
+    {
+        // Some visible trunks and props deliberately let the walking
+        // camera through. Keep them out of the portrait too.
+        FHitResult Obstruction;
+        if (Subject->GetWorld()->SweepSingleByChannel(Obstruction,Centre,To,FQuat::Identity,ECC_Visibility,
+            FCollisionShape::MakeSphere(6.f),FCollisionQueryParams(SCENE_QUERY_STAT(InspectionSight),false,Walker)))
+        {
+            if (Obstruction.bStartPenetrating) return false;
+            To=Obstruction.Location;
+        }
+    }
     const double Distance=FVector::Dist(Centre,To);
     if (Distance<32.) return false;
-    const double Half=Heights[Frame]*Aspect*.5;
+    const double Half=SizeCm*Aspect*.5;
     if (Hit.bStartPenetrating || !FMath::IsFinite(Distance) || !FMath::IsFinite(Half) ||
         Half>Distance*1.36 || To.ContainsNaN()) return false;
     // Also protect the corners of the offset near plane beside solid geometry.
@@ -384,6 +518,9 @@ bool FIdentityInspection::Inspect(ACharacter* Walker,FMinimalViewInfo& View)
     if (Subject->GetWorld()->OverlapBlockingTestByChannel(To+Aim.Vector()*Near,
         FQuat::Identity,ECC_Camera,FCollisionShape::MakeSphere(float(Radius+1.)),
         FCollisionQueryParams(SCENE_QUERY_STAT(WardrobeCorners),false,Subject.Get()))) return false;
+    if (Presentation && Subject->GetWorld()->OverlapBlockingTestByChannel(To+Aim.Vector()*Near,
+        FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(float(Radius+1.)),
+        FCollisionQueryParams(SCENE_QUERY_STAT(InspectionCornerSight),false,Walker))) return false;
     View.Location=To;
     View.Rotation=Aim;
 #if WITH_EDITOR
@@ -402,13 +539,18 @@ bool FIdentityInspection::Inspect(ACharacter* Walker,FMinimalViewInfo& View)
 #if WITH_EDITOR
     SunWeight=BiasOffset=Highlights=Shadows=0.f;
 #endif
-    if (Frame==2 && Coast.IsValid())
+    if (Presentation)
+    {
+        Presentation->Illuminate(*Walker,Outfit->Portrait->GetComponentTransform().TransformPosition(
+            FVector(6.,0.,4.)),To,FillWeight,Coast->DaylightWeight());
+    }
+    if (PortraitWeight>.001 && Coast.IsValid())
     {
         auto& Grade=View.PostProcessSettings;
         if (Grade.bOverride_LocalExposureHighlightContrastScale &&
             Grade.bOverride_LocalExposureShadowContrastScale && Grade.bOverride_AutoExposureBias)
         {
-            const float Sun=Coast->DaylightWeight();
+            const float Sun=Coast->DaylightWeight()*float(PortraitWeight);
             Grade.LocalExposureHighlightContrastScale*=1.f-.2f*Sun;
             Grade.LocalExposureShadowContrastScale*=1.f-.14f*Sun;
             Grade.AutoExposureBias-=.33f*Sun;

@@ -113,6 +113,13 @@ private:
 
 struct FIdentityInspection
 {
+    // Only the live creator opts in. Other inspections retain their
+    // authored keyboard framing, exposure and lighting.
+    void SetPresentation(bool bReducedMotion,bool bNeutralFill=true);
+    void AdjustInspection(double DeltaDegrees,double DeltaZoomStops);
+    void ResetInspection();
+    void ReleaseInspection();
+    TSharedPtr<struct FExplorerInspectionRig> Presentation;
     bool Inspect(ACharacter* Walker,FMinimalViewInfo& View);
     TFunction<void(bool)> OnObstructed;
     bool FrameBrim=false;

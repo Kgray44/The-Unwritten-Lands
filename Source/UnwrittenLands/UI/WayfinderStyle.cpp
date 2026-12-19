@@ -4,6 +4,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "WayfinderII/Headland.h"
+#include "../Verdant/CoveSelection.h"
+#include "Kismet/GameplayStatics.h"
+#include "Framework/Application/SlateApplication.h"
 #include "WayfinderLens.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
@@ -156,6 +159,8 @@ private:
 };
 }
 
+#include "WayfinderII/PauseArt.inl"
+
 const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
 {
     const auto SourcePage=Page==EFieldPage::Confirm && Discarding ? ReturnTo : Page;
@@ -172,7 +177,10 @@ void SWayfinderMenu::Compose()
     if (Page==EFieldPage::Home && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
     {
         if (Session->FrontDoor) ComposeLanding();
-        else ComposeSpread(false);
+        else
+        {
+#include "WayfinderII/PauseLayout.inl"
+        }
         return;
     }
     if (Page==EFieldPage::Valleys && Rows.Num()==10) { ComposeSpread(true); return; }

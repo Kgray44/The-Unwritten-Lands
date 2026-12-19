@@ -8,7 +8,7 @@ namespace Identity
 // Persist the item number within a slot, never an array index from a menu.
 // V1 reserves bits 27..31 for the version. Never reuse retired item numbers.
 enum ESlot : std::uint8_t { Skin=0, Eyes=1, Hair=2, Cut=3, Face=4, Coat=5, Footwear=6, Mantle=7, Hat=8, Brows=9, TrailPack=10, Count=11 };
-inline constexpr std::uint8_t Available[Count]={7,6,6,3,3,2,3,5,3,3,2};
+inline constexpr std::uint8_t Available[Count]={8,8,8,3,3,2,3,7,5,4,2};
 
 namespace V1
 {

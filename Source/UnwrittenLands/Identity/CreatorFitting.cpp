@@ -50,7 +50,8 @@ TOptional<FCreatorOption> FCreatorState::Option(int Slot,int Item) const
 
 TOptional<FCreatorPreset> FCreatorState::Preset(int Index)
 {
-    static const TCHAR* const Names[]={TEXT("Wren"),TEXT("Ash"),TEXT("Sorrel"),TEXT("Mist"),TEXT("Alder"),TEXT("Flax")};
+    static const TCHAR* const Names[]={TEXT("Wren"),TEXT("Ash"),TEXT("Sorrel"),TEXT("Mist"),TEXT("Alder"),TEXT("Flax"),
+        TEXT("Rowan"),TEXT("Heron"),TEXT("Sedge")};
     static_assert(UE_ARRAY_COUNT(Names)==Creator::PresetCount);
     if (Index<0 || Index>=Creator::PresetCount) return {};
     return FCreatorPreset{Index,Names[Index],FLook::Preset(Index)};
