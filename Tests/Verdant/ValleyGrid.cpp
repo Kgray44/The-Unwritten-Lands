@@ -29,7 +29,7 @@ struct Reference
     bool Bad=false;
     bool Valid() const {return Cm.size()==Grid::Count;}
     double HeightCm(int K) const {return Cm.at(K);}
-    std::optional<Sample> At(double X,double Y) const
+    std::optional<Sample> MaterialAt(double X,double Y) const
     {
         if (std::abs(X)>512. || std::abs(Y)>512.) return {};
         return Sample{(512.+X)/1024.,(512.+Y)/1024.,.6,0.,Bad && X==.25 ? NAN : .12};
@@ -66,10 +66,18 @@ void Trial(Coast::U32 Seed,Coast::U32 Expected)
         if (std::abs(Coast::TerrainHeight(Field,7,X,Y)-Z(K)*.01)>1.) ++Distinct;
         if (K%257==256 || K/257==256) continue;
         const double SX=X+1.75,SY=Y+(K%2 ? 3.25 : 1.25);
+        P.Emplace(100.*SX,100.*SY);
         assert(std::abs(A->UncutMetres(SX,SY).value()-Valley.At(SX,SY)->ElevationM)<1.e-8);
     }
     for (int I=0;I<River.Count;++I) P.Emplace(100.*River.Path[I].X,100.*River.Path[I].Y);
     assert(Verdant::FillValleyFields(Valley,P,U,V) && P.size()==V.size() && P.size()==U.size());
+    for (size_t I=0;I<P.size();++I)
+    {
+        const auto Full=Valley.At(P[I].X*.01,P[I].Y*.01);
+        assert(Full);
+        const auto M=Verdant::Aesthetica::Watershed(*Full);
+        assert(U[I].X==M.Hardness && U[I].Y==M.Bedrock && V[I].X==M.Moisture && V[I].Y==M.Deposit);
+    }
     const auto Origin=Valley.At(0.,0.);
     assert(Origin && Origin->NormalZ>.74 && Origin->ElevationM>1.);
     std::printf("PASS %u v8 %08x generation=%.2f ms changed>1m=%d origin=%.2f length=%.2f area=%.2f spring=%.5f mouth=%.5f sections=%d\n",

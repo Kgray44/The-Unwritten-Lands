@@ -64,7 +64,7 @@ bool FillValleyFields(const Valley& World,const Positions& Output,UVArray& UV2,U
     UV3.Reserve(Output.Num());
     for (const auto& P:Output)
     {
-        const auto Site=World.At(P.X*.01,P.Y*.01);
+        const auto Site=World.MaterialAt(P.X*.01,P.Y*.01);
         const auto M=Site ? Aesthetica::Watershed(*Site) : Aesthetica::FWatershed{};
         if (M.Hardness==0.f && M.Bedrock==0.f && M.Moisture==0.f && M.Deposit==0.f)
         {
