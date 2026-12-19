@@ -1,6 +1,6 @@
 #pragma once
 #include "ForestSurvey.h"
-#include "Verdant/Biosphere/ProvinceThickets.h"
+#include "Verdant/Biosphere/ThicketAccess.h"
 #include "Verdant/Biosphere/ForestPacking.h"
 #include <map>
 
@@ -82,12 +82,20 @@ void Lower(const T::Ticket& k,const Source& src,const Atlas& atlas)
         const LowerPotential<Source> rights{src,key,vertical};
         std::map<std::uint64_t,std::vector<U::Shoot>> groups;
         std::vector<U::Shoot> all;
+        std::array<std::vector<U::Shoot>,16> blocks;
+        const auto ready=[&](const U::Key& token,int x,int y)->std::optional<std::span<const U::Shoot>>
+        {
+            const int u=x-x0+2,v=y-y0+2;
+            if (token!=key || u<0 || u>=4 || v<0 || v>=4) return {};
+            return std::span<const U::Shoot>(blocks[4*v+u]);
+        };
         unsigned verified=0,stools=0;
         for (int v=-2;v<2;++v)
         for (int u=-2;u<2;++u)
         {
             const int x=x0+u,y=y0+v;
             const auto shoots=Bundle(key,src,atlas,rights,x,y,17);
+            blocks[(v+2)*4+u+2]=shoots;
             if (!u && !v)
             {
                 const auto slow=Bundle(key,src,atlas,rights,x,y,1);
@@ -119,6 +127,24 @@ void Lower(const T::Ticket& k,const Source& src,const Atlas& atlas)
                 if (p.Form==206) ++stools;
             }
         }
+        for (int y=y0-1;y<=y0;++y)
+        for (int x=x0-1;x<=x0;++x)
+        {
+            assert(U::Complete(key,x,y,ready));
+            auto stale=key;
+            ++stale.Lower;
+            assert(!U::Complete(stale,x,y,ready));
+            const auto rows=ready(key,x,y);
+            for (const auto& a:*rows)
+            {
+                assert(U::Occupied(key,a.Tree.X,a.Tree.Y,.1,ready).value());
+                U::Measurement actual{a.Tree.Id,a.Tree.Form,R::Basis(a.Tree),false};
+                assert(U::Validate(key,src,atlas,rights,a,actual));
+                actual.Visual.Pivot.Y+=.003;
+                assert(!U::Validate(key,src,atlas,rights,a,actual));
+            }
+        }
+        assert(!U::Occupied(key,(x0+2)*64.,y0*64.,.1,ready));
         for (const auto& item:groups)
         {
             const auto& q=item.second.front();

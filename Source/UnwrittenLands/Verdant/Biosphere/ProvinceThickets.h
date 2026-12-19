@@ -131,7 +131,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             continue;
         }
         ++tally.Attempted;
-        const auto p=src.Land.Sample(x,y);
+        auto p=src.Land.Sample(x,y);
         if (!p) return false;
         if (p->CoastM<1. || p->BankM<=WaterGapM || p->ElevationM<=0. || p->Soil<.28 ||
             p->Bedrock>.61 || p->Grade>.52)
@@ -141,8 +141,13 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
         }
         const auto s=D::At(*p,D::Context{src.Chart.Affinity(x,y)});
         const auto c=D::Sample(s);
+        if (!c) return false;
+        // Ground fields are barycentric. District checked the domain
+        // before normalization for the strict Living response reader.
+        p->Soil=Detail::Unit(p->Soil);p->Bedrock=Detail::Unit(p->Bedrock);
+        p->Exposure=Detail::Unit(p->Exposure);p->Moisture=Detail::Unit(p->Moisture);
         const auto f=Detail::Read(k,*p,x,y,read);
-        if (!c || !f) return false;
+        if (!f) return false;
         const auto plants=D::Understory(*c,*f);
         const auto shape=key.Fringe ? Living::Understory::Response<true>(*p,*f,plants) :
             Living::Understory::Response(*p,*f,plants);
