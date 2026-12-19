@@ -1,5 +1,16 @@
 # Genesis delivery log
 
+## 113 / three solo valleys / UE 5.9 standalone editor PASS
+
+F10 → Explore Verdant Valleys → Verdant Cove, Birch Strand or Amber Bluff → Return to the world. Cancel starts focused. Use K on dry ground before leaving to preserve your current position. Each choice starts a fresh journey in a repeatable landscape. N and older journeys keep their prior generation. Walk toward the coast and tap V after two seconds. Compare Birch Strand’s shaded approach with the open meadow and right-hand cliff of Amber Bluff at view 12 in Local/VerdantField.html. The viewer checks 182 original frames across 14 walks.
+
+113-CoveWalkA, BirchWalkA and BluffWalkA at 264fc06a selected the actual solo book entries without a forced terrain flag. K saved the inland turn. N created a different journey and B returned to the saved position. The new choices match the two terrain and planting rows below. The warning about losing unsaved progress could disappear on focus. Revision 73e4d959 keeps that warning visible and adds a Windows smoke walk for each valley before publication.
+
+113-BluffWalkB at 73e4d959 activated Cancel, reopened the picker and completed the same walk. 113-BluffLoadB reopened the saved waymarks in a fresh process, reproduced the position and planting, and continued moving. All three save hashes were unchanged. Combined SHA-256 was 99a52389f5b27f3c0e864b32268f8422a887d5b6c257559f6cc738a42da98680. Verify with Tests/Verdant/Cove.py --cancel --book Bluff and the menu log, profile, restart log and digest. The release worker accepted 73e4d959 with all three Windows checks enabled after a UTF-8 retry. Windows 113 remains unverified at dispatch. Solo coverage only.
+
+Fidelity kept the visible warning and flagged repeated tree crowns against the sea. Optimization measured walking frame/GPU p95 of 11.27/10.68 ms on 168 editor frames outside screenshots at 1280 × 720. Entering, N and B peaked at 305, 356 and 326 ms. Large world changes still hitch. The next experimental maple and birch silhouettes are separate from 113.
+
+
 ## 113 development / 9a807b3b / editor only
 
 Windows 112 remains the playable release. For the earlier change in Windward, Local/BeforeVerdant.html compares 204 original 105 and 109 Windows captures with identical inputs and 487 matching floor positions. Local/VerdantField.html includes the published 112 walk and the two new private trials. Each trial uses the same camera commands in a different geography.

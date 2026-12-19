@@ -243,8 +243,9 @@ def enqueue(summary, level, limitations):
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
-            valleys="EFieldPage::Valleys" in sp.check_output(
-                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"], text=True),
+            # Test the ASCII token directly. Windows ANSI cannot decode every UTF-8 menu label.
+            valleys=b"EFieldPage::Valleys" in sp.check_output(
+                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             cove_art=re.findall(r"^bCove(Crowns|Fracture)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
