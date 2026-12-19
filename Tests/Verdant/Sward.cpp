@@ -1,4 +1,5 @@
 #include "Verdant/GroundGrass.h"
+#include "Verdant/Arbor/SpireCrown.h"
 #include "Verdant/Terra/Drumlins.h"
 #include "Verdant/Terra/Corries.h"
 #include <cassert>
@@ -12,6 +13,10 @@ namespace W=Verdant::Biosphere::Woodland;
 static void Check(const W::World& world)
 {
     W::Canopy canopy;
+    namespace A=Verdant::Arbor::Stand;
+    assert(!A::SpireFor(101,0,1.,1.) && !A::SpireFor(101,1,-.1,.5) && !A::SpireFor(101,1,.4,1.01));
+    unsigned shapes[3]={};
+    std::uint64_t fingerprint=14695981039346656037ull;
     for (int j=-F::Limit;j<F::Limit;++j)
     for (int i=-F::Limit;i<F::Limit;++i)
     {
@@ -31,10 +36,22 @@ static void Check(const W::World& world)
             // the exact discrete selector input as well as the numeric error.
             assert(std::abs(expected-growth.Maturity)<1.e-12);
             assert(int(expected*256.+.5)==int(growth.Maturity*256.+.5));
+            const auto* choice=A::SpireFor(p->Form,p->Id,growth.Exposure,growth.Maturity);
+            assert(choice==A::SpireFor(original->Form,original->Id,world.At(p->X,p->Y)->Exposure,expected));
+            if (p->Form==101)
+            {
+                const unsigned slot=choice ? choice->Slot : 0u;
+                assert(slot<3 && (!choice || choice==&A::SpireCrowns[slot-1]));
+                ++shapes[slot];
+                fingerprint=(fingerprint^p->Id^slot)*1099511628211ull;
+            }
+            else assert(!choice);
             assert(canopy.Add(*p));
         }
     }
     assert(canopy.Freeze(world));
+    assert(shapes[0] && shapes[1] && shapes[2]);
+    std::printf("Unmasked %08x %u / %u / %u %016llx\n",world.Digest,shapes[0],shapes[1],shapes[2],fingerprint);
     std::vector<F::GrassSite> positions;
     int shade=0,exposed=0;
     double low=0.,high=0.;
