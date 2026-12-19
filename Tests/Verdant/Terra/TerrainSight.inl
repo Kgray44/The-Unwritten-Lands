@@ -4,11 +4,11 @@ struct Station
 {
     Vec Eye; // cm
     double Pitch,Yaw;
-    Vec Direction(double px,double py) const
+    Vec Direction(double px,double py,double fov=83.) const
     {
         // BookRoute.cpp specifies 83 degrees at both detached eyes.
         // Use the same reference lens for the recorded pawn position.
-        const double focal=640./std::tan(41.5*std::numbers::pi/180.);
+        const double focal=640./std::tan(fov*std::numbers::pi/360.);
         const double u=(px-640.)/focal,v=(360.-py)/focal;
         const double pitch=Pitch*std::numbers::pi/180.,yaw=Yaw*std::numbers::pi/180.;
         const double x=std::cos(pitch)-v*std::sin(pitch);
@@ -18,11 +18,10 @@ struct Station
 
     // Visit cells in order. Intersect the final indexed triangles,
     // then cross-check primitive ID, contact plane and parent weights.
-    V::Cove::GroundHit Hit(const Surface& s,const T::Stamp& key,Vec d) const
+    struct Intersection {int Slot;double Distance;};
+    std::optional<Intersection> First(std::span<const Vec> p,std::span<const int> f,
+                                     std::span<const int> cells,Vec d) const
     {
-        const auto p=s.Positions();
-        const auto f=s.Indices();
-        const auto cells=s.CellOffsets();
         const auto& e=Eye;
         double start=0.;
         for(int step=0;step<512;++step)
@@ -50,16 +49,19 @@ struct Station
                 if (r<0. || l<0. || r+l>normal.Z) continue;
                 best=t;slot=k;
             }
-            if (slot>=0)
-            {
-                const auto h=s.SampleCm(key,e.X+d.X*best,e.Y+d.Y*best);
-                assert(h && h->Slot==slot && std::abs(h->HeightCm-e.Z-best*d.Z)<1.e-6);
-                return *h;
-            }
+            if (slot>=0) return Intersection{slot,best};
             start=end;
         }
-        assert(false);
         return {};
+    }
+
+    V::Cove::GroundHit Hit(const Surface& s,const T::Stamp& key,Vec d) const
+    {
+        const auto hit=First(s.Positions(),s.Indices(),s.CellOffsets(),d);
+        assert(hit);
+        const auto h=s.SampleCm(key,Eye.X+d.X*hit->Distance,Eye.Y+d.Y*hit->Distance);
+        assert(h && h->Slot==hit->Slot && std::abs(h->HeightCm-Eye.Z-hit->Distance*d.Z)<1.e-6);
+        return *h;
     }
 
     void Window(const char* name,const Surface& s,const T::Stamp& id,int left,int top,int right,int bottom,

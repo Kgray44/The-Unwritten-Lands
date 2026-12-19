@@ -184,6 +184,10 @@ static void Passage(const V::World& land,const Floor& floor,const std::vector<St
                 assert(site->NormalX==hit->NX && site->NormalY==hit->NY && site->NormalZ==hit->NZ);
                 ++fine;
             }
+            // For the ordinary coarse comparison, prove that every
+            // face touched by the swept support was retained verbatim.
+            if (land.Producer==V::Aretes::Producer && !land.TrialFloor)
+                assert(floor.Preserved(a,b,.54));
             assert(floor.Roots(a,b,.54,.99183330));
             grade=std::max(grade,std::hypot(hit->NX,hit->NY)/hit->NZ);
             ++probes;
@@ -281,12 +285,17 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
             int(trial),canopy.Count(),bodies,onNew,static_cast<unsigned long long>(signature));
         if (land.Producer==V::Aretes::Producer)
         {
+            assert(canopy.Snapshot()==(trial?0x4582a3e09e605875ull:0xb9fac58170fe6347ull));
             if (trial)
             {
                 assert(canopy.Count()==1437 && bodies==1358 && signature==0x9d1649c3ad0c67aaull && onNew==14);
                 Passage(land,*ready,occupied);
             }
-            else assert(canopy.Count()==1446 && bodies==1366 && signature==0x128116e085d8e493ull);
+            else
+            {
+                assert(!land.TrialFloor && canopy.Count()==1446 && bodies==1366 && signature==0x128116e085d8e493ull);
+                Passage(land,*ready,occupied);
+            }
         }
         else if (land.Producer==V::Tors::Producer)
         {
@@ -311,6 +320,10 @@ static void Population(const V::World& w,const TerrainCheck::River& fit,const st
     const auto old=grow(w,false);
     const auto young=grow(active,true);
     assert(!old.Current(active) && !young.Current(w));
+    // TerrainDigest is identical on the editor-only refined study.
+    // A persisted 4 m destination must reject that floor explicitly.
+    if (w.Producer==V::Aretes::Producer)
+        assert(!w.TrialFloor && active.TrialFloor && w.Digest==active.Digest);
 }
 
 static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights rights,

@@ -177,6 +177,78 @@ static void Deposits(const V::World& w,const S::Candidate<Vec>& trial)
     assert(shifted>0 && tested>0);
 }
 
+// Core 489fcdd8 AreteA. The 4 m destination retains each post-carve
+// face, including 25 cm channel and stitch fans. Compare independent
+// first intersections to include disocclusion on the opposite ridge.
+static void RouteDepth(const Mesh& original,const Surface& fine)
+{
+    const auto cells=fine.CellOffsets();
+    std::vector<int> source;
+    source.reserve(cells.size());
+    for (int n:cells)
+    {
+        if (n==int(fine.Indices().size())) source.push_back(int(original.Faces.size()));
+        else
+        {
+            const auto first=fine.Parent(n);
+            assert(first && first->First==n);
+            source.push_back(first->Slot);
+        }
+    }
+    assert(source.front()==0 && source.back()==int(original.Faces.size()));
+
+    auto check=[&](int frame,Station eye,double fov,int left,int top,int right,int bottom)
+    {
+        int hits=0,moved=0,occlusion=0,channel=0,overPixel=0;
+        double maximum=0.,total=0.,coarseM=0.,fineM=0.;
+        int px=0,py=0;
+        const double focal=640./std::tan(fov*std::numbers::pi/360.);
+        for (int y=top+4;y<bottom;y+=8)
+        for (int x=left+4;x<right;x+=8)
+        {
+            const auto ray=eye.Direction(x,y,fov);
+            const auto a=eye.First(original.P,original.Faces,source,ray);
+            const auto b=eye.First(fine.Positions(),fine.Indices(),cells,ray);
+            assert(bool(a)==bool(b));
+            if (!a) continue;
+            const auto parent=fine.Parent(b->Slot);
+            assert(parent);
+            ++hits;
+            occlusion+=parent->Slot!=a->Slot;
+            const double step=std::abs(a->Distance-b->Distance);
+            const double cm=step*std::hypot(ray.X,ray.Y,ray.Z);
+            moved+=cm>10.;
+            total+=cm;
+            if (cm>maximum)
+            {
+                maximum=cm;px=x;py=y;
+                coarseM=a->Distance*.01*std::hypot(ray.X,ray.Y,ray.Z);
+                fineM=b->Distance*.01*std::hypot(ray.X,ray.Y,ray.Z);
+            }
+            // Depth expressed in units of one pixel's footprint at the
+            // original point. This is not a screen-space displacement.
+            overPixel+=cm>a->Distance/focal;
+            const int k=original.Faces[a->Slot];
+            if (k>=V::Count && parent->Slot==a->Slot)
+            {
+                assert(cm<1.e-5);
+                ++channel;
+            }
+        }
+        assert(hits>0);
+        std::printf("shot=%d hits=%d depth>10cm=%d otherParent=%d beyondFootprint=%d mean/max=%.4f/%.4fcm "
+            "carved=%d peak=(%d,%d) coarse/fine=%.4f/%.4fm\n",
+            frame,hits,moved,occlusion,overPixel,total/hits,maximum,channel,px,py,coarseM,fineM);
+        if (frame==32) assert(hits>10000 && moved>0 && channel>0);
+    };
+    check(32,{{16400.,-9700.,11800.},-33.967,141.512},83.,0,0,1280,720);
+    // Interior wall window below the sky on all three frames.
+    check(9,{{3609.104,0.,1019.355},0.,0.},90.,720,276,1200,396);
+    check(10,{{3985.354,0.,957.587},0.,0.},90.,720,276,1200,396);
+    check(11,{{4361.604,0.,941.811},0.,0.},90.,720,276,1200,396);
+
+}
+
 static void Ridge(const V::World& prior,bool next)
 {
     using namespace ProfileTest;
@@ -245,6 +317,13 @@ static void Ridge(const V::World& prior,bool next)
         assert(survey.Rocks(w,fit.Course,locks) && survey.Ribs(w,locks,tiles));
         std::printf("straight x=%.3f y=%.3f cell=%d,%d fine=%d flags=%d\n",x,y,i,j,
             int(hit->Refined),int(survey.Flags(V::Index(128+i,128+j))));
+        assert(m.P.size()==127987 && m.Faces.size()==762990);
+        RouteDepth(m,s);
+        // Core AreteA and IceA recorded identical pawn positions at
+        // shots 9, 10 and 11. Shot 11 was compared directly above.
+        int shot=9;
+        for (Vec eye:{Vec{3609.104,0.,1019.355},Vec{3985.354,0.,957.587}})
+            Compare(Skyline(m.P,m.Faces,eye),Skyline(s.Positions(),s.Indices(),eye),"AretesRelief",false,shot++);
         // Earlier TillA screenshots. Use the same reconstructed world
         // eye for both terrains, including the original dry floor Z.
         int frame=4;

@@ -22,6 +22,22 @@ static double Descent(const V::World& w,int k)
     return steepest;
 }
 
+// Offline destination preflight. Wildwood and Aretes have identical
+// v8 recipe parameters. Check both the saved digest and the actual
+// producer, then rebuild the height digest like the island join.
+static bool Coarse204(const Coast::Field& field,int version,Coast::U32 saved,const V::World& w)
+{
+    if (field.Seed!=204 || field.Seed!=w.Field.Seed || field.Radius!=w.Field.Radius ||
+        field.Relief!=w.Field.Relief || saved!=w.Digest) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (w.TrialFloor) return false;
+#endif
+    if (!U::Matches(field,version,w.Producer,saved) &&
+        !V::Aretes::Matches(field,version,w.Producer,saved)) return false;
+    const auto grid=Verdant::FValleyGrid::Prepare(field,w);
+    return grid && grid->Digest()==saved;
+}
+
 static void Ice(const V::World& old)
 {
     namespace I=V::Aretes;
@@ -32,6 +48,16 @@ static void Ice(const V::World& old)
     const auto ms=Elapsed(start);
     assert(w.Valid() && I::Matches(f,8,w.Producer,w.Digest) && !C::Matches(f,8,w.Producer,w.Digest));
     assert(!I::Matches(f,7,w.Producer,w.Digest) && !I::Generate({232,512.,84.}).Valid());
+    assert(Coarse204(f,8,0x845b1ddbu,old) && Coarse204(f,8,I::Signature,w));
+    assert(!Coarse204(f,8,I::Signature,old) && !Coarse204(f,8,old.Digest,w));
+    assert(!Coarse204(f,8,0,w) && !Coarse204(f,7,I::Signature,w));
+    assert(!Coarse204({232,512.,84.},8,I::Signature,w) && !Coarse204({204,512.,83.},8,I::Signature,w));
+    auto stale=w;
+    stale.Producer=old.Producer;
+    assert(!Coarse204(f,8,I::Signature,stale));
+    stale.Producer=w.Producer;
+    ++stale.Nodes[V::Index(130,130)].Cm;
+    assert(!Coarse204(f,8,I::Signature,stale));
     assert(mass.CutCm==mass.FinesCm+mass.TalusCm && mass.TalusCm==67144 && mass.FinesCm==11332);
     assert(mass.Melt.CutCm==mass.Melt.ExportCm+mass.Melt.FanCm);
     // The changed catchment can redistribute dry outwash. The signed
