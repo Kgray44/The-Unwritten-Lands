@@ -256,7 +256,8 @@ struct FWindwardStand
             if (B->GetStaticMesh()==A->Boulder && B->HasAnyFlags(RF_Transient) &&
                 B->GetInstanceCount()>0) Boulders.Add(B);
             if (B->GetStaticMesh()==A->Spruce && B->HasAnyFlags(RF_Transient) &&
-                B->IsVisible() && B->IsQueryCollisionEnabled() && B->GetInstanceCount()>0 && B->GetInstanceCount()<=32768)
+                (Wild ? B==A->WildwoodCarrier() && !B->IsVisible() : B->IsVisible()) &&
+                B->IsQueryCollisionEnabled() && B->GetInstanceCount()>0 && B->GetInstanceCount()<=32768)
                 Stock=B;
         }
         if (!Stock.IsValid() || !Stock->IsRegistered() ||
@@ -1007,7 +1008,8 @@ struct FWindwardStand
         const double Pitch=Field.Radius/Cells;
         const int N=Stock->GetInstanceCount();
         if (N!=OriginalTrees || !Stock->IsQueryCollisionEnabled() ||
-            (!ReplaceCanopy && !Stock->IsVisible())) return false;
+            (Wild ? Stock.Get()!=Owner->WildwoodCarrier() || Stock->IsVisible() :
+                    (!ReplaceCanopy && !Stock->IsVisible()))) return false;
         const Mosaic::ArrivalGrid Grid{Cells};
         const int End[]={N,N,Trees,Grid.Nearby()+(Wild ? 0 : Grid.Turf()),int(UE_ARRAY_COUNT(FirstHerbs)),
             Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,VariedBeach ? Total : Beach};
@@ -1073,7 +1075,7 @@ struct FWindwardStand
         }
         if (Cursor==End[Phase])
         {
-            if (Phase==DetailPass && Blooms.Num())
+            if ((Phase==DetailPass || (Phase==FirstPass && Leaves.IsValid())) && Blooms.Num())
             {
                 do { if (!SubmitFlowers()) return false; }
                 while (Blooms.Num() && FPlatformTime::Seconds()-Start<.00085);
@@ -1605,7 +1607,8 @@ TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
     if (Island.IsWildwood())
     {
         const auto* C=Stand->Stock.Get();
-        return C && C->IsRegistered() && C->IsQueryCollisionEnabled() && Island.WildwoodBodies()>0 &&
+        return C && C==Island.WildwoodCarrier() && !C->IsVisible() && C->IsRegistered() &&
+            C->IsQueryCollisionEnabled() && Island.WildwoodBodies()>0 &&
             C->GetInstanceCount()==Island.WildwoodBodies();
     }
     if (Stand->ValleyStand.Job) return {};

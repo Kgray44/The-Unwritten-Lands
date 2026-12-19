@@ -455,6 +455,7 @@ public:
     bool IsVerdantJourney() const;
     bool IsWildwood() const;
     int32 WildwoodBodies() const { return StandingTrunks; }
+    UHierarchicalInstancedStaticMeshComponent* WildwoodCarrier() const;
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
@@ -649,6 +650,7 @@ private:
     void UpdateSun(double Time);
     bool PlantWildwood();
     int32 StandingTrunks=0;
+    TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> WildwoodTrunks;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WoodlandWind;
     void Populate(const TArray<FVector>& Points);
     void ClearGenerated();

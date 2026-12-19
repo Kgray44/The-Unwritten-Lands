@@ -6,6 +6,11 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
 
+UHierarchicalInstancedStaticMeshComponent* AIsland::WildwoodCarrier() const
+{
+    return IsWildwood() ? WildwoodTrunks.Get() : nullptr;
+}
+
 bool AIsland::PlantWildwood()
 {
     namespace Art=Verdant::Arbor::Stand;
@@ -103,8 +108,11 @@ bool AIsland::PlantWildwood()
     {
         return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Name,*Name);
     };
+    const double Registered=FPlatformTime::Seconds();
+    double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Path(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
+    AssetSeconds+=FPlatformTime::Seconds()-Registered;
     for (const auto& Entry:Forms)
     {
         const auto& F=Entry.Value;
@@ -112,7 +120,9 @@ bool AIsland::PlantWildwood()
         const FString MeshName=F.Crown ? FString::Printf(TEXT("SM_Broadleaf_%s"),UTF8_TO_TCHAR(F.Crown->Name)) :
             F.Code==202 ? FString(TEXT("SM_SugarMapleCove_Vault")) :
             FString::Printf(TEXT("SM_%s_%s"),UTF8_TO_TCHAR(Row->MeshStem),UTF8_TO_TCHAR(Row->Variant));
+        const double Loading=FPlatformTime::Seconds();
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path(MeshName));
+        AssetSeconds+=FPlatformTime::Seconds()-Loading;
         if (!Mesh || !Mesh->GetMaterial(0)) return false;
         auto* Base=Mesh->GetMaterial(0);
         auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
@@ -135,8 +145,10 @@ bool AIsland::PlantWildwood()
         if (!Group->IsRegistered() || Group->GetInstanceCount()!=F.Poses.Num()) return false;
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
+    WildwoodTrunks=Trunks;
     StandingTrunks=Physical.Num();
-    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f build_ms=%.3f"),
-        Digest,Total,StandingTrunks,Outer,Forms.Num(),Identity,1000.*(Placed-Start),1000.*(FPlatformTime::Seconds()-Placed));
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f bodies_ms=%.3f assets_ms=%.3f groups_ms=%.3f"),
+        Digest,Total,StandingTrunks,Outer,Forms.Num(),Identity,1000.*(Placed-Start),1000.*(Registered-Placed),
+        1000.*AssetSeconds,1000.*(FPlatformTime::Seconds()-Registered-AssetSeconds));
     return true;
 }

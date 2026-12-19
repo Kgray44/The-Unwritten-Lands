@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## 117 development / Wildwood
+
+Source 3a920f0f and follow-up replace the original tree scatter, supplemental opening, ground colonies and grass anchors for this fresh solo journey. The forest owns a hidden collision component and 13 visible Verdant tree forms. Existing journeys and N keep their recipes. Wildwood reuses the fitted stream, boulder and shingle systems, inert shore debris, Fracture and herb materials. Lupines use procedural geometry with wind but have no individual foot response yet.
+
+PASS on the initial 204 Uplands study in portable tests. All seven journeys regenerated. Wildwood yielded 1,749 candidates before obstacles and 1,658 after approximate boulder exclusions in the atlas. The order reversal, spacing and blocked-site controls passed. The atlas script loaded all eight maps and compared Windward with Wildwood. Neither total represents final Unreal placement. Fidelity and performance source reviews identified early bloom submission, hidden trunk discovery and the cost of synchronous asset and collision work. The follow-up separates those timings.
+
+NOT RUN for the native Wildwood build, solo F10 walk, K/N/B restore, Windows or multiplayer. Windows 115 player session has priority. Recheck collision and shade, final trees and flowers, movement, weather and load time on the next free editor slot.
+
 ## 116 development / three Uplands journeys
 
 Glacier Shelf, Tidal Sound and River Gorge use the original Uplands generator (54530104). The valley picker starts a new solo journey. A saved recipe selects its generator again without consulting the menu. The alternate cut on Glacier Shelf, the southwest extension and the additional regional trees are excluded. The broadleaf models vary in the opening. The island-wide spruce stand keeps the existing Uplands appearance.

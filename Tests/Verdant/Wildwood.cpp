@@ -1,6 +1,8 @@
 #include "Verdant/Wildwood.h"
 #include "Verdant/Journey.h"
 #include "Verdant/Arbor/Broadleaf.h"
+#include "Verdant/Terra/BoulderSupport.h"
+#include "CoastObstacle.h"
 #include <map>
 #include <cstdio>
 #include <cassert>
@@ -8,7 +10,7 @@
 #error Needs assertions
 #endif
 
-int main()
+int main(int argc,char**)
 {
     namespace F=Verdant::Wildwood;
     auto world=Terra::Valley::Uplands::Generate({204,512.,84.});
@@ -56,4 +58,29 @@ int main()
     std::printf("before obstacles trees=%zu near=%d models=%zu\n",rows.size(),near,forms.size());
     for (const auto& [k,n]:forms) std::printf("form %u/%u %d\n",k/4,k%4,n);
     assert(forms.size()==13 && near>=10);
+    // Atlas is an independent proposal view, never an input to the game.
+    // UE checks actual mesh extents and fitted channel and shingle masks.
+    if (argc>1)
+    {
+        for (int i=0;i<Terra::Valley::Count;++i) std::printf("%d%c",int(world.HeightCm(i)),i==66048 ? '\n':' ');
+        struct Rock { double X,Y,Radius; };
+        std::vector<Rock> stones;
+        auto z=[&](int k){return world.HeightCm(k);};
+        for (int j=-93;j<93;++j)
+        for (int i=-93;i<93;++i)
+        {
+            Coast::StoneSite b;
+            if (Coast::BoulderAt(world.Field,i,j,true,z,b) && Terra::Valley::BoulderSupported(8,b,z))
+                stones.push_back({b.X,b.Y,1.8*std::max({b.Scale,b.ScaleY,b.ScaleZ})});
+        }
+        for (const auto& [id,p]:rows)
+        {
+            const double radius=Verdant::Arbor::Stand::Find(p.Form)->RootM*p.Scale;
+            if (std::any_of(stones.begin(),stones.end(),[&](const auto& b){
+                const double dx=p.X-b.X,dy=p.Y-b.Y;
+                return dx*dx+dy*dy<(b.Radius+radius)*(b.Radius+radius);
+            })) continue;
+            std::printf("%llu %.3f %.3f %u\n",static_cast<unsigned long long>(id),p.X,p.Y,p.Form);
+        }
+    }
 }

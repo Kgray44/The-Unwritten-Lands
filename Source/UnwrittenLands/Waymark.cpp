@@ -203,6 +203,9 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
+        (Destination.Recipe.Version==Terra::Valley::Recipe &&
+         Destination.Recipe.Seed==int32(Verdant::CoveSelection::Wildwood.Seed) &&
+         (!(TreeCover>0.f) || !Spruce || !Boulder)) ||
         (Destination.Recipe.Version>Coast::LatestRecipe &&
             (AuthoredRevision!=1 || Destination.Region!=FName(TEXT("L_Windward")) ||
              !CoveRecipe(Destination.Recipe,Destination.TerrainDigest) ||

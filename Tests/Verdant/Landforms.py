@@ -7,8 +7,10 @@ from pathlib import Path
 import argparse, csv, json, base64, struct
 parser=argparse.ArgumentParser()
 parser.add_argument('--trees', type=Path)
+# Wildwood.cpp --atlas > Local/Regional115/Wildwood.txt
+parser.add_argument('--wildwood',type=Path)
 args=parser.parse_args()
-names=['Windward','Verdant Cove','Birch Strand','Amber Bluff','Glacial bench','Open estuary','River trough']
+names=['Windward','Verdant Cove','Birch Strand','Amber Bluff','Glacier Shelf','Tidal Sound','River Gorge']
 digests=['84a44bd3','13780f7c','d18624af','0aeba0a3','1d843395','bf9257ba','88e632a1']
 series=[]
 for n,line in enumerate(Path('Local/Landforms.txt').read_text().splitlines()):
@@ -30,6 +32,17 @@ if args.trees:
                 points[row['Id']]=[round(x,2),round(y,2),int(opening)]
         assert len(points)==existing+extra and sum(p[2] for p in points.values())==existing
         trees[i]=list(points.values())
+if args.wildwood:
+    rows=args.wildwood.read_text().splitlines()
+    assert rows[0].startswith('before obstacles trees=') and rows[0].endswith('models=13')
+    z=list(map(int,rows[14].split()))
+    series.append(['Wildwood','c28d665d',base64.b64encode(struct.pack('<66049h',*z)).decode()])
+    points={}
+    for line in rows[15:]:
+        k,x,y,form=line.split()
+        assert k not in points and int(k)>>32==204
+        points[k]=[float(x),float(y),int(form)//100]
+    trees[7]=list(points.values())
 page="""<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <title>Verdant · Terrain atlas</title><style>
 *{box-sizing:border-box}body{margin:0 auto;background:#101d21;color:#eff3e9;font:16px/1.48 system-ui;max-width:1220px;padding:3vw}
@@ -40,12 +53,12 @@ canvas{width:100%;cursor:crosshair;display:block}p{max-width:90ch;color:#c2d5cf}
 #probe {color:#ffe099}#key{background:linear-gradient(to right,#93bca2,#547b5c,#957a51,#b8b298,#f2f2e9);width:180px;display:inline-block;height:12px}
 </style><body><small>THE UNWRITTEN LANDS &nbsp; / &nbsp; PROJECT VERDANT</small><h1>How the islands change</h1>
 <p>Both maps span 1,024 m. The gold ring marks the starting point. Move over either map to inspect the same location on both. The white bar measures 100 m.</p>
-<nav><button onclick="pair(0,1)">Original and Cove</button><button onclick="pair(2,3)">Two new valleys</button><button onclick="pair(4,5)">Experimental coastlines</button><button onclick="pair(1,6)">Cove and river trough</button><button onclick="contours=!contours;draw()">Toggle 10 m contours</button></nav>
-<div id=overlay hidden><p><label><input type=checkbox id=wood onchange="draw()"> Show experimental woodland</label> · <span style="color:#74fff5">● Opening tested in Unreal</span> · <span style="color:#ffaea6">● Proposed extension</span></p>
-<p>Each dot marks a tree from the placement replay. The gold line shows the 47.7 m walk. The surrounding original forest is hidden. Select an experimental coastline for this layer.</p></div>
+<nav><button onclick="pair(0,1)">Original and Cove</button><button onclick="pair(2,3)">Two new valleys</button><button onclick="pair(4,5)">Shelf and Sound</button><button onclick="pair(1,6)">Cove and Gorge</button><button onclick="contours=!contours;draw()">Toggle 10 m contours</button></nav>
+<div id=overlay hidden><p><label><input type=checkbox id=wood onchange="draw()"> Show woodland</label> · <span style="color:#74fff5">● Opening tested in Unreal</span> · <span style="color:#ffaea6">● Proposed extension</span></p>
+<p>Each dot marks a tree from the placement replay. The gold line shows the 47.7 m walk. On Shelf, Sound and Gorge the existing forest is hidden.</p></div>
 <section><article><select aria-label="Left world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article><article><select aria-label="Right world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article></section>
 <div>0 m &nbsp;<span id=key></span>&nbsp; 120 m &nbsp; · &nbsp; Blue shows elevation below sea level.</div>
-<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The elevation grids omit vegetation, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. The three experimental worlds have been walked in Unreal Editor and are outside the game menu.</p>
+<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The elevation grids omit vegetation, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. The three Uplands worlds were walked in Unreal Editor through the valley menu.</p>
 <a href="VerdantField.html">Compare the actual Unreal walks →</a>
 <script>
 const items="""+json.dumps(series)+""";
@@ -65,7 +78,7 @@ function pair(a,b){data[0].s.value=a;data[1].s.value=b;draw()}
 function draw(){
  for(const obj of data){
   let {c,s,tile}=obj,n=+s.value,h=fields[n],ctx=tile.getContext('2d'),im=ctx.createImageData(257,257),peak=-Infinity,count=0;
-  get(c,'small').textContent=(n<4?'Windows 114':'Editor · experimental')+'   /   '+items[n][1];
+  get(c,'small').textContent=(n<4?'Windows 114':n===7?'Wildwood · placement replay':'Editor 116')+'   /   '+items[n][1];
   for(let j=0;j<257;j++)for(let i=0;i<257;i++){
    let a=i+257*j,z=h[a]*.01,r=h[a+(i<256?1:0)]*.01,d=h[a+(j<256?257:0)]*.01;
    peak=Math.max(peak,z);count+=z>0;
@@ -78,7 +91,8 @@ function draw(){
   ctx.putImageData(im,0,0);get(c,'aside').textContent='Peak '+peak.toFixed(1)+' m   ·   '+(100*count/66049).toFixed(1)+'% land   ·   Start '+(h[33024]/100).toFixed(1)+' m'
   if(trees[n]&&get(document,'#wood').checked){
    let count=trees[n].reduce((a,p)=>a+p[2],0);
-   get(c,'aside').textContent+=' · '+count+' opening trees + '+(trees[n].length-count)+' proposed';
+   if(n===7) get(c,'aside').textContent+=' · '+trees[n].length+' candidates';
+   else get(c,'aside').textContent+=' · '+count+' opening trees + '+(trees[n].length-count)+' proposed';
   }
  }probe(128,128)
 }
@@ -86,7 +100,7 @@ function probe(x,y){
  let z=data.map(({s,v,tile})=>{let t=v.getContext('2d');t.drawImage(tile,0,0,514,514);t.fillStyle='white';t.fillRect(20,484,50,3);
  if(trees[s.value]&&get(document,'#wood').checked){
   for(let [u,v,opening] of trees[s.value]){
-   t.strokeStyle='#092431';t.lineWidth=.85;t.fillStyle=opening?'#74fff5':'#ffaea6';t.beginPath();t.arc(257+u/2,257+v/2,1.85,0,2*Math.PI);t.fill();t.stroke()
+   t.strokeStyle='#092431';t.lineWidth=.85;t.fillStyle=+s.value===7?['','#62eee5','#ffc169','#fffde8'][opening]:opening?'#74fff5':'#ffaea6';t.beginPath();t.arc(257+u/2,257+v/2,+s.value===7?1.4:1.85,0,2*Math.PI);t.fill();t.stroke()
   }
   t.fillStyle='#ffdb75';t.fillRect(257,256,47.71753/2,2)
  }
@@ -96,6 +110,10 @@ function probe(x,y){
 }
 pair(0,1)
 </script></body></html>"""
+if args.wildwood:
+    page=page.replace('<nav>', '<nav><button onclick="pair(0,7)">Windward and Wildwood</button>')
+    page=page.replace('id=wood onchange','id=wood checked onchange').replace('pair(0,1)'+chr(10),'pair(0,7)'+chr(10))
+    page=page.replace('</p></div>', '</p><p>Wildwood uses a separate tree generator. <b style="color:#62eee5">Spruce</b>, <b style="color:#ffc169">maple</b> and <b style="color:#fffde8">birch</b> show new locations after estimated boulder clearance. The game checks final rock, gravel and channel boundaries. This preview shows candidates only.</p></div>')
 if not Path('Local/VerdantField.html').is_file():
     page=page.replace('<a href="VerdantField.html">Compare the actual Unreal walks →</a>', '')
 Path('Local/VerdantAtlas.html').write_text(page,encoding='utf8')
