@@ -1,6 +1,18 @@
 # Genesis delivery log
 
-## Verdant Cove 110 / 642b9a75 / standalone editor PASS, Windows requested
+## Verdant Cove 111 / e156c11d / standalone editor PASS, Windows dispatched
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+Windward still opens on familiar ground. In solo play use K on dry ground to save your spot. Choose **Explore Verdant Cove** in the book or F10, confirm and select **Return to the world**. Walk toward the sea with W and tap V after two seconds. A mixed stand opens onto flowers and a steep headland on the right. The 13 matched editor views in Local/Cove111.html compare this walk with Windward 109. View 12 shows the biggest change. The rock face is still smooth, some spruce tops look bare and the maple has a visible gap between layers of foliage.
+
+The terrain and planting counts below apply to 111. The menu offers one repeatable v8 geography. N and older journeys retain their prior generation. The 1 m terrain study, higher resolution spruce, western mixed stands and alternative cliff material are outside this release. Cove multiplayer is untested.
+
+110-CoveSmoke reached 47.718 m and wrote both waymarks but failed exact projection agreement on 309 of 63,505 Cove river vertices. Windward had 321 differences. The package was retired without publication. The editor compiled with precise floating point and the game allowed reassociation. Tests/Verdant/CoveReach.cpp reproduced 1,215 differences on 108,489 comparison samples using the game flags. Precise projection and segment terms reduced this to zero under both settings. The bitwise comparison is unchanged.
+
+111-CoveMenuA and 111-CoveRestartA passed in standalone UE 5.9. The player returned within 1 cm of the saved spot, the three save files matched their original hashes and all seven channel checks had zero differences. At 1280 × 720 frame/GPU p95 was 12.97/12.26 ms standing and 12.43/11.89 ms walking over 168 frames excluding shots and their neighbors. B peaked at 360 ms. World changes can hitch. These are short editor runs.
+
+## Verdant Cove 110 / 642b9a75 / standalone editor PASS, Windows FAIL
 
 ### WHAT YOU WILL NOTICE IN THE GAME
 
