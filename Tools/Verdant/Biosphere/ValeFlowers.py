@@ -16,7 +16,7 @@ def rosette(m, h, count, size):
              0., .36, twist=.32*sin(i), rim=.12, shape=.62)
 
 
-def radiate(m, h, p, axis, size, a):
+def radiate(m, h, p, axis, size, a, edge=False):
     # Two sides of the same head differ in lift. Rays are individually
     # channelled and open toward a domed receptacle, leaving real gaps.
     x, y = frame(axis)
@@ -33,13 +33,18 @@ def radiate(m, h, p, axis, size, a):
         side = sub(mul(x, sin(b)), mul(y, cos(b)))
         length = size*(1.+.071*sin(7.*b))
         lift = .18*sin(5*b+1.)+(.08 if daisy else .31)
-        steps = (6, 4, 2, 1)[lod]
+        # Edge tiers retain a cupped middle station at distance. Lateral
+        # coverage can grow without moving the centre or lengthening rays.
+        steps = (6, 4, 2, 2 if edge else 1)[lod]
         path, widths, weights = [], [], []
         for k in range(steps+1):
             t = k/steps
             radius = (.1+.9*t)*length
-            path.append(along(along(p, u, radius), axis, length*(t*lift+.11*sin(t*pi))))
+            cup = (0., .018, .065, .115)[lod] if edge else 0.
+            path.append(along(along(p, u, radius), axis, length*(t*lift+(.11+cup)*sin(t*pi))))
             extent = ((.24, .24, .33, .44)[lod] if daisy else (.59 if lod == 3 else .51))*size
+            if edge:
+                extent *= (1., 1.04, 1.12, 1.18)[lod]
             widths.append(extent*(.24+.76*sin(t*2.31)**1.16))
             weights.append(.93+.04*t)
         tint = mul(h.flower, .88+.095*sin(7.*b))
@@ -108,7 +113,7 @@ def bell(m, h, p, axis, size, a):
                  h.green, .93, .94, LEAF, 3, 1)
 
 
-def raceme(m, h, path, weights, a):
+def raceme(m, h, path, weights, a, edge=False):
     # Alternate standards and two swept wings around a keel. Flowers
     # diminish to upright pale buds as the inflorescence narrows.
     for k, p in enumerate(path):
@@ -124,11 +129,22 @@ def raceme(m, h, path, weights, a):
             u = ray(b)
             delta = ray(b, length*(1.-.61*f), length*(.51+.57*f))
             color = mix(h.flower, (.52, .41, .59), f*f*.81)
+            if edge and m.lod >= 2:
+                # Paired wings resolve as one folded keel. Retain the deep
+                # gaps between whorls and the taper into the terminal bud.
+                if m.lod == 3:
+                    mid = along(along(p, delta, .48), UP, .21*length)
+                    strip(m, [p, mid, add(p, delta)], [0., 1.13*length, 0.],
+                          right(b), color, [w]*3, PETAL, 1, .48, .24)
+                else:
+                    leaf(m, p, delta, right(b), 1.02*length, mul(UP, .21*length), color, w, w,
+                         PETAL, 2, 1, .48, .24)
+                continue
             if m.lod >= 2 or k == len(path)-1:
                 leaf(m, p, delta, right(b), length*(.53 if m.lod == 2 else .68), mul(UP, .16*length), color, w, w,
                      PETAL, 2 if m.lod == 2 else 1, 1, .3)
                 continue
-            leaf(m, p, delta, right(b), .41*length, mul(u, .29*length), color, w, w, PETAL,
+            leaf(m, p, delta, right(b), (.62 if edge and m.lod else .41)*length, mul(u, .29*length), color, w, w, PETAL,
                  4 if not m.lod else 2, 2, .51, .12)
             for sign in (-1, 1):
                 leaf(m, p, ray(b+sign*.22, 1.05*length, .13*length), right(b),
@@ -139,7 +155,7 @@ def raceme(m, h, path, weights, a):
                      (.64, .54, .38), w, PETAL, 5)
 
 
-def flower(m, h):
+def flower(m, h, edge=False):
     rosette(m, h, 9 if h.style == "star" else 6, h.reach*.8)
     for i in range(h.count):
         a = GOLD*i+noise(h.seed, i, 2)*.73
@@ -181,8 +197,8 @@ def flower(m, h):
         if h.style == "bell":
             bell(m, h, p, unit(ray(a, .44, -1.)), 2.56, a)
         elif h.style == "spire":
-            raceme(m, h, path[6:], weights[6:], a)
+            raceme(m, h, path[6:], weights[6:], a, edge)
         elif i == h.count-1 and h.count > 2:
             bead(m, p, ray(a, .44, 1.29), .41, mix(h.green, h.flower, .28), .93, LEAF, 7)
         else:
-            radiate(m, h, p, unit(ray(a, .31, 1.)), (2.48 if h.style == "sun" else 1.22), a)
+            radiate(m, h, p, unit(ray(a, .31, 1.)), (2.48 if h.style == "sun" else 1.22), a, edge)

@@ -4,7 +4,7 @@ from ValeGeometry import (ZERO, UP, PIVOT, GOLD, PINNA, FERTILE, add, sub, mul, 
                           unit, cross, ray, right, noise, shaft, stem, strip, leaf, bead)
 
 
-def frond(m, habit, index, a, spread, height, tint, fertile, lifted):
+def frond(m, habit, index, a, spread, height, tint, fertile, lifted, edge=False):
     # Noncircular arch. Older outer fronds bow down and twist out of the vase.
     lod = m.lod
     hand = 1 if index % 2 else -1
@@ -48,7 +48,10 @@ def frond(m, habit, index, a, spread, height, tint, fertile, lifted):
             delta = along(mul(wing, sign*length), axis, (.26+.44*t)*length)
             across = mul(axis, sign)
             bow = add(mul(UP, .15*length), mul(axis, .05*length))
-            leaf(m, p, delta, across, length*(.23 if habit.style == "vase" else .31),
+            # At the first transition the tines lose their pleats and
+            # teeth. Flatten slightly wider about the same attachment.
+            breadth = 1.19 if edge and lod == 1 else 1.
+            leaf(m, p, delta, across, breadth*length*(.23 if habit.style == "vase" else .31),
                  bow, mul(tint, .81+.29*variation+.11*t), .91*t, .91*t+.06,
                  FERTILE if fertile else PINNA, 8 if not lod else 3,
                  2 if not lod else 1, -.19, sign*(.32+.39*t), .20, .6)
@@ -91,7 +94,7 @@ def fan(m, habit, index, a, spread, height, tint):
                       [f, f+.015, f+.04, f+.06], PINNA, 2 if m.lod < 2 else 1, .17, .26*hand, .12)
 
 
-def fern(m, h):
+def fern(m, h, edge=False):
     for i in range(h.count):
         a = i*GOLD+.57*noise(h.seed, i, 1)
         low = (i+1)/h.count
@@ -103,7 +106,7 @@ def fern(m, h):
         if h.style == "fan":
             fan(m, h, i, a, spread, height*1.15, tint)
         else:
-            frond(m, h, i, a, spread, height, tint, i in (0, 2), .19+.46*low)
+            frond(m, h, i, a, spread, height, tint, i in (0, 2), .19+.46*low, edge)
     # Unfurling inner crozier, spiral tightens towards the centre.
     a = noise(h.seed, 0, 13)*tau
     q = ray(a, 1.9, .74*h.height)
