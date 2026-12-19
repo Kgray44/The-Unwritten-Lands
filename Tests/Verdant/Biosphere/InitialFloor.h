@@ -117,9 +117,11 @@ struct InitialFloor:WoodlandFixture
 #include "WoodlandFloor.inl"
 
     using Bed=std::map<std::pair<int,int>,Coast::RillVertex>;
-    explicit InitialFloor(const W::World& w,bool vale=false,const Bed* packed=nullptr):
+    using PrepareStand=void(*)(const W::World&,WoodlandFixture&);
+    explicit InitialFloor(const W::World& w,bool vale=false,const Bed* packed=nullptr,PrepareStand prepare=nullptr):
         WoodlandFixture(w),Land{&w},ValeReady(vale)
     {
+        if (prepare) prepare(w,*this);
         assert(w.Producer!=0x5453010au || packed);
         if (packed)
         {
@@ -183,7 +185,7 @@ struct InitialFloor:WoodlandFixture
         std::printf("world=%08x trees=%zu id=%016llx rocks=%d shingle=%d prior=%zu outside=%d spikes=%d\n",
             w.Digest,Parents.size(),Identity,Boulders,int(Stones.size())-Boulders,Prior.size(),Beyond,Spikes);
         assert(int(Prior.size())==Flowers && Spikes==Blooms.Stems.Num());
-        if (w.Producer==V::Drumlins::Producer)
+        if (!prepare && w.Producer==V::Drumlins::Producer)
             assert(Flowers==17122 && Beyond==16339 && Spikes==665 && Identity==0x6911f098e9386a2bull);
     }
 };
