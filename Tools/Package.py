@@ -257,6 +257,7 @@ def enqueue(summary, level, limitations):
             woodland_bower=True,
             woodland_branches=True,
             woodland_midstory=True,
+            woodland_prepared=True,
             woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
@@ -630,7 +631,16 @@ def midstory_ready(data, place):
             0 <= data.find("WILDWOOD_BRAKES proposed=") < data.index(planned) < data.index(shown))
 
 
-def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False, midstory=False):
+def prepared_woodland(data):
+    planned = "WOODLAND_PLAN ready=1 complete=1 "
+    first = "WOODLAND_REVEAL first=0 "
+    return (data.count("WOODLAND_PLAN ") == data.count(planned) == 1 and
+            data.count(first) == 1 and
+            data.index(planned) < data.index(first) < data.find("WILDWOOD_BRAKES proposed="))
+
+
+def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
+               midstory=False, prepared=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -669,6 +679,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
     if bower and place in ("Wildwood","Corrie","Ridge") and not bower_ready(data):
         raise SmokeFailed(f"{place} mixed shrub meshes incomplete, pointer unchanged")
+    if prepared and place in MIDSTORY and not prepared_woodland(data):
+        raise SmokeFailed(f"{place} woodland plan incomplete, pointer unchanged")
     if midstory and place in MIDSTORY and not midstory_ready(data, place):
         raise SmokeFailed(f"{place} middle canopy incomplete, pointer unchanged")
     if branches and place in MIXED_STANDS and not (maple_ready(data,place) and lower_ready(data)):
@@ -1201,7 +1213,7 @@ def smoke(job):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False),
                        job.get("woodland_bower", False), job.get("woodland_branches", False),
-                       job.get("woodland_midstory", False))
+                       job.get("woodland_midstory", False), job.get("woodland_prepared", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
