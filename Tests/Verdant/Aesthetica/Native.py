@@ -18,7 +18,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
             understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None,
-            massif_only=False, colluvium_only=False):
+            massif_only=False, colluvium_only=False, lamina_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -36,7 +36,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
                     litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only,
-                    mulch is not None, headwall is not None, massif_only, colluvium_only))
+                    mulch is not None, headwall is not None, massif_only, colluvium_only, lamina_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     if headwall not in (None,"Foliation","Regolith"):
@@ -186,8 +186,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         pin = subprocess.check_output(["git", "show", "38d60c69:"+rock.as_posix()], cwd=ROOT, text=True)
         if "oid sha256:"+sha256((project/rock).read_bytes()).hexdigest() not in pin.splitlines():
             raise ValueError("Changed Landscape stone")
-    if granofels_only:
+    if granofels_only or lamina_only:
         references.clear()
+    if lamina_only or (not isolated and (root / "Lamina").exists()):
+        references["Lamina/T_Lamina_Field"] = []
     if granofels_only or (not isolated and (root / "Granofels").exists()):
         for ch in Surfaces.CHANNELS:
             references["Granofels/T_Granofels_"+ch] = []
@@ -263,6 +265,7 @@ if __name__ == "__main__":
     parser.add_argument("--swale", action="store_true", help="Check the separate distant turf treatment")
     parser.add_argument("--mulch",metavar="SWALE_REV",help="Verify the woodland parent and its exact Swale input")
     parser.add_argument("--massif", action="store_true", help="Verify the dry cliff study and its exact inputs")
+    parser.add_argument("--lamina", action="store_true", help="Verify only the replacement section texture")
     parser.add_argument("--colluvium",action="store_true",help="Verify the isolated mixed sediment material")
     parser.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = parser.parse_args()
@@ -270,4 +273,4 @@ if __name__ == "__main__":
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
                              args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch,
-                             args.headwall, args.massif, args.colluvium), indent=2))
+                             args.headwall, args.massif, args.colluvium, args.lamina), indent=2))

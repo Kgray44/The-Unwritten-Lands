@@ -1,0 +1,27 @@
+{
+  "name": "T_Lamina_Field.tga",
+  "width_m": 48.0,
+  "units_m": [
+    11.0,
+    13.0,
+    10.0,
+    14.0
+  ],
+  "size_px": 1024,
+  "seed": 634196,
+  "numpy": "2.4.4",
+  "fields": [
+    "normal X",
+    "normal Y",
+    "relative mineral reflectance",
+    "ambient visibility"
+  ],
+  "origin": "The Unwritten Lands original V4 pinching beds and finite joint cuts. No external content.",
+  "sources": {
+    "LaminaField.py": "ec6dda8c674a0ca55fe36612e5a86ce080830266308d0080f577c16427eca893",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908",
+    "MassifField.py": "9e1c35e973412bf02886d1615b68be799c8f40441db6a1ab5b478d1fb4315d70"
+  },
+  "bytes": 4194322,
+  "sha256": "d20f6e8b29c9d0097ad53691466514061b59c39cda8831841d98df61d97757cc"
+}

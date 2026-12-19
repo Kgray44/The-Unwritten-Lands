@@ -15,10 +15,11 @@ STEPS = ((1033,35.95104,9.55355),(1054,39.71354,8.93587),(1075,43.47604,8.77811)
 CUTS = ((500,188,582,301),(319,525,375,601),(265,427,338,481),(702,216,754,265))
 
 
-def photos(root,name,digest):
+def photos(root,name,digest,material="Mulch"):
     run = "118-WildwoodWalk"+name
     log = (root/"Evidence"/(run+".log")).read_text(errors="replace")
-    assert "WILDWOOD_COVER sampled=127987 points=127987 material=MI_Mulch" in log
+    assert "WILDWOOD_COVER sampled=127987 points=127987 material=MI_"+material+" " in log
+    assert "VERDANT_SURFACES rock=MI_Gneiss soil=MI_"+material in log
     assert "WILDWOOD_FOREST digest="+digest in log
     assert log.index("WILDWOOD_LITTER bound=1")<log.index('Tracing Screenshot "ScreenShot00009"')
     assert "REGION_EYE digest="+digest+" detached=1 xyz=16400.00,-9700.00,11800.00 direction=-33.967,141.512 fov=83.000" in log

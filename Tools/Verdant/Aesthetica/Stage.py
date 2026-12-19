@@ -16,11 +16,11 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
           sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None, headwall=None,
-          massif=False, colluvium=False):
+          massif=False, colluvium=False, lamina=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
                 "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift",
                 "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation", "Massif", "Colluvium")
-    if not job.isalnum() or job in editions:
+    if not job.isalnum() or job in editions+("Lamina",):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -35,7 +35,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
             litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None, headwall is not None,
-            massif, colluvium)) > 1:
+            massif, colluvium, lamina)) > 1:
         raise ValueError("Use independent private projects")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
@@ -94,6 +94,12 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             if data["name"] != path.name or sha256(path.read_bytes()).hexdigest() != data["sha256"]:
                 raise ValueError("Unreviewed section")
             copies.append((path, project/path.relative_to(ROOT)))
+    elif lamina:
+        source_file = OUTPUT/"Lamina/T_Lamina_Field.tga"
+        manifest = json.loads(Path(__file__).with_name("Lamina.json").read_text())
+        if manifest["name"]!=source_file.name or sha256(source_file.read_bytes()).hexdigest()!=manifest["sha256"]:
+            raise ValueError("Unreviewed section")
+        copies.append((source_file,project/source_file.relative_to(ROOT)))
     elif not granofels:
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
@@ -103,6 +109,8 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         editions = ("Litter",)
     if granofels:
         editions = ("Granofels",)
+    if lamina:
+        editions = ()
     for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
@@ -154,6 +162,7 @@ if __name__ == "__main__":
     mode.add_argument("--swale", action="store_true")
     mode.add_argument("--mulch",metavar="SWALE_REV",help="Use the verified native Swale parent and field")
     mode.add_argument("--massif",action="store_true",help="Use verified Mulch and the folded cliff field")
+    mode.add_argument("--lamina",action="store_true",help="One independent replacement section for the existing Massif slot")
     mode.add_argument("--colluvium",action="store_true",help="Use verified Mulch for the mixed sediment study")
     mode.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = p.parse_args()

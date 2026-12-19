@@ -216,10 +216,10 @@ def material():
     return levels
 
 
-def response(p,n,jac,maps,masks,minimum=0):
+def response(p,n,jac,maps,masks,minimum=0,mix=1.,relief=1.):
     cover,slope,rock = masks
     major,width = np.linalg.svd(jac,compute_uv=False).T
-    g = gain(cover,slope,rock,width,size=1024>>minimum)
+    g = gain(cover,slope,rock,width,mix=mix,size=1024>>minimum)
     s,j,m,fold,joints,tilt,lod,condition,w = sample_charts(p,n,jac,maps,minimum)
     # Restricted to the mineral signals. Hold the underlying stone neutral
     # (.10 linear), so no claim about final pixel colours or auto-exposure.
@@ -235,13 +235,16 @@ def response(p,n,jac,maps,masks,minimum=0):
     old = (.10*(1.-cover)+control*cover)*fracture
     new = old+cover*g*(trial-control)*fracture
     before = 1.52*.91*fold+1.12*k[:,None]*joints
-    after = before+(1.55*.91*g[:,None])*tilt
+    after = before+(1.55*.91*relief*g[:,None])*tilt
     def normal(t):
         projected = t-n*(t*n).sum(1,keepdims=True)
         return unit(n+3.15*.87*.205*.78*cover[:,None]*projected)
     a,b = normal(before),normal(after)
     change = np.rad2deg(np.arccos(np.clip(np.sum(a*b,axis=1),-1.,1.)))
-    ao = 1.+cover*g*(m[:,1]-1.)
+    # Two trilinear chart weights can sum to one plus a double ULP.
+    # Reject any material error before restoring the UNorm limit.
+    assert m[:,1].min()>=.399 and m[:,1].max()<=1.+1.e-12
+    ao = 1.+cover*g*(np.minimum(1.,m[:,1])-1.)
     extra = (g>0.)*(1+((w>.20)&(w<.80)).astype(int))
     assert (new>0.).all() and ao.min()>=.399 and ao.max()<=1.
     return old,new,a,b,ao,change,extra,condition,lod,major,width,w
