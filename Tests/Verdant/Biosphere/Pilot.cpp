@@ -1,4 +1,5 @@
 #include "PrecisionStand.h"
+#include "ArrivalChecks.h"
 #include "Verdant/Biosphere/PilotWork.h"
 #include "Verdant/Biosphere/PilotProof.h"
 #include "BankDepth.h"
@@ -163,6 +164,11 @@ static Receipt Run(const V::World& land,PrecisionStand& s,bool backwards,int fau
     assert(proof.Full==out.Hash);
     out.Ids=proof.Ids;
     out.Trunks=proof.Trunks;
+    if (!cut && land.Producer==R::EastCove && proof.Full==R::CoveStamp.Full)
+    {
+        if (!backwards) ArrivalChecks::Exercise(*batch,id,s);
+    }
+    else assert(R::CheckArrival(batch,id,{0.,0.,10.,.43,.99},R::CoveStamp).State==R::ArrivalState::Unavailable);
     std::fprintf(stderr,"ids=%016llx trunks=%016llx ",out.Ids,out.Trunks);
     std::fprintf(stderr,"world=%08x producer=%08x retained=%d trees=%d physical=%d herbs=%d families=%zu probes=%d hash=%016llx steps=%d ms=%.4f peak=%.4f bytes=%zu\n",
         land.Digest,land.Producer,job->Indexed(),trees,physical,herbs,batch->Groups().size(),probes,out.Hash,steps,sum,peak,job->Bytes());
@@ -184,7 +190,9 @@ static void Verify(const V::World& land,bool footing)
     });
     assert(tested>0 && kept>0 && (footing ? kept<tested : kept==tested));
     std::fprintf(stderr,"footing=%d boulders=%d/%d in stock fixture\n",int(footing),kept,tested);
-    const auto a=Run(land,s,false),b=Run(land,s,true);
+    const auto a=Run(land,s,false);
+    if (land.Producer==R::EastCove) assert((a.Hash==R::CoveStamp.Full)==footing);
+    const auto b=Run(land,s,true);
     assert(!a.Stems.empty() && !a.Herbs.empty() && a.Hash==b.Hash && a.Stems==b.Stems && a.Herbs==b.Herbs);
     assert(a.Ids==b.Ids && a.Trunks==b.Trunks);
     for (int k=1;k<=6;++k) Run(land,s,false,k);

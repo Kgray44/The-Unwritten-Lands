@@ -62,3 +62,26 @@ PASS for portable reconstruction against aba59382. Run Pilot.cpp as two processe
 No FPilot selection change needed for an unmodified cove with a fresh job. Core must retire prior displays, carriers and jobs before rebuilding, bind the destination WorldId before constructing ValleyWorld, restore it on rollback and clear only the authorized, unedited return through StrandPass. The original LoadWaymark switch veto is outside FPilot. Epoch and serial 1 are per stand and agree with Arbor. Never reuse a pilot across stand lifetimes even for the same GUID.
 
 The projected gap from the 43 cm Visit capsule to the nearest of these 23 bodies is 4.348720 m over the +X 0–47.71753 m centreline. This excludes stock collisions and covers no off-route arrivals. A waymark tested before deferred bodies exist requires a known safe landing or Core preflight against those bodies. Never alter placements around the returning pawn. Native K/N/B, serialized saves, live restart and arbitrary landings were not exercised by this test.
+
+## Arbitrary return preflight · 6272b862
+
+Header ace610e5, Verdant/Biosphere/Arrival.h, namespace Verdant::Biosphere::Regional. The requested point may be on either side of any tile or pilot boundary. CheckArrival reads every accepted physical trunk and skips decorative forms. Clear covers those additional trunks only. No terrain generation, placement, actor, cache, proxy registration or save write.
+
+```cpp
+const auto result = CheckArrival(batch, currentTicket, {x, y, z, radius, halfHeight}, CoveStamp);
+```
+
+Pass the island-local centre from Core's destination trace, including the 112 cm lift, converted to metres. HalfHeight includes the rounded ends. Use the scaled movement capsule, covering at least the existing 0.43 m radius and 0.99 m half-height Visit test. Stock proxy centres use scaled local offsets (0.04, −0.02, 1.99) m rotated by tree yaw. The vertical segment distance accounts for both end caps. GapM is signed in metres, negative on penetration. Tangency blocks. Nearest is the limiting stable ID and Tested counts all physical bodies. Unavailable supplies no clearance.
+
+### Bounded owner proposal
+
+1. Keep one pending destination per rebuild with the original world GUID, terrain digest, producer, edit revision and Core lifetime token. Hold movement at a safe point. Cancel on superseded travel or teardown. Continue the existing StandTrial job in its normal 64-quantum, .85 ms target visits. No duplicate placement, synchronous drain or loop in Visit. Bound the request by Core's travel timeout. Never broaden CoveLanding for saves or visits without this integration.
+2. At StrandPass after successful FPilot::Resolve and before releasing the job, take the borrowed batch. Reconstruct the current origin ticket from the live authorized world and destination, checking the destination GUID against ReadyValley and the current lifetime. Use the original palette and footprint policy. Supply the independent ForestC CoveStamp. Never derive the expected receipt from the result under test. The query checks all 96 habitat revisions, group coverage, grant fields and ordered IDs, trunks and full placement digest. No retained pointers or allocations.
+3. At most two candidate locations, requested first and origin on blockage. Core rechecks dry floor, slope, bounds, current collisions and each proposed centre. Only Clear passes. A stale job, failed proof, timeout or missing batch cannot authorize a landing. Restore or use the separately verified safe route under Core policy. Never suppress a tree to make room.
+4. Register the same resolved bodies and verify all 23 before final movement. Recheck identity, environment and actual collision at handoff including any teleport adjustment. If the original carriers are already resident, use their real collision and the matching committed receipt. Never rebuild solely for a query. Keep terrain, controller and rollback ownership in Core.
+
+### Evidence
+
+PASS portable MSVC C++20 /W4 /WX against 6272b862. Use the same --pilot extraction and Pilot.cpp --footing, then omit --footing for the negative control. The unfiltered cove has identical trunks but a different full receipt and correctly returns Unavailable. The original producer, deleted tree, wrong grant, incomplete batch, missing tile, bad dimensions and each mismatched receipt field also reject. Tests cover all 23 bodies, five nonblocking decorations, radial and cap contacts, rotated offsets, two actual cross-tile hits at x=71.999 m and all four outer edges. No change to either placement manifest.
+
+For the 43 × 99 cm Visit capsule, local centre (18.44, −4.94, 8.4504) m overlaps birch 4253047ffe800600 by .591087 m. At (18.44, −4.15, 8.4504) the same trunk clears by .198720 m. Re-trace Z on arrival. Over 481 centreline probes spaced 10 cm to x=48 m, minimum sampled gap was 4.348886 m. Two portable runs averaged 10.867 and 16.423 µs per query including receipt validation, excluding floor trace, stock checks, rendering and registration. Native arbitrary waymarks, collision parity and teleport adjustment remain NOT RUN.
