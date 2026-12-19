@@ -5,7 +5,7 @@ namespace Verdant::Ecoregions::District
 {
 // Fresh 2 km edition only. The caller binds one immutable Chart and Ground
 // to the same recipe. No chart generation, local tile seed or live weather.
-inline constexpr unsigned Revision=2;
+inline constexpr unsigned Revision=3;
 static_assert(FamilyCount==16);
 struct Context
 {
@@ -81,8 +81,15 @@ inline std::optional<Community> Sample(const Site& S,const Profiles& P=Defaults)
     // active shore. This is suitability, never a new water surface.
     const double Mouth=(1.-Ramp(5.,10.,Z))*(1.-Ramp(90.,220.,S.CoastM));
     const double Retention=Ramp(.26,.49,S.Soil)*(1.-Ramp(.17,.40,S.Bedrock));
-    const double Bench=Mouth*Flat*(1.-Shore)*(1.-Ramp(11.,22.,S.BankM))*
-        Retention*Ramp(.32,.47,S.Moisture);
+    // The signed moisture already includes a 24 m bank-distance fade.
+    // Limit it by lateral reach instead of multiplying two distance fades.
+    // At the single outlet the margin and centreline distances differ by
+    // the channel half-width. Cap its effect at one extra 10 m shoulder.
+    const double Shoulder=std::clamp(S.ChannelM-S.BankM,0.,10.);
+    const double Reach=1.-Ramp(11.+Shoulder,22.+Shoulder,S.BankM);
+    const double MoistSoil=Ramp(.32,.40,S.Moisture);
+    const double Shelf=1.-Ramp(.18,.38,G);
+    const double Bench=Mouth*Shelf*(1.-Shore)*Retention*std::min(Reach,MoistSoil);
     const double Flood=std::max(.92*Bench,Clamp(Flat*(.56*S.Drainage+.36*River+.17*S.Moisture)));
     const double Damp=Clamp(.58*S.Moisture+.21*Climate.Rainfall+.22*Flood+
         .15*S.Drainage-.12*S.Exposure-.08*S.Solar+.14*Bench);
