@@ -42,6 +42,8 @@ struct Part
     Tooth Teeth{};
     double Radius=20.,Length=8.;
     bool Closed=false;
+    // Only ground-supported electrical fixtures have a movable back plate.
+    bool Pedestal=false;
     Vec Axis() const { return {std::cos(Yaw)*std::cos(Tilt),std::sin(Yaw)*std::cos(Tilt),-std::sin(Tilt)}; }
     Vec Side() const { return {-std::sin(Yaw),std::cos(Yaw),0.}; }
     Vec Up() const { return {std::cos(Yaw)*std::sin(Tilt),std::sin(Yaw)*std::sin(Tilt),std::cos(Tilt)}; }
@@ -95,6 +97,9 @@ struct Part
         if (Expected.Radius!=Radius || Expected.Length!=Length) return false;
         auto Reach=[&](double C){return std::abs(C)*Length*.5+Outside()*std::sqrt(std::max(0.,1.-C*C));};
         const auto A=Axis();
+        if (Pedestal)
+            return PlateDevice() && Yaw==0. && Tilt==0. && std::abs(Pos.X)<=205. &&
+                std::abs(Pos.Y)+Reach(A.Y)<=245. && std::abs(Pos.Z-140.)+Reach(A.Z)<=137.;
         return Pos.X+Reach(A.X)<=40.0001 && Pos.X-Reach(A.X)>=-98. &&
             std::abs(Pos.Y)+Reach(A.Y)<=245. && std::abs(Pos.Z-140.)+Reach(A.Z)<=137.;
     }
@@ -321,7 +326,7 @@ inline constexpr double Radius=.39, Plane=-60.; // minimum supported post depth,
 inline bool Accessible(const Part& P)
 {
     return P.Fits() && P.Terminal() &&
-        (!P.PlateDevice() || (std::abs(P.Pos.X-33.)<=1.e-6 && P.Axis().X>=1.-1.e-12));
+        (!P.PlateDevice() || P.Pedestal || (std::abs(P.Pos.X-33.)<=1.e-6 && P.Axis().X>=1.-1.e-12));
 }
 
 // Clip segment parameter [0,1] to an axial slab.
@@ -358,7 +363,7 @@ struct Lead
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
         P[4]=B.Post(W.To);
-        if (!(P[1].X>=Plane && P[4].X>=Plane)) return false;
+        if (!((A.Pedestal || P[1].X>=Plane) && (B.Pedestal || P[4].X>=Plane))) return false;
         Path[0]=P[0]=P[1]+A.Axis()*(9.-.5*A.Length);
         Path[Tip+1]=P[5]=P[4]+B.Axis()*(9.-.5*B.Length);
         const Vec Across{0.,P[4].Y-P[1].Y,P[4].Z-P[1].Z};

@@ -1,0 +1,116 @@
+#include "FieldRig.h"
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+
+using namespace Ingenuity::Forge;
+using namespace Ingenuity::Forge::Spatial;
+
+#define CHECKED(X) do { if (!(X)) {std::fprintf(stderr,"Field rig line %d: %s\n",__LINE__,#X);std::exit(1);} } while (false)
+
+static void Accepted(Reply R)
+{
+    if (R.Status!=Result::Committed) std::fprintf(stderr,"Rejected: %s\n",R.Detail);
+    CHECKED(R.Status==Result::Committed);
+}
+
+int main()
+{
+    auto Host=std::make_unique<Field::Rig>();
+    auto& R=*Host;
+    R.Open(101);
+    auto& W=R.Bench;
+    const auto& Seen=W.View.Seen;
+    const auto& L=W.C.Built;
+    auto Find=[&](Kind K)
+    {
+        Id Found=0;
+        for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==K)
+        {
+            CHECKED(!Found);
+            Found=L.Parts[I].Id;
+        }
+        CHECKED(Found);
+        return Found;
+    };
+    auto Advance=[&](int Steps)
+    {
+        for (int I=0;I<Steps;++I) W.Advance(R.Access,1./120.);
+    };
+    const auto Empty=Seen;
+    Accepted(R.Mount(Seen,Kind::Crank,{0.,-90.,0.}));
+    const Id Crank=Find(Kind::Crank);
+    const auto First=Seen;
+    const auto Next=L.Next;
+    CHECKED(R.Mount(Empty,Kind::Generator,{0.,-10.,0.}).Status!=Result::Committed);
+    CHECKED(R.Mount(Seen,Kind::Lamp,{0.,-90.,0.}).Status!=Result::Committed);
+    CHECKED(Seen==First && L.Next==Next && L.Routes==0);
+    Accepted(R.Mount(Seen,Kind::Generator,{0.,-10.,0.}));
+    const Id Generator=Find(Kind::Generator);
+    CHECKED(L.Routes==1 && W.C.Network.Valid && W.C.Network.Tracks[0].Engaged);
+    Accepted(R.Mount(Seen,Kind::Switch,{15.,58.,0.}));
+    const Id Switch=Find(Kind::Switch);
+    Accepted(R.Mount(Seen,Kind::Lamp,{-20.,128.,0.}));
+    const Id Lamp=Find(Kind::Lamp);
+    CHECKED(R.Count==4 && L.Wires==0 && W.View.Inspect(Lamp).Shape.Pedestal);
+
+    Accepted(R.Link(Seen,{0,Generator,Switch,0,0}));
+    Accepted(R.Link(Seen,{0,Switch,Lamp,1,0}));
+    Accepted(R.Link(Seen,{0,Lamp,Generator,1,1}));
+    CHECKED(L.Wires==3 && W.C.Network.Generator==0.);
+    const auto Original=L.Cables;
+    const Id Feed=Original[1].Id;
+    CHECKED(Feed && Original[1].Uses(Switch,1) && Original[1].Uses(Lamp,0));
+    CHECKED(R.Link(Seen,{0,Lamp,Switch,0,1}).Status!=Result::Committed);
+
+    Accepted(R.Use(Seen,Switch));
+    Advance(120);
+    CHECKED(!W.Blade.Pending && W.View.Inspect(Switch).Shape.Closed);
+    Accepted(R.Use(Seen,Crank));
+    Advance(360);
+    const auto Watts=W.View.Inspect(Lamp).Measures.LampW;
+    CHECKED(Watts && *Watts>0. && W.C.Power.LightJ>0. && W.C.Power.Omega>0.);
+    CHECKED(W.View.Inspect(Generator).Measures.GeneratorA.value_or(0.)>0.);
+    CHECKED(R.Adjust(Seen,Feed,1).Status!=Result::Committed && L.Cables==Original);
+    auto Stop=[&]()
+    {
+        Accepted(R.Use(Seen,Crank));
+        CHECKED(W.C.Power.Braking);
+        Advance(240);
+        CHECKED(!W.C.Power.Turning && !W.C.Power.Braking && W.C.Power.Omega==0.);
+        CHECKED(!W.C.Power.Trip && std::abs(W.C.Power.Balance(W.C.Network))<1.e-7);
+    };
+    Stop();
+
+    const auto BeforeAdjust=Seen;
+    Accepted(R.Adjust(Seen,Feed,1));
+    auto Longer=Original;
+    Longer[1].CutCm+=5.;
+    CHECKED(L.Cables==Longer);
+    CHECKED(R.Cut(BeforeAdjust,Feed).Status!=Result::Committed && L.Cables==Longer);
+    const auto BeforeMove=L.Next;
+    Accepted(R.Mount(Seen,Kind::Lamp,{-20.,123.,0.},0.,Lamp));
+    const auto Moved=W.View.Inspect(Lamp).Shape;
+    CHECKED(Moved.Id==Lamp && Moved.Pos.Y==123. && L.Next==BeforeMove);
+    CHECKED(R.Count==4 && R.Find(Lamp)>=0 && R.Installed[R.Find(Lamp)].Sole.Y==123.);
+    CHECKED(L.Wires==3 && L.Cables==Longer && W.C.Network.Generator>0.);
+    for (int I=0;I<L.Wires;++I)
+    {
+        const auto& WireNow=L.Cables[I];
+        CHECKED(L.WireClear(WireNow) && std::abs(100.*L.LengthM(WireNow)-WireNow.CutCm)<1.e-6);
+    }
+    const auto BeforeFar=Seen;
+    CHECKED(R.Mount(Seen,Kind::Lamp,{-20.,170.,0.},0.,Lamp).Status!=Result::Committed);
+    CHECKED(Seen==BeforeFar && L.Cables==Longer && L.Next==BeforeMove && R.Count==4);
+    CHECKED((W.View.Inspect(Lamp).Shape.Pos-Moved.Pos).Norm()==0.);
+
+    Accepted(R.Cut(Seen,Feed));
+    CHECKED(L.Wires==2 && L.Cables[0]==Original[0] && L.Cables[1]==Original[2]);
+    CHECKED(R.Cut(Seen,Feed).Status!=Result::Committed);
+    Accepted(R.Use(Seen,Crank));
+    Advance(240);
+    const auto Dark=W.View.Inspect(Lamp).Measures.LampW;
+    CHECKED(W.C.Power.Omega>0. && Dark && *Dark==0.);
+    Stop();
+    std::printf("PASS four mounts, belt, stale and clearance guards, %.3f W, brake, 5 cm adjustment, move, reach and cut\n",*Watts);
+}

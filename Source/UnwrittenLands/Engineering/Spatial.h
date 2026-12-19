@@ -89,7 +89,7 @@ inline Ports Geometry(const Layout& L,const Part& P)
         auto& Q=Out.Items[Out.Count++];
         Q={P.Id,PortKind::Post,Pin,P.Post(Pin),Axis*(-1.)};
         for (int W=0;W<L.Wires;++W) Q.Attached+=int(L.Cables[W].Uses(P.Id,Pin));
-        Q.Accessible=WireDetail::Accessible(P) && Q.CentreCm.X>=WireDetail::Plane && L.Wires<MaxWires;
+        Q.Accessible=WireDetail::Accessible(P) && (P.Pedestal || Q.CentreCm.X>=WireDetail::Plane) && L.Wires<MaxWires;
     }
     return Out;
 }
@@ -392,7 +392,7 @@ class Editor
     Reply Evaluate(const Placement& Q,const Layout& Next,Proposal& Out,int& Selection)
     {
         const auto& P=Q.Raw;
-        if (P.Type>Kind::Switch || Q.Candidate<0 || Q.Candidate>=MaxParts)
+        if (P.Pedestal || P.Type>Kind::Switch || Q.Candidate<0 || Q.Candidate>=MaxParts)
             return Reject(Reason::BadGeometry,"Unknown component or snap target");
         const int Old=Next.Index(P.Id);
         if (P.Id && Old<0) return Reject(Reason::UnknownPart,"Part removed");
