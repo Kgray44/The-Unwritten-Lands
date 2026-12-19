@@ -2,7 +2,17 @@
 
 ## Young conifers · 19 December 2026
 
-**Editor PASS** on 086ccd23. Worker request 126 uses d20bbdba, identical game inputs with a correction to a negative test. **Windows 125 remains the verified reference for this comparison.** Publication and owner acceptance for 126 are separate.
+**Windows 126 PASS** on `d20bbdba9a28f904a3b279afddb937a95df9e2eb` for all nine solo destinations. The three forest receipts verified 543 young conifers in all. Windows 125 and 126 matched all 278 moving positions on each approach. Visibility varies by distance. These are small additions beneath the established crowns.
+
+| Windows 125 → 126 | Young conifers | Walking p95 ms | GPU p95 ms | Entry peak ms |
+|---|---:|---:|---:|---:|
+| Wildwood | 201 | 14.35 → 14.93 | 9.35 → 8.97 | 445.23 → 390.02 |
+| High Corrie | 144 | 13.36 → 14.06 | 10.75 → 10.02 | 395.71 → 494.15 |
+| Wildwood Ridge | 198 | 13.76 → 12.30 | 8.75 → 9.23 | 448.06 → 398.16 |
+
+One run per build at 1280×720. The 168 moving frames outside capture windows exclude arrival. Entry peaks cover frames 290–819. The Corrie hitch remains substantial. No isolated cost attribution, human acceptance or multiplayer result.
+
+**Editor PASS** on `086ccd23`. Windows 126 uses the same game inputs with a correction to a negative test.
 
 The solo picker, walk, lateral turn, save, new world and return succeeded on each YoungA route. Frames use the same seeds and 278 approach positions in each GroundA and YoungA pair. Counts are displayed instances island-wide, including trees away from the path. All four forms appeared twice with the same accepted identities. Older trunks and the fitted stream retain their original collision. The experimental bank plants are absent.
 

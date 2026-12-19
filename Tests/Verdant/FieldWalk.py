@@ -9,6 +9,9 @@ from urllib.request import url2pathname
 
 # Only pages produced by ForestWalk. Entries are optional until their paired run passes.
 PAGES=(
+    ("CorrieWindows126","High Corrie · young trees",0,"Windows 125 and 126. Look left beneath the open canopy. The young trees are much smaller than the mature trunks. Cape motion varies between visits."),
+    ("WildwoodWindows126","Wildwood · young trees",2,"Windows 125 and 126. Follow the woodland path and check the shaded gaps beyond the grass."),
+    ("RidgeWindows126","Ridge · young trees",2,"Windows 125 and 126. Compare the coastal approach. The new trees are sparse here."),
     ("Overnight123","Wildwood overnight",11,"Windows 117 and 123. Follow the right-hand outcrop, spruce silhouettes and the low plants along the path. The island and the walking route match."),
     ("WildwoodWindows125","Wildwood · forest floor",11,"Windows 124 and 125. Follow the path under the branches and compare the litter between the grass stems."),
     ("CorrieWindows125","Corrie · forest floor",11,"Windows 124 and 125. Compare the soil in shadow and the exposed ground uphill."),

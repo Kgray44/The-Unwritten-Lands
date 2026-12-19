@@ -4,7 +4,7 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Windows 125 verified** at `67576d34`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **Wildwood Ridge** at the bottom of the list. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
+**Windows 126 verified** at `d20bbdba`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **High Corrie**. Look left under the canopy for young firs and hemlocks. Wildwood and Wildwood Ridge have different mixes of the same four forms. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
 
 The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife and shallow water. In all three woodland destinations, look down beneath the trees for twigs, moss and broken litter. The experimental stream surface and new grass are separate.
 
