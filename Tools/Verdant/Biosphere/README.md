@@ -41,3 +41,7 @@ Optional profile study uses Pillow 12.2.0. It projects generated triangles at si
 ## Later native window only
 
 Core can use ValeAuthor.py as the full editor Python script in an isolated project with Geometry Script and the reviewed material. Use the existing lease, reserve preflight and UNWRITTEN_REVIEW_YIELD path. Flags are `-ValeHerbs -unattended -RenderOffscreen` plus optional `-ValeForms=SpringVase,HoneyRay,SilverAir` to bound an initial authoring pass. Without the subset the script selects all 18. The script only creates new /Game/UnwrittenLands/Verdant/Biosphere/SM_Vale_* meshes, verifies levels, triangle counts, one section, UV channels, material and collision counts, then saves. An interruption can leave a saved subset. Inspect receipts and select only missing names without replacing owner work. Verify actual UV1 retention, material response, loaded geometry and cooking before adoption. No native command was launched in this return.
+
+## Wildwood 118
+
+See [the matched editor review, tests and integration limits](../../../docs/returns/Verdant/Biosphere/Wildwood118.md). Copse now has four native assets. ValeEdge and Lowbush are separate optional recipes. Use `python -B ValeEdge.py --test`, `python -B Lowbush.py --test` and `python -B ../../../Tests/Verdant/Biosphere/LowbushCheck.py` from this folder. The approved authoring window uses the existing editor lease and immutable input for each group. Display changes must retain the original population and exclusions.
