@@ -1,5 +1,21 @@
 # Genesis delivery log
 
+## Young woodland · 19 December 2026
+
+**Standalone Unreal 5.9 PASS. Windows 135 deferred.** Grove135B at 29e572fe adds three wind-responsive groups on the ordinary solo mixed forest route. Fir, hemlock and yellow birch fit into space left by all existing plants. They have no collision, change no grants and do not seed the parent canopy. Each test walked in from the menu, changed view, saved, left and restored the same position. YoungWoods.py checked both visits, including the existing forest, animal and floor records. The Windows request includes 132 through 134 and checks each new group before publication. The worker stopped before rotation because 128 contains player data. Windows 131 remains verified. Windows 135 and multiplayer remain unverified.
+
+Solo135B exposed a missing editor wildlife switch. Solo135C passed the automated Wildwood walk and return with LivingWilds, FieldCamera and FreeGaze enabled. The interactive session itself was not tested.
+
+| Destination | Fir | Hemlock | Birch | Added |
+| --- | ---: | ---: | ---: | ---: |
+| Wildwood | 182 | 36 | 44 | 262 |
+| High Corrie | 145 | 36 | 40 | 221 |
+| Wildwood Ridge | 208 | 39 | 29 | 276 |
+
+Look left through the bright opening in Wildwood. A few conifers break up long views between trunks, with the deer and trail still clear. The nearby forest remains open. In the photographed Wildwood walk, frame and GPU p95 were 14.25 and 13.08 ms against 14.72 and 12.71 in Branches134A. This single comparison cannot isolate rendering cost. Saplings took 163.5 and 155.4 ms of cumulative work across the two visits, with 2.42 ms peak. They appeared before the first walk but 76 frames after the first return movement began. The later 50-frame walk captured a settled view. Fix return timing separately.
+
+**Reserved sites remain experimental.** Early135A at 698b4e23 held 13 log and four entrance sites before planting. It rebuilt lower layers and reproduced 473, 378 and 494 young trees across the three destinations on both visits. The blocked Ridge lane stayed rejected. Those sites grant no bodies, visible wood or animal shelter. In Early135B on Wildwood only, all 473 trees appeared together before movement on both visits, including 154 ticks before return movement. The revised ordering changes existing small plants and stays out of normal journeys.
+
 ## Branch structure · 19 December 2026
 
 **Unreal 5.9 standalone editor PASS. Windows 134 deferred.** The request at 2b61613c supersedes 133 and carries its shrub, contact and audio changes. Build 128 still contains player data. Rotation stopped before removal. Use Play.cmd for the verified Windows 131 build.

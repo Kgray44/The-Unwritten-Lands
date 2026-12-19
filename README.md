@@ -8,9 +8,11 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
-**Branch structure · Windows 134 queued** · In Wildwood, look at the maple against the slope to the right of the trail. Lower forks now connect to the main crown. Young fir and hemlock have fuller lower branches across all three mixed forests. [Editor results and performance limits](docs/STATUS.md) include the saved return. Windows 131 remains playable while the oldest package contains protected player data.
+**Young woodland · Windows 135 queued** · Wildwood, High Corrie and Wildwood Ridge gained 262, 221 and 276 decorative young trees respectively. Look between mature trunks for fir, hemlock and yellow birch. Some appear late on return. [Unreal editor walks and test limits](docs/STATUS.md) cover all three forests. Windows 131 remains the latest verified package.
 
-**Fuller shrubs · included in the 134 request** · The editor walk and saved return now use fuller blueberry, garnet, greywand and hazel shrubs across all three mixed forests. The [contact comparison](docs/STATUS.md) follows a blueberry bush as the character brushes past. Windows 131 remains the verified build.
+**Branch structure · included in the 135 request** · In Wildwood, look at the maple against the slope to the right of the trail. Lower forks now connect to the main crown. Young fir and hemlock have fuller lower branches across all three mixed forests. [Editor results and performance limits](docs/STATUS.md) include the saved return. Windows 131 remains playable while the oldest package contains protected player data.
+
+**Fuller shrubs · included in the 135 request** · The editor walk and saved return now use fuller blueberry, garnet, greywand and hazel shrubs across all three mixed forests. The [contact comparison](docs/STATUS.md) follows a blueberry bush as the character brushes past. Windows 131 remains the verified build.
 
 **Young woodland · editor trial** · Three species of young trees fill some gaps beneath mature crowns. The [matched views and timing results](docs/STATUS.md) cover all three forests. The trial leaves existing saves unchanged.
 
