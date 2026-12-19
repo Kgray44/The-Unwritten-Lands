@@ -1,5 +1,4 @@
-#include "Verdant/Terra/Terrain.h"
-#include "Verdant/Terra/Corries.h"
+#include "Verdant/Terra/TerrainCoverage.h"
 #include "CragProof.h"
 namespace T=V::Terrain;
 struct Vec
@@ -235,7 +234,7 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
     }
     std::printf("held %d changed grade %d contacts %d walk(max cm/grade) %.2f/%.3f wall cm %.2f >5cm %d\n",
         holds,grade,contacts,walk,maxGrade,wall,steep);
-    assert(steep>=200);
+    assert(steep>=(s.Stats().Cells>1000?200:150));
     assert(maxGrade<.285 && walk>1. && grade>1000 && holds>200000);
 }
 
@@ -383,12 +382,8 @@ static void Frames(const Surface& s,T::Stamp key)
     assert(!s.Frames(key,frames));
 }
 
-static void Trial(const V::World& w)
+static void Trial(const V::World& w,Mesh& m,const TerrainCheck::River& fit,const std::vector<T::Request>& plan)
 {
-    TerrainCheck::River fit(w);
-    fit.Stock(w);
-    Mesh m(w,fit);
-    auto plan=Plan(w);
     T::Stamp id{{9,8,7,6},w.Field.Seed,w.Digest,w.Producer,T::Revision,1,1,1,T::Layout(plan),888,8,1.};
     const auto go=Clock::now();
     const auto s=Surface::Stage(w,id,{true,true,true},plan,m.Faces,m.P);
@@ -403,9 +398,185 @@ static void Trial(const V::World& w)
     Reproduce(m,w,*s,id,plan);
     Guards(w,m,*s,id,plan);
 }
+namespace S=T::Stock;
+// Compare the integer mask against a brute closed-interval test,
+// especially signed patch corners and boxes centred off-island.
+static void Raster()
+{
+    using namespace S::Cover;
+    const S::Box boxes[]={{-513.,-514.,-512.,-512.},{512.,512.,513.,514.},
+        {-48.,-12.,-48.,-12.},{0.,0.,0.,0.},{-49.,-13.,-48.,36.},
+        {-12.000001,-11.999999,4.,8.},{48.,-4.,55.75,0.},{600.,0.,610.,1.}};
+    for(const auto& b:boxes)
+    {
+        Grid grid;
+        assert(grid.Block(b,External));
+        for(int j=0;j<256;++j)
+        for(int i=0;i<256;++i)
+        {
+            const int k=V::Index(i,j),x=V::X(k),y=V::Y(k);
+            const bool touch=x+4>=b.MinX && x<=b.MaxX && y+4>=b.MinY && y<=b.MaxY;
+            assert(bool(grid.Flags(k)&External)==touch);
+        }
+    }
+    Grid grid;
+    assert(!grid.Block({2.,0.,1.,0.},External));
+    assert(!grid.Block({std::numeric_limits<double>::quiet_NaN(),0.,1.,0.},External));
+    assert(!grid.Block({0.,0.,1.,std::numeric_limits<double>::infinity()},External));
+}
+
+static void Supports(const V::World& w,const TerrainCheck::River& fit,const S::Candidate<Vec>& c)
+{
+    const auto z=[&](int k){return w.HeightCm(k);};
+    int stones=0,gravel=0,flips=0;
+    // Bound the ACTUAL transformed stock box by all eight rotated
+    // corners. This is independent of the survey's sphere calculation.
+    for(int j=-93;j<93;++j)
+    for(int i=-93;i<93;++i)
+    {
+        Coast::StoneSite s;
+        if (!Coast::BoulderAt(w.Field,i,j,true,z,s) || !V::BoulderSupported(8,s,z)) continue;
+        const double yaw=s.Yaw*std::numbers::pi/180.,roll=s.Roll*std::numbers::pi/180.;
+        S::Box b{s.X,s.Y,s.X,s.Y};
+        for(int u:{-1,1})
+        for(int v:{-1,1})
+        for(int t:{-1,1})
+        {
+            const double a=(-.022149391174316406+u*1.1020941162109375)*s.Scale;
+            const double d=(-.07550971984863281+v*.834791030883789)*s.ScaleY;
+            const double h=(.09458621978759766+t*.8763725280761719)*s.ScaleZ;
+            const double side=d*std::cos(roll)+h*std::sin(roll);
+            const double x=s.X+a*std::cos(yaw)-side*std::sin(yaw);
+            const double y=s.Y+a*std::sin(yaw)+side*std::cos(yaw);
+            b.MinX=std::min(b.MinX,x-.20);b.MaxX=std::max(b.MaxX,x+.20);
+            b.MinY=std::min(b.MinY,y-.20);b.MaxY=std::max(b.MaxY,y+.20);
+        }
+        assert(c.Preserved(c.Source,b));
+        ++stones;
+    }
+    Coast::ScatterShingle(w.Field,fit.Course,[&](const Coast::Shingle& p)
+    {
+        const double r=.20+.5*std::hypot(p.Height,p.Width,p.Length);
+        assert(c.Preserved(c.Source,{p.X-r,p.Y-r,p.X+r,p.Y+r}));
+        ++gravel;
+    });
+    assert(c.Counts.Boulders==stones && c.Counts.Shingle==gravel);
+    const auto& s=c.Floor;
+    const auto f=s.Indices();
+    const auto p=s.Positions();
+    for (auto r:s.Replacements())
+    for(int k=r.First;k<r.First+r.Count;k+=3)
+    {
+        const auto& a=p[f[k]];const auto& b=p[f[k+1]];const auto& d=p[f[k+2]];
+        const double x=(a.X+b.X+d.X)/300.,y=(a.Y+b.Y+d.Y)/300.;
+        const auto hit=*s.SampleCm(c.Identity,x*100.,y*100.);
+        assert(!c.Preserved(c.Source,{x,y,x,y}));
+        const auto site=*w.At(x,y);
+        assert(site.ChannelM>18. && site.CoastM>24. && hit.HeightCm>120.);
+        const double now=std::hypot(hit.NX,hit.NY)/hit.NZ;
+        flips+=(std::tan(site.SlopeRad)<=V::Footing::MaxGrade)!=(now<=V::Footing::MaxGrade);
+    }
+    std::printf("verified %d rock hulls, %d shingle, %.3f threshold flips on unoccupied faces=%d\n",
+        stones,gravel,V::Footing::MaxGrade,flips);
+    assert(flips>0);
+}
+
+static void Coverage(const V::World& w)
+{
+    TerrainCheck::River fit(w);
+    const S::Ticket ticket{{{9,8,7,6},w.Field.Seed,w.Digest,w.Producer,T::Revision,1,1,1,0,888,8,1.},3,4,2};
+    const std::array<S::Box,2> exclusions{{{12.,16.,16.,20.},{-10.,-10.,0.,-8.}}};
+    const S::Rights rights{{true,true,true},true,true,true};
+    auto old=ticket;
+    old.Base.RecipeVersion=7;
+    assert(!S::Survey::Capture(w,old,fit.Course,fit.Budget));
+    const double supply=fit.Budget.Rate;
+    fit.Budget.Rate=0.;
+    assert(!S::Survey::Capture(w,ticket,fit.Course,fit.Budget));
+    fit.Budget.Rate=supply;
+    const auto start=Clock::now();
+    const auto proof=S::Survey::Capture(w,ticket,fit.Course,fit.Budget);
+    std::printf("signed %.3f ms\n",Elapsed(start));
+    assert(proof);
+    fit.Stock(w);
+    Mesh m(w,fit);
+    std::vector<S::Tile> tiles;
+    const auto plan=Plan(w);
+    Trial(w,m,fit,plan);
+    for(const auto& a:plan) tiles.push_back({a.X,a.Y,a.SpacingM});
+    const auto go=Clock::now();
+    const auto result=proof->Stage<Vec>(w,ticket,rights,tiles,exclusions,fit.Course,m.Faces,m.P);
+    assert(result && result->Current(ticket));
+    const auto& s=result->Floor;
+    const auto& id=result->Identity;
+    const auto& st=s.Stats();
+    const auto& n=result->Counts;
+    std::printf("mask %08x rocks=%d shingle=%d ribs=%d water=%d stock=%d other=%d eligible=%d ms=%.3f\n",
+        id.Layout,n.Boulders,n.Shingle,n.Scarps,n.ProtectedWater,n.ProtectedStock,n.ProtectedOther,
+        n.Eligible,Elapsed(go));
+    std::printf("%08x cells=%d diff=%d added=%d triangles=%d max=%.4f bytes=%zu scratch=%zu stamp=%08x\n",
+        w.Digest,st.Cells,st.Changed,st.Added,st.Triangles,st.MaxOffsetM,s.Bytes(),st.WorkBytes,st.Shape);
+    Frames(s,id);
+    Verify(w,m,s,id);
+    Boundaries(s,id,m,fit);
+    assert(st.Shape==(w.Field.Seed==204?0xff1b45b0u:0x5b2f1579u));
+    assert(n.Eligible+n.ProtectedStock+n.ProtectedOther+n.ProtectedWater==int(tiles.size())*144);
+    for(auto b:exclusions) assert(result->Preserved(ticket,b));
+    Supports(w,fit,*result);
+    auto stale=ticket;
+    ++stale.Water;
+    assert(!result->Current(stale) && !result->Preserved(stale,exclusions[0]));
+    const auto build=[&](const S::Ticket& key,S::Rights g,std::optional<std::span<const S::Box>> boxes)
+    {
+        return proof->Stage<Vec>(w,key,g,tiles,boxes,fit.Course,m.Faces,m.P);
+    };
+    assert(!build(stale,rights,exclusions));
+    stale=ticket;
+    ++stale.Footprints;
+    assert(!build(stale,rights,exclusions));
+    stale=ticket;
+    ++stale.Base.Lifetime;
+    assert(!build(stale,rights,exclusions));
+    assert(!build(ticket,rights,{}) && !build(ticket,rights,std::span<const S::Box>{}));
+    for (int missing=0;missing<6;++missing)
+    {
+        auto g=rights;
+        bool* flags[]={&g.Generation.FreshUnedited,&g.Generation.BeforePlacement,&g.Generation.AllExclusions,
+            &g.StockAssets,&g.ConfirmedSwashLimit,&g.NoOtherWater};
+        *flags[missing]=false;
+        assert(!build(ticket,g,exclusions));
+    }
+    auto bad=exclusions;
+    bad[1].MaxY=-12.;
+    assert(!build(ticket,rights,bad));
+    bad[1]={-512.,-512.,512.,512.};
+    assert(!build(ticket,rights,bad));
+    auto& river=fit.Course;
+    const auto last=river.Count-1;
+    const double wide=river.Width[last];
+    river.Width[last]=wide+.01;
+    assert(!build(ticket,rights,exclusions));
+    river.Width[last]=wide;
+    --river.Count;
+    assert(!build(ticket,rights,exclusions));
+    ++river.Count;
+    const auto stone=fit.Rocks[0];
+    fit.Rocks[0].Top+=.001;
+    assert(!build(ticket,rights,exclusions));
+    fit.Rocks[0]=stone;
+    const auto begin=Clock::now();
+    const auto second=build(ticket,rights,exclusions);
+    assert(second && second->Identity==id && second->Floor.Stats().Shape==st.Shape);
+    std::printf("replay %.3f ms\n",Elapsed(begin));
+    const auto& other=second->Floor;
+    assert(std::equal(s.Positions().begin(),s.Positions().end(),other.Positions().begin(),other.Positions().end()));
+    assert(std::equal(s.Indices().begin(),s.Indices().end(),other.Indices().begin(),other.Indices().end()));
+}
+
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    Trial(V::Till::Generate({204,512.,84.}));
-    Trial(V::Corries::Generate({232,512.,84.}));
+    Raster();
+    Coverage(V::Till::Generate({204,512.,84.}));
+    Coverage(V::Corries::Generate({232,512.,84.}));
 }

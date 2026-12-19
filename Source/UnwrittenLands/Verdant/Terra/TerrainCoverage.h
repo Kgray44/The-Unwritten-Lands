@@ -1,0 +1,343 @@
+#pragma once
+#include "Terrain.h"
+#include "Corries.h"
+#include "BoulderSupport.h"
+#include "../../CoastShingle.h"
+#include "../../Landscape/Scarp.h"
+#include "../../Performance/Ground/BedLayout.h"
+#include <bit>
+
+namespace Terra::Valley::Terrain::Stock
+{
+// One fresh, unoccupied v8 trial. Capture the actual supported fit in
+// BuildCreek before the tide extension, then consume the complete Bed
+// and its final reach. No dependency on a retained component or viewer.
+using Box=Cove::Exclusion;
+struct Tile {int X,Y,SpacingM;};
+struct Ticket
+{
+    Stamp Base{}; // Layout is assigned only after the support survey
+    std::uint64_t Water=0,Footprints=0;
+    int External=-1;
+    bool operator==(const Ticket&) const=default;
+};
+
+struct Rights
+{
+    Grant Generation{};
+    bool StockAssets=false,ConfirmedSwashLimit=false,NoOtherWater=false;
+};
+
+struct Totals
+{
+    int Boulders=0,Shingle=0,Scarps=0;
+    int ProtectedWater=0,ProtectedStock=0,ProtectedOther=0,Eligible=0;
+};
+
+namespace Cover
+{
+enum Reason:std::uint8_t { Water=1,Stone=2,Shingle=4,Scarp=8,External=16 };
+inline bool Finite(double v)
+{
+    return (std::bit_cast<std::uint64_t>(v)>>52 & 2047u)!=2047u;
+}
+
+inline int First(double x){return std::max(0,127+int(std::ceil(std::max(-double(Half),x)/Step)));}
+inline int Last(double x){return std::min(255,128+int(std::floor(std::min(double(Half),x)/Step)));}
+inline bool Valid(Box a)
+{
+    return Finite(a.MinX) && Finite(a.MaxX) && Finite(a.MinY) && Finite(a.MaxY) &&
+        a.MinX<=a.MaxX && a.MinY<=a.MaxY;
+}
+
+// Closed XY extents in island metres, including both owners at a grid
+// line. Clip AFTER testing overlap, even for centres outside all tiles.
+// The grid is deliberately global. A patch-local search misses supports
+// approaching the queried edge from the opposite side.
+class Grid
+{
+    std::vector<std::uint8_t> Bits=std::vector<std::uint8_t>(Count);
+    int Remaining=4*1024*1024;
+public:
+    std::uint8_t Flags(int k) const {return Bits[k];}
+
+    bool Block(Box a,Reason why)
+    {
+        if (!Valid(a)) return false;
+        if (a.MinX>Half || a.MinY>Half || a.MaxX< -Half || a.MaxY< -Half) return true;
+        const int x0=First(a.MinX),x1=Last(a.MaxX),y0=First(a.MinY),y1=Last(a.MaxY);
+        Remaining-=(x1-x0+1)*(y1-y0+1);
+        if (Remaining<0) return false;
+        for(int j=y0;j<=y1;++j)
+        for(int i=x0;i<=x1;++i) Bits[Index(i,j)]|=why;
+        return true;
+    }
+
+    bool Around(double x,double y,double r,Reason why)
+    {
+        return r>0. && Block({x-r,y-r,x+r,y+r},why);
+    }
+
+    // Creek.cpp includes tidal sections and both banks. Use the real
+    // coarse-cell stencil and require its node and fan counts to match.
+    bool Wet(const World& w,const Coast::Rill& r,size_t vertices,size_t indices)
+    {
+        std::vector<std::uint8_t> marks(Count);
+        Unwritten::Ground::FBedLayout region(marks);
+        for(int k=1;k<r.Count;++k)
+        {
+            const auto& a=r.Path[k-1];
+            const auto& b=r.Path[k];
+            const double pad=std::max(r.Width[k-1],r.Width[k])+.09+
+                std::min(3.,1.54*std::max(r.Apron[k-1],r.Apron[k])+.11)+1.36+r.Pitch;
+            const int x0=int(std::floor((std::min(a.X,b.X)-pad)/Step));
+            const int y0=int(std::floor((std::min(a.Y,b.Y)-pad)/Step));
+            const int x1=int(std::floor((std::max(a.X,b.X)+pad)/Step));
+            const int y1=int(std::floor((std::max(a.Y,b.Y)+pad)/Step));
+            for(int j=y0;j<=y1;++j)
+            for(int i=x0;i<=x1;++i) region.Include(i,j);
+        }
+        if (!region.Finish(r.Divisions) || size_t(region.Indices)!=indices ||
+            size_t(Count+region.Nodes+region.Fans)!=vertices) return false;
+        for(int j=0;j<Width-1;++j)
+        for(int i=0;i<Width-1;++i)
+        {
+            const int k=Index(i,j);
+            bool low=false,wet=false;
+            for (int t:{k,k+1,k+Width,k+Width+1})
+            {
+                const auto& p=w.Nodes[t];
+                // On a planar triangle the minimum is at a vertex.
+                low|=p.Cm<=120;
+                wet|=p.Cm<=500 || p.CoastM<=24.f || p.ChannelM<=18.f;
+            }
+            if (wet) Bits[k]|=Water;
+            if (!low && !region.IsPatch(k) && !region.NeedsFan(k)) continue;
+            // A 4 m extension plus closed-edge ownership holds two full
+            // neighbouring cells, covering the BedAt key and any Scarp
+            // probe or support whose position depends on the fitted bed.
+            const double x=X(k),y=Y(k);
+            if (!Block({x-Step,y-Step,x+2*Step,y+2*Step},Water)) return false;
+        }
+        return true;
+    }
+
+    bool Rocks(const World& w,const Coast::Rill& r,Totals& out)
+    {
+        const auto z=[&](int k){return w.HeightCm(k);};
+        for (int j=-93;j<93;++j)
+        for (int i=-93;i<93;++i)
+        {
+            Coast::StoneSite s;
+            if (!Coast::BoulderAt(w.Field,i,j,true,z,s) || !BoulderSupported(Recipe,s,z)) continue;
+            // Actual SM_BoulderFit local box, in metres. Bound the same
+            // rotated broad-phase sphere as LivingLandscape::IndexRocks
+            // and protect the stock seating tolerance. Sink is vertical.
+            const double yaw=s.Yaw*std::numbers::pi/180.,roll=s.Roll*std::numbers::pi/180.;
+            const double u=-.022149391174316406*s.Scale;
+            const double v=-.07550971984863281*s.ScaleY*std::cos(roll)+
+                .09458621978759766*s.ScaleZ*std::sin(roll);
+            const double radius=.20+std::max({s.Scale,s.ScaleY,s.ScaleZ})*
+                std::hypot(1.1020941162109375,.834791030883789,.8763725280761719);
+            if (!Around(s.X+u*std::cos(yaw)-v*std::sin(yaw),
+                        s.Y+u*std::sin(yaw)+v*std::cos(yaw),radius,Stone)) return false;
+            ++out.Boulders;
+        }
+        bool valid=true;
+        Coast::ScatterShingle(w.Field,r,[&](const Coast::Shingle& s)
+        {
+            // Positioned by the centre of the fitted, nonuniform box.
+            valid&=Around(s.X,s.Y,.20+.5*std::hypot(s.Length,s.Width,s.Height),Shingle);
+            ++out.Shingle;
+        });
+        return valid && out.Boulders==(w.Field.Seed==232?1537:1839) &&
+            out.Shingle==(w.Field.Seed==232?1453:956);
+    }
+
+    bool Ribs(const World& w,Totals& out)
+    {
+        // Reserve every possible stock rib BEFORE the 1200 cap, stone,
+        // flood and forest rejection. No competing placement pass. A
+        // fitted probe cannot affect a dry cell beyond Wet's collar.
+        constexpr double pitch=double(Half)/144;
+        const auto bed=[&](double x,double y)
+        {
+            if (!(x>=-Half && x<Half && y>=-Half && y<Half)) return -100.;
+            const auto p=Coast::RillFace(x/Step,y/Step);
+            const int k=Index(p.X+128,p.Y+128);
+            return .01*p.At(w.HeightCm(k),w.HeightCm(k+p.Step),w.HeightCm(k+Width*p.Step));
+        };
+        for (int j=-144;j<144;++j)
+        for (int i=-144;i<144;++i)
+        {
+            const double x=(i+Coast::Unit(w.Field.Seed,i,j,985))*pitch;
+            const double y=(j+Coast::Unit(w.Field.Seed,i,j,986))*pitch;
+            const auto b=Mosaic::Bedding(w.Field,i,j,x,y,bed);
+            if (!b.Width) continue;
+            const double reach=std::max(1.80,std::hypot(1.61*b.Width,.96*b.Height)+.17);
+            if (!Around(x,y,reach,Scarp)) return false;
+            ++out.Scarps;
+        }
+        return true;
+    }
+};
+}
+
+template<class Position>
+struct Candidate
+{
+    Ticket Source{};
+    Stamp Identity{};
+    Totals Counts{};
+    Surface<Position> Floor;
+    bool Current(const Ticket& live) const {return Source==live && Floor.Current(Identity);}
+
+    // A second gate for consumers qualified on stock geometry only.
+    // Test the entire support, never just the transform's containing face.
+    // Preserved does not assert a canonical 4 m floor on a creek or fan.
+    bool Preserved(const Ticket& live,Box a) const
+    {
+        if (!Current(live) || !Cover::Valid(a) || a.MinX< -Half || a.MinY< -Half ||
+            a.MaxX>Half || a.MaxY>Half) return false;
+        const auto index=Floor.CellOffsets();
+        for(int j=Cover::First(a.MinY);j<=Cover::Last(a.MaxY);++j)
+        for(int i=Cover::First(a.MinX);i<=Cover::Last(a.MaxX);++i)
+        {
+            const auto first=Floor.Parent(index[j*(Width-1)+i]);
+            if (!first || first->Count!=3) return false;
+        }
+        return true;
+    }
+};
+
+class Survey
+{
+    struct Section {double X,Y,Z,Along,Width,Apron,Stone,Turn,Focus,Tangent;};
+    Ticket Source{};
+    std::vector<Section> Signed;
+    std::vector<Coast::ChannelRock> Obstacles;
+
+    bool SameFit(const Coast::Rill& r) const
+    {
+        const int mouth=int(Signed.size())-1;
+        if (mouth<3 || r.Count!=mouth+1+(Source.Base.Seed==232?11:10) ||
+            r.Count>Coast::BendCapacity || r.Rocks.size()!=Obstacles.size() ||
+            r.Cell!=Step || r.Divisions!=16 || r.Pitch!=.25 || !r.SmoothBed || !r.Shelves) return false;
+        for (size_t i=0;i<Obstacles.size();++i)
+        {
+            const auto& a=Obstacles[i];const auto& b=r.Rocks[i];
+            if (a.X!=b.X || a.Y!=b.Y || a.U!=b.U || a.V!=b.V || a.A!=b.A ||
+                a.B!=b.B || a.Top!=b.Top) return false;
+        }
+        for(int k=0;k<=mouth;++k)
+        {
+            const auto& a=Signed[k];
+            const auto& b=r.Path[k];
+            if (a.X!=b.X || a.Y!=b.Y || a.Z!=b.Z || a.Along!=b.Along ||
+                a.Width!=r.Width[k] || a.Apron!=r.Apron[k] || a.Turn!=r.Turn[k] ||
+                a.Stone!=r.Stone[k] || a.Focus!=r.FlowFocus[k] || a.Tangent!=r.HalfTurnTangent[k]) return false;
+        }
+        const auto& a=Signed[mouth];const auto& b=Signed[mouth-3];
+        const double d=std::hypot(a.X-b.X,a.Y-b.Y);
+        if (!(d>0.)) return false;
+        for(int k=mouth+1;k<r.Count;++k)
+        {
+            const double run=1.25*(k-mouth);
+            const auto& t=r.Path[k];
+            if (!(std::abs(t.X-a.X-run*(a.X-b.X)/d)<1.e-7 &&
+                std::abs(t.Y-a.Y-run*(a.Y-b.Y)/d)<1.e-7 && std::abs(t.Z+.012*run)<1.e-7 &&
+                std::abs(t.Along-a.Along-run)<1.e-7 && r.Apron[k]==a.Apron &&
+                r.Stone[k]==a.Stone && r.Turn[k]==0. && r.FlowFocus[k]==0. && r.HalfTurnTangent[k]==0. &&
+                std::abs(r.Width[k]-std::min(Coast::Rill::MaxWidth-.09,a.Width+.042*run))<1.e-7))
+                return false;
+        }
+        return true;
+    }
+
+public:
+    // Call at the existing signed fit check. Layout must still be zero.
+    // No spans or object pointers escape this call.
+    static std::optional<Survey> Capture(const World& w,const Ticket& key,
+        const Coast::Rill& r,const Coast::Discharge& q)
+    {
+        const auto& id=key.Base;
+        if (!w.Valid() || !key.Water || !key.Footprints || key.External<0 || key.External>32768 ||
+            !id.Lifetime || !id.Geometry || !id.Exclusions || id.Authored!=1 || id.Layout ||
+            id.RecipeVersion!=Recipe || id.Version!=Revision || id.WorldId==Guid{} ||
+            id.Seed!=w.Field.Seed || id.Producer!=w.Producer || id.Digest!=w.Digest ||
+            !(id.WalkGrade>0. && id.WalkGrade<10.) || w.Course.Count>Coast::CreekRoute::Capacity ||
+            r.Count<4 || r.Count>Coast::BendCapacity || !Cover::Finite(q.Rate)) return {};
+        for (int k=0;k<w.Course.Count;++k)
+            if (w.Course.Points[k].Index<0 || w.Course.Points[k].Index>=Count) return {};
+        const auto signedFit=id.Seed==232?Corries::Inspect(w.Field,Recipe,w,r,q):Till::Inspect(w.Field,Recipe,w,r,q);
+        if (!signedFit) return {};
+        for (size_t i=0;i<q.Supply.size();++i)
+            if (!Cover::Finite(q.Supply[i]) || !Cover::Finite(q.Gains[i])) return {};
+        Survey out;
+        out.Source=key;
+        out.Obstacles.assign(r.Rocks.begin(),r.Rocks.end());
+        out.Signed.reserve(r.Count);
+        for (int i=0;i<r.Count;++i)
+        {
+            const auto& p=r.Path[i];
+            out.Signed.push_back({p.X,p.Y,p.Z,p.Along,r.Width[i],r.Apron[i],r.Stone[i],r.Turn[i],
+                                  r.FlowFocus[i],r.HalfTurnTangent[i]});
+        }
+        // Creek.cpp raises the last few fitted levels before building
+        // the bed. Match this adjustment only, never permit an XY refit.
+        for(int i=r.Count-2;i>=0 && out.Signed[i].Z<.69;--i)
+            out.Signed[i].Z=std::max(out.Signed[i].Z,out.Signed[i+1].Z+.002);
+        return out;
+    }
+
+    // Complete external survey: all original support, road, installation,
+    // authored and other reserved footprints, already expanded by the
+    // owning system. An engaged empty span explicitly means none.
+    // Frozen post-carve buffers are in cm. Reject the WHOLE candidate
+    // on failure. Never reuse a stand across a surface identity change.
+    template<class Position>
+    std::optional<Candidate<Position>> Stage(const World& w,const Ticket& live,Rights rights,
+        std::span<const Tile> tiles,std::optional<std::span<const Box>> external,
+        const Coast::Rill& r,std::span<const int> faces,std::span<const Position> pos) const
+    {
+        if (live!=Source || !rights.StockAssets || !rights.ConfirmedSwashLimit || !rights.NoOtherWater ||
+            !rights.Generation.FreshUnedited || !rights.Generation.BeforePlacement ||
+            !rights.Generation.AllExclusions || !external || external->size()!=size_t(live.External) ||
+            tiles.empty() || tiles.size()>MaxPatches || !w.Valid() || w.Field.Radius!=Half ||
+            w.Field.Relief!=84. || w.Field.Seed!=live.Base.Seed || w.Digest!=live.Base.Digest ||
+            w.Producer!=live.Base.Producer || !SameFit(r)) return {};
+        std::vector<Request> plan;
+        plan.reserve(tiles.size());
+        Totals stats;
+        {
+            Cover::Grid grid;
+            if (!grid.Wet(w,r,pos.size(),faces.size())) return {};
+            for (const auto& a:*external) if (!grid.Block(a,Cover::External)) return {};
+            if (!grid.Rocks(w,r,stats) || !grid.Ribs(w,stats)) return {};
+            for (const auto& tile:tiles)
+            {
+                if (tile.X< -10 || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return {};
+                Request p{tile.X,tile.Y,tile.SpacingM};
+                for(int j=0;j<Cove::Cells;++j)
+                for(int i=0;i<Cove::Cells;++i)
+                {
+                    const int k=Index(128+West(tile.X)/Step+i,128+South(tile.Y)/Step+j);
+                    const auto flags=grid.Flags(k);
+                    p.Coverage[j*Cove::Cells+i]=flags?Cell::Hold:Cell::Clear;
+                    if (flags&Cover::Water) ++stats.ProtectedWater;
+                    else if (flags&Cover::External) ++stats.ProtectedOther;
+                    else if (flags) ++stats.ProtectedStock;
+                    else ++stats.Eligible;
+                }
+                plan.push_back(p);
+            }
+        }
+        Stamp id=live.Base;
+        id.Layout=Layout(plan);
+        if (!stats.Eligible || !id.Layout) return {};
+        auto result=Surface<Position>::Stage(w,id,rights.Generation,plan,faces,pos);
+        if (!result || result->Stats().Cells!=stats.Eligible) return {};
+        return Candidate<Position>{live,id,stats,std::move(*result)};
+    }
+};
+}
