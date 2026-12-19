@@ -54,3 +54,11 @@ PASS for the pilot on Core 052f991c with 010d432f, Evidence/109-ForestC.log. The
 Preparation used 55 visits, 37.4865 ms total, .9150 ms peak and .0107 ms for the proof. The commit step reported 1.506 ms. Arbor staged all 28 with zero skipped. All five pose hashes match WoodlandA. Ready at frame 210, visible at travel teardown. The 871 ordered floor locations match WoodlandA.
 
 Separate island spruce presentation NOT VERIFIED. ForestC logged the wind material instance and no ARBOR V02 split or readiness. At this revision the stock art gate compares the wind instance with its parent asset directly. Core owns the parent check and a fresh visual trial. No change to Biosphere selection is indicated.
+
+## Returning to the same cove
+
+PASS for portable reconstruction against aba59382. Run Pilot.cpp as two processes with --revisit then --restart, using --pilot extraction as above. The first interrupts a partially prepared batch with a different world GUID, rejects stale reuse, generates a fresh cove, visits a second GUID with identical terrain, then reconstructs the first in reverse tile order. The second starts again with no live cache. Every complete build has the same 96 tiles, 28 trees, 23 proxies, 872 herbs and three ForestC digests. Both CSV outputs are identical. Arbor's CurrentGrant rejects the wrong world GUID, a different edits revision or recipe 7. Original controls still pass.
+
+No FPilot selection change needed for an unmodified cove with a fresh job. Core must retire prior displays, carriers and jobs before rebuilding, bind the destination WorldId before constructing ValleyWorld, restore it on rollback and clear only the authorized, unedited return through StrandPass. The original LoadWaymark switch veto is outside FPilot. Epoch and serial 1 are per stand and agree with Arbor. Never reuse a pilot across stand lifetimes even for the same GUID.
+
+The projected gap from the 43 cm Visit capsule to the nearest of these 23 bodies is 4.348720 m over the +X 0–47.71753 m centreline. This excludes stock collisions and covers no off-route arrivals. A waymark tested before deferred bodies exist requires a known safe landing or Core preflight against those bodies. Never alter placements around the returning pawn. Native K/N/B, serialized saves, live restart and arbitrary landings were not exercised by this test.
