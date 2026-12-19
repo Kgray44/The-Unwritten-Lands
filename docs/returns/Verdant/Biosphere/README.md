@@ -1,5 +1,7 @@
 # Verdant V3 · Biosphere
 
+**Province** · [Fresh woodland, thickets, low colonies and paired sightlines](Province.md). Source trial. The first Core terrain run reached a forest assertion. The corrected reader compiled and awaits replay.
+
 **Bower** · [Four denser shrub meshes and a measured space comparison for young trees](Bower.md). Private authoring passed. Native play review is separate.
 
 **Survey133B** · [Native footprint corrections and the matched placement replay](Survey133.md) supersede estimated radii for these inputs.
