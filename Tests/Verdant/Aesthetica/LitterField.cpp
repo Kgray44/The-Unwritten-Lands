@@ -28,6 +28,85 @@ struct Gap
     }
 };
 
+struct Timed
+{
+    Grid Data;
+    std::vector<double> Times;
+    double Total=0.;
+    template<int Batch>
+    void Step(const W::World& world,const W::Canopy& trees)
+    {
+        const auto id=trees.Snapshot();
+        const int row=Data.Rows();
+        if (row==Grid::Size) return;
+        assert(Data.Pixels(world,trees,id).empty());
+        const auto start=Clock::now();
+        const auto expired=[start]{return Milliseconds(start)>=.19;};
+        auto result=Result::Partial;
+        if constexpr (Batch==Grid::Size)
+        {
+            // The current adapter at f8b3d355 polls once per row.
+            for (int i=0;i<3;++i)
+            {
+                result=Data.Next(world,trees,id);
+                if (result!=Result::Partial || expired()) break;
+            }
+        }
+        else result=Data.Advance<Batch>(world,trees,id,expired);
+        const double ms=Milliseconds(start);
+        Total+=ms;
+        Times.push_back(ms);
+        assert(Data.Rows()>=row && Data.Rows()<=row+3 && Times.size()<=Grid::Size*Grid::Size/Batch);
+        assert(result==(Data.Rows()==Grid::Size ? Result::Complete : Result::Partial));
+    }
+    void Check(int batch,const W::World& world,const W::Canopy& trees,std::span<const Grid::Texel> reference)
+    {
+        const auto pixels=Data.Pixels(world,trees,trees.Snapshot());
+        assert(Data.CapacityBytes()==reference.size_bytes() && Times.size()>=171);
+        assert(std::equal(pixels.begin(),pixels.end(),reference.begin(),reference.end()));
+        std::sort(Times.begin(),Times.end());
+        std::printf("%d samples %zu calls %.4f ms total, ms p50/p95/max %.4f %.4f %.4f\n",batch,
+            Times.size(),Total,Times[Times.size()/2],Times[Times.size()*95/100],Times.back());
+    }
+};
+
+static void Budget(const W::World& world,const W::Canopy& trees,std::span<const Grid::Texel> reference)
+{
+    const auto id=trees.Snapshot();
+    Grid stale,gap,mixed;
+    const auto stop=[]{return true;};
+    assert(stale.Advance(world,trees,id,stop)==Result::Partial && !stale.Rows());
+    assert(stale.Advance(world,trees,id+1,stop)==Result::Invalid);
+    assert(stale.Next(world,trees,id)==Result::Invalid && stale.Pixels(world,trees,id).empty());
+    // The fixture fails at column 306, after five complete 57-sample groups.
+    for (int i=0;i<5;++i) assert(gap.Advance(world,Gap{trees},id,stop)==Result::Partial);
+    assert(gap.Advance(world,Gap{trees},id,stop)==Result::Invalid);
+    assert(gap.Advance(world,trees,id,stop)==Result::Invalid && !gap.Rows());
+    assert(mixed.Advance(world,trees,id,stop)==Result::Partial && !mixed.Rows());
+    assert(mixed.Next(world,trees,id)==Result::Partial && mixed.Rows()==1);
+    while (mixed.Rows()<Grid::Size)
+    {
+        const int next=std::min(mixed.Rows()+3,Grid::Size);
+        const auto result=mixed.Advance(world,trees,id,[]{return false;});
+        assert(mixed.Rows()==next && result==(next==Grid::Size ? Result::Complete : Result::Partial));
+    }
+    const auto pixels=mixed.Pixels(world,trees,id);
+    assert(std::equal(pixels.begin(),pixels.end(),reference.begin(),reference.end()));
+    // Interleave all three strategies, rotating the first caller each turn.
+    Timed base,third,ninth;
+    for (int i=0;base.Data.Rows()<Grid::Size || third.Data.Rows()<Grid::Size || ninth.Data.Rows()<Grid::Size;++i)
+        for (int j=0;j<3;++j)
+            switch ((i+j)%3)
+            {
+            case 0:base.Step<513>(world,trees);break;
+            case 1:third.Step<171>(world,trees);break;
+            case 2:ninth.Step<57>(world,trees);break;
+            }
+    base.Check(513,world,trees,reference);
+    third.Check(171,world,trees,reference);
+    ninth.Check(57,world,trees,reference);
+}
+
 static void Save(std::span<const Grid::Texel> pixels,const char* file)
 {
     assert(!std::ifstream(file).good() && pixels.size_bytes()==1052676);
@@ -118,6 +197,7 @@ static void Test(W::World world,const char* file,const char* coarseFile=nullptr)
     assert(data.Pixels(world,alternate,id).empty());
     assert(data.Pixels(world,alternate,alternate.Snapshot()).empty());
     assert(data.Next(world,trees,id)==Result::Complete);
+    Budget(world,trees,raw);
 #if defined(VERDANT_ARETES_SURVEY)
     assert(data.Pixels(old,trees,id).empty());
     assert(data.Pixels(old,before,before.Snapshot()).empty());

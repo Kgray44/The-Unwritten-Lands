@@ -37,11 +37,13 @@ public:
                Producer==W.Producer && Trees.Current(W) && Trees.Snapshot()==Token;
     }
 
-    // At most one row per call. The caller budgets between rows on the
-    // game thread. ADL selects the producer's own Woodland::Channels.
-    template<class World,class Forest>
-    Result Next(const World& W,const Forest& Trees,std::uint64_t Occupancy)
+    // Yield within expensive refined rows. Preserve the three-row ceiling
+    // and never expose a partial grid. No world or canopy borrow survives
+    // the call. ADL selects the producer's own Woodland::Channels.
+    template<int Batch=57,class World,class Forest,class Deadline>
+    Result Advance(const World& W,const Forest& Trees,std::uint64_t Occupancy,Deadline Expired)
     {
+        static_assert(Batch>0 && Size%Batch==0);
         if (!Token)
         {
             if (Failed || !Occupancy || !Trees.Current(W) || Trees.Snapshot()!=Occupancy) return Invalidate();
@@ -52,14 +54,26 @@ public:
         }
         if (!Matches(W,Trees,Occupancy)) return Invalidate();
         if (Line==Size) return Result::Complete;
-        for (int I=0;I<Size;++I)
+        for (int Block=0;Block<3*Size/Batch;++Block)
         {
-            const auto F=Trees.At(W,2.*I-512.,2.*Line-512.);
-            if (!F) return Invalidate();
-            Buffer.push_back(Channels(*F));
+            const int First=int(Buffer.size())-Line*Size;
+            const int End=First+Batch<Size ? First+Batch : Size;
+            for (int I=First;I<End;++I)
+            {
+                const auto F=Trees.At(W,2.*I-512.,2.*Line-512.);
+                if (!F) return Invalidate();
+                Buffer.push_back(Channels(*F));
+            }
+            if (End==Size && ++Line==Size) return Result::Complete;
+            if (Expired()) break;
         }
-        ++Line;
-        return Line==Size ? Result::Complete : Result::Partial;
+        return Result::Partial;
+    }
+
+    template<class World,class Forest>
+    Result Next(const World& W,const Forest& Trees,std::uint64_t Occupancy)
+    {
+        return Advance<Size>(W,Trees,Occupancy,[]{return true;});
     }
 
     int Rows() const {return Line;}
