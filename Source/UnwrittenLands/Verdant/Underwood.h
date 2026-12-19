@@ -190,7 +190,6 @@ struct FLayer
     }
 #endif
     TArray<FSoftObjectPath> BrushPaths;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // A display substitution across both ordinary and regrowth groups.
     // Keep the stock meshes resident and validate the complete set first.
     TArray<FSoftObjectPath> Bower;
@@ -216,14 +215,14 @@ struct FLayer
         for (int I=0;I<Bower.Num();++I)
         {
             auto* Mesh=Cast<UStaticMesh>(Bower[I].ResolveObject());
-            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
+            if (!Mesh || Mesh->GetPathName()!=Bower[I].ToString()) return false;
+            if (Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
                 Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=Base) return false;
             for (int L=0;L<4;++L)
                 if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=Counts[I][L]) return false;
         }
         return true;
     }
-#endif
     TUniquePtr<W::Thicket> Thicket;
     int BrushCheck=0,BrushUpload=GroundSlots,BrushWaiting=0,BrushCount=0;
     uint64 BrushHash=14695981039346656037ull;
@@ -285,7 +284,7 @@ struct FLayer
     int PriorKind=0,PriorSlot=0,Check=0,Upload=0,Total=0,Waiting=0;
     double WorkMs=0.,PeakMs=0.;
 
-    bool Request(TArray<FSoftObjectPath>& Assets)
+    bool Request(TArray<FSoftObjectPath>& Assets, bool Mixed)
     {
         const TCHAR* Cmd=FCommandLine::Get();
         if (FParse::Param(Cmd,TEXT("HomesteadTrial")) ||
@@ -314,8 +313,8 @@ struct FLayer
             }
             Assets.Append(BrushPaths);
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
+            if (Mixed && !Wildwood::ReviewLayer(TEXT("WoodlandCopseControl"))) RequestBower(Assets);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Wildwood::ReviewLayer(TEXT("WoodlandBower"))) RequestBower(Assets);
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
@@ -420,7 +419,6 @@ struct FLayer
                     Arbor::Juvenile::Forms[K-BrushEnd].Triangles) : Biosphere::Copse::Find(Code(K))->Triangles;
             for (int L=0;L<4;++L) if (unsigned(Mesh->GetNumTriangles(L))!=Counts[L]) return false;
         }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (K>=GroundSlots && K<BrushEnd && S.Owner->Recipe.ForestVersion==2 && Bower.Num())
         {
             if (!BowerChecked)
@@ -437,6 +435,7 @@ struct FLayer
                     Code(K),*Mesh->GetName(),Slot,Poses[Slot].Num());
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // Replace only the extra nursery layer. The original 414 batch
         // remains the fallback and the control for all its own sites.
         if (Slot==BankEnd && Arbor::Bristle::Find(Code(K)) && !Bristle.IsNull())

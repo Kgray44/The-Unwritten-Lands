@@ -416,7 +416,7 @@ struct FWindwardStand
                     Verdant::Wildwood::DisplayLayer(TEXT("WildwoodRegrowth")))
                 {
                     auto Layer=MakeUnique<Verdant::Underwood::FLayer>();
-                    if (Layer->Request(Assets)) Regrowth=MoveTemp(Layer);
+                    if (Layer->Request(Assets,A->Recipe.ForestVersion==2)) Regrowth=MoveTemp(Layer);
                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=inputs"));
                 }
             }
