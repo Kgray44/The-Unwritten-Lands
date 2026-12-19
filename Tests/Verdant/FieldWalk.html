@@ -71,13 +71,24 @@ function show(i,walking=false){
  if(!walking)stopWalk();
  const frames=current.frames;scene.selectedIndex=(i+frames.length)%frames.length;
  const [name,one,two]=frames[scene.selectedIndex],seq=++handle;
- const imgs=[$('old'),$('newer')];
- if(!walking)pair.style.visibility='hidden';
- imgs[0].src=$('left').href=one;imgs[1].src=$('right').href=two;
- $('note').textContent='Opening original frames…';
- return Promise.all(imgs.map(img=>img.decode())).then(()=>{if(handle!==seq)return;pair.style.visibility='visible';
+ // A slow decode on either side must never pair frames from different times.
+ const imgs=[new Image(),new Image()];
+ if(!walking){
+  pair.style.visibility='hidden';
+  $('note').textContent='Opening original frames…';
+  $('left').removeAttribute('href');$('right').removeAttribute('href');
+ }
+ imgs[0].src=one;imgs[1].src=two;
+ return Promise.all(imgs.map(img=>img.decode())).then(()=>{
+  if(handle!==seq)return;
+  for(const [j,id] of ['old','newer'].entries()){
+   const target=$(id);
+   imgs[j].id=id;imgs[j].alt=target.alt;target.replaceWith(imgs[j]);
+  }
+  $('left').href=one;$('right').href=two;split(+slider.value);
+  pair.style.visibility='visible';
  $('note').textContent=(scene.selectedIndex+1)+' / '+frames.length+'   ·   '+name+(walking?(i>=25?'   ·   13 consecutive frames at quarter speed. The camera stays still.':i>=12?'   ·   13 original stills taken four simulation frames apart.':'   ·   12 original stills spaced by simulation time at 24 Hz.'):'   ·   Drag across the image or use the slider. Select a run name to open the original.');return true})
- .catch(()=>{if(handle===seq){stopWalk();$('note').textContent='Original frame unavailable. Check the local evidence directory.'}})
+ .catch(()=>{if(handle===seq){stopWalk();pair.style.visibility='hidden';$('note').textContent='Original frame unavailable. Check the local evidence directory.'}})
 }
 function select(i){
  current=entries[i];
