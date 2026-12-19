@@ -37,8 +37,32 @@ def snapshot(profile):
     return digest.hexdigest()
 
 
-def audit(log, route, current=False):
+# The two isolated passage receipts include the actual stream obstacle.
+# Each tuple fixes terrain, discharge and the precise ordered planting hashes.
+PASSAGES = {
+    31: ("d18624af", "65600.00 spring=0.350000 mid=0.514610 outlet=0.563696",
+         65585, 131757, 129, 5186, 4136, 48, 41, 761, 6,
+         "73aab1c448ce0a5d", "dbcfbb8c1e1edb5e", "34d16217f1c865fc"),
+    109: ("0aeba0a3", "125824.00 spring=0.227230 mid=0.341564 outlet=0.380302",
+          59409, 125583, 137, 5117, 3662, 26, 24, 776, 5,
+          "75e8bfa4b82b13aa", "fd56f9286e843ce5", "cdc549b1e6e04569"),
+}
+
+
+def audit(log, route, current=False, passage=None):
     data = log.read_text(errors="replace")
+    if passage is None:
+        terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
+        vertices, sampled, fitted, forest, selected = 63505, 129673, 130, 5395, 3896
+        trees, proxies, herbs, vault = 28, 23, 872, 8
+        ids, trunks = "2a6aa01eb9609e6a", "0f41108fc0a7ac08"
+        proof = ""
+    else:
+        assert current and "-CovePassage" in data and "-CoveMenuReview" in data
+        assert set(re.findall(r"-CoveMenu(\d+)\b", data)) == {str(passage)}
+        (terrain, basin, vertices, sampled, fitted, forest, selected, trees,
+         proxies, herbs, vault, ids, trunks, full) = PASSAGES[passage]
+        proof = " full=" + full
     assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
     assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Incompatible save", data)
     events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
@@ -48,7 +72,7 @@ def audit(log, route, current=False):
     assert data.count("VALLEY_RETURN action=") == len(actions), actions
     other, home = actions[-2:]
     assert other[:2] == ("visited", "7") and home[:2] == ("visited", "8")
-    assert other[2] != home[2] and other[3] != home[3] == "13780f7c"
+    assert other[2] != home[2] and other[3] != home[3] == terrain
     if route == "menu":
         assert re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) == [
             "Down", "Down", "Enter", "Down", "Enter", "Enter"]
@@ -61,18 +85,20 @@ def audit(log, route, current=False):
     assert len(visits) == (2 if route == "menu" else 1)
     groups = None
     for visit in visits:
+        if passage is not None:
+            assert visit.count(f"COVE_PASSAGE digest={terrain} ") == 1
         for receipt in (
-            "VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
-            "GENESIS_BASIN area_m2=84064.00 spring=0.317936 mid=0.458541 outlet=0.515194",
-            "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
+            f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={terrain}",
+            f"GENESIS_BASIN area_m2={basin}",
+            f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
             "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if current else "Escarpment"),
-            "fields=1 sampled=129673",
-            "VERDANT_PILOT_PROOF ids=2a6aa01eb9609e6a trunks=0f41108fc0a7ac08",
-            "VALLEY_PILOT proxies=23 herbs=872 ",
-            "ARBOR V02 selected=3896 ",
-            "ARBOR V02 READY control=0 total=5395 digest=13780f7c",
-            "ARBOR V8 READY total=28 groups=5 skipped=0 digest=13780f7c",
-            "WILDS_COVE digest=13780f7c recipe=8 fitted=130 ",
+            f"fields=1 sampled={sampled} ",
+            f"VERDANT_PILOT_PROOF ids={ids} trunks={trunks}{proof}",
+            f"VALLEY_PILOT proxies={proxies} herbs={herbs} ",
+            f"ARBOR V02 selected={selected} ",
+            f"ARBOR V02 READY control=0 total={forest} digest={terrain}",
+            f"ARBOR V8 READY total={trees} groups=5 skipped=0 digest={terrain}",
+            f"WILDS_COVE digest={terrain} recipe=8 fitted={fitted} ",
             "VERDANT_ARRIVAL placed=1 fallback=0 ",
         ):
             assert visit.count(receipt) == 1, receipt
@@ -80,7 +106,7 @@ def audit(log, route, current=False):
             assert not re.search(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b",data)
             assert re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",visit)==["0","1","2"]
             assert visit.count("ARBOR V8 shoots=M_RedSpruceCove form=101")==1
-            assert visit.count("ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count=8 ")==1
+            assert visit.count(f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ")==1
         assert visit.index("VALLEY_PILOT proxies=") < visit.index("VERDANT_ARRIVAL")
         poses = re.findall(r"ARBOR V8 group=(.+?) build_ms=", visit)
         assert len(poses) == 5 and (groups is None or poses == groups)
@@ -99,6 +125,7 @@ def audit(log, route, current=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--passage", type=int, choices=PASSAGES)
     parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
     parser.add_argument("--route", choices=ROUTES)
     parser.add_argument("files", nargs="*")
@@ -107,10 +134,10 @@ if __name__ == "__main__":
         print(ROUTES[args.route])
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
-        menu = audit(Path(args.files[0]), "menu", args.detail)
+        menu = audit(Path(args.files[0]), "menu", args.detail, args.passage)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail)
+            assert menu == audit(Path(args.files[2]), "load", args.detail, args.passage)
         print("PASS", menu[1], digest)
 
