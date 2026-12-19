@@ -49,7 +49,10 @@ def check_stock(u, editor, stock, receipt):
 def selection(command_line):
     flags = command_line.lower().split()
     require({"-unattended", "-renderoffscreen"} <= set(flags) and
-            flags.count("-dunebent")+flags.count("-sunbent") == 1, "one private grass author only")
+            sum(flags.count(f) for f in ("-dunebent", "-sunbent", "-tillerbent")) == 1, "one private grass author only")
+    if "-tillerbent" in flags:
+        import TillerBent
+        return TillerBent, "BIOSPHERE_TILLER"
     if "-sunbent" in flags:
         import SunBent
         return SunBent, "BIOSPHERE_SUN"
