@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
-from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Ridge, Surfaces
+from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Ridge, Surfaces, Watershed
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -25,6 +25,50 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_watershed(self):
+        floor = Surfaces.derive("Duff",SOURCE["Duff"])
+        base = Distance.derive("Bedrock",Bedrock.bedrock(floor))
+        code = Watershed.from_duff(floor)
+        with self.assertRaises(ValueError):
+            Watershed.derive(base+"// local change")
+        self.assertEqual(code.split(Watershed.FIELDS)[0],base[:base.index("float vcMask =")])
+        tail = "float2 printDelta="
+        self.assertEqual(code[code.index(tail):],base[base.index(tail):])
+        self.assertEqual(code.count(".SampleGrad("),12)
+        self.assertLess(code.index("float2 vbDX"),code.index("if (vbZone"))
+        self.assertIn("strength*veRegion*veNear*max(max(gravel,vbShore)",code)
+        self.assertIn("max(max(soak*gravel,damp),absorption)",code)
+        self.assertIn("lerp(vcRock,veOutcrop*vcDryLand,veRegion)",code)
+        self.assertIn("float4(RockUV,SoilUV)",code)
+        self.assertEqual(code.count("GroundWetness"),base.count("GroundWetness"))
+        self.assertEqual(code.count("BankUV"),base.count("BankUV"))
+        self.assertNotIn("ShingleRelief",code)
+
+    def test_watershed_range(self):
+        # At an upland point, exhaust the material transitions, including
+        # both limits of the band-limited triangle fields.
+        hard,depth,wet,bed,slope,noise = np.meshgrid(
+            [0.,.36,.45,.54,.63,.72,.81,1.],np.linspace(0.,1.,31),
+            [0.,.18,.6,.86,1.],[0.,.36,.7,1.],[0.,.04,.15,.24,.37,.55,.92],
+            [-.5,0.,.5],indexing="ij")
+        ss = Bake.smooth
+        sand = 1.-ss(.36,.54,hard)
+        quartz = ss(.63,.81,hard)
+        self.assertTrue(np.all(1.-sand-quartz>=0.))
+        talus,fines = ss(.52,.86,depth),1.-ss(.14,.48,depth)
+        self.assertFalse(np.any(talus*fines))
+        loose = np.maximum(talus,.61*fines)*(1.-ss(.27,.51,slope))
+        apron = ss(.085,.82,loose*(1.+1.25*noise))
+        rock = ss(.20,.72,bed+.29*noise+.34*ss(.10,.37,slope))*ss(.035,.165,slope)*(1.-.84*apron)
+        humus = np.clip(.13+.71*ss(.18,.86,wet)+.16*fines-.23*talus,0.,1.)
+        duff,gravel = (1.-rock)*(1.-apron),(1.-rock)*apron
+        for w in (duff,rock,gravel,humus):
+            self.assertEqual((w.min(),w.max()),(0.,1.))
+        np.testing.assert_allclose(duff+rock+gravel,1.)
+        self.assertFalse(np.any(gravel[slope>=.51]))
+        self.assertFalse(np.any(rock[slope==0.]))
+        self.assertFalse(np.any(gravel[depth==.5]))
+
     def test_distance_pair(self):
         floor = Bedrock.bedrock(Surfaces.derive("Duff",SOURCE["Duff"]))
         for kind, before in (("Bedrock",floor),("Outcrop",Bedrock.OUTCROP)):
@@ -333,7 +377,9 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    if kind == "Bedrock":
+    if kind == "Watershed":
+        code = Watershed.from_duff(Surfaces.derive("Duff", original))
+    elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
         code = Bedrock.OUTCROP
@@ -352,6 +398,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
     head += "float " + ",".join(Surfaces.BAR_PARAMS) + "; float BedDetail, Wetness;\n"
     head += "float " + ",".join(Bedrock.PARAMS) + ", CliffMix;\n"
+    if kind == "Watershed":
+        head += "float " + ",".join(Watershed.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
@@ -368,7 +416,10 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
     float3 SurfaceNormal;
 """
-    if kind in ("Bedrock","Outcrop"):
+    if kind == "Watershed":
+        head = head.replace("float3 RockNormal:TEXCOORD3,", "float3 RockNormal:TEXCOORD3, "
+                            "float2 RockUV:TEXCOORD4, float2 SoilUV:TEXCOORD5,")
+    if kind in ("Bedrock","Outcrop","Watershed"):
         head += """
     struct PixelInputs { float3x3 TangentToWorld; } Parameters;
     Parameters.TangentToWorld = float3x3(float3(1,0,0),float3(0,1,0),RockNormal);
@@ -394,7 +445,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
-                 "Bedrock": 9, "Outcrop": 6}
+                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -414,4 +465,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Outcrop", None, True)
         compile_body(args.dxc, "Bedrock", SOURCE["Duff"], True, distance=True)
         compile_body(args.dxc, "Outcrop", None, True, distance=True)
+        compile_body(args.dxc, "Watershed", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)
