@@ -1,4 +1,5 @@
 #include "LivingWilds.h"
+#include "WildStag.h"
 #include "WildMotion.h"
 #include "WildAwareness.h"
 #include "Camera/PlayerCameraManager.h"
@@ -22,12 +23,18 @@ struct FWildPatch
     int LastCall=INDEX_NONE;
 #if WITH_EDITOR
     uint32 Reviewed=0;
+#if UE_BUILD_DEVELOPMENT
+    bool bStag=false;
+#endif
 #endif
 };
 
 struct FWildPresentation
 {
     TArray<FWildPatch> Patches;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FWildStagTrial Stag;
+#endif
     double Report=0.;
     int Frames=0,Calls=0,PeakVertices=0,PeakGroups=0;
     double PeakMs=0.;
@@ -87,6 +94,9 @@ void ALivingWilds::Release()
     }
     if (Presentation)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Presentation->Stag.Clear();
+#endif
         for (auto& Patch:Presentation->Patches)
         {
             if (auto* V=Patch.Voice.Get()) V->DestroyComponent();
@@ -128,6 +138,16 @@ void ALivingWilds::Draw(double Now)
     Cache.Revision=Census.Revision;
     Cache.Recipe=Census.Recipe;
     Cache.Patches.SetNum(Census.Sites.Num());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const int32 Previous=Cache.Stag.Slot;
+    Cache.Stag.Select(*this,Census,Ears,Now);
+    if (Previous!=Cache.Stag.Slot)
+    {
+        // Rebuild both affected sections on this pulse, even at far cadence.
+        if (Cache.Patches.IsValidIndex(Previous)) Cache.Patches[Previous].Next=0.;
+        if (Cache.Patches.IsValidIndex(Cache.Stag.Slot)) Cache.Patches[Cache.Stag.Slot].Next=0.;
+    }
+#endif
     const auto Sky=Island->ClimateAt(Now);
     const FVector Wind=FVector(Island->WindAt(Now),0.).GetClampedToMaxSize(40.);
     int Submitted=0,Vertices=0,Voices=0,Created=0;
@@ -281,6 +301,25 @@ void ALivingWilds::Draw(double Now)
             const FQuat Inverse=Axis.Inverse();
             const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
             double ValidationSeconds=0.;
+            bool Stag=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Cache.Stag.Slot==I)
+            {
+                Stag=Mesh && Tail>=1. && Type==Deer && Animals.Num()==Herd::Size &&
+                    Cache.Stag.Present(*this,*Island,S,Animals[0],Now);
+                if (!Stag) Cache.Stag.Reject(Now);
+            }
+            if (Stag!=Patch.bStag)
+            {
+                // One member changes representation. UpdateMeshSection cannot
+                // change the number of vertices or retain the old indices.
+                Patch.bStag=Stag;
+                Shape.Tri.Reset();
+                Shape.Begin();
+                if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_STAG member=%u active=%d time=%.4f"),
+                    Member(S.Key,0),int32(Stag),Now);
+            }
+#endif
             for (int J=0;J<Info.Group;++J)
             {
                 const uint32 Id=Member(S.Key,J);
@@ -322,7 +361,9 @@ void ALivingWilds::Draw(double Now)
                 case Lantern: case Copper: Shape.Insect(Type==Lantern,A); break;
                 case Trout: Shape.Fish(A); break;
                 case Rabbit: Shape.Hare(A); break;
-                case Deer: DrawDeer(Shape,A,*Island,J,S,Now); break;
+                case Deer:
+                    if (!Stag || J!=0) DrawDeer(Shape,A,*Island,J,S,Now);
+                    break;
                 case Squirrel:
                     if (A.Valid) DrawClimber(Shape,A,S,Now);
                     break;

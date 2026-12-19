@@ -1,0 +1,66 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "WildStag.generated.h"
+
+class UAnimSequence;
+class USkeletalMesh;
+class UPoseableMeshComponent;
+class AIsland;
+class ALivingWilds;
+struct FWildCensus;
+struct FWildSite;
+struct FStreamableHandle;
+namespace Wilds { struct Pose; }
+
+// Private first rig. No changes to the existing palette, survey or save schema.
+// Native sequences use local bone space with no world translation or root motion.
+UCLASS(BlueprintType)
+class UWildStagSet : public UDataAsset
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(EditAnywhere,Category="Review")
+    bool bApprovedForTrial=false;
+    UPROPERTY(EditAnywhere,Category="Adult")
+    TObjectPtr<USkeletalMesh> Body;
+    UPROPERTY(EditAnywhere,Category="Adult")
+    float ForwardCorrectionDegrees=0.f;
+    // Rest hoof plane beneath the torso in imported component cm, before scaling.
+    UPROPERTY(EditAnywhere,Category="Adult")
+    FVector GroundPivot=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere,Category="Adult")
+    FName Neck=TEXT("neck_01");
+    UPROPERTY(EditAnywhere,Category="Adult")
+    TArray<FName> Toes;
+    UPROPERTY(EditAnywhere,Category="Quiet")
+    TObjectPtr<UAnimSequence> Rest;
+    UPROPERTY(EditAnywhere,Category="Quiet")
+    TObjectPtr<UAnimSequence> Browse;
+    UPROPERTY(EditAnywhere,Category="Quiet")
+    TObjectPtr<UAnimSequence> Watch;
+    UPROPERTY(EditAnywhere,Category="Travel")
+    TObjectPtr<UAnimSequence> Walk;
+    UPROPERTY(EditAnywhere,Category="Travel")
+    TObjectPtr<UAnimSequence> Flight;
+};
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// One display slot per world. Only the existing adult lead can occupy it.
+// A rejected set, unavailable component or missing floor keeps the entire herd.
+struct FWildStagTrial
+{
+    int32 Slot=INDEX_NONE;
+    void Select(ALivingWilds& Owner,const FWildCensus& Census,TConstArrayView<FVector> Eyes,double Time);
+    bool Present(ALivingWilds& Owner,const AIsland& Land,const FWildSite& Site,
+                 const Wilds::Pose& Lead,double Time);
+    void Clear();
+    void Reject(double Time) {Clear(); Retry=Time+1.;}
+private:
+    TSharedPtr<FStreamableHandle> Request;
+    TWeakObjectPtr<UPoseableMeshComponent> Body;
+    TWeakObjectPtr<UWildStagSet> Set;
+    double Retry=0.;
+    bool bChecked=false;
+};
+#endif
