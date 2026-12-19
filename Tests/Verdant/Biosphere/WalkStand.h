@@ -65,7 +65,7 @@ template<class T> struct List:std::vector<T>
 
 struct WalkStand:StockFixture
 {
-    struct Island {float GrassCover=1.f;} Settings;
+    struct Island {float GrassCover=2.35f;} Settings;
     const Island* Owner=&Settings;
     const double ClumpCover=1.;
     const bool Shingle=false,WithScarp=true;
