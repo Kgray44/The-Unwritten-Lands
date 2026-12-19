@@ -30,7 +30,7 @@ Inspect real supported dimensions, materials, mass, inertia, tooth count/module,
 
 ### Shared rope across handheld and mounted devices
 
-[Guide 63](63-TETHER-ROPE.md) extends the existing strand, reeving and tackle work. Ingenuity owns this implementation for [Tether](62-TETHER.md), workshop equipment, vessel rigging and supported structures. Preserve guided hoists while adding free endpoint reactions. No device-specific second rope simulation. Return generalized advances upstream. Retain a common length, energy and force record through mounting, pulley rerouting and part changes. Compare direct stall with a moving block lifting the same load at greater line travel. See [T09 and T10](66-TETHER-QUALIFICATION.md).
+[Guide 63](63-TETHER-ROPE.md) extends the existing strand, reeving and tackle work. Ingenuity owns this implementation for [Tether](62-TETHER.md), workshop equipment, vessel rigging and supported structures. Start [the actual gear, drum and rope exchange](63-TETHER-ROPE.md#first-refit) now alongside the shared span. Preserve guided hoists while adding free endpoint reactions. No device-specific second rope simulation. Return generalized advances upstream. Retain a common length, energy and force record through mounting, pulley rerouting and part changes. Compare direct stall with a moving block lifting the same load at greater line travel. See [T09 and T10](66-TETHER-QUALIFICATION.md).
 
 ### Transmission requirements
 

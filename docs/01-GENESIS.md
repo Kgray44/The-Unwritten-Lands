@@ -54,4 +54,4 @@ Use [54](54-VERDANT-II.md) for the seven wilderness roles, [60](60-VERDANT-II-LA
 
 ## 2026-12-19 · Optional grappling hook
 
-[Project Tether](62-TETHER.md) extends exploration with a handheld tool. Keep a walkable route and the same explorer in both views. Verify a catch and recall separately from a braked climb and descent. Use [Ingenuity's shared rope](63-TETHER-ROPE.md) and publish independent results through Core.
+[Project Tether](62-TETHER.md) extends exploration with a handheld tool. Keep a walkable route and the same explorer in both views. Begin the [physical refit](63-TETHER-ROPE.md#first-refit) immediately with the stock assembly. Verify a catch and recall separately from a braked climb and descent. Use [Ingenuity's shared rope](63-TETHER-ROPE.md) and publish independent results through Core.
