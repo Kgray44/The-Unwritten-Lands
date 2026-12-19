@@ -283,6 +283,7 @@ def enqueue(summary, level, limitations):
             woodland_prepared=True,
             woodland_nursery=True,
             woodland_boughs=True,
+            woodland_sunleaf=True,
             woodland_brushwood=True,
             woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
@@ -689,9 +690,15 @@ def brushwood_ready(data):
             data.find("WOODLAND_NURSERY_READY complete=1 "))
 
 
+def daylight_leaves(data):
+    return (data.count("WOODLAND_SUN ") == 1 and
+            re.search(r"WOODLAND_SUN warmth=0\.86 day_K=4900 key_K=4565\r?$", data, re.M) is not None and
+            "WOODLAND_BOUGHS active=1 spruce=3 maple=5 birch=3 sunleaf=1" in data and moving_boughs(data))
+
+
 def moving_boughs(data):
     return (data.count("WOODLAND_BOUGHS ") == 1 and
-            re.search(r"WOODLAND_BOUGHS active=1 spruce=3 maple=5 birch=3\r?$", data, re.M) is not None)
+            re.search(r"WOODLAND_BOUGHS active=1 spruce=3 maple=5 birch=3(?: sunleaf=[01])?\r?$", data, re.M) is not None)
 
 
 def prepared_woodland(data):
@@ -703,7 +710,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -744,6 +751,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} mixed shrub meshes incomplete, pointer unchanged")
     if brushwood and place in NURSERY and not brushwood_ready(data):
         raise SmokeFailed(f"{place} missing broadleaf models, gust response or sapling preparation")
+    if sunleaf and place in NURSERY and not daylight_leaves(data):
+        raise SmokeFailed(f"Unverified woodland daylight or leaf materials in {place}")
     if boughs and place in NURSERY and not moving_boughs(data):
         raise SmokeFailed(f"{place} canopy wind materials incomplete, pointer unchanged")
     if nursery and place in NURSERY and not nursery_ready(data, place):
@@ -1285,7 +1294,7 @@ def smoke(job):
                        job.get("woodland_bower", False), job.get("woodland_branches", False),
                        job.get("woodland_midstory", False), job.get("woodland_prepared", False),
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
-                       job.get("woodland_brushwood", False))
+                       job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
