@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "../Engineering/ReelAssembly.h"
+#include "../Engineering/ReelMounts.h"
 #include "../Engineering/Millwright.h"
 
 namespace Tether
@@ -21,6 +21,54 @@ struct FReelWorks
 
     static FQuat Across() { return FQuat(FVector::UpVector,UE_DOUBLE_HALF_PI); }
     static FVector Ray(double Rad) { return {0.,-FMath::Cos(Rad),-FMath::Sin(Rad)}; }
+    // Datum of each integral joint in the fairlead frame. Keyed shafts
+    // and bushings look down +Y. The tool head and guide look down +X.
+    static bool Seat(const FSpec& R, const Ingenuity::Reel::Mount& M, FTransform& Local)
+    {
+        using Ingenuity::Reel::Socket;
+        if (!Ingenuity::Reel::Matches(R,M)) return false;
+        const double H=50.*R.WidthM+.83;
+        const FVector Output(-15.,0.,-100.*R.RadiusM);
+        const FVector Input=Output-FVector(R.SpacingCm,0.,0.);
+        const FVector End(0.,M.Index ? H : -H,0.);
+        switch (M.Place)
+        {
+        case Socket::Drive: Local=FTransform(Across(),Input); break;
+        case Socket::Brake: Local=FTransform(Across(),Output+FVector(0.,H+.39,0.)); break;
+        case Socket::InputBearing: Local=FTransform(Across(),Input+End); break;
+        case Socket::OutputBearing: Local=FTransform(Across(),Output+End); break;
+        case Socket::Clutch: Local=FTransform(Across(),Input+FVector(0.,H+.71,0.)); break;
+        case Socket::Fairlead: Local=FTransform(FVector(-1.35,0.,0.)); break;
+        case Socket::Head: Local=FTransform(FVector(5.6,0.,0.)); break;
+        default: return false;
+        }
+        return true;
+    }
+
+    static bool Bushings(FPart& Body, const FSpec& R)
+    {
+        using namespace Ingenuity::Millwright;
+        using Ingenuity::Reel::Socket;
+        auto Turn=[&](Socket Place,unsigned Index,double Outer,double Width,FLinearColor Metal)
+        {
+            const auto M=Ingenuity::Reel::Fixed(R,Place,Index);
+            FTransform Joint;
+            if (!Seat(R,M,Joint) || M.RadiusCm>=Outer) return false;
+            const int32 First=Body.Points.Num();
+            Body.Rim({},M.RadiusCm,Outer,Width,Metal,24);
+            for (int32 I=First; I<Body.Points.Num(); ++I)
+            {
+                Body.Points[I]=Joint.TransformPosition(Body.Points[I]);
+                Body.Normals[I]=Joint.TransformVectorNoScale(Body.Normals[I]);
+            }
+            return true;
+        };
+        for (unsigned Index : {0u,1u})
+            if (!Turn(Socket::InputBearing,Index,1.38,.53,Bronze) ||
+                !Turn(Socket::OutputBearing,Index,1.07,.53,Copper)) return false;
+        return Turn(Socket::Brake,0,R.RimM*100.-.16,.23,Gunmetal) &&
+            Turn(Socket::Clutch,0,1.64,.76,Enamel) && Turn(Socket::Fairlead,0,1.17,.48,Bronze);
+    }
     static bool FitsView(const FSpec& R)
     {
         // Limit mesh allocation to the field chassis. Engineering owns fit.
@@ -30,7 +78,8 @@ struct FReelWorks
             R.CoreM>.005 && R.CoreM<R.RadiusM && R.RadiusM<R.RimM && R.RimM<=.05 &&
             R.DiameterM>=.0005 && R.DiameterM<=.005 && R.LengthM>R.ReachM && R.ReachM>0. &&
             R.WidthM>.01 && R.WidthM<=.16 && R.Ratio<0. && R.Ratio>=-12. &&
-            FMath::IsFinite(R.DriverRad) && FMath::IsFinite(R.DrivenRad);
+            FMath::IsFinite(R.DriverRad) && FMath::IsFinite(R.DrivenRad) &&
+            Ingenuity::Reel::Fixed(R,Ingenuity::Reel::Socket::Head).Device==R.Device;
     }
 
     // Use the existing spur model's pressure angle, module and pitch. The

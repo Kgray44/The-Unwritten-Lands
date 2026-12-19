@@ -53,7 +53,11 @@ struct FFieldThrower
         if (!FReelWorks::FitsView(Parts)) return false;
         const double Side=Parts.WidthM*50.+.83;
         const double Z=-Parts.RadiusM*100.;
-        Pivot={-19.,Side,-1.};
+        using Ingenuity::Reel::Socket;
+        FTransform DriveMount,BrakeMount;
+        if (!FReelWorks::Seat(Parts,Ingenuity::Reel::Fixed(Parts,Socket::Drive),DriveMount) ||
+            !FReelWorks::Seat(Parts,Ingenuity::Reel::Fixed(Parts,Socket::Brake),BrakeMount)) return false;
+        Pivot=BrakeMount.GetLocation();
         Finish = Material;
         const FLinearColor Blue(.052f,.088f,.105f,.33f), Edge(.32f,.39f,.40f,.26f);
         const FLinearColor Patina(.13f,.255f,.212f,.64f);
@@ -87,17 +91,17 @@ struct FFieldThrower
         Stock.Rim({-2.55,0,0},1.08,2.2,.38,Patina,24);
         Stock.Rail({-2.,0.,2.},{-2.,0.,2.94},.4,.39,Cream);
         // Sleeved drive body and two bushings on the actual input axis.
-        const double InputX=-15.-Parts.SpacingCm;
-        Stock.Rail({InputX,-Side,Z},{InputX,Side,Z},3.6,3.9,Enamel);
+        const double InputX=DriveMount.GetLocation().X;
+        Stock.Rail({InputX,.3-Side,Z},{InputX,Side-.3,Z},3.6,3.9,Enamel);
         Stock.Rail({InputX,-Side-3.8,Z},{InputX,Side+.5,Z},.56,.56,Bronze);
-        for (double S : {-1.,1.})
-            Stock.Rail({InputX,S*(Side-.7),Z},{InputX,S*Side,Z},3.85,4.15,Bronze);
+        if (!FReelWorks::Bushings(Stock,Parts)) return false;
         Brake.Rail({0,0,0},{-4.8,0,2.},.69,.82,Bronze);
         Brake.Rail({-4.7,0,2.},{-6.1,0,2.1},1.,1.4,Patina);
 
         // Three swept-back talons share a collar. Close against the shaft
         // in the cradle, fan out from their own hinges on launch.
-        Head.Rim({-2.8,0,0},.12,.86,5.4,Blue,16);
+        const auto Shank=Ingenuity::Reel::Fixed(Parts,Socket::Head);
+        Head.Rim({-2.8,0,0},.12,Shank.RadiusCm,5.4,Blue,16);
         Head.Rim({-1.4,0,0},.61,1.34,.95,Bronze,16);
         Head.Rim({-5.1,0,0},.48,1.15,1.1,Edge,16);
         Claw.Rail({0,0,0},{-1.2,0,1.55},.69,.86,Bronze);

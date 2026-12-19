@@ -28,7 +28,7 @@ Line::MeshView LineView(const FFrame& F)
     const double Horizontal=PC->PlayerCameraManager->GetCameraCacheView().FOV;
     if (Width<=0 || Height<=0 || !(Horizontal>0. && Horizontal<179.)) return {};
     const double Half=FMath::DegreesToRadians(Horizontal*.5);
-    return {Cm(F.Eye),Cm(F.Forward),1.6*FMath::Tan(Half)/Width,2.5};
+    return {Cm(F.Eye),Cm(F.Forward),1.6*FMath::Tan(Half)/Width,3.5};
 }
 
 bool LocalOwner(const FFrame& F)
@@ -395,5 +395,13 @@ bool FGrapple::Claimed() const { return Device && Device->Shot.Claimed(); }
 const Ingenuity::Reel::Report* FGrapple::Assembly() const
 {
     return Device ? &Device->Installed : nullptr;
+}
+bool FGrapple::JointPose(const Ingenuity::Reel::Mount& Mount, FTransform& World) const
+{
+    FTransform Local;
+    if (!Device || !Device->Prop.Valid() || !FReelWorks::Seat(Device->Installed,Mount,Local)) return false;
+    World=Mount.Place==Ingenuity::Reel::Socket::Head ?
+        Device->Prop.Nose->GetComponentTransform() : Local*Device->Pose;
+    return true;
 }
 }

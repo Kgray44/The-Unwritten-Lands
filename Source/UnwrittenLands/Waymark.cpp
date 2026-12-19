@@ -648,6 +648,17 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     LastSlot=FPaths::GetBaseFilename(Slots[Index]);
     const int64 Size=IFileManager::Get().FileSize(*(Folder/Slots[Index]));
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Compare the disk record before legacy migration or live inventory reconciliation.
+    if (Mark && FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")))
+    {
+        const auto& Raw=Mark->Reel;
+        const bool Exact=Raw.Format==1 && Raw.Items.Num()==9 &&
+            FReelRecord::StaticStruct()->CompareScriptStruct(&Raw,&ReelEquipment,0);
+        UE_LOG(LogTemp,Display,TEXT("REEL_DISK device=%llu revision=%llu parts=%d energy=%.5f exact=%d"),
+            Raw.Device,Raw.Revision,Raw.Items.Num(),Raw.EnergyJ,int(Exact));
+    }
+#endif
     const bool Entering=Mark && Mark->Recipe.Version==Terra::Valley::Recipe && !CoveReturn() &&
         (Island->WorldId!=Mark->WorldId || !Island->IsVerdantJourney());
     if (Entering)

@@ -90,6 +90,7 @@ struct FSession
         // No yields or world mutation between permission and publication.
         if (!Pack(K,PC->ReelEquipment)) return Out;
         Out.Accepted=true;
+        if (!Fit) S->Bench.Trial(Out.Quote.Before);
         Out.View=S->View(K);
         PC->ForceNetUpdate();
         const auto& B=K.Installed;

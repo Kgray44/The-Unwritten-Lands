@@ -1,5 +1,6 @@
 #include "RefitTable.h"
 #include "FieldThrower.h"
+#include "Ratchet.h"
 
 namespace Tether
 {
@@ -10,8 +11,13 @@ struct FRefitTable::FLayout
     using FPart = Ingenuity::Millwright::FJoinery;
     TWeakObjectPtr<USceneComponent> Anchor;
     TWeakObjectPtr<UMaterialInterface> Finish;
-    TWeakObjectPtr<FMesh> Stand,Load,Cable,Fixed;
+    TWeakObjectPtr<FMesh> Stand,Load,Cable,Fixed,Pawl;
     FFieldThrower Tool;
+    FRatchet Click;
+    ECue Note=ECue::Blocked;
+    uint64 Strike=0, TrialRevision=0;
+    bool AwaitStop=false;
+    double Spring=0.;
     FTransform Datum,Instrument;
     FReport Current{};
     double Lid = 0.;
@@ -21,21 +27,22 @@ struct FRefitTable::FLayout
 
     ~FLayout()
     {
+        Click.Clear();
         Tool.Clear();
-        for (auto* Piece : {&Stand,&Load,&Cable,&Fixed})
+        for (auto* Piece : {&Stand,&Load,&Cable,&Fixed,&Pawl})
             if (auto* Mesh=Piece->Get()) Mesh->DestroyComponent();
     }
 
     bool Live() const
     {
         return Anchor.IsValid() && Anchor->IsRegistered() && Finish.IsValid() && Stand.IsValid() &&
-            Load.IsValid() && Cable.IsValid() && Fixed.IsValid() && Tool.Valid();
+            Load.IsValid() && Cable.IsValid() && Fixed.IsValid() && Pawl.IsValid() && Tool.Valid();
     }
 
     void Rack()
     {
         using namespace Ingenuity::Millwright;
-        FPart Table,Sled;
+        FPart Table,Sled,Lever;
         // A horizontal fifty-centimetre pull against the host's test brake.
         // The two guide wheels redirect a single fall. No moving block.
         Table.Rail({1.,-34.,TrackZ-4.},{1.,34.,TrackZ-4.},8.,2.6,Heart);
@@ -64,11 +71,67 @@ struct FRefitTable::FLayout
         Sled.Rail({-2.25,-1.48,0.},{-2.25,3.63,0.},.32,2.8,Bronze);
         Sled.Rail({-2.48,0.,1.62},{-2.48,0.,-2.46},.18,.51,Vermilion);
         for (double Y : {-1.15,3.25}) Sled.Rim({-2.49,Y,0.},.02,.26,.23,Gunmetal,6);
+        // Spring flag on the redirect bracket. It indicates whether the
+        // catch seated. Neither the carriage nor either shaft is its child.
+        Table.Rim({.2,Guide,-5.5},.11,1.3,2.8,Gunmetal,20);
+        Lever.Rim({},.1,.84,.45,Bronze,16);
+        Lever.Rail({0.,0.,0.},{0.,4.7,0.},.36,.7,Bronze);
+        Lever.Rail({0.,3.1,0.},{0.,5.3,0.},.64,1.68,Vermilion);
+        Lever.Rim({-.28,0.,0.},.02,.41,.18,Cream,6);
+        Pawl=Lever.FinishOn(Anchor.Get(),Finish.Get());
+        Pawl->SetAbsolute(true,true,true);
+        Click.Build(Anchor.Get());
         Stand=Table.FinishOn(Anchor.Get(),Finish.Get());
         Load=Sled.FinishOn(Anchor.Get(),Finish.Get());
         Stand->SetAbsolute(true,true,true);
         Load->SetAbsolute(true,true,true);
         Stand->SetWorldTransform(Datum);
+    }
+
+    void Signal(const FReport& Run)
+    {
+        using EResult=Ingenuity::Reel::Result;
+        if (!Live() || Run.Device!=Current.Device || !Run.Revision ||
+            Run.CatalogVersion!=Current.CatalogVersion) return;
+        if (Run.State==EResult::Ready && Run.DistanceM==Ingenuity::Reel::TrialM &&
+            Run.Seconds>0. && Run.Samples>0)
+        {
+            Note=ECue::Released;
+            AwaitStop=true;
+            Spring=0.;
+        }
+        else if (Run.State==EResult::Stall && Run.DistanceM==0.)
+        {
+            Note=ECue::Blocked;
+            AwaitStop=false;
+            Spring=.58;
+        }
+        else return;
+        TrialRevision=Run.Revision;
+        ++Strike;
+    }
+
+    void Indicate(double PaidM, double Seconds)
+    {
+        // Match the next displayed installation. A quick sequence of inputs
+        // can commit a fitting and request a pull before the next draw.
+        if (TrialRevision!=Current.Revision)
+        {
+            AwaitStop=false;
+            Spring=0.;
+            Click.Heard=Strike;
+        }
+        if (AwaitStop && PaidM<=1.e-7)
+        {
+            AwaitStop=false;
+            Note=ECue::Caught;
+            ++Strike;
+        }
+        Click.Update(Note,Strike,Seconds);
+        const double Lift=AwaitStop ? .54 : -1.04*FMath::SmoothStep(0.,.32,Spring);
+        Pawl->SetWorldTransform(FTransform(Datum.GetRotation()*FQuat(FVector::ForwardVector,Lift),
+            Datum.TransformPosition({-1.43,Guide,-5.5})));
+        Spring=FMath::Max(0.,Spring-Seconds);
     }
 
     bool Install(const FReport& R)
@@ -118,6 +181,7 @@ struct FRefitTable::FLayout
             !Anchor->IsRegistered() || !Finish.IsValid() || !FMath::IsFinite(Seconds) || Seconds<0. ||
             !(PaidM>=0. && PaidM<=Ingenuity::Reel::TrialM+1.e-7) || !Install(R) || !Live()) return false;
         Lid=FMath::FInterpConstantTo(Lid,Open ? 1. : 0.,Seconds,4.);
+        Indicate(PaidM,Seconds);
         const double Index=Stop+PaidM*100.;
         const FVector Tip=Datum.TransformPosition({0.,Index,TrackZ});
         Tool.PoseParts(Instrument,Tip,Datum.GetUnitAxis(EAxis::Y),EStage::Seated,Seconds,PaidM,Lid);
@@ -154,6 +218,11 @@ bool FRefitTable::Build(USceneComponent* Root, UMaterialInterface* Finish, const
 bool FRefitTable::Present(const Ingenuity::Reel::Report& Shown, bool Open, double PaidM, double Seconds)
 {
     return IsInGameThread() && Layout && Layout->Render(Shown,Open,PaidM,Seconds);
+}
+
+void FRefitTable::Trial(const Ingenuity::Reel::Report& Run)
+{
+    if (IsInGameThread() && Layout) Layout->Signal(Run);
 }
 
 FVector FRefitTable::Centre(ERefitPiece Piece) const

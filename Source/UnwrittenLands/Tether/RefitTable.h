@@ -22,8 +22,10 @@ public:
     bool Build(USceneComponent* Root, UMaterialInterface* Finish, const FTransform& StationFrame,
         const Ingenuity::Reel::Report& Installed);
     // PaidM is the line still out on the marked track. A fresh trial starts
-    // at TrialM. Seconds is frame time, used only by the cover hinge.
+    // at TrialM. Seconds advances presentation only.
     bool Present(const Ingenuity::Reel::Report& Shown, bool Open, double PaidM, double Seconds);
+    // One call by the host after a successful TryLoad publication. No quotes.
+    void Trial(const Ingenuity::Reel::Report& Run);
     ERefitPiece Pick(FVector Eye, FVector Direction) const;
     FVector Centre(ERefitPiece Piece) const;
     void Clear();

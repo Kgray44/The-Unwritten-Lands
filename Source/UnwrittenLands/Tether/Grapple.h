@@ -7,7 +7,7 @@
 class APawn;
 class UMaterialInterface;
 struct FHitResult;
-namespace Ingenuity::Reel { struct Report; }
+namespace Ingenuity::Reel { struct Report; struct Mount; }
 
 namespace Ingenuity::LineV1
 {
@@ -86,6 +86,7 @@ public:
     bool WithLine(const Ingenuity::LineV1::Stamp& Expected, FLineUse Use);
     bool Claimed() const;
     const Ingenuity::Reel::Report* Assembly() const;
+    bool JointPose(const Ingenuity::Reel::Mount& Mount, FTransform& World) const;
 
 private:
     struct FDevice;

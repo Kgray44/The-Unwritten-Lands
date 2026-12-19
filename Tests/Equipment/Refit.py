@@ -59,6 +59,8 @@ def verify(text):
     assert rows[3]["drum"]=="11" and rows[4]["cord"]=="23"
     assert opened[1][1]==str(rev) and abs(float(opened[1][2])-left)<.0001
     assert "REEL_RESTORE " in text
+    disk = re.findall(r"REEL_DISK device=(\d+) revision=(\d+) parts=9 energy=([.\d]+) exact=1",text)
+    assert opened[1] in disk, disk
     print("PASS",rev,"revisions",left,"J",opened)
 
 if __name__=="__main__":
