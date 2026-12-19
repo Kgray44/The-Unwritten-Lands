@@ -4,6 +4,7 @@
 #include "Biosphere/AdvanceGrowth.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Biosphere/Brakes.h"
+#include "Arbor/Bristle.h"
 #endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
@@ -110,6 +111,7 @@ struct FLayer
     TUniquePtr<W::AdvanceGrowth> Growth;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
+    FSoftObjectPath Bristle;
     TUniquePtr<W::DryShade> Drifts;
     TUniquePtr<W::Brakes> Colonies;
     FSection Shade,Ferns;
@@ -153,7 +155,17 @@ struct FLayer
             Assets.Append(BrushPaths);
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            else if (Wildwood::ReviewLayer(TEXT("WildwoodStudy")))
+            if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
+                Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandBristle")))
+            {
+                const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Bristle_SpruceSeedling");
+                if (FPackageName::DoesPackageExist(Package))
+                {
+                    Bristle=FSoftObjectPath(Package+TEXT(".SM_Bristle_SpruceSeedling"));
+                    Assets.Add(Bristle);
+                }
+            }
+            if (!Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WildwoodStudy")))
             {
                 if (Wildwood::ReviewLayer(TEXT("WildwoodJuvenile"))) Juveniles.Request(Assets,BrushEnd,FirEnd);
                 if (Wildwood::ReviewLayer(TEXT("WildwoodWetland"))) Wetland.Request(Assets,FirEnd,BankEnd);
@@ -241,6 +253,20 @@ struct FLayer
                     Arbor::Juvenile::Forms[K-BrushEnd].Triangles) : Biosphere::Copse::Find(Code(K))->Triangles;
             for (int L=0;L<4;++L) if (unsigned(Mesh->GetNumTriangles(L))!=Counts[L]) return false;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Replace only the extra nursery layer. The original 414 batch
+        // remains the fallback and the control for all its own sites.
+        if (Slot==BankEnd && Arbor::Bristle::Find(Code(K)) && !Bristle.IsNull())
+        {
+            auto* Tip=Cast<UStaticMesh>(Bristle.ResolveObject());
+            bool Valid=Tip && !Tip->IsCompiling() && Tip->HasValidRenderData(true) &&
+                Tip->GetPathName()==Bristle.ToString() && Tip->GetNumLODs()==4 &&
+                Tip->GetStaticMaterials().Num()==1 && Tip->GetMaterial(0)==S.HerbBase.Get();
+            for (int L=0;Valid && L<4;++L)
+                Valid=Tip->GetNumSections(L)==1 && Tip->GetNumTriangles(L)==Arbor::Bristle::Triangles[L];
+            if (Valid) Mesh=Tip;
+        }
+#endif
         const int Stem=Class(K);
         auto* Mat=Stem ? S.Stems[Stem-1].Get() : Rigid.Get();
         if (!Stem && !Mat)

@@ -137,7 +137,8 @@ def shade_receipt(data,digest):
     assert data.count("WILDWOOD_SHADE ")==4
     assert data.index(header)<data.index("WILDWOOD_SHADE ")<data.index("WILDWOOD_REGROWTH proposed=")<stop
     rows=re.findall(r"WILDWOOD_SHADE code=(\d+) form=(\w+) total=(\d+) class=(\d)\b",data[:stop])
-    names=("Nursery_SpruceSeedling","Young_CopperCurl","Young_ForkedFan","Young_LowTuft")
+    spruce="Bristle_SpruceSeedling" if "-WoodlandBristle" in data else "Nursery_SpruceSeedling"
+    names=(spruce,"Young_CopperCurl","Young_ForkedFan","Young_LowTuft")
     assert rows==[(str(code),name,str(count),stem) for code,name,count,stem in zip((414,503,504,518),names,counts,"1332")]
     print("Under spruce",ids,sum(counts),counts)
 
@@ -156,7 +157,8 @@ def check_sample(data,eyes):
     assert [s for s,*_ in sites]==list(expected)
     if shade:
         selected=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
-        assert [form for form,_,_ in selected]==["Nursery_SpruceSeedling","Vale_CopperCurl"]
+        spruce="Bristle_SpruceSeedling" if "-WoodlandBristle" in data else "Nursery_SpruceSeedling"
+        assert [form for form,_,_ in selected]==[spruce,"Vale_CopperCurl"]
         for code,(_,count,_) in zip((414,503),selected):
             assert re.findall(rf"WILDWOOD_SHADE code={code} form=\w+ total=(\d+) ",data)==[count]
     assert re.findall(r"REGION_EYE [^\r\n]*detached=1 [^\r\n]* fov=([.\d]+)",data)==["83.000"]*len(expected)

@@ -362,7 +362,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
-        const TCHAR* Form=Drifts ? (Command==TEXT("ShadeSpruce") ? TEXT("SM_Nursery_SpruceSeedling") :
+        const TCHAR* Seedling=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBristle")) ?
+            TEXT("SM_Bristle_SpruceSeedling") : TEXT("SM_Nursery_SpruceSeedling");
+        const TCHAR* Form=Drifts ? (Command==TEXT("ShadeSpruce") ? Seedling :
             TEXT("SM_Vale_CopperCurl")) : Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
             Command==TEXT("ShadeFir") ? TEXT("SM_Underspray_ShadeFir") :

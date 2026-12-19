@@ -44,7 +44,7 @@ def read(log,trial):
         assert 0<int(ticks)<=48 and 0<int(space)<2*1024*1024
         print("Extra ticks, bytes",ticks,space)
         for field in ("WILDWOOD_DRIFTS proposed=","WILDWOOD_SHADE code=503",
-                      "Young_ForkedFan total=","form=Nursery_SpruceSeedling"):
+                      "Young_ForkedFan total=","WILDWOOD_SHADE code=414 form="):
             try:
                 shade_receipt(data.replace(field,"invalid"),receipt["digest"])
             except AssertionError:
@@ -105,16 +105,21 @@ def compare(before,after):
     short="-WoodlandShortGrass" in data
     brakes="-WoodlandBrakes" in data
     control=before.read_text(errors="replace")
-    assert "-WoodlandBrakes" not in control
-    assert ("-WoodlandShortGrass" in control)==(brakes and short)
-    left,a=read(before,short or brakes)
+    bristle="-WoodlandBristle" in data
+    assert "-WoodlandBristle" not in control
+    assert ("-WoodlandBrakes" in control)==(bristle and brakes)
+    assert ("-WoodlandShortGrass" in control)==((brakes or bristle) and short)
+    left,a=read(before,short or brakes or bristle)
     right,b=read(after,True)
     if short:
         short_grass(data)
-    if brakes and short:
+    if (brakes or bristle) and short:
         short_grass(control)
         assert grass_receipt(data)==grass_receipt(control)
-    if short or brakes:
+    if bristle:
+        ranks=lambda text:re.findall(r"REGION_PLANT mesh=SM_\w+ displayed=(\d+) rank=([0-9a-f]{8})",text)
+        assert ranks(control)==ranks(data)
+    if short or brakes or bristle:
         assert left["eyes"]==right["eyes"] and left["sites"]==right["sites"]
     assert left["poses"]==right["poses"] and left["eyes"][:12]==right["eyes"][:12]
     assert left["eyes"][-1][1]==right["eyes"][-1][1]=="0"
