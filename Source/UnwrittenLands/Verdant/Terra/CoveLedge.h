@@ -41,7 +41,7 @@ struct Grant
     std::array<Coast::U32,4> WorldId{};
     std::uint64_t BuildToken=0,GeometryRevision=0,Exclusions=0;
     bool OriginalSolo=false,Complete=false,Approved=false;
-    bool KeepSurveyHalo=true;
+    bool KeepSurveyHalo=true; // required, including for a replay of an earlier grant
     bool operator==(const Grant&) const=default;
 };
 struct Anchor
@@ -62,7 +62,7 @@ struct Skin
     Grant Id{};
     std::vector<Vertex> Points;
     std::vector<int> Faces;
-    bool Current(const Grant& g) const {return !Faces.empty() && g==Id;}
+    bool Current(const Grant& g) const {return g.KeepSurveyHalo && !Faces.empty() && g==Id;}
     size_t Bytes() const {return sizeof(Skin)+Points.capacity()*sizeof(Vertex)+Faces.capacity()*sizeof(int);}
 };
 
@@ -117,13 +117,10 @@ bool Load(Frames& base,const World& w,const Read& read)
 
 // Reserve V4's original support triangles, even if the caller's disks
 // would leave a sliver in the same coarse cell. Edges have a buried rim.
-inline double Gap(double x,double y,bool halo,std::span<const Disk> masks)
+inline double Gap(double x,double y,std::span<const Disk> masks)
 {
-    double gap=std::min({x-(halo?100.:96.),East-x,y-South,North-y});
-    if (x<106.)
-    {
-        gap=std::min({gap,104.-x,std::max(100.-x,y-20.)});
-    }
+    double gap=std::min({x-100.,East-x,y-South,North-y});
+    if (x<106.) gap=std::min({gap,104.-x,y-20.});
     else gap=std::min(gap,x-108.);
     for (const auto& m:masks)
     {
@@ -225,7 +222,7 @@ public:
     {
         if (!w.Valid() || w.Field.Seed!=1166 || w.Field.Radius!=512. || w.Field.Relief!=84. ||
             w.Digest!=0x13780f7cu || w.Producer!=CoveRevision ||
-            !g.OriginalSolo || !g.Complete || !g.Approved || !g.BuildToken || !g.GeometryRevision ||
+            !g.KeepSurveyHalo || !g.OriginalSolo || !g.Complete || !g.Approved || !g.BuildToken || !g.GeometryRevision ||
             !g.Exclusions || g.WorldId==std::array<Coast::U32,4>{} || masks.empty() || masks.size()>2048)
             return {};
         Snapshot data;
@@ -265,7 +262,7 @@ inline Skin Snapshot::Build() const
         auto& p=grid[k];
         p.Z=t.Blend(a.Position.Z,b.Position.Z,c.Position.Z);
         const double x=West+i*Pitch,y=South+j*Pitch;
-        const double gap=Detail::Gap(x,y,g.KeepSurveyHalo,nearby);
+        const double gap=Detail::Gap(x,y,nearby);
         if (gap<=0.) continue;
         const auto field=[&](int m){return t.Blend(a.Field[m],b.Field[m],c.Field[m]);};
         Detail::Shape(p,x,y,Field,gap,field(8),field(11),field(9));

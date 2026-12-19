@@ -124,8 +124,8 @@ void Inspect(const V::World& w,const StockFixture& scene,const std::vector<Disk>
         const auto [x,y,z]=v.Position;
         assert(Distance(v.Position,q.Position)==0. && Distance(v.Normal,q.Normal)==0. &&
             Distance(v.Tangent,q.Tangent)==0. && v.Field==q.Field && v.Lift==q.Lift && v.Talus==q.Talus);
-        assert(x>(s.Id.KeepSurveyHalo?100.:96.) && x<128. && y>16. && y<24.);
-        assert((x<104. && (x<100. || y>20.)) || x>108.);
+        assert(x>100. && x<128. && y>16. && y<24.);
+        assert((x<104. && y>20.) || x>108.);
         for (const auto& d:masks)
         {
             const double gap=std::hypot(d.X-x,d.Y-y)-d.Radius;
@@ -220,12 +220,14 @@ int main()
     std::printf("digest=%08x exclusions=%zu\n",w.Digest,masks.size());
     L::Grant g{{9,7,3,1},7,5,3,true,true,true};
     const auto read=[&](int k)->std::optional<L::Anchor>{return Sample(w,scene,k);};
-    for (bool halo:{true,false})
     {
-        g.KeepSurveyHalo=halo;
         const auto frozen=L::Snapshot::Capture(w,g,masks,read);
         const auto s=frozen.Build();
         assert(frozen.Current(g));
+        auto denied=g;
+        denied.KeepSurveyHalo=false;
+        assert(!s.Current(denied) && !frozen.Current(denied));
+        assert(L::Snapshot::Capture(w,denied,masks,read).Build().Faces.empty());
         std::printf("captured bytes=%zu\n",frozen.Bytes());
         std::reverse(masks.begin(),masks.end());
         Inspect(w,scene,masks,s,L::Snapshot::Capture(w,g,masks,read).Build());
