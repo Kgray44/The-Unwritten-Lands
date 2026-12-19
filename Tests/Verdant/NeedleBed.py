@@ -33,7 +33,7 @@ def read(log,trial):
     data=log.read_text(errors="replace")
     assert ("-WoodlandShade" in data)==trial and "-WoodlandSample" in data
     receipt=walk(log)
-    assert audit(log)==receipt["eyes"] and len(receipt["eyes"])==13
+    assert audit(log)==receipt["eyes"] and len(receipt["eyes"])==(15 if trial else 13)
     text=data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0]
     n,groups=re.findall(r"LANDSCAPE ready trees=\d+ total=(\d+) groups=(\d+)",text)[0]
     added=0
@@ -70,7 +70,8 @@ def image_at(run,frame):
 def compare(before,after):
     left,a=read(before,False)
     right,b=read(after,True)
-    assert left["poses"]==right["poses"] and left["eyes"]==right["eyes"]
+    assert left["poses"]==right["poses"] and left["eyes"][:-1]==right["eyes"][:12]
+    assert left["eyes"][-1][1]==right["eyes"][-1][1]=="0"
     assert a==b,(set(a[0])^set(b[0]),a[1:],b[1:])
     for i,name in enumerate(left["sites"],start=2):
         first=1120+88*i+63

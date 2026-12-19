@@ -108,7 +108,7 @@ def compare(out,before,after=None):
     pretty={"NeedleFloor":"Spruce litter","LeafFloor":"Broadleaf litter","Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
             "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
             "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
-            "TurnBank":"River bend","Reach":"Upstream","Slope":"Hillside","Stand":"Under the canopy",
+            "TurnBank":"River bend","Reach":"Upstream","Slope":"Hillside","Stand":"Under the canopy","ShadeSpruce":"Spruce seedling","ShadeFern":"Shade fern",
             "Fir":"Candle fir","Hemlock":"Bow hemlock","ShadeFir":"Shade fir","LayerHemlock":"Layer hemlock",
             "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}
     labels=["Across the slope","Underfoot",*(pretty.get(s,s) for s in a["sites"]),"Back on foot"]

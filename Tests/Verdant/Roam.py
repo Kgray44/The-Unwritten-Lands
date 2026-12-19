@@ -15,13 +15,14 @@ CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
 DUFF=("NeedleFloor","LeafFloor","Grove","Margin","Pool","Crag","Shore")
 SAMPLE=("Grove","Stand","SpruceBase","Slope","Crag","Reach","TurnBank","Margin","Shore","Summit")
+SHADE=("ShadeSpruce","ShadeFern")
 SHOOTS=("Fir","Hemlock","ShadeFir","LayerHemlock","Grove","Margin")
 BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False, shoots=False, sample=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False, shoots=False, sample=False, shade=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
@@ -29,6 +30,9 @@ def route(choice, study=False, shore=False, stream=False, close=False, corries=F
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
     sites=SAMPLE if sample else SHOOTS if shoots else DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    if shade:
+        assert sample
+        sites+=SHADE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -112,14 +116,21 @@ def check_sample(data,eyes):
     digest=eyes[0][0]
     choice={"845b1ddb":"Wildwood","996ef6ce":"Corrie","cdc194a5":"Ridge"}[digest]
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
-    assert ",".join(f"{n}:{cmd}" for cmd,n in commands)==route(choice,sample=True)
+    shade="-WoodlandShade" in data
+    expected=SAMPLE+SHADE if shade else SAMPLE
+    assert ",".join(f"{n}:{cmd}" for cmd,n in commands)==route(choice,sample=True,shade=shade)
     before=data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0]
     assert woodland_ready(before,corrie=choice=="Corrie",ridge=choice=="Ridge")
     sites=re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)",data)
-    assert [s for s,*_ in sites]==list(SAMPLE)
-    assert re.findall(r"REGION_EYE [^\r\n]*detached=1 [^\r\n]* fov=([.\d]+)",data)==["83.000"]*len(SAMPLE)
+    assert [s for s,*_ in sites]==list(expected)
+    if shade:
+        selected=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
+        assert [form for form,_,_ in selected]==["Nursery_SpruceSeedling","Vale_CopperCurl"]
+        for code,(_,count,_) in zip((414,503),selected):
+            assert re.findall(rf"WILDWOOD_SHADE code={code} form=\w+ total=(\d+) ",data)==[count]
+    assert re.findall(r"REGION_EYE [^\r\n]*detached=1 [^\r\n]* fov=([.\d]+)",data)==["83.000"]*len(expected)
     clearance=re.findall(r"REGION_CLEARANCE site=(\w+) eye_cm=([.\d]+)",data)
-    assert [s for s,_ in clearance]==list(SAMPLE)
+    assert [s for s,_ in clearance]==list(expected)
     for site,h in clearance:
         assert float(h)>=84. and (site not in ("Stand","Slope") or float(h)==158.)
     observations=re.findall(r"REGION_SAMPLE site=(\w+) ([^\r\n]+)",data)
@@ -129,6 +140,11 @@ def check_sample(data,eyes):
     for site,key,xyz,aim in sites:
         assert key==digest
         x,y,z=(float(n)*.01 for n in aim.split(","))
+        if site in SHADE:
+            assert shade
+            cx,cy,_=map(float,xyz.split(","))
+            assert abs((cx-100*x)**2+(cy-100*y)**2-92**2)<4.
+            continue
         if site=="SpruceBase":
             ident,rank=re.findall(r"REGION_ROOT family=1 id=(\d+) rank=([0-9a-f]{8})",data)[0]
             assert int(ident)>>32==(232 if choice=="Corrie" else 204)
@@ -177,7 +193,7 @@ def audit(log):
         sites=CORRIES
     shade_receipt(data,eyes[0][0])
     if "-WoodlandSample" in data:
-        sites=SAMPLE
+        sites=SAMPLE+SHADE if "-WoodlandShade" in data else SAMPLE
         check_sample(data,eyes)
     if "-WoodlandShoots" in data:
         sites=SHOOTS
@@ -489,6 +505,8 @@ if __name__=="__main__":
     elif sys.argv[1]=="--light":
         assert sys.argv[2] in ("Noon","Cloud")
         print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
+    elif sys.argv[1]=="--shade":
+        print(route(sys.argv[2],sample=True,shade=True))
     elif sys.argv[1]=="--sample":
         print(route(sys.argv[2],sample=True))
     elif sys.argv[1]=="--shoots":

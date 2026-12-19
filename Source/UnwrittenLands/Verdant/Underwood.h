@@ -247,6 +247,9 @@ struct FLayer
         }
         if (!Mat) return false;
         auto* Group=NewObject<Batch>(S.Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Slot>=BankEnd) Group->ComponentTags.Add(TEXT("NeedleBedReview"));
+#endif
         Pending[Slot]=Group;
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);

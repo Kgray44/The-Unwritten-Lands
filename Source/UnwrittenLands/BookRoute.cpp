@@ -112,6 +112,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool SampleSites=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+    const bool Drifts=SampleSites && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
+        (Command==TEXT("ShadeSpruce") || Command==TEXT("ShadeFern"));
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
     const bool Glide=Command.Len()==7 && Command.StartsWith(TEXT("Glide")) && Command.Right(2).IsNumeric()
         && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck"));
@@ -347,7 +349,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         }
         if (!Clear) return false;
     }
-    else if (Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
+    else if (Drifts || Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
              Command==TEXT("ShadeFir") || Command==TEXT("LayerHemlock") ||
              Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
     {
@@ -356,11 +358,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShoots"));
         const bool BankStudy=!Secondary && FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) &&
             FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"));
-        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy)) return false;
+        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy || Drifts)) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
-        const TCHAR* Form=Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
+        const TCHAR* Form=Drifts ? (Command==TEXT("ShadeSpruce") ? TEXT("SM_Nursery_SpruceSeedling") :
+            TEXT("SM_Vale_CopperCurl")) : Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
             Command==TEXT("ShadeFir") ? TEXT("SM_Underspray_ShadeFir") :
             Command==TEXT("LayerHemlock") ? TEXT("SM_Underspray_LayerHemlock") :
@@ -373,7 +376,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         for (auto* Batch:Groups)
         {
             if (!Batch || !Batch->IsRegistered() || !Batch->IsVisible() || !Batch->GetStaticMesh() ||
-                Batch->GetStaticMesh()->GetName()!=Form) continue;
+                Batch->GetStaticMesh()->GetName()!=Form ||
+                (Drifts && !Batch->ComponentHasTag(TEXT("NeedleBedReview")))) continue;
             for (int32 I=0;I<Batch->GetInstanceCount();++I)
             {
                 FTransform Pose;
@@ -384,12 +388,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 ++Seen;
                 if (Found && H<=Rank) continue;
                 double Z;
-                if (!Island.FloorAt(Pose.GetLocation(),Z) || FMath::Abs(Z-Root.Z)>4.) continue;
-                const FVector Aim=Root+FVector(0.,0.,Command==TEXT("Bluejoint") ? 43. : 26.);
+                if (!Island.FloorAt(Pose.GetLocation(),Z) || FMath::Abs(Z-Root.Z)>(Drifts ? .02 : 4.)) continue;
+                const FVector Aim=Root+FVector(0.,0.,Drifts ? 11. : Command==TEXT("Bluejoint") ? 43. : 26.);
                 for (int A=0;A<6;++A)
                 {
                     const double Bearing=double(H%360u)+60.*A;
-                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*146.;
+                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*(Drifts ? 92. : 146.);
                     if (!Island.FloorAt(Origin.TransformPosition(Eye),Z)) continue;
                     Eye.Z=Z+99.;
                     if (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.) continue;
