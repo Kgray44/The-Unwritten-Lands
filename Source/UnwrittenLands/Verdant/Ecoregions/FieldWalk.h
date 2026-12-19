@@ -48,7 +48,13 @@ struct Trial
     bool Panorama=false;
     unsigned Bearing=0;
     double TurnStart=0.;
-    FVector ReferenceEye=FVector::ZeroVector;
+    FVector ReferenceEye=FVector::ZeroVector,ReferenceCenter=FVector::ZeroVector;
+    // ExplorerFraming keeps up to 32 cm of eye lead along the facing.
+    // Compare offsets in yaw-local space while preserving the real camera.
+    static FVector FacingOffset(const FVector& Eye,const FVector& Center,double Yaw)
+    {
+        return FRotator(0.,Yaw,0.).UnrotateVector(Eye-Center);
+    }
 
     // Only the isolated game's deterministic output mix. No microphone,
     // global desktop device, gain changes or environmental overrides.
@@ -246,7 +252,9 @@ struct Trial
                 FRotator Actual;
                 Controller->GetPlayerViewPoint(Eye,Actual);
                 if (!Actual.Equals(Aim,1.5f)) return nullptr;
-                if (FVector::Dist(Eye,ReferenceEye)>8.) return TEXT("view-origin");
+                if (FVector::Dist(Center,ReferenceCenter)>1. ||
+                    FVector::Dist(FacingOffset(Eye,Center,Actual.Yaw),ReferenceEye)>3.)
+                    return TEXT("view-origin");
                 if (Bearing<5)
                 {
                     const FVector Local=Origin.InverseTransformPosition(Eye);
@@ -289,7 +297,12 @@ struct Trial
             if (Panorama)
             {
                 FRotator Initial;
-                Controller->GetPlayerViewPoint(ReferenceEye,Initial);
+                FVector Eye;
+                Controller->GetPlayerViewPoint(Eye,Initial);
+                ReferenceCenter=Center;
+                ReferenceEye=FacingOffset(Eye,Center,Initial.Yaw);
+                if (ReferenceEye.Size2D()>33. || FMath::Abs(ReferenceEye.Z-64.)>3.)
+                    return TEXT("first-person");
                 Bearing=1;
                 TurnStart=ProgressTime=Time;
                 return nullptr;

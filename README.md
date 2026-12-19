@@ -12,6 +12,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Next Windows candidate** · Open **F10 → Settings → Developer** to see the running build. Hold **E** for Gestures. In Wildwood, watch the ground between trunks and approach a feeding squirrel. Look for warmer daylight, richer leaf colour and windborne seeds in sunny clearings. River planting and regional walk studies remain experimental.
 
+**Deepwood · in development after 140** · Wildwood comes first. The next [forest walk](docs/STATUS.md) checks what you can see between the trunks, how much sky shows through the crowns and how the forest sounds between a clearing and the stream. [Current assignments](docs/61-VERDANT-II-ADDENDA.md#deepwood--wildwood-first)
+
 **Canopy wind · Windows 138** · Choose **F10 → Explore Verdant Valleys** and enter Wildwood, High Corrie or Wildwood Ridge. Press **V**, look up under a tree and tap **Y** to raise the wind. Tap **Y** again to ease it. Mature spruce, maple and birch crowns now sway more, with finer movement at the tips. [Matched Wildwood views and test results](docs/STATUS.md) show stronger movement. Young trees can still appear late on return. The standalone tests use the same solo menu as the Windows builds.
 
 **Young woodland groups · included in the 138 request** · In a solo visit through **F10 → Explore Verdant Valleys**, step away from the trail. Look for beech in Wildwood, fir and white pine in High Corrie and young yellow birch in Wildwood Ridge. Use **V** for a first-person view and **Y** to change the wind. [Unreal standalone results](docs/STATUS.md) include 9,028 new decorative trees across three valleys. Some stands still have long sightlines. The four young species keep their original placements in 139.

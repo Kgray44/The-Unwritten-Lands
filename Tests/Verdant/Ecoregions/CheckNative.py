@@ -64,18 +64,32 @@ def test():
             raise AssertionError("route arm")
     frames = []
     for stop in range(4, -1, -1):
-        frames.append(f"V15_VIEW stop={stop} xyz_cm=0,0,155 direction=0,90 fov=90")
+        frames.append(f"V15_VIEW stop={stop} xyz_cm=0,30,155 direction=0,90 fov=90")
         for k, angle in enumerate(("88,90", "0,180", "0,-90", "0,0"), 1):
-            frames.append(f"DEEP_VIEW stop={stop} view={k} xyz_cm=0,0,155 direction={angle} fov=90")
+            xy = ("0,30", "-30,0", "0,-30", "30,0")[k-1]
+            frames.append(f"DEEP_VIEW stop={stop} view={k} xyz_cm={xy},155 direction={angle} fov=90")
     assert len(panorama(frames)) == 25
-    for old, new in [("view=2", "view=3"), ("88,90", "60,90"), ("0,0,155", "0,10,155"),
+    for old, new in [("view=2", "view=3"), ("88,90", "60,90"), ("0,30,155", "0,45,155"),
                      ("0,-90", "0,90"), ("fov=90", "fov=95"), ("DEEP_VIEW", "ABSENT")]:
         try:
             panorama("\n".join(frames).replace(old, new, 1).splitlines())
         except ValueError:
             continue
         raise AssertionError(old)
-    print("Parser fixtures passed, 13 positive and 112 negative cases")
+    for survey in ("0", "1"):
+        north = survey == "0"
+        for active in ("0", "1"):
+            lines = fixture("845b1ddb", survey, 1, north)
+            actual = [s.replace("MIX trial=1 grouped=1", f"MIX trial=0 grouped=0 timber={active}") for s in lines]
+            inspect(actual, stations, north=north, timber=active)
+            for bad in (f"timber={1-int(active)}", "missing=1"):
+                edited = "\n".join(actual).replace(f"timber={active}", bad, 1).splitlines()
+                try:
+                    inspect(edited, stations, north=north, timber=active)
+                except ValueError:
+                    continue
+                raise AssertionError(bad)
+    print("Parser fixtures passed, 17 positive and 120 negative cases")
 
 
 if __name__ == "__main__":

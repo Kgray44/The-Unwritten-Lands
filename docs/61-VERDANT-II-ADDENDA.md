@@ -4,6 +4,17 @@
 
 Use only the relevant block in each existing conversation. Core can deliver these directly when supported. Fidelity is an internal bounded review. Core covers Confluence and audio where no separate owner exists. For the two camera assignments, each keeps its own files. No duplicate workers. Unaffected UI, engineering, building, boating and character tracks keep their current mandates and consume admitted interfaces when needed.
 
+## Deepwood · Wildwood first
+
+Use these priorities in the existing assignments as each dependency comes up. Keep parked work parked. The first demonstration belongs in the ordinary Wildwood journey.
+
+- **Core and Ecoregions** own a continuous walk from an opening through renewal into mature woodland, then to a stream margin and back. Preserve the actual movement corridor, including real obstacles. Check a separate route and the return to the same saved stand. Keep a fresh Ridge population separate from the existing shared 204 sites. High Corrie should still read as glacial uplands.
+- **Arbor and Biosphere** compare overlapping crowns, irregular understory clusters and mixed ages on existing grants first. Look for intermittent 3–10 m views in thickets and 10–25 m in woodland. Try 70–90% overhead in selected mature pockets while protecting open edges. Assess actual sky and sightlines independently from modeled shade, triangle counts and number of plants.
+- **Terra and Relics** use supported dry benches beside the fitted watercourse and true soil pockets among steeper cliffs. Give fallen timber, exposed roots and rock physical consequences with a way around. Keep the unoccupied windthrow separate from the occupied den.
+- **Aesthetica, Living Landscape and Zephyr** tie moss, litter, layered fronds, filtered light, gusts and airborne motion to the same shelter and surface. Keep genuine sky gaps, exposed wind, bright clearings and quiet periods. Preserve foot contact and avoid a global colour or fog treatment.
+- **Living Wilds and Core audio** let animals move behind real cover and let listeners hear water before seeing it. Distinguish actual concealment and local sound from a simulated line or a gain target.
+- **Optimization and Fidelity** compare the same routes at standing height. Report how long enclosure lasts, visible openings and repetition, accessible alternate paths, readiness, late appearance and frame tails. Compare active effects without screenshots in the timing run. Keep only gains that survive ordinary play.
+
 ## V1 Terra
 
 ```text

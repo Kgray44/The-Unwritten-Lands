@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Deepwood · Wildwood after 140
+
+Local source 95f6601a makes existing Wildwood fern, sedge and grass heights respond to shade, moisture and community in the standard solo game. It retains the original horizontal scales, plant locations and collision. The listener uses the same existing shade and regional reading to soften ground wind and distant surf. Shore wash, nearby creek and foot contacts keep their own inputs. The change requires no new save format.
+
+At ea93dc9c the alternative spruce display is still a comparison. It requires all three models across the ordinary and hillside groups. A recorded control from Scamper140E passed the original dense check. A simulated full replacement passed the separate comparison check and all six single-group reversions failed. The route reader passed 17 positive and 120 negative fixtures including a 30 cm eye offset while turning. These are reader checks only.
+
+Use V15PrimaryNorthReverse and V15PrimaryNorth, separately V15HoldoutReverse and V15Holdout. The original direct route failed on boulder 1010 before walking. Keep the two distinct routes and all capsule checks. In a first-person visual pass pair WoodlandWalkShots with DeepwoodWalk. Check the forward view, overhead, both sides and the way back at each stop. Compare WoodlandReliefControl and WoodlandSoundControl against the ordinary path, then isolate WoodlandCompetition. Check Native.py with --panorama and --timber 0 for control or --timber 1 for ordinary. Omit visual flags for timing. Engine validation, measured improvement, save return and owner review remain open.
+
 ## Windows 140 dispatched and follow-up experiments
 
 The worker accepted request 140 at 336b4fa9. Build 139 was the latest published Windows version at dispatch.
