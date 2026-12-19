@@ -35,6 +35,7 @@ public:
     void Leave();
     void RecheckSite();
     FTransform Frame() const;
+    bool AdjustView(uint64 Binding,FVector2D Turn,FVector2D Pan,double Zoom,FPointCm Anchor,bool Reset);
     USceneComponent* RefitRoot(const APlayerController& PC,uint64 Binding) const;
     const Ingenuity::Forge::Spatial::Snapshot& Read() const;
     bool Visible(FKeyId Part) const;

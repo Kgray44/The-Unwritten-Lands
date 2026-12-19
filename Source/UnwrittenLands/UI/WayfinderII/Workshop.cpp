@@ -84,6 +84,51 @@ class SWorkshop final : public SLeafWidget
     double LastTime=0.,Until=0.;
     FString Note,PlacementFailure;
     bool Lost=false,Pad=false,HadPad=false,Ready=false;
+    FKey ViewButton;
+    FVector2D ViewTravel=FVector2D::ZeroVector;
+    FVector2D OrbitDelta=FVector2D::ZeroVector,PanDelta=FVector2D::ZeroVector;
+    double ZoomSteps=0.;
+    bool DragView=false,ResetView=false;
+    bool ViewPending() const
+    {
+        return ResetView || ZoomSteps!=0. || !OrbitDelta.IsNearlyZero() || !PanDelta.IsNearlyZero();
+    }
+    void ClearMotion()
+    {
+        ResetView=false;
+        OrbitDelta=PanDelta=FVector2D::ZeroVector;
+        ZoomSteps=0.;
+    }
+    bool CanMoveView() const
+    {
+#if WII_HAS_REFIT
+        if (RefitPanel.Active()) return false;
+#endif
+#if WITH_EDITOR
+        if (FrontView.IsSet()) return false;
+#endif
+        return !Pull.Held() && !HeldKey.IsValid() && HasMouseCapture() && Current() && Jig::InView(*Owner.Get());
+    }
+    // Consume one batch after the current frame's picks. The following
+    // camera update and HUD paint must agree before a click can commit.
+    void MoveView(const Jig::Sight& Ray)
+    {
+        if (!ViewPending()) return;
+        const double Width=FMath::Max(1.,double(Extent.X));
+        const double Scale=1.2988151864/Width; // 2*tan(66 degrees / 2)
+        const auto Aim=Ray.AtDepth(0.).value_or(Jig::Vec{0.,0.,140.});
+        if (CanMoveView())
+        {
+            const FVector2D Pan(-PanDelta.X*Scale,PanDelta.Y*Scale);
+            if (!Host->AdjustView(Binding,OrbitDelta*(3.1/Width),Pan,ZoomSteps,Aim,ResetView))
+                Say(TEXT("View obstructed. Try another angle or press Home."));
+            SelectedWire=0;
+            WireCycle=0;
+            Hover={};
+            Ready=false;
+        }
+        ClearMotion();
+    }
     const uint64 AttachedFrame=GFrameCounter;
     static constexpr int Buttons=8;
     static constexpr double ToolWidth=110.;
@@ -108,6 +153,8 @@ class SWorkshop final : public SLeafWidget
             if ((Mode==Tool::Part || Mode==Tool::Lead) && Pressed.Binding==Binding)
                 Host->ClearRejected(Pressed);
         }
+        ViewButton=EKeys::Invalid;
+        ClearMotion();
         PlacementFailure.Reset();
         Tray.Cancel();
         WireCycle=0;
@@ -593,6 +640,8 @@ class SWorkshop final : public SLeafWidget
             { Say(TEXT("Brake and let the bench come to rest before refitting.")); return; }
             ResetTools();
             FString Reason;
+            if (!H.AdjustView(Binding,{0.,0.},{0.,0.},0.,{},true))
+            { Say(TEXT("Clear the front view before refitting.")); return; }
             if (!RefitPanel.Begin(*Owner->GetOwningPlayerController(),Binding,Reason))
                 Say(Reason.IsEmpty() ? FString(TEXT("Reel refit unavailable")) : Reason);
             return;
@@ -1042,6 +1091,13 @@ public:
             return FReply::Handled();
         }
 #endif
+        if (Key==EKeys::Home && CanMoveView())
+        {
+            ResetView=true;
+            return FReply::Handled();
+        }
+        if ((ViewButton.IsValid() || ViewPending()) && Key!=EKeys::Escape && Key!=EKeys::F10)
+            return FReply::Handled();
         if (Pull.Held())
         {
             if (!Event.IsRepeat()) Press(Key);
@@ -1074,6 +1130,15 @@ public:
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
     {
         const FVector2D Delta=Event.GetCursorDelta();
+        if (ViewButton.IsValid())
+        {
+            if (!CanMoveView()) { ViewButton=EKeys::Invalid; ClearMotion(); return FReply::Handled(); }
+            ViewTravel+=Delta;
+            if (!DragView && ViewTravel.SizeSquared()<16.) return FReply::Handled();
+            (ViewButton==EKeys::RightMouseButton ? OrbitDelta : PanDelta)+=DragView ? Delta : ViewTravel;
+            DragView=true;
+            return FReply::Handled();
+        }
 #if WII_HAS_REFIT
         if (RefitPanel.Active() && !Delta.IsNearlyZero()) RefitPanel.Moved(Pointer+Delta);
 #endif
@@ -1086,12 +1151,40 @@ public:
         return FReply::Handled();
     }
     FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& Event) override
-    { Pad=false; Press(Event.GetEffectingButton()); return FReply::Handled(); }
+    {
+        Pad=false;
+        const auto K=Event.GetEffectingButton();
+        if (ViewButton.IsValid()) return FReply::Handled();
+        if ((K==EKeys::RightMouseButton || K==EKeys::MiddleMouseButton) && CanMoveView())
+        {
+            ViewButton=K;
+            DragView=false;
+            ViewTravel=FVector2D::ZeroVector;
+        }
+        else if (!ViewPending()) Press(K);
+        return FReply::Handled();
+    }
     FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& Event) override
-    { Release(Event.GetEffectingButton()); return FReply::Handled(); }
+    {
+        const auto K=Event.GetEffectingButton();
+        if (K==ViewButton)
+        {
+            ViewButton=EKeys::Invalid;
+            if (K==EKeys::RightMouseButton && !DragView && Mode!=Tool::Inspect && CanMoveView())
+            { Press(K); Release(K); }
+        }
+        else Release(K);
+        return FReply::Handled();
+    }
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
     {
         if (Pull.Released()) return FReply::Handled();
+        const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
+        if ((Event.IsControlDown() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
+        {
+            ZoomSteps=FMath::Clamp(ZoomSteps+double(Event.GetWheelDelta()),-12.,12.);
+            return FReply::Handled();
+        }
         if (Mode==Tool::Part && (!HeldKey.IsValid() || Pull.Dragging()) &&
             Current() && HasMouseCapture() && Jig::InView(*Owner.Get()))
         {
@@ -1142,6 +1235,7 @@ public:
             Pointer=Extent*.5;
             ResetTools();
         }
+        if (ViewButton.IsValid() && !HasMouseCapture()) {ViewButton=EKeys::Invalid;ClearMotion();}
         if (Pull.Held() && (!HasMouseCapture() || (Pad && Stick.SizeSquared()>.09) ||
             (Pull.Dragging() && (S.Seen!=Pressed || S.Write.Status!=Bench::Result::Available)) ||
             (Pull.Released() && Now-DropAt>.25)))
@@ -1366,7 +1460,7 @@ public:
                 if (Slot>=0) Tray.Select(Slot);
             }
             Bar=Jig::DrawTray(HUD,Surface,S,Tray,Pad ? TEXT("LB / RB choose    X lift    Right stick aim") :
-                TEXT("Drag to place    Wheel choose    Enter lift"));
+                TEXT("RMB drag   Orbit     Wheel   Zoom     MMB   Pan     Home   Reset"));
             if (!S.Installed.Count)
                 Help=Pad ? TEXT("Choose Starter for a working drive or pick a part below") :
                     TEXT("S   Fit starter drive      or choose a part below");
@@ -1577,6 +1671,7 @@ public:
             HUD.DrawLine(A.X,A.Y,B.X,B.Y,DeleteAim ? FLinearColor(1.f,.38f,.18f) : Hover.Item ? Ink.Brass : Ink.Ivory,2*Unit);
         }
         Ready=true;
+        MoveView(*Ray);
         return true;
     }
 };

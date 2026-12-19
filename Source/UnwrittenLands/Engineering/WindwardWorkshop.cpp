@@ -1,5 +1,6 @@
 #include "WindwardWorkshop.h"
 #include "WorkshopDrive.h"
+#include "WorkshopOrbit.h"
 #include "WorkshopSite.h"
 #include "WorkshopArt.h"
 #include "TouchRack.h"
@@ -55,6 +56,12 @@ struct FWindwardRig
     TWeakObjectPtr<APlayerController> Driver;
     TWeakObjectPtr<AActor> Stand;
     TWeakObjectPtr<ACameraActor> Lens;
+    Ingenuity::Forge::WorkshopOrbit Orbit;
+    Ingenuity::Forge::Vec LocalEye() const
+    {
+        const auto P=Site.Pose.InverseTransformPosition(Lens->GetActorLocation());
+        return {P.X,P.Y,P.Z};
+    }
     TWeakObjectPtr<USceneComponent> Movement;
     FDelegateHandle Moved;
     FVector Entry=FVector::ZeroVector;
@@ -118,7 +125,7 @@ struct FWindwardRig
         Filter.AddIgnoredActor(Stand.Get());
         Filter.AddIgnoredActor(Walker.Get());
         Filter.AddIgnoredActor(Lens.Get());
-        return !Driver->GetWorld()->LineTraceTestByChannel(WindwardDrive::Eye(Site.Pose),
+        return !Driver->GetWorld()->LineTraceTestByChannel(Lens->GetActorLocation(),
             Site.Pose.TransformPosition(WindwardDrive::Unreal(P)),ECC_Visibility,Filter);
     }
     bool CanWrite() const
@@ -303,6 +310,7 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
     Lens->GetCameraComponent()->SetConstraintAspectRatio(false);
     Lens->GetCameraComponent()->SetFieldOfView(66.f);
     Rig->Lens=Lens;
+    Rig->Orbit={};
     Rig->Rack.Show(false);
     Rig->Access.Binding=Fresh();
     Rig->Access.Mode=S::Access::Edit;
@@ -411,6 +419,40 @@ const Ingenuity::Forge::Spatial::Snapshot& UWindwardWorkshop::Read() const
     static const Ingenuity::Forge::Spatial::Snapshot Empty{};
     return Rig && Rig->Driver.IsValid() && Rig->OpenFor(*Rig->Driver.Get()) ? Rig->Model.View : Empty;
 }
+bool UWindwardWorkshop::AdjustView(uint64 Binding,FVector2D Turn,FVector2D Pan,double Zoom,FPointCm Anchor,bool Reset)
+{
+    if (!BoardAvailable() || Rig->Access.Binding!=Binding || Turn.ContainsNaN() || Pan.ContainsNaN() ||
+        !FMath::IsFinite(Zoom) || !FMath::IsFinite(Anchor.Norm())) return false;
+    auto Next=Rig->Orbit;
+    if (Reset) Next={};
+    else
+    {
+        Next.Turn(Turn.X,Turn.Y);
+        Next.Slide(Pan.X*Next.Distance,Pan.Y*Next.Distance);
+        if (Zoom!=0.) Next.Zoom(Zoom,Anchor);
+    }
+    const auto& Pose=Rig->Site.Pose;
+    const auto Eye=Pose.TransformPosition(WindwardDrive::Unreal(Next.Eye()));
+    const auto Target=Pose.TransformPosition(WindwardDrive::Unreal(Next.Pivot));
+    auto* Lens=Rig->Lens.Get();
+    const auto Start=Lens->GetActorLocation();
+    FCollisionQueryParams Filter;
+    Filter.AddIgnoredActor(Rig->Walker.Get());
+    Filter.AddIgnoredActor(Rig->Stand.Get());
+    Filter.AddIgnoredActor(Lens);
+    // A reset returns directly to the inspected station eye. During an
+    // orbit the near plane must also clear the entire intervening segment.
+    auto& Scene=*GetWorld();
+    const auto Guard=FCollisionShape::MakeSphere(12.f);
+    if (Scene.OverlapBlockingTestByChannel(Eye,FQuat::Identity,ECC_Camera,Guard,Filter) ||
+        (!Reset && !Start.Equals(Eye,.01) &&
+         Scene.SweepTestByChannel(Start,Eye,FQuat::Identity,ECC_Camera,Guard,Filter)) ||
+        Scene.LineTraceTestByChannel(Eye,Target,ECC_Visibility,Filter)) return false;
+    if (!Lens->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation())) return false;
+    Rig->Orbit=Next;
+    return true;
+}
+
 bool UWindwardWorkshop::BoardAvailable() const
 {
     if (!Rig || !Rig->CanWrite()) return false;
@@ -426,7 +468,7 @@ bool UWindwardWorkshop::Clear(FPointCm LocalPoint,FKeyId Moving) const
 bool UWindwardWorkshop::ClearAfterAccess(FPointCm LocalPoint,FKeyId Moving) const
 {
     if (!Rig->ClearPoint(LocalPoint)) return false;
-    const FPointCm Eye{-590.,0.,163.};
+    const FPointCm Eye=Rig->LocalEye();
     const auto Delta=LocalPoint-Eye;
     const double Depth=Delta.Norm();
     if (!(Depth>0.)) return false;
@@ -448,7 +490,7 @@ bool UWindwardWorkshop::Visible(FKeyId Part) const
     const int I=L.Index(Part);
     if (I<0) return false;
     const auto& P=L.Parts[I];
-    const FPointCm Eye{-590.,0.,163.};
+    const FPointCm Eye=Rig->LocalEye();
     // Test the rim too. A generator can obscure the hub of a pulley.
     for (const auto& Offset:{FPointCm{},P.Up(),P.Side(),P.Up()*-1.,P.Side()*-1.})
     {
@@ -461,7 +503,7 @@ UWindwardWorkshop::FKeyId UWindwardWorkshop::Hit(FPointCm Origin,FPointCm Direct
 {
     Pin=-1;
     if (!Rig || !Rig->CanWrite()) return 0;
-    const FPointCm Eye{-590.,0.,163.};
+    const FPointCm Eye=Rig->LocalEye();
     if (!((Origin-Eye).Norm()<100. && Direction.X>0.)) return 0;
     const auto Picked=Ingenuity::Forge::Spatial::Nearest(Rig->Model.C.Built,Origin,Direction);
     if (!Picked.Item || !Rig->ClearPoint(Origin+Direction*(Picked.Distance/Direction.Norm()))) return 0;
@@ -476,7 +518,7 @@ UWindwardWorkshop::FKeyId UWindwardWorkshop::LeadHit(FPointCm Eye,FPointCm Direc
     const double Length=Direction.Norm();
     const auto& C=Rig->Model.C;
     const auto& L=C.Built;
-    if (!L.Wires || !((Eye-FPointCm{-590.,0.,163.}).Norm()<100. && Direction.X>0.) ||
+    if (!L.Wires || !((Eye-Rig->LocalEye()).Norm()<100. && Direction.X>0.) ||
         !Ingenuity::Forge::FlexibleDetail::Finite(Length) || Length<1.e-7 ||
         Ingenuity::Forge::Spatial::Nearest(L,Eye,Direction).Item) return 0;
     const auto Unit=Direction*(1./Length);
