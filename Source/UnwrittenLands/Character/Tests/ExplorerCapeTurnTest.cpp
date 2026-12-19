@@ -176,10 +176,10 @@ void Reverse(float wet,bool pack)
         for (int i=0;i<12;++i) cloth.Advance(f);
     }
     for (int i=0;i<540;++i) cloth.Advance(f);
-    const float drift=std::sqrt((cloth.Position[end]-rest).Square());
-    assert(std::isfinite(peak) && drift<6.f);
+    const float restDrift=std::sqrt((cloth.Position[end]-rest).Square());
+    assert(std::isfinite(peak) && restDrift<6.f);
     std::printf("wet=%.1f pack=%d freeStep=%.3f rigidStep=%.3f peak=%.3f recovery=%.3f\n",
-        wet,int(pack),lag,rigid,peak,drift);
+        wet,int(pack),lag,rigid,peak,restDrift);
 }
 #endif
 }
