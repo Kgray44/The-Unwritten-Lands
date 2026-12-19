@@ -267,9 +267,21 @@ inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
     }
     if (!count) return true;
     const auto r=Sculpt(w,west,south,active);
+    const double priorMax=cost.MaxOffsetM;
     if (!Cove::Adapter::Tessellate(w,r,active,count,west,south,p.SpacingM,change) ||
         !Limit(w,change,batch.Id.Key.WalkGrade,cost)) return false;
-    if (headwall && !Beds::Carve(w,west,south,active,change,batch.Id.Key.WalkGrade,cost)) return false;
+    if (headwall)
+    {
+        if (!Beds::Carve(w,west,south,active,change,batch.Id.Key.WalkGrade,cost)) return false;
+        // A bench can erase the largest offset from the first pass.
+        cost.MaxOffsetM=priorMax;
+        for (const auto& point:change.Points)
+        {
+            const auto b=Weights(point.X,point.Y);
+            const double base=b.Mix(w.HeightCm(b.A),w.HeightCm(b.B),w.HeightCm(b.C));
+            cost.MaxOffsetM=std::max(cost.MaxOffsetM,.01*std::abs(point.Zcm-base));
+        }
+    }
     for (auto range:change.Map)
     {
         if (!range.Count) continue;

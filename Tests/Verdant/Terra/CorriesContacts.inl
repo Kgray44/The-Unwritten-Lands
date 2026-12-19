@@ -2,6 +2,7 @@
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/Arbor/Broadleaf.h"
 #include "CoastRoots.h"
+#include "Verdant/Aesthetica/Catchment.h"
 namespace Bridge
 {
 template<class Item>
@@ -58,6 +59,59 @@ static void Streams(const Mesh& m,const Floor& ready,bool high)
         assert(hit && hit->Slot==k && std::abs(hit->HeightCm-(a.Z+b.Z+c.Z)/3.)<1.e-5);
     }
     std::printf("appended points=%d indices=%d scalar streams ms=%.3f\n",bed.Num(),faces.Num(),elapsed);
+}
+
+// Reuse the native pre-displacement habitat and mineral samplers.
+// Water vertices stay in place. An added dry vertex must inherit zero
+// bank weights and all other weights from its own coarse parent.
+struct Pair
+{
+    double X,Y;
+    Pair operator*(double t) const {return {t*X,t*Y};}
+    Pair operator+(Pair other) const {return {X+other.X,Y+other.Y};}
+};
+struct Channels: Array<Pair>
+{
+    void Reset(){clear();}
+    void Reserve(int n){reserve(n);}
+    void Emplace(double x,double y){push_back({x,y});}
+};
+
+static void Materials(const V::World& w,const Mesh& m,const Floor& ready)
+{
+    Array<Vec> bed(m.P.begin(),m.P.end()),normals(m.P.size()),tangents(m.P.size());
+    Array<int> faces(m.Faces.begin(),m.Faces.end());
+    Channels habitat,bank,mineral,deposit;
+    assert(Verdant::Aesthetica::FillCatchment(w,bed,habitat,Verdant::Wildwood::Habitat));
+    assert(Verdant::FillValleyFields(w,bed,mineral,deposit));
+    Array<double> colour;
+    for(int k=0;k<bed.Num();++k)
+    {
+        bank.Emplace(k<V::Count?0.:1.,0.);
+        colour.Add(double((k*13)%256));
+    }
+    assert(ready.Append(bed,faces,normals,habitat,bank,mineral,deposit,colour,tangents,
+        [](T::Blend b,double a,double u,double v){return b.Mix(a,u,v);}));
+    int count=0;
+    for(int k=int(m.P.size());k<bed.Num();++k)
+    {
+        const auto& p=bed[k];
+        const auto t=Coast::RillFace(p.X/400.,p.Y/400.);
+        const int a=V::Index(t.X+128,t.Y+128),b=a+t.Step,c=a+t.Step*V::Width;
+        for(const auto* stream:{&habitat,&mineral,&deposit})
+        {
+            const auto& values=*stream;
+            assert(std::abs(t.At(values[a].X,values[b].X,values[c].X)-values[k].X)<1.e-7);
+            assert(std::abs(t.At(values[a].Y,values[b].Y,values[c].Y)-values[k].Y)<1.e-7);
+        }
+        assert(bank[k].X==0. && bank[k].Y==0.);
+        assert(std::abs(t.At(colour[a],colour[b],colour[c])-colour[k])<1.e-7);
+        const auto n=normals[k],u=tangents[k];
+        assert(n.Z>0. && u.X>0. && std::abs(n.X*u.X+n.Y*u.Y+n.Z*u.Z)<1.e-8);
+        ++count;
+    }
+    assert(count==9908);
+    std::printf("verified inherited UVs and frames %d\n",count);
 }
 
 struct Axis
@@ -251,6 +305,7 @@ static void Check(const V::World& w,const T::Stock::Ticket& key,T::Stock::Rights
     assert(!job.Stage(w,fit.Course,m.Faces,m.P));
     const bool high=key.Base.Version==T::HeadwallRevision;
     Streams(m,*job.Ready,high);
+    if (high) Materials(w,m,*job.Ready);
     Seats(*job.Ready);
     Population(w,fit,job.Ready,high);
 }

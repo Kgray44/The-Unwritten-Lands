@@ -4,7 +4,8 @@ static void FaceChange(const char* name,const Station& view,const S::Candidate<V
     const S::Candidate<Vec>& to,int x0,int y0,int x1,int y1,int minimum)
 {
     int count=0,raised=0,tilted=0;
-    double sum=0.,peak=0.;
+    double sum=0.,peak=0.,travel=0.;
+    int shifted=0,rotated=0,other=0;
     for(int y=y0+4;y<y1;y+=8)
     for(int x=x0+4;x<x1;x+=8)
     {
@@ -17,10 +18,20 @@ static void FaceChange(const char* name,const Station& view,const S::Candidate<V
         sum+=dz;peak=std::max(peak,dz);
         raised+=dz>10.;
         tilted+=a.NX*b->NX+a.NY*b->NY+a.NZ*b->NZ<std::cos(5.*std::numbers::pi/180.);
+        // Re-intersect the actual candidate. The first lip can
+        // occlude different material behind it at grazing angles.
+        const auto visible=view.Hit(to.Floor,to.Identity,ray);
+        const double step=std::abs((visible.HeightCm-a.HeightCm)/ray.Z)*std::hypot(ray.X,ray.Y,ray.Z);
+        shifted+=step>10.;
+        rotated+=a.NX*visible.NX+a.NY*visible.NY+a.NZ*visible.NZ<std::cos(5.*std::numbers::pi/180.);
+        other+=visible.SourceSlot!=a.SourceSlot;
+        travel+=step;
         ++count;
     }
     std::printf("%s B to headwall n=%d >10cm=%d >5deg=%d mean/max=%.3f/%.3fcm\n",name,count,raised,tilted,sum/count,peak);
-    assert(raised>=minimum);
+    std::printf("%s first hits >10cm=%d >5deg=%d other parent=%d depth mean %.3fcm\n",
+        name,shifted,rotated,other,travel/count);
+    assert(raised>=minimum && shifted>=minimum/2 && rotated>=minimum/2);
 }
 
 static void Headwall(const V::World& w)
@@ -78,7 +89,7 @@ static void Headwall(const V::World& w)
     std::vector<unsigned char> used(s.Positions().size());
     for (const int i:s.Indices()) used[i]=1;
     auto first=-1;
-    double max=0.;
+    double max=0.,largest=0.;
     for (size_t k=m.P.size();k<s.Positions().size();++k)
     {
         assert(used[k]);
@@ -87,6 +98,7 @@ static void Headwall(const V::World& w)
         const double height=b.Mix(m.P[b.A].Z,m.P[b.B].Z,m.P[b.C].Z);
         const double dz=std::abs(p.Z-height);
         high+=dz>68.;
+        largest=std::max(largest,dz);
         changed+=dz>.001;
         if(int(p.X)%400 || int(p.Y)%400) continue;
         const int at=V::Index(int(p.X/400.)+128,int(p.Y/400.)+128);
@@ -106,6 +118,7 @@ static void Headwall(const V::World& w)
         max=std::max(max,dz);
     }
     std::printf("anchors %d peak %.3fcm changes %d high %d index %zu\n",sub,max,changed,high,s.Indices().size());
+    assert(std::abs(.01*largest-stats.MaxOffsetM)<1.e-8);
     assert(first>=0 && changed==stats.Changed && sub==88 && high==193);
     Terra::Erosion::Route<V::Width,true>(routing);
     int compared=0;

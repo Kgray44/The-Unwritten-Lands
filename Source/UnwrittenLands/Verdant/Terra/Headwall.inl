@@ -149,7 +149,6 @@ inline bool Carve(const World& w,int west,int south,const Mask& mask,Cove::Chang
         p.Zcm=s.Z();
         const int total=s.Previous+s.Mm;
         cost.Changed+=int(total!=0)-int(s.Previous!=0);
-        cost.MaxOffsetM=std::max(cost.MaxOffsetM,.001*std::abs(total));
         cost.Shape=Coast::Scramble(cost.Shape^Coast::U32((p.X+512)*1024+p.Y+512));
         cost.Shape=Coast::Scramble(cost.Shape^Coast::U32(total));
     }
