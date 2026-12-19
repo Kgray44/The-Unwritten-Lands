@@ -7,6 +7,7 @@
 #include "WireContact.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
+#include "WorkshopContinuity.h"
 #endif
 #include "FieldCable.h"
 #include "SceneContact.h"
@@ -51,6 +52,11 @@ struct FWorkshopArt
 
     void Clear()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (!Field && Observing())
+            for (const auto& Cord:Cords) if (Cord.Id) ForgetLead(Cord.Id);
+        Continuity={};
+#endif
         for (auto& Piece:Bodies) Piece.Clear();
         for (auto& Cord:Cords) Cord.Clear();
         for (auto& Belt:Loops) Belt.Clear();
@@ -91,7 +97,7 @@ struct FWorkshopArt
     }
 
     void Present(const Composer& C,const Knife& SwitchMotion,const Spatial::Proposal* Preview,
-                 double Seconds,double ShaftSeconds,Flex::Point Air)
+                 double Seconds,double ShaftSeconds,Flex::Point Air,[[maybe_unused]] Spatial::Serial Binding=0)
     {
         auto* Parent=Root.Get();
         if (!Parent || !Parent->IsRegistered() || !Coating.IsValid()) return;
@@ -100,6 +106,14 @@ struct FWorkshopArt
             L.Wires<0 || L.Wires>MaxWires || !C.GeometryRevision ||
             !(Seconds>=0. && Seconds<=3600.) || !(ShaftSeconds>=0. && ShaftSeconds<=3600.)) return;
         const bool Changed=Shown!=C.GeometryRevision;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        static const bool OptIn=FParse::Param(FCommandLine::Get(),TEXT("RadianceContinuity"));
+        const bool Trial=!Field && OptIn;
+        const bool Review=!Field && Observing();
+        const bool Comparing=Trial || Review;
+        const bool Rebound=Comparing && Continuity.Bind(Binding);
+        const auto Previous=Shown;
+#endif
         const auto* Ghost=ValidGhost(L,Preview);
         const bool Accepted=Preview && Preview->State.Status==Spatial::Result::Preview;
         const auto Held=Accepted && Ghost ? Ghost->Id : 0u;
@@ -151,6 +165,24 @@ struct FWorkshopArt
             auto Display=L;
             if (MovedSlot>=0) Display.Parts[MovedSlot]=*Ghost;
             const Jacket::Sleeves Ends(Display);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Changed && Comparing)
+            {
+                // Resolve every survivor before LeadView can clear its old slot.
+                // LeadView still rebuilds nearby contacts in current layout order.
+                Continuity.Prepare(Cords,Display,Trial,Previous,C.GeometryRevision,Rebound || Held || MovingId,
+                    [&](const FCord& Old,int Slot)
+                    {
+                        const auto& W=Display.Cables[Slot];
+                        auto* Mesh=Old.Span.LiveMesh();
+                        return Ends.Valid[Slot] && Old.Exposed && Old.Ends.IsValid() && Old.Ends->IsRegistered() &&
+                            Mesh && Mesh->IsRegistered() && Mesh->IsVisible() && Mesh->IsMeshSectionVisible(0) &&
+                            Old.Positive==SignalLead(Display.Parts[Display.Index(W.A)],Display.Parts[Display.Index(W.B)],W) &&
+                            SameEnds(Old,Ends.Paths[Slot]);
+                    },
+                    [Review](std::uint32_t Id) {if (Review) ForgetLead(Id);});
+            }
+#endif
             for (int I=0;I<MaxWires;++I)
                 if (I<L.Wires) LeadView(Display,I,Ends);
                 else Cords[I].Clear();
@@ -186,17 +218,25 @@ struct FWorkshopArt
             auto& Cord=Cords[I];
             const bool Published=Redraw[I] && Cord.Span.Publish();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            static const bool ObserveLeads=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
-            if (ObserveLeads && !Field)
+            if (Comparing && Changed) Cord.Installed=L.Cables[I];
+            if (Review)
             {
                 const auto& W=L.Cables[I];
                 const bool Installed=!Held && Cord.Exposed && Cord.Id==W.Id &&
                     (Published || !Redraw[I]);
+                const auto& Move=Continuity.Items[I];
+                const bool Retained=Changed && Installed && Move.Retained;
+                // Keep the original broad reset in the control. Never pair
+                // a restored, moved, recut or previewed lead across a gap.
+                const bool Reset=Rebound || (Retarget && !(Trial && Retained));
                 Radiance::Track(Installed ? Cord.Span.LiveMesh() : nullptr,0,48,
-                    FName(TEXT("Lead"),int32(W.Id)+1),Retarget);
-                if (Installed && (Retarget || Published))
+                    FName(TEXT("Lead"),int32(W.Id)+1),Reset);
+                if (Changed)
+                    UE_LOG(LogTemp,Display,TEXT("MOTION_REBIND f=%llu id=%u fromSlot=%d toSlot=%d retained=%d"),
+                        GFrameCounter,W.Id,Move.From,I,int32(Retained));
+                if (Installed && (Retarget || Rebound || Published))
                     UE_LOG(LogTemp,Display,TEXT("MOTION_LEAD f=%llu id=%u from=%u.%d to=%u.%d reset=%d awake=%d"),
-                        GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Retarget),int32(Cord.Span.Awake()));
+                        GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Reset),int32(Cord.Span.Awake()));
             }
 #else
             (void)Published;
@@ -247,8 +287,14 @@ private:
         double Length=0.,Gauge=0.;
         std::uint32_t Id=0;
         bool Positive=false,Exposed=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Wire Installed{};
+#endif
         void Clear()
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            Installed={};
+#endif
             Drop(Ends);
             Span.Clear();
             Trace={};
@@ -351,6 +397,18 @@ private:
     TWeakObjectPtr<UMaterialInterface> Coating;
     FModel Bodies[MaxParts+1];
     FCord Cords[MaxWires];
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Jacket::BenchContinuity Continuity;
+    static bool Observing()
+    {
+        static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
+        return Enabled;
+    }
+    static void ForgetLead(std::uint32_t Id)
+    {
+        Radiance::Track(nullptr,0,48,FName(TEXT("Lead"),int32(Id)+1),true);
+    }
+#endif
     FLoopArt Loops[MaxRoutes],DraftLoop;
     FMesh DraftLead;
     Millwright::FJoinery BootScratch;
@@ -500,6 +558,15 @@ private:
         }
     }
 
+    static bool SameEnds(const FCord& Cord,const WireDetail::Lead& Route)
+    {
+        return Local(Cord.Start)==Local(Route.P[1]) && Local(Cord.End)==Local(Route.P[4]) &&
+            Cord.A==Local(Route.P[2]) && Cord.B==Local(Route.P[3]) && Cord.Length==Route.FreeCm;
+    }
+    static bool SignalLead(const Part& A,const Part& B,const Wire& W)
+    {
+        return B.Type==Kind::Generator && A.Type!=Kind::Generator ? !W.To : !W.From;
+    }
     void LeadView(const Layout& L,int I,const Jacket::Sleeves& Ends)
     {
         auto& Cord=Cords[I];
@@ -507,12 +574,10 @@ private:
         const int A=L.Index(W.A),B=L.Index(W.B);
         if (A<0 || B<0 || !Ends.Valid[I]) {Cord.Clear();return;}
         const auto& Route=Ends.Paths[I];
-        const bool Positive=L.Parts[B].Type==Kind::Generator && L.Parts[A].Type!=Kind::Generator ?
-            !W.To : !W.From;
+        const bool Positive=SignalLead(L.Parts[A],L.Parts[B],W);
         const bool NewCord=W.Id!=Cord.Id || Positive!=Cord.Positive ||
             !Cord.Span.LiveMesh() || !Cord.Ends.IsValid();
-        if (NewCord || Local(Cord.Start)!=Local(Route.P[1]) || Local(Cord.End)!=Local(Route.P[4]) ||
-            Cord.A!=Local(Route.P[2]) || Cord.B!=Local(Route.P[3]) || Cord.Length!=Route.FreeCm)
+        if (NewCord || !SameEnds(Cord,Route))
         {
             WireDetail::Lead Shape;
             if (!Shape.Set(L.Parts[A],L.Parts[B],W)) {Cord.Clear();return;}

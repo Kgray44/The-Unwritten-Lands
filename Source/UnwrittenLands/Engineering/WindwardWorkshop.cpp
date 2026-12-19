@@ -147,7 +147,7 @@ struct FWindwardRig
         {
             const auto& P=Model.Previewed;
             // A blocked pose has a red, non-committable ghost until release.
-            Art.Present(Model.C,Model.Blade,(P.Key.Sequence || P.Ghost) ? &P : nullptr,Dt,Travel,Wind);
+            Art.Present(Model.C,Model.Blade,(P.Key.Sequence || P.Ghost) ? &P : nullptr,Dt,Travel,Wind,Access.Binding);
 #if !UE_BUILD_SHIPPING
             const auto& C=Model.C;
             if (!LampSeen && C.Network.Valid && C.Power.OutputW>0. && C.Network.Generator>0.)
