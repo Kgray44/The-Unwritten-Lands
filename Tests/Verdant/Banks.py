@@ -58,8 +58,44 @@ def verify(data, planted):
     return sites, eyes, reaches
 
 
+def shoulders(control, trial):
+    """Hold both banks and cameras fixed while checking the added dry ground cover."""
+    assert verify(control, True) == verify(trial, True)
+    assert "-WoodlandBanks " in trial and "-WoodlandBanks " not in control
+    sites = r"WOODLAND_BANK_SITE [^\r\n]+"
+    assert re.findall(sites, control) == re.findall(sites, trial)
+    def patches(data):
+        found = re.findall(r"WILDWOOD_SWARD tile=(-?\d+/-?\d+) snapshot=(\w+) sampled=(\d+) kept=(\d+)", data)
+        rows = {tile:(snapshot, int(n), int(kept)) for tile,snapshot,n,kept in found}
+        assert rows and len(rows)==len(found)
+        return rows
+    before, after = patches(control), patches(trial)
+    assert before.keys()==after.keys()
+    added = re.findall(r"WOODLAND_BANKS tile=(-?\d+/-?\d+) snapshot=(\w+) base=(\d+) offers=(\d+) held=(\d+) shoulder=(\d+) slope=(\d+)", trial)
+    assert added and "WOODLAND_BANKS tile=" not in control
+    seen = set()
+    banks = hills = 0
+    for tile,snapshot,base,offers,held,x,y in added:
+        assert tile not in seen
+        seen.add(tile)
+        base,offers,held,x,y=map(int,(base,offers,held,x,y))
+        assert held+x+y<=offers
+        if tile not in before:
+            assert base==offers==0
+            continue
+        assert before[tile]==(snapshot, after[tile][1], base)
+        assert after[tile]==(snapshot, before[tile][1], base+x+y)
+        banks+=x
+        hills+=y
+    assert all(before[t]==after[t] for t in before.keys()-seen)
+    assert banks and hills, (banks,hills)
+    print("Matched",len(before),"tiles. Additional tufts on banks",banks,"and slopes",hills)
+
+
 if __name__ == "__main__":
-    if len(sys.argv)==2:
+    if len(sys.argv)==4 and sys.argv[1]=="--shoulders":
+        shoulders(*(Path(f).read_text(errors="replace") for f in sys.argv[2:]))
+    elif len(sys.argv)==2:
         print(route(sys.argv[1]))
     else:
         control, trial = (verify(Path(f).read_text(errors="replace"), i==1)
