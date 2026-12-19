@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -24,6 +25,56 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_fitted_shoulder(self):
+        # Geometry only. _boulder is the pure source of SM_BoulderFit LOD0.
+        # Neither the editor nor a cooked mesh is present in this test.
+        with patch.dict(sys.modules, {"unreal": object()}):
+            from Tools.GroveArt import _boulder
+            b = _boulder()
+        xyz, normals = np.asarray(b.points), np.asarray(b.normals)
+        faces = np.asarray(b.faces)
+        shared = {}
+        for i, tri in enumerate(faces):
+            for a, c in zip(tri, np.roll(tri,1)):
+                shared.setdefault(tuple(sorted((a,c))),[]).append(i)
+        edges, sides = map(np.array,zip(*[(edge,pair) for edge,pair in shared.items()
+                                        if len(pair)==2 and min(xyz[list(edge),2])>0]))
+        self.assertEqual(len(edges),200)
+        local = xyz[edges].mean(axis=1)*.01
+        bed = local @ [-.18,.067,1.]
+
+        def unit(v):
+            return v/np.linalg.norm(v,axis=-1,keepdims=True)
+
+        def assess(yaw, roll, sy, sz, front=False):
+            a,r = np.radians([yaw,-roll])
+            rot = np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]])
+            rot = rot @ np.array([[1,0,0],[0,np.cos(r),-np.sin(r)],[0,np.sin(r),np.cos(r)]])
+            tr = rot @ np.diag([1,sy,sz])
+            f = (xyz @ tr.T)[faces]
+            geom = np.abs(unit(np.cross(f[:,1]-f[:,0], f[:,2]-f[:,0])))[sides]
+            n = unit(unit(normals @ np.linalg.inv(tr))[edges].sum(axis=1))
+            top = n*n
+            top[:,2] *= .16+.96*Bake.smooth(.53,.91,bed)
+            # Chart contribution where a unit area shrinks more than 5x.
+            def loss(weights):
+                w = weights / weights.sum(axis=1,keepdims=True)
+                value = ((geom<.20)*w[:,None,:]).sum(axis=2)
+                if front:
+                    value = value[(bed>.30)&(bed<.8)&((local @ tr.T)[:,0]>.22)]
+                return value.ravel()
+            return loss(n**4), loss(top*(.05+.95*top))
+
+        # V05 is the (-2,3) Windward cell in CoastObstacle::BoulderAt.
+        old,new = assess(52.5961,4.6312,.962954,.968100,True)
+        self.assertLess(new.mean(),.5*old.mean())
+        print("V05 lip mean chart weight below 0.20 projected area", old.mean(), new.mean())
+        samples = [assess(yaw,*shape) for yaw in range(0,360,30) for shape in
+                   ((0,1,1),(18,.86,1.2),(-18,1.15,.8))]
+        old,new = [np.concatenate(group) for group in zip(*samples)]
+        self.assertLess(new.mean(),old.mean())
+        self.assertLess(np.percentile(new,95),np.percentile(old,95))
+
     def test_ridge(self):
         gneiss = Surfaces.derive("Gneiss", SOURCE["Gneiss"])
         shoulder = Ridge.shoulder(gneiss)
@@ -32,7 +83,9 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(shoulder.split("// Mips filter")[1], gneiss.split("// Mips filter")[1])
         self.assertIn("float2(vaUVW.y,-vaUVW.x)", shoulder)
         self.assertIn("float3(-vaN.y,vaN.x,0.)", shoulder)
-        self.assertIn("cross(dpdx,dpdy)", shoulder)
+        self.assertIn("smoothstep(.53,.91,bed)", shoulder)
+        weights = shoulder.split("float3 vaWeight =")[1].split("float3 vaBase")[0]
+        self.assertNotRegex(weights, r"dpdx|dpdy|ddx|ddy")
         self.assertEqual(Ridge.PARAMS["TileCm"]*10, F1["width_mm"])
         self.assertNotRegex(Ridge.LEDGE, r"GroundWetness|Camera|WorldPositionOffset|PixelDepthOffset|Time")
         # Test exposed, buried and partially covered stone using actual

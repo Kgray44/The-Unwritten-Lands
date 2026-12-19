@@ -23,19 +23,16 @@ def reviewed(body, expected):
 def shoulder(source):
     """Keep world scale. Suppress the projection that stretches across a lip.
 
-    Smooth mesh normals can point up on a nearly vertical triangle. Reject
-    collapsed charts with the *geometric* projected areas before normalizing.
-    Reorient the cap texture and its gradient together. The cap and YZ face
-    then run along a shared strike instead of turning across each other.
+    The fitted mesh rounds its normals while the lip is still steep.
+    Use the continuous local bedding height to delay the cap chart. Facet
+    normals from pixel derivatives would jump across shared triangle edges.
+    Rotate the cap texture and its gradient to share strike with the YZ face.
     """
     code = reviewed(source, ROCK)
     code = replace_once(code, "vaWeight *= vaWeight;", """
-float3 vaFace = abs(cross(dpdx,dpdy));
-vaFace *= rsqrt(max(dot(vaFace,vaFace),1.e-30));
-float3 vaSupport = smoothstep(.11,.46,vaFace);
-vaWeight = vaWeight*(.32+.68*vaWeight)*vaSupport;
-// Retain a chart if the smoothed and geometric normals are nearly orthogonal.
-vaWeight += .026*vaFace*vaFace;
+// GroveArt's last three tilted rings are near .58, .81 and .88 m.
+vaWeight.z *= .16+.96*smoothstep(.53,.91,bed);
+vaWeight *= .05+.95*vaWeight;
 """)
     code = replace_once(code, "vaUVW.xy + float2(.11,.64)", "float2(vaUVW.y,-vaUVW.x) + float2(.31,.64)")
     return replace_once(code, "float3(vaN.x,vaN.y,0.)", "float3(-vaN.y,vaN.x,0.)")
