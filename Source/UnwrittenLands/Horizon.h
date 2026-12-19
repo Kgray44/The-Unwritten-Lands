@@ -528,9 +528,9 @@ private:
     TSharedPtr<const Terra::Valley::World> ValleyWorld;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<Terra::Valley::Terrain::CorriesJob<FVector>> ReliefJob;
+#endif
     TSharedPtr<struct FWoodlandBank> BankDraft;
     friend struct FWoodlandBank;
-#endif
     FGuid ValleyOwnerId;
 
     UPROPERTY(Transient)

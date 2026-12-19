@@ -277,7 +277,7 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
-            valley_gallery=True,
+            valley_gallery=True, woodland_banks=True,
             woodland_bower=True,
             woodland_branches=True,
             woodland_midstory=True,
@@ -711,7 +711,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -766,10 +766,38 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} hillside maple or juvenile group incomplete, pointer unchanged")
     if gallery and sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",data)) != list("123456789"):
         raise SmokeFailed(f"{place} destination gallery incomplete, pointer unchanged")
+    if banks and place in ("Wildwood","Corrie","Ridge") and not bank_ready(data,place):
+        raise SmokeFailed(f"{place} incomplete riverbank growth, pointer unchanged")
     if not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
         raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
+
+
+def bank_ready(data, place):
+    # One fresh arrival. Rebuild the ordered ID/form stamp from the actual
+    # placements, not just the aggregate printed by the publication step.
+    rows = list(re.finditer(r"WOODLAND_BANK_SITE id=(\d+) form=(312|313) xy=[-.\d]+,[-.\d]+ ", data))
+    end = re.search(r"WOODLAND_BANK complete=1 stations=(\d+) candidates=(\d+) alder=(\d+) willow=(\d+) "
+                    r"left=(\d+) right=(\d+) vetoes=(\d+) ids=([0-9a-f]{16}) frames=(\d+) ", data)
+    nursery = data.find("WOODLAND_NURSERY_READY complete=1 ")
+    if (not end or not rows or not 0 <= nursery < rows[0].start() < rows[-1].start() < end.start()
+            or data.count("WOODLAND_BANK ") != 1 or data.count("WOODLAND_BANK_SITE ") != len(rows)):
+        return False
+    stations, candidates, alder, willow, left, right, vetoes = map(int,end.groups()[:7])
+    seen, stamp, a, l = set(), 14695981039346656037, 0, 0
+    for match in rows:
+        key, form = map(int,match.groups())
+        if key in seen or not 0 < key < 1 << 64:
+            return False
+        seen.add(key)
+        a += form == 312
+        l += (key & 4) == 0
+        stamp = (((stamp ^ key) * 1099511628211 ^ form) * 1099511628211) & ((1 << 64)-1)
+    return (stations > 0 and candidates >= len(rows) and min(left,right) > 0 and
+            (a,len(rows)-a,l,len(rows)-l) == (alder,willow,left,right) and
+            stamp == int(end[8],16) and 1 <= int(end[9]) <= 384 and
+            (place != "Wildwood" or (stations,candidates,stamp,vetoes) == (101,80,0x2feaeb3106566ccb,0)))
 
 
 def canopy_ready(data, place):
@@ -1304,7 +1332,7 @@ def smoke(job):
                        job.get("woodland_midstory", False), job.get("woodland_prepared", False),
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
-                       job.get("valley_gallery", False))
+                       job.get("valley_gallery", False), job.get("woodland_banks", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

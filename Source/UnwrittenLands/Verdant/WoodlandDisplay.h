@@ -67,8 +67,9 @@ inline bool RunningWater()
 
 inline bool WoodyBanks()
 {
-    return NewStand() && ReviewLayer(TEXT("WoodlandRiparian")) &&
-        ReviewLayer(TEXT("WoodlandSample")) && !ReviewLayer(TEXT("WoodlandEarly")) &&
+    // Flexible bank trees are a final display pass on the existing v2
+    // forest. Keep earlier rights studies and the original margin as controls.
+    return NewStand() && !ReviewLayer(TEXT("WildwoodStudy")) && !ReviewLayer(TEXT("WoodlandEarly")) &&
         !ReviewLayer(TEXT("WoodlandFirst")) && !ReviewLayer(TEXT("WoodlandBare")) &&
         !ReviewLayer(TEXT("WoodlandRefuges")) && !ReviewLayer(TEXT("WoodlandRiparianControl"));
 }

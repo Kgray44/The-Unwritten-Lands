@@ -5,6 +5,7 @@ import re
 import sys
 
 from Cove import book_route
+from Package import bank_ready
 from Roam import scrambled
 
 VALLEYS = {"845b1ddb": "Wildwood", "996ef6ce": "Corrie", "cdc194a5": "Ridge"}
@@ -23,7 +24,7 @@ def route(choice):
 def verify(data, planted):
     assert "LogExit: Exiting" in data and "-WoodlandSample" in data
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:", data)
-    assert ("-WoodlandRiparian " in data) == planted
+    assert ("-WoodlandRiparianControl " if planted else "-WoodlandRiparian ") not in data
     sites = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)", data)
     assert tuple(row[0] for row in sites) == VIEWS
     digest = sites[0][1]
@@ -45,6 +46,7 @@ def verify(data, planted):
     ready = "WOODLAND_BANK complete=1 "
     assert data.count(ready) == int(planted)
     if planted:
+        assert bank_ready(data,VALLEYS[digest])
         assert data.index(ready) < data.index("REGION_SITE name=TurnBank")
         complete = data.split(ready)[1].splitlines()[0]
         values = dict(re.findall(r"(\w+)=([\w.]+)", complete))

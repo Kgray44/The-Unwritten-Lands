@@ -12,6 +12,7 @@
 #include "Verdant/StoneFilter.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/WoodlandDisplay.h"
+#include "Verdant/WoodlandBank.h"
 #include "Misc/PackageName.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -19,7 +20,6 @@
 #include "Verdant/StreamPatch.h"
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
-#include "Verdant/WoodlandBank.h"
 #include "Verdant/Terra/Seepage.h"
 #include "Verdant/Terra/Fells.h"
 #endif
@@ -658,6 +658,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         }
         UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF survey_ms=%.3f"),1000.*(FPlatformTime::Seconds()-SurveyStart));
     }
+#endif
     if (FromGrid && Planned && Tidal && IsWildwood() && ChannelSupply.Num()>0 &&
         GetNetMode()==NM_Standalone &&
         ((Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) &&
@@ -682,7 +683,6 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 P.Num(),Mouth+1,1000.*(FPlatformTime::Seconds()-CaptureStart),uint64(Margin->Plan.Bytes()));
         }
     }
-#endif
     for (int I=Offset;I<Offset+P.Num();++I)
     {
         if (!Normals[I].Normalize()) Normals[I]=FVector::UpVector;

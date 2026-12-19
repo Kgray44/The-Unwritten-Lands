@@ -7,15 +7,15 @@
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
 #include "Arbor/Brushwood.h"
+#include "Biosphere/RiparianStand.h"
+#include "../Wildlife/LivingWilds.h"
+#include "Engine/World.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
-#include "Biosphere/RiparianStand.h"
 #include "Relics/Windthrow.h"
 #include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
 #include "Misc/Base64.h"
-#include "../Wildlife/LivingWilds.h"
-#include "Engine/World.h"
 #endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
@@ -376,9 +376,9 @@ struct FLayer
     FSection Juveniles,Wetland;
     int ExtraCount=0;
     TSharedPtr<W::AdvanceGrowth> Growth;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
 #include "BankTrees.inl"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FSoftObjectPath Bristle;
 #endif
     TSharedPtr<W::DryShade> Drifts;
@@ -447,9 +447,9 @@ struct FLayer
                     !Wildwood::ReviewLayer(TEXT("WoodlandBare")))
                     Nursery.Request(Assets);
             }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Mixed && Nursery.Models.Num()==FNursePlan::Kinds && Wildwood::WoodyBanks())
                 BankTrees.Request(Assets);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
                 Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandBristle")))
             {

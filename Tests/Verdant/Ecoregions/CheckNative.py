@@ -6,10 +6,13 @@ from pathlib import Path
 stations = Path(__file__).with_name("Stations.csv")
 
 
-def fixture(digest, survey, reverse, north=False):
+def fixture(digest, survey, reverse, north=False, shelf=False):
     rows = rows_for(stations, digest, survey)
     if north:
         rows = north_study(rows)
+    if shelf:
+        from Shelf import shelf_study
+        rows = shelf_study(rows)
     if reverse:
         rows.reverse()
     count = len(rows)-1
@@ -21,6 +24,9 @@ def fixture(digest, survey, reverse, north=False):
     if north:
         lines[1] += " side=1"
         lines.insert(1, "V15_PINCH side=1 veto=0 maxGrade=.75260")
+    if shelf:
+        lines[1] += " side=3"
+        lines.insert(1, "V15_PINCH side=3 veto=0 maxGrade=.79368")
     stop = 0
     for i, row in enumerate(rows):
         x, y = row["X"], row["Y"]
@@ -53,6 +59,15 @@ def test():
                     continue
                 raise AssertionError(old)
     for rev in (0, 1):
+        shelf = fixture("845b1ddb", "0", rev, shelf=True)
+        assert inspect(shelf, stations, shelf=True)[3] == 320
+        for old, new in [("side=3", "side=1"), ("veto=0", "veto=2"), ("probes=1281", "probes=1249"),
+                         ("complete", "preflight"), ("V15_EDGE", "V15_BLOCK")]:
+            try:
+                inspect([s.replace(old, new) for s in shelf], stations, shelf=True)
+            except ValueError:
+                continue
+            raise AssertionError(old)
         study = fixture("845b1ddb", "0", rev, True)
         assert inspect(study, stations, north=True)[3] == 312
         for sample, flag in [(study, False), (fixture("845b1ddb", "0", rev), True),
@@ -89,7 +104,7 @@ def test():
                 except ValueError:
                     continue
                 raise AssertionError(bad)
-    print("Parser fixtures passed, 17 positive and 120 negative cases")
+    print("Parser fixtures passed, 19 positive and 130 negative cases")
 
 
 if __name__ == "__main__":

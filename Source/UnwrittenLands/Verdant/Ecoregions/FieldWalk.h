@@ -374,7 +374,8 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
     const bool Back=Command.EndsWith(TEXT("Reverse"));
     const bool Hold=Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
     using Traverse::Bypass;
-    const auto Side=Command==(Back ? TEXT("V15PrimaryNorthReverse") : TEXT("V15PrimaryNorth")) ? Bypass::North :
+    const auto Side=Command==(Back ? TEXT("V15PrimaryShelfReverse") : TEXT("V15PrimaryShelf")) ? Bypass::Shelf :
+        Command==(Back ? TEXT("V15PrimaryNorthReverse") : TEXT("V15PrimaryNorth")) ? Bypass::North :
         Command==(Back ? TEXT("V15PrimarySouthReverse") : TEXT("V15PrimarySouth")) ? Bypass::South : Bypass::None;
     if (!Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
     auto* Walker=PC.GetCharacter();

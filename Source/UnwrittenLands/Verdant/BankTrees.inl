@@ -1,4 +1,4 @@
-// Editor comparison on the completed mixed forest. These flexible stems never
+// Final display on the completed mixed forest. These flexible stems never
 // become parents, collision, habitat anchors or edits to a saved population.
 struct FBankTrees
 {
@@ -61,7 +61,9 @@ struct FBankTrees
         {
             const auto Free=Trial.Retained->Clear(X,Y,R);
             if (!Free || !*Free) return Free;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Land.TrialFloor && !Land.TrialFloor->Preserved(X,Y,R)) return false;
+#endif
             const double Z=S.Ground(X,Y);
             if (!FMath::IsFinite(Z)) return {};
             if (S.OnStone(X,Y,R) || S.Floodplain(X,Y,Z)) return false;

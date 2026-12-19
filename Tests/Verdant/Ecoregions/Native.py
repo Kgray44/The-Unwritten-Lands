@@ -83,7 +83,7 @@ def recording(folder, name):
         print(name, "peak", peak, "rms", round(rms, 2))
 
 
-def inspect(lines, stations, sound=None, deposits=None, vale=False, views=False, grouped=None, audio=None, north=False, timber=None):
+def inspect(lines, stations, sound=None, deposits=None, vale=False, views=False, grouped=None, audio=None, north=False, timber=None, shelf=False):
     """A begin, one completed traversal and no missing or shuffled edge targets."""
     if timber is not None:
         require(sound in (None, "0") and timber in ("0", "1"), "incompatible mix selection")
@@ -102,12 +102,18 @@ def inspect(lines, stations, sound=None, deposits=None, vale=False, views=False,
     digest, survey, reverse = (begin[k] for k in ("digest", "survey", "reverse"))
     require(reverse in ("0", "1"), "direction")
     rows = rows_for(stations, digest, survey)
-    require(begin.get("side", "0") == ("1" if north else "0"), "different route arm")
-    if north:
+    require(not (shelf and north), "multiple route arms")
+    side = "3" if shelf else "1" if north else "0"
+    require(begin.get("side", "0") == side, "different route arm")
+    if north or shelf:
         veto = only("PINCH")
-        require(veto["side"] == "1" and veto["veto"] == "0" and 0 < float(veto["maxGrade"]) <= .80,
-                "missing dry north mask")
-        rows = north_study(rows)
+        require(veto["side"] == side and veto["veto"] == "0" and 0 < float(veto["maxGrade"]) <= .80,
+                "missing dry bypass mask")
+        if shelf:
+            from Shelf import shelf_study
+            rows = shelf_study(rows)
+        else:
+            rows = north_study(rows)
     n = len(rows)-1
     require(begin["parents"] == rows[0]["Snapshot"] and int(begin["metres"]) == n*4, "changed forest")
     require(int(ready["probes"]) == int(end["probe"]) == n*16+1, "incomplete probe pass")
@@ -133,8 +139,8 @@ def inspect(lines, stations, sound=None, deposits=None, vale=False, views=False,
         require(len(clips) == len(stops), "missing audio request")
         for clip, stop in zip(clips, stops):
             expected = f"{digest}-{survey}-{reverse}-{stop['vertex']}"
-            if north:
-                expected += "-side1"
+            if north or shelf:
+                expected += "-side" + side
             require(clip["name"] == expected and clip["keep"] == "1" and
                     5 <= float(clip["seconds"]) <= 5.25, "audio stop mismatch")
             recording(audio, expected)
@@ -209,6 +215,7 @@ if __name__ == "__main__":
     p.add_argument("--panorama", action="store_true")
     p.add_argument("--grouped", choices=["0", "1"])
     p.add_argument("--audio", type=Path)
+    p.add_argument("--shelf", action="store_true", help="check the 320 m shelf route with the original five stations")
     p.add_argument("--north", action="store_true", help="require the separate Spring140C north study")
     a = p.parse_args()
     with a.log.open(encoding="utf-8-sig", errors="replace") as log:
@@ -216,5 +223,5 @@ if __name__ == "__main__":
             panorama(log)
             log.seek(0)
             a.views = True
-        print("V15 checked", inspect(log, a.stations, a.sound, a.deposits, a.vale, a.views, a.grouped, a.audio, a.north, a.timber),
-              "sound", a.sound, "timber", a.timber, "deposits", a.deposits, "vale", a.vale, "views", a.views, "north", a.north)
+        print("V15 checked", inspect(log, a.stations, a.sound, a.deposits, a.vale, a.views, a.grouped, a.audio, a.north, a.timber, a.shelf),
+              "sound", a.sound, "timber", a.timber, "deposits", a.deposits, "vale", a.vale, "views", a.views, "north", a.north, "shelf", a.shelf)

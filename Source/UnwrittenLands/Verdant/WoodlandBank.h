@@ -1,5 +1,4 @@
 #pragma once
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "Biosphere/BankRead.h"
 #include "WoodlandDisplay.h"
@@ -61,4 +60,3 @@ struct FWoodlandBank
             V->W,V->X,M->X,M->Y,Island.MouthDepth.Contains(Key));
     }
 };
-#endif

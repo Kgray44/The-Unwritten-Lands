@@ -459,14 +459,12 @@ struct FWindwardStand
                 else Assets.Append(FacePaths);
             }
         }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Wild)
         {
             auto Margin=FWoodlandBank::Claim(*A);
             if (Regrowth && (Regrowth->Wetland.Meshes.Num() || Regrowth->BankTrees.Paths.Num()))
                 Regrowth->River=MoveTemp(Margin);
         }
-#endif
         Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop,DistantRock && UseOutcrop);
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
@@ -496,9 +494,7 @@ struct FWindwardStand
         {
             if (!YoungPending->LeadersShown) YoungPending->YoungTrial->Retire();
             YoungPending->Nursery.Retire();
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             YoungPending->BankTrees.Retire();
-#endif
         }
         YoungPending.Reset();
         for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
@@ -1971,7 +1967,6 @@ struct FWindwardStand
         if (YoungPending->LeadersShown)
         {
             auto& Layer=YoungPending->Nursery;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Layer.Published && YoungPending->BankTrees.Paths.Num())
             {
                 auto& Bank=YoungPending->BankTrees;
@@ -1987,7 +1982,6 @@ struct FWindwardStand
                     Bank.Sides[0],Bank.Sides[1],Bank.Vetoes,Bank.Stamp,Bank.Frames,Bank.Cost,Bank.Peak);
             }
             else
-#endif
             {
                 const double NurseryStart=FPlatformTime::Seconds();
                 const auto Step=Layer.Advance(*this,*YoungPending,Left);
@@ -1998,9 +1992,7 @@ struct FWindwardStand
                 Layer.Retire();
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
                     int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (Step==Result::Done && YoungPending->BankTrees.Paths.Num()) return;
-#endif
             }
             YoungPending.Reset();
             if (Phase==Complete)
