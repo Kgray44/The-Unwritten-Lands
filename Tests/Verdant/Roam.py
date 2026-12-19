@@ -73,6 +73,13 @@ def audit(log):
     move = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+)", data)
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
+    if "-WoodlandLight" in data:
+        mode,=re.findall(r'CsvExecCommand : Genesis.BookRoute (Noon|Cloud)" \[Frame 560\]',data)
+        assert data.index("GENESIS_FACE settled=")<data.index('CsvExecCommand : Shot" [Frame 820]')
+        light=re.findall(r"WOODLAND_LIGHT elevation=61.0 kelvin=6500 sun=([.\d]+) cover=([-.\d]+) air=([.\d]+) rain=0.000",data)
+        assert len(light)==len(eyes) and len(set(light))==1
+        assert light[0][:2]==(("9.0","-0.35") if mode=="Noon" else ("2.0","0.29"))
+        print(mode,light[0])
     if "-WildwoodCorries" in data:
         sites=CORRIES
     if "-WildwoodBotany" in data:
@@ -330,6 +337,9 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--light":
+        assert sys.argv[2] in ("Noon","Cloud")
+        print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
     elif sys.argv[1]=="--botany":
         print(route("Wildwood",study=True,botany=True))
     elif sys.argv[1]=="--spring":

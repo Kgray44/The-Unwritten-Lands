@@ -35,8 +35,39 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    // The review profiles live only on this disposable editor actor. Exercise
+    // the same transition, stars, cloud, lighting and wind path as a host.
+    const bool LightCheck=FParse::Param(FCommandLine::Get(),TEXT("WoodlandLight"));
+    if (LightCheck && (Command==TEXT("Noon") || Command==TEXT("Cloud")))
+    {
+        if (Camera || !Island.IsWildwood() || !Island.HasAuthority() || Island.HasFace()) return false;
+        const bool Grey=Command==TEXT("Cloud");
+        auto Profile=Island.ClimateAt(PC.GetWorld()->GetTimeSeconds());
+        Profile.Title=Grey ? TEXT("Cloud") : TEXT("Noon");
+        Profile.Elevation=61.f;
+        Profile.Yaw=157.f;
+        Profile.Light=Grey ? 2.f : 9.f;
+        Profile.Kelvin=6500.f;
+        Profile.Sky=Grey ? 1.35f : 1.15f;
+        Profile.CloudCover=Grey ? .29f : -.35f;
+        Profile.CloudDensity=Grey ? .031f : .005f;
+        Profile.Moon=0.f;
+        Profile.Rain=0.f;
+        const float Duration=Island.TransitionSeconds;
+        Island.TransitionSeconds=4.f;
+        const bool Accepted=Island.SelectFace(Island.Faces.Add(Profile));
+        Island.TransitionSeconds=Duration;
+        return Accepted;
+    }
     if (Command==TEXT("ReadEye"))
     {
+        if (LightCheck)
+        {
+            if (!Island.HasFace()) return false;
+            const auto Air=Island.ClimateAt(PC.GetWorld()->GetTimeSeconds());
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIGHT elevation=%.1f kelvin=%.0f sun=%.1f cover=%.2f air=%.3f rain=%.3f"),
+                Air.Elevation,Air.Kelvin,Air.Light,Air.CloudCover,Air.Wind,Air.Rain);
+        }
         FVector Eye;
         FRotator Rot;
         PC.GetPlayerViewPoint(Eye,Rot);
