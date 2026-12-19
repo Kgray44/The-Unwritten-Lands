@@ -1,7 +1,9 @@
 """Validate a private authoring receipt, or an admitted Valley A/B pair."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 # An integrated comparison can run without the offline authoring tools.
@@ -21,24 +23,71 @@ def read(path):
     return text
 
 
+def check_pointer(pointer, data, name):
+    digest = hashlib.sha256(data).hexdigest()
+    require(pointer.splitlines()==["version https://git-lfs.github.com/spec/v1",
+                                   "oid sha256:"+digest, "size "+str(len(data))],
+            "missing or wrong LFS content for "+name)
+
+
+def pinned(revision, folder):
+    """Check Core's actual comparison files against Arbor's immutable LFS blobs."""
+    require(re.fullmatch("[0-9a-f]{40}",revision),"full local commit required")
+    root = Path(__file__).resolve().parents[3]
+    names = ["M_RedSpruce"]+[prefix+"_RedSpruce_"+n for n in VARIANTS for prefix in ("MI","SM")]
+    total = 0
+    for name in names:
+        key = "Content/UnwrittenLands/Verdant/Arbor/"+name+".uasset"
+        pointer = subprocess.check_output(["git","cat-file","blob",revision+":"+key],cwd=root,text=True)
+        path = Path(folder)/(name+".uasset")
+        require(0 < path.stat().st_size < 8*1024**2,"unexpected size "+name)
+        data = path.read_bytes()
+        check_pointer(pointer,data,name)
+        total += len(data)
+    print("PASS",revision,len(names),"spruce LFS objects",total,"bytes")
+
+
+def render_vertices(m):
+    # Recomputed tangents cannot share one vertex where adjacent faces have
+    # opposite UV handedness. In spruce LOD2 this is the low bend of a bough.
+    wedges = set()
+    for face in m.faces:
+        (x,y),(a,b),(c,d) = (m.uv[i] for i in face)
+        orientation = (a-x)*(d-y)-(b-y)*(c-x)>0.
+        wedges.update((i,orientation) for i in face)
+    return len(wedges)
+
+
 def authored(path, folder):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
-    import Spruce
-    require(tuple(Spruce.HABITS)==VARIANTS,"unexpected A1 catalogue")
     text = read(path)
-    require("ARBOR A1 PASS" in text, "missing authoring receipt")
-    expected = {"M_RedSpruce"}
-    for name in Spruce.HABITS:
-        expected.update(prefix+"_RedSpruce_"+name for prefix in ("SM","MI"))
-        for level in range(4):
-            m = Spruce.model(name,level)
-            key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={len(m.points)} sections=1"
+    jobs = re.findall(r"LogPython: ARBOR (A1|A2|A2F) PASS",text)
+    require(len(jobs)==1, "missing or ambiguous authoring receipt")
+    if jobs==["A1"]:
+        import Spruce as plants
+        species = "RedSpruce"
+        require(tuple(plants.HABITS)==VARIANTS,"unexpected A1 catalogue")
+    elif jobs==["A2F"]:
+        import ForestFloor as plants
+        species = "ForestFloor"
+        require(tuple(plants.HABITS)==("Christmas","Cushion","Dog","Orange","Lowbush","WakeRobin",
+                                      "Rye","Plume"),"unexpected A2F catalogue")
+    else:
+        import Maple as plants
+        species = "SugarMaple"
+        require(tuple(plants.HABITS)==("Whip","Crown","Elder","Windfall"),"unexpected A2 catalogue")
+    expected = {"M_"+species}
+    for name in plants.HABITS:
+        expected.update(prefix+"_"+species+"_"+name for prefix in ("SM","MI"))
+        for level in range(len(plants.SIZES)):
+            m = plants.model(name,level)
+            key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={render_vertices(m)} sections=1"
             require(text.count(key)==1, "native mismatch "+key)
-    files = list(Path(folder).glob("*.uasset"))
+    files = list(Path(folder).glob("M*_"+species+"*.uasset"))+list(Path(folder).glob("SM_"+species+"_*.uasset"))
     require({f.stem for f in files}==expected, "unexpected asset set")
     for f in files:
         name = f.stem
-        require(f"ARBOR saved {Spruce.ROOT}{name}.{name}" in text, "missing "+name)
+        require(f"ARBOR saved {plants.ROOT}{name}.{name}" in text, "missing "+name)
         require(0 < f.stat().st_size < 8*1024**2, "unexpected size "+name)
         data = f.read_bytes()
         require(data[:4]==bytes.fromhex("c1832a9e"), "not native "+name)
@@ -88,10 +137,13 @@ if __name__=="__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     options = cli.add_mutually_exclusive_group(required=True)
     options.add_argument("--author",nargs=2,metavar=("LOG","FOLDER"))
+    options.add_argument("--pin",nargs=2,metavar=("COMMIT","FOLDER"))
     options.add_argument("--pair",nargs=2,metavar=("CONTROL","CANDIDATE"))
     args = cli.parse_args()
     if args.author:
         authored(*args.author)
+    elif args.pin:
+        pinned(*args.pin)
     else:
         if not __debug__:
             raise RuntimeError("Core audit requires assertions enabled")

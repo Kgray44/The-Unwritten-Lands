@@ -1,0 +1,195 @@
+"""One-shot UE 5.9 full editor script. Only writes to the Arbor content root."""
+from pathlib import Path
+import os
+import sys
+
+import unreal as u
+
+here = Path(__file__).resolve().parent
+sys.path[:0] = [str(here), str(here.parents[1])]
+command = set(u.SystemLibrary.get_command_line().lower().split())
+if len(command & {"-arbora1","-arbormaple","-arborfloor"}) > 1:
+    raise ValueError("Use one native asset set per authoring window")
+if "-arborfloor" in command:
+    import ForestFloor as botanical
+    import FloorTissue as Tissue
+    SPECIES, JOB, FLAG = "ForestFloor", "A2F", "-arborfloor"
+elif "-arbormaple" in command:
+    import Maple as botanical
+    import MapleTissue as Tissue
+    SPECIES, JOB, FLAG = "SugarMaple", "A2", "-arbormaple"
+else:
+    import Spruce as botanical
+    import Tissue
+    SPECIES, JOB, FLAG = "RedSpruce", "A1", "-arbora1"
+
+E = u.EditorAssetLibrary
+M = u.MaterialEditingLibrary
+P = u.MaterialProperty
+F1 = u.CustomMaterialOutputType.CMOT_FLOAT1
+F3 = u.CustomMaterialOutputType.CMOT_FLOAT3
+ROOT = botanical.ROOT.rstrip("/")
+assets = u.AssetToolsHelpers.get_asset_tools()
+editor = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError("Arbor "+JOB+" " + message)
+
+
+def boundary():
+    if Path(os.environ["UNWRITTEN_REVIEW_YIELD"]).is_file():
+        raise InterruptedError("Releasing authoring window between assets")
+
+
+def save(asset):
+    require(E.save_loaded_asset(asset, False), "save " + asset.get_path_name())
+    u.log("ARBOR saved " + asset.get_path_name())
+
+
+def surface():
+    mat = assets.create_asset("M_"+SPECIES, ROOT, u.Material, u.MaterialFactoryNew())
+    require(mat, "create master")
+    M.set_base_material_usage(mat, u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
+    masked = hasattr(Tissue,"MASK")
+    mat.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED if masked else u.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("shading_model", u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("opacity_mask_clip_value", .50)
+
+    def node(kind, **args):
+        n = M.create_material_expression(mat, getattr(u, "MaterialExpression"+kind))
+        for key, value in args.items():
+            n.set_editor_property(key, value)
+        return n
+
+    def scalar(key, value):
+        return node("ScalarParameter", parameter_name=key, default_value=value)
+
+    def custom(label, code, output, kind=F3, extra=(), **pins):
+        expr = node("Custom", description=label, code=code, output_type=kind)
+        for key, value in pins.items():
+            M.add_custom_input(expr, key)
+            source, channel = value if isinstance(value, tuple) else (value, "")
+            require(M.connect_material_expressions(source, channel, expr, key), label+"/"+key)
+        for key, fmt, prop in extra:
+            M.add_custom_output(expr, key, fmt)
+            require(M.connect_material_property(expr, key, prop), label+"/"+key)
+        require(M.connect_material_property(expr, "", output), label)
+
+    uv = node("TextureCoordinate")
+    pigment = node("VertexColor")
+    variation = node("PerInstanceRandom")
+    if masked:
+        custom("Filtered branchlets", Tissue.MASK, P.MP_OPACITY_MASK, F1, UV=uv, Randomness=variation)
+    extra_pins = {}
+    if JOB=="A2":
+        extra_pins["PlateDepth"] = scalar("PlateDepth", .7)
+    labels = {"A1":"Red spruce plates and needles", "A2":"Maple ridges and palmate veins",
+              "A2F":"Pinnae, cushions, lichen and gills"}
+    custom(labels[JOB], Tissue.SURFACE, P.MP_BASE_COLOR,
+           extra=(("Glow", F3, P.MP_SUBSURFACE_COLOR), ("Fibre", F3, P.MP_NORMAL),
+                  ("Grain", F1, P.MP_ROUGHNESS)),
+           UV=uv, Pigment=pigment, Randomness=variation, Facing=node("TwoSidedSign"),
+           Transmission=scalar("Transmission", .52), Wetness=scalar("Wetness", 0.), **extra_pins)
+    contact = {}
+    if JOB=="A2F":
+        contact.update((key,scalar(key,0.)) for key in Tissue.SCALARS)
+        contact.update((key,node("VectorParameter", parameter_name=key,
+                                 default_value=u.LinearColor(0.,0.,0.,0.))) for key in Tissue.VECTORS)
+    custom("Coast gust and response", Tissue.SWAY, P.MP_WORLD_POSITION_OFFSET,
+           Wind=node("VectorParameter", parameter_name="Wind", default_value=u.LinearColor(0,0,0,1)),
+           Clock=node("Time"), Epoch=scalar("Epoch", 0.), Response=scalar("Response", 1.),
+           Flex=(pigment, "A"), Randomness=variation, EyeCm=node("CameraPositionWS"),
+           LocalCm=(node("LocalPosition"), "XYZ"), HeightCm=scalar("HeightCm", 1000.),
+           Compliance=scalar("Compliance", .85), **contact)
+    M.layout_material_expressions(mat)
+    errors = M.recompile_material(mat)
+    require(not errors, "master compile " + str(errors))
+    return mat
+
+
+def instance(master, name):
+    mat = assets.create_asset("MI_"+SPECIES+"_"+name, ROOT, u.MaterialInstanceConstant,
+                              u.MaterialInstanceConstantFactoryNew())
+    M.set_material_instance_parent(mat, master)
+    h = botanical.HABITS[name]
+    if JOB=="A1":
+        params = {"HeightCm":h.height*(1-h.lost_top), "Compliance":h.stiffness}
+    else:
+        params = {"HeightCm":h.height, "Compliance":h.compliance}
+        if JOB=="A2":
+            params["PlateDepth"] = min(1.,h.radius/27.)
+    for key, value in params.items():
+        require(M.set_material_instance_scalar_parameter_value(mat, key, value), key)
+    M.update_material_instance(mat)
+    return mat
+
+
+def mesh(name, mat):
+    levels, triangles = [], []
+    for lod in range(len(botanical.SIZES)):
+        boundary()
+        shape = botanical.model(name, lod)
+        triangles.append(len(shape.faces))
+        data = u.GeometryScriptSimpleMeshBuffers(
+            vertices=[u.Vector(*p) for p in shape.points],
+            triangles=[u.IntVector(*v) for v in shape.faces],
+            normals=[u.Vector(*v) for v in shape.normals],
+            vertex_colors=[u.LinearColor(*v) for v in shape.colors],
+            uv0=[u.Vector2D(*v) for v in shape.uv])
+        geometry = u.DynamicMesh()
+        u.GeometryScript_MeshEdits.append_buffers_to_mesh(geometry, data)
+        levels.append(geometry)
+    options = u.GeometryScriptCreateNewStaticMeshAssetOptions(
+        enable_collision=False, enable_nanite=False, enable_recompute_tangents=True)
+    path = ROOT+"/SM_"+SPECIES+"_"+name
+    art, status = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh_lods(
+        levels, path, options)
+    require(art, f"creation {path} {status}")
+    art.set_material(0, mat)
+    padding = botanical.padding(name) if JOB=="A2F" else botanical.PADDING
+    for sign in ("positive", "negative"):
+        art.set_editor_property(sign+"_bounds_extension", u.Vector(*padding))
+    require(editor.get_lod_count(art)==len(levels) and art.get_material(0)==mat, path)
+    for level in range(1, len(levels)):
+        reduction = editor.get_lod_reduction_settings(art, level)
+        for key, value in (("BaseLODModel", level), ("percent_triangles", 1.),
+                           ("percent_vertices", 1.), ("max_deviation", 0.)):
+            reduction.set_editor_property(key, value)
+        editor.set_lod_reduction_settings(art, level, reduction)
+    require(editor.set_lod_screen_sizes(art, botanical.SIZES), path+" screen sizes")
+    require(editor.get_simple_collision_count(art)==0, path+" unexpected collision")
+    for level, expected in enumerate(triangles):
+        actual = art.get_num_triangles(level)
+        sections = art.get_num_sections(level)
+        u.log(f"ARBOR {name} lod={level} triangles={actual} vertices={art.get_num_vertices(level)} "
+              f"sections={sections} expected={expected}")
+        require(actual==expected and sections==1, path+" geometry mismatch")
+    return art
+
+
+def author():
+    require({FLAG,"-unattended","-renderoffscreen"} <= command,
+            "requires private unattended editor")
+    require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "editor or Geometry Script absent")
+    names = ["M_"+SPECIES]+[prefix+"_"+SPECIES+"_"+n for n in botanical.HABITS for prefix in ("MI","SM")]
+    for n in names:
+        require(not E.does_asset_exist(ROOT+"/"+n), "occupied, preserve "+n)
+    boundary()
+    master = surface()
+    pending = [master]
+    for name in botanical.HABITS:
+        boundary()
+        mat = instance(master, name)
+        pending.extend((mat, mesh(name, mat)))
+    # Do not persist partial sets on generation/validation failure.
+    boundary()
+    for obj in pending:
+        save(obj)
+    u.log("ARBOR "+JOB+" PASS")
+
+
+if FLAG in command:
+    author()
