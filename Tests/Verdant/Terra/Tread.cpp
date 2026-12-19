@@ -3,7 +3,7 @@
 
 struct Eye {double X,Y,Z,Pitch;};
 struct Hit {double X,Y,Depth;};
-// Logged 0080b3d3 RIDGE_EYE, yaw 0, horizontal FOV 90. Advance to
+// Logged 0080b3d3 and 22c8600d RIDGE_EYE, yaw 0, horizontal FOV 90. Advance to
 // the next +X, +Y or diagonal edge. Only the positive X,Y quadrant
 // at the lower dry tread is tested. All distances in island metres.
 static Hit First(const V::World& w,const Eye& e,double px,double py)
@@ -58,6 +58,9 @@ static int Test(const V::World& w,const Eye& e)
     return int(deltas.size());
 }
 
+#if defined(TERRA_FELLS)
+#include "Fells.inl"
+#else
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
@@ -77,3 +80,4 @@ int main()
         std::printf(" (%d,%d) z=%.2f delta=%d talus=%.3f bedrock=%.2f\n",x,y,.01*b.Cm,b.Cm-a.Cm,b.TalusM,b.Bedrock);
     }
 }
+#endif

@@ -3,6 +3,9 @@
 // only runs the signed water and stone pass before Wildwood::Grow.
 #include "Verdant/Terra/AreteSeepage.h"
 #include "Verdant/Terra/Cuesta.h"
+#if defined(TERRA_FELLS)
+#include "Verdant/Terra/Fells.h"
+#endif
 #include "../Biosphere/WoodlandFixture.h"
 
 namespace S=V::Seepage;
@@ -35,6 +38,9 @@ static auto Stand(const V::World& w)
     namespace F=Verdant::Wildwood;
     PassageStand stock(PassageStand::WaterOnly{},w,[](const auto& land,const auto& r,const auto& q)
     {
+#if defined(TERRA_FELLS)
+        if (land.Producer==V::Fells::Producer) return V::Fells::Inspect(land.Field,8,land,r,q).has_value();
+#endif
         if (land.Producer==V::Cuesta::Producer) return V::Cuesta::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==R::Producer) return R::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==V::Aretes::Producer) return V::Aretes::Inspect(land.Field,8,land,r,q).has_value();
@@ -76,6 +82,15 @@ static auto Stand(const V::World& w)
         w.Field.Seed,w.Producer,stock.Boulders,stock.Stones.size()-stock.Boulders,canopy.Count(),physical,
         static_cast<unsigned long long>(signature));
     const bool study=w.Producer==S::Producer;
+#if defined(TERRA_FELLS)
+    if (w.Producer==V::Fells::Producer)
+    {
+        assert(w.Digest==V::Fells::Signature && stock.Boulders==1810 && stock.Stones.size()==1810+956);
+        assert(canopy.Count()==1121 && physical==1053 && signature==0x41539475c8ac4dcaull);
+        std::printf("Fells canopy=%llx\n",static_cast<unsigned long long>(canopy.Snapshot()));
+    }
+    else
+#endif
     if (w.Producer==V::Cuesta::Producer)
     {
         assert(w.Digest==V::Cuesta::Signature && stock.Boulders==1948 && stock.Stones.size()==1948+956);
@@ -115,6 +130,12 @@ static void Ridge()
     const auto cut=V::Cuesta::Generate(field);
     const auto c=Stand(cut);
     assert(!c.Current(trial) && !c.Current(old) && !a.Current(cut) && !b.Current(cut));
+#if defined(TERRA_FELLS)
+    const auto fell=V::Fells::Generate(field);
+    const auto d=Stand(fell);
+    assert(!a.Current(fell) && !b.Current(fell) && !c.Current(fell));
+    assert(!d.Current(old) && !d.Current(trial) && !d.Current(cut));
+#endif
     using Key=std::uint64_t;
     std::map<Key,W::Stem> prior;
     for (size_t i=0;i<a.Count();++i)
@@ -146,6 +167,7 @@ int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     Ridge();
+#if !defined(TERRA_FELLS)
     for (unsigned seed:{204u,232u})
     {
         const Coast::Field f{seed,512.,84.};
@@ -154,4 +176,5 @@ int main()
         const auto a=Stand(old),b=Stand(study);
         assert(!a.Current(study) && !b.Current(old));
     }
+#endif
 }
