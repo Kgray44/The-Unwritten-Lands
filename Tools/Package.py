@@ -659,13 +659,17 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
     return len(set(art))==11 and sorted(art)==sorted(shown)
 
 
-def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False, windows=False):
+def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False, corrie=False, windows=False, study=None):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
     surface="MI_Drift" if drift and litter else "MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
+    if study is not None:
+        if windows or not (drift and litter) or study not in ("MI_Swale","MI_Mulch","MI_Understory","MI_Berm"):
+            return None
+        surface=study
     digest,producer,course,faces,rate,sections=("996ef6ce","54530110",154,261548,"0.51469" if windows else "0.51468",720) if corrie else (
         "845b1ddb","54530107",144,254330,"0.50555",675)
     # High Corrie has distinct MSVC fast (game) and precise (editor)

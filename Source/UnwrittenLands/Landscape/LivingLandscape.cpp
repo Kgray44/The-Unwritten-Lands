@@ -120,7 +120,7 @@ struct FWindwardStand
     static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
     static constexpr int Cushion=Living::Floor+int(Mosaic::Herb::Moss);
     TArray<FSoftObjectPath> Lowbush;
-    bool BerryTrial=false;
+    bool BerryTrial=false,FullBerry=false;
     bool LowbushReady=false;
     bool UseLowbush(int K) const { return LowbushReady && (K==Cushion || (BerryTrial && K==Berry)); }
     bool VariedBeach=false;
@@ -386,12 +386,19 @@ struct FWindwardStand
                      Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMoss")));
                 if (Revision==1 && A->GetNetMode()==NM_Standalone && (BerryTrial || Moss))
                 {
+                    FullBerry=BerryTrial && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWhortleFull"));
                     Lowbush.SetNum(2);
                     for (int I=BerryTrial ? 0 : 1;I<2;++I)
                     {
-                        const TCHAR* Name=I ? TEXT("SM_Lowbush_FeatherMat") : TEXT("SM_Lowbush_Whortle");
+                        const TCHAR* Name=I ? TEXT("SM_Lowbush_FeatherMat") :
+                            FullBerry ? TEXT("SM_Lowbush_WhortleFull") : TEXT("SM_Lowbush_Whortle");
                         const FString Package=FString(TEXT("/Game/UnwrittenLands/Verdant/Biosphere/"))+Name;
-                        if (!FPackageName::DoesPackageExist(Package)) { Lowbush.Reset(); break; }
+                        if (!FPackageName::DoesPackageExist(Package))
+                        {
+                            if (!I) { BerryTrial=false; continue; }
+                            Lowbush.Reset();
+                            break;
+                        }
                         Lowbush[I]=FSoftObjectPath(Package+TEXT(".")+Name);
                     }
                     for (const auto& Path:Lowbush) if (Path.IsValid()) Assets.Add(Path);
@@ -1792,7 +1799,9 @@ struct FWindwardStand
         }
         // Both replacements depend on the original palette and exact motion
         // contract. Resolve before the first bilberry becomes visible.
-        LowbushReady=ValeReady && Lowbush.Num()==2 && (!BerryTrial || Motion[Berry]==1) && Motion[Cushion]==0;
+        LowbushReady=ValeReady && Lowbush.Num()==2 && Motion[Cushion]==0;
+        BerryTrial=BerryTrial && Motion[Berry]==1;
+        constexpr int FullTriangles[4]={6594,4194,1285,600};
         constexpr int Triangles[2][4]={{3774,2274,700,420},{5998,1610,288,126}};
         for (int I=BerryTrial ? 0 : 1;LowbushReady && I<2;++I)
         {
@@ -1800,13 +1809,16 @@ struct FWindwardStand
             if (Mesh && Mesh->IsCompiling() && WaitFrames<599) { ++WaitFrames; return true; }
             const int Key=I ? Cushion : Berry;
             auto* Original=ArtFor(Key);
-            LowbushReady=Original && Original->GetMaterial(0) &&
+            bool FormReady=Original && Original->GetMaterial(0) &&
                 Original->GetPathName()==FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),Names[Key],Names[Key]) &&
                 Original->GetMaterial(0)->GetPathName()==TEXT("/Game/UnwrittenLands/Landscape/M_Woodland.M_Woodland") &&
                 Mesh && !Mesh->IsCompiling() && Mesh->HasValidRenderData(true) && Mesh->GetNumLODs()==4 &&
                 Mesh->GetStaticMaterials().Num()==1 && Mesh->GetMaterial(0)==HerbBase.Get() && FSoftObjectPath(Mesh)==Lowbush[I];
-            for (int L=0;LowbushReady && L<4;++L)
-                LowbushReady=Mesh->GetNumSections(L)==1 && Mesh->GetNumTriangles(L)==Triangles[I][L];
+            const int* Expected=FullBerry && !I ? FullTriangles : Triangles[I];
+            for (int L=0;FormReady && L<4;++L)
+                FormReady=Mesh->GetNumSections(L)==1 && Mesh->GetNumTriangles(L)==Expected[L];
+            if (I) LowbushReady=FormReady;
+            else BerryTrial=FormReady;
         }
         if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d moss=%d berries=%d"),
             ValeReady ? ValeCount : 0,int(LowbushReady),int(LowbushReady && BerryTrial));

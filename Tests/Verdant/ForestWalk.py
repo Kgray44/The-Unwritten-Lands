@@ -19,14 +19,15 @@ def walk(log):
     eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
     key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
     assert "WILDWOOD_FLOOR roots=" in text[:start]
-    package=re.fullmatch(r"(\d+)-WildwoodSmoke",log.stem)
+    package=re.fullmatch(r"(\d+)-(Wildwood|Corrie)Smoke",log.stem)
     root=log.parents[1]
     if package:
         build=package[1]
         receipts=[json.loads((root/"Evidence"/(build+"-"+label+".json")).read_text())
                   for label in ("verified","published")]
         assert receipts[0]==receipts[1] and str(receipts[0]["id"])==build
-        save=root/"Tests"/("BookRoute-Wildwood"+build)/"Saved"
+        assert key=={"Wildwood":"845b1ddb","Corrie":"996ef6ce"}[package[2]]
+        save=root/"Tests"/("BookRoute-"+package[2]+build)/"Saved"
         folder="Windows"
         name=f"Windows {build} · {receipts[0]['sha'][:8]}"
     else:
@@ -78,6 +79,9 @@ def walk(log):
 def compare(out,before,after):
     a,b=map(walk,(before,after))
     assert a["platform"]==b["platform"]
+    title={"996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
+    if a["digest"]!=b["digest"]:
+        title="Verdant"
     same=a["digest"]==b["digest"] and a["relief"]==b["relief"]
     if same:
         assert a["poses"]==b["poses"]
@@ -130,7 +134,7 @@ function drag(e){const r=pair.getBoundingClientRect();split(100*(e.clientX-r.lef
 pair.onpointerdown=e=>{e.preventDefault();pair.setPointerCapture(e.pointerId);drag(e)};
 pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 </script></html>"""
-    out.write_text(page.replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
+    out.write_text(page.replace("Wildwood",title).replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
                    .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
 

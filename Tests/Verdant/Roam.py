@@ -124,9 +124,11 @@ def audit(log):
         if "-CreekFlowAudit" in data:
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
+    extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
+    assert len(extra)<=1 and (not extra or "-WildwoodDrift" in data)
     if "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
-        layer="MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        layer=extra[0] if extra else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
         assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:
@@ -149,6 +151,8 @@ def audit(log):
         forms=re.findall(r"WILDWOOD_YOUNG code=(\d+) form="+layer+r"_(\w+) total=(\d+) class=(\d)",data)
         assert 0<int(placed)<=int(planned) and sum(int(n) for _,_,n,_ in forms)==int(placed)
         assert len({code for code,*_ in forms})==len(forms)
+        sites=re.findall(r"WILDWOOD_SITE code=(\d+) id=\d+ xy=",data)
+        assert len(forms)>=2 and all(sites.count(code)==1 for code,*_ in forms)
         for code,name,n,stem in forms:
             assert first<=int(code)<first+4 and stems[int(code)-first]==stem and int(n)>0
         if layer=="Wetland":
@@ -226,14 +230,16 @@ def audit(log):
             assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
         if "-WildwoodLowbush" in data:
             assert re.findall(r"WILDWOOD_LOWBUSH mesh=(\w+) count=(\d+) prefix=(\d+) class=(\d)",data)==[
-                ("SM_Lowbush_FeatherMat","453","0","0"),("SM_Lowbush_Whortle","1887","120","1")]
+                ("SM_Lowbush_FeatherMat","453","0","0"),("SM_Lowbush_WhortleFull" if "-WildwoodWhortleFull" in data else "SM_Lowbush_Whortle","1887","120","1")]
         if "-WildwoodSpire" in data:
+            crown="SM_SpruceFlush_" if "-WildwoodSpruceFlush" in data else "SM_SpireCrown_"
+            base=crown+"Spire" if "-WildwoodSpruceFlush" in data else "SM_RedSpruceLeader_Spire"
             assert re.findall(r"WILDWOOD_CROWNS slot=(\d) mesh=(\w+) count=(\d+)",data)==[
-                ("0","SM_RedSpruceLeader_Spire","270"),("1","SM_SpireCrown_Drawn","267"),
-                ("2","SM_SpireCrown_Relay","254")]
+                ("0",base,"270"),("1",crown+"Drawn","267"),
+                ("2",crown+"Relay","254")]
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
             cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
-            litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data)
+            litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data,study=extra[0] if extra else None)
         assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
         assert proof[1][:4]==("17122","16339","1541","665")
     for e, desired in zip(eyes, ((12.,90.),(-72.,12.))):

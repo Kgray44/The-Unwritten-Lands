@@ -5,6 +5,7 @@
 #include "UObject/StrongObjectPtr.h"
 #include "../Biosphere/Woodland.h"
 #include "LitterField.h"
+#include "WildwoodStudies.h"
 
 namespace Verdant::Aesthetica::Litter
 {
@@ -62,13 +63,14 @@ public:
         // opt-in secondary layer reuses the same canopy with no extra state.
         const FString Parent=Mid->Parent->GetPathName();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
+        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift") ||
+            Verdant::Aesthetica::Study::Extra(Parent))
         {
             auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VrField"));
             const float Mix=Mid->K2_GetScalarParameterValue(TEXT("DriftMix"));
             const float Relief=Mid->K2_GetScalarParameterValue(TEXT("DriftRelief"));
             const float Bank=Mid->K2_GetScalarParameterValue(TEXT("BankBlend"));
-            if (!IsValid(Field) || Field->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field") ||
+            if (!IsValid(Field) || Field->GetPathName()!=Verdant::Aesthetica::Study::FieldPath(Parent) ||
                 Mix!=1.f || Relief!=1.f || Bank!=1.f) return Stage;
         }
         else

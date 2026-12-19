@@ -2,7 +2,7 @@
 #include "Arbor/Broadleaf.h"
 #include "WoodlandDisplay.h"
 #include "Arbor/Leader.h"
-#include "Arbor/SpireCrown.h"
+#include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -56,8 +56,13 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
     for (unsigned Code:{101u,102u,103u,201u,202u,203u,301u,302u}) Add(Code,nullptr);
     for (const auto& Crown:Arbor::Stand::Broadleaf) Add(Crown.Code,&Crown);
     if (ReviewLayer(TEXT("WildwoodSpire")))
+    {
         for (const auto& Shape:Arbor::Stand::SpireCrowns)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
+        if (ReviewLayer(TEXT("WildwoodSpruceFlush")))
+            for (const auto& Shape:Arbor::Stand::SpruceFlush)
+                Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
+    }
     return UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 }
 }

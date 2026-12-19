@@ -6,6 +6,7 @@
 #include "Verdant/ForestAssets.h"
 #include "Verdant/Aesthetica/Catchment.h"
 #include "Verdant/Aesthetica/LitterBinding.h"
+#include "Verdant/Aesthetica/WildwoodStudies.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -927,7 +928,11 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
                                         DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VrField")),DriftMap) &&
                                         Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
                                         DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
-                                        Layer=DriftStudy;
+                                        Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSwale")),
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")));
                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
                                 }
 #endif
@@ -1049,6 +1054,14 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
         if (GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer &&
             SoilMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
             Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (IsWildwood() && Soil && GetNetMode()==NM_Standalone &&
+            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
+        {
+            const bool bApplied=Verdant::Aesthetica::Study::Granofels(Soil);
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_GRANOFELS bound=%d"),int32(bApplied));
+        }
+#endif
     }
     double CollisionEnd = FPlatformTime::Seconds();
     if (Probe.Audit) Probe.SoilMs=(CollisionEnd-SoilStart)*1000.;
@@ -1282,6 +1295,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
         (Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
          || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
+         || Verdant::Aesthetica::Study::Extra(Soil->Parent->GetPathName())
 #endif
         ))
     {

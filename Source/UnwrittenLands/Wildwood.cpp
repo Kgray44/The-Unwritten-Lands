@@ -171,6 +171,17 @@ bool AIsland::PlantWildwood()
                     Split[0]=Mesh;
                     for (const auto& Shape:Art::SpireCrowns)
                         Split[Shape.Slot]=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+                    if (Split[1] && Split[2] && Forest::ReviewLayer(TEXT("WildwoodSpruceFlush")))
+                    {
+                        UStaticMesh* Flush[3]={};
+                        for (const auto& Shape:Art::SpruceFlush)
+                            Flush[Shape.Slot]=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+                        if (Flush[0] && Flush[1] && Flush[2])
+                        {
+                            for (int Slot=0;Slot<3;++Slot) Split[Slot]=Flush[Slot];
+                        }
+                        else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_FLUSH fallback=Spire"));
+                    }
                 }
             }
             else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_ART rejected=%s fallback=%s"),*Alternative,*MeshName);
