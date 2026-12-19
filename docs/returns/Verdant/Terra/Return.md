@@ -78,6 +78,31 @@ Two extra closed boxes at grade 1 give separate regression shapes ff1b45b0 / 5b2
 - Forest control 1,008 trees / 932 bodies / `b87cdc07da1d1bcb`. Fresh candidate 997 / 921 / `d4d673b2d2660105`, 94 root footprints on changed ground. With a 44 cm pawn, rotated upright proxies and all protected stone spheres, projected clearances at origin, minimum over eight starts, forward, turn and resume are 7.4146, 3.8962, 3.3729, 4.9718 and 6.8339 m. Turn at (47.718, 0) through Y 3.463 and resume to X 56.558 m. Early travel along Y 3.5 overlaps a trunk by 0.1271 m. The 314 sampled heights match, 309 on refined faces. Maximum centreline grade 0.16996. Overlapping boxes cover the swept corridor for the face grade test.
 - Scarp now counts potential sites in the support window before thinning. All 56,160 cell flags per landscape matched the original full survey across 380 owners and the combined plan. Nine paired median scan costs in ms at `391f0309` were Till 6.9014 → 0.3996 precise and 8.4466 → 0.4103 fast, Corries 5.8846 → 0.2335 and 10.3831 → 0.4215. Full empty-survey Corries coverage and staging took 21.798 / 31.874 ms in that run and 16.101 ms precise in the final guard run. Keep this work off the play path. No whole-frame speedup or safe streaming radius has been established.
 
+### Divide · dry hillslope moisture
+
+**READY FOR INTEGRATION, offline PASS.** Take [Seepage.h](../../../../Source/UnwrittenLands/Verdant/Terra/Seepage.h) and `Seepage.cpp` at `61f9f83cc56a670c1fb902c03a8dddf4755fc4df`, plus `SeepageStand.cpp` at `48d7c16b3418b4065be6c9f1d477bf9df7206302`. Core control `6993e2861ec07df4c256dff83269d42597243400`. This is a separate 4 m trial. Keep the refined floor trial above independent.
+
+**Observed.** `118-WildwoodWalkRoamE` Divide 35, 1280×720, 83° horizontal, island eye (164, −97, 118) m looking at (42, 0, 13). Two green lines run down the slope at pixels X 500–649, Y 210–329. They follow X 20 and 32–36 m, Y 16–44 m in dry ground. Across 16 sections the centres averaged 5.16 cm below the adjacent points, but had 5,015 m² contributing area on average and a +0.282 moisture contrast. The single drainage receiver concentrates the moisture contribution on narrow tracks. CorriesA 32 looks toward different exposed rock at the same eye and has no comparable pair there. The stream source near pixel (978,235) belongs to Core.
+
+**Change.** Transfer the long-term drainage contribution between nearby permeable soils, with less exchange across steeper faces, bare stone and protected banks. Four synchronous passes balance integer transfers. Existing receivers, contributing areas, heights, sediments, substrate and all other node fields remain identical. On the 204 lines moisture contrast drops to +0.018 and Aesthetica's vkDamp mask contrast drops from 0.7085 to 0.0893. The table uses 4,500 dry triangle intersections per seed, comparing each mask with the average 12 pixels either side. The test excludes occlusion, textures, lighting and shading. **NOT RUN** for a rendered candidate. Compare like-for-like Divide shots on the same seed, preset and light with identical foliage visibility, then check the fresh forest in motion.
+
+| Physical and habitat check | 204 | 232 |
+| --- | --- | --- |
+| Producer / height digest / field stamp | 54530112 / 845b1ddb / 1f1d6eba | 54530112 / 996ef6ce / aa577d69 |
+| Changed moisture nodes | 15,991 | 13,926 |
+| Crop mean absolute mask contrast | 0.14143 → 0.05368 | 0.13846 → 0.12266 |
+| One-step mask peaks above 0.25 in inland soil | 1,004 → 483 | 1,560 → 927 |
+| Identical signed sections / fitted nodes including tidal tail | 675 / 61,809 | 720 / 65,425 |
+| Same supported boulders / shingle | 1,910 / 956 | 1,537 / 1,453 |
+| New trees / physical proxies / identity | 1,604 / 1,539 / 4d723532562ef23a | 1,011 / 933 / bdc0c2eb7dc89b73 |
+| Projected 44 cm pawn gaps in m at origin / eight starts / walk / turn / resume | 8.5512 / 6.2824 / 3.0091 / 5.4940 / 5.1572 | 7.4146 / 3.8962 / 3.3729 / 4.9718 / 4.8730 |
+| Added field ms, median of nine precise / fast | 2.017 / 1.877 | 1.675 / 2.066 |
+| Full generation ms, single precise / fast observations | 194.31 / 185.51 | 449.68 / 386.79 |
+
+**Core caller.** Use `Terra::Valley::Seepage::Generate(Field)`, `Matches(Field,8,w.Producer,w.Digest)` and an explicit branch for this producer in BuildCreek. Require `Inspect(Field,8,w,Course,Budget)` before the tidal tail. This also validates the independent moisture stamp. The height digest alone admits the original producer. Do not extend saved-world recognition. Use a fresh standalone identity, exclusions, forest, canopy and habitat data. No addition to WaterQuery. Never use the new producer for a loaded world or as a fallback.
+
+**Reproduce.** Use the same compiler and fixtures as above on an isolated Core 6993e286 archive. Run `Seepage.cpp` with /fp:precise WITH_EDITOR=1 and /fp:fast WITH_EDITOR=0. Both pass 1,176 seam checks per island, with 605,016 peak bytes per pair, 1,321,496 bytes of field scratch and unchanged CPU river results relative to the control in each mode. For the separate forest test run `python -B Tests/Verdant/Biosphere/WalkReplay.py <scratch> --passage`, put that include directory first and use WITH_EDITOR=0 for both floating point modes. The extracted legacy methods contain Unreal diagnostics under WITH_EDITOR=1, so that configuration cannot build standalone. Forest, collision and streaming acceptance in Unreal remain open.
+
 ### Wildwood · separate glacial terrain and dry bank trials
 
 **Windows 117 control verified by Core.** At `46613037e4107a9d28e2deb33828b9317fb2e536` save on dry ground with K, use F10 → Explore Verdant Valleys → Wildwood in solo, walk forward with W and tap V. The glacial island, new forest and flowering ground are in the control. Frames 7, 11 and 14 of the editor route `117-WildwoodWalkA` still show a long straight ramp, uniformly smooth path and conspicuous disc-like stone groups. Aesthetica owns the last issue. The following changes are experimental. Do not change a loaded Wildwood or use its GUID, authoring, population, saves or supports for a new trial.
