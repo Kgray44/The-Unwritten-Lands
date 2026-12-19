@@ -35,7 +35,8 @@ static S::Totals Study(unsigned seed,bool& complete)
     const auto chart=Verdant::Province::Make(seed);
     const auto land=Ground::Build(seed,chart);
     assert(land.Valid() && land.ChartSignature()==chart.Signature());
-    const F::Ticket key{seed,chart.Signature(),land.Digest(),0xdead0001,0xdead0002,0xdead0003};
+    const F::Ticket key{seed,chart.Signature(),land.Digest(),0xdead0001,0xdead0002,
+                        0xdead0003ull | (std::uint64_t(F::D::Revision)<<32)};
     const Potential probe{key,land};
     const F::Surface surface{chart,land,probe};
     auto atlas=std::make_unique<S::Atlas>();

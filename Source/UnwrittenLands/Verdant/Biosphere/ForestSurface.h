@@ -7,7 +7,7 @@
 namespace Verdant::Biosphere::ForestTiles
 {
 namespace D=Verdant::Ecoregions::District;
-static_assert((D::Revision==1 || D::Revision==2) && Province::Revision==1 && Province::ExtentM==1024 &&
+static_assert((D::Revision==1 || D::Revision==2 || D::Revision==3) && Province::Revision==1 && Province::ExtentM==1024 &&
               Province::TileM==64 && Province::PitchM==1 && Terra::Province::Producer==0x54530201u);
 static_assert(Terra::Province::Half==Province::ExtentM && Terra::Province::Span==Province::TileM);
 
