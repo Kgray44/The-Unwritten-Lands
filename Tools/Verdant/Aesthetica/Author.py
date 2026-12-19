@@ -43,7 +43,9 @@ def texture(kind, channel, edition):
     available(folder, name)
     path = PROJECT / "Tests/Verdant/Aesthetica/Generated" / edition / (name+".tga")
     task = ue.AssetImportTask()
-    for key, value in dict(filename=path.as_posix(), destination_path=folder,
+    # Explicit TGA factory keeps source metadata package-relative. The default
+    # Interchange factory also serializes its absolute workstation node UID.
+    for key, value in dict(filename=path.as_posix(), destination_path=folder, factory=ue.TextureFactory(),
                            replace_existing=False, automated=True, save=False).items():
         task.set_editor_property(key, value)
     TOOLS.import_asset_tasks([task])
@@ -53,12 +55,16 @@ def texture(kind, channel, edition):
               "never_stream": False, "virtual_texture_streaming": False, "flip_green_channel": False,
               "address_x": ue.TextureAddress.TA_WRAP, "address_y": ue.TextureAddress.TA_WRAP}
     for key, value in params.items():
-        tex.set_editor_property(key, value)
+        if tex.get_editor_property(key) != value:
+            tex.set_editor_property(key, value)
+    # UE 5.9 GetSizeX/Y can return the proxy size while BC7 work is pending.
+    # UTexture2D::PreSave finishes that asset's compilation before serialization.
+    require(ASSETS.save_loaded_asset(tex, False), "Save " + name)
+    size = tex.blueprint_get_size_x(), tex.blueprint_get_size_y()
+    require(size == (1024, 1024), f"{name} saved dimensions {size}")
     for key, value in params.items():
         require(tex.get_editor_property(key) == value, name + " " + key)
-    require(tex.blueprint_get_size_x() == 1024 and tex.blueprint_get_size_y() == 1024, name+" size")
-    require(ASSETS.save_loaded_asset(tex, False), "Save " + name)
-    ue.log("VA_TEXTURE %s %s" % (name, params))
+    ue.log("VA_TEXTURE %s %s %s" % (name, size, params))
     return tex
 
 
