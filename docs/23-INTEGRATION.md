@@ -2,6 +2,15 @@
 
 ## Verdant admission · 18 December 2026
 
+21:51 EST. Core 287ecce6 expands the fitted red spruce to 6,497 on Windward v7. Fidelity and Optimization reviewed aba59382 on the same walk and ten reference stations. Retain the sparse crown and ford timing findings in [the delivery log](STATUS.md). Recipe 8 remains a separate fresh-world editor experiment. Core 6272b862 adds a restricted waymark test. Its checker passed synthetic routes and rejected twelve altered inputs.
+
+| Track | Integrated evidence | Next assigned work |
+|---|---|---|
+| Terra | 13780f7c cove, post-carve channel and supported boulders in ForestD | Prepare exact terrain query and face replacement for a 1 m patch. Hold for measured exclusions and matching collision. |
+| Arbor | Three spruce forms plus two maple and two birch forms seen across the two walks | Compare corrected crowns and generate a higher-detail close tier. |
+| Biosphere | 96 pilot tiles, 28 trees, 872 herbs and matched ordered placement in ForestD | Test arbitrary arrival clearance against resolved trunk bodies with the current world ticket. |
+| Aesthetica | Escarpment verified in the standalone cove | Separate four exposed scarp instances for comparison. Improve dry and shore-facing cliff detail at grazing angles. |
+
 PR #81 head 4cbea1ca merged at e8e896da. Core combined it at 91d99382 with c905ea61, unchanged game inputs. Four assignments dispatched and four private branches observed at 38d60c69 (104 plus report). Each owns **only** its named leaf under `Source/UnwrittenLands/Verdant/`, `Content/UnwrittenLands/Verdant/`, `Tools/Verdant/`, `Tests/Verdant/` and `docs/returns/Verdant/`. Exclusive new binaries, one writer each, original or cleared provenance. The lowercase leaf is also the role under the existing Unreal lease, on explicit handoff only. No shared map, plugin or config changes.
 
 | Active assignment | Exclusive branch | First return and dependency |

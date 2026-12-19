@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Windward 109 · editor PASS · 18 December 2026
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+From Windward's starting view, hold W toward the sea and tap V after three seconds. Watch the trees on the right as the view opens into the meadow. Look up at the broken tops, leaning trees and spaces between branches. Some crowns look too sparse, particularly against the sky. The expanded forest uses the same trunk positions, collision and island terrain.
+
+At 287ecce6 (runtime aba59382), the standalone editor walk changed 46 fitted red spruce to 6,497 across the original standalone Windward island. Spire, Gale and Break account for 3,227, 2,353 and 917 trees. Another 1,169 retain the fir mesh where the roots could not be verified against the ground. All 7,666 physical trunks and 296 additional plants remain. The closest authored forms have 21,296, 21,545 and 15,812 triangles respectively against the fir's 21,108 source triangles. The improvements are in structure, variation and coverage. The 4 m base terrain grid is unchanged.
+
+109-WindwardOriginal and 109-WindwardForest matched 871 floor samples, 17 input and capture commands, channel obstacle and discharge over 47.718 m. At 1280 × 720, GPU p95 for 120 stationary frames went from 12.58 to 13.04 ms. For 168 walking frames excluding captures and four adjacent frames on either side it went from 12.66 to 11.85 ms. The separate 130-view PIE pair matched weather, position and ford. Its ford GPU p95 increased from 15.85 to 17.36 ms, above 16.67 ms. One pair per route. No new co-op or legacy save qualification.
+
+For comparison, 109-WoodlandA and 109-ForestD on the experimental cove preserved the 28 mixed trees, 23 additional collision bodies and 872 understory additions. The second arm changed 3,896 of 5,395 existing tree appearances. The local Verdant.html viewer includes both editor walks and a direct comparison of the two terrain recipes, with identical horizontal travel and different elevations. Windows still uses recipe 7. The separate 6272b862 editor experiment restricts recipe 8 travel to disposable CoveProbe waymarks near the centre of the opening track. No migration or general recipe 8 save support.
+
 ## Mixed woodland pilot · 91db2937 · Unreal Editor standalone only
 
 109-WoodlandBaseA and 109-WoodlandA used the revised 13780f7c cove, MI_Escarpment and the same loose stone support rule. Both walked 47.718 m with identical inputs, 871 matching floor records, the same fitted channel obstacle and 0.515194 m³/s outlet flow. The rim and slope tests retained 1,542 of the original 3,557 boulders. One isolated rock still reads poorly against the cliff.

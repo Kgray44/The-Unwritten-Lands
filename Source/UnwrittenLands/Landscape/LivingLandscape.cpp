@@ -584,6 +584,16 @@ struct FWindwardStand
 #endif
         Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
             FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Record the accepted slots before changing the four visible ribs.
+        if (((Y==5 && (X==26 || X==28 || X==29)) || (Y==4 && X==29)) &&
+            Owner.IsValid() && Owner->Digest==0x13780f7cu && Owner->ReadyValley() &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyScarpAudit")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("VALLEY_SCARP cell=%d,%d slot=%d local=%.7f,%.7f,%.7f rise=%.7f,%.7f size=%.7f,%.7f"),
+                X,Y,Group.Num()-1,U,V,Z,B.RiseX,B.RiseY,B.Width,B.Height);
+        }
+#endif
     }
 
     void ShortTurf(int Cell)
