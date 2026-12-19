@@ -18,6 +18,9 @@
 #include "PhysicsEngine/BodySetup.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
+#if UE_BUILD_DEVELOPMENT
+#include "Verdant/Biosphere/RidgeCoverage.h"
+#endif
 #endif
 
 const Verdant::Ecoregions::Profiles& AIsland::RegionalProfiles() const
@@ -212,6 +215,30 @@ bool AIsland::PlantWildwood()
         }
     }
     if (!Parents->Freeze(*ValleyWorld) || Parents->Count()!=size_t(Total)) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    namespace Study=Verdant::Biosphere::Lineage;
+    if (MixedWoods && Forest::ReviewLayer(TEXT("RidgeMeasure")) && Study::Eligible(*ValleyWorld))
+    {
+        Study::Receipt Probe{};
+        Study::Coverage Stock,Fresh;
+        const bool Ok=Stock.Measure(*ValleyWorld,*Parents) &&
+            Study::Rehearse(*ValleyWorld,TreeCover,Clear,Probe,Fresh);
+        UE_LOG(LogTemp,Display,TEXT("RIDGE_MEASURE ok=%d stock=%016llx original=%u total=%u physical=%u slopes=%u display=%016llx canopy=%016llx"),
+            int(Ok),uint64(Parents->Snapshot()),Probe.Original,Probe.Total,Probe.Physical,Probe.Slopes,
+            uint64(Probe.Display),uint64(Probe.Canopy));
+        if (Ok)
+        {
+            auto Compare=[](const TCHAR* Name,const Study::Band& A,const Study::Band& B)
+            {
+                UE_LOG(LogTemp,Display,TEXT("RIDGE_COVER band=%s sites=%u/%u bare=%u/%u sheltered=%u/%u mean=%.6f/%.6f"),
+                    Name,A.Sites,B.Sites,A.Bare,B.Bare,A.Sheltered,B.Sheltered,A.Mean(),B.Mean());
+            };
+            Compare(TEXT("approach"),Stock.Approach,Fresh.Approach);
+            Compare(TEXT("shoulders"),Stock.Shoulders,Fresh.Shoulders);
+            Compare(TEXT("steep"),Stock.Steep,Fresh.Steep);
+        }
+    }
+#endif
     const double Placed=FPlatformTime::Seconds();
     if (Physical.IsEmpty() || Physical.Num()>32768) return false;
     // The shared trunk mesh carries queries only. Its transform is taken

@@ -87,7 +87,41 @@ def check_domain(old,staged):
           sorted(limits)[len(limits)//2],"within .25/.50/1.00",3,25,103)
 
 
-def report(control,new=None):
+def match_native(control,log):
+    """Compare the isolated verification pass with the native, unmodified Ridge."""
+    import re
+    simulator=(control/"Ridge.txt").read_text(encoding="utf-8-sig")
+    live=log.read_text(errors="replace")
+    def one(pattern,text):
+        hits=re.findall(pattern,text)
+        if len(hits)!=1:
+            raise ValueError(f"Expected one record for {pattern}, got {len(hits)}")
+        return hits[0]
+    packet=r"original=(\d+) total=(\d+) physical=(\d+) slopes=(\d+) display=([0-9a-f]{16}) canopy=([0-9a-f]{16})"
+    trial=one("fresh=1 "+packet,simulator)
+    stock=re.findall("fresh=0 "+packet,simulator)
+    if len(stock)!=3 or stock[0]!=stock[1] or stock[0][-1]!="e9206c1404374d35" or stock[2][-1]!="7a44f0a524e30890":
+        raise ValueError("Missing restored Ridge or Wildwood reference")
+    if one("RIDGE_MEASURE ok=1 stock="+stock[0][-1]+" "+packet,live)!=trial:
+        raise ValueError("Native terrain and clearance masks disagree with the independent replay")
+    for band in ("approach","shoulders","steep"):
+        def sample(file):
+            return one(file+r"\.csv "+band+r" sites=(\d+) bare=(\d+) sheltered=(\d+) mean=(\d+\.\d+)",simulator)
+        a,b=sample("RidgeMixed"),sample("RidgeLineage")
+        if a[0]!=b[0] or int(a[0])<=0:
+            raise ValueError(f"Mismatched {band} sites")
+        values=" ".join(f"{k}={x}/{y}" for k,x,y in zip(("sites","bare","sheltered","mean"),a,b))
+        if live.count(f"RIDGE_COVER band={band} {values}")!=1:
+            raise ValueError(f"Native {band} measurements differ")
+        print(band,values)
+    if "LogExit: Exiting" not in live or re.search("Fatal error|Ensure condition failed|: Error:",live):
+        raise ValueError("Unclean engine session")
+    print("PASS independent Ridge assembly and ecological shade only. No placement or visual claim.")
+
+
+def report(control,new=None,log=None):
+    if log:
+        match_native(control,log)
     check_domain(control/"WildwoodMixed.csv",new)
     tests={"island":lambda x,y:True,"walk":lambda x,y:0.<=x<144. and abs(y)<48.,
            "tread":lambda x,y:0.<=x<68. and abs(y)<12.,

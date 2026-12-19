@@ -150,7 +150,13 @@ struct PassageStand:PrecisionStand
 
     // Bind the five original methods to the carved Ground above. Run
     // every cell so earlier scarps consume the same global 1200 slots.
+// The historical methods contain UE-only counters and logging. Keep
+    // the editor terrain types for the host while excluding those counters.
+#pragma push_macro("WITH_EDITOR")
+#undef WITH_EDITOR
+#define WITH_EDITOR 0
 #include "LivingReplay.inl"
+#pragma pop_macro("WITH_EDITOR")
 
     using EarlyRows=std::array<List<PoseSample>,31>;
     void Floor(EarlyRows* early)
