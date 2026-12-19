@@ -178,6 +178,11 @@ class SWorkshop final : public SLeafWidget
         if (!Current() || !Ready || HeldKey.IsValid() || Pointer!=LastPointer ||
             !Fresh(Painted,Host->Read().Seen) || !Jig::InView(*Owner.Get())) return;
         const Target Hit=Resolve(Key);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")))
+            UE_LOG(LogTemp,Display,TEXT("BENCH_PRESS action=%d target=%llu handle=%llu hover=%d"),
+                int(Hit.Op),uint64(Hit.Item),uint64(DriveHandle(Host->Read())),int(Hit==Hover));
+#endif
         if (Hit.Op==Action::None || ((Key==EKeys::LeftMouseButton || Key==EKeys::Gamepad_FaceButton_Bottom)
             && Hit!=Hover)) return;
         HeldKey=Key;
@@ -362,7 +367,11 @@ public:
         {
             const auto& Part=Set.Parts[I];
             if (Command==TEXT("BenchHandle") && Part.Type==Kind::Crank)
-                return Aim(FVector(Part.Pos.X,Part.Pos.Y,Part.Pos.Z));
+            {
+                // The centre overlaps the shaft. Aim at the exposed rotating grip.
+                const auto Grip=Part.Pos+(Part.Side()*std::cos(Part.Spin)+Part.Up()*std::sin(Part.Spin))*(Part.Radius-2.3);
+                return Aim(FVector(Grip.X,Grip.Y,Grip.Z));
+            }
             const bool Toggle=Command==TEXT("BenchToggle") && Part.Type==Kind::Switch;
             if (!Toggle && !(Part.Type==Kind::Generator && Command.StartsWith(TEXT("BenchG"))) &&
                 !(Part.Type==Kind::Switch && Command.StartsWith(TEXT("BenchS"))) &&
