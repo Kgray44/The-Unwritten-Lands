@@ -90,6 +90,50 @@ inline FTransform Pose(const Plant& p)
     return FTransform(rotation,FVector(100.*p.X,100.*p.Y,100.*p.Z),FVector(p.Scale,p.Scale,p.Height));
 }
 
+// Shared validation for disposable and ordinary batches. Dynamic water
+// is a final safety check only, never a random input or placement key.
+template<class Stand>
+std::optional<Outcome> CheckStockPlant(const Stand& scene,int floorIndex,const Request& r,
+                                       const FRegion& region,const Plant& p,Observation& result)
+{
+    const auto* island=scene.Owner.Get();
+    if (!island) return Outcome::Inputs;
+    const auto site=Sample(*island,FVector2D(p.X,p.Y));
+    if (!site.IsSet() || site->Water.Body!=Confluence::EBody::Dry || site->Water.DepthM!=0. ||
+        site->Water.DischargeM3s.IsSet() || !FMath::IsFinite(site->Water.BedM) ||
+        FMath::Abs(site->LocalM.Z-scene.Ground(p.X,p.Y))>.002 ||
+        !(site->Water.Wetness>=0. && site->Water.Wetness<=1. &&
+          site->Water.Rain>=0. && site->Water.Rain<=1.)) return Outcome::Contact;
+    result.MaxRain=FMath::Max(result.MaxRain,site->Water.Rain);
+    result.MaxWetness=FMath::Max(result.MaxWetness,site->Water.Wetness);
+    const int kind=int(p.Kind);
+    auto* mesh=scene.ArtFor(floorIndex+kind);
+    const FString species(ANSI_TO_TCHAR(Library[kind].Name));
+    const FString path=FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),*species,*species);
+    if (!mesh || mesh->IsCompiling() || mesh->GetPathName()!=path) return Outcome::Library;
+    FAsset asset;
+    asset.Species=FName(*species);
+    asset.Variant=mesh->GetFName();
+    asset.LicenseRecord=FName(TEXT("Tools/Landscape/Flora.py"));
+    asset.Mesh=asset.Fallback=FSoftObjectPath(mesh);
+    asset.Revision=r.Library;
+    asset.BoundsCm=mesh->GetBoundingBox();
+    FCandidate c;
+    c.RegionKey=region;
+    c.Cell=FIntPoint(int((p.Id>>8)&65535)-32768,int((p.Id>>24)&65535)-32768);
+    c.Stage=uint32(p.Id>>40);
+    c.Ordinal=uint32(p.Id&255);
+    c.RuleRevision=r.Profile;
+    c.AssetRevision=r.Library;
+    c.Species=asset.Species;
+    c.Variant=asset.Variant;
+    c.IslandCm=Pose(p);
+    c.RadiusM=p.Pad;
+    c.Suitability=p.Suitability;
+    if (!EligibleDecoration(c,*site,asset)) return Outcome::Contact;
+    return {};
+}
+
 // Call exactly once on an admitted stand at the end of StrandPass, before
 // DetailPass, with Living::Floor. Core first clears the tile + 10 m halo
 // (edits, structures, traversal, sensitive scenery, support and water).
@@ -125,39 +169,7 @@ Observation Preview(Stand& scene,int floorIndex,Window window,bool cleared)
     // only; the existing Landscape MIDs own the response.
     for (const Plant& p:tile.Plants())
     {
-        const auto site=Sample(*island,FVector2D(p.X,p.Y));
-        if (!site.IsSet() || site->Water.Body!=Confluence::EBody::Dry || site->Water.DepthM!=0. ||
-            site->Water.DischargeM3s.IsSet() || !FMath::IsFinite(site->Water.BedM) ||
-            FMath::Abs(site->LocalM.Z-scene.Ground(p.X,p.Y))>.002 ||
-            !(site->Water.Wetness>=0. && site->Water.Wetness<=1. &&
-              site->Water.Rain>=0. && site->Water.Rain<=1.)) return finish(Outcome::Contact);
-        result.MaxRain=FMath::Max(result.MaxRain,site->Water.Rain);
-        result.MaxWetness=FMath::Max(result.MaxWetness,site->Water.Wetness);
-        const int kind=int(p.Kind);
-        auto* mesh=scene.ArtFor(floorIndex+kind);
-        const FString species(ANSI_TO_TCHAR(Library[kind].Name));
-        const FString path=FString::Printf(TEXT("/Game/UnwrittenLands/Landscape/SM_%s.SM_%s"),*species,*species);
-        if (!mesh || mesh->IsCompiling() || mesh->GetPathName()!=path) return finish(Outcome::Library);
-        FAsset asset;
-        asset.Species=FName(*species);
-        asset.Variant=mesh->GetFName();
-        asset.LicenseRecord=FName(TEXT("Tools/Landscape/Flora.py"));
-        asset.Mesh=asset.Fallback=FSoftObjectPath(mesh);
-        asset.Revision=r.Library;
-        asset.BoundsCm=mesh->GetBoundingBox();
-        FCandidate c;
-        c.RegionKey=region;
-        c.Cell=FIntPoint(int((p.Id>>8)&65535)-32768,int((p.Id>>24)&65535)-32768);
-        c.Stage=uint32(p.Id>>40);
-        c.Ordinal=uint32(p.Id&255);
-        c.RuleRevision=r.Profile;
-        c.AssetRevision=r.Library;
-        c.Species=asset.Species;
-        c.Variant=asset.Variant;
-        c.IslandCm=Pose(p);
-        c.RadiusM=p.Pad;
-        c.Suitability=p.Suitability;
-        if (!EligibleDecoration(c,*site,asset)) return finish(Outcome::Contact);
+        if (const auto error=CheckStockPlant(scene,floorIndex,r,region,p,result)) return finish(*error);
     }
     if (!masks.Current() || Region(*island)!=region ||
         !Offer(tile,[&](Herb kind,int count){return scene.Plants[floorIndex+int(kind)].Num()+count<=8192;},
