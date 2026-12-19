@@ -67,7 +67,7 @@ std::optional<Woodland::Floor> Read(const Ticket& k,const SiteType& p,double x,d
            (1.-.62*wash)*(1.-.46*Ramp(.57,1.2,p.Grade));
     f.Lichen=ground*p.Bedrock*(1.-.71*f.Moss)*Unit(.3+.44*p.Exposure+.23*hollow-.24*wash);
     f.Regrowth=Unit(.33*juvenile+2.75*light*f.Shade+.38*f.Breakage)*ground*
-               p.Soil*(1.-.78*wash);
+               Unit(p.Soil)*(1.-.78*wash);
     return f;
 }
 }

@@ -8,6 +8,13 @@ namespace ForestSurvey
 {
 namespace U=T::Thickets;
 namespace R=T::Registered;
+}
+#ifdef V3_COLONIES
+#include "LowerSurvey.h"
+#endif
+
+namespace ForestSurvey
+{
 
 template<class Source>
 void Pose(const T::Ticket& k,const Source& src,const T::Row& r)
@@ -73,8 +80,13 @@ void Lower(const T::Ticket& k,const Source& src,const Atlas& atlas)
 {
     // Select an entire neighbourhood by the shared Young district, never a camera.
     const auto anchor=src.Chart.Districts[unsigned(Verdant::Ecoregions::Family::Young)].Centre;
-    const int x0=std::clamp(int(std::floor(anchor.X/T::TileM)),-14,14);
-    const int y0=std::clamp(int(std::floor(anchor.Y/T::TileM)),-14,14);
+#ifdef V3_COLONIES
+    constexpr int pad=3;
+#else
+    constexpr int pad=2;
+#endif
+    const int x0=std::clamp(int(std::floor(anchor.X/T::TileM)),pad-T::Extent,T::Extent-pad);
+    const int y0=std::clamp(int(std::floor(anchor.Y/T::TileM)),pad-T::Extent,T::Extent-pad);
     for (unsigned mode:{0u,1u,2u})
     {
         const bool vertical=mode==1;
@@ -82,20 +94,21 @@ void Lower(const T::Ticket& k,const Source& src,const Atlas& atlas)
         const LowerPotential<Source> rights{src,key,vertical};
         std::map<std::uint64_t,std::vector<U::Shoot>> groups;
         std::vector<U::Shoot> all;
-        std::array<std::vector<U::Shoot>,16> blocks;
+        std::array<std::vector<U::Shoot>,4*pad*pad> blocks;
         const auto ready=[&](const U::Key& token,int x,int y)->std::optional<std::span<const U::Shoot>>
         {
-            const int u=x-x0+2,v=y-y0+2;
-            if (token!=key || u<0 || u>=4 || v<0 || v>=4) return {};
-            return std::span<const U::Shoot>(blocks[4*v+u]);
+            const int u=x-x0+pad,v=y-y0+pad;
+            if (token!=key || u<0 || u>=2*pad || v<0 || v>=2*pad) return {};
+            return std::span<const U::Shoot>(blocks[2*pad*v+u]);
         };
         unsigned verified=0,stools=0;
-        for (int v=-2;v<2;++v)
-        for (int u=-2;u<2;++u)
+        for (int v=-pad;v<pad;++v)
+        for (int u=-pad;u<pad;++u)
         {
             const int x=x0+u,y=y0+v;
             const auto shoots=Bundle(key,src,atlas,rights,x,y,17);
-            blocks[(v+2)*4+u+2]=shoots;
+            blocks[(v+pad)*2*pad+u+pad]=shoots;
+            if (u< -2 || v< -2 || u>=2 || v>=2) continue;
             if (!u && !v)
             {
                 const auto slow=Bundle(key,src,atlas,rights,x,y,1);
@@ -144,7 +157,10 @@ void Lower(const T::Ticket& k,const Source& src,const Atlas& atlas)
                 assert(!U::Validate(key,src,atlas,rights,a,actual));
             }
         }
-        assert(!U::Occupied(key,(x0+2)*64.,y0*64.,.1,ready));
+        assert(!U::Occupied(key,(x0+pad)*64.,y0*64.,.1,ready));
+#ifdef V3_COLONIES
+        Herbs(key,src,atlas,ready,rights,x0,y0);
+#endif
         for (const auto& item:groups)
         {
             const auto& q=item.second.front();
