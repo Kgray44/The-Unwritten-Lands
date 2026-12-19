@@ -1,14 +1,20 @@
 # Genesis delivery log
 
-## Windward 108 · Windows candidate · 18 December 2026
+## Windward 108 · Windows PASS · 18 December 2026
 
-3574e49d enables the corrected spruce and 296 decorative plants on the original standalone Windward. Check the published receipt for Windows availability. Unreal Editor standalone PASS on a fresh profile with W and V, 31.055 m and 204 captures. All 46 spruce were ready before the walk. The 7,666 physical tree transforms and v7 terrain digest 84a44bd3 remain unchanged. No new multiplayer or old save qualification.
+3574e49d enables the corrected spruce and 296 decorative plants on the original standalone Windward. Windows Development published and verified on 3574e49d. Unreal Editor standalone PASS on a fresh profile with W and V, 31.055 m and 204 captures. All 46 spruce were ready before the walk. The 7,666 physical tree transforms and v7 terrain digest 84a44bd3 remain unchanged. No new multiplayer or old save qualification.
 
 From the initial path, look at the exposed roots and broken lower branches. The three new spruce forms have 15,812 to 21,545 triangles at their closest level and four authored levels apiece. The 72 m trail has 216 additional plants, with 21 more around the ford and 59 in the meadow. The remaining 7,620 firs retain the original mesh.
 
 At 7396c862, 108-ValleyBaseA and TrailA matched all 130 reference views, weather, ford samples, channel count and tree transforms. This comparison starts from the 107 editor baseline. At 1280 × 720, 400 pre-capture stationary samples per arm gave frame p95 15.162 to 16.231 ms and GPU p95 14.425 to 15.031 ms. Ford GPU p95 increased from 15.693 to 17.108 ms. One matched run, no sustained frame rate claim. Some angular roots and detached shoots remain.
 
 Separate BaseA and RockA views matched. The new bedrock and both outcrops remain disabled because of distant tiling and uneven frame times. LiveA alone had 150 channel contacts at landscape completion versus 149 in the other runs and failed strict comparison. Its three fixed-time ford sections matched. Do not use it for performance qualification.
+
+### WHAT YOU WILL NOTICE IN THE GAME
+
+From Windward's opening view hold W and press V about three seconds in. Check the roots and low branch stubs beside the path. Keep going for 44 to 72 metres to see the meadow clusters. From the start, hold S and A together for two seconds, then A toward the ford to see the planted banks.
+
+Windows 106 (1e49d944) and 108 (3574e49d) matched 487 floor samples, 204 shots and input timing over 31.055 m in 106-Meadow106 and 108-Meadow108. Compare the paired recordings in Local/Windward108.html on the capture machine. At 1280 x 720, 56 pre-capture frames had median GPU time 10.810 to 11.443 ms, GPU p95 11.865 to 13.478 ms and median draw calls 320 to 339. The short stationary sample includes startup work. Neither it nor the 24 Hz footage establishes sustained performance.
 
 ## Windward 107 · Windows smoke FAIL · 18 December 2026
 
