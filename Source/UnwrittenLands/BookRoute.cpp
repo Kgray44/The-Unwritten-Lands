@@ -92,6 +92,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             PC.PlayerCameraManager ? double(PC.PlayerCameraManager->GetFOVAngle()) : 0.);
         return true;
     }
+    if (Command==TEXT("Zenith") && Camera && Island.IsWildwood() &&
+        Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")))
+    {
+        Camera->SetActorRotation(FRotator(90.,0.,0.));
+        return true;
+    }
     if (Command==TEXT("Overhead") && Camera && Island.IsWildwood() &&
         FParse::Param(FCommandLine::Get(),TEXT("WoodlandSample")))
     {
@@ -473,9 +479,13 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const bool Deposits=Needles || Leaves;
         if (Deposits && (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodFloorSurvey"))))
             return false;
+        // Blind stratified floor survey. Select by accepted neighbours only,
+        // without filtering for shade, litter, richness or the displayed mesh.
+        const bool Square=SampleSites && Command.Len()==7 && Command.StartsWith(TEXT("Square")) &&
+            Command[6]>='0' && Command[6]<='3';
         const bool Community=SampleSites && Command==TEXT("Stand");
         const bool Hillside=SampleSites && Command==TEXT("Slope");
-        const bool Forest=Command==TEXT("Grove") || Deposits || Community, Rock=Command==TEXT("Crag");
+        const bool Forest=Command==TEXT("Grove") || Deposits || Community || Square, Rock=Command==TEXT("Crag");
         const bool High=Command==TEXT("Summit"), Beach=Command==TEXT("Shore");
         const bool Meadow=Command==TEXT("Margin");
         if (!(Forest || Rock || High || Beach || Meadow || Hillside)) return false;
@@ -499,9 +509,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         for (uint32 I=0;I<65536;++I)
         {
             const uint32 Salt=SampleSites ? (Community ? 0x1e47u : 0xc381u) : Needles ? 0xb721u : Leaves ? 0x387du : 0u;
-            const uint32 Key=(I*27581u+Island.Digest+Salt)&65535u;
+            const uint32 Key=Square ? (I*27581u+Coast::Scramble(Island.Digest^0x8835d10bu))&65535u :
+                (I*27581u+Island.Digest+Salt)&65535u;
             const double X=4.*(int(Key%256)-128),Y=4.*(int(Key/256)-128);
             if (FMath::Abs(X)>438. || FMath::Abs(Y)>438. || X*X+Y*Y<140.*140.) continue;
+            if (Square && int(X>=0.)+2*int(Y>=0.)!=Command[6]-'0') continue;
             const auto S=Grid->At(X,Y);
             if (!S || S->ElevationM<1.4 || S->ChannelM<16.) continue;
             const double Grade=std::tan(S->SlopeRad);
@@ -527,14 +539,23 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 if (!Edge) continue;
             }
             if (!(Hillside && Grade>.38 && Grade<.74 && S->ElevationM>12.) &&
-                !(Forest && (Deposits || (H.Woods>.84 && Grade<.28))) &&
+                !(Forest && (Deposits || Square || (H.Woods>.84 && Grade<.28))) &&
                 !(Meadow && H.Meadow>.58 && Grade<.22 && S->CoastM>30.) &&
                 !(Rock && S->Bedrock>.8 && Grade>.8) &&
                 !(High && S->ElevationM>67. && Grade<.51) &&
                 !(Beach && S->ElevationM<3. && S->CoastM<14. && Grade<.32)) continue;
             Target=FVector(X*100., Y*100., S->ElevationM*100.);
             const auto Down=FVector(S->NormalX,S->NormalY,0.).GetSafeNormal();
-            if (Beach || High)
+            if (Square)
+            {
+                double LocalFloor;
+                if (!Parents || !Island.FloorAt(Origin.TransformPosition(Target),LocalFloor)) continue;
+                Target.Z=LocalFloor;
+                P=Target+FVector(0.,0.,160.);
+                if (PC.GetWorld()->OverlapBlockingTestByChannel(Origin.TransformPosition(P),
+                    FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(12.f))) continue;
+            }
+            else if (Beach || High)
             {
                 P=Target+FVector(0.,0.,180.);
                 Target+=Down*2000.-FVector(0.,0.,High ? 600. : 230.);
