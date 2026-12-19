@@ -2,6 +2,10 @@
 
 **Owner-directed · 18 December 2026 · immediate high-priority redesign.** This is the governing design and delivery contract for Wayfinder II, the replacement player-facing interface of The Unwritten Lands. It supersedes conflicting presentation and interaction directions in [21](21-WAYFINDER.md), not the proven gameplay, privacy, persistence, accessibility or authority contracts. Verdant and other independently useful development continue in parallel. This design is not evidence that the replacement has been implemented or shipped.
 
+## Radiance display and camera controls
+
+Wayfinder retains UI, input, preview and persistence ownership. Coordinate [ordinary blur defaults and camera handoffs](70-RADIANCE-CLARITY.md) and [native HDR calibration](72-RADIANCE-SPECTRUM.md) with Core and the camera owners. Preserve explicit preferences, accessible controls and photographic intent. Test rollback, display changes, separate UI luminance, readable SDR fallback and restart using [RQ02 and RQ10](74-RADIANCE-QUALIFICATION.md).
+
 ## 1. Owner decision and starting point
 
 The existing interface does not feel like a game. The owner rejects its visual and interaction direction, specifically Field Actions/emotes, Homestead, character creation and wardrobe, and requests a fresh, substantially better overhaul across the player experience. Do not treat the existing visual design as approved, nor simply repaint the existing menu.

@@ -4,6 +4,10 @@
 
 **First test of beauty:** would someone stop halfway down the path to look at the water? Then keep walking. The view must hold together from the ground, around a turn, through a camera switch and in motion.
 
+## Radiance review in motion
+
+Review [RQ01–RQ10](74-RADIANCE-QUALIFICATION.md) on the ordinary camera as relevant to the change. Compare a tracked hem and lead through acceleration, reversal and rest. For lighting, follow the same cloud opening from sky to ground and cross a forest shaft into shade. Review motion at normal speed before crops. Judge highlight texture, shadow separation, skin, UI and airborne density against matched controls. Separate SDR, physical HDR and owner judgments. See [Radiance](69-RADIANCE.md).
+
 ## Environmental fidelity initiative
 
 The target is grounded cinematic natural realism in normal play. Look for the largest visible break in that illusion on each delivery. Give Fidelity room to propose and test one independent improvement while Core builds the next feature. Keep a working comparison material or actor, protect saved geography and author edits, and let Optimization measure the same camera path. Keep the evidence and any rejected approach in the [project record](STATUS.md). Carry the unresolved issue to the next assignment.
