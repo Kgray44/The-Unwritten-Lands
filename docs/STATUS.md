@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Woodland and stream studies · 19 December 2026
+
+**Editor only** at `0080b3d3`. Windows 126 remains the ordinary game.
+
+- SurveyA passed all ten detached camera sites in each of Wildwood, High Corrie and Wildwood Ridge, then returned to the walking view. The two holds at each station test motion. Walking to all thirty points remains untested. Wildwood has a particularly bare patch below a dense stand. The four Corrie ShootsA views also show pale regular needles on the shade fir and grass across the layer hemlock.
+- RockB and CuestaA passed the fresh terrain and river checks. Tilted strata make a distinct upper ledge. The lower face presents a conspicuously straight yellow lip. This changes the forest as well as the mountain. Keep the established Ridge recipe and save identity.
+- PoolC and RiverBrookA passed the physical checks on 65,425 and 61,809 fitted vertices. **Visual FAIL** against PoolB and RiverShoalA. The bright fraction of the Corrie riffle centre fell from 9.12% to 4.36% but the Wildwood pool rose from 7.99% to 19.95%. Keep Brook out of ordinary play.
+
 ## Young conifers · 19 December 2026
 
 **Windows 126 PASS** on `d20bbdba9a28f904a3b279afddb937a95df9e2eb` for all nine solo destinations. The three forest receipts verified 543 young conifers in all. Windows 125 and 126 matched all 278 moving positions on each approach. Visibility varies by distance. These are small additions beneath the established crowns.
