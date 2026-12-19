@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Young woodland · 19 December 2026
+
+**Editor comparison PASS.** These are isolated trials. Windows 131 remains the verified player build. Start with a new solo visit via F10. The ordinary opening walk still has long sightlines. Three additional species alone make little difference there.
+
+Young133B at f4bbdb7f and Layer133A at ff606445 started from the same mixed stands. Both used the menu, the on-foot approach and a saved return. All six visits per version retained the earlier tree, shrub, juvenile and fern receipts. Midstory.py matches the following groups, the displayed model names, position rankings and nine 83° camera views at a horizontal distance of 4.55 m. The second run moved the save after the photographs to leave the bases visible.
+
+| Destination | Balsam fir | Hemlock | Yellow birch | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Wildwood | 182 | 36 | 44 | 262 |
+| High Corrie | 145 | 36 | 40 | 221 |
+| Wildwood Ridge | 208 | 39 | 29 | 276 |
+
+The second hemlock and fir have more foliage below eye level. The fir still has regularly spaced shelves. A mature trunk overlaps the young birch in the Wildwood view. These trees add no collision or new seed sources. Their joints use the shared canopy wind. The optional work now uses the remaining time after the ordinary floor step. In Wildwood the floor finished at frame 741 versus 842 in the first trial. Trees became visible at 748. The trial retains its own inputs and retires all three groups together on failure.
+
+Time133A and Time133B on ff606445 used the Wildwood menu route without shots, 1280 × 720, fixed simulation at 24 Hz. For CSV rows 886–1097 p95 frame/GPU went from 13.69/13.11 to 14.58/13.30 ms. Return rows 2070–2196 were 13.11/12.25 and 13.91/13.40 ms. The earlier photographed return peak of 37.55 ms did not recur. The second run spent 165.81 ms cumulative on saplings at first arrival, 2.42 ms peak on return. A single pair cannot establish steady cost. No cooked, multiplayer or human acceptance claim.
+
+**Woodland history remains a preview.** Survey133B at 440bc3b2 captured 49,053 initial footprints and 53 rabbit offers twice with exact returns. A 5.28 cm difference in one rock radius matters to acceptance. Use the live order and full precision. First133A at 7fb7f393 inspected the same prior before regeneration. Wildwood matched six log and three entrance candidates, High Corrie four logs. Ridge rejected its group on both visits. No physical logs, shelters, edits or changed animal behavior were granted.
+
 ## Underfoot · 19 December 2026
 
 **Editor PASS. Windows 132 queued at d167212a.** The initial worker stopped before rotation when it detected player data inside the oldest slot. The previous four builds remained intact. Use Play.cmd to keep player data separate. Windows 131 was the latest verified build at dispatch.

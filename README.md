@@ -8,6 +8,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
+**Young woodland · editor trial** · Three species of young trees fill some gaps beneath mature crowns. The [matched views and timing results](docs/STATUS.md) cover all three forests. The trial leaves existing saves unchanged.
+
 **Underfoot · editor tested** · On Wildwood Ridge a blueberry bush now bends as a boot passes its outer branches. Walk over dry leaf litter and spruce needles to hear the additional sounds. See [contact tests and Windows delivery](docs/STATUS.md).
 
 **Windows 131 verified** · Save on dry ground with **K**. In solo play select a new **Wildwood**, **High Corrie** or **Wildwood Ridge** visit from **F10 → Explore Verdant Valleys**. Hold **W**, toggle the view with **V** and look up beneath the spruce. Broader boughs fill more of the sky. Pause to look for drifting leaves and seeds. Try **Y** for wind and **R** for rain. [Matched comparisons and limits](docs/STATUS.md) include a separate Wildwood squirrel approach and tests after a shower. Older saves retain their earlier forest.
