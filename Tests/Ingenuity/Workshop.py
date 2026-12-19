@@ -30,7 +30,9 @@ def route(handle=False):
     key(852, "BenchFrame")
     if handle:
         key(854, "BenchMeter")
-        key(862, "BenchCrank")
+        key(856, "BenchGrip")
+        key(862, "BenchPress")
+        key(865, "BenchRelease")
         key(893, "BenchMeter")
         key(897, "BenchFrame")
         key(906, "BenchCrank")

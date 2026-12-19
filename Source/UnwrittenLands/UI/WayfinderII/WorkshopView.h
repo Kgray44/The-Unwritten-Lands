@@ -140,7 +140,8 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
     Label.Font=GEngine->GetMediumFont();
     Label.bCentreX=Label.bCentreY=true;
     Canvas.DrawItem(Label);
-    return Editable ? Bar : TrayLayout{};
+    // A visible tray still occludes the workbench while editing is locked.
+    return Bar;
 }
 
 // Retreat the tray during placement. The carrier returns a key only for

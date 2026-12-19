@@ -35,6 +35,10 @@ class SWorkshop final : public SLeafWidget
     TWeakObjectPtr<APawn> Walker;
     Bench::Serial Binding=0;
     Bench::Stamp Painted{},Pressed{};
+    FVector2D PressPoint=FVector2D::ZeroVector;
+#if WITH_EDITOR
+    bool FollowGrip=false;
+#endif
     Jig::PartsTray Tray;
     Jig::CarriedPart Hand;
     Jig::RimRoute Rims;
@@ -103,14 +107,20 @@ class SWorkshop final : public SLeafWidget
         {
             const int Button=FMath::FloorToInt((Pointer.X-Extent.X*.5)/(119*Unit)+Buttons*.5);
             if (Button>=0 && Button<Buttons)
-                return {Action(int(Action::Starter)+Button),0,-1,Button==6 ? Shown : Bench::Token{}};
+            {
+                const auto Choice=Action(int(Action::Starter)+Button);
+                // A brake press must not become a restart if the flywheel
+                // stops between press and release.
+                if (Choice==Action::Crank) return {Choice,0,int(Host->Read().Turning)};
+                return {Choice,0,-1,Button==6 ? Shown : Bench::Token{}};
+            }
             return {};
         }
         if (Pointer.Y<80*Unit) return {};
         if (Mode==Tool::Inspect)
         {
             const int Index=Bar.Hit(Pointer.X,Pointer.Y);
-            if (Index>=0) return {Action::Lift,0,Index};
+            if (Index>=0 && Jig::PartsTray::Available(Host->Read())) return {Action::Lift,0,Index};
             if (Bar.Cell && Pointer.Y>=Bar.Top) return {};
         }
         else if (Pointer.Y>Extent.Y-98*Unit) return {};
@@ -139,7 +149,7 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::W) return {Action::Lead};
         if (Key==EKeys::R) return {Action::Rim};
         if (Key==EKeys::U) return {Action::Undo};
-        if (Key==EKeys::C) return {Action::Crank};
+        if (Key==EKeys::C) return {Action::Crank,0,int(Host->Read().Turning)};
         if (Key==EKeys::Delete) return {Action::Remove};
         if (Key==EKeys::Tab || Key==EKeys::Gamepad_FaceButton_Top) return {Action::Adjust};
         if (Key==EKeys::Gamepad_LeftShoulder || Key==EKeys::Q)
@@ -172,12 +182,23 @@ class SWorkshop final : public SLeafWidget
             && Hit!=Hover)) return;
         HeldKey=Key;
         Pressed=Painted;
+        PressPoint=Pointer;
         Down=Hit;
         if (Hit.Op==Action::Lift)
         {
             Tray.Select(Hit.Index);
             Tray.Press(Host->Read());
         }
+    }
+    bool SameTarget(FKey Key) const
+    {
+        // A rotating handle moves out from under the pointer during a
+        // normal click. Keep the original brake target only while the
+        // same visible drive is still turning under an unmoved pointer.
+        if (Down.Op==Action::Crank && Down.Item && Down.Index==1)
+            return Pointer==PressPoint && Mode==Tool::Inspect && Host->Read().Turning &&
+                DriveHandle(Host->Read())==Down.Item && Host->Visible(Down.Item);
+        return Resolve(Key)==Down;
     }
     void Release(FKey Key)
     {
@@ -186,7 +207,7 @@ class SWorkshop final : public SLeafWidget
         if (Down.Op==Action::Leave) { Lost=true; return; }
         if (Down.Op==Action::Cancel) return;
         if (!Current() || !Ready || !Jig::InView(*Owner.Get()) || !Fresh(Pressed,Host->Read().Seen) ||
-            Pointer!=LastPointer || Resolve(Key)!=Down)
+            Pointer!=LastPointer || !SameTarget(Key))
         { Tray.Cancel(); Say(TEXT("Selection changed. Try again.")); return; }
         const auto Choice=Down;
         Down={};
@@ -300,6 +321,11 @@ public:
     {
         using Ingenuity::Forge::Kind;
         if (!Current() || !HasKeyboardFocus() || !Ready) return false;
+        if (Command==TEXT("BenchGrip"))
+        {
+            FollowGrip=Host->Read().Turning && Mode==Tool::Inspect;
+            return FollowGrip;
+        }
         if (Command==TEXT("BenchMeter"))
         {
             const auto& View=Host->Read();
@@ -389,7 +415,13 @@ public:
         const int DY=(Key==EKeys::Down || Key==EKeys::Gamepad_DPad_Down)-
             (Key==EKeys::Up || Key==EKeys::Gamepad_DPad_Up);
         if (DX || DY) Pointer+=FVector2D(DX,DY)*(Event.IsShiftDown() ? 1. : 6.*Unit);
-        else if (!Event.IsRepeat()) Press(Key);
+        else if (!Event.IsRepeat())
+        {
+#if WITH_EDITOR
+            FollowGrip=false;
+#endif
+            Press(Key);
+        }
         return FReply::Handled();
     }
     FReply OnKeyUp(const FGeometry&,const FKeyEvent& Event) override
@@ -460,6 +492,17 @@ public:
         if (Pad && Stick.SizeSquared()>.09)
             Pointer+=Stick*(Stick.Size()*Height*FMath::Clamp(Now-LastTime,0.,.045));
         LastTime=Now;
+#if WITH_EDITOR
+        if (FollowGrip)
+        {
+            const int I=S.Installed.Index(DriveHandle(S));
+            if (I<0 || !S.Turning) return false;
+            const auto& P=S.Installed.Parts[I];
+            const auto Grip=P.Pos+(P.Side()*std::cos(P.Spin)+P.Up()*std::sin(P.Spin))*(P.Radius-2.3);
+            if (!HUD.GetOwningPlayerController()->ProjectWorldLocationToScreen(
+                H.Frame().TransformPosition(FVector(Grip.X,Grip.Y,Grip.Z)),Pointer,true)) return false;
+        }
+#endif
         Pointer.X=FMath::Clamp(Pointer.X,0.,double(Width-1));
         Pointer.Y=FMath::Clamp(Pointer.Y,0.,double(Height-1));
         const bool PointerMoved=LastPointer!=Pointer;
@@ -602,8 +645,11 @@ public:
 
 
         if (Mode==Tool::Inspect && Hover.Op==Action::Crank)
-            Help=S.Turning ? TEXT("Brake the drive before fitting parts") :
-                (Pad ? TEXT("A   Start turning the crank") : TEXT("Click or tap C once to turn the crank"));
+        {
+            if (!DriveHandle(S)) Help=TEXT("Choose Starter on an empty bench or fit a crank to a shaft");
+            else if (S.Turning) Help=Pad ? TEXT("A   Brake the drive") : TEXT("Click or tap C to brake");
+            else Help=Pad ? TEXT("A   Start turning the crank") : TEXT("Click or tap C once to turn the crank");
+        }
         else if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect)
         {
             Help=Jig::Readings(S,Hover.Item);
@@ -677,6 +723,12 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
     if (Command==TEXT("BenchConfirm")) return Tap(EKeys::Enter);
     if (Command==TEXT("BenchCrank")) return Tap(EKeys::C);
+    if (Command==TEXT("BenchPress") || Command==TEXT("BenchRelease"))
+    {
+        auto& Slate=FSlateApplication::Get();
+        const FKeyEvent Event(EKeys::Gamepad_FaceButton_Bottom,FModifierKeysState(),0,false,0,0);
+        return Command==TEXT("BenchPress") ? Slate.ProcessKeyDownEvent(Event) : Slate.ProcessKeyUpEvent(Event);
+    }
     if (Command==TEXT("BenchExit")) return Tap(EKeys::F10);
     return Workshop->ReviewAim(Command);
 }
