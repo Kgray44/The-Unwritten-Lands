@@ -18,7 +18,7 @@ from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
-from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints
+from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -575,7 +575,8 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    fracture = kind in ("Fracture","Humus","Facies","Catchment")
+    habitat = kind in ("Catchment","Litter")
+    fracture = habitat or kind in ("Fracture","Humus","Facies")
     cliff = kind=="Escarpment" or fracture
     valley = kind=="Watershed" or cliff
     if valley:
@@ -588,8 +589,10 @@ def compile_body(dxc, kind, original, candidate, distance=False):
             code = Humus.derive(code)
         if kind=="Facies":
             code = Facies.derive(code)
-        if kind=="Catchment":
+        if habitat:
             code = Catchment.derive(code)
+        if kind=="Litter":
+            code = LitterLayer.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -619,13 +622,17 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Humus.PARAMS) + ";\n"
     if kind=="Facies":
         head += "float " + ",".join(Facies.PARAMS) + ";\n"
-    if kind=="Catchment":
+    if habitat:
         head += "float " + ",".join(Catchment.PARAMS) + ";\n"
+    if kind=="Litter":
+        head += "float4 VlOrigin; float " + ",".join(LitterLayer.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
     if fracture:
         head += "Texture2D VgField; SamplerState VgFieldSampler;\n"
+    if kind=="Litter":
+        head += "Texture2D " + ",".join(LitterLayer.MAPS) + ";\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
             head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
@@ -644,7 +651,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     if valley:
         head = head.replace("float3 RockNormal:TEXCOORD3,", "float3 RockNormal:TEXCOORD3, "
                             "float2 RockUV:TEXCOORD4, float2 SoilUV:TEXCOORD5,")
-    if kind=="Catchment":
+    if habitat:
         head = head.replace("float2 SoilUV:TEXCOORD5,", "float2 SoilUV:TEXCOORD5, float2 HabitatUV:TEXCOORD6,")
     if valley or kind in ("Bedrock","Outcrop"):
         head += """
@@ -668,12 +675,12 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         subprocess.run([dxc, "-T", "ps_6_0", "-O3", "-E", "main", str(src),
                         "-Fc", str(asm), "-Fo", str(src.with_suffix(".dxil"))], check=True)
         output = asm.read_text()
-        samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
+        samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad|Level)?\.", output))
         print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
-                 "Humus": 18, "Facies": 18, "Catchment": 18}
+                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -699,4 +706,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Humus", SOURCE["Duff"], True)
         compile_body(args.dxc, "Facies", SOURCE["Duff"], True)
         compile_body(args.dxc, "Catchment", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Litter", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

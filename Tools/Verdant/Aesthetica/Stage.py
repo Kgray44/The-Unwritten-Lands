@@ -14,9 +14,9 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False, fracture=False, humus=False, facies=False, catchment=False):
+          spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
-                "Humus", "Facies", "Catchment")
+                "Humus", "Facies", "Catchment", "Litter")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -30,9 +30,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment, litter)) > 1:
         raise ValueError("Use independent private projects")
-    derived = humus or facies or catchment
+    derived = humus or facies or catchment or litter
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
@@ -56,6 +56,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             if derived:
                 for item in ("M_Fracture", "MI_Fracture", "T_Fracture_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Fracture"/(item+".uasset"), "f84e6cd4")
+            if litter:
+                for item in ("M_Catchment","MI_Catchment"):
+                    asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Catchment"/(item+".uasset"), "c66c6421")
         if escarpment or fracture:
             name = "Fracture" if fracture else "Escarpment"
             data = json.loads(Path(__file__).with_name(name+".json").read_text())
@@ -68,6 +71,8 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
     editions = () if ridge or bedrock or valley or spall else (("F1", "F2") if bars else ("F1",))
+    if litter:
+        editions = ("Litter",)
     for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
@@ -109,5 +114,6 @@ if __name__ == "__main__":
     mode.add_argument("--humus", action="store_true")
     mode.add_argument("--facies", action="store_true")
     mode.add_argument("--catchment", action="store_true")
+    mode.add_argument("--litter", action="store_true")
     args = p.parse_args()
     stage(**vars(args))

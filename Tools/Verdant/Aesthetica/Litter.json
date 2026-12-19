@@ -1,0 +1,80 @@
+{
+  "origin": "The Unwritten Lands original V4 organics and soil, procedural from metric profiles",
+  "size_px": 2048,
+  "patch_px": 960,
+  "apron_px": 32,
+  "span_mm": 840.0,
+  "seed": 186033,
+  "numpy": "2.4.4",
+  "patches": {
+    "Hay": {
+      "x": 0,
+      "y": 0,
+      "profiles": {
+        "stone": 1323,
+        "root": 5,
+        "moss": 75,
+        "bark": 54,
+        "twig": 40,
+        "thatch": 1640
+      }
+    },
+    "Spruce": {
+      "x": 1024,
+      "y": 0,
+      "profiles": {
+        "stone": 1260,
+        "root": 11,
+        "moss": 251,
+        "bark": 167,
+        "twig": 69,
+        "thatch": 153,
+        "spruce": 17244,
+        "pine": 508,
+        "spray": 13
+      }
+    },
+    "Hardwood": {
+      "x": 0,
+      "y": 1024,
+      "profiles": {
+        "stone": 1398,
+        "root": 7,
+        "moss": 191,
+        "bark": 240,
+        "twig": 63,
+        "thatch": 193,
+        "old birch": 137,
+        "old maple": 68,
+        "young birch": 54,
+        "young maple": 27
+      }
+    },
+    "Humus": {
+      "x": 1024,
+      "y": 1024,
+      "profiles": {
+        "stone": 1306,
+        "root": 14,
+        "moss": 613,
+        "bark": 191,
+        "twig": 91,
+        "thatch": 105
+      }
+    }
+  },
+  "files": {
+    "T_Litter_Pigment.tga": {
+      "bytes": 16777234,
+      "sha256": "3c05bfdd11cd33fa21ae51977e5f3cdd7acc4d44bc0bc99e145c12665d5f64ac"
+    },
+    "T_Litter_Field.tga": {
+      "bytes": 16777234,
+      "sha256": "451b6e3d1fd5973ab1031868884a722e1d06911c15c93047aa6d9c480db60c75"
+    }
+  },
+  "sources": {
+    "Litter.py": "6434ba9a1e5352f60ff0b5d30af35880af7e8a792f7670c64e1045797725eb7b",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}

@@ -1,0 +1,94 @@
+// MSVC replay with the real accepted-tree fixture and final V3 channel packing.
+// The fixture supplies its own Drumlins and Crags checks before this consumer.
+#include "../../../Source/UnwrittenLands/Verdant/Aesthetica/LitterField.h"
+#include <WoodlandFixture.h>
+#include <fstream>
+#include <limits>
+
+using Grid=Verdant::Aesthetica::Litter::Grid;
+static_assert(W::TextureSide==Grid::Size);
+using Result=Grid::Result;
+struct Gap
+{
+    const W::Canopy& Trees;
+    auto Snapshot() const {return Trees.Snapshot();}
+    bool Current(const W::World& World) const {return Trees.Current(World);}
+    auto At(const W::World& World,double X,double Y) const
+    {
+        return X==100. ? std::optional<W::Floor>{} : Trees.At(World,X,Y);
+    }
+};
+
+static void Test(W::World world,const char* file)
+{
+    assert(world.Valid());
+    WoodlandFixture site(world);
+    if (world.Digest==0x845b1ddbu)
+        assert(site.Parents.size()==1608 && site.Identity==0x6911f098e9386a2bull);
+    W::Canopy trees;
+    for (const auto& p:site.Parents) assert(trees.Add(p));
+    assert(trees.Freeze(world));
+    const auto id=trees.Snapshot();
+    assert(id);
+    W::Canopy alternate;
+    assert(alternate.Freeze(world) && alternate.Snapshot()!=id);
+    Grid invalid,stale,gap,missing,other;
+    assert(invalid.Next(world,trees,0)==Result::Invalid);
+    assert(invalid.Next(world,trees,id)==Result::Invalid);
+    assert(stale.Next(world,trees,id)==Result::Partial);
+    assert(stale.Next(world,trees,id+1)==Result::Invalid);
+    assert(stale.Next(world,trees,id)==Result::Invalid);
+    assert(gap.Next(world,Gap{trees},id)==Result::Invalid);
+    assert(!gap.Rows() && gap.Pixels(world,trees,id).empty());
+    assert(missing.Next(world,W::Canopy{},id)==Result::Invalid);
+    assert(other.Next(world,trees,id)==Result::Partial);
+    ++world.Digest;
+    assert(other.Next(world,trees,id)==Result::Invalid);
+    --world.Digest;
+    Grid data;
+    std::array<double,Grid::Size> elapsed;
+    for (int j=0;j<Grid::Size;++j)
+    {
+        assert(data.Rows()==j && data.Pixels(world,trees,id).empty());
+        const auto start=Clock::now();
+        const auto advance=data.Next(world,trees,id);
+        elapsed[j]=Milliseconds(start);
+        assert(advance==(j+1==Grid::Size ? Result::Complete : Result::Partial));
+    }
+    auto raw=data.Pixels(world,trees,id);
+    assert(raw.size_bytes()==1052676 && data.CapacityBytes()==raw.size_bytes());
+    assert(data.Pixels(world,trees,id+1).empty());
+    assert(data.Pixels(world,alternate,id).empty());
+    assert(data.Pixels(world,alternate,alternate.Snapshot()).empty());
+    assert(data.Next(world,trees,id)==Result::Complete);
+    std::array<int,4> active{};
+    for (int y=0;y<Grid::Size;++y) for (int x=0;x<Grid::Size;++x)
+    {
+        const auto cell=raw[y*Grid::Size+x];
+        const auto point=trees.At(world,x*2.-512.,y*2.-512.);
+        assert(point && W::Channels(*point)==cell);
+        for (int c=0;c<4;++c) active[c]+=cell[c]>=26;
+    }
+    std::sort(elapsed.begin(),elapsed.end());
+    std::printf("%08x %zu parents %016llx. >=.10 %d %d %d %d. ms row p50/p95/max %.4f %.4f %.4f\n",
+        world.Digest,site.Parents.size(),id,active[0],active[1],active[2],active[3],
+        elapsed[256],elapsed[487],elapsed.back());
+    if (file)
+    {
+        assert(!std::ifstream(file).good());
+        std::ofstream out(file,std::ios::binary);
+        out.write(reinterpret_cast<const char*>(raw.data()),std::streamsize(raw.size_bytes()));
+        assert(out.good());
+    }
+    ++world.Producer;
+    assert(data.Pixels(world,trees,id).empty());
+    --world.Producer;
+    assert(data.Next(world,trees,id+1)==Result::Invalid && data.Pixels(world,trees,id).empty());
+}
+
+int main(int argc,char** argv)
+{
+    assert(argc==1 || argc==3);
+    Test(V::Drumlins::Generate({204,512.,84.}),argc==3 ? argv[1] : nullptr);
+    Test(V::Crags::Generate({204,512.,84.}),argc==3 ? argv[2] : nullptr);
+}

@@ -16,7 +16,7 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
-            scarp_faces_only=False, catchment_only=False):
+            scarp_faces_only=False, catchment_only=False, litter_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -32,10 +32,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[texture] = []
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
-                    spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only))
+                    spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
+                    litter_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
-    derived = humus_only or facies_only or catchment_only
+    derived = humus_only or facies_only or catchment_only or litter_only
     cliff = escarpment_only or fracture_only or derived
     if bedrock_only or distance_only or watershed_only or cliff:
         references = {k: v for k, v in references.items() if k.startswith("F1/") and
@@ -68,10 +69,17 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         shaders["Facies"] = Facies.derive(shaders["Fracture"])
         references["Facies/M_Facies"] = references["Fracture/M_Fracture"]
         references["Facies/MI_Facies"] = ["Facies/M_Facies"]
-    if catchment_only or (root / "Catchment").exists():
+    if catchment_only or litter_only or (root / "Catchment").exists():
         shaders["Catchment"] = Catchment.derive(shaders["Fracture"])
         references["Catchment/M_Catchment"] = references["Fracture/M_Fracture"]
         references["Catchment/MI_Catchment"] = ["Catchment/M_Catchment"]
+    if litter_only or (root / "Litter").exists():
+        from Tools.Verdant.Aesthetica import LitterLayer
+        shaders["Litter"] = LitterLayer.derive(shaders["Catchment"])
+        extra = ["Litter/T_Litter_Pigment","Litter/T_Litter_Field"]
+        references.update({p:[] for p in extra})
+        references["Litter/M_Litter"] = references["Catchment/M_Catchment"]+extra
+        references["Litter/MI_Litter"] = ["Litter/M_Litter"]
     if ridge_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if ridge_only or (root / "F3").exists():
@@ -114,8 +122,9 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         data = p.read_bytes()
         if ((isolated and key.startswith(("F1/", "F2/"))) or (cliff and key.startswith("Valley/"))
                 or ((fracture_only or derived) and key.startswith("Escarpment/"))
-                or (derived and key.startswith("Fracture/"))):
-            pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4"}
+                or (derived and key.startswith("Fracture/")) or (litter_only and key.startswith("Catchment/"))):
+            pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
+                    "Catchment":"c66c6421"}
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
@@ -158,7 +167,8 @@ if __name__ == "__main__":
     parser.add_argument("--humus", action="store_true", help="Check the isolated Cove soil pair")
     parser.add_argument("--facies", action="store_true", help="Check the isolated regional pair")
     parser.add_argument("--catchment", action="store_true", help="Check the isolated Wildwood pair")
+    parser.add_argument("--litter", action="store_true", help="Check the isolated litter project")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
-                             args.facies, args.scarp_faces, args.catchment), indent=2))
+                             args.facies, args.scarp_faces, args.catchment, args.litter), indent=2))
