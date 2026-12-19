@@ -62,7 +62,7 @@ def bilinear(grid,p):
     return ((1.-v)*((1.-u)*grid[j,i]+u*grid[j,a])+v*((1.-u)*grid[b,i]+u*grid[b,a]))/255.
 
 
-def replay(cover,pigment,field,p,habitat=None):
+def replay(cover,pigment,field,p,habitat=None,ecotone=None):
     x,y = p.T
     xy = np.stack((x-.577350269*y,1.154700538*y),axis=1)/.62
     ij = np.floor(xy)
@@ -111,6 +111,8 @@ def replay(cover,pigment,field,p,habitat=None):
         if habitat is not None:
             hay = page==0
             blend = understory[active]*hay
+            if ecotone is not None:
+                blend *= 1.-ecotone[active]*(drop<.31)
             base[:,:3] *= Bake.mix(1.,np.array([.43,.88,.68]),(hay*damp[active])[:,None])
             both = (blend>0.)&(blend<1.)
             reads[active] += 2*both

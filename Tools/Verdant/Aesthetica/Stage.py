@@ -16,10 +16,10 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
           sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None, headwall=None,
-          massif=False, colluvium=False, lamina=False):
+          massif=False, colluvium=False, lamina=False, ecotone=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
                 "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift",
-                "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation", "Massif", "Colluvium")
+                "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation", "Massif", "Colluvium", "Ecotone")
     if not job.isalnum() or job in editions+("Lamina",):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -35,13 +35,14 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
             litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None, headwall is not None,
-            massif, colluvium, lamina)) > 1:
+            massif, colluvium, lamina, ecotone)) > 1:
         raise ValueError("Use independent private projects")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
     stone = seat or headwall=="Foliation"
     extension = understory or berm
-    if massif or colluvium:
+    from_mulch = massif or colluvium or ecotone
+    if from_mulch:
         import Massif
         mulch = Massif.SWALE
     if mulch is not None and (len(mulch)!=40 or any(c not in "0123456789abcdef" for c in mulch)):
@@ -80,7 +81,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             if mulch is not None:
                 for item in ("M_Swale","MI_Swale","T_Swale_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Swale"/(item+".uasset"), mulch)
-            if massif or colluvium:
+            if from_mulch:
                 for item in ("M_Mulch","MI_Mulch"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Mulch"/(item+".uasset"), Massif.MULCH)
             if extension:
@@ -164,6 +165,7 @@ if __name__ == "__main__":
     mode.add_argument("--massif",action="store_true",help="Use verified Mulch and the folded cliff field")
     mode.add_argument("--lamina",action="store_true",help="One independent replacement section for the existing Massif slot")
     mode.add_argument("--colluvium",action="store_true",help="Use verified Mulch for the mixed sediment study")
+    mode.add_argument("--ecotone",action="store_true",help="Use verified Mulch for the forest and meadow study")
     mode.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = p.parse_args()
     stage(**vars(args))

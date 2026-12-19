@@ -18,7 +18,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
             understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None,
-            massif_only=False, colluvium_only=False, lamina_only=False):
+            massif_only=False, colluvium_only=False, lamina_only=False, ecotone_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -36,15 +36,16 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
                     litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only,
-                    mulch is not None, headwall is not None, massif_only, colluvium_only, lamina_only))
+                    mulch is not None, headwall is not None, massif_only, colluvium_only, lamina_only, ecotone_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
     extension = understory_only or berm_only
-    if massif_only or colluvium_only or (root / "Massif").exists():
+    from_mulch = massif_only or colluvium_only or ecotone_only
+    if from_mulch or (root / "Massif").exists():
         from Tools.Verdant.Aesthetica import Massif
-        if massif_only or colluvium_only:
+        if from_mulch:
             mulch = Massif.SWALE
     if mulch is not None and not re.fullmatch("[0-9a-f]{40}",mulch):
         raise ValueError("Supply the full approved Swale commit")
@@ -127,6 +128,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         shaders["Colluvium"] = Colluvium.derive(shaders["Mulch"])
         references["Colluvium/M_Colluvium"] = references["Mulch/M_Mulch"]
         references["Colluvium/MI_Colluvium"] = ["Colluvium/M_Colluvium"]
+    if ecotone_only or (root / "Ecotone").exists():
+        from Tools.Verdant.Aesthetica import Ecotone
+        shaders["Ecotone"] = Ecotone.derive(shaders["Mulch"])
+        references["Ecotone/M_Ecotone"] = references["Mulch/M_Mulch"]
+        references["Ecotone/MI_Ecotone"] = ["Ecotone/M_Ecotone"]
     if understory_only or (root / "Understory").exists():
         from Tools.Verdant.Aesthetica import Understory
         shaders["Understory"] = Understory.derive(shaders["Drift"])
@@ -205,10 +211,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
                 or ((sod_only or landscape) and key.startswith("Litter/"))
                 or (extension and key.startswith("Drift/")) or (mulch is not None and key.startswith("Swale/"))
-                or ((massif_only or colluvium_only) and key.startswith("Mulch/"))):
+                or (from_mulch and key.startswith("Mulch/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
                     "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c","Swale":mulch}
-            if massif_only or colluvium_only:
+            if from_mulch:
                 pins["Mulch"] = Massif.MULCH
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
@@ -267,10 +273,11 @@ if __name__ == "__main__":
     parser.add_argument("--massif", action="store_true", help="Verify the dry cliff study and its exact inputs")
     parser.add_argument("--lamina", action="store_true", help="Verify only the replacement section texture")
     parser.add_argument("--colluvium",action="store_true",help="Verify the isolated mixed sediment material")
+    parser.add_argument("--ecotone",action="store_true",help="Verify only the isolated forest and meadow trial")
     parser.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
                              args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch,
-                             args.headwall, args.massif, args.colluvium, args.lamina), indent=2))
+                             args.headwall, args.massif, args.colluvium, args.lamina, args.ecotone), indent=2))
