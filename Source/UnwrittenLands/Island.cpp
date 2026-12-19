@@ -813,6 +813,31 @@ void AIsland::Build()
                                     Detail->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/T_Litter_Field.T_Litter_Field"))
                                     Layer=Trial;
                                 else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_LITTER fallback=Catchment"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                                if (Layer==Trial && Trial && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDrift")))
+                                {
+                                    UTexture *DriftMap=nullptr,*DriftFloor=nullptr,*Drop=nullptr,*Mask=nullptr;
+                                    float CanopyState=0.f,LandGain=0.f,BankGain=0.f,DriftGain=0.f,DriftDepth=0.f;
+                                    const TCHAR* Ref=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift");
+                                    auto* DriftStudy=FPackageName::DoesPackageExist(Ref) ? LoadObject<UMaterialInterface>(nullptr,
+                                        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")) : nullptr;
+                                    if (DriftStudy &&
+                                        DriftStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CanopyValid")),CanopyState) &&
+                                        DriftStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LitterMix")),LandGain) &&
+                                        DriftStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("DriftMix")),DriftGain) &&
+                                        DriftStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BankBlend")),BankGain) &&
+                                        DriftStudy->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("DriftRelief")),DriftDepth) &&
+                                        DriftDepth==1.f && CanopyState==0.f && LandGain==1.f && DriftGain==1.f && BankGain==1.f &&
+                                        DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlPigment")),Drop) &&
+                                        DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlField")),DriftFloor) &&
+                                        DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlCanopy")),Mask) &&
+                                        DriftStudy->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VrField")),DriftMap) &&
+                                        Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
+                                        DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
+                                        Layer=DriftStudy;
+                                    else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
+                                }
+#endif
                             }
                         }
                         else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COVER fallback to Fracture"));
@@ -1066,8 +1091,12 @@ void AIsland::Build()
     const double Now=GetWorld()->GetTimeSeconds();
     ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
-    if (IsWildwood() && Soil && Soil->Parent && Soil->Parent->GetPathName()==
-        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
+    if (IsWildwood() && Soil && Soil->Parent &&
+        (Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+         || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
+#endif
+        ))
     {
         LitterFrames=0;
         LitterTotalMs=LitterPeakMs=0.;

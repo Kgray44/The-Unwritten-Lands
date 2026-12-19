@@ -630,13 +630,13 @@ def woodland_ready(arrival, *, windows=False):
     return len(set(art))==11 and sorted(art)==sorted(shown)
 
 
-def wildwood_receipt(visit, *, cover=True, vale=True, litter=False):
+def wildwood_receipt(visit, *, cover=True, vale=True, litter=False, drift=False):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
-    surface="MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
+    surface="MI_Drift" if drift and litter else "MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
     required = ("VALLEY_READY recipe=8 available=1 producer=54530107 digest=845b1ddb",
                 "UPLANDS digest=845b1ddb ", "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 ",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 ", "fields=1 sampled=",

@@ -157,7 +157,7 @@ def audit(log):
             assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
             cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
-            litter="WILDWOOD_LITTER building=" in data)
+            litter="WILDWOOD_LITTER building=" in data,drift="-WildwoodDrift" in data)
         assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
         assert proof[1][:4]==("17122","16339","1541","665")
     for e, desired in zip(eyes, ((12.,90.),(-72.,12.))):
