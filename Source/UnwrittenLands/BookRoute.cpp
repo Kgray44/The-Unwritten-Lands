@@ -33,17 +33,25 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     const auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    const bool UplandLook=FParse::Param(Cmd,TEXT("UplandLook")) &&
+        FParse::Param(Cmd,TEXT("VerdantGenesis")) && FParse::Param(Cmd,TEXT("ValleyUplands")) &&
+        FParse::Param(Cmd,TEXT("ValleyPilot")) && FParse::Param(Cmd,TEXT("ValleyForest")) &&
+        !FParse::Param(Cmd,TEXT("LoadWaymark"));
     // Hold the same viewing directions in the two isolated west walks.
     // The normal camera, movement inputs and collision still move the pawn.
     if (HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
-        FParse::Param(Cmd,TEXT("CoveMenuReview")) &&
-        (FParse::Param(Cmd,TEXT("CoveWest")) != FParse::Param(Cmd,TEXT("CoveWestControl"))) &&
+        (UplandLook || (FParse::Param(Cmd,TEXT("CoveMenuReview")) &&
+            (FParse::Param(Cmd,TEXT("CoveWest")) != FParse::Param(Cmd,TEXT("CoveWestControl"))))) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {
         for (TActorIterator<AIsland> It(World);It;++It)
         {
-            if (!It->IsVerdantCove()) continue;
-            if (Args[0]==TEXT("West")) PC->SetControlRotation(FRotator(12.,180.,0.));
+            if (UplandLook ? (It->IsVerdantCove() || !It->ReadyValley() || It->Digest!=0x1d843395u)
+                           : !It->IsVerdantCove()) continue;
+            if (UplandLook && Args[0]==TEXT("Canopy")) PC->SetControlRotation(FRotator(5.,-135.,0.));
+            else if (UplandLook && Args[0]==TEXT("ReturnUpland")) PC->SetControlRotation(FRotator(3.,45.,0.));
+            else if (UplandLook && Args[0]==TEXT("Roots")) PC->SetControlRotation(FRotator(-12.,-135.,0.));
+            else if (Args[0]==TEXT("West")) PC->SetControlRotation(FRotator(12.,180.,0.));
             else if (Args[0]==TEXT("Southwest")) PC->SetControlRotation(FRotator(3.,-130.,0.));
             else if (Args[0]==TEXT("Northeast")) PC->SetControlRotation(FRotator(3.,50.,0.));
             else if (Args[0]==TEXT("Observe"))

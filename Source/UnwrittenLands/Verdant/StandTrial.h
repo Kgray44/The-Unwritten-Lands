@@ -120,7 +120,8 @@ struct FStandTrial : FStandLayer
         const TCHAR* Args=FCommandLine::Get();
         if (!Cleared || West || Supports || !FApp::IsUnattended() ||
             !FParse::Param(Args,TEXT("UplandStand")) || !FParse::Param(Args,TEXT("ValleyFooting")) ||
-            !FParse::Param(Args,TEXT("SaveToUserDir")) || FParse::Param(Args,TEXT("BookRoute")) ||
+            !FParse::Param(Args,TEXT("SaveToUserDir")) ||
+            (FParse::Param(Args,TEXT("BookRoute")) && !FParse::Param(Args,TEXT("UplandLook"))) ||
             FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() ||
             S.Digest!=0x1d843395u || !UplandStock(S) || S.RockGroup!=2) return nullptr;
         const auto Stock=FCoveStock<Scene>{S}.Counts(true);
@@ -291,6 +292,12 @@ struct FStandTrial : FStandLayer
             UE_LOG(LogTemp,Warning,TEXT("VALLEY_WEST retained opening only"));
 #endif
         Cancel();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("UplandStand")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("UplandLook")))
+            UE_LOG(LogTemp,Display,TEXT("VALLEY_STAND registered=%d additional=%d step_ms=%.4f"),
+                VerifiedBodies,Extension.VerifiedBodies,(FPlatformTime::Seconds()-Start)*1000.);
+#endif
         return false;
     }
 };
