@@ -115,26 +115,41 @@ Status SurveyDrift(int i,int j,const Coast::Field& field,const Land& land,
 
 // Compare all eligible prospects, including suppressed neighbours. Sort
 // by stable key for identical writer order regardless of parent traversal.
-template<class Edits>
-Status ResolveDrifts(std::vector<Prospect>& all,const Edits& edits,
-                     std::vector<Plant>& plants,const std::array<int,31>& original,int limit)
+enum class DriftStop { None, Coverage, Survey, Removal, Capacity, Validation };
+struct DriftThinning
 {
-    if (all.size()>DriftLimit || !edits.Current()) return Status::Cancelled;
-    std::sort(all.begin(),all.end(),[](const auto& a,const auto& b){return a.Value.Id<b.Value.Id;});
-    auto totals=original;
-    for (const auto& p:plants) ++totals[5+int(p.Kind)];
-    for (const auto& a:all)
+    int First=0;
+    DriftStop Reason=DriftStop::None;
+    template<class Edits>
+    Status Advance(std::vector<Prospect>& all,const Edits& edits,
+                   std::vector<Plant>& plants,const std::array<int,31>& original,int limit)
     {
-        const auto& p=a.Value;
-        if (std::any_of(all.begin(),all.end(),[&](const auto& b){
-            return Dominates(b,a) && Overlap(b.Value,p);
-        })) continue;
-        const auto removed=edits.Removed(p.Id);
-        if (!removed) return Status::Incomplete;
-        if (*removed) continue;
-        if (++totals[5+int(p.Kind)]>8192 || int(plants.size())>=limit) return Status::Incomplete;
-        plants.push_back(p);
+        if (all.size()>DriftLimit || !edits.Current()) return Status::Cancelled;
+        if (!First)
+            std::sort(all.begin(),all.end(),[](const auto& a,const auto& b){return a.Value.Id<b.Value.Id;});
+        auto totals=original;
+        for (const auto& p:plants) ++totals[5+int(p.Kind)];
+        // Bound one continuation to 24 contenders against at most 320.
+        const int end=std::min(First+24,int(all.size()));
+        for (;First<end;++First)
+        {
+            const auto& a=all[First];
+            const auto& p=a.Value;
+            if (std::any_of(all.begin(),all.end(),[&](const auto& b){
+                return Dominates(b,a) && Overlap(b.Value,p);
+            })) continue;
+            const auto removed=edits.Removed(p.Id);
+            if (!removed) {Reason=DriftStop::Removal;return Status::Incomplete;}
+            if (*removed) continue;
+            if (++totals[5+int(p.Kind)]>8192 || int(plants.size())>=limit)
+            {
+                Reason=DriftStop::Capacity;
+                return Status::Incomplete;
+            }
+            plants.push_back(p);
+        }
+        if (!edits.Current()) return Status::Cancelled;
+        return First==int(all.size()) ? Status::Ready : Status::Pending;
     }
-    return edits.Current() ? Status::Ready : Status::Cancelled;
-}
+};
 }

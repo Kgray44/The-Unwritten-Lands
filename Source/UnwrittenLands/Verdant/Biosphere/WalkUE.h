@@ -22,6 +22,8 @@ struct FWalk
     bool Banks,Meadow;
     int ChannelChecks=0,DryRims=0;
     Observation Stats;
+    Outcome MeadowCheck=Outcome::Inactive;
+    double ThinMs=0.,ThinPeakMs=0.;
     int Steps=0;
     double PeakMs=0.,AppendMs=0.;
     Key Full=14695981039346656037ull;
@@ -81,6 +83,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     const auto verify=[&](const Plant& p){
         if (const auto error=CheckStockPlant(scene,5,r,w.RegionKey,p,w.Stats))
         {
+            if (w.Plan.State()==WalkStage::CheckDrifts) w.MeadowCheck=*error;
             w.Stats.State=*error;
             return false;
         }
@@ -130,7 +133,15 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             w.AppendMs=1000.*(FPlatformTime::Seconds()-appendStart);
             break;
         }
+        const bool thinning=w.Plan.State()==WalkStage::Thin;
+        const double thinStart=thinning ? FPlatformTime::Seconds() : 0.;
         const auto stage=w.Plan.Advance(scene,snapshot,verify);
+        if (thinning)
+        {
+            const double elapsed=1000.*(FPlatformTime::Seconds()-thinStart);
+            w.ThinMs+=elapsed;
+            w.ThinPeakMs=FMath::Max(w.ThinPeakMs,elapsed);
+        }
         if (stage==WalkStage::Rejected || FPlatformTime::Seconds()-stepStart>=.001) break;
     }
     const double ms=1000.*(FPlatformTime::Seconds()-start);
@@ -143,8 +154,9 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
         w.Stats.MaxRain,w.Stats.MaxWetness);
     if (w.Meadow)
     {
-        UE_LOG(LogTemp,Display,TEXT("VERDANT_MEADOW withheld=%d offered=%d"),
-            int(w.Plan.WithheldDrifts()),w.Plan.MeadowCount());
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_MEADOW withheld=%d offered=%d reason=%d check=%d thin_ms=%.4f thin_peak_ms=%.4f"),
+            int(w.Plan.WithheldDrifts()),w.Plan.MeadowCount(),int(w.Plan.DriftFailure()),
+            int(w.MeadowCheck),w.ThinMs,w.ThinPeakMs);
     }
     if (w.Banks)
     {

@@ -28,6 +28,7 @@ static Group Plan(PrecisionStand& s,bool banks,bool meadow,Key removed=0,int fau
     edits.Cut=removed;
     Group out;
     int steps=0,extra=0;
+    double thinMs=0.;
     double total=0.,peak=0.;
     while (plan.State()!=WalkStage::Ready && plan.State()!=WalkStage::Rejected)
     {
@@ -43,6 +44,7 @@ static Group Plan(PrecisionStand& s,bool banks,bool meadow,Key removed=0,int fau
         {
             const double ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             peak=std::max(peak,ms);
+            if (stage==WalkStage::Thin) thinMs+=ms;
             total+=ms;
             ++extra;
         }
@@ -50,7 +52,9 @@ static Group Plan(PrecisionStand& s,bool banks,bool meadow,Key removed=0,int fau
     const bool ok=plan.OfferAll(s,edits,[&](const auto& p){out.push_back(p);});
     if (fault==1) {assert(!ok && !plan.Mix(6));return out;}
     assert(ok && plan.WithheldDrifts()==(fault==2) && plan.BankCount()==(banks ? 21 : 0));
-    assert(plan.Checked()==int(out.size()) && int(out.size())==216-int(removed && removed<DriftKey(-32768,-32768,0))+plan.BankCount()+plan.MeadowCount());
+    const int cut=int(removed && removed<DriftKey(-32768,-32768,0));
+    assert(plan.Checked()==int(out.size()) && int(out.size())==216-cut+plan.BankCount()+plan.MeadowCount());
+    assert(plan.DriftFailure()==(fault==2 ? DriftStop::Validation : DriftStop::None));
     std::array<HerbMix,WalkTiles+FordTiles> expected{};
     for (const auto& p:out)
     {
@@ -60,8 +64,8 @@ static Group Plan(PrecisionStand& s,bool banks,bool meadow,Key removed=0,int fau
     }
     for (int i=0;i<WalkTiles+(banks ? FordTiles : 0);++i)
         assert(plan.Mix(i) && plan.Mix(i)->Revision==1 && plan.Mix(i)->Counts==expected[i].Counts);
-    std::printf("banks=%d meadow=%d roots=%zu added=%d ids=%016llx full=%016llx additional_quanta=%d extra_ms=%.4f peak_ms=%.4f bytes=%zu\n",
-        int(banks),int(meadow),out.size(),plan.MeadowCount(),Digest(out,false),Digest(out,true),extra,total,peak,plan.Bytes());
+    std::printf("banks=%d meadow=%d roots=%zu added=%d ids=%016llx full=%016llx additional_quanta=%d extra_ms=%.4f peak_ms=%.4f thin_ms=%.4f bytes=%zu\n",
+        int(banks),int(meadow),out.size(),plan.MeadowCount(),Digest(out,false),Digest(out,true),extra,total,peak,thinMs,plan.Bytes());
     return out;
 }
 
@@ -163,7 +167,21 @@ static void Ecology(const PrecisionStand& s,const Group& all)
     Group replay(prior.begin(),prior.end());
     std::array<int,31> counts{};
     for (int k=0;k<31;++k) counts[k]=s.Plants[k].Num();
-    assert(ResolveDrifts(proposals,edits,replay,counts,WalkLimit)==Status::Ready && replay==all);
+    const auto finish=[&](auto& members,Group& result,int limit){
+        DriftThinning work;
+        Status state;
+        do
+        {
+            const auto at=work.First;
+            state=work.Advance(members,edits,result,counts,limit);
+            assert(work.First-at<=24);
+        } while (state==Status::Pending);
+        assert(state==Status::Ready || work.Reason==DriftStop::Capacity);
+        return work.Reason;
+    };
+    assert(finish(proposals,replay,WalkLimit)==DriftStop::None && replay==all);
+    Group full;
+    assert(finish(proposals,full,0)==DriftStop::Capacity && full.empty());
     assert(sedges && heads && wet/sedges>dry/heads);
     std::printf("proxy_moisture sedge=%.4f oat_yarrow=%.4f proposals=%zu\n",wet/sedges,dry/heads,proposals.size());
 
@@ -180,7 +198,7 @@ static void Ecology(const PrecisionStand& s,const Group& all)
         WalkFloor<PrecisionStand,Edits> land{{s,masks}};
         assert(SurveyDrift(i,j,s.Field,land,{},prior,second)==Status::Ready);
     }
-    assert(ResolveDrifts(second,edits,cleared,counts,WalkLimit)==Status::Ready);
+    assert(finish(second,cleared,WalkLimit)==DriftStop::None);
     assert(std::equal(cleared.begin(),cleared.end(),all.begin()+237,all.end()));
 }
 
@@ -191,10 +209,12 @@ int main(int argc,char**)
     const auto old=Plan(s,true,false);
     assert(Digest(old,true)==0xcca16c112f5ccec7ull);
     const auto all=Plan(s,true,true);
-    assert(all.size()>old.size() && std::equal(old.begin(),old.end(),all.begin()));
+    assert(all.size()==296 && Digest(all,false)==0x8a792f54428d106eull);
+    assert(Digest(all,true)==0x1dc77b6e7bd2fd0dull && std::equal(old.begin(),old.end(),all.begin()));
     Inspect(s,all,argc>1);
     Ecology(s,all);
     const auto noFord=Plan(s,false,true);
+    assert(Digest(noFord,false)==0x33949a0facb6637full && Digest(noFord,true)==0x33681aa4314cda80ull);
     assert(std::equal(old.begin(),old.begin()+216,noFord.begin()));
     assert(std::equal(all.begin()+237,all.end(),noFord.begin()+216,noFord.end()));
     for (auto& group:s.Plants) std::reverse(group.begin(),group.end());

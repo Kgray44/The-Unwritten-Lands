@@ -94,7 +94,7 @@ def check_meadow(path):
         far += len(levels(name)[-1].faces)
     assert len(sight) == 59
     print("meadow triangles near/far", near, far)
-    for label, gaps in (("V04", sight), ("52 degree close view", close),
+    for label, gaps in (("V04", sight), ("close-up aim line", close),
                         ("original fireweed", stem), ("path axis", route)):
         print(label, "padded XY gap (m)", round(min(gaps), 4))
         assert min(gaps)>0.
