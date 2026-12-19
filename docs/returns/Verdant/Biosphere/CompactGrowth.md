@@ -18,7 +18,7 @@ Core took [Bower](Bower.md) into `b37df4f8`. The two Ridge passes match on 400 a
 
 The approach is 0 ≤ X < 144 and −48 < Y < 48 m. Minimum padded distances to the measured walk segments were 14.73 / 39.07 / 14.09 m. Clearance beyond the 15 cm swept lane radius was 0.198 / 0.166 / 1.855 m across 15 / 17 / 21 offers. The smallest stone clearance beyond the padded crown in Corrie was only 0.28 mm. Recheck native masks before accepting any row.
 
-**Ridge fails the original five-event recipe.** The native `118-RidgeWalkFirst133B` refusal at key 1103724533 matches the dry 4 m replay. The first station (−125.04169, 52.40019) m overlaps a stone at (−122.87016, 52.72256), radius 2.32218 m. Including the lane radius, station overlaps were 276.85, 173.47 and 68.04 mm at 0, 1 and 2. Keep the whole denial. The five-event mask stayed fixed for comparison. Core subsequently matched the four-event, 206-part V6 preview twice at `e6399029`, `Site134A`, `d83e805d757882c0`. It grants nothing. The revised downstream solve is separate.
+**Ridge fails the original five-event recipe.** The native `118-RidgeWalkFirst133B` refusal at key 1103724533 matches the dry 4 m replay. The first station (−125.04169, 52.40019) m overlaps a stone at (−122.87016, 52.72256), radius 2.32218 m. Including the lane radius, station overlaps were 276.85, 173.47 and 68.04 mm at 0, 1 and 2. Keep the whole denial. The five-event mask stayed fixed for comparison. Core subsequently matched the four-event, 206-part V6 preview twice at `e6399029`, `Site134A`, `d83e805d757882c0`. It grants nothing. The [new downstream control](ReleaseGrowth.md) is separate.
 
 ## Camera evidence
 
