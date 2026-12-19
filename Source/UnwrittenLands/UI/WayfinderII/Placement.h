@@ -320,7 +320,7 @@ public:
         Line+=UHomestead::NameOf(Shown.Kind);
         if (Valid)
         {
-            Line+=FString::Printf(TEXT("    ·    %d°    ·    "),FMath::RoundToInt(FRotator::ClampAxis(Shown.Transform.Rotator().Yaw))%360);
+            Line+=FString::Printf(TEXT("    ·    %d°    ·    "),int32(FMath::RoundToInt(FRotator::ClampAxis(Shown.Transform.Rotator().Yaw))%360));
             Line+=Shown.Snapped ? FString::Printf(TEXT("Socket %d"),int(Shown.Socket)) :
                 Shown.Alignment==EHomeAlignment::Free ? TEXT("Free") : TEXT("Surface");
             Line+=TEXT("    ·    Ready to place");

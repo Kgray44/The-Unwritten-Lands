@@ -15,16 +15,16 @@ constexpr Spot Sites[Count]={
     {NearFoot,-19.},{39.,-21.},{FrontFoot,21.},{63.,24.}
 };
 
-inline bool Slope(double Up)
+inline bool Slope(double NormalZ)
 {
-    return std::isfinite(Up) && Up>=MinUp && Up<=1.00001;
+    return std::isfinite(NormalZ) && NormalZ>=MinUp && NormalZ<=1.00001;
 }
 
-inline double CapsuleHeight(double Half,double Radius,double Up)
+inline double CapsuleHeight(double Half,double Radius,double NormalZ)
 {
     // A sphere tangent to an incline sits higher above the point directly
     // under its centre. Only the lower cap contributes the extra height.
-    return Half+Radius*(1./std::max(MinUp,Up)-1.);
+    return Half+Radius*(1./std::max(MinUp,NormalZ)-1.);
 }
 
 inline bool Dry(bool Water,double Surface,double Height)
