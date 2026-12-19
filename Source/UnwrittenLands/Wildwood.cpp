@@ -12,6 +12,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
+#include "MaterialShared.h"
+#include "SceneInterface.h"
 #include "PhysicsEngine/BodySetup.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -241,17 +243,27 @@ bool AIsland::PlantWildwood()
     if (!Needles) return false;
     // Retain the existing three species as a unit if any optional master is
     // unavailable. These are only for mature trees in the mixed population.
-    UMaterial* Boughs[3]={};
+    UMaterial* WindMasters[3]={};
     int32 MovingGroups[3]={};
     bool Bend=MixedWoods && Forest::MovingBoughs();
     for (int I=0;Bend && I<3;++I)
     {
         const auto Path=Forest::BoughPath(I);
         if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
-            Boughs[I]=LoadObject<UMaterial>(nullptr,*Path);
+            WindMasters[I]=LoadObject<UMaterial>(nullptr,*Path);
+        const auto* ViewScene=GetWorld()->Scene;
+        const auto* Resource=WindMasters[I] && ViewScene
+            ? WindMasters[I]->GetMaterialResource(ViewScene->GetShaderPlatform()) : nullptr;
+        const auto* Shader=Resource ? Resource->GetGameThreadShaderMap() : nullptr;
+        const bool Drawable=Shader && Shader->IsValidForRendering() &&
+#if WITH_EDITOR
+            Resource->GetCompileErrors().IsEmpty() && !WindMasters[I]->IsCompiling();
+#else
+            Resource->IsGameThreadShaderMapComplete();
+#endif
         float Strength=0.f;
-        Bend=Boughs[I] && Boughs[I]->GetPathName()==Path &&
-            Boughs[I]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BoughSway")),Strength) &&
+        Bend=Drawable && WindMasters[I]->GetPathName()==Path &&
+            WindMasters[I]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BoughSway")),Strength) &&
             FMath::IsFinite(Strength) && Strength>0.f;
     }
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
@@ -326,9 +338,9 @@ bool AIsland::PlantWildwood()
         AssetSeconds+=FPlatformTime::Seconds()-Loading;
         const int Family=F.Code<200 ? 0 : F.Code<300 ? 1 : 2;
         const bool Moving=Bend && F.Code!=201 && F.Code!=301;
-        UMaterialInterface* Surface=F.Code<200 ? Needles : Base;
-        if (Moving) Surface=Boughs[Family];
-        auto* Mat=UMaterialInstanceDynamic::Create(Surface,this);
+        UMaterialInterface* TreeParent=F.Code<200 ? Needles : Base;
+        if (Moving) TreeParent=WindMasters[Family];
+        auto* Mat=UMaterialInstanceDynamic::Create(TreeParent,this);
         if (!Mat) return false;
         if (F.Code<200 || Moving) Mat->CopyMaterialUniformParameters(Base);
         if (Moving) ++MovingGroups[Family];
