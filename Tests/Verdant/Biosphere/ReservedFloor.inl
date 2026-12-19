@@ -172,3 +172,6 @@ assert(still.size()==all.size() && std::equal(all.begin(),all.end(),still.begin(
 std::printf("preview %s earlier=%zu after=%zu unchanged=%zu shifted=%zu crossings=%zu separation=%.9f final=%016llx\n",
             name.c_str(),acceptedBefore,acceptedAfter,unchanged,changedRows,conflicts,minimum,rightsStamp.Value);
 assert(!conflicts);
+#ifdef BIOSPHERE_COMPACT
+#include "CompactStudy.inl"
+#endif

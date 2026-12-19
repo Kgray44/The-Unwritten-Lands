@@ -14,6 +14,7 @@ namespace Verdant::Biosphere::Woodland
 class GapSaplings
 {
 public:
+    friend class CompactGrowth;
     friend class CanopyLayer;
     enum class Right { Unknown, Closed, Open };
     struct Row
