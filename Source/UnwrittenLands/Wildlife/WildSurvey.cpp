@@ -1,5 +1,7 @@
 #include "LivingWilds.h"
 #include "WildTravel.h"
+#include "WildUnderstory.h"
+#include "WildRabbit.h"
 #include "WildClimb.h"
 #include "WildGlade.h"
 #include "Engine/StaticMesh.h"
@@ -18,6 +20,7 @@ void ALivingWilds::Survey(double Now)
     Census.Terrain=Island->Digest;
     Census.Revision=Island->AuthoredRevision;
     Census.Recipe=Island->Recipe.Version;
+    SurveyForestVersion=Island->Recipe.ForestVersion;
     const auto& R=Island->Recipe;
     const Coast::Field Field{uint32(R.Seed),R.Radius,R.Relief};
     const FTransform& Map=Island->GetActorTransform();
@@ -63,6 +66,16 @@ void ALivingWilds::Survey(double Now)
         if (PendingCove!=Census.World)
             UE_LOG(LogTemp,Display,TEXT("WILDS_COVE waiting for fitted stream and supported physical batches creek=%d trees=%d stones=%d"),
                    Creek.Num(),Trees ? Trees->GetInstanceCount() : 0,Stones ? Stones->GetInstanceCount() : 0);
+        Census={};
+        return;
+    }
+    const bool Forest=Trial && !FParse::Param(FCommandLine::Get(),TEXT("NoWildsForest"));
+    const bool Expand=Forest && SurveyForestVersion==1 && Island->IsWildwood() &&
+        !FParse::Param(FCommandLine::Get(),TEXT("NoWildsUnderstory"));
+    const auto* Canopy=Expand ? Island->ReadyCanopy() : nullptr;
+    const auto* Valley=Expand ? Island->ReadyValley() : nullptr;
+    if (Expand && (!Canopy || !Valley))
+    {
         Census={};
         return;
     }
@@ -269,7 +282,53 @@ void ALivingWilds::Survey(double Now)
         }
     }
     const double AfterChannel=FPlatformTime::Seconds();
-    const bool Forest=Trial && !FParse::Param(FCommandLine::Get(),TEXT("NoWildsForest"));
+    FCollisionQueryParams Params;
+    if (Trees) Params.AddIgnoredComponent(Trees);
+    const auto TryClimber=[&](const FTransform& Tree,FVector Aim,const Understory::Choice* Proposal)
+    {
+        const auto Base=Tree.GetLocation();
+        if (!Separated(Squirrel,Base,1450.) || !Separated(Thrush,Base,240.)) return false;
+        const auto Soil=Water(Base);
+        if (Soil.Body!=EBody::Dry || FMath::Abs(Soil.BedM*100.-Base.Z)>12.) return false;
+        const auto Near=Trees->GetInstancesOverlappingSphere(Base,760.f,true);
+        if (Near.Num()<2) return false;
+        const auto Conditions=Habitat(Base);
+        if (!Conditions) return false;
+        const auto& C=*Conditions;
+        if (Fitness(Squirrel,C)<.09) return false;
+        // Clear the lower bole of rocks or built geometry. Exclude the
+        // tree component itself and reject a close second stem by base.
+        bool Crowded=false,Neighbor=false;
+        for (const int32 Index:Near)
+        {
+            FTransform Other;
+            if (!Trees->GetInstanceTransform(Index,Other,true)) continue;
+            const auto D=FVector::DistSquared2D(Base,Other.GetLocation());
+            if (D>1. && D<150.*150.) {Crowded=true;break;}
+            if (D>=150.*150. && D<=760.*760.) Neighbor=true;
+        }
+        if (!Neighbor || Crowded || GetWorld()->SweepTestByObjectType(
+            Tree.TransformPosition(FVector(4.,-2.,66.)),Tree.TransformPosition(FVector(4.,-2.,128.)),
+            FQuat::Identity,FCollisionObjectQueryParams(ECC_WorldStatic),
+            FCollisionShape::MakeSphere(39.f),Params)) return false;
+        const auto LocalAim=Tree.InverseTransformVectorNoScale(Aim);
+        const double Front=FMath::Atan2(LocalAim.Y,LocalAim.X);
+        const FVector M=Local(Base);
+        const uint32 Id=Proposal ? Proposal->Key : Site(Field.Seed,R.Version,Squirrel,FMath::RoundToInt(M.X*10.),FMath::RoundToInt(M.Y*10.));
+        const auto StartGrip=Understory::FirstGrip(Id,Front,Proposal!=nullptr);
+        if (!StartGrip) return false;
+        Add(Squirrel,Base,Aim.GetSafeNormal2D(),C.Shelter);
+        auto& Animal=Census.Sites.Last();
+        Animal.Key=Id;
+        auto& Leg=Animal.Climb.AddDefaulted_GetRef();
+        Leg.Tree=Tree;
+        Leg.bSharedTrunk=Island->IsWildwood();
+        Leg.From=FVector2D(StartGrip->Angle,StartGrip->Height);
+        Leg.To=Leg.From;
+        Leg.Start=Now;
+        Animal.NextForage=Now+1.4+4.5*Unit(Animal.Key);
+        return true;
+    };
     int Climbers=0,Probes=0;
     if (Forest && Trees && Island->Spruce && Island->Spruce->GetFName()==TEXT("SM_FirNanite"))
     {
@@ -288,60 +347,47 @@ void ALivingWilds::Survey(double Now)
             const double DA=FVector::DistSquared2D(LA,Center),DB=FVector::DistSquared2D(LB,Center);
             return DA!=DB ? DA<DB : LA.X!=LB.X ? LA.X<LB.X : LA.Y<LB.Y;
         });
-        FCollisionQueryParams Params;
-        Params.AddIgnoredComponent(Trees);
         for (const auto& Tree:Stands)
         {
             if (Probes>=96 || Climbers>=5) break;
             ++Probes;
-            const auto Base=Tree.GetLocation();
-            if (!Separated(Squirrel,Base,1450.) || !Separated(Thrush,Base,240.)) continue;
-            const auto Soil=Water(Base);
-            if (Soil.Body!=EBody::Dry || FMath::Abs(Soil.BedM*100.-Base.Z)>12.) continue;
-            const auto Near=Trees->GetInstancesOverlappingSphere(Base,760.f,true);
-            if (Near.Num()<2) continue;
-            const auto Conditions=Habitat(Base);
-            if (!Conditions) continue;
-            const auto& C=*Conditions;
-            if (Fitness(Squirrel,C)<.09) continue;
-            // Clear the lower bole of rocks or built geometry. Exclude the
-            // tree component itself and reject a close second stem by base.
-            bool Crowded=false,Neighbor=false;
-            for (const int32 Index:Near)
-            {
-                FTransform Other;
-                if (!Trees->GetInstanceTransform(Index,Other,true)) continue;
-                const auto D=FVector::DistSquared2D(Base,Other.GetLocation());
-                if (D>1. && D<150.*150.) {Crowded=true;break;}
-                if (D>=150.*150. && D<=760.*760.) Neighbor=true;
-            }
-            if (!Neighbor || Crowded || GetWorld()->SweepTestByObjectType(
-                Tree.TransformPosition(FVector(4.,-2.,66.)),Tree.TransformPosition(FVector(4.,-2.,128.)),
-                FQuat::Identity,FCollisionObjectQueryParams(ECC_WorldStatic),
-                FCollisionShape::MakeSphere(39.f),Params)) continue;
-            const auto LocalAim=Tree.InverseTransformVectorNoScale(Center-Base);
-            const double Front=FMath::Atan2(LocalAim.Y,LocalAim.X);
-            const FVector M=Local(Base);
-            const uint32 Id=Site(Field.Seed,R.Version,Squirrel,FMath::RoundToInt(M.X*10.),FMath::RoundToInt(M.Y*10.));
-            for (int I=0;I<14;++I)
-            {
-                const Bark::Hold Grip{Front+.39*(I%2?1.:-1.)*((I+1)/2),60.+37.*PathUnit(Id,I,285u)};
-                if (!Bark::Clear(Grip) || Bark::Choose(Id,1,Grip,Grip,true,false,Front+UE_DOUBLE_PI).Distance<12.) continue;
-                Add(Squirrel,Base,(Center-Base).GetSafeNormal2D(),C.Shelter);
-                auto& Animal=Census.Sites.Last();
-                auto& Leg=Animal.Climb.AddDefaulted_GetRef();
-                Leg.Tree=Tree;
-                Leg.bSharedTrunk=Island->IsWildwood();
-                Leg.From=FVector2D(Grip.Angle,Grip.Height);
-                Leg.To=Leg.From;
-                Leg.Start=Now;
-                Animal.NextForage=Now+1.4+4.5*Unit(Animal.Key);
-                ++Climbers;
-                break;
-            }
+            if (TryClimber(Tree,Center-Tree.GetLocation(),nullptr)) ++Climbers;
         }
     }
     const double AfterClimb=FPlatformTime::Seconds();
+    const auto TryFamily=[&](FVector P,double Direction,double Shelter,const Understory::Choice* Proposal)
+    {
+        const FVector Course(FMath::Cos(Direction),FMath::Sin(Direction),0.);
+        const auto HerdPositions=Herd::AtGlade({P.X*.01,P.Y*.01},Direction);
+        FVector Positions[Herd::Size];
+        bool Fits=true;
+        for (int K=0;K<Herd::Size && Fits;++K)
+        {
+            const auto At=HerdPositions[K];
+            auto& Foot=Positions[K];
+            Foot=FVector(100.*At.X,100.*At.Y,P.Z);
+            Fits=GladeFit(*GetWorld(),*Island,Foot,Foot,Now,Course);
+            if (Fits && Proposal)
+            {
+                FVector Step=Foot+120.*Course;
+                Fits=GladeFit(*GetWorld(),*Island,Foot,Step,Now,Course);
+            }
+        }
+        if (!Fits) return false;
+        Add(Deer,P,Course,Shelter);
+        auto& Group=Census.Sites.Last();
+        if (Proposal) Group.Key=Proposal->Key;
+        Group.FeedingCenter=P;
+        Group.NextForage=Now+3.+Unit(Group.Key)*3.;
+        for (int K=0;K<Herd::Size;++K)
+        {
+            auto& D=Group.Herd.AddDefaulted_GetRef();
+            D.From=Positions[K];
+            D.To=D.From;
+            D.Yaw=float(Course.Rotation().Yaw);
+        }
+        return true;
+    };
     int Families=0,CheckedPatches=0;
     if (Forest && Trees)
     {
@@ -372,46 +418,74 @@ void ALivingWilds::Survey(double Now)
             if (Fitness(Deer,C)<.075) continue;
             ++CheckedPatches;
             const double Direction=Clearing.Heading+FMath::DegreesToRadians(Map.Rotator().Yaw);
-            const FVector Course(FMath::Cos(Direction),FMath::Sin(Direction),0.);
-            const auto HerdPositions=Herd::AtGlade({P.X*.01,P.Y*.01},Direction);
-            FVector Positions[Herd::Size];
-            bool Fits=true;
-            for (int K=0;K<Herd::Size && Fits;++K)
-            {
-                const auto At=HerdPositions[K];
-                auto& Foot=Positions[K];
-                Foot=FVector(100.*At.X,100.*At.Y,P.Z);
-                Fits=GladeFit(*GetWorld(),*Island,Foot,Foot,Now,Course);
-            }
-            if (!Fits) continue;
-            Add(Deer,P,Course,C.Shelter);
-            auto& Group=Census.Sites.Last();
-            Group.FeedingCenter=P;
-            Group.NextForage=Now+3.+Unit(Group.Key)*3.;
-            for (int K=0;K<Herd::Size;++K)
-            {
-                auto& D=Group.Herd.AddDefaulted_GetRef();
-                D.From=Positions[K];
-                D.To=D.From;
-                D.Yaw=float(Course.Rotation().Yaw);
-            }
+            if (!TryFamily(P,Direction,C.Shelter,nullptr)) continue;
             ++Families;
             break;
         }
+    }
+    const double AfterGlade=FPlatformTime::Seconds();
+    if (Expand && Trees && Canopy && Valley)
+    {
+        const auto Accept=[&](const Understory::Range& Range,const Understory::Choice& Choice)
+        {
+            const auto Type=Range.Kind;
+            const auto& Stem=Choice.Tree;
+            FVector P=Map.TransformPosition(FVector(Choice.X,Choice.Y,Stem.Z)*100.);
+            for (const auto& S:Census.Sites)
+                if (S.Key==Choice.Key || !Understory::Spaced(Type,Range.SpacingM,Species(S.Kind),
+                    FVector::DistSquared2D(P,S.Origin)*.0001)) return false;
+
+            const double Direction=Choice.Heading+FMath::DegreesToRadians(Map.Rotator().Yaw);
+            const FVector Aim(FMath::Cos(Direction),FMath::Sin(Direction),0.);
+            if (Type==Squirrel)
+            {
+                // Resolve the nominated physical root, never a draw index.
+                // Parent order includes decorative trees absent from this HISM.
+                for (const int32 Index:Trees->GetInstancesOverlappingSphere(P,150.f,true))
+                {
+                    FTransform Tree;
+                    if (Trees->GetInstanceTransform(Index,Tree,true) && Tree.IsValid() &&
+                        Tree.GetLocation().Equals(P,1.) &&
+                        Tree.GetScale3D().Equals(FVector(Stem.Scale),.001))
+                        return TryClimber(Tree,Aim,&Choice);
+                }
+                return false;
+            }
+            const auto Soil=Water(P);
+            if (Soil.World!=Census.World || Soil.Body!=EBody::Dry || Soil.BedM<3.2) return false;
+            P.Z=Soil.BedM*100.;
+            const auto C=Habitat(P);
+            if (!C || !Understory::Fits(Type,*C)) return false;
+            if (Type==Deer) return TryFamily(P,Direction,C->Shelter,&Choice);
+
+            // The same full-width dry corridor as a live escape. Aim into
+            // real shade, stopping short of the accepted tree's trunk.
+            const FVector Cover=P+Aim*(100.*Understory::RefugeM);
+            if (!RefugeFit(*GetWorld(),*Island,P,Cover,Now)) return false;
+            Add(Rabbit,P,Aim,C->Shelter);
+            Census.Sites.Last().Key=Choice.Key;
+            return true;
+        };
+        const auto Extra=Understory::Visit(SurveyForestVersion,R.Version,*Valley,*Canopy,Accept);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_UNDERSTORY digest=%08x parents=%d families=%d/%d/%d refuges=%d/%d/%d climbers=%d/%d/%d probes=%d cost_ms=%.3f"),
+            Census.Terrain,int(Canopy->Count()),Extra.Families[0],Extra.Families[1],Extra.Families[2],
+            Extra.Refuges[0],Extra.Refuges[1],Extra.Refuges[2],Extra.Climbers[0],Extra.Climbers[1],
+            Extra.Climbers[2],Extra.Probes,1000.*(FPlatformTime::Seconds()-AfterGlade));
     }
     if (Trial)
     {
         // Do not publish a mixed snapshot after a world or producer change.
         if (!AdmitsHabitat(*Island) || Island->WorldId!=Census.World ||
             Island->Digest!=Census.Terrain || Island->Recipe.Version!=Census.Recipe ||
-            Island->AuthoredRevision!=Census.Revision)
+            Island->AuthoredRevision!=Census.Revision || Island->Recipe.ForestVersion!=SurveyForestVersion ||
+            (Expand && (Canopy!=Island->ReadyCanopy() || Valley!=Island->ReadyValley())))
         {
             Census={};
             return;
         }
         UE_LOG(LogTemp,Display,TEXT("WILDS_FOREST digest=%08x enabled=%d squirrels=%d families=%d probes=%d patches=%d climb_ms=%.3f glade_ms=%.3f"),
                Census.Terrain,int(Forest),Climbers,Families,Probes,CheckedPatches,
-               1000.*(AfterClimb-AfterChannel),1000.*(FPlatformTime::Seconds()-AfterClimb));
+               1000.*(AfterClimb-AfterChannel),1000.*(AfterGlade-AfterClimb));
         UE_LOG(LogTemp,Display,TEXT("WILDS_COVE digest=%08x recipe=%d fitted=%d shoals=%d lanterns=%d rabbits=%d copper=%d"),
                Census.Terrain,Census.Recipe,Creek.Num(),Shoals,Lanterns,Rabbits,Butterflies);
     }

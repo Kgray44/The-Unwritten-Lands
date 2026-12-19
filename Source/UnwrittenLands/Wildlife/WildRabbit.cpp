@@ -27,17 +27,12 @@ namespace Wilds
 {
 // Query the existing island, including the landing and both edges of the
 // animal. No vegetation changes, navigation bake, water fallback or new IDs.
-static bool DryLeg(UWorld& World,const AIsland& Land,FVector From,FVector& To)
+template<class Contact>
+static bool BoundLane(UWorld& World,FVector From,FVector& To,Contact Dry)
 {
     const auto Axis=(To-From).GetSafeNormal2D();
     const FVector Cross(-Axis.Y,Axis.X,0.);
     const int Steps=FMath::Max(1,FMath::CeilToInt(FVector::Dist2D(From,To)/20.));
-    const auto Dry=[&](FVector P,double& Z)
-    {
-        const auto Soil=Confluence::At(Land,P);
-        Z=Soil.BedM*100.;
-        return Soil.Body==Confluence::EBody::Dry && Soil.World==Land.WorldId;
-    };
     FVector Previous=From;
     for (int I=1;I<=Steps;++I)
     {
@@ -55,6 +50,41 @@ static bool DryLeg(UWorld& World,const AIsland& Land,FVector From,FVector& To)
     }
     To=Previous;
     return true;
+}
+
+static bool DryLeg(UWorld& World,const AIsland& Land,FVector From,FVector& To)
+{
+    const auto Dry=[&](FVector P,double& Z)
+    {
+        const auto Soil=Confluence::At(Land,P);
+        Z=Soil.BedM*100.;
+        return Soil.Body==Confluence::EBody::Dry && Soil.World==Land.WorldId;
+    };
+    return BoundLane(World,From,To,Dry);
+}
+
+bool RefugeFit(UWorld& World,const AIsland& Land,FVector From,FVector To,double Now)
+{
+    // Same carved floor and water as GladeFit. Avoid sampling an entire
+    // weather report at each of five contacts per step during admission.
+    const auto Dry=[&](FVector P,double& Z)
+    {
+        double Height;
+        if (!Land.FloorAt(P,Height) || Land.WaterAt(P,Now).Valid) return false;
+        auto Local=Land.GetActorTransform().InverseTransformPosition(P);
+        Local.Z=Height;
+        Z=Land.GetActorTransform().TransformPosition(Local).Z;
+        return FMath::IsFinite(Z);
+    };
+    const auto Axis=(To-From).GetSafeNormal2D();
+    const FVector Side(-Axis.Y,Axis.X,0.);
+    // Include both resting contacts used by Motion before the first step.
+    for (const auto Offset:{Axis*17.,Axis*(-17.),Side*12.,Side*(-12.)})
+    {
+        double Z;
+        if (!Dry(From+Offset,Z) || FMath::Abs(Z-From.Z)>6.) return false;
+    }
+    return BoundLane(World,From,To,Dry);
 }
 
 static Hare::XY Metres(FVector Point)

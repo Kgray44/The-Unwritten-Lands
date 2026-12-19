@@ -1,0 +1,239 @@
+// Pass the directory of the three Biosphere *Slope.csv accepted-parent
+// exports. This tests numerical terrain and tree envelopes. Native sweeps,
+// carved water, prior landing seats, rendering and motion need a game walk.
+#include "Wildlife/WildUnderstory.h"
+#include "Wildlife/WildCove.h"
+#include "Wildlife/WildAwareness.h"
+#include "Wildlife/WildHerd.h"
+#include "Wildlife/WildBark.h"
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+
+using namespace Wilds;
+namespace Grove=Wilds::Understory;
+namespace Land=Verdant::CoveSelection;
+using Stem=Grove::Woods::Stem;
+using World=Grove::Woods::World;
+using Stand=Grove::Woods::Canopy;
+
+static void Require(bool ok,const char* why)
+{
+    if (!ok) throw std::runtime_error(why);
+}
+
+static std::vector<Stem> ReadTrees(const std::string& file,int expected)
+{
+    std::ifstream input(file);
+    std::string row;
+    std::getline(input,row);
+    Require(row.starts_with("Id,Form,X,Y,Z,Scale,Yaw,"),"missing or wrong export");
+    std::vector<Stem> trees;
+    while (std::getline(input,row))
+    {
+        std::replace(row.begin(),row.end(),',',' ');
+        std::istringstream line(row);
+        Stem tree;
+        Require(bool(line>>tree.Id>>tree.Form>>tree.X>>tree.Y>>tree.Z>>tree.Scale>>tree.Yaw),"bad row");
+        trees.push_back(tree);
+    }
+    Require(int(trees.size())==expected,"partial export");
+    return trees;
+}
+
+struct Animal
+{
+    Species Kind;
+    std::uint32_t Key;
+    double X,Y,Heading,Angle,Height;
+    bool operator==(const Animal&) const=default;
+};
+
+static double Square(double v) {return v*v;}
+struct Route
+{
+    const World& Terrain;
+    const std::vector<Stem>& Trees;
+    std::vector<Animal> Sites{};
+    bool Clear(double x,double y,double radius) const
+    {
+        const auto soil=Terrain.At(x,y);
+        if (!soil || soil->ElevationM<3.2 || std::tan(soil->SlopeRad)>.26) return false;
+        for (const auto& t:Trees)
+            if (Square(x-t.X)+Square(y-t.Y)<Square(radius)) return false;
+        return true;
+    }
+    bool Try(const Grove::Range& range,const Grove::Choice& p)
+    {
+        const auto kind=range.Kind;
+        for (const auto& other:Sites)
+        {
+            Require(p.Key!=other.Key,"repeated key");
+            if (!Grove::Spaced(kind,range.SpacingM,other.Kind,Square(p.X-other.X)+Square(p.Y-other.Y))) return false;
+        }
+        const auto soil=Terrain.At(p.X,p.Y);
+        if (!soil || soil->ElevationM<3.2) return false;
+        double shade=0.;
+        bool neighbor=false;
+        for (const auto& t:Trees)
+        {
+            const auto* profile=Grove::Woods::TreeArt::Find(t.Form);
+            if (profile->Intent!=Grove::Woods::TreeArt::Collision::ExistingProxy) continue;
+            const double d2=Square(p.X-t.X)+Square(p.Y-t.Y);
+            shade+=Cove::Shade(std::sqrt(d2));
+            if (kind==Squirrel && t.Id!=p.Tree.Id)
+            {
+                if (d2<1.5*1.5) return false;
+                if (d2<=7.6*7.6) neighbor=true;
+            }
+        }
+        const auto c=Cove::Read(Terrain,p.X,p.Y,{soil->ElevationM,std::tan(soil->SlopeRad),
+            std::min(1.,shade),2.35,true});
+        if (!c || !Grove::Fits(kind,*c)) return false;
+        const auto axis=Herd::Direction(p.Heading);
+        Bark::Hold grip{};
+        if (kind==Squirrel)
+        {
+            if (!neighbor) return false;
+            const double front=p.Heading-p.Tree.Yaw*Herd::Circle/360.;
+            const auto hold=Grove::FirstGrip(p.Key,front,true);
+            if (!hold) return false;
+            grip=*hold;
+        }
+        if (kind==Rabbit)
+            for (int i=0;i<=15;++i)
+            {
+                const auto step=axis.Scale(i*Grove::RefugeM/15.);
+                if (!Clear(p.X+step.X,p.Y+step.Y,.45)) return false;
+            }
+        if (kind==Deer)
+            for (const auto& foot:Herd::AtGlade({p.X,p.Y},p.Heading))
+                for (int k=-1;k<=3;++k)
+                    if (!Clear(foot.X+.6*k*axis.X,foot.Y+.6*k*axis.Y,.75)) return false;
+        Sites.push_back({kind,p.Key,p.X,p.Y,p.Heading,grip.Angle,grip.Height});
+        return true;
+    }
+};
+
+static void Walk(const Route& route)
+{
+    int outer[Count]{},mobile=0,bolts=0,climbs=0;
+    for (const auto& a:route.Sites)
+    {
+        const auto at=Herd::Vector{a.X,a.Y},axis=Herd::Direction(a.Heading);
+        if (at.Size2()>245.*245.) ++outer[a.Kind];
+        Require(Notice(a.Kind,{1.,0.,4.,0.},false)!=Cue::None &&
+                Notice(a.Kind,{1.,0.,0.,30.},true)!=Cue::None &&
+                Notice(a.Kind,{1.,12.,4.,0.},false)==Cue::None,"approach, pause or vertical limit");
+        if (a.Kind==Squirrel)
+        {
+            const Bark::Hold here{a.Angle,a.Height};
+            for (const double shift:{0.,-.78,.78})
+            {
+                const auto flee=Bark::Choose(a.Key,1,here,here,true,false,a.Angle+.5*Herd::Circle+shift);
+                Require(flee.Distance>=12. && Bark::ClearPath(here,flee.To),"no climbing route");
+            }
+            ++climbs;
+        }
+        else if (a.Kind==Rabbit)
+        {
+            const std::array<Hare::XY,1> people{axis.Scale(-2.)};
+            const auto escape=Hare::Escape(people,axis,[&](Hare::XY step)
+            {
+                for (int k=1;k<=9;++k)
+                    if (!route.Clear(at.X+step.X*k/9.,at.Y+step.Y*k/9.,.45)) return false;
+                return true;
+            },Hare::Jink(Unit(a.Key),Unit(a.Key+1)));
+            Require(escape.Clear && Hare::Away(people,escape.Direction),"no dry escape to cover");
+            ++bolts;
+        }
+        else
+        {
+            const auto family=Herd::AtGlade(at,a.Heading);
+            const std::array<Herd::Vector,1> people{Herd::Delta(at,axis.Scale(8.))};
+            for (unsigned decision=1;decision<=4;++decision)
+            {
+                const auto flee=Herd::Choose(a.Key,decision,family,at,at,people,true,
+                    [&](int i,Herd::Vector end)
+                    {
+                        const auto step=Herd::Delta(end,family[i]);
+                        for (int k=1;k<=16;++k)
+                            if (!route.Clear(family[i].X+step.X*k/16.,family[i].Y+step.Y*k/16.,.65))
+                                return false;
+                        return true;
+                    },decision>1);
+                if (!flee.Seconds) continue;
+                for (int i=0;i<Herd::Size;++i)
+                    Require(Herd::Delta(people[0],family[i]).Dot(Herd::Delta(flee.To[i],family[i]))<=1.e-7,
+                        "flight toward visitor");
+                ++mobile;
+                break;
+            }
+        }
+    }
+    Require(outer[Deer] && outer[Rabbit]>=3 && outer[Squirrel]>=8,"empty outer woods");
+    Require(mobile+bolts+climbs==int(route.Sites.size()),"blocked family escape");
+    std::cout<<"proxy flight families="<<mobile<<" rabbits="<<bolts<<" climbs="<<climbs<<std::endl;
+}
+
+static void Run(const std::string& dir,const std::string& name,const Land::FEntry& entry,int expected)
+{
+    auto trees=ReadTrees(dir+"/"+name+"Slope.csv",expected);
+    const auto world=Land::ForestFor({entry.Seed,512.,84.},entry.Digest);
+    Require(Cove::Reference(&world,1) && world.Digest==entry.Digest,"wrong terrain");
+    std::vector<Animal> first;
+    for (int pass=0;pass<2;++pass)
+    {
+        Stand canopy;
+        for (const auto& t:trees) Require(canopy.Add(t),"unacceptable parent");
+        Require(canopy.Freeze(world),"wrong accepted stand");
+        const auto no=[](auto,auto){Require(false,"unexpected proposal");return false;};
+        for (int v:{0,2}) Grove::Visit(v,8,world,canopy,no);
+        Grove::Visit(1,7,world,canopy,no);
+        Grove::Visit(1,8,world,Stand{},no);
+        Route route{world,trees};
+        const auto n=Grove::Visit(1,8,world,canopy,[&](auto r,auto c){return route.Try(r,c);});
+        Require(n.Probes<=Grove::ProbeLimit,"probe cap");
+        Require(route.Sites.size()>=40 && n.Families[0] && n.Families[2] &&
+            n.Refuges[0]>=2 && n.Refuges[1]>=2 && n.Refuges[2]>=4 &&
+            n.Climbers[0]>=5 && n.Climbers[1]>=6 && n.Climbers[2]>=8,"too few encounters");
+        const auto bounds=Grove::Balance(entry.Digest);
+        for (int i=0;i<3;++i)
+            Require(n.Families[i]<=bounds[0].Limit[i] && n.Refuges[i]<=bounds[1].Limit[i] &&
+                n.Climbers[i]<=bounds[2].Limit[i],"over capacity");
+        if (pass) Require(first==route.Sites,"order-dependent census");
+        else
+        {
+            std::cout<<name<<" parents="<<expected<<" probes="<<n.Probes<<" groups="<<route.Sites.size();
+            for (const auto band:{n.Families,n.Refuges,n.Climbers})
+                std::cout<<" ["<<band[0]<<","<<band[1]<<","<<band[2]<<"]";
+            std::cout<<std::endl;
+            for (Species k:{Deer,Rabbit,Squirrel})
+                for (const auto& a:route.Sites)
+                    if (a.Kind==k && Square(a.X)+Square(a.Y)>255.*255.)
+                    {
+                        std::cout<<Catalogue[k].Name<<" "<<a.X<<" "<<a.Y<<std::endl;
+                        break;
+                    }
+            Walk(route);
+            const auto blocked=Grove::Visit(1,8,world,canopy,[](auto,auto){return false;});
+            Require(blocked.Probes<=Grove::ProbeLimit && blocked.Families==Grove::Bands{} &&
+                blocked.Climbers==Grove::Bands{} && blocked.Refuges==Grove::Bands{},"unsafe fallback");
+            first=route.Sites;
+            std::reverse(trees.begin(),trees.end());
+        }
+    }
+}
+
+int main(int argc,char** argv)
+{
+    try
+    {
+        Require(argc==2,"supply Biosphere Belt CSV directory");
+        Run(argv[1],"Wildwood",Land::Wildwood,8922);
+        Run(argv[1],"Corrie",Land::Corrie,6423);
+        Run(argv[1],"Ridge",Land::Ridge,8094);
+    }
+    catch (const std::exception& error) {std::cerr<<error.what()<<std::endl;return 1;}
+}

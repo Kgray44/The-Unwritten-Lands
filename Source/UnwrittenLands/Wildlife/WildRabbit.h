@@ -3,6 +3,7 @@
 
 namespace Wilds
 {
+bool RefugeFit(UWorld& World,const AIsland& Land,FVector From,FVector To,double Now);
 bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
                  TConstArrayView<Walker> Players,SenseWork& Work,bool Audit);
 }

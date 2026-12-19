@@ -258,7 +258,8 @@ void ALivingWilds::Draw(double Now)
             }
 #if WITH_EDITOR
             if (Audit && FParse::Param(FCommandLine::Get(),TEXT("WildTravel")) &&
-                (Type==Thrush || Type==Trout || Type==Gull || Type==Deer || Type==Squirrel) && Tail>.5)
+                (Type==Thrush || Type==Trout || Type==Gull || Type==Deer || Type==Squirrel ||
+                 (Type==Rabbit && SurveyForestVersion==1)) && Tail>.5)
             {
                 for (int J=0;J<Animals.Num();++J)
                 {

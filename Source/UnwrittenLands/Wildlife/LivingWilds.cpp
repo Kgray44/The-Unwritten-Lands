@@ -312,7 +312,9 @@ void ALivingWilds::Tick(float DeltaSeconds)
     const double Now=Clock->GetServerWorldTimeSeconds();
     if (HasAuthority())
     {
-        if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest || Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version)
+        if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest ||
+            Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version ||
+            SurveyForestVersion!=Island->Recipe.ForestVersion)
         {
             if (Island->Recipe.Version==8 && PendingCove==Island->WorldId && Now<NextSense) return;
             Release();
