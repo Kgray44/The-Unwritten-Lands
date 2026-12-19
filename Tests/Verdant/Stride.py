@@ -11,6 +11,28 @@ def route(choice="Wildwood"):
     return ",".join(x for x in menu if not x.endswith(("Shot"," Frame")))
 
 
+def grass_receipt(data):
+    """Compare actual component placements only in the diagnostic run."""
+    requested="-WildwoodDuneBent" in data
+    if requested:
+        assert data.count("WILDWOOD_DUNEBENT ")==1
+        assert "WILDWOOD_DUNEBENT selected=1 fallback=0" in data
+    else:
+        assert "WILDWOOD_DUNEBENT " not in data
+    if "-GrassProof" not in data:
+        assert "WILDWOOD_GRASS tile=" not in data
+        return None
+    display="SM_DuneBent" if requested else "SM_Marram"
+    rows=re.findall(r"WILDWOOD_GRASS tile=(-?\d+,-?\d+) base=SM_Marram display="+display+
+                    r" lod=0\.70 installed=1 n=([1-9]\d*) poses=([0-9a-f]{8})(?=\s|$)",data)
+    assert rows and len(rows)==data.count("WILDWOOD_GRASS tile=")
+    tiles={}
+    for key,count,signature in rows:
+        assert tiles.setdefault(key,(count,signature))==(count,signature),key
+    assert len(tiles)>1
+    return tiles
+
+
 def run(log):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
@@ -66,7 +88,7 @@ def run(log):
         misses=[lo+i for i,r in enumerate(rows) if float(r[header.index("FrameTime")])>1000/60]
         print(label,hi-lo,"p95", {k:round(v["p95"],3) for k,v in table.items()},
               "frame p99",table["FrameTime"]["p99"],"misses",len(misses),misses[:12])
-    return meta,floor,proof
+    return meta,floor,proof,grass_receipt(data)
 
 
 if __name__=="__main__":

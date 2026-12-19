@@ -5,6 +5,9 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Biosphere/Sward.h"
+#include "StaticMeshCompiler.h"
+#include "Engine/StaticMeshSourceData.h"
+#include "Misc/Crc.h"
 #endif
 #include "Verdant/WoodlandDisplay.h"
 #include "CoastLandform.h"
@@ -661,7 +664,11 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     Generated.Add(Batch);
     Handle=Batch;
     Batch->SetupAttachment(Land);
-    Batch->SetStaticMesh(Grass);
+    UStaticMesh* DisplayGrass=Grass.Get();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (MeadowStudyGrass) DisplayGrass=MeadowStudyGrass.Get();
+#endif
+    Batch->SetStaticMesh(DisplayGrass);
     Batch->SetLODDistanceScale(MeadowLODScale(Grass.Get()));
     if (MeadowWind) Batch->SetMaterial(0,MeadowWind);
     else if (GrassOverride) Batch->SetMaterial(0,GrassOverride);
@@ -685,6 +692,28 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);
 #endif
     Batch->AddInstances(Plants,false,false,false);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Hash the transforms actually returned by the component, including cached
+    // tiles. Keep this diagnostic out of cost trials and the residency store.
+    if (MeadowWind && IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("GrassProof")))
+    {
+        const int32 Count=Batch->GetInstanceCount();
+        bool Match=Batch->IsRegistered() && Batch->GetStaticMesh()==DisplayGrass &&
+            Batch->GetMaterial(0)==MeadowWind.Get() && Count==Plants.Num();
+        uint32 Signature=0;
+        for (int32 I=0;Match && I<Count;++I)
+        {
+            FTransform Mounted;
+            Match=Batch->GetInstanceTransform(I,Mounted,false) && !Mounted.ContainsNaN();
+            if (!Match) break;
+            const FMatrix44f Matrix(Mounted.ToMatrixWithScale());
+            Signature=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Signature);
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_GRASS tile=%d,%d base=%s display=%s lod=%.2f installed=%d n=%d poses=%08x"),
+            Key.X,Key.Y,*GetNameSafe(Grass.Get()),*GetNameSafe(Batch->GetStaticMesh()),MeadowLODScale(Grass.Get()),
+            int(Match),Count,Signature);
+    }
+#endif
     if (MeadowResidency) MeadowResidency->Remember(Key,MoveTemp(Plants));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Work)
@@ -696,3 +725,32 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     }
 #endif
 }
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+void AIsland::SelectMeadowStudy()
+{
+    // The Marram footprint, root fit, tile cache and motion stay authoritative.
+    MeadowStudyGrass=nullptr;
+    const bool Stock=Grass && GrassOverride && MeadowWind && MeadowWind->Parent==GrassOverride &&
+        Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
+        GrassOverride->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass") &&
+        MeadowLODScale(Grass.Get())==.70f;
+    UStaticMesh* Candidate=Stock ? LoadObject<UStaticMesh>(nullptr,
+        TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_DuneBent.SM_DuneBent")) : nullptr;
+    if (Candidate && Candidate->IsCompiling())
+        FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Candidate,1));
+    bool Valid=Candidate && !Candidate->IsCompiling() && !Grass->IsCompiling() &&
+        Candidate->GetStaticMaterials().Num()==1 && Candidate->GetMaterial(0)==GrassOverride.Get() &&
+        Candidate->GetNumLODs()==3 && Grass->GetNumLODs()==3 && Candidate->GetNumSourceModels()==3 &&
+        Candidate->GetBounds().Origin.Equals(Grass->GetBounds().Origin,.001) &&
+        Candidate->GetBounds().BoxExtent.Equals(Grass->GetBounds().BoxExtent,.001);
+    constexpr int32 Triangles[]={1328,342,57};
+    constexpr float Screens[]={1.f,.18f,.075f};
+    for (int32 L=0;Valid && L<3;++L)
+        Valid=Candidate->GetNumSections(L)==1 && Candidate->GetNumTriangles(L)==Triangles[L] &&
+            (!L || Candidate->GetNumTriangles(L)<=Grass->GetNumTriangles(L)) &&
+            FMath::Abs(Candidate->GetSourceModel(L).ScreenSize.Default-Screens[L])<.00001f;
+    if (Valid) MeadowStudyGrass=Candidate;
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DUNEBENT selected=%d fallback=%d"),int(Valid),int(!Valid));
+}
+#endif

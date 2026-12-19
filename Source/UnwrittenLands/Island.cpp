@@ -514,6 +514,9 @@ void AIsland::ClearGenerated()
     StoneTiles.Reset();
     StoneRadius=0.;
     MeadowWind=nullptr;
+#if WITH_EDITORONLY_DATA
+    MeadowStudyGrass=nullptr;
+#endif
     WetStone=nullptr;
     WetShingle=nullptr;
     MeadowSettled=false;
@@ -1390,6 +1393,11 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         {
             MeadowWind=UMaterialInstanceDynamic::Create(Mat,this);
             WindSurfaces.Add(MeadowWind);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (GetNetMode()==NM_Standalone && IsWildwood() && MeadowWind &&
+                Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent")))
+                SelectMeadowStudy();
+#endif
         }
         else if (!GetWorld()->IsGameWorld())
             if (const auto* Grid=GroundMesh->GetProcMeshSection(0))

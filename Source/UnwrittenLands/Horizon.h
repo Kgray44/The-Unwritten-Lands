@@ -536,6 +536,13 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Soil;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> MeadowWind;
+#if WITH_EDITORONLY_DATA
+    UPROPERTY(Transient, DuplicateTransient)
+    TObjectPtr<UStaticMesh> MeadowStudyGrass;
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    void SelectMeadowStudy();
+#endif
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetStone;
     UPROPERTY(Transient)
