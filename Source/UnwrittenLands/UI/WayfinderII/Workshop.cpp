@@ -28,7 +28,7 @@ class SWorkshop final : public SLeafWidget
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
         Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid, Redo, Grab,
-        TraceWire, NextWire, CutWire, Shorten, Lengthen };
+        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim };
     struct Target
     {
         Action Op=Action::None;
@@ -47,6 +47,8 @@ class SWorkshop final : public SLeafWidget
     bool FollowGrip=false;
     TArray<Ingenuity::Forge::Wire> BeforeRemoval;
     Bench::Id RemovedSwitch=0,ReviewLamp=0;
+    Bench::Id ReviewFirst=0,ReviewSecond=0;
+    Bench::Token LastFit{};
     Jig::Vec LampHome{};
     TOptional<FTransform> FrontView;
 #endif
@@ -56,6 +58,9 @@ class SWorkshop final : public SLeafWidget
     Jig::PartsTray Tray;
     Jig::CarriedPart Hand;
     Jig::RimRoute Rims;
+    Bench::Id DetachWheel=0,DetachPath=0;
+    Bench::Stamp DetachSeen{};
+    int PickedRims=0;
     Jig::LeadRoute Leads;
     Jig::TrayLayout Bar{};
     Tool Mode=Tool::Inspect;
@@ -150,12 +155,14 @@ class SWorkshop final : public SLeafWidget
             Hand.Cancel(*Host.Get());
             Leads.Cancel(*Host.Get());
             Rims.Cancel(*Host.Get());
-            if ((Mode==Tool::Part || Mode==Tool::Lead) && Pressed.Binding==Binding)
+            if ((Mode==Tool::Part || Mode==Tool::Lead || Mode==Tool::Rim) && Pressed.Binding==Binding)
                 Host->ClearRejected(Pressed);
         }
         ViewButton=EKeys::Invalid;
         ClearMotion();
         PlacementFailure.Reset();
+        DetachPath=DetachWheel=0;
+        PickedRims=0;
         Tray.Cancel();
         WireCycle=0;
         SelectedWire=0;
@@ -194,6 +201,12 @@ class SWorkshop final : public SLeafWidget
     {
         return Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started());
     }
+    // The rail, Enter and X use the exact preview or installed route.
+    Target FitTarget() const
+    {
+        if (Mode==Tool::Rim && DetachPath) return {Action::Unbelt,DetachPath};
+        return {Action::Confirm,0,-1,Shown};
+    }
     Target AtPointer() const
     {
         if (Pointer.Y<48*Unit)
@@ -211,7 +224,8 @@ class SWorkshop final : public SLeafWidget
                 // A brake press must not become a restart if the flywheel
                 // stops between press and release.
                 if (Choice==Action::Crank) return {Choice,0,int(Host->Read().Turning)};
-                return {Choice,0,-1,Button==6 ? Shown : Bench::Token{}};
+                if (Choice==Action::Confirm) return FitTarget();
+                return {Choice};
             }
             return {};
         }
@@ -254,7 +268,21 @@ class SWorkshop final : public SLeafWidget
         if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) &&
             Id && Id==DriveHandle(Host->Read()))
             return {Action::Crank,Id,int(Host->Read().Turning)};
-        if (Mode==Tool::Rim && !Id && Shown.Sequence) return {Action::Confirm,0,-1,Shown};
+        if (Mode==Tool::Rim)
+        {
+            // Only extend an exposed rim into empty space. A click away
+            // from a target must never confirm a belt or remove one.
+            if (Id) return {Action::Pick,Id};
+            double Best=FMath::Square(13.*Unit);
+            Bench::Id Nearby=0;
+            for (const auto& Mark:Marks)
+            {
+                const auto D=(Pointer-Mark.Pixel).SizeSquared();
+                if (D<Best) { Best=D; Nearby=Mark.Item; }
+            }
+            if (Nearby && Host->Visible(Nearby)) return {Action::Pick,Nearby};
+            return {};
+        }
         return {Action::Pick,Id,Pin};
     }
     Target Resolve(FKey Key,const FModifierKeysState* Modifiers=nullptr) const
@@ -280,7 +308,9 @@ class SWorkshop final : public SLeafWidget
             return Hit;
         }
         if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Left)
-            return Mode==Tool::Inspect ? Target{Action::Lift,0,Tray.Selection()} : Target{Action::Confirm,0,-1,Shown};
+            return Mode==Tool::Inspect ? Target{Action::Lift,0,Tray.Selection()} : FitTarget();
+        if (Mode==Tool::Rim && (Key==EKeys::BackSpace || Key==EKeys::Gamepad_FaceButton_Top))
+            return {Action::UndoRim};
 #if WII_HAS_REFIT
         if (IdleTool() && Key==EKeys::F) return {Action::RefitReel};
 #endif
@@ -300,6 +330,7 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::C) return {Action::Crank,0,int(Host->Read().Turning)};
         if (Key==EKeys::Delete)
         {
+            if (Mode==Tool::Rim) return DetachPath ? FitTarget() : Target{Action::UndoRim};
             const auto Aim=AtPointer();
             if (OnWire(Aim.Op) || (Aim.Item && Aim!=Hover)) return {};
             if (Mode==Tool::Lead && !Leads.Started() && Aim.Item)
@@ -622,6 +653,46 @@ class SWorkshop final : public SLeafWidget
         }
         return Count;
     }
+    // Use a visible point on the actual rim. The hub can be behind
+    // a crank or generator. Both the cue and the editor route use this.
+    bool RimPoint(const Jig::Part& Part,const FTransform& Frame,Jig::Vec Eye,FVector2D& Pixel) const
+    {
+        for (const auto Offset:{Part.Up(),Part.Side(),Part.Up()*-1.,Part.Side()*-1.})
+        {
+            const auto Point=Part.Pos+Offset*(.94*Part.Radius);
+            int Pin=-1;
+            const auto Direction=Point-Eye;
+            const double Length=Direction.Norm();
+            if (!(Length>0.) || Host->Hit(Eye,Direction*(1./Length),Pin)!=Part.Id) continue;
+            const auto World=Frame.TransformPosition(FVector(Point.X,Point.Y,Point.Z));
+            if (Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(World,Pixel,true) &&
+                Pixel.X>14*Unit && Pixel.X<Extent.X-14*Unit && Pixel.Y>94*Unit && Pixel.Y<Extent.Y-112*Unit)
+                return true;
+        }
+        return false;
+    }
+    static FString Attachments(const Bench::Snapshot& View,Bench::Id Id)
+    {
+        FString Result;
+        const int Count=LeadCount(View,Id);
+        if (Count) Result=FString::Printf(TEXT(" + %d %s"),Count,Count==1 ? TEXT("wire") : TEXT("wires"));
+        const int I=View.Installed.Index(Id);
+        if (I>=0 && Bench::LoopOn(View.Installed,Id))
+            Result+=View.Installed.Parts[I].Type==Jig::Kind::Pulley ? TEXT(" + belt") : TEXT(" + chain");
+        return Result;
+    }
+    bool DetachCurrent(const Bench::Snapshot& S) const
+    {
+        return Mode==Tool::Rim && DetachPath && DetachSeen==S.Seen &&
+            S.Write.Status==Bench::Result::Available && Bench::LoopOn(S.Installed,DetachWheel)==DetachPath &&
+            Host->Visible(DetachWheel);
+    }
+    void RouteReply(Bench::Reply Answer)
+    {
+        Shown={};
+        if (Answer.Status==Bench::Result::Available || Answer.Status==Bench::Result::Preview) Until=0.;
+        else Report(Answer);
+    }
     void Execute(Target Choice)
     {
         auto& H=*Host.Get();
@@ -724,7 +795,24 @@ class SWorkshop final : public SLeafWidget
                 const auto Mods=FSlateApplication::Get().GetModifierKeys();
                 Report(Hand.Adjust(S,H,Mods.IsAltDown() ? Jig::Adjustment::Depth : Axis,Step,Mods.IsShiftDown()));
             }
-            if (Mode==Tool::Rim) Report(Rims.Adjust(S,H,Step));
+            if (Mode==Tool::Rim && !DetachPath) RouteReply(Rims.Adjust(S,H,Step));
+            return;
+        }
+        case Action::UndoRim:
+            if (Mode!=Tool::Rim) return;
+            if (DetachPath) { DetachWheel=DetachPath=0; Until=0.; }
+            else if (PickedRims) RouteReply(Rims.Undo(S,H));
+            return;
+        case Action::Unbelt:
+        {
+            if (Id!=DetachPath || !DetachCurrent(S))
+            { ResetTools(); Say(TEXT("Drive changed. Select the belt again.")); return; }
+            const auto Gate=H.CanRemove(Seen,Id);
+            if (Gate.Status!=Bench::Result::Available) { Report(Gate); return; }
+            const auto Answer=H.Remove(Seen,Id);
+            Report(Answer);
+            if (Answer.Status==Bench::Result::Committed)
+                Say(Pad ? TEXT("Drive disconnected     Select Undo to restore") : TEXT("Drive disconnected     U   Restore"));
             return;
         }
         case Action::Dismantle:
@@ -732,13 +820,12 @@ class SWorkshop final : public SLeafWidget
             if (!Id) {Say(TEXT("Point at the part you want to remove"));return;}
             const auto Gate=H.CanRemove(Seen,Id);
             if (Gate.Status!=Bench::Result::Available) { Report(Gate); return; }
-            const int Count=LeadCount(S,Id);
+            const auto Attached=Attachments(S,Id);
             const auto Answer=H.Remove(Seen,Id);
             Report(Answer);
             if (Answer.Status==Bench::Result::Committed)
             {
-                FString Removed=Count ? FString::Printf(TEXT("Removed part and %d %s"),Count,
-                    Count==1 ? TEXT("wire") : TEXT("wires")) : FString(TEXT("Part removed"));
+                const FString Removed=TEXT("Removed part")+Attached;
                 Say(Removed+(Pad ? TEXT("     Select Undo to restore") : TEXT("     U   Restore")));
             }
             return;
@@ -763,7 +850,22 @@ class SWorkshop final : public SLeafWidget
                 if (Answer.Status==Bench::Result::Available || Answer.Status==Bench::Result::Preview) Until=0.;
                 else Report(Answer);
             }
-            else if (Mode==Tool::Rim) Report(Rims.Pick(S,H,Id));
+            else if (Mode==Tool::Rim)
+            {
+                const auto Path=Bench::LoopOn(S.Installed,Id);
+                if (Path)
+                {
+                    if (PickedRims) { Say(TEXT("Already connected. Choose a free wheel.")); return; }
+                    if (!H.Visible(Id)) return;
+                    DetachWheel=Id;
+                    DetachPath=Path;
+                    DetachSeen=Seen;
+                    Until=0.;
+                    return;
+                }
+                if (DetachPath) { Say(Pad ? TEXT("Y   Clear selection") : TEXT("Backspace   Clear selection")); return; }
+                RouteReply(Rims.Pick(S,H,Id));
+            }
             else if (Id)
             {
                 const int I=S.Installed.Index(Id);
@@ -773,6 +875,11 @@ class SWorkshop final : public SLeafWidget
             }
             return;
         case Action::Confirm:
+            if (Mode==Tool::Rim && !Choice.Shown.Sequence)
+            {
+                Say(PickedRims<2 ? TEXT("Pick two free pulleys or two sprockets") : TEXT("Check the path and tension below"));
+                return;
+            }
             if (!Choice.Shown.Sequence)
             {
                 Say(Mode==Tool::Part && !PlacementFailure.IsEmpty() ? PlacementFailure :
@@ -780,6 +887,7 @@ class SWorkshop final : public SLeafWidget
                 return;
             }
             {
+                const bool Routing=Mode==Tool::Rim;
                 const bool Wiring=Mode==Tool::Lead;
                 const bool StayWiring=Wiring && !LooseLead;
                 const auto Answer=Mode==Tool::Part ? Hand.Confirm(S,H,Choice.Shown) :
@@ -792,6 +900,8 @@ class SWorkshop final : public SLeafWidget
                     ResetTools();
                 }
                 Report(Answer);
+                if (Routing && Answer.Status==Bench::Result::Committed)
+                    Say(Pad ? TEXT("Drive connected     Select Undo to restore") : TEXT("Drive connected     U   Undo"));
                 if (StayWiring && Answer.Status==Bench::Result::Committed &&
                     H.Read().Installed.Wires<Ingenuity::Forge::MaxWires)
                 {
@@ -922,6 +1032,56 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        if (Command==TEXT("BenchRim1") || Command==TEXT("BenchRim2"))
+        {
+            const auto Ray=Jig::AimAt(*Owner.Get(),Host->Frame(),Pointer);
+            const auto& L=Host->Read().Installed;
+            int N=Command==TEXT("BenchRim1") ? 1 : 2;
+            for (int I=0;I<L.Count;++I)
+                if (L.Parts[I].Type==Kind::Pulley && --N==0)
+                    return Ray && RimPoint(L.Parts[I],Host->Frame(),Ray->Eye,Pointer);
+            return false;
+        }
+        if (Command==TEXT("BenchCheckBelt") || Command==TEXT("BenchCheckFree") ||
+            Command==TEXT("BenchCheckGone") || Command==TEXT("BenchCheckFit") || Command==TEXT("BenchCheckOne"))
+        {
+            const auto& L=Host->Read().Installed;
+            if (L.Wires!=3 || BeforeRemoval.Num()!=3) return false;
+            for (int I=0;I<3;++I) if (BeforeRemoval[I]!=L.Cables[I]) return false;
+            const bool Gone=Command==TEXT("BenchCheckGone"),Fit=Command==TEXT("BenchCheckFit");
+            const bool Fitted=Command==TEXT("BenchCheckBelt");
+            if (L.Routes!=int(Fitted) || L.Count!=11-int(Gone)) return false;
+            if (!ReviewFirst)
+            {
+                if (!Fitted || L.Paths[0].Count!=2) return false;
+                ReviewFirst=L.Paths[0].Wheel[0];
+                ReviewSecond=L.Paths[0].Wheel[1];
+            }
+            if ((L.Index(ReviewFirst)<0)!=Gone || L.Index(ReviewSecond)<0) return false;
+            if (Fit || Command==TEXT("BenchCheckOne"))
+            {
+                if (Mode!=Tool::Rim || DetachPath || PickedRims!=(Fit ? 2 : 1)) return false;
+                Bench::Id First=0,Second=0;
+                Rims.Show(Host->Read(),*Host.Get(),[&](const Jig::Part& Part,int Order){
+                    if (Order==1) First=Part.Id;
+                    if (Order==2) Second=Part.Id;
+                });
+                if (First!=ReviewFirst || Second!=(Fit ? ReviewSecond : 0u)) return false;
+                if (Fit)
+                {
+                    if (!Shown.Sequence || LastFit==Shown) return false;
+                    LastFit=Shown;
+                }
+                else if (!LastFit.Sequence || Shown.Sequence) return false;
+            }
+            else if (Mode!=Tool::Inspect) return false;
+            const auto& Path=L.Paths[0];
+            if (Fitted && (!Path.Id || Path.Count!=2 || Path.Wheel[0]!=ReviewFirst ||
+                Path.Wheel[1]!=ReviewSecond || !(Path.Rest>0.))) return false;
+            UE_LOG(LogTemp,Display,TEXT("BENCH_BELT check=%s part=%u mate=%u loop=%u rest=%.6f"),
+                *Command,ReviewFirst,ReviewSecond,Fitted ? Path.Id : 0u,Fitted ? Path.Rest : 0.);
+            return true;
+        }
         if (Command==TEXT("BenchDown") || Command==TEXT("BenchUp"))
         {
             const bool Pressing=Command==TEXT("BenchDown");
@@ -1180,7 +1340,7 @@ public:
     {
         if (Pull.Released()) return FReply::Handled();
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
-        if ((Event.IsControlDown() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
+        if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
         {
             ZoomSteps=FMath::Clamp(ZoomSteps+double(Event.GetWheelDelta()),-12.,12.);
             return FReply::Handled();
@@ -1323,9 +1483,52 @@ public:
         }
         else if (Mode==Tool::Rim)
         {
-            Shown=Jig::DrawRoute(HUD,Surface,Frame,S,Rims,H,Visible);
-            Help=Pad ? TEXT("A select rims in order     LB/RB tension     X fit     B cancel") :
-                TEXT("Click matching rims in order     Wheel tension     Enter fit     Esc cancel");
+            if (DetachPath && !DetachCurrent(S))
+            {
+                DetachPath=DetachWheel=0;
+                Say(TEXT("Drive changed. Select the belt again."));
+            }
+            TArray<Bench::Id,TInlineAllocator<6>> Selected;
+            Rims.Show(S,H,[&](const Jig::Part& Part,int){ Selected.Add(Part.Id); });
+            PickedRims=Selected.Num();
+            const bool Chain=PickedRims && S.Installed.Parts[S.Installed.Index(Selected[0])].Type==Jig::Kind::Sprocket;
+            int FreePulleys=0,FreeSprockets=0;
+            for (int I=0;I<S.Installed.Count;++I)
+            {
+                const auto& P=S.Installed.Parts[I];
+                if (!P.Wheel() || Selected.Contains(P.Id)) continue;
+                const auto Path=Bench::LoopOn(S.Installed,P.Id);
+                if (DetachPath && Path!=DetachPath) continue;
+                if (PickedRims && (Path || Chain!=(P.Type==Jig::Kind::Sprocket))) continue;
+                if (!Path)
+                {
+                    if (P.Type==Jig::Kind::Pulley) ++FreePulleys;
+                    else ++FreeSprockets;
+                }
+                FVector2D At;
+                if (!RimPoint(P,Frame,Ray->Eye,At)) continue;
+                Marks.Add(TerminalMark{At,P.Id,-1});
+                // Plus for an open groove, minus for an installed drive.
+                const auto Tint=DetachPath ? FLinearColor(1.f,.38f,.18f) : Path ? Ink.Ivory : Ink.Brass;
+                Jig::Stud(HUD,At.X,At.Y,9*Unit,Ink.Deep);
+                HUD.DrawLine(At.X-5*Unit,At.Y,At.X+5*Unit,At.Y,Tint,2*Unit);
+                if (!Path) HUD.DrawLine(At.X,At.Y-5*Unit,At.X,At.Y+5*Unit,Tint,2*Unit);
+            }
+            if (PickedRims) Shown=Jig::DrawRoute(HUD,Surface,Frame,S,Rims,H,Visible);
+            const FString UndoPick=Pad ? TEXT("Y   Step back") : TEXT("Backspace   Step back");
+            if (DetachPath)
+                Help=(Pad ? TEXT("X   Cut loop only     Keep the wheels     ") :
+                    TEXT("Enter   Cut loop only     Keep the wheels     "))+Cancel;
+            else if (Shown.Sequence)
+                Help=(Pad ? TEXT("X   Fit     LB/RB   Length     ") : TEXT("Enter   Fit     Wheel   Length     "))+UndoPick;
+            else if (PickedRims)
+                Help=(PickedRims>1 ? TEXT("Check route and length     ") :
+                    Chain ? TEXT("Choose another sprocket     ") : TEXT("Choose another pulley     "))+UndoPick;
+            else if (FreePulleys>=2 || FreeSprockets>=2)
+                Help=TEXT("+   Pick two pulleys for a belt or two sprockets for a chain     ")+Cancel;
+            else if (S.Installed.Routes)
+                Help=TEXT("-   Select a fitted wheel to change its belt or chain     ")+Cancel;
+            else Help=TEXT("Place two pulleys or two sprockets first     ")+Cancel;
         }
         else if (Mode==Tool::Lead)
         {
@@ -1506,6 +1709,19 @@ public:
             }
         }
         else WireCycle=0;
+        if (Mode==Tool::Rim && Hover.Op==Action::Pick && Hover.Item && !DetachPath)
+        {
+            const int Slot=S.Installed.Index(Hover.Item);
+            if (Slot>=0 && S.Installed.Parts[Slot].Wheel())
+            {
+                const bool Pulley=S.Installed.Parts[Slot].Type==Jig::Kind::Pulley;
+                if (Bench::LoopOn(S.Installed,Hover.Item))
+                    Help=PickedRims ? TEXT("Wheel in use. Choose a free wheel.") :
+                        Accept+(Pulley ? TEXT("   Select installed belt") : TEXT("   Select installed chain"));
+                else if (!PickedRims)
+                    Help=Accept+(Pulley ? TEXT("   Start belt here") : TEXT("   Start chain here"));
+            }
+        }
         const bool DeleteAim=Hover.Op==Action::Dismantle && Hover.Item!=0;
         if (Hover.Item && (DeleteAim || (Mode==Tool::Inspect && (Hover.Op==Action::Pick || Hover.Op==Action::Crank))))
         {
@@ -1529,10 +1745,9 @@ public:
             }
             if (DeleteAim)
             {
-                const int Count=LeadCount(S,Hover.Item);
                 const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
-                Help=FString::Printf(TEXT("%s   Remove %s     %d attached %s     %s"),
-                    *Accept,*Title,Count,Count==1 ? TEXT("wire") : TEXT("wires"),*Cancel);
+                Help=FString::Printf(TEXT("%s   Remove %s%s     %s"),
+                    *Accept,*Title,*Attachments(S,Hover.Item),*Cancel);
                 for (int I=0;I<S.Installed.Wires;++I)
                 {
                     const auto& W=S.Installed.Cables[I];
@@ -1577,9 +1792,9 @@ public:
                 Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
             if (!Pad && S.Write.Status==Bench::Result::Available)
             {
-                const int Count=LeadCount(S,Hover.Item);
-                Help+=Count ? FString::Printf(TEXT("     Del   Remove with %d %s"),Count,
-                    Count==1 ? TEXT("wire") : TEXT("wires")) : FString(TEXT("     Del   Remove"));
+                if (I>=0 && S.Installed.Parts[I].Wheel())
+                    Help+=TEXT("     R   Belt tool");
+                Help+=TEXT("     Del   Remove")+Attachments(S,Hover.Item);
             }
         }
         if (Mode==Tool::Inspect && !Pad && S.Write.Status==Bench::Result::Available)
@@ -1594,7 +1809,7 @@ public:
         }
         if (Mode==Tool::Inspect && Pad && Hover.Item && !OnWire(Hover.Op) && S.Write.Status==Bench::Result::Available)
             Help+=TEXT("     Y   Lift");
-        static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Rims"),TEXT("Crank"),TEXT("Undo"),
+        static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Belt"),TEXT("Crank"),TEXT("Undo"),
             TEXT("Remove"),TEXT("Confirm"),TEXT("Leave")};
         static const TCHAR* Keys[]={TEXT("S"),TEXT("W"),TEXT("R"),TEXT("C"),TEXT("U"),TEXT("Del"),TEXT("Enter"),TEXT("F10")};
         // A short tool rail, then one separate, context-sized instruction.
@@ -1609,9 +1824,9 @@ public:
             const bool Hot=Pointer.Y<48*Unit && FMath::Abs(Pointer.X-X)<ToolWidth*.5*Unit;
             const bool On=(Op==Action::Crank && S.Turning) || (Mode==Tool::Lead && Op==Action::Lead) ||
                 (Mode==Tool::Rim && Op==Action::Rim) || (Mode==Tool::Remove && Op==Action::Remove) ||
-                (Op==Action::Confirm && Shown.Sequence);
+                (Op==Action::Confirm && (Shown.Sequence || DetachPath));
             const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
-                (Op==Action::Confirm && !IdleTool() && !Shown.Sequence) ||
+                (Op==Action::Confirm && !IdleTool() && !Shown.Sequence && !DetachPath) ||
                 (S.Turning && Op!=Action::Crank && Op!=Action::Leave);
             if (I)
             {
@@ -1648,7 +1863,7 @@ public:
                 Surface.DrawItem(KeyLabel);
             }
             Label(X+(Pad ? 0 : I==6 && Mode!=Tool::Inspect ? 19 : I==5 || I==7 ? 13 : 9)*Unit,25*Unit,
-                I==6 && Mode!=Tool::Inspect ? TEXT("Fit") : CaptionText,Shade);
+                I==6 && Mode!=Tool::Inspect ? (DetachPath ? TEXT("Cut") : TEXT("Fit")) : CaptionText,Shade);
         }
         const bool Notice=Now<Until;
         const auto& Prompt=Notice ? Note : Help;
@@ -1714,6 +1929,8 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
     if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
+    if (Command==TEXT("BenchBelt")) return Tap(EKeys::R);
+    if (Command==TEXT("BenchStepBack")) return Tap(EKeys::BackSpace);
     if (Command==TEXT("BenchDelete")) return Tap(EKeys::Delete);
     if (Command==TEXT("BenchUndo")) return Tap(EKeys::U);
     if (Command==TEXT("BenchMore")) return Tap(EKeys::RightBracket);
