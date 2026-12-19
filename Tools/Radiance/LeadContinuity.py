@@ -1,4 +1,8 @@
-"""Check RQ03 front-board continuity. Supply a complete review log and optionally a matched trial."""
+"""Check RQ03 front-board continuity using a control log and optionally a matched trial.
+
+Checks the recorded geometry and render tracks. Check the Core lease outcome
+separately before crediting a run. Neither timing nor visual quality is inferred.
+"""
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,7 +39,11 @@ def board(text):
     events = defaultdict(dict)
     transfers = defaultdict(dict)
     for kind, data in re.findall(r"\bMOTION_(LEAD|REBIND) ([^\r\n]+)", front):
-        row = dict(re.findall(r"(\w+)=([^\s]+)", data))
+        fields = re.findall(r"(\w+)=([^\s]+)", data)
+        row = dict(fields)
+        required = ("from", "to", "reset", "awake") if kind == "LEAD" else ("fromSlot", "toSlot", "retained")
+        if len(row) != len(fields) or not all(k in row for k in ("f", "id", *required)):
+            raise ValueError(f"incomplete or ambiguous {kind} record")
         f, i = int(row["f"]), int(row["id"])
         rows = (events if kind == "LEAD" else transfers)[f]
         if i <= 0 or f < 0 or i in rows:
@@ -52,13 +60,9 @@ def board(text):
     # Sparse refreshes in between must never masquerade as a shorter layout.
     edits = [f for f, group in sorted(events.items())
              if any(reset for _, reset, _ in group.values()) or transfers.get(f)]
-    seven = [f for f in edits if len(events[f]) == 7]
-    if len(seven) != 2:
-        raise ValueError("expected seven leads before deletion and after Undo")
-    edit_frames = tuple(f for f in edits if f >= seven[0])
-    if len(edit_frames) != 3 or edit_frames[-1] != seven[1]:
-        raise ValueError("ambiguous edit groups")
-    install, delete, undo = edit_frames
+    if [len(events[f]) for f in edits] != [1, 2, 3, 4, 5, 6, 7, 3, 7]:
+        raise ValueError("expected seven successive installations, deletion and Undo")
+    edit_frames = tuple(edits[-3:])
     layouts = [{i: v[0] for i, v in events[f].items()} for f in edit_frames]
     before, kept, after = layouts
     ids = list(before)
@@ -76,22 +80,37 @@ def board(text):
                 (b+".0", s+".1"), (g+".1", b+".1"), (c+".0", s+".1"), (g+".1", c+".1")]
     if list(before.values()) != expected:
         raise ValueError("unexpected RQ03 post topology")
-    for f, rows in events.items():
-        if f < install:
-            continue
-        live = kept if delete <= f < undo else before
+    # Legacy logs have no rebind telemetry. Once present, require every ID
+    # on every edit, including the six earlier layouts and the restored leads.
+    if transfers and set(transfers) != set(edits):
+        raise ValueError("incomplete or unexpected rebind frames")
+    live = []
+    expected_layout = dict(zip(edits, [ids[:n] for n in range(1, 8)] + [list(kept), ids]))
+    for f, rows in sorted(events.items()):
+        if f in expected_layout:
+            old, live = live, expected_layout[f]
+            if list(rows) != live:
+                raise ValueError(f"unexpected installation order at {f}")
+            if transfers and list(transfers[f]) != live:
+                raise ValueError(f"incomplete or misordered rebind layout at {f}")
+            for dst, i in enumerate(live):
+                reset = rows[i][1]
+                if not transfers:
+                    if not reset:
+                        raise ValueError(f"missing rebind for continuous lead {f}/{i}")
+                    continue
+                src, slot, retained = transfers[f][i]
+                prior = old.index(i) if i in old else -1
+                if (src, slot) != (prior, dst):
+                    raise ValueError(f"misbound lead {f}/{i}")
+                # A recreated wire may regain its ID but never its old history.
+                # The control resets even retained leads in unchanged slots.
+                if (prior < 0 and retained) or (not retained and not reset) or (
+                        prior != dst and retained and reset):
+                    raise ValueError(f"invalid retention or reset {f}/{i}")
         for i, (posts, _, _) in rows.items():
             if i not in live or posts != before[i]:
                 raise ValueError(f"orphan or changed lead {f}/{i}")
-    if any(f >= install and f not in (delete, undo) for f in transfers):
-        raise ValueError("unexpected survivor transfer outside an edit")
-    for f, old, new in ((delete, before, kept), (undo, kept, after)):
-        moves = transfers.get(f, {})
-        if moves and moves.keys() != kept.keys():
-            raise ValueError(f"incomplete survivor transfers at {f}")
-        for i, (src, dst, _) in moves.items():
-            if (src, dst) != (list(old).index(i), list(new).index(i)):
-                raise ValueError(f"misbound survivor {f}/{i}")
     return Board(before, kept, edit_frames, events, transfers)
 
 
@@ -109,8 +128,8 @@ def measure(text):
     result, settings = {}, []
     if undo-delete < 9:
         raise ValueError("insufficient separation between delete and Undo")
-    # The render history deliberately resets at edits. Compare unjittered
-    # projected centrelines directly, never interpret a reset as zero velocity.
+    # The control resets history at edits. Compare unjittered projected
+    # centrelines directly, never interpret a reset as zero velocity.
     for phase, start in (("delete", delete), ("undo", undo)):
         rows = {}
         window = range(start-1, start+9)
@@ -123,6 +142,26 @@ def measure(text):
             host = hosts[f]
             if view["cut"] != "0" or host["view"] != "1":
                 raise ValueError(f"lost fixed workshop camera at {f}")
+            if model.transfers:
+                # Cross-check the actual render pair against game-thread claims.
+                # No deleted tag should survive. Restored tags start unpaired.
+                for i in model.installed:
+                    tag = f"Lead_{i}"
+                    point = points.get((f, key, tag))
+                    if delete <= f < undo and i not in model.survivors:
+                        if point:
+                            raise ValueError(f"stale deleted track {f}/{i}")
+                        continue
+                    if not point or int(point["vertex"]) != 48:
+                        raise ValueError(f"missing rendered lead {f}/{i}")
+                    if f == start-1:
+                        continue
+                    prior = points.get((f-1, key, tag))
+                    reset = f == start and model.leads[f][i][1]
+                    same = prior is not None and prior["gen"] == point["gen"]
+                    expected_pair = not reset
+                    if flag(point, "pair") != expected_pair or same != expected_pair:
+                        raise ValueError(f"render history disagrees with edit {f}/{i}")
             settings.append({**{k: view[k] for k in (
                 "primary", "secondary", "output", "target", "method", "dynamic", "aa",
                 "historyPct", "historySamples", "blur", "blurMax", "blurShow", "blurQuality",
@@ -159,7 +198,8 @@ def measure(text):
         result[phase] = rows
     if any(v != settings[0] for v in settings):
         raise ValueError("render settings or camera changed across edit windows")
-    return dict(frames=model.frames, layout=model.installed, settings=settings[0], events=result)
+    return dict(frames=model.frames, layout=model.installed, settings=settings[0], events=result,
+                rebind_records=sum(map(len, model.transfers.values())))
 
 
 def compare(control, candidate):
@@ -177,6 +217,7 @@ def compare(control, candidate):
                 jump_px=[old["jump_px"], new["jump_px"]],
                 peak_px=[old["peak_from_prior_px"], new["peak_from_prior_px"]]))
     return dict(frames=control["frames"], settings=control["settings"], changes=changes,
+                rebind_records=[control["rebind_records"], candidate["rebind_records"]],
                 candidate_retained_all=all(r["retained"][1] == 1 for r in changes),
                 explicit_retention_contrast=all(r["retained"] == [0, 1] for r in changes))
 
