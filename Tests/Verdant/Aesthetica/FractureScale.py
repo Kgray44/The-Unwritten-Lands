@@ -113,6 +113,26 @@ def evaluate(p,n,jac,maps,minimum=0):
     return np.clip(.36+1.17*old,.42,1.41),factor,fade*np.linalg.norm(normal,axis=1),lod
 
 
+def toe_weight(p,n,grid):
+    # For this interval vcDryLand and veBluff are both zero. The route
+    # misses the carved channel and uses full mix defaults. Verify that
+    # even the largest possible filtered field cannot activate loose scree.
+    data=field(p,grid)
+    assert np.all((p[:,2]>0.) & (p[:,2]<=1.) & (data[:,1]>26.))
+    delta=data[:,2]
+    talus=grid[:,:,4]
+    fines=np.maximum(0.,grid[:,:,5]-talus)
+    packed=.5+.5*(talus-fines)/(.12+talus+fines)
+    v=field(p,packed[:,:,None])[:,0]
+    grade=1.-n[:,2]
+    loose=np.maximum(u(.52,.86,v),.61*(1.-u(.14,.48,v)))*(1.-u(.27,.51,grade))
+    # Each field is a weighted mean of values between -.5 and .5.
+    weight=u(.04,.32,p[:,2])*u(.08,.245,grade)*(1.-u(.0158,.017,delta))
+    assert np.all(loose[weight>0.]*(1.+.5*(.61+.38+.26))<.085)
+    assert np.all(weight[delta>=.017]==0.)
+    return weight
+
+
 def study(path):
     grid=np.fromfile(path,dtype="<f8").reshape(257,257,6)
     dy,dx=np.gradient(grid[:,:,0],4.)
@@ -131,13 +151,14 @@ def study(path):
               "tilt median",np.median(tilt).round(3),"mips",np.percentile(lod,[5,50,95]).round(2),
               "128 mean delta",np.abs(low-ratio).mean().round(5))
         p,n,jac,clear=rays(eye,(720,366,850,442),grid,ns)
-        delta=field(p,grid)[:,2]
         toe=clear&(p[:,2]<=1.)&(n[:,2]<.82)
-        exposed=toe&(delta<=.0158)&(p[:,2]>.04)
-        _,ratio,tilt,lod=evaluate(p[exposed],n[exposed],jac[exposed],maps)
-        assert np.any(exposed) and np.any(toe&~exposed)
-        print(frame,"toe,stone",toe.sum(),exposed.sum(),"mip",np.median(lod).round(2),
-              "field range",np.percentile(ratio,[5,50,95]).round(3))
+        weight=toe_weight(p[toe],n[toe],grid)
+        _,ratio,tilt,lod=evaluate(p[toe],n[toe],jac[toe],maps)
+        applied=1.+(ratio-1.)*weight
+        exposed=weight>0.
+        assert exposed.any() and not exposed.all() and np.all(applied[~exposed]==1.)
+        print(frame,"toe,stone",toe.sum(),exposed.sum(),"mip",np.median(lod[exposed]).round(2),
+              "weighted range",np.percentile(applied[exposed],[5,50,95]).round(3))
     # Synthetic 80 m bedding transect, including sub-centimetre inspection.
     x=np.arange(-40.,40.,.025)+95.
     p=np.stack([x,np.full_like(x,18.),9.-.09*(x-95.)],axis=1)
@@ -149,6 +170,14 @@ def study(path):
         print(size,"m/pixel, 12.8m repeat",round(corr,3) if corr is not None else "off","detail std",ratio.std().round(4),
               "tilt p95",np.percentile(tilt,95).round(3))
         if size==.40: assert np.all(ratio==1.)
+    # Look for a shifted or oblique recurrence as well as the nominal
+    # tile length. This is a transect diagnostic, not a visual judgement.
+    for angle in (0.,.43,1.21,1.57,-.61):
+        direction=axes[0]*np.cos(angle)+axes[1]*np.sin(angle)
+        trace=np.array([95.,18.,9.])+(x[:,None]-95.)*direction
+        _,signal,_,_=evaluate(trace,n,np.tile(axes*.09,(len(p),1,1)),maps)
+        peaks=[(np.corrcoef(signal[lag:],signal[:-lag])[0,1],lag*.025) for lag in range(320,721,4)]
+        print("angle rad",angle,"max correlation and lag m",np.round(max(peaks),3))
 
 
 if __name__=="__main__":
