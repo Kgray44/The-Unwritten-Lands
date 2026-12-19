@@ -11,9 +11,9 @@ bool AdmitsHabitat(const AIsland& Land)
 {
     const int Version=Land.Recipe.Version;
     if (Version!=Cove::Valley::Recipe) return Unwritten::Expedition::HasHabitat(Version);
+    if (Land.IsVerdantCove() && Land.HasAuthority())
+        return Cove::Policy(Version,Cove::Reference(Land.ReadyValley(),Land.AuthoredRevision));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    // ReadyValley verifies game thread, owner GUID, recipe field and digest.
-    // A normal editor session, a cooked build or a client cannot opt in.
     static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("LivingWilds")) &&
         !FParse::Param(FCommandLine::Get(),TEXT("NoLivingWilds")) &&
         FParse::Param(FCommandLine::Get(),TEXT("ValleyFooting"));

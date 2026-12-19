@@ -88,7 +88,9 @@ inline int FitCourse(const Field& field,const RillPoint* input,int count,RillPoi
     const int n=1+int(std::ceil(length/1.48));
     const double pitch=length/(n-1);
     std::array<RillPoint,BendCapacity> centre,trial;
-    std::array<double,BendCapacity> offsets;
+    // Both endpoints are fixed. Drain scores the outlet row too, so an
+    // indeterminate final offset can reject an otherwise valid channel.
+    std::array<double,BendCapacity> offsets{};
     int cursor=0;
     centre[0]=input[0];
     centre[n-1]=input[count-1];

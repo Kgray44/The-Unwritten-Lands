@@ -65,7 +65,12 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
         FApp::IsUnattended() && !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
         return Terra::Valley::GenerateCove(Field);
 #endif
-    return Terra::Valley::Generate(Field);
+    // The older valley producer is a private editor comparison only.
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("WaymarkTest")) &&
+        FApp::IsUnattended()) return Terra::Valley::Generate(Field);
+#endif
+    return Terra::Valley::GenerateCove(Field);
 }
 
 Coast::Field FieldFor(const FIslandRecipe& Recipe)
@@ -279,6 +284,14 @@ void AIsland::PostRegisterAllComponents()
 }
 
 void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
+bool AIsland::IsVerdantCove() const
+{
+    const auto* Grid=ReadyValley();
+    return Grid && Grid->Producer==Terra::Valley::CoveRevision && Digest==0x13780f7cu &&
+        AuthoredRevision==1 && Recipe.Seed==1166 && Recipe.Radius==512.f && Recipe.Relief==84.f &&
+        GetNetMode()==NM_Standalone && !ValleyTrial(*this);
+}
+
 const Terra::Valley::World* AIsland::ReadyValley() const
 {
     if (!IsInGameThread() || !Ready || Recipe.Version!=Terra::Valley::Recipe ||
@@ -374,7 +387,10 @@ void AIsland::Build()
     Unwritten::Ground::FGroundProbe Probe;
     Ready = false;
     if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
-    const bool Valley=Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this);
+    const bool Cove=Recipe.Version==Terra::Valley::Recipe && !ValleyTrial(*this) &&
+        GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone && HasAuthority() &&
+        Recipe.Seed==1166 && Recipe.Radius==512.f && Recipe.Relief==84.f && AuthoredRevision==1;
+    const bool Valley=Cove || (Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this));
     if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();
     const double Start = FPlatformTime::Seconds();
@@ -385,7 +401,8 @@ void AIsland::Build()
         ValleyWorld=MakeShared<Terra::Valley::World>(FreshValley(Field));
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
-        if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest)
+        if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
+            (Cove && (Prepared->Digest()!=0x13780f7cu || ValleyWorld->Producer!=Terra::Valley::CoveRevision)))
         {
             UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS refused invalid elevation or drainage"));
             ValleyWorld.Reset();
@@ -520,9 +537,11 @@ void AIsland::Build()
     bool Bedrock=LandscapeSettings->bValleyMaterials && LandscapeSettings->bValleyBedrock;
     bool Duff=LandscapeSettings->bValleyMaterials && !Bedrock;
     bool Pebbles=false,Shoulder=false,DistantRock=false;
+    bool WatershedTrial=Cove, Escarpment=Cove;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
-    const bool WatershedTrial=Valley && FParse::Param(Args,TEXT("ValleyWatershed"));
+    WatershedTrial|=Valley && FParse::Param(Args,TEXT("ValleyWatershed"));
+    Escarpment|=WatershedTrial && FParse::Param(Args,TEXT("ValleyEscarpment"));
     if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
         FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("unattended")) &&
         FParse::Param(Args,TEXT("RenderOffscreen")))
@@ -533,12 +552,12 @@ void AIsland::Build()
         DistantRock=Bedrock && FParse::Param(Args,TEXT("ValleyDistance"));
         Shoulder=FParse::Param(Args,TEXT("ValleyShoulder"));
     }
+#endif
     if (WatershedTrial)
     {
         Duff=Pebbles=false;
         Bedrock=DistantRock=true;
     }
-#endif
     const bool SurfaceTest=int(Duff)+int(Pebbles)+int(Bedrock)==1 &&
         GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
         ((Recipe.Version==7 && Digest==0x84a44bd3) || Valley) && AuthoredRevision==1 &&
@@ -583,19 +602,19 @@ void AIsland::Build()
     {
         if (Digest!=Prepared->Digest() || Bed.IsEmpty() || ChannelPath.Num()<2 || Outflow.Rate<=0.)
         {
-            UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS invalid digest or missing fitted stream"));
+            UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS invalid digest or missing fitted stream grid=%08x mesh=%08x recipe=%d water=%d points=%d bed=%d channel=%d rate=%.6f"),
+                Prepared->Digest(),Digest,Recipe.Version,int(CreekMaterial!=nullptr),P.Num(),Bed.Num(),ChannelPath.Num(),Outflow.Rate);
             ClearGenerated();
             return;
         }
         Prepared.reset();
         const double Begin=FPlatformTime::Seconds();
         const bool Mapped=Verdant::FillValleyFields(*ValleyWorld,GroundPoints,GeologyUV,DepositUV);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // Both optional channels must cover the final carved mesh. Keep the
         // original F4B ground in place when the trial cannot be realized.
         if (WatershedTrial && SurfaceTest && Mapped && BankMaterial!=OriginalBank)
         {
-            auto* Layer=LoadObject<UMaterialInterface>(nullptr,FParse::Param(Args,TEXT("ValleyEscarpment")) ?
+            auto* Layer=LoadObject<UMaterialInterface>(nullptr,Escarpment ?
                 TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Escarpment/MI_Escarpment.MI_Escarpment") :
                 TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Valley/MI_Watershed.MI_Watershed"));
             float Mix=0.f;
@@ -603,7 +622,6 @@ void AIsland::Build()
                 BankMaterial=Layer;
             else UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS missing or disabled watershed material"));
         }
-#endif
         UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),
             GroundPoints.Num(),GroundFaces.Num()/3,int(Mapped),GeologyUV.Num(),ChannelPath.Num(),Outflow.Rate,
             1000.*(FPlatformTime::Seconds()-Begin));
@@ -814,7 +832,7 @@ void AIsland::Build()
     const double Now=GetWorld()->GetTimeSeconds();
     ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     if (Valley || FParse::Param(FCommandLine::Get(),TEXT("GenesisSurvey")))
     {
         const auto* SourceWorld=ReadyValley();

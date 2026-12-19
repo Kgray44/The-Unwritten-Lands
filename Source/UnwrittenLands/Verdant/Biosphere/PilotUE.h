@@ -10,7 +10,7 @@
 
 namespace Verdant::Biosphere::Regional
 {
-// Only a Core-cleared, fresh, standalone comparison. No edited world,
+// Only a Core-cleared, unmodified solo Cove or a controlled comparison. No edited world,
 // save or ordinary population may infer permission from a terrain digest.
 // The caller owns the opt-in switch, epoch, proxy map and all commits.
 class FPilot
@@ -57,7 +57,6 @@ class FPilot
     template<class Stand>
     const Terra::Valley::World* Borrow(const Stand& s,bool cleared) const
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!IsInGameThread() || !cleared || Failed || s.Phase!=Stand::StrandPass ||
             s.ReplaceCanopy || s.Swapped || s.RockGroup!=s.Boulders.Num() || !s.Stock.IsValid() ||
             !s.Stock->IsRegistered() || !s.Stock->IsQueryCollisionEnabled() || !s.Stock->IsVisible() ||
@@ -67,23 +66,19 @@ class FPilot
         const auto* a=s.Owner.Get();
         if (!a || a->GetNetMode()!=NM_Standalone || a->AuthoredRevision!=s.Revision ||
             a->WorldId!=s.World || a->Digest!=s.Digest || a->TreeCover!=.64f || a->GrassCover!=2.35f ||
-            !a->GetActorTransform().Equals(s.Origin) || !FApp::IsUnattended()) return nullptr;
+            !a->GetActorTransform().Equals(s.Origin)) return nullptr;
         const TCHAR* line=FCommandLine::Get();
-        if (!FParse::Param(line,TEXT("VerdantGenesis")) || !FParse::Param(line,TEXT("WaymarkTest")) ||
-            !FParse::Param(line,TEXT("RenderOffscreen")) || FParse::Param(line,TEXT("HomesteadTrial")) ||
-            FParse::Param(line,TEXT("IngenuityField"))) return nullptr;
+        if (FParse::Param(line,TEXT("HomesteadTrial")) || FParse::Param(line,TEXT("IngenuityField"))) return nullptr;
         const auto* world=a->ReadyValley();
-        const bool cove=FParse::Param(line,TEXT("ValleyCove"));
+        const bool cove=a->IsVerdantCove() || FParse::Param(line,TEXT("ValleyCove"));
+        if (!a->IsVerdantCove() && (!FApp::IsUnattended() ||
+            !FParse::Param(line,TEXT("VerdantGenesis")) || !FParse::Param(line,TEXT("WaymarkTest")) ||
+            !FParse::Param(line,TEXT("RenderOffscreen")))) return nullptr;
         if (!world || world->Field.Seed!=1166u || world->Digest!=(cove ? 0x13780f7cu : 0xed5ba057u) ||
             ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
         if (Bound.Epoch && (Region(*a)!=Expected || Bound.Terrain!=world->Digest ||
             Bound.TerrainRevision!=ProducerOf(*world))) return nullptr;
         return world;
-#else
-        (void)s;
-        (void)cleared;
-        return nullptr;
-#endif
     }
 public:
     // Called only from the owning Step with StrandPass complete, no

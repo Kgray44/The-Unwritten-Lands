@@ -1,0 +1,110 @@
+"""Replay a new solo journey with the offscreen BookRoute Slate key driver.
+Use a fresh BookRoute-* private UserDir for menu and reuse it for load.
+Pass --route menu or --route load for 24 Hz CSV commands.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+
+ROUTES = {
+    "menu": (
+        "205:Genesis.BookRoute Down,215:Genesis.BookRoute Down,230:Genesis.BookRoute Frame,"
+        "250:Genesis.BookRoute Enter,265:Genesis.BookRoute Down,279:Genesis.BookRoute Frame,"
+        "290:Genesis.BookRoute Enter,390:Genesis.BookRoute Frame,408:Genesis.BookRoute Enter,"
+        "820:Shot,831:Input.+key W,857:Shot,882:Input.+key V,883:Input.-key V,886:Shot,907:Shot,"
+        "928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,1075:Shot,"
+        "1098:Input.-key W,1120:Shot,1125:Input.+key D,1145:Input.-key D,1200:Input.+key K,"
+        "1201:Input.-key K,1220:Shot,1450:Input.+key N,1451:Input.-key N,1670:Shot,"
+        "1690:Input.+key B,1691:Input.-key B,2070:Shot,2080:Input.+key W,2130:Input.-key W,"
+        "2150:Shot"),
+    "load": (
+        "450:Shot,465:Input.+key L,466:Input.-key L,805:Shot,900:Input.+key B,901:Input.-key B,"
+        "1320:Shot,1330:Input.+key W,1380:Input.-key W,1400:Shot"),
+}
+
+
+def snapshot(profile):
+    saves = sorted((profile / "Saved/SaveGames").glob("Probe_*.sav"))
+    assert len(saves) == 3, saves
+    digest = hashlib.sha256()
+    for save in saves:
+        assert 4 < save.stat().st_size <= 65536
+        data = save.read_bytes()
+        assert data.startswith(b"GVAS")
+        digest.update(save.name.encode())
+        digest.update(hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+
+def audit(log, route):
+    data = log.read_text(errors="replace")
+    assert "LogExit: Exiting." in data and "-VerdantGenesis" not in data
+    assert not re.search(r": Error:|Fatal error|Ensure condition|end=fallback|Incompatible save", data)
+    events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
+    assert ",".join(f"{i}:{cmd}" for cmd, i in events) == ROUTES[route], events
+    actions = re.findall(r"VALLEY_RETURN action=(\w+) version=(\d+) id=([0-9A-Fa-f]{32}) "
+                         r"digest=([0-9a-f]{8}) x=([-\d.]+) y=([-\d.]+)", data)
+    assert data.count("VALLEY_RETURN action=") == len(actions), actions
+    other, home = actions[-2:]
+    assert other[:2] == ("visited", "7") and home[:2] == ("visited", "8")
+    assert other[2] != home[2] and other[3] != home[3] == "13780f7c"
+    if route == "menu":
+        assert re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) == [
+            "Down", "Down", "Enter", "Down", "Enter", "Enter"]
+        assert actions[0][:4] == ("saved", *home[1:4])
+        assert actions[1] == ("visited", *actions[0][1:])
+        assert actions[2:-2] == [("saved", *home[1:]), ("saved", *other[1:])]
+    else:
+        assert len(actions) == 2
+    visits = data.split("VALLEY_GENESIS recipe=8")[1:]
+    assert len(visits) == (2 if route == "menu" else 1)
+    groups = None
+    for visit in visits:
+        for receipt in (
+            "VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
+            "GENESIS_BASIN area_m2=84064.00 spring=0.317936 mid=0.458541 outlet=0.515194",
+            "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
+            "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Escarpment",
+            "fields=1 sampled=129673",
+            "VERDANT_PILOT_PROOF ids=2a6aa01eb9609e6a trunks=0f41108fc0a7ac08",
+            "VALLEY_PILOT proxies=23 herbs=872 ",
+            "ARBOR V02 selected=3896 ",
+            "ARBOR V02 READY control=0 total=5395 digest=13780f7c",
+            "ARBOR V8 READY total=28 groups=5 skipped=0 digest=13780f7c",
+            "WILDS_COVE digest=13780f7c recipe=8 fitted=130 ",
+            "VERDANT_ARRIVAL placed=1 fallback=0 ",
+        ):
+            assert visit.count(receipt) == 1, receipt
+        assert visit.index("VALLEY_PILOT proxies=") < visit.index("VERDANT_ARRIVAL")
+        poses = re.findall(r"ARBOR V8 group=(.+?) build_ms=", visit)
+        assert len(poses) == 5 and (groups is None or poses == groups)
+        groups = poses
+    x, y = map(float, home[-2:])
+    assert 4600 < x < 4900 and abs(y) > 200
+    landed = visits[-1].split("VERDANT_ARRIVAL placed=1")[1]
+    still, walking = landed.split("CsvExecCommand : Input.+key W")
+    floor = r"FindFloor: BP_ThirdPersonCharacter.*?location X=([-\d.]+) Y=([-\d.]+)"
+    points = re.findall(floor, still)
+    assert len(points) > 50
+    assert all(abs(float(a)-x) < 1 and abs(float(b)-y) < 1 for a, b in points[-50:])
+    assert float(re.findall(floor, walking)[-1][0]) > x + 400
+    return other, home, groups
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--route", choices=ROUTES)
+    parser.add_argument("files", nargs="*")
+    args = parser.parse_args()
+    if args.route:
+        print(ROUTES[args.route])
+    else:
+        assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
+        menu = audit(Path(args.files[0]), "menu")
+        digest = snapshot(Path(args.files[1]))
+        if len(args.files) == 4:
+            assert digest == args.files[3]
+            assert menu == audit(Path(args.files[2]), "load")
+        print("PASS", menu[1], digest)
+

@@ -450,6 +450,7 @@ public:
     // Borrow for this game-thread call only. Check the batch's WorldId,
     // terrain digest and producer again immediately before committing.
     const Terra::Valley::World* ReadyValley() const;
+    bool IsVerdantCove() const;
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
@@ -700,6 +701,8 @@ public:
     void NextReferenceView();
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
+    bool CanExploreCove() const;
+    void ExploreCove();
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void SaveWaymark();
     UFUNCTION(BlueprintCallable, Category="Discovery")
@@ -747,6 +750,12 @@ private:
     bool JourneySucceeded = false;
     FString LastSlot;
     double NextVisit = 0.;
+    UPROPERTY(Transient)
+    TObjectPtr<UWaymark> CoveDestination;
+    TWeakObjectPtr<ACharacter> CoveWalker;
+    double LandingStarted = 0.;
+    void AwaitCove(UWaymark* Mark);
+    void FinishCove();
     TWeakObjectPtr<ACharacter> Current;
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;

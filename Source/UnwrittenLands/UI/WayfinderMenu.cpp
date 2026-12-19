@@ -211,6 +211,11 @@ void SWayfinderMenu::BuildPage()
         if (Solo) Add(TEXT("Begin New Journey"), [this]{ RunVisit(EWayfinderVisit::New); });
         else Add(TEXT("Begin New Journey"), nullptr, Unavailable);
         Rows.Last().Hint=TEXT("Start a fresh island. Your earlier waymarks will still be in the Journal.");
+        if (Solo && Session->PC->CanExploreCove())
+        {
+            Add(TEXT("Explore Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Solo"));
+            Rows.Last().Hint=TEXT("Walk a mountain valley through red spruce, maple and birch to the sea.");
+        }
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
         OfferActions();
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
@@ -380,6 +385,12 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         ReturnTo = Page;
         ReturnRow = Focus;
         Start();
+        return;
+    }
+    if (Operation==EWayfinderVisit::Cove)
+    {
+        Ask(TEXT("Start a new visit to Verdant Cove? Your arrival will be saved. Your current position will not be saved."),
+            TEXT("Explore Verdant Cove"), Start);
         return;
     }
     const FString DestinationLabel=Operation==EWayfinderVisit::Selected && Rows.IsValidIndex(Focus)

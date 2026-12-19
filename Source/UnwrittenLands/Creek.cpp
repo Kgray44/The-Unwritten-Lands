@@ -10,6 +10,7 @@
 #include "CoastShingle.h"
 #include "CoastEstuary.h"
 #include "Verdant/StoneFilter.h"
+#include "Verdant/Terra/Valley.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -24,7 +25,11 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto Z=[&](int K){return Terrain[K].Z;};
     Coast::Rill Course;
-    const auto Drainage=Coast::TraceCreek(Field,SurfaceRecipe,true,Z);
+    // The v8 grid already traced the course over these same signed heights.
+    // Share that exact course with the fitted bed and water budget.
+    const bool FromGrid=Recipe.Version==Terra::Valley::Recipe && ValleyWorld && ValleyWorld->Valid() &&
+        ValleyWorld->Digest==Digest && ValleyOwnerId==WorldId;
+    const auto Drainage=FromGrid ? ValleyWorld->Course : Coast::TraceCreek(Field,SurfaceRecipe,true,Z);
 #if !UE_BUILD_SHIPPING
     const double Traced=FPlatformTime::Seconds();
 #endif
@@ -33,7 +38,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const double Fitted=FPlatformTime::Seconds();
     int64 Candidates=0;
 #endif
-    if (!Course.Count) return;
+    if (!Course.Count)
+    {
+        if (Recipe.Version==Terra::Valley::Recipe)
+            UE_LOG(LogTemp,Error,TEXT("VALLEY_CHANNEL rejected source=%d points=%d terrain=%08x"),int(FromGrid),Drainage.Count,Digest);
+        return;
+    }
     float AuthoredDrift=1.f;
     const bool HasDrift=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),AuthoredDrift);
     // Hydrology must agree across peers even with a different material.

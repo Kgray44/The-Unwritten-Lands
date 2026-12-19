@@ -11,10 +11,9 @@ constexpr bool WildlifeHost(bool Windward, bool Authority, bool SoloOrListen,
            (Requested || (NormalGame && !Isolated));
 }
 
-// Habitat suitability was fitted against the seventh terrain recipe.
-// Keep older saves on their original ground and presentation.
-constexpr bool HasHabitat(int RecipeVersion)
+// The eighth recipe also requires a checked, supported landscape.
+constexpr bool HasHabitat(int RecipeVersion,bool Cove=false)
 {
-    return RecipeVersion==7;
+    return RecipeVersion==7 || (RecipeVersion==8 && Cove);
 }
 }

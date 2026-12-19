@@ -5,6 +5,7 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/Terra/Valley.h"
 #include "Engine/Canvas.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -19,9 +20,7 @@
 
 namespace
 {
-// Use the real solo save and travel code with an isolated profile. Recipe
-// eight has two experimental producers. Exercise only the measured Cove.
-// Do not widen the ordinary save reader or schema.
+// Retain the original offscreen route in its separate slot namespace.
 bool CoveReturn()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -41,12 +40,13 @@ bool CoveReturn()
 bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
 {
     return Recipe.Version==Terra::Valley::Recipe && Recipe.Seed==1166 && Recipe.Radius==512.f &&
-        Recipe.Relief==84.f && Digest==0x13780f7cu && CoveReturn();
+        Recipe.Relief==84.f && Digest==0x13780f7cu;
 }
 
 bool CoveReady(const AIsland& Island)
 {
-    if (!CoveRecipe(Island.Recipe,Island.Digest) || Island.AuthoredRevision!=1) return false;
+    if (Island.IsVerdantCove()) return true;
+    if (!CoveReturn() || !CoveRecipe(Island.Recipe,Island.Digest) || Island.AuthoredRevision!=1) return false;
     const auto* Grid=Island.ReadyValley();
     return Grid && Grid->Producer==Terra::Valley::CoveRevision;
 }
@@ -60,7 +60,7 @@ bool CoveLanding(const FVector& Local)
 
 void TraceReturn(const TCHAR* Action,const UWaymark& Mark)
 {
-    if (!CoveReturn()) return;
+    if (!CoveReturn() && !FParse::Param(FCommandLine::Get(),TEXT("CoveMenuReview"))) return;
     UE_LOG(LogTemp,Display,TEXT("VALLEY_RETURN action=%s version=%d id=%s digest=%08x x=%.3f y=%.3f"),
         Action,Mark.Recipe.Version,*Mark.WorldId.ToString(EGuidFormats::Digits),Mark.TerrainDigest,
         Mark.LocalPosition.X,Mark.LocalPosition.Y);
@@ -204,8 +204,9 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
         (Destination.Recipe.Version>Coast::LatestRecipe &&
-            (AuthoredRevision!=1 || !CoveRecipe(Destination.Recipe,Destination.TerrainDigest) ||
-             !CoveLanding(Destination.LocalPosition))) ||
+            (AuthoredRevision!=1 || Destination.Region!=FName(TEXT("L_Windward")) ||
+             !CoveRecipe(Destination.Recipe,Destination.TerrainDigest) ||
+             (CoveReturn() && !CoveLanding(Destination.LocalPosition)))) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Radius,256.f,1024.f) ||
         !FMath::IsWithinInclusive(Destination.Recipe.Relief,10.f,150.f)) return false;
     if (AHorizonController::FieldTrial())
@@ -240,7 +241,10 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (!Ready || Digest!=Expected || (Recipe.Version==Terra::Valley::Recipe && !CoveReady(*this)))
         return Restore();
     FVector Target;
-    const FVector Local=Destination.LocalPosition;
+    // A new Cove first lands at the protected origin. FinishCove reuses
+    // this same sweep after the physical stand is registered.
+    const bool Staging=IsVerdantCove() && !Reuse;
+    const FVector Local=Staging ? FVector::ZeroVector : Destination.LocalPosition;
     FCollisionQueryParams Params;
     Params.AddIgnoredActor(Walker);
     Fallback=false;
@@ -251,8 +255,17 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         if (!GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,25000),Origin,ECC_Visibility,Params)
             || Hit.GetComponent()!=Surface || Hit.ImpactNormal.Z<.74 || Hit.ImpactPoint.Z<Origin.Z+10.) return false;
         Target=Hit.ImpactPoint+FVector(0,0,112);
+        float Radius=43.f, Half=99.f;
+        if (IsVerdantCove())
+        {
+            const auto* Capsule=Walker->GetCapsuleComponent();
+            Radius=FMath::Max(Radius,Capsule->GetScaledCapsuleRadius());
+            Half=FMath::Max(Half,Capsule->GetScaledCapsuleHalfHeight());
+            const auto Contact=SampleEnvironment(Target);
+            if (!Contact.bValid || Contact.Water.Valid) return false;
+        }
         return !GetWorld()->OverlapBlockingTestByChannel(Target,FQuat::Identity,ECC_Pawn,
-            FCollisionShape::MakeCapsule(43.f,99.f),Params);
+            FCollisionShape::MakeCapsule(Radius,Half),Params);
     };
     if (Local.ContainsNaN() || Local.Size2D()>=Recipe.Radius*98. || !Place(Local))
     {
@@ -263,7 +276,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     Walker->GetCharacterMovement()->StopMovementImmediately();
     ShoreTracks.Remove(Walker);
     WorldId=Destination.WorldId;
-    TraceReturn(Fallback ? TEXT("fallback") : TEXT("visited"),Destination);
+    if (!Staging) TraceReturn(Fallback ? TEXT("fallback") : TEXT("visited"),Destination);
     return true;
 }
 
@@ -287,7 +300,7 @@ FLocalWalkState AHorizonController::LocalWalkState() const
     Result.bSprinting=Sprinting;
     Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
     Result.bWaymarks=Result.bSolo && !Result.bShowcase;
-    Result.bCanSave=Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
+    Result.bCanSave=!CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
     return Result;
 }
 
@@ -323,6 +336,7 @@ void AHorizonController::OpenWaymark(const FString& SlotId)
 
 void AHorizonController::SaveWaymark()
 {
+    if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
     if (!DryFooting(*GetCharacter(),*Island))
@@ -331,15 +345,81 @@ void AHorizonController::SaveWaymark()
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     UWaymark* Mark=Capture(Island);
     Mark->LocalPosition=GetCharacter()->GetActorLocation()-Island->GetActorLocation();
-    if (Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
+    if (CoveReturn() && Island->Recipe.Version==Terra::Valley::Recipe && !CoveLanding(Mark->LocalPosition))
     { JourneyResult(TEXT("Return to the opening path for this valley test.")); return; }
     Mark->View=GetControlRotation();
     const bool Saved=Store(Mark,LastSlot);
     JourneyResult(Saved ? FString::Printf(TEXT("Waymark saved\nPress %s to return here."),*KeyLabel(EKeys::L)) : TEXT("Could not verify save. Earlier saves kept."),Saved);
 }
 
+bool AHorizonController::CanExploreCove() const
+{
+    TActorIterator<AIsland> It(GetWorld());
+    const auto* Island=It ? *It : nullptr;
+    return Island && Island->Ready && Island->AuthoredRevision==1 && Island->NewWorldVersion==7 &&
+        !Island->IsShowcase() && GetNetMode()==NM_Standalone && IsLocalController() &&
+        RegionName(GetWorld())==FName(TEXT("L_Windward")) && !CoveDestination &&
+        !FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("HomesteadTrial")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("IngenuityField"));
+}
+
+void AHorizonController::ExploreCove()
+{
+    auto* Island=SoloIsland(this);
+    if (!Island || !CanExploreCove()) { JourneyResult(TEXT("The cove is unavailable in this world.")); return; }
+    if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    auto* Mark=Capture(Island);
+    Mark->WorldId=FGuid::NewGuid();
+    Mark->Recipe.Version=Terra::Valley::Recipe;
+    Mark->Recipe.Radius=512.f;
+    Mark->Recipe.Relief=84.f;
+    Mark->Recipe.Seed=1166;
+    // Visit rebuilds and verifies this exact published terrain before saving.
+    Mark->TerrainDigest=0x13780f7cu;
+    bool Fallback=false;
+    if (!Island->Visit(*Mark,GetCharacter(),Fallback))
+    { JourneyResult(TEXT("No safe landing in Verdant Cove. Staying here.")); return; }
+    SetControlRotation(FRotator::ZeroRotator);
+    AwaitCove(Mark);
+    JourneyResult(Store(Mark,LastSlot) ? TEXT("Verdant Cove arrival saved. Return to the world to finish landing.")
+        : TEXT("Arrived in Verdant Cove. Save failed. Earlier waymarks kept."),true);
+}
+
+void AHorizonController::AwaitCove(UWaymark* Mark)
+{
+    CoveDestination=Mark;
+    CoveWalker=GetCharacter();
+    LandingStarted=GetWorld()->GetTimeSeconds();
+    CoveWalker->GetCharacterMovement()->DisableMovement();
+}
+
+void AHorizonController::FinishCove()
+{
+    auto* Island=SoloIsland(this);
+    auto* Walker=CoveWalker.Get();
+    auto* Layer=GetWorld()->GetSubsystem<ULivingLandscape>();
+    const bool Same=Walker && GetCharacter()==Walker && Island && Island->IsVerdantCove() &&
+        Island->WorldId==CoveDestination->WorldId;
+    const double Elapsed=GetWorld()->GetTimeSeconds()-LandingStarted;
+    const auto Bodies=Same && Layer ? Layer->CoveBodies(*Island) : TOptional<bool>(false);
+    if (!Bodies.IsSet() && Elapsed<20.) return;
+    if (!Bodies.IsSet()) Layer->CancelCoveBodies(*Island);
+    bool Fallback=false;
+    const bool Placed=Same && Bodies.Get(false) && Island->Visit(*CoveDestination,Walker,Fallback);
+    if (Walker && Walker->GetCharacterMovement()->MovementMode==MOVE_None)
+        Walker->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+    CoveDestination=nullptr;
+    CoveWalker.Reset();
+    UE_LOG(LogTemp,Display,TEXT("VERDANT_ARRIVAL placed=%d fallback=%d wait_s=%.3f"),int(Placed),int(Fallback),Elapsed);
+    if (Same)
+        JourneyResult(!Placed ? TEXT("Forest unavailable. Stayed at the cove entrance.") :
+            Fallback ? TEXT("Waymark obstructed. Moved to the cove entrance.") : TEXT("Verdant Cove"),Placed);
+}
+
 void AHorizonController::NewIsland()
 {
+    if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("New islands are available in solo play.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
@@ -361,6 +441,7 @@ void AHorizonController::EarlierWalk() { ReadWaymark(true); }
 
 void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {
+    if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Continue is available in solo play.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
@@ -380,9 +461,17 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     const int64 Size=IFileManager::Get().FileSize(*(Folder/Slots[Index]));
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
     bool Fallback=false;
+    const bool Entering=Mark && Mark->Recipe.Version==Terra::Valley::Recipe && !CoveReturn() &&
+        (Island->WorldId!=Mark->WorldId || !Island->IsVerdantCove());
     if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
     { JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B))); return; }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
+    if (Entering)
+    {
+        AwaitCove(Mark);
+        JourneyResult(TEXT("Verdant Cove. Return to the world to finish landing."),true);
+        return;
+    }
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))
         : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Slots.Num());
     JourneyResult(Label + (Fallback ? TEXT("\nMoved to a safe landing.") : TEXT("\nBack at your spot.")),true);

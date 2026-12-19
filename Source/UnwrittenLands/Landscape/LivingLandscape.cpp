@@ -7,9 +7,9 @@
 #include "../Verdant/Aesthetica/RidgeSurface.h"
 #include "../Verdant/Terra/WindwardOutcrop.h"
 #include "../Verdant/Stand.h"
+#include "../Verdant/StandTrial.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
-#include "../Verdant/StandTrial.h"
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
 #include "Misc/App.h"
@@ -160,10 +160,10 @@ struct FWindwardStand
     TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
     TWeakObjectPtr<UProceduralMeshComponent> NorthComponent;
     Terra::North::Masks NorthScarps;
-    Verdant::FStandTrial ValleyStand;
     bool NorthStaged=false;
     Terra::Crest::Masks CrestScarps;
 #endif
+    Verdant::FStandTrial ValleyStand;
     bool NorthTrial=false,CrestTrial=false;
     static bool Touches(double X,double Y,double Radius)
     {
@@ -221,10 +221,10 @@ struct FWindwardStand
         Field{uint32(A->Recipe.Seed),A->Recipe.Radius,A->Recipe.Relief},Origin(A->GetActorTransform())
     {
         ReplaceCanopy=Mixed;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
-            FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))
+        if (A->IsVerdantCove() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot"))))
             ValleyStand.Job=MakeUnique<Verdant::Biosphere::Regional::FPilot>();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (LandscapeWalk::Requested(A->GetWorld()))
             ReplaceCanopy=(Mixed || FParse::Param(FCommandLine::Get(),TEXT("LandscapeMixed"))) &&
                 !FParse::Param(FCommandLine::Get(),TEXT("LandscapeGround"));
@@ -306,11 +306,9 @@ struct FWindwardStand
             WindMID && WindMID->Parent==A->SpruceOverride && A->TreeCover==.64f;
         UseForest=StockArt && UseNewRoots && (ValleyReview ?
             FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")) : GetDefault<ULivingLandscape>()->bValleyForest);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (StockArt && ValleyStand.Job && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
-            FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")))
+            (A->IsVerdantCove() || FParse::Param(FCommandLine::Get(),TEXT("ValleyForest"))))
             UseForest=UseNewRoots=UseSpruce=true;
-#endif
         if (UseForest) Forest.Reserve(OriginalTrees);
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
@@ -342,9 +340,7 @@ struct FWindwardStand
 
     void Clear()
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         ValleyStand.Clear();
-#endif
         Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
         Outcrop.Reset();
@@ -849,9 +845,7 @@ struct FWindwardStand
         const float Epoch=float(Sample.ServerSeconds-Now);
         const float Wetness=Sample.Wetness*RainDarkening;
         Ridge.Weather(Wetness);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         ValleyStand.Weather(Wind,Epoch,LeafResponse,Wetness);
-#endif
         if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
         for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
@@ -1000,10 +994,9 @@ struct FWindwardStand
 #endif
             if (Phase==StrandPass)
             {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (ValleyStand.Job && ValleyStand.Advance(*this,
                     !UseWalk && !ReplaceCanopy && Revision==1 && ArtPath==Living::PalettePath() &&
-                    Owner.IsValid() && Owner->ReadyValley() && !FParse::Param(FCommandLine::Get(),TEXT("LoadWaymark")),
+                    Owner.IsValid() && Owner->ReadyValley() && (Owner->IsVerdantCove() || !FParse::Param(FCommandLine::Get(),TEXT("LoadWaymark"))),
                     Start,Living::Floor))
                 {
                     const double Cost=1000.*(FPlatformTime::Seconds()-Start);
@@ -1011,7 +1004,6 @@ struct FWindwardStand
                     PeakMs=FMath::Max(PeakMs,Cost);
                     return true;
                 }
-#endif
                 if (!UseWalk) PreviewGrove();
                 else if (Verdant::Biosphere::ContinueWalk(*this,Planting,ReviewCleared(),Start))
                 {
@@ -1468,6 +1460,22 @@ void ULivingLandscape::Tick(float DeltaTime)
         Stand=MakeShared<FWindwardStand>(A,Planting,bReplaceCanopy);
         break;
     }
+}
+
+void ULivingLandscape::CancelCoveBodies(const AIsland& Island)
+{
+    if (Stand && Stand->Owner.Get()==&Island && Stand->World==Island.WorldId)
+        Stand->ValleyStand.Job.Reset();
+}
+
+TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
+{
+    if (!Stand || Stand->Owner.Get()!=&Island || Stand->World!=Island.WorldId) return {};
+    if (Stand->Phase==FWindwardStand::Failed) return false;
+    if (Stand->ValleyStand.Job) return {};
+    const auto* Bodies=Stand->ValleyStand.Carriers.Get();
+    return Bodies && Bodies->IsRegistered() && Bodies->IsQueryCollisionEnabled() &&
+        Bodies->GetInstanceCount()==23;
 }
 
 void ULivingLandscape::ReleaseIsland(const AIsland& Island)

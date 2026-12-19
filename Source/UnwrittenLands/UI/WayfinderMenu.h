@@ -13,7 +13,7 @@ enum class EFieldPage : uint8
     Actions, Invite, Equipment, Wardrobe, OutfitName
 };
 
-enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier };
+enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove };
 
 struct FFieldRow
 {

@@ -244,6 +244,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
 void AHorizonController::PlayerTick(float Delta)
 {
     Super::PlayerTick(Delta);
+    if (CoveDestination && !IsPaused()) FinishCove();
     if (!HasAuthority() && IsLocalController() && !SentReady)
     {
         if (AIsland* Island = FindIsland(GetWorld()); Island && Island->Ready && Island->WorldId.IsValid())

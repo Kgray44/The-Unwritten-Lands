@@ -12,12 +12,11 @@ namespace Verdant
 inline bool CheckStoneSupport(int32 Recipe,const UStaticMesh* Mesh)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    return Recipe==8 && Mesh && FParse::Param(FCommandLine::Get(),TEXT("ValleyFooting")) &&
-        Mesh->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_BoulderFit.SM_BoulderFit");
-#else
-    (void)Recipe;
-    (void)Mesh;
-    return false;
+    if (FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("ValleyFooting"))) return false;
 #endif
+    return Recipe==8 && Mesh &&
+        Mesh->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_BoulderFit.SM_BoulderFit");
+
 }
 }

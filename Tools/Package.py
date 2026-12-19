@@ -239,11 +239,13 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Cove in solo, Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
+            cove=level.endswith("/L_Windward") and "Aesthetica/Escarpment" in
+                sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True),
             target="Win64 Development",
         )
         if PENDING.exists():
@@ -501,6 +503,50 @@ def verdant_ready(data, layers):
     return all(key in checks and re.search(checks[key], data) for key in layers)
 
 
+def smoke_cove(key, slot):
+    # Same front door and Slate keyboard input as the editor proof, fresh
+    # per-build save root. Never force the new terrain or wildlife via flags.
+    profile = ROOT / "Tests" / ("BookRoute-Cove" + key)
+    log = LOG / (key + "-CoveSmoke.log")
+    if profile.exists() or log.exists():
+        raise RuntimeError("Cove proof requires a fresh profile and log")
+    keys = ("205:Genesis.BookRoute Down,215:Genesis.BookRoute Down,230:Genesis.BookRoute Frame,"
+            "250:Genesis.BookRoute Enter,265:Genesis.BookRoute Down,279:Genesis.BookRoute Frame,"
+            "290:Genesis.BookRoute Enter,390:Genesis.BookRoute Frame,408:Genesis.BookRoute Enter,"
+            "820:Shot,831:Input.+key W,857:Shot,882:Input.+key V,883:Input.-key V,886:Shot,"
+            "907:Shot,928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,"
+            "1075:Shot,1098:Input.-key W,1120:Shot,1200:Input.+key K,1201:Input.-key K")
+    old = os.environ.get("UNWRITTEN_REVIEW_ROOT")
+    os.environ["UNWRITTEN_REVIEW_ROOT"] = str(ROOT)
+    try:
+        run([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
+             "-BookRoute", "-CoveMenuReview", "-WaymarkTest", "-SaveToUserDir", f"-UserDir={profile}",
+             "-WildsAudit", "-ReachAudit", "-ReachVerify", "-Windowed", "-ForceRes", "-ResX=1280",
+             "-ResY=720", "-Deterministic", "-fps=24", "-seconds=54", "-NoIni", f"-abslog={log}",
+             "-ExecCmds=CsvProfile FRAMES=1250", "-LogCmds=LogCharacterMovement VeryVerbose",
+             "-csvExecCmds=" + keys], LOG / (key + "-CoveProcess.log"))
+    finally:
+        if old is None:
+            os.environ.pop("UNWRITTEN_REVIEW_ROOT", None)
+        else:
+            os.environ["UNWRITTEN_REVIEW_ROOT"] = old
+    data = log.read_text(errors="replace")
+    required = ("VALLEY_READY recipe=8 available=1 producer=54530103 digest=13780f7c",
+                "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Escarpment", "fields=1 sampled=129673",
+                "GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices=63505 ",
+                "VALLEY_PILOT proxies=23 herbs=872 ", "ARBOR V02 selected=3896 ",
+                "ARBOR V02 READY control=0 total=5395 digest=13780f7c",
+                "ARBOR V8 READY total=28 groups=5 skipped=0 digest=13780f7c",
+                "WILDS_COVE digest=13780f7c recipe=8 fitted=130 ",
+                "VERDANT_ARRIVAL placed=1 fallback=0 ", "LogExit: Exiting.")
+    saves = re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=13780f7c x=([\d.]+)", data)
+    if (any(receipt not in data for receipt in required) or
+            re.search(r"Fatal error|Ensure condition|end=fallback|Failed to compile Material", data) or
+            len(saves) != 2 or saves[0][0] != saves[1][0] or float(saves[1][1]) < 4500 or
+            len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved"))):
+        raise SmokeFailed("Cove journey incomplete, pointer unchanged")
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -565,6 +611,8 @@ def smoke(job):
         and (ROOT / "Tests" / key / "Saved").exists()
     ):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
+    if job.get("cove"):
+        smoke_cove(key, slot)
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
