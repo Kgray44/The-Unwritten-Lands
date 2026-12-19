@@ -450,6 +450,14 @@ if __name__=="__main__":
         print(route("Wildwood",study=True,botany=True))
     elif sys.argv[1]=="--spring":
         print(route("Wildwood",study=True,source=True))
+    elif sys.argv[1]=="--ridge-eyes":
+        book=route("Wildwood",study=True)
+        for frame in (1033,1054,1075,2062):
+            assert book.count(f",{frame}:")==1
+            book=book.replace(f",{frame}:",f",{frame-1}:Genesis.BookRoute RidgeEye,{frame}:")
+        order=[int(c.split(":")[0]) for c in book.split(",")]
+        assert order==sorted(set(order))
+        print(book)
     elif sys.argv[1]=="--duff":
         print(route("Wildwood",study=True,duff=True))
     elif sys.argv[1]=="--transect":

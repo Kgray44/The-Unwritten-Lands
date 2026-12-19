@@ -726,6 +726,12 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         // A private refined floor shares the signed coarse digest. Never
         // accept its occupancy or its mesh as a normal journey.
         if (Cove && (Draft->TrialFloor || ReliefJob)) return;
+        if (Draft->Producer==Terra::Valley::Cuesta::Producer &&
+            (!FirstSurvey || !ValleyTrial(*this) || !HasAuthority() || !WorldId.IsValid() ||
+             AuthoredRevision!=1 || IsShowcase() || Draft->TrialFloor || ReliefJob ||
+             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")) ||
+             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodCuesta")) ||
+             !Terra::Valley::Cuesta::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest))) return;
         if (Draft->Producer==Terra::Valley::Seepage::Producer &&
             (!FirstSurvey || !ValleyTrial(*this) || AuthoredRevision!=1 || !WorldId.IsValid() ||
              !HasAuthority() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")))) return;

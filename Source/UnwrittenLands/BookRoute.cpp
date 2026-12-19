@@ -61,6 +61,19 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         Island.TransitionSeconds=Duration;
         return Accepted;
     }
+    if (Command==TEXT("RidgeEye"))
+    {
+        if (!Island.IsWildwood() || !PC.PlayerCameraManager) return false;
+        FVector Eye;
+        FRotator Rot;
+        PC.GetPlayerViewPoint(Eye,Rot);
+        const auto Local=Origin.InverseTransformPosition(Eye);
+        const auto Air=Island.ClimateAt(PC.GetWorld()->GetTimeSeconds());
+        UE_LOG(LogTemp,Display,TEXT("RIDGE_EYE detached=%d xyz=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f sun=%.3f,%.3f,%.3f cloud=%.3f rain=%.3f"),
+            int(Camera!=nullptr),Local.X,Local.Y,Local.Z,Rot.Pitch,Rot.Yaw,PC.PlayerCameraManager->GetFOVAngle(),
+            Air.Elevation,Air.Yaw,Air.Light,Air.CloudCover,Air.Rain);
+        return true;
+    }
     if (Command==TEXT("ReadEye"))
     {
         if (LightCheck)
