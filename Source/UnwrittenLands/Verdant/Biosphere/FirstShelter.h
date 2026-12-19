@@ -17,7 +17,7 @@ class FirstShelter
     const World& Land;
     const Canopy& Trees;
     Plan Young;
-    std::uint64_t Prefix{},Survey{};
+    std::uint64_t Prefix{},Survey{},Permissions{};
     std::size_t Read{},Lost{};
     bool Started=false;
     // Original immutable survey order. No indexing by display group order.
@@ -79,13 +79,32 @@ public:
         return slot==5 || slot==6 || (slot>=13 && slot<=16) ||
                (slot>=31 && slot<=42) || slot==47 || slot==48;
     }
-    bool Begin(std::uint64_t firstToken,std::uint64_t token,std::uint64_t originalReceipt,bool fresh)
+    // The prior disc receipt alone cannot distinguish an active right
+    // from an ungranted herb at exactly the same position. The owner
+    // freezes a second stamp in survey order, before any proposals.
+    static EventRights::Receipt StartPolicy(std::uint64_t firstToken,std::uint64_t token,
+                                            std::uint64_t originalReceipt,std::uint64_t events)
+    {
+        EventRights::Receipt r;
+        r.Word(0xc3000001u);
+        r.Word(firstToken);r.Word(token);
+        r.Word(originalReceipt);r.Word(events);
+        return r;
+    }
+    static void AppendPolicy(EventRights::Receipt& r,unsigned slot,bool uncommittedHerb)
+    {
+        r.Word(slot);r.Word(uncommittedHerb?1u:0u);
+    }
+    bool Begin(std::uint64_t firstToken,std::uint64_t token,std::uint64_t originalReceipt,
+               std::uint64_t events,std::uint64_t policy,bool fresh)
     {
         if (!fresh || !token || token==firstToken || !originalReceipt || Young.Token || Young.Failed ||
-            First.Retained || !First.Resolve(firstToken)) return Young.Stop();
+            !events || !policy || First.Retained || !First.Resolve(firstToken)) return Young.Stop();
         Prefix=firstToken;
         Young.Token=token;
         Survey=originalReceipt;
+        Permissions=policy;
+        Policy=StartPolicy(firstToken,token,originalReceipt,events);
         Young.Recipe=Select;
         Young.Allocate(Trees.Count());
         Decisions.assign(Thicket::PrefixRows(First.Prior).size(),State::Fixed);
@@ -101,8 +120,10 @@ public:
         if (!Current(token) || Started || Read>=Decisions.size()) return Young.Stop();
         const auto& d=Thicket::PrefixRows(First.Prior)[Read];
         if (x!=d.X || y!=d.Y || radius!=d.R) return Young.Stop();
+        if (uncommittedHerb && !Herb(slot)) return Young.Stop();
         Hash.Disc(x,y,radius);
-        if (uncommittedHerb && Herb(slot) && radius<=1.5 && !Thicket::Corridor(x,y,radius))
+        AppendPolicy(Policy,slot,uncommittedHerb);
+        if (uncommittedHerb && radius<=1.5 && !Thicket::Corridor(x,y,radius))
         {
             const auto s=Land.At(x,y);
             if (s && Usable(*s) && s->CoastM>=16.+radius && s->ChannelM>=18.+radius &&
@@ -116,7 +137,8 @@ public:
     template<class Contact>
     bool Step(std::uint64_t token,const Contact& external,unsigned budget)
     {
-        if (!budget || !Current(token) || Read!=Decisions.size() || Hash.Value!=Survey) return Young.Stop();
+        if (!budget || !Current(token) || Read!=Decisions.size() ||
+            Hash.Value!=Survey || Policy.Value!=Permissions) return Young.Stop();
         Started=true;
         for (;budget && Young.Cursor<Young.Count;--budget,++Young.Cursor)
         {
@@ -149,6 +171,6 @@ public:
     const auto& Stats() const {return Young.Stats();}
     std::size_t Bytes() const {return sizeof(*this)-sizeof(Young)+Young.Bytes()+Decisions.capacity()*sizeof(State);}
 private:
-    EventRights::Receipt Hash;
+    EventRights::Receipt Hash,Policy;
 };
 }
