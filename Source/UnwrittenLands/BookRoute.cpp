@@ -23,12 +23,13 @@
 #include "Verdant/Journey.h"
 #include "Hydrology/WaterQuery.h"
 #include "GameFramework/Character.h"
+#include "Verdant/Ecoregions/FieldWalk.h"
 #endif
 
 namespace
 {
 #if WITH_EDITOR
-// Private survey cameras only. The original pawn stays on its real footing.
+// V15 uses the actual pawn. Static survey cameras leave the pawn on its original footing.
 // Rank terrain samples independently of display settings or foliage visibility.
 bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
 {
@@ -38,6 +39,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    if (Command.StartsWith(TEXT("V15")))
+        return Verdant::Ecoregions::FieldWalk::Begin(PC,Island,Command);
     if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear") ||
         Command==TEXT("ZephyrWind") || Command==TEXT("ZephyrStill"))
     {

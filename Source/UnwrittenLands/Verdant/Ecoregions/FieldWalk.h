@@ -1,0 +1,290 @@
+#pragma once
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../../Horizon.h"
+#include "../../Hydrology/WaterQuery.h"
+#include "UnrealClient.h"
+#include "Camera/PlayerCameraManager.h"
+#include "../WoodlandDisplay.h"
+#include "Walk.h"
+#include "Frozen.h"
+#include "Presentation.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#if __has_include("../../Landscape/FloorStation.h")
+#include "../../Landscape/FloorStation.h"
+#endif
+
+namespace Verdant::Ecoregions::FieldWalk
+{
+// Private BookRoute only. No delegate or steering is installed at startup.
+// Keep no borrowed terrain, collision, canopy or component references.
+struct Trial
+{
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<APlayerController> Controller;
+    TWeakObjectPtr<AIsland> Island;
+    TWeakObjectPtr<ACharacter> Pawn;
+    FGuid Identity;
+    FTransform Origin;
+    FDelegateHandle TickHandle,CleanupHandle;
+    Traverse::Route Path;
+    Traverse::Walk Guide;
+    bool Reverse=false,Placed=false,Started=false,Done=false;
+    unsigned SampleIndex=0,Target=0,Visits=0;
+    float Radius=0,Half=0;
+    FVector LastCenter=FVector::ZeroVector,Start=FVector::ZeroVector;
+    double Time=0.,ProgressTime=0.,Best=1.e9,Settled=0.;
+    std::optional<Traverse::Stop> Pending;
+    explicit Trial(bool Back):Guide(Back),Reverse(Back) {}
+
+    unsigned Count() const { return unsigned(Path.Path.size()-1); }
+    unsigned At(unsigned I) const { return Reverse ? Count()-I : I; }
+
+    bool Ground(const FHitResult& Hit) const
+    {
+        return Hit.IsValidBlockingHit() && Hit.GetActor()==Island.Get() &&
+            Hit.GetComponent() && Hit.GetComponent()->IsA<UGenesisTerrain>() &&
+            Pawn->GetCharacterMovement()->IsWalkable(Hit);
+    }
+
+    // Quarter-metre support probes. Sweep the actual capsule down to
+    // collision, then across to the next support in BOTH directions. No
+    // actor-level terrain ignore (the same actor owns boulders and trunks).
+    bool Probe(double Clock)
+    {
+        const unsigned A=std::min(Count()-1,SampleIndex/16);
+        const auto& P=Path.Path[At(A)];
+        const auto& Q=Path.Path[At(A+1)];
+        const double T=(SampleIndex-16*A)/16.;
+        const FVector Base=Origin.TransformPosition(FVector(P.X+(Q.X-P.X)*T,
+            P.Y+(Q.Y-P.Y)*T,std::lerp(P.GroundM,Q.GroundM,T))*100.);
+        double Z=0.;
+        if (!Island->FloorAt(Base,Z) || FMath::Abs(Base.Z-Origin.GetLocation().Z-Z)>3. ||
+            Island->WaterAt(Base,Clock).Valid) return false;
+        const auto* Cap=Pawn->GetCapsuleComponent();
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(VerdantWalk),false,Pawn.Get());
+        const FCollisionResponseParams Response(Cap->GetCollisionResponseToChannels());
+        const auto Shape=Cap->GetCollisionShape();
+        FHitResult Hit;
+        auto Sweep=[&](const FVector& From,const FVector& To)
+        {
+            return World->SweepSingleByChannel(Hit,From,To,FQuat::Identity,
+                Cap->GetCollisionObjectType(),Shape,Params,Response);
+        };
+        if (!Sweep(Base+FVector(0,0,Half+44.),Base+FVector(0,0,Half-10.)) || !Ground(Hit))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("V15_SUPPORT x=%.2f y=%.2f hit=%s item=%d"),
+                P.X+(Q.X-P.X)*T,P.Y+(Q.Y-P.Y)*T,*GetNameSafe(Hit.GetComponent()),Hit.Item);
+            return false;
+        }
+        const FVector Center=Hit.Location+FVector(0,0,2.15);
+        if (!SampleIndex) Start=Center;
+        else if (Sweep(LastCenter,Center) || Sweep(Center,LastCenter))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("V15_BLOCK from=%u to=%u sub=%u hit=%s item=%d"),
+                At(A),At(A+1),SampleIndex-16*A,*GetNameSafe(Hit.GetComponent()),Hit.Item);
+            return false;
+        }
+        LastCenter=Center;
+        return true;
+    }
+
+    bool Observe(const FVector& Feet,double Clock)
+    {
+        const unsigned Stop=unsigned(*Pending);
+        const unsigned Vertex=Path.Stations[Stop];
+        const auto& Q=Path.Path[Vertex];
+        if (std::hypot(Feet.X-Q.X,Feet.Y-Q.Y)>.30 || std::abs(Feet.Z-Q.GroundM)>.35 ||
+            Stop!=(Reverse ? Traverse::Stops-1-Visits : Visits)) return false;
+        const auto& W=*Island->ReadyValley();
+        const auto& T=*Island->ReadyCanopy();
+        const auto G=T.At(W,Feet.X,Feet.Y);
+        const auto C=Sample(W,Feet.X,Feet.Y,std::nullopt,Island->RegionalProfiles());
+        const FVector2D Airflow=Island->WindAt(Clock);
+        const auto L=Present(W,T,Feet.X,Feet.Y,
+            {Airflow.X,Airflow.Y,Island->RainAt(Pawn->GetActorLocation(),Clock)},Island->RegionalProfiles());
+        if (!G || !C || !L) return false;
+        const auto Lead=std::max_element(C->Weights.begin(),C->Weights.end());
+        bool Witness=false;
+#if __has_include("../../Landscape/FloorStation.h")
+        Witness=Living::FloorRelief::Measure(*Island.Get(),Path,Stop);
+#endif
+        UE_LOG(LogTemp,Display,TEXT("V15_STOP digest=%08x survey=%u reverse=%d stop=%u vertex=%u x=%.3f y=%.3f feet=%.3f yaw=%.2f lead=%u weight=%.4f ageModel=%.4f damageModel=%.4f shade=%.4f projected=NA duff=%.4f moss=%.4f windTarget=%.4f surfFarTarget=%.4f vale=%d"),
+            Path.Digest,unsigned(Path.Area),int(Reverse),Stop,Vertex,Feet.X,Feet.Y,Feet.Z,
+            Controller->GetControlRotation().Yaw,unsigned(Lead-C->Weights.begin()),*Lead,C->Age,C->Disturbance,
+            G->Shade,G->Duff,G->Moss,L->Audio.GroundWind,L->Audio.DistantSurf,int(Witness));
+        if (Wildwood::ReviewLayer(TEXT("WoodlandFloorWitness")) && !Witness) return false;
+        if (Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")))
+        {
+            if (!Controller->PlayerCameraManager || FScreenshotRequest::IsScreenshotRequested()) return false;
+            FVector Eye;
+            FRotator Look;
+            Controller->GetPlayerViewPoint(Eye,Look);
+            const FVector Local=Origin.InverseTransformPosition(Eye);
+            UE_LOG(LogTemp,Display,TEXT("V15_VIEW stop=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
+                Stop,Local.X,Local.Y,Local.Z,Look.Pitch,Look.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
+            FScreenshotRequest::RequestScreenshot(false);
+        }
+        ++Visits;
+        return true;
+    }
+
+    // Null continues. Any non-null result tears down both delegates.
+    const TCHAR* Step(float Delta)
+    {
+        if (!World.IsValid() || !Island.IsValid() || !Controller.IsValid() || !Pawn.IsValid() ||
+            Pawn->GetWorld()!=World.Get() || Island->GetWorld()!=World.Get() ||
+            Controller->GetCharacter()!=Pawn.Get() || Controller->GetViewTarget()!=Pawn.Get() ||
+            Controller->IsMoveInputIgnored() || !Pawn->InputEnabled() || !Island->Ready ||
+            Island->WorldId!=Identity || Island->Digest!=Path.Digest || Island->Recipe.ForestVersion!=2 ||
+            !Origin.Equals(Island->GetActorTransform(),.001)) return TEXT("ownership");
+        const auto* W=Island->ReadyValley();
+        const auto* T=Island->ReadyCanopy();
+        const auto* Cap=Pawn->GetCapsuleComponent();
+        auto* Move=Pawn->GetCharacterMovement();
+        if (!W || !T || !Traverse::Signed(*W,*T) || T->Snapshot()!=Path.Parents ||
+            !Cap || !Move || !Cap->IsQueryCollisionEnabled() || !Pawn->GetActorEnableCollision() ||
+            Radius!=Cap->GetScaledCapsuleRadius() || Half!=Cap->GetScaledCapsuleHalfHeight())
+            return TEXT("changed");
+        Time+=Delta;
+        if (Time>60.+Count()*8.) return TEXT("timeout");
+        const double Clock=World->GetTimeSeconds();
+        if (!Placed)
+        {
+            for (int I=0;I<16 && SampleIndex<=Count()*16;++I,++SampleIndex)
+                if (!Probe(Clock)) return TEXT("preflight");
+            if (SampleIndex<=Count()*16) return nullptr;
+            if (!Move->IsMovingOnGround() || Move->Velocity.Size()>1.) return TEXT("setup-moving");
+            if (!Pawn->TeleportTo(Start,Pawn->GetActorRotation(),false,false) ||
+                !Pawn->GetActorLocation().Equals(Start,.5)) return TEXT("setup");
+            Placed=true;
+            ProgressTime=Time;
+            UE_LOG(LogTemp,Display,TEXT("V15_READY probes=%u radius=%.2f half=%.2f"),SampleIndex,Radius,Half);
+            return nullptr;
+        }
+
+        const FVector Center=Pawn->GetActorLocation();
+        const FVector Feet=Origin.InverseTransformPosition(Center-FVector(0,0,Half))*.01;
+        const auto& Contact=Move->CurrentFloor;
+        if (!Move->IsMovingOnGround() || !Contact.IsWalkableFloor() || !Ground(Contact.HitResult) ||
+            Island->WaterAt(Center,Clock).Valid) return TEXT("footing");
+        if (Time-ProgressTime>7.) return TEXT("stalled");
+        if (Pending)
+        {
+            const auto& Q=Path.Path[Path.Stations[unsigned(*Pending)]];
+            if (std::hypot(Feet.X-Q.X,Feet.Y-Q.Y)>.30 || std::abs(Feet.Z-Q.GroundM)>.35)
+                return TEXT("drift");
+            Settled=Move->Velocity.Size()<1. ? Settled+Delta : 0.;
+            if (Settled<1.) return nullptr;
+            if (!Observe(Feet,Clock)) return TEXT("station");
+            Pending.reset();
+            ProgressTime=Time;
+            if (Done) return Visits==Traverse::Stops ? TEXT("complete") : TEXT("missed");
+            return nullptr;
+        }
+        const auto G=Guide.Step(Path,Path.Parents,Feet.X,Feet.Y,Feet.Z,true);
+        if (!G) return TEXT("corridor");
+        if (G->RemainingM<Best-.03)
+        {
+            Best=G->RemainingM;
+            ProgressTime=Time;
+        }
+        if (!G->Finished && (!Started || Target!=G->Target))
+        {
+            Started=true;
+            Target=G->Target;
+            UE_LOG(LogTemp,Display,TEXT("V15_EDGE to=%u t=%.3f x=%.3f y=%.3f feet=%.3f"),
+                Target,Time,Feet.X,Feet.Y,Feet.Z);
+        }
+        const FVector Aim=Origin.TransformVectorNoScale(FVector(G->East,G->North,0.));
+        if (!G->Finished)
+        {
+            const auto& To=Path.Path[Target];
+            const auto& From=Path.Path[Reverse ? Target+1 : Target-1];
+            const FVector Bearing=Origin.TransformVectorNoScale(FVector(To.X-From.X,To.Y-From.Y,0.));
+            const FRotator Look=Bearing.Rotation();
+            Controller->SetControlRotation(Visits ? FMath::RInterpConstantTo(
+                Controller->GetControlRotation(),Look,Delta,135.f) : Look);
+        }
+        if (G->Reached)
+        {
+            Pending=G->Reached;
+            Done=G->Finished;
+            Settled=0.;
+            return nullptr;
+        }
+        // Ease into the turn using normal movement input. Never set the
+        // speed, velocity, floor, collision state or position after setup.
+        const auto& Q=Path.Path[Target];
+        const double Distance=std::hypot(Feet.X-Q.X,Feet.Y-Q.Y);
+        Pawn->AddMovementInput(Aim,float(std::clamp(.48*Distance,.15,.64)));
+        return nullptr;
+    }
+
+    void End(const TCHAR* Why)
+    {
+        FWorldDelegates::OnWorldPostActorTick.Remove(TickHandle);
+        FWorldDelegates::OnWorldCleanup.Remove(CleanupHandle);
+        UE_LOG(LogTemp,Display,TEXT("V15_END digest=%08x survey=%u reverse=%d result=%s probe=%u target=%u visits=%u t=%.3f"),
+            Path.Digest,unsigned(Path.Area),int(Reverse),Why,SampleIndex,Target,Visits,Time);
+    }
+};
+
+inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
+{
+    static TWeakPtr<Trial> Current;
+    if (!IsInGameThread() || !Wildwood::ReviewLayer(TEXT("WoodlandSample")) ||
+        !Wildwood::ReviewLayer(TEXT("VerdantRoam")) || !Wildwood::ReviewLayer(TEXT("BookRoute")) ||
+        PC.GetWorld()!=Island.GetWorld() || PC.GetNetMode()!=NM_Standalone || !PC.IsLocalController() ||
+        !Island.HasAuthority() || !Island.IsWildwood()) return false;
+    if (auto Existing=Current.Pin())
+    {
+        if (Command!=TEXT("V15Cancel") || Existing->Controller.Get()!=&PC) return false;
+        Existing->End(TEXT("cancelled"));
+        return true;
+    }
+    const bool Back=Command.EndsWith(TEXT("Reverse"));
+    const bool Hold=Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
+    if (!Hold && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
+    auto* Walker=PC.GetCharacter();
+    const auto* Cap=Walker ? Walker->GetCapsuleComponent() : nullptr;
+    const auto* W=Island.ReadyValley();
+    const auto* T=Island.ReadyCanopy();
+    if (!Cap || !W || !T || !Traverse::Signed(*W,*T) || PC.GetViewTarget()!=Walker ||
+        !Island.WorldId.IsValid() || Island.Recipe.Version!=8 || Island.Recipe.ForestVersion!=2 ||
+        Cap->GetScaledCapsuleRadius()>44.01f || !Island.GetActorScale3D().Equals(FVector::OneVector,.001) ||
+        !Island.GetActorUpVector().Equals(FVector::UpVector,.001)) return false;
+    const auto Area=Hold ? Traverse::Survey::Holdout : Traverse::Survey::Primary;
+    auto Route=Traverse::Replay(*W,*T,Area);
+    if (!Route || Route->Path.size()<2) return false;
+    auto State=MakeShared<Trial>(Back);
+    State->Controller=&PC;
+    State->Island=&Island;
+    State->World=PC.GetWorld();
+    State->Identity=Island.WorldId;
+    State->Origin=Island.GetActorTransform();
+    State->Pawn=Walker;
+    State->Radius=Cap->GetScaledCapsuleRadius();
+    State->Half=Cap->GetScaledCapsuleHalfHeight();
+    State->Path=std::move(*Route);
+    Current=State;
+    State->CleanupHandle=FWorldDelegates::OnWorldCleanup.AddLambda([State](UWorld* World,bool,bool)
+    {
+        if (!State->World.IsValid() || World==State->World.Get()) { auto HoldState=State; HoldState->End(TEXT("cleanup")); }
+    });
+    State->TickHandle=FWorldDelegates::OnWorldPostActorTick.AddLambda([State](UWorld* World,ELevelTick Mode,float Delta)
+    {
+        if (!State->World.IsValid()) { auto HoldState=State; HoldState->End(TEXT("expired")); return; }
+        if (World!=State->World.Get() || Mode==LEVELTICK_PauseTick || !(Delta>0.f) || World->IsPaused()) return;
+        auto HoldState=State;
+        if (const auto* Why=HoldState->Step(Delta)) HoldState->End(Why);
+    });
+    UE_LOG(LogTemp,Display,TEXT("V15_BEGIN digest=%08x parents=%016llx survey=%u reverse=%d metres=%u"),
+        State->Path.Digest,(unsigned long long)State->Path.Parents,unsigned(Area),int(Back),State->Count()*4);
+    return true;
+}
+}
+#endif

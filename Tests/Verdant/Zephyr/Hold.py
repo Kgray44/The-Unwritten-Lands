@@ -61,6 +61,19 @@ def verify_activity(data,seconds,off):
         assert 0 < submitted <= ticks and triangles == submitted*384
 
 
+def observer(scene,data):
+    site=SCENES[scene]
+    eyes=re.findall(r"REGION_EYE digest=845b1ddb detached=\d xyz=[-.\d,]+ direction=[-.\d,]+ fov=[.\d]+",data)
+    detached=site!="Watch"
+    assert len(eyes)==2 and all(f"detached={int(detached)} " in eye for eye in eyes)
+    sites=re.findall(r"REGION_(?:SITE|SAMPLE|ROOT|WATER|SOURCE) [^\r\n]+",data)
+    assert re.findall(r"REGION_SITE name=(\w+) digest=(\w+)",data)==([(site,"845b1ddb")] if detached else [])
+    family={"SpruceBase":"1","MapleBase":"2","BirchBase":"3"}.get(site)
+    assert re.findall(r"REGION_ROOT family=(\d+) ",data)==([family] if family else [])
+    trials=tuple(f for f in ("ZephyrPlant","ZephyrBlooms","ZephyrBrushDrip","ZephyrRegional") if "-"+f in data)
+    return eyes,sites,trials
+
+
 def read(scene,seconds,wind,off,log,csv):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "VERDANT_ARRIVAL placed=1 fallback=0" in data
@@ -78,9 +91,7 @@ def read(scene,seconds,wind,off,log,csv):
     assert ",".join(f"{i}:{c}" for c,i in actual)==commands(scene,seconds,wind=wind)
     ids=re.findall(r"WILDWOOD_FOREST digest=845b1ddb trees=\d+ bodies=\d+ outside=\d+ groups=\d+ ids=\w+",data)
     assert len(ids)==1 and "WILDWOOD_FLOOR roots=" in data
-    eyes=re.findall(r"REGION_EYE digest=845b1ddb detached=\d xyz=[-.\d,]+ direction=[-.\d,]+ fov=[.\d]+",data)
-    assert len(eyes)==2
-    sites=re.findall(r"REGION_(?:SITE|SAMPLE|ROOT|WATER) [^\r\n]+",data)
+    eyes,sites,trials=observer(scene,data)
     shower=re.findall(r"GENESIS_SHOWER start=[.\d]+ target=([.\d]+)",data)
     if scene in RAIN:
         assert shower[-2:]==["1.000","0.000"]
@@ -109,7 +120,7 @@ def read(scene,seconds,wind,off,log,csv):
             result[name]=summary(values)
         assert "FrameTime" in result
         metrics[label]=result
-    return (context,ids,eyes,sites,shower,controls[0][2:]),metrics
+    return (context,ids,eyes,sites,shower,controls[0][2:],trials),metrics
 
 
 def compare(scene,seconds,wind,pair):
