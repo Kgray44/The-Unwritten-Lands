@@ -20,6 +20,8 @@ class UProceduralMeshComponent;
 class UInputMappingContext;
 class UCameraComponent;
 class UMaterialInterface;
+class UEcoregionPalette;
+namespace Verdant::Ecoregions { struct Profiles; }
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
@@ -375,6 +377,10 @@ public:
     // Blend linear and soft wood response in the three Verdant forests.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="1"))
     float CrownFlex=1.f;
+    // Listener and drift response only. Captured at woodland creation.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
+    TObjectPtr<UEcoregionPalette> WoodlandPalette;
+    const Verdant::Ecoregions::Profiles& RegionalProfiles() const;
     // Local, cosmetic crown fall and creek drift. Zero turns off the pool.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="24"))
     int32 WoodlandDriftBudget=24;
@@ -684,6 +690,7 @@ private:
     TSharedPtr<const Verdant::Biosphere::Woodland::Canopy> WoodlandParents;
     TSharedPtr<Verdant::Zephyr::FLocal> ZephyrLocal;
     TArray<uint8> WoodlandSeats;
+    TSharedPtr<const Verdant::Ecoregions::Profiles> RegionalSnapshot;
     TSharedPtr<Verdant::Aesthetica::Litter::FBinding> LitterGround;
     bool BuildingLitter=false;
     double LitterPeakMs=0.,LitterTotalMs=0.;

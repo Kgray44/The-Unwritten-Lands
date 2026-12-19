@@ -295,7 +295,7 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
                 const Verdant::Sound::Habitat Ear{Mat->Shade,Mat->Needles,Mat->Leaves,Mat->Moss,
                     FMath::Max(.55*Site->Moisture,double(Island->RainAt(P,Clock))),
                     Site->Exposure,Site->ElevationM,Local.Grass};
-                const auto Region=Verdant::Ecoregions::Sample(*Valley,XY.X,XY.Y,*Site,Mat->Shade);
+                const auto Region=Verdant::Ecoregions::Sample(*Valley,XY.X,XY.Y,*Site,Mat->Shade,Island->RegionalProfiles());
                 Local=Region ? Verdant::Sound::Listen(Ear,*Region) : Verdant::Sound::Listen(Ear);
                 if (Region && Island->Showers && Clock>=NextRainReport && FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
                 {

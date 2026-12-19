@@ -529,6 +529,7 @@ void AIsland::ClearGenerated()
     BuildingLitter=false;
     StandingTrunks=0;
     Verdant::Zephyr::Release(ZephyrLocal);
+    RegionalSnapshot.Reset();
     WoodlandSeats.Reset();
     WoodlandParents.Reset();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

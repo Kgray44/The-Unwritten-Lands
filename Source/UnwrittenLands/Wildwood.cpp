@@ -5,6 +5,7 @@
 #include "Verdant/Arbor/Hillwood.h"
 #include "Verdant/Arbor/Canopy.h"
 #include "Verdant/Arbor/ShedPoints.h"
+#include "Verdant/Ecoregions/EcoregionPalette.h"
 #include "Verdant/Biosphere/Colonies.h"
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -14,6 +15,11 @@
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
 #endif
+
+const Verdant::Ecoregions::Profiles& AIsland::RegionalProfiles() const
+{
+    return RegionalSnapshot ? *RegionalSnapshot : Verdant::Ecoregions::Defaults;
+}
 
 UHierarchicalInstancedStaticMeshComponent* AIsland::WildwoodCarrier() const
 {
@@ -388,6 +394,14 @@ bool AIsland::PlantWildwood()
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_WIND flex=%.3f materials=%d distance_m=%.1f"),CrownFlex,WoodlandWind.Num(),CanopyMotionDistance);
     if (MixedWoods)
     {
+        if (WoodlandPalette)
+        {
+            auto Regional=MakeShared<Verdant::Ecoregions::Profiles>();
+            if (WoodlandPalette->TrySnapshot(*Regional)) RegionalSnapshot=Regional;
+            else UE_LOG(LogTemp,Warning,TEXT("WOODLAND_PALETTE invalid, keeping regional defaults"));
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_PALETTE custom=%d families=%u"),int(RegionalSnapshot.IsValid()),
+            Verdant::Ecoregions::FamilyCount);
         int32 Missing=0;
         WoodlandSeats.Init(255,DisplayOrder.Num());
         for (int32 I=0;I<DisplayOrder.Num();++I)

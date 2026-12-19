@@ -159,7 +159,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     };
     const Profiles Seats(SeatProfiles.GetData(),static_cast<std::size_t>(SeatProfiles.Num()));
     const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Seats,Eye,Air,
-                                                   DeltaSeconds,Contact,Daylight);
+                                                   DeltaSeconds,Contact,Daylight,Island.RegionalProfiles());
     const auto FrameStats=Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);
     Stats.Emitted=int32(FrameStats.Emitted+AmbientStats.Emitted);

@@ -75,7 +75,8 @@ inline bool EntryOpen(const Pool& pool,V point,V eye,V current)
 // Camera defines the budget area only, never an attachment or a moving origin.
 template<class Contact>
 inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                    Profiles profiles,const Pool& pool,V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
+                    Profiles profiles,const Pool& pool,V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result,
+                    const Ecoregions::Profiles& regions=Ecoregions::Defaults)
 {
     const double bearing=Tau*Draw(key,15),radius=.8+4.4*Draw(key,16);
     const double x=eye.X+radius*std::cos(bearing),y=eye.Y+radius*std::sin(bearing);
@@ -86,7 +87,7 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     const auto plants=Wildwood::Habitat(world.Field,x,y,site->ElevationM,std::tan(site->SlopeRad),site->Moisture);
     Patch patch{cover->Shade,cover->Sun,plants.Meadow,site->Moisture,site->TemperatureC,
                       site->Exposure,site->Bedrock,site->WaterM};
-    if (const auto region=Ecoregions::Sample(world,x,y,*site,cover->Shade))
+    if (const auto region=Ecoregions::Sample(world,x,y,*site,cover->Shade,regions))
     {
         patch.Meadow=std::lerp(patch.Meadow,double(region->Grass),.45);
         patch.Temperature=region->TemperatureC;
@@ -131,7 +132,8 @@ struct Underlight
 
     template<class Contact,class Light>
     Frame Advance(Pool& pool,const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                  Profiles profiles,V eye,Breeze air,double delta,Contact&& sample,Light&& daylight)
+                  Profiles profiles,V eye,Breeze air,double delta,Contact&& sample,Light&& daylight,
+                  const Ecoregions::Profiles& regions=Ecoregions::Defaults)
     {
         Frame result;
         if (!(delta>0.) || !std::isfinite(delta)) return result;
@@ -154,7 +156,7 @@ struct Underlight
         }
         else
         {
-            if (pool.Admit(Nearby(world,stand,profiles,pool,eye,air,daylight(),key,sample,result))) ++result.Emitted;
+            if (pool.Admit(Nearby(world,stand,profiles,pool,eye,air,daylight(),key,sample,result,regions))) ++result.Emitted;
         }
         return result;
     }
