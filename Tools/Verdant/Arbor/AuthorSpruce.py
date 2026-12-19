@@ -8,7 +8,8 @@ import unreal as u
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parents[1])]
 command = set(u.SystemLibrary.get_command_line().lower().split())
-if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove","-arborshoots"}) > 1:
+if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove","-arborshoots",
+                  "-arborroots"}) > 1:
     raise ValueError("Use one native asset set per authoring window")
 if command & {"-arborneedle","-arborshoots"}:
     import Needle as botanical
@@ -17,6 +18,9 @@ if command & {"-arborneedle","-arborshoots"}:
     SPECIES, JOB, FLAG = "RedSpruceC", "A1C", "-arborneedle"
     if "-arborshoots" in command:
         FLAG = "-arborshoots"
+elif "-arborroots" in command:
+    import Rooted as botanical
+    SPECIES, JOB, FLAG = "RedSpruceD", "A1D", "-arborroots"
 elif "-arborfloor" in command:
     import ForestFloor as botanical
     import FloorTissue as Tissue
@@ -226,6 +230,24 @@ def author():
     require({FLAG,"-unattended","-renderoffscreen"} <= command,
             "requires private unattended editor")
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "editor or Geometry Script absent")
+    if JOB=="A1D":
+        # Reuse pinned A1C instances in a private project. Only new meshes
+        # may be saved. No second master, shoot texture or material set.
+        pending=[]
+        for name in botanical.HABITS:
+            boundary()
+            path=ROOT+"/MI_RedSpruceC_"+name
+            require(not E.does_asset_exist(ROOT+"/SM_"+SPECIES+"_"+name),"occupied "+name)
+            mat=E.load_asset(path)
+            require(isinstance(mat,u.MaterialInstanceConstant) and mat.get_path_name()==path+".MI_RedSpruceC_"+name,
+                    "missing A1C instance "+name)
+            pending.append(mesh(name,mat))
+            u.log("ARBOR A1D uses "+mat.get_path_name())
+        boundary()
+        for obj in pending:
+            save(obj)
+        u.log("ARBOR A1D PASS")
+        return
     if FLAG=="-arborshoots":
         require(not E.does_asset_exist(ROOT+"/"+Branchlets.NAME), "occupied texture")
         boundary()

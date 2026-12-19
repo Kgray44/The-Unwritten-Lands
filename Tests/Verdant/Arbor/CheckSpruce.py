@@ -96,6 +96,12 @@ class Recipe(unittest.TestCase):
                 "ARBOR V02 end=travel visible=1 samples=22 stock=1"])
         live = sample(False)
         needle = live.replace("SM_RedSpruce_","SM_RedSpruceC_")
+        roots = live.replace("SM_RedSpruce_","SM_RedSpruceD_")
+        self.assertEqual(Verify.split(roots,False,roots=True),Verify.split(needle,False,needle=True))
+        with self.assertRaises(ValueError):
+            Verify.split(needle,False,roots=True)
+        with self.assertRaises(ValueError):
+            Verify.split(roots,False,needle=True)
         self.assertEqual(Verify.split(needle,False,needle=True),Verify.split(sample(True),True))
         with self.assertRaises(ValueError):
             Verify.split(live,False,needle=True)

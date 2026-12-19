@@ -41,7 +41,7 @@ struct FSpruceStand
     TSharedPtr<FStreamableHandle> Stream;
     FRegion Identity;
     int32 Total=0, Updates=0;
-    bool Control=false, Visible=false;
+    bool Control=false, Visible=false, NewRoots=false;
     double Started=FPlatformTime::Seconds();
 
     void Finish(const TCHAR* Why)
@@ -75,7 +75,7 @@ struct FSpruceStand
             UMaterialInterface* Surface=Stock->GetMaterial(0);
             if (!Control && K<FormCount)
             {
-                const auto A=Forms[K].Asset();
+                const auto A=Forms[K].Asset(NewRoots);
                 Mesh=Cast<UStaticMesh>(A.Mesh.ResolveObject());
                 if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetMaterial(0)!=A.Material.ResolveObject())
                     return false;
@@ -134,7 +134,7 @@ struct FSpruceStand
                 if (!Stream->HasLoadCompleted()) return true;
                 for (const auto& Form:Forms)
                 {
-                    auto* Mesh=Cast<UStaticMesh>(Form.Asset().Mesh.ResolveObject());
+                    auto* Mesh=Cast<UStaticMesh>(Form.Asset(NewRoots).Mesh.ResolveObject());
                     if (!Mesh) return false;
                     if (Mesh->IsCompiling()) return true;
                     auto* Mat=Mesh->GetMaterial(0);
@@ -183,7 +183,7 @@ struct FSpruceStand
 };
 
 // Owned by the existing stand. One stream, one weather cadence, one teardown.
-TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control)
+TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool NewRoots)
 {
     if (!Stock || !Stock->IsRegistered() || !Stock->IsQueryCollisionEnabled() || !Stock->IsVisible() ||
         !Stock->GetAttachParent() || !Stock->HasAnyFlags(RF_Transient) ||
@@ -199,10 +199,11 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control)
     Stand->Total=Stock->GetInstanceCount();
     if (Stand->Total<=0 || Stand->Total>32768) return {};
     Stand->Control=Control;
+    Stand->NewRoots=NewRoots;
     if (!Control)
     {
         TArray<FSoftObjectPath> Paths;
-        for (const auto& Form:Forms) Paths.Add(Form.Asset().Mesh);
+        for (const auto& Form:Forms) Paths.Add(Form.Asset(NewRoots).Mesh);
         Stand->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         if (!Stand->Stream) return {};
     }

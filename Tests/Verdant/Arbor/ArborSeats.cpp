@@ -5,10 +5,22 @@
 #include "../../../Source/UnwrittenLands/Verdant/Arbor/MapleFit.h"
 #include <limits>
 #include <cstdio>
+#include <iostream>
+#include <string_view>
 
-int main()
+int main(int argc,char** argv)
 {
     const StockFixture f;
+    if (argc==2 && std::string_view(argv[1])=="--ground-cm")
+    {
+        double x=0.,y=0.;
+        while (std::cin>>x>>y)
+        {
+            if (!std::isfinite(x+y) || std::abs(x)>5500. || std::abs(y)>9000.) return 7;
+            std::printf("%.9f\n",100.*f.Ground(.01*x,.01*y));
+        }
+        return std::cin.eof() ? 0 : 8;
+    }
     int count[3]={};
     int picks[3]={};
     for (const auto& t:f.Trees)

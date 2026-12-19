@@ -15,22 +15,22 @@ struct FForm
     double Compliance;
     double ExposureMin, ExposureMax; // artistic normalized wind exposure range
 
-    FAsset Asset() const
+    FAsset Asset(bool NewRoots=false) const
     {
         FAsset A;
         A.Species=TEXT("picea_rubens");
         A.Variant=FName(Name);
         A.Stage=FName(Stage);
-        A.Revision=2;
+        A.Revision=NewRoots ? 3 : 2;
         A.WindProfile=TEXT("CoastSpruceV1");
         A.LicenseRecord=TEXT("Arbor-A1-Original");
-        const auto Path=[this](const TCHAR* Prefix)
+        const auto Path=[this](const TCHAR* Stem)
         {
-            const FString Item=FString::Printf(TEXT("%s_RedSpruceC_%s"),Prefix,Name);
+            const FString Item=FString::Printf(TEXT("%s_%s"),Stem,Name);
             return FSoftObjectPath(FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Item,*Item));
         };
-        A.Mesh=Path(TEXT("SM"));
-        A.Material=Path(TEXT("MI"));
+        A.Mesh=Path(NewRoots ? TEXT("SM_RedSpruceD") : TEXT("SM_RedSpruceC"));
+        A.Material=Path(TEXT("MI_RedSpruceC"));
         A.Fallback=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Environment/SM_FirNanite.SM_FirNanite"));
         A.BoundsCm=BoundsCm;
         A.AnchorCm=FVector::ZeroVector;

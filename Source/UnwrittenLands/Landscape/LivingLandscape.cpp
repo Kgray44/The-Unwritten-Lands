@@ -10,6 +10,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
 #include "../Verdant/Terra/WindwardCrest.h"
+#include "../Verdant/Terra/WindwardNorth.h"
 #include "Misc/App.h"
 #endif
 #include "Strand.h"
@@ -145,11 +146,14 @@ struct FWindwardStand
     TSharedPtr<Verdant::Arbor::FSpruceStand> Spruces;
     Verdant::Aesthetica::FRidgeSurface Ridge;
     TUniquePtr<Verdant::Biosphere::FWalk> Planting;
-    bool UseWalk=false,UseLedge=false;
+    bool UseWalk=false,UseLedge=false,UseOutcrop=false;
     int ValleyShale=0,FordShale=0;
     TWeakObjectPtr<UProceduralMeshComponent> Outcrop;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
+    TWeakObjectPtr<UProceduralMeshComponent> NorthComponent;
+    Terra::North::Masks NorthScarps;
+    bool NorthTrial=false;
     Terra::Crest::Masks CrestScarps;
     bool CrestTrial=false;
 #endif
@@ -192,10 +196,19 @@ struct FWindwardStand
             auto* Ribs=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ReviewCleared());
             CrestComponent=Terra::InstallCrest(*Owner.Get(),Ribs,ReviewCleared(),Roots,RockCells,CrestScarps);
         }
+        if (NorthTrial && UseOutcrop && ReviewCleared())
+        {
+            auto* Face=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),true);
+            if (Face && Face!=Rock.Get())
+                NorthComponent=Terra::InstallNorth(*Owner.Get(),Face,true,Roots,RockCells,NorthScarps);
+        }
 #endif
         if (!UseRock) return;
         const bool ClearSite=ReviewCleared() && !TouchScarp && Masks.Num()<=64;
         auto* Stone=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ClearSite);
+        // The exposed edge must share its shading with the actual ground.
+        // A missing paired material leaves the original terrain visible.
+        if (UseOutcrop && (!Stone || Stone==Rock.Get())) return;
         Outcrop=Terra::InstallOutcrop(*Owner.Get(),Stone,ClearSite,Masks);
         if (Outcrop.IsValid() && Stone && Stone!=Rock.Get())
             UE_LOG(LogTemp,Display,TEXT("VERDANT_LEDGE material=%s"),*GetNameSafe(Stone->Parent.Get()));
@@ -268,6 +281,18 @@ struct FWindwardStand
             UseSpruce=ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ArborReview")) : Cfg->bValleySpruce;
             UseWalk=UsePlants && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("GroveWalk")) : Cfg->bValleyWalk);
             UseLedge=UseRock && (ValleyReview ? FParse::Param(FCommandLine::Get(),TEXT("ValleyLedge")) : Cfg->bValleyLedge);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            NorthTrial=ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("TerraNorth"));
+            const bool PairShelf=ValleyReview && UseRock && FParse::Param(FCommandLine::Get(),TEXT("ValleyOutcrop"));
+            if (NorthTrial || PairShelf)
+            {
+                auto* Terrain=A->FindComponentByClass<UGenesisTerrain>();
+                const auto* GroundMID=Terrain ? Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0)) : nullptr;
+                UseOutcrop=!CrestTrial && !UseLedge && GroundMID && IsValid(GroundMID->Parent.Get()) &&
+                    GroundMID->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock");
+                UseRock=PairShelf && UseOutcrop;
+            }
+#endif
         }
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
@@ -291,7 +316,7 @@ struct FWindwardStand
             }
             Assets.Append(BeachPaths);
         }
-        Ridge.Append(Assets,UseLedge);
+        Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop);
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Assets);
         if (!Load) Phase=Failed;
         WorkMs=PeakMs=1000.*(FPlatformTime::Seconds()-Began);
@@ -305,6 +330,8 @@ struct FWindwardStand
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (CrestComponent.IsValid()) CrestComponent->DestroyComponent();
         CrestComponent.Reset();
+        if (NorthComponent.IsValid()) NorthComponent->DestroyComponent();
+        NorthComponent.Reset();
 #endif
         Planting.Reset();
         Ridge.Reset();
@@ -528,6 +555,7 @@ struct FWindwardStand
         if ((ValleyReview || UseRock) && Touches(U,V,Reach)) TouchScarp=true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (CrestTrial) CrestScarps.Add(U,V,Reach);
+        if (NorthTrial) NorthScarps.Add(U,V,Reach);
 #endif
         Group.Emplace(FRotationMatrix::MakeFromZX(Up,Axis).ToQuat(),
             FVector(U*100.,V*100.,100.*Z)-Up*1.2,FVector(B.Width,B.Height,.9));
@@ -973,8 +1001,9 @@ struct FWindwardStand
             if (!Mists.IsEmpty()) Weather(true);
             ReviewValley();
             if (UseSpruce && ReviewCleared())
-                Spruces=Verdant::Arbor::Start(*Owner.Get(),Stock.Get(),ValleyReview &&
-                    FParse::Param(FCommandLine::Get(),TEXT("ArborControl")));
+                Spruces=Verdant::Arbor::Start(*Owner.Get(),Stock.Get(),
+                    ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborControl")),
+                    ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborRoots")));
             WaterSites.Empty();
             Reaches.Empty();
             Course.Empty();

@@ -444,7 +444,7 @@ void AIsland::Build()
     const auto OriginalStone=BoulderOverride;
     const auto OriginalBank=BankMaterial;
     bool Duff=GetDefault<ULivingLandscape>()->bValleyMaterials;
-    bool Pebbles=false,Shoulder=false;
+    bool Pebbles=false,Shoulder=false,BedrockTrial=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
     if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
@@ -453,17 +453,20 @@ void AIsland::Build()
     {
         Duff=FParse::Param(Args,TEXT("ValleyDuff"));
         Pebbles=FParse::Param(Args,TEXT("ValleyPebbles"));
+        BedrockTrial=FParse::Param(Args,TEXT("ValleyBedrock"));
         Shoulder=FParse::Param(Args,TEXT("ValleyShoulder"));
     }
 #endif
-    const bool SurfaceTest=Duff!=Pebbles && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
+    const bool SurfaceTest=int(Duff)+int(Pebbles)+int(BedrockTrial)==1 &&
+        GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
         Recipe.Version==7 && Digest==0x84a44bd3 && AuthoredRevision==1 &&
         OriginalStone && OriginalStone->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StoneDetail.MI_StoneDetail") &&
         OriginalBank && OriginalBank->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StreamDeposits.MI_StreamDeposits");
     if (SurfaceTest)
     {
         auto* StoneTest=LoadObject<UMaterialInterface>(nullptr,Verdant::Aesthetica::BoulderPath(Shoulder));
-        auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,Duff ?
+        auto* SoilTest=LoadObject<UMaterialInterface>(nullptr,BedrockTrial ?
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Bedrock.MI_Bedrock") : Duff ?
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/MI_Duff.MI_Duff") :
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F2/MI_Shingle.MI_Shingle"));
         if (StoneTest && SoilTest)

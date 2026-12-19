@@ -81,6 +81,20 @@ def compare_performance(before,after):
                   "REVIEW" if delta>1. else "")
 
 
+def audit_banks(text):
+    if "-FordBanks" not in text:
+        assert "VERDANT_BANKS " not in text
+        return
+    assert "-GroveWalk" in text and "-GroveTrial" in text
+    # Original Windward, including the authored GrassCover override. A partial
+    # fallback is safe to play but cannot be presented as the bank comparison.
+    banks, = re.findall(r"VERDANT_BANKS withheld=(\d+) offered=(\d+) channel=(\d+) dry_rim=(\d+)\b",text)
+    assert banks==("0","21","21","168"), banks
+    walk, = re.findall(r"VERDANT_WALK phase=5 state=6 retained=(\d+) proposed=(\d+) checked=\2 offered=\2 ids=(\w+) full=(\w+) ",text)
+    assert walk==("980","237","2cd7db2742090b2f","cca16c112f5ccec7"), walk
+    assert text.index("VERDANT_BANKS ")<text.index("LANDSCAPE ready")
+
+
 def audit(logfile, reports=None):
     log = Path(logfile)
     saved = log.parents[1]/"Tests"/log.stem/"Saved"
@@ -114,18 +128,34 @@ def audit(logfile, reports=None):
     if "-ValleyLedge" in text:
         assert "-TerraTrial" in text and "VERDANT_LEDGE material=MI_Ledge" in text
         assert "VA_LEDGE plots=1 " in text
+    outcrops = int("-ValleyOutcrop" in text)+int("-TerraNorth" in text)
+    if outcrops:
+        assert "-ValleyBedrock" in text and f"VA_OUTCROP plots={outcrops} " in text
+    if "-TerraNorth" in text:
+        assert re.search(r"TERRA V01-north digest=84a44bd3 scarps=5 trees=0 rocks=0 verts=4278 tris=7911 ",text)
+    else:
+        assert "TERRA V01-north" not in text
+    if "-ValleyOutcrop" in text:
+        assert "-ValleyBedrock" in text and "-TerraTrial" in text
+        assert "VERDANT_LEDGE material=MI_Outcrop" in text
+        assert re.search(r"TERRA V05 digest=84a44bd3 exclusions=7 verts=\d+ tris=8862 ",text)
+    audit_banks(text)
     if "-GroveWalk" in text:
         assert "-GroveTrial" in text and "VERDANT_GROVE" not in text
         placed, = re.findall(r"VERDANT_WALK phase=5 state=6 retained=\d+ proposed=([1-9]\d*) checked=\1 offered=\1 ids=[0-9a-f]{16} full=[0-9a-f]{16} ", text)
         assert int(placed)>24 and text.index("VERDANT_WALK")<text.index("LANDSCAPE ready")
     elif "-GroveTrial" in text:
         assert re.search(r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1", text)
-    for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2")):
+    for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2"), ("-ValleyBedrock","F4")):
         if switch in text:
             assert f"VA_BOUND {variant} " in text
     if "-ArborReview" in text:
         assert text.index("ARBOR V02 READY") < text.index("VALLEY_BEGIN")
         assert "end=fallback" not in text and re.search(r"ARBOR V02 end=travel .*stock=1", text)
+    if "-ArborRoots" in text:
+        assert "-ArborReview" in text and "-ArborControl" not in text
+        for i,(form,n) in enumerate((("Spire",17),("Gale",18),("Break",11))):
+            assert f"ARBOR V02 split={i} mesh=SM_RedSpruceD_{form} instances={n} " in text
     frames = {}
     size = set()
     for label, data in re.findall(r"VALLEY_FRAME (\S+) ([^\r\n]+)",text):

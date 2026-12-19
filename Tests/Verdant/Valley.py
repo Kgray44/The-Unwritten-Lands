@@ -7,11 +7,22 @@ from GenesisPlayer import player_launched
 flags = set(u.SystemLibrary.get_command_line().split())
 assert {"-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= flags
 assert len({"-VerdantReview", "-ResponseReview"} & flags)==1
+surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2", "-ValleyBedrock": "F4"}
+assert len(surfaces.keys() & flags)<=1
+outcrops = len({"-TerraNorth", "-ValleyOutcrop"} & flags)
+if outcrops:
+    assert "-VerdantReview" in flags and "-ValleyBedrock" in flags
+    assert ("-ValleyOutcrop" in flags)==("-TerraTrial" in flags)
+    assert not flags & {"-ValleyLedge", "-TerraCrest"}
+if "-FordBanks" in flags:
+    assert {"-GroveWalk", "-GroveTrial"} <= flags
+if "-ArborRoots" in flags:
+    assert "-ArborReview" in flags and "-ArborControl" not in flags
 if "-ResponseReview" in flags:
     # Observe normal defaults without activating the comparison overrides.
     assert "-HerbReview" in flags
     assert not flags & {"-ArborReview","-ArborControl","-TerraTrial","-GroveTrial",
-                        "-ValleyDuff","-ValleyPebbles","-ShingleTrial","-HerbControl"}
+                        "-ValleyDuff","-ValleyPebbles","-ValleyBedrock","-ShingleTrial","-HerbControl"}
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 v = u.Vector
@@ -53,7 +64,6 @@ def valley(world, pawn, land):
         response = runpy.run_path(str(Path(__file__).with_name("Response.py")))
         yield from response["review"](world,pawn,land,command,flags)
         return
-    surfaces = {"-ValleyDuff": "F1", "-ValleyPebbles": "F2"}
     selected = [name for flag, name in surfaces.items() if flag in flags]
     if selected:
         import runpy
@@ -63,6 +73,8 @@ def valley(world, pawn, land):
         bindings["verify"](land, edition, shoulder="-ValleyShoulder" in flags)
         if "-ValleyLedge" in flags:
             bindings["verify_ledge"](land)
+        if outcrops:
+            bindings["verify_outcrop"](land, expected=outcrops)
     # Survey perpendicular to the fitted reach nearest the walker's ford.
     # Compare the same dry banks, wet edge and core during both traversals.
     path = land.trace_creek_course()

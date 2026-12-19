@@ -61,10 +61,10 @@ def render_vertices(m):
     return len(wedges)
 
 
-def authored(path, folder):
+def authored(path, folder, texture_log=None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
     text = read(path)
-    jobs = re.findall(r"LogPython: ARBOR (A1|A1C|A2|A2F|A2G) PASS",text)
+    jobs = re.findall(r"LogPython: ARBOR (A1|A1C|A1D|A2|A2F|A2G) PASS",text)
     require(len(jobs)==1, "missing or ambiguous authoring receipt")
     if jobs==["A1"]:
         import Spruce as plants
@@ -75,6 +75,10 @@ def authored(path, folder):
         import Branchlets
         species = "RedSpruceC"
         require(tuple(plants.HABITS)==VARIANTS,"unexpected A1C catalogue")
+    elif jobs==["A1D"]:
+        import Rooted as plants
+        species="RedSpruceD"
+        require(tuple(plants.HABITS)==VARIANTS,"unexpected A1D catalogue")
     elif jobs==["A2G"]:
         import GroveMaple as plants
         species = "SugarMaple"
@@ -88,38 +92,57 @@ def authored(path, folder):
         import Maple as plants
         species = "SugarMaple"
         require(tuple(plants.HABITS)==("Whip","Crown","Elder","Windfall"),"unexpected A2 catalogue")
-    expected = {"M_"+species}
+    expected = set() if jobs==["A1D"] else {"M_"+species}
     if jobs==["A1C"]:
         expected.add(Branchlets.NAME)
+    if texture_log:
+        require(jobs==["A1C"],"unexpected texture substitution")
+        replacement=read(texture_log)
+        require(replacement.count("LogPython: ARBOR A1C texture PASS")==1 and
+                replacement.count("LogPython: ARBOR shoots 1024x1024 linear masks alpha=.48")==1 and
+                replacement.count("LogPython: ARBOR saved ")==1,"missing or ambiguous texture receipt")
     for name in plants.HABITS:
-        expected.update(prefix+"_"+species+"_"+name for prefix in ("SM","MI"))
+        if jobs==["A1D"]:
+            key="MI_RedSpruceC_"+name
+            require(text.count(f"ARBOR A1D uses {plants.ROOT}{key}.{key}")==1,"lost material "+key)
+            expected.add("SM_"+species+"_"+name)
+        else:
+            expected.update(prefix+"_"+species+"_"+name for prefix in ("SM","MI"))
         for level in range(len(plants.SIZES)):
             m = plants.model(name,level)
             key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={render_vertices(m)} sections=1"
             require(text.count(key)==1, "native mismatch "+key)
     files = [f for f in Path(folder).glob("*.uasset") if f.stem in expected or
-             f.stem.startswith(("MI_"+species+"_","SM_"+species+"_"))]
+             f.stem=="M_"+species or f.stem.startswith(("MI_"+species+"_","SM_"+species+"_"))]
     require({f.stem for f in files}==expected, "unexpected asset set")
     for f in files:
         name = f.stem
-        require(f"ARBOR saved {plants.ROOT}{name}.{name}" in text, "missing "+name)
+        record=replacement if texture_log and name==Branchlets.NAME else text
+        require(f"ARBOR saved {plants.ROOT}{name}.{name}" in record, "missing "+name)
         require(0 < f.stat().st_size < 8*1024**2, "unexpected size "+name)
         data = f.read_bytes()
         require(data[:4]==bytes.fromhex("c1832a9e"), "not native "+name)
-        for value in ("C:/Users/", "C:\\Users\\", "D:/UnwrittenLands/", "D:\\UnwrittenLands\\"):
+        for value in ("c:/users/", "c:\\users\\", "d:/unwrittenlands/", "d:\\unwrittenlands\\"):
             for encoding in ("ascii","utf-16le"):
-                require(value.encode(encoding) not in data, "private path "+name)
+                require(value.encode(encoding) not in data.lower(), "private path "+name)
     print("PASS",len(files),"native assets",sum(f.stat().st_size for f in files),"bytes")
 
 
-def split(text, control, needle=False):
+def split(text, control, needle=False, mixed=None, roots=False):
     rows = re.findall(r"ARBOR V02 split=(\d+) mesh=(\w+) instances=(\d+) poses=([0-9a-f]{8})",text)
     stem = "SM_RedSpruceC_" if needle else "SM_RedSpruce_"
+    if roots:
+        require(not control and not needle and mixed is None,"wrong root comparison")
+        stem="SM_RedSpruceD_"
     expected = [stem+n for n in VARIANTS]+["SM_FirNanite"]
     if control:
         expected = ["SM_FirNanite"]*4
+    if mixed is not None:
+        require(not control and mixed in ("baseline","maples"),"wrong mixed comparison")
+        expected += [expected[0]]*2 if mixed=="baseline" else ["SM_SugarMaple_Vault","SM_SugarMaple_Reach"]
+        require([int(r[2]) for r in rows]==[15,18,11,7620,1,1],"unexpected mixed groups")
     require([row[1] for row in rows]==expected,"missing or wrong meshes")
-    require([row[0] for row in rows]==["0","1","2","3"],"groups")
+    require([row[0] for row in rows]==list(map(str,range(len(expected)))),"groups")
     total = sum(int(row[2]) for row in rows)
     require(all(int(r[2])>0 for r in rows) and 0<total-int(rows[3][2])<=512,"patch count")
     key = f"ARBOR V02 READY control={int(control)} total={total} digest=84a44bd3"
@@ -139,12 +162,20 @@ def stations(before, after):
         require(all(abs(x-y)<.001 for x,y in zip(a[label],b[label],strict=True)),label)
 
 
-def matched(control, candidate, needle=False):
+def matched(control, candidate, needle=False, mixed=False, roots=False):
     # Core owns the actual cameras, CSV, image and return-pose checks.
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from Compare import audit
-    baseline = split(read(control), True)
-    require(baseline==split(read(candidate), False,needle), "tree transforms changed")
+    if roots:
+        baseline=split(read(control),False,needle=True)
+        trial=split(read(candidate),False,roots=True)
+    elif mixed:
+        baseline=split(read(control),False,needle,"baseline")
+        trial=split(read(candidate),False,needle,"maples")
+    else:
+        baseline=split(read(control),True)
+        trial=split(read(candidate),False,needle)
+    require(baseline==trial,"tree transforms changed")
     stations(audit(control),audit(candidate))
     print("PASS matched stations, weather, river and grouped tree transforms",baseline)
 
@@ -153,13 +184,19 @@ if __name__=="__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     options = cli.add_mutually_exclusive_group(required=True)
     options.add_argument("--author",nargs=2,metavar=("LOG","FOLDER"))
+    options.add_argument("--corrected-c",nargs=3,metavar=("MESH_LOG","TEXTURE_LOG","FOLDER"))
     options.add_argument("--pin",nargs=2,metavar=("COMMIT","FOLDER"))
     options.add_argument("--pin-c",nargs=2,metavar=("COMMIT","FOLDER"))
     options.add_argument("--pair-c",nargs=2,metavar=("CONTROL","CANDIDATE"))
+    options.add_argument("--pair-d",nargs=2,metavar=("SPRUCE_C","ROOTS_D"))
+    options.add_argument("--pair-mixed",nargs=3,metavar=("SPRUCE_B_OR_C","SIX_GROUP_CONTROL","MAPLES"))
     options.add_argument("--pair",nargs=2,metavar=("CONTROL","CANDIDATE"))
     args = cli.parse_args()
     if args.author:
         authored(*args.author)
+    elif args.corrected_c:
+        meshes,texture,folder=args.corrected_c
+        authored(meshes,folder,texture)
     elif args.pin:
         pinned(*args.pin)
     elif args.pin_c:
@@ -167,4 +204,11 @@ if __name__=="__main__":
     else:
         if not __debug__:
             raise RuntimeError("Core audit requires assertions enabled")
-        matched(*(args.pair_c or args.pair),needle=bool(args.pair_c))
+        if args.pair_d:
+            matched(*args.pair_d,roots=True)
+        elif args.pair_mixed:
+            edition,baseline,maples=args.pair_mixed
+            require(edition in ("B","C"),"specify the active spruce set B or C")
+            matched(baseline,maples,needle=edition=="C",mixed=True)
+        else:
+            matched(*(args.pair_c or args.pair),needle=bool(args.pair_c))
