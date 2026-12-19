@@ -1411,7 +1411,7 @@ void ULivingLandscape::Tick(float DeltaTime)
     for (TActorIterator<AIsland> It(GetWorld());It;++It)
     {
         AIsland* A=*It;
-        if (!A->Ready || !A->WorldId.IsValid() || A->Recipe.Version!=7 || !A->Spruce ||
+        if (!A->Ready || !A->WorldId.IsValid() || A->Recipe.SurfaceVersion()!=7 || !A->Spruce ||
             A->Spruce->GetFName()!=TEXT("SM_FirNanite") || !A->GetActorScale3D().Equals(FVector::OneVector) ||
             !A->GetActorRotation().IsNearlyZero() || A->Recipe.Radius<256 || A->Recipe.Radius>1024) continue;
         Stand=MakeShared<FWindwardStand>(A,Planting,bReplaceCanopy);

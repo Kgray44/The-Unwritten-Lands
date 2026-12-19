@@ -1,6 +1,8 @@
 #include "Horizon.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
+#include "Verdant/Terra/Valley.h"
+#include "Verdant/ValleyGrid.h"
 #include "Performance/Ground/GroundProbe.h"
 #include "Character/ExplorerPresence.h"
 #include "Character/ExplorerMotion.h"
@@ -37,6 +39,22 @@
 
 namespace
 {
+static_assert(Verdant::FValleyGrid::Recipe==Terra::Valley::Recipe);
+static_assert(Verdant::FValleyGrid::Width==Terra::Valley::Width);
+bool ValleyTrial(const AIsland& Island)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Line=FCommandLine::Get();
+    return Island.GetWorld()->IsGameWorld() && Island.GetNetMode()==NM_Standalone &&
+        FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("WaymarkTest")) &&
+        FParse::Param(Line,TEXT("RenderOffscreen")) && FApp::IsUnattended() &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty();
+#else
+    (void)Island;
+    return false;
+#endif
+}
+
 Coast::Field FieldFor(const FIslandRecipe& Recipe)
 {
     return {uint32(Recipe.Seed), FMath::Clamp(Recipe.Radius,256.f,1024.f), FMath::Clamp(Recipe.Relief,10.f,150.f)};
@@ -150,6 +168,11 @@ void AIsland::BeginPlay()
     FindSun();
     FindCloudLayer();
     if (HasAuthority()) Recipe.Version=Classic ? 2 : FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
+    if (!Showcase && HasAuthority() && ValleyTrial(*this))
+    {
+        Recipe.Version=Terra::Valley::Recipe;
+        FParse::Value(FCommandLine::Get(),TEXT("ValleySeed="),Recipe.Seed);
+    }
     if (HasAuthority()) WorldId = FGuid::NewGuid();
     if (!Ready && WorldId.IsValid()) Build();
 }
@@ -245,6 +268,7 @@ void AIsland::PostRegisterAllComponents()
 void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
 void AIsland::ClearGenerated()
 {
+    ValleyWorld.Reset();
     for (UActorComponent* Part : Generated)
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();
@@ -298,12 +322,19 @@ void AIsland::ClearPreview()
 
 float AIsland::ElevationMetres(FVector2D Metres) const
 {
+    if (Recipe.Version==Terra::Valley::Recipe)
+    {
+        if (ValleyWorld)
+            if (const auto Site=ValleyWorld->At(Metres.X,Metres.Y)) return float(Site->ElevationM);
+        return -24.f;
+    }
     return float(Coast::TerrainHeight(FieldFor(Recipe),Recipe.Version,Metres.X,Metres.Y));
 }
 
 uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
 {
     const Coast::Field Field = FieldFor(Data);
+    if (Data.Version==Terra::Valley::Recipe) return Terra::Valley::Generate(Field).Digest;
     const double Step = Field.Radius/128.;
     uint32 Result = Coast::Scramble(uint32(Data.Seed)^Data.Version);
     for (int32 Y=-128; Y<=128; ++Y)
@@ -318,8 +349,25 @@ void AIsland::Build()
     Unwritten::Ground::FGroundProbe Probe;
     Ready = false;
     if (!GetWorld()->IsGameWorld()) Recipe.Version=FMath::Clamp(NewWorldVersion,1,Coast::LatestRecipe);
-    if (Recipe.Version<1 || Recipe.Version>Coast::LatestRecipe) return;
+    const bool Valley=Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this);
+    if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();
+    const double Start = FPlatformTime::Seconds();
+    const Coast::Field Field = FieldFor(Recipe);
+    std::optional<Verdant::FValleyGrid> Prepared;
+    if (Valley)
+    {
+        ValleyWorld=MakeShared<Terra::Valley::World>(Terra::Valley::Generate(Field));
+        Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
+        if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest)
+        {
+            UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS refused invalid elevation or drainage"));
+            ValleyWorld.Reset();
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VALLEY_GENESIS recipe=%d digest=%08x nodes=%d generation_ms=%.3f"),
+            Recipe.Version,Prepared->Digest(),Verdant::FValleyGrid::Count,1000.*(FPlatformTime::Seconds()-Start));
+    }
     UProceduralMeshComponent* GroundMesh = Land;
     UProceduralMeshComponent* OceanMesh = Sea;
     if (!GetWorld()->IsGameWorld())
@@ -349,8 +397,6 @@ void AIsland::Build()
         Generated.Add(Surface);
         GroundMesh = Surface;
     }
-    const double Start = FPlatformTime::Seconds();
-    const Coast::Field Field = FieldFor(Recipe);
     constexpr int32 N = 256;
     constexpr int32 Width = N+1;
     constexpr int32 Count = Width*Width;
@@ -393,9 +439,10 @@ void AIsland::Build()
     {
         const double X=(i-N/2)*Step, Y=(j-N/2)*Step;
         Coast::LandformV3::Exposure ShoreSample{};
-        const double H=ReuseShore ? Coast::SampleTerrain(Field,Recipe.Version,X,Y,ShoreSample)
+        const double H=Prepared ? Prepared->HeightCm(j*Width+i)*.01 :
+            ReuseShore ? Coast::SampleTerrain(Field,Recipe.Version,X,Y,ShoreSample)
                                   : Coast::TerrainHeight(Field,Recipe.Version,X,Y);
-        P.Emplace(X*100.,Y*100.,H*100.);
+        P.Emplace(X*100.,Y*100.,Prepared ? Prepared->HeightCm(j*Width+i) : H*100.);
         if (ReuseShore)
         {
             // Only reuse the original exposure at precisely the same tint coordinates.
@@ -432,7 +479,7 @@ void AIsland::Build()
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
         const auto Shore=ReuseShore ? Coast::ShoreLandform{Color[k].A,Color[k].R,0.,0.} :
-            Coast::HasCoves(Recipe.Version) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+            Coast::HasCoves(Recipe.SurfaceVersion()) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
         const float Exposed=FMath::Max(Rock,float(Shore.Rock));
         FLinearColor Tint=FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed);
         Tint.A=float(Shore.Sand)*(1.f-Exposed);
@@ -462,7 +509,7 @@ void AIsland::Build()
 #endif
     const bool SurfaceTest=int(Duff)+int(Pebbles)+int(Bedrock)==1 &&
         GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone &&
-        Recipe.Version==7 && Digest==0x84a44bd3 && AuthoredRevision==1 &&
+        ((Recipe.Version==7 && Digest==0x84a44bd3) || Valley) && AuthoredRevision==1 &&
         OriginalStone && OriginalStone->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StoneDetail.MI_StoneDetail") &&
         OriginalBank && OriginalBank->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_StreamDeposits.MI_StreamDeposits");
     if (SurfaceTest)
@@ -492,13 +539,29 @@ void AIsland::Build()
     TArray<FVector> Bed;
     TArray<int32> BedFaces;
     TArray<FVector2D> BedUV,Banks;
-    if (Coast::HasCoves(Recipe.Version) && CreekMaterial)
+    if (Coast::HasCoves(Recipe.SurfaceVersion()) && CreekMaterial)
     {
         BedUV=UV;
         BuildCreek(P,Bed,BedFaces,Normals,BedUV,Banks,Color,Tangents);
     }
     auto& GroundPoints=Bed.IsEmpty()?P:Bed;
     auto& GroundFaces=Bed.IsEmpty()?Triangles:BedFaces;
+    TArray<FVector2D> GeologyUV,DepositUV;
+    if (Prepared)
+    {
+        if (Digest!=Prepared->Digest() || Bed.IsEmpty() || ChannelPath.Num()<2 || Outflow.Rate<=0.)
+        {
+            UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS invalid digest or missing fitted stream"));
+            ClearGenerated();
+            return;
+        }
+        Prepared.reset();
+        const double Begin=FPlatformTime::Seconds();
+        const bool Mapped=Verdant::FillValleyFields(*ValleyWorld,GroundPoints,GeologyUV,DepositUV);
+        UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),
+            GroundPoints.Num(),GroundFaces.Num()/3,int(Mapped),GeologyUV.Num(),ChannelPath.Num(),Outflow.Rate,
+            1000.*(FPlatformTime::Seconds()-Begin));
+    }
     if (GetWorld()->IsGameWorld())
     {
         const double HashStart=Probe.Now();
@@ -524,14 +587,14 @@ void AIsland::Build()
     auto GroundBytes=[&]() -> uint64
     {
         return OwnedBytes()+Bed.GetAllocatedSize()+BedFaces.GetAllocatedSize()+
-            BedUV.GetAllocatedSize()+Banks.GetAllocatedSize();
+            BedUV.GetAllocatedSize()+Banks.GetAllocatedSize()+GeologyUV.GetAllocatedSize()+DepositUV.GetAllocatedSize();
     };
     if (Probe.Audit) Probe.AtSection=GroundBytes();
     double MeshStart = FPlatformTime::Seconds();
     {
         TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(GenesisGroundSection,Probe.Audit);
         GroundMesh->CreateMeshSection_LinearColor(0,GroundPoints,GroundFaces,Normals,Bed.IsEmpty()?UV:BedUV,
-            Banks,{},{},Color,Tangents,GetWorld()->IsGameWorld());
+            Banks,GeologyUV,DepositUV,Color,Tangents,GetWorld()->IsGameWorld());
     }
     if (Probe.Audit)
     {
@@ -749,7 +812,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
             if (Layer==2)
             {
                 Coast::StoneSite Site;
-                if (!Coast::BoulderAt(Field,i,j,Coast::HasCoves(Recipe.Version),
+                if (!Coast::BoulderAt(Field,i,j,Coast::HasCoves(Recipe.SurfaceVersion()),
                     [&](int K){return Points[K].Z;},Site)) continue;
                 FVector Pos(Site.X*100.,Site.Y*100.,Site.GroundCm);
                 if (!ChannelPath.IsEmpty()) BedAt(FVector(Pos.X,Pos.Y,0.),Pos.Z);

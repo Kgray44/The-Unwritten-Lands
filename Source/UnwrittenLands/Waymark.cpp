@@ -20,7 +20,8 @@ AIsland* SoloIsland(AHorizonController* PC)
 {
     if (!PC->IsLocalController() || !PC->GetLocalPlayer() || PC->GetNetMode()!=NM_Standalone || !IsValid(PC->GetCharacter())) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
-    return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() ? *It : nullptr;
+    return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() &&
+        It->Recipe.Version<=Coast::LatestRecipe ? *It : nullptr;
 }
 
 FName RegionName(UWorld* World)

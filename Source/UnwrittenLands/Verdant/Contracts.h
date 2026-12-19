@@ -64,7 +64,7 @@ inline TOptional<FSite> Sample(const AIsland& Land,const FVector2D& LocalM)
     if (Grade>1.e-6) S.DownhillRad=std::atan2(Y,X);
     const Coast::Field Field{uint32(Land.Recipe.Seed),FMath::Clamp(Land.Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Land.Recipe.Relief,10.f,150.f)};
-    S.Substrate=Coast::FootSurfaceAt(Field,Land.Recipe.Version,LocalM.X,LocalM.Y,S.LocalM.Z,Grade);
+    S.Substrate=Coast::FootSurfaceAt(Field,Land.Recipe.SurfaceVersion(),LocalM.X,LocalM.Y,S.LocalM.Z,Grade);
     return S;
 }
 

@@ -480,7 +480,7 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             FVector Normal=(DX^DY).GetSafeNormal();
             if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z,0.,nullptr,&Normal);
             if (Z<=105.) continue;
-            if (Coast::HasCoves(Recipe.Version) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
+            if (Coast::HasCoves(Recipe.SurfaceVersion()) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
             const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Stats) ++Stats->Habitat;

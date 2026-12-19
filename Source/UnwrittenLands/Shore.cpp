@@ -388,7 +388,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             Track.LastSide=I;
             const auto Local=GetActorTransform().InverseTransformPosition(PlantPos)*.01;
             const bool Stone=Floor.GetComponent()!=Surface;
-            const auto Site=Coast::FootSurfaceAt(Field,Recipe.Version,Local.X,Local.Y,Local.Z,Normal.Size2D()/Normal.Z,Stone);
+            const auto Site=Coast::FootSurfaceAt(Field,Recipe.SurfaceVersion(),Local.X,Local.Y,Local.Z,Normal.Size2D()/Normal.Z,Stone);
             const double WetDepth=WaterHere.Valid ? WaterHere.SurfaceZ-PlantPos.Z : 0.;
             const auto Fx=Coast::PlantFoot(F.Sole,Site,Time,GroundWetness(Time),RainAt(PlantPos,Time),WetDepth,Speed,Landing);
             // Local presentation only. A landing can have two supported

@@ -5,7 +5,7 @@
 TArray<FVector> AIsland::TraceCreekCourse() const
 {
     TArray<FVector> Path;
-    if (!Ready || !Surface || !Coast::HasCoves(Recipe.Version)) return Path;
+    if (!Ready || !Surface || !Coast::HasCoves(Recipe.SurfaceVersion())) return Path;
     const FProcMeshSection* Section=Surface->GetProcMeshSection(0);
     if (!Section || Section->ProcVertexBuffer.Num()<257*257) return Path;
     if (!ChannelPath.IsEmpty())

@@ -23,6 +23,7 @@ class UMaterialInterface;
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+namespace Terra::Valley { struct World; }
 
 struct FExplorerKey
 {
@@ -151,6 +152,10 @@ struct FIslandRecipe
 
     UPROPERTY(BlueprintReadOnly, Category="World")
     int32 Version = 1;
+
+    // The valley supplies its own heights. Keep the joined channel,
+    // swash, physical footing and bank rules that consume those heights.
+    int32 SurfaceVersion() const { return Version==8 ? 7 : Version; }
 };
 
 UCLASS()
@@ -462,6 +467,7 @@ private:
 
     UPROPERTY(Transient, DuplicateTransient)
     TObjectPtr<UGenesisTerrain> Surface;
+    TSharedPtr<const Terra::Valley::World> ValleyWorld;
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
