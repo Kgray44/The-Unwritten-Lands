@@ -1,0 +1,26 @@
+{
+  "name": "T_Berm_Field.tga",
+  "seed": 184561,
+  "size_px": 1024,
+  "width_mm": 3840.0,
+  "numpy": "2.4.4",
+  "fields": [
+    "unit normal X",
+    "unit normal Y",
+    "linear mineral value",
+    "exposed height 0..52 mm"
+  ],
+  "origin": "The Unwritten Lands original V4 tilted cobbles, washed sand and broken shells",
+  "profiles": {
+    "cobble": 311,
+    "shingle": 1693,
+    "chips": 2823,
+    "shell": 537
+  },
+  "bytes": 4194322,
+  "sha256": "d6911590dc4eee363fcde13ef7df8b803db6e2cb110c4c6615914460af238aae",
+  "sources": {
+    "Berm.py": "6004fc5464df5fc65fb9bf4cde14d5931ef54ddcf1e4b98906117d1973a77b06",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}

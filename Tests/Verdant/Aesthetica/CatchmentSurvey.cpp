@@ -1,6 +1,9 @@
 // Compile against Core's source root. Output is the uncarved Wildwood
 // control lattice for CatchmentScale.py, never a save or a placement map.
 #include <Verdant/Terra/Drumlins.h>
+#if defined(VERDANT_STORM_SURVEY)
+#include <Verdant/Terra/Storm.h>
+#endif
 #include <Verdant/Wildwood.h>
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Catchment.h"
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Watershed.h"
@@ -31,8 +34,14 @@ int main()
     using namespace Terra::Valley;
     using namespace Verdant::Aesthetica;
     using Verdant::Wildwood::Habitat;
+#if defined(VERDANT_STORM_SURVEY)
+    Storm::Survey Layers;
+    const auto W=Storm::Generate({204,512.,84.},&Layers);
+    if (!W.Valid() || W.Producer!=0x5453010eu || W.Digest!=0x4a250c54u || Layers.Laid.size()!=Count) return 1;
+#else
     const auto W=Drumlins::Generate({204,512.,84.});
     if (!W.Valid() || W.Producer!=0x54530107u || W.Digest!=0x845b1ddbu) return 1;
+#endif
     Points grid,uv;
     for (int k=0;k<Count;++k) grid.Emplace(X(k)*100.,Y(k)*100.);
     const auto start=std::chrono::steady_clock::now();
@@ -92,6 +101,13 @@ int main()
         const float row[]={float(z),float(s->ChannelM),v.Hardness,v.Bedrock,v.Moisture,v.Deposit,
                            float(nz),float(sand),float(delta),float(uv[k].X),float(uv[k].Y),float(red)};
         if (std::fwrite(row,sizeof(row),1,stdout)!=1) return 10;
+#if defined(VERDANT_STORM_SURVEY)
+        // Independent measured targets. The material still consumes only
+        // existing fields, with no access to the survey or its ordinal.
+        const auto& bed=Layers.Laid[k];
+        const float cm[]={float(bed.Cobble),float(bed.Shingle),float(bed.Sand)};
+        if (std::fwrite(cm,sizeof(cm),1,stdout)!=1) return 11;
+#endif
     }
     return std::fflush(stdout)!=0;
 }
