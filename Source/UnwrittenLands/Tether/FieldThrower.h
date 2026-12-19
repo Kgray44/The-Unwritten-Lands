@@ -18,11 +18,11 @@ struct FFieldThrower
     using FMesh = UProceduralMeshComponent;
     using FPart = Ingenuity::Millwright::FJoinery;
     static inline const FVector RightGrip{-23.,0.,-8.}, LeftGrip{-7.,0.,-4.};
-    FVector Pivot{};
+    FVector Pivot{}, Dial{};
     FReelWorks Works;
 
     Ingenuity::LineV1::FLineMesh Strand;
-    TWeakObjectPtr<FMesh> Frame, Lever, Nose, Claws[3];
+    TWeakObjectPtr<FMesh> Frame, Lever, Needle, Nose, Claws[3];
     TWeakObjectPtr<UMaterialInterface> Finish;
     Ingenuity::LineV1::Key Drawn{};
     double Open = 0.;
@@ -38,13 +38,14 @@ struct FFieldThrower
         };
         for (auto& Claw : Claws) Drop(Claw);
         Works.Clear();
-        Drop(Nose); Drop(Lever); Drop(Frame);
+        Drop(Nose); Drop(Needle); Drop(Lever); Drop(Frame);
         Finish.Reset();
     }
     bool Valid() const
     {
         for (const auto& Claw : Claws) if (!Claw.IsValid()) return false;
-        return Frame.IsValid() && Works.Valid() && Lever.IsValid() && Nose.IsValid() && Finish.IsValid();
+        return Frame.IsValid() && Works.Valid() && Lever.IsValid() && Needle.IsValid() &&
+            Nose.IsValid() && Finish.IsValid();
     }
 
     bool Build(USceneComponent* Root, UMaterialInterface* Material, const Ingenuity::Reel::Report& Parts)
@@ -61,7 +62,7 @@ struct FFieldThrower
         Finish = Material;
         const FLinearColor Blue(.052f,.088f,.105f,.33f), Edge(.32f,.39f,.40f,.26f);
         const FLinearColor Patina(.13f,.255f,.212f,.64f);
-        FPart Stock, Brake, Head, Claw;
+        FPart Stock, Brake, Pointer, Head, Claw;
         // A flared oiled grip with thin laminations, butt cap and an open
         // trigger guard. The spine splits around the line, leaving a sight.
         Stock.Rail({-25,0,-14},{-21,0,-2},4.6,3.5,Heart);
@@ -95,6 +96,21 @@ struct FFieldThrower
         Stock.Rail({InputX,.3-Side,Z},{InputX,Side-.3,Z},3.6,3.9,Enamel);
         Stock.Rail({InputX,-Side-3.8,Z},{InputX,Side+.5,Z},.56,.56,Bronze);
         if (!FReelWorks::Bushings(Stock,Parts)) return false;
+        // Rear-facing spring gauge. Full sweep is the working brake
+        // limit of this assembly. The red index marks that limit.
+        Dial={InputX-2.56,-4.65,Z+1.25};
+        Stock.Rim(Dial+FVector(.61,0,0),.04,2.28,.96,Blue,32);
+        Stock.Rim(Dial+FVector(.13,0,0),2.06,2.31,.36,Bronze,32);
+        for (int I=0; I<=8; ++I)
+        {
+            const double Angle=1.2-.3*I;
+            const FVector Radial(0.,-FMath::Sin(Angle),FMath::Cos(Angle));
+            const FVector Centre=Dial+FVector(.087,0.,0.);
+            Stock.Rail(Centre+Radial*(I%2 ? 1.76 : 1.51),Centre+Radial*2.03,
+                .06,I==8 ? .28 : .13,I==8 ? Vermilion : Cream);
+        }
+        Pointer.Rail({0.,0.,-.42},{0.,0.,1.61},.09,.17,Vermilion);
+        Pointer.Rim({-.06,0.,0.},.015,.32,.17,Bronze,12);
         Brake.Rail({0,0,0},{-4.8,0,2.},.69,.82,Bronze);
         Brake.Rail({-4.7,0,2.},{-6.1,0,2.1},1.,1.4,Patina);
 
@@ -111,19 +127,22 @@ struct FFieldThrower
         Frame->SetAbsolute(true,true,true);
         if (!Works.Build(Frame.Get(),Material,Parts)) return false;
         Lever = Brake.FinishOn(Frame.Get(),Material);
+        Needle = Pointer.FinishOn(Frame.Get(),Material);
         Nose = Head.FinishOn(Root,Material);
         Nose->SetAbsolute(true,true,true);
         for (auto& Talon : Claws) Talon = Claw.FinishOn(Nose.Get(),Material);
-        return Valid() && Frame->IsRegistered() && Nose->IsRegistered() &&
+        return Valid() && Frame->IsRegistered() && Nose->IsRegistered() && Needle->IsRegistered() &&
             Lever->IsRegistered() && Claws[0]->IsRegistered() && Claws[1]->IsRegistered() && Claws[2]->IsRegistered();
     }
 
     void PoseParts(const FTransform& Pose, FVector Tip, FVector Axis, EStage Stage,
-        double Seconds, double PaidM, double Lid)
+        double Seconds, double PaidM, double Lid, double Load=0., bool Running=false)
     {
         Frame->SetWorldTransform(Pose);
         Works.Pose(PaidM,Lid);
-        Lever->SetRelativeLocationAndRotation(Pivot,FRotator(Stage==EStage::Seated ? 16. : -8.,0.,0.));
+        const bool Held=Stage==EStage::Seated && !Running;
+        Lever->SetRelativeLocationAndRotation(Pivot,FRotator(Held ? 16. : -8.,0.,0.));
+        Needle->SetRelativeLocationAndRotation(Dial,FQuat(FVector::ForwardVector,1.2-2.4*Load));
 
         const bool Docked = Stage==EStage::Ready;
         Nose->SetWorldLocationAndRotation(Docked ? Pose.TransformPosition({5.6,0,0}) : Tip,
@@ -139,10 +158,11 @@ struct FFieldThrower
     }
 
     bool Present(const FTransform& Pose, const Ingenuity::LineV1::State& State,
-        FVector Tip, FVector Axis, EStage Stage, double Seconds, Ingenuity::LineV1::MeshView View)
+        FVector Tip, FVector Axis, EStage Stage, double Seconds, Ingenuity::LineV1::MeshView View,
+        double Load, bool Running)
     {
         if (!Valid()) return false;
-        PoseParts(Pose,Tip,Axis,Stage,Seconds,State.Current.PaidM,0.);
+        PoseParts(Pose,Tip,Axis,Stage,Seconds,State.Current.PaidM,0.,Load,Running);
         const bool Docked = Stage==EStage::Ready;
         if (Drawn.Line && (Docked || !(Drawn==State.Current.Tag.Identity)))
         {

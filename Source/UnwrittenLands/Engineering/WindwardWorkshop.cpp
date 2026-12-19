@@ -355,6 +355,17 @@ void UWindwardWorkshop::Leave()
     }
 }
 
+void UWindwardWorkshop::RecheckSite()
+{
+    // A visit can commit while paused. The stationary rack won't tick
+    // again until gameplay resumes, but its old terrain is already gone.
+    if (!Rig || Rig->Valid()) return;
+    Retire();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    UE_LOG(LogTemp,Display,TEXT("WORKSHOP_SITE retired=1 reason=visit"));
+#endif
+}
+
 void UWindwardWorkshop::Retire()
 {
     if (!Rig) return;

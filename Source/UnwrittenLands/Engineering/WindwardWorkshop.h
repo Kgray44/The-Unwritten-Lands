@@ -31,6 +31,7 @@ public:
     FReply Begin(APlayerController& PC);
     bool Active(const APlayerController& PC) const;
     void Leave();
+    void RecheckSite();
     FTransform Frame() const;
     USceneComponent* RefitRoot(const APlayerController& PC,uint64 Binding) const;
     const Ingenuity::Forge::Spatial::Snapshot& Read() const;

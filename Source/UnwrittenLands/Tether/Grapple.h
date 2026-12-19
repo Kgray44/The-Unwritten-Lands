@@ -14,6 +14,7 @@ namespace Ingenuity::LineV1
 class Line;
 struct Stamp;
 struct State;
+struct Ledger;
 }
 
 namespace Tether
@@ -84,6 +85,8 @@ public:
     // Return false from Use to retire the claim. A drive release also ends
     // the claim even when Use returns true. Stale and nested calls do nothing.
     bool WithLine(const Ingenuity::LineV1::Stamp& Expected, FLineUse Use);
+    // Publish only after a completed movement transaction. Display only.
+    void Indicate(const Ingenuity::LineV1::Ledger& Accepted);
     bool Claimed() const;
     const Ingenuity::Reel::Report* Assembly() const;
     bool JointPose(const Ingenuity::Reel::Mount& Mount, FTransform& World) const;

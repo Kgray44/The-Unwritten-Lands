@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
+#include "Engineering/WindwardWorkshop.h"
 #include "CoastField.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
@@ -348,6 +349,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     Walker->GetCharacterMovement()->StopMovementImmediately();
     ShoreTracks.Remove(Walker);
     WorldId=Destination.WorldId;
+    if (!Reuse)
+        if (auto* Board=GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->RecheckSite();
     if (!Staging) TraceReturn(Fallback ? TEXT("fallback") : TEXT("visited"),Destination);
     return true;
 }

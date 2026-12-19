@@ -11,6 +11,7 @@ namespace Tether
 struct FRatchet
 {
     TWeakObjectPtr<UAudioComponent> Voice;
+    TWeakObjectPtr<USoundWaveProcedural> Train;
     uint64 Heard = 0;
     double Remaining = 0.;
 
@@ -33,6 +34,40 @@ struct FRatchet
             Speaker->DestroyComponent();
         }
         Voice.Reset();
+        Train.Reset();
+    }
+    // Coalesce fast ratchet teeth into short groups on the same voice.
+    // Never queue a backlog behind the catch or an emergency release.
+    void Pulse(double Pitch, double Load, bool Stop)
+    {
+        auto* Speaker=Voice.Get();
+        if (!Speaker || (!Train.IsValid() && Remaining>0.)) return;
+        auto* Wave=Train.Get();
+        constexpr int Rate=24000;
+        if (Wave && ((Remaining>.105 && !Stop) || Wave->GetAvailableAudioByteCount()>0)) return;
+        if (!Wave)
+        {
+            Wave=NewObject<USoundWaveProcedural>(Speaker,NAME_None,RF_Transient);
+            Wave->SetSampleRate(Rate);
+            Wave->NumChannels=1;
+            Wave->bLooping=false;
+            Speaker->SetSound(Wave);
+            Train=Wave;
+        }
+        constexpr int Count=Rate/28;
+        int16 Pcm[Count];
+        const double Hz=Stop ? 216. : 860.*Pitch;
+        const double Gain=Stop ? .71 : .23+.37*Load;
+        for (int I=0; I<Count; ++I)
+        {
+            const double T=double(I)/Rate;
+            const double Phase=2.*UE_DOUBLE_PI*Hz*T;
+            const double Tick=.65*FMath::Sin(Phase)+.35*FMath::Sin(2.63*Phase);
+            Pcm[I]=int16(28000.*Gain*Tick*FMath::Exp(-(Stop ? 148. : 235.)*T));
+        }
+        Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm),sizeof(Pcm));
+        if (!Speaker->IsPlaying()) Speaker->Play();
+        Remaining=.17;
     }
     void Update(ECue Cue, uint64 Serial, double Dt)
     {
@@ -41,7 +76,7 @@ struct FRatchet
         if (Remaining>0.)
         {
             Remaining -= Dt;
-            if (Remaining<=0.) Speaker->Stop();
+            if (Remaining<=0.) { Speaker->Stop(); Train.Reset(); }
         }
         if (Heard==Serial) return;
         Heard = Serial;
@@ -77,6 +112,7 @@ struct FRatchet
             Pcm[I] = int16(FMath::Clamp(Strike(T)+Second+Click,-1.,1.)*28000.);
         }
         Speaker->Stop();
+        Train.Reset();
         auto* Wave = NewObject<USoundWaveProcedural>(Speaker,NAME_None,RF_Transient);
         Wave->SetSampleRate(Rate);
         Wave->NumChannels = 1;

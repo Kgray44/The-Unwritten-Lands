@@ -184,7 +184,8 @@ struct FRefitTable::FLayout
         Indicate(PaidM,Seconds);
         const double Index=Stop+PaidM*100.;
         const FVector Tip=Datum.TransformPosition({0.,Index,TrackZ});
-        Tool.PoseParts(Instrument,Tip,Datum.GetUnitAxis(EAxis::Y),EStage::Seated,Seconds,PaidM,Lid);
+        // The trace contains measured travel only. No inferred tension.
+        Tool.PoseParts(Instrument,Tip,Datum.GetUnitAxis(EAxis::Y),EStage::Seated,Seconds,PaidM,Lid,0.,AwaitStop);
         Load->SetWorldTransform(FTransform(Datum.GetRotation(),Tip));
         Cable->SetWorldTransform(FTransform(Datum.GetRotation(),Datum.TransformPosition({0.,Guide,TrackZ}),
             {1.,Index-Guide-5.1,1.}));
@@ -271,6 +272,8 @@ ERefitPiece FRefitTable::Pick(FVector Eye, FVector Direction) const
         }
     };
     Test(Layout->Load.Get(),ERefitPiece::Load);
+    Test(Layout->Tool.Nose.Get(),ERefitPiece::Load);
+    for (const auto& Talon:Layout->Tool.Claws) Test(Talon.Get(),ERefitPiece::Load);
     Test(W.Cover.Get(),ERefitPiece::Cover);
     const bool Exposed=Layout->Lid>.95;
     Test(W.Driver.Get(),Exposed ? ERefitPiece::Driver : ERefitPiece::Cover);
@@ -278,6 +281,24 @@ ERefitPiece FRefitTable::Pick(FVector Eye, FVector Direction) const
     Test(W.Drum.Get(),Exposed ? ERefitPiece::Drum : ERefitPiece::Cover);
     Test(W.Coil.Get(),Exposed ? ERefitPiece::Cord : ERefitPiece::Cover);
     Test(W.Feed.Get(),Exposed ? ERefitPiece::Cord : ERefitPiece::Cover);
+    if (Choice!=ERefitPiece::None || !Exposed) return Choice;
+
+    // The running cord is about one pixel wide at 720p. Let the player
+    // pick it between the guides or up to the moving hook. This tolerance
+    // applies only to the pointer and never competes with a solid fitting.
+    const auto& Datum=Layout->Datum;
+    const FVector Start=Datum.InverseTransformPosition(Eye);
+    const FVector Ray=Datum.InverseTransformVectorNoScale(Direction);
+    if (FMath::Abs(Ray.X)<1.e-6) return Choice;
+    const double Along=-Start.X/Ray.X;
+    if (Along<0. || Along>Nearest) return Choice;
+    const FVector At=Start+Along*Ray;
+    const double EndY=FLayout::Guide+Layout->Cable->GetComponentScale().Y;
+    constexpr double Allowance=.56;
+    if ((FMath::Abs(At.Z-FLayout::TrackZ)<=Allowance && At.Y>=FLayout::Guide && At.Y<=EndY) ||
+        (FMath::Abs(At.Z-3.)<=Allowance && At.Y>=FLayout::Guide && At.Y<=-12.) ||
+        (FMath::Abs(At.Y-FLayout::Guide+2.)<=Allowance && At.Z>=FLayout::TrackZ+2. && At.Z<=1.))
+        return ERefitPiece::Cord;
     return Choice;
 }
 }

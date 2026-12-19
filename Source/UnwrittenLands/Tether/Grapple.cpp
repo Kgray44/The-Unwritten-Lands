@@ -98,6 +98,8 @@ struct FGrapple::FDevice
     FShot Shot;
     FFieldThrower Prop;
     FRatchet Sound;
+    Line::Ledger Meter{};
+    double ToothRad=0.;
     FHitResult First;
     Line::Key Grant{};
     Ingenuity::Reel::Report Installed{};
@@ -260,7 +262,11 @@ struct FGrapple::FDevice
         }
         Sound.Update(Shot.Cue,Shot.Serial,Dt);
         const auto View=Shot.Mode==EStage::Ready ? Line::MeshView{} : LineView(F);
-        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt,View);
+        const bool Current=Shot.Claimed() && Meter.Tag==Shot.Read().Current.Tag;
+        const bool Running=Current && (Meter.Status==Line::Response::Winding ||
+            Meter.Status==Line::Response::Lowering);
+        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt,View,
+            Current ? Meter.LoadFraction : 0.,Running);
     }
 
     void UpdateFreePose(const FFrame& F, double Dt)
@@ -372,6 +378,9 @@ bool FGrapple::ClaimLine(const Line::Stamp& Expected, FLineUse Begin)
     if (Offset.ContainsNaN() || Offset.SizeSquared()>150.*150. ||
         !Held->Shot.ClaimLine(Expected,Begin)) return false;
     Held->MountOffset = Offset;
+    Held->Meter={};
+    Held->Meter.Tag=Expected;
+    Held->ToothRad=0.;
     Held->Mounted = true;
     Held->Pose.SetLocation(Tip);
     return true;
@@ -389,6 +398,30 @@ bool FGrapple::WithLine(const Line::Stamp& Expected, FLineUse Use)
     if (Held->Shot.Mode!=EStage::Ready)
         Held->Pose.SetLocation(Unreal(Held->Shot.Read().Current.A.WorldCm));
     return Kept;
+}
+
+void FGrapple::Indicate(const Line::Ledger& Accepted)
+{
+    using Response=Line::Response;
+    if (!IsInGameThread() || !Device || Device->Shot.InUse() || !Device->Shot.Claimed() ||
+        Device->Shot.Read().Current.Tag!=Accepted.Tag || Accepted.Tag.Step<=Device->Meter.Tag.Step ||
+        !(Accepted.LoadFraction>=0. && Accepted.LoadFraction<=1.) ||
+        !FMath::IsFinite(Accepted.PhaseRad) || !FMath::IsFinite(Accepted.RateRadS)) return;
+    auto Moving=[](Response State){return State==Response::Winding || State==Response::Lowering;};
+    const auto& Last=Device->Meter;
+    // A single game frame can contain several accepted substeps. Use
+    // integrated travel, never requested speed or input duration.
+    constexpr double Tooth=2.*UE_DOUBLE_PI/12.;
+    Device->ToothRad+=FMath::Abs(Accepted.PhaseRad-Last.PhaseRad);
+    const bool Stop=!Moving(Accepted.Status) && (Moving(Last.Status) ||
+        (Accepted.Status==Response::Stalled && Last.Status!=Response::Stalled));
+    if (Stop || (Moving(Accepted.Status) && Device->ToothRad>=Tooth))
+    {
+        const double Rate=FMath::Min(1.,FMath::Abs(Accepted.RateRadS)/Device->Installed.Motor.FreeRadS);
+        Device->Sound.Pulse(.82+.38*Rate-.18*Accepted.LoadFraction,Accepted.LoadFraction,Stop);
+        Device->ToothRad=FMath::Fmod(Device->ToothRad,Tooth);
+    }
+    Device->Meter=Accepted;
 }
 
 bool FGrapple::Claimed() const { return Device && Device->Shot.Claimed(); }
