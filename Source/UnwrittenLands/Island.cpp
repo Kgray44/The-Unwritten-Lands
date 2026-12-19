@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Verdant/CanopyWind.h"
 #include "Interface_CollisionDataProviderCore.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
@@ -710,6 +711,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     const bool Cove=Recipe.Version==Terra::Valley::Recipe && !ValleyTrial(*this) &&
         GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone && HasAuthority() &&
         Verdant::CoveSelection::ForSeed(Recipe.Seed) && Recipe.Radius==512.f && Recipe.Relief==84.f && AuthoredRevision==1;
+    if (Recipe.ForestVersion!=0) return;
     const bool Valley=Cove || (Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this));
     if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();
@@ -2013,7 +2015,8 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     }
     if (WoodlandWind.Num())
     {
-        const FLinearColor Breeze(Wind.X,Wind.Y,HasFace() ? Climate.GustAt(Time) : 1.f,1.f);
+        const auto Crown=Wind*Verdant::Wildwood::CrownGain(Wind.Size(),CrownFlex);
+        const FLinearColor Breeze(Crown.X,Crown.Y,HasFace() ? Climate.GustAt(Time) : 1.f,1.f);
         const float Damp=GroundWetness(Time);
         for (const auto& Tree:WoodlandWind) if (auto* M=Tree.Get())
         {

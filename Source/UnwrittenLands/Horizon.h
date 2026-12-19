@@ -161,6 +161,10 @@ struct FIslandRecipe
     UPROPERTY(BlueprintReadOnly, Category="World")
     int32 Version = 1;
 
+    // Independent of the terrain signature. Older waymarks deserialize as zero.
+    UPROPERTY(BlueprintReadOnly, Category="World")
+    int32 ForestVersion = 0;
+
     // The valley supplies its own heights. Keep the joined channel,
     // swash, physical footing and bank rules that consume those heights.
     int32 SurfaceVersion() const { return Version==8 ? 7 : Version; }
@@ -367,6 +371,9 @@ public:
     // In metres. Leave zero for materials without a matching distance fade.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="350",Units="m"))
     float CanopyMotionDistance=0.f;
+    // Blend linear and soft wood response in the three Verdant forests.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="1"))
+    float CrownFlex=1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))
     float TreeCover = .64f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island")

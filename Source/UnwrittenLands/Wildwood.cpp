@@ -239,6 +239,7 @@ bool AIsland::PlantWildwood()
         }
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_WIND flex=%.3f materials=%d distance_m=%.1f"),CrownFlex,WoodlandWind.Num(),CanopyMotionDistance);
     WoodlandParents=Parents;
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CANOPY parents=%d snapshot=%016llx bytes=%llu"),Total,
         uint64(Parents->Snapshot()),uint64(Parents->Bytes()));

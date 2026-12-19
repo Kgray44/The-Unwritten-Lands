@@ -81,6 +81,15 @@ inline constexpr bool Matches(std::int32_t Seed,std::uint32_t Digest)
     return ForMark(Seed,Digest)!=nullptr;
 }
 
+// New occupancy requires a new save schema so earlier builds cannot
+// silently reconstruct a different set of trunks on the same terrain.
+inline constexpr bool ForestMark(int Schema,int ForestVersion,int Version,std::int32_t Seed,std::uint32_t Digest)
+{
+    if (!ForestVersion) return Schema==1;
+    return Schema==2 && ForestVersion==1 && Version==Terra::Valley::Recipe &&
+        ForestSeed(std::uint32_t(Seed)) && Matches(Seed,Digest);
+}
+
 inline constexpr bool MatchesProducer(const Coast::Field& Field,int RecipeVersion,std::uint32_t Producer,std::uint32_t Digest)
 {
     if (!Matches(static_cast<std::int32_t>(Field.Seed),Digest)) return false;

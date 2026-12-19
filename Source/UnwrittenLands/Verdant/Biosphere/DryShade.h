@@ -13,13 +13,13 @@ public:
     static constexpr std::size_t MaxRows=Regeneration::MaxParents*PerParent;
     static constexpr double Gap=.035;
 private:
-    static_assert(MaxRows<32767 && Groups*Siblings<=64 && Wildwood::Limit*2<512);
+    static_assert(MaxRows<2147483647 && Groups*Siblings<=64 && Wildwood::Limit*2<512);
     const AdvanceGrowth* Source=nullptr;
     std::uint64_t Token{};
     std::size_t Cursor{},Count{};
     bool Failed=false;
     static constexpr int Side=128;
-    std::vector<std::int16_t> Heads,Next;
+    std::vector<Colonies::Link> Heads,Next;
     std::vector<Bud> Rows;
 
     friend class Brakes;
@@ -151,7 +151,7 @@ private:
                     !DryContact(w,row,p->ElevationM,true)) continue;
                 auto& head=Heads[Bin(y)*Side+Bin(x)];
                 Next.push_back(head);
-                head=std::int16_t(Rows.size());
+                head=Colonies::Link(Rows.size());
                 Rows.push_back(row);
                 recruits+=unsigned(spruce);
             }
@@ -202,7 +202,7 @@ public:
     }
     std::size_t Bytes() const
     {
-        return sizeof(*this)+Rows.capacity()*sizeof(Bud)+(Heads.capacity()+Next.capacity())*sizeof(std::int16_t);
+        return sizeof(*this)+Rows.capacity()*sizeof(Bud)+(Heads.capacity()+Next.capacity())*sizeof(Colonies::Link);
     }
 };
 }

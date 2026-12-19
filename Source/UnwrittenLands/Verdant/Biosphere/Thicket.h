@@ -15,8 +15,8 @@ public:
     static constexpr double GapM=.075;
 private:
     static constexpr int Side=128;
-    static_assert(MaxRows<32767);
-    std::vector<std::int16_t> Head,Next;
+    static_assert(MaxRows<2147483647);
+    std::vector<Colonies::Link> Head,Next;
     std::vector<Bud> Rows;
     const Regeneration* Source=nullptr; // identity only, never dereferenced
     std::uint64_t Token{},Snapshot{};
@@ -138,7 +138,7 @@ private:
             if (!DryContact(w,bud,s->ElevationM,true)) continue; // coarse preflight only
             auto& head=Head[Bin(y)*Side+Bin(x)];
             Next.push_back(head);
-            head=std::int16_t(Rows.size());
+            head=Colonies::Link(Rows.size());
             Rows.push_back(bud);
         }
         return true;
@@ -196,7 +196,7 @@ public:
     }
     std::size_t Bytes() const
     {
-        return sizeof(*this)+(Head.capacity()+Next.capacity())*sizeof(std::int16_t)+Rows.capacity()*sizeof(Bud);
+        return sizeof(*this)+(Head.capacity()+Next.capacity())*sizeof(Colonies::Link)+Rows.capacity()*sizeof(Bud);
     }
 };
 }

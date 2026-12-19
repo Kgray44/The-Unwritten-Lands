@@ -20,8 +20,8 @@ private:
     std::size_t Cursor{},Count{};
     bool Failed=false;
     std::vector<Bud> Rows;
-    std::vector<std::int16_t> Heads,Next;
-    static_assert(MaxRows<32767);
+    std::vector<Colonies::Link> Heads,Next;
+    static_assert(MaxRows<2147483647);
 
     bool Stop(){Failed=true;return false;}
     static int Bin(double x){return int((x+512.)/16.);}
@@ -102,7 +102,7 @@ private:
             if (!DryContact(w,row,p->ElevationM,true)) continue;
             auto& head=Heads[Bin(y)*Side+Bin(x)];
             Next.push_back(head);
-            head=std::int16_t(Rows.size());
+            head=Colonies::Link(Rows.size());
             Rows.push_back(row);
         }
         return true;
@@ -157,7 +157,7 @@ private:
 public:
     std::size_t Bytes() const
     {
-        return sizeof(*this)+Rows.capacity()*sizeof(Bud)+(Heads.capacity()+Next.capacity())*sizeof(std::int16_t);
+        return sizeof(*this)+Rows.capacity()*sizeof(Bud)+(Heads.capacity()+Next.capacity())*sizeof(Colonies::Link);
     }
 };
 }

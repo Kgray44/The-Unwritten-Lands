@@ -638,7 +638,7 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
             const FGuid Id=Site.WorldId;
             const auto Here=Walker->GetActorLocation();
             auto* Mark=NewObject<UWaymark>();
-            Mark->Schema=1;
+            Mark->Schema=Site.Recipe.ForestVersion ? 2 : 1;
             Mark->Region=FName(TEXT("L_Windward"));
             Mark->AuthoredRevision=Site.AuthoredRevision;
             Mark->WorldId=Id;
@@ -647,6 +647,8 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
             bool Fallback=false;
             const bool Conflict=!Site.Visit(*Mark,Walker,Fallback) && Site.Digest==J::Ridge.Digest;
             Mark->WorldId=FGuid::NewGuid();
+            Mark->Schema=1;
+            Mark->Recipe.ForestVersion=0;
             Mark->Recipe.Version=7;
             Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe)^1u;
             const bool Refused=!Site.Visit(*Mark,Walker,Fallback);
