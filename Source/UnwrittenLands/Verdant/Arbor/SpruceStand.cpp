@@ -32,6 +32,41 @@ static int32 SpruceGroup(const FVector& P)
     return int32(Coast::Scramble(X*0x8da6b343u ^ Y*0xd8163841u)%uint32(FormCount));
 }
 
+uint8 ForestForm(const AIsland& Island,const FTransform& Pose)
+{
+    const FVector P=Pose.GetLocation();
+    // Keep the released 46 exactly where they were. Fresh terrain does not
+    // inherit the reference volumes or their assumptions about local slope.
+    if (Island.Recipe.Version==7)
+    {
+        const int32 Original=SpruceGroup(P);
+        if (Original<FormCount) return uint8(Original);
+    }
+    if (!Pose.IsValid() || Pose.GetScale3D().GetMin()<=0.) return FormCount;
+    const double ScaleZ=Pose.GetScale3D().Z;
+    // Sample the actual carved floor in the tilted root plane. The stock
+    // pivot sits two local centimetres below its original floor.
+    constexpr double Diagonal=81.3172798365;
+    const FVector Ring[]={{115,0,2},{Diagonal,Diagonal,2},{0,115,2},{-Diagonal,Diagonal,2},
+        {-115,0,2},{-Diagonal,-Diagonal,2},{0,-115,2},{Diagonal,-Diagonal,2}};
+    for (const auto& Probe:Ring)
+    {
+        const FVector Local=Pose.TransformPosition(Probe);
+        double Z;
+        if (!Island.FloorAt(Island.GetActorTransform().TransformPosition(Local),Z) ||
+            !FMath::IsFinite(Z) || FMath::Abs(Z-Local.Z)>26.*ScaleZ) return FormCount;
+    }
+    // Wind-pruned crowns become more common higher up and toward the sea.
+    // Blend variation over a stand with a stable draw per physical tree.
+    const double X=P.X*.01,Y=P.Y*.01;
+    const Coast::Field Field{uint32(Island.Recipe.Seed),Island.Recipe.Radius,Island.Recipe.Relief};
+    const double Exposure=FMath::Clamp(.28+.36*Coast::Ramp(24.,85.,P.Z*.01)+
+        .24*Coast::Ramp(0.,116.,X)+.34*Field.Noise(X,Y,29.,182),0.,1.);
+    const double Draw=Coast::Unit(Field.Seed,FMath::RoundToInt(P.X),FMath::RoundToInt(P.Y),183);
+    if (Draw<.08+.18*Exposure) return 2;
+    return Draw<.32+.53*Exposure ? 1 : 0;
+}
+
 struct FSpruceStand
 {
     TWeakObjectPtr<AIsland> Land;
@@ -40,6 +75,7 @@ struct FSpruceStand
     TWeakObjectPtr<UMaterialInstanceDynamic> Leaves[FormCount];
     TSharedPtr<FStreamableHandle> Stream;
     FRegion Identity;
+    TArray<uint8> Forest;
     int32 Total=0, Updates=0;
     int32 Waiting=0;
     bool Control=false, Visible=false, NewRoots=false;
@@ -65,10 +101,13 @@ struct FSpruceStand
         {
             FTransform T;
             if (!Stock->GetInstanceTransform(I,T) || !T.IsValid()) return false;
-            Sets[SpruceGroup(T.GetLocation())].Add(T);
+            const int32 K=Forest.IsEmpty() ? SpruceGroup(T.GetLocation()) : Forest[I];
+            if (K>FormCount) return false;
+            Sets[K].Add(T);
         }
         int32 Selected=Total-Sets[FormCount].Num();
-        if (Selected<=0 || Selected>512) return false;
+        if (Selected<=0 || (Forest.IsEmpty() && Selected>512)) return false;
+        Forest.Empty();
         for (int32 K=0;K<=FormCount;++K)
         {
             if (Sets[K].IsEmpty()) return false;
@@ -198,14 +237,18 @@ struct FSpruceStand
 };
 
 // Owned by the existing stand. One stream, one weather cadence, one teardown.
-TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool NewRoots)
+TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool NewRoots,TArray<uint8>&& Forest)
 {
+    bool Reference=Island.Recipe.Version==7 && Island.Digest==0x84a44bd3;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (!Forest.IsEmpty() && Island.ReadyValley()) Reference=true;
+#endif
     if (!Stock || !Stock->IsRegistered() || !Stock->IsQueryCollisionEnabled() || !Stock->IsVisible() ||
         !Stock->GetAttachParent() || !Stock->HasAnyFlags(RF_Transient) ||
         !Stock->GetRelativeTransform().Equals(FTransform::Identity) ||
         Stock->ComponentHasTag(TEXT("ArborV02")) || !Island.Spruce ||
         Island.Spruce->GetPathName()!=Forms[0].Asset().Fallback.ToString() ||
-        Stock->GetStaticMesh()!=Island.Spruce || Island.Digest!=0x84a44bd3 ||
+        Stock->GetStaticMesh()!=Island.Spruce || !Reference ||
         !Island.Ready || Island.GetNetMode()!=NM_Standalone || Island.AuthoredRevision!=1) return {};
     auto Stand=MakeShared<FSpruceStand>();
     Stand->Land=&Island;
@@ -213,6 +256,8 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool N
     Stand->Stock=Stock;
     Stand->Total=Stock->GetInstanceCount();
     if (Stand->Total<=0 || Stand->Total>32768) return {};
+    if (!Forest.IsEmpty() && (!NewRoots || Forest.Num()!=Stand->Total)) return {};
+    Stand->Forest=MoveTemp(Forest);
     Stand->Control=Control;
     Stand->NewRoots=NewRoots;
     if (!Control)

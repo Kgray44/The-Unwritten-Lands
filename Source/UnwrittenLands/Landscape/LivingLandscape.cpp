@@ -148,6 +148,8 @@ struct FWindwardStand
     bool RiverAudited=false;
 #endif
     TSharedPtr<Verdant::Arbor::FSpruceStand> Spruces;
+    bool UseForest=false;
+    TArray<uint8> Forest;
     Verdant::Aesthetica::FRidgeSurface Ridge;
     TUniquePtr<Verdant::Biosphere::FWalk> Planting;
     bool UseWalk=false,UseLedge=false,UseOutcrop=false;
@@ -298,6 +300,17 @@ struct FWindwardStand
                 UseRock=PairShelf && UseOutcrop;
             }
         }
+        const bool StockArt=A->SpruceOverride && A->SpruceOverride->GetPathName()==
+            TEXT("/Game/UnwrittenLands/Environment/MI_NaniteNeedles.MI_NaniteNeedles") &&
+            Stock->GetMaterial(0)==A->SpruceOverride && A->TreeCover==.64f;
+        UseForest=StockArt && UseNewRoots && (ValleyReview ?
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")) : GetDefault<ULivingLandscape>()->bValleyForest);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (StockArt && ValleyStand.Job && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")))
+            UseForest=UseNewRoots=UseSpruce=true;
+#endif
+        if (UseForest) Forest.Reserve(OriginalTrees);
         TArray<FSoftObjectPath> Assets{ArtPath};
         bool Original=ArtPath==Living::PalettePath();
 #if UE_BUILD_DEVELOPMENT
@@ -434,7 +447,11 @@ struct FWindwardStand
         if (!Stock->GetInstanceTransform(K,T,false)) return false;
         const FVector P=T.GetLocation()*.01;
         const int I=FMath::FloorToInt(P.X/3.65),J=FMath::FloorToInt(P.Y/3.65);
-        if (Index) Roots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
+        if (Index)
+        {
+            Roots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
+            if (UseForest) Forest.Add(Verdant::Arbor::ForestForm(*Owner.Get(),T));
+        }
         else
         {
             double Near;
@@ -1042,7 +1059,7 @@ struct FWindwardStand
             if (UseSpruce && ReviewCleared())
                 Spruces=Verdant::Arbor::Start(*Owner.Get(),Stock.Get(),
                     ValleyReview && FParse::Param(FCommandLine::Get(),TEXT("ArborControl")),
-                    UseNewRoots);
+                    UseNewRoots,MoveTemp(Forest));
             WaterSites.Empty();
             Reaches.Empty();
             Course.Empty();

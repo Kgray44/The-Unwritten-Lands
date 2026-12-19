@@ -69,6 +69,9 @@ public:
     bool bValleyMeadow=false;
     UPROPERTY(Config)
     bool bValleyRoots=false;
+    // Extend the fitted spruce forms to supported trees across Windward.
+    UPROPERTY(Config)
+    bool bValleyForest=false;
     UPROPERTY(Config)
     bool bValleyBedrock=false;
     UPROPERTY(Config)
