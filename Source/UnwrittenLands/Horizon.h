@@ -445,6 +445,9 @@ public:
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);
+    // Borrow for this game-thread call only. Check the batch's WorldId,
+    // terrain digest and producer again immediately before committing.
+    const Terra::Valley::World* ReadyValley() const;
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
@@ -468,6 +471,7 @@ private:
     UPROPERTY(Transient, DuplicateTransient)
     TObjectPtr<UGenesisTerrain> Surface;
     TSharedPtr<const Terra::Valley::World> ValleyWorld;
+    FGuid ValleyOwnerId;
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;

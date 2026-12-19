@@ -278,8 +278,20 @@ void AIsland::PostRegisterAllComponents()
 }
 
 void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
+const Terra::Valley::World* AIsland::ReadyValley() const
+{
+    if (!IsInGameThread() || !Ready || Recipe.Version!=Terra::Valley::Recipe ||
+        !WorldId.IsValid() || ValleyOwnerId!=WorldId || !ValleyWorld || !ValleyWorld->Valid() ||
+        Digest!=ValleyWorld->Digest) return nullptr;
+    const auto& Field=ValleyWorld->Field;
+    if (Field.Seed!=uint32(Recipe.Seed) || Field.Radius!=Recipe.Radius || Field.Relief!=Recipe.Relief)
+        return nullptr;
+    return ValleyWorld.Get();
+}
+
 void AIsland::ClearGenerated()
 {
+    ValleyOwnerId.Invalidate();
     ValleyWorld.Reset();
     for (UActorComponent* Part : Generated)
         if (IsValid(Part)) Part->DestroyComponent();
@@ -370,6 +382,7 @@ void AIsland::Build()
     if (Valley)
     {
         ValleyWorld=MakeShared<Terra::Valley::World>(FreshValley(Field));
+        ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest)
         {
@@ -799,6 +812,15 @@ void AIsland::Build()
     const double Now=GetWorld()->GetTimeSeconds();
     ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Valley || FParse::Param(FCommandLine::Get(),TEXT("GenesisSurvey")))
+    {
+        const auto* SourceWorld=ReadyValley();
+        UE_LOG(LogTemp,Display,TEXT("VALLEY_READY recipe=%d available=%d producer=%08x digest=%08x"),
+            Recipe.Version,int(SourceWorld!=nullptr),SourceWorld ? SourceWorld->Producer : 0u,Digest);
+        ensureAlwaysMsgf(Valley==(SourceWorld!=nullptr),TEXT("Valley lifetime mismatch"));
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("GENESIS_ISLAND digest=%08x vertices=%d sample_ms=%.2f collision_ms=%.2f total_ms=%.2f"),
         Digest,Count,(MeshStart-Start)*1000.,(CollisionEnd-MeshStart)*1000.,(FPlatformTime::Seconds()-Start)*1000.);
     if (ReuseShore)
