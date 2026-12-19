@@ -466,12 +466,12 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Stats) Stats->Candidates+=Attempts;
 #endif
+        const double Bend=Woodland ? .42*Field.Noise(U,V,6.4,15701) : 0.;
         for (int32 Part=0;Part<Attempts;++Part)
         {
             auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,(Woodland ? 15670 : 114)+Salt+Part*401);};
             // Grow broken streamers across metre boundaries. The same root
             // always belongs to the tile that contains its original cell.
-            const double Bend=Woodland ? .42*Field.Noise(U,V,6.4,15701) : 0.;
             const double X=U+(Part ? ((Part-1)%3+.05+.9*Rand(0))/3. : Woodland ? .5+.29*(Rand(0)-.5)+.72*Bend : .04+.92*Rand(0));
             const double Y=V+(Part ? ((Part-1)/3+.05+.9*Rand(1))/3. : Woodland ? .5+.61*(Rand(1)-.5)-.37*Bend : .04+.92*Rand(1));
             int Face=0;
@@ -494,6 +494,9 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Stats) ++Stats->Habitat;
 #endif
+            const double Roll=Rand(2);
+            if (Parents && Roll>=GrassCover*(Part ? .78 : .52)*Verdant::Wildwood::MaxGrass(Z*.01,Grade))
+                continue;
             const auto SoilSample=Woodland ? Woodland->MaterialAt(X,Y) : std::nullopt;
             if (Woodland && (!SoilSample || SoilSample->Bedrock>.72 || Z<130.)) continue;
             const auto Habitat=Woodland ? Verdant::Wildwood::Habitat(Field,X,Y,Z*.01,Grade,SoilSample->Moisture)
@@ -503,7 +506,6 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             const double Pocket=Part ? Coast::Ramp(-.48,.38,Field.Noise(X,Y,1.25,413)) : 1.;
             const double PatchChance=Part ? (.12+.66*Pocket)*(1.-.63*Coast::Ramp(24.,70.,Gap)) : .52;
             const double Chance=GrassCover*PatchChance*Habitat.Cover;
-            const double Roll=Rand(2);
             double Growth=1.;
             double GrassChance=Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y);
             if (Parents)

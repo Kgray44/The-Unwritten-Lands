@@ -5,6 +5,15 @@ namespace Verdant::Wildwood
 {
 // Decorative blades only. The floor, boot contacts and the persistent
 // plant population do not depend on meadow streaming or the camera.
+// An upper bound before the four habitat noises and the forest lookup.
+// Tufts and water are at most one and flowers cannot exceed rooting cover.
+// Round outward so a change in arithmetic contraction cannot drop a site.
+inline double MaxGrass(double z,double grade)
+{
+    const double root=Coast::Ramp(1.36,4.8,z)*(1.-Coast::Ramp(.22,.64,grade));
+    return 1.260001*root*(1.080001+.24*root);
+}
+
 struct GrassSite
 {
     double Density, Stature;

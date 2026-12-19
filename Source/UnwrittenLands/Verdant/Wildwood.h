@@ -30,6 +30,13 @@ struct Stem
     double X,Y,Z,Scale,Yaw;
 };
 
+// Display cues are only needed on acceptance. Keep them out of the
+// persistent canopy snapshot and the competition and clearance passes.
+struct DisplayGrowth
+{
+    double Exposure=0., Maturity=0.;
+};
+
 // Each tree is born from a signed cell. Priority removes close rivals across
 // cells without using enumeration order or which area the player can see.
 struct Seedling
@@ -43,7 +50,8 @@ inline Seedling Scatter(unsigned Seed,int I,int J)
 }
 constexpr int Limit=154;
 template<class Clear>
-inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double Density,const Clear& Free)
+inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double Density,const Clear& Free,
+                                DisplayGrowth* Growth=nullptr)
 {
     if (I< -Limit || I>=Limit || J< -Limit || J>=Limit || !W.Valid()) return {};
     const auto& F=W.Field;
@@ -91,6 +99,7 @@ inline std::optional<Stem> Grow(const Terra::Valley::World& W,int I,int J,double
             (X+Y+2.*R>=4.*(U+V+1) && std::hypot(H1-H3,H2-H3)>M)) return {};
     }
     const auto Id=(std::uint64_t(F.Seed)<<32)|(std::uint64_t(J+Limit+1)<<16)|std::uint64_t(I+Limit+1);
+    if (Growth) *Growth={S.Exposure,Coast::Ramp(-.7,.7,Age)};
     return Stem{Id,Code,X,Y,S.ElevationM,Scale,360.*Rand(8)};
 }
 }
