@@ -185,14 +185,22 @@ inline void SFitting::Build()
             View->SetPresentation(Player->Preferences->Options.ReducedMotion,FillLight);
             Build();
         },FillLight) ];
-        Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
-            [ Text(TEXT("Drag to turn    /    Scroll to zoom"),Ink->Mist,12) ];
-        Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
-            [ Text(TEXT("Right stick    Turn & zoom      Y    Frame      LB RB    Tabs"),Ink->Mist,11) ];
     }
     Content->AddSlot().FillHeight(1)
         [ SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
             +SScrollBox::Slot()[ Gallery ] ];
+    // Keep both inspection hints visible when the catalogue scrolls at large scales.
+    if (!Naming && !ConfirmExit)
+    {
+        const auto Hint=[&](const TCHAR* Line,int Size)
+        {
+            Content->AddSlot().AutoHeight().Padding(0,1)
+                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                    [ Text(Line,Ink->Mist,Size) ] ];
+        };
+        Hint(TEXT("Drag to turn    /    Scroll to zoom"),12);
+        Hint(TEXT("Right stick    Turn & zoom      Y    Frame      LB RB    Tabs"),11);
+    }
     Content->AddSlot().AutoHeight().Padding(4,6)
         [ SAssignNew(Status,STextBlock).AutoWrapText(true)
             .Font(FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(13*Ink->Scale))).ColorAndOpacity(Ink->Brass) ];
