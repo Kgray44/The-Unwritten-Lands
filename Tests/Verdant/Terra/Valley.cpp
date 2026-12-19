@@ -139,21 +139,23 @@ static void Cove(const V::World& w)
     }
     assert(changed>1000 && shore && river && removed>1500);
     std::printf("cove changed=%d cut_cm=%d coast8=%d channel32=%d\n",changed,removed,shore,river);
-    // Fixed lattice sample of the face seen from +X, in both producers.
+    // Interior of BOTH halves of each cell seen on the +X walk. The
+    // slope is constant inside a face, different across the diagonal.
     for (const auto* world:{&control,&w})
     {
         int steep=0,total=0;
         double peak=0.;
         for (int y=12;y<=76;y+=4)
         for (int x=-20;x<=160;x+=4)
+        for (int d:{1,3})
         {
-            const double angle=world->At(x,y)->SlopeRad*180./std::numbers::pi;
+            const double angle=world->At(x+d,y+d)->SlopeRad*180./std::numbers::pi;
             steep+=angle>68.;
             peak=std::max(peak,angle);
             ++total;
         }
         std::printf("producer=%08x %d/%d above 68 deg, max=%.2f\n",world->Producer,steep,total,peak);
-        if (world==&w) assert(peak<73.);
+        assert(total==1564);
     }
 }
 

@@ -10,20 +10,21 @@ p,small,footer{color:#c1d2c8}figure{flex:1;min-width:min(100%,320px);margin:0}fi
 input{width:100%;accent-color:#f9c574}footer{font-size:13px;margin:8px 0}#z{font-size:16px}#chart{height:185px}aside{margin:14px 0;border-top:1px solid #41585b;padding-top:10px}
 </style>
 <header><div><b>TERRA &nbsp; / &nbsp; 4 m SURVEY</b><h1>From ridge to tidewater</h1></div>
-<nav><select aria-label="World" id="world"><option value="0">World A</option><option value="1">World B</option><option value="2">World C</option></select>
+<nav><select aria-label="Comparison" id="mode"><option value="1">Cove cut</option><option value="0">New valley</option></select>
+<select aria-label="World" id="world"><option value="0">World A</option><option value="1">World B</option><option value="2">World C</option></select>
 <select id="field" aria-label="Valley map"><option value="1">Elevation</option><option value="2">Contributing area</option><option value="3">Substrate</option><option value="4">Sediment</option></select></nav></header>
-<p>Different recipes at the same island coordinates. Click either map to trace downhill through the new valley. Drag the slider to move the elevation profile.</p>
-<section><figure><figcaption>Original v7 &nbsp; <b id="old"></b></figcaption><canvas id="left" width="771" height="771"></canvas></figure>
-<figure><figcaption>Mountain valley v8 &nbsp; <b id="fresh"></b></figcaption><canvas id="right" width="771" height="771"></canvas></figure></section>
+<p>Compare two terrain versions at the same island coordinates. Click either map to trace drainage on the right. The slider moves the cross section.</p>
+<section><figure><figcaption><span id="first"></span> &nbsp; <b id="old"></b></figcaption><canvas id="left" width="771" height="771"></canvas></figure>
+<figure><figcaption><span id="second"></span> &nbsp; <b id="fresh"></b></figcaption><canvas id="right" width="771" height="771"></canvas></figure></section>
 <footer><span>Sea · 0 m &nbsp; / &nbsp; green lowlands &nbsp; / &nbsp; pale peaks · 120 m</span><span id="legend"></span></footer>
-<input type="range" id="row" min="0" max="256" step="1" value="140" aria-label="North to south">
-<aside><footer><output id="z"></output><span>Green v7 &nbsp; · &nbsp; gold v8 &nbsp; · &nbsp; cyan creek &nbsp; · &nbsp; white drainage</span></footer>
+<input type="range" id="row" min="0" max="256" step="1" value="136" aria-label="Cross section position">
+<aside><footer><output id="z"></output><span>Green left &nbsp; · &nbsp; gold right &nbsp; · &nbsp; cyan creek &nbsp; · &nbsp; white drainage</span></footer>
 <canvas id="chart"></canvas></aside>
-<small>257 × 257 numerical terrain samples before river carving. North is up. Blue marks elevations at or below mean sea level. The creek follows the coarse trace to its first submerged point. The white path follows the steepest permitted descent. Sediment and drainage are terrain estimates. No gameplay rendering or live water measurements.</small>
+<small>Cove profiles run south to north. Valley profiles run west to east. 257 × 257 numerical terrain samples before river carving. North is up. Blue marks elevations at or below mean sea level. The creek follows the coarse trace to its first submerged point. The white path follows the steepest permitted descent. Sediment and drainage are terrain estimates. No gameplay rendering or live water measurements.</small>
 <script type="application/json" id="records">[]</script>
 <script>
 const get=id=>document.getElementById(id),worlds=JSON.parse(get('records').textContent);
-let rec,col=108,layer,cache=[];
+let rec,col=136,cove=true,layer,cache=[];
 const palette=['#706c68','#759957','#bba47e','#5ec6b0','#f1d598'],soil=['bedrock','soil','scree','alluvium','strand'];
 function blend(a,b,t){t=Math.min(1,Math.max(0,t));return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'}
 function tint(z){
@@ -53,13 +54,15 @@ function map(which){
  return g
 }
 function refresh(){
- rec=worlds[+get('world').value];layer=+get('field').value;
- get('old').textContent=rec.v7;get('fresh').textContent=rec.v8;
+ cove=+get('mode').value===1;
+ get('first').textContent=cove?'Valley v8':'Original v7';get('second').textContent=cove?'Cove cut v8':'Valley v8';
+ rec=worlds[+get('world').value+(cove?3:0)];layer=+get('field').value;
+ get('old').textContent=rec.source;get('fresh').textContent=rec.target;
  get('legend').textContent=['','','Brighter blue indicates greater upslope area','Grey bedrock · green soil · tan scree · teal alluvium · cream strand','Pale gold at 520 mm or more'][layer];
  cache=[map(0),map(1)];draw()
 }
 function draw(){
- let j=256-get('row').value,k=257*j+col,d=rec.data;
+ let i=cove?+get('row').value:col,j=cove?col:256-get('row').value,k=257*j+i,d=rec.data;
  let path=[];for(let n=k;n>=0&&path.length<66049;n=d[6*n+5])path.push(n);
  for(const [side,id] of ['left','right'].entries()){
   let c=get(id).getContext('2d');c.drawImage(cache[side],0,0);
@@ -67,27 +70,29 @@ function draw(){
    c.beginPath();for(let v of ids)c.lineTo(v%257*3+1.5,(256-Math.floor(v/257))*3+1.5);
    c.strokeStyle=color;c.lineWidth=w;c.stroke()
   }
-  line([j*257,j*257+256],'#ffd699bb',2);
+  line(cove?[i,257*256+i]:[j*257,j*257+256],'#ffd699bb',2);
   if(side){line(rec.course,'#202f38',6);line(rec.course,'#67edff',3);line(path,'white',2)}
-  c.beginPath();c.arc(col*3+1.5,(256-j)*3+1.5,6,0,7);c.strokeStyle='white';c.lineWidth=3;c.stroke()
+  c.beginPath();c.arc(i*3+1.5,(256-j)*3+1.5,6,0,7);c.strokeStyle='white';c.lineWidth=3;c.stroke()
  }
  const v=d[6*k+1];
- get('z').textContent='('+((col-128)*4)+', '+((j-128)*4)+') m   '+(d[6*k]/100).toFixed(2)+' → '+(v/100).toFixed(2)+' m   '+(v<=0?'sea':soil[d[6*k+3]]+' · '+d[6*k+2]+' m²');
+ get('z').textContent='('+((i-128)*4)+', '+((j-128)*4)+') m   '+(d[6*k]/100).toFixed(2)+' → '+(v/100).toFixed(2)+' m   '+(v<=0?'sea':soil[d[6*k+3]]+' · '+d[6*k+2]+' m²');
  const el=get('chart');el.width=el.clientWidth*2;el.height=370;
  const c=el.getContext('2d');c.scale(2,2);
  const xx=i=>42+i*(el.clientWidth-50)/256,yy=m=>141-m;
  c.font='12px system-ui';c.fillStyle='#bacfc6';
  for(const n of [120,80,40,0,-24]){c.fillText(n+' m',0,yy(n)+4);c.fillStyle='#385052';c.fillRect(42,yy(n),el.clientWidth,1);c.fillStyle='#bacfc6'}
  for(let s=0;s<2;s++){
-  c.beginPath();for(let i=0;i<257;i++)c.lineTo(xx(i),yy(d[(257*j+i)*6+s]/100));
+  c.beginPath();for(let q=0;q<257;q++)c.lineTo(xx(q),yy(d[(cove?257*q+i:257*j+q)*6+s]/100));
   c.strokeStyle=s?'#ffd596':'#83c693';c.lineWidth=2;c.stroke()
  }
- c.fillStyle='#ffffff8a';c.fillRect(xx(col),0,1,170);
+ c.fillStyle='#ffffff8a';c.fillRect(xx(cove?j:i),0,1,170);
 }
 for(const id of ['left','right'])get(id).onpointerdown=e=>{
- const r=get(id).getBoundingClientRect();col=Math.min(256,Math.max(0,Math.floor((e.clientX-r.left)*257/r.width)));
- get('row').value=Math.floor((e.clientY-r.top)*257/r.height);draw()
+ const r=get(id).getBoundingClientRect();const x=Math.min(256,Math.max(0,Math.floor((e.clientX-r.left)*257/r.width)));
+ const y=Math.min(256,Math.max(0,Math.floor((e.clientY-r.top)*257/r.height)));
+ col=cove?256-y:x;get('row').value=cove?x:y;draw()
 };
+get('mode').onchange=()=>{col=+get('mode').value?136:108;get('row').value=+get('mode').value?136:140;refresh()};
 get('row').oninput=draw;get('world').onchange=get('field').onchange=refresh;window.onresize=draw;
 if(worlds.length)refresh();else get('z').textContent='Load the ValleySurvey data as described in the Terra return.';
 </script></html>

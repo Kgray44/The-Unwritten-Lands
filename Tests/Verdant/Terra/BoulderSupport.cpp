@@ -57,6 +57,17 @@ static void Survey(unsigned seed,bool cove)
         }
         times.push_back(std::chrono::duration<double,std::milli>(Clock::now()-begin).count());
     }
+    // Real 109-Valley1166A, Valley31A and Valley109A GENESIS_CHANNEL_ROCK
+    // receipts. CoveWalkA confirms the same 1166 obstacle after the cut.
+    // The other two recuts reuse these against their unchanged creek beds.
+    const Coast::ChannelRock obstacle=seed==1166 ?
+        Coast::ChannelRock{-41.000477936350,-47.441166782811,.938264733435,-.345918039413,
+                           1.318825640280,.900620121611,12.876583133586} :
+        seed==31 ?
+        Coast::ChannelRock{13.735055751801,-50.220348636715,.843057007359,.537824211376,
+                           .371344502558,.228100956815,7.342127542321} :
+        Coast::ChannelRock{26.390271464203,-40.922265885876,.613849804067,-.789422838565,
+                           1.563186980789,1.368409714007,8.024540416376};
     int kept=0,steep=0,rim=0,face=0,after=0,rocks=0,retained=0;
     for (size_t i=0;i<sites.size();++i)
     {
@@ -72,6 +83,9 @@ static void Survey(unsigned seed,bool cove)
         const auto bed=course.Vertex(f,s.X,s.Y,s.GroundCm*.01);
         if (bed.Depth>0. || bed.Gravel>0.)
         {
+            assert(std::hypot(s.X-obstacle.X,s.Y-obstacle.Y)<.2);
+            assert(std::abs(1.1020941162109375*s.Scale-obstacle.A)<1.e-6);
+            assert(std::abs(std::cos(s.Yaw*std::numbers::pi/180.)-obstacle.U)<1.e-6);
             ++rocks;
             retained+=ok[i];
             std::printf("wet %.3f %.3f grade %.4f keep=%d\n",s.X,s.Y,grade,int(ok[i]));
@@ -80,7 +94,28 @@ static void Survey(unsigned seed,bool cove)
     std::sort(times.begin(),times.end());
     std::printf("%u %08x %zu->%d steep=%d rim=%d cliff=%d->%d wet=%d->%d p50/max=%.4f/%.4f\n",
         seed,w.Digest,sites.size(),kept,steep,rim,face,after,rocks,retained,times[6],times.back());
-    assert(kept && steep && rim && face>after && retained==rocks);
+    assert(kept && steep && rim && face>after && retained==rocks && rocks==1);
+    course.Rocks={&obstacle,1};
+    Coast::Catchment basin;
+    basin.Gather(w.Course,z);
+    Coast::Discharge q;
+    const auto floor=[&](double x,double y){return w.At(x,y)->ElevationM;};
+    q.Build(f,course,floor,true,&w.Course,&basin);
+    assert(q.End>0 && q.Rate>0.);
+    double error=0.;
+    for (int k=0;k<q.End*q.Subdivisions;++k)
+    {
+        const auto slice=Coast::Discharge::Sample(f,course,floor,
+            k/q.Subdivisions,double(k%q.Subdivisions)/q.Subdivisions);
+        error=std::max(error,std::abs(slice.Flow(q.Gains[k])*q.VelocityUnit-q.Supply[k]));
+    }
+    std::printf("obstructed m3/s=%.8f residual=%.9g\n",q.Rate,error);
+    assert(error<.0001);
+    if (!cove || seed==1166)
+    {
+        const double observed=cove?.515194:seed==1166?.513463:seed==31?.576176:.379235;
+        assert(std::abs(q.Rate-observed)<.000001);
+    }
 }
 int main()
 {
