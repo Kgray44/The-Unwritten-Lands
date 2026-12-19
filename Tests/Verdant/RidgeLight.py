@@ -63,6 +63,15 @@ def check_cliff(before,after):
         assert rows(baseline)==rows(trial),marker
 
 
+def streaks(before,after):
+    # A dark streak must persist for 20 screen rows, not just one edge.
+    # This also picks up changing shadows. Use with the matched captures.
+    a,b=before[60:364,765:1265],after[60:364,765:1265]
+    dim=(b<.75*a) & (a>=40.)
+    hit=np.logical_and.reduce([dim[i:i+len(dim)-20] for i in range(0,21,5)])
+    return tuple(round(100*float(v.mean()),3) for v in (dim,hit))
+
+
 def compare(left,right):
     a,b=read(left),read(right)
     cliff=a[0]["digest"]==b[0]["digest"]
@@ -78,6 +87,8 @@ def compare(left,right):
         for j,tol in ((1,.1),(2,.01)):
             assert np.allclose(np.fromstring(one[j],sep=","),np.fromstring(two[j],sep=","),atol=tol,rtol=0),(i,one,two)
     for n in a[3]:
+        if cliff and n<=11:
+            print(n,"right face, darkened and persistent %",*streaks(a[3][n],b[3][n]))
         diff=np.abs(a[3][n]-b[3][n])
         crop=diff[:420,670:1060] if n<=11 else diff
         print(n,"fraction with luma change >=12",round(float(np.mean(crop>=12)),4))

@@ -133,6 +133,44 @@ inline UMaterialInterface* Massif(UMaterialInterface* Control)
     return Trial;
 }
 
+// Separate review on a freshly created Massif MID. The validated parent,
+// canopy, original fine controls and later GroundWetness writes stay intact.
+inline bool BedStudy(UMaterialInstanceDynamic* Mid,bool bRefit)
+{
+    check(IsInGameThread());
+    if (!IsValid(Mid) || !IsValid(Mid->Parent.Get()) ||
+        Mid->Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/MI_Massif.MI_Massif"))
+        return false;
+    const FName Mix(TEXT("MassifMix")),Relief(TEXT("MassifRelief")),Field(TEXT("VxField"));
+    UTexture* Original=Mid->K2_GetTextureParameterValue(Field);
+    if (!IsValid(Original) || Original->GetPathName()!=
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/T_Massif_Field.T_Massif_Field") ||
+        Mid->K2_GetScalarParameterValue(Mix)!=1.f || Mid->K2_GetScalarParameterValue(Relief)!=1.f)
+        return false;
+    if (!bRefit)
+    {
+        Mid->SetScalarParameterValue(Mix,.28f);
+        Mid->SetScalarParameterValue(Relief,.75f);
+        if (Mid->K2_GetScalarParameterValue(Mix)==.28f && Mid->K2_GetScalarParameterValue(Relief)==.75f)
+            return true;
+        Mid->SetScalarParameterValue(Mix,1.f);
+        Mid->SetScalarParameterValue(Relief,1.f);
+        return false;
+    }
+    const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Lamina/T_Lamina_Field");
+    if (!FPackageName::DoesPackageExist(Package)) return false;
+    const FString Path=Package+TEXT(".T_Lamina_Field");
+    auto* Map=LoadObject<UTexture2D>(nullptr,*Path);
+    if (!IsValid(Map) || Map->GetPathName()!=Path || !Map->Source.IsValid() || Map->Source.GetSizeX()!=1024 ||
+        Map->Source.GetSizeY()!=1024 || Map->SRGB || Map->CompressionSettings!=TC_BC7 ||
+        Map->GetTextureAddressX()!=TA_Wrap || Map->GetTextureAddressY()!=TA_Wrap ||
+        Map->NeverStream || Map->VirtualTextureStreaming || Map->CompressionNoAlpha) return false;
+    Mid->SetTextureParameterValue(Field,Map);
+    if (Mid->K2_GetTextureParameterValue(Field)==Map) return true;
+    Mid->SetTextureParameterValue(Field,Original);
+    return false;
+}
+
 // Bind only the existing cliff inputs on a newly created Wildwood soil MID.
 // Never change WetStone, the parent material, collision, masks or weather.
 inline bool Granofels(UMaterialInstanceDynamic* Mid)

@@ -88,6 +88,19 @@ def scrambled(value):
     return value^(value>>16)
 
 
+def cliff_receipt(data):
+    low="-WildwoodSubdued" in data
+    refit="-WildwoodLamina" in data
+    if not (low or refit):
+        assert "WILDWOOD_BEDS " not in data
+        return
+    assert low!=refit and "-WildwoodMassif" in data and "-WildwoodGranofels" not in data
+    note=f"WILDWOOD_BEDS bound=1 subdued={int(low)} lamina={int(refit)}"
+    assert data.count("WILDWOOD_BEDS ")==1 and note in data
+    assert data.index("WILDWOOD_MASSIF bound=1 material=MI_Massif") < data.index(note)
+    assert data.index(note)<data.index("WILDWOOD_LITTER bound=1")
+
+
 def shade_receipt(data,digest):
     """Check this optional layer independently of the earlier forest."""
     if "-WoodlandShade" not in data:
@@ -324,6 +337,7 @@ def audit(log):
         if "-CreekFlowAudit" in data:
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
+    cliff_receipt(data)
     extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
     mulch=bool(re.search(r"WILDWOOD_DISPLAY generation=[45]\b",data))
     ordinary=mulch or "WILDWOOD_DISPLAY generation=3" in data

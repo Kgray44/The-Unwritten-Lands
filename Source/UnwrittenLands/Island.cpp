@@ -1337,6 +1337,19 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
             Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (IsWildwood() && Soil && GetNetMode()==NM_Standalone &&
+            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
+        {
+            const bool bSubdued=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSubdued"));
+            const bool bLamina=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLamina"));
+            if (bSubdued || bLamina)
+            {
+                const bool bBound=bSubdued!=bLamina && Verdant::Aesthetica::Study::BedStudy(Soil,bLamina);
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BEDS bound=%d subdued=%d lamina=%d"),
+                    int32(bBound),int32(bSubdued),int32(bLamina));
+            }
+        }
+        if (IsWildwood() && Soil && GetNetMode()==NM_Standalone &&
             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
         {
             const bool bApplied=Verdant::Aesthetica::Study::Granofels(Soil);
