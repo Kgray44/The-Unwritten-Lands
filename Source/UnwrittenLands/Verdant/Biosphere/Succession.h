@@ -56,7 +56,10 @@ struct Floor
                 cover+=(1.-cover)*opacity*(1.-Ramp(.16,1.,r2/(t.Crown*t.Crown)));
             }
         }
-        return Describe(Valley.Field,x,y,FromValley(*soil),Ground(x,y),cover);
+        const auto habitat=Describe(Valley.Field,x,y,FromValley(*soil),Ground(x,y),cover);
+        if constexpr (requires {Authority.Refine(x,y,habitat);})
+            return Authority.Refine(x,y,habitat);
+        else return habitat;
     }
     Site Read(double x,double y) const {return At(x,y).Ground;}
 };
@@ -135,7 +138,11 @@ class Plan
         const auto& s=h.Ground;
         if (!s.Valid()) return Status::Incomplete;
         if (roll(2)>=h.Grove*(1.-.85*s.Patch.Canopy) || s.Z<1.5) return Status::Ready;
-        const auto* form=Select(Bound,i,j,x,y,h);
+        const auto* form=[&]{
+            if constexpr (requires {land.Authority.Cohort(Bound,i,j,x,y,h);})
+                return land.Authority.Cohort(Bound,i,j,x,y,h);
+            else return Select(Bound,i,j,x,y,h);
+        }();
         if (!form) return Status::Ready;
         const double scale=Coast::Mix(form->MinScale,form->MaxScale,.63*roll(3)+.37*h.Maturity);
         const double root=form->RootM*scale,crown=form->CrownM*scale;
@@ -191,6 +198,9 @@ public:
     {
         if (State!=Status::Pending && State!=Status::Off) return State;
         if (!input.Valid()) return State=Status::Unsupported;
+        // Never silently apply the original rules on a future terrain.
+        if constexpr (!requires {owner.Refine(0.,0.,Habitat{});})
+            if (input.Rules!=Revision) return State=Status::Unsupported;
         if (State==Status::Off) {Bound=input;State=Status::Pending;}
         if (Bound!=input || !owner.Current(input)) return State=Status::Cancelled;
         const auto& r=input.Tile;

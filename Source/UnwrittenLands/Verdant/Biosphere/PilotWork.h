@@ -75,7 +75,7 @@ public:
                   const Stand& s,const Grant& grant,const Validate& validate)
     {
         if (Step==Phase::Fallback) return Step;
-        if (!input.Valid() || !input.Tile.Uses(world.Field) || !input.Tile.Uses(s.Field) ||
+        if (input.Rules!=Revision || !input.Valid() || !input.Tile.Uses(world.Field) || !input.Tile.Uses(s.Field) ||
             input.Tile.X || input.Tile.Y || input.Serial>std::numeric_limits<Key>::max()-RouteTiles ||
             !world.Valid() || world.Digest!=input.Terrain || ProducerOf(world)!=input.TerrainRevision ||
             s.Course.Num()<2 || s.Course.Num()>2048) return Stop(Hold::Input);

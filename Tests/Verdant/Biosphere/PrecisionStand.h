@@ -18,6 +18,8 @@ struct PrecisionStand:WalkStand
     std::set<std::pair<int,int>> Patches;
     mutable std::map<std::pair<int,int>,double> Heights;
     bool SampleGround=false,StockShade=false;
+    template<class World>
+    PrecisionStand(TerrainOnly tag,const World& world):WalkStand(tag,world) {SampleGround=StockShade=true;}
     PrecisionStand() {IndexBed();}
     template<class World,class Keep>
     PrecisionStand(const World& world,const Keep& keep,bool west=false):WalkStand(world,keep,west)

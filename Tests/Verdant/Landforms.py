@@ -1,9 +1,13 @@
 """Run the Landforms.cpp executable from the repository root with stdout
-redirected to Local/Landforms.txt. This reads only those seven generated grids.
+redirected to Local/Landforms.txt. Optionally supply --trees with the directory
+containing 205.csv, 207.csv and 222.csv from Biosphere/Connected.cpp.
 The optional walk comparison is local to the machine holding the game captures.
 """
 from pathlib import Path
-import json, base64, struct
+import argparse, csv, json, base64, struct
+parser=argparse.ArgumentParser()
+parser.add_argument('--trees', type=Path)
+args=parser.parse_args()
 names=['Windward','Verdant Cove','Birch Strand','Amber Bluff','Glacial bench','Open estuary','River trough']
 digests=['84a44bd3','13780f7c','d18624af','0aeba0a3','1d843395','bf9257ba','88e632a1']
 series=[]
@@ -13,6 +17,19 @@ for n,line in enumerate(Path('Local/Landforms.txt').read_text().splitlines()):
     assert len(z)==66049 and ident==digests[n]
     series.append([names[n],ident,base64.b64encode(struct.pack('<66049h',*z)).decode()])
 assert len(series)==7
+trees={}
+if args.trees:
+    for i,(seed,existing,extra) in enumerate(((205,55,265),(207,45,122),(222,70,146)),4):
+        points={}
+        with (args.trees/f'{seed}.csv').open(encoding='utf-8-sig') as stream:
+            for row in csv.DictReader(stream):
+                assert row['Digest']==digests[i] and row['Id'] not in points
+                x,y=float(row['X']),float(row['Y'])
+                assert -512<=x<=512 and -512<=y<=512
+                opening=0<=x<144 and -48<=y<48
+                points[row['Id']]=[round(x,2),round(y,2),int(opening)]
+        assert len(points)==existing+extra and sum(p[2] for p in points.values())==existing
+        trees[i]=list(points.values())
 page="""<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <title>Verdant · Terrain atlas</title><style>
 *{box-sizing:border-box}body{margin:0 auto;background:#101d21;color:#eff3e9;font:16px/1.48 system-ui;max-width:1220px;padding:3vw}
@@ -24,12 +41,16 @@ canvas{width:100%;cursor:crosshair;display:block}p{max-width:90ch;color:#c2d5cf}
 </style><body><small>THE UNWRITTEN LANDS &nbsp; / &nbsp; PROJECT VERDANT</small><h1>How the islands change</h1>
 <p>Both maps span 1,024 m. The gold ring marks the starting point. Move over either map to inspect the same location on both. The white bar measures 100 m.</p>
 <nav><button onclick="pair(0,1)">Original and Cove</button><button onclick="pair(2,3)">Two new valleys</button><button onclick="pair(4,5)">Experimental coastlines</button><button onclick="pair(1,6)">Cove and river trough</button><button onclick="contours=!contours;draw()">Toggle 10 m contours</button></nav>
+<div id=overlay hidden><p><label><input type=checkbox id=wood onchange="draw()"> Show experimental woodland</label> · <span style="color:#74fff5">● Opening tested in Unreal</span> · <span style="color:#ffaea6">● Proposed extension</span></p>
+<p>Each dot marks a tree from the placement replay. The gold line shows the 47.7 m walk. The surrounding original forest is hidden. Select an experimental coastline for this layer.</p></div>
 <section><article><select aria-label="Left world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article><article><select aria-label="Right world"></select><small></small><canvas width=514 height=514></canvas><aside></aside></article></section>
 <div>0 m &nbsp;<span id=key></span>&nbsp; 120 m &nbsp; · &nbsp; Blue shows elevation below sea level.</div>
-<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The maps omit trees, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. The three experimental worlds have been walked in Unreal Editor and are outside the game menu.</p>
+<aside id=probe></aside><p>These are height samples from the game’s C++ generators before river carving, at 4 m spacing. Shading indicates slope. The elevation grids omit vegetation, rocks and tides. Heights on the finished riverbed can differ. The land percentage estimates the share of grid points above sea level. The three experimental worlds have been walked in Unreal Editor and are outside the game menu.</p>
 <a href="VerdantField.html">Compare the actual Unreal walks →</a>
 <script>
 const items="""+json.dumps(series)+""";
+const trees="""+json.dumps(trees)+""";
+document.querySelector('#overlay').hidden=!Object.keys(trees).length;
 let contours=false;
 const cards=[...document.querySelectorAll('article')], get=(c,s)=>c.querySelector(s);
 const fields=items.map(([name,id,b])=>new Int16Array(Uint8Array.from(atob(b),s=>s.charCodeAt(0)).buffer));
@@ -55,10 +76,20 @@ function draw(){
    im.data.set([...rgb,255],4*a)
   }
   ctx.putImageData(im,0,0);get(c,'aside').textContent='Peak '+peak.toFixed(1)+' m   ·   '+(100*count/66049).toFixed(1)+'% land   ·   Start '+(h[33024]/100).toFixed(1)+' m'
+  if(trees[n]&&get(document,'#wood').checked){
+   let count=trees[n].reduce((a,p)=>a+p[2],0);
+   get(c,'aside').textContent+=' · '+count+' opening trees + '+(trees[n].length-count)+' proposed';
+  }
  }probe(128,128)
 }
 function probe(x,y){
  let z=data.map(({s,v,tile})=>{let t=v.getContext('2d');t.drawImage(tile,0,0,514,514);t.fillStyle='white';t.fillRect(20,484,50,3);
+ if(trees[s.value]&&get(document,'#wood').checked){
+  for(let [u,v,opening] of trees[s.value]){
+   t.strokeStyle='#092431';t.lineWidth=.85;t.fillStyle=opening?'#74fff5':'#ffaea6';t.beginPath();t.arc(257+u/2,257+v/2,1.85,0,2*Math.PI);t.fill();t.stroke()
+  }
+  t.fillStyle='#ffdb75';t.fillRect(257,256,47.71753/2,2)
+ }
  t.strokeStyle='#ffdb75';t.lineWidth=2;t.beginPath();t.arc(257,257,6,0,2*Math.PI);t.stroke();
  t.strokeStyle='white';t.lineWidth=1;t.beginPath();t.moveTo(x*2-8,2*y+1);t.lineTo(x*2+10,2*y+1);t.moveTo(x*2+1,2*y-8);t.lineTo(x*2+1,2*y+10);t.stroke();return fields[+s.value][x+257*y]/100});
  document.querySelector('#probe').textContent='X '+(x-128)*4+' m  /  Y '+(y-128)*4+' m    ·    Left '+z[0].toFixed(2)+' m    ·    Right '+z[1].toFixed(2)+' m    ·    Difference '+Math.abs(z[1]-z[0]).toFixed(2)+' m'

@@ -89,6 +89,8 @@ struct WalkStand:StockFixture
 
 #include "LivingReplay.inl"
 
+    template<class World>
+    WalkStand(TerrainOnly tag,const World& world):StockFixture(tag,world) {}
     WalkStand() {Populate(false);}
     template<class World,class Keep>
     WalkStand(const World& world,const Keep& keep,bool west=false):StockFixture(world,keep,west) {Populate(true,west);}
