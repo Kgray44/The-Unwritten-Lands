@@ -112,23 +112,23 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (Camera) { PC.SetViewTarget(PC.GetPawn()); Camera->Destroy(); }
         return true;
     }
+    // Standalone editor evidence only. Capture this game's mixer directly
+    // in its isolated profile. Never use the desktop device or microphone.
+    if ((Command==TEXT("ListenStart") || Command==TEXT("ListenEnd")) &&
+        Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
+    {
+        if (UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic)
+            return false;
+        if (Command==TEXT("ListenStart"))
+            UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,5.f);
+        else
+            UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,
+                TEXT("ForestWalk"),TEXT(""));
+        return true;
+    }
     if (!Camera)
     {
         if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
-        // Standalone editor evidence only. Capture this game's mixer directly
-        // in its isolated profile. Never use the desktop device or microphone.
-        if ((Command==TEXT("ListenStart") || Command==TEXT("ListenEnd")) &&
-            Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
-        {
-            if (UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic)
-                return false;
-            if (Command==TEXT("ListenStart"))
-                UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,5.f);
-            else
-                UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,
-                    TEXT("ForestWalk"),TEXT(""));
-            return true;
-        }
         // On-foot cross-trail transects. Only turn the ordinary camera.
         // Preserve the player's route, collision and vegetation contacts.
         if (Command==TEXT("BrushWalk") && Island.IsWildwood() &&

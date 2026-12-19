@@ -40,7 +40,20 @@ struct FUnderbrush
         auto* Mat=Cast<UMaterial>(Path.ResolveObject());
         UTexture* Texture=nullptr;
         FMaterialParameterMetadata Pin;
-        bool Ready=Mat && FSoftObjectPath(Mat)==Path && Mat->IsComplete() &&
+        if (!Mat || FSoftObjectPath(Mat)!=Path)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("UNDERBRUSH missing digest=%08x"),Land.Digest);
+            return;
+        }
+#if WITH_EDITOR
+        const auto* Scene=Land.GetWorld()->Scene;
+        auto* Resource=Scene ? Mat->GetMaterialResource(Scene->GetShaderPlatform()) : nullptr;
+        const auto* Map=Resource ? Resource->GetGameThreadShaderMap() : nullptr;
+        const bool Drawable=Map && Map->IsValidForRendering() && Resource->GetCompileErrors().IsEmpty() && !Mat->IsCompiling();
+#else
+        const bool Drawable=Mat->IsComplete();
+#endif
+        bool Ready=
             Mat->GetMaxWorldPositionOffsetDisplacement()==36.f &&
             Mat->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("BrushField")),Texture) &&
             IsValid(Texture) &&
@@ -48,9 +61,7 @@ struct FUnderbrush
                 Pin,EMaterialGetParameterValueFlags::CheckAll) && Pin.PrimitiveDataIndex==0 &&
             Mat->GetParameterValue(EMaterialParameterType::Vector,FMemoryImageMaterialParameterInfo(FName(TEXT("BrushCentre"))),
                 Pin,EMaterialGetParameterValueFlags::CheckAll) && Pin.PrimitiveDataIndex==4;
-#if WITH_EDITOR
-        if (Ready) Ready=!Mat->IsCompiling();
-#endif
+        const bool ShapeReady=Ready;
         for (const TCHAR* Label:{TEXT("GrassLegCount"),TEXT("GrassPrintCount"),TEXT("StemClass"),
                                 TEXT("RainLoad"),TEXT("ShelterResponse"),TEXT("Epoch"),TEXT("Response"),TEXT("Wetness")})
         {
@@ -66,7 +77,10 @@ struct FUnderbrush
                 const FName Name(*FString::Printf(TEXT("%s%d"),Label,I));
                 Ready=Ready && Mat->GetVectorParameterValue(FHashedMaterialParameterInfo(Name),Value);
             }
-        UE_LOG(LogTemp,Display,TEXT("UNDERBRUSH selected=%d digest=%08x"),int(Ready),Land.Digest);
+        const bool Pins=Ready;
+        Ready=Ready && Drawable;
+        UE_LOG(LogTemp,Display,TEXT("UNDERBRUSH selected=%d digest=%08x drawable=%d all=%d shape=%d index=%d pins=%d clips=%d"),
+            int(Ready),Land.Digest,int(Drawable),int(Mat->IsComplete()),int(ShapeReady),int(Pin.PrimitiveDataIndex),int(Pins),Land.WoodlandSteps.Num());
         if (!Ready) return;
         Terrain=Land.FindComponentByClass<UGenesisTerrain>();
         DefaultField=Texture;

@@ -1,6 +1,6 @@
-"""On-foot, unbroken contact shots. Development editor only at 24 Hz.
+"""On-foot, unbroken contact shots. Development editor only at 30 Hz.
 
-Use -DeterministicAudio -CoastAudio -VerdantRoam -UnderbrushWalk -UnderbrushWitness in both runs.
+Use -Deterministic -fps=30 -DeterministicAudio -CoastAudio -VerdantRoam -UnderbrushWalk -UnderbrushWitness in both runs.
 Request -UnderbrushControl -ForestSoleControl first, then -Underbrush. No time comparison.
 """
 from pathlib import Path
@@ -15,6 +15,8 @@ from BrushWitness import samples
 BEARINGS = {"Wildwood": ("845b1ddb", 40), "Corrie": ("996ef6ce", 83), "Ridge": ("cdc194a5", 139)}
 FIRST = 887
 FRAMES = 96
+# The menu's three Frame commands also produce screenshots.
+PREFIX = book_route("menu","Ridge").split("820:Shot")[0].count(":Genesis.BookRoute Frame")
 
 
 def route(place, side=False):
@@ -38,7 +40,9 @@ def read(root, place, suffix, active):
     data = (root/"Evidence"/(name+".log")).read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_DISPLAY generation=8" in data
     assert not re.search(r"Fatal error|: Error:|Ensure condition|REGION_REJECT", data)
+    assert re.search(r"(?i)Command Line: .*?-fps=30\b",data)
     events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
+    assert data.count("CsvExecCommand : Genesis.BookRoute Frame")==PREFIX
     side = any(cmd=="Genesis.BookRoute BrushSide" for cmd,_ in events)
     assert ",".join(f"{n}:{cmd}" for cmd,n in events) == route(place,side)
     digest, bearing = BEARINGS[place]
@@ -66,7 +70,7 @@ def read(root, place, suffix, active):
     assert len(steps)>=90 and rows
     assert not active or any(float(row["grid"]) > 0 for row in rows)
     folder = root/"Tests"/("BookRoute-"+name)/"Saved/Screenshots/WindowsEditor"
-    assert sorted(folder.glob("ScreenShot*.png"))==[folder/f"ScreenShot{i:05d}.png" for i in range(FRAMES)]
+    assert sorted(folder.glob("ScreenShot*.png"))==[folder/f"ScreenShot{i:05d}.png" for i in range(PREFIX+FRAMES)]
     cameras = re.findall(r"REGION_EYE digest=\w+ detached=1 xyz=(.+)",data)
     assert len(cameras)==int(side)
     return ids, eyes, steps, cameras

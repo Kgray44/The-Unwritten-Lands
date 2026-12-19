@@ -1,11 +1,11 @@
-"""Export the editor's private 24 Hz master mix alongside its 96 successive frames."""
+"""Export the editor's private 30 Hz master mix alongside its 96 successive frames."""
 import re
 import subprocess
 import sys
 import wave
 from pathlib import Path
 
-from BrushWalk import read, FRAMES
+from BrushWalk import read, FRAMES, PREFIX
 
 
 def verify(root, place, label, active):
@@ -23,7 +23,7 @@ def verify(root, place, label, active):
         rate = mixer.getframerate()
         assert rate>=32000 and mixer.getsampwidth()==2
         seconds = mixer.getnframes()/rate
-        assert abs(seconds-(FRAMES+1)/24)<.05, seconds
+        assert abs(seconds-(FRAMES+1)/30)<.05, seconds
         assert mixer.readframes(mixer.getnframes()).strip(b"\x00")
     print(name,"game mix",round(seconds,4),"seconds, contact clips", layers)
     return saved/"Screenshots"/"WindowsEditor"/"ScreenShot%05d.png", track
@@ -35,9 +35,9 @@ def export(root,place,control,trial,exe,video):
     inputs = []
     for label,active in ((control,False),(trial,True)):
         photos,track = verify(root,place,label,active)
-        inputs += ["-threads","1","-framerate","24","-i",str(photos),"-i",str(track)]
+        inputs += ["-threads","1","-framerate","30","-start_number",str(PREFIX),"-i",str(photos),"-i",str(track)]
     # Audio begins one tick before the photographed interval. No gain change.
-    chain = ";".join(f"[{i}:a]atrim=start=0.0416666667:duration=4,asetpts=PTS-STARTPTS[a{i}]" for i in (1,3))
+    chain = ";".join(f"[{i}:a]atrim=start=0.0333333333:duration=3.2,asetpts=PTS-STARTPTS[a{i}]" for i in (1,3))
     base = [exe,"-hide_banner","-nostats","-loglevel","error","-xerror","-filter_complex_threads","1"]
     subprocess.run(base+["-n",*inputs,"-filter_complex",chain+
         ";[0:v][a1][2:v][a3]concat=n=2:v=1:a=1[v][a]","-map","[v]","-map","[a]",

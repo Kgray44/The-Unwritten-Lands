@@ -366,7 +366,7 @@ struct FWindwardStand
         {
             HerbPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind.M_HerbWind"));
             Assets.Add(HerbPath);
-            if (Wild && A->Recipe.Version==8 && Revision==1 && A->GetNetMode()==NM_Standalone &&
+            if (Wild && A->Recipe.Version==8 && A->Recipe.ForestVersion==2 && Revision==1 && A->GetNetMode()==NM_Standalone &&
                 !Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushControl")) &&
                 (GetDefault<ULivingLandscape>()->bWoodlandBrush || Verdant::Wildwood::ReviewLayer(TEXT("Underbrush"))))
                 Brush.Request(Assets);

@@ -254,6 +254,8 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
+            woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
+                                sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
@@ -543,7 +545,17 @@ UPLAND_COUNTS = {"Shelf": (8,0,7,4,5,3,4,7,8,7,2), "Sound": (11,3,2,1,2,0,1,11,5
                  "Gorge": (8,1,2,8,10,1,1,7,16,7,9)}
 
 
-def smoke_cove(key, slot, art=(), place="Cove"):
+def brush_ready(data):
+    # The smoke mixer is disabled. Require the four cooked clips and the
+    # exact uploaded field here. Audible contact is a separate walking test.
+    chosen=re.findall(r"UNDERBRUSH selected=(\d+) digest=(\w+) drawable=(\d+) all=\d+ shape=(\d+) index=(\d+) pins=(\d+) clips=(\d+)",data)
+    grids=re.findall(r"UNDERBRUSH grid=(\d+) snapshot=([0-9a-f]{16})\b",data)
+    fields=re.findall(r"WILDWOOD_LITTER building=1 digest=([0-9a-f]{8}) snapshot=([0-9a-f]{16})\b",data)
+    return (len(fields)==1 and chosen==[("1",fields[0][0],"1","1","4","1","4")]
+            and grids==[("1",fields[0][1])] and int(fields[0][1],16)!=0)
+
+
+def smoke_cove(key, slot, art=(), place="Cove", brush=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -578,6 +590,8 @@ def smoke_cove(key, slot, art=(), place="Cove"):
         else:
             os.environ["UNWRITTEN_REVIEW_ROOT"] = old
     data = log.read_text(errors="replace")
+    if brush and place in ("Wildwood","Corrie","Ridge") and not brush_ready(data):
+        raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
     if not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
@@ -1082,7 +1096,7 @@ def smoke(job):
             destinations += ("Ridge",)
         for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
-            smoke_cove(key, slot, job.get("cove_art", ()), place)
+            smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
