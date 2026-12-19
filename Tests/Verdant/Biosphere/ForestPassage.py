@@ -26,6 +26,22 @@ def rows(path):
         return list(csv.DictReader(f))
 
 
+def north_arm(stations):
+    """Independent V5 a7c92410 North arm. No invented headings or shade."""
+    digest,stamp,_=WORLDS["Wildwood"]
+    tape=[r for r in stations if r["Digest"]==digest and r["Survey"]=="0"]
+    assert len(tape)==77 and all(
+        r["Snapshot"]==stamp and int(r["Index"])==i and r["V15"]=="V15"
+        for i,r in enumerate(tape))
+    points=[(float(r["X"]),float(r["Y"]),float(r["GroundM"])) for r in tape]
+    assert points[64:67]==[(72.,36.,31.58),(76.,36.,33.31),(80.,36.,34.92)]
+    assert [i for i,r in enumerate(tape) if r["Station"]]==[0,12,28,45,76]
+    branch=[(72.,40.,33.57),(76.,40.,35.32),(80.,40.,37.)]
+    north=points[:65]+branch+points[66:]
+    assert len(north)==79 and all(math.dist(a[:2],b[:2])==4. for a,b in zip(north,north[1:]))
+    return north
+
+
 def paths(world,stations):
     digest,stamp,lengths=WORLDS[world]
     groups=defaultdict(list)
@@ -41,6 +57,9 @@ def paths(world,stations):
         assert 4*(len(route)-1)==lengths[survey]
         assert all(math.dist(a,b)==4. for a,b in zip(route,route[1:]))
         yield "V15-"+str(survey),route
+    if world=="Wildwood":
+        # A different arm, never pooled with the 517 original vertices.
+        yield "V15-0-side1",[p[:2] for p in north_arm(stations)]
     yield "approach",[(0.,0.),(68.,0.)]
     yield "resume",[(47.718,3.463),(56.558,3.463)]
 

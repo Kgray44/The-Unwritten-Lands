@@ -80,6 +80,8 @@ Run `ForestPassage.py <mixed control directory> <Stations.csv>` with one of `--b
 
 At each segment test the complete rotated trunk capsule footprint, a .44 m pawn sweep and .024 m pair reserve. Ignore Z conservatively. Report minimum margin censored at 5 m, the union length of overlaps and the longest uninterrupted clear run. Repeat each path in reverse. The separate decorative measurement uses full crowns for Nurse, late A35, lower woody plants and shoots. Contact with a flexible tip says nothing about blocking a player. These are static nominal corridor tests. Newly placed trunks touching a path require a fresh route query and native verification before entry. A body-free segment is not proof of a traversable grade, complete ground, exposed foot clearance or successful streaming.
 
+V5 `a7c92410` identifies a stock stone obstruction on the original Wildwood primary. Keep that 304 m route as a failed traversal control even if the tree-only screen passes. In `ForestPassage.py` the additional `V15-0-side1` row follows the distinct 312 m North alternative, replacing old vertex 65 with the three supplied points at y = 40 m. Stations 0, 12, 28 and 45 are unchanged and 76 becomes 78. `NurseEyes.py` evaluates only the three changed vertices under `v15_0_side1_delta`. They do not enter the original averages. The independent V5 native proof must still certify side 1, no veto and all 1,249 probes.
+
 ### Verification checkpoint
 
 * **PASS, source data** for the paired 96 controls, current approach coincidences and independent scatter calculation.

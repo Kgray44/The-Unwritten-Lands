@@ -189,6 +189,13 @@ def stations(world,old,land,route):
             yield ("v15_"+item["Survey"],item["Station"] or "between",i,
                    np.array([float(item[k]) for k in ("X","Y","GroundM")]))
         assert retained
+        if world=="Wildwood":
+            from ForestPassage import north_arm
+            # The original index 65 is already sampled. Reuse its unchanged
+            # neighbours and add only the three alternate optical probes.
+            north=north_arm(read(route))
+            for i in range(65,68):
+                yield "v15_0_side1_delta","between",i,np.array(north[i])
         return
     samples=read(Path(old)/(prefix+"Holdout.csv"))
     assert len(samples)==88 and sum(r["Stratum"]=="dense" for r in samples)==32
