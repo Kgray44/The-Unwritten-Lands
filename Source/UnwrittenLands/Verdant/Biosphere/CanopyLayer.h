@@ -23,6 +23,7 @@ class CanopyLayer
     std::size_t Verified=0;
     friend class CompactGrowth;
     friend class ReleaseGrowth;
+    friend class FirstShelter;
     friend class GapSaplings;
 
     std::optional<Rights::Neighbours> Nearby(double x,double y) const

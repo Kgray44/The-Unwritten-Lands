@@ -59,6 +59,9 @@ struct InitialFloor:WoodlandFixture
     SpikeBuffer* Regrowth=&Retained;
     std::map<FIntPoint,std::vector<FVector>> Bodies;
     std::vector<Rock> Prior;
+#ifdef BIOSPHERE_PRIORITY
+    std::vector<unsigned> SurveySlots;
+#endif
 #ifdef BIOSPHERE_SURVEY133
     // Keep the axes used by the older approximation only for diagnosis.
     struct SourceBox

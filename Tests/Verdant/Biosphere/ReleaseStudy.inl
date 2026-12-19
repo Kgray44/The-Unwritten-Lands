@@ -76,6 +76,9 @@ const auto clear134=[&](const Plan::Row& q,double edge)
     }
     return guarded(q,edge);
 };
+#ifdef BIOSPHERE_PRIORITY
+#include "PriorityStudy.inl"
+#else
 const auto fixed134=s.Prior.size()+granted.size()+initial134.size();
 constexpr std::uint64_t release134=6134;
 W::ReleaseGrowth broad134(early),fail134(early);
@@ -86,6 +89,8 @@ while (!broad134.Ready()) assert(broad134.Step(release134,clear134,11));
 const double work134=Milliseconds(clock134);
 const auto bonus134=broad134.Resolve(release134).value();
 assert(!broad134.Resolve(fresh) && !bonus134.empty());
+const auto& prior135=s.Prior;
+#endif
 std::vector<Plan::Row> reserved(initial134.begin(),initial134.end());
 std::ofstream additions134(name+"DenseOnly.csv");
 additions134<<"Id,Parent,Form,X,Y,Z,Yaw,Scale,Root,Crown,Height,Adults10m,Closure,Density,Shade\n"
@@ -124,7 +129,7 @@ for (const auto& q:bonus134)
                        span134>left134.RadiusM*z134.Scale+right134.RadiusM*t.Scale+Plan::Gap);
         }
     }
-    for (auto d:s.Prior)
+    for (auto d:prior135)
         if (std::abs(d.X-t.X)<6.) assert(std::hypot(d.X-t.X,d.Y-t.Y)>pad134+d.R);
     for (const auto& held134:reserved)
         if (std::abs(held134.Plant.X-t.X)<5.)

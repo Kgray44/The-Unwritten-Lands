@@ -12,6 +12,7 @@ class Thicket
     friend class ForestDetail; // read-only query of completed exclusions
     friend class AdvanceGrowth;
     friend class CanopyLayer;
+    friend class FirstShelter;
 public:
     static constexpr std::size_t PerParent=6,MaxRows=Regeneration::MaxParents*PerParent;
     static constexpr double GapM=.075;
@@ -41,7 +42,9 @@ private:
     {
         return !prior.Started && prior.Held.size()==prior.Expected;
     }
-    static bool PriorFree(const Regeneration& prior,double x,double y,double r)
+    static const auto& PrefixRows(const Regeneration& prior){return prior.Held;}
+    template<class Permitted>
+    static bool PriorFree(const Regeneration& prior,double x,double y,double r,const Permitted& allow)
     {
         constexpr int end=Colonies::Width-1;
         const int left=std::max(0,Colonies::Bin(x-r-3.));
@@ -53,9 +56,13 @@ private:
         for (int k=prior.Index[j*Colonies::Width+i].Head;k>=0;k=prior.Held[k].Next)
         {
             const auto& p=prior.Held[k];
-            if (Square(p.X-x)+Square(p.Y-y)<=Square(p.R+r)) return false;
+            if (Square(p.X-x)+Square(p.Y-y)<=Square(p.R+r) && !allow(std::size_t(k))) return false;
         }
         return true;
+    }
+    static bool PriorFree(const Regeneration& prior,double x,double y,double r)
+    {
+        return PriorFree(prior,x,y,r,[](std::size_t){return false;});
     }
     bool Open(const Regeneration& prior,double x,double y,double r) const
     {

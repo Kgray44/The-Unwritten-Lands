@@ -6,6 +6,7 @@
 
 namespace Verdant::Biosphere::Woodland
 {
+class FirstShelter;
 // Disposable fresh mixed trial. Decorative satellites only, outside every
 // existing padded crown. Never add these rows to Canopy or proxy arrays.
 // Step takes frozen references on every call. Contact must certify the full
@@ -16,6 +17,7 @@ class GapSaplings
 public:
     friend class CompactGrowth;
     friend class ReleaseGrowth;
+    friend class FirstShelter;
     friend class CanopyLayer;
     enum class Right { Unknown, Closed, Open };
     struct Row
@@ -88,7 +90,8 @@ private:
         const auto& w=p.Land;
         const int u=int(tree.Id&65535u),v=int((tree.Id>>16)&65535u);
         const auto seed=w.Field.Seed^Coast::Scramble(w.Producer);
-        constexpr unsigned salt=Interior ? 33210u : 30630u;
+        constexpr bool pending=std::is_same_v<Context,FirstShelter>;
+        constexpr unsigned salt=pending ? 36410u : Interior ? 33210u : 30630u;
         constexpr unsigned stationCount=Interior ? 64u : Stations;
         const auto draw=[&](unsigned n){return Coast::Unit(seed,u,v,salt+n);};
         const double bearing=6.283185307*draw(0),vigor=draw(1);
@@ -150,7 +153,11 @@ private:
                 choice={a0.Code,a0.MinScale,a0.MaxScale,a0.RootM,a0.CrownM,a0.MaxGrade,a0.ReliefM,0.};
             }
             const auto& form=choice;
-            const double size=Snap(form.MinScale+(form.MaxScale-form.MinScale)*(.62*draw(key+4)+.38*vigor));
+            double size=Snap(form.MinScale+(form.MaxScale-form.MinScale)*(.62*draw(key+4)+.38*vigor));
+            // Only this fresh selector has a new contract. A fractional
+            // ceiling can lie between two representable pose thousandths.
+            if constexpr (pending) if (size>form.MaxScale)
+                size=Snap(.001*std::floor(1000.*form.MaxScale));
             const double root=size*form.RootM,crown=size*form.RadiusM,edge=crown+Gap;
             if (!(size>=form.MinScale && size<=form.MaxScale && edge<2.05 && crown>=1. && root>0. &&
                   root<=crown && form.Grade>0. && form.Grade<=.54 && form.ReliefM>0.)) return Stop();
@@ -167,7 +174,7 @@ private:
             if (!p.OpenFloor(x,y,edge)) {++Reject.Held;continue;}
             if (!Free(x,y,edge)) {++Reject.Sibling;continue;}
             // The additional release pass has a separate cell domain.
-            constexpr auto domain=Interior ? 0xc2000000ull : 0xc1000000ull;
+            constexpr auto domain=pending ? 0xc3000000ull : Interior ? 0xc2000000ull : 0xc1000000ull;
             const auto id=(tree.Id&0xffffffff00000000ull)|domain|(cell<<6)|k;
             const Row row{{id,form.Code,x,y,s->ElevationM,size,360.*draw(key+5)},tree.Id,root,crown};
             if constexpr (layered)

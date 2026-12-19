@@ -57,6 +57,9 @@ void ReadSurvey133(InitialFloor& fixture,const std::string& name,const W::World&
         regrouped.Disc(ref.X,ref.Y,ref.R);
         const auto box=fixture.SourceBoxes.find(key);
         const unsigned slot=box!=fixture.SourceBoxes.end()?box->second.Slot:derived.at(key);
+#ifdef BIOSPHERE_PRIORITY
+        fixture.SurveySlots.push_back(slot);
+#endif
         inversions+=slot<lastSlot;
         lastSlot=slot;
         auto& stats=bySlot[slot];

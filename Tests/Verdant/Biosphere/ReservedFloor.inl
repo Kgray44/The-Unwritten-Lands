@@ -27,10 +27,16 @@ for (;;)
 assert(archive.eof() && orderStamp==(wildTrial?0x40f540447cc70282ull:corrieTrial?0x7dd1c1ec42907622ull:0x5fe0ad95c6769b2bull));
 assert(lostDirect==(wildTrial?4u:corrieTrial?0u:2u));
 auto rightsStamp=prefixReceipt;
+#ifdef BIOSPHERE_PRIORITY
+const auto& retained135=prior135;
+rightsStamp.Word(mask135.Value);
+#else
+const auto& retained135=s.Prior;
+#endif
 rightsStamp.Word(reserved.size());
 std::ofstream occupied(name+"PreviewBounds.csv");
 occupied<<"Kind,Id,Form,Ordinal,X,Y,RadiusM,Realized\n"<<std::setprecision(17);
-for (const auto& d:s.Prior)
+for (const auto& d:retained135)
     occupied<<"initial,0,0,0,"<<d.X<<','<<d.Y<<','<<d.R<<",1\n";
 for (const auto& d:packet)
     occupied<<"event,"<<d.Event<<','<<d.Form<<','<<d.Ordinal<<','<<d.X<<','<<d.Y<<','<<d.RadiusM<<",1\n";
@@ -68,7 +74,7 @@ const auto track=[&](Hold d,bool extraHold){
     const auto u=int((d.X+512.)*.25),v=int((d.Y+512.)*.25);
     highCell=std::max(highCell,++cells[{u,v}]);
 };
-for (auto d:s.Prior) track({d.X,d.Y,d.R},false);
+for (auto d:retained135) track({d.X,d.Y,d.R},false);
 for (auto d:granted) track(d,true);
 for (const auto& q:reserved) track({q.Plant.X,q.Plant.Y,q.Crown+Plan::Gap},true);
 const auto entryHigh=highCell;
@@ -84,9 +90,9 @@ W::AdvanceGrowth young2;
 W::DryShade shade2;
 W::Brakes brakes2;
 const auto started=Clock::now();
-const auto priorN=s.Prior.size()+reserved.size()+granted.size();
+const auto priorN=retained135.size()+reserved.size()+granted.size();
 assert(floor2.Begin(c,w,epoch,priorN));
-for (auto d:s.Prior) assert(floor2.Keep(d.X,d.Y,d.R));
+for (auto d:retained135) assert(floor2.Keep(d.X,d.Y,d.R));
 for (auto d:granted) assert(floor2.Keep(d.X,d.Y,d.R));
 for (const auto& q:reserved) assert(floor2.Keep(q.Plant.X,q.Plant.Y,q.Crown+Plan::Gap));
 const auto indexTime=Milliseconds(started);
