@@ -21,7 +21,7 @@
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/WoodlandBank.h"
 #include "Verdant/Terra/Seepage.h"
-#include "Verdant/Terra/Cuesta.h"
+#include "Verdant/Terra/Fells.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -160,6 +160,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const bool TorsTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Tors::Producer;
     if (TorsTrial && !ReliefJob) return;
     if (ReliefJob && ((!Corries && !TorsTrial && !Ridge) || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
+    const bool FellTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Fells::Producer;
     const bool ShelfTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Cuesta::Producer;
     const bool SeepageTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Seepage::Producer;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
@@ -167,9 +168,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool ShelfTrial=false,TorsTrial=false,RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
+    constexpr bool FellTrial=false,ShelfTrial=false,TorsTrial=false,RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
 #endif
-    if (Ridge || Corries || ShelfTrial || TorsTrial || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (Ridge || Corries || FellTrial || ShelfTrial || TorsTrial || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -177,6 +178,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            FellTrial ? Terra::Valley::Fells::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             ShelfTrial ? Terra::Valley::Cuesta::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             SeepageTrial ? Terra::Valley::Seepage::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             ReliefJob ? ReliefJob->Capture(*ValleyWorld,Course,Budget) :

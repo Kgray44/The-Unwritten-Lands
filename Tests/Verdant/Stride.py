@@ -12,10 +12,10 @@ def route(choice="Wildwood"):
 
 
 def grass_selection(data):
-    choices=("DuneBent","SunBent")
+    choices=("DuneBent","SunBent","TillerBent")
     requested=[x for x in choices if "-Wildwood"+x in data]
     assert len(requested)<=1
-    rows=re.findall(r"WILDWOOD_(DUNEBENT|SUNBENT) ([^\r\n]*)",data)
+    rows=re.findall(r"WILDWOOD_(DUNEBENT|SUNBENT|TILLERBENT) ([^\r\n]*)",data)
     assert rows==[(x.upper(),"selected=1 fallback=0") for x in requested],rows
     return "SM_"+(requested[0] if requested else "Marram")
 
@@ -38,7 +38,7 @@ def grass_receipt(data):
 
 def grass_pair(control,candidate):
     # These are installed transforms, not a frame-by-frame visibility test.
-    assert control and candidate and control[0]=="SM_Marram" and candidate[0] in ("SM_DuneBent","SM_SunBent")
+    assert control and candidate and control[0]=="SM_Marram" and candidate[0] in ("SM_DuneBent","SM_SunBent","SM_TillerBent")
     assert control[1] and control[1]==candidate[1]
     return len(control[1])
 

@@ -411,7 +411,7 @@ def audit(log):
         assert not keys and "-VerdantGenesis" in data and ("-ValleySeed=232" if corries else "-ValleySeed=204") in data
         assert "VALLEY_RETURN action=saved" not in data
         variants=[key for flag,key in (("-WildwoodCorries","996ef6ce"), ("-WildwoodStorm","4a250c54"), ("-WildwoodTill","9d70615f"),
-                                       ("-WildwoodSpurs","e5254341"), ("-WildwoodTors","04c24188"), ("-WildwoodAretes","cdc194a5"), ("-WildwoodCuesta","974c7610")) if flag in data]
+                                       ("-WildwoodSpurs","e5254341"), ("-WildwoodTors","04c24188"), ("-WildwoodAretes","cdc194a5"), ("-WildwoodCuesta","974c7610"), ("-WildwoodFells","359cb47d")) if flag in data]
         assert len(variants)<=1
         signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
@@ -427,6 +427,14 @@ def audit(log):
             assert "groups=13 ids="+ids+" " in data and f"WILDWOOD_FLOOR roots={roots} " in data
         ice="-WildwoodAretes" in data
         tors="-WildwoodTors" in data or ice
+        if "-WildwoodFells" in data:
+            assert not seep and "-CorrieRelief" not in data and "CORRIE_RELIEF" not in data
+            assert "VALLEY_READY recipe=8 available=1 producer=5453011b digest=359cb47d" in data
+            assert "UPLANDS digest=359cb47d raw=52 fitted=144 " in data
+            assert "WILDWOOD_FOREST digest=359cb47d trees=1121 bodies=1053 " in data
+            assert "groups=13 ids=41539475c8ac4dca " in data
+            assert "WILDWOOD_CANOPY parents=1121 " in data
+            assert "VALLEY_MESH points=127987 faces=254330 fields=1 sampled=127987 stream=144 " in data
         if "-WildwoodCuesta" in data:
             assert not seep and "-CorrieRelief" not in data and "CORRIE_RELIEF" not in data
             assert "VALLEY_READY recipe=8 available=1 producer=54530119 digest=974c7610" in data

@@ -15,7 +15,7 @@
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Terra/Seepage.h"
-#include "Verdant/Terra/Cuesta.h"
+#include "Verdant/Terra/Fells.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #endif
 #include "Verdant/ValleyGrid.h"
@@ -95,16 +95,23 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             const bool Arete=FParse::Param(Line,TEXT("WildwoodAretes"));
             const bool Tor=FParse::Param(Line,TEXT("WildwoodTors"));
             const bool Scarp=FParse::Param(Line,TEXT("WildwoodCuesta"));
-            if (int(Arete)+int(Tor)+int(Scarp)>1) return {};
-            if (Arete || Tor || Scarp)
+            const bool Fell=FParse::Param(Line,TEXT("WildwoodFells"));
+            if (int(Arete)+int(Tor)+int(Scarp)+int(Fell)>1) return {};
+            if (Arete || Tor || Scarp || Fell)
             {
                 if ((Tor && !FParse::Param(Line,TEXT("CorrieRelief"))) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
                     FParse::Param(Line,TEXT("WildwoodCorries")) || FParse::Param(Line,TEXT("WildwoodSeepage")) ||
                     FParse::Param(Line,TEXT("WildwoodStorm")) || FParse::Param(Line,TEXT("WildwoodSpurs")) ||
                     FParse::Param(Line,TEXT("WildwoodTill")) || Field.Seed!=204) return {};
-                if (Scarp)
+                if (Scarp || Fell)
                 {
                     if (FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("ValleyReturn"))) return {};
+                    if (Fell)
+                    {
+                        auto Heights=Terra::Valley::Fells::Generate(Field);
+                        if (!Terra::Valley::Fells::Matches(Field,Terra::Valley::Recipe,Heights.Producer,Heights.Digest)) return {};
+                        return Heights;
+                    }
                     auto Shelf=Terra::Valley::Cuesta::Generate(Field);
                     if (!Terra::Valley::Cuesta::Matches(Field,Terra::Valley::Recipe,Shelf.Producer,Shelf.Digest)) return {};
                     return Shelf;
@@ -455,6 +462,10 @@ bool AIsland::IsWildwood() const
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
         return Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Fells::Producer)
+        return ValleyTrial(*this) && !ReliefJob && !ValleyWorld->TrialFloor &&
+            FParse::Param(FCommandLine::Get(),TEXT("WildwoodFells")) &&
+            Terra::Valley::Fells::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Cuesta::Producer)
         return ValleyTrial(*this) && !ReliefJob && !ValleyWorld->TrialFloor &&
             FParse::Param(FCommandLine::Get(),TEXT("WildwoodCuesta")) &&
@@ -726,12 +737,14 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         // A private refined floor shares the signed coarse digest. Never
         // accept its occupancy or its mesh as a normal journey.
         if (Cove && (Draft->TrialFloor || ReliefJob)) return;
-        if (Draft->Producer==Terra::Valley::Cuesta::Producer &&
+        const bool FellDraft=Draft->Producer==Terra::Valley::Fells::Producer;
+        if ((FellDraft || Draft->Producer==Terra::Valley::Cuesta::Producer) &&
             (!FirstSurvey || !ValleyTrial(*this) || !HasAuthority() || !WorldId.IsValid() ||
              AuthoredRevision!=1 || IsShowcase() || Draft->TrialFloor || ReliefJob ||
              !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")) ||
-             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodCuesta")) ||
-             !Terra::Valley::Cuesta::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest))) return;
+             !FParse::Param(FCommandLine::Get(),FellDraft ? TEXT("WildwoodFells") : TEXT("WildwoodCuesta")) ||
+             !(FellDraft ? Terra::Valley::Fells::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest) :
+                 Terra::Valley::Cuesta::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest)))) return;
         if (Draft->Producer==Terra::Valley::Seepage::Producer &&
             (!FirstSurvey || !ValleyTrial(*this) || AuthoredRevision!=1 || !WorldId.IsValid() ||
              !HasAuthority() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy")))) return;
@@ -1501,7 +1514,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (GetNetMode()==NM_Standalone && IsWildwood() && MeadowWind &&
                 (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent")) ||
-                 Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"))))
+                 Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent")) ||
+                 Verdant::Wildwood::ReviewLayer(TEXT("WildwoodTillerBent"))))
                 SelectMeadowStudy();
 #endif
         }

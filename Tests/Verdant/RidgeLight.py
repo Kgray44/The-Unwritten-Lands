@@ -16,7 +16,7 @@ def read(log):
     run=walk(log)
     assert run["sites"]==list(REMOTE) and "-WildwoodStudy" in data
     assert "-Deterministic -fps=24" in data and "-CorrieRelief" not in data
-    assert run["digest"] in ("cdc194a5","974c7610")
+    assert run["digest"] in ("cdc194a5","974c7610","359cb47d")
     assert len(eyes)==12 and len(run["views"])==36
     assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
@@ -79,7 +79,10 @@ def compare(left,right):
         check_cliff(left,right)
         assert a[0]["poses"]==b[0]["poses"] and a[0]["eyes"]==b[0]["eyes"] and a[2]==b[2]
     else:
-        assert (a[0]["digest"],b[0]["digest"])==("cdc194a5","974c7610")
+        assert (a[0]["digest"],b[0]["digest"]) in (
+            ("cdc194a5","974c7610"),("cdc194a5","359cb47d"),("974c7610","359cb47d"))
+        for flag in ("-WildwoodMassif","-WildwoodSubdued","-WildwoodLamina"):
+            assert (flag in left.read_text(errors="replace"))==(flag in right.read_text(errors="replace"))
     assert a[1]==b[1] and len(a[2])==len(b[2])==4
     for i,(one,two) in enumerate(zip(a[2],b[2])):
         assert one[0]==two[0] and one[3:]==two[3:],(one,two)

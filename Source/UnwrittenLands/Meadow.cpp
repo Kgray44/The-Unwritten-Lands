@@ -792,9 +792,11 @@ void AIsland::SelectMeadowStudy()
         MeadowLODScale(Grass.Get())==.70f;
     const bool UseSunBent=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSunBent"));
     const bool Dune=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodDuneBent"));
-    const TCHAR* Path=UseSunBent ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent.SM_SunBent") :
+    const bool Tiller=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodTillerBent"));
+    const TCHAR* Path=Tiller ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_TillerBent.SM_TillerBent") :
+        UseSunBent ? TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_SunBent.SM_SunBent") :
         TEXT("/Game/UnwrittenLands/Verdant/Biosphere/SM_DuneBent.SM_DuneBent");
-    UStaticMesh* Candidate=Stock && (UseSunBent!=Dune) ? LoadObject<UStaticMesh>(nullptr,Path) : nullptr;
+    UStaticMesh* Candidate=Stock && int(UseSunBent)+int(Dune)+int(Tiller)==1 ? LoadObject<UStaticMesh>(nullptr,Path) : nullptr;
     if (Candidate && Candidate->IsCompiling())
         FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Candidate,1));
     bool Valid=Candidate && Candidate->GetPathName()==Path && !Candidate->IsCompiling() && !Grass->IsCompiling() &&
@@ -803,13 +805,14 @@ void AIsland::SelectMeadowStudy()
         Candidate->GetBounds().Origin.Equals(Grass->GetBounds().Origin,.001) &&
         Candidate->GetBounds().BoxExtent.Equals(Grass->GetBounds().BoxExtent,.001);
     constexpr int32 Triangles[]={1328,342,57};
+    constexpr int32 TillerTriangles[]={1641,513,285};
     constexpr float Screens[]={1.f,.18f,.075f};
     for (int32 L=0;Valid && L<3;++L)
-        Valid=Candidate->GetNumSections(L)==1 && Candidate->GetNumTriangles(L)==Triangles[L] &&
+        Valid=Candidate->GetNumSections(L)==1 && Candidate->GetNumTriangles(L)==(Tiller ? TillerTriangles[L] : Triangles[L]) &&
             (!L || Candidate->GetNumTriangles(L)<=Grass->GetNumTriangles(L)) &&
             FMath::Abs(Candidate->GetSourceModel(L).ScreenSize.Default-Screens[L])<.00001f;
     if (Valid) MeadowStudyGrass=Candidate;
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_%s selected=%d fallback=%d"),
-        UseSunBent ? TEXT("SUNBENT") : TEXT("DUNEBENT"),int(Valid),int(!Valid));
+        Tiller ? TEXT("TILLERBENT") : UseSunBent ? TEXT("SUNBENT") : TEXT("DUNEBENT"),int(Valid),int(!Valid));
 }
 #endif
