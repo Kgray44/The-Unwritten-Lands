@@ -131,7 +131,9 @@ struct FDisplay
         if (!Current(Island,Key,Input,Connected)) return false;
         TSet<uint64> Seen;
         TArray<FSoftObjectPath> Paths;
-        bool Crowns=Island.IsVerdantCove() && GetDefault<ULivingLandscape>()->bCoveCrowns;
+        const bool Upland=Island.IsVerdantUplands() && Area==EStandArea::Opening &&
+            Input.TerrainRevision==Regional::UplandProducer && Input.Rules==Regional::Revision;
+        bool Crowns=(Island.IsVerdantCove() || Upland) && GetDefault<ULivingLandscape>()->bCoveCrowns;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
             FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
@@ -140,7 +142,7 @@ struct FDisplay
             if (FParse::Param(FCommandLine::Get(),TEXT("CoveCrownControl"))) Crowns=false;
         }
 #endif
-        Crowns=Crowns && Input.TerrainRevision==Regional::EastCove &&
+        Crowns=Crowns && (Upland || Input.TerrainRevision==Regional::EastCove) &&
             CoveSelection::Matches(int32(Input.Tile.Field.Seed),uint32(Input.Terrain));
         bool Variety=GetDefault<ULivingLandscape>()->bCoveVariety;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -154,7 +156,7 @@ struct FDisplay
         }
 #endif
         Variety=Variety && Crowns && Area==EStandArea::Opening &&
-            (Key.TerrainDigest==CoveSelection::Birch.Digest || Key.TerrainDigest==CoveSelection::Bluff.Digest);
+            (Upland || Key.TerrainDigest==CoveSelection::Birch.Digest || Key.TerrainDigest==CoveSelection::Bluff.Digest);
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);

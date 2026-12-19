@@ -221,7 +221,7 @@ struct FWindwardStand
         Field{uint32(A->Recipe.Seed),A->Recipe.Radius,A->Recipe.Relief},Origin(A->GetActorTransform())
     {
         ReplaceCanopy=Mixed;
-        if (A->IsVerdantCove() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
+        if (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
             FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot"))))
             ValleyStand.Job=MakeUnique<Verdant::Biosphere::Regional::FPilot>();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -307,7 +307,7 @@ struct FWindwardStand
         UseForest=StockArt && UseNewRoots && (ValleyReview ?
             FParse::Param(FCommandLine::Get(),TEXT("ValleyForest")) : GetDefault<ULivingLandscape>()->bValleyForest);
         if (StockArt && ValleyStand.Job && !ReplaceCanopy && ArtPath==Living::PalettePath() &&
-            (A->IsVerdantCove() || FParse::Param(FCommandLine::Get(),TEXT("ValleyForest"))))
+            (A->IsVerdantJourney() || FParse::Param(FCommandLine::Get(),TEXT("ValleyForest"))))
             UseForest=UseNewRoots=UseSpruce=true;
         if (UseForest) Forest.Reserve(OriginalTrees);
         TArray<FSoftObjectPath> Assets{ArtPath};
@@ -996,7 +996,7 @@ struct FWindwardStand
             {
                 if (ValleyStand.Job && ValleyStand.Advance(*this,
                     !UseWalk && !ReplaceCanopy && Revision==1 && ArtPath==Living::PalettePath() &&
-                    Owner.IsValid() && Owner->ReadyValley() && (Owner->IsVerdantCove() || !FParse::Param(FCommandLine::Get(),TEXT("LoadWaymark"))),
+                    Owner.IsValid() && Owner->ReadyValley() && (Owner->IsVerdantJourney() || !FParse::Param(FCommandLine::Get(),TEXT("LoadWaymark"))),
                     Start,Living::Floor))
                 {
                     const double Cost=1000.*(FPlatformTime::Seconds()-Start);
@@ -1475,7 +1475,7 @@ TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
     if (Stand->ValleyStand.Job) return {};
     auto* Bodies=Stand->ValleyStand.Carriers.Get();
     const int32 Expected=Stand->ValleyStand.VerifiedBodies;
-    if (!Island.IsVerdantCove() || Expected<=0 ||
+    if (!Island.IsVerdantJourney() || Expected<=0 ||
         Expected!=Verdant::CoveSelection::PhysicalTrees(Island.Digest) ||
         !Bodies || Bodies->GetOwner()!=&Island || !Bodies->IsRegistered() ||
         !Bodies->IsQueryCollisionEnabled() || Bodies->GetInstanceCount()!=Expected) return false;

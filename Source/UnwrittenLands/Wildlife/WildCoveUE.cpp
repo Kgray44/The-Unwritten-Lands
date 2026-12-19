@@ -11,7 +11,7 @@ bool AdmitsHabitat(const AIsland& Land)
 {
     const int Version=Land.Recipe.Version;
     if (Version!=Cove::Valley::Recipe) return Unwritten::Expedition::HasHabitat(Version);
-    if (Land.IsVerdantCove() && Land.HasAuthority())
+    if (Land.IsVerdantJourney() && Land.HasAuthority())
         return Cove::Policy(Version,Cove::Reference(Land.ReadyValley(),Land.AuthoredRevision));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("LivingWilds")) &&

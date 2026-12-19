@@ -276,7 +276,7 @@ struct FSpruceStand
 // Owned by the existing stand. One stream, one weather cadence, one teardown.
 TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool NewRoots,TArray<uint8>&& Forest)
 {
-    bool Reference=(Island.Recipe.Version==7 && Island.Digest==0x84a44bd3) || (!Forest.IsEmpty() && Island.IsVerdantCove());
+    bool Reference=(Island.Recipe.Version==7 && Island.Digest==0x84a44bd3) || (!Forest.IsEmpty() && Island.IsVerdantJourney());
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (!Forest.IsEmpty() && Island.ReadyValley()) Reference=true;
 #endif

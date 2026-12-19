@@ -4,6 +4,8 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**In development** — Glacier Shelf, Tidal Sound and River Gorge bring three new landforms to the solo valley menu. The earlier direct editor studies covered terrain, water and trees. The menu and return trip for these three are still under test. N and existing journeys keep their original generation rules.
+
 **Verdant Valleys 114** passed Windows testing at `40f5f726`. In solo play, F10 → Explore Verdant Valleys opens a choice of Verdant Cove, Birch Strand and Amber Bluff. Save with K on dry ground first. Choosing a valley starts a new journey and saves the arrival. Existing journeys keep their original geography.
 
 **115 in testing** adds five maple and birch crown shapes in Birch Strand and Amber Bluff. Both ordinary editor walks passed. Windows packaging was dispatched at `b90a3d10`.

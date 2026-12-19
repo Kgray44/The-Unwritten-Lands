@@ -218,7 +218,7 @@ void SWayfinderMenu::BuildPage()
                 ReturnRow=Focus;
                 Show(EFieldPage::Valleys);
             }, TEXT("Solo"));
-            Rows.Last().Hint=TEXT("Choose a new journey to Verdant Cove, Birch Strand or Amber Bluff.");
+            Rows.Last().Hint=TEXT("Start a new journey in one of six valleys.");
         }
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
         OfferActions();
@@ -356,6 +356,9 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Spruce forest"));
         Add(TEXT("Birch Strand"), [this]{ RunVisit(EWayfinderVisit::Birch); }, TEXT("Birch grove"));
         Add(TEXT("Amber Bluff"), [this]{ RunVisit(EWayfinderVisit::Bluff); }, TEXT("Open meadow"));
+        Add(TEXT("Glacier Shelf"), [this]{ RunVisit(EWayfinderVisit::Shelf); }, TEXT("High rock walls"));
+        Add(TEXT("Tidal Sound"), [this]{ RunVisit(EWayfinderVisit::Sound); }, TEXT("Wide estuary"));
+        Add(TEXT("River Gorge"), [this]{ RunVisit(EWayfinderVisit::Gorge); }, TEXT("Wooded valley"));
         break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
@@ -400,7 +403,8 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         Start();
         return;
     }
-    if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff)
+    if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff ||
+        Operation==EWayfinderVisit::Shelf || Operation==EWayfinderVisit::Sound || Operation==EWayfinderVisit::Gorge)
     {
         // The valley picker is the confirmation page, with Cancel focused.
         if (Page==EFieldPage::Valleys) Start();

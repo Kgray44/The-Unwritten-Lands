@@ -6,6 +6,10 @@ import argparse
 import hashlib
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
+from Package import canopy_ready
 
 ROUTES = {
     "menu": (
@@ -46,16 +50,28 @@ PASSAGES = {
     109: ("0aeba0a3", "125824.00 spring=0.227230 mid=0.341564 outlet=0.380302",
           59409, 125583, 137, 5117, 3662, 26, 24, 776, 5,
           "75e8bfa4b82b13aa", "fd56f9286e843ce5", "cdc549b1e6e04569"),
+    205: ("1d843395", "81568.00 spring=0.102104 mid=0.383576 outlet=0.387033",
+          69297, 135485, 162, 5953, 4270, 55, 48, 1010, 16,
+          "a9003f56c38e9b49", "a013381e8894b023", "01d4c212a12331f8"),
+    207: ("bf9257ba", "106976.00 spring=0.059104 mid=0.101051 outlet=0.106700",
+          61153, 127321, 127, 3476, 2358, 45, 31, 700, 5,
+          "dc5f0f852d7265f8", "867af61d24268f53", "a8b6ce1995114ac7"),
+    222: ("88e632a1", "70928.00 spring=0.283573 mid=0.433482 outlet=0.476467",
+          62817, 129001, 155, 5915, 4440, 70, 62, 934, 20,
+          "3769caf02939f0a5", "531aeebca7c613aa", "d47448c031f37e0e"),
 }
 
 
-BOOK = {"Cove": None, "Birch": 31, "Bluff": 109}
+BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222}
+UPLANDS = {"Shelf": 10, "Sound": 10, "Gorge": 11}
 
 
 def book_route(route, choice, cancel=False):
     # One fresh profile. Continue Journey is hidden and Cancel starts focused.
     more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
             "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    if choice in UPLANDS:
+        more[choice] = "".join(f"{f}:Genesis.BookRoute Down," for f in (252,254,256,259,262)[:list(BOOK).index(choice)])
     commands = ROUTES[route].replace("265:Genesis.BookRoute Down,",
                                      more[choice] + "265:Genesis.BookRoute Down,")
     if cancel:
@@ -91,12 +107,15 @@ def broadleaf_groups(visit, book, control):
 
 def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None, ordinary=False):
     data = log.read_text(errors="replace")
-    if control is not None:
+    upland = book in UPLANDS
+    if upland:
+        assert current and "-Arbor" not in data and "-ValleyUplands" not in data
+    elif control is not None:
         assert book in ("Birch", "Bluff")
         assert bool(re.search(r"-ArborVariety\b", data)) != ordinary
     else:
         assert "-ArborVariety" not in data and "ARBOR A4 " not in data
-    n_groups = 5 if control is None else (9 if book == "Birch" else 10)
+    n_groups = UPLANDS.get(book, 5 if control is None else (9 if book == "Birch" else 10))
     assert ("-CoveHumus" in data) == humus and (not humus or passage is not None)
     if book:
         assert current and passage is None and not humus
@@ -143,10 +162,12 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     assert len(visits) == (2 if route == "menu" else 1)
     groups = None
     for visit in visits:
-        if passage is not None:
+        if upland:
+            assert visit.count(f"UPLANDS digest={terrain} ") == 1
+        elif passage is not None:
             assert visit.count(f"COVE_PASSAGE digest={terrain} ") == 1
         for receipt in (
-            f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={terrain}",
+            f"VALLEY_READY recipe=8 available=1 producer={54530104 if upland else 54530103} digest={terrain}",
             f"GENESIS_BASIN area_m2={basin}",
             f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
             "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Humus" if humus else "Fracture" if current else "Escarpment"),
@@ -160,7 +181,11 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             "VERDANT_ARRIVAL placed=1 fallback=0 ",
         ):
             assert visit.count(receipt) == 1, receipt
-        if current:
+        if upland:
+            assert canopy_ready(visit, book)
+            assert "ARBOR forest crown slot=" not in visit
+            assert visit.count("ARBOR V8 shoots=M_RedSpruceCove form=101") == 1
+        elif current:
             flags = re.findall(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b", data)
             if set(flags) == {"ArborParentControl"}:
                 assert book in ("Birch", "Bluff") and control is None and not ordinary
@@ -195,7 +220,7 @@ if __name__ == "__main__":
     parser.add_argument("--ordinary-variety", action="store_true", help="Require the varied canopies without a trial switch")
     parser.add_argument("--variety-control", type=Path, help="Original five-group menu log for a matched ArborVariety walk")
     parser.add_argument("--humus", action="store_true")
-    parser.add_argument("--passage", type=int, choices=PASSAGES)
+    parser.add_argument("--passage", type=int, choices=(31,109))
     parser.add_argument("--detail", action="store_true", help="Require the 112 defaults")
     parser.add_argument("--route", choices=ROUTES)
     parser.add_argument("files", nargs="*")

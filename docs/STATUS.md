@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## 116 development / three Uplands journeys
+
+Glacier Shelf, Tidal Sound and River Gorge use the original Uplands generator (54530104). The valley picker starts a new solo journey. A saved recipe selects its generator again without consulting the menu. The alternate cut on Glacier Shelf, the southwest extension and the additional regional trees are excluded. The broadleaf models vary in the opening. The island-wide spruce stand keeps the existing Uplands appearance.
+
+| Destination | Terrain | Fitted river points | Spruces replaced in the editor study | Mixed trees | Solid trunks added | Understory added |
+|---|---|---:|---:|---:|---:|---:|
+| Glacier Shelf | 1d843395 | 162 | 4,270 / 5,953 | 55 | 48 | 1,010 |
+| Tidal Sound | bf9257ba | 127 | 2,358 / 3,476 | 45 | 31 | 700 |
+| River Gorge | 88e632a1 | 155 | 4,440 / 5,915 | 70 | 62 | 934 |
+
+The table describes 114-Uplands205A, 207A and 222A, before the menu connection. Tests/Verdant/Journey.cpp PASS with MSVC /O2 /fp:precise and /fp:fast for all six terrain identities and rejection of crossed recipes. Tests/Verdant/CanopyPublication.py PASS for earlier visits, bad group data and the new menu order. The full route in Tests/Verdant/Cove.py uses --book Shelf, Sound or Gorge, saves after walking and strafing, leaves and returns. New menu gameplay and Windows publication NOT RUN. The Windows worker must verify every offered destination before changing the launcher. No network expansion.
+
 ## 115 / varied solo woodland / standalone editor PASS
 
 The Windows worker accepted b90a3d10 with the three solo valley smoke tests and the new canopy checks. Windows 114 remains the last verified release at dispatch. No package result is assumed.

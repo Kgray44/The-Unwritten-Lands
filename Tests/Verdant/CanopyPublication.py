@@ -6,7 +6,8 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
-from Package import valley_ready
+from Package import UPLAND_COUNTS, VALLEYS, valley_ready
+from Cove import BOOK, UPLANDS, book_route
 
 
 def excerpt(path):
@@ -44,5 +45,28 @@ def check(root):
         print("PASS", place, len(rows), "subgroups and rejection cases")
 
 
+def check_uplands(root, suffix):
+    assert tuple(BOOK) == tuple(VALLEYS)
+    assert tuple(UPLANDS) == tuple(UPLAND_COUNTS)
+    varied = ("Crowns", "Fracture", "Variety")
+    for place in UPLANDS:
+        route = book_route("menu", place)
+        assert route.count("Genesis.BookRoute Down,") == 3 + list(BOOK).index(place)
+        counts = UPLAND_COUNTS[place]
+        assert sum(counts) == VALLEYS[place][8] and sum(bool(n) for n in counts) == UPLANDS[place]
+        if not suffix:
+            continue
+        data = excerpt(root / f"116-{place}Walk{suffix}.log")
+        assert [p for p in VALLEYS if valley_ready(data, p, varied)] == [place]
+        for marker in ("producer=54530104", "UPLANDS digest=", "ARBOR A4 original=302",
+                       "VERDANT_PILOT_PROOF ids=", "VALLEY_PILOT proxies=", "VERDANT_ARRIVAL placed=1",
+                       "VALLEY_RETURN action=saved", "WILDS_COVE digest=", "GENESIS_REACH prepared=1"):
+            assert not valley_ready(data.replace(marker, "missing"), place, varied), (place, marker)
+        for row in re.findall(r"^.*ARBOR V8 group=.*$", data, re.M):
+            assert not valley_ready(data.replace(row, ""), place, varied)
+        print("PASS", place, "first visit and negative cases")
+
+
 if __name__ == "__main__":
     check(Path(sys.argv[1]))
+    check_uplands(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)

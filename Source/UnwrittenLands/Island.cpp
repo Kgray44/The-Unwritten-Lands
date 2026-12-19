@@ -99,6 +99,8 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
     if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("WaymarkTest")) &&
         FApp::IsUnattended()) return Terra::Valley::Generate(Field);
 #endif
+    if (Terra::Valley::Uplands::Find(Field,Terra::Valley::Recipe))
+        return Terra::Valley::Uplands::Generate(Field);
     return Terra::Valley::GenerateCove(Field);
 }
 
@@ -315,10 +317,19 @@ void AIsland::PostRegisterAllComponents()
 void AIsland::Preview() { if (!GetWorld()->IsGameWorld()) Build(); }
 bool AIsland::IsVerdantCove() const
 {
+    return IsVerdantJourney() && ValleyWorld->Producer==Terra::Valley::CoveRevision;
+}
+
+bool AIsland::IsVerdantUplands() const
+{
+    return IsVerdantJourney() && ValleyWorld->Producer==Terra::Valley::Uplands::Producer;
+}
+
+bool AIsland::IsVerdantJourney() const
+{
     const auto* Grid=ReadyValley();
-    return Grid && Grid->Producer==Terra::Valley::CoveRevision &&
-        Verdant::CoveSelection::Matches(Recipe.Seed,Digest) && AuthoredRevision==1 && Recipe.Radius==512.f && Recipe.Relief==84.f &&
-        GetNetMode()==NM_Standalone && !ValleyTrial(*this);
+    return Grid && AuthoredRevision==1 && GetNetMode()==NM_Standalone && !ValleyTrial(*this) &&
+        Verdant::CoveSelection::MatchesProducer(Grid->Field,Recipe.Version,Grid->Producer,Digest);
 }
 
 const Terra::Valley::World* AIsland::ReadyValley() const
@@ -431,7 +442,7 @@ void AIsland::Build()
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
-            (Cove && (!Verdant::CoveSelection::Matches(Recipe.Seed,Prepared->Digest()) || ValleyWorld->Producer!=Terra::Valley::CoveRevision)))
+            (Cove && !Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Prepared->Digest())))
         {
             UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS refused invalid elevation or drainage"));
             ValleyWorld.Reset();
@@ -655,10 +666,9 @@ void AIsland::Build()
                 if (FParse::Param(Args,TEXT("CoveSurfaceControl"))) Fracture=false;
             }
 #endif
-            bool KnownSurface=Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
+            bool KnownSurface=Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            KnownSurface|=Terra::Valley::Uplands::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest) ||
-                Terra::Valley::Ravines::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
+            KnownSurface|=Terra::Valley::Ravines::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
 #endif
             if (Escarpment && Fracture && KnownSurface)
             {

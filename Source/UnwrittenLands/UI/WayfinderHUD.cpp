@@ -221,6 +221,9 @@ void FWayfinderSession::Visit(EWayfinderVisit Operation, const FString& Slot)
     case EWayfinderVisit::Cove: PC->ExploreCove(ECoveRoute::Cove); break;
     case EWayfinderVisit::Birch: PC->ExploreCove(ECoveRoute::Birch); break;
     case EWayfinderVisit::Bluff: PC->ExploreCove(ECoveRoute::Bluff); break;
+    case EWayfinderVisit::Shelf: PC->ExploreCove(ECoveRoute::Shelf); break;
+    case EWayfinderVisit::Sound: PC->ExploreCove(ECoveRoute::Sound); break;
+    case EWayfinderVisit::Gorge: PC->ExploreCove(ECoveRoute::Gorge); break;
     case EWayfinderVisit::New: PC->NewIsland(); break;
     case EWayfinderVisit::Latest: PC->ContinueWalk(); break;
     case EWayfinderVisit::Earlier: PC->EarlierWalk(); break;

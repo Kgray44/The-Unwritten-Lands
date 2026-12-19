@@ -25,7 +25,7 @@ class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge };
 
 struct FExplorerKey
 {
@@ -445,14 +445,14 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Island")
     float ElevationMetres(FVector2D Metres) const;
-
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);
-    // Borrow for this game-thread call only. Check the batch's WorldId,
-    // terrain digest and producer again immediately before committing.
+    // Game-thread borrow only. Recheck WorldId, digest and producer at commit.
     const Terra::Valley::World* ReadyValley() const;
     bool IsVerdantCove() const;
+    bool IsVerdantUplands() const;
+    bool IsVerdantJourney() const;
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;

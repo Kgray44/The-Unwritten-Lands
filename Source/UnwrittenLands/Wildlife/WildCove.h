@@ -3,6 +3,7 @@
 #include "../ExpeditionMode.h"
 #include "../Verdant/Biosphere/Regional.h"
 #include "../Verdant/Terra/CoveArrival.h"
+#include "../Verdant/Terra/UplandsStudy.h"
 
 namespace Wilds::Cove
 {
@@ -24,8 +25,10 @@ inline bool Reference(const Valley::World* world,int revision)
 {
     // Core owns world selection. ReadyValley has already checked the live
     // recipe, owner and field. Use Terra's exact seed/producer/digest pairs.
-    return world && world->Valid() && revision==1 &&
-        Valley::Arrival::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
+    if (!world || !world->Valid() || revision!=1) return false;
+    if (world->Producer==Valley::Uplands::Producer)
+        return Valley::Uplands::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
+    return Valley::Arrival::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
 }
 
 // Match the retained fir contribution in FWindwardStand::Cover. Only

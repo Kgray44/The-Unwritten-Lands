@@ -239,11 +239,13 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             # Test the ASCII token directly. Windows ANSI cannot decode every UTF-8 menu label.
+            uplands=b"EWayfinderVisit::Gorge" in sp.check_output(
+                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
@@ -518,14 +520,28 @@ VALLEYS = {
               48, 41, 761, 6, "73aab1c448ce0a5d"),
     "Bluff": ("0aeba0a3", 125583, 59409, 137, 630, "0.38030", 5117, 3662,
               26, 24, 776, 5, "75e8bfa4b82b13aa"),
+    "Shelf": ("1d843395", 135485, 69297, 162, 755, "0.38703", 5953, 4270,
+              55, 48, 1010, 16, "a9003f56c38e9b49"),
+    "Sound": ("bf9257ba", 127321, 61153, 127, 565, "0.10670", 3476, 2358,
+              45, 31, 700, 5, "dc5f0f852d7265f8"),
+    "Gorge": ("88e632a1", 129001, 62817, 155, 725, "0.47647", 5915, 4440,
+              70, 62, 934, 20, "3769caf02939f0a5"),
 }
+
+# Menu order, excluding the initially focused Cancel row.
+UPLAND_MODELS = ("101 SM_RedSpruceD_Spire", "201 SM_SugarMaple_Whip", "202 SM_SugarMapleCove_Vault",
+                 "202 SM_Broadleaf_Bower", "202 SM_Broadleaf_HighFork", "203 SM_SugarMaple_Reach",
+                 "203 SM_Broadleaf_Fan", "301 SM_PaperBirch_Switch", "302 SM_PaperBirch_Lantern",
+                 "302 SM_Broadleaf_Pillar", "302 SM_Broadleaf_Arch")
+UPLAND_COUNTS = {"Shelf": (8,0,7,4,5,3,4,7,8,7,2), "Sound": (11,3,2,1,2,0,1,11,5,5,4),
+                 "Gorge": (8,1,2,8,10,1,1,7,16,7,9)}
 
 
 def smoke_cove(key, slot, art=(), place="Cove"):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
-    more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
-            "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
+    frames = (252,254,256,259,262) if place in UPLAND_COUNTS else (255,260)
+    more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:list(VALLEYS).index(place)])
     profile = ROOT / "Tests" / ("BookRoute-" + place + key)
     log = LOG / (key + "-" + place + "Smoke.log")
     if profile.exists() or log.exists():
@@ -536,7 +552,7 @@ def smoke_cove(key, slot, art=(), place="Cove"):
             "820:Shot,831:Input.+key W,857:Shot,882:Input.+key V,883:Input.-key V,886:Shot,"
             "907:Shot,928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,"
             "1075:Shot,1098:Input.-key W,1120:Shot,1200:Input.+key K,1201:Input.-key K")
-    keys = keys.replace("265:Genesis.BookRoute Down,", more[place] + "265:Genesis.BookRoute Down,")
+    keys = keys.replace("265:Genesis.BookRoute Down,", more + "265:Genesis.BookRoute Down,")
     old = os.environ.get("UNWRITTEN_REVIEW_ROOT")
     os.environ["UNWRITTEN_REVIEW_ROOT"] = str(ROOT)
     try:
@@ -575,9 +591,11 @@ def canopy_ready(data, place):
     }
     if place == "Bluff":
         expected["203 SM_Broadleaf_Fan"] = 1
+    if place in UPLAND_COUNTS:
+        expected = {key: n for key, n in zip(UPLAND_MODELS, UPLAND_COUNTS[place]) if n}
     parents = re.findall(r"ARBOR A4 original=(\d+) poses=[a-f0-9]{8}\b", data)
     rows = re.findall(r"ARBOR V8 group=(\d+) mesh=(\w+) count=(\d+) poses=[a-f0-9]{8} build_ms=", data)
-    return (place in ("Birch", "Bluff") and parents == ["101", "202", "203", "301", "302"]
+    return (place in ("Birch", "Bluff", *UPLAND_COUNTS) and parents == sorted({key[:3] for key in expected})
             and len(rows) == len(expected) == data.count("ARBOR V8 group=")
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
@@ -585,7 +603,7 @@ def canopy_ready(data, place):
 def valley_ready(data, place, art):
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
-    keys = ["Down", "Down", "Enter"] + ["Down"] * {"Cove": 1, "Birch": 2, "Bluff": 3}[place] + ["Enter", "Enter"]
+    keys = ["Down", "Down", "Enter"] + ["Down"] * (list(VALLEYS).index(place) + 1) + ["Enter", "Enter"]
     if re.findall(r"GENESIS_BOOK key=(\w+) handled=1", data) != keys:
         return False
     if data.count("VALLEY_GENESIS recipe=8") != 1:
@@ -594,14 +612,18 @@ def valley_ready(data, place, art):
         return False
     data = data.split("VALLEY_GENESIS recipe=8")[1]
     variety = place != "Cove" and "Variety" in art and "Crowns" in art
+    upland = place in UPLAND_COUNTS
+    if upland and (not variety or "Fracture" not in art):
+        return False
     groups = 5
     if variety:
         if not canopy_ready(data, place):
             return False
-        groups = 9 if place == "Birch" else 10
+        groups = sum(bool(n) for n in UPLAND_COUNTS[place]) if upland else (9 if place == "Birch" else 10)
     elif "ARBOR A4 " in data or re.search(r"ARBOR V8 group=\d+ mesh=SM_Broadleaf_", data):
         return False
-    required = (f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={digest}",
+    producer = "54530104" if upland else "54530103"
+    required = (f"VALLEY_READY recipe=8 available=1 producer={producer} digest={digest}",
                 "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if "Fracture" in art else "Escarpment"),
                 f"fields=1 sampled={points} ", f"GENESIS_DISCHARGE rate_m3_s={rate} sections={sections} ",
                 f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
@@ -610,13 +632,15 @@ def valley_ready(data, place, art):
                 f"ARBOR V8 READY total={mixed} groups={groups} skipped=0 digest={digest}",
                 f"WILDS_COVE digest={digest} recipe=8 fitted={reach} ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LogExit: Exiting.")
-    if place != "Cove":
+    if upland:
+        required += (f"UPLANDS digest={digest} ",)
+    elif place != "Cove":
         required += (f"COVE_PASSAGE digest={digest} ",)
     if "Crowns" in art:
         required += ("ARBOR V8 shoots=M_RedSpruceCove form=101",)
         if not variety:
             required += (f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ",)
-        if re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",data)!=["0","1","2"]:
+        if re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",data)!=([] if upland else ["0","1","2"]):
             return False
     saves = re.findall(rf"VALLEY_RETURN action=saved version=8 id=(\w+) digest={digest} x=([\d.]+)", data)
     return (all(receipt in data for receipt in required) and len(saves) == 2 and
@@ -688,7 +712,8 @@ def smoke(job):
     ):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
     if job.get("cove"):
-        for place in (VALLEYS if job.get("valleys") else ("Cove",)):
+        destinations = tuple(VALLEYS) if job.get("uplands") else ("Cove", "Birch", "Bluff")
+        for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place)
     with lock("registry"):

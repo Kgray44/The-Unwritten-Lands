@@ -136,6 +136,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     // Check both new valleys against the real channel obstacle before the
     // tidal extension. Preserve the original route and older recipes.
     bool CheckPassage=FromGrid && GetNetMode()==NM_Standalone &&
+        ValleyWorld->Producer==Terra::Valley::CoveRevision &&
         Recipe.Seed!=int32(Verdant::CoveSelection::Published.Seed) &&
         Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -146,14 +147,19 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
+#else
+    constexpr bool RavinesTrial=false;
+#endif
     if (RavinesTrial || (FromGrid && ValleyWorld->Producer==Terra::Valley::Uplands::Producer))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
         // the unobstructed rivers in the same signed cross-section checks.
         const double CheckStart=FPlatformTime::Seconds();
-        const auto Study=RavinesTrial
-            ? Terra::Valley::Ravines::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget)
-            : Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
+        const auto Study=
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            RavinesTrial ? Terra::Valley::Ravines::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
+#endif
+            Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
         if (!Study)
         {
             UE_LOG(LogTemp,Error,TEXT("UPLANDS rejected digest=%08x fitted=%d rocks=%d"),
@@ -165,7 +171,6 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             Digest,Drainage.Count,Course.Count,Route.OriginM,Route.WalkEndM,Route.MaxGrade,Route.BankClearanceM,
             Obstacles.Num(),Route.OutletM3s,Study->MaxFluxErrorM3s,(FPlatformTime::Seconds()-CheckStart)*1000.);
     }
-#endif
     if (CheckPassage)
     {
         const double CheckStart=FPlatformTime::Seconds();
