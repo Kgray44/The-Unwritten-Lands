@@ -607,7 +607,7 @@ def canopy_ready(data, place):
 
 
 def woodland_ready(arrival, *, windows=False, corrie=False):
-    """Rendered inputs and all new groups for the original solo Wildwood."""
+    """Rendered inputs and all new groups for each solo woodland."""
     # Snapshot folds raw IEEE positions and scales. Keep separate exact
     # references from the original Windows 118 and standalone editor walks.
     snapshot="8f2d44726f3c417b" if windows else "f369b846551a948a"
@@ -621,7 +621,9 @@ def woodland_ready(arrival, *, windows=False, corrie=False):
         # Lock the accepted, ordered populations across both builds. The raw
         # local canopy fingerprint must also match the exact upload source.
         signatures=re.findall(r"WILDWOOD_CANOPY parents=1008 snapshot=([a-f0-9]{16})\b",arrival)
-        if len(signatures)!=1 or not int(signatures[0],16) or (not windows and signatures!=["620447cf45bbd9c4"]):
+        # The MSVC fast and precise replays reproduce both measured Wildwood
+        # fingerprints. Reject any disagreement on the first Corrie smoke.
+        if signatures!=["4f98c093d6fc181a" if windows else "620447cf45bbd9c4"]:
             return False
         markers=("WILDWOOD_DISPLAY generation=2","WILDWOOD_LITTER bound=1 ",
                  "WILDWOOD_LITTER building=1 digest=996ef6ce snapshot="+signatures[0],

@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## High Corrie and Wildwood returns / cee33846
+
+**PASS in standalone Unreal** through F10, Explore Verdant Valleys, W, V, D, K, N and B. CorrieWalkMenuA and WildwoodWalkE restored their exact world and saved XY with no fallback. Both registered a deer family and five squirrels. High Corrie generated 720 signed stream sections, 1,008 trees, 932 physical trunks, 14,988 ground plants, 4,674 pieces of undergrowth and 206 shrubs. The bright right slope and bare floor under trees still need work.
+
+**Return timing** on WildwoodWalkD versus E, 94 grass tiles each. Loading moved into prefetch with 292 ms of recorded wait. Asset resolution dropped from 246.706 to 2.658 ms. Peak frame time dropped from 691.513 to 484.000 ms. Travel still hitches.
+
+**Windows 119 failed publication.** The smoke check expected the editor canopy fingerprint. Two MSVC replay modes reproduce the distinct Windows and editor values for Wildwood. The corrected test passes the archived 119 smoke and rejects crossed fingerprints. Windows 118 remains the last verified package at this checkpoint. High Corrie Windows qualification is pending.
+
 ## Wildwood beyond Windows 118
 
 **PASS in standalone Unreal** on the ordinary solo route at a5aa7553. Compare 118-WildwoodWalkA and D. The latter registered 1,608 trees with 1,541 physical trunks, 17,122 base roots, 7,121 smaller plants and pieces of fallen wood, and 328 shrubs. The new forest floor reads a 513 by 513 field derived from the accepted canopy. Eleven tree meshes add upper shoots and articulated broadleaf branches. 1,050 of 1,200 accepted slope sites supported the three new fractured rock shapes. The other 150 expose the underlying rock face. K, N, B restored the same landscape and location. The earlier deer retry fault improved in RoamA. The herd changed course 1.5 seconds earlier after the first obstruction.

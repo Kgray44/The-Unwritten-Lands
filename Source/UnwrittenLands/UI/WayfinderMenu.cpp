@@ -221,7 +221,7 @@ void SWayfinderMenu::BuildPage()
                 ReturnRow=Focus;
                 Show(EFieldPage::Valleys);
             }, TEXT("Solo"));
-            Rows.Last().Hint=TEXT("Start a new journey in one of seven valleys.");
+            Rows.Last().Hint=TEXT("Choose a valley to start a new journey.");
         }
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
         OfferActions();
