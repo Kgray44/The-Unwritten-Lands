@@ -179,7 +179,11 @@ def audit(logfile, reports=None):
     if "-ArborReview" in text:
         assert text.index("ARBOR V02 READY") < text.index("VALLEY_BEGIN")
         assert "end=fallback" not in text and re.search(r"ARBOR V02 end=travel .*stock=1", text)
-    if "-ArborRoots" in text:
+    if "-ValleyForest" in text:
+        from Forest import split
+        assert "-ArborRoots" in text and "-ArborReview" in text and "-ArborControl" not in text
+        split(text,7666,"84a44bd3")
+    elif "-ArborRoots" in text:
         assert "-ArborReview" in text and "-ArborControl" not in text
         for i,(form,n) in enumerate((("Spire",17),("Gale",18),("Break",11))):
             assert f"ARBOR V02 split={i} mesh=SM_RedSpruceD_{form} instances={n} " in text
