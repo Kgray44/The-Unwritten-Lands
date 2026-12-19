@@ -1,5 +1,21 @@
 # Genesis delivery log
 
+## Windows 138 published · 19 December 2026
+
+**PASS** at `ac9483e0eeb28cd6070bc0c3c4956f5c2926b2f8`. The Windows Development worker built the editor and game, cooked, staged, launched Windward, then exercised all nine solo destinations using separate profiles. The verified and published records, slot receipt and launcher target agreed. Build 139 entered packaging. Earlier queue notices below describe their original checkpoints.
+
+**What you will notice in the game.** Choose a fresh solo forest from **F10 → Explore Verdant Valleys**. Walk off the trail, use **V** to change perspective, look up and tap **Y** to strengthen and ease the wind. Mature spruce, maple and birch have stronger, layered motion. Walk through brush and listen for the dry crunch. Existing older saves retain their original stand.
+
+| Windows forest | Trees | Taller saplings | Small trees | Frame p95 131 → 138 | GPU p95 131 → 138 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wildwood | 8,922 | 262 | 3,667 | 12.52 → 20.05 ms | 11.67 → 13.63 ms |
+| High Corrie | 6,423 | 221 | 2,791 | 13.24 → 23.80 ms | 12.17 → 13.83 ms |
+| Wildwood Ridge | 8,094 | 276 | 2,570 | 12.49 → 17.92 ms | 11.09 → 10.80 ms |
+
+All 278 ground samples matched per destination. All three walks loaded the eleven mature wind groups and finished both young tree layers before walking. The muted Windows runs verified clip loading. Listening, wind comparisons and saved returns were separate editor tests. Return timing varies. Some paths still look similar and views remain open beneath the crowns. No player-ready fallen log crossings or burrows.
+
+ForestWalk sampled 114 moving frames per walk at 1280 × 720 outside screenshot windows. Frame times increased in all three single runs, with the largest difference in High Corrie. These measurements cannot isolate the cause or verify sustained 60 FPS at 2560 × 1600. Multiplayer and owner acceptance remain open. [Review all twelve Verdant priorities](VERDANT-PROGRESS.md).
+
 ## Young woodland and high wind · 19 December 2026
 
 **Windows 138 resumed, 139 queued.** The owner authorized removing the player data inside 128. Core verified the inactive slot, removed its two local Saved trees and restarted the sole worker. It retired 128 and admitted 138 with three older packages. Keep using Play.cmd for the latest verified package. Earlier references to the 128 hold below describe the original queue state.
@@ -152,7 +168,7 @@ Each timing sample contains 114 moving frames outside screenshot windows. No iso
 
 ## Windows 131 · 19 December 2026
 
-**Packaged Windows PASS** at 1fa74d46. The worker published 131. The verified, published and launcher receipts matched. All three new solo menu visits loaded the broader spruce crowns. Wildwood used them on 5,502 trees, High Corrie on 3,561 and Wildwood Ridge on 5,334. The three stand totals and ordered tree identities match 130. All 23,439 trees had a release profile for drifting material.
+**Packaged Windows PASS** at 1fa74d46. The worker published 131. The verified, published and launcher receipts matched. All three new solo menu visits loaded the broader spruce crowns. Wildwood used them on 5,502 trees, High Corrie on 3,561 and Wildwood Ridge on 4,474 (1,015 ordinary and 3,459 hillside in the Windows log). The three stand totals and ordered tree identities match 130. All 23,439 trees had a release profile for drifting material.
 
 | Windows walk | Frame p95 130 → 131 in ms | GPU p95 130 → 131 in ms |
 | --- | ---: | ---: |
