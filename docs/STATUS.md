@@ -1,5 +1,12 @@
 # Genesis delivery log
 
+## 143 refit candidate · Unreal standalone Development Editor
+
+- **PASS** Fitting143D, 13199189, Tests/Equipment/Refit.py --field. On a fresh solo Windward board the installed 30/60 gears stalled against 2,100 N. With 18/72 the carriage pulled 0.50 m using 1,357.56228 J. Changing the drum and cord separately, returning them and restoring stock gears reproduced the stall. The last exchange reinstated 18/72.
+- **PASS** The raw waymark matched all nine part records and the full device before reconciliation. K and L, reopen, valley travel, then draw in Wildwood retained device, revision 8, 4:1 reduction, 24 m reach, 1 mm line and 10,642.43772 J. Each perspective missed and recalled, caught the approved rock, looked away, released and recovered. The editor driver selected the shot station and used real controls. Fitting143B and C had used the wrong saved-menu selection. The paused arrival can show the prior workshop until play resumes.
+- **PASS** Line143E at 8b09eb62, eleven MSVC checks including bookkeeping, obsolete offers, ownership, line view, fitted shot, field drive, handoff and UI assertions. First refit uses Ingenuity components and the shared line. PR 87 governance incorporated. The experimental bench ancestry is excluded.
+- **NOT RUN** Windows refit route, physical mouse picking, controller, legacy-save migration in a running game, peer replication and sustained cost. Exchanges are solo only. Tether.cmd selects the field preview. Powered ascent is restricted to editor trials.
+
 ## 142 candidate · standalone Development Editor
 
 - **PASS** Bench142B at 663bd40f. After three connections, the exposed wooden grip started the drive. With the switch closed it showed 45.85 rpm and 3.89 W. Braking on the moving grip gave zero and restored editing. C restarted it at 39 rpm and 2.81 W. Walking displaced all three cables and each recovered. Bench142A had targeted the overlapping hub and failed. Use the outer grip.
