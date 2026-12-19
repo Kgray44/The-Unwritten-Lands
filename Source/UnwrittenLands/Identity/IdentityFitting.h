@@ -4,7 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "Camera/CameraModifier.h"
 #include "IdentityFitting.generated.h"
-
+namespace Identity { class FCreatorFitting; struct FCreatorClaim; }
 class AHorizonController;
 class ACharacter;
 
@@ -43,13 +43,13 @@ public:
     void BeginPlay() override;
     void EndPlay(const EEndPlayReason::Type Reason) override;
     void TickComponent(float Delta, ELevelTick Type, FActorComponentTickFunction* Tick) override;
-    bool Preview(const Identity::FLook& Look);
+    bool Preview(const Identity::FLook& Look,const Identity::FCreatorClaim* Claim=nullptr);
     bool HasPackChoice() const { return bPackReady; }
 #if WITH_EDITOR
     TWeakPtr<struct FIdentityInspection> ReviewView;
 #endif
-    void Revert();
-    bool Commit(Identity::FProfile Next);
+    void Revert(const Identity::FCreatorClaim* Claim=nullptr);
+    bool Commit(Identity::FProfile Next,const Identity::FCreatorClaim* Claim=nullptr);
     const Identity::FProfile& Profile() const { return Local; }
     bool Writable() const { return bReadable; }
     Identity::FGuestFit::EState FitStatus();
@@ -106,6 +106,9 @@ private:
     bool bPackReady=false;
     bool bPrepared=false;
     bool bEditing=false;
+    friend class Identity::FCreatorFitting;
+    // A non-owning identity only. Never dereferenced by the component.
+    const Identity::FCreatorClaim* ActiveCreator=nullptr;
 };
 
 struct FIdentityInspection

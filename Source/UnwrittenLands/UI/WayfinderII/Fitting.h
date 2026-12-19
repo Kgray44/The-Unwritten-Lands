@@ -17,6 +17,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/Colors/SSimpleGradient.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace WayfinderII
@@ -38,7 +39,7 @@ class SFitting final : public SCompoundWidget
     EPanel Panel=EPanel::Clothing;
     int Slot=Identity::Coat;
     int Outfit=INDEX_NONE;
-    bool Naming=false,Renaming=false,Closed=false;
+    bool Naming=false,Renaming=false,Closed=false,ConfirmExit=false;
     float Drag=0.f;
     double NextAxis=0.;
     FString Feedback;
@@ -70,6 +71,15 @@ class SFitting final : public SCompoundWidget
         if (Applied) Player->HUD->CloseFieldMenu();
         else { Player->HUD->SetActionBook(false); Return(); }
     }
+    void BackOrDiscard()
+    {
+        if (Naming) { CancelName(); return; }
+        if (!Data.bDirty) { Leave(false); return; }
+        if (ConfirmExit) { ConfirmExit=false; Focus.Wanted=ExitReturn; }
+        else { ExitReturn=Focus.Wanted; ConfirmExit=true; Focus.Wanted={FitControl::CancelName}; }
+        Build();
+    }
+    FitKey ExitReturn{FitControl::Tab};
     void Message()
     {
         if (!Status || !View) return;
@@ -98,7 +108,9 @@ class SFitting final : public SCompoundWidget
         using namespace Identity;
         Creator::SelectFrame(*View,Panel==EPanel::Appearance || Slot==Hat ? Frame::Face :
             Slot==Footwear ? Frame::Boots : Slot==TrailPack ? Frame::Shoulders : Frame::FullLength);
-        Creator::SelectBearing(*View,Slot==TrailPack ? 12 : 0);
+        // Keep a chosen inspection angle across facial features.
+        if (Panel!=EPanel::Appearance || Slot==Presets)
+            Creator::SelectBearing(*View,Slot==TrailPack ? 12 : 0);
         if (Slot==Sets) Focus.Wanted={FitControl::Outfit,Outfit};
         else if (Slot==Presets) Focus.Wanted={FitControl::Preset};
         else Focus.Wanted={FitControl::Variant,Data.Draft.Id[Slot],Slot};
@@ -119,6 +131,13 @@ class SFitting final : public SCompoundWidget
         TSharedPtr<SWidget> Illustration={})
     {
         Focus.Offer(Buttons.Num(),Key,Chosen,Enabled);
+        const bool Primary=Key.Control==FitControl::Apply || Key.Control==FitControl::SaveName;
+        const bool Tab=Key.Control==FitControl::Tab;
+        const bool Tile=Key.Control==FitControl::Variant || Key.Control==FitControl::Outfit || Key.Control==FitControl::Preset;
+        const bool Marked=Chosen && Tile;
+        const FLinearColor Fill=Primary ? Ink->Brass : Marked ? Ink->Pine :
+            Tile ? Ink->Sea : FLinearColor::Transparent;
+        const auto Foreground=Primary ? Ink->Deep : Chosen ? Ink->Brass : Ink->Ivory;
         auto Face=SNew(SVerticalBox);
         const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
         if (Illustration) Face->AddSlot().AutoHeight()[ Illustration.ToSharedRef() ];
@@ -126,15 +145,22 @@ class SFitting final : public SCompoundWidget
         {
             auto Swatches=SNew(SHorizontalBox);
             for (auto C:Samples)
-                Swatches->AddSlot().FillWidth(1)[ SNew(SBox).HeightOverride(Illustration ? 8.f : 22.f)
+                Swatches->AddSlot().FillWidth(1)[ SNew(SBox).HeightOverride((Illustration ? 10.f : 46.f)*Ink->Scale)
                     [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(C) ] ];
             Face->AddSlot().AutoHeight().Padding(0,0,0,4)[ Swatches ];
         }
         Face->AddSlot().AutoHeight()
-        [ SNew(SBox).HeightOverride(25*Ink->Scale)
+        [ SNew(SBox).HeightOverride((Tab ? 32.f : 28.f)*Ink->Scale)
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                [ Text((Chosen ? TEXT("✓  ") : TEXT(""))+Label,Chosen ? Ink->Brass : Ink->Ivory) ] ] ];
-        auto B=SNew(SButton).IsEnabled(Enabled).ContentPadding(FMargin(9,5))
+                [ SNew(STextBlock).Text(FText::FromString(Marked ? FString(TEXT("✓  "))+Label : Label))
+                    .Font(FCoreStyle::GetDefaultFontStyle(Primary || Chosen || Tab ? "Bold" : "Regular",
+                        FMath::RoundToInt((Tab || Primary ? 15 : 14)*Ink->Scale)))
+                    .ColorAndOpacity(Foreground) ] ] ];
+        if (Tab || Key.Control==FitControl::Category)
+            Face->AddSlot().AutoHeight()[ SNew(SBox).HeightOverride(Chosen ? 3.f : 1.f)
+                [ SNew(SBorder).Padding(0).BorderImage(White).BorderBackgroundColor(
+                    Chosen ? Ink->Brass : Ink->Mist.CopyWithNewOpacity(.22f)) ] ];
+        auto B=SNew(SButton).IsEnabled(Enabled).ContentPadding(FMargin(Tab ? 5.f : 7.f,Primary ? 8.f : 4.f))
             .ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
             .OnClicked_Lambda([Weak=SharedThis(this).ToWeakPtr(),Key,Version=LayoutVersion,Act=MoveTemp(Act)]{
                 const auto Self=Weak.Pin();
@@ -144,10 +170,12 @@ class SFitting final : public SCompoundWidget
                 return FReply::Handled();
             })[ Face ];
         Buttons.Add(FChoice{Key,B});
-        return SNew(SBorder).Padding(2).BorderImage(White).BorderBackgroundColor_Lambda([this,Weak=B.ToWeakPtr()]{
-            auto Item=Weak.Pin();
-            return Item && (Item->HasAnyUserFocus().IsSet() || Item->IsHovered()) ? Ink->Brass : Ink->Deep;
-        })[ SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Chosen ? Ink->Pine : Ink->Sea)[ B ] ];
+        return SNew(SBorder).Padding(2).BorderImage(White)
+            .BorderBackgroundColor_Lambda([Weak=B.ToWeakPtr(),Ring=Ink->Ivory,Marked,Gold=Ink->Brass]{
+                const auto Item=Weak.Pin();
+                if (Item && (Item->HasAnyUserFocus().IsSet() || Item->IsHovered())) return Ring;
+                return Marked ? Gold : FLinearColor::Transparent;
+            })[ SNew(SBorder).BorderImage(White).Padding(0).BorderBackgroundColor(Fill)[ B ] ];
     }
     TArray<FLinearColor> Palette(const Identity::FLook& Look,bool Body)
     {
@@ -250,9 +278,9 @@ public:
         const auto K=E.GetKey();
         if (K==EKeys::Escape || K==EKeys::Gamepad_FaceButton_Right)
         {
-            if (!E.IsRepeat()) { if (Naming) CancelName(); else Leave(false); }
+            if (!E.IsRepeat()) { BackOrDiscard(); }
         }
-        else if (Naming) return FReply::Unhandled();
+        else if (Naming || ConfirmExit) return FReply::Unhandled();
         else if (K==EKeys::PageUp || K==EKeys::Gamepad_LeftShoulder) Switch(EPanel((int(Panel)+2)%3));
         else if (K==EKeys::PageDown || K==EKeys::Gamepad_RightShoulder) Switch(EPanel((int(Panel)+1)%3));
         else if (K==EKeys::Q) Identity::Creator::StepBearing(*View,-1);
@@ -274,7 +302,7 @@ public:
     }
     FReply OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& Event) override
     {
-        if (Event.GetKey()!=EKeys::Gamepad_RightX || Closed) return FReply::Unhandled();
+        if (Event.GetKey()!=EKeys::Gamepad_RightX || Naming || ConfirmExit || Closed) return FReply::Unhandled();
         if (FMath::Abs(Event.GetAnalogValue())>.6f && FPlatformTime::Seconds()>=NextAxis)
         {
             Identity::Creator::StepBearing(*View,Event.GetAnalogValue()>0 ? 1 : -1);
@@ -284,7 +312,7 @@ public:
     }
     FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E) override
     {
-        if (E.GetEffectingButton()!=EKeys::LeftMouseButton || Naming || Closed) return FReply::Handled();
+        if (E.GetEffectingButton()!=EKeys::LeftMouseButton || Naming || ConfirmExit || Closed) return FReply::Handled();
         Drag=0.f;
         return FReply::Handled().CaptureMouse(SharedThis(this));
     }
@@ -300,7 +328,7 @@ public:
     }
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& E) override
     {
-        if (View && !Naming) Identity::Creator::SelectFrame(*View,Frame(FMath::Clamp(
+        if (View && !Naming && !ConfirmExit) Identity::Creator::SelectFrame(*View,Frame(FMath::Clamp(
             (View->Frame==3 ? 0 : View->Frame)+(E.GetWheelDelta()>0 ? 1 : -1),0,2)));
         return FReply::Handled();
     }

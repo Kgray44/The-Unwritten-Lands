@@ -78,6 +78,7 @@ void UIdentityFitting::BeginPlay()
 
 void UIdentityFitting::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ActiveCreator=nullptr;
     GetWorld()->GetTimerManager().ClearTimer(Retry);
     if (auto* Walker=Cast<APawn>(GetOwner()))
         Walker->ReceiveControllerChangedDelegate.RemoveDynamic(this,&UIdentityFitting::ControllerChanged);
@@ -87,6 +88,7 @@ void UIdentityFitting::EndPlay(const EEndPlayReason::Type Reason)
 
 void UIdentityFitting::ControllerChanged(APawn*,AController*,AController*)
 {
+    ActiveCreator=nullptr;
     if (bEditing) Revert();
     LastAccepted=0;
     LastChange=-1.;
@@ -211,8 +213,9 @@ bool UIdentityFitting::FitPack(const Identity::FLook& Look)
     return false;
 }
 
-bool UIdentityFitting::Preview(const Identity::FLook& Look)
+bool UIdentityFitting::Preview(const Identity::FLook& Look,const Identity::FCreatorClaim* Claim)
 {
+    if (Claim!=ActiveCreator) return false;
     if (!Ready() || !LocalOwner.IsValid() || LocalOwner->GetPawn()!=GetOwner() || !FitPack(Look)) return false;
     bEditing=true;
     Dress->SetAppearance(Look.Appearance(BaseLook));
@@ -221,8 +224,9 @@ bool UIdentityFitting::Preview(const Identity::FLook& Look)
     return true;
 }
 
-void UIdentityFitting::Revert()
+void UIdentityFitting::Revert(const Identity::FCreatorClaim* Claim)
 {
+    if (Claim!=ActiveCreator) return;
     bEditing=false;
     if (!Ready()) return;
     Dress->ApplyFitting(Attire->Fitting());
@@ -230,8 +234,9 @@ void UIdentityFitting::Revert()
     OnRep_Detail();
 }
 
-bool UIdentityFitting::Commit(Identity::FProfile Next)
+bool UIdentityFitting::Commit(Identity::FProfile Next,const Identity::FCreatorClaim* Claim)
 {
+    if (Claim!=ActiveCreator) return false;
     if (!bReadable || !Ready() || !LocalOwner.IsValid() || LocalOwner->GetPawn()!=GetOwner() ||
         FitStatus()==Identity::FGuestFit::EState::Applying ||
         Next.Player!=Local.Player || !LocalOwner->LocalWalkState().bReady ||
@@ -244,7 +249,7 @@ bool UIdentityFitting::Commit(Identity::FProfile Next)
     bEditing=false;
     SubmitLook(Island->WorldId);
     // An unchanged selection does not fire RepNotify, even after a local preview.
-    if (GetOwner()->HasAuthority()) Revert();
+    if (GetOwner()->HasAuthority()) Revert(Claim);
     return true;
 }
 
@@ -257,7 +262,7 @@ void UIdentityFitting::ClientDeclined_Implementation(uint32 Code)
 {
     if (Code!=Local.Active.Pack() || !LocalOwner.IsValid()) return;
     if (!GetOwner()->HasAuthority() && !Guest.Refuse(Code)) return;
-    if (!bEditing) Revert();
+    if (!bEditing) Revert(ActiveCreator);
     if (auto* HUD=Cast<AWaymarkHUD>(LocalOwner->GetHUD()))
         HUD->Notify(TEXT("Look saved locally. The host could not apply it here."));
 }

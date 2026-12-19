@@ -636,6 +636,8 @@ void SWayfinderMenu::Choose(int32 Index)
 {
     if (Building || !Session->HUD.IsValid() || !Session->PC.IsValid() ||
         !Rows.IsValidIndex(Index) || !Rows[Index].Execute) return;
+    if (Page==EFieldPage::Home && FParse::Param(FCommandLine::Get(),TEXT("unattended")))
+        UE_LOG(LogTemp,Display,TEXT("WAYFINDER_SELECTED %s"),*Rows[Index].Label);
     WayfinderII::Cue(*Session,true);
     FocusRow(Index);
     // The callback can replace Rows or remove the menu from the player layer.

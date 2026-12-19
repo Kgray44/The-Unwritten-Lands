@@ -1,4 +1,4 @@
-// Included by the optional creator surface only.
+// Included by the live creator surface only.
 namespace WayfinderII
 {
 inline void SFitting::Build()
@@ -12,22 +12,33 @@ inline void SFitting::Build()
     NameField.Reset();
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     auto Sections=SNew(SVerticalBox);
+    auto Categories=SNew(SUniformGridPanel).SlotPadding(FMargin(2));
+    int Column=0;
+    auto Secondary=SNew(SHorizontalBox);
     auto Choices=SNew(SVerticalBox);
     auto Tabs=SNew(SHorizontalBox);
     auto Actions=SNew(SHorizontalBox);
     auto Frames=SNew(SHorizontalBox);
     auto Action=[&](FitControl Command,const TCHAR* Title,TFunction<void()> Fn,bool Enabled=true){
-        Actions->AddSlot().AutoWidth().Padding(3)[ Button({Command},Title,MoveTemp(Fn),false,{},Enabled) ];
+        const bool Extra=Command==FitControl::Shuffle || Command==FitControl::Reset || Command==FitControl::Previous;
+        (Extra ? Secondary : Actions)->AddSlot().FillWidth(Command==FitControl::Apply ? 1.6f : 1.f).Padding(3)[ Button({Command},Title,MoveTemp(Fn),false,{},Enabled) ];
     };
     static const TCHAR* SlotNames[]={TEXT("Skin"),TEXT("Eyes"),TEXT("Hair"),TEXT("Hair tips"),TEXT("Face width"),
-        TEXT("Outer layer"),TEXT("Footwear"),TEXT("Cloak"),TEXT("Hat"),TEXT("Brows"),TEXT("Trail pack"),TEXT("Presets")};
+        TEXT("Outerwear"),TEXT("Footwear"),TEXT("Cloak"),TEXT("Hat"),TEXT("Brows"),TEXT("Pack"),TEXT("Presets")};
     auto Category=[&](int Id){
-        const auto Active=Id<Count ? Data.Option(Id,Data.Draft.Id[Id]) : TOptional<FCreatorOption>();
-        const auto Label=Active ? FString(SlotNames[Id])+TEXT("   ·   ")+Active->Label : FString(SlotNames[Id]);
-        Sections->AddSlot().AutoHeight().Padding(0,3)
-            [ Button({FitControl::Category,Id},Label,[this,Id]{ PointAt(Id); },Slot==Id) ];
+        const int Columns=Panel==EPanel::Appearance ? 4 : 3;
+        Categories->AddSlot(Column%Columns,Column/Columns)
+            [ Button({FitControl::Category,Id},SlotNames[Id],[this,Id]{ PointAt(Id); },Slot==Id) ];
+        ++Column;
     };
-    if (Naming)
+    if (ConfirmExit)
+    {
+        Choices->AddSlot().AutoHeight().Padding(0,10)
+            [ Text(TEXT("Discard all unsaved changes?"),Ink->Ivory,16) ];
+        Action(FitControl::CancelName,TEXT("Keep editing"),[this]{ BackOrDiscard(); });
+        Action(FitControl::Discard,TEXT("Discard"),[this]{ Leave(false); });
+    }
+    else if (Naming)
     {
         Choices->AddSlot().AutoHeight().Padding(10)[ Text(Renaming ? TEXT("Rename outfit") : TEXT("Name your outfit"),Ink->Ivory,17) ];
         Choices->AddSlot().AutoHeight().Padding(10)
@@ -48,7 +59,7 @@ inline void SFitting::Build()
         {
             const auto* Title=Target==EPanel::Appearance ? TEXT("Appearance") :
                 Target==EPanel::Clothing ? TEXT("Wardrobe") : TEXT("Outfits");
-            Tabs->AddSlot().AutoWidth().Padding(3)[ Button({FitControl::Tab,int(Target)},Title,[this,Target]{ Switch(Target); },Panel==Target) ];
+            Tabs->AddSlot().FillWidth(Target==EPanel::Appearance ? 1.4f : 1.f).Padding(2)[ Button({FitControl::Tab,int(Target)},FString(Title).ToUpper(),[this,Target]{ Switch(Target); },Panel==Target) ];
         }
         if (Panel==EPanel::Appearance)
         {
@@ -58,7 +69,7 @@ inline void SFitting::Build()
         if (Panel==EPanel::Clothing) for (auto Id:{Coat,Mantle,Hat,Footwear,TrailPack}) Category(Id);
         if (Slot==Sets)
         {
-            Sections->AddSlot().AutoHeight().Padding(3)[ Button({FitControl::Save},TEXT("Save as…"),[this]{ Name(false); },false,{},
+            Sections->AddSlot().AutoHeight().Padding(3)[ Button({FitControl::Save},TEXT("Save new outfit"),[this]{ Name(false); },false,{},
                 Data.Outfits.Num()<FProfile::Capacity) ];
             if (Data.Outfits.IsValidIndex(Outfit))
             {
@@ -91,7 +102,7 @@ inline void SFitting::Build()
         }
         else
         {
-            Choices->AddSlot().AutoHeight().Padding(5)[ Text(SlotNames[Slot],Ink->Brass,18) ];
+            auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(4));
             if (Slot==Presets)
             {
                 auto Current=Data.Draft;
@@ -100,14 +111,14 @@ inline void SFitting::Build()
                 {
                     const auto Preset=Data.Preset(I);
                     if (!Preset) continue;
-                    Choices->AddSlot().AutoHeight().Padding(3)
+                    Grid->AddSlot(I%3,I/3)
                     [ Button({FitControl::Preset,I},Preset->Label,[this,I]{ Refresh(Fitting.Preset(I)); },Current==Preset->Appearance,
                         Palette(Preset->Appearance,true)) ];
                 }
             }
             else
             {
-                auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(3));
+                const int Columns=Identity::Available[Slot]==2 ? 2 : 3;
                 for (int I=0;I<Identity::Available[Slot];++I)
                 {
                     const auto O=Data.Option(Slot,I);
@@ -115,20 +126,29 @@ inline void SFitting::Build()
                     TArray<FLinearColor> Swatch;
                     if (O->Swatch) Swatch.Add(O->Swatch.GetValue());
                     FString Label=O->Label;
-                    if (Data.Saved.Id[Slot]==I) Label+=TEXT("  •");
                     if (!O->bAvailable) Label+=TEXT("  (unavailable)");
                     TSharedPtr<SWidget> Mark;
                     if (Panel==EPanel::Clothing || !O->Swatch) Mark=SNew(SFittingMark,*O,Ink->Ivory);
-                    Grid->AddSlot(I%2,I/2)
+                    Grid->AddSlot(I%Columns,I/Columns)
                     [ Button({FitControl::Variant,I,Slot},Label,[this,I,Id=Slot]{ Refresh(Fitting.Select(Id,I)); },Data.Draft.Id[Slot]==I,
                         MoveTemp(Swatch),O->bAvailable,Mark) ];
                 }
-                Choices->AddSlot().AutoHeight()[ Grid ];
-                Choices->AddSlot().AutoHeight().Padding(6)[ Text(TEXT("✓  Preview      •  Equipped"),Ink->Mist,11) ];
+            }
+            Choices->AddSlot().AutoHeight()[ Grid ];
+            if (Slot!=Presets)
+            {
+                const auto Worn=Data.Option(Slot,Data.Saved.Id[Slot]);
+                const auto Preview=Data.Option(Slot,Data.Draft.Id[Slot]);
+                if (Worn && Preview)
+                {
+                    FString Summary=FString(TEXT("Wearing  "))+Worn->Label;
+                    if (Worn->Item!=Preview->Item) Summary+=FString(TEXT("     /     Trying  "))+Preview->Label;
+                    Choices->AddSlot().AutoHeight().Padding(0,8)[ Text(Summary,Ink->Mist,13) ];
+                }
             }
         }
         static const TCHAR* Views[]={TEXT("Full"),TEXT("Shoulders"),TEXT("Face"),TEXT("Boots")};
-        for (int I=0;I<4;++I) Frames->AddSlot().AutoWidth().Padding(2)
+        for (int I=0;I<4;++I) Frames->AddSlot().FillWidth(1).Padding(2)
             [ Button({FitControl::Frame,I},Views[I],[this,I]{ Creator::SelectFrame(*View,Frame(I)); }) ];
         Action(FitControl::Undo,TEXT("Undo"),[this]{ Refresh(Fitting.Undo()); },Data.UndoStatus==Result::Ok);
         if (Panel==EPanel::Appearance) Action(FitControl::Shuffle,TEXT("Shuffle"),[this]{ Refresh(Fitting.Shuffle()); });
@@ -136,38 +156,57 @@ inline void SFitting::Build()
             Refresh(Panel==EPanel::Appearance ? Fitting.ResetAppearance() : Fitting.ResetClothes());
         });
         if (Data.Previous) Action(FitControl::Previous,TEXT("Previous"),[this]{ Refresh(Fitting.Previous()); });
-        Action(FitControl::Discard,TEXT("Discard"),[this]{ Leave(false); });
-        Action(FitControl::Apply,TEXT("Apply & wear"),[this]{ Refresh(Fitting.Apply()); });
+        Action(FitControl::Discard,TEXT("Back"),[this]{ BackOrDiscard(); });
+        Action(FitControl::Apply,TEXT("APPLY LOOK"),[this]{ Refresh(Fitting.Apply()); });
     }
 
-    auto Rail=[&](TSharedRef<SWidget> Body,float Width){
-        return SNew(SBox).WidthOverride(Width*Ink->Scale).MaxDesiredHeight(510*Ink->Scale)
-            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink->Deep).Padding(10)
-                [ SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
-                    +SScrollBox::Slot()[ Body ] ] ];
-    };
-    auto Bottom=SNew(SVerticalBox);
-    Bottom->AddSlot().AutoHeight().HAlign(HAlign_Center)[ SAssignNew(Status,STextBlock)
-        .Font(FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(12*Ink->Scale))).ColorAndOpacity(Ink->Brass) ];
-    Bottom->AddSlot().AutoHeight().HAlign(HAlign_Center)[ Actions ];
-    if (!Naming) Bottom->AddSlot().AutoHeight().HAlign(HAlign_Center)
-        [ Text(TEXT("Drag / right stick   Turn      Wheel / Y   Frame      PgUp / PgDn / LB / RB   Tabs"),Ink->Mist,11) ];
-    ChildSlot.Padding(18)
-    [ SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[ Tabs ] ]
-        +SVerticalBox::Slot().FillHeight(1)
-        [ SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().FillWidth(.26f).VAlign(VAlign_Center).HAlign(HAlign_Left)
-                [ Rail(Sections,270) ]
-            +SHorizontalBox::Slot().FillWidth(.48f).HAlign(HAlign_Center).VAlign(VAlign_Bottom)
-                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)[ Frames ] ]
-            +SHorizontalBox::Slot().FillWidth(.26f).VAlign(VAlign_Center).HAlign(HAlign_Right)
-                [ Rail(Choices,290) ]
-        ]
-        +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,6)
-        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink->Deep).Padding(7)[ Bottom ] ] ]
+    // The inspection camera places the subject near 68% of viewport width.
+    // Keep all pointer targets outside that area. Navigation and commit stay
+    // fixed while only the catalogue scrolls on short screens.
+    const FString Heading=ConfirmExit ? TEXT("LEAVE FITTING") : Naming ? TEXT("OUTFIT") :
+        Slot==Sets ? TEXT("OUTFITS") : FString(SlotNames[Slot]).ToUpper();
+    auto Content=SNew(SVerticalBox);
+    if (!Naming && !ConfirmExit)
+        Content->AddSlot().AutoHeight().Padding(0,0,0,12)[ Tabs ];
+    auto Gallery=SNew(SVerticalBox);
+    Gallery->AddSlot().AutoHeight().Padding(4,0,0,10)
+        [ SNew(STextBlock).Text(FText::FromString(Heading)).ColorAndOpacity(Ink->Ivory)
+            .Font(FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(34*Ink->Scale))) ];
+    if (Column) Gallery->AddSlot().AutoHeight().Padding(0,0,0,12)[ Categories ];
+    Gallery->AddSlot().AutoHeight()[ Choices ];
+    Gallery->AddSlot().AutoHeight()[ Sections ];
+    Gallery->AddSlot().AutoHeight().Padding(0,8)[ Secondary ];
+    if (!Naming && !ConfirmExit)
+    {
+        Gallery->AddSlot().AutoHeight().Padding(0,8,0,2)[ Frames ];
+        Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
+            [ Text(TEXT("Drag to turn    /    Scroll to zoom"),Ink->Mist,12) ];
+        Gallery->AddSlot().AutoHeight().HAlign(HAlign_Center)
+            [ Text(TEXT("Right stick to turn    /    Y to reframe    /    LB RB to switch"),Ink->Mist,11) ];
+    }
+    Content->AddSlot().FillHeight(1)
+        [ SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
+            +SScrollBox::Slot()[ Gallery ] ];
+    Content->AddSlot().AutoHeight().Padding(4,6)
+        [ SAssignNew(Status,STextBlock).AutoWrapText(true)
+            .Font(FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(13*Ink->Scale))).ColorAndOpacity(Ink->Brass) ];
+    Content->AddSlot().AutoHeight()[ Actions ];
+    const auto Shade=Ink->Deep.CopyWithNewOpacity(Player->Preferences->Options.HighContrast ? 1.f : .95f);
+    ChildSlot.Padding(0)
+    [ SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().FillWidth(.40f)
+            [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Shade).Padding(FMargin(22,20)).HAlign(HAlign_Left)
+                [ SNew(SBox).WidthOverride(540*Ink->Scale)
+                    [ Content ] ] ]
+        +SHorizontalBox::Slot().FillWidth(.18f)
+            [ SNew(SSimpleGradient).Orientation(Orient_Vertical).StartColor(Shade)
+                .EndColor(Shade.CopyWithNewOpacity(0.f)).Visibility(EVisibility::HitTestInvisible) ]
+        +SHorizontalBox::Slot().FillWidth(.42f)[ SNew(SBox).Visibility(EVisibility::HitTestInvisible) ]
     ];
+    if (FParse::Param(FCommandLine::Get(),TEXT("unattended")))
+        UE_LOG(LogTemp,Display,TEXT("FITTING_VIEW panel=%d slot=%d frame=%d bearing=%d dirty=%d outfits=%d naming=%d discard=%d skin=%d coat=%d"),
+            int(Panel),Slot,int(View->Frame),int(View->Bearing),int(Data.bDirty),int(Data.Outfits.Num()),int(Naming),int(ConfirmExit),
+            int(Data.Draft.Id[Skin]),int(Data.Draft.Id[Coat]));
     Message();
     if (NameField) FSlateApplication::Get().SetKeyboardFocus(NameField);
     else
