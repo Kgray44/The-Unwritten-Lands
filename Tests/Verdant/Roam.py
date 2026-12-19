@@ -78,7 +78,8 @@ def audit(log):
     if "-WildwoodBotany" in data:
         sites=BOTANY
         selections=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
-        assert tuple(s[0] for s in selections)==("Juvenile_CandleFir","Juvenile_BowHemlock","Wetland_SoftRush","Wetland_Bluejoint")
+        group="Underspray" if "-WildwoodUnderspray" in data else "Juvenile"
+        assert tuple(s[0] for s in selections)==(group+"_CandleFir",group+"_BowHemlock","Wetland_SoftRush","Wetland_Bluejoint")
         for form,count,key in selections:
             assert int(count)>0 and f"form={form} total={count} " in data
         print("Plant sample",selections)
@@ -172,7 +173,8 @@ def audit(log):
         prefix=f"WILDWOOD_EXTRA layer={layer} "
         assert data.count(prefix)==1 and data.index(prefix)<data.index('CsvExecCommand : Shot" [Frame 820]')
         (planned,placed,stamp),=re.findall(prefix+r"proposed=(\d+) added=(\d+) ids=([a-f0-9]{16})",data)
-        forms=re.findall(r"WILDWOOD_YOUNG code=(\d+) form="+layer+r"_(\w+) total=(\d+) class=(\d)",data)
+        visible="Underspray" if layer=="Juvenile" and "-WildwoodUnderspray" in data else layer
+        forms=re.findall(r"WILDWOOD_YOUNG code=(\d+) form="+visible+r"_(\w+) total=(\d+) class=(\d)",data)
         assert 0<int(placed)<=int(planned) and sum(int(n) for _,_,n,_ in forms)==int(placed)
         assert len({code for code,*_ in forms})==len(forms)
         sites=re.findall(r"WILDWOOD_SITE code=(\d+) id=\d+ xy=",data)

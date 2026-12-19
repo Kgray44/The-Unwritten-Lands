@@ -3,6 +3,7 @@
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
 #include "Arbor/Wetland.h"
+#include "Arbor/Underspray.h"
 #include "WoodlandBank.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -32,10 +33,17 @@ inline int Class(int K)
     if (K<14) return Arbor::Nursery::Forms[K-10].StemClass;
     return Biosphere::Vale::Find(Code(K))->StemClass;
 }
+// Entry is restricted to the private juvenile survey. All placement and
+// contact code keeps the original juvenile profiles and codes.
+inline bool DenseShoots()
+{
+    return Wildwood::ReviewLayer(TEXT("WildwoodUnderspray"));
+}
 inline FString Name(int K)
 {
     if (K>=FirEnd) return FString::Printf(TEXT("Wetland_%s"),UTF8_TO_TCHAR(Arbor::Wetland::Forms[K-FirEnd].Name));
-    if (K>=BrushEnd) return FString::Printf(TEXT("Juvenile_%s"),UTF8_TO_TCHAR(Arbor::Juvenile::Forms[K-BrushEnd].Name));
+    if (K>=BrushEnd) return FString::Printf(TEXT("%s_%s"),DenseShoots() ? TEXT("Underspray") : TEXT("Juvenile"),
+        UTF8_TO_TCHAR(Arbor::Juvenile::Forms[K-BrushEnd].Name));
     if (K>=GroundSlots) return FString::Printf(TEXT("Copse_%s"),UTF8_TO_TCHAR(Biosphere::Copse::Find(Code(K))->Name));
     if (K<10) return FString::Printf(TEXT("Litter_%s"),UTF8_TO_TCHAR(Arbor::Litter::Forms[K].Name));
     if (K<14) return FString::Printf(TEXT("Nursery_%s"),UTF8_TO_TCHAR(Arbor::Nursery::Forms[K-10].Name));
@@ -200,7 +208,8 @@ struct FLayer
         if (K>=GroundSlots)
         {
             const auto* Counts=K>=FirEnd ? Arbor::Wetland::Forms[K-FirEnd].Triangles :
-                K>=BrushEnd ? Arbor::Juvenile::Forms[K-BrushEnd].Triangles : Biosphere::Copse::Find(Code(K))->Triangles;
+                K>=BrushEnd ? (DenseShoots() ? Arbor::Underspray::Forms[K-BrushEnd].Triangles :
+                    Arbor::Juvenile::Forms[K-BrushEnd].Triangles) : Biosphere::Copse::Find(Code(K))->Triangles;
             for (int L=0;L<4;++L) if (unsigned(Mesh->GetNumTriangles(L))!=Counts[L]) return false;
         }
         const int Stem=Class(K);

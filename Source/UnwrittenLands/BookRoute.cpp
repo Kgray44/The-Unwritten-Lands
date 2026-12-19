@@ -237,8 +237,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"))) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
-        const TCHAR* Form=Command==TEXT("Fir") ? TEXT("SM_Juvenile_CandleFir") :
-            Command==TEXT("Hemlock") ? TEXT("SM_Juvenile_BowHemlock") :
+        const bool Dense=FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
+        const TCHAR* Form=Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
+            Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
             Command==TEXT("Rush") ? TEXT("SM_Wetland_SoftRush") : TEXT("SM_Wetland_Bluejoint");
         TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
         Island.GetComponents(Groups);
