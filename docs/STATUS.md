@@ -14,6 +14,12 @@ At 287ecce6 (runtime aba59382), the standalone editor walk changed 46 fitted red
 
 For comparison, 109-WoodlandA and 109-ForestD on the experimental cove preserved the 28 mixed trees, 23 additional collision bodies and 872 understory additions. The second arm changed 3,896 of 5,395 existing tree appearances. The local Verdant.html viewer includes both editor walks and a direct comparison of the two terrain recipes, with identical horizontal travel and different elevations. Windows still uses recipe 7. The separate 6272b862 editor experiment restricts recipe 8 travel to disposable CoveProbe waymarks near the centre of the opening track. No migration or general recipe 8 save support.
 
+## Cove return · isolated Unreal Editor PASS · 10926827
+
+110-CoveSaveA used W and K on dry ground at 19.588 m, N to create a separate revision 7 island, B to return to the Cove and W to continue. After a process restart 110-CoveLoadA used L, B and W with the same two files. Tests/Verdant/Return.py verified unchanged filenames and bytes, world IDs, actual landing within 1 cm, movement after return, 3,896 fitted spruce, five mixed group transforms, 23 additional trunks and 872 understory placements. Both returns reproduced the 84,064 m² watershed and the 0.318 to 0.515 m³/s flow with zero fitted reach mismatches. The four foreground rock slots matched on all four builds of the cove.
+
+Returning rebuilt the island synchronously in 217 and 244 ms before the additional trees arrived. The placement test covers one dry position on the protected centreline only. Arbitrary landings near deferred collision bodies, other seeds and co-op are unverified. This experiment leaves Windows 109 and normal waymark files unchanged.
+
 ## Mixed woodland pilot · 91db2937 · Unreal Editor standalone only
 
 109-WoodlandBaseA and 109-WoodlandA used the revised 13780f7c cove, MI_Escarpment and the same loose stone support rule. Both walked 47.718 m with identical inputs, 871 matching floor records, the same fitted channel obstacle and 0.515194 m³/s outlet flow. The rim and slope tests retained 1,542 of the original 3,557 boulders. One isolated rock still reads poorly against the cliff.
