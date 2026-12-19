@@ -77,6 +77,28 @@ struct FStrandMesh
     }
     bool Publish(LineV1::MeshView View={},Flex::Point Origin={},bool ShapeChanged=true)
     {
+        return PublishUsing(View,Origin,ShapeChanged,[this]{UploadShape();});
+    }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // The installed bench can replace the one upload, never append another.
+    // A stationary tail reuses the exact rings from the preceding publish.
+    template<class Writer>
+    bool PublishBoard(bool Redraw,Writer&& Send)
+    {
+        if (!Registered.IsValid()) return false;
+        auto Write=[&]
+        {
+            if (!Send(*Mesh,Points,Normals,Tangents,Visible)) UploadShape();
+        };
+        if (!Redraw && Visible) {Write();return true;}
+        return PublishUsing({},{},true,Write);
+    }
+#endif
+private:
+    void UploadShape() {Mesh->UpdateMeshSection(0,Points,Normals,{},{},Tangents);}
+    template<class Writer>
+    bool PublishUsing(LineV1::MeshView View,Flex::Point Origin,bool ShapeChanged,Writer&& Write)
+    {
         if (!Registered.IsValid()) return false;
         // A camera change can move an otherwise sleeping span across the
         // pixel floor. Compare against the last upload, never the last frame.
@@ -111,12 +133,13 @@ struct FStrandMesh
             Ring(I,Centre,Tangent,Radial,Displayed[I]);
             Incoming=Leaving;
         }
-        Mesh->UpdateMeshSection(0,Points,Normals,{},{},Tangents);
+        Write();
         if (!Visible) Mesh->SetMeshSectionVisible(0,true);
         Visible=true;
         return true;
     }
 
+public:
     void Clear()
     {
         if (auto* Current=Registered.Get()) Current->DestroyComponent();

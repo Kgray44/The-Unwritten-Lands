@@ -8,6 +8,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
 #include "WorkshopContinuity.h"
+#include "WorkshopVelocity.h"
 #endif
 #include "FieldCable.h"
 #include "SceneContact.h"
@@ -39,6 +40,16 @@ struct FWorkshopArt
         return true;
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FWorkshopVelocity Motion;
+    void SuspendVelocity()
+    {
+        if (!Motion.Camera.IsSet()) return;
+        Motion.Camera.Reset();
+        for (auto& Cord:Cords) Cord.Velocity.Stop(Cord.Span,Coating.Get());
+    }
+#endif
+
     // Optional, once between Build and the first Present. The host polls
     // for new contacts at rest. This rig does not create an actor or tick.
     void SetField(ACharacter* Walker,AIsland* Island)
@@ -56,6 +67,8 @@ struct FWorkshopArt
         if (!Field && Observing())
             for (const auto& Cord:Cords) if (Cord.Id) ForgetLead(Cord.Id);
         Continuity={};
+        Motion.Camera.Reset();
+        Motion.Finish.Reset();
 #endif
         for (auto& Piece:Bodies) Piece.Clear();
         for (auto& Cord:Cords) Cord.Clear();
@@ -74,6 +87,10 @@ struct FWorkshopArt
     {
         if (!Root.IsValid() || !Coating.IsValid()) return false;
         if (Cooling) return true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Motion.Camera.IsSet())
+            for (const auto& Cord:Cords) if (Cord.Exposed && Cord.Velocity.NeedsFlush()) return true;
+#endif
         for (const auto& Belt:Loops) if (Belt.Awake()) return true;
         for (const auto& Cord:Cords) if (Cord.Exposed && Cord.Span.Awake()) return true;
         return false;
@@ -110,7 +127,7 @@ struct FWorkshopArt
         static const bool OptIn=FParse::Param(FCommandLine::Get(),TEXT("RadianceContinuity"));
         const bool Trial=!Field && OptIn;
         const bool Review=!Field && Observing();
-        const bool Comparing=Trial || Review;
+        const bool Comparing=Trial || Review || Motion.Finish.IsValid();
         const bool Rebound=Comparing && Continuity.Bind(Binding);
         const auto Previous=Shown;
 #endif
@@ -216,19 +233,32 @@ struct FWorkshopArt
         for (int I=0;I<L.Wires;++I)
         {
             auto& Cord=Cords[I];
-            const bool Published=Redraw[I] && Cord.Span.Publish();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const auto& W=L.Cables[I];
+            const auto& Move=Continuity.Items[I];
+            const bool Boundary=Rebound || (Retarget && !(Trial && Changed && Move.Retained));
+            bool Published=false;
+            if (!Field && Motion.Camera.IsSet() && Binding && !Held && Cord.Exposed && Cord.Id==W.Id)
+            {
+                // Defer the flush decision until after pair contacts. A final
+                // motion and a zero-motion flush must never race in one frame.
+                Published=Cord.Velocity.Publish(Cord.Span,Redraw[I],Coating.Get(),Motion.Finish.Get(),
+                    {GFrameCounter,Binding,W.Id,0,Boundary || Motion.Cut});
+            }
+            else
+            {
+                if (Motion.Camera.IsSet()) Cord.Velocity.Stop(Cord.Span,Coating.Get());
+                Published=Redraw[I] && Cord.Span.Publish();
+            }
             if (Comparing && Changed) Cord.Installed=L.Cables[I];
             if (Review)
             {
-                const auto& W=L.Cables[I];
                 const bool Installed=!Held && Cord.Exposed && Cord.Id==W.Id &&
                     (Published || !Redraw[I]);
-                const auto& Move=Continuity.Items[I];
                 const bool Retained=Changed && Installed && Move.Retained;
                 // Keep the original broad reset in the control. Never pair
                 // a restored, moved, recut or previewed lead across a gap.
-                const bool Reset=Rebound || (Retarget && !(Trial && Retained));
+                const bool Reset=Boundary || (!Installed && Retarget);
                 Radiance::Track(Installed ? Cord.Span.LiveMesh() : nullptr,0,48,
                     FName(TEXT("Lead"),int32(W.Id)+1),Reset);
                 if (Changed)
@@ -239,7 +269,7 @@ struct FWorkshopArt
                         GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Reset),int32(Cord.Span.Awake()));
             }
 #else
-            (void)Published;
+            if (Redraw[I]) Cord.Span.Publish();
 #endif
         }
         for (int I=0;I<L.Routes;++I)
@@ -289,11 +319,13 @@ private:
         bool Positive=false,Exposed=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Wire Installed{};
+        FWorkshopLead Velocity;
 #endif
         void Clear()
         {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Installed={};
+            Velocity={};
 #endif
             Drop(Ends);
             Span.Clear();

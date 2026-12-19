@@ -6,6 +6,9 @@
 #include "../Hydrology/WaterQuery.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Camera/PlayerCameraManager.h"
+#endif
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -193,6 +196,16 @@ void UWindwardWorkshop::Tick(float Seconds)
     if (!Rig) return;
     if (!Rig->Valid()) {Retire();return;}
     if (Rig->Editing() && !Rig->OpenFor(*Rig->Driver.Get())) Leave();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Rig && Rig->Art.Motion.Finish.IsValid())
+    {
+        const auto* PC=Cast<AHorizonController>(Rig->Driver.Get());
+        if (!Rig->Editing() || !PC || PC->Refit || !Rig->Lens.IsValid() || Seconds<=0.f || PC->IsPaused() ||
+            !PC->PlayerCameraManager || !Rig->Art.Motion.View(*GetWorld(),Rig->Lens->GetActorTransform(),
+                PC->PlayerCameraManager->bGameCameraCutThisFrame))
+            Rig->Art.SuspendVelocity();
+    }
+#endif
     if (Rig && Seconds>0.f && !Rig->Driver->IsPaused()) Rig->Step(Seconds);
 }
 
@@ -253,6 +266,9 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
             Bench->Destroy();
             return No("Workshop installation failed");
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        R->Art.Motion.Arm(*World);
+#endif
         R->Stand=Bench;
         R->Driver=&PC;
         R->Island=Island;
@@ -318,6 +334,9 @@ void UWindwardWorkshop::Leave()
 {
     if (!Rig || !Rig->Editing()) return;
     auto& R=*Rig;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    R.Art.SuspendVelocity();
+#endif
     if (auto* PC=Cast<AHorizonController>(R.Driver.Get())) PC->Refit.Reset();
     R.Access.Binding=0;
     R.Access.Mode=Ingenuity::Forge::Spatial::Access::Absent;
