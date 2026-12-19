@@ -1,6 +1,7 @@
 #pragma once
 #include "CovePatch.h"
 
+namespace Terra::Valley::Terrain {template<class Position> class Surface;}
 namespace Terra::Valley::Cove
 {
 // Island-local cm. Slot and SourceSlot index the FIRST of three indices
@@ -25,7 +26,9 @@ class Surface
     std::vector<int> Faces,Offsets;
     std::vector<Range> Edits; // original index slot -> contiguous FINAL range
 
-    bool Assemble(const Change& change,std::span<const int> faces,std::span<const Position> pos)
+    template<class> friend class Terrain::Surface;
+    template<class Batch>
+    bool Assemble(const Batch& change,std::span<const int> faces,std::span<const Position> pos)
     {
         Id=change.Id;
         Bed.reserve(pos.size()+change.Added);
