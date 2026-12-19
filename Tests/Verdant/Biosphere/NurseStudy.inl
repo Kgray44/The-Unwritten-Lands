@@ -68,16 +68,20 @@ std::printf("nurse %s late=%zu %016llx offered=%zu families=%d %d/%d/%d/%d remot
 assert(midCsv && grantCsv);
 std::ofstream lower(name+"Lower.csv");
 lower<<"Id,Parent,Form,X,Y,Z,Yaw,Scale,Crown,East,North\n"<<std::setprecision(17);
+std::ofstream duff139(name+"Duff.csv");
+duff139<<"Id,Parent,Form,X,Y,Z,Yaw,Scale,Crown,East,North\n"<<std::setprecision(17);
 const auto record=[&](std::span<const W::Bud> plants){
     for (const auto& b:plants)
     {
-        if ((b.Code<441 || (b.Code>444 && b.Code<521) || b.Code>524) || Fit(s,w,b)!=Keep) continue;
+        const bool fallen=b.Code>=401 && b.Code<=414;
+        if ((!fallen && (b.Code<441 || (b.Code>444 && b.Code<521) || b.Code>524)) || Fit(s,w,b)!=Keep) continue;
         const double z=s.Ground(b.X,b.Y);
         const auto hit=W::DryContact(w,b,z,true).value();
-        lower<<b.Id<<','<<b.Parent<<','<<b.Code<<','<<b.X<<','<<b.Y<<','<<z<<','<<b.Yaw<<','<<b.Size<<','
+        (fallen?duff139:lower)<<b.Id<<','<<b.Parent<<','<<b.Code<<','<<b.X<<','<<b.Y<<','<<z<<','<<b.Yaw<<','<<b.Size<<','
              <<b.RadiusM<<','<<hit.East<<','<<hit.North<<'\n';
     }
 };
+record(prior.Resolve(c,w,tag).value());
 record(brush.Resolve(c,w,tag,prior).value());
 record(young.Resolve(c,w,tag,prior,brush).value());
 record(shade.Resolve(c,w,tag,prior,brush,young).value());

@@ -1,5 +1,6 @@
 #pragma once
 #include "CanopyLayer.h"
+#include "PlantContact.h"
 #include "../Arbor/Pocket.h"
 #include "../Ecoregions/Community.h"
 #include "../Terra/Woodland.h"
@@ -17,14 +18,14 @@ public:
     using Right=GapSaplings::Right;
     using Id=std::uint64_t;
     static constexpr unsigned Revision=1,Stations=28,Limit=6,MaxFamilies=2048;
-    static constexpr double Gap=GapSaplings::Gap;
+    static constexpr double Gap=GapSaplings::Gap+PlantContact::PairM;
     struct Permit
     {
         // Epoch is a unique owner grant for this world, build, mask set
         // and display. Renew even if the same terrain is loaded again.
         Id Epoch,Token,Canopy,Nursery,Midstory;
         unsigned Seed,Producer,Digest,Recipe;
-        bool Complete,MatchingCrowns;
+        bool Complete,MatchingCrowns,PriorPackingCertified;
         bool operator==(const Permit&) const=default;
     };
     struct Shoot {Row Site; unsigned Index; Id Family;};
@@ -43,7 +44,7 @@ public:
     {
         static_assert(Ecoregions::Revision==1 && Terra::Woodland::Revision==1);
         static_assert(Wildwood::Limit*Wildwood::Limit*4<(1<<17));
-        if (Used || !key.Epoch || !key.Complete || !key.MatchingCrowns || key.Recipe!=Revision ||
+        if (Used || !key.Epoch || !key.Complete || !key.MatchingCrowns || !key.PriorPackingCertified || key.Recipe!=Revision ||
             !key.Nursery || !key.Midstory || !key.Canopy || !Terra::Woodland::Supported(rights.Land) ||
             draft.empty() || draft.size()>8192 || accepted.empty() || accepted.size()>draft.size() ||
             leaders.empty() || leaders.size()>1024) return Fail();
@@ -80,6 +81,7 @@ public:
             if (draft[i].Group!=++group) return Fail();
             Patch patch{};
             const size_t first=i;
+            unsigned survivors=0;
             const Id parent=draft[i].Row.Parent;
             const auto cell=ParentCell(parent);
             if (!Find(parent) || !cell) return Fail();
@@ -99,13 +101,17 @@ public:
                     b.Id!=((parent&0xffffffff00000000ull)|(arc<<24)|(*cell<<6)|(b.Id&63)) ||
                     (b.Id&63)>=36 || (i>first+1 && b.Id<=draft[i-2].Row.Plant.Id)) return Fail();
                 Hold(q);
-                if (cursor==accepted.size() || b.Id!=accepted[cursor]) continue;
+                // Keep every station tied to a draft address. A sibling
+                // veto must not reassign its survivors to a new pivot.
+                const bool retained=cursor<accepted.size() && b.Id==accepted[cursor];
+                patch.P[patch.N++]={b.X,b.Y,retained};
+                if (!retained) continue;
                 nurse=Stamp(nurse,q);
                 ++cursor;
-                patch.P[patch.N++]={b.X,b.Y};
+                ++survivors;
             }
-            if (patch.N==1 || i-first<2) return Fail();
-            if (patch.N)
+            if (survivors==1 || i-first<2) return Fail();
+            if (survivors)
             {
                 if (Islands.size()>=bound) return Fail();
                 Islands.push_back(patch);
@@ -158,6 +164,23 @@ public:
         if (!Ready() || !Current(key,rights)) return {};
         return std::span<const Shoot>(Plants);
     }
+    // Parallel rows in canonical order. The owning writer maps its four
+    // instance groups back by Id. A failure never discards just one plant.
+    template<class Verified>
+    bool CheckPacked(const Permit& key,const Rights& rights,
+                     std::span<const PlantContact::Readback> packed,const Verified& ground) const
+    {
+        if (!Resolve(key,rights) || packed.size()!=Plants.size()) return false;
+        for (size_t i=0;i<Plants.size();++i)
+        {
+            const auto& q=Plants[i].Site;
+            const auto& a=Form(Plants[i].Index);
+            if (!PlantContact::Fits(q.Plant,packed[i],a.RadiusM,a.DepthM,a.HeightM) ||
+                ground(q,packed[i],q.Crown+Gap)!=Right::Open) return false;
+        }
+        return Current(key,rights);
+    }
+
     const Counts& Stats() const {return Tally;}
     size_t Bytes() const
     {
@@ -169,7 +192,7 @@ private:
     using Family=Ecoregions::Family;
     static constexpr int Side=128;
     static constexpr Id Basis=14695981039346656037ull;
-    struct Point {double X,Y;};
+    struct Point {double X,Y; bool Live;};
     struct Patch {Id Base,Parent; std::array<Point,Limit> P; unsigned N;};
     struct Disc {double X,Y,Edge; int Next;};
     std::vector<int> Heads;
@@ -232,6 +255,10 @@ private:
     }
     bool Room(double x,double y,double edge) const
     {
+        // Keep approach, landing and saved walk clear through full sweep.
+        if (std::hypot(x,y)<=6.71+edge ||
+            (x>=-edge && x<=68.+edge && std::abs(y)<=3.55+edge) ||
+            (x>=43.-edge && x<=61.+edge && y>=-edge && y<=7.+edge)) return false;
         for (int j=Bin(y)-1;j<=Bin(y)+1;++j)
         for (int i=Bin(x)-1;i<=Bin(x)+1;++i)
         for (int n=Heads[j*Side+i];n>=0;n=Holds[n].Next)
@@ -253,6 +280,7 @@ private:
     {
         const auto& land=rights.Land;
         Offset=std::min(patch.N-1,unsigned(Draw(patch,1)*patch.N));
+        // A dormant sibling may supply a climate sample but cannot seed.
         const auto& b=patch.P[Offset];
         const auto floor=rights.Trees.At(land,b.X,b.Y);
         if (!floor) return false;
@@ -301,7 +329,8 @@ private:
             const double distance=std::hypot(b.X-tree.X,b.Y-tree.Y);
             for (const auto& part:shape->Bands)
             {
-                const double lo=tree.Z+part.LowM*tree.Scale-.02,hi=tree.Z+part.HighM*tree.Scale+.02;
+                const double lo=tree.Z+part.LowM*tree.Scale-PlantContact::PairM,
+                             hi=tree.Z+part.HighM*tree.Scale+PlantContact::PairM;
                 for (size_t i=0;i<art.BandRadiusM.size();++i)
                 {
                     if (b.Z+Arbor::Compact::EdgesM[i]*b.Scale>hi) break;
@@ -319,6 +348,7 @@ private:
         ++Tally.Attempts;
         const unsigned start=8+6*k;
         const auto& b=patch.P[(k+Offset)%patch.N];
+        if (!b.Live) {++Tally.Space;return true;}
         const double angle=Angle+2.39996323*(k/patch.N)+.47*double(k%patch.N)+.58*Draw(patch,start);
         const double radius=1.52+.78*Draw(patch,start+1);
         const double x=.001*std::round(1000.*(b.X+radius*std::cos(angle)));
@@ -340,9 +370,9 @@ private:
         const Row q{{patch.Base|k,art.Code,x,y,s->ElevationM,scale,Draw(patch,start+4)*360.},
                     patch.Parent,art.RootM*scale,art.RadiusM*scale};
         if (!Fits(rights,q,index)) {++Tally.RightsVeto;return true;}
-        const auto seat=Terra::Woodland::Footprint(land,x,y,q.Crown);
+        const auto seat=Terra::Woodland::Footprint(land,x,y,q.Crown+PlantContact::MotionErrorM);
         if (!seat || seat->Grade>art.MaxGrade || seat->Grade*art.RootM>art.ReliefM ||
-            seat->Above+.02>art.BranchM*scale) {++Tally.Terrain;return true;}
+            seat->Above+.02+PlantContact::MotionErrorM>art.BranchM*scale) {++Tally.Terrain;return true;}
         const Right vote=contact(q,edge);
         if (vote==Right::Unknown) return false;
         if (vote!=Right::Open) {++Tally.ContactVeto;return true;}

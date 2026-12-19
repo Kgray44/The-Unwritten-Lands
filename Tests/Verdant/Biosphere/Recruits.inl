@@ -27,12 +27,18 @@ for (auto& d:hard)
     assert(packet>>d.Event>>d.Form>>d.Count>>d.Ordinal>>d.X>>d.Y>>d.RadiusM>>d.LowM>>d.HighM);
 packet>>std::ws;
 assert(packet.eof());
-const auto guarded=[&](const Plan::Row& q,double edge)
+ER::Receipt stamp139;
+stamp139.Word(frame.Version);stamp139.Word(frame.Seed);stamp139.Word(frame.Producer);stamp139.Word(frame.Digest);
+stamp139.Word(frame.Snapshot);stamp139.Word(frame.Groups);stamp139.Word(frame.Parts);
+for (const auto& d:hard) stamp139.Append(d);
+assert(stamp139.Value==frame.Expected);
+struct Hold139 {double X,Y,U,V,R;};
+std::map<WoodlandFixture::Cell,std::vector<Hold139>> bins139;
+for (const auto& d:hard)
 {
-    for (const auto& d:hard)
-        if (std::hypot(q.Plant.X-d.X,q.Plant.Y-d.Y)<=d.RadiusM+edge) return Plan::Right::Closed;
-    return contact(q,edge);
-};
+    assert(d.RadiusM<=4.5);
+    bins139[{bin(d.X),bin(d.Y)}].push_back({d.X,d.Y,0.,0.,d.RadiusM});
+}
 std::vector<std::array<double,4>> ways134;
 {
     std::ifstream file134("Offers.csv");
@@ -50,10 +56,11 @@ std::vector<std::array<double,4>> ways134;
         if (where134!=place) continue;
         assert(std::abs(std::hypot(ux,uy)-1.)<1.e-9);
         ways134.push_back({mx,my,ux,uy});
+        bins139[{bin(mx),bin(my)}].push_back({mx,my,ux,uy,.15});
     }
     assert(ways134.size()==(wildTrial ? 15u : corrieTrial ? 17u : 21u));
 }
-const auto clear134=[&](const Plan::Row& q,double edge)
+const auto oracle139=[&](const Plan::Row& q,double edge)
 {
     for (auto [mx,my,ux,uy]:ways134)
     {
@@ -61,11 +68,30 @@ const auto clear134=[&](const Plan::Row& q,double edge)
         const double advance134=std::clamp(dx*ux+dy*uy,-1.40,1.60);
         if (std::hypot(dx-advance134*ux,dy-advance134*uy)<=edge+.15) return Plan::Right::Closed;
     }
-    return guarded(q,edge);
+    for (const auto& d:hard)
+        if (std::hypot(q.Plant.X-d.X,q.Plant.Y-d.Y)<=d.RadiusM+edge) return Plan::Right::Closed;
+    return contact(q,edge);
 };
 
+const auto clear134=[&](const Plan::Row& q,double edge)
+{
+    assert(edge<.74); // even a 4.5 m stationary mask stays in the 6 m halo
+    const double x=q.Plant.X,y=q.Plant.Y;
+    for (int j=bin(y)-1;j<=bin(y)+1;++j)
+    for (int i=bin(x)-1;i<=bin(x)+1;++i)
+    {
+        const auto it=bins139.find({i,j});
+        if (it==bins139.end()) continue;
+        for (const auto& a:it->second)
+        {
+            const double dx=x-a.X,dy=y-a.Y,t=std::clamp(dx*a.U+dy*a.V,-1.40,1.60);
+            if (std::hypot(dx-t*a.U,dy-t*a.V)<=edge+a.R) return Plan::Right::Closed;
+        }
+    }
+    return contact(q,edge);
+};
 const Plan139::Permit key{frame.Expected,tag,c.Snapshot(),nurseHash,midHash,
-    w.Field.Seed,w.Producer,w.Digest,Plan139::Revision,true,true};
+    w.Field.Seed,w.Producer,w.Digest,Plan139::Revision,true,true,true};
 Plan139 plan139;
 const auto at139=Clock::now();
 assert(plan139.Begin(key,p,deck,draft.Rows,keep,leaders) && !plan139.Resolve(key,p));
@@ -90,13 +116,13 @@ assert(!rows139.empty() && n139.Families==unsigned(families));
 assert(n139.Attempts==n139.Space+n139.Terrain+n139.Cover+n139.RightsVeto+n139.ContactVeto+n139.Singles+rows139.size());
 Plan139 second139;
 assert(second139.Begin(key,p,deck,draft.Rows,keep,leaders));
-while (!second139.Ready()) assert(second139.Step(key,p,clear134,7));
+while (!second139.Ready()) assert(second139.Step(key,p,oracle139,7));
 auto stale139=key;
 ++stale139.Epoch;
 assert(!second139.Resolve(stale139,p));
 const auto other139=second139.Resolve(key,p).value();
 assert(other139.size()==rows139.size());
-for (int i=0;i<4;++i)
+for (int i=0;i<5;++i)
 {
     Plan139 broken;
     auto wrong=key;
@@ -104,6 +130,7 @@ for (int i=0;i<4;++i)
     if (i==1) wrong.Producer++;
     if (i==2) wrong.Nursery++;
     if (i==3) wrong.MatchingCrowns=false;
+    if (i==4) wrong.PriorPackingCertified=false;
     assert(!broken.Begin(wrong,p,deck,draft.Rows,keep,leaders) && !broken.Resolve(wrong,p));
 }
 Plan139 unknown139;
@@ -132,7 +159,7 @@ for (size_t i=0;i<rows139.size();++i)
     assert(a.Code==b.Form && a.Decorative && b.Scale>=a.MinScale && b.Scale<=a.MaxScale);
     for (int lod=0;lod<4;++lod) expense[lod]+=model.Triangles[lod];
     const double edge=q.Crown+Plan::Gap;
-    assert(clear134(q,edge)==Plan::Right::Open);
+    assert(oracle139(q,edge)==Plan::Right::Open);
     for (int j=bin(b.Y)-1;j<=bin(b.Y)+1;++j)
     for (int h=bin(b.X)-1;h<=bin(b.X)+1;++h)
     {
@@ -152,6 +179,7 @@ for (size_t i=0;i<rows139.size();++i)
     }
     write(csv139,result139,q,int(count139));
 }
+#include "PackedRecruits.inl"
 assert(rows139.size()-last139>=2 && count139==n139.Patches && spacing>0. && trail>0. && csv139);
 std::printf("next %s %016llx forms=%u/%u/%u/%u spacing=%.5f trail=%.5f tris=%llu/%llu/%llu/%llu\n",
      name.c_str(),result139,kinds[0],kinds[1],kinds[2],kinds[3],spacing,trail,expense[0],expense[1],expense[2],expense[3]);

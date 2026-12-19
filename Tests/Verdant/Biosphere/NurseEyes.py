@@ -5,16 +5,20 @@ Counts rays that were still open after A31, A35, the accepted
 upright nursery and the tangent-mounted 441..444 and 521..524.
 """
 import csv
+import math
 from functools import lru_cache
 from pathlib import Path
 import sys
 import Enclosure as E
-
+import Zenith
 np = E.np
+E.Heights=np.array([.90,1.25,1.58,1.90])
 N,Pitch=E.N,E.Pitch
 WORLDS = {"Wildwood": ("845b1ddb", "7a44f0a524e30890"),
           "Corrie": ("996ef6ce", "e42f6a24afc9ca47"),
           "Ridge": ("cdc194a5", "e9206c1404374d35")}
+GROVE={6:(13.332782,.003683,12.565604),9:(24.621768,-.006643,11.666793),
+       14:(43.434541,.019171,9.359210)}
 LOW = {441:"CandleFir",442:"ShadeFir",443:"BowHemlock",444:"LayerHemlock",
        521:"Bluehill",522:"Garnet",523:"Greywand",524:"HazelFan"}
 
@@ -73,17 +77,20 @@ def project(points, uv, family, alpha, bands, origin):
     bands[np.searchsorted([1.,3.,10.],height,side="right"),slot] = True
     bands[4,slot[height>1.58]] = True
 
-def tree_bands(stand,eye,alpha,bands,origin):
-    for i in np.flatnonzero(stand.d2(*eye[:2])<17.**2):
+def tree_bands(stand,eye,alpha,bands,origin,sky):
+    for i in np.flatnonzero(stand.d2(*eye[:2])<34.**2):
         row=stand.rows[i]
         local=stand.pos[i]-eye
-        if max(abs(local[:2]))>8.+float(row["Crown"]):
+        if max(abs(local[:2]))>20.+float(row["Crown"]):
             continue
         tri,uv,_,_=E.geometry(*E.model_key(row,True))
         angle=np.radians(float(row["Yaw"]))
         a,b=np.cos(angle),np.sin(angle)
         basis=float(row["Scale"])*np.array([[a,b,0.],[-b,a,0.],[0.,0.,1.]])
-        project(tri@basis+local,uv,int(row["Form"])//100,alpha,bands,origin)
+        q=tri@basis+local
+        if max(abs(local[:2]))<=8.+float(row["Crown"]):
+            project(q,uv,int(row["Form"])//100,alpha,bands,origin)
+        sky.add(q,uv,int(row["Form"])//100,alpha)
 
 
 class Layer:
@@ -97,15 +104,15 @@ class Layer:
     def footprint(self,eye):
         return np.hypot(*(self.xyz[:,:2]-eye[:2]).T)-self.r
 
-    def cast(self,eye,bands,origin):
+    def cast(self,eye,bands,origin,sky):
         depths=np.full((len(E.Heights),E.Angles),np.inf)
-        for i in np.flatnonzero(self.footprint(eye)<=20.):
+        for i in np.flatnonzero(self.footprint(eye)<=29.):
             row=self.rows[i]
             form=int(row["Form"])
             factor=float(row["Scale"])
             local=self.xyz[i]-eye
             nearby=max(abs(local[:2]))<=8.+self.r[i]
-            if not nearby and (local[2]-factor>.01+max(E.Heights) or local[2]+2.2*factor<min(E.Heights)):
+            if not nearby and local[2]+3.*factor<min(E.Heights):
                 continue
             tri,uv=opaque(form)
             angle=np.radians(float(row["Yaw"]))
@@ -117,6 +124,8 @@ class Layer:
             basis[2]=float(row.get("Tall",factor))*z
             if nearby:
                 project(tri@basis+local,uv,0,None,bands,origin)
+            if max(abs(local[:2]))<=local[2]+4.*factor:
+                sky.add(tri@basis+local,uv,0,None)
             vertical=tri@basis[:,2]+local[2]
             lo,hi=vertical.min(axis=1),vertical.max(axis=1)
             for j,h in enumerate(E.Heights):
@@ -184,13 +193,17 @@ def stations(world,old,land,route):
     for i,r in enumerate(samples):
         yield r["Stratum"],"",i,np.array([float(r[k]) for k in ("X","Y","GroundZ")])
     yield from patches(prefix,land)
+    # Captured positions are test inputs only, after the grants are sealed.
+    if world=="Wildwood":
+        for shot,(x,y,z) in GROVE.items():
+            yield "Grove139A",shot,shot,np.array([x,y,E.ground(land,x,y)])
     for i,x in enumerate(range(0,69,4)):
         yield "trail","",i,np.array([x,0.,E.ground(land,float(x),0.)])
     for i,x in enumerate(np.linspace(47.718,56.558,4)):
         yield "resume","",i,np.array([x,3.463,E.ground(land,x,3.463)])
 
 
-def study(world,old,route,alpha,out):
+def study(world,old,route,alpha,out,direction):
     prefix=world+"Mixed"
     land=np.fromfile(prefix+"Cm.bin","<i4").reshape(257,257)
     adults=E.Stand(prefix)
@@ -204,20 +217,25 @@ def study(world,old,route,alpha,out):
     pitch=(np.arange(E.N)-(E.N-1)*.5)*E.Pitch
     for label,station,i,eye in stations(world,old,land,route):
         assert abs(E.ground(land,*eye[:2])-eye[2])<1.e-6
+        optical=GROVE[i][2]-eye[2] if label=="Grove139A" else 1.58
+        assert 1.45<optical<1.75
+        E.Heights[2]=optical
         terrain=E.screen(land,eye)
         x,y=np.meshgrid(pitch+eye[0],pitch+eye[1])
         origin=E.ground(land,x.ravel(),y.ravel())-eye[2]
         bands=np.zeros((5,N*N),dtype=bool)
-        tree_bands(adults,eye,alpha,bands,origin)
+        sky=Zenith.Zenith(eye,land,optical)
+        tree_bands(adults,eye,alpha,bands,origin,sky)
         adult_cover=bands[4].mean()
-        tree_bands(leaders,eye,alpha,bands,origin)
+        tree_bands(leaders,eye,alpha,bands,origin,sky)
         _,tree=adults.cast(eye,alpha,None,True)
         _,tall=leaders.cast(eye,alpha,None,True)
         wood=np.minimum(tree,tall)
-        low=np.minimum(lower.cast(eye,bands,origin),herbs.cast(eye,bands,origin))
-        base=np.minimum(np.minimum(wood,low),nurse.cast(eye,bands,origin))
+        low=np.minimum(lower.cast(eye,bands,origin,sky),herbs.cast(eye,bands,origin,sky))
+        base=np.minimum(np.minimum(wood,low),nurse.cast(eye,bands,origin,sky))
         prefix_bands=bands.mean(axis=1)
-        plus=added.cast(eye,bands,origin)
+        sky_base=sky.report()
+        plus=added.cast(eye,bands,origin,sky)
         after=np.minimum(base,plus)
         after_bands=bands.mean(axis=1)
 
@@ -227,20 +245,32 @@ def study(world,old,route,alpha,out):
         assert not (visible(base)&~visible(after)).any()
         opened=visible(after)&~visible(base)
         first=(plus<base)&visible(plus)&(plus>=5.)
+        for k,height in enumerate(E.Heights):
+            for sector in range(8):
+                indices=(45*sector+np.arange(-22,23))%360
+                old_hits=visible(base)[k,indices]
+                new_hits=visible(after)[k,indices]
+                earth=(terrain[k,indices]<=20.)&~new_hits
+                direction.writerow([world,label,station,i,*eye,height,45*sector,int(old_hits.sum()),
+                                    int(new_hits.sum()),int(earth.sum()),int((~(earth|new_hits)).sum()),
+                                    int(first[k,indices].sum())])
         r=added.footprint(eye)
+        local_cost=sum(len(opaque(int(added.rows[j]["Form"]))[0]) for j in np.flatnonzero(r<=20.))
+        for k in range(4):
+            assert not (visible(base)[k]&~visible(after)[k]).any()
         out.writerow([world,label,station,i,*eye,adult_cover,
                       int((r<=20.).sum()),r.min(),visible(tree).mean(),visible(wood).mean(),
                       visible(np.minimum(wood,low)).mean(),visible(base).mean(),visible(after).mean(),
                       (opened&(plus<5.)).mean(),(opened&(plus>=5.)).mean(),first.mean(),
-                      (opened[1]&(plus[1]>=5.)).mean(),(visible(plus)&(plus>=5.)).mean(),
+                      (opened[2]&(plus[2]>=5.)).mean(),(visible(plus)&(plus>=5.)).mean(),
                       *prefix_bands,*after_bands,
                       (visible(after)&(after>=3.)&(after<=12.)).mean(),
                       (visible(after)&(after>=5.)).mean(),
                       (visible(base)&(base>=3.)&(base<=12.)).mean(),
                       (visible(base)&(base>=5.)).mean(),
-                      np.median(np.where(visible(base[1]),base[1],21.)),
-                      np.median(np.where(visible(after[1]),after[1],21.)),
-                      (terrain[1]<np.minimum(20.,after[1])).mean()])
+                      np.median(np.where(visible(base[2]),base[2],21.)),
+                      np.median(np.where(visible(after[2]),after[2],21.)),
+                      (terrain[2]<np.minimum(20.,after[2])).mean(),*sky_base,*sky.report(),local_cost])
 
 
 def main(arbor,old,route=None):
@@ -249,17 +279,21 @@ def main(arbor,old,route=None):
     import Branchlets
     alpha=np.frombuffer(Branchlets.build(),np.uint8).reshape(1024,1024,4)[:,:,3].astype(float)/255.
     E.validate(alpha)
+    Zenith.validate()
     for code in [*LOW,113,314,114,315,501]:
         opaque(code)
     name="RecruitsRoute.csv" if route else "RecruitsEyes.csv"
-    with open(name,"x",newline="") as dst:
+    with open(name,"x",newline="") as dst, open("Sectors"+name,"x",newline="") as sectors:
+        direction=csv.writer(sectors)
+        direction.writerow("World,Stratum,Station,Index,X,Y,Z,Height,Yaw,Base45,After45,Ground45,Open45,First5to20".split(","))
         out=csv.writer(dst)
         out.writerow("World,Stratum,Station,Index,X,Y,Z,ProjectedAdultCover,Additional,NearestEdge,"
                      "Tree,PlusMid,PlusLower,Base,After,GainBelow5,Gain5to20,First5to20,EyeGain5to20,UnoccludedByGround,"
                      "BaseLow,BaseYouth,BaseMid,BaseHigh,BaseTop,Low,Youth,Mid,High,Top,First3to12,"
-                     "AllFirst5to20,Base3to12,Base5to20,MedianBefore21,MedianAfter21,TerrainFirst".split(","))
+                     "AllFirst5to20,Base3to12,Base5to20,MedianBefore21,MedianAfter21,TerrainFirst,"
+                     "SkyBefore,FoliageBefore,GroundBefore,SkyAfter,FoliageAfter,GroundAfter,AddedL1Within20".split(","))
         for world in WORLDS:
-            study(world,old,route,alpha,out)
+            study(world,old,route,alpha,out,direction)
             dst.flush()
     rows=read(name)
     for label in sorted({r["Stratum"] for r in rows}):
