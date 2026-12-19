@@ -38,6 +38,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear"))
+    {
+        if (!Island.IsWildwood() || Island.Recipe.Version!=8 || Island.Recipe.ForestVersion!=2 ||
+            !Island.HasAuthority() || Island.GetNetMode()!=NM_Standalone ||
+            !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")) ||
+            !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit"))) return false;
+        return Island.SetRainIntensity(Command==TEXT("ZephyrStorm") ? 1.f : 0.f);
+    }
     // The review profiles live only on this disposable editor actor. Exercise
     // the same transition, stars, cloud, lighting and wind path as a host.
     const bool LightCheck=FParse::Param(FCommandLine::Get(),TEXT("WoodlandLight"));
