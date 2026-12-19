@@ -15,6 +15,7 @@
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Terra/Seepage.h"
+#include "Verdant/Terra/Cuesta.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #endif
 #include "Verdant/ValleyGrid.h"
@@ -93,13 +94,21 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
             const bool Arete=FParse::Param(Line,TEXT("WildwoodAretes"));
             const bool Tor=FParse::Param(Line,TEXT("WildwoodTors"));
-            if (Arete && Tor) return {};
-            if (Arete || Tor)
+            const bool Scarp=FParse::Param(Line,TEXT("WildwoodCuesta"));
+            if (int(Arete)+int(Tor)+int(Scarp)>1) return {};
+            if (Arete || Tor || Scarp)
             {
                 if ((Tor && !FParse::Param(Line,TEXT("CorrieRelief"))) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
                     FParse::Param(Line,TEXT("WildwoodCorries")) || FParse::Param(Line,TEXT("WildwoodSeepage")) ||
                     FParse::Param(Line,TEXT("WildwoodStorm")) || FParse::Param(Line,TEXT("WildwoodSpurs")) ||
                     FParse::Param(Line,TEXT("WildwoodTill")) || Field.Seed!=204) return {};
+                if (Scarp)
+                {
+                    if (FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("ValleyReturn"))) return {};
+                    auto Shelf=Terra::Valley::Cuesta::Generate(Field);
+                    if (!Terra::Valley::Cuesta::Matches(Field,Terra::Valley::Recipe,Shelf.Producer,Shelf.Digest)) return {};
+                    return Shelf;
+                }
                 if (Arete)
                 {
                     auto Ridge=Terra::Valley::Aretes::Generate(Field);
@@ -446,6 +455,10 @@ bool AIsland::IsWildwood() const
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Corries::Producer)
         return Terra::Valley::Corries::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Cuesta::Producer)
+        return ValleyTrial(*this) && !ReliefJob && !ValleyWorld->TrialFloor &&
+            FParse::Param(FCommandLine::Get(),TEXT("WildwoodCuesta")) &&
+            Terra::Valley::Cuesta::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Seepage::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodSeepage")) &&
             Terra::Valley::Seepage::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
