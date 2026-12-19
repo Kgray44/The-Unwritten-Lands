@@ -18,7 +18,7 @@ def check(path,place):
         result=Package.wildwood_receipt(visit,**options)
         assert result and (prior is None or prior==result)
         prior=result
-        for pattern in (r"WILDWOOD_BELT version=1",r"WILDWOOD_HILLSIDE mesh=\w+",r"WILDS_UNDERSTORY digest=\w+",
+        for pattern in (r"WILDWOOD_BELT version=[12]",r"WILDWOOD_HILLSIDE mesh=\w+",r"WILDS_UNDERSTORY digest=\w+",
                         r"WILDWOOD_LITTER building=1 digest=\w+ snapshot=\w+",r"WILDWOOD_BRAKES proposed=\d+",
                         r"WILDWOOD_DRIFTS proposed=\d+",r"WILDWOOD_COPSE proposed=\d+",r"WILDWOOD_WIND flex=1",
                         r"WILDWOOD_CROWNS slot=1",r"Underspray_CandleFir",r"SM_Lowbush_WhortleFull",
