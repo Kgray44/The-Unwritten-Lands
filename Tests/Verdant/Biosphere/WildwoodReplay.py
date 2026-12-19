@@ -13,5 +13,7 @@ turn = "FRotator(0.,360.*R(N+7),0.).Vector()"
 assert method.count(marker) == 1 and method.count(turn) == 1
 method = method.replace(marker, "{"+marker+
     " Captured.push_back({Code,U,V,Height-Seat.Down,Size,Tall,Up,"+turn+"});}")
+assert method.count("++Flowers;") == 1
+method = method.replace("++Flowers;", "Roots117.push_back({I,J,K,U,V,Kind}); ++Flowers;")
 dest = Path(sys.argv[1])/"WoodlandFloor.inl"
 dest.write_text(method, encoding="utf-8")

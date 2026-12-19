@@ -21,6 +21,14 @@ struct InitialFloor:WoodlandFixture
         FVector Up,Bearing;
     };
     std::vector<Grant> Captured;
+    struct AcceptedRoot
+    {
+        int I,J,K;
+        double X,Y;
+        Mosaic::Herb Kind;
+        bool operator==(const AcceptedRoot&) const=default;
+    };
+    std::vector<AcceptedRoot> Roots117;
     bool ValeReady;
     List<PoseSample> ValePlants[18];
     int Flowers=0,Beyond=0,Spikes=0;
