@@ -18,7 +18,7 @@ from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
-from Tools.Verdant.Aesthetica import Facies, Fracture, Humus, Joints
+from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -26,6 +26,32 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_catchment(self):
+        base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        control = Fracture.derive(Escarpment.derive(base))
+        trial = Catchment.derive(control)
+        for wrong in (control+"// edited", Facies.derive(control), Humus.derive(control)):
+            with self.assertRaises(ValueError):
+                Catchment.derive(wrong)
+        # No new sample sites, derivatives, placements, banks or swash paths.
+        blocks = (Catchment.COVER,Catchment.DETAIL,Catchment.FLOOR,Catchment.ROCK,Catchment.CLAST)
+        restored = trial
+        for block in blocks:
+            self.assertEqual(restored.count(block),1)
+            restored = restored.replace(block,"")
+        self.assertEqual(restored,control)
+        self.assertNotRegex("".join(blocks),r"(?i)\b(seed|camera|view|time|frac|floor|ddx|ddy)\b|\.Sample")
+        self.assertEqual(trial.count("HabitatUV."),2)
+        self.assertEqual(trial.split("float2 printDelta=")[1],control.split("float2 printDelta=")[1])
+        self.assertEqual(trial.split("float reservoir =")[1].split("float3 vcDx")[0],
+                         control.split("float reservoir =")[1].split("float3 vcDx")[0])
+        self.assertEqual(Catchment.PARAMS,{"CatchmentMix":1.})
+        h,bank,wet,enabled = np.meshgrid(np.linspace(-2.,12.,421),[0.,.0025,.5,1.],[0.,.5,1.],[0.,1.])
+        for limit in (1.18,3.83,7.93):
+            gain = enabled*wet*Bake.smooth(limit,limit+.58,h)*(1.-Bake.smooth(0.,.0025,bank))
+            blocked = (h<=limit)|(bank>=.0025)|(wet==0.)|(enabled==0.)
+            self.assertTrue(np.all(gain[blocked]==0.) and gain.max()==1.)
+
     def test_facies(self):
         base = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
         control = Fracture.derive(Escarpment.derive(base))
@@ -546,7 +572,7 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    fracture = kind in ("Fracture","Humus","Facies")
+    fracture = kind in ("Fracture","Humus","Facies","Catchment")
     cliff = kind=="Escarpment" or fracture
     valley = kind=="Watershed" or cliff
     if valley:
@@ -559,6 +585,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
             code = Humus.derive(code)
         if kind=="Facies":
             code = Facies.derive(code)
+        if kind=="Catchment":
+            code = Catchment.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -588,6 +616,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Humus.PARAMS) + ";\n"
     if kind=="Facies":
         head += "float " + ",".join(Facies.PARAMS) + ";\n"
+    if kind=="Catchment":
+        head += "float " + ",".join(Catchment.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     if cliff:
         head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
@@ -611,6 +641,8 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     if valley:
         head = head.replace("float3 RockNormal:TEXCOORD3,", "float3 RockNormal:TEXCOORD3, "
                             "float2 RockUV:TEXCOORD4, float2 SoilUV:TEXCOORD5,")
+    if kind=="Catchment":
+        head = head.replace("float2 SoilUV:TEXCOORD5,", "float2 SoilUV:TEXCOORD5, float2 HabitatUV:TEXCOORD6,")
     if valley or kind in ("Bedrock","Outcrop"):
         head += """
     struct PixelInputs { float3x3 TangentToWorld; } Parameters;
@@ -638,7 +670,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
-                 "Humus": 18, "Facies": 18}
+                 "Humus": 18, "Facies": 18, "Catchment": 18}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -663,4 +695,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Fracture", SOURCE["Duff"], True)
         compile_body(args.dxc, "Humus", SOURCE["Duff"], True)
         compile_body(args.dxc, "Facies", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Catchment", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

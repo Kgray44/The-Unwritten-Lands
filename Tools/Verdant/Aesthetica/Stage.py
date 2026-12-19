@@ -14,8 +14,9 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
-          spall=False, fracture=False, humus=False, facies=False):
-    editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture", "Humus", "Facies")
+          spall=False, fracture=False, humus=False, facies=False, catchment=False):
+    editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
+                "Humus", "Facies", "Catchment")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -29,9 +30,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies)) > 1:
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment)) > 1:
         raise ValueError("Use independent private projects")
-    derived = humus or facies
+    derived = humus or facies or catchment
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
@@ -107,5 +108,6 @@ if __name__ == "__main__":
     mode.add_argument("--fracture", action="store_true")
     mode.add_argument("--humus", action="store_true")
     mode.add_argument("--facies", action="store_true")
+    mode.add_argument("--catchment", action="store_true")
     args = p.parse_args()
     stage(**vars(args))
