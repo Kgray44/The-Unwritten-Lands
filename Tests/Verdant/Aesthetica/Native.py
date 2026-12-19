@@ -16,7 +16,7 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
-            scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False):
+            scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -33,10 +33,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
-                    litter_only, seat_only, sod_only))
+                    litter_only, seat_only, sod_only, drift_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
-    organic = litter_only or sod_only
+    organic = litter_only or sod_only or drift_only
     derived = humus_only or facies_only or catchment_only or organic
     cliff = escarpment_only or fracture_only or derived
     if bedrock_only or distance_only or watershed_only or cliff:
@@ -87,6 +87,12 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references["Sod/T_Sod_Field"] = []
         references["Sod/M_Sod"] = references["Litter/M_Litter"]+["Sod/T_Sod_Field"]
         references["Sod/MI_Sod"] = ["Sod/M_Sod"]
+    if drift_only or (root / "Drift").exists():
+        from Tools.Verdant.Aesthetica import DriftLayer
+        shaders["Drift"] = DriftLayer.derive(shaders["Litter"])
+        references["Drift/T_Drift_Field"] = []
+        references["Drift/M_Drift"] = references["Litter/M_Litter"]+["Drift/T_Drift_Field"]
+        references["Drift/MI_Drift"] = ["Drift/M_Drift"]
     if ridge_only or seat_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if seat_only or (root / "StoneSeat").exists():
@@ -135,7 +141,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         if ((isolated and key.startswith(("F1/", "F2/"))) or (cliff and key.startswith("Valley/"))
                 or ((fracture_only or derived) and key.startswith("Escarpment/"))
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
-                or (sod_only and key.startswith("Litter/"))):
+                or ((sod_only or drift_only) and key.startswith("Litter/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
                     "Catchment":"c66c6421","Litter":"184a15f8"}
             pin = pins.get(key.split("/")[0],"e2e9315f")
@@ -183,8 +189,9 @@ if __name__ == "__main__":
     parser.add_argument("--litter", action="store_true", help="Check the isolated litter project")
     parser.add_argument("--seat", action="store_true", help="Check the isolated dry stone trial")
     parser.add_argument("--sod", action="store_true", help="Check the isolated Sod project")
+    parser.add_argument("--drift", action="store_true", help="Check the isolated Drift project")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod), indent=2))
+                             args.sod, args.drift), indent=2))

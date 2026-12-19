@@ -19,7 +19,7 @@ from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
-from Tools.Verdant.Aesthetica import SodLayer, StoneSeat
+from Tools.Verdant.Aesthetica import DriftLayer, SodLayer, StoneSeat
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -27,6 +27,20 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_drift(self):
+        cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
+        cover = Catchment.derive(Fracture.derive(cliff))
+        stock = LitterLayer.derive(cover)
+        for bad in (cover,stock+"// changed"):
+            with self.assertRaises(ValueError):
+                DriftLayer.derive(bad)
+        derived = DriftLayer.derive(stock)
+        self.assertEqual(derived.replace(DriftLayer.PATCH,""),stock)
+        self.assertEqual(derived.count("VrField.SampleGrad(VgFieldSampler"),2)
+        self.assertNotIn("ddx",DriftLayer.PATCH)
+        self.assertNotIn("ddy",DriftLayer.PATCH)
+        self.assertLess(derived.index(DriftLayer.PATCH),derived.index("float grain ="))
+
     def test_sod(self):
         cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
         cover = Catchment.derive(Fracture.derive(cliff))
@@ -606,7 +620,7 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    litter = kind in ("Litter","Sod")
+    litter = kind in ("Litter","Sod","Drift")
     habitat = kind=="Catchment" or litter
     fracture = habitat or kind in ("Fracture","Humus","Facies")
     cliff = kind=="Escarpment" or fracture
@@ -627,6 +641,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
             code = LitterLayer.derive(code)
         if kind=="Sod":
             code = SodLayer.derive(code)
+        if kind=="Drift":
+            code = DriftLayer.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -664,6 +680,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float4 VlOrigin; float " + ",".join(LitterLayer.PARAMS) + ";\n"
     if kind=="Sod":
         head += "float " + ",".join(SodLayer.PARAMS) + ";\n"
+    if kind=="Drift":
+        head += "float " + ",".join(DriftLayer.PARAMS) + ";\n"
     if kind=="StoneSeat":
         head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
@@ -675,6 +693,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "Texture2D " + ",".join(LitterLayer.MAPS) + ";\n"
     if kind=="Sod":
         head += "Texture2D VsField;\n"
+    if kind=="Drift":
+        head += "Texture2D VrField;\n"
     if kind=="StoneSeat":
         head += "Texture2D SeatGrid;\n"
     for prefix in ("Va", "Vb", "Vc"):
@@ -724,7 +744,8 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
-                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9, "Sod": 24}
+                 "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9,
+                 "Sod": 24, "Drift": 24}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -755,4 +776,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Litter", SOURCE["Duff"], True)
         compile_body(args.dxc, "StoneSeat", SOURCE["Gneiss"], True)
         compile_body(args.dxc, "Sod", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Drift", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

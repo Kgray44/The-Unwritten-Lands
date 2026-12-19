@@ -15,9 +15,9 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
-          sod=False):
+          sod=False, drift=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
-                "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod")
+                "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -32,9 +32,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         copies.append((path, project/rel))
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
-            litter, seat, sod)) > 1:
+            litter, seat, sod, drift)) > 1:
         raise ValueError("Use independent private projects")
-    derived = humus or facies or catchment or litter or sod
+    derived = humus or facies or catchment or litter or sod or drift
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
@@ -58,14 +58,14 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             if derived:
                 for item in ("M_Fracture", "MI_Fracture", "T_Fracture_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Fracture"/(item+".uasset"), "f84e6cd4")
-            if litter or sod:
+            if litter or sod or drift:
                 for item in ("M_Catchment","MI_Catchment"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Catchment"/(item+".uasset"), "c66c6421")
-            if sod:
+            if sod or drift:
                 for item in ("M_Litter","MI_Litter","T_Litter_Pigment","T_Litter_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Litter"/(item+".uasset"), "184a15f8")
-        if escarpment or fracture or sod:
-            name = "Sod" if sod else "Fracture" if fracture else "Escarpment"
+        if escarpment or fracture or sod or drift:
+            name = "Drift" if drift else "Sod" if sod else "Fracture" if fracture else "Escarpment"
             data = json.loads(Path(__file__).with_name(name+".json").read_text())
             path = OUTPUT/name/("T_"+("Fissure" if escarpment else name)+"_Field.tga")
             if data["name"] != path.name or sha256(path.read_bytes()).hexdigest() != data["sha256"]:
@@ -122,5 +122,6 @@ if __name__ == "__main__":
     mode.add_argument("--litter", action="store_true")
     mode.add_argument("--seat", action="store_true")
     mode.add_argument("--sod", action="store_true")
+    mode.add_argument("--drift", action="store_true")
     args = p.parse_args()
     stage(**vars(args))
