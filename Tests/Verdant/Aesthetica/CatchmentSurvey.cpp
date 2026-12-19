@@ -3,6 +3,8 @@
 #include <Verdant/Terra/Drumlins.h>
 #if defined(VERDANT_STORM_SURVEY)
 #include <Verdant/Terra/Storm.h>
+#elif defined(VERDANT_TILL_SURVEY)
+#include <Verdant/Terra/Till.h>
 #endif
 #include <Verdant/Wildwood.h>
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Catchment.h"
@@ -38,6 +40,9 @@ int main()
     Storm::Survey Layers;
     const auto W=Storm::Generate({204,512.,84.},&Layers);
     if (!W.Valid() || W.Producer!=0x5453010eu || W.Digest!=0x4a250c54u || Layers.Laid.size()!=Count) return 1;
+#elif defined(VERDANT_TILL_SURVEY)
+    const auto W=Till::Generate({204,512.,84.});
+    if (!W.Valid() || W.Producer!=0x5453010bu || W.Digest!=0x9d70615fu) return 1;
 #else
     const auto W=Drumlins::Generate({204,512.,84.});
     if (!W.Valid() || W.Producer!=0x54530107u || W.Digest!=0x845b1ddbu) return 1;
