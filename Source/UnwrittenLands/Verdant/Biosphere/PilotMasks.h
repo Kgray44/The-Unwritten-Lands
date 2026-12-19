@@ -183,11 +183,11 @@ std::optional<bool> Supported(const Stand& s,const Tree& p)
 // Clearance is one immutable Core snapshot containing authored structures,
 // edits, explicit dry exclusions and ownership of the entire pilot + halo.
 // Unavailable coverage or edits must propagate as unknown, never as clear.
-template<class Stand,class Clearance>
+template<class Stand,class Clearance,class Retained=Occupancy>
 struct PilotMasks
 {
     const Stand& Scene;
-    const Occupancy& Existing;
+    const Retained& Existing;
     const Clearance& Grant;
     bool Current(const Ticket& t) const {return Grant.Current(t);}
     bool Covers(const Ticket& t,int halo) const
