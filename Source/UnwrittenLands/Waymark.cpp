@@ -118,7 +118,7 @@ TArray<FString> WaymarkSlots()
 UWaymark* Capture(AIsland* Island)
 {
     UWaymark* Mark = NewObject<UWaymark>();
-    Mark->Schema = Island->Recipe.ForestVersion ? 2 : 1;
+    Mark->Schema = 1+Island->Recipe.ForestVersion;
     Mark->Region = RegionName(Island->GetWorld());
     Mark->AuthoredRevision = Island->AuthoredRevision;
     Mark->WorldId = Island->WorldId;
@@ -500,8 +500,9 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
             1000.*(FPlatformTime::Seconds()-Draft->Started));
     }
     Mark->Recipe.ForestVersion=ForestSeed(Entry->Seed) && Island->TreeCover==.64f &&
-        Verdant::Wildwood::NewStand() ? 1 : 0;
-    Mark->Schema=Mark->Recipe.ForestVersion ? 2 : 1;
+        Verdant::Wildwood::NewStand() ?
+        (Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")) ? 1 : 2) : 0;
+    Mark->Schema=1+Mark->Recipe.ForestVersion;
     Mark->Recipe.Seed=int32(Entry->Seed);
     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
     // Visit rebuilds and verifies this exact geography before saving.

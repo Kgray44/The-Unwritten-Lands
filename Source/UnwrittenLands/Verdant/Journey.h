@@ -86,7 +86,7 @@ inline constexpr bool Matches(std::int32_t Seed,std::uint32_t Digest)
 inline constexpr bool ForestMark(int Schema,int ForestVersion,int SurfaceRecipe,std::int32_t Seed,std::uint32_t Digest)
 {
     if (!ForestVersion) return Schema==1;
-    return Schema==2 && ForestVersion==1 && SurfaceRecipe==Terra::Valley::Recipe &&
+    return ((Schema==2 && ForestVersion==1) || (Schema==3 && ForestVersion==2)) && SurfaceRecipe==Terra::Valley::Recipe &&
         ForestSeed(std::uint32_t(Seed)) && Matches(Seed,Digest);
 }
 

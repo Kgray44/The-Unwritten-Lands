@@ -531,7 +531,7 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             if (Stats) ++Stats->Habitat;
 #endif
             const double Roll=Rand(2);
-            const bool Glade=Parents && !Part && Recipe.ForestVersion==1;
+            const bool Glade=Parents && !Part && Recipe.ForestVersion!=0;
             if (Parents && !Glade && Roll>=GrassCover*(Part ? .78 : .52)*Verdant::Wildwood::MaxGrass(Z*.01,Grade))
                 continue;
             const auto SoilSample=Woodland ? Woodland->MaterialAt(X,Y) : std::nullopt;

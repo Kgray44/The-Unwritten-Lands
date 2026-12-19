@@ -107,7 +107,7 @@ public:
         if (Stage==EStage::Rows)
         {
             const double StartTime=FPlatformTime::Seconds();
-            const bool Dense=Land.Recipe.ForestVersion==1;
+            const bool Dense=Land.Recipe.ForestVersion!=0;
             for (int I=0;I<(Dense ? 7 : 3);++I)
             {
                 const auto Result=Rows->Next(*World,*Trees,Snapshot);

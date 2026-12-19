@@ -84,7 +84,7 @@ inline constexpr int Sectors=8,Depth=32;
 inline constexpr int ProbeBudget=48, ProbeLimit=3*3*ProbeBudget;
 inline constexpr double Turn=6.283185307179586;
 
-// Only signed ForestVersion 1 stands participate. A frozen canopy has
+// Both signed dense woodland versions participate. A frozen canopy has
 // stable parent order even if the render batches were rebuilt or shuffled.
 // Keep a bounded sample per sector. No per-tick scans, vegetation synthesis,
 // pawn locations or visibility-dependent population changes.
@@ -92,7 +92,7 @@ template<class Admit>
 Survey Visit(int version,int recipe,const Woods::World& world,const Woods::Canopy& stand,Admit admit)
 {
     Survey result;
-    if (!Journeys::ForestMark(2,version,recipe,std::int32_t(world.Field.Seed),world.Digest) ||
+    if ((version!=1 && version!=2) || !Journeys::ForestMark(version+1,version,recipe,std::int32_t(world.Field.Seed),world.Digest) ||
         !Journeys::MatchesProducer(world.Field,recipe,world.Producer,world.Digest) ||
         !stand.Current(world)) return result;
 

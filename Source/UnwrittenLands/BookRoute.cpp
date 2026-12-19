@@ -646,7 +646,7 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
             const FGuid Id=Site.WorldId;
             const auto Here=Walker->GetActorLocation();
             auto* Mark=NewObject<UWaymark>();
-            Mark->Schema=Site.Recipe.ForestVersion ? 2 : 1;
+            Mark->Schema=1+Site.Recipe.ForestVersion;
             Mark->Region=FName(TEXT("L_Windward"));
             Mark->AuthoredRevision=Site.AuthoredRevision;
             Mark->WorldId=Id;

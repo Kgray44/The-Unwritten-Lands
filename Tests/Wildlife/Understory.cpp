@@ -303,7 +303,7 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
         for (const auto& t:trees) Require(canopy.Add(t),"unacceptable parent");
         Require(canopy.Freeze(world),"wrong accepted stand");
         const auto no=[](auto,auto){Require(false,"unexpected proposal");return false;};
-        for (int v:{0,2}) Grove::Visit(v,8,world,canopy,no);
+        for (int v:{0,3}) Grove::Visit(v,8,world,canopy,no);
         Grove::Visit(1,7,world,canopy,no);
         Grove::Visit(1,8,world,Stand{},no);
         Route route{world,trees};

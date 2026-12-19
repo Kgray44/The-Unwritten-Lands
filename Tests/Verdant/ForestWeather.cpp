@@ -2,7 +2,9 @@
 #include "Verdant/Journey.h"
 // The engine reserves this assertion macro. Probe the same include environment.
 #define check(expr) static_assert(false,"engine macro in slope query")
-#include "Verdant/Biosphere/Belt.h"
+#include "Verdant/Biosphere/BeltMix.h"
+#include "Verdant/Arbor/Bankwood.h"
+#include "Verdant/Arbor/Hillwood.h"
 #undef check
 #include "Verdant/Biosphere/Brakes.h"
 #include "Verdant/Arbor/Hillside.h"
@@ -23,6 +25,9 @@ int main()
         assert(!ForestMark(1,1,8,e.Seed,e.Digest));
         assert(!ForestMark(2,0,8,e.Seed,e.Digest));
         assert(!ForestMark(2,2,8,e.Seed,e.Digest));
+        assert(ForestMark(3,2,8,e.Seed,e.Digest));
+        assert(!ForestMark(3,1,8,e.Seed,e.Digest));
+        assert(!ForestMark(3,2,8,e.Seed,e.Digest^1));
         assert(!ForestMark(2,1,7,e.Seed,e.Digest));
         assert(!ForestMark(2,1,8,e.Seed,e.Digest^1));
     }

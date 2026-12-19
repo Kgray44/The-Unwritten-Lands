@@ -25,7 +25,8 @@ inline constexpr int BankEnd=FirEnd+int(std::size(Arbor::Wetland::Forms));
 // The last four ground models (414, 503, 504, 518) can be reused without
 // mutating the earlier registrations or changing their ordered receipts.
 inline constexpr int ShadeSlots=4, ShadeEnd=BankEnd+ShadeSlots;
-inline constexpr int ColonyModels[]={BrushEnd,GroundSlots,14,15};
+inline constexpr int ColonyModels[]={BrushEnd,GroundSlots,14,15,
+    BrushEnd+1,BrushEnd+2,BrushEnd+3,GroundSlots+1,GroundSlots+2,GroundSlots+3};
 inline constexpr int Slots=ShadeEnd+int(std::size(ColonyModels));
 inline constexpr int Model(int K)
 {
@@ -634,7 +635,7 @@ struct FLayer
             if (Step==Result::Pending) return Step;
             FinishSection(Juveniles,BrushEnd,TEXT("Juvenile"),Step);
             if (Step==Result::Done && Wildwood::YoungForest() && !Wetland.Meshes.Num() &&
-                (S.Owner->Recipe.ForestVersion==1 ||
+                (S.Owner->Recipe.ForestVersion!=0 ||
                  (Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))))
             {
                 Drifts=MakeUnique<W::DryShade>();
@@ -661,10 +662,10 @@ struct FLayer
             const auto Step=++ShadeTicks<=(S.Owner->Recipe.ForestVersion ? 192 : 48) ? GrowShade(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
-            if (Step==Result::Done && (S.Owner->Recipe.ForestVersion==1 || Wildwood::ReviewLayer(TEXT("WoodlandBrakes"))))
+            if (Step==Result::Done && (S.Owner->Recipe.ForestVersion!=0 || Wildwood::ReviewLayer(TEXT("WoodlandBrakes"))))
             {
                 Colonies=MakeUnique<W::Brakes>();
-                if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts)) return Result::Pending;
+                if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,S.Owner->Recipe.ForestVersion==2)) return Result::Pending;
                 FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Result::Failed);
                 Colonies.Reset();
             }
