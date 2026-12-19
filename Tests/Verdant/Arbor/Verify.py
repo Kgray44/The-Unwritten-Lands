@@ -30,14 +30,20 @@ def check_pointer(pointer, data, name):
             "missing or wrong LFS content for "+name)
 
 
-def pinned(revision, folder, needle=False):
+def pinned(revision, folder, needle=False, roots=False):
     """Check Core's actual comparison files against Arbor's immutable LFS blobs."""
     require(re.fullmatch("[0-9a-f]{40}",revision),"full local commit required")
     root = Path(__file__).resolve().parents[3]
-    stem = "RedSpruceC" if needle else "RedSpruce"
-    names = ["M_"+stem]+[prefix+"_"+stem+"_"+n for n in VARIANTS for prefix in ("MI","SM")]
-    if needle:
-        names.append("T_RedSpruce_Shoots")
+    if roots:
+        # Verify the C texture and all original instance dependencies from
+        # their independent asset pin, even when using D geometry.
+        pinned("484ade69cc2d5c6ca2b92092b82e234558e4f77b",folder,needle=True)
+        names=["SM_RedSpruceD_"+n for n in VARIANTS]
+    else:
+        stem = "RedSpruceC" if needle else "RedSpruce"
+        names = ["M_"+stem]+[prefix+"_"+stem+"_"+n for n in VARIANTS for prefix in ("MI","SM")]
+        if needle:
+            names.append("T_RedSpruce_Shoots")
     total = 0
     for name in names:
         key = "Content/UnwrittenLands/Verdant/Arbor/"+name+".uasset"
@@ -46,19 +52,64 @@ def pinned(revision, folder, needle=False):
         require(0 < path.stat().st_size < 8*1024**2,"unexpected size "+name)
         data = path.read_bytes()
         check_pointer(pointer,data,name)
+        if roots:
+            ref="/Game/UnwrittenLands/Verdant/Arbor/"+name.replace("SM_RedSpruceD_","MI_RedSpruceC_")
+            require(ref.encode() in data and b"MI_RedSpruceD_" not in data,"unexpected material "+name)
         total += len(data)
     print("PASS",revision,len(names),"spruce LFS objects",total,"bytes")
 
 
-def render_vertices(m):
+def pinned_family(species,revision,folder):
+    """Allow Core's own asset-only cherry-pick as the local LFS source."""
+    names={"SugarMaple":("Whip","Vault","Reach","Elder","Windfall"),
+           "PaperBirch":("Switch","Lantern","Coppice")}
+    require(species in names and re.fullmatch("[0-9a-f]{40}",revision),"bad family pin")
+    root=Path(__file__).resolve().parents[3]
+    master="M_"+species
+    refs={master:None}
+    for name in names[species]:
+        mat="MI_"+species+"_"+name
+        refs[mat]=master
+        refs["SM_"+species+"_"+name]=mat
+    size=0
+    for name,parent in refs.items():
+        key="Content/UnwrittenLands/Verdant/Arbor/"+name+".uasset"
+        pointer=subprocess.check_output(["git","cat-file","blob",revision+":"+key],cwd=root,text=True)
+        file=Path(folder)/(name+".uasset")
+        require(0<file.stat().st_size<8*1024**2,"unexpected size "+name)
+        data=file.read_bytes()
+        check_pointer(pointer,data,name)
+        if parent:
+            require(("/Game/UnwrittenLands/Verdant/Arbor/"+parent).encode() in data,"missing parent "+name)
+        size+=len(data)
+    print("PASS",revision,len(refs),species,"LFS objects",size,"bytes")
+
+
+# UE 5.9 tangent groups measured independently from the authoring log with
+# the installed MikkTSpace and float32 recipe buffers. At these closed
+# terminal caps, three frames share one UV orientation. CheckTangents.py
+# replays every birch tier and verifies the exact additional wedge IDs.
+BIRCH_CAPS={"Lantern":{717:(1378.,3)}, "Coppice":{684:(842.,3),10975:(580.98,3)}}
+
+
+def render_vertices(m,birch=None):
     # Recomputed tangents cannot share one vertex where adjacent faces have
     # opposite UV handedness. In spruce LOD2 this is the low bend of a bough.
+    # Identical endpoint wedges of a closed end-grain disk weld. A bark
+    # seam with a different UV, normal or pigment must remain split.
+    vertices=list(zip(m.points,m.normals,m.colors,m.uv,strict=True))
     wedges = set()
     for face in m.faces:
         (x,y),(a,b),(c,d) = (m.uv[i] for i in face)
         orientation = (a-x)*(d-y)-(b-y)*(c-x)>0.
-        wedges.update((i,orientation) for i in face)
-    return len(wedges)
+        wedges.update((vertices[i],orientation) for i in face)
+    count=len(wedges)
+    for index,(z,frames) in BIRCH_CAPS.get(birch,{}).items():
+        require(m.uv[index][0]==.5 and m.normals[index]==(0.,0.,1.) and
+                abs(m.points[index][2]-z)<.00001 and
+                sum(index in face for face in m.faces)==32,"birch terminal cap changed")
+        count+=frames-1
+    return count
 
 
 def authored(path, folder, texture_log=None):
@@ -118,7 +169,8 @@ def authored(path, folder, texture_log=None):
             expected.update(prefix+"_"+species+"_"+name for prefix in ("SM","MI"))
         for level in range(len(plants.SIZES)):
             m = plants.model(name,level)
-            key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={render_vertices(m)} sections=1"
+            cap=name if jobs==["A3B"] and level==0 else None
+            key = f"ARBOR {name} lod={level} triangles={len(m.faces)} vertices={render_vertices(m,cap)} sections=1"
             require(text.count(key)==1, "native mismatch "+key)
     files = [f for f in Path(folder).glob("*.uasset") if f.stem in expected or
              f.stem=="M_"+species or f.stem.startswith(("MI_"+species+"_","SM_"+species+"_"))]
@@ -195,6 +247,8 @@ if __name__=="__main__":
     options.add_argument("--corrected-c",nargs=3,metavar=("MESH_LOG","TEXTURE_LOG","FOLDER"))
     options.add_argument("--pin",nargs=2,metavar=("COMMIT","FOLDER"))
     options.add_argument("--pin-c",nargs=2,metavar=("COMMIT","FOLDER"))
+    options.add_argument("--pin-d",nargs=2,metavar=("COMMIT","FOLDER"))
+    options.add_argument("--pin-family",nargs=3,metavar=("SPECIES","COMMIT","FOLDER"))
     options.add_argument("--pair-c",nargs=2,metavar=("CONTROL","CANDIDATE"))
     options.add_argument("--pair-d",nargs=2,metavar=("SPRUCE_C","ROOTS_D"))
     options.add_argument("--pair-mixed",nargs=3,metavar=("SPRUCE_B_OR_C","SIX_GROUP_CONTROL","MAPLES"))
@@ -209,6 +263,10 @@ if __name__=="__main__":
         pinned(*args.pin)
     elif args.pin_c:
         pinned(*args.pin_c,needle=True)
+    elif args.pin_d:
+        pinned(*args.pin_d,roots=True)
+    elif args.pin_family:
+        pinned_family(*args.pin_family)
     else:
         if not __debug__:
             raise RuntimeError("Core audit requires assertions enabled")

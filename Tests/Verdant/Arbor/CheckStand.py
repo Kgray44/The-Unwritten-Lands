@@ -73,8 +73,9 @@ class StandTest(unittest.TestCase):
                         self.assertLess(xyz[:,2].min(),-100*relief)
                     else:
                         self.assertFalse(live.any() or colors[:,3].any())
-                counts.append(Verify.render_vertices(m))
-            print(code,name,"triangles",[len(m.faces) for m in ms],"render vertex estimates",counts)
+                cap=name if g is Birch and lod==0 else None
+                counts.append(Verify.render_vertices(m,cap))
+            print(code,name,"triangles",[len(m.faces) for m in ms],"render vertices",counts)
 
     def test_existing_maples(self):
         for name in GroveMaple.HABITS:
