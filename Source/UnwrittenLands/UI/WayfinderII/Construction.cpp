@@ -2,6 +2,7 @@
 
 #if __has_include("../../Homestead/HomeIntent.h")
 #include "Placement.h"
+#include "TimerManager.h"
 
 void AWayfinderHUD::ConfigureConstruction(FKey Use,const TArray<FKey>& Commands)
 {
@@ -37,6 +38,7 @@ bool AWayfinderHUD::ConstructionActive() const
 
 void AWayfinderHUD::CancelConstruction()
 {
+    if (ConstructionTimer.IsValid() && GetWorld()) GetWorldTimerManager().ClearTimer(ConstructionTimer);
     if (Construction) Construction->Cancel();
 }
 

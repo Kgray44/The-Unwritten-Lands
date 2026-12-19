@@ -39,12 +39,28 @@ void AWayfinderHUD::EnterConstruction()
     auto* PC=Session->PC.Get();
     if (!PC->HasAuthority() || PC->GetNetMode()!=NM_Standalone || PC->GrappleInHand()) return;
     const TWeakObjectPtr<APawn> Body=PC->GetPawn();
+    const TWeakObjectPtr<AIsland> Land=Session->Island();
+    if (!Land.IsValid()) return;
+    const FGuid OriginId=Land->WorldId;
     CancelDevice();
     CloseFieldMenu();
-    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Body]{
-        if (!Body.IsValid() || !Session || !Session->PC.IsValid() || Menu || Workshop || Wheel ||
-            Body.Get()!=Session->PC->GetPawn() || FFieldAccess::Read(*Session->PC.Get()).BlocksNewInteraction()) return;
+    // GameOnly queues Slate focus and capture. A timer created before the
+    // world's timer pass can expire before Slate applies them this frame.
+    const uint64 Released=GFrameCounter;
+    const auto Controller=Session->PC;
+    auto Open=FTimerDelegate::CreateWeakLambda(this,[this,Body,Controller,Land,OriginId]{
+        if (!Body.IsValid() || !Controller.IsValid() || !Session || Session->PC!=Controller ||
+            !Land.IsValid() || Land.Get()!=Session->Island() || Land->WorldId!=OriginId ||
+            Menu || Workshop || Wheel || DeviceActive() || Session->FrontDoor ||
+            Controller->GetHUD()!=this || Controller->GetNetMode()!=NM_Standalone ||
+            !Controller->HasAuthority() || Body.Get()!=Controller->GetPawn() ||
+            FFieldAccess::Read(*Controller.Get()).BlocksNewInteraction()) return;
         OpenConstruction();
+        if (!ConstructionActive()) Notify(TEXT("Could not open Build. Check game focus and footing."));
+    });
+    ConstructionTimer=GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Released,Open]{
+        if (Released==GFrameCounter) ConstructionTimer=GetWorldTimerManager().SetTimerForNextTick(Open);
+        else Open.ExecuteIfBound();
     }));
 }
 

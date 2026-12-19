@@ -84,6 +84,7 @@ private:
     bool DeviceReady() const;
     bool DrawDevice();
     FTimerHandle GestureTimer;
+    FTimerHandle ConstructionTimer;
     EMouseCaptureMode PriorCapture=EMouseCaptureMode::CapturePermanently;
     EMouseLockMode PriorLock=EMouseLockMode::LockOnCapture;
 #if WITH_EDITOR

@@ -136,6 +136,10 @@ public:
         if (!View || View->IgnoreInput() || !B || B->View().Open || B->CatalogAccess()!=EHomeBlock::None) return;
         const auto Widget=View->GetGameViewportWidget();
         const auto Mode=View->GetMouseCaptureMode();
+        if (FParse::Param(FCommandLine::Get(),TEXT("unattended")) && Widget && FSlateApplication::IsInitialized())
+            UE_LOG(LogTemp,Display,TEXT("BUILD_WINDOW focus=%d captured=%d active=%d lock=%d mode=%d"),
+                int(Widget->HasKeyboardFocus()),int(Widget->HasMouseCapture()),int(FSlateApplication::Get().IsActive()),
+                int(View->GetMouseLockMode()),int(Mode));
         if (!Widget || !Widget->HasKeyboardFocus() || !Widget->HasMouseCapture() ||
             !FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsActive() ||
             View->GetMouseLockMode()!=EMouseLockMode::LockOnCapture ||
