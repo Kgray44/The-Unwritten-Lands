@@ -23,6 +23,13 @@ struct Fixture
     bool Missing=false,HideAll=false;
     mutable int Remaining=-1;
 
+    template<class World>
+    explicit Fixture(const World& world,int):Field(world.Field),Grid(257*257)
+    {
+        assert(world.Valid());
+        for (int k=0;k<257*257;++k) Grid[k]=world.HeightCm(k);
+        River.Build(Field,world.Course,[&](int k){return Grid.at(k);},true,true,true);
+    }
     explicit Fixture(unsigned seed): Field{seed,512.,84.},Grid(257*257)
     {
         for (int i=0;i<257*257;++i)

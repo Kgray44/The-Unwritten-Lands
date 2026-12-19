@@ -149,6 +149,11 @@ struct PilotMasks
         const double h=Scene.Ground(x,y);
         return h<=-99. ? std::numeric_limits<double>::quiet_NaN() : h;
     }
+    double Shade(double x,double y) const
+    {
+        double gap=0.;
+        return Scene.Cover(x,y,gap);
+    }
     std::optional<bool> Removed(Key id) const {return Grant.Removed(id);}
     std::optional<bool> Clear(double x,double y,double r) const
     {

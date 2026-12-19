@@ -1,0 +1,154 @@
+#pragma once
+#include "PilotWork.h"
+#include "RegionalUE.h"
+#include "WindwardUE.h"
+#include "../Arbor/ValleyStand.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace Verdant::Biosphere::Regional
+{
+// Only a Core-cleared, fresh, standalone comparison. No edited world,
+// save or ordinary population may infer permission from a terrain digest.
+// The caller owns the opt-in switch, epoch, proxy map and all commits.
+class FPilot
+{
+    Pilot Work;
+    Ticket Bound{};
+    FRegion Expected{};
+    bool Failed=false;
+    Observation HerbCheck;
+    int Visits=0,Quanta=0;
+    double Total=0.,Peak=0.;
+
+    struct FGrant
+    {
+        const Ticket& Base;
+        bool Current(const Ticket& t) const
+        {
+            auto request=Base;
+            request.Serial=t.Serial;
+            request.Tile.X=t.Tile.X;
+            request.Tile.Y=t.Tile.Y;
+            return t==request && PilotTile(t.Tile) && t.Serial>=Base.Serial && t.Serial-Base.Serial<RouteTiles;
+        }
+        bool Covers(const Ticket& t,int halo) const
+        {
+            return Current(t) && halo==RequiredHalo && InsideContactWindow(t);
+        }
+        // This grant is constructed only inside the explicit unmodified
+        // pilot. All retained masks are still evaluated in PilotMasks.
+        std::optional<bool> Removed(Key) const {return false;}
+        std::optional<bool> Clear(double,double,double) const {return true;}
+    };
+    template<class Stand>
+    const Terra::Valley::World* Borrow(const Stand& s,bool cleared) const
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (!IsInGameThread() || !cleared || Failed || s.Phase!=Stand::StrandPass ||
+            s.ReplaceCanopy || s.Swapped || s.RockGroup!=s.Boulders.Num() || !s.Stock.IsValid() ||
+            !s.Stock->IsRegistered() || !s.Stock->IsQueryCollisionEnabled() || !s.Stock->IsVisible() ||
+            s.OriginalTrees<=0 || s.Stock->GetInstanceCount()!=s.OriginalTrees ||
+            s.Roots.Num()!=s.OriginalTrees || s.Revision!=1 || !s.WithScarp ||
+            s.ClumpCover!=1.f || s.Shingle) return nullptr;
+        const auto* a=s.Owner.Get();
+        if (!a || a->GetNetMode()!=NM_Standalone || a->AuthoredRevision!=s.Revision ||
+            a->WorldId!=s.World || a->Digest!=s.Digest || a->TreeCover!=.64f || a->GrassCover!=2.35f ||
+            !a->GetActorTransform().Equals(s.Origin) || !FApp::IsUnattended()) return nullptr;
+        const TCHAR* line=FCommandLine::Get();
+        if (!FParse::Param(line,TEXT("VerdantGenesis")) || !FParse::Param(line,TEXT("WaymarkTest")) ||
+            !FParse::Param(line,TEXT("RenderOffscreen")) || FParse::Param(line,TEXT("HomesteadTrial")) ||
+            FParse::Param(line,TEXT("IngenuityField"))) return nullptr;
+        const auto* world=a->ReadyValley();
+        const bool cove=FParse::Param(line,TEXT("ValleyCove"));
+        if (!world || world->Field.Seed!=1166u || world->Digest!=(cove ? 0x13780f7cu : 0xed5ba057u) ||
+            ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
+        if (Bound.Epoch && (Region(*a)!=Expected || Bound.Terrain!=world->Digest ||
+            Bound.TerrainRevision!=ProducerOf(*world))) return nullptr;
+        return world;
+#else
+        (void)s;
+        (void)cleared;
+        return nullptr;
+#endif
+    }
+public:
+    // Called only from the owning Step with StrandPass complete, no
+    // new HISM submissions during preparation. Consume a borrowed batch
+    // before releasing this state. No pointer to a world is retained.
+    template<class Stand>
+    const PilotBatch* Resolve(const Stand& scene,bool cleared) const
+    {
+        if (!Borrow(scene,cleared)) return nullptr;
+        return Work.Resolve(Bound,scene,FGrant{Bound});
+    }
+
+    template<class Stand>
+    Phase Advance(const Stand& scene,bool cleared,double stepStart)
+    {
+        const auto* world=Borrow(scene,cleared);
+        if (!world)
+        {
+            Failed=true;
+            return Phase::Fallback;
+        }
+        if (Work.State()==Phase::Ready || Work.State()==Phase::Fallback) return Work.State();
+        const auto& island=*scene.Owner.Get();
+        if (!Bound.Epoch)
+        {
+            Expected=Region(island);
+            const auto& id=Expected.World;
+            // Sole synchronous preview job of the stand. Do not reuse
+            // across gameplay epochs or carry results through a rebuild.
+            Bound={{id.A,id.B,id.C,id.D},world->Digest,Key(Expected.AuthoredRevision),1,1,
+                Revision,ProducerOf(*world),Palette::Expanded,{world->Field,8,0,0,1,1}};
+        }
+        const FGrant permit{Bound};
+        const FValleyOwner<FGrant> owner{island,Expected,permit};
+        const auto verify=[&](const Ticket& t,const auto& p){
+            const auto status=owner.CheckLive(t,p);
+            if (status!=Admission::Ready) return status;
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(p)>,Tree>)
+            {
+                const auto* row=LibraryTree::MeshFor(p.Form);
+                return row && row->Revision ? Admission::Ready : Admission::Profile;
+            }
+            else
+            {
+                if (const auto error=CheckStockPlant(scene,5,t.Tile,Expected,p,HerbCheck))
+                {
+                    HerbCheck.State=*error;
+                    return Admission::Profile;
+                }
+                return Admission::Ready;
+            }
+        };
+        const double start=FPlatformTime::Seconds();
+        ++Visits;
+        // The first visit after StrandPass can already have spent its
+        // entire budget. Let the same owner resume on its next Step.
+        for (int i=0;i<64 && FPlatformTime::Seconds()-stepStart<.00085;++i)
+        {
+            ++Quanta;
+            const auto stage=Work.Advance(Bound,*world,scene,permit,verify);
+            if (stage==Phase::Fallback || stage==Phase::Ready) break;
+        }
+        const double ms=(FPlatformTime::Seconds()-start)*1000.;
+        Total+=ms;
+        Peak=FMath::Max(Peak,ms);
+        if (Work.State()==Phase::Fallback || Work.State()==Phase::Ready)
+        {
+            const auto* batch=Resolve(scene,cleared);
+            UE_LOG(LogTemp,Display,TEXT("VERDANT_PILOT producer=%08x terrain=%08x ready=%d hold=%d contact=%d asset=%d retained=%d tiles=%d trees=%d physical=%d herbs=%d groups=%d visits=%d quanta=%d ms=%.4f peak=%.4f bytes=%llu"),
+                Bound.TerrainRevision,uint32(Bound.Terrain),int(batch!=nullptr),int(Work.Failure()),
+                int(Work.ContactFailure()),int(HerbCheck.State),Work.Indexed(),Work.CompletedTiles(),
+                batch ? int(batch->Trees().size()) : 0,batch ? batch->Physical : 0,
+                batch ? int(batch->Plants().size()) : 0,batch ? int(batch->Groups().size()) : 0,
+                Visits,Quanta,Total,Peak,uint64(Work.Bytes()));
+            if (!batch) {Failed=true;return Phase::Fallback;}
+        }
+        return Work.State();
+    }
+};
+}
