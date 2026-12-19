@@ -184,9 +184,18 @@ struct PassageStand:PrecisionStand
             return Terra::Valley::Arrival::Inspect(w.Field,8,w,river,q).has_value();
         }) {}
 
+    // Fresh Wildwood has no retained flora. Share only the channel fit,
+    // boulders, shingle and bed, without running either legacy population.
+    struct WaterOnly {};
     template<class Inspect>
-    PassageStand(const Terra::Valley::World& world,const Inspect& inspect,EarlyRows* early=nullptr):
+    PassageStand(WaterOnly,const Terra::Valley::World& world,const Inspect& inspect):
         PrecisionStand(TerrainOnly{},world)
+    {
+        FitWater(world,inspect);
+        TidalBed();
+    }
+    template<class Inspect>
+    void FitWater(const Terra::Valley::World& world,const Inspect& inspect)
     {
         River.FocusRapids();
         Rocks();
@@ -195,6 +204,13 @@ struct PassageStand:PrecisionStand
         Coast::Discharge q;
         q.Build(Field,River,[&](double x,double y){return Base(x,y);},true,&world.Course,&basin);
         assert(inspect(world,River,q));
+    }
+
+    template<class Inspect>
+    PassageStand(const Terra::Valley::World& world,const Inspect& inspect,EarlyRows* early=nullptr):
+        PrecisionStand(TerrainOnly{},world)
+    {
+        FitWater(world,inspect);
         Canopy();
         TidalBed();
         Floor(early);
