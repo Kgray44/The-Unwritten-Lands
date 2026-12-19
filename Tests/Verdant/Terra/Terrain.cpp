@@ -482,6 +482,10 @@ static void Supports(const V::World& w,const TerrainCheck::River& fit,const S::C
     assert(flips>0);
 }
 
+#if defined(TERRA_CONTACT_TRIAL) && WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "CorriesContacts.inl"
+#endif
+
 static void Coverage(const V::World& w)
 {
     TerrainCheck::River fit(w);
@@ -532,6 +536,9 @@ static void Coverage(const V::World& w)
         Boundaries(floor,ready->Identity,m,fit);
         if (w.Field.Seed==232) Windows(floor,ready->Identity);
     }
+#if defined(TERRA_CONTACT_TRIAL) && WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (w.Field.Seed==232) Bridge::Check(w,empty,rights,tiles,m,fit);
+#endif
     const auto go=Clock::now();
     const auto result=proof->Stage<Vec>(w,ticket,rights,tiles,exclusions,fit.Course,m.Faces,m.P);
     assert(result);

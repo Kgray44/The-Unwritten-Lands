@@ -1,0 +1,300 @@
+diff --git a/Source/UnwrittenLands/Verdant/Terra/Valley.h b/Source/UnwrittenLands/Verdant/Terra/Valley.h
+--- a/Source/UnwrittenLands/Verdant/Terra/Valley.h
++++ b/Source/UnwrittenLands/Verdant/Terra/Valley.h
+@@ -1,4 +1,7 @@
+ #pragma once
+ #include "Regions.h"
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++#include "TerrainAccess.h"
++#endif
+ #include "../../CoastCreek.h"
+ #include <queue>
+@@ -58,4 +61,7 @@
+     double FillM3=0.;
+     Coast::U32 Producer=Revision;
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    std::shared_ptr<const Terrain::Contacts> TrialFloor;
++#endif
+     bool Valid() const {return Nodes.size()==Count && Digest && Course.Count>1;}
+     double HeightCm(int k) const {return Nodes[k].Cm;}
+@@ -127,4 +133,7 @@
+         if (p.ChannelM<32.) p.ChannelM=Detail::RouteDistance(Course,x,y);
+         p.WaterM=std::min(p.CoastM,p.ChannelM);
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (TrialFloor && !TrialFloor->Adjust(x,y,p)) return {};
++#endif
+         return p;
+     }
+diff --git a/Source/UnwrittenLands/Verdant/Wildwood.h b/Source/UnwrittenLands/Verdant/Wildwood.h
+--- a/Source/UnwrittenLands/Verdant/Wildwood.h
++++ b/Source/UnwrittenLands/Verdant/Wildwood.h
+@@ -90,4 +90,11 @@
+     // All triangles in the root footprint must fit, including across the
+     // diagonal. The producer has a 4 m dry grid away from the fitted channel.
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (W.TrialFloor && !W.TrialFloor->Preserved(X,Y,R))
++    {
++        if (!W.TrialFloor->Roots(X,Y,R,A.ReliefM/A.RootM)) return {};
++    }
++    else
++#endif
+     for (int V=int(std::floor((Y-R)/4.));V<=int(std::floor((Y+R)/4.));++V)
+     for (int U=int(std::floor((X-R)/4.));U<=int(std::floor((X+R)/4.));++U)
+diff --git a/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h b/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
+--- a/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
++++ b/Source/UnwrittenLands/Verdant/Biosphere/Woodland.h
+@@ -60,4 +60,8 @@
+     std::vector<int> Heads;
+     Coast::U32 Digest{},Producer{},Seed{};
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    std::weak_ptr<const Terra::Valley::Terrain::Contacts> Trial;
++    bool Refined=false;
++#endif
+     std::uint64_t Signature=14695981039346656037ull;
+     bool Failed=false;
+@@ -121,4 +125,8 @@
+             first=k;
+         }
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        Trial=w.TrialFloor;
++        Refined=bool(w.TrialFloor);
++#endif
+         Producer=w.Producer;
+         Seed=w.Field.Seed;
+@@ -128,4 +136,7 @@
+     bool Current(const World& w) const
+     {
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (Refined!=bool(w.TrialFloor) || (Refined && Trial.lock()!=w.TrialFloor)) return false;
++#endif
+         return !Failed && Digest && w.Valid() && w.Producer==Producer && w.Digest==Digest &&
+             w.Field.Seed==Seed && w.Field.Radius==512. && w.Field.Relief==84.;
+diff --git a/Source/UnwrittenLands/Verdant/Biosphere/DryContact.h b/Source/UnwrittenLands/Verdant/Biosphere/DryContact.h
+--- a/Source/UnwrittenLands/Verdant/Biosphere/DryContact.h
++++ b/Source/UnwrittenLands/Verdant/Biosphere/DryContact.h
+@@ -19,4 +19,7 @@
+     if (!wholeDry || !(r>0. && r<=.75 && b.MaxGrade>0. && b.ReliefM>0. && actualZ>1.2 &&
+         x>=-511. && x<=511. && y>=-511. && y<=511.)) return {};
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (w.TrialFloor && !w.TrialFloor->Preserved(x,y,r)) return {};
++#endif
+     const auto site=w.At(x,y);
+     if (!site || !Usable(*site) || std::abs(site->ElevationM-actualZ)>.00001 ||
+diff --git a/Source/UnwrittenLands/Horizon.h b/Source/UnwrittenLands/Horizon.h
+--- a/Source/UnwrittenLands/Horizon.h
++++ b/Source/UnwrittenLands/Horizon.h
+@@ -25,4 +25,7 @@
+ class UHierarchicalInstancedStaticMeshComponent;
+ namespace Terra::Valley { struct World; }
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
++#endif
+ namespace Verdant::Biosphere::Woodland { class Canopy; }
+ namespace Verdant::Aesthetica::Litter { class FBinding; }
+@@ -484,4 +487,7 @@
+     TObjectPtr<UGenesisTerrain> Surface;
+     TSharedPtr<const Terra::Valley::World> ValleyWorld;
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    TSharedPtr<Terra::Valley::Terrain::CorriesJob<FVector>> ReliefJob;
++#endif
+     FGuid ValleyOwnerId;
+
+diff --git a/Source/UnwrittenLands/Creek.cpp b/Source/UnwrittenLands/Creek.cpp
+--- a/Source/UnwrittenLands/Creek.cpp
++++ b/Source/UnwrittenLands/Creek.cpp
+@@ -15,4 +15,5 @@
+ #include "Verdant/Terra/RavinesStudy.h"
+ #include "Verdant/Terra/Corries.h"
++#include "Verdant/Terra/CorriesFloor.h"
+ #endif
+ #include "Verdant/CoveSelection.h"
+@@ -202,4 +203,8 @@
+     float Gain=0.f;
+     const bool Tidal=CreekMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Gain);
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (ReliefJob && (!CorriesTrial || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()) ||
++        !ReliefJob->Capture(*ValleyWorld,Course,Budget))) return;
++#endif
+     const int Mouth=Course.Count-1;
+     // Keep the final physical fit even when an authored material lacks
+@@ -514,4 +519,8 @@
+             static_cast<unsigned long long>(Cells.GetAllocatedSize()+Seams.GetAllocatedSize()));
+     }
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    if (ReliefJob && (!Planned || !ReliefJob->Stage(*ValleyWorld,Course,
++        {BedIndices.GetData(),size_t(BedIndices.Num())},{Bed.GetData(),size_t(Bed.Num())}))) return;
++#endif
+     for (int I=Offset;I<Offset+P.Num();++I)
+     {
+diff --git a/Source/UnwrittenLands/Island.cpp b/Source/UnwrittenLands/Island.cpp
+--- a/Source/UnwrittenLands/Island.cpp
++++ b/Source/UnwrittenLands/Island.cpp
+@@ -12,4 +12,5 @@
+ #include "Verdant/Terra/RavinesStudy.h"
+ #include "Verdant/Terra/Corries.h"
++#include "Verdant/Terra/CorriesFloor.h"
+ #endif
+ #include "Verdant/ValleyGrid.h"
+@@ -419,4 +420,7 @@
+     StandingTrunks=0;
+     WoodlandParents.Reset();
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    ReliefJob.Reset();
++#endif
+     WildwoodTrunks.Reset();
+     WoodlandWind.Reset();
+@@ -515,7 +519,16 @@
+         ForestLoad=Verdant::Wildwood::PrefetchTrees();
+     std::optional<Verdant::FValleyGrid> Prepared;
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    TSharedPtr<Terra::Valley::World> Draft;
++#endif
+     if (Valley)
+     {
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        Draft=MakeShared<Terra::Valley::World>(FreshValley(Field));
++        ValleyWorld=Draft;
++        // Core-only insertion point for a fresh approved job. Null by default.
++#else
+         ValleyWorld=MakeShared<Terra::Valley::World>(FreshValley(Field));
++#endif
+         ValleyOwnerId=WorldId;
+         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
+@@ -875,4 +888,28 @@
+             else UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS missing or disabled watershed material"));
+         }
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (ReliefJob)
++        {
++            const auto& Job=*ReliefJob;
++            const Terra::Valley::Terrain::Guid OwnerId{WorldId.A,WorldId.B,WorldId.C,WorldId.D};
++            const auto Packed=[](const auto& W,const FLinearColor& A,const FLinearColor& B,const FLinearColor& C)
++            {
++                const auto P0=A.ToFColor(false),P1=B.ToFColor(false),P2=C.ToFColor(false);
++                auto MixByte=[&](uint8 X,uint8 Y,uint8 Z){return float(W.Mix(X,Y,Z)/255.);};
++                return FLinearColor(MixByte(P0.R,P1.R,P2.R),MixByte(P0.G,P1.G,P2.G),
++                    MixByte(P0.B,P1.B,P2.B),MixByte(P0.A,P1.A,P2.A));
++            };
++            if (!Draft || !Mapped || !Job.Ready || !Job.Ready->Valid() || !IsWildwood() ||
++                !WorldId.IsValid() || OwnerId!=Job.Input.Base.WorldId || AuthoredRevision!=1 ||
++                !HasAuthority() || GetNetMode()!=NM_Standalone || !GetWorld()->IsGameWorld() ||
++                !Job.Ready->Append(Bed,BedFaces,Normals,HabitatUV.IsEmpty()?BedUV:HabitatUV,
++                    Banks,GeologyUV,DepositUV,Color,Tangents,Packed))
++            {
++                ClearGenerated();
++                return;
++            }
++            Draft->TrialFloor=Job.Ready;
++        }
++#endif
+         UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),
+             GroundPoints.Num(),GroundFaces.Num()/3,int(Mapped),GeologyUV.Num(),ChannelPath.Num(),Outflow.Rate,
+diff --git a/Source/UnwrittenLands/Water.cpp b/Source/UnwrittenLands/Water.cpp
+--- a/Source/UnwrittenLands/Water.cpp
++++ b/Source/UnwrittenLands/Water.cpp
+@@ -1,4 +1,7 @@
+ #include "Horizon.h"
+ #include "CoastSwash.h"
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++#include "Verdant/Terra/CorriesFloor.h"
++#endif
+ #include "CoastRill.h"
+
+@@ -113,4 +116,18 @@
+     if (!Carved)
+     {
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (ReliefJob)
++        {
++            if (!ReliefJob->Ready) return false;
++            const auto Hit=ReliefJob->Ready->SampleCm(Local.X,Local.Y);
++            if (!Hit) return false;
++            if (Hit->Refined)
++            {
++                Height=Hit->HeightCm;
++                if (FloorNormal) *FloorNormal=FVector(Hit->NX,Hit->NY,Hit->NZ);
++                return Height>120.;
++            }
++        }
++#endif
+         Height=Original;
+         if (FloorNormal)
+diff --git a/Source/UnwrittenLands/Landscape/LivingLandscape.cpp b/Source/UnwrittenLands/Landscape/LivingLandscape.cpp
+--- a/Source/UnwrittenLands/Landscape/LivingLandscape.cpp
++++ b/Source/UnwrittenLands/Landscape/LivingLandscape.cpp
+@@ -666,4 +666,8 @@
+         if (!B.Width) return;
+         const double Reach=std::hypot(1.61*B.Width,.96*B.Height)+.17;
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (const auto* W=Owner->ReadyValley(); W && W->TrialFloor &&
++            !W->TrialFloor->Preserved(U,V,std::max(1.80,Reach))) return;
++#endif
+         if (OnStone(U,V,Reach)) return;
+         double Gap;
+diff --git a/Source/UnwrittenLands/Meadow.cpp b/Source/UnwrittenLands/Meadow.cpp
+--- a/Source/UnwrittenLands/Meadow.cpp
++++ b/Source/UnwrittenLands/Meadow.cpp
+@@ -3,4 +3,7 @@
+ #include "Verdant/Wildwood.h"
+ #include "Verdant/GroundGrass.h"
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++#include "Verdant/Terra/CorriesFloor.h"
++#endif
+ #include "Verdant/WoodlandDisplay.h"
+ #include "CoastLandform.h"
+@@ -356,4 +359,7 @@
+     int32 Seated=0,Narrowed=0;
+     double Worst=0.,Residual=0.;
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++    bool BadSeat=false;
++#endif
+     auto Seat=[&](FTransform& Plant)
+     {
+@@ -409,4 +415,12 @@
+         auto Gap=[&](double Scale,double Sink)
+         {
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++            if (ReliefJob && !ReliefJob->Ready->Preserved(.01*Base.X,.01*Base.Y,.01*Radius))
++            {
++                const auto Needed=ReliefJob->Ready->Seat(Base-FVector(0.,0.,Sink),Across*Scale,Along*Scale);
++                if (!Needed) BadSeat=true;
++                return Needed.value_or(0.);
++            }
++#endif
+             return Coast::MarramSeat(Base-FVector(0.,0.,Sink),Across*Scale,Along*Scale,
+                                      Fine ? CreekPitch : Pitch,Floor);
+@@ -489,7 +503,21 @@
+             FVector Normal=(DX^DY).GetSafeNormal();
+             if (CreekPitch>0.) BedAt(FVector(X*100.,Y*100.,0.),Z,0.,nullptr,&Normal);
++            double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++            if (ReliefJob)
++            {
++                if (!ReliefJob->Ready) continue;
++                const auto Hit=ReliefJob->Ready->SampleCm(X*100.,Y*100.);
++                if (!Hit) continue;
++                if (Hit->Refined)
++                {
++                    Z=Hit->HeightCm;
++                    Normal=FVector(Hit->NX,Hit->NY,Hit->NZ);
++                    Grade=FMath::Max(FMath::Abs(Hit->NX),FMath::Abs(Hit->NY))/Hit->NZ;
++                }
++            }
++#endif
+             if (Z<=105.) continue;
+             if (Coast::HasCoves(Recipe.SurfaceVersion()) && Z<480. && Rand(12)<Coast::LandformAt(Field,X,Y,Z*.01).Sand) continue;
+-            const double Grade=FMath::Max(FMath::Abs(DX.Z),FMath::Abs(DY.Z))/(100.*Cell);
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+             if (Stats) ++Stats->Habitat;
+@@ -560,5 +588,11 @@
+                 const double SeatStart=Stats ? FPlatformTime::Seconds() : 0.;
+ #endif
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++                BadSeat=false;
++#endif
+                 Seat(Plants.Last());
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++                if (BadSeat) { Plants.Pop(EAllowShrinking::No); continue; }
++#endif
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                 if (Stats)
