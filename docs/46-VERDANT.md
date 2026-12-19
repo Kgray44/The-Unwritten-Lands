@@ -2,7 +2,7 @@
 
 Owner authorization · 18 December 2026. High-priority immediate expansion of The Unwritten Lands. Target design, not an implemented feature or release claim. The owner wants natural, exceptionally beautiful, nearly photographic playable landscapes, not stylized low-detail proxies improved only by lighting. Fantasy comes from the world's geography and discoveries, not cartoonish nature. Preserve peaceful exploration, real seeded geography, Unreal-native authorability, existing gameplay and one canonical world. Reference scenes are original, inspired by natural temperate mountains, not reproductions of commercial game scenes.
 
-[Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds V06–V15.
+[Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds [V06–V15](59-VERDANT-II-QUALIFICATION.md).
 
 ## Governing map
 
@@ -17,7 +17,7 @@ Owner authorization · 18 December 2026. High-priority immediate expansion of Th
 
 Read AGENTS, guides 03, 05, 06, 13, 15, 17, 24–29, 34, 36, 43–45 and this family according to role. Native UE 5.9 remains mandatory. Snapshot inspected at 38d60c69: Windward 104 editor evidence, 103 stated ordinary Windows Development package; existing Island/Horizon/Meadow, CoastLandform/Drainage/Roots, Hydrology/WaterQuery and LivingLandscape path, active Optimization and wildlife work. The .uproject associates 5.9; PCG is not explicitly enabled there. This is orientation, not proof of latest runtime state, exact APIs or absence of installed PCG/PVE modules. Discover actual engine support and plugin maturity; no engine upgrade or wholesale rewrite.
 
-## Four new scoped execution tracks + existing Core
+## Seven scoped assignments with Genesis Core
 
 | Assignment | Own independently (proposed distinct roots until Core reserves actual paths) | Never independently own |
 |---|---|---|
@@ -25,11 +25,14 @@ Read AGENTS, guides 03, 05, 06, 13, 15, 17, 24–29, 34, 36, 43–45 and this fa
 | V2 Arbor | Verdant/Arbor source, tests, botanical definitions, original/approved vegetation assets | Placement population, canonical vegetation identity, shared materials/settings |
 | V3 Biosphere | Verdant/Biosphere source, tests, deterministic candidate/placement evaluation and ecological profiles | Existing Landscape/Meadow writer, authoritative edits or wildlife simulation |
 | V4 Aesthetica | Verdant/Aesthetica source, tests, approved non-botanical visual assets and material/appearance proposals | Default map, weather/time authority, Arbor vegetation mesh authoring, shared renderer settings |
+| [V5 Ecoregions](55-VERDANT-II-ECOREGIONS.md) | Regional influences, ecological profiles, transition surveys | Placement, live weather, world identity |
+| [V6 Relics](56-VERDANT-II-RELICS.md) | Disturbance groups, deadwood, decay and shelter proposals | Terrain edits, animal behavior, collision publication |
+| [V7 Zephyr](57-VERDANT-II-ZEPHYR.md) | Local leaf, seed, insect, droplet and drift effects | Wildlife identity, water physics, climate authority |
 | Genesis Core (existing) | Actual path grants, versioned interface admission, shared world, integration, one publication path | No new master chat or duplicate publisher |
 | Living Landscape (existing) | Scenic composition/landmarks, original scoped Landscape work, coastal/river/forest route artistry and integrating already-assigned overlays with Verdant outputs | No duplicate Terra geography algorithm, Arbor library, Biosphere scatter or Aesthetica material pipeline; transfer exact work only by Core decision |
 | Optimization Campaign (existing) | O00–O11 contracts, budget/profiling/streaming/relevance and evidence | No new isolated performance system or blanket visibility-based authority changes |
 
-Reserve distinct real branches and source/content/tool/test/return scopes; suggested docs/returns/Verdant/{Terra,Arbor,Biosphere,Aesthetica} if consistent with repository practice. Core retains exclusive shared code/binary/map/plugin/config writer. Existing thirteen track count is historical; four additions make up to seventeen owner-authorized conversations if all prior tracks retained, NOT seventeen required running. Guide 44 prevails: complete finite real increments and stop if no further meaningful independently actionable work. No integration polling, mirror builds, duplicate audits or worktrees, speculative churn. One primary checkout/editor, shared Unreal lease, bounded caches, 30 GiB minimum/stricter owner floor, four managed package slots, player desktop priority. No separate publisher or build farm.
+Use [58](58-VERDANT-II-INTEGRATION.md) for all seven branch, source, content, tool, test and return scopes. Core retains exclusive shared code, binary, map, plugin and configuration ownership. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) for current assignments. Guide 44 prevails: complete finite real increments and stop if no further meaningful independently actionable work. No integration polling, mirror builds, duplicate audits or worktrees, speculative churn. One primary checkout/editor, shared Unreal lease, bounded caches, 30 GiB minimum/stricter owner floor, four managed package slots, player desktop priority. No separate publisher or build farm.
 
 ## Pipeline and contracts (proposals; Core reconciles existing APIs)
 

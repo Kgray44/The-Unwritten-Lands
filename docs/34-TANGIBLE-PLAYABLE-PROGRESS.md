@@ -95,6 +95,6 @@ First Expedition ([guide 35](35-FIRST-EXPEDITION.md)) expands guide 34 from six 
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Count individual place/edit/remove, snap off, multi-candidate preview, imperfect physical interaction, routed links, real powered useful output and save/reload as new tangible evidence. A–H tests in guide 45 verify actual action not fake overlay. Reuse valid evidence; no extra reports/build counts; parked ready does not mean ordinary release.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-19 · Project Verdant II
 
-The evidence contract now also governs four Verdant tracks (up to seventeen authorized chats including Core if prior tracks retained). [51](51-VERDANT-QUALIFICATION.md) adds five permanent original reference-valley scenes and matching protocol, actual visible forest/terrain/material gains in ordinary play. Publish independently; include exact build/route/control/expected benefit/evidence/limits. Design approval is not native, packaged or human acceptance.
+All seven [Verdant II](54-VERDANT-II.md) assignments use this evidence contract. Preserve [V01–V05](51-VERDANT-QUALIFICATION.md) and add [V06–V15](59-VERDANT-II-QUALIFICATION.md). Identify exact build, destination, new or restored forest version, controls, actual movement, timing and visual limits. Separate an eligible habitat, a registered object and an observed interaction. A queued build or editor walk cannot establish Windows publication. Promote qualified improvements independently.

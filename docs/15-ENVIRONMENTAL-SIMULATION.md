@@ -66,3 +66,7 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Wind devices consume actual shared Core environment samples, not independent weather; machine fluids, exposure, load/reactive motion and shelter remain physically and visually consistent, with bounded supported fidelity and no invented generation.
+
+## 2026-12-19 · The Living Wilderness
+
+Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.

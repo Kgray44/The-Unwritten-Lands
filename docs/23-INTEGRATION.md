@@ -289,6 +289,6 @@ The ordinary Windows release at this checkpoint is 096, c01c0ded. A second offsc
 
 This is a standing owner policy, not a change to historical admission outcomes. Core prioritizes small verified ready returns with A–H engineering acceptance and compact status/stop/resume record; recorded local branch tips aren't proof of remote publication or release. Park safely and give explicit owner action when chat control is unavailable.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-19 · Project Verdant II
 
-Owner authorizes [Verdant](46-VERDANT.md) as four new scoped implementation tracks. Core must record actual branch/base, exclusive path and shared lease grants, current head and active/parked states; no grant or launch inferred from this entry. Read [52](52-VERDANT-LAUNCH.md) for assignments and addenda. Preserve prior work and binary ownership; reconcile with existing Landscape/Meadow, world/Horizon, hydrology and O00–11, and admit safe individually qualified returns. This entry records policy only.
+[Verdant II](54-VERDANT-II.md) retains all four 18 December specialist assignments above. V5 Ecoregions, V6 Relics and V7 Zephyr have their own matching leaves under the same five roots. For each confirm actual branch and base, exclusive writer, admitted dependencies, lease, outstanding return, current execution and next trigger before dispatch. Record these separately from proposals. Follow [58](58-VERDANT-II-INTEGRATION.md), [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md). This entry grants no overlapping paths or runtime approval.

@@ -20,3 +20,7 @@ A3 shared wind, shadows, native foliage/Nanite candidates and non-Nanite fallbac
 A4 expand ecological variety and coastal/alpine profiles as needed by actual Biosphere and Living Landscape routes.
 
 Return native assets/source, generation recipe, stable keys, before/after evidence, license/provenance, fallback and activation, matched measured cost, risks and intended Core consumer. No imported proprietary game assets, raw restricted assets, huge caches or manual copies. Follow guide 44.
+
+## 2026-12-19 · The Living Wilderness
+
+Prioritize contrasting growth stages, full crowns, credible sparse interiors and tapered needle clusters at several distances. Mature dominants can rise above 25 m where supported. Supply asymmetric juveniles, upright and fallen trunks, torn plates, usable cavities, mossy fragments, shed points and branch envelopes. Give [Relics](56-VERDANT-II-RELICS.md) real geometry and [Zephyr](57-VERDANT-II-ZEPHYR.md) valid parents. Keep visible and physical bounds explicit.

@@ -76,6 +76,6 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Schedule the physically assembled workshop and independent component placement/preview immediately alongside existing domain physics; follow guide 45's finite A–H scenarios, flexible transmissions, DC, wind and advanced controls/AC as qualified. Do not force an all-system gate or accumulate excess unintegrated work.
 
-## 2026-12-18 · Project Verdant (current owner priority)
+## 2026-12-19 · Project Verdant II
 
-[46–52](46-VERDANT.md) add four scoped immediate assignments: Terra, Arbor, Biosphere, Aesthetica. Core, existing Living Landscape and existing Optimization coordinate; no new master or duplicate optimizer. Prioritize a visibly improved reference temperate mountain valley, qualified small releases, then wider original regions and optimized scalability. Four new tracks are authorization, not required ongoing model activity; [44](44-PRODUCTIVE-EXECUTION.md) applies.
+[The Living Wilderness](54-VERDANT-II.md) expands the four original disciplines with Ecoregions, Relics and Zephyr. Prioritize different woodland identities, continuous biome transitions, canopy and missing middle layers. Advance fallen wood, shelter, sound and weather response independently. Expand proven rules to additional regions. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) to resume existing work. Core promotes bounded increments under [44](44-PRODUCTIVE-EXECUTION.md).

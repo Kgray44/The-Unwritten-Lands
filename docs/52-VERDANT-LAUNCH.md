@@ -1,4 +1,6 @@
-# 52 · Verdant launch playbook
+# 52 · Original Verdant launch playbook · V1–V4
+
+> **19 December update.** Use [60](60-VERDANT-II-LAUNCH.md) for the current Core kickoff and V5–V7, and [61](61-VERDANT-II-ADDENDA.md) to continue existing assignments. The following blocks record the original launch scope. Preserve live owners, pending work and later grants.
 
 Owner-authorized immediate launch, 18 December 2026. Four new scoped chats and the existing Genesis Core; Optimization, Living Landscape and other existing consumers use addenda, not replacement chats. Suggested GPT-6.3 Astra extra high for Terra, Arbor, Aesthetica and Core's hard architectural decisions; high for Biosphere; reduce effort on routine execution where appropriate. Do not claim actual model settings or other chat control. Guide 44 applies to every prompt. No need to copy all governing prose into a chat; read the linked exact guides in the repository, at the Verdant documentation revision if not yet admitted, and inspect actual current main before implementation. Keep design proposals distinct from granted writes. Start once Core can reserve separate scopes; useful isolated read-only/fixture work may start earlier. Do not wait or poll when blocked.
 

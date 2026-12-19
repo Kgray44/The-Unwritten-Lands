@@ -18,3 +18,7 @@ B3 consume Terra/Arbor/Aesthetica approved adapters, richer reference valley, bi
 B4 expand regional palettes, habitability surfaces and stable discoverable descriptors, wildlife interaction only through existing contracts. No speculative ecology sim while blocked.
 
 Return scoped changes, actual deterministic test digests and invalid cases, captures and performance metrics, example asset/placement manifests, exact Core integration requirements and rollback. Park per guide 44.
+
+## 2026-12-19 · The Living Wilderness
+
+Use [V5](55-VERDANT-II-ECOREGIONS.md) and the [event contract](58-VERDANT-II-INTEGRATION.md). Compose 0–5 cm deposits, 5–30 cm seedlings, 30–100 cm herbs, 1–3 m thickets, 3–10 m midstory, 10–25 m dominant trees and occasional taller specimens. Treat these as artistic layers. Preserve light wells, intentional sparse floors and wildlife routes. Report attempted, vetoed, admitted, registered and visible coverage after entry and return. Inspect empty pockets before increasing counts.

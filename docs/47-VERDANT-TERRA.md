@@ -18,3 +18,7 @@ T3 adopt candidate terrain via Core on reference valley/new opt-in recipe; test 
 T4 extend coastal/ridge/river-gorge geology and regional field coverage with Living Landscape, ecological consumers, water and engineering. Avoid destructive edits under structures or changes to canoe navigability without Core verification.
 
 Native property controls, seed/version manifests, reproducible bounded artifacts; no duplicate terrain tools or mandatory external dependency. Investigate Gaea/DEM only as useful bounded options with licensing and storage verified. Profile generation stages, collision registration, upload, cache and tail stalls. Return source, exact test revision, actual route and visible before/after, sample spacing/error and measured costs, integration risk/rollback. If blocked on shared authority, perform only a substantive isolated fixture within scope or park under guide 44.
+
+## 2026-12-19 · The Living Wilderness
+
+Supply signed final contacts for V6 plates, depressions, shelter approaches and spans. Compare sheltered benches, thin soil, drainage pockets and exposed slopes without flattening a mountain to fit trees. Keep both a supported example and a rejected unsafe footing. Check [V08, V13 and V14](59-VERDANT-II-QUALIFICATION.md) and preserve saved terrain.

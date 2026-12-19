@@ -19,3 +19,7 @@ F3 reference valley atmosphere and natural material/lighting; Five Faces + dayli
 F4 integrate more diverse geological/biome surfaces and scenery as other systems deliver. Optimize genuine bottlenecks with existing optimization lead, no new renderer.
 
 Return exact commit, source and license manifest, before/after from game, settings/weather/seed, metrics and quality regressions, requested shared hooks, rollback. No claim of photorealism on the strength of asset screenshots or a successful compile. End if no independent next meaningful increment.
+
+## 2026-12-19 · The Living Wilderness
+
+Compose continuous metric soil, species-dependent duff and moisture, clustered geometric litter and physically seated larger contacts. Read accepted canopy and V6 event regions. Keep exposed gravel, root scars and dry soil intentional. Compare matched V09 wet and dry ground at standing and grazing angles, shadow and neutral light. [Zephyr](57-VERDANT-II-ZEPHYR.md) owns moving airborne effects. Retain shared weather, one renderer and reversible bindings.
