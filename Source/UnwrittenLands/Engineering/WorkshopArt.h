@@ -5,6 +5,10 @@
 #include "ForgeWiringArt.h"
 #include "StrandMesh.h"
 #include "WireContact.h"
+#include "FieldCable.h"
+#include "SceneContact.h"
+#include "../Horizon.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/UObjectGlobals.h"
@@ -31,12 +35,24 @@ struct FWorkshopArt
         return true;
     }
 
+    // Optional, once between Build and the first Present. The host polls
+    // for new contacts at rest. This rig does not create an actor or tick.
+    void SetField(ACharacter* Walker,AIsland* Island)
+    {
+        if (Shown || !Root.IsValid() || !IsValid(Walker) || !IsValid(Island) ||
+            Root->GetWorld()!=Walker->GetWorld() || Walker->GetWorld()!=Island->GetWorld()) return;
+        Field=MakeUnique<FFieldContext>();
+        Field->Player=Walker;
+        Field->Terrain=Island;
+    }
+
     void Clear()
     {
         for (auto& Piece:Bodies) Piece.Clear();
         for (auto& Cord:Cords) Cord.Clear();
         for (auto& Belt:Loops) Belt.Clear();
         ClearDraft();
+        Field.Reset();
         Shown=MovingId=0;
         Cooling=false;
         Root.Reset();
@@ -153,8 +169,14 @@ struct FWorkshopArt
             auto& Cord=Cords[I];
             if (!Cord.Exposed) continue;
             Cord.Trace.Begin(Cord.Span.Body);
+            if (Field)
+            {
+                const auto& Line=Field->Lines[I];
+                Cord.Span.Body.GuideEnds(Line.Start,Line.End,Seconds);
+            }
             Redraw[I]=Cord.Span.Simulate(Cord.A,Cord.B,Cord.Length,Seconds,Air);
         }
+        if (Field && L.Wires) Field->Apply(*Parent,Cords,L.Wires,Redraw,Seconds);
         Jacket::Resolve(Cords,L.Wires,Redraw,Seconds);
         for (int I=0;I<L.Wires;++I) if (Redraw[I]) Cords[I].Span.Publish();
         for (int I=0;I<L.Routes;++I)
@@ -210,6 +232,98 @@ private:
             Id=0; Gauge=0.; Exposed=false;
         }
     };
+    struct FFieldContext
+    {
+        TWeakObjectPtr<ACharacter> Player;
+        TWeakObjectPtr<AIsland> Terrain;
+        FSceneContact Scene;
+        Jacket::FieldCable Lines[MaxWires]{};
+        Flex::WalkerShape Last{};
+        int Cursor=0;
+
+        static Flex::Point LocalPoint(FVector P) {return {P.X,P.Y,P.Z};}
+        static Flex::WalkerShape Capsule(ACharacter& Walker,const FTransform& Frame)
+        {
+            const auto* Shape=Walker.GetCapsuleComponent();
+            if (!IsValid(Shape) || !Shape->IsRegistered() || !Shape->IsQueryCollisionEnabled()) return {};
+            const auto Centre=Frame.InverseTransformPosition(Shape->GetComponentLocation());
+            const double R=Shape->GetScaledCapsuleRadius(),H=Shape->GetScaledCapsuleHalfHeight();
+            const auto Axis=Frame.InverseTransformVectorNoScale(Shape->GetUpVector())*std::max(0.,H-R);
+            return {LocalPoint(Centre-Axis),LocalPoint(Centre+Axis),R};
+        }
+        void Apply(USceneComponent& Parent,FCord* Harness,int Count,bool* Redraw,double Seconds)
+        {
+            AActor* Bench=Parent.GetOwner();
+            auto* Walker=Player.Get();
+            auto* Land=Terrain.Get();
+            const FTransform Frame=Parent.GetComponentTransform();
+            if (!IsValid(Bench) || !Walker || !Frame.IsValid() || Count<=0) return;
+            const auto Now=Capsule(*Walker,Frame);
+            auto Floor=[&](Flex::Point P,double& Z)
+            {
+                if (!Land || !Land->Ready) return false;
+                const auto World=Frame.TransformPosition(FVector(P.X,P.Y,P.Z));
+                const auto& IslandPose=Land->GetActorTransform();
+                auto Sample=IslandPose.InverseTransformPosition(World);
+                double Height=0.;
+                if (!Land->FloorAt(World,Height)) return false;
+                Sample.Z=Height;
+                Z=Frame.InverseTransformPosition(IslandPose.TransformPosition(Sample)).Z;
+                return true;
+            };
+            bool Active=false,Any=false;
+            bool Touched[MaxWires]{};
+            Flex::Point Low{},High{};
+            for (int I=0;I<Count;++I)
+            {
+                auto& Cord=Harness[I];
+                if (!Cord.Exposed) continue;
+                auto& Line=Lines[I];
+                auto& Body=Cord.Span.Body;
+                if (Line.Fresh) Cord.Trace.Begin(Body);
+                Touched[I]=Line.Brush(Body,Cord.Trace.Old,Last,Now,Cord.Length,Cord.Gauge);
+                Active|=Touched[I] || Redraw[I] || !Body.Sleeping;
+                for (int J=0;J<=Line.N;++J)
+                {
+                    const Jacket::Bounds Sweep(Cord.Trace.Old[J],Body.Nodes[J],Cord.Gauge+.1);
+                    Low=Any ? Jacket::Lower(Low,Sweep.Lo) : Sweep.Lo;
+                    High=Any ? Jacket::Upper(High,Sweep.Hi) : Sweep.Hi;
+                    Any=true;
+                }
+            }
+            Last=Now;
+            if (!Any) return;
+            Scene.Begin(*Bench,*Walker,Frame,(Low+High)*.5,(High-Low)*.5,Seconds,!Active);
+            // One broad phase per rig. Four leads of twelve links each
+            // fit the scene adapter's hard cap of 144 casts per update.
+            if (Scene.Nearby())
+            {
+                int Used=0;
+                for (int J=0;J<Count && Used<4;++J)
+                {
+                    const int I=Cursor%Count;
+                    Cursor=(I+1)%Count;
+                    auto& Cord=Harness[I];
+                    if (!Cord.Exposed) continue;
+                    Touched[I]|=Lines[I].Objects(Cord.Span.Body,Cord.Trace.Old,Scene,Cord.Length,Cord.Gauge);
+                    ++Used;
+                }
+            }
+            for (int I=0;I<Count;++I)
+            {
+                auto& Cord=Harness[I];
+                if (!Cord.Exposed) continue;
+                auto& Line=Lines[I];
+                auto& Body=Cord.Span.Body;
+                if (Scene.LostSupport()) Line.Release(Body);
+                if (Line.Fresh || Redraw[I] || Touched[I])
+                    Touched[I]|=Line.Ground(Body,Floor,Cord.Length,Cord.Gauge);
+                Line.Finish(Body,Touched[I],Seconds);
+                Redraw[I]|=Touched[I];
+            }
+        }
+    };
+    TUniquePtr<FFieldContext> Field;
     TWeakObjectPtr<USceneComponent> Root;
     TWeakObjectPtr<UMaterialInterface> Coating;
     FModel Bodies[MaxParts+1];
@@ -389,10 +503,21 @@ private:
                 Cord.Positive=Positive;
                 Cord.Ends=Mount(Boots);
                 Cord.Gauge=WireDetail::Radius;
+                const auto JacketFinish=Positive ? FLinearColor(.39f,.036f,.019f,.69f) :
+                    FLinearColor(.019f,.136f,.318f,.70f);
                 Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
-                    Positive ? WiringArt::Signal : WiringArt::Return);
-                Cord.Span.Body.PlaneNormal={0.,0.,1.};
-                Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
+                    Field ? JacketFinish : Positive ? WiringArt::Signal : WiringArt::Return);
+                if (Field)
+                {
+                    Field->Lines[I]={};
+                    Jacket::FieldCable::Configure(Cord.Span.Body);
+                }
+                else
+                {
+                    static_cast<Flex::Material&>(Cord.Span.Body)=Flex::Material{};
+                    Cord.Span.Body.PlaneNormal={0.,0.,1.};
+                    Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
+                }
             }
             else
             {
@@ -400,6 +525,7 @@ private:
                 // Preserve particle history through a continuous drag.
                 Cord.Ends->UpdateMeshSection(0,Boots.Points,Boots.Normals,{},{},{});
             }
+            if (Field) Field->Lines[I].SetSleeves(Shape);
             std::copy_n(Shape.Path+1,Cord.Path.size(),Cord.Path.begin());
             Cord.Start=Route.P[1]; Cord.End=Route.P[4];
             Cord.A=Local(Route.P[2]); Cord.B=Local(Route.P[3]);
@@ -411,6 +537,11 @@ private:
             const auto& U=Cord.A;
             const auto& V=Cord.B;
             auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,0,&Ends);
+            if (Field)
+            {
+                Cord.Span.Body.SetContacts(Nearby);
+                return;
+            }
             // Only add rail contacts that the free length could reach.
             const double Bow=.5*std::sqrt(std::max(0.,Cord.Length*Cord.Length-(V-U).SizeSquared()))+Cord.Gauge;
             if (std::max(U.Z,V.Z)+Bow>277.)

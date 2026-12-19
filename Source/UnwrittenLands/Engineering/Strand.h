@@ -240,6 +240,35 @@ template<int N> struct Span : Material
     {
         if (Ready) Contacts();
     }
+    // Opt-in host contact after the integration step. Reuse the same
+    // pinned distance constraints without advancing gravity or time.
+    void RefitAfterContact()
+    {
+        if (Ready) Solve(std::max(Paid,(Nodes[N]-Nodes[0]).Size())/N,Step);
+    }
+    void WakeForContact()
+    {
+        Sleeping=false; Quiet=0.;
+    }
+    // Optional jacket bending at fixed sleeves. Apply the transverse
+    // part of the end curvature to the adjacent movable node only.
+    // Advance handles distance, damping, collisions and both anchors.
+    void GuideEnds(Point Start,Point End,double Seconds)
+    {
+        if (!Ready || Sleeping || !(Seconds>0. && Seconds<=3600.) || Bend<=0. ||
+            Paid<=(Nodes[N]-Nodes[0]).Size()+1.e-7) return;
+        const double Gain=.025*Bend*std::min(Seconds,4.*Step)/(Step*Step);
+        auto Guide=[&](int Pin,int I,Point Exit)
+        {
+            if (!Valid(Exit) || Exit.Dot(Exit)<1.e-12) return;
+            const auto Axis=Unit(Nodes[I]-Nodes[Pin],{});
+            const auto Direction=Unit(Exit,{});
+            const auto Turn=Direction-Axis*Axis.Dot(Direction);
+            Velocity[I]=Bound(Velocity[I]+Turn*(std::min(8.,Paid/N)*Gain),10000.);
+        };
+        Guide(0,1,Start);
+        Guide(N,N-1,End);
+    }
 
     double ArcCm() const
     {
