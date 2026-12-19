@@ -1,0 +1,258 @@
+#include "FieldDevice.h"
+#include "../WayfinderHUD.h"
+#if __has_include("../../Engineering/FieldDevices.h")
+#include "../../Engineering/FieldDevices.h"
+#include "../../Equipment/FieldAccess.h"
+#include "FieldOffer.h"
+#include "FieldInk.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SViewport.h"
+#include "CanvasItem.h"
+#include "UnrealClient.h"
+
+namespace WayfinderII
+{
+class FDevicePrompt
+{
+    using Key=EDeviceInput;
+    TArray<FKey> Keys;
+    TWeakObjectPtr<AHorizonController> Player;
+    TWeakObjectPtr<APawn> Body;
+    FDeviceView Seen;
+    FieldOffer Offer;
+    uint64 Owned=0;
+    TOptional<uint64> SentAt;
+    FString Note;
+    double Until=0.;
+
+    FString Label(AHorizonController& PC,Key K) const
+    {
+        const auto& Logical=Keys[int32(K)];
+        return Logical.IsValid() ? PC.KeyLabel(Logical) : FString();
+    }
+    static bool Active(const FDeviceView& V) { return V.Phase!=EDevicePhase::Idle; }
+    void Remember(AHorizonController& PC,const FDeviceView& V)
+    {
+        Player=&PC;
+        Body=PC.GetPawn();
+        Owned=Active(V) ? V.Binding : 0;
+    }
+public:
+    explicit FDevicePrompt(const TArray<FKey>& In):Keys(In) {}
+    void Clear()
+    {
+        const uint64 Binding=Owned;
+        Owned=0;
+        Offer={};
+        Seen={};
+        Until=0.;
+        if (auto* PC=Player.Get(); PC && Binding) FFieldDevices::Cancel(*PC,Binding);
+        Body.Reset();
+        Player.Reset();
+    }
+    bool Editing() const { return Owned!=0; }
+    bool Input(AHorizonController& PC,Key K)
+    {
+        if (!Keys.IsValidIndex(int32(K)) || !Keys[int32(K)].IsValid()) return false;
+        if (K==Key::Cancel)
+        {
+            if (!Editing()) return false;
+            Clear();
+            return true;
+        }
+        if (SentAt.IsSet() && SentAt.GetValue()==GFrameCounter) return true;
+        const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
+        if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
+        const bool Lead=FieldOffer::Wire(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin);
+        if (Lead && K==Key::Move) return true;
+        const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead) ||
+            K==Key::RotateLeft || K==Key::RotateRight;
+        const auto Route=Offer.Check(GFrameCounter,K==Key::Start,K==Key::Use,Tool,Same);
+        if (Route!=FieldOffer::Route::Submit) return Route==FieldOffer::Route::Suppress;
+        // Start opens stock even on empty ground. No other command may
+        // silently acquire a newer target between paint and this edge.
+        if (K==Key::Start && !PC.LocalWalkState().bReady) return true;
+        const auto View=K==Key::Start ? FFieldDevices::Read(PC) : Seen;
+        if (K==Key::Start && Active(View)) return true;
+        SentAt=GFrameCounter;
+        Offer.Visible=false;
+        const auto Answer=FFieldDevices::Send(PC,View,K);
+        Remember(PC,FFieldDevices::Read(PC));
+        Offer.Editing=Editing();
+        Note=Answer.Reason;
+        Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+(Answer.Accepted ? 1.2 : 2.0);
+        return true;
+    }
+
+    bool Paint(FWayfinderSession& Session,UCanvas& Canvas)
+    {
+        auto& PC=*Session.PC.Get();
+        auto& HUD=*Session.HUD.Get();
+        if ((Player.IsValid() || Owned) && (Player.Get()!=&PC || Body.Get()!=PC.GetPawn())) Clear();
+        Seen=FFieldDevices::Read(PC);
+        Remember(PC,Seen);
+        const bool EditingNow=Active(Seen);
+        const bool Relevant=Seen.Relevant || EditingNow;
+        const bool Feedback=FPlatformTime::Seconds()<Until && !Note.IsEmpty();
+        Offer={GFrameCounter,false,EditingNow,Seen.Allowed && !Seen.Verb.IsEmpty() && Keys[int32(Key::Use)].IsValid()};
+        if (!Relevant && !Feedback) return false;
+        const FFieldInk Ink(Session);
+        const float W=Canvas.ClipX,H=Canvas.ClipY;
+        const float Scale=FMath::Min3(W/560.f,H/360.f,FMath::Clamp(H/900.f,.85f,1.55f)*Ink.Scale);
+        const FVector2D Mid(W*.5,H*.5);
+        const auto Dot=Seen.Allowed ? Ink.Brass : Ink.Ivory;
+        auto Mark=[&](FVector2D P,float Radius)
+        {
+            const float R=Radius*Scale;
+            for (int I=0;I<4;++I)
+            {
+                const FVector2D A=P+FVector2D(I==0 ? R : I==2 ? -R : 0,I==1 ? R : I==3 ? -R : 0);
+                const FVector2D B=P+FVector2D(I==1 ? -R : I==3 ? R : 0,I==0 ? R : I==2 ? -R : 0);
+                HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Deep,3.5f*Scale);
+                HUD.DrawLine(A.X,A.Y,B.X,B.Y,Dot,1.4f*Scale);
+            }
+        };
+        if (Relevant) Mark(Mid,EditingNow ? 6.f : 4.f);
+        auto Visible=[&](const FVector& P,FVector2D& Out)
+        {
+            return !P.ContainsNaN() && PC.ProjectWorldLocationToScreen(P,Out,true) &&
+                Out.X>12 && Out.Y>12 && Out.X<W-12 && Out.Y<H-12;
+        };
+        if (EditingNow && Seen.Phase==EDevicePhase::Wire && Seen.OriginCm.IsSet())
+        {
+            FVector2D A,B;
+            if (Visible(Seen.OriginCm.GetValue(),A))
+            {
+                Mark(A,8);
+                if (Visible(Seen.AimCm,B))
+                {
+                    const auto Delta=B-A;
+                    const int Segments=FMath::Clamp(FMath::RoundToInt(Delta.Size()/(12.*Scale)),1,32);
+                    for (int I=0;I<Segments;++I)
+                    {
+                        const auto U=A+Delta*(double(I)/Segments),V=A+Delta*((I+.52)/Segments);
+                        HUD.DrawLine(U.X,U.Y,V.X,V.Y,Dot.CopyWithNewOpacity(.8f),1.4f*Scale);
+                    }
+                }
+            }
+        }
+        FString Main;
+        if (Relevant && Seen.Allowed && !Seen.Verb.IsEmpty())
+        {
+            const auto Use=Label(PC,Key::Use);
+            if (!Use.IsEmpty()) Main=Use+TEXT(" - ")+Seen.Verb;
+        }
+        if (Relevant && Main.IsEmpty()) Main=Seen.Reason;
+        if (EditingNow && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
+            Main=Main.IsEmpty() ? Seen.Part : Seen.Part+TEXT("    ")+Main;
+        FString Hints;
+        auto Hint=[&](Key K,const TCHAR* Text)
+        {
+            const auto Name=Label(PC,K);
+            if (!Name.IsEmpty()) Hints+= (Hints.IsEmpty() ? FString() : FString(TEXT("     ")))+Name+TEXT("  ")+Text;
+        };
+        const bool Lead=FieldOffer::Wire(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
+        if (Lead)
+        {
+            Hint(Key::Previous,TEXT("-5 cm"));
+            Hint(Key::Next,TEXT("+5 cm"));
+            Hint(Key::Wire,TEXT("Disconnect"));
+            if (Main.IsEmpty()) Main=Seen.Part.IsEmpty() ? FString(TEXT("Wire")) : Seen.Part;
+        }
+        else if (!EditingNow && Relevant && Seen.Allowed && Seen.Subject && Seen.Pin==-1 &&
+            !Seen.Part.IsEmpty() && !Seen.Verb.Contains(TEXT("Move")))
+            Hint(Key::Move,TEXT("Move"));
+        if (EditingNow)
+        {
+            if (Seen.Phase==EDevicePhase::Place)
+            {
+                Hint(Key::Previous,TEXT("Previous"));
+                Hint(Key::Next,TEXT("Next"));
+            }
+            if (Seen.Phase!=EDevicePhase::Wire)
+            {
+                Hint(Key::RotateLeft,TEXT("Turn left"));
+                Hint(Key::RotateRight,TEXT("Turn right"));
+            }
+            Hint(Key::Cancel,TEXT("Cancel"));
+        }
+        auto Line=[&](const FString& Text,float Offset,float Size,FLinearColor Tint)
+        {
+            if (Text.IsEmpty()) return;
+            float X=0,Y=0;
+            auto* Font=GEngine->GetMediumFont();
+            HUD.GetTextSize(Text,X,Y,Font,1.f);
+            const float Factor=FMath::Min(Size*Scale,500.f*Scale/FMath::Max(X,1.f));
+            const float Half=.5f*X*Factor+12*Scale;
+            const float Centre=Mid.Y+Offset*Scale;
+            const float Height=FMath::Min(31*Scale,Y*Factor+8*Scale);
+            HUD.DrawRect(Ink.Deep,Mid.X-Half,Centre-Height*.5f,Half*2,Height);
+            FCanvasTextItem Item(FVector2D(Mid.X,Centre),FText::FromString(Text),Font,Tint);
+            Item.Scale=FVector2D(Factor,Factor);
+            Item.bCentreX=Item.bCentreY=true;
+            Canvas.DrawItem(Item);
+        };
+        Line(Main,47,1.f,Ink.Ivory);
+        Line(Hints,80,.84f,Ink.Mist);
+        if (Feedback && Note!=Main) Line(Note,Hints.IsEmpty() ? 80 : 112,.88f,Ink.Brass);
+        Offer.Visible=Relevant && (!Main.IsEmpty() || EditingNow);
+        return Relevant;
+    }
+};
+}
+
+void AWayfinderHUD::ConfigureDevices(const TArray<FKey>& Logical)
+{
+    CancelDevice();
+    DevicePrompt.Reset();
+    if (Logical.Num()==int32(WayfinderII::EDeviceInput::Cancel)+1)
+        DevicePrompt=MakeShared<WayfinderII::FDevicePrompt>(Logical);
+}
+bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->Editing(); }
+void AWayfinderHUD::CancelDevice() { if (DevicePrompt) DevicePrompt->Clear(); }
+
+bool AWayfinderHUD::DeviceReady() const
+{
+    auto* PC=Session ? Session->PC.Get() : nullptr;
+    auto* View=Viewport.Get();
+    if (!PC || !DevicePrompt || !View || !Session->Preferences.IsValid() || Session->HUD.Get()!=this ||
+        PC->GetHUD()!=this || PC->GetNetMode()!=NM_Standalone || !PC->GetPawn() ||
+        PC->GetViewTarget()!=PC->GetPawn() || Session->FrontDoor ||
+        !bShowHUD || CleanView || GuideOpen || Menu || Workshop || Wheel || ConstructionActive() ||
+        PC->IsPaused() || PC->bShowMouseCursor || View->IgnoreInput() || !FSlateApplication::IsInitialized() ||
+        !FSlateApplication::Get().IsActive()) return false;
+    const auto Window=View->GetGameViewportWidget();
+    if (!Window || !Window->HasKeyboardFocus() || !Window->HasMouseCapture()) return false;
+    const auto Gear=FFieldAccess::Read(*PC);
+    // Allow an explicit UI proof frame to show the current draft. Photo
+    // capture, camera holds and physical input remain independent gates.
+    const bool Proof=FScreenshotRequest::IsScreenshotRequested() && FScreenshotRequest::ShouldShowUI() &&
+        CaptureFrame!=GFrameCounter && !GIsHighResScreenshot && !GIsDumpingMovie;
+    return Gear.Local && !Gear.Active() && !Gear.InspectReserved && !Gear.CommandDown &&
+        (!Gear.CaptureFrame || Proof);
+}
+bool AWayfinderHUD::DrawDevice()
+{
+    if (!DeviceReady() || !Canvas || Canvas->ClipX<320 || Canvas->ClipY<240 || !GEngine)
+    { CancelDevice(); return false; }
+    return DevicePrompt->Paint(*Session,*Canvas);
+}
+bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput Action)
+{
+    if (!DeviceReady()) { const bool WasActive=DeviceActive(); CancelDevice(); return WasActive; }
+    if (FScreenshotRequest::IsScreenshotRequested()) return true;
+    return DevicePrompt->Input(*Session->PC.Get(),Action);
+}
+#else
+void AWayfinderHUD::ConfigureDevices(const TArray<FKey>&) {}
+bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput) {return false;}
+bool AWayfinderHUD::DeviceReady() const {return false;}
+bool AWayfinderHUD::DeviceActive() const {return false;}
+bool AWayfinderHUD::DrawDevice() {return false;}
+void AWayfinderHUD::CancelDevice() {}
+#endif

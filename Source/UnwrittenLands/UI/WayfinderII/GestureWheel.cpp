@@ -122,7 +122,7 @@ bool SWheel::Current() const
 {
     auto* PC=Session->PC.Get();
     if (Closing || LostFocus || !PC || PressMode!=Session->PressToOpen() ||
-        (Opener.IsValid() && !Opener.IsGamepadKey() && PC->BoundKey(EKeys::E)!=Opener) ||
+        (Opener.IsValid() && !Opener.IsGamepadKey() && PC->BoundKey(EKeys::G)!=Opener) ||
         !Session->HUD.IsValid() || !Session->Preferences.IsValid() ||
         !Walker.IsValid() || !Hands.IsValid() || PC->GetPawn()!=Walker.Get() || !PC->IsLocalController() ||
         PC->GetViewTarget()!=Walker.Get() || PC->IsPaused() || Session->HUD->CleanView || Session->HUD->CaptureFrame==GFrameCounter) return false;

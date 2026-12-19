@@ -2,6 +2,9 @@
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "Engineering/WindwardWorkshop.h"
+#if __has_include("Engineering/FieldDevices.h")
+#include "Engineering/FieldDevices.h"
+#endif
 #include "CoastField.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
@@ -348,6 +351,10 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
     Walker->GetCharacterMovement()->StopMovementImmediately();
     ShoreTracks.Remove(Walker);
+#if __has_include("Engineering/FieldDevices.h")
+    if (!Reuse)
+        if (auto* OwnerPC=Cast<APlayerController>(Walker->GetController())) FFieldDevices::Retire(*OwnerPC);
+#endif
     WorldId=Destination.WorldId;
     if (!Reuse)
         if (auto* Board=GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->RecheckSite();

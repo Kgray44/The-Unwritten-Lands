@@ -51,14 +51,14 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::D,TEXT("Right"),TEXT("Travel")},
         {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
         {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
-        {EKeys::E,TEXT("Field actions"),TEXT("Travel")},
+        {EKeys::G,TEXT("Field actions"),TEXT("Travel")},
         {EKeys::V,TEXT("Perspective"),TEXT("View")},
         {EKeys::RightMouseButton,TEXT("Inspect"),TEXT("View")},
         {EKeys::O,TEXT("Photograph"),TEXT("View")},
         {EKeys::P,TEXT("Clean view"),TEXT("View")},
         {EKeys::H,TEXT("Field guide"),TEXT("View")},
         {EKeys::J,TEXT("Gust display"),TEXT("View")},
-        {EKeys::G,TEXT("Quick graphics"),TEXT("View")},
+        {EKeys::Zero,TEXT("Quick graphics"),TEXT("View")},
         {EKeys::K,TEXT("Save here"),TEXT("Journeys")},
         {EKeys::L,TEXT("Continue latest"),TEXT("Journeys")},
         {EKeys::B,TEXT("Earlier waymark"),TEXT("Journeys")},
@@ -75,6 +75,15 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::Three,TEXT("Passing Squall"),TEXT("Five Faces")},
         {EKeys::Four,TEXT("Ocean Tempest"),TEXT("Five Faces")},
         {EKeys::Five,TEXT("Moonlit Waters"),TEXT("Five Faces")},
+        {EKeys::E,TEXT("Interact"),TEXT("Engineering")},
+        {EKeys::Eight,TEXT("Place device"),TEXT("Engineering")},
+        {EKeys::Left,TEXT("Previous / shorten wire"),TEXT("Engineering")},
+        {EKeys::Right,TEXT("Next / lengthen wire"),TEXT("Engineering")},
+        {EKeys::Up,TEXT("Rotate left"),TEXT("Engineering")},
+        {EKeys::Down,TEXT("Rotate right"),TEXT("Engineering")},
+        {EKeys::Nine,TEXT("Move device"),TEXT("Engineering")},
+        {EKeys::U,TEXT("Wire / disconnect"),TEXT("Engineering")},
+        {EKeys::Slash,TEXT("Cancel placement"),TEXT("Engineering")},
     };
     return Keys;
 }
@@ -149,25 +158,30 @@ FString AHorizonController::BindingFile() const
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     if (GrappleTrial()) return FPaths::ProjectSavedDir()/Folder/FString::Printf(
-        TEXT("Keys-%d-FieldCamera2-Grapple.ini"),Local->GetLocalPlayerIndex());
-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions.ini"),
+        TEXT("Keys-%d-FieldCamera2-Grapple-Devices.ini"),Local->GetLocalPlayerIndex());
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions-Devices.ini"),
         Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 namespace
 {
-enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple };
+enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple, BeforeDevices };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
     const auto& Rows=AHorizonController::Bindings();
     const auto Known=[&](FKey Key)
     {
-        if (Source!=EKeySource::Current && (Key==EKeys::Six || Key==EKeys::Seven)) return false;
-        if (Source!=EKeySource::Current && Source!=EKeySource::BeforeGrapple && Key==EKeys::E) return false;
+        if (Source!=EKeySource::Current)
+        {
+            if (Key==EKeys::E || Key==EKeys::Eight || Key==EKeys::Nine || Key==EKeys::U || Key==EKeys::Slash ||
+                Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right) return false;
+            if (Source!=EKeySource::BeforeDevices && (Key==EKeys::Six || Key==EKeys::Seven)) return false;
+            if (Source!=EKeySource::BeforeDevices && Source!=EKeySource::BeforeGrapple && Key==EKeys::G) return false;
+        }
         if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
         if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
-        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::BeforeGrapple || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
+        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::BeforeDevices || Source==EKeySource::BeforeGrapple || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
         return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
     };
     TMap<FKey,FKey> Candidate;
@@ -176,7 +190,11 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
     {
         FString A,B;
         if (!Line.Split(TEXT("="),&A,&B)) return false;
-        const FKey Original{FName(*A)}, Physical{FName(*B)};
+        const FKey Saved{FName(*A)}, Physical{FName(*B)};
+        // Translate the action column only. Leave custom physical keys intact.
+        if (Source!=EKeySource::Current && Saved==EKeys::Zero) return false;
+        const FKey Original=Source==EKeySource::Current ? Saved :
+            Saved==EKeys::E ? EKeys::G : Saved==EKeys::G ? EKeys::Zero : Saved;
         if (Candidate.Contains(Physical) || Seen.Contains(Original) ||
             !AllowedBinding(Physical) || !Known(Original)) return false;
         Seen.Add(Original);
@@ -185,7 +203,8 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
     for (const auto& Row : Rows)
     {
         if (Seen.Contains(Row.Original) || !Candidate.Contains(Row.Original)) continue;
-        if (Known(Row.Original)) return false;
+        const bool Relocated=Source!=EKeySource::Current && (Row.Original==EKeys::G || Row.Original==EKeys::Zero);
+        if (!Relocated && Known(Row.Original)) return false;
         // Only newly introduced actions can be displaced. Follow the old
         // one-to-one chain backwards to its unused physical key (W=D, D=C
         // leaves W for equip). No cycle can contain this unseen original.
@@ -203,6 +222,12 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    if (!IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-Devices.ini"));
+        Path+=TEXT(".ini");
+        Source=GrappleTrial() ? EKeySource::BeforeDevices : EKeySource::BeforeGrapple;
+    }
     if (GrappleTrial() && !IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-Grapple.ini"));
@@ -419,7 +444,7 @@ bool FGenesisViewBindings::RunTest(const FString&)
         TestTrue(TEXT("Keep old actions on occupied grapple defaults"),
             ReadBindings({TEXT("W=Six"),TEXT("E=Seven")},EKeySource::BeforeGrapple,Carried) &&
             Carried.FindRef(EKeys::Six)==EKeys::W && Carried.FindRef(EKeys::W)==EKeys::Six &&
-            Carried.FindRef(EKeys::Seven)==EKeys::E && Carried.FindRef(EKeys::E)==EKeys::Seven);
+            Carried.FindRef(EKeys::Seven)==EKeys::G && Carried.FindRef(EKeys::G)==EKeys::Seven);
     }
     if (AHorizonController::FieldTrial())
     {
@@ -429,6 +454,12 @@ bool FGenesisViewBindings::RunTest(const FString&)
             const auto* Action=Keys.Find(Physical);
             return Action && *Action==Original;
         };
+        TestTrue(TEXT("Migrate explicit gesture and quality swaps while preserving camera"),
+            ReadBindings({TEXT("E=Q"),TEXT("G=C"),TEXT("C=G")},EKeySource::BeforeGrapple,Keys) &&
+            Mapped(EKeys::Q,EKeys::G) && Mapped(EKeys::C,EKeys::Zero) && Mapped(EKeys::G,EKeys::C));
+        TestTrue(TEXT("Relocated and new bindings use displaced keys"),
+            ReadBindings({TEXT("W=Zero"),TEXT("D=Eight")},EKeySource::BeforeGrapple,Keys) &&
+            Mapped(EKeys::Zero,EKeys::W) && Mapped(EKeys::W,EKeys::Zero) && Mapped(EKeys::D,EKeys::Eight));
         TestTrue(TEXT("Inherit E through a chain without stealing forward or strafe"),
             ReadBindings({TEXT("W=D"),TEXT("D=E")},EKeySource::FieldV2,Keys) &&
             Keys.Num()==3 && Mapped(EKeys::D,EKeys::W) && Mapped(EKeys::E,EKeys::D) && Mapped(EKeys::W,EKeys::E));

@@ -146,12 +146,16 @@ void AHorizonController::FlushPressedKeys()
     HandDrawHeld=true;
     if (Grapple) Grapple->CancelInput();
 #endif
+    if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD())) FieldHUD->CancelDevice();
     Super::FlushPressedKeys();
 }
 
 void AHorizonController::UpdateCameraManager(float Dt)
 {
     Super::UpdateCameraManager(Dt);
+    // Resolve the last displayed offer only after the final POV is cached.
+    if (IsLocalController())
+        if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD())) FieldHUD->DispatchDevices();
 #if UE_BUILD_DEVELOPMENT
     if (!GrappleTrial() || !IsLocalController()) return;
     const bool Draw=!HandDrawHeld && (WasInputKeyJustPressed(EKeys::Six) || WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick));

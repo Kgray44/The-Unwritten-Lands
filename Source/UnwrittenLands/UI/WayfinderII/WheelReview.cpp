@@ -82,7 +82,7 @@ void AWayfinderHUD::StartWheelReview()
             }
             return false;
         };
-        const auto Key=PC->BoundKey(EKeys::E);
+        const auto Key=PC->BoundKey(EKeys::G);
         const bool Active=Wheel && Wheel->HasKeyboardFocus() && Viewport->IgnoreInput() && !PC->IsPaused();
         const bool Free=!Menu && !Wheel && !PC->IsPaused() && !Viewport->IgnoreInput() && !PC->bShowMouseCursor;
         using Kind=EExplorerGesture;
@@ -144,7 +144,7 @@ void AWayfinderHUD::StartWheelReview()
             if (FParse::Param(FCommandLine::Get(),TEXT("WheelRemap")))
             {
                 FString Reason;
-                if (!PC->BindLocalKey(EKeys::E,EKeys::Q,Reason) || PC->BoundKey(EKeys::E)!=EKeys::Q) return Fail();
+                if (!PC->BindLocalKey(EKeys::G,EKeys::Q,Reason) || PC->BoundKey(EKeys::G)!=EKeys::Q) return Fail();
             }
             break;
         }

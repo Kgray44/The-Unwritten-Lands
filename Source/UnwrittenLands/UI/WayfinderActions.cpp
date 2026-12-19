@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Equipment/FieldAccess.h"
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/GestureOutcome.h"
 #include "WayfinderII/Tide.h"
@@ -41,8 +42,8 @@ static constexpr bool HasFocusLock()
 
 static FString Shortcut(const AHorizonController* PC)
 {
-    return AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::E; })
-        ? PC->KeyLabel(EKeys::E) : TEXT("F10");
+    return AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){ return Key.Original==EKeys::G; })
+        ? PC->KeyLabel(EKeys::G) : TEXT("F10");
 }
 
 FString Name(ACharacter* Other)
@@ -92,8 +93,10 @@ FExplorerGestureState Read(ACharacter* Walker)
 void AWayfinderHUD::OpenFieldActions()
 {
     if (Menu || !Session || Session->FrontDoor || !Session->IsReady() || Session->PC->LocalWalkState().bShowcase) return;
+    if (FFieldAccess::Read(*Session->PC.Get()).BlocksNewInteraction()) return;
+    CancelDevice();
     if (LegacyActions()) { OpenBook(true); return; }
-    OpenGestureWheel(Session->PC->BoundKey(EKeys::E),false);
+    OpenGestureWheel(Session->PC->BoundKey(EKeys::G),false);
 }
 
 bool AWayfinderHUD::LegacyActions() const
@@ -121,8 +124,10 @@ void AWayfinderHUD::OpenGestureWheel(FKey Key,bool Toggle)
     const auto Walk=PC->LocalWalkState();
     if (!Body || PC->IsPaused() || Walk.bShowcase || PC->GetViewTarget()!=Body ||
         PC->GetGameInstance()->GetLocalPlayers().Num()!=1) return;
+    if (FFieldAccess::Read(*PC).BlocksNewInteraction()) return;
+    CancelDevice();
     if (Viewport->IgnoreInput() || PC->bShowMouseCursor || (!Toggle && PC->WasInputKeyJustReleased(
-        Key.IsGamepadKey() ? Key : EKeys::E))) return;
+        Key.IsGamepadKey() ? Key : EKeys::G))) return;
     const auto ViewWidget=Viewport->GetGameViewportWidget();
     if (!ViewWidget || !FSlateApplication::IsInitialized()) return;
 #if WITH_EDITOR

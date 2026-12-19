@@ -110,7 +110,7 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Y, IE_Released, this, &AHorizonController::ChangeWind);
     InputComponent->BindKey(EKeys::R, IE_Released, this, &AHorizonController::CycleRain);
     InputComponent->BindKey(EKeys::J, IE_Released, this, &AHorizonController::ToggleGusts);
-    InputComponent->BindKey(EKeys::G, IE_Released, this, &AHorizonController::CycleQuality);
+    InputComponent->BindKey(EKeys::Zero, IE_Released, this, &AHorizonController::CycleQuality);
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
     InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
     InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AHorizonController::ContinueWalk);
@@ -238,7 +238,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
     Levels.SetGlobalIlluminationQuality(Target(Levels.GlobalIlluminationQuality));
     Scalability::SetQualityLevels(Levels);
     static const TCHAR* Names[]={TEXT("Performance"),TEXT("Balanced"),TEXT("High")};
-    Notify(FString::Printf(TEXT("Graphics  ·  %s\n%s   Next preset"),Names[Preset],*KeyLabel(EKeys::G)));
+    Notify(FString::Printf(TEXT("Graphics  ·  %s\n%s   Next preset"),Names[Preset],*KeyLabel(EKeys::Zero)));
 }
 
 void AHorizonController::PlayerTick(float Delta)

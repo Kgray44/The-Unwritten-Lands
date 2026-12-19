@@ -128,7 +128,7 @@ void AWaymarkHUD::DrawHUD()
         }
         else
         {
-            Row(1,2,Key(EKeys::G),TEXT("Graphics"));
+            Row(1,2,Key(EKeys::Zero),TEXT("Graphics"));
             if (PC->HasAuthority())
             {
                 Row(1,3,Key(EKeys::Y),TEXT("Wind"));

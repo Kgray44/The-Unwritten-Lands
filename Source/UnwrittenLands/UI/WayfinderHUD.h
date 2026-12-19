@@ -4,7 +4,7 @@
 #include "WayfinderHUD.generated.h"
 
 class SWayfinderMenu;
-namespace WayfinderII { struct FSubmittedGesture; class SWheel; class SWorkshop; class FOverlayAccess; class FPlacement; }
+namespace WayfinderII { struct FSubmittedGesture; class SWheel; class SWorkshop; class FOverlayAccess; class FPlacement; class FDevicePrompt; enum class EDeviceInput : uint8; }
 enum class EExplorerGesture : uint8;
 class FWayfinderSession;
 
@@ -42,6 +42,11 @@ public:
     void TrackGesture(ACharacter* Walker,const WayfinderII::FSubmittedGesture& Request);
     bool LegacyActions() const;
     // Core supplies the approved logical keys and routes pressed edges only.
+    void ConfigureDevices(const TArray<FKey>& Logical);
+    bool DeviceInput(WayfinderII::EDeviceInput Action);
+    bool DeviceActive() const;
+    void CancelDevice();
+    void DispatchDevices();
     void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
     void OpenConstruction();
     void UseFieldTarget();
@@ -74,6 +79,9 @@ private:
     void LeaveWorkshop(bool Restore=true);
     TSharedPtr<WayfinderII::FPlacement> Construction;
     void DrawConstruction();
+    TSharedPtr<WayfinderII::FDevicePrompt> DevicePrompt;
+    bool DeviceReady() const;
+    bool DrawDevice();
     FTimerHandle GestureTimer;
     EMouseCaptureMode PriorCapture=EMouseCaptureMode::CapturePermanently;
     EMouseLockMode PriorLock=EMouseLockMode::LockOnCapture;

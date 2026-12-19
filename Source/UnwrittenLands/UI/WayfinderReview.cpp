@@ -249,16 +249,16 @@ bool AWayfinderHUD::ReviewStep(float)
         auto Free=[this,PC]{ return !Menu && !PC->IsPaused() && !PC->bShowMouseCursor; };
         const auto Current=Expression->Expression.Gesture;
         UE_LOG(LogTemp,Display,TEXT("WAYFINDER WALK phase=%d gesture=%d prints=%d key=%s"),Camera->CameraPhase(),
-            int(Current),Camera->VerifiedPrints,*PC->KeyLabel(EKeys::E));
+            int(Current),Camera->VerifiedPrints,*PC->KeyLabel(EKeys::G));
         switch (ReviewIndex)
         {
         case 0:
             if (!At(EFieldPage::Home) || !Menu->HasReviewFocus(0)) return Fail();
             if (Inherited && (PC->BoundKey(EKeys::W)!=EKeys::D || PC->BoundKey(EKeys::D)!=EKeys::E ||
-                PC->BoundKey(EKeys::E)!=(Restart ? EKeys::Q : EKeys::W))) return Fail();
+                PC->BoundKey(EKeys::E)!=EKeys::W || PC->BoundKey(EKeys::G)!=(Restart ? EKeys::Q : EKeys::G))) return Fail();
             if (Restart)
             {
-                if (PC->BoundKey(EKeys::E)!=EKeys::Q || Session->Preferences->Options.Master!=95 ||
+                if (PC->BoundKey(EKeys::G)!=EKeys::Q || Session->Preferences->Options.Master!=95 ||
                     !Session->Preferences->Options.HighContrast || !Go(TEXT("The Explorer’s Journal")) ||
                     !Go(TEXT("Photographs")) || !At(EFieldPage::Album)) return Fail();
                 ReviewIndex=40;
@@ -268,7 +268,7 @@ bool AWayfinderHUD::ReviewStep(float)
                 if (!Go(TEXT("Settings")) || !Go(TEXT("Keybinds")) || !Go(TEXT("Travel")) ||
                     !Go(TEXT("Field actions"))) return Fail();
                 Key(EKeys::Q);
-                if (!Focused(EFieldPage::Controls,TEXT("Field actions")) || PC->BoundKey(EKeys::E)!=EKeys::Q) return Fail();
+                if (!Focused(EFieldPage::Controls,TEXT("Field actions")) || PC->BoundKey(EKeys::G)!=EKeys::Q) return Fail();
             }
             break;
         case 1:
@@ -315,7 +315,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 11:
             if (!Free()) return Fail();
-            Tap(EKeys::E);
+            Tap(EKeys::G);
             break;
         case 12:
             if (!Focused(EFieldPage::Actions,TEXT("Wave")) || !Go(TEXT("Wave"))) return Fail();
@@ -327,7 +327,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 14:
             if (!Free() || Current!=Gesture::Idle) return Fail();
-            Tap(EKeys::E);
+            Tap(EKeys::G);
             break;
         case 15:
             if (!Go(TEXT("Sit down"))) return Fail();
@@ -360,7 +360,7 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Free()) return Fail();
             ReviewIndex=20;
             return true;
-        case 17: Tap(EKeys::E); break;
+        case 17: Tap(EKeys::G); break;
         case 18:
             if (!Focused(EFieldPage::Actions,TEXT("Stand up"))) return Fail();
             Shot(TEXT("Stand"));
@@ -464,7 +464,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 44:
             if (!Free()) return Fail();
-            Tap(EKeys::E);
+            Tap(EKeys::G);
             break;
         case 45:
             if (!Focused(EFieldPage::Actions,TEXT("Wave")) || !Go(TEXT("Point"))) return Fail();
@@ -473,7 +473,7 @@ bool AWayfinderHUD::ReviewStep(float)
             if (!Free() || Current!=Gesture::Point) return Fail();
             Shot(TEXT("Point"));
             break;
-        case 47: Tap(EKeys::E); break;
+        case 47: Tap(EKeys::G); break;
         case 48: if (!Go(TEXT("End gesture"))) return Fail(); break;
         case 49:
             if (!Free() || Current!=Gesture::Idle) return Fail();

@@ -325,12 +325,12 @@ void SWayfinderMenu::BuildPage()
             : Solo ? TEXT("Save a waymark before leaving to remember this spot.")
             : TEXT("The world keeps moving. Waymarks are available in solo play.");
         if (Ready && !Showcase && Session->FrontDoor &&
-            AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){return Key.Original==EKeys::E;}))
+            AHorizonController::Bindings().ContainsByPredicate([](const FExplorerKey& Key){return Key.Original==EKeys::G;}))
             Rows[0].Hint=Session->PressToOpen() && !Session->HUD->LegacyActions() ?
                 FString::Printf(TEXT("Press %s for gestures. Aim and confirm with Enter or A. Press %s for your field guide."),
-                    *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H)) :
+                    *Session->PC->KeyLabel(EKeys::G),*Session->PC->KeyLabel(EKeys::H)) :
                 FString::Printf(TEXT("Hold %s and aim for gestures. Release to choose. Press %s for your field guide."),
-                *Session->PC->KeyLabel(EKeys::E),*Session->PC->KeyLabel(EKeys::H));
+                *Session->PC->KeyLabel(EKeys::G),*Session->PC->KeyLabel(EKeys::H));
         break;
     }
     case EFieldPage::Journal:
