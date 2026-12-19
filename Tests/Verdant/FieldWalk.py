@@ -34,6 +34,8 @@ PAGES=(
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
     ("RidgeDetail","Rock detail",11,"The same glacial formation with and without the finer surface. Check the contact at the skyline, then compare the Divide."),
     ("RidgeGrass","Path shoulder",11,"Follow the open ground right of the trail. The second walk admits thin patches where daylight reaches damp ground."),
+    ("HighCapillary","Corrie · shallow riffle","Riffle","Two editor studies. Look for broken light across the riffle and the dark edge of the far boulder at the pool."),
+    ("WildwoodCapillary","Wildwood · pool reflection","Pool","Compare Shoals with the filtered ripples. The stones below the glare remain visible."),
     ("HighBrook","Corrie · stream glare","Riffle","Two experimental surfaces. The riffle loses some glare. Switch to Pool to see the altered reflection beneath the rock."),
     ("WildwoodBrook","Wildwood · stream glare","Pool","The same change broadens the glare over the gravel. This material remains experimental."),
     ("ShelfCompare","Ridge · bedrock ledges",11,"Two fresh islands, each with its own forest. Inspect the tilted ledges above the path, then select Divide for the distant view."),

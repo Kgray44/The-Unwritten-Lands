@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
 import Freshwater as water
 
 
-def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False):
+def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False,run=False):
     src=water.source(water.ROOT/water.INPUT)
     code=water.broken(src) if current else water.derive(src)
     stripped=code
@@ -43,6 +43,14 @@ def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=Fa
         assert code.count("StormSpecular = DrySpecular")==1
         assert code.count("slope+=wadeSlope*Relief;")==1
         assert code.count("foam=saturate(foam+wadeFoam*WakeGain);")==1
+    if run:
+        code=water.white_run(src)
+        assert code.count(water.RUN)==code.count(water.FACETS)==1
+        assert code.index("float water =")<code.index("float riverDepth =")<code.index("float swift=")
+        assert code.endswith(src.replace("\r","").split("SurfaceOpacity = saturate(.10")[1])
+        assert "float veil" not in code and "float poolCover" not in code
+        assert "tumbling=riverMix*activeReach*" in code
+        assert "lerp(baseRough,brokenGloss,riverMix)" in code
     try:
         water.derive(src+"// local edit")
     except ValueError:
@@ -89,6 +97,8 @@ float4 main() : SV_Target0 {
         native=native.with_name("M_Brook.uasset")
     if transfer:
         native=native.with_name("M_Capillary.uasset")
+    if run:
+        native=native.with_name("M_WhiteRun.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1
@@ -104,3 +114,4 @@ if __name__=="__main__":
     shader(sys.argv[1],shoal=True)
     shader(sys.argv[1],brook=True)
     shader(sys.argv[1],transfer=True)
+    shader(sys.argv[1],run=True)

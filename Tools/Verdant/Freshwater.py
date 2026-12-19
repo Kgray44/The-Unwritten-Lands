@@ -237,8 +237,37 @@ brokenGloss=sqrt(sqrt(width2*width2+poolCover*capillary2*capillary2));"""
     return text.replace(old,TRANSFER)
 
 
-def variant(current,irregular,shoal=False,wind=False,transfer=False):
-    require(sum(map(bool,(current,irregular,shoal,wind,transfer)))<=1,"choose one current treatment")
+# Only transfer the riffle response to shallow, fast inland flow. The
+# optical return, shimmer, wake and tidal blend stay with the outlet.
+RUN = """
+float runSpeed=speed*abs(Drift);
+float head=runSpeed*runSpeed/(9.81*max(.035,riverDepth));
+riverMix*=smoothstep(.50,1.22,runSpeed)*smoothstep(.27,.95,head)
+    *smoothstep(.018,.080,riverDepth)*(1.-smoothstep(.30,.50,riverDepth));
+float swift=smoothstep(.45,1.85,lerp(speed,runSpeed,riverMix));
+"""
+
+
+def white_run(source):
+    body=shoals(source)
+    setup=BREAKUP.split("float gravel")[0]
+    marker="float swift = smoothstep(.45,1.85,speed);"
+    require(body.count(setup)==body.count(marker)==1,"run boundary")
+    body=body.replace(setup,"").replace(marker,setup+RUN)
+    # Keep the original colour, volume and surface opacity. Use the
+    # authored roughness response only where the run is actually active.
+    before,tail=body.split("float through =")
+    rough="float brokenGloss ="
+    roughness=rough+tail.split(rough)[1].split("SurfaceOpacity=")[0]
+    src=source.replace("\r","")
+    mask="float waterMask =" + tail.split("float waterMask =")[1].split("float veil =")[0]
+    return before+mask+roughness+src[src.index("SurfaceOpacity = saturate(.10"):]
+
+
+def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False):
+    require(sum(map(bool,(current,irregular,shoal,wind,transfer,run)))<=1,"choose one current treatment")
+    if run:
+        return PROJECT.with_name("WhiteRun127"),white_run,"M_WhiteRun"
     if transfer:
         return PROJECT.with_name("Capillary127"),capillary,"M_Capillary"
     if wind:
@@ -252,8 +281,8 @@ def variant(current,irregular,shoal=False,wind=False,transfer=False):
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False):
-    project,expression,_=variant(current,irregular,shoal,wind,transfer)
+def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,run=False):
+    project,expression,_=variant(current,irregular,shoal,wind,transfer,run)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -269,7 +298,7 @@ def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False):
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args,"-WhiteRunWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -307,8 +336,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"],["--stage-run"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary",sys.argv[1]=="--stage-run")
     else:
         import unreal
         author(unreal)

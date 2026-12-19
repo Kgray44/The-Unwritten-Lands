@@ -247,8 +247,13 @@ def audit(log):
     if "-CheckCatchment" in data:
         expected="131612" if "-WildwoodCorries" in data else "127987"
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
-    if "-BrookWater" in data or "-CapillaryWater" in data:
+    if "-BrookWater" in data or "-CapillaryWater" in data or "-WhiteRunWater" in data:
         assert "-WildwoodWater" in data and "-CreekFlowAudit" in data
+    if "-WildwoodReachReview" in data and "-WildwoodWater" not in data:
+        # A stock comparison must really render the original film and no optical UVs.
+        original = re.findall(r"WILDWOOD_RIVER film=([^ ]+) sampled=([0-9]+) points=([0-9]+) bytes=([0-9]+)", data)
+        nodes = "65425" if "-WildwoodCorries" in data else "61809"
+        assert original == [("M_RiverOutlet","0",nodes,"0")] and "WILDWOOD_OPTICS" not in data
     if "-WildwoodWater" in data:
         expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
         if "-RiffleWater" in data:
@@ -263,6 +268,9 @@ def audit(log):
         if "-CapillaryWater" in data:
             assert expected=="M_Freshwater"
             expected="M_Capillary"
+        if "-WhiteRunWater" in data:
+            assert expected=="M_Freshwater"
+            expected="M_WhiteRun"
         (samples,points),=re.findall(r"WILDWOOD_RIVER film="+expected+r" sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
         if "-CreekFlowAudit" in data:
