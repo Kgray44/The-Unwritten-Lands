@@ -12,6 +12,8 @@
 #include "Verdant/StoneFilter.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Async/ParallelFor.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/WoodlandBank.h"
@@ -362,6 +364,56 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         for (int I=1;I<Course.Count;++I) Rows.Add(FReachRow::Read(Course,I));
     }
     const std::span<const FReachRow> Reaches(Rows.GetData(),size_t(Rows.Num()));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Only first-use interiors are independent. Shared corners/edges, index
+    // ownership, discharge, rock lips and normal addition keep their old order.
+    struct FPoolCell { int32 Key,First,Last; };
+    struct FPoolPoint { Coast::RillVertex V; Coast::RockStrike Strike; };
+    constexpr int32 Across=15, PerCell=Across*Across, BatchSize=32;
+    TArray<FPoolCell> Jobs;
+    TArray<FPoolPoint> Buffer;
+    const FPoolPoint* Interior=nullptr;
+    int32 Job=0, Used=0, BaseX=0, BaseY=0;
+    if (Planned && Prepared && D==Across+1 && FromGrid && IsWildwood() && Render &&
+        GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("CreekInteriors")))
+    {
+        Jobs.Reserve(Region.Num());
+        for (const auto& It:Region) Jobs.Add(FPoolCell{It.Key,It.Value.X,It.Value.Y});
+        Jobs.Sort([](const FPoolCell& A,const FPoolCell& B){return A.Key<B.Key;});
+        Buffer.SetNum(BatchSize*PerCell);
+    }
+    auto BeginInterior=[&](int32 Key)
+    {
+        Interior=nullptr;
+        if (!Jobs.IsValidIndex(Job) || Jobs[Job].Key!=Key) return;
+        const int32 Slot=Job%BatchSize;
+        if (!Slot)
+        {
+            const int32 Count=FMath::Min(BatchSize,Jobs.Num()-Job);
+            ParallelFor(Count,[&Course,Field,Reaches,In=Jobs.GetData()+Job,Out=Buffer.GetData(),
+                               LandPoints=Terrain.GetData()](int32 L)
+            {
+                const auto& Cell=In[L];
+                const int32 X0=Cell.Key%257-128,Y0=Cell.Key/257-128;
+                for (int32 B=1;B<=Across;++B)
+                for (int32 A=1;A<=Across;++A)
+                {
+                    const int32 I=X0*(Across+1)+A,J=Y0*(Across+1)+B;
+                    const auto F=Coast::RillFace(double(I)/Course.Divisions,double(J)/Course.Divisions);
+                    const int32 K=(F.Y+128)*257+128+F.X;
+                    const double H=F.At(LandPoints[K].Z,LandPoints[K+F.Step].Z,LandPoints[K+257*F.Step].Z);
+                    auto& Sample=Out[L*PerCell+(B-1)*Across+A-1];
+                    Sample.V=Course.Vertex(Field,I*Course.Pitch,J*Course.Pitch,H*.01,
+                                           Cell.First,Cell.Last,Reaches,&Sample.Strike);
+                }
+            });
+        }
+        BaseX=(Key%257-128)*D;
+        BaseY=(Key/257-128)*D;
+        Interior=Buffer.GetData()+Slot*PerCell;
+        ++Job;
+    };
+#endif
     int Reverse=0;
     auto Node=[&](int I,int J,const FIntPoint& Range,bool Shared)
     {
@@ -375,7 +427,18 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const int K=(F.Y+128)*257+128+F.X;
         const double H=F.At(Z(K),Z(K+F.Step),Z(K+257*F.Step));
         Coast::RockStrike Strike;
-        auto V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches,Render ? &Strike : nullptr);
+        Coast::RillVertex V;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Interior && !Shared)
+        {
+            const auto& Point=Interior[(J-BaseY-1)*Across+I-BaseX-1];
+            V=Point.V;
+            Strike=Point.Strike;
+            ++Used;
+        }
+        else
+#endif
+            V=Course.Vertex(Field,X,Y,H*.01,Range.X,Range.Y,Reaches,Render ? &Strike : nullptr);
 #if !UE_BUILD_SHIPPING
         Candidates+=Range.Y-Range.X+1;
         if (Verify)
@@ -451,13 +514,27 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     {
         const int K=(Y+128)*257+X+128;
         if (const auto* Range=Planned && !Layout.IsPatch(K) ? nullptr : Region.Find(K))
+        {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (!Jobs.IsEmpty()) BeginInterior(K);
+#endif
             Coast::RillPatch(X,Y,D,PatchIds.GetData(),*Range,Node,Face);
+        }
         else if (Planned && Layout.NeedsFan(K)) Layout.Defer(K,D,BedIndices,Seams);
         else BedIndices.Append({K,K+257,K+1,K+1,K+257,K+258});
     }
 #if !UE_BUILD_SHIPPING
     const double WalkMs=(FPlatformTime::Seconds()-WalkStart)*1000.;
     const uint64 ReachBytes=Rows.GetAllocatedSize();
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (!Jobs.IsEmpty())
+    {
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_INTERIORS cells=%d used=%d total=%d bytes=%llu verify=%d mismatches=%d"),
+            Job,Used,Layout.Nodes,static_cast<unsigned long long>(Buffer.GetAllocatedSize()+Jobs.GetAllocatedSize()),int(Verify),Mismatches);
+        Buffer.Empty();
+        Jobs.Empty();
+    }
 #endif
     Rows.Empty();
     RockLips.RemoveAll([](const FRockLip& Lip){return Lip.Energy<=0.;});

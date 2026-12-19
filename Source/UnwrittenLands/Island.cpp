@@ -895,26 +895,66 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
             Triangles.Append({K,K+Width,K+1,K+1,K+Width,K+Width+1});
         }
     }
-    for (int32 k=0;k<Count;++k)
+    // All neighbouring height reads are now stable. Bind only numerical
+    // inputs and give each job exclusive output indices before carving.
+    const bool HasCoves=Coast::HasCoves(Recipe.SurfaceVersion());
+    const auto FrameAt=[Sites=P.GetData(),Masks=ReuseShore ? Color.GetData() : nullptr,Field,HasCoves](
+        int32 k,FVector& OutNormal,FProcMeshTangent& OutTangent) -> FLinearColor
     {
         int32 i=k%Width, j=k/Width;
-        FVector Dx = P[k+(i<N)]-P[k-(i>0)];
-        FVector Dy = P[k+Width*(j<N)]-P[k-Width*(j>0)];
+        FVector Dx = Sites[k+(i<N)]-Sites[k-(i>0)];
+        FVector Dy = Sites[k+Width*(j<N)]-Sites[k-Width*(j>0)];
         FVector Normal = FVector::CrossProduct(Dx,Dy).GetSafeNormal();
-        Normals.Add(Normal);
-        Tangents.Emplace(Dx.GetSafeNormal(),false);
-        const double X=P[k].X*.01,Y=P[k].Y*.01,Z=P[k].Z*.01;
+        OutNormal=Normal;
+        OutTangent=FProcMeshTangent(Dx.GetSafeNormal(),false);
+        const double X=Sites[k].X*.01,Y=Sites[k].Y*.01,Z=Sites[k].Z*.01;
         const double Moisture = Field.Noise(X,Y,52.,12)*.5+.5;
         const FLinearColor Sward = FMath::Lerp(FLinearColor(.22f,.185f,.066f), FLinearColor(.044f,.106f,.038f),float(Moisture));
         const FLinearColor Beach = FMath::Lerp(FLinearColor(.39f,.29f,.165f),Sward,float(Coast::Ramp(1.,4.,Z)));
         const float Rock = float(Coast::Ramp(.06,.23,1.-Normal.Z));
-        const auto Shore=ReuseShore ? Coast::ShoreLandform{Color[k].A,Color[k].R,0.,0.} :
-            Coast::HasCoves(Recipe.SurfaceVersion()) ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
+        const auto Shore=Masks ? Coast::ShoreLandform{Masks[k].A,Masks[k].R,0.,0.} :
+            HasCoves ? Coast::LandformAt(Field,X,Y,Z) : Coast::ShoreLandform{1.,0.,0.,0.};
         const float Exposed=FMath::Max(Rock,float(Shore.Rock));
         FLinearColor Tint=FMath::Lerp(Beach,FLinearColor(.13f,.115f,.1f),Exposed);
         Tint.A=float(Shore.Sand)*(1.f-Exposed);
-        if (ReuseShore) Color[k]=Tint;
-        else Color.Add(Tint);
+        return Tint;
+    };
+    const bool WoodlandFrames=Prepared && !ReuseShore && IsWildwood() &&
+        GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone
+#if UE_BUILD_DEVELOPMENT
+        && !FParse::Param(FCommandLine::Get(),TEXT("GroundSerialFrames"))
+#endif
+        ;
+    const double FrameStart=Probe.Now();
+    if (WoodlandFrames)
+    {
+        Normals.SetNumUninitialized(Count);
+        Tangents.SetNum(Count);
+        Color.SetNumUninitialized(Count);
+        auto Fill=[&FrameAt,Up=Normals.GetData(),Axes=Tangents.GetData(),Tints=Color.GetData()](int32 Lane)
+        {
+            for (int32 K=Count*Lane/8;K<Count*(Lane+1)/8;++K)
+                Tints[K]=FrameAt(K,Up[K],Axes[K]);
+        };
+        ParallelFor(8,Fill);
+    }
+    else
+    {
+        for (int32 k=0;k<Count;++k)
+        {
+            FVector Up;
+            FProcMeshTangent Axis;
+            const FLinearColor Tint=FrameAt(k,Up,Axis);
+            Normals.Add(Up);
+            Tangents.Add(Axis);
+            if (ReuseShore) Color[k]=Tint;
+            else Color.Add(Tint);
+        }
+    }
+    if (Probe.Audit)
+    {
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_GROUND_FRAMES parallel=%d count=%d ms=%.4f"),
+            int(WoodlandFrames),Count,(Probe.Now()-FrameStart)*1000.);
     }
     // Override only unedited Windward defaults during construction. The
     // resulting components retain their MIDs and weather bindings.

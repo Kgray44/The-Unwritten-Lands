@@ -40,7 +40,32 @@ def grass_pair(control,candidate):
     return len(control[1])
 
 
-def run(log,*,diagnostic=False):
+def ground_receipt(data,parallel):
+    """Inspect the installed sections after the creek has carved its banks."""
+    assert "-GroundVerify" in data and "-ReachVerify" in data
+    assert ("-CreekInteriors" in data)==parallel
+    assert ("-GroundSerialFrames" in data)!=parallel
+    session,=data.split("VALLEY_GENESIS recipe=8")[1:]
+    land,=re.findall(r"digest=([0-9a-f]+) nodes=66049",session)
+    corrie=land=="996ef6ce"
+    nodes=65425 if corrie else 61809
+    vertices,faces=(131612,261548) if corrie else (127987,254330)
+    assert f"VALLEY_MESH points={vertices} faces={faces} fields=1 sampled={vertices} " in session
+    assert f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={nodes} " in session
+    assert f"WILDWOOD_FIELDS identical={vertices} channels=3" in session
+    assert data.count("GENESIS_GROUND_CHECK ")==2
+    hashes=re.findall(r"GENESIS_GROUND_CHECK stage=1 ground=([A-Fa-f0-9]{40}) sea=([A-Fa-f0-9]{40}) body=3",data)
+    assert len(hashes)==2
+    assert data.count("WILDWOOD_INTERIORS ")==int(parallel)
+    if parallel:
+        proof,=re.findall(r"WILDWOOD_INTERIORS cells=(\d+) used=(\d+) total=(\d+) bytes=(\d+) verify=1 mismatches=0",session)
+        cells,used,total,size=map(int,proof)
+        assert used==225*cells and total==nodes and .8*nodes<used<nodes
+        assert 0<size<=1024*1024
+    return hashes
+
+
+def run(log,*,diagnostic=False,ground=False):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "WILDWOOD_FLOOR roots=" in data
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material|-WildTravel",data)
@@ -89,6 +114,8 @@ def run(log,*,diagnostic=False):
     assert bool(grass)==diagnostic, "Use --grass-pair for diagnostic logs only"
     if diagnostic:
         return meta,floor,proof,grass
+    if ground:
+        return meta,floor,proof
     arrival=[float(r[header.index("FrameTime")]) for r in frames[289:819]]
     print("Entry 290..819 peak ms",max(arrival),"at",290+arrival.index(max(arrival)),
           "over 50 ms",sum(ms>50 for ms in arrival))
@@ -105,6 +132,15 @@ def run(log,*,diagnostic=False):
 if __name__=="__main__":
     if sys.argv[1]=="--route":
         print(route(sys.argv[2]) if len(sys.argv)>2 else route())
+    elif sys.argv[1]=="--ground-pair":
+        assert len(sys.argv)==4
+        left,right=map(Path,sys.argv[2:])
+        a=ground_receipt(left.read_text(errors="replace"),False)
+        b=ground_receipt(right.read_text(errors="replace"),True)
+        assert a==b,(a,b)
+        control=run(left,ground=True)
+        assert control==run(right,ground=True)
+        print("PASS ground, sea, reach projections and",len(control[1]),"floor samples",a[-1])
     elif sys.argv[1]=="--grass-pair":
         assert len(sys.argv)==4
         control=run(Path(sys.argv[2]),diagnostic=True)
