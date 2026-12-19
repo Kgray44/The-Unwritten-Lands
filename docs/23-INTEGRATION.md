@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Wayfinder II authorization · 18 December 2026
+
+[Guide 53 · Wayfinder II](53-WAYFINDER-II.md) records owner rejection of the prior player-facing interface and the abandoned local uncommitted redesign. Core should grant a fresh clean implementation scope from an admitted GitHub head and record its actual branch/paths/lease/adapters/return; do not transfer old local WIP or destructively reset anything. One replacement Wayfinder assignment with independently qualified UI slices; gameplay/domain ownership and Core integration/package authority retained. This entry records policy only, not dispatch, qualification or new release.
+
 ## Verdant admission · 18 December 2026
 
 21:51 EST. Core 287ecce6 expands the fitted red spruce to 6,497 on Windward v7. Fidelity and Optimization reviewed aba59382 on the same walk and ten reference stations. Retain the sparse crown and ford timing findings in [the delivery log](STATUS.md). Recipe 8 remains a separate fresh-world editor experiment. Core 6272b862 adds a restricted waymark test. Its checker passed synthetic routes and rejected twelve altered inputs.

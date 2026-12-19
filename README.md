@@ -28,6 +28,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 ## Current owner direction · 18 December 2026
 
+**Project Wayfinder II — high-priority game interface overhaul.** [New governing design and launch assignment](docs/53-WAYFINDER-II.md) rejects the existing generic text-row presentation and abandons the stopped uncommitted redesign. A fresh native game UI: gesture wheel, contextual actions, visual construction and placement, live character/wardrobe, cinematic navigation/HUD, journal/map/photo and in-world engineering. Preserve real mechanics, data and authority; distinguish functional tests from visual/interaction and owner acceptance. Core integrates; one replacement UI track, guide 44 applies.
+
 **Project Verdant — high-priority environmental realism.** [Master plan and four scoped tracks](docs/46-VERDANT.md): [Terra (geological terrain)](docs/47-VERDANT-TERRA.md), [Arbor (botanical assets)](docs/48-VERDANT-ARBOR.md), [Biosphere (ecological PCG)](docs/49-VERDANT-BIOSPHERE.md), [Aesthetica (photoreal asset/material/atmosphere pipeline)](docs/50-VERDANT-AESTHETICA.md). Build an original reference temperate mountain valley, five repeatable scenes and affordable native-quality tiers ([qualification](docs/51-VERDANT-QUALIFICATION.md)); deliver independent visible improvements throughout. Core integrates and publishes; Living Landscape remains scenic lead, Optimization extends existing systems, guide 44 applies. [Launch prompts and addenda](docs/52-VERDANT-LAUNCH.md). Design authorization is not proof of implementation or a new package.
 
 **Productive work only.** [Guide 44 — execution and parking](docs/44-PRODUCTIVE-EXECUTION.md) requires every specialist to deliver real independently actionable work, then safely stop when ready/blocked/complete with no further worthwhile increment. Core integrates promptly; no busy polling, redundant audits, repeated unchanged builds/tests or invented work. All authorized tracks, including the four Verdant tracks, need not run continuously.
@@ -130,7 +132,8 @@ These guides define intended development, not completed features. World developm
 |---|---|
 | [19 · Game design and feel](docs/19-GAME-DESIGN-FEEL.md) | Exploration, emotional experience, visual identity and shared discovery |
 | [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
-| [21 · Wayfinder](docs/21-WAYFINDER.md) | Native UI, menus, settings, journal, instruments and photography |
+| [21 · Wayfinder](docs/21-WAYFINDER.md) | Existing functional UI contracts; presentation superseded by Wayfinder II |
+| [53 · Wayfinder II](docs/53-WAYFINDER-II.md) | Owner-directed original native game UI overhaul, interaction modes and launch assignment |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
 | [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O11 parallel performance missions and evidence |
 | [25 · Performance architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) | Canopy, streaming, atmosphere, water, particles and adaptive quality |

@@ -1,5 +1,7 @@
 # 41 · Project Ingenuity
 
+> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) requires a dedicated in-world assembly interface, actual visual pieces, candidate/axis/port highlights, free placement and optional snap, routing and inspect, live valid quantities with units, optional real schematic/diagnostics. No universal settings list for physical assembly; retain Ingenuity solver and host/shared authority, integrate Wayfinder and Homestead via approved adapters.
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route
