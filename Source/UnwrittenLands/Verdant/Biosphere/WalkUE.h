@@ -16,8 +16,11 @@ inline bool WalkAllowed(bool valleyReview)
 // No additional tick, HISM, mesh path, collision, save or canopy replacement.
 struct FWalk
 {
+    explicit FWalk(bool banks=false):Plan(banks),Banks(banks) {}
     FRegion RegionKey{};
     WalkPlan Plan;
+    bool Banks;
+    int ChannelChecks=0,DryRims=0;
     Observation Stats;
     int Steps=0;
     double PeakMs=0.,AppendMs=0.;
@@ -67,7 +70,8 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     if (start-stepStart>=.001) return true;
     if (!state)
     {
-        state=MakeUnique<FWalk>();
+        state=MakeUnique<FWalk>(scene.ValleyReview &&
+            FParse::Param(FCommandLine::Get(),TEXT("FordBanks")));
         state->RegionKey=Region(*scene.Owner.Get());
     }
     FWalk& w=*state;
@@ -81,8 +85,32 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             w.Stats.State=*error;
             return false;
         }
-        w.Full=PlacementDigest(w.Full,p);
-        return true;
+        if (p.X>=0.) return true;
+        const auto contact=[&](double x,double y,bool channel){
+            const auto site=Sample(*scene.Owner.Get(),FVector2D(x,y));
+            if (!site.IsSet() || !(site->RegionKey==w.RegionKey) ||
+                !(FMath::Abs(site->LocalM.Z-scene.Ground(x,y))<=.002)) return false;
+            const auto& q=site->Water;
+            if (q.World!=w.RegionKey.World || !FMath::IsFinite(q.BedM) ||
+                !(q.Wetness>=0. && q.Wetness<=1. && q.Rain>=0. && q.Rain<=1.)) return false;
+            if (channel)
+            {
+                if (q.Body!=Confluence::EBody::Channel || !(q.DepthM>0.) ||
+                    !q.Reach.IsSet() || *q.Reach<0 || !q.SurfaceM.IsSet() ||
+                    !q.DischargeM3s.IsSet() || !FMath::IsFinite(*q.DischargeM3s) || !(*q.DischargeM3s>0.) ||
+                    !(FMath::Abs(*q.SurfaceM-q.BedM-q.DepthM)<.0001)) return false;
+                ++w.ChannelChecks;
+            }
+            else
+            {
+                if (q.Body!=Confluence::EBody::Dry || q.DepthM!=0. || q.DischargeM3s.IsSet()) return false;
+                ++w.DryRims;
+            }
+            return true;
+        };
+        if (w.Banks && CheckBankContacts(scene,p,contact)) return true;
+        w.Stats.State=Outcome::Contact;
+        return false;
     };
     // Time check between quanta. A single triangle query or allocation
     // cannot be preempted. A 1 ms target is not a frame-time guarantee.
@@ -94,6 +122,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             if (w.Plan.OfferAll(scene,snapshot,[&](const Plant& p){
                 scene.Plants[5+int(p.Kind)].Add(Pose(p));
                 digest=(digest^p.Id)*1099511628211ull;
+                w.Full=PlacementDigest(w.Full,p);
             }))
             {
                 w.Stats.Offered=w.Plan.Count();
@@ -113,6 +142,12 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
         int(w.Plan.State()),int(w.Stats.State),w.Plan.Indexed(),w.Plan.Count(),w.Plan.Checked(),
         w.Stats.Offered,uint64(digest),uint64(w.Full),w.AppendMs,w.Steps,w.Stats.ElapsedMs,w.PeakMs,uint64(w.Plan.Bytes()),
         w.Stats.MaxRain,w.Stats.MaxWetness);
+    if (w.Banks)
+    {
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_BANKS withheld=%d offered=%d channel=%d dry_rim=%d"),
+            int(w.Plan.Withheld()),w.Plan.State()==WalkStage::Offered ? w.Plan.BankCount() : 0,
+            w.ChannelChecks,w.DryRims);
+    }
     state.Reset();
     return false;
 }

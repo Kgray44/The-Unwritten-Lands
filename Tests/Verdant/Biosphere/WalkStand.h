@@ -100,7 +100,7 @@ struct WalkStand:StockFixture
         constexpr double pitch=512./72;
         auto colony=[&](auto cell){
             const int i=cell.X,j=cell.Y;
-            if (i< -4 || i>13 || std::abs(j)>5) return;
+            if (i< -6 || i>13 || std::abs(j)>5) return;
             Colony((i+Coast::Unit(Field.Seed,i,j,911))*pitch,(j+Coast::Unit(Field.Seed,i,j,912))*pitch,i,j,0.,0.);
         };
         for (int i=0;i<grid.Nearby();++i) colony(grid.Early(i));
@@ -108,12 +108,12 @@ struct WalkStand:StockFixture
         for (int i=0;i<grid.All();++i)
         {
             const auto c=grid.Island(i);
-            if (c.X< -4 || c.X>13 || std::abs(c.Y)>5) continue;
+            if (c.X< -6 || c.X>13 || std::abs(c.Y)>5) continue;
             for (int k=0;k<4;++k) FacesOfRock(2*c.X+k%2,2*c.Y+k/2,.5*pitch);
             if (!grid.IsEarly(c)) colony(c);
         }
         for (int k=1;k+1<Course.Num();++k)
-            if (std::abs(Course[k].X-3600.)<5800. && std::abs(Course[k].Y)<3400.) DressReach(k);
+            if (std::abs(Course[k].X-3600.)<8000. && std::abs(Course[k].Y)<4400.) DressReach(k);
         for (int k=0;k<384;++k) Strand(k);
     }
 };
