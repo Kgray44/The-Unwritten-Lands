@@ -71,7 +71,7 @@ int main()
         {
             ++visits;
             const auto* opening=base->Resolve(t,s,owner);
-            assert(opening==first && !job->Resolve(live,opening,s));
+            assert(opening==first && !job->Resolve(live,opening,s) && !job->Receipt());
             const auto start=Timer::now();
             for (int i=0;i<64 && std::chrono::duration<double>(Timer::now()-start).count()<.00085;++i)
             {
@@ -93,6 +93,10 @@ int main()
         assert(!ValidRows(b->Trees(),b->Groups(),b->Physical,EStandArea::Opening));
         assert(CurrentGrant(t,world,t.World,t.Edits) && !CurrentGrant(b->Input,world,t.World,t.Edits));
         const R::PilotProof proof(*b);
+        const auto* report=job->Receipt();
+        assert(report && report->Trees==17 && report->Physical==12 && report->Herbs==271 &&
+            report->Groups==5 && report->Proof.Ids==proof.Ids && report->Proof.Trunks==proof.Trunks &&
+            report->Proof.Full==proof.Full);
         std::printf("ids=%016llx trunks=%016llx full=%016llx\n",proof.Ids,proof.Trunks,proof.Full);
         for (const auto& p:b->Trees())
         {
@@ -148,7 +152,7 @@ int main()
             job->Advance(permit,mode==5 && n==2 ? nullptr : first,world,s,veto);
         }
         if (mode==4) s.Plants[5].pop_back();
-        assert(job->State()==R::Phase::Fallback && !job->Resolve(live,first,s));
+        assert(job->State()==R::Phase::Fallback && !job->Resolve(live,first,s) && !job->Receipt());
         if (mode<2) assert(calls==287 && job->Failure()==R::Hold::Live);
         assert(first==base->Resolve(t,s,owner) && R::UplandOpeningReady(*first));
     }
