@@ -36,7 +36,8 @@ struct Skin
 // Two oblique joint families. The first crosses multiple beds. The
 // shorter fractures terminate at the bedding planes. A warped dip field
 // runs continuously across the original four-metre diagonal edges.
-inline Point Weather(const Coast::Field& field,double x,double y,double z)
+template<class Samples>
+inline Point Weather(const Samples& field,double x,double y,double z)
 {
     using Coast::Unit;
     using Coast::Ramp;
@@ -86,17 +87,69 @@ inline Point Weather(const Coast::Field& field,double x,double y,double z)
 // entire footprint, including authored overlays and engineering supports.
 // Refuse any unrecognised bed or mismatched sampled height, even if dry.
 template<class ReadDry>
+bool LoadSupport(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,const ReadDry& readDry,
+                 std::span<const Disk> exclusions,Support& ground)
+{
+    if (!cleared || recipe!=7 || field.Seed!=1166 || field.Radius!=512. ||
+        field.Relief!=84. || digest!=Windward) return false;
+    if (exclusions.size()>MaxExclusions) return false;
+    for (const auto& disk:exclusions)
+        if (!std::isfinite(disk.X) || !std::isfinite(disk.Y) ||
+            !std::isfinite(disk.Radius) || !(disk.Radius>0.)) return false;
+    return ground.Load(field,readDry,4.);
+}
+
+inline double Nearest(double x,double y,std::span<const Disk> exclusions)
+{
+    double nearest=Taper;
+    for (const auto& disk:exclusions)
+    {
+        const double dx=x-disk.X,dy=y-disk.Y;
+        const double limit=disk.Radius+Margin+nearest;
+        if (std::abs(dx)>limit || std::abs(dy)>limit) continue;
+        // The whole disk is strictly inside the zero-wear collar. Only
+        // the collar and taper need the original rounded radial distance.
+        if (dx*dx+dy*dy<disk.Radius*disk.Radius) return 0.;
+        nearest=std::min(nearest,std::hypot(dx,dy)-disk.Radius-Margin);
+        if (nearest<=0.) break;
+    }
+    return nearest;
+}
+
+template<class Samples>
+inline Point Cut(const Samples& field,double x,double y,double z,double rock,double nearest)
+{
+    auto point=rock>0.?Weather(field,x,y,z):Point{x,y,z-.032,-.032,.13f,.115f,.10f,0.f};
+    point.Offset=Coast::Mix(-.032,point.Offset,rock);
+    point.Coverage*=float(rock);
+    point.Z=z+point.Offset;
+    // Every face touching a disk has all three vertices within one
+    // diagonal of it. Bury all three and omit that face completely.
+    if (nearest<Taper)
+    {
+        // Keep the full safety collar. Break the outer runout into
+        // individual scree tips instead of drawing a circular rim.
+        const double chips=field.Noise(point.X,point.Y,.31,7108);
+        const double t=Coast::Ramp(0.,Taper,nearest);
+        const double wear=t*(1.-(1.-t)*std::clamp(.76-1.4*chips,0.,1.));
+        point.Offset=Coast::Mix(-.032,point.Offset,wear);
+        const float edge=float(Coast::Ramp(0.,.014,point.Offset)*wear);
+        const double tone=.119+.032*chips;
+        point.R=float(Coast::Mix(tone,point.R,edge));
+        point.G=float(Coast::Mix(tone*.97,point.G,edge));
+        point.B=float(Coast::Mix(tone*.90,point.B,edge));
+        point.Coverage*=edge;
+        point.Z=z+point.Offset;
+    }
+    return point;
+}
+
+template<class ReadDry>
 Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,const ReadDry& readDry,
            std::span<const Disk> exclusions={},Support* sampled=nullptr)
 {
-    if (!cleared || recipe!=7 || field.Seed!=1166 || field.Radius!=512. ||
-        field.Relief!=84. || digest!=Windward) return {};
-    if (exclusions.size()>MaxExclusions) return {};
-    for (const auto& disk:exclusions)
-        if (!std::isfinite(disk.X) || !std::isfinite(disk.Y) ||
-            !std::isfinite(disk.Radius) || !(disk.Radius>0.)) return {};
     Support ground;
-    if (!ground.Load(field,readDry,4.)) return {};
+    if (!LoadSupport(field,recipe,digest,cleared,readDry,exclusions,ground)) return {};
     if (sampled) *sampled=ground;
     Skin result;
     result.Points.reserve(W*H);
@@ -111,40 +164,7 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
     {
         const double x=X0+i*Pitch,y=Y0+j*Pitch;
         const auto frame=ground.At(x,y);
-        const double z=frame.Z;
-        const double rock=frame.Strength();
-        auto point=rock>0.?Weather(field,x,y,z):Point{x,y,z-.032,-.032,.13f,.115f,.10f,0.f};
-        point.Offset=Coast::Mix(-.032,point.Offset,rock);
-        point.Coverage*=float(rock);
-        point.Z=z+point.Offset;
-        double nearest=Taper;
-        for (const auto& disk:exclusions)
-        {
-            const double dx=point.X-disk.X,dy=point.Y-disk.Y;
-            const double limit=disk.Radius+Margin+nearest;
-            if (std::abs(dx)>limit || std::abs(dy)>limit) continue;
-            nearest=std::min(nearest,std::hypot(dx,dy)-disk.Radius-Margin);
-            if (nearest<=0.) break;
-        }
-        // Every face touching a disk has all three vertices within one
-        // diagonal of it. Bury all three and omit that face completely.
-        if (nearest<Taper)
-        {
-            // Keep the full safety collar. Break the outer runout into
-            // individual scree tips instead of drawing a circular rim.
-            const double chips=field.Noise(point.X,point.Y,.31,7108);
-            const double t=Coast::Ramp(0.,Taper,nearest);
-            const double wear=t*(1.-(1.-t)*std::clamp(.76-1.4*chips,0.,1.));
-            point.Offset=Coast::Mix(-.032,point.Offset,wear);
-            const float edge=float(Coast::Ramp(0.,.014,point.Offset)*wear);
-            const double tone=.119+.032*chips;
-            point.R=float(Coast::Mix(tone,point.R,edge));
-            point.G=float(Coast::Mix(tone*.97,point.G,edge));
-            point.B=float(Coast::Mix(tone*.90,point.B,edge));
-            point.Coverage*=edge;
-            point.Z=z+point.Offset;
-        }
-        result.Points.push_back(point);
+        result.Points.push_back(Cut(field,x,y,frame.Z,frame.Strength(),Nearest(x,y,exclusions)));
         if (!i || !j) continue;
         const int n=j*W+i;
         face(n-W-1,n-1,n-W);
