@@ -20,6 +20,20 @@ Over 42,525 probes the widest retained footprint was 26.62 mm inside a 28 mm apr
 
 **Core admission only.** Use `Stage.py --forest-floor`, isolated `AuthorForestFloor.py -AuthorVerdantForestFloor`, marker `VA_FOREST_FLOOR_AUTHORED`, then `Native.py --forest-floor`. [WildwoodForestFloor.patch](../../../../Tools/Verdant/Aesthetica/WildwoodForestFloor.patch) is an unapplied alternative to the Ecotone adapter. In standalone Development Editor require `-WildwoodForestFloor`, `WILDWOOD_FOREST_FLOOR bound=1 material=MI_ForestFloor` and `WILDWOOD_LITTER bound=1` against the corresponding snapshot. Missing inputs retain Mulch. `ForestFloorMix=0` bypasses the new response.
 
+## Verdant II · V08 fallen wood
+
+**Offline only.** [WoodContact.py](../../../../Tools/Verdant/Aesthetica/WoodContact.py) is an optional separate expression and data layout. ForestFloor has no dependency on this study. Only complete event strips for Arbor `9e51fcfc` 451/452 with Relics `c0397d1a` and Terra `04aa1858` continuous support can join measurements. Other admitted points stay isolated. Ineligible ground, water, tread and subsequent wet response retain their controls. The 7 cm keel receives cavity shading. Damp, decomposing bark and moss fade to the organic floor within 39 cm of the axis, using Arbor's linear pigments. This margin carries no extra pressure.
+
+[WoodContactScale.py](../../../../Tests/Verdant/Aesthetica/WoodContactScale.py) and [KeelSurvey.py](../../../../Tests/Verdant/Aesthetica/KeelSurvey.py) **PASS offline**. Supply the three Relics `*-Keel.csv` exports and the precise MixedWooda72f directory as separate arguments. The exports simulate initial rights with rocks, fitted channel, roots and earlier events. Subsequent population vetoes and game grants are absent. Fingerprints substitute for live world and rights tokens only in the fixture. With the real surveyed triangle heights and a vertical gap test, 7,035 centre samples had maximum XY and Z errors of .151 and 1.942 mm. Interior pressure held at ±18 mm, none at ±36 mm, before substrate masks. Three low sites had no organic response and one Corrie stone site had negligible response. Keep these exclusions. No relocation.
+
+| Proposed V08 view | Logs | First eligible event | Island XYZ m | Maximum additional reads in this replay |
+|---|---|---|---|---|
+| Wildwood | 16 | 9537249463932917847 | −213.558, −161.373, 39.026 | 9 |
+| High Corrie | 8 | 11056045501475528848 | −40.791, −255.977, 31.350 | 9 |
+| Ridge | 11 | 14826294886283666559 | −83.721, −290.120, 25.535 | 5 |
+
+**Integration pending.** Recheck live `Relics::Current` with Core's world, recipe, revision, producer, digest, canopy and occupancy token before deriving any data. Invalidate before release or change. Keep ForestFloor alone on mismatches or overflow. A future separate trial would require Core to bind `FfFloorZCm` (island Z origin), `FfContact` (linear 512 × 232 RGBA8, single mip, 475,136 data bytes before allocation overhead) and `FfValid` last. One directory read per eligible near pixel plus up to four reads per reference, four references per 4 m cell and 4,096 island-wide. The worst case is 17 extra reads. Storage, taps and packed errors are calculated from the offline layout. No uploader, placement, native graph, GPU timing, gameplay placement evidence or approval is implied.
+
 ## Ecotone · forest and meadow trial
 
 **Source only.** Windows 128 `a02042bb`, BookRoute Wildwood, Corrie and Ridge, frames 7, 11 and 14, showed pale, uninterrupted lanes on the approach and large bare stone surfaces. Each smoke log had MI_Mulch and a bound canopy. Woodland potential could force full humus over thatch even at a treeless patch. For example, the Drumlins survey at (48, 0) m gives Woods .88, moisture .56 and zero needle or leaf signal. The other cause is actual spacing and ground cover. V4 does not place plants or cover a cliff with turf.
