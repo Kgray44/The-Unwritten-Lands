@@ -1,0 +1,91 @@
+"""Check the fresh-world walk or compare the same airborne survey across recipes."""
+import math
+from pathlib import Path
+import re
+import sys
+
+
+def one(data, marker):
+    line, = re.findall(r"\b"+marker+r" ([^\r\n]+)", data)
+    return dict(field.split("=",1) for field in line.split() if "=" in field)
+
+
+def read(path):
+    data = path.read_text(errors="replace")
+    assert "LogExit: Exiting." in data and "LANDSCAPE ready" in data
+    assert not re.search(r": Error:|Fatal error|Ensure condition|VALLEY FAIL",data)
+    saved = path.parents[1]/"Tests"/path.stem/"Saved"
+    assert not list(saved.rglob("*.sav"))
+    if "-VerdantGenesis" in data:
+        seed = int(re.search(r"-ValleySeed=(\d+)",data)[1])
+        expected = {1166:"ed5ba057",31:"03ce88fa",109:"29f974d6"}[seed]
+        grid = one(data,"VALLEY_GENESIS")
+        assert (grid["recipe"],grid["nodes"],grid["digest"]) == ("8","66049",expected)
+        mesh = one(data,"VALLEY_MESH")
+        assert mesh["fields"]=="1" and int(mesh["points"])==int(mesh["sampled"])>66049
+        # PIE first builds the editor preview before opening the disposable world.
+        live = data[data.index("VALLEY_GENESIS recipe="):]
+        basin = one(live,"GENESIS_BASIN")
+        source,mid,mouth,lateral = (float(basin[k]) for k in ("spring","mid","outlet","lateral"))
+        assert 0<source<mid<mouth and abs(mouth-source-lateral)<2e-6
+        assert int(mesh["stream"])>1 and float(mesh["rate"])==mouth
+        assert one(live,"GENESIS_DRAINAGE")["version"]=="8"
+        assert "GENESIS_ISLAND digest="+expected in data
+        print(path.stem,expected,mesh["points"],"points",source,mid,mouth,"m3/s")
+    else:
+        assert "GENESIS_ISLAND digest=84a44bd3" in data and "VALLEY_GENESIS" not in data
+    return data,saved/"Screenshots"
+
+
+def walk(path):
+    data,folder = read(path)
+    assert "-VerdantGenesis" in data and "-GenesisSurvey" not in data
+    assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
+    assert "physical=1" in data and int(one(data,"LANDSCAPE ready")["trees"])>0
+    assert data.index("LANDSCAPE ready") < data.index("CsvExecCommand : Shot")
+    assert len(list(folder.glob("*/*.png")))==13
+    xyz = [tuple(map(float,p)) for p in re.findall(
+        r"FindFloor: BP_ThirdPersonCharacter.*?location X=([\d.-]+) Y=([\d.-]+) Z=([\d.-]+)",data)]
+    assert len(xyz)>450 and xyz[-1][0]-xyz[0][0]>2000
+    assert all(math.dist(a,b)<100 for a,b in zip(xyz,xyz[1:]))
+    print("Walk PASS",len(xyz),"floor samples",xyz[0],xyz[-1])
+
+
+def survey(path):
+    data,folder = read(path)
+    assert "-GenesisSurvey" in data and "VALLEY PASS" in data
+    assert len(re.findall("SURVEY_COURSE index=",data))==3
+    frames={}
+    for label,record in re.findall(r"VALLEY_FRAME (\S+) ([^\r\n]+)",data):
+        fields=dict(item.split("=") for item in record.split())
+        pose=tuple(float(x) for k in ("face","t","eye","yaw","pitch","fov","sun","rain","wet","clearance")
+                   for x in fields[k].split(","))
+        file, = folder.glob("*/Valley-"+label+".png")
+        with file.open("rb") as fp:
+            h=fp.read(24)
+        assert h[:8]==b"\x89PNG\r\n\x1a\n" and len(h)==24
+        assert label not in frames and all(map(math.isfinite,pose)) and pose[-1]>0
+        frames[label]=pose,h[16:24],file
+    assert list(frames)==[f"{name}-{j:03d}" for name in ("Watershed","Divide","Estuary") for j in range(0,97,8)]
+    return frames
+
+
+def compare(left,right):
+    assert "-VerdantGenesis" not in left.read_text(errors="replace")
+    assert "-ValleySeed=1166" in right.read_text(errors="replace")
+    a,b=survey(left),survey(right)
+    for key,(pose,res,_) in a.items():
+        other,size,_=b[key]
+        # Floor clearance is intentionally different between landforms.
+        assert res==size and all(abs(x-y)<.001 for x,y in zip(pose[:-1],other[:-1])),(key,pose,other)
+    print("Survey PASS",len(a),"matched camera and weather records")
+    return a,b
+
+
+if __name__=="__main__":
+    assert __debug__ and len(sys.argv)>1
+    if sys.argv[1]=="--survey":
+        compare(*map(Path,sys.argv[2:]))
+    else:
+        for log in sys.argv[1:]:
+            walk(Path(log))
