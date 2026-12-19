@@ -43,7 +43,10 @@ def route(handle=False,branches=False):
     if branches:
         for i,name in enumerate(("Side", "Frame", "Front")):
             key(550 + 7*drive + 35 + 12*i, "Bench"+name)
-        delay+=48
+        # Open refit between leads and recheck the same wiring on return.
+        for i,name in enumerate(("Wire","Refit","Frame","Back","Restored")):
+            key(550 + 7*drive + 72 + 14*i, "Bench"+name)
+        delay+=120
     for i, name in enumerate(steps[drive:]):
         key(798 + delay + 8*i, "Bench" + name)
     def late(frame, name):
@@ -93,6 +96,8 @@ def check(path,handle=False,branches=False):
         raise ValueError("Missing installed branch topology")
     if "LogExit: Exiting" not in text or re.search(r"Ensure condition failed|Fatal error|: Error:",text):
         raise ValueError("Unclean session")
+    if branches and text.count("REEL_OPEN device=")!=1:
+        raise ValueError("Refit did not open on the wired board")
     if handle:
         print("Handle, brake, keyboard restart",check_meter(text,bulbs))
     if sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",text)) != list("123456789"):
