@@ -1,5 +1,7 @@
 # Codex mission — GENESIS
 
+> [Project Tether](62-TETHER.md) · 19 December 2026 · Apply the [Core addendum](68-TETHER-ADDENDA.md#genesis-core) alongside current assignments. Admit one specialist, a reviewed shared-line dependency and an ordinary crossing through the existing integration process. Preserve independent deliveries.
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Core coordinates thirteen tracks and remains sole integration and publication authority. Continue the two internal reviews separately.
 Copy this mission into the implementation agent. It is an execution order, not a request for a design report.
 

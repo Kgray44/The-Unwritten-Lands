@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Project Tether · proposed admission, 19 December 2026
+
+Owner direction covers [one new specialist](62-TETHER.md) and the existing [Ingenuity owner](63-TETHER-ROPE.md). Core confirmation of the gameplay base, `codex/tether`, [exclusive leaves and lease path](65-TETHER-INTEGRATION.md), dependency commits and ordinary activation remains pending. The reviewed Engineering reference `b8f84e94` is a source candidate. Preserve separate Forge evidence. First decision is the minimal shared span for T01, followed by free 3D traction for T02. [Qualification](66-TETHER-QUALIFICATION.md) is NOT RUN for this assignment. Record actual admission and results separately.
+
 ## Woodland delivery · 19 December 2026, 06:43 EST
 
 Windows 126 published at `d20bbdba`. Arbor's four Underspray meshes use Biosphere's validated ground contacts in the three ordinary forests. Each forest passed a packaged visit, walk and save with the expected counts and placement identities. The separate editor routes also tested returning to the saved forest. See the [timings](STATUS.md). Separate guarded editor work includes new survey cameras, a wind-driven river film and Terra's tilted rock beds. No changes to the travel list or existing world identities.

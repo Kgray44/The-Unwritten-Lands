@@ -58,3 +58,7 @@ FC remains photo-specific equipment/optics/capture, shared equipment adapter reu
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Field Camera should photograph actual original mechanisms, flowing water, lights and moving assemblies without altering authority, energy, motion or reuse of private captures. No duplicate camera subsystem; no mandatory photography work waiting on integration.
+
+## Switching between the camera and grapple
+
+[Tether](64-TETHER-GAMEPLAY.md) uses the existing equipment contract. Consume each input edge once. Protect the shutter, pending capture, exposure, zoom, focus and view ownership when handing over. Reject an unsafe handoff while loaded. After a supported landing and stow, verify an ordinary photograph and return to exploration in both views.

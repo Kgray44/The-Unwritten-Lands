@@ -46,3 +46,7 @@ Each substantial integration records WHAT YOU WILL NOTICE IN THE GAME under guid
 ## 2026-12-19 · Project Verdant II
 
 [Verdant II](54-VERDANT-II.md) authorizes seven environmental assignments in total. With the original thirteen, up to twenty conversations including Core may be retained. No minimum activity count applies. Before dispatch, check ownership, current execution and pending work separately. Keep implementing a distinct authorized improvement while a prior return awaits admission. If no useful independent action remains, preserve the handoff and stop at a safe point. Resume on a concrete enabling event. Avoid duplicate worktrees, speculative assets, unchanged reruns and idle polling. Use the existing optimization lead.
+
+## 2026-12-19 · Tether execution
+
+[Project Tether](65-TETHER-INTEGRATION.md) adds one optional conversation to the previous twenty including Core. Retaining all twenty-one does not require simultaneous execution. Reuse Ingenuity. Separate the T01 span handoff from the T02 force handoff. While either is pending, work on independent shot or recovery behavior only when useful. Park with the missing dependency and an exact restart condition when none remains. Keep the same resource limits.

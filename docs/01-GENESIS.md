@@ -51,3 +51,7 @@ Founding phase exclusions apply only to the original first playable checkpoint. 
 ## 2026-12-19 · The Living Wilderness
 
 Use [54](54-VERDANT-II.md) for the seven wilderness roles, [60](60-VERDANT-II-LAUNCH.md) for Core and new starts, and [61](61-VERDANT-II-ADDENDA.md) for existing owners. Keep releasing independent playable changes under the same worker. Preserve original saves and the previous working build.
+
+## 2026-12-19 · Optional grappling hook
+
+[Project Tether](62-TETHER.md) extends exploration with a handheld tool. Keep a walkable route and the same explorer in both views. Verify a catch and recall separately from a braked climb and descent. Use [Ingenuity's shared rope](63-TETHER-ROPE.md) and publish independent results through Core.

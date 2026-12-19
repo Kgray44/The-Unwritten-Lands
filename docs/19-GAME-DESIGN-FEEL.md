@@ -70,3 +70,7 @@ The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects pl
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 [Verdant](46-VERDANT.md) raises environmental realism to immediate priority: exploration through plausible geology, lush but ecologically appropriate vegetation, rich ground-level material detail, varied natural horizons and unforced discoveries. Original world, not a specific commercial landscape copy. Achieve beauty alongside existing controls/photography/water/gameplay. Reference valley and ordinary route evidence per [51](51-VERDANT-QUALIFICATION.md).
+
+## A legible pull
+
+[Project Tether](64-TETHER-GAMEPLAY.md) lets the player judge a catch by the hook seating, slack disappearing, the brake engaging and the body taking weight. Favor responsive misses and voluntary release. Give the player room to look back at the river while suspended. Use natural geometry, restrained feedback and a walking alternative. Never require grappling to enjoy ordinary exploration.

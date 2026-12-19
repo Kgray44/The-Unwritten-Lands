@@ -2,6 +2,8 @@
 
 [Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Launch prompts](docs/60-VERDANT-II-LAUNCH.md) · [Existing chat updates](docs/61-VERDANT-II-ADDENDA.md) · [Progress against twelve priorities](docs/VERDANT-PROGRESS.md) · [Verified changes and test limits](docs/STATUS.md)
 
+[Project Tether · Grappling hook](docs/62-TETHER.md) · [Shared rope physics](docs/63-TETHER-ROPE.md) · [New chat prompt](docs/67-TETHER-LAUNCH.md) · [Core and Ingenuity addenda](docs/68-TETHER-ADDENDA.md)
+
 *A world not yet discovered. A story not yet written.*
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
@@ -67,6 +69,8 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 **Project Verdant II · The Living Wilderness.** [Seven assignments](docs/54-VERDANT-II.md) bring distinct communities, forest layers and weather-driven life to continuous playable terrain. [Terra](docs/47-VERDANT-TERRA.md), [Arbor](docs/48-VERDANT-ARBOR.md), [Biosphere](docs/49-VERDANT-BIOSPHERE.md) and [Aesthetica](docs/50-VERDANT-AESTHETICA.md) work with [Ecoregions](docs/55-VERDANT-II-ECOREGIONS.md), [Relics](docs/56-VERDANT-II-RELICS.md) and [Zephyr](docs/57-VERDANT-II-ZEPHYR.md). Core [integrates](docs/58-VERDANT-II-INTEGRATION.md) and publishes independent improvements. [V01–V05](docs/51-VERDANT-QUALIFICATION.md) and [V06–V15](docs/59-VERDANT-II-QUALIFICATION.md) describe the tests. See the delivery log for what actually shipped.
 
 **Productive work only.** [Guide 44 — execution and parking](docs/44-PRODUCTIVE-EXECUTION.md) requires every specialist to deliver real independently actionable work, then safely stop when ready/blocked/complete with no further worthwhile increment. Core integrates promptly; no busy polling, redundant audits, repeated unchanged builds/tests or invented work. All authorized tracks, including the seven Verdant tracks, need not run continuously.
+
+**Project Tether · 19 December 2026.** One additional specialist will build the handheld grapple using Ingenuity's shared line. First prove a catch and recall, then climb a low ledge with a working brake and controlled descent. [Handling](docs/64-TETHER-GAMEPLAY.md) · [Integration](docs/65-TETHER-INTEGRATION.md) · [Test routes](docs/66-TETHER-QUALIFICATION.md). Planned work. Consult [verified builds](docs/STATUS.md) before looking for controls in Play.
 
 **Physically assembled engineering.** [Guide 45 — Ingenuity physical construction](docs/45-PHYSICAL-ENGINEERING.md) extends [Project Ingenuity](docs/41-INGENUITY.md): individually placed gears, shafts, bearings, chains, belts, ropes, pipes, conductors and devices; free placement or optional snap; geometry-based valid/imperfect/invalid connection previews, actual energy networks, working lights, pumps and machinery. A real workshop and player-built functional assemblies are the intended next experiences, **not claimed available** until Core verifies and publishes ordinary builds. See [guide 34](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) and [the delivery log](docs/STATUS.md).
 
