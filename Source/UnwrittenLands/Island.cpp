@@ -496,6 +496,7 @@ void AIsland::Build()
     bool Pebbles=false,Shoulder=false,DistantRock=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
+    const bool WatershedTrial=Valley && FParse::Param(Args,TEXT("ValleyWatershed"));
     if (GetWorld()->WorldType==EWorldType::PIE && FParse::Param(Args,TEXT("VerdantReview")) &&
         FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("unattended")) &&
         FParse::Param(Args,TEXT("RenderOffscreen")))
@@ -505,6 +506,11 @@ void AIsland::Build()
         Bedrock=FParse::Param(Args,TEXT("ValleyBedrock"));
         DistantRock=Bedrock && FParse::Param(Args,TEXT("ValleyDistance"));
         Shoulder=FParse::Param(Args,TEXT("ValleyShoulder"));
+    }
+    if (WatershedTrial)
+    {
+        Duff=Pebbles=false;
+        Bedrock=DistantRock=true;
     }
 #endif
     const bool SurfaceTest=int(Duff)+int(Pebbles)+int(Bedrock)==1 &&
@@ -558,6 +564,19 @@ void AIsland::Build()
         Prepared.reset();
         const double Begin=FPlatformTime::Seconds();
         const bool Mapped=Verdant::FillValleyFields(*ValleyWorld,GroundPoints,GeologyUV,DepositUV);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Both optional channels must cover the final carved mesh. Keep the
+        // original F4B ground in place when the trial cannot be realized.
+        if (WatershedTrial && SurfaceTest && Mapped && BankMaterial!=OriginalBank)
+        {
+            auto* Layer=LoadObject<UMaterialInterface>(nullptr,
+                TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Valley/MI_Watershed.MI_Watershed"));
+            float Mix=0.f;
+            if (Layer && Layer->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ValleyMix")),Mix) && Mix>0.f)
+                BankMaterial=Layer;
+            else UE_LOG(LogTemp,Error,TEXT("VALLEY_GENESIS missing or disabled watershed material"));
+        }
+#endif
         UE_LOG(LogTemp,Display,TEXT("VALLEY_MESH points=%d faces=%d fields=%d sampled=%d stream=%d rate=%.6f field_ms=%.3f"),
             GroundPoints.Num(),GroundFaces.Num()/3,int(Mapped),GeologyUV.Num(),ChannelPath.Num(),Outflow.Rate,
             1000.*(FPlatformTime::Seconds()-Begin));

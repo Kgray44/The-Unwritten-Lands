@@ -6,6 +6,10 @@ from GenesisPlayer import player_launched
 
 flags = set(u.SystemLibrary.get_command_line().split())
 survey = "-GenesisSurvey" in flags
+watershed = "-ValleyWatershed" in flags
+if watershed:
+    assert survey and "-VerdantGenesis" in flags
+    assert not flags & {"-ValleyBedrock","-ValleyDuff","-ValleyPebbles","-ValleyOutcrop"}
 if survey:
     assert "-VerdantReview" in flags and "-WaymarkTest" in flags
     assert not flags & {"-GroveTrial","-TerraTrial","-ArborReview","-ContactReview","-RibsReview"}
@@ -72,12 +76,15 @@ def valley(world, pawn, land):
         yield from response["review"](world,pawn,land,command,flags)
         return
     selected = [name for flag, name in surfaces.items() if flag in flags]
-    if selected:
+    if selected or watershed:
         import runpy
         from pathlib import Path
-        edition, = selected
         bindings = runpy.run_path(str(Path(__file__).parent / "Aesthetica" / "Bindings.py"))
-        bindings["verify"](land, edition, shoulder="-ValleyShoulder" in flags)
+        if watershed:
+            bindings["verify_watershed"](land)
+        else:
+            edition, = selected
+            bindings["verify"](land, edition, shoulder="-ValleyShoulder" in flags)
         if "-ValleyLedge" in flags:
             bindings["verify_ledge"](land)
         if outcrops:
@@ -160,7 +167,7 @@ def valley(world, pawn, land):
         yield from wait(4)
     command("CsvProfile Stop")
     yield from wait(32)
-    if selected:
+    if selected or watershed:
         command("ListTextures -CSV")
     u.log("VALLEY PASS")
 
