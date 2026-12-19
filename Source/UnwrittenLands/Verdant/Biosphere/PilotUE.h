@@ -75,9 +75,32 @@ class FPilot
         if (!a->IsVerdantCove() && (!FApp::IsUnattended() ||
             !FParse::Param(line,TEXT("VerdantGenesis")) || !FParse::Param(line,TEXT("WaymarkTest")) ||
             !FParse::Param(line,TEXT("RenderOffscreen")))) return nullptr;
-        if (!world || ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
-        if (cove ? !CoveSelection::Matches(int32(world->Field.Seed),world->Digest) :
-            (world->Field.Seed!=1166u || world->Digest!=0xed5ba057u)) return nullptr;
+        if (!world) return nullptr;
+        if (ProducerOf(*world)==UplandProducer)
+        {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            int32 seed=0;
+            if (cove || !FParse::Param(line,TEXT("ValleyUplands")) ||
+                !FParse::Value(line,TEXT("ValleySeed="),seed) || seed<=0 || uint32(seed)!=world->Field.Seed ||
+                FParse::Param(line,TEXT("LoadWaymark")) || FParse::Param(line,TEXT("CoveWest")) ||
+                FParse::Param(line,TEXT("CoveSupports")) || s.Boulders.Num()!=2 || s.Plants[24].Num()!=1200) return nullptr;
+            const auto* trial=UplandOpening(world->Field,ProducerOf(*world),world->Digest);
+            const auto* first=s.Boulders[0].Get();
+            const auto* second=s.Boulders[1].Get();
+            if (!trial || !first || !second || first==second || !first->IsRegistered() || !second->IsRegistered() ||
+                !trial->Matches(s.OriginalTrees,first->GetInstanceCount(),second->GetInstanceCount(),s.Course.Num()))
+                return nullptr;
+#else
+            return nullptr;
+#endif
+        }
+        else
+        {
+            if (FParse::Param(line,TEXT("ValleyUplands")) ||
+                ProducerOf(*world)!=(cove ? EastCove : Terra::Valley::Revision)) return nullptr;
+            if (cove ? !CoveSelection::Matches(int32(world->Field.Seed),world->Digest) :
+                (world->Field.Seed!=1166u || world->Digest!=0xed5ba057u)) return nullptr;
+        }
         if (Bound.Epoch && (Region(*a)!=Expected || Bound.Terrain!=world->Digest ||
             Bound.TerrainRevision!=ProducerOf(*world))) return nullptr;
         return world;

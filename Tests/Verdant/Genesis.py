@@ -28,6 +28,16 @@ def identity(path):
     return producer
 
 
+# Private, fresh worlds only. Each course includes its own fitted boulders.
+# digest, raw and fitted points, sections, area, obstacles, spring, outlet,
+# origin height, then proposed mixed trees, solid trunks and understory.
+UPLANDS = {
+    205: ("1d843395",58,162,755,81568,1,.102103848,.387033095,13.37,55,48,1010),
+    207: ("bf9257ba",45,127,565,106976,3,.059103763,.106700193,8.09,45,31,700),
+    222: ("88e632a1",57,155,725,70928,0,.283572940,.476467356,12.78,70,62,934),
+}
+
+
 def read(path):
     data = path.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "LANDSCAPE ready" in data
@@ -36,9 +46,13 @@ def read(path):
     assert not list(saved.rglob("*.sav"))
     if "-VerdantGenesis" in data:
         seed = int(re.search(r"-ValleySeed=(\d+)",data)[1])
-        expected = {1166:"ed5ba057",31:"03ce88fa",109:"29f974d6"}[seed]
-        if "-ValleyCove" in data:
+        if "-ValleyUplands" in data:
+            assert "-ValleyCove" not in data and "-CovePassage" not in data
+            expected = UPLANDS[seed][0]
+        elif "-ValleyCove" in data:
             expected = {1166:"13780f7c",31:"d18624af",109:"0aeba0a3"}[seed]
+        else:
+            expected = {1166:"ed5ba057",31:"03ce88fa",109:"29f974d6"}[seed]
         grid = one(data,"VALLEY_GENESIS")
         assert (grid["recipe"],grid["nodes"],grid["digest"]) == ("8","66049",expected)
         mesh = one(data,"VALLEY_MESH")
@@ -91,6 +105,50 @@ def passage(data, xyz):
     print("Cove passage PASS",digest,area,"m²",sections,"sections",p["check_ms"],"ms")
 
 
+def uplands(data, xyz):
+    seed = int(re.search(r"-ValleySeed=(\d+)", data)[1])
+    digest,raw,fitted,sections,area,rocks,spring,outlet,origin,trees,bodies,herbs = UPLANDS[seed]
+    for flag in ("-ValleyFooting","-ValleyWatershed","-ValleyEscarpment","-ValleyFracture",
+                 "-WaymarkTest","-ReachVerify","-SaveToUserDir"):
+        assert flag in data, flag
+    assert not re.search(r"GENESIS_ROCK_FLOW blocked|end=fallback|VALLEY_RETURN|Incompatible save|Failed to compile Material",data)
+    assert one(data,"VALLEY_READY")==dict(recipe="8",available="1",producer="54530104",digest=digest)
+    assert one(data,"VERDANT_SURFACES")==dict(rock="MI_Gneiss",soil="MI_Fracture")
+    assert int(one(data,"VALLEY_MESH")["stream"])==fitted
+    assert int(one(data,"GENESIS_DISCHARGE")["sections"])==sections
+    assert data.count("GENESIS_CHANNEL_ROCK ")==rocks
+    basin=one(data,"GENESIS_BASIN")
+    assert float(basin["area_m2"])==area and abs(float(basin["spring"])-spring)<1e-6
+    p=one(data,"UPLANDS")
+    assert p["digest"]==digest and int(p["raw"])==raw and int(p["fitted"])==fitted
+    assert int(p["rocks"])==rocks and float(p["ground"])==origin
+    assert 0<=float(p["grade"])<.273 and float(p["end"])>1.2 and float(p["bank"])>0
+    assert abs(float(p["outlet"])-outlet)<.0001 and 0<=float(p["residual"])<.0001
+    assert len(xyz)>=790 and abs(xyz[0][2]-origin*100-112)<1
+    assert abs(xyz[0][0])<1 and abs(xyz[-1][0]-4771.753)<1 and max(abs(y) for _,y,_ in xyz)<1
+    assert all(z>120 and math.isfinite(z) for _,_,z in xyz)
+    shots=[450,487,516,537,558,579,600,621,642,663,684,705,750]
+    commands={k:"Shot" for k in shots}
+    commands.update({461:"Input.+key W",512:"Input.+key V",513:"Input.-key V",728:"Input.-key W"})
+    assert [(int(k),v) for v,k in re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)]==sorted(commands.items())
+    if "-ValleyPilot" in data:
+        assert "-ValleyForest" in data
+        ids,proxies,full = {
+            205: ("a9003f56c38e9b49","a013381e8894b023","01d4c212a12331f8"),
+            207: ("dc5f0f852d7265f8","867af61d24268f53","a8b6ce1995114ac7"),
+            222: ("3769caf02939f0a5","531aeebca7c613aa","d47448c031f37e0e"),
+        }[seed]
+        assert data.count(f"VERDANT_PILOT_PROOF ids={ids} trunks={proxies} full={full}")==1
+        first=data.split("CsvExecCommand : Shot",1)[0]
+        assert f"VALLEY_PILOT proxies={bodies} herbs={herbs} " in first
+        assert f"ARBOR V8 READY total={trees} groups={5 if seed==205 else 6} skipped=0 digest={digest}" in first
+        assert f"ARBOR V8 end=travel visible=1 total={trees}" in data
+        assert "ARBOR V02 READY control=0" in first
+    else:
+        assert "VALLEY_PILOT" not in data and "ARBOR V8 READY" not in data
+    print("Uplands PASS",digest,sections,"sections",rocks,"rocks",p["residual"],"max error")
+
+
 def walk(path):
     data,folder = read(path)
     assert "-VerdantGenesis" in data and "-GenesisSurvey" not in data
@@ -104,6 +162,8 @@ def walk(path):
     assert all(math.dist(a,b)<100 for a,b in zip(xyz,xyz[1:]))
     if "-CovePassage" in data:
         passage(data, xyz)
+    if "-ValleyUplands" in data:
+        uplands(data, xyz)
     print("Walk PASS",len(xyz),"floor samples",xyz[0],xyz[-1])
 
 

@@ -12,8 +12,9 @@
 #include "Verdant/StoneFilter.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Verdant/CoveSelection.h"
+#include "Verdant/Terra/UplandsStudy.h"
 #endif
+#include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -142,6 +143,25 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("CovePassage")) &&
         FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (FromGrid && ValleyWorld->Producer==Terra::Valley::Uplands::Producer)
+    {
+        // Inspect the real stock obstacles before the tidal extension. Include
+        // the unobstructed rivers in the same signed cross-section checks.
+        const double CheckStart=FPlatformTime::Seconds();
+        const auto Study=Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
+        if (!Study)
+        {
+            UE_LOG(LogTemp,Error,TEXT("UPLANDS rejected digest=%08x fitted=%d rocks=%d"),
+                Digest,Course.Count,Obstacles.Num());
+            return;
+        }
+        const auto& Route=Study->Route;
+        UE_LOG(LogTemp,Display,TEXT("UPLANDS digest=%08x raw=%d fitted=%d ground=%.3f end=%.3f grade=%.6f bank=%.3f rocks=%d outlet=%.9f residual=%.9f check_ms=%.4f"),
+            Digest,Drainage.Count,Course.Count,Route.OriginM,Route.WalkEndM,Route.MaxGrade,Route.BankClearanceM,
+            Obstacles.Num(),Route.OutletM3s,Study->MaxFluxErrorM3s,(FPlatformTime::Seconds()-CheckStart)*1000.);
+    }
 #endif
     if (CheckPassage)
     {

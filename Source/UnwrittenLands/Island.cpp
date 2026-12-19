@@ -3,6 +3,9 @@
 #include "Verdant/CoveSelection.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/Terra/UplandsStudy.h"
+#endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
 #include "Performance/Ground/GroundProbe.h"
@@ -62,6 +65,19 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Line=FCommandLine::Get();
+    if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("ValleyUplands")) &&
+        FParse::Param(Line,TEXT("WaymarkTest")) && FParse::Param(Line,TEXT("RenderOffscreen")) &&
+        FApp::IsUnattended() && !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        // A distinct, disposable generator. Never substitute it for a loaded world.
+        namespace Study=Terra::Valley::Uplands;
+        if (!Study::Find(Field,Terra::Valley::Recipe) || !FParse::Param(Line,TEXT("SaveToUserDir")) ||
+            !FParse::Param(Line,TEXT("ValleyFooting")) || FParse::Param(Line,TEXT("ValleyCove")) ||
+            FParse::Param(Line,TEXT("CovePassage")) || FParse::Param(Line,TEXT("LoadWaymark"))) return {};
+        auto Result=Study::Generate(Field);
+        if (!Study::Matches(Field,Terra::Valley::Recipe,Result.Producer,Result.Digest)) return {};
+        return Result;
+    }
     if (FParse::Param(Line,TEXT("VerdantGenesis")) && FParse::Param(Line,TEXT("ValleyCove")) &&
         FParse::Param(Line,TEXT("WaymarkTest")) && FParse::Param(Line,TEXT("RenderOffscreen")) &&
         FApp::IsUnattended() && !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
@@ -628,7 +644,11 @@ void AIsland::Build()
                 if (FParse::Param(Args,TEXT("CoveSurfaceControl"))) Fracture=false;
             }
 #endif
-            if (Escarpment && Fracture && Verdant::CoveSelection::Matches(Recipe.Seed,Digest))
+            bool KnownSurface=Verdant::CoveSelection::Matches(Recipe.Seed,Digest);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            KnownSurface|=Terra::Valley::Uplands::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
+#endif
+            if (Escarpment && Fracture && KnownSurface)
             {
                 auto* Study=LoadObject<UMaterialInterface>(nullptr,
                     TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Fracture/MI_Fracture.MI_Fracture"));
