@@ -120,7 +120,9 @@ struct FWindwardStand
     static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
     static constexpr int Cushion=Living::Floor+int(Mosaic::Herb::Moss);
     TArray<FSoftObjectPath> Lowbush;
+    bool BerryTrial=false;
     bool LowbushReady=false;
+    bool UseLowbush(int K) const { return LowbushReady && (K==Cushion || (BerryTrial && K==Berry)); }
     bool VariedBeach=false;
     TWeakObjectPtr<UWindwardPlanting> Palette;
     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
@@ -378,16 +380,21 @@ struct FWindwardStand
                     ValePaths.Emplace(Package+TEXT(".")+Name);
                 }
                 Assets.Append(ValePaths);
-                if (Revision==1 && A->GetNetMode()==NM_Standalone &&
-                    Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLowbush")))
+                BerryTrial=Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLowbush"));
+                const bool Moss=Verdant::Wildwood::DisplayLayer(TEXT("WildwoodMoss")) &&
+                    (!Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) ||
+                     Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMoss")));
+                if (Revision==1 && A->GetNetMode()==NM_Standalone && (BerryTrial || Moss))
                 {
-                    for (const TCHAR* Name:{TEXT("SM_Lowbush_Whortle"),TEXT("SM_Lowbush_FeatherMat")})
+                    Lowbush.SetNum(2);
+                    for (int I=BerryTrial ? 0 : 1;I<2;++I)
                     {
+                        const TCHAR* Name=I ? TEXT("SM_Lowbush_FeatherMat") : TEXT("SM_Lowbush_Whortle");
                         const FString Package=FString(TEXT("/Game/UnwrittenLands/Verdant/Biosphere/"))+Name;
                         if (!FPackageName::DoesPackageExist(Package)) { Lowbush.Reset(); break; }
-                        Lowbush.Emplace(Package+TEXT(".")+Name);
+                        Lowbush[I]=FSoftObjectPath(Package+TEXT(".")+Name);
                     }
-                    Assets.Append(Lowbush);
+                    for (const auto& Path:Lowbush) if (Path.IsValid()) Assets.Add(Path);
                 }
                 if (Revision==1 && A->GetNetMode()==NM_Standalone && !ValePaths.IsEmpty() &&
                     Verdant::Wildwood::DisplayLayer(TEXT("WildwoodRegrowth")))
@@ -993,7 +1000,7 @@ struct FWindwardStand
     {
         using namespace Living;
         // Use the same batch and key for the early prefix and the final append.
-        const bool Low=LowbushReady && !Variant && (K==Berry || K==Cushion);
+        const bool Low=!Variant && UseLowbush(K);
         const bool RigidMat=Low && K==Cushion;
         UStaticMesh* Art=Variant ? Variant : Low ?
             Cast<UStaticMesh>(Lowbush[int(RigidMat)].ResolveObject()) : ArtFor(K);
@@ -1211,7 +1218,7 @@ struct FWindwardStand
         }
         if (!Group.IsEmpty()) B->AddInstances(Group,false,false,false);
         if (N!=B->GetInstanceCount()) return false;
-        if (!Early && LowbushReady && (K==Berry || K==Cushion))
+        if (!Early && UseLowbush(K))
         {
             if (B->GetStaticMesh()!=Lowbush[int(K==Cushion)].ResolveObject() ||
                 B->GetMaterial(0)!=(K==Cushion ? DryMatter.Get() : Stems[0].Get())) return false;
@@ -1770,9 +1777,9 @@ struct FWindwardStand
         }
         // Both replacements depend on the original palette and exact motion
         // contract. Resolve before the first bilberry becomes visible.
-        LowbushReady=ValeReady && Lowbush.Num()==2 && Motion[Berry]==1 && Motion[Cushion]==0;
+        LowbushReady=ValeReady && Lowbush.Num()==2 && (!BerryTrial || Motion[Berry]==1) && Motion[Cushion]==0;
         constexpr int Triangles[2][4]={{3774,2274,700,420},{5998,1610,288,126}};
-        for (int I=0;LowbushReady && I<2;++I)
+        for (int I=BerryTrial ? 0 : 1;LowbushReady && I<2;++I)
         {
             auto* Mesh=Cast<UStaticMesh>(Lowbush[I].ResolveObject());
             if (Mesh && Mesh->IsCompiling() && WaitFrames<599) { ++WaitFrames; return true; }
@@ -1786,7 +1793,8 @@ struct FWindwardStand
             for (int L=0;LowbushReady && L<4;++L)
                 LowbushReady=Mesh->GetNumSections(L)==1 && Mesh->GetNumTriangles(L)==Triangles[I][L];
         }
-        if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d"),ValeReady ? ValeCount : 0);
+        if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d moss=%d berries=%d"),
+            ValeReady ? ValeCount : 0,int(LowbushReady),int(LowbushReady && BerryTrial));
         WaitFrames=0;
         Validated=true;
         return true;

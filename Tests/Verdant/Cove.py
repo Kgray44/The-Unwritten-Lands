@@ -175,6 +175,12 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             assert proof and (groups is None or proof==groups), proof
             if "WILDWOOD_DISPLAY generation=2" in visit and "-WildwoodCompare" not in data:
                 assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0],corrie=book=="Corrie")
+            if re.search(r"WILDWOOD_VALE forms=\d+ moss=",visit) and "-WildwoodCompare" not in data and "-WildwoodHerbControl" not in data:
+                assert "WILDWOOD_VALE forms=18 moss=1 berries=0" in visit
+                mats, worn = (474,1) if book=="Corrie" else (453,2)
+                assert visit.count(f"WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat count={mats} prefix=0 class=0")==1
+                assert "WILDWOOD_LOWBUSH mesh=SM_Lowbush_Whortle" not in visit
+                assert visit.count(f"WILDWOOD_TREAD cushions={worn}")==1
             groups=proof
             continue
         if upland:
