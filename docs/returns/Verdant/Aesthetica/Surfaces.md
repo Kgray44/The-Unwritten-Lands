@@ -201,6 +201,37 @@ PASS dry visual review, performance open. Compare `BookRoute-113-Menu109Soil` an
 - The exposed track has fewer broad reddish patches, especially in 14. There is still a soft strip between grass clumps. In the preselected rectangles above, display red minus green standard deviation fell 7.52 → 4.66 and 5.76 → 2.93. Median luma rose 2.12 and 1.79 on a 255 scale. Mean absolute horizontal one-pixel luma difference rose 4.49 → 4.57 and 4.74 → 4.91. Sky, ocean and exposed wall control medians each changed by less than .6. These images cannot establish wet response, continuous stability or the appearance in other light.
 - `Profile(20261218_231555).csv` and `Profile(20261218_231643).csv`, frames 831–1097 excluding ±4 around Shot, 168 rows each. Frame median 9.75 → 10.05 ms and p95 11.46 → 12.92 ms. GPU median 9.14 → 9.42 ms and p95 10.89 → 11.26 ms. Median WantedMips 25.8984 and DesiredDataLoadedPercent 100 in both. Three Humus frames exceeded 16.67 ms (938, 939, 942) against zero control. GPU was 8.72–8.94 ms on those frames. A game thread wait of 12.96 ms at 937, render thread time of 20.31 ms at 938 and a 5.727 ms wildlife pulse at 940 overlap the slowdown. Attribution is unresolved. Confirm on a matched walk without screenshot readback before ordinary promotion.
 
+## Regional soil and cliffs · Facies
+
+Source candidate `03808ca0`. Native authoring, in-game comparison and timing NOT RUN. The same four packed fields drive every valley. UV2 hardness blends sandstone, slate and quartzite. Moisture and fine sediment encourage darker organic cover. Talus and exposed bedrock thin it. The original Duff height and ambient occlusion pick out individual mineral chips. The dry floor changes grain, relief and roughness along with its mineral response. Existing swash, shore, bank, tread, exposed-rock boundaries and live GroundWetness inputs remain in place.
+
+The cliff uses the existing strike and dip. The 24 m section gets 50%, 77% or 38% of the pigment and cavity weight on pure sandstone, slate or quartzite, with the remainder on the reflected 54.9 m section. Weights and projected slopes change continuously after filtering. The 12.8 m joint response scales by .79, 1.06 or 1.19. No new UV phase, sampler, texture, geometry, population, per-seed branch or lighting change. Local retention follows the reweighted crevices.
+
+### Offline evidence
+
+PASS 20 checks and DXC ps_6_0. Fracture and Facies both have 18 static sample calls on the same 11 unique textures. DXIL 41,312 → 42,464 bytes. Zero additional texture payload. Shader time, native stats, cooked sizes and residency unavailable. All 38 previous native packages passed inspection. Three simulated wetness levels and fallback paths passed, 81 bad or conflicting bindings rejected.
+
+Compile `Tests/Verdant/Aesthetica/FaciesSurvey.cpp` as C++20 with the Source/UnwrittenLands include tree at Core `73e4d959` plus Terra's `Verdant/Terra/Uplands.h` at `5e753032`. Run `FaciesSurvey <Cove|Uplands> <decimal seed> <hex digest>` into fresh binary files. Give the paths to `FaciesScale.py` and `FaciesSight.py` with the original F1, Escarpment and Fracture source maps available. MSVC /O2 /W4 /WX passed. The six 257² lattices reproduced their digests. All inputs precede carving. No vegetation occlusion, BC compression, active weather, lighting or post processing.
+
+The floor survey takes 72,000 samples at 4 cm intervals between X 16 and 56 m, Y ±1.44 m, dry and beyond creek influence. Floor Y is median linear luminance of the fully eligible near layer at an 8 mm footprint. The sight check traces first terrain hits from X 32, Y 0 at 1.60 m above the floor. Level 90° horizontal FOV, one ray per 8 × 8 pixels at 1280 × 720. The table counts fully exposed faces above 7 m and beyond the final Gneiss mip contribution, in +X, +Y, −X, −Y order. Wall Y is median linear mineral luminance across those directions. Both columns compare Fracture → Facies.
+
+| World | Digest | Floor Y | Wall sample counts | Wall Y |
+|---|---|---|---|---|
+| Cove 1166 | 13780f7c | .0858 → .0813 | 1081 / 1470 / 710 / 614 | .0755 → .0652 |
+| Cove 31 | d18624af | .0794 → .0715 | 968 / 730 / 672 / 1046 | .0741 → .0618 |
+| Cove 109 | 0aeba0a3 | .0657 → .0643 | 618 / 668 / 601 / 647 | .0745 → .0651 |
+| Uplands 205 | 1d843395 | .0633 → .0676 | 1871 / 1 / 1862 / 830 | .0711 → .0584 |
+| Uplands 207 | bf9257ba | .0609 → .0599 | 14 / 1296 / 380 / 513 | .0778 → .0675 |
+| Uplands 222 | 88e632a1 | .0622 → .0598 | 1287 / 3549 / 281 / 385 | .0701 → .0570 |
+
+The three Uplands paths predict warm grit, more neutral earth and a cooler organic floor respectively. Mean 4 cm luminance differences rise .0192 → .0249, .0198 → .0231 and .0189 → .0212. Cove 1166 and 31 lose about 7% on this measure. The near layers in 16,943 protected 207 samples match the parent exactly under the test's sea zero and 3 m wash assumption. On the visible Uplands sections, p95 normal inclination at unit GrainRelief changes by less than 1°. Local wet retention changes by up to .0301 at full rain. Predominantly slate faces darken about 21%. Check shadow separation when wet and watch the harder quartzite joints for shimmer. The island-wide node counts alone cannot establish route coverage.
+
+### Core handoff
+
+`Stage.py . <fresh-job> --facies` prepared 19 pinned inputs (35,112,925 bytes) for a private content-only project. On Core's direct signal use the shared guard and lease with `AuthorFacies.py -AuthorVerdantFacies`. Require `VA_FACIES_AUTHORED`, graph SHA-256 `fbc59e13c9027758157b946e570f09150deefaac0afd68bf94fd4efb396ed66c`, clean native logs and `Native.py <project> --facies`. Only admit the new M and MI. Core can select `/Game/UnwrittenLands/Verdant/Aesthetica/Facies/MI_Facies.MI_Facies` on v8 ground with complete UV2/3. Keep the same ground MID and matching contact overlays. Verify via `Bindings.verify_watershed(land,facies=True)`. Use FaciesMix 1 for trial, 0 for visual isolation. Use the original MI_Fracture as the cost control and fallback. Humus remains separate.
+
+Repeat the walk forward and back and turn at 32 m, especially +X on 205 and +Y on 207 and 222. Preserve player exposure. Compare neutral, overcast and matched wet/dry transitions, tread, contact and motion. Keep the timing pass free of screenshot readback.
+
 ## Origin and cost
 
 V4 authored the fields from equations, seeded particle footprints and millimetre heights for The Unwritten Lands. No scan, photograph, external texture, extracted geometry, purchased pack or engine source was added. The derived graphs use the project's own StoneDetail and StreamDeposits masters and instances. The latter includes FootSoil. Project-owned work is for the project's authorized repository and builds. No separate third-party attribution or license is required for these procedural inputs. No new public license is granted here.
