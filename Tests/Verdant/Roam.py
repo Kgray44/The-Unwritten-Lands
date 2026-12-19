@@ -8,14 +8,17 @@ PLAYER = ("Across", "Underfoot")
 REMOTE = ("Grove", "Margin", "Crag", "Summit", "Shore", "Pool", "Bank", "Mouth", "Divide")
 
 
-def route(choice, study=False, shore=False):
+REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
+
+
+def route(choice, study=False, shore=False, stream=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=("Berm","Bay") if shore else REMOTE
+    sites=("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -62,6 +65,14 @@ def audit(log):
     move = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+)", data)
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
+    if "-WildwoodReachReview" in data:
+        sites=REACH
+        hits=re.findall(r"REGION_WATER site=(\w+) reach=(\d+) depth_m=([.\d]+) speed_m_s=([.\d]+) flow_m3_s=([.\d]+) wet=([.\d]+)",data)
+        assert tuple(h[0] for h in hits)==REACH[:3]
+        assert all(float(h[4])>0 and float(h[2])>=.055 for h in hits)
+        assert float(hits[0][2])>float(hits[1][2]) and float(hits[0][3])<float(hits[1][3])
+        assert "GENESIS_CURRENT_BOUNDARY" in data and "failures=0" in data.split("GENESIS_CURRENT_BOUNDARY")[1].splitlines()[0]
+        print(hits)
     assert tuple(row[0] for row in move)==sites, move
     assert [row[1] for row in eyes] == ["0"]*len(PLAYER)+["1"]*len(sites)+["0"], eyes
     assert len({row[0] for row in eyes})==1
@@ -78,6 +89,9 @@ def audit(log):
     if "-WildwoodWater" in data:
         (samples,points),=re.findall(r"WILDWOOD_RIVER film=M_Freshwater sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
+        if "-CreekFlowAudit" in data:
+            (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
+            assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
     if "-WildwoodLitter" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
         assert "material=MI_Litter " in data and "soil=MI_Litter" in data
@@ -129,12 +143,18 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--water":
+        print(route("Wildwood",stream=True))
     elif sys.argv[1]=="--climb":
         check_climb(Path(sys.argv[2]))
     elif sys.argv[1] in ("--book","--study","--coast"):
         print(route(sys.argv[2],sys.argv[1]!="--book",sys.argv[1]=="--coast"))
     else:
-        first = audit(Path(sys.argv[1]))
+        def paired(name):
+            log=Path(name)
+            observations=re.findall(r"REGION_WATER [^\r\n]+",log.read_text(errors="replace"))
+            return audit(log),observations
+        first,water=paired(sys.argv[1])
         for path in sys.argv[2:]:
-            assert first==audit(Path(path))
+            assert (first,water)==paired(path)
         print("PASS",first[0][0],len(first),"camera holds")

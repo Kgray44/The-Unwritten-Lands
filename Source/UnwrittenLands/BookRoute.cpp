@@ -17,6 +17,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
+#include "Hydrology/WaterQuery.h"
 #include "GameFramework/Character.h"
 #endif
 
@@ -63,7 +64,56 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool Stream=Command==TEXT("Pool") || Command==TEXT("Bank") || Command==TEXT("Mouth");
-    if (Stream)
+    const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle"),Wake=Command==TEXT("Boil");
+    if (Pool || Shoal || Wake)
+    {
+        // Compare the same signed reaches under both films. Rank measured
+        // channel samples, not vertex colours or assumed camera distances.
+        if (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodReachReview"))) return false;
+        const auto Course=Island.TraceCreekCourse();
+        double Best=-1.;
+        Confluence::FWaterQuery BestHit;
+        for (int K=3;K+3<Course.Num();++K)
+        {
+            const FVector Along=(Course[K+1]-Course[K-1]).GetSafeNormal2D();
+            if (Along.IsNearlyZero()) continue;
+            const FVector Side(-Along.Y,Along.X,0.);
+            for (int J=-2;J<=2;++J)
+            {
+                const auto Q=Course[K]+Side*(J*44.);
+                const auto Water=Confluence::AtReach(Island,Q);
+                if (Water.Body!=Confluence::EBody::Channel || !Water.SurfaceM.IsSet() ||
+                    !Water.DepthMeanEstimateMps.IsSet() || !Water.DischargeM3s.IsSet() ||
+                    !Water.Reach.IsSet() || *Water.DischargeM3s<=0. || Water.DepthM<.055) continue;
+                const FVector Point(Q.X,Q.Y,*Water.SurfaceM*100.);
+                const auto Local=Origin.InverseTransformPosition(Point);
+                if (Local.Z<200.) continue;
+                const double Speed=Water.DepthMeanEstimateMps->Size();
+                const double Score=Pool ? Water.DepthM/(.35+Speed) :
+                    Shoal ? Speed/(1.+8.*FMath::Abs(Water.DepthM-.14)) :
+                    1./(1.+FVector::DistSquared2D(Local,FVector(1475.51,-4625.93,0.))*.0001);
+                if (Score<=Best) continue;
+                const FVector Eye=Point+Along*(Wake ? 260. : -145.)+Side*(Wake ? 98. : 124.)+FVector(0.,0.,Pool ? 171. : 132.);
+                bool Clear=true;
+                for (int N=0;N<16;++N)
+                {
+                    const auto Probe=Eye+(Point-Eye)*(N/16.);
+                    double Z;
+                    if (!Island.FloorAt(Probe,Z) || Z+(N==0 ? 85. : 4.)>Probe.Z)
+                    { Clear=false; break; }
+                }
+                if (!Clear) continue;
+                Target=Local;
+                P=Origin.InverseTransformPosition(Eye);
+                BestHit=Water;
+                Best=Score;
+            }
+        }
+        if (Best<=0. || (Wake && Best<.14)) return false;
+        UE_LOG(LogTemp,Display,TEXT("REGION_WATER site=%s reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f wet=%.4f"),
+            *Command,*BestHit.Reach,BestHit.DepthM,BestHit.DepthMeanEstimateMps->Size(),*BestHit.DischargeM3s,BestHit.Wetness);
+    }
+    else if (Stream)
     {
         const auto Path=Island.TraceCreekCourse();
         if (Path.Num()<12) return false;

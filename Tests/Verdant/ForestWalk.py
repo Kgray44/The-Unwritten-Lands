@@ -62,6 +62,7 @@ def compare(out,before,after):
           if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
     labels=("Across the slope","Underfoot","Grove","Meadow edge","Exposed rock","Summit",
             "Shore","Pool","Bank","Estuary","Divide","Back on foot")
+    if len(a["eyes"])==8: labels=labels[:2]+("Pool","Riffle","Rock wake","Bank","Mouth","Back on foot")
     if len(a["eyes"])==5: labels=labels[:2]+("Storm berm","Wave cut","Back on foot")
     frames=[]
     for k,u in a["views"].items():

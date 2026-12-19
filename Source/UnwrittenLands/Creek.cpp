@@ -558,6 +558,32 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 // separately from the final curved boundary at the same point.
                 const auto* Section=Flow->GetProcMeshSection(0);
                 check(Section);
+                if (UseDepth)
+                {
+                    // Inspect the actual CPU mesh section, independently of
+                    // the counts reported by the source arrays. Compare each
+                    // packed depth with its authoritative 25 cm node.
+                    const auto& Packed=Section->ProcVertexBuffer;
+                    int32 Missing=0,Active=0;
+                    double MaxError=0.,Deepest=0.;
+                    for (int32 IndexUV=0;IndexUV<Packed.Num();++IndexUV)
+                    {
+                        const auto& Point=Packed[IndexUV];
+                        const auto* UVNode=CreekNodes.Find(FIntPoint(FMath::RoundToInt(Point.Position.X/CreekPitch),
+                            FMath::RoundToInt(Point.Position.Y/CreekPitch)));
+                        if (!UVNode || !Banks.IsValidIndex(Offset+IndexUV) ||
+                            Point.UV2.ContainsNaN() || Point.UV2.X<0. ||
+                            FMath::Abs(Point.UV2.Y-Banks[Offset+IndexUV].X)>.000001)
+                        { ++Missing; continue; }
+                        const double Depth=FMath::Max(0.,double(UVNode->X)*.01);
+                        MaxError=FMath::Max(MaxError,FMath::Abs(Depth-Point.UV2.X));
+                        Deepest=FMath::Max(Deepest,Depth);
+                        if (Depth>0. && Point.UV0.X< -1.45) ++Active;
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_OPTICS vertices=%d missing=%d inland=%d peak_m=%.5f error_m=%.9f"),
+                           Packed.Num(),Missing,Active,Deepest,MaxError);
+                    ensureAlways(!Missing && Active && Packed.Num()==P.Num() && MaxError<.000001);
+                }
                 const auto& StreamIndices=Section->ProcIndexBuffer;
                 const auto& Points=Section->ProcVertexBuffer;
                 constexpr double AtTime=2.;
