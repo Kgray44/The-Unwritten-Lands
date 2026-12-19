@@ -31,3 +31,11 @@ assert "Living::Beach+(S.Wood ? 0 : 3)" in methods
 # Source/UnwrittenLands/Landscape. Use a new empty scratch directory.
 for header in ("Riffle.h", "Glade.h", "Strand.h", "Scarp.h", "Valley.h", "ArrivalGrid.h"):
     (out/header).write_text(read(header), encoding="utf-8")
+
+# Use Core's reach projection and runoff function in the optional ford
+# precision test even on the original isolated Biosphere branch.
+for header in ("Hydrology/Section.h", "CoastRunoff.h"):
+    path = out/header
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(subprocess.check_output(
+        ["git", "show", revision + ":Source/UnwrittenLands/" + header]))
