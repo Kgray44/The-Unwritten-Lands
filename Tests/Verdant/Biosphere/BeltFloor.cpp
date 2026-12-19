@@ -1,12 +1,14 @@
-// Offline integration on Core 5f2e1d11. Use YoungReceipt plus Probe.inl,
+// Offline integration on Core 488b3c1f. Use YoungReceipt plus Probe.inl,
 // StandView.inl, the uninstrumented original WoodlandFloor and Belt.h.
 #include <memory>
 #include <fstream>
+#include <iomanip>
+#include <type_traits>
 #include <string>
 #include <set>
 #include "InitialFloor.h"
 #include "Verdant/Journey.h"
-#include "Verdant/Biosphere/Belt.h"
+#include "Verdant/Biosphere/BeltMix.h"
 #include "Verdant/Biosphere/Brakes.h"
 #include "Verdant/Arbor/Underspray.h"
 
@@ -16,23 +18,100 @@ namespace Route=Verdant::CoveSelection;
 #include "Probe.inl"
 #include "StandView.inl"
 
-void Full(const W::World& w,WoodlandFixture& s)
+std::vector<W::Belt::Row> reference;
+
+void VerifyMix(std::span<const W::Belt::Row> next)
 {
-    W::Belt plan;
-    const auto clear=[&](double x,double y,double r){return s.Clear(x,y,r);};
-    assert(plan.Build(w,.64f,clear,true));
-    s.Parents.clear();
-    s.Identity=14695981039346656037ull;
-    for (const auto& r:plan.Rows())
+    assert(next.size()==reference.size());
+    std::map<WoodlandFixture::Cell,std::vector<const W::Stem*>> index;
+    unsigned changes=0;
+    for (std::size_t k=0;k<next.size();++k)
     {
-        const auto& t=r.Tree;
-        s.Parents.push_back(t);
-        const auto* crown=Art::CrownFor(t.Form,t.Id);
-        const auto key=t.Form*4+(crown ? crown->Slot : 0u);
-        s.Identity=((s.Identity^t.Id)*1099511628211ull^key)*1099511628211ull;
+        const auto& r=next[k];
+        const auto& old=reference[k];
+        const auto& p=r.Tree;
+        const auto& q=old.Tree;
+        assert(p.Id==q.Id && p.X==q.X && p.Y==q.Y && p.Z==q.Z && p.Scale==q.Scale && p.Yaw==q.Yaw);
+        assert(r.Slope==old.Slope && r.Original==old.Original);
+        assert(r.Growth.Exposure==old.Growth.Exposure && r.Growth.Maturity==old.Growth.Maturity);
+        if (p.Form!=q.Form)
+        {
+            assert(!r.Original && r.Slope && q.Form==101);
+            const auto& a=*Art::Find(p.Form);
+            assert(a.RootM<=1.15 && a.TrunkRadiusM==.16 && a.TrunkHeightM==4.67);
+            assert(a.Intent==Art::Collision::ExistingProxy);
+            ++changes;
+        }
+        index[WoodlandFixture::KeyAt(p.X,p.Y)].push_back(&p);
+    }
+    assert(changes);
+    for (const auto& r:next)
+    {
+        if (!r.Slope || r.Tree.Form==101) continue;
+        const auto& p=r.Tree;
+        const auto& a=*Art::Find(p.Form);
+        const auto [u,v]=WoodlandFixture::KeyAt(p.X,p.Y);
+        for (int j=v-1;j<=v+1;++j)
+        for (int i=u-1;i<=u+1;++i)
+        {
+            const auto it=index.find({i,j});
+            if (it==index.end()) continue;
+            for (const auto* q:it->second)
+            {
+                if (q->Id==p.Id) continue;
+                const auto& b=*Art::Find(q->Form);
+                const double gap=b.Intent==Art::Collision::ExistingProxy ? .46 : .36;
+                assert(std::hypot(p.X-q->X,p.Y-q->Y)>=gap*(a.CrownM*p.Scale+b.CrownM*q->Scale));
+            }
+        }
     }
 }
 
+template<class Plan>
+void Prepare(const W::World& w,WoodlandFixture& s)
+{
+    Plan plan;
+    const auto clear=[&](double x,double y,double r){return s.Clear(x,y,r);};
+    const auto start=Clock::now();
+    assert(plan.Build(w,.64f,clear,true));
+    std::printf("tree_ms=%.3f ",Milliseconds(start));
+    const auto rows=plan.Rows();
+    std::string name=w.Digest==Route::Ridge.Digest ? "Ridge" : w.Digest==Route::Corrie.Digest ? "Corrie" : "Wildwood";
+    if constexpr (std::is_same_v<Plan,W::BeltMix>)
+    {
+        VerifyMix(rows);
+        const auto& a=plan.Stats();
+        std::printf("slope=%u gale=%u vault=%u reach=%u lantern=%u widerVeto=%u\n",
+                    a.Slopes,a.Gale,a.Vault,a.Reach,a.Lantern,a.WiderVeto);
+        name+="Mixed";
+    }
+    else
+    {
+        reference.assign(rows.begin(),rows.end());
+        name+="Slope";
+    }
+    std::ofstream csv(name+".csv");
+    csv<<"Id,Form,X,Y,Z,Scale,Yaw,Original,Slope,HeightGrade,Exposure,Maturity,Crown,Root,Body,Moisture,ChannelM,Soil\n"
+       <<std::setprecision(17);
+    s.Parents.clear();
+    s.Identity=14695981039346656037ull;
+    for (const auto& r:rows)
+    {
+        const auto& p=r.Tree;
+        s.Parents.push_back(p);
+        const auto* crown=Art::CrownFor(p.Form,p.Id);
+        const auto key=p.Form*4+(crown ? crown->Slot : 0u);
+        s.Identity=((s.Identity^p.Id)*1099511628211ull^key)*1099511628211ull;
+        const auto& a=*Art::Find(p.Form);
+        const auto it=w.At(p.X,p.Y).value();
+        csv<<p.Id<<','<<p.Form<<','<<p.X<<','<<p.Y<<','<<p.Z<<','<<p.Scale<<','<<p.Yaw<<','
+           <<r.Original<<','<<r.Slope<<','<<std::tan(it.SlopeRad)<<','<<r.Growth.Exposure<<','<<r.Growth.Maturity
+           <<','<<a.CrownM*p.Scale<<','<<a.RootM*p.Scale<<','<<(a.Intent==Art::Collision::ExistingProxy)<<','
+           <<it.Moisture<<','<<it.ChannelM<<','<<it.Soil<<'\n';
+    }
+    csv.close();
+    assert(csv);
+}
 // Raw dry node cm in row-major order. The litter field is sampled on the
 // existing 2 m grid. Neither can authorize any root or water contact.
 void Fields(const std::string& name,const W::World& w,const W::Canopy& trees)
@@ -154,7 +233,8 @@ void Pair(const char* name,const Route::FEntry& route,View eye)
     const auto w=Route::ForestFor({unsigned(route.Seed),512.,84.},route.Digest);
     assert(w.Valid() && w.Digest==route.Digest && Route::MatchesProducer(w.Field,8,w.Producer,w.Digest));
     Study(name,w,eye,nullptr);
-    Study(name,w,eye,Full);
+    Study(name,w,eye,Prepare<W::Belt>);
+    Study(std::string(name)+"Mixed",w,eye,Prepare<W::BeltMix>);
 }
 }
 
