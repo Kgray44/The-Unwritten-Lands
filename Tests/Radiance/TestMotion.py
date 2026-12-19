@@ -1,0 +1,93 @@
+import math
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools" / "Radiance"))
+import Motion
+
+
+def encode(px, size):
+    ndc = px * 2 / size
+    return round(32767 + math.copysign(math.sqrt(abs(ndc)*2), ndc) * .2495 * 65535)
+
+
+def sample(frame, key=2, tag="Lead_14", gen=7, depth=590, cut=0, pair=1, clear=False,
+           measured=(3., -2.), width=1280, dynamic=1):
+    a, b = (0, 0) if clear else (encode(measured[0], width), encode(measured[1], -720))
+    patch = ["32767,32767,590"]*9
+    patch[4] = f"{a},{b},{depth}"
+    return [
+        f"LogTemp: Display: RAD_VIEW f={frame} key={key} time={frame*.015} primary=0,0,{width},720 "
+        f"secondary=1280,720 output=0,0,1280,720 target=1280,720 dynamic={dynamic} crop=1 overscan=1 "
+        f"aa=4 historyPct=200 blur=.12 blurShow=1 blurQuality=4 focus=0 dofShow=1 dofQuality=2 "
+        f"hdr=0 hdrTarget=0 mode=2 dpi=1 cut={cut}",
+        f"RAD_BUFFER f={frame} size=1280,720",
+        f"RAD_POINT f={frame} key={key} tag={tag} gen={gen} vertex=48 pair={pair} xy=30,60 "
+        "raster=30.2,59.9 z=590 diameter=1.3 full=3,-2 rigid=1,0",
+        f"RAD_GPU f={frame} key={key} tag={tag} patch={'|'.join(patch)}"]
+
+
+def rows(lines):
+    return list(Motion.observations(*Motion.parse(lines)[:3]))
+
+
+class MotionTest(unittest.TestCase):
+    def test_signed_velocity(self):
+        for x, y in [(0., 0.), (2., -.3), (-11.2, 4.3), (515., -120.)]:
+            for w, h in [(1280, 720), (2560, 1600), (3840, 2160)]:
+                d = Motion.decode(encode(x, w), encode(y, -h), w, h)
+                self.assertLess(math.dist(d, (x, y)), .06)
+        self.assertEqual(Motion.decode(32767, 32767, 1280, 720), (0, 0))
+        self.assertIsNone(Motion.decode(0, 0, 1280, 720))
+        with self.assertRaises(ValueError):
+            Motion.decode(-1, 1, 1, 1)
+
+    def test_async_pair_and_rigid_hypothesis(self):
+        data = sample(1) + sample(2) + sample(3, measured=(1, 0))
+        a, b, c = rows(data[::-1])
+        self.assertEqual(a["status"], "reset_or_gap")
+        self.assertLess(b["full_error"], .01)
+        self.assertGreater(b["rigid_error"], 2.)
+        self.assertLess(c["rigid_error"], .01)
+        self.assertGreater(c["full_error"], 2.)
+
+    def test_unknown_is_never_zero(self):
+        data = sample(1) + sample(2, clear=True) + sample(3)[:-1] + sample(4)
+        self.assertEqual([r["status"] for r in rows(data)], ["reset_or_gap", "clear", "missing", "reset_or_gap"])
+
+    def test_boundary(self):
+        for delta in [dict(pair=0), dict(cut=1), dict(width=800), dict(key=8),
+                      dict(gen=9), dict(tag="Hem_3")]:
+            self.assertEqual(rows(sample(1) + sample(2, **delta))[1]["status"], "reset_or_gap")
+        self.assertEqual(rows(sample(1) + sample(3))[1]["status"], "reset_or_gap")
+
+    def test_depth_gate_ignores_neighbours(self):
+        data = sample(1) + sample(2, depth=593) + sample(3)
+        self.assertEqual([r["status"] for r in rows(data)], ["reset_or_gap", "depth", "reset_or_gap"])
+
+    def test_two_views(self):
+        data = sample(1) + sample(2)
+        data.extend(line for f in (1, 2) for line in sample(f, key=3) if "BUFFER" not in line)
+        r = Motion.summarize(Motion.parse(data))
+        self.assertEqual(len(r["tracks"]), 2)
+        self.assertAlmostEqual(r["submission_ms"]["p50"], 15)
+
+    def test_dimensions_and_history_are_distinct(self):
+        data = sample(1) + sample(2, width=640) + sample(3, dynamic=3)
+        data += [s for s in sample(4) if "BUFFER" not in s]
+        cfg = Motion.summarize(Motion.parse(data))["views"]
+        self.assertEqual([s["equal_pixels"] for s in cfg], [True, False, False, False])
+        self.assertEqual(cfg[1]["input_pct"], [50., 100.])
+        self.assertIsNone(cfg[3]["buffer"])
+
+    def test_bad_data(self):
+        for data in ([], sample(1)*2, sample(1)[:-1] + ["RAD_GPU f=1 key=2 tag=Lead_14 patch=0,0,590"]):
+            with self.assertRaises(ValueError):
+                rows(data)
+        with self.assertRaises(ValueError):
+            rows(sample(1, depth="nan"))
+
+
+if __name__ == "__main__":
+    unittest.main()

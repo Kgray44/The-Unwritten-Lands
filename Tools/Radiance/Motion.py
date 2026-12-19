@@ -1,0 +1,174 @@
+"""Join UE 5.9 Radiance samples by rendered family, view and point. No external dependencies."""
+import argparse
+from collections import Counter, defaultdict
+import json
+import math
+from pathlib import Path
+import re
+import statistics
+
+
+def numbers(value, length):
+    result = tuple(map(float, value.split(",")))
+    if len(result) != length or not all(map(math.isfinite, result)):
+        raise ValueError(f"invalid sample {value!r}")
+    return result
+
+
+def decode(x, y, width, height):
+    """Deferred desktop 16-bit UNORM. Output is current minus previous, raster px, Y down."""
+    if not 0 <= x <= 65535 or not 0 <= y <= 65535 or int(x) != x or int(y) != y:
+        raise ValueError("invalid velocity code")
+    if x == 0:  # reserved clear value, camera reprojection may still apply
+        return None
+
+    def axis(code, size):
+        a = (code - 32767) / (65535 * .2495)
+        return a * abs(a) * size / 4
+
+    return axis(x, width), axis(y, -height)
+
+
+def parse(lines):
+    views, points, gpu, buffers = {}, {}, {}, {}
+    drops = Counter()
+    for line in lines:
+        match = re.search(r"\bRAD_(START|VIEW|POINT|GPU|DROP|BUFFER|STOP) (.*)$", line)
+        if not match:
+            continue
+        kind, body = match.groups()
+        row = dict(part.split("=", 1) for part in body.split() if "=" in part)
+        if kind == "DROP":
+            drops[row["reason"]] += 1
+            continue
+        if kind in ("START", "STOP"):
+            continue
+        frame = int(row["f"])
+        if kind == "BUFFER":
+            table, key = buffers, frame
+        elif kind == "VIEW":
+            table, key = views, (frame, int(row["key"]))
+        else:
+            table = gpu if kind == "GPU" else points
+            key = frame, int(row["key"]), row["tag"]
+        if key in table:
+            raise ValueError(f"ambiguous {kind} {key}, analyze one run at a time")
+        table[key] = row
+    if not views:
+        raise ValueError("no RAD_VIEW observations")
+    return views, points, gpu, buffers, drops
+
+
+def configuration(view, buffer):
+    p = numbers(view["primary"], 4)[2:]
+    s = numbers(view["secondary"], 2)
+    o = numbers(view["output"], 4)[2:]
+    b = numbers(buffer["size"], 2) if buffer else None
+    if min(*p, *s, *o) <= 0:
+        raise ValueError("empty view")
+    return dict(primary=p, secondary=s, output=o, buffer=b,
+                input_pct=[round(100*a/d, 3) for a, d in zip(p, s)],
+                equal_pixels=p == s == o == b and numbers(view["target"], 2) == b
+                and view["dynamic"] in ("0", "1") and float(view["crop"]) == 1
+                and float(view["overscan"]) == 1, **{
+                    k: view[k] for k in ("dynamic", "aa", "historyPct", "blur", "blurShow",
+                                          "blurQuality", "focus", "dofShow", "dofQuality",
+                                          "hdr", "hdrTarget", "mode", "dpi")})
+
+
+def observations(views, points, gpu):
+    visible = set()
+    for key, point in sorted(points.items()):
+        frame, view_id, tag = key
+        view = views[frame, view_id]
+        full = numbers(point["full"], 2)
+        rigid = numbers(point["rigid"], 2)
+        delta = math.dist(full, rigid)
+        row = dict(f=frame, key=view_id, tag=tag, full=full, rigid=rigid, flex=delta,
+                   width=float(point["diameter"]), xy=numbers(point["xy"], 2))
+        prior = frame-1, view_id, tag
+        status = "missing"
+        if key in gpu:
+            patch = [numbers(entry, 3) for entry in gpu[key]["patch"].split("|")]
+            if len(patch) != 9:
+                raise ValueError("incomplete 3x3 readback")
+            # Never search the neighbourhood for whichever vector best matches a prediction.
+            x, y, depth = patch[4]
+            target = numbers(point["z"], 1)[0]
+            # Centre of a 0.39 cm radius cylinder vs an interpolated cloth surface.
+            tolerance = .8 if tag.startswith("Lead") else 1.5
+            row.update(depth_error=depth-target)
+            if depth <= 0 or target <= 0 or abs(depth-target) > tolerance:
+                status = "depth"
+            else:
+                visible.add(key)
+                prev = points.get(prior, {})
+                if (not view_id or view["cut"] != "0" or point["pair"] != "1"
+                        or prior not in visible or prev.get("gen") != point["gen"]
+                        or prev.get("vertex") != point["vertex"]
+                        or views[prior[:2]]["primary"] != view["primary"]):
+                    status = "reset_or_gap"
+                else:
+                    measurement = decode(x, y, *numbers(view["primary"], 4)[2:])
+                    if measurement is None:
+                        status = "clear"
+                    else:
+                        status = "vector"
+                        row.update(measured=measurement, full_error=math.dist(measurement, full),
+                                   rigid_error=math.dist(measurement, rigid))
+        yield dict(status=status, **row)
+
+
+def quantiles(samples):
+    if not samples:
+        return None
+    seq = sorted(samples)
+    return dict(n=len(seq), p50=statistics.median(seq), p95=seq[math.ceil(.95*len(seq))-1],
+                p99=seq[math.ceil(.99*len(seq))-1], worst=seq[-1])
+
+
+def summarize(data, first=0, last=2**64, tag=None):
+    views, points, gpu, buffers, drops = data
+    configs, groups = Counter(), defaultdict(list)
+    times = {}
+    for (frame, key), view in views.items():
+        if first <= frame <= last:
+            config = json.dumps(configuration(view, buffers.get(frame)), sort_keys=True)
+            configs[config] += 1
+            times[frame] = float(view["time"])
+    if not configs:
+        raise ValueError("no views within range")
+    for row in observations(views, points, gpu):
+        if first <= row["f"] <= last and (tag is None or row["tag"] == tag):
+            groups[row["key"], row["tag"]].append(row)
+    result = {}
+    for (key, name), rows in groups.items():
+        moving = [r for r in rows if r["flex"] >= .5]
+        vectors = [r for r in moving if r["status"] == "vector"]
+        result[f"{key}/{name}"] = dict(
+            samples=Counter(r["status"] for r in rows),
+            projected_ring_px=quantiles([r["width"] for r in rows if r["width"] > 0]),
+            flex_at_least_half_px=Counter(r["status"] for r in moving),
+            full_error_px=quantiles([r["full_error"] for r in vectors]),
+            rigid_error_px=quantiles([r["rigid_error"] for r in vectors]))
+    return dict(views=[dict(count=n, **json.loads(c)) for c, n in configs.items()],
+                submission_ms=quantiles([1000*(t-times[f-1]) for f, t in times.items() if f-1 in times]),
+                drops_whole_log=drops, tracks=result)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("log", type=Path)
+    cli.add_argument("--first", type=int, default=0)
+    cli.add_argument("--last", type=int, default=2**64)
+    cli.add_argument("--tag")
+    cli.add_argument("--rows", action="store_true", help="per-frame JSON lines instead of summary")
+    args = cli.parse_args()
+    with args.log.open(encoding="utf-8-sig", errors="replace") as stream:
+        run = parse(stream)
+    if args.rows:
+        for record in observations(*run[:3]):
+            if args.first <= record["f"] <= args.last and args.tag in (None, record["tag"]):
+                print(json.dumps(record, allow_nan=False))
+    else:
+        print(json.dumps(summarize(run, args.first, args.last, args.tag), indent=2, allow_nan=False))
