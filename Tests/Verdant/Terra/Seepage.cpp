@@ -73,7 +73,7 @@ static double AtPixel(const V::World& w,Look p)
 
 static void Divide(const V::World& old,const V::World& w,int left=500,int top=210,int width=150,int height=120)
 {
-    double before=0.,after=0.,peak=0.;
+    double before=0.,after=0.,peak=0.,wetA=0.,wetB=0.;
     int count=0;
     for(int y=top;y<top+height;y+=2)
     for(int x=left;x<left+width;x+=2)
@@ -81,13 +81,18 @@ static void Divide(const V::World& old,const V::World& w,int left=500,int top=21
         const auto p=First(old,x,y);
         const auto a=AtPixel(old,p),b=AtPixel(w,p);
         const auto u=First(old,x-12,y),v=First(old,x+12,y);
-        before+=std::abs(a-.5*(AtPixel(old,u)+AtPixel(old,v)));
-        after+=std::abs(b-.5*(AtPixel(w,u)+AtPixel(w,v)));
+        const double leftA=AtPixel(old,u),rightA=AtPixel(old,v);
+        const double leftB=AtPixel(w,u),rightB=AtPixel(w,v);
+        before+=std::abs(a-.5*(leftA+rightA));
+        after+=std::abs(b-.5*(leftB+rightB));
+        wetA+=std::max(0.,a-std::max(leftA,rightA));
+        wetB+=std::max(0.,b-std::max(leftB,rightB));
         peak=std::max(peak,std::abs(b-a));
         ++count;
     }
     std::printf("Divide %d damp 12px contrast %.5f -> %.5f peak %.4f\n",count,before/count,after/count,peak);
-    if (w.Producer==V::AreteSeepage::Producer) assert(after<.90*before);
+    std::printf("positive centre above both 12px flanks %.6f -> %.6f\n",wetA/count,wetB/count);
+    if (w.Producer==V::AreteSeepage::Producer) assert(after<.90*before && wetB<.90*wetA);
     else if (w.Field.Seed==204) assert(after<.65*before);
     else assert(after<=before);
 }
@@ -176,6 +181,8 @@ static void Ridge()
     // camera and pixel windows are only used in this measurement.
     Divide(old,w,440,160,200,150);
     Divide(old,w,240,395,140,160);
+    // Independent check of the lower bend beyond the original window.
+    Divide(old,w,270,555,90,66);
     const auto before=Lines(old);
     assert(Lines(w)<.75*before);
     TerrainCheck::River base(old),fit(w);
