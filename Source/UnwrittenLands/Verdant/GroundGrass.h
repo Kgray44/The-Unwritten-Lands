@@ -14,6 +14,22 @@ inline double MaxGrass(double z,double grade)
     return 1.260001*root*(1.080001+.24*root);
 }
 
+// Shade and a continuous layer of fallen needles suppress tall coastal
+// grass. Leave isolated trees, open meadow and broadleaf litter alone.
+// Only shorten above the same buried heel, never enlarge a standing tuft.
+inline double ForestBladeScale(const Biosphere::Woodland::Floor& floor,double height)
+{
+    using Coast::Ramp;
+    const double cover=Ramp(.085,.405,floor.Needles)*Ramp(.12,.4,floor.Duff);
+    const double shade=Ramp(.045,.45,floor.Shade);
+    // Spare the low fringe. At full cover a 42 cm exposed stem tends
+    // toward 16 cm, with variation retained across neighbouring plants.
+    if (height<=.19) return 1.;
+    const double surplus=height-.19;
+    // Preserve height ordering even in the transition into full shade.
+    return 1.-cover*shade*std::min(.62,.765*surplus/height);
+}
+
 struct GrassSite
 {
     double Density, Stature;

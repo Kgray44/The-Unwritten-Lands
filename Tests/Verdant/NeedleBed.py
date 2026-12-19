@@ -11,6 +11,7 @@ from PIL import Image
 from CoveDetail import capture, summary
 from ForestWalk import walk
 from Roam import audit, shade_receipt
+from Stride import grass_receipt
 
 
 def timing(log):
@@ -67,10 +68,37 @@ def image_at(run,frame):
         return np.asarray(picture.convert("RGB"),dtype=np.int16)
 
 
+def short_grass(data):
+    """Count unique installed tiles once, including cached reinstalls."""
+    assert "-WoodlandShortGrass" in data and "-WoodlandShade" in data
+    display,granted=grass_receipt(data)
+    assert display=="SM_Marram"
+    tiles={}
+    times=[]
+    for key,n,changed,residual,cost in re.findall(
+        r"WILDWOOD_SHORT tile=(-?\d+,-?\d+) n=(\d+) shorter=(\d+) heel_cm=([.\d]+) valid=1 work_ms=([.\d]+)",data):
+        pair=int(n),int(changed)
+        assert 0<=pair[1]<=pair[0] and float(residual)<.00001
+        assert tiles.setdefault(key,pair)==pair
+        times.append(float(cost))
+    assert len(times)==data.count("WILDWOOD_SHORT ")==data.count("WILDWOOD_GRASS ")
+    assert {k:str(v[0]) for k,v in tiles.items()}=={k:v[0] for k,v in granted.items()}
+    assert any(x[1] for x in tiles.values()) and any(not x[1] for x in tiles.values())
+    print("Installed unique plants / shortened / tiles / admissions / p95 & max ms",
+          sum(v[0] for v in tiles.values()),sum(v[1] for v in tiles.values()),len(tiles),len(times),
+          round(summary(times)["p95"],4),max(times))
+
+
 def compare(before,after):
-    left,a=read(before,False)
+    data=after.read_text(errors="replace")
+    short="-WoodlandShortGrass" in data
+    assert "-WoodlandShortGrass" not in before.read_text(errors="replace")
+    left,a=read(before,short)
     right,b=read(after,True)
-    assert left["poses"]==right["poses"] and left["eyes"][:-1]==right["eyes"][:12]
+    if short:
+        short_grass(data)
+        assert left["eyes"]==right["eyes"] and left["sites"]==right["sites"]
+    assert left["poses"]==right["poses"] and left["eyes"][:12]==right["eyes"][:12]
     assert left["eyes"][-1][1]==right["eyes"][-1][1]=="0"
     assert a==b,(set(a[0])^set(b[0]),a[1:],b[1:])
     for i,name in enumerate(left["sites"],start=2):

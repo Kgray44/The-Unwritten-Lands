@@ -691,7 +691,51 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Work) Unwritten::Perception::FTurnScope::Observe(Plants,Batch->InstancingRandomSeed);
 #endif
-    Batch->AddInstances(Plants,false,false,false);
+    const TArray<FTransform>* Display=&Plants;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Evaluate on admission, including cache hits. Keep the cached source
+    // and the pose that passed stone and terrain fit completely unchanged.
+    TArray<FTransform> Shorter;
+    const bool ShadeStudy=IsWildwood() && GetNetMode()==NM_Standalone &&
+        Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShortGrass")) &&
+        Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShade")) && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")) &&
+        DisplayGrass==Grass.Get() && GrassOverride && MeadowWind &&
+        Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
+        GrassOverride->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass");
+    if (ShadeStudy)
+    {
+        const auto* Trees=ReadyCanopy();
+        const auto* Terrain=ReadyValley();
+        const double Started=FPlatformTime::Seconds();
+        int32 Changed=0;
+        double Peak=0.;
+        bool Valid=Trees && Terrain;
+        const FVector Heel(0.,0.,-6.);
+        for (int32 I=0;Valid && I<Plants.Num();++I)
+        {
+            const auto& Original=Plants[I];
+            const auto P=Original.GetLocation();
+            const auto Floor=Trees->At(*Terrain,.01*P.X,.01*P.Y);
+            if (!Floor) { Valid=false; break; }
+            FVector Size=Original.GetScale3D();
+            const double Scale=Verdant::Wildwood::ForestBladeScale(*Floor,Size.Z);
+            if (Scale>=1.) continue;
+            if (!Changed) Shorter=Plants;
+            ++Changed;
+            auto& Shoot=Shorter[I];
+            const FVector Anchor=Original.TransformPosition(Heel);
+            Size.Z*=Scale;
+            Shoot.SetScale3D(Size);
+            Shoot.SetLocation(Anchor-Shoot.TransformVector(Heel));
+            Peak=FMath::Max(Peak,FVector::Dist(Anchor,Shoot.TransformPosition(Heel)));
+            Valid=!Shoot.ContainsNaN() && Peak<.00001;
+        }
+        if (Valid && Changed) Display=&Shorter;
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SHORT tile=%d,%d n=%d shorter=%d heel_cm=%.8f valid=%d work_ms=%.4f"),
+            Key.X,Key.Y,Plants.Num(),Changed,Peak,int(Valid),(FPlatformTime::Seconds()-Started)*1000.);
+    }
+#endif
+    Batch->AddInstances(*Display,false,false,false);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Hash the transforms actually returned by the component, including cached
     // tiles. Keep this diagnostic out of cost trials and the residency store.
@@ -705,6 +749,17 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         {
             FTransform Mounted;
             Match=Batch->GetInstanceTransform(I,Mounted,false) && !Mounted.ContainsNaN();
+            if (Match && ShadeStudy)
+            {
+                // Include the outer corners of the full root plane after
+                // the instance buffer has converted the matrix to floats.
+                for (double X:{-75.,75.}) for (double Y:{-75.,75.})
+                {
+                    const FVector Foot(X,Y,-6.);
+                    if (!Plants[I].TransformPosition(Foot).Equals(Mounted.TransformPosition(Foot),.01))
+                        Match=false;
+                }
+            }
             if (!Match) break;
             const FMatrix44f Matrix(Mounted.ToMatrixWithScale());
             Signature=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Signature);

@@ -1,5 +1,24 @@
 # Genesis delivery log
 
+## River release check and understory · 19 December 2026
+
+**Windows 127 FAIL.** The Wildwood smoke route reported 991,232 bytes of capacity for 61,809 depth and gravel samples. The release test requires 988,944 bytes of data. An in-memory replay of that log passed after substituting only the payload size. The worker retired the failed candidate and protected 126. The revised game reports payload and allocation separately. The test still rejects a wrong sample count, wrong material or wrong payload.
+
+**Windows 128 dispatched** at `a02042bbfcd0043f2caea16a0e0df2dcd9a44d68` with WhiteRun. WhiteB solo editor walks passed the picker, walking, view change, save, new journey and previous journey checks in all three woodland destinations. Both visits showed the same forest, canopy map and water sample counts. Walking p95 values use the 168 frames outside screenshot windows in each run. These are individual runs, including CPU and capture variability.
+
+| WhiteB | Frame p95 | GPU p95 | Frames over 16.67 ms |
+|---|---:|---:|---:|
+| Wildwood | 12.19 ms | 9.65 ms | 0 |
+| High Corrie | 10.98 ms | 10.43 ms | 0 |
+| Wildwood Ridge | 11.72 ms | 9.52 ms | 1 |
+
+**Separate editor studies.** All remain outside ordinary play.
+
+- RidgeLight paired RockB with RockC and CuestaA with CuestaB. All twelve camera holds, population and light checks matched within each pair. Massif makes dark parallel cuts too prominent, particularly on the right of views 9–11. Keep Mulch.
+- NeedleBed paired SurveyA and ShadeA. Added 1,453 / 597 / 1,146 plants in Wildwood / High Corrie / Ridge, with all earlier layers intact. Planning through registration took 16 / 9 / 13 ticks. Wildwood 21–22 gains ferns beside the boulder but the floor still looks sparse. Look at 39–42 for the selected spruce and fern nearly hidden among taller grasses.
+- WhiteRun paired GlideRunA and GlideMistA. The spray variant reduces the median largest connected bright mark in the moving crop from 409 to 169 pixels across the first ten views. Gravel and reflection also contribute to that measure. Mean glare in the last three views rises from 7.05% to 7.30%. The shorter foam trails lose some energy.
+
+
 ## Fast shallows · 19 December 2026
 
 **Editor PASS** for `f7cba164`, with comparison tests at `9de21b35`. Windows 127 dispatched on `9de21b35d240d2a8ebcc15bea9541c24be9d1372`. This entry records dispatch only. Windows 126 was the verified build at dispatch.

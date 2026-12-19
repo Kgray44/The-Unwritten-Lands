@@ -2,6 +2,7 @@
 #include "Verdant/Arbor/SpireCrown.h"
 #include "Verdant/Terra/Drumlins.h"
 #include "Verdant/Terra/Corries.h"
+#include "Verdant/Terra/Aretes.h"
 #include <cassert>
 #include <cstdio>
 #ifdef NDEBUG
@@ -53,7 +54,7 @@ static void Check(const W::World& world)
     assert(shapes[0] && shapes[1] && shapes[2]);
     std::printf("Unmasked %08x %u / %u / %u %016llx\n",world.Digest,shapes[0],shapes[1],shapes[2],fingerprint);
     std::vector<F::GrassSite> positions;
-    int shade=0,exposed=0;
+    int shade=0,exposed=0,shorter=0;
     double low=0.,high=0.;
     for (int pass:{1,-1})
     for (int cell=0;cell<256*256;++cell)
@@ -69,6 +70,14 @@ static void Check(const W::World& world)
         const double actual=F::Habitat(world.Field,x,y,z,grade,site->Moisture).Cover;
         assert(actual*1.26<=limit && actual*v.Density<=limit);
         assert(v.Density>=0. && v.Density<=1.26 && v.Stature>0. && v.Stature<=1.);
+        double last=0.;
+        for (double h:{.1,.19,.2,.35,.5,.65,1.,1.2,1.5})
+        {
+            const double scale=F::ForestBladeScale(*g,h);
+            assert(scale>=.38-1.e-12 && scale<=1. && scale*h>last);
+            if (h<=.19 || g->Needles<=.085 || g->Shade<=.045 || g->Duff<=.12) assert(scale==1.);
+            last=scale*h;
+        }
         if (pass<0)
         {
             const auto a=positions.at(n);
@@ -76,12 +85,15 @@ static void Check(const W::World& world)
             continue;
         }
         positions.push_back(v);
+        shorter+=F::ForestBladeScale(*g,v.Stature)<.9;
         if (g->Shade>.6) { ++shade;low+=v.Stature; }
         if (g->Sun>.7 && g->Shade<.1) { ++exposed;high+=v.Stature; }
         auto spruce=*g;
         spruce.Needles=1.;
         assert(F::Swale(world.Field,x,y,spruce).Density<=v.Density);
     }
+    assert(shorter>0 && shorter<int(positions.size()));
+    std::printf("Scaled by more than a tenth at %d / %zu probes\n",shorter,positions.size());
     assert(shade>100 && exposed>100 && low/shade<high/exposed);
     for (double x:{0.,65.})
     for (double y=-3.;y<=3.;y+=.1)
@@ -97,6 +109,7 @@ int main()
 {
     const Coast::Field f{204,512.,84.};
     Check(Terra::Valley::Drumlins::Generate(f));
+    Check(Terra::Valley::Aretes::Generate(f));
     Check(Terra::Valley::Till::Generate(f));
     Check(Terra::Valley::Storm::Generate(f));
     Check(Terra::Valley::Corries::Generate({232,512.,84.}));
