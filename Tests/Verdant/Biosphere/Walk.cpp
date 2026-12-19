@@ -1,4 +1,5 @@
 #include "WalkStand.h"
+#include "Stations.h"
 #include <chrono>
 #include <cstdio>
 #include <set>
@@ -94,6 +95,129 @@ static Group Build(WalkStand& s,Snapshot snapshot,int cutAfter=-1)
     return output;
 }
 
+// Inland branch of Creek.cpp::BedAt, using the real triangular v7 bed.
+// This replay covers dry and saturated limits. Only UE can qualify the
+// live surface, section supply, world GUID and actual loaded exclusions.
+static bool Submerged(const WalkStand& s,double x,double y,double wetness)
+{
+    const auto f=Coast::RillFace(x/s.River.Pitch,y/s.River.Pitch);
+    const auto depth=[&](int i,int j){
+        const double a=i*s.River.Pitch,b=j*s.River.Pitch;
+        const auto v=s.River.Vertex(s.Field,a,b,s.Base(a,b));
+        assert(v.Bed+v.Depth>=.69);
+        const float cm=float(v.Depth*100.);
+        return cm+wetness*3.*std::round(std::clamp(cm/11.f,0.f,1.f)*255.f)/255.;
+    };
+    return f.At(depth(f.X,f.Y),depth(f.X+f.Step,f.Y),depth(f.X,f.Y+f.Step))>0.;
+}
+
+static Group Banks(WalkStand& s,const Group& walk,double wetness,int fail=-1,Key removed=0)
+{
+    Snapshot edits{true,removed};
+    WalkPlan plan(true);
+    Group result;
+    int slices=0,channel=0,dry=0,checks=0;
+    double total=0.,peak=0.;
+    while (plan.State()!=WalkStage::Ready)
+    {
+        assert(++slices<900 && plan.State()!=WalkStage::Rejected);
+        const auto start=Clock::now();
+        const int before=plan.Checked();
+        plan.Advance(s,edits,[&](const Plant& p){
+            if (p.X>=0.) return true;
+            assert(!Submerged(s,p.X,p.Y,wetness));
+            return CheckBankContacts(s,p,[&](double x,double y,bool water){
+                if (checks++==fail) return false;
+                assert(Submerged(s,x,y,wetness)==water);
+                if (water) ++channel; else ++dry;
+                return true;
+            });
+        });
+        const double ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+        total+=ms;
+        peak=std::max(peak,ms);
+        if (before>=int(walk.size())) assert(plan.Checked()<=before+1);
+        assert(!plan.Mix(0) && !plan.Mix(WalkTiles));
+    }
+    assert(plan.OfferAll(s,edits,[&](const Plant& p){result.push_back(p);}));
+    assert(result.size()>=walk.size() && std::equal(walk.begin(),walk.end(),result.begin()));
+    assert(plan.Checked()==int(result.size()) && plan.BankCount()==int(result.size()-walk.size()));
+    if (fail>=0)
+    {
+        assert(plan.Withheld() && !plan.Mix(WalkTiles) && walk==result);
+        return result;
+    }
+    assert(!plan.Withheld() && channel==plan.BankCount() && dry==8*channel);
+    int count=0;
+    for (int i=WalkTiles;i<WalkTiles+FordTiles;++i)
+    {
+        const auto* mix=plan.Mix(i);
+        assert(mix && mix->Revision==1);
+        for (int n:mix->Counts) count+=n;
+    }
+    assert(count==plan.BankCount() && !plan.Mix(WalkTiles+FordTiles));
+    Key full=14695981039346656037ull;
+    for (const auto& p:result) full=PlacementDigest(full,p);
+    std::printf("wet=%.1f bank=%d channel=%d dry_rim=%d retained=%d combined=%zu ids=%016llx full=%016llx quanta=%d total_ms=%.4f peak_ms=%.4f bytes=%zu\n",
+        wetness,count,channel,dry,plan.Indexed(),result.size(),Hash(result),full,slices,total,peak,plan.Bytes());
+    return result;
+}
+
+static void CheckFord(WalkStand& s,const Group& walk)
+{
+    const auto all=Banks(s,walk,0.);
+    const std::span<const Plant> bank{all.data()+walk.size(),all.size()-walk.size()};
+    WalkRoots roots(true);
+    while (!roots.Ready()) assert(roots.Scan(s,73));
+    Snapshot edits;
+    std::size_t offset=all.size();
+    double gap=100.,nearest=100.;
+    for (int n=FordTiles-1;n>=0;--n)
+    {
+        Tile t;
+        WalkSurvey survey;
+        const auto r=FordTile(s.Field,n);
+        assert(survey.Advance(r,s,roots,edits,t,Cells+2)==Status::Ready);
+        List<RetainedRoot> brute;
+        assert(IndexRetained(r,5,s,brute));
+        offset-=t.Count;
+        assert(offset>=walk.size() && std::equal(t.Plants().begin(),t.Plants().end(),all.begin()+offset));
+        std::printf("bank_tile=%d,%d count=%d ",r.X,r.Y,t.Count);
+        for (int k=0;k<SpeciesCount;++k)
+            if (t.Mix.Counts[k]) std::printf("%s=%d ",Library[k].Name,t.Mix.Counts[k]);
+        std::puts("");
+        for (const auto& p:t.Plants())
+        {
+            const double d=s.BankDistance(p.X,p.Y);
+            assert(d<=6.20 && !s.OnStone(p.X,p.Y,p.Space) && Access(p.X,p.Y,p.Space));
+            assert(int(std::floor(p.X/12.))==r.X && int(std::floor(p.Y/12.))==r.Y);
+            gap=std::min(gap,std::hypot(p.X+5.84,p.Y+16.98)-p.Space);
+            nearest=std::min(nearest,d-p.Space);
+            for (const auto& a:brute) assert(std::hypot(p.X-a.X,p.Y-a.Y)>=p.Space+a.Radius);
+            for (const auto& q:all)
+                if (p.Id!=q.Id) assert(!Overlap(p,q));
+        }
+    }
+    std::set<Key> IDs;
+    for (const auto& p:all) assert(IDs.insert(p.Id).second);
+    assert(offset==walk.size() && gap>=4.5);
+    std::printf("ford_space=%.4f axis_space=%.4f V03 ",gap,nearest);
+    const int seen=RouteTest::Ford.Check(s,bank);
+    std::printf("V02 ");
+    assert(RouteTest::Grove.Check(s,walk)==13);
+    std::printf("V04 ");
+    assert(RouteTest::Meadow.Check(s,walk)==13);
+    std::puts("");
+    assert(!bank.empty() && seen==13);
+    for (auto& group:s.Plants) std::reverse(group.begin(),group.end());
+    assert(Banks(s,walk,1.)==all);
+    assert(Banks(s,walk,.5,0)==walk);
+    assert(Banks(s,walk,.5,int(bank.size())*9-1)==walk);
+    auto pruned=all;
+    pruned.pop_back();
+    assert(Banks(s,walk,.5,-1,bank.back().Id)==pruned);
+}
+
 int main(int argc,char**)
 {
     WalkStand s;
@@ -174,6 +298,7 @@ int main(int argc,char**)
     WalkSurvey partial;
     assert(partial.Advance(grove,s,roots,edits,t,1)==Status::Pending && !t.Mix.Revision && !t.Count);
     assert(partial.Advance(WalkTile(s.Field,8),s,roots,edits,t,2)==Status::Unsupported && !t.Mix.Revision);
+    CheckFord(s,first);
     std::printf("full=%016llx shaded=%d ",full,shaded);
     std::printf("PASS seam_pairs=%d path_space=%.5f bloom_space=%.5f\n",nearSeams,closest,bloom);
 }

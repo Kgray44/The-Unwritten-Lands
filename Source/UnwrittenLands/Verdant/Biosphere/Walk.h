@@ -1,5 +1,6 @@
 #pragma once
 #include "Landscape.h"
+#include "Ford.h"
 #include "MixedStand.h"
 #include "Retained.h"
 #include <vector>
@@ -22,7 +23,8 @@ class WalkRoots
 {
     // The query never extends past 5 m (3.5 m retained + 1.23 m proposal).
     // Include 10 m beyond every outside edge for competing halo members.
-    static constexpr int Columns=19,Rows=9;
+    static constexpr int Columns=24,Rows=12;
+    bool Banks;
     static constexpr int Limit=4096;
     struct Node { RetainedRoot Root; int Next; };
     std::array<int,Columns*Rows> Heads{};
@@ -30,6 +32,8 @@ class WalkRoots
     int Group=5,Cursor=0;
     bool Broken=false;
 public:
+    explicit WalkRoots(bool banks=false):Banks(banks) {}
+    bool HasBanks() const {return Banks;}
     bool Ready() const {return Group==31 && !Broken;}
     int Count() const {return int(Data.size());}
     std::size_t Bytes() const {return Data.capacity()*sizeof(Node);}
@@ -46,11 +50,11 @@ public:
             const auto& t=batch[Cursor++];
             --budget;
             const auto v=t.GetLocation()*.01;
-            if (std::abs(v.X-36.)>46. || std::abs(v.Y)>22.) continue;
+            if (v.X>82. || v.Y>22. || v.X<(Banks ? -34. : -10.) || v.Y<(Banks ? -34. : -22.)) continue;
             const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
             if (t.ContainsNaN() || !(radius>0. && radius<=3.5) || Count()>=Limit)
             {Broken=true;return false;}
-            const int i=int((v.X+10.)/5.),j=int((v.Y+22.)/5.);
+            const int i=int((v.X+34.)/5.),j=int((v.Y+34.)/5.);
             auto& head=Heads[j*Columns+i];
             Data.push_back({{v.X,v.Y,radius},head});
             head=Count();
@@ -60,9 +64,9 @@ public:
 
     bool Free(double x,double y,double space) const
     {
-        if (!Ready() || !(x>=-5. && x<=77. && y>=-17. && y<=17. && space>0. && space<=1.23))
+        if (!Ready() || !(x>=(Banks ? -29. : -5.) && x<=77. && y>=(Banks ? -29. : -17.) && y<=17. && space>0. && space<=1.23))
             return false;
-        const int a=int((x+10.)/5.),b=int((y+22.)/5.);
+        const int a=int((x+34.)/5.),b=int((y+34.)/5.);
         for (int j=b-1;j<=std::min(b+1,Rows-1);++j)
         for (int i=a-1;i<=std::min(a+1,Columns-1);++i)
             for (int n=Heads[j*Columns+i];n;n=Data[n-1].Next)
@@ -101,7 +105,8 @@ struct WalkMasks
     }
     std::optional<bool> Clear(double x,double y,double pad) const
     {
-        if (!TrialClear(Channel.Distance(x,y),x,y,pad) ||
+        const double outer=Channel.Distance(x,y);
+        if (!TrialClear(Roots.HasBanks() ? ShelfMargin(x,y,outer) : outer,x,y,pad) ||
             !OutsideMapleRoots(x,y,pad) || !Roots.Free(x,y,pad)) return false;
         return Snapshot.Clear(x,y,pad);
     }
@@ -147,7 +152,9 @@ Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& 
 {
     tile.Count=0;
     tile.Mix={};
-    if (!roots.Ready() || !r.Valid() || r.X<0 || r.X>=6 || r.Y< -1 || r.Y>=1 ||
+    const bool bankTile=roots.HasBanks() && r.X>=-2 && r.X<0 && r.Y>=-2 && r.Y<0;
+    const bool walkTile=r.X>=0 && r.X<6 && r.Y>=-1 && r.Y<1;
+    if (!roots.Ready() || !r.Valid() || (!bankTile && !walkTile) ||
         r.Field.Seed!=1166 || r.Field.Radius!=512. || r.Field.Relief!=84. ||
         scene.Field.Seed!=r.Field.Seed || scene.Field.Radius!=r.Field.Radius ||
         scene.Field.Relief!=r.Field.Relief || !snapshot.Covers(r)) return Status::Incomplete;
@@ -178,7 +185,8 @@ Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& 
         const auto& p=tile.Data[i];
         const bool low=p.Kind==Herb::Moss || p.Kind==Herb::Sorrel || p.Kind==Herb::Litter ||
                        p.Kind==Herb::Fungi || p.Kind==Herb::Fescue || p.Kind==Herb::Shale;
-        if (std::abs(p.Y)<(low ? 1.45 : 2.28)+p.Space || !Access(p.X,p.Y,p.Space)) continue;
+        if (bankTile && !BankOpening(scene,p,Channel.Distance(p.X,p.Y))) continue;
+        if ((walkTile && std::abs(p.Y)<(low ? 1.45 : 2.28)+p.Space) || !Access(p.X,p.Y,p.Space)) continue;
         const auto free=land.Clear(p.X,p.Y,p.Space);
         if (!free) return Status::Incomplete;
         if (!*free) continue;
@@ -194,7 +202,8 @@ Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& 
 
 // One writer, one immutable pre-append snapshot. A quantum examines at
 // most 2048 original transforms, two rows, or 12 placement checks.
-// Activation appends only after all 12 tiles and all capacities pass.
+// The optional bank follows all 12 validated walk tiles. It can be
+// withheld as a unit on a bad contact without losing the original walk.
 inline Key PlacementDigest(Key hash,const Plant& p)
 {
     const auto add=[&](Key word){ hash=(hash^word)*1099511628211ull; };
@@ -216,7 +225,9 @@ class WalkPlan
     WalkStage Stage=WalkStage::Index;
     int Next=0,Verified=0;
     HerbMix Totals{};
-    std::array<HerbMix,WalkTiles> Accepted{};
+    std::array<HerbMix,WalkTiles+FordTiles> Accepted{};
+    int WalkCount=0;
+    bool BankRejected=false;
     template<class Stand>
     bool Stable(const Stand& s) const
     {
@@ -225,6 +236,9 @@ class WalkPlan
         return true;
     }
 public:
+    explicit WalkPlan(bool banks=false):Roots(banks) {}
+    int BankCount() const {return Next>WalkTiles ? Count()-WalkCount : 0;}
+    bool Withheld() const {return BankRejected;}
     WalkStage State() const {return Stage;}
     int Count() const {return int(Plants.size());}
     int Checked() const {return Verified;}
@@ -232,7 +246,7 @@ public:
     std::size_t Bytes() const {return sizeof(*this)+Roots.Bytes()+Plants.capacity()*sizeof(Plant);}
     const HerbMix* Mix(int tile) const
     {
-        return Stage==WalkStage::Offered && tile>=0 && tile<WalkTiles ? &Accepted[tile] : nullptr;
+        return Stage==WalkStage::Offered && tile>=0 && tile<Next ? &Accepted[tile] : nullptr;
     }
     WalkStage Reject() {return Stage=WalkStage::Rejected;}
     template<class Stand,class Edits,class Check>
@@ -257,7 +271,7 @@ public:
         }
         else if (Stage==WalkStage::Grow)
         {
-            const auto r=WalkTile(s.Field,Next);
+            const auto r=Next<WalkTiles ? WalkTile(s.Field,Next) : FordTile(s.Field,Next-WalkTiles);
             Tile tile;
             const auto status=Survey.Advance(r,s,Roots,edits,tile,2);
             if (status==Status::Pending) return Stage;
@@ -270,14 +284,24 @@ public:
             }
             for (const auto& p:tile.Plants()) Plants.push_back(p);
             Accepted[Next++]=tile.Mix;
-            if (Next==WalkTiles) Stage=WalkStage::Validate;
+            if (Next==WalkTiles) WalkCount=Count();
+            if (Next==WalkTiles || Next==WalkTiles+FordTiles) Stage=WalkStage::Validate;
         }
         else if (Stage==WalkStage::Validate)
         {
-            const int end=std::min(Count(),Verified+12);
+            const int end=std::min(Count(),Verified+(Next>WalkTiles ? 1 : 12));
             for (;Verified<end;++Verified)
-                if (!validate(Plants[Verified])) return Reject();
-            if (Verified==Count()) Stage=WalkStage::Ready;
+            {
+                if (validate(Plants[Verified])) continue;
+                if (Next<=WalkTiles || !edits.Current()) return Reject();
+                Plants.resize(WalkCount);
+                Verified=WalkCount;
+                Next=WalkTiles;
+                BankRejected=true;
+                return Stage=WalkStage::Ready;
+            }
+            if (Verified==Count())
+                Stage=Next==WalkTiles && Roots.HasBanks() ? WalkStage::Grow : WalkStage::Ready;
         }
         return Stage;
     }
