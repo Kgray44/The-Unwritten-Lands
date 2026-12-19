@@ -50,7 +50,10 @@ class Pilot
         return Step=Phase::Ready;
     }
 public:
-    explicit Pilot(bool reverse=false):Backward(reverse) {}
+    explicit Pilot(bool reverse=false,PilotArea area=PilotArea::Opening):Existing(area),Backward(reverse)
+    {
+        Batch.Area=area;
+    }
     Pilot(const Pilot&)=delete;
     Pilot& operator=(const Pilot&)=delete;
     Phase State() const {return Step;}
@@ -76,6 +79,9 @@ public:
             input.Tile.X || input.Tile.Y || input.Serial>std::numeric_limits<Key>::max()-RouteTiles ||
             !world.Valid() || world.Digest!=input.Terrain || ProducerOf(world)!=input.TerrainRevision ||
             s.Course.Num()<2 || s.Course.Num()>2048) return Stop(Hold::Input);
+        if (Batch.IsExtension() && (input.TerrainRevision!=EastCove || input.Terrain!=0x13780f7cu ||
+            input.Tile.Field.Seed!=1166 || input.Forms!=Palette::Expanded ||
+            input.Serial>std::numeric_limits<Key>::max()-RouteTiles-ExtensionTiles)) return Stop(Hold::Input);
         if (!CourseCount)
         {
             CourseCount=s.Course.Num();
@@ -92,8 +98,8 @@ public:
         }
         if (Step==Phase::Ready) return Step;
         if (Step==Phase::Group) return Finish();
-        const int index=Backward ? RouteTiles-1-TileIndex : TileIndex;
-        const auto t=RouteTile(input,index);
+        const int index=Backward ? Batch.TileCount()-1-TileIndex : TileIndex;
+        const auto t=Batch.IsExtension() ? ExtensionTile(input,index) : RouteTile(input,index);
         if (!t || !InsideContactWindow(*t)) return Stop(Hold::Input);
         const PilotMasks<Stand,Grant> masks{s,Existing,grant};
         if (Step==Phase::Grow)
@@ -134,7 +140,7 @@ public:
         Batch.HabitatMix[index]=result->Layer.Mix;
         ++TileIndex;
         Work.Reset();
-        return Step=TileIndex==RouteTiles ? Phase::Group : Phase::Grow;
+        return Step=TileIndex==Batch.TileCount() ? Phase::Group : Phase::Grow;
     }
 };
 }

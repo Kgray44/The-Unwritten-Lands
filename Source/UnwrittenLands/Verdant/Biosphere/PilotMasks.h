@@ -21,6 +21,26 @@ inline std::optional<Ticket> RouteTile(Ticket base,int index)
     return PatchTile(base,key,index%16);
 }
 
+// A separate, opt-in western block shares the signed opening edge at
+// x=0. Preserve all original tile serials and every 3 m candidate key.
+enum class PilotArea { Opening, West };
+inline constexpr int ExtensionColumns=2,ExtensionTiles=ExtensionColumns*32;
+static_assert(ExtensionTiles<=RouteTiles);
+inline bool ExtensionPoint(double x,double y)
+{
+    return x>=-ExtensionColumns*48. && x<0. && y>=-48. && y<48.;
+}
+inline std::optional<Ticket> ExtensionTile(Ticket base,int index)
+{
+    if (index<0 || index>=ExtensionTiles ||
+        base.Serial>std::numeric_limits<Key>::max()-RouteTiles-index) return {};
+    const int section=index/16;
+    const Terra::Valley::PatchKey key{base.Tile.Field.Seed,std::uint32_t(base.Terrain),
+        base.TerrainRevision,8,-1-section/2,section%2-1,4};
+    base.Serial+=RouteTiles+index;
+    return PatchTile(base,key,index%16);
+}
+
 // Only these original meshes have measured envelopes in RetainedRadius.
 // The default palette path alone does not prove its entries are unchanged.
 template<class Stand,class Matches>
@@ -47,7 +67,18 @@ class Occupancy
     std::array<int,31> Original{};
     int Group=5,Cursor=0;
     bool Started=false;
+    PilotArea Area;
+    int West=-24,East=168;
+    static_assert(48*ExtensionColumns+48<=Width*8);
 public:
+    explicit Occupancy(PilotArea area=PilotArea::Opening):Area(area)
+    {
+        if (area==PilotArea::West) {West=-48*ExtensionColumns-24;East=24;}
+    }
+    bool Owns(const Request& r) const
+    {
+        return Area==PilotArea::Opening ? PilotTile(r) : ExtensionPoint(r.X*TileM,r.Y*TileM);
+    }
     int Count() const {return int(Data.size());}
     int Stock(int group) const {return Original[group];}
     std::size_t Bytes() const {return Data.capacity()*sizeof(Entry);}
@@ -67,6 +98,8 @@ public:
             {
                 Original[k]=s.Plants[k].Num();
                 if (Original[k]<0 || Original[k]>8192) return Status::Unsupported;
+                if (Area==PilotArea::West && Original[k] && (k<5 || k==21 || k==22))
+                    return Status::Unsupported;
             }
             Started=true;
         }
@@ -80,10 +113,10 @@ public:
             --budget;
             if (t.ContainsNaN()) return Status::Incomplete;
             const auto p=t.GetLocation()*.01;
-            if (p.X< -24. || p.X>=168. || p.Y< -72. || p.Y>=72.) continue;
+            if (p.X<West || p.X>=East || p.Y< -72. || p.Y>=72.) continue;
             const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
             if (!(radius>0. && radius<=3.5) || Count()>=Limit) return Status::Incomplete;
-            const int i=int((p.X+24.)/8.),j=int((p.Y+72.)/8.);
+            const int i=int((p.X-West)/8.),j=int((p.Y+72.)/8.);
             if (i>=Width || j>=Rows) return Status::Incomplete;
             int& head=Heads[i+Width*j];
             Data.push_back({{p.X,p.Y,radius},head});
@@ -93,8 +126,8 @@ public:
     }
     bool Free(double x,double y,double radius) const
     {
-        if (Group!=31 || !(x>=-17. && x<=161. && y>=-65. && y<=65. && radius>0. && radius<=1.25)) return false;
-        const int i=int((x+24.)/8.),j=int((y+72.)/8.);
+        if (Group!=31 || !(x>=West+7 && x<=East-7 && y>=-65. && y<=65. && radius>0. && radius<=1.25)) return false;
+        const int i=int((x-West)/8.),j=int((y+72.)/8.);
         for (int u=std::max(0,i-1);u<=std::min(Width-1,i+1);++u)
         for (int v=std::max(0,j-1);v<=std::min(Rows-1,j+1);++v)
         for (int k=Heads[u+v*Width];k;k=Data[k-1].Next)
@@ -159,7 +192,7 @@ struct PilotMasks
     bool Current(const Ticket& t) const {return Grant.Current(t);}
     bool Covers(const Ticket& t,int halo) const
     {
-        return PilotTile(t.Tile) && halo==RequiredHalo && Grant.Covers(t,halo);
+        return Existing.Owns(t.Tile) && halo==RequiredHalo && Grant.Covers(t,halo);
     }
     double Ground(double x,double y) const
     {

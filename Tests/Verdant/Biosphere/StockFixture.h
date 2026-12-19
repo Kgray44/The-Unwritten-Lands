@@ -33,12 +33,12 @@ struct StockFixture:Fixture
         Stock(false,[](const auto&,const auto&){return true;});
     }
     template<class World,class Keep>
-    StockFixture(const World& world,const Keep& keep):Fixture(world,8) {Stock(true,keep);}
+    StockFixture(const World& world,const Keep& keep,bool west=false):Fixture(world,8) {Stock(true,keep,west);}
     template<class Keep>
-    void Stock(bool wide,const Keep& keep)
+    void Stock(bool wide,const Keep& keep,bool west=false)
     {
         for (int j=wide ? -25 : -11;j<=30;++j)
-        for (int i=-15;i<=(wide ? 53 : 28);++i)
+        for (int i=west ? -44 : -15;i<=(wide ? 53 : 28);++i)
         {
             auto roll=[&](int n){return Coast::Unit(Field.Seed,i,j,16+n);};
             const double x=(i+.12+.76*roll(0))*3.65,y=(j+.12+.76*roll(1))*3.65;
@@ -57,7 +57,7 @@ struct StockFixture:Fixture
         constexpr double ex=1.10209408043,ey=.83479100236,ez=.87637257005;
         const double radius=std::hypot(ex,ey,ez);
         for (int j=wide ? -18 : -9;j<=20;++j)
-        for (int i=-10;i<=(wide ? 36 : 19);++i)
+        for (int i=west ? -30 : -10;i<=(wide ? 36 : 19);++i)
         {
             Coast::StoneSite s;
             const auto z=[&](int n){return Grid[n];};
