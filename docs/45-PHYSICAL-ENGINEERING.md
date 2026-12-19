@@ -28,6 +28,12 @@ Inspect real supported dimensions, materials, mass, inertia, tooth count/module,
 
 ## Mechanical and flexible transmission
 
+### Shared rope across handheld and mounted devices
+
+[Guide 63](63-TETHER-ROPE.md) extends the existing strand, reeving and tackle work. Ingenuity owns this implementation for [Tether](62-TETHER.md), workshop equipment, vessel rigging and supported structures. Preserve guided hoists while adding free endpoint reactions. No device-specific second rope simulation. Return generalized advances upstream. Retain a common length, energy and force record through mounting, pulley rerouting and part changes. Compare direct stall with a moving block lifting the same load at greater line travel. See [T09 and T10](66-TETHER-QUALIFICATION.md).
+
+### Transmission requirements
+
 - Rotational shaft networks: bearings constrain appropriate DOFs, shafts can rotate inside supports, gear rigid mount rotates with shaft, free-running gear/joint distinct, couplings and overload/stall, gear ratios/tooth counts/direction trade speed for torque, compound trains, friction drives, belts, chains, flywheels, clutches, brakes, hand cranks, governors/linkages, useful rotating/linear loads. P = τω, P = Fv, J dω/dt = net τ, stored inertia energy ½Jω²; correct signs, losses/limits, finite stability, stalled/zero speed cannot supply unlimited mechanical work. Resolve conflicting constraints/closed loops through actual solver or reject with explanation.
 - Chains: independent sprockets, compatible pitch/tooth count and wrap, guides/idlers/tensioner, closed loop, link count/length, chain slack, tension, alignment, load/ratio, losses/derailment only as modeled; assisted/manual routing and state-driven motion. No need for every link to be rigid body.
 - Belts: flat/V/toothed where appropriate, pulleys of differing diameter, open/crossed configurations, intermediate idlers and tension, length/wrap, friction, slip, capacity/loss, routing, live motion. Not all belt types support the same configurations.

@@ -68,3 +68,7 @@ Extend existing architecture to prepared/realized landscape, asset/catalog loadi
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 Verdant's geographic fields, botanical asset descriptors and stable population candidates ([46](46-VERDANT.md)) fit existing Horizon/Lens and Adaptive Fidelity consumer boundaries. Independent visual LOD/animation/weather effects, collision, shared state, shadow/reflection/dependency closure; no universal offscreen deactivation or visual-tier spawn identity. Use reusable asset components, bounded mesh/texture residency, GPU-driven culling/instancing, HLOD/virtualization where proven and predictive readiness without duplicate schedulers.
+
+## Tether relevance
+
+Measure [active line scenarios](66-TETHER-QUALIFICATION.md) separately from stowed cost. Preserve host contacts, tension, braked loads and remote observers when a local view turns away. Adapt tube detail and inactive span updates independently. Bound sweeps, wakeups and support residency. Release references on detach. Compare matched frame tails and state continuity after a rapid turn or streaming transition.

@@ -22,6 +22,7 @@ Core checks current main, actual repository/worktrees, in-progress owner edits, 
 | Living Wilds | Core-assigned Wildlife root, habitat/species, animal behavior/data | Core authority, Landscape habitat, Optimization relevance, EJ/WF records, FC/FG observations |
 | Homestead | Core-assigned Homestead root, modular assets, placement/support/furnishing | Core authoritative placement/edit, Ingenuity mount/port, DW dock, FC/WF private photo selection |
 | Ingenuity | Core-assigned Engineering root, devices and domain networks/fixtures | Core Confluence signed water ledger, HS construction support, EJ instruments and WF UI |
+| [Tether](65-TETHER-INTEGRATION.md) | One proposed Tether leaf for handheld device, hook flight, catch and recall | Ingenuity shared line, Core movement and authority, existing equipment, pose, view and UI owners |
 | Driftwood | Core-assigned Driftwood root, vessel dynamics, buoyancy/paddling/sailing data and tests | Core water/physics/authority, Embodiment pose, FG view, WF interaction, HS mooring |
 
 Core's 095 assignment register (base 1d2b61d8) identifies the seven branches and lease roles below. Keep their source roots and assigned role names unless Core explicitly transfers ownership. Use actual current source paths, not invented class names or premature directory migrations.
@@ -47,6 +48,7 @@ These are recorded assignments, not proof that all branches, leases or agents re
 | Environment & shelter | Core → all | Position/time/world-valid sample, wind/gust, rain/wetness, light, shelter/temperature where modeled; no secondary weather clocks; source semantics and invalid values |
 | WaterQuery / hydraulic boundary | Core → DW/IN/EJ/LW/Embodiment | SI units; outside/dry/wet, bed/surface/depth/normal, combined/mean/wave semantics, shared timestamp, stable body/reach/port IDs; separate signed admitted flux/store/energy ledger; no discharge inference from one point; one authoritative conserved transfer |
 | Interaction command / object | Core → all + Wayfinder | Identified actor/target/action, request/generation ID, reach/authority/collision/availability, input context, accepted/rejected/why, cancellation, idempotent cleanup and bounded cost; no hidden global pause or client authority shortcut |
+| [Shared line](63-TETHER-ROPE.md) | Ingenuity ↔ Core, Tether, Driftwood and Homestead | Versioned endpoints, stable contacts, length, slack, brake, transfer at each body point, accepted work and generation-safe release. Shared presentation cannot apply force. |
 | Equipment and poses | Core-approved existing FC contract → FC/EJ/Embodiment/HS/DW | Stable type, mount/socket, grip/IK/pose intent, state machine, supported action, camera/UI token, cancellation, presentation vs durable state; no second inventory/equipment manager |
 | Camera final view | Free Gaze → all local views and Optimization | One local coordinator, accepted token with explicit owner, actual ray/projection, bounded transition, latest-state restore on cancel/travel/disconnect; independent per viewer, not authoritative physics |
 | Appearance and clothing | Identity → Embodiment/Wayfinder/Core | Versioned stable catalog/slot IDs, rig compatibility, bounded supported morph/material parameters, fit/visibility/physics data, preview vs commit, compact validated appearance replication, safe fallback |
@@ -81,6 +83,7 @@ All thirteen use [16–17](17-RESOURCE-COORDINATION.md). Core alone requests pac
 | Confluence ↔ IN | signed store fixture, dry mechanical/electrical chain | authoritative live flux/stores, mass/energy ledger, matched observations before claiming live hydraulic device |
 | Confluence ↔ DW | existing Float fixture, original craft, paddle & sail models | validated native hull/drag, seat/input/collision/recovery; controlled conditions first |
 | HS ↔ DW ↔ FC | independent dock and frame assets, permitted photo reference | moor/unmoor actual craft; user-selected local photo displayed with permissions |
+| Tether ↔ Ingenuity ↔ Core | Equipment edges, swept shot tests and existing free span | [T01](66-TETHER-QUALIFICATION.md) proves catch and recall. T02 needs accepted 3D response, blocked approach and safe release. |
 | All ↔ O11 | instrument existing costs and conservative readiness | matched visuals, conserved/authority state, no worsening tails or memory instability from promotion |
 
 No gate on unrelated tracks. Research, isolated math, editor, integrated opt-in, normal package and human review remain distinct. Build 093 is earlier comparison reference when reproducible; latest main or reports do not by themselves certify local launcher. Verify live path and actual evidence.
@@ -112,3 +115,7 @@ Extend guide 12 existing assignment/return. Base/current candidate and immutable
 ## 2026-12-19 · Project Verdant II
 
 The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terra, Arbor, Biosphere and Aesthetica with regional influences from Ecoregions, event proposals from Relics and bounded cosmetic realization from Zephyr. Core confirms branch and file grants in the existing register and retains shared world, terrain, hydrology, saves, network, configuration, native lease and publication. One writer per asset. Preserve Living Landscape and Wilds. Use [44](44-PRODUCTIVE-EXECUTION.md), [51](51-VERDANT-QUALIFICATION.md) and [59](59-VERDANT-II-QUALIFICATION.md).
+
+## 2026-12-19 · Tether admission
+
+Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.

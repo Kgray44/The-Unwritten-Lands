@@ -70,6 +70,10 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 **Current active program:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md). Map new independent vertical slices to existing release labels flexibly; do not serialize prior phases or require final content completion. Start seven new tracks now alongside the six existing chats; preserve ordinary releases and internal refinement. Initial connected goals: scenic new geography/waterfall, landmark/map/photo/instrument, appearance and outfits, birds/grounded animal, campsite/cabin, waterwheel/shaft/load, canoe/paddling. Expand to richer ecology, construction, hydraulic/mechanical/electrical power and sailing with demonstrated dependencies.
 
+## 2026-12-19 · Project Tether
+
+[First crossing and T01–T10](62-TETHER.md) add a handheld grapple in parallel with the existing work. Prove ordinary catch and recall, then a low ledge, brake and descent. Extend to swinging, loads, obstacle routing, refined handling, consensual rescue, boats and modular rigging. Each step uses the [shared Ingenuity line](63-TETHER-ROPE.md) and [separate qualification](66-TETHER-QUALIFICATION.md). Do not gate the crossing on canoe or workshop completion.
+
 ## 2026-12-18 · Productive execution and engineering expansion
 
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
