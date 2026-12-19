@@ -1,5 +1,8 @@
 #pragma once
 #include "Verdant/Biosphere/ProvinceLower.h"
+#ifdef V3_OPTICS
+#include "ProvinceEyes.h"
+#endif
 
 namespace ForestSurvey
 {
@@ -99,6 +102,9 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
             ++samples;
         }
     }
+#ifdef V3_OPTICS
+    Optics::Emit(key,src,atlas,shrubs,read,x0,y0,stamp.Fringe ? 2u : unsigned(upper.Vertical));
+#endif
     auto bad=key;
     bad.Tag=0x56;
     assert(!bad.Valid());
