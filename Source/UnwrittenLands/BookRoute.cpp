@@ -92,6 +92,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             PC.PlayerCameraManager ? double(PC.PlayerCameraManager->GetFOVAngle()) : 0.);
         return true;
     }
+    if (Command==TEXT("Overhead") && Camera && Island.IsWildwood() &&
+        FParse::Param(FCommandLine::Get(),TEXT("WoodlandSample")))
+    {
+        auto Look=Camera->GetActorRotation();
+        Look.Pitch=74.;
+        Camera->SetActorRotation(Look);
+        return true;
+    }
     if (Command==TEXT("Resume"))
     {
         if (Camera) { PC.SetViewTarget(PC.GetPawn()); Camera->Destroy(); }

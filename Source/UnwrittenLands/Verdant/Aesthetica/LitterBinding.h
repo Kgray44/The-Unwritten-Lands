@@ -107,12 +107,13 @@ public:
         if (Stage==EStage::Rows)
         {
             const double StartTime=FPlatformTime::Seconds();
-            for (int I=0;I<3;++I)
+            const bool Dense=Land.Recipe.ForestVersion==1;
+            for (int I=0;I<(Dense ? 7 : 3);++I)
             {
                 const auto Result=Rows->Next(*World,*Trees,Snapshot);
                 if (Result==Grid::Result::Invalid) return Stop();
                 if (Result==Grid::Result::Complete) return Stage=EStage::Upload;
-                if (FPlatformTime::Seconds()-StartTime>=.00019) break;
+                if (FPlatformTime::Seconds()-StartTime>=(Dense ? .00056 : .00019)) break;
             }
             return Stage;
         }

@@ -51,7 +51,7 @@ inline bool YoungForest()
 
 inline bool NewStand()
 {
-    static const bool Enabled=YoungForest() && ReviewLayer(TEXT("WoodlandBelt"));
+    static const bool Enabled=YoungForest() && !ReviewLayer(TEXT("WoodlandLegacy"));
     return Enabled;
 }
 

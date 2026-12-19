@@ -186,7 +186,7 @@ bool AIsland::PlantWildwood()
     for (int32 K=0;K<Physical.Num();++K)
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
     const double Registered=FPlatformTime::Seconds();
-    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;

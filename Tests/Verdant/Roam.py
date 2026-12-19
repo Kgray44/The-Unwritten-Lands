@@ -549,6 +549,8 @@ if __name__=="__main__":
         print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
     elif sys.argv[1]=="--shade":
         print(route(sys.argv[2],sample=True,shade=True))
+    elif sys.argv[1]=="--overhead":
+        print(route(sys.argv[2],sample=True).replace("Genesis.BookRoute SpruceBase","Genesis.BookRoute Overhead"))
     elif sys.argv[1]=="--sample":
         print(route(sys.argv[2],sample=True))
     elif sys.argv[1]=="--shoots":

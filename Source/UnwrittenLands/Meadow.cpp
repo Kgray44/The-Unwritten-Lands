@@ -1,7 +1,7 @@
 #include "Horizon.h"
 #include "Habitat.h"
 #include "Verdant/Wildwood.h"
-#include "Verdant/GroundGrass.h"
+#include "Verdant/WoodlandGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Biosphere/Sward.h"
@@ -531,7 +531,8 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             if (Stats) ++Stats->Habitat;
 #endif
             const double Roll=Rand(2);
-            if (Parents && Roll>=GrassCover*(Part ? .78 : .52)*Verdant::Wildwood::MaxGrass(Z*.01,Grade))
+            const bool Glade=Parents && !Part && Recipe.ForestVersion==1;
+            if (Parents && !Glade && Roll>=GrassCover*(Part ? .78 : .52)*Verdant::Wildwood::MaxGrass(Z*.01,Grade))
                 continue;
             const auto SoilSample=Woodland ? Woodland->MaterialAt(X,Y) : std::nullopt;
             if (Woodland && (!SoilSample || SoilSample->Bedrock>.72 || Z<130.)) continue;
@@ -557,7 +558,7 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                     ExtraCover=Verdant::Biosphere::Sward::Gap(Field,X,Y,Z*.01,Grade,
                         SoilSample->Moisture,Bend,GrassCover,Chance,Roll);
 #endif
-                if (Roll>=1.26*(Chance+ExtraCover)) continue;
+                if (!Glade && Roll>=1.26*(Chance+ExtraCover)) continue;
                 if (const auto Sample=Parents->At(*Woodland,X,Y))
                 {
                     ++GroundReads;
@@ -568,6 +569,14 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #endif
                     GrassChance=Site.Density;
                     Growth=Site.Stature;
+                    if (Glade && Roll>=Chance*GrassChance)
+                    {
+                        const auto Tuft=Verdant::Wildwood::GroundTuft(Field,Digest,X,Y,Z*.01,Grade,
+                            SoilSample->Bedrock,SoilSample->Moisture,*Sample);
+                        Chance=GrassCover*Tuft.Chance;
+                        GrassChance=1.;
+                        Growth=Tuft.Height;
+                    }
                 }
             }
             if (Roll>=Chance*GrassChance) continue;
