@@ -63,7 +63,10 @@ def walk(log):
                     counters["above33"]=sum(v>1000/30 for v in values)
     assert rows
     print(log.stem,len(floor),key,counters)
-    return dict(views=views,eyes=eyes,poses=floor,digest=key,stats=counters,name=name,platform=folder)
+    sites=re.findall(r"REGION_SITE name=(\w+) digest=",text)
+    if eyes:
+        assert len(sites)+3==len(eyes)
+    return dict(views=views,eyes=eyes,sites=sites,poses=floor,digest=key,stats=counters,name=name,platform=folder)
 
 
 def compare(out,before,after):
@@ -74,11 +77,13 @@ def compare(out,before,after):
         assert a["poses"]==b["poses"]
     held={i for i,(u,v) in enumerate(zip(a["eyes"],b["eyes"]))
           if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
-    labels=("Across the slope","Underfoot","Grove","Meadow edge","Exposed rock","Summit",
-            "Shore","Pool","Bank","Estuary","Divide","Back on foot")
-    if len(a["eyes"])==8: labels=labels[:2]+("Pool","Riffle","Rock wake","Bank","Mouth","Back on foot")
-    if len(a["eyes"])==6: labels=labels[:2]+("Bark and moss","Young birch","Worn trail","Back on foot")
-    if len(a["eyes"])==5: labels=labels[:2]+("Storm berm","Wave cut","Back on foot")
+    pretty={"Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
+            "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
+            "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
+            "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}
+    labels=["Across the slope","Underfoot",*(pretty.get(s,s) for s in a["sites"]),"Back on foot"]
+    if a["sites"] and b["sites"]:
+        held={i for i in held if i<2 or i==len(labels)-1 or a["sites"][i-2]==b["sites"][i-2]}
     frames=[]
     for k,u in a["views"].items():
         if k not in b["views"] or (k>=1120 and (k-1120)//88 not in held):
