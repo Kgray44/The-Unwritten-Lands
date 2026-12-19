@@ -1,0 +1,192 @@
+#pragma once
+#include "ProvinceGrid.h"
+#include "../Province.h"
+
+namespace Terra::Province::Detail
+{
+using Chart=Verdant::Province::Chart;
+using Point=Verdant::Province::Point;
+static_assert(Verdant::Province::Revision==1 && Verdant::Province::ExtentM==Half &&
+              Verdant::Province::TileM==Span && Verdant::Province::PitchM==1);
+
+struct Projection
+{
+    double Along=0.,Stage=0.,Radius=0.,Depth=0.,Distance=4096.,Side=0.,Bend=0.;
+    int Reach=-1,StationIndex=0;
+    double Bank() const {return Distance-Radius;}
+};
+
+struct ReachSet
+{
+    std::array<Projection,3> Arms{};
+    const Projection& Nearest() const
+    {
+        const auto& a=Arms[1].Distance<Arms[0].Distance?Arms[1]:Arms[0];
+        return Arms[2].Distance<a.Distance?Arms[2]:a;
+    }
+    double Margin() const {return std::min({Arms[0].Bank(),Arms[1].Bank(),Arms[2].Bank()});}
+};
+
+// Directed polylines, metres upstream to sea. Two branch ends are exactly
+// the main station including its stage, bed depth and width. No water debit.
+struct Network
+{
+    std::array<std::vector<Station>,3> Line;
+    int Join[3]{-1,-1,-1},Mouth=-1;
+    struct Segment {int R,I;double X,Y,DX,DY,Length,Curve;};
+    std::vector<Segment> Segments;
+    struct Bin {std::vector<int> Local;double Near=4096.;};
+    static constexpr int BinSize=32,Rows=2*Half/BinSize;
+    std::vector<Bin> Bins;
+    static int Slot(double x,double y)
+    {
+        const auto axis=[](double v){return std::min(Rows-1,int((v+Half)/BinSize));};
+        return axis(x)+axis(y)*Rows;
+    }
+    static double Distance2(const Segment& s,double x,double y,double& at)
+    {
+        at=std::clamp((x-s.X)*s.DX+(y-s.Y)*s.DY,0.,s.Length);
+        const double u=x-s.X-s.DX*at,v=y-s.Y-s.DY*at;
+        return u*u+v*v;
+    }
+    template<std::size_t N>
+    bool Trace(const std::array<Point,N>& guide,int r,const Coast::Field& f)
+    {
+        auto& p=Line[r];
+        p.push_back({guide[0].X,guide[0].Y,0.,0.,0.,0.});
+        for (int i=1;i<int(N);++i)
+        {
+            const auto a=guide[i-1],b=guide[i],prev=guide[std::max(0,i-2)],next=guide[std::min(int(N)-1,i+1)];
+            const double dx=b.X-a.X,dy=b.Y-a.Y,len=std::hypot(dx,dy);
+            if (!(len>4. && len<650.)) return false;
+            const int count=int(std::ceil(len/3.));
+            for (int j=1;j<=count;++j)
+            {
+                const double t=double(j)/count,u=1.-t;
+                const auto curve=[&](double q,double v,double l,double h){
+                    return q+(v-q)*t*t*(3.-2.*t)+.5*t*u*((v-l)*u-(h-q)*t);};
+                // Perturbations vanish in value and derivative at anchors.
+                const double wave=(!r && i>=7)?0.:std::min(11.,.069*len)*16.*u*u*t*t*
+                    f.Noise(p.back().AlongM,19.*r,69.,2821+r);
+                const double x=j==count?b.X:curve(a.X,b.X,prev.X,next.X)-wave*dy/len;
+                const double y=j==count?b.Y:curve(a.Y,b.Y,prev.Y,next.Y)+wave*dx/len;
+                const double step=std::hypot(x-p.back().X,y-p.back().Y);
+                if (!Inside(x,y) || !(step>.001 && step<12.)) return false;
+                p.push_back({x,y,p.back().AlongM+step,0.,0.,0.});
+            }
+            if (r==0)
+            {
+                if (i==3) Join[1]=int(p.size())-1;
+                if (i==5) Join[2]=int(p.size())-1;
+                if (i==7) Mouth=int(p.size())-1;
+            }
+        }
+        const auto& end=r?Line[0][Join[r]]:p[Mouth];
+        if (r && (end.X!=p.back().X || end.Y!=p.back().Y)) return false;
+        const double total=r?p.back().AlongM:p[Mouth].AlongM;
+        const double outlet=r?end.StageM:0.;
+        for (auto& s:p)
+        {
+            const double run=std::max(0.,total-s.AlongM);
+            const double progress=1.-run/total;
+            const double rough=f.Noise(s.X,s.Y,83.,2826);
+            const double grade=r?.039:.018;
+            s.StageM=outlet+run*(grade+(r?.026:.016)*run/total);
+            const double flare=r?0.:1.-Coast::Ramp(0.,129.,run);
+            const double width=(r?2.15:2.9)+(r?.54:1.8)*progress+.41*rough+7.8*flare;
+            const double depth=.94+.43*progress+1.32*flare;
+            const double blend=r?1.-Coast::Ramp(0.,26.,run):0.;
+            s.HalfWidthM=r?Coast::Mix(width,end.HalfWidthM,blend):width;
+            s.DepthM=r?Coast::Mix(depth,end.DepthM,blend):depth;
+        }
+        if (r)
+        {
+            p.back().StageM=end.StageM;
+            p.back().HalfWidthM=end.HalfWidthM;
+            p.back().DepthM=end.DepthM;
+        }
+        for (int j=1;j<int(p.size());++j)
+        {
+            const auto& a=p[j-1];const auto& b=p[j];
+            const double l=b.AlongM-a.AlongM;
+            const auto& prior=p[std::max(0,j-4)];
+            const auto& later=p[std::min(int(p.size())-1,j+3)];
+            const double bend=((a.X-prior.X)*(later.Y-b.Y)-(a.Y-prior.Y)*(later.X-b.X))/
+                ((a.AlongM-prior.AlongM)*(later.AlongM-b.AlongM)+1.);
+            Segments.push_back({r,j-1,a.X,a.Y,(b.X-a.X)/l,(b.Y-a.Y)/l,l,std::clamp(bend*4.,-1.,1.)});
+        }
+        return true;
+    }
+    bool Build(const Chart& c)
+    {
+        const Coast::Field f{c.Seed,Half,175.};
+        if (!Trace(c.Main,0,f) || !Trace(c.Left,1,f) || !Trace(c.Right,2,f)) return false;
+        Bins.resize(Rows*Rows);
+        std::vector<double> distance(Segments.size());
+        for (int i=0;i<Rows*Rows;++i)
+        {
+            const double x=(i%Rows+.5)*BinSize-Half,y=(i/Rows+.5)*BinSize-Half;
+            auto& b=Bins[i];
+            double t=0.;
+            for (size_t j=0;j<Segments.size();++j)
+            {
+                distance[j]=std::sqrt(Distance2(Segments[j],x,y,t));
+                b.Near=std::min(b.Near,distance[j]);
+            }
+            // A point can move <=22.63 m from the bin centre. Retain
+            // the nearest segment, the 96 m carving apron of EVERY
+            // arm, and every potentially limiting bank over an 8 m disc.
+            const double limit=std::max(120.,b.Near+78.);
+            for (int j=0;j<int(Segments.size());++j)
+                if (distance[j]<=limit) b.Local.push_back(j);
+        }
+        return true;
+    }
+    ReachSet Project(double x,double y) const
+    {
+        ReachSet out;
+        double best[3]={1.e12,1.e12,1.e12},along[3]{};
+        int which[3]={-1,-1,-1};
+        for (int k:Bins[Slot(x,y)].Local)
+        {
+            const auto& s=Segments[k];
+            double t;
+            const double d=Distance2(s,x,y,t);
+            if (d<best[s.R]) {best[s.R]=d;along[s.R]=t;which[s.R]=k;}
+        }
+        for (int r=0;r<3;++r)
+        {
+            if (which[r]<0) continue;
+            const auto& s=Segments[which[r]];
+            const auto& a=Line[r][s.I];const auto& b=Line[r][s.I+1];
+            const double t=along[r]/s.Length;
+            out.Arms[r]={a.AlongM+along[r],Coast::Mix(a.StageM,b.StageM,t),
+                Coast::Mix(a.HalfWidthM,b.HalfWidthM,t),Coast::Mix(a.DepthM,b.DepthM,t),
+                std::sqrt(best[r]),s.DX*(y-a.Y)-s.DY*(x-a.X),s.Curve,r,s.I+(t>.5)};
+        }
+        return out;
+    }
+    // Lower bound on bank clearance. Each capsule encloses the entire
+    // tapered segment. No assumption about stage, edits or flooding.
+    double Clearance(double x,double y,double radius) const
+    {
+        double gap=4096.;
+        for (int k:Bins[Slot(x,y)].Local)
+        {
+            const auto& s=Segments[k];
+            const auto& p=Line[s.R];
+            double t;
+            gap=std::min(gap,std::sqrt(Distance2(s,x,y,t))-radius-
+                std::max(p[s.I].HalfWidthM,p[s.I+1].HalfWidthM));
+        }
+        return gap;
+    }
+    std::uint64_t Bytes() const
+    {
+        std::uint64_t n=Bins.capacity()*sizeof(Bin)+Segments.capacity()*sizeof(Segment);
+        for (const auto& b:Bins) n+=b.Local.capacity()*sizeof(int);
+        for (const auto& p:Line) n+=p.capacity()*sizeof(Station);
+        return n;
+    }
+};
+}

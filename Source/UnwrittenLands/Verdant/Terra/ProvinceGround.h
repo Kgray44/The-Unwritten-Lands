@@ -1,0 +1,175 @@
+#pragma once
+#include "ProvinceFlow.h"
+
+namespace Terra::Province
+{
+// One immutable terrain for a fresh chart. All mesh vertices, contacts,
+// fields and river sections use island metres. Build off the frame path.
+// Movement, edits, collision admission, live stages and saves stay with Core.
+class Ground
+{
+    Detail::Grid Terrain;
+    Detail::Network Water;
+    Budget Cost{};
+    std::uint32_t Number=0;
+    std::uint64_t Id=0,Layout=0;
+    bool Ready=false;
+
+    static bool Same(const Detail::Chart& a,const Detail::Chart& b)
+    {
+        if (a.Seed!=b.Seed || a.Main!=b.Main || a.Left!=b.Left || a.Right!=b.Right ||
+            a.Start!=b.Start) return false;
+        for (size_t i=0;i<a.Peaks.size();++i)
+        {
+            const auto& u=a.Peaks[i];const auto& v=b.Peaks[i];
+            if (u.Centre!=v.Centre || u.HeightM!=v.HeightM || u.RadiusM!=v.RadiusM ||
+                u.PlateauM!=v.PlateauM) return false;
+        }
+        for (size_t i=0;i<a.Districts.size();++i)
+        {
+            const auto& u=a.Districts[i];const auto& v=b.Districts[i];
+            if (u.Centre!=v.Centre || u.RadiusM!=v.RadiusM || u.Family!=v.Family) return false;
+        }
+        return true;
+    }
+    void Sign()
+    {
+        Id=Layout;
+        const auto add=[&](std::uint64_t v){Id=(Id^v)*1099511628211ull;};
+        add(Producer);
+        for (int i=0;i<Width*Width;++i)
+        {
+            const auto& n=Terrain[i];
+            add(std::uint32_t(n.Mm)|(std::uint64_t(n.Area)<<32));
+            add(std::uint16_t(n.CoastDm)|(std::uint64_t(n.LooseMm)<<16)|
+                (std::uint64_t(n.TalusMm)<<32)|(std::uint64_t(n.Hard)<<48)|(std::uint64_t(n.To)<<56));
+            add(n.Soil|(unsigned(n.Rock)<<8)|(unsigned(n.Damp)<<16)|(unsigned(n.Exposure)<<24));
+        }
+        const auto mm=[&](double z){add(std::uint64_t(std::llround(z*1000.)));};
+        for (const auto& arm:Water.Line)
+        {
+            add(arm.size());
+            for (const auto& p:arm)
+            {
+                mm(p.X);mm(p.Y);mm(p.StageM);mm(p.HalfWidthM);mm(p.DepthM);mm(p.AlongM);
+                add(p.AreaM2);
+            }
+        }
+    }
+public:
+    Ground()=default;
+    Ground(const Ground&)=delete;
+    Ground& operator=(const Ground&)=delete;
+    Ground(Ground&&)=default;
+    Ground& operator=(Ground&&)=default;
+    bool Valid() const {return Ready && Id && !Water.Bins.empty();}
+    std::uint32_t Seed() const {return Number;}
+    std::uint64_t ChartSignature() const {return Layout;}
+    std::uint64_t Digest() const {return Id;}
+    const Budget& Stats() const {return Cost;}
+    std::span<const Station> Course(int r) const
+    {
+        if (!Valid() || r<0 || r>2) return {};
+        return Water.Line[r];
+    }
+    int Junction(int arm) const {return Valid() && arm>=1 && arm<=2 ? Water.Join[arm]:-1;}
+    int Mouth() const {return Valid()?Water.Mouth:-1;}
+    std::optional<Triangle> Face(double x,double y) const
+    {
+        if (!Valid() || !Detail::Inside(x,y)) return {};
+        return Terrain.Face(x,y);
+    }
+    std::optional<Support> Footprint(double x,double y,double r) const
+    {
+        if (!Valid()) return {};
+        auto disc=Terrain.Disc(x,y,r);
+        if (disc) disc->MinBankM=Water.Clearance(x,y,r);
+        return disc;
+    }
+    // Receiving signed 1 m edge. Terminals and outside samples have no
+    // outgoing dry edge. Follow Course for channel stations, not this path.
+    std::optional<std::array<int,2>> Receiver(int x,int y) const
+    {
+        if (!Valid() || !Detail::Inside(x,y)) return {};
+        const int k=Detail::Key(x,y);
+        const int to=Terrain[k].To;
+        if (to<1 || to>6) return {};
+        const int next=k+Detail::Edges[to-1];
+        return std::array<int,2>{next%Width-Half,next/Width-Half};
+    }
+    std::optional<Site> Sample(double x,double y) const
+    {
+        const auto face=Face(x,y);
+        if (!face) return {};
+        const auto& t=*face;
+        const int k=Detail::Key(t.X,t.Y);
+        const int ids[]={k,k+t.Step,k+t.Step*Width};
+        const double u=t.Step*(x-t.X),v=t.Step*(y-t.Y);
+        const double weights[]={1.-u-v,u,v};
+        const double east=(t.B-t.A)*t.Step,north=(t.C-t.A)*t.Step;
+        const double length=std::sqrt(1.+east*east+north*north);
+        Site s{};
+        s.X=x;s.Y=y;s.ElevationM=t.Height(x,y);
+        s.Grade=std::sqrt(east*east+north*north);
+        s.NormalX=-east/length;s.NormalY=-north/length;s.NormalZ=1./length;
+        double dx=0.,dy=0.;
+        for (int i=0;i<3;++i)
+        {
+            const double w=weights[i];
+            if (w<=0.) continue;
+            const int h=ids[i];
+            const auto& n=Terrain[h];
+            const auto z=[&](int d){return Terrain.Z(h+d);};
+            const double l=z(h%Width?-1:0),r=z(h%Width<Width-1?1:0);
+            const double b=z(h>=Width?-Width:0),a=z(h<Width*(Width-1)?Width:0);
+            dx+=.5*w*(r-l);dy+=.5*w*(a-b);
+            s.CurvaturePerM+=w*(l+r+b+a-4.*z(0));
+            s.LandscapeGrade+=.5*w*std::sqrt((r-l)*(r-l)+(a-b)*(a-b));
+            s.AreaM2+=w*n.Area;
+            s.Drainage+=w*Detail::Convergence(n.Area);
+            s.SedimentM+=w*.001*n.LooseMm;
+            s.TalusM+=w*.001*n.TalusMm;
+            s.CoastM+=w*.1*n.CoastDm;
+            s.Hardness+=w*Detail::Unit(n.Hard);
+            s.Bedrock+=w*Detail::Unit(n.Rock);
+            s.Soil+=w*Detail::Unit(n.Soil);
+            s.Exposure+=w*Detail::Unit(n.Exposure);
+            s.Moisture+=w*Detail::Unit(n.Damp);
+        }
+        s.SmoothZ=1./std::sqrt(1.+dx*dx+dy*dy);
+        s.SmoothX=-dx*s.SmoothZ;s.SmoothY=-dy*s.SmoothZ;
+        s.Solar=std::clamp(.83*s.SmoothZ-.55*s.SmoothY,0.,1.);
+        const auto network=Water.Project(x,y);
+        const auto& p=network.Nearest();
+        s.Reach=p.Reach;s.ChannelM=p.Distance;s.BankM=network.Margin();
+        s.AlongM=p.Along;s.CrossM=p.Side;s.HalfWidthM=p.Radius;s.StageM=p.Stage;
+        return s;
+    }
+    std::optional<Site> At(int x,int y) const {return Sample(x,y);}
+
+    static Ground Build(std::uint32_t seed,const Verdant::Province::Chart& chart)
+    {
+        Ground g;
+        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart)) return {};
+        g.Number=seed;
+        g.Layout=chart.Signature();
+        Detail::Relief relief{chart,g.Water,{seed,Half,175.}};
+        relief.Landing=relief.StartLevel();
+        g.Terrain.Allocate();
+        for (int y=-Half;y<=Half;++y)
+        for (int x=-Half;x<=Half;++x)
+            if (!relief.Sample(x,y,g.Terrain[Detail::Key(x,y)])) return {};
+        Detail::Routing flow;
+        if (!flow.Drain(g.Terrain,g.Cost)) return {};
+        flow.Erode(g.Terrain,chart,g.Cost);
+        if (!flow.Drain(g.Terrain,g.Cost) || !Detail::Fields(g.Terrain,g.Water,g.Cost)) return {};
+        g.Cost.ResidentBytes=g.Terrain.Bytes()+g.Water.Bytes();
+        g.Sign();
+        g.Ready=true;
+        const auto start=g.Footprint(chart.Start.X,chart.Start.Y,8.);
+        if (!start || start->MaxGrade>.25 || start->ElevationM-start->DropM<2. ||
+            start->MinBankM<=0. || start->MinCoastM<=0.) return {};
+        return g;
+    }
+};
+}
