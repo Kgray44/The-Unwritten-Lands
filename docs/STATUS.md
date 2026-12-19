@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Fast shallows · 19 December 2026
+
+**Editor PASS** for `f7cba164`, with comparison tests at `9de21b35`. Windows 127 dispatched on `9de21b35d240d2a8ebcc15bea9541c24be9d1372`. This entry records dispatch only. Windows 126 was the verified build at dispatch.
+
+In solo play the original outlet remains the physical source. In the three signed woodland destinations the new material breaks highlights over shallow, fast runs using flow, depth and rock disturbance. The fitted bed, tide, water displacement, saves and movement queries are unchanged. Missing or incompatible materials fall back to the outlet. The package smoke test requires the selected material and the additional depth and gravel UVs. Cooking the water directory includes the comparison materials, which are selectable only in guarded editor runs.
+
+- WhiteA standalone editor picker, walk, save, fresh world and return passed on Wildwood, High Corrie and Wildwood Ridge. Both visits matched the forest and canopy checks and installed WhiteRun on 61,809 / 65,425 / 61,809 water vertices. Maximum packed depth error was 0.000000019 m.
+- PoolStockA vs PoolRunA and RiverStockA vs RiverRunA on `dad0641a` matched eight camera holds and water readings per pair. The central riffle area above Y′245 fell from 18.27% to 5.04% in Corrie and 7.96% to 3.26% in Wildwood. Calm pool centres moved from 8.67% to 8.87% and 9.27% to 9.28%. Bright areas spread more softly and obscure some gravel. High Corrie's sharp boulder-shadow edge remains.
+- GlideOutletA vs GlideRunA matched 49 temporary camera positions over 2.4 m at Wildwood reach 44. All 13 moving photographs and the return to the player are in the local comparison. This checks the camera, not a pawn crossing. Some foam loops stay conspicuous on the near gravel. Multiplayer, personal acceptance and shipping performance remain untested.
+
+| Editor YoungA → WhiteA | Walking p95 ms | GPU p95 ms | Entry peak ms |
+|---|---:|---:|---:|
+| Wildwood | 14.20 → 10.04 | 9.55 → 9.41 | 244 → 211 |
+| High Corrie | 12.09 → 10.89 | 11.11 → 10.38 | 259 → 215 |
+| Wildwood Ridge | 10.44 → 10.52 | 9.50 → 9.94 | 237 → 216 |
+
+One pair per route at 1280×720, 168 moving frames outside capture windows. These timings mix machine load and other changes. In the separate close-up tests Wildwood riffle GPU p95 rose by 1.03 ms. Travel can still hitch.
+
 ## Grass and river controls · 19 December 2026
 
 **Editor only** at `b037d544`. Both retained for comparison. The original grass and outlet remain in Windows 126.
