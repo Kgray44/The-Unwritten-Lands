@@ -1,6 +1,10 @@
 # Genesis delivery log
 
-## Combined Windows candidate after 140
+## Windows 141 published • Tether integration underway
+
+The verified Windows pointer is 141 at d35e4dd1. Play.cmd opens the combined solo Workshop, redesigned field book, photo gallery and woodland presentation. Packaged checks passed for all nine trips. The lamp wiring and cable walk below were exercised in editor standalone. They need a separate packaged interaction check. The new grapple and the riverbank change after 141 are absent from this package.
+
+[Project Tether](23-INTEGRATION.md) entered Core at 933e8a7a. Local Line142A on 163499fb ran the original Strand, SpanBudget, Tackle and Reeving checks plus the Windward workshop, shared line and shelf profile. PASS including 166.921702 N single and 99.886657 N doubled, 1.20 m paid, 29.3859 cm sag and settled wake/recall tests. TestShot compilation failed on two test-only name collisions. Test correction 66996931 leaves mechanics unchanged. The original console transcript ties the run to 163499fb. Its revision file failed to write due to an inherited Git environment variable, corrected in the runner. No lift or energy supply for T02 is enabled.
 
 Development Editor build Batch141E and standalone Bench141E at b3e56a2d passed in Windward at 1280 × 720. The new in-game F10 layout separates Journeys and Field Kit. This revision replaces the generic Valleys list with nine photos from the matching Windows 140 gameplay visits (frame 10 of each saved sequence). They are packaged game content, independent of the personal album. Every photo loaded, Cancel stayed selected, and Enter returned to the field menu. A missing photo leaves the destination usable. The Windows smoke test now requires all nine views on each route. Other settings and submenus keep their existing designs.
 

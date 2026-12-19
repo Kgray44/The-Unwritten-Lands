@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Job)
+param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly)
 $ErrorActionPreference = 'Stop'
 if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
 function Confirm-PortableWindow {
@@ -21,13 +21,15 @@ $child.ProcessorAffinity=4
 $env:TEMP=$dest.FullName
 $env:TMP=$dest.FullName
 cmd.exe /d /c "call `"$setup`" -no_logo -arch=x64 -host_arch=x64 >nul && set" | ForEach-Object {
-    if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],"Process") }
+    if ($_ -match '^([^=]+)=(.*)$' -and $Matches[1] -notlike 'GIT_*') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],"Process") }
 }
 if ($LASTEXITCODE) {throw 'MSVC setup'}
 $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
+if ($LASTEXITCODE) {throw 'No source revision'}
 foreach ($test in @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward')) {
     Confirm-PortableWindow
+    if ($ShotOnly -and $test -ne 'Tether/TestShot') {continue}
     $name=Split-Path $test -Leaf
     $exe=Join-Path $dest "$name.exe"
     $log=Join-Path $dest "$name.txt"
