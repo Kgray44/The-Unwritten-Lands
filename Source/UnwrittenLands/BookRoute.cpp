@@ -284,12 +284,13 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("REGION_WATER site=%s reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f wet=%.4f"),
             *Command,*BestHit.Reach,BestHit.DepthM,BestHit.DepthMeanEstimateMps->Size(),*BestHit.DischargeM3s,BestHit.Wetness);
     }
-    else if (SampleSites && (Command==TEXT("Reach") || Command==TEXT("TurnBank")))
+    else if (SampleSites && (Command==TEXT("Reach") || Command==TEXT("TurnBank") || Command==TEXT("ForestBank")))
     {
         // Separate halves of the real channel. Rank by identity, never by
         // whiteness, current speed, or the appearance of the bed.
         const auto Path=Island.TraceCreekCourse();
-        const bool BankSide=Command==TEXT("TurnBank");
+        const bool ForestBank=Command==TEXT("ForestBank");
+        const bool BankSide=ForestBank || Command==TEXT("TurnBank");
         const int32 Mid=Path.Num()/2;
         uint32 Rank=0;
         int32 Chosen=INDEX_NONE;
@@ -316,11 +317,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             const auto Along=(Path[K+1]-Path[K-1]).GetSafeNormal2D();
             if (Along.IsNearlyZero()) continue;
             const FVector Cross(-Along.Y,Along.X,0.);
-            const auto ViewPoint=SurfacePoint-Along*215.+Cross*((Key&1u ? 1. : -1.)*(BankSide ? 385. : 95.));
+            const double SideDistance=ForestBank ? 1520. : BankSide ? 385. : 95.;
+            const auto ViewPoint=SurfacePoint-Along*215.+Cross*((Key&1u ? 1. : -1.)*SideDistance);
             double GroundZ;
             if (!Island.FloorAt(ViewPoint,GroundZ)) continue;
             const auto FloorPoint=Origin.InverseTransformPosition(ViewPoint);
-            const FVector Pivot(FloorPoint.X,FloorPoint.Y,FMath::Max(GroundZ,Here.Z)+158.);
+            const FVector Pivot(FloorPoint.X,FloorPoint.Y,(ForestBank ? GroundZ : FMath::Max(GroundZ,Here.Z))+158.);
+            if (ForestBank && PC.GetWorld()->OverlapBlockingTestByChannel(Origin.TransformPosition(Pivot),
+                    FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(32.f))) continue;
             if (BankSide && Confluence::At(Island,Origin.TransformPosition(
                     FVector(Pivot.X,Pivot.Y,GroundZ))).Body!=Confluence::EBody::Dry) continue;
             if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(Pivot),SurfacePoint+FVector(0.,0.,12.),

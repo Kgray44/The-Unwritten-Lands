@@ -683,6 +683,7 @@ private:
     void UpdateSun(double Time);
     TSharedPtr<const Verdant::Biosphere::Woodland::Canopy> WoodlandParents;
     TSharedPtr<Verdant::Zephyr::FLocal> ZephyrLocal;
+    TArray<uint8> WoodlandSeats;
     TSharedPtr<Verdant::Aesthetica::Litter::FBinding> LitterGround;
     bool BuildingLitter=false;
     double LitterPeakMs=0.,LitterTotalMs=0.;

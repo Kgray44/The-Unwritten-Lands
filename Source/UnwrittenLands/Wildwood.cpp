@@ -4,6 +4,7 @@
 #include "Verdant/Arbor/Bankwood.h"
 #include "Verdant/Arbor/Hillwood.h"
 #include "Verdant/Arbor/Canopy.h"
+#include "Verdant/Arbor/ShedPoints.h"
 #include "Verdant/Biosphere/Colonies.h"
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -89,11 +90,19 @@ bool AIsland::PlantWildwood()
     TArray<FTransform> Hills[3];
     TMap<unsigned,TArray<FTransform>> Banks;
     unsigned OnSlopes=0;
+    // These keys live only during assembly. Keep a single byte per parent
+    // afterwards and never feed a display decision into physical placement.
+    namespace Seats=Verdant::Arbor::ShedPoints;
+    static_assert(std::size(Seats::Forms)<255);
+    TArray<TPair<uint64,uint32>> DisplayOrder;
+    TMap<uint32,uint8> Profiles;
+    auto HillKey=[](unsigned Slot) { return Slot ? 10000u+Slot : 101u*4+3u; };
     auto Admit=[&](const Forest::Stem* P,const Forest::DisplayGrowth& Growth,bool Slope)
     {
         if (!Parents->Add(*P)) return false;
         const auto* Crown=Art::CrownFor(P->Form,P->Id);
         const auto Key=P->Form*4+(Crown ? Crown->Slot : 0u);
+        unsigned Display=Key;
         auto& F=Forms.FindOrAdd(Key);
         F.Code=P->Form;
         F.Crown=Crown;
@@ -105,9 +114,13 @@ bool AIsland::PlantWildwood()
             {
                 const auto* Tip=MixedWoods ? Art::SpireFor(P->Form,P->Id,Growth.Exposure,Growth.Maturity) : nullptr;
                 Hills[Tip ? Tip->Slot : 0u].Add(Pose);
+                Display=HillKey(Tip ? Tip->Slot : 0u);
             }
             else if (MixedWoods && Hill::BankFor(P->Form))
+            {
                 Banks.FindOrAdd(P->Form).Add(Pose);
+                Display=11000u+P->Form;
+            }
             else return false;
         }
         else F.Poses.Add(Pose);
@@ -115,7 +128,9 @@ bool AIsland::PlantWildwood()
         {
             const auto* Shape=Art::SpireFor(P->Form,P->Id,Growth.Exposure,Growth.Maturity);
             Shapes[Shape ? Shape->Slot : 0u].Add(Pose);
+            Display+=Shape ? Shape->Slot : 0u;
         }
+        if (MixedWoods) DisplayOrder.Emplace(P->Id,Display);
         if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
         ++Total;
@@ -303,6 +318,11 @@ bool AIsland::PlantWildwood()
             Group->AddInstances(Rows,false,false,false);
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+            if (MixedWoods)
+            {
+                const auto* Profile=Seats::Find(TCHAR_TO_UTF8(*Display->GetName()));
+                Profiles.Add(DisplayKey,Profile && Profile->Code==F.Code ? uint8(Profile-Seats::Forms) : uint8(255));
+            }
             return true;
         };
         if (F.Code==101 && HillMesh)
@@ -314,7 +334,7 @@ bool AIsland::PlantWildwood()
                 bool Building=false;
                 auto* Tree=FullCanopy ? Split[I] : I==0 ? HillMesh : Checked(UTF8_TO_TCHAR(Hill::Hillwood[I-1].Mesh),
                     Hill::Hillwood[I-1].Triangles,Building);
-                if (!Tree || !Submit(Tree,Hills[I],I ? 10000u+I : Entry.Key+3u)) return false;
+                if (!Tree || !Submit(Tree,Hills[I],HillKey(I))) return false;
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HILLSIDE mesh=%s count=%d"),*Tree->GetName(),Hills[I].Num());
             }
         }
@@ -356,11 +376,31 @@ bool AIsland::PlantWildwood()
             if (FullCanopy) return false;
             if (Vary) UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_CROWNS fallback=%s"),*MeshName);
             if (!Submit(Mesh,F.Poses,Entry.Key)) return false;
+            if (MixedWoods && Vary)
+            {
+                const uint8 BaseProfile=Profiles.FindChecked(Entry.Key);
+                for (uint32 Slot=1;Slot<3;++Slot) Profiles.Add(Entry.Key+Slot,BaseProfile);
+            }
         }
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
     if (!Banks.IsEmpty()) return false;
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_WIND flex=%.3f materials=%d distance_m=%.1f"),CrownFlex,WoodlandWind.Num(),CanopyMotionDistance);
+    if (MixedWoods)
+    {
+        int32 Missing=0;
+        WoodlandSeats.Init(255,DisplayOrder.Num());
+        for (int32 I=0;I<DisplayOrder.Num();++I)
+        {
+            const auto Parent=Parents->Parent(I);
+            const auto& Row=DisplayOrder[I];
+            const auto* Profile=Profiles.Find(Row.Value);
+            if (Parent && Parent->Id==Row.Key && Profile && *Profile!=255)
+                WoodlandSeats[I]=*Profile;
+            else ++Missing;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
+    }
     WoodlandParents=Parents;
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_CANOPY parents=%d snapshot=%016llx bytes=%llu"),Total,
         uint64(Parents->Snapshot()),uint64(Parents->Bytes()));

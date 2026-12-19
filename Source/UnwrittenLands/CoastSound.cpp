@@ -248,7 +248,13 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
             UE_LOG(LogTemp,Display,TEXT("GENESIS_AMBIENCE muted=%d"),Muted);
     }
     if (Muted) return;
-    const bool AtView=ReferenceIndex!=INDEX_NONE && PlayerCameraManager;
+    bool AtView=ReferenceIndex!=INDEX_NONE && PlayerCameraManager;
+#if WITH_EDITOR
+    // A Verdant camera can be detached without entering a reference pose.
+    // Only use this listener for the transient surveyed camera.
+    const auto* Observer=GetViewTarget();
+    AtView=AtView || (PlayerCameraManager && Observer && Observer!=Walker && Observer->ActorHasTag(FName(TEXT("VerdantSurvey"))));
+#endif
     const FVector P=AtView ? PlayerCameraManager->GetCameraLocation() : Walker->GetActorLocation();
     const FVector2D XY=FVector2D(P-Island->GetActorLocation())*.01;
     const auto* State=GetWorld()->GetGameState();
@@ -306,8 +312,11 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     GrassTone+=Fade*(Local.Grass-GrassTone);
     BroadleafTone+=Fade*(Local.Broadleaf-BroadleafTone);
     UplandTone+=Fade*(Local.Upland-UplandTone);
-    SoftTread+=Fade*(Local.Cushion-SoftTread);
-    DryLeafTread+=Fade*(Local.Crackle-DryLeafTread);
+    if (!AtView)
+    {
+        SoftTread+=Fade*(Local.Cushion-SoftTread);
+        DryLeafTread+=Fade*(Local.Crackle-DryLeafTread);
+    }
     PoolTone+=Fade*((Surface.Valid ? 1.f : 0.f)-PoolTone);
     const float Shelter=Exposure*(1.f-.24f*WoodTone);
     WindLevel=FMath::Lerp(WindLevel,Shelter*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
@@ -368,8 +377,12 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
         {
             NextRainReport=Clock+.5;
             if (Island->Recipe.ForestVersion>=2)
+            {
+                const FVector EarPoint=Island->GetActorTransform().InverseTransformPosition(P);
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_LISTENER view=%d xyz=%.2f,%.2f,%.2f"),int(AtView),EarPoint.X,EarPoint.Y,EarPoint.Z);
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOUND wood=%.3f grass=%.3f broadleaf=%.3f exposed=%.3f cushion=%.3f crackle=%.3f"),
                     WoodTone,GrassTone,BroadleafTone,UplandTone,SoftTread,DryLeafTread);
+            }
             UE_LOG(LogTemp,Display,TEXT("GENESIS_RAIN_AUDIO rain=%.3f gain=%.3f playing=%d view=%d"),
                 Rain,Island->Ambience*RainLevel,RainLoop.IsValid() && RainLoop->IsPlaying(),AtView);
         }
