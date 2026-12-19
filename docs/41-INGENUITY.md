@@ -10,7 +10,7 @@ Give the player an accessible original workshop with a finite elevated reservoir
 
 ## Shared rope deliverables · 19 December 2026
 
-Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). First expose existing span and mesh behavior independently of Forge. Next extend the drive and rigging to free 3D endpoints, braking, payout, reaction and work through [guide 63](63-TETHER-ROPE.md). Keep existing workshop and hoist checks. Deliver a narrow dependency to Core and Tether at each step. See the [Ingenuity addendum](68-TETHER-ADDENDA.md#project-ingenuity).
+Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). Begin [component-derived refitting](63-TETHER-ROPE.md#first-refit) and expose existing span and mesh behavior independently of Forge. Support stock and rebuilt tools through the same computation. Provide a matched-load bench route to demonstrate the tradeoff now. Next extend the drive and rigging to free 3D endpoints, braking, payout, reaction and work through [guide 63](63-TETHER-ROPE.md). Keep existing workshop and hoist checks. Deliver a narrow dependency to Core and Tether at each step. See the [Ingenuity addendum](68-TETHER-ADDENDA.md#project-ingenuity).
 
 ## Integration
 

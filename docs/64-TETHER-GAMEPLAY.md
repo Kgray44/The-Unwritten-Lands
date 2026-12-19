@@ -51,4 +51,8 @@ Design an original compact field instrument. A worn timber grip, blued steel che
 - **Suspended.** Carry weight through shoulders and the support pose, relax the legs and prepare for landing. Keep the horizon usable. Match hand placement, hook position and contact beats across local and remote views.
 - **Accessible feedback.** Distinct shapes, optional captions, adjustable vibration, reduced shake, stable horizon, scalable cues and clean-view support. No mandatory color discrimination or large persistent panels. Keep a clear emergency exit.
 
-Later profiles may trade low mass for pull, fine braking for descent, gear reduction for lift or drum capacity for marine range. Compare curves at equal power. Keep customization optional. Publish only profiles whose differences survive playtesting.
+## Workbench interaction from the first slice
+
+Set the unloaded tool on a bench and open the cheek plate. Show the fitted gears, drum and coil in place. Select a physical piece, preview its replacement and highlight interfering teeth or a full flange. Offer a matched gear-pair change, drum replacement and line replacement. Show the reason a proposed combination fails. Allow cancel and return the old parts on a successful swap.
+
+Let the player turn the drum, see gear direction and hear the brake catch. Put useful comparisons beside the mechanism, including pull, loaded speed, reach and the limiting part. Use a small marked test load for an immediate retry. A stock stall and a successful lower gear should be legible with the readout hidden. Keep part choices available for this route without gathering materials. Confirm the same fitted parts remain on the tool in the field. See [T00 and T01R](63-TETHER-ROPE.md#first-refit).

@@ -2,7 +2,7 @@
 
 ## Project Tether · proposed admission, 19 December 2026
 
-Owner direction covers [one new specialist](62-TETHER.md) and the existing [Ingenuity owner](63-TETHER-ROPE.md). Core confirmation of the gameplay base, `codex/tether`, [exclusive leaves and lease path](65-TETHER-INTEGRATION.md), dependency commits and ordinary activation remains pending. The reviewed Engineering reference `b8f84e94` is a source candidate. Preserve separate Forge evidence. First decision is the minimal shared span for T01, followed by free 3D traction for T02. [Qualification](66-TETHER-QUALIFICATION.md) is NOT RUN for this assignment. Record actual admission and results separately.
+Owner direction covers [one new specialist](62-TETHER.md) and the existing [Ingenuity owner](63-TETHER-ROPE.md). Core confirmation of the gameplay base, `codex/tether`, [exclusive leaves and lease path](65-TETHER-INTEGRATION.md), dependency commits and ordinary activation remains pending. The reviewed Engineering reference `b8f84e94` is a source candidate. Preserve separate Forge evidence. Review [the isolated bench](https://github.com/Kgray44/The-Unwritten-Lands/tree/eae357f25f53314858bb266b58c5290d68f07a70/Tests/Tether) and minimal shared span together. Start [assembly and refitting](63-TETHER-ROPE.md#first-refit) alongside T01. Forty isolated checks passed in each of two configurations. Native [qualification](66-TETHER-QUALIFICATION.md) remains NOT RUN. Record actual admission and results separately.
 
 ## Woodland delivery · 19 December 2026, 06:43 EST
 
