@@ -62,7 +62,7 @@ def bilinear(grid,p):
     return ((1.-v)*((1.-u)*grid[j,i]+u*grid[j,a])+v*((1.-u)*grid[b,i]+u*grid[b,a]))/255.
 
 
-def replay(cover,pigment,field,p):
+def replay(cover,pigment,field,p,habitat=None):
     x,y = p.T
     xy = np.stack((x-.577350269*y,1.154700538*y),axis=1)/.62
     ij = np.floor(xy)
@@ -73,6 +73,11 @@ def replay(cover,pigment,field,p):
     mass = np.zeros((len(p),4))
     reads = np.zeros(len(p))
     channels = np.zeros((len(p),8))
+    if habitat is not None:
+        from CatchmentScale import u as ramp
+        forest,meadow,damp,enable = habitat.T
+        _,_,moss,bare = bilinear(cover,np.clip(p*.5+256,0,512)).T
+        understory = enable*ramp(.35,.59,forest-.36*meadow+.15*moss-.26*bare)
     d = np.stack((flip,flip),axis=1)
     for k,shift in enumerate((d,np.abs(d-[1,0]),np.abs(d-[0,1]))):
         active = bary[:,k]>.028
@@ -99,12 +104,31 @@ def replay(cover,pigment,field,p):
         coord = 1024*np.stack((page%2,page//2),axis=1)+31.5+960*q
         base = bilinear(pigment,coord)
         base[:,:3] **= 2.
-        base[:,3] -= .5
         attr = bilinear(field,coord)
+        if habitat is not None:
+            hay = page==0
+            blend = understory[active]*hay
+            base[:,:3] *= Bake.mix(1.,np.array([.43,.88,.68]),(hay*damp[active])[:,None])
+            both = (blend>0.)&(blend<1.)
+            reads[active] += 2*both
+            # Reuse the same transformed position on page 11. For full
+            # replacement only this pair of samples executes in the shader.
+            hit = blend>0.
+            humus = bilinear(pigment,coord[hit]+1024.)
+            humus[:,:3] **= 2.
+            alpha = blend[hit]
+            t = Bake.sat(alpha+alpha*(1.-alpha)*2.4*(humus[:,3]-base[hit,3]))
+            base[hit] = Bake.mix(base[hit],humus,t[:,None])
+            attr[hit] = Bake.mix(attr[hit],bilinear(field,coord[hit]+1024.),t[:,None])
+        base[:,3] -= .5
         n = attr[:,:2]*2.-1.
         attr[:,:2] = (n[:,0:1]*u+n[:,1:2]*v)/np.sqrt(np.maximum(.28,1.-np.sum(n*n,axis=1)))[:,None]
         weight = (bary[active,k]-.028)**2*np.clip(1.+6.4*base[:,3],.31,2.4)
         channels[active] += weight[:,None]*np.hstack((base,attr))
+        if habitat is not None:
+            ix = np.flatnonzero(active)[hit]
+            mass[ix,3] += weight[hit]*t
+            weight[hit] *= 1.-t
         mass[np.flatnonzero(active),page] += weight
         reads[active] += 3
     total = mass.sum(axis=1,keepdims=True)

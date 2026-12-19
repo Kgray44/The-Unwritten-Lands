@@ -1,7 +1,12 @@
 // MSVC replay with the real accepted-tree fixture and final V3 channel packing.
 // The fixture supplies its own Drumlins and Crags checks before this consumer.
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/LitterField.h"
+#if defined(VERDANT_CORRIES_CANOPY)
+// Test-only specialization of WoodlandFixture with Corries::Inspect.
+#include <CorriesFixture.h>
+#else
 #include <WoodlandFixture.h>
+#endif
 #include <fstream>
 #include <limits>
 
@@ -30,6 +35,8 @@ static void Test(W::World world,const char* file)
     assert(trees.Freeze(world));
     const auto id=trees.Snapshot();
     assert(id);
+    if (world.Digest==0x996ef6ceu)
+        assert(site.Parents.size()==1008 && site.Identity==0xb87cdc07da1d1bcbull && id==0x620447cf45bbd9c4ull);
     W::Canopy alternate;
     assert(alternate.Freeze(world) && alternate.Snapshot()!=id);
     Grid invalid,stale,gap,missing,other;
@@ -88,7 +95,14 @@ static void Test(W::World world,const char* file)
 
 int main(int argc,char** argv)
 {
+#if defined(VERDANT_CORRIES_CANOPY)
+    assert(argc==2);
+    const auto island=V::Corries::Generate({232,512.,84.});
+    assert(island.Digest==0x996ef6ceu && island.Producer==0x54530110u);
+    Test(island,argv[1]);
+#else
     assert(argc==1 || argc==3);
     Test(V::Drumlins::Generate({204,512.,84.}),argc==3 ? argv[1] : nullptr);
     Test(V::Crags::Generate({204,512.,84.}),argc==3 ? argv[2] : nullptr);
+#endif
 }

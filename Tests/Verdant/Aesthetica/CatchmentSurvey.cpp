@@ -5,6 +5,8 @@
 #include <Verdant/Terra/Storm.h>
 #elif defined(VERDANT_TILL_SURVEY)
 #include <Verdant/Terra/Till.h>
+#elif defined(VERDANT_CORRIES_SURVEY)
+#include <Verdant/Terra/Corries.h>
 #endif
 #include <Verdant/Wildwood.h>
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/Catchment.h"
@@ -43,6 +45,9 @@ int main()
 #elif defined(VERDANT_TILL_SURVEY)
     const auto W=Till::Generate({204,512.,84.});
     if (!W.Valid() || W.Producer!=0x5453010bu || W.Digest!=0x9d70615fu) return 1;
+#elif defined(VERDANT_CORRIES_SURVEY)
+    const auto W=Corries::Generate({232,512.,84.});
+    if (!W.Valid() || W.Producer!=0x54530110u || W.Digest!=0x996ef6ceu) return 1;
 #else
     const auto W=Drumlins::Generate({204,512.,84.});
     if (!W.Valid() || W.Producer!=0x54530107u || W.Digest!=0x845b1ddbu) return 1;
