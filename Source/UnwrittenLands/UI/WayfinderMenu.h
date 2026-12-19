@@ -131,6 +131,8 @@ private:
     TWeakObjectPtr<ACharacter> ActionPartner, Companion;
     void Compose();
     void ComposeLanding();
+    void ComposeSpread(bool Valleys);
+    int32 FieldBreak=INDEX_NONE,FieldFooter=INDEX_NONE;
     void ComposeJournal();
     int32 WaymarksBegin=INDEX_NONE;
     TSharedPtr<class SScrollBox> ChapterScroll;

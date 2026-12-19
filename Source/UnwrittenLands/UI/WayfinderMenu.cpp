@@ -38,6 +38,28 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
     const FKey Key = Event.GetKey();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
+    if ((Left || Right) && Rows.IsValidIndex(Focus) && FieldBreak!=INDEX_NONE)
+    {
+        int32 Target=Focus;
+        if (Page==EFieldPage::Valleys)
+        {
+            if (Focus==0) Target=Right ? 1 : 7;
+            else Target=1+(Focus-1+(Right ? 3 : 6))%9;
+        }
+        else if (Focus>=FieldFooter) Target=Right ? Rows.Num()-1 : FieldFooter;
+        else
+        {
+            const int32 Row=Focus>=FieldBreak ? Focus-FieldBreak : FMath::Max(0,Focus-1);
+            const int32 First=Right ? FieldBreak : 1,End=Right ? FieldFooter : FieldBreak;
+            for (int32 N=0;N<End-First;++N)
+            {
+                const int32 Candidate=First+(Row+N)%(End-First);
+                if (Rows[Candidate].Execute) { Target=Candidate; break; }
+            }
+        }
+        FocusRow(Target);
+        return FReply::Handled();
+    }
     if (InSettings())
     {
         const bool Next=Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder;
@@ -100,6 +122,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     WoodlandRow=INDEX_NONE;
     CancelRead();
     ++Generation;
+    FieldBreak=FieldFooter=INDEX_NONE;
     // Remember the parent before rebuilding the rows. A validation error
     // refreshes Write in place and must not replace the original return path.
     if (Next == EFieldPage::Write && Page != EFieldPage::Write)
@@ -258,6 +281,7 @@ void SWayfinderMenu::BuildPage()
             Rows.Last().Hint=TEXT("Choose a valley to start a new journey.");
         }
         Add(TEXT("Journey Together"), [this]{ Show(EFieldPage::Together); }, Session->SessionLabel());
+        if (!Session->FrontDoor && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding"))) FieldBreak=Rows.Num();
         OfferActions();
         Add(TEXT("The Explorer’s Journal"), [this]{ Show(EFieldPage::Journal); });
         Rows.Last().Hint=TEXT("Revisit a saved island, read your notes or browse your photographs.");
@@ -279,6 +303,7 @@ void SWayfinderMenu::BuildPage()
             Add(TEXT("Workshop"),[this]{ Session->HUD->EnterWorkshop(); },TEXT("Solo"));
             Rows.Last().Hint=WorkshopHint;
         }
+        FieldFooter=Rows.Num();
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
@@ -656,7 +681,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
-            FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, .15f) : FLinearColor::Transparent);
+            FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, Page==EFieldPage::Valleys && I>0 ? 1.f : .15f) : FLinearColor::Transparent);
         if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I==Focus ? HUD->Brass :
             ReadingOptions().HighContrast ? FLinearColor::White : HUD->Paper);
     }

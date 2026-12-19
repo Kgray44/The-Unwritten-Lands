@@ -192,7 +192,7 @@ def snapshot(job):
     sp.run(["git", "read-tree", sha], env=env, check=True)
     # checkout-index replaces tracked files but does not remove retired inputs.
     # Stop before building with any unexpected project code or native assets.
-    roots = ("Source", "Config", "Content/UnwrittenLands")
+    roots = ("Source", "Config", "Content/UnwrittenLands", "Content/WayfinderViews")
     expected = set(sp.check_output(
         ["git", "ls-files", "-z", "--", *roots], env=env, text=True
     ).strip("\0").split("\0"))
@@ -277,6 +277,7 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
+            valley_gallery=True,
             woodland_bower=True,
             woodland_branches=True,
             woodland_midstory=True,
@@ -710,7 +711,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -763,6 +764,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} middle canopy incomplete, pointer unchanged")
     if branches and place in MIXED_STANDS and not (maple_ready(data,place) and lower_ready(data)):
         raise SmokeFailed(f"{place} hillside maple or juvenile group incomplete, pointer unchanged")
+    if gallery and sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",data)) != list("123456789"):
+        raise SmokeFailed(f"{place} destination gallery incomplete, pointer unchanged")
     if not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
@@ -1300,7 +1303,8 @@ def smoke(job):
                        job.get("woodland_bower", False), job.get("woodland_branches", False),
                        job.get("woodland_midstory", False), job.get("woodland_prepared", False),
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
-                       job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False))
+                       job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
+                       job.get("valley_gallery", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

@@ -170,7 +170,12 @@ void SWayfinderMenu::Compose()
     SettingsKeys.Reset();
     if (InSettings()) { ComposeSettings(); return; }
     if (Page==EFieldPage::Home && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
-    { ComposeLanding(); return; }
+    {
+        if (Session->FrontDoor) ComposeLanding();
+        else ComposeSpread(false);
+        return;
+    }
+    if (Page==EFieldPage::Valleys && Rows.Num()==10) { ComposeSpread(true); return; }
     if (Page==EFieldPage::Journal && Folio && !FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal")))
     { ComposeJournal(); return; }
     const auto* HUD = Session->HUD.Get();
@@ -760,3 +765,5 @@ void SWayfinderMenu::ComposeSettings()
         ]
     ];
 }
+
+#include "WayfinderII/FieldSpread.inl"

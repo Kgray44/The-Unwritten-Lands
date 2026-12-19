@@ -12,6 +12,9 @@ __pycache__/
 /Content/*
 !/Content/UnwrittenLands/
 !/Content/Python/
+!/Content/WayfinderViews/
+/Content/WayfinderViews/*
+!/Content/WayfinderViews/*.png
 /Config/DefaultEditorPerProjectUserSettings.ini
 /Config/DefaultEditor.ini
 /Config/DefaultGameUserSettings.ini
