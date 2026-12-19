@@ -94,6 +94,11 @@ def check_sample(data,eyes):
     assert woodland_ready(before,corrie=choice=="Corrie",ridge=choice=="Ridge")
     sites=re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+) target=([-,.\d]+)",data)
     assert [s for s,*_ in sites]==list(SAMPLE)
+    assert re.findall(r"REGION_EYE [^\r\n]*detached=1 [^\r\n]* fov=([.\d]+)",data)==["83.000"]*len(SAMPLE)
+    clearance=re.findall(r"REGION_CLEARANCE site=(\w+) eye_cm=([.\d]+)",data)
+    assert [s for s,_ in clearance]==list(SAMPLE)
+    for site,h in clearance:
+        assert float(h)>=84. and (site not in ("Stand","Slope") or float(h)==158.)
     observations=re.findall(r"REGION_SAMPLE site=(\w+) ([^\r\n]+)",data)
     assert [s for s,_ in observations]==[s for s in SAMPLE if s!="SpruceBase"]
     records=dict(observations)
@@ -110,6 +115,8 @@ def check_sample(data,eyes):
         i=int(r["index"])
         if site in ("Reach","TurnBank"):
             assert int(r["rank"],16)==scrambled(seed^i^0x3ed1102b)
+            if site=="TurnBank":
+                assert float(r["bend_deg"])>=12.
             assert abs(y)>=19.999 and float(r["depth_m"])>=.04 and float(r["flow_m3_s"])>0.
             continue
         grid=(i*27581+seed+(0x1e47 if site=="Stand" else 0xc381))&65535
@@ -240,6 +247,8 @@ def audit(log):
     if "-CheckCatchment" in data:
         expected="131612" if "-WildwoodCorries" in data else "127987"
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
+    if "-BrookWater" in data:
+        assert "-WildwoodWater" in data and "-CreekFlowAudit" in data
     if "-WildwoodWater" in data:
         expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
         if "-RiffleWater" in data:

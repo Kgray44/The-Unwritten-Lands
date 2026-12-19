@@ -16,6 +16,7 @@
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandDisplay.h"
 #include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/Journey.h"
@@ -73,8 +74,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         FRotator Rot;
         PC.GetPlayerViewPoint(Eye,Rot);
         const auto Local=Origin.InverseTransformPosition(Eye);
-        UE_LOG(LogTemp,Display,TEXT("REGION_EYE digest=%08x detached=%d xyz=%.2f,%.2f,%.2f direction=%.3f,%.3f"),
-            Island.Digest,int(Camera!=nullptr),Local.X,Local.Y,Local.Z,Rot.Pitch,Rot.Yaw);
+        UE_LOG(LogTemp,Display,TEXT("REGION_EYE digest=%08x detached=%d xyz=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
+            Island.Digest,int(Camera!=nullptr),Local.X,Local.Y,Local.Z,Rot.Pitch,Rot.Yaw,
+            PC.PlayerCameraManager ? double(PC.PlayerCameraManager->GetFOVAngle()) : 0.);
         return true;
     }
     if (Command==TEXT("Resume"))
@@ -235,12 +237,19 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const int32 Mid=Path.Num()/2;
         uint32 Rank=0;
         int32 Chosen=INDEX_NONE;
+        double Deflection=0.;
         Confluence::FWaterQuery Reading;
         for (int32 K=BankSide ? Mid : 4; K<(BankSide ? Path.Num()-6 : Mid); ++K)
         {
             const uint32 Key=Coast::Scramble(Island.Digest^uint32(K)^0x3ed1102bu);
             if (Chosen!=INDEX_NONE && Key<=Rank) continue;
             const FVector Q=Path[K];
+            const FVector Incoming=(Q-Path[K-3]).GetSafeNormal2D();
+            const FVector Outgoing=(Path[K+3]-Q).GetSafeNormal2D();
+            if (Incoming.IsNearlyZero() || Outgoing.IsNearlyZero()) continue;
+            const double Bend=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
+                FVector::DotProduct(Incoming,Outgoing),-1.,1.)));
+            if (BankSide && Bend<12.) continue;
             const auto Hit=Confluence::AtReach(Island,Q);
             if (Hit.Body!=Confluence::EBody::Channel || !Hit.SurfaceM.IsSet() || !Hit.Reach.IsSet() ||
                 !Hit.DischargeM3s.IsSet() || !Hit.DepthMeanEstimateMps.IsSet() ||
@@ -261,14 +270,15 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(Pivot),SurfacePoint+FVector(0.,0.,12.),
                 FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(7.f))) continue;
             Chosen=K;
+            Deflection=Bend;
             Reading=Hit;
             Rank=Key;
             Target=Here;
             P=Pivot;
         }
         if (Chosen==INDEX_NONE) return false;
-        UE_LOG(LogTemp,Display,TEXT("REGION_SAMPLE site=%s index=%d rank=%08x reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f"),
-            *Command,Chosen,Rank,*Reading.Reach,Reading.DepthM,Reading.DepthMeanEstimateMps->Size(),*Reading.DischargeM3s);
+        UE_LOG(LogTemp,Display,TEXT("REGION_SAMPLE site=%s index=%d rank=%08x reach=%d depth_m=%.5f speed_m_s=%.5f flow_m3_s=%.7f bend_deg=%.3f"),
+            *Command,Chosen,Rank,*Reading.Reach,Reading.DepthM,Reading.DepthMeanEstimateMps->Size(),*Reading.DischargeM3s,Deflection);
     }
     else if (Stream)
     {
@@ -477,8 +487,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             }
             else if (Community || Hillside)
             {
-                // A wider community or exposed face, in the same physical world.
-                P=Target+Down*(Hillside ? 1020. : 460.)+FVector(0.,0.,Hillside ? 210. : 157.);
+                if (Down.IsNearlyZero() || (Community && !Parents)) continue;
+                P=Target+Down*(Hillside ? 1020. : 460.);
+                double LocalFloor;
+                if (!Island.FloorAt(Origin.TransformPosition(P),LocalFloor)) continue;
+                P.Z=LocalFloor+158.;
+                Target.Z+=24.;
+                if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(P),Origin.TransformPosition(Target),
+                    FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(7.f))) continue;
             }
             else P=Target+Down*(Rock ? 450. : 123.)+FVector(0.,0.,Rock ? 84. : 168.);
             if (Exclusions.ContainsByPredicate([&](const FVector& Disk)
@@ -499,7 +515,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             }
             // Do not aim the vista through a ridge or accept a buried eye.
             bool Clear=true;
-            const int Steps=High ? 48 : 1;
+            const int Steps=(High || Hillside || Community) ? 48 : 1;
             for (int J=0;J<Steps;++J)
             {
                 const FVector Q=P+(Target-P)*(double(J)/Steps);
@@ -528,6 +544,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     double Surface;
     if (!Island.FloorAt(Origin.TransformPosition(P),Surface)) return false;
     P.Z=FMath::Max(P.Z,Surface+84.);
+    if (SampleSites)
+        UE_LOG(LogTemp,Display,TEXT("REGION_CLEARANCE site=%s eye_cm=%.3f"),*Command,P.Z-Surface);
     if (!Camera)
     {
         FActorSpawnParameters Spawn;
