@@ -9,6 +9,7 @@ namespace Terra::Valley
 // Candidate only. Core owns new-world admission, authority, bed carving,
 // saves and recipe selection. Never substitute this grid for loaded v7.
 constexpr Coast::U32 Revision=0x54530101u;
+constexpr Coast::U32 CoveRevision=0x54530103u;
 constexpr int Recipe=8, DrainageVersion=7, Step=4, Width=257, Half=512, Count=Width*Width;
 constexpr int X(int k){return (k%Width-128)*Step;}
 constexpr int Y(int k){return (k/Width-128)*Step;}
@@ -55,6 +56,7 @@ struct World
     Coast::CreekRoute Course{};
     BakeCost Cost{};
     double FillM3=0.;
+    Coast::U32 Producer=Revision;
     bool Valid() const {return Nodes.size()==Count && Digest && Course.Count>1;}
     double HeightCm(int k) const {return Nodes[k].Cm;}
 
@@ -131,6 +133,59 @@ public:
 namespace Detail
 {
 using namespace Coast;
+// The +Y headland seen from the arrival walk. Cut back the abrupt
+// shoulder in oblique spurs, then weather that new exposure with the
+// same transport rules. Stay off the shore, arrival and creek controls.
+inline void Headland(Erosion::Grid& grid,const Field& f,BakeCost& cost)
+{
+    const double mouth=101.+19.*f.Noise(0.,0.,119.,7864);
+    for (int k=0;k<Count;++k)
+    {
+        auto& c=grid[k];
+        c.Pass=0.;
+        const double x=X(k),y=Y(k),z=c.Z;
+        if (x<=-84. || x>=224. || y<=12. || y>=108. || z<=3. || *c.Base.ChannelM<=32.) continue;
+        const double sea=*c.Base.CoastM;
+        // Protect the two complete lattice rings around a sea sample.
+        // Gates use only the sign of conditioned heights. This cut
+        // cannot change that sign, so scan order has no effect.
+        int coast=6;
+        for (int j=-5;j<=5;++j)
+        for (int i=-5;i<=5;++i)
+            if (grid[k+j*Width+i].Z<=0.)
+                coast=std::min(coast,std::max(std::abs(i),std::abs(j)));
+        const double weight=Ramp(2.,6.,coast)*Ramp(-84.,-12.,x)*(1.-Ramp(154.,224.,x))*
+            (1.-Ramp(78.,108.,y))*Ramp(3.,9.,z)*Ramp(12.,34.,sea);
+        if (!weight) continue;
+        const double warp=f.Noise(x,y,41.,7941);
+        const double along=x+.32*y+5.3*warp;
+        const double spine=f.Noise(along,y*.32,39.,7942);
+        const double joints=std::abs(f.Noise(along,y*.24,25.,7943));
+        const double gully=1.-Ramp(.05,.62,joints);
+        const double run=y-12.;
+        const double start=5.+8.*spine+5.*gully;
+        const double riser=Ramp(start,start+57.+6.*warp,run);
+        const double toe=std::max(.65,9.*(1.-x/mouth))+run*(.43+.08*warp-.09*gully);
+        const double crown=z*(.96+.05*spine-.08*gully);
+        const double face=Mix(toe,crown,riser);
+        const double dip=face-.118*y+.09*x;
+        const double bed=dip/13.5;
+        const double rib=Ramp(.13,.45,bed-std::floor(bed))-(bed-std::floor(bed));
+        const double fracture=(2.7*rib+.8*warp-2.2*gully)*Ramp(.04,.46,riser);
+        c.Z=Mix(z,std::min(z,std::max(1.,face+fracture)),weight);
+        c.Pass=weight*Ramp(0.,3.,z-c.Z);
+        if (c.Pass>0.)
+        {
+            auto surface=c.Base;
+            surface.FloorM=c.Z;
+            c.Shape=Region(f,X(k),Y(k),surface);
+        }
+    }
+    Erosion::Drain<Width>(grid);
+    for (int i=0;i<2;++i) Erosion::Move<Width,Step>(grid,Profile{},false,cost);
+    for (int i=0;i<2;++i) Erosion::Move<Width,Step>(grid,Profile{},true,cost);
+}
+
 // A curving glacial trough backed by two asymmetric folded ranges.
 // Near the spring leave a gentle continuous fall into the east cove.
 // Farther west the headwall closes and the ridge continues to the coast.
@@ -174,7 +229,7 @@ inline void Shape(Erosion::Cell& c,const Field& f,int x,int y)
 // A priority flood on the six actual mesh edges, including the ocean
 // shelf. Every newly drained node has a lower predecessor by at least
 // one centimetre after quantization. Record fill separately from erosion.
-inline bool Connect(World& world,Erosion::Grid& grid)
+inline bool Connect(World& world,Erosion::Grid& grid,bool conditionOnly=false)
 {
     using Pair=std::pair<int,int>;
     std::vector<Pair> work;
@@ -198,7 +253,7 @@ inline bool Connect(World& world,Erosion::Grid& grid)
     {
         const auto [z,k]=open.top();
         open.pop();
-        order.push_back(k);
+        if (!conditionOnly) order.push_back(k);
         for (int d:{-1,1,-Width,Width,1-Width,Width-1})
         {
             const int n=k+d;
@@ -213,7 +268,8 @@ inline bool Connect(World& world,Erosion::Grid& grid)
             open.emplace(h,n);
         }
     }
-    for (int k=0;k<Count;++k) grid[k].Z=world.Nodes[k].Cm;
+    for (int k=0;k<Count;++k) grid[k].Z=conditionOnly?.01*world.Nodes[k].Cm:world.Nodes[k].Cm;
+    if (conditionOnly) return true;
     Erosion::Route<Width,true>(grid);
     for (auto it=order.rbegin();it!=order.rend();++it)
     {
@@ -293,19 +349,29 @@ inline void Fields(World& world,const Erosion::Grid& grid)
 }
 }
 
-inline World Generate(const Coast::Field& field)
+namespace Detail
+{
+inline World BuildWorld(const Coast::Field& field,bool headland)
 {
     if (field.Radius!=Half || field.Relief!=84.) return {};
     World world;
     world.Field=field;
+    if (headland) world.Producer=CoveRevision;
     Erosion::Grid grid(Count);
     for (int k=0;k<Count;++k) Detail::Shape(grid[k],field,X(k),Y(k));
     Erosion::Drain<Width>(grid);
     const Profile profile{};
     for (int i=0;i<Erosion::WaterSteps;++i) Erosion::Move<Width,Step>(grid,profile,false,world.Cost);
     for (int i=0;i<Erosion::SlideSteps;++i) Erosion::Move<Width,Step>(grid,profile,true,world.Cost);
-    for (const auto& c:grid) world.Cost.BalanceErrorM3+=(c.Mobile-c.Scour)*Step*Step;
     world.Nodes.resize(Count);
+    if (headland)
+    {
+        // Settle the original drainage divides before cutting. Otherwise
+        // dropping a spill point can lower a remote basin on another slope.
+        if (!Detail::Connect(world,grid,true)) return {};
+        Detail::Headland(grid,field,world.Cost);
+    }
+    for (const auto& c:grid) world.Cost.BalanceErrorM3+=(c.Mobile-c.Scour)*Step*Step;
     world.Cost.ScratchBytes=Count*(sizeof(Erosion::Cell)+sizeof(int)*3+1);
     world.Cost.TileBytes=world.Nodes.capacity()*sizeof(Node);
     if (!Detail::Connect(world,grid)) return {};
@@ -320,4 +386,9 @@ inline World Generate(const Coast::Field& field)
     world.Digest=digest;
     return world;
 }
+}
+inline World Generate(const Coast::Field& field) { return Detail::BuildWorld(field,false); }
+// Explicit alternative producer. Never regenerate an existing trial from
+// a recipe number alone. Retain the producer and full terrain digest.
+inline World GenerateCove(const Coast::Field& field) { return Detail::BuildWorld(field,true); }
 }

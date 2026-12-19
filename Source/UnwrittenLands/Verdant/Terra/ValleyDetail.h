@@ -79,7 +79,7 @@ Relief Refine(const World& world,const DetailKey& key,const Read& read)
     using namespace Detail;
     const auto& tile=key.Patch;
     if (!(key.WalkGrade>0. && std::isfinite(key.WalkGrade)) || !world.Valid() || !key.Overlay || !key.Exclusions || key.Version!=DetailRevision ||
-        key.WorldId==std::array<Coast::U32,4>{} || tile.Producer!=Revision ||
+        key.WorldId==std::array<Coast::U32,4>{} || tile.Producer!=world.Producer ||
         tile.Version!=Recipe || tile.Seed!=world.Field.Seed || tile.Digest!=world.Digest ||
         tile.SpacingM!=1 || tile.X< -Limit || tile.X>=Limit || tile.Y< -Limit || tile.Y>=Limit) return {};
     const int x0=std::max(-Half,Span*tile.X),y0=std::max(-Half,Span*tile.Y);

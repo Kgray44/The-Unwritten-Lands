@@ -17,7 +17,7 @@ static void Seams(const V::World& w)
 {
     assert(V::Owner(-512.)==-11 && V::Owner(-48.)==-1 && V::Owner(-.001)==-1 &&
         V::Owner(0.)==0 && V::Owner(511.999)==10 && !V::Owner(512.));
-    V::PatchKey id{w.Field.Seed,w.Digest,V::Revision,8,0,0,4};
+    V::PatchKey id{w.Field.Seed,w.Digest,w.Producer,8,0,0,4};
     for (int v=1;v<=7;++v)
     {
         auto stale=id; stale.Version=v;
@@ -50,6 +50,10 @@ static void Seams(const V::World& w)
         peak[fine]=std::max(peak[fine],m.Bytes());
         for (const auto& p:m.Vertices)
         {
+            const auto m0=w.MaterialAt(p.Xcm*.01,p.Ycm*.01);
+            const auto& s=p.Fields;
+            assert(m0 && m0->Hardness==s.Hardness && m0->Bedrock==s.Bedrock &&
+                m0->Moisture==s.Moisture && m0->TalusM==s.TalusM && m0->SedimentM==s.SedimentM);
             if (p.Xcm%4800 && p.Ycm%4800) continue;
             auto [it,inserted]=border.emplace(std::make_pair(p.Xcm,p.Ycm),p);
             if (!inserted) {assert(it->second==p); ++pairs;}
@@ -105,18 +109,71 @@ static void Flow(const V::World& w,const Coast::Rill& river,const Coast::Dischar
     assert(worst<.0001);
 }
 
+static void Cove(const V::World& w)
+{
+    const auto control=V::Generate(w.Field);
+    assert(control.Producer==V::Revision && w.Producer==V::CoveRevision &&
+        w.Digest!=control.Digest && w.Course.Count==control.Course.Count);
+    V::PatchKey bad{w.Field.Seed,w.Digest,V::Revision,8,1,1,1};
+    assert(!V::Section(w,bad).Valid());
+    for (int i=0;i<w.Course.Count;++i)
+    {
+        const auto& a=control.Course.Points[i];
+        const auto& b=w.Course.Points[i];
+        assert(a.Index==b.Index && a.Fraction==b.Fraction && a.DistanceM==b.DistanceM);
+    }
+    int changed=0,removed=0,shore=0,river=0;
+    for (int k=0;k<V::Count;++k)
+    {
+        const int x=V::X(k),y=V::Y(k);
+        const auto& a=control.Nodes[k];
+        const auto& b=w.Nodes[k];
+        const bool protectedSite=x<=-84 || x>=224 || y<=12 || y>=108 ||
+            a.Cm<=300 || a.CoastM<=8. || a.ChannelM<=32.;
+        if (protectedSite) assert(a.Cm==b.Cm);
+        shore+=a.CoastM<=8.;
+        river+=a.ChannelM<=32.;
+        if (a.Cm==b.Cm) continue;
+        ++changed;
+        removed=std::max(removed,a.Cm-b.Cm);
+    }
+    assert(changed>1000 && shore && river && removed>1500);
+    std::printf("cove changed=%d cut_cm=%d coast8=%d channel32=%d\n",changed,removed,shore,river);
+    // Fixed lattice sample of the face seen from +X, in both producers.
+    for (const auto* world:{&control,&w})
+    {
+        int steep=0,total=0;
+        double peak=0.;
+        for (int y=12;y<=76;y+=4)
+        for (int x=-20;x<=160;x+=4)
+        {
+            const double angle=world->At(x,y)->SlopeRad*180./std::numbers::pi;
+            steep+=angle>68.;
+            peak=std::max(peak,angle);
+            ++total;
+        }
+        std::printf("producer=%08x %d/%d above 68 deg, max=%.2f\n",world->Producer,steep,total,peak);
+        if (world==&w) assert(peak<73.);
+    }
+}
+
 int main()
 {
     assert(!V::Generate({1166,256.,84.}).Valid() && !V::Generate({1166,512.,NAN}).Valid());
+    for (bool cove:{false,true})
     for (unsigned seed:{1166u,31u,109u})
     {
         const Coast::Field field{seed,512.,84.};
+        const auto build=cove?V::GenerateCove:V::Generate;
         auto t0=std::chrono::steady_clock::now();
-        const auto w=V::Generate(field);
+        const auto w=build(field);
         const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
         std::printf("seed=%u valid=%d gen_ms=%.3f digest=%08x\n",seed,w.Valid(),ms,w.Digest);
         assert(w.Valid() && !w.At(-512.001,0.) && !w.At(0.,NAN));
-        const auto replay=V::Generate(field);
+        assert(!w.MaterialAt(NAN,12.) && !w.MaterialAt(.5,512.01));
+        if (cove) Cove(w);
+        else assert(w.Digest==(seed==1166?0xed5ba057u:seed==31?0x03ce88fau:0x29f974d6u));
+        const auto replay=build(field);
         assert(w.Digest==replay.Digest && w.Nodes==replay.Nodes);
         const auto old=TerraTest::Survey(seed);
         assert(old.Digest==(seed==1166?0x84a44bd3u:seed==31?0x4cd81ce2u:0x9ca87814u));

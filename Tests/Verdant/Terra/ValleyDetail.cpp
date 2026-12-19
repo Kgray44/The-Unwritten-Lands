@@ -12,7 +12,7 @@ using Clock=std::chrono::steady_clock;
 
 static void Survey(unsigned seed)
 {
-    const auto world=V::Generate({seed,512.,84.});
+    const auto world=V::GenerateCove({seed,512.,84.});
     assert(world.Valid());
     Coast::Rill river;
     river.Build(world.Field,world.Course,[&](int k){return world.HeightCm(k);},true,true,true);
@@ -47,13 +47,18 @@ static void Survey(unsigned seed)
         const bool support=std::abs(x-48)<=4 && std::abs(y-80)<=7;
         const bool occupied=std::hypot(x+34.,y-123.)<=5.;
         Terra::Boundary b{floor,true,!support && !occupied,s.CoastM,channel,std::min(channel,s.CoastM)};
+        // Independent inland water exclusion away from both the course
+        // and the sea. The fallback at unknown sites remains protected.
+        b.WaterM=std::min(*b.WaterM,std::hypot(x-27.,y-125.));
         if (x>=-75 && x< -60 && y>=82 && y<=94) b.WaterM.reset();
         if (x==19 && y==115) b.Valid=false;
         return b;
     };
-    V::DetailKey key{{seed,world.Digest,V::Revision,V::Recipe,0,0,1},{1,2,3,seed},1,1,V::DetailRevision,.95};
+    V::DetailKey key{{seed,world.Digest,world.Producer,V::Recipe,0,0,1},{1,2,3,seed},1,1,V::DetailRevision,.95};
     auto wrong=key;
-    wrong.WalkGrade=NAN;
+    wrong.Patch.Producer=V::Revision;
+    assert(!V::Refine(world,wrong,read).Valid());
+    wrong=key; wrong.WalkGrade=NAN;
     assert(!V::Refine(world,wrong,read).Valid());
     wrong=key; wrong.Patch.SpacingM=4;
     assert(!V::Refine(world,wrong,read).Valid());
@@ -61,6 +66,7 @@ static void Survey(unsigned seed)
     assert(!V::Refine(world,wrong,read).Valid());
     wrong=key; wrong.WorldId={};
     assert(!V::Refine(world,wrong,read).Valid());
+    int inland=0;
     int moved=0,peak=0,positive=0,negative=0,carved=0,support=0,unknown=0,coast=0,anchors=0;
     double squared=0.,steepest=0.;
     size_t peakBytes=0;
@@ -131,6 +137,12 @@ static void Survey(unsigned seed)
                 if (anchor || edge || changed || !b.Valid || !b.Cleared || !b.WaterM ||
                     *b.ChannelM<=16. || *b.CoastM<=24. || b.FloorM<=5. ||
                     std::hypot(x,y)<=24. || (x>=0 && std::abs(y)<=12)) assert(!d);
+                if (b.WaterM && *b.WaterM<=10. && *b.ChannelM>16. && *b.CoastM>24. && !edge)
+                {
+                    ++inland;
+                    for (int u=-1;u<=1;++u)
+                    for (int v=-1;v<=1;++v) assert(!r.At(i+u,j+v));
+                }
                 if (!d) continue;
                 ++moved;
                 positive+=d>0; negative+=d<0;
@@ -169,6 +181,7 @@ static void Survey(unsigned seed)
         seed,moved,positive,negative,peak,std::sqrt(squared/moved),steepest,carved,support,unknown,coast,anchors);
     std::printf("patches=%zu scratch_B=%zu delta_B=%zu p50/p95/worst_ms=%.4f/%.4f/%.4f\n",ms.size(),
         V::Detail::Stride*V::Detail::Stride*sizeof(V::Detail::Fine),peakBytes,ms[241],ms[459],ms.back());
+    assert(inland>=300);
     assert(carved && support && unknown && coast && anchors && moved>100000 && positive && negative && peak<=165 && steepest<.467);
 }
 int main()
