@@ -14,6 +14,9 @@
 #include <fstream>
 #include <iomanip>
 #include <memory>
+#ifdef BIOSPHERE_TAPER
+#include "GrassTaperTest.h"
+#endif
 
 namespace
 {
@@ -141,6 +144,9 @@ auto Study(const W::World& w,unsigned units)
     }
     if (units==16) {csv.close();assert(csv);}
     std::printf("bank %d %016llx\n",last.Count,last.Hash);
+#ifdef BIOSPHERE_TAPER
+    if (units==16) TaperTest::Test(s,w,canopy,token,reader,last.Hash);
+#endif
     return std::array{first,second,third,last};
 }
 }
