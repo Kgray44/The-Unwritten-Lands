@@ -602,12 +602,16 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
-def woodland_ready(arrival):
+def woodland_ready(arrival, *, windows=False):
     """Rendered inputs and all new groups for the original solo Wildwood."""
+    # Snapshot folds raw IEEE positions and scales. Keep separate exact
+    # references from the original Windows 118 and standalone editor walks.
+    snapshot="8f2d44726f3c417b" if windows else "f369b846551a948a"
     markers = ("WILDWOOD_DISPLAY generation=2", "WILDWOOD_LITTER bound=1 ",
                "WILDWOOD_TREAD cushions=2", "WILDWOOD_FOREST digest=845b1ddb trees=1608 bodies=1541 outside=1566 groups=13 ids=6911f098e9386a2b",
                "WILDWOOD_FLOOR roots=17122 outside=16339 trunks=1541 lupines=665 ",
-               "WILDWOOD_CANOPY parents=1608 snapshot=f369b846551a948a",
+               "WILDWOOD_CANOPY parents=1608 snapshot="+snapshot,
+               "WILDWOOD_LITTER building=1 digest=845b1ddb snapshot="+snapshot,
                "WILDWOOD_SCARPS accepted=1200 visible=1050 omitted=150 groups=3")
     if not all(arrival.count(key)==1 for key in markers) or re.search(r"WILDWOOD_\w+ (?:fallback|rejected)",arrival):
         return False
@@ -687,7 +691,7 @@ def valley_ready(data, place, art):
         visit=data.split("VALLEY_GENESIS recipe=8")[1]
         saves=re.findall(r"VALLEY_RETURN action=saved version=8 id=(\w+) digest=845b1ddb x=([\d.]+)",visit)
         return (len(saves)==2 and saves[0][0]==saves[1][0] and float(saves[1][1])>4500 and
-                woodland_ready(visit) and wildwood_receipt(visit,litter=True) is not None)
+                woodland_ready(visit,windows=True) and wildwood_receipt(visit,litter=True) is not None)
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
     keys = ["Down", "Down", "Enter"] + ["Down"] * (list(VALLEYS).index(place) + 1) + ["Enter", "Enter"]
