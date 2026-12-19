@@ -4,6 +4,10 @@
 
 A gust crosses the ridge. Tall grass responds first, branches bend more slowly, and wind noise rises on the exposed side. The water inside the cove stays calmer than the open sea. Build that small sequence before attempting a full weather simulator.
 
+## Radiance · local response to shared conditions
+
+[Atmosphere](71-RADIANCE-ATMOSPHERE.md) consumes the existing clock, sun, cloud movement, shelter, local wind, wetness, rain, habitat and surface state. Correlate a moving cloud gap with its ground lighting and a gust with airborne seeds. Per-view density, scattering quality and [display calibration](72-RADIANCE-SPECTRUM.md) may vary without changing the shared simulation, visibility rules or authoritative contacts. Keep detailed debris with Zephyr.
+
 ## First implementation
 
 1. Give the world one editable environment profile, a clock and an authority-owned weather state. Start with a wind vector, one travelling gust and a constant sun. Standalone owns its own state. Keep instances scoped to their Unreal world so separate PIE worlds cannot overwrite one another.

@@ -6,6 +6,10 @@ Owner direction · 2026-12-18 · Binding delivery emphasis alongside [AGENTS.md]
 
 The goal is not a succession of impressive reports: it is one increasingly beautiful, physically responsive, smooth, accessible game. A player should be able to launch the ordinary game and notice a meaningful improvement, understand how to experience it, and continue playing. Preserve technical rigor, existing roadmaps, native authorability, original art, canonical world identity, save compatibility, multiplayer authority, rollback, and the resource/packaging constraints. This directive changes prioritization and delivery evidence, not the definition of a passed test or the scope of existing authorizations.
 
+## Radiance · 19 December 2026
+
+A player should be able to repeat the observed improvement through ordinary controls. For [Radiance](69-RADIANCE.md), identify the build, view, weather, action and visible difference. Require [time-ordered evidence](74-RADIANCE-QUALIFICATION.md) for motion claims. Label captures from special routes, actual display verification and remaining defects separately. Promote qualified independent changes while the broader rendering effort continues.
+
 ## Current reference and priority
 
 The 17–18 December owner reports identify build 093 as the integrated reference and specialist reports centered on 092. Treat 093 as the initial comparison anchor, not as a claim that the current launcher still targets it. Resolve immutable revision, actual package, settings, assets and dependencies before every comparison; if unavailable, label the missing baseline and use a clearly identified nearest reproducible reference. Do not recreate extra retained packages to satisfy comparisons. Read latest main/status and the real local launcher before assigning work. Do not restart Genesis from its first-session checklist.

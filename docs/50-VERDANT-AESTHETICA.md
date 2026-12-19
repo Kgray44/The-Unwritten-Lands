@@ -2,6 +2,10 @@
 
 [46](46-VERDANT.md) · [05](05-ENVIRONMENT.md) · [13](13-VISUAL-FIDELITY.md) · [15](15-ENVIRONMENTAL-SIMULATION.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Make the ordinary gameplay environment convincingly natural from landscape scale to hand's reach, not merely superficially dramatic. Do not reproduce proprietary game assets or the course scenes. Fidelity remains bounded review; Living Landscape owns scenic composition; Arbor owns botanical mesh creation; Core owns native shared settings, time/weather and publication.
 
+## Radiance collaboration
+
+Retain V4 surface and environmental art ownership. Use [guide 71](71-RADIANCE-ATMOSPHERE.md) to pair a backlit leaf and a workshop fitting with their domain owners. Compare a moving valley cloud break and an occluded canopy shaft independently. Hold exposure fixed for material comparisons before testing [Spectrum](72-RADIANCE-SPECTRUM.md) in normal play. Coordinate one admitted writer per asset with Core.
+
 ## Environment asset factory
 
 Inspect actual low-detail/repetitive silhouettes, flat normal/roughness, lighting/exposure, color, scale, tiling, texture residency and material complexity. Identify which issue is an asset problem vs terrain, placement or lighting; do not simply make everything high-poly, dark, oversaturated or foggy.
