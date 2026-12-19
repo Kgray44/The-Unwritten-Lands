@@ -130,14 +130,40 @@ def pairs(image,box):
     return np.array(stats)
 
 
-def photos(root,far):
-    for suffix in ("A","B"):
-        job="118-WildwoodWalkCorries"+suffix
+def edge_stats(rgb,far):
+    # Ground-only strip selected in B16/17 before testing any new layer.
+    # The lower part of the break intersects grass on the far side.
+    row=far//WIDTH+TOP
+    valid=row<330
+    left=rgb[far[:,None]-np.arange(2,10)]
+    right=rgb[far[:,None]+np.arange(3,19)]
+    near=right@Y
+    contrast=np.linalg.norm(left.mean(axis=1)-right[:,:8].mean(axis=1),axis=1)
+    # Three-tap second difference removes the local mean and ramp.
+    fine=near[:,1:-1]-.5*(near[:,:-2]+near[:,2:])
+    chroma=right[:,:,:2]-right[:,:,2:3]
+    return np.array([valid.sum(),np.median(contrast[valid]),np.median(abs(fine[valid])),
+                     np.percentile(abs(fine[valid]),90),*np.mean(chroma[valid],axis=(0,1))])
+
+
+def photos(root,far,trial=None):
+    runs=[(suffix,"118-WildwoodWalkCorries"+suffix) for suffix in ("A","B")]
+    if trial:
+        if not all(c.isalnum() or c in "-_" for c in trial):
+            raise ValueError("Use only the evidence job ID")
+        runs.append(("trial",trial))
+    for suffix,job in runs:
         data=(root.parent/"Evidence"/(job+".log")).read_text(errors="replace")
         view="REGION_SITE name=Headwall digest=996ef6ce xyz=4771.80,346.30,932.86 target=4771.80,5964.49,3039.04"
-        assert "rock=MI_Gneiss soil=MI_Litter" in data
+        if suffix=="trial":
+            stone="rock=MI_Foliation soil=MI_Litter" in data
+            soil="rock=MI_Gneiss soil=MI_Regolith" in data
+            assert stone!=soil and "snapshot=4d10e6c1a5185484" in data
+        else:
+            assert "rock=MI_Gneiss soil=MI_Litter" in data
+        assert "REGION_EYE digest=996ef6ce detached=1 xyz=4771.80,346.30,932.86 direction=20.550,90.000" in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index(view)
-        assert ("layout=8d90676a shape=962f9de9" in data)==(suffix=="B")
+        assert ("layout=8d90676a shape=962f9de9" in data)==(suffix!="A")
         folder=root/("BookRoute-"+job)/"Saved/Screenshots/WindowsEditor"
         for i in (16,17):
             with Image.open(folder/f"ScreenShot{i:05d}.png") as shot:
@@ -146,10 +172,13 @@ def photos(root,far):
             boulder=pairs(rgb,(308,490,388,536))
             ground=pairs(rgb,(512,462,608,526))
             print(suffix,i,"X/Y inside vs between, boulder",boulder.round(2),"ground",ground.round(2))
-            assert boulder[1]>2.8*boulder[0] and boulder[3]>1.7*boulder[2]
-            assert .90<ground[1]/ground[0]<1.10
-            if suffix=="B":
+            if suffix!="trial":
+                assert boulder[1]>2.8*boulder[0] and boulder[3]>1.7*boulder[2]
+                assert .90<ground[1]/ground[0]<1.10
+            if suffix!="A":
                 window=rgb[TOP:TOP+HEIGHT,LEFT:LEFT+WIDTH].reshape(-1,3)
+                print("rows, mean-strip RGB distance, fine Y median/p90, R-B, G-B",
+                      edge_stats(window,far).round(3))
                 print("depth boundary RGB difference at 5 px",
                       np.median(np.linalg.norm(window[far-2]-window[far+3],axis=1)))
 
@@ -158,8 +187,11 @@ if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("hits",type=Path)
     cli.add_argument("--evidence",type=Path,help="Tests root containing the BookRoute folders")
+    cli.add_argument("--trial",help="Matched single-change job ID on the same relief and canopy")
     args=cli.parse_args()
+    if args.trial and not args.evidence:
+        cli.error("--trial needs --evidence")
     hits=load(args.hits.resolve(),HIT_HASH,(HEIGHT*WIDTH,11),"<f4").astype(float)
     edges=rays(hits)
     if args.evidence:
-        photos(args.evidence,edges)
+        photos(args.evidence,edges,args.trial)
