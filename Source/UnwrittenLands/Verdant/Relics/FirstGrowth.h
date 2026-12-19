@@ -87,16 +87,15 @@ struct Candidates
     std::vector<ER::Part> Parts;
 };
 
-// Synchronous queries on one immutable ticket. Ground includes dry,
-// stone, root and proxy holds. Lane verifies the full live 3 m refuge.
-// Authorized checks every swept prism against all remaining external
-// rights. None may publish a partial reservation or alter a parent.
-// Supply the same ordered X,Y,R discs fed to the unstarted prior,
-// including hidden grants. No copy of the inventory is retained.
-template<class Prior,class Ground,class Lane,class Authorized>
-std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods::CanopyLayer& plan,
-                                  Request request,const Prior& prior,const Ground& ground,const Lane& lane,
-                                  const Authorized& external)
+namespace Detail
+{
+// Reconstruct the entire original projection before any selection. For a
+// fresh trial a known obstruction marks its whole event. Surveying that
+// geometry to verify its signature never reserves or admits the site.
+template<class Prior,class Ground,class Lane,class Observe>
+std::optional<Candidates> Measure(const World& w,const Canopy& trees,const Woods::CanopyLayer& plan,
+                                  Request request,const Prior& prior,const Ground& ground,
+                                  const Lane& lane,const Observe& observe)
 {
     const auto token=request.Token;
     if (!request.MatchingA31 || !request.OrdinaryWhipAndSwitch || !request.Survey ||
@@ -118,6 +117,7 @@ std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods
     parts.reserve(batch.Frame.Parts);
     for (const auto site:recipe->Sites)
     {
+        const auto surface=[&](double x,double y,double r){return observe(site.Id,ground(x,y,r));};
         const auto first=parts.size();
         const auto append=[&](double x,double y,double radius,double low,double high){
             if (parts.size()>=batch.Frame.Parts) return false;
@@ -128,10 +128,10 @@ std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods
         if (site.Survey)
         {
             const auto* m=Detail::Find(w,site,*request.Survey);
-            if (!m || lane(*m)!=true) return {};
+            if (!m || !observe(site.Id,lane(*m))) return {};
             const auto index=ParentIndex(trees,m->TreeId);
             if (!index) return {};
-            const auto arch=Entrance(w,trees,*index,*m,ground,Undercut);
+            const auto arch=Entrance(w,trees,*index,*m,surface,Undercut);
             if (!arch || !arch->Bed.Sweep(append)) return {};
             for (const auto& s:arch->Spoil)
                 if (!append(s.Centre.X,s.Centre.Y,s.RadiusM,s.Centre.Z-.10,s.Centre.Z+.10)) return {};
@@ -141,7 +141,7 @@ std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods
         else
         {
             const Address key{site.Id,batch.Frame.Snapshot,w.Producer,Revision};
-            const auto log=Revisit(w,trees,token,key,ground,append);
+            const auto log=Revisit(w,trees,token,key,surface,append);
             if (!log) return {};
             form=log->Code;
             batch.Logs.push_back(*log);
@@ -152,7 +152,103 @@ std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods
             parts[i].Count=unsigned(parts.size()-first);
         }
     }
-    if (!ER::Accept(plan,token,w,trees,batch.Frame,parts,request.OrdinaryWhipAndSwitch,external)) return {};
     return batch;
+}
+
+inline std::uint64_t Stamp(const Candidates& batch)
+{
+    ER::Receipt stamp;
+    const auto& f=batch.Frame;
+    stamp.Word(f.Version);stamp.Word(f.Seed);stamp.Word(f.Producer);stamp.Word(f.Digest);
+    stamp.Word(f.Snapshot);stamp.Word(f.Groups);stamp.Word(f.Parts);
+    for (const auto& p:batch.Parts) stamp.Append(p);
+    return stamp.Value;
+}
+}
+
+// Synchronous queries on one immutable ticket. Ground includes dry,
+// stone, root and proxy holds. Lane verifies the full live 3 m refuge.
+// Authorized checks every swept prism against all remaining external
+// rights. None may publish a partial reservation or alter a parent.
+// Supply the same ordered X,Y,R discs fed to the unstarted prior,
+// including hidden grants. No copy of the inventory is retained.
+template<class Prior,class Ground,class Lane,class Authorized>
+std::optional<Candidates> Resolve(const World& w,const Canopy& trees,const Woods::CanopyLayer& plan,
+                                  Request request,const Prior& prior,const Ground& ground,const Lane& lane,
+                                  const Authorized& external)
+{
+    const auto required=[](std::uint64_t,std::optional<bool> value){return value.value_or(false);};
+    auto batch=Detail::Measure(w,trees,plan,request,prior,ground,lane,required);
+    if (!batch || !ER::Accept(plan,request.Token,w,trees,batch->Frame,batch->Parts,
+                              request.OrdinaryWhipAndSwitch,external)) return {};
+    return batch;
+}
+
+// Explicit fresh pre-growth trial only. A known veto can remove one
+// entire event. Unknown evidence, changed identity, a different original
+// projection or an expired ticket still invalidates the entire batch.
+// Never use a subset to rewrite an existing population or on reentry.
+template<class Prior,class Ground,class Lane,class Authorized>
+std::optional<Candidates> ResolveFresh(const World& w,const Canopy& trees,const Woods::CanopyLayer& plan,
+                                  Request request,const Prior& prior,const Ground& ground,const Lane& lane,
+                                  const Authorized& external)
+{
+    std::vector<std::uint64_t> denied;
+    const auto blocked=[&](std::uint64_t id){
+        return std::find(denied.begin(),denied.end(),id)!=denied.end();
+    };
+    const auto observe=[&](std::uint64_t id,std::optional<bool> value){
+        if (!value) return false;
+        if (!*value && !blocked(id)) denied.push_back(id);
+        return true;
+    };
+    const auto source=Detail::Measure(w,trees,plan,request,prior,ground,lane,observe);
+    const auto token=request.Token;
+    if (!source || !plan.BeforeGrowth(token,w,trees) || source->Frame.Version!=3 ||
+        source->Parts.size()!=source->Frame.Parts || Detail::Stamp(*source)!=source->Frame.Expected)
+        return {};
+
+    // Evaluate each external volume once. Keep the exact successful rows
+    // for EventRights, including every approach and spoil disc.
+    Candidates kept{source->Frame,token,{},{},{}};
+    std::vector<std::size_t> approved;
+    approved.reserve(source->Parts.size());
+    for (std::size_t i=0;i<source->Parts.size();)
+    {
+        const auto& first=source->Parts[i];
+        if (!first.Count || first.Count>source->Parts.size()-i) return {};
+        const auto end=i+first.Count;
+        if (!blocked(first.Event))
+        {
+            for (auto k=i;k<end;++k)
+            {
+                const auto& p=source->Parts[k];
+                if (!observe(p.Event,external(p)) ||
+                    !observe(p.Event,plan.ClearEvent(token,p.X,p.Y,p.RadiusM,p.LowM,p.HighM,
+                                                     request.OrdinaryWhipAndSwitch))) return {};
+            }
+            if (!blocked(first.Event))
+                for (auto k=i;k<end;++k) approved.push_back(k);
+        }
+        i=end;
+    }
+    if (approved.empty()) return {};
+    for (const auto& a:source->Arches) if (!blocked(a.Id)) kept.Arches.push_back(a);
+    for (const auto& e:source->Logs) if (!blocked(e.Id)) kept.Logs.push_back(e);
+    kept.Parts.reserve(approved.size());
+    for (auto k:approved) kept.Parts.push_back(source->Parts[k]);
+    kept.Frame.Groups=unsigned(kept.Arches.size()+kept.Logs.size());
+    kept.Frame.Parts=unsigned(kept.Parts.size());
+    kept.Frame.Expected=Detail::Stamp(kept);
+    std::size_t cursor=0;
+    const auto authorized=[&](const ER::Part& p){
+        if (cursor>=approved.size()) return false;
+        const auto& q=source->Parts[approved[cursor++]];
+        return p.Event==q.Event && p.Form==q.Form && p.Count==q.Count && p.Ordinal==q.Ordinal &&
+               p.X==q.X && p.Y==q.Y && p.RadiusM==q.RadiusM && p.LowM==q.LowM && p.HighM==q.HighM;
+    };
+    if (!ER::Accept(plan,token,w,trees,kept.Frame,kept.Parts,request.OrdinaryWhipAndSwitch,authorized) ||
+        cursor!=approved.size()) return {};
+    return kept;
 }
 }

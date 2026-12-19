@@ -358,6 +358,19 @@ bool AIsland::PlantWildwood()
             if (!Profile || Base->GetName()!=UTF8_TO_TCHAR(Profile->Material)) return false;
             bool Building=false;
             auto* Tree=Checked(UTF8_TO_TCHAR(Profile->Mesh),Profile->Triangles,Building);
+            if (Tree && MixedWoods && F.Code==203 && Forest::ReviewLayer(TEXT("WoodlandScaffold")))
+            {
+                const auto& Candidate=Hill::ScaffoldReach;
+                const FString Name=UTF8_TO_TCHAR(Candidate.Mesh);
+                // Identical tier counts. Only accept this model with its own leaf seats.
+                if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Forest::ForestPath(Name))))
+                {
+                    auto* Test=Checked(Name,Candidate.Triangles,Building);
+                    const auto* Points=Seats::Find(Candidate.Mesh);
+                    if (Test && Test->GetPathName()==Forest::ForestPath(Name) && Points && Points->Code==F.Code)
+                        Tree=Test;
+                }
+            }
             if (!Tree || !Submit(Tree,*Poses,11000u+F.Code)) return false;
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HILLSIDE mesh=%s count=%d"),*Tree->GetName(),Poses->Num());
             Banks.Remove(F.Code);

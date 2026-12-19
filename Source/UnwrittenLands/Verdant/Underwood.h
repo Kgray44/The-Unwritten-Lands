@@ -5,6 +5,7 @@
 #include "Biosphere/Brakes.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
+#include "Arbor/LowCrown.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
@@ -88,6 +89,37 @@ struct FLayer
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TArray<FSoftObjectPath> LowCrown;
+    bool LowChecked=false;
+
+    void RequestLowCrown(TArray<FSoftObjectPath>& Assets)
+    {
+        for (const auto& P:Arbor::LowCrown::Forms)
+        {
+            const FString Leaf=FString(TEXT("SM_LowCrown_"))+UTF8_TO_TCHAR(P.Name);
+            const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
+            if (!FPackageName::DoesPackageExist(Package)) { LowCrown.Reset(); return; }
+            LowCrown.Emplace(Package+TEXT(".")+Leaf);
+        }
+        Assets.Append(LowCrown);
+    }
+
+    bool LowValid(const UMaterialInterface* Base) const
+    {
+        if (LowCrown.Num()!=int(std::size(Arbor::LowCrown::Forms))) return false;
+        for (int I=0;I<LowCrown.Num();++I)
+        {
+            auto* Mesh=Cast<UStaticMesh>(LowCrown[I].ResolveObject());
+            if (!Mesh || Mesh->GetPathName()!=LowCrown[I].ToString() || Mesh->IsCompiling() ||
+                !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
+                Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=Base) return false;
+            for (int L=0;L<4;++L)
+                if (Mesh->GetNumSections(L)!=1 ||
+                    unsigned(Mesh->GetNumTriangles(L))!=Arbor::LowCrown::Forms[I].Triangles[L]) return false;
+        }
+        return true;
+    }
+
     // Survey the next edition against the real host inputs. Inspect only,
     // before the first regeneration step. Never write a hold or bind cover.
     struct FSurveyDisc { double X,Y,R; };
@@ -128,14 +160,15 @@ struct FLayer
                 if (FMath::Square(Disc.X-X)+FMath::Square(Disc.Y-Y)<=FMath::Square(Disc.Z+Radius)) return false;
             return true;
         };
-        const auto Dry=[&](double X,double Y)
+        const auto Dry=[&](double X,double Y)->std::optional<bool>
         {
             const double Z=S.Ground(X,Y);
-            if (!FMath::IsFinite(Z) || Z<=1.20 || S.Floodplain(X,Y,Z)) return false;
+            if (!FMath::IsFinite(Z)) return {};
             const auto Sample=Confluence::At(*Land,S.Origin.TransformPosition(100.*FVector(X,Y,Z)));
-            return Sample.World==S.World && Sample.Body==Confluence::EBody::Dry;
+            if (Sample.World!=S.World || Sample.Body==Confluence::EBody::Outside) return {};
+            return Z>1.20 && !S.Floodplain(X,Y,Z) && Sample.Body==Confluence::EBody::Dry;
         };
-        const auto Lane=[&](const Mouth& M)
+        const auto Lane=[&](const Mouth& M)->std::optional<bool>
         {
             // Original full-width lane already surveyed by Wilds. Check
             // the current dry path through the three metres again.
@@ -143,26 +176,32 @@ struct FLayer
             {
                 const double D=Wilds::Warren::Reach-3.*I/24.;
                 const double X=M.X+M.OutX*D,Y=M.Y+M.OutY*D;
-                if (!Ground(X,Y,.15) || !Dry(X,Y))
+                const auto LandClear=Dry(X,Y);
+                if (!LandClear) return {};
+                if (!Ground(X,Y,.15) || !*LandClear)
                 {
                     UE_LOG(LogTemp,Display,TEXT("WOODLAND_LANE key=%u station=%d x=%.5f y=%.5f z=%.5f dry=%d flood=%d"),
-                        M.Key,I,X,Y,S.Ground(X,Y),int(Dry(X,Y)),int(S.Floodplain(X,Y,S.Ground(X,Y))));
+                        M.Key,I,X,Y,S.Ground(X,Y),int(*LandClear),int(S.Floodplain(X,Y,S.Ground(X,Y))));
                     return false;
                 }
             }
             ++Lanes;
             return true;
         };
-        const auto External=[&](const W::EventRights::Part& P)
+        const auto External=[&](const W::EventRights::Part& P)->std::optional<bool>
         {
             ++Tested;
-            const bool Free=Ground(P.X,P.Y,P.RadiusM) && Dry(P.X,P.Y);
+            const auto LandClear=Dry(P.X,P.Y);
+            if (!LandClear) return {};
+            const bool Free=Ground(P.X,P.Y,P.RadiusM) && *LandClear;
             if (!Free) ++Veto;
             return Free;
         };
         const Relics::FirstGrowth::Request Next{3,Token,true,true,
             std::span<const Mouth>(Offers.GetData(),size_t(Offers.Num()))};
-        const auto Candidates=Relics::FirstGrowth::Resolve(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External);
+        const auto Candidates=Wildwood::ReviewLayer(TEXT("WoodlandFreshSurvey")) ?
+            Relics::FirstGrowth::ResolveFresh(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External) :
+            Relics::FirstGrowth::Resolve(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_FIRST preview=%d offers=%d lanes=%d logs=%d arches=%d tested=%d veto=%d stamp=%016llx granted=0 ms=%.3f"),
             int(bool(Candidates)),Offers.Num(),Lanes,Candidates ? int(Candidates->Logs.size()) : 0,
             Candidates ? int(Candidates->Arches.size()) : 0,Tested,Veto,
@@ -315,6 +354,8 @@ struct FLayer
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
             if (Mixed && !Wildwood::ReviewLayer(TEXT("WoodlandCopseControl"))) RequestBower(Assets);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Mixed && Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandLowCrown")))
+                RequestLowCrown(Assets);
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
@@ -436,6 +477,24 @@ struct FLayer
             }
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (K>=BrushEnd && K<FirEnd && LowCrown.Num())
+        {
+            if (!LowChecked)
+            {
+                LowChecked=true;
+                if (!LowValid(S.HerbBase.Get())) LowCrown.Reset();
+            }
+            if (LowCrown.Num())
+            {
+                if (const auto* Profile=Arbor::LowCrown::Find(Code(K)))
+                {
+                    Mesh=Cast<UStaticMesh>(LowCrown[int(Profile-Arbor::LowCrown::Forms)].ResolveObject());
+                    if (!Mesh) return false;
+                }
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_LOWER code=%u mesh=%s slot=%d count=%d"),
+                    Code(K),*Mesh->GetName(),Slot,Poses[Slot].Num());
+            }
+        }
         // Replace only the extra nursery layer. The original 414 batch
         // remains the fallback and the control for all its own sites.
         if (Slot==BankEnd && Arbor::Bristle::Find(Code(K)) && !Bristle.IsNull())
