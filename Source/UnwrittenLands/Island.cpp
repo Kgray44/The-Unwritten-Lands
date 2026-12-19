@@ -1926,7 +1926,7 @@ void AIsland::Tick(float DeltaSeconds)
     if (Ready && Recipe.ForestVersion==2 && IsWildwood() && GetNetMode()!=NM_DedicatedServer)
     {
         const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
-            WoodlandDriftMaterial.Get(),WoodlandDriftBudget);
+            WoodlandDriftMaterial.Get(),WoodlandDriftBudget,WoodlandSeats);
         static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
         if (AuditDrift)
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f"),
