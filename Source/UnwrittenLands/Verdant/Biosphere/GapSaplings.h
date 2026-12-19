@@ -1,5 +1,5 @@
 #pragma once
-#include "Brakes.h"
+#include "WoodlandRights.h"
 #include "Belt.h"
 #include "Regional.h"
 
@@ -20,21 +20,22 @@ public:
         std::uint64_t Parent;
         double Root,Crown;
     };
+    // A bounded, fixed selector for a fresh trial. Empty is unavailable,
+    // code zero is a known empty niche. A selector must stay pure and must
+    // not consult presentation or elapsed time. The owner renews the ticket
+    // for a change of recipe, selection policy or preceding event claims.
+    struct Choice
+    {
+        unsigned Code{};
+        double MinScale{},MaxScale{},RootM{},RadiusM{},Grade{},ReliefM{},LimbM{};
+    };
+    using Select=std::optional<Choice>(*)(const World&,const Site&,const Stem&,const Floor&,
+                                         unsigned,double,double,double,double);
     struct Counts
     {
         unsigned Stations{},Terrain{},Grade{},Canopy{},Shelter{},Ecology{},Held{},Sibling{},Closed{};
     };
-    struct Input
-    {
-        const Canopy& Trees;
-        const World& Land;
-        std::uint64_t Token;
-        const Regeneration& Prior;
-        const Thicket& Shrubs;
-        const AdvanceGrowth& Young;
-        const DryShade& Beds;
-        const Brakes& FloorPlan;
-    };
+    using Input=Rights;
     static constexpr unsigned Stations=40,PerParent=2;
     static constexpr double Gap=.075;
 
@@ -48,6 +49,7 @@ private:
     std::size_t Count{},Cursor{};
     Counts Reject{};
     bool Failed=false;
+    Select Recipe=nullptr;
     std::vector<std::int16_t> Head,Next;
     std::vector<Row> Rows;
 
@@ -65,24 +67,6 @@ private:
             if (Square(r.Plant.X-x)+Square(r.Plant.Y-y)<=Square(edge+r.Crown+Gap)) return false;
         }
         return true;
-    }
-
-    // Include adjacent cells and the second ring for seed sources at 10 m.
-    // Even a full 1.06 Reach plus a Switch and both pads fits one 8 m halo.
-    static double CrownSpace(const Canopy& c,double x,double y,unsigned& shelter)
-    {
-        double space=10.;
-        for (int j=Bin(y-10.);j<=Bin(y+10.);++j)
-        for (int i=Bin(x-10.);i<=Bin(x+10.);++i)
-        for (int k=c.Heads[j*Side+i];k>=0;k=c.Parents[k].Next)
-        {
-            const auto& p=c.Parents[k];
-            const double d2=Square(x-p.Tree.X)+Square(y-p.Tree.Y);
-            if (d2>100.) continue;
-            space=std::min(space,std::sqrt(d2)-p.Crown);
-            shelter+=TreeArt::Find(p.Tree.Form)->Intent==TreeArt::Collision::ExistingProxy;
-        }
-        return space;
     }
 
     template<class Contact>
@@ -118,31 +102,58 @@ private:
             // Upright saplings require both the profile grade and the
             // smaller centre-to-edge relief limit on every touched triangle.
             const double rise=std::hypot(s->NormalX,s->NormalY)/s->NormalZ;
-            if (rise>birch.ReliefM/birch.RootM) {++Reject.Grade;continue;}
-            unsigned shelter=0;
-            const double space=CrownSpace(p.Trees,x,y,shelter);
-            if (space<=maple.CrownM*maple.MinScale+Gap) {++Reject.Canopy;continue;}
+            if (rise>(Recipe ? .52 : birch.ReliefM/birch.RootM)) {++Reject.Grade;continue;}
+            const auto nearTrees=p.Nearby(x,y);
+            if (!nearTrees) return Stop();
+            const double space=nearTrees->Room;
+            const unsigned shelter=nearTrees->Adults;
+            if (space<=(Recipe ? 1. : maple.CrownM*maple.MinScale)+Gap) {++Reject.Canopy;continue;}
             if (shelter<2) {++Reject.Shelter;continue;}
             const auto floor=p.Trees.At(w,x,y);
             if (!floor) return Stop();
-            const auto h=Regional::Describe(w.Field,x,y,Regional::FromValley(*s),s->ElevationM,floor->Shade);
-            if (!h.Ground.Valid()) return Stop();
-            const auto source=Mosaic::Succession(w.Field,int(std::floor(x/3.)),int(std::floor(y/3.)),
-                                                 x,y,h.Ground.Patch);
-            const double pocket=w.Field.Noise(x,y,13.,seed^30639u);
-            const double supply=Unit(.59+.21*h.Maturity+.41*pocket+.12*floor->Duff-.34*h.TreeLine);
-            const double whip=Regional::Fitness(maple,h,source)*(tree.Form/100==2 ? 1.8 : 1.);
-            const double twig=Regional::Fitness(birch,h,source)*(tree.Form/100==3 ? 1.5 : 1.);
-            if (draw(key+2)>=supply*Unit(2.*(whip+twig))) {++Reject.Ecology;continue;}
-            const auto& form=draw(key+3)*(whip+twig)<whip ? maple : birch;
+            Choice choice;
+            if (Recipe)
+            {
+                // Both old and new cohorts need a genuinely empty gap.
+                // Cheap spatial veto before evaluating the regional weights.
+                if (!p.FloorPlan.OpenFloor(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,1.+Gap))
+                    {++Reject.Held;continue;}
+                const auto candidate=Recipe(w,*s,tree,*floor,shelter,x,y,draw(key+2),draw(key+3));
+                if (!candidate) return Stop();
+                if (!candidate->Code) {++Reject.Ecology;continue;}
+                choice=*candidate;
+            }
+            else
+            {
+                const auto h=Regional::Describe(w.Field,x,y,Regional::FromValley(*s),s->ElevationM,floor->Shade);
+                if (!h.Ground.Valid()) return Stop();
+                const auto source=Mosaic::Succession(w.Field,int(std::floor(x/3.)),int(std::floor(y/3.)),
+                                                     x,y,h.Ground.Patch);
+                const double pocket=w.Field.Noise(x,y,13.,seed^30639u);
+                const double supply=Unit(.59+.21*h.Maturity+.41*pocket+.12*floor->Duff-.34*h.TreeLine);
+                const double whip=Regional::Fitness(maple,h,source)*(tree.Form/100==2 ? 1.8 : 1.);
+                const double twig=Regional::Fitness(birch,h,source)*(tree.Form/100==3 ? 1.5 : 1.);
+                if (draw(key+2)>=supply*Unit(2.*(whip+twig))) {++Reject.Ecology;continue;}
+                const auto& a0=draw(key+3)*(whip+twig)<whip ? maple : birch;
+                if (a0.Intent!=TreeArt::Collision::Decorative || a0.Class!=TreeArt::Age::Sapling) return Stop();
+                choice={a0.Code,a0.MinScale,a0.MaxScale,a0.RootM,a0.CrownM,a0.MaxGrade,a0.ReliefM,0.};
+            }
+            const auto& form=choice;
             const double size=Snap(form.MinScale+(form.MaxScale-form.MinScale)*(.62*draw(key+4)+.38*vigor));
-            const double root=size*form.RootM,crown=size*form.CrownM,edge=crown+Gap;
-            if (form.Intent!=TreeArt::Collision::Decorative || form.Class!=TreeArt::Age::Sapling ||
-                size<form.MinScale || size>form.MaxScale || !(edge<2.05 && root>0.)) return Stop();
+            const double root=size*form.RootM,crown=size*form.RadiusM,edge=crown+Gap;
+            if (!(size>=form.MinScale && size<=form.MaxScale && edge<2.05 && crown>=1. && root>0. &&
+                  root<=crown && form.Grade>0. && form.Grade<=.54 && form.ReliefM>0.)) return Stop();
             if (space<=edge) {++Reject.Canopy;continue;}
-            if (Belt::Grade(w,x,y,root)>std::min(form.MaxGrade,form.ReliefM/form.RootM))
-                {++Reject.Grade;continue;}
-            if (!p.FloorPlan.OpenForSapling(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,edge)) {++Reject.Held;continue;}
+            const double limit=std::min(form.Grade,form.ReliefM/form.RootM);
+            if (form.LimbM>0.)
+            {
+                // A strict upper bound on total uphill rise under every
+                // swept limb including cross-triangle and tile transitions.
+                const double grade=Belt::Grade(w,x,y,crown);
+                if (grade>limit || grade*form.RadiusM+.02>form.LimbM) {++Reject.Grade;continue;}
+            }
+            else if (Belt::Grade(w,x,y,root)>limit) {++Reject.Grade;continue;}
+            if (!p.FloorPlan.OpenFloor(p.Prior,p.Shrubs,p.Young,p.Beds,x,y,edge)) {++Reject.Held;continue;}
             if (!Free(x,y,edge)) {++Reject.Sibling;continue;}
             // Reserve 0xc1 for the original parent cell and six station bits.
             const auto id=(tree.Id&0xffffffff00000000ull)|0xc1000000ull|(cell<<6)|k;
@@ -160,10 +171,11 @@ private:
     }
 
 public:
-    bool Begin(const Input& p)
+    bool Begin(const Input& p,Select recipe=nullptr)
     {
         if (Failed || Source || !Belt::Control(p.Land) || !p.FloorPlan.Wood ||
             !p.FloorPlan.Resolve(p.Trees,p.Land,p.Token,p.Prior,p.Shrubs,p.Young,p.Beds)) return Stop();
+        Recipe=recipe;
         Source=&p.FloorPlan;
         Token=p.Token;
         Count=p.Trees.Count();

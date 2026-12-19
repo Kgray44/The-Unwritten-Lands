@@ -22,10 +22,16 @@
         return Plan::Right::Open;
     };
     const Plan::Input old{c,w,tag,prior,brush,young,shade,original};
+    #include "RightsTest.inl"
+#ifdef BIOSPHERE_RENEWAL
+    const auto selectPolicy=W::Renewal;
+#else
+    constexpr Plan::Select selectPolicy=nullptr;
+#endif
     Plan disabled;
     assert(!disabled.Begin(old));
     Plan gaps;
-    assert(gaps.Begin(p) && !gaps.Resolve(p));
+    assert(gaps.Begin(p,selectPolicy) && !gaps.Resolve(p));
     double high=0.;
     const auto then=Clock::now();
     while (!gaps.Ready())
@@ -41,7 +47,7 @@
     assert(!gaps.Resolve(stale));
     // Repeat the new pass only, at a different step budget.
     Plan reordered;
-    assert(reordered.Begin(p));
+    assert(reordered.Begin(p,selectPolicy));
     while (!reordered.Ready()) assert(reordered.Step(p,contact,37));
     const auto rows=reordered.Resolve(p).value();
     assert(rows.size()==additional.size());
@@ -56,24 +62,42 @@
     {
         Plan missing;
         const auto unknown=[](const auto&,double){return Plan::Right::Unknown;};
-        assert(missing.Begin(p) && !missing.Step(p,unknown,unsigned(c.Count())) && !missing.Resolve(p));
+        assert(missing.Begin(p,selectPolicy) && !missing.Step(p,unknown,unsigned(c.Count())) && !missing.Resolve(p));
     }
     std::ofstream csv(name+"Saplings.csv");
     csv<<"Id,Parent,Form,X,Y,Z,Yaw,Scale,Root,Crown,Height,Adults10m\n"<<std::setprecision(17);
-    unsigned maple=0,walk=0,sector=0,sight=0,nearStand=0,paired=0,walkClose=0,dense=0;
+    unsigned walk=0,sector=0,sight=0,nearStand=0,paired=0,walkClose=0,dense=0;
     std::array<std::uint64_t,4> tris{};
     std::map<std::uint64_t,unsigned> offspring;
     std::uint64_t signature=14695981039346656037ull,previous=0;
     double crownGap=100.,priorGap=100.,routeGap=100.,minD=1.e4,lowTop=10.,highTop=0.;
+    std::map<unsigned,unsigned> forms;
     for (const auto& q:rows)
     {
         const auto& b=q.Plant;
+        ++forms[b.Form];
+#ifdef BIOSPHERE_RENEWAL
+        const auto& a=*Verdant::Arbor::Midstory::Find(b.Form);
+        const double radius=a.RadiusM;
+        const double top=a.HeightM;
+        const auto& mesh=a;
+        assert(a.Decorative && a.StemRadiusM<=.028);
+        for (int k=0;k<48;++k)
+        {
+            const double theta=k*std::numbers::pi/24.;
+            const auto site=w.At(b.X+q.Crown*std::cos(theta),b.Y+q.Crown*std::sin(theta)).value();
+            assert(site.ElevationM-b.Z <= (a.BranchM-.02)*b.Scale+1.e-9);
+        }
+#else
         const auto& a=*Art::Find(b.Form);
         const auto& mesh=*Art::MeshFor(b.Form);
-        assert(b.Id>previous && unique.insert(b.Id).second && (b.Id&0xff000000u)==0xc1000000u);
+        const double radius=a.CrownM;
+        const double top=.01*mesh.MaxCm[2];
         assert((b.Form==201 || b.Form==301) && a.Intent==Art::Collision::Decorative);
-        assert(q.Crown==a.CrownM*b.Scale && q.Root==a.RootM*b.Scale &&
+#endif
+        assert(q.Crown==radius*b.Scale && q.Root==a.RootM*b.Scale &&
                b.Scale>=a.MinScale && b.Scale<=a.MaxScale);
+        assert(b.Id>previous && unique.insert(b.Id).second && (b.Id&0xff000000u)==0xc1000000u);
         previous=b.Id;
         signature=((signature^b.Id)*1099511628211ull^b.Form)*1099511628211ull;
         const double edge=q.Crown+Plan::Gap;
@@ -111,7 +135,7 @@
                 priorGap=std::min(priorGap,std::hypot(d.X-b.X,d.Y-b.Y)-d.R-edge);
         }
         add(b.X,b.Y,edge);
-        const double height=.01*mesh.MaxCm[2]*b.Scale;
+        const double height=top*b.Scale;
         highTop=std::max(highTop,height);
         lowTop=std::min(lowTop,height);
         for (int k=0;k<4;++k) tris[k]+=mesh.Triangles[k];
@@ -124,18 +148,20 @@
         walk+=onWalk && std::abs(b.Y)<24.;
         walkClose+=onWalk && std::abs(b.Y)<12.;
         dense+=n>=5;
-        maple+=b.Form==201;
+
         paired+=++offspring[q.Parent]==2;
         csv<<b.Id<<','<<q.Parent<<','<<b.Form<<','<<b.X<<','<<b.Y<<','<<b.Z<<','<<b.Yaw<<','<<b.Scale<<','
            <<q.Root<<','<<q.Crown<<','<<height<<','<<n<<'\n';
     }
     csv.close();
+    for (auto [code,n]:forms) std::printf("form%u=%u ",code,n);
+    std::printf("\n");
     const auto& v=reordered.Stats();
     assert(csv && priorGap>0. && crownGap>0. && routeGap>0.);
     assert(v.Stations==rows.size()+v.Terrain+v.Grade+v.Canopy+v.Shelter+v.Ecology+v.Held+v.Sibling+v.Closed);
-    std::printf("saplings rows=%zu maple=%u birch=%zu ids=%016llx dense=%u paired=%u "
+    std::printf("saplings rows=%zu ids=%016llx dense=%u paired=%u "
         "near16=%u nearest=%.3f stand=%u possible=%u walk=%u inner=%u z=%.3f..%.3f "
-        "prior=%.5f crown=%.5f route=%.5f ms=%.3f peak=%.3f bytes=%zu\n",rows.size(),maple,rows.size()-maple,
+        "prior=%.5f crown=%.5f route=%.5f ms=%.3f peak=%.3f bytes=%zu\n",rows.size(),
         signature,dense,paired,nearStand,minD,sector,sight,walk,walkClose,lowTop,highTop,
         priorGap,crownGap,routeGap,elapsed,high,reordered.Bytes());
     std::printf("stations=%u terrain=%u grade=%u canopy=%u shelter=%u suitability=%u held=%u sibling=%u "

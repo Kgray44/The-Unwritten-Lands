@@ -36,13 +36,14 @@ private:
     static_assert(DryShade::PerParent<=8);
 
     friend class GapSaplings;
+    friend struct Rights;
     // Read-only after the mixed pass. The guard on the enlarged query
     // leaves all earlier (including unpublished) plant rights intact.
-    bool OpenForSapling(const Regeneration& prior,const Thicket& brush,const AdvanceGrowth& young,
+    bool OpenFloor(const Regeneration& prior,const Thicket& brush,const AdvanceGrowth& young,
                         const DryShade& shade,double x,double y,double edge) const
     {
-        return Ready() && Wood && Source==&shade && std::abs(x)<477. && std::abs(y)<477. &&
-               edge>0. && edge<2.05 && !Crowded(x,y,edge) && shade.ClearFloor(prior,brush,young,x,y,edge);
+        return Ready() && Wood && Source==&shade && std::abs(x)<500. && std::abs(y)<500. &&
+               edge>0. && edge<=4.5 && !Crowded(x,y,edge) && shade.ClearFloor(prior,brush,young,x,y,edge);
     }
     bool Stop(){Failed=true;return false;}
     static double Snap(double v){return .001*std::round(v*1000.);}
@@ -55,7 +56,7 @@ private:
     }
     bool Crowded(double x,double y,double edge) const
     {
-        // Held discs < 1.5 m and queries < 2.05 m fit an 8 m halo.
+        // Held discs < 1.5 m and queries <= 4.5 m fit an 8 m halo.
         const int u=Bin(x),v=Bin(y);
         for (int j=v-1;j<=v+1;++j)
         for (int i=u-1;i<=u+1;++i)

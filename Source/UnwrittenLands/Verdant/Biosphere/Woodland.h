@@ -49,7 +49,7 @@ inline std::array<std::uint8_t,4> Channels(const Floor& f)
 // Neither transforms nor the source World are retained by reference.
 class Canopy
 {
-    friend class GapSaplings; // read the frozen padded crowns
+    friend struct Rights; // read the frozen padded crowns
     static constexpr int Side=128;
     struct Source
     {

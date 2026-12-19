@@ -17,6 +17,9 @@
 #include "Verdant/Biosphere/Brakes.h"
 #ifdef BIOSPHERE_GAP
 #include "Verdant/Biosphere/GapSaplings.h"
+#ifdef BIOSPHERE_RENEWAL
+#include "Verdant/Biosphere/Renewal.h"
+#endif
 #include "Verdant/Arbor/StandMeshes.h"
 #endif
 #undef verify
