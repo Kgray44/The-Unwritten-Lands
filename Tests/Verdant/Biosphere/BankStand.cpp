@@ -8,6 +8,9 @@
 #include "Verdant/Terra/BankRoot.h"
 #include "Verdant/Biosphere/BankRead.h"
 #include "Verdant/Biosphere/BankStand.h"
+#ifdef BIOSPHERE_ESCARPMENT
+#include "Verdant/Biosphere/SteepPockets.h"
+#endif
 
 namespace BS=Terra::Woodland::Banks;
 namespace Route=Verdant::CoveSelection;
@@ -299,6 +302,9 @@ static void replay(const char* label,const Route::FEntry& entry,std::size_t expe
        stats.ChangedZ,forms[101],forms[102],forms[202],forms[302],gap,body,plan.Bytes(),stats.Trials,steps,setup,elapsed);
     std::printf("bank rejects habitat=%u spacing=%u stone=%u unknown=%u upper=%u flood=%u support=%u water=%u\n",
         stats.Habitat,stats.Spacing,stone,missing,upper,flood,stats.Support,stats.Water);
+#ifdef BIOSPHERE_ESCARPMENT
+    #include "SteepPockets.inl"
+#endif
     for (int direction:{1,-1})
     {
         std::vector<double> near,along{curve.front().Along,curve.back().Along};
