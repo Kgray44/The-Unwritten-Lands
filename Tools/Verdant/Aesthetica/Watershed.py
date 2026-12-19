@@ -35,7 +35,15 @@ float veApron = smoothstep(.085,.82,veLoose*(1.+.61*field.x-.38*field.y+.26*fiel
 float veWeather = veSite.y+.16*field.x+.09*field.y+.04*field.z;
 float veOutcrop = smoothstep(.20,.72,veWeather+.34*smoothstep(.10,.37,veSlope))
                 *smoothstep(.035,.165,veSlope)*(1.-.84*veApron);
-vcRock = lerp(vcRock,veOutcrop*vcDryLand,veRegion);
+// A steep wall can run right to the surf. Resolve it in the rock chart
+// even at the foot. Exclude the actual wash, mobile sand and bank masks.
+float veRunup = .01*(clamp(RunupCm,0.,500.)+clamp(WetEdgeBlendCm,2.,150.)
+                    +1.43*clamp(WetEdgeBreakupCm,0.,100.));
+float veLine = max(1.18,veRunup);
+float veBluff = smoothstep(.17,.38,veSlope)*(1.-veApron)
+              *smoothstep(veLine,veLine+1.2,heightM)*(1.-smoothstep(0.,.08,sandMask))
+              *(1.-smoothstep(0.,.0025,max(BankUV.x,BankUV.y)));
+vcRock = lerp(vcRock,max(veOutcrop*vcDryLand,veBluff),veRegion);
 float3 veMineral = veSandstone*float3(1.28,1.025,.81)
                  + veSlate*float3(.70,.79,.94)
                  + veQuartz*float3(1.19,1.18,1.14);
@@ -62,6 +70,46 @@ base = lerp(base,veGravel,veWash);
 rough = lerp(rough,.79+.066*veFines-.054*veQuartz,veWash);
 shade = lerp(shade,clamp(.94+.11*field.x+.18*grain,.72,1.16),veWash);
 rough = lerp(rough,clamp(rough+.058*veTalus-.038*veHumus,.38,.96),veEarth);
+// Suppress the distant repeated red and green turf spots. Preserve local
+// chips and grass at hand height and the whole bank and beach treatment.
+float veDistant = veEarth*smoothstep(.055,.21,footprint);
+float3 veSward = lerp(float3(.123,.106,.052),float3(.045,.078,.037),veHumus);
+base = lerp(base,veSward*lerp(float3(1.,1.,1.),veMineral,.20),.82*veDistant);
+shade = lerp(shade,1.+.22*field.x+.13*field.y,.72*veDistant);
+"""
+WALL = """
+// Subdivide the distant bluff into discontinuous bedding planes and joints.
+// Vary their position and width per course. The profile and its derivative
+// vanish inside the cell, including the widest filtered transition.
+    float3 veTilt = 0.;
+    float veLedge = veRegion*vdWide*saturate(Bedding);
+    [branch] if (veLedge>0.)
+    {
+        float3 veD = float3(.09,-.118,1.);
+        float3 veJ = float3(1.,.32,-.17);
+        float2 veRate = float2(.32,.147);
+        float2 veQ = float2(dot(p,veD),dot(p,veJ))*veRate
+                   + float2(.60,-.78)*vdField.x+float2(.22,.36)*vdField.y;
+        uint2 veID = asuint((int2)floor(veQ))*uint2(0xd8163841u,0x8da6b343u);
+        veID = (veID^(veID>>16u))*0x7feb352du;
+        veID ^= veID>>15u;
+        float2 veCentre = .22+.56*float2(veID>>16u)/65535.;
+        float2 veWidth = float2(.076,.028)*(1.+.93*float2(veID&255u)/255.);
+        float2 veX = float2(dot(vcDx,veD),dot(vcDx,veJ));
+        float2 veY = float2(dot(vcDy,veD),dot(vcDy,veJ));
+        float2 veFoot = veRate*(abs(veX)+abs(veY)+.16*vcSpan);
+        float2 vePart = clamp((frac(veQ)-veCentre)/min(.205,veWidth+.24*veFoot),-1.,1.);
+        float2 veProfile = 1.-vePart*vePart;
+        float2 veFade = 1.-smoothstep(.8,3.4,veFoot/veWidth);
+        float2 veAcross = float2(dot(vcN,veD),dot(vcN,veJ));
+        veFade *= 1.-smoothstep(.69,1.,veAcross*veAcross);
+        float2 veOpen = smoothstep(-.24,.36,float2(vdField.y-.63*vdField.x,vdField.x+.62*vdField.y));
+        float2 vePower = veOpen*veLedge*veFade;
+        float2 veCrack = veProfile*veProfile*vePower;
+        vcSplit = max(vcSplit,max(veCrack.x,veCrack.y));
+        float2 veLip = -.61*vePart*veProfile*vePower;
+        veTilt = veD*veLip.x+veJ*veLip.y;
+    }
 """
 
 
@@ -90,6 +138,12 @@ def derive(source):
     code = swap(code,"float vaAmount = saturate(SurfaceMix)*saturate(turf)*strength;",LOAM)
     key = "float reservoir = saturate(GroundWetness);"
     code = swap(code,key,SOIL_TINT+key)
+    code = swap(code,"float vcDip = p.z-.118*p.y;", "float vcDip = p.z-.118*p.y+.09*p.x*veRegion;")
+    key = "    float vcCrown ="
+    code = swap(code,key,WALL+key)
+    key = "vcTangent*vcFine"
+    code = swap(code,key,"""(vcTangent*vcFine+float2(dot(veTilt,Parameters.TangentToWorld[0].xyz),
+                                               dot(veTilt,Parameters.TangentToWorld[1].xyz)))""")
     key = "vcRockColor = max(.022,vcRockColor*vdValue)"
     code = swap(code,key,"vcRockColor *= lerp(float3(1.,1.,1.),veMineral,veRegion);\n    "+key)
     key = "float vcDry = clamp(vcPack.g"
