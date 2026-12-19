@@ -107,7 +107,14 @@ def audit(logfile, reports=None):
         assert re.search(r"VERDANT_BANK trial=1 groups=[1-9]\d* ford=[1-9]\d*", text)
     else:
         assert "VERDANT_BANK trial=0" in text
-    if "-GroveTrial" in text:
+    if "-ValleyLedge" in text:
+        assert "-TerraTrial" in text and "VERDANT_LEDGE material=MI_Ledge" in text
+        assert "VA_LEDGE plots=1 " in text
+    if "-GroveWalk" in text:
+        assert "-GroveTrial" in text and "VERDANT_GROVE" not in text
+        placed, = re.findall(r"VERDANT_WALK phase=5 state=6 retained=\d+ proposed=([1-9]\d*) checked=\1 offered=\1 ids=[0-9a-f]{16} full=[0-9a-f]{16} ", text)
+        assert int(placed)>24 and text.index("VERDANT_WALK")<text.index("LANDSCAPE ready")
+    elif "-GroveTrial" in text:
         assert re.search(r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1", text)
     for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2")):
         if switch in text:
