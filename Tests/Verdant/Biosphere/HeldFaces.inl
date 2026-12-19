@@ -30,6 +30,11 @@ void HoldSurfaces(const Mosaic::ArrivalGrid& grid)
         const double r=.01*(std::hypot(offset.X,offset.Y)+std::hypot(ext.X,ext.Y));
         assert(r>0. && r<=3.);
         Prior.push_back({loc.X*.01,loc.Y*.01,r});
+#ifdef BIOSPHERE_SURVEY133
+        constexpr unsigned slots[]={24,20,23,25,26,27,28,29,30};
+        const auto& disk=Prior.back();
+        SourceBoxes[{disk.X,disk.Y}]={slots[k],u,v,n,c,e,0.};
+#endif
         ++counts[k];
     };
     const auto bed=[this](double x,double y){return Ground(x,y);};

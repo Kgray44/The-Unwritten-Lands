@@ -16,13 +16,51 @@ input>>std::ws;
 assert(input.eof() && granted.empty());
 // Independently match the manifest to the held V6 projections including
 // exact contact radii. V6 has already screened these against fixed rights.
-const auto known=[&](const ER::Part& d)->std::optional<bool>{
+const auto originalParts=[&](const ER::Part& d)->std::optional<bool>{
     auto it=events.find({d.Form!=454,d.Event});
     if (it==events.end() || d.Ordinal>=it->second.Parts.size()) return {};
     const auto& part=it->second.Parts[d.Ordinal];
     return d.Form==it->second.Form && d.Count==it->second.Parts.size() &&
         d.X==part.X && d.Y==part.Y && d.RadiusM==part.R;
 };
+#ifdef BIOSPHERE_SURVEY133
+// Check the original group list against the new initial floor too, then
+// replace it with the independently signed live V6 sweep. No rounding,
+// no relaxing clearance, no reordering or adding a different event.
+assert(ER::Accept(early,fresh,w,c,frame,packet,true,originalParts));
+std::ifstream regenerated(place+"-LiveClaims.txt");
+ER::Envelope liveFrame{};
+assert(regenerated>>liveFrame.Version>>liveFrame.Seed>>liveFrame.Producer>>liveFrame.Digest>>
+       liveFrame.Snapshot>>liveFrame.Groups>>liveFrame.Parts>>liveFrame.Expected);
+assert(liveFrame.Groups==frame.Groups && liveFrame.Parts==packet.size());
+assert(liveFrame.Expected==(wildTrial?0x935b84b7db428fe9ull:corrieTrial?0xfba3cc9e3a8e10b2ull:0x27500f930539f60cull));
+frame=liveFrame;
+std::map<std::pair<EventId,unsigned>,ER::Part> liveParts;
+double liveChange=0.;
+for (auto& d:packet)
+{
+    const auto previous=d;
+    assert(regenerated>>d.Event>>d.Form>>d.Count>>d.Ordinal>>d.X>>d.Y>>d.RadiusM>>d.LowM>>d.HighM);
+    assert(d.Event==previous.Event && d.Form==previous.Form && d.Count==previous.Count &&
+           d.Ordinal==previous.Ordinal);
+    liveChange=std::max({liveChange,std::abs(d.X-previous.X),std::abs(d.Y-previous.Y),
+                         std::abs(d.RadiusM-previous.RadiusM),std::abs(d.LowM-previous.LowM),
+                         std::abs(d.HighM-previous.HighM)});
+    assert(liveParts.emplace(std::make_pair(d.Event,d.Ordinal),d).second);
+}
+regenerated>>std::ws;
+assert(regenerated.eof());
+std::printf("resweep %s maximum=%.12g\n",name.c_str(),liveChange);
+const auto known=[&](const ER::Part& d)->std::optional<bool>{
+    const auto it=liveParts.find({d.Event,d.Ordinal});
+    if (it==liveParts.end()) return {};
+    const auto& part=it->second;
+    return d.Form==part.Form && d.Count==part.Count && d.X==part.X && d.Y==part.Y &&
+           d.RadiusM==part.RadiusM && d.LowM==part.LowM && d.HighM==part.HighM;
+};
+#else
+const auto& known=originalParts;
+#endif
 const auto valid=[&](const ER::Envelope& f,std::span<const ER::Part> rows)
 {
     return ER::Accept(early,fresh,w,c,f,rows,true,known);

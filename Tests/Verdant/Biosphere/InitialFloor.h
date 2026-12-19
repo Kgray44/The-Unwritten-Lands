@@ -59,6 +59,16 @@ struct InitialFloor:WoodlandFixture
     SpikeBuffer* Regrowth=&Retained;
     std::map<FIntPoint,std::vector<FVector>> Bodies;
     std::vector<Rock> Prior;
+#ifdef BIOSPHERE_SURVEY133
+    // Keep the axes used by the older approximation only for diagnosis.
+    struct SourceBox
+    {
+        unsigned Slot;
+        FVector U,V,N,Center,Extent;
+        double Wind;
+    };
+    std::map<std::pair<double,double>,SourceBox> SourceBoxes;
+#endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     double Ground(double x,double y) const
     {
@@ -117,6 +127,10 @@ struct InitialFloor:WoodlandFixture
         const auto r=.01*(std::hypot(offset.X,offset.Y)+std::hypot(ext.X,ext.Y))+(box.Motion?.36:0.);
         assert(r>0. && r<=3.);
         Prior.push_back({x*100.*.01,y*100.*.01,r});
+#ifdef BIOSPHERE_SURVEY133
+        const auto& d=Prior.back();
+        SourceBoxes[{d.X,d.Y}]={5u+unsigned(kind),u,v,n,c,e,box.Motion?.36:0.};
+#endif
     }
 #endif
 #ifdef BIOSPHERE_CANOPY_LAYER

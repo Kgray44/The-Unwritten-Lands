@@ -37,7 +37,6 @@ assert(!late.ClearEvent(tag,0.,0.,.5,0.,1.).value());
 #endif
 #ifdef BIOSPHERE_EVENT_PREVIEW
 const double inspectMs=Milliseconds(inspectStart);
-#include "ReserveEvents.inl"
 #endif
 const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string& kind)
 {
@@ -124,6 +123,13 @@ const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string&
                 trianglesByTier[0],trianglesByTier[1],trianglesByTier[2],trianglesByTier[3]);
 };
 #ifdef BIOSPHERE_EVENT_PREVIEW
+#ifdef BIOSPHERE_SURVEY133
+// The late comparison sees the entire original native v2 inventory.
+// The fresh trial below alone is allowed to reserve new events first.
+assert(granted.empty());
+runLayer(late,tag,"Late");
+#endif
+#include "ReserveEvents.inl"
 runLayer(early,fresh,"Preview");
 #include "ReservedFloor.inl"
 #else

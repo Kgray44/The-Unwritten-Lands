@@ -199,10 +199,17 @@ void Fields(const std::string& name,const W::World& w,const W::Canopy& trees)
     std::printf(" rgba=%016llx\n",hash);
 }
 
+#ifdef BIOSPHERE_SURVEY133
+#include "Survey133.inl"
+#endif
+
 void Study(const std::string& name,const W::World& w,View eye,InitialFloor::PrepareStand prepare)
 {
     std::printf("%s %s\n",name.c_str(),prepare ? "slope" : "control");
     auto floor=std::make_unique<InitialFloor>(w,true,nullptr,prepare);
+#ifdef BIOSPHERE_SURVEY133
+    ReadSurvey133(*floor,name,w);
+#endif
     const auto& s=*floor;
     const StaticScene scene(s);
     W::Canopy c;
