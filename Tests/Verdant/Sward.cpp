@@ -1,0 +1,61 @@
+#include "Verdant/GroundGrass.h"
+#include "Verdant/Terra/Drumlins.h"
+#include "Verdant/Terra/Storm.h"
+#include <cassert>
+#include <cstdio>
+#ifdef NDEBUG
+#error Use assertions
+#endif
+
+namespace F=Verdant::Wildwood;
+namespace W=Verdant::Biosphere::Woodland;
+static void Check(const W::World& world)
+{
+    W::Canopy canopy;
+    for (int j=-F::Limit;j<F::Limit;++j)
+    for (int i=-F::Limit;i<F::Limit;++i)
+        if (auto p=F::Grow(world,i,j,.64f,[](double,double,double){return true;})) assert(canopy.Add(*p));
+    assert(canopy.Freeze(world));
+    std::vector<F::GrassSite> positions;
+    int shade=0,exposed=0;
+    double low=0.,high=0.;
+    for (int pass:{1,-1})
+    for (int cell=0;cell<256*256;++cell)
+    {
+        const int n=pass==1?cell:65535-cell;
+        const double x=(n%256-128)*.5+16.,y=(n/256-128)*.5;
+        const auto g=canopy.At(world,x,y);
+        assert(g);
+        const auto v=F::Swale(world.Field,x,y,*g);
+        assert(v.Density>=0. && v.Density<=1.26 && v.Stature>0. && v.Stature<=1.);
+        if (pass<0)
+        {
+            const auto a=positions.at(n);
+            assert(a.Density==v.Density && a.Stature==v.Stature);
+            continue;
+        }
+        positions.push_back(v);
+        if (g->Shade>.6) { ++shade;low+=v.Stature; }
+        if (g->Sun>.7 && g->Shade<.1) { ++exposed;high+=v.Stature; }
+        auto spruce=*g;
+        spruce.Needles=1.;
+        assert(F::Swale(world.Field,x,y,spruce).Density<=v.Density);
+    }
+    assert(shade>100 && exposed>100 && low/shade<high/exposed);
+    for (double x:{0.,65.})
+    for (double y=-3.;y<=3.;y+=.1)
+    {
+        const auto g=canopy.At(world,x,y);
+        const auto a=F::Swale(world.Field,x-.00001,y,*g),b=F::Swale(world.Field,x+.00001,y,*g);
+        assert(std::abs(a.Density-b.Density)<.001 && std::abs(a.Stature-b.Stature)<.001);
+    }
+    std::printf("PASS %08x reverse=%zu shade=%d %.3f open=%d %.3f\n",world.Digest,
+        positions.size(),shade,low/shade,exposed,high/exposed);
+}
+int main()
+{
+    const Coast::Field f{204,512.,84.};
+    Check(Terra::Valley::Drumlins::Generate(f));
+    Check(Terra::Valley::Till::Generate(f));
+    Check(Terra::Valley::Storm::Generate(f));
+}

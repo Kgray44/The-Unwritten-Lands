@@ -52,6 +52,13 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     {
         if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
         if (Command==TEXT("Underfoot")) { PC.SetControlRotation(FRotator(-72.,12.,0.)); return true; }
+        // On the ordinary Wildwood walk the first climbable trunk is
+        // across the left shoulder. Only steer the existing player camera.
+        if (Command==TEXT("Watch") && Island.IsWildwood())
+        {
+            PC.SetControlRotation(FRotator(-4.,-49.,0.));
+            return true;
+        }
         if (Command==TEXT("Ahead")) { PC.SetControlRotation(FRotator(0.,0.,0.)); return true; }
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
@@ -66,6 +73,20 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         auto Tangent=Origin.InverseTransformVector(Path[K+1]-Path[K-1]).GetSafeNormal2D();
         P=Target-220.*Tangent+FVector(-Tangent.Y,Tangent.X,0.)*(Command==TEXT("Bank") ? 280. : 90.);
         P.Z+=Command==TEXT("Mouth") ? 350. : 156.;
+    }
+    else if (Command==TEXT("Berm") || Command==TEXT("Bay"))
+    {
+        const auto* Cover=Island.ReadyCanopy();
+        if (!Cover || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodCoastReview"))) return false;
+        // Fixed comparison eyes. A change in ground must not steer the lens.
+        const bool Berm=Command==TEXT("Berm");
+        P=Berm ? FVector(-30048.5281,28848.5281,460.5995) : FVector(-39200.,4400.,1711.);
+        Target=Berm ? FVector(-29200.,28000.,455.) : FVector(-40400.,4400.,1090.);
+        for (size_t N=0;N<Cover->Count();++N)
+        {
+            const auto Tree=Cover->Parent(N);
+            if (!Tree || FMath::Square(P.X*.01-Tree->X)+FMath::Square(P.Y*.01-Tree->Y)<1.) return false;
+        }
     }
     else if (Command==TEXT("Divide"))
     {

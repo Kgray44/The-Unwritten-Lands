@@ -8,18 +8,51 @@ PLAYER = ("Across", "Underfoot")
 REMOTE = ("Grove", "Margin", "Crag", "Summit", "Shore", "Pool", "Bank", "Mouth", "Divide")
 
 
-def route(choice, study=False):
+def route(choice, study=False, shore=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    for i, name in enumerate(PLAYER + REMOTE + ("Resume",)):
+    sites=("Berm","Bay") if shore else REMOTE
+    for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
                          f"{frame+63}:Shot", f"{frame+77}:Shot"))
     return ",".join(commands)
+
+
+def approach():
+    # Climb test using player movement. Never place or reposition an animal.
+    prefix = book_route("menu","Wildwood").split("831:Input.+key W")[0]
+    return prefix + ",".join([
+        "824:Input.+key V","825:Input.-key V","860:Genesis.BookRoute Watch",
+        "899:Genesis.BookRoute ReadEye","900:Shot","910:Input.+key W","930:Shot",
+        "949:Input.-key W","954:Shot","971:Genesis.BookRoute ReadEye","975:Shot",
+        "1030:Shot","1145:Shot","1160:Input.+key S","1203:Input.-key S",
+        "1500:Genesis.BookRoute ReadEye","1501:Shot","1520:Input.+key W","1542:Shot",
+        "1563:Input.-key W","1577:Genesis.BookRoute ReadEye","1580:Shot","1640:Shot","1840:Shot"])
+
+
+def check_climb(log):
+    data=log.read_text(errors="replace")
+    assert "LogExit: Exiting." in data and "WILDWOOD_FOREST digest=845b1ddb" in data
+    assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition",data)
+    events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
+    assert ",".join(f"{i}:{cmd}" for cmd,i in events)==approach()
+    tree=re.search(r"WILDS_SITE kind=6 p=X=([-.0-9]+) Y=([-.0-9]+)",data)
+    x,y=map(float,tree.groups())
+    import math
+    gaps=[round(.01*math.hypot(float(a)-x,float(b)-y),2) for a,b in re.findall(
+        r"REGION_EYE digest=845b1ddb detached=0 xyz=([-.0-9]+),([-.0-9]+),",data)]
+    climbs=re.findall(r"WILDS_CLIMB key=(\d+) clock=([.0-9]+) threat=1",data)
+    print("Eye to first trunk XY (m)",gaps,"threat climbs",climbs[:8])
+    assert len(gaps)==4 and min(gaps[::2])>7. and max(gaps[1::2])<3.
+    assert not re.search(r"WILDS_PATH kind=6 .*valid=0",data)
+    assert "WILDS_ALARM kind=6 " in data
+    assert any(910<=float(t)*24<1160 for _,t in climbs)
+    assert any(1520<=float(t)*24<1840 for _,t in climbs)
 
 
 def audit(log):
@@ -28,11 +61,20 @@ def audit(log):
     assert not re.search(r"REGION_REJECT|Fatal error|: Error:|Ensure condition|Failed to compile Material", data)
     move = re.findall(r"REGION_SITE name=(\w+) digest=(\w+) xyz=([-,.\d]+)", data)
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)", data)
-    assert tuple(row[0] for row in move)==REMOTE, move
-    assert [row[1] for row in eyes] == ["0"]*len(PLAYER)+["1"]*len(REMOTE)+["0"], eyes
+    sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
+    assert tuple(row[0] for row in move)==sites, move
+    assert [row[1] for row in eyes] == ["0"]*len(PLAYER)+["1"]*len(sites)+["0"], eyes
     assert len({row[0] for row in eyes})==1
     assert re.findall(r"VALLEY_GENESIS recipe=8 digest=(\w+)", data)==[eyes[0][0]]
     keys = re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)
+    if "-WildwoodSward" in data:
+        key,=re.findall(r"WILDWOOD_CANOPY parents=\d+ snapshot=(\w+)",data)
+        patches=re.findall(r"WILDWOOD_SWARD tile=([-/\d]+) snapshot=(\w+) sampled=(\d+) kept=(\d+)",data)
+        assert patches and {p[1] for p in patches}=={key}
+        repeated={}
+        for tile,_,samples,kept in patches:
+            assert repeated.setdefault(tile,(samples,kept))==(samples,kept)
+        assert sum(int(p[1]) for p in repeated.values())>0
     if "-WildwoodWater" in data:
         (samples,points),=re.findall(r"WILDWOOD_RIVER film=M_Freshwater sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
@@ -54,7 +96,10 @@ def audit(log):
     if study:
         assert not keys and "-VerdantGenesis" in data and "-ValleySeed=204" in data
         assert "VALLEY_RETURN action=saved" not in data
-        signature="9d70615f" if "-WildwoodTill" in data else "e5254341" if "-WildwoodSpurs" in data else "845b1ddb"
+        variants=[key for flag,key in (("-WildwoodStorm","4a250c54"), ("-WildwoodTill","9d70615f"),
+                                       ("-WildwoodSpurs","e5254341")) if flag in data]
+        assert len(variants)<=1
+        signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
         assert "GENESIS_REACH prepared=1 verify=1 mismatches=0 " in data
         assert "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 " in data
@@ -82,8 +127,12 @@ def audit(log):
 
 
 if __name__=="__main__":
-    if sys.argv[1] in ("--book","--study"):
-        print(route(sys.argv[2],sys.argv[1]=="--study"))
+    if sys.argv[1]=="--approach":
+        print(approach())
+    elif sys.argv[1]=="--climb":
+        check_climb(Path(sys.argv[2]))
+    elif sys.argv[1] in ("--book","--study","--coast"):
+        print(route(sys.argv[2],sys.argv[1]!="--book",sys.argv[1]=="--coast"))
     else:
         first = audit(Path(sys.argv[1]))
         for path in sys.argv[2:]:

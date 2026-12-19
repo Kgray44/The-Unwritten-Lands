@@ -1,8 +1,14 @@
 # Genesis delivery log
 
-## 118 integration / living floor
+## 118 woodland walk / 4c2f712e
 
-The standalone 117 control below uses Fracture and the prior herb meshes. The next comparison uses two new habitat coordinates at each final terrain vertex and 18 original four-level herb models with the existing wind and footprint material. Old soil and herbs can be compared independently in a private editor test. Deer and squirrels are also in source. Native gameplay, cost and owner review of these changes remain open.
+PASS for 118-WildwoodWalkA, a standalone 1280 × 720 D3D12 editor walk through the solo picker, K/N/B and walking again. Restored XY (47.718, 3.463) m. Both visits have 1,608 trees and 17,122 plant roots as in 117. Catchment uses woodland and meadow values at 127,987 terrain vertices. 13,100 of those plants use the 18 new Vale forms. The undergrowth has finer blades and less red mottling in the opening. Distant flowers lost definition, spruce tops are thin, and the smooth diagonal rock face still carries repeating pale discs. One family of three deer fled on approach. Five squirrels, with natural climbs only on this route. A deer family could get stuck retrying a flank. A follow-up in e2a70c44 passed portable trials, pending native retest.
+
+Tests/Verdant/ForestWalk.py compares the two original 117/118 WildwoodWalkA logs. 278 equal floor positions and 168 moving samples outside shot windows. Frame p95 34.679 to 12.987 ms, GPU 8.826 to 9.135 ms, draws p95 380 to 430. Different CPU availability, no inferred speedup. Three frames over 16.67 ms in 118. Synchronous tree asset time 203 and 143 ms on entry and revisit. Windows results are recorded separately. Owner visual acceptance remains open.
+
+## Next editor comparisons
+
+Fresh isolated Storm (4a250c54) builds on Till without changing a saved journey. Portable tests reproduce 675 signed sections, 61,809 creek nodes and 1,853 supported boulders. Ground grass follows shade and deposition in the Sward trial. Mirrored enumeration matched at 65,536 locations per surface across Drumlins, Till and Storm. Separate opt-in tests cover decomposed stone clusters, higher detail crowns, litter, low colonies and stream optics. None of those tests are ordinary 118 gameplay.
 
 ## Wildwood 117 / 46613037
 

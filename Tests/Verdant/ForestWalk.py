@@ -58,12 +58,14 @@ def compare(out,before,after):
     same=a["digest"]==b["digest"]
     if same:
         assert a["poses"]==b["poses"]
-    held=a["eyes"] and a["eyes"]==b["eyes"]
+    held={i for i,(u,v) in enumerate(zip(a["eyes"],b["eyes"]))
+          if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
     labels=("Across the slope","Underfoot","Grove","Meadow edge","Exposed rock","Summit",
             "Shore","Pool","Bank","Estuary","Divide","Back on foot")
+    if len(a["eyes"])==5: labels=labels[:2]+("Storm berm","Wave cut","Back on foot")
     frames=[]
     for k,u in a["views"].items():
-        if k not in b["views"] or (k>=1120 and not held):
+        if k not in b["views"] or (k>=1120 and (k-1120)//88 not in held):
             continue
         name=f"Approach  ·  {k}" if k<1120 else labels[(k-1120)//88]+("  ·  II" if (k-1120)%88>70 else "")
         frames.append([name,u,b["views"][k]])
@@ -72,7 +74,7 @@ def compare(out,before,after):
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
     if held:
-        desc+=" · nine remote camera sites and three player holds"
+        desc+=f" · {len(held)} matching camera holds"
     stats="".join(f"<span>{label} <b>{x['stats']['FrameTime']:.2f} ms</b> · GPU {x['stats']['GPUTime']:.2f} ms</span>"
         for label,x in (("Before",a),("After",b)))
     page="""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">

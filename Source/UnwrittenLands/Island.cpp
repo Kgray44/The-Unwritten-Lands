@@ -9,7 +9,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
-#include "Verdant/Terra/Till.h"
+#include "Verdant/Terra/Storm.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -85,6 +85,13 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
                 !FParse::Param(Line,TEXT("VerdantRoam")) ||
                 FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
+            if (FParse::Param(Line,TEXT("WildwoodStorm")))
+            {
+                if (FParse::Param(Line,TEXT("WildwoodSpurs")) || FParse::Param(Line,TEXT("WildwoodTill"))) return {};
+                auto Cut=Terra::Valley::Storm::Generate(Field);
+                if (!Terra::Valley::Storm::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
+                return Cut;
+            }
             if (FParse::Param(Line,TEXT("WildwoodTill")))
             {
                 if (FParse::Param(Line,TEXT("WildwoodSpurs"))) return {};
@@ -359,6 +366,9 @@ bool AIsland::IsVerdantUplands() const
 bool AIsland::IsWildwood() const
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
+            Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Till::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodTill")) &&
             Terra::Valley::Till::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);

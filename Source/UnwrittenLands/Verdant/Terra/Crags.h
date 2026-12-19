@@ -23,7 +23,7 @@ inline constexpr int Edges[]={-1,1,-Width,Width,1-Width,Width-1};
 // outside its divide. No changed point can drain into that basin, even
 // through a centre diagonal. Also keep the full fit, near-landing,
 // estuary, and shore stencils separate from the uphill transport.
-inline void Reserve(const World& w,Land& land)
+inline void Reserve(const World& w,Land& land,bool coastal=false)
 {
     std::vector<int> list;
     list.reserve(Count);
@@ -54,7 +54,8 @@ inline void Reserve(const World& w,Land& land)
     {
         auto& s=land[k];
         const auto& a=w.Nodes[k];
-        if (std::max(std::abs(X(k)),std::abs(Y(k)))>=Half-Step || a.Cm<650 || a.ChannelM<26. || a.CoastM<12. ||
+        if (std::max(std::abs(X(k)),std::abs(Y(k)))>=Half-Step || a.ChannelM<26. ||
+            (!coastal && (a.Cm<650 || a.CoastM<12.)) ||
             (X(k)>=-16 && X(k)<=68 && Y(k)>=-12 && Y(k)<=12)) s.Locked=true;
         if (a.Cm<=0) continue;
         for (int d:Edges)

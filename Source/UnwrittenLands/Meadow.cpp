@@ -1,6 +1,9 @@
 #include "Horizon.h"
 #include "Habitat.h"
 #include "Verdant/Wildwood.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/GroundGrass.h"
+#endif
 #include "CoastLandform.h"
 #include "CoastRill.h"
 #include "CoastRoots.h"
@@ -341,6 +344,13 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto* Woodland=IsWildwood() ? ReadyValley() : nullptr;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool StudySward=FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WildwoodSward")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir"));
+    const auto* Parents=Woodland && StudySward ? ReadyCanopy() : nullptr;
+    int32 GroundReads=0;
+#endif
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
@@ -498,10 +508,29 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             // Leave breaks around the stone rather than tracing its outline.
             const double Pocket=Part ? Coast::Ramp(-.48,.38,Field.Noise(X,Y,1.25,413)) : 1.;
             const double PatchChance=Part ? (.12+.66*Pocket)*(1.-.63*Coast::Ramp(24.,70.,Gap)) : .52;
-            if (Rand(2)>=GrassCover*PatchChance*Habitat.Cover*(Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y))) continue;
+            const double Chance=GrassCover*PatchChance*Habitat.Cover;
+            const double Roll=Rand(2);
+            double Growth=1.;
+            double GrassChance=Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Parents)
+            {
+                // 1.26 is the upper bound of Swale density. Nothing else
+                // can promote a rejected cell, including a missing sample.
+                if (Roll>=1.26*Chance) continue;
+                if (const auto Sample=Parents->At(*Woodland,X,Y))
+                {
+                    ++GroundReads;
+                    const auto Site=Verdant::Wildwood::Swale(Field,X,Y,*Sample);
+                    GrassChance=Site.Density;
+                    Growth=Site.Stature;
+                }
+            }
+#endif
+            if (Roll>=Chance*GrassChance) continue;
             const double Width=Part ? FMath::Clamp((Gap-3.)*(.005+.00148*Rand(3)),.10,.56) : .84+.62*Rand(3);
             const double Breadth=Part ? FMath::Max(.26+.17*Rand(6),Width*1.65) : Width*(.78+.4*Rand(6));
-            const double Height=Habitat.Height*(Part ? .31+.32*Rand(4)+.18*Pocket : .74+.52*Rand(4));
+            const double Height=Growth*Habitat.Height*(Part ? .31+.32*Rand(4)+.18*Pocket : .74+.52*Rand(4));
             FRotator Rot(0.,Part ? Coast::StoneOutline::Yaw(Face) : 360.*Rand(5),0.);
             if (FollowGrassSlope)
             {
@@ -547,6 +576,11 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             }
         }
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Parents && GroundReads && FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SWARD tile=%d/%d snapshot=%016llx sampled=%d kept=%d"),
+               Key.X,Key.Y,uint64(Parents->Snapshot()),GroundReads,Plants.Num());
+#endif
     if (AuditRoots && Marram && Plants.Num())
         UE_LOG(LogTemp,Display,TEXT("GENESIS_ROOTS tile=%d/%d kept=%d seated=%d narrowed=%d initial_cm=%.3f residual_cm=%.5f"),
                Key.X,Key.Y,Plants.Num(),Seated,Narrowed,Worst,Residual);
