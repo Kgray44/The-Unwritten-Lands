@@ -138,6 +138,23 @@ def audit(log):
         live=re.findall(r"WILDWOOD_YOUNG code=(52[1-4]) form=Copse_\w+ total=(\d+) class=1",data)
         assert len({code for code,_ in live})==len(live)==4 and int(proposed)>=int(added)>0
         assert sum(int(n) for _,n in live)==int(added)
+    for switch,layer,first,stems in (("WildwoodJuvenile","Juvenile",441,"1111"),
+                                     ("WildwoodWetland","Wetland",431,"1122")):
+        if "-"+switch not in data:
+            continue
+        assert "-WildwoodCopse" in data and "-WildwoodStudy" in data
+        prefix=f"WILDWOOD_EXTRA layer={layer} "
+        assert data.count(prefix)==1 and data.index(prefix)<data.index('CsvExecCommand : Shot" [Frame 820]')
+        (planned,placed,stamp),=re.findall(prefix+r"proposed=(\d+) added=(\d+) ids=([a-f0-9]{16})",data)
+        forms=re.findall(r"WILDWOOD_YOUNG code=(\d+) form="+layer+r"_(\w+) total=(\d+) class=(\d)",data)
+        assert 0<int(placed)<=int(planned) and sum(int(n) for _,_,n,_ in forms)==int(placed)
+        assert len({code for code,*_ in forms})==len(forms)
+        for code,name,n,stem in forms:
+            assert first<=int(code)<first+4 and stems[int(code)-first]==stem and int(n)>0
+        if layer=="Wetland":
+            nodes,course=(65425,154) if "-WildwoodCorries" in data else (61809,144)
+            assert f"WILDWOOD_MARGIN nodes={nodes} course={course} " in data
+        print(layer,stamp,planned,placed,forms)
     if "-WildwoodScarps" in data:
         assert "WILDWOOD_SCARPS fallback" not in data
         (n, kept, skipped, groups), = re.findall(r"WILDWOOD_SCARPS accepted=(\d+) visible=(\d+) omitted=(\d+) groups=(\d+)",data)

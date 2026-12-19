@@ -14,6 +14,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
 #include "Verdant/Terra/CorriesFloor.h"
+#include "Verdant/WoodlandBank.h"
 #include "Verdant/Terra/Seepage.h"
 #endif
 #include "Verdant/CoveSelection.h"
@@ -538,6 +539,35 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
             return;
         }
         UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF survey_ms=%.3f"),1000.*(FPlatformTime::Seconds()-SurveyStart));
+    }
+    if (FromGrid && Planned && Tidal && IsWildwood() && ChannelSupply.Num()>0 &&
+        GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) &&
+        Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWetland")) &&
+        P.Num()==CreekNodes.Num() && P.Num()==Layout.Nodes && Banks.Num()>=Offset+P.Num())
+    {
+        // P contains the signed stations' vertex positions, before tide
+        // displacement. Mask indexing includes the coarse terrain prefix.
+        auto Margin=MakeShared<FWoodlandBank>();
+        static uint64 Serial=0;
+        Margin->Ticket=++Serial;
+        Margin->Id=WorldId;
+        Margin->Field=ValleyWorld;
+        if (Margin->Plan.Capture(*ValleyWorld,Margin->Ticket,Course,Mouth))
+        {
+            Margin->Masks.Reserve(P.Num());
+            for (int I=0;I<P.Num();++I)
+            {
+                const FIntPoint Key(FMath::RoundToInt(P[I].X/CreekPitch),FMath::RoundToInt(P[I].Y/CreekPitch));
+                if (!CreekNodes.Contains(Key)) break;
+                Margin->Masks.Add(Key,Banks[Offset+I]);
+            }
+            if (Margin->Masks.Num()==P.Num())
+            {
+                BankDraft=Margin;
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_MARGIN nodes=%d course=%d bytes=%llu"),P.Num(),Mouth+1,
+                    uint64(Margin->Masks.GetAllocatedSize()+Margin->Plan.Bytes()));
+            }
+        }
     }
 #endif
     for (int I=Offset;I<Offset+P.Num();++I)

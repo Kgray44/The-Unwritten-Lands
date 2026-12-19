@@ -1338,7 +1338,7 @@ struct FWindwardStand
                         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_YOUNG code=%u form=%s total=%d class=%d"),
                             U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                     }
-                Count+=Regrowth->Total+Regrowth->BrushCount;
+                Count+=Regrowth->Total+Regrowth->BrushCount+Regrowth->ExtraCount;
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_REGROWTH proposed=%d added=%d ids=%016llx work_ms=%.3f peak_ms=%.3f"),
                     Regrowth->Check,Regrowth->Total,Regrowth->Hash,Regrowth->WorkMs,Regrowth->PeakMs);
                 Regrowth.Reset();

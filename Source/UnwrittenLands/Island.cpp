@@ -456,6 +456,9 @@ void AIsland::ClearGenerated()
     LegacyGust.Reset();
     Water=nullptr;
     StreamWater=nullptr;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    BankDraft.Reset();
+#endif
     CreekNodes.Reset();
     RockLips.Reset();
     FlowRocks.Reset();

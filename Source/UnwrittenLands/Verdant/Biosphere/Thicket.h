@@ -9,6 +9,7 @@ namespace Verdant::Biosphere::Woodland
 // The owner keeps the preceding plan frozen and alive through resolution.
 class Thicket
 {
+    friend class AdvanceGrowth;
 public:
     static constexpr std::size_t PerParent=6,MaxRows=Regeneration::MaxParents*PerParent;
     static constexpr double GapM=.075;
@@ -167,6 +168,12 @@ public:
             work.Ready() && work.Current(canopy,w,token);
     }
     bool Ready() const {return Source && !Failed && Cursor==Count;}
+    // The owner checks the same frozen prior and all live vetoes again.
+    bool ClearMargin(const Regeneration& prior,double x,double y,double r) const
+    {
+        return Ready() && &prior==Source && std::abs(x)<511. && std::abs(y)<511. &&
+            r>0. && r<1. && Open(prior,x,y,r);
+    }
     bool Step(const Canopy& canopy,const World& w,std::uint64_t token,const Regeneration& work,unsigned budget)
     {
         if (!budget || !Current(canopy,w,token,work)) return Stop();
