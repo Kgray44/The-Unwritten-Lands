@@ -14,6 +14,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Verdant/Biosphere/Woodland.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
@@ -268,11 +269,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     else if (Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
              Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
     {
-        if (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) ||
-            !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"))) return false;
+        const bool ForestSurvey=(Command==TEXT("Fir") || Command==TEXT("Hemlock")) &&
+            Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShoots"));
+        if (!Island.IsWildwood() || (!ForestSurvey &&
+            (!FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) ||
+             !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"))))) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
-        const bool Dense=FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
+        const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
         const TCHAR* Form=Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
             Command==TEXT("Rush") ? TEXT("SM_Wetland_SoftRush") : TEXT("SM_Wetland_Bluejoint");

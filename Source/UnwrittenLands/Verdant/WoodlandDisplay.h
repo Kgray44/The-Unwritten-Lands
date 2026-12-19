@@ -40,6 +40,15 @@ inline bool Comparison()
 #endif
 }
 
+// A study owns its own juvenile switch. Preserve the earlier comparison
+// profiles without adding any new plants to their baselines.
+inline bool YoungForest()
+{
+    static const bool Enabled=!Comparison() && !PreviousGround() &&
+        !ReviewLayer(TEXT("WildwoodStudy")) && !ReviewLayer(TEXT("WildwoodNoJuvenile"));
+    return Enabled;
+}
+
 inline bool DisplayLayer(const TCHAR* Switch)
 {
     return !Comparison() || FParse::Param(FCommandLine::Get(),Switch);

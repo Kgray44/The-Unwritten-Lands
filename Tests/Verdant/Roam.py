@@ -14,19 +14,20 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
 DUFF=("NeedleFloor","LeafFloor","Grove","Margin","Pool","Crag","Shore")
+SHOOTS=("Fir","Hemlock","Grove","Margin")
 BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False, duff=False, shoots=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=SHOOTS if shoots else DUFF if duff else BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -91,6 +92,15 @@ def audit(log):
         print(mode,light[0])
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    if "-WoodlandShoots" in data:
+        sites=SHOOTS
+        assert "WILDWOOD_DISPLAY generation=5" in data and "-WildwoodStudy" not in data
+        assert "WILDWOOD_EXTRA layer=Wetland" not in data
+        selected=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
+        assert [f for f,_,_ in selected]==["Underspray_CandleFir","Underspray_BowHemlock"]
+        for form,count,key in selected:
+            assert int(count)>0 and f"form={form} total={count} class=1" in data
+        print("Forest sample",selected)
     if "-WildwoodBotany" in data:
         sites=BOTANY
         selections=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
@@ -181,7 +191,7 @@ def audit(log):
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
     extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
-    mulch="WILDWOOD_DISPLAY generation=4" in data
+    mulch=bool(re.search(r"WILDWOOD_DISPLAY generation=[45]\b",data))
     ordinary=mulch or "WILDWOOD_DISPLAY generation=3" in data
     assert len(extra)<=1 and (not extra or ordinary or "-WildwoodDrift" in data)
     if ordinary or "-WildwoodLitter" in data or "-WildwoodDrift" in data:
@@ -349,6 +359,8 @@ if __name__=="__main__":
     elif sys.argv[1]=="--light":
         assert sys.argv[2] in ("Noon","Cloud")
         print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
+    elif sys.argv[1]=="--shoots":
+        print(route(sys.argv[2],shoots=True))
     elif sys.argv[1]=="--botany":
         print(route("Wildwood",study=True,botany=True))
     elif sys.argv[1]=="--spring":

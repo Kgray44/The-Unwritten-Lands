@@ -33,11 +33,10 @@ inline int Class(int K)
     if (K<14) return Arbor::Nursery::Forms[K-10].StemClass;
     return Biosphere::Vale::Find(Code(K))->StemClass;
 }
-// Entry is restricted to the private juvenile survey. All placement and
-// contact code keeps the original juvenile profiles and codes.
+// All shoot variants keep the original placement, contact and motion profiles.
 inline bool DenseShoots()
 {
-    return Wildwood::ReviewLayer(TEXT("WildwoodUnderspray"));
+    return Wildwood::YoungForest() || Wildwood::ReviewLayer(TEXT("WildwoodUnderspray"));
 }
 inline FString Name(int K)
 {
@@ -87,11 +86,11 @@ struct FLayer
     };
     FSection Juveniles,Wetland;
     int ExtraCount=0;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TUniquePtr<W::AdvanceGrowth> Growth;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
-    bool BrushReady=false;
 #endif
+    bool BrushReady=false;
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
     TWeakObjectPtr<UMaterialInstanceDynamic> Rigid;
@@ -127,8 +126,9 @@ struct FLayer
                 BrushPaths.Emplace(Package+TEXT(".")+Leaf);
             }
             Assets.Append(BrushPaths);
+            if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Wildwood::ReviewLayer(TEXT("WildwoodStudy")))
+            else if (Wildwood::ReviewLayer(TEXT("WildwoodStudy")))
             {
                 if (Wildwood::ReviewLayer(TEXT("WildwoodJuvenile"))) Juveniles.Request(Assets,BrushEnd,FirEnd);
                 if (Wildwood::ReviewLayer(TEXT("WildwoodWetland"))) Wetland.Request(Assets,FirEnd,Slots);
@@ -329,9 +329,7 @@ struct FLayer
         if (BrushPaths.IsEmpty()) return Result::Done;
         // Keep the original plan frozen. If this optional last pass fails,
         // release only its own hidden groups and publish the prior layer.
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (BrushReady) return AdvanceExtra(S,*Trees,*Terrain,Original,TimeLeft);
-#endif
         const auto Brush=AdvanceBrush(S,*Trees,*Terrain,Original,TimeLeft);
         if (Brush==Result::Pending) return Brush;
         if (Brush==Result::Failed)
@@ -346,13 +344,11 @@ struct FLayer
         }
         else UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COPSE proposed=%d added=%d ids=%016llx"),
                     BrushCheck,BrushCount,BrushHash);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Brush==Result::Done && (Juveniles.Meshes.Num() || Wetland.Meshes.Num()))
         {
             BrushReady=true;
             return Result::Pending;
         }
-#endif
         return Result::Done;
     }
 
@@ -389,7 +385,6 @@ struct FLayer
         return BrushCount>0 ? Result::Done : Result::Failed;
     }
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // The original 21 display groups stay staged until both optional layers
     // have either completed or relinquished their own registrations.
     template<class Stand>
@@ -450,6 +445,7 @@ struct FLayer
         return PublishSection(S,Original,Juveniles,BrushEnd);
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     template<class Stand,class Time>
     Result GrowMargin(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -517,6 +513,7 @@ struct FLayer
         return PublishSection(S,Original,Wetland,FirEnd);
     }
 
+#endif
     template<class Stand,class Time>
     Result AdvanceExtra(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -530,6 +527,7 @@ struct FLayer
             Growth.Reset();
             return Result::Pending;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Wetland.Finished && Wetland.Meshes.Num())
         {
             const auto Step=GrowMargin(S,Trees,Terrain,Original,Left);
@@ -537,8 +535,8 @@ struct FLayer
             FinishSection(Wetland,FirEnd,TEXT("Wetland"),Step);
             River.Reset();
         }
+#endif
         return Result::Done;
     }
-#endif
 };
 }

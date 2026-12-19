@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Woodland comparisons · 19 December 2026
+
+Editor PASS on a3bfaf10 for the three paired Stride SerialA and PoolA routes. Both paths matched the installed ground and sea hashes and 314 floor samples per route. All 66,049 coarse shading frames per visit and all signed creek nodes matched. The alternate creek path checks 53,325 patch interiors on Wildwood and Ridge, 56,475 on Corrie. It stays experimental.
+
+DuneBent remains a study. The Wildwood GrassA and BentA runs matched all 89 distinct installed tile signatures and 314 floor samples. LightNoon/BentNoon and LightCloud/BentCloud each passed twelve paired camera holds. Frame 14 at x100–439, y515–560 gained dark clumps in both conditions. Pixels below 45/255 Rec.709 luma rose from 0.6% to 13.6% at noon and 0.1% to 3.4% under cloud. The ordinary game keeps Marram.
+
 ## Woodland soil and wildlife · 19 December 2026
 
 **Editor PASS** on `67576d340315119ba8fbce76c451bbd6319c4188`. **Windows 125 PASS** on the same revision across all nine destinations. The three forest walks each matched 278 moving positions in Windows 124.

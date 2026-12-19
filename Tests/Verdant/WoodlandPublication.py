@@ -40,7 +40,15 @@ def read(log,windows):
                 assert not wildwood_receipt(visit.replace(label+before,label+after),litter=True,corrie=True,windows=windows)
         if " moss=" in visit.split("WILDWOOD_VALE forms=",1)[-1].splitlines()[0]:
             assert moss_ready(visit,corrie=corrie,ridge=ridge) and not moss_ready(visit,corrie=not corrie)
-            latest="WILDWOOD_DISPLAY generation=4" in visit
+            latest=bool(re.search(r"WILDWOOD_DISPLAY generation=[45]\b",visit))
+            if "WILDWOOD_DISPLAY generation=5" in visit:
+                assert not ready(visit.replace("generation=5","generation=4"))
+                assert not ready(visit+" WILDWOOD_EXTRA unavailable=SM_Underspray_CandleFir")
+                for marker in ("WILDWOOD_EXTRA layer=Juvenile proposed=", " form=Underspray_",
+                               "Underspray_ShadeFir total=", "code=443 ", "code=444 "):
+                    assert marker in visit and not ready(visit.replace(marker,"invalid",1)),marker
+                assert not ready(re.sub(r"(WILDWOOD_EXTRA layer=Juvenile .*? ids=)[0-9a-f]{16}",r"\g<1>0000000000000000",visit))
+                assert not ready(re.sub(r"(form=Underspray_\w+ total=\d+ class=)1",r"\g<1>0",visit))
             if latest:
                 assert not ready(visit.replace("combined=1","combined=0"))
                 assert not ready(visit.replace("MI_Mulch","MI_Swale"))
@@ -48,7 +56,7 @@ def read(log,windows):
                 for needle in ("SM_SpruceFlush_Spire","SM_SpruceFlush_Drawn","SM_SpruceFlush_Relay",
                                "material=MI_Mulch " if latest else "material=MI_Swale ", "SM_Lowbush_WhortleFull", "berries=1"):
                     assert needle in visit and not ready(visit.replace(needle,"missing"))
-                assert not ready(visit.replace("generation=4","generation=3") if latest else visit.replace("generation=3","generation=4"))
+                assert not ready(re.sub("generation=[45]","generation=3",visit) if latest else visit.replace("generation=3","generation=4"))
                 assert not ready(visit+" WILDWOOD_CROWNS slot=0 mesh=SM_SpruceFlush_Spire count=270")
             for marker in ("moss=1 berries=","WILDWOOD_LOWBUSH mesh=SM_Lowbush_FeatherMat","WILDWOOD_TREAD cushions="):
                 assert not moss_ready(visit.replace(marker,"",1),corrie=corrie)

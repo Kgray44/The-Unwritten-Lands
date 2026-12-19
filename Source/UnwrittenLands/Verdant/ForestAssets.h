@@ -4,6 +4,7 @@
 #include "Arbor/Leader.h"
 #include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
+#include "Arbor/Underspray.h"
 #include "Engine/AssetManager.h"
 #include "Misc/PackageName.h"
 #include "Engine/StreamableManager.h"
@@ -63,6 +64,15 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         if (DisplayLayer(TEXT("WildwoodSpruceFlush")))
             for (const auto& Shape:Arbor::Stand::SpruceFlush)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
+    }
+    if (YoungForest())
+    {
+        for (const auto& Form:Arbor::Underspray::Forms)
+        {
+            const auto Path=ForestPath(FString::Printf(TEXT("SM_Underspray_%s"),UTF8_TO_TCHAR(Form.Name)));
+            if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
+                Paths.Emplace(Path);
+        }
     }
     // Start the checked material chain with the trees while the destination
     // is highlighted. Keep the existing handle, residency and release owner.

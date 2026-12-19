@@ -17,6 +17,8 @@ PAGES=(
     ("WildwoodSoil","Wildwood floor",11,"Two ordinary editor visits before and after the forest floor change. Look at the approach and the return under the trees."),
     ("CorrieSoil","High Corrie floor",11,"The same destination before and after the woodland floor update. Follow the ground between the grasses."),
     ("RidgeSoil","Ridge floor",11,"The unrefined Ridge approach and return on the same island. Compare the ground in the shade."),
+    ("GrassNoon","Grass · noon",11,"Experimental grass at midday. Watch for dark clumps on the left and see how fine blades taper close up."),
+    ("GrassCloud","Grass · cloud",11,"The same two meshes under cloud cover. Grass placement and character footing are unchanged."),
     ("Daylight","Midday and cloud",11,"The same Wildwood walk with a high sun and then a dry cloud layer. The host controls the lighting in both editor runs."),
     ("RidgeJourney","Ridge approach",11,"Ordinary menu journeys in the editor. The same walking inputs lead across different terrain in Wildwood and Wildwood Ridge."),
     ("RidgeCoarse","Glacial shoulders",11,"The large landforms change while both meshes use four-metre ground spacing beyond the creek. Compare the high notch and the nearer saddle."),
