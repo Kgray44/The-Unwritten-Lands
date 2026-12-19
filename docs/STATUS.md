@@ -19,6 +19,10 @@ The 168 clean walking frames per arm at 1280 × 720 exclude capture windows. Ent
 
 113-SupportsA failed strict replay. 21,012 records yielded 735 exclusion boxes and the same shape hash on both visits. The 3,249 contacts had one wet point on entry and none on return. The combined checksum includes wet state. Separate static elevation and time-dependent water observations before concluding whether any floor changed. No terrain detail or physical change was enabled.
 
+113-SupportsB at 14cced0a passed the repeat walk, collection and return. The 735 boxes retained shape a4eb1e55. All 3,249 ground heights matched on return with checksum 1d2aa4f3. The time-varying water checksum changed from cdbac59e to 46f01ea2. Confluence reported one wet sample at (100, −4) m and −5 cm elevation in the outer survey collar, dry on return. The guard rejects a channel, unknown water or a wet reading at or above the 120 cm inland cutoff. The checker reconstructs the separate water checksum from the logged positions. 13 synthetic cases passed. Capture peak was 0.156 ms. Full external occupancy, a mesh swap and collision changes remain untested.
+
+113-Menu109Soil and 113-Menu109Humus at a5b5c92f passed Tests/Verdant/CoveSoil.py. Both editor walks matched 400 floor positions, terrain, stream, creature sites, trees, saved return position and capture settings. Compare Ground trial in Local/VerdantField.html. In the dry centre path at shots 11 and 14 the standard deviation of display red minus green fell from 7.52 to 4.66 and 5.76 to 2.93. Median brightness increased by 2.12 and 1.79 on a 255-point scale. The change is subtle. Over 168 walking frames at 1280 × 720, frame p95 moved from 11.46 to 12.92 ms and GPU p95 from 10.89 to 11.26 ms. Candidate frame p99 reached 17.43 ms. Keep this material in editor review. No release change.
+
 ## Cove 112 / 14a1cd47 / standalone editor and packaged Windows PASS
 
 ### WHAT YOU WILL NOTICE IN THE GAME
