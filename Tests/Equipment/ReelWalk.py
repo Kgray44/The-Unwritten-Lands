@@ -31,6 +31,8 @@ def route(low=False, third=False):
     show(1284)
     mark(1298,"Read")
     tap(1304,"S",13)
+    show(1315)
+    show(1321)
     mark(1322,"Read")
     mark(1328,"Front")
     tap(1332,"LeftMouseButton",34)
@@ -60,7 +62,13 @@ def verify(text,low=False,third=False):
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
     assert text.count("TETHER_STOW ")==text.count("TETHER_DRAW ")==1
     assert len(re.findall(r"TETHER_CUE .*cue=1 stage=2 ",text))==1
-    initial=float(re.search(r"REEL_START .*reserve=([\d.]+)",text)[1])
+    opening=re.search(r"REEL_START mass=([\d.]+) paid=([\d.]+) slack=([\d.]+) reserve=([\d.]+)",text)
+    assert opening
+    mass,paid,slack,initial=map(float,opening.groups())
+    assert 0<mass<250 and .7<slack<paid<=24 and initial==12000
+    assert text.index("TETHER_DRAW ")<text.index("cue=5 stage=3 ")<text.index("REEL_START ")
+    assert text.index("REEL_HANDOFF ")<text.index("TETHER_STOW ")
+    assert text.count("REEL_HANDOFF ")==1
     phases=[[],[],[],[],[],[]]
     marks=[]
     last=0.
@@ -75,6 +83,8 @@ def verify(text,low=False,third=False):
         assert abs(initial-row["reserve"]-row["input"])<.001
         assert 0<=row["force"]<=3200 and row["paid"]>=.5199
         last=row["input"]
+        assert len(marks)<4
+        assert row["wind"]+row["lower"]<=1 and row["focus"]==1
         phases[len(marks)].append(row)
     assert len(marks)==5 and all(m==(0,0,1) for m in marks[:3])
     assert sum(row["wind"] for row in phases[0])>=36 and last>0
@@ -85,6 +95,15 @@ def verify(text,low=False,third=False):
         assert max(r["feet"] for r in group[-8:])-min(r["feet"] for r in group[-8:])<4.
     above=[p[-1]["feet"] for p in phases[:3]]
     assert 25<above[0]<145 and above[1]<above[0]-10 and above[2]>152
+    assert phases[0][0]["paid"]>paid-.05
+    assert phases[0][-1]["paid"]<paid-slack
+    assert phases[1][-1]["paid"]>phases[0][-1]["paid"]+.1
+    assert phases[2][-1]["paid"]<phases[1][-1]["paid"]-.1
+    assert all(abs(r["feet"])<1. for r in phases[0] if r["paid"]>paid-slack+.01)
+    # The ledger must account for at least the gain in gravitational
+    # potential energy from the initially stationary pawn, allowing 1 cm
+    # for reporting and a variable fractional contact step.
+    assert last>=mass*9.80*(above[2]-1.)*.01
     if low:
         assert "REEL_HANDOFF clear=0" in text and "REEL_HANDOFF clear=1" not in text
         assert marks[3:]==[(0,0,1),(1,0,0)]

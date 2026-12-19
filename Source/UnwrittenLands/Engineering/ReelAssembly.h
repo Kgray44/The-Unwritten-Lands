@@ -54,6 +54,7 @@ struct Frame
     double SpacingCm,ShaftCm,FaceCm,MaxRimM,MaxWidthM,FairleadM;
     double RotorKgM2,StallNm,FreeRadS,PowerW,Efficiency,BrakeNm,HookN;
     double CatchNs,Acceleration,DescentMs,MinimumM,EnergyCapacityJ;
+    double HeadShankRadiusCm=0.;
 };
 struct Catalog
 {
@@ -85,6 +86,7 @@ struct Report
     // Engineering is never advanced by the display clock.
     std::array<std::uint16_t,121> Trace{};
     unsigned Samples=0;
+    Id CatalogVersion=0;
     double TravelAt(double ElapsedSeconds) const
     {
         if (!Flex::ContactDetail::FiniteCm(ElapsedSeconds) || ElapsedSeconds<=0. || !Samples) return 0.;
@@ -116,7 +118,7 @@ inline const Catalog& Field()
     static constexpr Cord Lines[]={{20,1,.001,24.+Tail,4000.},{23,1,.0012,18.+Tail,4600.},
                                     {21,1,.0011,12.+Tail,35.}};
     static constexpr Catalog C{1,{9.,.6,3.,.035,.14,.002,.00034,30.8,3./.014,1500.,
-        .8,89.6,4000.,450.,2.4,1.,.52,12000.},Gears,Drums,Lines};
+        .8,89.6,4000.,450.,2.4,1.,.52,12000.,.86},Gears,Drums,Lines};
     return C;
 }
 inline Build Stock(Id Device,Id Owner,std::array<Id,4> Instances,double EnergyJ)
@@ -257,6 +259,7 @@ inline Report Inspect(const Catalog& C,const Build& B,double LoadN=0.,double Tra
     R.Motor.Revision=B.Revision;
     R.Motor.Owner=B.Owner;
     if (!R.Motor.Valid()) return End(Result::Invalid,"Drive outside operating range");
+    R.CatalogVersion=C.Version;
     if (TravelM>R.ReachM) return End(Result::Range,"Not enough usable line");
     if (LoadN>R.LimitN) return End(Result::LineLimit,"Line working limit exceeded");
     if (LoadN>R.GearN) return End(Result::GearLimit,"Tooth load exceeded");

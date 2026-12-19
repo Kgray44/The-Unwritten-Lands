@@ -28,13 +28,18 @@ $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
 if ($DriveOnly -and $ShotOnly) {throw 'Choose one fixture group'}
-$cases=if ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
+$cases=if ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestLineView','Ingenuity/TestReelMounts','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff','WayfinderII/ReelRefit') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
 foreach ($test in $cases) {
     Confirm-PortableWindow
     if ($ShotOnly -and $test -ne 'Tether/TestShot') {continue}
     $name=Split-Path $test -Leaf
     $exe=Join-Path $dest "$name.exe"
     $log=Join-Path $dest "$name.txt"
+    if ($test -eq 'WayfinderII/ReelRefit') {
+        & cl.exe /nologo /std:c++20 /permissive- /EHsc /W4 /WX /c "/Fo$dest\$name.obj" "Tests/$test.cpp" > $log
+        if ($LASTEXITCODE) { $failed+=$name; Get-Content $log -Tail 5 } else { Write-Output "PASS $name static assertions" }
+        continue
+    }
     & cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
     if (!$LASTEXITCODE) {
         Confirm-PortableWindow

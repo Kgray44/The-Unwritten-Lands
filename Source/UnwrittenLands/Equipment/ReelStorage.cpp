@@ -2,9 +2,9 @@
 #include "../Horizon.h"
 #include "Net/UnrealNetwork.h"
 
-void AHorizonController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Properties) const
+void AHorizonController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Properties);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(AHorizonController,ReelEquipment,COND_OwnerOnly);
 }
 
