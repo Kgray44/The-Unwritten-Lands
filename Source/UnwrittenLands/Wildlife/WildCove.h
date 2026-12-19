@@ -2,6 +2,7 @@
 #include "WildEcology.h"
 #include "../ExpeditionMode.h"
 #include "../Verdant/Biosphere/Regional.h"
+#include "../Verdant/Terra/CoveArrival.h"
 
 namespace Wilds::Cove
 {
@@ -21,9 +22,10 @@ constexpr bool Policy(Version recipe,bool trial)
 
 inline bool Reference(const Valley::World* world,int revision)
 {
-    return world && world->Valid() && revision==1 && world->Producer==Valley::CoveRevision &&
-        world->Digest==0x13780f7cu && world->Field.Seed==1166u &&
-        world->Field.Radius==512. && world->Field.Relief==84.;
+    // Core owns world selection. ReadyValley has already checked the live
+    // recipe, owner and field. Use Terra's exact seed/producer/digest pairs.
+    return world && world->Valid() && revision==1 &&
+        Valley::Arrival::Matches(world->Field,Valley::Recipe,world->Producer,world->Digest);
 }
 
 // Match the retained fir contribution in FWindwardStand::Cover. Only
