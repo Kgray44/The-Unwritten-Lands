@@ -1,10 +1,11 @@
 // Build with WITH_EDITOR=0. Generate the test-only retained method
 // includes with Biosphere/WalkReplay.py <scratch> --passage. This path
 // only runs the signed water and stone pass before Wildwood::Grow.
-#include "Verdant/Terra/Seepage.h"
+#include "Verdant/Terra/AreteSeepage.h"
 #include "../Biosphere/WoodlandFixture.h"
 
 namespace S=V::Seepage;
+namespace R=V::AreteSeepage;
 using Disc=StockFixture::Rock;
 static void Walk(const std::vector<Disc>& bodies)
 {
@@ -33,6 +34,8 @@ static auto Stand(const V::World& w)
     namespace F=Verdant::Wildwood;
     PassageStand stock(PassageStand::WaterOnly{},w,[](const auto& land,const auto& r,const auto& q)
     {
+        if (land.Producer==R::Producer) return R::Inspect(land.Field,8,land,r,q).has_value();
+        if (land.Producer==V::Aretes::Producer) return V::Aretes::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Producer==S::Producer) return S::Inspect(land.Field,8,land,r,q).has_value();
         if (land.Field.Seed==232) return V::Corries::Inspect(land.Field,8,land,r,q).has_value();
         return V::Uplands::Inspect(land.Field,8,land,r,q).has_value();
@@ -71,7 +74,15 @@ static auto Stand(const V::World& w)
         w.Field.Seed,w.Producer,stock.Boulders,stock.Stones.size()-stock.Boulders,canopy.Count(),physical,
         static_cast<unsigned long long>(signature));
     const bool study=w.Producer==S::Producer;
-    if (w.Field.Seed==204)
+    if (w.Digest==V::Aretes::Signature)
+    {
+        assert(stock.Boulders==1901 && stock.Stones.size()==1901+956);
+        const bool fresh=w.Producer==R::Producer;
+        assert(canopy.Count()==(fresh?1441u:1446u) && physical==(fresh?1362u:1366u));
+        assert(signature==(fresh?0x3b999b13c20cec1eull:0x128116e085d8e493ull));
+        std::printf("snapshot=%llx\n",static_cast<unsigned long long>(canopy.Snapshot()));
+    }
+    else if (w.Field.Seed==204)
     {
         assert(stock.Boulders==1910 && stock.Stones.size()==1910+956);
         assert(canopy.Count()==(study?1604u:1608u) && physical==(study?1539u:1541u));
@@ -87,8 +98,43 @@ static auto Stand(const V::World& w)
     return canopy;
 }
 
+static void Ridge()
+{
+    const Coast::Field field{204,512.,84.};
+    const auto old=V::Aretes::Generate(field),trial=R::Generate(field);
+    const auto a=Stand(old),b=Stand(trial);
+    assert(!a.Current(trial) && !b.Current(old));
+    using Key=std::uint64_t;
+    std::map<Key,W::Stem> prior;
+    for (size_t i=0;i<a.Count();++i)
+    {
+        const auto p=*a.Parent(i);
+        assert(prior.emplace(p.Id,p).second);
+    }
+    int added=0,changed=0,newBodies=0,lostBodies=0;
+    const auto body=[](const W::Stem& p){return Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy;};
+    for (size_t i=0;i<b.Count();++i)
+    {
+        const auto p=*b.Parent(i);
+        const auto it=prior.find(p.Id);
+        if (it==prior.end()) {++added;newBodies+=body(p);continue;}
+        const auto& q=it->second;
+        assert(p.X==q.X && p.Y==q.Y && p.Z==q.Z);
+        changed+=p.Form!=q.Form;
+        newBodies+=body(p) && !body(q);
+        lostBodies+=body(q) && !body(p);
+        prior.erase(it);
+    }
+    for(const auto& [key,p]:prior) lostBodies+=body(p);
+    assert(prior.size()==38 && added==33 && changed==25 && lostBodies==35 && newBodies==31);
+    std::printf("lost=%zu added=%d forms=%d bodies removed=%d added=%d\n",
+        prior.size(),added,changed,lostBodies,newBodies);
+}
+
 int main()
 {
+    std::setvbuf(stdout,nullptr,_IONBF,0);
+    Ridge();
     for (unsigned seed:{204u,232u})
     {
         const Coast::Field f{seed,512.,84.};
