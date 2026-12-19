@@ -45,7 +45,7 @@ def read(log,windows):
                 assert not ready(visit.replace("generation=5","generation=4"))
                 assert not ready(visit+" WILDWOOD_EXTRA unavailable=SM_Underspray_CandleFir")
                 for marker in ("WILDWOOD_EXTRA layer=Juvenile proposed=", " form=Underspray_",
-                               "Underspray_ShadeFir total=", "code=443 ", "code=444 "):
+                               "Underspray_ShadeFir total=", "WILDWOOD_YOUNG code=443 ", "WILDWOOD_YOUNG code=444 "):
                     assert marker in visit and not ready(visit.replace(marker,"invalid",1)),marker
                 assert not ready(re.sub(r"(WILDWOOD_EXTRA layer=Juvenile .*? ids=)[0-9a-f]{16}",r"\g<1>0000000000000000",visit))
                 assert not ready(re.sub(r"(form=Underspray_\w+ total=\d+ class=)1",r"\g<1>0",visit))
