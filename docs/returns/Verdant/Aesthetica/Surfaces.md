@@ -298,6 +298,22 @@ Run [FractureTrips.py](../../../../Tests/Verdant/Aesthetica/FractureTrips.py) wi
 
 No channel reached 255 in these samples. The first two sky shifts and intervening shadows make absolute brightness a poor pass criterion. Compare matched positions under ordinary exposure. Normals use the uncarved Terra grid. The five high patches all predict median joint weight 1 at unit mix and negligible median near grain. Colour changes alone will leave the smooth 205 wall. Compare separate Ravines terrain with the same Fracture first. In 207 the flat patch lies around 1.95–2.19 m with maximum 1−Nz .00169. It excludes the rock treatments and sits below the dry soil transition. Check sand grain and ripples independently. In 222 isolate the raised plates from the textured slope below. Actual exposure history, wet or overcast behaviour, shimmer, BC filtering and resident mip levels remain unmeasured.
 
+### 116 ordinary solo menu
+
+Core `03dff7b8` now routes Glacier Shelf, Tidal Sound and River Gorge through Journey and the exact producer check. PASS in the ordinary solo-menu **WindowsEditor** walks, all using MI_Fracture on arrival and on reload. No packaged 116 or human acceptance claim. Use F10 → Explore Verdant Valleys, hold W and tap V. The isolated test strafed right with D, saved with K, created a new island with N and returned to the earlier waymark with B. Keep Fracture as the baseline for separate terrain and mesh comparisons.
+
+[FractureMenu.py](../../../../Tests/Verdant/Aesthetica/FractureMenu.py) takes the evidence root. `116-{Shelf,Sound,Gorge}WalkA` shots 10/14/15 match all nine 114 Uplands 07/11/12 player positions, field counts, digests, wind and dry state. The stand registrations agree between arrival and restore. Shots 16 and 18 share XY to logged precision, maximum absolute Z difference 2.2 mm. The checker rejected ten altered log examples including wrong material, mismatched terrain, pilot or tree producer, changed position and incomplete fields. No new game run by V4.
+
+| Route | 116 shot 14 display Y median ± std, same witness as 114 above | Observed issue |
+| --- | --- | --- |
+| Glacier Shelf | 210.58 ± 7.73 | Pale right wall remains. No clipped channel in this patch. Compare Ravines alone with unchanged shading. |
+| Tidal Sound | 172.40 ± 2.88 | Smooth centre sand persists through 19. Protect the bank and wash transition. |
+| River Gorge | 168.28 ± 13.82 | Repeated Scarp discs show most clearly in 10. Use 14 and 16 for movement. |
+
+Gorge shot 15 has new leaf coverage in the old crop, raising standard deviation from 14.47 to 30.10. A supplementary clear region [1246,186,1274,271) chosen after inspection reads 13.61 → 13.55. Keep both measurements. Shadows and exposure history can differ. These are controls for later comparisons.
+
+`V4ScarpFacesA` staged privately at `520ae2eb` with the verified 8,520-byte parent, Entry config and content-only project. Both recipe imports and source triangle counts passed. Awaiting Core’s direct authoring signal. No editor launch or new binary.
+
 ## Origin and cost
 
 V4 authored the fields from equations, seeded particle footprints and millimetre heights for The Unwritten Lands. No scan, photograph, external texture, extracted geometry, purchased pack or engine source was added. The derived graphs use the project's own StoneDetail and StreamDeposits masters and instances. The latter includes FootSoil. Project-owned work is for the project's authorized repository and builds. No separate third-party attribution or license is required for these procedural inputs. No new public license is granted here.
