@@ -7,13 +7,13 @@ import re
 import subprocess
 
 from Check import F1, F2, ROOT, SOURCE, Surfaces
-from Tools.Verdant.Aesthetica import Ridge
+from Tools.Verdant.Aesthetica import Bedrock, Ridge
 
 REL = Path("Content/UnwrittenLands/Verdant/Aesthetica")
 GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
-def inspect(project, ridge_only=False):
+def inspect(project, ridge_only=False, bedrock_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -28,6 +28,11 @@ def inspect(project, ridge_only=False):
                     texture = ("F2" if name == "Shingle" else "F1") + "/T_" + name + "_" + channel
                     references[texture] = []
                     references[master].append(texture)
+    if ridge_only and bedrock_only:
+        raise ValueError("Check one isolated project at a time")
+    if bedrock_only:
+        references = {k: v for k, v in references.items() if k.startswith("F1/") and
+                      ("Duff" in k or k.startswith("F1/T_Gneiss_"))}
     if ridge_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if ridge_only or (root / "F3").exists():
@@ -36,6 +41,13 @@ def inspect(project, ridge_only=False):
             master = "F3/M_" + kind
             references[master] = references["F1/M_Gneiss"]
             references["F3/MI_"+kind] = [master]
+    if bedrock_only or (root / "F4").exists():
+        shaders.update(Bedrock=Bedrock.bedrock(shaders["Duff"]), Outcrop=Bedrock.OUTCROP)
+        rock = ["F1/T_Gneiss_"+ch for ch in Surfaces.CHANNELS]
+        references["F4/M_Bedrock"] = references["F1/M_Duff"] + rock
+        references["F4/M_Outcrop"] = rock
+        for kind in ("Bedrock", "Outcrop"):
+            references["F4/MI_"+kind] = ["F4/M_"+kind]
     found = {p.relative_to(root).with_suffix("").as_posix() for p in root.rglob("*.uasset")}
     if found != set(references):
         raise ValueError("Wrong package set " + str(found ^ set(references)))
@@ -43,7 +55,7 @@ def inspect(project, ridge_only=False):
     for key, deps in sorted(references.items()):
         p = root / (key + ".uasset")
         data = p.read_bytes()
-        if ridge_only and key.startswith("F1/"):
+        if (ridge_only or bedrock_only) and key.startswith("F1/"):
             ref = "e2e9315f:" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
             if "oid sha256:"+sha256(data).hexdigest() not in pointer.splitlines():
@@ -73,5 +85,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", nargs="?", type=Path, default=ROOT)
     parser.add_argument("--ridge", action="store_true", help="Check the isolated F3 project")
+    parser.add_argument("--bedrock", action="store_true", help="Check the isolated F4 project")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.project, args.ridge), indent=2))
+    print(json.dumps(inspect(args.project, args.ridge, args.bedrock), indent=2))

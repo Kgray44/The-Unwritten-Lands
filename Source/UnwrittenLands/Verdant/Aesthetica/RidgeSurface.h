@@ -25,15 +25,20 @@ class FRidgeSurface
 {
     FSoftObjectPath Path;
     TWeakObjectPtr<UMaterialInstanceDynamic> Surface;
+    bool bMatchGround=false;
 
 public:
-    void Append(TArray<FSoftObjectPath>& Assets, bool bEnabled)
+    // Select the paired outcrop only after the actual F4 ground is bound.
+    // For this trial skip new relief if ForOutcrop returns the stock Rock.
+    void Append(TArray<FSoftObjectPath>& Assets, bool bEnabled, bool bBedrock=false)
     {
         Reset();
         if (!bEnabled) return;
-        const FSoftObjectPath Candidate(
+        const FSoftObjectPath Candidate(bBedrock ?
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Outcrop.MI_Outcrop") :
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F3/MI_Ledge.MI_Ledge"));
         if (!FPackageName::DoesPackageExist(Candidate.GetLongPackageName())) return;
+        bMatchGround=bBedrock;
         Path=Candidate;
         Assets.AddUnique(Path);
     }
@@ -47,9 +52,10 @@ public:
         auto* Parent=Cast<UMaterialInterface>(Path.ResolveObject());
         if (!IsValid(Parent) || Parent->GetPathName()!=Path.ToString()) return Rock;
         auto* Mat=UMaterialInstanceDynamic::Create(Parent,Owner);
-        if (!IsValid(Mat) || !IsValid(Mat->K2_GetTextureParameterValue(TEXT("VaBaseMap"))) ||
-            !IsValid(Mat->K2_GetTextureParameterValue(TEXT("VaNormalMap"))) ||
-            !IsValid(Mat->K2_GetTextureParameterValue(TEXT("VaORHMap")))) return Rock;
+        if (!IsValid(Mat) ||
+            !IsValid(Mat->K2_GetTextureParameterValue(bMatchGround ? TEXT("VcBaseMap") : TEXT("VaBaseMap"))) ||
+            !IsValid(Mat->K2_GetTextureParameterValue(bMatchGround ? TEXT("VcNormalMap") : TEXT("VaNormalMap"))) ||
+            !IsValid(Mat->K2_GetTextureParameterValue(bMatchGround ? TEXT("VcORHMap") : TEXT("VaORHMap")))) return Rock;
         Surface=Mat;
         Weather(Rock->K2_GetScalarParameterValue(TEXT("Wetness")));
         return Mat;
@@ -64,6 +70,7 @@ public:
     {
         Surface.Reset();
         Path.Reset();
+        bMatchGround=false;
     }
 };
 }

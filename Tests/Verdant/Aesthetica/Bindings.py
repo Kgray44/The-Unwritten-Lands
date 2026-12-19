@@ -24,6 +24,12 @@ def check_bound(material, name, wetness, u):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
+    if name == "F4/MI_Bedrock":
+        sets.append(("Vc", "F1", "Gneiss"))
+        if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
+            raise ValueError("Disabled cliff layer")
+        if not math.isclose(material.get_scalar_parameter_value("CliffTileCm"), 128.):
+            raise ValueError("Unexpected cliff scale")
     for prefix, edition, kind in sets:
         for channel in ("Base", "Normal", "ORH"):
             texture = material.get_texture_parameter_value(prefix + channel + "Map")
@@ -36,7 +42,7 @@ def check_bound(material, name, wetness, u):
 def verify(land, edition, shoulder=False):
     """Call once after Windward is ready. Load nothing and mutate no components."""
     import unreal as u
-    ground = {"F1": "F1/MI_Duff", "F2": "F2/MI_Shingle"}[edition]
+    ground = {"F1": "F1/MI_Duff", "F2": "F2/MI_Shingle", "F4": "F4/MI_Bedrock"}[edition]
     air = land.sample_environment(land.get_actor_location())
     if not air.valid or not 0 <= air.wetness <= 1:
         raise ValueError("Missing current island wetness")
@@ -59,10 +65,10 @@ def verify(land, edition, shoulder=False):
           f"stone={stone}")
 
 
-def verify_ledge(land):
+def _verify_shelves(land, target, prefix, scale):
     """Read the installed shelf and compare wetness with the actual Landscape MID."""
     import unreal as u
-    shelf = path("F3/MI_Ledge")
+    shelf = path(target)
     stock = "/Game/UnwrittenLands/Landscape/M_LittoralBeds.M_LittoralBeds"
     wet, plots = [], []
     for mesh in land.get_components_by_class(u.MeshComponent):
@@ -80,14 +86,45 @@ def verify_ledge(land):
                 mesh.get_collision_enabled() != u.CollisionEnabled.NO_COLLISION or
                 mesh.get_editor_property("cast_shadow")):
             raise ValueError("Unexpected shelf component or contact policy")
-        if not math.isclose(mat.get_scalar_parameter_value("TileCm"), 128.):
+        if not math.isclose(mat.get_scalar_parameter_value(scale), 128.):
             raise ValueError("Unexpected ledge scale")
         for suffix in ("Base", "Normal", "ORH"):
-            tex = mat.get_texture_parameter_value("Va"+suffix+"Map")
+            tex = mat.get_texture_parameter_value(prefix+suffix+"Map")
             if not tex or tex.get_path_name() != path("F1/T_Gneiss_"+suffix):
                 raise ValueError("Unexpected shelf texture " + suffix)
-        plots.append(mat.get_scalar_parameter_value("Wetness"))
+        plots.append(mat)
+    moisture = [mat.get_scalar_parameter_value("Wetness") for mat in plots]
     if not plots or not wet or not all(0 <= w <= 1 and math.isclose(w, wet[0], abs_tol=.001)
-                                       for w in wet+plots):
-        raise ValueError(f"Missing or inconsistent Landscape wetness {wet} shelf {plots}")
+                                       for w in wet+moisture):
+        raise ValueError(f"Missing or inconsistent Landscape wetness {wet} shelf {moisture}")
+    return plots, wet
+
+
+def verify_ledge(land):
+    import unreal as u
+    plots, wet = _verify_shelves(land, "F3/MI_Ledge", "Va", "TileCm")
     u.log(f"VA_LEDGE plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128")
+
+
+def verify_outcrop(land, expected=1):
+    import unreal as u
+    plots, wet = _verify_shelves(land, "F4/MI_Outcrop", "Vc", "CliffTileCm")
+    terrain, = land.get_components_by_class(u.GenesisTerrain)
+    floor = terrain.get_material(0)
+    if len(plots) != expected or floor.get_editor_property("parent").get_path_name() != path("F4/MI_Bedrock"):
+        raise ValueError("Unexpected shelf count or mismatched ground")
+    for k, threshold in (("DetailStrength",.88), ("CliffMix",1.), ("SurfaceMix",1.)):
+        if not floor.get_scalar_parameter_value(k) >= threshold-1.e-5:
+            raise ValueError("Partial ground coverage at the outcrop on " + k)
+    for mat in plots:
+        for k in ("CliffTileCm", "CliffRelief", "Bedding", "GrainRelief", "WetDarkening", "WetGloss"):
+            if not math.isclose(floor.get_scalar_parameter_value(k), mat.get_scalar_parameter_value(k),
+                                abs_tol=1.e-5):
+                raise ValueError("Ground and outcrop differ on " + k)
+        a, b = (m.get_vector_parameter_value("GroundTint") for m in (floor,mat))
+        if any(abs(getattr(a,k)-getattr(b,k))>1.e-5 for k in "rgb"):
+            raise ValueError("Mismatched GroundTint")
+    soil = floor.get_scalar_parameter_value("GroundWetness")
+    if not math.isclose(soil, wet[0], abs_tol=.016):
+        raise ValueError(f"Ground {soil} differs from settled Landscape wetness {wet[0]}")
+    u.log(f"VA_OUTCROP plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128 soil={soil:.4f}")

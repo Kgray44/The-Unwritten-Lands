@@ -13,8 +13,8 @@ OUTPUT = ROOT / "Tests/Verdant/Aesthetica/Generated"
 ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
-def stage(source, job, bars=False, ridge=False):
-    if not job.isalnum() or job in ("F1", "F2", "F3"):
+def stage(source, job, bars=False, ridge=False, bedrock=False):
+    if not job.isalnum() or job in ("F1", "F2", "F3", "F4"):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -27,17 +27,19 @@ def stage(source, job, bars=False, ridge=False):
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if ridge:
-        if bars:
+    if ridge or bedrock:
+        if bars or (ridge and bedrock):
             raise ValueError("Use independent private projects")
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-        for name in ("M_Gneiss", "MI_Gneiss", *("T_Gneiss_"+ch for ch in CHANNELS)):
+        base = "Duff" if bedrock else "Gneiss"
+        maps = ("Gneiss", "Duff") if bedrock else ("Gneiss",)
+        for name in ("M_"+base, "MI_"+base, *("T_"+m+"_"+ch for m in maps for ch in CHANNELS)):
             asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F1"/(name+".uasset"), "e2e9315f")
     else:
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
-    editions = () if ridge else (("F1", "F2") if bars else ("F1",))
+    editions = () if ridge or bedrock else (("F1", "F2") if bars else ("F1",))
     for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
@@ -69,5 +71,6 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--bars", action="store_true")
     mode.add_argument("--ridge", action="store_true")
+    mode.add_argument("--bedrock", action="store_true")
     args = p.parse_args()
-    stage(args.source, args.job, args.bars, args.ridge)
+    stage(args.source, args.job, args.bars, args.ridge, args.bedrock)

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
-from Tools.Verdant.Aesthetica import Bake, Ridge, Surfaces
+from Tools.Verdant.Aesthetica import Bake, Bedrock, Ridge, Surfaces
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -25,6 +25,72 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_bedrock_paths(self):
+        stock = Surfaces.derive("Duff", SOURCE["Duff"])
+        code = Bedrock.bedrock(stock)
+        with self.assertRaises(ValueError):
+            Bedrock.bedrock(stock+"// changed inputs")
+        self.assertIn(layer("M_StreamDeposits"), code)
+        self.assertEqual(stock.split("float loose =")[0], code.split(Bedrock.MASK)[0])
+        self.assertEqual(stock[stock.index("float2 printDelta="):],code[code.index("float2 printDelta="):])
+        for text in (code, Bedrock.OUTCROP):
+            self.assertEqual(text.count(Bedrock.SECTION),1)
+            self.assertNotRegex(text,r"WorldPositionOffset|PixelDepthOffset|CameraPosition")
+        self.assertLess(code.index("float3 vcDx"),code.index("if (vcMask>0.)"))
+        self.assertLess(code.index("float2 vaDx"),code.index("if (vaAmount>0.)"))
+        self.assertLess(code.index("turf *= 1.-vcMask;"),code.index("float vaAmount ="))
+        self.assertEqual(code.count(".SampleGrad("),9)
+        self.assertNotIn("Texture2DSample(",code)
+        self.assertNotRegex(Bedrock.SECTION.split("if (vcMask>0.)")[1], r"ddx\(|ddy\(|fwidth\(")
+        # Preserve the original shoreline, stream UV1, flat turf and
+        # artist zeroes. Check T1's exposed RGB contract after quantization.
+        def mask(z, nz, gb, bank, strength=.88, mix=1.):
+            stone = 1.-Bake.smooth(.017,.063,gb)
+            return (Bake.smooth(4.5,7.,z)*(1.-Bake.smooth(0.,.0025,bank))*
+                    Bake.smooth(.02,.88,stone)*Bake.smooth(.06,.20,1.-nz)*
+                    Bake.smooth(0.,.88,strength)*mix)
+        for exclude in [(4.5,.6,.015,0.),(20.,1.,.015,0.),(20.,.6,.085,0.),
+                        (20.,.6,.015,.0025),(73.,.6,.015,0.,0.),(73.,.6,.015,0.,.88,0.)]:
+            self.assertEqual(mask(*exclude),0.)
+        self.assertAlmostEqual(mask(7.,.80,.026,0.),1.)
+        self.assertEqual(mask(10.,.784824,.022059,0.),1.)  # southern contact e6e671f6
+        self.assertEqual(mask(72.,.606,4./255.,0.),1.)
+        self.assertLess(.0025*(1.+.5*(.97+1.44+.71)),.01)
+        self.assertTrue(np.all(np.diff(mask(72.,np.linspace(1.,.3,1001),.015,0.))>=0.))
+
+    def test_windward_sections(self):
+        # Sample the V01 north face as well as both signs of every compass
+        # heading. A sign change must have zero blend weight on that chart.
+        basis = np.asarray(Bedrock.FRAMES)
+        u,v = basis[:,:,0],basis[:,:,1]
+        self.assertLess(abs((u*v).sum(axis=-1)).max(),2.e-6)
+        self.assertLess(abs(u @ [0.,-.118,1.]).max(),2.e-6)
+        self.assertLess(abs(np.linalg.norm(basis,axis=-1)-1.).max(),2.e-6)
+        planes = np.cross(u,v)
+        headings = np.radians(np.arange(0,360,.5))
+        z = np.linspace(.001,.94,80)[:,None]
+        x,y = np.sqrt(1-z*z)*np.cos(headings),np.sqrt(1-z*z)*np.sin(headings)
+        n = np.stack([x,y,np.broadcast_to(z,x.shape)],axis=-1)
+
+        def check(normals):
+            axis = normals[...,:2] @ np.array([[-.907735,.419543],[-.419543,-.907735]])
+            power = axis**2
+            a = Bake.smooth(.20,.80,power[...,0]/power.sum(axis=-1))
+            for i,wgt in enumerate([a,1-a]):
+                side = (axis[...,i]<0).astype(int)
+                cosine = (normals*planes[i,side]).sum(axis=-1)
+                self.assertGreater(cosine[wgt>0].min() if (wgt>0).any() else 1.,.35)
+                self.assertTrue(np.all(wgt[abs(axis[...,i])<.001]==0))
+            return a
+        check(n)
+        # Envelope from Terra's 44 V01 ray hits. A single three-read
+        # projection, well-conditioned before intentional fine warping.
+        import itertools
+        samples = np.asarray(list(itertools.product((-.736,-.713),(-.350,-.313),(.589,.615))))
+        samples /= np.linalg.norm(samples,axis=1,keepdims=True)
+        self.assertTrue(np.all(check(samples)==1.))
+        self.assertGreater((samples @ planes[0,0]).min(),.999)
+
     def test_fitted_shoulder(self):
         # Geometry only. _boulder is the pure source of SM_BoulderFit LOD0.
         # Neither the editor nor a cooked mesh is present in this test.
@@ -188,7 +254,11 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate):
-    if kind == "Shingle":
+    if kind == "Bedrock":
+        code = Bedrock.bedrock(Surfaces.derive("Duff", original))
+    elif kind == "Outcrop":
+        code = Bedrock.OUTCROP
+    elif kind == "Shingle":
         code = Surfaces.with_shingle(Surfaces.derive("Duff", original))
     elif kind == "Shoulder":
         code = Ridge.shoulder(Surfaces.derive("Gneiss", original))
@@ -200,8 +270,9 @@ def compile_body(dxc, kind, original, candidate):
     head += "cbuffer Extra { float TileCm, SurfaceMix, ReliefGain, Roughness, Variation;\n"
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
     head += "float " + ",".join(Surfaces.BAR_PARAMS) + "; float BedDetail, Wetness;\n"
+    head += "float " + ",".join(Bedrock.PARAMS) + ", CliffMix;\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
-    for prefix in ("Va", "Vb"):
+    for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
             head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
     head += """
@@ -216,7 +287,12 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
     float3 SurfaceNormal;
 """
-    if kind == "Ledge":
+    if kind in ("Bedrock","Outcrop"):
+        head += """
+    struct PixelInputs { float3x3 TangentToWorld; } Parameters;
+    Parameters.TangentToWorld = float3x3(float3(1,0,0),float3(0,1,0),RockNormal);
+"""
+    if kind in ("Ledge","Outcrop"):
         head += """
     float3 Point=PositionCm, RidgeNormal=RockNormal, Pigment=VertexData.rgb;
     float Edge=VertexData.a;
@@ -236,7 +312,8 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
         print(kind, "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
-        reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3}
+        reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
+                 "Bedrock": 9, "Outcrop": 6}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -252,4 +329,6 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Shingle", SOURCE["Duff"], True)
         compile_body(args.dxc, "Shoulder", SOURCE["Gneiss"], True)
         compile_body(args.dxc, "Ledge", None, True)
+        compile_body(args.dxc, "Bedrock", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Outcrop", None, True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)
