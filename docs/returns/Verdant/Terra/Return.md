@@ -8,6 +8,35 @@
 
 **Unreal Editor experiment.** Core tested disposable worlds at 560f9721 and the recut headland at 06b2f16d. On the 47.718 m W and V walk the sea opens ahead. Look to the right at the new tree ledges and receding cliff. In the Estuary survey the same headland is on the left. The older slope was one steep wall with stretched tan ground. Several isolated rocks and drawn lines remain in the recut trial. These captures predate the support filter and fine relief.
 
+### Read-only cove survey · offline only
+
+**PASS offline** 42944d5f99411a164df9e488519aa94b19007e1e and test 0729a356e9f40ced95978380221bd88c92158e71. Take `CoveBoundary.h` over d982e7c9. Only unchanged solo Cove, producer 54530103, digest 13780f7c, original authored revision 1. No activation, map changes, new water solver or change to v7. This stricter envelope supersedes the proxy distances in the earlier patch test.
+
+**Core caller** in `Terra::Valley::Cove`, abbreviated `C`. Bind the Permit below to the full original Bed and BedFaces. A BuildToken must change on every rebuild or re-entry, even into the same save. FootprintRevision and Key.Exclusions cover stand, external and pending changes. WaterRevision covers the entire fitted and shore envelope. Bind GeometryRevision to the exact immutable post-stitch buffers. Change the revisions or invalidate on any relevant change.
+
+```cpp
+C::SurveyStamp frozen{permit, buildToken, footprintRevision, waterRevision,
+    originalSolo, waterEnvelopeConfirmed, noOtherWater};
+if (!frozen.Ready(island)) return; // game thread only
+```
+
+- Freeze `C::FloorContact{x,y,localFloorCm,kind}` from the same post-carve authority, 57² entries in increasing Y from −4 to 52 m with X from 44 to 100 m varying fastest. Use `C::ContactKind::Dry` or `Wet` from known contacts, including the wet edge. Outside, unrecognized or missing contact means Unknown. Never classify real water from a material, a dry point or the generator's habitat distances.
+- Certify the 120 cm SampleGround cutoff and complete BuildCreek / BedAt footprint. A separate explicit no-other-water grant is required. All three flags default false. The survey covers every cell containing a triangle with any corner at or below 120 cm, all carved and stitched cells and a further 4 m around the fitted footprint. Distances are conservative horizontal lower bounds in metres capped at 32. This covers tidal and bank motion without assuming a specific wave phase.
+- Obtain Biosphere's `stand.Resolve(key)` and an independent optional span of external closed boxes for roads, edits, engineering, pending work and remaining supports. Cover [31,113] × [−17,65] m including outside centres with overlapping footprints. A known empty span requires full coverage. Unknown, malformed or over 2,048 total boxes refuses the survey. Copy or pin all inputs before worker access, including the original World. Never retain the pointer from ReadyValley or borrow a mutable stand across a tick.
+
+```cpp
+C::SurveyInput<FVector> src{frozen, faces, bed, contacts, standMasks, externalMasks};
+auto survey = C::BoundarySurvey::Evaluate(pinnedWorld, current, src);
+if (!survey) return;
+// Core revalidates the same stamp and grants Approved and SurveyComplete.
+auto staged = survey->Stage(pinnedWorld, approved, src.Faces, src.Bed);
+if (!staged) return;
+```
+
+On the game thread require both `survey->Current(fresh.Ready(island),fresh)` and `staged->Current(fresh.Base)` immediately before any use or handoff. Keep the current ready geometry on failure. The survey checks the floor to 10⁻⁶ cm in this dry-layout window. A mismatched station, invalid wet extent, unknown contact or stale revision refuses the whole candidate. Off-thread work must leave the active world untouched.
+
+**Reproduction and limits.** Build CovePatch.cpp with CoveBoundary.inl using the mask fixture below. Append `--survey` after the mask path for this pass only. MSVC 19.44, Ryzen AI 7 350, idle priority. The offline owner and contact kinds are synthetic. The latest pass checked 405 low and 381 fitted triangle bounds against all 3,249 stations. Minimum channel lower bound 28 m. 719 masked stations, 1,596 within the shore buffer. 56 original faces became 794 including 34 transitions, with 130,042 total vertices and 258,438 triangles. 1,696,043 ground probes, maximum error 8.19 × 10⁻¹² cm. The 16.5 cm cut and 6,321 matched forward / reverse samples survived. Survey-owned capacity 231,872 B, input contacts 77,976 B. First survey 3.553 ms, 20 replays 4.332 / 5.066 / 5.166 ms median / p95 / worst. Survey p95 reached 12.533 ms in the earlier pass. Combined survey and full staging 15.511 / 18.501 / 18.626 ms with identical positions, indices, offsets and splices in all 20 repeats. These are shared-machine CPU diagnostics excluding capture, collision and upload. Stage off tick. **NOT RUN** real contact collection, actual stand and external coverage, live handoff or engine timings.
+
 ### Full cove replacement · offline only
 
 **PASS offline** d982e7c9da25de57fec13f0f517701880c194d09 plus test f58172e3b8202d3e7372fbe5fcc9228203d2a522. Take `CoveSurface.h` over 8772db99. The single approved v8 13780f7c cove uses the same masks, recipe, fixed aim and route below. The upper wall cut is 16.5 cm deep at the reference station. Both directions matched at all 6,321 sightline points on the full staged mesh. The displacement projects to 33.46–34.22 px. This is a geometric prediction. No new Unreal capture or visible gameplay change is claimed.
