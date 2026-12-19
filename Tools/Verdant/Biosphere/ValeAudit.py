@@ -9,7 +9,7 @@ import Vale
 from ValeGeometry import add, cross, sub, PIVOT
 
 MATERIAL_SHA = "ffe2fd5c52762f93d4333de155328ddb37974e83bb2b1f315c94952b7d2e7289"
-CAP = {1: .15, 2: .17, 3: .14}
+CAP = {0: 0., 1: .15, 2: .17, 3: .14}
 MIN_SCALE = .54
 MAX_SCALE = 1.4384
 MIN_HEIGHT_RATIO = .84
