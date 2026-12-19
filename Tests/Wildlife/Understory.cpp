@@ -154,9 +154,11 @@ static void Walk(const Route& route)
             const std::array<Herd::Vector,1> people{Herd::Delta(at,axis.Scale(8.))};
             for (unsigned decision=1;decision<=4;++decision)
             {
+                int probes[Herd::Size]{};
                 const auto flee=Herd::Choose(a.Key,decision,family,at,at,people,true,
                     [&](int i,Herd::Vector end)
                     {
+                        Require(++probes[i]<=4,"too many individual corridor checks");
                         const auto step=Herd::Delta(end,family[i]);
                         for (int k=1;k<=16;++k)
                             if (!route.Clear(family[i].X+step.X*k/16.,family[i].Y+step.Y*k/16.,.65))
@@ -175,6 +177,118 @@ static void Walk(const Route& route)
     Require(outer[Deer] && outer[Rabbit]>=3 && outer[Squirrel]>=8,"empty outer woods");
     Require(mobile+bolts+climbs==int(route.Sites.size()),"blocked family escape");
     std::cout<<"proxy flight families="<<mobile<<" rabbits="<<bolts<<" climbs="<<climbs<<std::endl;
+}
+
+
+// The player walks up again from the exposed side after the first move.
+static std::array<int,Count> Pursuit(const Route& route,bool dense,int waves)
+{
+    std::array<int,Count> withheld{},retry{},responded{},outer{};
+    for (const auto& a:route.Sites)
+    for (int side=0;side<8;++side)
+    {
+        const auto at=Herd::Vector{a.X,a.Y};
+        auto axis=Herd::Direction(a.Heading+Herd::Circle*side/8.);
+        if (a.Kind==Squirrel)
+        {
+            Bark::Hold here{a.Angle,a.Height},last=here;
+            const auto first=Bark::Choose(a.Key,1,here,last,true,false,here.Angle+.5*Herd::Circle);
+            here=first.To;
+            const auto away=here.Angle+.5*Herd::Circle+(side-3.5)*.22;
+            Require(first.Distance>0.,"lost opening grip");
+            int wave=1,attempt=1;
+            for (;wave<waves;++wave)
+            {
+                const double out=wave==1?away:here.Angle+.5*Herd::Circle-(side-3.5)*.22;
+                int k=0;
+                for (;k<4;++k)
+                {
+                    const auto flee=Bark::Choose(a.Key,++attempt,here,last,true,false,out,dense);
+                    if (flee.Distance<=0.) continue;
+                    Require(Bark::ClearPath(here,flee.To) && flee.Distance>=11. &&
+                        flee.To.Height>=here.Height-4. && Bark::Length(flee.To,last)>=8.,"unsafe grip");
+                    last=here;
+                    here=flee.To;
+                    break;
+                }
+                if (k==4) break;
+            }
+            if (wave==waves && at.Size2()>255.*255.) ++outer[a.Kind];
+            ++(wave<waves?withheld:attempt>waves?retry:responded)[a.Kind];
+            continue;
+        }
+        if (a.Kind==Rabbit)
+        {
+            auto from=at;
+            bool success=true;
+            auto forward=Herd::Direction(a.Heading);
+            for (int wave=0;wave<waves;++wave)
+            {
+                const std::array<Hare::XY,1> people{axis.Scale(-1.7)};
+                const auto key=a.Key^Scramble(1+wave*2);
+                const auto escape=Hare::Escape(people,forward,[&](Hare::XY step)
+                {
+                    for (int k=1;k<=9;++k)
+                        if (!route.Clear(from.X+step.X*k/9.,from.Y+step.Y*k/9.,.45)) return false;
+                    return true;
+                },Hare::Jink(Unit(key),Unit(key+1)));
+                if (!escape.Clear) { success=false;break; }
+                Require(Hare::Away(people,escape.Direction),"approached person");
+                forward=escape.Direction;
+                from=Herd::Add(from,forward.Scale(escape.Metres));
+                axis=forward;
+            }
+            if (success && at.Size2()>255.*255.) ++outer[a.Kind];
+            ++(success?responded:withheld)[a.Kind];
+            continue;
+        }
+        auto family=Herd::AtGlade(at,a.Heading);
+        auto previous=at;
+        std::vector<Stem> near;
+        for (const auto& tree:route.Trees)
+            if (Square(tree.X-a.X)+Square(tree.Y-a.Y)<36.*36.) near.push_back(tree);
+        Route local{route.Terrain,near};
+        int attempts=0,wave=0;
+        for (;wave<waves;++wave)
+        {
+            auto center=Herd::Center(family);
+            const std::array<Herd::Vector,1> people{Herd::Delta(center,axis.Scale(8.))};
+            int k=0;
+            for (;k<4;++k)
+            {
+                int probes[Herd::Size]{};
+                const auto pick=Herd::Choose(a.Key,++attempts,family,center,previous,people,true,
+                    [&](int i,Herd::Vector end)
+                    {
+                        Require(++probes[i]<=4,"too many individual corridor checks");
+                        const auto step=Herd::Delta(end,family[i]);
+                        for (int j=1;j<=16;++j)
+                            if (!local.Clear(family[i].X+step.X*j/16.,family[i].Y+step.Y*j/16.,.65))
+                                return false;
+                        return true;
+                    },k!=0,dense);
+                Require(pick.Probes<=4,"exceeded terrain budget");
+                if (!pick.Seconds) continue;
+                if (dense && k) Require(pick.Seconds>=.44,"bound shorter than turn");
+                for (int i=0;i<Herd::Size;++i)
+                    Require(Herd::Delta(people[0],family[i]).Dot(Herd::Delta(pick.To[i],family[i]))<=1.e-7,
+                        "retry toward visitor");
+                previous=center;
+                family=pick.To;
+                axis=Herd::Delta(Herd::Center(family),center).Unit();
+                break;
+            }
+            if (k==4) break;
+        }
+        if (wave==waves && at.Size2()>255.*255.) ++outer[a.Kind];
+        ++(wave<waves?withheld:attempts>waves?retry:responded)[a.Kind];
+    }
+    std::cout<<(dense?"dense":"control");
+    for (Species k:{Deer,Rabbit,Squirrel})
+        std::cout<<" "<<Catalogue[k].Name<<" "<<responded[k]<<"/"<<retry[k]<<"/"<<withheld[k];
+    std::cout<<std::endl;
+    if (dense) Require(outer[Deer] && outer[Squirrel] && outer[Rabbit],"no outer pursuit");
+    return withheld;
 }
 
 static void Run(const std::string& dir,const std::string& name,const Land::FEntry& entry,int expected)
@@ -217,6 +331,13 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
                         break;
                     }
             Walk(route);
+            // Successful on first try / after retries / held for lack of a clear route.
+            for (int waves:{2,3})
+            {
+                const auto control=Pursuit(route,false,waves),dense=Pursuit(route,true,waves);
+                Require(dense[Deer]<control[Deer] && dense[Squirrel]<control[Squirrel] &&
+                    dense[Rabbit]==control[Rabbit],"no improved repeated escape");
+            }
             const auto blocked=Grove::Visit(1,8,world,canopy,[](auto,auto){return false;});
             Require(blocked.Probes<=Grove::ProbeLimit && blocked.Families==Grove::Bands{} &&
                 blocked.Climbers==Grove::Bands{} && blocked.Refuges==Grove::Bands{},"unsafe fallback");

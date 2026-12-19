@@ -33,7 +33,7 @@ inline double DeerYaw(const FWildSite& S,int I,double T)
 }
 bool GladeFit(UWorld& World,const AIsland& Land,FVector Source,FVector& To,double Now,FVector Facing=FVector::ForwardVector,SenseWork* Work=nullptr);
 bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
-               TConstArrayView<Walker> People,SenseWork& Work,bool Audit);
+               TConstArrayView<Walker> People,SenseWork& Work,bool Audit,bool Dense);
 void DeerPose(Pose& A,const AIsland& Land,const FWildSite& S,int I,double Now,double Active);
 void DrawDeer(Skin& Shape,const Pose& A,const AIsland& Land,int Index,const FWildSite& Site,double Time);
 }

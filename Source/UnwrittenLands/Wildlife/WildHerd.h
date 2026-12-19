@@ -72,7 +72,7 @@ inline Family AtGlade(Vector center,double yaw)
 // corridor. Reject crossing routes even with staggered reaction times.
 template<class Visitors,class Clear>
 Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
-            Vector previous,const Visitors& visitors,bool flight,Clear clear,bool retry=false)
+            Vector previous,const Visitors& visitors,bool flight,Clear clear,bool retry=false,bool dense=false)
 {
     const auto seed=Scramble(key^Scramble(decision));
     const auto center=Center(at);
@@ -88,19 +88,28 @@ Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
                 {nearest=d;out=delta;}
             }
     const double heading=flight && nearest>.01 ? std::atan2(out.Y,out.X) : Circle*Unit(seed);
+    // Only after the normal escape search has failed. Between
+    // close trunks a shorter bound can open another angle for the family.
+    const bool weave=dense && flight && retry;
     Plan plan{at};
     for (int n=0;n<12;++n)
     {
-        const bool shortLeg=n>=6;
+        const bool shortLeg=weave || n>=6;
         // If all four probes failed, repeating forward and the same
         // flank at two lengths can pin the family behind one trunk.
         // Split the retries across both sides. Keep the first escape,
-        // close-range separation and quiet browsing unchanged.
+        // close-range separation rules and quiet browsing unchanged.
         const bool opposite=retry && nearest>=4.*4. && (shortLeg!=(decision%2==0));
-        const double turn=flight?(.16*(Unit(seed+1u)-.5)+(opposite?-.43:.43)*((n%6+1)/2)*(n%2?1.:-1.)):n*2.399963;
+        double turn=flight?(.16*(Unit(seed+1u)-.5)+(opposite?-.43:.43)*((n%6+1)/2)*(n%2?1.:-1.)):n*2.399963;
+        if (weave)
+        {
+            constexpr double fan[]={0.,.84,-.84,.43,-.43,1.09,-1.09,.23,-.23,.66,-.66,0.};
+            turn=fan[n]*(decision%2?1.:-1.)+.27*(PathUnit(seed,n,26u)-.5);
+        }
         const Vector axis=Direction(heading+turn),side{-axis.Y,axis.X};
         double length=(flight?6.1:1.45)+PathUnit(seed,n,7u)*(flight?1.3:2.4);
-        if (shortLeg) length*=.52;
+        if (weave) length=1.14+.57*PathUnit(seed,n,7u);
+        else if (shortLeg) length*=.52;
         Family end{};
         double longest=0.;
         bool safe=true;
@@ -116,7 +125,7 @@ Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
                 correction=Add(correction,gap.Unit().Scale(.32*space));
             }
             const auto shift=side.Scale((PathUnit(seed,n,71u+i)-.5)*.64);
-            auto step=Add(axis.Scale(length),Add(correction,shift));
+            auto step=Add(axis.Scale(length),Add(correction,shift).Scale(weave?.42:1.));
             // A visitor between the adults rules out every parallel
             // translation. Let the nearer side peel around them on a
             // short leg, then check all visitors and family spacing again.
@@ -150,7 +159,9 @@ Plan Choose(uint32_t key,uint32_t decision,const Family& at,Vector settled,
         const auto goal=Center(end);
         if (!safe || Delta(goal,previous).Size2()<1. ||
             (!flight && Delta(goal,settled).Size2()>11.*11.)) continue;
-        const double duration=longest/(flight?4.95:1.04);
+        // Allow the head and body turn to finish before the short
+        // bound lands. Stagger and family spacing use this same clock.
+        const double duration=weave?std::max(.44,longest/4.95):longest/(flight?4.95:1.04);
         const Plan trial{end,duration};
         for (int k=1;k<=12 && safe;++k)
             safe=Together(Locations(at,trial,(duration+Lag(2,flight))*k/12.,flight));

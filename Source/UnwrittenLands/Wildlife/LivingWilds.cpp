@@ -230,7 +230,7 @@ void ALivingWilds::Sense(double Now)
     {
         if (Site.Kind==Wilds::Deer)
         {
-            if (Wilds::GuideDeer(*GetWorld(),*Island,Site,Now,Players,Work,Audit)) ForceNetUpdate();
+            if (Wilds::GuideDeer(*GetWorld(),*Island,Site,Now,Players,Work,Audit,bUnderstory)) ForceNetUpdate();
             continue;
         }
         if (Site.Kind==Wilds::Rabbit)
@@ -252,7 +252,7 @@ void ALivingWilds::Sense(double Now)
             const auto Sky=Island->ClimateAt(Now);
             const double Active=Wilds::Activity(Wilds::Squirrel,Sky.Elevation,Island->RainAt(Site.Origin,Now),
                 Island->WindAt(Now).Size()+Island->GustAt(Site.Origin,Now),Site.Shelter);
-            if (Wilds::GuideClimber(Site,Now,Near,Away,Active))
+            if (Wilds::GuideClimber(Site,Now,Near,Away,Active,bUnderstory))
             {
                 ForceNetUpdate();
                 const auto& Leg=Site.Climb[0];

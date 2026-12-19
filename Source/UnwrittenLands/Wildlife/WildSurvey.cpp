@@ -72,6 +72,7 @@ void ALivingWilds::Survey(double Now)
     const bool Forest=Trial && !FParse::Param(FCommandLine::Get(),TEXT("NoWildsForest"));
     const bool Expand=Forest && SurveyForestVersion==1 && Island->IsWildwood() &&
         !FParse::Param(FCommandLine::Get(),TEXT("NoWildsUnderstory"));
+    bUnderstory=Expand;
     const auto* Canopy=Expand ? Island->ReadyCanopy() : nullptr;
     const auto* Valley=Expand ? Island->ReadyValley() : nullptr;
     if (Expand && (!Canopy || !Valley))

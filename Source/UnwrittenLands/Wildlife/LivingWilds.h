@@ -230,6 +230,7 @@ private:
     // is no census to sense. Reuse that deadline for bounded retries.
     FGuid PendingCove;
     int32 SurveyForestVersion=0;
+    bool bUnderstory=false;
     double NextSense=0.;
     void Survey(double Now);
     void Sense(double Now);

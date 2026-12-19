@@ -81,7 +81,7 @@ inline double Length(Hold a,Hold b)
 }
 struct Move {Hold To; double Distance;};
 inline Move Choose(uint32_t key,uint32_t attempt,Hold here,Hold last,bool threat,
-                   bool shelter,double away)
+                   bool shelter,double away,bool dense=false)
 {
     Move result{here,0.};
     double best=-1.e6;
@@ -102,6 +102,21 @@ inline Move Choose(uint32_t key,uint32_t attempt,Hold here,Hold last,bool threat
         const double merit=threat?27.*cover+.95*rise+8.*u:
             shelter?rise+10.*u:38.*u-.48*std::abs(distance-27.);
         if (merit>best) {best=merit;result={next,distance};}
+    }
+    // At the top of a safe climb, an exposed squirrel can sidestep
+    // around the shaft. Keep the same grip and branch clearance rules.
+    if (dense && threat && result.Distance==0. && std::cos(here.Angle-away)<-.45)
+    {
+        const double bend=.12*Unit(seed);
+        for (double arc:{1.84+bend,-1.84-bend,1.23-bend,-1.23+bend,.74,-.74,.66,-.66})
+        for (double dz:{0.,8.,-4.})
+        {
+            const Hold next{std::remainder(here.Angle+arc,Circle),here.Height+dz};
+            const double gain=std::cos(next.Angle-away)-std::cos(here.Angle-away);
+            if (gain<.20 || Length(last,next)<8. || !ClearPath(here,next)) continue;
+            const double merit=27.*gain+.95*dz;
+            if (merit>best) {best=merit;result={next,Length(here,next)};}
+        }
     }
     return result;
 }

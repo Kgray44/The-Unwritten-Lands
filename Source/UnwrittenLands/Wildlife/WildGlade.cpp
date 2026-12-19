@@ -63,7 +63,7 @@ static FDeerStride GaitAt(const FWildSite& S,int I,double Now)
 }
 
 bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
-               TConstArrayView<Walker> People,SenseWork& Work,bool Audit)
+               TConstArrayView<Walker> People,SenseWork& Work,bool Audit,bool Dense)
 {
     if (S.Herd.Num()!=Herd::Size) return false;
     const bool Moving=Now<S.HerdStart+S.HerdDuration+Herd::Lag(2,S.bRunning);
@@ -143,7 +143,7 @@ bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
         {
             Goals[I]=FVector(100.*Goal.X,100.*Goal.Y,Feet[I].Z);
             return GladeFit(World,Land,Feet[I],Goals[I],Now,FVector::ForwardVector,&Work);
-        },RetryEscape);
+        },RetryEscape,Dense);
     if (Route.Seconds<=0.)
     {
         S.RetryAt=Now+.48;

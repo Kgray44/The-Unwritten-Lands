@@ -39,7 +39,7 @@ inline void ClimbPose(Pose& A,const FWildSite& Site,double T,double Alert,double
     A.Position=BarkAt(Leg,C.At)+Out*(6.4+.58*C.Effort*FMath::Sin(A.Beat)-.65*A.Rest);
 }
 
-inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,double Active)
+inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,double Active,bool Dense)
 {
     if (Site.Climb.Num()!=1) return false;
     auto& Leg=Site.Climb[0];
@@ -53,7 +53,7 @@ inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,dou
     const auto Attempt=++Site.ClimbAttempt;
     Site.NextForage=Now+(Threat?1.25:Shelter?17.:1.8)+PathUnit(Site.Key,Attempt,33u)*(Threat?1.:5.);
     if (!Threat && Shelter && Here.Height>108.) return false;
-    const auto Next=Bark::Choose(Site.Key,Attempt,Here,Grip(Leg.From),Threat,Shelter,Escape);
+    const auto Next=Bark::Choose(Site.Key,Attempt,Here,Grip(Leg.From),Threat,Shelter,Escape,Dense);
     if (Next.Distance<.01 && (!NewThreat || Now>=Leg.Start+Leg.Duration)) return false;
     // No clear escape while foraging. Interrupt at the current grip
     // and try another route instead of finishing a move toward danger.
