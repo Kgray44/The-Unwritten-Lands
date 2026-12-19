@@ -1,7 +1,7 @@
 #pragma once
 #include "Landscape.h"
 #include "Ford.h"
-#include "MeadowDrifts.h"
+#include "DuneEdge.h"
 #include "MixedStand.h"
 #include "Retained.h"
 #include <vector>
@@ -24,8 +24,9 @@ class WalkRoots
 {
     // The query never extends past 5 m (3.5 m retained + 1.23 m proposal).
     // Include 10 m beyond every outside edge for competing halo members.
-    static constexpr int Columns=24,Rows=12;
-    bool Banks;
+    static constexpr int Columns=26,Rows=12;
+    bool Banks,Edge=false;
+    DuneHalo Halo;
     static constexpr int Limit=4096;
     struct Node { RetainedRoot Root; int Next; };
     std::array<int,Columns*Rows> Heads{};
@@ -34,6 +35,8 @@ class WalkRoots
     bool Broken=false;
 public:
     explicit WalkRoots(bool banks=false):Banks(banks) {}
+    void EnableEdge() {Edge=true;}
+    const DuneHalo& EdgeMask() const {return Halo;}
     bool HasBanks() const {return Banks;}
     bool Ready() const {return Group==31 && !Broken;}
     int Count() const {return int(Data.size());}
@@ -51,10 +54,11 @@ public:
             const auto& t=batch[Cursor++];
             --budget;
             const auto v=t.GetLocation()*.01;
-            if (v.X>82. || v.Y>22. || v.X<(Banks ? -34. : -10.) || v.Y<(Banks ? -34. : -22.)) continue;
+            if (v.X>(Edge ? 94. : 82.) || v.Y>22. || v.X<(Banks ? -34. : -10.) || v.Y<(Banks ? -34. : -22.)) continue;
             const double radius=RetainedRadius(Group,t.GetScale3D().GetAbs());
             if (t.ContainsNaN() || !(radius>0. && radius<=3.5) || Count()>=Limit)
             {Broken=true;return false;}
+            if (Edge) Halo.Include(v.X,v.Y,radius);
             const int i=int((v.X+34.)/5.),j=int((v.Y+34.)/5.);
             auto& head=Heads[j*Columns+i];
             Data.push_back({{v.X,v.Y,radius},head});
@@ -65,7 +69,7 @@ public:
 
     bool Free(double x,double y,double space) const
     {
-        if (!Ready() || !(x>=(Banks ? -29. : -5.) && x<=77. && y>=(Banks ? -29. : -17.) && y<=17. && space>0. && space<=1.23))
+        if (!Ready() || !(x>=(Banks ? -29. : -5.) && x<=(Edge ? 89. : 77.) && y>=(Banks ? -29. : -17.) && y<=17. && space>0. && space<=1.23))
             return false;
         const int a=int((x+34.)/5.),b=int((y+34.)/5.);
         for (int j=b-1;j<=std::min(b+1,Rows-1);++j)
@@ -251,7 +255,10 @@ class WalkPlan
     WalkStage Stage=WalkStage::Index;
     int Next=0,Verified=0;
     HerbMix Totals{};
-    std::array<HerbMix,WalkTiles+FordTiles> Accepted{};
+    std::array<HerbMix,WalkTiles+FordTiles+EdgeTiles> Accepted{};
+    std::optional<DuneHalo> Required;
+    int EdgeStart=-1;
+    DriftStop EdgeStop=DriftStop::None;
     int WalkCount=0;
     bool BankRejected=false;
     bool Meadow;
@@ -266,6 +273,14 @@ class WalkPlan
     }
     WalkStage WithholdDrifts(DriftStop why)
     {
+        if (EdgeStart>=0)
+        {
+            Plants.resize(EdgeStart);
+            Verified=EdgeStart;
+            EdgeStop=why;
+            Thinning.Reason=DriftStop::None;
+            return Stage=WalkStage::Ready;
+        }
         Plants.resize(Prefix);
         Verified=Prefix;
         Thinning.Reason=why;
@@ -290,8 +305,20 @@ class WalkPlan
     }
 public:
     explicit WalkPlan(bool banks=false,bool meadow=false):Roots(banks),Meadow(meadow) {}
+    bool EnableEdge(const DuneHalo& required)
+    {
+        if (Started || !Meadow || Required || required.Count<=0) return false;
+        Required=required;
+        Roots.EnableEdge();
+        return true;
+    }
+    bool EdgeRequested() const {return Required.has_value();}
+    const DuneHalo& EdgeMask() const {return Roots.EdgeMask();}
+    bool InEdge() const {return EdgeStart>=0;}
+    int EdgeCount() const {return InEdge() && Stage==WalkStage::Offered ? Count()-EdgeStart : 0;}
+    DriftStop EdgeFailure() const {return EdgeStop;}
     int BankCount() const {return Next>WalkTiles && Prefix>=WalkCount ? Prefix-WalkCount : 0;}
-    int MeadowCount() const {return Meadow && Stage==WalkStage::Offered ? Count()-Prefix : 0;}
+    int MeadowCount() const {return Meadow && Stage==WalkStage::Offered ? Count()-EdgeCount()-Prefix : 0;}
     bool WithheldDrifts() const {return Thinning.Reason!=DriftStop::None;}
     DriftStop DriftFailure() const {return Thinning.Reason;}
     bool Withheld() const {return BankRejected;}
@@ -302,7 +329,8 @@ public:
     std::size_t Bytes() const {return sizeof(*this)+Roots.Bytes()+Plants.capacity()*sizeof(Plant)+Proposals.capacity()*sizeof(Prospect)+Cuts.capacity()*sizeof(Plant);}
     const HerbMix* Mix(int tile) const
     {
-        return Stage==WalkStage::Offered && tile>=0 && tile<Next ? &Accepted[tile] : nullptr;
+        if (Stage!=WalkStage::Offered || tile<0 || tile>=int(Accepted.size())) return nullptr;
+        return (tile<Next || tile>=WalkTiles+FordTiles) && Accepted[tile].Revision==1 ? &Accepted[tile] : nullptr;
     }
     WalkStage Reject() {return Stage=WalkStage::Rejected;}
     template<class Stand,class Edits,class Check>
@@ -368,15 +396,18 @@ public:
             // One parent per quantum. The same frozen walk supplies
             // competition for both shoulders, regardless of the ford trial.
             if (Cell==0) Proposals.reserve(DriftLimit);
-            const int i=7+Cell%5,j=Cell/5-2;
-            const auto r=WalkTile(s.Field,2*(i/2)+(j>=0 ? 1 : 0));
+            const int i=InEdge() ? 18+Cell%3 : 7+Cell%5;
+            const int j=InEdge() ? Cell/3-3 : Cell/5-2;
+            const auto r=InEdge() ? EdgeTile(s.Field,int(j>=0)) : WalkTile(s.Field,2*(i/2)+int(j>=0));
             Bank channel;
             if (!edits.Covers(r) || !IndexBank(r,s,channel)) return WithholdDrifts(DriftStop::Coverage);
             WalkMasks<Edits> masks{Roots,channel,edits};
             WalkFloor<Stand,Edits> land{{s,masks}};
-            if (SurveyDrift(i,j,s.Field,land,Plants,Cuts,Proposals)!=Status::Ready)
+            const auto result=InEdge() ? SurveyEdge(i,j,s.Field,land,Plants,Cuts,Proposals)
+                                       : SurveyDrift(i,j,s.Field,land,Plants,Cuts,Proposals);
+            if (result!=Status::Ready)
                 return WithholdDrifts(DriftStop::Survey);
-            if (++Cell==DriftCells) Stage=WalkStage::Thin;
+            if (++Cell==(InEdge() ? EdgeCells : DriftCells)) Stage=WalkStage::Thin;
         }
         else if (Stage==WalkStage::Thin)
         {
@@ -388,16 +419,28 @@ public:
         }
         else if (Stage==WalkStage::CheckDrifts)
         {
-            const int end=std::min(Count(),Verified+12);
+            const int end=std::min(Count(),Verified+(InEdge() ? 1 : 12));
             for (;Verified<end;++Verified)
                 if (!validate(Plants[Verified])) return edits.Current() ? WithholdDrifts(DriftStop::Validation) : Reject();
             if (Verified==Count())
             {
-                for (int n=Prefix;n<Count();++n)
+                constexpr int edgeBase=WalkTiles+FordTiles;
+                if (InEdge())
+                    for (int t=0;t<EdgeTiles;++t) Accepted[edgeBase+t].Revision=1;
+                for (int n=InEdge() ? EdgeStart : Prefix;n<Count();++n)
                 {
                     const auto& p=Plants[n];
-                    const int owner=2*int(p.X/TileM)+(p.Y>=0. ? 1 : 0);
+                    const int owner=(InEdge() ? edgeBase : 2*int(p.X/TileM))+int(p.Y>=0.);
                     ++Accepted[owner].Counts[int(p.Kind)];
+                }
+                if (Required && !InEdge())
+                {
+                    EdgeStart=Count();
+                    if (Roots.EdgeMask()!=*Required) return WithholdDrifts(DriftStop::Coverage);
+                    Cell=0;
+                    Thinning={};
+                    Proposals.clear();
+                    return Stage=WalkStage::Drifts;
                 }
                 Stage=WalkStage::Ready;
             }

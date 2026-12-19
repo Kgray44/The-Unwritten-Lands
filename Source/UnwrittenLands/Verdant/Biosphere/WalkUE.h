@@ -20,7 +20,7 @@ struct FWalk
     FRegion RegionKey{};
     WalkPlan Plan;
     bool Banks,Meadow;
-    int ChannelChecks=0,DryRims=0;
+    int ChannelChecks=0,DryRims=0,EdgeRims=0;
     Observation Stats;
     Outcome MeadowCheck=Outcome::Inactive;
     double ThinMs=0.,ThinPeakMs=0.;
@@ -80,16 +80,20 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     FWalk& w=*state;
     const FWalkSnapshot<Stand> snapshot{scene,w.RegionKey};
     const auto r=WalkTile(scene.Field,0);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (!w.Steps && scene.ValleyReview && w.Meadow &&
+        FParse::Param(FCommandLine::Get(),TEXT("DuneEdge"))) w.Plan.EnableEdge(ValleyHalo);
+#endif
     ++w.Steps;
     Key digest=14695981039346656037ull;
     const auto verify=[&](const Plant& p){
         if (const auto error=CheckStockPlant(scene,5,r,w.RegionKey,p,w.Stats))
         {
-            if (w.Plan.State()==WalkStage::CheckDrifts) w.MeadowCheck=*error;
+            if (!w.Plan.InEdge() && w.Plan.State()==WalkStage::CheckDrifts) w.MeadowCheck=*error;
             w.Stats.State=*error;
             return false;
         }
-        if (p.X>=0.) return true;
+        if (!w.Plan.InEdge() && p.X>=0.) return true;
         const auto contact=[&](double x,double y,bool channel){
             const auto site=Sample(*scene.Owner.Get(),FVector2D(x,y));
             if (!site.IsSet() || !(site->RegionKey==w.RegionKey) ||
@@ -108,11 +112,20 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             else
             {
                 if (q.Body!=Confluence::EBody::Dry || q.DepthM!=0. || q.DischargeM3s.IsSet()) return false;
-                ++w.DryRims;
+                if (w.Plan.InEdge())
+                {
+                    if (!EdgeSoil(site->Substrate,site->LocalM.Z)) return false;
+                    ++w.EdgeRims;
+                }
+                else ++w.DryRims;
             }
             return true;
         };
-        if (w.Banks && CheckBankContacts(scene,p,contact)) return true;
+        if (w.Plan.InEdge())
+        {
+            if (Rim(p,[&](double x,double y){return contact(x,y,false);})) return true;
+        }
+        else if (w.Banks && CheckBankContacts(scene,p,contact)) return true;
         w.Stats.State=Outcome::Contact;
         return false;
     };
@@ -135,7 +148,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             w.AppendMs=1000.*(FPlatformTime::Seconds()-appendStart);
             break;
         }
-        const bool thinning=w.Plan.State()==WalkStage::Thin;
+        const bool thinning=!w.Plan.InEdge() && w.Plan.State()==WalkStage::Thin;
         const double thinStart=thinning ? FPlatformTime::Seconds() : 0.;
         const auto stage=w.Plan.Advance(scene,snapshot,verify);
         if (thinning)
@@ -159,6 +172,13 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
         UE_LOG(LogTemp,Display,TEXT("VERDANT_MEADOW withheld=%d offered=%d reason=%d check=%d thin_ms=%.4f thin_peak_ms=%.4f"),
             int(w.Plan.WithheldDrifts()),w.Plan.MeadowCount(),int(w.Plan.DriftFailure()),
             int(w.MeadowCheck),w.ThinMs,w.ThinPeakMs);
+    }
+    if (w.Plan.EdgeRequested())
+    {
+        const auto& halo=w.Plan.EdgeMask();
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_EDGE withheld=%d offered=%d reason=%d dry_rim=%d halo=%d/%016llx"),
+            int(!w.Plan.InEdge() || w.Plan.EdgeFailure()!=DriftStop::None || w.Plan.State()!=WalkStage::Offered),
+            w.Plan.EdgeCount(),int(w.Plan.EdgeFailure()),w.EdgeRims,halo.Count,uint64(halo.Sum));
     }
     if (w.Banks)
     {
