@@ -189,7 +189,7 @@ public:
         if (State==Status::Off) {Bound=input;State=Status::Pending;}
         if (Bound!=input || !owner.Current(input)) return State=Status::Cancelled;
         const auto& r=input.Tile;
-        if (!world.Valid() || world.Digest!=input.Terrain || !r.Uses(world.Field) ||
+        if (!world.Valid() || world.Digest!=input.Terrain || ProducerOf(world)!=input.TerrainRevision || !r.Uses(world.Field) ||
             !owner.Covers(input,RequiredHalo)) return State=Status::Incomplete;
         const Floor<Owner> land{Bound,world,owner,{Winners.data(),std::size_t(Kept)}};
         if (Row<Width)

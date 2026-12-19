@@ -15,6 +15,13 @@ using LibraryTree::Range;
 // or graphics state enters this choice. Expanded includes preview profiles.
 enum class Palette : unsigned { Spruce=1, Expanded=2 };
 inline constexpr unsigned Revision=1;
+inline constexpr unsigned EastCove=0x54530103u;
+template<class World>
+constexpr unsigned ProducerOf(const World& w)
+{
+    if constexpr (requires {w.Producer;}) return w.Producer;
+    else return Terra::Valley::Revision;
+}
 struct Ticket
 {
     std::array<std::uint32_t,4> World{};
@@ -26,7 +33,7 @@ struct Ticket
     {
         const auto& r=Tile;
         return World!=std::array<std::uint32_t,4>{} && Terrain && Edits && Epoch && Serial &&
-            Rules==Revision && TerrainRevision==0x54530101u &&
+            Rules==Revision && (TerrainRevision==Terra::Valley::Revision || TerrainRevision==EastCove) &&
             (Forms==Palette::Spruce || Forms==Palette::Expanded) &&
             r.Recipe==8 && r.Library==1 && r.Profile==1 &&
             r.Field.Radius==512. && r.Field.Relief==84. &&
