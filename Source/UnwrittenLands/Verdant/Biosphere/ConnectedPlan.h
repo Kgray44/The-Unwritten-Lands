@@ -71,7 +71,7 @@ class Work
     {
         const auto& p=Output.Patch;
         auto t=*PatchTile(Bound.Base,p,slot);
-        t.Serial+=Index(p)*RegionalBatch::Tiles+slot;
+        t.Serial+=SerialOffset(p,slot);
         return t;
     }
     template<class Stand,class Owner>
@@ -105,6 +105,10 @@ class Work
         return Step=Phase::Ready;
     }
 public:
+    static constexpr int SerialOffset(const Section& p,int slot)
+    {
+        return Index(p)*RegionalBatch::Tiles+slot;
+    }
     explicit Work(bool reverse=false):Backward(reverse) {}
     Work(const Work&)=delete;
     Work& operator=(const Work&)=delete;
