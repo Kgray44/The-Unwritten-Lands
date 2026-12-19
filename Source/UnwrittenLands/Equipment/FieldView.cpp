@@ -538,6 +538,7 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
                 *Animal.Species.ToString(),Animal.Id,int(Retained),Point.Depth,Point.U,Point.V);
 #endif
+        TrackedSpecies=Animal.Species;
         TrackedId=Animal.Id;
         TrackedWorld=Animal.World;
         TrackWindow.Seen(SampleTime);
@@ -545,7 +546,7 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     if (TrackedWorld.IsValid())
     {
         const auto* Current=FieldKit::SubjectRay::Presented(Animals.GetData(),Animals.Num(),TrackSlot,TrackedWorld,TrackedId);
-        if (Current && TrackWindow.CanResume(SampleTime))
+        if (Current && Current->Species==TrackedSpecies && TrackWindow.CanResume(SampleTime))
         {
             const auto Point=Project(*Current,true);
             if (Point.Depth>0.)

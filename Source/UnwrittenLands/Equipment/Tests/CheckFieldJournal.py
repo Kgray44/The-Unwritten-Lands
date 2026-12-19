@@ -10,6 +10,7 @@ from AuditFieldWalk import evidence, png_size
 # Scalars only, per FieldDetails.cpp. Digest checks run natively at both ends.
 record = struct.Struct("<II32s32s4Iq16sB6d5difii diB")
 weather = struct.Struct("<dfdd")
+sighting = struct.Struct("<IIIB")
 manual = struct.Struct("<HH")
 format_info = struct.Struct("<BiiB")
 
@@ -40,7 +41,11 @@ def decode(data, ident):
         a,b=((3,2),(4,3),(1,1),(16,9))[shape-1]
         assert x*b==a*y and x<=source and y<=height and (x+a>source or y+b>height)
     assert abs(angle-math.degrees(2*math.atan(18*x/(source*mm))))<.001
-    assert len(data)==end+(manual.size if with_dials else 0)+32
+    tail=end+(manual.size if with_dials else 0)
+    if len(data)!=tail+32:
+        assert len(data)==tail+sighting.size+32 and any(world) and seconds==count==0
+        marker,habitat,member,kind=sighting.unpack_from(data,tail)
+        assert marker==0x31534346 and habitat>0 and kind<10  # Wilds catalogue in this revision
     if with_dials:
         rate,iso=manual.unpack_from(data,end)
         assert rate in (1,2,4,8,15,30,60,125,250,500,1000,2000,4000,8000)

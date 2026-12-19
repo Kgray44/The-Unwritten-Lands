@@ -11,6 +11,22 @@ namespace FieldDetails
 constexpr uint32 Magic=0x46434D31;
 constexpr int32 MaxBytes=512;
 
+// Optional, fixed-width tail inside the existing checksum. No extension
+// means the original bytes. Older readers reject an unfamiliar tail.
+constexpr uint32 SightingTag=0x31534346; // FCS1
+constexpr int32 SightingBytes=13;
+
+static bool TransferSighting(FArchive& Ar,FFieldPrint& P)
+{
+    if (!P.World.IsValid() || P.IntegratedSamples || P.IntegratedSeconds!=0.) return false;
+    uint32 Tag=SightingTag;
+    FFieldSighting Value=P.Sighting.Get(FFieldSighting{});
+    Ar << Tag << Value.Habitat << Value.Member << Value.Kind;
+    if (Ar.IsError() || Tag!=SightingTag || !Value.Valid()) return false;
+    P.Sighting=Value;
+    return true;
+}
+
 static bool Valid(const FFieldPrint& P)
 {
     if (P.JournalCaption(P.Filename,P.ImageHash).IsEmpty() ||
@@ -94,6 +110,7 @@ TArray<uint8> FFieldPrint::PackDetails() const
     TArray<uint8> Bytes;
     FMemoryWriter Writer(Bytes,true);
     if (!FieldDetails::Transfer(Writer,Copy)) return {};
+    if (Copy.Sighting.IsSet() && !FieldDetails::TransferSighting(Writer,Copy)) return {};
     auto Check=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
     Writer << Check;
     if (Writer.IsError() || Bytes.Num()>FieldDetails::MaxBytes) return {};
@@ -110,7 +127,9 @@ TOptional<FFieldPrint> FFieldPrint::ReadDetails(const FString& Selected,const FB
     FMemoryReader Reader(Bytes,true);
     FFieldPrint P;
     P.Filename=Selected;
-    if (!FieldDetails::Transfer(Reader,P) || Reader.Tell()!=End || P.ImageHash!=SelectedHash) return {};
+    if (!FieldDetails::Transfer(Reader,P) || P.ImageHash!=SelectedHash) return {};
+    if (Reader.Tell()!=End && (End-Reader.Tell()!=FieldDetails::SightingBytes ||
+        !FieldDetails::TransferSighting(Reader,P) || Reader.Tell()!=End)) return {};
     FBlake3Hash Check;
     Reader << Check;
     if (Reader.IsError() || !Reader.AtEnd() || Check!=Expected || !FieldDetails::Valid(P)) return {};

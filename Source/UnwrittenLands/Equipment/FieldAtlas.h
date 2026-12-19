@@ -22,6 +22,11 @@ struct FPin
 TOptional<FPin> Pin(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,
                     const FGuid& World,TFunctionRef<bool(const FVector&)> Explored);
 
+// Survey in island-relative metres. Subtract in double precision before
+// changing units. Keep the pin in world centimetres for existing consumers.
+TOptional<FPin> SurveyedPin(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,
+    const FGuid& World,const FVector& IslandOriginCm,TFunctionRef<bool(const FVector&)> ExploredMetres);
+
 struct FFrame
 {
     FIntPoint Size;

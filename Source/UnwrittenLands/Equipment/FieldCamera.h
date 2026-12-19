@@ -10,6 +10,7 @@
 #include "FieldMeter.h"
 #include "FieldSubject.h"
 #include "FieldHistogram.h"
+#include "FieldSighting.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
 #include <atomic>
@@ -33,6 +34,8 @@ struct FFieldPrint
     FieldKit::PrintShape Shape=FieldKit::PrintShape::Full;
     FIntPoint SourcePixels=FIntPoint::ZeroValue;
     FGuid PhotoId;
+    TOptional<FFieldSighting> Sighting;
+    bool SameIndividual(const FFieldPrint& Other) const;
     EFieldReadiness DetailAtShutter=EFieldReadiness::Unknown;
     FString Filename;
     FBlake3Hash ImageHash{};
@@ -300,6 +303,8 @@ private:
     int32 EyeChoice=INDEX_NONE;
     double NextFocus=0., FirstHintUntil=0.;
     FGuid TrackedWorld;
+    FName TrackedSpecies;
+    void RecordSighting();
     uint32 TrackedId=0;
     int32 TrackSlot=INDEX_NONE;
     FieldKit::SubjectWindow TrackWindow;

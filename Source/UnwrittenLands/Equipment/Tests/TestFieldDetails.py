@@ -11,6 +11,36 @@ import CheckFieldReview as review
 
 
 class TestDetails(unittest.TestCase):
+    def test_wildlife_and_large_coordinates(self):
+        ident="00000001000000020000000300000004"
+        world=b"w"*16
+        def make(member=0,kind=8,habitat=1,marker=0x31534346):
+            return journal.sighting.pack(marker,habitat,member,kind)
+        for x,y in ((-102400.,102400.),(102400.,-102400.),(-6400.01,6399.99),(6400.01,-6399.99)):
+            origin=(5823000000.25,-6800000123.5)
+            position=(origin[0]+x,origin[1]+y,594.125)
+            def record(tail=b"",scope=world,seconds=0.,samples=0):
+                block=journal.record.pack(0x46434D31,1,b"n"*32,b"h"*32,1,2,3,4,1,scope,0,
+                    *position,0.,0.,0.,36.,50.,4.,2500.,0.,0,math.degrees(2*math.atan(.36)),
+                    1014,550,seconds,samples,0)
+                return block+tail+b"c"*32
+            legacy=record()
+            for member in (0,0xffffffff):
+                tagged=record(make(member))
+                self.assertEqual(len(tagged),len(legacy)+13)
+                self.assertLessEqual(len(tagged),512)
+                self.assertEqual(journal.decode(legacy,ident),journal.decode(tagged,ident))
+                fields=journal.record.unpack_from(tagged)
+                self.assertEqual(fields[11:14],position)
+                for i,offset in enumerate((x,y)):
+                    self.assertAlmostEqual((fields[11+i]-origin[i])*.01,offset*.01,places=7)
+            for wrong in (make(kind=255),make(habitat=0),make(marker=0),make()[:-1],make()*2):
+                with self.assertRaises(AssertionError):
+                    journal.decode(record(wrong),ident)
+            for invalid in (record(make(),bytes(16)),record(make(),world,2.,3)):
+                with self.assertRaises(AssertionError):
+                    journal.decode(invalid,ident)
+
     def test_record(self):
         values = [0x46434D31,1,b"n"*32,b"h"*32,1,2,3,4,1,b"w"*16,0,
                   *([0.]*6),36.,50.,4.,2500.,0.,0,math.degrees(2*math.atan(.36)),1014,550,0.,0,1]

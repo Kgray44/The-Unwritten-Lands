@@ -134,6 +134,17 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
 }
 }
 
+TOptional<FieldAtlas::FPin> FieldAtlas::SurveyedPin(const FFieldPrint& Print,const FString& Leaf,
+    const FBlake3Hash& Hash,const FGuid& World,const FVector& IslandOriginCm,
+    TFunctionRef<bool(const FVector&)> ExploredMetres)
+{
+    if (IslandOriginCm.ContainsNaN() || IslandOriginCm.GetAbsMax()>1.e10) return {};
+    return Pin(Print,Leaf,Hash,World,[&](const FVector& LensCm)
+    {
+        return ExploredMetres((LensCm-IslandOriginCm)*.01);
+    });
+}
+
 TOptional<FieldAtlas::FPin> FieldAtlas::Pin(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,
     const FGuid& World,TFunctionRef<bool(const FVector&)> Explored)
 {
@@ -244,6 +255,11 @@ FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& S
     const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %s%s%s"),
         *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
         Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White,*Timed);
+    if (Sighting.IsSet() && Sighting->Valid() && World.IsValid())
+    {
+        const FString Named=Sighting->Species()+TEXT("   ")+Caption;
+        if (Named.Len()<=120) return Named;
+    }
     return Caption.Len()<=120 ? Caption : FString();
 }
 
@@ -781,6 +797,7 @@ void UFieldCamera::RecordView(AHorizonController& PC)
     if (Island && Island->Ready)
     {
         Draft.World=Island->WorldId;
+        RecordSighting();
         const auto Weather=Island->SampleEnvironment(View.Location);
         if (Weather.bValid && FMath::IsFinite(Weather.ServerSeconds) &&
             FMath::IsFinite(Weather.Rain) && !Weather.Wind.ContainsNaN())
