@@ -14,15 +14,17 @@ inline constexpr bool Matches(const Coast::Field& f,int version,Coast::U32 produ
 
 // Feed the actual aligned, obstacle-aware course in Creek.cpp before its
 // tidal tail. Never accept the control's terrain identity or an empty fit.
-inline std::optional<Uplands::Survey> Inspect(const Coast::Field& f,int version,const World& w,
+namespace Check
+{
+inline std::optional<Uplands::Survey> Aligned(Coast::U32 signature,const Coast::Field& f,int version,const World& w,
                                             const Coast::Rill& r,const Coast::Discharge& q)
 {
     constexpr auto& control=Uplands::Woodland;
     static_assert(control.Terrain.Digest==0x845b1ddbu && control.Obstacles==2);
-    if (!w.Valid() || !Matches(f,version,w.Producer,w.Digest) ||
-        !Matches(w.Field,version,w.Producer,w.Digest)) return {};
+    if (!w.Valid() || version!=Recipe || w.Digest!=signature || w.Field.Seed!=f.Seed ||
+        w.Field.Radius!=f.Radius || w.Field.Relief!=f.Relief) return {};
     auto t=control.Terrain;
-    t.Digest=Signature;
+    t.Digest=signature;
     Uplands::Survey out;
     auto& p=out.Route;
     if (!Arrival::Checks::Drainage(w,t) || !Arrival::Checks::Strip(w,p) ||
@@ -77,5 +79,13 @@ inline std::optional<Uplands::Survey> Inspect(const Coast::Field& f,int version,
     p.SpringM3s=q.Spring;
     p.OutletM3s=q.Rate;
     return out;
+}
+}
+
+inline std::optional<Uplands::Survey> Inspect(const Coast::Field& f,int version,const World& w,
+                                            const Coast::Rill& r,const Coast::Discharge& q)
+{
+    if (!Matches(f,version,w.Producer,w.Digest)) return {};
+    return Check::Aligned(Signature,f,version,w,r,q);
 }
 }
