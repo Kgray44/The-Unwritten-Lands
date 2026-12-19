@@ -531,6 +531,8 @@ DXC ps_6_0 /O3 harness 51,544 → 54,528 bytes. Static sample sites 26 → 28. E
 
 **NOT RUN in UE.** Keep Massif first. On separate admission only, use Stage and Native `--colluvium`, AuthorColluvium with `-AuthorVerdantColluvium`, require `VA_COLLUVIUM_AUTHORED` and compare to stock Mulch. Verify native interpolator packing, refined triangles, wet transitions, woodland edges, Divide and timing without screenshots. Keep Mulch as fallback.
 
+**Cross-check with unpacked deposits.** Compile ColluviumSurvey.cpp against Core `0080b3d3` Source/UnwrittenLands using MSVC C++20 /O2 /fp:precise, then run `ColluviumDepth.py <exe>`. All 132,098 vertex balances matched the pinned surveys exactly. Terra models .192 m of talus plus .582 m of fines at (348,546) on Aretes and .188 m plus .564 m on Cuesta. Seven interior samples per triangle with all vertices above 7 m and beyond 26 m from the channel gave 11,528 of 277,564 and 13,660 of 277,935 with potential turf reduction above .45 before any slope, canopy or cover masks. Their minimum total modeled deposit was .063 m on both islands, median .426/.610 m. These are sampled depths in the generator. They establish neither exposed mineral area nor rendered improvement.
+
 ### Corries Headwall · two independent material tests
 
 Control `23f24561`, 118-WildwoodWalkCorriesB, Headwall 16/17. MI_Gneiss and MI_Litter, bound at 552, 83° FOV, camera (47.718, 3.463, 9.3286) m, pitch 20.55028°, yaw 90°. The new terrain study is a separate test. Preserve B, including layout `8d90676a` and shape `962f9de9`.

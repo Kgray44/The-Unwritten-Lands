@@ -108,15 +108,19 @@ def check():
     assert not recovery(vals,np.broadcast_to([1.,0.,0.],vals.shape),.04)[0].any()
 
 
-def divide(grid,swale,frames,box):
-    l,t,r,b = box
-    y,x = np.mgrid[t:b,l:r].reshape(2,-1)
+def divide_rays(grid,x,y):
     eye = np.array([164.,-97.,118.])
     f = unit(np.array([42.,0.,13.])-eye)
     right = unit(np.array([-f[1],f[0],0.]))*np.tan(np.deg2rad(41.5))/640.
     down = np.cross(right,f)
     d = f+((x[:,None]-639.5)*right+(y[:,None]-359.5)*down)
-    p,n,jac,_ = intersect(grid,eye,d,(right,down))
+    return intersect(grid,eye,d,(right,down))
+
+
+def divide(grid,swale,frames,box):
+    l,t,r,b = box
+    y,x = np.mgrid[t:b,l:r].reshape(2,-1)
+    p,n,jac,_ = divide_rays(grid,x,y)
     site = field(p,grid)
     assert site[:,1].min()>26. and site[:,0].min()>7.
     cover,slope,_ = mask(grid,p,n,jac,swale)
