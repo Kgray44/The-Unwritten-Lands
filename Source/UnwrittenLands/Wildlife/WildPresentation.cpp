@@ -60,6 +60,7 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         R.Terrain=Census.Terrain;
         R.Serial=Site.Serial;
         R.Center=Site.Kind==Wilds::Rabbit ? Site.RabbitPoint(Clock->GetServerWorldTimeSeconds()) : Site.Origin;
+        if (Site.Kind==Wilds::Squirrel) R.Center=Wilds::SquirrelPoint(Site,Clock->GetServerWorldTimeSeconds());
         if (Site.Kind==Wilds::Deer) R.Center=Wilds::HerdCenter(Site,Clock->GetServerWorldTimeSeconds());
         R.RadiusCm=Wilds::ReachCm[Site.Kind];
         R.Clock=Clock->GetServerWorldTimeSeconds();
@@ -146,6 +147,7 @@ void ALivingWilds::Draw(double Now)
         Patch.Key=S.Key;
         double Distance=1.e10;
         FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : Type==Deer ? HerdCenter(S,Now) : S.Origin;
+        if (Type==Squirrel) Interest=SquirrelPoint(S,Now);
         if (Type==Thrush && S.FlightTime>0.f)
             Interest=Motion(*Island,S,0,Now,1.,0.,Wind).Position;
         // Use the travelling flock for close/distant update cadence.
@@ -191,7 +193,7 @@ void ALivingWilds::Draw(double Now)
             auto* Markings=Palette->Species.Find(Patch.SpeciesName);
             const auto& Style=Markings ? *Markings : Default;
             const float Gain=Island->Ambience*FMath::Clamp(Style.CallGain,0.f,1.f);
-            const FVector WeatherPoint=Type==Deer ? Interest : S.Origin;
+            const FVector WeatherPoint=(Type==Deer || Type==Squirrel) ? Interest : S.Origin;
             const double Gust=Island->GustAt(WeatherPoint,Now);
             const double Rain=Island->RainAt(WeatherPoint,Now);
             const double ActivityLevel=Activity(Type,Sky.Elevation,Rain,Wind.Size()+Gust,S.Shelter);
@@ -307,7 +309,11 @@ void ALivingWilds::Draw(double Now)
                 if (Tail<1. && Type==Deer)
                     Shape.Center.Z-=(1.-Tail)*74.*DeerScale(J);
                 if (Tail<1. && Type==Squirrel && A.Valid)
-                    Shape.Center+=(1.-Tail)*(BarkAt(S.Climb[0],ClimbAt(S.Climb[0],Now).At)-A.Position);
+                {
+                    if (S.Excursion.Num() && S.Excursion[0].Phase!=Excursion::Descend)
+                        Shape.Center-=(1.-Tail)*6.4*A.Facing.Quaternion().GetUpVector();
+                    else Shape.Center+=(1.-Tail)*(BarkAt(S.Climb[0],ClimbAt(S.Climb[0],Now).At)-A.Position);
+                }
                 Shape.Q=Inverse*A.Facing.Quaternion();
                 Shape.Scale=Tail*(A.Valid?1.:0.)*(Type==Deer?DeerScale(J):Type==Squirrel?1.:(.94+.12*Unit(Id)))*(Type==Thrush?.452:1.);
                 switch (Type)
@@ -318,7 +324,7 @@ void ALivingWilds::Draw(double Now)
                 case Rabbit: Shape.Hare(A); break;
                 case Deer: DrawDeer(Shape,A,*Island,J,S,Now); break;
                 case Squirrel:
-                    if (A.Valid) DrawClimber(Shape,A,S.Climb[0],Now);
+                    if (A.Valid) DrawClimber(Shape,A,S,Now);
                     break;
                 default: break;
                 }

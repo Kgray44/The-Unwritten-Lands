@@ -140,6 +140,41 @@ struct FWildClimb
     UPROPERTY() float Heading=0.f;
 };
 
+// Only the active stride travels. Resting paws are measured on the host
+// and remain fixed in world space until push-off.
+USTRUCT()
+struct FWildFoothold
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector Body=FVector::ZeroVector;
+    UPROPERTY() FQuat Facing=FQuat::Identity;
+    UPROPERTY() TArray<FVector> Paws;
+};
+
+USTRUCT()
+struct FWildExcursion
+{
+    GENERATED_BODY()
+    UPROPERTY() FWildFoothold From;
+    UPROPERTY() FWildFoothold To;
+    UPROPERTY() double Start=0.;
+    UPROPERTY() float Duration=.24f;
+    UPROPERTY() float Height=0.f;
+    UPROPERTY() uint8 Phase=0;
+};
+
+// Chosen from the definitive collision carrier. Indices are hints for
+// the current survey only and are always checked against full transforms.
+struct FWildCrossing
+{
+    FTransform Other=FTransform::Identity;
+    FVector2D OtherGrip=FVector2D::ZeroVector;
+    FVector First=FVector::ZeroVector,Last=FVector::ZeroVector;
+    int32 Source=INDEX_NONE,Target=INDEX_NONE;
+    uint32 Bounds=0;
+    bool bReturn=false;
+};
+
 USTRUCT()
 struct FWildDeer
 {
@@ -178,6 +213,10 @@ struct FWildSite
     UPROPERTY() TArray<FWildBound> RabbitLeg;
     UPROPERTY() TArray<FWildClimb> Climb;
     uint32 ClimbAttempt=0;
+    UPROPERTY() TArray<FWildExcursion> Excursion;
+    FWildCrossing Crossing;
+    FVector PreviousTree=FVector::ZeroVector;
+    double NextCrossing=0.;
     UPROPERTY() TArray<FWildDeer> Herd;
     UPROPERTY() double HerdStart=0.;
     UPROPERTY() double GatherAt=-1.;

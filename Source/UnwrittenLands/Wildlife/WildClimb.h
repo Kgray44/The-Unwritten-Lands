@@ -1,12 +1,19 @@
 #pragma once
 
 #include "WildBark.h"
+#include "WildExcursion.h"
 #include "LivingWilds.h"
 #include "WildShapes.h"
 #include "Math/RotationMatrix.h"
 
 namespace Wilds
 {
+struct Walker;
+FVector SquirrelPoint(const FWildSite& Site,double Time);
+bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,bool Threat,
+                   FVector Away,double Active,bool Dense,bool Mixed,TConstArrayView<Walker> Players,bool Audit);
+void ExcursionPose(Pose& A,const FWildExcursion& Run,double T,double Alert,double Active);
+FVector GripToe(const FWildClimb& Leg,Bark::Hold Contact,double Facing,int I);
 inline Bark::Hold Grip(const FVector2D& P) { return {P.X,P.Y}; }
 inline Bark::Course ClimbAt(const FWildClimb& Leg,double Time)
 {
@@ -21,6 +28,11 @@ inline FVector BarkAt(const FWildClimb& Leg,Bark::Hold At)
 inline void ClimbPose(Pose& A,const FWildSite& Site,double T,double Alert,double Active)
 {
     if (Site.Climb.Num()!=1) {A.Valid=false;return;}
+    if (Site.Excursion.Num() && Site.Excursion[0].Phase!=Excursion::Descend)
+    {
+        ExcursionPose(A,Site.Excursion[0],T,Alert,Active);
+        return;
+    }
     const auto& Leg=Site.Climb[0];
     const auto C=ClimbAt(Leg,T);
     const FVector Upright=Leg.Tree.GetUnitAxis(EAxis::Z);
@@ -74,5 +86,5 @@ inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,dou
 }
 
 // Derive the four paw placements from the same lower bark used by Motion.
-void DrawClimber(Skin& Shape,const Pose& A,const FWildClimb& Leg,double T);
+void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T);
 }

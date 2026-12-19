@@ -75,16 +75,18 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
         const auto Home=At(Site.Origin+FVector(0,0,Height));
         if (Home!=Cue::None) return Home;
     }
-    // Bounded site envelope plus maximum wary range at running speed.
+    // The survey origin remains the persistent home. A traveller's
+    // observer range and weather follow its current grip or bound.
+    const FVector Centre=Directional ? SquirrelPoint(Site,Now) : Site.Origin;
     const double Radius=ReachCm[Type]+100.*AlertDistance(Type,6.5,Site.bAlarm);
     bool Relevant=false;
     for (const Walker& Visitor:Players)
-        if (FVector::DistSquared2D(Visitor.Feet,Site.Origin)<=Radius*Radius) {Relevant=true;break;}
+        if (FVector::DistSquared2D(Visitor.Feet,Centre)<=Radius*Radius) {Relevant=true;break;}
     if (!Relevant) return Cue::None;
     const auto Sky=Land.ClimateAt(Now);
     const FVector Wind=FVector(Land.WindAt(Now),0.).GetClampedToMaxSize(40.);
-    const double Gust=Land.GustAt(Site.Origin,Now);
-    const double ActivityLevel=Activity(Type,Sky.Elevation,Land.RainAt(Site.Origin,Now),Wind.Size()+Gust,Site.Shelter);
+    const double Gust=Land.GustAt(Centre,Now);
+    const double ActivityLevel=Activity(Type,Sky.Elevation,Land.RainAt(Centre,Now),Wind.Size()+Gust,Site.Shelter);
     for (int Index=0;Index<Definition.Group;++Index)
     {
         ++Work.Positions;

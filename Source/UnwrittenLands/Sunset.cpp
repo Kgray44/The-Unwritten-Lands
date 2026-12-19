@@ -78,7 +78,7 @@ void AIsland::UpdateSun(double Time)
     // Warm the beam while leaving skylight, exposure and shadow detail alone.
     // Keep a warmer authored sun. The same shower removes the extra amber.
     const float Original=FMath::Lerp(DayTemperature,5300.f,T);
-    const float Gold=FMath::Min(Original,FMath::Lerp(5150.f,4030.f,T));
+    const float Gold=FMath::Min(Original,FMath::Lerp(4510.f,3850.f,T));
     const float Kelvin=FMath::Lerp(FMath::Lerp(Original,Gold,Warmth),6500.f,Shower);
     Sun->SetTemperature(Kelvin);
     if (PaletteChanged)

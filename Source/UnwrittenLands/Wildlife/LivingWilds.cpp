@@ -271,7 +271,7 @@ void ALivingWilds::Sense(double Now)
         // to feed. Keep the sampled scramble, including a fresh threat
         // that interrupts this rest through GuideClimber's NewThreat.
         if (Site.Kind==Wilds::Squirrel && Site.bAlarm && !Near &&
-            bUnderstory && SurveyForestVersion==2 && Site.Climb.Num()==1)
+            bUnderstory && SurveyForestVersion==2 && Site.Climb.Num()==1 && !Site.Excursion.Num())
         {
             const auto& GripLeg=Site.Climb[0];
             Site.bHold=GripLeg.bSharedTrunk && GripLeg.To.Y>=98. && Wilds::Bark::Clear(Wilds::Grip(GripLeg.To));
@@ -279,16 +279,18 @@ void ALivingWilds::Sense(double Now)
                 Site.NextForage=FMath::Max(Site.NextForage,Wilds::Bark::WatchUntil(Site.Key,Now));
         }
         if (Site.Kind==Wilds::Squirrel && Site.Climb.Num() &&
-            (Near || Now>=Site.NextForage))
+            (Site.Excursion.Num() || Near || Now>=Site.NextForage))
         {
             const auto Sky=Island->ClimateAt(Now);
-            const double Active=Wilds::Activity(Wilds::Squirrel,Sky.Elevation,Island->RainAt(Site.Origin,Now),
-                Island->WindAt(Now).Size()+Island->GustAt(Site.Origin,Now),Site.Shelter);
-            if (Wilds::GuideClimber(Site,Now,Near,Away,Active,bUnderstory))
+            const FVector Here=Wilds::SquirrelPoint(Site,Now);
+            const double Active=Wilds::Activity(Wilds::Squirrel,Sky.Elevation,Island->RainAt(Here,Now),
+                Island->WindAt(Now).Size()+Island->GustAt(Here,Now),Site.Shelter);
+            if (Wilds::GuideSquirrel(*GetWorld(),*Island,Site,Now,Near,Away,Active,bUnderstory,
+                                     SurveyForestVersion==2,Players,Audit))
             {
                 ForceNetUpdate();
                 const auto& Leg=Site.Climb[0];
-                if (Audit)
+                if (Audit && !Site.Excursion.Num() && Leg.Start==Now)
                     UE_LOG(LogTemp,Display,TEXT("WILDS_CLIMB key=%u clock=%.3f threat=%d from=%.3f,%.3f to=%.3f,%.3f duration=%.3f"),
                         Site.Key,Now,int32(Near),Leg.From.X,Leg.From.Y,Leg.To.X,Leg.To.Y,Leg.Duration);
             }
@@ -308,9 +310,9 @@ void ALivingWilds::Sense(double Now)
         Site.bAlarm=Near;
         ++Site.Serial;
         if (Audit)
-            UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=%d clock=%.3f target=%d from=%.3f cue=%d x=%.1f y=%.1f players=%d hold=%d"),
+            UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=%d clock=%.3f target=%d from=%.3f cue=%d x=%.1f y=%.1f players=%d hold=%d key=%u"),
                    int32(Site.Kind),Now,int32(Near),Site.Initial,int32(Response),
-                   Site.Origin.X,Site.Origin.Y,Players.Num(),int32(Site.bHold));
+                   Site.Origin.X,Site.Origin.Y,Players.Num(),int32(Site.bHold),Site.Key);
         ForceNetUpdate();
     }
     if (Audit)
