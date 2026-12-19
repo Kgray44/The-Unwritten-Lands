@@ -9,6 +9,7 @@
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
 #include "Relics/Windthrow.h"
+#include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
 #include "Misc/Base64.h"
 #include "../Wildlife/LivingWilds.h"
@@ -87,6 +88,79 @@ struct FLayer
     TArray<FVector> Flowers,Large;
     W::Regeneration Work;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Survey the next edition against the real host inputs. Inspect only,
+    // before the first regeneration step. Never write a hold or bind cover.
+    struct FSurveyDisc { double X,Y,R; };
+    std::vector<FSurveyDisc> Initial;
+    TUniquePtr<W::CanopyLayer> Early;
+    bool FirstSurvey=false;
+
+    template<class State,class Time>
+    bool InspectWood(State& S,const W::Canopy& Trees,const W::World& Terrain,const Time& Left)
+    {
+        using Mouth=Wilds::Warren::Mouth;
+        auto* Land=S.Owner.Get();
+        if (!Land->ReviewStand || Initial.size()!=size_t(ExpectedFootprints)) return true;
+        if (!Early)
+        {
+            Early=MakeUnique<W::CanopyLayer>(Trees,Terrain,Work);
+            if (!Early->Begin(*Land->ReviewStand,Token,true)) return true;
+        }
+        while (!Early->Inspected(Token))
+        {
+            if (!Left()) return false;
+            if (!Early->Inspect(Token,64)) return true;
+        }
+        if (!Left()) return false;
+        TArray<Mouth> Offers;
+        const auto* Registry=Land->GetWorld()->template GetSubsystem<UWildlifeWorld>();
+        if (!Registry || !Registry->ReadWarrens(*Land,Offers)) return true;
+        const double Start=FPlatformTime::Seconds();
+        int Tested=0,Lanes=0,Veto=0;
+        const auto Ground=[&](double X,double Y,double Radius)
+        {
+            if (S.OnStone(X,Y,Radius)) return false;
+            for (const auto& Disc:Large)
+                if (FMath::Square(Disc.X-X)+FMath::Square(Disc.Y-Y)<=FMath::Square(Disc.Z+Radius)) return false;
+            return true;
+        };
+        const auto Dry=[&](double X,double Y)
+        {
+            const double Z=S.Ground(X,Y);
+            if (!FMath::IsFinite(Z) || Z<=1.20 || S.Floodplain(X,Y,Z)) return false;
+            const auto Sample=Confluence::At(*Land,S.Origin.TransformPosition(100.*FVector(X,Y,Z)));
+            return Sample.World==S.World && Sample.Body==Confluence::EBody::Dry;
+        };
+        const auto Lane=[&](const Mouth& M)
+        {
+            // Original full-width lane already surveyed by Wilds. Check
+            // the current dry path through the three metres again.
+            for (int I=0;I<=24;++I)
+            {
+                const double D=Wilds::Warren::Reach-3.*I/24.;
+                const double X=M.X+M.OutX*D,Y=M.Y+M.OutY*D;
+                if (!Ground(X,Y,.15) || !Dry(X,Y)) return false;
+            }
+            ++Lanes;
+            return true;
+        };
+        const auto External=[&](const W::EventRights::Part& P)
+        {
+            ++Tested;
+            const bool Free=Ground(P.X,P.Y,P.RadiusM) && Dry(P.X,P.Y);
+            if (!Free) ++Veto;
+            return Free;
+        };
+        const Relics::FirstGrowth::Request Next{3,Token,true,true,
+            std::span<const Mouth>(Offers.GetData(),size_t(Offers.Num()))};
+        const auto Candidates=Relics::FirstGrowth::Resolve(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External);
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_FIRST preview=%d offers=%d lanes=%d logs=%d arches=%d tested=%d veto=%d stamp=%016llx granted=0 ms=%.3f"),
+            int(bool(Candidates)),Offers.Num(),Lanes,Candidates ? int(Candidates->Logs.size()) : 0,
+            Candidates ? int(Candidates->Arches.size()) : 0,Tested,Veto,
+            Candidates ? uint64(Candidates->Frame.Expected) : uint64(0),1000.*(FPlatformTime::Seconds()-Start));
+        return true;
+    }
+
     Relics::FSurveyStamp Footprints;
     int Observed=0,ExpectedFootprints=0;
     bool ExportInventory=false;
@@ -380,6 +454,8 @@ struct FLayer
                 ExpectedFootprints=Expected;
                 ExportInventory=Wildwood::ReviewLayer(TEXT("WoodlandInventory"));
                 Footprints.Word(Expected);
+                FirstSurvey=Wildwood::ReviewLayer(TEXT("WoodlandFirst")) && S.Owner->ReviewStand.IsValid();
+                if (FirstSurvey) Initial.reserve(Expected);
             }
 #endif
         }
@@ -418,6 +494,7 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (ExpectedFootprints)
                 {
+                    if (FirstSurvey) Initial.push_back({Disk.X,Disk.Y,Radius});
                     if (ExportInventory) RecordDisc(Disk.X,Disk.Y,Radius);
                     Footprints.Disc(Disk.X,Disk.Y,Radius);
                     if (++Observed==ExpectedFootprints)
@@ -429,6 +506,15 @@ struct FLayer
             if (PriorSlot==N) {++PriorKind;PriorSlot=0;}
         }
         if (PriorKind<=End) return Result::Pending;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FirstSurvey)
+        {
+            if (!InspectWood(S,*Trees,*Terrain,TimeLeft)) return Result::Pending;
+            Early.Reset();
+            FirstSurvey=false;
+            Initial.clear();
+        }
+#endif
         while (!Work.Ready() && TimeLeft())
             if (!Work.Step(*Trees,*Terrain,Token,16)) return Result::Failed;
         if (!Work.Ready()) return Result::Pending;

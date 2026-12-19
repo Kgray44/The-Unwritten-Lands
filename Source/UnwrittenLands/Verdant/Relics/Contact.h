@@ -44,11 +44,13 @@ struct Patch
 {
     double X,Y,DX,DY,Back,Front,HalfWidth;
     double Lateral=0.; // offset of band centre from the fitted lip
+    double LowM=0.,HighM=0.; // closed vertical band after rigid projection
     bool operator==(const Patch&) const=default;
 };
 inline std::optional<Fit> Support(const World& w,Patch p,double grade,double relief)
 {
-    const auto [x,y,dx,dy,back,front,side,lateral]=p;
+    const auto [x,y,dx,dy,back,front,side,lateral,low,high]=p;
+    if (!(low<=high)) return {};
     const double r=std::hypot(std::max(std::abs(front),std::abs(back)),side+std::abs(lateral));
     if (!(back+front>0. && side>0. && r<=10. && grade>0. && grade<=.6 &&
           relief>0. && relief<=.1 && std::abs(dx*dx+dy*dy-1.)<1.e-9 &&

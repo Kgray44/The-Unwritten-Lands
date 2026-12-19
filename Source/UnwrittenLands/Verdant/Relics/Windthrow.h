@@ -17,6 +17,22 @@ struct Seat
     unsigned Count=0;
     bool operator==(const Seat&) const=default;
 
+    // Test every component against the same borrowed V3 rights. The
+    // closed Z interval covers the whole tilted band at every LOD.
+    template<class Clear>
+    bool Sweep(const Clear& clear) const
+    {
+        if (!Count || Count>Holds.size()) return false;
+        for (unsigned k=0;k<Count;++k)
+        {
+            const auto& p=Holds[k];
+            if (!(p.LowM<p.HighM) || !ClearBand(p,[&](double x,double y,double r){
+                return clear(x,y,r,p.LowM,p.HighM);
+            })) return false;
+        }
+        return true;
+    }
+
     template<class Clear>
     bool ClearAll(const Clear& clear) const
     {
@@ -42,14 +58,21 @@ std::optional<Seat> Survey(const World& w,unsigned code,double x,double y,
     pose.Origin=pose.At(-art->Mouth.X,-art->Mouth.Y);
     Seat seat{pose,*lip};
     seat.Holds[seat.Count++]=lane;
+    // The lip corridor is shorter than one metre in plan. Pad both
+    // elevation limits by the worst permitted slope and residual.
+    seat.Holds[0].LowM=lip->Z+l.Z0-Art::MaxGrade-Art::MaxResidual;
+    seat.Holds[0].HighM=lip->Z+l.Z1+Art::MaxGrade+Art::MaxResidual;
     const auto include=[&](Art::Band b)
     {
+        double bottom=pose.Origin.Z+10.,top=pose.Origin.Z-10.;
         double lo=10.,hi=-10.,start=10.,end=-10.;
         for (double a:{b.X0,b.X1})
         for (double side:{b.Y0,b.Y1})
         for (double c:{b.Z0,b.Z1})
         {
             const auto p=pose.At(a,side,c);
+            bottom=std::min(bottom,p.Z);
+            top=std::max(top,p.Z);
             const double d=(p.X-x)*dx+(p.Y-y)*dy;
             const double lateral=(p.Y-y)*dx-(p.X-x)*dy;
             start=std::min(start,d);
@@ -57,7 +80,7 @@ std::optional<Seat> Survey(const World& w,unsigned code,double x,double y,
             lo=std::min(lo,lateral);
             hi=std::max(hi,lateral);
         }
-        const Patch hold{x,y,dx,dy,.005-start,end+.005,.5*(hi-lo)+.005,.5*(hi+lo)};
+        const Patch hold{x,y,dx,dy,.005-start,end+.005,.5*(hi-lo)+.005,.5*(hi+lo),bottom-.005,top+.005};
         if (seat.Count>=seat.Holds.size() || !ClearBand(hold,clear)) return false;
         const auto g=Support(w,hold,Art::MaxGrade,Art::MaxResidual);
         if (!g) return false;
@@ -167,10 +190,12 @@ inline bool Current(const World& w,const Canopy& trees,std::uint64_t token,const
 // Regional fields are long-term proxies until V5 admission, not live wind.
 // Use all parents in immutable order for V3 arbitration, never view distance.
 inline constexpr unsigned Bearings=12;
+enum class Sector { Interior,Edge };
 
 template<class Clear>
 std::optional<Event> Windthrow(const World& w,const Canopy& trees,std::uint64_t token,
-                              std::size_t parent,const Clear& clear,unsigned attempt=0)
+                              std::size_t parent,const Clear& clear,unsigned attempt=0,
+                              Sector sector=Sector::Interior)
 {
     if (attempt>=Bearings || !token || !trees.Current(w)) return {};
     const auto p=trees.Parent(parent);
@@ -181,19 +206,26 @@ std::optional<Event> Windthrow(const World& w,const Canopy& trees,std::uint64_t 
     const Coast::Field field{salt,w.Field.Radius,w.Field.Relief};
     const double swath=field.Noise(p->X,p->Y,54.,28140);
     const double storm=Coast::Ramp(.08,.65,swath+.34*field.Noise(p->X,p->Y,16.,28141));
-    if (draw(0)>.12+.46*storm) return {};
+    const bool edge=sector==Sector::Edge;
+    if (draw(0)>(edge ? .35 : .12)+.46*storm) return {};
     // Offset rotates through open edges rather than pushing straight
     // through a surviving parent. The slot stays in the persistent key.
-    const double angle=1.23*field.Noise(p->X,p->Y,78.,28142)+(draw(1)-.5)*(3.6-2.8*storm);
-    const double dx=std::cos(angle),dy=std::sin(angle);
+    const double gust=1.23*field.Noise(p->X,p->Y,78.,28142)+(draw(1)-.5)*(3.6-2.8*storm);
     const double bearing=6.283185307179586*draw(2)+2.399963229728653*attempt;
-    const double offset=3.8+7.2*draw(10+int(attempt));
+    // At an exposed boundary, look from the crown rim into a clearing.
+    // Reject throws against strong storm direction. Gentler terrain-led
+    // falls can lie on either side of the regional wind.
+    if (edge && storm>.55 && std::cos(gust-bearing)<.1) return {};
+    const double angle=edge ? bearing+.37*std::sin(gust-bearing) : gust;
+    const double dx=std::cos(angle),dy=std::sin(angle);
+    const double crown=Arbor::Stand::Find(p->Form)->CrownM*p->Scale;
+    const double offset=edge ? crown+1.15+4.6*draw(30+int(attempt)) : 3.8+7.2*draw(10+int(attempt));
     const double x=p->X+offset*std::cos(bearing),y=p->Y+offset*std::sin(bearing);
+    if (clear(x,y,.24)!=true) return {};
     const auto s=w.At(x,y);
     if (!s || !Woods::Usable(*s) || s->Soil<.25 || s->Bedrock>.72 ||
         s->Moisture>.86 || s->NormalZ<.974 || s->ChannelM<16. || s->CoastM<9.) return {};
 
-    if (clear(x,y,.24)!=true) return {};
     const auto f=trees.At(w,x,y);
     if (!f) return {};
     using Woods::Unit;
@@ -213,7 +245,7 @@ std::optional<Event> Windthrow(const World& w,const Canopy& trees,std::uint64_t 
         storm,decay,opening,Unit(s->Soil*opening*succession+.24*f->Regrowth),
         Unit(nurse*(.34+.66*succession)*s->Soil),Unit(nurse*decay+.28*f->Moss),
         Unit(nurse*succession*Coast::Ramp(.15,.6,decay))};
-    const auto id=(std::uint64_t(w.Digest)<<32)|0x60000000u|(attempt<<20)|(unsigned(j)<<10)|unsigned(i);
+    const auto id=(std::uint64_t(w.Digest)<<32)|(edge ? 0x63000000u : 0x60000000u)|(attempt<<20)|(unsigned(j)<<10)|unsigned(i);
     Event e{id,p->Id,trees.Snapshot(),token,w.Producer,w.Digest,spruce ? Uprooted : Hollow,
             *seat,history,{},{},{}};
     const auto& pose=seat->Pose;
