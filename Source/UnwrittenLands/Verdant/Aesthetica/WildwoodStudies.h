@@ -9,36 +9,51 @@
 
 namespace Verdant::Aesthetica::Study
 {
+inline bool Swale(const FString& Parent)
+{
+    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale.MI_Swale");
+}
+
+// The two 512² fields use different physical slope ranges.
+inline const TCHAR* FieldPath(const FString& Parent)
+{
+    return Swale(Parent) ?
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/T_Swale_Field.T_Swale_Field") :
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field");
+}
+
 inline bool Extra(const FString& Parent)
 {
-    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory.MI_Understory")
+    return Swale(Parent) || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory.MI_Understory")
         || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm.MI_Berm");
 }
 
 // Only called after Core's existing Drift material, field and parent checks.
 // A failed or ambiguous review selection always leaves this control intact.
-inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach)
+inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach,bool bSwale)
 {
     check(IsInGameThread());
-    if (bWood==bBeach || !IsValid(Drift) ||
+    if (int32(bWood)+int32(bBeach)+int32(bSwale)!=1 || !IsValid(Drift) ||
         Drift->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
         return Drift;
-    const TCHAR* Package=bWood ?
+    const TCHAR* Package=bSwale ?
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale") : bWood ?
         TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory") :
         TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm");
     if (!FPackageName::DoesPackageExist(Package)) return Drift;
-    const FString Object=FString(Package)+(bWood ? TEXT(".MI_Understory") : TEXT(".MI_Berm"));
+    const FString Object=FString(Package)+(bSwale ? TEXT(".MI_Swale") : bWood ? TEXT(".MI_Understory") : TEXT(".MI_Berm"));
     auto* Trial=LoadObject<UMaterialInterface>(nullptr,*Object);
     if (!IsValid(Trial) || Trial->GetPathName()!=Object) return Drift;
     for (const TCHAR* Name : {TEXT("LitterMix"),TEXT("CanopyValid"),TEXT("DriftMix"),TEXT("BankBlend"),
-         TEXT("DriftRelief"),TEXT("CliffTileCm"),TEXT("JointMix"),TEXT("JointRelief"),TEXT("CatchmentMix")})
+         TEXT("GroundWetness"),TEXT("ValleyMix"),TEXT("DriftRelief"),
+         TEXT("CliffTileCm"),TEXT("JointMix"),TEXT("JointRelief"),TEXT("CatchmentMix")})
     {
         const FHashedMaterialParameterInfo Key(Name);
         float A=0.f,B=0.f;
         if (!Drift->GetScalarParameterValue(Key,A) || !Trial->GetScalarParameterValue(Key,B) || A!=B)
             return Drift;
     }
-    for (const TCHAR* Name : {TEXT("VlCanopy"),TEXT("VlPigment"),TEXT("VlField"),TEXT("VrField"),
+    for (const TCHAR* Name : {TEXT("VlCanopy"),TEXT("VlPigment"),TEXT("VlField"),
          TEXT("VgField"),TEXT("VfField"),TEXT("VcBaseMap"),TEXT("VcNormalMap"),TEXT("VcORHMap")})
     {
         const FHashedMaterialParameterInfo Key(Name);
@@ -46,6 +61,10 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
         if (!Drift->GetTextureParameterValue(Key,A) || !Trial->GetTextureParameterValue(Key,B) ||
             !IsValid(A) || A!=B) return Drift;
     }
+    UTexture* Relief=nullptr;
+    if (!Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VrField")),Relief) ||
+        !IsValid(Relief) || Relief->GetPathName()!=FieldPath(Object)) return Drift;
+    if (bSwale) return Trial;
     float Gain=0.f;
     if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(
         bWood ? TEXT("HumusCover") : TEXT("BermMix")),Gain) || Gain!=1.f) return Drift;
@@ -88,7 +107,7 @@ inline bool Granofels(UMaterialInstanceDynamic* Mid)
         if (!FPackageName::DoesPackageExist(Package)) return false;
         const FString Path=Package+TEXT(".")+Name;
         auto* Map=LoadObject<UTexture2D>(nullptr,*Path);
-        if (!IsValid(Map) || Map->GetPathName()!=Path || Map->Source.GetSizeX()!=1024 ||
+        if (!IsValid(Map) || Map->GetPathName()!=Path || !Map->Source.IsValid() || Map->Source.GetSizeX()!=1024 ||
             Map->Source.GetSizeY()!=1024 || Map->SRGB!=Original[I]->SRGB ||
             Map->CompressionSettings!=Original[I]->CompressionSettings) return false;
         NewMaps[I].Reset(Map);

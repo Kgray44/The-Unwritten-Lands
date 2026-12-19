@@ -1,0 +1,19 @@
+{
+  "origin": "The Unwritten Lands original V4 worn turf relief",
+  "seed": 176904,
+  "name": "T_Swale_Field.tga",
+  "size_px": 512,
+  "width_mm": 153600.0,
+  "height_m": [
+    0.057,
+    0.196
+  ],
+  "slope_decode": 0.8,
+  "numpy": "2.4.4",
+  "bytes": 1048594,
+  "sha256": "d96c93984927c2797622cb15fee64a04621f83baee1a71aa89c607842ebf9ac1",
+  "sources": {
+    "Swale.py": "e65c437fd9fa06a9dee3943995771ad321da1e4537c1e5c144be97dc9dc567d2",
+    "Drift.py": "1f3e59fc583dfaa3625d36e20e7fc76998b6627baedf29cbd98d09c6de6df24a"
+  }
+}

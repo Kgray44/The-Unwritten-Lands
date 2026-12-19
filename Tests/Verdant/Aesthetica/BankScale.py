@@ -130,7 +130,7 @@ def register(old,x,y,path):
     print(path.name,"projected edges",len(xx),"median RGB step at -12, 0, +12 px",np.round(measures,2))
 
 
-def main(source,evidence):
+def main(source,evidence,followup):
     assert sha256(source.read_bytes()).hexdigest()==DIGEST
     grid=np.fromfile(source,"<f4").reshape(209,465,4).astype(float)
     shore_test(grid)
@@ -140,9 +140,24 @@ def main(source,evidence):
     for eye,box,name,n in views:
         old,x,y=crossing(box,eye,name,grid)
         if n and evidence:
-            for tag in (("RoamA","RoamC") if n==29 else ("RiverB",)):
+            runs=(("RoamA","RoamC") if n==29 else ("RiverB",))
+            if followup:
+                runs=(("RoamD","RoamE") if n==29 else ("RiverB","RiverC"))
+            for tag in runs:
                 folder=evidence/("BookRoute-118-WildwoodWalk"+tag)/"Saved/Screenshots/WindowsEditor"
-                print(tag)
+                if followup:
+                    log=(evidence.parent/"Evidence"/("118-WildwoodWalk"+tag+".log")).read_text(errors="replace")
+                    kind={"RoamD":"Litter","RoamE":"Drift"}.get(tag,"Catchment")
+                    assert "rock=MI_Gneiss soil=MI_"+kind in log
+                    pose=("REGION_SITE name="+name+" digest=845b1ddb xyz="+
+                          ",".join(f"{v*100:.2f}" for v in eye[0])+" target="+
+                          ",".join(f"{v*100:.2f}" for v in eye[1]))
+                    assert pose in log
+                    if kind!="Catchment":
+                        assert log.index("WILDWOOD_LITTER bound=1")<log.index(pose)
+                    print(tag,kind)
+                else:
+                    print(tag)
                 for i in (n,n+1):
                     register(old,x,y,folder/("ScreenShot%05d.png"%i))
 
@@ -151,4 +166,5 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source",type=Path)
     parser.add_argument("--evidence",type=Path)
+    parser.add_argument("--followup",action="store_true",help="Compare RoamD/E and RiverB/C controls")
     main(**vars(parser.parse_args()))

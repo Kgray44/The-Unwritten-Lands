@@ -19,7 +19,7 @@ from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
-from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory
+from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory, SwaleLayer
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -58,6 +58,17 @@ class SurfaceTests(unittest.TestCase):
         self.assertLess(derived.index(BermLayer.PATCH),derived.index("float reservoir ="))
         self.assertLess(derived.index("float2 voX = ddx"),derived.index("if (voBed>0.)"))
         self.assertEqual(derived.split("float2 printDelta=")[1],stock.split("float2 printDelta=")[1])
+
+    def test_swale(self):
+        cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
+        parent = LitterLayer.derive(Catchment.derive(Fracture.derive(cliff)))
+        drift = DriftLayer.derive(parent)
+        trial = SwaleLayer.derive(parent)
+        with self.assertRaises(ValueError):
+            SwaleLayer.derive(drift)
+        self.assertEqual(trial.count(SwaleLayer.NEW),1)
+        self.assertEqual(trial.replace(SwaleLayer.NEW,SwaleLayer.OLD),drift)
+        self.assertEqual(trial.count("VrField.SampleGrad"),2)
 
     def test_drift(self):
         cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
@@ -663,7 +674,7 @@ class SurfaceTests(unittest.TestCase):
 def compile_body(dxc, kind, original, candidate, distance=False):
     berm = kind=="Berm"
     understory = kind=="Understory"
-    drift = kind=="Drift" or berm or understory
+    drift = kind in ("Drift","Swale") or berm or understory
     litter = kind in ("Litter","Sod") or drift
     habitat = kind=="Catchment" or litter
     fracture = habitat or kind in ("Fracture","Humus","Facies")
@@ -686,7 +697,7 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         if kind=="Sod":
             code = SodLayer.derive(code)
         if drift:
-            code = DriftLayer.derive(code)
+            code = SwaleLayer.derive(code) if kind=="Swale" else DriftLayer.derive(code)
         if berm:
             code = BermLayer.derive(code)
         if understory:
@@ -799,7 +810,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
                  "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9,
-                 "Sod": 24, "Drift": 24, "Berm": 26, "Understory": 26}
+                 "Sod": 24, "Drift": 24, "Swale": 24, "Berm": 26, "Understory": 26}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -831,6 +842,7 @@ if __name__ == "__main__":
         compile_body(args.dxc, "StoneSeat", SOURCE["Gneiss"], True)
         compile_body(args.dxc, "Sod", SOURCE["Duff"], True)
         compile_body(args.dxc, "Drift", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Swale", SOURCE["Duff"], True)
         compile_body(args.dxc, "Berm", SOURCE["Duff"], True)
         compile_body(args.dxc, "Understory", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)
