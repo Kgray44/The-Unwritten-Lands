@@ -11,6 +11,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
 #include "PhysicsEngine/BodySetup.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -238,6 +239,21 @@ bool AIsland::PlantWildwood()
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
+    // Retain the existing three species as a unit if any optional master is
+    // unavailable. These are only for mature trees in the mixed population.
+    UMaterial* Boughs[3]={};
+    int32 MovingGroups[3]={};
+    bool Bend=MixedWoods && Forest::MovingBoughs();
+    for (int I=0;Bend && I<3;++I)
+    {
+        const auto Path=Forest::BoughPath(I);
+        if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
+            Boughs[I]=LoadObject<UMaterial>(nullptr,*Path);
+        float Strength=0.f;
+        Bend=Boughs[I] && Boughs[I]->GetPathName()==Path &&
+            Boughs[I]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BoughSway")),Strength) &&
+            FMath::IsFinite(Strength) && Strength>0.f;
+    }
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
     for (const auto& Entry:Forms)
     {
@@ -308,9 +324,14 @@ bool AIsland::PlantWildwood()
                 int(FullCanopy),F.Poses.Num(),Hills[0].Num()+Hills[1].Num()+Hills[2].Num());
         }
         AssetSeconds+=FPlatformTime::Seconds()-Loading;
-        auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
+        const int Family=F.Code<200 ? 0 : F.Code<300 ? 1 : 2;
+        const bool Moving=Bend && F.Code!=201 && F.Code!=301;
+        UMaterialInterface* Surface=F.Code<200 ? Needles : Base;
+        if (Moving) Surface=Boughs[Family];
+        auto* Mat=UMaterialInstanceDynamic::Create(Surface,this);
         if (!Mat) return false;
-        if (F.Code<200) Mat->CopyMaterialUniformParameters(Base);
+        if (F.Code<200 || Moving) Mat->CopyMaterialUniformParameters(Base);
+        if (Moving) ++MovingGroups[Family];
         Mat->SetScalarParameterValue(TEXT("Response"),1.f);
         WoodlandWind.Add(Mat);
         auto Submit=[&](UStaticMesh* Display,const TArray<FTransform>& Rows,unsigned DisplayKey)
@@ -409,6 +430,9 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
     }
     if (!Banks.IsEmpty()) return false;
+    if (MixedWoods)
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_BOUGHS active=%d spruce=%d maple=%d birch=%d"),
+            int(Bend),MovingGroups[0],MovingGroups[1],MovingGroups[2]);
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_WIND flex=%.3f materials=%d distance_m=%.1f"),CrownFlex,WoodlandWind.Num(),CanopyMotionDistance);
     if (MixedWoods)
     {

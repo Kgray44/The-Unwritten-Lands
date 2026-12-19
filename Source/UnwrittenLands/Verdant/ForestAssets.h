@@ -18,6 +18,18 @@ inline FString ForestPath(const FString& Name)
 {
     return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Name,*Name);
 }
+inline constexpr const TCHAR* BoughNames[]={TEXT("M_BoughSpruce"),TEXT("M_BoughMaple"),TEXT("M_BoughBirch")};
+inline FString BoughPath(int Index)
+{
+    const auto* Name=BoughNames[Index];
+    return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Bough/%s.%s"),Name,Name);
+}
+
+inline bool MovingBoughs()
+{
+    return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandBoughControl"));
+}
+
 inline FString TreeMesh(unsigned Code,const Arbor::Stand::CrownMesh* Crown)
 {
     if (Crown) return FString::Printf(TEXT("SM_Broadleaf_%s"),UTF8_TO_TCHAR(Crown->Name));
@@ -52,6 +64,10 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
 {
     TArray<FSoftObjectPath> Paths;
     Paths.Emplace(ForestPath(TEXT("M_RedSpruceCove")));
+    if (MovingBoughs())
+        for (int I=0;I<3;++I)
+            if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(BoughPath(I))))
+                Paths.Emplace(BoughPath(I));
     auto Add=[&](unsigned Code,const Arbor::Stand::CrownMesh* Crown)
     {
         Paths.Emplace(ForestPath(TreeMesh(Code,Crown)));

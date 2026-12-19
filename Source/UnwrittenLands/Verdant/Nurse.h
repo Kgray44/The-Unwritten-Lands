@@ -92,9 +92,10 @@ public:
         Head.assign(Side*Side,-1);
         Rows.reserve(Stand.size());
         const unsigned Seed=Coast::Scramble(Land.Producer^Land.Digest^0x56b0973du);
-        // Survey distinct sectors in order. The first wave keeps priority,
-        // while additional groups follow the sheltered side of the patch.
-        for (unsigned Arc=0;Arc<3;++Arc)
+        // Climate and the first seed draw are identical in all sectors.
+        struct Pocket { size_t Index; double Pulse; Ecoregions::Community Cover; };
+        std::vector<Pocket> Pockets;
+        Pockets.reserve(Stand.size());
         for (size_t N=0;N<Stand.size();++N)
         {
             if (Job.Cancelled.Load()) return false;
@@ -108,7 +109,18 @@ public:
             const double Patch=Land.Field.Noise(Parent.X,Parent.Y,31.,Seed);
             const double Pulse=Coast::Ramp(-.48,.21,Patch+.31*C->Disturbance+.21*C->Shrub);
             if (Draw(0)>=Pulse*W::Unit(.30+.63*C->Density+.32*C->Shrub-.24*C->Exposure)) continue;
-            if (Arc && (Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) continue;
+            Pockets.push_back({N,Pulse,*C});
+        }
+        // Keep the first wave ahead of all subsequent sheltered groups.
+        for (unsigned Arc=0;Arc<3;++Arc)
+        for (const auto& Area:Pockets)
+        {
+            if (Job.Cancelled.Load()) return false;
+            const auto& Parent=Stand[Area.Index].Tree;
+            const int U=int(Parent.Id&65535u),V=int((Parent.Id>>16)&65535u);
+            const auto Draw=[&](unsigned I){return Coast::Unit(Seed,U,V,33100u+I);};
+            const auto* C=&Area.Cover;
+            if (Arc && (Area.Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) continue;
             const double Heading=Draw(1)*6.283185307+Arc*2.39996323;
             const double Radius=2.9+2.6*Draw(2)+Arc*1.2;
             const double X0=Parent.X+Radius*std::cos(Heading),Y0=Parent.Y+Radius*std::sin(Heading);
