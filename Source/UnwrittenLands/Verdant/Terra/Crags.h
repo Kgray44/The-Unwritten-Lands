@@ -14,7 +14,7 @@ struct Slope
 {
     int Next=-1,Loss=0,Space=0,Deposit=0,Removed=0,Blocks=0;
     double Grade=0.,Flow=0.;
-    bool Locked=false;
+    bool Locked=false,Basin=false;
 };
 using Land=std::vector<Slope>;
 inline constexpr int Edges[]={-1,1,-Width,Width,1-Width,Width-1};
@@ -38,6 +38,7 @@ inline void Reserve(const World& w,Land& land,bool coastal=false)
         for (int d:{-1,1,-Width,Width,1-Width,Width-1,Width+1,-Width-1})
             if (w.Nodes[k+d].Receiver==k) add(k+d);
     }
+    for (int k:list) land[k].Basin=true;
     size_t begin=0;
     for (int pass=0;pass<2;++pass)
     {
@@ -200,6 +201,55 @@ inline void Carry(const World& w,Land& land)
     }
 }
 
+// Reworking a conditioned world must never add fill. The entire marine
+// surface is frozen. Each positive node must have a strictly lower mesh
+// neighbour. Route also permits the opposite diagonal only if its actual
+// midpoint is lower, which implies a lower incident edge. Thus every
+// accepted land node already drains without a priority flood.
+inline bool Reflow(World& w,Erosion::Grid& grid,const std::vector<Node>& before)
+{
+    if (w.Nodes.size()!=Count || before.size()!=Count || grid.size()!=Count) return false;
+    for (int k=0;k<Count;++k)
+    {
+        auto& n=w.Nodes[k];
+        n.Receiver=-1;
+        n.AreaM2=0;
+        n.Cm=int(std::round(100.*grid[k].Z));
+        if ((n.Cm<=0 || before[k].Cm<=0) && n.Cm!=before[k].Cm) return false;
+        if (n.Cm>=0 && (std::abs(X(k))==Half || std::abs(Y(k))==Half)) return false;
+        grid[k].Z=n.Cm;
+    }
+    Erosion::Route<Width,true>(grid);
+    // At most eight incoming arcs. Integer areas can be accumulated
+    // exactly in any topological order, including the final ocean cell.
+    std::vector<unsigned char> pending(Count);
+    std::vector<int> ready;
+    ready.reserve(Count);
+    int dry=0;
+    for (int k=0;k<Count;++k)
+    {
+        auto& n=w.Nodes[k];
+        if (n.Cm<=0) continue;
+        const int to=k+grid[k].To;
+        if (w.Nodes[to].Cm>=n.Cm) return false;
+        n.Receiver=to;
+        n.AreaM2=Step*Step;
+        ++pending[to];
+        ++dry;
+    }
+    for (int k=0;k<Count;++k)
+        if (w.Nodes[k].Cm>0 && !pending[k]) ready.push_back(k);
+    for (size_t i=0;i<ready.size();++i)
+    {
+        const auto& n=w.Nodes[ready[i]];
+        auto& next=w.Nodes[n.Receiver];
+        next.AreaM2+=n.AreaM2;
+        --pending[n.Receiver];
+        if (pending[n.Receiver]==0 && next.Cm>0) ready.push_back(n.Receiver);
+    }
+    return int(ready.size())==dry;
+}
+
 inline bool Rebuild(World& w,const Land& land,int exportedCm=0)
 {
     Erosion::Grid grid(Count);
@@ -229,8 +279,7 @@ inline bool Rebuild(World& w,const Land& land,int exportedCm=0)
     w.Cost.HydraulicM3+=.01*exportedCm*Step*Step;
     std::vector<Node> before(Count);
     before.swap(w.Nodes);
-    const double fill=w.FillM3;
-    if (!Detail::Connect(w,grid) || w.FillM3!=fill) return false;
+    if (!Reflow(w,grid,before)) return false;
     const auto z=[&](int k){return w.HeightCm(k);};
     const auto course=Coast::TraceCreek(w.Field,DrainageVersion,true,z);
     if (course.Count!=w.Course.Count) return false;
@@ -254,7 +303,7 @@ inline bool Rebuild(World& w,const Land& land,int exportedCm=0)
              z(k+Width)==before[k+Width].Cm && z(k-Width)==before[k-Width].Cm))) a=old;
         w.Digest=Coast::Scramble(w.Digest^Coast::U32(a.Cm));
     }
-    w.Cost.ScratchBytes=Count*(sizeof(Erosion::Cell)+sizeof(Slope)+sizeof(Node)+3*sizeof(int)+1);
+    w.Cost.ScratchBytes=Count*(sizeof(Erosion::Cell)+sizeof(Slope)+sizeof(Node)+sizeof(int)+1);
     return true;
 }
 }

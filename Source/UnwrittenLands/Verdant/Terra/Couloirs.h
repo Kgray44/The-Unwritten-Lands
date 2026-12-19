@@ -44,7 +44,7 @@ inline bool Carry(const World& w,RF::Land& land,Ledger& totals)
     {
         const auto& s=land[k];
         const auto& a=w.Nodes[k];
-        if(s.Next<0 || a.ChannelM<=10. || load[s.Next]<0)
+        if(s.Basin || s.Next<0 || land[s.Next].Basin || a.ChannelM<=10. || load[s.Next]<0)
         {
             load[k]=-1;
             continue;
