@@ -14,7 +14,7 @@ from Roam import audit, shade_receipt
 from Stride import grass_receipt
 
 
-def timing(log):
+def timing(log,sites):
     folder=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Profiling/CSV"
     result=[]
     for csv in folder.glob("*.csv"):
@@ -22,10 +22,17 @@ def timing(log):
             header,frames,_=capture(stream)
         if len(frames)<1461 or "CsvExecCommand : Shot" not in frames[1446][0]:
             continue
-        rows=frames[1407:1443]
-        assert len(rows)==36 and not any("Shot" in row[0] for row in rows)
-        result.append([round(summary([float(r[header.index(k)]) for r in rows])["p95"],3)
-                       for k in ("FrameTime","GPUTime")])
+        samples={}
+        for index,name in enumerate(sites,start=2):
+            # The first image follows the lens reading by one frame. Use
+            # identical settled windows before that image, excluding ReadEye.
+            first=1120+88*index+63
+            assert "CsvExecCommand : Shot" in frames[first-1][0]
+            rows=frames[first-39:first-3]
+            assert len(rows)==36 and not any("Shot" in row[0] for row in rows)
+            samples[name]=tuple(round(summary([float(r[header.index(k)]) for r in rows])["p95"],3)
+                                for k in ("FrameTime","GPUTime"))
+        result.append(samples)
     values,=result
     return values
 
@@ -68,7 +75,8 @@ def read(log,trial):
         values=re.findall("WILDWOOD_"+marker+r"=[^\r\n]+",text)
         assert values,marker
         prior.extend(re.split(r" (?:placement|work|submit)_ms=",v)[0] for v in values)
-    print(log.stem,"stand p95 frame/GPU",timing(log),"ms")
+    receipt["settled"]=timing(log,receipt["sites"])
+    print(log.stem,"stand p95 frame/GPU",receipt["settled"]["Stand"],"ms")
     print(re.search(r"WILDWOOD_REGROWTH [^\r\n]+",text)[0])
     return receipt, (sorted(prior),int(n)-added,int(groups)-4*(trial+brakes))
 
@@ -129,7 +137,10 @@ def compare(before,after):
         x,y=[image_at(right,f)-image_at(left,f) for f in (first,first+14)]
         # Persistent same-channel changes. Includes all dynamic scene differences.
         changed=(((x>=12)&(y>=12))|((x<=-12)&(y<=-12))).any(axis=-1)
-        print(name,"paired difference %",round(100*float(changed.mean()),3))
+        print(name,"paired difference %",round(100*float(changed.mean()),3),
+              "p95 frame/GPU ms",left["settled"][name],right["settled"][name])
+    for name in right["sites"][len(left["sites"]):]:
+        print(name,"new hold p95 frame/GPU ms",right["settled"][name])
     print("PASS registered approach, survey, three prior layers and independent drifts")
 
 
