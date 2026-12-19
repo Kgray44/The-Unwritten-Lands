@@ -33,6 +33,8 @@ def opaque(form):
     if 501<=form<=518:
         import Vale
         module,name="Vale",list(Vale.HABITS)[form-501]
+    elif form==206:
+        module,name="MoorMaple","MoorMaple"
     elif form in LOW:
         module,name=("Underspray" if form<500 else "Bower"),LOW[form]
     else:
@@ -208,9 +210,10 @@ def study(world,old,route,alpha,out,direction):
     land=np.fromfile(prefix+"Cm.bin","<i4").reshape(257,257)
     adults=E.Stand(prefix)
     leaders=E.Stand(prefix+"Late")
-    herbs,lower,nurse,added=[Layer(prefix+x) for x in ("Herbs","Lower","Nurse","Recruits")]
+    herbs,lower,nurse=[Layer(prefix+x) for x in ("Herbs","Lower","Nurse")]
+    alternatives={x:Layer(prefix+x) for x in ("Recruits","Moor")}
     ids=set()
-    for layer in [adults,leaders,lower,nurse,added]:
+    for layer in [adults,leaders,lower,nurse,*alternatives.values()]:
         for r in layer.rows:
             assert r["Id"] not in ids
             ids.add(r["Id"])
@@ -235,42 +238,46 @@ def study(world,old,route,alpha,out,direction):
         base=np.minimum(np.minimum(wood,low),nurse.cast(eye,bands,origin,sky))
         prefix_bands=bands.mean(axis=1)
         sky_base=sky.report()
-        plus=added.cast(eye,bands,origin,sky)
-        after=np.minimum(base,plus)
-        after_bands=bands.mean(axis=1)
+        retained=sky.depth.copy()
+        for trial,added in alternatives.items():
+            arm=bands.copy()
+            sky.depth=retained.copy()
+            plus=added.cast(eye,arm,origin,sky)
+            after=np.minimum(base,plus)
+            after_bands=arm.mean(axis=1)
 
-        def visible(d):
-            return (d<terrain)&(d<=20.)
+            def visible(d):
+                return (d<terrain)&(d<=20.)
 
-        assert not (visible(base)&~visible(after)).any()
-        opened=visible(after)&~visible(base)
-        first=(plus<base)&visible(plus)&(plus>=5.)
-        for k,height in enumerate(E.Heights):
-            for sector in range(8):
-                indices=(45*sector+np.arange(-22,23))%360
-                old_hits=visible(base)[k,indices]
-                new_hits=visible(after)[k,indices]
-                earth=(terrain[k,indices]<=20.)&~new_hits
-                direction.writerow([world,label,station,i,*eye,height,45*sector,int(old_hits.sum()),
-                                    int(new_hits.sum()),int(earth.sum()),int((~(earth|new_hits)).sum()),
-                                    int(first[k,indices].sum())])
-        r=added.footprint(eye)
-        local_cost=sum(len(opaque(int(added.rows[j]["Form"]))[0]) for j in np.flatnonzero(r<=20.))
-        for k in range(4):
-            assert not (visible(base)[k]&~visible(after)[k]).any()
-        out.writerow([world,label,station,i,*eye,adult_cover,
-                      int((r<=20.).sum()),r.min(),visible(tree).mean(),visible(wood).mean(),
-                      visible(np.minimum(wood,low)).mean(),visible(base).mean(),visible(after).mean(),
-                      (opened&(plus<5.)).mean(),(opened&(plus>=5.)).mean(),first.mean(),
-                      (opened[2]&(plus[2]>=5.)).mean(),(visible(plus)&(plus>=5.)).mean(),
-                      *prefix_bands,*after_bands,
-                      (visible(after)&(after>=3.)&(after<=12.)).mean(),
-                      (visible(after)&(after>=5.)).mean(),
-                      (visible(base)&(base>=3.)&(base<=12.)).mean(),
-                      (visible(base)&(base>=5.)).mean(),
-                      np.median(np.where(visible(base[2]),base[2],21.)),
-                      np.median(np.where(visible(after[2]),after[2],21.)),
-                      (terrain[2]<np.minimum(20.,after[2])).mean(),*sky_base,*sky.report(),local_cost])
+            assert not (visible(base)&~visible(after)).any()
+            opened=visible(after)&~visible(base)
+            first=(plus<base)&visible(plus)&(plus>=5.)
+            for k,height in enumerate(E.Heights):
+                for sector in range(8):
+                    indices=(45*sector+np.arange(-22,23))%360
+                    old_hits=visible(base)[k,indices]
+                    new_hits=visible(after)[k,indices]
+                    earth=(terrain[k,indices]<=20.)&~new_hits
+                    direction.writerow([trial,world,label,station,i,*eye,height,45*sector,int(old_hits.sum()),
+                                        int(new_hits.sum()),int(earth.sum()),int((~(earth|new_hits)).sum()),
+                                        int(first[k,indices].sum())])
+            r=added.footprint(eye)
+            local_cost=sum(len(opaque(int(added.rows[j]["Form"]))[0]) for j in np.flatnonzero(r<=20.))
+            for k in range(4):
+                assert not (visible(base)[k]&~visible(after)[k]).any()
+            out.writerow([trial,world,label,station,i,*eye,adult_cover,
+                          int((r<=20.).sum()),r.min(initial=1024.),visible(tree).mean(),visible(wood).mean(),
+                          visible(np.minimum(wood,low)).mean(),visible(base).mean(),visible(after).mean(),
+                          (opened&(plus<5.)).mean(),(opened&(plus>=5.)).mean(),first.mean(),
+                          (opened[2]&(plus[2]>=5.)).mean(),(visible(plus)&(plus>=5.)).mean(),
+                          *prefix_bands,*after_bands,
+                          (visible(after)&(after>=3.)&(after<=12.)).mean(),
+                          (visible(after)&(after>=5.)).mean(),
+                          (visible(base)&(base>=3.)&(base<=12.)).mean(),
+                          (visible(base)&(base>=5.)).mean(),
+                          np.median(np.where(visible(base[2]),base[2],21.)),
+                          np.median(np.where(visible(after[2]),after[2],21.)),
+                          (terrain[2]<np.minimum(20.,after[2])).mean(),*sky_base,*sky.report(),local_cost])
 
 
 def main(arbor,old,route=None):
@@ -280,14 +287,14 @@ def main(arbor,old,route=None):
     alpha=np.frombuffer(Branchlets.build(),np.uint8).reshape(1024,1024,4)[:,:,3].astype(float)/255.
     E.validate(alpha)
     Zenith.validate()
-    for code in [*LOW,113,314,114,315,501]:
+    for code in [*LOW,113,314,114,315,206,501]:
         opaque(code)
     name="RecruitsRoute.csv" if route else "RecruitsEyes.csv"
     with open(name,"x",newline="") as dst, open("Sectors"+name,"x",newline="") as sectors:
         direction=csv.writer(sectors)
-        direction.writerow("World,Stratum,Station,Index,X,Y,Z,Height,Yaw,Base45,After45,Ground45,Open45,First5to20".split(","))
+        direction.writerow("Trial,World,Stratum,Station,Index,X,Y,Z,Height,Yaw,Base45,After45,Ground45,Open45,First5to20".split(","))
         out=csv.writer(dst)
-        out.writerow("World,Stratum,Station,Index,X,Y,Z,ProjectedAdultCover,Additional,NearestEdge,"
+        out.writerow("Trial,World,Stratum,Station,Index,X,Y,Z,ProjectedAdultCover,Additional,NearestEdge,"
                      "Tree,PlusMid,PlusLower,Base,After,GainBelow5,Gain5to20,First5to20,EyeGain5to20,UnoccludedByGround,"
                      "BaseLow,BaseYouth,BaseMid,BaseHigh,BaseTop,Low,Youth,Mid,High,Top,First3to12,"
                      "AllFirst5to20,Base3to12,Base5to20,MedianBefore21,MedianAfter21,TerrainFirst,"
@@ -296,14 +303,15 @@ def main(arbor,old,route=None):
             study(world,old,route,alpha,out,direction)
             dst.flush()
     rows=read(name)
-    for label in sorted({r["Stratum"] for r in rows}):
-        for world in WORLDS:
-            group=[r for r in rows if r["Stratum"]==label and r["World"]==world]
-            if not group:
-                continue
-            print(label,world,len(group),sum(float(r["Gain5to20"])>0. for r in group),
-                  *(round(100*np.mean([float(r[k]) for r in group]),3)
-                    for k in ("Tree","PlusLower","Base","After","Gain5to20","First5to20")))
+    for trial in ("Recruits","Moor"):
+        for label in sorted({r["Stratum"] for r in rows}):
+            for world in WORLDS:
+                group=[r for r in rows if r["Stratum"]==label and r["World"]==world and r["Trial"]==trial]
+                if not group:
+                    continue
+                print(trial,label,world,len(group),sum(float(r["Gain5to20"])>0. for r in group),
+                      *(round(100*np.mean([float(r[k]) for r in group]),3)
+                        for k in ("Tree","PlusLower","Base","After","Gain5to20","First5to20")))
 
 
 if __name__=="__main__":

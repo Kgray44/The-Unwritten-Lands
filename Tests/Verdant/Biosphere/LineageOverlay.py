@@ -16,7 +16,9 @@ def overlay():
     target=Path("Lineage")/"Verdant"
     target.mkdir(parents=True,exist_ok=False)
     from shutil import copytree
-    copytree(base,target,dirs_exist_ok=True)
+    # Relative includes in ecology and terrain point to sibling Landscape
+    # and Coast headers. Keep one complete include tree (also pragma once).
+    copytree(base.parent,target.parent,dirs_exist_ok=True)
 
     def adjust(path,edits):
         out=target/path
