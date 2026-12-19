@@ -11,6 +11,9 @@
 #include "CoastEstuary.h"
 #include "Verdant/StoneFilter.h"
 #include "Verdant/Terra/Valley.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/Terra/CoveArrival.h"
+#endif
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -129,6 +132,26 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
         }
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Verify the actual obstructed discharge before the tidal extension.
+    // This isolated walk has no authority to upgrade a save or admit a seed.
+    if (FromGrid && GetNetMode()==NM_Standalone && FApp::IsUnattended() &&
+        FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("ValleyCove")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("CovePassage")))
+    {
+        const double CheckStart=FPlatformTime::Seconds();
+        const auto Passage=Terra::Valley::Arrival::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
+        if (!Passage)
+        {
+            UE_LOG(LogTemp,Error,TEXT("COVE_PASSAGE rejected digest=%08x"),Digest);
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("COVE_PASSAGE digest=%08x raw=%d fitted=%d ground=%.3f end=%.3f grade=%.6f bank=%.3f rocks=%d outlet=%.8f check_ms=%.4f"),
+            Digest,Drainage.Count,Course.Count,Passage->OriginM,Passage->WalkEndM,Passage->MaxGrade,
+            Passage->BankClearanceM,Obstacles.Num(),Passage->OutletM3s,(FPlatformTime::Seconds()-CheckStart)*1000.);
+    }
+#endif
     CreekPitch=Course.Pitch*100.;
     const bool Render=GetNetMode()!=NM_DedicatedServer;
     // The submerged boundary belongs to the shared water query, even without a renderer.

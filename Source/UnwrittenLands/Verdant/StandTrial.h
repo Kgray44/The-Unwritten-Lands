@@ -97,6 +97,8 @@ struct FStandTrial : FStandLayer
         using namespace Biosphere::Regional;
         const TCHAR* Args=FCommandLine::Get();
         if (!Cleared || !FParse::Param(Args,TEXT("CoveWest")) || !FApp::IsUnattended() ||
+            FParse::Param(Args,TEXT("CoveWestControl")) || !FParse::Param(Args,TEXT("SaveToUserDir")) ||
+            FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() ||
             !FParse::Param(Args,TEXT("BookRoute")) || !FParse::Param(Args,TEXT("CoveMenuReview")) ||
             !FParse::Param(Args,TEXT("WaymarkTest")) || !FParse::Param(Args,TEXT("RenderOffscreen")) ||
             FParse::Param(Args,TEXT("LoadWaymark")) || FParse::Param(Args,TEXT("VerdantGenesis")) ||

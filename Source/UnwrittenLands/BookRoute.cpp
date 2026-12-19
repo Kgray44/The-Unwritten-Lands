@@ -8,6 +8,11 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "Horizon.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#endif
 
 namespace
 {
@@ -25,8 +30,36 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
         !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")) ||
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("BookRoute-")) ||
         !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir)) return;
-    const auto* PC=World->GetFirstPlayerController();
+    auto* PC=World->GetFirstPlayerController();
     const auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
+#if WITH_EDITOR
+    // Hold the same viewing directions in the two isolated west walks.
+    // The normal camera, movement inputs and collision still move the pawn.
+    if (HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
+        FParse::Param(Cmd,TEXT("CoveMenuReview")) &&
+        (FParse::Param(Cmd,TEXT("CoveWest")) != FParse::Param(Cmd,TEXT("CoveWestControl"))) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        for (TActorIterator<AIsland> It(World);It;++It)
+        {
+            if (!It->IsVerdantCove()) continue;
+            if (Args[0]==TEXT("West")) PC->SetControlRotation(FRotator(12.,180.,0.));
+            else if (Args[0]==TEXT("Southwest")) PC->SetControlRotation(FRotator(3.,-130.,0.));
+            else if (Args[0]==TEXT("Northeast")) PC->SetControlRotation(FRotator(3.,50.,0.));
+            else if (Args[0]==TEXT("Observe"))
+            {
+                FVector Eye;
+                FRotator View;
+                PC->GetPlayerViewPoint(Eye,View);
+                const auto Feet=It->GetActorTransform().InverseTransformPosition(PC->GetCharacter()->GetActorLocation());
+                const auto Local=It->GetActorTransform().InverseTransformPosition(Eye);
+                UE_LOG(LogTemp,Display,TEXT("COVE_WEST_VIEW pawn=%.3f,%.3f,%.3f eye=%.3f,%.3f,%.3f rot=%.4f,%.4f"),
+                    Feet.X,Feet.Y,Feet.Z,Local.X,Local.Y,Local.Z,View.Pitch,View.Yaw);
+            }
+            return;
+        }
+    }
+#endif
     if (!HUD || !HUD->IsFieldMenuOpen()) return;
     if (Args[0]==TEXT("Frame"))
     {

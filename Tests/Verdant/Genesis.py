@@ -57,6 +57,40 @@ def read(path):
     return data,saved/"Screenshots"
 
 
+def passage(data, xyz):
+    # These identities are for the carved headland with physical boulder
+    # support, before the tidal reach extension. Each walk has a distinct
+    # watershed, and its outlet alone cannot certify the signed flow.
+    ledger = {
+        1166: ("13780f7c",46,130,595,84064,.51519402),
+        31: ("d18624af",47,129,590,65600,.56369600),
+        109: ("0aeba0a3",49,137,630,125824,.38030235),
+    }
+    seed = int(re.search(r"-ValleySeed=(\d+)", data)[1])
+    digest, raw, count, sections, area, rate = ledger[seed]
+    for flag in ("-ValleyCove","-ValleyFooting","-ValleyWatershed","-ValleyEscarpment",
+                 "-WaymarkTest","-ReachVerify","-CovePassage"):
+        assert flag in data, flag
+    assert "GENESIS_ROCK_FLOW blocked" not in data
+    assert "VERDANT_SURFACES rock=MI_Gneiss soil=MI_Escarpment" in data
+    p = one(data, "COVE_PASSAGE")
+    assert p["digest"] == digest and int(p["raw"]) == raw and int(p["fitted"]) == count
+    assert int(p["rocks"]) == 1 and float(p["bank"]) > 0 and float(p["grade"]) < .273
+    assert float(p["ground"]) == 9 and float(p["end"]) > 1.2
+    assert abs(float(p["outlet"])-rate) < .0001
+    assert one(data,"VALLEY_READY") == dict(recipe="8",available="1",producer="54530103",digest=digest)
+    assert int(one(data,"VALLEY_MESH")["stream"]) == count
+    assert int(one(data,"GENESIS_DISCHARGE")["sections"]) == sections
+    assert float(one(data,"GENESIS_BASIN")["area_m2"]) == area
+    assert abs(float(one(data,"GENESIS_BASIN")["outlet"])-float(p["outlet"])) < .000001
+    rock = one(data,"GENESIS_CHANNEL_ROCK")
+    assert all(math.isfinite(float(rock[key])) for key in ("x","y","top"))
+    assert len(xyz) >= 790 and max(abs(y) for _,y,_ in xyz) < 1
+    assert abs(xyz[-1][0]-4771.753) < 1
+    assert all(380 < z < 1200 for _,_,z in xyz)
+    print("Cove passage PASS",digest,area,"m²",sections,"sections",p["check_ms"],"ms")
+
+
 def walk(path):
     data,folder = read(path)
     assert "-VerdantGenesis" in data and "-GenesisSurvey" not in data
@@ -68,6 +102,8 @@ def walk(path):
         r"FindFloor: BP_ThirdPersonCharacter.*?location X=([\d.-]+) Y=([\d.-]+) Z=([\d.-]+)",data)]
     assert len(xyz)>450 and xyz[-1][0]-xyz[0][0]>2000
     assert all(math.dist(a,b)<100 for a,b in zip(xyz,xyz[1:]))
+    if "-CovePassage" in data:
+        passage(data, xyz)
     print("Walk PASS",len(xyz),"floor samples",xyz[0],xyz[-1])
 
 
