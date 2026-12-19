@@ -9,6 +9,7 @@ struct FYoungTrial
     TArray<FTransform> Poses[3];
     TWeakObjectPtr<Batch> Groups[3];
     int Next=0,Ticks=0;
+    const bool Layered=Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
     uint64 Ids=14695981039346656037ull;
 
     void Retire()
@@ -24,7 +25,7 @@ struct FYoungTrial
     {
         for (const auto& P:Arbor::Midstory::Forms)
         {
-            const FString Leaf=FString(TEXT("SM_Midstory_"))+UTF8_TO_TCHAR(P.Name);
+            const FString Leaf=FString(Layered ? TEXT("SM_Layered_") : TEXT("SM_Midstory_"))+UTF8_TO_TCHAR(P.Name);
             const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
             if (!FPackageName::DoesPackageExist(Package)) { Paths.Reset(); return; }
             Paths.Emplace(Package+TEXT(".")+Leaf);
@@ -90,8 +91,10 @@ struct FYoungTrial
             if (Poses[I].IsEmpty() || !Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) ||
                 Mesh->GetNumLODs()!=4 || Mesh->GetStaticMaterials().Num()!=1 || !Mesh->GetMaterial(0) ||
                 Mesh->GetMaterial(0)->GetName()!=UTF8_TO_TCHAR(P.Material)) return Result::Failed;
+            if (Layered && Arbor::Midstory::Layered[I].Code!=P.Code) return Result::Failed;
+            const auto* Counts=Layered ? Arbor::Midstory::Layered[I].Triangles : P.Triangles;
             for (int L=0;L<4;++L)
-                if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int(P.Triangles[L])) return Result::Failed;
+                if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int(Counts[L])) return Result::Failed;
 
             auto* Base=Mesh->GetMaterial(0);
             auto* Mat=UMaterialInstanceDynamic::Create(P.Code==311 ? Base : A->ReviewNeedles.Get(),A);

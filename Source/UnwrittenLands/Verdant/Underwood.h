@@ -7,6 +7,7 @@
 #include "Arbor/Bristle.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
+#include "Arbor/Layered.h"
 #include "Relics/Windthrow.h"
 #include "Relics/SurveyStamp.h"
 #include "Misc/Base64.h"
@@ -794,34 +795,17 @@ struct FLayer
         }
         if (Colonies)
         {
-            if (!Ferns.Finished)
-            {
-                const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
-                if (Step==Result::Pending) return Step;
-                FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
+            const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
+            if (Step==Result::Pending) return Step;
+            FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                if (Step!=Result::Done) YoungTrial.Reset();
-                if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
-                    SurveyShelter(S,Trees,Terrain);
-#endif
-            }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (YoungTrial)
-            {
-                const auto Status=YoungTrial->Advance(S,*this,Trees,Terrain,Left);
-                if (Status==Result::Pending) return Status;
-                if (Status==Result::Failed)
-                {
-                    UE_LOG(LogTemp,Warning,TEXT("WOODLAND_MIDSTORY ready=0 ticks=%d groups=%d"),YoungTrial->Ticks,YoungTrial->Next);
-                    YoungTrial->Retire();
-                    YoungTrial.Reset();
-                }
-                else
-                {
-                    YoungTrial->Plan.Reset();
-                    YoungTrial->Retained.Reset();
-                }
-            }
+            if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
+                SurveyShelter(S,Trees,Terrain);
+            // The landscape takes these plans intact while it completes
+            // the normal floor. Reject combinations with a new bank cohort.
+            if (Step==Result::Done && YoungTrial && !Wetland.Meshes.Num() && S.Owner->ReviewStand)
+                return Result::Done;
+            YoungTrial.Reset();
 #endif
             Colonies.Reset();
             Drifts.Reset();

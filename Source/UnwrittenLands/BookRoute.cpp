@@ -456,7 +456,10 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
         const TCHAR* Seedling=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBristle")) ?
             TEXT("SM_Bristle_SpruceSeedling") : TEXT("SM_Nursery_SpruceSeedling");
-        const TCHAR* Form=YoungSite ? (Command==TEXT("YoungFir") ? TEXT("SM_Midstory_Steeple") :
+        const bool Layered=YoungSite && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
+        const TCHAR* Form=Layered ? (Command==TEXT("YoungFir") ? TEXT("SM_Layered_Steeple") :
+            Command==TEXT("YoungBirch") ? TEXT("SM_Layered_Gilded") : TEXT("SM_Layered_Curtain")) :
+            YoungSite ? (Command==TEXT("YoungFir") ? TEXT("SM_Midstory_Steeple") :
             Command==TEXT("YoungBirch") ? TEXT("SM_Midstory_Gilded") : TEXT("SM_Midstory_Curtain")) : Drifts ? (Command==TEXT("ShadeSpruce") ? Seedling :
             TEXT("SM_Vale_CopperCurl")) : Command==TEXT("Fir") ? (Dense ? TEXT("SM_Underspray_CandleFir") : TEXT("SM_Juvenile_CandleFir")) :
             Command==TEXT("Hemlock") ? (Dense ? TEXT("SM_Underspray_BowHemlock") : TEXT("SM_Juvenile_BowHemlock")) :
