@@ -103,8 +103,8 @@ struct FObservation
 
         if (History.Num() >= 8 && !History.Contains(Key)) History.Reset();
         FPrevious& Last = History.FindOrAdd(Key);
-        const bool Consecutive = !V.bCameraCut && Last.Frame != MAX_uint64 &&
-            Last.Frame+1 == Data.Frame && Last.Rect == Rect;
+        const bool ViewGap = Last.Frame == MAX_uint64 || Last.Frame+1 != Data.Frame || Last.Rect != Rect;
+        const bool Consecutive = !V.bCameraCut && !ViewGap;
         const FMatrix Camera = V.ViewMatrices.GetWorldToView()*V.ViewMatrices.GetViewToClipNoAA();
         const auto* Textures = UE::FXRenderingUtils::GetOrCreateSceneTextureUniformBuffer(
             Graph, MakeStridedView(sizeof(FSceneView), &V, 1), V.GetFeatureLevel(), ESceneTextureSetupMode::SceneDepth);
@@ -119,10 +119,11 @@ struct FObservation
             const FVector2D Raster = Project(V.ViewMatrices.GetWorldToClip(), World, Rect, Unused);
             if (Raster.ContainsNaN() || Raster.X < Rect.Min.X || Raster.X >= Rect.Max.X ||
                 Raster.Y < Rect.Min.Y || Raster.Y >= Rect.Max.Y) continue;
-            const auto* Old = Consecutive ? Last.Points.FindByPredicate([&](const FPoint& P)
+            const auto* SameSource = Last.Points.FindByPredicate([&](const FPoint& P)
             {
                 return Point.Generation == P.Generation && Point.Tag == P.Tag;
-            }) : nullptr;
+            });
+            const auto* Old = Consecutive ? SameSource : nullptr;
             FVector2D Full = FVector2D::ZeroVector, Rigid = FVector2D::ZeroVector;
             bool Pair = false;
             if (Old)
@@ -134,18 +135,28 @@ struct FObservation
             }
             const auto Anchor = Project(Camera, Point.Transform.TransformPosition(Point.Anchor), Rect, Unused);
             double Diameter = 0.;
+            FString ShapeLog;
             if (Point.bRing)
             {
                 for (int32 I = 0; I < 4; ++I)
                 {
-                    const auto A = Project(Camera, Point.Transform.TransformPosition(Point.Rim[I]), Rect, Unused);
-                    const auto B = Project(Camera, Point.Transform.TransformPosition(Point.Rim[I+4]), Rect, Unused);
+                    const auto A = Project(Camera, Point.Transform.TransformPosition(Point.Shape.Local[I]), Rect, Unused);
+                    const auto B = Project(Camera, Point.Transform.TransformPosition(Point.Shape.Local[I+4]), Rect, Unused);
                     Diameter = FMath::Max(Diameter, (A-B).Size());
                 }
+                const auto Input = Point.Shape.Compare(Pair ? &Old->Shape : nullptr, Pair ? &Old->Transform : nullptr);
+                // This timestamp can lag and is observed after Publish. It is
+                // evidence about visibility, not the adapter's reset decision.
+                const int32 Advanced = Old && Point.ScreenTime >= 0.f && Old->ScreenTime >= 0.f
+                    ? int32(Point.ScreenTime > Old->ScreenTime) : -1;
+                ShapeLog = FString::Printf(TEXT(" uvRequest=%d uvBound=%d uvReset=%d uvViewGap=%d uvSourceGap=%d uvScreenAdvance=%d uvFinite=%d uvMaxCm=%.8f uvRefCm=%.8f uvErrCm=%.8f uvWorst=%d"),
+                    int32(Point.bRequested), int32(Point.bBound), int32(Point.bReset), int32(ViewGap),
+                    int32(!SameSource), Advanced, int32(Input.bFinite && !Point.bInvalidUV),
+                    Input.Submitted, Input.Expected, Input.Error, Input.Worst);
             }
-            UE_LOG(LogTemp, Display, TEXT("RAD_POINT f=%llu key=%u tag=%s gen=%u vertex=%d pair=%d xy=%.5f,%.5f raster=%.5f,%.5f z=%.5f anchor=%.5f,%.5f diameter=%.5f full=%.5f,%.5f rigid=%.5f,%.5f"),
+            UE_LOG(LogTemp, Display, TEXT("RAD_POINT f=%llu key=%u tag=%s gen=%u vertex=%d pair=%d xy=%.5f,%.5f raster=%.5f,%.5f z=%.5f anchor=%.5f,%.5f diameter=%.5f full=%.5f,%.5f rigid=%.5f,%.5f%s"),
                 Data.Frame, Key, *Point.Tag.ToString(), Point.Generation, Point.Vertex, int32(Pair), Now.X, Now.Y,
-                Raster.X, Raster.Y, Z, Anchor.X, Anchor.Y, Diameter, Full.X, Full.Y, Rigid.X, Rigid.Y);
+                Raster.X, Raster.Y, Z, Anchor.X, Anchor.Y, Diameter, Full.X, Full.Y, Rigid.X, Rigid.Y, *ShapeLog);
             Reads.Queue(Graph, V, Rect, Point.Tag, FIntPoint(FMath::FloorToInt(Raster.X),
                 FMath::FloorToInt(Raster.Y)), Motion, Depth);
         }
@@ -242,6 +253,7 @@ void Track(const UProceduralMeshComponent* Mesh, int32 Section, int32 Vertex, FN
     FSource& Source = Review->Sources.FindOrAdd(Tag);
     if (bReset || Source.Mesh.Get() != Mesh || Source.Section != Section || Source.Vertex != Vertex)
         Source = {Mesh, Section, Vertex, ++Review->Serial};
+    Source.bPendingReset |= bReset;
 }
 
 void Stop()

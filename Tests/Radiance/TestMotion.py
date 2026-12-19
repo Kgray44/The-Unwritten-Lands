@@ -32,7 +32,60 @@ def rows(lines):
     return list(Motion.observations(*Motion.parse(lines)[:3]))
 
 
+def payload(frame, **values):
+    data = sample(frame)
+    fields = dict(uvRequest=1, uvBound=1, uvReset=0, uvViewGap=0, uvSourceGap=0,
+                  uvScreenAdvance=1, uvFinite=1, uvMaxCm=2., uvRefCm=2., uvErrCm=0., uvWorst=7)
+    fields.update(values)
+    data[2] += " " + " ".join(f"{k}={v}" for k, v in fields.items())
+    return data
+
+
 class MotionTest(unittest.TestCase):
+    def test_track_pair_and_submitted_shape_are_independent(self):
+        data = sample(1) + payload(2) + payload(3, uvBound=0)
+        data += payload(4, uvMaxCm=0., uvErrCm=2., uvScreenAdvance=0) + payload(5, uvErrCm=4.)
+        matched = payload(6, uvScreenAdvance=-1)
+        matched[3] = sample(6, clear=True)[3]
+        report = Motion.summarize(Motion.parse(data + matched))["tracks"]["2/Lead_14"]
+        self.assertEqual(report["samples"], dict(reset_or_gap=1, vector=4, clear=1))
+        check = report["submission"]
+        self.assertEqual(check["moving_states"], dict(unobserved=1, matched=2, material_fallback=1,
+                                                     zero_for_motion=1, mismatch=1))
+        self.assertEqual(check["matched_moving_samples"], dict(vector=1, clear=1))
+        self.assertEqual(check["matched_moving_screen_advance"], {1: 1, -1: 1})
+        self.assertEqual(check["matched_full_error_px"]["n"], 1)
+        self.assertGreater(check["matched_rigid_error_px"]["p50"], 2.)
+
+    def test_clear_stale_cut_and_unpaired_payloads(self):
+        for values, expected in [
+            (dict(uvRequest=0, uvBound=0), "control"),
+            (dict(uvRequest=0), "unexpected_binding"),
+            (dict(uvFinite=0), "invalid_uv"),
+            (dict(uvRefCm=0., uvErrCm=2.), "stale_delta"),
+            (dict(uvRefCm=0., uvMaxCm=0.), "stationary"),
+            (dict(uvReset=1), "unpaired_nonzero"),
+            (dict(uvViewGap=1, uvMaxCm=0.), "interrupted"),
+        ]:
+            with self.subTest(values=values):
+                self.assertEqual(rows(payload(2, **values))[0]["submission"]["state"], expected)
+        unpaired = payload(1, uvSourceGap=1, uvRefCm=-1., uvErrCm=-1., uvWorst=-1)
+        unpaired[0] = unpaired[0].replace("cut=0", "cut=1")
+        unpaired[2] = unpaired[2].replace("pair=1", "pair=0")
+        shape = rows(unpaired)[0]["submission"]
+        self.assertEqual(shape["breaks"], ["source_gap", "camera_cut", "unpaired"])
+        self.assertEqual(shape["state"], "unpaired_nonzero")
+
+    def test_partial_or_invalid_payload_is_not_a_match(self):
+        for fields in (dict(uvWorst=8), dict(uvErrCm=-1), dict(uvMaxCm="inf"), dict(uvScreenAdvance=2)):
+            with self.assertRaises(ValueError):
+                rows(payload(1, **fields))
+        partial = sample(1)
+        partial[2] += " uvRequest=1"
+        with self.assertRaises(ValueError):
+            rows(partial)
+        self.assertNotIn("submission", rows(sample(1, tag="Hem_1"))[0])
+
     def test_startup_families_are_not_gameplay(self):
         data = sample(0) + sample(0) + sample(1) + sample(2)
         self.assertEqual([r["status"] for r in rows(data)], ["reset_or_gap", "vector"])

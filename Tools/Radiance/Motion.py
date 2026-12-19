@@ -80,6 +80,47 @@ def configuration(view, buffer):
                                           "hdr", "hdrTarget", "mode", "dpi")})
 
 
+def submitted_shape(point, view):
+    """CPU-section check before UV compression. Legacy logs have no submission evidence."""
+    if not any(key.startswith("uv") for key in point):
+        return None
+    try:
+        keys = ("uvRequest", "uvBound", "uvReset", "uvViewGap", "uvSourceGap", "uvFinite", "pair")
+        flags = [int(point[k]) for k in keys]
+        screen, worst = int(point["uvScreenAdvance"]), int(point["uvWorst"])
+        peak, target, error = [numbers(point[k], 1)[0] for k in ("uvMaxCm", "uvRefCm", "uvErrCm")]
+    except KeyError as missing:
+        raise ValueError(f"incomplete submission record {missing}") from missing
+    if any(f not in (0, 1) for f in flags) or screen not in (-1, 0, 1):
+        raise ValueError("bad submission flags")
+    request, bound, reset, view_gap, source_gap, finite, pair = flags
+    if finite and (peak < 0 or (pair and (min(target, error) < 0 or not 0 <= worst < 8))
+                   or (not pair and (target, error, worst) != (-1, -1, -1))):
+        raise ValueError("invalid submission metrics")
+    cuts = [key for key, yes in (("reset", reset), ("view_gap", view_gap),
+            ("source_gap", source_gap), ("camera_cut", view["cut"] != "0"), ("unpaired", not pair)) if yes]
+    # One micrometre, applied to uncompressed CPU values in centimetres.
+    eps = .0001
+    if not finite:
+        state = "invalid_uv"
+    elif not request:
+        state = "unexpected_binding" if bound else "control"
+    elif not bound:
+        state = "material_fallback"
+    elif cuts:
+        state = "unpaired_nonzero" if peak > eps else "interrupted"
+    elif target <= eps:
+        state = "stationary" if peak <= eps and error <= eps else "stale_delta"
+    elif peak <= eps:
+        state = "zero_for_motion"
+    elif error > eps:
+        state = "mismatch"
+    else:
+        state = "matched"
+    return dict(state=state, requested=request, bound=bound, breaks=cuts, screen_advance=screen,
+                peak_cm=peak, expected_cm=target, error_cm=error, worst_index=worst)
+
+
 def observations(views, points, gpu):
     visible = set()
     for key, point in sorted(points.items()):
@@ -90,6 +131,9 @@ def observations(views, points, gpu):
         delta = math.dist(full, rigid)
         row = dict(f=frame, key=view_id, tag=tag, full=full, rigid=rigid, flex=delta,
                    width=float(point["diameter"]), xy=numbers(point["xy"], 2))
+        shape = submitted_shape(point, view)
+        if shape is not None:
+            row["submission"] = shape
         prior = frame-1, view_id, tag
         status = "missing"
         if key in gpu:
@@ -155,6 +199,19 @@ def summarize(data, first=0, last=2**64, tag=None):
             flex_at_least_half_px=Counter(r["status"] for r in moving),
             full_error_px=quantiles([r["full_error"] for r in vectors]),
             rigid_error_px=quantiles([r["rigid_error"] for r in vectors]))
+        if any("submission" in r for r in rows):
+            def state(r):
+                return r.get("submission", {}).get("state", "unobserved")
+
+            matched = [r for r in moving if state(r) == "matched"]
+            encoded = [r for r in matched if r["status"] == "vector"]
+            result[f"{key}/{name}"]["submission"] = dict(
+                states=Counter(map(state, rows)), moving_states=Counter(map(state, moving)),
+                breaks=Counter(b for r in rows for b in r.get("submission", {}).get("breaks", ())),
+                matched_moving_samples=Counter(r["status"] for r in matched),
+                matched_moving_screen_advance=Counter(r["submission"]["screen_advance"] for r in matched),
+                matched_full_error_px=quantiles([r["full_error"] for r in encoded]),
+                matched_rigid_error_px=quantiles([r["rigid_error"] for r in encoded]))
     return dict(views=[dict(count=n, **json.loads(c)) for c, n in configs.items()],
                 submission_ms=quantiles([1000*(t-times[f-1]) for f, t in times.items() if f-1 in times]),
                 drops_whole_log=drops, tracks=result)

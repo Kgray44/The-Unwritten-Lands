@@ -1,6 +1,10 @@
 #pragma once
 
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "SubmittedShape.h"
 
 class SWindow;
 
@@ -17,6 +21,7 @@ struct FSource
     uint32 Generation = 0;
     int32 Vertices = 0;
     int32 Indices = 0;
+    bool bPendingReset = false;
 };
 
 // No mutable component, scene proxy or borrowed array crosses the thread boundary.
@@ -28,7 +33,12 @@ struct FPoint
     FTransform Transform;
     FVector Local;
     FVector Anchor;
-    FVector Rim[8];
+    TSubmittedShape<FVector, 8> Shape;
+    float ScreenTime;
+    bool bRequested;
+    bool bBound;
+    bool bReset;
+    bool bInvalidUV;
     bool bRing;
 };
 
@@ -71,11 +81,25 @@ inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)
     if (Out.bRing)
     {
         if (K > Vertices.Num()-8) return false;
+        static const bool Requested = FParse::Param(FCommandLine::Get(), TEXT("RadianceVelocity"));
+        const auto* Material = Mesh->GetMaterial(Source.Section);
+        Out.bRequested = Requested;
+        Out.bBound = Material && Material->GetPathName().Equals(
+            TEXT("/Game/UnwrittenLands/Radiance/M_LeadMotion.M_LeadMotion"), ESearchCase::CaseSensitive);
+        Out.bReset = Source.bPendingReset;
+        Out.ScreenTime = Mesh->GetLastRenderTimeOnScreen();
         Out.Local = FVector::ZeroVector;
         for (int32 I = 0; I < 8; ++I)
         {
-            Out.Rim[I] = FVector(Vertices[K+I].Position);
-            Out.Local += Out.Rim[I] / 8.;
+            const auto& V = Vertices[K+I];
+            Out.Shape.Local[I] = FVector(V.Position);
+            Out.Local += Out.Shape.Local[I] / 8.;
+            if (V.UV1.ContainsNaN() || V.UV2.ContainsNaN())
+            {
+                Out.bInvalidUV = true;
+                Out.Shape.Offset[I] = FVector::ZeroVector;
+            }
+            else Out.Shape.Offset[I] = FVector(V.UV1.X, V.UV1.Y, V.UV2.X);
         }
     }
     else if (Tag.GetPlainNameString().StartsWith(TEXT("Hem")))
@@ -92,6 +116,8 @@ inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)
         Out.Local = (Out.Anchor + FVector(Vertices[Indices[Face]].Position) +
                      FVector(Vertices[Indices[Face+1]].Position)) / 3.;
     }
-    return !Out.Local.ContainsNaN() && !Out.Transform.ContainsNaN();
+    if (Out.Local.ContainsNaN() || Out.Transform.ContainsNaN()) return false;
+    Source.bPendingReset = false;
+    return true;
 }
 }

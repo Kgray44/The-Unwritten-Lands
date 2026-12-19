@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Radiance/LeadHistory.h"
+#include "../../Source/UnwrittenLands/Radiance/SubmittedShape.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -13,6 +14,7 @@ struct V
     double X, Y, Z;
     V(double A=0, double B=0, double C=0): X(A), Y(B), Z(C) {}
     V operator-(V P) const { return {X-P.X, Y-P.Y, Z-P.Z}; }
+    double Size() const { return std::sqrt(X*X + Y*Y + Z*Z); }
 };
 struct Pose
 {
@@ -21,6 +23,12 @@ struct Pose
     double Translation = 0;
     bool IsValid() const { return Valid; }
     V TransformVector(V P) const { return Turn ? V(-3*P.Y, 2*P.X, 4*P.Z) : P; }
+    V TransformPosition(V P) const
+    {
+        V Q = TransformVector(P);
+        Q.X += Translation;
+        return Q;
+    }
 };
 struct Array : std::vector<V>
 {
@@ -171,6 +179,34 @@ void InvalidInputs()
         CHECK_LEAD(R.Send() && !R.H.NeedsFlush());
     }
 }
+
+void SubmissionEvidence()
+{
+    // Opposing errors cancel in the centre but both vertices are wrong.
+    Radiance::TSubmittedShape<V, 8> Old{}, Now{};
+    const Pose Previous{true, true, 100000};
+    Old.Local[1] = {1,0,0};
+    Old.Local[7] = {-1,0,0};
+    Now.Offset[1] = {0,-2,0};
+    Now.Offset[7] = {0,2,0};
+    auto Check = Now.Compare(&Old, &Previous);
+    CHECK_LEAD(Check.bFinite && Check.Expected==2 && Check.Submitted==2 && Check.Error==4);
+    CHECK_LEAD(Check.Worst==1);
+    Now.Offset[1] = {0,2,0};
+    Now.Offset[7] = {0,-2,0};
+    Check = Now.Compare(&Old, &Previous);
+    CHECK_LEAD(Check.Error==0 && Check.Submitted==2);
+    Check = Now.Compare(nullptr, &Previous);
+    CHECK_LEAD(Check.Expected==-1 && Check.Error==-1 && Check.Worst==-1 && Check.Submitted==2);
+    Now.Offset[4].X = std::numeric_limits<double>::quiet_NaN();
+    CHECK_LEAD(!Now.Compare(&Old, &Previous).bFinite);
+
+    // A separate triangular patch can use the same comparison.
+    Radiance::TSubmittedShape<V, 3> A{}, B{};
+    B.Local[2] = {0,0,1};
+    B.Offset[2] = {0,0,-4};
+    CHECK_LEAD(B.Compare(&A, &Previous).Error==0);
+}
 }
 
 int main()
@@ -179,5 +215,6 @@ int main()
     SubmissionFailure();
     Discontinuities();
     InvalidInputs();
+    SubmissionEvidence();
     std::puts("LeadHistory PASS");
 }
