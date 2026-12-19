@@ -3,6 +3,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "ObservatoryAccess.h"
+#include "RunningBuild.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
 
@@ -37,6 +38,8 @@ public:
     void StartupModule() override
     {
         FDefaultGameModuleImpl::StartupModule();
+        UE_LOG(LogTemp,Display,TEXT("GENESIS_BUILD %s revision=%s"),
+               Genesis::RunningBuild::Title, Genesis::RunningBuild::Revision);
         PreExit=FCoreDelegates::OnPreExit.AddRaw(this,&FUnwrittenReviewModule::ReleaseCapture);
 #if WITH_EDITOR
         const TCHAR* Args=FCommandLine::Get();

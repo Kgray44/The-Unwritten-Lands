@@ -167,6 +167,21 @@ def run(args, log):
             raise RuntimeError(f"{log.name} exit {code}")
 
 
+def build_header(job):
+    # Embed the exact request in the game, independent of the launch path or latest.json.
+    seq, sha = job["id"], job["sha"]
+    if type(seq) is not int or seq < 1 or not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("Invalid build identity")
+    return (f'#pragma once\nnamespace Genesis::RunningBuild\n{{\n'
+            f'    inline constexpr auto Title = TEXT("Build {seq}");\n'
+            f'    inline constexpr auto Revision = TEXT("{sha[:8]}");\n}}\n')
+
+
+def matches_build(data, job):
+    stamps = re.findall(r"GENESIS_BUILD ([^\r\n]*)", data)
+    return stamps == [f"Build {job['id']} revision={job['sha'][:8]}"]
+
+
 def snapshot(job):
     sha = job["sha"]
     if not re.fullmatch("[a-f0-9]{40}", sha):
@@ -199,6 +214,13 @@ def snapshot(job):
         env=env,
         check=True,
     )
+    if job.get("build_identity"):
+        stamp = SRC / "Intermediate" / "GenesisBuild.h"
+        stamp.parent.mkdir(exist_ok=True)
+        Retention.regular(stamp.parent)
+        if stamp.exists():
+            Retention.regular(stamp)
+        stamp.write_bytes(build_header(job).encode("ascii"))
     for line in sp.check_output(
         ["git", "lfs", "ls-files", "-l", sha], text=True
     ).splitlines():
@@ -236,10 +258,11 @@ def enqueue(summary, level, limitations):
         job = dict(
             id=seq,
             sha=revision,
+            build_identity=True,
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Gestures, Wardrobe (third person), Settings and Keybinds. Settings > Developer shows the running build. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold E to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
@@ -1208,6 +1231,7 @@ def smoke(job):
     ]
     if not (
         job["map"] in data
+        and (not job.get("build_identity") or matches_build(data, job))
         and "LogExit: Exiting." in data
         and (not wildlife_required(job) or wildlife_visible(data))
         and (not banks or windward_banks(data))

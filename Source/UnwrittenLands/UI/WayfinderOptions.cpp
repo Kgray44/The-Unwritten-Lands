@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../RunningBuild.h"
 #include "AudioDevice.h"
 #include "Sound/SoundWave.h"
 #include "Engine/Engine.h"
@@ -64,8 +65,8 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
         Rows.Last().Hint=TEXT("Adjust text size, contrast, motion and how much you see while exploring.");
 #if !UE_BUILD_SHIPPING
-        Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, TEXT("Temporary"));
-        Rows.Last().Hint=TEXT("Inspect live values and performance. The host can also change the weather and water limits.");
+        Add(TEXT("Developer"), [this]{ Show(EFieldPage::Developer); }, Genesis::RunningBuild::Title);
+        Rows.Last().Hint=FString::Printf(TEXT("%s. Inspect live values and performance. The host can change weather and water limits."), Genesis::RunningBuild::Title);
 #endif
         Add(TEXT("Back"), [this]{ Back(); });
         QuickSettings();

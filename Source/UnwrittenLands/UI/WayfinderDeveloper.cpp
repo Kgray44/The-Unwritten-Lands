@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../RunningBuild.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
 #include "../Character/ExplorerPresence.h"
@@ -23,7 +24,7 @@ void SWayfinderMenu::Developer()
     }
     if (Page == EFieldPage::Developer)
     {
-        Title = TEXT("Developer");
+        Title = Genesis::RunningBuild::Title;
         Detail = Authority ? TEXT("Weather affects everyone here. Developer tools are hidden in Shipping builds.")
                            : TEXT("Only the host can change the environment. View tools stay local.");
         if (Authority)

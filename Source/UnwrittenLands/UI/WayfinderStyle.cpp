@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../RunningBuild.h"
 #include "WayfinderII/Headland.h"
 #include "WayfinderLens.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -679,7 +680,9 @@ void SWayfinderMenu::ComposeSettings()
     const bool CameraTabs=Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial();
     const bool GraphicsTabs=Page==EFieldPage::Graphics;
     const FString Heading=Overview ? TEXT("Quick settings") : CameraTabs ? TEXT("Camera") : Title;
-    const FString SectionLabel=Overview ? TEXT("OVERVIEW") : Sections[Active].Label.ToUpper();
+    const FString SectionLabel=Page==EFieldPage::Developer
+        ? FString::Printf(TEXT("DEVELOPER     /     %s"), Genesis::RunningBuild::Revision)
+        : Overview ? TEXT("OVERVIEW") : Sections[Active].Label.ToUpper();
     Body->AddSlot().AutoHeight().Padding(0,2,0,15)
     [
         SNew(SBox).HeightOverride(70)
