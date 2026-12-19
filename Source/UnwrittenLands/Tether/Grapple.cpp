@@ -6,7 +6,9 @@
 #include "Ratchet.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 
 namespace Tether
 {
@@ -14,6 +16,20 @@ namespace
 {
 Point Cm(FVector P) { return {P.X,P.Y,P.Z}; }
 FVector Unreal(Point P) { return {P.X,P.Y,P.Z}; }
+
+// Give the physical braid enough projected coverage to survive filtering.
+// Pass the reference for 1 mm. The shared tube scales by actual diameter.
+Line::MeshView LineView(const FFrame& F)
+{
+    const auto* PC = Cast<APlayerController>(F.Pawn->GetController());
+    if (!PC || !IsValid(PC->PlayerCameraManager)) return {};
+    int32 Width=0,Height=0;
+    PC->GetViewportSize(Width,Height);
+    const double Horizontal=PC->PlayerCameraManager->GetCameraCacheView().FOV;
+    if (Width<=0 || Height<=0 || !(Horizontal>0. && Horizontal<179.)) return {};
+    const double Half=FMath::DegreesToRadians(Horizontal*.5);
+    return {Cm(F.Eye),Cm(F.Forward),1.6*FMath::Tan(Half)/Width,2.5};
+}
 
 bool LocalOwner(const FFrame& F)
 {
@@ -243,7 +259,8 @@ struct FGrapple::FDevice
             Mounted = false;
         }
         Sound.Update(Shot.Cue,Shot.Serial,Dt);
-        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt);
+        const auto View=Shot.Mode==EStage::Ready ? Line::MeshView{} : LineView(F);
+        return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt,View);
     }
 
     void UpdateFreePose(const FFrame& F, double Dt)

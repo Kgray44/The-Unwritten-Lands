@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Strand.h"
+#include "LineView.h"
 #include "Suspension.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -33,7 +34,7 @@ struct FStrandMesh
         // tangent, normal or index arrays are resized while driving.
         for (int32 I=0;I<=Links;++I)
         {
-            Ring(I,FVector::RightVector*double(I),FVector::RightVector,FVector::ForwardVector);
+            Ring(I,FVector::RightVector*double(I),FVector::RightVector,FVector::ForwardVector,Radius);
             if (I==Links) break;
             for (int32 J=0;J<Sides;++J)
             {
@@ -74,9 +75,21 @@ struct FStrandMesh
         }
         return Publish();
     }
-    bool Publish()
+    bool Publish(LineV1::MeshView View={},Flex::Point Origin={},bool ShapeChanged=true)
     {
         if (!Registered.IsValid()) return false;
+        // A camera change can move an otherwise sleeping span across the
+        // pixel floor. Compare against the last upload, never the last frame.
+        std::array<double,Links+1> Widths;
+        bool Upload=ShapeChanged || !Visible;
+        for (int32 I=0;I<=Links;++I)
+        {
+            const double Draw=View.DrawRadius(Radius,Origin,Body.Nodes[I]);
+            Widths[I]=Draw;
+            Upload=Upload || std::abs(Draw-Displayed[I])>.01*Draw || (Draw==Radius && Displayed[I]!=Radius);
+        }
+        if (!Upload) return true;
+        Displayed=Widths;
         auto At=[&](int32 I)
         {
             const auto& Node=Body.Nodes[I];
@@ -95,7 +108,7 @@ struct FStrandMesh
             Radial=Transport(Tangent,Next,Radial);
             Tangent=Next;
             if (I==0) {FirstTangent=Tangent; FirstRadial=Radial;}
-            Ring(I,Centre,Tangent,Radial);
+            Ring(I,Centre,Tangent,Radial,Displayed[I]);
             Incoming=Leaving;
         }
         Mesh->UpdateMeshSection(0,Points,Normals,{},{},Tangents);
@@ -122,6 +135,7 @@ private:
     TArray<FVector> Points,Normals;
     TArray<FProcMeshTangent> Tangents;
     FVector FirstTangent=FVector::RightVector,FirstRadial=FVector::ForwardVector;
+    std::array<double,Links+1> Displayed{};
     double Radius=0.;
     bool Visible=false;
 
@@ -133,7 +147,7 @@ private:
         if (Sum>1.e-7) Radial-=(From+To)*((Radial|To)/Sum);
         return (Radial-To*(Radial|To)).GetSafeNormal();
     }
-    void Ring(int32 I,FVector Centre,FVector Tangent,FVector Radial)
+    void Ring(int32 I,FVector Centre,FVector Tangent,FVector Radial,double DrawRadius)
     {
         static const auto Circle=[]()
         {
@@ -150,7 +164,7 @@ private:
         {
             const int32 Index=I*Sides+J;
             const FVector Normal=Radial*Circle[J].X+Across*Circle[J].Y;
-            Points[Index]=Centre+Normal*Radius;
+            Points[Index]=Centre+Normal*DrawRadius;
             Normals[Index]=Normal;
             Tangents[Index]=FProcMeshTangent(Tangent,false);
         }

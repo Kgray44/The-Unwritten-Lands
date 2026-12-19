@@ -135,7 +135,7 @@ struct FFieldThrower
     }
 
     bool Present(const FTransform& Pose, const Ingenuity::LineV1::State& State,
-        FVector Tip, FVector Axis, EStage Stage, double Seconds)
+        FVector Tip, FVector Axis, EStage Stage, double Seconds, Ingenuity::LineV1::MeshView View)
     {
         if (!Valid()) return false;
         PoseParts(Pose,Tip,Axis,Stage,Seconds,State.Current.PaidM,0.);
@@ -151,7 +151,7 @@ struct FFieldThrower
             if (!Strand.Build(Frame.Get(),Finish.Get(),Works.Diameter*.5,Works.Tint).Ok) return false;
             Drawn = State.Current.Tag.Identity;
         }
-        return Strand.Present(State,Seconds).Ok;
+        return Strand.Present(State,Seconds,{},View).Ok;
     }
 };
 }

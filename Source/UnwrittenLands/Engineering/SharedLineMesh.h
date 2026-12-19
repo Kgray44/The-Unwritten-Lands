@@ -43,7 +43,7 @@ public:
         return {true,"Built"};
     }
     bool Awake() const {return !Hidden && Tube.Awake();}
-    Result Present(const State& View,double Seconds,Point WindCmS={})
+    Result Present(const State& View,double Seconds,Point WindCmS={},MeshView Camera={})
     {
         auto* Mesh=Tube.LiveMesh();
         if (!Mesh || !Parent.IsValid() || !Parent->IsRegistered() ||
@@ -72,7 +72,7 @@ public:
         const auto Status=Shape(Tube.Body,View,Origin,Seconds,Changed,Air);
         if (!Status.Ok) {Hide();return Status;}
         if (Hidden) Mesh->SetWorldTransform(FTransform(FVector(Origin.X,Origin.Y,Origin.Z)));
-        if ((Hidden || Changed) && !Tube.Publish()) {Clear();return {false,"Strand mesh lost"};}
+        if (!Tube.Publish(Camera,Origin,Hidden || Changed)) {Clear();return {false,"Strand mesh lost"};}
         if (Hidden) Mesh->SetVisibility(true);
         Hidden=false;
         Last=S.Tag; Previous=View.Mode;
