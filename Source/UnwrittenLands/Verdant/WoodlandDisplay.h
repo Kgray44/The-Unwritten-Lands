@@ -49,6 +49,12 @@ inline bool YoungForest()
     return Enabled;
 }
 
+inline bool NewStand()
+{
+    static const bool Enabled=YoungForest() && ReviewLayer(TEXT("WoodlandBelt"));
+    return Enabled;
+}
+
 inline constexpr const TCHAR* RunPackage=TEXT("/Game/UnwrittenLands/Verdant/Water/M_WhiteRun");
 inline constexpr const TCHAR* RunObject=TEXT("/Game/UnwrittenLands/Verdant/Water/M_WhiteRun.M_WhiteRun");
 

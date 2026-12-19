@@ -1348,13 +1348,13 @@ struct FWindwardStand
                         Batches.Add(B);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                         BatchKeys.Add(DisplayCount+FaceCount+K);
+#endif
                         if (K>=U::ShadeEnd)
                         {
                             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COLONY code=%u form=%s total=%d class=%d"),
                                 U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                             continue;
                         }
-#endif
                         if (K>=U::BankEnd)
                         {
                             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SHADE code=%u form=%s total=%d class=%d"),

@@ -4,6 +4,7 @@
 #include "Arbor/Leader.h"
 #include "Arbor/SpruceFlush.h"
 #include "Arbor/Folia.h"
+#include "Arbor/Hillside.h"
 #include "Arbor/Underspray.h"
 #include "Engine/AssetManager.h"
 #include "Misc/PackageName.h"
@@ -65,6 +66,7 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
             for (const auto& Shape:Arbor::Stand::SpruceFlush)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Shape.Mesh)));
     }
+    if (NewStand()) Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::Mesh)));
     if (RunningWater() && FPackageName::DoesPackageExist(RunPackage))
         Paths.Emplace(RunObject);
     if (YoungForest())

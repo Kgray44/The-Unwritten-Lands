@@ -711,7 +711,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     const bool Cove=Recipe.Version==Terra::Valley::Recipe && !ValleyTrial(*this) &&
         GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone && HasAuthority() &&
         Verdant::CoveSelection::ForSeed(Recipe.Seed) && Recipe.Radius==512.f && Recipe.Relief==84.f && AuthoredRevision==1;
-    if (Recipe.ForestVersion!=0) return;
+    if (Recipe.ForestVersion && (!Cove || Recipe.ForestVersion!=1 || TreeCover!=.64f ||
+        !Verdant::CoveSelection::ForestSeed(Recipe.Seed))) return;
     const bool Valley=Cove || (Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this));
     if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();

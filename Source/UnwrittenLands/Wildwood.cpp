@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "Verdant/Wildwood.h"
-#include "Verdant/Biosphere/Woodland.h"
+#include "Verdant/Biosphere/Belt.h"
+#include "Verdant/Biosphere/Colonies.h"
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -78,12 +79,9 @@ bool AIsland::PlantWildwood()
     TArray<FTransform> Physical;
     uint64 Identity=14695981039346656037ull;
     int32 Total=0,Outer=0;
-    for (int J=-Forest::Limit;J<Forest::Limit;++J)
-    for (int I=-Forest::Limit;I<Forest::Limit;++I)
+    TArray<FTransform> Hills;
+    auto Admit=[&](const Forest::Stem* P,const Forest::DisplayGrowth& Growth,bool Slope)
     {
-        Forest::DisplayGrowth Growth;
-        const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear,Spires ? &Growth : nullptr);
-        if (!P) continue;
         if (!Parents->Add(*P)) return false;
         const auto* Crown=Art::CrownFor(P->Form,P->Id);
         const auto Key=P->Form*4+(Crown ? Crown->Slot : 0u);
@@ -91,8 +89,13 @@ bool AIsland::PlantWildwood()
         F.Code=P->Form;
         F.Crown=Crown;
         const FTransform Pose(FRotator(0.,P->Yaw,0.),FVector(P->X,P->Y,P->Z)*100.,FVector(P->Scale));
-        F.Poses.Add(Pose);
-        if (Spires && P->Form==101)
+        if (Slope)
+        {
+            if (P->Form!=101) return false;
+            Hills.Add(Pose);
+        }
+        else F.Poses.Add(Pose);
+        if (!Slope && Spires && P->Form==101)
         {
             const auto* Shape=Art::SpireFor(P->Form,P->Id,Growth.Exposure,Growth.Maturity);
             Shapes[Shape ? Shape->Slot : 0u].Add(Pose);
@@ -101,6 +104,53 @@ bool AIsland::PlantWildwood()
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
         ++Total;
         if (P->X<0. || P->X>=144. || FMath::Abs(P->Y)>=48.) ++Outer;
+        return true;
+    };
+    namespace Hill=Verdant::Arbor::Hillside;
+    UStaticMesh* HillMesh=nullptr;
+    if (Recipe.ForestVersion==1)
+    {
+        using FBelt=Verdant::Biosphere::Woodland::Belt;
+        static_assert(FBelt::SlopeLimit==Hill::Spire.MaxGrade);
+        static_assert(FBelt::MaxRows<=Verdant::Biosphere::Woodland::Colonies::MaxParents);
+        FBelt Plan;
+        if (!Plan.Build(*ValleyWorld,TreeCover,Clear,true)) return false;
+        const auto& N=Plan.Stats();
+        for (const auto& Row:Plan.Rows())
+            if (!Admit(&Row.Tree,Row.Growth,Row.Slope)) return false;
+        if (N.Physical!=unsigned(Physical.Num()) || !N.Slopes || unsigned(Hills.Num())!=N.Slopes ||
+            N.Original+N.Added!=unsigned(Total)) return false;
+        const uint64 SignedStand=Digest==0x845b1ddbu ? 0x31ed407bb990c6e7ull :
+            Digest==0x996ef6ceu ? 0x152a9ba990d7c5c1ull : 0x9df10d92daf25f0bull;
+        if (Identity!=SignedStand)
+        {
+            UE_LOG(LogTemp,Error,TEXT("WILDWOOD_BELT rejected digest=%08x trees=%d ids=%016llx"),Digest,Total,Identity);
+            return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BELT version=1 original=%u added=%u hillside=%u bodies=%u ids=%016llx"),
+            N.Original,N.Added,N.Slopes,N.Physical,Identity);
+        // Slope placements depend on deeper wood at every LOD. Never use
+        // the original shallow roots or publish invisible collision here.
+        HillMesh=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(UTF8_TO_TCHAR(Hill::Mesh)));
+#if WITH_EDITOR
+        if (HillMesh && HillMesh->IsCompiling())
+            FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&HillMesh,1));
+#endif
+        if (!HillMesh || HillMesh->IsCompiling() || !HillMesh->HasValidRenderData(true) ||
+            HillMesh->GetNumLODs()!=4 || HillMesh->GetStaticMaterials().Num()!=1 ||
+            !HillMesh->GetMaterial(0) || HillMesh->GetMaterial(0)->GetName()!=UTF8_TO_TCHAR(Hill::Material)) return false;
+        for (int L=0;L<4;++L)
+            if (HillMesh->GetNumSections(L)!=1 || HillMesh->GetNumTriangles(L)!=int32(Hill::Triangles[L])) return false;
+    }
+    else
+    {
+        for (int J=-Forest::Limit;J<Forest::Limit;++J)
+        for (int I=-Forest::Limit;I<Forest::Limit;++I)
+        {
+            Forest::DisplayGrowth Growth;
+            const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear,Spires ? &Growth : nullptr);
+            if (P && !Admit(&*P,Growth,false)) return false;
+        }
     }
     if (!Parents->Freeze(*ValleyWorld) || Parents->Count()!=size_t(Total)) return false;
     const double Placed=FPlatformTime::Seconds();
@@ -209,6 +259,11 @@ bool AIsland::PlantWildwood()
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
             return true;
         };
+        if (F.Code==101 && HillMesh)
+        {
+            if (HillMesh->GetMaterial(0)!=Base || !Submit(HillMesh,Hills,Entry.Key+3u)) return false;
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HILLSIDE mesh=%s count=%d"),*HillMesh->GetName(),Hills.Num());
+        }
         const bool Vary=Spires && F.Code==101;
         bool Complete=Vary && Split[0] && Split[1] && Split[2] &&
             Shapes[0].Num()+Shapes[1].Num()+Shapes[2].Num()==F.Poses.Num();

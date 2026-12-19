@@ -2,8 +2,8 @@
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Biosphere/Brakes.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
 #endif
 #include "Arbor/Wetland.h"
@@ -22,7 +22,6 @@ using Batch=UHierarchicalInstancedStaticMeshComponent;
 inline constexpr int GroundSlots=17, BrushEnd=GroundSlots+int(std::size(Biosphere::Copse::Forms));
 inline constexpr int FirEnd=BrushEnd+int(std::size(Arbor::Juvenile::Forms));
 inline constexpr int BankEnd=FirEnd+int(std::size(Arbor::Wetland::Forms));
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 // The last four ground models (414, 503, 504, 518) can be reused without
 // mutating the earlier registrations or changing their ordered receipts.
 inline constexpr int ShadeSlots=4, ShadeEnd=BankEnd+ShadeSlots;
@@ -33,10 +32,6 @@ inline constexpr int Model(int K)
     if (K>=ShadeEnd) return ColonyModels[K-ShadeEnd];
     return K<BankEnd ? K : GroundSlots-ShadeSlots+K-BankEnd;
 }
-#else
-inline constexpr int Slots=BankEnd;
-inline constexpr int Model(int K) { return K; }
-#endif
 inline unsigned Code(int K)
 {
     K=Model(K);
@@ -112,11 +107,11 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
     FSoftObjectPath Bristle;
+#endif
     TUniquePtr<W::DryShade> Drifts;
     TUniquePtr<W::Brakes> Colonies;
     FSection Shade,Ferns;
     int ShadeTicks=0,FernTicks=0;
-#endif
     bool BrushReady=false;
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
@@ -197,9 +192,7 @@ struct FLayer
         if (!Hit) return true;
         const auto Sample=Confluence::At(*S.Owner.Get(),S.Origin.TransformPosition(Local));
         if (Sample.World!=S.World || Sample.Body!=Confluence::EBody::Dry) return true;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (ExtraSlot!=INDEX_NONE) return StoreExtra(ExtraSlot<ShadeEnd ? Shade : Ferns,ExtraSlot,B,*Hit);
-#endif
         if (Arbor::Juvenile::Find(B.Code))
             return StoreExtra(Juveniles,BrushEnd+int(B.Code)-441,B,*Hit);
         const int K=B.Code>=521 ? GroundSlots+int(B.Code)-521 : B.Code<501 ? int(B.Code)-401 : B.Code==518 ? 16 : int(B.Code)-489;
@@ -447,10 +440,8 @@ struct FLayer
     // still require separate publication, readiness checks and rollback.
     static int SectionSize(const FSection& Part,int First)
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (First==BankEnd) return ShadeSlots;
         if (First==ShadeEnd) return Slots-ShadeEnd;
-#endif
         return Part.Meshes.Num();
     }
     template<class Stand>
@@ -476,7 +467,6 @@ struct FLayer
         if (Status==Result::Done)
         {
             ExtraCount+=Part.Count;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (First==ShadeEnd)
             {
                 UE_LOG(LogTemp,Display,TEXT("WILDWOOD_BRAKES proposed=%d added=%d ids=%016llx bytes=%llu ticks=%d"),
@@ -489,7 +479,6 @@ struct FLayer
                     Part.Checked,Part.Count,Part.Ids,uint64(Drifts->Bytes()),ShadeTicks);
                 return;
             }
-#endif
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_EXTRA layer=%s proposed=%d added=%d ids=%016llx"),
                 Kind,Part.Checked,Part.Count,Part.Ids);
             return;
@@ -525,7 +514,6 @@ struct FLayer
         return PublishSection(S,Original,Juveniles,BrushEnd);
     }
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     template<class Stand,class Time>
     Result GrowShade(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -566,6 +554,7 @@ struct FLayer
         return PublishSection(S,Original,Part,First);
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     template<class Stand,class Time>
     Result GrowMargin(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -644,23 +633,21 @@ struct FLayer
             const auto Step=GrowYoung(S,Trees,Terrain,Original,Left);
             if (Step==Result::Pending) return Step;
             FinishSection(Juveniles,BrushEnd,TEXT("Juvenile"),Step);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Step==Result::Done && Wildwood::YoungForest() && !Wetland.Meshes.Num() &&
-                Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))
+                (S.Owner->Recipe.ForestVersion==1 ||
+                 (Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))))
             {
                 Drifts=MakeUnique<W::DryShade>();
                 if (Drifts->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth)) return Result::Pending;
                 FinishSection(Shade,BankEnd,TEXT("Shade"),Result::Failed);
                 Drifts.Reset();
             }
-#endif
             Growth.Reset();
             return Result::Pending;
         }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Colonies)
         {
-            const auto Step=++FernTicks<=96 ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
+            const auto Step=++FernTicks<=(S.Owner->Recipe.ForestVersion ? 384 : 96) ? GrowBrakes(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Ferns,ShadeEnd,TEXT("Brakes"),Step);
             Colonies.Reset();
@@ -671,10 +658,10 @@ struct FLayer
         {
             // Include planning, fitting, registration and tree/PSO waits in
             // this deadline. A late optional layer must not hold the forest.
-            const auto Step=++ShadeTicks<=48 ? GrowShade(S,Trees,Terrain,Original,Left) : Result::Failed;
+            const auto Step=++ShadeTicks<=(S.Owner->Recipe.ForestVersion ? 192 : 48) ? GrowShade(S,Trees,Terrain,Original,Left) : Result::Failed;
             if (Step==Result::Pending) return Step;
             FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
-            if (Step==Result::Done && Wildwood::ReviewLayer(TEXT("WoodlandBrakes")))
+            if (Step==Result::Done && (S.Owner->Recipe.ForestVersion==1 || Wildwood::ReviewLayer(TEXT("WoodlandBrakes"))))
             {
                 Colonies=MakeUnique<W::Brakes>();
                 if (Colonies->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts)) return Result::Pending;
@@ -684,6 +671,7 @@ struct FLayer
             Drifts.Reset();
             Growth.Reset();
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Wetland.Finished && Wetland.Meshes.Num())
         {
             const auto Step=GrowMargin(S,Trees,Terrain,Original,Left);

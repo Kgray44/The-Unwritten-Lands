@@ -263,6 +263,7 @@ struct FWoodlandReturn
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback,FWoodlandReturn* Pending)
 {
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || !CompatibleForest(Destination) ||
+        (Destination.Recipe.ForestVersion && (TreeCover!=.64f || !Verdant::Wildwood::NewStand())) ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
         // One live world cannot simultaneously identify two signed surveys.
@@ -498,8 +499,9 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ENTRY ready=%d elapsed_ms=%.3f"),int(Draft->Dry.IsReady()),
             1000.*(FPlatformTime::Seconds()-Draft->Started));
     }
-    Mark->Recipe.ForestVersion=0;
-    Mark->Schema=1;
+    Mark->Recipe.ForestVersion=ForestSeed(Entry->Seed) && Island->TreeCover==.64f &&
+        Verdant::Wildwood::NewStand() ? 1 : 0;
+    Mark->Schema=Mark->Recipe.ForestVersion ? 2 : 1;
     Mark->Recipe.Seed=int32(Entry->Seed);
     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
     // Visit rebuilds and verifies this exact geography before saving.
