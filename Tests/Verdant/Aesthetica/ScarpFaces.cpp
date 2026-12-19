@@ -1,6 +1,11 @@
 // Bounded structural replay. Stock scene exclusions, accepted slot order,
 // final bank lattice, mask ownership and the 1200 cap remain live checks.
+#ifdef SPURS_SCARPS
+#include <Verdant/Aesthetica/ScarpPlan.h>
+#include <Verdant/Terra/Spurs.h>
+#else
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/ScarpFaces.h"
+#endif
 #include <Landscape/Scarp.h>
 #include <Landscape/ArrivalGrid.h>
 #include <Verdant/Terra/Ravines.h>
@@ -64,7 +69,9 @@ int main()
 
     using namespace Terra::Valley;
     struct Trial { Coast::U32 Seed,Digest; int Profile; };
-#ifdef DRUMLINS_SCARPS
+#ifdef SPURS_SCARPS
+    constexpr Trial trials[]={{204,0xe5254341,9}};
+#elif defined(DRUMLINS_SCARPS)
     constexpr Trial trials[]={{204,0x845b1ddb,7},{204,0x3f4774a5,8}};
 #else
     constexpr Trial trials[]={{109,0x0aeba0a3,3},{1166,0x13780f7c,3},{31,0xd18624af,3},
@@ -75,7 +82,9 @@ int main()
     for (const auto& [seed,digest,profile]:trials)
     {
         const Coast::Field field{seed,512.,84.};
-#ifdef DRUMLINS_SCARPS
+#ifdef SPURS_SCARPS
+        const auto w=Spurs::Generate(field);
+#elif defined(DRUMLINS_SCARPS)
         const auto w=profile==7 ? Drumlins::Generate(field) : Crags::Generate(field);
 #else
         const auto w=profile==5 ? Ravines::Generate(field) :
@@ -112,6 +121,48 @@ int main()
         std::vector<Face> result(sites.size());
         const int size=int(sites.size());
         assert(size>0 && size<=4096);
+#ifdef SPURS_SCARPS
+        // Apply the submit-time inverse in the adapter to a capped trial list.
+        // Dry candidate order only. Native masks remain with the host.
+        const int limit=std::min(1200,size);
+        Display<> slots;
+        for (int k=0;k<limit;++k)
+        {
+            const auto& s=sites[k];
+            const auto& b=s.b;
+            const double nz=1./std::hypot(1.,b.RiseX,b.RiseY),nx=-b.RiseX*nz,ny=-b.RiseY*nz;
+            const auto pivot=[](double x,double n){return ((100.*x-n*1.2)+n*1.2)*.01;};
+            const double x=pivot(s.u,nx),y=pivot(s.v,ny),z=pivot(s.z,nz);
+            const int i=int(std::floor(x/(512./144.)+1.e-10)),j=int(std::floor(y/(512./144.)+1.e-10));
+            const Mosaic::Parting bed{-nx/nz,-ny/nz,b.Width,b.Height};
+            const auto choice=Select(seed,i,j,x,y,z,bed,true,node);
+            assert(s.face==choice && i==s.i && j==s.j);
+            slots.Record(k,x,y,z,bed,choice);
+        }
+        assert(!Plan::Build(slots,limit,false) && !Plan::Build(slots,limit-1,true));
+        const auto plan=Plan::Build(slots,limit,true);
+        assert(plan);
+        std::array<int,1200> represented{};
+        for (int i=1;i<=3;++i)
+        {
+            int previous=-1;
+            for (auto k:plan->Group(Face(i)))
+            {
+                assert(k>previous && k<limit && !represented[k] && sites[k].face!=Face::Stock);
+                represented[k]=i;
+                previous=k;
+            }
+        }
+        for (auto k:plan->Group(Face::Stock)) assert(k<limit && !represented[k]);
+        int total=0;
+        assert(slots.Partition(limit,true,[&](int k,Face f){
+            assert(int(f)==represented[k]);
+            if (f!=Face::Stock) ++total;
+            return true;
+        }));
+        assert(total+int(plan->Group(Face::Stock).size())==limit);
+        std::fprintf(stderr,"Dry course split %d visible of %d, excluding masks and final cut\n",total,limit);
+#endif
         if (profile<7) assert(size>=1200);
         Display<4096> all;
         for (int k=0;k<size;++k)

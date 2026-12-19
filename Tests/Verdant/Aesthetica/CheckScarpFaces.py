@@ -209,9 +209,9 @@ def inspect(digest,sites,heights,meshes):
     return np.r_[len(sites),(sites[:,2]==0).sum(),counts,pairs,len(witness)]
 
 
-def check(path,drumlins=False):
+def check(path,drumlins=False,spurs=False):
     meshes = sources()
-    expected = {"845b1ddb":204,"3f4774a5":204} if drumlins else DIGESTS
+    expected = {"e5254341":204} if spurs else {"845b1ddb":204,"3f4774a5":204} if drumlins else DIGESTS
     seen = {}
     with Path(path).open(encoding="ascii") as stream:
         for header in stream:
@@ -223,6 +223,8 @@ def check(path,drumlins=False):
             assert np.isfinite(sites).all() and np.isin(sites[:,2:4],np.arange(4)).all()
             seen[digest] = inspect(digest,sites,heights,meshes)
     assert set(seen)==set(expected)
+    if spurs:
+        return
     if drumlins:
         print("Drumlins and Crags",sum(seen.values()))
         return
@@ -233,4 +235,4 @@ def check(path,drumlins=False):
 if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Assertions required")
-    check(sys.argv[1],"--drumlins" in sys.argv)
+    check(sys.argv[1],"--drumlins" in sys.argv,"--spurs" in sys.argv)
