@@ -13,7 +13,7 @@ inline double Visibility(const Flake& f,V eye)
     const double d2=(f.P-eye).Squared();
     const double farM=Reach(f.Type);
     return Coast::Ramp(.04,.18,d2)*(1.-Coast::Ramp(.49*farM*farM,farM*farM,d2))*
-           Coast::Ramp(0.,.16,f.Age)*Coast::Ramp(0.,1.1,f.Life-f.Age);
+           Coast::Ramp(0.,f.ArrivedByWater ? .7 : .16,f.Age)*Coast::Ramp(0.,1.1,f.Life-f.Age);
 }
 
 struct DrawList

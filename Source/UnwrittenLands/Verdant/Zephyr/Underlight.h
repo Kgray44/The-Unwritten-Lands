@@ -58,11 +58,22 @@ inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,V point,const Surfa
     return f;
 }
 
+inline bool EntryOpen(const Pool& pool,V point,V eye,V current)
+{
+    const V approach=eye-point;
+    if (approach.X*approach.X+approach.Y*approach.Y<2.6*2.6 ||
+        approach.X*current.X+approach.Y*current.Y<=0.) return false;
+    unsigned count=0;
+    for (const auto& slot:pool.Slots)
+        if (slot.ArrivedByWater && (++count>=3 || (slot.P-point).Squared()<.36)) return false;
+    return true;
+}
+
 // At most one nearby environmental probe per emission opportunity.
 // Camera defines the budget area only, never an attachment or a moving origin.
 template<class Contact>
 inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland::Canopy& stand,
-                    V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
+                    const Pool& pool,V eye,Breeze air,bool daylight,unsigned key,Contact&& sample,Frame& result)
 {
     const double bearing=Tau*Draw(key,15),radius=.8+4.4*Draw(key,16);
     const double x=eye.X+radius*std::cos(bearing),y=eye.Y+radius*std::sin(bearing);
@@ -76,7 +87,7 @@ inline Flake Nearby(const Terra::Valley::World& world,const Biosphere::Woodland:
     ++result.Queries;
     const auto hit=sample(V{x,y,site->ElevationM});
     if (!hit) return {};
-    if (hit->Creek && Draw(key,22)<.63)
+    if (hit->Creek && EntryOpen(pool,{x,y,hit->Height},eye,hit->Current))
     {
         const auto debris=WashIn(stand,{x,y,hit->Height},*hit,key,result.Reads);
         if (debris.Active()) return debris;
@@ -133,14 +144,7 @@ struct Underlight
         }
         else
         {
-            const auto f=Nearby(world,stand,eye,air,daylight(),key,sample,result);
-            if (f.ArrivedByWater)
-            {
-                unsigned count=0;
-                for (const auto& slot:pool.Slots)
-                    if (slot.ArrivedByWater && (++count>=3 || (slot.P-f.P).Squared()<.36)) return result;
-            }
-            if (pool.Admit(f)) ++result.Emitted;
+            if (pool.Admit(Nearby(world,stand,pool,eye,air,daylight(),key,sample,result))) ++result.Emitted;
         }
         return result;
     }

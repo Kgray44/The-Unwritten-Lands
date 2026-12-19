@@ -130,6 +130,22 @@ static void CreekRun(const WoodlandFixture& land,const W::Canopy& stand,const W:
     invalid.Depth=.4;
     invalid.Current={};
     assert(!Z::WashIn(stand,{},invalid,123,reads).Active() && !reads);
+    Z::Pool edge;
+    Z::Flake twig;
+    twig.Type=Z::Kind::Twig;
+    twig.ArrivedByWater=true;
+    twig.Life=6.;
+    twig.P={0.,0.,3.};
+    const Z::V eyeLine{4.,0.,3.},current{1.,0.,0.};
+    assert(Z::EntryOpen(edge,twig.P,eyeLine,current));
+    assert(!Z::EntryOpen(edge,twig.P,{2.,0.,3.},current));
+    assert(!Z::EntryOpen(edge,twig.P,eyeLine,current*(-1.)));
+    assert(edge.Admit(twig) && !Z::EntryOpen(edge,twig.P,eyeLine,current));
+    assert(edge.Admit(twig) && edge.Admit(twig));
+    assert(!Z::EntryOpen(edge,{-2.,0.,3.},eyeLine,current));
+    twig.Velocity=current;
+    Z::Move(twig,{{0.,9.,0.},1.},.05);
+    assert(twig.Velocity.X==1. && twig.Velocity.Y==0. && twig.Velocity.Z<-.49);
     unsigned visits=0,twigs=0,foliage=0,flowFrames=0,peak=0;
     for (int k=5;k<land.Course.Num();k+=23)
     {

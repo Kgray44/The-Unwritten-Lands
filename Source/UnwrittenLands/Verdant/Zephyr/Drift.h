@@ -144,7 +144,13 @@ inline void Move(Flake& f,Breeze air,double dt)
     if (f.State==Phase::Rest && f.Type!=Kind::Twig && !f.Lifted && f.Age-f.Landed>.35 &&
         air.Gust>.64 && push>3. && air.Wet<.35 && air.Rain<.1)
         Lift(f,air.Wind*.21,1.45+air.Gust);
-    if (f.State==Phase::Air && f.Type>=Kind::Drop)
+    if (f.State==Phase::Air && f.Type==Kind::Twig)
+    {
+        // Preserve current momentum over a lip. A stick cannot glide.
+        f.Velocity.Z-=9.81*dt;
+        f.Angle+=dt*.32;
+    }
+    else if (f.State==Phase::Air && f.Type>=Kind::Drop)
     {
         const double a=f.PhaseRad+f.Age*7.;
         if (f.Type==Kind::Drop)
