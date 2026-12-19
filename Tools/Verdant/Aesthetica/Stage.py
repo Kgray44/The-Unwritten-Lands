@@ -16,10 +16,10 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
           sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None, headwall=None,
-          massif=False, colluvium=False, lamina=False, ecotone=False):
+          massif=False, colluvium=False, lamina=False, ecotone=False, forest_floor=False):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
                 "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift",
-                "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation", "Massif", "Colluvium", "Ecotone")
+                "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation", "Massif", "Colluvium", "Ecotone", "ForestFloor")
     if not job.isalnum() or job in editions+("Lamina",):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -35,13 +35,13 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
             litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None, headwall is not None,
-            massif, colluvium, lamina, ecotone)) > 1:
+            massif, colluvium, lamina, ecotone, forest_floor)) > 1:
         raise ValueError("Use independent private projects")
     if headwall not in (None,"Foliation","Regolith"):
         raise ValueError("Unknown Headwall control")
     stone = seat or headwall=="Foliation"
     extension = understory or berm
-    from_mulch = massif or colluvium or ecotone
+    from_mulch = massif or colluvium or ecotone or forest_floor
     if from_mulch:
         import Massif
         mulch = Massif.SWALE
@@ -166,6 +166,7 @@ if __name__ == "__main__":
     mode.add_argument("--lamina",action="store_true",help="One independent replacement section for the existing Massif slot")
     mode.add_argument("--colluvium",action="store_true",help="Use verified Mulch for the mixed sediment study")
     mode.add_argument("--ecotone",action="store_true",help="Use verified Mulch for the forest and meadow study")
+    mode.add_argument("--forest-floor",action="store_true",help="Use only Mulch as the Verdant II ground control")
     mode.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = p.parse_args()
     stage(**vars(args))

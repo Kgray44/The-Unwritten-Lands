@@ -20,7 +20,7 @@ from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
 from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory, SwaleLayer, Mulch, Headwall
-from Tools.Verdant.Aesthetica import Massif, Colluvium, Ecotone
+from Tools.Verdant.Aesthetica import Massif, Colluvium, Ecotone, ForestFloor
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -76,6 +76,24 @@ class SurfaceTests(unittest.TestCase):
             Headwall.foliation(Ridge.shoulder(rock))
         with self.assertRaises(ValueError):
             Headwall.regolith(SwaleLayer.derive(litter))
+
+    def test_forest_floor(self):
+        parent = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        for layer in (Escarpment,Fracture,Catchment,LitterLayer,SwaleLayer,Mulch):
+            parent = layer.derive(parent)
+        with self.assertRaises(ValueError):
+            ForestFloor.derive(Ecotone.derive(parent))
+        trial = ForestFloor.derive(parent)
+        self.assertEqual(trial.split(ForestFloor.END)[1],parent.split(ForestFloor.END)[1])
+        self.assertLess(trial.index("float4 vlSite ="),trial.index(ForestFloor.FOOTPRINT))
+        self.assertLess(trial.index(ForestFloor.FOOTPRINT),trial.index("VlPigment.GetDimensions"))
+        self.assertLess(trial.index("vlBasin +="),trial.index(ForestFloor.DETAIL))
+        self.assertEqual(trial.count(".Sample"),26)
+        for edit in (ForestFloor.FOOTPRINT,ForestFloor.THATCH,ForestFloor.DETAIL):
+            self.assertEqual(trial.count(edit),1)
+            self.assertNotRegex(edit,r"Sample|ddx|ddy|Seed|Time|Camera|Position|discard|Ecotone")
+            trial = trial.replace(edit,"")
+        self.assertEqual(trial,parent)
 
     def test_ecotone(self):
         parent = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
@@ -774,7 +792,7 @@ class SurfaceTests(unittest.TestCase):
 
 def compile_body(dxc, kind, original, candidate, distance=False):
     berm = kind=="Berm"
-    mulch = kind in ("Mulch","Massif","Colluvium","Ecotone")
+    mulch = kind in ("Mulch","Massif","Colluvium","Ecotone","ForestFloor")
     understory = kind=="Understory" or mulch
     drift = kind in ("Drift","Swale") or berm or understory
     litter = kind in ("Litter","Sod","Regolith") or drift
@@ -812,6 +830,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
             code = Colluvium.derive(code)
         if kind=="Ecotone":
             code = Ecotone.derive(code)
+        if kind=="ForestFloor":
+            code = ForestFloor.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -863,6 +883,8 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         head += "float " + ",".join(Colluvium.PARAMS) + ";\n"
     if kind=="Ecotone":
         head += "float " + ",".join(Ecotone.PARAMS) + ";\n"
+    if kind=="ForestFloor":
+        head += "float " + ",".join(ForestFloor.PARAMS) + ";\n"
     if kind=="StoneSeat":
         head += "float4 SeatOrigin; float " + ",".join(StoneSeat.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
@@ -938,7 +960,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
                  "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9,
                  "Sod": 24, "Drift": 24, "Swale": 24, "Berm": 26, "Understory": 26, "Mulch": 26,
-                 "Foliation": 9, "Regolith": 22, "Massif": 28, "Colluvium": 26, "Ecotone": 26}
+                 "Foliation": 9, "Regolith": 22, "Massif": 28, "Colluvium": 26, "Ecotone": 26, "ForestFloor": 26}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -977,6 +999,7 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Massif", SOURCE["Duff"], True)
         compile_body(args.dxc, "Colluvium", SOURCE["Duff"], True)
         compile_body(args.dxc, "Ecotone", SOURCE["Duff"], True)
+        compile_body(args.dxc, "ForestFloor", SOURCE["Duff"], True)
         compile_body(args.dxc, "Foliation", SOURCE["Gneiss"], True)
         compile_body(args.dxc, "Regolith", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

@@ -1,0 +1,134 @@
+"""Replay small, deterministic square-metre plots outside all BookRoutes.
+
+The canopy and terrain inputs are pinned by EcotoneScale. Use the raw atlas
+at full resolution. No camera, light, residency or compression is simulated.
+Check the grazing footprint separately so new work cannot be hidden in a
+near-average metric. Coordinates are for Core's subsequent V09 inspection.
+"""
+from argparse import ArgumentParser
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+
+from EcotoneScale import CONTROLS, MIXED, atlas, dry, load
+from CatchmentScale import Bake, Y, blend, field, ground, sat, soil, u
+from LitterScale import bilinear, replay
+from Tools.Verdant.Aesthetica import ForestFloor
+
+
+def footprints():
+    # One 1280-wide 90 degree horizontal view, standing over level earth.
+    # Width and length of a pixel footprint along a central ground ray.
+    horizontal = np.linspace(1.,7.,601)
+    minor = horizontal/640.
+    major = horizontal**2/(640.*1.65)
+    longer = np.maximum(minor,major)
+    effective = np.maximum(.60*longer,np.sqrt(minor*major))
+    before,after = (1.-u(.005,.016,d) for d in (longer,effective))
+    assert np.all(after>=before)
+    assert np.max(longer[after>0.])<32*.84/960.
+    assert np.max(abs(np.diff(after)))<.025
+    print("near > .5 m, newly active near samples",horizontal[before>.5][-1],
+          horizontal[after>.5][-1],sum((before==0.)&(after>0.)))
+
+
+def tint(site,c,signals,pack,wind,room):
+    n,l,m,_ = c.T
+    x,y,f,w,tx,ty = signals
+    _,_,damp,_,_,_,_,gap = soil(site,signals)
+    patch = .54*x-.35*y+.32*tx+.18*f
+    wood = u(.024,.46,(n+l)*(1.+.53*patch))
+    fir = n/np.maximum(.09,n+l)
+    shelter = wood*sat(.32+.68*m)
+    lichen = site[:,3]*(1.-m)*(.3+.44*wind)
+    growth = u(.08,.80,.30+.57*damp+.17*gap+.17*wood*(1.-wood)*2.
+               -.22*wind-.18*site[:,3]+.53*patch)
+    detail = .33*f+.30*w+.45*ty
+    basin = 1.5*pack[:,3]
+    raised = u(.045,.225,basin)
+    hollow = u(.18,.75,.36+.35*patch+.61*detail-.96*basin)
+    dew = sat(.67*damp+.33*m+.13*shelter)
+    colony = u(.16,.73,m+.24*dew-.15*wind+.41*patch+.26*detail+.18*hollow-.39*basin)
+    moss = colony*(.19+.73*wood)*(1.-.57*raised)
+    rot = wood*dew*hollow*(1.-raised)
+    crust = lichen*u(.36,.64,.38+detail+.35*patch)*(1.-moss)*(1.-hollow)
+    grass = blend([.082,.081,.035],[.039,.096,.030],growth)
+    mould = blend([.088,.058,.026],[.052,.040,.023],fir)
+    felt = blend([.048,.073,.021],[.026,.064,.030],fir)*(1.+.22*detail+.15*hollow)[:,None]
+    cover = blend(blend(grass,mould,wood),[.056,.035,.019],.73*rot)
+    cover = blend(blend(cover,felt,moss),[.135,.139,.087],.57*crust)
+    base = pack[:,:3]*np.clip(1.+.45*x-.33*y+.24*tx,.66,1.42)[:,None]
+    value = np.clip(.23+10.*(base@Y),.35,1.64)
+    drop = u(.018,.58,n+l)
+    gain = room*(.84+wood*(.20*moss-.15))*(1.-raised*(.31+.44*drop))
+    albedo = blend(base,cover*value[:,None],gain)
+    ao = pack[:,7]*(1.-gain*hollow*(.09*shelter+.07*rot))
+    rough = Bake.mix(pack[:,6],.82+.07*moss-.08*drop-.062*rot,.37*gain)
+    slope = 1.+gain*(.18*growth-.24*moss+.12*crust)
+    assert np.all((albedo>0.)&(albedo<1.)) and np.all((rough>.35)&(rough<1.))
+    assert np.all((ao<=pack[:,7])&(ao>=.86*pack[:,7]))
+    assert np.all((slope>.78)&(slope<1.27))
+    return albedo,ao,moss,rot
+
+
+def plots(name,g,canopy,maps):
+    # Preselect by safety, then raw parent/moss values. Do not rank the
+    # generated colour, visibility or apparent beauty. No stable IDs change.
+    rng = np.random.default_rng(19082026)
+    y,x = np.mgrid[1:256,1:256].reshape(2,-1)
+    centre = np.column_stack((4*x-512.,4*y-512.))
+    layer = canopy[2*y,2*x]/255.
+    candidates = np.flatnonzero((g[y,x,0]>7.)&(g[y,x,1]>26.)&(abs(centre[:,1])>48.))
+    rng.shuffle(candidates)
+    points = np.mgrid[-.5:.5:17j,-.5:.5:17j].reshape(2,-1).T
+    labels = ("needles","leaves","moss","gap")
+    def fits(c,k):
+        n,l,m,_ = c
+        return (n>.34 and n>l,l>.34 and l>n,m>.40 and n+l>.16,n+l<.05)[k]
+    for k,label in enumerate(labels):
+        for ix in candidates:
+            if not fits(layer[ix],k):
+                continue
+            p = centre[ix]+points
+            site = field(p,g)
+            z,ch,_,_,_,d,nz,_,delta,woods,opening,_ = site.T
+            if np.all((z>7.)&(ch>26.)&(delta>.063)&(nz>.965)&(d>=.48)&(d<=.52)):
+                break
+        else:
+            raise AssertionError((name,label))
+        signal = ground(np.column_stack((p,z)),np.full(len(p),.000875))[1]
+        c = bilinear(canopy,p*.5+256.)
+        dx = (field(p+[4.,0.],g)[:,0]-field(p-[4.,0.],g)[:,0])/8.
+        wind = u(.16,.61,.2+.41*u(12.,103.,z)-.15*dx)
+        room = dry(z,c[:,3])
+        h = np.column_stack((woods,opening,soil(site,signal)[2],np.ones_like(z)))
+        a,ma,ca = replay(canopy,*maps,p,h)
+        b,mb,cb = replay(canopy,*maps,p,h,room)
+        assert np.array_equal(ma[:,1:3]>0.,mb[:,1:3]>0.)
+        off = tint(site,c,signal,a,wind,room*0.)
+        rgb,ao,moss,rot = tint(site,c,signal,b,wind,room)
+        assert np.array_equal(off[1],a[:,7])
+        assert np.all(abs(ca-cb)<=6.)
+        print(name,label,centre[ix].tolist(),"Y old/new, AO old/new, moss, rot, atlas read change",
+              np.round([(off[0]@Y).mean(),(rgb@Y).mean(),a[:,7].mean(),ao.mean(),
+                        moss.mean(),rot.mean(),(cb-ca).mean()],4))
+
+
+def study(archive):
+    path = Bake.DEST.parents[3]/"Content/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch.uasset"
+    source, = [x.decode("ascii") for x in path.read_bytes().split(b"\0") if b"float vkMat" in x]
+    trial = ForestFloor.derive(source)
+    assert sha256(trial.encode()).hexdigest()=="f0ac721799e463f4859ba530ab5524f82def9b91823498a1c3a23006d6894646"
+    footprints()
+    maps = atlas("Pigment"),atlas("Field")
+    for case,digest in zip(CONTROLS,MIXED):
+        name,_,grid,_,pin = case
+        plots(name,load(grid,pin,(257,257,12),"<f4"),
+              load(archive/(name+"MixedCanopy.rgba"),digest,(513,513,4),np.uint8),maps)
+
+
+if __name__=="__main__":
+    args = ArgumentParser(description=__doc__)
+    args.add_argument("archive",type=Path)
+    study(args.parse_args().archive)
