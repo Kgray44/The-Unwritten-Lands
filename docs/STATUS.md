@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## Windows 118 / 4c2f712e
+
+PASS. The verified and published package agrees with the launcher. Ordinary Windward and seven solo destinations passed the private packaged smoke runs. Wildwood saved the same world at arrival and at X 47.718 m. Signed forest and floor counts match the standalone walk. The herd reacted at 37.542 seconds. All 18 Vale groups registered. Compare 117-WildwoodSmoke.log and 118-WildwoodSmoke.log through Tests/Verdant/ForestWalk.py, which checks publication records and 278 matching contact samples. Across 168 walking frames outside capture windows, p95 frame time increased from 11.967 to 13.602 ms, GPU time changed from 9.688 to 9.537 ms and p95 draws from 382 to 432. Four frames exceeded 16.67 ms in 118, zero in 117. No sustained 60 fps claim. This is a single 1280 × 720 pass per package.
+
 ## 118 woodland walk / 4c2f712e
 
 PASS for 118-WildwoodWalkA, a standalone 1280 × 720 D3D12 editor walk through the solo picker, K/N/B and walking again. Restored XY (47.718, 3.463) m. Both visits have 1,608 trees and 17,122 plant roots as in 117. Catchment uses woodland and meadow values at 127,987 terrain vertices. 13,100 of those plants use the 18 new Vale forms. The undergrowth has finer blades and less red mottling in the opening. Distant flowers lost definition, spruce tops are thin, and the smooth diagonal rock face still carries repeating pale discs. One family of three deer fled on approach. Five squirrels, with natural climbs only on this route. A deer family could get stuck retrying a flank. A follow-up in e2a70c44 passed portable trials, pending native retest.

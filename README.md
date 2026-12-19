@@ -4,7 +4,7 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**Windows 117 verified** at `46613037`. To enter **Wildwood** in solo play, press **F10**, open **Explore Verdant Valleys** and choose **Wildwood**. Walk toward the coast with **W**, switch view with **V** and turn toward the hillside on the right. **K** saves on dry ground. This journey grows its own mixed forest, undergrowth and lupines across the island. Expect travel and walking hitches, repeated stone clusters and sparse spruce tops. The launcher identifies the current verified Windows build.
+**Windows 118 verified** at `4c2f712e`. To enter **Wildwood** in solo play, press **F10**, open **Explore Verdant Valleys** and choose **Wildwood**. Walk toward the coast with **W**, switch view with **V** and turn toward the hillside on the right. **K** saves on dry ground. The ground changes from meadow to woodland with 18 new fern, flower and grass forms. Look for a deer family ahead and squirrels climbing nearby trees. Expect travel and walking hitches, repeated stone clusters and sparse spruce tops. The launcher identifies the current verified Windows build.
 
 **Windows 116** added Glacier Shelf, Tidal Sound and River Gorge to the solo valley menu. All three passed standalone editor entry, walking, save and return at 03dff7b8. N and existing journeys keep their original generation rules. Check the launcher for the current Windows version.
 

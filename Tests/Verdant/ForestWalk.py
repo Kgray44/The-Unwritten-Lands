@@ -19,8 +19,21 @@ def walk(log):
     eyes=re.findall(r"REGION_EYE digest=(\w+) detached=(\d) xyz=([-,.\d]+) direction=([-,.\d]+)",text)
     key,=re.findall(r"WILDWOOD_FOREST digest=(\w+) trees=",text[:start])
     assert "WILDWOOD_FLOOR roots=" in text[:start]
-    save=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved"
-    frameset=sorted((save/"Screenshots/WindowsEditor").glob("ScreenShot*.png"))
+    package=re.fullmatch(r"(\d+)-WildwoodSmoke",log.stem)
+    root=log.parents[1]
+    if package:
+        build=package[1]
+        receipts=[json.loads((root/"Evidence"/(build+"-"+label+".json")).read_text())
+                  for label in ("verified","published")]
+        assert receipts[0]==receipts[1] and str(receipts[0]["id"])==build
+        save=root/"Tests"/("BookRoute-Wildwood"+build)/"Saved"
+        folder="Windows"
+        name=f"Windows {build} · {receipts[0]['sha'][:8]}"
+    else:
+        save=root/"Tests"/("BookRoute-"+log.stem)/"Saved"
+        folder="WindowsEditor"
+        name=log.stem
+    frameset=sorted((save/"Screenshots"/folder).glob("ScreenShot*.png"))
     shots=[int(i) for i in re.findall(r'CsvExecCommand : Shot" \[Frame (\d+)\]',text)]
     offset=0 if "-WildwoodStudy" in text else 3
     assert len(frameset)==len(shots)+offset
@@ -50,11 +63,12 @@ def walk(log):
                     counters["above33"]=sum(v>1000/30 for v in values)
     assert rows
     print(log.stem,len(floor),key,counters)
-    return dict(views=views,eyes=eyes,poses=floor,digest=key,stats=counters,name=log.stem)
+    return dict(views=views,eyes=eyes,poses=floor,digest=key,stats=counters,name=name,platform=folder)
 
 
 def compare(out,before,after):
     a,b=map(walk,(before,after))
+    assert a["platform"]==b["platform"]
     same=a["digest"]==b["digest"]
     if same:
         assert a["poses"]==b["poses"]
@@ -63,6 +77,7 @@ def compare(out,before,after):
     labels=("Across the slope","Underfoot","Grove","Meadow edge","Exposed rock","Summit",
             "Shore","Pool","Bank","Estuary","Divide","Back on foot")
     if len(a["eyes"])==8: labels=labels[:2]+("Pool","Riffle","Rock wake","Bank","Mouth","Back on foot")
+    if len(a["eyes"])==6: labels=labels[:2]+("Bark and moss","Young birch","Worn trail","Back on foot")
     if len(a["eyes"])==5: labels=labels[:2]+("Storm berm","Wave cut","Back on foot")
     frames=[]
     for k,u in a["views"].items():
@@ -91,7 +106,7 @@ input{width:100%;margin:0;accent-color:#f6d697;cursor:ew-resize;min-height:25px}
 <figure id=pair><img id=newer alt="After"><img id=old alt="Before"><div id=cut></div></figure>
 <input id=slider type=range min=0 max=100 value=50 aria-label="Reveal before image">
 <nav><button id=before>Before</button><small>Drag the divider or use the slider. Open either original above.</small><button id=after>After</button></nav>
-<footer>STATS</footer><small>Frame and GPU p95 · 168 moving frames outside screenshot windows · standalone editor · 1280 × 720</small>
+<footer>STATS</footer><small>Frame and GPU p95 · 168 moving frames outside screenshot windows · PLATFORM · 1280 × 720</small>
 <script>
 const pictures=DATA;
 pictures.forEach(([name],i)=>scene.add(new Option(name,i)));
@@ -105,6 +120,7 @@ pair.onpointerdown=e=>{e.preventDefault();pair.setPointerCapture(e.pointerId);dr
 pair.onpointermove=e=>{if(pair.hasPointerCapture(e.pointerId))drag(e)};show(11)
 </script></html>"""
     out.write_text(page.replace("DESC",desc).replace("LEFT",escape(a["name"])).replace("RIGHT",escape(b["name"]))
+                   .replace("PLATFORM","Windows Development" if a["platform"]=="Windows" else "standalone editor")
                    .replace("STATS",stats).replace("DATA",data),encoding="utf-8")
 
 
