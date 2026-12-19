@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import sys
-from Cove import book_route, wildwood_receipt
+from Cove import book_route, wildwood_receipt, woodland_ready
 from CoveDetail import capture, summary, TIMES, GAUGES
 
 
@@ -26,6 +26,8 @@ def run(log):
     start=session.index('CsvExecCommand : Input.+key W"')
     end=session.index('CsvExecCommand : Input.-key D"')
     assert session.index("LANDSCAPE ready trees=1541")<start
+    if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
+        assert woodland_ready(session[:start])
     if "-WildwoodRegrowth" in data:
         assert session.index("WILDWOOD_REGROWTH proposed=")<start
     if "-WildwoodLitter" in data:

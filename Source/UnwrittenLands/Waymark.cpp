@@ -4,6 +4,7 @@
 #include "CoastField.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
+#include "Verdant/ForestAssets.h"
 #include "Engine/Canvas.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -415,6 +416,32 @@ void AHorizonController::FinishCove()
 {
     auto* Island=SoloIsland(this);
     auto* Walker=CoveWalker.Get();
+    if (ReturningForest)
+    {
+        // No standing bodies, placement data or world geometry are carried
+        // across. Visit still performs all admission and landing checks.
+        const bool Same=Island && Island==DepartureIsland.Get() && Island->WorldId==DepartureId &&
+            Walker && Walker==GetCharacter() && Island->AuthoredRevision==CoveDestination->AuthoredRevision;
+        const double Wait=GetWorld()->GetRealTimeSeconds()-LandingStarted;
+        const bool Resident=ReturningForest->HasLoadCompleted();
+        if (Same && !Resident && Wait<1.) return;
+        // Retain both the asset handle and the reflected mark through Visit.
+        // The successful path hands the mark to the existing body gate.
+        auto Assets=MoveTemp(ReturningForest);
+        DepartureIsland.Reset();
+        DepartureId.Invalidate();
+        if (!Same)
+        {
+            CoveDestination=nullptr;
+            CoveWalker.Reset();
+            JourneyResult(TEXT("The journey changed. Choose the save again."));
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RETURN resident=%d wait_ms=%.2f"),int(Resident),Wait*1000.);
+        CompleteWaymark(Island,CoveDestination.Get(),true,0,0);
+        Assets.Reset();
+        return;
+    }
     auto* Layer=GetWorld()->GetSubsystem<ULivingLandscape>();
     const bool Same=Walker && GetCharacter()==Walker && Island && Island->IsVerdantJourney() &&
         Island->WorldId==CoveDestination->WorldId;
@@ -477,11 +504,40 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     LastSlot=FPaths::GetBaseFilename(Slots[Index]);
     const int64 Size=IFileManager::Get().FileSize(*(Folder/Slots[Index]));
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
-    bool Fallback=false;
     const bool Entering=Mark && Mark->Recipe.Version==Terra::Valley::Recipe && !CoveReturn() &&
         (Island->WorldId!=Mark->WorldId || !Island->IsVerdantJourney());
+    // Field shortcuts can yield before travel. The paused menu still
+    // requires an immediate receipt. Never restart a selected slot search.
+    if (Entering && !Selected && !IsPaused() && Mark->Schema==1 && Mark->AuthoredRevision==1 &&
+        Island->AuthoredRevision==1 && Mark->Region==RegionName(GetWorld()) && Mark->WorldId.IsValid() &&
+        Mark->Recipe.Seed==int32(Verdant::CoveSelection::Wildwood.Seed) &&
+        CoveRecipe(Mark->Recipe,Mark->TerrainDigest))
+    {
+        ReturningForest=Verdant::Wildwood::PrefetchTrees();
+        if (ReturningForest)
+        {
+            DepartureId=Island->WorldId;
+            DepartureIsland=Island;
+            CoveDestination=Mark;
+            CoveWalker=GetCharacter();
+            LandingStarted=GetWorld()->GetRealTimeSeconds();
+            JourneyResult(TEXT("Loading Wildwood…"));
+            return;
+        }
+    }
+    CompleteWaymark(Island,Mark,Entering,Index,Slots.Num());
+}
+
+void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Entering,int32 Index, int32 Count)
+{
+    bool Fallback=false;
     if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
-    { JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B))); return; }
+    {
+        CoveDestination=nullptr;
+        CoveWalker.Reset();
+        JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B)));
+        return;
+    }
     SetControlRotation(Mark->View.ContainsNaN() ? FRotator::ZeroRotator : Mark->View);
     if (Entering)
     {
@@ -490,6 +546,6 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
         return;
     }
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))
-        : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Slots.Num());
+        : FString::Printf(TEXT("Save %d of %d, newest first"),Index+1,Count);
     JourneyResult(Label + (Fallback ? TEXT("\nMoved to a safe landing.") : TEXT("\nBack at your spot.")),true);
 }

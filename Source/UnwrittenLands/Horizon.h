@@ -773,6 +773,11 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UWaymark> CoveDestination;
     TWeakObjectPtr<ACharacter> CoveWalker;
+    // Keep the departure island live while reading a Wildwood waymark.
+    TSharedPtr<struct FStreamableHandle> ReturningForest;
+    TWeakObjectPtr<AIsland> DepartureIsland;
+    FGuid DepartureId;
+    void CompleteWaymark(AIsland* Island, UWaymark* Mark, bool Entering, int32 Index, int32 Count);
     double LandingStarted = 0.;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();

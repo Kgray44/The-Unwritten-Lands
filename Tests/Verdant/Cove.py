@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
-from Package import canopy_ready, wildwood_receipt
+from Package import canopy_ready, wildwood_receipt, woodland_ready
 
 ROUTES = {
     "menu": (
@@ -169,6 +169,8 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             proof=wildwood_receipt(visit, cover="-WildwoodFloorControl" not in data,
                                    vale="-WildwoodHerbControl" not in data, litter="WILDWOOD_LITTER building=" in visit)
             assert proof and (groups is None or proof==groups), proof
+            if "WILDWOOD_DISPLAY generation=2" in visit and "-WildwoodCompare" not in data:
+                assert woodland_ready(visit.split("CsvExecCommand : Input.+key N",1)[0])
             groups=proof
             continue
         if upland:

@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 import sys
-from Cove import BOOK, book_route, wildwood_receipt
+from Cove import BOOK, book_route, wildwood_receipt, woodland_ready
 
 PLAYER = ("Across", "Underfoot")
 REMOTE = ("Grove", "Margin", "Crag", "Summit", "Shore", "Pool", "Bank", "Mouth", "Divide")
@@ -152,6 +152,8 @@ def audit(log):
         assert keys[:3]==["Down","Down","Enter"] and keys[-2:]==["Enter","Enter"]
     if keys[3:-2]==["Down"]*7:
         assert eyes[0][0]=="845b1ddb"
+        if "WILDWOOD_DISPLAY generation=2" in data and "-WildwoodCompare" not in data:
+            assert woodland_ready(data.split("VALLEY_GENESIS recipe=8")[1].split('CsvExecCommand : Shot" [Frame 820]')[0])
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
             cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
             litter="WILDWOOD_LITTER building=" in data)
