@@ -101,6 +101,7 @@ struct FWindwardStand
     TArray<FSoftObjectPath> ValePaths;
     TArray<FTransform> ValePlants[Living::ValeCount];
     bool ValeReady=false;
+    int32 ValeByHerb[int(Mosaic::Herb::Count)]={};
     TWeakObjectPtr<UStaticMesh> BeachArt[6];
     TArray<FSoftObjectPath> BeachPaths;
     bool VariedBeach=false;
@@ -717,7 +718,7 @@ struct FWindwardStand
             else Kind=Pick<.29 ? H::Fescue : Pick<.57 ? H::Oat : Pick<.79 ? H::Bilberry :
                       Pick<.92 ? H::Yarrow : H::Fern;
             auto& Group=Plants[Living::Floor+int(Kind)];
-            if (Group.Num()>=8192) continue;
+            if (Group.Num()+ValeByHerb[int(Kind)]>=8192) continue;
             const double Size=Vigor*(.72+.44*R(N+5)),Tall=Size*(.84+.35*R(N+6));
             const bool Flat=Kind==H::Litter;
             const auto Seat=Mosaic::Seat(U,V,Height,.30*Size,.61,(Flat ? .009 : .056)*Tall,Flat,
@@ -744,7 +745,10 @@ struct FWindwardStand
                         // Keep the original rooted clump where a larger crown
                         // would touch rock or wood. No second placement roll.
                         if (Gap>Reach+.18 && (Reach<=.44 || !OnStone(U,V,Reach)))
+                        {
                             Target=&ValePlants[Code-501];
+                            ++ValeByHerb[int(Kind)];
+                        }
                     }
                 }
                 Target->Emplace(Turn,FVector(U*100.,V*100.,100.*(Height-Seat.Down)),FVector(Size,Size,Tall));

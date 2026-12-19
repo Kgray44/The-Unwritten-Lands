@@ -13,6 +13,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
+#include "Verdant/Terra/SpursStudy.h"
 #endif
 #include "Verdant/CoveSelection.h"
 #include "Engine/World.h"
@@ -146,11 +147,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(FCommandLine::Get(),TEXT("ValleyCove"));
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool RavinesTrial=false;
+    constexpr bool RavinesTrial=false,SpursTrial=false;
 #endif
-    if (RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -158,6 +160,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         const double CheckStart=FPlatformTime::Seconds();
         const auto Study=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            SpursTrial ? Terra::Valley::Spurs::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
             RavinesTrial ? Terra::Valley::Ravines::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget) :
 #endif
             Terra::Valley::Uplands::Inspect(Field,Recipe.Version,*ValleyWorld,Course,Budget);
@@ -264,7 +267,31 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     TArray<int32> PatchIds;
     PatchIds.SetNumUninitialized(Stride*Stride);
     TArray<FVector> P,N;
-    TArray<FVector2D> WaterUV,WaterArea;
+    TArray<FVector2D> WaterUV,WaterArea,OpticalBed;
+    // Keep physical fitting, the tidal tail and world displacement on the
+    // original channel. Only expose additional pixel inputs to the new film.
+    UMaterialInterface* Film=CreekMaterial.Get();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* ReviewLine=FCommandLine::Get();
+    if (Render && Tidal && HasDrift && IsWildwood() && Outflow.Rate>0. &&
+        Film->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_RiverOutlet.M_RiverOutlet") &&
+        FApp::IsUnattended() && FParse::Param(ReviewLine,TEXT("WaymarkTest")) &&
+        FParse::Param(ReviewLine,TEXT("RenderOffscreen")) && FParse::Param(ReviewLine,TEXT("WildwoodWater")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        auto* Fresh=LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
+        float Mix=0.f,CurrentDrift=0.f,Swash=0.f,OriginalSwash=0.f;
+        if (Fresh &&
+            Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("ClearReach")),Mix) && Mix==1.f &&
+            Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Drift")),CurrentDrift) &&
+            CurrentDrift==AuthoredDrift &&
+            Fresh->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),Swash) &&
+            Film->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("SwashReach")),OriginalSwash) &&
+            Swash==OriginalSwash) Film=Fresh;
+    }
+#endif
+    const bool UseDepth=Film!=CreekMaterial.Get();
     TArray<FLinearColor> Color;
     TArray<FProcMeshTangent> Tangent;
     TArray<int32> Tri;
@@ -284,6 +311,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         {
             WaterUV.Reserve(Layout.Nodes); Color.Reserve(Layout.Nodes); N.Reserve(Layout.Nodes);
             if (Outflow.Rate>0.) WaterArea.Reserve(Layout.Nodes);
+            if (UseDepth) OpticalBed.Reserve(Layout.Nodes);
         }
     }
     // Keep the reach table local to this finished course. It never enters
@@ -362,6 +390,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     P[Id].Z-=100.*Coast::SwellClearance(-H*.01);
             }
             else WaterUV.Emplace(V.Along,V.Cross);
+            if (UseDepth) OpticalBed.Emplace(FMath::Max(0.,V.Depth),V.Gravel);
             const double Impact=Coast::Whitewater(V.Impact,FlowScale);
             if (Outflow.Rate>0.) WaterArea.Emplace(Coast::WetAreaGain(V.Depth),1.+Impact);
             Color.Emplace(float(.5+.25*V.VX/Budget.VelocityUnit),float(.5+.25*V.VY/Budget.VelocityUnit),float(FMath::Max(0.,V.Depth)/.11),float(FMath::Max(V.Eddy,Impact)));
@@ -497,8 +526,16 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Flow->SetCanEverAffectNavigation(false);
         Flow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Flow->RegisterComponent();
-        Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,WaterArea,{},{},Color,Tangent,false);
-        Flow->SetMaterial(0,CreekMaterial);
+        if (UseDepth && OpticalBed.Num()!=P.Num())
+        {
+            OpticalBed.Reset();
+            Film=CreekMaterial.Get();
+        }
+        Flow->CreateMeshSection_LinearColor(0,P,Tri,N,WaterUV,WaterArea,OpticalBed,{},Color,Tangent,false);
+        Flow->SetMaterial(0,Film);
+        if (IsWildwood())
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RIVER film=%s sampled=%d points=%d bytes=%llu"),
+                *Film->GetName(),OpticalBed.Num(),P.Num(),uint64(OpticalBed.GetAllocatedSize()));
         if (GetWorld()->IsGameWorld())
         {
             StreamWater=Flow->CreateDynamicMaterialInstance(0);

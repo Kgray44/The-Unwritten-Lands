@@ -1,0 +1,61 @@
+"""Run the complete custom expression with a mock of its engine inputs, then check the inherited graph."""
+from hashlib import sha256
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
+import Freshwater as water
+
+
+def shader(dxc):
+    src=water.source(water.ROOT/water.INPUT)
+    code=water.derive(src)
+    try:
+        water.derive(src+"// local edit")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("changed graph accepted")
+    assert code.replace(water.BREAKUP,"").split(water.LIGHT)[0]==src.replace("\r","").split("SurfaceRough=saturate(baseRough")[0]
+    # Same signed flow, runoff, wakes, shore, incident strikes and storm.
+    assert "smoothstep(.69,1.45,-ChannelUV.x)" in code and code.count("float2 flow =")==1
+    types={"PositionCm":"float3","VertexData":"float3","AreaUV":"float2","ChannelUV":"float2",
+           "BedData":"float2","WindVelocity":"float3","RiverJet":"float3"}
+    inputs=set(re.findall(r"\b[A-Z]\w*\b",re.sub(r"//.*","",code)))
+    inputs.difference_update("SurfaceRough SurfaceNormal SurfaceOpacity Parameters CameraVector TangentToWorld StormSpecular".split())
+    decl=[]
+    for key in sorted(inputs):
+        kind=types.get(key,"float3" if re.match(r"Wake[A-D]$|Leg(Point|Flow|Phase)\d",key) else "float")
+        decl.append(f"{kind} {key};")
+    body="\n".join(decl)+"""
+struct Pixel { float3 CameraVector; float3x3 TangentToWorld; };
+Pixel Parameters;
+float3 film(out float3 SurfaceNormal,out float SurfaceRough,out float SurfaceOpacity,out float StormSpecular){
+"""+code+"""
+}
+float4 main() : SV_Target0 {
+    float3 n; float r,o,s;
+    float3 c=film(n,r,o,s);
+    return float4(c+n*r,o+s);
+}
+"""
+    with TemporaryDirectory() as folder:
+        file=Path(folder)/"Film.hlsl"
+        file.write_text(body,encoding="utf8")
+        output=file.with_suffix(".dxil")
+        subprocess.run([dxc,"-T","ps_6_6","-E","main","-Fo",output,file],check=True)
+        print("PASS current shader",sha256(code.encode()).hexdigest(),output.stat().st_size,"B diagnostic DXIL")
+    native=water.ROOT/"Content/UnwrittenLands/Verdant/Water/M_Freshwater.uasset"
+    if native.exists():
+        raw=native.read_bytes().replace(b"\r",b"")
+        assert raw.count(code.encode())==1
+        vertex=next(x for x in (water.ROOT/water.INPUT).read_bytes().split(b"\0") if b"RingClearance=1." in x)
+        assert raw.count(vertex.replace(b"\r",b""))==1
+        print("PASS native surface and identical displacement")
+
+
+if __name__=="__main__":
+    shader(sys.argv[1])

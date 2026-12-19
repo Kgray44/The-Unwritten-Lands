@@ -25,7 +25,7 @@ namespace
 bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
 {
     const auto* Grid=Island.ReadyValley();
-    if (!Grid || !Island.IsVerdantJourney()) return false;
+    if (!Grid || !(Island.IsVerdantJourney() || Island.IsWildwood())) return false;
     auto* Camera=Cast<ACameraActor>(PC.GetViewTarget());
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;

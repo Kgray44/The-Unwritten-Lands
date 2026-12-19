@@ -8,6 +8,7 @@
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/RavinesStudy.h"
+#include "Verdant/Terra/SpursStudy.h"
 #endif
 #include "Verdant/ValleyGrid.h"
 #include "Verdant/StoneFilter.h"
@@ -74,9 +75,26 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
     {
         // A distinct, disposable generator. Never substitute it for a loaded world.
         namespace Study=Terra::Valley::Uplands;
-        if (!Study::Find(Field,Terra::Valley::Recipe) || !FParse::Param(Line,TEXT("SaveToUserDir")) ||
+        if (!FParse::Param(Line,TEXT("SaveToUserDir")) ||
             !FParse::Param(Line,TEXT("ValleyFooting")) || FParse::Param(Line,TEXT("ValleyCove")) ||
             FParse::Param(Line,TEXT("CovePassage")) || FParse::Param(Line,TEXT("LoadWaymark"))) return {};
+        if (FParse::Param(Line,TEXT("WildwoodStudy")))
+        {
+            if (Field.Seed!=Verdant::CoveSelection::Wildwood.Seed ||
+                !FParse::Param(Line,TEXT("VerdantRoam")) ||
+                FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
+                FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
+            if (FParse::Param(Line,TEXT("WildwoodSpurs")))
+            {
+                auto Cut=Terra::Valley::Spurs::Generate(Field);
+                if (!Terra::Valley::Spurs::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
+                return Cut;
+            }
+            auto Control=Terra::Valley::Drumlins::Generate(Field);
+            if (!Study::Matches(Field,Terra::Valley::Recipe,Control.Producer,Control.Digest)) return {};
+            return Control;
+        }
+        if (!Study::Find(Field,Terra::Valley::Recipe)) return {};
         if (FParse::Param(Line,TEXT("ValleyRavines")))
         {
             // Compare the landform alone. Opening and continuation receipts
@@ -332,6 +350,11 @@ bool AIsland::IsVerdantUplands() const
 
 bool AIsland::IsWildwood() const
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Spurs::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodSpurs")) &&
+            Terra::Valley::Spurs::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
+#endif
     return Recipe.Version==Terra::Valley::Recipe && uint32(Recipe.Seed)==Verdant::CoveSelection::Wildwood.Seed &&
         Digest==Verdant::CoveSelection::Wildwood.Digest && ValleyWorld &&
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer;
@@ -686,6 +709,7 @@ void AIsland::Build()
 #endif
             bool KnownSurface=Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Digest);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            KnownSurface|=IsWildwood();
             KnownSurface|=Terra::Valley::Ravines::Matches(Field,Recipe.Version,ValleyWorld->Producer,Digest);
 #endif
             if (Escarpment && Fracture && KnownSurface)

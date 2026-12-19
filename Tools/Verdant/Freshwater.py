@@ -1,0 +1,127 @@
+"""Derive one editable Wildwood river from the installed outlet in a private project."""
+from hashlib import sha256
+from pathlib import Path
+import json
+import shutil
+
+ROOT = Path(__file__).resolve().parents[2]
+INPUT = Path("Content/UnwrittenLands/Environment/M_RiverOutlet.uasset")
+ORIGINAL = "d201eff9926d2000ab6f883f48d8b4f57110a2f4dd9c9b2636a096317c018738"
+CODE = "88c4bf1f76775f88c8a29e63ca0e020d021c2f111e6bc80a3f0513fcc5c598a5"
+DEST = "/Game/UnwrittenLands/Verdant/Water"
+PROJECT = ROOT/"Local"/"Freshwater118"
+
+# A visual approximation. Carry depth beyond the old 11 cm colour clamp.
+# Use signed velocity and wind already phased by the original material.
+BREAKUP = """
+float riverMix = saturate(ClearReach)*smoothstep(.69,1.45,-ChannelUV.x)*step(.00001,RiverJet.b);
+float riverDepth = max(0.,BedData.x)+.03*saturate(Runoff)*water;
+float gravel = saturate(BedData.y);
+float curlEnergy = saturate(.82*shear+rockHit);
+float depthRun = smoothstep(.03,.095,riverDepth)*(1.-smoothstep(.14,.47,riverDepth));
+float riffleEnergy = depthRun*smoothstep(.28,1.38,speed*abs(Drift));
+float aeration = saturate(.86*riffleEnergy+curlEnergy);
+float pocket = (1.-aeration)*(1.-smoothstep(.09,.78,speed*abs(Drift)));
+float fractures = lerp(flecks,ribbons,ribbonDetail);
+float whiteCaps = (fractures+.44*traces)*aeration*smoothstep(.02,.095,riverDepth);
+// Restrict new foam to broken runs and rock boils. The existing rain,
+// animal, limb and wake layers are applied after this edit.
+foam = lerp(foam,foam*(.12+.88*aeration)+WhiteWater*.34*whiteCaps,riverMix);
+slope *= lerp(1.,.84+.53*riffleEnergy-.37*pocket,riverMix);
+"""
+LIGHT = """
+// The volume is still Single Layer Water with the original absorption,
+// scattering, phase and bottom illumination. This adjusts only the film.
+float through = 1.-exp2(-2.45*riverDepth);
+float silt = saturate(Runoff)*(.18+.54*gravel+.28*curlEnergy);
+float3 clearHue = lerp(float3(.054,.080,.058),float3(.009,.047,.051),through);
+float3 film = lerp(clearHue,float3(.117,.087,.046),.65*silt);
+float waterMask = smoothstep(.0,.035,riverDepth);
+float veil = .023+waterMask*(.116*through+.094*silt);
+float brokenGloss = clamp(baseRough+.082*aeration-.044*pocket,.058,.31);
+SurfaceRough=saturate(lerp(baseRough,brokenGloss,riverMix)+.34*foam+.061*rain-.093*sparkle);
+SurfaceOpacity=saturate(lerp(.10+.13*water,veil,riverMix)+foam*.71+.31*sparkle);
+return lerp(lerp(float3(.023,.081,.083),film,riverMix)*saturate(ClearFilmDiffuse),
+            float3(.72,.79,.76),saturate(foam+.56*sparkle));
+"""
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def derive(source):
+    text = source.replace("\r","")
+    require(sha256(text.encode()).hexdigest()==CODE,"review the changed river graph")
+    before = "// Follow the same folded, advected packets"
+    after = "SurfaceRough=saturate(baseRough"
+    require(text.count(before)==text.count(after)==1,"breakup and optics boundaries")
+    return text.split(after)[0].replace(before, BREAKUP+before)+LIGHT
+
+
+def source(file):
+    raw = file.read_bytes()
+    require(sha256(raw).hexdigest()==ORIGINAL,"river source changed or not hydrated")
+    return next(x.decode() for x in raw.split(b"\0") if b"SurfaceOpacity =" in x)
+
+
+def stage():
+    derive(source(ROOT/INPUT))
+    PROJECT.mkdir()
+    (PROJECT/INPUT.parent).mkdir(parents=True)
+    shutil.copyfile(ROOT/INPUT,PROJECT/INPUT)
+    (PROJECT/"Config").mkdir()
+    (PROJECT/"Config/DefaultEngine.ini").write_text(
+        "[/Script/EngineSettings.GameMapsSettings]\nEditorStartupMap=/Engine/Maps/Entry\nGameDefaultMap=/Engine/Maps/Entry\n")
+    (PROJECT/"Freshwater.uproject").write_text(json.dumps({
+        "FileVersion":3,"EngineAssociation":"5.9",
+        "Plugins":[{"Name":k,"Enabled":True} for k in ("PythonScriptPlugin","EditorScriptingUtilities")]}))
+
+
+def author(u):
+    import os
+    args=set(u.SystemLibrary.get_command_line().split())
+    require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
+            os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
+    require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==PROJECT.resolve(),
+            "private project only")
+    expected=derive(source(PROJECT/INPUT))
+    edit=u.MaterialEditingLibrary
+    assets=u.EditorAssetLibrary
+    name="M_Freshwater"
+    require(not assets.does_asset_exist(DEST+"/"+name),"refuse existing asset")
+    original=assets.load_asset("/Game/UnwrittenLands/Environment/M_RiverOutlet")
+    require(original and original.get_editor_property("shading_model")==u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER,
+            "single layer water required")
+    mat=u.AssetToolsHelpers.get_asset_tools().duplicate_asset(name,DEST,original)
+    prop=u.MaterialProperty
+    node=edit.get_material_property_input_node(mat,prop.MP_BASE_COLOR)
+    require(node!=edit.get_material_property_input_node(original,prop.MP_BASE_COLOR) and
+            derive(node.get_editor_property("code"))==expected,"new graph")
+    for key,kind in (("BedData",u.MaterialExpressionTextureCoordinate),("ClearReach",u.MaterialExpressionScalarParameter)):
+        expr=edit.create_material_expression(mat,kind)
+        if key=="BedData":
+            expr.set_editor_property("coordinate_index",2)
+        else:
+            expr.set_editor_property("parameter_name",key)
+            expr.set_editor_property("default_value",1.)
+            expr.set_editor_property("group","Creek")
+        edit.add_custom_input(node,key)
+        require(edit.connect_material_expressions(expr,"",node,key),key)
+    node.set_editor_property("code",expected)
+    node.set_editor_property("description","Pool clarity and broken gravel riffles")
+    edit.layout_material_expressions(mat)
+    errors=edit.recompile_material(mat)
+    require(not errors,str(errors))
+    require(assets.save_loaded_asset(mat,False),"save failed")
+    u.log("FRESHWATER_AUTHORED "+sha256(expected.encode()).hexdigest())
+
+
+if __name__=="__main__":
+    import sys
+    if sys.argv[1:]==["--stage"]:
+        stage()
+    else:
+        import unreal
+        author(unreal)
