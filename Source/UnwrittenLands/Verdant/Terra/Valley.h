@@ -27,6 +27,11 @@ struct Site
     bool operator==(const Site&) const=default;
 };
 
+struct MaterialSample
+{
+    double Hardness,Bedrock,Moisture,TalusM,SedimentM;
+};
+
 struct Node
 {
     int Cm=0,Receiver=-1,AreaM2=0;
@@ -53,20 +58,45 @@ struct World
     bool Valid() const {return Nodes.size()==Count && Digest && Course.Count>1;}
     double HeightCm(int k) const {return Nodes[k].Cm;}
 
-    // Single canonical cell also at shared vertices. Interpolate continuous
-    // fields on Island's actual diagonal. The dominant corner owns classes.
-    std::optional<Site> At(double x,double y) const
+private:
+    struct Triangle
     {
-        if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
+        const Node& A;
+        const Node& B;
+        const Node& C;
+        double Wa,Wb,Wc;
+        bool Far;
+    };
+
+    // Shared diagonal and edge weights, after finite domain validation.
+    Triangle Locate(double x,double y) const
+    {
         const double u=(x+Half)/Step,v=(y+Half)/Step;
         const int i=std::min(int(u),Width-2),j=std::min(int(v),Width-2);
         const double s=u-i,t=v-j;
         const bool far=s+t>1.;
         const int k=Index(i,j);
-        const auto& a=Nodes[k+(far?Width+1:0)];
-        const auto& b=Nodes[k+1];
-        const auto& c=Nodes[k+Width];
-        const double wa=std::abs(1.-s-t),wb=std::min(s,1.-t),wc=std::min(t,1.-s);
+        return {Nodes[k+(far?Width+1:0)],Nodes[k+1],Nodes[k+Width],
+                std::abs(1.-s-t),std::min(s,1.-t),std::min(t,1.-s),far};
+    }
+
+public:
+    // Ground material UVs need no face normals, aspect or channel search.
+    std::optional<MaterialSample> MaterialAt(double x,double y) const
+    {
+        if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
+        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
+        const auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
+        return MaterialSample{blend(&Node::Hardness),blend(&Node::Bedrock),
+            blend(&Node::Moisture),blend(&Node::TalusM),blend(&Node::SedimentM)};
+    }
+
+    // Single canonical cell also at shared vertices. Interpolate continuous
+    // fields on Island's actual diagonal. The dominant corner owns classes.
+    std::optional<Site> At(double x,double y) const
+    {
+        if (!Valid() || !(x>=-Half && x<=Half && y>=-Half && y<=Half)) return {};
+        const auto [a,b,c,wa,wb,wc,far]=Locate(x,y);
         const auto& dominant=wa>=wb && wa>=wc?a:wb>=wc?b:c;
         auto blend=[&](auto member){return wa*(a.*member)+wb*(b.*member)+wc*(c.*member);};
         Site p;
