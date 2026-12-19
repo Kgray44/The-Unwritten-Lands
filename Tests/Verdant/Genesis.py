@@ -10,6 +10,24 @@ def one(data, marker):
     return dict(field.split("=",1) for field in line.split() if "=" in field)
 
 
+def identity(path):
+    data=path.read_text(errors="replace")
+    assert "LogExit: Exiting." in data and "LANDSCAPE ready" in data
+    assert not re.search(r": Error:|Fatal error|Ensure condition",data)
+    version,available,producer,digest = ("7","0","00000000","84a44bd3")
+    if "-VerdantGenesis" in data:
+        assert "-ValleySeed=1166" in data
+        version,available,producer,digest = ("8","1","54530101","ed5ba057")
+        if "-ValleyCove" in data:
+            producer,digest="54530103","13780f7c"
+    ready=one(data,"VALLEY_READY")
+    assert ready==dict(recipe=version,available=available,producer=producer,digest=digest),ready
+    assert one(data,"GENESIS_ISLAND")["digest"]==digest
+    assert ("VALLEY_MESH points=" in data)==(version=="8")
+    print(path.stem,"identity PASS",producer,digest)
+    return producer
+
+
 def read(path):
     data = path.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "LANDSCAPE ready" in data
@@ -88,6 +106,8 @@ if __name__=="__main__":
     assert __debug__ and len(sys.argv)>1
     if sys.argv[1]=="--survey":
         compare(*map(Path,sys.argv[2:]))
+    elif sys.argv[1]=="--identity":
+        assert [identity(Path(p)) for p in sys.argv[2:]]==["00000000","54530101","54530103"]
     else:
         for log in sys.argv[1:]:
             walk(Path(log))
