@@ -1,0 +1,48 @@
+# Biosphere · East cove woodland pilot
+
+## What you will notice in the game
+
+Core 91db2937, 109-WoodlandA, Unreal Editor standalone only. On the Windward trial hold W from arrival and tap V while moving east. A leafy broadleaf on the left, young stems and scattered fireweed on the right frame an open route down to the water. The live comparison keeps the original 5,395 trees. It adds eight red spruce, ten sugar maples, ten paper birches and 872 understory roots. Five saplings are decorative. The other 23 trees have Core's registered physical carriers.
+
+Compare 109-WoodlandBaseA against 109-WoodlandA in the existing local Tests folders, Saved/Screenshots/WindowsEditor/ScreenShot00007.png, 00011 and 00012. The last frame shows the change most clearly. No evident path obstruction, floating roots or planting in open water in those views. Several new spruce look sparse and the broadleaf silhouettes repeat. The isolated cliff boulder exists in the control too. These are offscreen captures, with no owner acceptance or new package. Windows 108 remains separate.
+
+## Integration
+
+The six 48 m sections cover [0,144) × [−48,48) m. Each uses 16 signed 12 m tiles and a 17 m halo. Reuse the producer, ground, cover, 31 retained groups, rock index, fitted course and original Landscape writer. The first three sections along each side form one transaction. Reject unknown or edited inputs. Keep the worn path, closed bank buffer and actual vertex support. Existing stock competes for space and shade. Validate each new root against live water at its centre and eight rim points. Never seed placement with current rain or view state.
+
+Core already integrated 0c95fba3 and 860e0ef9. Its 91db2937 includes the relative header paths mirrored in f5012244. Apply only 38faa94b then b36420d6 on top. The first checks occupied stock mesh paths before indexing and again at resolution. It cannot authenticate edits made in place under the same asset path. Keep the explicit unmodified-world grant. The second adds a comparison of sorted IDs, proposed physical poses and all placements. The digest covers herb suitability as well as pose. The physical digest covers candidate ID, pose, radius and height before registration. Neither supplies a persistent identifier.
+
+Use the existing editor-only FStandTrial at completed StrandPass before DetailPass. Require a disposable standalone world, cleared footprint and halo, original palette and masks, game-thread ReadyValley, approved recipe, matching producer, world, epoch and terrain. A stale or incomplete job exposes no prefix. Resolve copies into the owner before the job is retired. Keep all registered proxies separate from Stock. Check the entire authorization map before appending herbs. Arbor stages the five groups, updates shared weather and swaps only the additional carriers' visual layer on readiness. Preserve collision and the stock fallback on failed art loads. Revision 1 habitat counts describe only the added layer per tile. A resolved zero mix is valid. No change to Journey discovery or saves.
+
+Core's captured switches include -game -unattended -RenderOffscreen -VerdantGenesis -WaymarkTest -ValleySeed=1166 -ValleyCove -ValleyFooting -ValleyWatershed -ValleyEscarpment -ValleyPilot. Omit just -ValleyPilot for the control. No ordinary recipe switch. Before saved or network use require Core's canonical admission, persistent edit masks, protected structures, full lifecycle and proxy reconciliation independent of local art availability. See [Regional.md](Regional.md) for the multi-seed and island proofs.
+
+## Native evidence before the two follow-ups
+
+PASS for the tested forward walk. Core's Evidence/109-WoodlandBaseA.log and 109-WoodlandA.log show 871 matching ordered floor locations, 47.718 m traveled, one shared channel obstacle and 0.515194 m³/s outlet flow. Actor log frame stamps vary on some samples. Use Tests/Verdant/Genesis.py --woodland from Core 654fde74 with those logs in order. Each had 1,542 supported boulders and terrain 13780f7c. The trial indexed 1,222 retained masks, resolved 96 tiles in 2,929 quanta over 57 visits, 38.3302 ms cumulative, .9230 ms peak, 375,768 bytes of plan and buffer capacity. The commit step reported 1.621 ms including its last visit. Timing periods overlap.
+
+Arbor staged all 28 at frame 184, skipped zero and reported ready at 206 after .321 s. All five groups remained visible at travel teardown. Landscape reported ready at 211 with 13,015 instances in 24 groups versus 12,143 in the control. Meadow's existing observer logs moved from 48 tiles near arrival up to 64 along the walk. This measures initial realization and traversal only. Per-herb visibility, observer-driven eviction, cold/warm residency, sprint reversal, save reload and multiplayer are NOT RUN.
+
+UE 5.9.0-61469031, 1280 × 720, quality groups 3, D3D12 SM6, Ryzen AI 7 350, RTX 5070 Laptop 621.01. Saved/Profiling/CSV/Profile(20261218_212822).csv control and Profile(20261218_212743).csv pilot. Deterministic input frames 461–727, V at 512–513. Exclude each Shot and four subsequent frames for 212 moving samples per run.
+
+|Moving, ms median / p95|Control|Pilot|
+|---|---:|---:|
+|Frame|12.70 / 29.23|11.79 / 14.20|
+|GPU|11.08 / 13.25|11.39 / 13.49|
+|Game thread|7.13 / 11.76|4.74 / 5.52|
+
+Pilot added 36 median draws in motion. Control stalls near frames 540–593 preclude attributing a speedup. FAIL sustained 16.67 ms qualification. Core measured stationary frames 300–419 at 16.06 → 20.52 ms frame p95 with one 116.4 ms wait. Cause unresolved. Hold promotion.
+
+## Isolated checks
+
+PASS on the portable path with 91db2937 and the two follow-ups. In an isolated matching checkout use Tests/Verdant/Biosphere/WalkReplay.py SCRATCH --pilot for the actual five placement methods. Compile Pilot.cpp with MSVC C++20 /O2 /EHsc /fp:precise /W4 /WX and include SCRATCH, Source/UnwrittenLands and Source/UnwrittenLands/Landscape. Run with --footing for the stock SM_BoulderFit predicate and without for the unfiltered control. Stdout is the tree CSV. Stderr reports each order and a deliberate cut.
+
+|Producer / terrain|Footing|Retained|Trees / physical / herbs|Ordered IDs|Physical|Full|
+|---|---|---:|---:|---|---|---|
+|54530101 / ed5ba057|off|1245|25 / 20 / 728|6cdb0b8fc609b2a5|0cf57aa6f19fd029|d99e88ce70c34927|
+|54530101 / ed5ba057|on|1292|25 / 20 / 728|6cdb0b8fc609b2a5|0cf57aa6f19fd029|d99e88ce70c34927|
+|54530103 / 13780f7c|off|1215|28 / 23 / 870|e131da1858276ad7|0f41108fc0a7ac08|f59ff043a8cd5603|
+|54530103 / 13780f7c|on|1245|28 / 23 / 872|2a6aa01eb9609e6a|0f41108fc0a7ac08|b3740891b6d0247a|
+
+Forward and reverse match exactly. With footing the cove sections in paired south/north order give trees/herbs 11/323, 3/159, 11/234, 3/108, 0/0, 0/48. 8,100 dry contact probes in the portable approximation. Test the whole-batch veto on swapped producer, wrong digest, incomplete halo, wet contact, stale grant and changed occupancy. A cut removes one physical tree with no fill. Replacement tests cover occupied and unused mesh slots. ValleyCoverage --proof retains the earlier v7 editor control of 296, IDs 8a792f54428d106e and full 1dc77b6e7bd2fd0d.
+
+The bounded stock replay approximates native bounds, water and retained placement. It indexed 23 more objects in the cove. Matching totals alone cannot establish per-root equality. Compare VERDANT_PILOT_PROOF on the next authorized run. Native compilation and execution of the last two deltas remain NOT RUN. Resume on an actual discrepancy, new approved profiles or an assigned follow-up. No independent launch or rerun requested.
