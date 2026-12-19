@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## Player request audit after Windows 145
+
+The [14 requested outcomes](VERDANT-145-DELIVERY.md) distinguish published changes from the work still in trials. The real stag derivative passed a local rig and animation check. Squirrel escape passed the portable Excursion146A fixture. Both still require in-world verification.
+
 ## Radiance R1 · after the Windows 145 snapshot
 
 **Integrated in local source** through `febce598`. One [assigned lead](23-INTEGRATION.md) returned the [measurement code and offline comparison](returns/Radiance/R1.md). The walking camera supplies 0.12 blur by default. The Workshop uses a separate camera outside the old preference check. The submitted cape and cable meshes lack a demonstrated previous local shape in the ordinary rendering path. The visible contribution of each factor is unresolved.

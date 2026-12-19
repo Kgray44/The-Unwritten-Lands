@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+[What reached Windows 145 and what remains in development](docs/VERDANT-145-DELIVERY.md)
+
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
 
 [First Radiance comparison](docs/returns/Radiance/R1.md) follows the moving cape in Wildwood and restored Workshop wiring. The camera change is an opt-in development experiment. Windows 145 keeps the existing rendering defaults.
