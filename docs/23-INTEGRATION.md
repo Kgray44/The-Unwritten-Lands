@@ -1,5 +1,11 @@
 # Genesis integration register
 
+## Project Radiance · Workshop motion follow-up
+
+Core assigned the existing Radiance and Ingenuity leads a shared source base at `6cd70a0a2870156445bc057a1dd34612b4a5ebd5`. Radiance owns a previous-shape helper, offline tests and an opt-in material authoring script in its four existing directories. Ingenuity owns the private adapter at the installed Workshop wire upload. Keep field devices, refitting, held previews, Tether and the original finish unchanged. Leave the trial off by default.
+
+Use the previous displayed shape per surviving wire, reset on interruptions and clear stale motion on sleep. Core retains material path approval, asset creation, builds and publication. Repeat the contended RQ03 control before judging the [continuity experiment](STATUS.md). Test the motion change separately with ordered footage, rendered vectors and capture-free timing. Neither lead has a native run or asset lease.
+
 ## Project Radiance · first admission, 19 December 2026
 
 One owner-opened **Project Radiance** lead acknowledged the assignment on local `codex/radiance` at `72fb284537b2b04ded9ea9750f7676f4ea58d967`. This is the combined UE 5.9 game base. [PR 89](https://github.com/Kgray44/The-Unwritten-Lands/pull/89) merged at `5bf57c25` on GitHub. The frozen 145 candidate is `a35f24b7`. Preserve the later Build handoff, fitting hints, isolated district revision 3 and Identity sculpt and card sources. [Guides 69–75](69-RADIANCE.md) add Clarity, Atmosphere and Spectrum within this assignment.
