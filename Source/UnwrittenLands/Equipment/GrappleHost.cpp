@@ -87,6 +87,27 @@ struct FGrappleHost
 };
 #endif
 
+bool AHorizonController::GrappleGrip(FVector& Left,FVector& Right) const
+{
+#if UE_BUILD_DEVELOPMENT
+    return Grapple && Grapple->Walker.Get()==GetPawn() && Grapple->Tool.GripTargets(Left,Right);
+#else
+    return false;
+#endif
+}
+
+bool AHorizonController::GrappleSight(bool& Seated) const
+{
+    Seated=false;
+#if UE_BUILD_DEVELOPMENT
+    if (!Grapple || !Grapple->Tool.Raised() || GetViewTarget()!=GetPawn()) return false;
+    Seated=Grapple->Tool.Stage()==Tether::EStage::Seated;
+    return true;
+#else
+    return false;
+#endif
+}
+
 void AHorizonController::FlushPressedKeys()
 {
 #if UE_BUILD_DEVELOPMENT

@@ -742,6 +742,8 @@ public:
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
     static bool GrappleTrial();
+    bool GrappleGrip(FVector& Left,FVector& Right) const;
+    bool GrappleSight(bool& Seated) const;
     bool GrappleInHand() const { return Grapple.IsValid(); }
     virtual void UpdateCameraManager(float DeltaSeconds) override;
     virtual void FlushPressedKeys() override;

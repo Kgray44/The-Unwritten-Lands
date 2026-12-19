@@ -1,0 +1,41 @@
+param([Parameter(Mandatory)][string]$Job)
+$ErrorActionPreference = 'Stop'
+if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
+function Confirm-PortableWindow {
+    $os=Get-CimInstance Win32_OperatingSystem
+    if ((Test-Path 'D:/UnwrittenLands/active.json') -or (Test-Path 'D:/UnwrittenLands/pending.json') -or
+        (Get-Process UnwrittenLands*,UnrealEditor*,cl,dotnet -ErrorAction SilentlyContinue) -or
+        (Get-ChildItem 'D:/UnwrittenLands/lease-*') -or $os.FreePhysicalMemory -lt 7340032 -or
+        $os.FreeVirtualMemory -lt 7340032) { throw 'Busy or inadequate memory for solo portable proof' }
+}
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 268435456 -EstimatedDBytes 0
+if ($LASTEXITCODE) { throw 'Storage preflight failed' }
+Confirm-PortableWindow
+$vc=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vc) {throw 'MSVC installation unavailable'}
+$setup=Join-Path $vc 'Common7/Tools/VsDevCmd.bat'
+$dest=New-Item -Type Directory -Path (Join-Path 'Local' $Job)
+$child=[System.Diagnostics.Process]::GetCurrentProcess()
+$child.PriorityClass='Idle'
+$child.ProcessorAffinity=4
+$env:TEMP=$dest.FullName
+$env:TMP=$dest.FullName
+cmd.exe /d /c "call `"$setup`" -no_logo -arch=x64 -host_arch=x64 >nul && set" | ForEach-Object {
+    if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],"Process") }
+}
+if ($LASTEXITCODE) {throw 'MSVC setup'}
+$failed=@()
+git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
+foreach ($test in @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward')) {
+    Confirm-PortableWindow
+    $name=Split-Path $test -Leaf
+    $exe=Join-Path $dest "$name.exe"
+    $log=Join-Path $dest "$name.txt"
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
+    if (!$LASTEXITCODE) {
+        Confirm-PortableWindow
+        & $exe >> $log
+    }
+    if ($LASTEXITCODE) { $failed+=$name;Get-Content $log -Tail 5 } else { Write-Output "PASS $name";Get-Content $log -Tail 1 }
+}
+if ($failed.Count) {throw "Failed $failed"}

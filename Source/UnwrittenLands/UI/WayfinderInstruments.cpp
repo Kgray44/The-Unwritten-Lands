@@ -75,6 +75,20 @@ void AWayfinderHUD::DrawInstruments()
         (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
     const auto& Style = Session->Preferences->Options;
     const float W = Canvas->ClipX, H = Canvas->ClipY;
+    bool Seated=false;
+    if (Session->PC->GrappleSight(Seated) && !IsFieldMenuOpen() && !IsGestureWheelOpen())
+    {
+        const float U=FMath::Clamp(H/720.f,1.f,2.f);
+        for (const float Sign : {-1.f,1.f})
+        {
+            const float X=W*.5f+Sign*U*(Seated ? 2.f : 5.f);
+            const float Y=H*.5f;
+            const float Outer=X+Sign*4.f*U;
+            DrawLine(X,Y,Outer,Y,FLinearColor(.015f,.01f,.008f,.85f),3.5f*U);
+            DrawLine(X,Y,Outer,Y,FLinearColor(1.f,.87f,.58f),1.5f*U);
+            if (Seated) DrawLine(X,Y-3.f*U,X,Y+3.f*U,FLinearColor::White,1.5f*U);
+        }
+    }
     if (Style.Grid && !Session->PC->GrappleInHand() && Session->PC->IsInputKeyDown(EKeys::RightMouseButton))
     {
         for (int32 I : {1,2})

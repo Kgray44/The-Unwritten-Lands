@@ -4,6 +4,7 @@
 #include "../Verdant/Terra/Woodland.h"
 #include "GrappleProfile.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Character.h"
 
 struct FGrappleGround
@@ -38,12 +39,20 @@ struct FGrappleGround
         const FVector Along=Into.GetSafeNormal2D();
         if (Along.IsNearlyZero()) return false;
         const FVector Across=FVector::CrossProduct(FVector::UpVector,Along);
+        const auto* State=Island->GetWorld()->GetGameState();
+        const double Clock=State ? State->GetServerWorldTimeSeconds() : Island->GetWorld()->GetTimeSeconds();
+        if (!FMath::IsFinite(Clock)) return false;
         const auto Sample=[&](double X,double Y,double& Z)
         {
-            const auto Site=Island->SampleEnvironment(P+Along*X+Across*Y);
-            if (!Site.bValid || Site.Water.Valid || !FMath::IsFinite(Site.FloorZ) ||
-                Site.FloorZ<Island->GetActorLocation().Z+120.) return false;
-            Z=Site.FloorZ-P.Z;
+            const FVector Probe=P+Along*X+Across*Y;
+            double Height;
+            FCoastalWater Water;
+            if (!Island->SampleGround(Probe,Height,Clock,&Water) || Water.Valid || !FMath::IsFinite(Height)) return false;
+            FVector At=Island->GetActorTransform().InverseTransformPosition(Probe);
+            At.Z=Height;
+            const double Floor=Island->GetActorTransform().TransformPosition(At).Z;
+            if (Floor<Island->GetActorLocation().Z+120.) return false;
+            Z=Floor-P.Z;
             return true;
         };
         GrappleGround::Profile Lip{Soil->Bedrock,Hit.ImpactNormal.Z,-FVector::DotProduct(Into,Hit.ImpactNormal),0,0,0,0,0};
