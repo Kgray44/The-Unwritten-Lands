@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
-from Tools.Verdant.Aesthetica import Bake, Bedrock, Ridge, Surfaces
+from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Ridge, Surfaces
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -25,6 +25,65 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_distance_pair(self):
+        floor = Bedrock.bedrock(Surfaces.derive("Duff",SOURCE["Duff"]))
+        for kind, before in (("Bedrock",floor),("Outcrop",Bedrock.OUTCROP)):
+            after = Distance.derive(kind,before)
+            self.assertEqual(after.replace(Distance.SECTION,Bedrock.SECTION),before)
+            self.assertEqual(before.count(".SampleGrad("),after.count(".SampleGrad("))
+            self.assertLess(after.index("if (vdGrain>0.)"),after.index("VcBaseMap.SampleGrad("))
+            self.assertNotRegex(Distance.SECTION.split("if (vcMask>0.)")[1],r"ddx\(|ddy\(|fwidth\(")
+            with self.assertRaises(ValueError):
+                Distance.derive(kind,after)
+        # Rotate a pixel footprint through both axes and grazing angles.
+        # The oblique major axis cannot turn off the nearby rock section.
+        for small in (.001,.004,.011,.021,.041,.16):
+            for large in (small,3*small,50*small):
+                for angle in np.arange(0,np.pi,.15):
+                    c,s = np.cos(angle),np.sin(angle)
+                    x,y = np.array([[c,-s,0.],[s,c,0.]])*[large,small,1.]
+                    a,b,h = x@x,y@y,x@y
+                    major2 = .5*(a+b+np.hypot(a-b,2*h))
+                    width = np.linalg.norm(np.cross(x,y))/np.sqrt(max(1.e-14,major2))
+                    self.assertAlmostEqual(width,small)
+                    if small<=.004:
+                        self.assertEqual(Bake.smooth(.0045,.021,width),0.)
+                        self.assertEqual(1.-Bake.smooth(.0075,.041,width),1.)
+                    if small>=.041:
+                        self.assertAlmostEqual(Bake.smooth(.0045,.021,width),1.)
+                        self.assertAlmostEqual(1.-Bake.smooth(.0075,.041,width),0.)
+
+    def test_distance_variation(self):
+        # Analytical vertical transects. F4's 1.36 rad/m iron sine dominated
+        # the opposite ridge. Check for a coherent line at that frequency,
+        # as well as the original 1.28 m grain, in F4B's far colour.
+        def lattice(x,y,i):
+            col,row = np.floor(x).astype(np.int32),np.floor(y).astype(np.int32)
+            u,v = Bake.smooth(0.,1.,x-col),Bake.smooth(0.,1.,y-row)
+            def value(a,b):
+                k = ((col+a).astype(np.uint32)*0x8da6b343 ^
+                     (row+b).astype(np.uint32)*0xd8163841 ^ (0x7a114b53+i))
+                k = (k^(k>>16))*0x7feb352d
+                return ((k^(k>>15))>>8)/16777216.-.5
+            return ((1.-v)*((1.-u)*value(0,0)+u*value(1,0))+
+                    v*((1.-u)*value(0,1)+u*value(1,1)))
+        z = np.arange(0.,192.,.0625)
+        x = np.linspace(-150.,180.,16)[:,None]
+        y = -85.+.6*z
+        p = z-.118*y
+        slow = lattice(.031*x-.022*y+.008*z,.087*p,0)
+        mid = lattice(.089*x+.141*y-.034*z+.93*slow,-.057*x+.026*y+.238*z-.58*slow,1)
+        oxide = np.clip(.46+.94*slow-.61*mid,0.,1.)
+        red = (.123+.051*oxide)*(1.+.37*slow+.32*mid)
+        self.assertGreater(red.std(),.012)
+        self.assertTrue(.064<red.min()<red.max()<.24)
+        def amplitude(field,phase):
+            return 2*abs(((field-field.mean(axis=1,keepdims=True))*np.exp(1j*phase)).mean(axis=1))
+        old = .123+.051*Bake.smooth(-.71,.85,.67*np.sin((p+.29*np.sin(1.16*p)+.09*np.sin(2.6*p))*1.36)
+                   +.44*np.sin(.53*x-.83*y+.45*z)+.21*np.sin(-.37*x+.21*y+1.17*z))
+        self.assertLess(amplitude(red,1.36*p).mean(),.18*amplitude(old,1.36*p).mean())
+        self.assertLess(amplitude(red,2*np.pi*p/1.28).max(),.001)
+
     def test_bedrock_paths(self):
         stock = Surfaces.derive("Duff", SOURCE["Duff"])
         code = Bedrock.bedrock(stock)
@@ -273,7 +332,7 @@ class SurfaceTests(unittest.TestCase):
         self.assertTrue(np.all(normal[32, :, 1] > 128))
 
 
-def compile_body(dxc, kind, original, candidate):
+def compile_body(dxc, kind, original, candidate, distance=False):
     if kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -286,6 +345,8 @@ def compile_body(dxc, kind, original, candidate):
         code = Ridge.LEDGE
     else:
         code = Surfaces.derive(kind, original) if candidate else original
+    if distance:
+        code = Distance.derive(kind, code)
     head = HEADER.split("void main")[0]
     head += "cbuffer Extra { float TileCm, SurfaceMix, ReliefGain, Roughness, Variation;\n"
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
@@ -330,7 +391,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
                         "-Fc", str(asm), "-Fo", str(src.with_suffix(".dxil"))], check=True)
         output = asm.read_text()
         samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
-        print(kind, "candidate" if candidate else "baseline", "sample calls", samples,
+        print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6}
@@ -351,4 +412,6 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Ledge", None, True)
         compile_body(args.dxc, "Bedrock", SOURCE["Duff"], True)
         compile_body(args.dxc, "Outcrop", None, True)
+        compile_body(args.dxc, "Bedrock", SOURCE["Duff"], True, distance=True)
+        compile_body(args.dxc, "Outcrop", None, True, distance=True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

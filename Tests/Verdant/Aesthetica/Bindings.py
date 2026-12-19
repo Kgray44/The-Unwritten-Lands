@@ -24,7 +24,7 @@ def check_bound(material, name, wetness, u):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
-    if name == "F4/MI_Bedrock":
+    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock"):
         sets.append(("Vc", "F1", "Gneiss"))
         if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
             raise ValueError("Disabled cliff layer")
@@ -42,7 +42,8 @@ def check_bound(material, name, wetness, u):
 def verify(land, edition, shoulder=False):
     """Call once after Windward is ready. Load nothing and mutate no components."""
     import unreal as u
-    ground = {"F1": "F1/MI_Duff", "F2": "F2/MI_Shingle", "F4": "F4/MI_Bedrock"}[edition]
+    ground = {"F1": "F1/MI_Duff", "F2": "F2/MI_Shingle", "F4": "F4/MI_Bedrock",
+              "F4B": "F4B/MI_Bedrock"}[edition]
     air = land.sample_environment(land.get_actor_location())
     if not air.valid or not 0 <= air.wetness <= 1:
         raise ValueError("Missing current island wetness")
@@ -106,12 +107,14 @@ def verify_ledge(land):
     u.log(f"VA_LEDGE plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128")
 
 
-def verify_outcrop(land, expected=1):
+def verify_outcrop(land, expected=1, edition="F4"):
     import unreal as u
-    plots, wet = _verify_shelves(land, "F4/MI_Outcrop", "Vc", "CliffTileCm")
+    if edition not in ("F4", "F4B"):
+        raise ValueError("Unrecognized bedrock version")
+    plots, wet = _verify_shelves(land, edition+"/MI_Outcrop", "Vc", "CliffTileCm")
     terrain, = land.get_components_by_class(u.GenesisTerrain)
     floor = terrain.get_material(0)
-    if len(plots) != expected or floor.get_editor_property("parent").get_path_name() != path("F4/MI_Bedrock"):
+    if len(plots) != expected or floor.get_editor_property("parent").get_path_name() != path(edition+"/MI_Bedrock"):
         raise ValueError("Unexpected shelf count or mismatched ground")
     for k, threshold in (("DetailStrength",.88), ("CliffMix",1.), ("SurfaceMix",1.)):
         if not floor.get_scalar_parameter_value(k) >= threshold-1.e-5:
@@ -127,4 +130,4 @@ def verify_outcrop(land, expected=1):
     soil = floor.get_scalar_parameter_value("GroundWetness")
     if not math.isclose(soil, wet[0], abs_tol=.016):
         raise ValueError(f"Ground {soil} differs from settled Landscape wetness {wet[0]}")
-    u.log(f"VA_OUTCROP plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128 soil={soil:.4f}")
+    u.log(f"VA_OUTCROP plots={len(plots)} wet={wet[0]:.4f} stock={len(wet)} tile_cm=128 soil={soil:.4f} edition={edition}")

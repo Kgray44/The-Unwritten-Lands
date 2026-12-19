@@ -30,11 +30,12 @@ class FRidgeSurface
 public:
     // Select the paired outcrop only after the actual F4 ground is bound.
     // For this trial skip new relief if ForOutcrop returns the stock Rock.
-    void Append(TArray<FSoftObjectPath>& Assets, bool bEnabled, bool bBedrock=false)
+    void Append(TArray<FSoftObjectPath>& Assets, bool bEnabled, bool bBedrock=false, bool bDistance=false)
     {
         Reset();
-        if (!bEnabled) return;
-        const FSoftObjectPath Candidate(bBedrock ?
+        if (!bEnabled || (bDistance && !bBedrock)) return;
+        const FSoftObjectPath Candidate(bDistance ?
+            TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4B/MI_Outcrop.MI_Outcrop") : bBedrock ?
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F4/MI_Outcrop.MI_Outcrop") :
             TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F3/MI_Ledge.MI_Ledge"));
         if (!FPackageName::DoesPackageExist(Candidate.GetLongPackageName())) return;
