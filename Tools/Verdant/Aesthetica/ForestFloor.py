@@ -32,7 +32,11 @@ THATCH = """                vmBlend *= 1.-ffRoom*(1.-step(.31,vlMass));
 # Optional extra inputs in the offline contact study replace only this block.
 # Blue already includes measured shade in the V3 moss model. Neither term
 # is geometric canopy closure, a sun shadow or a source of illumination.
-CLIMATE = """    float ffShelter = ffWood*saturate(.32+.68*vlSite.z);
+CLIMATE = """    // Broad leaves travel farther than needles. Moss is a useful shade
+    // indicator only if there was enough moisture to sustain it.
+    float ffCatch = .86*smoothstep(.09,.77,vlSite.x+.83*vlSite.y+.08*vlSite.w);
+    float ffBed = smoothstep(.13,.84,vlSite.z)*smoothstep(0.,.36,ffLoad);
+    float ffShelter = lerp(ffCatch,ffBed,.57*smoothstep(.19,.59,veSite.z));
     float ffLichen = veSite.y*(1.-vlSite.z)*(.3+.44*ffExposure);
     float ffRenewal = ffWood*(1.-ffWood)*2.;
 """

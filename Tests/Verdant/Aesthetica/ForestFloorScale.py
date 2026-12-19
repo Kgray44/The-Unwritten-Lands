@@ -14,6 +14,7 @@ import numpy as np
 from EcotoneScale import CONTROLS, MIXED, atlas, dry, load
 from CatchmentScale import Bake, Y, blend, field, ground, sat, soil, u
 from LitterScale import bilinear, replay
+from FloorShade import shelter as shade_proxy
 from Tools.Verdant.Aesthetica import ForestFloor
 
 
@@ -46,13 +47,13 @@ def footprints():
 
 
 def tint(site,c,signals,pack,wind,room):
-    n,l,m,_ = c.T
+    n,l,m,d = c.T
     x,y,f,w,tx,ty = signals
     _,_,damp,_,_,_,_,gap = soil(site,signals)
     patch = .54*x-.35*y+.32*tx+.18*f
     wood = u(.024,.46,(n+l)*(1.+.53*patch))
     fir = n/np.maximum(.09,n+l)
-    shelter = wood*sat(.32+.68*m)
+    shelter = shade_proxy(n,l,m,d,site[:,4])
     lichen = site[:,3]*(1.-m)*(.3+.44*wind)
     growth = u(.08,.80,.30+.57*damp+.17*gap+.17*wood*(1.-wood)*2.
                -.22*wind-.18*site[:,3]+.53*patch)
@@ -84,7 +85,38 @@ def tint(site,c,signals,pack,wind,room):
     return albedo,ao,moss,rot
 
 
+def random_squares(name,g,canopy):
+    """Lock sites before looking at parent cover, grade or treatment masks."""
+    from Margins import evaluate
+    rng = np.random.default_rng(541909)
+    # Sub-metre centres without snapping to the 4 m field lattice. Select
+    # only by the existing dry upland domain and distance from the approach.
+    centres = rng.uniform(-500.,500.,(512,2))
+    offsets = np.mgrid[-.5:.5:9j,-.5:.5:9j].reshape(2,-1).T
+    points = centres[:,None,:]+offsets
+    terrain = field(points.reshape(-1,2),g).reshape(len(centres),len(offsets),-1)
+    eligible = (terrain[:,:,0]>4.5)&(terrain[:,:,1]>26.)&(abs(points[:,:,1])>48.)
+    sample = np.flatnonzero(eligible.all(axis=1))[:24]
+    assert len(sample)==24
+    xy = points[sample].reshape(-1,2)
+    layer,stone,_,mask,site,c = evaluate(g,canopy,xy,substrate=True)
+    room = dry(site[:,0],c[:,3],stone,u(.52,.86,site[:,5]),0.,mask)
+    weight = layer*room
+    assert np.all((weight>=0.)&(weight<=layer))
+    assert np.all(weight[(stone==1.)|(mask>=.05)]==0.)
+    mean = weight.reshape(len(sample),-1).mean(axis=1)
+    mineral = (mask>=.05)|(stone==1.)|(u(.52,.86,site[:,5])>=.67)|(1.-site[:,6]>=.24)
+    assert mineral.reshape(len(sample),-1)[mean==0.].all()
+    parents = c[:,:2].sum(axis=1).reshape(len(sample),-1).max(axis=1)
+    # Retain zeros in the printed sequence so a missing observation cannot
+    # quietly become a more photogenic plot on a subsequent visit.
+    print(name,"random dry squares, first two xy m",np.round(centres[sample[:2]],3).tolist(),
+          "no litter signal",sum(parents==0.),"mineral exclusions",sum(mean==0.),
+          "mean support per plot",np.round(mean,3).tolist())
+
+
 def plots(name,g,canopy,maps):
+    random_squares(name,g,canopy)
     # Preselect by safety, then raw parent/moss values. Do not rank the
     # generated colour, visibility or apparent beauty. No stable IDs change.
     rng = np.random.default_rng(19082026)
@@ -131,7 +163,7 @@ def study(archive):
     path = Bake.DEST.parents[3]/"Content/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch.uasset"
     source, = [x.decode("ascii") for x in path.read_bytes().split(b"\0") if b"float vkMat" in x]
     trial = ForestFloor.derive(source)
-    assert sha256(trial.encode()).hexdigest()=="d90fb6f7b4f1556d1fc4a376045d54c2898b9ba87fce6174e98bc170e626f97f"
+    assert sha256(trial.encode()).hexdigest()=="b3d80a5950f10a4be863e02e8b94aed551ee648f8f4bdf35f0621ff9d74ccbb4"
     footprints()
     maps = atlas("Pigment"),atlas("Field")
     for case,digest in zip(CONTROLS,MIXED):

@@ -2,6 +2,24 @@
 
 Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extension and combined author `6134bf1f`. Core owns admission, playtest cameras and publication.
 
+## Verdant II · V09 forest floor
+
+**Source only.** Windows 129 `d6687f45` Wildwood 11 and Ridge 7 show a pale lane next to a smooth rock face. High Corrie 14 has bare, shadowed spruce feet. Editor MixedA `2e74f668` changes the forest while keeping MI_Mulch. Compare these frames again on the *same* forest, with matching terrain, snapshot, settings, daylight, overcast, movement and boot marks. Keep the ordinary floor, cliff, shore and water controls.
+
+[ForestFloor](../../../../Tools/Verdant/Aesthetica/ForestFloor.py) derives directly from the verified Mulch body. It uses accepted needles, broad leaves, moss and disturbance plus local moisture to redistribute thatch, leaf mould, damp moss, lichen and roughness. Local cavities gain modest occlusion. Direct light, atmospheric scattering, weather, shadows and placement remain with their owners. The four original 84 cm organic pages, 513² canopy and all texture bindings stay intact. No new sampler, asset dependency beyond the two proposed material packages, or runtime writer.
+
+**PASS offline** with the precise MixedWooda72f exports matched by tree and snapshot IDs to all three MixedA logs. [FloorShade.py](../../../../Tests/Verdant/Aesthetica/FloorShade.py) compares dry node estimates to the Biosphere analytical crown model. The earlier column omits patch noise. These errors describe a proxy for shelter, not observed canopy closure or rendered darkness. [ForestFloorScale.py](../../../../Tests/Verdant/Aesthetica/ForestFloorScale.py) retains all 24 random 1 m² dry plots per destination. All zero responses fell under mineral or grade masks. The separate damp inspection points require a live safety and occupancy check.
+
+| MixedA | Approach mean absolute error, earlier → revised | Held grid error | Plots with zero response | V09 XY metres |
+|---|---|---|---|---|
+| Wildwood | .214 → .147 | .147 → .099 | 10 | −216, −76 |
+| High Corrie | .205 → .116 | .105 → .079 | 11 | −28, −268 |
+| Ridge | .197 → .143 | .129 → .092 | 14 | −168, 108 |
+
+Over 42,525 probes the widest retained footprint was 26.62 mm inside a 28 mm apron. At 1280 wide, 90° horizontal and 1.65 m eye height over level ground the modeled half-weight distance moves from 3.32 to 4.14 m. The same 26 shader sample sites can execute up to 15 extra reads per newly active pixel or six on a dual-page margin. GPU cost, streamed mips, motion and acceptance **NOT RUN**. Windows 129 already missed 16.67 ms at p95 on all three timing walks. Time the candidate separately without pictures.
+
+**Core admission only.** Use `Stage.py --forest-floor`, isolated `AuthorForestFloor.py -AuthorVerdantForestFloor`, marker `VA_FOREST_FLOOR_AUTHORED`, then `Native.py --forest-floor`. [WildwoodForestFloor.patch](../../../../Tools/Verdant/Aesthetica/WildwoodForestFloor.patch) is an unapplied alternative to the Ecotone adapter. In standalone Development Editor require `-WildwoodForestFloor`, `WILDWOOD_FOREST_FLOOR bound=1 material=MI_ForestFloor` and `WILDWOOD_LITTER bound=1` against the corresponding snapshot. Missing inputs retain Mulch. `ForestFloorMix=0` bypasses the new response.
+
 ## Ecotone · forest and meadow trial
 
 **Source only.** Windows 128 `a02042bb`, BookRoute Wildwood, Corrie and Ridge, frames 7, 11 and 14, showed pale, uninterrupted lanes on the approach and large bare stone surfaces. Each smoke log had MI_Mulch and a bound canopy. Woodland potential could force full humus over thatch even at a treeless patch. For example, the Drumlins survey at (48, 0) m gives Woods .88, moisture .56 and zero needle or leaf signal. The other cause is actual spacing and ground cover. V4 does not place plants or cover a cliff with turf.
