@@ -6,7 +6,7 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**131 editor preview** · Walk beneath a spruce and look up. Broader boughs fill more of the sky. Watch a startled squirrel pause high on its trunk, then take a small step down. After a shower, droplets continue to fall from wet branches. [Paired footage measurements and test limits](docs/STATUS.md) cover all three walks and a separate Wildwood weather test.
+**Windows 131 verified** · Save on dry ground with **K**. In solo play select a new **Wildwood**, **High Corrie** or **Wildwood Ridge** visit from **F10 → Explore Verdant Valleys**. Hold **W**, toggle the view with **V** and look up beneath the spruce. Broader boughs fill more of the sky. Pause to look for drifting leaves and seeds. Try **Y** for wind and **R** for rain. [Matched comparisons and limits](docs/STATUS.md) include a separate Wildwood squirrel approach and tests after a shower. Older saves retain their earlier forest.
 
 **Windows 130 verified** · Save with **K** on dry ground and start a new solo visit through **F10 → Explore Verdant Valleys**. Look for maple crowns in **Wildwood**, pale birch trunks on **High Corrie** and wind-shaped spruce on **Wildwood Ridge**. Follow the trail with **W**, change view with **V** and step among young trees and shrubs. Listen for differences in wind and footfalls. The larger forests retain the same trunk locations as 129. Existing saves keep their earlier tree mix. [Measured limitations](docs/STATUS.md) include open sightlines, exposed slopes and uneven frame pacing.
 

@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Windows 131 · 19 December 2026
+
+**Packaged Windows PASS** at 1fa74d46. The worker published 131. The verified, published and launcher receipts matched. All three new solo menu visits loaded the broader spruce crowns. Wildwood used them on 5,502 trees, High Corrie on 3,561 and Wildwood Ridge on 5,334. The three stand totals and ordered tree identities match 130. All 23,439 trees had a release profile for drifting material.
+
+| Windows walk | Frame p95 130 → 131 in ms | GPU p95 130 → 131 in ms |
+| --- | ---: | ---: |
+| Wildwood | 18.06 → 12.52 | 11.77 → 11.67 |
+| High Corrie | 16.41 → 13.24 | 11.91 → 12.17 |
+| Wildwood Ridge | 15.12 → 12.49 | 11.48 → 11.09 |
+
+ForestWalk.py --mixed paired nine views and 114 moving frames per destination at 1280 × 720. This is a short walk outside capture windows with different host loads. It cannot establish a speedup or sustained 60 FPS. Matched frame 11 still shows a similar approach, open lower trunks and a pale slope on the right. The editor film and wildlife observations below are separate tests.
+
 ## Fuller crowns and local drift · 19 December 2026
 
 **Development Editor standalone PASS** on 1fa74d46 for three WideA menu visits and returns. In a mixed forest, follow the path with **W**, use **V** for first person, then look up under the spruce. Three broader crowns reuse the existing physical stands. On the first visit each destination showed all five batches of ferns, debris, young trees and shrubs as they became ready. The first batch appeared 154, 112 and 160 simulation frames before the last in Wildwood, High Corrie and Ridge. On return the signed species, tree counts, terrain and plant cohorts matched. All six visits passed Dense.py --wide including deliberate damage to receipts.
