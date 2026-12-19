@@ -292,3 +292,21 @@ This is a standing owner policy, not a change to historical admission outcomes. 
 ## 2026-12-19 · Project Verdant II
 
 [Verdant II](54-VERDANT-II.md) retains all four 18 December specialist assignments above. V5 Ecoregions, V6 Relics and V7 Zephyr have their own matching leaves under the same five roots. For each confirm actual branch and base, exclusive writer, admitted dependencies, lease, outstanding return, current execution and next trigger before dispatch. Record these separately from proposals. Follow [58](58-VERDANT-II-INTEGRATION.md), [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md). This entry grants no overlapping paths or runtime approval.
+
+### Core checkpoint · 19 December, 18:19 UTC
+
+Windows 138 is published. The worker took 139. The [field report](VERDANT-PROGRESS.md) separates ordinary play from trials. The seven existing `codex/verdant-<leaf>` branches retain their exact case-sensitive [guide 58 directories](58-VERDANT-II-INTEGRATION.md). No new worktree, shared writer or native authoring lease. The base column records common ancestry with public main at `2b962d4c`. The last column identifies the next integration check. The observation predates the follow-up messages. Later work may have advanced.
+
+| Leaf | Base | Local head | Modified paths | Remote head | Chat observed | Next check |
+| --- | --- | --- | ---: | --- | --- | --- |
+| Terra | 23bd4e4f | 081224fd | 4 | 081224fd | Active | Final dry support for the Wildwood windthrow and a second hillside |
+| Arbor | 38d60c69 | f9791439 | 7 | local only | Active | Compare crown joins, old growth and cost on the same anchors |
+| Biosphere | 189b5041 | 1c3515c1 | 1 | 09339fda | Active | Separate fresh Ridge placement and preserve earlier populations |
+| Aesthetica | 38d60c69 | dada6f2b | 9 | dada6f2b | Active | Shaded square metre and control under neutral light |
+| Ecoregions | cbdc9541 | 5c4243a1 | 0 | local only | Idle before CPU handoff | Grounded primary and disjoint holdout in both directions |
+| Relics | cbdc9541 | d139bcc9 | 9 | local only | Active | Install and circle one coherent windthrow after support and collision checks |
+| Zephyr | f8a5b6a2 | 21f4f79c | 0 | local only | Idle before CPU handoff | Weather and pollinator sessions with separate no-capture cost |
+
+Core sent scoped continuations to these seven owners, Landscape, Wilds and Optimization. The V5 portable pass subsequently found Wildwood paths of 304 and 448 m. Neither establishes a playable route. The first Corrie pair and Ridge holdout failed selection. Wilds found no resident close enough to use Wildwood fallen tree 9537249463940356182. A separate entrance for resident 2712963596 cannot demonstrate occupancy of that tree. Physical installation and animal use remain separate checks.
+
+On the Windows 138 walk, elapsed times from forest request to the last recorded young layer were 8.092 s in Wildwood, 7.959 s in High Corrie and 6.997 s on Ridge. These are registration observations, not display or input readiness. Independent inspection of shots 06–11 found gaps beneath the crowns. Shots 13–15 still show similar pale terrain on the two related islands. The reviewer recognized all three after shuffling but already knew landmarks. Unfamiliar routes, continuous motion and sound remain open.

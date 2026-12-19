@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-[Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Launch prompts](docs/60-VERDANT-II-LAUNCH.md) · [Existing chat updates](docs/61-VERDANT-II-ADDENDA.md) · [Verified changes and test limits](docs/STATUS.md)
+[Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Launch prompts](docs/60-VERDANT-II-LAUNCH.md) · [Existing chat updates](docs/61-VERDANT-II-ADDENDA.md) · [Progress against twelve priorities](docs/VERDANT-PROGRESS.md) · [Verified changes and test limits](docs/STATUS.md)
 
 *A world not yet discovered. A story not yet written.*
 
@@ -8,9 +8,11 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
-**Young woodland · Windows 139 queued** · Young birch and beech have fuller lower branches. Tall young trees bend further in gusts. [See the matched views, tradeoffs and return test](docs/STATUS.md). Packaging resumed with 138 after rotation of 128. Play.cmd always selects the latest verified build.
+**Windows 138 published** · Open Play.cmd and choose **F10 → Explore Verdant Valleys** for a fresh solo forest. Look above the trail with **V** and change wind with **Y**. This release adds taller saplings, small tree groups, fuller shrubs, footstep and brush response, and stronger canopy movement to the dense stands of 131. All nine destinations passed Windows travel. [Walking tests and limitations](docs/STATUS.md) include slower frames on all three forest routes.
 
-**Canopy wind · Unreal standalone 138** · Choose **F10 → Explore Verdant Valleys** and enter Wildwood, High Corrie or Wildwood Ridge. Press **V**, look up under a tree and tap **Y** to raise the wind. Tap **Y** again to ease it. Mature spruce, maple and birch crowns now sway more, with finer movement at the tips. [Matched Wildwood views and test results](docs/STATUS.md) show stronger movement. Young trees can still appear late on return. The standalone tests use the same solo menu as the Windows builds.
+**Young woodland · Windows 139 in packaging** · Young birch and beech have fuller lower branches. Tall young trees bend further in gusts. [See the matched views, tradeoffs and return test](docs/STATUS.md). Play.cmd always selects the latest verified build.
+
+**Canopy wind · Windows 138** · Choose **F10 → Explore Verdant Valleys** and enter Wildwood, High Corrie or Wildwood Ridge. Press **V**, look up under a tree and tap **Y** to raise the wind. Tap **Y** again to ease it. Mature spruce, maple and birch crowns now sway more, with finer movement at the tips. [Matched Wildwood views and test results](docs/STATUS.md) show stronger movement. Young trees can still appear late on return. The standalone tests use the same solo menu as the Windows builds.
 
 **Young woodland groups · included in the 138 request** · In a solo visit through **F10 → Explore Verdant Valleys**, step away from the trail. Look for beech in Wildwood, fir and white pine in High Corrie and young yellow birch in Wildwood Ridge. Use **V** for a first-person view and **Y** to change the wind. [Unreal standalone results](docs/STATUS.md) include 9,028 new decorative trees across three valleys. Some stands still have long sightlines. The four young species keep their original placements in 139.
 
@@ -18,7 +20,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Branch structure · included in the 135 request** · In Wildwood, look at the maple against the slope to the right of the trail. Lower forks now connect to the main crown. Young fir and hemlock have fuller lower branches across all three mixed forests. [Editor results and performance limits](docs/STATUS.md) include the saved return. Earlier saves retain their original terrain.
 
-**Fuller shrubs · included in the 135 request** · The editor walk and saved return now use fuller blueberry, garnet, greywand and hazel shrubs across all three mixed forests. The [contact comparison](docs/STATUS.md) follows a blueberry bush as the character brushes past. Windows 131 remains the verified build.
+**Fuller shrubs · included in the 135 request** · The editor walk and saved return now use fuller blueberry, garnet, greywand and hazel shrubs across all three mixed forests. The [contact comparison](docs/STATUS.md) follows a blueberry bush as the character brushes past. Windows 131 was the verified build at that checkpoint.
 
 **Young woodland · editor trial** · Three species of young trees fill some gaps beneath mature crowns. The [matched views and timing results](docs/STATUS.md) cover all three forests. The trial leaves existing saves unchanged.
 
