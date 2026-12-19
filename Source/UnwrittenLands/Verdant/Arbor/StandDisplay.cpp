@@ -1,0 +1,282 @@
+// Additive v8 pilot. No stock renderer, physical body or placement is changed.
+#include "StandDisplay.h"
+#include "DisplayInputs.h"
+#include "ValleyStand.h"
+#include "Verdant/Biosphere/RegionalUE.h"
+#include "Verdant/Terra/Valley.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "MaterialShared.h"
+#include "Misc/Crc.h"
+#include "SceneInterface.h"
+
+namespace Verdant::Arbor::Pilot
+{
+using FCanopy=UHierarchicalInstancedStaticMeshComponent;
+
+struct FFamily
+{
+    uint32 Code=0,Hash=0;
+    FAsset Art;
+    TArray<FTransform> Poses;
+    TWeakObjectPtr<FCanopy> Component;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Surface;
+    int32 Count=0;
+    bool RequestedShaders=false;
+};
+
+static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& Input)
+{
+    if (!Island.Ready || !Island.GetRootComponent() || !Island.GetWorld() ||
+        !Island.GetWorld()->Scene || Island.GetNetMode()!=NM_Standalone ||
+        Key.RecipeVersion!=8 || !Key.World.IsValid() || Region(Island)!=Key) return false;
+    const auto* Source=Island.ReadyValley();
+    const auto& Id=Key.World;
+    return Source && Regional::ProducerOf(*Source)==Input.TerrainRevision &&
+        Source->Digest==Key.TerrainDigest && OriginMatches(Input,*Source) &&
+        Input.World==std::array<std::uint32_t,4>{Id.A,Id.B,Id.C,Id.D} &&
+        Input.Tile.Field.Seed==uint32(Key.Seed) && Input.Tile.Field.Radius==Key.RadiusM &&
+        Input.Tile.Field.Relief==Key.ReliefM;
+}
+
+enum class EReadiness { Pending, Ready, Failed };
+
+static EReadiness CheckArt(FFamily& F,UWorld& W)
+{
+    auto* Mesh=Cast<UStaticMesh>(F.Art.Mesh.ResolveObject());
+    if (!Mesh) return EReadiness::Failed;
+    if (Mesh->IsCompiling()) return EReadiness::Pending;
+    auto* Mat=Mesh->GetMaterial(0);
+    const auto* Expected=Stand::MeshFor(F.Code);
+    if (!Expected || !Mat || Mat!=F.Art.Material.ResolveObject() ||
+        !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4) return EReadiness::Failed;
+    for (int32 L=0;L<4;++L)
+        if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Expected->Triangles[L]))
+            return EReadiness::Failed;
+#if WITH_EDITOR
+    auto* Resource=Mat->GetMaterialResource(W.Scene->GetShaderPlatform());
+    if (!Resource || !Resource->GetCompileErrors().IsEmpty()) return EReadiness::Failed;
+    if (!Resource->IsGameThreadShaderMapComplete() && !F.RequestedShaders)
+    {
+        F.RequestedShaders=true;
+        Resource->SubmitCompileJobs_GameThread(EShaderCompileJobPriority::Normal);
+    }
+    if (Mat->IsCompiling()) return EReadiness::Pending;
+    const auto* Map=Resource->GetGameThreadShaderMap();
+    if (!Map || !Map->IsValidForRendering()) return EReadiness::Pending;
+#else
+    (void)W;
+    if (!Mat->IsComplete()) return EReadiness::Pending;
+#endif
+    return EReadiness::Ready;
+}
+
+struct FDisplay
+{
+    TWeakObjectPtr<AIsland> Land;
+    FRegion Key;
+    Regional::Ticket Input{};
+    TSharedPtr<FStreamableHandle> Load;
+    TArray<FFamily> Families;
+    double StartTime=FPlatformTime::Seconds();
+    int32 Built=0,Total=0,Skipped=0,Samples=0;
+    bool Shown=false,Released=false;
+
+    bool Copy(AIsland& Island,const Regional::PilotBatch& Batch,const TMap<uint64,FTransform>& Proxies)
+    {
+        Land=&Island;
+        Key=Region(Island);
+        Input=Batch.Input;
+        if (!Current(Island,Key,Input) || !ValidRows(Batch.Trees(),Batch.Groups(),Batch.Physical)) return false;
+        TSet<uint64> Seen;
+        TArray<FSoftObjectPath> Paths;
+        for (const auto& Group : Batch.Groups())
+        {
+            const Stand::FStandGroup Binding(Group.Form);
+            const auto* Art=Binding.Descriptor();
+            if (!Art) return false;
+            FFamily F;
+            F.Code=Group.Form;
+            F.Art=*Art;
+            F.Poses.Reserve(Group.Count);
+            for (const auto& Tree : Batch.Trees().subspan(Group.First,Group.Count))
+            {
+                if (Seen.Contains(Tree.Id)) return false;
+                Seen.Add(Tree.Id);
+                const FTransform* Proxy=Proxies.Find(Tree.Id);
+                if (!Proxy && Art->Intent==EIntent::ExistingProxy)
+                {
+                    ++Skipped;
+                    continue;
+                }
+                // The pilot owns live mask/contact admission. Check the centre,
+                // family and full authorized pose again before copying.
+                const auto Candidate=Regional::TrunkCandidate(Key,Tree,*Art);
+                const auto Site=Sample(Island,FVector2D(Tree.X,Tree.Y));
+                if (!Candidate || !Site || !Binding.Matches(*Candidate,*Site,Proxy)) return false;
+                F.Poses.Add(Candidate->IslandCm);
+                F.Hash=FCrc::MemCrc32(&Tree.Id,sizeof(Tree.Id),F.Hash);
+                const FMatrix Matrix=Candidate->IslandCm.ToMatrixWithScale();
+                F.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),F.Hash);
+            }
+            if (F.Poses.IsEmpty()) continue;
+            F.Count=F.Poses.Num();
+            Total+=F.Count;
+            Paths.AddUnique(Art->Mesh);
+            Paths.AddUnique(Art->Material);
+            Families.Add(MoveTemp(F));
+        }
+        if (Paths.IsEmpty()) return false;
+        Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+        return Load.IsValid();
+    }
+
+    bool Build(AIsland& Island,FFamily& F)
+    {
+        const double Begin=FPlatformTime::Seconds();
+        auto* Mesh=Cast<UStaticMesh>(F.Art.Mesh.ResolveObject());
+        if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetMaterial(0)!=F.Art.Material.ResolveObject()) return false;
+        auto* Mat=UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0),&Island);
+        if (!Mat) return false;
+        F.Surface=Mat;
+        auto* Group=NewObject<FCanopy>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
+        F.Component=Group;
+        Group->SetupAttachment(Island.GetRootComponent());
+        Group->SetVisibility(false);
+        Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Group->SetCanEverAffectNavigation(false);
+        Group->SetStaticMesh(Mesh);
+        Group->SetMaterial(0,Mat);
+        Group->SetCastShadow(true);
+        Group->SetEvaluateWorldPositionOffset(true);
+        Group->SetLODDistanceScale(.72f);
+        Group->SetBoundsScale(1.08f);
+        Group->SetCullDistances(28000,35000);
+        Group->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(
+            100.f*FMath::Clamp(Island.CanopyMotionDistance,0.f,350.f)));
+        Group->InstancingRandomSeed=int32(Coast::Scramble(uint32(Key.Seed)^F.Code)&0x7ffffffeu)+1;
+        Group->RegisterComponent();
+        if (!Group->IsRegistered() || Group->GetAttachParent()!=Island.GetRootComponent() ||
+            !Group->GetRelativeTransform().Equals(FTransform::Identity)) return false;
+        Group->AddInstances(F.Poses,false,false,false);
+        if (Group->GetInstanceCount()!=F.Count) return false;
+        for (int32 I=0;I<F.Count;++I)
+        {
+            FTransform Actual;
+            if (!Group->GetInstanceTransform(I,Actual) || !Actual.Equals(F.Poses[I],.001)) return false;
+        }
+        F.Poses.Empty();
+        UE_LOG(LogTemp,Display,TEXT("ARBOR V8 group=%u mesh=%s count=%d poses=%08x build_ms=%.3f"),
+            F.Code,*Mesh->GetName(),F.Count,F.Hash,1000.*(FPlatformTime::Seconds()-Begin));
+        return true;
+    }
+
+    bool Advance(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
+    {
+        auto* Island=Land.Get();
+        if (Released || !Island || !Current(*Island,Key,Input) || !Load || Load->WasCanceled() ||
+            !FMath::IsFinite(Wind.R) || !FMath::IsFinite(Wind.G) || !FMath::IsFinite(Wind.B) ||
+            !FMath::IsFinite(Epoch) || !FMath::IsFinite(Response) || !FMath::IsFinite(Wetness)) return false;
+        if (!Shown)
+        {
+            if (FPlatformTime::Seconds()-StartTime>60.) return false;
+            if (!Load->HasLoadCompleted()) return true;
+            // Submit at most one group at a time. Never expose a partial set.
+            if (Built<Families.Num())
+            {
+                auto& F=Families[Built];
+                const EReadiness State=CheckArt(F,*Island->GetWorld());
+                if (State==EReadiness::Failed) return false;
+                if (State==EReadiness::Pending) return true;
+                if (!Build(*Island,F)) return false;
+                ++Built;
+            }
+        }
+        bool Pending=Built<Families.Num();
+        for (int32 I=0;I<Built;++I)
+        {
+            auto& F=Families[I];
+            auto* G=F.Component.Get();
+            auto* M=F.Surface.Get();
+            if (!G || !M || !G->IsRegistered() || G->GetCollisionEnabled()!=ECollisionEnabled::NoCollision ||
+                G->GetInstanceCount()!=F.Count || G->IsVisible()!=Shown || G->GetMaterial(0)!=M ||
+                G->GetAttachParent()!=Island->GetRootComponent()) return false;
+            if (!Shown)
+            {
+                if (G->IsAsyncBuilding() || !G->IsTreeFullyBuilt()) Pending=true;
+                if (G->IsPSOPrecaching() && G->CheckPSOPrecachingAndBoostPriority()) Pending=true;
+            }
+            M->SetVectorParameterValue(TEXT("Wind"),Wind);
+            M->SetScalarParameterValue(TEXT("Epoch"),Epoch);
+            M->SetScalarParameterValue(TEXT("Response"),Response);
+            M->SetScalarParameterValue(TEXT("Wetness"),Wetness);
+        }
+        if (Pending) return true;
+        ++Samples;
+        if (!Shown)
+        {
+            for (auto& F:Families) F.Component->SetVisibility(true);
+            Shown=true;
+            UE_LOG(LogTemp,Display,TEXT("ARBOR V8 READY total=%d groups=%d skipped=%d digest=%08x producer=%08x elapsed=%.3f"),
+                Total,Families.Num(),Skipped,Key.TerrainDigest,Input.TerrainRevision,FPlatformTime::Seconds()-StartTime);
+        }
+        return true;
+    }
+
+    void Release(const TCHAR* Why)
+    {
+        if (Released) return;
+        Released=true;
+        for (auto& F:Families) if (F.Component.IsValid()) F.Component->DestroyComponent();
+        if (Load && !Load->HasLoadCompleted()) Load->CancelHandle();
+        Load.Reset();
+        UE_LOG(LogTemp,Display,TEXT("ARBOR V8 end=%s visible=%d total=%d samples=%d built=%d"),
+            Why,Shown,Total,Samples,Built);
+        Shown=false;
+    }
+
+    ~FDisplay() { if (!Released && IsInGameThread()) Release(TEXT("owner")); }
+};
+
+TSharedPtr<FDisplay> Stage(AIsland& Island,const Regional::PilotBatch& Batch,
+    const TMap<uint64,FTransform>& ProxyIslandCm)
+{
+    check(IsInGameThread());
+    auto D=MakeShared<FDisplay>();
+    if (!D->Copy(Island,Batch,ProxyIslandCm))
+    {
+        D->Release(TEXT("rejected"));
+        return {};
+    }
+    UE_LOG(LogTemp,Display,TEXT("ARBOR V8 stage=%d skipped=%d groups=%d copy_ms=%.3f"),
+        D->Total,D->Skipped,D->Families.Num(),1000.*(FPlatformTime::Seconds()-D->StartTime));
+    return D;
+}
+
+bool Refresh(TSharedPtr<FDisplay>& Display,const FLinearColor& Wind,float Epoch,float Response,float Wetness)
+{
+    check(IsInGameThread());
+    if (!Display) return false;
+    if (Display->Advance(Wind,Epoch,Response,Wetness)) return true;
+    Display->Release(TEXT("fallback"));
+    Display.Reset();
+    return false;
+}
+
+bool Visible(const TSharedPtr<FDisplay>& Display)
+{
+    check(IsInGameThread());
+    return Display && Display->Shown;
+}
+
+void Retire(TSharedPtr<FDisplay>& Display)
+{
+    check(IsInGameThread());
+    if (Display) Display->Release(TEXT("travel"));
+    Display.Reset();
+}
+}
