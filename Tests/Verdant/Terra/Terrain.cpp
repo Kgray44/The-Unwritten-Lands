@@ -127,7 +127,7 @@ static std::vector<T::Request> Plan(const V::World& w)
     return plan;
 }
 
-static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Stamp& key)
+static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Stamp& key,bool testRoad=true)
 {
     const auto p=s.Positions();
     const auto faces=s.Indices();
@@ -173,7 +173,7 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
             const auto& b=p[faces[k+1]];
             const auto& c=p[faces[k+2]];
             const double x=(a.X+b.X+c.X)/3.,y=(a.Y+b.Y+c.Y)/3.;
-            assert(!(x>800 && x<2000 && y>1200 && y<2400));
+            if (testRoad) assert(!(x>800 && x<2000 && y>1200 && y<2400));
             const auto hit=s.SampleCm(key,x,y);
             assert(hit && hit->Slot==k && hit->Refined && hit->SourceSlot==n);
             assert(std::abs(hit->HeightCm-(a.Z+b.Z+c.Z)/3.)<1.e-6);
@@ -398,6 +398,7 @@ static void Trial(const V::World& w,Mesh& m,const TerrainCheck::River& fit,const
     Reproduce(m,w,*s,id,plan);
     Guards(w,m,*s,id,plan);
 }
+#include "TerrainSight.inl"
 namespace S=T::Stock;
 // Compare the integer mask against a brute closed-interval test,
 // especially signed patch corners and boxes centred off-island.
@@ -498,12 +499,39 @@ static void Coverage(const V::World& w)
     const auto proof=S::Survey::Capture(w,ticket,fit.Course,fit.Budget);
     std::printf("signed %.3f ms\n",Elapsed(start));
     assert(proof);
+    // The actual fresh study has no test road or structure. Require
+    // an independently signed, explicitly empty footprint set.
+    auto empty=ticket;
+    ++empty.Base.Exclusions;
+    ++empty.Footprints;
+    empty.External=0;
+    // Native tangent reported by 113-SupportsA, to eight places.
+    // Core must still read the current character's exact movement limit.
+    empty.Base.WalkGrade=.99183330;
+    const auto stock=S::Survey::Capture(w,empty,fit.Course,fit.Budget);
+    assert(stock);
     fit.Stock(w);
     Mesh m(w,fit);
     std::vector<S::Tile> tiles;
     const auto plan=Plan(w);
     Trial(w,m,fit,plan);
     for(const auto& a:plan) tiles.push_back({a.X,a.Y,a.SpacingM});
+    {
+        assert(!stock->Stage<Vec>(w,empty,rights,tiles,{},fit.Course,m.Faces,m.P));
+        const auto startEmpty=Clock::now();
+        const auto ready=stock->Stage<Vec>(w,empty,rights,tiles,std::span<const S::Box>{},fit.Course,m.Faces,m.P);
+        assert(ready && !ready->Current(ticket,ready->Identity) && !ready->Counts.ProtectedOther);
+        const auto& floor=ready->Floor;
+        const auto& stats=floor.Stats();
+        std::printf("no external %08x shape=%08x ms=%.3f cells=%d added=%d moved=%d changedFaces=%d bytes=%zu\n",
+            ready->Identity.Layout,stats.Shape,Elapsed(startEmpty),stats.Cells,stats.Added,
+            stats.Changed,stats.Triangles,floor.Bytes());
+        Frames(floor,ready->Identity);
+        Verify(w,m,floor,ready->Identity,false);
+        Supports(w,fit,*ready);
+        Boundaries(floor,ready->Identity,m,fit);
+        if (w.Field.Seed==232) Windows(floor,ready->Identity);
+    }
     const auto go=Clock::now();
     const auto result=proof->Stage<Vec>(w,ticket,rights,tiles,exclusions,fit.Course,m.Faces,m.P);
     assert(result);
