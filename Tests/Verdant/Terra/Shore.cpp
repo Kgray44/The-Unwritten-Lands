@@ -1,5 +1,25 @@
 #include "CragProof.h"
 #include "Verdant/Terra/Shore.h"
+// A lower cut can hide behind the foreground lip. Check the line to
+// each surface independently, at every true terrain edge crossing.
+static bool Contact(const V::World& w,double x,double y,int k)
+{
+    const double z=w.At(x,y)->ElevationM+1.72;
+    const double tx=V::X(k),ty=V::Y(k),tz=.01*w.HeightCm(k);
+    for (const auto& path:{std::pair{x,tx},std::pair{y,ty},std::pair{x+y,tx+ty}})
+    {
+        const auto [lo,hi]=std::minmax(path.first,path.second);
+        for(double line=4.*(1.+std::floor(lo*.25));line<hi;line+=4.)
+        {
+            const double t=(line-path.first)/(path.second-path.first);
+            if (t<1.e-9 || t>=1.-1.e-9) continue;
+            const auto p=w.At(Coast::Mix(x,tx,t),Coast::Mix(y,ty,t));
+            if (!p || p->ChannelM<36. || p->ElevationM+.00001>=Coast::Mix(z,tz,t)) return false;
+        }
+    }
+    return true;
+}
+
 // Most changed dry coastal area with an unchanged dry floor under the
 // eye. This is a targeted visual comparison, separate from Atlas.
 static void Camera(const V::World& a,const V::World& b)
@@ -22,20 +42,21 @@ static void Camera(const V::World& a,const V::World& b)
                 start->WaterM<10. || start->NormalZ<.93 || end->NormalZ<.93) continue;
             const double z=start->ElevationM+1.72;
             const double target=.01*std::max(a.Nodes[k].Cm,b.Nodes[k].Cm)+.15;
-            bool open=true;
-            for(int i=1;i<128 && open;++i)
-            {
-                const double t=i/128.;
-                const double px=Coast::Mix(u,V::X(k),t),py=Coast::Mix(v,V::Y(k),t);
-                open=std::max(a.At(px,py)->ElevationM,b.At(px,py)->ElevationM)<Coast::Mix(z,target,t);
-            }
-            if (!open) continue;
+            if (!Contact(a,u,v,k) || !Contact(b,u,v,k)) continue;
             best=area;
             x=u;y=v;eye=z;tx=V::X(k);ty=V::Y(k);tz=target;
             break;
         }
     }
     assert(best>0);
+    if (a.Field.Seed==204)
+    {
+        const int k=V::Index(128-103,128+11);
+        const double u=-412.+16.*std::cos(std::numbers::pi/8.);
+        const double v=44.-16.*std::sin(std::numbers::pi/8.);
+        assert(Contact(a,u,v,k) && Contact(b,u,v,k));
+        assert(a.At(u,v)->ElevationM==b.At(u,v)->ElevationM);
+    }
     std::printf("station eye=%.4f,%.4f,%.4f to=%.2f,%.2f,%.2f adjusted=%.2fm3\n",x,y,eye,tx,ty,tz,.16*best);
 }
 int main()
