@@ -12,7 +12,10 @@ WINDOWS = tuple(range(0,97,8))
 
 
 def scenes(text):
-    return SCENES + (("V01-ribs",) if "-RibsReview" in text else ())
+    extra = ("V01-ribs",) if "-RibsReview" in text else ()
+    if "-ContactReview" in text:
+        extra += ("V02-roots", "V05-edge")
+    return SCENES + extra
 
 
 def holds(rows, names=SCENES):
@@ -133,6 +136,8 @@ def audit(logfile, reports=None):
         assert "-ValleyBedrock" in text and f"VA_OUTCROP plots={outcrops} " in text
     if "-TerraNorth" in text:
         assert re.search(r"TERRA V01-north digest=84a44bd3 scarps=5 trees=0 rocks=0 verts=4278 tris=7911 ",text)
+        assert text.count("VERDANT_NORTH registered=1 ")==1
+        assert text.index("VERDANT_NORTH registered=1 ")<text.index("VERDANT_SITE trees=")
     else:
         assert "TERRA V01-north" not in text
     if "-ValleyOutcrop" in text:

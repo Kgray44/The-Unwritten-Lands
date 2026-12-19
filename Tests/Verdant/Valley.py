@@ -165,6 +165,14 @@ STATIONS = (
 if "-RibsReview" in flags:
     STATIONS += (("V01-ribs", (6800,-10200,165), (6400,-10300,165), (6000,-10400,10)),)
 
+if "-ContactReview" in flags:
+    # Supplemental, mirrored in both arms. Look across the formerly exposed
+    # Break tips and along the shelf rather than straight up its face.
+    STATIONS += (
+        ("V02-roots", (-102,6464,58), (150,6397,58), (58,6557,8)),
+        ("V05-edge", (6350,-8700,65), (6350,-8810,65), (5980,-8938,5)),
+    )
+
 
 def tick(_dt):
     global ending, route, deadline

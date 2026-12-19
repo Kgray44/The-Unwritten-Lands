@@ -153,7 +153,7 @@ struct FWindwardStand
     TWeakObjectPtr<UProceduralMeshComponent> CrestComponent;
     TWeakObjectPtr<UProceduralMeshComponent> NorthComponent;
     Terra::North::Masks NorthScarps;
-    bool NorthTrial=false;
+    bool NorthTrial=false,NorthStaged=false;
     Terra::Crest::Masks CrestScarps;
     bool CrestTrial=false;
 #endif
@@ -195,12 +195,6 @@ struct FWindwardStand
         {
             auto* Ribs=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ReviewCleared());
             CrestComponent=Terra::InstallCrest(*Owner.Get(),Ribs,ReviewCleared(),Roots,RockCells,CrestScarps);
-        }
-        if (NorthTrial && UseOutcrop && ReviewCleared())
-        {
-            auto* Face=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),true);
-            if (Face && Face!=Rock.Get())
-                NorthComponent=Terra::InstallNorth(*Owner.Get(),Face,true,Roots,RockCells,NorthScarps);
         }
 #endif
         if (!UseRock) return;
@@ -936,6 +930,23 @@ struct FWindwardStand
                 return ++WaitFrames<300;
             }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            // The northern face and southern shelf each create a mesh section.
+            // Retain the same exclusion indices but never register both in one
+            // step. Re-enter DetailPass at its end, without submitting again.
+            if (Phase==DetailPass && NorthTrial && UseOutcrop && !NorthStaged)
+            {
+                NorthStaged=true;
+                const double Before=FPlatformTime::Seconds();
+                SubmitMs+=1000.*(Before-Start);
+                auto* Face=Ridge.ForOutcrop(Rock.Get(),Owner.Get(),ReviewCleared());
+                if (Face && Face!=Rock.Get())
+                    NorthComponent=Terra::InstallNorth(*Owner.Get(),Face,ReviewCleared(),Roots,RockCells,NorthScarps);
+                const double Elapsed=1000.*(FPlatformTime::Seconds()-Start);
+                WorkMs+=Elapsed;
+                PeakMs=FMath::Max(PeakMs,Elapsed);
+                UE_LOG(LogTemp,Display,TEXT("VERDANT_NORTH registered=%d step_ms=%.3f"),int(NorthComponent.IsValid()),Elapsed);
+                return true;
+            }
             if (Phase==FloorPass && LandscapeWalk::Requested(Owner->GetWorld()))
             {
                 const int Accepted=Plants[Scarp].Num();
