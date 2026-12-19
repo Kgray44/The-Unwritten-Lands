@@ -154,20 +154,12 @@ struct Workbench
             return Gate;
         }
         if (Op!=Operation::Remove || !Item) return Reject(Reason::UnknownPart,"Select an installed part");
-        for (int I=0;I<L.Wires;++I)
-        {
-            const auto& W=L.Cables[I];
-            if (W.Id==Item) return Gate;
-            // Layout::Remove unplugs all incident leads in the same undo record.
-        }
-        for (int I=0;I<L.Routes;++I)
-        {
-            const auto& R=L.Paths[I];
-            if (R.Id==Item) return Gate;
-            for (int J=0;J<R.Count;++J) if (R.Wheel[J]==Item)
-                return Reject(Reason::Busy,"Remove the loop first");
-        }
-        return At>=0 ? Gate : Reject(Reason::UnknownPart,"Part no longer installed");
+        // Layout::Remove already unplugs the part's leads and unroutes
+        // every incident belt or chain in the same Composer change.
+        if (At>=0) return Gate;
+        for (int I=0;I<L.Wires;++I) if (L.Cables[I].Id==Item) return Gate;
+        for (int I=0;I<L.Routes;++I) if (L.Paths[I].Id==Item) return Gate;
+        return Reject(Reason::UnknownPart,"Part no longer installed");
     }
     Reply Act(Grant G,Stamp Seen,Operation Op,Id Item=0)
     {

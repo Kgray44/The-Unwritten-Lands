@@ -13,6 +13,28 @@ namespace Ingenuity::Forge::Spatial
 {
 using Id=std::uint32_t;
 using Serial=std::uint64_t;
+
+// Query the displayed layout, including slack belts and chains. A rim
+// carries at most one loop. Removal still needs the matching host stamp.
+inline Id LoopOn(const Layout& L,Id Wheel)
+{
+    if (!Wheel || L.Count<0 || L.Count>MaxParts || L.Routes<1 || L.Routes>MaxRoutes) return 0;
+    const int Slot=L.Index(Wheel);
+    if (Slot<0 || !L.Parts[Slot].Wheel()) return 0;
+    Id Found=0;
+    for (int I=0;I<L.Routes;++I)
+    {
+        const auto& Path=L.Paths[I];
+        if (Path.Count<2 || Path.Count>6) return 0;
+        for (int J=0;J<Path.Count;++J) if (Path.Wheel[J]==Wheel)
+        {
+            if (Found || !Path.Id || Path.Id<=Wheel || Path.Id>=L.Next) return 0;
+            Found=Path.Id;
+        }
+    }
+    return Found;
+}
+
 enum class Access { Absent, Pending, Inspect, Edit };
 enum class Result { Unavailable, Pending, Available, Preview, Rejected, Cancelled, Committed };
 enum class Reason
