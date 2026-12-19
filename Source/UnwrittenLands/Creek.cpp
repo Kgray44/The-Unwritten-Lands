@@ -332,9 +332,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                 const FString Path=Package+TEXT(".")+FPackageName::GetShortName(Package);
                 auto* Alternative=FPackageName::DoesPackageExist(Package) ?
                     LoadObject<UMaterialInterface>(nullptr,*Path) : nullptr;
-                float Fill=0.f;
+                float CrestMinimum=0.f;
                 if (Alternative && Alternative->GetPathName()==Path && (!Crests ||
-                    (Alternative->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CrestFill")),Fill) && Fill==.25f)))
+                    (Alternative->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CrestFill")),CrestMinimum) && CrestMinimum==.25f)))
                     Fresh=Alternative;
             }
         }
