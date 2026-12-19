@@ -11,7 +11,9 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MaterialShared.h"
+#include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
+#include "Misc/Parse.h"
 #include "SceneInterface.h"
 
 namespace Verdant::Arbor::Pilot
@@ -22,11 +24,19 @@ struct FFamily
 {
     uint32 Code=0,Hash=0;
     FAsset Art;
+    FSoftObjectPath ShootMask;
     TArray<FTransform> Poses;
     TWeakObjectPtr<FCanopy> Component;
     TWeakObjectPtr<UMaterialInstanceDynamic> Surface;
     int32 Count=0;
     bool RequestedShaders=false;
+
+    UMaterialInterface* ResolveSurface(UStaticMesh& Mesh) const
+    {
+        auto* Base=Mesh.GetMaterial(0);
+        if (!Base || Base!=Art.Material.ResolveObject()) return nullptr;
+        return ShootMask.IsNull() ? Base : Cast<UMaterialInterface>(ShootMask.ResolveObject());
+    }
 };
 
 static bool Current(AIsland& Island,const FRegion& Key,const Regional::Ticket& Input)
@@ -49,9 +59,9 @@ static EReadiness CheckArt(FFamily& F,UWorld& W)
     auto* Mesh=Cast<UStaticMesh>(F.Art.Mesh.ResolveObject());
     if (!Mesh) return EReadiness::Failed;
     if (Mesh->IsCompiling()) return EReadiness::Pending;
-    auto* Mat=Mesh->GetMaterial(0);
+    auto* Mat=F.ResolveSurface(*Mesh);
     const auto* Expected=Stand::MeshFor(F.Code);
-    if (!Expected || !Mat || Mat!=F.Art.Material.ResolveObject() ||
+    if (!Expected || !Mat ||
         !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4) return EReadiness::Failed;
     for (int32 L=0;L<4;++L)
         if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Expected->Triangles[L]))
@@ -94,6 +104,12 @@ struct FDisplay
         if (!Current(Island,Key,Input) || !ValidRows(Batch.Trees(),Batch.Groups(),Batch.Physical)) return false;
         TSet<uint64> Seen;
         TArray<FSoftObjectPath> Paths;
+#if WITH_EDITOR
+        // Optional visual comparison only. Preserve the exact approved poses,
+        // material dependencies, proxy and form hash on both legs.
+        const bool Crowns=Input.TerrainRevision==Regional::EastCove && Input.Terrain==0x13780f7cu &&
+            FParse::Param(FCommandLine::Get(),TEXT("ArborCoveCrowns"));
+#endif
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);
@@ -124,10 +140,21 @@ struct FDisplay
                 F.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),F.Hash);
             }
             if (F.Poses.IsEmpty()) continue;
+#if WITH_EDITOR
+            if (Crowns && F.Code==101)
+            {
+                F.ShootMask=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/M_RedSpruceCove.M_RedSpruceCove"));
+                Paths.AddUnique(F.ShootMask);
+            }
+            if (Crowns && F.Code==202)
+            {
+                F.Art.Mesh=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_SugarMapleCove_Vault.SM_SugarMapleCove_Vault"));
+            }
+#endif
             F.Count=F.Poses.Num();
             Total+=F.Count;
-            Paths.AddUnique(Art->Mesh);
-            Paths.AddUnique(Art->Material);
+            Paths.AddUnique(F.Art.Mesh);
+            Paths.AddUnique(F.Art.Material);
             Families.Add(MoveTemp(F));
         }
         if (Paths.IsEmpty()) return false;
@@ -139,9 +166,11 @@ struct FDisplay
     {
         const double Begin=FPlatformTime::Seconds();
         auto* Mesh=Cast<UStaticMesh>(F.Art.Mesh.ResolveObject());
-        if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetMaterial(0)!=F.Art.Material.ResolveObject()) return false;
-        auto* Mat=UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0),&Island);
+        auto* Parent=Mesh ? F.ResolveSurface(*Mesh) : nullptr;
+        if (!Parent) return false;
+        auto* Mat=UMaterialInstanceDynamic::Create(Parent,&Island);
         if (!Mat) return false;
+        if (!F.ShootMask.IsNull()) Mat->CopyMaterialUniformParameters(Mesh->GetMaterial(0));
         F.Surface=Mat;
         auto* Group=NewObject<FCanopy>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
         F.Component=Group;
@@ -170,6 +199,8 @@ struct FDisplay
             if (!Group->GetInstanceTransform(I,Actual) || !Actual.Equals(F.Poses[I],.001)) return false;
         }
         F.Poses.Empty();
+        if (!F.ShootMask.IsNull())
+            UE_LOG(LogTemp,Display,TEXT("ARBOR V8 shoots=%s form=%u"),*Parent->GetName(),F.Code);
         UE_LOG(LogTemp,Display,TEXT("ARBOR V8 group=%u mesh=%s count=%d poses=%08x build_ms=%.3f"),
             F.Code,*Mesh->GetName(),F.Count,F.Hash,1000.*(FPlatformTime::Seconds()-Begin));
         return true;

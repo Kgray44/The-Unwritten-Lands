@@ -13,6 +13,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MaterialShared.h"
 #include "Misc/Crc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SceneInterface.h"
 #include "TimerManager.h"
 
@@ -68,6 +70,14 @@ struct FSpruceStand
     TSharedPtr<FStreamableHandle> Stream;
     FRegion Identity;
     TArray<uint8> Forest;
+    FSoftObjectPath CrownTest;
+    bool ShorterTiers=false;
+
+    UMaterialInterface* ParentFor(UStaticMesh* Mesh) const
+    {
+        if (CrownTest.IsNull()) return Mesh->GetMaterial(0);
+        return Cast<UMaterialInterface>(CrownTest.ResolveObject());
+    }
     int32 Total=0, Updates=0;
     int32 Waiting=0;
     bool Control=false, Visible=false, NewRoots=false;
@@ -111,7 +121,18 @@ struct FSpruceStand
                 Mesh=Cast<UStaticMesh>(A.Mesh.ResolveObject());
                 if (!Mesh || !Mesh->GetMaterial(0) || Mesh->GetMaterial(0)!=A.Material.ResolveObject())
                     return false;
-                auto* Mid=UMaterialInstanceDynamic::Create(Mesh->GetMaterial(0),Land.Get());
+                auto* Parent=ParentFor(Mesh);
+                if (!Parent) return false;
+                auto* Mid=UMaterialInstanceDynamic::Create(Parent,Land.Get());
+                if (!Mid) return false;
+                if (!CrownTest.IsNull())
+                {
+                    // Copy the approved per-form compliance and height. Weather
+                    // continues through the same three existing MID updates.
+                    Mid->CopyMaterialUniformParameters(Mesh->GetMaterial(0));
+                    UE_LOG(LogTemp,Display,TEXT("ARBOR forest crown slot=%d base=%s trial=%s shorter=%d"),
+                        K,*Mesh->GetMaterial(0)->GetName(),*Parent->GetName(),ShorterTiers);
+                }
                 Leaves[K]=Mid;
                 Surface=Mid;
             }
@@ -126,7 +147,7 @@ struct FSpruceStand
             G->SetMaterial(0,Surface);
             G->SetCastShadow(true);
             G->SetEvaluateWorldPositionOffset(true);
-            G->SetLODDistanceScale(.72f);
+            G->SetLODDistanceScale(ShorterTiers && K<FormCount ? .60f : .72f);
             G->SetBoundsScale(Mesh==Stock->GetStaticMesh() ? 1.55f : 1.08f);
             G->SetCullDistances(28000,35000);
             G->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(
@@ -169,7 +190,7 @@ struct FSpruceStand
                     auto* Mesh=Cast<UStaticMesh>(Form.Asset(NewRoots).Mesh.ResolveObject());
                     if (!Mesh) return false;
                     if (Mesh->IsCompiling()) return true;
-                    auto* Mat=Mesh->GetMaterial(0);
+                    auto* Mat=ParentFor(Mesh);
                     if (!Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 || !Mat) return false;
 #if WITH_EDITOR
                     auto* Resource=Mat->GetMaterialResource(W->Scene->GetShaderPlatform());
@@ -256,6 +277,16 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control,bool N
     {
         TArray<FSoftObjectPath> Paths;
         for (const auto& Form:Forms) Paths.Add(Form.Asset(NewRoots).Mesh);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const TCHAR* Args=FCommandLine::Get();
+        if (NewRoots && !Stand->Forest.IsEmpty() && FParse::Param(Args,TEXT("WaymarkTest")) &&
+            FParse::Param(Args,TEXT("RenderOffscreen")) && FParse::Param(Args,TEXT("ArborForestCrowns")))
+        {
+            Stand->CrownTest=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/M_RedSpruceCove.M_RedSpruceCove"));
+            Stand->ShorterTiers=FParse::Param(Args,TEXT("ArborForestShort"));
+            Paths.Add(Stand->CrownTest);
+        }
+#endif
         Stand->Stream=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         if (!Stand->Stream) return {};
     }
