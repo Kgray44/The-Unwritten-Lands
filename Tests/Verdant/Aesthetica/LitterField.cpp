@@ -1,7 +1,11 @@
 // MSVC replay with the real accepted-tree fixture and final V3 channel packing.
 // The fixture supplies its own Drumlins and Crags checks before this consumer.
 #include "../../../Source/UnwrittenLands/Verdant/Aesthetica/LitterField.h"
-#if defined(VERDANT_CORRIES_CANOPY)
+#if defined(VERDANT_ARETES_SURVEY)
+// WoodlandFixture with the additional Aretes::Inspect producer case.
+#include <AretesFixture.h>
+void FitAretes(V::World&);
+#elif defined(VERDANT_CORRIES_CANOPY)
 // Test-only specialization of WoodlandFixture with Corries::Inspect.
 #include <CorriesFixture.h>
 #else
@@ -24,7 +28,15 @@ struct Gap
     }
 };
 
-static void Test(W::World world,const char* file)
+static void Save(std::span<const Grid::Texel> pixels,const char* file)
+{
+    assert(!std::ifstream(file).good() && pixels.size_bytes()==1052676);
+    std::ofstream out(file,std::ios::binary);
+    out.write(reinterpret_cast<const char*>(pixels.data()),std::streamsize(pixels.size_bytes()));
+    assert(out.good());
+}
+
+static void Test(W::World world,const char* file,const char* coarseFile=nullptr)
 {
     assert(world.Valid());
     WoodlandFixture site(world);
@@ -37,6 +49,44 @@ static void Test(W::World world,const char* file)
     assert(id);
     if (world.Digest==0x996ef6ceu)
         assert(site.Parents.size()==1008 && site.Identity==0xb87cdc07da1d1bcbull && id==0x620447cf45bbd9c4ull);
+#if defined(VERDANT_ARETES_SURVEY)
+    assert(site.Parents.size()==1437 && site.Identity==0x9d1649c3ad0c67aaull);
+    assert(std::count_if(site.Parents.begin(),site.Parents.end(),[](const auto& p){
+        return Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy;
+    })==1358);
+    // Same field, producer and digest, but different accepted roots.
+    // Simulate a partial upload before selecting the refined surface.
+    auto old=world;
+    assert(old.TrialFloor);
+    old.TrialFloor.reset();
+    const WoodlandFixture prior(old);
+    assert(prior.Parents.size()==1446 && prior.Identity==0x128116e085d8e493ull);
+    assert(std::count_if(prior.Parents.begin(),prior.Parents.end(),[](const auto& p){
+        return Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy;
+    })==1366);
+    W::Canopy before;
+    for (const auto& p:prior.Parents) assert(before.Add(p));
+    assert(before.Freeze(old) && before.Snapshot()==0xb9fac58170fe6347ull && id==0x4582a3e09e605875ull);
+    assert(!before.Current(world) && !trees.Current(old));
+    Grid partial,switched,complete;
+    for (int j=0;j<Grid::Size/2;++j)
+    {
+        assert(partial.Next(old,before,before.Snapshot())==Result::Partial);
+        assert(switched.Next(old,before,before.Snapshot())==Result::Partial);
+    }
+    assert(partial.Next(world,trees,id)==Result::Invalid);
+    assert(partial.Next(old,before,before.Snapshot())==Result::Invalid);
+    assert(switched.Next(world,before,before.Snapshot())==Result::Invalid);
+    assert(switched.Pixels(old,before,before.Snapshot()).empty());
+    for (int j=0;j<Grid::Size;++j)
+        assert(complete.Next(old,before,before.Snapshot())==(j+1==Grid::Size ? Result::Complete : Result::Partial));
+    assert(complete.Pixels(world,trees,id).empty());
+    assert(complete.Pixels(world,before,before.Snapshot()).empty());
+    assert(complete.Pixels(old,trees,id).empty());
+    const auto coarse=complete.Pixels(old,before,before.Snapshot());
+#else
+    assert(!coarseFile);
+#endif
     W::Canopy alternate;
     assert(alternate.Freeze(world) && alternate.Snapshot()!=id);
     Grid invalid,stale,gap,missing,other;
@@ -68,6 +118,10 @@ static void Test(W::World world,const char* file)
     assert(data.Pixels(world,alternate,id).empty());
     assert(data.Pixels(world,alternate,alternate.Snapshot()).empty());
     assert(data.Next(world,trees,id)==Result::Complete);
+#if defined(VERDANT_ARETES_SURVEY)
+    assert(data.Pixels(old,trees,id).empty());
+    assert(data.Pixels(old,before,before.Snapshot()).empty());
+#endif
     std::array<int,4> active{};
     for (int y=0;y<Grid::Size;++y) for (int x=0;x<Grid::Size;++x)
     {
@@ -80,13 +134,11 @@ static void Test(W::World world,const char* file)
     std::printf("%08x %zu parents %016llx. >=.10 %d %d %d %d. ms row p50/p95/max %.4f %.4f %.4f\n",
         world.Digest,site.Parents.size(),id,active[0],active[1],active[2],active[3],
         elapsed[256],elapsed[487],elapsed.back());
-    if (file)
-    {
-        assert(!std::ifstream(file).good());
-        std::ofstream out(file,std::ios::binary);
-        out.write(reinterpret_cast<const char*>(raw.data()),std::streamsize(raw.size_bytes()));
-        assert(out.good());
-    }
+#if defined(VERDANT_ARETES_SURVEY)
+    assert(coarse.size()==raw.size() && !std::equal(coarse.begin(),coarse.end(),raw.begin()));
+    Save(coarse,coarseFile);
+#endif
+    if (file) Save(raw,file);
     ++world.Producer;
     assert(data.Pixels(world,trees,id).empty());
     --world.Producer;
@@ -95,7 +147,13 @@ static void Test(W::World world,const char* file)
 
 int main(int argc,char** argv)
 {
-#if defined(VERDANT_CORRIES_CANOPY)
+#if defined(VERDANT_ARETES_SURVEY)
+    assert(argc==3);
+    auto island=V::Aretes::Generate({204,512.,84.});
+    assert(island.Digest==0xcdc194a5u && island.Producer==0x54530116u);
+    FitAretes(island);
+    Test(island,argv[1],argv[2]);
+#elif defined(VERDANT_CORRIES_CANOPY)
     assert(argc==2);
     const auto island=V::Corries::Generate({232,512.,84.});
     assert(island.Digest==0x996ef6ceu && island.Producer==0x54530110u);

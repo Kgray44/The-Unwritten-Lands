@@ -1,7 +1,9 @@
 // Compile against Core's source root. Output is the uncarved Wildwood
 // control lattice for CatchmentScale.py, never a save or a placement map.
 #include <Verdant/Terra/Drumlins.h>
-#if defined(VERDANT_STORM_SURVEY)
+#if defined(VERDANT_ARETES_SURVEY)
+#include <Verdant/Terra/Aretes.h>
+#elif defined(VERDANT_STORM_SURVEY)
 #include <Verdant/Terra/Storm.h>
 #elif defined(VERDANT_TILL_SURVEY)
 #include <Verdant/Terra/Till.h>
@@ -38,7 +40,10 @@ int main()
     using namespace Terra::Valley;
     using namespace Verdant::Aesthetica;
     using Verdant::Wildwood::Habitat;
-#if defined(VERDANT_STORM_SURVEY)
+#if defined(VERDANT_ARETES_SURVEY)
+    const auto W=Aretes::Generate({204,512.,84.});
+    if (!W.Valid() || W.Producer!=0x54530116u || W.Digest!=0xcdc194a5u) return 1;
+#elif defined(VERDANT_STORM_SURVEY)
     Storm::Survey Layers;
     const auto W=Storm::Generate({204,512.,84.},&Layers);
     if (!W.Valid() || W.Producer!=0x5453010eu || W.Digest!=0x4a250c54u || Layers.Laid.size()!=Count) return 1;

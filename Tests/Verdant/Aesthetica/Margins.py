@@ -142,6 +142,28 @@ def chips(grid,xy,apron,held):
             prev = w
 
 
+def aretes(directory):
+    """Hold the original parent controls fixed and exchange accepted canopies."""
+    root = Path(directory)
+    controls = load(root/"Survey.bin","d93f56ed74a997f42d59f5a72ffee0ae7b0716610d83a24a50af2e729d9b6fc3",
+                    (257,257,12),"<f4").astype(float)
+    coarse = load(root/"Coarse.bin","375f16a33ccff1f0de9ffa79294032fc4bb74260c7f359060cfacbe1700d49c1",
+                  (513,513,4),np.uint8)
+    fine = load(root/"Fine.bin","93e512c7eb250b999aa6a3e854d8a698d1ef8fb6f8a7d6947cd4af48b71c6fee",
+                (513,513,4),np.uint8)
+    changed = coarse!=fine
+    print("changed canopy texels and channels",np.count_nonzero(changed.any(axis=2)),changed.sum(axis=(0,1)))
+    j,i = np.nonzero((controls[:,:,0]>0.)&(controls[:,:,1]>26.))
+    xy = np.column_stack((4.*i-512.,4.*j-512.))
+    prior,trial,offer,kept,_,_ = evaluate(controls,fine,xy)
+    stale = evaluate(controls,coarse,xy)[1]
+    print("dry nodes, changed >.01, new site fetch, new near atlas branches",
+          len(xy),np.sum(trial-prior>.01),np.sum((prior==0.)&(offer>0.)),np.sum((prior==0.)&(kept>0.)))
+    delta = abs(stale-trial)
+    print("stale map errors >.01, maximum and location",np.sum(delta>.01),delta.max(),xy[delta.argmax()])
+    assert 0<np.sum(delta>.01)<np.sum(trial-prior>.01)<len(xy)*.10
+
+
 def main(evidence):
     for route,(name,cover,mesh,cd,gd,_) in zip(ROUTES,CASES):
         grid = load(mesh,gd,(257,257,12),"<f4").astype(float)
