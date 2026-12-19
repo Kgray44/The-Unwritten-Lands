@@ -8,6 +8,8 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Use Play.cmd for managed Windows builds.** It opens the latest verified build and keeps saves, photos and preferences in the separate Player directory. Starting a build executable directly can put those files inside the build and prevent rotation.
 
+**Next Windows candidate · standalone tested** · Open **F10** in solo Windward. Journeys contains the nine-photo valley gallery. Field Kit includes **Workshop** for this visit. On dry open ground press **S** to fit the starter drive, pick a switch and a lamp from the tray, then place them on the free half of the board. Press **W**, join G0 to S0, S1 to L0 and L1 to G1, confirming each wire with **Enter**. Press **C** and click the switch. **F10** leaves the board so you can walk through the hanging lines. Workshop parts are temporary. [Scope and test evidence](docs/STATUS.md)
+
 **Windows 140 published** · Use **Play.cmd**. Open **F10 → Settings → Developer** to see the running build. Hold **E** for Gestures. In solo play choose **F10 → Explore Verdant Valleys → Wildwood**. Walk off the trail and look between the trunks for foraging squirrels, then approach one. Look for sunlit seeds and pollen in clearings. Wayfinder II includes all nine destinations. [Walking results and limitations](docs/STATUS.md)
 
 **Deepwood · in development after 140** · Wildwood comes first. The next [forest walk](docs/STATUS.md) checks what you can see between the trunks, how much sky shows through the crowns and how the forest sounds between a clearing and the stream. [Current assignments](docs/61-VERDANT-II-ADDENDA.md#deepwood--wildwood-first)
