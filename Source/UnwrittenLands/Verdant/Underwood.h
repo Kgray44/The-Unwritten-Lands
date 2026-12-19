@@ -302,7 +302,7 @@ struct FLayer
             S.Digest!=Terrain->Digest || S.Revision!=1 || S.Owner->AuthoredRevision!=1 ||
             S.Owner->GetNetMode()!=NM_Standalone || S.Spikes!=Flowers.Num() || Paths.Num()!=14)
             return Result::Failed;
-        const auto TimeLeft=[&](){return FPlatformTime::Seconds()-Start<.00085;};
+        const auto TimeLeft=[&](){return FPlatformTime::Seconds()-Start<(S.Owner->Recipe.ForestVersion ? .0024 : .00085);};
         const auto Group=[&](int K)->const TArray<FTransform>&
         {
             return K<Original ? S.Plants[K] : S.ValePlants[K-Original];

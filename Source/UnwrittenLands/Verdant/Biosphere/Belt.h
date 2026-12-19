@@ -108,7 +108,19 @@ public:
             const int i=int(cell%Side)-N,j=int(cell/Side)-N;
             const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
             const auto site=w.At(x,y);
-            if (!site || !Usable(*site)) return false;
+            if (!site) return false;
+            // Barycentric interpolation of all-one samples can overshoot a
+            // unit endpoint by a few ulps in a contracted multiply-add.
+            if (!Usable(*site))
+            {
+                Site rounded=*site;
+                const auto snap=[](double x){return x>1. && x<=1.+1.e-12 ? 1. : x;};
+                rounded.Soil=snap(rounded.Soil);
+                rounded.Bedrock=snap(rounded.Bedrock);
+                rounded.Exposure=snap(rounded.Exposure);
+                rounded.Moisture=snap(rounded.Moisture);
+                if (!Usable(rounded)) return false;
+            }
             const auto& s=*site;
             if (s.ElevationM<2.9 || s.ElevationM>=89. || s.ChannelM<13. || s.CoastM<5. ||
                 s.NormalZ<.887 || s.Soil<=.12 || s.Moisture>=.94 || s.Bedrock>=.87 ||

@@ -114,10 +114,17 @@ bool AIsland::PlantWildwood()
         static_assert(FBelt::SlopeLimit==Hill::Spire.MaxGrade);
         static_assert(FBelt::MaxRows<=Verdant::Biosphere::Woodland::Colonies::MaxParents);
         FBelt Plan;
-        if (!Plan.Build(*ValleyWorld,TreeCover,Clear,true)) return false;
+        const bool Built=Plan.Build(*ValleyWorld,TreeCover,Clear,true);
         const auto& N=Plan.Stats();
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_SURVEY ok=%d original=%u added=%u slopes=%u physical=%u unsuitable=%u open=%u masks=%u"),
+            int(Built),N.Original,N.Added,N.Slopes,N.Physical,N.SiteVeto,N.OpeningVeto,N.MaskVeto);
+        if (!Built) return false;
         for (const auto& Row:Plan.Rows())
-            if (!Admit(&Row.Tree,Row.Growth,Row.Slope)) return false;
+            if (!Admit(&Row.Tree,Row.Growth,Row.Slope))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WOODLAND_ROW rejected=%llu form=%u"),uint64(Row.Tree.Id),Row.Tree.Form);
+                return false;
+            }
         if (N.Physical!=unsigned(Physical.Num()) || !N.Slopes || unsigned(Hills.Num())!=N.Slopes ||
             N.Original+N.Added!=unsigned(Total)) return false;
         const uint64 SignedStand=Digest==0x845b1ddbu ? 0x31ed407bb990c6e7ull :
