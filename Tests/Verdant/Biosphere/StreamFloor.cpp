@@ -1,4 +1,5 @@
 #include "InitialFloor.h"
+#include "ValeContacts.h"
 #include "Verdant/Biosphere/Regeneration.h"
 #include "Verdant/Biosphere/BankPockets.h"
 #if defined(_MSC_VER)
@@ -218,6 +219,12 @@ int main()
     InitialFloor before(base,true,&control.Nodes),after(w,true,&trial.Nodes);
     assert(before.Identity==after.Identity && before.Heights.size()==61809 && after.Heights.size()==61809);
     Compare(before,after);
+    Roots::Check(before);
+    Roots::Check(after);
+    const auto drum=V::Drumlins::Generate(f);
+    const auto crag=V::Crags::Generate(f);
+    Roots::Check(InitialFloor(drum,true));
+    Roots::Check(InitialFloor(crag,true));
     const BedView one{base,control,23},two{w,trial,24};
     const auto first=Banks(before,one,two),second=Banks(after,two,one);
     assert(first!=second);

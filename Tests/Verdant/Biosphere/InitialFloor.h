@@ -14,6 +14,13 @@ struct InitialFloor:WoodlandFixture
         double GrassCover=2.35f;
     } Land;
     const WorldRef* Owner=&Land;
+    struct Grant
+    {
+        unsigned Code;
+        double X,Y,Z,Size,Tall;
+        FVector Up,Bearing;
+    };
+    std::vector<Grant> Captured;
     bool ValeReady;
     List<PoseSample> ValePlants[18];
     int Flowers=0,Beyond=0,Spikes=0;
