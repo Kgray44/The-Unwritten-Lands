@@ -200,7 +200,7 @@ inline void Carry(const World& w,Land& land)
     }
 }
 
-inline bool Rebuild(World& w,const Land& land)
+inline bool Rebuild(World& w,const Land& land,int exportedCm=0)
 {
     Erosion::Grid grid(Count);
     int lost=0,stored=0;
@@ -223,7 +223,10 @@ inline bool Rebuild(World& w,const Land& land)
             w.Cost.HydraulicM3+=.01*(s.Deposit-s.Blocks)*Step*Step;
         }
     }
-    if (!lost || lost!=stored) return false;
+    if (!lost || exportedCm<0 || exportedCm>lost || lost-exportedCm!=stored) return false;
+    // The long-run draw solve may convey measured sediment to sea.
+    // The default still requires every centimetre to be stored locally.
+    w.Cost.HydraulicM3+=.01*exportedCm*Step*Step;
     std::vector<Node> before(Count);
     before.swap(w.Nodes);
     const double fill=w.FillM3;
