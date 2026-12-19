@@ -134,8 +134,9 @@ inline void Shape(Erosion::Cell& c,const Coast::Field& f,const Uplands::Plan& ri
 
 inline int Source(const World& w,int x,double y)
 {
-    int k=Index(128+x/Step,128+int(std::round(y/Step)));
-    for (int i:{-1,1}) if (w.HeightCm(k+i*Width)<w.HeightCm(k)) k+=i*Width;
+    const int centre=Index(128+x/Step,128+int(std::round(y/Step)));
+    int k=centre;
+    for (int next:{centre-Width,centre+Width}) if (w.HeightCm(next)<w.HeightCm(k)) k=next;
     return k;
 }
 

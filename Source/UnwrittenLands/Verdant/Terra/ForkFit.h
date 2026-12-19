@@ -7,10 +7,17 @@ namespace Terra::Valley::Forks
 {
 enum class Leg { Upper,Branch,Lower };
 
+struct Port
+{
+    int Station=-1; // zero-based Discharge supply index
+    double X=0.,Y=0.,DownX=0.,DownY=0.,HalfM=0.,TargetM3s=0.,ErrorM3s=0.;
+};
+
 struct Channel
 {
     Coast::Rill River;
     Coast::Discharge Budget;
+    Port Boundary;
     std::vector<Coast::ChannelRock> Obstacles;
 };
 
@@ -147,8 +154,8 @@ inline bool Align(Fitted& fit,const Network& n)
 
 // Reserve one common mixing region. For each pair, bound both entire
 // wetted segments including noise and a 25 cm face diagonal. If their
-// disks can touch, at least one disk must lie wholly inside the collar.
-inline constexpr double CollarM=20.;
+// disks can touch, at least one disk must lie wholly inside the inner ring.
+inline constexpr double InteriorM=15.,CollarM=20.;
 inline bool Separated(const Fitted& f)
 {
     struct Disk {double X,Y,R;};
@@ -158,7 +165,7 @@ inline bool Separated(const Fitted& f)
         return Disk{.5*(a.X+b.X),.5*(a.Y+b.Y),
             .5*std::hypot(a.X-b.X,a.Y-b.Y)+std::max(r.Width[i-1],r.Width[i])+.46};
     };
-    const auto outside=[&](Disk d){return std::hypot(d.X-f.Join.X,d.Y-f.Join.Y)+d.R>CollarM;};
+    const auto outside=[&](Disk d){return std::hypot(d.X-f.Join.X,d.Y-f.Join.Y)+d.R>InteriorM;};
     const auto clear=[&](const Coast::Rill& a,const Coast::Rill& b){
         for (int i=1;i<a.Count;++i)
         {
@@ -258,6 +265,7 @@ inline bool Supply(const Network& n,Fitted& fit)
 struct Rates
 {
     double UpperM3s,BranchM3s,MergedM3s,OutletM3s;
+    double UpperPortM3s,BranchPortM3s,InteriorPickupM3s,LowerPortM3s;
 };
 
 // A common wetness integral across the network. The downstream knot
@@ -268,7 +276,9 @@ inline std::optional<Rates> AtWetness(const Fitted& f,double wet)
     if (!(wet>=0. && wet<=1. && j.Scale>0. && j.OutletM3s>j.MergedM3s)) return {};
     const double scale=Coast::Supply(wet);
     const double a=j.UpperM3s*scale,b=j.BranchM3s*scale;
-    return Rates{a,b,a+b,j.OutletM3s*scale};
+    const double u=f.Upper.Boundary.TargetM3s*scale,v=f.Branch.Boundary.TargetM3s*scale;
+    const double out=f.Lower.Boundary.TargetM3s*scale;
+    return Rates{a,b,a+b,j.OutletM3s*scale,u,v,std::max(0.,out-(u+v)),out};
 }
 
 struct Ground
@@ -300,6 +310,59 @@ inline std::optional<Ground> Cut(const Network& n,const Fitted& f,double x,doubl
         g.Wet=std::max(g.Wet,p.Wet);
     }
     return g;
+}
+
+namespace Merge
+{
+// Each boundary is a full cross-section of the unmodified signed fit.
+// Trim the three water strips HERE. Inside these cuts only Core's one
+// confluence patch may resolve stage, storage and current. Lateral supply
+// from all three stubs is included once in the outgoing port target.
+inline bool SetBoundary(const Network& n,Fitted& f,Channel& c,bool lower)
+{
+    using Q=Coast::Discharge;
+    const auto& w=n.Terrain;
+    const auto& r=c.River;
+    const auto& q=c.Budget;
+    auto& port=c.Boundary;
+    if (r.Divisions!=16 || r.Pitch!=.25) return false;
+    // Start at the knot and move outward. Require all subsequent
+    // stations to stay out of the 15 m interior (no hairpin re-entry).
+    for (int k=0;k<int(q.Supply.size());++k)
+    {
+        const int station=lower?k:int(q.Supply.size())-1-k;
+        const int i=station/Q::Subdivisions;
+        const double t=double(station%Q::Subdivisions)/Q::Subdivisions;
+        const auto& a=r.Path[i];
+        const auto& b=r.Path[i+1];
+        const double x=Coast::Mix(a.X,b.X,t),y=Coast::Mix(a.Y,b.Y,t);
+        const double d=std::hypot(x-f.Join.X,y-f.Join.Y);
+        if (d<InteriorM)
+        {
+            if (port.Station>=0) return false;
+            continue;
+        }
+        if (port.Station>=0) continue;
+        const double half=Coast::Mix(r.Width[i],r.Width[i+1],t)+.1;
+        if (d+half+.36>CollarM) return false;
+        const double u=(b.X-a.X)/(b.Along-a.Along),v=(b.Y-a.Y)/(b.Along-a.Along);
+        Q::Section actual;
+        for (int j=0;j<Q::Strips;++j)
+        {
+            const double pitch=2.*half/Q::Strips;
+            const double off=(j+.5)*pitch-half;
+            const double px=x-v*off,py=y+u*off;
+            const auto g=Cut(n,f,px,py);
+            const auto p=r.Vertex(w.Field,px,py,Parent(w,px,py));
+            if (!g || std::abs(g->BedM-p.Bed)>1.e-7) return false;
+            actual.Add(pitch*p.Depth,u*p.VX+v*p.VY,u*p.VY-v*p.VX);
+        }
+        const double error=std::abs(actual.Flow(q.Gains[station])*q.VelocityUnit-q.Supply[station]);
+        if (!(error<.0001)) return false;
+        port={station,x,y,u,v,half,q.Supply[station],error};
+    }
+    return port.Station>=0;
+}
 }
 
 // Resolve returns optional<vector<ChannelRock>> from the actual supported
@@ -339,6 +402,10 @@ inline std::unique_ptr<const Fitted> Fit(const Network& n,const Resolve& resolve
     };
     if (!bind(out->Upper,Leg::Upper) || !bind(out->Branch,Leg::Branch) ||
         !bind(out->Lower,Leg::Lower) || !Merge::Supply(n,*out)) return {};
+    if (!Merge::SetBoundary(n,*out,out->Upper,false) || !Merge::SetBoundary(n,*out,out->Branch,false) ||
+        !Merge::SetBoundary(n,*out,out->Lower,true) ||
+        !(out->Lower.Boundary.TargetM3s>=out->Upper.Boundary.TargetM3s+out->Branch.Boundary.TargetM3s))
+        return {};
     return out;
 }
 }
