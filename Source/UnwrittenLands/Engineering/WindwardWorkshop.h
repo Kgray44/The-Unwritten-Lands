@@ -1,0 +1,55 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Spatial.h"
+#include "WindwardWorkshop.generated.h"
+
+class APlayerController;
+struct FWindwardRig;
+
+// One session-local installation. Construction is inert until an explicit
+// local Begin. The owner of the overlay owns focus, cursor and input.
+UCLASS()
+class UWindwardWorkshop final : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+    using FReply=Ingenuity::Forge::Spatial::Reply;
+    using FSeen=Ingenuity::Forge::Spatial::Stamp;
+    using FToken=Ingenuity::Forge::Spatial::Token;
+    using FKeyId=Ingenuity::Forge::Spatial::Id;
+    using FPointCm=Ingenuity::Forge::Vec;
+public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+    virtual bool IsTickable() const override;
+    virtual bool IsTickableWhenPaused() const override;
+    virtual TStatId GetStatId() const override;
+    virtual void Tick(float Seconds) override;
+    virtual void Deinitialize() override;
+    virtual void OnWorldEndPlay(UWorld& InWorld) override;
+
+    FReply CanBegin(APlayerController& PC) const;
+    FReply Begin(APlayerController& PC);
+    bool Active(const APlayerController& PC) const;
+    void Leave();
+    FTransform Frame() const;
+    const Ingenuity::Forge::Spatial::Snapshot& Read() const;
+    bool Visible(FKeyId Part) const;
+    bool Clear(FPointCm LocalPoint) const;
+    FKeyId Hit(FPointCm Eye,FPointCm Direction,int& Pin) const;
+    Ingenuity::Forge::Spatial::Proposal Preview(FSeen Seen,const Ingenuity::Forge::Spatial::Request& Request);
+    FReply Submit(FToken Token);
+    FReply Cancel(FToken Token);
+    FReply CanStarter(FSeen Seen) const;
+    FReply Starter(FSeen Seen);
+    FReply CanUndo(FSeen Seen) const;
+    FReply Undo(FSeen Seen);
+    FReply CanRemove(FSeen Seen,FKeyId Item) const;
+    FReply Remove(FSeen Seen,FKeyId Item);
+    FReply CanCrank(FSeen Seen) const;
+    FReply Crank(FSeen Seen);
+    FReply CanSwitch(FSeen Seen,FKeyId Item) const;
+    FReply Switch(FSeen Seen,FKeyId Item);
+private:
+    TSharedPtr<FWindwardRig> Rig;
+    void Retire();
+};

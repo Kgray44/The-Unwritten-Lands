@@ -1,0 +1,628 @@
+#include "../WayfinderMenu.h"
+#if __has_include("../../Engineering/WindwardWorkshop.h")
+#include "../../Engineering/WindwardWorkshop.h"
+#include "WorkshopView.h"
+#include "LeadRoute.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerInput.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SViewport.h"
+
+namespace WayfinderII
+{
+namespace Bench=Jig::Model;
+
+class SWorkshop final : public SLeafWidget
+{
+    enum class Tool { Inspect, Part, Lead, Rim, Remove };
+    enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
+        Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust };
+    struct Target
+    {
+        Action Op=Action::None;
+        Bench::Id Item=0;
+        int Index=-1;
+        Bench::Token Shown{};
+        bool operator==(const Target&) const=default;
+    };
+    TWeakObjectPtr<AWayfinderHUD> Owner;
+    TWeakObjectPtr<UWindwardWorkshop> Host;
+    TWeakObjectPtr<APawn> Walker;
+    Bench::Serial Binding=0;
+    Bench::Stamp Painted{},Pressed{};
+    Jig::PartsTray Tray;
+    Jig::CarriedPart Hand;
+    Jig::RimRoute Rims;
+    Jig::LeadRoute Leads;
+    Jig::TrayLayout Bar{};
+    Tool Mode=Tool::Inspect;
+    Jig::Adjustment Axis=Jig::Adjustment::Yaw;
+    Target Hover{},Down{};
+    Bench::Token Shown{};
+    FKey HeldKey;
+    FVector2D Pointer=FVector2D::ZeroVector,Stick=FVector2D::ZeroVector,Extent=FVector2D::ZeroVector;
+    FVector2D LastPointer=FVector2D::ZeroVector;
+    double LastTime=0.,Until=0.;
+    FString Note;
+    bool Lost=false,Pad=false,HadPad=false,Ready=false;
+    static constexpr int Buttons=8;
+    float Unit=1.f;
+    void Activation(bool Active) { if (!Active) Lost=true; }
+    bool Current() const
+    {
+        auto* HUD=Owner.Get();
+        auto* PC=HUD ? HUD->GetOwningPlayerController() : nullptr;
+        return !Lost && PC && Walker.IsValid() && Walker.Get()==PC->GetPawn() && PC->GetHUD()==HUD &&
+            FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive() &&
+            HasAnyUserFocus().IsSet() && (!Pad || !HadPad || FSlateApplication::Get().IsGamepadAttached()) &&
+            Host.IsValid() && Host->Active(*PC) && Binding && Host->Read().Seen.Binding==Binding;
+    }
+    void ResetTools()
+    {
+        if (Host.IsValid())
+        {
+            Hand.Cancel(*Host.Get());
+            Leads.Cancel(*Host.Get());
+            Rims.Cancel(*Host.Get());
+        }
+        Tray.Cancel();
+        Mode=Tool::Inspect;
+        Shown={};
+        Down={};
+        HeldKey=EKeys::Invalid;
+        Ready=false;
+        Until=0.;
+    }
+    void Say(const FString& Line)
+    {
+        Note=Line;
+        Until=FPlatformTime::Seconds()+2.8;
+    }
+    void Report(Bench::Reply Answer)
+    {
+        if (Answer.Status==Bench::Result::Committed) ResetTools();
+        Say(UTF8_TO_TCHAR(Answer.Detail));
+    }
+    Target AtPointer() const
+    {
+        if (Pointer.Y<43*Unit)
+        {
+            const int Button=FMath::FloorToInt((Pointer.X-Extent.X*.5)/(119*Unit)+Buttons*.5);
+            if (Button>=0 && Button<Buttons)
+                return {Action(int(Action::Starter)+Button),0,-1,Button==6 ? Shown : Bench::Token{}};
+            return {};
+        }
+        if (Pointer.Y<80*Unit) return {};
+        if (Mode==Tool::Inspect)
+        {
+            const int Index=Bar.Hit(Pointer.X,Pointer.Y);
+            if (Index>=0) return {Action::Lift,0,Index};
+            if (Bar.Cell && Pointer.Y>=Bar.Top) return {};
+        }
+        else if (Pointer.Y>Extent.Y-98*Unit) return {};
+        if (Mode==Tool::Part || (Mode==Tool::Lead && Leads.Paired()))
+            return {Action::Confirm,0,-1,Shown};
+        auto Ray=Jig::AimAt(*Owner.Get(),Host->Frame(),Pointer);
+        if (!Ray) return {};
+        int Pin=-1;
+        const auto Id=Host->Hit(Ray->Eye,Ray->Direction,Pin);
+        if (Mode==Tool::Rim && !Id && Shown.Sequence) return {Action::Confirm,0,-1,Shown};
+        return {Action::Pick,Id,Pin};
+    }
+    Target Resolve(FKey Key) const
+    {
+        if (Key==EKeys::LeftMouseButton || Key==EKeys::Gamepad_FaceButton_Bottom)
+        {
+            auto Hit=AtPointer();
+            if (Hit.Op==Action::Confirm) Hit.Shown=Shown;
+            return Hit;
+        }
+        if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Left)
+            return Mode==Tool::Inspect ? Target{Action::Lift,0,Tray.Selection()} : Target{Action::Confirm,0,-1,Shown};
+        if (Key==EKeys::S) return {Action::Starter};
+        if (Key==EKeys::W) return {Action::Lead};
+        if (Key==EKeys::R) return {Action::Rim};
+        if (Key==EKeys::U) return {Action::Undo};
+        if (Key==EKeys::C) return {Action::Crank};
+        if (Key==EKeys::Delete) return {Action::Remove};
+        if (Key==EKeys::Tab || Key==EKeys::Gamepad_FaceButton_Top) return {Action::Adjust};
+        if (Key==EKeys::Gamepad_LeftShoulder || Key==EKeys::Q)
+            return {Mode==Tool::Inspect ? Action::Back : Action::Reverse};
+        if (Key==EKeys::Gamepad_RightShoulder || Key==EKeys::E)
+            return {Mode==Tool::Inspect ? Action::Next : Action::Rotate};
+        return {};
+    }
+    bool Fresh(Bench::Stamp A,Bench::Stamp B) const
+    {
+        return A.Binding==B.Binding && A.Installation==B.Installation &&
+            A.Revision==B.Revision && A.Geometry==B.Geometry;
+    }
+    void Press(FKey Key)
+    {
+        if (HeldKey.IsValid() && Down.Op==Action::Leave) return;
+        if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right ||
+            Key==EKeys::Escape || Key==EKeys::Gamepad_FaceButton_Right || Key==EKeys::RightMouseButton)
+        {
+            const bool Quit=Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right || Mode==Tool::Inspect;
+            ResetTools();
+            HeldKey=Key;
+            Down={Quit ? Action::Leave : Action::Cancel};
+            return;
+        }
+        if (!Current() || !Ready || HeldKey.IsValid() || Pointer!=LastPointer ||
+            !Fresh(Painted,Host->Read().Seen) || !Jig::InView(*Owner.Get())) return;
+        const Target Hit=Resolve(Key);
+        if (Hit.Op==Action::None || ((Key==EKeys::LeftMouseButton || Key==EKeys::Gamepad_FaceButton_Bottom)
+            && Hit!=Hover)) return;
+        HeldKey=Key;
+        Pressed=Painted;
+        Down=Hit;
+        if (Hit.Op==Action::Lift)
+        {
+            Tray.Select(Hit.Index);
+            Tray.Press(Host->Read());
+        }
+    }
+    void Release(FKey Key)
+    {
+        if (Key!=HeldKey) return;
+        HeldKey=EKeys::Invalid;
+        if (Down.Op==Action::Leave) { Lost=true; return; }
+        if (Down.Op==Action::Cancel) return;
+        if (!Current() || !Ready || !Jig::InView(*Owner.Get()) || !Fresh(Pressed,Host->Read().Seen) ||
+            Pointer!=LastPointer || Resolve(Key)!=Down)
+        { Tray.Cancel(); Say(TEXT("Selection changed. Try again.")); return; }
+        const auto Choice=Down;
+        Down={};
+        Ready=false;
+        Execute(Choice);
+    }
+    Bench::Id Removing=0;
+    Bench::Stamp RemoveSeen{};
+    void Execute(Target Choice)
+    {
+        auto& H=*Host.Get();
+        const auto& S=H.Read();
+        const auto Seen=S.Seen;
+        const auto Id=Choice.Item;
+        auto Run=[this](Bench::Reply Gate,auto Send){
+            Report(Gate.Status==Bench::Result::Available ? Send() : Gate);
+        };
+        switch (Choice.Op)
+        {
+        case Action::Starter: case Action::Undo: case Action::Crank:
+            if (Mode!=Tool::Inspect) { Say(TEXT("Cancel the current tool first")); return; }
+            if (Choice.Op==Action::Starter) Run(H.CanStarter(Seen),[&]{return H.Starter(Seen);});
+            else if (Choice.Op==Action::Crank) Run(H.CanCrank(Seen),[&]{return H.Crank(Seen);});
+            else Run(H.CanUndo(Seen),[&]{return H.Undo(Seen);});
+            return;
+        case Action::Lead: case Action::Rim: case Action::Remove:
+            ResetTools();
+            Removing=0;
+            if (S.Write.Status!=Bench::Result::Available) { Report(S.Write); return; }
+            Mode=Choice.Op==Action::Lead ? Tool::Lead : Choice.Op==Action::Rim ? Tool::Rim : Tool::Remove;
+            return;
+        case Action::Lift:
+            if (Hand.Lift(S,H,Tray)) { Mode=Tool::Part; Axis=Jig::Adjustment::Yaw; }
+            else Say(TEXT("Choose available stock at rest"));
+            return;
+        case Action::Back: case Action::Next:
+            Tray.Step(Choice.Op==Action::Back ? -1 : 1);
+            return;
+        case Action::Adjust:
+            if (Mode==Tool::Part)
+                Axis=Jig::Adjustment((int(Axis)+1)%(int(Jig::Adjustment::Target)+1));
+            return;
+        case Action::Rotate: case Action::Reverse:
+        {
+            const int Step=Choice.Op==Action::Rotate ? 1 : -1;
+            if (Mode==Tool::Part)
+                Report(Hand.Adjust(S,H,Axis,Step,FSlateApplication::Get().GetModifierKeys().IsShiftDown()));
+            if (Mode==Tool::Rim) Report(Rims.Adjust(S,H,Step));
+            return;
+        }
+        case Action::Pick:
+            if (Mode==Tool::Lead) Report(Leads.Pick(S,H,Id,Choice.Index));
+            else if (Mode==Tool::Rim) Report(Rims.Pick(S,H,Id));
+            else if (Mode==Tool::Remove)
+            {
+                const auto Gate=H.CanRemove(Seen,Id);
+                if (Gate.Status!=Bench::Result::Available) { Removing=0; Report(Gate); }
+                else if (Id && Id==Removing && Seen==RemoveSeen && FPlatformTime::Seconds()<Until)
+                    Report(H.Remove(Seen,Id));
+                else
+                {
+                    Removing=Id;
+                    RemoveSeen=Seen;
+                    Say(TEXT("Select the same part again to remove it"));
+                }
+            }
+            else if (Id) Run(H.CanSwitch(Seen,Id),[&]{return H.Switch(Seen,Id);});
+            return;
+        case Action::Confirm:
+            if (!Choice.Shown.Sequence) { Say(TEXT("Finish a valid preview first")); return; }
+            {
+                const bool Wiring=Mode==Tool::Lead;
+                const auto Answer=Mode==Tool::Part ? Hand.Confirm(S,H,Choice.Shown) :
+                    Wiring ? Leads.Confirm(S,H,Choice.Shown) : Rims.Confirm(S,H,Choice.Shown);
+                // An outer visibility or access check may reject before the
+                // station consumes its token. Cancel that exact proposal.
+                if (Answer.Status!=Bench::Result::Committed && Answer.Status!=Bench::Result::Pending)
+                {
+                    H.Cancel(Choice.Shown);
+                    ResetTools();
+                }
+                Report(Answer);
+                if (Wiring && Answer.Status==Bench::Result::Committed && H.Read().Installed.Wires<3)
+                {
+                    Mode=Tool::Lead;
+                    Say(TEXT("Lead fitted. Select the next post or cancel to leave Wire."));
+                }
+            }
+            return;
+        default: return;
+        }
+    }
+public:
+    SLATE_BEGIN_ARGS(SWorkshop) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,AWayfinderHUD* HUD,UWindwardWorkshop* Station)
+    {
+        Owner=HUD;
+        Host=Station;
+        Walker=HUD->GetOwningPlayerController()->GetPawn();
+        Binding=Station->Read().Seen.Binding;
+        auto& Slate=FSlateApplication::Get();
+        HadPad=Slate.IsGamepadAttached();
+        Slate.OnApplicationActivationStateChanged().AddSP(this,&SWorkshop::Activation);
+    }
+    void Detach()
+    {
+        Lost=true;
+        if (FSlateApplication::IsInitialized())
+            FSlateApplication::Get().OnApplicationActivationStateChanged().RemoveAll(this);
+        if (Host.IsValid() && Binding && Host->Read().Seen.Binding==Binding)
+        {
+            ResetTools();
+            Host->Leave();
+        }
+    }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D(960,540); }
+    bool SupportsKeyboardFocus() const override { return true; }
+    FReply OnFocusReceived(const FGeometry&,const FFocusEvent&) override
+    { return FReply::Handled().UseHighPrecisionMouseMovement(SharedThis(this)); }
+    void OnFocusLost(const FFocusEvent&) override { Lost=true; }
+    FCursorReply OnCursorQuery(const FGeometry&,const FPointerEvent&) const override
+    { return FCursorReply::Cursor(EMouseCursor::None); }
+    int32 OnPaint(const FPaintArgs&,const FGeometry&,const FSlateRect&,FSlateWindowElementList&,int32 Layer,
+        const FWidgetStyle&,bool) const override { return Layer; }
+    FReply OnKeyDown(const FGeometry&,const FKeyEvent& Event) override
+    {
+        const auto Key=Event.GetKey();
+        Pad=Key.IsGamepadKey();
+        if (Pad && FSlateApplication::Get().IsGamepadAttached()) HadPad=true;
+        const int DX=(Key==EKeys::Right || Key==EKeys::Gamepad_DPad_Right)-
+            (Key==EKeys::Left || Key==EKeys::Gamepad_DPad_Left);
+        const int DY=(Key==EKeys::Down || Key==EKeys::Gamepad_DPad_Down)-
+            (Key==EKeys::Up || Key==EKeys::Gamepad_DPad_Up);
+        if (DX || DY) Pointer+=FVector2D(DX,DY)*(Event.IsShiftDown() ? 1. : 6.*Unit);
+        else if (!Event.IsRepeat()) Press(Key);
+        return FReply::Handled();
+    }
+    FReply OnKeyUp(const FGeometry&,const FKeyEvent& Event) override
+    { Release(Event.GetKey()); return FReply::Handled(); }
+    FReply OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& Event) override
+    {
+        if (Event.GetKey()==EKeys::Gamepad_RightX) Stick.X=Event.GetAnalogValue();
+        if (Event.GetKey()==EKeys::Gamepad_RightY) Stick.Y=-Event.GetAnalogValue();
+        if (Stick.SizeSquared()>.09) Pad=true;
+        return FReply::Handled();
+    }
+    FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
+    {
+        const FVector2D Delta=Event.GetCursorDelta();
+        if (!Delta.IsNearlyZero()) { Pointer+=Delta; Pad=false; }
+        return FReply::Handled();
+    }
+    FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& Event) override
+    { Pad=false; Press(Event.GetEffectingButton()); return FReply::Handled(); }
+    FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& Event) override
+    { Release(Event.GetEffectingButton()); return FReply::Handled(); }
+    FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
+    {
+        if (!HeldKey.IsValid() && Current() && Ready && Jig::InView(*Owner.Get()))
+        {
+            const FKey Key=Event.GetWheelDelta()>0 ? EKeys::E : EKeys::Q;
+            Press(Key);
+            Release(Key);
+        }
+        return FReply::Handled();
+    }
+    bool Render(UCanvas& Surface)
+    {
+        Ready=false;
+        if (!Current()) return false;
+        auto& HUD=*Owner.Get();
+        auto& H=*Host.Get();
+        const auto& S=H.Read();
+        if (!Jig::InView(HUD) || S.Read.Status!=Bench::Result::Available) return false;
+        const FFieldInk Ink(*HUD.Session);
+        const float Width=Surface.ClipX,Height=Surface.ClipY;
+        if (Width<480 || Height<270) return false;
+        Unit=FMath::Min3(Width/960.f,Height/540.f,Ink.Scale*1.25f);
+        const double Now=FPlatformTime::Seconds();
+        if (Extent!=FVector2D(Width,Height))
+        {
+            Extent=FVector2D(Width,Height);
+            Pointer=Extent*.5;
+            ResetTools();
+        }
+        if (Pad && Stick.SizeSquared()>.09)
+            Pointer+=Stick*(Stick.Size()*Height*FMath::Clamp(Now-LastTime,0.,.045));
+        LastTime=Now;
+        Pointer.X=FMath::Clamp(Pointer.X,0.,double(Width-1));
+        Pointer.Y=FMath::Clamp(Pointer.Y,0.,double(Height-1));
+        const bool PointerMoved=LastPointer!=Pointer;
+        LastPointer=Pointer;
+        Painted=S.Seen;
+        Shown={};
+        Bar={};
+        const auto Frame=H.Frame();
+        const auto Ray=Jig::AimAt(HUD,Frame,Pointer);
+        if (!Ray) return false;
+        auto* PC=HUD.GetOwningPlayerController();
+        const auto Font=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(13*Unit)));
+        auto Label=[&](double X,double Y,const FString& Text,FLinearColor Tint){
+            FCanvasTextItem Caption(FVector2D(X,Y),FText::FromString(Text),Font,Tint);
+            Caption.bCentreX=Caption.bCentreY=true;
+            Surface.DrawItem(Caption);
+        };
+        // The camera faces the board. Test the proposed centre once. The
+        // host tests endpoints and final clearance independently on submit.
+        auto Visible=[&](FVector A,FVector B){
+            if (A!=B) return true;
+            const auto Local=Frame.InverseTransformPosition(A);
+            return H.Clear({Local.X,Local.Y,Local.Z});
+        };
+        FString Help;
+        const FString Accept=Pad ? TEXT("A") : TEXT("Click");
+        const FString Cancel=Pad ? TEXT("B cancel") : TEXT("Esc cancel");
+        if (Mode==Tool::Part)
+        {
+            static const TCHAR* Axes[]={TEXT("depth"),TEXT("yaw"),TEXT("tilt"),TEXT("spin"),TEXT("size"),
+                TEXT("module"),TEXT("grid"),TEXT("angles"),TEXT("surface"),TEXT("snap"),TEXT("target")};
+            Hand.Aim(S,H,*Ray);
+            const auto Controls=FString::Printf(TEXT("%s place    %s %s    %s    %s"),*Accept,
+                Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
+            Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls);
+            const auto P=Ray->AtDepth(Hand.Settings().Raw.Pos.X);
+            if (P) Help=FString::Printf(TEXT("Y %.0f     Z %.0f cm      |      Switch 55, 205      Lamp 125, 145"),P->Y,P->Z);
+        }
+        else if (Mode==Tool::Rim)
+        {
+            Shown=Jig::DrawRoute(HUD,Surface,Frame,S,Rims,H,Visible);
+            Help=Pad ? TEXT("A select rims in order     LB/RB tension     X fit     B cancel") :
+                TEXT("Click matching rims in order     Wheel tension     Enter fit     Esc cancel");
+        }
+        else if (Mode==Tool::Lead)
+        {
+            auto Project=[&](Jig::Vec V,FVector2D& Pixel){
+                return PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(V.X,V.Y,V.Z)),Pixel,true);
+            };
+            // One visibility pass per terminal per paint. No reuse across
+            // frames, and all picks and commits still check the host directly.
+            struct SightCheck
+            {
+                UWindwardWorkshop& Station;
+                struct Entry { Jig::Vec V; bool Clear; };
+                TArray<Entry,TInlineAllocator<16>> Seen;
+                bool Clear(Jig::Vec V)
+                {
+                    for (const auto& E:Seen)
+                        if (E.V.X==V.X && E.V.Y==V.Y && E.V.Z==V.Z) return E.Clear;
+                    const bool Open=Station.Clear(V);
+                    Seen.Add(Entry{V,Open});
+                    return Open;
+                }
+                bool Visible(Bench::Id Id) { return Station.Visible(Id); }
+                void Cancel(Bench::Token T) { Station.Cancel(T); }
+            } Sight{H,{}};
+            const auto* Trial=Leads.Show(S,Sight,*Ray,[&](Jig::Vec A,Jig::Vec B,Jig::Trace Style){
+                FVector2D U,V;
+                if (Project(A,U) && Project(B,V))
+                    HUD.DrawLine(U.X,U.Y,V.X,V.Y,Style==Jig::Trace::Blocked ?
+                        FLinearColor(1,.34f,.2f) : Ink.Brass,2*Unit);
+            });
+            if (Trial)
+            {
+                int Segments=0;
+                if (Jig::Draw(HUD,Frame,S,S.Seen,*Trial,[&](FVector,FVector){++Segments;return true;}) &&
+                    Segments && Trial->State.Status==Bench::Result::Preview) Shown=Trial->Key;
+            }
+            else
+            {
+                for (int I=0;I<S.Installed.Count;++I)
+                {
+                    const auto& Part=S.Installed.Parts[I];
+                    if (!Part.Terminal()) continue;
+                    const TCHAR* Letter=Part.Type==Jig::Kind::Generator ? TEXT("G") :
+                        Part.Type==Jig::Kind::Switch ? TEXT("S") : TEXT("L");
+                    for (int N=0;N<2;++N)
+                    {
+                        FVector2D Pixel;
+                        const auto V=Part.Post(N);
+                        if (!Project(V,Pixel) || !Sight.Clear(V)) continue;
+                        const auto X=Pixel.X,Y=Pixel.Y+(N ? 1 : -1)*21*Unit;
+                        HUD.DrawLine(Pixel.X,Pixel.Y,X,Y,Ink.Brass,1.5f*Unit);
+                        for (int Side=0;Side<4;++Side)
+                        {
+                            const double A=Side*HALF_PI,B=A+HALF_PI;
+                            const double Radius=5*Unit;
+                            HUD.DrawLine(Pixel.X+Radius*FMath::Cos(A),Pixel.Y+Radius*FMath::Sin(A),
+                                Pixel.X+Radius*FMath::Cos(B),Pixel.Y+Radius*FMath::Sin(B),Ink.Ivory,1.6f*Unit);
+                        }
+                        HUD.DrawRect(Ink.Deep,X-13*Unit,Y-10*Unit,26*Unit,20*Unit);
+                        Label(X,Y,FString::Printf(TEXT("%s%d"),Letter,N),Ink.Ivory);
+                    }
+                }
+            }
+            Help=Trial ? Accept+TEXT(" fit lead    ")+Cancel :
+                FString(Leads.Started() ? TEXT("Select second post") : TEXT("Select first post"))+
+                TEXT("     G0 to S0     S1 to L0     L1 to G1     ")+Cancel;
+        }
+        else if (Mode==Tool::Remove) Help=TEXT("Select a part twice to remove it     ")+Cancel;
+        else
+        {
+            if (PointerMoved && !HeldKey.IsValid() && Jig::PartsTray::Available(S))
+            {
+                const int Slot=Jig::TrayLayout::Fit(Width,Height,Ink.Scale).Hit(Pointer.X,Pointer.Y);
+                if (Slot>=0) Tray.Select(Slot);
+            }
+            Bar=Jig::DrawTray(HUD,Surface,S,Tray,Pad ? TEXT("LB / RB choose    X lift    Right stick aim") :
+                TEXT("Wheel choose    Enter lift    Arrows aim"));
+            Help=!S.Installed.Count ? TEXT("Fit the starter drive or choose a part below") :
+                S.Installed.Wires<3 ? TEXT("Add switch and lamp from the tray, then wire their posts") :
+                TEXT("Turn the crank and select the switch     Crank again to brake");
+        }
+        Hover=AtPointer();
+
+
+        if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect)
+            Help=Jig::Readings(S,Hover.Item);
+        static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Rims"),TEXT("Crank"),TEXT("Undo"),
+            TEXT("Remove"),TEXT("Confirm"),TEXT("Leave")};
+        static const TCHAR* Keys[]={TEXT("S"),TEXT("W"),TEXT("R"),TEXT("C"),TEXT("U"),TEXT("Del"),TEXT("Enter"),TEXT("F10")};
+        HUD.DrawRect(Ink.Deep,0,0,Width,79*Unit);
+        for (int I=0;I<Buttons;++I)
+        {
+            const auto Op=Action(int(Action::Starter)+I);
+            const double X=Width*.5+(I-3.5)*119*Unit;
+            const bool Hot=Hover.Op==Op && Pointer.Y<43*Unit;
+            const bool On=(Mode==Tool::Lead && Op==Action::Lead) || (Mode==Tool::Rim && Op==Action::Rim) ||
+                (Mode==Tool::Remove && Op==Action::Remove);
+            if (Hot || On)
+            {
+                HUD.DrawRect(Ink.Pine,X-58*Unit,0,116*Unit,42*Unit);
+                HUD.DrawLine(X-55*Unit,42*Unit,X+55*Unit,42*Unit,Ink.Brass,(On ? 4 : 2)*Unit);
+            }
+            const FString Title=Pad ? FString(Titles[I]) : FString::Printf(TEXT("%s  %s"),Keys[I],Titles[I]);
+            Label(X,21*Unit,Title,Hot || On ? Ink.Brass : Ink.Ivory);
+        }
+        Label(Width*.5,60*Unit,Now<Until ? Note : Help,Now<Until ? Ink.Brass : Ink.Mist);
+        for (int I=0;I<4;++I)
+        {
+            const FVector2D Axis2D=FVector2D(I==0 ? 1 : I==1 ? -1 : 0,I==2 ? 1 : I==3 ? -1 : 0);
+            const auto A=Pointer+Axis2D*(3*Unit),B=Pointer+Axis2D*(12*Unit);
+            HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Deep,4*Unit);
+            HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Ivory,2*Unit);
+        }
+        Ready=true;
+        return true;
+    }
+};
+}
+
+bool AWayfinderHUD::WorkshopOffer(FString& Hint) const
+{
+    if (!Session || !Session->PC.IsValid() || !GetWorld()) return false;
+    auto* H=GetWorld()->GetSubsystem<UWindwardWorkshop>();
+    if (!H) return false;
+    const auto Gate=H->CanBegin(*Session->PC.Get());
+    Hint=Gate.Status==WayfinderII::Bench::Result::Available ?
+        TEXT("Fit a drive and wire a lamp on dry open ground. This workshop lasts for this visit.") :
+        UTF8_TO_TCHAR(Gate.Detail);
+    return true;
+}
+
+void AWayfinderHUD::EnterWorkshop()
+{
+    if (!Menu || !Session || !Session->Solo() || !Session->Island() || !Session->IsReady() ||
+        Session->FrontDoor || Workshop || Wheel || ConstructionActive() || CleanView) return;
+    auto* H=GetWorld()->GetSubsystem<UWindwardWorkshop>();
+    if (!H) return;
+    const auto Controller=Session->PC;
+    const auto Gate=H->CanBegin(*Controller.Get());
+    if (Gate.Status!=WayfinderII::Bench::Result::Available) { Notify(UTF8_TO_TCHAR(Gate.Detail)); return; }
+    const auto Subject=TWeakObjectPtr<APawn>(Controller->GetPawn());
+    const auto OwnerHUD=Session->HUD;
+    const auto Station=TWeakObjectPtr<UWindwardWorkshop>(H);
+    const auto WorldId=Session->Island()->WorldId;
+    const auto Closed=GFrameCounter;
+    const double Deadline=FPlatformTime::Seconds()+.4;
+    CloseFieldMenu();
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+        [Controller,OwnerHUD,Subject,WorldId,Station,Closed,Deadline](float){
+        if (GFrameCounter==Closed) return true;
+        auto* HUD=OwnerHUD.Get();
+        auto* PC=Controller.Get();
+        auto* Host=Station.Get();
+        if (!HUD || !PC || !Host || PC->GetHUD()!=HUD || Host->GetWorld()!=PC->GetWorld() ||
+            !Subject.IsValid() || PC->GetPawn()!=Subject.Get() || !HUD->Session || HUD->Session->PC.Get()!=PC ||
+            !HUD->Session->Island() || HUD->Session->Island()->WorldId!=WorldId ||
+            HUD->Menu || HUD->Wheel || HUD->Workshop || HUD->ConstructionActive() ||
+            !HUD->Viewport.IsValid() || !HUD->Player.IsValid() || !FSlateApplication::IsInitialized() ||
+            !FSlateApplication::Get().IsActive()) return false;
+        auto* View=HUD->Viewport.Get();
+        const auto Window=View->GetGameViewportWidget();
+        const auto Capture=View->GetMouseCaptureMode();
+        if (GFrameCounter!=Closed+1 || FPlatformTime::Seconds()>Deadline || !Window ||
+            !Window->HasKeyboardFocus() || !Window->HasMouseCapture() || View->IgnoreInput() ||
+            View->GetMouseLockMode()!=EMouseLockMode::LockOnCapture || PC->bShowMouseCursor || PC->IsPaused() ||
+            PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || HUD->CleanView ||
+            (Capture!=EMouseCaptureMode::CapturePermanently &&
+             Capture!=EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown) ||
+            FFieldAccess::Read(*PC).BlocksNewInteraction())
+        { HUD->Notify(TEXT("Return to the field and try Workshop again.")); return false; }
+        const auto Answer=Host->Begin(*PC);
+        if (Answer.Status!=WayfinderII::Bench::Result::Available)
+        { HUD->Notify(UTF8_TO_TCHAR(Answer.Detail)); return false; }
+        if (!Host->Active(*PC) || !Host->Read().Seen.Binding) { Host->Leave(); return false; }
+        HUD->GuideOpen=false;
+        HUD->PriorCapture=Capture;
+        HUD->PriorLock=View->GetMouseLockMode();
+        HUD->HadCursor=PC->bShowMouseCursor;
+        SAssignNew(HUD->Workshop,WayfinderII::SWorkshop,HUD,Host);
+        View->AddViewportWidgetForPlayer(HUD->Player.Get(),HUD->Workshop.ToSharedRef(),120);
+        if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+        PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(HUD->Workshop)
+            .SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways));
+        return false;
+    }));
+}
+
+void AWayfinderHUD::DrawWorkshop()
+{
+    if (!Canvas || !Workshop->Render(*Canvas)) LeaveWorkshop();
+}
+
+void AWayfinderHUD::LeaveWorkshop(bool Restore)
+{
+    if (!Workshop) return;
+    const auto Focused=FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetKeyboardFocusedWidget() :
+        TSharedPtr<SWidget>();
+    if (Focused && !Workshop->HasAnyUserFocus().IsSet() &&
+        (!Viewport.IsValid() || Focused.Get()!=Viewport->GetGameViewportWidget().Get())) Restore=false;
+    Workshop->Detach();
+    if (Viewport.IsValid() && Player.IsValid())
+        Viewport->RemoveViewportWidgetForPlayer(Player.Get(),Workshop.ToSharedRef());
+    Workshop.Reset();
+    if (!Restore || !Session || !Session->PC.IsValid() || !Viewport.IsValid() || !Viewport->IgnoreInput() ||
+        Viewport->GetMouseCaptureMode()!=EMouseCaptureMode::NoCapture ||
+        Viewport->GetMouseLockMode()!=EMouseLockMode::LockAlways) return;
+    auto* PC=Session->PC.Get();
+    PC->SetShowMouseCursor(HadCursor);
+    if (PC->PlayerInput) PC->PlayerInput->FlushPressedKeys();
+    PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(PriorCapture==EMouseCaptureMode::CapturePermanently));
+    Viewport->SetMouseLockMode(PriorLock);
+}
+#else
+bool AWayfinderHUD::WorkshopOffer(FString&) const { return false; }
+void AWayfinderHUD::EnterWorkshop() {}
+void AWayfinderHUD::DrawWorkshop() {}
+void AWayfinderHUD::LeaveWorkshop(bool) {}
+#endif

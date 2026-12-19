@@ -4,7 +4,7 @@
 #include "WayfinderHUD.generated.h"
 
 class SWayfinderMenu;
-namespace WayfinderII { struct FSubmittedGesture; class SWheel; class FOverlayAccess; class FPlacement; }
+namespace WayfinderII { struct FSubmittedGesture; class SWheel; class SWorkshop; class FOverlayAccess; class FPlacement; }
 enum class EExplorerGesture : uint8;
 class FWayfinderSession;
 
@@ -34,6 +34,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
     void OpenFieldActions();
+    bool WorkshopOffer(FString& Hint) const;
+    void EnterWorkshop();
     bool IsGestureWheelOpen() const { return Wheel.IsValid(); }
     void OpenGestureWheel(FKey Key,bool Toggle);
     void CloseGestureWheel(bool Book=false,bool Restore=true);
@@ -66,6 +68,9 @@ private:
     friend class WayfinderII::SWheel;
     TSharedPtr<WayfinderII::FOverlayAccess> GestureAccess;
     TSharedPtr<WayfinderII::SWheel> Wheel;
+    TSharedPtr<WayfinderII::SWorkshop> Workshop;
+    void DrawWorkshop();
+    void LeaveWorkshop(bool Restore=true);
     TSharedPtr<WayfinderII::FPlacement> Construction;
     void DrawConstruction();
     FTimerHandle GestureTimer;

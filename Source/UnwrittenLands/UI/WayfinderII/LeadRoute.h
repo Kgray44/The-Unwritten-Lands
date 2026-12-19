@@ -1,0 +1,85 @@
+#pragma once
+#include "WorkshopHands.h"
+
+namespace WayfinderII::Jig
+{
+// One lead owns the station's preview until cancelled or submitted.
+// The second post is selected explicitly, never inferred on release.
+class LeadRoute
+{
+    std::optional<LeadStart> Start;
+    Model::Id From=0,To=0;
+    int Source=-1,End=-1;
+    Model::Proposal Trial{};
+
+    template<class Station>
+    bool PostVisible(const Model::Snapshot& S,Station& Host,Model::Id Id,int Pin) const
+    {
+        const int I=S.Installed.Index(Id);
+        return I>=0 && Pin>=0 && Pin<=1 && Host.Visible(Id) &&
+            Host.Clear(S.Installed.Parts[I].Post(Pin));
+    }
+public:
+    bool Started() const { return Start.has_value(); }
+    bool Paired() const { return Trial.Key.Sequence!=0; }
+    template<class Station>
+    void Cancel(Station& Host)
+    {
+        if (Trial.Key.Sequence) Host.Cancel(Trial.Key);
+        *this={};
+    }
+    template<class Station>
+    bool Current(const Model::Snapshot& S,Station& Host)
+    {
+        if (S.Read.Status==Model::Result::Available && S.Write.Status==Model::Result::Available &&
+            (!Start || (Start->Seen==S.Seen && PostVisible(S,Host,From,Source) &&
+            (!Paired() || (Trial.Key.Seen==S.Seen && PostVisible(S,Host,To,End)))))) return true;
+        Cancel(Host);
+        return false;
+    }
+    template<class Station>
+    Model::Reply Pick(const Model::Snapshot& S,Station& Host,Model::Id Id,int Pin)
+    {
+        if (!Current(S,Host)) return Model::Reject(Model::Reason::Stale,"Choose a post again");
+        if (Paired()) return Model::Reject(Model::Reason::Busy,"Confirm the lead or cancel");
+        if (!PostVisible(S,Host,Id,Pin))
+            return Model::Reject(Model::Reason::BadPost,"Point at a visible terminal");
+        if (!Start)
+        {
+            Start=LeadStart::Take(S,Id,Pin);
+            if (!Start) return Model::Reject(Model::Reason::BadPost,"Choose an open post");
+            From=Id;
+            Source=Pin;
+            return {Model::Result::Available,Model::Reason::None,"Choose the second post"};
+        }
+        for (int I=0;I<Start->Ends.Count;++I)
+        {
+            const auto& E=Start->Ends.Items[I];
+            if (E.Connection.B!=Id || E.Connection.To!=Pin) continue;
+            if (E.Match.Status!=Model::Result::Available) return E.Match;
+            To=Id;
+            End=Pin;
+            Trial=Host.Preview(Start->Seen,E.Connection);
+            return Trial.State;
+        }
+        return Model::Reject(Model::Reason::BadPost,"No matching post");
+    }
+    template<class Station,class Paint>
+    const Model::Proposal* Show(const Model::Snapshot& S,Station& Host,Sight Ray,Paint Line)
+    {
+        if (!Start || !Current(S,Host)) return nullptr;
+        if (Paired()) return &Trial;
+        Start->Aim(S,Ray,[&](Vec V){ return Host.Clear(V); },Line);
+        return nullptr;
+    }
+    template<class Station>
+    Model::Reply Confirm(const Model::Snapshot& S,Station& Host,Model::Token Displayed)
+    {
+        if (!Current(S,Host) || !Paired() || Displayed!=Trial.Key ||
+            Trial.State.Status!=Model::Result::Preview || !Trial.Lead)
+            return Model::Reject(Model::Reason::Stale,"Review both ends of the lead");
+        *this={};
+        return Host.Submit(Displayed);
+    }
+};
+}

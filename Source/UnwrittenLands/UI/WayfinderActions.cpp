@@ -114,7 +114,7 @@ void AWayfinderHUD::PadActions()
 
 void AWayfinderHUD::OpenGestureWheel(FKey Key,bool Toggle)
 {
-    if (ConstructionActive() || Wheel || Menu || !Session || Session->FrontDoor || !Session->IsReady() ||
+    if (Workshop || ConstructionActive() || Wheel || Menu || !Session || Session->FrontDoor || !Session->IsReady() ||
         !Player.IsValid() || !Viewport.IsValid() || CleanView || CaptureFrame==GFrameCounter) return;
     auto* PC=Session->PC.Get();
     auto* Body=PC->GetCharacter();

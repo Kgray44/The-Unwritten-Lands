@@ -77,13 +77,14 @@ void AWayfinderHUD::TryFrontDoor()
 void AWayfinderHUD::OpenFieldMenu()
 {
     if (ConstructionActive()) { CancelConstruction(); return; }
+    if (Workshop) { LeaveWorkshop(); return; }
     if (Wheel) { CloseGestureWheel(); return; }
     OpenBook(false);
 }
 
 void AWayfinderHUD::OpenBook(bool Direct)
 {
-    if (Menu || !Session || !Session->PC.IsValid() || !Player.IsValid() || !Viewport.IsValid()) return;
+    if (Workshop || Menu || !Session || !Session->PC.IsValid() || !Player.IsValid() || !Viewport.IsValid()) return;
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     AHorizonController* PC = Session->PC.Get();
     // UIOnly is a viewport-wide policy. Do not monopolize a shared split viewport.
@@ -130,6 +131,7 @@ void AWayfinderHUD::CloseFieldMenu()
 void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 {
     CancelConstruction();
+    LeaveWorkshop(RestoreFocus);
     CloseGestureWheel(false,RestoreFocus);
     if (!Menu) return;
     if (Session->Performance) Session->MarkPerformance(false);
@@ -189,6 +191,7 @@ void AWayfinderHUD::DrawHUD()
         if (Session && Session->Performance) Session->MarkPerformance(true);
     }
     if (Wheel && (CleanView || CaptureFrame==GFrameCounter)) CloseGestureWheel();
+    if (Workshop) { DrawWorkshop(); return; }
     if (Menu || Wheel) return;
     if (Construction) DrawConstruction();
     if (ConstructionActive()) return;

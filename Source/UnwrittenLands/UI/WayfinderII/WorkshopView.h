@@ -23,7 +23,9 @@ inline bool InView(AWayfinderHUD& HUD)
         HUD.CaptureFrame==GFrameCounter || (FScreenshotRequest::IsScreenshotRequested() &&
         !FScreenshotRequest::ShouldShowUI())) return false;
     const auto Camera=FFieldAccess::Read(*PC);
-    return Camera.Local && !Camera.Active() && !Camera.InspectReserved && !Camera.HideHUD;
+    const bool WithUI=FScreenshotRequest::IsScreenshotRequested() && FScreenshotRequest::ShouldShowUI() &&
+        !GIsHighResScreenshot && !GIsDumpingMovie;
+    return Camera.Local && !Camera.Active() && !Camera.InspectReserved && (!Camera.HideHUD || WithUI);
 }
 
 // Absolute viewport pixels as supplied by the station's local pointer or reticle.

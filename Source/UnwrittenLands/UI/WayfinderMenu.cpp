@@ -273,6 +273,12 @@ void SWayfinderMenu::BuildPage()
                 : TEXT("Compose a photograph with focus, aperture and exposure controls.");
         }
         if (Ready && !Showcase) OfferFitting();
+        FString WorkshopHint;
+        if (Solo && Ready && !Showcase && !Session->FrontDoor && Session->HUD->WorkshopOffer(WorkshopHint))
+        {
+            Add(TEXT("Workshop"),[this]{ Session->HUD->EnterWorkshop(); },TEXT("Solo"));
+            Rows.Last().Hint=WorkshopHint;
+        }
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
