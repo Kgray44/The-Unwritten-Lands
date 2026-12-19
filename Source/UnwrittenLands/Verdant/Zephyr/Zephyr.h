@@ -10,6 +10,8 @@ struct FLocal;
 struct FStats
 {
     int32 ParentReads{},Emitted{},Contacts{},Alive{},Resting{},Floating{},Visible{},SubmittedTriangles{};
+    // Types submitted to the local batch, before occlusion and clipping.
+    uint32 AirKinds{},WaterKinds{},RestKinds{};
     double CpuMs{};
 };
 

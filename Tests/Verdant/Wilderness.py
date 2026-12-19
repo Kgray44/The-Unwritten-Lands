@@ -39,6 +39,13 @@ def inspect(root,name):
     assert len(files)==len(frames) and frames[-1]-frames[-10]==864
     assert frames[-len(eyes):-9]==[1181+88*i for i in range(len(sites))]
     files=files[-len(eyes):]
+    # One zenith screen, not a canopy survey. Retain the same clear-sky
+    # classifier as CanopyView for the 74 degree and vertical holds.
+    with Image.open(files[1]) as image:
+        assert image.size==(1280,720)
+        r,g,b=np.asarray(image.convert("RGB"),dtype=np.int16).transpose(2,0,1)
+    sky=(b>r+14)&(b>g+3)&(b>138)
+    print(f"Zenith blue {sky.mean():.2%}, middle quarter {sky[180:540,320:960].mean():.2%}")
     squares=re.findall(r"REGION_SAMPLE site=Square(\d) index=\d+ grid=(\d+)",log)
     assert [i for i,_ in squares]==list("0123")
     print(name,"stand and zenith",files[0].name,files[1].name)
@@ -81,6 +88,16 @@ def inspect(root,name):
         for parents,emitted,contacts,live,rest,water,visible,tris,ms in data:
             assert parents<=432 and emitted<=2 and contacts<=25 and rest+water<=live<=24
             assert visible<=live and tris==(384 if visible else 0) and ms>=0
+        kinds=("maple","birch","needle","samara","twig","drop","tuft","pollen","dust","grit","gnat")
+        batches=re.findall(r"WOODLAND_DRIFT .+ air=(\w+) water=(\w+) rest=(\w+)",log)
+        if batches:
+            assert len(batches)==len(data)
+            masks=np.array([[int(v,16) for v in row] for row in batches])
+            assert masks.max()<1<<len(kinds)
+            assert ((data[:,6]>0)==masks.any(axis=1)).all()
+            for index,label in enumerate(("air","water","rest")):
+                print(label,"submitted frames",{k:n for j,k in enumerate(kinds)
+                      if (n:=int(np.count_nonzero(masks[:,index] & (1<<j))))})
         assert data[:,1].sum()>0 and data[:,6].max()>0 and data[-864:,1].sum()>0
         print("Grouped reveals",growth,"emitted / peak live / peak floating / observer emissions",
               data[:,1].sum(),data[:,3].max(),data[:,5].max(),data[-864:,1].sum(),
@@ -92,9 +109,26 @@ def inspect(root,name):
     print("36 s stationary, four-second mean absolute luma changes",np.abs(np.diff(observer,axis=0)).mean(axis=(1,2)).round(2))
 
 
+    forest=[re.findall(pattern,log) for pattern in (
+        r"WILDWOOD_BELT version=2 .+? ids=(\w+)",
+        r"WILDWOOD_CANOPY parents=\d+ snapshot=(\w+)",
+        r"WILDWOOD_(?:REGROWTH|COPSE|EXTRA layer=Juvenile|DRIFTS|BRAKES) proposed=\d+ added=\d+ ids=(\w+)")]
+    return eyes,forest,sky,"WOODLAND_CANOPY complete=1" in log
+
+
+def compare(root,control,trial):
+    eyes,forest,before,old=inspect(root,control)
+    matched,other,after,new=inspect(root,trial)
+    assert not old and new and eyes==matched, "need a control and a full crown trial with identical lenses"
+    assert list(map(len,forest))==[1,1,5] and forest==other, "different stands or understory"
+    print(f"Zenith blue to cover {(before & ~after).mean():.2%}, reopened {(~before & after).mean():.2%}")
+
+
 if __name__=="__main__":
     if sys.argv[1] in ("--route","--bank"):
         print(route(sys.argv[2],sys.argv[1]=="--bank"))
+    elif sys.argv[1]=="--compare":
+        compare(Path(sys.argv[2]),*sys.argv[3:])
     else:
         for name in sys.argv[2:]:
             inspect(Path(sys.argv[1]),name)

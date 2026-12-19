@@ -310,10 +310,12 @@ struct Pool
         for (auto& f:Slots) if (f.Active())
         {
             Move(f,air,dt);
-            // Keep a short approach margin for falling needles above the viewer.
+            // A high occupied point can start outside the visible sphere and
+            // descend through it. Keep the horizontal margin and hard 20 m cap.
             const double limit=std::min(20.,Reach(f.Type)+1.);
             V deltaEye=f.P-eye;
-            if (f.State==Phase::Air && deltaEye.Z>0.) deltaEye.Z*=.65;
+            if (f.State==Phase::Air && deltaEye.Z>0.)
+                deltaEye.Z*=f.Type==Kind::Drop || f.Type==Kind::Needle ? 0. : .65;
             if (f.Age>=f.Life || deltaEye.Squared()>limit*limit || (f.P-eye).Squared()>400.)
             {f={};continue;}
             ++result.Queries;

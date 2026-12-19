@@ -38,7 +38,11 @@ struct FLocal
         for (unsigned Index=0;Index<Draw.Count;++Index)
         {
             const auto& Item=Draw.Items[Index];
-            for (const auto& Vertex:Blade(Drift.Slots[Item.Slot],Item.Scale))
+            const auto& Particle=Drift.Slots[Item.Slot];
+            auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
+                        Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
+            Kinds|=1u<<unsigned(Particle.Type);
+            for (const auto& Vertex:Blade(Particle,Item.Scale))
             {
                 Points[N]=Native(Vertex.Point)*100.;
                 Normals[N]=Native(Vertex.Normal);

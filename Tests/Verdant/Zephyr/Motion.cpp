@@ -261,6 +261,32 @@ int main()
     assert(!Z::Select(stand,Z::Profiles(profiles).first(1),centre,2,misses));
     for (std::size_t i=0;i<stand.Count();++i) profiles[i]=Profile(stand.Parent(i)->Form,unsigned(i));
     CreekRun(fixture,stand,world,ids,profiles);
+    // Use the same actual near-ground draws and weather for both climate
+    // snapshots. Only the regional baseline temperature is changed.
+    auto cold=Verdant::Ecoregions::Defaults;
+    cold.Wildwood.OffsetC=-15.f;
+    assert(cold.Valid());
+    unsigned warmSites=0;
+    Z::Pool vacant;
+    auto surface=[&](Z::V q)->std::optional<Z::Surface>{
+        const auto s=world.At(q.X,q.Y);
+        if (!s) return {};
+        return Z::Surface{s->ElevationM,{s->NormalX,s->NormalY,s->NormalZ}};
+    };
+    for (std::size_t i=0;i<stand.Count();i+=13)
+    {
+        const auto p=*stand.Parent(i);
+        const Z::V eye{p.X,p.Y,p.Z+1.65};
+        const Z::Breeze breeze{{2.,0.,0.},.25,0.,0.};
+        Z::Frame a{},b{};
+        const auto key=Coast::Scramble(unsigned(p.Id));
+        const auto warm=Z::Nearby(world,stand,profiles,vacant,eye,breeze,true,key,surface,a);
+        const auto frozen=Z::Nearby(world,stand,profiles,vacant,eye,breeze,true,key,surface,b,cold);
+        assert(!frozen.Active() && a.Queries==b.Queries);
+        if (warm.Active()) ++warmSites;
+    }
+    assert(warmSites>0);
+    std::printf("Ambient field draws temperate=%u cold=0\n",warmSites);
     unsigned activity[int(Z::Kind::Gnat)+1]{},contacts=0,maxContacts=0,airborneFrames=0;
     for (std::size_t k=0;k<stand.Count();++k)
     {
@@ -324,6 +350,24 @@ int main()
         }
         assert(!pool.Advance(stand,profiles,eye,{},.01,[](Z::V){return std::optional<Z::Surface>{};}).Alive);
     }
+    // The HighFork release is outside the visible sphere until it falls.
+    const auto* high=Seats::Find("SM_Folia_HighFork");
+    assert(high);
+    Z::Pool overhead;
+    overhead.Delay=3.;
+    Z::Flake drip;
+    drip.Parent=1;
+    drip.P=Z::RestPoint({1,202,0.,0.,0.,1.,0.},high->Seats[2]);
+    Z::Drip(drip);
+    assert(overhead.Admit(drip));
+    const Z::V walker{drip.P.X-4.5,drip.P.Y,1.65};
+    bool entered=false;
+    for (int i=0;i<120;++i)
+    {
+        overhead.Advance(stand,profiles,walker,{},1./60.,[](Z::V){return std::optional{Z::Surface{}};});
+        if (Z::DrawList(overhead,walker,24).Count) entered=true;
+    }
+    assert(entered && !overhead.Slots[0].Active());
     Z::Pool distant;
     distant.Delay=1.;
     auto needle=Z::Shed({{1,101,0.,0.,0.,1.,0.},Profile(101)},1);

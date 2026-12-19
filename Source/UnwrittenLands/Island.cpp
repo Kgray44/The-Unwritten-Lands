@@ -1930,9 +1930,10 @@ void AIsland::Tick(float DeltaSeconds)
             WoodlandDriftMaterial.Get(),WoodlandDriftBudget,WoodlandSeats);
         static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
         if (AuditDrift)
-            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f"),
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f air=%x water=%x rest=%x"),
                 DriftStats.ParentReads,DriftStats.Emitted,DriftStats.Contacts,DriftStats.Alive,
-                DriftStats.Resting,DriftStats.Floating,DriftStats.Visible,DriftStats.SubmittedTriangles,DriftStats.CpuMs);
+                DriftStats.Resting,DriftStats.Floating,DriftStats.Visible,DriftStats.SubmittedTriangles,DriftStats.CpuMs,
+                DriftStats.AirKinds,DriftStats.WaterKinds,DriftStats.RestKinds);
     }
     else if (ZephyrLocal) Verdant::Zephyr::Release(ZephyrLocal);
     if (MeadowWind && Ready && Surface)
