@@ -4,6 +4,7 @@
 #include "Verdant/GroundGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
+#include "Verdant/Biosphere/Sward.h"
 #endif
 #include "Verdant/WoodlandDisplay.h"
 #include "CoastLandform.h"
@@ -347,6 +348,10 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
     const auto* Woodland=IsWildwood() ? ReadyValley() : nullptr;
     const auto* Parents=Woodland && Verdant::Wildwood::DisplayLayer(TEXT("WildwoodSward")) ? ReadyCanopy() : nullptr;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const bool FillGaps=Parents && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGap"));
+    int32 Additional=0;
+#endif
     int32 GroundReads=0;
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
@@ -533,18 +538,31 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
             // Leave breaks around the stone rather than tracing its outline.
             const double Pocket=Part ? Coast::Ramp(-.48,.38,Field.Noise(X,Y,1.25,413)) : 1.;
             const double PatchChance=Part ? (.12+.66*Pocket)*(1.-.63*Coast::Ramp(24.,70.,Gap)) : .52;
-            const double Chance=GrassCover*PatchChance*Habitat.Cover;
+            double Chance=GrassCover*PatchChance*Habitat.Cover;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const double OriginalChance=Chance;
+#endif
             double Growth=1.;
             double GrassChance=Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y);
             if (Parents)
             {
-                // 1.26 is the upper bound of Swale density. Nothing else
-                // can promote a rejected cell, including a missing sample.
-                if (Roll>=1.26*Chance) continue;
+                // Only the original primary root can use the cross-grain tuft field.
+                // The canopy density bound applies before the exact shade test.
+                double ExtraCover=0.;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (FillGaps && !Part)
+                    ExtraCover=Verdant::Biosphere::Sward::Gap(Field,X,Y,Z*.01,Grade,
+                        SoilSample->Moisture,Bend,GrassCover,Chance,Roll);
+#endif
+                if (Roll>=1.26*(Chance+ExtraCover)) continue;
                 if (const auto Sample=Parents->At(*Woodland,X,Y))
                 {
                     ++GroundReads;
                     const auto Site=Verdant::Wildwood::Swale(Field,X,Y,*Sample);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (ExtraCover>0.)
+                        Chance+=Verdant::Biosphere::Sward::Lit(ExtraCover,Sample->Shade,Site.Stature);
+#endif
                     GrassChance=Site.Density;
                     Growth=Site.Stature;
                 }
@@ -602,8 +620,15 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                 }
 #endif
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FillGaps && Roll>=OriginalChance*GrassChance) ++Additional;
+#endif
         }
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (FillGaps && Additional && FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_GAP tile=%d/%d added=%d"),Key.X,Key.Y,Additional);
+#endif
     if (Parents && GroundReads && FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SWARD tile=%d/%d snapshot=%016llx sampled=%d kept=%d"),
                Key.X,Key.Y,uint64(Parents->Snapshot()),GroundReads,Plants.Num());

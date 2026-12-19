@@ -38,18 +38,28 @@ def band_energy(luma):
 
 def measure(log):
     text=log.read_text(errors="replace")
-    assert "-WildwoodReachReview" in text and "-WildwoodStudy" not in text
+    assert "-WildwoodReachReview" in text
+    corrie = "-WildwoodCorries" in text
+    assert corrie == ("-WildwoodStudy" in text)
     eyes=audit(log)
     water=re.findall(r"REGION_WATER [^\r\n]+", text)
     assert len(eyes)==8 and len(water)==3
-    assert [int(x) for x in re.findall(r'CsvExecCommand : Shot" \[Frame (\d+)\]',text)][16:22]==[
+    # Direct Corrie starts in the valley and omits three picker captures.
+    shots = [int(x) for x in re.findall(r'CsvExecCommand : Shot" \[Frame (\d+)\]',text)]
+    before = text[:text.index('CsvExecCommand : Shot" [Frame 1359]')]
+    first = shots.index(1359) + before.count('CsvExecCommand : Genesis.BookRoute Frame"')
+    assert first == (16 if corrie else 19)
+    assert shots[16:22]==[
         1359,1373,1447,1461,1535,1549]
     folder=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor"
     print(log.stem, "site / area / median Y / % Y>245 / mean horizontal step / change over 14 frames")
-    for name,areas in PATCHES.items():
-        idx=19+2*REACH.index(name)
+    # The 204 gravel and glare boxes do not register on 232. Use the same
+    # central square about the measured channel target at all three sites.
+    areas_by_site = {k: ((544,264,736,456),) for k in PATCHES} if corrie else PATCHES
+    for name,areas in areas_by_site.items():
+        idx=first+2*REACH.index(name)
         pair=[frame(folder,i) for i in (idx,idx+1)]
-        if name=="Riffle":
+        if name=="Riffle" and not corrie:
             for i,v in enumerate(pair):
                 print("Highlight period px / share % / RMS",idx+i,*(round(float(t),3) for t in band_energy(v)))
         for area,(x,y,r,b) in zip(("centre","bed"),areas):

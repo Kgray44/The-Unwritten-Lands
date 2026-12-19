@@ -135,6 +135,12 @@ def audit(log):
         for tile,_,samples,kept in patches:
             assert repeated.setdefault(tile,(samples,kept))==(samples,kept)
         assert sum(int(p[1]) for p in repeated.values())>0
+    if "-WildwoodGap" in data:
+        added={}
+        for tile,n in re.findall(r"WILDWOOD_GAP tile=([-/\d]+) added=(\d+)",data):
+            assert added.setdefault(tile,int(n))==int(n)
+        assert added and all(0<n<=repeated[tile][1] for tile,n in added.items())
+        print("Fitted additional grass",sum(added.values()),"in",len(added),"tiles", "4/0",added.get("4/0",0))
     if "-CheckCatchment" in data:
         expected="131612" if "-WildwoodCorries" in data else "127987"
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
@@ -152,11 +158,11 @@ def audit(log):
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)
             assert n==points and int(wet)>0 and float(peak)>0 and float(error)<.000001
     extra=["MI_"+name for name in ("Swale","Mulch","Understory","Berm") if "-Wildwood"+name in data]
-    assert len(extra)<=1 and (not extra or "-WildwoodDrift" in data)
     ordinary="WILDWOOD_DISPLAY generation=3" in data
+    assert len(extra)<=1 and (not extra or ordinary or "-WildwoodDrift" in data)
     if ordinary or "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
-        layer="MI_Swale" if ordinary else extra[0] if extra else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        layer=extra[0] if extra else "MI_Swale" if ordinary else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
         assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:

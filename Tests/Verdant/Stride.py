@@ -18,15 +18,22 @@ def run(log):
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)
     assert ",".join(f"{i}:{cmd}" for cmd,i in events)==route(), events
     session,=data.split("VALLEY_GENESIS recipe=8")[1:]
-    proof=wildwood_receipt(session, cover=True, vale="-WildwoodHerbControl" not in data,
+    ridge = "-WildwoodRidge" in data
+    proof=wildwood_receipt(session, ridge=ridge, cover=True, vale="-WildwoodHerbControl" not in data,
                           litter="WILDWOOD_LITTER building=" in data)
-    assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
-    assert proof[1][:4]==("17122","16339","1541","665")
+    if ridge:
+        assert proof and proof[0][:2]==("1446","1366") and proof[0][-1]=="128116e085d8e493"
+        assert proof[1][2]=="1366"
+    else:
+        assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
+        assert proof[1][:4]==("17122","16339","1541","665")
     assert "WILDWOOD_TRAVEL requested=1" in data
     start=session.index('CsvExecCommand : Input.+key W"')
     end=session.index('CsvExecCommand : Input.-key D"')
-    assert session.index("LANDSCAPE ready trees=1541")<start
-    if "WILDWOOD_DISPLAY generation=" in data and "-WildwoodCompare" not in data:
+    assert session.index("LANDSCAPE ready trees="+proof[0][1])<start
+    if ridge:
+        assert all(session.index(tag)<start for tag in ("WILDWOOD_COPSE proposed=", "WILDWOOD_LITTER bound=1"))
+    elif "WILDWOOD_DISPLAY generation=" in data and "-WildwoodCompare" not in data:
         assert woodland_ready(session[:start])
     if "-WildwoodRegrowth" in data:
         assert session.index("WILDWOOD_REGROWTH proposed=")<start
@@ -50,7 +57,7 @@ def run(log):
         misses=[lo+i for i,r in enumerate(rows) if float(r[header.index("FrameTime")])>1000/60]
         print(label,hi-lo,"p95", {k:round(v["p95"],3) for k,v in table.items()},
               "frame p99",table["FrameTime"]["p99"],"misses",len(misses),misses[:12])
-    return meta,floor
+    return meta,floor,proof
 
 
 if __name__=="__main__":
