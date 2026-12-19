@@ -1,5 +1,7 @@
 # Verdant V3 · Biosphere
 
+**Connected forests** · [Three fresh populations, editor comparisons, measured traversal and optional taller understory](Belt.md). Physical reconstruction passed Core’s BeltC editor route. Mixed species and taller colonies have offline evidence only.
+
 **Wildwood** · [Vale meshes, canopy masks, connected low colonies and nursery](Wildwood.md) are ready for Core review. Core owns activation and the shared writer. Earlier builds below remain separate.
 
 ## Historical Windward understory
