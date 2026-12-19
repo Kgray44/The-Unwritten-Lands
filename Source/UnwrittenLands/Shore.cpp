@@ -396,7 +396,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             // soles in this update. The controller coalesces their sound.
             if (Continuous && Walker->IsLocallyControlled())
                 if (auto* PC=Cast<AHorizonController>(Walker->GetController()))
-                    PC->PlayPlant(*this,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I);
+                    PC->PlayPlant(*this,Local,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I);
             if (Spray && (Fx.Dust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,Fx.Dust,Fx.Droplets);
             if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
             {

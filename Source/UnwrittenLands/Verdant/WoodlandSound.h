@@ -5,6 +5,31 @@
 
 namespace Verdant::Sound
 {
+// A single short layer over an existing supported footstep. Index 0/1 are
+// curled and folded leaves, 2 is needle drag and 3 is a dry twig fracture.
+struct SoleDetail
+{
+    int Clip=-1;
+    float Gain=0.f,Pitch=1.f;
+};
+inline SoleDetail Sole(double leaves,double needles,double broken,double moss,double wet,
+                       double dryGround,double depthCm,double roll,double variation)
+{
+    for (double v:{leaves,needles,broken,moss,wet,dryGround,roll,variation})
+        if (!(v>=0. && v<=1.)) return {};
+    const double litter=leaves+needles;
+    if (!(depthCm<=0.) || !std::isfinite(depthCm) || litter<.025 || dryGround<.12) return {};
+    const double cover=std::min(1.,litter*1.9);
+    const double gain=cover*dryGround*(1.-wet)*(1.-.46*moss);
+    if (gain<.065) return {};
+    const double fracture=.25*broken*(1.-wet);
+    if (roll<fracture) return {3,float(.62*gain),float(.82+.35*variation)};
+    // Vary species in proportion to actual deposits at this foot.
+    const bool broad=(roll-fracture)*litter<leaves*(1.-fracture);
+    return {broad ? int(variation>=.5) : 2,float((broad ? .48 : .31)*gain),
+            float(.91+.23*variation-.16*wet)};
+}
+
 // Listener-local targets for the existing wind, surf and tread voices.
 // Shade and litter are read from the accepted trees, independently of LOD.
 struct Habitat

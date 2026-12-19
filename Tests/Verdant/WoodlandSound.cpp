@@ -5,6 +5,26 @@
 int main()
 {
     using namespace Verdant::Sound;
+    // Dry leaves and needles follow the measured sole site. Stone, open
+    // water and soaked ground cannot insert a second brittle contact.
+    unsigned played[4]{};
+    for (int i=0;i<4096;++i)
+    {
+        const double roll=i/4096.,v=(i*513%4096)/4096.;
+        auto dry=Sole(.49,.41,.23,.11,0.,1.,0.,roll,v);
+        assert(dry.Clip>=0 && dry.Clip<4 && dry.Gain>=0.f && dry.Gain<.63f && dry.Pitch>.7f && dry.Pitch<1.21f);
+        ++played[dry.Clip];
+        assert(Sole(0.,0.,1.,0.,0.,1.,0.,roll,v).Clip==-1);
+        assert(Sole(.5,.5,1.,0.,1.,1.,0.,roll,v).Clip==-1);
+        assert(Sole(.5,.5,1.,0.,0.,0.,0.,roll,v).Clip==-1);
+        assert(Sole(.5,.5,1.,0.,0.,1.,.01,roll,v).Clip==-1);
+        assert(Sole(0.,.6,0.,.8,0.,1.,-10.,roll,v).Clip==2);
+        auto damp=Sole(.6,0.,0.,0.,.5,1.,0.,roll,v);
+        assert(damp.Clip==int(v>=.5) && damp.Gain<Sole(.6,0.,0.,0.,0.,1.,0.,roll,v).Gain);
+    }
+    assert(Sole(NAN,0.,0.,0.,0.,1.,0.,0.,0.).Clip==-1);
+    for (unsigned count:played) assert(count>0);
+    std::printf("4096 mixed dry steps clips=%u/%u/%u/%u PASS\n",played[0],played[1],played[2],played[3]);
     auto sun=Listen({0.,0.,0.,0.,0.,1.,70.,1.});
     auto pine=Listen({1.,.8,0.,.6,.3,.1,32.,1.});
     auto oak=Listen({1.,0.,.8,0.,0.,.1,32.,1.});

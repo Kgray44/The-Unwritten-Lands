@@ -169,6 +169,7 @@ void UWayfinderPreferences::ApplyAudio()
     Trim(Island->Showers, Options.Rain);
     Trim(Island->Splash, Options.Steps);
     for (const auto& Sound : Island->Treads) Trim(Sound, Options.Steps);
+    for (const auto& Sound : Island->WoodlandSteps) Trim(Sound, Options.Steps);
 }
 
 bool UWayfinderPreferences::Apply(const FWayfinderOptions& Draft)

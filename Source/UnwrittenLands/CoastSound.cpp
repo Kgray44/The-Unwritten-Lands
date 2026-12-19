@@ -187,7 +187,7 @@ bool DistanceTreads()
 }
 }
 
-void AHorizonController::PlayPlant(AIsland& Island,const Coast::FootSurface& Site,
+void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,
     const Coast::FootResponse& Response,double Film,double DepthCm,double VelocityCmS,
     double FallCmS,double Time,int32 Side)
 {
@@ -209,6 +209,33 @@ void AHorizonController::PlayPlant(AIsland& Island,const Coast::FootSurface& Sit
         const float Pitch=1.f-.12f*SoftTread+.15f*DryLeafTread;
         UGameplayStatics::PlaySound2D(this,Dry,Island.Ambience*float(BodyGain)*Gain,
             float(Mix.BodyPitch)*Pitch,0.f,nullptr,this,false);
+        if (Island.WoodlandSteps.Num()==4 && Island.Recipe.ForestVersion==2 &&
+            Island.IsWildwood() && DepthCm<=0. && Site.Grass+Site.Soil>=.12)
+        {
+            const auto* Trees=Island.ReadyCanopy();
+            const auto* Land=Island.ReadyValley();
+            const auto Mat=Trees && Land ? Trees->At(*Land,LocalM.X,LocalM.Y) : std::nullopt;
+            if (Mat)
+            {
+                const double Moisture=FMath::Max(Film,double(Island.GroundWetness(Time)));
+                const uint32 Variation=Coast::Scramble(uint32(Footfall)+Island.Digest);
+                const auto Detail=Verdant::Sound::Sole(Mat->Leaves,Mat->Needles,Mat->Breakage,
+                    Mat->Moss,Moisture,FMath::Min(1.,Site.Grass+Site.Soil),DepthCm,
+                    double(Variation & 65535u)/65536.,double(Variation>>16)/65536.);
+                if (Detail.Clip>=0)
+                {
+                    auto* Layer=Island.WoodlandSteps[Detail.Clip].Get();
+                    if (Layer)
+                    {
+                        const float Level=Island.Ambience*float(BodyGain)*Detail.Gain;
+                        UGameplayStatics::PlaySound2D(this,Layer,Level,Detail.Pitch,0.f,nullptr,this,false);
+                        if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
+                            UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOLE foot=%d clip=%d level=%.5f pitch=%.3f wet=%.3f leaves=%.3f needles=%.3f"),
+                                Footfall,Detail.Clip,Level,Detail.Pitch,Moisture,Mat->Leaves,Mat->Needles);
+                    }
+                }
+            }
+        }
     }
     if (WaterGain>=.025)
         UGameplayStatics::PlaySound2D(this,Wet,Island.Ambience*float(WaterGain),float(Mix.WaterPitch),0.f,nullptr,this,false);

@@ -250,6 +250,14 @@ AIsland::AIsland()
     static ConstructorHelpers::FObjectFinder<USoundBase> Fast(TEXT("/Game/UnwrittenLands/Audio/SW_Riffle.SW_Riffle"));
     Runnel=Run.Object;
     Riffle=Fast.Object;
+    for (const TCHAR* Clip:{TEXT("SW_Curl"),TEXT("SW_LeafFold"),TEXT("SW_NeedleScuff"),TEXT("SW_Twig")})
+    {
+        const FString Package=FString(TEXT("/Game/UnwrittenLands/Audio/"))+Clip;
+        if (!FPackageName::DoesPackageExist(Package)) { WoodlandSteps.Reset(); break; }
+        ConstructorHelpers::FObjectFinder<USoundBase> Layer(*(Package+TEXT(".")+Clip));
+        if (!Layer.Succeeded()) { WoodlandSteps.Reset(); break; }
+        WoodlandSteps.Add(Layer.Object);
+    }
     bReplicates = true;
     bAlwaysRelevant = true;
     bNetLoadOnClient = true;

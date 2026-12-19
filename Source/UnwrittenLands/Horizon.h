@@ -423,6 +423,9 @@ public:
                        float& Current, float& Breakup) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TArray<TObjectPtr<USoundBase>> Treads;
+    // Optional close contact layers in leaf curl, fold, needles, twig order.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
+    TArray<TObjectPtr<USoundBase>> WoodlandSteps;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound", meta=(ClampMin="0",ClampMax="1"))
     float Ambience = .54f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sun", meta=(ClampMin="3",ClampMax="30",Units="deg"))
@@ -721,7 +724,7 @@ public:
     static const TArray<FExplorerKey>& Bindings();
     static bool FieldTrial();
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
-    void PlayPlant(AIsland& Island,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
+    void PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
                    double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
