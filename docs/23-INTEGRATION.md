@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Windows 121 · 19 December 2026, 03:49 EST
+
+Published `a509b92d` after both woodland signatures passed in Win64 Development. Core owns the next separate editor qualification. Terrain `12a5cce0` is in the fresh Headwall route at `150d6774`. Bank and juvenile readers `e01982e5` and `7bf6a6db` use signed active water, staged UV reads and optional groups. `1d854d57` selects separate test assets and `86feea39` samples visible grants. None changes saved placements. The previous UI redesign stays abandoned. Wayfinder II C2 failed the return from Pause to Gestures. C3 compiled privately and still needs the real route and separate design, accessibility and owner decisions.
+
 ## Woodland integration · 19 December 2026, 03:27 EST
 
 Core owns shared terrain, masks, materials, travel and publication. Editor 23f24561 includes the following comparisons. Delivery evidence lives in [the log](STATUS.md).

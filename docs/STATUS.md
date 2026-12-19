@@ -1,5 +1,18 @@
 # Genesis delivery log
 
+## Windows 121 · 19 December 2026
+
+**PASS** for the Win64 Development publication at `a509b92dd7b0eaa7fcf2f5110039d73a2633b8a3`. The verified and published receipts agree. Both 121-WildwoodSmoke and 121-CorrieSmoke pass WoodlandPublication, including the platform-specific river and canopy signatures. Solo F10 opens Explore Verdant Valleys. The first walk now shows broken ledges, fuller spruce tops, shaded duff, moss and shrubs. Both forests registered a family of three deer and five squirrels. A registration count does not establish close hoof or paw contact.
+
+| 121 ordinary forest | Trees | Physical trunks | First plants | Understory additions | Shrubs | Visible rock ledges |
+|---|---:|---:|---:|---:|---:|---:|
+| Wildwood | 1,608 | 1,541 | 17,122 | 7,121 | 328 | 1,050 |
+| High Corrie | 1,008 | 932 | 14,988 | 4,674 | 206 | 756 |
+
+ForestWalk measured the same 278 Wildwood floor samples on 118 and 121. Over 168 moving frames away from captures at 1280 × 720, frame p95 went from 13.602 to 12.941 ms, GPU p95 from 9.537 to 9.142 ms. Draw calls p95 rose from 432 to 484 and local GPU memory from 3,235 to 3,333 MB. High Corrie on 121 measured 12.431 ms frame and 10.197 ms GPU. No full-session 60 fps, co-op or human acceptance claim. The Wildwood skyline still follows a long diagonal. High Corrie has sparse ground cover, bright bare slopes and angular foliage.
+
+**Editor experiments only.** Headwall, independent seepage, the river reflection treatment, brighter distant soil relief and supplemental juvenile trees and streamside plants require individual review. Existing slots retain their original terrain and stand identities.
+
 ## Two woodland returns and High Corrie relief / a509b92d
 
 **PASS in standalone Unreal** with the 23f24561 module. The added a509b92d material is an isolated water trial. WildwoodWalkF and CorrieWalkMenuB entered through F10, walked, saved with K, changed worlds with N and returned with B. Both restored the exact XY (47.71753, 3.46336 m), original canopy signatures, and all 94 and 79 observed grass tile counts. The rigid moss follows the trail wear at two of 453 and one of 474 sites. Existing bilberry stayed in both worlds.
