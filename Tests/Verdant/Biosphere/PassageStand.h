@@ -158,6 +158,12 @@ struct PassageStand:PrecisionStand
     }
 
     explicit PassageStand(const Terra::Valley::World& world):
+        PassageStand(world,[](const auto& w,const auto& river,const auto& q){
+            return Terra::Valley::Arrival::Inspect(w.Field,8,w,river,q).has_value();
+        }) {}
+
+    template<class Inspect>
+    PassageStand(const Terra::Valley::World& world,const Inspect& inspect):
         PrecisionStand(TerrainOnly{},world)
     {
         River.FocusRapids();
@@ -166,7 +172,7 @@ struct PassageStand:PrecisionStand
         basin.Gather(world.Course,[&](int k){return Grid.at(k);});
         Coast::Discharge q;
         q.Build(Field,River,[&](double x,double y){return Base(x,y);},true,&world.Course,&basin);
-        assert(Terra::Valley::Arrival::Inspect(Field,8,world,River,q));
+        assert(inspect(world,River,q));
         Canopy();
         TidalBed();
         Floor();
