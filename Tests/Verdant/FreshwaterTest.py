@@ -111,7 +111,7 @@ float4 main() : SV_Target0 {
     if run:
         native=native.with_name("M_WhiteRun.uasset")
     if fray:
-        native=native.with_name("M_Spindrift.uasset")
+        native=native.with_name("M_RiffleSpray.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1

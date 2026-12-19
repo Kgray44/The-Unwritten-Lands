@@ -299,7 +299,7 @@ def spindrift(source):
 def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False,fray=False):
     require(sum(map(bool,(current,irregular,shoal,wind,transfer,run,fray)))<=1,"choose one current treatment")
     if fray:
-        return PROJECT.with_name("Spindrift128"),spindrift,"M_Spindrift"
+        return PROJECT.with_name("Spindrift128"),spindrift,"M_RiffleSpray"
     if run:
         return PROJECT.with_name("WhiteRun127"),white_run,"M_WhiteRun"
     if transfer:

@@ -31,7 +31,7 @@ def check(log,control,spindrift=False):
         assert "-WoodlandOutlet" not in text
         if spindrift:
             assert re.findall(r"WILDWOOD_RIVER ([^\r\n]+)",text)==[
-                "film=M_Spindrift sampled=61809 points=61809 bytes=988944"]
+                "film=M_RiffleSpray sampled=61809 points=61809 bytes=988944"]
         else:
             assert run_installed(text,False)
         assert re.search(r"WILDWOOD_OPTICS vertices=61809 missing=0 .* error_m=0\.0000000\d\d",text)

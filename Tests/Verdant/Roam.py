@@ -100,6 +100,7 @@ def shade_receipt(data,digest):
     header=f"WILDWOOD_DRIFTS proposed={planned} added={sum(counts)} ids={ids} bytes="
     assert data.count("WILDWOOD_DRIFTS ")==1 and data.index("WILDWOOD_EXTRA layer=Juvenile")<data.index(header)<stop
     assert data.count("WILDWOOD_SHADE ")==4
+    assert data.index(header)<data.index("WILDWOOD_SHADE ")<data.index("WILDWOOD_REGROWTH proposed=")<stop
     rows=re.findall(r"WILDWOOD_SHADE code=(\d+) form=(\w+) total=(\d+) class=(\d)\b",data[:stop])
     names=("Nursery_SpruceSeedling","Young_CopperCurl","Young_ForkedFan","Young_LowTuft")
     assert rows==[(str(code),name,str(count),stem) for code,name,count,stem in zip((414,503,504,518),names,counts,"1332")]
@@ -272,7 +273,12 @@ def audit(log):
         assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
     if "-BrookWater" in data or "-CapillaryWater" in data or "-WhiteRunWater" in data:
         assert "-WildwoodWater" in data and "-CreekFlowAudit" in data
-    if "-WoodlandRunCheck" in data and "-WoodlandOutlet" not in data:
+    if "-SpindriftWater" in data:
+        assert "-WoodlandRunCheck" in data and "-WoodlandOutlet" not in data and "-WildwoodWater" not in data
+        nodes=65425 if eyes[0][0]=="996ef6ce" else 61809
+        assert re.findall(r"WILDWOOD_RIVER ([^\r\n]+)",data)==[
+            f"film=M_RiffleSpray sampled={nodes} points={nodes} bytes={16*nodes}"]
+    elif "-WoodlandRunCheck" in data and "-WoodlandOutlet" not in data:
         from Package import run_installed
         assert "-WildwoodWater" not in data and run_installed(data,"digest=996ef6ce" in data)
     elif "-WildwoodReachReview" in data and "-WildwoodWater" not in data:

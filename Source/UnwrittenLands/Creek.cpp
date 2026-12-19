@@ -322,10 +322,12 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         if (Fresh && Verdant::Wildwood::ReviewLayer(TEXT("SpindriftWater")) &&
             Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck")))
         {
-            const TCHAR* Path=TEXT("/Game/UnwrittenLands/Verdant/Water/M_Spindrift.M_Spindrift");
-            if (FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Water/M_Spindrift")))
-                if (auto* Alternative=LoadObject<UMaterialInterface>(nullptr,Path))
-                    if (Alternative->GetPathName()==Path) Fresh=Alternative;
+            const TCHAR* Path=TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleSpray.M_RiffleSpray");
+            if (FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleSpray")))
+            {
+                auto* Alternative=LoadObject<UMaterialInterface>(nullptr,Path);
+                if (Alternative && Alternative->GetPathName()==Path) Fresh=Alternative;
+            }
         }
         if (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWater")))
         {
