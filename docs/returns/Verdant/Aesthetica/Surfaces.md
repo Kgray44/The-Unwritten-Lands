@@ -2,6 +2,24 @@
 
 Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extension and combined author `6134bf1f`. Core owns admission, playtest cameras and publication.
 
+## Ecotone · forest and meadow trial
+
+**Source only.** Windows 128 `a02042bb`, BookRoute Wildwood, Corrie and Ridge, frames 7, 11 and 14, showed pale, uninterrupted lanes on the approach and large bare stone surfaces. Each smoke log had MI_Mulch and a bound canopy. Woodland potential could force full humus over thatch even at a treeless patch. For example, the Drumlins survey at (48, 0) m gives Woods .88, moisture .56 and zero needle or leaf signal. The other cause is actual spacing and ground cover. V4 does not place plants or cover a cliff with turf.
+
+[Ecotone](../../../../Tools/Verdant/Aesthetica/Ecotone.py) keeps the project's four original 84 cm litter pages, grain, height, leaf tips and wetting law. It restores thatch at low measured litter mass per patch, varies the needle and leaf mould, concentrates moss in moist depressions and dries meadow on exposed ground. Exposure approximates Terra's elevation and east-west grade terms. It omits curvature, shore and live gusts. Identical inputs give identical surfaces on every island. No new sample site, sampler, map, field writer, geometry or imported content. Additional arithmetic and simultaneous reads of the two existing pages at some margins remain costs.
+
+**PASS offline.** [EcotoneScale.py](../../../../Tests/Verdant/Aesthetica/EcotoneScale.py) checks the exact native Mulch expression, original surveys, atlas inputs and optional Biosphere `--belt` and `--mixed` directories. Mix488bFast at Core `488b3c1f` includes both populations. All three 257² height arrays matched their original terrain controls. The 119-node approach per island covers x 0–64, y ±12 m. The tree comparison uses proposed mixed positions beyond 26 m channel distance, interpolated coarse controls and a 3.5 mm footprint. It counts where the dry eligibility times the Mulch layer exceeds .5 before colour weighting. The earlier draft `4320b2c1` attenuated mixed soil twice. The correction keeps the existing layer budget and protects bare stone, talus, cliff, strand, wash and disturbed ground.
+
+| Island | Mixed mean needles / leaves on approach | First draft → corrected tree positions above .5 | Near approach sites with extra atlas reads |
+|---|---:|---:|---:|
+| Wildwood | .156 / .381 | 5,792 → 6,229 of 8,670 | 1 of 94 |
+| High Corrie | .158 / .332 | 3,122 → 3,753 of 6,159 | 3 of 66 |
+| Wildwood Ridge | .245 / .180 | 3,417 → 4,150 of 7,839 | 0 of 74 |
+
+The 234 near approach sites are full soil only. Both graphs contain 26 texture sample expressions. Modeled read changes ranged from −6 to +4, with a possible +6 if all three patches require the second pair. The isolated near fade at .25 mm footprint increments peaked at .00601 change in linear Y correction across controls and trials including off-route sites. This holds atlas level and filtered fields fixed. None of these values measures rendered area, motion, GPU time or memory residency.
+
+**NOT RUN in engine.** After player release and Core signal, use private `Stage.py --ecotone`, `AuthorEcotone.py -AuthorVerdantEcotone`, verify `VA_ECOTONE_AUTHORED`, shader log and `Native.py --ecotone`. Expect M_Ecotone and MI_Ecotone only. The [proposed patch](../../../../Tools/Verdant/Aesthetica/WildwoodEcotone.patch) targets Core `488b3c1f` and passes a read-only apply check on `a72f916e`. Core alone can opt in with `-WildwoodEcotone` under the existing standalone Development Editor review. Require `WILDWOOD_ECOTONE bound=1` and matching valid litter snapshots. Keep population, camera, exposure, weather and route fixed. Approach and back away through the wood edge, inspect leaf colour and distant bands, then check wet tracks, creek, crag and strand under ordinary light and the Five Faces. Record clean timings separately. Drop the switch for Mulch. A missing canopy bypasses the new layer.
+
 ## Evidence
 
 - PASS isolated. Four checks cover the two exact original graphs, footprint preservation, channel and rain inputs, wrapped gradients, directions and three source sets. All five offline shaders compiled with Windows SDK DXC 10.0.26100.0. The two constrained source reviews on `98b1a628` led to filtering only the fine relief by footprint and keeping the original materials for cost comparisons.

@@ -1,0 +1,85 @@
+--- a/Source/UnwrittenLands/Verdant/Aesthetica/WildwoodStudies.h
++++ b/Source/UnwrittenLands/Verdant/Aesthetica/WildwoodStudies.h
+@@ -12,6 +12,7 @@
+ {
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+     if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/MI_Massif.MI_Massif")) return true;
++    if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Ecotone/MI_Ecotone.MI_Ecotone")) return true;
+ #endif
+     return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale.MI_Swale")
+         || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch");
+@@ -89,18 +90,19 @@
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ // Called only for the existing standalone review path after Mulch has
+ // been admitted. Any missing, edited or incompatible input keeps Mulch.
+-inline UMaterialInterface* Massif(UMaterialInterface* Control)
++inline UMaterialInterface* FromMulch(UMaterialInterface* Control,bool bEcotone)
+ {
+     check(IsInGameThread());
+     if (!IsValid(Control) || Control->GetPathName()!=
+         TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch")) return Control;
+-    const TCHAR* Package=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/MI_Massif");
++    const TCHAR* Kind=bEcotone ? TEXT("Ecotone") : TEXT("Massif");
++    const FString Folder=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/%s/"),Kind);
++    const FString Package=Folder+TEXT("MI_")+Kind;
+     if (!FPackageName::DoesPackageExist(Package)) return Control;
+-    const FString Object=FString(Package)+TEXT(".MI_Massif");
++    const FString Object=Package+TEXT(".MI_")+Kind;
+     auto* Trial=LoadObject<UMaterialInstance>(nullptr,*Object);
+     if (!IsValid(Trial) || Trial->GetPathName()!=Object || !IsValid(Trial->Parent.Get()) ||
+-        Trial->Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/M_Massif.M_Massif"))
+-        return Control;
++        Trial->Parent->GetPathName()!=Folder+TEXT("M_")+Kind+TEXT(".M_")+Kind) return Control;
+     for (const TCHAR* Name : {TEXT("LitterMix"),TEXT("CanopyValid"),TEXT("LitterRetention"),TEXT("HumusCover"),
+          TEXT("GroundWetness"),TEXT("WetDarkening"),TEXT("WetGloss"),TEXT("DetailStrength"),TEXT("GrainRelief"),
+          TEXT("DriftMix"),TEXT("DriftRelief"),TEXT("ValleyMix"),TEXT("BankBlend"),TEXT("CatchmentMix"),
+@@ -121,6 +123,13 @@
+         if (!Control->GetTextureParameterValue(Key,A) || !Trial->GetTextureParameterValue(Key,B) ||
+             !IsValid(A) || A!=B) return Control;
+     }
++    if (bEcotone)
++    {
++        float Gain=0.f;
++        if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("EcotoneMix")),Gain) ||
++            Gain!=1.f) return Control;
++        return Trial;
++    }
+     for (const TCHAR* Name : {TEXT("MassifMix"),TEXT("MassifRelief")})
+     {
+         float Gain=0.f;
+@@ -131,6 +140,11 @@
+         !IsValid(Section) || Section->GetPathName()!=
+         TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Massif/T_Massif_Field.T_Massif_Field")) return Control;
+     return Trial;
++}
++
++inline UMaterialInterface* Massif(UMaterialInterface* Control)
++{
++    return FromMulch(Control,false);
+ }
+
+ // Separate review on a freshly created Massif MID. The validated parent,
+--- a/Source/UnwrittenLands/Island.cpp
++++ b/Source/UnwrittenLands/Island.cpp
+@@ -1220,7 +1220,20 @@
+                                             UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_MULCH fallback=%s"),*Layer->GetName());
+                                         }
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+-                                        if (Mulch && GetNetMode()==NM_Standalone &&
++                                        const bool bEcotone=Mulch && GetNetMode()==NM_Standalone &&
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodEcotone"));
++                                        if (bEcotone &&
++                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
++                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodLamina")) &&
++                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSubdued")) &&
++                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
++                                        {
++                                            auto* Candidate=Verdant::Aesthetica::Study::FromMulch(Layer,true);
++                                            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_ECOTONE bound=%d material=%s"),
++                                                int32(Candidate!=Layer),*GetNameSafe(Candidate));
++                                            Layer=Candidate;
++                                        }
++                                        if (!bEcotone && Mulch && GetNetMode()==NM_Standalone &&
+                                             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
+                                             !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
+                                         {

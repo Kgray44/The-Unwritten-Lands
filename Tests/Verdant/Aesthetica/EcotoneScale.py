@@ -45,8 +45,8 @@ def atlas(channel):
         2048,2048,4)[:,:,[2,1,0,3]]
 
 
-def dry(z,disturbance,stone=0.,apron=0.,water=0.,mask=0.):
-    return (u(4.5,7.,z)*(1.-stone)*(1.-apron)*(1.-u(0.,.01,water))*
+def dry(z,disturbance,stone=0.,talus=0.,water=0.,mask=0.):
+    return (u(4.5,7.,z)*(1.-u(.65,1.,stone))*(1.-u(.16,.67,talus))*(1.-u(0.,.01,water))*
             (1.-u(0.,.05,mask))*(1.-u(.12,.57,disturbance)))
 
 
@@ -72,7 +72,7 @@ def response(base,canopy,wind,damp,opening,rock,noise,basin,weight,near):
 
 def limits():
     assert dry(7.,0.)==1.
-    for k in ("stone","apron","water","mask"):
+    for k in ("stone","talus","water","mask"):
         assert dry(7.,0.,**{k:1.})==0.
     assert dry(4.5,0.)==dry(8.,.57)==0.
     # Identical incident light, source colour, grade and substrate.
@@ -100,6 +100,52 @@ def broad(site,canopy,wind,room):
     before = blend(bulk,blend(floor,silt,bare),.28+.59*drop)
     after = response(before,canopy,wind,damp,gaps,site[:,3],0.,0.,room,0.)
     return before,after
+
+
+TREE_CSV = ("0b01c61704098e3e7dad08c57cab8b722efb672e287d3ad10b28566404d17de7",
+            "69126dd691412199a8d9674d30b70b87b99f4f0646dcca6a32a7e022612ee7aa",
+            "304cf3be7369696036c61909a4b44f43d6038271615ec3c1d5b3f1fdb1d0f640")
+
+
+def roots(grid,cover,path,digest):
+    """Check the existing Mulch budget at actual mixed tree XY, excluding the river corridor."""
+    from Margins import evaluate
+    assert sha256(path.read_bytes()).hexdigest()==digest
+    rows = np.loadtxt(path,delimiter=",",skiprows=1,usecols=(2,3,4,8,16))
+    x,y,height,hillside,channel = rows.T
+    layer,stone,apron,mask,site,c = evaluate(grid,cover,rows[:,:2],substrate=True)
+    z,deposit = site[:,0],site[:,5]
+    assert np.max(abs(z-height))<.00001
+    talus = u(.52,.86,deposit)
+    prior = layer*dry(z,c[:,3],water=0.,mask=mask)*(1.-stone)*(1.-apron)
+    current = layer*dry(z,c[:,3],stone,talus,0.,mask)
+    protected = (mask>=.05)|(stone>=1.)|(talus>=.67)|(z<=4.5)|(c[:,3]>=.57)
+    assert np.all(current[protected]==0.)
+    assert np.all((current>=0.)&(current<=layer))
+    dry_sites = channel>26.
+    approach = (x>0.)&(x<64.)&(abs(y)<12.)
+    for kind,selected in (("dry",dry_sites),("slope",dry_sites&(hillside>0.)),("walk",dry_sites&approach)):
+        a,b = prior[selected],current[selected]
+        print(kind,len(b),"cover weight > .5",sum(a>.5),"to",sum(b>.5),"zero",sum(b==0.))
+        assert b.mean()>=a.mean()-1.e-6
+
+
+def retreat(near_base,near_height,broad_base,canopy,wind,damp,gaps,bed,noise,room):
+    # Isolate Ecotone's coverage fade over real samples. Hold the texture
+    # level, filtered fields and incident light fixed. The broader baseline
+    # is an endpoint proxy, without the intervening Duff mip or its height.
+    peak = 0.
+    previous = None
+    for width in np.linspace(.004,.017,53):
+        t = 1.-u(.005,.016,width)
+        edge = sat(t*(1.+(1.-t)*2.9*near_height))
+        base = blend(broad_base,near_base,edge)
+        step = response(base,canopy,wind,damp,gaps,bed,noise,1.5*t*near_height,room,t)-base
+        if previous is not None:
+            peak = max(peak,np.abs((step-previous)@Y).max())
+        previous = step
+    assert peak<.012
+    print("peak linear Y correction step, 0.25 mm footprint",round(float(peak),5))
 
 
 def compare(terrain,cover,maps,coords):
@@ -134,6 +180,7 @@ def compare(terrain,cover,maps,coords):
     before = old[:,:3]*tone[:,None]
     after = response(new[:,:3]*tone[:,None],canopy,wind,damp,gaps,bed,noise,1.5*new[:,3],room,1.)
     far = broad(site,canopy,wind,room)
+    retreat(new[:,:3]*tone[:,None],new[:,3],far[0],canopy,wind,damp,gaps,bed,noise,room)
     print(len(z),"sites. Thatch",old_mass[:,0].mean().round(3),"to",new_mass[:,0].mean().round(3),
           "atlas read change mean/min/max/increased",round(extra.mean(),3),extra.min(),extra.max(),sum(extra>0.))
     print("near, broad RGB means",np.array([v.mean(axis=0) for v in (before,after,*far)]).round(4).tolist())
@@ -145,13 +192,13 @@ def study(belt,mixed):
     src = Bake.DEST.parents[3]/"Content/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch.uasset"
     body, = [x.decode("ascii") for x in src.read_bytes().split(b"\0") if b"float vkMat" in x]
     code = Ecotone.derive(body)
-    assert sha256(code.encode()).hexdigest()=="995aad0e9a6167bbe3a8d9bd54653d84ccf5bcdef5507eb17bce13f4c578e5fd"
+    assert sha256(code.encode()).hexdigest()=="673950f9e1bd72fec8029dc65f3de941b2bc024c97753607fc0d585dcff1dc78"
     assert body.count(".Sample")==code.count(".Sample")==26
     maps = atlas("Pigment"),atlas("Field")
     walk = np.mgrid[125:132,128:145].reshape(2,-1)
     rest = np.mgrid[8:249:4,8:249:4].reshape(2,-1)
     rest = rest[:,(abs(rest[0]-128)>3)|(rest[1]<128)|(rest[1]>144)]
-    for case,digest,mix in zip(CONTROLS,BELT,MIXED):
+    for case,digest,mix,tree in zip(CONTROLS,BELT,MIXED,TREE_CSV):
         name,cfile,gfile,csha,gsha = case
         grid = load(gfile,gsha,(257,257,12),"<f4")
         fields = [("control",load(cfile,csha,(513,513,4),np.uint8))]
@@ -170,6 +217,8 @@ def study(belt,mixed):
             gap = c[:,:2].sum(axis=1)<.05
             assert gap.any() and after[gap,1].mean()>after[gap,0].mean()
             compare(grid,cover,maps,rest)
+            if label=="mixed":
+                roots(grid,cover,mixed/(name+"Mixed.csv"),tree)
 
 
 if __name__=="__main__":

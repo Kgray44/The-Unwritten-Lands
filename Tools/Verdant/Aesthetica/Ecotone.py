@@ -12,8 +12,10 @@ START = "    float vlUnder = "
 HAY = "                float vmBlend = vmGround*vlHay;\n"
 END = "}\nfloat reservoir = saturate(GroundWetness);"
 ROOM = """    // Only established soil. Retain the fitted bank and littoral material,
-    // disturbed mineral, colluvium and the original bare-rock share.
-    float ecRoom = step(.5,EcotoneMix)*vcDryLand*(1.-stone)*(1.-veApron)
+    // disturbed mineral and the bare wall. vlLayer already limits mixed
+    // soil and sheltered fines. Veto true scree and the exposed end only.
+    float ecRoom = step(.5,EcotoneMix)*vcDryLand
+                 *(1.-smoothstep(.65,1.,stone))*(1.-smoothstep(.16,.67,veTalus))
                  *(1.-smoothstep(0.,.01,max(vrBank,max(gravel,soak))))
                  *(1.-smoothstep(0.,.05,max(vcMask,sandMask)))
                  *(1.-smoothstep(.12,.57,vlSite.w));

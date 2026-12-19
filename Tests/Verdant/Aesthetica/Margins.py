@@ -58,7 +58,7 @@ def mantle(site,canopy,tilt,room,width,wet,mask):
     return receive,held
 
 
-def evaluate(grid,crown,xy):
+def evaluate(grid,crown,xy,*,substrate=False):
     site = field(xy,grid)
     z,_,_,rock,_,deposit,nz,sand,delta,woods,gap,_ = site.T
     near = np.full(len(site),.0035)
@@ -89,6 +89,8 @@ def evaluate(grid,crown,xy):
     hold = fraction*capacity
     new = old+hold*room
     assert np.all((0.<=old)&(old<=new)&(new<=capacity+1.e-7))
+    if substrate:
+        return new,stone,apron,mask,site,canopy
     protected = ((woods-.25*gap<=.35)|(grade>=.10)|(rock>=.27)|(deposit>=.52)
                  |(z<=3.86)|(mask>=.05)|(canopy[:,:2].sum(axis=1)<=.06))
     assert np.array_equal(new[protected],old[protected])
