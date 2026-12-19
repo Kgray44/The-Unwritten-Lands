@@ -3,6 +3,7 @@ import math
 
 ROOT = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 WATERSHED = "Valley/MI_Watershed"
+ESCARPMENT = "Escarpment/MI_Escarpment"
 
 
 def path(stem):
@@ -21,11 +22,11 @@ def check_bound(material, name, wetness, u):
         raise ValueError("Disabled new shading on " + name)
     rock = name in ("F1/MI_Gneiss", "F3/MI_Shoulder")
     sets = [("Va", "F1", "Gneiss" if rock else "Duff")]
-    if name in ("F2/MI_Shingle", WATERSHED):
+    if name in ("F2/MI_Shingle", WATERSHED, ESCARPMENT):
         sets.append(("Vb", "F2", "Shingle"))
         if not 0 < material.get_scalar_parameter_value("PebbleMix") <= 1:
             raise ValueError("Disabled shingle layer")
-    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED):
+    if name in ("F4/MI_Bedrock","F4B/MI_Bedrock", WATERSHED, ESCARPMENT):
         sets.append(("Vc", "F1", "Gneiss"))
         if not 0 < material.get_scalar_parameter_value("CliffMix") <= 1:
             raise ValueError("Disabled cliff layer")
@@ -40,7 +41,7 @@ def check_bound(material, name, wetness, u):
     return applied
 
 
-def verify_watershed(land):
+def verify_watershed(land, escarpment=False):
     """V8 ground only. Separately require VALLEY_MESH fields=1 and sampled=points."""
     import unreal as u
     air = land.sample_environment(land.get_actor_location())
@@ -48,14 +49,22 @@ def verify_watershed(land):
         raise ValueError("Missing current island wetness")
     ground, = land.get_components_by_class(u.GenesisTerrain)
     mat = ground.get_material(0)
-    wet = check_bound(mat, WATERSHED, air.wetness, u)
+    wet = check_bound(mat, ESCARPMENT if escarpment else WATERSHED, air.wetness, u)
     mix = mat.get_scalar_parameter_value("ValleyMix")
     if not 0 < mix <= 1 or not 0 < mat.get_scalar_parameter_value("DetailStrength") <= 1:
         raise ValueError("Disabled watershed")
     for k in ("TileCm", "ShingleCm"):
         if not math.isclose(mat.get_scalar_parameter_value(k), 128.):
             raise ValueError("Unexpected watershed scale " + k)
-    u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps=9 tile_cm=128")
+    if escarpment:
+        field = mat.get_texture_parameter_value("VfField")
+        if not field or field.get_path_name() != path("Escarpment/T_Fissure_Field"):
+            raise ValueError("Wrong cliff section")
+        if not math.isclose(mat.get_scalar_parameter_value("SectionM"), 24.) or not (
+                0 < mat.get_scalar_parameter_value("SectionRelief") <= 1.5):
+            raise ValueError("Cliff scale or relief")
+        u.log("VA_ESCARPMENT section_m=24")
+    u.log(f"VA_WATERSHED mix={mix:.4f} wet={wet:.4f} maps={10 if escarpment else 9} tile_cm=128")
 
 
 def verify(land, edition, shoulder=False):
