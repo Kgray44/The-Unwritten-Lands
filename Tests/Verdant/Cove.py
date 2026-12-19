@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
-from Package import canopy_ready
+from Package import canopy_ready, wildwood_receipt
 
 ROUTES = {
     "menu": (
@@ -63,7 +63,7 @@ PASSAGES = {
 }
 
 
-BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222}
+BOOK = {"Cove": None, "Birch": 31, "Bluff": 109, "Shelf": 205, "Sound": 207, "Gorge": 222, "Wildwood": 204}
 UPLANDS = {"Shelf": 10, "Sound": 10, "Gorge": 11}
 
 
@@ -71,8 +71,8 @@ def book_route(route, choice, cancel=False):
     # One fresh profile. Continue Journey is hidden and Cancel starts focused.
     more = {"Cove": "", "Birch": "255:Genesis.BookRoute Down,",
             "Bluff": "255:Genesis.BookRoute Down,260:Genesis.BookRoute Down,"}
-    if choice in UPLANDS:
-        more[choice] = "".join(f"{f}:Genesis.BookRoute Down," for f in (252,254,256,259,262)[:list(BOOK).index(choice)])
+    if choice in UPLANDS or choice=="Wildwood":
+        more[choice] = "".join(f"{f}:Genesis.BookRoute Down," for f in (252,254,256,259,262,264)[:list(BOOK).index(choice)])
     commands = ROUTES[route].replace("265:Genesis.BookRoute Down,",
                                      more[choice] + "265:Genesis.BookRoute Down,")
     if cancel:
@@ -123,7 +123,9 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
         assert "-CoveMenuReview" in data and "-CovePassage" not in data
         assert not re.search(r"-CoveMenu\d+\b|-CoveWest|-CoveSupports", data)
         passage = BOOK[book]
-    if passage is None:
+    if book=="Wildwood":
+        terrain = "c28d665d"
+    elif passage is None:
         terrain, basin = "13780f7c", "84064.00 spring=0.317936 mid=0.458541 outlet=0.515194"
         vertices, sampled, fitted, forest, selected = 63505, 129673, 130, 5395, 3896
         trees, proxies, herbs, vault = 28, 23, 872, 8
@@ -163,6 +165,11 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
     assert len(visits) == (2 if route == "menu" else 1)
     groups = None
     for visit in visits:
+        if book=="Wildwood":
+            proof=wildwood_receipt(visit)
+            assert proof and (groups is None or proof==groups), proof
+            groups=proof
+            continue
         if upland:
             assert visit.count(f"UPLANDS digest={terrain} ") == 1
         elif passage is not None:

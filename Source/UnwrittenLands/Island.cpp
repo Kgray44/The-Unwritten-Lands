@@ -325,6 +325,13 @@ bool AIsland::IsVerdantUplands() const
     return IsVerdantJourney() && ValleyWorld->Producer==Terra::Valley::Uplands::Producer;
 }
 
+bool AIsland::IsWildwood() const
+{
+    return Recipe.Version==Terra::Valley::Recipe && uint32(Recipe.Seed)==Verdant::CoveSelection::Wildwood.Seed &&
+        Digest==Verdant::CoveSelection::Wildwood.Digest && ValleyWorld &&
+        ValleyWorld->Producer==Terra::Valley::Uplands::Producer;
+}
+
 bool AIsland::IsVerdantJourney() const
 {
     const auto* Grid=ReadyValley();
@@ -345,6 +352,8 @@ const Terra::Valley::World* AIsland::ReadyValley() const
 
 void AIsland::ClearGenerated()
 {
+    StandingTrunks=0;
+    WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();
     ValleyWorld.Reset();
     for (UActorComponent* Part : Generated)
@@ -892,6 +901,7 @@ void AIsland::Build()
     }
     if (Probe.Audit) Probe.AtPopulate=GroundBytes();
     Populate(P);
+    if (IsWildwood() && !PlantWildwood()) { ClearGenerated(); return; }
     if (SurfaceTest && WetStone && WetShingle && Soil && WetStone->Parent==WetShingle->Parent)
     {
         UE_LOG(LogTemp,Display,TEXT("VERDANT_SURFACES rock=%s soil=%s"),
@@ -1100,7 +1110,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GROVE %s count=%d placement_ms=%.2f register_ms=%.2f"),
             *Mesh->GetName(),Instances.Num(),1000.*(RegisterStart-PlaceStart),1000.*(Registered-RegisterStart));
     };
-    Scatter(Spruce,1,Recipe.Version>=2 ? 3.65 : 8.,35000,true);
+    if (!IsWildwood()) Scatter(Spruce,1,Recipe.Version>=2 ? 3.65 : 8.,35000,true);
     Scatter(Boulder,2,5.5,20000,false);
     if (Recipe.Version==1) Scatter(Grass,3,FMath::Max(1.8,Field.Radius/300.),5800,true);
 }
@@ -1254,6 +1264,17 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
         if (!WeatherApplied || AppliedTimeOffset!=Offset) Material->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
         if (LegacyGust[Index])
             Material->SetScalarParameterValue(TEXT("GustStrength"),float(Coast::Ramp(.2,1.,FMath::Sin(Time*.42))));
+    }
+    if (WoodlandWind.Num())
+    {
+        const FLinearColor Breeze(Wind.X,Wind.Y,HasFace() ? Climate.GustAt(Time) : 1.f,1.f);
+        const float Damp=GroundWetness(Time);
+        for (const auto& Tree:WoodlandWind) if (auto* M=Tree.Get())
+        {
+            M->SetVectorParameterValue(TEXT("Wind"),Breeze);
+            M->SetScalarParameterValue(TEXT("Wetness"),Damp);
+            M->SetScalarParameterValue(TEXT("Epoch"),Offset);
+        }
     }
     AppliedWind=Vector;
     AppliedTimeOffset=Offset;

@@ -1,4 +1,4 @@
-// Standalone regression for the six signed solo journeys. No editor needed.
+// Standalone regression for the seven signed solo journeys. No editor needed.
 #include "Verdant/Journey.h"
 #include <cstdio>
 
@@ -7,7 +7,8 @@ namespace J=Verdant::CoveSelection;
 struct Destination { unsigned Seed,Digest,Producer; int Bodies; };
 constexpr Destination Routes[]={
     {1166,0x13780f7c,0x54530103,23},{31,0xd18624af,0x54530103,41},{109,0x0aeba0a3,0x54530103,24},
-    {205,0x1d843395,0x54530104,48},{207,0xbf9257ba,0x54530104,31},{222,0x88e632a1,0x54530104,62}
+    {205,0x1d843395,0x54530104,48},{207,0xbf9257ba,0x54530104,31},{222,0x88e632a1,0x54530104,62},
+    {204,0xc28d665d,0x54530104,0} // Direct forest owns its physical population.
 };
 constexpr bool Check()
 {
@@ -22,7 +23,7 @@ constexpr bool Check()
             if (J::MatchesProducer(f,8,b.Producer,c.Digest)!=(a.Seed==c.Seed && a.Producer==b.Producer))
                 return false;
     }
-    return !J::ForSeed(-1) && !J::ForSeed(204) && !J::Matches(205,0x2d098083) && !J::PhysicalTrees(0);
+    return !J::ForSeed(-1) && !J::ForSeed(206) && !J::Matches(205,0x2d098083) && !J::PhysicalTrees(0);
 }
 static_assert(Check());
 int main()

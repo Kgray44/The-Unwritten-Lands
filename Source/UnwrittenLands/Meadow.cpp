@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Habitat.h"
+#include "Verdant/Wildwood.h"
 #include "CoastLandform.h"
 #include "CoastRill.h"
 #include "CoastRoots.h"
@@ -339,6 +340,7 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     const double Start=AuditFit ? FPlatformTime::Seconds() : 0.;
     const Coast::Field Field{uint32(Recipe.Seed),FMath::Clamp(Recipe.Radius,256.f,1024.f),
                              FMath::Clamp(Recipe.Relief,10.f,150.f)};
+    const auto* Woodland=IsWildwood() ? ReadyValley() : nullptr;
     int32 Removed=0, Trimmed=0, Fringe=0;
     Plants.Reserve(TileMetres*TileMetres);
     const double Cell=Field.Radius/128.;
@@ -462,9 +464,12 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #endif
         for (int32 Part=0;Part<Attempts;++Part)
         {
-            auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,114+Salt+Part*401);};
-            const double X=U+(Part ? ((Part-1)%3+.05+.9*Rand(0))/3. : .04+.92*Rand(0));
-            const double Y=V+(Part ? ((Part-1)/3+.05+.9*Rand(1))/3. : .04+.92*Rand(1));
+            auto Rand=[&](uint32 Salt){return Coast::Unit(Field.Seed,U,V,(Woodland ? 15670 : 114)+Salt+Part*401);};
+            // Grow broken streamers across metre boundaries. The same root
+            // always belongs to the tile that contains its original cell.
+            const double Bend=Woodland ? .42*Field.Noise(U,V,6.4,15701) : 0.;
+            const double X=U+(Part ? ((Part-1)%3+.05+.9*Rand(0))/3. : Woodland ? .5+.29*(Rand(0)-.5)+.72*Bend : .04+.92*Rand(0));
+            const double Y=V+(Part ? ((Part-1)/3+.05+.9*Rand(1))/3. : Woodland ? .5+.61*(Rand(1)-.5)-.37*Bend : .04+.92*Rand(1));
             int Face=0;
             const double Gap=Part ? Rock->EdgeGap(X*100.,Y*100.,&Face) : 0.;
             if (Part && (Gap<13. || Gap>29.+103.*Rand(7))) continue;
@@ -485,12 +490,15 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Stats) ++Stats->Habitat;
 #endif
-            const auto Habitat=Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
+            const auto SoilSample=Woodland ? Woodland->MaterialAt(X,Y) : std::nullopt;
+            if (Woodland && (!SoilSample || SoilSample->Bedrock>.72 || Z<130.)) continue;
+            const auto Habitat=Woodland ? Verdant::Wildwood::Habitat(Field,X,Y,Z*.01,Grade,SoilSample->Moisture)
+                                         : Coast::HabitatAt(Field,X,Y,Z*.01,Grade);
             // The same soil pocket can continue across several cells.
             // Leave breaks around the stone rather than tracing its outline.
             const double Pocket=Part ? Coast::Ramp(-.48,.38,Field.Noise(X,Y,1.25,413)) : 1.;
             const double PatchChance=Part ? (.12+.66*Pocket)*(1.-.63*Coast::Ramp(24.,70.,Gap)) : .52;
-            if (Rand(2)>=GrassCover*PatchChance*Habitat.Cover*Coast::PathCover(X,Y)) continue;
+            if (Rand(2)>=GrassCover*PatchChance*Habitat.Cover*(Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y))) continue;
             const double Width=Part ? FMath::Clamp((Gap-3.)*(.005+.00148*Rand(3)),.10,.56) : .84+.62*Rand(3);
             const double Breadth=Part ? FMath::Max(.26+.17*Rand(6),Width*1.65) : Width*(.78+.4*Rand(6));
             const double Height=Habitat.Height*(Part ? .31+.32*Rand(4)+.18*Pocket : .74+.52*Rand(4));

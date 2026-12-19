@@ -25,7 +25,7 @@ class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood };
 
 struct FExplorerKey
 {
@@ -453,6 +453,8 @@ public:
     bool IsVerdantCove() const;
     bool IsVerdantUplands() const;
     bool IsVerdantJourney() const;
+    bool IsWildwood() const;
+    int32 WildwoodBodies() const { return StandingTrunks; }
     bool Landing(FVector& Location, int32 Offset = 0) const;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Island", meta=(ClampMin="1"))
     int32 AuthoredRevision = 1;
@@ -645,6 +647,9 @@ private:
     float FrontProgress(double Time, bool SeaResponse) const;
     void FindSun();
     void UpdateSun(double Time);
+    bool PlantWildwood();
+    int32 StandingTrunks=0;
+    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WoodlandWind;
     void Populate(const TArray<FVector>& Points);
     void ClearGenerated();
 

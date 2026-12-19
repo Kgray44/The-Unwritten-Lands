@@ -1,0 +1,142 @@
+#include "Horizon.h"
+#include "Verdant/Wildwood.h"
+#include "Verdant/Arbor/Broadleaf.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "PhysicsEngine/BodySetup.h"
+
+bool AIsland::PlantWildwood()
+{
+    namespace Art=Verdant::Arbor::Stand;
+    namespace Forest=Verdant::Wildwood;
+    using FBatch=UHierarchicalInstancedStaticMeshComponent;
+    if (!IsWildwood() || !Spruce || !Spruce->GetBodySetup() || !Boulder ||
+        Spruce->GetFName()!=TEXT("SM_FirNanite") || GetNetMode()!=NM_Standalone ||
+        !Spruce->GetBodySetup()->AggGeom.GetElementCount() || ChannelPath.IsEmpty()) return false;
+    const double Start=FPlatformTime::Seconds();
+    // Only rocks and the fitted watercourse exist at this point. Keep the
+    // whole root system clear of carved ground and the permanent shoreline.
+    TMap<FIntPoint,TArray<FVector>> Masks;
+    const auto Cell=[](double X,double Y){return FIntPoint(FMath::FloorToInt(X/16.),FMath::FloorToInt(Y/16.));};
+    for (const auto& P:ChannelPath)
+        Masks.FindOrAdd(Cell(P.X*.01,P.Y*.01)).Emplace(P.X*.01,P.Y*.01,13.);
+    TArray<FBatch*> Stones;
+    GetComponents(Stones);
+    const FBox Bounds=Boulder->GetBoundingBox();
+    for (auto* Group:Stones)
+    {
+        if (Group->GetStaticMesh()!=Boulder || !Group->HasAnyFlags(RF_Transient)) continue;
+        for (int32 K=0;K<Group->GetInstanceCount();++K)
+        {
+            FTransform Pose;
+            if (!Group->GetInstanceTransform(K,Pose)) return false;
+            const auto Center=Pose.TransformPosition(Bounds.GetCenter())*.01;
+            const double Radius=Bounds.GetExtent().Size()*Pose.GetMaximumAxisScale()*.01;
+            if (!(Radius<14.)) return false;
+            Masks.FindOrAdd(Cell(Center.X,Center.Y)).Emplace(Center.X,Center.Y,Radius);
+        }
+    }
+    auto Clear=[&](double X,double Y,double R)
+    {
+        const FIntPoint Key=Cell(X,Y);
+        for (int J=-1;J<=1;++J)
+        for (int I=-1;I<=1;++I)
+            if (const auto* Group=Masks.Find(Key+FIntPoint(I,J)))
+                for (const auto& P:*Group)
+                    if (FMath::Square(X-P.X)+FMath::Square(Y-P.Y)<FMath::Square(P.Z+R)) return false;
+        return true;
+    };
+    struct FForm
+    {
+        unsigned Code=0;
+        const Art::CrownMesh* Crown=nullptr;
+        TArray<FTransform> Poses;
+    };
+    TMap<unsigned,FForm> Forms;
+    TArray<FTransform> Physical;
+    uint64 Identity=14695981039346656037ull;
+    int32 Total=0,Outer=0;
+    for (int J=-Forest::Limit;J<Forest::Limit;++J)
+    for (int I=-Forest::Limit;I<Forest::Limit;++I)
+    {
+        const auto P=Forest::Grow(*ValleyWorld,I,J,TreeCover,Clear);
+        if (!P) continue;
+        const auto* Crown=Art::CrownFor(P->Form,P->Id);
+        const auto Key=P->Form*4+(Crown ? Crown->Slot : 0u);
+        auto& F=Forms.FindOrAdd(Key);
+        F.Code=P->Form;
+        F.Crown=Crown;
+        const FTransform Pose(FRotator(0.,P->Yaw,0.),FVector(P->X,P->Y,P->Z)*100.,FVector(P->Scale));
+        F.Poses.Add(Pose);
+        if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
+        Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
+        ++Total;
+        if (P->X<0. || P->X>=144. || FMath::Abs(P->Y)>=48.) ++Outer;
+    }
+    const double Placed=FPlatformTime::Seconds();
+    if (Physical.IsEmpty() || Physical.Num()>32768) return false;
+    // The shared trunk mesh carries queries only. Its transform is taken
+    // from the new tree, never from a previously scattered stand.
+    auto Make=[&](UStaticMesh* Mesh)
+    {
+        auto* Batch=NewObject<FBatch>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch);
+        Batch->SetupAttachment(Land);
+        Batch->SetStaticMesh(Mesh);
+        Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false);
+        return Batch;
+    };
+    auto* Trunks=Make(Spruce);
+    Trunks->SetHiddenInGame(true);
+    Trunks->SetVisibleInRayTracing(false);
+    Trunks->SetCastShadow(false);
+    Trunks->SetCollisionProfileName(TEXT("BlockAll"));
+    Trunks->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Trunks->AddInstances(Physical,false,false,false);
+    Trunks->RegisterComponent();
+    if (!Trunks->IsRegistered() || Trunks->GetInstanceCount()!=Physical.Num()) return false;
+    for (int32 K=0;K<Physical.Num();++K)
+        if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
+    const auto Path=[](const FString& Name)
+    {
+        return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),*Name,*Name);
+    };
+    auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Path(TEXT("M_RedSpruceCove")));
+    if (!Needles) return false;
+    for (const auto& Entry:Forms)
+    {
+        const auto& F=Entry.Value;
+        const auto* Row=Art::MeshFor(F.Code);
+        const FString MeshName=F.Crown ? FString::Printf(TEXT("SM_Broadleaf_%s"),UTF8_TO_TCHAR(F.Crown->Name)) :
+            F.Code==202 ? FString(TEXT("SM_SugarMapleCove_Vault")) :
+            FString::Printf(TEXT("SM_%s_%s"),UTF8_TO_TCHAR(Row->MeshStem),UTF8_TO_TCHAR(Row->Variant));
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path(MeshName));
+        if (!Mesh || !Mesh->GetMaterial(0)) return false;
+        auto* Base=Mesh->GetMaterial(0);
+        auto* Mat=UMaterialInstanceDynamic::Create(F.Code<200 ? Needles : Base,this);
+        if (!Mat) return false;
+        if (F.Code<200) Mat->CopyMaterialUniformParameters(Base);
+        Mat->SetScalarParameterValue(TEXT("Response"),1.f);
+        WoodlandWind.Add(Mat);
+        auto* Group=Make(Mesh);
+        Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Group->SetMaterial(0,Mat);
+        Group->SetCastShadow(true);
+        Group->SetEvaluateWorldPositionOffset(true);
+        Group->SetLODDistanceScale(.72f);
+        Group->SetBoundsScale(1.08f);
+        Group->SetCullDistances(28000,35000);
+        Group->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
+        Group->InstancingRandomSeed=int32(Coast::Scramble(uint32(Recipe.Seed)^Entry.Key)&0x7ffffffeu)+1;
+        Group->AddInstances(F.Poses,false,false,false);
+        Group->RegisterComponent();
+        if (!Group->IsRegistered() || Group->GetInstanceCount()!=F.Poses.Num()) return false;
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FORM code=%u mesh=%s count=%d"),F.Code,*MeshName,F.Poses.Num());
+    }
+    StandingTrunks=Physical.Num();
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f build_ms=%.3f"),
+        Digest,Total,StandingTrunks,Outer,Forms.Num(),Identity,1000.*(Placed-Start),1000.*(FPlatformTime::Seconds()-Placed));
+    return true;
+}

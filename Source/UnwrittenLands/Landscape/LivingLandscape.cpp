@@ -1,4 +1,6 @@
 #include "LivingLandscape.h"
+#include "../Verdant/Wildwood.h"
+#include "../Verdant/Lupine.h"
 #include "ReefSites.h"
 #include "Riffle.h"
 #include "Valley.h"
@@ -139,6 +141,12 @@ struct FWindwardStand
     FFirstPatch First[Living::Total];
     TUniquePtr<Mosaic::ReefSearch> Reefs;
     bool ReplaceCanopy=false, Shingle=false;
+    bool Wild=false;
+    int32 Flowers=0, Beyond=0;
+    int32 Spikes=0,FlowerFaces=0;
+    TMap<FIntPoint,Verdant::Wildwood::FLupines> Blooms;
+    TArray<TWeakObjectPtr<UProceduralMeshComponent>> Petals;
+    TMultiMap<FIntPoint,FVector2D> WoodlandRoots;
     int OriginalTrees=0;
     enum Stage { Failed=-1, RootsPass, SpeciesPass, CanopyPass, ArrivalPass, FirstPass, FloorPass, RiverPass, StrandPass, DetailPass, Complete };
     Stage Phase=RootsPass;
@@ -220,9 +228,10 @@ struct FWindwardStand
     FWindwardStand(AIsland* A,const FSoftObjectPath& Art,bool Mixed): Owner(A),World(A->WorldId),Digest(A->Digest),Revision(A->AuthoredRevision),
         Field{uint32(A->Recipe.Seed),A->Recipe.Radius,A->Recipe.Relief},Origin(A->GetActorTransform())
     {
-        ReplaceCanopy=Mixed;
-        if (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
-            FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot"))))
+        Wild=A->IsWildwood();
+        ReplaceCanopy=Mixed && !Wild;
+        if (!Wild && (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
+            FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))))
             ValleyStand.Job=MakeUnique<Verdant::Biosphere::Regional::FPilot>();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (LandscapeWalk::Requested(A->GetWorld()))
@@ -357,6 +366,9 @@ struct FWindwardStand
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
         for (auto& M:Mists) if (M.IsValid()) M->DestroyComponent();
         Batches.Reset();
+        for (auto& Mesh:Petals) if (Mesh.IsValid()) Mesh->DestroyComponent();
+        Petals.Reset();
+        Blooms.Empty();
         Mists.Reset();
         ShelterByMist.Reset();
         Boulders.Empty();
@@ -429,7 +441,16 @@ struct FWindwardStand
         const FIntPoint Cell(FMath::FloorToInt(X/3.65),FMath::FloorToInt(Y/3.65));
         for (int J=-2;J<=2;++J)
         for (int I=-2;I<=2;++I)
-            if (const auto* R=Roots.Find(Cell+FIntPoint(I,J)))
+            if (Wild)
+            {
+                for (auto It=WoodlandRoots.CreateConstKeyIterator(Cell+FIntPoint(I,J));It;++It)
+                {
+                    const double D=FVector2D::Distance(It.Value(),FVector2D(X,Y));
+                    Near=FMath::Min(D,Near);
+                    Shade+=.68*(1.-Coast::Ramp(.9,5.9,D));
+                }
+            }
+            else if (const auto* R=Roots.Find(Cell+FIntPoint(I,J)))
             {
                 const double D=FVector2D::Distance(*R,FVector2D(X,Y));
                 Near=FMath::Min(D,Near);
@@ -446,7 +467,8 @@ struct FWindwardStand
         const int I=FMath::FloorToInt(P.X/3.65),J=FMath::FloorToInt(P.Y/3.65);
         if (Index)
         {
-            Roots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
+            if (Wild) WoodlandRoots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
+            else Roots.Add(FIntPoint(I,J),FVector2D(P.X,P.Y));
             if (UseForest) Forest.Add(Verdant::Arbor::ForestForm(*Owner.Get(),T));
         }
         else
@@ -592,6 +614,100 @@ struct FWindwardStand
 #endif
     }
 
+    // Broken groups follow the local contour, with seedlings and flowers
+    // spreading into openings. Read light from the actual new trunk map.
+    void WoodlandFloor(int I,int J,double Pitch)
+    {
+        using H=Mosaic::Herb;
+        const auto* WorldData=Owner->ReadyValley();
+        if (!WorldData || Owner->GrassCover<=0. || ClumpCover<=0.) return;
+        auto R=[&](int K){return Coast::Unit(Field.Seed,I,J,14300+K);};
+        const double X=(I+.09+.82*R(0))*Pitch,Y=(J+.09+.82*R(1))*Pitch;
+        const auto S=WorldData->At(X,Y);
+        if (!S || S->ElevationM<1.1 || S->NormalZ<.84 || S->ElevationM>94.) return;
+        const double Z=Ground(X,Y);
+        if (Z<1.22) return;
+        const double Ribbon=Field.Noise(X,Y,9.,14402);
+        const bool Riparian=S->ChannelM<8.;
+        if (R(2)>ClumpCover*(.72+.31*Ribbon+.25*S->Moisture)*(1.-S->Bedrock*.86)) return;
+        const double Angle=S->AspectRad.value_or(6.28*R(3))+1.571+.56*Ribbon;
+        const double Dx=std::cos(Angle),Dy=std::sin(Angle);
+        const int StemsHere=3+int(6.*R(4));
+        const double Vigor=.75+.49*R(5);
+        for (int K=0;K<StemsHere;++K)
+        {
+            const int N=8+8*K;
+            const double Along=5.8*((K+.16+.68*R(N))/StemsHere-.5);
+            const double Across=1.92*(R(N+1)-.5)+.18*Along*Ribbon;
+            const double U=X+Along*Dx-Across*Dy,V=Y+Along*Dy+Across*Dx;
+            const double Height=Ground(U,V);
+            if (Height<1.23 || Floodplain(U,V,Height) || OnStone(U,V,.44)) continue;
+            double Gap;
+            const double Shade=Cover(U,V,Gap);
+            if (Gap<.65) continue;
+            const double Pick=R(N+2)<.72 ? R(6) : R(N+3);
+            const bool Trail=U*U+V*V<10. || (U>0. && U<65. && std::abs(V)<1.06);
+            H Kind;
+            if (Trail)
+            {
+                if (R(N+4)>.24) continue;
+                Kind=Pick<.56 ? H::Moss : H::Litter;
+            }
+            else if (Height<3.15 && S->CoastM<16.) Kind=Pick<.68 ? H::Lyme : H::Fescue;
+            else if (Riparian || S->Moisture>.67)
+                Kind=Pick<.38 ? H::Sedge : Pick<.59 ? H::Reed : Pick<.86 ? H::Moss : H::Fern;
+            else if (Shade>.31)
+                Kind=Pick<.34 ? H::Fern : Pick<.48 ? H::Fungi : Pick<.67 ? H::Sorrel :
+                     Pick<.83 ? H::Litter : Pick<.93 ? H::Moss : H::Bilberry;
+            else if (Ribbon>.18)
+                Kind=Pick<.32 ? H::Fireweed : Pick<.55 ? H::Yarrow : Pick<.77 ? H::Oat : H::Sorrel;
+            else Kind=Pick<.29 ? H::Fescue : Pick<.57 ? H::Oat : Pick<.79 ? H::Bilberry :
+                      Pick<.92 ? H::Yarrow : H::Fern;
+            auto& Group=Plants[Living::Floor+int(Kind)];
+            if (Group.Num()>=8192) continue;
+            const double Size=Vigor*(.72+.44*R(N+5)),Tall=Size*(.84+.35*R(N+6));
+            const bool Flat=Kind==H::Litter;
+            const auto Seat=Mosaic::Seat(U,V,Height,.30*Size,.61,(Flat ? .009 : .056)*Tall,Flat,
+                [this](double A,double B){return Ground(A,B);});
+            if (!Seat) continue;
+            const FVector Up=FVector(-Seat.East,-Seat.North,1.).GetSafeNormal();
+            const auto Turn=FRotationMatrix::MakeFromZX(Up,FRotator(0.,360.*R(N+7),0.).Vector()).ToQuat();
+            if (K<3 && !Trail && !Riparian && Shade<.4 && Height>3. &&
+                (Kind==H::Yarrow || Kind==H::Fireweed) && R(97)<.36)
+            {
+                auto& Patch=Blooms.FindOrAdd(FIntPoint(FMath::FloorToInt(U/64.),FMath::FloorToInt(V/64.)));
+                Patch.Grow(Field.Seed,I*8+K,J,FVector(U,V,Height)*100.,Size);
+                ++Spikes;
+            }
+            else Group.Emplace(Turn,FVector(U*100.,V*100.,100.*(Height-Seat.Down)),FVector(Size,Size,Tall));
+            ++Flowers;
+            if (U<0. || U>=144. || std::abs(V)>=48.) ++Beyond;
+        }
+    }
+
+    bool SubmitFlowers()
+    {
+        if (!Leaves.IsValid()) return false;
+        auto It=Blooms.CreateIterator();
+        auto& P=It.Value();
+        auto* Mesh=NewObject<UProceduralMeshComponent>(Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
+        Petals.Add(Mesh);
+        Mesh->SetupAttachment(Owner->GetRootComponent());
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetCanEverAffectNavigation(false);
+        Mesh->SetGenerateOverlapEvents(false);
+        Mesh->SetCastShadow(false);
+        Mesh->SetMaterial(0,Leaves.Get());
+        Mesh->SetCullDistance(9600.f);
+        Mesh->SetBoundsScale(1.15f);
+        Mesh->CreateMeshSection_LinearColor(0,P.Points,P.Indices,P.Normals,P.UV,{},{},{},P.Colors,P.Tangents,false,false);
+        Mesh->RegisterComponent();
+        if (!Mesh->IsRegistered()) return false;
+        FlowerFaces+=P.Indices.Num()/3;
+        It.RemoveCurrent();
+        return true;
+    }
+
     void ShortTurf(int Cell)
     {
         // Scattered low rosettes on the edges of the same worn ground as
@@ -685,6 +801,7 @@ struct FWindwardStand
                 if (R.Score>.065 || Shelter>.38) WaterSites.Add({P,R,Shelter});
             }
         }
+        if (Wild) return;
         // Use the fitted centreline for repeatable bank position, not the
         // transient wet edge. Flooding and spray never seed new vegetation.
         for (int Sign:{-1,1})
@@ -892,7 +1009,7 @@ struct FWindwardStand
         if (N!=OriginalTrees || !Stock->IsQueryCollisionEnabled() ||
             (!ReplaceCanopy && !Stock->IsVisible())) return false;
         const Mosaic::ArrivalGrid Grid{Cells};
-        const int End[]={N,N,Trees,Grid.Nearby()+Grid.Turf(),int(UE_ARRAY_COUNT(FirstHerbs)),
+        const int End[]={N,N,Trees,Grid.Nearby()+(Wild ? 0 : Grid.Turf()),int(UE_ARRAY_COUNT(FirstHerbs)),
             Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,VariedBeach ? Total : Beach};
         const int Budget[]={1024,384,1,144,1,360,48,6,1};
         static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
@@ -903,6 +1020,7 @@ struct FWindwardStand
         const auto PlantCell=[&](Mosaic::ArrivalGrid::Cell Cell)
         {
             const int X=Cell.X,Y=Cell.Y;
+            if (Wild) { WoodlandFloor(X,Y,Pitch); return; }
             Colony((X+Coast::Unit(Field.Seed,X,Y,911))*Pitch,
                    (Y+Coast::Unit(Field.Seed,X,Y,912))*Pitch,X,Y,0.,0.);
         };
@@ -955,6 +1073,16 @@ struct FWindwardStand
         }
         if (Cursor==End[Phase])
         {
+            if (Phase==DetailPass && Blooms.Num())
+            {
+                do { if (!SubmitFlowers()) return false; }
+                while (Blooms.Num() && FPlatformTime::Seconds()-Start<.00085);
+                const double Slice=1000.*(FPlatformTime::Seconds()-Start);
+                WorkMs+=Slice;
+                SubmitMs+=Slice;
+                PeakMs=FMath::Max(PeakMs,Slice);
+                return true;
+            }
             // Submit immediately after classifying all stems. Ground cover,
             // riverbanks and offshore tests never delay the change of crowns.
             // Both submissions still wait on the actual native HISM and PSOs.
@@ -1069,6 +1197,8 @@ struct FWindwardStand
             RockCells.Empty();
             Boulders.Empty();
             Roots.Empty();
+            WoodlandRoots.Empty();
+            if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FLOOR roots=%d outside=%d trunks=%d lupines=%d faces=%d patches=%d"),Flowers,Beyond,N,Spikes,FlowerFaces,Petals.Num());
             Reefs.Reset();
             Load.Reset();
         }
@@ -1472,6 +1602,12 @@ TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
 {
     if (!Stand || Stand->Owner.Get()!=&Island || Stand->World!=Island.WorldId) return {};
     if (Stand->Phase==FWindwardStand::Failed) return false;
+    if (Island.IsWildwood())
+    {
+        const auto* C=Stand->Stock.Get();
+        return C && C->IsRegistered() && C->IsQueryCollisionEnabled() && Island.WildwoodBodies()>0 &&
+            C->GetInstanceCount()==Island.WildwoodBodies();
+    }
     if (Stand->ValleyStand.Job) return {};
     auto* Bodies=Stand->ValleyStand.Carriers.Get();
     const int32 Expected=Stand->ValleyStand.VerifiedBodies;

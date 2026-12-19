@@ -384,6 +384,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route)
     case ECoveRoute::Shelf: Entry=&Shelf; break;
     case ECoveRoute::Sound: Entry=&Sound; break;
     case ECoveRoute::Gorge: Entry=&Gorge; break;
+    case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
     }
     Mark->Recipe.Seed=int32(Entry->Seed);

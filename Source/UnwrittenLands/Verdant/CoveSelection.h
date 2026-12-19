@@ -11,6 +11,7 @@ inline const TCHAR* Name(int32 Seed)
     if (uint32(Seed)==Shelf.Seed) return TEXT("Glacier Shelf");
     if (uint32(Seed)==Sound.Seed) return TEXT("Tidal Sound");
     if (uint32(Seed)==Gorge.Seed) return TEXT("River Gorge");
+    if (uint32(Seed)==Wildwood.Seed) return TEXT("Wildwood");
     return TEXT("Verdant Cove");
 }
 }

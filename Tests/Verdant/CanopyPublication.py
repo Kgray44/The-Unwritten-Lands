@@ -46,7 +46,7 @@ def check(root):
 
 
 def check_uplands(root, suffix):
-    assert tuple(BOOK) == tuple(VALLEYS)
+    assert tuple(BOOK) == (*VALLEYS, "Wildwood")
     assert tuple(UPLANDS) == tuple(UPLAND_COUNTS)
     varied = ("Crowns", "Fracture", "Variety")
     for place in UPLANDS:
