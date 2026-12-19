@@ -236,6 +236,19 @@ def probes(trees, saplings, grid):
     # outside the approach, with an existing stand and no trunk at the eye.
     # Also report a separate, expressly biased pocket sample.
     j,i = np.nonzero((grid>=500)&(grid<7800))
+    # Independent 5-78 m elevation control, sampled without any tree, recruit,
+    # slope or visible-cover filter. Includes bare hills and open ground.
+    # This is a sightline statistic, not a claim of walkable camera poses.
+    remaining = 32
+    for k in np.random.default_rng(1607).permutation(len(i)):
+        x,y = (i[k]-128)*4.,(j[k]-128)*4.
+        if max(abs(x),abs(y))>=450. or (-30.<=x<=174. and abs(y)<=64.):
+            continue
+        yield "terrain",np.array([x,y,.01*grid[j[k],i[k]]]),0
+        remaining -= 1
+        if not remaining:
+            break
+    assert not remaining
     candidates = []
     for n in np.random.default_rng(742).permutation(len(i)):
         x,y = (i[n]-128)*4.,(j[n]-128)*4.

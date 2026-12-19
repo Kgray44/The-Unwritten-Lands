@@ -2,6 +2,7 @@
 #include "Renewal.h"
 #include "BeltMix.h"
 #include "../Arbor/CrownBands.h"
+#include "../Arbor/YoungBands.h"
 
 namespace Verdant::Biosphere::Woodland
 {
@@ -51,6 +52,13 @@ class CanopyLayer
         return b->Code==p.Form && !b->Bands.empty() && b->RootM<=a.RootM && b->RadiusM<=a.CrownM;
     }
 
+    const Bands* Lookup(const Stem& held) const
+    {
+        const auto it=std::lower_bound(Stems.begin(),Stems.end(),held.Id,
+            [](const Belt::Row& s,std::uint64_t id){return s.Tree.Id<id;});
+        if (it==Stems.end() || it->Tree.Id!=held.Id) return nullptr;
+        return Profile(*it);
+    }
     std::optional<bool> Separated(const Row& row,double edge) const
     {
         const auto& p=row.Plant;
@@ -58,10 +66,7 @@ class CanopyLayer
         if (!young || young->Code!=p.Form || young->Bands.empty() ||
             young->RadiusM*p.Scale>row.Crown || young->RootM*p.Scale>row.Root) return {};
         return Rights::Space(Trees,p.X,p.Y,edge,[&](const Stem& held)->std::optional<bool>{
-            const auto it=std::lower_bound(Stems.begin(),Stems.end(),held.Id,
-                [](const Belt::Row& s,std::uint64_t id){return s.Tree.Id<id;});
-            if (it==Stems.end() || it->Tree.Id!=held.Id) return {};
-            const auto* b=Profile(*it);
+            const auto* b=Lookup(held);
             // No envelope for a Whip or Switch. Its entire padded disc wins.
             if (!b) return false;
             const double dx=p.X-held.X,dy=p.Y-held.Y;
@@ -116,15 +121,56 @@ public:
         return true;
     }
     bool Ready() const {return Plan.Token && !Plan.Failed && Verified==Stems.size() && Plan.Cursor==Stems.size();}
-    template<class Contact>
-    bool Step(std::uint64_t token,const Contact& contact,unsigned budget)
+    // Consume only the parent validation budget. This leaves a single
+    // window before any dependent sapling is considered. The owner may
+    // arbitrate whole V6 events in this window and lock the winning set in
+    // the contact predicate, or keep an empty known set for this edition.
+    bool Inspect(std::uint64_t token,unsigned budget)
     {
-        if (!budget || !Current(token)) return Plan.Stop();
+        if (!budget || !Current(token) || Plan.Cursor) return Plan.Stop();
         while (budget && Verified<Stems.size())
         {
             if (!SameParent(Verified)) return Plan.Stop();
             ++Verified;
             --budget;
+        }
+        return true;
+    }
+    bool Inspected(std::uint64_t token) const
+    {
+        return !Plan.Cursor && Current(token) && Verified==Stems.size();
+    }
+    // Whole circular prism. Endpoints include terrain pitch, wind, the
+    // approach and spoil where applicable, in absolute island metres.
+    // This only certifies canopy and plant rights, never live acceptance.
+    std::optional<bool> ClearEvent(std::uint64_t token,double x,double y,double radius,double low,double high,
+                                   bool ordinaryWhipAndSwitch=false) const
+    {
+        if (!Inspected(token) || !Rights::Inside(x,y) || !(low<=high) ||
+            !std::isfinite(low+high) || !(radius>0. && radius<=Rights::Limit)) return {};
+        if (!OpenFloor(x,y,radius)) return false;
+        return Rights::Space(Trees,x,y,radius,[&](const Stem& held)->std::optional<bool>{
+            const auto* shape=Lookup(held);
+            // Only a caller with the exact admitted ordinary pair may
+            // supply this flag. All other small tree holds stay solid.
+            if (!shape && ordinaryWhipAndSwitch) shape=Arbor::YoungBands::Find(held.Form);
+            if (!shape) return false;
+            const double d=std::hypot(held.X-x,held.Y-y);
+            for (const auto& band:shape->Bands)
+                if (held.Z+band.HighM*held.Scale>=low-.02 && held.Z+band.LowM*held.Scale<=high+.02 &&
+                    d<=radius+band.RadiusM*held.Scale) return false;
+            return true;
+        });
+    }
+    template<class Contact>
+    bool Step(std::uint64_t token,const Contact& contact,unsigned budget)
+    {
+        if (!budget || !Current(token)) return Plan.Stop();
+        if (Verified<Stems.size())
+        {
+            const auto start=Verified;
+            if (!Inspect(token,budget)) return false;
+            budget-=unsigned(Verified-start);
         }
         for (;budget && Plan.Cursor<Stems.size();--budget,++Plan.Cursor)
             if (!Plan.Family(*this,Stems[Plan.Cursor].Tree,contact)) return Plan.Stop();

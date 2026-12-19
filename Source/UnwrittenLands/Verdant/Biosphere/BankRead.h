@@ -123,6 +123,13 @@ public:
         if (!Count(w,c,token) || k>=Winners.size()) return {};
         return Offers[Winners[k]];
     }
+    // A later woody margin may borrow only the same completed transect.
+    // Keep the owner and token frozen throughout the read.
+    std::optional<std::span<const Station>> Transect(const World& w,const Canopy& c,std::uint64_t token) const
+    {
+        if (!Count(w,c,token)) return {};
+        return std::span<const Station>(Stations);
+    }
     std::size_t Bytes() const
     {
         return sizeof(*this)+Stations.capacity()*sizeof(Station)+Offers.capacity()*sizeof(Proposal)+

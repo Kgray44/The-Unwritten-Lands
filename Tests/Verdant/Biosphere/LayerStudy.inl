@@ -1,4 +1,11 @@
-// Run after the complete v2 mixed passes. No changes to their plans.
+// Run after the complete v2 mixed passes. Check against the unmodified
+// 2e74f668 native proposals including the hidden rock and beach holds.
+if (w.Digest==Route::Wildwood.Digest)
+    assert(s.Prior.size()==16135+1200+215 && all.size()==21510 && total.Hash==0x31c5a59ed3517b6full);
+else if (w.Digest==Route::Corrie.Digest)
+    assert(s.Prior.size()==14223+854+326 && all.size()==12853 && total.Hash==0xf3fa72cde64f5667ull);
+else
+    assert(s.Prior.size()==15334+551+215 && all.size()==18446 && total.Hash==0xf4364d7e86970d67ull);
 #include "RelicHolds.inl"
 const auto guarded=[&](const Plan::Row& q,double edge)
 {
@@ -14,13 +21,25 @@ for (auto d:s.Prior) assert(baseline.Keep(d.X,d.Y,d.R));
 W::CanopyLayer denied(p);
 assert(!denied.Begin(deck,tag,false) && !denied.Resolve(tag));
 W::CanopyLayer late(p),early(c,w,baseline);
+assert(!late.ClearEvent(tag,0.,0.,.5,0.,1.));
+assert(late.Begin(deck,tag,true) && early.Begin(deck,fresh,true));
+while (!late.Inspected(tag)) assert(late.Inspect(tag,41));
+while (!early.Inspected(fresh)) assert(early.Inspect(fresh,13));
+assert(!late.ClearEvent(tag+1,0.,0.,.5,0.,1.));
+assert(!early.ClearEvent(fresh,0.,0.,.5,1.,0.));
+assert(!early.ClearEvent(fresh,500.,0.,.1,0.,1.));
+assert(!late.ClearEvent(tag,0.,0.,.5,0.,1.).value());
+#ifdef BIOSPHERE_SWEEP
+#include "SweepTest.inl"
+#endif
 const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string& kind)
 {
     const auto begin=Clock::now();
-    assert(cohort.Begin(deck,token,true) && !cohort.Resolve(token));
+    assert(cohort.Inspected(token) && !cohort.Resolve(token));
     while (!cohort.Ready()) assert(cohort.Step(token,guarded,23));
     const auto work=Milliseconds(begin);
-    assert(!cohort.Resolve(token+1));
+    assert(!cohort.Resolve(token+1) && !cohort.Inspected(token));
+    assert(!cohort.ClearEvent(token,10.,10.,.4,1.,3.));
     const auto rows=cohort.Resolve(token).value();
     std::ofstream csv(name+kind+".csv");
     csv<<"Id,Parent,Form,X,Y,Z,Yaw,Scale,Root,Crown,Height,Adults10m\n"<<std::setprecision(17);
@@ -41,7 +60,7 @@ const auto runLayer=[&](W::CanopyLayer& cohort,unsigned token,const std::string&
         const auto edge=q.Crown+Plan::Gap;
         const bool under=nearby.Room<=edge;
         overlaps+=under;
-        if (kind=="Late") assert(p.OpenFloor(b.X,b.Y,edge));
+        if (kind=="Late") assert(p.ClearLow(b.X,b.Y,edge,[](const W::Stem&){return true;}).value());
         assert(nearby.RootRoom>edge && nearby.Adults>=2 && guarded(q,edge)==Plan::Right::Open);
         // Independent evaluation with unsorted, unpruned band pairs.
         if (under)
@@ -114,3 +133,7 @@ runLayer(early,fresh,"Early");
     }
 }
 #include "CoupledFloor.inl"
+
+#ifdef BIOSPHERE_RIPARIAN
+#include "RiparianTest.inl"
+#endif

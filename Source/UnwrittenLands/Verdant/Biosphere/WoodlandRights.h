@@ -40,11 +40,12 @@ struct Rights
         if (!Current() || !Inside(x,y)) return {};
         return Stand(Trees,x,y);
     }
+private:
+    friend class GapSaplings;
     bool OpenFloor(double x,double y,double edge) const
     {
         return FloorPlan.OpenFloor(Prior,Shrubs,Young,Beds,x,y,edge);
     }
-private:
     static double Foot(const Stem& tree)
     {
         const auto& art=*TreeArt::Find(tree.Form);

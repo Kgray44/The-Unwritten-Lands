@@ -22,6 +22,9 @@
 #include "Verdant/Biosphere/Renewal.h"
 #ifdef BIOSPHERE_CANOPY_LAYER
 #include "Verdant/Biosphere/CanopyLayer.h"
+#ifdef BIOSPHERE_RIPARIAN
+#include "Verdant/Biosphere/RiparianStand.h"
+#endif
 #endif
 #endif
 #include "Verdant/Arbor/StandMeshes.h"
