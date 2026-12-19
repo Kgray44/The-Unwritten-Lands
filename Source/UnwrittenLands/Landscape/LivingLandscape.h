@@ -48,6 +48,10 @@ public:
     UPROPERTY(Config)
     bool bReplaceCanopy = false;
 
+    // Optional motion only. Keep the authored base if the derivative is absent.
+    UPROPERTY(Config)
+    bool bWoodlandBrush=false;
+
     // Independently reversible layers on the surveyed original Windward.
     UPROPERTY(Config)
     bool bValleyRock=false;

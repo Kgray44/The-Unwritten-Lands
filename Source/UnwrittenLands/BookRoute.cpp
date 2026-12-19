@@ -114,6 +114,18 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     if (!Camera)
     {
         if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
+        // On-foot cross-trail transects. Only turn the ordinary camera.
+        // Preserve the player's route, collision and vegetation contacts.
+        if (Command==TEXT("BrushWalk") && Island.IsWildwood() &&
+            Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
+        {
+            namespace J=Verdant::CoveSelection;
+            const float Bearing=Island.Digest==J::Wildwood.Digest ? 40.f :
+                Island.Digest==J::Corrie.Digest ? 83.f : Island.Digest==J::Ridge.Digest ? 139.f : 0.f;
+            if (!Bearing) return false;
+            PC.SetControlRotation(FRotator(-51.,Bearing,0.));
+            return true;
+        }
         if (Command==TEXT("Underfoot")) { PC.SetControlRotation(FRotator(-72.,12.,0.)); return true; }
         // On the ordinary Wildwood walk the first climbable trunk is
         // across the left shoulder. Only steer the existing player camera.

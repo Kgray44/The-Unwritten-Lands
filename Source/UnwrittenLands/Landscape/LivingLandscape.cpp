@@ -40,6 +40,7 @@
 #include "Misc/Parse.h"
 #include "Misc/PackageName.h"
 #include "../Verdant/Underwood.h"
+#include "Underbrush.h"
 
 namespace Living
 {
@@ -103,6 +104,7 @@ struct FWindwardStand
     TSharedPtr<FStreamableHandle> Load;
     FSoftObjectPath ArtPath,HerbPath;
     TWeakObjectPtr<UMaterialInterface> HerbBase;
+    Living::FUnderbrush Brush;
     TWeakObjectPtr<UMaterialInstanceDynamic> Stems[3];
     int Motion[Living::DisplayCount]={};
     // Visual variants stay outside the original survey and occupancy slots.
@@ -364,6 +366,10 @@ struct FWindwardStand
         {
             HerbPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_HerbWind.M_HerbWind"));
             Assets.Add(HerbPath);
+            if (Wild && A->Recipe.Version==8 && Revision==1 && A->GetNetMode()==NM_Standalone &&
+                !Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushControl")) &&
+                (GetDefault<ULivingLandscape>()->bWoodlandBrush || Verdant::Wildwood::ReviewLayer(TEXT("Underbrush"))))
+                Brush.Request(Assets);
             bool RequestVale=Wild;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
@@ -1035,6 +1041,7 @@ struct FWindwardStand
         {
             const int Stem=Motion[K];
             auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
+            if (Stem && Brush.Active.IsValid()) Parent=Brush.Active.Get();
             const bool Stone=(K>=Arch-1 && K<=Stack) || K==Scarp || (K>=Beach+3 && K<Total);
             auto& Surface=RigidMat ? DryMatter : Stem ? Stems[Stem-1] : (Stone ? Rock : Leaves);
             if (!Surface.IsValid())
@@ -1063,6 +1070,7 @@ struct FWindwardStand
         // M_HerbWind supplies the per-instance 36 cm displacement bound.
         if (Motion[K])
         {
+            Brush.Shape(*B);
             B->SetWorldPositionOffsetDisableDistance(0);
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE herb=%s class=%d material=%s"),
                 *BatchName(K),Motion[K],*GetNameSafe(B->GetMaterial(0)));
@@ -1261,6 +1269,10 @@ struct FWindwardStand
         return true;
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "BrushWitness.inl"
+#endif
+
     void Weather(bool Initialize=false)
     {
         const double Now=Owner->GetWorld()->GetTimeSeconds();
@@ -1274,6 +1286,10 @@ struct FWindwardStand
         const float Wetness=Sample.Wetness*RainDarkening;
         if (Regrowth && Regrowth->Rigid.IsValid()) DryMatter=Regrowth->Rigid;
         if (DryMatter.IsValid()) DryMatter->SetScalarParameterValue(TEXT("Wetness"),Wetness);
+        Brush.Refresh(*Owner.Get(),Stems,Now,float(Sample.Wetness),Initialize);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (!Initialize && TraceBrush) WitnessBrush(float(Sample.Wetness));
+#endif
         Ridge.Weather(Wetness);
         ValleyStand.Weather(Wind,Epoch,LeafResponse,Wetness);
         if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
@@ -1834,6 +1850,7 @@ struct FWindwardStand
         }
         if (Wild) UE_LOG(LogTemp,Display,TEXT("WILDWOOD_VALE forms=%d moss=%d berries=%d"),
             ValeReady ? ValeCount : 0,int(LowbushReady),int(LowbushReady && BerryTrial));
+        if (ValeReady) Brush.Choose(*Owner.Get());
         WaitFrames=0;
         Validated=true;
         return true;
