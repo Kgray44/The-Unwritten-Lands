@@ -7,6 +7,7 @@ namespace Verdant::Arbor
 {
 struct FSpruceStand;
 TSharedPtr<FSpruceStand> Start(AIsland& Island,UHierarchicalInstancedStaticMeshComponent* Stock,bool Control);
-void Refresh(TSharedPtr<FSpruceStand>& Stand);
+// Values already sampled and scaled by the owning Landscape palette.
+void Refresh(TSharedPtr<FSpruceStand>& Stand,const FLinearColor& Wind,float Epoch,float Response,float Wetness);
 void Retire(TSharedPtr<FSpruceStand>& Stand);
 }

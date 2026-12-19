@@ -58,6 +58,7 @@ struct FSpruceStand
 
     bool Assemble()
     {
+        const double Begin=FPlatformTime::Seconds();
         TArray<FTransform> Sets[FormCount+1];
         for (int32 I=0;I<Total;++I)
         {
@@ -114,10 +115,12 @@ struct FSpruceStand
             UE_LOG(LogTemp,Display,TEXT("ARBOR V02 split=%d mesh=%s instances=%d poses=%08x"),
                 K,*Mesh->GetName(),G->GetInstanceCount(),PoseHash);
         }
+        UE_LOG(LogTemp,Display,TEXT("ARBOR V02 selected=%d assemble_ms=%.3f"),
+            Selected,1000.*(FPlatformTime::Seconds()-Begin));
         return true;
     }
 
-    bool Advance(UWorld* W)
+    bool Advance(UWorld* W,const FLinearColor& Wind,float Epoch,float Response,float Wetness)
     {
         if (!Land.IsValid() || !Stock.IsValid() || !Land->Ready || !(Region(*Land.Get())==Identity) ||
             Stock->GetInstanceCount()!=Total || !Stock->IsQueryCollisionEnabled() ||
@@ -158,16 +161,13 @@ struct FSpruceStand
             }
         }
         for (const auto& G:Groups) if (!G.IsValid() || !G->IsRegistered()) return false;
-        const auto S=Land->SampleEnvironment(Land->GetActorLocation());
-        if (!S.bValid) return false;
         if (!Control) for (auto& Mid:Leaves)
         {
             if (!Mid.IsValid()) return false;
-            Mid->SetVectorParameterValue(TEXT("Wind"),FLinearColor(S.Wind.X,S.Wind.Y,
-                Land->HasFace() ? S.Climate.Gust : 1.f,1.f));
-            Mid->SetScalarParameterValue(TEXT("Response"),1.f);
-            Mid->SetScalarParameterValue(TEXT("Epoch"),float(S.ServerSeconds-W->GetTimeSeconds()));
-            Mid->SetScalarParameterValue(TEXT("Wetness"),S.Wetness);
+            Mid->SetVectorParameterValue(TEXT("Wind"),Wind);
+            Mid->SetScalarParameterValue(TEXT("Response"),Response);
+            Mid->SetScalarParameterValue(TEXT("Epoch"),Epoch);
+            Mid->SetScalarParameterValue(TEXT("Wetness"),Wetness);
         }
         ++Updates;
         if (!Visible)
@@ -176,7 +176,7 @@ struct FSpruceStand
             Stock->SetVisibility(false,false);
             Visible=true;
             UE_LOG(LogTemp,Display,TEXT("ARBOR V02 READY control=%d total=%d digest=%08x wind=%.3f,%.3f wet=%.3f"),
-                Control,Total,Identity.TerrainDigest,S.Wind.X,S.Wind.Y,S.Wetness);
+                Control,Total,Identity.TerrainDigest,Wind.R,Wind.G,Wetness);
         }
         return true;
     }
@@ -210,11 +210,11 @@ TSharedPtr<FSpruceStand> Start(AIsland& Island,FGroup* Stock,bool Control)
     return Stand;
 }
 
-void Refresh(TSharedPtr<FSpruceStand>& Stand)
+void Refresh(TSharedPtr<FSpruceStand>& Stand,const FLinearColor& Wind,float Epoch,float Response,float Wetness)
 {
     if (!Stand) return;
     auto* Land=Stand->Land.Get();
-    if (!Land || !Land->GetWorld() || !Stand->Advance(Land->GetWorld()))
+    if (!Land || !Land->GetWorld() || !Stand->Advance(Land->GetWorld(),Wind,Epoch,Response,Wetness))
     {
         Stand->Finish(TEXT("fallback"));
         Stand.Reset();

@@ -747,17 +747,20 @@ struct FWindwardStand
         const auto Sample=Owner->SampleEnvironment(Origin.GetLocation());
         if (!Sample.bValid) return;
         NextWeather=Now+.12;
-        if (Spruces) Verdant::Arbor::Refresh(Spruces);
         const auto& C=Sample.Climate;
+        const FLinearColor Wind(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f);
+        const float Epoch=float(Sample.ServerSeconds-Now);
+        const float Wetness=Sample.Wetness*RainDarkening;
+        if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
         for (auto* Mat:{Leaves.Get(),Rock.Get(),Stems[0].Get(),Stems[1].Get(),Stems[2].Get()})
         {
             if (!Mat) continue;
-            Mat->SetScalarParameterValue(TEXT("Wetness"),Sample.Wetness*RainDarkening);
+            Mat->SetScalarParameterValue(TEXT("Wetness"),Wetness);
             if (Mat!=Rock.Get())
             {
-                Mat->SetVectorParameterValue(TEXT("Wind"),FLinearColor(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f));
+                Mat->SetVectorParameterValue(TEXT("Wind"),Wind);
                 Mat->SetScalarParameterValue(TEXT("Response"),LeafResponse);
-                Mat->SetScalarParameterValue(TEXT("Epoch"),float(Sample.ServerSeconds-Now));
+                Mat->SetScalarParameterValue(TEXT("Epoch"),Epoch);
             }
         }
         for (int I=0;I<Mists.Num();++I)
