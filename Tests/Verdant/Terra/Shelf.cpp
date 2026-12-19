@@ -50,7 +50,30 @@ int main(int argc,char**)
         if (k<W*(H-1)) todo.push_back(k+W);
     }
     assert(high && low);
-    double gap=1.e6;
+    Support ground;
+    assert(ground.Load(s.Field,read,4.));
+    double gap=1.e6,maxN=0.,maxGB=0.,maxY=-92.;
+    int contacts=0;
+    for (size_t i=0;i<a.Faces.size();i+=3)
+    {
+        bool buried=false;
+        for (int n=0;n<3;++n)
+        {
+            const auto& p=a.Points[a.Faces[i+n]];
+            buried|=p.Offset<=0.;
+            const auto frame=ground.At(p.X,p.Y);
+            maxN=std::max(maxN,frame.Normal.Z);
+            maxGB=std::max(maxGB,frame.GB);
+            maxY=std::max(maxY,p.Y);
+        }
+        if (buried)
+        {
+            ++contacts;
+            for (int n=0;n<3;++n) assert(a.Points[a.Faces[i+n]].Coverage==0.f);
+        }
+    }
+    std::printf("contact_faces=%d max_normal_z=%.6f max_GB=%.6f downhill_edge=%.3f\n",contacts,maxN,maxGB,maxY);
+    assert(contacts && maxN<=.80 && maxGB<=.026 && maxY< -81.25);
     for (size_t i=0;i<a.Faces.size();i+=3)
     for (const auto& m:masks)
     {

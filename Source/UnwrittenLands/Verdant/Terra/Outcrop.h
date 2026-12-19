@@ -1,5 +1,5 @@
 #pragma once
-#include "../../CoastLandform.h"
+#include "GroundFrame.h"
 #include <array>
 #include <vector>
 #include <span>
@@ -17,6 +17,7 @@ constexpr double Pitch=4./Steps;
 constexpr Coast::U32 Windward=0x84a44bd3u;
 struct Disk { double X,Y,Radius; };
 constexpr int MaxExclusions=64;
+using Support=Ground::Grid<X0,Y0,CellsX,CellsY>;
 constexpr double Taper=.56;
 // Exceed a full mesh diagonal by >3 mm, including at a tile corner.
 constexpr double Margin=.18;
@@ -55,14 +56,18 @@ inline Point Weather(const Coast::Field& field,double x,double y,double z)
     const double bed=Ramp(.018,.20,part)*(1.-Ramp(.83,1.,part));
     const double block=Unit(field.Seed,layer,int(std::floor(breakAt)),7106);
     const double shelf=(.52+.25*band+.16*block+.07*grit)*(1.-.38*part);
-    const double dx=(x-56.)/7.85,dy=(y+86.-1.04*dx)/5.95;
+    const double dx=(x-56.)/7.85,dy=(y+86.72-.54*dx)/6.14;
     const double boundary=std::min({x-X0,X0+4*CellsX-x,y-Y0,Y0+4*CellsY-y});
     // A wash follows the long joints through the middle block. It runs
     // out beyond both ends of the exposure, opening the boulder cut.
     const double wash=std::abs(cut-26.25+.22*seam);
     const double chip=field.Noise(x+.34*y,y,.28,7107);
     const double fragments=.30*grit+.21*chip+.17*(block-.5);
-    const double rim=1.-dx*dx-dy*dy-.42*seam+fragments;
+    // A short, higher course replaces the apron over soft ground.
+    // Its outer edge follows the dip instead of the rectangular grid.
+    const double ledgeX=(x-59.8)/4.55,ledgeY=(y+89.38+.73*ledgeX)/3.10;
+    const double rim=std::max(1.-dx*dx-dy*dy,.98-ledgeX*ledgeX-ledgeY*ledgeY)
+        -.42*seam+fragments;
     const double banks=Ramp(.16,.95,wash+fragments);
     const double contact=Ramp(0.,1.18,boundary)*Ramp(-.22,.58,rim)*banks;
     const double exposed=contact*(.68+.32*intact);
@@ -82,7 +87,7 @@ inline Point Weather(const Coast::Field& field,double x,double y,double z)
 // Refuse any unrecognised bed or mismatched sampled height, even if dry.
 template<class ReadDry>
 Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,const ReadDry& readDry,
-           std::span<const Disk> exclusions={})
+           std::span<const Disk> exclusions={},Support* sampled=nullptr)
 {
     if (!cleared || recipe!=7 || field.Seed!=1166 || field.Radius!=512. ||
         field.Relief!=84. || digest!=Windward) return {};
@@ -90,16 +95,9 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
     for (const auto& disk:exclusions)
         if (!std::isfinite(disk.X) || !std::isfinite(disk.Y) ||
             !std::isfinite(disk.Radius) || !(disk.Radius>0.)) return {};
-    constexpr int stride=CellsX+1;
-    std::array<double,stride*(CellsY+1)> levels{};
-    for (int j=0;j<=CellsY;++j)
-    for (int i=0;i<=CellsX;++i)
-    {
-        double& z=levels[i+j*stride];
-        const double x=X0+4*i,y=Y0+4*j;
-        if (!readDry(x,y,z) || !(z>4.) ||
-            std::abs(z-Coast::TerrainHeight(field,recipe,x,y))>.0001) return {};
-    }
+    Support ground;
+    if (!ground.Load(field,readDry,4.)) return {};
+    if (sampled) *sampled=ground;
     Skin result;
     result.Points.reserve(W*H);
     result.Faces.reserve(6*(W-1)*(H-1));
@@ -111,13 +109,14 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
     for (int j=0;j<H;++j)
     for (int i=0;i<W;++i)
     {
-        const int col=std::min(i/Steps,CellsX-1),row=std::min(j/Steps,CellsY-1);
-        const int k=col+row*stride;
-        const double u=double(i)/Steps-col,v=double(j)/Steps-row;
-        const double z=u+v<=1.
-            ? levels[k]*(1.-u-v)+levels[k+1]*u+levels[k+stride]*v
-            : levels[k+stride+1]*(u+v-1.)+levels[k+1]*(1.-v)+levels[k+stride]*(1.-u);
-        auto point=Weather(field,X0+i*Pitch,Y0+j*Pitch,z);
+        const double x=X0+i*Pitch,y=Y0+j*Pitch;
+        const auto frame=ground.At(x,y);
+        const double z=frame.Z;
+        const double rock=frame.Strength();
+        auto point=rock>0.?Weather(field,x,y,z):Point{x,y,z-.032,-.032,.13f,.115f,.10f,0.f};
+        point.Offset=Coast::Mix(-.032,point.Offset,rock);
+        point.Coverage*=float(rock);
+        point.Z=z+point.Offset;
         double nearest=Taper;
         for (const auto& disk:exclusions)
         {
@@ -151,6 +150,7 @@ Skin Build(const Coast::Field& field,int recipe,Coast::U32 digest,bool cleared,c
         face(n-W-1,n-1,n-W);
         face(n-W,n-1,n);
     }
+    Ground::Feather(result.Points,W);
     return result;
 }
 }
