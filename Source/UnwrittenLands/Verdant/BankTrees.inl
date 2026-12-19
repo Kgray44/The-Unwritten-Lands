@@ -40,12 +40,12 @@ struct FBankTrees
     {
         auto* A=S.Owner.Get();
         auto& Trial=*Owner.YoungTrial;
-        auto* River=Owner.River.Get();
-        if (++Frames>384 || !A || !River || Paths.Num()!=2 || !Owner.Nursery.Published ||
+        auto* BankIndex=Owner.River.Get();
+        if (++Frames>384 || !A || !BankIndex || Paths.Num()!=2 || !Owner.Nursery.Published ||
             !Trial.Retained || !Trial.Plan || Trial.Reserved || A->AuthoredRevision!=1 ||
             A->Recipe.ForestVersion!=2 || A->GetNetMode()!=NM_Standalone || A->WorldId!=S.World ||
             A->ReadyCanopy()!=Owner.PlannedTrees || A->ReadyValley()!=Owner.PlannedTerrain ||
-            !Owner.PlannedTrees || !Owner.PlannedTerrain || !River->Current(*A,*Owner.PlannedTerrain) ||
+            !Owner.PlannedTrees || !Owner.PlannedTerrain || !BankIndex->Current(*A,*Owner.PlannedTerrain) ||
             !Trial.Retained->Current() || Trial.Retained->Token!=Owner.Token) return Result::Failed;
         const auto& Land=*Owner.PlannedTerrain;
         const auto& Trees=*Owner.PlannedTrees;
@@ -53,10 +53,10 @@ struct FBankTrees
         if (!Registry) return Result::Failed;
         if (Frames==1 && !Registry->ReadWarrens(*A,Lanes)) return Result::Failed;
 
-        while (River->Masks.Num()<River->Nodes && Left())
-            if (!River->IndexMore(*A)) return Result::Failed;
-        if (!Left() || River->Masks.Num()!=River->Nodes) return Result::Pending;
-        const auto Read=[&](int I,int J){return River->Read(*A,I,J);};
+        while (BankIndex->Masks.Num()<BankIndex->Nodes && Left())
+            if (!BankIndex->IndexMore(*A)) return Result::Failed;
+        if (!Left() || BankIndex->Masks.Num()!=BankIndex->Nodes) return Result::Pending;
+        const auto Read=[&](int I,int J){return BankIndex->Read(*A,I,J);};
         const auto Room=[&](double X,double Y,double R)->std::optional<bool>
         {
             const auto Free=Trial.Retained->Clear(X,Y,R);
@@ -88,18 +88,18 @@ struct FBankTrees
         };
         // Preserve even currently hidden wetland reservations. The new
         // cohort must yield to them irrespective of reveal order.
-        auto& Plan=River->Plan;
+        auto& Plan=BankIndex->Plan;
         while (!Plan.Ready() && Left())
-            if (!Plan.Step(Land,Trees,River->Ticket,1,Read,Room)) return Result::Failed;
+            if (!Plan.Step(Land,Trees,BankIndex->Ticket,1,Read,Room)) return Result::Failed;
         if (!Plan.Ready()) return Result::Pending;
-        const auto Course=Plan.Transect(Land,Trees,River->Ticket);
-        const auto Wet=Plan.Count(Land,Trees,River->Ticket);
+        const auto Course=Plan.Transect(Land,Trees,BankIndex->Ticket);
+        const auto Wet=Plan.Count(Land,Trees,BankIndex->Ticket);
         if (!Course || !Wet) return Result::Failed;
         const auto Clear=[&](double X,double Y,double R)->std::optional<bool>
         {
             for (size_t K=0;K<*Wet;++K)
             {
-                const auto Hold=Plan.Get(Land,Trees,River->Ticket,K);
+                const auto Hold=Plan.Get(Land,Trees,BankIndex->Ticket,K);
                 if (!Hold) return {};
                 const auto& P=Hold->Plant;
                 if (FMath::Square(X-P.X)+FMath::Square(Y-P.Y)<=FMath::Square(R+P.RadiusM+.06)) return false;

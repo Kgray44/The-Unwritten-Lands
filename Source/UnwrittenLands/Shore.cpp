@@ -1,3 +1,4 @@
+#include "Verdant/Terra/Shore.h"
 #include "Horizon.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/WoodlandDisplay.h"

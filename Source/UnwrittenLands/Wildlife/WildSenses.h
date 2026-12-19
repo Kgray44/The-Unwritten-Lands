@@ -51,9 +51,9 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
             const bool Blocked=Result==Cue::Sight &&
                 World.LineTraceTestByObjectType(P,Head,FCollisionObjectQueryParams(ECC_WorldStatic));
             if (Audit && Directional && Approach.PlanarSquared<100.)
-                UE_LOG(LogTemp,Display,TEXT("WILDS_ENCOUNTER key=%u clock=%.3f animal_cm=%.2f,%.2f,%.2f range_m=%.3f speed_mps=%.3f cue=%d blocked=%d sensed=%d"),
+                UE_LOG(LogTemp,Display,TEXT("WILDS_ENCOUNTER key=%u clock=%.3f animal_cm=%.2f,%.2f,%.2f range_m=%.3f speed_mps=%.3f cue=%d tested=%d blocked=%d sensed=%d"),
                     Site.Key,Now,P.X,P.Y,P.Z,FMath::Sqrt(Approach.PlanarSquared),Visitor.Speed,int32(Result),
-                    int32(Blocked),int32(Perceived(Result,Blocked)));
+                    int32(Result==Cue::Sight),int32(Blocked),int32(Perceived(Result,Blocked)));
             if (Perceived(Result,Blocked))
             {
                 if (!Directional) return Result;
