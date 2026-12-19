@@ -286,6 +286,10 @@ def audit(log):
     if ordinary or "-WildwoodLitter" in data or "-WildwoodDrift" in data:
         assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
         layer=extra[0] if extra else "MI_Mulch" if mulch else "MI_Swale" if ordinary else "MI_Drift" if "-WildwoodDrift" in data else "MI_Litter"
+        if "-WildwoodMassif" in data:
+            assert "-WildwoodGranofels" not in data and layer=="MI_Mulch"
+            assert data.count("WILDWOOD_MASSIF bound=1 material=MI_Massif")==1
+            layer="MI_Massif"
         assert "material="+layer+" " in data and "soil="+layer in data
         assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
     if "-WildwoodRegrowth" in data:

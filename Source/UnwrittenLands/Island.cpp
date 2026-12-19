@@ -1203,6 +1203,17 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
                                             Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,false,false,true);
                                             UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_MULCH fallback=%s"),*Layer->GetName());
                                         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                                        if (Mulch && GetNetMode()==NM_Standalone &&
+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
+                                            !Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
+                                        {
+                                            auto* Candidate=Verdant::Aesthetica::Study::Massif(Layer);
+                                            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_MASSIF bound=%d material=%s"),
+                                                int32(Candidate!=Layer),*GetNameSafe(Candidate));
+                                            Layer=Candidate;
+                                        }
+#endif
                                     }
                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
                                 }

@@ -47,9 +47,30 @@ def read(log):
     return run,commands,captures,result
 
 
+def check_cliff(before,after):
+    # Material comparisons need stricter registration than two separate
+    # landforms. Compare every hold and the actual installed population.
+    baseline=before.read_text(errors="replace")
+    trial=after.read_text(errors="replace")
+    assert "-WildwoodMassif" not in baseline and "-WildwoodMassif" in trial
+    assert "soil=MI_Mulch" in baseline and "soil=MI_Massif" in trial
+    for marker in ("CANOPY parents","FOREST digest","COPSE proposed","REGROWTH proposed",
+                   "LOWBUSH mesh","SCARPS accepted","RIVER film"):
+        def rows(data):
+            records=re.findall("WILDWOOD_"+marker+r"=[^\r\n]+",data)
+            assert records,marker
+            return sorted(re.split(r" (?:placement|work|submit)_ms=",row)[0] for row in records)
+        assert rows(baseline)==rows(trial),marker
+
+
 def compare(left,right):
     a,b=read(left),read(right)
-    assert (a[0]["digest"],b[0]["digest"])==("cdc194a5","974c7610")
+    cliff=a[0]["digest"]==b[0]["digest"]
+    if cliff:
+        check_cliff(left,right)
+        assert a[0]["poses"]==b[0]["poses"] and a[0]["eyes"]==b[0]["eyes"] and a[2]==b[2]
+    else:
+        assert (a[0]["digest"],b[0]["digest"])==("cdc194a5","974c7610")
     assert a[1]==b[1] and len(a[2])==len(b[2])==4
     for i,(one,two) in enumerate(zip(a[2],b[2])):
         assert one[0]==two[0] and one[3:]==two[3:],(one,two)
@@ -60,7 +81,8 @@ def compare(left,right):
         diff=np.abs(a[3][n]-b[3][n])
         crop=diff[:420,670:1060] if n<=11 else diff
         print(n,"fraction with luma change >=12",round(float(np.mean(crop>=12)),4))
-    print("PASS approach probes and Divide, including sun, cloud and rain. Different terrain and populations.")
+    print("PASS approach probes and Divide, including sun, cloud and rain.",
+          "Matched terrain and population." if cliff else "Different terrain and populations.")
 
 
 if __name__=="__main__":
