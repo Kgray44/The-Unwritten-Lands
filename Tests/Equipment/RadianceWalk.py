@@ -5,12 +5,14 @@ offscreen flags. Omit both -Motion* and -RadianceReview for clean timings.
 """
 import argparse
 from pathlib import Path
+import math
+import re
 import struct
 import sys
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TESTS/"Ingenuity"), str(TESTS/"Verdant")]
-from Workshop import route
+from Workshop import check_meter, route
 from Cove import book_route
 
 WINDOW = {"RQ01": (958, 288), "RQ03": (952, 368), "RQ02": (1230, 288)}
@@ -52,9 +54,10 @@ def woods(switch):
     keys = [(993, 994, "Y"), (1049, 1136, "LeftShift"),
             (1050, 1090, "W"), (1091, 1135, "S")]
     if switch:
-        keys += [(1242, 1243, "V"), (1280, 1281, "V"), (1320, 1321, "C"),
+        keys += [(1232, 1250, "LeftAlt"), (1234, 1245, "MouseX 14"),
+                 (1264, 1265, "V"), (1296, 1297, "V"), (1328, 1329, "C"),
                  (1352, 1407, "RightMouseButton"), (1444, 1445, "C")]
-    yield from sorted((f, f"Input.{edge}key {key}") for down, up, key in keys
+    yield from sorted((f, f"Input.{edge}key {key if edge == '+' else key.split()[0]}") for down, up, key in keys
                       for f, edge in ((down, "+"), (up, "-")))
 
 
@@ -64,6 +67,73 @@ def sequence(scene):
     if frames != sorted(set(frames)):
         raise ValueError("Ambiguous CSV edge")
     return ",".join(f"{f}:{cmd}" for f, cmd in items)
+
+
+def check_actions(scene, text):
+    if "LogExit: Exiting" not in text or re.search(r"Ensure condition failed|Fatal error|: Error:|MOTION_CONFLICT", text):
+        raise ValueError("Unclean or interrupted run")
+    if scene == "RQ03":
+        expected = re.findall(r"Genesis.BookRoute (Bench\w+)", sequence(scene))
+        actual = re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)", text)
+        if actual != [(cmd, "1") for cmd in expected] or text.count("BENCH_WIRING lamps=3 branches=3 wires=7") != 1:
+            raise ValueError("Bench action, restoration or topology missing")
+        check_meter(text, 2)
+    elif "UPLANDS digest=845b1ddb " not in text or "GENESIS_WIND rising=" not in text:
+        raise ValueError("Wildwood or wind change missing")
+
+
+def check_capture(scene, text, size):
+    check_actions(scene, text)
+    start, count = WINDOW[scene]
+    frames = list(range(start, start+count))
+    if list(map(int, re.findall(r"MOTION_REQUEST frame=(\d+)", text))) != frames:
+        raise ValueError("Discontinuous requests")
+    def records(name, index):
+        rows = {}
+        for line in re.findall(rf"\b{name} ([^\r\n]+)", text):
+            row = dict(re.findall(r"(\w+)=([^\s]+)", line))
+            f = int(row[index])
+            if start <= f < start+count:
+                if f in rows:
+                    raise ValueError(f"Ambiguous {name} frame {f}")
+                rows[f] = row
+        return rows
+    host, views = records("MOTION_HOST", "f"), records("RAD_VIEW", "f")
+    if sorted(host) != frames or sorted(views) != frames:
+        raise ValueError("Missing host or final view in capture")
+    for f in frames:
+        if tuple(map(int, views[f]["output"].split(",")[2:])) != size:
+            raise ValueError(f"Unexpected output {f}")
+    print("Measured primary, output, AA, final blur", sorted(set(
+        (r["primary"], r["output"], r["aa"], r["blur"]) for r in views.values())))
+    if scene == "RQ03":
+        if any(r["view"] != "1" for r in host.values()):
+            raise ValueError("Workshop camera lost")
+    if scene == "RQ02":
+        switches = [r["first"] for r in host.values()]
+        phases = [r["kit"] for r in host.values()]
+        if max(abs(float(r["yaw"])-float(host[start]["yaw"])) for r in host.values()) < 5:
+            raise ValueError("Missing orbit")
+        if "1" not in switches or switches[-1] != "0" or "4" not in phases or phases[-1] != "0":
+            raise ValueError("Missing perspective or finder handoff")
+    if scene == "RQ01":
+        def along(f):
+            r = host[f]
+            yaw = math.radians(float(host[start]["yaw"]))
+            return float(r["vx"])*math.cos(yaw) + float(r["vy"])*math.sin(yaw)
+        forward = max(map(along, range(1053,1090)))
+        reverse = min(map(along, range(1096,1135)))
+        rest = max(math.hypot(float(host[f]["vx"]),float(host[f]["vy"])) for f in frames[-24:])
+        print("Forward, reverse and final speed (cm/s)", forward, reverse, rest)
+        if forward <= 430 or reverse >= -430 or rest > 5 or any(r["view"] != "0" or r["first"] != "0" for r in host.values()):
+            raise ValueError("Walk direction, stop or third person missing")
+        wind = records("MOTION_CLOTH", "f")
+        yaw = math.radians(float(host[start]["yaw"]))
+        cross = [abs(float(r["wy"])*math.cos(yaw)-float(r["wx"])*math.sin(yaw))
+                 for f,r in wind.items() if f < 1049]
+        if not cross or max(cross) < 1:
+            raise ValueError("No measurable lateral wind during standing interval")
+        print("Standing peak lateral wind (cm/s)", max(cross))
 
 
 def verify(directory, scene, size):
@@ -88,9 +158,13 @@ if __name__ == "__main__":
     p.add_argument("scene", choices=WINDOW)
     p.add_argument("--frames", action="store_true")
     p.add_argument("--verify", type=Path)
+    p.add_argument("--log", type=Path)
     p.add_argument("--size", type=int, nargs=2, default=(1280, 720))
     args = p.parse_args()
     if args.verify:
+        if not args.log:
+            p.error("--verify requires --log from the same diagnostic run")
+        check_capture(args.scene, args.log.read_text(errors="replace"), tuple(args.size))
         verify(args.verify, args.scene, tuple(args.size))
     else:
         if args.frames:

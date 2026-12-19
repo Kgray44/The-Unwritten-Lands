@@ -785,8 +785,8 @@ struct FExplorerMantle
             Radiance::Track(&Mesh,0,Hem,FName(TEXT("Hem"),Number),Restart);
             Radiance::Track(&Mesh,0,Hem-Fabric::W,FName(TEXT("HemInner"),Number),Restart);
             Radiance::Track(&Mesh,0,Fabric::N-1,FName(TEXT("HemRight"),Number),Restart);
-            UE_LOG(LogTemp,Display,TEXT("MOTION_CLOTH f=%llu id=%u reset=%d windCmS=%s wet=%.3f pack=%d"),
-                GFrameCounter,Mesh.GetUniqueID(),int32(Restart),*Wind.ToString(),double(Tint[Hem].R),int32(bFitPack));
+            UE_LOG(LogTemp,Display,TEXT("MOTION_CLOTH f=%llu id=%u reset=%d wx=%.3f wy=%.3f gust=%.3f wet=%.3f pack=%d"),
+                GFrameCounter,Mesh.GetUniqueID(),int32(Restart),Wind.X,Wind.Y,double(Input.HemGust),double(Sheet.Moisture[Hem]),int32(bFitPack));
         }
 #endif
     }

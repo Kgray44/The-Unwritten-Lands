@@ -97,8 +97,11 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     bool Trial = false;
 #if !UE_BUILD_SHIPPING
     static const bool Clarity = FParse::Param(FCommandLine::Get(),TEXT("RadianceClarity"));
-    Trial = Clarity && !Photographing && !OpeningIsland.IsValid();
-    if (Trial && OnPawn)
+    static const bool Review = FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
+    const bool Eligible = !Photographing && !OpeningIsland.IsValid();
+    Trial = Clarity && Eligible;
+    const bool Inspect = (Trial || Review) && Eligible;
+    if (Inspect && OnPawn)
     {
         const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const auto* Gaze = UFreeGazeCamera::Find(PC);
@@ -107,7 +110,7 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
             (Overlay && Overlay->CaptureFrame==GFrameCounter) || FScreenshotRequest::IsScreenshotRequested() ||
             GIsHighResScreenshot || GIsDumpingMovie) Target = EBlurView::OpticalPawn;
     }
-    else if (Trial && PC->GetWorld())
+    else if (Inspect && PC->GetWorld())
     {
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
@@ -119,6 +122,18 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         Grade.bOverride_MotionBlurAmount = true;
         Grade.MotionBlurAmount = Blur * .01f;
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Review && PC->GetPawn() && Eligible)
+    {
+        const auto* Control=Cast<AHorizonController>(PC);
+        const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
+        const FVector Speed=PC->GetPawn()->GetVelocity();
+        UE_LOG(LogTemp,Display,TEXT("MOTION_HOST f=%llu view=%d trial=%d saved=%d reduced=%d requested=%d weight=%.4f first=%d kit=%d vx=%.3f vy=%.3f yaw=%.3f"),
+            GFrameCounter,int32(Target),int32(Trial),int32(Options.Blur),int32(Options.ReducedMotion),
+            Blur,View.PostProcessBlendWeight,int32(Control && Control->FirstPersonWalk()),
+            Kit ? Kit->CameraPhase() : -1,Speed.X,Speed.Y,View.Rotation.Yaw);
+    }
+#endif
     // One rendered scene, with a transient POV override only during the
     // first solo visit to the menu. Never move the walker or set view target.
     if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty())
