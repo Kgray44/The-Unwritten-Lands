@@ -14,7 +14,39 @@ struct FNursery
     size_t Cursor=0;
     uint64 Signature=14695981039346656037ull;
     double WorkMs=0.,PeakMs=0.;
-    bool Published=false;
+    bool Published=false,Extend=false,Late=false;
+    FStoneGrid Banks;
+    size_t Marsh=0;
+    int32 Willow=0,Approach[2]={};
+
+    // Earlier batches have been handed to YoungBatches. Keep their loaded
+    // palette, signed draft and leader index. Retire may now destroy only
+    // hidden batches from the final pass, including on owner cancellation.
+    bool BeginFringe()
+    {
+        if (!Extend || !Published || Late || !Draft || Draft->Fringe.empty()) return false;
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            Meshes[I].Reset();
+            Sprouts[I].Reset();
+        }
+        Cursor=0;
+        GroupIndex=Frames=Patches=Remote=0;
+        WorkMs=PeakMs=0.;
+        Signature=14695981039346656037ull;
+        Published=false;
+        Late=true;
+        return true;
+    }
+
+    bool Hold(double X,double Y,double R)
+    {
+        // StoneAt scans two 8 m cells either way. Reject unknown holds and
+        // include exact tangencies with one extra millimetre of separation.
+        if (!FMath::IsFinite(X) || !FMath::IsFinite(Y) || !(R>0. && R<15.)) return false;
+        Banks.FindOrAdd(FIntPoint(FMath::FloorToInt(X/8.),FMath::FloorToInt(Y/8.))).Emplace(X,Y,R+.001);
+        return true;
+    }
 
     void Request(TArray<FSoftObjectPath>& Assets)
     {
@@ -66,6 +98,32 @@ struct FNursery
             Draft=Task.Get();
             if (!Draft || Draft->Rows.empty()) return Result::Failed;
         }
+        const auto& Rows=Late ? Draft->Fringe : Draft->Rows;
+        if (Late)
+        {
+            const auto* Terrain=Owner.PlannedTerrain;
+            const auto* Trees=Owner.PlannedTrees;
+            auto* BankIndex=Owner.River.Get();
+            const auto& Candidates=Owner.BankTrees.Candidates;
+            if (!Terrain || !Trees || !BankIndex || Trial.Reserved || Trial.Retained->Token!=Owner.Token ||
+                !BankIndex->Current(*A,*Terrain)) return Result::Failed;
+            auto& Plan=BankIndex->Plan;
+            const auto Wet=Plan.Count(*Terrain,*Trees,BankIndex->Ticket);
+            if (!Wet) return Result::Failed;
+            // All reservations, including culled or vetoed rows. No new
+            // surface queries or reverse effect on the preceding bank pass.
+            while (Marsh<*Wet && Left())
+            {
+                const auto Entry=Plan.Get(*Terrain,*Trees,BankIndex->Ticket,Marsh++);
+                if (!Entry || !Hold(Entry->Plant.X,Entry->Plant.Y,Entry->Plant.RadiusM+.06)) return Result::Failed;
+            }
+            while (Willow<Candidates.Num() && Left())
+            {
+                const auto& Q=Candidates[Willow++];
+                if (!Hold(Q.Plant.X,Q.Plant.Y,Q.Crown+.075)) return Result::Failed;
+            }
+            if (Marsh<*Wet || Willow<Candidates.Num() || !Left()) return Result::Pending;
+        }
         const auto Leaders=Trial.Plan->Resolve(Owner.Token);
         if (!Leaders) return Result::Failed;
         const auto Cell=[](const auto& P)
@@ -81,15 +139,15 @@ struct FNursery
                 TallCells.FindOrAdd(Cell(Tall.Plant)).Add(I);
             }
         }
-        while (Cursor<Draft->Rows.size() && Left())
+        while (Cursor<Rows.size() && Left())
         {
-            const int PatchIndex=Draft->Rows[Cursor].Group;
+            const int PatchIndex=Rows[Cursor].Group;
             size_t Accepted[FPlan::Limit];
             int CountHere=0;
-            while (Cursor<Draft->Rows.size() && Draft->Rows[Cursor].Group==PatchIndex)
+            while (Cursor<Rows.size() && Rows[Cursor].Group==PatchIndex)
             {
                 const size_t Ordinal=Cursor++;
-                const auto& Row=Draft->Rows[Ordinal].Row;
+                const auto& Row=Rows[Ordinal].Row;
                 const auto& P=Row.Plant;
                 const double Edge=Row.Crown+FPlan::Pad;
                 bool NearTree=false;
@@ -104,6 +162,16 @@ struct FNursery
                                 FMath::Square(Tall.Crown+FPlan::Pad+Edge)) {NearTree=true;break;}
                         }
                 if (NearTree) continue;
+                if (Late)
+                {
+                    if (StoneAt(Banks,P.X,P.Y,Edge)) continue;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    const auto& Terrain=*Owner.PlannedTerrain;
+                    if (Terrain.TrialFloor && !Terrain.TrialFloor->Preserved(P.X,P.Y,Edge)) continue;
+#endif
+                    if (Owner.BankTrees.Lanes.ContainsByPredicate([&](const auto& M)
+                        {return CopseEdge::NearMouth(P.X,P.Y,Edge,M.X,M.Y,M.OutX,M.OutY);})) continue;
+                }
                 const auto Decision=FYoungTrial::Check(S,Owner,Row,Edge);
                 if (Decision==W::GapSaplings::Right::Unknown) return Result::Failed;
                 if (Decision==W::GapSaplings::Right::Open)
@@ -116,15 +184,17 @@ struct FNursery
             ++Patches;
             for (int I=0;I<CountHere;++I)
             {
-                const auto& Shoot=Draft->Rows[Accepted[I]];
+                const auto& Shoot=Rows[Accepted[I]];
                 const auto& P=Shoot.Row.Plant;
                 Sprouts[Shoot.Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
                 Signature=(Signature^P.Id)*1099511628211ull;
                 Signature=(Signature^P.Form)*1099511628211ull;
                 Remote+=P.X*P.X+P.Y*P.Y>10000.;
+                if (Late && P.X>=0. && P.X<=68. && FMath::Abs(P.Y)<=16.) ++Approach[P.Y>0.];
             }
         }
-        if (Cursor<Draft->Rows.size() || !Left()) return Result::Pending;
+        if (Cursor<Rows.size() || !Left()) return Result::Pending;
+        if (Late && !Patches) return Result::Failed;
         if (GroupIndex<FPlan::Kinds)
         {
             const int I=GroupIndex++;
@@ -141,7 +211,7 @@ struct FNursery
                     if (Model->GetNumSections(L)!=1 || Model->GetNumTriangles(L)!=int(Spec.Triangles[L])) return nullptr;
                 return Model;
             };
-            if (I==0 && Alternatives.Num()==FPlan::Kinds && Wildwood::BroadleafShoot(314))
+            if (!Late && I==0 && Alternatives.Num()==FPlan::Kinds && Wildwood::BroadleafShoot(314))
             {
                 UseBrushwood=true;
                 for (int J=0;J<FPlan::Kinds;++J)
@@ -151,6 +221,7 @@ struct FNursery
                     if (!Option || !Valid(Alternatives[J],*Option)) {UseBrushwood=false;break;}
                 }
             }
+            if (Late && Sprouts[I].IsEmpty()) return Result::Pending;
             auto* Mesh=Valid(Models[I],Art);
             if (Sprouts[I].IsEmpty() || !Mesh) return Result::Failed;
             if (UseBrushwood && !Alternatives[I].IsNull())
@@ -178,16 +249,35 @@ struct FNursery
         }
         for (int I=0;I<FPlan::Kinds;++I)
         {
+            if (Late && Sprouts[I].IsEmpty()) continue;
             const auto* B=Meshes[I].Get();
             if (!B || !B->IsRegistered() || B->GetInstanceCount()!=Sprouts[I].Num()) return Result::Failed;
             if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching()) return Result::Pending;
         }
+        if (Late)
+        {
+            const auto& Lanes=Owner.BankTrees.Lanes;
+            auto* Registry=A->GetWorld()->template GetSubsystem<UWildlifeWorld>();
+            TArray<Wilds::Warren::Mouth> Current;
+            if (!Registry || !Registry->ReadWarrens(*A,Current) || Current.Num()!=Lanes.Num()) return Result::Failed;
+            for (int I=0;I<Current.Num();++I)
+                if (Current[I].Id!=Lanes[I].Id || Current[I].X!=Lanes[I].X || Current[I].Y!=Lanes[I].Y ||
+                    Current[I].OutX!=Lanes[I].OutX || Current[I].OutY!=Lanes[I].OutY) return Result::Failed;
+        }
         for (auto& Ref:Meshes)
         {
+            if (Late && !Ref.IsValid()) continue;
             Ref->SetVisibility(true);
             S.YoungBatches.Add(Ref);
         }
         Published=true;
+        if (Late)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_FRINGE patches=%d fir=%d birch=%d pine=%d beech=%d remote=%d negative_y=%d positive_y=%d ids=%016llx candidates=%d worker_ms=%.3f"),
+                Patches,Sprouts[0].Num(),Sprouts[1].Num(),Sprouts[2].Num(),Sprouts[3].Num(),Remote,
+                Approach[0],Approach[1],Signature,int(Rows.size()),Draft->FringeMs);
+            return Result::Done;
+        }
         int Replaced=0;
         if (UseBrushwood)
             for (int I=0;I<FPlan::Kinds;++I)

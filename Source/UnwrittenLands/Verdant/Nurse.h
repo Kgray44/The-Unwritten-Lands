@@ -1,5 +1,6 @@
 #pragma once
 #include "ForestPlan.h"
+#include "../Landscape/CopseEdge.h"
 #include "Arbor/Pocket.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Terra/Woodland.h"
@@ -21,6 +22,8 @@ struct FNursePlan
     }
     struct Shoot { FRow Row; int Index; int Next; int Group; };
     std::vector<Shoot> Rows;
+    std::vector<Shoot> Fringe;
+    double FringeMs=0.;
     int Families=0;
     double Ms=0.;
 
@@ -82,7 +85,7 @@ private:
     }
 
 public:
-    bool Build(const FForestPlan& Job,const W::Rights& Rights,const W::BeltMix& Mixed)
+    bool Build(const FForestPlan& Job,const W::Rights& Rights,const W::BeltMix& Mixed,bool Extend=false)
     {
         const double Start=FPlatformTime::Seconds();
         const auto Stand=Mixed.Rows();
@@ -96,6 +99,8 @@ public:
         struct Pocket { size_t Index; double Pulse; Ecoregions::Community Cover; };
         std::vector<Pocket> Pockets;
         Pockets.reserve(Stand.size());
+        std::vector<Pocket> Margins;
+        if (Extend) Margins.reserve(Stand.size());
         for (size_t N=0;N<Stand.size();++N)
         {
             if (Job.Cancelled.Load()) return false;
@@ -106,34 +111,64 @@ public:
             const auto Draw=[&](unsigned I){return Coast::Unit(Seed,U,V,33100u+I);};
             const auto C=Ecoregions::Sample(Land,Parent.X,Parent.Y);
             if (!C) continue;
+            if (Extend)
+            {
+                using E=Ecoregions::Family;
+                const double Light=C->Weight(E::Meadow)+C->Weight(E::Clearing);
+                const double Rise=CopseEdge::Vigor(Land.Field.Noise(Parent.X,Parent.Y,19.,Seed^0x1ac26493u),
+                    C->Shrub,C->Shelter,C->Disturbance,C->Exposure,Light);
+                if (Draw(1100)<Rise) Margins.push_back({N,Rise,*C});
+            }
             const double Patch=Land.Field.Noise(Parent.X,Parent.Y,31.,Seed);
             const double Pulse=Coast::Ramp(-.48,.21,Patch+.31*C->Disturbance+.21*C->Shrub);
             if (Draw(0)>=Pulse*W::Unit(.30+.63*C->Density+.32*C->Shrub-.24*C->Exposure)) continue;
             Pockets.push_back({N,Pulse,*C});
         }
         // Keep the first wave ahead of all subsequent sheltered groups.
-        for (unsigned Arc=0;Arc<3;++Arc)
-        for (const auto& Area:Pockets)
+        // A second pass may borrow only the unused low six-bit slots.
+        // Keep the entire first prefix in the spatial index, even rejected
+        // or unrevealed groups. Preserve its published row range and hashes.
+        static_assert(4ull*Wildwood::Limit*Wildwood::Limit<=(1ull<<18));
+        const auto Grow=[&](const Pocket& Area,unsigned Arc,bool Late)
         {
             if (Job.Cancelled.Load()) return false;
             const auto& Parent=Stand[Area.Index].Tree;
             const int U=int(Parent.Id&65535u),V=int((Parent.Id>>16)&65535u);
             const auto Draw=[&](unsigned I){return Coast::Unit(Seed,U,V,33100u+I);};
             const auto* C=&Area.Cover;
-            if (Arc && (Area.Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) continue;
-            const double Heading=Draw(1)*6.283185307+Arc*2.39996323;
-            const double Radius=2.9+2.6*Draw(2)+Arc*1.2;
+            if (Late)
+            {
+                if (Arc && Draw(1100+Arc)>Area.Pulse*(Arc==1 ? .93 : .46)) return true;
+            }
+            else if (Arc && (Area.Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) return true;
+            const unsigned Salt=Late ? 1200u : 0u;
+            const double Heading=Draw(Salt+1)*6.283185307+Arc*2.39996323;
+            const double Radius=Late ? 2.65+3.1*Draw(Salt+2)+Arc*.86 : 2.9+2.6*Draw(2)+Arc*1.2;
             const double X0=Parent.X+Radius*std::cos(Heading),Y0=Parent.Y+Radius*std::sin(Heading);
             const size_t First=Rows.size();
-            for (unsigned K=0;K<36 && Rows.size()-First<Limit;++K)
+            const unsigned Count=Late ? CopseEdge::Trials : CopseEdge::First;
+            CopseEdge::Point Anchor{};
+            for (unsigned K=0;K<Count && Rows.size()-First<Limit;++K)
             {
-                const unsigned Offset=8*K+8+Arc*320;
-                const double A=Heading+2.39996323*K+.48*Draw(Offset);
-                const double D=.4+3.9*std::sqrt((K+Draw(Offset+1))/36.);
-                const double X=.001*std::round(1000.*(X0+D*std::cos(A)));
-                const double Y=.001*std::round(1000.*(Y0+D*std::sin(A)));
+                const unsigned Offset=Salt+8*K+8+Arc*320;
+                double X,Y;
+                if (Late)
+                {
+                    const auto B=CopseEdge::Reach({X0,Y0},Heading,K,Draw(Offset),Draw(Offset+1),
+                        Rows.size()==First ? nullptr : &Anchor);
+                    X=B.X;
+                    Y=B.Y;
+                }
+                else
+                {
+                    const double A=Heading+2.39996323*K+.48*Draw(Offset);
+                    const double D=.4+3.9*std::sqrt((K+Draw(Offset+1))/36.);
+                    X=.001*std::round(1000.*(X0+D*std::cos(A)));
+                    Y=.001*std::round(1000.*(Y0+D*std::sin(A)));
+                }
                 if (std::abs(X)>=477. || std::abs(Y)>=477.) continue;
-                const double Size=.001*std::round(900.+160.*(.12*Draw(3+Arc*320)+.88*Draw(Offset+2)));
+                const double Size=Late ? .001*std::round(962.+98.*Draw(Offset+2)) :
+                    .001*std::round(900.+160.*(.12*Draw(3+Arc*320)+.88*Draw(Offset+2)));
                 const double Crown=.60*Size;
                 if (!Room(X,Y,Crown+Pad) || Job.OnStone(X,Y,Crown+Pad)) continue;
                 const auto S=Land.At(X,Y);
@@ -143,15 +178,24 @@ public:
                     S->Substrate==Terra::Cover::Strand) continue;
                 const auto Cover=Rights.Trees.At(Land,X,Y);
                 if (!Cover || Cover->Sun<.025 || (Cover->Duff<.10 && Cover->Shade<.08)) continue;
-                const int Index=Species(*C,*Cover,.30*Draw(4+Arc*320)+.70*Draw(Offset+3));
+                const int Index=Species(*C,*Cover,.30*Draw(Salt+4+Arc*320)+.70*Draw(Offset+3));
                 const auto& Art=Form(Index);
                 const uint64 Cell=uint64(V-1)*Wildwood::Limit*2+unsigned(U-1);
-                const uint64 Id=(Parent.Id&0xffffffff00000000ull)|(0xc3000000ull+(uint64(Arc)<<24))|(Cell<<6)|K;
+                const uint64 Id=(Parent.Id&0xffffffff00000000ull)|(0xc3000000ull+(uint64(Arc)<<24))|(Cell<<6)|
+                    (Late ? CopseEdge::First+K : K);
                 const FRow Site{{Id,Art.Code,X,Y,S->ElevationM,Size,Draw(Offset+4)*360.},Parent.Id,Art.RootM*Size,Crown};
                 if (!Fits(Rights,Stand,Site,Index)) continue;
                 const auto Foot=Terra::Woodland::Footprint(Land,X,Y,Crown);
                 if (!Foot || Foot->Grade>Art.MaxGrade || Foot->Grade*Art.RootM>Art.ReliefM ||
                     Foot->Above+.02>Art.BranchM*Size) continue;
+                if (Late)
+                {
+                    using E=Ecoregions::Family;
+                    const auto Local=Ecoregions::Sample(Land,X,Y);
+                    if (!Local || !CopseEdge::Margin(Local->Weight(E::Meadow),
+                        Local->Weight(E::Clearing),Local->Weight(E::Alpine))) continue;
+                    if (Rows.size()==First) Anchor={X,Y};
+                }
                 int& BinHead=Head[Bin(Y)*Side+Bin(X)];
                 Rows.push_back({Site,Index,BinHead,Families});
                 BinHead=int(Rows.size()-1);
@@ -163,8 +207,30 @@ public:
                 Rows.pop_back();
             }
             else if (Rows.size()>First) ++Families;
+            return true;
+        };
+        for (unsigned Arc=0;Arc<3;++Arc)
+        for (const auto& Area:Pockets)
+            if (!Grow(Area,Arc,false)) return false;
+        const double End=FPlatformTime::Seconds();
+        Ms=1000.*(End-Start);
+        if (Extend)
+        {
+            const size_t Prefix=Rows.size();
+            const int Original=Families;
+            for (unsigned Arc=0;Arc<3;++Arc)
+            for (const auto& Area:Margins)
+                if (!Grow(Area,Arc,true)) return false;
+            Fringe.assign(Rows.begin()+Prefix,Rows.end());
+            while (Rows.size()>Prefix)
+            {
+                const auto& P=Rows.back().Row.Plant;
+                Head[Bin(P.Y)*Side+Bin(P.X)]=Rows.back().Next;
+                Rows.pop_back();
+            }
+            Families=Original;
+            FringeMs=1000.*(FPlatformTime::Seconds()-End);
         }
-        Ms=1000.*(FPlatformTime::Seconds()-Start);
         return Rights.Current() && !Job.Cancelled.Load();
     }
 };

@@ -430,7 +430,15 @@ struct FWindwardStand
                     Verdant::Wildwood::DisplayLayer(TEXT("WildwoodRegrowth")))
                 {
                     auto Layer=MakeUnique<Verdant::Underwood::FLayer>();
-                    if (Layer->Request(Assets,A->Recipe.ForestVersion==2)) Regrowth=MoveTemp(Layer);
+                    if (Layer->Request(Assets,A->Recipe.ForestVersion==2))
+                    {
+                        Layer->Nursery.Extend=Wild && !UseWalk && !ReplaceCanopy && A->Recipe.Version==8 &&
+                            A->Recipe.ForestVersion==2 && Layer->BankTrees.Paths.Num()==2 &&
+                            (Digest==Verdant::CoveSelection::Wildwood.Digest || Digest==Verdant::CoveSelection::Corrie.Digest ||
+                             Digest==Verdant::CoveSelection::Ridge.Digest) &&
+                            !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandFringeControl"));
+                        Regrowth=MoveTemp(Layer);
+                    }
                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=inputs"));
                 }
             }
@@ -1980,6 +1988,7 @@ struct FWindwardStand
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANK complete=%d stations=%d candidates=%d alder=%d willow=%d left=%d right=%d vetoes=%d ids=%016llx frames=%d work_ms=%.3f peak_ms=%.3f"),
                     int(BankStep==Result::Done),Bank.Station,Bank.Candidates.Num(),Bank.Poses[0].Num(),Bank.Poses[1].Num(),
                     Bank.Sides[0],Bank.Sides[1],Bank.Vetoes,Bank.Stamp,Bank.Frames,Bank.Cost,Bank.Peak);
+                if (BankStep==Result::Done && Layer.BeginFringe()) return;
             }
             else
             {
@@ -1990,9 +1999,17 @@ struct FWindwardStand
                 Layer.PeakMs=FMath::Max(Layer.PeakMs,Ms);
                 if (Step==Result::Pending) return;
                 Layer.Retire();
-                UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
-                    int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
-                if (Step==Result::Done && YoungPending->BankTrees.Paths.Num()) return;
+                if (Layer.Late)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_FRINGE_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
+                        int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
+                }
+                else
+                {
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
+                        int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
+                    if (Step==Result::Done && YoungPending->BankTrees.Paths.Num()) return;
+                }
             }
             YoungPending.Reset();
             if (Phase==Complete)
