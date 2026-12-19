@@ -10,8 +10,10 @@ struct Array:std::vector<Item>
 {
     using std::vector<Item>::vector;
     int Num() const {return int(this->size());}
-    void Add(Item item){this->push_back(item);}
-    void Emplace(Vec d,bool){this->push_back(d);}
+    int Requested=0;
+    void Reserve(int n){this->reserve(n);Requested=n;}
+    void Add(Item item){assert(!Requested || this->size()<this->capacity());this->push_back(item);}
+    void Emplace(Vec d,bool){assert(this->size()<this->capacity());this->push_back(d);}
     const Item* GetData() const{return this->data();}
     void Reset(int n){this->clear();this->reserve(n);}
     void Append(const Item* p,int n){this->insert(this->end(),p,p+n);}
@@ -44,6 +46,8 @@ static void Streams(const Mesh& m,const Floor& ready,bool high,bool tors)
     assert(append());
     const double elapsed=Elapsed(start);
     assert(!append());
+    for(int requested:{bed.Requested,normals.Requested,tangents.Requested,uv.Requested,
+        bank.Requested,geo.Requested,deposit.Requested,color.Requested}) assert(requested==bed.Num());
     for(size_t k=m.P.size();k<bed.size();++k)
     {
         assert(uv[k]==bed[k].X && bank[k]==bed[k].Y && deposit[k]==uv[k]+bank[k]);
@@ -73,7 +77,6 @@ struct Pair
 struct Channels: Array<Pair>
 {
     void Reset(){clear();}
-    void Reserve(int n){reserve(n);}
     void Emplace(double x,double y){push_back({x,y});}
 };
 

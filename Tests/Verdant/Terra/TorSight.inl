@@ -44,25 +44,133 @@ static Sky Skyline(std::span<const Vec> p,std::span<const int> ids)
 static void Compare(const Sky& a,const Sky& b,const char* label)
 {
     double peak=0.,sum=0.,turn=0.;
+    int bend=0;
     int count=0,longest=0,begin=0,changes=0;
     for(int i=0;i<int(a.size());++i)
     {
-        const double d=std::abs(a[i].Screen-b[i].Screen);
+        // Clip before differencing. A peak above the viewport
+        // cannot cover any additional sky pixels.
+        auto row=[](Row r){return std::clamp(r.Screen,0.,720.);};
+        const double d=std::abs(row(a[i])-row(b[i]));
         sum+=d;peak=std::max(peak,d);
         count+=d>4.;
-        if (i>1)
+        if (b[i].Screen<0. || b[i].Screen>=720.) {begin=i+1;continue;}
+        if (i>=begin+2)
         {
             const double curve=std::abs(b[i].Screen-2.*b[i-1].Screen+b[i-2].Screen);
-            turn=std::max(turn,curve);
+            if (curve>turn) {bend=i-1;turn=curve;}
             if (curve>.01) {++changes;begin=i-1;}
         }
         longest=std::max(longest,i-begin);
     }
     std::printf("%s 11 mean/max %.3f/%.3f px above4=%d longest=%d transitions=%d sharpest=%.3f\n",
         label,sum/a.size(),peak,count,longest,changes,turn);
+    std::printf("bend=%d ranges %.3f %.3f %.3f m\n",First+bend,b[bend-1].Distance,b[bend].Distance,b[bend+1].Distance);
     for(int i=0;i<=Last-First;i+=10) std::printf("%.1f ",b[i].Screen);
     std::puts("");
 }
+}
+
+// Freeze the generator before choosing any evaluation parcels. Use the
+// first eight digits of its immutable revision to order *all* outlying
+// candidates. No substitutions even if a patch is almost fully held.
+static void Blind(const V::World& w,const S::Candidate<Vec>& trial,std::vector<S::Tile> sites)
+{
+    auto key=[](const S::Tile& tile) {
+        return Coast::Scramble(0xb01c7af6u^Coast::U32(32*(tile.Y+10)+tile.X+10));
+    };
+    std::erase_if(sites,[](auto tile) {
+        return std::hypot(T::West(tile.X,T::TorRevision)+24.,T::South(tile.Y)+24.)<160.;
+    });
+    std::sort(sites.begin(),sites.end(),[&](auto a,auto b){return key(a)<key(b);});
+    assert(sites.size()>=8);
+    int raised=0,lowered=0,total=0,modified=0;
+    for (int t=0;t<8;++t)
+    {
+        const auto patch=sites[t];
+        int fine=0,turned=0,move=0,dry=0;
+        double peak=0.;
+        for (int j=0;j<48;++j)
+        for (int i=0;i<48;++i)
+        {
+            const double x=T::West(patch.X,T::TorRevision)+i+.37,y=T::South(patch.Y)+j+.51;
+            const auto a=w.At(x,y);
+            const auto hit=trial.Floor.SampleCm(trial.Identity,100.*x,100.*y);
+            assert(a && hit);
+            if (a->ElevationM<=5. || a->ChannelM<=18. || a->CoastM<=24.) continue;
+            ++dry;
+            if (!hit->Refined) continue;
+            ++fine;
+            const double d=hit->HeightCm-100.*a->ElevationM;
+            peak=std::max(peak,std::abs(d));
+            move+=std::abs(d)>.1*100.;
+            raised+=d>10.;lowered+=d< -10.;
+            turned+=a->NormalX*hit->NX+a->NormalY*hit->NY+a->NormalZ*hit->NZ<std::cos(5.*std::numbers::pi/180.);
+        }
+        total+=dry;
+        modified+=fine;
+        std::printf("holdout %d,%d pitch=%d dry=%d fine=%d >10cm=%d >5deg=%d peak=%.3fcm\n",
+            patch.X,patch.Y,patch.SpacingM,dry,fine,move,turned,peak);
+    }
+    std::printf("unseen dry=%d refined=%d raised=%d lower=%d\n",total,modified,raised,lowered);
+    assert(raised>0 && lowered>0);
+}
+
+// Independently sample all outgoing directions in each replacement
+// sector that starts on a talus anchor. Compare against the parent
+// plane in that same direction. Test the whole island's receivers too.
+static void Deposits(const V::World& w,const S::Candidate<Vec>& trial)
+{
+    const auto& s=trial.Floor;
+    const auto pos=s.Positions();
+    const auto idx=s.Indices();
+    Terra::Erosion::Grid flow(V::Count);
+    for (int i=0;i<V::Count;++i) flow[i].Z=w.HeightCm(i);
+    int shifted=0,tested=0,links=0;
+    std::vector<unsigned char> used(pos.size());
+    for (int i:idx) used[i]=1;
+    for (int k=127987;k<int(pos.size());++k)
+    {
+        const auto& a=pos[k];
+        assert(used[k]);
+        if (int(a.X)%400 || int(a.Y)%400) continue;
+        const int node=V::Index(int(a.X/400.)+128,int(a.Y/400.)+128);
+        assert(!used[node] && w.Nodes[node].TalusM==0.f);
+        flow[node].Z=a.Z;
+        ++shifted;
+    }
+    Terra::Erosion::Route<V::Width,true>(flow);
+    for (int k=0;k<V::Count;++k)
+        if (w.HeightCm(k)>0.)
+        {
+            assert(k+flow[k].To==w.Nodes[k].Receiver);
+            ++links;
+        }
+    auto height=[&](int k)
+    {
+        const auto b=*s.Material(k);
+        return b.Mix(pos[b.A].Z,pos[b.B].Z,pos[b.C].Z);
+    };
+    for (auto range:s.Replacements())
+    for (int k=range.First;k<range.First+range.Count;k+=3)
+    for (int i=0;i<3;++i)
+    {
+        const int a=idx[k+i],b=idx[k+(i+1)%3],c=idx[k+(i+2)%3];
+        if (a>=V::Count || w.Nodes[a].TalusM<=0.f) continue;
+        const auto& p=pos[a];
+        double old=0.,now=0.;
+        for (int j=0;j<=64;++j)
+        {
+            const double t=j/64.;
+            const double run=std::hypot(Coast::Mix(pos[b].X,pos[c].X,t)-p.X,Coast::Mix(pos[b].Y,pos[c].Y,t)-p.Y);
+            old=std::max(old,(p.Z-Coast::Mix(height(b),height(c),t))/run);
+            now=std::max(now,(p.Z-Coast::Mix(pos[b].Z,pos[c].Z,t))/run);
+        }
+        assert(now<=std::max(old,.62)+.0005);
+        ++tested;
+    }
+    std::printf("anchors=%d receivers=%d talus sectors=%d\n",shifted,links,tested);
+    assert(shifted>0 && tested>0);
 }
 
 static void Tors(const V::World& prior)
@@ -99,6 +207,11 @@ static void Tors(const V::World& prior)
     old.Stock(prior);
     const Mesh from(prior,old);
     const auto a=Skyline(from.P,from.Faces);
+    const auto base=V::Drumlins::Generate({204,512.,84.});
+    TerrainCheck::River original(base);
+    original.Stock(base);
+    const Mesh game(base,original);
+    Compare(a,Skyline(game.P,game.Faces),"Drumlins");
     Compare(a,a,"Till");
     Compare(a,Skyline(m.P,m.Faces),"Tors4");
     Compare(a,Skyline(s.Positions(),s.Indices()),"Tors");
@@ -113,6 +226,8 @@ static void Tors(const V::World& prior)
     assert(repeat && repeat->Identity==id && repeat->Floor.Stats().Shape==stats.Shape);
     assert(std::equal(s.Positions().begin(),s.Positions().end(),repeat->Floor.Positions().begin(),repeat->Floor.Positions().end()));
     assert(std::equal(s.Indices().begin(),s.Indices().end(),repeat->Floor.Indices().begin(),repeat->Floor.Indices().end()));
+    Blind(w,*ready,tiles);
+    Deposits(w,*ready);
     Frames(s,id);
     Verify(w,m,s,id,false);
     Supports(w,fit,*ready);

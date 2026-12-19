@@ -193,7 +193,16 @@ public:
                 {return a.X==b.X && a.Y==b.Y && a.Z==b.Z;})) return false;
         std::vector<typename Surface<Position>::Frame> frames(floor.Stats().Added);
         if (!floor.Frames(Selected,frames)) return false;
-        for(int i=n;i<int(p.size());++i)
+        // Creek reserves only the original mesh. Ask for the known
+        // final capacity once, after the full source validation.
+        const int total=int(p.size());
+        const auto reserve=[&](auto& stream)
+        {
+            if constexpr (requires {stream.Reserve(total);}) stream.Reserve(total);
+        };
+        reserve(bed);reserve(normals);reserve(tangents);reserve(uv);
+        reserve(banks);reserve(geology);reserve(deposit);reserve(colours);
+        for(int i=n;i<total;++i)
         {
             const auto b=*floor.Material(i);
             auto blend=[&](const auto& a){return b.Mix(a[b.A],a[b.B],a[b.C]);};
