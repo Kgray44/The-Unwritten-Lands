@@ -39,7 +39,7 @@ bool BankOpening(const Stand& s,const Plant& p,double outer)
     if (outer>1.85 || !TrialClear(ShelfMargin(p.X,p.Y,outer),p.X,p.Y,p.Space)) return false;
     const double crossing=std::hypot(p.X+5.84,p.Y+16.98)-p.Space;
     const bool tall=p.Kind==Herb::Reed || p.Kind==Herb::Fireweed || p.Kind==Herb::Sapling ||
-        p.Kind==Herb::Oat || p.Kind==Herb::Bilberry || p.Kind==Herb::Lyme || p.Kind==Herb::Deadfall;
+        p.Kind==Herb::Yarrow || p.Kind==Herb::Oat || p.Kind==Herb::Bilberry || p.Kind==Herb::Lyme || p.Kind==Herb::Deadfall;
     // Break taller growth into drifts on the upper bank. Leave the lower
     // fan and the line over the ford to sedges and low rosettes.
     if (tall && (crossing<7. || outer<p.Space ||

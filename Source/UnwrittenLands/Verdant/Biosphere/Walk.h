@@ -228,6 +228,16 @@ class WalkPlan
     std::array<HerbMix,WalkTiles+FordTiles> Accepted{};
     int WalkCount=0;
     bool BankRejected=false;
+    // This partition is optional only once every original walk root
+    // has passed validation. Current and Stable are rechecked at OfferAll.
+    WalkStage WithholdBank()
+    {
+        Plants.resize(WalkCount);
+        Verified=WalkCount;
+        Next=WalkTiles;
+        BankRejected=true;
+        return Stage=WalkStage::Ready;
+    }
     template<class Stand>
     bool Stable(const Stand& s) const
     {
@@ -275,12 +285,17 @@ public:
             Tile tile;
             const auto status=Survey.Advance(r,s,Roots,edits,tile,2);
             if (status==Status::Pending) return Stage;
-            if (status!=Status::Ready || Count()+tile.Count>WalkLimit) return Reject();
+            if (status!=Status::Ready || Count()+tile.Count>WalkLimit)
+            {
+                if (status==Status::Cancelled || !edits.Current() || Next<WalkTiles) return Reject();
+                return WithholdBank();
+            }
             Survey.Reset();
             for (int k=0;k<SpeciesCount;++k)
             {
                 Totals.Counts[k]+=tile.Mix.Counts[k];
-                if (Original[5+k]+Totals.Counts[k]>8192) return Reject();
+                if (Original[5+k]+Totals.Counts[k]>8192)
+                    return Next<WalkTiles ? Reject() : WithholdBank();
             }
             for (const auto& p:tile.Plants()) Plants.push_back(p);
             Accepted[Next++]=tile.Mix;
@@ -294,11 +309,7 @@ public:
             {
                 if (validate(Plants[Verified])) continue;
                 if (Next<=WalkTiles || !edits.Current()) return Reject();
-                Plants.resize(WalkCount);
-                Verified=WalkCount;
-                Next=WalkTiles;
-                BankRejected=true;
-                return Stage=WalkStage::Ready;
+                return WithholdBank();
             }
             if (Verified==Count())
                 Stage=Next==WalkTiles && Roots.HasBanks() ? WalkStage::Grow : WalkStage::Ready;

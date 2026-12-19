@@ -9,8 +9,9 @@ struct Snapshot
 {
     bool Active=true;
     Key Cut=0;
+    bool MissingBank=false;
     bool Current() const {return Active;}
-    bool Covers(const Request&) const {return true;}
+    bool Covers(const Request& r) const {return !MissingBank || r.X!=-2 || r.Y!=-2;}
     std::optional<bool> Clear(double,double,double) const {return true;}
     std::optional<bool> Removed(Key key) const {return key==Cut;}
 };
@@ -163,10 +164,39 @@ static Group Banks(WalkStand& s,const Group& walk,double wetness,int fail=-1,Key
     return result;
 }
 
-static void CheckFord(WalkStand& s,const Group& walk)
+static void BankFailures(WalkStand& s,const Group& walk)
+{
+    auto& sedges=s.Plants[5+int(Herb::Sedge)];
+    const int original=sedges.Num();
+    const auto planted=std::count_if(walk.begin(),walk.end(),[](const auto& p){return p.Kind==Herb::Sedge;});
+    for (int fault=0;fault<3;++fault)
+    {
+        Snapshot edits;
+        edits.MissingBank=fault==0;
+        // Walk fits exactly. Even one extra sedge must withhold all four bank tiles.
+        if (fault==1) sedges.resize(8192-planted,PoseSample{{0.,9900.,0.},FVector(1.)});
+        WalkPlan plan(true);
+        for (int i=0;i<120 && plan.State()!=WalkStage::Ready && plan.State()!=WalkStage::Rejected;++i)
+            plan.Advance(s,edits,[&](const Plant& p){
+                if (fault==2 && p.X<0.) edits.Active=false;
+                return edits.Active;
+            });
+        Group result;
+        const bool ok=plan.OfferAll(s,edits,[&](const Plant& p){result.push_back(p);});
+        if (fault==2) assert(!ok && result.empty() && !plan.Mix(0));
+        else assert(ok && plan.Withheld() && plan.Mix(0) && !plan.Mix(WalkTiles) && result==walk);
+        sedges.resize(original);
+    }
+}
+
+static void CheckFord(WalkStand& s,const Group& walk,bool manifest)
 {
     const auto all=Banks(s,walk,0.);
     const std::span<const Plant> bank{all.data()+walk.size(),all.size()-walk.size()};
+    if (manifest)
+        for (const auto& p:bank)
+            std::printf("bank,%016llx,%s,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n",
+                        p.Id,Library[int(p.Kind)].Name,p.X,p.Y,p.Z,p.East,p.North,p.YawDegrees,p.Scale,p.Height);
     WalkRoots roots(true);
     while (!roots.Ready()) assert(roots.Scan(s,73));
     Snapshot edits;
@@ -216,6 +246,7 @@ static void CheckFord(WalkStand& s,const Group& walk)
     auto pruned=all;
     pruned.pop_back();
     assert(Banks(s,walk,.5,-1,bank.back().Id)==pruned);
+    BankFailures(s,walk);
 }
 
 int main(int argc,char**)
@@ -298,7 +329,7 @@ int main(int argc,char**)
     WalkSurvey partial;
     assert(partial.Advance(grove,s,roots,edits,t,1)==Status::Pending && !t.Mix.Revision && !t.Count);
     assert(partial.Advance(WalkTile(s.Field,8),s,roots,edits,t,2)==Status::Unsupported && !t.Mix.Revision);
-    CheckFord(s,first);
+    CheckFord(s,first,argc>1);
     std::printf("full=%016llx shaded=%d ",full,shaded);
     std::printf("PASS seam_pairs=%d path_space=%.5f bloom_space=%.5f\n",nearSeams,closest,bloom);
 }
