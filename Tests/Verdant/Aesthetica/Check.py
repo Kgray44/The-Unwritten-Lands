@@ -1,0 +1,156 @@
+"""Run from repository root. Offline SM6 harness, not the editor or a GPU benchmark."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from Tools.FootSoil import PINS, contact, layer
+from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
+from Tools.StoneDetail import STONE
+from Tools.Verdant.Aesthetica import Bake, Surfaces
+
+F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
+F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
+SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_StreamDeposits")}
+
+
+class SurfaceTests(unittest.TestCase):
+    def test_approved_sources_and_footprints(self):
+        for kind, body in SOURCE.items():
+            with self.assertRaises(ValueError):
+                Surfaces.derive(kind, body+"// owner change")
+            code = Surfaces.derive(kind, body)
+            self.assertEqual(code.count("GroundWetness"), body.count("GroundWetness"))
+            self.assertEqual(code.count("SurfaceAO ="), 1)
+            mix_line, = [line for line in code.splitlines() if "float vaAmount =" in line]
+            self.assertNotRegex(mix_line, r"footprint|vaReach")
+            self.assertEqual(code.count("vaReach"), 2)  # declaration + fine normal only
+            self.assertNotRegex(code, r"WorldPositionOffset|PixelDepthOffset")
+            if kind == "Duff":
+                self.assertIn(layer("M_StreamDeposits"), code)
+                self.assertIn("soak*gravel", code)
+                self.assertLess(code.index("vaHigh"), code.index("float reservoir"))
+                self.assertLess(code.index("float reservoir"), code.index("float2 printDelta"))
+            else:
+                for key in ("VeinWidth", "StoneRelief", "LichenCover", "ContactDirt"):
+                    self.assertIn(key, code)
+
+    def test_bake(self):
+        digest = hashlib.sha256(Path(Bake.__file__).read_bytes().replace(b"\r", b"")).hexdigest()
+        self.assertEqual(digest, F1["source_sha256"])
+        self.assertEqual(F1["width_mm"], Surfaces.PARAMS["TileCm"]*10)
+        self.assertEqual(F1["seeds"], Bake.SEEDS)
+        bars = Path(Bake.__file__).with_name("Shingle.py").read_bytes()
+        self.assertEqual(hashlib.sha256(bars.replace(b"\r", b"")).hexdigest(), F2["source_sha256"])
+        self.assertEqual(F2["width_mm"], Surfaces.BAR_PARAMS["ShingleCm"]*10)
+        for kind in Bake.SEEDS | F2["seeds"]:
+            edition, manifest = ("F2", F2) if kind == "Shingle" else ("F1", F1)
+            arrays = {}
+            for channel in Surfaces.CHANNELS:
+                name = f"T_{kind}_{channel}.tga"
+                binary = (Bake.DEST / edition / name).read_bytes()
+                self.assertEqual(hashlib.sha256(binary).hexdigest(), manifest["files"][name]["sha256"])
+                self.assertEqual(len(binary), manifest["files"][name]["bytes"])
+                self.assertEqual(binary[:18], Bake.tga(np.zeros((1024, 1024, 3), np.uint8))[:18])
+                field = np.frombuffer(binary, np.uint8, offset=18).reshape(1024, 1024, 3)
+                arrays[channel] = field[..., ::-1].astype(np.float32)/255
+                # A tile seam should be no stronger than other scanline changes.
+                for axis in (0, 1):
+                    f = arrays[channel]
+                    line = np.mean(np.abs(f - np.roll(f, 1, axis)), axis=(1-axis, 2))
+                    self.assertLess(line[0], 1.15*np.percentile(line, 99.5), (kind, channel, axis))
+            norm = 2*arrays["Normal"]-1
+            self.assertLess(np.max(np.abs(np.linalg.norm(norm, axis=2)-1)), .008)
+            self.assertGreater(norm[..., 2].min(), .1)
+            ao, rough, height = arrays["ORH"].transpose(2, 0, 1)
+            self.assertGreater(rough.min(), .35)
+            self.assertLess(rough.max(), .98)
+            self.assertGreater(ao.mean(), .74)
+            self.assertGreater(np.std(height), .04)
+            self.assertLess(np.mean((height == 0) | (height == 1)), .001)
+            for k, axis in enumerate((1, 0)):
+                slope = np.roll(height, -1, axis)-np.roll(height, 1, axis)
+                # Includes wraparound. Reversing the green channel fails Y.
+                self.assertLess(np.corrcoef(slope.ravel(), norm[..., k].ravel())[0, 1], -.90)
+            print(kind, "roughness, AO, height mm (p05/50/95)",
+                  np.round([np.percentile(v, [5, 50, 95]) for v in (rough, ao, 32*height-16)], 3))
+
+    def test_bank(self):
+        floor = Surfaces.derive("Duff", SOURCE["Duff"])
+        shingle = Surfaces.with_shingle(floor)
+        self.assertEqual(shingle.replace(Surfaces.SHINGLE, ""), floor)
+        self.assertLess(shingle.index("float2 vbDX"), shingle.index("if (vbZone"))
+        self.assertLess(shingle.index("float vbWet"), shingle.index("float2 printDelta"))
+        self.assertIn("max(gravel,vbShore)", shingle)
+        self.assertIn("max(max(soak*gravel,damp),absorption)", shingle)
+        with self.assertRaises(ValueError):
+            Surfaces.with_shingle(shingle)
+
+    def test_wrapped_height_normal(self):
+        tile = Bake.Tile(9, 64)
+        h = 4*np.sin(2*np.pi*tile.v)
+        normal = Bake.pack(tile, np.zeros_like(h)[..., None], h, np.ones_like(h)*.8)["Normal"]
+        self.assertTrue(np.all(normal[[0, -1], :, 1] < 128))
+        self.assertTrue(np.all(normal[32, :, 1] > 128))
+
+
+def compile_body(dxc, kind, original, candidate):
+    if kind == "Shingle":
+        code = Surfaces.with_shingle(Surfaces.derive("Duff", original))
+    else:
+        code = Surfaces.derive(kind, original) if candidate else original
+    head = HEADER.split("void main")[0]
+    head += "cbuffer Extra { float TileCm, SurfaceMix, ReliefGain, Roughness, Variation;\n"
+    head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
+    head += "float " + ",".join(Surfaces.BAR_PARAMS) + ";\n"
+    head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
+    for prefix in ("Va", "Vb"):
+        for channel in Surfaces.CHANNELS:
+            head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
+    head += """
+#define Texture2DSample(T,S,Q) T.Sample(S,Q)
+float4 UnpackNormalMap(float4 t) {
+    float2 xy=t.xy*2-1;
+    return float4(xy,sqrt(saturate(1-dot(xy,xy))),1);
+}
+void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:TEXCOORD1,
+          float3 LocalCm:TEXCOORD2, float3 RockNormal:TEXCOORD3,
+          out float4 A:SV_Target0, out float4 B:SV_Target1) {
+    float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
+    float3 SurfaceNormal;
+"""
+    before, expr = code.split("return saturate(")
+    harness = head + before + "A=float4(saturate(" + expr.strip().removesuffix(";")
+    harness += ",SurfaceRough); B=float4(SurfaceNormal,SurfaceAO); }\n"
+    with tempfile.TemporaryDirectory(dir=Bake.DEST) as temp:
+        src, asm = Path(temp)/"shader.hlsl", Path(temp)/"shader.asm"
+        src.write_text(harness, encoding="utf-8")
+        subprocess.run([dxc, "-T", "ps_6_0", "-O3", "-E", "main", str(src),
+                        "-Fc", str(asm), "-Fo", str(src.with_suffix(".dxil"))], check=True)
+        output = asm.read_text()
+        samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
+        print(kind, "candidate" if candidate else "baseline", "sample calls", samples,
+              "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
+        if samples != ({"Gneiss": 9, "Duff": 3, "Shingle": 6}[kind] if candidate else 0):
+            raise ValueError("Unexpected sample count")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dxc", type=Path)
+    args = parser.parse_args()
+    if args.dxc:
+        for k, s in SOURCE.items():
+            for upgraded in (False, True):
+                compile_body(args.dxc, k, s, upgraded)
+        compile_body(args.dxc, "Shingle", SOURCE["Duff"], True)
+    unittest.main(argv=[sys.argv[0]], verbosity=2)
