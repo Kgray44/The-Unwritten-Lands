@@ -1,6 +1,8 @@
 # Verdant V3 · Biosphere
 
-**Connected forests** · [Three fresh populations, editor comparisons, measured traversal and optional taller understory](Belt.md). Physical reconstruction passed Core’s BeltC editor route. Mixed species and taller colonies have offline evidence only.
+**Mixed forests** · [Windows 130, the corrected three-world replay and new midstory, log and riverbank trials](Midstory.md). The mixed forest is playable. Height-based event clearance and the new cohorts are private portable tests. Core owns activation and publication.
+
+**Connected forests** · [Earlier three-world populations, editor comparisons, measured traversal and taller understory](Belt.md). The later mixed replay resolves the outstanding mask discrepancy.
 
 **Wildwood** · [Vale meshes, canopy masks, connected low colonies and nursery](Wildwood.md) are ready for Core review. Core owns activation and the shared writer. Earlier builds below remain separate.
 
