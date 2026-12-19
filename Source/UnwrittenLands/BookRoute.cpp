@@ -141,8 +141,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             for (int J=0;J<Steps;++J)
             {
                 const FVector Q=P+(Target-P)*(double(J)/Steps);
-                double H;
-                if (!Island.FloorAt(Origin.TransformPosition(Q),H) || H+(J==0 ? 84. : 5.)>Q.Z)
+                double ProbeFloor;
+                if (!Island.FloorAt(Origin.TransformPosition(Q),ProbeFloor) || ProbeFloor+(J==0 ? 84. : 5.)>Q.Z)
                 { Clear=false; break; }
             }
             if (!Clear) continue;
