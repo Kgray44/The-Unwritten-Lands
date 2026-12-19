@@ -401,6 +401,8 @@ struct FExplorerMantle
 {
     using Fabric=ExplorerDrape::Cloth;
     Fabric Sheet;
+    Fabric::Grid RenderFrom{};
+    bool bCanBlend=false;
     ExplorerDrape::Frame Input;
     ExplorerDrape::Frame::Arms LastArms{};
     TArray<FVector> P, Normals, Yoke, YokeArea;
@@ -714,10 +716,10 @@ struct FExplorerMantle
         {
             for (int k=0;k<Fabric::N;++k) P[k]=ClothPoint(positions[k]);
         };
-        if (Seconds==0. || Fraction>.005f || FMath::Abs(TurnLag)>.0001f || Drift.Square()>.0001f)
+        if (Seconds==0. || bCanBlend || FMath::Abs(TurnLag)>.0001f || Drift.Square()>.0001f)
         {
             Fabric::Grid surface;
-            Sheet.BetweenSteps(Input,surface,TurnLag,Drift,Fraction);
+            Sheet.BetweenSteps(Input,surface,TurnLag,Drift,Fraction,bCanBlend ? &RenderFrom : nullptr);
             submit(surface);
         }
         else submit(Sheet.Position);
@@ -863,6 +865,7 @@ struct FExplorerMantle
         const ExplorerDrape::Frame::Arms Arms={
             bone(TEXT("upperarm_l")),bone(TEXT("lowerarm_l")),bone(TEXT("hand_l")),
             bone(TEXT("upperarm_r")),bone(TEXT("lowerarm_r")),bone(TEXT("hand_r"))};
+        if (!bVisible || bRestart || bFitPack) bCanBlend=false;
         if (!Steps)
         {
             // Refresh just the contact segments. LastArms and sleeve lift
@@ -878,6 +881,9 @@ struct FExplorerMantle
         const auto Speed=(Shift*(1.f/Fabric::Step)).Limit(1550);
         const auto Excess=Shift-Speed*Fabric::Step;
         Input.YawRate=float(FMath::DegreesToRadians(Pending-PendingTurn)/Seconds);
+        // Keep only the last interval, including across zero-step renders.
+        // Never interpolate a refit, reset or multi-arc body sweep.
+        bCanBlend=bVisible && !bRestart && !bFitPack && FMath::Abs(Input.YawRate*Fabric::Step)<=Fabric::Passage::MaxArc;
         if (bRestart) LastTwist=Radians;
         LastAnchor=End;
         if (bRestart) LastArms=Arms;
@@ -909,7 +915,8 @@ struct FExplorerMantle
                 if (!bRestart) Sheet.FitPack(Input);
                 bFitPack=false;
             }
-            Sheet.Advance(Input,bRestart && i==0,Excess.Turn(C,S));
+            Sheet.Advance(Input,bRestart && i==0,Excess.Turn(C,S),
+                bCanBlend && i+1==Steps ? &RenderFrom : nullptr);
 #if WITH_EDITOR
             if (bObserve) WatchStart(Body,i==0 ? Restart : nullptr);
 #endif

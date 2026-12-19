@@ -209,7 +209,6 @@ struct Cloth
     std::array<float,N> Moisture{}, Tether{};
     std::array<Point,N> Wave{}, AirLoad{};
     float TravelPhase=0.f, EddyPhase=0.f;
-    float FreeTurn=0.f;
     std::array<Thread,6*N> Threads{};
     int Count = 0;
     std::array<double,W> PinWeights{};
@@ -252,7 +251,7 @@ struct Cloth
         Reset();
     }
 
-    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=FreeTurn=0.f; }
+    void Reset() { Position=Previous=Rest; TravelPhase=EddyPhase=0.f; }
 
     void AirPressure(const Frame& f,float c,float s)
     {
@@ -420,11 +419,12 @@ struct Cloth
     struct Passage
     {
         float Cos=1.f, Sin=0.f;
+        static constexpr float MaxArc=.2618f;
         int Count=1;
         Point Shift[48];
         Passage(float angle,Point travel)
         {
-            Count=std::clamp(int(std::ceil(std::abs(angle)/.2618f)),1,48);
+            Count=std::clamp(int(std::ceil(std::abs(angle)/MaxArc)),1,48);
             const float arc=angle/float(Count);
             Cos=std::cos(arc);
             Sin=std::sin(arc);
@@ -445,10 +445,12 @@ struct Cloth
     // The animation can run ahead of the fixed cloth clock. Project
     // the submitted surface only. Do not turn a display correction into
     // movement on the next solve.
-    void BetweenSteps(const Frame& f,Grid& surface,float angle=0.f,Point travel={},float lead=0.f) const
+    void BetweenSteps(const Frame& f,Grid& surface,float angle=0.f,Point travel={},
+                      float fraction=1.f,const Grid* from=nullptr) const
     {
         const Passage pass(angle,travel);
-        const bool moving=angle!=0.f || travel.Square()>0.f || lead>0.f;
+        const float hold=from ? 1.f-std::clamp(fraction,0.f,1.f) : 0.f;
+        const bool moving=angle!=0.f || travel.Square()>0.f || hold>0.f;
         const float bound=f.SleeveBack();
         bool changed=moving;
         for (int k=0;k<N;++k)
@@ -462,15 +464,22 @@ struct Cloth
             }
             else if (moving)
             {
-                // Extrapolate at most one step of actual world velocity.
-                p=p+(p-Previous[k]).Limit(1750.f*Step)*std::clamp(lead,0.f,1.f);
+                // Both samples are in the last solve's basis. The seam above
+                // follows the live shoulders. Only the free fabric trails
+                // by one fixed step, with no prediction from contact impulses.
+                if (hold>0.f) p=p+((*from)[k]-p)*hold;
                 p=pass.Carry(p,f,bound,-Rest[k].z);
                 Project(p,f,bound,-Rest[k].z);
                 const Point pin=surface[k%W];
                 p=pin+(p-pin).Limit(Tether[k]);
                 Project(p,f,bound,-Rest[k].z);
             }
-            else p.x=std::min(p.x,f.BackLimit(p.y,p.z));
+            else
+            {
+                p.x=std::min(p.x,f.BackLimit(p.y,p.z));
+                if (p.z>-87.f && p.x>=bound)
+                    for (const auto& sleeve:f.Sleeves) p.x=sleeve.Clearance(p,p.x);
+            }
             p.z=std::max(p.z,f.Floor+2.f);
             if (f.Boots && p.z<f.Hips.z+18.f)
                 for (const auto& boot:f.Shins) p.x=boot.Clearance(p,p.x);
@@ -478,7 +487,7 @@ struct Cloth
             changed|=p.x!=Position[k].x || p.z!=Position[k].z;
         }
         if (changed && f.Aerodynamics)
-            SeparateLayers(surface,nullptr,f,bound,std::max(FreeTurn,std::min(1.f,std::abs(angle)*4.f)));
+            SeparateLayers(surface,nullptr,f,bound);
     }
 
     // Imposing the pack constraint is a change in available space.
@@ -500,10 +509,10 @@ struct Cloth
 
     void SeparateFolds(const Frame& f,float sleeveBack)
     {
-        SeparateLayers(Position,Previous.data(),f,sleeveBack,FreeTurn);
+        SeparateLayers(Position,Previous.data(),f,sleeveBack);
     }
 
-    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack,float freedom=0.f) const
+    void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
     {
         // Project each strip only where a triangle threatens to go
         // edge-on in this tilted plane. The upper row is already final.
@@ -539,12 +548,7 @@ struct Cloth
                 {
                     Point& p=row[i];
                     const Point before=p;
-                    // A fold seen edge-on during a turn is not a reason to
-                    // replace the whole row with the shoulders' lateral pose.
-                    // Retain depth separation and restore the cut as it settles.
-                    const float give=freedom*std::min(1.f,float(j)*.25f);
-                    const float align=1.f-(1.f-shear)*(1.f-give);
-                    p.y=upper[i].y+align*(p.y-upper[i].y);
+                    p.y=upper[i].y+shear*(p.y-upper[i].y);
                     Project(p,f,sleeveBack,-Rest[base+i].z);
                     if (f.Pack) ClearPackFold(p,upper[i]);
                     if (prior) prior[base+i]=prior[base+i]+(p-before);
@@ -553,30 +557,29 @@ struct Cloth
         }
     }
 
-    void Advance(const Frame& f, bool initialFit=false, Point extraTravel={})
+    void Advance(const Frame& f, bool initialFit=false, Point extraTravel={}, Grid* from=nullptr)
     {
         const float angle=Step*f.YawRate;
-        const float c=std::cos(angle), s=std::sin(angle);
         const Passage transit(angle,f.Velocity*Step+extraTravel);
+        const float c=transit.Count==1 ? transit.Cos : std::cos(angle);
+        const float s=transit.Count==1 ? transit.Sin : std::sin(angle);
         const float sleeveBack=f.SleeveBack();
-        const float sweep=std::clamp((std::abs(f.YawRate)-2.f)*.2f,0.f,1.f);
-        FreeTurn=f.Aerodynamics && !initialFit ? std::max(sweep,FreeTurn*.965f) : 0.f;
-        if (FreeTurn<.001f) FreeTurn=0.f;
         if (FittedEase!=f.RearEase)
         {
             for (int i=0;i<W;++i)
                 PinWeights[i]=Frame::CapWeight(Rest[i].x,Rest[i].y,f.RearEase);
             FittedEase=f.RearEase;
         }
-        // Pressure needs one coherent previous surface, including its pins.
-        if (f.Aerodynamics) AirPressure(f,c,s);
         for (int i=0;i<W;++i) Position[i]=Seam(i,f,PinWeights[i]);
+        if (f.Aerodynamics) AirPressure(f,c,s);
         for (int k=W;k<N;++k)
         {
             const float v=float(k/W)/(H-1);
             const float wet=Moisture[k];
             const float underwater=std::clamp((f.Sea-Position[k].z)*.12f,0.f,1.f);
             const Point p=transit.Carry(Position[k],f,sleeveBack,-Rest[k].z);
+            // Capture before the velocity history is adjusted for contacts.
+            if (from) (*from)[k]=p;
             const Point velocity=(Position[k]-Previous[k]).Turn(c,s)*(1.f/Step);
             const float gust=f.Gust+(f.HemGust-f.Gust)*v;
             const Point slip=f.Wind*(.58f+.64f*gust)-velocity;
@@ -589,7 +592,7 @@ struct Cloth
             const float collar=std::max(0.f,1.f-3.5f*v);
             const float quiet=std::max(0.f,1.f-slip.Square()/(f.Aerodynamics ? 112000.f : 160000.f));
             const float recovery=f.Aerodynamics ? 34.f*collar*collar+52.f*quiet*quiet : 10.f+38.f*(1-v)*(1-v)+46.f*quiet+24.f*quiet*quiet;
-            const Point fold=(Rest[k]-p)*(recovery*(1.f-.88f*FreeTurn*v));
+            const Point fold=(Rest[k]-p)*recovery;
             const Point gravity={0,0,-980.f+1090.f*underwater};
             const float friction=f.Aerodynamics ? 1.95f-.87f*v : 2.65f;
             Point damping=(f.Velocity-velocity)*(friction+1.55f*wet+(f.Aerodynamics ? 5.3f : 4.f)*quiet*quiet);
@@ -652,12 +655,7 @@ struct Cloth
                     {
                         const float gap=(Rest[k].y-Rest[k-side].y)*width;
                         const float limit=Position[k-side].y+gap;
-                        const float shift=(side>0 ? std::max(0.f,limit-Position[k].y) :
-                            std::min(0.f,limit-Position[k].y))*(1.f-FreeTurn);
-                        Position[k].y+=shift;
-                        // Releasing the ordering constraint must not add a
-                        // sideways kick when the pleats spread out again.
-                        Previous[k].y+=shift*FreeTurn;
+                        Position[k].y=side>0 ? std::max(Position[k].y,limit) : std::min(Position[k].y,limit);
                     }
                 }
                 const float before=Position[k].x;
@@ -668,12 +666,6 @@ struct Cloth
                 }
                 const float unfolded=Position[k].x;
                 Project(Position[k],f,sleeveBack,-Rest[k].z);
-                if (FreeTurn>0.f)
-                {
-                    // A moving contact can block inward motion. The push-out
-                    // itself is not a free impulse on the next frame.
-                    Previous[k].x+=(Position[k].x-before)*FreeTurn;
-                }
                 if (f.Aerodynamics && pass==3)
                 {
                     // Layer separation is not a moving elbow. Remove
@@ -681,7 +673,7 @@ struct Cloth
                     if (Position[k].x<unfolded)
                         Previous[k].x=Position[k].x-f.Velocity.x*Step;
                     else if (unfolded<before)
-                        Previous[k].x+=(unfolded-before)*(1.f-FreeTurn);
+                        Previous[k].x+=unfolded-before;
                 }
             }
         }
