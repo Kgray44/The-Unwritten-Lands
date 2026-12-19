@@ -2,6 +2,7 @@
 
 namespace Tether
 {
+inline constexpr double DrumRadiusCm = 2.8;
 enum class EStage : unsigned char { Stowed, Ready, Flight, Seated, Recall };
 enum class ECue : unsigned char { None, Fired, Blocked, Glanced, Missed, Caught, Released, Lost, Returned };
 

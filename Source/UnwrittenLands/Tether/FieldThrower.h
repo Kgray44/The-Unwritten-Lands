@@ -17,7 +17,7 @@ struct FFieldThrower
     using FPart = Ingenuity::Millwright::FJoinery;
     static inline const FVector RightGrip{-23.,0.,-8.}, LeftGrip{-7.,0.,-4.};
     static inline const FVector Axle{-15.,0.,-2.8}, Pivot{-19.,-4.,-1.};
-    static constexpr double DrumRadius = 2.8;
+    static constexpr double DrumRadius = DrumRadiusCm;
 
     Ingenuity::LineV1::FLineMesh Strand;
     TWeakObjectPtr<FMesh> Frame, Drum, Lever, Nose, Claws[3];
