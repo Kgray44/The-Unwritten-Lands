@@ -241,6 +241,8 @@ def enqueue(summary, level, limitations):
             limitations=limitations,
             controls="F10 for Journal, Field actions, Wardrobe (third person), Settings, Keybinds and Developer. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. E opens Field actions on a new profile. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, G graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
+            verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials)=True\s*$",
+                                sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             target="Win64 Development",
         )
@@ -438,6 +440,30 @@ def windward_banks(data):
     ))
 
 
+def verdant_ready(data, layers):
+    """Check the features promised by this snapshot on the ordinary Windward launch."""
+    if re.search(r"VERDANT material pair missing|Failed to compile Material|"
+                 r"default material will be used|ARBOR V02 end=fallback|LANDSCAPE herb material unavailable", data, re.I):
+        return False
+    if "LANDSCAPE beach variants=6" not in data:
+        return False
+    for name in ("Crook", "Splitwood", "Brushwood", "SlateFans", "Washstones", "QuartzChips"):
+        if not re.search(rf"LANDSCAPE batch={name} instances=[1-9]\d* ", data):
+            return False
+    for group, names in enumerate(("Yarrow Fireweed Bilberry Sapling Reed",
+                                   "Oat Fescue Sedge Lyme", "Fern Sorrel"), 1):
+        for name in names.split():
+            if not re.search(rf"LANDSCAPE herb={name} class={group} material=MID_M_HerbWind(?:_\d+)?\b", data):
+                return False
+    checks = {
+        "Rock": r"TERRA V05 digest=84a44bd3 exclusions=\d+ verts=[1-9]\d* tris=[1-9]\d*",
+        "Plants": r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1",
+        "Spruce": r"ARBOR V02 READY control=0 total=7666 digest=84a44bd3",
+        "Materials": r"VERDANT_SURFACES rock=MI_Gneiss soil=MI_Duff",
+    }
+    return all(key in checks and re.search(checks[key], data) for key in layers)
+
+
 def smoke(job):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -480,6 +506,7 @@ def smoke(job):
         and "LogExit: Exiting." in data
         and (not wildlife_required(job) or wildlife_visible(data))
         and (not banks or windward_banks(data))
+        and (not banks or "verdant" not in job or verdant_ready(data, job["verdant"]))
         and ("Discovery default" not in job.get("dependencies", "") or
              "GENESIS_DISCOVERY gaze=active field=ready" in data)
         and ("LocalOutfit bindings" not in job.get("dependencies", "") or (

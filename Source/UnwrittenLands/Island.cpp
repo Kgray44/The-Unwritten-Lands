@@ -661,6 +661,11 @@ void AIsland::Build()
     }
     if (Probe.Audit) Probe.AtPopulate=GroundBytes();
     Populate(P);
+    if (SurfaceTest && WetStone && WetShingle && Soil && WetStone->Parent==WetShingle->Parent)
+    {
+        UE_LOG(LogTemp,Display,TEXT("VERDANT_SURFACES rock=%s soil=%s"),
+            *GetNameSafe(WetStone->Parent.Get()),*GetNameSafe(Soil->Parent.Get()));
+    }
     if (Recipe.Version>=2 && Grass && GrassCover>0.f && GetNetMode()!=NM_DedicatedServer)
     {
         UMaterialInterface* Mat=GrassOverride ? GrassOverride.Get() : Grass->GetMaterial(0);
