@@ -1,5 +1,5 @@
 #pragma once
-#include "Verdant/Ecoregions/Community.h"
+#include "Neighbourhood.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
 
@@ -53,7 +53,7 @@ struct Projection
 
 inline std::optional<Presentation> Present(const Terra::Valley::World& W,
     const Biosphere::Woodland::Canopy& T,double X,double Y,Air A,
-    const Profiles& P=Defaults,std::optional<Projection> Measured={})
+    const Profiles& P=Defaults,std::optional<Projection> Measured={},bool Grouped=false)
 {
     if (!T.Current(W) || !T.Count() || !Detail::Accepts(W) || !Detail::Fraction(A.Wet) ||
         !std::isfinite(A.WindX) || !std::isfinite(A.WindY)) return {};
@@ -94,7 +94,7 @@ inline std::optional<Presentation> Present(const Terra::Valley::World& W,
     const double Cover=Measured ? Measured->Cover : Shade;
     // Preserve public Sample's measured-canopy semantics. Here the output
     // explicitly records optical provenance and never exports a false flag.
-    const auto C=Sample(W,X,Y,*Center,Cover,P);
+    const auto C=Grouped ? Neighbourhood(W,X,Y,*Center,Cover,P) : Sample(W,X,Y,*Center,Cover,P);
     if (!C) return {};
     Presentation Out;
     Out.OpticalShade=Detail::UnitFloat(Shade);
@@ -125,6 +125,14 @@ inline std::optional<Presentation> Present(const Terra::Valley::World& W,
     const double Timber=Cover*(.5+.5*Out.Shelter);
     Out.Audio.GroundWind=Detail::UnitFloat(1.-.42*Out.Shelter*(1.-.52*C->Exposure));
     Out.Audio.DistantSurf=Detail::UnitFloat(1.-.47*Timber*(1.-C->Salt));
+    if (Grouped)
+    {
+        // Only existing timber can temper the sound. Keep exposed storm
+        // openings brighter than dense mature stands at the same wind.
+        const double Baffle=Cover*C->Closure*(.4+.6*C->Age)*(1.-.83*Damage);
+        Out.Audio.GroundWind=Detail::UnitFloat(Out.Audio.GroundWind*(1.-.26*Baffle));
+        Out.Audio.DistantSurf=Detail::UnitFloat(Out.Audio.DistantSurf*(1.-.34*Baffle*(1.-C->Salt)));
+    }
     Out.Audio.Conifer=Detail::UnitFloat(Cover*Needles/Total*(.54+.46*C->Conifer));
     Out.Audio.Hardwood=Detail::UnitFloat(Out.Voices.Broadleaf*(.62+.38*C->Hardwood));
     Out.Audio.Grass=Detail::UnitFloat(Out.Voices.Grass*(.50+.50*Open));

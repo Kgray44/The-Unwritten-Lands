@@ -1,0 +1,69 @@
+"""Parser fixtures only. Never count synthetic events as native evidence."""
+from Native import inspect, rows_for, north_study
+from pathlib import Path
+
+
+stations = Path(__file__).with_name("Stations.csv")
+
+
+def fixture(digest, survey, reverse, north=False):
+    rows = rows_for(stations, digest, survey)
+    if north:
+        rows = north_study(rows)
+    if reverse:
+        rows.reverse()
+    count = len(rows)-1
+    parents = rows[0]["Snapshot"]
+    key = f"digest={digest} survey={survey} reverse={reverse}"
+    lines = [f"V15_DEPOSITS trial=1 grouped=1 bound=1 digest={digest} parents={parents} crc=12b456ad",
+             f"V15_BEGIN {key} parents={parents} metres={count*4}",
+             f"V15_READY probes={count*16+1} radius=42 half=96"]
+    if north:
+        lines[1] += " side=1"
+        lines.insert(1, "V15_PINCH side=1 veto=0 maxGrade=.75260")
+    stop = 0
+    for i, row in enumerate(rows):
+        x, y = row["X"], row["Y"]
+        pose = f"x={x} y={y} feet={row['GroundM']}"
+        if i < count:
+            lines.append(f"V15_EDGE to={rows[i+1]['Index']} t={i+2} {pose}")
+        if row["Station"]:
+            yaw = row["ReverseYawDeg" if reverse else "ForwardYawDeg"] or "0"
+            lines.append(f"V15_MIX trial=1 grouped=1 xy={x},{y} windPlaying=1 surfPlaying=1 windGain=.23 surfGain=.05")
+            lines.append(f"V15_STOP {key} vertex={row['Index']} stop={4-stop if reverse else stop} "
+                         f"{pose} yaw={yaw} projected=NA vale=1 grouped=1")
+            lines.append(f"V15_VIEW stop={4-stop if reverse else stop} xyz_cm=1,2,3 direction=0,{yaw} fov=90")
+            stop += 1
+    lines.append(f"V15_END {key} visits=5 result=complete probe={count*16+1} t={count+5}")
+    return lines
+
+
+def test():
+    for key in ["845b1ddb0", "845b1ddb1", "996ef6ce1", "cdc194a50", "cdc194a51"]:
+        for rev in (0, 1):
+            sample = fixture(key[:8], key[8], rev)
+            inspect(sample, stations, "1", "1", True, True, "1")
+            for old, new in [("V15_EDGE", "ABSENT"), ("complete", "stalled"), ("windPlaying=1", "windPlaying=0"),
+                             ("bound=1", "bound=0"), ("projected=NA", "projected=1"), ("vale=1", "vale=0"),
+                             (" feet=", " feet=100"), ("V15_STOP", "V15_BLOCK"), ("V15_VIEW", "MISSING"), ("grouped=1", "grouped=0")]:
+                bad = "\n".join(sample).replace(old, new, 1).splitlines()
+                try:
+                    inspect(bad, stations, "1", "1", True, True, "1")
+                except ValueError:
+                    continue
+                raise AssertionError(old)
+    for rev in (0, 1):
+        study = fixture("845b1ddb", "0", rev, True)
+        assert inspect(study, stations, north=True)[3] == 312
+        for sample, flag in [(study, False), (fixture("845b1ddb", "0", rev), True),
+                             ([s.replace("veto=0", "veto=5") for s in study], True)]:
+            try:
+                inspect(sample, stations, north=flag)
+            except ValueError:
+                continue
+            raise AssertionError("route arm")
+    print("Parser fixtures passed, 12 positive and 106 negative cases")
+
+
+if __name__ == "__main__":
+    test()

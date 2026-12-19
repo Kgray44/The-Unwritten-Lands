@@ -337,8 +337,9 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
                 if (Trial && GetNetMode()==NM_Standalone && Island->Recipe.ForestVersion==2)
                 {
                     const FVector2D Airflow=Island->WindAt(Clock);
+                    static const bool Grouped=Verdant::Wildwood::ReviewLayer(TEXT("V15Stand"));
                     const auto AtEar=Verdant::Ecoregions::Present(*Valley,*Trees,XY.X,XY.Y,
-                        {Airflow.X,Airflow.Y,Island->RainAt(P,Clock)},Island->RegionalProfiles());
+                        {Airflow.X,Airflow.Y,Island->RainAt(P,Clock)},Island->RegionalProfiles(),{},Grouped);
                     if (AtEar)
                     {
                         RegionalMix=true;
@@ -434,8 +435,8 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
             if (Island->Recipe.ForestVersion>=2)
             {
                 const FVector EarPoint=Island->GetActorTransform().InverseTransformPosition(P);
-                UE_LOG(LogTemp,Display,TEXT("V15_MIX t=%.3f xy=%.2f,%.2f trial=%d windMul=%.4f surfMul=%.4f windGain=%.4f surfGain=%.4f windPlaying=%d surfPlaying=%d"),
-                    Clock,XY.X,XY.Y,int(RegionalMix),RegionalMix ? WindTransfer : 1.f-.24f*WoodTone,SurfTransfer,
+                UE_LOG(LogTemp,Display,TEXT("V15_MIX t=%.3f xy=%.2f,%.2f trial=%d grouped=%d windMul=%.4f surfMul=%.4f windGain=%.4f surfGain=%.4f windPlaying=%d surfPlaying=%d"),
+                    Clock,XY.X,XY.Y,int(RegionalMix),int(RegionalMix && Verdant::Wildwood::ReviewLayer(TEXT("V15Stand"))),RegionalMix ? WindTransfer : 1.f-.24f*WoodTone,SurfTransfer,
                     Island->Ambience*WindLevel,Island->Ambience*FMath::Min(1.15f,SurfLevel*(1.f+.32f*BreakerLevel)),
                     int(WindLoop.IsValid() && WindLoop->IsPlaying()),int(SurfLoop.IsValid() && SurfLoop->IsPlaying()));
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_LISTENER view=%d xyz=%.2f,%.2f,%.2f"),int(AtView),EarPoint.X,EarPoint.Y,EarPoint.Z);

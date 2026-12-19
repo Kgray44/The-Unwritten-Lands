@@ -147,20 +147,24 @@ struct Trial
         const auto& W=*Island->ReadyValley();
         const auto& T=*Island->ReadyCanopy();
         const auto G=T.At(W,Feet.X,Feet.Y);
-        const auto C=Sample(W,Feet.X,Feet.Y,std::nullopt,Island->RegionalProfiles());
+        const auto Site=W.At(Feet.X,Feet.Y);
+        if (!Site) return false;
+        const bool Grouped=Wildwood::ReviewLayer(TEXT("V15Stand"));
+        const auto C=Grouped ? Neighbourhood(W,Feet.X,Feet.Y,*Site,std::nullopt,Island->RegionalProfiles()) :
+            Sample(W,Feet.X,Feet.Y,*Site,std::nullopt,Island->RegionalProfiles());
         const FVector2D Airflow=Island->WindAt(Clock);
         const auto L=Present(W,T,Feet.X,Feet.Y,
-            {Airflow.X,Airflow.Y,Island->RainAt(Pawn->GetActorLocation(),Clock)},Island->RegionalProfiles());
+            {Airflow.X,Airflow.Y,Island->RainAt(Pawn->GetActorLocation(),Clock)},Island->RegionalProfiles(),{},Grouped);
         if (!G || !C || !L) return false;
         const auto Lead=std::max_element(C->Weights.begin(),C->Weights.end());
         bool Witness=false;
 #if __has_include("../../Landscape/FloorStation.h")
         Witness=Living::FloorRelief::Measure(*Island.Get(),Path,Stop);
 #endif
-        UE_LOG(LogTemp,Display,TEXT("V15_STOP digest=%08x survey=%u reverse=%d stop=%u vertex=%u x=%.3f y=%.3f feet=%.3f yaw=%.2f lead=%u weight=%.4f ageModel=%.4f damageModel=%.4f shade=%.4f projected=NA duff=%.4f moss=%.4f windTarget=%.4f surfFarTarget=%.4f vale=%d"),
+        UE_LOG(LogTemp,Display,TEXT("V15_STOP digest=%08x survey=%u reverse=%d stop=%u vertex=%u x=%.3f y=%.3f feet=%.3f yaw=%.2f lead=%u weight=%.4f ageModel=%.4f damageModel=%.4f shade=%.4f projected=NA duff=%.4f moss=%.4f windTarget=%.4f surfFarTarget=%.4f vale=%d grouped=%d"),
             Path.Digest,unsigned(Path.Area),int(Reverse),Stop,Vertex,Feet.X,Feet.Y,Feet.Z,
             Controller->GetControlRotation().Yaw,unsigned(Lead-C->Weights.begin()),*Lead,C->Age,C->Disturbance,
-            G->Shade,G->Duff,G->Moss,L->Audio.GroundWind,L->Audio.DistantSurf,int(Witness));
+            G->Shade,G->Duff,G->Moss,L->Audio.GroundWind,L->Audio.DistantSurf,int(Witness),int(Grouped));
         if (Wildwood::ReviewLayer(TEXT("WoodlandFloorWitness")) && !Witness) return false;
         if (Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")))
         {

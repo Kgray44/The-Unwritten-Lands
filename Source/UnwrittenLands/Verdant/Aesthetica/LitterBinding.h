@@ -30,7 +30,7 @@ class FBinding
     EStage Stage=EStage::Fallback;
     int Checks=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    bool Regional=false;
+    bool Regional=false,Grouped=false;
     uint32 FieldCRC=0;
 #endif
 
@@ -100,6 +100,7 @@ public:
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Regional=Land.Recipe.ForestVersion==2 && Land.GetNetMode()==NM_Standalone &&
             Wildwood::ReviewLayer(TEXT("V15Deposits")) && Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+        Grouped=Regional && Wildwood::ReviewLayer(TEXT("V15Stand"));
         FieldCRC=0;
 #endif
         return Stage=EStage::Rows;
@@ -125,7 +126,7 @@ public:
             {
                 const auto Result=
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-                    Regional ? Rows->Next(*World,Ecoregions::Regional::LitterView{*Trees,Land.RegionalProfiles()},Snapshot) :
+                    Regional ? Rows->Next(*World,Ecoregions::Regional::LitterView{*Trees,Land.RegionalProfiles(),Grouped},Snapshot) :
 #endif
                     Rows->Next(*World,*Trees,Snapshot);
                 if (Result==Grid::Result::Invalid) return Stop();
@@ -184,8 +185,8 @@ public:
             Stage=EStage::Bound;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Wildwood::ReviewLayer(TEXT("WoodlandSample")))
-                UE_LOG(LogTemp,Display,TEXT("V15_DEPOSITS bound=1 trial=%d digest=%08x parents=%016llx crc=%08x"),
-                    int(Regional),Digest,(unsigned long long)Snapshot,FieldCRC);
+                UE_LOG(LogTemp,Display,TEXT("V15_DEPOSITS bound=1 trial=%d grouped=%d digest=%08x parents=%016llx crc=%08x"),
+                    int(Regional),int(Grouped),Digest,(unsigned long long)Snapshot,FieldCRC);
 #endif
         }
         return Stage;

@@ -16,6 +16,7 @@
 #include "../Verdant/ValleyAudit.h"
 #include "FloorRelief.h"
 #include "../Verdant/Ecoregions/Regional.h"
+#include "../Verdant/Ecoregions/Neighbourhood.h"
 static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
@@ -187,7 +188,7 @@ struct FWindwardStand
     int32 Spikes=0,FlowerFaces=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool ReliefTrial=false;
-    bool RegionalTrial=false;
+    bool RegionalTrial=false,StandTrial=false;
     int32 ReliefReads=0,ReliefMissing=0,ReliefLower=0,ReliefLift=0,ReliefKept=0;
 #endif
     TMap<FIntPoint,Verdant::Wildwood::FLupines> Blooms;
@@ -281,6 +282,7 @@ struct FWindwardStand
             A->GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRelief")) &&
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandReliefControl"));
         RegionalTrial=ReliefTrial && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRegional"));
+        StandTrial=RegionalTrial && Verdant::Wildwood::ReviewLayer(TEXT("V15Stand"));
 #endif
         if (!Wild && (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
             FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))))
@@ -879,8 +881,9 @@ struct FWindwardStand
                         const auto* Sources=Owner->ReadyCanopy();
                         const auto Mat=Sources && Digest==WorldData->Digest ?
                             Sources->At(*WorldData,X,Y) : std::nullopt;
-                        const auto Region=Mat ? Verdant::Ecoregions::Sample(*WorldData,X,Y,*S,
-                            std::nullopt,Owner->RegionalProfiles()) : std::nullopt;
+                        const auto Region=!Mat ? std::nullopt : StandTrial ?
+                            Verdant::Ecoregions::Neighbourhood(*WorldData,X,Y,*S,std::nullopt,Owner->RegionalProfiles()) :
+                            Verdant::Ecoregions::Sample(*WorldData,X,Y,*S,std::nullopt,Owner->RegionalProfiles());
                         if (Region && RegionalTrial)
                         {
                             // Only the post-placement response. Keep the signed

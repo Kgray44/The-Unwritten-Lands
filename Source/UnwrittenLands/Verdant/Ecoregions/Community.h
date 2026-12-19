@@ -1,5 +1,6 @@
 #pragma once
 #include "Profiles.h"
+#include <initializer_list>
 #include "../Journey.h"
 
 namespace Verdant::Ecoregions
@@ -67,7 +68,7 @@ inline Gradient Grade(const Terra::Valley::World& W,double X,double Y)
 
 inline Community Evaluate(const Terra::Valley::World& W,double X,double Y,
                           const Terra::Valley::Site& S,std::optional<double> MeasuredCanopy,
-                          const Profiles& P)
+                          const Profiles& P,const Community* Nearby=nullptr)
 {
     using Coast::Ramp;
     const Climate& Region=W.Digest==CoveSelection::Wildwood.Digest ? P.Wildwood :
@@ -145,6 +146,31 @@ inline Community Evaluate(const Terra::Valley::World& W,double X,double Y,
     Allocate(Family::OldGrowth,Mature*Ramp(.18,.81,Cold+.28*Drift+.23*Depth));
     Allocate(Family::Hardwood,(1.-Cold)*Ramp(-.42,.43,Drift+.41*Depth-.22*Exposure));
     Allocate(Family::Mixed,1.);
+
+    if (Nearby)
+    {
+        // Neighbour support changes competition only within the same site
+        // type. Preserve local shore, wetland, salt and treeline boundaries.
+        // Zero suitability stays zero. No snapping to a winning family.
+        auto Compete=[&](std::initializer_list<Family> Group)
+        {
+            double Mass=0.,Score=0.;
+            for (Family F:Group)
+            {
+                const double Local=Out.Weight(F);
+                Mass+=Local;
+                const double Support=.14+Nearby->Weight(F);
+                const double Value=Local*Support*Support;
+                Out.Weights[unsigned(F)]=float(Value);
+                Score+=Value;
+            }
+            if (Score>0.) for (Family F:Group)
+                Out.Weights[unsigned(F)]=float(Out.Weight(F)*(Mass/Score));
+        };
+        Compete({Family::OldGrowth,Family::Hardwood,Family::Mixed,Family::Young,
+                 Family::Mossy,Family::Storm,Family::Meadow,Family::Clearing});
+        Compete({Family::Mountain,Family::Subalpine,Family::Alpine});
+    }
 
     auto Blend=[&](std::uint8_t Profile::*Member){
         double Total=0.;
