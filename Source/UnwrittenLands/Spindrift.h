@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "ProceduralMeshComponent.h"
 #include "FoamRibbon.h"
+#include "Verdant/Zephyr/WashNative.h"
 #include "Spindrift.generated.h"
 
 struct FCoastalWater;
@@ -13,6 +14,7 @@ class USpindrift : public UProceduralMeshComponent
 {
     GENERATED_BODY()
 public:
+    Verdant::Zephyr::FWash Wash;
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
     void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);

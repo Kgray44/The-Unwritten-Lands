@@ -342,6 +342,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             {
                 Track.Impacts={};
                 Track.HadChest=false;
+                Track.ChestSide=INDEX_NONE;
                 Track.Trail={};
             }
             else if (Track.Trail.live() && Dt>0.)
@@ -505,6 +506,8 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             const bool Swimming=Movement->IsSwimming();
             const bool Tall=Rows[0].Immersion>68. || Rows[1].Immersion>68.;
             bool ChestNow=false;
+            const int32 PreviousSide=Track.ChestSide;
+            Track.ChestSide=INDEX_NONE;
             if (NearWater && (Swimming || Tall))
             {
                 static const FName Spine(TEXT("spine_04"));
@@ -540,12 +543,16 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                     Track.PreviousChest=Chest;
                     // Retain the same phase in the chosen pin. At full
                     // immersion a single point represents the shoulder line.
-                    const int32 Main=Track.Feet[0].Weight>.001 || Track.Feet[1].Weight<=.001 ? 0:1;
+                    const int32 Main=Driftwood::Contact::pin(Blend,PreviousSide,
+                        Track.Feet[0].Weight,Track.Feet[1].Weight);
                     auto& F=Track.Feet[Main];
-                    if (Swimming || Cover>=37.)
+                    if (Swimming)
                         Track.Feet[0].Weight=Track.Feet[1].Weight=0.;
                     if (Blend>.001)
                     {
+                        if (Follow && PreviousSide!=INDEX_NONE && PreviousSide!=Main)
+                            F.Phase=Track.Feet[PreviousSide].Phase;
+                        Track.ChestSide=Main;
                         const bool Joined=F.Weight>.001 && F.Creek==S.IsCreek;
                         const double Mix=Joined ? Blend:1.;
                         const FVector P(Torso.X,Torso.Y,S.SurfaceZ);
@@ -557,9 +564,17 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                         F.Weight=FMath::Lerp(Joined ? F.Weight : 0.,FMath::SmoothStep(.5,5.,Body.Column),Blend);
                         F.Creek=S.IsCreek;
                         Track.Feet[1-Main].Weight*=1.-Blend;
-                        if (Joined && Blend<.5) Body.Strike=Rows[Main].Strike;
+                        if (Joined)
+                        {
+                            Body.Limb=FMath::Lerp(Rows[Main].Limb,Body.Limb,Mix);
+                            if (Blend<.5) Body.Strike=Rows[Main].Strike;
+                        }
                         Rows[Main]=Body;
                     }
+                    // Do not split back into two bright feet as the
+                    // shoulders slide below the surface.
+                    const double Visibility=Driftwood::Contact::exposed(Cover*.01);
+                    for (auto& Foot:Track.Feet) Foot.Weight*=Visibility;
                 }
                 else if (Swimming) Track.Feet[0].Weight=Track.Feet[1].Weight=0.;
             }
@@ -578,16 +593,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                 const auto& Row=Rows[I];
                 if (F.Weight<=.001) continue;
                 const double ImpactCmS=Hit==I ? Row.Strike:0.;
-                // Replace this bead path when the shared spray owner is
-                // ready. ImpactCmS is zero except on one normal crossing.
-                // F.Point, Row.Limb, Velocity and Row.Sample use cm and s.
-                const double Force=F.Weight*FMath::SmoothStep(.28,2.6,F.Slip.Size2D());
-                if (Spray && Force>.04 && Time>=F.NextBead)
-                {
-                    const FVector Front=-F.Slip.GetSafeNormal2D();
-                    Spray->ScatterFoot(F.Point+Front*(100.*F.Radius),Front,0.,.12+.88*Force,true);
-                    F.NextBead=Time+.036+.083*(1.-Force);
-                }
+                if (Spray && Continuous && Walker->IsLocallyControlled() && Row.Sample.Valid && Row.Column>0.)
+                    Spray->Wash.Contact(Time,I,F.Point,Row.Limb,Velocity,ImpactCmS,
+                        FMath::Clamp(Row.Immersion,0.,Row.Column),F.Weight,F.Sole.Wetness,Row.Sample);
                 if (Audit && (ImpactCmS>0. || (F.Radius>.20 && int32(Time*4.)!=int32(Track.Sampled*4.))))
                     UE_LOG(LogTemp,Display,TEXT("DRIFT_CONTACT side=%d impact_cm_s=%.2f depth_cm=%.2f radius_cm=%.2f slip=%.3f drift=%.3f"),
                            I,ImpactCmS,Row.Column,F.Radius*100.,F.Slip.Size2D(),Row.Transport.Size());

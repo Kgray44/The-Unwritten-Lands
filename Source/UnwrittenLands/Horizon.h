@@ -637,6 +637,7 @@ private:
         Coast::WakePhase TrailPhase;
         FVector PreviousSole[2]{FVector::ZeroVector,FVector::ZeroVector};
         FVector PreviousChest=FVector::ZeroVector;
+        int32 ChestSide=INDEX_NONE;
         bool HadChest=false;
         double Sampled=-10., LastStamp=-10., PhaseTime=-1.;
         FVector LastSample=FVector::ZeroVector, LastStep=FVector::ZeroVector;

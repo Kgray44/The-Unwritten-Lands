@@ -36,7 +36,12 @@ int main()
     assert(C::torso(.64,-.64,false)==0.);
     assert(C::torso(.96,-.36,false)==1.);
     assert(C::torso(.60,0.,true)>.90);
-    assert(C::torso(2.,.40,true)==0.);
+    assert(C::exposed(.4)==0. && C::exposed(.11)==1.);
+    assert(C::exposed(.25)<C::exposed(.16));
+    assert(C::pin(1.,0,0.,1.)==0);
+    assert(C::pin(.7,0,0.,1.)==1);
+    assert(C::pin(.9,1,1.,1.)==1);
+    assert(C::pin(1.,-1,0.,1.)==1);
     assert(C::torso(.9,-.4,true)==0.);
     C::Streak t;
     assert(!t.live() && t.weight()==0.);

@@ -32,8 +32,20 @@ Point carry(Point p,Point drift,double dt)
 inline double torso(double immersion,double shoulderBelow,bool swimming)
 {
     if (!std::isfinite(immersion) || !std::isfinite(shoulderBelow)) return 0.;
-    const double covered=swimming ? ease(-.22,.04,shoulderBelow) : ease(.68,.94,immersion);
-    return covered*(1.-ease(.12,.37,shoulderBelow));
+    return swimming ? ease(-.22,.04,shoulderBelow) : ease(.68,.94,immersion);
+}
+inline double exposed(double shoulderBelow)
+{
+    return 1.-ease(.12,.37,shoulderBelow);
+}
+
+// Once both feet merge keep the same pin across the handoff. When
+// wading out, fall back to whichever foot still reaches the water.
+inline int pin(double blend,int previous,double left,double right)
+{
+    if (blend>.999 && (previous==0 || previous==1)) return previous;
+    if (left>.001 && right>.001 && previous==1) return 1;
+    return left>.001 || right<=.001 ? 0:1;
 }
 
 // Signed metres above the local tangent and normal closing speed in

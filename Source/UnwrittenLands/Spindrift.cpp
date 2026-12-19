@@ -217,7 +217,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
     BreakOnRock(*Coast,Eye,Forward,Now);
     const float Shower=Coast->RainAt(Eye,Now);
-    const float Light=Coast->HasFace() && (Shower>0.f || Drops.Num() || Strength>.005f || Flecks.Num() || Sources.Num())
+    const float Light=Coast->HasFace() && (Shower>0.f || Wash.Active() || Drops.Num() || Strength>.005f || Flecks.Num() || Sources.Num())
         ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
     CarryFoam(*Coast,Eye,Forward,Delta,Now,Light);
     if (Shower>0.f || Raining)
@@ -314,7 +314,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             }
         }
     }
-    if (!Drops.Num())
+    if (!Drops.Num() && !Wash.Active())
     {
         if (Active) SetMeshSectionVisible(0,false);
         Active=false;
@@ -444,6 +444,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
             static_cast<unsigned long long>(GFrameCounter),Released,Cancelled);
     // Collapse unused quads so they cannot rasterize or extend bounds
     // back to the previous camera after a cut.
+    if (Wash.Active()) Wash.Draw(*Coast,Now,Delta,Eye,Forward,Right,Wind,Light,Transform,Positions,Colors,Count);
     for (int j=Count;j<Colors.Num();++j)
     {
         Positions[j]=Positions[0];
