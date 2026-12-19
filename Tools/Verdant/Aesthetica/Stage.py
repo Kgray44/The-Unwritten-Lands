@@ -13,8 +13,9 @@ OUTPUT = ROOT / "Tests/Verdant/Aesthetica/Generated"
 ASSETS = Path("Content/UnwrittenLands/Environment")
 
 
-def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False):
-    if not job.isalnum() or job in ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment"):
+def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
+          spall=False):
+    if not job.isalnum() or job in ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove"):
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
     copies = []
@@ -27,9 +28,11 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             raise ValueError("Unreviewed binary or LFS pointer " + str(rel))
         copies.append((path, project/rel))
 
-    if ridge or bedrock or watershed or escarpment:
-        if sum((bars, ridge, bedrock, watershed, escarpment)) != 1:
-            raise ValueError("Use independent private projects")
+    if sum((bars, ridge, bedrock, watershed, escarpment, spall)) > 1:
+        raise ValueError("Use independent private projects")
+    if spall:
+        asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
+    elif ridge or bedrock or watershed or escarpment:
         if not (watershed or escarpment):
             asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
         base = "Gneiss" if ridge else "Duff"
@@ -51,7 +54,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
-    editions = () if ridge or bedrock or watershed or escarpment else (("F1", "F2") if bars else ("F1",))
+    editions = () if ridge or bedrock or watershed or escarpment or spall else (("F1", "F2") if bars else ("F1",))
     for edition in editions:
         manifest = json.loads(Path(__file__).with_name(edition+".json").read_text())
         for name, data in manifest["files"].items():
@@ -69,10 +72,12 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
     (project/"Config/DefaultEngine.ini").write_text(
         "[/Script/EngineSettings.GameMapsSettings]\nEditorStartupMap=/Engine/Maps/Entry\n"
         "GameDefaultMap=/Engine/Maps/Entry\n", encoding="utf-8")
+    plugins = ["PythonScriptPlugin", "EditorScriptingUtilities"]
+    if spall:
+        plugins.append("GeometryScripting")
     (project/"VASurfaces.uproject").write_text(json.dumps({
         "FileVersion": 3, "EngineAssociation": "5.9",
-        "Plugins": [{"Name": name, "Enabled": True} for name in
-                    ("PythonScriptPlugin", "EditorScriptingUtilities")]}), encoding="utf-8")
+        "Plugins": [{"Name": name, "Enabled": True} for name in plugins]}), encoding="utf-8")
     print(project/"VASurfaces.uproject")
 
 
@@ -86,5 +91,6 @@ if __name__ == "__main__":
     mode.add_argument("--bedrock", action="store_true")
     mode.add_argument("--watershed", action="store_true")
     mode.add_argument("--escarpment", action="store_true")
+    mode.add_argument("--spall", action="store_true")
     args = p.parse_args()
-    stage(args.source, args.job, args.bars, args.ridge, args.bedrock, args.watershed, args.escarpment)
+    stage(args.source, args.job, args.bars, args.ridge, args.bedrock, args.watershed, args.escarpment, args.spall)

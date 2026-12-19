@@ -7,14 +7,14 @@ import re
 import subprocess
 
 from Check import F1, F2, ROOT, SOURCE, Surfaces
-from Tools.Verdant.Aesthetica import Bedrock, Distance, Escarpment, Ridge, Watershed
+from Tools.Verdant.Aesthetica import Bedrock, Distance, Escarpment, Ridge, Spall, Watershed
 
 REL = Path("Content/UnwrittenLands/Verdant/Aesthetica")
 GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
-            escarpment_only=False):
+            escarpment_only=False, spall_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -29,7 +29,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     texture = ("F2" if name == "Shingle" else "F1") + "/T_" + name + "_" + channel
                     references[texture] = []
                     references[master].append(texture)
-    isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only))
+    isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only, spall_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     if bedrock_only or distance_only or watershed_only or escarpment_only:
@@ -66,6 +66,15 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references[edition+"/M_Outcrop"] = rock
         for kind in ("Bedrock", "Outcrop"):
             references[edition+"/MI_"+kind] = [edition+"/M_"+kind]
+    if spall_only:
+        references.clear()
+    if spall_only or (root / "Cove").exists():
+        references["Cove/"+Spall.NAME] = [Spall.ROCK]
+    if spall_only:
+        rock = Path("Content/UnwrittenLands/Landscape/M_LittoralBeds.uasset")
+        pin = subprocess.check_output(["git", "show", "38d60c69:"+rock.as_posix()], cwd=ROOT, text=True)
+        if "oid sha256:"+sha256((project/rock).read_bytes()).hexdigest() not in pin.splitlines():
+            raise ValueError("Changed Landscape stone")
     found = {p.relative_to(root).with_suffix("").as_posix() for p in root.rglob("*.uasset")}
     if found != set(references):
         raise ValueError("Wrong package set " + str(found ^ set(references)))
@@ -87,7 +96,7 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
             if any(path.lower().encode(fmt) in data.lower() for fmt in ("utf-8", "utf-16-le")):
                 raise ValueError("Local path in " + key)
         names = {p.decode() for p in re.findall(rb"/Game/[a-zA-Z0-9_/-]+", data)}
-        expected = {GAME+name for name in [key, *deps]}
+        expected = {name if name.startswith("/Game/") else GAME+name for name in [key, *deps]}
         if names != expected:
             raise ValueError(key + " unexpected/missing path " + repr(names ^ expected))
         if p.stem.startswith("M_"):
@@ -110,6 +119,7 @@ if __name__ == "__main__":
     parser.add_argument("--distance", action="store_true", help="Check the isolated F4B project")
     parser.add_argument("--watershed", action="store_true", help="Check the isolated V8 project")
     parser.add_argument("--escarpment", action="store_true", help="Check the isolated cliff project")
+    parser.add_argument("--spall", action="store_true", help="Check the isolated Cove mesh project")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
-                             args.watershed, args.escarpment), indent=2))
+                             args.watershed, args.escarpment, args.spall), indent=2))

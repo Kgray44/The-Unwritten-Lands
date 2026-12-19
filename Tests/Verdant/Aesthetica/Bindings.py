@@ -94,6 +94,51 @@ def verify(land, edition, shoulder=False):
           f"stone={stone}")
 
 
+def verify_spall(land, switched=False):
+    """Compare the returned transform digest between control and trial, outside timings."""
+    from hashlib import sha256
+    import unreal as u
+    stock = "/Game/UnwrittenLands/Landscape/SM_Scarp.SM_Scarp"
+    spall = path("Cove/SM_Spall")
+    counts = {stock: 0, spall: 0}
+    # Local translations in cm after the original normal sink.
+    sites = {(26,5): (9357.700,1834.166,901.271), (28,5): (10282.012,1876.402,874.314),
+             (29,5): (10617.826,1979.224,971.647), (29,4): (10615.107,1673.716,483.217)}
+    found, poses, rock = set(), [], None
+    for c in land.get_components_by_class(u.HierarchicalInstancedStaticMeshComponent):
+        mesh = c.get_editor_property("static_mesh")
+        if not mesh or mesh.get_path_name() not in counts or not c.get_instance_count():
+            continue
+        kind = mesh.get_path_name()
+        mat = c.get_material(0)
+        if (counts[kind] or c.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION or
+                c.get_editor_property("cast_shadow") or not isinstance(mat,u.MaterialInstanceDynamic) or
+                mat.get_editor_property("parent").get_path_name()!=
+                "/Game/UnwrittenLands/Landscape/M_LittoralBeds.M_LittoralBeds" or
+                rock is not None and mat!=rock):
+            raise ValueError("Unexpected Scarp batch, contact or wet MID")
+        rock = mat
+        counts[kind] = c.get_instance_count()
+        for i in range(counts[kind]):
+            tr = c.get_instance_transform(i,False)
+            p = tr.translation
+            for cell,expected in sites.items():
+                if math.dist((p.x,p.y,p.z),expected)<.05:
+                    if cell in found or kind!=(spall if switched else stock):
+                        raise ValueError(f"Unexpected replacement at {cell}")
+                    found.add(cell)
+            pts = [p]+[tr.transform_location(u.Vector(*v)) for v in ((100,0,0),(0,100,0),(0,0,100))]
+            poses.append(tuple(round(a*100) for pt in pts for a in (pt.x,pt.y,pt.z)))
+    if counts[spall]!=(4 if switched else 0) or sum(counts.values())!=1200 or found!=set(sites):
+        raise ValueError(f"Missing accepted cells or changed counts {found} {counts}")
+    wet = rock.get_scalar_parameter_value("Wetness")
+    if not 0<=wet<=1:
+        raise ValueError("Invalid rock wetness")
+    digest = sha256(repr(sorted(poses)).encode()).hexdigest()
+    u.log(f"VA_SCARP stock={counts[stock]} spall={counts[spall]} wet={wet:.4f} poses={digest}")
+    return digest
+
+
 def _verify_shelves(land, target, prefix, scale):
     """Read the installed shelf and compare wetness with the actual Landscape MID."""
     import unreal as u
