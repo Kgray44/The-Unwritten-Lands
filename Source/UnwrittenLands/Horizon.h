@@ -12,6 +12,7 @@
 #include "StoneClearance.h"
 #include "CoastFooting.h"
 #include "CoastWake.h"
+#include "Driftwood/ContactWake.h"
 #include "CoastObstacle.h"
 #include "CoastSteering.h"
 #include "Equipment/ReelRecord.h"
@@ -631,6 +632,12 @@ private:
     struct FShoreTrack
     {
         FFootContact Feet[2];
+        Driftwood::Contact::Impacts Impacts;
+        Driftwood::Contact::Streak Trail;
+        Coast::WakePhase TrailPhase;
+        FVector PreviousSole[2]{FVector::ZeroVector,FVector::ZeroVector};
+        FVector PreviousChest=FVector::ZeroVector;
+        bool HadChest=false;
         double Sampled=-10., LastStamp=-10., PhaseTime=-1.;
         FVector LastSample=FVector::ZeroVector, LastStep=FVector::ZeroVector;
         int32 LastSide=1;
