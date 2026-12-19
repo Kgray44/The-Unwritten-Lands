@@ -1,0 +1,105 @@
+#pragma once
+#include "GrappleTransfer.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/ScopedMovementUpdate.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace GrappleMovement
+{
+// A single substep in a movement-owned custom physics interval. This
+// adapter never takes over Walking or Falling. No device tick calls it.
+class FCapsuleOwner
+{
+public:
+    using FCheck=bool(*)(ACharacter&,const L::Stamp&,const FVector&,const L::End&);
+    static constexpr uint8 ReelMode=1;
+private:
+    UCharacterMovementComponent& Move;
+    ACharacter& Walker;
+    double& Joules;
+    FCheck Revalidate;
+
+    static FVector Vector(L::Point P) {return {P.X,P.Y,P.Z};}
+    bool Eligible() const
+    {
+        return IsInGameThread() && Walker.HasAuthority() && Walker.GetNetMode()==NM_Standalone &&
+            Walker.IsPlayerControlled() && !Walker.IsPlayingRootMotion() &&
+            Move.MovementMode==MOVE_Custom && Move.CustomMovementMode==ReelMode &&
+            IsValid(Walker.GetCapsuleComponent()) && Move.UpdatedComponent==Walker.GetCapsuleComponent() &&
+            Walker.GetCharacterMovement()==&Move && Walker.GetCapsuleComponent()->IsQueryCollisionEnabled() &&
+            !Walker.GetCapsuleComponent()->IsSimulatingPhysics() && Revalidate;
+    }
+    struct FStep
+    {
+        FCapsuleOwner& Host;
+        FScopedMovementUpdate Scope;
+        FVector FinalVelocity;
+        double Debit;
+        bool Complete=false,Committed=false;
+        FStep(FCapsuleOwner& Owner,const L::Proposal& P,L::Point Travel,L::Point Speed)
+            :Host(Owner),Scope(Owner.Move.UpdatedComponent.Get(),EScopedUpdate::DeferredUpdates),
+             FinalVelocity(Vector(Speed)),Debit(P.InputJ)
+        {
+            if (!Scope.IsDeferringUpdates() || !Host.Eligible() || !(Host.Joules>=Debit) ||
+                !FMath::IsFinite(Host.Joules) || FinalVelocity.ContainsNaN()) return;
+            auto* Capsule=Host.Walker.GetCapsuleComponent();
+            const FVector Start=Capsule->GetComponentLocation();
+            const FVector Delta=Vector(Travel);
+            if (Delta.ContainsNaN()) return;
+            FHitResult Hit;
+            Host.Move.MoveUpdatedComponent(Delta,Capsule->GetComponentQuat(),true,&Hit);
+            if (Hit.bStartPenetrating || Hit.bBlockingHit ||
+                !Capsule->GetComponentLocation().Equals(Start+Delta,1.e-6)) return;
+            // Recheck both the actual resolved anchor and final direct
+            // path after the sweep while the movement can still roll back.
+            Complete=Host.Revalidate(Host.Walker,P.Tag,Vector(P.A.WorldCm)+Delta,Host.Fixed) &&
+                Host.Eligible() && FMath::IsFinite(Host.Joules) && Host.Joules>=Debit;
+        }
+        ~FStep() { if (!Committed) Scope.RevertMove(); }
+        bool Exact() const { return Complete; }
+        void Accept()
+        {
+            Host.Move.Velocity=FinalVelocity;
+            Host.Joules-=Debit;
+            Committed=true;
+        }
+    };
+    const L::End Fixed;
+    const FVector MountOffset;
+public:
+    FCapsuleOwner(UCharacterMovementComponent& Movement,ACharacter& Body,double& ReservedJ,
+        FCheck Check,const L::End& Anchor,FVector OffsetCm)
+        :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(Check),Fixed(Anchor),MountOffset(OffsetCm) {}
+    FStep Stage(const L::Proposal& P,L::Point Travel,L::Point Speed)
+    {
+        return FStep(*this,P,Travel,Speed);
+    }
+
+    // From a fresh support sample, never from camera position or hand IK.
+    Outcome Advance(Transfer& Rig,L::Line& Rope,const Clearance& Seat,double Seconds)
+    {
+        if (!Eligible() || !FMath::IsFinite(Move.Mass) || Move.Mass<=0.f || !FMath::IsFinite(Joules) ||
+            Joules<0. || L::Steps(Seconds)!=1) return Outcome::Invalid;
+        const auto& State=Rope.Read().Current;
+        const FVector V=Move.Velocity;
+        const FVector Offset=Vector(State.A.WorldCm)-Walker.GetCapsuleComponent()->GetComponentLocation();
+        L::Frame F;
+        F.Tag=State.Tag;
+        ++F.Tag.Step;
+        F.A.Motion=L::Mobility::Free;
+        F.A.Mount=State.A;
+        F.A.InverseKg=1./Move.Mass;
+        F.A.OffsetM={Offset.X*.01,Offset.Y*.01,Offset.Z*.01};
+        F.A.VelocityMs={V.X*.01,V.Y*.01,V.Z*.01};
+        F.A.AccelerationMs2={0.,0.,Move.GetGravityZ()*.01};
+        F.B.Motion=L::Mobility::Fixed;
+        F.B.Mount=Fixed;
+        F.Seconds=Seconds;
+        F.AvailableJ=Joules;
+        F.PathClear=Offset.Equals(MountOffset,1.e-5) && Offset.SizeSquared()<=150.*150. &&
+            Revalidate(Walker,F.Tag,Vector(State.A.WorldCm),Fixed);
+        return Rig.Step(Rope,F,Seat,*this);
+    }
+};
+}

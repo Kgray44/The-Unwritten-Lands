@@ -1,5 +1,8 @@
 #include "../Horizon.h"
 #include "GrappleGround.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "GrappleCapsule.h"
+#endif
 #include "FieldAccess.h"
 #include "../Engineering/WindwardWorkshop.h"
 #include "../Character/ExplorerExpression.h"

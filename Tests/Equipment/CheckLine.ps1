@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly)
+param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly)
 $ErrorActionPreference = 'Stop'
 if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
 function Confirm-PortableWindow {
@@ -27,7 +27,9 @@ if ($LASTEXITCODE) {throw 'MSVC setup'}
 $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
-foreach ($test in @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward')) {
+if ($DriveOnly -and $ShotOnly) {throw 'Choose one fixture group'}
+$cases=if ($DriveOnly) { @('Tether/TestHandControl','Equipment/GrappleTransfer') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
+foreach ($test in $cases) {
     Confirm-PortableWindow
     if ($ShotOnly -and $test -ne 'Tether/TestShot') {continue}
     $name=Split-Path $test -Leaf
