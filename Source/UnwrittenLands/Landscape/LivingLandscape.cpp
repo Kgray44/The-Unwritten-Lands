@@ -372,7 +372,7 @@ struct FWindwardStand
             if (Wild && A->Recipe.Version==8 && A->Recipe.ForestVersion==2 && Revision==1 && A->GetNetMode()==NM_Standalone &&
                 !Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushControl")) &&
                 (GetDefault<ULivingLandscape>()->bWoodlandBrush || Verdant::Wildwood::ReviewLayer(TEXT("Underbrush"))))
-                Brush.Request(Assets);
+                Brush.Request(Assets,Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSway")));
             bool RequestVale=Wild;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&

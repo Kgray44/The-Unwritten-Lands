@@ -18,7 +18,7 @@ namespace Living
 // stays the original material against which all mesh slots are validated.
 struct FUnderbrush
 {
-    FSoftObjectPath Path;
+    FSoftObjectPath Path, SwayPath;
     TWeakObjectPtr<UMaterial> Active;
     TWeakObjectPtr<UTexture> DefaultField;
     TWeakObjectPtr<UTexture2D> Bound;
@@ -27,12 +27,17 @@ struct FUnderbrush
     bool HasGrid=false;
     double Since=0.;
 
-    void Request(TArray<FSoftObjectPath>& Assets)
+    void Request(TArray<FSoftObjectPath>& Assets,bool Sway)
     {
         const TCHAR* Package=TEXT("/Game/UnwrittenLands/Landscape/M_Underbrush");
         if (!FPackageName::DoesPackageExist(Package)) return;
         Path=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_Underbrush.M_Underbrush"));
         Assets.Add(Path);
+        if (Sway && FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Landscape/M_UnderbrushSway")))
+        {
+            SwayPath=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Landscape/M_UnderbrushSway.M_UnderbrushSway"));
+            Assets.Add(SwayPath);
+        }
     }
 
     // Optional material readiness never stalls stock planting or changes
@@ -40,10 +45,21 @@ struct FUnderbrush
     void Choose(AIsland& Land)
     {
         if (Path.IsNull()) return;
-        auto* Mat=Cast<UMaterial>(Path.ResolveObject());
+        if (!SwayPath.IsNull())
+        {
+            Select(Land,SwayPath);
+            UE_LOG(LogTemp,Display,TEXT("UNDERBRUSH_SWAY active=%d"),int(Active.IsValid()));
+            if (Active.IsValid()) return;
+        }
+        Select(Land,Path);
+    }
+
+    void Select(AIsland& Land,const FSoftObjectPath& Candidate)
+    {
+        auto* Mat=Cast<UMaterial>(Candidate.ResolveObject());
         UTexture* Texture=nullptr;
         FMaterialParameterMetadata Pin;
-        if (!Mat || FSoftObjectPath(Mat)!=Path)
+        if (!Mat || FSoftObjectPath(Mat)!=Candidate)
         {
             UE_LOG(LogTemp,Warning,TEXT("UNDERBRUSH missing digest=%08x"),Land.Digest);
             return;

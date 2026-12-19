@@ -5,7 +5,8 @@ struct FNursery
     using FPlan=FNursePlan;
     TFuture<TSharedPtr<FPlan>> Task;
     TSharedPtr<FPlan> Draft;
-    TArray<FSoftObjectPath> Models;
+    TArray<FSoftObjectPath> Models,Alternatives;
+    bool UseBrushwood=false;
     TArray<FTransform> Sprouts[FPlan::Kinds];
     TWeakObjectPtr<Batch> Meshes[FPlan::Kinds];
     int Frames=0,GroupIndex=0,Patches=0,Remote=0;
@@ -26,6 +27,17 @@ struct FNursery
             Models.Emplace(Package+TEXT(".")+Leaf);
         }
         Assets.Append(Models);
+        if (!Wildwood::ReviewLayer(TEXT("WoodlandBrushwood"))) return;
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* Option=Arbor::Brushwood::Find(FPlan::Form(I).Code);
+            if (!Option) {Alternatives.Reset();return;}
+            const FString Leaf=FString(TEXT("SM_Brushwood_"))+UTF8_TO_TCHAR(Option->Name);
+            const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Leaf;
+            if (!FPackageName::DoesPackageExist(Package)) {Alternatives.Reset();return;}
+            Alternatives.Emplace(Package+TEXT(".")+Leaf);
+        }
+        Assets.Append(Alternatives);
     }
 
     void Retire()
@@ -115,12 +127,34 @@ struct FNursery
         {
             const int I=GroupIndex++;
             const auto& Art=FPlan::Form(I);
-            auto* Mesh=Cast<UStaticMesh>(Models[I].ResolveObject());
-            if (Sprouts[I].IsEmpty() || !Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) ||
-                Mesh->GetPathName()!=Models[I].ToString() || Mesh->GetNumLODs()!=4 ||
-                Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=S.HerbBase.Get()) return Result::Failed;
-            for (int L=0;L<4;++L)
-                if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int(Art.Triangles[L])) return Result::Failed;
+            // Verify the whole optional set before constructing any batch.
+            // Keep the original grants, group order, material and instance seeds.
+            const auto Valid=[&](const FSoftObjectPath& Path,const auto& Spec)->UStaticMesh*
+            {
+                auto* Model=Cast<UStaticMesh>(Path.ResolveObject());
+                if (!Model || Model->IsCompiling() || !Model->HasValidRenderData(true) ||
+                    Model->GetPathName()!=Path.ToString() || Model->GetNumLODs()!=4 ||
+                    Model->GetStaticMaterials().Num()!=1 || Model->GetMaterial(0)!=S.HerbBase.Get()) return nullptr;
+                for (int L=0;L<4;++L)
+                    if (Model->GetNumSections(L)!=1 || Model->GetNumTriangles(L)!=int(Spec.Triangles[L])) return nullptr;
+                return Model;
+            };
+            if (I==0 && Alternatives.Num()==FPlan::Kinds)
+            {
+                UseBrushwood=true;
+                for (int J=0;J<FPlan::Kinds;++J)
+                {
+                    const auto* Option=Arbor::Brushwood::Find(FPlan::Form(J).Code);
+                    if (!Option || !Valid(Alternatives[J],*Option)) {UseBrushwood=false;break;}
+                }
+            }
+            auto* Mesh=Valid(Models[I],Art);
+            if (Sprouts[I].IsEmpty() || !Mesh) return Result::Failed;
+            if (UseBrushwood)
+            {
+                Mesh=Valid(Alternatives[I],*Arbor::Brushwood::Find(Art.Code));
+                if (!Mesh) return Result::Failed;
+            }
             auto* B=NewObject<Batch>(A,NAME_None,RF_Transient|RF_DuplicateTransient);
             Meshes[I]=B;
             B->SetupAttachment(A->GetRootComponent());
@@ -151,6 +185,8 @@ struct FNursery
             S.YoungBatches.Add(Ref);
         }
         Published=true;
+        if (Wildwood::ReviewLayer(TEXT("WoodlandBrushwood")))
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_BRUSHWOOD active=%d groups=%d"),int(UseBrushwood),FPlan::Kinds);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY patches=%d fir=%d birch=%d pine=%d beech=%d remote=%d ids=%016llx candidates=%d worker_ms=%.3f"),
             Patches,Sprouts[0].Num(),Sprouts[1].Num(),Sprouts[2].Num(),Sprouts[3].Num(),Remote,Signature,
             int(Draft->Rows.size()),Draft->Ms);

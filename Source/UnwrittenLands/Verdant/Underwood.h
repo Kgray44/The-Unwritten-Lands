@@ -6,6 +6,7 @@
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
+#include "Arbor/Brushwood.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
 #include "Relics/Windthrow.h"
