@@ -213,7 +213,7 @@ static void Verify(const V::World& w,const Mesh& m,const Surface& s,const T::Sta
         {
             steep+=d>5.;wall=std::max(wall,d);
         }
-        assert(d<=68.00001);
+        assert(d<=(key.Version==T::HeadwallRevision?180.00001:68.00001));
         // Use a nonlinear channel to distinguish interpolation of the
         // packed parent from re-evaluation at each added vertex.
         auto packed=[&](int i){
@@ -679,10 +679,14 @@ static void Coverage(const V::World& w)
     assert(std::equal(s.Indices().begin(),s.Indices().end(),other.Indices().begin(),other.Indices().end()));
 }
 
+#include "HeadwallSight.inl"
+
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     Raster();
     Coverage(V::Till::Generate({204,512.,84.}));
-    Coverage(V::Corries::Generate({232,512.,84.}));
+    const auto corries=V::Corries::Generate({232,512.,84.});
+    Coverage(corries);
+    Headwall(corries);
 }
