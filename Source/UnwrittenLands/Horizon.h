@@ -496,6 +496,9 @@ protected:
 
 private:
     FDelegateHandle ExplorerStarted;
+    FDelegateHandle WoodlandFrame;
+    void AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds);
+    friend struct Verdant::Zephyr::FLocal;
     void AttachExplorer(APawn* Pawn);
     UPROPERTY(VisibleAnywhere, Category="Island")
     TObjectPtr<UProceduralMeshComponent> Land;

@@ -15,6 +15,29 @@ static FVector Native(V P) {return {P.X,P.Y,P.Z};}
 
 struct FLocal
 {
+    // Sample only the same signed floor, live water and weather used
+    // at this point. Time and the island transform are shared by the batch.
+    static std::optional<Surface> Contact(const AIsland& Island,const FTransform& Pose,V P,double Time)
+    {
+        const FVector Point=Pose.TransformPosition(Native(P)*100.);
+        double FloorCm;
+        FVector Normal=FVector::UpVector;
+        FCoastalWater Flow{};
+        if (!Island.SampleGround(Point,FloorCm,Time,&Flow,nullptr,&Normal)) return {};
+        const double FloorWorldZ=Pose.TransformPosition(FVector(P.X*100.,P.Y*100.,FloorCm)).Z;
+        const bool Wet=Flow.Valid && Flow.SurfaceZ>FloorWorldZ;
+        double Height=FloorCm*.01;
+        V Current{};
+        if (Wet)
+        {
+            Height=Pose.InverseTransformPosition(FVector(Point.X,Point.Y,Flow.SurfaceZ)).Z*.01;
+            Normal=Pose.InverseTransformVectorNoScale(Flow.Normal);
+            Current=LocalVector(Pose.InverseTransformVectorNoScale(Flow.ParticleVelocity))*.01;
+        }
+        return Surface{Height,LocalVector(Normal),Current,Wet,Island.GustAt(Point,Time),Island.RainAt(Point,Time),
+                       Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-FloorWorldZ) : 0.};
+    }
+
     Pool Drift;
     Underlight Ambient;
     FGuid World;
@@ -144,17 +167,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
                      Island.GustAt(Camera,Time),Island.RainAt(Camera,Time),Island.GroundWetness(Time)};
     const auto Contact=[&](V P)->std::optional<Surface>
     {
-        FVector Point=Pose.TransformPosition(Native(P)*100.);
-        FVector Normal=FVector::UpVector;
-        const auto Hit=Island.SampleContact(Point,&Normal);
-        if (!Hit.bValid) return {};
-        const auto& Flow=Hit.Water;
-        const bool Wet=Flow.Valid && Flow.SurfaceZ>Hit.FloorZ;
-        Point.Z=Wet ? Flow.SurfaceZ : Hit.FloorZ;
-        const V Current=Wet ? LocalVector(Pose.InverseTransformVectorNoScale(Flow.ParticleVelocity))*.01 : V{};
-        if (Wet) Normal=Pose.InverseTransformVectorNoScale(Flow.Normal);
-        return Surface{Pose.InverseTransformPosition(Point).Z*.01,LocalVector(Normal),Current,Wet,Hit.Gust,Hit.Rain,
-                       Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-Hit.FloorZ) : 0.};
+        return FLocal::Contact(Island,Pose,P,Time);
     };
     const auto Daylight=[&]()
     {

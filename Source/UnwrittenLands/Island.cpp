@@ -316,6 +316,10 @@ void AIsland::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 void AIsland::BeginPlay()
 {
     Super::BeginPlay();
+    // Ambient motion follows the camera after actor updates. Keep the
+    // island's slower cadence for sky, water and regional construction.
+    if (GetNetMode()!=NM_DedicatedServer)
+        WoodlandFrame=FWorldDelegates::OnWorldPostActorTick.AddUObject(this,&AIsland::AdvanceWoodland);
     // Match predicted and authoritative ground response, including late joins.
     // The standalone course can still compare its template control run.
     bool TemplateCourse=FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse"));
@@ -424,6 +428,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
     Verdant::Zephyr::Release(ZephyrLocal);
+    FWorldDelegates::OnWorldPostActorTick.Remove(WoodlandFrame);
     APawn::OnPawnBeginPlay.Remove(ExplorerStarted);
     Super::EndPlay(Reason);
 }
@@ -1895,6 +1900,34 @@ bool AIsland::Landing(FVector& Location, int32 Offset) const
     return !GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f));
 }
 
+void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds)
+{
+    if (World!=GetWorld() || TickMode==LEVELTICK_PauseTick || !(DeltaSeconds>0.f) || World->IsPaused()) return;
+    if (Ready && Recipe.ForestVersion==2 && IsWildwood())
+    {
+        const AGameStateBase* Clock=World->GetGameState();
+        if (!Clock && GetNetMode()==NM_Client) return;
+        const double Time=Clock ? Clock->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
+        const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
+            WoodlandDriftMaterial.Get(),WoodlandDriftBudget,WoodlandSeats);
+        static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
+        if (AuditDrift)
+        {
+            static bool LoggedCadence=false;
+            if (!LoggedCadence)
+            {
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT cadence=frame"));
+                LoggedCadence=true;
+            }
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f air=%x water=%x rest=%x"),
+                DriftStats.ParentReads,DriftStats.Emitted,DriftStats.Contacts,DriftStats.Alive,
+                DriftStats.Resting,DriftStats.Floating,DriftStats.Visible,DriftStats.SubmittedTriangles,DriftStats.CpuMs,
+                DriftStats.AirKinds,DriftStats.WaterKinds,DriftStats.RestKinds);
+        }
+    }
+    else if (ZephyrLocal) Verdant::Zephyr::Release(ZephyrLocal);
+}
+
 void AIsland::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -1924,18 +1957,6 @@ void AIsland::Tick(float DeltaSeconds)
         }
     }
     UpdateShore(Time);
-    if (Ready && Recipe.ForestVersion==2 && IsWildwood() && GetNetMode()!=NM_DedicatedServer)
-    {
-        const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
-            WoodlandDriftMaterial.Get(),WoodlandDriftBudget,WoodlandSeats);
-        static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
-        if (AuditDrift)
-            UE_LOG(LogTemp,Display,TEXT("WOODLAND_DRIFT parents=%d emitted=%d contacts=%d alive=%d resting=%d floating=%d visible=%d triangles=%d ms=%.4f air=%x water=%x rest=%x"),
-                DriftStats.ParentReads,DriftStats.Emitted,DriftStats.Contacts,DriftStats.Alive,
-                DriftStats.Resting,DriftStats.Floating,DriftStats.Visible,DriftStats.SubmittedTriangles,DriftStats.CpuMs,
-                DriftStats.AirKinds,DriftStats.WaterKinds,DriftStats.RestKinds);
-    }
-    else if (ZephyrLocal) Verdant::Zephyr::Release(ZephyrLocal);
     if (MeadowWind && Ready && Surface)
     {
         if (IsWildwood())

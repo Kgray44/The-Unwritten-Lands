@@ -98,9 +98,16 @@ def inspect(root,name):
             for index,label in enumerate(("air","water","rest")):
                 print(label,"submitted frames",{k:n for j,k in enumerate(kinds)
                       if (n:=int(np.count_nonzero(masks[:,index] & (1<<j))))})
-        assert data[:,1].sum()>0 and data[:,6].max()>0 and data[-864:,1].sum()>0
+        stationary=re.split(r"REGION_EYE digest=\w+ detached=0 ",log)
+        assert len(stationary)==11
+        counts=[re.findall(r"WOODLAND_DRIFT parents=\d+ emitted=(\d+)",segment) for segment in stationary[1:-1]]
+        observed=sum(int(n) for window in counts for n in window)
+        print("Drift updates per four seconds",[len(window) for window in counts])
+        assert data[:,1].sum()>0 and data[:,6].max()>0 and observed>0
+        if "WOODLAND_DRIFT cadence=frame" in log:
+            assert all(len(window)==96 for window in counts)
         print("Grouped reveals",growth,"emitted / peak live / peak floating / observer emissions",
-              data[:,1].sum(),data[:,3].max(),data[:,5].max(),data[-864:,1].sum(),
+              data[:,1].sum(),data[:,3].max(),data[:,5].max(),observed,
               "submission ms median/p95/max",np.percentile(data[:,-1],[50,95,100]))
     observer=[]
     for p in files[-10:]:
