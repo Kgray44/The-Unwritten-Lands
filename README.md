@@ -6,6 +6,8 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
+**Windows 130 verified** · Save with **K** on dry ground and start a new solo visit through **F10 → Explore Verdant Valleys**. Look for maple crowns in **Wildwood**, pale birch trunks on **High Corrie** and wind-shaped spruce on **Wildwood Ridge**. Follow the trail with **W**, change view with **V** and step among young trees and shrubs. Listen for differences in wind and footfalls. The larger forests retain the same trunk locations as 129. Existing saves keep their earlier tree mix. [Measured limitations](docs/STATUS.md) include open sightlines, exposed slopes and uneven frame pacing.
+
 **Windows 129 verified** · New solo visits to Wildwood, High Corrie and Wildwood Ridge grow much larger forests. Look for grass and fern colonies below the canopy and for squirrels, rabbits and deer farther from the path. Tree crowns respond more strongly in ordinary breezes. To see the new forest in an updated build, save on dry ground with **K**, then select the destination again from **F10 → Explore Verdant Valleys**. Returning to a previous save keeps its original trees.
 
 **Windows 128** at `a02042bb`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **High Corrie**. Look left under the canopy for young firs and hemlocks. Wildwood and Wildwood Ridge have different mixes of the same four forms. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.

@@ -2,11 +2,23 @@
 
 ## The Living Wilderness · 19 December 2026
 
+**Windows 130 PASS** at c63622f8. The worker published the verified package. The published, verified and latest receipts matched. The three fresh menu walks kept 8,922, 6,423 and 8,094 trees with new hillslope species and shrub and juvenile colonies. See [the controls](../README.md). A K save before travel preserves a return point. Previous visits keep their earlier forest.
+
+| Windows walk | Frame p95 129 → 130 in ms | GPU p95 129 → 130 in ms |
+| --- | ---: | ---: |
+| Wildwood | 17.72 → 18.06 | 11.78 → 11.77 |
+| High Corrie | 32.43 → 16.41 | 11.51 → 11.91 |
+| Wildwood Ridge | 22.71 → 15.12 | 9.86 → 11.48 |
+
+Tests/Verdant/ForestWalk.py --mixed matched nine photo pairs per walk, 114 moving frames from 907 through 1097 outside screenshot windows, Windows Development at 1280 × 720. Different CPU loads and photography limit timing comparisons. Sustained 60 FPS remains unverified. The steep pale wall and open trunk spacing on the Wildwood and Ridge approaches remain conspicuous. A blind agent correctly grouped nine anonymized MixedA editor views into three destinations. Repeated landmarks helped and no human recognition test was run.
+
+**Look-up FAIL** for the intended enclosed forest. At one off-route Wildwood stand in WildernessA, the straight-up 83° lens showed 79.07% blue sky. This measures one screen. Four quadrant holds sampled nominal one-metre floor patches. The stationary 36 seconds after returning to the pawn used four-second intervals, too sparse to judge continuous motion. The two-player consistency check remains open.
+
 **Windows 129 PASS** at d6687f45. Matching verified and published receipts. Three fresh woodland menu visits confirmed the tree and wildlife counts below. Keep old journeys intact. A new F10 selection gets the current forest.
 
 **60 FPS qualification FAIL** on the three offscreen Windows 129 TimingA controls. With no photos, same 212 moving frames from 886 to 1097, same floor traces as Windows smoke, 1280 × 720 output and a fixed 24 Hz simulation, measured frame/GPU p95 in ms was 17.78/12.30 Wildwood, 21.34/14.72 High Corrie and 20.73/11.71 Ridge. Respectively 27, 23 and 50 rows exceeded 16.67 ms. Capture runs on 126 matched moving frames outside the photo windows had frame p95 17.72, 28.90 and 22.71 versus 16.35, 13.84 and 13.20 in 128. Host load varied. The Wildwood floor completion log came after walking began. These timings do not establish the cause, native 1600p or multiplayer performance.
 
-**Mixed forests PASS in Development Editor** at 2e74f668. MixedA completed F10 selection, W, V, D, K, N and B on each destination. Both visits matched all seven hillside forms, ten colony groups, wildlife and save identities. Terrain and trunk positions are unchanged from 129. Wildwood gains 1,260 hillside maples, Corrie gains 1,029 birches, Ridge gains 1,520 wind-shaped spruce. Actual terminal ground counts differ from the separate portable estimates by one regrowth and three colony plants in Corrie and one colony plant on Ridge. Test against the repeated engine observations. Individual species swaps with unchanged totals are rejected. WoodlandSound passed 256 portable boundaries. MixedA 1280 × 720 p95 on the same 126 settled frames was 15.02, 16.28 and 13.51 ms with concurrent work. Whole arrival, onset and audio perception require separate inspection. Thin leaders, repeated separated maple tiers, light through the canopy and exposed hillsides remain visible. Mixed Windows release, shared play and human acceptance pending.
+**Mixed forests PASS in Development Editor** at 2e74f668. MixedA completed F10 selection, W, V, D, K, N and B on each destination. Both visits matched all seven hillside forms, ten colony groups, wildlife and save identities. Terrain and trunk positions are unchanged from 129. Wildwood gains 1,260 hillside maples, Corrie gains 1,029 birches, Ridge gains 1,520 wind-shaped spruce. The initial portable replay missed prior scarp and beach exclusions. Including those reservations reproduced the engine counts for Corrie and Ridge. Test against the repeated engine observations. Individual species swaps with unchanged totals are rejected. WoodlandSound passed 256 portable boundaries. MixedA 1280 × 720 p95 on the same 126 settled frames was 15.02, 16.28 and 13.51 ms with concurrent work. Whole arrival, onset and audio perception require separate inspection. Thin leaders, repeated separated maple tiers, light through the canopy and exposed hillsides remain visible. Windows results above. Shared play and human acceptance pending.
 
 ## Larger forests · 19 December 2026
 
