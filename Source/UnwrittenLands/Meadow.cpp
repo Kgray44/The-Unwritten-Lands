@@ -5,6 +5,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Biosphere/Sward.h"
+#include "Landscape/BankTuft.h"
 #include "StaticMeshCompiler.h"
 #include "Engine/StaticMeshSourceData.h"
 #include "Misc/Crc.h"
@@ -363,6 +364,39 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     const bool Marram=Grass && Grass->GetFName()==TEXT("SM_Marram");
     static const bool Stock=FParse::Param(FCommandLine::Get(),TEXT("MeadowStock"));
     const bool LocalBed=!Stock && Ready && GetWorld() && GetWorld()->IsGameWorld() && GetNetMode()==NM_Standalone;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    namespace BT=Living::BankTuft;
+    const bool Study=Parents && !FillGaps && Recipe.ForestVersion==2 && BT::Supported(Digest) &&
+        GetNetMode()==NM_Standalone && AuthoredRevision==1 && GrassCover>0.f && GrassCover<=2.35f &&
+        !ReliefJob && !Woodland->TrialFloor && CreekPitch==25. && ChannelPath.Num()>1 &&
+        !StoneTiles.IsEmpty() && GrassFitBox.IsValid && Grass && !MeadowStudyGrass &&
+        GrassOverride && MeadowWind && GrassWindClearance==43.f &&
+        Verdant::Wildwood::NewStand() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBanks")) &&
+        Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
+        GrassOverride->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_StoneGrass.M_StoneGrass");
+    // Borrow only the nearby fitted capsules during this synchronous tile.
+    // A cardinal support plane bounds both coordinates even on a bend.
+    TArray<const Coast::StoneOutline*,TInlineAllocator<64>> Banks;
+    if (Study)
+    {
+        const double Radius=100.*BT::Reach+StoneRadius+1.;
+        const auto Low=StoneCell(Key.X*TileCm-Radius,Key.Y*TileCm-Radius);
+        const auto High=StoneCell((Key.X+1)*TileCm+Radius,(Key.Y+1)*TileCm+Radius);
+        for (int YCell=Low.Y;YCell<=High.Y;++YCell)
+        for (int XCell=Low.X;XCell<=High.X;++XCell)
+            if (const auto* Group=StoneTiles.Find(FIntPoint(XCell,YCell)))
+                for (const auto& Shape:*Group)
+                    if (Shape.Bank) Banks.Add(&Shape);
+    }
+    const auto BankGap=[&](double X,double Y)
+    {
+        double Best=100.*BT::Reach;
+        for (const auto* Shape:Banks) Best=FMath::Min(Best,Shape->EdgeGap(X,Y));
+        return .01*Best;
+    };
+    TArray<FTransform,TInlineAllocator<16>> Margins;
+    int32 Shoulders=0,Offered=0,Held=0;
+#endif
     TOptional<FRootBed> RootBed;
     int32 Seated=0,Narrowed=0;
     double Worst=0.,Residual=0.;
@@ -548,6 +582,10 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #endif
             double Growth=1.;
             double GrassChance=Woodland ? .12+.88*Coast::Ramp(.47,1.88,X>0. && X<65. ? std::abs(Y) : std::hypot(X,Y)) : Coast::PathCover(X,Y);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            BT::Patch Extra;
+            double BankDistance=0.;
+#endif
             if (Parents)
             {
                 // Only the original primary root can use the cross-grain tuft field.
@@ -576,6 +614,29 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                         Chance=GrassCover*Tuft.Chance;
                         GrassChance=1.;
                         Growth=Tuft.Height;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                        // Reuse only the remaining interval of the primary metre roll.
+                        const double Prior=FMath::Max(OriginalChance*Site.Density,Chance);
+                        if (Study && Roll>=Prior && Prior<1. && (Banks.Num() || Normal.Z<.971) && Normal.Z>.795 && Z>155. && Z<8300.)
+                        {
+                            const double ResidualRoll=(Roll-Prior)/(1.-Prior);
+                            if (ResidualRoll<FMath::Min(.62,.32*GrassCover))
+                            {
+                                BankDistance=BankGap(100.*X,100.*Y);
+                                const double Tilt=Normal.Size2D()/Normal.Z;
+                                if (BankDistance>BT::Keep && (BankDistance<BT::Reach || Tilt>.25))
+                                    if (const auto SiteData=Woodland->At(X,Y))
+                                        Extra=BT::Try(Field,Digest,X,Y,Z*.01,Tilt,BankDistance,
+                                            ResidualRoll,GrassCover,*SiteData,*Sample);
+                            }
+                        }
+                        if (Extra.Width>0.)
+                        {
+                            ++Offered;
+                            Chance=1.;
+                            Growth=Extra.Height;
+                        }
+#endif
                     }
                 }
             }
@@ -592,7 +653,25 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
                 const FVector Up=Part ? (Normal-Axis*(Normal|Axis)).GetSafeNormal() : Normal;
                 Rot=FRotationMatrix::MakeFromZX(Up,Axis).Rotator();
             }
-            Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),FVector(Width,Breadth,Height));
+            FVector TuftSize(Width,Breadth,Height);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Extra.Width>0.)
+            {
+                TuftSize.X*=Extra.Width;
+                TuftSize.Y*=Extra.Width;
+                TuftSize.Z=FMath::Min(TuftSize.Z,.69);
+                // Conservative 3D bounds survive the stock tilt, subsequent
+                // narrowing and vertical seating. Keep the full gust cap.
+                const FVector Reach=GrassFitBox.Min.GetAbs().ComponentMax(GrassFitBox.Max.GetAbs())*TuftSize;
+                const double R=.01*(Reach.Size()+44.);
+                if (BankDistance<=BT::Keep+R || BT::Lane(X,Y,R) || !BT::RootFree(*Parents,*Woodland,X,Y,R))
+                {
+                    ++Held;
+                    continue;
+                }
+            }
+#endif
+            Plants.Emplace(Rot,FVector(X*100.,Y*100.,Z-1.),TuftSize);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             const double FitStart=Stats ? FPlatformTime::Seconds() : 0.;
 #endif
@@ -633,11 +712,28 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 #endif
             }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Extra.Width>0.)
+            {
+                // Never renumber a stock patch or change its instance random.
+                const auto Added=Plants.Pop(EAllowShrinking::No);
+                if (Z-Added.GetLocation().Z<=1.+4.*Added.GetScale3D().Z)
+                {
+                    Margins.Add(Added);
+                    Shoulders+=int32(Extra.Bank);
+                }
+            }
             if (FillGaps && Roll>=OriginalChance*GrassChance) ++Additional;
 #endif
         }
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Study)
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANKS tile=%d/%d snapshot=%016llx base=%d offers=%d held=%d shoulder=%d slope=%d"),
+                Key.X,Key.Y,uint64(Parents->Snapshot()),Plants.Num(),Offered,Held,Shoulders,Margins.Num()-Shoulders);
+        Plants.Append(Margins);
+    }
     if (FillGaps && Additional && FParse::Param(FCommandLine::Get(),TEXT("MeadowAudit")))
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_GAP tile=%d/%d added=%d"),Key.X,Key.Y,Additional);
 #endif
