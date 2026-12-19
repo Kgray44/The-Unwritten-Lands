@@ -150,7 +150,8 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
     const bool Corries=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    const bool TorsTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Tors::Producer;
+    const bool TorsTrial=FromGrid && (ValleyWorld->Producer==Terra::Valley::Tors::Producer ||
+        ValleyWorld->Producer==Terra::Valley::Aretes::Producer);
     if (TorsTrial && !ReliefJob) return;
     if (ReliefJob && ((!Corries && !TorsTrial) || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
     const bool SeepageTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Seepage::Producer;

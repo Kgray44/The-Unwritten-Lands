@@ -89,12 +89,21 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             if (!FParse::Param(Line,TEXT("VerdantRoam")) ||
                 FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
-            if (FParse::Param(Line,TEXT("WildwoodTors")))
+            const bool Arete=FParse::Param(Line,TEXT("WildwoodAretes"));
+            const bool Tor=FParse::Param(Line,TEXT("WildwoodTors"));
+            if (Arete && Tor) return {};
+            if (Arete || Tor)
             {
                 if (!FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
                     FParse::Param(Line,TEXT("WildwoodCorries")) || FParse::Param(Line,TEXT("WildwoodSeepage")) ||
                     FParse::Param(Line,TEXT("WildwoodStorm")) || FParse::Param(Line,TEXT("WildwoodSpurs")) ||
                     FParse::Param(Line,TEXT("WildwoodTill")) || Field.Seed!=204) return {};
+                if (Arete)
+                {
+                    auto Ridge=Terra::Valley::Aretes::Generate(Field);
+                    if (!Terra::Valley::Aretes::Matches(Field,Terra::Valley::Recipe,Ridge.Producer,Ridge.Digest)) return {};
+                    return Ridge;
+                }
                 auto Cut=Terra::Valley::Tors::Generate(Field);
                 if (!Terra::Valley::Tors::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
                 return Cut;
@@ -406,6 +415,10 @@ bool AIsland::IsWildwood() const
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Aretes::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodAretes")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("CorrieRelief")) &&
+            Terra::Valley::Aretes::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Tors::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodTors")) &&
             FParse::Param(FCommandLine::Get(),TEXT("CorrieRelief")) &&
@@ -612,13 +625,15 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             const auto* Walker=Mode && Mode->DefaultPawnClass ?
                 Cast<ACharacter>(Mode->DefaultPawnClass->GetDefaultObject()) : nullptr;
             const auto* Movement=Walker ? Walker->GetCharacterMovement() : nullptr;
-            const bool Tors=FParse::Param(Line,TEXT("WildwoodTors"));
+            const bool Arete=FParse::Param(Line,TEXT("WildwoodAretes"));
+            const bool Tors=Arete || FParse::Param(Line,TEXT("WildwoodTors"));
             const bool North=FParse::Param(Line,TEXT("WildwoodCorries"));
             const bool NewSurvey=FirstSurvey && HasAuthority() && WorldId.IsValid() && !IsShowcase() &&
                 AuthoredRevision==1 && FParse::Param(Line,TEXT("WildwoodStudy")) &&
                 (North!=Tors) && FParse::Param(Line,TEXT("BookRoute")) &&
                 !FParse::Param(Line,TEXT("LoadWaymark")) && !FParse::Param(Line,TEXT("ValleyReturn")) &&
-                (Tors ? Terra::Valley::Tors::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest) :
+                (Arete ? Terra::Valley::Aretes::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest) :
+                 Tors ? Terra::Valley::Tors::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest) :
                         Terra::Valley::Corries::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest));
             const bool NoOtherLayers=!FParse::Param(Line,TEXT("HomesteadTrial")) &&
                 !FParse::Param(Line,TEXT("IngenuityField")) && !FParse::Param(Line,TEXT("CoveSupports")) &&
@@ -640,12 +655,12 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             // This synchronous survey runs once, before occupancy. The first
             // revisions cover the fitted bed, stock footprints and no edits.
             const bool Headwall=FParse::Param(Line,TEXT("CorrieHeadwall"));
-            const auto SurfaceRevision=Tors ? Detail::TorRevision : Headwall ? Detail::HeadwallRevision : Detail::Revision;
+            const auto SurfaceRevision=Arete ? Detail::AreteRevision : Tors ? Detail::TorRevision : Headwall ? Detail::HeadwallRevision : Detail::Revision;
             const Detail::Stamp Stamp{{WorldId.A,WorldId.B,WorldId.C,WorldId.D},Field.Seed,
                 Draft->Digest,Draft->Producer,SurfaceRevision,1,1,1,0,1,Recipe.Version,Limit};
             Job.Input={Stamp,1,1,0};
             Job.Selected=Stamp;
-            Job.Selected.Layout=Tors ? 0xb51a92f9u : Headwall ? 0xfcff4ebau : 0x8d90676au;
+            Job.Selected.Layout=Arete ? 0x0b17c1a0u : Tors ? 0xb51a92f9u : Headwall ? 0xfcff4ebau : 0x8d90676au;
             if (Tors) Job.Tiles=Detail::Stock::TorTiles(*Draft);
             else Job.Tiles.push_back({-4,-4,1});
             if (Headwall)
@@ -1325,9 +1340,10 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             return true;
         };
         const bool Headwall=ReliefJob->Selected.Version==Terra::Valley::Terrain::HeadwallRevision;
-        const bool Tors=ReliefJob->Selected.Version==Terra::Valley::Terrain::TorRevision;
-        const int32 VertexCount=Tors ? 184348 : Headwall ? 141520 : 137762;
-        const int32 IndexCount=Tors ? 1098528 : Headwall ? 843564 : 821544;
+        const bool Arete=ReliefJob->Selected.Version==Terra::Valley::Terrain::AreteRevision;
+        const bool Tors=Arete || ReliefJob->Selected.Version==Terra::Valley::Terrain::TorRevision;
+        const int32 VertexCount=Arete ? 206494 : Tors ? 184348 : Headwall ? 141520 : 137762;
+        const int32 IndexCount=Arete ? 1231602 : Tors ? 1098528 : Headwall ? 843564 : 821544;
         bool Verified=Section && Section->bEnableCollision && Surface->IsQueryCollisionEnabled() &&
             Section->ProcVertexBuffer.Num()==VertexCount && Section->ProcIndexBuffer.Num()==IndexCount && Leg(0.,0.);
         for (int32 K=0;Verified && K<8;++K) Verified=Leg(-2.5*(K/3),2.5*((K+1)%3-1));

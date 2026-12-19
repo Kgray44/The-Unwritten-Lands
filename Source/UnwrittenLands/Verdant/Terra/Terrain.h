@@ -9,12 +9,17 @@ namespace Terra::Valley::Terrain
 inline constexpr Coast::U32 Revision=0x54530111u;
 inline constexpr Coast::U32 HeadwallRevision=0x54530113u;
 inline constexpr Coast::U32 TorRevision=0x54530115u;
+inline constexpr Coast::U32 AreteRevision=0x54530117u;
 inline constexpr int MaxPatches=64;
+inline constexpr bool RockPlan(Coast::U32 version)
+{
+    return version==TorRevision || version==AreteRevision;
+}
 // The half-open layout keeps the landing trail inside the tiles.
 // Origin phase is one 12 m habitat cell south, still a 4 m anchor.
 // Tors centres each parcel on X multiples of 48 m. Both grid phases
 // use integral 12 m habitat blocks.
-constexpr int West(int x,Coast::U32 version=Revision){return x*Span-(version==TorRevision?24:0);}
+constexpr int West(int x,Coast::U32 version=Revision){return x*Span-(RockPlan(version)?24:0);}
 constexpr int South(int y){return y*Span-12;}
 using Guid=std::array<Coast::U32,4>;
 struct Stamp
@@ -52,12 +57,12 @@ struct Counts
 inline Coast::U32 Layout(std::span<const Request> plan,Coast::U32 version=Revision)
 {
     if (plan.empty() || plan.size()>MaxPatches) return 0;
-    if (version!=Revision && version!=HeadwallRevision && version!=TorRevision) return 0;
+    if (version!=Revision && version!=HeadwallRevision && !RockPlan(version)) return 0;
     Coast::U32 hash=version;
     int last=-1;
     for (const auto& p:plan)
     {
-        if (p.X<(version==TorRevision?-9:-10) || p.X>=10 || p.Y< -9 || p.Y>=10 ||
+        if (p.X<(RockPlan(version)?-9:-10) || p.X>=10 || p.Y< -9 || p.Y>=10 ||
             (p.SpacingM!=1 && p.SpacingM!=2)) return 0;
         const int id=p.X+10+20*(p.Y+10);
         if (id<=last) return 0;
@@ -272,7 +277,7 @@ inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
     const auto r=Sculpt(w,west,south,active);
     const double priorMax=cost.MaxOffsetM;
     if (!Cove::Adapter::Tessellate(w,r,active,count,west,south,p.SpacingM,change)) return false;
-    if (version==TorRevision)
+    if (RockPlan(version))
     {
         // Begin the final repose solve from the certified original
         // plane on all incident sectors of a loose deposit.
@@ -294,9 +299,9 @@ inline bool Patch(const World& w,const Request& p,const std::vector<int>& slots,
         }
     }
     if (!Limit(w,change,batch.Id.Key.WalkGrade,cost)) return false;
-    if (version==HeadwallRevision || version==TorRevision)
+    if (version==HeadwallRevision || RockPlan(version))
     {
-        if (!Beds::Carve(w,west,south,active,change,batch.Id.Key.WalkGrade,cost,version==TorRevision)) return false;
+        if (!Beds::Carve(w,west,south,active,change,batch.Id.Key.WalkGrade,cost,RockPlan(version))) return false;
         // A bench can erase the largest offset from the first pass.
         cost.MaxOffsetM=priorMax;
         for (const auto& point:change.Points)
@@ -344,9 +349,11 @@ public:
             !w.Valid() || id.Authored!=1 || !id.Geometry || !id.Exclusions || !id.Lifetime ||
             !id.Layout || id.Layout!=Layout(plan,id.Version) || id.WorldId==Guid{} ||
             (id.Producer==0x54530114u && id.Version!=TorRevision) ||
+            (id.Producer==0x54530116u && id.Version!=AreteRevision) ||
             (id.Version!=Revision && !(id.Version==HeadwallRevision && id.Seed==232 &&
                 id.Producer==0x54530110u && id.Digest==0x996ef6ceu) &&
-              !(id.Version==TorRevision && id.Seed==204 && id.Producer==0x54530114u && id.Digest==0x04c24188u)) ||
+              !(id.Version==TorRevision && id.Seed==204 && id.Producer==0x54530114u && id.Digest==0x04c24188u) &&
+              !(id.Version==AreteRevision && id.Seed==204 && id.Producer==0x54530116u && id.Digest==0xcdc194a5u)) ||
             id.Seed!=w.Field.Seed || id.RecipeVersion!=Recipe ||
             id.Producer!=w.Producer || id.Digest!=w.Digest || w.Field.Radius!=Half ||
             w.Field.Relief!=84. || !(id.WalkGrade>0. && id.WalkGrade<10.) ||

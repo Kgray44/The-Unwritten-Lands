@@ -196,7 +196,7 @@ def audit(log):
         assert not keys and "-VerdantGenesis" in data and ("-ValleySeed=232" if corries else "-ValleySeed=204") in data
         assert "VALLEY_RETURN action=saved" not in data
         variants=[key for flag,key in (("-WildwoodCorries","996ef6ce"), ("-WildwoodStorm","4a250c54"), ("-WildwoodTill","9d70615f"),
-                                       ("-WildwoodSpurs","e5254341"), ("-WildwoodTors","04c24188")) if flag in data]
+                                       ("-WildwoodSpurs","e5254341"), ("-WildwoodTors","04c24188"), ("-WildwoodAretes","cdc194a5")) if flag in data]
         assert len(variants)<=1
         signature=variants[0] if variants else "845b1ddb"
         assert eyes[0][0]==signature
@@ -210,21 +210,25 @@ def audit(log):
             assert f"VALLEY_SEEPAGE digest={signature} field={stamp}" in data
             assert f"WILDWOOD_FOREST digest={signature} trees={trees} bodies={bodies} " in data
             assert "groups=13 ids="+ids+" " in data and f"WILDWOOD_FLOOR roots={roots} " in data
-        tors="-WildwoodTors" in data
+        ice="-WildwoodAretes" in data
+        tors="-WildwoodTors" in data or ice
         if tors:
             assert "-CorrieRelief" in data and not seep and not corries
-            assert "VALLEY_READY recipe=8 available=1 producer=54530114 digest=04c24188" in data
-            assert "UPLANDS digest=04c24188 raw=52 fitted=144 " in data
+            producer,version,layout,shape,cells,added,moved,faces,remote,trees,bodies,ids=(
+                ("54530116","54530117","0b17c1a0","f63f6d30",5817,78507,72055,168648,1826,1437,1358,"9d1649c3ad0c67aa") if ice else
+                ("54530114","54530115","b51a92f9","663fe2ee",4585,56361,52406,121016,1311,1451,1372,"7ed60788f0741e8c"))
+            assert f"VALLEY_READY recipe=8 available=1 producer={producer} digest={signature}" in data
+            assert f"UPLANDS digest={signature} raw=52 fitted=144 " in data
             assert data.count("CORRIE_RELIEF survey_ms=")==1
-            grade,=re.findall(r"CORRIE_RELIEF version=54530115 layout=b51a92f9 shape=663fe2ee cells=4585 added=56361 changed=52406 triangles=121016 grade=([\d.]+)",data)
+            grade,=re.findall(rf"CORRIE_RELIEF version={version} layout={layout} shape={shape} cells={cells} added={added} changed={moved} triangles={faces} grade=([\d.]+)",data)
             assert abs(float(grade)-.99183330)<1.e-6
-            peak,=re.findall(r"CORRIE_CONTACT verified=1 walk=314 fine=0 remote=1311 peak_cm=([\d.]+)",data)
+            peak,=re.findall(rf"CORRIE_CONTACT verified=1 walk=314 fine=0 remote={remote} peak_cm=([\d.]+)",data)
             assert float(peak)<=.1
-            assert "WILDWOOD_FOREST digest=04c24188 trees=1451 bodies=1372 " in data
-            assert "groups=13 ids=7ed60788f0741e8c " in data
-            assert "WILDWOOD_CANOPY parents=1451 " in data and "trunks=1372 " in data
-            vertices=184348
-            assert "VALLEY_MESH points=184348 faces=366176 fields=1 sampled=184348 stream=144 " in data
+            assert f"WILDWOOD_FOREST digest={signature} trees={trees} bodies={bodies} " in data
+            assert f"groups=13 ids={ids} " in data
+            assert f"WILDWOOD_CANOPY parents={trees} " in data and f"trunks={bodies} " in data
+            vertices=127987+added
+            assert f"VALLEY_MESH points={vertices} faces={410534 if ice else 366176} fields=1 sampled={vertices} stream=144 " in data
         if corries:
             assert "UPLANDS digest=996ef6ce raw=56 fitted=154 " in data
             assert "GENESIS_DISCHARGE rate_m3_s=0.51468 sections=720 " in data

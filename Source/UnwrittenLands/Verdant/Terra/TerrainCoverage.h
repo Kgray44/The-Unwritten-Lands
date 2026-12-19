@@ -1,7 +1,7 @@
 #pragma once
 #include "Terrain.h"
 #include "Corries.h"
-#include "Tors.h"
+#include "Aretes.h"
 #include "BoulderSupport.h"
 #include "../../CoastShingle.h"
 #include "../../Landscape/Scarp.h"
@@ -20,19 +20,28 @@ struct Tile {int X,Y,SpacingM;};
 // signed grid order and keep the resulting physical plan for its lifetime.
 inline std::vector<Tile> TorTiles(const World& w)
 {
-    if (!w.Valid() || !Tors::Matches(w.Field,Recipe,w.Producer,w.Digest)) return {};
-    struct Rank {int Points,X,Y;};
+    if (!w.Valid() || (!Tors::Matches(w.Field,Recipe,w.Producer,w.Digest) &&
+        !Aretes::Matches(w.Field,Recipe,w.Producer,w.Digest))) return {};
+    struct Rank {int Points,X,Y,LocalRise;};
+    const bool ice=w.Producer==Aretes::Producer;
     std::vector<Rank> order;
     for (int y=-9;y<10;++y)
     for (int x=-9;x<10;++x)
     {
-        int sum=0,peak=0;
-        for (int j=0;j<Cove::Cells;++j)
-        for (int i=0;i<Cove::Cells;++i)
+        int sum=0,peak=0,rise=0;
+        int low=Half*100,high=0;
+        const int halo=ice?2:0;
+        for (int j=-halo;j<Cove::Cells+halo;++j)
+        for (int i=-halo;i<Cove::Cells+halo;++i)
         {
             const int k=Index(128+West(x,TorRevision)/Step+i,128+South(y)/Step+j);
             const auto& n=w.Nodes[k];
             if (n.Cm<1000 || n.ChannelM<=20.f || n.CoastM<=25.f || n.Bedrock<.35f) continue;
+            low=std::min(low,n.Cm);
+            high=std::max(high,n.Cm);
+            if (ice && i>=0 && i<Cove::Cells && j>=0 && j<Cove::Cells)
+                for (int edge:{1,-1,Width,-Width})
+                    rise=std::max(rise,int(std::abs(n.Cm-w.HeightCm(k+edge))));
             const auto delta=[&](int d){return std::clamp(w.HeightCm(k+d)-w.HeightCm(k-d),-960.,960.);};
             const int dx=int(delta(1)),dy=int(delta(Width));
             const int steep=(dx*dx+dy*dy)/6400;
@@ -41,7 +50,10 @@ inline std::vector<Tile> TorTiles(const World& w)
             peak=std::max(peak,steep);
             sum+=std::clamp(steep-18,0,132)+int(std::clamp(crown/4.,0.,104.));
         }
-        if (sum>=420) order.push_back({sum+48*peak,x,y});
+        // The two-cell halo carries a long escarpment across its
+        // tile boundary. Include the entire vertical section, so a
+        // polished wall can rank alongside short near-vertical breaks.
+        if (sum>=420) order.push_back({ice?sum+6*(high-low)+18*peak:sum+48*peak,x,y,rise});
     }
     std::sort(order.begin(),order.end(),[](Rank a,Rank b){
         if (a.Points!=b.Points) return a.Points>b.Points;
@@ -50,8 +62,12 @@ inline std::vector<Tile> TorTiles(const World& w)
     std::vector<Tile> out;
     for (const auto& a:order)
     {
-        if (out.size()==48) break;
-        out.push_back({a.X,a.Y,out.size()<40?1:2});
+        if (out.size()==(ice?64u:48u)) break;
+        // Use one-metre geometry where at least one exposed edge
+        // inside the parcel rises faster than 1:1. The wide halo
+        // can promote smoother approaches at two metres.
+        const bool fine=ice?a.LocalRise>400:out.size()<40;
+        out.push_back({a.X,a.Y,fine?1:2});
     }
     std::sort(out.begin(),out.end(),[](Tile a,Tile b){return a.Y!=b.Y?a.Y<b.Y:a.X<b.X;});
     return out;
@@ -214,7 +230,8 @@ public:
             valid&=Around(s.X,s.Y,.20+.5*std::hypot(s.Length,s.Width,s.Height),Shingle);
             ++out.Shingle;
         });
-        return valid && out.Boulders==(w.Field.Seed==232?1537:w.Producer==Tors::Producer?1883:1839) &&
+        return valid && out.Boulders==(w.Field.Seed==232?1537:w.Producer==Tors::Producer?1883:
+            w.Producer==Aretes::Producer?1901:1839) &&
             out.Shingle==(w.Field.Seed==232?1453:956);
     }
 
@@ -259,7 +276,7 @@ public:
         for (auto tile:tiles)
         {
             if (tile.X< -10 || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return false;
-            const int x=West(tile.X,w.Producer==Tors::Producer?TorRevision:Revision),y=South(tile.Y);
+            const int x=West(tile.X,(w.Producer==Tors::Producer || w.Producer==Aretes::Producer)?TorRevision:Revision),y=South(tile.Y);
             auto first=[&](int a){return std::max(-144,int(std::floor((a-reach)/pitch))-1);};
             auto last=[&](int a){return std::min(143,int(std::floor((a+Span+reach)/pitch))+1);};
             const int x0=first(x),x1=last(x),y0=first(y),y1=last(y);
@@ -366,13 +383,15 @@ public:
             !id.Lifetime || !id.Geometry || !id.Exclusions || id.Authored!=1 || id.Layout ||
             id.RecipeVersion!=Recipe || (id.Version!=Revision && !(id.Version==HeadwallRevision &&
             Corries::Matches(w.Field,Recipe,w.Producer,w.Digest)) && !(id.Version==TorRevision &&
-            Tors::Matches(w.Field,Recipe,w.Producer,w.Digest))) || id.WorldId==Guid{} ||
+            Tors::Matches(w.Field,Recipe,w.Producer,w.Digest)) && !(id.Version==AreteRevision &&
+            Aretes::Matches(w.Field,Recipe,w.Producer,w.Digest))) || id.WorldId==Guid{} ||
             id.Seed!=w.Field.Seed || id.Producer!=w.Producer || id.Digest!=w.Digest ||
             !(id.WalkGrade>0. && id.WalkGrade<10.) || w.Course.Count>Coast::CreekRoute::Capacity ||
             r.Count<4 || r.Count>Coast::BendCapacity || !Cover::Finite(q.Rate)) return {};
         for (int k=0;k<w.Course.Count;++k)
             if (w.Course.Points[k].Index<0 || w.Course.Points[k].Index>=Count) return {};
-        const auto signedFit=id.Version==TorRevision?Tors::Inspect(w.Field,Recipe,w,r,q):
+        const auto signedFit=id.Version==AreteRevision?Aretes::Inspect(w.Field,Recipe,w,r,q):
+            id.Version==TorRevision?Tors::Inspect(w.Field,Recipe,w,r,q):
             id.Seed==232?Corries::Inspect(w.Field,Recipe,w,r,q):Till::Inspect(w.Field,Recipe,w,r,q);
         if (!signedFit) return {};
         for (size_t i=0;i<q.Supply.size();++i)
@@ -411,7 +430,7 @@ public:
             tiles.empty() || tiles.size()>MaxPatches || !w.Valid() || w.Field.Radius!=Half ||
             w.Field.Relief!=84. || w.Field.Seed!=live.Base.Seed || w.Digest!=live.Base.Digest ||
             w.Producer!=live.Base.Producer || !SameFit(r)) return {};
-        if (live.Base.Version==TorRevision)
+        if (RockPlan(live.Base.Version))
         {
             const auto frozen=TorTiles(w);
             if (tiles.size()!=frozen.size()) return {};
@@ -429,14 +448,14 @@ public:
             if (!grid.Rocks(w,r,stats) || !grid.Ribs(w,stats,tiles)) return {};
             for (const auto& tile:tiles)
             {
-                if (tile.X<(live.Base.Version==TorRevision?-9:-10) || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return {};
+                if (tile.X<(RockPlan(live.Base.Version)?-9:-10) || tile.X>=10 || tile.Y< -9 || tile.Y>=10) return {};
                 Request p{tile.X,tile.Y,tile.SpacingM};
                 for(int j=0;j<Cove::Cells;++j)
                 for(int i=0;i<Cove::Cells;++i)
                 {
                     const int k=Index(128+West(tile.X,live.Base.Version)/Step+i,128+South(tile.Y)/Step+j);
                     const auto flags=grid.Flags(k);
-                    const bool keep=live.Base.Version==TorRevision && !TorCell(w,k);
+                    const bool keep=RockPlan(live.Base.Version) && !TorCell(w,k);
                     p.Coverage[j*Cove::Cells+i]=flags || keep?Cell::Hold:Cell::Clear;
                     if (flags&Cover::Water) ++stats.ProtectedWater;
                     else if (flags&Cover::External) ++stats.ProtectedOther;
