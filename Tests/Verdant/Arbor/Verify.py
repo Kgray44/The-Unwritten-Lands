@@ -99,7 +99,7 @@ def authored(path, folder):
 
 def split(text, control):
     rows = re.findall(r"ARBOR V02 split=(\d+) mesh=(\w+) instances=(\d+) poses=([0-9a-f]{8})",text)
-    expected = ["SM_RedSpruce_"+n for n in VARIANTS]+["SM_FirNanite"]
+    expected = ["SM_RedSpruceC_"+n for n in VARIANTS]+["SM_FirNanite"]
     if control:
         expected = ["SM_FirNanite"]*4
     require([row[1] for row in rows]==expected,"missing or wrong meshes")
