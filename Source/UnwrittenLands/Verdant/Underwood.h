@@ -3,11 +3,11 @@
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
 #include "Biosphere/Brakes.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "Arbor/Bristle.h"
 #include "Biosphere/WoodlandRights.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Arbor/Layered.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Arbor/Bristle.h"
 #include "Relics/Windthrow.h"
 #include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
@@ -82,9 +82,7 @@ inline FString Name(int K)
 struct FLayer
 {
     enum class Result { Pending, Failed, Done };
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "YoungTrial.inl"
-#endif
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
     static uint64 NewTicket()
@@ -144,8 +142,8 @@ struct FLayer
     {
         using G=W::GapSaplings;
         if (++EarlyTicks>384 || !YoungTrial || !Early || !Sites || Sites->Token!=Token ||
-            !YoungTrial->Stand || YoungTrial->Stand!=S.Owner->ReviewStand ||
-            !S.Owner->ReviewNeedles.IsValid() || YoungTrial->Paths.Num()!=3 ||
+            !YoungTrial->Stand || YoungTrial->Stand!=S.Owner->MidstoryStand ||
+            !S.Owner->MidstoryNeedles.IsValid() || YoungTrial->Paths.Num()!=3 ||
             !YoungTrial->Layered || S.Owner->Recipe.ForestVersion!=2) return Result::Failed;
 
         const auto& Parts=Sites->Parts;
@@ -207,12 +205,12 @@ struct FLayer
     {
         using Mouth=Wilds::Warren::Mouth;
         auto* Land=S.Owner.Get();
-        if (!Land->ReviewStand || Initial.size()!=size_t(ExpectedFootprints)) return true;
+        if (!Land->MidstoryStand || Initial.size()!=size_t(ExpectedFootprints)) return true;
         if (!Early)
         {
-            if (YoungTrial) YoungTrial->Stand=Land->ReviewStand;
+            if (YoungTrial) YoungTrial->Stand=Land->MidstoryStand;
             Early=MakeUnique<W::CanopyLayer>(Trees,Terrain,Work);
-            if (!Early->Begin(*Land->ReviewStand,Token,true)) return true;
+            if (!Early->Begin(*Land->MidstoryStand,Token,true)) return true;
         }
         while (!Early->Inspected(Token))
         {
@@ -431,12 +429,12 @@ struct FLayer
             if (Wildwood::YoungForest()) Juveniles.Request(Assets,BrushEnd,FirEnd);
             if (Mixed && !Wildwood::ReviewLayer(TEXT("WoodlandCopseControl"))) RequestBower(Assets);
             if (Mixed && Wildwood::FullShoots()) RequestLowCrown(Assets);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandMidstory")))
+            if (Mixed && Wildwood::ShowMidstory())
             {
                 YoungTrial=MakeUnique<FYoungTrial>();
                 YoungTrial->Request(Assets);
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
                 Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandBristle")))
             {
@@ -459,9 +457,7 @@ struct FLayer
 
     void Retire()
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (YoungTrial) YoungTrial->Retire();
-#endif
         for (auto& Ref:Pending)
             if (auto* B=Ref.Get()) B->DestroyComponent();
     }
@@ -647,7 +643,7 @@ struct FLayer
                 ExpectedFootprints=Expected;
                 ExportInventory=Wildwood::ReviewLayer(TEXT("WoodlandInventory"));
                 Footprints.Word(Expected);
-                FirstSurvey=Wildwood::ReviewLayer(TEXT("WoodlandFirst")) && S.Owner->ReviewStand.IsValid();
+                FirstSurvey=Wildwood::ReviewLayer(TEXT("WoodlandFirst")) && S.Owner->MidstoryStand.IsValid();
                 if (FirstSurvey) Initial.reserve(Expected);
             }
 #endif
@@ -718,6 +714,19 @@ struct FLayer
             Early.Reset();
             FirstSurvey=false;
             Initial.clear();
+        }
+        // Only the fresh experiment has a complete sapling cohort now.
+        // Register one hidden batch per tick and expose all three together
+        // before starting the derived floor. Do not need that floor's rights.
+        if (YoungTrial && YoungTrial->Reserved)
+        {
+            if (!TimeLeft()) return Result::Pending;
+            const auto Ready=YoungTrial->Advance(S,*this,*Trees,*Terrain,TimeLeft);
+            if (Ready==Result::Pending) return Ready;
+            if (Ready==Result::Failed) return Ready;
+            YoungTrial->Show(S.YoungBatches);
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_FIRST_REVEAL count=%d groups=3"),YoungTrial->Count);
+            YoungTrial.Reset();
         }
 #endif
         while (!Work.Ready() && TimeLeft())
@@ -1092,12 +1101,12 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
                 SurveyShelter(S,Trees,Terrain);
+#endif
             // The landscape takes these plans intact while it completes
             // the normal floor. Reject combinations with a new bank cohort.
-            if (Step==Result::Done && YoungTrial && !Wetland.Meshes.Num() && S.Owner->ReviewStand)
+            if (Step==Result::Done && YoungTrial && !Wetland.Meshes.Num() && S.Owner->MidstoryStand)
                 return Result::Done;
             YoungTrial.Reset();
-#endif
             Colonies.Reset();
             Drifts.Reset();
             Growth.Reset();

@@ -141,11 +141,11 @@ struct FWindwardStand
 
     TWeakObjectPtr<Living::Batch> Stock;
     TArray<TWeakObjectPtr<Living::Batch>> Batches;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    TArray<int> BatchKeys;
     TArray<TWeakObjectPtr<Living::Batch>> YoungBatches;
     TUniquePtr<Verdant::Underwood::FLayer> YoungPending;
     double YoungMs=0.,YoungPeak=0.;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TArray<int> BatchKeys;
     TArray<FIntPoint> TrialTree;
     bool CheckTreePose=false;
     int ReviewTicks=0,ScarpProbes=0,TurfCount=0;
@@ -477,12 +477,10 @@ struct FWindwardStand
         Ridge.Reset();
         if (Swapped && Stock.IsValid()) Stock->SetVisibility(true);
         Swapped=false;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (YoungPending) YoungPending->YoungTrial->Retire();
         YoungPending.Reset();
         for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
         YoungBatches.Reset();
-#endif
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
         for (auto& M:Mists) if (M.IsValid()) M->DestroyComponent();
         Batches.Reset();
@@ -1390,10 +1388,8 @@ struct FWindwardStand
                             U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                     }
                 Count+=Regrowth->Total+Regrowth->BrushCount+Regrowth->ExtraCount;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (Regrowth->YoungTrial && Regrowth->Colonies && Regrowth->Ferns.Finished)
                     YoungPending=MoveTemp(Regrowth);
-#endif
                 Regrowth.Reset();
             }
             else if (Status==U::FLayer::Result::Failed)
@@ -1598,9 +1594,7 @@ struct FWindwardStand
                     UseNewRoots,MoveTemp(Forest));
             WaterSites.Empty();
             Reaches.Empty();
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (!YoungPending)
-#endif
             {
                 Course.Empty();
                 RockCells.Empty();
@@ -1874,7 +1868,6 @@ struct FWindwardStand
         return true;
     }
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Run after the normal floor slice, with only its unused budget.
     // Keep the complete rights and real rock and water indices until
     // all three groups have built their trees or the trial is retired.
@@ -1891,12 +1884,7 @@ struct FWindwardStand
             Trial.Advance(*this,*YoungPending,*TreesNow,*TerrainNow,Left) : Result::Failed;
         if (Status==Result::Done)
         {
-            for (auto& Ref:Trial.Groups)
-            {
-                auto* B=Ref.Get();
-                B->SetVisibility(true);
-                YoungBatches.Add(B);
-            }
+            Trial.Show(YoungBatches);
         }
         if (Status==Result::Failed)
         {
@@ -1924,14 +1912,11 @@ struct FWindwardStand
                 Added,YoungBatches.Num(),YoungMs,YoungPeak,int(Phase==Complete));
         }
     }
-#endif
 
     void Update()
     {
         if (Phase==Failed || !Stock.IsValid()) return;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const double YoungStart=FPlatformTime::Seconds();
-#endif
         if (Phase<Complete)
         {
             if (!Load->HasLoadCompleted())
@@ -2008,8 +1993,8 @@ struct FWindwardStand
                 return;
             }
         }
+        if (YoungPending) UpdateYoung(YoungStart);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        UpdateYoung(YoungStart);
         // Tide can change whether the last creek station belongs to the sea.
         // Compare the same simulation instant, independent of mesh completion.
         if (ValleyReview && !RiverAudited && Owner->GetWorld()->GetTimeSeconds()>=12.)

@@ -9,7 +9,7 @@ struct FYoungTrial
     TArray<FTransform> Poses[3];
     TWeakObjectPtr<Batch> Groups[3];
     int Next=0,Ticks=0;
-    const bool Layered=Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
+    const bool Layered=Wildwood::LayeredTrees();
     uint64 Ids=14695981039346656037ull;
 
     bool Reserved=false;
@@ -53,6 +53,15 @@ struct FYoungTrial
         return true;
     }
 
+    void Show(TArray<TWeakObjectPtr<Batch>>& Visible)
+    {
+        for (auto& Ref:Groups)
+        {
+            Ref->SetVisibility(true);
+            Visible.Add(Ref);
+        }
+    }
+
     void Retire()
     {
         for (auto& Ref:Groups)
@@ -79,16 +88,16 @@ struct FYoungTrial
     {
         auto* A=S.Owner.Get();
         const auto Ticket=Owner.Token;
-        if (++Ticks>384 || Paths.Num()!=3 || !A->ReviewStand || !A->ReviewNeedles.IsValid() ||
+        if (++Ticks>384 || Paths.Num()!=3 || !A->MidstoryStand || !A->MidstoryNeedles.IsValid() ||
             A->ReadyCanopy()!=&Trees || A->ReadyValley()!=&Terrain || A->Recipe.ForestVersion!=2 ||
-            (Stand && Stand!=A->ReviewStand)) return Result::Failed;
+            (Stand && Stand!=A->MidstoryStand)) return Result::Failed;
         if (!Reserved && !Next)
         {
             using G=W::GapSaplings;
             const auto Contact=[&](const G::Row& Row,double Edge){return Check(S,Owner,Row,Edge);};
             if (!Plan)
             {
-                Stand=A->ReviewStand;
+                Stand=A->MidstoryStand;
                 Retained=MakeUnique<W::Rights>(W::Rights{Trees,Terrain,Ticket,Owner.Work,
                     *Owner.Thicket,*Owner.Growth,*Owner.Drifts,*Owner.Colonies});
                 Plan=MakeUnique<W::CanopyLayer>(*Retained);
@@ -115,7 +124,7 @@ struct FYoungTrial
                 if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int(Counts[L])) return Result::Failed;
 
             auto* Base=Mesh->GetMaterial(0);
-            auto* Mat=UMaterialInstanceDynamic::Create(P.Code==311 ? Base : A->ReviewNeedles.Get(),A);
+            auto* Mat=UMaterialInstanceDynamic::Create(P.Code==311 ? Base : A->MidstoryNeedles.Get(),A);
             if (!Mat) return Result::Failed;
             if (P.Code!=311) Mat->CopyMaterialUniformParameters(Base);
             Mat->SetScalarParameterValue(TEXT("HeightCm"),float(100.*P.LeaderM));

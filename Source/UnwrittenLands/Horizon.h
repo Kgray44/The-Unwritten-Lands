@@ -480,11 +480,9 @@ public:
     const Terra::Valley::World* ReadyValley() const;
     // Game-thread borrow valid only until the current population is released.
     const Verdant::Biosphere::Woodland::Canopy* ReadyCanopy() const;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> ReviewStand;
-    TWeakObjectPtr<UMaterialInterface> ReviewNeedles;
+    TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> MidstoryStand;
+    TWeakObjectPtr<UMaterialInterface> MidstoryNeedles;
     void TrackYoungWind(UMaterialInstanceDynamic* Mat) { WoodlandWind.Add(Mat); }
-#endif
     bool IsVerdantCove() const;
     bool IsVerdantUplands() const;
     bool IsVerdantJourney() const;

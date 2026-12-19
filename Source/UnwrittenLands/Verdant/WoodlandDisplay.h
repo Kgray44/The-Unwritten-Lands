@@ -70,6 +70,18 @@ inline bool WideCanopy()
     return !ReviewLayer(TEXT("WoodlandNarrow"));
 }
 
+// These nonphysical saplings take only remaining space on mixed forests.
+// The earlier reserved version is a separate standalone editor experiment.
+inline bool ShowMidstory()
+{
+    return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandNoMidstory"));
+}
+
+inline bool LayeredTrees()
+{
+    return !ReviewLayer(TEXT("WoodlandMidstory")) || ReviewLayer(TEXT("WoodlandLayered"));
+}
+
 inline bool UprightMaple()
 {
     return NewStand() && WideCanopy() && !ReviewLayer(TEXT("WoodlandMapleControl"));
