@@ -14,11 +14,55 @@
 #endif
 #include <memory>
 #include <set>
+#ifdef BIOSPHERE_HEADWALL
+#include "ValeContacts.h"
+#endif
 
 namespace
 {
 namespace Bank=W::FreshBank;
 using Rows=std::map<std::uint64_t,W::Bud>;
+
+#ifdef BIOSPHERE_HEADWALL
+void CheckContacts(const InitialFloor& s)
+{
+    const auto& trial=s.Land.Source->TrialFloor;
+    assert(trial && s.Parents.size()==987 && s.Identity==0x6bb0b0e4bac0387cull);
+    const auto bodies=std::ranges::count_if(s.Parents,[](const auto& p){
+        return Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy;
+    });
+    assert(bodies==911 && s.Prior.size()==14981 && s.Captured.size()==11668 &&
+        s.Bilberry.size()==1531 && s.Moss.size()==477);
+    const auto touched=[&](const auto& rows){
+        return std::ranges::count_if(rows,[&](const auto& p){return !trial->Preserved(p.X,p.Y,.30*p.Size);});
+    };
+    std::printf("headwall Vale=%zu (%lld) berry=%zu (%lld) moss=%zu (%lld)\n",
+        s.Captured.size(),static_cast<long long>(touched(s.Captured)),
+        s.Bilberry.size(),static_cast<long long>(touched(s.Bilberry)),
+        s.Moss.size(),static_cast<long long>(touched(s.Moss)));
+    Roots::Check(s);
+    static constexpr Roots::Tip fruit[]={
+#include "WhortleFullTips.inl"
+    };
+    static constexpr Roots::Tip mats[]={
+#include "LowbushTips.inl"
+    };
+    Roots::CheckRoots(s,fruit,s.Bilberry,1,[](unsigned){return std::pair{0u,1};});
+    auto worn=s.Moss;
+    for (auto& p:worn)
+    {
+        const double d=std::hypot(std::max({0.,-p.X,p.X-65.}),p.Y);
+        if (d<1.06)
+        {
+            const double t=std::clamp((d-.24)/.82,0.,1.);
+            p.Tall*=.28+.72*t*t*(3.-2.*t);
+        }
+    }
+    const auto mat=[](unsigned){return std::pair{1u,0};};
+    Roots::CheckRoots(s,mats,s.Moss,1,mat);
+    Roots::CheckRoots(s,mats,worn,1,mat,true);
+}
+#endif
 
 void Check(W::World w,bool refine)
 {
@@ -26,11 +70,21 @@ void Check(W::World w,bool refine)
     T::CorriesJob<Vec> job;
     if (refine)
     {
+#ifdef BIOSPHERE_HEADWALL
+        job.Input={{{9,8,7,6},w.Field.Seed,w.Digest,w.Producer,T::HeadwallRevision,1,1,1,0,888,8,.9918332990},3,4,0};
+        job.Selected=job.Input.Base;
+        job.Selected.Layout=0xfcff4ebau;
+        job.Tiles.push_back({-4,-4,1});
+        for (int y=-1;y<=2;++y)
+            for (int x=y<=0 ? 0 : -1;x<=(y==2 ? 1 : 2);++x)
+                job.Tiles.push_back({x,y,(y==0 || y==1) && x>=0 && x<=1 ? 1 : 2});
+#else
         job.Input={{{9,8,7,6},w.Field.Seed,w.Digest,w.Producer,T::Revision,1,1,1,0,1,8,.99183330},1,1,0};
         job.Selected=job.Input.Base;
         job.Selected.Layout=0x8d90676au;
         job.Tiles.push_back({-4,-4,1});
         for(int y=-1;y<=1;++y) for(int x=0;x<=2;++x) job.Tiles.push_back({x,y,y==0 && x<2 ? 1 : 2});
+#endif
         job.Boxes.emplace();
         job.Rights={{true,true,true},true,true,true};
         assert(job.Capture(w,channel.Course,channel.Budget));
@@ -45,6 +99,17 @@ void Check(W::World w,bool refine)
     }
     const auto owner=std::make_unique<InitialFloor>(w,true);
     const auto& s=*owner;
+#ifdef BIOSPHERE_HEADWALL
+    assert(refine && job.Ready->Stats().Shape==0xb8b9f9b5u && job.Ready->Stats().Cells==1239);
+    for (const auto& p:s.Roots117)
+    {
+        // Independent check against the post-carve, final indexed mesh
+        // at every initial grant. Allow for the signed float32 bed pack.
+        const auto g=job.Ready->SampleCm(p.X*100.,p.Y*100.);
+        assert(g && std::abs(s.Ground(p.X,p.Y)-g->HeightCm*.01)<.00005);
+    }
+    CheckContacts(s);
+#endif
     W::Canopy canopy;
     W::Regeneration prior;
     W::Thicket brush;
@@ -146,6 +211,7 @@ void Check(W::World w,bool refine)
         assert(hash==(w.Field.Seed==204 ? 0xe8da53083ae0e35dull : 0xa18b9dc98e27b408ull));
         assert(counts[0] && counts[2] && counts[3]);
         assert(above[3]/counts[3]>std::max(above[0]/counts[0],above[2]/counts[2]));
+        std::printf("budget=%u work_ms=%.4f peak_ms=%.4f\n",units,work,peak);
         if (units==4)
         {
             std::printf("bank rows=%zu hash=%016llx work=%.4f peak=%.4f bytes=%zu residual=%.5f\n",
@@ -181,7 +247,9 @@ void Check(W::World w,bool refine)
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+#ifndef BIOSPHERE_HEADWALL
     Check(V::Drumlins::Generate({204,512.,84.}),false);
     Check(V::Corries::Generate({232,512.,84.}),false);
+#endif
     Check(V::Corries::Generate({232,512.,84.}),true);
 }

@@ -60,6 +60,11 @@ struct InitialFloor:WoodlandFixture
         const auto& w=*Land.Source;
         if (w.TrialFloor && !w.TrialFloor->Preserved(x,y,0.))
         {
+            // Water.cpp always resolves the carved face first, even on
+            // the dry bank where a survey box crosses into a modified patch.
+            const auto f=Coast::RillFace(x*100./(River.Pitch*100.),y*100./(River.Pitch*100.));
+            const auto a=Node(f.X,f.Y),b=Node(f.X+f.Step,f.Y),c=Node(f.X,f.Y+f.Step);
+            if (a && b && c) return f.At(*a,*b,*c)*.01;
             const auto hit=w.At(x,y);
             return hit ? hit->ElevationM : -100.;
         }

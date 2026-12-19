@@ -33,10 +33,14 @@ inline void CheckRoots(const InitialFloor& stand,const Table& tips,const Forms& 
         const auto pivot=origin-up*(.08*grant.Tall);
         const auto site=stand.Land.Source->At(grant.X,grant.Y);
         assert(site && ratio>=(tread ? .28*.84 : .84) && ratio<=1.19 && grant.Size>=.54 && grant.Size<=1.4384);
-        // Use the actual BedAt face in every coarse patch touched by a
-        // root. Far from the creek only the original 4 m triangles exist.
+        // Check carved faces and any modified 1 m or 2 m dry ground.
+        // Only unchanged faces can use the original 4 m interpolation.
         const int i=int(std::floor(grant.X/4.)),j=int(std::floor(grant.Y/4.));
         bool carved=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const auto& trial=stand.Land.Source->TrialFloor;
+        if (trial) carved=!trial->Preserved(grant.X,grant.Y,1.);
+#endif
         for (int u=i-1;u<=i+1;++u) for (int v=j-1;v<=j+1;++v) carved|=stand.Patches.contains({u,v});
         for (int k=0;k<=(type ? 8 : 0);++k)
         {
