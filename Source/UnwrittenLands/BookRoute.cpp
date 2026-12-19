@@ -167,6 +167,9 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;
     const bool SampleSites=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample"));
+    const bool SeedGroup=SampleSites && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandNursery")) &&
+        (Command==TEXT("FirGroup") || Command==TEXT("BirchGroup") ||
+         Command==TEXT("PineGroup") || Command==TEXT("BeechGroup"));
     const bool YoungSite=Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandMidstory")) &&
         (Command==TEXT("YoungFir") || Command==TEXT("YoungBirch") || Command==TEXT("YoungHemlock"));
     const bool Drifts=SampleSites && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
@@ -442,7 +445,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         }
         if (!Clear) return false;
     }
-    else if (YoungSite || Drifts || Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
+    else if (SeedGroup || YoungSite || Drifts || Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
              Command==TEXT("ShadeFir") || Command==TEXT("LayerHemlock") ||
              Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
     {
@@ -451,7 +454,7 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             Verdant::Wildwood::YoungForest() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandShoots"));
         const bool BankStudy=!Secondary && FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) &&
             FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"));
-        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy || Drifts || YoungSite)) return false;
+        if (!Island.IsWildwood() || !(ForestSurvey || BankStudy || Drifts || YoungSite || SeedGroup)) return false;
         // Select a real, registered grant. Ranking by local centimetres
         // keeps the choice independent of instance reorder and view LOD.
         const bool Dense=ForestSurvey || FParse::Param(FCommandLine::Get(),TEXT("WildwoodUnderspray"));
@@ -459,7 +462,10 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             TEXT("SM_Bristle_SpruceSeedling") : TEXT("SM_Nursery_SpruceSeedling");
         const bool Low=ForestSurvey && Island.Recipe.ForestVersion==2 && Verdant::Wildwood::FullShoots();
         const bool Layered=YoungSite && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
-        const TCHAR* Form=Layered ? (Command==TEXT("YoungFir") ? TEXT("SM_Layered_Steeple") :
+        const TCHAR* Form=SeedGroup ? (Command==TEXT("FirGroup") ? TEXT("SM_Compact_SpindleFir") :
+            Command==TEXT("BirchGroup") ? TEXT("SM_Compact_Goldstem") :
+            Command==TEXT("PineGroup") ? TEXT("SM_Pocket_FiveNeedle") : TEXT("SM_Pocket_CopperBud")) :
+            Layered ? (Command==TEXT("YoungFir") ? TEXT("SM_Layered_Steeple") :
             Command==TEXT("YoungBirch") ? TEXT("SM_Layered_Gilded") : TEXT("SM_Layered_Curtain")) :
             YoungSite ? (Command==TEXT("YoungFir") ? TEXT("SM_Midstory_Steeple") :
             Command==TEXT("YoungBirch") ? TEXT("SM_Midstory_Gilded") : TEXT("SM_Midstory_Curtain")) : Drifts ? (Command==TEXT("ShadeSpruce") ? Seedling :
@@ -489,15 +495,15 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 if (Found && H<=Rank) continue;
                 double Z;
                 if (!Island.FloorAt(Pose.GetLocation(),Z) || FMath::Abs(Z-Root.Z)>(Drifts ? .02 : 4.)) continue;
-                const FVector Aim=Root+FVector(0.,0.,YoungSite ? 180. : Drifts ? 11. : Command==TEXT("Bluejoint") ? 43. : 26.);
+                const FVector Aim=Root+FVector(0.,0.,SeedGroup ? 132. : YoungSite ? 180. : Drifts ? 11. : Command==TEXT("Bluejoint") ? 43. : 26.);
                 for (int A=0;A<6;++A)
                 {
                     const double Bearing=double(H%360u)+60.*A;
-                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*(YoungSite ? 455. : Drifts ? 92. : 146.);
+                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*(SeedGroup ? 550. : YoungSite ? 455. : Drifts ? 92. : 146.);
                     if (!Island.FloorAt(Origin.TransformPosition(Eye),Z)) continue;
-                    const double View=YoungSite ? 158. : 99.;
+                    const double View=(YoungSite || SeedGroup) ? 158. : 99.;
                     Eye.Z=Z+View;
-                    if (YoungSite ? FMath::Abs(Eye.Z-Aim.Z)>110. : (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.)) continue;
+                    if ((YoungSite || SeedGroup) ? FMath::Abs(Eye.Z-Aim.Z)>110. : (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.)) continue;
                     const auto From=Origin.TransformPosition(Eye);
                     if (Confluence::At(Island,Origin.TransformPosition(Eye-FVector(0.,0.,View))).Body!=Confluence::EBody::Dry ||
                         PC.GetWorld()->SweepTestByChannel(From,Origin.TransformPosition(Aim),FQuat::Identity,

@@ -1878,9 +1878,9 @@ struct FWindwardStand
         if (YoungPending->LeadersShown)
         {
             auto& Layer=YoungPending->Nursery;
-            const double Began=FPlatformTime::Seconds();
+            const double NurseryStart=FPlatformTime::Seconds();
             const auto Step=Layer.Advance(*this,*YoungPending,Left);
-            const double Ms=(FPlatformTime::Seconds()-Began)*1000.;
+            const double Ms=(FPlatformTime::Seconds()-NurseryStart)*1000.;
             Layer.WorkMs+=Ms;
             Layer.PeakMs=FMath::Max(Layer.PeakMs,Ms);
             if (Step==Result::Pending) return;
