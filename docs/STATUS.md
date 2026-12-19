@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Varied solo woodland / source checkpoint after 114
+
+The five additional maple and birch meshes are selected deterministically by tree ID for Birch Strand and Amber Bluff. Turning off bCoveVariety restores the five original display groups. Placement, wind, save identity and physical trunks remain unchanged. The setting requires bCoveCrowns. The older Cove keeps its original tree meshes.
+
+The editor trial compared 168 walking frames per arm outside screenshot windows. Birch Strand increased from 5 to 9 groups and median draws from 335 to 347. Walking frame p95 rose from 12.18 to 12.33 ms. Amber Bluff increased from 5 to 10 groups and 308 to 325 draws. Frame p95 rose from 11.27 to 11.37 ms. First canopy readiness increased from 0.493 to 0.653 seconds on Birch and 0.507 to 0.912 on Bluff. World changes can still take over 300 ms.
+
+The new Windows display path passed MSVC syntax checking. CanopyPublication.py replayed the editor log excerpts and rejected missing, doubled, substituted and empty groups. These are parser tests. The new ordinary setting still requires an editor rebuild, both book walks with --ordinary-variety and --variety-control, and packaged verification.
+
 ## 114 / Verdant Valleys and Uplands / UE 5.9
 
 Windows 113 FAIL. Creek.cpp used the passage header outside an editor-only include. Revision 4178896a corrects that boundary. Editor compilation and Windows syntax checks passed. Windows 114 dispatched at 40f5f726. The release requires all three solo valley checks. The last confirmed Windows build at dispatch was 112.

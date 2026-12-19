@@ -75,6 +75,9 @@ public:
     // Solo Cove only. Keep each visual change independent of placement and saves.
     UPROPERTY(Config)
     bool bCoveCrowns=false;
+    // Vary maple and birch display meshes on Birch Strand and Amber Bluff.
+    UPROPERTY(Config)
+    bool bCoveVariety=false;
     UPROPERTY(Config)
     bool bCoveFracture=false;
     UPROPERTY(Config)

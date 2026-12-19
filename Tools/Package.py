@@ -246,7 +246,7 @@ def enqueue(summary, level, limitations):
             # Test the ASCII token directly. Windows ANSI cannot decode every UTF-8 menu label.
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
-            cove_art=re.findall(r"^bCove(Crowns|Fracture)=True\s*$",
+            cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             cove=level.endswith("/L_Windward") and "Aesthetica/Escarpment" in
@@ -558,6 +558,30 @@ def smoke_cove(key, slot, art=(), place="Cove"):
         raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
 
 
+def canopy_ready(data, place):
+    # Keep the accepted parent rows and every expected model, including the
+    # parents still visible after splitting. The order of meshes is immaterial.
+    birch = place == "Birch"
+    expected = {
+        "101 SM_RedSpruceD_Spire": 12 if birch else 10,
+        "202 SM_SugarMapleCove_Vault": 1 if birch else 2,
+        "202 SM_Broadleaf_Bower": 1 if birch else 2,
+        "202 SM_Broadleaf_HighFork": 4 if birch else 1,
+        "203 SM_SugarMaple_Reach": 1,
+        "301 SM_PaperBirch_Switch": 7 if birch else 2,
+        "302 SM_PaperBirch_Lantern": 6 if birch else 2,
+        "302 SM_Broadleaf_Pillar": 8 if birch else 2,
+        "302 SM_Broadleaf_Arch": 8 if birch else 3,
+    }
+    if place == "Bluff":
+        expected["203 SM_Broadleaf_Fan"] = 1
+    parents = re.findall(r"ARBOR A4 original=(\d+) poses=[a-f0-9]{8}\b", data)
+    rows = re.findall(r"ARBOR V8 group=(\d+) mesh=(\w+) count=(\d+) poses=[a-f0-9]{8} build_ms=", data)
+    return (place in ("Birch", "Bluff") and parents == ["101", "202", "203", "301", "302"]
+            and len(rows) == len(expected) == data.count("ARBOR V8 group=")
+            and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
+
+
 def valley_ready(data, place, art):
     (digest, points, vertices, reach, sections, rate, total, replaced,
      mixed, bodies, herbs, vault, ids) = VALLEYS[place]
@@ -569,20 +593,29 @@ def valley_ready(data, place, art):
     if re.search(r"Fatal error|Ensure condition|end=fallback|Failed to compile Material|: Error:", data):
         return False
     data = data.split("VALLEY_GENESIS recipe=8")[1]
+    variety = place != "Cove" and "Variety" in art and "Crowns" in art
+    groups = 5
+    if variety:
+        if not canopy_ready(data, place):
+            return False
+        groups = 9 if place == "Birch" else 10
+    elif "ARBOR A4 " in data or re.search(r"ARBOR V8 group=\d+ mesh=SM_Broadleaf_", data):
+        return False
     required = (f"VALLEY_READY recipe=8 available=1 producer=54530103 digest={digest}",
                 "VERDANT_SURFACES rock=MI_Gneiss soil=MI_" + ("Fracture" if "Fracture" in art else "Escarpment"),
                 f"fields=1 sampled={points} ", f"GENESIS_DISCHARGE rate_m3_s={rate} sections={sections} ",
                 f"GENESIS_REACH prepared=1 verify=1 mismatches=0 vertices={vertices} ",
                 f"VERDANT_PILOT_PROOF ids={ids} ", f"VALLEY_PILOT proxies={bodies} herbs={herbs} ",
                 f"ARBOR V02 selected={replaced} ", f"ARBOR V02 READY control=0 total={total} digest={digest}",
-                f"ARBOR V8 READY total={mixed} groups=5 skipped=0 digest={digest}",
+                f"ARBOR V8 READY total={mixed} groups={groups} skipped=0 digest={digest}",
                 f"WILDS_COVE digest={digest} recipe=8 fitted={reach} ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LogExit: Exiting.")
     if place != "Cove":
         required += (f"COVE_PASSAGE digest={digest} ",)
     if "Crowns" in art:
-        required += ("ARBOR V8 shoots=M_RedSpruceCove form=101",
-                     f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ")
+        required += ("ARBOR V8 shoots=M_RedSpruceCove form=101",)
+        if not variety:
+            required += (f"ARBOR V8 group=202 mesh=SM_SugarMapleCove_Vault count={vault} ",)
         if re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",data)!=["0","1","2"]:
             return False
     saves = re.findall(rf"VALLEY_RETURN action=saved version=8 id=(\w+) digest={digest} x=([\d.]+)", data)

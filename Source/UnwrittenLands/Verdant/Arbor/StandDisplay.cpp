@@ -1,8 +1,6 @@
 // Additive v8 pilot. No stock renderer, physical body or placement is changed.
 #include "StandDisplay.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Broadleaf.h"
-#endif
 #include "DisplayInputs.h"
 #include "ValleyStand.h"
 #include "../Biosphere/RegionalUE.h"
@@ -28,9 +26,7 @@ struct FFamily
 {
     uint32 Code=0,Hash=0;
     FAsset Art;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const Stand::CrownMesh* Crown=nullptr;
-#endif
     FSoftObjectPath ShootMask;
     TArray<FTransform> Poses;
     TWeakObjectPtr<FCanopy> Component;
@@ -71,13 +67,11 @@ static EReadiness CheckArt(FFamily& F,UWorld& W)
     if (!Expected || !Mat ||
         !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4) return EReadiness::Failed;
     const auto* Triangles=Expected->Triangles;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (F.Crown)
     {
         if (F.Crown->Code!=F.Code) return EReadiness::Failed;
         Triangles=F.Crown->Triangles;
     }
-#endif
     for (int32 L=0;L<4;++L)
         if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)!=int32(Triangles[L]))
             return EReadiness::Failed;
@@ -134,14 +128,19 @@ struct FDisplay
 #endif
         Crowns=Crowns && Input.TerrainRevision==Regional::EastCove &&
             CoveSelection::Matches(int32(Input.Tile.Field.Seed),uint32(Input.Terrain));
+        bool Variety=GetDefault<ULivingLandscape>()->bCoveVariety;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const TCHAR* Cmd=FCommandLine::Get();
-        const bool Variety=Crowns && Area==EStandArea::Opening && FApp::IsUnattended() &&
-            (Key.TerrainDigest==CoveSelection::Birch.Digest || Key.TerrainDigest==CoveSelection::Bluff.Digest) &&
-            FParse::Param(Cmd,TEXT("WaymarkTest")) && FParse::Param(Cmd,TEXT("RenderOffscreen")) &&
-            FParse::Param(Cmd,TEXT("BookRoute")) && FParse::Param(Cmd,TEXT("SaveToUserDir")) &&
-            FParse::Param(Cmd,TEXT("ArborVariety"));
+        if (FApp::IsUnattended() && FParse::Param(Cmd,TEXT("WaymarkTest")) &&
+            FParse::Param(Cmd,TEXT("RenderOffscreen")) && FParse::Param(Cmd,TEXT("BookRoute")) &&
+            FParse::Param(Cmd,TEXT("SaveToUserDir")))
+        {
+            if (FParse::Param(Cmd,TEXT("ArborVariety"))) Variety=true;
+            if (FParse::Param(Cmd,TEXT("ArborParentControl"))) Variety=false;
+        }
 #endif
+        Variety=Variety && Crowns && Area==EStandArea::Opening &&
+            (Key.TerrainDigest==CoveSelection::Birch.Digest || Key.TerrainDigest==CoveSelection::Bluff.Digest);
         for (const auto& Group : Batch.Groups())
         {
             const Stand::FStandGroup Binding(Group.Form);
@@ -151,9 +150,7 @@ struct FDisplay
             F.Code=Group.Form;
             F.Art=*Art;
             F.Poses.Reserve(Group.Count);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             TArray<uint64> Granted;
-#endif
             for (const auto& Tree : Batch.Trees().subspan(Group.First,Group.Count))
             {
                 if (Seen.Contains(Tree.Id)) return false;
@@ -171,9 +168,7 @@ struct FDisplay
                 const auto Site=Sample(Island,FVector2D(Tree.X,Tree.Y));
                 if (!Candidate || !Site || !Binding.Matches(*Candidate,*Site,Proxy)) return false;
                 F.Poses.Add(Candidate->IslandCm);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (Variety) Granted.Add(Tree.Id);
-#endif
                 F.Hash=FCrc::MemCrc32(&Tree.Id,sizeof(Tree.Id),F.Hash);
                 const FMatrix Matrix=Candidate->IslandCm.ToMatrixWithScale();
                 F.Hash=FCrc::MemCrc32(Matrix.M,sizeof(Matrix.M),F.Hash);
@@ -188,7 +183,6 @@ struct FDisplay
             {
                 F.Art.Mesh=FSoftObjectPath(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_SugarMapleCove_Vault.SM_SugarMapleCove_Vault"));
             }
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             // Split only the accepted poses. Slot zero keeps the actual
             // parent mesh, including the existing Cove Vault override.
             if (Variety)
@@ -229,7 +223,6 @@ struct FDisplay
                     continue;
                 }
             }
-#endif
             F.Count=F.Poses.Num();
             Total+=F.Count;
             Paths.AddUnique(F.Art.Mesh);

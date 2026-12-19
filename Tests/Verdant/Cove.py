@@ -89,10 +89,11 @@ def broadleaf_groups(visit, book, control):
     assert {(form, mesh): int(n) for form, mesh, n in found} == expected, found
 
 
-def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None):
+def audit(log, route, current=False, passage=None, humus=False, book=None, cancel=False, control=None, ordinary=False):
     data = log.read_text(errors="replace")
     if control is not None:
-        assert book in ("Birch", "Bluff") and re.search(r"-ArborVariety\b", data)
+        assert book in ("Birch", "Bluff")
+        assert bool(re.search(r"-ArborVariety\b", data)) != ordinary
     else:
         assert "-ArborVariety" not in data and "ARBOR A4 " not in data
     n_groups = 5 if control is None else (9 if book == "Birch" else 10)
@@ -161,7 +162,10 @@ def audit(log, route, current=False, passage=None, humus=False, book=None, cance
             assert visit.count(receipt) == 1, receipt
         if current:
             flags = re.findall(r"-(Arbor\w+|ValleyFracture|Cove\w+Control)\b", data)
-            assert set(flags) == ({"ArborVariety"} if control is not None else set())
+            if set(flags) == {"ArborParentControl"}:
+                assert book in ("Birch", "Bluff") and control is None and not ordinary
+            else:
+                assert set(flags) == ({"ArborVariety"} if control is not None and not ordinary else set())
             assert re.findall(r"ARBOR forest crown slot=(\d+) .*?trial=M_RedSpruceCove shorter=0",visit)==["0","1","2"]
             assert visit.count("ARBOR V8 shoots=M_RedSpruceCove form=101")==1
             if control is None:
@@ -188,6 +192,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--book", choices=BOOK)
     parser.add_argument("--cancel", action="store_true")
+    parser.add_argument("--ordinary-variety", action="store_true", help="Require the varied canopies without a trial switch")
     parser.add_argument("--variety-control", type=Path, help="Original five-group menu log for a matched ArborVariety walk")
     parser.add_argument("--humus", action="store_true")
     parser.add_argument("--passage", type=int, choices=PASSAGES)
@@ -200,13 +205,15 @@ if __name__ == "__main__":
     else:
         assert len(args.files) in (2, 4), "MENU_LOG PROFILE [LOAD_LOG PRIOR_SHA256]"
         control = None
+        if args.ordinary_variety:
+            assert args.variety_control and args.book in ("Birch", "Bluff")
         if args.variety_control:
             assert args.book in ("Birch", "Bluff")
             control = audit(args.variety_control, "menu", True, book=args.book, cancel=args.cancel)[2]
-        menu = audit(Path(args.files[0]), "menu", args.detail or bool(args.book), args.passage, args.humus, args.book, args.cancel, control)
+        menu = audit(Path(args.files[0]), "menu", args.detail or bool(args.book), args.passage, args.humus, args.book, args.cancel, control, args.ordinary_variety)
         digest = snapshot(Path(args.files[1]))
         if len(args.files) == 4:
             assert digest == args.files[3]
-            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book, control=control)
+            assert menu == audit(Path(args.files[2]), "load", args.detail or bool(args.book), args.passage, args.humus, args.book, control=control, ordinary=args.ordinary_variety)
         print("PASS", menu[1], digest)
 
