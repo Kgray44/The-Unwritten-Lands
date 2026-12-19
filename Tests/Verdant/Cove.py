@@ -1,5 +1,6 @@
 """Replay a new solo journey with the offscreen BookRoute Slate key driver.
 Use a fresh BookRoute-* private UserDir for menu and reuse it for load.
+Add -WayfinderSkipFront for load so the front menu does not consume L and B.
 Pass --route menu or --route load for 24 Hz CSV commands.
 """
 import argparse

@@ -4,11 +4,11 @@
 
 An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, grounded cinematic landscapes, optional engineering and companionship, and genuine discovery even for the people creating it.
 
-**In development** — Glacier Shelf, Tidal Sound and River Gorge bring three new landforms to the solo valley menu. The earlier direct editor studies covered terrain, water and trees. The menu and return trip for these three are still under test. N and existing journeys keep their original generation rules.
+**116 in testing** adds Glacier Shelf, Tidal Sound and River Gorge to the solo valley menu. All three passed standalone editor entry, walking, save and return at 03dff7b8. N and existing journeys keep their original generation rules. Check the launcher for the current Windows version.
 
 **Verdant Valleys 114** passed Windows testing at `40f5f726`. In solo play, F10 → Explore Verdant Valleys opens a choice of Verdant Cove, Birch Strand and Amber Bluff. Save with K on dry ground first. Choosing a valley starts a new journey and saves the arrival. Existing journeys keep their original geography.
 
-**115 in testing** adds five maple and birch crown shapes in Birch Strand and Amber Bluff. Both ordinary editor walks passed. Windows packaging was dispatched at `b90a3d10`.
+**Windows 115 PASS** at `b90a3d10`. Five additional maple and birch shapes appear across Birch Strand and Amber Bluff. All three valleys passed Windows entry, walking and saving.
 
 **Cove 112** passed the standalone editor walk and return at `14a1cd47`. The verified Windows package is available from the local launcher. In solo Windward, save with K on dry ground, then open F10, choose Explore Verdant Cove, confirm and select Return to the world. Walk forward with W and tap V after two seconds. The maple on the left has a branching lower crown, the spruce by the water holds more needles and the cliff on the right has stronger surface relief. The new valley is solo only. [Build evidence and current trials](docs/STATUS.md)
 
