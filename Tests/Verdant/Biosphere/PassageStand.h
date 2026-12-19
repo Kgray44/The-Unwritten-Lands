@@ -18,6 +18,7 @@ struct PassageStand:PrecisionStand
     void Rocks()
     {
         const auto height=[&](int k){return Grid.at(k);};
+        std::map<std::pair<int,int>,Coast::ChannelRock> contacts;
         for (int j=-93;j<93;++j)
         for (int i=-93;i<93;++i)
         {
@@ -37,9 +38,23 @@ struct PassageStand:PrecisionStand
             if (std::min(a,b)<.12) continue;
             const double top=base.Bed-.15*s.Scale+(Ez*s.ScaleZ+w)*std::cos(roll)+
                 Ey*s.ScaleY*std::abs(std::sin(roll))-v*std::sin(roll);
-            Obstacles.push_back({x,y,std::cos(yaw),std::sin(yaw),a,b,top});
+            contacts[{i,j}]={x,y,std::cos(yaw),std::sin(yaw),a,b,top};
         }
         Boulders=int(Stones.size());
+        // Populate owns row-major stone masks. Creek.cpp visits cells
+        // upstream first and deduplicates before building the flow array.
+        for (int k=0;k<River.Count && !contacts.empty();++k)
+        {
+            const int x=int(std::floor(River.Path[k].X/5.5)),y=int(std::floor(River.Path[k].Y/5.5));
+            for (int j=y-2;j<=y+2;++j)
+            for (int i=x-2;i<=x+2;++i)
+            {
+                auto it=contacts.find({i,j});
+                if (it==contacts.end()) continue;
+                Obstacles.push_back(it->second);
+                contacts.erase(it);
+            }
+        }
         River.Rocks=Obstacles;
     }
 
