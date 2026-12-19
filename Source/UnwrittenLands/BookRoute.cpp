@@ -10,6 +10,7 @@
 #include "UnrealClient.h"
 #if WITH_EDITOR
 #include "Horizon.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "EngineUtils.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -114,6 +115,20 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     if (!Camera)
     {
         if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
+        // Standalone editor evidence only. Capture this game's mixer directly
+        // in its isolated profile. Never use the desktop device or microphone.
+        if ((Command==TEXT("ListenStart") || Command==TEXT("ListenEnd")) &&
+            Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
+        {
+            if (UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic)
+                return false;
+            if (Command==TEXT("ListenStart"))
+                UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,5.f);
+            else
+                UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,
+                    TEXT("ForestWalk"),TEXT(""));
+            return true;
+        }
         // On-foot cross-trail transects. Only turn the ordinary camera.
         // Preserve the player's route, collision and vegetation contacts.
         if (Command==TEXT("BrushWalk") && Island.IsWildwood() &&
@@ -160,7 +175,38 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const bool Pool=Command==TEXT("Stillwater"),Shoal=Command==TEXT("Riffle") || Glide,Wake=Command==TEXT("Boil");
     const unsigned Family=Command==TEXT("SpruceBase") ? 1u : Command==TEXT("MapleBase") ? 2u :
         Command==TEXT("BirchBase") ? 3u : 0u;
-    if (Family)
+    if (Command==TEXT("BrushSide") && Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
+    {
+        // The v2 Ridge path grazes this signed blueberry. Do not move or
+        // substitute the plant if occupancy, access or the support changed.
+        if (Camera || Island.Digest!=Verdant::CoveSelection::Ridge.Digest || Island.Recipe.ForestVersion!=2) return false;
+        TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
+        Island.GetComponents(Groups);
+        bool Found=false;
+        for (const auto* Group:Groups)
+        {
+            if (!Group->IsVisible() || !Group->IsRegistered() || !Group->GetStaticMesh() ||
+                Group->GetStaticMesh()->GetFName()!=TEXT("SM_Copse_Bluehill")) continue;
+            for (int Index=0;Index<Group->GetInstanceCount();++Index)
+            {
+                FTransform Transform;
+                if (!Group->GetInstanceTransform(Index,Transform,true)) return false;
+                const auto Here=Origin.InverseTransformPosition(Transform.GetLocation());
+                if (FVector::Dist(Here,FVector(-720.8,625.7,1304.8655))>1.5) continue;
+                if (Found) return false;
+                Found=true;
+                Target=Here+FVector(0.,0.,43.);
+            }
+        }
+        if (!Found) return false;
+        P=Target+FVector(-103.,-118.,45.);
+        double Base;
+        if (!Island.FloorAt(Origin.TransformPosition(P),Base)) return false;
+        P.Z=FMath::Max(P.Z,Base+84.);
+        if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(P),Origin.TransformPosition(Target),
+            FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(7.f))) return false;
+    }
+    else if (Family)
     {
         // Blind sample from the admitted population, never from a particular
         // mesh, LOD or camera. Reject obstructed sightlines before ranking.

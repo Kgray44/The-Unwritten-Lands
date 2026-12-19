@@ -4,6 +4,7 @@
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
+#include "Verdant/WoodlandDisplay.h"
 #include "Habitat.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -210,6 +211,7 @@ void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const C
         UGameplayStatics::PlaySound2D(this,Dry,Island.Ambience*float(BodyGain)*Gain,
             float(Mix.BodyPitch)*Pitch,0.f,nullptr,this,false);
         if (Island.WoodlandSteps.Num()==4 && Island.Recipe.ForestVersion==2 &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("ForestSoleControl")) &&
             Island.IsWildwood() && DepthCm<=0. && Site.Grass+Site.Soil>=.12)
         {
             const auto* Trees=Island.ReadyCanopy();

@@ -1,7 +1,7 @@
 """On-foot, unbroken contact shots. Development editor only at 24 Hz.
 
-Use -VerdantRoam -UnderbrushWalk -UnderbrushWitness in both runs.
-Request -UnderbrushControl first, then -Underbrush. No time comparison.
+Use -DeterministicAudio -CoastAudio -VerdantRoam -UnderbrushWalk -UnderbrushWitness in both runs.
+Request -UnderbrushControl -ForestSoleControl first, then -Underbrush. No time comparison.
 """
 from pathlib import Path
 import math
@@ -17,14 +17,18 @@ FIRST = 887
 FRAMES = 96
 
 
-def route(place):
+def route(place, side=False):
     if place not in BEARINGS:
         raise ValueError(place)
     menu = book_route("menu", place).split("820:Shot")[0]
     orders = [
         "820:Input.+key V", "821:Input.-key V", "855:Genesis.BookRoute BrushWalk",
         "871:Genesis.BookRoute ReadEye", "874:Input.+key W",
+        "886:Genesis.BookRoute ListenStart", "983:Genesis.BookRoute ListenEnd",
         "978:Input.-key W", "997:Genesis.BookRoute ReadEye", "1020:Genesis.BookRoute Ahead"]
+    if side:
+        assert place=="Ridge"
+        orders.extend(("872:Genesis.BookRoute BrushSide","884:Genesis.BookRoute ReadEye","985:Genesis.BookRoute Resume"))
     orders.extend(f"{i}:Shot" for i in range(FIRST,FIRST+FRAMES))
     return menu + ",".join(sorted(orders, key=lambda s:int(s.split(":")[0])))
 
@@ -35,7 +39,8 @@ def read(root, place, suffix, active):
     assert "LogExit: Exiting." in data and "WILDWOOD_DISPLAY generation=8" in data
     assert not re.search(r"Fatal error|: Error:|Ensure condition|REGION_REJECT", data)
     events = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', data)
-    assert ",".join(f"{n}:{cmd}" for cmd,n in events) == route(place)
+    side = any(cmd=="Genesis.BookRoute BrushSide" for cmd,_ in events)
+    assert ",".join(f"{n}:{cmd}" for cmd,n in events) == route(place,side)
     digest, bearing = BEARINGS[place]
     eyes = re.findall(r"REGION_EYE digest=(\w+) detached=0 xyz=([-\d.,]+) direction=([-.\d]+),([-.\d]+) fov=([\d.]+)", data)
     assert len(eyes) == 2 and all(d==digest and abs(float(yaw)-bearing)<1 and
@@ -62,12 +67,14 @@ def read(root, place, suffix, active):
     assert not active or any(float(row["grid"]) > 0 for row in rows)
     folder = root/"Tests"/("BookRoute-"+name)/"Saved/Screenshots/WindowsEditor"
     assert sorted(folder.glob("ScreenShot*.png"))==[folder/f"ScreenShot{i:05d}.png" for i in range(FRAMES)]
-    return ids, eyes, steps
+    cameras = re.findall(r"REGION_EYE digest=\w+ detached=1 xyz=(.+)",data)
+    assert len(cameras)==int(side)
+    return ids, eyes, steps, cameras
 
 
 if __name__ == "__main__":
-    if sys.argv[1]=="--route":
-        print(route(sys.argv[2]))
+    if sys.argv[1] in ("--route","--side"):
+        print(route(sys.argv[2],sys.argv[1]=="--side"))
     else:
         root, place, a, b = sys.argv[1:]
         assert read(Path(root),place,a,False)==read(Path(root),place,b,True)
