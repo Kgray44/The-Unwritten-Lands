@@ -63,7 +63,7 @@ static std::vector<Coast::ChannelRock> Obstacles(const V::World& w,const Coast::
     return result;
 }
 
-static void Fields(const V::World& w)
+inline void Fields(const V::World& w)
 {
     int dry=0,outlet=0,hard=0,soft=0,slate=0,scree=0,beach=0,cliff=0;
     int peak=0;
@@ -108,7 +108,7 @@ static void Fields(const V::World& w)
 
 // Measure the mean-sea contour on the actual diagonal. Include sheltered
 // inlets as well as exposed ocean, with a common convention for exact zero.
-static double Waterline(const V::World& w)
+inline double Waterline(const V::World& w)
 {
     double total=0.;
     for (int j=0;j<V::Width-1;++j)
@@ -134,7 +134,7 @@ static double Waterline(const V::World& w)
     return total;
 }
 
-static void Seams(const V::World& w)
+inline void Seams(const V::World& w)
 {
     size_t peak=0;
     std::vector<double> ms;
