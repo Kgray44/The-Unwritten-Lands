@@ -7,13 +7,14 @@ import re
 import subprocess
 
 from Check import F1, F2, ROOT, SOURCE, Surfaces
-from Tools.Verdant.Aesthetica import Bedrock, Distance, Ridge, Watershed
+from Tools.Verdant.Aesthetica import Bedrock, Distance, Escarpment, Ridge, Watershed
 
 REL = Path("Content/UnwrittenLands/Verdant/Aesthetica")
 GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
-def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False):
+def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
+            escarpment_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -28,20 +29,26 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     texture = ("F2" if name == "Shingle" else "F1") + "/T_" + name + "_" + channel
                     references[texture] = []
                     references[master].append(texture)
-    isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only))
+    isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
-    if bedrock_only or distance_only or watershed_only:
+    if bedrock_only or distance_only or watershed_only or escarpment_only:
         references = {k: v for k, v in references.items() if k.startswith("F1/") and
                       ("Duff" in k or k.startswith("F1/T_Gneiss_"))}
-    if watershed_only or (root / "Valley").exists():
+    if watershed_only or escarpment_only or (root / "Valley").exists():
         shaders["Watershed"] = Watershed.from_duff(shaders["Duff"])
         gravel = ["F2/T_Shingle_"+ch for ch in Surfaces.CHANNELS]
-        if watershed_only:
+        if watershed_only or escarpment_only:
             references.update({key: [] for key in gravel})
         references["Valley/M_Watershed"] = references["F1/M_Duff"] + gravel + [
             "F1/T_Gneiss_"+ch for ch in Surfaces.CHANNELS]
         references["Valley/MI_Watershed"] = ["Valley/M_Watershed"]
+    if escarpment_only or (root / "Escarpment").exists():
+        shaders["Escarpment"] = Escarpment.derive(shaders["Watershed"])
+        extra = "Escarpment/T_Fissure_Field"
+        references[extra] = []
+        references["Escarpment/M_Escarpment"] = references["Valley/M_Watershed"]+[extra]
+        references["Escarpment/MI_Escarpment"] = ["Escarpment/M_Escarpment"]
     if ridge_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if ridge_only or (root / "F3").exists():
@@ -66,8 +73,9 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
     for key, deps in sorted(references.items()):
         p = root / (key + ".uasset")
         data = p.read_bytes()
-        if isolated and key.startswith(("F1/", "F2/")):
-            ref = "e2e9315f:" + (REL/(key+".uasset")).as_posix()
+        if (isolated and key.startswith(("F1/", "F2/"))) or (escarpment_only and key.startswith("Valley/")):
+            pin = "fca42b01" if key.startswith("Valley/") else "e2e9315f"
+            ref = pin + ":" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
             if "oid sha256:"+sha256(data).hexdigest() not in pointer.splitlines():
                 raise ValueError("Changed input " + key)
@@ -101,5 +109,7 @@ if __name__ == "__main__":
     parser.add_argument("--bedrock", action="store_true", help="Check the isolated F4 project")
     parser.add_argument("--distance", action="store_true", help="Check the isolated F4B project")
     parser.add_argument("--watershed", action="store_true", help="Check the isolated V8 project")
+    parser.add_argument("--escarpment", action="store_true", help="Check the isolated cliff project")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance, args.watershed), indent=2))
+    print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
+                             args.watershed, args.escarpment), indent=2))

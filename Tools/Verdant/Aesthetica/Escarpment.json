@@ -1,0 +1,20 @@
+{
+  "name": "T_Fissure_Field.tga",
+  "seed": 508237,
+  "size_px": 1024,
+  "width_m": 24.0,
+  "numpy": "2.4.4",
+  "fields": [
+    "normal X",
+    "normal Y",
+    "linear mineral value",
+    "ambient visibility"
+  ],
+  "origin": "The Unwritten Lands, Verdant V4 original equations and height field, no external inputs",
+  "bytes": 4194322,
+  "sha256": "f7e28d37a0c8c1f7564008501be04f692a80d9b3a35894a5e1b74272342d0b39",
+  "sources": {
+    "Fissure.py": "48740c084705fc5716a390a98b1ef0d2eebb6020b590404c885c6d98927700f0",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}

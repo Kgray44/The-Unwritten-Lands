@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
-from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Ridge, Surfaces, Watershed
+from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -25,6 +25,47 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_escarpment(self):
+        before = Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"]))
+        after = Escarpment.derive(before)
+        self.assertEqual(after.count("VfField.SampleGrad("),4)
+        self.assertNotIn("vePart =",after)
+        self.assertIn("veEarth*(1.-veNear)",after)
+        self.assertNotRegex(Escarpment.WALL,r"ddx\(|ddy\(|frac\(|floor\(")
+        self.assertEqual(after.split("float2 printDelta=")[1],before.split("float2 printDelta=")[1])
+        self.assertEqual(after.count("GroundWetness"),before.count("GroundWetness"))
+        self.assertEqual(after.count("BankUV"),before.count("BankUV"))
+        with self.assertRaises(ValueError):
+            Escarpment.derive(before+"// edited master")
+        # Warp determinant over the full range of both sine derivatives.
+        x,y = np.meshgrid(np.linspace(-1.,1.,41),np.linspace(-1.,1.,41))
+        det = (1.+.88*.187*x)*(1.+.52*.269*y)+.88*.52*.093*.137*x*y
+        self.assertGreater(det.min(),.70)
+        self.assertLess(det.max(),1.36)
+
+    def test_cliff_field(self):
+        manifest = json.loads(Path(Fissure.__file__).with_name("Escarpment.json").read_text())
+        for file, digest in manifest["sources"].items():
+            code = Path(Fissure.__file__).with_name(file).read_bytes().replace(b"\r",b"")
+            self.assertEqual(hashlib.sha256(code).hexdigest(),digest)
+        src = (Bake.DEST/"Escarpment"/Fissure.NAME).read_bytes()
+        self.assertEqual(hashlib.sha256(src).hexdigest(),manifest["sha256"])
+        self.assertEqual(src[16:18],bytes([32,40]))
+        rgba = np.frombuffer(src,np.uint8,offset=18).reshape(1024,1024,4)[:,:,[2,1,0,3]]
+        self.assertGreaterEqual(rgba[:,:,3].min(),81)
+        field = rgba.astype(np.float32)/255.
+        # The 109 Divide view spans approximately half a metre per pixel.
+        # Keep a broad signal after filtering to 37.5 and 75 cm texels.
+        for level in range(6):
+            for axis in (0,1):
+                diff = np.abs(field-np.roll(field,1,axis))
+                line = diff.mean(axis=(1-axis,2))
+                self.assertLess(line[0],1.25*np.percentile(line,99.5))
+            self.assertGreater(field[:,:,2].std(),.055)
+            self.assertGreater(field[:,:,1].std(),.030)
+            n = len(field)//2
+            field = field.reshape(n,2,n,2,4).mean((1,3))
+
     def test_watershed(self):
         floor = Surfaces.derive("Duff",SOURCE["Duff"])
         base = Distance.derive("Bedrock",Bedrock.bedrock(floor))
@@ -397,8 +438,10 @@ class SurfaceTests(unittest.TestCase):
 
 
 def compile_body(dxc, kind, original, candidate, distance=False):
-    if kind == "Watershed":
+    if kind in ("Watershed","Escarpment"):
         code = Watershed.from_duff(Surfaces.derive("Duff", original))
+        if kind == "Escarpment":
+            code = Escarpment.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -418,9 +461,13 @@ def compile_body(dxc, kind, original, candidate, distance=False):
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
     head += "float " + ",".join(Surfaces.BAR_PARAMS) + "; float BedDetail, Wetness;\n"
     head += "float " + ",".join(Bedrock.PARAMS) + ", CliffMix;\n"
-    if kind == "Watershed":
+    if kind in ("Watershed","Escarpment"):
         head += "float " + ",".join(Watershed.PARAMS) + ";\n"
+    if kind == "Escarpment":
+        head += "float " + ",".join(Escarpment.PARAMS) + ";\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
+    if kind == "Escarpment":
+        head += "Texture2D VfField; SamplerState VfFieldSampler;\n"
     for prefix in ("Va", "Vb", "Vc"):
         for channel in Surfaces.CHANNELS:
             head += f"Texture2D {prefix}{channel}Map; SamplerState {prefix}{channel}MapSampler;\n"
@@ -436,10 +483,10 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
     float3 SurfaceNormal;
 """
-    if kind == "Watershed":
+    if kind in ("Watershed","Escarpment"):
         head = head.replace("float3 RockNormal:TEXCOORD3,", "float3 RockNormal:TEXCOORD3, "
                             "float2 RockUV:TEXCOORD4, float2 SoilUV:TEXCOORD5,")
-    if kind in ("Bedrock","Outcrop","Watershed"):
+    if kind in ("Bedrock","Outcrop","Watershed","Escarpment"):
         head += """
     struct PixelInputs { float3x3 TangentToWorld; } Parameters;
     Parameters.TangentToWorld = float3x3(float3(1,0,0),float3(0,1,0),RockNormal);
@@ -465,7 +512,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         print(kind, "F4B" if distance else "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
-                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12}
+                 "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16}
         if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
@@ -486,4 +533,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Bedrock", SOURCE["Duff"], True, distance=True)
         compile_body(args.dxc, "Outcrop", None, True, distance=True)
         compile_body(args.dxc, "Watershed", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Escarpment", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

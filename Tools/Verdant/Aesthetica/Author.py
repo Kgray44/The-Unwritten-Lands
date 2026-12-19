@@ -23,6 +23,7 @@ PROFILES = {
     "Base": (ue.TextureCompressionSettings.TC_DEFAULT, ue.MaterialSamplerType.SAMPLERTYPE_COLOR),
     "Normal": (ue.TextureCompressionSettings.TC_NORMALMAP, ue.MaterialSamplerType.SAMPLERTYPE_NORMAL),
     "ORH": (ue.TextureCompressionSettings.TC_BC7, ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
+    "Field": (ue.TextureCompressionSettings.TC_BC7, ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
 }
 
 
