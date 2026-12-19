@@ -510,10 +510,12 @@ static void Complete(const V::World& w,Mesh& m,const C::Change& change,
 }
 
 #include "CoveBoundary.inl"
+#include "CoveSwash.inl"
 
 int main(int argc,char** argv)
 {
-    assert(argc==2 || (argc==3 && std::string_view(argv[2])=="--survey"));
+    const bool swash=argc==3 && std::string_view(argv[2])=="--swash";
+    assert(argc==2 || swash || (argc==3 && std::string_view(argv[2])=="--survey"));
     const auto w=V::GenerateCove({1166,512.,84.});
     assert(w.Valid() && w.Digest==C::Trial.Digest);
     Mesh mesh(w);
@@ -533,7 +535,8 @@ int main(int argc,char** argv)
                        int(mesh.P.size()),mesh.Faces.Num(),true,true};
     if (argc==3)
     {
-        BoundaryChecks(w,mesh,id,areas);
+        if (swash) SwashChecks(w,mesh,id,areas);
+        else BoundaryChecks(w,mesh,id,areas);
         return 0;
     }
     const std::span<const Vec> pos(mesh.P);
