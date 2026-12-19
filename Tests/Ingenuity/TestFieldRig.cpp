@@ -38,6 +38,12 @@ int main()
         for (int I=0;I<Steps;++I) W.Advance(R.Access,1./120.);
     };
     const auto Empty=Seen;
+    auto Spoof=Make(Kind::Switch);
+    Spoof.Pedestal=true;
+    CHECKED(W.Preview(R.Access,Seen,Placement{Spoof}).State.Status==Result::Rejected);
+    CHECKED(!W.Previewed.Key.Sequence && L.Count==0 && Seen==Empty);
+    W.ClearDraft();
+    CHECKED(R.Mount(Seen,Kind::Bearing,{0.,0.,0.}).Status!=Result::Committed);
     Accepted(R.Mount(Seen,Kind::Crank,{0.,-90.,0.}));
     const Id Crank=Find(Kind::Crank);
     const auto First=Seen;
@@ -48,6 +54,11 @@ int main()
     Accepted(R.Mount(Seen,Kind::Generator,{0.,-10.,0.}));
     const Id Generator=Find(Kind::Generator);
     CHECKED(L.Routes==1 && W.C.Network.Valid && W.C.Network.Tracks[0].Engaged);
+    const auto Belt=L.Paths[0];
+    CHECKED(R.Mount(Seen,Kind::Crank,{0.,-175.,0.},0.,Crank).Status!=Result::Committed);
+    CHECKED(R.Mount(Seen,Kind::Generator,{4.,-10.,0.},0.,Generator).Status!=Result::Committed);
+    CHECKED(L.Paths[0].Id==Belt.Id && L.Paths[0].Rest==Belt.Rest && L.Routes==1);
+    CHECKED(std::abs(W.C.Network.Ratios[L.Index(Generator)]-.5)<1.e-10);
     Accepted(R.Mount(Seen,Kind::Switch,{15.,58.,0.}));
     const Id Switch=Find(Kind::Switch);
     Accepted(R.Mount(Seen,Kind::Lamp,{-20.,128.,0.}));
@@ -83,6 +94,10 @@ int main()
     Stop();
 
     const auto BeforeAdjust=Seen;
+    auto WrongBinding=Seen;
+    ++WrongBinding.Binding;
+    CHECKED(R.Adjust(WrongBinding,Feed,1).Status!=Result::Committed);
+    CHECKED(R.Adjust(Seen,Feed,0).Status!=Result::Committed && L.Cables==Original);
     Accepted(R.Adjust(Seen,Feed,1));
     auto Longer=Original;
     Longer[1].CutCm+=5.;

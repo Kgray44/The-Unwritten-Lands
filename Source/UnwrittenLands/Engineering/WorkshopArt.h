@@ -293,7 +293,7 @@ private:
             }
             Last=Now;
             if (!Any) return;
-            Scene.Begin(*Bench,*Walker,Frame,(Low+High)*.5,(High-Low)*.5,Seconds,!Active);
+            Scene.Begin(*Bench,*Walker,Frame,(Low+High)*.5,(High-Low)*.5,Seconds,!Active,true);
             // One broad phase per rig. Four leads of twelve links each
             // fit the scene adapter's hard cap of 144 casts per update.
             if (Scene.Nearby())
@@ -539,6 +539,18 @@ private:
             auto Nearby=Jacket::Nearby(L,I,{U.X,U.Y,U.Z},{V.X,V.Y,V.Z},Cord.Length,Cord.Gauge,0,&Ends);
             if (Field)
             {
+                // Contacts on the wood use actual mast thickness. A cabinet
+                // or a stand's full pawn blocker would trap the jacket.
+                for (int J=0;J<L.Count && Nearby.Size()<Flex::ContactSet::Capacity;++J)
+                {
+                    const auto& P=L.Parts[J];
+                    const bool Bearing=P.Type==Kind::Bearing;
+                    if (!Bearing && !P.Pedestal) continue;
+                    const double Z=Bearing ? 44. : 56.;
+                    const Flex::Point Mast{P.Pos.X+(Bearing ? 0. : 11.5),P.Pos.Y,P.Pos.Z-102.+Z};
+                    Nearby.AddBox(Mast,{(Bearing ? 5. : 3.5)+Cord.Gauge,
+                        (Bearing ? 6. : 4.)+Cord.Gauge,Z+Cord.Gauge});
+                }
                 Cord.Span.Body.SetContacts(Nearby);
                 return;
             }

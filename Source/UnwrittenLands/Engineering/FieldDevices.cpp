@@ -100,6 +100,7 @@ struct FGroundMachine
     double Yaw=0.,Spin=0.,UntilAir=0.;
     Ingenuity::Flex::Point Breeze{};
     Offer Last;
+    uint64 LastActiveFrame=0;
 
     bool Create(APlayerController& PC)
     {
@@ -232,6 +233,11 @@ struct FGroundMachine
         Half=Bounds.GetExtent();
         return true;
     }
+    static FBox Envelope(FVector P,FVector H)
+    {
+        const FVector Centre=P+FVector(0.,0.,H.Z);
+        return FBox(Centre-H,Centre+H);
+    }
     bool ClearBelt(const Ingenuity::Forge::Layout& L,const FTransform& Pose,int Slot) const
     {
         using namespace FieldDeviceDetail;
@@ -243,7 +249,7 @@ struct FGroundMachine
             const auto& Fitting=Group.Installed[I];
             if (I==Slot || Fitting.Rim) continue;
             const auto H=UEPoint(Ground::Half(Fitting.Type)),P=UEPoint(Fitting.Sole);
-            if (Box.Intersect(FBox(P-H,P+H*2.))) return false;
+            if (Box.Intersect(Envelope(P,H))) return false;
         }
         FCollisionQueryParams Check(SCENE_QUERY_STAT(DeviceBelt),false);
         Check.AddIgnoredActor(Actor.Get());
@@ -303,6 +309,17 @@ struct FGroundMachine
         const auto K=Stock();
         auto& V=O.V;
         V.Relevant=true; V.Subject=Held; V.Part=Label(F::Name(K));
+        if (Mode==Phase::Move)
+        {
+            const int From=Group.Find(Held);
+            if (From<0 || HomeField::ControlAccess(*WorldSite.Get(),*Walker.Get(),Supports[From],
+                    *Actor.Get(),Reach)!=HomeField::EBlock::None)
+            {
+                if (Paint) Ghost.Clear();
+                O.Block(TEXT("Stay within reach of the original stand"));
+                return;
+            }
+        }
         const auto Head=Walker->GetPawnViewLocation();
         const auto End=Eye+Dir*(Reach+FVector::Distance(Eye,Head));
         FHitResult Hit;
@@ -341,7 +358,11 @@ struct FGroundMachine
         auto Show=[&]()
         {
             constexpr double Flat[]={5.,5.,5.,5.};
-            if (Paint) Ghost.Show(*Actor.Get(),Finish.Get(),Pose,K,Site.Valid() ? Site.Drop : Flat,Spin,V.Allowed);
+            if (Paint)
+            {
+                Ghost.Show(*Actor.Get(),Finish.Get(),Pose,K,Site.Valid() ? Site.Drop : Flat,Spin,V.Allowed);
+                if (!V.Allowed) Ghost.ClearLeads();
+            }
         };
         if (!Site.Valid()) {O.Block(Site.Why());Show();return;}
         O.Base=Base;
@@ -369,14 +390,14 @@ struct FGroundMachine
                 O.Block(TEXT("Leave the belt run clear"));
             else if (!Axle && BeltBounds(Proposed.Next,Centre,Extent) &&
                 FBox(Centre-Extent,Centre+Extent).Intersect(
-                    FBox(UEPoint(O.Local)-UEPoint(H),
-                         UEPoint(O.Local)+UEPoint(H)*2.)))
+                    Envelope(UEPoint(O.Local),UEPoint(H))))
                 O.Block(TEXT("Keep the post away from the belt"));
             else if (!ClearWires(Proposed.Next,O.Base,&Proposed.Fixture))
                 O.Block(TEXT("Move clear of the cable run"));
         }
         O.Sight=V.Allowed;
         Show();
+        if (Paint && Held && V.Allowed) Ghost.ShowLeads(*Actor.Get(),Finish.Get(),Proposed);
     }
 
     void Inspect(Offer& O,FVector Camera,FVector Direction,bool Paint)
@@ -396,7 +417,7 @@ struct FGroundMachine
             if (At<0 || Pin<0 || Pin>1) {O.Block(TEXT("Source post lost"));return;}
             const auto A=World(L.Parts[At].Post(Pin));
             V.OriginCm=A;
-            if (!Visible(Camera,A,Held)) {O.Block(TEXT("Keep the first post in sight and reach"));return;}
+            if (!Visible(Camera,A)) {O.Block(TEXT("Keep the first post in sight and reach"));return;}
             O.Block(TEXT("Aim at a second post"));
         }
         if (!Hit.Item && Mode==Phase::Idle && L.Wires)
@@ -429,7 +450,7 @@ struct FGroundMachine
         const auto Point=Hit.Pin<0 ? Eye+Dir*Hit.Distance : Body.Post(Hit.Pin);
         O.HitBody=Hit.Item;
         V.AimCm=World(Point);
-        if (!Visible(Camera,V.AimCm,Hit.Item) ||
+        if (!Visible(Camera,V.AimCm,Hit.Pin<0 ? Hit.Item : 0) ||
             HomeField::ControlAccess(*WorldSite.Get(),*Walker.Get(),Supports[Slot],*Actor.Get(),Reach)!=
                 HomeField::EBlock::None) return;
         O.Sight=true;
@@ -583,7 +604,7 @@ struct FGroundMachine
         if (Edit.Status!=S::Result::Available) return Result(Edit);
         if (Group.Count>=Limit) return Denied(TEXT("Stand limit reached"));
         Reset();
-        Mode=Phase::Place;
+        Mode=Phase::Place; LastActiveFrame=GFrameCounter;
         Yaw=Group.Count ? Base.Rotator().Yaw : Dir.Rotation().Yaw;
         Choice=0;
         while (Choice<3 && Group.Has(Stock())) ++Choice;
@@ -601,6 +622,7 @@ struct FGroundMachine
         if (!Same(Seen,Last.V) || Seen.Binding!=Binding || Mode!=Seen.Phase ||
             Seen.Revision!=Group.Bench.C.Revision || GFrameCounter-Last.Frame>2)
             return Denied(TEXT("Aim again"));
+        LastActiveFrame=GFrameCounter;
         const auto Displayed=Last;
         Last={}; // even a rejected action spends this ticket
         const auto Live=Query(false);
@@ -682,9 +704,14 @@ struct FGroundMachine
         using namespace FieldDeviceDetail;
         auto& Bench=Group.Bench;
         const bool InControl=Eligible(*Driver.Get());
-        if (Mode!=Phase::Idle && (!InControl || (Last.Frame && GFrameCounter-Last.Frame>3))) Reset();
+        if (Mode!=Phase::Idle && (!InControl || GFrameCounter-LastActiveFrame>3)) Reset();
         if (!Group.Count) return;
         auto& Motor=Bench.C.Power;
+        if (Motor.Turning && (Bench.C.Network.Root<0 || Bench.C.Network.Root>=Bench.C.Built.Count))
+        {
+            Bench.C.Halt();
+            Bench.Refresh(Group.Access);
+        }
         if (Motor.Turning && !Motor.Released && !Motor.Braking)
         {
             const auto& L=Bench.C.Built;
@@ -758,6 +785,7 @@ WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
     auto& Host=*Runtime->Machine;
     if (Host.Driver.Get()!=&PC || !Host.Valid()) return {};
     Host.Last=Host.Query(true);
+    Host.LastActiveFrame=GFrameCounter;
     return Host.Last.V;
 }
 WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const WayfinderII::FDeviceView& Seen,

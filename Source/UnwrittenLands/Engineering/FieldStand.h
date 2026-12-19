@@ -53,7 +53,46 @@ struct Footing
 // stand. All preview sections are unlit by the circuit and non-colliding.
 struct Ghost
 {
-    TWeakObjectPtr<UProceduralMeshComponent> Body;
+    TWeakObjectPtr<UProceduralMeshComponent> Body,Leads;
+    Millwright::FJoinery Guide;
+    FVector Cached=FVector::ZeroVector;
+    double CachedSpin=0.;
+    int Vertices=0;
+    void ClearLeads()
+    {
+        if (Leads.IsValid()) Leads->DestroyComponent();
+        Leads.Reset(); Vertices=0;
+    }
+    // Show the proposed cut lengths without disturbing the currently
+    // connected installation or advancing a second cable simulation.
+    void ShowLeads(AActor& Actor,UMaterialInterface* Finish,const Plan& Proposed)
+    {
+        const auto& L=Proposed.Next;
+        const auto& Stand=Proposed.Fixture;
+        const auto Target=UEPoint(Stand.Sole);
+        if (Leads.IsValid() && Target.Equals(Cached,.005) && Spin==CachedSpin) return;
+        Cached=Target;
+        CachedSpin=Spin;
+        Guide.Points.Reset(); Guide.Faces.Reset(); Guide.Colors.Reset(); Guide.Normals.Reset();
+        for (int I=0;I<L.Wires;++I)
+        {
+            const auto& W=L.Cables[I];
+            if (!Stand.Owns(W.A) && !Stand.Owns(W.B)) continue;
+            WireDetail::Lead Route;
+            if (Route.Set(L.Parts[L.Index(W.A)],L.Parts[L.Index(W.B)],W))
+                DrawHarnessLead(Guide,Route,true,false);
+        }
+        if (Guide.Points.IsEmpty()) {ClearLeads();return;}
+        if (Leads.IsValid() && Guide.Points.Num()==Vertices)
+            Leads->UpdateMeshSection(0,Guide.Points,Guide.Normals,{},{},{});
+        else
+        {
+            ClearLeads();
+            Vertices=Guide.Points.Num();
+            Leads=Guide.FinishOn(Actor.GetRootComponent(),Finish);
+            if (Leads.IsValid()) Leads->SetCastShadow(false);
+        }
+    }
     Kind Type{};
     bool Allowed=false;
     double Spin=0.;
@@ -62,6 +101,7 @@ struct Ghost
     {
         if (Body.IsValid()) Body->DestroyComponent();
         Body.Reset();
+        ClearLeads();
     }
     void Show(AActor& Actor,UMaterialInterface* Finish,const FTransform& Pose,
               Kind K,const double* Drops,double Angle,bool Valid)

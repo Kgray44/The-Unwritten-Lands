@@ -15,7 +15,7 @@ namespace Ingenuity
 struct FSceneContact
 {
     void Begin(AActor& Bench,ACharacter& Player,const FTransform& RigToWorld,
-        Flex::Point Centre,Flex::Point Extent,double Seconds,bool Sleeping=false)
+        Flex::Point Centre,Flex::Point Extent,double Seconds,bool Sleeping=false,bool ExternalOnly=false)
     {
         Remaining=0;
         ProbeReady=!Sleeping;
@@ -30,7 +30,8 @@ struct FSceneContact
             Occupied=false;
             return;
         }
-        const bool NewContext=Scene.Get()!=World || Stand.Get()!=&Bench || Walker.Get()!=&Player;
+        const bool NewContext=Scene.Get()!=World || Stand.Get()!=&Bench || Walker.Get()!=&Player ||
+            OtherActorsOnly!=ExternalOnly;
         if (NewContext)
         {
             Scene=World;
@@ -38,6 +39,10 @@ struct FSceneContact
             Walker=&Player;
             Filter.ClearIgnoredSourceObjects();
             Filter.AddIgnoredActor(&Player);
+            // Ground fixtures already supply contact cylinders for the
+            // actual metalwork. Their pawn keepouts enclose the crimps.
+            OtherActorsOnly=ExternalOnly;
+            if (ExternalOnly) Filter.AddIgnoredActor(&Bench);
             Filter.bFindInitialOverlaps=true;
             Filter.bTraceComplex=false;
         }
@@ -161,6 +166,6 @@ private:
     FVector BoxCenter=FVector::ZeroVector,BoxHalf=FVector::ZeroVector;
     double UntilProbe=0.;
     int32 Remaining=0;
-    bool Occupied=false,ProbeReady=false,Cleared=false;
+    bool Occupied=false,ProbeReady=false,Cleared=false,OtherActorsOnly=false;
 };
 }
