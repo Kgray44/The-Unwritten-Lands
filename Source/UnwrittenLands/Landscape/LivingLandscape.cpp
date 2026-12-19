@@ -1346,7 +1346,13 @@ struct FWindwardStand
         const Mosaic::ArrivalGrid Grid{Cells};
         const int End[]={N,N,Trees,Grid.Nearby()+(Wild ? 0 : Grid.Turf()),int(UE_ARRAY_COUNT(FirstHerbs))+(ValeReady ? ValeCount : 0),
             Grid.All(),FMath::Max(0,Course.Num()-2),Mosaic::ReefSearch::Rays,ValeReady ? DisplayCount : VariedBeach ? Total : Beach};
-        const int Budget[]={1024,384,1,144,1,360,48,6,1};
+        // Small prefix and detail batches can finish within the same slice.
+        // Keep the order, the scarp preparation boundary and all HISM/PSO checks.
+        static const bool SerialFloor=Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSerialFloor"));
+        const bool Combine=Wild && Revision==1 && Owner.IsValid() && Owner->Recipe.ForestVersion==2 &&
+            Owner->GetNetMode()==NM_Standalone && !SerialFloor;
+        const int MaxGroups=Combine ? 4 : 1;
+        const int Budget[]={1024,384,1,144,MaxGroups,360,48,6,MaxGroups};
         static_assert(UE_ARRAY_COUNT(End)==Complete && UE_ARRAY_COUNT(Budget)==Complete);
         const double Start=FPlatformTime::Seconds();
         const bool Submitting=Phase==CanopyPass || Phase==FirstPass || Phase==DetailPass;
@@ -1422,6 +1428,7 @@ struct FWindwardStand
         };
         for (int I=0;!Waiting && I<Budget[Phase] && Cursor<End[Phase];++I,++Cursor)
         {
+            if (I && (Phase==FirstPass || Phase==DetailPass) && FPlatformTime::Seconds()-Start>=.00055) break;
             if (Phase<CanopyPass)
             {
                 if (!Tree(Cursor,Phase==RootsPass)) return false;
@@ -1444,7 +1451,10 @@ struct FWindwardStand
             {
                 constexpr int EarlyCount=int(UE_ARRAY_COUNT(FirstHerbs));
                 const int Key=Cursor<EarlyCount ? Floor+int(FirstHerbs[Cursor]) : Total+Cursor-EarlyCount;
+                const int Num=Key<Total ? Plants[Key].Num() : ValePlants[Key-Total].Num();
+                if (I && Num>1024) break;
                 if (!Submit(Key,true)) return false;
+                if (Num>1024) {++Cursor; break;}
             }
             else if (Phase==FloorPass)
             {
@@ -1466,7 +1476,15 @@ struct FWindwardStand
                 for (int J=0;J<4;++J) Strand(Cursor*4+J);
                 if (ReviewReefs) Reefs->Advance(Field,Owner->Recipe.Version,[this](double U,double V){return Ground(U,V);},1);
             }
-            else if (Phase==DetailPass && Cursor==Scarp && PreparingScarps(.5*Pitch,Start)) break;
+            else if (Phase==DetailPass)
+            {
+                const int Num=Cursor<Total ? Plants[Cursor].Num() : ValePlants[Cursor-Total].Num();
+                const bool Separate=Cursor==Scarp || Num>1024;
+                if (I && Separate) break;
+                if (Cursor==Scarp && PreparingScarps(.5*Pitch,Start)) break;
+                if (!Submit(Cursor)) return false;
+                if (Separate) {++Cursor; break;}
+            }
             else if (!Submit(Cursor)) return false;
             if ((Phase==StrandPass || (Shingle && Phase==RiverPass) || I%16==15) && FPlatformTime::Seconds()-Start>.0012) {++Cursor; break;}
         }

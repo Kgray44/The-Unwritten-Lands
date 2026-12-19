@@ -254,6 +254,22 @@ void AHorizonController::PlayerTick(float Delta)
         }
     }
     ACharacter* Walker = GetCharacter();
+    if (WoodlandInputTarget.IsValid() && MeadowLandingFrame!=GFrameCounter)
+    {
+        const auto* Land=FindIsland(GetWorld());
+        const auto* Hud=Cast<AWayfinderHUD>(GetHUD());
+        if (!Land || Land->WorldId!=WoodlandInputTarget || CoveDestination || !Walker)
+            WoodlandInputTarget.Invalidate();
+        else if (Land->Ready && IsLocalController() && !IsPaused() && Hud && !Hud->IsFieldMenuOpen() &&
+            Walker==GetViewTarget() && Walker->InputEnabled() && !IsMoveInputIgnored() &&
+            Walker->GetCharacterMovement() && Walker->GetCharacterMovement()->IsMovingOnGround())
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_INPUT id=%s restore=%d elapsed_ms=%.3f frame=%llu"),
+                *WoodlandInputTarget.ToString(EGuidFormats::Digits),int(WoodlandRestoring),1000.*(FPlatformTime::Seconds()-WoodlandRequestTime),
+                static_cast<unsigned long long>(GFrameCounter));
+            WoodlandInputTarget.Invalidate();
+        }
+    }
     if (Walker && IsLocalController()) Listen(Walker,Delta);
     if (!Walker) return;
     if (Walker == Current.Get())

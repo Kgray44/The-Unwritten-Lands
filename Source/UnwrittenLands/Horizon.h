@@ -833,6 +833,10 @@ private:
     double LandingStarted = 0.;
     uint64 MeadowLandingFrame = 0;
     FGuid MeadowLandingId;
+    // Wall time includes saved-world prefetch and the menu. Never holds input.
+    double WoodlandRequestTime=0.;
+    FGuid WoodlandInputTarget;
+    bool WoodlandRestoring=false;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
     TWeakObjectPtr<ACharacter> Current;

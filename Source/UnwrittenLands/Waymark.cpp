@@ -465,6 +465,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     auto* Island=SoloIsland(this);
     if (!Island || !CanExploreCove()) { JourneyResult(TEXT("The cove is unavailable in this world.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    const double Requested=Draft ? Draft->Started : FPlatformTime::Seconds();
     auto* Mark=Capture(Island);
     Mark->WorldId=Draft ? Draft->Target : FGuid::NewGuid();
     Mark->Recipe.Version=Terra::Valley::Recipe;
@@ -507,6 +508,9 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
     // Visit rebuilds and verifies this exact geography before saving.
     Mark->TerrainDigest=Entry->Digest;
+    WoodlandInputTarget.Invalidate();
+    WoodlandRequestTime=Requested;
+    WoodlandRestoring=false;
     bool Fallback=false;
     if (!Island->Visit(*Mark,GetCharacter(),Fallback,Draft))
     { JourneyResult(FString::Printf(TEXT("No safe landing in %s. Staying here."),Place)); return; }
@@ -572,6 +576,13 @@ void AHorizonController::FinishCove()
     if (!Bodies.IsSet()) Layer->CancelCoveBodies(*Island);
     bool Fallback=false;
     const bool Placed=Same && Bodies.Get(false) && Island->Visit(*CoveDestination,Walker,Fallback);
+    WoodlandInputTarget.Invalidate();
+    if (Placed && !Fallback && Island->Recipe.ForestVersion==2 && Island->IsWildwood())
+    {
+        WoodlandInputTarget=Island->WorldId;
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_LANDED id=%s restore=%d elapsed_ms=%.3f"),
+            *WoodlandInputTarget.ToString(EGuidFormats::Digits),int(WoodlandRestoring),1000.*(FPlatformTime::Seconds()-WoodlandRequestTime));
+    }
     if (Same)
     {
         MeadowLandingFrame=GFrameCounter;
@@ -617,6 +628,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Continue is available in solo play.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }
+    const double Requested=FPlatformTime::Seconds();
     NextVisit=GetWorld()->GetRealTimeSeconds()+.75;
     const auto Slots=WaymarkSlots();
     const FString Folder=FPaths::ProjectSavedDir()/TEXT("SaveGames");
@@ -634,6 +646,12 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     UWaymark* Mark=Size>0 && Size<=65536 ? Cast<UWaymark>(UGameplayStatics::LoadGameFromSlot(LastSlot,0)) : nullptr;
     const bool Entering=Mark && Mark->Recipe.Version==Terra::Valley::Recipe && !CoveReturn() &&
         (Island->WorldId!=Mark->WorldId || !Island->IsVerdantJourney());
+    if (Entering)
+    {
+        WoodlandInputTarget.Invalidate();
+        WoodlandRequestTime=Requested;
+        WoodlandRestoring=true;
+    }
     // Field shortcuts can yield before travel. The paused menu still
     // requires an immediate receipt. Never restart a selected slot search.
     if (Entering && !Selected && !IsPaused() && CompatibleForest(*Mark) && Mark->AuthoredRevision==1 &&
