@@ -17,7 +17,7 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
-            understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None):
+            understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None, headwall=None):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -34,13 +34,16 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
-                    litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only, mulch is not None))
+                    litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only,
+                    mulch is not None, headwall is not None))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
+    if headwall not in (None,"Foliation","Regolith"):
+        raise ValueError("Unknown Headwall control")
     extension = understory_only or berm_only
     if mulch is not None and not re.fullmatch("[0-9a-f]{40}",mulch):
         raise ValueError("Supply the full approved Swale commit")
-    landscape = drift_only or swale_only or extension or mulch is not None
+    landscape = drift_only or swale_only or extension or mulch is not None or headwall=="Regolith"
     organic = litter_only or sod_only or landscape
     derived = humus_only or facies_only or catchment_only or organic
     cliff = escarpment_only or fracture_only or derived
@@ -120,8 +123,18 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references["Berm/T_Berm_Field"] = []
         references["Berm/M_Berm"] = references["Drift/M_Drift"]+["Berm/T_Berm_Field"]
         references["Berm/MI_Berm"] = ["Berm/M_Berm"]
-    if ridge_only or seat_only:
+    if headwall=="Regolith" or (root/"Regolith").exists():
+        from Tools.Verdant.Aesthetica import Headwall
+        shaders["Regolith"] = Headwall.regolith(shaders["Litter"])
+        references["Regolith/M_Regolith"] = references["Litter/M_Litter"]
+        references["Regolith/MI_Regolith"] = ["Regolith/M_Regolith"]
+    if ridge_only or seat_only or headwall=="Foliation":
         references = {k: v for k, v in references.items() if "Gneiss" in k}
+    if headwall=="Foliation" or (root/"Foliation").exists():
+        from Tools.Verdant.Aesthetica import Headwall
+        shaders["Foliation"] = Headwall.foliation(shaders["Gneiss"])
+        references["Foliation/M_Foliation"] = references["F1/M_Gneiss"]
+        references["Foliation/MI_Foliation"] = ["Foliation/M_Foliation"]
     if seat_only or (root / "StoneSeat").exists():
         from Tools.Verdant.Aesthetica import StoneSeat
         shaders["StoneSeat"] = StoneSeat.derive(shaders["Gneiss"])
@@ -228,8 +241,9 @@ if __name__ == "__main__":
     parser.add_argument("--granofels", action="store_true", help="Check the three fine cliff maps")
     parser.add_argument("--swale", action="store_true", help="Check the separate distant turf treatment")
     parser.add_argument("--mulch",metavar="SWALE_REV",help="Verify the woodland parent and its exact Swale input")
+    parser.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch), indent=2))
+                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch, args.headwall), indent=2))

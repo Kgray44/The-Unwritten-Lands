@@ -15,10 +15,10 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
-          sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None):
+          sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None, headwall=None):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
                 "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift",
-                "Understory", "Berm", "Granofels", "Swale", "Mulch")
+                "Understory", "Berm", "Granofels", "Swale", "Mulch", "Regolith", "Foliation")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -33,22 +33,25 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         copies.append((path, project/rel))
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
-            litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None)) > 1:
+            litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None, headwall is not None)) > 1:
         raise ValueError("Use independent private projects")
+    if headwall not in (None,"Foliation","Regolith"):
+        raise ValueError("Unknown Headwall control")
+    stone = seat or headwall=="Foliation"
     extension = understory or berm
     if mulch is not None and (len(mulch)!=40 or any(c not in "0123456789abcdef" for c in mulch)):
         raise ValueError("Supply the full approved Swale commit")
-    landscape = drift or swale or extension or mulch is not None
+    landscape = drift or swale or extension or mulch is not None or headwall=="Regolith"
     derived = humus or facies or catchment or litter or sod or landscape
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
     if spall:
         asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-    elif ridge or bedrock or valley or seat:
+    elif ridge or bedrock or valley or stone:
         if ridge or bedrock:
             asset(source, ASSETS.parent/"Landscape/M_LittoralBeds.uasset")
-        base = "Gneiss" if ridge or seat else "Duff"
-        maps = ("Gneiss",) if ridge or seat else ("Gneiss", "Duff")
+        base = "Gneiss" if ridge or stone else "Duff"
+        maps = ("Gneiss",) if ridge or stone else ("Gneiss", "Duff")
         for name in ("M_"+base, "MI_"+base, *("T_"+m+"_"+ch for m in maps for ch in CHANNELS)):
             asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/F1"/(name+".uasset"), "e2e9315f")
         if valley:
@@ -87,7 +90,7 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         for base, _ in ORIGINALS.values():
             for tag in ("M_", "MI_"):
                 asset(source, ASSETS / (tag + base + ".uasset"))
-    editions = () if ridge or bedrock or valley or spall or seat else (("F1", "F2") if bars else ("F1",))
+    editions = () if ridge or bedrock or valley or spall or stone else (("F1", "F2") if bars else ("F1",))
     if litter:
         editions = ("Litter",)
     if granofels:
@@ -142,5 +145,6 @@ if __name__ == "__main__":
     mode.add_argument("--granofels", action="store_true")
     mode.add_argument("--swale", action="store_true")
     mode.add_argument("--mulch",metavar="SWALE_REV",help="Use the verified native Swale parent and field")
+    mode.add_argument("--headwall",choices=("Regolith","Foliation"))
     args = p.parse_args()
     stage(**vars(args))
