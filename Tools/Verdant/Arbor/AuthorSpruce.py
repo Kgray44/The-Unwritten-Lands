@@ -8,13 +8,15 @@ import unreal as u
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parents[1])]
 command = set(u.SystemLibrary.get_command_line().lower().split())
-if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove"}) > 1:
+if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove","-arborshoots"}) > 1:
     raise ValueError("Use one native asset set per authoring window")
-if "-arborneedle" in command:
+if command & {"-arborneedle","-arborshoots"}:
     import Needle as botanical
     import NeedleTissue as Tissue
     import Branchlets
     SPECIES, JOB, FLAG = "RedSpruceC", "A1C", "-arborneedle"
+    if "-arborshoots" in command:
+        FLAG = "-arborshoots"
 elif "-arborfloor" in command:
     import ForestFloor as botanical
     import FloorTissue as Tissue
@@ -54,6 +56,16 @@ def boundary():
 
 def save(asset):
     require(E.save_loaded_asset(asset, False), "save " + asset.get_path_name())
+    if isinstance(asset,u.Texture2D):
+        # PreSave resolves the temporary proxy. Only now inspect dimensions.
+        size = asset.blueprint_get_size_x(), asset.blueprint_get_size_y()
+        require(size==(Branchlets.SIZE,Branchlets.SIZE),"texture resolution")
+        require(asset.get_editor_property("compression_settings")==u.TextureCompressionSettings.TC_MASKS
+                and not asset.get_editor_property("srgb")
+                and asset.get_editor_property("do_scale_mips_for_alpha_coverage")
+                and abs(asset.get_editor_property("alpha_coverage_thresholds").w-.48)<1.e-5,
+                "shoot texture encoding")
+        u.log("ARBOR shoots 1024x1024 linear masks alpha=.48")
     u.log("ARBOR saved " + asset.get_path_name())
 
 
@@ -63,8 +75,11 @@ def packed_sprays():
     source.parent.mkdir(parents=True,exist_ok=True)
     Branchlets.write(source)
     task = u.AssetImportTask()
+    # Explicit factory avoids Interchange's absolute Factory_ node UID.
+    # The legacy native TGA factory records the relative SourceArt path.
+    factory = u.TextureFactory()
     for key,value in dict(filename=source.as_posix(),destination_path=ROOT,
-                          replace_existing=False,automated=True,save=False).items():
+                          factory=factory,replace_existing=False,automated=True,save=False).items():
         task.set_editor_property(key,value)
     assets.import_asset_tasks([task])
     tex, = task.get_objects()
@@ -211,6 +226,14 @@ def author():
     require({FLAG,"-unattended","-renderoffscreen"} <= command,
             "requires private unattended editor")
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "editor or Geometry Script absent")
+    if FLAG=="-arborshoots":
+        require(not E.does_asset_exist(ROOT+"/"+Branchlets.NAME), "occupied texture")
+        boundary()
+        art = packed_sprays()
+        boundary()
+        save(art)
+        u.log("ARBOR A1C texture PASS")
+        return
     names = ["M_"+SPECIES]+[prefix+"_"+SPECIES+"_"+n for n in botanical.HABITS for prefix in ("MI","SM")]
     if JOB=="A1C":
         names.append(Branchlets.NAME)
