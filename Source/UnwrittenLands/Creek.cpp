@@ -319,14 +319,21 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // The glide comparison inherits the accepted film and can only
         // substitute on the same fresh, solo channel. Leave normal play alone.
-        if (Fresh && Verdant::Wildwood::ReviewLayer(TEXT("SpindriftWater")) &&
-            Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck")))
+        if (Fresh && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck")))
         {
-            const TCHAR* Path=TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleSpray.M_RiffleSpray");
-            if (FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleSpray")))
+            const bool Spray=Verdant::Wildwood::ReviewLayer(TEXT("SpindriftWater"));
+            const bool Crests=Verdant::Wildwood::ReviewLayer(TEXT("CrestWater"));
+            if (Spray!=Crests)
             {
-                auto* Alternative=LoadObject<UMaterialInterface>(nullptr,Path);
-                if (Alternative && Alternative->GetPathName()==Path) Fresh=Alternative;
+                const FString Package=Crests ? TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleCrests") :
+                    TEXT("/Game/UnwrittenLands/Verdant/Water/M_RiffleSpray");
+                const FString Path=Package+TEXT(".")+FPackageName::GetShortName(Package);
+                auto* Alternative=FPackageName::DoesPackageExist(Package) ?
+                    LoadObject<UMaterialInterface>(nullptr,*Path) : nullptr;
+                float Fill=0.f;
+                if (Alternative && Alternative->GetPathName()==Path && (!Crests ||
+                    (Alternative->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CrestFill")),Fill) && Fill==.25f)))
+                    Fresh=Alternative;
             }
         }
         if (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWater")))

@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
 import Freshwater as water
 
 
-def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False,run=False,fray=False):
+def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=False,run=False,fray=False,crest=False):
     src=water.source(water.ROOT/water.INPUT)
     code=water.broken(src) if current else water.derive(src)
     stripped=code
@@ -43,6 +43,17 @@ def shader(dxc,current=False,irregular=False,shoal=False,brook=False,transfer=Fa
         assert code.count("StormSpecular = DrySpecular")==1
         assert code.count("slope+=wadeSlope*Relief;")==1
         assert code.count("foam=saturate(foam+wadeFoam*WakeGain);")==1
+    if crest:
+        code=water.crests(src)
+        field="lerp(saturate(CrestFill),1.,spill)"
+        assert code.count(field)==1 and code.replace(field,"(.11+.89*spill)")==water.spindrift(src)
+        assert water.variant(False,False,crest=True)[1](src)==code
+        try:
+            water.variant(False,False,fray=True,crest=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("conflicting author inputs")
     if fray:
         code=water.spindrift(src)
         original=code
@@ -112,6 +123,8 @@ float4 main() : SV_Target0 {
         native=native.with_name("M_WhiteRun.uasset")
     if fray:
         native=native.with_name("M_RiffleSpray.uasset")
+    if crest:
+        native=native.with_name("M_RiffleCrests.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1
@@ -129,3 +142,4 @@ if __name__=="__main__":
     shader(sys.argv[1],transfer=True)
     shader(sys.argv[1],run=True)
     shader(sys.argv[1],fray=True)
+    shader(sys.argv[1],crest=True)

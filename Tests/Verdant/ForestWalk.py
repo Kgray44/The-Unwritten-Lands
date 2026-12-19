@@ -67,7 +67,7 @@ def walk(log):
     sites=re.findall(r"REGION_SITE name=(\w+) digest=",text)
     glide="-WoodlandRunCheck" in text and "REGION_SITE name=Glide" in text
     if glide:
-        assert len(eyes)==1 and len(sites)==50
+        assert len(eyes)==1 and len(sites)==(51 if "-RiffleHold" in text else 50)
     elif eyes:
         assert len(sites)+3==len(eyes)
     relief=re.findall(r"CORRIE_RELIEF version=(\w+) layout=(\w+) shape=(\w+)",text[:start])
@@ -93,10 +93,17 @@ def compare(out,before,after=None):
         assert a["eyes"] and a["eyes"]==audit(before)
     b=a if sequence else walk(after)
     assert a["platform"]==b["platform"] and a["glide"]==b["glide"]
+    fixed=False
     if a["glide"]:
         from WhiteRun import check
-        trial="-SpindriftWater" in after.read_text(errors="replace")
-        assert not sequence and check(before,not trial)==check(after,False,trial)
+        assert not sequence
+        data=after.read_text(errors="replace")
+        fixed="-RiffleHold" in data
+        if fixed:
+            assert check(before,False,fixed=True)==check(after,False,crests=True,fixed=True)
+        else:
+            trial="-SpindriftWater" in data
+            assert check(before,not trial)==check(after,False,trial)
     title={"cdc194a5":"Wildwood Ridge","996ef6ce":"High Corrie","845b1ddb":"Wildwood"}.get(a["digest"],"Verdant")
     if a["digest"]!=b["digest"]:
         title="Verdant"
@@ -120,8 +127,15 @@ def compare(out,before,after=None):
     frames=[]
     for k,u in a["views"].items():
         if a["glide"] and k>=1120:
-            assert k in b["views"] and (k in range(1190,1239,4) or k==1321)
-            frames.append(["Back on foot" if k==1321 else f"Riffle · {k-1190:02}",u,b["views"][k]])
+            assert k in b["views"]
+            if fixed and k in range(1300,1313):
+                name=f"Current · {k-1300:02}"
+            elif k in range(1190,1239,4):
+                name=f"Riffle · {k-1190:02}"
+            else:
+                assert k==(1391 if fixed else 1321)
+                name="Back on foot"
+            frames.append([name,u,b["views"][k]])
             continue
         if k not in b["views"] or (k>=1120 and (k-1120)//88 not in held):
             continue
@@ -139,8 +153,10 @@ def compare(out,before,after=None):
     desc=("Matching ground contacts through the approach" if same else
           "Same walking inputs · different terrain and footing")
     if a["glide"]:
-        assert len(frames)==26
+        assert len(frames)==(39 if fixed else 26)
         desc+=" · 13 photographs along a 2.4 m camera pass"
+        if fixed:
+            desc+=" · 13 consecutive frames from one fixed eye"
     elif held:
         desc+=f" · {len(held)} matching camera holds"
     stats="".join(f"<span>{label} <b>{x['stats']['FrameTime']:.2f} ms</b> · GPU {x['stats']['GPUTime']:.2f} ms</span>"

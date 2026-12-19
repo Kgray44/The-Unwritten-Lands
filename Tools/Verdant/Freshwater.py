@@ -296,8 +296,19 @@ def spindrift(source):
     return body
 
 
-def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False,fray=False):
-    require(sum(map(bool,(current,irregular,shoal,wind,transfer,run,fray)))<=1,"choose one current treatment")
+# Retain the one-sided, advected breaks. Give the weakest parts of an
+# active crest a little more contrast, independently of wake or rain.
+def crests(source):
+    body=spindrift(source)
+    marker="(.11+.89*spill)"
+    require(body.count(marker)==1 and "CrestFill" not in body,"single crest envelope")
+    return body.replace(marker,"lerp(saturate(CrestFill),1.,spill)")
+
+
+def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False,fray=False,crest=False):
+    require(sum(map(bool,(current,irregular,shoal,wind,transfer,run,fray,crest)))<=1,"choose one current treatment")
+    if crest:
+        return PROJECT.with_name("Crests129"),crests,"M_RiffleCrests"
     if fray:
         return PROJECT.with_name("Spindrift128"),spindrift,"M_RiffleSpray"
     if run:
@@ -315,8 +326,8 @@ def variant(current,irregular,shoal=False,wind=False,transfer=False,run=False,fr
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,run=False,fray=False):
-    project,expression,_=variant(current,irregular,shoal,wind,transfer,run,fray)
+def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,run=False,fray=False,crest=False):
+    project,expression,_=variant(current,irregular,shoal,wind,transfer,run,fray,crest)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -332,7 +343,7 @@ def stage(current=False,irregular=False,shoal=False,wind=False,transfer=False,ru
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args,"-WhiteRunWater" in args,"-SpindriftWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args,"-BrookWater" in args,"-CapillaryWater" in args,"-WhiteRunWater" in args,"-SpindriftWater" in args,"-CrestWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -349,13 +360,16 @@ def author(u):
     node=edit.get_material_property_input_node(mat,prop.MP_BASE_COLOR)
     require(node!=edit.get_material_property_input_node(original,prop.MP_BASE_COLOR) and
             expression(node.get_editor_property("code"))==expected,"new graph")
-    for key,kind in (("BedData",u.MaterialExpressionTextureCoordinate),("ClearReach",u.MaterialExpressionScalarParameter)):
+    controls=[("BedData",u.MaterialExpressionTextureCoordinate),("ClearReach",u.MaterialExpressionScalarParameter)]
+    if expression is crests:
+        controls.append(("CrestFill",u.MaterialExpressionScalarParameter))
+    for key,kind in controls:
         expr=edit.create_material_expression(mat,kind)
         if key=="BedData":
             expr.set_editor_property("coordinate_index",2)
         else:
             expr.set_editor_property("parameter_name",key)
-            expr.set_editor_property("default_value",1.)
+            expr.set_editor_property("default_value",.25 if key=="CrestFill" else 1.)
             expr.set_editor_property("group","Creek")
         edit.add_custom_input(node,key)
         require(edit.connect_material_expressions(expr,"",node,key),key)
@@ -370,8 +384,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"],["--stage-run"],["--stage-spindrift"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary",sys.argv[1]=="--stage-run",sys.argv[1]=="--stage-spindrift")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"],["--stage-brook"],["--stage-capillary"],["--stage-run"],["--stage-spindrift"],["--stage-crests"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals",sys.argv[1]=="--stage-brook",sys.argv[1]=="--stage-capillary",sys.argv[1]=="--stage-run",sys.argv[1]=="--stage-spindrift",sys.argv[1]=="--stage-crests")
     else:
         import unreal
         author(unreal)

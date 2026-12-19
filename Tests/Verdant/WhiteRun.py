@@ -9,42 +9,58 @@ from Cove import book_route
 from Package import run_installed
 
 
-def glide():
+def glide(fixed=False):
     prefix=book_route("menu","Wildwood").split("1120:Shot,")[0].rstrip(",")
     commands=[prefix,"1120:Genesis.BookRoute Glide00"]
     for step in range(49):
         commands.append(f"{1190+step}:Genesis.BookRoute Glide{step:02}")
         if not step%4:
             commands.append(f"{1190+step}:Shot")
+    if fixed:
+        commands.append("1250:Genesis.BookRoute Glide24")
+        for n in range(1300,1313):
+            commands.extend((f"{n}:Genesis.BookRoute RidgeEye",f"{n}:Shot"))
+        return ",".join(commands+["1340:Genesis.BookRoute Resume","1390:Genesis.BookRoute ReadEye","1391:Shot"])
     return ",".join(commands+["1270:Genesis.BookRoute Resume","1320:Genesis.BookRoute ReadEye","1321:Shot"])
 
 
-def check(log,control,spindrift=False):
+def check(log,control,spindrift=False,crests=False,fixed=False):
     text=log.read_text(errors="replace")
     assert "LogExit: Exiting." in text and "-WoodlandRunCheck" in text
     assert not re.search(r"REGION_REJECT|: Error:|Fatal error|Ensure condition|Failed to compile Material",text)
     assert "-WildwoodWater" not in text and "-WildwoodStudy" not in text
     assert ("-SpindriftWater" in text)==spindrift
+    assert ("-CrestWater" in text)==crests and sum((control,spindrift,crests))<=1
+    assert ("-RiffleHold" in text)==fixed
     if control:
         assert not spindrift and "-WoodlandOutlet" in text and "WILDWOOD_RIVER film=M_RiverOutlet sampled=0 points=61809 bytes=0" in text
     else:
         assert "-WoodlandOutlet" not in text
-        if spindrift:
+        if spindrift or crests:
+            film="M_RiffleCrests" if crests else "M_RiffleSpray"
             assert re.findall(r"WILDWOOD_RIVER ([^\r\n]+)",text)==[
-                "film=M_RiffleSpray sampled=61809 points=61809 bytes=988944"]
+                f"film={film} sampled=61809 points=61809 bytes=988944"]
         else:
             assert run_installed(text,False)
         assert re.search(r"WILDWOOD_OPTICS vertices=61809 missing=0 .* error_m=0\.0000000\d\d",text)
     poses=re.findall(r"REGION_SITE name=Glide(\d+) digest=845b1ddb xyz=([-\d.,]+) target=([-\d.,]+)",text)
-    assert [int(p[0]) for p in poses]==[0]+list(range(49))
+    assert [int(p[0]) for p in poses]==[0]+list(range(49))+([24] if fixed else [])
+    if fixed:
+        assert poses[-1]==poses[25]
+        assert "-Deterministic -fps=24" in text
+        cmds=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
+        assert ",".join(n+":"+cmd for cmd,n in cmds)==glide(True)
+        eyes=re.findall(r"RIDGE_EYE detached=1 xyz=([-\d.,]+) direction=([-\d.,]+) fov=83\.000 (sun=[^\r\n]+)",text)
+        assert len(eyes)==13 and len(set(e[:2] for e in eyes))==1
+        assert eyes[0][0]==poses[-1][1]
     assert len({p[2] for p in poses})==1
     assert len({p[1] for p in poses})==49
     assert "REGION_EYE digest=845b1ddb detached=0" in text
     water=re.findall(r"REGION_WATER site=Glide\d+ (reach=[^\r\n]+)",text)
     assert len(water)==len(poses) and len(set(water))==1
     frames=sorted((log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor").glob("ScreenShot*.png"))
-    assert len(frames)==29,len(frames)
-    return poses,water
+    assert len(frames)==(42 if fixed else 29),len(frames)
+    return (poses,water,eyes) if fixed else (poses,water)
 
 
 def highlights(log):
@@ -87,6 +103,37 @@ def highlights(log):
     return counts
 
 
+def moving_detail(luma):
+    """Track local changes downstream in screen space. No velocity inference."""
+    import numpy as np
+    # The camera at Glide24 faces downstream. Below the centre, the flow
+    # recedes toward the top of the screen. Remove static bed and light.
+    assert luma.shape==(13,272,224)
+    moving=luma-np.median(luma,axis=0)
+    now=moving[:-1,52:-52,12:-12]
+    norm=float(np.linalg.norm(now))
+    def score(shift):
+        later=moving[1:,52-shift:220-shift,12:-12]
+        return float(np.sum(now*later))/max(norm*float(np.linalg.norm(later)),1.e-6)
+    def best(direction):
+        return max((round(score(direction*d),4),direction*d) for d in range(3,49))
+    return round(float(np.std(now)),3),round(score(0),4),best(1),best(-1)
+
+
+def track(log):
+    import numpy as np
+    from PIL import Image
+    folder=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor"
+    crops=[]
+    for i in range(28,41):
+        with Image.open(folder/f"ScreenShot{i:05d}.png") as pic:
+            assert pic.size==(1280,720)
+            crops.append(np.asarray(pic.convert("RGB").crop((528,424,752,696)),dtype=float)@[.2126,.7152,.0722])
+    assert all(np.any(a!=b) for a,b in zip(crops,crops[1:])), "duplicated still"
+    print("Fixed camera luma deviation, static r, best downstream/upstream (r, pixels):",
+          moving_detail(np.stack(crops)))
+
+
 def visits(log):
     windows=log.stem.endswith("Smoke")
     read(log,windows)
@@ -115,6 +162,15 @@ def visits(log):
 if __name__=="__main__":
     if sys.argv[1]=="--glide":
         print(glide())
+    elif sys.argv[1]=="--fixed":
+        print(glide(True))
+    elif sys.argv[1]=="--crests":
+        a,b=map(Path,sys.argv[2:])
+        assert check(a,False,fixed=True)==check(b,False,crests=True,fixed=True)
+        print("PASS matched riffle, fixed eye, weather, return")
+        for log in (a,b):
+            highlights(log)
+            track(log)
     elif sys.argv[1]=="--spindrift":
         assert check(Path(sys.argv[2]),False)==check(Path(sys.argv[3]),False,True)
         print("PASS WhiteRun and riffle spray on the same reach, scan and return")

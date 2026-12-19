@@ -101,7 +101,11 @@ def record(path,title,initial,caption):
     if riffle:
         assert cadence and riffle==list(range(12,25))
         assert [pairs[i][0] for i in riffle]==[f"Riffle · {t:02}" for t in range(0,49,4)]
-    return dict(title=title,sequence=sequence,cadence=cadence,glide=bool(riffle),start=initial,caption=caption,frames=pairs,names=names,timing=timing,
+    fixed=[i for i,row in enumerate(pairs) if row[0].startswith("Current · ")]
+    if fixed:
+        assert riffle and fixed==list(range(25,38))
+        assert [pairs[i][0] for i in fixed]==[f"Current · {t:02}" for t in range(13)]
+    return dict(title=title,sequence=sequence,cadence=cadence,glide=bool(riffle),fixed=bool(fixed),start=initial,caption=caption,frames=pairs,names=names,timing=timing,
                 source=path.name,kind="Windows Development" if live else "Editor study")
 
 def build(root):
