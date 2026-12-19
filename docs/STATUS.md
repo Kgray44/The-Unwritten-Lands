@@ -1,13 +1,19 @@
 # Genesis delivery log
 
-## Workshop branch wiring · next Windows candidate
+## Windows 144 candidate · Workshop wiring
 
 - Core integrated only the 15 runtime and test files from Bench 329fbff9 at ed0f86d3. All 15 matched the source commit. Existing Ingenuity drive, solo authority and Tether inventory stay in place. Wire exits bend at the fittings and the free span hangs under gravity. A terminal may branch up to the existing board budget of 24 wires. Duplicate connections remain invalid.
 - Try **W**, select two highlighted posts, then **Enter**. The next connection can start immediately. With no endpoint pending, aim at a device, press **Delete**, then **U**. The complete wiring should return in one action. At rest **F** also opens the grapple bench between leads.
 - Core added an exact before/after wire comparison, a three-lamp route with seven leads, synthetic pointer events through the widget, and an oblique view. Run Tests/Ingenuity/Workshop.py with the default route, --handle, and --branches --handle. Check the powered lamps, brake and restart, then walk into the loose lines. Run Tests/Equipment/Refit.py separately. Automated input does not establish physical mouse or controller behavior.
-- **NOT RUN** Combined native and Windows qualification pending. The prior Windows 143 request predates the wiring changes.
+- **PASS** UE 5.9 standalone editor, Bench144A at 3a186a77. Workshop144A (--handle) reached 45.84 rpm and 3.92 W, stopped under braking, then powered back up. Workshop144B passed the default route. Both deleted the switch immediately after wiring and restored it and the same leads with one undo. Player contact displaced the lines and they swung back.
+- **PASS** Workshop144D (--fan) connected 24 leads to one post through projected pointer events in the real widget. Delete and U removed and restored all 24 wire identities on this unpowered board. Leads overlap near the hub and the side panel covers part of the lower fan. A faint outline can linger briefly after deletion.
+- **FAIL then PASS** Workshop144C showed the seven-lead assembly from the side. Three parallel lamps tripped the stock 6 A protection. The initial test incorrectly expected light. With the corrected route at 4b8ef94e and unchanged runtime, Workshop144E (--branches --handle) reproduced the trip, braked and removed one lamp. Two lamps drew 7.46 W combined, went dark on braking and restarted at 4.76 W. Opening refit and returning preserved the wiring.
+- **PASS** Fitting144A (--field) reproduced the stock stall and 0.50 m pull with replacement gears at 2,100 N. Revision 8 and 10,642.44 J survived saving, loading and travel to Wildwood. Both perspectives fired and recovered. The seated line is hard to see. Ground clearance remains inconclusive. Line144A passed five Workshop checks and Line143F passed eleven line and refit checks, including matched grounded lift at 24, 30, 60 and 120 Hz.
+- **NOT RUN** Windows 144 gameplay, physical mouse and gamepad handling, sustained performance and multiplayer. The board is solo and session-only. Powered field climbing remains private.
 
-## 143 refit candidate · Unreal standalone Development Editor
+## Windows 143 published · grapple refit
+
+Windows 143 at 4c4534ed passed destination smoke. The refit results below came from standalone editor runs.
 
 - **PASS** Fitting143D, 13199189, Tests/Equipment/Refit.py --field. On a fresh solo Windward board the installed 30/60 gears stalled against 2,100 N. With 18/72 the carriage pulled 0.50 m using 1,357.56228 J. Changing the drum and cord separately, returning them and restoring stock gears reproduced the stall. The last exchange reinstated 18/72.
 - **PASS** The raw waymark matched all nine part records and the full device before reconciliation. K and L, reopen, valley travel, then draw in Wildwood retained device, revision 8, 4:1 reduction, 24 m reach, 1 mm line and 10,642.43772 J. Each perspective missed and recalled, caught the approved rock, looked away, released and recovered. The editor driver selected the shot station and used real controls. Fitting143B and C had used the wrong saved-menu selection. The paused arrival can show the prior workshop until play resumes.
