@@ -29,11 +29,11 @@ def verify(root, place, label, active):
     return saved/"Screenshots"/"WindowsEditor"/"ScreenShot%05d.png", track
 
 
-def export(root,place,control,trial,exe,video):
-    assert read(root,place,control,False)==read(root,place,trial,True)
+def export(root,place,control,trial,exe,video,base_active=False):
+    assert read(root,place,control,base_active)==read(root,place,trial,True)
     assert not video.exists() and video.suffix==".mp4"
     inputs = []
-    for label,active in ((control,False),(trial,True)):
+    for label,active in ((control,base_active),(trial,True)):
         photos,track = verify(root,place,label,active)
         inputs += ["-threads","1","-framerate","30","-start_number",str(PREFIX),"-i",str(photos),"-i",str(track)]
     # Audio begins one tick before the photographed interval. No gain change.
@@ -49,4 +49,5 @@ def export(root,place,control,trial,exe,video):
 
 
 if __name__=="__main__":
-    export(Path(sys.argv[1]),*sys.argv[2:6],Path(sys.argv[6]))
+    assert sys.argv[7:] in ([],["--both-active"])
+    export(Path(sys.argv[1]),*sys.argv[2:6],Path(sys.argv[6]),base_active=len(sys.argv)>7)

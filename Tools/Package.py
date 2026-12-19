@@ -254,6 +254,7 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             valleys=b"EFieldPage::Valleys" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
+            woodland_bower=True,
             woodland_brush=bool(re.search(r"^bWoodlandBrush=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M)),
             cove_art=re.findall(r"^bCove(Crowns|Fracture|Variety)=True\s*$",
@@ -591,7 +592,22 @@ def brush_ready(data):
             and grids==[("1",fields[0][1])] and int(fields[0][1],16)!=0)
 
 
-def smoke_cove(key, slot, art=(), place="Cove", brush=False):
+def bower_ready(data):
+    """Match both displayed shrub groups to their original placement records."""
+    if re.findall(r"WOODLAND_BOWER models=(\d+)\b",data)!=["4"]:
+        return False
+    expected=[]
+    for layer,slots in (("YOUNG",(17,18,19,20)),("COLONY",(34,40,41,42))):
+        for code,(name,slot) in enumerate(zip(("Bluehill","Garnet","Greywand","HazelFan"),slots),521):
+            rows=re.findall(rf"WILDWOOD_{layer} code={code} form=Copse_{name} total=([1-9]\d*) class=1\b",data)
+            if len(rows)!=1:
+                return False
+            expected.append((str(code),"SM_Bower_"+name,str(slot),rows[0]))
+    actual=re.findall(r"WOODLAND_COPSE_MESH code=(\d+) mesh=(\w+) slot=(\d+) count=(\d+)\b",data)
+    return data.count("WOODLAND_COPSE_MESH ")==8 and sorted(actual)==sorted(expected)
+
+
+def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -628,6 +644,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False):
     data = log.read_text(errors="replace")
     if brush and place in ("Wildwood","Corrie","Ridge") and not brush_ready(data):
         raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
+    if bower and place in ("Wildwood","Corrie","Ridge") and not bower_ready(data):
+        raise SmokeFailed(f"{place} mixed shrub meshes incomplete, pointer unchanged")
     if not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
@@ -1132,7 +1150,8 @@ def smoke(job):
             destinations += ("Ridge",)
         for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
-            smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False))
+            smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False),
+                       job.get("woodland_bower", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
