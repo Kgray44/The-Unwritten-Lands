@@ -749,6 +749,9 @@ void UFieldCamera::RecordView(AHorizonController& PC)
         (View.PostProcessSettings.bOverride_AutoExposureMethod &&
          View.PostProcessSettings.AutoExposureMethod==AEM_Manual))) return;
 #endif
+#if WITH_EDITOR
+    TracePortraitEye(PC);
+#endif
     Draft.PhotoId=FGuid::NewGuid();
     Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();

@@ -42,5 +42,18 @@ int main()
         Cases+=2;
     }
     assert(Cases==19980);
+    // Three-quarter portraits centred between the two fitted eyes.
+    for (double Scale : {.935,1.,1.075})
+    for (int Angle=25; Angle<=45; ++Angle)
+    {
+        const double Theta=Angle*.017453292519943295;
+        const double Offset=P::Side*Scale*std::sin(Theta);
+        const double Miss=P::Side*Scale*std::cos(Theta);
+        const P::Eye Front{175.-Offset,Miss*Miss},Back{175.+Offset,Miss*Miss};
+        assert(P::Select(Front,Back,std::cos(Theta),55.,185.)==0);
+        assert(P::Select(Back,Front,std::cos(Theta),55.,185.)==1);
+        Cases+=2;
+    }
+    assert(Cases==20106);
 }
 #endif

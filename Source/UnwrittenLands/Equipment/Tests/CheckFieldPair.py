@@ -13,6 +13,15 @@ def check_eye(log,saved):
     assert log.count("FIELD_EYE ")==1 and log.index("FIELD_SITTER cm=")<log.index("FIELD_EYE ")<log.rindex("FIELD_INPUT +LeftMouseButton ")
     assert 30.<=target<=450. and 3.<head-target<14. and 0.<=miss<2.
     assert abs(target-lens)<1. and abs(target-saved)<1. and abs(head-saved)>2.
+    shutter, _ = log.rsplit("FIELD_INPUT +LeftMouseButton ",1)[1].split("FIELD_LENS mm=")
+    assert shutter.count("FIELD_IRIS ")==1
+    iris, = re.findall(r"FIELD_IRIS pick=0 a=([\d.]+),([\d.]+) b=([\d.]+),([\d.]+) "
+                       r"head=([\d.]+) applied=1 focus=([\d.]+)(?=\s|$)",shutter)
+    a,ma,b,mb,bone,applied=map(float,iris)
+    assert all(math.isfinite(v) for v in (a,ma,b,mb,bone,applied))
+    assert 30.<=a<=450. and 30.<=b<=450. and abs(a-b)<7.
+    assert 0.<=ma<2. and ma+.2<mb<9. and 3.<bone-a<14.
+    assert abs(target-a)<1. and abs(head-bone)<1. and abs(saved-a)<1. and abs(applied-saved)<=.06
     return target,head
 
 

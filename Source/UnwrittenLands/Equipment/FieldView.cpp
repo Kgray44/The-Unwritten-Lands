@@ -303,7 +303,7 @@ void UFieldCamera::Release()
     AssistMeter.Invalidate();
     ManualExposure=false;
     TrackedWorld.Invalidate();
-    EyeFocus=false;
+    EyeChoice=INDEX_NONE;
     SubjectMotion={};
     FocusHold=RingKey=FKey();
     CloseReview();
@@ -331,7 +331,7 @@ void UFieldCamera::Release()
     RestoreThird=Applied=false;
 }
 
-double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit,double* EyeCm) const
+double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit,int32* SelectedEye) const
 {
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     const auto* State=GetWorld()->GetGameState();
@@ -343,6 +343,7 @@ double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Directi
         if (Depth<30. || Depth>=Limit) return;
         if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
         Limit=Depth;
+        if (SelectedEye) *SelectedEye=INDEX_NONE;
     };
     for (const auto& Player : State->PlayerArray)
     {
@@ -356,11 +357,8 @@ double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Directi
         for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
             if (Mesh->DoesSocketExist(Bone))
                 Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
-        if (EyeCm && Definition && Definition->bFocusPortraitEyes)
-        {
-            const double Depth=PortraitEye(PC,*Person,View.Location,Direction,Limit);
-            if (Depth<Limit) *EyeCm=Limit=Depth;
-        }
+        if (SelectedEye && Definition && Definition->bFocusPortraitEyes)
+            Limit=PortraitEye(PC,*Person,View.Location,Direction,Limit,*SelectedEye);
     }
     return Limit;
 }
@@ -416,10 +414,10 @@ TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,
 
 // Zero means the subject is too close. A miss uses a sentinel beyond
 // the lens range. Neither is a distance to suggest in manual focus.
-double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm,double* EyeCm) const
+double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm,int32* SelectedEye) const
 {
-    double Ignored=0.;
-    if (EyeCm) *EyeCm=0.;
+    int32 Ignored=INDEX_NONE;
+    if (SelectedEye) *SelectedEye=INDEX_NONE;
     if (FlowerCm) *FlowerCm=0.;
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     const FVector Ray=View.Rotation.Vector();
@@ -428,7 +426,7 @@ double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm,doubl
         ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
     if (Blocked && (Hit.bStartPenetrating || Hit.Distance<30.)) return 0.;
     // Other explorers and their cameras have no visibility collision.
-    const double Surface=PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.,EyeCm ? EyeCm : &Ignored);
+    const double Surface=PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.,SelectedEye ? SelectedEye : &Ignored);
 #if __has_include("../Landscape/LivingLandscape.h")
     if constexpr (FieldKit::HasBloomDepth<ULivingLandscape,FVector>)
     {
@@ -438,6 +436,7 @@ double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm,doubl
         if (!FlowerCm && Depth<Surface && FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_BLOOM cm=%.4f surface=%.4f manual=%d"),Depth,Surface,int(ManualFocus));
 #endif
+        if (SelectedEye && Depth<Surface) *SelectedEye=INDEX_NONE;
         if (FlowerCm && Depth<Surface) *FlowerCm=Depth;
         return Depth;
     }
@@ -522,7 +521,7 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
     };
     auto Follow=[&](const FWildSubject& Animal,const FieldKit::SubjectRay& Point,[[maybe_unused]] bool Retained)
     {
-        EyeFocus=false;
+        EyeChoice=INDEX_NONE;
         Lens.FocusCm=Point.Depth;
         DistantFocus=false;
         TrackSlot=int32(&Animal-Animals.GetData());
@@ -572,9 +571,7 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
         SubjectMotion={};
     }
 #endif
-    double EyeCm=0.;
-    const double Surface=CentreSurface(PC,nullptr,&EyeCm);
-    EyeFocus=EyeCm>0. && Surface==EyeCm;
+    const double Surface=CentreSurface(PC,nullptr,&EyeChoice);
     DistantFocus=!(Surface>=30. && Surface<=1000000.);
     Lens.FocusCm=DistantFocus ? Lens.DistantCm() : Surface;
     // Only acquire a new subject through the narrow centre gate.
@@ -787,7 +784,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { PrintFormat=PrintShape::Full; Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); EyeFocus=ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { PrintFormat=PrintShape::Full; Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); EyeChoice=INDEX_NONE; ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -1074,7 +1071,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
-            Following ? TEXT("Auto  /  Subject") : Searching ? TEXT("Auto  /  Searching") : EyeFocus ? TEXT("Auto  /  Eye") :
+            Following ? TEXT("Auto  /  Subject") : Searching ? TEXT("Auto  /  Searching") : EyeChoice!=INDEX_NONE ? TEXT("Auto  /  Eye") :
             DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const auto Range=Lens.FocusRange();
         FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);

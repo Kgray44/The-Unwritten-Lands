@@ -237,6 +237,12 @@ def sequence(host,peer):
                 yield .12
             yield from tap(host,"F")
             yield 3.
+            if eyes:
+                # Re-centre once after the dial changes. Do not steer the sitter.
+                delta=pivot()-gs.get_player_camera_manager(host,0).get_camera_location()
+                pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
+                                                 yaw=math.degrees(math.atan2(delta.y,delta.x))))
+                yield .3
             assert abs(fov(host)-math.degrees(2.*math.atan(18./portrait_mm)))<.12
             head=b.get_owner().mesh.get_socket_location("head")
             distance=(head-gs.get_player_camera_manager(host,0).get_camera_location()).length()
