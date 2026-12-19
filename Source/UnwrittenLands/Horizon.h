@@ -468,7 +468,7 @@ public:
     int32 AuthoredRevision = 1;
     UPROPERTY(ReplicatedUsing=OnRep_Recipe, BlueprintReadOnly, Category="Island")
     FGuid WorldId;
-    bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback);
+    bool Visit(const UWaymark& Destination,ACharacter* Walker,bool& Fallback,struct FWoodlandReturn* Pending=nullptr);
 
 protected:
     virtual void BeginPlay() override;
@@ -672,7 +672,7 @@ private:
 
     UFUNCTION()
     void OnRep_Recipe();
-    void Build(bool FirstSurvey=false);
+    void Build(bool FirstSurvey=false,TSharedPtr<Terra::Valley::World> Generated={});
 };
 
 UCLASS()
@@ -780,10 +780,10 @@ private:
     TObjectPtr<UWaymark> CoveDestination;
     TWeakObjectPtr<ACharacter> CoveWalker;
     // Keep the departure island live while reading a Wildwood waymark.
-    TSharedPtr<struct FStreamableHandle> ReturningForest;
+    TSharedPtr<struct FWoodlandReturn> ReturningForest;
     TWeakObjectPtr<AIsland> DepartureIsland;
     FGuid DepartureId;
-    void CompleteWaymark(AIsland* Island, UWaymark* Mark, bool Entering, int32 Index, int32 Count);
+    void CompleteWaymark(AIsland* Island, UWaymark* Mark, bool Entering, int32 Index, int32 Count,FWoodlandReturn* Pending=nullptr);
     double LandingStarted = 0.;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();

@@ -5,6 +5,7 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/ForestAssets.h"
+#include "Async/Async.h"
 #include "Engine/Canvas.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
@@ -199,7 +200,39 @@ void AHorizonController::Notify(const FString& Message)
     UE_LOG(LogTemp,Display,TEXT("GENESIS_NOTICE %s"),*Message);
 }
 
-bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback)
+// One request owns the handle and the dry numerical result. No actor, mark,
+// prior-world buffers, streamable handles or UObjects enter the worker.
+struct FWoodlandReturn
+{
+    TSharedPtr<FStreamableHandle> Assets;
+    FGuid Target;
+    double Started=FPlatformTime::Seconds();
+    TFuture<TSharedPtr<Terra::Valley::World>> Dry;
+
+    FWoodlandReturn(TSharedPtr<FStreamableHandle> InAssets,const UWaymark& Mark)
+        : Assets(MoveTemp(InAssets)),Target(Mark.WorldId)
+    {
+        const Coast::Field Field{uint32(Mark.Recipe.Seed),Mark.Recipe.Radius,Mark.Recipe.Relief};
+        Dry=Async(EAsyncExecution::ThreadPool,[Field]()
+        {
+            return MakeShared<Terra::Valley::World>(Field.Seed==Verdant::CoveSelection::Corrie.Seed ?
+                Terra::Valley::Corries::Generate(Field) : Terra::Valley::Drumlins::Generate(Field)).ToSharedPtr();
+        });
+    }
+
+    TSharedPtr<Terra::Valley::World> Take(const UWaymark& Mark)
+    {
+        if (!Dry.IsReady() || Mark.WorldId!=Target || !CoveRecipe(Mark.Recipe,Mark.TerrainDigest)) return {};
+        auto Grid=Dry.Consume();
+        if (!Grid || !Grid->Valid() || Grid->Field.Seed!=uint32(Mark.Recipe.Seed) ||
+            Grid->Field.Radius!=Mark.Recipe.Radius || Grid->Field.Relief!=Mark.Recipe.Relief ||
+            Grid->Digest!=Mark.TerrainDigest || !Verdant::CoveSelection::MatchesProducer(
+                Grid->Field,Mark.Recipe.Version,Grid->Producer,Grid->Digest)) return {};
+        return Grid;
+    }
+};
+
+bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback,FWoodlandReturn* Pending)
 {
     if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || Destination.Schema!=1 ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
@@ -228,7 +261,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
     const bool ChangingValley=Previous.Version==Terra::Valley::Recipe ||
         Destination.Recipe.Version==Terra::Valley::Recipe;
-    auto Rebuild=[&](const FIslandRecipe& Next,const FGuid& Id)
+    auto Rebuild=[&](const FIslandRecipe& Next,const FGuid& Id,FWoodlandReturn* Arrival=nullptr)
     {
         // The generator captures its owner when Build starts. The prior
         // stand must also release its bodies before the landing sweep.
@@ -238,9 +271,10 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
             WorldId=Id;
         }
         Recipe=Next;
-        Build();
+        // Only the requested landing can consume the draft. Rollback always rebuilds.
+        Build(false,Arrival ? Arrival->Take(Destination) : nullptr);
     };
-    if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId);
+    if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Pending);
     auto Restore = [&](){ if (!Reuse) Rebuild(Previous,PreviousWorld); return false; };
     if (!Ready || Digest!=Expected || (Recipe.Version==Terra::Valley::Recipe && !CoveReady(*this)))
         return Restore();
@@ -419,16 +453,17 @@ void AHorizonController::FinishCove()
     auto* Walker=CoveWalker.Get();
     if (ReturningForest)
     {
-        // No standing bodies, placement data or world geometry are carried
-        // across. Visit still performs all admission and landing checks.
+        // Only a fresh dry field can overlap asset loading. Visit still
+        // performs the signed river, registration and landing checks.
         const bool Same=Island && Island==DepartureIsland.Get() && Island->WorldId==DepartureId &&
             Walker && Walker==GetCharacter() && Island->AuthoredRevision==CoveDestination->AuthoredRevision;
         const double Wait=GetWorld()->GetRealTimeSeconds()-LandingStarted;
-        const bool Resident=ReturningForest->HasLoadCompleted();
-        if (Same && !Resident && Wait<1.) return;
+        const bool Resident=ReturningForest->Assets->HasLoadCompleted();
+        const double Elapsed=FPlatformTime::Seconds()-ReturningForest->Started;
+        if (Same && ((!Resident && Wait<1.) || (!ReturningForest->Dry.IsReady() && Elapsed<2.))) return;
         // Retain both the asset handle and the reflected mark through Visit.
         // The successful path hands the mark to the existing body gate.
-        auto Assets=MoveTemp(ReturningForest);
+        auto Pending=MoveTemp(ReturningForest);
         DepartureIsland.Reset();
         DepartureId.Invalidate();
         if (!Same)
@@ -439,8 +474,8 @@ void AHorizonController::FinishCove()
             return;
         }
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RETURN resident=%d wait_ms=%.2f"),int(Resident),Wait*1000.);
-        CompleteWaymark(Island,CoveDestination.Get(),true,0,0);
-        Assets.Reset();
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRAFT ready=%d elapsed_ms=%.2f"),int(Pending->Dry.IsReady()),Elapsed*1000.);
+        CompleteWaymark(Island,CoveDestination.Get(),true,0,0,Pending.Get());
         return;
     }
     auto* Layer=GetWorld()->GetSubsystem<ULivingLandscape>();
@@ -514,9 +549,9 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
         Verdant::CoveSelection::ForestSeed(uint32(Mark->Recipe.Seed)) &&
         CoveRecipe(Mark->Recipe,Mark->TerrainDigest))
     {
-        ReturningForest=Verdant::Wildwood::PrefetchTrees();
-        if (ReturningForest)
+        if (auto Assets=Verdant::Wildwood::PrefetchTrees())
         {
+            ReturningForest=MakeShared<FWoodlandReturn>(MoveTemp(Assets),*Mark);
             DepartureId=Island->WorldId;
             DepartureIsland=Island;
             CoveDestination=Mark;
@@ -529,10 +564,10 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
     CompleteWaymark(Island,Mark,Entering,Index,Slots.Num());
 }
 
-void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Entering,int32 Index, int32 Count)
+void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Entering,int32 Index, int32 Count,FWoodlandReturn* Pending)
 {
     bool Fallback=false;
-    if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback))
+    if (!Mark || !Island->Visit(*Mark,GetCharacter(),Fallback,Pending))
     {
         CoveDestination=nullptr;
         CoveWalker.Reset();
