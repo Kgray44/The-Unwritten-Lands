@@ -46,3 +46,11 @@ PASS on the portable path with 91db2937 and the two follow-ups. In an isolated m
 Forward and reverse match exactly. With footing the cove sections in paired south/north order give trees/herbs 11/323, 3/159, 11/234, 3/108, 0/0, 0/48. 8,100 dry contact probes in the portable approximation. Test the whole-batch veto on swapped producer, wrong digest, incomplete halo, wet contact, stale grant and changed occupancy. A cut removes one physical tree with no fill. Replacement tests cover occupied and unused mesh slots. ValleyCoverage --proof retains the earlier v7 editor control of 296, IDs 8a792f54428d106e and full 1dc77b6e7bd2fd0d.
 
 The bounded stock replay approximates native bounds, water and retained placement. It indexed 23 more objects in the cove. Matching totals alone cannot establish per-root equality. Compare VERDANT_PILOT_PROOF on the next authorized run. Native compilation and execution of the last two deltas remain NOT RUN. Resume on an actual discrepancy, new approved profiles or an assigned follow-up. No independent launch or rerun requested.
+
+## ForestC · Native receipt after integration
+
+PASS for the pilot on Core 052f991c with 010d432f, Evidence/109-ForestC.log. The same cove trial with -ValleyForest accepted the original palette and grant. Frame 171 logged all 96 tiles, 28 trees, 23 proxies and 872 herbs. Native ordered IDs 2a6aa01eb9609e6a, physical poses 0f41108fc0a7ac08 and full placement b3740891b6d0247a match the portable footing trial exactly. The 1,222 vs 1,245 retained count difference did not change these proposals. This comparison does not prove mask identity elsewhere.
+
+Preparation used 55 visits, 37.4865 ms total, .9150 ms peak and .0107 ms for the proof. The commit step reported 1.506 ms. Arbor staged all 28 with zero skipped. All five pose hashes match WoodlandA. Ready at frame 210, visible at travel teardown. The 871 ordered floor locations match WoodlandA.
+
+Separate island spruce presentation NOT VERIFIED. ForestC logged the wind material instance and no ARBOR V02 split or readiness. At this revision the stock art gate compares the wind instance with its parent asset directly. Core owns the parent check and a fresh visual trial. No change to Biosphere selection is indicated.
