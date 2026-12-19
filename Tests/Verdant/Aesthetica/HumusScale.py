@@ -4,7 +4,8 @@ Use 110-CoveMenuC player positions with a level 90 degree first-person
 camera, 15 cm forward, 64 cm above capsule centre. No foliage occlusion,
 motion blur, BC encoding, light, film, post, rain or measured residency.
 Isolate the duff at the input to the near blend, excluding loose strokes,
-and report distant eligibility separately. Nominal sea zero, runup <=3 m.
+and report the additional distant weight separately. Sea zero, 3 m
+conservative wash line, full surface mix and no channel-bank coverage.
 """
 import sys
 from pathlib import Path
@@ -72,12 +73,32 @@ def ground(p,foot):
     return uv,(x,y,z,w,t0,t1)
 
 
-def sample(p,jac,grid,maps,minimum=0):
-    h,channel,delta,red,slope,moist,talus,sediment = field(p,grid).T
-    assert np.all((channel>26.)&(delta>=.063)&(slope<.035)&(talus+sediment==0.))
+def coverage(p,jac,grid):
+    h,channel,delta,red,nx,ny,nz,moist,talus,sediment,sand = field(p,grid).T
+    slope = 1.-nz/np.sqrt(nx*nx+ny*ny+nz*nz)
+    # This corridor stays outside the mapped channel and below the
+    # first outcrop slope. Reject samples that violate those assumptions.
+    assert np.all((channel>26.)&(delta>=.063)&(slope<.035))
     xy = jac[:,:,:2]+jac[:,:,2:]*[.14,-.19]
     foot = np.linalg.norm(xy,axis=2).max(axis=1)
-    uv,(x,y,z,w,tx,ty) = ground(p,foot)
+    uv,signals = ground(p,foot)
+    x,y,z,w,_,_ = signals
+    coast = h+1.75*(.65*x+.45*y+.28*z+.16*w)
+    strand = 1.-u(1.38,3.86,coast)
+    sand_mask = strand*u(.07,.93,sand+.23*x+.17*z+.08*w)
+    deposit = .5+.5*(2*talus-sediment)/(.12+sediment)
+    loose = np.maximum(u(.52,.86,deposit),.61*(1.-u(.14,.48,deposit)))
+    apron = u(.085,.82,loose*(1.+.61*x-.38*y+.26*z))
+    earth = u(4.5,7.,h)*(1.-apron)
+    gate = u(3.86,4.23,coast)*u(3.,3.64,h)*(1.-u(.018,.035,slope))*(1.-apron)
+    extra = (np.maximum(earth,gate)-earth)*u(.012,.066,foot)
+    protected = (strand>0.)|(h<=3.)
+    assert np.all(gate[protected]==0.) and np.all(extra[protected]==0.)
+    return gate,extra,sand_mask,foot,uv,signals,red,moist,coast
+
+
+def sample(p,jac,grid,maps,minimum=0):
+    gate,_,_,foot,uv,(x,y,z,w,tx,ty),red,moist,coast = coverage(p,jac,grid)
     dx,dy = [ground(p+jac[:,i],foot)[0]-uv for i in range(2)]
     packed,mip = read(maps[0],uv,dx,dy,minimum)
     ao = read(maps[1],uv,dx,dy,minimum)[0][:,0]
@@ -87,12 +108,10 @@ def sample(p,jac,grid,maps,minimum=0):
     green = sat((.215-red)*5.5+.39*x)
     cover = u(-.21,.23,band+.24*green)
     sod = u(-.11,.115,.57*band+.47*z+.27*w+.07)
-    coast = h+1.75*band
     humus = u(1.38,3.86,coast)*(1.-sod)*.88*.86*(.94-.27*cover)
     old = u(.12,.86,.52+band+.24*green-.56*humus+1.80*high)*(1.-.88*u(.125,.22,b))
     moss = (.079+.068*green)*np.clip(.40+r*6.4,.41,1.7)
     before = Bake.mix(packed[:,:3],moss[:,None]*[.70,.89,.40],.87*old[:,None])
-    gate = u(3.86,4.23,coast)*u(3.,3.64,h)*(1.-u(.018,.035,slope))
     flake = sat(22.*np.maximum(g-1.46*b-.017,b-.53*r-.002))
     tint = sat(.27+.56*u(.18,.86,moist)+.32*green+.39*x+.21*y
                +.49*tx+.37*ty-.13*humus+.55*high)
@@ -105,21 +124,32 @@ def sample(p,jac,grid,maps,minimum=0):
 
 
 def study(path):
-    grid = np.fromfile(path,dtype="<f8").reshape(257,257,8)
+    grid = np.fromfile(path,dtype="<f8").reshape(257,257,11)
     maps = duff()
-    y,x = np.mgrid[548:720:2,440:840:2].reshape(2,-1)
+    y,x = np.mgrid[440:720:2,440:840:2].reshape(2,-1)
     d = np.column_stack((np.ones_like(x),(x-639.5)/640,(359.5-y)/640))
     light = np.array([.2126,.7152,.0722])
     for frame,e,h in VIEWS:
         eye = np.array([e+.15,0.,h+.64])
         def hit(direction):
-            p = eye+direction*4.
-            for _ in range(12):
-                p = eye+direction*((field(p,grid)[:,0]-eye[2])/direction[:,2])[:,None]
+            lo,hi = np.zeros(len(d)),np.full(len(d),52.)
+            for _ in range(18):
+                t = (lo+hi)*.5
+                p = eye+direction*t[:,None]
+                below = p[:,2]<=field(p,grid)[:,0]
+                lo,hi = np.where(below,lo,t),np.where(below,t,hi)
             assert np.abs(field(p,grid)[:,0]-p[:,2]).max()<.001
             return p
         p = hit(d)
         jac = np.stack([hit(d+axis)-p for axis in ([0.,1./640,0.],[0.,0.,-1./640])],axis=1)
+        _,extra,sand,*_ = coverage(p,jac,grid)
+        low = p[:,2]<4.5
+        print(frame,"of",len(p),"sand",np.count_nonzero(sand),
+              "under 4.5 with added distant weight > .1",np.sum(low&(extra>.1)),
+              "of which above row 548",np.sum(low&(extra>.1)&(y<548)))
+        if frame==15:
+            assert np.any(low&(extra>.1)&(y<548)) and np.any(sand>0.)
+        p,jac = p[y>=548],jac[y>=548]
         pair,gate,mip,foot = sample(p,jac,grid,maps)
         near = (foot<.035)&(gate>.5)
         assert near.any()

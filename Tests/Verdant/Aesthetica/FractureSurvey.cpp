@@ -24,13 +24,16 @@ int main(int argc,char** argv)
     for (int k=0;k<Count;++k)
     {
         const double x=X(k),y=Y(k),z=h(k);
-        double delta=0.,red=0.,slope=0.;
-        if (duff ? (x>=-4 && x<=72 && std::abs(y)<=16) : (x>=64 && x<=184 && y>=4 && y<=36))
+        double delta=0.,red=0.,nx=0.,ny=0.,nz=0.,sand=0.;
+        if (duff ? (x>=-4 && x<=100 && std::abs(y)<=16) : (x>=64 && x<=184 && y>=4 && y<=36))
         {
             const double dx=(h(k+1)-h(k-1))*.125,dy=(h(k+Width)-h(k-Width))*.125;
-            const double nz=1./std::sqrt(1.+dx*dx+dy*dy);
+            nz=1./std::sqrt(1.+dx*dx+dy*dy);
+            nx=-dx*nz;
+            ny=-dy*nz;
             const double moisture=f.Noise(x,y,52.,12)*.5+.5;
-            const double exposed=std::max(Coast::Ramp(.06,.23,1.-nz),Coast::LandformAt(f,x,y,z).Rock);
+            const auto shore=Coast::LandformAt(f,x,y,z);
+            const double exposed=std::max(Coast::Ramp(.06,.23,1.-nz),shore.Rock);
             const auto channel=[&](double shore,double dry,double wet,double rock)
             {
                 double grass=dry+(wet-dry)*moisture;
@@ -39,12 +42,12 @@ int main(int argc,char** argv)
             };
             delta=channel(.29,.185,.106,.115)-channel(.165,.066,.038,.100);
             red=channel(.39,.22,.044,.13);
-            slope=1.-nz;
+            sand=std::round(shore.Sand*(1.-exposed)*255.)/255.;
         }
         const auto& n=w.Nodes[k];
         if (duff)
         {
-            double site[]={z,n.ChannelM,delta,red,slope,n.Moisture,n.TalusM,n.SedimentM};
+            double site[]={z,n.ChannelM,delta,red,nx,ny,nz,n.Moisture,n.TalusM,n.SedimentM,sand};
             if (std::fwrite(site,sizeof(site),1,stdout)!=1) return 3;
             continue;
         }
