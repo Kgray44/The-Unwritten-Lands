@@ -14,6 +14,7 @@
 #include "../Verdant/StandTrial.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/ValleyAudit.h"
+#include "../Verdant/Underwood.h"
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
 #include "Misc/App.h"
@@ -65,6 +66,9 @@ constexpr int ValeCount=UE_ARRAY_COUNT(Vale::Forms), DisplayCount=Total+ValeCoun
 FString BatchName(int K)
 {
     if (K<Total) return Names[K];
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (K>=DisplayCount+FaceCount) return Verdant::Underwood::Name(K-DisplayCount-FaceCount);
+#endif
     if (K>=DisplayCount) return FaceNames[K-DisplayCount];
     return FString::Printf(TEXT("Vale_%s"),UTF8_TO_TCHAR(Vale::Forms[K-Total].Name));
 }
@@ -113,6 +117,10 @@ struct FWindwardStand
     TArray<FSoftObjectPath> FacePaths;
     TUniquePtr<Verdant::Aesthetica::Scarps::Display<>> FaceSites;
     int FaceCursor=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TUniquePtr<Verdant::Underwood::FLayer> Regrowth;
+    TWeakObjectPtr<UMaterialInstanceDynamic> DryMatter;
+#endif
     bool VariedBeach=false;
     TWeakObjectPtr<UWindwardPlanting> Palette;
     float ClumpCover=1.f, RiverMist=1.f, LeafResponse=1.f, RainDarkening=1.f;
@@ -370,6 +378,15 @@ struct FWindwardStand
                     ValePaths.Emplace(Package+TEXT(".")+Name);
                 }
                 Assets.Append(ValePaths);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Revision==1 && A->GetNetMode()==NM_Standalone && !ValePaths.IsEmpty() &&
+                    FParse::Param(FCommandLine::Get(),TEXT("WildwoodRegrowth")))
+                {
+                    auto Layer=MakeUnique<Verdant::Underwood::FLayer>();
+                    if (Layer->Request(Assets)) Regrowth=MoveTemp(Layer);
+                    else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=inputs"));
+                }
+#endif
             }
         }
         if (Original)
@@ -407,6 +424,11 @@ struct FWindwardStand
 
     void Clear()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Regrowth) Regrowth->Retire();
+        Regrowth.Reset();
+        DryMatter.Reset();
+#endif
         ValleyStand.Clear();
         Verdant::Arbor::Retire(Spruces);
         if (Outcrop.IsValid()) Outcrop->DestroyComponent();
@@ -757,6 +779,9 @@ struct FWindwardStand
             {
                 auto& Patch=Blooms.FindOrAdd(FIntPoint(FMath::FloorToInt(U/64.),FMath::FloorToInt(V/64.)));
                 Patch.Grow(Field.Seed,I*8+K,J,FVector(U,V,Height)*100.,Size);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Regrowth) Regrowth->Flowers.Emplace(U,V,.62*Size+.36);
+#endif
                 ++Spikes;
             }
             else
@@ -1183,6 +1208,10 @@ struct FWindwardStand
         const FLinearColor Wind(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f);
         const float Epoch=float(Sample.ServerSeconds-Now);
         const float Wetness=Sample.Wetness*RainDarkening;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Regrowth && Regrowth->Rigid.IsValid()) DryMatter=Regrowth->Rigid;
+        if (DryMatter.IsValid()) DryMatter->SetScalarParameterValue(TEXT("Wetness"),Wetness);
+#endif
         Ridge.Weather(Wetness);
         ValleyStand.Weather(Wind,Epoch,LeafResponse,Wetness);
         if (Spruces) Verdant::Arbor::Refresh(Spruces,Wind,Epoch,LeafResponse,Wetness);
@@ -1239,6 +1268,45 @@ struct FWindwardStand
         const double Start=FPlatformTime::Seconds();
         const bool Submitting=Phase==CanopyPass || Phase==FirstPass || Phase==DetailPass;
         if (RockGroup<Boulders.Num() && !IndexRocks()) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // At this boundary the original transforms and early prefixes still
+        // exist. Finish or discard the optional layer before consuming them.
+        if (Regrowth && Phase==DetailPass && Cursor==Trees)
+        {
+            namespace U=Verdant::Underwood;
+            const auto Status=Regrowth->Advance(*this,Trees,Total,DisplayCount,Start);
+            const double Slice=1000.*(FPlatformTime::Seconds()-Start);
+            Regrowth->WorkMs+=Slice;
+            Regrowth->PeakMs=FMath::Max(Regrowth->PeakMs,Slice);
+            if (Status==U::FLayer::Result::Done)
+            {
+                for (int K=0;K<U::Slots;++K)
+                    if (auto* B=Regrowth->Pending[K].Get())
+                    {
+                        B->SetVisibility(true);
+                        Batches.Add(B);
+                        BatchKeys.Add(DisplayCount+FaceCount+K);
+                        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_YOUNG code=%u form=%s total=%d class=%d"),
+                            U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
+                    }
+                Count+=Regrowth->Total;
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_REGROWTH proposed=%d added=%d ids=%016llx work_ms=%.3f peak_ms=%.3f"),
+                    Regrowth->Check,Regrowth->Total,Regrowth->Hash,Regrowth->WorkMs,Regrowth->PeakMs);
+                Regrowth.Reset();
+            }
+            else if (Status==U::FLayer::Result::Failed)
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=prior"));
+                Regrowth->Retire();
+                Regrowth.Reset();
+                DryMatter.Reset();
+            }
+            const double Cost=1000.*(FPlatformTime::Seconds()-Start);
+            WorkMs+=Cost;
+            PeakMs=FMath::Max(PeakMs,Cost);
+            return true;
+        }
+#endif
         const bool Waiting=Phase==ArrivalPass && RockGroup<Boulders.Num();
         const auto PlantCell=[&](Mosaic::ArrivalGrid::Cell Cell)
         {
@@ -1508,7 +1576,7 @@ struct FWindwardStand
         // The engine bulk-serializes this array as packed matrices.
         const double FingerprintStart=FPlatformTime::Seconds();
         static_assert(sizeof(FInstancedStaticMeshInstanceData)==sizeof(FMatrix));
-        uint32 ByKind[Living::DisplayCount+Living::FaceCount]={};
+        uint32 ByKind[Living::DisplayCount+Living::FaceCount+Verdant::Underwood::Slots]={};
         for (int J=0;J<Batches.Num();++J)
         {
             if (const auto* B=Batches[J].Get())
@@ -1539,7 +1607,9 @@ struct FWindwardStand
             UE_LOG(LogTemp,Display,TEXT("LANDSCAPE transforms=%s count=%d crc=%08x pso=%d"),
                    *Living::BatchName(K),B->GetInstanceCount(),ByKind[K],B->IsPSOPrecaching());
             Emit(K+1,*Living::BatchName(K),B->GetInstanceCount(),int64(B->PerInstanceSMData.GetAllocatedSize()),C,E,
-                 !K ? -1 : K>=Living::DisplayCount ? 0 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
+                 K>=Living::DisplayCount+Living::FaceCount ?
+                    (Verdant::Underwood::Class(K-Living::DisplayCount-Living::FaceCount) ? 36 : 0) :
+                    !K ? -1 : K>=Living::DisplayCount ? 0 : Motion[K] ? 36 : K<Living::Arch-1 ? 11 : 0,Built,B->CastShadow);
         }
         for (const auto& Ref:Mists)
         {

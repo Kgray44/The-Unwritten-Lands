@@ -25,6 +25,7 @@ class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 namespace Terra::Valley { struct World; }
 namespace Verdant::Biosphere::Woodland { class Canopy; }
+namespace Verdant::Aesthetica::Litter { class FBinding; }
 
 enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood };
 
@@ -652,6 +653,10 @@ private:
     void FindSun();
     void UpdateSun(double Time);
     TSharedPtr<const Verdant::Biosphere::Woodland::Canopy> WoodlandParents;
+    TSharedPtr<Verdant::Aesthetica::Litter::FBinding> LitterGround;
+    bool BuildingLitter=false;
+    double LitterPeakMs=0.,LitterTotalMs=0.;
+    int32 LitterFrames=0;
     bool PlantWildwood();
     int32 StandingTrunks=0;
     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> WildwoodTrunks;

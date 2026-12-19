@@ -18,6 +18,7 @@ struct PassageStand:PrecisionStand
     void Rocks()
     {
         const auto height=[&](int k){return Grid.at(k);};
+        std::map<std::pair<int,int>,Coast::ChannelRock> contacts;
         for (int j=-93;j<93;++j)
         for (int i=-93;i<93;++i)
         {
@@ -37,9 +38,23 @@ struct PassageStand:PrecisionStand
             if (std::min(a,b)<.12) continue;
             const double top=base.Bed-.15*s.Scale+(Ez*s.ScaleZ+w)*std::cos(roll)+
                 Ey*s.ScaleY*std::abs(std::sin(roll))-v*std::sin(roll);
-            Obstacles.push_back({x,y,std::cos(yaw),std::sin(yaw),a,b,top});
+            contacts[{i,j}]={x,y,std::cos(yaw),std::sin(yaw),a,b,top};
         }
         Boulders=int(Stones.size());
+        // Populate owns row-major stone masks. Creek.cpp visits cells
+        // upstream first and deduplicates before building the flow array.
+        for (int k=0;k<River.Count && !contacts.empty();++k)
+        {
+            const int x=int(std::floor(River.Path[k].X/5.5)),y=int(std::floor(River.Path[k].Y/5.5));
+            for (int j=y-2;j<=y+2;++j)
+            for (int i=x-2;i<=x+2;++i)
+            {
+                auto it=contacts.find({i,j});
+                if (it==contacts.end()) continue;
+                Obstacles.push_back(it->second);
+                contacts.erase(it);
+            }
+        }
         River.Rocks=Obstacles;
     }
 
@@ -137,7 +152,8 @@ struct PassageStand:PrecisionStand
     // every cell so earlier scarps consume the same global 1200 slots.
 #include "LivingReplay.inl"
 
-    void Floor()
+    using EarlyRows=std::array<List<PoseSample>,31>;
+    void Floor(EarlyRows* early)
     {
         const Mosaic::ArrivalGrid grid{72};
         constexpr double pitch=512./72;
@@ -147,6 +163,12 @@ struct PassageStand:PrecisionStand
         };
         for (int i=0;i<grid.Nearby();++i) colony(grid.Early(i));
         for (int i=0;i<grid.Turf();++i) ShortTurf(i);
+        // Submit(Early) leaves the already uploaded prefix in Plants.
+        // Snapshot its occupancy fields before any later appends.
+        if (early)
+            for (const auto kind:{Herb::Fescue,Herb::Sorrel,Herb::Yarrow,Herb::Fireweed,
+                                 Herb::Oat,Herb::Fern,Herb::Litter,Herb::Bilberry})
+                (*early)[5+int(kind)]=Plants[5+int(kind)];
         for (int i=0;i<grid.All();++i)
         {
             const auto c=grid.Island(i);
@@ -162,9 +184,18 @@ struct PassageStand:PrecisionStand
             return Terra::Valley::Arrival::Inspect(w.Field,8,w,river,q).has_value();
         }) {}
 
+    // Fresh Wildwood has no retained flora. Share only the channel fit,
+    // boulders, shingle and bed, without running either legacy population.
+    struct WaterOnly {};
     template<class Inspect>
-    PassageStand(const Terra::Valley::World& world,const Inspect& inspect):
+    PassageStand(WaterOnly,const Terra::Valley::World& world,const Inspect& inspect):
         PrecisionStand(TerrainOnly{},world)
+    {
+        FitWater(world,inspect);
+        TidalBed();
+    }
+    template<class Inspect>
+    void FitWater(const Terra::Valley::World& world,const Inspect& inspect)
     {
         River.FocusRapids();
         Rocks();
@@ -173,8 +204,15 @@ struct PassageStand:PrecisionStand
         Coast::Discharge q;
         q.Build(Field,River,[&](double x,double y){return Base(x,y);},true,&world.Course,&basin);
         assert(inspect(world,River,q));
+    }
+
+    template<class Inspect>
+    PassageStand(const Terra::Valley::World& world,const Inspect& inspect,EarlyRows* early=nullptr):
+        PrecisionStand(TerrainOnly{},world)
+    {
+        FitWater(world,inspect);
         Canopy();
         TidalBed();
-        Floor();
+        Floor(early);
     }
 };

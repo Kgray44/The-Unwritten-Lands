@@ -602,22 +602,23 @@ def canopy_ready(data, place):
             and {f"{form} {mesh}": int(n) for form, mesh, n in rows} == expected)
 
 
-def wildwood_receipt(visit, *, cover=True, vale=True):
+def wildwood_receipt(visit, *, cover=True, vale=True, litter=False):
     """One freshly generated forest. Stop at departure for another world."""
     arrival = visit.split("CsvExecCommand : Input.+key N", 1)[0]
     if any(word in arrival for word in ("GENESIS_GROVE SM_Fir", "VALLEY_PILOT", "ARBOR V02 split=",
                                         "LANDSCAPE stock fallback", "VERDANT_GROVE state=")):
         return None
+    surface="MI_Litter" if litter else "MI_Catchment" if cover else "MI_Fracture"
     required = ("VALLEY_READY recipe=8 available=1 producer=54530107 digest=845b1ddb",
                 "UPLANDS digest=845b1ddb ", "GENESIS_DISCHARGE rate_m3_s=0.50555 sections=675 ",
                 "GENESIS_REACH prepared=1 verify=1 mismatches=0 ", "fields=1 sampled=",
-                "VERDANT_SURFACES rock=MI_Gneiss soil=" + ("MI_Catchment" if cover else "MI_Fracture"),
+                "VERDANT_SURFACES rock=MI_Gneiss soil=" + surface,
                 "WILDS_COVE digest=845b1ddb recipe=8 fitted=144 ",
                 "VERDANT_ARRIVAL placed=1 fallback=0 ", "LANDSCAPE ready trees=")
     if not all(marker in arrival for marker in required):
         return None
     mapped = re.findall(r"VALLEY_MESH points=(\d+) faces=254330 fields=1 sampled=(\d+) stream=144 ", arrival)
-    samples = re.findall(r"WILDWOOD_COVER sampled=(\d+) points=(\d+) material=MI_Catchment ", arrival)
+    samples = re.findall(r"WILDWOOD_COVER sampled=(\d+) points=(\d+) material="+surface+r" ", arrival)
     if mapped != [("127987", "127987")] or samples != (mapped if cover else []) or "WILDWOOD_COVER fallback" in arrival:
         return None
     forest = re.findall(r"WILDWOOD_FOREST digest=845b1ddb trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=([0-9a-f]{16}) ", arrival)

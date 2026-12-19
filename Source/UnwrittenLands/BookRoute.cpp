@@ -11,6 +11,9 @@
 #if WITH_EDITOR
 #include "Horizon.h"
 #include "EngineUtils.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Verdant/Biosphere/Woodland.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
@@ -77,6 +80,22 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         const bool High=Command==TEXT("Summit"), Beach=Command==TEXT("Shore");
         const bool Meadow=Command==TEXT("Margin");
         if (!(Forest || Rock || High || Beach || Meadow)) return false;
+        TArray<FVector> Exclusions;
+        TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
+        Island.GetComponents(Groups);
+        for (auto* Group:Groups)
+        {
+            if (!Island.Boulder || Group->GetStaticMesh()!=Island.Boulder) continue;
+            const auto Bounds=Island.Boulder->GetBoundingBox();
+            for (int32 J=0;J<Group->GetInstanceCount();++J)
+            {
+                FTransform Pose;
+                if (!Group->GetInstanceTransform(J,Pose,true)) return false;
+                const auto Centre=Origin.InverseTransformPosition(Pose.TransformPosition(Bounds.GetCenter()));
+                Exclusions.Emplace(Centre.X,Centre.Y,Bounds.GetExtent().Size()*Pose.GetMaximumAxisScale()+28.);
+            }
+        }
+        const auto* Parents=Island.ReadyCanopy();
         bool Found=false;
         for (uint32 I=0;I<65536;++I)
         {
@@ -100,6 +119,33 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
                 Target+=Down*2000.-FVector(0.,0.,High ? 600. : 230.);
             }
             else P=Target+Down*(Rock ? 450. : 123.)+FVector(0.,0.,Rock ? 84. : 168.);
+            if (Exclusions.ContainsByPredicate([&](const FVector& Disk)
+                {return FVector::DistSquared2D(P,Disk)<FMath::Square(Disk.Z);})) continue;
+            if (Forest && Parents)
+            {
+                int Neighbours=0;
+                bool Inside=false;
+                for (size_t N=0;N<Parents->Count();++N)
+                {
+                    const auto Tree=Parents->Parent(N);
+                    if (!Tree) return false;
+                    const double D=FMath::Square(P.X*.01-Tree->X)+FMath::Square(P.Y*.01-Tree->Y);
+                    if (D<1.) { Inside=true; break; }
+                    if (D<=144.) ++Neighbours;
+                }
+                if (Inside || Neighbours<4) continue;
+            }
+            // Do not aim the vista through a ridge or accept a buried eye.
+            bool Clear=true;
+            const int Steps=High ? 48 : 1;
+            for (int J=0;J<Steps;++J)
+            {
+                const FVector Q=P+(Target-P)*(double(J)/Steps);
+                double H;
+                if (!Island.FloorAt(Origin.TransformPosition(Q),H) || H+(J==0 ? 84. : 5.)>Q.Z)
+                { Clear=false; break; }
+            }
+            if (!Clear) continue;
             Found=true;
             break;
         }

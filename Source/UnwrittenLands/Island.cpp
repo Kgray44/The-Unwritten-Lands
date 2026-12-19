@@ -4,6 +4,7 @@
 #include "Verdant/Wildwood.h"
 #include "Verdant/ForestAssets.h"
 #include "Verdant/Aesthetica/Catchment.h"
+#include "Verdant/Aesthetica/LitterBinding.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
 #include "Verdant/Terra/Valley.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -390,6 +391,9 @@ const Terra::Valley::World* AIsland::ReadyValley() const
 
 void AIsland::ClearGenerated()
 {
+    if (LitterGround) LitterGround->Reset();
+    LitterGround.Reset();
+    BuildingLitter=false;
     StandingTrunks=0;
     WoodlandParents.Reset();
     WildwoodTrunks.Reset();
@@ -765,7 +769,33 @@ void AIsland::Build()
                             CoverSection==SectionMap && CoverJoint==JointMap && Gain==1.f &&
                             RockGain==Joints && RockDepth==Relief && ValleyGain==Fields &&
                             Verdant::Aesthetica::FillCatchment(*ValleyWorld,GroundPoints,HabitatUV,Verdant::Wildwood::Habitat))
+                        {
                             Layer=Cover;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                            if (GetNetMode()==NM_Standalone && GetWorld()->IsGameWorld() && FApp::IsUnattended() &&
+                                FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("RenderOffscreen")) &&
+                                FParse::Param(Args,TEXT("SaveToUserDir")) && FParse::Param(Args,TEXT("WildwoodLitter")) &&
+                                FPackageName::DoesPackageExist(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter")))
+                            {
+                                auto* Trial=LoadObject<UMaterialInterface>(nullptr,
+                                    TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"));
+                                float Valid=-1.f,Weight=0.f;
+                                UTexture *Pigment=nullptr,*Detail=nullptr,*CanopyMap=nullptr;
+                                if (Trial &&
+                                    Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("CanopyValid")),Valid) &&
+                                    Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LitterMix")),Weight) &&
+                                    Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlPigment")),Pigment) &&
+                                    Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlField")),Detail) &&
+                                    Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VlCanopy")),CanopyMap) &&
+                                    IsValid(Pigment) && IsValid(Detail) && Pigment!=Detail && CanopyMap==Detail &&
+                                    Valid==0.f && Weight==1.f &&
+                                    Pigment->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/T_Litter_Pigment.T_Litter_Pigment") &&
+                                    Detail->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/T_Litter_Field.T_Litter_Field"))
+                                    Layer=Trial;
+                                else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_LITTER fallback=Catchment"));
+                            }
+#endif
+                        }
                         else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COVER fallback to Fracture"));
                         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_COVER sampled=%d points=%d material=%s ms=%.3f"),
                             HabitatUV.Num(),GroundPoints.Num(),*Layer->GetName(),1000.*(FPlatformTime::Seconds()-CoverStart));
@@ -1017,6 +1047,17 @@ void AIsland::Build()
     const double Now=GetWorld()->GetTimeSeconds();
     ApplyWeather(Clock ? Clock->GetServerWorldTimeSeconds() : Now,Now,0.f);
     Ready = true;
+    if (IsWildwood() && Soil && Soil->Parent && Soil->Parent->GetPathName()==
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
+    {
+        LitterFrames=0;
+        LitterTotalMs=LitterPeakMs=0.;
+        LitterGround=MakeShared<Verdant::Aesthetica::Litter::FBinding>();
+        BuildingLitter=LitterGround->Start(*this,Soil.Get())==Verdant::Aesthetica::Litter::EStage::Rows;
+        const auto* Frozen=ReadyCanopy();
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_LITTER building=%d digest=%08x snapshot=%016llx"),
+            int(BuildingLitter),Digest,Frozen ? uint64(Frozen->Snapshot()) : uint64(0));
+    }
 #if UE_BUILD_DEVELOPMENT
     if (Valley || FParse::Param(FCommandLine::Get(),TEXT("GenesisSurvey")))
     {
@@ -1253,6 +1294,24 @@ void AIsland::Tick(float DeltaSeconds)
     else UpdateSun(Time);
     UpdateClouds(Time,Now);
     ApplyWeather(Time,Now,DeltaSeconds);
+    if (BuildingLitter && LitterGround)
+    {
+        using Verdant::Aesthetica::Litter::EStage;
+        const double BeginLitter=FPlatformTime::Seconds();
+        const EStage LitterStep=LitterGround->Advance(*this,Soil.Get());
+        const double LitterMs=1000.*(FPlatformTime::Seconds()-BeginLitter);
+        ++LitterFrames;
+        LitterPeakMs=FMath::Max(LitterPeakMs,LitterMs);
+        LitterTotalMs+=LitterMs;
+        if (LitterStep==EStage::Pending && LitterMs>.25)
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_LITTER pending_ms=%.4f"),LitterMs);
+        if (LitterStep==EStage::Bound || LitterStep==EStage::Fallback)
+        {
+            BuildingLitter=false;
+            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_LITTER bound=%d frames=%d total_ms=%.4f peak_ms=%.4f"),
+                int(LitterStep==EStage::Bound),LitterFrames,LitterTotalMs,LitterPeakMs);
+        }
+    }
     UpdateShore(Time);
     if (MeadowWind && Ready && Surface)
         if (const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0))

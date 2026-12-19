@@ -33,6 +33,23 @@ def audit(log):
     assert len({row[0] for row in eyes})==1
     assert re.findall(r"VALLEY_GENESIS recipe=8 digest=(\w+)", data)==[eyes[0][0]]
     keys = re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)
+    if "-WildwoodWater" in data:
+        (samples,points),=re.findall(r"WILDWOOD_RIVER film=M_Freshwater sampled=(\d+) points=(\d+)",data)
+        assert int(samples)>0 and samples==points
+    if "-WildwoodLitter" in data:
+        assert "WILDWOOD_LITTER fallback" not in data and "WILDWOOD_LITTER bound=1" in data
+        assert "material=MI_Litter " in data and "soil=MI_Litter" in data
+        assert data.index("WILDWOOD_LITTER bound=1")<data.index('CsvExecCommand : Shot" [Frame 820]')
+    if "-WildwoodRegrowth" in data:
+        assert "WILDWOOD_REGROWTH fallback" not in data and data.count("WILDWOOD_REGROWTH proposed=")==1
+        assert data.index("WILDWOOD_REGROWTH proposed=")<data.index('CsvExecCommand : Shot" [Frame 820]')
+    if "-WildwoodScarps" in data:
+        assert "WILDWOOD_SCARPS fallback" not in data
+        (n, kept, skipped, groups), = re.findall(r"WILDWOOD_SCARPS accepted=(\d+) visible=(\d+) omitted=(\d+) groups=(\d+)",data)
+        assert int(n)==int(kept)+int(skipped) and int(kept)>0 and int(groups)==3
+    for flag, prefix, total in (("Leader","RedSpruceLeader",3),("Folia","Folia",8)):
+        if "-Wildwood"+flag in data:
+            assert len(set(re.findall("WILDWOOD_FORM code=[0-9]+ mesh=SM_"+prefix+r"_(\w+)",data)))==total
     study = "-WildwoodStudy" in data
     if study:
         assert not keys and "-VerdantGenesis" in data and "-ValleySeed=204" in data
@@ -49,7 +66,8 @@ def audit(log):
     if keys[3:-2]==["Down"]*7:
         assert eyes[0][0]=="845b1ddb"
         proof=wildwood_receipt(data.split("VALLEY_GENESIS recipe=8")[1],
-            cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data)
+            cover="-WildwoodFloorControl" not in data,vale="-WildwoodHerbControl" not in data,
+            litter="-WildwoodLitter" in data)
         assert proof and proof[0]==("1608","1541","1566","13","6911f098e9386a2b")
         assert proof[1][:4]==("17122","16339","1541","665")
     for e, desired in zip(eyes, ((12.,90.),(-72.,12.))):
