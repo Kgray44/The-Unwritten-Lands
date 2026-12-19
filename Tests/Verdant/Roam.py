@@ -84,6 +84,28 @@ def scrambled(value):
     return value^(value>>16)
 
 
+def shade_receipt(data,digest):
+    """Check this optional layer independently of the earlier forest."""
+    if "-WoodlandShade" not in data:
+        assert "WILDWOOD_SHADE " not in data and "WILDWOOD_DRIFTS " not in data
+        return
+    assert "-WoodlandSample" in data and "-WildwoodStudy" not in data
+    assert "WILDWOOD_DISPLAY generation=5" in data
+    planned,ids,counts={
+        "845b1ddb":(1478,"e4e574ee6f7d4059",(445,896,15,97)),
+        "996ef6ce":(608,"f51e83a9ee56e2fc",(184,353,5,55)),
+        "cdc194a5":(1156,"db42e83bf294250c",(377,691,9,69)),
+    }[digest]
+    stop=data.index('CsvExecCommand : Shot" [Frame 820]')
+    header=f"WILDWOOD_DRIFTS proposed={planned} added={sum(counts)} ids={ids} bytes="
+    assert data.count("WILDWOOD_DRIFTS ")==1 and data.index("WILDWOOD_EXTRA layer=Juvenile")<data.index(header)<stop
+    assert data.count("WILDWOOD_SHADE ")==4
+    rows=re.findall(r"WILDWOOD_SHADE code=(\d+) form=(\w+) total=(\d+) class=(\d)\b",data[:stop])
+    names=("Nursery_SpruceSeedling","Young_CopperCurl","Young_ForkedFan","Young_LowTuft")
+    assert rows==[(str(code),name,str(count),stem) for code,name,count,stem in zip((414,503,504,518),names,counts,"1332")]
+    print("Under spruce",ids,sum(counts),counts)
+
+
 def check_sample(data,eyes):
     """Confirm that the labelled views are the selected world sites."""
     digest=eyes[0][0]
@@ -152,6 +174,7 @@ def audit(log):
         print(mode,light[0])
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    shade_receipt(data,eyes[0][0])
     if "-WoodlandSample" in data:
         sites=SAMPLE
         check_sample(data,eyes)

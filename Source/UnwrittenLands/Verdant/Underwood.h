@@ -2,6 +2,9 @@
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
 #include "Biosphere/AdvanceGrowth.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Biosphere/DryShade.h"
+#endif
 #include "Arbor/Wetland.h"
 #include "Arbor/Underspray.h"
 #include "WoodlandBank.h"
@@ -17,15 +20,26 @@ namespace W=Biosphere::Woodland;
 using Batch=UHierarchicalInstancedStaticMeshComponent;
 inline constexpr int GroundSlots=17, BrushEnd=GroundSlots+int(std::size(Biosphere::Copse::Forms));
 inline constexpr int FirEnd=BrushEnd+int(std::size(Arbor::Juvenile::Forms));
-inline constexpr int Slots=FirEnd+int(std::size(Arbor::Wetland::Forms));
+inline constexpr int BankEnd=FirEnd+int(std::size(Arbor::Wetland::Forms));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// The last four ground models (414, 503, 504, 518) can be reused without
+// mutating the earlier registrations or changing their ordered receipts.
+inline constexpr int ShadeSlots=4, Slots=BankEnd+ShadeSlots;
+inline constexpr int Model(int K) { return K<BankEnd ? K : GroundSlots-ShadeSlots+K-BankEnd; }
+#else
+inline constexpr int Slots=BankEnd;
+inline constexpr int Model(int K) { return K; }
+#endif
 inline unsigned Code(int K)
 {
+    K=Model(K);
     if (K>=FirEnd) return Arbor::Wetland::Forms[K-FirEnd].Code;
     if (K>=BrushEnd) return Arbor::Juvenile::Forms[K-BrushEnd].Code;
     return K>=GroundSlots ? unsigned(K-GroundSlots+521) : K<14 ? unsigned(K+401) : K==16 ? 518u : unsigned(K+489);
 }
 inline int Class(int K)
 {
+    K=Model(K);
     if (K>=FirEnd) return Arbor::Wetland::Forms[K-FirEnd].StemClass;
     if (K>=BrushEnd) return Arbor::Juvenile::Forms[K-BrushEnd].StemClass;
     if (K>=GroundSlots) return Biosphere::Copse::Find(Code(K))->StemClass;
@@ -40,6 +54,7 @@ inline bool DenseShoots()
 }
 inline FString Name(int K)
 {
+    K=Model(K);
     if (K>=FirEnd) return FString::Printf(TEXT("Wetland_%s"),UTF8_TO_TCHAR(Arbor::Wetland::Forms[K-FirEnd].Name));
     if (K>=BrushEnd) return FString::Printf(TEXT("%s_%s"),DenseShoots() ? TEXT("Underspray") : TEXT("Juvenile"),
         UTF8_TO_TCHAR(Arbor::Juvenile::Forms[K-BrushEnd].Name));
@@ -89,6 +104,8 @@ struct FLayer
     TUniquePtr<W::AdvanceGrowth> Growth;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
+    TUniquePtr<W::DryShade> Drifts;
+    FSection Shade;
 #endif
     bool BrushReady=false;
     TArray<FTransform> Poses[Slots];
@@ -131,7 +148,7 @@ struct FLayer
             else if (Wildwood::ReviewLayer(TEXT("WildwoodStudy")))
             {
                 if (Wildwood::ReviewLayer(TEXT("WildwoodJuvenile"))) Juveniles.Request(Assets,BrushEnd,FirEnd);
-                if (Wildwood::ReviewLayer(TEXT("WildwoodWetland"))) Wetland.Request(Assets,FirEnd,Slots);
+                if (Wildwood::ReviewLayer(TEXT("WildwoodWetland"))) Wetland.Request(Assets,FirEnd,BankEnd);
             }
 #endif
         }
@@ -145,7 +162,7 @@ struct FLayer
     }
 
     template<class Stand>
-    bool Fit(const Stand& S,const W::World& Terrain,const W::Bud& B)
+    bool Fit(const Stand& S,const W::World& Terrain,const W::Bud& B,int ExtraSlot=INDEX_NONE)
     {
         for (const auto& V:Large)
             if (FMath::Square(B.X-V.X)+FMath::Square(B.Y-V.Y)<=FMath::Square(B.RadiusM+V.Z)) return true;
@@ -160,6 +177,9 @@ struct FLayer
         if (!Hit) return true;
         const auto Sample=Confluence::At(*S.Owner.Get(),S.Origin.TransformPosition(Local));
         if (Sample.World!=S.World || Sample.Body!=Confluence::EBody::Dry) return true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (ExtraSlot!=INDEX_NONE) return StoreExtra(Shade,ExtraSlot,B,*Hit);
+#endif
         if (Arbor::Juvenile::Find(B.Code))
             return StoreExtra(Juveniles,BrushEnd+int(B.Code)-441,B,*Hit);
         const int K=B.Code>=521 ? GroundSlots+int(B.Code)-521 : B.Code<501 ? int(B.Code)-401 : B.Code==518 ? 16 : int(B.Code)-489;
@@ -195,9 +215,10 @@ struct FLayer
     }
 
     template<class Stand>
-    bool Send(Stand& S,int K,int Original)
+    bool Send(Stand& S,int Slot,int Original)
     {
-        if (Poses[K].IsEmpty()) return true;
+        if (Poses[Slot].IsEmpty()) return true;
+        const int K=Model(Slot);
         auto* Mesh=K>=FirEnd ? Cast<UStaticMesh>(Wetland.Meshes[K-FirEnd].ResolveObject()) :
             K>=BrushEnd ? Cast<UStaticMesh>(Juveniles.Meshes[K-BrushEnd].ResolveObject()) :
             K>=GroundSlots ? Cast<UStaticMesh>(BrushPaths[K-GroundSlots].ResolveObject()) :
@@ -225,7 +246,7 @@ struct FLayer
         }
         if (!Mat) return false;
         auto* Group=NewObject<Batch>(S.Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
-        Pending[K]=Group;
+        Pending[Slot]=Group;
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
         Group->SetStaticMesh(Mesh);
@@ -236,9 +257,9 @@ struct FLayer
         Group->SetEvaluateWorldPositionOffset(Stem!=0);
         Group->SetCullDistances(Stem ? 2600 : 1450,Stem ? 3700 : 2300);
         Group->InstancingRandomSeed=int32(Coast::Scramble(S.Field.Seed^Code(K))&0x7ffffffeu)+1;
-        Group->AddInstances(Poses[K],false,false,false);
+        Group->AddInstances(Poses[Slot],false,false,false);
         Group->RegisterComponent();
-        return Group->IsRegistered() && Group->GetInstanceCount()==Poses[K].Num();
+        return Group->IsRegistered() && Group->GetInstanceCount()==Poses[Slot].Num();
     }
 
     enum class Result { Pending, Failed, Done };
@@ -385,13 +406,17 @@ struct FLayer
         return BrushCount>0 ? Result::Done : Result::Failed;
     }
 
-    // The original 21 display groups stay staged until both optional layers
-    // have either completed or relinquished their own registrations.
+    // Reused forms own no additional asset requests. Their hidden batches
+    // still require separate publication, readiness checks and rollback.
+    static int SectionSize(const FSection& Part,int First)
+    {
+        return First==BankEnd ? Slots-BankEnd : Part.Meshes.Num();
+    }
     template<class Stand>
     Result PublishSection(Stand& S,int Original,FSection& Part,int First)
     {
         if (!Part.Count) return Result::Failed;
-        if (Part.Sent<Part.Meshes.Num())
+        if (Part.Sent<SectionSize(Part,First))
             return Send(S,First+Part.Sent++,Original) ? Result::Pending : Result::Failed;
         for (int K=First;K<First+Part.Sent;++K)
         {
@@ -410,11 +435,19 @@ struct FLayer
         if (Status==Result::Done)
         {
             ExtraCount+=Part.Count;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (First==BankEnd)
+            {
+                UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRIFTS proposed=%d added=%d ids=%016llx bytes=%llu"),
+                    Part.Checked,Part.Count,Part.Ids,uint64(Drifts->Bytes()));
+                return;
+            }
+#endif
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_EXTRA layer=%s proposed=%d added=%d ids=%016llx"),
                 Kind,Part.Checked,Part.Count,Part.Ids);
             return;
         }
-        for (int K=First;K<First+Part.Meshes.Num();++K)
+        for (int K=First;K<First+SectionSize(Part,First);++K)
         {
             if (auto* B=Pending[K].Get()) B->DestroyComponent();
             Pending[K].Reset();
@@ -446,6 +479,26 @@ struct FLayer
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    template<class Stand,class Time>
+    Result GrowShade(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
+    {
+        if (!Growth || !Growth->Ready() || !Drifts) return Result::Failed;
+        while (!Drifts->Ready() && Left())
+            if (!Drifts->Step(Trees,Terrain,Token,Work,*Thicket,*Growth,1)) return Result::Failed;
+        if (!Drifts->Ready()) return Result::Pending;
+        const auto Rows=Drifts->Resolve(Trees,Terrain,Token,Work,*Thicket,*Growth);
+        if (!Rows) return Result::Failed;
+        while (Shade.Checked<int(Rows->size()) && Left())
+        {
+            const auto& B=(*Rows)[Shade.Checked++];
+            int K=BankEnd;
+            while (K<Slots && Code(K)!=B.Code) ++K;
+            if (K==Slots || !Fit(S,Terrain,B,K)) return Result::Failed;
+        }
+        if (Shade.Checked<int(Rows->size()) || !Left()) return Result::Pending;
+        return PublishSection(S,Original,Shade,BankEnd);
+    }
+
     template<class Stand,class Time>
     Result GrowMargin(Stand& S,const W::Canopy& Trees,const W::World& Terrain,int Original,const Time& Left)
     {
@@ -524,10 +577,28 @@ struct FLayer
             const auto Step=GrowYoung(S,Trees,Terrain,Original,Left);
             if (Step==Result::Pending) return Step;
             FinishSection(Juveniles,BrushEnd,TEXT("Juvenile"),Step);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Step==Result::Done && Wildwood::YoungForest() && !Wetland.Meshes.Num() &&
+                Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandShade")))
+            {
+                Drifts=MakeUnique<W::DryShade>();
+                if (Drifts->Begin(Trees,Terrain,Token,Work,*Thicket,*Growth)) return Result::Pending;
+                FinishSection(Shade,BankEnd,TEXT("Shade"),Result::Failed);
+                Drifts.Reset();
+            }
+#endif
             Growth.Reset();
             return Result::Pending;
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Drifts)
+        {
+            const auto Step=GrowShade(S,Trees,Terrain,Original,Left);
+            if (Step==Result::Pending) return Step;
+            FinishSection(Shade,BankEnd,TEXT("Shade"),Step);
+            Drifts.Reset();
+            Growth.Reset();
+        }
         if (!Wetland.Finished && Wetland.Meshes.Num())
         {
             const auto Step=GrowMargin(S,Trees,Terrain,Original,Left);
