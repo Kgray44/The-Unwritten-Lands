@@ -76,6 +76,15 @@ static void Walkway(const V::World& base,const V::World& w)
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+    const int origin=V::Index(128,128);
+    for (int side:{1,-1})
+    {
+        const auto slope=[](int k){return 1100-V::X(k)*12;};
+        const auto barrier=[&](int k){return slope(k)+(k==origin+1+side*V::Width?60:0);};
+        assert(T::Drift::Descends(slope,origin,2,2*side));
+        assert(barrier(origin)>barrier(origin+2+2*side*V::Width));
+        assert(!T::Drift::Descends(barrier,origin,2,2*side));
+    }
     const Coast::Field f{204,512.,84.};
     const auto base=V::Drumlins::Generate(f);
     const auto prior=V::Spurs::Generate(f);

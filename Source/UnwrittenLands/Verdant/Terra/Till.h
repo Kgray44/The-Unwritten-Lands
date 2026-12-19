@@ -63,6 +63,31 @@ inline void Settle(const World& w,RF::Land& land)
     RF::Carry(w,land);
 }
 
+// Every breakpoint of a short parcel path is an X, Y or X+Y grid
+// crossing. Offsets up to two cells give denominators of 1,2,3,4.
+// Twelfths include every breakpoint. Each face is linear in between.
+template<class Height>
+inline bool Descends(const Height& height,int from,int dx,int dy)
+{
+    if (dx<1 || dx>2 || dy< -2 || dy>2) return false;
+    const auto at=[&](int t)
+    {
+        const int u=dx*t,v=24+dy*t;
+        const int k=from+u/12+(v/12-2)*Width;
+        const int i=u%12,j=v%12;
+        return std::abs(12-i-j)*height(i+j>12?k+1+Width:k)+
+            std::min(i,12-j)*height(k+1)+std::min(j,12-i)*height(k+Width);
+    };
+    int previous=at(0);
+    for (int t=1;t<=12;++t)
+    {
+        const int current=at(t);
+        if (current>=previous) return false;
+        previous=current;
+    }
+    return true;
+}
+
 inline bool Outwash(const World& w,RF::Land& land)
 {
     using Coast::Ramp;
@@ -118,6 +143,9 @@ inline bool Outwash(const World& w,RF::Land& land)
                 if (std::abs(row)>12 || x+4*reach>64) continue;
                 const int to=point(x+4*reach,row);
                 if (!room(to) || land[to].Removed) continue;
+                // Check the floor at the instant of transport. A new bar
+                // may block this run, so recheck before every later move.
+                if (!Descends(height,from,reach,offset*bank)) continue;
                 const int fall=height(from)-height(to);
                 // Limit each transfer to the remaining local fall.
                 int step=std::min({remaining,35-land[to].Deposit,(fall-1)/2});
