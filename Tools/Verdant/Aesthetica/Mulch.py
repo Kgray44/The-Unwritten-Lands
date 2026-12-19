@@ -24,7 +24,9 @@ SITE = """    float2 vlGridUV = (clamp(vlP,-512.,512.)*.5+256.5)/513.;
     float vlDrop = smoothstep(.018,.58,vlSite.x+vlSite.y);"""
 NEAR = "float vlNear = 1.-smoothstep(.005,.016,vlWidth);"
 APRON = "vcDryLand*veApron*(1.-vcMask)*(.78+.22*vbBar)"
-BROKEN = APRON+"*(1.-vmHold)"
+# The dry chips must come back as soon as their covering detail leaves,
+# including when only the coarse mips are resident. The tint fades later.
+BROKEN = APRON+"*(1.-vmHold*vlNear)"
 RETAIN = """
 // On gentle woodland benches only, shed material can lodge between
 // outcrops or over fine silt. Do not extend it onto a moving beach, a

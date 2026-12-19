@@ -6,12 +6,14 @@ uses the interpolated grade proxy and 3.5 mm width, with no streamed mip,
 shadow, occlusion, rain or exposure model. Never moves a single plant.
 """
 import argparse
+from hashlib import sha256
 from pathlib import Path
 import re
 
 import numpy as np
 
 import BankScale
+from FractureScale import Bake,read
 from UnderstoryScale import CASES, LitterScale, field, ground, load, u
 
 ROUTES = (("SaplingsA","845b1ddb","Rill204/BankA.bin",BankScale.DIGEST),
@@ -101,6 +103,45 @@ def evaluate(grid,crown,xy):
     return old,new,allowed,hold,land*apron,canopy
 
 
+def chips(grid,xy,apron,held):
+    # The two dry Drumlins windows only. Full signed coverage, sea zero,
+    # no bank input. Approximate the footprint over the sloping plane.
+    raw = (Bake.DEST/"F2/T_Shingle_ORH.tga").read_bytes()
+    assert sha256(raw).hexdigest()=="f3f2ea16edc5c22d613cbec946d28cd9a059c12d8003ad4211680148df7ec2dd"
+    mips = [np.frombuffer(raw,np.uint8,offset=18).reshape(1024,1024,3)[:,:,:1]/255.]
+    for power in reversed(range(10)):
+        n = 2**power
+        mips.append(mips[-1].reshape(n,2,n,2,1).mean((1,3)))
+    def chart(pos):
+        z,nz,sand,delta = field(pos,grid)[:,[0,6,7,8]].T
+        _,(x,y,a,b,_,_) = ground(np.column_stack((pos,z)),np.full(len(pos),.0035))
+        # At Hemlock a small amount of shore potential remains, but
+        # vertex rock excludes sand. Verify the actual maximum inputs.
+        coast = 1.-u(1.38,3.86,z+1.75*(.65*x+.45*y+.28*a+.16*b))
+        beach = coast*u(.07,.93,sand+.23*x+.17*a+.08*b)*u(.017,.063,delta)
+        assert not np.any(beach) and (1.-nz).max()<.035
+        uv = pos@np.array([[.96,.28],[-.28,.96]])/1.28
+        uv += np.column_stack((.137*x+.042*y,.118*x-.031*y))
+        return uv,u(-.25,.27,.72*x-.53*y+.24*a)
+    uv,bar = chart(xy)
+    dx,dy = [chart(xy+step)[0]-uv for step in ([.0035,0.],[0.,.0035])]
+    high = np.clip(.22+2.55*(read(mips,uv,dx,dy,0)[0][:,0]-.5),0.,1.)
+    def mix(share):
+        zone = .88*apron*(.78+.22*bar)*(1.-share)
+        return np.clip(zone*(.67+.28*bar+(.88*high-.21)*(1.-zone)),0.,1.)
+    print("dry shingle weight at 3.5 mm, control and proposed",np.round([mix(0.).mean(),mix(held).mean()],4))
+    # Keep the surface inputs fixed to isolate the residency crossfade.
+    for size in (64.,128.,256.,2048.):
+        resident = u(64.,256.,size)
+        prev = mix(held*resident)
+        for width in np.linspace(.005,.016,121):
+            w = mix(held*resident*(1.-u(.005,.016,width)))
+            assert abs(w-prev).max()<.013
+            if size==64. or width>=.016:
+                assert np.array_equal(w,mix(0.))
+            prev = w
+
+
 def main(evidence):
     for route,(name,cover,mesh,cd,gd,_) in zip(ROUTES,CASES):
         grid = load(mesh,gd,(257,257,12),"<f4").astype(float)
@@ -125,11 +166,12 @@ def main(evidence):
             y,x = np.mgrid[-30:31,-30:31]
             support = center+np.column_stack((x.ravel(),y.ravel()))*.01
             before,after,_,held,apron,parents = evaluate(grid,crown,support)
-            print("60 cm window, mean layer before, after, exposed apron before, after, parent mass",
+            print("60 cm window, layer before, after, dry apron input before, after, parent mass",
                   np.round([before.mean(),after.mean(),apron.mean(),(apron*(1.-held)).mean(),
                             parents[:,:2].sum(axis=1).mean()],4))
             if name=="Drumlins":
                 assert (after-before).mean()>.25
+                chips(grid,support,apron,held)
             else:
                 assert (after-before).mean()<.08
 

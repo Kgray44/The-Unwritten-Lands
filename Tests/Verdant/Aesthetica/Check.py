@@ -92,6 +92,8 @@ class SurfaceTests(unittest.TestCase):
         self.assertNotRegex(Mulch.RETAIN,r"ddx|ddy|Seed|Time|Camera|GroundWetness|Position")
         self.assertLess(combined.index("vmHold *="),combined.index("float vlReplace"))
         self.assertIn("step(.999,CanopyValid)*saturate(LitterMix)*vkMix",Mulch.RETAIN)
+        self.assertIn("*(1.-vmHold*vlNear)",Mulch.BROKEN)
+        self.assertLess(combined.index("vlNear *="),combined.index(Mulch.BROKEN))
         # Recover the previous Mulch recipe at the same anchors. The new
         # gate can only add litter cover and mask the competing dry chips.
         restored = combined.replace(Mulch.BROKEN,Mulch.APRON).replace(Mulch.RETAIN,"")
