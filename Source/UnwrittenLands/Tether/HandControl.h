@@ -105,7 +105,7 @@ public:
         const auto& Tag = Rope.Current.Tag;
         if (!Active || !Applied.Ticket || Applied.Tag!=Tag || Tag.Identity!=Gauge.Accepted.Identity ||
             Tag.Route!=Gauge.Accepted.Route || Tag.Step<=Gauge.Accepted.Step ||
-            Book.Status!=Applied.Status) return false;
+            Book.Tag!=Tag || Book.Status!=Applied.Status) return false;
         if (Applied.EndsLine() && Rope.Mode==Phase::Released)
         {
             Release();

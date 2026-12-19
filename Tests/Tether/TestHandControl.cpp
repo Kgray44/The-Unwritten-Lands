@@ -65,6 +65,9 @@ struct Stand
         Store-=P.InputJ;
         Load.Mount=Rope.Read().Current.A;
         Load.VelocityMs=Load.VelocityMs+Load.AccelerationMs2*P.Seconds+P.A.ImpulseNs*Load.InverseKg;
+        auto Stale=Winch.Read();
+        --Stale.Tag.Step;
+        CHECK(!Lever.Observe(P,Rope.Read(),Stale));
         CHECK(Lever.Observe(P,Rope.Read(),Winch.Read()));
         CHECK(!Lever.Observe(P,Rope.Read(),Winch.Read()));
         const auto& G=Lever.Read();
