@@ -185,13 +185,25 @@ static bool Plan(const Trail& Path,Carrier& Trees,FWildSite& Site)
         auto First=Base+FirstDir*(126.*Leg.Tree.GetScale3D().X);
         auto Last=Loop ? First+FirstDir*(85.+98.*Unit(Site.Key^Site.ClimbAttempt)) :
             To.Tree.GetLocation()+Radial(To.Tree,B->Angle)*(126.*To.Tree.GetScale3D().X);
-        if (FVector::Dist2D(First,Last)<50. || FVector::Dist2D(Last,Site.Origin)>HomeRadius+145. ||
-            !Path.Dry(First) || !Path.Dry(Last) || !Path.Pass(First,Last)) continue;
+        if (FVector::Dist2D(First,Last)<50. || FVector::Dist2D(Last,Site.Origin)>HomeRadius+145.) continue;
+        const auto Line=(Last-First).GetSafeNormal2D();
+        const auto FitEnd=[&](FVector& End,double Sign,FWildFoothold& Forward)
+        {
+            FWildFoothold Reverse;
+            const auto Shift=Pad([&](double Cm,bool Back)
+            {
+                return Path.PlantFeet(End+Line*(Sign*Cm),Back?-Line:Line,Back?Reverse:Forward);
+            });
+            if (!Shift) return false;
+            End+=Line*(Sign*(*Shift));
+            return Path.Dry(End);
+        };
+        FWildFoothold F,L;
+        if (!FitEnd(First,1.,F) || !FitEnd(Last,-1.,L) ||
+            FVector::Dist2D(First,Last)<50. || !Path.Pass(First,Last)) continue;
         auto Arrival=Leg;
         Arrival.Tree=To.Tree;
-        FWildFoothold F,L;
-        if (!Path.PlantFeet(First,Last-First,F) || !Path.PlantFeet(Last,Last-First,L) ||
-            !Path.ClearArc(Grasp(Leg,*A,0.).Body,F.Body,14.,8) ||
+        if (!Path.ClearArc(Grasp(Leg,*A,0.).Body,F.Body,14.,8) ||
             (!Loop && !Path.ClearArc(L.Body,Grasp(Arrival,*B,0.).Body,14.,8)) ||
             !Path.CanRise(Leg,*A) || (!Loop && !Path.CanRise(Arrival,*B))) continue;
         auto& Route=Site.Crossing;
@@ -345,8 +357,11 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     {
         FWildFoothold Feet;
         const auto D=Goal-P;
+        auto Facing=D;
+        if (FVector::DistSquared2D(Goal,Route.First)<1.) Facing=Route.First-Route.Last;
+        if (FVector::DistSquared2D(Goal,Route.Last)<1.) Facing=Route.Last-Route.First;
         if (D.SizeSquared2D()<1. || (Danger && Merit(Flat(D),People)<0.) ||
-            !Path.PlantFeet(Goal,D,Feet) || FMath::Abs(Feet.Body.Z-P.Z)>.38*D.Size2D() ||
+            !Path.PlantFeet(Goal,Facing,Feet) || FMath::Abs(Feet.Body.Z-P.Z)>.38*D.Size2D() ||
             !Path.ClearArc(P,Feet.Body,Evade?8.:5.5,4)) return false;
         ++Route.Bounds;
         const bool Feed=!Evade && ((Loop && FVector::DistSquared2D(Goal,Route.Last)<1.) ||
@@ -355,6 +370,7 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
     };
     for (int I=0;Choice && I<2;++I)
     {
+        if (I && Route.bReturn && Loop) break; // no second tree beyond the feeding patch
         const bool Back=I?!Route.bReturn:Route.bReturn;
         if ((Back && !Home) || (!Back && (Loop?AtLast:!Other))) continue;
         auto D=Back?ToHome:ToNext;
@@ -366,7 +382,13 @@ static bool Travel(const Trail& Path,Carrier& Trees,FWildSite& Site,bool Threat,
             const auto Target=Back?Grasp(Leg,Grip(Leg.To),0.):Grasp(Arrival,Grip(Route.OtherGrip),0.);
             if (Path.ClearArc(P,Target.Body,14.,8)) return Send(Ascend,Target,Danger?.29:.39,14.,0.);
         }
-        else if (TryBound(P+D.GetSafeNormal2D()*Step(D.Size2D(),Danger,Seed),Danger)) return true;
+        else
+        {
+            const double Length=Step(D.Size2D(),Danger,Seed);
+            const auto Direction=D.GetSafeNormal2D();
+            if (TryBound(P+Direction*Length,Danger) ||
+                (Length>26. && TryBound(P+Direction*(Length*.61),Danger))) return true;
+        }
         Route.bReturn=WasBack;
     }
     // A visitor can stand across the line to both trunks. Try an outward

@@ -87,6 +87,17 @@ int Flight(Hare::XY home,Hare::XY next,const People& people,bool returning,bool 
     return std::abs(rank)<.09 ? (returning?-1:1) : rank>0.?-1:1;
 }
 
+// A small patch straddling a triangle seam can carry the front paws
+// on the way out and leave the rear paws unsupported on return. Fit both
+// directions at one station. Offsets are centimetres along the proposed run.
+template<class CanPlant>
+std::optional<double> Pad(CanPlant fits)
+{
+    for (const double shift:{0.,12.,22.})
+        if (fits(shift,false) && fits(shift,true)) return shift;
+    return {};
+}
+
 // A failed probe is not a feeding pause. A continuing alarm must
 // respect its retry deadline unless a previously unavailable route opens.
 inline bool RetryDue(double now,double deadline,bool fresh,std::uint32_t before,std::uint32_t available)

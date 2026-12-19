@@ -54,6 +54,11 @@ int main()
         assert(RetryDue(now,1.32,false,13,15));
     }
     assert(RetryDue(1.32,1.32,false,13,13));
+    // Ridge, stem 876190236785. At the original endpoint, measured
+    // normal Z was .937 outward but only .910 facing the return grip.
+    assert(Pad([](double offset,bool back){return offset>0. || !back;})==12.);
+    assert(Pad([](double offset,bool){return offset>=20.;})==22.);
+    assert(!Pad([](double,bool back){return !back;}));
     int legs=0;
     for (bool fleeing:{true,false}) for (int cm=50;cm<=980;++cm)
     {
