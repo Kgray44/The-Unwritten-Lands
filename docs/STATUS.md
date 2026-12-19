@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Project Tether • initial editor result
+
+PR 86 was merged and reconciled with the game changes. Windows 141 remains the ordinary release. No Tether package has been promoted.
+
+- **PASS** Line142B corrected TestShot on 3a0d6f17. Grapple142B built for Development Editor. Hook142A entered Wildwood in standalone and drew, fired, changed view and stowed. The first-person range miss returned. Wildwood also completed the new bank population with 8 alders and 25 willows across both sides.
+- **FAIL** Both ledge shots glanced and returned. Third-person range flight lost the span. The first-person grip appeared empty and the third-person launcher was obscured. Two independent reviews of this same run confirmed the limitations. The original tri-centre bedrock value of .363 overestimated the hit locations. Reconstructing the field from the archived faces and adjacent scatter samples suggests .229 and .231, below .25. The precise live refusal is still unknown. No changes to support thresholds.
+- **NOT RUN** The corrected route and arm alignment, camera recovery, matched cost and the two other bank populations need fresh editor checks. Run CheckLine.ps1 with a new receipt and -DriveOnly for TestHandControl and GrappleTransfer. The new movement adapter has no gameplay activation. Ingenuity reported 1.02041466 m in one second against an 80 kg fixture on its independent drive branch. No player lift is established by that result.
+
 ## Windows 141 published • Tether integration underway
 
 The verified Windows pointer is 141 at d35e4dd1. Play.cmd opens the combined solo Workshop, redesigned field book, photo gallery and woodland presentation. Packaged checks passed for all nine trips. The lamp wiring and cable walk below were exercised in editor standalone. They need a separate packaged interaction check. The new grapple and the riverbank change after 141 are absent from this package.
