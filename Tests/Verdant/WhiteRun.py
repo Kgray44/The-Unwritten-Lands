@@ -47,6 +47,46 @@ def check(log,control,spindrift=False):
     return poses,water
 
 
+def highlights(log):
+    """Bright connected marks, including reflection and gravel. Not a foam mask."""
+    import numpy as np
+    from PIL import Image
+    folder=log.parents[1]/"Tests"/("BookRoute-"+log.stem)/"Saved/Screenshots/WindowsEditor"
+    counts=[]
+    for frame in range(15,28):
+        with Image.open(folder/f"ScreenShot{frame:05}.png") as pic:
+            assert pic.size==(1280,720)
+            rgb=np.asarray(pic.convert("RGB"),dtype=np.float32)
+        # Follow the near run as the camera crosses from left bank to right.
+        # Report the last three glare-dominated frames separately.
+        mid=round(866-45*(frame-15))
+        roi=rgb[424:696,mid-157:mid+157,:]
+        y=roi@np.array([.2126,.7152,.0722])
+        integral=np.pad(y,13,mode="reflect").cumsum(0).cumsum(1)
+        mean=(integral[26:,26:]-integral[:-26,26:]-integral[26:,:-26]+integral[:-26,:-26])/676.
+        marks=(y>172)&(y-mean>=24)&(roi[:,:,2]>137)
+        peak=large=0
+        for row,col in zip(*marks.nonzero()):
+            if not marks[row,col]:
+                continue
+            queue=[(row,col)]
+            marks[row,col]=False
+            for i,j in queue:
+                for a in range(max(0,i-1),min(i+2,len(y))):
+                    for b in range(max(0,j-1),min(j+2,len(y[0]))):
+                        if marks[a,b]:
+                            queue.append((a,b))
+                            marks[a,b]=False
+            peak=max(peak,len(queue))
+            if len(queue)>=96:
+                large+=len(queue)
+        counts.append((peak,large,float(y.mean()),float(np.mean(y>245))*100))
+    print(log.stem,"largest bright mark per frame",[k for k,*_ in counts])
+    print("15–24 median largest / large area / luma, 25–27 mean glare %",
+          *np.median(counts[:10],axis=0)[:3].round(2),np.mean(counts[10:],axis=0)[3].round(3))
+    return counts
+
+
 def visits(log):
     windows=log.stem.endswith("Smoke")
     read(log,windows)
@@ -77,7 +117,9 @@ if __name__=="__main__":
         print(glide())
     elif sys.argv[1]=="--spindrift":
         assert check(Path(sys.argv[2]),False)==check(Path(sys.argv[3]),False,True)
-        print("PASS WhiteRun and Spindrift on the same reach, scan and return")
+        print("PASS WhiteRun and riffle spray on the same reach, scan and return")
+        for name in sys.argv[2:]:
+            highlights(Path(name))
     elif sys.argv[1]=="--visits":
         assert len(sys.argv)>2
         for name in sys.argv[2:]:
