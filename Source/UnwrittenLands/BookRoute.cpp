@@ -230,6 +230,59 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         }
         if (!Clear) return false;
     }
+    else if (Command==TEXT("Fir") || Command==TEXT("Hemlock") ||
+             Command==TEXT("Rush") || Command==TEXT("Bluejoint"))
+    {
+        if (!Island.IsWildwood() || !FParse::Param(FCommandLine::Get(),TEXT("WildwoodBotany")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudy"))) return false;
+        // Select a real, registered grant. Ranking by local centimetres
+        // keeps the choice independent of instance reorder and view LOD.
+        const TCHAR* Form=Command==TEXT("Fir") ? TEXT("SM_Juvenile_CandleFir") :
+            Command==TEXT("Hemlock") ? TEXT("SM_Juvenile_BowHemlock") :
+            Command==TEXT("Rush") ? TEXT("SM_Wetland_SoftRush") : TEXT("SM_Wetland_Bluejoint");
+        TArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
+        Island.GetComponents(Groups);
+        uint32 Rank=0;
+        int32 Seen=0;
+        bool Found=false;
+        for (auto* Batch:Groups)
+        {
+            if (!Batch || !Batch->IsRegistered() || !Batch->IsVisible() || !Batch->GetStaticMesh() ||
+                Batch->GetStaticMesh()->GetName()!=Form) continue;
+            for (int32 I=0;I<Batch->GetInstanceCount();++I)
+            {
+                FTransform Pose;
+                if (!Batch->GetInstanceTransform(I,Pose,true)) return false;
+                const FVector Root=Origin.InverseTransformPosition(Pose.GetLocation());
+                const uint32 H=Coast::Scramble(Island.Digest^uint32(FMath::RoundToInt(Root.X))^
+                    Coast::Scramble(uint32(FMath::RoundToInt(Root.Y))));
+                ++Seen;
+                if (Found && H<=Rank) continue;
+                double Z;
+                if (!Island.FloorAt(Pose.GetLocation(),Z) || FMath::Abs(Z-Root.Z)>4.) continue;
+                const FVector Aim=Root+FVector(0.,0.,Command==TEXT("Bluejoint") ? 43. : 26.);
+                for (int A=0;A<6;++A)
+                {
+                    const double Bearing=double(H%360u)+60.*A;
+                    auto Eye=Root+FRotator(0.,Bearing,0.).Vector()*146.;
+                    if (!Island.FloorAt(Origin.TransformPosition(Eye),Z)) continue;
+                    Eye.Z=Z+99.;
+                    if (Eye.Z<Aim.Z+28. || Eye.Z>Aim.Z+123.) continue;
+                    const auto From=Origin.TransformPosition(Eye);
+                    if (Confluence::At(Island,Origin.TransformPosition(Eye-FVector(0.,0.,99.))).Body!=Confluence::EBody::Dry ||
+                        PC.GetWorld()->SweepTestByChannel(From,Origin.TransformPosition(Aim),FQuat::Identity,
+                            ECC_Visibility,FCollisionShape::MakeSphere(9.f))) continue;
+                    P=Eye;
+                    Target=Aim;
+                    Found=true;
+                    Rank=H;
+                    break;
+                }
+            }
+        }
+        if (!Found) return false;
+        UE_LOG(LogTemp,Display,TEXT("REGION_PLANT mesh=%s displayed=%d rank=%08x"),Form,Seen,Rank);
+    }
     else if (Command==TEXT("Berm") || Command==TEXT("Bay"))
     {
         const auto* Cover=Island.ReadyCanopy();

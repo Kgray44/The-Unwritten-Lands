@@ -13,18 +13,19 @@ REACH = ("Stillwater","Riffle","Boil","Bank","Mouth")
 
 CLOSE=("Bark","Seedling","Bedside")
 TRANSECT=("SpruceBase","MapleBase","BirchBase","Grove","Margin","Pool","Shore")
+BOTANY=("Fir","Hemlock","Rush","Bluejoint","Pool","Grove","Margin")
 SPRING=("Spring","Catchment","Fell","Pool","Divide")
 CORRIES=("Headwall","Gravel","Grove","Margin","Crag","Summit","Shore","Bank","Divide")
 
 
-def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False):
+def route(choice, study=False, shore=False, stream=False, close=False, corries=False, transect=False, source=False, botany=False):
     assert choice in BOOK
     prefix = book_route("menu", choice).split("1120:Shot,")[0].rstrip(",")
     if study:
         assert choice=="Wildwood" and prefix.count("820:Shot,")==1
         prefix = prefix[prefix.index("820:Shot,"):]
     commands = [prefix]
-    sites=SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
+    sites=BOTANY if botany else SPRING if source else TRANSECT if transect else CORRIES if corries else CLOSE if close else ("Berm","Bay") if shore else REACH if stream else REMOTE
     for i, name in enumerate(PLAYER + sites + ("Resume",)):
         frame = 1120 + 88*i
         commands.extend((f"{frame}:Genesis.BookRoute {name}", f"{frame+62}:Genesis.BookRoute ReadEye",
@@ -73,6 +74,13 @@ def audit(log):
     sites=("Berm","Bay") if "-WildwoodCoastReview" in data else REMOTE
     if "-WildwoodCorries" in data:
         sites=CORRIES
+    if "-WildwoodBotany" in data:
+        sites=BOTANY
+        selections=re.findall(r"REGION_PLANT mesh=SM_(\w+) displayed=(\d+) rank=([0-9a-f]{8})",data)
+        assert tuple(s[0] for s in selections)==("Juvenile_CandleFir","Juvenile_BowHemlock","Wetland_SoftRush","Wetland_Bluejoint")
+        for form,count,key in selections:
+            assert int(count)>0 and f"form={form} total={count} " in data
+        print("Plant sample",selections)
     if "-WildwoodHeadwaters" in data:
         sites=SPRING
         records=re.findall(r"REGION_SOURCE site=(\w+) reach=(\d+) depth_m=([.\d]+) flow_m3_s=([.\d]+)",data)
@@ -256,6 +264,8 @@ def audit(log):
 if __name__=="__main__":
     if sys.argv[1]=="--approach":
         print(approach())
+    elif sys.argv[1]=="--botany":
+        print(route("Wildwood",study=True,botany=True))
     elif sys.argv[1]=="--spring":
         print(route("Wildwood",study=True,source=True))
     elif sys.argv[1]=="--transect":
