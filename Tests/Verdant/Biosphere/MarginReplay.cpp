@@ -1,6 +1,11 @@
 // Core 0585fa59. Replay the integrated 118 masks on both real Wildwood routes.
 // No terrain edits, mesh writer or executable UE dependency.
 #include "InitialFloor.h"
+#ifdef BIOSPHERE_RIDGE
+#include "Verdant/Journey.h"
+#include "Verdant/Arbor/SpireCrown.h"
+#include "RidgeCheck.h"
+#endif
 #ifdef BIOSPHERE_ARETES
 #include "Verdant/Terra/CorriesFloor.h"
 #include "ValeContacts.h"
@@ -134,6 +139,9 @@ auto Study(const W::World& w,unsigned units
     constexpr std::uint64_t token=300;
     for (const auto& p:s.Parents) assert(canopy.Add(p));
     assert(canopy.Freeze(w) && prior.Begin(canopy,w,token,s.Prior.size()));
+#ifdef BIOSPHERE_RIDGE
+    RidgeCheck(w,s,canopy);
+#endif
     for (const auto& p:s.Prior) assert(prior.Keep(p.X,p.Y,p.R));
     while (!prior.Ready()) assert(prior.Step(canopy,w,token,units));
     assert(brush.Begin(canopy,w,token,prior));
@@ -144,6 +152,10 @@ auto Study(const W::World& w,unsigned units
     const auto shrub=brush.Resolve(canopy,w,token,prior);
     const auto growth=young.Resolve(canopy,w,token,prior,brush);
     assert(small && shrub && growth);
+#ifdef BIOSPHERE_RIDGE
+    assert(small->size()==7106 && shrub->size()==332);
+    assert(!prior.Resolve(canopy,w,token+1) && !brush.Resolve(canopy,w,token+1,prior));
+#endif
     std::ofstream csv;
     if (units==16)
     {
@@ -255,7 +267,12 @@ auto Study(const W::World& w,unsigned units
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-#ifdef BIOSPHERE_ARETES
+#ifdef BIOSPHERE_RIDGE
+    auto w=RidgeRoute::ForestFor({204,512.,84.},RidgeRoute::Ridge.Digest);
+    const auto r=Study(w,16);
+    assert((r[0]==Receipt{0x61e30bfaf0a332eaull,6464}));
+    assert((r[1]==Receipt{0x2f034c04d7e7e877ull,312}));
+#elif defined(BIOSPHERE_ARETES)
     auto w=V::Aretes::Generate({204,512.,84.});
     const auto floor=Stage(w);
     const std::array<Receipt,4> expected{{

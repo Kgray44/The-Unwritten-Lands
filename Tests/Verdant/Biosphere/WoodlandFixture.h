@@ -1,7 +1,7 @@
 #pragma once
 #include "PassageStand.h"
 #include "Verdant/Terra/Crags.h"
-#ifdef BIOSPHERE_ARETES
+#if defined(BIOSPHERE_ARETES) || defined(BIOSPHERE_RIDGE)
 #include "Verdant/Terra/Aretes.h"
 #endif
 #if __has_include("Verdant/Terra/Till.h")
@@ -60,7 +60,7 @@ struct WoodlandFixture:PassageStand
     }
     explicit WoodlandFixture(const W::World& w):
         PassageStand(WaterOnly{},w,[](const auto& a,const auto& r,const auto& q){
-#ifdef BIOSPHERE_ARETES
+#if defined(BIOSPHERE_ARETES) || defined(BIOSPHERE_RIDGE)
             if (a.Producer==V::Aretes::Producer) return V::Aretes::Inspect(a.Field,8,a,r,q).has_value();
 #endif
             if (a.Producer==V::Drumlins::Producer || a.Producer==V::Uplands::Producer)
