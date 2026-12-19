@@ -57,7 +57,7 @@ struct Plant
     bool operator==(const Plant&) const = default;
 };
 
-enum class Status { Off, Unsupported, Incomplete, Cancelled, Ready };
+enum class Status { Off, Unsupported, Incomplete, Cancelled, Ready, Pending };
 struct Tile
 {
     std::array<Plant,Capacity> Data{};
@@ -86,12 +86,27 @@ inline bool Dominates(const Prospect& a,const Prospect& b)
     return a.Rank>b.Rank || (a.Rank==b.Rank && a.Value.Id<b.Value.Id);
 }
 
+// Keep the same row order and halo across bounded game-thread visits.
+// A continuation belongs to one immutable snapshot and one tile only.
+// No partial plant or habitat result is available between visits.
+class TileRows
+{
+    std::array<Prospect,Capacity> All;
+    Request Bound{};
+    int Row=0,Used=0;
+public:
+    void Reset() { Row=Used=0; }
+    bool Started() const {return Row!=0;}
+    template<class Snapshot>
+    Status Advance(const Request& request,const Snapshot& snapshot,Tile& output,int rows);
+};
+
 // Snapshot is read-only, including adjacent cells. Read returns a Site even
 // over known excluded water, unknown data invalidates the entire tile.
 // Clear returns optional<bool> for a closed disk, Removed reads Core edits.
 // No partial publication on missing halo, cancellation or unsupported inputs.
 template<class Snapshot>
-Status Prepare(const Request& r,const Snapshot& land,Tile& out)
+Status TileRows::Advance(const Request& r,const Snapshot& land,Tile& out,int rows)
 {
     out.Count=0;
     out.Mix={};
@@ -110,9 +125,16 @@ Status Prepare(const Request& r,const Snapshot& land,Tile& out)
         return a*a+b*b<=margin*margin;
     };
     constexpr double conflict=2.*MaxScale*1.06;
-    std::array<Prospect,Capacity> all;
-    int used=0;
-    for (int j=r.Y*Cells-1;j<=(r.Y+1)*Cells;++j)
+    if (!Row) Bound=r;
+    if (rows<1 || rows>Cells+2 || Row>=Cells+2 || Bound.X!=r.X || Bound.Y!=r.Y ||
+        Bound.Field.Seed!=f.Seed || Bound.Field.Radius!=f.Radius || Bound.Field.Relief!=f.Relief)
+        return Status::Unsupported;
+    const int stop=std::min(Cells+2,Row+rows);
+    const int start=Row;
+    Row=Cells+2; // Poison the continuation if any input fails during this visit.
+    auto& all=All;
+    int& used=Used;
+    for (int j=r.Y*Cells-1+start;j<r.Y*Cells-1+stop;++j)
     for (int i=r.X*Cells-1;i<=(r.X+1)*Cells;++i)
     {
         if (!land.Current()) return Status::Cancelled;
@@ -172,6 +194,8 @@ Status Prepare(const Request& r,const Snapshot& land,Tile& out)
                 360.*roll(lane+8),scale,height,pad,scale*spec.Space,pick.Suitability,pick.Kind},priority};
         }
     }
+    Row=stop;
+    if (Row<Cells+2) return Status::Pending;
     // Thin against *all* eligible contenders, including halo losers. A
     // greedy winner chain would need an unbounded neighbourhood. Suppress
     // durable removals AFTER arbitration so cutting a plant cannot respawn
@@ -194,5 +218,12 @@ Status Prepare(const Request& r,const Snapshot& land,Tile& out)
     for (const Plant& p:out.Plants()) ++out.Mix.Counts[int(p.Kind)];
     out.Mix.Revision=1;
     return Status::Ready;
+}
+
+template<class Snapshot>
+Status Prepare(const Request& r,const Snapshot& land,Tile& out)
+{
+    TileRows work;
+    return work.Advance(r,land,out,Cells+2);
 }
 }

@@ -3,6 +3,7 @@
 #include "MixedStand.h"
 #include "Retained.h"
 #include <vector>
+#include <bit>
 
 namespace Verdant::Biosphere
 {
@@ -129,9 +130,20 @@ struct WalkFloor:Landscape<Stand,WalkMasks<Edits>>
 // Filter after arbitration, so a larger exclusion cannot cause a dormant
 // neighbour to reappear. Keep the native PathCover taper in Prepare. Leave
 // the inner 2.28 m for short growth, the path itself for retained turf.
+class WalkSurvey
+{
+    Bank Channel;
+    TileRows Work;
+public:
+    void Reset() { Work.Reset(); Channel.Count=0; }
+    template<class Stand,class Edits>
+    Status Advance(const Request& r,const Stand& scene,const WalkRoots& roots,
+                   const Edits& snapshot,Tile& tile,int rows);
+};
+
 template<class Stand,class Edits>
-Status PrepareWalk(const Request& r,const Stand& scene,const WalkRoots& roots,const Bank& channel,
-                   const Edits& snapshot,Tile& tile)
+Status WalkSurvey::Advance(const Request& r,const Stand& scene,const WalkRoots& roots,
+                           const Edits& snapshot,Tile& tile,int rows)
 {
     tile.Count=0;
     tile.Mix={};
@@ -139,9 +151,22 @@ Status PrepareWalk(const Request& r,const Stand& scene,const WalkRoots& roots,co
         r.Field.Seed!=1166 || r.Field.Radius!=512. || r.Field.Relief!=84. ||
         scene.Field.Seed!=r.Field.Seed || scene.Field.Radius!=r.Field.Radius ||
         scene.Field.Relief!=r.Field.Relief || !snapshot.Covers(r)) return Status::Incomplete;
-    WalkMasks<Edits> masks{roots,channel,snapshot};
+    if (!Work.Started())
+    {
+        if (scene.Course.Num()<2 || scene.Course.Num()>2048) return Status::Incomplete;
+        Bank fresh{};
+        auto a=scene.Origin.InverseTransformPosition(scene.Course[0])*.01;
+        for (int k=1;k<scene.Course.Num();++k)
+        {
+            const auto b=scene.Origin.InverseTransformPosition(scene.Course[k])*.01;
+            if (!fresh.Include(r,a.X,a.Y,b.X,b.Y)) return Status::Incomplete;
+            a=b;
+        }
+        Channel=fresh;
+    }
+    WalkMasks<Edits> masks{roots,Channel,snapshot};
     WalkFloor<Stand,Edits> land{{scene,masks}};
-    const auto result=Prepare(r,land,tile);
+    const auto result=Work.Advance(r,land,tile,rows);
     if (result!=Status::Ready) return result;
     const int count=tile.Count;
     tile.Count=0;
@@ -168,12 +193,23 @@ Status PrepareWalk(const Request& r,const Stand& scene,const WalkRoots& roots,co
 }
 
 // One writer, one immutable pre-append snapshot. A quantum examines at
-// most 2048 original transforms, one haloed tile, or 12 placement checks.
+// most 2048 original transforms, two rows, or 12 placement checks.
 // Activation appends only after all 12 tiles and all capacities pass.
+inline Key PlacementDigest(Key hash,const Plant& p)
+{
+    const auto add=[&](Key word){ hash=(hash^word)*1099511628211ull; };
+    add(p.Id);
+    add(Key(p.Kind));
+    for (double v:{p.X,p.Y,p.Z,p.East,p.North,p.YawDegrees,p.Scale,p.Height,p.Pad,p.Space,p.Suitability})
+        add(std::bit_cast<Key>(v));
+    return hash;
+}
+
 enum class WalkStage { Index, Grow, Validate, Ready, Rejected, Offered };
 class WalkPlan
 {
     WalkRoots Roots;
+    WalkSurvey Survey;
     std::vector<Plant> Plants;
     std::array<int,31> Original{};
     bool Started=false;
@@ -222,17 +258,11 @@ public:
         else if (Stage==WalkStage::Grow)
         {
             const auto r=WalkTile(s.Field,Next);
-            Bank bank;
-            auto a=s.Origin.InverseTransformPosition(s.Course[0])*.01;
-            for (int k=1;k<s.Course.Num();++k)
-            {
-                const auto b=s.Origin.InverseTransformPosition(s.Course[k])*.01;
-                if (!bank.Include(r,a.X,a.Y,b.X,b.Y)) return Reject();
-                a=b;
-            }
             Tile tile;
-            if (PrepareWalk(r,s,Roots,bank,edits,tile)!=Status::Ready ||
-                Count()+tile.Count>WalkLimit) return Reject();
+            const auto status=Survey.Advance(r,s,Roots,edits,tile,2);
+            if (status==Status::Pending) return Stage;
+            if (status!=Status::Ready || Count()+tile.Count>WalkLimit) return Reject();
+            Survey.Reset();
             for (int k=0;k<SpeciesCount;++k)
             {
                 Totals.Counts[k]+=tile.Mix.Counts[k];

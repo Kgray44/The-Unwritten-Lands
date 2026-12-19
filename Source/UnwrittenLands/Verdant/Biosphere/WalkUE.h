@@ -1,9 +1,16 @@
 #pragma once
 #include "Walk.h"
 #include "WindwardUE.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace Verdant::Biosphere
 {
+inline bool WalkAllowed(bool valleyReview)
+{
+    return !valleyReview || FParse::Param(FCommandLine::Get(),TEXT("GroveWalk"));
+}
+
 // Ordinary opt-in decoration only. Hold this state on the existing stand
 // while StrandPass is complete, before any DetailPass batch is submitted.
 // No additional tick, HISM, mesh path, collision, save or canopy replacement.
@@ -13,7 +20,8 @@ struct FWalk
     WalkPlan Plan;
     Observation Stats;
     int Steps=0;
-    double PeakMs=0.;
+    double PeakMs=0.,AppendMs=0.;
+    Key Full=14695981039346656037ull;
 };
 
 template<class Stand>
@@ -29,7 +37,7 @@ struct FWalkSnapshot
             Scene.Revision==Expected.AuthoredRevision && Expected.AuthoredRevision==1 &&
             Expected.Seed==1166 && Expected.TerrainDigest==0x84a44bd3u && Expected.RecipeVersion==7 &&
             Expected.RadiusM==512.f && Expected.ReliefM==84.f && a->TreeCover==.64f &&
-            a->GrassCover==1.f && Scene.ClumpCover==1.f && !Scene.ReplaceCanopy && !Scene.ValleyReview;
+            a->GrassCover==1.f && Scene.ClumpCover==1.f && !Scene.ReplaceCanopy && WalkAllowed(Scene.ValleyReview);
     }
     bool Covers(const Request& r) const
     {
@@ -48,7 +56,7 @@ struct FWalkSnapshot
 template<class Stand>
 bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double stepStart)
 {
-    if (!IsInGameThread() || scene.ValleyReview || !scene.UsePlants || !cleared || !scene.Owner.IsValid())
+    if (!IsInGameThread() || !WalkAllowed(scene.ValleyReview) || !scene.UsePlants || !cleared || !scene.Owner.IsValid())
     {
         state.Reset();
         return false;
@@ -71,6 +79,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
             w.Stats.State=*error;
             return false;
         }
+        w.Full=PlacementDigest(w.Full,p);
         return true;
     };
     // Time check between quanta. A single triangle query or allocation
@@ -79,6 +88,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     {
         if (w.Plan.State()==WalkStage::Ready)
         {
+            const double appendStart=FPlatformTime::Seconds();
             if (w.Plan.OfferAll(scene,snapshot,[&](const Plant& p){
                 scene.Plants[5+int(p.Kind)].Add(Pose(p));
                 digest=(digest^p.Id)*1099511628211ull;
@@ -87,6 +97,7 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
                 w.Stats.Offered=w.Plan.Count();
                 w.Stats.State=Outcome::Offered;
             }
+            w.AppendMs=1000.*(FPlatformTime::Seconds()-appendStart);
             break;
         }
         const auto stage=w.Plan.Advance(scene,snapshot,verify);
@@ -96,9 +107,9 @@ bool ContinueWalk(Stand& scene,TUniquePtr<FWalk>& state,bool cleared,double step
     w.Stats.ElapsedMs+=ms;
     w.PeakMs=FMath::Max(ms,w.PeakMs);
     if (w.Plan.State()!=WalkStage::Rejected && w.Plan.State()!=WalkStage::Offered) return true;
-    UE_LOG(LogTemp,Display,TEXT("VERDANT_WALK phase=%d state=%d retained=%d proposed=%d checked=%d offered=%d ids=%016llx steps=%d work_ms=%.4f peak_ms=%.4f bytes=%llu rain=%.4f wet=%.4f"),
+    UE_LOG(LogTemp,Display,TEXT("VERDANT_WALK phase=%d state=%d retained=%d proposed=%d checked=%d offered=%d ids=%016llx full=%016llx append_ms=%.4f steps=%d work_ms=%.4f peak_ms=%.4f bytes=%llu rain=%.4f wet=%.4f"),
         int(w.Plan.State()),int(w.Stats.State),w.Plan.Indexed(),w.Plan.Count(),w.Plan.Checked(),
-        w.Stats.Offered,uint64(digest),w.Steps,w.Stats.ElapsedMs,w.PeakMs,uint64(w.Plan.Bytes()),
+        w.Stats.Offered,uint64(digest),uint64(w.Full),w.AppendMs,w.Steps,w.Stats.ElapsedMs,w.PeakMs,uint64(w.Plan.Bytes()),
         w.Stats.MaxRain,w.Stats.MaxWetness);
     state.Reset();
     return false;
