@@ -8,6 +8,9 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#include "Engine/World.h"
+#include "MaterialShared.h"
+#include "SceneInterface.h"
 
 namespace Living
 {
@@ -45,13 +48,16 @@ struct FUnderbrush
             UE_LOG(LogTemp,Warning,TEXT("UNDERBRUSH missing digest=%08x"),Land.Digest);
             return;
         }
-#if WITH_EDITOR
         const auto* Scene=Land.GetWorld()->Scene;
         auto* Resource=Scene ? Mat->GetMaterialResource(Scene->GetShaderPlatform()) : nullptr;
         const auto* Map=Resource ? Resource->GetGameThreadShaderMap() : nullptr;
-        const bool Drawable=Map && Map->IsValidForRendering() && Resource->GetCompileErrors().IsEmpty() && !Mat->IsCompiling();
+        // An absent resource can still pass the material-wide completeness
+        // test. Always check the shader map used by this world.
+        const bool Drawable=Map && Map->IsValidForRendering() &&
+#if WITH_EDITOR
+            Resource->GetCompileErrors().IsEmpty() && !Mat->IsCompiling();
 #else
-        const bool Drawable=Mat->IsComplete();
+            Resource->IsGameThreadShaderMapComplete();
 #endif
         bool Ready=
             Mat->GetMaxWorldPositionOffsetDisplacement()==36.f &&
