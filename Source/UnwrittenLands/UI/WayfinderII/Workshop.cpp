@@ -89,6 +89,14 @@ class SWorkshop final : public SLeafWidget
         if (Answer.Status==Bench::Result::Committed) ResetTools();
         Say(UTF8_TO_TCHAR(Answer.Detail));
     }
+    // Match Train::Build's default input. Hitting a second shaft or
+    // another crank must never start the primary drive.
+    static Bench::Id DriveHandle(const Bench::Snapshot& View)
+    {
+        for (int I=0;I<View.Installed.Count;++I)
+            if (View.Installed.Parts[I].Type==Jig::Kind::Crank) return View.Installed.Parts[I].Id;
+        return 0;
+    }
     Target AtPointer() const
     {
         if (Pointer.Y<43*Unit)
@@ -112,6 +120,8 @@ class SWorkshop final : public SLeafWidget
         if (!Ray) return {};
         int Pin=-1;
         const auto Id=Host->Hit(Ray->Eye,Ray->Direction,Pin);
+        if (Mode==Tool::Inspect && Id && Id==DriveHandle(Host->Read()))
+            return {Action::Crank,Id,int(Host->Read().Turning)};
         if (Mode==Tool::Rim && !Id && Shown.Sequence) return {Action::Confirm,0,-1,Shown};
         return {Action::Pick,Id,Pin};
     }
@@ -197,7 +207,11 @@ class SWorkshop final : public SLeafWidget
         switch (Choice.Op)
         {
         case Action::Starter: case Action::Undo: case Action::Crank:
-            if (Mode!=Tool::Inspect) { Say(TEXT("Cancel the current tool first")); return; }
+            if (Mode!=Tool::Inspect)
+            {
+                Say(Pad ? TEXT("Press B to put the tool away first") : TEXT("Press Esc to put the tool away first"));
+                return;
+            }
             if (Choice.Op==Action::Starter) Run(H.CanStarter(Seen),[&]{return H.Starter(Seen);});
             else if (Choice.Op==Action::Crank) Run(H.CanCrank(Seen),[&]{return H.Crank(Seen);});
             else Run(H.CanUndo(Seen),[&]{return H.Undo(Seen);});
@@ -243,7 +257,13 @@ class SWorkshop final : public SLeafWidget
                     Say(TEXT("Select the same part again to remove it"));
                 }
             }
-            else if (Id) Run(H.CanSwitch(Seen,Id),[&]{return H.Switch(Seen,Id);});
+            else if (Id)
+            {
+                const int I=S.Installed.Index(Id);
+                if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
+                    Run(H.CanSwitch(Seen,Id),[&]{return H.Switch(Seen,Id);});
+                else Say(Jig::Readings(S,Id));
+            }
             return;
         case Action::Confirm:
             if (!Choice.Shown.Sequence) { Say(TEXT("Finish a valid preview first")); return; }
@@ -264,6 +284,9 @@ class SWorkshop final : public SLeafWidget
                     Mode=Tool::Lead;
                     Say(TEXT("Lead fitted. Select the next post or cancel to leave Wire."));
                 }
+                else if (Wiring && Answer.Status==Bench::Result::Committed && DriveHandle(H.Read()))
+                    Say(Pad ? TEXT("Lead fitted. Select the crank to start") :
+                        TEXT("Lead fitted. Tap C or click the crank to start"));
             }
             return;
         default: return;
@@ -277,6 +300,20 @@ public:
     {
         using Ingenuity::Forge::Kind;
         if (!Current() || !HasKeyboardFocus() || !Ready) return false;
+        if (Command==TEXT("BenchMeter"))
+        {
+            const auto& View=Host->Read();
+            const int I=View.Installed.Index(DriveHandle(View));
+            if (Mode!=Tool::Inspect || I<0 || !View.BySlot[I].Rpm || View.Overload || View.Overcurrent)
+                return false;
+            double Total=0.;
+            int Lamps=0;
+            for (int K=0;K<View.Installed.Count;++K)
+                if (View.BySlot[K].LampW) { Total+=*View.BySlot[K].LampW; ++Lamps; }
+            UE_LOG(LogTemp,Display,TEXT("BENCH_METER turning=%d rpm=%.5f lamps=%d watts=%.5f editable=%d"),
+                int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available));
+            return Lamps>0;
+        }
         if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp"))
         {
             if (Bar.Cell<=0.) return false;
@@ -298,6 +335,8 @@ public:
         for (int I=0;I<Set.Count;++I)
         {
             const auto& Part=Set.Parts[I];
+            if (Command==TEXT("BenchHandle") && Part.Type==Kind::Crank)
+                return Aim(FVector(Part.Pos.X,Part.Pos.Y,Part.Pos.Z));
             const bool Toggle=Command==TEXT("BenchToggle") && Part.Type==Kind::Switch;
             if (!Toggle && !(Part.Type==Kind::Generator && Command.StartsWith(TEXT("BenchG"))) &&
                 !(Part.Type==Kind::Switch && Command.StartsWith(TEXT("BenchS"))) &&
@@ -546,15 +585,32 @@ public:
             }
             Bar=Jig::DrawTray(HUD,Surface,S,Tray,Pad ? TEXT("LB / RB choose    X lift    Right stick aim") :
                 TEXT("Wheel choose    Enter lift    Arrows aim"));
-            Help=!S.Installed.Count ? TEXT("Fit the starter drive or choose a part below") :
-                S.Installed.Wires<3 ? TEXT("Add switch and lamp from the tray, then wire their posts") :
-                TEXT("Turn the crank and select the switch     Crank again to brake");
+            if (!S.Installed.Count)
+                Help=Pad ? TEXT("Choose Starter for a working drive or pick a part below") :
+                    TEXT("S   Fit starter drive      or choose a part below");
+            else if (S.Turning)
+                Help=Pad ? TEXT("Select the switch to toggle power. Select Brake to stop.") :
+                    TEXT("Click the switch to toggle power     C   Brake before editing");
+            else if (!DriveHandle(S)) Help=TEXT("Fit a hand crank to a supported shaft");
+            else if (S.Installed.Wires<3)
+                Help=Pad ? TEXT("Select the crank to turn it. Fit a switch and lamp for light.") :
+                    TEXT("C   Turn crank      Add a switch and lamp      W   Wire posts");
+            else Help=Pad ? TEXT("Select the crank, then the switch") :
+                TEXT("Tap C or click the crank, then click the switch");
         }
         Hover=AtPointer();
 
 
-        if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect)
+        if (Mode==Tool::Inspect && Hover.Op==Action::Crank)
+            Help=S.Turning ? TEXT("Brake the drive before fitting parts") :
+                (Pad ? TEXT("A   Start turning the crank") : TEXT("Click or tap C once to turn the crank"));
+        else if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect)
+        {
             Help=Jig::Readings(S,Hover.Item);
+            const int I=S.Installed.Index(Hover.Item);
+            if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
+                Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+        }
         static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Rims"),TEXT("Crank"),TEXT("Undo"),
             TEXT("Remove"),TEXT("Confirm"),TEXT("Leave")};
         static const TCHAR* Keys[]={TEXT("S"),TEXT("W"),TEXT("R"),TEXT("C"),TEXT("U"),TEXT("Del"),TEXT("Enter"),TEXT("F10")};
@@ -564,14 +620,15 @@ public:
             const auto Op=Action(int(Action::Starter)+I);
             const double X=Width*.5+(I-3.5)*119*Unit;
             const bool Hot=Hover.Op==Op && Pointer.Y<43*Unit;
-            const bool On=(Mode==Tool::Lead && Op==Action::Lead) || (Mode==Tool::Rim && Op==Action::Rim) ||
+            const bool On=(Op==Action::Crank && S.Turning) || (Mode==Tool::Lead && Op==Action::Lead) || (Mode==Tool::Rim && Op==Action::Rim) ||
                 (Mode==Tool::Remove && Op==Action::Remove);
             if (Hot || On)
             {
                 HUD.DrawRect(Ink.Pine,X-58*Unit,0,116*Unit,42*Unit);
                 HUD.DrawLine(X-55*Unit,42*Unit,X+55*Unit,42*Unit,Ink.Brass,(On ? 4 : 2)*Unit);
             }
-            const FString Title=Pad ? FString(Titles[I]) : FString::Printf(TEXT("%s  %s"),Keys[I],Titles[I]);
+            const TCHAR* CaptionText=Op==Action::Crank && S.Turning ? TEXT("Brake") : Titles[I];
+            const FString Title=Pad ? FString(CaptionText) : FString::Printf(TEXT("%s  %s"),Keys[I],CaptionText);
             Label(X,21*Unit,Title,Hot || On ? Ink.Brass : Ink.Ivory);
         }
         Label(Width*.5,60*Unit,Now<Until ? Note : Help,Now<Until ? Ink.Brass : Ink.Mist);

@@ -111,7 +111,23 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         });
     }
     FString Status;
-    if (!Editable)
+    if (S.Turning)
+    {
+        // Display the drive owner's per-lamp output, including an open circuit.
+        std::optional<double> Speed;
+        double Watts=0.;
+        int Lamps=0;
+        for (int I=0;I<S.Installed.Count;++I)
+        {
+            const auto& Reading=S.BySlot[I];
+            if (S.Installed.Parts[I].Type==Kind::Crank && !Speed) Speed=Reading.Rpm;
+            if (Reading.LampW) { Watts+=*Reading.LampW; ++Lamps; }
+        }
+        Status=Speed ? FString::Printf(TEXT("Hand crank    %.0f rpm"),*Speed) : FString(TEXT("Drive running"));
+        if (S.Overcurrent) Status+=TEXT("       Circuit tripped");
+        else if (Lamps) Status+=FString::Printf(TEXT("       %s    %.2f W"),Lamps==1 ? TEXT("Lamp") : TEXT("Lamps"),Watts);
+    }
+    else if (!Editable)
         Status=S.Write.Status!=Model::Result::Available ? FString(UTF8_TO_TCHAR(S.Write.Detail)) : FString(TEXT("Part limit reached"));
     else
     {
