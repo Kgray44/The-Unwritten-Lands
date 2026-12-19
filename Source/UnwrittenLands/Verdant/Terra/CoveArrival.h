@@ -192,11 +192,13 @@ inline bool Fitted(const World& w,const Trial& t,const Coast::Rill& river,
 // Call on the existing terrain and signed fit just before BuildCreek
 // extends the tidal outlet. Keep the native collision/occupancy checks.
 // No retained world, additional solve or allocation on this path.
-inline std::optional<Passage> Inspect(const World& w,const Coast::Rill& river,
-                                     const Coast::Discharge& budget)
+inline std::optional<Passage> Inspect(const Coast::Field& field,int version,const World& w,
+                                     const Coast::Rill& river,const Coast::Discharge& budget)
 {
-    const auto* trial=Find(w.Field,Recipe);
-    if (!trial || !w.Valid() || w.Producer!=CoveRevision || w.Digest!=trial->Digest) return {};
+    const auto* trial=Find(field,version);
+    if (!trial || w.Field.Seed!=field.Seed || w.Field.Radius!=field.Radius ||
+        w.Field.Relief!=field.Relief || !w.Valid() || w.Producer!=CoveRevision || w.Digest!=trial->Digest)
+        return {};
     Passage p{};
     if (!Checks::Drainage(w,*trial) || !Checks::Strip(w,p) || !Checks::Fitted(w,*trial,river,budget,p))
         return {};

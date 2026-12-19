@@ -115,8 +115,11 @@ static void Run(unsigned seed)
         "spring=%.8f mid=%.8f outlet=%.8f sections=%zu error=%.9g gen_ms=%.4f fit_ms=%.4f\n",
         seed,w.Digest,trace.Count,r.Count,tip.Along,tip.X,tip.Y,tip.Z,q.AreaM2,q.Spring,q.Target(.5*q.End),q.Rate,
         q.Supply.size(),residual,generation,fitMs);
-    const auto passage=A::Inspect(w,r,q);
+    const auto passage=A::Inspect(f,8,w,r,q);
     assert(passage);
+    assert(!A::Inspect(f,7,w,r,q));
+    const Coast::Field otherField{seed==31?109u:31u,512.,84.};
+    assert(!A::Inspect(otherField,8,w,r,q));
     std::printf("admit=%d grade=%.7f margin=%.3f peak=%.3f low=%.3f\n",int(bool(passage)),
         passage->MaxGrade,passage->BankClearanceM,passage->HighestM,passage->LowestM);
     StockFixture stand(w,[](const auto& s,const auto& height){return V::BoulderSupported(8,s,height);});
@@ -196,47 +199,47 @@ static void Run(unsigned seed)
     }
     assert(std::abs(maxGrade-p.MaxGrade)<1.e-10 && highest==p.HighestM && lowest==p.LowestM);
     const auto replay=V::GenerateCove(f);
-    assert(replay.Nodes==w.Nodes && A::Inspect(replay,r,q)==passage);
+    assert(replay.Nodes==w.Nodes && A::Inspect(f,8,replay,r,q)==passage);
     const auto legacy=TerraTest::Survey(seed);
     const auto previous=V::Generate(f);
     assert(legacy.Digest==(seed==1166?0x84a44bd3u:seed==31?0x4cd81ce2u:0x9ca87814u));
     assert(previous.Digest==(seed==1166?0xed5ba057u:seed==31?0x03ce88fau:0x29f974d6u));
-    assert(!A::Inspect(previous,r,q) && !A::Matches(f,8,w.Producer,previous.Digest));
+    assert(!A::Inspect(f,8,previous,r,q) && !A::Matches(f,8,w.Producer,previous.Digest));
     auto changed=w;
     ++changed.Nodes[V::Index(128,128)].Cm;
-    assert(!A::Inspect(changed,r,q));
+    assert(!A::Inspect(f,8,changed,r,q));
     changed=w; ++changed.Course.Points[2].Index;
-    assert(!A::Inspect(changed,r,q));
+    assert(!A::Inspect(f,8,changed,r,q));
     auto wrongRock=obstacles;
     wrongRock[0].X=300.;
     r.Rocks=wrongRock;
-    assert(!A::Inspect(w,r,q));
+    assert(!A::Inspect(f,8,w,r,q));
     r.Rocks=obstacles;
     auto broken=q;
     broken.Supply.pop_back();
-    assert(!A::Inspect(w,r,broken));
+    assert(!A::Inspect(f,8,w,r,broken));
     broken=q; broken.Gains[2]=NAN;
-    assert(!A::Inspect(w,r,broken));
+    assert(!A::Inspect(f,8,w,r,broken));
     broken=q; broken.Supply[5]=0.;
-    assert(!A::Inspect(w,r,broken));
+    assert(!A::Inspect(f,8,w,r,broken));
     broken=q; broken.Supply.back()=broken.Rate+=.01;
-    assert(!A::Inspect(w,r,broken));
+    assert(!A::Inspect(f,8,w,r,broken));
     const auto restore=r.Path[r.Count/2];
     r.Path[r.Count/2].Y=0.;
     r.Path[r.Count/2].X=4.;
-    assert(!A::Inspect(w,r,q));
+    assert(!A::Inspect(f,8,w,r,q));
     r.Path[r.Count/2]=restore;
     r.Rocks={};
-    assert(!A::Inspect(w,r,q));
+    assert(!A::Inspect(f,8,w,r,q));
     Coast::Discharge open;
     open.Build(f,r,ground,true,&trace,&basin);
     r.Rocks=obstacles;
     // Same outlet on two seeds. Reject the open profile even there.
-    assert(open.Gains!=q.Gains && !A::Inspect(w,r,open));
+    assert(open.Gains!=q.Gains && !A::Inspect(f,8,w,r,open));
     if (seed!=109) assert(std::abs(open.Rate-q.Rate)<1.e-9);
     const auto location=r.Path[r.Count/2];
     r.Path[r.Count/2].X=NAN;
-    assert(!A::Inspect(w,r,q));
+    assert(!A::Inspect(f,8,w,r,q));
     r.Path[r.Count/2]=location;
     const auto freshTrace=Coast::TraceCreek(f,7,true,z);
     Coast::Rill again;
@@ -245,12 +248,12 @@ static void Run(unsigned seed)
     again.Rocks=obstacles;
     Coast::Discharge second;
     second.Build(f,again,ground,true,&freshTrace,&basin);
-    assert(second.Supply==q.Supply && second.Gains==q.Gains && A::Inspect(w,again,second)==passage);
+    assert(second.Supply==q.Supply && second.Gains==q.Gains && A::Inspect(f,8,w,again,second)==passage);
     std::vector<double> ms;
     for (int i=0;i<21;++i)
     {
         const auto t=Clock::now();
-        const auto result=A::Inspect(w,r,q);
+        const auto result=A::Inspect(f,8,w,r,q);
         ms.push_back(Elapsed(t));
         assert(result==passage);
     }
