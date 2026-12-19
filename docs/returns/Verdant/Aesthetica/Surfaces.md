@@ -242,7 +242,7 @@ The three dry `114-Uplands{205,207,222}A` editor walks recorded MI_Fracture with
 
 ## Broken Scarp ledges
 
-**Ready for a private native trial** on `codex/verdant-aesthetica` at `8453d61e` including `2ec00911`. Authoring the two new shapes, actual switched walks, timings and ordinary activation are NOT RUN. This change leaves the ground material, masks and placements intact. The repeated pairs of bright raised discs on Amber Bluff and the upland trough align with Landscape's six-piece Scarp. This is a separate problem from the broad pale wall.
+PASS isolated UE 5.9 authoring at `8c779a7d` for the two new shapes. Source on `codex/verdant-aesthetica` at `8453d61e` including `2ec00911`. The repeated pairs of bright raised discs on Amber Bluff and the upland trough align with Landscape's six-piece Scarp. Their display changes separately from ground shading and terrain geometry. See the Wildwood admission below for the updated fallback.
 
 [ScarpFaces.py](../../../../Tools/Verdant/Aesthetica/ScarpFaces.py) uses original centimetre outlines and the project’s Spall construction. A long tapered ledge with a detached toe and three splinters along a diagonal joint complement the earlier three-piece Spall. The relief and mineral pigment change along each edge. Both detail levels retain the same chipped perimeter, buried back and ground-crossing triangles. Every shard is closed. Linear RGB, zero flex and one opaque `M_LittoralBeds` slot. No outside assets, new material, texture, displacement, collision, navigation or shadow.
 
@@ -312,13 +312,54 @@ Core `03dff7b8` now routes Glacier Shelf, Tidal Sound and River Gorge through Jo
 
 Gorge shot 15 has new leaf coverage in the old crop, raising standard deviation from 14.47 to 30.10. A supplementary clear region [1246,186,1274,271) chosen after inspection reads 13.61 → 13.55. Keep both measurements. Shadows and exposure history can differ. These are controls for later comparisons.
 
-`V4ScarpFacesA` staged privately at `520ae2eb` with the verified 8,520-byte parent, Entry config and content-only project. Both recipe imports and source triangle counts passed. Awaiting Core’s direct authoring signal. No editor launch or new binary.
+### Wildwood Scarp admission
+
+PASS private `V4ScarpFacesA.log` and `window-aesthetica-1797662134454798700.json`, exit 0 without contention. `8c779a7d` adds two native packages totalling 65,631 bytes, with one original Landscape material slot each. UE reports 172 / 144 render vertices for SlipBed and 210 / 176 for Splinters. Triangle counts match the source table. Retain `999e7b0a` Spall as the third choice.
+
+Core owns the final split. [WildwoodScarps.patch](../../../../Tools/Verdant/Aesthetica/WildwoodScarps.patch) at `e6ac275d` targets Core `46613037` before subsequent plant changes. Use only on the selected Wildwood trial under `-WildwoodScarps`. Keep the entire accepted population, masks and pilot survey before splitting. On a valid plan omit unsupported cosmetic discs, retaining all original exclusions. Package, plan or submission failure keeps the full original batch. Inspect `WILDWOOD_SCARPS` accepted, visible, omitted, groups and submit time. The separate Spurs dry replay `8584e6a9` chose 638 of 717 before live masks. Actual switched frames, total draws and live costs remain open.
 
 ## Wildwood · Drumlins Catchment
 
 PASS private UE 5.9 authoring `fc2ae9d1`, native `c66c6421`. Current target is Core `46613037`, Drumlins `54530107`, 204 / `845b1ddb`. Supersedes the Uplands study below. Same optional hook, shader, originals and fallback. `V4CatchmentA.log` recorded the expected graph digest and author marker. Lease `window-aesthetica-1797660048678992700.json` released with exit 0 and no contention. Both native LFS assets total 118,012 bytes. Native.py verified 21 staged and 40 private packages, with 19 unchanged inputs. UE stats 151 vertex instructions, 2,695 → 2,944 pixel instructions, 14 samplers in both. Editor statistics omit custom samples. This is not a frame timing.
 
 PASS Drumlins MSVC replay and six revised anchors. Same survey commands with pinned Core headers and SHA-256 `9fe163356af984d7ec360e6346a43298c7ac8ff8b7b2114016182697e7c31b11`. 66,049 nodes, one 10.020 ms setup observation, 1,056,784 bytes scratch. The new X 12–56 m strip crosses a swale, with Woods .222 → .880 at X 36–48. At 8 mm the unlit swale and woodland mean Y changed from .0582 / .0630 to .0740 / .0592. Median absolute 3.2 cm step fell from .0128 to .0092. Watch for over-softening and excess green in moist duff. Use the off-route sampler before visual selection. Forest (−192,−140), meadow (−216,128), dry strand (312,216), face (−260,−44), scree (104,44) and bank (76,−72) are substrate targets in metres. Core must check actual fitted ground and occupancy. NOT RUN for this handoff in ordinary play, including matched movement, GPU time, residency and lighting acceptance.
+
+### Actual Drumlins walk and return
+
+PASS standalone editor-game comparison. Core `46613037` on `117-WildwoodWalkA` used Fracture. `4c2f712e` on `118-WildwoodWalkA` used Catchment. Both logged the same producer, digest, 127,987 points, 254,330 faces, 144 stream samples and 1,608 trees with IDs `6911f098e9386a2b` on two visits. First-person player coordinates match to the logged precision. Catchment setup reported 36.788 and 26.280 ms. Measure frame cost separately.
+
+Run `TrailWalk.py <root> 117-WildwoodWalkA 118-WildwoodWalkA` under Tests/Verdant/Aesthetica. Inputs are `Evidence/<run>.log` and `Tests/BookRoute-<run>/Saved/Screenshots/WindowsEditor/ScreenShot000NN.png` at 1280 × 720. Fixed foreground rectangles use 8-bit display values. R−G spread is a check on colour staining. Luminance second differences measure local contrast including any aliasing.
+
+| Shot | Actor X metres | R−G standard deviation | Horizontal luminance second difference RMS |
+|---|---:|---:|---:|
+| 07 | 17.139 | 9.03 → 4.45 | 7.38 → 7.50 |
+| 11 | 32.189 | 7.77 → 2.65 | 7.65 → 7.82 |
+| 14 | 43.476 | 6.31 → 4.32 | 6.29 → 6.26 |
+| 18 after return | 47.718 | 5.68 → 3.12 | 12.40 → 12.81 |
+
+Keep Catchment as a fallback. Foreground red staining is reduced. Farther along the path details smear into broad areas, with only 2.86 horizontal RMS in the middle of shot 14. The sloping wall reads warmer, but the pale repeated discs remain clear. The right boulder meets the ground in shadow. Some plants and animals differ between runs. These observations do not isolate material costs or establish human approval, lighting parity, packaged activation or continuous stability.
+
+### Canopy and organic ground
+
+PASS private UE authoring `184a15f8`. `V4LitterA.log`, `window-aesthetica-1797662165730805500.json`, exit 0 without contention. M_Litter, MI_Litter and two original linear BC7 2048² streaming atlases total 23,256,969 native bytes. Graph `1ee908f1a04668d7aee4877fcec344c030bf15a08ac9549c0022c894d75df854`. UE pixel stats 2,944 → 3,216, vertex 151 and samplers 14 in both. Offline DXC static sample sites 18 → 22. Shared sampler and loop make actual additions 1 on distant participating ground and 4–10 nearby, with Duff skipped at full replacement. Two full BC7 mip chains are estimated at 11,184,864 bytes before overhead. No measured residency or GPU delta. Native cold debug shader compilation included a 36 s worker.
+
+[Litter.json](../../../../Tools/Verdant/Aesthetica/Litter.json) pins the project-original height and pigment recipes, community profiles, scales and hashes. Spruce sprays and 10–17 mm needles, decomposing maple and birch, roots, moss, twigs, broken bark, aggregate and grass occupy four 84 cm patches at .875 mm per texel. Pigment uses square-root linear colour and ±24 mm height. The second atlas stores XY normal, roughness and horizon visibility. A 32 texel apron protects all four patches through five reductions. The shader rotates samples about world-stable triangular lattice points and chooses cover from actual granted trees. The material follows the live wetness and original tracks. No geometry, placement, displacement or shadow pass. Standard streamed maps and the one owner-provided canopy fit without an additional [runtime virtual texture volume](https://dev.epicgames.com/documentation/unreal-engine/runtime-virtual-texturing-in-unreal-engine?lang=en-US).
+
+Core's gated `-WildwoodLitter` uses the same selected Catchment UV0. The example [WildwoodLitter.patch](../../../../Tools/Verdant/Aesthetica/WildwoodLitter.patch) targets `e2e95b0b`. Keep one `Litter::FBinding` per island. Start after Ready, borrow the frozen canopy on the game thread, advance 1–3 rows per frame and reset before releasing it. Strongly owned transient linear RGBA8, 513² at 2 m, 1,052,676 bytes plus temporary CPU grid and driver overhead. Until binding succeeds CanopyValid stays zero and Catchment remains visible. At least 171 frames before upload. Require `WILDWOOD_LITTER bound=1` before each comparison, including restart.
+
+MSVC offline replay matched 263,169 texels on both Drumlins and Crags. Drumlins snapshot `f369b846551a948a`, row p95 .0892 ms. [LitterScale.py](../../../../Tests/Verdant/Aesthetica/LitterScale.py) checked 7,200 seams, largest uncompressed channel delta .0000344, and seven repetition lags with maximum absolute correlation .0171. No rendered claim follows from source swatches.
+
+### Dry contact and walking distance trials
+
+**StoneSeat** source `ebf93f81`. MSVC `StoneContact.cpp` with `e2e95b0b` and Spurs `bf60d0d1`, then `StoneContact.py` on stdout. On Drumlins, 1,910 supports matched the pre-bed count. At 4 mm/px, 1,306 dry stones had 23,508 ring crossings. The warped Gneiss dirt weight below .25 at ground fell from 7,889 to 5. Above .36 m it exceeded .5 at 2,201 of 51,112 vertices before and zero after. This uses the original mesh recipe at world zero before fitted channels. Triangle replacement, moved points and bank UV tests exclude affected faces. All 74 chunks in the original-grid replay took 3.75 ms combined, peak .087 ms. DXC 15,892 → 17,328 bytes, nine samples plus three conditional loads. 257² linear RGBA8, 264,196 bytes plus 66,049 temporary mask bytes and upload overhead.
+
+Use `Stage.py . <job> --seat`, `AuthorStoneSeat.py -AuthorVerdantStoneSeat`, then `Native.py <job-folder> --seat` only on a Core lease. Start `Contact::FBinding` after Ready on Drumlins or Spurs with WetStone and the final terrain component. Advance until Bound or Fallback. Reset before every replacement, including same-ID rebuilds. Keep the washed stones at SeatValid zero. Unverified triangles, water, low beach and distant fragments retain Gneiss. Check 14 and 18 including (59.062,10.301) m.
+
+**Sod** source `214af281` including `76599e8f`. [Sod.json](../../../../Tools/Verdant/Aesthetica/Sod.json) pins original 6.4 m broken turf, soil, roots and embedded stones, 1024² XY normal, dry value and ±48 mm height. 1,398,128 estimated full BC7 bytes. Two warped samples share the existing linear sampler. DXC Litter 48,452 → 50,720 bytes, 22 → 24 sample sites. More of the foreground may now execute up to nine additional Litter reads. Keep it selectable and profile at both angles.
+
+[SodScale.py](../../../../Tests/Verdant/Aesthetica/SodScale.py) uses the measured pawn locations with assumed 90° horizontal FOV, 15 cm forward and 64 cm up. Unoccluded dry foreground near weights on 07, 11 and 14 change .115/.000/.002 → .959/.827/.661. At the 14 middle patch the long and short axes average 53 and 11.5 mm. Dry value multiplier mean 1.002, spread .140. Maximum absolute repeat correlation .050 across both chart axes and doubles. Singular lengths keep a rotated 20 × 4 mm footprint at weight .721 through 361 orientations. No lighting or temporal reconstruction in this test.
+
+Use `Stage.py . <job> --sod`, `AuthorSod.py -AuthorVerdantSod` and `Native.py <job-folder> --sod` only with Core admission. Select MI_Sod at both selection and Ready. Check VsField and the Litter maps, reuse the same canopy binding. SodMix zero preserves Litter. NOT RUN for both trials in UE. Keep renderer, water, exposure, gameplay and weather unchanged. Compare clean timings separately from stills and turns, including rain and drying, overcast and direct light.
 
 ## Superseded Uplands study · Catchment
 
