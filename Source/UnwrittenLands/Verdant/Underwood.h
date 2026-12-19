@@ -87,6 +87,12 @@ struct FLayer
 #endif
     TArray<FSoftObjectPath> Paths;
     TArray<FVector> Flowers,Large;
+    static uint64 NewTicket()
+    {
+        static uint64 Serial=0;
+        return ++Serial;
+    }
+
     W::Regeneration Work;
     TArray<FSoftObjectPath> LowCrown;
     bool LowChecked=false;
@@ -120,12 +126,81 @@ struct FLayer
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    // Survey the next edition against the real host inputs. Inspect only,
-    // before the first regeneration step. Never write a hold or bind cover.
+    // Freeze real host footprints before the first regeneration step.
     struct FSurveyDisc { double X,Y,R; };
     std::vector<FSurveyDisc> Initial;
     TUniquePtr<W::CanopyLayer> Early;
     bool FirstSurvey=false;
+    // This is an isolated editor experiment. All original holds are copied
+    // first. The reserved wood remains invisible and cannot grant shelter.
+    std::optional<Relics::FirstGrowth::Candidates> Sites;
+    TUniquePtr<W::Regeneration> Replant;
+    size_t Copied=0;
+    int EarlyTicks=0;
+    uint64 NextToken=0;
+
+    template<class State,class Time>
+    Result ReserveYoung(State& S,const W::Canopy& Trees,const W::World& Terrain,const Time& Left)
+    {
+        using G=W::GapSaplings;
+        if (++EarlyTicks>384 || !YoungTrial || !Early || !Sites || Sites->Token!=Token ||
+            !YoungTrial->Stand || YoungTrial->Stand!=S.Owner->ReviewStand ||
+            !S.Owner->ReviewNeedles.IsValid() || YoungTrial->Paths.Num()!=3 ||
+            !YoungTrial->Layered || S.Owner->Recipe.ForestVersion!=2) return Result::Failed;
+
+        const auto& Parts=Sites->Parts;
+        const auto Contact=[&](const G::Row& Row,double Edge)
+        {
+            for (const auto& D:Parts)
+                if (std::hypot(Row.Plant.X-D.X,Row.Plant.Y-D.Y)<=Edge+D.RadiusM) return G::Right::Closed;
+            return FYoungTrial::Check(S,*this,Row,Edge);
+        };
+        while (!Early->Ready() && Left())
+            if (!Early->Step(Token,Contact,1)) return Result::Failed;
+        if (!Early->Ready() || !Left()) return Result::Pending;
+        const auto Rows=Early->Resolve(Token);
+        if (!Rows || Rows->empty()) return Result::Failed;
+        const size_t Base=Initial.size()+Parts.size(),TotalHolds=Base+Rows->size();
+        if (!Replant)
+        {
+            NextToken=NewTicket();
+            Replant=MakeUnique<W::Regeneration>();
+            if (!Replant->Begin(Trees,Terrain,NextToken,TotalHolds)) return Result::Failed;
+        }
+        if (!Replant->Current(Trees,Terrain,NextToken)) return Result::Failed;
+        while (Copied<TotalHolds && Left())
+        {
+            const size_t Stop=FMath::Min(Copied+64,TotalHolds);
+            for (;Copied<Stop;++Copied)
+            {
+                if (Copied<Initial.size())
+                {
+                    const auto& D=Initial[Copied];
+                    if (!Replant->Keep(D.X,D.Y,D.R)) return Result::Failed;
+                }
+                else if (Copied<Base)
+                {
+                    const auto& D=Parts[Copied-Initial.size()];
+                    if (!Replant->Keep(D.X,D.Y,D.RadiusM)) return Result::Failed;
+                }
+                else
+                {
+                    const auto& D=(*Rows)[Copied-Base];
+                    if (!Replant->Keep(D.Plant.X,D.Plant.Y,D.Crown+G::Gap)) return Result::Failed;
+                }
+            }
+        }
+        if (Copied!=TotalHolds || !Left()) return Result::Pending;
+        if (!YoungTrial->Prepare(*Rows,Early->Stats().Closed)) return Result::Failed;
+        Early.Reset();
+        Work=MoveTemp(*Replant);
+        Token=NextToken;
+        YoungTrial->Reserved=true;
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_EARLY count=%d ids=%016llx parts=%u stamp=%016llx holds=%u ticks=%d"),
+            YoungTrial->Count,YoungTrial->Ids,unsigned(Parts.size()),uint64(Sites->Frame.Expected),unsigned(Copied),EarlyTicks);
+        return Result::Done;
+    }
+
 
     template<class State,class Time>
     bool InspectWood(State& S,const W::Canopy& Trees,const W::World& Terrain,const Time& Left)
@@ -135,6 +210,7 @@ struct FLayer
         if (!Land->ReviewStand || Initial.size()!=size_t(ExpectedFootprints)) return true;
         if (!Early)
         {
+            if (YoungTrial) YoungTrial->Stand=Land->ReviewStand;
             Early=MakeUnique<W::CanopyLayer>(Trees,Terrain,Work);
             if (!Early->Begin(*Land->ReviewStand,Token,true)) return true;
         }
@@ -199,13 +275,14 @@ struct FLayer
         };
         const Relics::FirstGrowth::Request Next{3,Token,true,true,
             std::span<const Mouth>(Offers.GetData(),size_t(Offers.Num()))};
-        const auto Candidates=Wildwood::ReviewLayer(TEXT("WoodlandFreshSurvey")) ?
+        auto Candidates=Wildwood::ReviewLayer(TEXT("WoodlandFreshSurvey")) ?
             Relics::FirstGrowth::ResolveFresh(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External) :
             Relics::FirstGrowth::Resolve(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_FIRST preview=%d offers=%d lanes=%d logs=%d arches=%d tested=%d veto=%d stamp=%016llx granted=0 ms=%.3f"),
             int(bool(Candidates)),Offers.Num(),Lanes,Candidates ? int(Candidates->Logs.size()) : 0,
             Candidates ? int(Candidates->Arches.size()) : 0,Tested,Veto,
             Candidates ? uint64(Candidates->Frame.Expected) : uint64(0),1000.*(FPlatformTime::Seconds()-Start));
+        if (Wildwood::ReviewLayer(TEXT("WoodlandFreshSurvey"))) Sites=MoveTemp(Candidates);
         return true;
     }
 
@@ -559,8 +636,7 @@ struct FLayer
         };
         if (!Token)
         {
-            static uint64 Serial=0;
-            Token=++Serial;
+            Token=NewTicket();
             PriorKind=First;
             int Expected=Flowers.Num();
             for (int K=First;K<End;++K) Expected+=Group(K).Num();
@@ -626,7 +702,19 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (FirstSurvey)
         {
-            if (!InspectWood(S,*Trees,*Terrain,TimeLeft)) return Result::Pending;
+            if (!Sites && !InspectWood(S,*Trees,*Terrain,TimeLeft)) return Result::Pending;
+            if (Wildwood::ReviewLayer(TEXT("WoodlandEarly")))
+            {
+                const auto Step=ReserveYoung(S,*Trees,*Terrain,TimeLeft);
+                if (Step==Result::Pending) return Step;
+                if (Step==Result::Failed)
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WOODLAND_EARLY rejected=1 prior retained"));
+                    YoungTrial.Reset();
+                }
+                Replant.Reset();
+            }
+            Sites.reset();
             Early.Reset();
             FirstSurvey=false;
             Initial.clear();

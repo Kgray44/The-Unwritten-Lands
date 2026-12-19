@@ -1,5 +1,5 @@
-// Standalone development review. The complete, still-live ground layers
-// keep precedence over these saplings. They never become forest parents.
+// Standalone only. Late saplings respect all existing plants. An early
+// cohort is sealed before regeneration. Neither cohort becomes a parent.
 struct FYoungTrial
 {
     TArray<FSoftObjectPath> Paths;
@@ -11,6 +11,47 @@ struct FYoungTrial
     int Next=0,Ticks=0;
     const bool Layered=Wildwood::ReviewLayer(TEXT("WoodlandLayered"));
     uint64 Ids=14695981039346656037ull;
+
+    bool Reserved=false;
+    unsigned Closed=0;
+    int Count=0;
+
+    template<class State>
+    static W::GapSaplings::Right Check(State& S,const FLayer& Owner,const W::GapSaplings::Row& Row,double Edge)
+    {
+        auto* A=S.Owner.Get();
+        using G=W::GapSaplings;
+        const auto& P=Row.Plant;
+        for (const auto& V:Owner.Large)
+            if (FMath::Square(P.X-V.X)+FMath::Square(P.Y-V.Y)<=FMath::Square(Edge+V.Z)) return G::Right::Closed;
+        const double Z=S.Ground(P.X,P.Y);
+        if (!FMath::IsFinite(Z)) return G::Right::Unknown;
+        if (FMath::Abs(P.Z-Z)>.0001 || Z<=1.20+.52*Edge || S.OnStone(P.X,P.Y,Edge) ||
+            S.Floodplain(P.X,P.Y,Z)) return G::Right::Closed;
+        const FVector Local=FVector(P.X,P.Y,Z)*100.;
+        if (!A->SupportsRootCone(FTransform(Local-FVector(0.,0.,.1)),100.*Edge,1.)) return G::Right::Closed;
+        const auto Sample=Confluence::At(*A,S.Origin.TransformPosition(Local));
+        if (Sample.World!=S.World) return G::Right::Unknown;
+        return Sample.Body==Confluence::EBody::Dry ? G::Right::Open : G::Right::Closed;
+    }
+
+    bool Prepare(std::span<const W::GapSaplings::Row> Rows,unsigned Rejected)
+    {
+        if (Count || Rows.empty()) return false;
+        for (const auto& Row:Rows)
+        {
+            const auto& P=Row.Plant;
+            const auto* Form=Arbor::Midstory::Find(P.Form);
+            if (!Form) return false;
+            const int Index=int(Form-Arbor::Midstory::Forms);
+            Poses[Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
+            Ids=(Ids^P.Id)*1099511628211ull;
+            Ids=(Ids^P.Form)*1099511628211ull;
+        }
+        Count=int(Rows.size());
+        Closed=Rejected;
+        return true;
+    }
 
     void Retire()
     {
@@ -41,47 +82,24 @@ struct FYoungTrial
         if (++Ticks>384 || Paths.Num()!=3 || !A->ReviewStand || !A->ReviewNeedles.IsValid() ||
             A->ReadyCanopy()!=&Trees || A->ReadyValley()!=&Terrain || A->Recipe.ForestVersion!=2 ||
             (Stand && Stand!=A->ReviewStand)) return Result::Failed;
-        if (!Plan)
+        if (!Reserved && !Next)
         {
-            Stand=A->ReviewStand;
-            Retained=MakeUnique<W::Rights>(W::Rights{Trees,Terrain,Ticket,Owner.Work,
-                *Owner.Thicket,*Owner.Growth,*Owner.Drifts,*Owner.Colonies});
-            Plan=MakeUnique<W::CanopyLayer>(*Retained);
-            if (!Plan->Begin(*Stand,Ticket,true)) return Result::Failed;
-        }
-        using G=W::GapSaplings;
-        auto Contact=[&](const G::Row& Row,double Edge)
-        {
-            const auto& P=Row.Plant;
-            for (const auto& V:Owner.Large)
-                if (FMath::Square(P.X-V.X)+FMath::Square(P.Y-V.Y)<=FMath::Square(Edge+V.Z)) return G::Right::Closed;
-            const double Z=S.Ground(P.X,P.Y);
-            if (!FMath::IsFinite(Z)) return G::Right::Unknown;
-            if (FMath::Abs(P.Z-Z)>.0001 || Z<=1.20+.52*Edge || S.OnStone(P.X,P.Y,Edge) ||
-                S.Floodplain(P.X,P.Y,Z)) return G::Right::Closed;
-            const FVector Local=FVector(P.X,P.Y,Z)*100.;
-            if (!A->SupportsRootCone(FTransform(Local-FVector(0.,0.,.1)),100.*Edge,1.)) return G::Right::Closed;
-            const auto Sample=Confluence::At(*A,S.Origin.TransformPosition(Local));
-            if (Sample.World!=S.World) return G::Right::Unknown;
-            return Sample.Body==Confluence::EBody::Dry ? G::Right::Open : G::Right::Closed;
-        };
-        while (!Plan->Ready() && Left())
-            if (!Plan->Step(Ticket,Contact,1)) return Result::Failed;
-        if (!Plan->Ready() || !Left()) return Result::Pending;
-        const auto Rows=Plan->Resolve(Ticket);
-        if (!Rows || Rows->empty()) return Result::Failed;
-        if (!Next)
-        {
-            for (const auto& Row:*Rows)
+            using G=W::GapSaplings;
+            const auto Contact=[&](const G::Row& Row,double Edge){return Check(S,Owner,Row,Edge);};
+            if (!Plan)
             {
-                const auto& P=Row.Plant;
-                const auto* Form=Arbor::Midstory::Find(P.Form);
-                if (!Form) return Result::Failed;
-                const int Index=int(Form-Arbor::Midstory::Forms);
-                Poses[Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
-                Ids=(Ids^P.Id)*1099511628211ull;
-                Ids=(Ids^P.Form)*1099511628211ull;
+                Stand=A->ReviewStand;
+                Retained=MakeUnique<W::Rights>(W::Rights{Trees,Terrain,Ticket,Owner.Work,
+                    *Owner.Thicket,*Owner.Growth,*Owner.Drifts,*Owner.Colonies});
+                Plan=MakeUnique<W::CanopyLayer>(*Retained);
+                if (!Plan->Begin(*Stand,Ticket,true)) return Result::Failed;
             }
+            while (!Plan->Ready() && Left())
+                if (!Plan->Step(Ticket,Contact,1)) return Result::Failed;
+            if (!Plan->Ready() || !Left()) return Result::Pending;
+            const auto Rows=Plan->Resolve(Ticket);
+            if (!Rows || Rows->empty()) return Result::Failed;
+            if (!Prepare(*Rows,Plan->Stats().Closed)) return Result::Failed;
         }
         if (Next<3)
         {
@@ -129,7 +147,7 @@ struct FYoungTrial
             if (B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching()) return Result::Pending;
         }
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_MIDSTORY ready=1 count=%d fir=%d hemlock=%d birch=%d ids=%016llx ticks=%d closed=%u"),
-            int(Rows->size()),Poses[0].Num(),Poses[1].Num(),Poses[2].Num(),Ids,Ticks,Plan->Stats().Closed);
+            Count,Poses[0].Num(),Poses[1].Num(),Poses[2].Num(),Ids,Ticks,Closed);
         return Result::Done;
     }
 };
