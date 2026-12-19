@@ -1,4 +1,4 @@
-"""Verify -TurnDemand against the stock native scan, not just logged counts."""
+"""Verify -TurnDemand against the selected scan rule and full pending set."""
 from math import atan2, cos, degrees, hypot, isfinite
 
 from . import DemandForecast as D, MeadowForecast as F
@@ -13,17 +13,25 @@ def vector(value, bound):
     return value
 
 
-def validate_scan(pose, previous, live, added, removed, waiting, scan):
+def validate_scan(pose, previous, live, added, removed, waiting, scan, *, edge=False):
     """Reconstruct the complete pending set. Respect Unreal's order on priority ties."""
     due = (not previous or previous.waiting or
            (pose.x-previous.pose.x)**2+(pose.y-previous.pose.y)**2 >= 10000 or
            2-2*cos(pose.yaw-previous.pose.yaw) >= .008)
+    old = live.difference(added).union(removed)
+    probe = None
+    if not due:
+        from .TurnEdge import test_skip, CAPACITY
+        require(previous.live==old)
+        probe = test_skip(previous.pose,pose,old)
+        require(probe is not None)
+        count,eligible = probe
+        due = edge and (bool(eligible) or count>CAPACITY)
     require(bool(due) == bool(scan))
     if not scan:
         require(not waiting and not added and not removed)
-        return
+        return probe
     require(not waiting or added)
-    old = live.difference(added).union(removed)
     departing = set()
     for k in old:
         distance, ahead = pose.relative(k)
@@ -39,17 +47,20 @@ def validate_scan(pose, previous, live, added, removed, waiting, scan):
         priority = d-.46*a
         require(priority >= last-1.e-6)
         last = priority
+    return probe
 
 
 class Demand:
     """One native island census with an independent end-of-frame camera witness."""
 
-    def __init__(self):
+    def __init__(self,edge=False):
+        self.edge = edge
         self.scan = self.last = None
         self.opening = None
         self.frames = []
         self.previous_tick = 0
         self.same = self.prior = 0
+        self.suppressed = self.triggered = self.tiles = self.peak_watch = self.overflow = 0
 
     def observe(self, record, live, removed, added, tick, samples):
         data = record["demand"]
@@ -70,8 +81,16 @@ class Demand:
         pose = F.Pose(start,x,y,yaw,cut)
         frame = D.Update(pose,issue,frozenset(map(decode,live)),waiting,
                          tuple((decode(k),n) for k,n,_,_ in added))
-        validate_scan(pose, self.scan, frame.live, tuple(k for k,_ in frame.added),
-                      tuple(map(decode,removed)), waiting, record["scan"])
+        probe = validate_scan(pose, self.scan, frame.live, tuple(k for k,_ in frame.added),
+                              tuple(map(decode,removed)), waiting, record["scan"],edge=self.edge)
+        if 0 < tick <= TOTAL and probe is not None:
+            from .TurnEdge import CAPACITY
+            count,due = probe
+            self.peak_watch = max(count,self.peak_watch)
+            self.suppressed += 1
+            self.overflow += count>CAPACITY
+            self.triggered += bool(due) or count>CAPACITY
+            self.tiles += len(due)
         if record["scan"]:
             self.scan = frame
         if 0 < tick <= TOTAL:
@@ -96,4 +115,9 @@ class Demand:
         require(self.opening is not None and self.frames)
         report = D.compare([self.opening]+self.frames)
         report.update(same_tick_camera=self.same, preceding_tick_camera=self.prior)
+        if self.edge:
+            require(self.triggered>0)
+        report["edge_trial" if self.edge else "edge_shadow"] = dict(
+            stock_skip_gates=self.suppressed,triggers=self.triggered,
+            eligible_tile_updates=self.tiles,peak_watch=self.peak_watch,overflow_skips=self.overflow)
         return report
