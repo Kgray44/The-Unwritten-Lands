@@ -122,6 +122,9 @@ def audit(log):
         for tile,_,samples,kept in patches:
             assert repeated.setdefault(tile,(samples,kept))==(samples,kept)
         assert sum(int(p[1]) for p in repeated.values())>0
+    if "-CheckCatchment" in data:
+        expected="131612" if "-WildwoodCorries" in data else "127987"
+        assert re.findall(r"WILDWOOD_FIELDS identical=(\d+)",data)==[expected]
     if "-WildwoodWater" in data:
         expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
         if "-RiffleWater" in data:
