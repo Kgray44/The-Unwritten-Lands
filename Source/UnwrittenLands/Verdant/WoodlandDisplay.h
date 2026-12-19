@@ -65,6 +65,14 @@ inline bool RunningWater()
     return Enabled;
 }
 
+inline bool WoodyBanks()
+{
+    return NewStand() && ReviewLayer(TEXT("WoodlandRiparian")) &&
+        ReviewLayer(TEXT("WoodlandSample")) && !ReviewLayer(TEXT("WoodlandEarly")) &&
+        !ReviewLayer(TEXT("WoodlandFirst")) && !ReviewLayer(TEXT("WoodlandBare")) &&
+        !ReviewLayer(TEXT("WoodlandRefuges")) && !ReviewLayer(TEXT("WoodlandRiparianControl"));
+}
+
 inline bool WideCanopy()
 {
     return !ReviewLayer(TEXT("WoodlandNarrow"));

@@ -9,6 +9,7 @@
 #include "Arbor/Brushwood.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Bristle.h"
+#include "Biosphere/RiparianStand.h"
 #include "Relics/Windthrow.h"
 #include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
@@ -377,6 +378,7 @@ struct FLayer
     TSharedPtr<W::AdvanceGrowth> Growth;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TSharedPtr<FWoodlandBank> River;
+#include "BankTrees.inl"
     FSoftObjectPath Bristle;
 #endif
     TSharedPtr<W::DryShade> Drifts;
@@ -446,6 +448,8 @@ struct FLayer
                     Nursery.Request(Assets);
             }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Mixed && Nursery.Models.Num()==FNursePlan::Kinds && Wildwood::WoodyBanks())
+                BankTrees.Request(Assets);
             if (Wildwood::YoungForest() && Wildwood::ReviewLayer(TEXT("WoodlandShade")) &&
                 Wildwood::ReviewLayer(TEXT("WoodlandSample")) && Wildwood::ReviewLayer(TEXT("WoodlandBristle")))
             {

@@ -449,7 +449,8 @@ struct FWindwardStand
         if (Wild)
         {
             auto Margin=FWoodlandBank::Claim(*A);
-            if (Regrowth && Regrowth->Wetland.Meshes.Num()) Regrowth->River=MoveTemp(Margin);
+            if (Regrowth && (Regrowth->Wetland.Meshes.Num() || Regrowth->BankTrees.Paths.Num()))
+                Regrowth->River=MoveTemp(Margin);
         }
 #endif
         Ridge.Append(Assets,UseLedge || UseOutcrop,UseOutcrop,DistantRock && UseOutcrop);
@@ -481,6 +482,9 @@ struct FWindwardStand
         {
             if (!YoungPending->LeadersShown) YoungPending->YoungTrial->Retire();
             YoungPending->Nursery.Retire();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            YoungPending->BankTrees.Retire();
+#endif
         }
         YoungPending.Reset();
         for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
@@ -1907,15 +1911,37 @@ struct FWindwardStand
         if (YoungPending->LeadersShown)
         {
             auto& Layer=YoungPending->Nursery;
-            const double NurseryStart=FPlatformTime::Seconds();
-            const auto Step=Layer.Advance(*this,*YoungPending,Left);
-            const double Ms=(FPlatformTime::Seconds()-NurseryStart)*1000.;
-            Layer.WorkMs+=Ms;
-            Layer.PeakMs=FMath::Max(Layer.PeakMs,Ms);
-            if (Step==Result::Pending) return;
-            Layer.Retire();
-            UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
-                int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Layer.Published && YoungPending->BankTrees.Paths.Num())
+            {
+                auto& Bank=YoungPending->BankTrees;
+                const double BeginBank=FPlatformTime::Seconds();
+                const auto BankStep=Bank.Advance(*this,*YoungPending,Left);
+                const double TimeMs=(FPlatformTime::Seconds()-BeginBank)*1000.;
+                Bank.Peak=FMath::Max(Bank.Peak,TimeMs);
+                Bank.Cost+=TimeMs;
+                if (BankStep==Result::Pending) return;
+                Bank.Retire();
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANK complete=%d stations=%d candidates=%d alder=%d willow=%d left=%d right=%d vetoes=%d ids=%016llx frames=%d work_ms=%.3f peak_ms=%.3f"),
+                    int(BankStep==Result::Done),Bank.Station,Bank.Candidates.Num(),Bank.Poses[0].Num(),Bank.Poses[1].Num(),
+                    Bank.Sides[0],Bank.Sides[1],Bank.Vetoes,Bank.Stamp,Bank.Frames,Bank.Cost,Bank.Peak);
+            }
+            else
+#endif
+            {
+                const double NurseryStart=FPlatformTime::Seconds();
+                const auto Step=Layer.Advance(*this,*YoungPending,Left);
+                const double Ms=(FPlatformTime::Seconds()-NurseryStart)*1000.;
+                Layer.WorkMs+=Ms;
+                Layer.PeakMs=FMath::Max(Layer.PeakMs,Ms);
+                if (Step==Result::Pending) return;
+                Layer.Retire();
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_NURSERY_READY complete=%d frames=%d work_ms=%.3f peak_ms=%.3f"),
+                    int(Step==Result::Done),Layer.Frames,Layer.WorkMs,Layer.PeakMs);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Step==Result::Done && YoungPending->BankTrees.Paths.Num()) return;
+#endif
+            }
             YoungPending.Reset();
             if (Phase==Complete)
             {

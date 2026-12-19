@@ -177,7 +177,17 @@ struct Trial
             const auto& Q=Path.Path[Path.Stations[unsigned(*Pending)]];
             if (std::hypot(Feet.X-Q.X,Feet.Y-Q.Y)>.30 || std::abs(Feet.Z-Q.GroundM)>.35)
                 return TEXT("drift");
-            Settled=Move->Velocity.Size()<1. ? Settled+Delta : 0.;
+            bool Facing=true;
+            if (!Done)
+            {
+                const auto& NextPoint=Path.Path[Target];
+                const FVector Along=Origin.TransformVectorNoScale(FVector(NextPoint.X-Q.X,NextPoint.Y-Q.Y,0.));
+                const auto Desired=Along.Rotation();
+                const auto View=FMath::RInterpConstantTo(Controller->GetControlRotation(),Desired,Delta,135.f);
+                Controller->SetControlRotation(View);
+                Facing=View.Equals(Desired,1.);
+            }
+            Settled=Facing && Move->Velocity.Size()<1. ? Settled+Delta : 0.;
             if (Settled<1.) return nullptr;
             if (!Observe(Feet,Clock)) return TEXT("station");
             Pending.reset();

@@ -659,8 +659,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         UE_LOG(LogTemp,Display,TEXT("CORRIE_RELIEF survey_ms=%.3f"),1000.*(FPlatformTime::Seconds()-SurveyStart));
     }
     if (FromGrid && Planned && Tidal && IsWildwood() && ChannelSupply.Num()>0 &&
-        GetNetMode()==NM_Standalone && Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) &&
-        Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWetland")) &&
+        GetNetMode()==NM_Standalone &&
+        ((Verdant::Wildwood::ReviewLayer(TEXT("WildwoodStudy")) &&
+          Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWetland"))) ||
+         (Recipe.ForestVersion==2 && Verdant::Wildwood::WoodyBanks())) &&
         P.Num()==CreekNodes.Num() && P.Num()==Layout.Nodes && Banks.Num()>=Offset+P.Num())
     {
         // P contains the signed stations' vertex positions, before tide
