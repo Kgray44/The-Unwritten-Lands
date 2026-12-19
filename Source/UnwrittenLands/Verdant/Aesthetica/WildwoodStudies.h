@@ -1,0 +1,106 @@
+#pragma once
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "CoreMinimal.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
+#include "UObject/StrongObjectPtr.h"
+
+namespace Verdant::Aesthetica::Study
+{
+inline bool Extra(const FString& Parent)
+{
+    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory.MI_Understory")
+        || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm.MI_Berm");
+}
+
+// Only called after Core's existing Drift material, field and parent checks.
+// A failed or ambiguous review selection always leaves this control intact.
+inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach)
+{
+    check(IsInGameThread());
+    if (bWood==bBeach || !IsValid(Drift) ||
+        Drift->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
+        return Drift;
+    const TCHAR* Package=bWood ?
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory") :
+        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm");
+    if (!FPackageName::DoesPackageExist(Package)) return Drift;
+    const FString Object=FString(Package)+(bWood ? TEXT(".MI_Understory") : TEXT(".MI_Berm"));
+    auto* Trial=LoadObject<UMaterialInterface>(nullptr,*Object);
+    if (!IsValid(Trial) || Trial->GetPathName()!=Object) return Drift;
+    for (const TCHAR* Name : {TEXT("LitterMix"),TEXT("CanopyValid"),TEXT("DriftMix"),TEXT("BankBlend"),
+         TEXT("DriftRelief"),TEXT("CliffTileCm"),TEXT("JointMix"),TEXT("JointRelief"),TEXT("CatchmentMix")})
+    {
+        const FHashedMaterialParameterInfo Key(Name);
+        float A=0.f,B=0.f;
+        if (!Drift->GetScalarParameterValue(Key,A) || !Trial->GetScalarParameterValue(Key,B) || A!=B)
+            return Drift;
+    }
+    for (const TCHAR* Name : {TEXT("VlCanopy"),TEXT("VlPigment"),TEXT("VlField"),TEXT("VrField"),
+         TEXT("VgField"),TEXT("VfField"),TEXT("VcBaseMap"),TEXT("VcNormalMap"),TEXT("VcORHMap")})
+    {
+        const FHashedMaterialParameterInfo Key(Name);
+        UTexture *A=nullptr,*B=nullptr;
+        if (!Drift->GetTextureParameterValue(Key,A) || !Trial->GetTextureParameterValue(Key,B) ||
+            !IsValid(A) || A!=B) return Drift;
+    }
+    float Gain=0.f;
+    if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(
+        bWood ? TEXT("HumusCover") : TEXT("BermMix")),Gain) || Gain!=1.f) return Drift;
+    if (bBeach)
+    {
+        UTexture* Map=nullptr;
+        float Depth=0.f;
+        if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BermRelief")),Depth) ||
+            Depth!=1.f || !Trial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VoField")),Map) ||
+            !IsValid(Map) || Map->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/T_Berm_Field.T_Berm_Field"))
+            return Drift;
+    }
+    return Trial;
+}
+
+// Bind only the existing cliff inputs on a newly created Wildwood soil MID.
+// Never change WetStone, the parent material, collision, masks or weather.
+inline bool Granofels(UMaterialInstanceDynamic* Mid)
+{
+    check(IsInGameThread());
+    if (!IsValid(Mid) || !IsValid(Mid->Parent.Get()) ||
+        Mid->K2_GetScalarParameterValue(TEXT("CliffTileCm"))!=128.f) return false;
+    const FString Parent=Mid->Parent->GetPathName();
+    if (!Extra(Parent) &&
+        Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter") &&
+        Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
+        return false;
+    const TCHAR* Suffixes[]={TEXT("Base"),TEXT("Normal"),TEXT("ORH")};
+    const FName Keys[]={TEXT("VcBaseMap"),TEXT("VcNormalMap"),TEXT("VcORHMap")};
+    TStrongObjectPtr<UTexture2D> NewMaps[3];
+    UTexture* Original[3]={};
+    for (int32 I=0;I<3;++I)
+    {
+        Original[I]=Mid->K2_GetTextureParameterValue(Keys[I]);
+        const FString Old=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/F1/T_Gneiss_%s.T_Gneiss_%s"),
+                                           Suffixes[I],Suffixes[I]);
+        if (!IsValid(Original[I]) || Original[I]->GetPathName()!=Old) return false;
+        const FString Name=FString(TEXT("T_Granofels_"))+Suffixes[I];
+        const FString Package=FString(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Granofels/"))+Name;
+        if (!FPackageName::DoesPackageExist(Package)) return false;
+        const FString Path=Package+TEXT(".")+Name;
+        auto* Map=LoadObject<UTexture2D>(nullptr,*Path);
+        if (!IsValid(Map) || Map->GetPathName()!=Path || Map->Source.GetSizeX()!=1024 ||
+            Map->Source.GetSizeY()!=1024 || Map->SRGB!=Original[I]->SRGB ||
+            Map->CompressionSettings!=Original[I]->CompressionSettings) return false;
+        NewMaps[I].Reset(Map);
+    }
+    for (int32 I=0;I<3;++I) Mid->SetTextureParameterValue(Keys[I],NewMaps[I].Get());
+    for (int32 I=0;I<3;++I)
+    {
+        if (Mid->K2_GetTextureParameterValue(Keys[I])==NewMaps[I].Get()) continue;
+        for (int32 J=0;J<3;++J) Mid->SetTextureParameterValue(Keys[J],Original[J]);
+        return false;
+    }
+    return true;
+}
+}
+#endif

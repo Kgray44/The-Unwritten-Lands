@@ -1,0 +1,66 @@
+"""One additive Wildwood extension in a guarded content-only project."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+import unreal as ue
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import BermLayer
+import Understory
+from Author import (CHANNELS, MEL, OUTPUT, PROFILES, PROJECT, PROP, STAGE, TOOLS,
+                    available, require, texture)
+from AuthorRidge import add, author, link
+
+
+def maps(kind,channels):
+    data = json.loads(Path(__file__).with_name(kind+".json").read_text())
+    require(data["size_px"]==1024 and data["width_mm"]=={"Granofels":1280,"Berm":3840}[kind],
+            "Metric texture")
+    for ch in channels:
+        name = "T_"+kind+"_"+ch
+        available(OUTPUT+kind,name)
+        path = PROJECT/"Tests/Verdant/Aesthetica/Generated"/kind/(name+".tga")
+        digest = data if kind=="Berm" else data["files"][path.name]
+        require(sha256(path.read_bytes()).hexdigest()==digest["sha256"],"Texture input "+name)
+    return {ch:texture(kind,ch,kind) for ch in channels}
+
+
+def ground(kind,source):
+    master = TOOLS.duplicate_asset("M_"+kind,OUTPUT+kind,source)
+    require(master and master!=source and master.get_editor_property("tangent_space_normal"),"Drift copy")
+    node = MEL.get_material_property_input_node(master,PROP.MP_BASE_COLOR)
+    require(node and node!=MEL.get_material_property_input_node(source,PROP.MP_BASE_COLOR),"Shared node")
+    for prop in (PROP.MP_NORMAL,PROP.MP_AMBIENT_OCCLUSION,PROP.MP_ROUGHNESS):
+        require(node==MEL.get_material_property_input_node(master,prop),"Lost ground output")
+    recipe = Understory if kind=="Understory" else BermLayer
+    code = recipe.derive(node.get_editor_property("code"))
+    if kind=="Berm":
+        field = maps(kind,("Field",))["Field"]
+        require(not field.get_editor_property("compression_no_alpha"),"Missing coastal height")
+        link(node,"VoField",add(master,ue.MaterialExpressionTextureObjectParameter,parameter_name="VoField",
+             group="Verdant surface",texture=field,sampler_type=PROFILES["Field"][1]))
+    for key,value in recipe.PARAMS.items():
+        link(node,key,add(master,ue.MaterialExpressionScalarParameter,parameter_name=key,
+             group="Verdant surface",default_value=value))
+    node.set_editor_property("code",code)
+    node.set_editor_property("description","Woodland humus" if kind=="Understory" else "Dry storm beach")
+    return master,code
+
+
+def main():
+    require(PROJECT.parent==STAGE and (PROJECT/"VASurfaces.uproject").is_file(),"Private project only")
+    flags = set(ue.SystemLibrary.get_command_line().split())
+    require({"-unattended","-RenderOffscreen"}<=flags,"Offscreen lease only")
+    kind, = [k for k in ("Granofels","Understory","Berm") if "-AuthorVerdant"+k in flags]
+    if kind=="Granofels":
+        maps(kind,CHANNELS)
+    else:
+        parent = OUTPUT+"Drift/"
+        author("-AuthorVerdant"+kind,OUTPUT+kind,
+               ((kind,parent+"M_Drift",lambda src:ground(kind,src),parent+"MI_Drift"),))
+    ue.log("VA_"+kind.upper()+"_AUTHORED")
+
+
+main()

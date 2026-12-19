@@ -1,0 +1,31 @@
+{
+  "origin": "The Unwritten Lands original V4 weathered quartz and feldspar",
+  "size_px": 1024,
+  "width_mm": 1280,
+  "numpy": "2.4.4",
+  "seed": 385921,
+  "inclusions": {
+    "flake": 298,
+    "lens": 133,
+    "grain": 3950,
+    "pore": 1613
+  },
+  "files": {
+    "T_Granofels_Base.tga": {
+      "bytes": 3145746,
+      "sha256": "ed2085f6cbf54d87cbaebaf10748cee89b26ab5449fdd0335fef61c5770cc560"
+    },
+    "T_Granofels_Normal.tga": {
+      "bytes": 3145746,
+      "sha256": "62bf400f557a4118436cc4f1da0349299356217ba6a1a64290de6d8bfd89babc"
+    },
+    "T_Granofels_ORH.tga": {
+      "bytes": 3145746,
+      "sha256": "25853acc602f2c01c1ab9b087f11eab5092ad95eeda059fbf14000a16275a5bf"
+    }
+  },
+  "sources": {
+    "Granofels.py": "ef742ff5527b09a46ec4c7c3a8afb5cae08866248befd163c9a5ffb319f29d47",
+    "Bake.py": "50d75320038a191da044aeeb252c6ca025c052399605283a9459fd7ba4e9b908"
+  }
+}

@@ -1,0 +1,52 @@
+--- a/Source/UnwrittenLands/Island.cpp
++++ b/Source/UnwrittenLands/Island.cpp
+@@ -7,4 +7,5 @@
+ #include "Verdant/Aesthetica/Catchment.h"
+ #include "Verdant/Aesthetica/LitterBinding.h"
++#include "Verdant/Aesthetica/WildwoodStudies.h"
+ #include "Verdant/Aesthetica/RidgeSurface.h"
+ #include "Verdant/Terra/Valley.h"
+@@ -835,5 +836,7 @@
+                                         Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
+                                         DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
+-                                        Layer=DriftStudy;
++                                        Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")));
+                                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
+                                 }
+@@ -928,4 +931,12 @@
+             SoilMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
+             Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
++#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
++        if (IsWildwood() && Soil && GetNetMode()==NM_Standalone &&
++            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodGranofels")))
++        {
++            const bool bApplied=Verdant::Aesthetica::Study::Granofels(Soil);
++            UE_LOG(LogTemp,Display,TEXT("WILDWOOD_GRANOFELS bound=%d"),int32(bApplied));
++        }
++#endif
+     }
+     double CollisionEnd = FPlatformTime::Seconds();
+@@ -1096,4 +1107,5 @@
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+          || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
++         || Verdant::Aesthetica::Study::Extra(Soil->Parent->GetPathName())
+ #endif
+         ))
+--- a/Source/UnwrittenLands/Verdant/Aesthetica/LitterBinding.h
++++ b/Source/UnwrittenLands/Verdant/Aesthetica/LitterBinding.h
+@@ -6,4 +6,5 @@
+ #include "../Biosphere/Woodland.h"
+ #include "LitterField.h"
++#include "WildwoodStudies.h"
+
+ namespace Verdant::Aesthetica::Litter
+@@ -63,5 +64,6 @@
+         const FString Parent=Mid->Parent->GetPathName();
+ #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+-        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
++        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift") ||
++            Verdant::Aesthetica::Study::Extra(Parent))
+         {
+             auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VrField"));

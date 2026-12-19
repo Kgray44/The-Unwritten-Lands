@@ -16,7 +16,8 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
-            scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False):
+            scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
+            understory_only=False, berm_only=False, granofels_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -33,10 +34,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
-                    litter_only, seat_only, sod_only, drift_only))
+                    litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
-    organic = litter_only or sod_only or drift_only
+    extension = understory_only or berm_only
+    organic = litter_only or sod_only or drift_only or extension
     derived = humus_only or facies_only or catchment_only or organic
     cliff = escarpment_only or fracture_only or derived
     if bedrock_only or distance_only or watershed_only or cliff:
@@ -87,12 +89,23 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references["Sod/T_Sod_Field"] = []
         references["Sod/M_Sod"] = references["Litter/M_Litter"]+["Sod/T_Sod_Field"]
         references["Sod/MI_Sod"] = ["Sod/M_Sod"]
-    if drift_only or (root / "Drift").exists():
+    if drift_only or extension or (root / "Drift").exists():
         from Tools.Verdant.Aesthetica import DriftLayer
         shaders["Drift"] = DriftLayer.derive(shaders["Litter"])
         references["Drift/T_Drift_Field"] = []
         references["Drift/M_Drift"] = references["Litter/M_Litter"]+["Drift/T_Drift_Field"]
         references["Drift/MI_Drift"] = ["Drift/M_Drift"]
+    if understory_only or (root / "Understory").exists():
+        from Tools.Verdant.Aesthetica import Understory
+        shaders["Understory"] = Understory.derive(shaders["Drift"])
+        references["Understory/M_Understory"] = references["Drift/M_Drift"]
+        references["Understory/MI_Understory"] = ["Understory/M_Understory"]
+    if berm_only or (root / "Berm").exists():
+        from Tools.Verdant.Aesthetica import BermLayer
+        shaders["Berm"] = BermLayer.derive(shaders["Drift"])
+        references["Berm/T_Berm_Field"] = []
+        references["Berm/M_Berm"] = references["Drift/M_Drift"]+["Berm/T_Berm_Field"]
+        references["Berm/MI_Berm"] = ["Berm/M_Berm"]
     if ridge_only or seat_only:
         references = {k: v for k, v in references.items() if "Gneiss" in k}
     if seat_only or (root / "StoneSeat").exists():
@@ -131,6 +144,11 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         pin = subprocess.check_output(["git", "show", "38d60c69:"+rock.as_posix()], cwd=ROOT, text=True)
         if "oid sha256:"+sha256((project/rock).read_bytes()).hexdigest() not in pin.splitlines():
             raise ValueError("Changed Landscape stone")
+    if granofels_only:
+        references.clear()
+    if granofels_only or (not isolated and (root / "Granofels").exists()):
+        for ch in Surfaces.CHANNELS:
+            references["Granofels/T_Granofels_"+ch] = []
     found = {p.relative_to(root).with_suffix("").as_posix() for p in root.rglob("*.uasset")}
     if found != set(references):
         raise ValueError("Wrong package set " + str(found ^ set(references)))
@@ -141,9 +159,10 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         if ((isolated and key.startswith(("F1/", "F2/"))) or (cliff and key.startswith("Valley/"))
                 or ((fracture_only or derived) and key.startswith("Escarpment/"))
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
-                or ((sod_only or drift_only) and key.startswith("Litter/"))):
+                or ((sod_only or drift_only or extension) and key.startswith("Litter/"))
+                or (extension and key.startswith("Drift/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
-                    "Catchment":"c66c6421","Litter":"184a15f8"}
+                    "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c"}
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
@@ -190,8 +209,11 @@ if __name__ == "__main__":
     parser.add_argument("--seat", action="store_true", help="Check the isolated dry stone trial")
     parser.add_argument("--sod", action="store_true", help="Check the isolated Sod project")
     parser.add_argument("--drift", action="store_true", help="Check the isolated Drift project")
+    parser.add_argument("--understory", action="store_true", help="Check the isolated woodland-gap material")
+    parser.add_argument("--berm", action="store_true", help="Check the isolated dry strand material")
+    parser.add_argument("--granofels", action="store_true", help="Check the three fine cliff maps")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod, args.drift), indent=2))
+                             args.sod, args.drift, args.understory, args.berm, args.granofels), indent=2))
