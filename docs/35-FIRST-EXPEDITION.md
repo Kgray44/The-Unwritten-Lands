@@ -93,3 +93,7 @@ Do not interpret expansion authorization as permission to purchase assets, run d
 ## 2026-12-19 · Project Verdant II
 
 The original thirteen Expedition roles continue. [Verdant II](54-VERDANT-II.md) adds seven total environmental tracks across both phases, including three new specialties. Up to twenty conversations including Core are authorized if retained. This is capacity only. One existing Core, Landscape, Wilds and Optimization assignment each. Use [44](44-PRODUCTIVE-EXECUTION.md) and the [existing chat addenda](61-VERDANT-II-ADDENDA.md).
+
+## 2026-12-19 · Project Tether
+
+[The grapple](62-TETHER.md) adds one specialist beyond the earlier thirteen Expedition roles and seven Verdant roles. The earlier count of twenty describes the pre-Tether roster. Reuse Ingenuity's rope and machinery, existing equipment and movement, and Driftwood's future hull reactions. See [ownership](65-TETHER-INTEGRATION.md) and [launch](67-TETHER-LAUNCH.md).

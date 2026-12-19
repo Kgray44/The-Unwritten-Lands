@@ -8,6 +8,10 @@ Owner authorization, 18 December 2026. Active assignment under [The First Expedi
 
 Give the player an accessible original workshop with a finite elevated reservoir → operated gate → moving wheel/turbine → shafts/gears → useful load → generator/switch/lamp, adding battery and pump as qualified. Show actual loss of drive as the source exhausts; if live water is unavailable, explicitly isolate the finite fixture. Enable individual component placement, snap OFF, physical compatibility highlight and real interaction at the earliest verified slice. Guide 45 extends this route.
 
+## Shared rope deliverables · 19 December 2026
+
+Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). First expose existing span and mesh behavior independently of Forge. Next extend the drive and rigging to free 3D endpoints, braking, payout, reaction and work through [guide 63](63-TETHER-ROPE.md). Keep existing workshop and hoist checks. Deliver a narrow dependency to Core and Tether at each step. See the [Ingenuity addendum](68-TETHER-ADDENDA.md#project-ingenuity).
+
 ## Integration
 
 Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `ingenuity` role on the existing Unreal lease.

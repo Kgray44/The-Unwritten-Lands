@@ -52,3 +52,7 @@ Extend existing camera coordinator with bounded local observation contexts for b
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Maintain existing view coordinator during engineering placement/inspection, camera change/cancel/restore, both perspectives, obstruction/clearance and local preview; view must not affect compatibility or authoritative topology.
+
+## Aiming and looking while suspended
+
+Supply [Tether](64-TETHER-GAMEPLAY.md) the final local ray after view obstruction and the current equipment token. Keep the actual muzzle sweep authoritative. A perspective change must preserve attachment, hold and camera comfort. Allow looking down or away without detaching or retargeting. Test a blocked shoulder view, reduced motion, landing, cancellation and return to photography.
