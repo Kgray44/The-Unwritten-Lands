@@ -385,6 +385,12 @@ public:
     // Local, cosmetic crown fall and creek drift. Zero turns off the pool.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove", meta=(ClampMin="0",ClampMax="24"))
     int32 WoodlandDriftBudget=24;
+#if WITH_EDITOR
+    // Private paired cost runs only. Count submissions between two ReadEye commands.
+    bool MeasuringAir=false;
+    int32 AirTicks=0,AirDrawTicks=0;
+    int64 AirTriangles=0;
+#endif
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Grove")
     TObjectPtr<UMaterialInterface> WoodlandDriftMaterial;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Recipe, Category="Grove", meta=(ClampMin="0.0",ClampMax="1.0"))

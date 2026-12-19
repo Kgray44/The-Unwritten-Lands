@@ -4,6 +4,11 @@ from pathlib import Path
 import argparse
 import re
 
+STANDS = {
+    "845b1ddb": (8594, 81399, 77),
+    "996ef6ce": (6062, 57766, 77),
+    "cdc194a5": (7701, 72973, 78),
+}
 MARKS = {
     "canopy": "WOODLAND_CANOPY complete=1 ",
     "placed": "VERDANT_ARRIVAL placed=1 fallback=0 ",
@@ -43,6 +48,9 @@ def measure(lines, controls=False):
             assert world in (None, key) and "visit" not in current
             world = key
             current["visit"] = 1
+        if MARKS["landscape"] in line:
+            counts = re.search(r"LANDSCAPE ready trees=(\d+) total=(\d+) groups=(\d+) ",line)
+            assert world and counts and tuple(map(int, counts.groups())) == STANDS[world[1]], line
         for name, token in MARKS.items():
             if token in line:
                 assert name not in current, ("duplicate", name)
@@ -81,7 +89,7 @@ def selftest():
             "WOODLAND_LANDED id="+uid+" restore=0 elapsed_ms=30.0", MARKS["placed"],
             "WOODLAND_INPUT id="+uid+" restore=0 elapsed_ms=50.0",
             MARKS["residents"], MARKS["litter"], MARKS["floor"], MARKS["leaders"], MARKS["nursery"],
-            WALK, MARKS["landscape"], LEAVE]
+            WALK, MARKS["landscape"]+"8594 total=81399 groups=77 ", LEAVE]
     def run(events):
         return measure([f"[2026.12.19-18.10.00:{i*10:03d}] "+r for i,r in enumerate(events)], True)
     result, = run(rows)

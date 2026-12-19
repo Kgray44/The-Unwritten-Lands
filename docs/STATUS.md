@@ -1,4 +1,13 @@
 # Genesis delivery log
+## Enclosure and return readiness · 19 December 2026
+
+**Windows 138 remains the verified baseline for this comparison.** Core integrated [the field guides](54-VERDANT-II.md) and retained the [progress report](VERDANT-PROGRESS.md). Build 139 was in packaging when the owner launched 138. The player has priority. Core's later changes below are local candidates, outside both packages.
+
+**Why preparation alone was misleading.** In the Wildwood standalone Grove139A return, the B command preceded placement by 837 ms. Young trees finished at 5,559 ms, forward input began at 5,924 ms and the landscape finished at 6,409 ms. The ground work therefore continued for 485 ms after input. This is a scripted observation. It measures registration, without establishing when pixels appeared. Cold entry and return differ. The final layer in the three Windows 138 walks was the nursery, while in both Grove139A visits it was the landscape.
+
+**Implementation.** Local changes after the guide merge record the first grounded input opportunity with the menu dismissed and pawn camera restored. Small first and final floor submissions can share a slice in the ordinary mixed solo forest. Large groups and scarp preparation remain separate. Compare with `-WoodlandSerialFloor` in an isolated editor run. The slope pass keeps bounded copies of previously computed candidates and retains the original overflow path. Verify ordered identities, full layer counts and frame tails. The readiness reader passed all three Windows 138 walks and both Grove139A visits with the original logs. Use `Tests/Verdant/Readiness.py --controls --return-trip` on new paired logs. **New UE build, speedup and presentation NOT RUN.**
+
+**Atmosphere.** The Zephyr integration includes source-driven particles and stream response. Flower and footfall hooks are private editor trials. Use `Tests/Verdant/Zephyr/Hold.py` for matched movements. Duration and weather checks cover 78 capture and timing script pairs. A cost comparison requires matching cameras and materials, no shots, zero submissions with `-ZephyrOff` and positive submissions in the enabled hold. Neither submissions nor projected points demonstrate visible motion. Film, listening and GPU cost remain unverified. Keep physical windthrow tests separate from habitat use.
 
 ## Windows 138 published · 19 December 2026
 

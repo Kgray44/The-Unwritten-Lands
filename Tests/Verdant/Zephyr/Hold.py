@@ -51,6 +51,16 @@ def commands(scene,seconds=30,film=0,wind="moderate"):
     return ",".join(f"{i}:{out[i]}" for i in sorted(out))
 
 
+def verify_activity(data,seconds,off):
+    row, = re.findall(r"ZEPHYR_HOLD ticks=(\d+) drawn=(\d+) triangles=(\d+)",data)
+    ticks,submitted,triangles = map(int,row)
+    assert ticks == seconds*24
+    if off:
+        assert submitted == triangles == 0
+    else:
+        assert 0 < submitted <= ticks and triangles == submitted*384
+
+
 def read(scene,seconds,wind,off,log,csv):
     data=log.read_text(errors="replace")
     assert "LogExit: Exiting." in data and "VERDANT_ARRIVAL placed=1 fallback=0" in data
@@ -61,6 +71,7 @@ def read(scene,seconds,wind,off,log,csv):
     assert len(controls)==1 and controls[0][:3]==("0" if off else "24",str(int(off)),"M_WildPlumage")
     assert int(controls[0][3])>=0
     assert data.count("ZEPHYR_CONTROL calm=1")==int(wind=="still")
+    verify_activity(data,seconds,off)
     wind_events=re.findall(r"GENESIS_WIND rising=(\d)",data)
     assert wind_events==(["1","0"] if wind=="gust" else [])
     actual=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',data)

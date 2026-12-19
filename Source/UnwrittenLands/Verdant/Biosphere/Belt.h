@@ -102,6 +102,11 @@ public:
         }
         // Compact deferred cells in place. The second pass never competes
         // away a first-pass grant, including on the two sides of a seam.
+        // Keep the first pass's exact row for delayed slope competition.
+        // This scratch is local to one immutable world. MaxRows bounds
+        // storage, never the number of candidates or clearance tests.
+        std::vector<Row> deferred;
+        if (slope) deferred.reserve(MaxRows);
         unsigned pending=0;
         for (unsigned k=0;k<Cells;++k)
         {
@@ -137,7 +142,11 @@ public:
                 if (firGrade<=fir.ReliefM/fir.RootM) r.Tree.Form=101;
                 else
                 {
-                    if (slope && firGrade<=SlopeLimit) order[pending++]=cell;
+                    if (slope && firGrade<=SlopeLimit)
+                    {
+                        order[pending++]=cell;
+                        if (deferred.size()<MaxRows) deferred.push_back(r);
+                    }
                     else ++Tally.SupportVeto;
                     continue;
                 }
@@ -148,10 +157,16 @@ public:
         {
             const auto cell=order[k];
             const int i=int(cell%Side)-N,j=int(cell/Side)-N;
-            const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
-            const auto p=w.At(x,y);
-            if (!p) return false;
-            Row r=Recruit(w,*p,Habitat(w,x,y,*p),i,j,x,y,rank,salt);
+            Row r;
+            if (k<deferred.size()) r=deferred[k];
+            else
+            {
+                // Overflow retains the original recomputation and order.
+                const auto [x,y,rank]=Wildwood::Scatter(w.Field.Seed,i,j);
+                const auto p=w.At(x,y);
+                if (!p) return false;
+                r=Recruit(w,*p,Habitat(w,x,y,*p),i,j,x,y,rank,salt);
+            }
             r.Tree.Form=101;
             r.Slope=true;
             if (!Offer(index,cell,i,j,r,clear)) return false;

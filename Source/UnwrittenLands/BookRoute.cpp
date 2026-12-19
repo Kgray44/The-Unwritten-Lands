@@ -101,6 +101,16 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     if (Command==TEXT("ReadEye"))
     {
+        if (Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("ZephyrMeasure")) &&
+            Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")))
+        {
+            if (Island.MeasuringAir)
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_HOLD ticks=%d drawn=%d triangles=%lld"),
+                    Island.AirTicks,Island.AirDrawTicks,static_cast<long long>(Island.AirTriangles));
+            Island.MeasuringAir=!Island.MeasuringAir;
+            Island.AirTicks=Island.AirDrawTicks=0;
+            Island.AirTriangles=0;
+        }
         if (LightCheck)
         {
             if (!Island.HasFace()) return false;

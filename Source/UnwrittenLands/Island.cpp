@@ -1939,6 +1939,14 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
 #endif
         const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
             WoodlandDriftMaterial.Get(),VisibleBudget,WoodlandSeats);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (CompareDrift && MeasuringAir)
+        {
+            ++AirTicks;
+            if (DriftStats.Visible>0 && DriftStats.SubmittedTriangles>0) ++AirDrawTicks;
+            AirTriangles+=DriftStats.SubmittedTriangles;
+        }
+#endif
         static const bool AuditDrift=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
         if (AuditDrift)
         {
