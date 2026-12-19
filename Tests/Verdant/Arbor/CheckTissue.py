@@ -10,6 +10,7 @@ import Tissue
 import MapleTissue
 import FloorTissue
 import NeedleTissue
+import BirchTissue
 
 
 # Provide only the pin signatures and transform fields used by the snippets.
@@ -53,7 +54,7 @@ float4 main(float2 uv : TEXCOORD0, float3 pigment : COLOR) : SV_TARGET {
 def compile_bodies(dxc):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)/"Tissue.hlsl"
-        for tissue in (Tissue,MapleTissue,FloorTissue,NeedleTissue):
+        for tissue in (Tissue,MapleTissue,FloorTissue,NeedleTissue,BirchTissue):
             declarations = ["float "+n+";" for n in getattr(tissue,"SCALARS",())]
             declarations.extend("float3 "+n+";" for n in getattr(tissue,"VECTORS",()))
             vertex = "\n".join(declarations)+"\n"+(VERTEX % tissue.SWAY)

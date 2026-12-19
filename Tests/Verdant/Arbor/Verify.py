@@ -64,7 +64,7 @@ def render_vertices(m):
 def authored(path, folder, texture_log=None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"Tools/Verdant/Arbor"))
     text = read(path)
-    jobs = re.findall(r"LogPython: ARBOR (A1|A1C|A1D|A2|A2F|A2G) PASS",text)
+    jobs = re.findall(r"LogPython: ARBOR (A1|A1C|A1D|A2|A2F|A2G|A3M|A3B) PASS",text)
     require(len(jobs)==1, "missing or ambiguous authoring receipt")
     if jobs==["A1"]:
         import Spruce as plants
@@ -83,6 +83,14 @@ def authored(path, folder, texture_log=None):
         import GroveMaple as plants
         species = "SugarMaple"
         require(tuple(plants.HABITS)==("Vault","Reach"),"unexpected A2G catalogue")
+    elif jobs==["A3M"]:
+        import StandMaple as plants
+        species = "SugarMaple"
+        require(tuple(plants.HABITS)==("Whip","Vault","Reach","Elder","Windfall"),"unexpected valley maples")
+    elif jobs==["A3B"]:
+        import Birch as plants
+        species = "PaperBirch"
+        require(tuple(plants.HABITS)==("Switch","Lantern","Coppice"),"unexpected valley birches")
     elif jobs==["A2F"]:
         import ForestFloor as plants
         species = "ForestFloor"

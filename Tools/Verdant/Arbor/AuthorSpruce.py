@@ -9,7 +9,7 @@ here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parents[1])]
 command = set(u.SystemLibrary.get_command_line().lower().split())
 if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove","-arborshoots",
-                  "-arborroots"}) > 1:
+                  "-arborroots","-arborstandmaple","-arborbirch"}) > 1:
     raise ValueError("Use one native asset set per authoring window")
 if command & {"-arborneedle","-arborshoots"}:
     import Needle as botanical
@@ -21,6 +21,14 @@ if command & {"-arborneedle","-arborshoots"}:
 elif "-arborroots" in command:
     import Rooted as botanical
     SPECIES, JOB, FLAG = "RedSpruceD", "A1D", "-arborroots"
+elif "-arborstandmaple" in command:
+    import StandMaple as botanical
+    import MapleTissue as Tissue
+    SPECIES, JOB, FLAG = "SugarMaple", "A3M", "-arborstandmaple"
+elif "-arborbirch" in command:
+    import Birch as botanical
+    import BirchTissue as Tissue
+    SPECIES, JOB, FLAG = "PaperBirch", "A3B", "-arborbirch"
 elif "-arborfloor" in command:
     import ForestFloor as botanical
     import FloorTissue as Tissue
@@ -135,18 +143,19 @@ def surface(texture=None):
     if masked:
         custom("Filtered branchlets", Tissue.MASK, P.MP_OPACITY_MASK, F1,
                UV=uv, Randomness=variation, **extra_pins)
-    if JOB in ("A2","A2G"):
+    if JOB in ("A2","A2G","A3M"):
         extra_pins["PlateDepth"] = scalar("PlateDepth", .7)
     labels = {"A1":"Red spruce plates and needles", "A2":"Maple ridges and palmate veins",
+              "A3B":"Birch lenticels and serrate blades",
               "A1C":"Fine plated bark and short spruce shoots", "A2F":"Pinnae, cushions, lichen and gills"}
-    custom(labels["A2" if JOB=="A2G" else JOB], Tissue.SURFACE, P.MP_BASE_COLOR,
+    custom(labels["A2" if JOB in ("A2G","A3M") else JOB], Tissue.SURFACE, P.MP_BASE_COLOR,
            extra=(("Glow", F3, P.MP_SUBSURFACE_COLOR), ("Fibre", F3, P.MP_NORMAL),
                   ("Grain", F1, P.MP_ROUGHNESS)),
            UV=uv, Pigment=pigment, Randomness=variation, Facing=node("TwoSidedSign"),
            Transmission=scalar("Transmission", .22 if texture else .52),
            Wetness=scalar("Wetness", 0.), **extra_pins)
     contact = {}
-    if JOB in ("A2","A2G"):
+    if JOB in ("A2","A2G","A3M","A3B"):
         contact["ShaftLockCm"] = scalar("ShaftLockCm",215.)
     if JOB=="A2F":
         contact.update((key,scalar(key,0.)) for key in Tissue.SCALARS)
@@ -173,10 +182,14 @@ def instance(master, name):
         params = {"HeightCm":h.height*(1-h.lost_top), "Compliance":h.stiffness}
     else:
         params = {"HeightCm":h.height, "Compliance":h.compliance}
-        if JOB in ("A2","A2G"):
+        if JOB in ("A2","A2G","A3M"):
             params["PlateDepth"] = min(1.,h.radius/27.)
         if JOB=="A2G":
             params["ShaftLockCm"] = botanical.LOCK
+        if JOB=="A3M":
+            params["ShaftLockCm"] = botanical.lock(name)
+        if JOB=="A3B":
+            params["ShaftLockCm"] = h.lock
     for key, value in params.items():
         require(M.set_material_instance_scalar_parameter_value(mat, key, value), key)
     M.update_material_instance(mat)
