@@ -232,6 +232,14 @@ The three Uplands paths predict warm grit, more neutral earth and a cooler organ
 
 Repeat the walk forward and back and turn at 32 m, especially +X on 205 and +Y on 207 and 222. Preserve player exposure. Compare neutral, overcast and matched wet/dry transitions, tread, contact and motion. Keep the timing pass free of screenshot readback.
 
+### Uplands 114 controls
+
+The three dry `114-Uplands{205,207,222}A` editor walks recorded MI_Fracture with all 135,485 / 127,321 / 129,001 points sampled, respectively. Use `python -B Tests/Verdant/Aesthetica/FaciesWalk.py <root> 114-Uplands205A [matched-Facies-run]` for each run under the same Evidence and Tests root. The script checks captured fields, pose and stand context before comparing shots 07/11/12. Preserve 1280 × 720 and the 24 fps route. Check actual light and FOV separately. No material cost comparison yet.
+
+- **205**. Shot 11 at player X 43.47604 m shows a pale, smooth wall. In [981,132,1065,253) display Y median 203.81, standard deviation 7.64, no clipped channels. With an estimated +15 cm forward and +64 cm vertical eye offset and level 90° FOV the central 90% of hits span X 76–89, Y 20–26 and Z 19–28 m. The median slope is 51°. Smoothed normals deviate just 2.87° at p95 from their mean. The replay predicts full rock and about two thirds slate. A median 15.4 × 5.0 cm pixel footprint filters out the 1.28 m detail at 99.8% of samples. The 12.8 m joints remain active. The larger section has little variation here. Across the 10,144 samples beyond the fine grain transition, predicted mineral median Y changes .063 → .053 with Facies and median tilt 22.3° → 22.4°. Watch wet shadows. Keep Terra's real channels and benches in a separate comparison. The sky median also shifts 214.31 → 208.89 between 11 and 12, so movement alone cannot isolate material change.
+- **207**. Shot 07 at the right edge shows a small, mainly sandstone face. Centre sand in 11/12 is outside the proposed response. Verify this exclusion. Turn toward +Y for a broader rock view.
+- **222**. Shot 11 has a more varied face (display Y 172.46, standard deviation 14.01, normal deviation 6.43° p95). The intact face in 07 is a useful slate control. The separate bright plates higher up require mesh review. Avoid attributing them to the terrain shader.
+
 ## Origin and cost
 
 V4 authored the fields from equations, seeded particle footprints and millimetre heights for The Unwritten Lands. No scan, photograph, external texture, extracted geometry, purchased pack or engine source was added. The derived graphs use the project's own StoneDetail and StreamDeposits masters and instances. The latter includes FootSoil. Project-owned work is for the project's authorized repository and builds. No separate third-party attribution or license is required for these procedural inputs. No new public license is granted here.
