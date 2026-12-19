@@ -23,7 +23,9 @@ inline FWatershed Watershed(const Site& S)
     // unmixed layer moves the balance halfway from stable to either end.
     // Never interpolate categorical substrate or lithology numbers.
     const double T=std::max(0.,double(S.TalusM));
-    const double D=std::max(0.,double(S.SedimentM));
+    // Terra's mobile sediment already includes retained talus. Compare
+    // the two disjoint fractions so a fresh slide can expose coarse rock.
+    const double D=std::max(0.,double(S.SedimentM)-T);
     if (!std::isfinite(S.Hardness) || !std::isfinite(S.Bedrock) || !std::isfinite(S.Moisture) ||
         !std::isfinite(S.TalusM) || !std::isfinite(S.SedimentM))
         return {}; // reserved invalid sample, use the unmodified material
