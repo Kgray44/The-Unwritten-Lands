@@ -25,10 +25,13 @@ namespace
 namespace Route=Verdant::CoveSelection;
 #include "Probe.inl"
 #include "StandView.inl"
+#ifdef BIOSPHERE_COPPICE
+#include "Coppice.inl"
+#endif
 
 std::vector<W::Belt::Row> reference;
 
-void VerifyMix(std::span<const W::Belt::Row> next)
+[[maybe_unused]] void VerifyMix(std::span<const W::Belt::Row> next)
 {
     assert(next.size()==reference.size());
     std::map<WoodlandFixture::Cell,std::vector<const W::Stem*>> index;
@@ -87,7 +90,11 @@ void Prepare(const W::World& w,WoodlandFixture& s)
     std::string name=w.Digest==Route::Ridge.Digest ? "Ridge" : w.Digest==Route::Corrie.Digest ? "Corrie" : "Wildwood";
     if constexpr (std::is_same_v<Plan,W::BeltMix>)
     {
+#ifdef BIOSPHERE_COPPICE
+        TraceFern(w,rows);
+#else
         VerifyMix(rows);
+#endif
         const auto& a=plan.Stats();
         std::printf("slope=%u gale=%u vault=%u reach=%u lantern=%u widerVeto=%u\n",
                     a.Slopes,a.Gale,a.Vault,a.Reach,a.Lantern,a.WiderVeto);
@@ -233,6 +240,9 @@ void Study(const std::string& name,const W::World& w,View eye,InitialFloor::Prep
     assert(brakes.Begin(c,w,token,prior,brush,young,shade));
     layer("brakes",brakes,[&]{return brakes.Step(c,w,token,prior,brush,young,shade,s,1);},
             [&]{return brakes.Resolve(c,w,token,prior,brush,young,shade);});
+#ifdef BIOSPHERE_COPPICE
+    Woody(name,w,s,c,prior,brush,young,shade,brakes,scene,eye);
+#endif
     std::printf("planBytes=%zu\n",bytes);
 }
 
@@ -240,8 +250,10 @@ void Pair(const char* name,const Route::FEntry& route,View eye)
 {
     const auto w=Route::ForestFor({unsigned(route.Seed),512.,84.},route.Digest);
     assert(w.Valid() && w.Digest==route.Digest && Route::MatchesProducer(w.Field,8,w.Producer,w.Digest));
+#ifndef BIOSPHERE_COPPICE
     Study(name,w,eye,nullptr);
     Study(name,w,eye,Prepare<W::Belt>);
+#endif
     Study(std::string(name)+"Mixed",w,eye,Prepare<W::BeltMix>);
 }
 }

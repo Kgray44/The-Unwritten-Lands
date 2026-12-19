@@ -24,7 +24,8 @@ private:
     const DryShade* Source=nullptr;
     std::uint64_t Token{};
     std::size_t Cursor{},Count{};
-    bool Failed=false;
+    bool Failed=false,Wood=false;
+    std::size_t End() const {return (Wood ? 3u : 2u)*Count;}
     std::vector<Colonies::Link> Heads,Next;
     std::vector<Bud> Rows;
     struct Patch
@@ -39,12 +40,13 @@ private:
     static int Bin(double v){return int((v+512.)*.125);}
     static bool Hits(double x,double y,double edge,const Bud& other)
     {
-        const double dx=x-other.X,dy=y-other.Y,r=edge+other.RadiusM+Gap;
+        const double pad=(other.Id&0xff000000u)==0xc0000000u ? Thicket::GapM : Gap;
+        const double dx=x-other.X,dy=y-other.Y,r=edge+other.RadiusM+pad;
         return dx*dx+dy*dy<=r*r;
     }
     bool Crowded(double x,double y,double edge) const
     {
-        // All centres are inland and every disc is <= .75 m including gap.
+        // All centres are inland and every disc is < 1.5 m including gap.
         const int u=Bin(x),v=Bin(y);
         for (int j=v-1;j<=v+1;++j)
         for (int i=u-1;i<=u+1;++i)
@@ -67,7 +69,7 @@ private:
     {
         b.Code=code;
         b.Size=Snap(size);
-        if (code==441)
+        if (code>=441 && code<=444)
         {
             const auto& a=*Arbor::Juvenile::Find(code);
             b.StemClass=a.StemClass;
@@ -76,7 +78,7 @@ private:
             b.MaxGrade=a.MaxGrade;
             b.ReliefM=b.Size*a.ReliefM;
         }
-        else if (code==521)
+        else if (code>=521 && code<=524)
         {
             const auto& a=*Copse::Find(code);
             b.StemClass=a.StemClass;
@@ -95,6 +97,128 @@ private:
             b.ReliefM=.18*b.Size*a.BuriedM;
         }
     }
+    // Fresh mixed-canopy option. Use one shared seed source per glade.
+    // Berry canes need brighter edges, fans and hemlock take the lee.
+    // Suppression follows the light left by the actual accepted crowns.
+    static unsigned Companion(const Site& p,const Floor& f,double stock,double light,double style)
+    {
+        using Coast::Ramp;
+        const double damp=Ramp(.23,.55,p.Moisture);
+        const double broad=Ramp(.025,.38,f.Leaves);
+        const double bright=Ramp(.18,.44,f.Sun);
+        const bool gentle=p.NormalZ>=.95243; // .32 rise/run, followed by DryContact on every face
+        const double shrub=Unit(.35+.35*broad+.39*bright+.18*damp-.27*f.Needles);
+        if (gentle && stock<shrub && f.Sun>.123)
+        {
+            if (f.Sun>.27 && p.Moisture<.46 && style>.40*damp+.28*broad) return 521;
+            if (f.Sun>.23 && p.Moisture>.30)
+            {
+                if (p.Moisture>.39 && (f.Birch>.09 || p.SedimentM>.065) && style<.51) return 523;
+                if (style>.21+.28*broad) return 522;
+            }
+            if (p.Soil>.40 && p.Moisture>.20 && p.Exposure<.51) return 524;
+        }
+        if (p.Moisture<.18 || f.Sun>.80 || p.TemperatureC>15.) return 0;
+        const double cool=1.-Ramp(8.,14.,p.TemperatureC);
+        const bool fir=style<Unit(.41+.45*f.Needles+.28*cool-.47*damp);
+        const bool low=f.Sun<.11+.15*light;
+        return (fir ? 441u : 443u)+unsigned(low);
+    }
+
+    // An interrupted colony follows a contour at the edge of a mature
+    // crown. The shared, winding breaks leave space between neighbouring
+    // colonies. No observer or route camera participates in selection.
+    template<class Stand>
+    bool Coppice(const Stand& fixed,const Canopy& canopy,const World& w,const Regeneration& prior,
+                 const Thicket& brush,const AdvanceGrowth& young,const DryShade& shade,const Stem& tree)
+    {
+        using Coast::Ramp;
+        const auto& art=*TreeArt::Find(tree.Form);
+        auto& patch=Patches[Cursor%Count];
+        if (art.Class==TreeArt::Age::Sapling || patch.Plants+2u>PerParent) return true;
+        const auto base=w.At(tree.X,tree.Y);
+        if (!base || !Usable(*base)) return Stop();
+        if (base->ElevationM>84. || base->Soil<.14 || base->Exposure>.74) return true;
+        const int u=int(tree.Id&65535u),v=int((tree.Id>>16)&65535u);
+        const auto cell=std::uint64_t(v-1)*Cells+unsigned(u-1);
+        const auto seed=w.Field.Seed^Coast::Scramble(w.Producer);
+        const auto draw=[&](int k){return Coast::Unit(seed,u,v,28900+k);};
+        const auto drift=[&](double x,double y){return w.Field.Noise(x,y,18.,seed^29021u);};
+        const double glade=drift(tree.X,tree.Y);
+        const double richness=Unit(.61+.53*base->Soil+.33*glade-.39*base->Exposure);
+        if (draw(0)>richness || glade<-.53) return true;
+        const double history=w.Field.Noise(tree.X,tree.Y,37.,seed^29022u);
+        const double axis=base->AspectRad.value_or(6.283185307*draw(1))+2.77*(draw(2)-.5);
+        constexpr unsigned Shoots=24,Arcs=2,Cluster=5;
+        static_assert(Arcs*Shoots<=128 && Cells*Cells<(1u<<17));
+        for (unsigned arc=0;arc<Arcs && patch.Plants+2u<=PerParent;++arc)
+        {
+            const int n=10+int(arc)*224;
+            const double angle=axis+arc*(2.21+1.57*draw(n));
+            const double a=std::cos(angle),b=std::sin(angle);
+            const double reach=art.CrownM*tree.Scale*(.77+.46*draw(n+1))+.52;
+            const double stock=Unit(draw(n+2)+.28*history);
+            const double vigor=draw(n+3),style=draw(n+4);
+            std::array<Bud,Cluster> group{};
+            unsigned count=0;
+            for (unsigned k=0;k<Shoots && count<Cluster && patch.Plants+count<PerParent;++k)
+            {
+                // Keep every unthinned station fixed, even if the first
+                // shoot cannot root. Lower, younger growth rims the fan.
+                const int j=n+6+int(k)*9;
+                const double theta=k*2.39996323+.64*(draw(j)-.5);
+                const double radius=std::sqrt((k+.8*draw(j+1))/Shoots);
+                const double along=2.99*radius*std::cos(theta);
+                const double out=reach+1.85*radius*std::sin(theta)-.092*along*along;
+                const double x=Snap(tree.X+a*out-b*along),y=Snap(tree.Y+b*out+a*along);
+                if (std::abs(x)>=477. || std::abs(y)>=477. || drift(x,y)<-.26) continue;
+                if (Crowded(x,y,.54) || !shade.ClearFloor(prior,brush,young,x,y,.54)) continue;
+                const auto p=w.At(x,y);
+                if (!p || !Usable(*p)) return Stop();
+                if (p->ChannelM<18. || p->CoastM<8. || p->ElevationM<3. || p->ElevationM>80. ||
+                    p->NormalZ<.9015 || p->Bedrock>.67 || p->Soil<.25 || p->Exposure>.65 ||
+                    p->Moisture<.15 || p->Moisture>.77 || p->Substrate==Terra::Cover::Scree ||
+                    p->Substrate==Terra::Cover::Strand) continue;
+                const auto f=canopy.At(w,x,y);
+                if (!f) return Stop();
+                const double edgeLight=Ramp(.04,.23,f->Sun);
+                if (f->Sun<.055 || f->Shade<.085 || f->Duff<.115 || f->Disturbance>.64 ||
+                    draw(j+2)>Unit(.48+.56*p->Soil+.29*f->Duff+.18*edgeLight-.48*p->Bedrock)) continue;
+                const unsigned code=Companion(*p,*f,.69*stock+.31*draw(j+3),draw(j+4),
+                                              .68*style+.32*draw(j+5));
+                if (!code) continue;
+                const double size=.37*vigor+.22*edgeLight+.22*(1.-radius)+.19*draw(j+6);
+                const auto id=(tree.Id&0xffffffff00000000ull)|0xc0000000ull|(cell<<7)|(arc*Shoots+k);
+                Bud row{id,tree.Id,0,0,x,y,Snap(360.*draw(j+7)),0.,0.,0.,0.,0.};
+                FitForm(row,code,(code<500 ? .84 : .80)+.28*size);
+                const double edge=row.RadiusM+Thicket::GapM;
+                if (!(edge>.54 && edge<1.5)) return Stop();
+                bool connected=!count,taken=false;
+                for (unsigned q=0;q<count;++q)
+                {
+                    const auto& sib=group[q];
+                    const double dx=x-sib.X,dy=y-sib.Y;
+                    connected|=dx*dx+dy*dy<=2.66*2.66;
+                    taken|=Hits(x,y,edge,sib);
+                }
+                if (!connected || taken || Crowded(x,y,edge) || !shade.ClearFloor(prior,brush,young,x,y,edge) ||
+                    fixed.OnStone(x,y,row.RadiusM) || !DryContact(w,row,p->ElevationM,true)) continue;
+                group[count++]=row;
+            }
+            if (count<2) continue;
+            patch.Plants+=std::uint8_t(count);
+            for (unsigned k=0;k<count;++k) Append(group[k]);
+        }
+        return true;
+    }
+    void Append(const Bud& row)
+    {
+        auto& head=Heads[Bin(row.Y)*Side+Bin(row.X)];
+        Next.push_back(head);
+        head=Colonies::Link(Rows.size());
+        Rows.push_back(row);
+    }
+
     template<class Stand>
     bool Family(const Stand& fixed,const Canopy& canopy,const World& w,const Regeneration& prior,const Thicket& brush,
                 const AdvanceGrowth& young,const DryShade& shade,const Stem& tree)
@@ -232,25 +356,22 @@ private:
             if (count<(nurse ? 2u : 3u)) continue;
             patch.Occupied|=flag;
             patch.Plants+=std::uint8_t(count);
-            for (unsigned k=0;k<count;++k)
-            {
-                const auto& row=group[k];
-                auto& head=Heads[Bin(row.Y)*Side+Bin(row.X)];
-                Next.push_back(head);
-                head=Colonies::Link(Rows.size());
-                Rows.push_back(row);
-            }
+            for (unsigned k=0;k<count;++k) Append(group[k]);
         }
         return true;
     }
 public:
+    // With wood=true the owner must grant a fresh mixed recipe and
+    // expose all 441..444 and 521..524 in the final section. The first
+    // two passes and their ordered proposal prefix stay unchanged.
     bool Begin(const Canopy& c,const World& w,std::uint64_t token,const Regeneration& prior,
-               const Thicket& brush,const AdvanceGrowth& young,const DryShade& shade)
+               const Thicket& brush,const AdvanceGrowth& young,const DryShade& shade,bool wood=false)
     {
         if (Source || Failed || !shade.Resolve(c,w,token,prior,brush,young)) return Stop();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (w.TrialFloor) return Stop();
 #endif
+        Wood=wood;
         Source=&shade;
         Token=token;
         Count=c.Count();
@@ -269,7 +390,7 @@ public:
         return !Failed && Source==&shade && Token==token && Count==c.Count() &&
                shade.Ready() && shade.Current(c,w,token,prior,brush,young);
     }
-    bool Ready() const {return Source && !Failed && Cursor==2*Count;}
+    bool Ready() const {return Source && !Failed && Cursor==End();}
     template<class Stand>
     bool Step(const Canopy& c,const World& w,std::uint64_t token,const Regeneration& prior,
               const Thicket& brush,const AdvanceGrowth& young,const DryShade& shade,const Stand& fixed,unsigned budget)
@@ -279,10 +400,15 @@ public:
         // the token for any in-place change to the footprints.
         if (Footprint && Footprint!=&fixed) return Stop();
         Footprint=&fixed;
-        while (budget && Cursor<2*Count)
+        while (budget && Cursor<End())
         {
             const auto tree=c.Parent(Cursor%Count);
-            if (!tree || !Family(fixed,c,w,prior,brush,young,shade,*tree)) return Stop();
+            if (!tree) return Stop();
+            if (Cursor<2*Count)
+            {
+                if (!Family(fixed,c,w,prior,brush,young,shade,*tree)) return Stop();
+            }
+            else if (!Coppice(fixed,c,w,prior,brush,young,shade,*tree)) return Stop();
             ++Cursor;
             --budget;
         }
