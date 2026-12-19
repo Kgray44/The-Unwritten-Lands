@@ -116,6 +116,20 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             PC.SetControlRotation(FRotator(-4.,-49.,0.));
             return true;
         }
+        if (Island.IsWildwood() && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandWatch")))
+        {
+            const bool HighCorrie=Island.Digest==0x996ef6ceu;
+            if (Command==TEXT("TrailTree"))
+            {
+                PC.SetControlRotation(HighCorrie ? FRotator(-5.,-99.,0.) : FRotator(-4.,-49.,0.));
+                return true;
+            }
+            if (Command==TEXT("Glade"))
+            {
+                PC.SetControlRotation(HighCorrie ? FRotator(3.,-113.,0.) : FRotator(4.,-165.,0.));
+                return true;
+            }
+        }
         if (Command==TEXT("Ahead")) { PC.SetControlRotation(FRotator(0.,0.,0.)); return true; }
     }
     FVector P=FVector::ZeroVector,Target=FVector::ZeroVector;

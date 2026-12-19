@@ -449,7 +449,9 @@ struct FLayer
     Result PublishSection(Stand& S,int Original,FSection& Part,int First)
     {
         if (!Part.Count) return Result::Failed;
-        if (Part.Sent<SectionSize(Part,First))
+        const int Groups=SectionSize(Part,First);
+        while (Part.Sent<Groups && Poses[First+Part.Sent].IsEmpty()) ++Part.Sent;
+        if (Part.Sent<Groups)
             return Send(S,First+Part.Sent++,Original) ? Result::Pending : Result::Failed;
         for (int K=First;K<First+Part.Sent;++K)
         {

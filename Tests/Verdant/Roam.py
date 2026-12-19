@@ -549,6 +549,14 @@ if __name__=="__main__":
         print(route("Wildwood").replace("820:Shot",f"560:Genesis.BookRoute {sys.argv[2]},820:Shot"))
     elif sys.argv[1]=="--shade":
         print(route(sys.argv[2],sample=True,shade=True))
+    elif sys.argv[1]=="--watch":
+        area=sys.argv[2]
+        course=book_route("menu",area).split("820:Shot")[0]
+        course+="820:Input.+key V,821:Input.-key V,835:Genesis.BookRoute TrailTree,860:Shot,"
+        course+="880:Input.+key W,900:Shot,919:Input.-key W,934:Shot,982:Shot,"
+        if area=="Corrie":
+            course+="995:Input.+key W,1125:Input.-key W,1132:Genesis.BookRoute Glade,1160:Shot,1210:Shot,"
+        print(course+"1240:Genesis.BookRoute ReadEye,1241:Shot")
     elif sys.argv[1]=="--overhead":
         print(route(sys.argv[2],sample=True).replace("Genesis.BookRoute SpruceBase","Genesis.BookRoute Overhead"))
     elif sys.argv[1]=="--sample":

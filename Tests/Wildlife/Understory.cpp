@@ -291,9 +291,9 @@ static std::array<int,Count> Pursuit(const Route& route,bool dense,int waves)
     return withheld;
 }
 
-static void Run(const std::string& dir,const std::string& name,const Land::FEntry& entry,int expected)
+static void Run(const std::string& dir,const std::string& name,const Land::FEntry& entry,int expected,int version)
 {
-    auto trees=ReadTrees(dir+"/"+name+"Slope.csv",expected);
+    auto trees=ReadTrees(dir+"/"+name+(version==1 ? "Slope.csv" : "Mixed.csv"),expected);
     const auto world=Land::ForestFor({entry.Seed,512.,84.},entry.Digest);
     Require(Cove::Reference(&world,1) && world.Digest==entry.Digest,"wrong terrain");
     std::vector<Animal> first;
@@ -304,10 +304,10 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
         Require(canopy.Freeze(world),"wrong accepted stand");
         const auto no=[](auto,auto){Require(false,"unexpected proposal");return false;};
         for (int v:{0,3}) Grove::Visit(v,8,world,canopy,no);
-        Grove::Visit(1,7,world,canopy,no);
-        Grove::Visit(1,8,world,Stand{},no);
+        Grove::Visit(version,7,world,canopy,no);
+        Grove::Visit(version,8,world,Stand{},no);
         Route route{world,trees};
-        const auto n=Grove::Visit(1,8,world,canopy,[&](auto r,auto c){return route.Try(r,c);});
+        const auto n=Grove::Visit(version,8,world,canopy,[&](auto r,auto c){return route.Try(r,c);});
         Require(n.Probes<=Grove::ProbeLimit,"probe cap");
         Require(route.Sites.size()>=40 && n.Families[0] && n.Families[2] &&
             n.Refuges[0]>=2 && n.Refuges[1]>=2 && n.Refuges[2]>=4 &&
@@ -338,7 +338,7 @@ static void Run(const std::string& dir,const std::string& name,const Land::FEntr
                 Require(dense[Deer]<control[Deer] && dense[Squirrel]<control[Squirrel] &&
                     dense[Rabbit]==control[Rabbit],"no improved repeated escape");
             }
-            const auto blocked=Grove::Visit(1,8,world,canopy,[](auto,auto){return false;});
+            const auto blocked=Grove::Visit(version,8,world,canopy,[](auto,auto){return false;});
             Require(blocked.Probes<=Grove::ProbeLimit && blocked.Families==Grove::Bands{} &&
                 blocked.Climbers==Grove::Bands{} && blocked.Refuges==Grove::Bands{},"unsafe fallback");
             first=route.Sites;
@@ -351,10 +351,11 @@ int main(int argc,char** argv)
 {
     try
     {
-        Require(argc==2,"supply Biosphere Belt CSV directory");
-        Run(argv[1],"Wildwood",Land::Wildwood,8922);
-        Run(argv[1],"Corrie",Land::Corrie,6423);
-        Run(argv[1],"Ridge",Land::Ridge,8094);
+        Require(argc==2 || (argc==3 && std::string(argv[2])=="mixed"),"supply Biosphere Belt CSV directory [mixed]");
+        const int version=argc==3 ? 2 : 1;
+        Run(argv[1],"Wildwood",Land::Wildwood,8922,version);
+        Run(argv[1],"Corrie",Land::Corrie,6423,version);
+        Run(argv[1],"Ridge",Land::Ridge,8094,version);
     }
     catch (const std::exception& error) {std::cerr<<error.what()<<std::endl;return 1;}
 }
