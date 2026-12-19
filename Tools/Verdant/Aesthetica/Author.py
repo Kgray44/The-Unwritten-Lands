@@ -167,4 +167,5 @@ def main():
         ue.SystemLibrary.execute_console_command(world, "ListTextures -CSV")
 
 
-main()
+if __name__ == "__main__":
+    main()

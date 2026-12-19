@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 from Tools.FootSoil import PINS, contact, layer
 from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
-from Tools.Verdant.Aesthetica import Bake, Surfaces
+from Tools.Verdant.Aesthetica import Bake, Ridge, Surfaces
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -24,6 +24,37 @@ SOURCE = {"Gneiss": STONE, "Duff": contact(reconstruct("StreamDeposits"), "M_Str
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_ridge(self):
+        gneiss = Surfaces.derive("Gneiss", SOURCE["Gneiss"])
+        shoulder = Ridge.shoulder(gneiss)
+        with self.assertRaises(ValueError):
+            Ridge.shoulder(gneiss+"// owner edit")
+        self.assertEqual(shoulder.split("// Mips filter")[1], gneiss.split("// Mips filter")[1])
+        self.assertIn("float2(vaUVW.y,-vaUVW.x)", shoulder)
+        self.assertIn("float3(-vaN.y,vaN.x,0.)", shoulder)
+        self.assertIn("cross(dpdx,dpdy)", shoulder)
+        self.assertEqual(Ridge.PARAMS["TileCm"]*10, F1["width_mm"])
+        self.assertNotRegex(Ridge.LEDGE, r"GroundWetness|Camera|WorldPositionOffset|PixelDepthOffset|Time")
+        # Test exposed, buried and partially covered stone using actual
+        # linear F1 packed fields. Sweep rain through both endpoints.
+        path = Bake.DEST / "F1/T_Gneiss_ORH.tga"
+        data = np.frombuffer(path.read_bytes(), np.uint8, offset=18).reshape(1024,1024,3)
+        height, rough, ao = data[::4,::4].transpose(2,0,1).astype(np.float32)/255
+        crown = np.clip((height-.5)*2.4, -.39,.39)
+        last = -1.
+        for alpha in np.linspace(0.,1.,17,dtype=np.float32):
+            cover = Bake.smooth(.08,.90,alpha+crown*alpha*(1-alpha)*1.6*Ridge.PARAMS["BedDetail"])
+            self.assertTrue(np.all(cover>=last))
+            if alpha in (0.,1.):
+                self.assertTrue(np.all(cover==alpha))
+            last = cover
+            for z in (.0,.7,1.):
+                water = Bake.mix(.76, Bake.sat(.83-.36*crown+.19*(1-ao)+.065*z), cover)
+                dry = Bake.mix(.72,np.clip(rough+.042*(1-z),.41,.96),cover*Ridge.PARAMS["BedDetail"])
+                wet = np.maximum(.24,dry-.34*water)
+                self.assertTrue(np.all((wet>=.24)&(wet<dry)&(dry<=.96)))
+                self.assertTrue(np.all((1-.35*water>=.65)&(1-.35*water<1)))
+
     def test_approved_sources_and_footprints(self):
         for kind, body in SOURCE.items():
             with self.assertRaises(ValueError):
@@ -106,12 +137,16 @@ class SurfaceTests(unittest.TestCase):
 def compile_body(dxc, kind, original, candidate):
     if kind == "Shingle":
         code = Surfaces.with_shingle(Surfaces.derive("Duff", original))
+    elif kind == "Shoulder":
+        code = Ridge.shoulder(Surfaces.derive("Gneiss", original))
+    elif kind == "Ledge":
+        code = Ridge.LEDGE
     else:
         code = Surfaces.derive(kind, original) if candidate else original
     head = HEADER.split("void main")[0]
     head += "cbuffer Extra { float TileCm, SurfaceMix, ReliefGain, Roughness, Variation;\n"
     head += "float LichenCover, ContactDirt, StoneRelief, VeinWidth; float3 Tint, Palette;\n"
-    head += "float " + ",".join(Surfaces.BAR_PARAMS) + ";\n"
+    head += "float " + ",".join(Surfaces.BAR_PARAMS) + "; float BedDetail, Wetness;\n"
     head += "float SoilPrintCount; float4 " + ",".join(PINS[1:]) + "; };\n"
     for prefix in ("Va", "Vb"):
         for channel in Surfaces.CHANNELS:
@@ -128,9 +163,17 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
     float SandPotential=VertexData.a, SurfaceRough, SurfaceAO=1;
     float3 SurfaceNormal;
 """
+    if kind == "Ledge":
+        head += """
+    float3 Point=PositionCm, RidgeNormal=RockNormal, Pigment=VertexData.rgb;
+    float Edge=VertexData.a;
+    float3 ShelfNormal;
+    float ShelfRough, ShelfAO;
+"""
     before, expr = code.split("return saturate(")
     harness = head + before + "A=float4(saturate(" + expr.strip().removesuffix(";")
-    harness += ",SurfaceRough); B=float4(SurfaceNormal,SurfaceAO); }\n"
+    prefix = "Shelf" if kind == "Ledge" else "Surface"
+    harness += f",{prefix}Rough); B=float4({prefix}Normal,{prefix}AO); }}\n"
     with tempfile.TemporaryDirectory(dir=Bake.DEST) as temp:
         src, asm = Path(temp)/"shader.hlsl", Path(temp)/"shader.asm"
         src.write_text(harness, encoding="utf-8")
@@ -140,7 +183,8 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         samples = len(re.findall(r"call .*@dx\.op\.sample(?:Grad)?\.", output))
         print(kind, "candidate" if candidate else "baseline", "sample calls", samples,
               "DXIL bytes", src.with_suffix(".dxil").stat().st_size)
-        if samples != ({"Gneiss": 9, "Duff": 3, "Shingle": 6}[kind] if candidate else 0):
+        reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3}
+        if samples != (reads[kind] if candidate else 0):
             raise ValueError("Unexpected sample count")
 
 
@@ -153,4 +197,6 @@ if __name__ == "__main__":
             for upgraded in (False, True):
                 compile_body(args.dxc, k, s, upgraded)
         compile_body(args.dxc, "Shingle", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Shoulder", SOURCE["Gneiss"], True)
+        compile_body(args.dxc, "Ledge", None, True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

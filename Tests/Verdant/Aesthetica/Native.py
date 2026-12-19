@@ -1,17 +1,19 @@
 """Inspect V4 native packages before admission. Read-only. Does not load UE."""
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import sys
+import subprocess
 
 from Check import F1, F2, ROOT, SOURCE, Surfaces
+from Tools.Verdant.Aesthetica import Ridge
 
 REL = Path("Content/UnwrittenLands/Verdant/Aesthetica")
 GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 
 
-def inspect(project):
+def inspect(project, ridge_only=False):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -26,6 +28,14 @@ def inspect(project):
                     texture = ("F2" if name == "Shingle" else "F1") + "/T_" + name + "_" + channel
                     references[texture] = []
                     references[master].append(texture)
+    if ridge_only:
+        references = {k: v for k, v in references.items() if "Gneiss" in k}
+    if ridge_only or (root / "F3").exists():
+        shaders.update(Shoulder=Ridge.shoulder(shaders["Gneiss"]), Ledge=Ridge.LEDGE)
+        for kind in ("Ledge", "Shoulder"):
+            master = "F3/M_" + kind
+            references[master] = references["F1/M_Gneiss"]
+            references["F3/MI_"+kind] = [master]
     found = {p.relative_to(root).with_suffix("").as_posix() for p in root.rglob("*.uasset")}
     if found != set(references):
         raise ValueError("Wrong package set " + str(found ^ set(references)))
@@ -33,6 +43,11 @@ def inspect(project):
     for key, deps in sorted(references.items()):
         p = root / (key + ".uasset")
         data = p.read_bytes()
+        if ridge_only and key.startswith("F1/"):
+            ref = "e2e9315f:" + (REL/(key+".uasset")).as_posix()
+            pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
+            if "oid sha256:"+sha256(data).hexdigest() not in pointer.splitlines():
+                raise ValueError("Changed F1 input " + key)
         # Reject pointers, unreviewed project dependencies and absolute local
         # import paths. Source filenames should be relative to the package.
         if not data.startswith(b"\xc1\x83\x2a\x9e"):
@@ -55,4 +70,8 @@ def inspect(project):
 
 
 if __name__ == "__main__":
-    print(json.dumps(inspect(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", nargs="?", type=Path, default=ROOT)
+    parser.add_argument("--ridge", action="store_true", help="Check the isolated F3 project")
+    args = parser.parse_args()
+    print(json.dumps(inspect(args.project, args.ridge), indent=2))
