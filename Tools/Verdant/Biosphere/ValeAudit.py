@@ -25,10 +25,10 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def inspect_mesh(m):
+def inspect_mesh(m, budget=10000):
     """Validate at float32 precision, also used before native authoring."""
     count = len(m.points)
-    require(0 < count < 65536 and 0 < len(m.faces) <= 10000, "size")
+    require(0 < count < 65536 and 0 < len(m.faces) <= budget, "size")
     digest = hashlib.sha256()
     points, normals = [], []
     for p, n, c, uv, uv1 in zip(m.points, m.normals, m.colors, m.uv, m.uv1, strict=True):
@@ -64,13 +64,13 @@ def inspect_mesh(m):
     return digest.hexdigest()
 
 
-def describe(name, levels):
-    h = Vale.HABITS[name]
+def describe(name, levels, library=Vale, scale=MAX_SCALE, ratio=MAX_HEIGHT_RATIO, grade=MAX_GRADE, budget=10000):
+    h = library.HABITS[name]
     require(len(levels) == 4 and [m.lod for m in levels] == [0, 1, 2, 3], "levels")
     require(all(m.anchors == levels[0].anchors for m in levels), "moved growth axis")
     triangles = [len(m.faces) for m in levels]
     require(all(a > b for a, b in zip(triangles, triangles[1:])), "tier budget")
-    hashes = [inspect_mesh(m) for m in levels]
+    hashes = [inspect_mesh(m, budget) for m in levels]
     points = [p for m in levels for p in m.points]
     lo = [math.floor(min(v)) for v in zip(*points)]
     hi = [math.ceil(max(v)) for v in zip(*points)]
@@ -85,10 +85,10 @@ def describe(name, levels):
     def motion(p):
         r = math.hypot(*p[:2])
         z = abs(p[2]-PIVOT[2])
-        return r*loss+z*s*MAX_HEIGHT_RATIO, r*CAP[h.stem_class]+z*loss
+        return r*loss+z*s*ratio, r*CAP[h.stem_class]+z*loss
 
     xy, dz = (math.ceil(max(v)+.15) for v in zip(*map(motion, points)))
-    require(MAX_SCALE*math.hypot(xy, dz*MAX_HEIGHT_RATIO) < 36., "material displacement")
+    require(scale*math.hypot(xy, dz*ratio) < 36., "material displacement")
     root = max(math.hypot(*m.points[i][:2])+motion(m.points[i])[0] for m in levels for i in m.buried)
     depth = min(-m.points[i][2]-motion(m.points[i])[1] for m in levels for i in m.buried)
     require(depth >= 5.6, "Wildwood seat depth")
@@ -98,8 +98,8 @@ def describe(name, levels):
 
     def tilted(p):
         r = math.hypot(*p[:2])+motion(p)[0]
-        z = MAX_HEIGHT_RATIO*(abs(p[2])+motion(p)[1])
-        tilt = min(math.atan(MAX_GRADE), math.atan2(z, r))
+        z = ratio*(abs(p[2])+motion(p)[1])
+        tilt = min(math.atan(grade), math.atan2(z, r))
         return r*math.cos(tilt)+z*math.sin(tilt)
 
     slope_reach = max(map(tilted, points))
@@ -113,7 +113,7 @@ def describe(name, levels):
     # from reduced tiers in the symmetric extension as well.
     for i, values in enumerate(zip(*levels[0].points)):
         padding[i] += math.ceil(max(0., min(values)-lo[i], hi[i]-max(values)))
-    return dict(name=name, asset=Vale.path(name), habitat=h.habitat, stemClass=h.stem_class,
+    return dict(name=name, asset=library.path(name), habitat=h.habitat, stemClass=h.stem_class,
                 vertices=[len(m.points) for m in levels], triangles=triangles,
                 minCm=lo, maxCm=hi, extensionCm=padding,
                 rootRadiusCm=math.ceil(root+.05), buriedCm=math.floor(depth*10)/10.,

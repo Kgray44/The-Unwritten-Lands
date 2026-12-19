@@ -10,16 +10,16 @@ import Vale
 from ValeAudit import MATERIAL_SHA, RECEIPT, describe, require
 
 
-def request(line):
+def request(line, library=Vale, flag="-valeherbs", selector="-valeforms="):
     flags = line.lower().split()
-    require({"-valeherbs", "-unattended", "-renderoffscreen"} <= set(flags),
+    require({flag, "-unattended", "-renderoffscreen"} <= set(flags),
             "requires Core's private authoring window")
-    subset = [arg.partition("=")[2] for arg in flags if arg.startswith("-valeforms=")]
+    subset = [arg.partition("=")[2] for arg in flags if arg.startswith(selector)]
     require(len(subset) <= 1, "duplicate form selection")
     if not subset:
-        return list(Vale.HABITS)
+        return list(library.HABITS)
     names = subset[0].split(",")
-    selected = [name for name in Vale.HABITS if name.lower() in names]
+    selected = [name for name in library.HABITS if name.lower() in names]
     require(selected and len(selected) == len(names), "unknown or repeated name")
     return selected
 
@@ -31,10 +31,10 @@ def boundary():
         raise InterruptedError("release editor at Vale asset boundary")
 
 
-def create(u, editor, material, name, expected):
+def create(u, editor, material, name, expected, library=Vale, measure=describe, label="BIOSPHERE_VALE"):
     boundary()
-    levels = [Vale.model(name, i) for i in range(4)]
-    require(describe(name, levels) == expected, "unreviewed geometry "+name)
+    levels = [library.model(name, i) for i in range(4)]
+    require(measure(name, levels) == expected, "unreviewed geometry "+name)
     models = []
     for m in levels:
         boundary()
@@ -51,7 +51,7 @@ def create(u, editor, material, name, expected):
     options = u.GeometryScriptCreateNewStaticMeshAssetOptions(
         enable_collision=False, enable_nanite=False, enable_recompute_normals=False,
         enable_recompute_tangents=True)
-    path = Vale.path(name)
+    path = library.path(name)
     art, status = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh_lods(
         models, path, options)
     require(art and art.get_path_name() == path+"."+path.rsplit("/", 1)[1],
@@ -71,14 +71,14 @@ def create(u, editor, material, name, expected):
                                ("percent_vertices", 1.), ("max_deviation", 0.)):
                 settings.set_editor_property(key, value)
             editor.set_lod_reduction_settings(art, i, settings)
-    require(editor.set_lod_screen_sizes(art, Vale.SIZES), path+" screens")
+    require(editor.set_lod_screen_sizes(art, library.SIZES), path+" screens")
     require(editor.get_simple_collision_count(art) == 0 and
             editor.get_convex_collision_count(art) == 0, path+" collision")
     for i, count in enumerate(expected["triangles"]):
         actual = art.get_num_triangles(i)
         sections = art.get_num_sections(i)
         uv = editor.get_num_uv_channels(art, i)
-        u.log(f"BIOSPHERE_VALE form={name} lod={i} triangles={actual} expected={count} "
+        u.log(f"{label} form={name} lod={i} triangles={actual} expected={count} "
               f"vertices={art.get_num_vertices(i)} sections={sections} uv={uv}")
         require(actual == count and sections == 1 and uv >= 2, path+" native buffers")
     return art
@@ -90,18 +90,18 @@ def verify_material(source):
             "M_HerbWind changed, recheck mask and displacement before authoring")
 
 
-def author(u):
-    names = request(u.SystemLibrary.get_command_line())
+def author(u, library=Vale, measure=describe, label="BIOSPHERE_VALE", selection=request, receipt=RECEIPT):
+    names = selection(u.SystemLibrary.get_command_line())
     boundary()
     editor = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "Geometry Script or editor missing")
     assets = u.EditorAssetLibrary
     content = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_content_dir()))
-    source = content/(Vale.MATERIAL[6:]+".uasset")
+    source = content/(library.MATERIAL[6:]+".uasset")
     verify_material(source)
-    material = assets.load_asset(Vale.MATERIAL)
+    material = assets.load_asset(library.MATERIAL)
     require(isinstance(material, u.Material) and material.get_editor_property("two_sided") and
-            material.get_path_name() == Vale.MATERIAL+".M_HerbWind", "missing two-sided herb material")
+            material.get_path_name() == library.MATERIAL+".M_HerbWind", "missing two-sided herb material")
     require(material.get_editor_property("max_world_position_offset_displacement") == 36.,
             "unexpected herb WPO bound")
     edit = u.MaterialEditingLibrary
@@ -109,24 +109,24 @@ def author(u):
     vectors = {str(k).lower() for k in edit.get_vector_parameter_names(material)}
     require({"stemclass", "epoch", "response", "wetness", "grasslegcount", "grassprintcount"} <= pins
             and "wind" in vectors, "check wind and contact material")
-    expected = json.loads(RECEIPT.read_text(encoding="utf-8"))
-    require(expected["revision"] == 1 and expected["material"] == Vale.MATERIAL and
-            expected["materialSha256"] == MATERIAL_SHA and expected["screenSizes"] == Vale.SIZES,
+    expected = json.loads(receipt.read_text(encoding="utf-8"))
+    require(expected["revision"] == 1 and expected["material"] == library.MATERIAL and
+            expected["materialSha256"] == MATERIAL_SHA and expected["screenSizes"] == library.SIZES,
             "catalog mismatch")
     rows = {r["name"]: r for r in expected["forms"]}
     for name in names:
-        path = Vale.path(name)
+        path = library.path(name)
         if assets.does_asset_exist(path) or (content/(path[6:]+".uasset")).exists():
             raise FileExistsError(path)
     # Validate all requested levels before persisting any asset. On a
     # partial save, inventory the outputs and request only missing forms.
-    pending = [create(u, editor, material, name, rows[name]) for name in names]
+    pending = [create(u, editor, material, name, rows[name], library, measure, label) for name in names]
     verify_material(source)
     for asset in pending:
         boundary()
         require(assets.save_loaded_asset(asset, False), "save "+asset.get_path_name())
-        u.log("BIOSPHERE_VALE saved "+asset.get_path_name())
-    u.log(f"BIOSPHERE_VALE PASS models={len(pending)}")
+        u.log(label+" saved "+asset.get_path_name())
+    u.log(f"{label} PASS models={len(pending)}")
 
 
 if __name__ == "__main__":
