@@ -1,0 +1,101 @@
+#include "Verdant/Terra/Tors.h"
+#include "CragProof.h"
+namespace C=V::Tors;
+// Independently project the full gradient into the six incident sectors.
+// Check right-angle faces and the 45-degree sectors at their other corners.
+static double Descent(const V::World& w,int k)
+{
+    double steepest=0.;
+    constexpr int row=V::Width;
+    constexpr int ring[]={1,row,row-1,-1,-row,1-row,1};
+    for (int i=0;i<6;++i)
+    {
+        const int a=k+ring[i],b=k+ring[i+1];
+        const double ax=V::X(a)-V::X(k),ay=V::Y(a)-V::Y(k),az=.01*(w.HeightCm(k)-w.HeightCm(a));
+        const double bx=V::X(b)-V::X(k),by=V::Y(b)-V::Y(k),bz=.01*(w.HeightCm(k)-w.HeightCm(b));
+        const double det=ax*by-bx*ay;
+        assert(det>0.);
+        const double gx=(az*by-bz*ay)/det,gy=(bz*ax-az*bx)/det;
+        steepest=std::max(steepest,az/std::hypot(ax,ay));
+        if (ax*gy>=ay*gx && gx*by>=gy*bx) steepest=std::max(steepest,std::hypot(gx,gy));
+    }
+    return steepest;
+}
+
+
+
+int main()
+{
+    std::setvbuf(stdout,nullptr,_IONBF,0);
+    const Coast::Field f{204,512.,84.};
+    const auto base=V::Drumlins::Generate(f);
+    const auto prior=V::Till::Generate(f);
+    const auto start=Clock::now();
+    C::Ledger ledger;
+    const auto w=C::Generate(f,&ledger);
+    const double ms=Elapsed(start);
+    std::printf("digest=%08x\n",w.Digest);
+    assert(C::Matches(f,8,w.Producer,w.Digest) && !C::Generate({205,512.,84.}).Valid());
+    assert(!C::Matches(f,7,w.Producer,w.Digest) && !C::Matches(f,8,prior.Producer,w.Digest));
+    assert(w.Nodes==C::Generate(f).Nodes);
+    const auto former=V::Couloirs::Generate(f);
+    int over=0,added=0,priorOver=0;
+    for (int k=0;k<V::Count;++k)
+    {
+        if (w.Nodes[k].TalusM>former.Nodes[k].TalusM+.005f) {++added; over+=Descent(w,k)>.620001;}
+        if (w.Nodes[k].TalusM>base.Nodes[k].TalusM+.005f && Descent(w,k)>.620001)++priorOver;
+    }
+    std::printf("over prior=%d added=%d\n",priorOver,added);
+    std::printf("over=%d\n",over);
+    assert(over==0 && priorOver==0);
+    assert(ledger.CutCm==75294 && ledger.TalusCm==64462 && ledger.FinesCm==10832);
+    int net=0,cut=0,filled=0;
+    for (int k=0;k<V::Count;++k)
+    {
+        const auto& a=former.Nodes[k];
+        const auto& b=w.Nodes[k];
+        assert(a.ChannelM==b.ChannelM && a.CoastM==b.CoastM);
+        if (a.Cm<650 || a.ChannelM<26. || a.CoastM<12. ||
+            (V::X(k)>=-16 && V::X(k)<=68 && std::abs(V::Y(k))<=12)) assert(a.Cm==b.Cm);
+        const int cm=b.Cm-a.Cm;
+        net+=cm;
+        cut+=cm<0;
+        filled+=cm>0;
+        assert(b.SedimentM>=b.TalusM && b.TalusM>=0.f);
+        assert(std::abs(.01*cm-(b.SedimentM-a.SedimentM-b.ScourM+a.ScourM))<.00001);
+    }
+    std::printf("eroded=%d deposits=%d net=%d cm\n",cut,filled,net);
+    assert(cut>1000 && filled>1000 && !net);
+    int stones=0;
+    const auto sample=[&](int k){return w.HeightCm(k);};
+    for (int i=-93;i<93;++i)
+    for (int j=-93;j<93;++j)
+    {
+        Coast::StoneSite s;
+        if (Coast::BoulderAt(f,i,j,true,sample,s)) stones+=V::BoulderSupported(8,s,sample);
+    }
+    assert(stones==1883);
+    std::printf("supported boulders %d\n",stones);
+    const auto grid=Verdant::FValleyGrid::Prepare(f,w);
+    assert(grid && grid->Digest()==w.Digest);
+    TerrainCheck::River control(base),study(w);
+    auto& r=study.Course;
+    auto& q=study.Budget;
+    const auto gate=Clock::now();
+    auto pass=C::Inspect(f,8,w,r,q);
+    const double inspect=Elapsed(gate);
+    assert(pass && !C::Inspect(f,8,prior,r,q) && !U::Inspect(f,8,w,r,q));
+    const auto& p=pass->Route;
+    const auto walk=Approach(w,r,p,grid);
+    assert(walk.Clear() && walk.Starts>=7 && walk.Forward>1.8 && p.MaxGrade<.22);
+    std::printf("grade=%.4f min=%.3f max=%.3f starts=%d gaps=%.4f/%.4f/%.4f\n",
+        p.MaxGrade,p.LowestM,p.HighestM,walk.Starts,walk.Forward,walk.Cross,walk.Resume);
+    std::printf("digest=%08x gen=%.3f fit=%.3f check=%.3f signed=%.8g sea=%.2f\n",
+        w.Digest,ms,study.FitMs,inspect,pass->MaxFluxErrorM3s,Waterline(w));
+    control.Stock(base); study.Stock(w);
+    TerrainCheck::CompareCreek(control,study);
+    for(const auto& s:study.Sites) assert(Seated(w,r,s)>.015);
+    for(double x:{17.,32.,43.5}) TerrainCheck::ReadProfile(w,x,false);
+    Fields(w); Seams(w);
+    std::puts("PASS Tors rockfall, repose, arrival and exact supported stream");
+}
