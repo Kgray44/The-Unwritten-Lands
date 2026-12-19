@@ -6,9 +6,21 @@ Base `38d60c69` on `codex/verdant-aesthetica`. F1 source `52a9e043`, F2 extensio
 
 - PASS isolated. Four checks cover the two exact original graphs, footprint preservation, channel and rain inputs, wrapped gradients, directions and three source sets. All five offline shaders compiled with Windows SDK DXC 10.0.26100.0. The two constrained source reviews on `98b1a628` led to filtering only the fine relief by footprint and keeping the original materials for cost comparisons.
 - FAIL private UE 5.9 authoring at `af7f8bb8`. In `V4AuthorB.log`, the BC7 build requested 1024² but the pre-save size check failed on `T_Gneiss_ORH`. The two saved textures also contained workstation-specific Interchange identifiers. Keep this project private alongside `window-aesthetica-1797640282004874000.json` (exit 1). No output from B is eligible for admission.
-- PASS staging. `be2d4154` uses the TGA factory and checks 1024² after saving, when Unreal has finished compiling that texture. Fresh V4AuthorC contains the four checked original packages and nine verified inputs. Its first lease request yielded to a player before launch (75). The fix still needs a native run.
+- PASS native authoring. `be2d4154` uses the TGA factory and checks 1024² after saving. V4AuthorC first yielded to a player before launch (75), then ran on `dc46e19c` in UE 5.9.0 CL 61469031. Private `V4AuthorC.log` records both success markers, nine texture checks, three graph digests and no shader errors. Lease `window-aesthetica-1797641691152522400.json` released with exit 0 and no contention. [Native.py](../../../../Tests/Verdant/Aesthetica/Native.py) checked project dependencies, exact shaders, source tags and absence of private paths. All 15 LFS pointers at `e2e9315f` match the checked packages, 13,518,477 bytes for F1 and 6,738,360 more for F2.
 - PASS isolated binding logic with six synthetic dry, intermediate and wet examples across F1/F2. Rejected 18 synthetic defects covering inactive mix, invalid wetness and missing maps. No Unreal binding claim.
-- NOT RUN corrected native authoring, V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and streaming measurements, cook, package and human acceptance. Resume at Core's authoring handoff, then on its matched capture or a concrete integration issue. The unmodified player build has none of these new materials.
+- NOT RUN on this return at native handoff. V05 and V03 matched play, weather and lighting, other seeds, photography, old saves, multiplayer, GPU and in-game streaming measurements, cook, package and human acceptance need Core integration. The private authoring project runs the engine Entry map.
+
+### Private editor measurements
+
+UE material statistics on D3D12, RTX 5070 Laptop driver 621.01. Counts reflect the most expensive compiled shaders reported for these masters. Use the same bindings and usage permutations in a live comparison before inferring a performance delta.
+
+| Original → candidate | Vertex instructions | Pixel instructions | Samplers | Additional reads in isolated DXC |
+|---|---:|---:|---:|---:|
+| StoneDetail → Gneiss | 139 → 139 | 808 → 937 | 3 → 6 | 9 |
+| StreamDeposits → Duff | 147 → 147 | 1614 → 1706 | 3 → 6 | 3 |
+| StreamDeposits → Shingle | 147 → 147 | 1614 → 1794 | 3 → 9 | 6 |
+
+The editor pixel texture sample count stayed at 3 for both stone shaders and 0 for all three ground shaders. It misses the custom reads. `ListTextures -CSV` at 00:55:41 UTC on 19 December recorded three unique sets with PF_DXT1 / PF_BC5 / PF_BC7 at 1024², 11 mips, bias 0, streaming on, VT off. Reported maxima in KB were 704 / 1408 / 1408 per set, 7,040 KB for F1 and 10,560 KB for F1 + F2. All nine textures were unused on Entry and reported 64² at 8 KB each. That 72 KB snapshot cannot estimate in-game residency.
 
 ## What prompted the change
 
