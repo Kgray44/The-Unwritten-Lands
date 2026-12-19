@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Two woodland returns and High Corrie relief / a509b92d
+
+**PASS in standalone Unreal** with the 23f24561 module. The added a509b92d material is an isolated water trial. WildwoodWalkF and CorrieWalkMenuB entered through F10, walked, saved with K, changed worlds with N and returned with B. Both restored the exact XY (47.71753, 3.46336 m), original canopy signatures, and all 94 and 79 observed grass tile counts. The rigid moss follows the trail wear at two of 453 and one of 474 sites. Existing bilberry stayed in both worlds.
+
+| B return, editor | Wildwood E to F | High Corrie MenuA to MenuB |
+|---|---:|---:|
+| Dry draft and assets, new elapsed wall time | 167.77 ms | 383.21 ms |
+| Generation remaining on game thread | 113.956 to 0.386 ms | 233.114 to 0.351 ms |
+| Island build | 323.14 to 180.86 ms | 426.85 to 195.50 ms |
+| Peak frame | 484.00 to 296.85 ms | 547.73 to 284.89 ms |
+| Frames over 33.33 ms of 377 | 2 to 6 | 2 to 1 |
+
+The dry draft takes a new seed and field dimensions from the validated destination. Its work overlaps loading. Departure, pawn, target, recipe, digests, river, bodies and landing remain game-thread checks. The table measures the remaining hitch, not a guaranteed reduction in total travel time.
+
+**Experimental only.** CorriesB retained the 720 signed sections and three obstacle contacts. A separate 1 and 2 m mesh changed 6,043 vertices across 816 cells. The 314 walk and 144 remote collision checks had maximum vertical error 0.000391 cm. The retained CPU floor used 6,874,492 bytes. The forest rebuilt to 997 trees and 921 trunks. In the matched 168-frame sample at 1280 by 720 the frame p95 changed from 14.299 to 13.989 ms and game thread from 8.358 to 10.790 ms. Startup rose from 956 to 1,594 ms including 479 ms of assets, 362 ms of collision and 18 ms of relief survey. Host load and population differ. The upper wall changed slightly, with a straight material edge and smooth lower slope remaining. Keep existing save geometry.
+
+**Windows 120 failed publication.** The final High Corrie smoke recorded the verified game outlet 0.514687362 m³/s but the release parser expected the editor value 0.514678275. Archived logs pass the corrected platform-specific flow checks and reject crossed results. The new release also requires actual moss registration. The retired package stays retired.
+
 ## High Corrie and Wildwood returns / cee33846
 
 **PASS in standalone Unreal** through F10, Explore Verdant Valleys, W, V, D, K, N and B. CorrieWalkMenuA and WildwoodWalkE restored their exact world and saved XY with no fallback. Both registered a deer family and five squirrels. High Corrie generated 720 signed stream sections, 1,008 trees, 932 physical trunks, 14,988 ground plants, 4,674 pieces of undergrowth and 206 shrubs. The bright right slope and bare floor under trees still need work.

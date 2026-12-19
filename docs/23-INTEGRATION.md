@@ -1,5 +1,18 @@
 # Genesis integration register
 
+## Woodland integration · 19 December 2026, 03:27 EST
+
+Core owns shared terrain, masks, materials, travel and publication. Editor 23f24561 includes the following comparisons. Delivery evidence lives in [the log](STATUS.md).
+
+| Track | State and input | Current admission and next check |
+|---|---|---|
+| Terra | ACTIVE, 4a65ca59 adapted by 3e0b5808 | CorriesB real relief passed 458 physical samples. Keep it on fresh trials. The upper slope remains too smooth. Extend rock beds while retaining closed support exclusions. Test moisture 61f9f83c separately. |
+| Arbor | READY FOR INTEGRATION, 318e849c | RoamE confirmed the 270/267/254 split. Low branches and tips remain sparse. Compare revised shoots after a private native turn. Hold wetland and juvenile placement for final ground checks. |
+| Biosphere | READY FOR INTEGRATION, d5d0abd8 | FeatherMat alone selected at db0cb93e. Whortle thinned cover too much. Next compare 122826ad and check c617f97c on actual stream nodes. |
+| Aesthetica | ACTIVE, 210b761c and 199db399 | Drift reduced sharp banks and the regular ground dots in RoamE but lost fine slope contrast. Test Swale on the same camera holds and investigate the diagonal meadow edge in CorriesB. |
+| Core | ACTIVE, a509b92d | Qualify the ordinary woodland returns and water comparison. Windows 120 retired on the editor-only flow expectation. Require full platform-specific outlet and moss census on the next build. |
+| Wayfinder II | READY FOR INTEGRATION into private test only, 5bc53425 | Two 2560 by 1600 runs failed the pause-to-gesture handoff. C3 needs a new build and live rerun. Hold presentation and owner verdict separately. |
+
 ## Wayfinder II / 19 December 2026
 
 [Guide 53](53-WAYFINDER-II.md) admitted via documentation PR 83 at aeb20c9d. The clean codex/wayfinder-ii worktree fast-forwarded to that GitHub revision. The abandoned local redesign stays excluded. The matching source baseline Editor build WII-Editor exited 0. Further isolated compiles and offscreen renders use the shared UnrealLease, with priority to play and the single package worker.
