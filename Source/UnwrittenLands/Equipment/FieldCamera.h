@@ -145,6 +145,11 @@ public:
     UPROPERTY(Transient, BlueprintReadOnly, Category="Equipment") int32 VerifiedPrints = 0;
     UFUNCTION(BlueprintPure, Category="Equipment") bool HasFieldPreview() const { return ReviewWanted && ReviewTexture!=nullptr; }
     UFUNCTION(BlueprintPure, Category="Equipment") double FieldFocusDistanceCm() const { return Lens.FocusCm; }
+    bool OwnsOptics() const
+    {
+        return Looking() || ReviewWanted ||
+            (Action.State>=FieldKit::Phase::Raising && Action.State<=FieldKit::Phase::Lowering);
+    }
     UFUNCTION(BlueprintPure, Category="Equipment") int32 CameraPhase() const { return int32(Action.State); }
     UFUNCTION(BlueprintCallable, Category="Equipment") void Interrupt();
     // The controller must keep routing both input edges, gating only stock zoom.

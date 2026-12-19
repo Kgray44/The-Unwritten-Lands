@@ -380,6 +380,11 @@ void UWindwardWorkshop::Retire()
 }
 void UWindwardWorkshop::Deinitialize() {Retire();Super::Deinitialize();}
 void UWindwardWorkshop::OnWorldEndPlay(UWorld& InWorld) {Retire();Super::OnWorldEndPlay(InWorld);}
+bool UWindwardWorkshop::OwnsView(const APlayerController& PC) const
+{
+    return Rig && Rig->Editing() && Rig->Driver.Get()==&PC && Rig->Lens.IsValid() &&
+        PC.GetViewTarget()==Rig->Lens.Get();
+}
 bool UWindwardWorkshop::Active(const APlayerController& PC) const {return Rig && Rig->OpenFor(PC);}
 FTransform UWindwardWorkshop::Frame() const {return Rig ? Rig->Site.Pose : FTransform::Identity;}
 const Ingenuity::Forge::Spatial::Snapshot& UWindwardWorkshop::Read() const

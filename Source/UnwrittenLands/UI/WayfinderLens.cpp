@@ -1,5 +1,9 @@
 #include "WayfinderLens.h"
 #include "WayfinderPreferences.h"
+#include "ViewBlur.h"
+#include "../Engineering/WindwardWorkshop.h"
+#include "../Equipment/FieldCamera.h"
+#include "Engine/World.h"
 #include "../Horizon.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
@@ -66,7 +70,8 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     }
     // Only change the transient view. The shared spring arm, camera component,
     // reference views and Core's inspection target retain their own values.
-    if (PC->GetViewTarget() == PC->GetPawn() && PC->GetPawn())
+    const bool OnPawn = PC->GetPawn() && PC->GetViewTarget() == PC->GetPawn();
+    if (OnPawn)
     {
         // Shorten only the segment already cleared by the gameplay camera.
         // A zero length arm is first person. Never move that camera.
@@ -84,11 +89,29 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         }
         if (Options.FieldOfView)
             View.FOV = FMath::Clamp(View.FOV * (Options.FieldOfView / 90.f), 20.f, 120.f);
-        if (Options.Blur >= 0)
-        {
-            View.PostProcessSettings.bOverride_MotionBlurAmount = true;
-            View.PostProcessSettings.MotionBlurAmount = Options.Blur * .01f;
-        }
+    }
+    using EBlurView = WayfinderBlur::View;
+    EBlurView Target = OnPawn ? EBlurView::Walk : EBlurView::Other;
+    bool Trial = false;
+#if !UE_BUILD_SHIPPING
+    static const bool Clarity = FParse::Param(FCommandLine::Get(),TEXT("RadianceClarity"));
+    Trial = Clarity && !Photographing && !OpeningIsland.IsValid();
+    if (Trial && OnPawn)
+    {
+        const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
+        if (Kit && Kit->OwnsOptics()) Target = EBlurView::OpticalPawn;
+    }
+    else if (Trial && PC->GetWorld())
+    {
+        const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
+    }
+#endif
+    const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Trial);
+    if (Blur >= 0)
+    {
+        Grade.bOverride_MotionBlurAmount = true;
+        Grade.MotionBlurAmount = Blur * .01f;
     }
     // One rendered scene, with a transient POV override only during the
     // first solo visit to the menu. Never move the walker or set view target.

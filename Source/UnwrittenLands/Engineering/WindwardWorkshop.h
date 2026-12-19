@@ -30,6 +30,8 @@ public:
     FReply CanBegin(APlayerController& PC) const;
     FReply Begin(APlayerController& PC);
     bool Active(const APlayerController& PC) const;
+    // View identity only. Does not grant interaction or run placement tests.
+    bool OwnsView(const APlayerController& PC) const;
     void Leave();
     void RecheckSite();
     FTransform Frame() const;
