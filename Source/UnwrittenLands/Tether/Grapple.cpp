@@ -85,6 +85,22 @@ struct FGrapple::FDevice
     Id Player = 0;
     FTransform Pose;
     double Lift = 0.;
+#if UE_BUILD_DEVELOPMENT
+    const bool Review = FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
+    const TCHAR* Refusal = nullptr;
+#endif
+
+    void Rejected(const TCHAR* Reason, const FHitResult& Hit) const
+    {
+#if UE_BUILD_DEVELOPMENT
+        if (!Review) return;
+        UE_LOG(LogTemp,Display,TEXT("TETHER_REFUSAL reason=%s actor=%s component=%s face=%d penetration=%d from=%s to=%s centre=%s impact=%s normal=%s approach=%.4f"),
+            Reason,*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Hit.FaceIndex,
+            int(Hit.bStartPenetrating),*Hit.TraceStart.ToString(),*Hit.TraceEnd.ToString(),
+            *Hit.Location.ToString(),*Hit.ImpactPoint.ToString(),*Hit.ImpactNormal.ToString(),
+            -Shot.Facing.Dot(Cm(Hit.ImpactNormal)));
+#endif
+    }
 
     ~FDevice()
     {
@@ -125,7 +141,9 @@ struct FGrapple::FDevice
         // through cover. Start inside the pawn's collision capsule.
         const FVector Chest = Owner->GetActorLocation()+FVector(0,0,38);
         FHitResult Cover;
-        return CastBall(Cover,Cm(Chest),Muzzle,Radius);
+        if (!CastBall(Cover,Cm(Chest),Muzzle,Radius)) return false;
+        Rejected(TEXT("muzzle"),Cover);
+        return true;
     }
     bool Sweep(Point From, Point To, double Radius, FImpact& Impact)
     {
@@ -133,13 +151,24 @@ struct FGrapple::FDevice
         Impact = {Cm(First.Location),Cm(First.ImpactPoint),Cm(First.ImpactNormal),!!First.bStartPenetrating};
         return true;
     }
-    bool Resolve(End& Out) const
+    bool Resolve(End& Out)
     {
         FSupport Seat;
-        if (!First.IsValidBlockingHit() || !IsValid(First.GetComponent()) ||
-            !ResolveHit(Owner.Get(),First,Seat) || !FMath::IsFinite(Seat.RatingN) || Seat.RatingN<=0. ||
+        auto Reject=[&](const TCHAR* Reason)
+        {
+#if UE_BUILD_DEVELOPMENT
+            Refusal = Reason;
+#endif
+            return false;
+        };
+        if (!First.IsValidBlockingHit() || !IsValid(First.GetComponent())) return Reject(TEXT("support-lost"));
+        if (!ResolveHit(Owner.Get(),First,Seat)) return Reject(TEXT("support-declined"));
+        if (!FMath::IsFinite(Seat.RatingN) || Seat.RatingN<=0. ||
             Seat.World.ContainsNaN() || Seat.Local.ContainsNaN() ||
-            !Seat.World.Equals(First.ImpactPoint,1.)) return false;
+            !Seat.World.Equals(First.ImpactPoint,1.)) return Reject(TEXT("support-read"));
+#if UE_BUILD_DEVELOPMENT
+        Refusal = TEXT("mount-or-route");
+#endif
         Out = {Seat.Body,Seat.Component,Seat.Generation,Cm(Seat.Local),Cm(Seat.World)};
         return true;
     }
@@ -149,12 +178,19 @@ struct FGrapple::FDevice
         if (!CastBall(Hit,A,B,.52)) return true;
         // Accept only the terminal skin on the original support. A closer
         // face of the very same terrain mesh is still an obstruction.
-        return (Seated || Shot.Mode==EStage::Recall) && !Hit.bStartPenetrating &&
-            Hit.GetComponent()==First.GetComponent() && (Cm(Hit.ImpactPoint)-B).Size()<=4.;
+        if ((Seated || Shot.Mode==EStage::Recall) && !Hit.bStartPenetrating &&
+            Hit.GetComponent()==First.GetComponent() && (Cm(Hit.ImpactPoint)-B).Size()<=4.) return true;
+        Rejected(Seated ? TEXT("seat-path") : Shot.Mode==EStage::Recall ?
+            TEXT("return-path") : TEXT("flight-path"),Hit);
+        return false;
     }
 
     bool Update(const FFrame& F, double Dt)
     {
+#if UE_BUILD_DEVELOPMENT
+        const uint64 Before = Shot.Serial;
+        Refusal = nullptr;
+#endif
         Shot.SetFocus(F.Focused);
         Lift = FMath::FInterpConstantTo(Lift, Shot.Up ? 1. : 0., Dt, 7.5);
         if (Shot.Pending) Lift = 1.;
@@ -174,6 +210,16 @@ struct FGrapple::FDevice
                 Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ());
         }
         Shot.Advance(*this,Cm(Tip),Dt);
+#if UE_BUILD_DEVELOPMENT
+        if (Review && Before!=Shot.Serial &&
+            (Shot.Cue==ECue::Glanced || Shot.Cue==ECue::Lost || Shot.Cue==ECue::Blocked))
+        {
+            if (First.bBlockingHit) Rejected(Refusal ? Refusal : TEXT("contact"),First);
+            UE_LOG(LogTemp,Display,TEXT("TETHER_FAILED_SHOT cue=%d first=%d muzzle=%s head=%s view=%s forward=%s"),
+                int(Shot.Cue),int(F.FirstPerson),*Tip.ToString(),*Unreal(Shot.Head).ToString(),
+                *F.Eye.ToString(),*F.Forward.ToString());
+        }
+#endif
         if (Shot.Mode==EStage::Ready) First = FHitResult();
         Sound.Update(Shot.Cue,Shot.Serial,Dt);
         return Prop.Present(Pose,Shot.Read(),Unreal(Shot.Head),Unreal(Shot.Facing),Shot.Mode,Dt);
