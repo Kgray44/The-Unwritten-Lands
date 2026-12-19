@@ -240,6 +240,64 @@ The three dry `114-Uplands{205,207,222}A` editor walks recorded MI_Fracture with
 - **207**. Shot 07 at the right edge shows a small, mainly sandstone face. Centre sand in 11/12 is outside the proposed response. Verify this exclusion. Turn toward +Y for a broader rock view.
 - **222**. Shot 11 has a more varied face (display Y 172.46, standard deviation 14.01, normal deviation 6.43° p95). The intact face in 07 is a useful slate control. The separate bright plates higher up require mesh review. Avoid attributing them to the terrain shader.
 
+## Broken Scarp ledges
+
+**Ready for a private native trial** on `codex/verdant-aesthetica` at `8453d61e` including `2ec00911`. Authoring the two new shapes, actual switched walks, timings and ordinary activation are NOT RUN. This change leaves the ground material, masks and placements intact. The repeated pairs of bright raised discs on Amber Bluff and the upland trough align with Landscape's six-piece Scarp. This is a separate problem from the broad pale wall.
+
+[ScarpFaces.py](../../../../Tools/Verdant/Aesthetica/ScarpFaces.py) uses original centimetre outlines and the project’s Spall construction. A long tapered ledge with a detached toe and three splinters along a diagonal joint complement the earlier three-piece Spall. The relief and mineral pigment change along each edge. Both detail levels retain the same chipped perimeter, buried back and ground-crossing triangles. Every shard is closed. Linear RGB, zero flex and one opaque `M_LittoralBeds` slot. No outside assets, new material, texture, displacement, collision, navigation or shadow.
+
+| Shape | Source vertices near / far | Triangles near / far |
+| --- | ---: | ---: |
+| Original Scarp | 276 / 204 | 480 / 336 |
+| Existing Spall | 181 / 146 | 350 / 280 |
+| SlipBed | 144 / 116 | 280 / 224 |
+| Splinters | 176 / 142 | 340 / 272 |
+
+### Offline contact and visibility
+
+PASS with MSVC C++20 /O2 /W4 /WX and assertions. Compile [ScarpFaces.cpp](../../../../Tests/Verdant/Aesthetica/ScarpFaces.cpp) with the same headers as FaciesSurvey plus `Verdant/Terra/Ravines.h` from `dbff2d11`. Save plain stdout to a private file and run `python -B Tests/Verdant/Aesthetica/CheckScarpFaces.py <file>`. Landscape headers match `aa74d506`. This replays ArrivalGrid and Bedding over 4 m Terra triangles beyond the 26 m channel band, before live cuts, trees, stone, water exclusions and the 1,200 cap. It deliberately tests the larger dry pools in both orders. Keep actual accepted slots for the native comparison.
+
+| Dry replay | Candidates | Keep stock | Spall | SlipBed | Splinters |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cove 1166 | 2470 | 338 | 639 | 727 | 766 |
+| Birch 31 | 2294 | 316 | 626 | 694 | 658 |
+| Bluff 109 | 2925 | 387 | 789 | 881 | 868 |
+| Uplands 205 | 2238 | 288 | 617 | 656 | 677 |
+| Uplands 207 | 2648 | 351 | 701 | 760 | 836 |
+| Uplands 222 | 2195 | 331 | 603 | 668 | 593 |
+| Separate Ravines 205 / 2d098083 | 2211 | 290 | 610 | 648 | 663 |
+
+- All 16,981 candidates retained a display choice. 1,045 failed the floor bounds, another 1,256 kept stock for neighbour clearance. The first six pools support variants at 86.4%. The two shapes sharing an oblique cut recover 336 isolated pairs in those six pools. Unresolved clusters keep both original shapes.
+- Checked the two source LODs against the support bounds, every qualified vertex and 2,545 nearby pairs involving changed geometry. Independently clipped all triangles at 33 sites covering visible groups and worst candidate vertices. Minimum burial 7.86 cm, maximum relief 8.90 cm. The thinnest positive vertex clearance is 1.28 mm. Check packed transforms and terrain precision in the actual game. The rim uses the support normal, which can differ from the smoothed terrain.
+- In `BookRoute-114-BluffWalkB` shots 14/16, cells (24,11), (25,12) and (33,13) track three groups to within 8 px. Their estimated exposed front-facing LOD1 area changes from 783/940 to 284/338 px². On `114-Uplands222A` 07/11 the six and four witnesses change from 2205/936 to 818/394 px². The close pair (19,10)/(20,10) gets two different forms. Across the selected views the part with interpolated normals over 30° from support falls below 1 px². Individual projected area changes stay under 1% between LODs. These are estimates at 1280 × 720 before viewport and scene occlusion. A separate viewport-clipped check finds only 1.7 px minimum width on the widest surviving rim at (27,11) in 222 shot 11. Check for shimmer or loss in motion. No proof of live registration, pixel improvement or lighting follows from projection.
+- The reverse selection and partition pass took 1.35–2.62 ms per large pool using cached lattice reads on this host. The 1,200-slot display object takes 87,432 bytes on MSVC x64. Keep it with the temporary placement job. Up to three extra HISM batches can outweigh the triangle reduction. Native CPU, GPU, cook, PSO, draw, residency and streaming deltas remain unavailable.
+
+### Core integration
+
+1. On signal only, stage a fresh `Stage.py <resolved-project> <job> --spall` with the original Landscape parent. Use the normal single lease and `AuthorSpall.py -AuthorVerdantScarpFaces`. Require `VA_SCARP_FACES_AUTHORED`, clean editor and lease receipts and `Native.py <job-folder> --scarp-faces`. Only `Scarps/SM_SlipBed` and `Scarps/SM_Splinters` are new. Keep `Cove/SM_Spall` from `999e7b0a`. Existing 38-package inspection, original isolated Spall and rejection of the wrong isolated set passed.
+2. Use [ScarpFaces.h](../../../../Source/UnwrittenLands/Verdant/Aesthetica/ScarpFaces.h) in a separate opted-in v8 comparison. Exclude the earlier four-cell switch. Directly after stock acceptance, call `Scarps::Select(Seed,X,Y,U,V,Z,B,CanonicalDryBed,Ground)` and `Display.Record(Group.Num()-1,U,V,Z,B,Choice)` for every slot. Use the existing signed cell and parting in island metres. Confirm the full support is dry and still has the canonical 4 m split. Read the final carved corner heights. Use stock for refinements, overlays, missing data or uncertain support. Preserve reach, pitch, transform, 0.90 normal scale and 1.2 cm sink.
+3. Keep all 31 species and the entire ordered Plants[24] through the pilot survey. At normal final submission only, use `Display<1200>::Partition` with accepted count, all meshes ready and a bool-returning scratch append. Keep separate per-form audit keys outside the single Scarp slot in ByKind and LENS_BATCH_V1. Stage hidden, share the existing wet Rock MID, cull at 172–215 m, retain 1/.13 screen sizes and the same teardown lifetime. Verify registration, pose set and totals before showing anything. On any failure discard the partial lists and submit original Scarp once.
+4. Record actual cell-to-slot and transform evidence for each control and variant. The old four-cell receipt covers Cove alone. Repeat the views above forward and backward at matched normal exposure, then neutral, overcast, wet and grazing passes. Check joint clearance, low sun, LOD, stock fallback, removal on travel, cold and warm pacing. Keep image inspection separate from timing.
+
+## Fracture in solo trips
+
+Windows Development 114 at `40f5f726` (`114-published.json`) uses **F10 → Explore Verdant Valleys**, select a solo trip, hold **W** toward the shore and tap **V** for first person. Preserve a dry-land save with **K** before changing valleys. The `114-{Cove,Birch,Bluff}Smoke.log` files confirm the Gneiss and Fracture parents with 129,673 / 131,757 / 125,583 sampled points respectively. The ordinary right-hand slope has visible bedding, the bright Scarp clusters and an isolated dark boulder in Cove. Birch transitions through tree shadow into a very light strand. Bluff puts the repeating clusters against the open slope. Retain Fracture for the control.
+
+Uplands 205, 207 and 222 are **editor studies** at Core `c2755d84`. For any future ordinary promotion, Core needs to route the exact approved producer and digest in FreshValley, enable the appropriate standalone surface path and include that exact identity in KnownSurface outside the editor gate. Retain the full field coverage check, existing joint and section map checks, parameter validation and fallback. A familiar seed cannot authorize a different terrain, saved world or network session.
+
+Run [FractureTrips.py](../../../../Tests/Verdant/Aesthetica/FractureTrips.py) with the shared evidence root and folder of `Survey<seed>.bin` from FaciesSurvey above. It verifies the terrain digest, field counts, dry stand, bound material and player positions. Compare `BookRoute-{Cove,Birch,Bluff}114` Windows shots 14→15 with their own next views and `114-Uplands{205,207,222}A` WindowsEditor 11→12 likewise. The two route positions are X 43.47604 and 47.71753 m. The second sample projects the first ground patch into the next frame, using the eye and FOV assumptions above. These measurements describe different landscapes, each with Fracture active. They do not establish a material change.
+
+| Trip | First patch [left, top, right, bottom) | Display Y median ± std → next | Sky median → next | Normal deviation p95 |
+| --- | --- | --- | --- | ---: |
+| Verdant Cove | 889,291,942,315 | 191 ± 12 → 157 ± 16 | 200 → 179 | 12.80° |
+| Birch Strand | 1137,275,1181,298 | 180 ± 12 → 142 ± 14 | 207 → 187 | 9.23° |
+| Amber Bluff | 1160,94,1196,135 | 137 ± 11 → 143 ± 11 | 180 → 189 | 4.25° |
+| Glacial 205 | 1002,214,1065,253 | 209 ± 8 → 197 ± 11 | 221 → 216 | 1.30° |
+| Estuary 207 sand | 590,454,664,470 | 171 ± 3 → 166 ± 2 | 162 → 159 | 1.00° |
+| Trough 222 | 1156,218,1189,269 | 172 ± 13 → 160 ± 15 | 199 → 198 | 2.24° |
+
+No channel reached 255 in these samples. The first two sky shifts and intervening shadows make absolute brightness a poor pass criterion. Compare matched positions under ordinary exposure. Normals use the uncarved Terra grid. The five high patches all predict median joint weight 1 at unit mix and negligible median near grain. Colour changes alone will leave the smooth 205 wall. Compare separate Ravines terrain with the same Fracture first. In 207 the flat patch lies around 1.95–2.19 m with maximum 1−Nz .00169. It excludes the rock treatments and sits below the dry soil transition. Check sand grain and ripples independently. In 222 isolate the raised plates from the textured slope below. Actual exposure history, wet or overcast behaviour, shimmer, BC filtering and resident mip levels remain unmeasured.
+
 ## Origin and cost
 
 V4 authored the fields from equations, seeded particle footprints and millimetre heights for The Unwritten Lands. No scan, photograph, external texture, extracted geometry, purchased pack or engine source was added. The derived graphs use the project's own StoneDetail and StreamDeposits masters and instances. The latter includes FootSoil. Project-owned work is for the project's authorized repository and builds. No separate third-party attribution or license is required for these procedural inputs. No new public license is granted here.
