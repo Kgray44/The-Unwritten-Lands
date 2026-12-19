@@ -6,8 +6,8 @@ namespace Terra::Valley::Storm
 {
 // A former high-water beach above the present intertidal mesh. No
 // runtime tides, active swash, erosion tick or alternate water query.
-inline constexpr Coast::U32 Producer=0x5453010du;
-inline constexpr Coast::U32 Signature=0x4ca3861fu;
+inline constexpr Coast::U32 Producer=0x5453010eu;
+inline constexpr Coast::U32 Signature=0x4a250c54u;
 inline constexpr bool Matches(const Coast::Field& f,int version,Coast::U32 producer,Coast::U32 digest)
 {
     return version==Recipe && f.Seed==204 && f.Radius==Half && f.Relief==84. &&
@@ -63,6 +63,41 @@ struct Wind
     double Energy=0.,X=0.,Y=0.,Crest=0.,Coarse=0.;
 };
 
+// A ray follows the actual 4 m triangles. Integer twelfths include all
+// X, Y and X+Y crossings for the sixteen headings, including oblique
+// diagonals. Stop at the first blocking crest or returning dry headland.
+inline double WaterRun(const World& w,int k,int dx,int dy)
+{
+    if (std::max(std::abs(dx),std::abs(dy))!=2) return 0.;
+    const double step=std::hypot(dx,dy)/3.;
+    const int z=w.Nodes[k].Cm*12;
+    int previous=z,at=0;
+    double first=-1.;
+    for(int t=1;t<=312;++t)
+    {
+        const int u=t*dx,v=t*dy;
+        if ((!dx || u%12) && (!dy || v%12) && (dx+dy==0 || (u+v)%12)) continue;
+        const int x=(k%Width)*12+u,y=(k/Width)*12+v;
+        if(x<0 || y<0 || x>=(Width-1)*12 || y>=(Width-1)*12) break;
+        const int a=Index(x/12,y/12);
+        const int i=x%12,j=y%12;
+        const int h=std::abs(12-i-j)*w.Nodes[i+j>12?a+1+Width:a].Cm+
+            std::min(i,12-j)*w.Nodes[a+1].Cm+std::min(j,12-i)*w.Nodes[a+Width].Cm;
+        if ((previous>0)!=(h>0))
+        {
+            const double point=step*(at+(t-at)*double(previous)/(previous-h));
+            if (first>=0.) return Coast::Ramp(5.,128.,point-first)*(1.-Coast::Ramp(17.,62.,first));
+            first=point;
+        }
+        if (first<0. && (h>z+12*65 || step*t>62.)) return 0.;
+        if (first>=0. && step*t>=first+128.) break;
+        at=t;
+        previous=h;
+    }
+    // As on the Coast sea mesh, open water continues past the outer ring.
+    return first<0.?0.:1.-Coast::Ramp(17.,62.,first);
+}
+
 // Estimate incident direction from uninterrupted water upwind. Island
 // shelter is evaluated along complete sea runs, including the far arm of
 // each cove. Oblique approach produces alongshore sorting on either side.
@@ -77,25 +112,7 @@ inline Wind Incident(const World& w,int k,double east,double north)
         const double n=std::hypot(double(d[0]),double(d[1]));
         const double x=sign*d[0]/n,y=sign*d[1]/n;
         const double aim=.27+.73*Ramp(-.67,.97,x*east+y*north);
-        double water=0.,run=0.;
-        for (int i=1;i<=46;++i)
-        {
-            const int u=k%Width+sign*(i*d[0]/2),v=k/Width+sign*(i*d[1]/2);
-            if (u<0 || v<0 || u>=Width || v>=Width)
-            {
-                if (water>0.) water=140.;
-                break;
-            }
-            if (w.Nodes[Index(u,v)].Cm>0)
-            {
-                if (water>0. || i*n*2.>60.) break;
-                continue;
-            }
-            if (!water) run=i*n*2.;
-            water+=2.*n;
-            if (water>=140.) break;
-        }
-        const double beam=Ramp(5.,128.,water)*(1.-Ramp(17.,62.,run));
+        const double beam=WaterRun(w,k,sign*d[0],sign*d[1]);
         open+=beam;
         ux+=aim*beam*x;
         uy+=aim*beam*y;

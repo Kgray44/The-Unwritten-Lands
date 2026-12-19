@@ -22,6 +22,26 @@ static bool Contact(const V::World& w,double x,double y,int k)
     return true;
 }
 
+// Conservative sphere including asymmetric mesh extents about the sunk
+// pivot. Vegetation and actual renderer visibility remain separate.
+static bool RocksClear(const V::World& w,double x,double y,double z,int k,double target)
+{
+    const auto height=[&](int i){return w.HeightCm(i);};
+    const double dx=V::X(k)-x,dy=V::Y(k)-y,dz=target-z;
+    const int col=int(std::floor(x/5.5)),row=int(std::floor(y/5.5));
+    for(int i=col-4;i<=col+4;++i)
+    for(int j=row-4;j<=row+4;++j)
+    {
+        Coast::StoneSite s;
+        if(!Coast::BoulderAt(w.Field,i,j,true,height,s) || !V::BoulderSupported(8,s,height)) continue;
+        const double u=s.X-x,v=s.Y-y,h=.01*s.GroundCm-.15*s.Scale-z;
+        const double t=std::clamp((dx*u+dy*v+dz*h)/(dx*dx+dy*dy+dz*dz),0.,1.);
+        const double r=std::hypot(1.125*s.Scale,.911*s.ScaleY,.972*s.ScaleZ);
+        if (std::hypot(u-t*dx,v-t*dy,h-t*dz)<r+.1 || std::hypot(u,v)<r+.44) return false;
+    }
+    return true;
+}
+
 // Compare an actual storm ridge at a dry eye shared with Till. Require
 // clearance on both surfaces, independent of the target's change in height.
 static void Profile(const V::World& a,const V::World& w,const S::Survey& s,bool fill)
@@ -47,6 +67,10 @@ static void Profile(const V::World& a,const V::World& w,const S::Survey& s,bool 
             const auto p=a.At(u,v),q=w.At(u,v);
             if (!p || !q || p->ElevationM!=q->ElevationM || p->ElevationM<2.1 ||
                 p->NormalZ<.92 || q->NormalZ<.92 || !Contact(a,u,v,k) || !Contact(w,u,v,k)) continue;
+            const double eye=p->ElevationM+1.72;
+            const double middle=.005*(a.HeightCm(k)+w.HeightCm(k));
+            if(!RocksClear(w,u,v,eye,k,.01*w.HeightCm(k)) || !RocksClear(a,u,v,eye,k,.01*a.HeightCm(k)) ||
+                !RocksClear(w,u,v,eye,k,middle) || !RocksClear(a,u,v,eye,k,middle)) continue;
             best=score;
             target=k;
             x=u;y=v;z=p->ElevationM+1.72;
@@ -58,9 +82,32 @@ static void Profile(const V::World& a,const V::World& w,const S::Survey& s,bool 
         fill?"berm":"bay",x,y,z,V::X(target),V::Y(target),a.HeightCm(target)*.01,w.HeightCm(target)*.01);
 }
 
+static void Shelter()
+{
+    // A one-node crest directly on the oblique X+Y diagonal can hide
+    // behind two low endpoints. It must still shadow this entire ray.
+    V::World flat;
+    flat.Nodes.resize(V::Count);
+    const int origin=V::Index(128,128);
+    for (auto& node:flat.Nodes) node.Cm=-100;
+    const auto level=[&](int x,int y,int cm){flat.Nodes[origin+x+V::Width*y].Cm=cm;};
+    level(0,0,200);
+    level(1,0,200);level(0,1,200);
+    assert(S::Beach::WaterRun(flat,origin,2,2)==1.);
+    level(1,0,340);
+    assert(S::Beach::WaterRun(flat,origin,2,2)==0.);
+    level(1,0,265);level(0,1,265);
+    assert(S::Beach::WaterRun(flat,origin,2,2)==1.);
+    level(1,0,266);
+    assert(S::Beach::WaterRun(flat,origin,2,2)==0.);
+    level(-2,0,160);
+    assert(S::Beach::WaterRun(flat,origin,-2,0)==0.);
+}
+
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+    Shelter();
     const Coast::Field f{204,512.,84.};
     S::Survey layers;
     const auto base=V::Till::Generate(f);
@@ -68,6 +115,7 @@ int main()
     const auto start=Clock::now();
     const auto w=S::Generate(f,&layers);
     const double ms=Elapsed(start);
+    assert(!S::Matches(f,8,0x5453010du,0x4ca3861fu));
     assert(S::Matches(f,8,w.Producer,w.Digest) && !S::Matches(f,7,w.Producer,w.Digest));
     assert(!S::Generate({205,512.,84.}).Valid() && !S::Generate({204,256.,84.}).Valid());
     assert(w.Nodes==S::Generate(f).Nodes && !layers.At(platform,1.,0.) && !layers.At(w,512.,0.));
@@ -148,6 +196,7 @@ int main()
         count+=b;removed+=a&&!b;added+=b&&!a;
     }
     std::printf("supported=%d changed=+%d -%d\n",count,added,removed);
+    assert(mixed>=200 && ridges>=150 && uv>=900 && large>=250);
     Fields(w);Seams(w);
     std::puts("PASS storm shore");
 }
