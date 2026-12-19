@@ -42,6 +42,16 @@ struct InitialFloor:WoodlandFixture
         Petals& FindOrAdd(FIntPoint){return *this;}
         void Grow(unsigned,int,int,FVector p,double size){Stems.push_back({p,FVector(size,size,size)});}
     } Blooms;
+    // 6993e286 supplies the exact lupine reservation outside editor guards.
+    struct SpikeBuffer
+    {
+        struct
+        {
+            std::vector<Rock> Disks;
+            void Emplace(double x,double y,double r){Disks.push_back({x,y,r});}
+        } Flowers;
+    } Retained;
+    SpikeBuffer* Regrowth=&Retained;
     std::map<FIntPoint,std::vector<FVector>> Bodies;
     std::vector<Rock> Prior;
     bool OnStone(double x,double y,double r) const {return !Clear(x,y,r,false);}
@@ -103,7 +113,13 @@ struct InitialFloor:WoodlandFixture
             Prior.push_back({p.Location.X*.01,p.Location.Y*.01,.62*std::max(p.Scale.X,p.Scale.Z)});
         };
         for (const auto& group:Plants) for (const auto& p:group) hold(p);
-        for (const auto& p:Blooms.Stems) hold(p);
+        const auto& spikes=Retained.Flowers.Disks;
+        if (spikes.empty()) for (const auto& p:Blooms.Stems) hold(p);
+        else
+        {
+            assert(spikes.size()==Blooms.Stems.size());
+            Prior.insert(Prior.end(),spikes.begin(),spikes.end());
+        }
         if (vale)
         {
             int count=0;

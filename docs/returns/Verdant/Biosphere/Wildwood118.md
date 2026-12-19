@@ -85,6 +85,19 @@ AdvanceGrowth.cpp passed independent distance checks, preserved prior spans, sta
 
 Arbor independently checked all 204 bank and 358 juvenile rows at f933d7d4. Across four tiers and both bases, 18,172 piece checks passed. Minimum burial, support and spacing margins were 29.288/2.111/52.082 mm for banks and 37.477/4.019/20.489 mm for juveniles. For a future native comparison try Pool yaw +84°, pitch −19° toward Bluejoint 879193227754 and x 43.44 m yaw −66°, pitch −17° toward BowHemlock 879210318500 on Drumlins. These are projected targets.
 
+### Moisture revision on fresh islands
+
+**PASS offline on Core 6993e286 and Terra 61f9f83c.** Compile SeepageFloor.cpp using the same settings below, Core Source from 6993e286 and only Seepage.h from the Terra commit. Generate WildwoodReplay.py <scratch-tests> RoamE. This uses the exact .62 × size + .36 m flowering spike reservation and the established approximate stock masks for other non-Vale groups. Results for the new 54530112 producer matched under MSVC precise and fast. Still validate Terra's FieldStamp before making *any* rows and rebuild the whole population under a new permission. A pre-existing frozen canopy, Regeneration and Thicket all rejected the other producer. The membership of a newly supplied set of trunks is up to the owner. Never relabel an old set.
+
+| Fresh island | Height / field | Trees / bodies | Floor / Vale | Berry / moss | Screened regrowth / shrubs | Sorted floor / RGBA8 receipts |
+|---|---|---:|---:|---:|---:|---|
+| Drumlins 204 | 845b1ddb / 1f1d6eba | 1604 / 1539 | 17094 / 13085 | 1905 / 427 | 7382 / 343 | bef84017e2c44ab4 / 88e2da2c9f31f48f |
+| Corries 232 | 996ef6ce / aa577d69 | 1011 / 933 | 15008 / 11769 | 1603 / 368 | 4802 / 219 | a2a3d4f13feaa3ee / 0d304e56a5654f7d |
+
+Moisture changed on 15,991 / 13,926 nodes, none within the protected 20 m of creek or shore. Relative to the corresponding controls, 32 / 23 physical tree slots disappeared, 30 / 24 appeared and 25 / 15 changed form. Floor ordinals lost 92 / 57, gained 64 / 77 and changed kind at 243 / 522 common sites. Across 513² texels, needles, leaves, moss and disturbance changed on 1191/1477/39917/1581 and 597/1151/35184/1216 respectively. The test hashes sorted cell, original ordinal and kind, then the row-major RGBA8 grid separately. It does not guarantee bitwise transforms.
+
+New plans including prior insertions took 16.80–21.32 ms on 204 and 9.07–12.11 ms on 232. Peak observed Step(16) .454 ms, capacities 5,101,504 / 3,556,996 bytes. These are CPU samples, excluding terrain, canopy, fit screening, grid upload and rendering. The fixture screens 7392 regrowth and 341 shrubs on the 204 control versus 7121 and 328 in Roam E. Expect live masks and contact vetoes to differ. No claim of corrected visual banding or native support.
+
 ### Reproduction and limits
 
 Use the private fixture assembly in Wildwood.md and Copse.md. Add Terra Corries.h c8a56ee4 after 0fa00e9d, the indicated Arbor headers, current Biosphere files and test includes. Use WildwoodReplay.py <scratch-tests> Roam to extract db5178aa and ValeTips.py <scratch-tests> Lowbush. Compile each named study separately with MSVC x64 /W4 /WX /std:c++20 /Ox /MD and a 16 MiB stack, assertions enabled. EdgeRead.py consumes the folder with Walk118.csv and the three EdgeSurvey CSVs. MSVC /fp:precise and /fp:fast matched the new bank and conifer IDs, species, XY, yaw and size. Conifer heights differed up to 2.27e−14 m. Prior poses have small floating-point differences, not a bitwise transform guarantee.

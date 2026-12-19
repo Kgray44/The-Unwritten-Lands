@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 src = "Source/UnwrittenLands/Landscape/LivingLandscape.cpp"
-pin = {"117": "33b9fcf6", "118": "beefca21", "Roam": "db5178aa"}[sys.argv[2] if len(sys.argv) > 2 else "117"]
+pin = {"117": "33b9fcf6", "118": "beefca21", "Roam": "db5178aa", "RoamE": "6993e286"}[sys.argv[2] if len(sys.argv) > 2 else "117"]
 text = subprocess.check_output(["git", "show", pin+":"+src], text=True)
 method = text[text.index("    static unsigned ValeForm("):text.index("    bool SubmitFlowers(")]
 assert method.count("void ") == 1 and "++Flowers;" in method and "if (ValeReady)" in method

@@ -10,6 +10,9 @@
 #if __has_include("Verdant/Terra/Corries.h")
 #include "Verdant/Terra/Corries.h"
 #endif
+#if __has_include("Verdant/Terra/Seepage.h")
+#include "Verdant/Terra/Seepage.h"
+#endif
 #include "Verdant/Terra/UplandsStudy.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/Arbor/Broadleaf.h"
@@ -64,6 +67,9 @@ struct WoodlandFixture:PassageStand
 #endif
 #if __has_include("Verdant/Terra/Corries.h")
             if (a.Producer==V::Corries::Producer) return V::Corries::Inspect(a.Field,8,a,r,q).has_value();
+#endif
+#if __has_include("Verdant/Terra/Seepage.h")
+            if (a.Producer==V::Seepage::Producer) return V::Seepage::Inspect(a.Field,8,a,r,q).has_value();
 #endif
             return ((a.Producer==V::Crags::Producer && a.Digest==0x3f4774a5) ||
                     ((a.Producer==0x54530109 || a.Producer==0x5453010au) && a.Digest==0xe5254341)) && q.Supply.size()==675 &&
