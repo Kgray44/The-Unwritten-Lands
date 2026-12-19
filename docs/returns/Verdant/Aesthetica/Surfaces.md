@@ -361,6 +361,40 @@ Use `Stage.py . <job> --seat`, `AuthorStoneSeat.py -AuthorVerdantStoneSeat`, the
 
 Use `Stage.py . <job> --sod`, `AuthorSod.py -AuthorVerdantSod` and `Native.py <job-folder> --sod` only with Core admission. Select MI_Sod at both selection and Ready. Check VsField and the Litter maps, reuse the same canopy binding. SodMix zero preserves Litter. NOT RUN for both trials in UE. Keep renderer, water, exposure, gameplay and weather unchanged. Compare clean timings separately from stills and turns, including rain and drying, overcast and direct light.
 
+### 118 walk and Drift
+
+PASS published Windows 118 at `4c2f712e`. `118-WildwoodSmoke.log` reports MI_Gneiss and MI_Catchment. In solo, use F10 → Explore Verdant Valleys → Wildwood. Walk with W, change perspective with V and look down along the trail and across the stream. Save with K on dry ground. This build retains a soft trail and repeating pale ledges. The comparisons below are WindowsEditor observations.
+
+For each suffix, retrieve `Evidence/118-WildwoodWalk<suffix>.log` and `Tests/BookRoute-118-WildwoodWalk<suffix>/Saved`. Frames are in `Screenshots/WindowsEditor/ScreenShotNNNNN.png`. CSV names below are the time portion of `Profiling/CSV/Profile(20261219_HHMMSS).csv`. The runs contain photography. Do not infer a matched GPU delta from them.
+
+| Suffix | CSV | Ground | Bound at frame | Build frames / total / peak ms | Visible / accepted scarps |
+|---|---|---|---|---|---|
+| RoamA | 020631 | Catchment | — | — | stock |
+| RoamC | 020833 | Litter | 771 | 199 / 56.7564 / 14.8459 | 1050 / 1200 |
+| RoamD | 021642 | Litter | 756 | 193 / 41.5621 / 1.1043 | 1050 / 1200 |
+| CorriesA | 021745 | Litter | 459 | 191 / 40.9345 / .5452 | 756 / 854 |
+| RiverB | 021131 | Catchment | — | — | stock |
+
+RoamA/C at Core `db5178aa`, Drumlins 204 `845b1ddb`. Reviewed 07, 11, 14 and 17–36. C combines Scarp geometry, Litter, Sward, Freshwater, Copse and regrowth. The repeated pale ovals are less conspicuous in 14 and across the creek. At 17–20 there is more distinct litter, but Grove is still golden and the path remains soft at grazing angles. The diagonal striations in 23–24, Pool steps in 29–30 and regular distant cells in 35–36 remain visible. C and D canopy snapshot `f369b846551a948a`. CorriesA 232 `996ef6ce` has a different canopy `620447cf45bbd9c4`. Treat these as separate observations. Omitted display pieces retain the original masks and physical world.
+
+**Drift** source `e7daf410`, verified private authoring `210b761c`. [DriftScale](../../../../Tests/Verdant/Aesthetica/DriftScale.py) traced the Divide pattern to the projected 1.023 m kernel in the inherited ground. At the held 83° view the high-pass signal in four terrain boxes correlated .289–.473 with that field in A and .147–.334 in C. The candidate retains broad pigment, original bank warp, live wetness and footprints. It fades the small kernels into two metric readings of [one original filtered field](../../../../Tools/Verdant/Aesthetica/Drift.json) at projected widths 4.5–12.1 cm. Predicted normalized contrast harmonic .106–.127 → .0015–.0211. The cost of breaking the repeat includes a drop to roughly 58–62% of the local unlit RMS contrast. Inspect the middle distance for softness.
+
+[BankScale](../../../../Tests/Verdant/Aesthetica/BankScale.py) used the 25 cm fitted grid from BankSurvey.cpp. RiverB 23 frame row 170 switches near x296 and x947 at BankUV .0025. The median RGB step over 122 predicted edges was 49.21 against 30.20 and 29.02 twelve pixels to either side. Dry soil, loose stone, litter and rock now share a gradual shoulder. In the offline fit the median largest weight step per row fell .377 → .033 at Boil, .722 → .054 at Riffle and .935 → .057 at Pool. The dry mask stayed unchanged at all 58,120 high-soak samples and 16,158 positive-depth samples. No water, collision or wetness edits.
+
+PASS private UE 5.9 authoring on verified inputs at `d4f2f517`. `V4DriftA.log`, `window-aesthetica-1797666197531429400.json`, exit 0 uncontended, 25 controls and 3 outputs checked, 973,035 new native bytes. M_Drift graph `c1c01b0db7058428574a8cd18a248780c93645248ca8e2718d3df2b3f1ec042b`. UE vertex 151, pixel 3216 → 3324, samplers 14 → 14. DXC sample sites 22 → 24. Streaming 512² linear BC7 field, estimated 349,552 bytes across ten mips. Measured residency, cold/warm GPU time, gameplay, rolling camera and weather acceptance pending.
+
+Core can opt in with [WildwoodDrift.patch](../../../../Tools/Verdant/Aesthetica/WildwoodDrift.patch) against `a5aa7553` plus the LitterBinding parent check. Keep the original canopy cadence and one upload. In the existing review route add `-WildwoodDrift`, check MI_Drift and bound=1. Compare 35/36 Divide, River 23/24 and Pool 29/30 from both directions. Isolate DriftMix and BankBlend at 0 or 1 on the review MID. Use the original MI_Litter for the timing control and fallback. Preserve the Five Faces and player exposure.
+
+### Woodland gaps and dry strand
+
+**Understory** source `2882daf2` on Drift. [UnderstoryScale](../../../../Tests/Verdant/Aesthetica/UnderstoryScale.py) replays 2.4 m patches on both real island grids and frozen canopies. Grove 204 (−268,−180) has high woodland potential but no parent litter in the sampled patch. Grove 232 (−64,352) has both tree families. Replace only the residual thatch with degraded organic soil, bark and moss. The two Grove hay weights .987 and .486 fall to zero, preserving species support. Across 3.5–28 mm footprints the unlit mean Y ranges shrink from .025 to .007 and .024 to .002. Both Margin layers are unchanged. These are dry, simplified projections including the atlas and the wider soil tint. No compressed sampling, weather, specular response or reconstruction.
+
+HumusCover is a 0/1 trial toggle. Local woodland and moss coverage still interpolates. No new texture or sampler. DXC 26 static sites, 50,688 bytes. On 9,736 and 9,123 dry nodes the additional close reads averaged .606 and .481, with a worst case of six in a transition. Check true spruce near (−184,152) and hardwood near (−148,−308) as well as the two held views.
+
+**Berm** source `66b52eb6` with [BermSight](../../../../Tests/Verdant/Aesthetica/BermSight.py) at `fac171b9`. Separate dry shore treatment, using the existing deposit, rock and habitat fields. [Original 3.84 m map](../../../../Tools/Verdant/Aesthetica/Berm.json) includes 311 cobbles, 1,693 shingle pieces, 2,823 chips and 537 broken shells, packed XY normal, mineral value and 0–52 mm height. No displaced geometry. DXC 26 sites and 53,700 bytes. One 1024² BC7 map would add 1,398,128 bytes before overhead.
+
+On Storm `4a250c54`, 62 of 501 transported nodes pass the old .5 sand threshold, 171 pass the new composite. Other dry positives increase from 326 to 357. Deposit correlates .806 with coarse fraction but cannot determine age or stone class. Maximum tested period correlation .44 → .064. The crest target at (−292,280) is hidden from the first Till comparison by the raised bar. Also test eye (−292,278,6.80) facing south at −42° pitch. No occupancy or visibility acceptance from these terrain rays. NOT RUN in UE for either extension.
+
 ## Superseded Uplands study · Catchment
 
 READY for private authoring on Core signal. Shader and portable helper `b26f38ea` (includes `3f6324c4`) on `codex/verdant-aesthetica`, Core control `3a920f0f`, producer `54530104`, seed 204, digest `c28d665d`. No shared edits or new native packages. Keep the Fracture control and original UV0 on every other world.
