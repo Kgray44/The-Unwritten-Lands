@@ -1,0 +1,251 @@
+// Isolated host gameplay. Link the real Engineering headers, never a rope double.
+#include "../../Source/UnwrittenLands/Tether/Shot.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+
+using namespace Tether;
+#define CHECK(X) do { if (!(X)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#X); std::exit(1); } } while(false)
+
+namespace
+{
+constexpr double Dt = 1./60.;
+constexpr Point Muzzle{0,12,107}, Eye{-40,0,120}, Forward{1,0,0};
+constexpr End A{7,7,5,{},Muzzle};
+constexpr Line::Key Key{2,3,4,6,5};
+
+// Camera can see a lip 9m away. An intervening thin screen can cross
+// the lower flight path after launch. No simulated force or player motion.
+struct Bank
+{
+    bool Cover=false, Lip=true, Corridor=true, Penetration=false;
+    double Wall=900., Screen=1.e6, NormalX=-1.;
+    unsigned Sweeps=0, Resolves=0, Sights=0;
+    Id Revision=1;
+    Point Seat{};
+    bool Covered(Point P,double R) const { CHECK(P==Muzzle && R==3.); return Cover; }
+    Point Sight(Point From,Point Far)
+    {
+        ++Sights;
+        return Wall<Far.X ? Point{Wall,From.Y,From.Z} : Far;
+    }
+    bool Sweep(Point From, Point To, double R, FImpact& Hit)
+    {
+        ++Sweeps;
+        const double X = std::min(Screen,Wall)-R;
+        if (To.X<X || From.X>X) return false;
+        const Point Centre=From+(To-From)*((X-From.X)/(To.X-From.X));
+        Seat=Centre+Point{R,0,0};
+        Hit={Centre,Seat,{NormalX,0.,std::sqrt(1.-NormalX*NormalX)},Penetration};
+        return true;
+    }
+    bool ClearPath(Point,Point,bool) const { return Corridor; }
+    bool Resolve(End& E)
+    {
+        ++Resolves;
+        E={999,306,Revision,{0,Seat.Y,Seat.Z},Seat};
+        return Lip && Screen>Wall;
+    }
+};
+
+void Start(FShot& S, Bank& W, Line::Key K=Key)
+{
+    S.SetFocus(true);
+    S.Raise(true);
+    CHECK(S.Trigger(true));
+    CHECK(!S.Trigger(true));
+    S.Launch(W,K,A,Eye,Forward,-980.);
+    CHECK(!S.Pending);
+}
+
+void Fly(FShot& S,Bank& W,double Step=Dt)
+{
+    for (int I=0; I<180 && S.Mode==EStage::Flight; ++I)
+    {
+        const unsigned Before=W.Sweeps;
+        const double Paid=S.Read().Current.PaidM;
+        S.Advance(W,Muzzle,Step ? Step : std::array{1./91.,1./30.,1./150.,1./58.}[I%4]);
+        CHECK(W.Sweeps-Before<=12);
+        CHECK(S.Read().Current.PaidM>=Paid && S.Read().Current.PaidM<=24.);
+    }
+    CHECK(S.Mode!=EStage::Flight);
+}
+
+void Return(FShot& S,Bank& W)
+{
+    CHECK(!S.Loaded() && S.Mode==EStage::Recall);
+    const auto Contacts=W.Resolves;
+    for (int I=0; I<40 && S.Mode!=EStage::Ready; ++I)
+    {
+        const double Paid=S.Read().Current.PaidM;
+        S.Advance(W,Muzzle,Dt);
+        CHECK(S.Read().Current.PaidM<=Paid && !S.Loaded() && W.Resolves==Contacts);
+    }
+    CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Returned && !S.Read().Live());
+}
+
+Point Crossing(double Step)
+{
+    FShot S;
+    Bank W;
+    Start(S,W);
+    CHECK(S.Mode==EStage::Flight && S.Cue==ECue::Fired && S.Loaded());
+    CHECK(S.Read().Current.Tag.Route==1 && S.Read().Current.PaidM==0.);
+    Fly(S,W,Step);
+    CHECK(S.Mode==EStage::Seated && S.Cue==ECue::Caught && S.Loaded());
+    CHECK(S.Read().Current.Tag.Route==2 && S.Read().Current.B.Body==999);
+    CHECK((S.Head-Point{900,0,120}).Size()<.5);
+    CHECK(std::abs(S.Read().RoutedM-(S.Head-Muzzle).Size()/100.)<1.e-8);
+    CHECK(std::abs(S.Read().SlackM-.75)<1.e-8);
+    const auto Contact=S.Head;
+    const double Paid=S.Read().Current.PaidM;
+    S.Trigger(false);
+    S.Raise(false);
+    S.SetFocus(false);
+    S.Advance(W,Muzzle+Point{40,0,0},.24);
+    CHECK(S.Mode==EStage::Seated && S.Read().Current.PaidM==Paid && S.Read().SlackM>1.14);
+    CHECK(S.Head==Contact && S.Read().Current.B.WorldCm==Contact);
+    Ingenuity::Flex::Span<12> Span;
+    bool Changed=false;
+    CHECK(Line::Shape(Span,S.Read(),Muzzle,Dt,Changed).Ok && Changed);
+    CHECK(Span.Nodes.front()==S.Read().Current.A.WorldCm-Muzzle && Span.Nodes.back()==Contact-Muzzle);
+    CHECK(Span.Nodes[6].Z < -50.);
+    S.Release();
+    CHECK(!S.Loaded() && !S.Read().Live() && S.Cue==ECue::Released);
+    const auto Serial=S.Serial;
+    S.Release();
+    CHECK(S.Serial==Serial);
+    S.Advance(W,Muzzle,Dt);
+    CHECK(S.Read().Current.Tag.Route==3 && S.Read().Mode==Line::Phase::Recalling);
+    Return(S,W);
+    return Contact;
+}
+
+void Rejections()
+{
+    Bank W;
+    FShot S;
+    W.Cover=true;
+    Start(S,W);
+    CHECK(S.Cue==ECue::Blocked && !S.Loaded() && !W.Sweeps && !W.Sights);
+    W.Cover=false;
+    S.Trigger(false);
+    Start(S,W);
+    S.Advance(W,Muzzle,Dt);
+    W.Screen=83.;
+    Fly(S,W);
+    CHECK(S.Cue==ECue::Glanced && S.Head.X<84.);
+    W.Screen=1.e6;
+    Return(S,W);
+    CHECK(!S.Trigger(true)); // still held, no automatic retry
+    S.Trigger(false);
+
+    for (int I=0; I<6; ++I)
+    {
+        W=Bank{};
+        if (I==0) W.Lip=false;
+        if (I==1) W.Penetration=true;
+        if (I==2) W.Wall=2800.;
+        if (I==3) W.NormalX=-.02;
+        if (I==4) W.Wall=29.;
+        if (I==5) W.Wall=2400.01;
+        Start(S,W);
+        Fly(S,W);
+        CHECK(!S.Loaded() && !S.Read().Live());
+        if (I==0 || I==3) CHECK(S.Cue==ECue::Glanced);
+        if (I==2) CHECK(S.Cue==ECue::Missed);
+        if (I==1 || I==4 || I==5) CHECK(S.Cue==ECue::Blocked);
+        Return(S,W);
+        S.Trigger(false);
+    }
+}
+
+void Invalidation()
+{
+    for (int I=0; I<5; ++I)
+    {
+        FShot S;
+        Bank W;
+        Start(S,W);
+        Fly(S,W);
+        CHECK(S.Loaded());
+        if (I==0) ++W.Revision;
+        if (I==1) W.Corridor=false;
+        if (I==2) W.Lip=false;
+        if (I==3) W.Seat.Y+=1.;
+        S.Advance(W,I==4 ? Muzzle-Point{120,0,0} : Muzzle,Dt);
+        CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Lost && !S.Read().Live());
+    }
+    FShot S;
+    Bank W;
+    S.SetFocus(true); S.Raise(true);
+    CHECK(S.Trigger(true));
+    S.SetFocus(false);
+    S.Launch(W,Key,A,Eye,Forward,-980.);
+    CHECK(!S.Loaded() && !S.Pending && !S.Up);
+    Start(S,W);
+    S.Advance(W,Muzzle,.2);
+    CHECK(!W.Sweeps && !S.Loaded());
+    Return(S,W);
+    S.Trigger(false);
+    Start(S,W);
+    S.Advance(W,Muzzle,Dt);
+    S.SetFocus(false);
+    S.Advance(W,Muzzle,Dt);
+    CHECK(!S.Loaded());
+    S.Reset();
+    CHECK(!S.Read().Live() && !S.Held);
+    Start(S,W,{2,3,0,6,5});
+    CHECK(!S.Read().Live() && S.Cue==ECue::Blocked);
+    S.Trigger(false);
+    Start(S,W);
+    S.Advance(W,Muzzle,std::numeric_limits<double>::quiet_NaN());
+    CHECK(S.Cue==ECue::Lost && !S.Read().Live());
+    S.Reset();
+    Start(S,W);
+    S.Advance(W,Muzzle,Dt);
+    S.Release();
+    S.Reset(); // travel
+    CHECK(!S.Read().Live() && S.Mode==EStage::Ready);
+}
+
+void Measure()
+{
+    using Clock=std::chrono::steady_clock;
+    constexpr int Count=4096;
+    std::array<double,Count> Samples{};
+    Bank W;
+    FShot S;
+    double Sum=0.;
+    const auto Begin=Clock::now();
+    for (int I=0; I<Count; ++I)
+    {
+        auto K=Key; K.Line+=I;
+        const auto Time=Clock::now();
+        Start(S,W,K);
+        Fly(S,W);
+        CHECK(S.Read().Current.Tag.Identity==K && S.Mode==EStage::Seated);
+        Sum+=S.Read().Current.PaidM;
+        S.Release();
+        Return(S,W);
+        S.Trigger(false);
+        Samples[I]=std::chrono::duration<double,std::micro>(Clock::now()-Time).count();
+    }
+    const auto Elapsed=std::chrono::duration<double>(Clock::now()-Begin).count();
+    std::sort(Samples.begin(),Samples.end());
+    std::printf("Portable 60Hz shot/catch/recall cycles incl. checks only, %d cycles in %.6fs, "
+        "median %.3f p95 %.3f p99 %.3f max %.3f us, sweeps %u, sum %.3fm\n",
+        Count,Elapsed,Samples[Count/2],Samples[Count*95/100],Samples[Count*99/100],Samples.back(),W.Sweeps,Sum);
+}
+}
+
+int main()
+{
+    const auto A30=Crossing(1./30.);
+    for (double Step : {1./60.,1./120.,0.}) CHECK((A30-Crossing(Step)).Size()<.02);
+    Rejections();
+    Invalidation();
+    Measure();
+    std::printf("PASS portable Tether + shared span. Impact %.4f %.4f %.4f cm\n",A30.X,A30.Y,A30.Z);
+}
