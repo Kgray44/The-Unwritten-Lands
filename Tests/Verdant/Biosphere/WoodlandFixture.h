@@ -47,7 +47,7 @@ struct WoodlandFixture:PassageStand
         PassageStand(WaterOnly{},w,[](const auto& a,const auto& r,const auto& q){
             if (a.Producer==V::Drumlins::Producer) return V::Uplands::Inspect(a.Field,8,a,r,q).has_value();
             return ((a.Producer==V::Crags::Producer && a.Digest==0x3f4774a5) ||
-                    (a.Producer==0x54530109 && a.Digest==0xe5254341)) && q.Supply.size()==675 &&
+                    ((a.Producer==0x54530109 || a.Producer==0x5453010au) && a.Digest==0xe5254341)) && q.Supply.size()==675 &&
                 r.Count==144 && r.Rocks.size()==2 && q.AreaM2==38864 && std::abs(q.Rate-.505548214)<1.e-7;
         })
     {

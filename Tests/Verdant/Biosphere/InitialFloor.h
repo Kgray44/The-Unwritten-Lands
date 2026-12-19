@@ -50,8 +50,18 @@ struct InitialFloor:WoodlandFixture
 
 #include "WoodlandFloor.inl"
 
-    explicit InitialFloor(const W::World& w,bool vale=false):WoodlandFixture(w),Land{&w},ValeReady(vale)
+    using Bed=std::map<std::pair<int,int>,Coast::RillVertex>;
+    explicit InitialFloor(const W::World& w,bool vale=false,const Bed* packed=nullptr):
+        WoodlandFixture(w),Land{&w},ValeReady(vale)
     {
+        assert(w.Producer!=0x5453010au || packed);
+        if (packed)
+        {
+            assert(packed->size()==61809);
+            Heights.clear();
+            for (const auto& [k,p]:*packed)
+                Heights.emplace(k,float(100.*(p.Bed+p.Depth))-float(100.*p.Depth));
+        }
         for (const auto& p:Parents)
             if (Art::Find(p.Form)->Intent==Art::Collision::ExistingProxy)
                 Bodies[{int(std::floor(p.X/3.65)),int(std::floor(p.Y/3.65))}].emplace_back(
