@@ -1,0 +1,282 @@
+#pragma once
+#include "ForestSurface.h"
+#include "ProvinceFloor.h"
+#include "../Arbor/YoungBands.h"
+#include "../Arbor/Pocket.h"
+#include "../Arbor/MoorMaple.h"
+#include "../../Landscape/Understory.h"
+
+namespace Verdant::Biosphere::ForestTiles::Thickets
+{
+// After adult and complete Relics reservations, before optional floor
+// offers. A separate stamp binds the original adult ticket to that phase.
+struct Key
+{
+    Ticket Forest;
+    std::uint64_t Events{},Lower{};
+    bool operator==(const Key&) const=default;
+    bool Valid() const {return Forest.Valid() && Events && Lower;}
+};
+struct Shoot
+{
+    Wildwood::Stem Tree{};
+    double RootM{},SweepM{},LowM{},HighM{}; // scaled. Z limits are absolute
+    unsigned Count{},Ordinal{}; // surviving family size, original slot
+    double HoldM() const {return SweepM+GuardM;}
+};
+inline constexpr unsigned Attempts=5, MaxRows=10*10*Attempts;
+inline constexpr unsigned Revision=1;
+static_assert(Living::Understory::Revision==1);
+struct Counts
+{
+    unsigned Patches{},Opening{},Attempted{},Unsupported{},Prior{},Thin{},Rival{},Accepted{};
+};
+
+namespace Pocket
+{
+struct Limits
+{
+    double Root,Radius,Grade,Relief,Depth,Height,Branch;
+};
+template<class Profile>
+constexpr Limits From(const Profile& a)
+{
+    return {a.RootM,a.RadiusM,a.MaxGrade,a.ReliefM,a.DepthM,a.HeightM,a.BranchM};
+}
+inline constexpr Limits Form(unsigned code)
+{
+    if (const auto* p=Arbor::MoorMaple::Find(code)) return From(*p);
+    if (const auto* p=Arbor::Midstory::Find(code)) return From(*p);
+    if (const auto* p=Arbor::Compact::Find(code)) return From(*p);
+    if (const auto* p=Arbor::Pocket::Find(code)) return From(*p);
+    return {};
+}
+static_assert(Form(206).Radius==1.48 && Form(112).Radius==1.25 && Form(113).Radius==.60);
+constexpr int Side=8,Pad=2,N=Side+2*Pad,Limit=Side*Extent;
+constexpr unsigned Visits=N*N,Decisions=(Side+2)*(Side+2);
+constexpr double Reach=3.15;
+static_assert(2.*(Reach+1.48*1.06+GuardM)<10.); // two 8m cells apart, centres inset 1m
+inline std::uint64_t Family(std::uint32_t seed,int i,int j)
+{
+    return (std::uint64_t(seed)<<32)|0x52000000ull|(unsigned((j+Limit)*2*Limit+i+Limit)<<3);
+}
+inline bool Touch(const Shoot& a,const Shoot& b)
+{
+    return std::hypot(a.Tree.X-b.Tree.X,a.Tree.Y-b.Tree.Y)<=a.HoldM()+b.HoldM();
+}
+struct Group
+{
+    std::array<Shoot,Attempts> Rows{};
+    unsigned Size{},Rank{};
+    std::uint64_t Id{};
+};
+inline bool Intersects(const Group& a,const Group& b)
+{
+    for (unsigned i=0;i<a.Size;++i)
+    for (unsigned j=0;j<b.Size;++j)
+        if (Touch(a.Rows[i],b.Rows[j])) return true;
+    return false;
+}
+
+// Only the owner may certify an exact signed profile. Preserve all hard
+// roots. A different visual or uncertified stack retains the full disk.
+template<class Rights>
+std::optional<bool> AdultClear(const Key& key,const Rights& rights,const Row& p,const Shoot& q)
+{
+    const double d=std::hypot(p.Tree.X-q.Tree.X,p.Tree.Y-q.Tree.Y);
+    if (d<=p.HoldM()+q.HoldM()) return false;
+    if (d>p.SweepM()+q.HoldM()) return true;
+    if (p.Mount==Seat::Escarpment) return false;
+    const auto* a=p.Solid ? Arbor::CrownBands::Find(p.Tree.Form,p.Tree.Id,p.Growth.Exposure,
+        p.Growth.Maturity,p.Mount==Seat::Bankwood) : Arbor::YoungBands::Find(p.Tree.Form);
+    if (!a || a->Code!=p.Tree.Form || a->Bands.empty()) return false;
+    const std::optional<bool> signedMesh=rights.Bands(key,p,*a);
+    if (!signedMesh || !*signedMesh) return signedMesh;
+    for (const auto& b:a->Bands)
+    {
+        const double low=p.Tree.Z+p.Tree.Scale*b.LowM,high=p.Tree.Z+p.Tree.Scale*b.HighM;
+        if (q.HighM+2.*GuardM<low || q.LowM-2.*GuardM>high) continue;
+        if (d<=p.Tree.Scale*b.RadiusM+GuardM+q.HoldM()) return false;
+    }
+    return true;
+}
+
+template<class Source,class Reader,class Rights>
+bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
+          const Source& src,const Reader& read,const Rights& rights)
+{
+    if (i< -Limit || j< -Limit || i>=Limit || j>=Limit) return true;
+    ++tally.Patches;
+    const auto& k=key.Forest;
+    const auto salt=Coast::Scramble(k.Seed^unsigned(k.Layout)^0x52001001u);
+    const auto draw=[&](unsigned lane){return Coast::Unit(salt,i,j,26500u+lane);};
+    const double cx=8.*i+1.+6.*draw(0),cy=8.*j+1.+6.*draw(1);
+    double east=0.,north=0.;
+    g.Id=Family(k.Seed,i,j);
+    g.Rank=unsigned(draw(2)*16777216.);
+    for (unsigned m=0;m<Attempts;++m)
+    {
+        if (m && !g.Size) return true; // siblings require a fitted centre
+        const auto unit=[&](unsigned n){return draw(10+m*10+n);};
+        // Offsets follow local contour, with independent bends on each side.
+        const double sign=(m&1u) ? 1. : -1.;
+        const double along=m ? sign*(m<=2 ? 2.19+.53*unit(0) : 1.46+.58*unit(0)) : 0.;
+        const double across=m ? (m<=2 ? .96*(unit(1)-.5) : sign*(1.83+.46*unit(1))) : 0.;
+        const double x=cx+along*east-across*north,y=cy+along*north+across*east;
+        if (std::hypot(x-cx,y-cy)>Reach) return false;
+        if (std::max(std::abs(x),std::abs(y))>1021.)
+        {
+            if (!m) return true;
+            continue;
+        }
+        ++tally.Attempted;
+        const auto p=src.Land.Sample(x,y);
+        if (!p) return false;
+        if (p->CoastM<1. || p->BankM<=WaterGapM || p->ElevationM<=0. || p->Soil<.28 ||
+            p->Bedrock>.61 || p->Grade>.52)
+        {
+            if (!m) return true;
+            continue;
+        }
+        const auto s=D::At(*p,D::Context{src.Chart.Affinity(x,y)});
+        const auto c=D::Sample(s);
+        const auto f=Detail::Read(k,*p,x,y,read);
+        if (!c || !f) return false;
+        const auto plants=D::Understory(*c,*f);
+        const auto shape=Living::Understory::Response(*p,*f,plants);
+        if (!shape) return false;
+        const double gap=D::Pressure(*c).Open;
+        const double rim=Coast::Ramp(.08,.52,c->Closure)*(1.-gap)*p->Soil;
+        const double room=Detail::Unit(.50*shape->Layers+.64*shape->Bush+.58*shape->Leader+
+            .50*shape->Bank+.34*rim*plants.Regrowth+.30*rim*f->Breakage);
+        if (gap>=.78 || c->Salt>.12 || (m ? room<.028 : draw(3)>=room))
+        {
+            if (!m) {++tally.Opening;return true;}
+            continue;
+        }
+        if (!m)
+        {
+            east=-p->SmoothY+.38*(draw(4)-.5);
+            north=p->SmoothX+.38*(draw(5)-.5);
+            const double d=std::hypot(east,north);
+            if (d<.0001) {east=1.;north=0.;}
+            else {east/=d;north/=d;}
+        }
+        // Rare spreading stool or taller leader, shorter companions.
+        const bool fir=unit(2)<c->Conifer+.23*f->Needles;
+        const bool light=unit(3)<f->Sun;
+        const unsigned code=!m && unit(4)<.22+.65*shape->Bush ? 206 :
+            !m && unit(5)<.46+shape->Leader ? (fir ? (light ? 111 : 112) : 311) :
+            fir ? (light ? 114 : 113) : (light ? 314 : 315);
+        const auto a=Form(code);
+        const double scale=.001*(900.+std::floor(160.*unit(6)));
+        const double r=a.Root*scale,b=a.Radius*scale;
+        if (!(r>0. && b<=1.48*1.06)) return false;
+        const Shoot q{{g.Id|m,code,x,y,p->ElevationM,scale,.1*std::floor(3600.*unit(7))},
+            r,b,p->ElevationM-a.Depth*scale,p->ElevationM+a.Height*scale,0,m};
+        bool overlap=false;
+        for (unsigned u=0;u<g.Size;++u) if (Touch(g.Rows[u],q)) overlap=true;
+        if (overlap || std::hypot(x-src.Chart.Start.X,y-src.Chart.Start.Y)<=8.+q.HoldM()) continue;
+        bool missing=false;
+        if (!Nearby(k,x,y,q.HoldM()+LargestSweepM,read,[&](const Row& adult)
+        {
+            const auto clear=AdultClear(key,rights,adult,q);
+            if (!clear) missing=true;
+            else if (!*clear) overlap=true;
+        }) || missing) return false;
+        if (overlap) {++tally.Prior;continue;}
+        const std::optional<bool> allowed=rights.Clear(key,q);
+        if (!allowed) return false;
+        if (!*allowed) {++tally.Prior;continue;}
+        const auto root=src.Footprint(x,y,r+GuardM),sweep=src.Footprint(x,y,q.HoldM());
+        if (!root || !sweep || !Detail::Valid(*root,p->ElevationM) ||
+            !Detail::Valid(*sweep,p->ElevationM)) return false;
+        if (root->MinSoil<.22 || root->MaxBedrock>.68 || root->MinBankM<=0. ||
+            root->MinCoastM<=0. || sweep->MaxGrade>a.Grade ||
+            std::max(root->RiseM,root->DropM)+.001>a.Relief*scale ||
+            sweep->RiseM+.02*scale>=a.Branch*scale)
+        {++tally.Unsupported;continue;}
+        g.Rows[g.Size++]=q;
+    }
+    if (g.Size<2) {++tally.Thin;g.Size=0;}
+    return true;
+}
+} // Pocket
+
+class Plan
+{
+    Key Stamp{};
+    Counts Count{};
+    int X{},Y{};
+    bool Started{},Bad{};
+    unsigned Cursor{};
+    std::array<Pocket::Group,Pocket::Visits> Groups{};
+    std::array<Shoot,MaxRows> Out{};
+    bool Stop(){Bad=true;return false;}
+    bool Take(int a,int b)
+    {
+        const auto& g=Groups[b*Pocket::N+a];
+        if (!g.Size) return true;
+        for (int j=b-1;j<=b+1;++j)
+        for (int i=a-1;i<=a+1;++i)
+        {
+            const auto& h=Groups[j*Pocket::N+i];
+            if (!h.Size || h.Rank<g.Rank || (h.Rank==g.Rank && h.Id>=g.Id)) continue;
+            if (Pocket::Intersects(g,h)) {++Count.Rival;return true;}
+        }
+        for (unsigned m=0;m<g.Size;++m)
+        {
+            auto q=g.Rows[m];
+            if (std::floor(q.Tree.X/TileM)!=X || std::floor(q.Tree.Y/TileM)!=Y) continue;
+            if (Count.Accepted>=MaxRows) return false;
+            q.Count=g.Size;
+            Out[Count.Accepted++]=q;
+        }
+        return true;
+    }
+public:
+    static constexpr unsigned Steps=Pocket::Visits+Pocket::Decisions;
+    bool Begin(const Key& k,int x,int y)
+    {
+        if (Bad || Started || !Inside(x,y) || !k.Valid()) return Stop();
+        Started=true;Stamp=k;X=x;Y=y;
+        return true;
+    }
+    void Cancel(){Bad=true;}
+    bool Ready() const {return !Bad && Started && Cursor==Steps;}
+    const Counts& Stats() const {return Count;}
+    std::optional<std::span<const Shoot>> Resolve(const Key& k) const
+    {
+        if (!Ready() || !(Stamp==k)) return {};
+        return std::span<const Shoot>(Out.data(),Count.Accepted);
+    }
+    // One quantum prepares at most five proposals, or decides one group.
+    // The caller owns all claims, including the complete adjacent tiles.
+    template<class Source,class Reader,class Rights>
+    bool Step(const Key& k,const Source& src,const Reader& read,const Rights& rights,unsigned budget)
+    {
+        const auto current=[&](){return src.Current(k.Forest) && rights.Current(k);};
+        if (Bad || !Started || !(Stamp==k) || !current()) return Stop();
+        while (budget && Cursor<Steps)
+        {
+            --budget;
+            if (Cursor<Pocket::Visits)
+            {
+                const int i=X*Pocket::Side+int(Cursor%Pocket::N)-Pocket::Pad;
+                const int j=Y*Pocket::Side+int(Cursor/Pocket::N)-Pocket::Pad;
+                if (i>=-Pocket::Limit && j>=-Pocket::Limit && i<Pocket::Limit && j<Pocket::Limit &&
+                    !Pocket::Grow(k,i,j,Groups[Cursor],Count,src,read,rights)) return Stop();
+            }
+            else
+            {
+                const int n=int(Cursor-Pocket::Visits);
+                if (!Take(1+n%(Pocket::N-2),1+n/(Pocket::N-2))) return Stop();
+            }
+            ++Cursor;
+        }
+        if (!current()) return Stop();
+        return true;
+    }
+};
+static_assert(sizeof(Plan)<=192*1024);
+}
