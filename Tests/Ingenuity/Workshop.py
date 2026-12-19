@@ -69,6 +69,36 @@ def route(handle=False,branches=False):
     return ",".join(seq)
 
 
+def fan():
+    """Unpowered 24-way terminal stress case, with no starter drive."""
+    seq=route().split("550:Genesis.BookRoute")[0].rstrip(",").split(",")
+    actions=[]
+    for i in range(25):
+        actions.extend(("TrayLamp" if i else "TraySwitch","Pointer","FanPlace","Pointer"))
+    actions.extend(("Frame","Wire"))
+    for i in range(24):
+        a,b=("FanLamp","S0") if i%2 else ("S0","FanLamp")
+        actions.extend((a,"Pointer",b,"Pointer","Confirm"))
+    actions.extend(("Record","Frame","Side","Frame","Front","Toggle","Delete","Removed","Frame",
+                    "Undo","Restored","Frame","Exit"))
+    for i,action in enumerate(actions):
+        seq.append(f"{550+6*i}:Genesis.BookRoute Bench{action}")
+    return ",".join(seq)
+
+
+def check_fan(path):
+    text=Path(path).read_text(errors="replace")
+    actual=re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)",text)
+    expected=re.findall(r"Genesis.BookRoute (Bench\w+)",fan())
+    if actual!=[(command,"1") for command in expected]:
+        raise ValueError(f"Incomplete fan route {len(actual)}/{len(expected)}. Refusals "
+                         f"{[(i,v) for i,v in enumerate(actual) if v[1]!='1'][:8]}")
+    if (text.count("BENCH_WIRING lamps=24 branches=24 wires=24")!=1 or "LogExit: Exiting" not in text
+            or re.search(r"Ensure condition failed|Fatal error|: Error:",text)):
+        raise ValueError("Invalid fan state")
+    print("PASS 24 connections on one terminal, remove and restore all 24 by ID")
+
+
 def check_meter(text, bulbs=1):
     readings = re.findall(r"BENCH_METER turning=([01]) rpm=([-\d.]+) lamps=(\d+) watts=([\d.]+) editable=([01]) lit=(\d+)", text)
     if len(readings)!=3:
@@ -115,11 +145,19 @@ def check(path,handle=False,branches=False):
 if __name__ == "__main__":
     import argparse
     parser=argparse.ArgumentParser()
+    parser.add_argument("--fan",action="store_true")
     parser.add_argument("--branches",action="store_true")
     parser.add_argument("--handle",action="store_true")
     parser.add_argument("log",nargs="?")
     args=parser.parse_args()
-    if args.log:
+    if args.fan:
+        if args.branches or args.handle:
+            parser.error("The fan uses an unpowered board")
+        if args.log:
+            check_fan(args.log)
+        else:
+            print(fan())
+    elif args.log:
         check(args.log,args.handle,args.branches)
     else:
         print(route(args.handle,args.branches))

@@ -471,7 +471,9 @@ public:
         if (Command==TEXT("BenchRecord"))
         {
             const auto& L=Host->Read().Installed;
-            if (Mode!=Tool::Lead || Leads.Started() || L.Routes!=1 || (L.Wires!=3 && L.Wires!=7)) return false;
+            const bool Full=L.Wires==Ingenuity::Forge::MaxWires;
+            if (Leads.Started() || (Full ? (Mode!=Tool::Inspect || L.Routes!=0) :
+                (Mode!=Tool::Lead || L.Routes!=1 || (L.Wires!=3 && L.Wires!=7)))) return false;
             RemovedSwitch=0;
             int Lamps=0;
             for (int I=0;I<L.Count;++I)
@@ -485,10 +487,10 @@ public:
             for (int I=0;I<L.Wires;++I)
             {
                 BeforeRemoval.Add(L.Cables[I]);
-                if (L.Cables[I].Uses(RemovedSwitch,1)) ++Branches;
+                if (L.Cables[I].Uses(RemovedSwitch,Full ? 0 : 1)) ++Branches;
             }
             UE_LOG(LogTemp,Display,TEXT("BENCH_WIRING lamps=%d branches=%d wires=%d"),Lamps,Branches,L.Wires);
-            return RemovedSwitch && Branches==Lamps && L.Wires==2*Lamps+1;
+            return RemovedSwitch && Branches==Lamps && L.Wires==(Full ? Lamps : 2*Lamps+1);
         }
         if (Command==TEXT("BenchGrip"))
         {
@@ -510,7 +512,7 @@ public:
                 if (Kept>=LayoutNow.Wires || LayoutNow.Cables[Kept++]!=Wire) return false;
             }
             return Mode==Tool::Inspect && Kept==LayoutNow.Wires &&
-                Switches==(Removed ? 0 : 1) && LayoutNow.Routes==1;
+                Switches==(Removed ? 0 : 1) && LayoutNow.Routes==int(BeforeRemoval.Num()!=Ingenuity::Forge::MaxWires);
         }
         if (Command==TEXT("BenchMeter"))
         {
@@ -547,6 +549,24 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        // Use the same positions and alternating endpoint order as the
+        // portable LeadRoute case. No direct placement or connection calls.
+        if (Command==TEXT("BenchFanPlace"))
+        {
+            const int N=Host->Read().Installed.Count;
+            if (N==0) return Aim(FVector(33.,-60.,140.));
+            if (N==1) return Aim(FVector(33.,20.,140.));
+            return N<=Ingenuity::Forge::MaxWires &&
+                Aim(FVector(33.,55.+30.*((N-1)%6),36.+35.*((N-1)/6)));
+        }
+        if (Command==TEXT("BenchFanLamp"))
+        {
+            const auto& L=Host->Read().Installed;
+            const int N=L.Wires+1;
+            if (N>=L.Count || L.Parts[N].Type!=Kind::Lamp) return false;
+            const auto P=L.Parts[N].Post(N==1 ? 1 : 0);
+            return Aim(FVector(P.X,P.Y,P.Z));
+        }
         if (Command==TEXT("BenchPlaceSwitch")) return Aim(FVector(33.,55.,205.));
         if (Command==TEXT("BenchPlaceLow")) return Aim(FVector(33.,125.,75.));
         if (Command==TEXT("BenchPlaceHigh")) return Aim(FVector(33.,125.,220.));
