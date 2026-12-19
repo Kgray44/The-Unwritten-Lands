@@ -103,8 +103,13 @@ def compare(out,before,after=None):
     same=a["digest"]==b["digest"] and a["relief"]==b["relief"]
     if same:
         assert a["poses"]==b["poses"]
+    # An extended survey inserts its extra holds before the return. Pair
+    # only common shot slots with matching roles, poses and site names.
+    def roles(run):
+        return [None,None,*run["sites"],"return"]
+    left,right=roles(a),roles(b)
     held={i for i,(u,v) in enumerate(zip(a["eyes"],b["eyes"]))
-          if u[1:]==v[1:] and len(a["eyes"])==len(b["eyes"])}
+          if u[1:]==v[1:] and left[i]==right[i]}
     pretty={"NeedleFloor":"Spruce litter","LeafFloor":"Broadleaf litter","Fell":"High ground","Spring":"Spring source","Catchment":"Upper valley","Bark":"Bark and moss","Seedling":"Young birch","Bedside":"Worn trail",
             "Berm":"Storm berm","Bay":"Wave cut","Boil":"Rock wake","Stillwater":"Pool",
             "SpruceBase":"Spruce roots","MapleBase":"Maple roots","BirchBase":"Birch roots",
@@ -112,8 +117,6 @@ def compare(out,before,after=None):
             "Fir":"Candle fir","Hemlock":"Bow hemlock","ShadeFir":"Shade fir","LayerHemlock":"Layer hemlock",
             "Margin":"Meadow edge","Crag":"Exposed rock","Gravel":"Gravel bar"}
     labels=["Across the slope","Underfoot",*(pretty.get(s,s) for s in a["sites"]),"Back on foot"]
-    if a["sites"] and b["sites"]:
-        held={i for i in held if i<2 or i==len(labels)-1 or a["sites"][i-2]==b["sites"][i-2]}
     frames=[]
     for k,u in a["views"].items():
         if a["glide"] and k>=1120:
