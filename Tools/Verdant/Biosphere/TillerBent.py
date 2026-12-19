@@ -54,9 +54,9 @@ def blade(out, level, key, left, right, end, width, rgb, low):
     bow = along(bow, across, curl*min(rise, 32.)*(.59 if low else 1.))
     twist = (rand(10)-.5)*1.05
     if low:
-        rows = ((0., 0.), (.47, (.89, 1.73, 2.59)[level]))
+        rows = ((0., 0.), (.47, (.89, 1.73, 3.10)[level]))
     elif level:
-        rows = ((0., 0.), (.48, (2.10, 3.13)[level-1]))
+        rows = ((0., 0.), (.48, (2.10, 3.83)[level-1]))
     elif curvature > .42:
         rows = ((0., 0.), (.30, 1.12), (.58, .89), (.83, .37))
     else:
