@@ -41,7 +41,7 @@ def audit(logfile):
     else:
         assert "VERDANT_BANK trial=0" in text
     if "-GroveTrial" in text:
-        assert re.search(r"VERDANT_GROVE state=\d+ proposed=\d+ offered=[1-9]\d* accepted=1", text)
+        assert re.search(r"VERDANT_GROVE state=6 proposed=[1-9]\d* offered=[1-9]\d* accepted=1", text)
     for switch, variant in (("-ValleyDuff","F1"), ("-ValleyPebbles","F2")):
         if switch in text:
             assert f"VA_BOUND {variant} " in text

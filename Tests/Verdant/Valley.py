@@ -5,7 +5,13 @@ import unreal as u
 from GenesisPlayer import player_launched
 
 flags = set(u.SystemLibrary.get_command_line().split())
-assert {"-VerdantReview", "-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= flags
+assert {"-unattended", "-RenderOffscreen", "-WaymarkTest", "-FaceControls"} <= flags
+assert len({"-VerdantReview", "-ResponseReview"} & flags)==1
+if "-ResponseReview" in flags:
+    # Observe normal defaults without activating the comparison overrides.
+    assert "-HerbReview" in flags
+    assert not flags & {"-ArborReview","-ArborControl","-TerraTrial","-GroveTrial",
+                        "-ValleyDuff","-ValleyPebbles","-ShingleTrial","-HerbControl"}
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 v = u.Vector

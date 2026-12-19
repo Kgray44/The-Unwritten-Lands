@@ -99,13 +99,14 @@ def review(world, pawn, land, command, flags):
         shot("Boot",i)
         yield
     if not control:
-        assert nearest<35. and mat.get_scalar_parameter_value("GrassPrintCount")==0.,(nearest,prints)
+        assert nearest<35. and prints>0 and mat.get_scalar_parameter_value("GrassPrintCount")==0.,(nearest,prints)
     assert pos.x>plant.x+110.
     u.log(f"HERB PASS control={control} nearest={nearest:.3f} print_samples={prints}")
     assert land.set_face_wind(6.32)
     for family, names in (("Timber","Wrack Crook Splitwood Brushwood"),("Stone","Shale SlateFans Washstones QuartzChips")):
         if not control:
             assert set(names.split())<=set(batches)
+        # Keep the first two pans identical to the original response run.
         sites = [p for p in roots(names.split()) if p.x>origin.x and p.z<origin.z+180. and p.z>origin.z+12.]
         site = min(sites,key=lambda p:abs(p.y-origin.y))
         u.log(f"BEACH {family} site={site}")
@@ -140,8 +141,26 @@ def review(world, pawn, land, command, flags):
                 q=fish()
                 pos=pawn.get_actor_location()
                 gap=math.hypot(pos.x-q.x,pos.y-q.y)
+                if event<2:
+                    # Require real overlap and visible separation from a stationary walker.
+                    if i==0:
+                        contact=pos
+                        assert gap<5.,(event,gap)
+                    if i>=24:
+                        drift=math.hypot(pos.x-contact.x,pos.y-contact.y)
+                        assert drift<10. and gap>100.,(event,i,drift,gap)
                 u.log(f"RESPONSE take={event} frame={i} gap_cm={gap:.2f} fish={q} pawn={pos}")
             yield
     command("CsvProfile Stop")
     yield from wait(28)
+    # Separate close views after timing, so the same trout sees the same approach clock.
+    if not control:
+        for name in ("Crook","Splitwood","Brushwood","SlateFans","Washstones","QuartzChips"):
+            site = min(roots([name]),key=lambda p:(p-origin).length())
+            u.log(f"BEACH_DETAIL {name} site={site}")
+            place(site+v(-350.,0.,0.))
+            view(site,v(-124.,-105.,100.),8.,59)
+            yield from wait(18)
+            shot(name,0)
+            yield from wait(2)
     u.log("RESPONSE done")
