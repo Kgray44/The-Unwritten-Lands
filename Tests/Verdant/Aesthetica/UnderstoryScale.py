@@ -45,7 +45,7 @@ def compare(a,g,p,maps):
     return before,after
 
 
-def walk_back(a,g,maps,duff,point):
+def walk_back(a,g,maps,duff,point,project=ground,tail=(.016,.028)):
     # Compare both layers at the same XY as the projected footprint grows.
     # Flat, dry, unobstructed ground with sea zero. One isotropic texel per
     # screen pixel at mips 2, 3 and 4, then two points beyond the atlas.
@@ -67,10 +67,10 @@ def walk_back(a,g,maps,duff,point):
                               for f in (pigment,packed))
         if level<2:
             continue
-        # The last two widths have no atlas contribution.
-        for width in ((.016,.028) if level==5 else (.000875*2**level,)):
+        # Optional wider sampling of a matched distance treatment.
+        for width in (tail if level==5 else (.000875*2**level,)):
             foot = np.full(len(p),width)
-            uv,signals = ground(pos,foot)
+            uv,signals = project(pos,foot)
             x,y,grain,w,tx,ty = signals
             coast = z+1.75*(.65*x+.45*y+.28*grain+.16*w)
             assert coast.min()>3.86
@@ -81,7 +81,7 @@ def walk_back(a,g,maps,duff,point):
             layer = (1.-land*apron)*(1.-land*wall)
             # Grove is full cover. A partial apron at Margin can only
             # change the common substrate, outside the new term.
-            gradients = [ground(pos+d,foot)[0]-uv for d in
+            gradients = [project(pos+d,foot)[0]-uv for d in
                          ([width,0.,0.],[0.,width,0.])]
             chart = read(duff[0],uv,*gradients,0)[0]
             occlusion = read(duff[1],uv,*gradients,0)[0][:,0]

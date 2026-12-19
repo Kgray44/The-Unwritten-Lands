@@ -17,7 +17,7 @@ GAME = "/Game/UnwrittenLands/Verdant/Aesthetica/"
 def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, watershed_only=False,
             escarpment_only=False, spall_only=False, fracture_only=False, humus_only=False, facies_only=False,
             scarp_faces_only=False, catchment_only=False, litter_only=False, seat_only=False, sod_only=False, drift_only=False,
-            understory_only=False, berm_only=False, granofels_only=False, swale_only=False):
+            understory_only=False, berm_only=False, granofels_only=False, swale_only=False, mulch=None):
     root = (project / REL).resolve()
     shaders = {k: Surfaces.derive(k, body) for k, body in SOURCE.items()}
     shaders["Shingle"] = Surfaces.with_shingle(shaders["Duff"])
@@ -34,11 +34,13 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                     references[master].append(texture)
     isolated = sum((ridge_only, bedrock_only, distance_only, watershed_only, escarpment_only,
                     spall_only, fracture_only, humus_only, facies_only, scarp_faces_only, catchment_only,
-                    litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only))
+                    litter_only, seat_only, sod_only, drift_only, understory_only, berm_only, granofels_only, swale_only, mulch is not None))
     if isolated > 1:
         raise ValueError("Check one isolated project at a time")
     extension = understory_only or berm_only
-    landscape = drift_only or swale_only or extension
+    if mulch is not None and not re.fullmatch("[0-9a-f]{40}",mulch):
+        raise ValueError("Supply the full approved Swale commit")
+    landscape = drift_only or swale_only or extension or mulch is not None
     organic = litter_only or sod_only or landscape
     derived = humus_only or facies_only or catchment_only or organic
     cliff = escarpment_only or fracture_only or derived
@@ -96,12 +98,17 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
         references["Drift/T_Drift_Field"] = []
         references["Drift/M_Drift"] = references["Litter/M_Litter"]+["Drift/T_Drift_Field"]
         references["Drift/MI_Drift"] = ["Drift/M_Drift"]
-    if swale_only or (root / "Swale").exists():
+    if swale_only or mulch is not None or (root / "Swale").exists():
         from Tools.Verdant.Aesthetica import SwaleLayer
         shaders["Swale"] = SwaleLayer.derive(shaders["Litter"])
         references["Swale/T_Swale_Field"] = []
         references["Swale/M_Swale"] = references["Litter/M_Litter"]+["Swale/T_Swale_Field"]
         references["Swale/MI_Swale"] = ["Swale/M_Swale"]
+    if mulch is not None or (root / "Mulch").exists():
+        from Tools.Verdant.Aesthetica import Mulch
+        shaders["Mulch"] = Mulch.derive(shaders["Swale"])
+        references["Mulch/M_Mulch"] = references["Swale/M_Swale"]
+        references["Mulch/MI_Mulch"] = ["Mulch/M_Mulch"]
     if understory_only or (root / "Understory").exists():
         from Tools.Verdant.Aesthetica import Understory
         shaders["Understory"] = Understory.derive(shaders["Drift"])
@@ -167,9 +174,9 @@ def inspect(project, ridge_only=False, bedrock_only=False, distance_only=False, 
                 or ((fracture_only or derived) and key.startswith("Escarpment/"))
                 or (derived and key.startswith("Fracture/")) or (organic and key.startswith("Catchment/"))
                 or ((sod_only or landscape) and key.startswith("Litter/"))
-                or (extension and key.startswith("Drift/"))):
+                or (extension and key.startswith("Drift/")) or (mulch is not None and key.startswith("Swale/"))):
             pins = {"Valley":"fca42b01","Escarpment":"dbc97998","Fracture":"f84e6cd4",
-                    "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c"}
+                    "Catchment":"c66c6421","Litter":"184a15f8","Drift":"210b761c","Swale":mulch}
             pin = pins.get(key.split("/")[0],"e2e9315f")
             ref = pin + ":" + (REL/(key+".uasset")).as_posix()
             pointer = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
@@ -220,8 +227,9 @@ if __name__ == "__main__":
     parser.add_argument("--berm", action="store_true", help="Check the isolated dry strand material")
     parser.add_argument("--granofels", action="store_true", help="Check the three fine cliff maps")
     parser.add_argument("--swale", action="store_true", help="Check the separate distant turf treatment")
+    parser.add_argument("--mulch",metavar="SWALE_REV",help="Verify the woodland parent and its exact Swale input")
     args = parser.parse_args()
     print(json.dumps(inspect(args.project, args.ridge, args.bedrock, args.distance,
                              args.watershed, args.escarpment, args.spall, args.fracture, args.humus,
                              args.facies, args.scarp_faces, args.catchment, args.litter, args.seat,
-                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale), indent=2))
+                             args.sod, args.drift, args.understory, args.berm, args.granofels, args.swale, args.mulch), indent=2))

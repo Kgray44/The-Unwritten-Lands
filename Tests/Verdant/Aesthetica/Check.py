@@ -19,7 +19,7 @@ from Tools.Performance.Soil.ShaderTrial import HEADER, reconstruct
 from Tools.StoneDetail import STONE
 from Tools.Verdant.Aesthetica import Bake, Bedrock, Distance, Escarpment, Fissure, Ridge, Surfaces, Watershed
 from Tools.Verdant.Aesthetica import Catchment, Facies, Fracture, Humus, Joints, LitterLayer
-from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory, SwaleLayer
+from Tools.Verdant.Aesthetica import BermLayer, DriftLayer, SodLayer, StoneSeat, Understory, SwaleLayer, Mulch
 
 F1 = json.loads(Path(Bake.__file__).with_name("F1.json").read_text())
 F2 = json.loads(Path(Bake.__file__).with_name("F2.json").read_text())
@@ -58,6 +58,23 @@ class SurfaceTests(unittest.TestCase):
         self.assertLess(derived.index(BermLayer.PATCH),derived.index("float reservoir ="))
         self.assertLess(derived.index("float2 voX = ddx"),derived.index("if (voBed>0.)"))
         self.assertEqual(derived.split("float2 printDelta=")[1],stock.split("float2 printDelta=")[1])
+
+    def test_mulch(self):
+        cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
+        litter = LitterLayer.derive(Catchment.derive(Fracture.derive(cliff)))
+        swale = SwaleLayer.derive(litter)
+        drift = DriftLayer.derive(litter)
+        for bad in (litter,drift,swale+" ",Understory.derive(drift)):
+            with self.assertRaises(ValueError):
+                Mulch.derive(bad)
+        combined = Mulch.derive(swale)
+        self.assertEqual(combined,Understory.derive(drift).replace(SwaleLayer.OLD,SwaleLayer.NEW))
+        self.assertEqual(combined.split("float reservoir =")[1],swale.split("float reservoir =")[1])
+        self.assertEqual(combined.split("float vlDrop =")[0],swale.split("float vlDrop =")[0])
+        self.assertEqual(combined.count("VrField.SampleGrad"),2)
+        self.assertEqual(combined.count("VlPigment.SampleGrad"),2)
+        self.assertEqual(combined.count("VlField.SampleGrad"),2)
+        self.assertEqual(Mulch.PARAMS,{"HumusCover":1.})
 
     def test_swale(self):
         cliff = Escarpment.derive(Watershed.from_duff(Surfaces.derive("Duff",SOURCE["Duff"])))
@@ -673,7 +690,7 @@ class SurfaceTests(unittest.TestCase):
 
 def compile_body(dxc, kind, original, candidate, distance=False):
     berm = kind=="Berm"
-    understory = kind=="Understory"
+    understory = kind in ("Understory","Mulch")
     drift = kind in ("Drift","Swale") or berm or understory
     litter = kind in ("Litter","Sod") or drift
     habitat = kind=="Catchment" or litter
@@ -697,11 +714,11 @@ def compile_body(dxc, kind, original, candidate, distance=False):
         if kind=="Sod":
             code = SodLayer.derive(code)
         if drift:
-            code = SwaleLayer.derive(code) if kind=="Swale" else DriftLayer.derive(code)
+            code = SwaleLayer.derive(code) if kind in ("Swale","Mulch") else DriftLayer.derive(code)
         if berm:
             code = BermLayer.derive(code)
         if understory:
-            code = Understory.derive(code)
+            code = Mulch.derive(code) if kind=="Mulch" else Understory.derive(code)
     elif kind == "Bedrock":
         code = Bedrock.bedrock(Surfaces.derive("Duff", original))
     elif kind == "Outcrop":
@@ -810,7 +827,7 @@ void main(float3 PositionCm:TEXCOORD0, float4 VertexData:COLOR0, float2 BankUV:T
         reads = {"Gneiss": 9, "Duff": 3, "Shingle": 6, "Shoulder": 9, "Ledge": 3,
                  "Bedrock": 9, "Outcrop": 6, "Watershed": 12, "Escarpment": 16, "Fracture": 18,
                  "Humus": 18, "Facies": 18, "Catchment": 18, "Litter": 22, "StoneSeat": 9,
-                 "Sod": 24, "Drift": 24, "Swale": 24, "Berm": 26, "Understory": 26}
+                 "Sod": 24, "Drift": 24, "Swale": 24, "Berm": 26, "Understory": 26, "Mulch": 26}
         if kind=="StoneSeat" and len(re.findall(r"call .*@dx\.op\.textureLoad\.",output))!=3:
             raise ValueError("Missing dry contact triangle")
         if samples != (reads[kind] if candidate else 0):
@@ -845,4 +862,5 @@ if __name__ == "__main__":
         compile_body(args.dxc, "Swale", SOURCE["Duff"], True)
         compile_body(args.dxc, "Berm", SOURCE["Duff"], True)
         compile_body(args.dxc, "Understory", SOURCE["Duff"], True)
+        compile_body(args.dxc, "Mulch", SOURCE["Duff"], True)
     unittest.main(argv=[sys.argv[0]], verbosity=2)

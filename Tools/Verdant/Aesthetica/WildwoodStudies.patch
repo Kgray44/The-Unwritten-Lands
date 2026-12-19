@@ -6,17 +6,18 @@
 +#include "Verdant/Aesthetica/WildwoodStudies.h"
  #include "Verdant/Aesthetica/RidgeSurface.h"
  #include "Verdant/Terra/Valley.h"
-@@ -835,5 +836,8 @@
+@@ -835,5 +836,9 @@
                                          Drop==Pigment && DriftFloor==Detail && Mask==CanopyMap && IsValid(DriftMap) &&
                                          DriftMap->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/T_Drift_Field.T_Drift_Field"))
 -                                        Layer=DriftStudy;
 +                                        Layer=Verdant::Aesthetica::Study::FromDrift(DriftStudy,
 +                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodUnderstory")),
 +                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodBerm")),
-+                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSwale")));
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodSwale")),
++                                            Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMulch")));
                                      else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_DRIFT fallback=Litter"));
                                  }
-@@ -928,4 +932,12 @@
+@@ -928,4 +933,12 @@
              SoilMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
              Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
 +#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -29,7 +30,7 @@
 +#endif
      }
      double CollisionEnd = FPlatformTime::Seconds();
-@@ -1096,4 +1108,5 @@
+@@ -1096,4 +1109,5 @@
  #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
           || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
 +         || Verdant::Aesthetica::Study::Extra(Soil->Parent->GetPathName())

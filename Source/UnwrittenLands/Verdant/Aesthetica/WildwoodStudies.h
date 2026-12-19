@@ -11,7 +11,8 @@ namespace Verdant::Aesthetica::Study
 {
 inline bool Swale(const FString& Parent)
 {
-    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale.MI_Swale");
+    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale.MI_Swale")
+        || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch");
 }
 
 // The two 512² fields use different physical slope ranges.
@@ -30,18 +31,16 @@ inline bool Extra(const FString& Parent)
 
 // Only called after Core's existing Drift material, field and parent checks.
 // A failed or ambiguous review selection always leaves this control intact.
-inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach,bool bSwale)
+inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach,bool bSwale,bool bMulch=false)
 {
     check(IsInGameThread());
-    if (int32(bWood)+int32(bBeach)+int32(bSwale)!=1 || !IsValid(Drift) ||
+    if (int32(bWood)+int32(bBeach)+int32(bSwale)+int32(bMulch)!=1 || !IsValid(Drift) ||
         Drift->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift"))
         return Drift;
-    const TCHAR* Package=bSwale ?
-        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Swale/MI_Swale") : bWood ?
-        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Understory/MI_Understory") :
-        TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm");
+    const TCHAR* Kind=bMulch ? TEXT("Mulch") : bSwale ? TEXT("Swale") : bWood ? TEXT("Understory") : TEXT("Berm");
+    const FString Package=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/%s/MI_%s"),Kind,Kind);
     if (!FPackageName::DoesPackageExist(Package)) return Drift;
-    const FString Object=FString(Package)+(bSwale ? TEXT(".MI_Swale") : bWood ? TEXT(".MI_Understory") : TEXT(".MI_Berm"));
+    const FString Object=Package+TEXT(".MI_")+Kind;
     auto* Trial=LoadObject<UMaterialInterface>(nullptr,*Object);
     if (!IsValid(Trial) || Trial->GetPathName()!=Object) return Drift;
     for (const TCHAR* Name : {TEXT("LitterMix"),TEXT("CanopyValid"),TEXT("DriftMix"),TEXT("BankBlend"),
@@ -67,7 +66,7 @@ inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool b
     if (bSwale) return Trial;
     float Gain=0.f;
     if (!Trial->GetScalarParameterValue(FHashedMaterialParameterInfo(
-        bWood ? TEXT("HumusCover") : TEXT("BermMix")),Gain) || Gain!=1.f) return Drift;
+        bBeach ? TEXT("BermMix") : TEXT("HumusCover")),Gain) || Gain!=1.f) return Drift;
     if (bBeach)
     {
         UTexture* Map=nullptr;

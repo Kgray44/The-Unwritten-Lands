@@ -15,10 +15,10 @@ ASSETS = Path("Content/UnwrittenLands/Environment")
 
 def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, escarpment=False,
           spall=False, fracture=False, humus=False, facies=False, catchment=False, litter=False, seat=False,
-          sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False):
+          sod=False, drift=False, understory=False, berm=False, granofels=False, swale=False, mulch=None):
     editions = ("F1", "F2", "F3", "F4", "F4B", "Valley", "Escarpment", "Cove", "Fracture",
                 "Humus", "Facies", "Catchment", "Litter", "StoneSeat", "Sod", "Drift",
-                "Understory", "Berm", "Granofels", "Swale")
+                "Understory", "Berm", "Granofels", "Swale", "Mulch")
     if not job.isalnum() or job in editions:
         raise ValueError("Use a new alphanumeric job")
     project = OUTPUT / job
@@ -33,10 +33,12 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
         copies.append((path, project/rel))
 
     if sum((bars, ridge, bedrock, watershed, escarpment, spall, fracture, humus, facies, catchment,
-            litter, seat, sod, drift, understory, berm, granofels, swale)) > 1:
+            litter, seat, sod, drift, understory, berm, granofels, swale, mulch is not None)) > 1:
         raise ValueError("Use independent private projects")
     extension = understory or berm
-    landscape = drift or swale or extension
+    if mulch is not None and (len(mulch)!=40 or any(c not in "0123456789abcdef" for c in mulch)):
+        raise ValueError("Supply the full approved Swale commit")
+    landscape = drift or swale or extension or mulch is not None
     derived = humus or facies or catchment or litter or sod or landscape
     cliff = escarpment or fracture or derived
     valley = watershed or cliff
@@ -67,6 +69,9 @@ def stage(source, job, bars=False, ridge=False, bedrock=False, watershed=False, 
             if sod or landscape:
                 for item in ("M_Litter","MI_Litter","T_Litter_Pigment","T_Litter_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Litter"/(item+".uasset"), "184a15f8")
+            if mulch is not None:
+                for item in ("M_Swale","MI_Swale","T_Swale_Field"):
+                    asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Swale"/(item+".uasset"), mulch)
             if extension:
                 for item in ("M_Drift","MI_Drift","T_Drift_Field"):
                     asset(ROOT, ASSETS.parent/"Verdant/Aesthetica/Drift"/(item+".uasset"), "210b761c")
@@ -136,5 +141,6 @@ if __name__ == "__main__":
     mode.add_argument("--berm", action="store_true")
     mode.add_argument("--granofels", action="store_true")
     mode.add_argument("--swale", action="store_true")
+    mode.add_argument("--mulch",metavar="SWALE_REV",help="Use the verified native Swale parent and field")
     args = p.parse_args()
     stage(**vars(args))
