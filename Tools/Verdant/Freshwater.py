@@ -158,8 +158,27 @@ brokenGloss=min(.46,brokenGloss+frosted*(1.-.86*shelterFilm)+.022*shelterFilm);"
     return text
 
 
-def variant(current,irregular):
-    require(not (current and irregular),"choose one current treatment")
+def shoals(source):
+    # Calm reaches retain the Freshwater response. A stagnation patch can
+    # still break against the upstream face of a surveyed obstacle.
+    body=riffle(source)
+    for old,new in (
+        ("float tumbling=riverMix*", """// BedData.x is the signed river depth before the runoff visual.
+float mobile=smoothstep(.22,.76,speed*abs(Drift));
+float shallowRun=mobile*smoothstep(.12,.72,speedSq/(9.81*max(.035,riverDepth)));
+float activeReach=max(impactBand,shallowRun);
+float tumbling=riverMix*activeReach*"""),
+        ("+.022*shelterFilm", "+.022*shelterFilm*activeReach"),
+    ):
+        require(body.count(old)==1,old)
+        body=body.replace(old,new)
+    return body
+
+
+def variant(current,irregular,shoal=False):
+    require(sum(map(bool,(current,irregular,shoal)))<=1,"choose one current treatment")
+    if shoal:
+        return PROJECT.with_name("Shoals123"),shoals,"M_Shoals"
     if irregular:
         return PROJECT.with_name("Riffle121"),riffle,"M_Riffle"
     if current:
@@ -167,8 +186,8 @@ def variant(current,irregular):
     return PROJECT,derive,"M_Freshwater"
 
 
-def stage(current=False,irregular=False):
-    project,expression,_=variant(current,irregular)
+def stage(current=False,irregular=False,shoal=False):
+    project,expression,_=variant(current,irregular,shoal)
     expression(source(ROOT/INPUT))
     project.mkdir()
     (project/INPUT.parent).mkdir(parents=True)
@@ -184,7 +203,7 @@ def stage(current=False,irregular=False):
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
-    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args)
+    project,expression,name=variant("-BrokenCurrent" in args,"-RiffleWater" in args,"-ShoalWater" in args)
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
     require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
@@ -222,8 +241,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"]):
-        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle")
+    if sys.argv[1:] in (["--stage"],["--stage-current"],["--stage-riffle"],["--stage-shoals"]):
+        stage(sys.argv[1]=="--stage-current",sys.argv[1]=="--stage-riffle",sys.argv[1]=="--stage-shoals")
     else:
         import unreal
         author(unreal)

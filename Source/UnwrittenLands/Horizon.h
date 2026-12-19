@@ -728,6 +728,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
     bool CanExploreCove() const;
+    bool AwaitingMeadowView(const FGuid& Id) const;
     void ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft=nullptr);
     TSharedPtr<FWoodlandReturn> PrepareWoodland(ECoveRoute Route);
     bool PreparingWoodland(const FWoodlandReturn& Draft) const;
@@ -789,6 +790,8 @@ private:
     FGuid DepartureId;
     void CompleteWaymark(AIsland* Island, UWaymark* Mark, bool Entering, int32 Index, int32 Count,FWoodlandReturn* Pending=nullptr);
     double LandingStarted = 0.;
+    uint64 MeadowLandingFrame = 0;
+    FGuid MeadowLandingId;
     void AwaitCove(UWaymark* Mark);
     void FinishCove();
     TWeakObjectPtr<ACharacter> Current;

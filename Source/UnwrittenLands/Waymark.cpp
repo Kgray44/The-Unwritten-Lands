@@ -507,6 +507,14 @@ void AHorizonController::AwaitCove(UWaymark* Mark)
     CoveWalker->GetCharacterMovement()->DisableMovement();
 }
 
+bool AHorizonController::AwaitingMeadowView(const FGuid& Id) const
+{
+    // A saved valley remains in the old view during the asynchronous read.
+    // Skip the landing frame too, before the camera manager has caught up.
+    return (CoveDestination && !ReturningForest && CoveDestination->WorldId==Id) ||
+        (MeadowLandingFrame==GFrameCounter && MeadowLandingId==Id);
+}
+
 void AHorizonController::FinishCove()
 {
     auto* Island=SoloIsland(this);
@@ -547,6 +555,11 @@ void AHorizonController::FinishCove()
     if (!Bodies.IsSet()) Layer->CancelCoveBodies(*Island);
     bool Fallback=false;
     const bool Placed=Same && Bodies.Get(false) && Island->Visit(*CoveDestination,Walker,Fallback);
+    if (Same)
+    {
+        MeadowLandingFrame=GFrameCounter;
+        MeadowLandingId=Island->WorldId;
+    }
     if (Walker && Walker->GetCharacterMovement()->MovementMode==MOVE_None)
         Walker->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
     CoveDestination=nullptr;

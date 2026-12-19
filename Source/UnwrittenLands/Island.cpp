@@ -5,6 +5,7 @@
 #include "Verdant/WoodlandDisplay.h"
 #include "Verdant/ForestAssets.h"
 #include "Verdant/Aesthetica/Catchment.h"
+#include "Async/ParallelFor.h"
 #include "Verdant/Aesthetica/LitterBinding.h"
 #include "Verdant/Aesthetica/WildwoodStudies.h"
 #include "Verdant/Aesthetica/RidgeSurface.h"
@@ -88,6 +89,16 @@ Terra::Valley::World FreshValley(const Coast::Field& Field)
             if (!FParse::Param(Line,TEXT("VerdantRoam")) ||
                 FParse::Param(Line,TEXT("ValleyRavines")) || FParse::Param(Line,TEXT("ValleyPilot")) ||
                 FParse::Param(Line,TEXT("ValleyForest")) || FParse::Param(Line,TEXT("UplandStand"))) return {};
+            if (FParse::Param(Line,TEXT("WildwoodTors")))
+            {
+                if (!FParse::Param(Line,TEXT("CorrieRelief")) || FParse::Param(Line,TEXT("CorrieHeadwall")) ||
+                    FParse::Param(Line,TEXT("WildwoodCorries")) || FParse::Param(Line,TEXT("WildwoodSeepage")) ||
+                    FParse::Param(Line,TEXT("WildwoodStorm")) || FParse::Param(Line,TEXT("WildwoodSpurs")) ||
+                    FParse::Param(Line,TEXT("WildwoodTill")) || Field.Seed!=204) return {};
+                auto Cut=Terra::Valley::Tors::Generate(Field);
+                if (!Terra::Valley::Tors::Matches(Field,Terra::Valley::Recipe,Cut.Producer,Cut.Digest)) return {};
+                return Cut;
+            }
             if (FParse::Param(Line,TEXT("WildwoodSeepage")))
             {
                 if ((Field.Seed==232)!=FParse::Param(Line,TEXT("WildwoodCorries")) ||
@@ -395,6 +406,10 @@ bool AIsland::IsWildwood() const
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Storm::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStorm")) &&
             Terra::Valley::Storm::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
+    if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Tors::Producer)
+        return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodTors")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("CorrieRelief")) &&
+            Terra::Valley::Tors::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
     if (ValleyWorld && ValleyWorld->Producer==Terra::Valley::Till::Producer)
         return ValleyTrial(*this) && FParse::Param(FCommandLine::Get(),TEXT("WildwoodTill")) &&
             Terra::Valley::Till::Matches(FieldFor(Recipe),Recipe.Version,ValleyWorld->Producer,Digest);
@@ -516,6 +531,44 @@ uint32 AIsland::RecipeDigest(const FIslandRecipe& Data)
     return Result;
 }
 
+// Island owns the immutable valley and final carved points until the join.
+// Each lane writes its own array. Neither materials nor UObjects cross the join.
+static bool ForestGroundFields(const Terra::Valley::World& World,const TArray<FVector>& Points,TArray<FVector2D>& Result)
+{
+    constexpr int32 Lanes=4;
+    if (!World.Valid() || !Result.IsEmpty() || Points.Num()<Lanes) return false;
+    const double Start=FPlatformTime::Seconds();
+    TArray<FVector2D> Values[Lanes];
+    bool Valid[Lanes]={};
+    ParallelFor(Lanes,[&](int32 K)
+    {
+        const int32 First=Points.Num()*K/Lanes, Last=Points.Num()*(K+1)/Lanes;
+        const TConstArrayView<FVector> Span(Points.GetData()+First,Last-First);
+        Valid[K]=Verdant::Aesthetica::FillCatchment(World,Span,Values[K],Verdant::Wildwood::Habitat);
+    });
+    for (bool Good:Valid) if (!Good) return false;
+    Result.Reserve(Points.Num());
+    for (auto& Chunk:Values) Result.Append(MoveTemp(Chunk));
+    const double Ms=1000.*(FPlatformTime::Seconds()-Start);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Verdant::Wildwood::ReviewLayer(TEXT("CheckCatchment")))
+    {
+        TArray<FVector2D> Reference;
+        if (!Verdant::Aesthetica::FillCatchment(World,Points,Reference,Verdant::Wildwood::Habitat) ||
+            Reference.Num()!=Result.Num() ||
+            FMemory::Memcmp(Result.GetData(),Reference.GetData(),sizeof(FVector2D)*Result.Num()))
+        {
+            UE_LOG(LogTemp,Error,TEXT("WILDWOOD_FIELDS mismatch"));
+            Result.Reset();
+            return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS identical=%d"),Reference.Num());
+    }
+#endif
+    UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FIELDS samples=%d ms=%.3f"),Result.Num(),Ms);
+    return true;
+}
+
 void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
 {
     (void)FirstSurvey;
@@ -559,11 +612,14 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             const auto* Walker=Mode && Mode->DefaultPawnClass ?
                 Cast<ACharacter>(Mode->DefaultPawnClass->GetDefaultObject()) : nullptr;
             const auto* Movement=Walker ? Walker->GetCharacterMovement() : nullptr;
+            const bool Tors=FParse::Param(Line,TEXT("WildwoodTors"));
+            const bool North=FParse::Param(Line,TEXT("WildwoodCorries"));
             const bool NewSurvey=FirstSurvey && HasAuthority() && WorldId.IsValid() && !IsShowcase() &&
                 AuthoredRevision==1 && FParse::Param(Line,TEXT("WildwoodStudy")) &&
-                FParse::Param(Line,TEXT("WildwoodCorries")) && FParse::Param(Line,TEXT("BookRoute")) &&
+                (North!=Tors) && FParse::Param(Line,TEXT("BookRoute")) &&
                 !FParse::Param(Line,TEXT("LoadWaymark")) && !FParse::Param(Line,TEXT("ValleyReturn")) &&
-                Terra::Valley::Corries::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest);
+                (Tors ? Terra::Valley::Tors::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest) :
+                        Terra::Valley::Corries::Matches(Field,Recipe.Version,Draft->Producer,Draft->Digest));
             const bool NoOtherLayers=!FParse::Param(Line,TEXT("HomesteadTrial")) &&
                 !FParse::Param(Line,TEXT("IngenuityField")) && !FParse::Param(Line,TEXT("CoveSupports")) &&
                 !FParse::Param(Line,TEXT("CoveWest")) && !FParse::Param(Line,TEXT("ValleyPilot")) &&
@@ -584,20 +640,21 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             // This synchronous survey runs once, before occupancy. The first
             // revisions cover the fitted bed, stock footprints and no edits.
             const bool Headwall=FParse::Param(Line,TEXT("CorrieHeadwall"));
-            const auto SurfaceRevision=Headwall ? Detail::HeadwallRevision : Detail::Revision;
+            const auto SurfaceRevision=Tors ? Detail::TorRevision : Headwall ? Detail::HeadwallRevision : Detail::Revision;
             const Detail::Stamp Stamp{{WorldId.A,WorldId.B,WorldId.C,WorldId.D},Field.Seed,
                 Draft->Digest,Draft->Producer,SurfaceRevision,1,1,1,0,1,Recipe.Version,Limit};
             Job.Input={Stamp,1,1,0};
             Job.Selected=Stamp;
-            Job.Selected.Layout=Headwall ? 0xfcff4ebau : 0x8d90676au;
-            Job.Tiles.push_back({-4,-4,1});
+            Job.Selected.Layout=Tors ? 0xb51a92f9u : Headwall ? 0xfcff4ebau : 0x8d90676au;
+            if (Tors) Job.Tiles=Detail::Stock::TorTiles(*Draft);
+            else Job.Tiles.push_back({-4,-4,1});
             if (Headwall)
             {
                 for (int Y=-1;Y<=2;++Y)
                 for (int X=Y<=0 ? 0 : -1;X<=(Y==2 ? 1 : 2);++X)
                     Job.Tiles.push_back({X,Y,(Y==0 || Y==1) && X>=0 && X<=1 ? 1 : 2});
             }
-            else
+            else if (!Tors)
             {
                 for (int Y=-1;Y<=1;++Y)
                 for (int X=0;X<=2;++X)
@@ -884,7 +941,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
                             Cover->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VgField")),CoverJoint) &&
                             CoverSection==SectionMap && CoverJoint==JointMap && Gain==1.f &&
                             RockGain==Joints && RockDepth==Relief && ValleyGain==Fields &&
-                            Verdant::Aesthetica::FillCatchment(*ValleyWorld,GroundPoints,HabitatUV,Verdant::Wildwood::Habitat))
+                            ForestGroundFields(*ValleyWorld,GroundPoints,HabitatUV))
                         {
                             Layer=Cover;
                             if (GetNetMode()==NM_Standalone && GetWorld()->IsGameWorld() &&
@@ -1268,16 +1325,17 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley)
             return true;
         };
         const bool Headwall=ReliefJob->Selected.Version==Terra::Valley::Terrain::HeadwallRevision;
-        const int32 VertexCount=Headwall ? 141520 : 137762;
-        const int32 IndexCount=Headwall ? 843564 : 821544;
+        const bool Tors=ReliefJob->Selected.Version==Terra::Valley::Terrain::TorRevision;
+        const int32 VertexCount=Tors ? 184348 : Headwall ? 141520 : 137762;
+        const int32 IndexCount=Tors ? 1098528 : Headwall ? 843564 : 821544;
         bool Verified=Section && Section->bEnableCollision && Surface->IsQueryCollisionEnabled() &&
             Section->ProcVertexBuffer.Num()==VertexCount && Section->ProcIndexBuffer.Num()==IndexCount && Leg(0.,0.);
         for (int32 K=0;Verified && K<8;++K) Verified=Leg(-2.5*(K/3),2.5*((K+1)%3-1));
         Verified=Verified && Leg(0.,0.,47.718,0.) && Leg(47.718,0.,0.,3.463) &&
-            Leg(47.718,3.463,8.84,0.) && Samples==314 && Refined==309;
+            Leg(47.718,3.463,8.84,0.) && Samples==314 && Refined==(Tors ? 0 : 309);
         const int32 RouteSamples=Samples,RouteRefined=Refined;
         // Displaced sites across all patches, including the isolated summit.
-        for (int32 I=131612;Verified && I<VertexCount;I+=43)
+        for (int32 I=Tors ? 127987 : 131612;Verified && I<VertexCount;I+=43)
         {
             const auto Pnt=Section->ProcVertexBuffer[I].Position;
             Verified=TestSite(.01*Pnt.X,.01*Pnt.Y);
@@ -1562,10 +1620,17 @@ void AIsland::Tick(float DeltaSeconds)
     }
     UpdateShore(Time);
     if (MeadowWind && Ready && Surface)
+    {
+        if (IsWildwood())
+        {
+            const auto* PC=Cast<AHorizonController>(UGameplayStatics::GetPlayerController(this,0));
+            if (PC && PC->AwaitingMeadowView(WorldId)) return;
+        }
         if (const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0))
             if (const auto* Grid=Surface->GetProcMeshSection(0))
                 UpdateMeadow(*Grid,GetActorTransform().InverseTransformPosition(Camera->GetCameraLocation()),
                              GetActorTransform().InverseTransformVectorNoScale(Camera->GetCameraRotation().Vector()),false);
+    }
 }
 
 void AIsland::ApplyWeather(double Time, double Now, float Elapsed)

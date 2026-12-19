@@ -150,16 +150,18 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
 #endif
     const bool Corries=FromGrid && ValleyWorld->Producer==Terra::Valley::Corries::Producer;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if (ReliefJob && (!Corries || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
+    const bool TorsTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Tors::Producer;
+    if (TorsTrial && !ReliefJob) return;
+    if (ReliefJob && ((!Corries && !TorsTrial) || !Verdant::CheckStoneSupport(Recipe.Version,Boulder.Get()))) return;
     const bool SeepageTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Seepage::Producer;
     const bool StormTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Storm::Producer;
     const bool TillTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Till::Producer;
     const bool SpursTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Spurs::Producer;
     const bool RavinesTrial=FromGrid && ValleyWorld->Producer==Terra::Valley::Ravines::Producer;
 #else
-    constexpr bool RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
+    constexpr bool TorsTrial=false,RavinesTrial=false,SeepageTrial=false,SpursTrial=false,TillTrial=false,StormTrial=false;
 #endif
-    if (Corries || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
+    if (Corries || TorsTrial || SeepageTrial || StormTrial || TillTrial || SpursTrial || RavinesTrial || (FromGrid && (ValleyWorld->Producer==Terra::Valley::Uplands::Producer ||
         ValleyWorld->Producer==Terra::Valley::Drumlins::Producer)))
     {
         // Inspect the real stock obstacles before the tidal extension. Include
@@ -300,7 +302,10 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
     {
         const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
         const bool Irregular=FParse::Param(ReviewLine,TEXT("RiffleWater"));
-        auto* Fresh=(Irregular && Riffles) ? nullptr : LoadObject<UMaterialInterface>(nullptr,Irregular ?
+        const bool Shoals=FParse::Param(ReviewLine,TEXT("ShoalWater"));
+        auto* Fresh=(int(Shoals)+int(Irregular)+int(Riffles)>1) ? nullptr :
+            LoadObject<UMaterialInterface>(nullptr,Shoals ?
+            TEXT("/Game/UnwrittenLands/Verdant/Water/M_Shoals.M_Shoals") : Irregular ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Riffle.M_Riffle") : Riffles ?
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
