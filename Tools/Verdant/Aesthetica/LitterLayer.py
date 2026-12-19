@@ -36,6 +36,9 @@ vaAmount *= 1.-vlReplace;
 # explicitly clamped to texel centres. The atlas has a 32 px wrap apron on
 # each side. Chart centres choose species only from frozen island data.
 SURFACE = """
+// The existing height is already attenuated by the part of the near
+// layer it still owns. Add the complementary share exactly once.
+float vlBasin = vaAmount*vaHigh;
 [branch] if (vlLayer>0.)
 {
     float2 vlGridUV = (clamp(vlP,-512.,512.)*.5+256.5)/513.;
@@ -123,7 +126,7 @@ SURFACE = """
         rough = lerp(rough,vlPack.x,vlEdge);
         SurfaceAO = lerp(SurfaceAO,vlPack.y,vlEdge);
         slope = lerp(slope,.23*slope-2.58*vlNormal*clamp(LitterDepth,0.,1.5),vlEdge);
-        vaHigh = lerp(vaHigh,1.5*vlPack.z,vlEdge);
+        vlBasin += vlReplace*1.5*vlPack.z;
     }
 }
 """
@@ -136,4 +139,4 @@ def derive(source):
     code = replace_once(code,start,SURFACE+start)
     # Rain can collect in the new height depressions even with the
     # inherited Duff layer fully bypassed. The remaining wet law is intact.
-    return replace_once(code,"vaAmount*1.52*vaHigh","max(vaAmount,vlLayer*vlNear)*1.52*vaHigh")
+    return replace_once(code,"vaAmount*1.52*vaHigh","1.52*vlBasin")

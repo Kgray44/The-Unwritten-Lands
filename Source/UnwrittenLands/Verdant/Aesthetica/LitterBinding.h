@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/StrongObjectPtr.h"
 #include "../Biosphere/Woodland.h"
 #include "LitterField.h"
 
@@ -16,7 +17,7 @@ enum class EStage : uint8 { Fallback, Rows, Upload, Pending, Bound };
 class FBinding
 {
     TWeakObjectPtr<UMaterialInstanceDynamic> Surface;
-    TWeakObjectPtr<UTexture2D> Live;
+    TStrongObjectPtr<UTexture2D> Live;
     FGuid Id;
     uint64 Snapshot=0;
     uint32 Digest=0,Producer=0;
@@ -105,7 +106,8 @@ public:
             const auto Data=Rows->Pixels(*World,*Trees,Snapshot);
             if (Data.empty()) return Stop();
             const TConstArrayView64<uint8> Pixels(reinterpret_cast<const uint8*>(Data.data()),int64(Data.size_bytes()));
-            auto* Texture=UTexture2D::CreateTransient(Grid::Size,Grid::Size,PF_R8G8B8A8,NAME_None,Pixels);
+            Live.Reset(UTexture2D::CreateTransient(Grid::Size,Grid::Size,PF_R8G8B8A8,NAME_None,Pixels));
+            auto* Texture=Live.Get();
             if (!IsValid(Texture)) return Stop();
             Texture->SRGB=false;
             Texture->NeverStream=true;
@@ -114,7 +116,6 @@ public:
             Texture->AddressY=TA_Clamp;
             Texture->UpdateResource();
             Mid->SetTextureParameterValue(TEXT("VlCanopy"),Texture);
-            Live=Texture;
             Rows.Reset();
             return Stage=EStage::Pending;
         }

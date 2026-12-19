@@ -168,12 +168,20 @@ def main():
     control = Catchment.derive(Fracture.derive(Escarpment.derive(
         Watershed.from_duff(Surfaces.derive('Duff',SOURCE['Duff'])))))
     trial = LitterLayer.derive(control)
-    assert sha256(trial.encode()).hexdigest()=="16ca1af7623461edc6fe82fabb750a927eff291d31c6842a625f43d5e43e679b"
+    assert sha256(trial.encode()).hexdigest()=="1ee908f1a04668d7aee4877fcec344c030bf15a08ac9549c0022c894d75df854"
     assert trial.split("float absorption =")[1]==control.split("float absorption =")[1]
     assert trial.split("float vkFelt =")[0]==control.split("float vkFelt =")[0]
     assert trial.count("VgFieldSampler")==control.count("VgFieldSampler")+4
     assert trial.count("SampleLevel")==control.count("SampleLevel")+2
     assert LitterLayer.PARAMS["CanopyValid"]==0.
+    # Equal signed heights must keep an identical basin in the middle of
+    # the cross-fade. Blending the already faded coverage again halves it.
+    assert "float vlBasin = vaAmount*vaHigh;" in trial
+    assert "vlBasin += vlReplace*1.5*vlPack.z;" in trial
+    assert "- 1.52*vlBasin" in trial
+    fade,mm = np.meshgrid(np.linspace(0.,1.,81),[-12.,-2.,0.,4.,9.])
+    basin = (1.-fade)*(mm/32.)+fade*1.5*(mm/48.)
+    np.testing.assert_allclose(basin,mm/32.,atol=1.e-14)
     pigment,field = maps(Bake.DEST/"Litter")
     for path in sys.argv[1:]:
         cover = np.fromfile(path,np.uint8).reshape(513,513,4)
