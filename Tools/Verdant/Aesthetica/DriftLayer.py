@@ -9,7 +9,10 @@ else:
 BASE = "1ee908f1a04668d7aee4877fcec344c030bf15a08ac9549c0022c894d75df854"
 PARAMS = {"DriftMix":1., "DriftRelief":1., "BankBlend":1.}
 
+WARP = "(.97*field.y+1.44*field.z+.71*field.w)"
 PATCH = """
+// Compute the original bed outline before changing optical grain.
+float vrOriginalBank = """+WARP+""";
 // Use projected area for the transition. A shallow angle alone must not
 // replace a resolvable walking surface. The chart never follows the camera.
 float vrArea = abs(dxFloor.x*dyFloor.y-dxFloor.y*dyFloor.x);
@@ -63,7 +66,8 @@ float vrDry = lerp((1.-smoothstep(0.,.0025,max(BankUV.x,BankUV.y))),vrMargin,
 
 def derive(source):
     marker = "float strength = saturate(DetailStrength);"
-    code = replace_once(reviewed(source,BASE),marker,marker+PATCH)
+    code = replace_once(reviewed(source,BASE),WARP,"vrOriginalBank")
+    code = replace_once(code,marker,marker+PATCH)
     if code.count(STOCK)!=4:
         raise ValueError("Bank mask count")
     return replace_once(code.replace(STOCK,"vrDry"),NOTE,BANK)
