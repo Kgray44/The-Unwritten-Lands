@@ -22,3 +22,7 @@ Native property controls, seed/version manifests, reproducible bounded artifacts
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed final contacts for V6 plates, depressions, shelter approaches and spans. Compare sheltered benches, thin soil, drainage pockets and exposed slopes without flattening a mountain to fit trees. Keep both a supported example and a rejected unsafe footing. Check [V08, V13 and V14](59-VERDANT-II-QUALIFICATION.md) and preserve saved terrain.
+
+### Current comparison · Support without smoothing
+
+Return the final dry footing for one Wildwood windthrow and test the same rule on a second hillside. Identify which bare areas are plausible exposed stone and which come from a grade cutoff, missing soil pocket, coarse triangle or an overly broad veto. Compare one localized treatment to an untouched slope. Provide supported contact for roots, soil displacement, shelter lips and opposing banks. Preserve drainage, bed, treeline, vessel clearance and saves. Coordinate [regional character](55-VERDANT-II-ECOREGIONS.md#regional-character) with V5 before adding trees.

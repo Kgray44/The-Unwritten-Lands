@@ -46,6 +46,20 @@ The following are required meanings, not a requirement for new classes, a schedu
 
 A meadow can carry intermittent pollinators and grasses. Hardwood litter should sound different from a damp needle bed. At night reduce daytime activity and use appropriate nocturnal calls. Check left/right direction, distance falloff, rapid boundary reversal, photo mode, pause and listener changes. Evidence may use listening notes and authorized captures. A valid event counter alone cannot demonstrate an audible mix.
 
+## Joint woodland handoff
+
+Core pairs Arbor, Biosphere, Aesthetica, Optimization and Fidelity on one forest revision. Share a canopy and eye-height survey plus the player walk from [guide 59](59-VERDANT-II-QUALIFICATION.md#forest-comparison). Compare a crown-only variant with unchanged positions, a placement-only variant with unchanged assets and a combined candidate after each contribution is understood. Keep exposure and weather fixed during attribution. A fresh population needs its own identity and an explicit older-save control.
+
+| Dependency | Required handoff | If the next layer is unavailable |
+| --- | --- | --- |
+| V5 + Terra → V3 | Full regional identity, sustained community changes, ground support, dry bank clearance and holdout sites | Keep the admitted population and record the unsupported transition |
+| V2 + V3 → V4 | Actual growth envelopes, swept bounds, retained and displaced cover, verified native transforms and accepted deposits | Keep the earlier bound surface. Do not paint around a rejected candidate |
+| V6 → Core → Wilds | Installed body, footprint, entrance, resident match and complete route on one visit token | Preserve the cleared event without claiming a resident or a usable crossing |
+| Landscape → V7 + audio | Single contact trigger, location, wetness, wind and recovery, with duplicate suppression | Keep the existing movement and sound response if the cosmetic layer drops |
+| Optimization → Core | Separate request, input, worker, game-thread, upload, first visible and fully visible milestones on entry and return | Report missing markers as unmeasured and preserve affected controls |
+
+Core keeps [progress](VERDANT-PROGRESS.md) unnumbered. The [original report](VERDANT-FIELD-REVIEW-2026-12-19.md) is a historical snapshot. Reserve guide 55 for Ecoregions. Use the current delivery log and matching publication receipt to determine what players can launch.
+
 ## Delivery discipline
 
 Use [16](16-BUILD-PIPELINE.md), [17](17-RESOURCE-COORDINATION.md), [34](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [44](44-PRODUCTIVE-EXECUTION.md). One primary checkout/editor, explicit lease handoff, one package worker, four managed slots, player priority, current save protection and storage floors. Preserve licensed provenance. No unrelated downloads, purchases, experimental defaults or competing launchers. Admit the smallest reversible change that makes a player-visible improvement. Never hold the entire release for an unrelated scene.

@@ -28,6 +28,12 @@ Inspect the admitted Zephyr, Drift, Blade and Underlight components, Arbor's she
 3. **Z3 · V13.** Use authorized fitted surface, wet bounds and local velocity. Carry floating litter with flow, allow bank capture and pooling, retire on invalid coverage. Reuse existing contact/ripple owners. Avoid duplicate foam, fictitious mass transport or changing water queries.
 4. **Z4 · V15.** Blend responses with Ecoregions and realized canopy. Tie insect glints and seed loft to sheltered terrain or eligible flowers. A distant patch must not follow the player's head. Wilds retains persistent and interactive animals.
 
+## Next field comparison
+
+Use the existing branch fragments, droplets, gnats and surface drift as controls. In the optional lupine trial, show one weather-sensitive pollinator approaching an actual registered bloom, retaining the correct flower while it moves and departing when conditions change. Remove or invalidate the source and verify safe release. Coordinate persistent creature ownership with Wilds. Pair a flower patch with a flowerless site.
+
+Capture an uninterrupted 30–60 seconds from an ordinary stationary camera for each changed setting, with a separate moving pass. Compare dry calm, moderate wind, gust, rain and recovery using a consistent timeline. Record source, trigger, first visible response, scale, contrast, drift and quiet recovery. Show a released leaf reaching cover, a lifted patch of litter or windborne seeds, and delayed canopy drip where relevant. A simulation counter cannot establish visibility. Repeat the timing section without capture, measuring the combined effect load, transparent overdraw, saturation and teardown.
+
 ## Resource and continuity contract
 
 - Separate stable world inputs from local cosmetic realization. Two observers may see different individual specks. Shared weather, meaningful disturbances, habitat, contact and authoritative objects must agree. No network message, actor or independent tick per leaf.

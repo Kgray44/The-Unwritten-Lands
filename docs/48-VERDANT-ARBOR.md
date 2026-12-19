@@ -24,3 +24,9 @@ Return native assets/source, generation recipe, stable keys, before/after eviden
 ## 2026-12-19 · The Living Wilderness
 
 Prioritize contrasting growth stages, full crowns, credible sparse interiors and tapered needle clusters at several distances. Mature dominants can rise above 25 m where supported. Supply asymmetric juveniles, upright and fallen trunks, torn plates, usable cavities, mossy fragments, shed points and branch envelopes. Give [Relics](56-VERDANT-II-RELICS.md) real geometry and [Zephyr](57-VERDANT-II-ZEPHYR.md) valid parents. Keep visible and physical bounds explicit.
+
+### Current comparison · More leaf area on the same anchors
+
+Hold tree positions and lighting fixed. Compare the admitted silhouettes with a spreading mature maple, layered spruce or dense hemlock, then wide irregular brush and suppressed growth. Vary crown width, asymmetric lateral branches, lower live limbs, terminal shoots and overlap by species, age, exposure and neighboring crowns. Preserve the successful young birch and beech controls. Recheck the close fir and pine against both sky and shade for sawtooth edges, flat opaque slabs and gust separation.
+
+Report the changed projected leaf area, visible sky, eye-level gaps, transparency overdraw, shadow cost and frame tails under [guide 59](59-VERDANT-II-QUALIFICATION.md#forest-comparison). Return bounds for all detail tiers, wind amplitude and roots to V3. If widening a crown changes physical rights, request a fresh version. Coordinate overturned wood attachment sites with V6 and real shed locations with V7.

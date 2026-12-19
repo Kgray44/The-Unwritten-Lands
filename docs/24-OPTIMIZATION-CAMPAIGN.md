@@ -66,3 +66,5 @@ Support [Verdant](46-VERDANT.md) and [51](51-VERDANT-QUALIFICATION.md) through e
 ## 2026-12-19 · The Living Wilderness
 
 Profile entry and restored visits separately for the [living wilderness](59-VERDANT-II-QUALIFICATION.md). Measure progressive registration, delayed young growth, moving canopy shadows, local particle budgets and shared observer costs. Preserve collision, habitats and offscreen continuity. Fix the largest measured bottleneck on the same snapshot.
+
+For the [forest comparison](59-VERDANT-II-QUALIFICATION.md#forest-comparison), rank the actual bottleneck per destination. Test geometry, overdraw, wind, shadow, scheduling and streaming separately before committing to higher counts. Compare horizontal screening and crown coverage at matched cost. Preserve open terrain and physical objects.

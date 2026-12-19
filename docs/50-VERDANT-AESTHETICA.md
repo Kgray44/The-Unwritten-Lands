@@ -23,3 +23,7 @@ Return exact commit, source and license manifest, before/after from game, settin
 ## 2026-12-19 · The Living Wilderness
 
 Compose continuous metric soil, species-dependent duff and moisture, clustered geometric litter and physically seated larger contacts. Read accepted canopy and V6 event regions. Keep exposed gravel, root scars and dry soil intentional. Compare matched V09 wet and dry ground at standing and grazing angles, shadow and neutral light. [Zephyr](57-VERDANT-II-ZEPHYR.md) owns moving airborne effects. Retain shared weather, one renderer and reversible bindings.
+
+### Current comparison · Shade through the day
+
+Match a sheltered interior with an open control under neutral daylight and overcast. Examine repeated wet, dry and rocky square metres under hardwoods and conifers, including an unsupported contact that should remain untreated. Compare sustained dappled shade while walking with a still reference. Isolate light leaking through crowns, black branch silhouettes, pale hillsides, hard grass edges and smooth gaps between deposits. Separate exposure, indirect light, material and geometry changes. Keep terrain visible without general darkening or fog. Bind decay, moss and trapped litter only to admitted V6 contacts. Return grazing-angle evidence and cost.

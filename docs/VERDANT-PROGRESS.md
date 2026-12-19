@@ -2,6 +2,8 @@
 
 The morning review described Windows 128. This comparison separates the released forest, later game changes and experiments. [Delivery log](STATUS.md) · [Verdant II scope](54-VERDANT-II.md)
 
+[Original field review · 19 December](VERDANT-FIELD-REVIEW-2026-12-19.md) preserves the earlier editor-era comparison supplied by the owner. This living report includes the subsequent Windows 138 evidence. Use the [delivery log](STATUS.md) for later publications.
+
 ## What changed on the ground
 
 The original dense landing failure is resolved. All three mixed forests passed ordinary Windows travel in 131. Windows 138 passed all nine destination tests and retained those tree IDs. The 278 ground samples per destination matched across Windows 128, 131 and 138. Select a fresh solo destination for this population. Loading an older journey retains its forest version.
@@ -22,11 +24,25 @@ The signed mixed placement replay has 4,312 exact shared horizontal positions be
 
 In the separate Dense134 placement study only 2 of 96 dense sample points reached 70% overhead coverage. Mean modeled cover was 54.23%, 39.37% and 44.50% in table order. Adding 610 more saplings moved the mean share of horizontal rays intercepted by trees within 20 m from 33.92% to 34.44%. These are static mesh estimates for a proposed arrangement. They exclude much of the ground vegetation and cannot measure player visibility or frame rate. The next comparison should include all understory layers and test a continuous sheltered walk, with independently selected open and dense sites.
 
+## What the next comparison has to explain
+
+In the [Biosphere Sprays study](https://github.com/Kgray44/The-Unwritten-Lands/blob/09339fda7be38d367436a5d22bac9437e615163b/docs/returns/Verdant/Biosphere/Sprays.md), mean modeled overhead coverage at 96 selected dense viewpoints moved from 46.035% to 46.246%. Mean obstruction within 20 m rose by 2.218 percentage points and the median by 1.250 points versus its reference. Twenty viewpoints acquired a new plant centre within 1.4 m. The mean gain at the other 76 was 1.429 points. Keep these results separate from Dense134. Neither study measures the full rendered forest.
+
+| Destination | Sprays additional level 1 triangles if all displayed | Windows frame p95, 131 → 138 | Windows GPU p95, 131 → 138 | 138 request to last young layer |
+| --- | ---: | ---: | ---: | ---: |
+| Wildwood | 15,217,531 | 12.52 → 20.05 ms | 11.67 → 13.63 ms | 8.092 s |
+| High Corrie | 5,824,186 | 13.24 → 23.80 ms | 12.17 → 13.83 ms | 7.959 s |
+| Wildwood Ridge | 8,296,064 | 12.49 → 17.92 ms | 11.09 → 10.80 ms | 6.997 s |
+
+The triangle column is an offline upper scenario for an isolated proposal. **Sprays did not produce these Windows timing results.** The [Windows comparisons](STATUS.md) sampled 114 moving frames per walk at 1280 × 720 outside screenshot windows. The larger frame tails deserve investigation, particularly in Corrie. A single pair cannot identify a cause. [Registration times](23-INTEGRATION.md) do not tell us when movement or complete scenery became visible.
+
+In the separate Wildwood Grove139A editor return, game-thread sapling work fell from 201.72 ms over 103 ticks to 3.15 ms over five ticks, with 313 ms of worker preparation. Young trees finished 19 frames before scripted movement, yet overall landscape readiness came 41 frames after movement started. Measure the entire request, first usable view and last visible layer on arrival and restore. Do not add concurrent worker and game-thread durations.
+
 ## The twelve priorities
 
 | Priority | Verified or implemented | Remaining player test and owner |
 | --- | --- | --- |
-| P0 dense landing | All three forests enter in Windows 131 | Core retains repeated travel and saved identity checks |
+| P0 dense landing | All three forests entered in 131 and retained their IDs in Windows 138 | Core and Optimization retain saved identity checks and trace visible readiness through return |
 | P0 botanical diversity | Mixed slope crowns, fir, hemlock, birch and younger pine and beech cohorts | Arbor and Biosphere need visibly distinct old growth and weathered edges |
 | P0 ecological identity | Sixteen blended community weights guide sound, local drift and younger growth | Ecoregions and Terra need a recognizable continuous walk and distinct ridge approach |
 | P0 vertical structure | Three taller and four shorter young tree types in 138 | Biosphere needs waist-to-head-height thickets with genuinely short views beside natural openings |
@@ -38,5 +54,7 @@ In the separate Dense134 placement study only 2 of 96 dense sample points reache
 | P2 sound | Local vegetation, weather, ground cover and streams influence the mix | Core and Ecoregions need blind listening tests across woodland, meadow, water, ridge and night |
 | P2 disturbance | Foliage bends, dry footfalls crunch and animals react | Living Landscape, Zephyr and Wilds need stronger body contact, litter scattering, temporary ground traces and recovery |
 | P2 seasons | Age and disturbance are modeled site properties | Seasonal transformation and persistent succession remain future work |
+
+[Current delivery order](54-VERDANT-II.md#delivery-order) · [Matched enclosure and readiness tests](59-VERDANT-II-QUALIFICATION.md#forest-comparison)
 
 The proposed mature canopy and sight distances are artistic targets for selected places. Existing frame samples cover short 1280 × 720 routes. They do not qualify prolonged 2560 × 1600 play or synchronized two-player habitat use. Preserve physical geography, supported travel and saved populations across all quality settings.

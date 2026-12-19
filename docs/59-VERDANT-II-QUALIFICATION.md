@@ -28,6 +28,22 @@ Keep V01 mountain overlook, V02 dense forest, V03 riverbank/ford, V04 meadow and
 - **History and silence.** Find plausible cause and consequence away from the showcase. Observe 30–60 seconds undisturbed. Check relative wind, wildlife, sound, quiet intervals and effects before intervening. Check player contact separately.
 - **Consistency.** Repeat after leaving and restoring, reverse patch order, cancel a load, test edited rights and an earlier save. For shared changes compare two observers at different settings and distances. Check trunks, supports, shelter IDs, water access and collisions. Solo testing cannot establish network behavior.
 
+## Forest comparison
+
+The [December field report](VERDANT-PROGRESS.md) motivates a more enclosed mature forest and a dense regeneration pocket beside a natural opening. Retain the original measurements as baselines. Static ray estimates and photographed canopy gaps answer different questions.
+
+1. **Choose the sample before tuning.** Retain independently selected dense and open stations, off-route square metres and a disjoint walk. Include ordinary and difficult sites, not just the strongest examples. Freeze the route and preset for each pair. Keep blocked stations in the denominator with a reason. Never place foliage using a review camera.
+2. **Separate the causes.** Compare the admitted stand, wider or fuller crowns on fixed supported anchors, a different arrangement of unchanged forms and a combined candidate. Log any changed terrain, population or weather and label comparisons that cannot isolate one variable. Recheck actual packed transforms and support before accepting narrow clearances.
+3. **Measure useful enclosure.** Record visible sky and overhead foliage separately from terrain. At eye heights 1.25, 1.58 and 1.90 m, compare the first obstruction by direction within 20 m. Split close screening below 5 m from useful 5–20 m cover. Flag stations newly inside a crown sweep or within 1.4 m of a new centre. Report counts, mean and median gains, losses and open controls. Verify the rendered walk with grass, understory, trunks, rocks, wind, light and all active detail tiers.
+4. **Judge the trade.** Compare visible foliage area and sustained cover with added geometry by tier, displaced ground plants, overdraw, shadow work, GPU and total frame tails. Report costs and gains side by side. Hold a high-cost candidate with weak average benefit for rework. Favor spreading crowns or connected brush if they achieve equal enclosure with lower cost. Do not conceal gaps with fog, global exposure or arbitrary thinning.
+5. **Check identity without cues.** Hide labels and obvious starting landmarks. Use an unfamiliar route and independent observer where available. Score shuffled visuals, audio alone and then the complete walk. Record recognition and confidence for each, including confusion. A reviewer who knows the scene is a disclosed familiar control. Muted runs establish no listening verdict.
+
+### Entry and return
+
+Use one time origin per travel request. Record destination, requested and actual world, forest version, first accepted input, first movement, worker start and finish, admission, collision ready, registration, uploads, first visible and fully visible layers. Measure residual delay after input and record visible pop-in. Never equate registration with display. Separate critical path from work overlapped on other threads.
+
+Compare each of Wildwood, High Corrie and Ridge on a new visit, return and rapid cancellation. Verify late work cannot attach to the wrong visit. Keep the previous save population and unaffected routes intact. Report total time to a usable view alongside the longest frame and steady traversal. Investigate the Windows 138 frame tails before attributing cost to any single subsystem. Repeat only where changed inputs or missing coverage justify it.
+
 ## Performance and promotion
 
 Use existing O00–O11. Start with projected size and these experimental distance bands. Preserve readable silhouettes, smooth transitions and physical state at every distance.
