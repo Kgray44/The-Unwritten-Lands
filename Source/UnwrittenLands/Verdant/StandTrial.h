@@ -15,12 +15,14 @@ struct FStandLayer
 {
     TSharedPtr<Arbor::Pilot::FDisplay> Display;
     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Carriers;
+    int32 VerifiedBodies=0;
 
     void Clear()
     {
         Arbor::Pilot::Retire(Display);
         if (auto* C=Carriers.Get()) C->DestroyComponent();
         Carriers.Reset();
+        VerifiedBodies=0;
     }
     void Weather(const FLinearColor& Wind,float Epoch,float Response,float Wetness)
     {
@@ -74,7 +76,10 @@ struct FStandLayer
         }
         Display=Batch.IsExtension() ? Arbor::Pilot::StageExtension(Island,Batch,Authorized)
                                     : Arbor::Pilot::Stage(Island,Batch,Authorized);
-        return Display.IsValid();
+        if (!Display.IsValid()) return false;
+        // Only publish the count after every authorized pose has a body.
+        VerifiedBodies=Poses.Num();
+        return true;
     }
 
 };

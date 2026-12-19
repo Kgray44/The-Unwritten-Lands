@@ -1473,9 +1473,15 @@ TOptional<bool> ULivingLandscape::CoveBodies(const AIsland& Island) const
     if (!Stand || Stand->Owner.Get()!=&Island || Stand->World!=Island.WorldId) return {};
     if (Stand->Phase==FWindwardStand::Failed) return false;
     if (Stand->ValleyStand.Job) return {};
-    const auto* Bodies=Stand->ValleyStand.Carriers.Get();
-    return Bodies && Bodies->IsRegistered() && Bodies->IsQueryCollisionEnabled() &&
-        Bodies->GetInstanceCount()==23;
+    auto* Bodies=Stand->ValleyStand.Carriers.Get();
+    const int32 Expected=Stand->ValleyStand.VerifiedBodies;
+    const bool Original=Island.Digest==Verdant::CoveSelection::Published.Digest;
+    if (!Island.IsVerdantCove() || Expected<=0 || (Original && Expected!=23) ||
+        !Bodies || Bodies->GetOwner()!=&Island || !Bodies->IsRegistered() ||
+        !Bodies->IsQueryCollisionEnabled() || Bodies->GetInstanceCount()!=Expected) return false;
+    for (int32 I=0;I<Expected;++I)
+        if (!Bodies->GetBodyInstance(NAME_None,false,I)) return false;
+    return true;
 }
 
 void ULivingLandscape::ReleaseIsland(const AIsland& Island)
