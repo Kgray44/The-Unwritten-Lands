@@ -285,7 +285,9 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         FParse::Param(ReviewLine,TEXT("RenderOffscreen")) && FParse::Param(ReviewLine,TEXT("WildwoodWater")) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {
-        auto* Fresh=LoadObject<UMaterialInterface>(nullptr,
+        const bool Riffles=FParse::Param(ReviewLine,TEXT("BrokenCurrent"));
+        auto* Fresh=LoadObject<UMaterialInterface>(nullptr,Riffles ?
+            TEXT("/Game/UnwrittenLands/Verdant/Water/M_BrokenCurrent.M_BrokenCurrent") :
             TEXT("/Game/UnwrittenLands/Verdant/Water/M_Freshwater.M_Freshwater"));
         float Mix=0.f,CurrentDrift=0.f,CandidateReach=0.f,OriginalSwash=0.f;
         if (Fresh &&

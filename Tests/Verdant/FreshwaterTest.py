@@ -10,16 +10,23 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Verdant"))
 import Freshwater as water
 
 
-def shader(dxc):
+def shader(dxc,current=False):
     src=water.source(water.ROOT/water.INPUT)
-    code=water.derive(src)
+    code=water.broken(src) if current else water.derive(src)
+    stripped=code
+    if current:
+        for insert in (water.PACKET,water.RAPIDS,water.GLOSS,"float chips=0.,bore=0.;\n"):
+            assert stripped.count(insert)==1
+            stripped=stripped.replace(insert,"")
+        assert stripped==water.derive(src)
+        assert "ddx" not in water.PACKET and "tumbling=riverMix*" in code
     try:
         water.derive(src+"// local edit")
     except ValueError:
         pass
     else:
         raise AssertionError("changed graph accepted")
-    assert code.replace(water.BREAKUP,"").split(water.LIGHT)[0]==src.replace("\r","").split("SurfaceRough=saturate(baseRough")[0]
+    assert stripped.replace(water.BREAKUP,"").split(water.LIGHT)[0]==src.replace("\r","").split("SurfaceRough=saturate(baseRough")[0]
     # Same signed flow, runoff, wakes, shore, incident strikes and storm.
     assert "smoothstep(.69,1.45,-ChannelUV.x)" in code and code.count("float2 flow =")==1
     types={"PositionCm":"float3","VertexData":"float3","AreaUV":"float2","ChannelUV":"float2",
@@ -49,6 +56,8 @@ float4 main() : SV_Target0 {
         subprocess.run([dxc,"-T","ps_6_6","-E","main","-Fo",output,file],check=True)
         print("PASS current shader",sha256(code.encode()).hexdigest(),output.stat().st_size,"B diagnostic DXIL")
     native=water.ROOT/"Content/UnwrittenLands/Verdant/Water/M_Freshwater.uasset"
+    if current:
+        native=native.with_name("M_BrokenCurrent.uasset")
     if native.exists():
         raw=native.read_bytes().replace(b"\r",b"")
         assert raw.count(code.encode())==1
@@ -59,3 +68,4 @@ float4 main() : SV_Target0 {
 
 if __name__=="__main__":
     shader(sys.argv[1])
+    shader(sys.argv[1],True)

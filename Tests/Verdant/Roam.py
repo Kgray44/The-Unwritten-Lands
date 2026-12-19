@@ -98,7 +98,8 @@ def audit(log):
             assert repeated.setdefault(tile,(samples,kept))==(samples,kept)
         assert sum(int(p[1]) for p in repeated.values())>0
     if "-WildwoodWater" in data:
-        (samples,points),=re.findall(r"WILDWOOD_RIVER film=M_Freshwater sampled=(\d+) points=(\d+)",data)
+        expected="M_BrokenCurrent" if "-BrokenCurrent" in data else "M_Freshwater"
+        (samples,points),=re.findall(r"WILDWOOD_RIVER film="+expected+r" sampled=(\d+) points=(\d+)",data)
         assert int(samples)>0 and samples==points
         if "-CreekFlowAudit" in data:
             (n,wet,peak,error),=re.findall(r"WILDWOOD_OPTICS vertices=(\d+) missing=0 inland=(\d+) peak_m=([.\d]+) error_m=([.\d]+)",data)

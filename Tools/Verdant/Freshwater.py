@@ -66,15 +66,66 @@ def source(file):
     return next(x.decode() for x in raw.split(b"\0") if b"SurfaceOpacity =" in x)
 
 
-def stage():
-    derive(source(ROOT/INPUT))
-    PROJECT.mkdir()
-    (PROJECT/INPUT.parent).mkdir(parents=True)
-    shutil.copyfile(ROOT/INPUT,PROJECT/INPUT)
-    (PROJECT/"Config").mkdir()
-    (PROJECT/"Config/DefaultEngine.ini").write_text(
+# Independently authored follow-up. Keep the original master and the first
+# depth experiment available as matched controls. All frequencies are rad/m.
+PACKET = """
+    // Short crossing facets travel in the same advected packet as g.
+    // Modulate at the longer crest scale to avoid a standing interference grid.
+    float2 chopPhase=float2(dot(q,float2(66.1,38.2)),dot(q,float2(-35.9,95.4)))
+                     +float2(1.6*bend.x+riffle,1.3*bend.y-.87*g);
+    float2 filtered=1.-smoothstep(float2(.009,.006),float2(.028,.021),footprint.xx);
+    float2 chop=sin(chopPhase)*filtered;
+    chips+=w*(.58*chop.x+.42*chop.y)*(.72+.28*crestPatch);
+    bore+=w*crestPatch*smoothstep(.12,.86,.63*chop.x-.38*chop.y+.25*lineMask);
+"""
+
+RAPIDS = """
+// Froude-like ratio from the signed, fitted film. This is an appearance
+// signal only. Never change gameplay depth, displacement or transport.
+float speedSq=dot(flow,flow)*Drift*Drift;
+float supercritical=smoothstep(.64,2.56,speedSq/(9.81*max(.035,riverDepth)));
+float brokenRun=supercritical*smoothstep(.03,.11,riverDepth)*(1.-smoothstep(.30,.50,riverDepth));
+float impactBand=smoothstep(.015,.52,rockHit);
+float tumbling=riverMix*saturate(.78*brokenRun+.51*shear+.94*impactBand)*smoothstep(.018,.064,riverDepth);
+float rolling=tumbling*Relief*chips;
+slope+=rolling*(.23*side+.13*dir);
+// Only the crest of a breaking tongue whitens. A deflected or reversed
+// patch can keep a ragged rim even near a slow upstream stagnation point.
+float crestLine=smoothstep(.06,.46,bore+.22*ribbons+.11*traces);
+foam+=WhiteWater*tumbling*(.54*crestLine+impactBand*(.095+.34*flecks+.32*traces));
+"""
+
+# Transfer unresolved subpixel slope into roughness instead of bright
+# moving aliasing. The old glints, tide, rain and wake remain downstream.
+GLOSS = """
+float unresolved=smoothstep(.006,.032,footprint);
+float frosted=tumbling*(.088+.048*unresolved+.044*abs(chips));
+brokenGloss=min(.46,brokenGloss+frosted);
+"""
+
+def broken(source):
+    body=derive(source)
+    def inject(marker, chunk):
+        nonlocal body
+        require(body.count(marker)==1,marker)
+        body=body.replace(marker,chunk+marker)
+    inject("float ribbons = 0.;","float chips=0.,bore=0.;\n")
+    inject("    ribbons += w*crestPatch",PACKET)
+    inject("// Follow the same folded, advected packets",RAPIDS)
+    inject("SurfaceRough=saturate(lerp(baseRough",GLOSS)
+    return body
+
+
+def stage(current=False):
+    (broken if current else derive)(source(ROOT/INPUT))
+    project=PROJECT.with_name("Current119") if current else PROJECT
+    project.mkdir()
+    (project/INPUT.parent).mkdir(parents=True)
+    shutil.copyfile(ROOT/INPUT,project/INPUT)
+    (project/"Config").mkdir()
+    (project/"Config/DefaultEngine.ini").write_text(
         "[/Script/EngineSettings.GameMapsSettings]\nEditorStartupMap=/Engine/Maps/Entry\nGameDefaultMap=/Engine/Maps/Entry\n")
-    (PROJECT/"Freshwater.uproject").write_text(json.dumps({
+    (project/"Freshwater.uproject").write_text(json.dumps({
         "FileVersion":3,"EngineAssociation":"5.9",
         "Plugins":[{"Name":k,"Enabled":True} for k in ("PythonScriptPlugin","EditorScriptingUtilities")]}))
 
@@ -82,14 +133,17 @@ def stage():
 def author(u):
     import os
     args=set(u.SystemLibrary.get_command_line().split())
+    current="-BrokenCurrent" in args
+    project=PROJECT.with_name("Current119") if current else PROJECT
+    expression=broken if current else derive
     require({"-unattended","-RenderOffscreen","-AuthorFreshwater"}<=args and
             os.getenv("UNWRITTEN_REVIEW_YIELD"),"use bounded authoring lease")
-    require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==PROJECT.resolve(),
+    require(Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()==project.resolve(),
             "private project only")
-    expected=derive(source(PROJECT/INPUT))
+    expected=expression(source(project/INPUT))
     edit=u.MaterialEditingLibrary
     assets=u.EditorAssetLibrary
-    name="M_Freshwater"
+    name="M_BrokenCurrent" if current else "M_Freshwater"
     require(not assets.does_asset_exist(DEST+"/"+name),"refuse existing asset")
     original=assets.load_asset("/Game/UnwrittenLands/Environment/M_RiverOutlet")
     require(original and original.get_editor_property("shading_model")==u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER,
@@ -98,7 +152,7 @@ def author(u):
     prop=u.MaterialProperty
     node=edit.get_material_property_input_node(mat,prop.MP_BASE_COLOR)
     require(node!=edit.get_material_property_input_node(original,prop.MP_BASE_COLOR) and
-            derive(node.get_editor_property("code"))==expected,"new graph")
+            expression(node.get_editor_property("code"))==expected,"new graph")
     for key,kind in (("BedData",u.MaterialExpressionTextureCoordinate),("ClearReach",u.MaterialExpressionScalarParameter)):
         expr=edit.create_material_expression(mat,kind)
         if key=="BedData":
@@ -120,8 +174,8 @@ def author(u):
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:]==["--stage"]:
-        stage()
+    if sys.argv[1:] in (["--stage"],["--stage-current"]):
+        stage(sys.argv[1]=="--stage-current")
     else:
         import unreal
         author(unreal)
