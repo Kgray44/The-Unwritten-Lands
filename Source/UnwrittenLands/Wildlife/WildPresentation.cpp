@@ -480,8 +480,10 @@ void ALivingWilds::Draw(double Now)
                         Style.Tint==FLinearColor::White && Animals.Num()==1)
                     {
                         const bool Existing=Patch.Bunny.Visible();
-                        Native=Patch.Bunny.Present(*this,Palette->BrushRabbit.Get(),S,A,Shape.Scale,Now,Audit);
-                        if (Native && Tail<1.) PresentedCenter.Z-=(1.-Tail)*11.82*(.94+.12*Unit(Id));
+                        Native=Patch.Bunny.Present(*this,*Island,Palette->BrushRabbit.Get(),S,A,Shape.Scale,Now,Audit);
+                        if (Native)
+                            PresentedCenter+=A.Ground.GetUpVector()*(11.82*Shape.Scale)-
+                                FVector(0.,0.,11.82*(.94+.12*Unit(Id)));
                         if (Native && !Existing) ++Created;
                     }
                     if (!Native)

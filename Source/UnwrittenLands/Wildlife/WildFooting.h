@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class ALivingWilds;
+class AIsland;
 class UPoseableMeshComponent;
 class USkeletalMesh;
 struct FWildSite;
@@ -15,6 +16,6 @@ struct FResidentRabbit
     TWeakObjectPtr<UPoseableMeshComponent> Mesh;
     bool Visible() const;
     void Clear();
-    bool Present(ALivingWilds& Owner, USkeletalMesh* Body, const FWildSite& Site,
+    bool Present(ALivingWilds& Owner, const AIsland& Island, USkeletalMesh* Body, const FWildSite& Site,
                  const Wilds::Pose& Pose, double Scale, double Now, bool Audit);
 };

@@ -1,4 +1,6 @@
 #include "WildFooting.h"
+#include "MarramBite.h"
+#include "../Horizon.h"
 #include "LivingWilds.h"
 #include "WildShapes.h"
 #include "Components/PoseableMeshComponent.h"
@@ -36,6 +38,12 @@ struct FRabbitBind
     // Component-local only. Clear() releases the bind with the census patch.
     // Never keep a loaded foot through a redirect, missed takeoff or stale pose.
     double Grazing=0.;
+    FMarramBite Target;
+    FTransform Sample=FTransform::Identity;
+    bool Searched=false;
+    double LastPose=-1.;
+    double Aim=0.;
+    FVector LipInJaw=FVector::ZeroVector;
     bool HeldStart=false;
     double PlantedAt=-1.;
     uint32 PlantedKey=0;
@@ -65,6 +73,7 @@ struct FRabbitBind
         Nose=Find(TEXT("nose")); Jaw=Find(TEXT("jaw")); Tail=Find(TEXT("tail"));
         Left=Find(TEXT("ear_left")); Right=Find(TEXT("ear_right"));
         for (const int32 J:{Spine,Neck,Head,Nose,Jaw,Tail,Left,Right}) if (J<=0) return false;
+        LipInJaw=Absolute[Jaw].InverseTransformPosition(FVector(16.38,0.,14.03));
         const TCHAR* Names[]={TEXT("front_left"),TEXT("front_right"),TEXT("rear_left"),TEXT("rear_right")};
         for (int32 I=0;I<4;++I)
         {
@@ -87,7 +96,8 @@ struct FRabbitBind
         return true;
     }
 
-    double Animate(UPoseableMeshComponent& Part,const FWildSite& Site,const Wilds::Pose& A,double Now)
+    double Animate(UPoseableMeshComponent& Part,const FWildSite& Site,const Wilds::Pose& A,double Now,
+        const AIsland& Island,bool Audit)
     {
         auto& Local=Part.BoneSpaceTransforms;
         for (int32 I=0;I<RabbitBones;++I) Local[I]=Rest[I];
@@ -112,18 +122,55 @@ struct FRabbitBind
         const double Cycle=2.*UE_DOUBLE_PI*T;
         const double Pulse=.5-.5*FMath::Cos(Cycle);
         const double Beat=(Now+Seed)*2.*UE_DOUBLE_PI;
-        const double Bite=.5-.5*FMath::Cos(3.5*Beat);
+        double Bite=.5-.5*FMath::Cos(3.5*Beat);
         // The twilight activity curve peaks at .35 in fair daylight.
         // A short grazing bout still has to reach down through the grass.
         const double Feed=Wilds::Ramp(.035,.35,A.Head)*(1.-Pulse);
         Grazing=Feed;
+        // A browse is a presentation cue only. The authoritative feeding
+        // rhythm and player response still come from the existing site.
+        static const bool Browse=FParse::Param(FCommandLine::Get(),TEXT("WildBrowse"));
+        if (Browse)
+        {
+            const auto& Origin=Part.GetComponentTransform();
+            const double Dt=Now-LastPose;
+            LastPose=Now;
+            const bool Settled=Feed>.01 && !Site.bAlarm && A.Listen<.01 && A.Effort==0. &&
+                Origin.GetScale3D().X>=Size-.001;
+            if (Dt<0. || Dt>.20) {Searched=false; Aim=0.;}
+            if (!Settled) Searched=false;
+            if (Settled && !Searched)
+            {
+                Searched=true;
+                Sample=Origin;
+                Island.BrowseMeadow(Sample,Target);
+                if (Audit)
+                    UE_LOG(LogTemp,Display,TEXT("WILDS_BROWSE id=%u time=%.5f item=%d blade=%d gap_cm=%.5f yaw=%.5f"),
+                        Wilds::Member(Site.Key,0),Now,Target.Item,Target.Blade,Target.Gap*Size,Target.Yaw);
+            }
+            const bool Found=Searched && Origin.Equals(Sample,.0001) &&
+                Target.Blade!=INDEX_NONE && Target.Current(Island);
+            const double Step=2.8*FMath::Clamp(Dt,0.,.10);
+            Aim+=FMath::Clamp((Found ? Target.Yaw : 0.)-Aim,-Step,Step);
+            // Keep the sniff and lower the head on bare ground. Only work
+            // the jaw once the neck has reached the selected green stem.
+            Bite*=Found ? Wilds::Ramp(.99,1.,Feed)*(1.-Wilds::Ramp(.01,.05,FMath::Abs(Aim-Target.Yaw))) : 0.;
+        }
         const double Idle=A.Rest*(1.-Feed);
         const double Pitch=-.435*Feed+.095*FMath::Sin(Cycle)*Pulse;
         const double Flick=(.04+.076*A.Listen)*FMath::Sin(Beat)+.048*A.Listen*FMath::Sin(3.*Beat);
         const double Ear=.79*Feed-.079*A.Listen+.42*Idle+
             1.10*Wilds::Ramp(0.,.27,T)*(1.-Wilds::Ramp(.71,1.,T));
         Rotate(Spine,Pitch);
-        Rotate(Neck,(-.405+.039*Bite)*Feed+.097*A.Listen-.14*Idle-.22*Pulse);
+        const double LeanNeck=(-.405+.039*Bite)*Feed+.097*A.Listen-.14*Idle-.22*Pulse;
+        if (Aim!=0. && Feed>0.)
+        {
+            // Yaw about the bed normal through the neck after spine pitch.
+            const FQuat BendSpine(-FVector::RightVector,Pitch);
+            Orient(Neck,BendSpine.Inverse()*FQuat(FVector::UpVector,Aim*Feed)*BendSpine*
+                FQuat(-FVector::RightVector,LeanNeck));
+        }
+        else Rotate(Neck,LeanNeck);
         Rotate(Head,(-.043+.043*Bite)*Feed+.14*Pulse);
         Rotate(Nose,.058*FMath::Sin(3.5*Beat));
         Rotate(Jaw,-.108*Bite*Feed);
@@ -228,6 +275,12 @@ struct FRabbitBind
         Part.RefreshBoneTransforms();
         const auto& Live=Part.GetComponentSpaceTransforms();
         if (Live.Num()!=RabbitBones) return -1.;
+        if (Browse && Audit && Bite>.01)
+        {
+            const FVector Lip=Live[Jaw].TransformPosition(LipInJaw);
+            UE_LOG(LogTemp,Display,TEXT("WILDS_NIBBLE id=%u time=%.5f blade=%d turn=%.5f jaw=%.5f lip_cm=%.5f"),
+                Wilds::Member(Site.Key,0),Now,Target.Blade,Aim*Feed,Bite,Target.WorstGap(Lip)*Size);
+        }
         double Miss=0.;
         for (int32 I=0;I<4;++I)
             Miss=FMath::Max(Miss,FVector::Dist(Targets[I],Live[Legs[I].Paw].GetLocation()));
@@ -247,7 +300,7 @@ void FResidentRabbit::Clear()
     Bind.Reset();
 }
 
-bool FResidentRabbit::Present(ALivingWilds& Owner,USkeletalMesh* Body,const FWildSite& Site,
+bool FResidentRabbit::Present(ALivingWilds& Owner,const AIsland& Island,USkeletalMesh* Body,const FWildSite& Site,
                             const Wilds::Pose& A,double Scale,double Now,bool Audit)
 {
     if (!IsValid(Body) || !A.Valid || Site.Kind!=Wilds::Rabbit || !(Scale>0.) || Scale>1.061) return false;
@@ -282,7 +335,7 @@ bool FResidentRabbit::Present(ALivingWilds& Owner,USkeletalMesh* Body,const FWil
     if (!Part->IsRegistered() || Part->IsCollisionEnabled() || !Bind ||
         Part->BoneSpaceTransforms.Num()!=RabbitBones) return false;
     Part->SetWorldTransform(Origin);
-    const double Miss=Bind->Animate(*Part,Site,A,Now);
+    const double Miss=Bind->Animate(*Part,Site,A,Now,Island,Audit);
     if (!(Miss>=0.)) return false;
     if (!Part->IsVisible())
     {

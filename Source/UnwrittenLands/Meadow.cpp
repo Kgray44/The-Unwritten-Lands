@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Habitat.h"
+#include "Wildlife/MarramBite.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/WoodlandGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -746,6 +747,42 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
     if (AuditFit && (Removed || Trimmed || Fringe))
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRASS_FIT tile=%d/%d kept=%d trimmed=%d removed=%d fringe=%d placement_us=%.2f"),
                Key.X,Key.Y,Plants.Num(),Trimmed,Removed,Fringe,(FPlatformTime::Seconds()-Start)*1.e6);
+}
+
+// Read the final registered poses, including root sink, local grade and
+// trimming. Bound this to one search per grazing bout and 16 patches.
+void AIsland::BrowseMeadow(const FTransform& Rabbit,FMarramBite& Result) const
+{
+    Result=FMarramBite{};
+    if (!Ready || IsHidden() || !Grass || !Land ||
+        Grass->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram")) return;
+#if WITH_EDITOR
+    if (Grass->IsCompiling()) return;
+#endif
+    if (Grass->GetNumLODs()!=3 || Grass->GetNumTriangles(0)!=1140 ||
+        Grass->GetNumTriangles(1)!=342 || Grass->GetNumTriangles(2)!=57) return;
+    const FVector Point=Rabbit.TransformPosition(Wilds::Browse::Jaw());
+    const FVector Here=Land->GetComponentTransform().InverseTransformPosition(Point);
+    const auto Low=StoneCell(Here.X-240.,Here.Y-240.);
+    const auto High=StoneCell(Here.X+240.,Here.Y+240.);
+    int32 Budget=16;
+    for (int32 X=Low.X;X<=High.X;++X)
+    for (int32 Y=Low.Y;Y<=High.Y;++Y)
+    {
+        const auto* Found=MeadowTiles.Find(FIntPoint(X,Y));
+        auto* Tile=Found ? Found->Get() : nullptr;
+        if (!Tile || !Tile->IsRegistered() || !Tile->IsVisible() || Tile->bHiddenInGame ||
+            Tile->GetStaticMesh()!=Grass.Get()) continue;
+        for (int32 Item:Tile->GetInstancesOverlappingSphere(Point,12.f,true))
+        {
+            FTransform Plant;
+            if (!Tile->GetInstanceTransform(Item,Plant,true) || !Plant.IsValid() ||
+                FVector::DistSquared(Plant.GetLocation(),Point)>240.*240.) continue;
+            if (!Budget) return;
+            --Budget;
+            Wilds::Browse::Try(Result,Rabbit,*Tile,Item,Plant);
+        }
+    }
 }
 
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)

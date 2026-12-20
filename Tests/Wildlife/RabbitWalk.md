@@ -31,6 +31,40 @@ apply a custom species tint or launch with -NoBrushRabbit. The fitted
 shelter trial has its own folded pose. The open-ground rig does not
 override it.
 
+## Looking for a blade
+
+The optional `-WildBrowse` comparison uses the currently registered meadow
+patches during a stationary feeding bout. It checks up to 16 instances
+and 45 green blades per instance. The rabbit can turn its neck up to
+0.34 radians toward a stem within two model centimetres at the predicted
+jaw height in all three authored levels. Where none qualifies it lowers
+its head and sniffs. A moving or removed patch loses the chewing cue.
+Local plant availability has no effect on movement, the number of
+rabbits, food depletion or saves.
+
+Repeat the native walk below with this switch. Run
+`python -B Tests/Wildlife/BrowseWalk.py LOG` on the closed trial log.
+Look for WILDS_BROWSE followed by WILDS_NIBBLE on the same animal.
+The latter measures the posed lower lip against the three resting
+blade centrelines. Check the near view during a gust. The comparison
+does not read the wind-displaced surface, shader visibility or a
+player's view. An empty search can also mean missing meadow coverage.
+
+Run `python -B Tests/Wildlife/BrowseGrass.py` to compare the table to
+the source meshes and exercise the reach limits. For the imported
+skin and the archived Wildwood 845b1ddb bed use the following local inputs.
+
+```
+python -B Tests/Wildlife/BrowseGround.py BrushWalk-147.glb WildwoodMixedCm.bin Red156D.log
+python -B Tests/Wildlife/RabbitSoles.py BrushWalk-147.glb WildwoodMixedCm.bin Red156D.log --red
+```
+
+The first check uses both 8-bit and 16-bit weights, five neck angles
+and 29 mouth samples over each of 63 recorded landings. The second
+compares the moving ground frame with a held takeoff frame. Its cache
+case assumes a valid previous pose at each launch. A short push can
+fall entirely between two 24 Hz frames.
+
 ## Checks
 
 * Run `python -B Tests/Wildlife/RabbitReach.py`. The first sweep
