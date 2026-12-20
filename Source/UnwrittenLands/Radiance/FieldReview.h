@@ -1,6 +1,7 @@
 #pragma once
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Horizon.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
@@ -9,6 +10,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -77,28 +79,53 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
             Fog->StartDistance,Fog->VolumetricFogStartDistance,Fog->VolumetricFogDistance,
             Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution);
     }
-    for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+    const auto ObserveKey = [&](const UDirectionalLightComponent* Sun, bool Island)
     {
-        const auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>();
-        if (!Sun || !Shown(Sun) || !Sun->IsUsedAsAtmosphereSunLight()) continue;
+        if (!Sun || !Shown(Sun) || !Sun->IsUsedAsAtmosphereSunLight()) return;
         ++Suns;
         const auto Angle = Sun->GetComponentRotation();
-        UE_LOG(LogTemp, Display, TEXT("RAD_SUN f=%llu id=%u index=%d pitch=%.5f yaw=%.5f disk=%.5f intensity=%.6f temperature=%d kelvin=%.2f scatter=%.5f cast=%d dynamic=%d volumetric=%d atmosphere=%d onClouds=%d cloudShadow=%d extentKm=%.5f resolution=%.5f strength=%.5f sky=%.5f surface=%.5f"),
+        UE_LOG(LogTemp, Display, TEXT("RAD_SUN f=%llu id=%u index=%d pitch=%.5f yaw=%.5f disk=%.5f intensity=%.6f temperature=%d kelvin=%.2f scatter=%.5f cast=%d dynamic=%d volumetric=%d atmosphere=%d onClouds=%d cloudShadow=%d extentKm=%.5f resolution=%.5f strength=%.5f sky=%.5f surface=%.5f island=%d"),
             Frame,Sun->GetUniqueID(),int32(Sun->GetAtmosphereSunLightIndex()),Angle.Pitch,Angle.Yaw,
             Sun->LightSourceAngle,Sun->Intensity,int32(Sun->bUseTemperature),Sun->Temperature,
             Sun->VolumetricScatteringIntensity,int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),
             int32(Sun->bCastVolumetricShadow),int32(Sun->bCastShadowsOnAtmosphere),
             int32(Sun->bCastShadowsOnClouds),int32(Sun->bCastCloudShadows),Sun->CloudShadowExtent,
             Sun->CloudShadowMapResolutionScale,Sun->CloudShadowStrength,Sun->CloudShadowOnAtmosphereStrength,
-            Sun->CloudShadowOnSurfaceStrength);
+            Sun->CloudShadowOnSurfaceStrength,int32(Island));
+    };
+    for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+        ObserveKey(It->FindComponentByClass<UDirectionalLightComponent>(),false);
+    // ApplyNight registers its second atmosphere light directly on AIsland.
+    // It can remain registered with zero intensity after a return to day.
+    for (TActorIterator<AIsland> It(World); It; ++It)
+    {
+        TInlineComponentArray<UDirectionalLightComponent*> Keys;
+        It->GetComponents(Keys);
+        for (const auto* Key : Keys) ObserveKey(Key,true);
+    }
+    if (Family.Views.Num()==1 && Family.Views[0])
+    {
+        const auto& View=*Family.Views[0];
+        const auto& P=View.FinalPostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("RAD_METER f=%llu key=%u method=%d low=%.7g high=%.7g up=%.7g down=%.7g localShadow=%.7g gammaW=%.7g"),
+            Frame,View.GetViewKey(),int32(P.AutoExposureMethod),P.AutoExposureMinBrightness,
+            P.AutoExposureMaxBrightness,P.AutoExposureSpeedUp,P.AutoExposureSpeedDown,
+            P.LocalExposureShadowContrastScale,P.ColorGammaShadows.W);
     }
     for (TActorIterator<AVolumetricCloud> It(World); It; ++It)
     {
         const auto* Cloud = It->FindComponentByClass<UVolumetricCloudComponent>();
         if (!Cloud || !Shown(Cloud)) continue;
         ++Clouds;
-        UE_LOG(LogTemp, Display, TEXT("RAD_CLOUD f=%llu id=%u baseKm=%.5f heightKm=%.5f"),
-            Frame,Cloud->GetUniqueID(),Cloud->LayerBottomAltitude,Cloud->LayerHeight);
+        const auto* Surface=Cloud->GetMaterial();
+        float Cover=0.f, Density=0.f;
+        const bool HasCover=Surface && Surface->GetScalarParameterValue(
+            FHashedMaterialParameterInfo(TEXT("Cloud_GlobalCoverage")),Cover);
+        const bool HasDensity=Surface && Surface->GetScalarParameterValue(
+            FHashedMaterialParameterInfo(TEXT("Cloud_GlobalDensity")),Density);
+        UE_LOG(LogTemp, Display, TEXT("RAD_CLOUD f=%llu id=%u baseKm=%.5f heightKm=%.5f windward=%d hasCover=%d cover=%.7g hasDensity=%d density=%.7g"),
+            Frame,Cloud->GetUniqueID(),Cloud->LayerBottomAltitude,Cloud->LayerHeight,
+            int32(It->ActorHasTag(TEXT("WindwardCloud"))),int32(HasCover),Cover,int32(HasDensity),Density);
     }
     UE_LOG(LogTemp, Display, TEXT("RAD_FIELD f=%llu fogs=%d suns=%d clouds=%d fogShow=%d volumeShow=%d volume=%.0f grid=%.0f slices=%.0f temporal=%.0f weight=%.5f jitter=%.0f cloud=%.0f shadow=%.0f cap=%.0f newWeight=%.5f"),
         Frame,Fogs,Suns,Clouds,int32(Family.EngineShowFlags.Fog),int32(Family.EngineShowFlags.VolumetricFog),
