@@ -17,6 +17,9 @@
 #ifdef V3_MODELS
 #include "ModelSurvey.h"
 #endif
+#ifdef V3_BIRCH
+#include "BirchSurvey.h"
+#endif
 #ifdef V3_DISTRICTS
 #include "../Ecoregions/DistrictReport.h"
 #endif
@@ -84,6 +87,15 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
         const F::Surface mixed{chart,land,measured};
         const auto counts=S::Mixed::Inspect(next,mixed,*atlas);
         for (const auto n:counts.Emitted) if (n!=4) complete=false;
+    }
+#endif
+#ifdef V3_BIRCH
+    {
+        auto next=key;
+        next.Ecology^=0x6301000000000000ull;
+        const Potential proposal{next,land};
+        const F::Surface withBirch{chart,land,proposal};
+        if (!S::Birch::Inspect(next,withBirch,*atlas)) complete=false;
     }
 #endif
 #ifdef V3_FLANK

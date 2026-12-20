@@ -238,6 +238,7 @@ Result Prepare(const Source& src,const Ticket& key,const Coast::Field& f,int i,i
 // and avoids recursive acceptance, traversal-order changes or seam repair.
 namespace Individuals {class Plan;}
 namespace MixedModels {class Plan;}
+namespace BirchCohort {class Plan;}
 class Plan
 {
     Ticket Key{};
@@ -293,6 +294,7 @@ public:
 private:
     friend class Individuals::Plan;
     friend class MixedModels::Plan;
+    friend class BirchCohort::Plan;
     template<class Source,class Models>
     bool Advance(const Ticket& key,const Source& src,unsigned budget,Models* models)
     {
