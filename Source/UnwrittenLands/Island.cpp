@@ -1962,17 +1962,21 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
                 const auto& Point=DriftStats.LeafXY;
                 const auto& Velocity=DriftStats.LeafVelocity;
                 const FName CarryName(TEXT("LeafCarry"));
-                const FLinearColor CarryValue(float(Velocity.X),float(Velocity.Y),float(DriftStats.LeafLength),0.f);
+                // Matched offscreen control. Keep the material, event, clock
+                // and velocity identical and suppress only the normal pulse.
+                static const bool Still=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrLeafStill"));
+                const FLinearColor CarryValue(float(Velocity.X),float(Velocity.Y),
+                    Still ? 0.f : float(DriftStats.LeafLength),0.f);
                 const FLinearColor LandingValue(float(Point.X),float(Point.Y),float(Time),0.f);
                 StreamWater->SetVectorParameterValue(CarryName,CarryValue);
                 StreamWater->SetVectorParameterValue(Arrival,LandingValue);
-                FLinearColor CarryRead,LandingRead;
+                FLinearColor CarryRead=FLinearColor::Transparent,LandingRead=FLinearColor::Transparent;
                 const bool Applied=StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(Arrival),LandingRead) &&
                     StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(CarryName),CarryRead) &&
                     CarryRead==CarryValue && LandingRead==LandingValue;
-                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LEAF_RING tick=%llu parent=%llu slot=%u world_m=%.5f,%.5f velocity=%.5f,%.5f length=%.6f applied=%d"),
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LEAF_RING tick=%llu parent=%llu slot=%u world_m=%.5f,%.5f velocity=%.5f,%.5f length=%.6f applied=%d amplitude=%d"),
                     GFrameCounter,DriftStats.LeafParent,DriftStats.LeafSlot,Point.X,Point.Y,Velocity.X,Velocity.Y,
-                    DriftStats.LeafLength,int(Applied));
+                    DriftStats.LeafLength,int(Applied),int(CarryRead.B>0.f));
             }
         }
         if (CompareDrift && MeasuringAir)
