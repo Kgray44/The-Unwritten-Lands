@@ -128,7 +128,8 @@ struct FRabbitBind
         double Feed=Wilds::Ramp(.035,.35,A.Head)*(1.-Pulse);
         // A browse is a presentation cue only. The authoritative feeding
         // rhythm and player response still come from the existing site.
-        static const bool Browse=FParse::Param(FCommandLine::Get(),TEXT("WildBrowse"));
+        static const bool Enabled=!FParse::Param(FCommandLine::Get(),TEXT("NoWildBrowse"));
+        const bool Browse=Enabled && Island.IsWildwood() && Island.GetNetMode()==NM_Standalone;
         if (Browse)
         {
             const auto& Origin=Part.GetComponentTransform();
@@ -303,6 +304,28 @@ struct FRabbitBind
             const FVector Lip=Live[Jaw].TransformPosition(LipInJaw);
             UE_LOG(LogTemp,Display,TEXT("WILDS_NIBBLE id=%u time=%.5f blade=%d turn=%.5f jaw=%.5f lip_cm=%.5f"),
                 Wilds::Member(Site.Key,0),Now,Target.Blade,Aim*Feed,Bite,Target.WorstGap(Lip)*Size);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            // Registered target in the reference jaw frame. Keep the three
+            // axes independent through any nonuniform grass scaling.
+            if (ReadBed && FParse::Param(FCommandLine::Get(),TEXT("RabbitBlade")) &&
+                Target.Current(Island))
+            {
+                const FQuat ReferenceJaw=Frame[Jaw]*Rest[Jaw].GetRotation();
+                const auto BindPoint=[&](const FVector& P)
+                {
+                    const FVector Q=Part.GetComponentTransform().InverseTransformPosition(
+                        Target.Grass.TransformPosition(P));
+                    return At[Jaw]+ReferenceJaw.RotateVector(Live[Jaw].InverseTransformPosition(Q));
+                };
+                const FVector O=BindPoint(FVector::ZeroVector);
+                const FVector U=BindPoint(FVector::ForwardVector)-O;
+                const FVector V=BindPoint(FVector::RightVector)-O;
+                const FVector W=BindPoint(FVector::UpVector)-O;
+                UE_LOG(LogTemp,Display,TEXT("WILDS_BLADE id=%u time=%.5f item=%d blade=%d o=%.8f,%.8f,%.8f u=%.9f,%.9f,%.9f v=%.9f,%.9f,%.9f w=%.9f,%.9f,%.9f"),
+                    Wilds::Member(Site.Key,0),Now,Target.Item,Target.Blade,
+                    O.X,O.Y,O.Z,U.X,U.Y,U.Z,V.X,V.Y,V.Z,W.X,W.Y,W.Z);
+            }
+#endif
         }
         double Miss=0.;
         for (int32 I=0;I<4;++I)

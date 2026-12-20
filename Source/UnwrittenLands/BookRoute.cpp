@@ -235,6 +235,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         if (Command==TEXT("Underfoot")) { PC.SetControlRotation(FRotator(-72.,12.,0.)); return true; }
         // On the ordinary Wildwood walk the first climbable trunk is
         // across the left shoulder. Only steer the existing player camera.
+        if (Command==TEXT("BirchSward") && Island.IsWildwood())
+        {
+            PC.SetControlRotation(FRotator(-12.5,-33.,0.));
+            return true;
+        }
         if (Command==TEXT("BirchFoot") && Island.IsWildwood())
         {
             PC.SetControlRotation(FRotator(-12.8,-20.8,0.));

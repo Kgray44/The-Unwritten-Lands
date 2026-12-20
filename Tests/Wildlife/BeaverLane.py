@@ -68,6 +68,6 @@ if __name__=='__main__':
             np.testing.assert_allclose(a,b,rtol=0,atol=1.e-5)
     short=travel(logs[0],.7)
     full=travel(logs[0],1.)
-    # Course 129 is a regression fixture only. Both directions and both
+    # Course 129 is a regression fixture only. Both lateral orientations and both
     # strokes must be measured, even if one fails the local depth screen.
     assert min(short)>0. and short[0]>full[0] and short[1]>full[1]

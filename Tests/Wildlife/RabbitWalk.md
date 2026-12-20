@@ -33,17 +33,21 @@ override it.
 
 ## Looking for a blade
 
-The optional `-WildBrowse` comparison uses the currently registered meadow
+The native solo Wildwood rabbit uses the currently registered meadow
 patches during a stationary feeding bout. It checks up to 16 instances
-and 45 green blades per instance. Only rabbits within 12 metres of a player camera search.
+and 113 green blades per instance. Only rabbits within 12 metres of a player camera search.
 The rabbit can turn its neck up to
-0.34 radians toward a stem within two model centimetres at the predicted
-jaw height in all three authored levels. Where none qualifies it makes
+0.34 radians toward a stem within 1.5 mm in model space at the predicted
+jaw height in all three installed detail levels. Where none qualifies it makes
 a shallower sniff. A moving or removed patch loses the chewing cue.
 Local plant availability has no effect on movement, the number of
 rabbits, food depletion or saves.
 
-Repeat the native walk below with this switch. Run
+Repeat the native walk with `-RabbitBed -RabbitBlade -RabbitSward` for
+the [mouth check](BrowseMouth.md). The matched old animation uses
+`-NoWildBrowse`. For the longer watch, release W at frame 961. Aim
+BirchSward at 1178, tap C at 1180, raise at 1208 and photograph at 1422.
+Hold until 67 seconds. Keep the 24 Hz movement clock. Run
 `python -B Tests/Wildlife/BrowseWalk.py LOG` on the closed trial log.
 Look for WILDS_BROWSE followed by WILDS_NIBBLE on the same animal.
 The latter measures the posed lower lip against the three resting
@@ -51,8 +55,10 @@ blade centrelines. Check the near view during a gust. The comparison
 does not read the wind-displaced surface, shader visibility or a
 player's view. An empty search can also mean missing meadow coverage.
 
-Run `python -B Tests/Wildlife/BrowseGrass.py` to compare the table to
-the source meshes and exercise the reach limits. For the imported
+`BrowseGrass.py` exercises the earlier 45-stem source model. The installed
+reductions differ. `Sward.py` reconstructs 113 common green strips from
+the live vertex and index records. `Forage.py` checks the searches and
+`BladeContact.py` checks the selected strip at each jaw sample. For the imported
 skin and the archived Wildwood 845b1ddb bed use the following local inputs.
 
 ```

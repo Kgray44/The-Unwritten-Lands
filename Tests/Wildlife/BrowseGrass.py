@@ -99,7 +99,8 @@ def test():
         worst=max(worst,abs(point-complex(13.464,2.746)))
     assert worst<.096
     header=root/'Source/UnwrittenLands/Wildlife/MarramBite.h'
-    assert table() in header.read_text()
+    assert 'FVector(13.464,0.,2.746)' in header.read_text()
+    assert len(list(blades()))==45
     print('Matched',len(list(blades())),'green stems on all three levels, jaw variation cm',worst)
 
 

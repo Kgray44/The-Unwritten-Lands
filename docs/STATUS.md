@@ -1,8 +1,14 @@
 # Genesis delivery log
 
+## Swimming through Wildwood
+
+**Editor study only.** [Beaver side views and creek measurements](../Tests/Wildlife/BeaverWater.md#side-view-and-channel-replay) compare two skins on the same four clips. Both imported in UE 5.9 after frame alignment. The new weights removed the sharp fold below the belly. Wildwood supplied one sloping section that passed the short stroke screen. The animal is absent from ordinary play. Continuous depth, current response, bank access and escape remain open.
+
 ## Grass and the grazing rabbit
 
-**Source comparison only · Unreal NOT RUN.** The guarded [browse comparison](../Tests/Wildlife/RabbitWalk.md#looking-for-a-blade) reads individual green stems on live meadow instances. It limits the turn to the neck. Without a reachable stem a rabbit sniffs higher over bare ground and keeps its jaw closed. At 63 recorded landings the minimum jaw height was 56.84 mm for the modeled sniff and 22.28 mm for grazing. The source comparison has no evidence yet of a reachable stem in the actual walk. The field camera subject centre also follows the tilt of the submitted torso. Check the BirchFoot view again.
+**PASS · UE 5.9 standalone editor, solo Wildwood.** In [the birch walk](../Tests/Wildlife/RabbitWalk.md#looking-for-a-blade) the same rabbit turned into a reachable green blade. It sniffed higher where nothing qualified. The original table failed against the installed grass reductions. Rebuilding the table from all three levels found 113 shared green strips. Browse158H recorded 13 unsuccessful searches and three bouts. The posed jaw crossed the selected resting strip at every level in all 73 chewing samples. The peak lower lip gap to a centreline was 1.70 mm.
+
+Browse158I removed the extra terrain, blade and meadow diagnostics. It matched all 56 site records, the same 752 path samples for rabbit 2670579147 from second 36 onward and the same 73 chewing records. The 12-second camera hold captured 288 consecutive frames. Moving grass can mask the mouth. GPU blade deformation, co-op and packaged behavior remain unverified. Grazing changes the pose only. It leaves the plant, population, travel and save state intact.
 
 ## A rabbit below the birches
 
@@ -12,7 +18,7 @@ Hare157D recorded five rabbits in 2,799 poses. No limb target error was visible 
 
 **Comparison limits.** D and the procedural control E saved field photographs. Their full clock comparison failed by three frames. The encounter alone matched 560 positions and effort readings from 36 seconds through alarm and departure. E and continuous capture F started together and matched all 2,563 recorded Wildwood rabbit path samples, with different capture schedules. F could not take a separate photograph during capture. Timing, co-op and owner acceptance are open.
 
-**Windows 157 · requested.** The new body, pine squirrel and stag are required in the Wildwood smoke. Windows 156 remains the published control at dispatch.
+**Windows 157 · packaged solo PASS.** The published Wildwood walk loaded the 27-joint rabbit 2670579147 and squirrel 644628634 under the birch. The stag 2830876376 became active at 36.33 seconds. The close photographs and continuous sequence above are from the editor.
 
 ## Pine squirrels in Wildwood
 

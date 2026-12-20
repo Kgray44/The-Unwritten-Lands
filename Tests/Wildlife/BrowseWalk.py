@@ -8,7 +8,7 @@ import RabbitWalk
 green={i for i,_,_ in blades()}
 
 
-def check(lines):
+def check(lines,green=green):
     choices={}
     chews={}
     rows=set()
@@ -61,8 +61,16 @@ def check(lines):
 def visit(path):
     RabbitWalk.read(path,True)
     text=Path(path).read_text(errors='replace')
-    assert '-WildBrowse' in text
-    return check(text.split('VALLEY_GENESIS recipe=8 digest=845b1ddb')[1].splitlines())
+    assert '-NoWildBrowse' not in text and 'WILDS_BROWSE ' in text
+    accepted=green
+    if '-RabbitSward' in text:
+        from Sward import installed
+        accepted=set(installed(text))
+    elif '-WildBrowse' not in text:
+        table=Path(__file__).parents[2]/'Source/UnwrittenLands/Wildlife/MarramFaces.inl'
+        accepted={int(line.strip().split(',')[0][1:]) for line in table.read_text().splitlines()}
+        assert len(accepted)==113
+    return check(text.split('VALLEY_GENESIS recipe=8 digest=845b1ddb')[1].splitlines(),accepted)
 
 
 def test():

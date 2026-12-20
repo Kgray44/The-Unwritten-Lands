@@ -119,7 +119,9 @@ python -B Tests/Wildlife/BeaverLane.py FIRST_LOG SECOND_LOG
 ```
 
 Browse158A and B used `-WildsAudit -BeaverWater -BeaverPassage`.
-Both measured course 129 with 85 wet samples. The flat screen passed
+Both measured course 129 with 85 wet samples. The 258 screening reads
+and 85 follow-up reads total 343 per survey, outside performance runs.
+Only downstream travel was modeled. The flat screen passed
 zero lanes. The inclined box cleared one. The minimum measured plane
 depth was 37.089 cm and peak surface residual was 6.829 mm. Over two
 metres in 1.92 seconds, estimated relative advance varies from 0.162 to

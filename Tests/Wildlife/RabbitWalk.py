@@ -42,7 +42,7 @@ def read(path, native):
         live=re.findall(r'WILDS_RABBIT id=(\d+) time=(\S+) .*?planted=(\d) graze=(\S+)',visit)
         assert [(i,t) for i,t,*_ in live]==[(i,t) for i,t,*_ in rows]
         assert all(0.<=float(g)<=1. for _,_,_,g in live)
-        if '-WildBrowse' not in command:
+        if '-NoWildBrowse' in command or 'WILDS_BROWSE ' not in visit:
             assert any(i==who and float(g)>.99 for i,_,_,g in live)
         else:
             # Preserve the control requirement above. Bare ground can

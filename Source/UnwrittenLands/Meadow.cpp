@@ -1,6 +1,6 @@
 #include "Horizon.h"
 #include "Habitat.h"
-#include "Wildlife/MarramBite.h"
+#include "Wildlife/MarramCuts.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/WoodlandGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -754,18 +754,74 @@ void AIsland::PlaceMeadow(const FProcMeshSection& Grid,FIntPoint Key,TArray<FTra
 void AIsland::BrowseMeadow(const FTransform& Rabbit,FMarramBite& Result) const
 {
     Result=FMarramBite{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Witness=FParse::Param(FCommandLine::Get(),TEXT("RabbitBlade")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    if (Witness)
+    {
+        const bool Available=Grass && !Grass->IsCompiling();
+        UE_LOG(LogTemp,Display,TEXT("WILDS_MEADOW ready=%d hidden=%d land=%d grass=%s lods=%d triangles=%d,%d,%d tiles=%d"),
+            int32(Ready),int32(IsHidden()),int32(Land!=nullptr),*GetPathNameSafe(Grass.Get()),
+            Available ? Grass->GetNumLODs() : -1,Available ? Grass->GetNumTriangles(0) : -1,
+            Available ? Grass->GetNumTriangles(1) : -1,Available ? Grass->GetNumTriangles(2) : -1,MeadowTiles.Num());
+    }
+#endif
     if (!Ready || IsHidden() || !Grass || !Land ||
         Grass->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram")) return;
 #if WITH_EDITOR
     if (Grass->IsCompiling()) return;
 #endif
-    if (Grass->GetNumLODs()!=3 || Grass->GetNumTriangles(0)!=1140 ||
-        Grass->GetNumTriangles(1)!=342 || Grass->GetNumTriangles(2)!=57) return;
+    if (Grass->GetNumLODs()!=3 || Grass->GetNumTriangles(0)!=1140) return;
+    if (Grass->GetNumTriangles(1)!=570 || Grass->GetNumTriangles(2)!=285 ||
+        Grass->GetNumVertices(0)!=1596 || Grass->GetNumVertices(1)!=1026 ||
+        Grass->GetNumVertices(2)!=575) return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (!Wilds::Browse::MatchCuts(*Grass)) return;
+    // The separate geometry trace is only needed for offline verification.
+    static bool Recorded=false;
+    if (Witness && !Recorded && FParse::Param(FCommandLine::Get(),TEXT("RabbitSward")) &&
+        Grass->HasValidRenderData(true))
+    {
+        const auto* Render=Grass->GetRenderData();
+        if (!Render || Render->LODResources.Num()!=3 || Render->GetCurrentFirstLODIdx(0)!=0) return;
+        Recorded=true;
+        for (int32 L=0;L<3;++L)
+        {
+            const auto& Tier=Render->LODResources[L];
+            const auto& Positions=Tier.VertexBuffers.PositionVertexBuffer;
+            const auto& Colours=Tier.VertexBuffers.ColorVertexBuffer;
+            const uint32 Count=Positions.GetNumVertices();
+            if (!Positions.GetAllowCPUAccess() || !Positions.GetVertexData() ||
+                !Tier.IndexBuffer.GetAllowCPUAccess() || Colours.GetNumVertices()!=Count ||
+                !Colours.GetVertexData() || Count>3800 || Tier.Sections.Num()!=1) continue;
+            const auto Indices=Tier.IndexBuffer.GetArrayView();
+            if (Indices.Num()!=Grass->GetNumTriangles(L)*3) continue;
+            UE_LOG(LogTemp,Display,TEXT("WILDS_SWARD lod=%d vertices=%u indices=%d"),L,Count,Indices.Num());
+            for (uint32 I=0;I<Count;++I)
+            {
+                const auto P=Positions.VertexPosition(I);
+                const auto C=Colours.VertexColor(I);
+                UE_LOG(LogTemp,Display,TEXT("WILDS_BLADE_VERTEX lod=%d i=%u p=%.8f,%.8f,%.8f rgba=%d,%d,%d,%d"),
+                    L,I,P.X,P.Y,P.Z,int32(C.R),int32(C.G),int32(C.B),int32(C.A));
+            }
+            for (int32 I=0;I<Indices.Num();I+=3)
+                UE_LOG(LogTemp,Display,TEXT("WILDS_BLADE_TRI lod=%d i=%d v=%u,%u,%u"),
+                    L,I/3,uint32(Indices[I]),uint32(Indices[I+1]),uint32(Indices[I+2]));
+        }
+    }
+#endif
     const FVector Point=Rabbit.TransformPosition(Wilds::Browse::Jaw());
     const FVector Here=Land->GetComponentTransform().InverseTransformPosition(Point);
     const auto Low=StoneCell(Here.X-240.,Here.Y-240.);
     const auto High=StoneCell(Here.X+240.,Here.Y+240.);
     int32 Budget=16;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Compare the registered patch to the current muzzle without moving
+    // an animal or relaxing the bite test. This is outside timing runs.
+    if (Witness)
+        UE_LOG(LogTemp,Display,TEXT("WILDS_FORAGE xy_cm=%.4f,%.4f mouth_cm=%.4f,%.4f,%.4f"),
+            Rabbit.GetLocation().X,Rabbit.GetLocation().Y,Point.X,Point.Y,Point.Z);
+#endif
     for (int32 X=Low.X;X<=High.X;++X)
     for (int32 Y=Low.Y;Y<=High.Y;++Y)
     {
@@ -780,7 +836,22 @@ void AIsland::BrowseMeadow(const FTransform& Rabbit,FMarramBite& Result) const
                 FVector::DistSquared(Plant.GetLocation(),Point)>240.*240.) continue;
             if (!Budget) return;
             --Budget;
-            Wilds::Browse::Try(Result,Rabbit,*Tile,Item,Plant);
+            Wilds::Browse::TryCuts(Result,Rabbit,*Tile,Item,Plant);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Witness)
+            {
+                const auto Local=[&](const FVector& P)
+                {
+                    return Rabbit.InverseTransformPosition(Plant.TransformPosition(P));
+                };
+                const FVector O=Local(FVector::ZeroVector);
+                const FVector U=Local(FVector::ForwardVector)-O;
+                const FVector V=Local(FVector::RightVector)-O;
+                const FVector W=Local(FVector::UpVector)-O;
+                UE_LOG(LogTemp,Display,TEXT("WILDS_FORAGE_PATCH tile=%d,%d item=%d o=%.8f,%.8f,%.8f u=%.9f,%.9f,%.9f v=%.9f,%.9f,%.9f w=%.9f,%.9f,%.9f"),
+                    X,Y,Item,O.X,O.Y,O.Z,U.X,U.Y,U.Z,V.X,V.Y,V.Z,W.X,W.Y,W.Z);
+            }
+#endif
         }
     }
 }
