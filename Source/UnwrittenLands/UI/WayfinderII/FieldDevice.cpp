@@ -72,6 +72,10 @@ public:
         const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
         if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
         const bool Lead=FieldOffer::Wire(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin);
+        // The field view of the Workshop only operates the aimed control.
+        // Starting a separate ground placement still uses its own fresh read.
+        if (FieldOffer::Board(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin)
+            && K!=Key::Use && K!=Key::Start) return true;
         if (Lead && K==Key::Move) return true;
         const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead) ||
             K==Key::RotateLeft || K==Key::RotateRight;
@@ -88,9 +92,9 @@ public:
         Remember(PC,FFieldDevices::Read(PC));
         Offer.Editing=Editing();
         Note=Answer.Reason;
-        // Bind a declined idle command to its displayed target, not a later
+        // Bind an idle denial or a board response to its displayed target, not a later
         // post or wire that happens to enter the reticle during feedback.
-        DeniedSubject=!Answer.Accepted && K!=Key::Start && !Active(View) ? View.Subject : 0;
+        DeniedSubject=(!Answer.Accepted || View.Pin==-3) && K!=Key::Start && !Active(View) ? View.Subject : 0;
         DeniedBinding=View.Binding;
         DeniedPin=View.Pin;
         Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+(Answer.Accepted ? 1.2 : 2.0);
@@ -108,10 +112,11 @@ public:
         const bool Relevant=Seen.Relevant || EditingNow;
         const bool Lead=FieldOffer::Wire(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         const bool Post=!EditingNow && Seen.Relevant && Seen.Subject && (Seen.Pin==0 || Seen.Pin==1);
-        const bool Wiring=Lead || Post;
-        if (DeniedSubject && Seen.Subject && Seen.Relevant &&
+        const bool Board=FieldOffer::Board(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
+        const bool Wiring=Lead || Post || Board;
+        if (DeniedSubject && ((DeniedPin==-3 && !Board) || (Seen.Subject && Seen.Relevant &&
             (Wiring || DeniedPin!=-1) &&
-            (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))
+            (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))))
         {
             Until=0.;
             DeniedSubject=0;
@@ -219,9 +224,10 @@ public:
             Canvas.DrawItem(Item);
         };
         Line(Main,47,1.f,Ink.Ivory);
-        // Keep the action or denial at the reticle. Idle wiring details come
+        // Keep the action or denial at the reticle. Idle control and wiring details come
         // from this same offer, including current only when measured.
-        const bool Detail=Wiring && !Seen.Part.IsEmpty() && Seen.Part!=Main;
+        const bool Detail=Wiring && !Seen.Part.IsEmpty() && Seen.Part!=Main &&
+            (!Board || !Main.Contains(Seen.Part));
         float Offset=80.f;
         if (Detail)
         {

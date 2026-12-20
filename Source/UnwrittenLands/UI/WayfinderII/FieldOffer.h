@@ -8,6 +8,8 @@ struct FieldOffer
     enum class Route { Pass, Suppress, Submit };
     std::uint64_t Frame=0;
     bool Visible=false,Editing=false,UseAllowed=false;
+    static constexpr bool Board(bool Idle,bool Relevant,std::uint64_t Subject,int Pin)
+    {return Idle && Relevant && Subject && Pin==-3;}
     static constexpr bool Wire(bool Idle,bool Relevant,std::uint64_t Subject,int Pin)
     {return Idle && Relevant && Subject && Pin==-2;}
     constexpr Route Check(std::uint64_t Now,bool Start,bool Use,bool Tool,bool SameOwner) const

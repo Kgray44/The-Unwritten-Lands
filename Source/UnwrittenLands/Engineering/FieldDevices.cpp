@@ -4,6 +4,7 @@
 #include "../Homestead/FieldAccess.h"
 #include "../Camera/GazeInteraction.h"
 #include "FieldAim.h"
+#include "WindwardWorkshop.h"
 #include "WorkshopArt.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
@@ -781,12 +782,18 @@ static UFieldRuntime* FieldFor(APlayerController& PC)
 WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
-    if (!Runtime || !Runtime->Machine || !FieldDeviceDetail::Eligible(PC)) return {};
-    auto& Host=*Runtime->Machine;
-    if (Host.Driver.Get()!=&PC || !Host.Valid()) return {};
-    Host.Last=Host.Query(true);
-    Host.LastActiveFrame=GFrameCounter;
-    return Host.Last.V;
+    if (!Runtime || !FieldDeviceDetail::Eligible(PC)) return {};
+    if (Runtime->Machine)
+    {
+        auto& Host=*Runtime->Machine;
+        if (Host.Driver.Get()!=&PC || !Host.Valid()) return {};
+        Host.Last=Host.Query(true);
+        Host.LastActiveFrame=GFrameCounter;
+        if (Host.Last.V.Relevant || Host.Mode!=WayfinderII::EDevicePhase::Idle) return Host.Last.V;
+    }
+    WayfinderII::FDeviceView Out;
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->OfferControl(PC,Out);
+    return Out;
 }
 WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const WayfinderII::FDeviceView& Seen,
     WayfinderII::EDeviceInput Key)
@@ -797,6 +804,19 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     if (!Runtime || !Host || !Eligible(PC)) return Denied(TEXT("Stand on firm ground in solo play"));
     const auto State=Host->LocalWalkState();
     if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return Denied(TEXT("Finish arriving first"));
+    if (Seen.Pin==-3 && Key!=Action::Start)
+    {
+        if (Key!=Action::Use) return Denied(TEXT("Use the control from the front"));
+        if (Runtime->Machine)
+        {
+            auto& GroundRig=*Runtime->Machine;
+            if (GroundRig.Driver.Get()!=&PC || !GroundRig.Valid() || GroundRig.Mode!=Phase::Idle ||
+                GroundRig.Query(false).V.Relevant) return Denied(TEXT("Control obscured"));
+        }
+        if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>())
+            return Result(Board->UseControl(PC,Seen));
+        return Denied(TEXT("Workshop unavailable"));
+    }
     if (!Runtime->Machine)
     {
         if (Key!=Action::Start) return Denied(TEXT("Start a new installation"));

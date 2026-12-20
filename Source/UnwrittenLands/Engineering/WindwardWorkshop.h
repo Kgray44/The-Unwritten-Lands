@@ -6,6 +6,7 @@
 
 class APlayerController;
 struct FWindwardRig;
+namespace WayfinderII { struct FDeviceView; }
 
 // One session-local installation. Construction is inert until an explicit
 // local Begin. The owner of the overlay owns focus, cursor and input.
@@ -34,6 +35,8 @@ public:
     bool OwnsView(const APlayerController& PC) const;
     void Leave();
     void RecheckSite();
+    bool OfferControl(APlayerController& PC,WayfinderII::FDeviceView& Offer);
+    FReply UseControl(APlayerController& PC,const WayfinderII::FDeviceView& Seen);
     FTransform Frame() const;
     bool AdjustView(uint64 Binding,FVector2D Turn,FVector2D Pan,double Zoom,FPointCm Anchor,bool Reset);
     USceneComponent* RefitRoot(const APlayerController& PC,uint64 Binding) const;

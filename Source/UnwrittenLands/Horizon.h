@@ -774,6 +774,7 @@ public:
     bool GrappleSight(bool& Seated) const;
     bool ReadGrappleHint(struct FGrappleHint& Out) const;
     bool GrappleInHand() const { return Grapple.IsValid(); }
+    bool IsRefittingReel() const { return Refit.IsValid(); }
     virtual void UpdateCameraManager(float DeltaSeconds) override;
     virtual void FlushPressedKeys() override;
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }

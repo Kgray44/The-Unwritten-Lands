@@ -21,4 +21,13 @@ static_assert(!Offer::Wire(true,false,42,-2));
 static_assert(!Offer::Wire(true,true,42,-1));
 static_assert(!Offer::Wire(true,true,42,0));
 static_assert(!Offer::Wire(true,true,42,1));
+static_assert(Offer::Board(true,true,42,-3));
+static_assert(!Offer::Board(false,true,42,-3));
+static_assert(!Offer::Board(true,false,42,-3));
+static_assert(!Offer::Board(true,true,0,-3));
+static_assert(!Offer::Board(true,true,42,-2));
+static_assert(!Offer::Board(true,true,42,-1));
+static_assert(!Offer::Board(true,true,42,0));
+static_assert(!Offer::Board(true,true,42,1));
+static_assert(!Offer::Wire(true,true,42,-3));
 int main() {return 0;}
