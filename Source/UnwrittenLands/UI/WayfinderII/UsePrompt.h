@@ -7,6 +7,8 @@
 #include "../../Equipment/FieldCamera.h"
 #include "GameFramework/Character.h"
 #include "Engine/Canvas.h"
+#include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "Engine/Engine.h"
 #include "Styling/CoreStyle.h"
@@ -94,7 +96,37 @@ public:
                 if (!Label.IsEmpty()) { Canoe=Orders; BoatShown=true; }
             }
         }
-        if (Label.IsEmpty()) { Painted=0; return; }
+        if (Label.IsEmpty())
+        {
+            Painted=0;
+            auto* PC=Player.PC.Get();
+            auto* Port=PC->GetWorld()->GetSubsystem<UDriftwoodTrial>();
+            if (!B || !Port || !Port->Guiding() || !PC->PlayerCameraManager || PC->GrappleInHand() ||
+                PC->GetViewTarget()!=PC->GetPawn() || Canvas->ClipX<320 || Canvas->ClipY<240) return;
+            const ADugout* Hull=Port->Moored();
+            if (!Hull) return;
+            const FVector Delta=Hull->GetActorLocation()-PC->GetCharacter()->GetActorLocation();
+            const double Turn=FMath::FindDeltaAngleDegrees(PC->PlayerCameraManager->GetCameraRotation().Yaw,Delta.Rotation().Yaw);
+            const int M=FMath::Max(1,FMath::RoundToInt(Delta.Size2D()*.01));
+            const FString Bearing=FMath::Abs(Turn)<4. ? FString(TEXT("ahead")) :
+                FString::Printf(TEXT("%d° %s"),FMath::RoundToInt(FMath::Abs(Turn)),Turn<0. ? TEXT("left"):TEXT("right"));
+            const FString Line=FString::Printf(TEXT("Canoe    %d m    %s"),M,*Bearing);
+            const FFieldInk Colour(Player);
+            auto* Font=GEngine->GetMediumFont();
+            float Width=0.f,Height=0.f;
+            Canvas->StrLen(Font,Line,Width,Height);
+            const float Zoom=FMath::Min(FMath::Clamp(Canvas->ClipY/800.f,.8f,1.7f)*Colour.Scale,
+                                         (Canvas->ClipX-24.f)/(Width+36.f));
+            const float Half=(Width*.5f+14.f)*Zoom;
+            const float CX=Canvas->ClipX*.5f,CY=Canvas->ClipY*.15f;
+            Player.HUD->DrawRect(Colour.Deep,CX-Half,CY-17.f*Zoom,2.f*Half,34.f*Zoom);
+            Player.HUD->DrawRect(Colour.Brass,CX-Half,CY-17.f*Zoom,3.f*Zoom,34.f*Zoom);
+            FCanvasTextItem Tip(FVector2D(CX,CY),FText::FromString(Line),Font,Colour.Ivory);
+            Tip.bCentreX=Tip.bCentreY=true;
+            Tip.Scale=FVector2D(Zoom,Zoom);
+            Canvas->DrawItem(Tip);
+            return;
+        }
         const FFieldInk Ink(Player);
         const float S=FMath::Min3(Canvas->ClipY/800.f,Canvas->ClipX/480.f,1.8f)*Ink.Scale;
         const float X=Canvas->ClipX*.5f, Y=Canvas->ClipY*.64f;

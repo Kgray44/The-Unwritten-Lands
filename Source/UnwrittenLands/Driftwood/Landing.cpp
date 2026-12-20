@@ -1,4 +1,6 @@
 #include "Dugout.h"
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
 #include "../UI/WayfinderHUD.h"
 #include "../Equipment/FieldCamera.h"
 #include "../Equipment/FieldAccess.h"
@@ -72,6 +74,22 @@ bool UDriftwoodTrial::ShouldCreateSubsystem(UObject* Outer) const
 #endif
 }
 
+ADugout* UDriftwoodTrial::Moored() const
+{
+    ADugout* Hull=Boat.Get();
+    if (!Hull || Hull->Crew() || Hull->IsActorBeingDestroyed() ||
+        Hull->GetNetMode()!=NM_Standalone || !Hull->CraftIdentity().IsValid()) return nullptr;
+    const AIsland* Land=Hull->Island();
+    return IsValid(Land) && Land->Ready && Land->WorldId==Hull->WorldIdentity() ? Hull : nullptr;
+}
+
+bool UDriftwoodTrial::Guide(ADugout* Target,bool Show)
+{
+    if (!IsValid(Target) || Target!=Moored()) return false;
+    Marked=Show ? Target:nullptr;
+    return true;
+}
+
 void UDriftwoodTrial::Tick(float Delta)
 {
     auto* World=GetWorld();
@@ -104,6 +122,7 @@ void UDriftwoodTrial::Tick(float Delta)
         Tried.Invalidate();
     }
     if (!Boat.IsValid()) return;
+    if (Boat->Crew()) Marked.Reset();
     if (!Driftwood::ProofControls() && World->GetNetMode()==NM_Standalone)
     {
         // A moored hull still samples Confluence. Use pawn distance only,
@@ -342,11 +361,19 @@ void UDriftwoodInput::ResumePull(ADugout* Boat,ACharacter* Rider)
         TryTarget(Boat,Action);
 }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "RiverWalk.inl"
+#endif
+
 void UDriftwoodInput::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(Delta,Kind,Tick);
     auto* PC=Cast<AHorizonController>(GetOwner());
     if (!PC || !PC->IsLocalController()) { EarlyTap.cancel(); return; }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("RiverApproach"));
+    if (Review) Driftwood::RiverWalk(*PC);
+#endif
     if (!Driftwood::ProofControls() && !Offered.Held && !LastForward && !LastRight && !EarlyTap.armed &&
         (!PC->GetCharacter() || !Cast<ADugout>(PC->GetCharacter()->GetAttachParentActor()))) return;
     if (!Driftwood::Allowed(PC))

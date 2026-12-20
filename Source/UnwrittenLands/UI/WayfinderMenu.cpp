@@ -1,6 +1,7 @@
 #include "WayfinderMenu.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
+#include "../Driftwood/Dugout.h"
 #include "../Verdant/ForestAssets.h"
 #include "WayfinderII/Tide.h"
 #include "Engine/World.h"
@@ -397,6 +398,23 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Photographs"), [this]{ ScanPhotographs=true; PrintOffset=0; Show(EFieldPage::Album); }, TEXT("Local"));
         Rows.Last().Hint=TEXT("Browse photographs, keep favorites, organize albums or export a clean image.");
         OfferChart();
+        if (!Session->FrontDoor && Session->Solo() && Session->IsReady())
+        {
+            auto* Mooring=Session->PC->GetWorld()->GetSubsystem<UDriftwoodTrial>();
+            if (Mooring && Mooring->Moored())
+            {
+                const bool Show=!Mooring->Guiding();
+                const TWeakObjectPtr<ADugout> Hull=Mooring->Moored();
+                Add(Show ? TEXT("Find the canoe") : TEXT("Hide canoe bearing"),[this,Hull,Show]{
+                    if (!Session->PC.IsValid() || !Session->Solo() || !Session->IsReady()) return;
+                    auto* Current=Session->PC->GetWorld()->GetSubsystem<UDriftwoodTrial>();
+                    if (Current && Current->Guide(Hull.Get(),Show)) Session->HUD->CloseFieldMenu();
+                    else Feedback=TEXT("The canoe is no longer here.");
+                },TEXT("This island"));
+                Rows.Last().Hint=Show ? TEXT("Follow the bearing on foot. Choose your own path to a clear bank.")
+                                      : TEXT("Remove the bearing from your view.");
+            }
+        }
         Journal();
         WaymarksBegin=Rows.Num();
         Detail = TEXT("Waymarks are available in ordinary solo play.");

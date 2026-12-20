@@ -94,6 +94,9 @@ public:
     const Driftwood::State& Motion() const { return Sim; }
     const Driftwood::Readout& Forces() const { return Last; }
     FVector Berth() const { return Origin; }
+#if WITH_EDITOR
+    FVector ReviewBank() const { return Beach; }
+#endif
     AIsland* Island() const;
     FGuid WorldIdentity() const { return Identity; }
     FGuid CraftIdentity() const { return CraftId; }
@@ -227,9 +230,13 @@ class UDriftwoodTrial : public UTickableWorldSubsystem
 public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
     virtual void Tick(float Delta) override;
+    ADugout* Moored() const;
+    bool Guide(ADugout* Target,bool Show);
+    bool Guiding() const { return Marked.IsValid() && Marked==Boat; }
     virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UDriftwoodTrial,STATGROUP_Tickables); }
 private:
     TWeakObjectPtr<ADugout> Boat;
+    TWeakObjectPtr<ADugout> Marked;
     FGuid Tried;
     double NextScan=0.;
 };
