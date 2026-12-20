@@ -98,7 +98,7 @@ struct Sunbeam
     }
 };
 
-inline std::array<Vertex,Stride> Blade(const Flake& f,double scale,Sunbeam beam={})
+inline std::array<Vertex,Stride> Blade(const Flake& f,double scale,Sunbeam beam={},double tumble=1.)
 {
     constexpr V Maple[Rim]={
         {.55,0.},{.24,.105},{.31,.28},{.08,.224},{.14,.48},{-.09,.38},{-.14,.18},{-.29,.26},
@@ -215,8 +215,8 @@ inline std::array<Vertex,Stride> Blade(const Flake& f,double scale,Sunbeam beam=
     const V side=f.Up.Cross(flat).Unit();
     const V along=side.Cross(f.Up);
     const double phase=f.PhaseRad+f.Age*(5.+f.Tint*2.);
-    const double bank=air ? (seed ? .42 : 1.36*std::sin(phase)+.45*std::sin(phase*2.)) : 0.;
-    const double pitch=air ? (seed ? -.21 : .67*std::cos(phase*.84)) : 0.;
+    const double bank=air ? tumble*(seed ? .42 : 1.36*std::sin(phase)+.45*std::sin(phase*2.)) : 0.;
+    const double pitch=air ? tumble*(seed ? -.21 : .67*std::cos(phase*.84)) : 0.;
     const V axis=along*std::cos(pitch)+f.Up*std::sin(pitch);
     const V across=side*std::cos(bank)+axis.Cross(side)*std::sin(bank);
     const V normal=axis.Cross(across);

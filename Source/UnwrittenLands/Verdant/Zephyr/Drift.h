@@ -48,6 +48,11 @@ struct Flake
     double LocalGust=-1.,LocalRain=-1.;
     double SunAccess{};
     bool ArrivedByWater{};
+    // Only a release by Pool at an occupied crown sets a one-based seat.
+    // Washed-in litter, throughfall and foot scatter also call Shed.
+    std::uint8_t CrownSeat{};
+    bool WetFold{};
+    unsigned CrownRow{};
     V Anchor{};
     double Shelter{};
     double Turn{},Cling{};
@@ -147,6 +152,8 @@ inline std::optional<Branch> Select(const Biosphere::Woodland::Canopy& stand,Pro
     return winner;
 }
 
+inline unsigned SeatIndex(unsigned key) {return unsigned(4.*Draw(key,1));}
+
 inline Flake Shed(const Branch& source,unsigned key)
 {
     if (!source.Matched()) return {};
@@ -156,7 +163,7 @@ inline Flake Shed(const Branch& source,unsigned key)
     const bool small=art->Class==Arbor::Stand::Age::Sapling;
     const double theta=Tau*(stem.Yaw/360.+Draw(key,0));
     const auto& model=Arbor::ShedPoints::Forms[source.Profile];
-    const auto& seat=model.Seats[unsigned(4.*Draw(key,1))];
+    const auto& seat=model.Seats[SeatIndex(key)];
     Flake f;
     f.Parent=stem.Id;
     f.P=RestPoint(stem,seat);
@@ -169,6 +176,18 @@ inline Flake Shed(const Branch& source,unsigned key)
     f.Angle=theta;
     f.Tint=Draw(key,6);
     f.Life=9.+6.*Draw(key,7);
+    return f;
+}
+
+inline Flake FromCrown(const Branch& source,unsigned key)
+{
+    auto f=Shed(source,key);
+    if (f.Active())
+    {
+        f.CrownSeat=std::uint8_t(1+SeatIndex(key));
+        f.CrownRow=unsigned(source.Index);
+        f.Anchor=f.P;
+    }
     return f;
 }
 
@@ -415,7 +434,7 @@ struct Pool
                 const auto stem=Select(stand,profiles,eye,key,result.Reads);
                 if (stem)
                 {
-                    f=Shed(*stem,key);
+                    f=FromCrown(*stem,key);
                     if (f.Parent) ++result.Emitted;
                 }
                 break;

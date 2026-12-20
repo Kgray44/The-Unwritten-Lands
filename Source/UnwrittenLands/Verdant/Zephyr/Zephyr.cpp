@@ -5,7 +5,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../../Landscape/LivingLandscape.h"
 #endif
-#include "Blade.h"
+#include "WaterLanding.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
 #include "Camera/PlayerCameraManager.h"
@@ -21,6 +21,37 @@ namespace Verdant::Zephyr
 {
 static V LocalVector(FVector Vector) {return {Vector.X,Vector.Y,Vector.Z};}
 static FVector Native(V P) {return {P.X,P.Y,P.Z};}
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+static bool BranchTrace()
+{
+    static const bool Enabled=Wildwood::ReviewLayer(TEXT("ZephyrBranch")) &&
+        Wildwood::ReviewLayer(TEXT("ZephyrAudit")) && Wildwood::ReviewLayer(TEXT("ZephyrSight"));
+    return Enabled;
+}
+
+static void TraceFall(const Flake& F,unsigned Slot,Phase Before,V Incoming,const Surface& Hit,
+                      const Biosphere::Woodland::Canopy& Stand,Profiles Seats,double Dt)
+{
+    if (!WaterLanding::Natural(F)) return;
+    if (F.Age<=Dt+1.e-7 && F.CrownRow<Seats.size())
+    {
+        const auto Tree=Stand.Parent(F.CrownRow);
+        if (!Tree || Tree->Id!=F.Parent) return;
+        const Branch Source{*Tree,Seats[F.CrownRow],F.CrownRow};
+        if (!Source.Matched()) return;
+        const auto& Model=Arbor::ShedPoints::Forms[Source.Profile];
+        if ((RestPoint(*Tree,Model.Seats[F.CrownSeat-1])-F.Anchor).Squared()>1.e-16) return;
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_CROWN tick=%llu slot=%u parent=%llu kind=%d form=%u mesh=%s seat=%d row=%u tree=%.8f,%.8f,%.8f,%.8f,%.8f xyz=%.8f,%.8f,%.8f"),
+            GFrameCounter,Slot,uint64(F.Parent),int(F.Type),unsigned(Tree->Form),UTF8_TO_TCHAR(Model.Mesh),
+            int(F.CrownSeat),F.CrownRow,Tree->X,Tree->Y,Tree->Z,Tree->Scale,Tree->Yaw,F.Anchor.X,F.Anchor.Y,F.Anchor.Z);
+    }
+    UE_LOG(LogTemp,Display,TEXT("ZEPHYR_FALL tick=%llu slot=%u parent=%llu kind=%d age=%.7f prior=%d phase=%d xyz=%.7f,%.7f,%.7f incoming=%.7f,%.7f,%.7f creek=%d height=%.7f depth=%.7f current=%.7f,%.7f velocity=%.7f,%.7f fold=%d"),
+        GFrameCounter,Slot,uint64(F.Parent),int(F.Type),F.Age,int(Before),int(F.State),F.P.X,F.P.Y,F.P.Z,
+        Incoming.X,Incoming.Y,Incoming.Z,int(Hit.WoodedBank),Hit.Height,Hit.Depth,
+        Hit.Current.X,Hit.Current.Y,F.Velocity.X,F.Velocity.Y,int(F.WetFold));
+}
+#endif
 
 struct FLocal
 {
@@ -125,7 +156,11 @@ struct FLocal
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const auto Fan=WaterLanding::Draw(Particle,Item.Scale,Beam);
+#else
             const auto Fan=Blade(Particle,Item.Scale,Beam);
+#endif
 #if WITH_EDITOR
             if (Motion.Observed && Beam.Strength<Direct.Strength)
             {
@@ -147,6 +182,12 @@ struct FLocal
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
                 Framed|=1u<<unsigned(Particle.Type);
+#if UE_BUILD_DEVELOPMENT
+                if (BranchTrace() && Island.Recipe.BankEdition==1 && WaterLanding::Natural(Particle))
+                    UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BRANCH_VIEW tick=%llu slot=%u parent=%llu kind=%d age=%.7f scale=%.7f low_mm=%.7f"),
+                        GFrameCounter,Item.Slot,uint64(Particle.Parent),int(Particle.Type),Particle.Age,Item.Scale,
+                        1000.*WaterLanding::Low(Fan,Particle.P,Particle.Up));
+#endif
                 if (Particle.ArrivedByWater && Island.Recipe.BankEdition==1)
                     UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BANK tick=%llu parent=%llu slot=%u kind=%d age=%.5f xy=%.5f,%.5f floating=%d"),
                         GFrameCounter,uint64(Particle.Parent),Item.Slot,int(Particle.Type),Particle.Age,
@@ -343,19 +384,25 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         if (Motion.Site && Witness) Motion.Observed=&Effect;
     }
 #endif
-    const auto Support=[](Flake& Particle,const Surface& Hit)
+    const auto Support=[&](Flake& Particle,const Surface& Hit)
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const auto Before=Particle.State;
-#endif
-        Wrack::Settle(Particle,Hit);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const V Incoming=Particle.P;
+        static const bool RollDown=Wildwood::ReviewLayer(TEXT("ZephyrBankFall"));
+        if (RollDown) WaterLanding::Settle(Particle,Hit);
+        else Wrack::Settle(Particle,Hit);
+        if (BranchTrace() && Island.Recipe.BankEdition==1)
+            TraceFall(Particle,unsigned(&Particle-Local->Drift.Slots.data()),Before,Incoming,Hit,*Stand,Seats,
+                      std::min(double(DeltaSeconds),1./15.));
         if (BankAudit && Hit.WoodedBank && Particle.Active() && Particle.Parent && Particle.Type<=Kind::Twig &&
             Particle.State!=Before && (Particle.State==Phase::Rest || Before==Phase::Rest))
             UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STRAND tick=%llu parent=%llu kind=%d age=%.5f xy=%.5f,%.5f pinned=%d depth_mm=%.5f current=%.5f,%.5f velocity=%.5f,%.5f"),
                 GFrameCounter,uint64(Particle.Parent),int(Particle.Type),Particle.Age,Particle.P.X,Particle.P.Y,
                 int(Particle.State==Phase::Rest),Hit.Depth*1000.,Hit.Current.X,Hit.Current.Y,
                 Particle.Velocity.X,Particle.Velocity.Y);
+#else
+        Wrack::Settle(Particle,Hit);
 #endif
     };
     const auto FrameStats=Motion.Site ?
