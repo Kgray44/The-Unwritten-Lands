@@ -23,7 +23,7 @@ def scale(key):
     return .94+.12*((scramble(member)>>8)/16777216.)
 
 
-def controls(bounds=False):
+def controls(bounds=False,capture=None):
     m=rabbit['build']()
     raw=rabbit['study'](m)
     n=int.from_bytes(raw[12:16],'little')
@@ -51,6 +51,8 @@ def controls(bounds=False):
                     xyz=rig['cm'](rig['apply'](matrix[k],local))
                     pos=art['add'](pos,art['mul'](xyz,w))
                 frame.append(pos)
+            if capture:
+                capture(name,frame)
             extrema.append((min(z for _,_,z in frame),max(z for _,_,z in frame),
                             max(hypot(x,y) for x,y,_ in frame),max(abs(y) for x,y,_ in frame)))
         low=min(r[0] for r in extrema)
