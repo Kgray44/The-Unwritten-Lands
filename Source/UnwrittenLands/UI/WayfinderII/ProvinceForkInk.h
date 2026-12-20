@@ -1,6 +1,6 @@
 #pragma once
 #include "ProvinceInk.h"
-#include "../../Verdant/Ecoregions/DistrictBarDetail.h"
+#include "../../Verdant/Ecoregions/DistrictBarBlend.h"
 
 namespace WayfinderII::ProvinceInk
 {
@@ -18,7 +18,8 @@ inline Survey::Linear Decode(Tint Colour)
     return {F(Colour.R),F(Colour.G),F(Colour.B)};
 }
 
-inline std::optional<RGB> ForkPixel(const Survey::Result& Map,const Fork::DetailPixel& Pixel)
+inline std::optional<RGB> ForkPixel(const Survey::Result& Map,const Fork::DetailPixel& Pixel,
+                                    std::optional<RGB> Original={})
 {
     constexpr int N=Survey::Side;
     if (Map.Cells.size()!=N*N || Pixel.Index>=N*N) return {};
@@ -30,7 +31,18 @@ inline std::optional<RGB> ForkPixel(const Survey::Result& Map,const Fork::Detail
     for (unsigned I=0;I<Palette.size();++I)
         Palette[I]=Decode(Relief(Map,X,Y,Ground(Family(I)),Beach));
     const auto Sea=Mix({25,57,70},{65,114,122},(P.HeightM+26.)/26.);
-    const auto Areas=Fork::Mix(Pixel,Palette,Decode({53,141,160}),Decode(Sea));
+    const auto River=Decode({53,141,160});
+    std::optional<Survey::Linear> Areas;
+    if (Original)
+    {
+        // Preserve the unmodified map style where the survey agrees at
+        // both scales. Apply only the measured coverage change at a seam.
+        const auto Base=Survey::Composition(Map,Pixel.Index);
+        if (!Base) return {};
+        const auto Anchor=Decode({double(Original->R),double(Original->G),double(Original->B)});
+        Areas=Fork::Blend(*Base,Pixel,Anchor,Palette,River,Decode(Sea));
+    }
+    else Areas=Fork::Mix(Pixel,Palette,River,Decode(Sea));
     if (!Areas) return {};
     const auto F=[](double C)
     {
@@ -55,7 +67,8 @@ std::optional<Print> PaintFork(const Survey::Result& Map,const Verdant::Province
     for (const auto& Pixel:DetailMap->Pixels)
     {
         if (!Keep()) return {};
-        const auto Ink=Detail::ForkPixel(Map,Pixel);
+        if (Pixel.Index>=Image->Pixels.size()) return {};
+        const auto Ink=Detail::ForkPixel(Map,Pixel,Image->Pixels[Pixel.Index]);
         if (!Ink) return {};
         Image->Pixels[Pixel.Index]=*Ink;
     }
