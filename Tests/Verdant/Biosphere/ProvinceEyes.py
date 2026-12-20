@@ -110,12 +110,12 @@ class Layer:
         self.bands = np.zeros((5, E.N*E.N), dtype=bool)
         self.tris, self.meshes = 0, 0
 
-    def add(self, row, eye, alpha, base, spread):
+    def add(self, row, eye, alpha, base, spread, mesh=None):
         layer, code, mount, slot, radius, _, _, frame = row
         origin = frame[0]-eye
         if max(abs(origin[:2])) > radius+20.:
             return
-        tri, uv, family = geometry(layer, code, mount, slot, spread)
+        tri, uv, family = geometry(layer, code, mount, slot, spread) if mesh is None else mesh
         self.meshes += 1
         self.tris += len(tri)
         points = tri@frame[1:]+origin

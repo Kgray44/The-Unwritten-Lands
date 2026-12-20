@@ -33,9 +33,9 @@ struct HerbPotential
 // immutable event reads, filled stones and the actual dry/water response.
 template<class Source,class Shrubs,class Upper>
 void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs& shrubs,
-           const Upper& upper,int x0,int y0)
+           const Upper& upper,int x0,int y0,[[maybe_unused]] unsigned arm=0)
 {
-    const L::Key key{stamp,0xdead0031u,0x53u};
+    const L::Key key{stamp,0xdead0031u+arm,0x53u};
     const HerbPotential<Upper> rights{upper,key};
     std::array<std::vector<L::Plant>,16> blocks;
     const auto read=[&](const L::Key& k,int x,int y)->std::optional<std::span<const L::Plant>>
@@ -103,7 +103,7 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
         }
     }
 #ifdef V3_OPTICS
-    Optics::Emit(key,src,atlas,shrubs,read,x0,y0,stamp.Fringe ? 2u : unsigned(upper.Vertical));
+    Optics::Emit(key,src,atlas,shrubs,read,x0,y0,arm ? arm : stamp.Fringe ? 2u : unsigned(upper.Vertical));
 #endif
     auto bad=key;
     bad.Tag=0x56;

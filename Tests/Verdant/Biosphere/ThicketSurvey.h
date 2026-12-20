@@ -58,8 +58,8 @@ struct LowerPotential
         return Vertical && p.Tree.Form==profile.Code && p.Slot==profile.Slot;
     }
 };
-template<class Source,class Rights>
-std::vector<U::Shoot> Bundle(const U::Key& k,const Source& src,const Atlas& atlas,const Rights& rights,
+template<class Source,class Adults,class Rights>
+std::vector<U::Shoot> Bundle(const U::Key& k,const Source& src,const Adults& atlas,const Rights& rights,
                              int x,int y,unsigned budget)
 {
     auto plan=std::make_unique<U::Plan>();

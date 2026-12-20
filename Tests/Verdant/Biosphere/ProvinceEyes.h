@@ -49,6 +49,13 @@ void Emit(const T::Lower::Key& key,const Source& src,const Atlas& adults,const S
     {
         const auto p=src.Land.Sample(cx+dx,cy+dy);
         assert(p);
+        if (mode==3 || mode==4)
+        {
+            const auto f=T::FloorAt(k,src,cx+dx,cy+dy,adults);
+            assert(f);
+            std::printf("site55 %u %d %d %.17g %.17g %.17g %.17g %.17g %.17g %.17g\n",
+                mode,dx,dy,f->Breakage,f->Disturbance,f->Regrowth,f->Shade,f->Sun,p->Soil,p->Bedrock);
+        }
         std::printf("@eye %d %d %.17g %.17g %.17g %.17g\n",dx,dy,p->ElevationM,p->Grade,p->CoastM,p->BankM);
     }
     unsigned count=0;

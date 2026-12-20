@@ -5,7 +5,9 @@
 #ifdef V3_DISTRICTS
 #include "../Ecoregions/DistrictReport.h"
 #endif
-#ifdef V3_POCKETS
+#ifdef V3_FLANK
+#include "FlankReplay.h"
+#elif defined(V3_POCKETS)
 #include "ThicketSurvey.h"
 #endif
 #include <charconv>
@@ -30,7 +32,7 @@ struct Potential
     }
 };
 
-static S::Totals Study(unsigned seed,bool& complete)
+static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char* output=nullptr)
 {
     const auto chart=Verdant::Province::Make(seed);
     const auto land=Ground::Build(seed,chart);
@@ -46,7 +48,13 @@ static S::Totals Study(unsigned seed,bool& complete)
     std::printf("district coverage=%d\n",int(habitats));
     complete=complete && habitats;
 #endif
-#ifdef V3_POCKETS
+#ifdef V3_FLANK
+    auto grown=key;
+    grown.Ecology^=0x5500000000000000ull;
+    const Potential held{grown,land};
+    const F::Surface study{chart,land,held};
+    FlankSurvey::Run(grown,study,*atlas,output);
+#elif defined(V3_POCKETS)
     S::Lower(key,surface,*atlas);
 #endif
     std::printf("POTENTIAL ONLY seed=%u layout=%016llx terrain=%016llx signature=%016llx trees=%u bodies=%u "
@@ -67,6 +75,12 @@ static S::Totals Study(unsigned seed,bool& complete)
 
 int main(int argc,char** argv)
 {
+    const char* output=nullptr;
+#ifdef V3_FLANK
+    if (argc!=3 || !argv[2][0]) return 2; // exactly one seed, exclusive new binary
+    output=argv[2];
+    --argc;
+#endif
     if (argc<2 || argc>5) return 2;
     bool complete=true;
     std::array<std::uint64_t,4> signatures{};
@@ -77,7 +91,7 @@ int main(int argc,char** argv)
         const auto last=arg.data()+arg.size();
         const auto res=std::from_chars(arg.data(),last,seed);
         if (res.ptr!=last || res.ec!=std::errc{}) return 2;
-        const auto t=Study(seed,complete);
+        const auto t=Study(seed,complete,output);
         for (int j=1;j<i;++j) if (t.Signature==signatures[j-1]) complete=false;
         signatures[i-1]=t.Signature;
     }
