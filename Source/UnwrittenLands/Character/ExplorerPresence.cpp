@@ -89,10 +89,10 @@ double UExplorerPresence::Lowering(bool bCrouched,double Now)
             FVector::UpVector*(Hull->GetScaledCapsuleHalfHeight()-Radius-1.);
         FHitResult Cover;
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerDuck),false,Walker);
-        const FCollisionResponseParams Response(Hull->GetCollisionResponseToChannels());
+        const FCollisionResponseParams HeadroomResponse(Hull->GetCollisionResponseToChannels());
         if (Rise>0. && Walker->GetWorld()->SweepSingleByChannel(Cover,Start,
             Start+FVector::UpVector*(Rise+9.),FQuat::Identity,Hull->GetCollisionObjectType(),
-            FCollisionShape::MakeSphere(float(Radius)),Query,Response))
+            FCollisionShape::MakeSphere(float(Radius)),Query,HeadroomResponse))
         {
             // Invert smoothstep on the blocked fraction of headroom. Round
             // up, and retain progress rather than rebounding out of cover.
