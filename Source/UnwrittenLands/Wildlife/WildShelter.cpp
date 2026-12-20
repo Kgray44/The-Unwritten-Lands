@@ -12,6 +12,7 @@
 #include "../Verdant/WoodlandDisplay.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "WildSight.h"
+#include "WildSupport.h"
 
 namespace Wilds::Warren
 {
@@ -289,6 +290,10 @@ void ALivingWilds::DropShelters()
     if (Shelters->Checks)
         UE_LOG(LogTemp,Display,TEXT("WILDS_SHELTER_COST generation=%llu frames=%llu checks=%llu total_ms=%.4f peak_ms=%.4f"),
             Generation,Shelters->Frames,Shelters->Checks,1000.*Shelters->Seconds,1000.*Shelters->Peak);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Travel can withdraw the physical sites without another presentation tick.
+    ClearFeeding(Generation);
+#endif
     Shelters.Reset();
     auto* World=GetWorld();
     if (World)
@@ -326,6 +331,9 @@ bool ALivingWilds::InspectShelter(int32 SiteIndex,double Now,FVector Eye,const T
     {
         if (Site.Resident!=SiteIndex) continue;
         const auto Pose=Wilds::Warren::Physical::Local(Site.Proof.Pose)*Island->GetActorTransform();
+        if (FParse::Param(FCommandLine::Get(),TEXT("WarrenSupport")) &&
+            !Wilds::Warren::InspectSupport(*Island,Pose,*Site.Mesh.Get(),Site.Instance,
+                Resident.Key,Site.Proof.Event,Site.Proof.Tree,Shelters->Generation,Label)) return false;
         const auto Rabbit=Resident.RabbitPoint(Now);
         const auto At=Pose.InverseTransformPosition(Rabbit);
         if (FMath::Abs(At.X-52.)>3. || FMath::Abs(At.Y)>3. || FMath::Abs(At.Z)>6.) return false;

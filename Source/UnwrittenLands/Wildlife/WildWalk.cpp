@@ -300,6 +300,7 @@ void ALivingWilds::WalkShelter(double Now)
         }
         if (!Test.Photographed && Now-Test.Since>.68)
         {
+            if (!InspectFeeding(Test.Index,*PC,Eye)) return Stop(TEXT("missing_feeding_signs"));
             FCollisionQueryParams Params;
             Params.AddIgnoredActor(Walker);
             const double Dot=Look.Vector()|(Target-Eye).GetSafeNormal();

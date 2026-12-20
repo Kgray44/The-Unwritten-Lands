@@ -8,6 +8,7 @@
 #include "LivingWilds.generated.h"
 
 class AIsland;
+class APlayerController;
 class ALivingWilds;
 struct FCollisionQueryParams;
 class UInstancedStaticMeshComponent;
@@ -336,6 +337,8 @@ private:
     TSharedPtr<FWildWalk> WalkCase;
     void WalkShelter(double Now);
     void RemoveWalkBlock();
+    void ClearFeeding(uint64 Generation);
+    bool InspectFeeding(int32 Index,const APlayerController& PC,const FVector& Eye);
     bool InspectShelter(int32 SiteIndex,double Now,FVector Eye,const TCHAR* Label) const;
 #endif
     TSharedPtr<FWildShelterSet> Shelters;

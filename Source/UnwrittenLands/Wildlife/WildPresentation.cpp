@@ -1,5 +1,8 @@
 #include "LivingWilds.h"
 #include "WildStag.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "WildTracksUE.h"
+#endif
 #include "WildMotion.h"
 #include "WildAwareness.h"
 #include "Camera/PlayerCameraManager.h"
@@ -15,6 +18,9 @@ struct FWildPatch
 {
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
     TWeakObjectPtr<UAudioComponent> Voice;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Wilds::Tracks::LocalSign Sign;
+#endif
     Wilds::Skin Skin;
     uint32 Key=0;
     FName SpeciesName;
@@ -48,6 +54,24 @@ struct FWildPresentation
     double ComponentSeconds=0.,ValidationSeconds=0.;
     int SectionsNew=0,SectionsUpdated=0;
 };
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+void ALivingWilds::ClearFeeding(uint64 Generation)
+{
+    if (Presentation && Generation)
+        for (auto& Patch:Presentation->Patches)
+            if (Patch.Sign.Generation==Generation) Patch.Sign.Clear();
+}
+
+bool ALivingWilds::InspectFeeding(int32 Index,const APlayerController& PC,const FVector& Eye)
+{
+    if (!Presentation || DisplayWorld!=Census.World || !Census.Sites.IsValidIndex(Index) ||
+        !Presentation->Patches.IsValidIndex(Index) || !SheltersCurrent()) return false;
+    const auto& Patch=Presentation->Patches[Index];
+    const auto& S=Census.Sites[Index];
+    return Patch.Key==S.Key && Wilds::Tracks::AtEye(Patch.Sign,S,*this,PC,Eye);
+}
+#endif
 
 bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
 {
@@ -100,6 +124,9 @@ void ALivingWilds::Release()
 #endif
         for (auto& Patch:Presentation->Patches)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            Patch.Sign.Clear();
+#endif
             if (auto* V=Patch.Voice.Get()) V->DestroyComponent();
             if (auto* M=Patch.Mesh.Get()) M->DestroyComponent();
         }
@@ -117,6 +144,10 @@ void ALivingWilds::Draw(double Now)
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Palette || !Palette->Surface)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Presentation)
+            for (auto& Patch:Presentation->Patches) Patch.Sign.Clear();
+#endif
 #if !UE_SERVER
         if (Presentation)
         {
@@ -164,6 +195,9 @@ void ALivingWilds::Draw(double Now)
 #endif
     const auto Sky=Island->ClimateAt(Now);
     const FVector Wind=FVector(Island->WindAt(Now),0.).GetClampedToMaxSize(40.);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool PlacedSign=false;
+#endif
     int Submitted=0,Vertices=0,Voices=0,Created=0;
     double PoseSeconds=0.,SurfaceSeconds=0.,VoiceSeconds=0.;
     double BuildShapes=0.,CreateSections=0.,UpdateSections=0.;
@@ -179,6 +213,24 @@ void ALivingWilds::Draw(double Now)
         const auto& Info=Catalogue[Type];
         auto& Patch=Cache.Patches[I];
         Patch.Key=S.Key;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (S.FeedingSite || Patch.Sign.Generation)
+        {
+            double RangeSq=UE_DOUBLE_BIG_NUMBER;
+            for (const FVector& Eye:Ears)
+                RangeSq=FMath::Min(RangeSq,FVector::DistSquared(Eye,S.Origin));
+            if (Patch.Sign.Due(S,RangeSq,Now) && !PlacedSign)
+            {
+                // At most one new nine-point survey per frame. One cached
+                // section per admitted den. Never a subject or collider.
+                TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_FeedingSign,Audit);
+                const double Begin=Audit ? FPlatformTime::Seconds() : 0.;
+                PlacedSign=true;
+                if (Patch.Sign.Create(*this,*Island,S,Palette->Surface.Get(),Now,Audit)) ++Created;
+                if (Audit) RegisterSeconds+=FPlatformTime::Seconds()-Begin;
+            }
+        }
+#endif
         double Distance=1.e10;
         FVector Interest=Type==Rabbit ? S.RabbitPoint(Now) : Type==Deer ? HerdCenter(S,Now) : S.Origin;
         if (Type==Squirrel) Interest=SquirrelPoint(S,Now);
