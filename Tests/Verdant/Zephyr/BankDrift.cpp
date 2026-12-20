@@ -59,6 +59,7 @@ int main()
                 const double depth=low+wet*.03*std::round(low/.11*255.)/255.;
                 const auto speed=tick<2*hz ? .48 : -.31;
                 auto hit=water;
+                hit.BedNormal=V{-.12,.07,1.}.Unit();
                 hit.Depth=depth;hit.Height=depth-low;hit.Current=axis*speed;
                 auto before=f.State;
                 const auto check=pool.Advance(empty,{},V{0.,0.,1.},{{8.,0.,0.},1.},1./hz,
@@ -69,11 +70,13 @@ int main()
                 lifts+=int(before==Z::Phase::Rest && f.State==Z::Phase::Float);
                 if (tick<hz)
                 {
+                    assert(std::abs(f.P.Z+low-.0025)<1.e-12 && (f.Up-hit.BedNormal).Squared()<1.e-15);
                     pool.Brush(f.P,axis,.95);
                     assert(f.State==Z::Phase::Rest && f.P.X==0. && f.P.Y==0.);
                     assert(!pool.Plant(f.P,axis,6.,0.,0.).Leaves);
                 }
-                else assert(f.State==Z::Phase::Float && (f.Velocity-hit.Current).Squared()<1.e-15);
+                else assert(f.State==Z::Phase::Float && (f.Velocity-hit.Current).Squared()<1.e-15 &&
+                            (f.Up-hit.Normal).Squared()<1.e-15 && std::abs(f.P.Z-hit.Height-.005)<1.e-12);
             }
             assert(pins==1 && lifts==1);
             // Move uses the preceding sample. The last negative step is pending.

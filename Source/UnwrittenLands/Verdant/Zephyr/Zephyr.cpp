@@ -33,6 +33,7 @@ struct FLocal
         FVector Normal=FVector::UpVector;
         FCoastalWater Flow{};
         if (!Island.SampleGround(Point,FloorCm,Time,&Flow,nullptr,&Normal)) return {};
+        const V BedNormal=LocalVector(Normal);
         const double FloorWorldZ=Pose.TransformPosition(FVector(P.X*100.,P.Y*100.,FloorCm)).Z;
         const bool Wet=Flow.Valid && Flow.SurfaceZ>FloorWorldZ;
         double Height=FloorCm*.01;
@@ -46,7 +47,7 @@ struct FLocal
         static const bool StockBank=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOldBank"));
         return Surface{Height,LocalVector(Normal),Current,Wet,Island.GustAt(Point,Time),Island.RainAt(Point,Time),
                        Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-FloorWorldZ) : 0.,
-                       Wet && Flow.IsCreek && Island.Recipe.BankEdition==1 && !StockBank};
+                       Wet && Flow.IsCreek && Island.Recipe.BankEdition==1 && !StockBank,BedNormal};
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

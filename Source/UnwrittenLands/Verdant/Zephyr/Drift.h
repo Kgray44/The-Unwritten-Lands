@@ -26,6 +26,7 @@ struct Surface
     bool Creek{};
     double Depth{};
     bool WoodedBank{};
+    V BedNormal{0.,0.,1.};
 };
 
 struct Breeze
@@ -109,11 +110,14 @@ inline std::optional<Branch> Select(const Biosphere::Woodland::Canopy& stand,Pro
     const int cx=int(std::floor(eye.X/3.08)),cy=int(std::floor(eye.Y/3.08));
     std::optional<Branch> winner;
     double best=0.;
-    for (int y=std::max(-limit,cy-4);y<=std::min(limit-1,cy+4);++y)
+    // Scatter stays inside its 3.08 m cell. A fourth neighbour
+    // cannot contribute to an 8 m bank search, even across a seam.
+    const int reach=radius==8. ? 3 : 4;
+    for (int y=std::max(-limit,cy-reach);y<=std::min(limit-1,cy+reach);++y)
     {
         const unsigned row=unsigned(y+limit+1)<<16;
-        const unsigned first=row+unsigned(std::max(-limit,cx-4)+limit+1);
-        const unsigned last=row+unsigned(std::min(limit-1,cx+4)+limit+1);
+        const unsigned first=row+unsigned(std::max(-limit,cx-reach)+limit+1);
+        const unsigned last=row+unsigned(std::min(limit-1,cx+reach)+limit+1);
         if (last<first) continue;
         std::size_t lo=0,hi=stand.Count();
         while (lo<hi)

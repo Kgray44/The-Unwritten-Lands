@@ -55,7 +55,8 @@ inline void Settle(Flake& f,const Surface& s)
 
     if (!resting) f.Landed=f.Age;
     f.State=Phase::Rest;
-    f.P.Z=s.Height+.0025;
+    f.P.Z=s.Height-s.Depth+.0025;
+    f.Up=s.BedNormal;
     f.Velocity={};
     f.Turn=0.;
     // Touch refreshed wet adhesion. No wind or foot release in a film.
