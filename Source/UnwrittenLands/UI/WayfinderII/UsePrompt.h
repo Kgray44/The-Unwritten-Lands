@@ -3,6 +3,7 @@
 #include "../WayfinderMenu.h"
 #if __has_include("../../Homestead/HomeIntent.h")
 #include "../../Homestead/Homestead.h"
+#include "../../Driftwood/Dugout.h"
 #include "../../Equipment/FieldCamera.h"
 #include "GameFramework/Character.h"
 #include "Engine/Canvas.h"
@@ -19,6 +20,8 @@ namespace WayfinderII
 class FUsePrompt
 {
     TWeakObjectPtr<UHomeBuilder> Builder;
+    TWeakObjectPtr<UDriftwoodInput> Canoe;
+    bool BoatShown=false;
     FHomeTarget Seen;
     double SampleAt=0.;
     uint64 Painted=0;
@@ -55,6 +58,8 @@ public:
     void Clear()
     {
         Builder.Reset();
+        Canoe.Reset();
+        BoatShown=false;
         Seen={};
         Caption.Reset();
         SampleAt=0.;
@@ -64,9 +69,13 @@ public:
     void Draw(FWayfinderSession& Player,UCanvas* Canvas,FKey Logical)
     {
         auto* B=Available(Player);
-        if (!B || !Canvas || !GEngine || !Logical.IsValid()) { Clear(); return; }
+        if (!Canvas || !GEngine || !Logical.IsValid() || !Player.PC.IsValid() || !Player.HUD.IsValid())
+        { Clear(); return; }
+        Canoe.Reset();
+        BoatShown=false;
+        if (!B) Clear();
         const double Now=FPlatformTime::Seconds();
-        if (B!=Builder.Get() || Now>=SampleAt)
+        if (B && (B!=Builder.Get() || Now>=SampleAt))
         {
             Builder=B;
             SampleAt=Now+.10;
@@ -74,11 +83,22 @@ public:
             Caption=Seen.UseBlock==EHomeBlock::None ? Verb(Seen.Verb) : FString();
             if (!Caption.IsEmpty()) Caption=Player.PC->KeyLabel(Logical)+TEXT("    ")+Caption;
         }
-        if (Caption.IsEmpty() || Seen.Walker.Get()!=Player.PC->GetCharacter()) { Painted=0; return; }
+        if (!Caption.IsEmpty() && Seen.Walker.Get()!=Player.PC->GetCharacter()) { Clear(); return; }
+        FString Label=Caption;
+        if (Label.IsEmpty() && Logical==EKeys::E)
+        {
+            // Only this existing prompt is reached after device and placement arbitration.
+            if (auto* Orders=Player.PC->FindComponentByClass<UDriftwoodInput>())
+            {
+                Label=Orders->Offer();
+                if (!Label.IsEmpty()) { Canoe=Orders; BoatShown=true; }
+            }
+        }
+        if (Label.IsEmpty()) { Painted=0; return; }
         const FFieldInk Ink(Player);
         const float S=FMath::Min3(Canvas->ClipY/800.f,Canvas->ClipX/480.f,1.8f)*Ink.Scale;
         const float X=Canvas->ClipX*.5f, Y=Canvas->ClipY*.64f;
-        FCanvasTextItem Text(FVector2D(X,Y),FText::FromString(Caption),GEngine->GetMediumFont(),Ink.Ivory);
+        FCanvasTextItem Text(FVector2D(X,Y),FText::FromString(Label),GEngine->GetMediumFont(),Ink.Ivory);
         Text.Scale=FVector2D(S,S);
         Text.bCentreX=Text.bCentreY=true;
         Player.HUD->DrawRect(Ink.Deep,X-132*S,Y-19*S,264*S,38*S);
@@ -89,6 +109,13 @@ public:
 
     void Use(FWayfinderSession& Player)
     {
+        if (BoatShown)
+        {
+            if (Canoe.IsValid() && Painted && GFrameCounter-Painted<=1 && Player.PC.IsValid() && Canoe->GetOwner()==Player.PC.Get())
+                Canoe->PressOffer();
+            Clear();
+            return;
+        }
         if (!Painted || GFrameCounter-Painted>1 || !Builder.IsValid() ||
             Builder.Get()!=Available(Player)) { Clear(); return; }
         const auto Target=Seen;

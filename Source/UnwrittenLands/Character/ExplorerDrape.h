@@ -69,6 +69,48 @@ struct Sleeve
     }
 };
 
+// Temporary seat-local contact in cm. Shoulder yaw and hull roll are
+// independent. Keep the correction horizontal in the cloth frame so it
+// cannot lower a fold through the existing support under the pelvis.
+struct RailContact
+{
+    Point Origin, Ahead, Across, Up;
+    bool Active=false;
+
+    void Fit(Point seat,Point forward,Point right,Point up,float offset)
+    {
+        Active=up.z>.7f && right.y>.7f && std::isfinite(offset) && std::abs(offset)<100.f;
+        if (!Active) return;
+        Origin=seat-forward*offset;
+        Ahead=forward;
+        Across=right;
+        Up=up;
+    }
+
+    float Width(Point p) const
+    {
+        const Point d=p-Origin;
+        const float h=d.Dot(Up);
+        if (h>68.f) return 200.f;
+        const float t=std::min(1.f,std::abs(d.Dot(Ahead))*(1.f/234.f));
+        const float t2=t*t,tip=t2*t2;
+        // Inset from the cedar ribs, using a conservative 2.5 power
+        // instead of 2.55. Leave space between adjacent warp threads
+        // when several columns contact the same side. Above the rim
+        // gradually release the cloth back into the air.
+        const float beam=46.45f-46.f*t2*std::sqrt(t);
+        // Convert bench height to keel datum. The new cedar section
+        // rounds inward below the rail. Use the same cubic profile as
+        // the hull, with room for the ribs and the folds between samples.
+        const float keel=2.f*t2+7.5f*tip+31.f*tip*tip;
+        const float rim=42.f+21.f*tip;
+        const float below=std::clamp((rim-31.f-h)/(rim-keel),0.f,1.f);
+        const float hull=beam*.98954f*std::sqrt(1.f-below*below*below);
+        const float lift=std::max(0.f,h-20.f-21.f*tip);
+        return std::max(10.f,hull-6.f)+lift*.76f;
+    }
+};
+
 struct Frame
 {
     std::array<Sleeve,4> Sleeves{};
@@ -93,6 +135,7 @@ struct Frame
     float Flutter = 1.f;
     bool Aerodynamics = true;
     bool Pack = false;
+    RailContact Rail;
     const Tunic* Shirt = nullptr;
     float Separation = 1.f;
 
@@ -394,6 +437,43 @@ struct Cloth
 
     using Grid=std::array<Point,N>;
 
+    // Gather from the hem up. If a point must tuck in at the rail,
+    // leave the rows above room to follow it during layer separation.
+    // An isolated clamp at the end of the solve can invert whole strips.
+    void Tuck(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
+    {
+        const RailContact& rail=f.Rail;
+        constexpr float spacing=.62f;
+        float lo=-999.f,hi=999.f;
+        for (int j=H-1;j>=1;--j)
+        {
+            for (int i=0;i<W;++i)
+            {
+                const Point p=surface[j*W+i];
+                const float mid=p.y-(p-rail.Origin).Dot(rail.Across)/rail.Across.y;
+                const float w=rail.Width(p);
+                lo=std::max(lo,mid-w-spacing*i);
+                hi=std::min(hi,mid+w+spacing*(W-1-i));
+            }
+            float last=lo-spacing;
+            for (int i=0;i<W;++i)
+            {
+                const int k=j*W+i;
+                Point& p=surface[k];
+                last=std::clamp(p.y,last+spacing,std::max(last+spacing,hi-spacing*(W-1-i)));
+                if (p.y==last) continue;
+                // The new lateral position may meet a different sleeve,
+                // boot or tunic panel. Recheck the back limit without
+                // drawing free material up under an optional pack.
+                const Point before=p;
+                p.y=last;
+                Project(p,f,sleeveBack,-Rest[k].z);
+                p.x=std::min(p.x,before.x);
+                if (prior) prior[k]=prior[k]+(p-before);
+            }
+        }
+    }
+
     Point Seam(int i,const Frame& f,double weight) const
     {
         Point p=Rest[i];
@@ -498,7 +578,8 @@ struct Cloth
             surface[k]=p;
             changed|=p.x!=Position[k].x || p.z!=Position[k].z;
         }
-        if (changed && f.Aerodynamics)
+        if (f.Rail.Active) Tuck(surface,nullptr,f,bound);
+        if ((changed || f.Rail.Active) && f.Aerodynamics)
             SeparateLayers(surface,nullptr,f,bound);
     }
 
@@ -745,6 +826,7 @@ struct Cloth
                 }
             }
         }
+        if (f.Rail.Active) Tuck(Position,Previous.data(),f,sleeveBack);
         if (f.Aerodynamics) SeparateFolds(f,sleeveBack);
         // The initial collision projection fits the pattern over the current
         // body. It is not travel over 1/90 s. Start from rest in this pose.

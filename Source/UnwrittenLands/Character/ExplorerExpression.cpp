@@ -26,6 +26,10 @@
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "ProfilingDebugging/CsvProfiler.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "ExplorerInteraction.h"
+#include "../Driftwood/DriftwoodPose.h"
 
 namespace ExplorerExpression
 {
@@ -1514,6 +1518,116 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         return;
     }
     const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
+    FDriftwoodPose Boat;
+    if (Walker->GetAttachParentActor() && ReadDriftwoodPose(*Walker,Boat) && Boat.Seat.IsValid() && Boat.LeftGrip.IsValid() &&
+        Boat.RightGrip.IsValid() && FMath::IsFinite(Boat.Progress))
+    {
+        CSV_SCOPED_TIMING_STAT_GLOBAL(WandererPaddle);
+        ResetSupport();
+        LastStrength=0.;
+        IdleSeconds=0.;
+        LastPose={};
+        FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+        ExplorerInteraction::FSeat Bench;
+        Bench.Surface=Boat.Seat;
+        const double Side=FMath::IsFinite(Boat.GripSide) ? FMath::Clamp(Boat.GripSide,-1.,1.) :
+            (Boat.Side<0 ? -1.:1.);
+        const auto Unit=[](double X){return FMath::IsFinite(X) ? FMath::Clamp(X,-1.,1.):0.;};
+        const double WindUp=Unit(Boat.WindUp),Press=Unit(Boat.Press),Follow=Unit(Boat.FollowThrough);
+        const double Free=Unit(Boat.FreeHand);
+        const FVector Low=FMath::Lerp(Boat.LeftGrip.GetLocation(),Boat.RightGrip.GetLocation(),.5+.5*Side);
+        const FVector Hand=Boat.Seat.InverseTransformPosition(Low);
+        // Follow the actual shaft through the catch and extraction.
+        // The boat owns direction and progress, even during a reversal.
+        const double Extension=FMath::Clamp((Hand.X-24.)/22.,-1.,1.);
+        Bench.bPaddle=true;
+        Bench.FloorDepth=18.;
+        Bench.bNarrowBow=Boat.SeatOffsetCm>0.;
+        const double ForwardLoad=FMath::IsFinite(Boat.Reach) ? FMath::Clamp(Boat.Reach,-1.,1.) : 0.;
+        const double LateralLoad=FMath::IsFinite(Boat.Lean) ? FMath::Clamp(Boat.Lean,-1.,1.) : 0.;
+        // Wind up before blade entry. The torso unwinds through the power
+        // phase and settles ahead of the arms, which still track the shaft.
+        Bench.Lean=5.+4.*Extension+6.5*WindUp+2.2*Press-3.1*Follow+5.*ForwardLoad;
+        Bench.Turn=Side*(-5.*Extension-13.*WindUp+10.5*Follow-2.*Press);
+        Bench.Roll=Side*(2.+4.8*Press+1.1*WindUp-1.6*Follow)+4.*LateralLoad;
+        if (ExplorerInteraction::SitOn(Rig,*Body,Bench))
+        {
+            SeatDrop=1.;
+            SeatFloorZ=Boat.Seat.GetLocation().Z;
+            for (int S=0;S<2;++S)
+            {
+                const bool RightHand=S==1;
+                const double Lower=.5+.5*(RightHand ? Side:-Side);
+                const double Sign=RightHand ? 1.:-1.;
+                // The shoulder behind the T comes around the chest. The shaft
+                // shoulder reaches at the catch and drops under blade load.
+                const double ReachYaw=1.+(1.-Lower)*(12.+7.*Press+2.*WindUp)+Lower*(5.*WindUp-4.*Follow);
+                const double Rise=(1.-Lower)*(3.+4.5*Press)+Lower*(1.5*WindUp-1.75*Press);
+                Rig.Turn(RightHand ? TEXT("clavicle_r") : TEXT("clavicle_l"),0.,-Sign*ReachYaw,-Sign*Rise);
+                const FVector Drive(-.50+.15*WindUp-.13*Follow,Sign*(.50+.10*Press),-.80+.12*Follow);
+                const FVector Guide=FMath::Lerp(FVector(.32,-.18*Sign,-1.),Drive,Lower);
+                const ExplorerInteraction::FPaddleArm Arm{Rig.ActorToMesh.RotateVector(Guide),Lower};
+                const auto& Anchor=RightHand ? Boat.RightGrip : Boat.LeftGrip;
+                ExplorerInteraction::FHandle Bar;
+                Bar.Centre=Anchor.GetLocation();
+                const FVector Shaft=Anchor.GetRotation().GetAxisZ();
+                // Carry the wrist from the T to the shaft through a continuous
+                // orthonormal frame as the supporting hand changes sides.
+                const FVector Ahead=Anchor.GetRotation().GetAxisX();
+                const FVector Across=Anchor.GetRotation().GetAxisY()*(RightHand ? -1.:1.);
+                // Start square to the T. The grip solver rolls the palm toward
+                // the incoming forearm instead of first tipping it down the shaft.
+                const auto Top=FRotationMatrix::MakeFromXZ(Ahead,Across).ToQuat().GetNormalized();
+                const auto Bottom=FRotationMatrix::MakeFromXZ(Ahead,Shaft).ToQuat().GetNormalized();
+                // Keep the supporting hand around the shaft until it nears the T.
+                // The passing hand starts to close before the swap ends.
+                // Recover the sliding hand from the roles on that last beat.
+                const bool Supporting=Sign*Free<0. || (Free==0. && Lower<.5);
+                const double Slide=Supporting ? Ease(FMath::Sqrt(2.*Lower)) : Lower;
+                const auto GripFrame=FQuat::Slerp(Top,Bottom,Slide).GetNormalized();
+                Bar.Axis=GripFrame.GetAxisZ();
+                Bar.Approach=GripFrame.GetAxisX();
+                double Relax=FMath::Max(0.,Sign*Free);
+                if (!Supporting && Lower>0. && Lower<1.)
+                {
+                    // The opposite target stays on the shaft. Its normal
+                    // separation measures how far this palm is from wood.
+                    const FVector Between=Boat.RightGrip.GetLocation()-Boat.LeftGrip.GetLocation();
+                    const double Gap=(Between^Shaft).Size();
+                    Relax=FMath::Max(Relax,Ease((Gap-.2)/7.1));
+                }
+                Bar.Closure=.83+.11*Lower-.63*Relax;
+                const bool Reached=ExplorerInteraction::Grip(Rig,Body->GetComponentTransform(),Bar,RightHand,&Arm);
+#if WITH_EDITOR
+                static const bool bMeasureGrip=FParse::Param(FCommandLine::Get(),TEXT("ExplorerGripProbe"));
+                if (bMeasureGrip)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("EMBODY_PADDLE_GRIP side=%d hand=%d phase=%.3f wrist=%d"),
+                        Boat.Side,S,Boat.Progress,int32(Reached));
+                    const int32 E=Rig.Find(RightHand ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+                    const int32 W=Rig.Find(RightHand ? TEXT("hand_r") : TEXT("hand_l"));
+                    const int32 M=Rig.Find(RightHand ? TEXT("middle_01_r") : TEXT("middle_01_l"));
+                    const int32 I=Rig.Find(RightHand ? TEXT("index_01_r") : TEXT("index_01_l"));
+                    const int32 P=Rig.Find(RightHand ? TEXT("pinky_01_r") : TEXT("pinky_01_l"));
+                    if (E>=0 && W>=0 && M>=0 && I>=0 && P>=0)
+                    {
+                        const auto At=[&](int32 Bone){return Body->GetComponentTransform().TransformPosition(Rig.Bones[Bone].GetLocation());};
+                        const FVector Joint=At(E),Palm=At(W),Finger=At(M)-Palm,Forearm=Palm-Joint;
+                        const FVector Inside=((At(P)-At(I))^Finger).GetSafeNormal()*Sign;
+                        const FVector Offset=Palm+.78*Finger+2.35*Inside-Bar.Centre;
+                        const FVector LocalElbow=Boat.Seat.InverseTransformPosition(Joint);
+                        const double BendDeg=FMath::RadiansToDegrees(FMath::Atan2((Forearm^Finger).Size(),Forearm|Finger));
+                        UE_LOG(LogTemp,Display,TEXT("EMBODY_OAR hand=%d lower=%.3f open=%.3f bend=%.2f centre=%.3f elbow=%.2f,%.2f,%.2f"),
+                            S,Lower,Relax,BendDeg,Offset.Size(),LocalElbow.X,LocalElbow.Y,LocalElbow.Z);
+                    }
+                }
+#else
+                (void)Reached;
+#endif
+            }
+        }
+        return;
+    }
     // Keep the authored pose unless an eligible fitted garment is
     // visible. The optional ankle correction never moves the capsule.
     auto* Motion=Walker->FindComponentByClass<UExplorerMotion>();

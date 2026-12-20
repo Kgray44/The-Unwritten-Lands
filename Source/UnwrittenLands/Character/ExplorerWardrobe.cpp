@@ -8,6 +8,7 @@
 #endif
 
 #include "ExplorerDrape.h"
+#include "../Driftwood/DriftwoodPose.h"
 #include "ExplorerTunicPattern.h"
 #include "ExplorerLocks.h"
 #include "Engine/Texture2D.h"
@@ -730,6 +731,35 @@ struct FExplorerMantle
             submit(surface);
         }
         else submit(Sheet.Position);
+#if WITH_EDITOR
+        static const bool bRailProbe=FParse::Param(FCommandLine::Get(),TEXT("ExplorerRailProbe"));
+        if (bRailProbe && Input.Rail.Active)
+        {
+            // Read the actual submitted positions, including frames
+            // between fixed steps, against the cedar section profile.
+            const auto& Rail=Input.Rail;
+            double Smallest=1.e6;
+            int32 Checked=0,Outside=0;
+            for (int k=Fabric::W;k<Fabric::N;++k)
+            {
+                const auto D=DrapePoint(P[k])-Rail.Origin;
+                const double T=FMath::Abs(double(D.Dot(Rail.Ahead)))/234.;
+                const double Z=D.Dot(Rail.Up);
+                const double EndRise=T*T*T*T;
+                if (Z>13.+21.*EndRise) continue;
+                const double Keel=2.*T*T+7.5*EndRise+31.*EndRise*EndRise;
+                const double Span=42.+21.*EndRise-Keel;
+                const double H=T<1. && Span>0. ? FMath::Clamp((Z+31.-Keel)/Span,0.,1.) : 0.;
+                const double Limit=(46.45-46.*FMath::Pow(T,2.55))*.98954*FMath::Sqrt(1.-FMath::Pow(1.-H,3.))-3.2;
+                const double Gap=Limit-FMath::Abs(double(D.Dot(Rail.Across)));
+                Smallest=FMath::Min(Smallest,Gap);
+                ++Checked;
+                if (Gap<0.) ++Outside;
+            }
+            UE_LOG(LogTemp,Display,TEXT("EMBODY_RAIL checked=%d outside=%d min_cm=%.3f display_only=%d"),
+                Checked,Outside,Smallest,int32(Seconds==0.));
+        }
+#endif
         for (int k=0;k<Fabric::N;++k)
         {
             Normals[k]=FVector::ZeroVector;
@@ -827,13 +857,29 @@ struct FExplorerMantle
         const double Blend=Input.Aerodynamics ? FMath::SmoothStep(250.,650.,Run.Size2D()) : 0.;
         // Let steering rotate the contact field. Carry only the residual
         // swing of the shoulder sockets into the sewn edge and capelet.
-        const double Twist=Blend*FMath::Clamp(
+        double Twist=Blend*FMath::Clamp(
             FMath::FindDeltaAngleDegrees(Body.GetOwner()->GetActorRotation().Yaw,Shoulders),-32.,32.);
+        // The free panel follows the boat heading, while the seam still
+        // takes the shoulders through each stroke and hand exchange.
+        const auto* Paddler=Cast<ACharacter>(Body.GetOwner());
+        FDriftwoodPose Boat;
+        const bool Aboard=Paddler && Paddler->GetAttachParentActor() &&
+            ReadDriftwoodPose(*Paddler,Boat) && Boat.Seat.IsValid() &&
+            FMath::IsFinite(Boat.SeatOffsetCm);
+        if (Aboard) Twist=FMath::FindDeltaAngleDegrees(Boat.Seat.Rotator().Yaw,Shoulders);
         const double Yaw=Shoulders-Twist;
         const float Radians=float(FMath::DegreesToRadians(Twist));
         Input.SeamCos=std::cos(Radians);
         Input.SeamSin=std::sin(Radians);
         const FTransform Frame(FRotator(0,Yaw,0),Center);
+        Input.Rail.Active=false;
+        if (Aboard)
+        {
+            const FQuat Axes=Frame.GetRotation().Inverse()*Boat.Seat.GetRotation();
+            Input.Rail.Fit(DrapePoint(Frame.InverseTransformPosition(Boat.Seat.GetLocation())),
+                DrapePoint(Axes.GetAxisX()),DrapePoint(Axes.GetAxisY()),DrapePoint(Axes.GetAxisZ()),
+                float(Boat.SeatOffsetCm));
+        }
         Mesh.SetWorldTransform(Frame);
         const double Turn=FMath::FindDeltaAngleDegrees(PriorYaw,Yaw);
         const FVector Travel=Center-PriorCenter;
