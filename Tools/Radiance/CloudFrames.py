@@ -24,7 +24,14 @@ def inspect(text, schedule, host, views, material, eyes, meters):
     if (not frames or frames != sorted(eyes) or [f for f in frames if f%24==1] != sorted(meters) or frames != sorted(material) or frames != sorted(views) or
             frames != list(range(frames[0], frames[-1]+1))):
         raise ValueError("Missing material samples")
-    if text.count("RAD_CLOUD_EDIT ") != (0 if baseline else len(commands)-1):
+    changes = []
+    for line in re.findall(r"\bRAD_CLOUD_EDIT ([^\r\n]+)",text):
+        pairs = [word.partition("=") for word in line.split()]
+        row = {k:v for k,sep,v in pairs if sep}
+        if len(row)!=len(pairs) or not {"now","old","new"}<=row.keys():
+            raise ValueError("Malformed cloud edit")
+        changes.append(row)
+    if len(changes) != (0 if baseline else len(commands)-1):
         raise ValueError("Wrong edit path")
     base = complex(6,2)
     turned = base * cmath.exp(math.radians(5)*1j)
@@ -68,6 +75,17 @@ def inspect(text, schedule, host, views, material, eyes, meters):
             raise ValueError("World clock stalled or skipped")
         if baseline or last is None:
             expected = wind*drift*travel
+        elif f == observed[-1]:
+            # A console edge can arrive at either end of an island tick.
+            change = changes[i-1]
+            stamp, = values(change,"now",1)
+            ox,oy,od,ot = values(change,"old",4)
+            nx,ny,nd,nt = values(change,"new",4)
+            if not (last[0]-1e-7<=stamp<=now+1e-7 and last[1]-1e-7<=ot<=travel+1e-7 and
+                    abs(ot-nt)<1e-7 and abs(complex(ox,oy)-last[2])<1e-6 and abs(od-last[3])<1e-6 and
+                    abs(complex(nx,ny)-wind)<1e-6 and abs(nd-drift)<1e-6):
+                raise ValueError("Edit outside sampled interval or wrong wind")
+            expected += last[2]*last[3]*(ot-last[1]) + wind*drift*(travel-nt)
         else:
             expected += wind*drift*(travel-last[1])
         actual = complex(x,y)*now*6.32455532/math.hypot(r,g)
@@ -75,7 +93,7 @@ def inspect(text, schedule, host, views, material, eyes, meters):
         if error>max(.0002,2e-7*abs(expected)):
             raise ValueError(f"Applied travel mismatch at {f} by {error}")
         peak=max(peak,error)
-        last=now,travel
+        last=now,travel,wind,drift
     if len(observed)!=len(states) or frames[-1]-observed[-1]<16:
         raise ValueError("Missing restored sky")
     if min(exposures)<=0 or max(exposures)/min(exposures)>1.001:
