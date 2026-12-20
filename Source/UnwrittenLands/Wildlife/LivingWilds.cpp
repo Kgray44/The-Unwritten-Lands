@@ -8,6 +8,7 @@
 #include "WildCoveUE.h"
 #include "../Horizon.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -62,6 +63,11 @@ TConstArrayView<FWildSubject> UWildlifeWorld::Subjects() const
 
 bool UWildlifeWorld::Observe(FVector Eye,FVector Direction,FWildSubject& Out) const
 {
+    return Observe(Eye,Direction,Out,FCollisionQueryParams::DefaultQueryParam);
+}
+
+bool UWildlifeWorld::Observe(FVector Eye,FVector Direction,FWildSubject& Out,const FCollisionQueryParams& Query) const
+{
     Out={};
     if (Eye.ContainsNaN() || Direction.ContainsNaN() || !Direction.Normalize()) return false;
     double Best=25000.;
@@ -75,7 +81,7 @@ bool UWildlifeWorld::Observe(FVector Eye,FVector Direction,FWildSubject& Out) co
         Hit=&Candidate;
         Best=Along;
     }
-    if (!Hit || GetWorld()->LineTraceTestByChannel(Eye,Hit->Center,ECC_Visibility)) return false;
+    if (!Hit || GetWorld()->LineTraceTestByChannel(Eye,Hit->Center,ECC_Visibility,Query)) return false;
     Out=*Hit;
     return true;
 }

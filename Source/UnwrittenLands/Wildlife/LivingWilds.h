@@ -9,6 +9,7 @@
 
 class AIsland;
 class ALivingWilds;
+struct FCollisionQueryParams;
 // The physical owner binds once the exact entrance and floor are ready.
 // A missing or stale admission cannot replace ordinary animal behavior.
 DECLARE_DELEGATE_RetVal_TwoParams(bool,FWildCoverQuery,const AIsland&,const Wilds::Warren::Mouth&);
@@ -78,6 +79,8 @@ public:
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     TConstArrayView<FWildSubject> Subjects() const;
     bool Observe(FVector Eye,FVector Direction,FWildSubject& Out) const;
+    // Share the presenting camera's trace complexity and ignore list. Selection stays local.
+    bool Observe(FVector Eye,FVector Direction,FWildSubject& Out,const FCollisionQueryParams& Query) const;
 private:
     friend class ALivingWilds;
     TWeakObjectPtr<ALivingWilds> Host;
