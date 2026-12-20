@@ -222,10 +222,13 @@ inline bool AuthorNew(UStaticMesh* Source,UStaticMesh* Copy,unsigned Code)
 }
 
 using Carrier=UInstancedStaticMeshComponent;
-inline bool Installed(Carrier* C,int32 Index,unsigned Code,const Frame& Pose)
+namespace Live
+{
+// Repeat once per component per read. Never carry a result across frames.
+inline bool Component(Carrier* C,unsigned Code)
 {
     if (!IsInGameThread() || !IsValid(C) || !C->IsRegistered() || !C->IsVisible() ||
-        Index<0 || Index>=C->GetInstanceCount() || !C->GetOwner() ||
+        !C->GetOwner() ||
         C->GetAttachParent()!=C->GetOwner()->GetRootComponent() ||
         !C->GetRelativeTransform().Equals(FTransform::Identity,.0001) ||
         !C->GetComponentScale().Equals(FVector::OneVector,.0001) ||
@@ -234,14 +237,25 @@ inline bool Installed(Carrier* C,int32 Index,unsigned Code,const Frame& Pose)
         C->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
         C->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block ||
         C->GetCollisionResponseToChannel(ECC_Camera)!=ECR_Block) return false;
+    return true;
+}
+inline bool Instance(Carrier* C,int32 Index,const Frame& Pose)
+{
+    if (Index<0 || Index>=C->GetInstanceCount()) return false;
+    const FTransform Expected=Local(Pose);
     FTransform Actual;
-    if (!C->GetInstanceTransform(Index,Actual) || !Actual.Equals(Local(Pose),.01)) return false;
+    if (!C->GetInstanceTransform(Index,Actual) || !Actual.Equals(Expected,.01)) return false;
     const auto* Body=C->GetBodyInstance(NAME_None,false,Index);
     if (!Body || !Body->IsValidBodyInstance()) return false;
-    const FTransform Wanted=Local(Pose)*C->GetComponentTransform();
+    const FTransform Wanted=Expected*C->GetComponentTransform();
     const FTransform WorldPose=Body->GetUnrealWorldTransform();
     return WorldPose.GetLocation().Equals(Wanted.GetLocation(),.1) &&
            WorldPose.GetRotation().Equals(Wanted.GetRotation(),.0001);
+}
+}
+inline bool Installed(Carrier* C,int32 Index,unsigned Code,const Frame& Pose)
+{
+    return Live::Component(C,Code) && Live::Instance(C,Index,Pose);
 }
 inline bool Known(const Den& D)
 {
@@ -309,9 +323,12 @@ struct FHost
             auto* C=G.Component.Get();
             if (!C || C->GetOwner()!=HostIsland.Get() || !G.Material.IsValid() || C->GetMaterial(0)!=G.Material.Get() ||
                 C->GetInstanceCount()!=int32(G.Items.size())) return false;
+            if (G.Items.empty()) return false;
+            const unsigned Code=G.Items.front().Form;
+            if (!Live::Component(C,Code)) return false;
             int32 Index=0;
             for (const auto& I:G.Items)
-                if (!Installed(C,Index++,I.Form,I.Pose)) return false;
+                if (I.Form!=Code || !Live::Instance(C,Index++,I.Pose)) return false;
         }
         return true;
     }
