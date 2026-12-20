@@ -4,6 +4,27 @@
 
 int main()
 {
+    for (int i=-20;i<=20;++i)
+    for (int j=-20;j<=20;++j)
+    for (int k=0;k<=10;++k)
+    {
+        const double skew=i*.05,split=j*.05,crest=k*.1;
+        double area=0.,original=0.;
+        for (int p=0;p<4;++p)
+        {
+            const auto part=Coast::Fragment(p,skew,split,crest);
+            const auto calm=Coast::Fragment(p,skew,split,0.);
+            assert(part.Along>=calm.Along && part.Along>.30 && part.Along<=1.);
+            assert(part.Across>.55 && part.Across<=1.);
+            assert(part.Density>=calm.Density && part.Density>.40 && part.Density<=1.);
+            const double r=1.-.16*p;
+            const double face=r*r*(1.+crest*(p==0 ? .24 : .26));
+            area+=face*part.Along*part.Across;
+            original+=face;
+        }
+        assert(area>.49*original && area<.80*original);
+    }
+    std::puts("PASS four foam fragments within the original wet patch extents");
     assert(Coast::BubbleCoverage(0.,0.)==0.f);
     assert(Coast::BubbleCoverage(0.,3.)==1.f);
     assert(Coast::BubbleCoverage(4.5,3.)==.5f);

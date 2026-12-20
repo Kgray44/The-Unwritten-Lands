@@ -1,6 +1,9 @@
 #include "Spindrift.h"
 #include "Horizon.h"
 #include "CoastFleck.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Verdant/WoodlandDisplay.h"
+#endif
 #include "CoastRill.h"
 #include "Materials/MaterialInterface.h"
 #include "ProfilingDebugging/CsvProfiler.h"
@@ -333,7 +336,7 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             }
             else Centre=P-X*(Trail*Stretch)+Y*(J*Bend*(F.Skew+.41*Split));
             const double R=1.-J*.16;
-            const FVector U=(Axis*Stretch+Across*(.46*Bend*Split))*R;
+            FVector U=(Axis*Stretch+Across*(.46*Bend*Split))*R;
             FVector W=Across*(R*(.94+.23*F.Skew));
 #if WITH_EDITOR
             if (Slim && F.FromLeg && J==0) W*=.85;
@@ -345,6 +348,16 @@ void USpindrift::CarryFoam(AIsland& Island,const FVector& Eye,const FVector& For
             // scale. Let water show through without shortening the wake.
             if (F.FromLeg && J==1) Opacity*=.65f;
             if (TraceTail && F.FromLeg && J>0) Opacity*=BootOpacity;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            static const bool Fragments=Verdant::Wildwood::ReviewLayer(TEXT("CreekFragments"));
+            if (Fragments && TraceTail && Island.Recipe.BankEdition==1 && !F.FromLeg)
+            {
+                const auto Part=Coast::Fragment(J,F.Skew,Split,F.Riffle);
+                U*=Part.Along;
+                W*=Part.Across;
+                Opacity*=float(Part.Density);
+            }
+#endif
             const FColor Color=FLinearColor(.82f*Tint,.95f*Tint,Tint,Opacity).ToFColor(false);
 #if WITH_EDITOR
             if (CheckIntersections && F.FromLeg && Color.A)

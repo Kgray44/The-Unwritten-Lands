@@ -38,6 +38,26 @@ inline float RiffleFoam(float Previous,double DropCm,double BeforeSq,double Afte
     return float(Target+(Previous-Target)*std::exp(-Rate*Dt));
 }
 
+// Scale the four existing stream patches about their own wet centres.
+// The paired fragments trade length as the parent turns. Preserve more
+// coverage in a breaking jet than in a smooth glide.
+struct FoamPatch
+{
+    double Along,Across,Density;
+};
+inline FoamPatch Fragment(int piece,double skew,double split,double riffle)
+{
+    const double pulse=.55*skew+.45*split;
+    const double crest=std::clamp(riffle,0.,1.);
+    switch (piece)
+    {
+    case 0: return {.78+.08*pulse+.10*crest, .98, .84+.12*crest};
+    case 1: return {.48-.13*pulse+.12*crest, .80-.10*split, .61-.15*pulse+.16*crest};
+    case 2: return {.66+.14*pulse+.08*crest, .91+.08*skew, .83+.10*pulse+.06*crest};
+    default:return {.44-.09*pulse+.08*crest, .72-.14*skew, .66-.12*pulse+.08*crest};
+    }
+}
+
 // Expected groups per second per immersed leg. Slip is in m/s.
 inline double SheddingRate(double slip,double weight,double density)
 {
