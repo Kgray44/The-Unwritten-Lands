@@ -39,7 +39,7 @@ def route(realtime, light="day"):
     return ",".join(f"{k}:{v}" for k, v in sorted(events.items()))
 
 
-def run(key, arm, realtime, ev=None, light="day"):
+def run(key, arm, realtime, ev=None, light="day", crystal=None):
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -63,6 +63,28 @@ def run(key, arm, realtime, ev=None, light="day"):
                     "-RadianceLightCount=48"])
     cmd.extend([f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={2100 if realtime else 1536}",
                 "-csvExecCmds=" + route(realtime, light)])
+    count = len(STILLS)
+    if crystal:
+        if realtime or ev is not None or light != "day" or arm != "Default":
+            raise ValueError("Use the ordinary daylight profile for Crystal comparisons")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools/Radiance"))
+        import CrystalWalk
+        commands = [v for v in route(False).split(",") if int(v.split(":")[0]) <= 528]
+        suffix = CrystalWalk.events(60)
+        count = suffix.count(":Shot")
+        cmd = [v for v in cmd if not str(v).startswith(("-ExecCmds=", "-csvExecCmds=", "-fps=", "-seconds=", "-RadianceLight"))]
+        settings = ["DisableAllScreenMessages", "r.DynamicRes.OperationMode 0",
+                    "r.SecondaryScreenPercentage.GameViewport 100", "r.DepthOfFieldQuality 0"]
+        if crystal != "auto":
+            settings.append("r.ScreenPercentage 100")
+        if crystal == "tsr":
+            settings.append("r.TSR.Velocity.WeightClampingSampleCount 2")
+        if crystal == "fog":
+            settings.append("r.VolumetricFog.HistoryWeight 0.70")
+        settings.append("CsvProfile FRAMES=1800")
+        cmd.extend(["-RadianceCrystal", "-O11MotionSplit", "-fps=60", "-seconds=31",
+                    "-RadianceCapeVelocity", "-RadianceCapeMaterial=/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion",
+                    "-ExecCmds=" + ",".join(settings), "-csvExecCmds=" + ",".join(commands + [suffix])])
     if ev is not None:
         if realtime or not -10 <= ev <= 16:
             raise ValueError(ev)
@@ -78,7 +100,7 @@ def run(key, arm, realtime, ev=None, light="day"):
         raise RuntimeError("Wrong weather profile")
     if not realtime:
         shots = list((folder / "Saved/Screenshots").rglob("ScreenShot*.png"))
-        if len(shots) != len(STILLS) or "RAD_FIELD" not in data or "RAD_VIEW" not in data:
+        if len(shots) != count or "RAD_FIELD" not in data or "RAD_VIEW" not in data:
             raise RuntimeError("Missing evidence for " + key)
         for tag in ("RAD_SUN", "RAD_FIELD", "RAD_FOG", "RAD_CLOUD", "RAD_VIEW"):
             print(re.findall(tag + r" .*", data)[-1])
@@ -88,9 +110,10 @@ def run(key, arm, realtime, ev=None, light="day"):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("key")
+    p.add_argument("--crystal", choices=("native", "auto", "tsr", "fog"))
     p.add_argument("arm", choices=ARMS)
     p.add_argument("--realtime", action="store_true")
     p.add_argument("--ev", type=float)
     p.add_argument("--light", choices=("day", "evening", "golden"), default="day")
     args = p.parse_args()
-    run(args.key, args.arm, args.realtime, args.ev, args.light)
+    run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal)
