@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Wildwood · Motion review</title>
+<style>
+:root {color-scheme:dark;background:#101916;color:#eff4eb;font:16px/1.4 system-ui,sans-serif}
+body {max-width:1680px;margin:auto;padding:1.3rem}
+header,nav,footer {display:flex;gap:.85rem;align-items:center;flex-wrap:wrap}
+header {justify-content:space-between}
+h1 {font:normal 2rem Georgia,serif;margin:.2em 0}
+small,footer {color:#b6c7bf;font-size:.9rem}
+nav {margin:.8rem 0}
+button,select,a {font:inherit;color:inherit;background:#20312c;border:1px solid #475b51;border-radius:6px;padding:.42rem .78rem}
+button:enabled:hover,select:hover {border-color:#ebc986}
+button:disabled {opacity:.5}
+#play {background:#ebc986;color:#15231d;min-width:7em}
+#strip {flex:1;min-width:160px;accent-color:#ebc986}
+#stage {background:#09100d;overflow:auto;display:grid;justify-items:safe center}
+#stage img {display:block;width:100%;height:auto;max-width:1600px}
+#stage.original img {width:1600px;max-width:none}
+#frame {color:#ebc986;font-variant-numeric:tabular-nums}
+footer {justify-content:space-between}
+a {padding:.2em .5em}
+</style>
+<header><h1>Wildwood &nbsp;·&nbsp; Motion review</h1><small id="run"></small></header>
+<nav>
+  <select id="scene" aria-label="Clip">
+    <option>Cape in motion</option>
+    <option>Walk through the trees</option>
+    <option>Brake and settle</option>
+  </select>
+  <button id="play">Play</button>
+  <button id="prev" aria-label="Previous frame">←</button>
+  <button id="next" aria-label="Next frame">→</button>
+  <input id="strip" type="range" min="0" max="53" value="0" aria-label="Frame">
+  <label><input id="original" type="checkbox"> Original size</label>
+</nav>
+<div id="stage"></div>
+<nav><output id="frame"></output><a id="file">Open original PNG</a><span id="notice" role="status"></span></nav>
+<footer><span>1600 × 900 SDR &nbsp;·&nbsp; Playback at 60 simulation steps per second</span>
+<span>Each clip is continuous. The gaps between clips were never captured.</span></footer>
+<p><small>Space toggles playback. Use the arrow keys to inspect individual frames.
+The counter reports missed playback frames in this viewer. Game performance and monitor cadence need separate measurements.</small></p>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const clips=[{first:953,start:0,n:54},{first:1280,start:54,n:60},{first:1608,start:114,n:48}];
+const key=new URLSearchParams(location.search).get("run")||"ForestLight168Native";
+const path="file:///D:/UnwrittenLands/Tests/BookRoute-"+key+"/Saved/Screenshots/WindowsEditor/";
+const scene=el("scene"), strip=el("strip"), stage=el("stage"), play=el("play"), notice=el("notice");
+let clip, pictures=[], pos=0, loading=false, playing=false, token=0, request=0, skips=0;
+function show(i){
+    pos=Math.max(0,Math.min(i,clip.n-1));
+    strip.value=pos;
+    stage.replaceChildren(pictures[pos]);
+    el("file").href=pictures[pos].src;
+    el("frame").textContent="Frame "+(clip.first+pos)+"   ·   "+(pos/60).toFixed(3)+" s   ·   Skipped "+skips;
+}
+function pause(){
+    playing=false;
+    cancelAnimationFrame(request);
+    play.textContent=pos===clip.n-1?"Replay":"Play";
+}
+function toggle(){
+    if(loading || !pictures.length) return;
+    if(playing){pause();return;}
+    skips=0;
+    const offset=pos===clip.n-1?0:pos;
+    let start;
+    playing=true;
+    play.textContent="Pause";
+    function tick(now){
+        if(!playing) return;
+        if(start===undefined){start=now;show(offset);}
+        const target=Math.min(clip.n-1,offset+Math.floor((now-start)*.06+.0001));
+        if(target>pos){skips+=target-pos-1;show(target);}
+        if(pos===clip.n-1) pause();
+        else request=requestAnimationFrame(tick);
+    }
+    request=requestAnimationFrame(tick);
+}
+function seek(i){
+    if(loading || !pictures.length) return;
+    show(i);
+    pause();
+}
+async function select(){
+    clip=clips[scene.selectedIndex];
+    pause();
+    const id=++token, active=clip;
+    pictures=[];
+    loading=true;
+    stage.replaceChildren();
+    el("file").removeAttribute("href");
+    el("frame").textContent="";
+    strip.max=active.n-1;
+    strip.value=0;
+    const controls=[play,strip,el("prev"),el("next")];
+    controls.forEach(c=>c.disabled=true);
+    try{
+        if(location.protocol!=="file:" || !/^ForestLight\d+[A-Za-z0-9]+$/.test(key))
+            throw Error("Open this local file with a valid ForestLight run name.");
+        const decoded=[];
+        // One selected clip only, two concurrent decodes. No resampling, interpolation or network calls.
+        for(let i=0;i<active.n;i+=2){
+            const batch=await Promise.all([i,i+1].map(async j=>{
+                const name="ScreenShot"+String(active.start+j).padStart(5,"0")+".png";
+                const img=new Image();
+                img.alt="Wildwood frame "+(active.first+j);
+                img.src=path+name;
+                try{await img.decode();}catch{throw Error("Local capture unavailable · "+name);}
+                if(img.naturalWidth!==1600||img.naturalHeight!==900) throw Error("Unexpected image size · "+name);
+                return img;
+            }));
+            if(id!==token) return;
+            decoded.push(...batch);
+            notice.textContent="Preparing "+decoded.length+" of "+active.n;
+        }
+        pictures=decoded;
+        skips=0;
+        loading=false;
+        seek(0);
+        notice.textContent="";
+        controls.forEach(c=>c.disabled=false);
+    }catch(e){if(id===token) notice.textContent=e.message;}
+}
+el("run").textContent=key;
+scene.onchange=select;
+play.onclick=toggle;
+el("prev").onclick=()=>seek(pos-1);
+el("next").onclick=()=>seek(pos+1);
+strip.oninput=()=>seek(Number(strip.value));
+el("original").onchange=e=>stage.classList.toggle("original",e.target.checked);
+document.onvisibilitychange=()=>{if(document.hidden) pause();};
+document.onkeydown=e=>{
+    if(e.target===scene || e.target.tagName==="BUTTON" && e.code==="Space") return;
+    if(e.code==="Space"){e.preventDefault();toggle();}
+    if(e.code==="ArrowLeft" || e.code==="ArrowRight"){
+        e.preventDefault();seek(pos+(e.code==="ArrowRight"?1:-1));
+    }
+};
+select();
+</script>
+</html>

@@ -186,6 +186,12 @@ int main()
         assert(!ControlMotorReading(Sample));
         assert(!MotorReading(Sample,IdNow));
     }
+    // Exercise the actual last slot after the battery, including new stock.
+    for (int I=13;I<TrayLayout::Count;++I)
+    {
+        Tray.Step(1);
+        assert(Tray.Selection()==I);
+    }
     Tray.Step(1);
     assert(Tray.Selection()==0);
     Tray.Step(-1);
