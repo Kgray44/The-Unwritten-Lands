@@ -28,6 +28,8 @@ class FDevicePrompt
     uint64 Owned=0;
     TOptional<uint64> SentAt;
     FString Note;
+    uint64 DeniedSubject=0,DeniedBinding=0;
+    int32 DeniedPin=-1;
     double Until=0.;
 
     FString Label(AHorizonController& PC,Key K) const
@@ -50,6 +52,7 @@ public:
         Owned=0;
         Offer={};
         Seen={};
+        DeniedSubject=0;
         Until=0.;
         if (auto* PC=Player.Get(); PC && Binding) FFieldDevices::Cancel(*PC,Binding);
         Body.Reset();
@@ -85,6 +88,11 @@ public:
         Remember(PC,FFieldDevices::Read(PC));
         Offer.Editing=Editing();
         Note=Answer.Reason;
+        // Bind a declined idle command to its displayed target, not a later
+        // post or wire that happens to enter the reticle during feedback.
+        DeniedSubject=!Answer.Accepted && K!=Key::Start && !Active(View) ? View.Subject : 0;
+        DeniedBinding=View.Binding;
+        DeniedPin=View.Pin;
         Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+(Answer.Accepted ? 1.2 : 2.0);
         return true;
     }
@@ -98,12 +106,23 @@ public:
         Remember(PC,Seen);
         const bool EditingNow=Active(Seen);
         const bool Relevant=Seen.Relevant || EditingNow;
+        const bool Lead=FieldOffer::Wire(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
+        const bool Post=!EditingNow && Seen.Relevant && Seen.Subject && (Seen.Pin==0 || Seen.Pin==1);
+        const bool Wiring=Lead || Post;
+        if (DeniedSubject && Seen.Subject && Seen.Relevant &&
+            (Wiring || DeniedPin!=-1) &&
+            (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))
+        {
+            Until=0.;
+            DeniedSubject=0;
+        }
         const bool Feedback=FPlatformTime::Seconds()<Until && !Note.IsEmpty();
         Offer={GFrameCounter,false,EditingNow,Seen.Allowed && !Seen.Verb.IsEmpty() && Keys[int32(Key::Use)].IsValid()};
         if (!Relevant && !Feedback) return false;
         const FFieldInk Ink(Session);
         const float W=Canvas.ClipX,H=Canvas.ClipY;
-        const float Scale=FMath::Min3(W/560.f,H/360.f,FMath::Clamp(H/900.f,.85f,1.55f)*Ink.Scale);
+        const float RequestedScale=FMath::Clamp(H/900.f,.85f,1.55f)*Ink.Scale;
+        const float Scale=FMath::Min3(W/560.f,H/360.f,RequestedScale);
         const FVector2D Mid(W*.5,H*.5);
         const auto Dot=Seen.Allowed ? Ink.Brass : Ink.Ivory;
         auto Mark=[&](FVector2D P,float Radius)
@@ -156,7 +175,6 @@ public:
             const auto Name=Label(PC,K);
             if (!Name.IsEmpty()) Hints+= (Hints.IsEmpty() ? FString() : FString(TEXT("     ")))+Name+TEXT("  ")+Text;
         };
-        const bool Lead=FieldOffer::Wire(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         if (Lead)
         {
             Hint(Key::Previous,TEXT("-5 cm"));
@@ -187,7 +205,10 @@ public:
             float X=0,Y=0;
             auto* Font=GEngine->GetMediumFont();
             HUD.GetTextSize(Text,X,Y,Font,1.f);
-            const float Factor=FMath::Min(Size*Scale,500.f*Scale/FMath::Max(X,1.f));
+            // Respect large text on short views wherever the measured line fits.
+            const float WidthLimit=500.f*Scale/FMath::Max(X,1.f);
+            const float Factor=Wiring ? FMath::Min3(Size*RequestedScale,WidthLimit,23.f*Scale/FMath::Max(Y,1.f))
+                : FMath::Min(Size*Scale,WidthLimit);
             const float Half=.5f*X*Factor+12*Scale;
             const float Centre=Mid.Y+Offset*Scale;
             const float Height=FMath::Min(31*Scale,Y*Factor+8*Scale);
@@ -198,8 +219,22 @@ public:
             Canvas.DrawItem(Item);
         };
         Line(Main,47,1.f,Ink.Ivory);
-        Line(Hints,80,.84f,Ink.Mist);
-        if (Feedback && Note!=Main) Line(Note,Hints.IsEmpty() ? 80 : 112,.88f,Ink.Brass);
+        // Keep the action or denial at the reticle. Idle wiring details come
+        // from this same offer, including current only when measured.
+        const bool Detail=Wiring && !Seen.Part.IsEmpty() && Seen.Part!=Main;
+        float Offset=80.f;
+        if (Detail)
+        {
+            Line(Seen.Part,Offset,.9f,Ink.Ivory);
+            Offset+=32.f;
+        }
+        if (!Hints.IsEmpty())
+        {
+            Line(Hints,Offset,.84f,Ink.Mist);
+            Offset+=32.f;
+        }
+        if (Feedback && Note!=Main && (!Detail || Note!=Seen.Part))
+            Line(Note,Offset,.88f,Ink.Brass);
         Offer.Visible=Relevant && (!Main.IsEmpty() || EditingNow);
         return Relevant;
     }
