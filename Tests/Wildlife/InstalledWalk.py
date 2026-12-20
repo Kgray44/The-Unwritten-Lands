@@ -119,10 +119,11 @@ def verify(text,revision,bark=False):
     return first,second
 
 
-def pine(text,visits):
+def pine(text,visits,spring=False):
     """Read only after verify() has established both complete installations."""
     marker='WILDS_WINDFALL '
     require(text.count(marker)==2,'expected one spruce check per visit')
+    require(text.count('WILDS_SPRING ')==(2 if spring else 0),'wrong spring mode or count')
     original=None
     for area,(_,generation,_) in zip(text.split('VALLEY_GENESIS recipe=8')[1:],visits,strict=True):
         check_exteriors(area,generation)
@@ -143,6 +144,14 @@ def pine(text,visits):
         low,distance,gap,error,normal=map(float,match.groups())
         require(abs(low+2.993027)<.001 and abs(distance-367.7614)<.15 and gap>=.29 and
                 error<=.8 and .935<=normal<=1.,'spruce path outside recorded bounds')
+        if spring:
+            extra=only(r'WILDS_SPRING ([^\r\n]+)',area)
+            require(area.index(marker)<area.index('WILDS_SPRING ')<area.index('WOODLAND_BODY installed='),
+                    'spring outside registered route')
+            result=re.fullmatch(rf'pass=1 ticket={generation} log=9537249463941399647 low=(-?\d+\.\d+) '
+                                r'steps=10 gap_m=(\d+\.\d+) extra_sweeps=118',extra)
+            require(result and abs(float(result[1])-2.886426)<.001 and float(result[2])>=.33,
+                    'incomplete far-bank approach or push')
 
 
 if __name__=='__main__':
@@ -151,11 +160,12 @@ if __name__=='__main__':
     parser.add_argument('--revision',required=True,type=int,choices=(3302,3303))
     parser.add_argument('--root-bark',action='store_true')
     parser.add_argument('--pine',action='store_true')
+    parser.add_argument('--spring',action='store_true')
     args=parser.parse_args()
     text=args.log.read_text(errors='replace')
     one,two=verify(text,args.revision,args.root_bark)
-    if args.pine:
+    if args.pine or args.spring:
         require(args.revision==3303,'spruce requires 3303')
-        pine(text,(one,two))
+        pine(text,(one,two),args.spring)
         print('PASS two spruce observations, unchanged homes')
     print('PASS linked Wildwood visits (survey, generation, error mm)',one,two)

@@ -1,9 +1,9 @@
 """Run private wildlife imports in one leased UE editor.
 
-Use a new minimal project with matching editor modules, shaders, the two
+Use a new minimal project with matching editor modules, shaders, the selected
 pinned GLBs in Local/Fauna and the wildlife scripts. Reject the game tree.
 The optional -SaveCoastal146 retains only a new unapproved stag draft here.
-A zero editor exit alone does not validate either animal. Check the separate
+A zero editor exit alone does not validate any animal. Check the separate
 native resource receipts and visually inspect both reductions before use.
 """
 from pathlib import Path
@@ -50,7 +50,8 @@ def main(ue):
             asset = result[0] if isinstance(result, tuple) else result
             check(not asset.get_editor_property(field), "unexpected approval")
             drafts.append(result)
-            ue.SystemLibrary.execute_console_command(world, command)
+            if command:
+                ue.SystemLibrary.execute_console_command(world, command)
             ue.log("FAUNA_IMPORT draft="+kind+" path="+asset.get_path_name())
         except Exception:
             failures.append(kind)
@@ -60,6 +61,8 @@ def main(ue):
         review("stag", "StagImport.py", "author", "approved_for_play", "Genesis.CheckCoastalLods Coastal146")
     if {"-OriginalStudy147", "-BrushCoat", "-BrushWalkReview"} <= flags:
         review("rabbit", "StageBrushWalk.py", "stage", "approved_for_brush_walk", "Genesis.CheckBrushDraft")
+    if {"-OriginalStudy147", "-PineWindfallReview"} <= flags:
+        review("squirrel", "PineCrossing.py", "stage", "approved_for_brush_walk", None)
     checkpoint()
     check(drafts and not failures, "inspect per-body import failures "+str(failures))
 

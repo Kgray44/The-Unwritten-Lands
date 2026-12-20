@@ -146,123 +146,182 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
     const double Heading=US::Turn*Wilds::Unit(Key);
     const auto Aim=Map.TransformVectorNoScale(FVector(FMath::Cos(Heading),FMath::Sin(Heading),0.));
     const auto Grip=US::FirstGrip(Key,E::Bearing(Actual,Aim),true);
-    FVector End=Location(Pose.At(.01*(X-74.),-.82));
-    if (!Grip || !Path.Dry(End)) return Refuse(TEXT("grip"));
-    const auto Low=E::Portal(E::Bearing(Actual,End-Base),*Grip);
-    if (!Low) return Refuse(TEXT("portal"));
-    FWildClimb Leg;
-    Leg.Tree=Actual;
-    Leg.bSharedTrunk=true;
-    FVector First=Base+E::Radial(Actual,Low->Angle)*(126.*Actual.GetScale3D().X);
-    if (!Path.Dry(First) || !E::ClearDescent(Path,Leg,*Grip,*Low) ||
-        !E::ClearDescent(Path,Leg,*Low,*Grip) || !Path.CanRise(Leg,*Low) ||
-        !Path.Pass(First,End) || !Path.Pass(End,First)) return Refuse(TEXT("approach"));
-    const int32 Steps=FMath::CeilToInt(FVector::Dist2D(First,End)/24.);
-    if (Steps<2 || Steps>44) return Refuse(TEXT("steps"));
-    const auto Dir=(End-First).GetSafeNormal2D();
-    const auto LiftOff=(Pad-End).GetSafeNormal2D();
-    FCollisionObjectQueryParams Query;
-    Query.AddObjectTypesToQuery(ECC_WorldStatic);
-    Query.AddObjectTypesToQuery(ECC_Pawn);
-    int32 Sweeps=0;
-    const auto ClearBody=[&](FVector A,FVector B,double Radius)
+    const auto Lane=[&](bool Far)
     {
-        ++Sweeps;
-        return !Scene->SweepTestByObjectType(A,B,FQuat::Identity,Query,FCollisionShape::MakeSphere(float(Radius)));
-    };
-    // A union of enclosing discs covers each entire 24 cm floor chord.
-    // It ends at the takeoff. No installed rights are subtracted.
-    FWildFoothold Begin,ReturnFoot,Launch,Previous,PreviousBack;
-    double MinGapM=TNumericLimits<double>::Max();
-    const double Span=.5*FVector::Dist2D(First,End)/Steps;
-    for (int32 J=0;J<=Steps;++J)
-    {
-        const auto Point=FMath::Lerp(First,End,double(J)/Steps);
-        FWildFoothold Next,Reverse;
-        if (!Path.PlantFeet(Point,Dir,Next) || !Path.PlantFeet(Point,-Dir,Reverse))
-            return Refuse(TEXT("pads"));
-        if (!J) {Begin=Next;ReturnFoot=Reverse;}
-        else
+        FVector End=Location(Pose.At(.01*(X+(Far?74.:-74.)),-.82));
+        if (!Grip || !Path.Dry(End)) return Refuse(TEXT("grip"));
+        const auto Low=E::Portal(E::Bearing(Actual,End-Base),*Grip);
+        if (!Low) return Refuse(TEXT("portal"));
+        FWildClimb Leg;
+        Leg.Tree=Actual;
+        Leg.bSharedTrunk=true;
+        FVector First=Base+E::Radial(Actual,Low->Angle)*(126.*Actual.GetScale3D().X);
+        if (!Path.Dry(First) || !E::ClearDescent(Path,Leg,*Grip,*Low) ||
+            !E::ClearDescent(Path,Leg,*Low,*Grip) || !Path.CanRise(Leg,*Low) ||
+            !Path.Pass(First,End) || !Path.Pass(End,First)) return Refuse(TEXT("approach"));
+        const int32 Steps=FMath::CeilToInt(FVector::Dist2D(First,End)/24.);
+        if (Steps<2 || Steps>44) return Refuse(TEXT("steps"));
+        const auto Dir=(End-First).GetSafeNormal2D();
+        const auto LiftOff=(Pad-End).GetSafeNormal2D();
+        FCollisionObjectQueryParams Query;
+        Query.AddObjectTypesToQuery(ECC_WorldStatic);
+        Query.AddObjectTypesToQuery(ECC_Pawn);
+        int32 Sweeps=0;
+        const auto ClearBody=[&](FVector A,FVector B,double Radius)
         {
-            const auto Mid=Map.InverseTransformPosition(FMath::Lerp(First,End,(J-.5)/Steps))*.01;
-            const double Radius=.12+.01*Span;
-            const auto Gap=S::Margin(Sites,*Pair,Mid.X,Mid.Y,Radius);
-            if (!Gap || *Gap<=0. || !Ground(Mid.X,Mid.Y,Radius) ||
-                !ClearBody(Previous.Body,Next.Body,5.)) return Refuse(TEXT("floor"));
-            if (!ClearBody(Reverse.Body,PreviousBack.Body,5.)) return Refuse(TEXT("floor_return"));
-            MinGapM=FMath::Min(MinGapM,*Gap);
-        }
-        Previous=Next;
-        PreviousBack=Reverse;
-    }
-    FWildFoothold Back;
-    if (!Path.PlantFeet(End,LiftOff,Launch) || !Path.PlantFeet(End,-LiftOff,Back) ||
-        !ClearBody(Previous.Body,Launch.Body,5.) || !ClearBody(Back.Body,PreviousBack.Body,5.) ||
-        !Path.ClearArc(E::OnBark(Leg,*Low),Begin.Body,14.,8) ||
-        !Path.ClearArc(ReturnFoot.Body,E::OnBark(Leg,*Low),14.,8)) return Refuse(TEXT("launch"));
-    // Add actual Pawn checks to both directions of the dry grip path.
-    auto Last=E::OnBark(Leg,*Grip);
-    for (int32 I=1;I<=8;++I)
-    {
-        const auto P=E::OnBark(Leg,Wilds::Bark::Between(*Grip,*Low,I*.125));
-        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("descent"));
-        Last=P;
-    }
-    const FVector Exit=Last;
-    for (int32 I=1;I<=8;++I)
-    {
-        const auto A=E::At(double(I),8.,14.);
-        const auto P=FMath::Lerp(Exit,Begin.Body,A.Travel)+FVector(0.,0.,A.Lift);
-        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("drop"));
-        Last=P;
-    }
-    // The hind toes are 5.1 cm behind the centre, the fore toes 8.2 cm
-    // ahead. On a terrain seam the opposite stance can fit another plane.
-    Last=ReturnFoot.Body;
-    for (int32 I=1;I<=8;++I)
-    {
-        const auto A=E::At(double(I),8.,14.);
-        const auto P=FMath::Lerp(ReturnFoot.Body,Exit,A.Travel)+FVector(0.,0.,A.Lift);
-        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("rise"));
-        Last=P;
-    }
-    for (int32 I=1;I<=8;++I)
-    {
-        const auto P=E::OnBark(Leg,Wilds::Bark::Between(*Low,*Grip,I*.125));
-        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("ascent"));
-        Last=P;
-    }
-    for (double Sign:{-1.,1.})
-    for (double Depth:{-5.1,8.2})
-    for (double Width:{-3.38,3.38})
-    {
-        const auto Toe=Location(Wood::Datum(Pose,X+Sign*Depth,Wood::Middle+Sign*Width));
-        if (FMath::Abs((Toe-Pad)|Normal)>.001 || !ClearBody(Toe+Normal*1.6,Toe+Normal*3.,.5))
-            return Refuse(TEXT("toe"));
-    }
-    // Enclose each ballistic arc in world Z with its exact chord sag.
-    constexpr int32 Segments=16;
-    constexpr double H=14., RadiusCm=5.+H/(Segments*Segments);
-    const FVector Catch=Pad+FVector(0.,0.,6.4/Normal.Z);
-    const auto Jump=[&](FVector From,FVector To)
-    {
-        FVector A=From;
-        for (int32 I=1;I<=Segments;++I)
+            ++Sweeps;
+            return !Scene->SweepTestByObjectType(A,B,FQuat::Identity,Query,FCollisionShape::MakeSphere(float(Radius)));
+        };
+        // A union of enclosing discs covers each entire 24 cm floor chord.
+        // It ends at the takeoff. No installed rights are subtracted.
+        FWildFoothold Begin,ReturnFoot,Launch,Previous,PreviousBack;
+        double MinGapM=TNumericLimits<double>::Max();
+        const double Span=.5*FVector::Dist2D(First,End)/Steps;
+        for (int32 J=0;J<=Steps;++J)
         {
-            const double T=double(I)/Segments;
-            const auto P=FMath::Lerp(From,To,T)+FVector(0.,0.,4.*H*T*(1.-T));
-            if (!ClearBody(A,P,RadiusCm+.0001)) return false;
-            A=P;
+            const auto Point=FMath::Lerp(First,End,double(J)/Steps);
+            FWildFoothold Next,Reverse;
+            if (!Path.PlantFeet(Point,Dir,Next) || !Path.PlantFeet(Point,-Dir,Reverse))
+                return Refuse(TEXT("pads"));
+            if (!J) {Begin=Next;ReturnFoot=Reverse;}
+            else
+            {
+                const auto Mid=Map.InverseTransformPosition(FMath::Lerp(First,End,(J-.5)/Steps))*.01;
+                const double Radius=.12+.01*Span;
+                const auto Gap=S::Margin(Sites,*Pair,Mid.X,Mid.Y,Radius);
+                if (!Gap || *Gap<=0. || !Ground(Mid.X,Mid.Y,Radius) ||
+                    !ClearBody(Previous.Body,Next.Body,5.)) return Refuse(TEXT("floor"));
+                if (!ClearBody(Reverse.Body,PreviousBack.Body,5.)) return Refuse(TEXT("floor_return"));
+                MinGapM=FMath::Min(MinGapM,*Gap);
+            }
+            Previous=Next;
+            PreviousBack=Reverse;
         }
+        FWildFoothold Back;
+        if (!Path.PlantFeet(End,LiftOff,Launch) || !Path.PlantFeet(End,-LiftOff,Back) ||
+            !ClearBody(Previous.Body,Launch.Body,5.) || !ClearBody(Back.Body,PreviousBack.Body,5.) ||
+            !Path.ClearArc(E::OnBark(Leg,*Low),Begin.Body,14.,8) ||
+            !Path.ClearArc(ReturnFoot.Body,E::OnBark(Leg,*Low),14.,8)) return Refuse(TEXT("launch"));
+        // Add actual Pawn checks to both directions of the dry grip path.
+        auto Last=E::OnBark(Leg,*Grip);
+        for (int32 I=1;I<=8;++I)
+        {
+            const auto P=E::OnBark(Leg,Wilds::Bark::Between(*Grip,*Low,I*.125));
+            if (!ClearBody(Last,P,5.)) return Refuse(TEXT("descent"));
+            Last=P;
+        }
+        const FVector Exit=Last;
+        for (int32 I=1;I<=8;++I)
+        {
+            const auto A=E::At(double(I),8.,14.);
+            const auto P=FMath::Lerp(Exit,Begin.Body,A.Travel)+FVector(0.,0.,A.Lift);
+            if (!ClearBody(Last,P,5.)) return Refuse(TEXT("drop"));
+            Last=P;
+        }
+        // The hind toes are 5.1 cm behind the centre, the fore toes 8.2 cm
+        // ahead. On a terrain seam the opposite stance can fit another plane.
+        Last=ReturnFoot.Body;
+        for (int32 I=1;I<=8;++I)
+        {
+            const auto A=E::At(double(I),8.,14.);
+            const auto P=FMath::Lerp(ReturnFoot.Body,Exit,A.Travel)+FVector(0.,0.,A.Lift);
+            if (!ClearBody(Last,P,5.)) return Refuse(TEXT("rise"));
+            Last=P;
+        }
+        for (int32 I=1;I<=8;++I)
+        {
+            const auto P=E::OnBark(Leg,Wilds::Bark::Between(*Low,*Grip,I*.125));
+            if (!ClearBody(Last,P,5.)) return Refuse(TEXT("ascent"));
+            Last=P;
+        }
+        for (double Sign:{-1.,1.})
+        for (double Depth:{-5.1,8.2})
+        for (double Width:{-3.38,3.38})
+        {
+            const auto Toe=Location(Wood::Datum(Pose,X+Sign*Depth,Wood::Middle+Sign*Width));
+            if (FMath::Abs((Toe-Pad)|Normal)>.001 || !ClearBody(Toe+Normal*1.6,Toe+Normal*3.,.5))
+                return Refuse(TEXT("toe"));
+        }
+        // Enclose each ballistic arc in world Z with its exact chord sag.
+        constexpr int32 Segments=16;
+        constexpr double H=14., RadiusCm=5.+H/(Segments*Segments);
+        const FVector Catch=Pad+FVector(0.,0.,6.4/Normal.Z);
+        const auto Jump=[&](FVector From,FVector To)
+        {
+            FVector A=From;
+            for (int32 I=1;I<=Segments;++I)
+            {
+                const double T=double(I)/Segments;
+                const auto P=FMath::Lerp(From,To,T)+FVector(0.,0.,4.*H*T*(1.-T));
+                if (!ClearBody(A,P,RadiusCm+.0001)) return false;
+                A=P;
+            }
+            return true;
+        };
+        if (!Jump(Launch.Body,Catch)) return Refuse(TEXT("flight"));
+        if (!Jump(Catch,Back.Body)) return Refuse(TEXT("flight_return"));
+        // The authored push starts and ends at rest on different planes.
+        // Keep this additional read separate from the symmetric escape checks.
+        if (Far)
+        {
+            const auto FloorPoint=Location(Pose.At(3.965,-.82));
+            const auto BedUp=(Location(Pose.At(3.965,-.82,1.))-FloorPoint).GetSafeNormal();
+            if (BedUp.Z<.99999) return Refuse(TEXT("far_tilt"));
+            for (double Dx:{-.36,0.,.36})
+            for (double Dy:{-.36,0.,.36})
+            {
+                const auto Nominal=Location(Pose.At(3.965+Dx,-.82+Dy));
+                auto ActualFloor=Nominal;
+                if (!Path.Dry(ActualFloor) || !ActualFloor.Equals(Nominal,.01))
+                    return Refuse(TEXT("far_bed"));
+            }
+            // In log axes the last 1/16 of push and first 1/16 of landing
+            // are constant-acceleration ramps. Only horizontal braking ends
+            // here. The compression then recovers perpendicular to the bed.
+            constexpr double AirTime=.40, RunUp=.224/16., Brake=.128/16.;
+            const FVector Gravity(0.,0.,-981.);
+            const auto Finish=FloorPoint+FVector(0.,0.,6.4/BedUp.Z);
+            const auto Delta=Finish-Catch;
+            const auto Solve=[&](double Cushion)
+            {
+                return (Delta-Gravity*(.5*AirTime*(AirTime+Cushion)))/(AirTime+.5*(RunUp+Cushion));
+            };
+            const auto Vxy=Solve(Brake);
+            const auto Velocity=Vxy+BedUp*((Solve(0.)-Vxy)|BedUp);
+            const auto Air=Catch+Velocity*(.5*RunUp);
+            const auto Touch=Air+Velocity*AirTime+Gravity*(.5*AirTime*AirTime);
+            const auto Compressed=Touch+(Velocity+Gravity*AirTime)*(.5*Brake);
+            const auto Brace=Catch+Along.GetSafeNormal()*1.04-Normal*1.15;
+            const auto Coil=Catch-Normal*1.13;
+            if (!ClearBody(Catch,Brace,5.) || !ClearBody(Brace,Catch,5.) ||
+                !ClearBody(Catch,Coil,5.) || !ClearBody(Coil,Catch,5.) ||
+                !ClearBody(Catch,Air,5.)) return Refuse(TEXT("brace"));
+            auto ArcStart=Air;
+            constexpr double Dt=AirTime/Segments;
+            for (int32 I=1;I<=Segments;++I)
+            {
+                const double T=I*Dt;
+                const auto ArcEnd=Air+Velocity*T+Gravity*(.5*T*T);
+                if (!ClearBody(ArcStart,ArcEnd,5.0001+981.*Dt*Dt/8.)) return Refuse(TEXT("spring"));
+                ArcStart=ArcEnd;
+            }
+            if (!ClearBody(Touch,Compressed,5.) || !ClearBody(Compressed,Finish,5.) ||
+                !ClearBody(Finish,Back.Body,5.)) return Refuse(TEXT("touchdown"));
+        }
+        if (!Current(*Pair) || !E::Live(*Trees,Index,Actual)) return Refuse(TEXT("changed"));
+        if (Far)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WILDS_SPRING pass=1 ticket=%llu log=%llu low=%.6f steps=%d gap_m=%.6f extra_sweeps=%d"),
+                Ticket,uint64(Pair->Fallen.Id),Low->Angle,Steps,MinGapM,Sweeps);
+            return true;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDS_WINDFALL pass=1 diagnostic=1 ticket=%llu tree=%llu log=%llu candidate=%u member=%u existing=%d low=%.6f range_cm=%.4f steps=%d gap_m=%.6f levels=%d error_cm=%.5f normal=%.6f extra_sweeps=%d"),
+            Ticket,uint64(Stem.Id),uint64(Pair->Fallen.Id),Key,MemberId,Population,Low->Angle,
+            RangeCm,Steps,MinGapM,Proof.Levels,Proof.ErrorCm,Proof.NormalZ,Sweeps);
         return true;
     };
-    if (!Jump(Launch.Body,Catch)) return Refuse(TEXT("flight"));
-    if (!Jump(Catch,Back.Body)) return Refuse(TEXT("flight_return"));
-    if (!Current(*Pair) || !E::Live(*Trees,Index,Actual)) return Refuse(TEXT("changed"));
-    UE_LOG(LogTemp,Display,TEXT("WILDS_WINDFALL pass=1 diagnostic=1 ticket=%llu tree=%llu log=%llu candidate=%u member=%u existing=%d low=%.6f range_cm=%.4f steps=%d gap_m=%.6f levels=%d error_cm=%.5f normal=%.6f extra_sweeps=%d"),
-        Ticket,uint64(Stem.Id),uint64(Pair->Fallen.Id),Key,MemberId,Population,Low->Angle,
-        RangeCm,Steps,MinGapM,Proof.Levels,Proof.ErrorCm,Proof.NormalZ,Sweeps);
-    return true;
+    if (!Lane(false)) return false;
+    return !FParse::Param(FCommandLine::Get(),TEXT("PineSpring")) || Lane(true);
 #else
     return false;
 #endif
