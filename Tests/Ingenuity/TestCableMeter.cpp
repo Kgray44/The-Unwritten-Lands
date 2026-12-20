@@ -46,6 +46,22 @@ int main()
     CHECKED(Idle.Connection.Id==A && Idle.CutCm>0. && Idle.SlackCm>0. && Idle.SlackCm<5.);
     CHECKED(Close(Idle.Ohms,Idle.CutCm*.01*.02));
     const auto Seen=W.View.Seen;
+    int Reads=0;
+    auto Live=[&](int Slot,Polyline& Points,double& Slack)->Reply
+    {
+        ++Reads;
+        CHECKED(W.C.Built.Cables[Slot].Id==A);
+        Points=Idle.PointsCm;
+        Points[8].Z+=.8;
+        Slack=Idle.SlackCm;
+        return {Result::Available,Reason::None,"Moving cable"};
+    };
+    const auto Moving=MeasureLeadWith(G,W.C,W.Blade,Seen,A,Live);
+    CHECKED(Reads==1 && Close(Moving.PointsCm[8].Z,Idle.PointsCm[8].Z+.8));
+    CHECKED(Moving.Ohms==Idle.Ohms && Moving.Amps==Idle.Amps && Moving.SlackCm==Idle.SlackCm);
+    const auto Missing=MeasureLeadWith(G,W.C,W.Blade,Seen,A,[](int,Polyline&,double&)->Reply
+        {return {Result::Pending,Reason::Busy,"Updating wire"};});
+    CHECKED(Missing.State.Status==Result::Pending && !Missing.Item && !Missing.Amps);
     const auto Before=W.View.Installed.Cables;
     CHECKED(W.AdjustLead(G,Seen,A,-1).Why==Reason::Slack);
     CHECKED(W.AdjustLead(G,Seen,A,2).Status==Result::Rejected);
@@ -54,6 +70,7 @@ int main()
     CHECKED(W.View.Installed.Cables==Before && W.View.Seen==Seen);
     CHECKED(W.AdjustLead(G,Seen,A,1).Status==Result::Committed);
     CHECKED(W.AdjustLead(G,Seen,A,1).Why==Reason::Stale);
+    CHECKED(MeasureLeadWith(G,W.C,W.Blade,Seen,A,Live).State.Why==Reason::Stale && Reads==1);
     const auto Longer=Meter(A);
     CHECKED(Close(Longer.CutCm,Idle.CutCm+5.) && Close(Longer.SlackCm,Idle.SlackCm+5.));
     CHECKED(Close(Longer.Ohms-Idle.Ohms,.001) && Longer.Item==Idle.Item);

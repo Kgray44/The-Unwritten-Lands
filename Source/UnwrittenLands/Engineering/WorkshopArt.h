@@ -104,7 +104,7 @@ struct FWorkshopArt
         return false;
     }
 
-    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm) const
+    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm,double* SlackCm=nullptr) const
     {
         if (MovingId || Shown!=C.GeometryRevision || Slot<0 || Slot>=C.Built.Wires || Slot>=MaxWires)
             return false;
@@ -112,6 +112,7 @@ struct FWorkshopArt
         if (!Cord.Exposed || Cord.Id!=C.Built.Cables[Slot].Id || !Cord.Ends.IsValid() ||
             !Cord.Span.LiveMesh() || !Cord.Span.LiveMesh()->IsVisible()) return false;
         PointsCm=Cord.Path;
+        if (SlackCm) *SlackCm=Cord.SlackCm;
         const auto& Nodes=Cord.Span.Body.Nodes;
         for (int I=0;I<=WireDetail::Lead::Links;++I)
         {
@@ -330,7 +331,7 @@ private:
         FVector A{},B{};
         Vec Start{},End{};
         Spatial::Polyline Path{};
-        double Length=0.,Gauge=0.;
+        double Length=0.,Gauge=0.,SlackCm=0.;
         std::uint32_t Id=0;
         bool Positive=false,Exposed=false,Resized=false;
         // The terrain/player contact record moves with this cord through
@@ -715,6 +716,7 @@ private:
             Cord.Start=Route.P[1]; Cord.End=Route.P[4];
             Cord.A=Local(Route.P[2]); Cord.B=Local(Route.P[3]);
             Cord.Length=Route.FreeCm;
+            Cord.SlackCm=std::max(0.,Route.FreeCm-(Route.P[2]-Route.P[3]).Norm());
         }
         Cord.Exposed=Cord.Gauge>0. && Cord.Span.LiveMesh();
         if (Cord.Exposed)

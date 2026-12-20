@@ -121,7 +121,7 @@
             const auto& Board=Station.Read().Installed;
             const int Index=Board.Index(Item);
             if (!Item || Index<0 || Pin<0 || Pin>1) return FString(TEXT("free"));
-            return FString::Printf(TEXT("%s  %d"),UTF8_TO_TCHAR(Jig::Name(Board.Parts[Index].Type)),Pin);
+            return FString::Printf(TEXT("%s  %s"),UTF8_TO_TCHAR(Jig::Name(Board.Parts[Index].Type)),Pin ? TEXT("-") : TEXT("+"));
         };
         HUD.DrawRect(Ink.Deep,X-330*Unit,5*Unit,660*Unit,65*Unit);
         HUD.DrawRect(Red ? Copper : Pale,X+(Red ? -320. : 116.)*Unit,6*Unit,204*Unit,3*Unit);

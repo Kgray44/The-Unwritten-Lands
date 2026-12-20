@@ -2258,8 +2258,7 @@ public:
         }
         if (IdleTool() && !Pull.Held() && Hover.Op==Action::Pick && Hover.Item && Hover.Index>=0)
             Help+=Pad ? TEXT("    LS   Meter") : TEXT("    P   Meter");
-        if (Pad && Mode==Tool::Inspect && HasMouseCapture() && Stick.SizeSquared()<=.09 && !Pull.Held() && !ViewButton.IsValid() && !ViewPending() &&
-            S.Write.Status==Bench::Result::Available && H.CanRedo(S.Seen).Status==Bench::Result::Available)
+        if (Pad && Resolve(EKeys::Gamepad_RightThumbstick).Op==Action::Redo)
             Help+=TEXT("     RS   Redo");
         const bool Notice=Now<Until;
         const auto& Prompt=Notice ? Note : Help;

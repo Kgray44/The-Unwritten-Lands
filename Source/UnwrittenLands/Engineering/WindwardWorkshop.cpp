@@ -667,13 +667,14 @@ Ingenuity::Forge::Spatial::Conductor UWindwardWorkshop::TraceLead(FSeen Seen,FKe
 {
     if (!BoardAvailable()) return {};
     const auto& M=Rig->Model;
-    auto Out=Ingenuity::Forge::Spatial::MeasureLead(Rig->Access,M.C,M.Blade,Seen,Item);
-    if (Out.State.Status!=Ingenuity::Forge::Spatial::Result::Available) return Out;
-    for (int I=0;I<M.C.Built.Wires;++I)
-        if (M.C.Built.Cables[I].Id==Item && Rig->Art.ReadLead(M.C,I,Out.PointsCm)) return Out;
-    Out={};
-    Out.State={Ingenuity::Forge::Spatial::Result::Pending,Ingenuity::Forge::Spatial::Reason::Busy,"Updating wire"};
-    return Out;
+    namespace Cable=Ingenuity::Forge::Spatial;
+    return Cable::MeasureLeadWith(Rig->Access,M.C,M.Blade,Seen,Item,
+        [&](int Slot,Cable::Polyline& Points,double& Slack)->Cable::Reply
+        {
+            if (!Rig->Art.ReadLead(M.C,Slot,Points,&Slack))
+                return {Cable::Result::Pending,Cable::Reason::Busy,"Updating wire"};
+            return {Cable::Result::Available,Cable::Reason::None,"Installed lead"};
+        });
 }
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanAdjustLead(FSeen Seen,FKeyId Item,int Steps) const
 {

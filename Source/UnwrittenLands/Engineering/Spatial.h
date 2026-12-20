@@ -309,7 +309,10 @@ struct Conductor
     double AreaMM2=0.,DiameterMM=0.;
     std::optional<double> Amps,DropV,LossW;
 };
-inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp Seen,Id Item)
+// The Workshop supplies its current rendered span. Standalone callers can
+// reconstruct the resting span instead. Both read the circuit after validation.
+template<class Geometry>
+inline Conductor MeasureLeadWith(Grant G,const Composer& C,const Knife& Blade,Stamp Seen,Id Item,Geometry&& Read)
 {
     Conductor Out;
     Out.State=Detail::Check(G,C,Blade,false);
@@ -324,17 +327,11 @@ inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp 
     {
         const auto& W=L.Cables[I];
         if (W.Id!=Item) continue;
-        WireDetail::Lead Line;
-        if (!Line.Set(L.Parts[L.Index(W.A)],L.Parts[L.Index(W.B)],W))
-        {
-            Out.State=Reject(Reason::BadState,"Check installed lead");
-            return Out;
-        }
+        const Reply Shape=Read(I,Out.PointsCm,Out.SlackCm);
+        if (Shape.Status!=Result::Available) {Out={}; Out.State=Shape; return Out;}
         Out.Item=Item;
         Out.Connection=W;
-        std::copy_n(Line.Path+1,Out.PointsCm.size(),Out.PointsCm.begin());
         Out.CutCm=W.CutCm;
-        Out.SlackCm=std::max(0.,Line.FreeCm-(Line.P[2]-Line.P[3]).Norm());
         const auto Stock=Copper::StockFor(W.Stock);
         Out.AreaMM2=Stock.AreaMM2;
         Out.DiameterMM=Stock.DiameterMM;
@@ -353,6 +350,21 @@ inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp 
     }
     Out.State=Reject(Reason::UnknownPart,"Lead no longer installed");
     return Out;
+}
+
+inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp Seen,Id Item)
+{
+    return MeasureLeadWith(G,C,Blade,Seen,Item,[&](int I,Polyline& Points,double& Slack)->Reply
+    {
+        const auto& L=C.Built;
+        const auto& W=L.Cables[I];
+        WireDetail::Lead Line;
+        if (!Line.Set(L.Parts[L.Index(W.A)],L.Parts[L.Index(W.B)],W))
+            return Reject(Reason::BadState,"Check installed lead");
+        std::copy_n(Line.Path+1,Points.size(),Points.begin());
+        Slack=std::max(0.,Line.FreeCm-(Line.P[2]-Line.P[3]).Norm());
+        return {Result::Available,Reason::None,"Installed lead"};
+    });
 }
 
 struct Placement
