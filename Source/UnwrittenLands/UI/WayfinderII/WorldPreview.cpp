@@ -139,7 +139,7 @@ public:
 class SWorldPreview final : public SCompoundWidget
 {
     enum class Choice : uint8 { Back, Roll, Begin, Saved, Reveal, EnterSeed, UseSeed, Erase,
-        Digit0,Digit1,Digit2,Digit3,Digit4,Digit5,Digit6,Digit7,Digit8,Digit9 };
+        Digit0,Digit1,Digit2,Digit3,Digit4,Digit5,Digit6,Digit7,Digit8,Digit9, Walk };
     ProvinceReceipt Receipt;
     ProvinceDigits Digits;
     TOptional<uint32> Requested;
@@ -166,6 +166,20 @@ class SWorldPreview final : public SCompoundWidget
     Choice Selected=Choice::Back;
     bool Stick=false;
     uint64 LayoutId=0;
+    bool Walking=false,High=false,ChangeSite=false;
+    TSet<FKey> Held;
+    FVector2D MoveAxis=FVector2D::ZeroVector,LookAxis=FVector2D::ZeroVector;
+    FString Readout;
+    void EndWalk()
+    {
+        if (!Walking) return;
+        Walking=High=ChangeSite=false;
+        Selected=Choice::Back;
+        ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill).Padding(0);
+        Held.Reset();
+        MoveAxis=LookAxis=FVector2D::ZeroVector;
+        Actions.LeaveWalk();
+    }
 
     bool Live() const
     {
@@ -177,6 +191,7 @@ class SWorldPreview final : public SCompoundWidget
     void Drop(bool Close)
     {
         if (Sheet.State==Stage::Closed) return;
+        EndWalk();
         const bool Pending=Sheet.State==Stage::Loading;
         const uint64 Released=Sheet.Release(Close);
         Map.Reset();
@@ -346,6 +361,32 @@ class SWorldPreview final : public SCompoundWidget
             else if (Actions.Back) Actions.Back();
             return;
         }
+        if (What==Choice::Walk && Actions.Walk && Actions.Advance && Actions.LeaveWalk)
+        {
+            auto* Island=Owner->Island();
+            if (Island && Map && Receipt.Valid() && Actions.Walk(Sheet.Ticket,Receipt,*Player.Get(),*Island))
+            {
+                Walking=true;
+                Readout=TEXT("Terrain survey");
+                ++LayoutId;
+                const FFieldInk Ink(*Owner);
+                ChildSlot.HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(10,20)
+                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                    [ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                        .BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(.86f)).Padding(20,10)
+                        [ SNew(SVerticalBox)
+                            +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+                                [ SNew(STextBlock).ColorAndOpacity(Ink.Ivory).Font(FCoreStyle::GetDefaultFontStyle("Bold",14))
+                                    .Text_Lambda([this]{return FText::FromString(Readout);}) ]
+                            +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+                                [ SNew(STextBlock).ColorAndOpacity(Ink.Brass).Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
+                                    .Text(FText::FromString(TEXT("WASD / LS   Walk      Arrows / RS   Look      Space / Y   View      Esc / B   Return to map"))) ]
+                        ] ] ];
+                FSlateApplication::Get().SetKeyboardFocus(SharedThis(this));
+            }
+            else { Summary=TEXT("This ground could not be opened. Choose another landscape."); Layout(); }
+            return;
+        }
         if (What==Choice::Roll) {Request();return;}
         if (What!=Choice::Begin || !CanLeave()) return;
         if (Actions.Survey) {StartSurvey();return;}
@@ -479,6 +520,8 @@ class SWorldPreview final : public SCompoundWidget
                     Add(Choice::EnterSeed,TEXT("Enter a seed"));
                 }
             }
+            if (Map && Receipt.Valid() && Actions.Walk && Actions.Advance && Actions.LeaveWalk)
+                Add(Choice::Walk,TEXT("Walk the terrain"));
             if (Actions.Saved) Add(Choice::Saved,TEXT("Saved journeys"));
             else if (Actions.NoSavedJourneys)
                 Options->AddSlot().AutoHeight().Padding(0,8,0,0)[Label(TEXT("No saved journeys yet"),11,Ink.Mist)];
@@ -494,7 +537,7 @@ class SWorldPreview final : public SCompoundWidget
         const FString Notice=Editing ? FString(TEXT("Previewing a seed does not create a save.")) :
             Travelling ? FString(TEXT("Waiting for the world to open…")) :
             Map && Actions.Survey && !CanLeave() ? FString(Spawn.IsSet() ?
-                TEXT("Preview only. World creation is unavailable.") : TEXT("Preview only. You can compare landscapes here. Travel is unavailable.")) :
+                TEXT("Preview only. World creation is unavailable.") : Actions.Walk ? TEXT("Explore dry ground near the start. This terrain survey leaves your journey unchanged and does not save.") : TEXT("Preview only. You can compare landscapes here. Travel is unavailable.")) :
             CanLeave() ? FString(TEXT("Leaving will discard unsaved progress. Earlier saves stay in your journal.")) :
                 FString(TEXT("Earlier saves stay in your journal."));
         const auto Columns=SNew(SHorizontalBox)
@@ -543,7 +586,7 @@ public:
     }
     ~SWorldPreview() override { Drop(true); }
     bool SupportsKeyboardFocus() const override { return true; }
-    void Tick(const FGeometry&,const double,const float) override
+    void Tick(const FGeometry&,const double,const float Seconds) override
     {
         if (Sheet.State!=Stage::Closed && !Live())
         {
@@ -551,6 +594,24 @@ public:
             ChildSlot[SNullWidget::NullWidget];
             if (Actions.Back) Actions.Back();
         }
+        else if (Walking)
+        {
+            auto Axis=[&](const FKey& Pos,const FKey& Neg){ return double(Held.Contains(Pos))-double(Held.Contains(Neg)); };
+            const FVector2D Move=MoveAxis+FVector2D(Axis(EKeys::W,EKeys::S),Axis(EKeys::D,EKeys::A));
+            const FVector2D Turn=LookAxis+FVector2D(Axis(EKeys::Right,EKeys::Left),Axis(EKeys::Up,EKeys::Down));
+            if (!Actions.Advance(Move,Turn,Seconds,High,ChangeSite,Readout)) {EndWalk();Layout();}
+            ChangeSite=false;
+        }
+    }
+    void OnFocusLost(const FFocusEvent&) override
+    {
+        Held.Reset();
+        MoveAxis=LookAxis=FVector2D::ZeroVector;
+    }
+    FReply OnKeyUp(const FGeometry&,const FKeyEvent& Event) override
+    {
+        Held.Remove(Event.GetKey());
+        return FReply::Handled();
     }
     FReply OnKeyChar(const FGeometry&,const FCharacterEvent& Event) override
     {
@@ -562,6 +623,21 @@ public:
     FReply OnKeyDown(const FGeometry&,const FKeyEvent& Event) override
     {
         const auto K=Event.GetKey();
+        if (Walking)
+        {
+            if (!Event.IsRepeat())
+            {
+                if (K==EKeys::Escape || K==EKeys::F10 || K==EKeys::Gamepad_FaceButton_Right || K==EKeys::Gamepad_Special_Right)
+                {
+                    EndWalk();
+                    Layout();
+                }
+                else if (K==EKeys::SpaceBar || K==EKeys::Gamepad_FaceButton_Top) High=!High;
+                else if (K==EKeys::F || K==EKeys::Gamepad_FaceButton_Left) ChangeSite=true;
+                else Held.Add(K);
+            }
+            return FReply::Handled();
+        }
         if (Editing && Selected>=Choice::Digit0 &&
             (K==EKeys::Up || K==EKeys::Gamepad_DPad_Up || K==EKeys::Down || K==EKeys::Gamepad_DPad_Down))
         {
@@ -586,6 +662,16 @@ public:
     }
     FReply OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& Event) override
     {
+        if (Walking)
+        {
+            const FKey K=Event.GetKey();
+            const float V=FMath::Abs(Event.GetAnalogValue())>.22f ? Event.GetAnalogValue() : 0.f;
+            if (K==EKeys::Gamepad_LeftY) MoveAxis.X=V;
+            if (K==EKeys::Gamepad_LeftX) MoveAxis.Y=V;
+            if (K==EKeys::Gamepad_RightX) LookAxis.X=V;
+            if (K==EKeys::Gamepad_RightY) LookAxis.Y=V;
+            return FReply::Handled();
+        }
         if (Event.GetKey()==EKeys::Gamepad_LeftY)
         {
             const float Axis=Event.GetAnalogValue();

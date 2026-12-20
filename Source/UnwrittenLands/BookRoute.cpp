@@ -969,6 +969,27 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
         FScreenshotRequest::RequestScreenshot(true);
         return;
     }
+    if (FParse::Param(Cmd,TEXT("ProvincePassage")))
+    {
+        if (Args[0].StartsWith(TEXT("TypeSeed")))
+        {
+            const FString Digits=Args[0].Mid(8);
+            if (Digits.IsEmpty() || Digits.Len()>10 || !Digits.IsNumeric()) return;
+            for (const TCHAR C:Digits)
+                FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C,FModifierKeysState(),0,false));
+            return;
+        }
+        for (const FKey& Key : {EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right,EKeys::SpaceBar,EKeys::F})
+        {
+            const bool Down=Args[0]==TEXT("Hold")+Key.ToString();
+            if (!Down && Args[0]!=TEXT("Lift")+Key.ToString()) continue;
+            const FKeyEvent Event(Key,FModifierKeysState(),0,false,0,0);
+            auto& Slate=FSlateApplication::Get();
+            if (Down) Slate.ProcessKeyDownEvent(Event);
+            else Slate.ProcessKeyUpEvent(Event);
+            return;
+        }
+    }
     for (const FKey& Key : {EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right,EKeys::Enter,EKeys::Escape})
     {
         if (Args[0]!=Key.ToString()) continue;

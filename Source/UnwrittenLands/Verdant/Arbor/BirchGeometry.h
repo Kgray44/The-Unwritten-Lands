@@ -158,6 +158,11 @@ struct Writer
     }
     void Paint(const Graph& g)
     {
+        PaintWith(g,*this);
+    }
+    template<class Foliage>
+    void PaintWith(const Graph& g,Foliage& foliage)
+    {
         T::Graph temp{};
         temp.Past=G::Tau*d(7)+.5*G::Tau;
         // Spruce's shared lower shaft builder has an 11 m tip limiter.
@@ -196,7 +201,7 @@ struct Writer
             Wood(arm.Main,arm.Radius,0.,true);
             if (arm.Main.Lost) continue;
             for (unsigned j=0;j<Nodes;++j)
-                Shoot(arm.Twig[j],.05*(j+1),(arm.LongMask&(1u<<j))!=0);
+                foliage.Shoot(arm.Twig[j],.05*(j+1),(arm.LongMask&(1u<<j))!=0);
         }
     }
 };

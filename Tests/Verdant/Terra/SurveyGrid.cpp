@@ -1,0 +1,96 @@
+#include "Verdant/Terra/ProvinceSurveyGrid.h"
+#include "Verdant/Arbor/SpurGrove.h"
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+namespace
+{
+namespace P=Terra::Province;
+namespace F=Verdant::Biosphere::ForestTiles;
+namespace G=F::SurveyGrove;
+namespace A=Verdant::Arbor::SpurGrove;
+#define VERIFY_SURVEY(ok) do { if (!(ok)) {std::fprintf(stderr,"survey failed line %d\n",__LINE__); std::abort();} } while (false)
+void Test(unsigned seed)
+{
+    std::atomic_bool cancelled=false;
+    const auto keep=[&]{return !cancelled.load();};
+    const auto map=Verdant::Province::Make(seed);
+    const auto g=P::Ground::SurveySpur(seed,map,cancelled);
+    VERIFY_SURVEY(g.Valid());
+    P::Survey::Grid grid;
+    grid.Select(g,map);
+    const auto& a=grid.Fall;
+    VERIFY_SURVEY(seed!=232 || (a && g.Digest()==0x99a651677a7bd471ull));
+    long long area=0;
+    int index=0,vertices=0;
+    std::vector<unsigned char> seen(2049*2049);
+    const auto node=[&](int x,int y){
+        VERIFY_SURVEY(std::abs(x)<=1024 && std::abs(y)<=1024);
+        if (!seen[(y+1024)*2049+x+1024]++)
+        {
+            ++vertices;
+            VERIFY_SURVEY(g.At(x,y).has_value());
+        }
+    };
+    VERIFY_SURVEY(grid.Build([&](int x,int y,int b,int c,int u,int v){
+        node(x,y);node(b,c);node(u,v);
+        const int twice=(c-y)*(u-x)-(b-x)*(v-y);
+        VERIFY_SURVEY(twice>0);
+        area+=twice;
+        if (twice==1)
+        {
+            const auto tri=g.Face(x+.25*(u-x),y+.25*(c-y));
+            VERIFY_SURVEY(b==x && v==y && c-y==u-x && tri && tri->X==x && tri->Y==y &&
+                tri->Step==c-y && grid.Offset(x,y,c-y)==index);
+        }
+        index+=3;
+        return true;
+    },keep));
+    VERIFY_SURVEY(area==2ll*2048*2048 && vertices<=grid.Fine*289+33400);
+    std::printf("Survey seed=%u cells=%d vertices=%d faces=%d reach=%d drop=%.3f\n",
+        seed,grid.Fine,vertices,index/3,a?a->Reach:-1,a?a->StageFallM:0.);
+    const auto prior=a ? 0x535652590200ull+2*a->Reach+(a->Hand>0) : 0x434c45415201ull;
+    const G::Gate gate{map,g,G::Version,1ull,prior,keep,[&](const F::Ticket&,const F::Query& q)->std::optional<bool>{
+        if (!a) return true;
+        const auto& r=q.Candidate;
+        const double x=r.Tree.X-a->Entry.X,y=r.Tree.Y-a->Entry.Y;
+        const double u=a->Look.X-a->Entry.X,v=a->Look.Y-a->Entry.Y;
+        const double t=std::clamp((x*u+y*v)/(u*u+v*v),0.,1.);
+        return std::hypot(x-u*t,y-v*t)>r.HoldM()+1.;
+    }};
+    for (int n=0;n<=int(a.has_value());++n)
+    {
+        const auto centre=n ? Verdant::Province::Point{a->Look.X,a->Look.Y} : map.Start;
+        auto forest=std::make_unique<G::Window>();
+        VERIFY_SURVEY(forest->PrepareAt(gate,centre));
+        const auto* proof=forest->Read(gate);
+        VERIFY_SURVEY(proof);
+        const auto art=A::Bind(*forest,gate,A::Art::Full);
+        VERIFY_SURVEY(art);
+        unsigned total=0;
+        for (unsigned tile=0;tile<G::Tiles;++tile)
+        {
+            const auto* owner=forest->Tile(gate,tile);
+            VERIFY_SURVEY(owner);
+            const auto batch=owner->Read();
+            for (unsigned i=0;i<batch.Rows.size();++i)
+            {
+                const auto& t=batch.Rows[i].Tree;
+                const double distance=std::hypot(t.X-centre.X,t.Y-centre.Y);
+                const unsigned lod=distance<18.?1u:distance<43.?2u:3u;
+                F::MixedModels::Spruce::Mesh mesh;
+                VERIFY_SURVEY(A::Emit(*forest,gate,*art,*owner,i,lod,mesh));
+                total+=unsigned(mesh.Vertices.size());
+            }
+        }
+        const auto& count=proof->Bindings;
+        std::printf("site=%d spruce=%u maple=%u birch=%u vertices=%u stamp=%llx\n",n,count[0],count[1],count[2],
+            total,static_cast<unsigned long long>(proof->Signature));
+        VERIFY_SURVEY(total<=640000);
+    }
+    cancelled=true;
+    VERIFY_SURVEY(!grid.Build([](auto...){return true;},keep));
+}
+}
+int main(){for (unsigned seed:{232u,204u,17437u}) Test(seed);}

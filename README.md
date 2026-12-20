@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-**[Grazing in Wildwood · Editor 158](docs/STATUS.md#grass-and-the-grazing-rabbit)** — Walk a few metres toward the white birch and pause. Look left into the grass. A resting rabbit can turn its head toward a green blade and chew. Watch how it holds its nose higher when it finds nothing within reach.
+**[Walking a surveyed island](docs/STATUS.md#walking-a-surveyed-island)** · Verified in the standalone editor. F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Use WASD, arrow keys and Space. Press F to visit the river and again to return. Escape takes you back to the map. This temporary survey leaves your saved journey unchanged.
+
+**[Grazing in Wildwood · Windows 158](docs/STATUS.md#grass-and-the-grazing-rabbit)** — Walk a few metres toward the white birch and pause. Look left into the grass. A resting rabbit can turn its head toward a green blade and chew. Watch how it holds its nose higher when it finds nothing within reach.
 
 **[A rabbit below the birches · Windows 157](docs/STATUS.md#a-rabbit-below-the-birches)** — From the Wildwood entrance, follow the white birch down to the grass. Watch a rabbit lower its head, listen and spring away as you approach. The [walk](Tests/Wildlife/RabbitWalk.md) uses the same residents as the previous version.
 

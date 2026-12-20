@@ -1,14 +1,30 @@
 # Genesis delivery log
 
+## Walking a surveyed island
+
+**PASS · UE 5.9 standalone editor, solo.** From F10 choose **Survey a world**, enter `232` and choose **Walk the terrain**. Use WASD and the arrows. Space looks down from above the same spot. F moves to the river if the bank passed its approach check. Walk towards the water and turn left to see the drop. F returns to the original grove. Escape returns to the map.
+
+[Valley159Q](../Tests/WayfinderII/SurveyWalk.md) opened three different two-kilometre surveys, walked at both sites, checked both eye heights and restored the original view in each case. All six forest signatures matched an independent native run. The trees have separate growth histories and generated branches. Grass placement uses shade from those same crowns.
+
+| Seed | Trees across two groves | Surveyed drop |
+|---|---:|---:|
+| 232 | 798 | 10.145 m |
+| 204 | 601 | 9.332 m |
+| 17437 | 575 | 8.975 m |
+
+All 1,974 tree models had distinct keys and each trunk passed a collision query. The cylinders cover lower trunks only. The raised view reveals the edges of the two 128 m planting areas. The river surface uses static water levels. Reflections on the steep face and stretched cliff textures need work. Opening the survey took 526–570 ms of synchronous terrain and grove work on the recorded routes. The runs included screenshots and diagnostics. Performance qualification remains open. This is a temporary survey camera with checked dry footing. The existing character and equipment stay at home. No saved settlement, animal populations, rope anchors, canoe access, continuous route between sites or multiplayer verified here.
+
 ## Swimming through Wildwood
 
 **Editor study only.** [Beaver side views and creek measurements](../Tests/Wildlife/BeaverWater.md#side-view-and-channel-replay) compare two skins on the same four clips. Both imported in UE 5.9 after frame alignment. The new weights removed the sharp fold below the belly. Wildwood supplied one sloping section that passed the short stroke screen. The animal is absent from ordinary play. Continuous depth, current response, bank access and escape remain open.
 
 ## Grass and the grazing rabbit
 
+**Windows 158 · `6e78412a` · published.** Open F10 → Explore Verdant Valleys → Wildwood. Pause beside the first white birch and look down into the grass. The Windows smoke walk passed, including five searches with no green blade in reach. The longer editor walk below is where actual bites were observed.
+
 **PASS · UE 5.9 standalone editor, solo Wildwood.** In [the birch walk](../Tests/Wildlife/RabbitWalk.md#looking-for-a-blade) the same rabbit turned into a reachable green blade. It sniffed higher where nothing qualified. The original table failed against the installed grass reductions. Rebuilding the table from all three levels found 113 shared green strips. Browse158H recorded 13 unsuccessful searches and three bouts. The posed jaw crossed the selected resting strip at every level in all 73 chewing samples. The peak lower lip gap to a centreline was 1.70 mm.
 
-Browse158I removed the extra terrain, blade and meadow diagnostics. It matched all 56 site records, the same 752 path samples for rabbit 2670579147 from second 36 onward and the same 73 chewing records. The 12-second camera hold captured 288 consecutive frames. Moving grass can mask the mouth. GPU blade deformation, co-op and packaged behavior remain unverified. Grazing changes the pose only. It leaves the plant, population, travel and save state intact.
+Browse158I removed the extra terrain, blade and meadow diagnostics. It matched all 56 site records, the same 752 path samples for rabbit 2670579147 from second 36 onward and the same 73 chewing records. The 12-second camera hold captured 288 consecutive frames. Moving grass can mask the mouth. GPU blade deformation, co-op and a successful bite in the packaged build remain unverified. Grazing changes the pose only. It leaves the plant, population, travel and save state intact.
 
 ## A rabbit below the birches
 

@@ -152,7 +152,11 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
 #endif
     // One rendered scene, with a transient POV override only during the
     // first solo visit to the menu. Never move the walker or set view target.
-    if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty())
+    // Preserve the opening framing for the menu, except while a live
+    // terrain survey owns this controller's view.
+    const auto* SurveyView=PC->GetViewTarget();
+    if (auto* Scene = OpeningIsland.Get(); Scene && Scene->Ready && !Scene->ReferenceViews.IsEmpty() &&
+        !(SurveyView && SurveyView->ActorHasTag(TEXT("WayfinderTerrainSurvey"))))
     {
         const auto& CoastView = Scene->ReferenceViews[0];
         if (!FramedWorld.IsSet() || FramedWorld.GetValue() != Scene->WorldId)

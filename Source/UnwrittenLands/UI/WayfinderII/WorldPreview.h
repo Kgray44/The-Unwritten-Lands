@@ -3,6 +3,8 @@
 #include "ProvinceReceipt.h"
 
 class FWayfinderSession;
+class APlayerController;
+class AIsland;
 class SWidget;
 
 namespace WayfinderII
@@ -50,6 +52,9 @@ struct FWorldActions
     TFunction<void(uint64,ProvinceReceipt,FTravelResult)> Commit;
     TFunction<bool()> Current; // same owner, profile, menu and world
     bool NoSavedJourneys=false;
+    TFunction<bool(uint64,ProvinceReceipt,APlayerController&,AIsland&)> Walk;
+    TFunction<bool(FVector2D,FVector2D,float,bool,bool,FString&)> Advance;
+    TFunction<void()> LeaveWalk;
 };
 
 FWorldActions NewProvinceSurvey();

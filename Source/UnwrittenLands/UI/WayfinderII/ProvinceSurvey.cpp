@@ -1,4 +1,5 @@
 #include "ProvinceDelivery.h"
+#include "SurveyWalk.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
 #include "Async/Async.h"
 #include "Async/TaskGraphInterfaces.h"
@@ -36,6 +37,7 @@ struct FDraft
     std::atomic_bool Cancelled{false};
     Verdant::Province::Chart Layout;
     Terra::Province::Ground Terrain;
+    TUniquePtr<FSurveyRelief> Relief;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TUniquePtr<Verdant::Province::Pilot::Window> Area;
 #endif
@@ -44,6 +46,7 @@ struct FSlot
 {
     uint64 Serial=0;
     bool Waiting=false;
+    TUniquePtr<FSurveyWalk> Visit;
     TSharedPtr<FDraft,ESPMode::ThreadSafe> Active;
 };
 }
@@ -63,6 +66,34 @@ FWorldActions NewProvinceSurvey()
     using namespace SurveyHost;
     const auto Slot=MakeShared<FSlot,ESPMode::ThreadSafe>();
     FWorldActions Actions;
+    Actions.Walk=[Slot](uint64 Ticket,ProvinceReceipt Receipt,APlayerController& Player,AIsland& Island){
+        const auto Job=Slot->Active;
+        if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() || !Job->Relief ||
+            !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return false;
+        auto Visit=MakeUnique<FSurveyWalk>();
+        if (!Visit->Open(Player,Island,Job->Layout,Job->Terrain,*Job->Relief)) return false;
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_WALK open=1 ground=%016llx x_cm=%.3f y_cm=%.3f z_cm=%.3f nodes=%d"),
+            Receipt.Ground,Visit->Feet.X,Visit->Feet.Y,Visit->Feet.Z,Job->Relief->Rock.ProcVertexBuffer.Num());
+        Slot->Visit=MoveTemp(Visit);
+        return true;
+    };
+    Actions.Advance=[Slot](FVector2D Travel,FVector2D Turn,float Dt,bool High,bool Jump,FString& Info){
+        const auto& Job=Slot->Active;
+        return Job && !Job->Cancelled.load() && Slot->Visit && Job->Relief &&
+            Slot->Visit->Move(Job->Terrain,*Job->Relief,Travel,Turn,Dt,High,Jump,Info);
+    };
+    Actions.LeaveWalk=[Slot]{
+        if (!Slot->Visit) return;
+        auto Visit=MoveTemp(Slot->Visit);
+        const auto PC=Visit->Player;
+        const auto Previous=Visit->Previous;
+        const auto Feet=Visit->Feet;
+        const auto Distance=Visit->Distance;
+        const int32 Steps=Visit->Steps;
+        Visit.Reset();
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_WALK exit=1 steps=%d distance_m=%.4f x_cm=%.3f y_cm=%.3f z_cm=%.3f restored=%d"),
+            Steps,Distance,Feet.X,Feet.Y,Feet.Z,int(PC.IsValid() && PC->GetViewTarget()==Previous.Get()));
+    };
     Actions.Cancel=[Slot](uint64 Ticket){
         check(IsInGameThread());
         if (Slot->Waiting && !Ticket)
@@ -73,6 +104,7 @@ FWorldActions NewProvinceSurvey()
         }
         if (!Slot->Active || (Ticket && Ticket!=Slot->Active->Ticket)) return;
         Retiring=true;
+        Slot->Visit.Reset();
         Slot->Active->Cancelled.store(true);
         Slot->Active.Reset();
     };
@@ -109,6 +141,21 @@ FWorldActions NewProvinceSurvey()
                 if (!Job->Area->Prepare(Job->Layout,Job->Terrain,Keep)) Job->Area.Reset();
             }
 #endif
+            if (Image && Keep())
+            {
+                Job->Relief=MakeUnique<FSurveyRelief>();
+                const double Began=FPlatformTime::Seconds();
+                const bool Built=Job->Relief->Prepare(Job->Layout,Job->Terrain,Keep);
+                const double Sculpted=FPlatformTime::Seconds();
+                const auto& Falls=Job->Relief->Grid.Fall;
+                const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
+                    Job->Ticket,Version,Falls) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
+                    Job->Cancelled,Job->Ticket,Version,Falls,true));
+                if (Keep())
+                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
+                        int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);
+                if (!Planted) Job->Relief.Reset();
+            }
             if (!Keep()) Job->Terrain=Terra::Province::Ground{};
             if (IsEngineExitRequested() || !FTaskGraphInterface::IsRunning()) return;
             AsyncTask(ENamedThreads::GameThread,[Slot,Job,Ready=MoveTemp(Ready),Image=MoveTemp(Image)]() mutable {
