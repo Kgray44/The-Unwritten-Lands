@@ -139,7 +139,7 @@ struct FLocal
                     }
             }
             if (Motion.Observed && Motion.Observed->Sliding)
-                Motion.Observed->ObserveFan(Particle,Fan,Lens);
+                Motion.Observed->ObserveFan(Particle,Fan,Lens,Motion.Site);
             if (Measure && Lens.Contains(Fan))
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
@@ -316,7 +316,9 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         if (Forest && Forest->StormAir(Island,FVector(Eye.X,Eye.Y,Eye.Z),Trunk))
             Motion.Site=Trunk.For(static_cast<AActor*>(&Island),GFrameCounter,Stand->Snapshot());
         static const bool CatchLeaves=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrLeafSlide"));
+        static const bool FitLeaves=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrLeafFit"));
         Motion.CatchLeaves=Motion.Site && CatchLeaves;
+        Motion.FitLeaves=Motion.CatchLeaves && FitLeaves;
         if (Motion.Site && Witness) Motion.Observed=&Effect;
     }
 #endif
@@ -332,9 +334,10 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Motion.Observed && Motion.CatchLeaves && (Effect.Sliding || Effect.Embedded))
-        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BARK generation=%llu event=%llu tick=%llu sliding=%u embedded=%u drawn=%u framed=%u parent=%llu"),
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BARK generation=%llu event=%llu tick=%llu sliding=%u embedded=%u drawn=%u framed=%u parent=%llu fitted=%d min_mm=%.5f max_mm=%.5f"),
             uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),Effect.Sliding,Effect.Embedded,
-            Effect.Drawn,Effect.Framed,uint64(Effect.FirstParent));
+            Effect.Drawn,Effect.Framed,uint64(Effect.FirstParent),int(Motion.FitLeaves),
+            1000.*Effect.NearestM,1000.*Effect.FarthestM);
     if (Motion.Observed)
         UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u cross=%.8f neg=%u pos=%u"),
             uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),

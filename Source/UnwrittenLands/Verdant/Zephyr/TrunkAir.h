@@ -1,6 +1,6 @@
 #pragma once
 #include "Blade.h"
-#include "LeafSlide.h"
+#include "LeafFit.h"
 
 namespace Verdant::Zephyr::TrunkAir
 {
@@ -140,6 +140,7 @@ struct Effect
     double PeakLee{},PeakCling{};
     unsigned Sliding{},Embedded{},Drawn{},Framed{};
     std::uint64_t FirstParent{};
+    double NearestM=-1.,FarthestM=-1.;
     // One Advance and Render only. Slots are fixed and never reused
     // between the motion step and submission of this frame's draw list.
     std::array<const Flake*,Pool::Budget> Contacts{};
@@ -147,16 +148,31 @@ struct Effect
     {
         if (Sliding<Contacts.size()) Contacts[Sliding++]=&f;
     }
-    void ObserveFan(const Flake& f,const std::array<Vertex,Stride>& fan,const Framing& lens)
+    void ObserveFan(const Flake& f,const std::array<Vertex,Stride>& fan,const Framing& lens,
+                    const Sample* shape=nullptr)
     {
         for (unsigned i=0;i<Sliding;++i)
-            if (Contacts[i]==&f)
+            if (Contacts[i]==&f && f.State==Phase::Air)
             {
                 ++Drawn;
                 if (lens.Contains(fan))
                 {
                     ++Framed;
                     if (!FirstParent) FirstParent=f.Parent;
+                    // Measure the drawn vertices after distance and age fades.
+                    // Bounds the nearest point from above, not a visibility test.
+                    if (shape)
+                    {
+                        double nearest=100.;
+                        for (const auto& vertex:fan)
+                        {
+                            const auto p=shape->Axes(vertex.Point-shape->Origin);
+                            for (const auto& s:shape->Bole)
+                                nearest=std::min(nearest,std::sqrt(LeafSlide::Radial(s,p).Squared())-s.Radius);
+                        }
+                        NearestM=Framed==1 ? nearest : std::min(NearestM,nearest);
+                        FarthestM=std::max(FarthestM,nearest);
+                    }
                 }
                 return;
             }
@@ -168,6 +184,7 @@ struct Motion
     const Sample* Site{};
     Effect* Observed{};
     bool CatchLeaves=false;
+    bool FitLeaves=false;
     void operator()(Flake& f,Breeze air,double dt) const
     {
         if (Site && f.State!=Phase::Float && f.Type!=Kind::Bee &&
@@ -205,11 +222,11 @@ struct Motion
                 }
             }
         }
-        const V start=f.P;
-        Move(f,air,dt);
-        if (CatchLeaves && Site)
+        if (CatchLeaves && Site && f.Parent && f.Type<=Kind::Samara)
         {
-            const auto result=LeafSlide::Deflect(*Site,start,f);
+            const Flake prior=f;
+            Move(f,air,dt);
+            const auto result=FitLeaves ? LeafSlide::Fit(*Site,prior,f) : LeafSlide::Deflect(*Site,prior.P,f);
             if (result==LeafSlide::Result::Embedded)
             {
                 // Retire an overlapping cosmetic particle, never respawn
@@ -219,6 +236,7 @@ struct Motion
             }
             else if (Observed && result==LeafSlide::Result::Slide) Observed->ObserveSlide(f);
         }
+        else Move(f,air,dt);
     }
 
     Sunbeam Filter(const Flake& f,Sunbeam beam) const
