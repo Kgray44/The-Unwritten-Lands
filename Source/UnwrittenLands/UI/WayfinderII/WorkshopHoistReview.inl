@@ -44,18 +44,30 @@
                 if (Key==TEXT("Drum")) return Raw.BarrelCm==5. && Site(Kind::Drum,-15,135,142);
                 if (Key==TEXT("Load")) return Raw.PayloadKg==4. && Site(Kind::Load,-15,130,35);
                 if (Key==TEXT("Limit")) return Site(Kind::Limit,33,130,85);
+                if (Key==TEXT("Bed")) return Site(Kind::Limit,33,152,35);
+                if (Key==TEXT("RiseBack")) return Site(Kind::Switch,33,145,215);
+                if (Key==TEXT("FallFeed")) return Site(Kind::Switch,33,165,245);
+                if (Key==TEXT("FallBack")) return Site(Kind::Switch,33,205,215);
                 return false;
             }
+            int Foot=-1,RiseBack=-1,FallFeed=-1,FallBack=-1;
             int A=-1,B=-1,D=-1,G=-1,M=-1,R=-1,T=-1,Q=-1,Small=-1,Large=-1;
             for (int I=0;I<L.Count;++I)
             {
                 const auto& P=L.Parts[I];
-                if (P.Type==Kind::Switch) (P.Pos.Y<75. ? A : D)=I;
+                if (P.Type==Kind::Switch)
+                {
+                    if (P.Pos.Y<75.) A=I;
+                    else if (FMath::Abs(P.Pos.Y-145.)<=5.) RiseBack=I;
+                    else if (FMath::Abs(P.Pos.Y-165.)<=5.) FallFeed=I;
+                    else if (FMath::Abs(P.Pos.Y-205.)<=5.) FallBack=I;
+                    else D=I;
+                }
                 if (P.Type==Kind::Generator) G=I;
                 if (P.Type==Kind::Battery) B=I;
                 if (P.Type==Kind::Motor) M=I;
                 if (P.Type==Kind::Drum) R=I;
-                if (P.Type==Kind::Limit) T=I;
+                if (P.Type==Kind::Limit) (P.BedRoller() ? Foot : T)=I;
                 if (P.Type==Kind::Load) Q=I;
                 if (P.Type==Kind::Gear && P.Teeth.Count==20) Small=I;
                 if (P.Type==Kind::Gear && P.Teeth.Count==40) Large=I;
@@ -65,7 +77,8 @@
             {
                 const auto Slot=Key[0];
                 const int I=Slot=='A' ? A : Slot=='B' ? B : Slot=='D' ? D : Slot=='G' ? G :
-                    Slot=='M' ? M : Slot=='T' ? T : Slot=='Q' ? Q : -1;
+                    Slot=='M' ? M : Slot=='T' ? T : Slot=='Q' ? Q : Slot=='U' ? D :
+                    Slot=='V' ? RiseBack : Slot=='F' ? Foot : Slot=='J' ? FallFeed : Slot=='K' ? FallBack : -1;
                 if (I<0) return false;
                 const auto& P=L.Parts[I];
                 const auto Point=Key[1]=='X' ? P.Pos : P.Post(Key[1]=='1' ? 1 : 0);
@@ -114,7 +127,8 @@
                 }
                 return false;
             }
-            if (Key!=TEXT("Sample") || Hover.Op!=Action::Pick || Hover.Index>=0 ||
+            const bool Dual=Key==TEXT("Dual");
+            if ((!Dual && Key!=TEXT("Sample")) || Hover.Op!=Action::Pick || Hover.Index>=0 ||
                 (Hover.Item!=Sled.Id && Hover.Item!=Roller.Id)) return false;
             const auto* Live=Jig::HoistReading(View,Sled.Id);
             if (!Live || !Live->HeightM || !Live->LiftJ || !Live->LineMps || !Live->TensionN) return false;
@@ -124,6 +138,27 @@
                 return false;
             };
             if (!Joined(G,0,A,0) || !Joined(A,1,B,0) || !Joined(B,1,G,1) || !Joined(B,0,D,0)) return false;
+            if (Dual)
+            {
+                if (Foot<0 || RiseBack<0 || FallFeed<0 || FallBack<0 || L.Wires!=13 ||
+                    !Jig::BedSeat(Sled,L.Parts[Foot]) || !L.Parts[Foot].BedRoller() ||
+                    !Joined(D,1,T,0) || !Joined(T,1,M,0) || !Joined(M,1,RiseBack,1) ||
+                    !Joined(RiseBack,0,B,1) || !Joined(B,0,FallFeed,0) || !Joined(FallFeed,1,Foot,0) ||
+                    !Joined(Foot,1,M,1) || !Joined(M,0,FallBack,1) || !Joined(FallBack,0,B,1) ||
+                    Sled.PayloadKg!=4. || L.Parts[R].BarrelCm!=5.) return false;
+                Jig::ReturnPath Path;
+                Jig::TwoStops(View,Path);
+                if (!Path.Complete || Path.Switch[0]!=Run.Id || Path.Switch[1]!=L.Parts[RiseBack].Id ||
+                    Path.Switch[2]!=L.Parts[FallFeed].Id || Path.Switch[3]!=L.Parts[FallBack].Id) return false;
+                UE_LOG(LogTemp,Display,TEXT("BENCH_DUAL binding=%llu ids=%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u wires=%d u=%d v=%d d=%d r=%d top=%d bed=%d joules=%.12f amps=%.12f height=%.12f speed=%.12f tension=%.12f lift=%.12f spin=%.12f"),
+                    uint64(View.Seen.Binding),Pack.Id,Motor.Id,Run.Id,L.Parts[Small].Id,L.Parts[Large].Id,
+                    L.Parts[R].Id,Sled.Id,Roller.Id,L.Parts[Foot].Id,L.Parts[RiseBack].Id,
+                    L.Parts[FallFeed].Id,L.Parts[FallBack].Id,L.Parts[A].Id,L.Parts[G].Id,L.Wires,
+                    int(Run.Closed),int(L.Parts[RiseBack].Closed),int(L.Parts[FallFeed].Closed),
+                    int(L.Parts[FallBack].Closed),int(Roller.Pressed),int(L.Parts[Foot].Pressed),
+                    *Cell->StoredJ,*Cell->BatteryA,*Live->HeightM,*Live->LineMps,*Live->TensionN,*Live->LiftJ,L.Parts[R].Spin);
+                return true;
+            }
             if (!(L.Wires==7 && Joined(D,1,T,0) && Joined(T,1,M,0) && Joined(M,1,B,1)) &&
                 !(L.Wires==6 && Joined(D,1,M,1) && Joined(M,0,B,1))) return false;
             UE_LOG(LogTemp,Display,TEXT("BENCH_HOIST binding=%llu ids=%u,%u,%u,%u,%u,%u,%u,%u wires=%d run=%d pressed=%d joules=%.12f height=%.12f speed=%.12f tension=%.12f lift=%.12f spin=%.12f"),

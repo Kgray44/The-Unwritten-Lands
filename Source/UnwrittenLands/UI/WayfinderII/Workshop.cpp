@@ -1742,6 +1742,21 @@ public:
         auto& H=*Host.Get();
         const auto& S=H.Read();
         if (!Jig::InView(HUD) || S.Read.Status!=Bench::Result::Available) return false;
+        // All guide text and highlights for this draw share the same installed circuit.
+        const bool DualStops=Guiding && Jig::BedFitted(S.Installed);
+        Jig::ReturnPath MotorPath;
+        std::optional<Jig::WinchStep> Advice;
+        const auto ReadWinch=[&]() -> const Jig::WinchStep&
+        {
+            if (!Advice) Advice=DualStops ? Jig::TwoStops(S,MotorPath) : Jig::WinchGuide(S);
+            return *Advice;
+        };
+        const auto ReadLead=[&]()
+        {
+            if (!DualStops) return Jig::StarterHint(S.Installed);
+            ReadWinch();
+            return MotorPath.Next;
+        };
         const FFieldInk Ink(*HUD.Session);
         const float Width=Surface.ClipX,Height=Surface.ClipY;
         if (Width<480 || Height<270) return false;
@@ -1866,7 +1881,7 @@ public:
             // the lower legend. Failure and notice text retain priority.
             if (Guiding && !Hand.Moving() && !Bypass)
             {
-                const auto Step=Jig::WinchGuide(S);
+                const auto Step=ReadWinch();
                 if (Step.Stock==Stock)
                     Help=FString(UTF8_TO_TCHAR(Step.Title))+TEXT("     ")+UTF8_TO_TCHAR(Step.Detail);
             }
@@ -2034,7 +2049,7 @@ public:
                     TEXT("Choose a post      C   Crank      Esc   Finish wiring");
                 // Give the starter circuit a next step only while its
                 // three devices are unambiguous. Never force that route.
-                const auto Hint=Jig::GuideLead(S,Guiding);
+                const auto Hint=ReadLead();
                 if (Hint)
                 {
                     Help=FString(UTF8_TO_TCHAR(Hint->Text))+TEXT("      ")+Cancel;
@@ -2042,9 +2057,9 @@ public:
                         if (Hint->Pair.Uses(Mark.Item,Mark.Pin))
                             Jig::Stud(HUD,Mark.Pixel.X,Mark.Pixel.Y,2.5*Unit,Ink.Brass);
                 }
-                else if (Guiding && Jig::BedFitted(S.Installed))
+                else if (Guiding && DualStops)
                 {
-                    const auto Step=Jig::WinchGuide(S);
+                    const auto Step=ReadWinch();
                     Help=(Pad ? FString(TEXT("B   Finish wiring     ")) : FString(TEXT("Esc   Finish wiring     ")))+
                         UTF8_TO_TCHAR(Step.Title);
                 }
@@ -2197,17 +2212,16 @@ public:
                 if (Port.Type!=Bench::PortKind::Post || Port.Pin!=Hover.Index) continue;
                 FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
                 if (P.Type==Jig::Kind::Limit) Title=P.BedRoller() ? TEXT("Bed limit") : TEXT("Top limit");
-                if (Guiding && P.Type==Jig::Kind::Switch && Jig::BedFitted(S.Installed))
+                if (Guiding && P.Type==Jig::Kind::Switch && DualStops)
                 {
-                    Jig::ReturnPath Path;
-                    Jig::TwoStops(S,Path);
-                    if (const char* Role=Path.Role(P.Id)) Title=UTF8_TO_TCHAR(Role);
+                    ReadWinch();
+                    if (const char* Role=MotorPath.Role(P.Id)) Title=UTF8_TO_TCHAR(Role);
                 }
                 Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,
                     P.Type==Jig::Kind::Limit ? (Port.Pin ? TEXT("1") : TEXT("0")) : (Port.Pin ? TEXT("-") : TEXT("+")),
                     Port.Attached,Port.Attached==1 ? TEXT("wire") : TEXT("wires"),
                     Leads.Started() ? TEXT("Choose end") : TEXT("Start wire"));
-                if (const auto Hint=Jig::GuideLead(S,Guiding); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
+                if (const auto Hint=ReadLead(); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
                     Help+=TEXT("     Suggested connection");
             }
         }
@@ -2249,20 +2263,19 @@ public:
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
             {
-                if (Guiding && Jig::BedFitted(S.Installed))
+                if (Guiding && DualStops)
                 {
-                    Jig::ReturnPath Path;
-                    const auto Cue=Jig::TwoStops(S,Path);
-                    if (const char* Role=Path.Role(Hover.Item))
+                    const auto Cue=ReadWinch();
+                    if (const char* Role=MotorPath.Role(Hover.Item))
                         Help=FString(UTF8_TO_TCHAR(Role))+(S.Installed.Parts[I].Closed ? TEXT("    Closed") : TEXT("    Open"));
                     if (Cue.SwitchToOpen==Hover.Item)
                         Help+=Pad ? TEXT("     A   Open switch") : TEXT("     Click to open switch");
                     else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
                 }
                 else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
-                if (Guiding && S.Installed.Parts[I].Closed && !Jig::BedFitted(S.Installed))
+                if (Guiding && S.Installed.Parts[I].Closed && !DualStops)
                 {
-                    const auto Cue=Jig::WinchGuide(S);
+                    const auto Cue=ReadWinch();
                     if (Cue.SwitchToOpen==Hover.Item)
                         Help=FString(UTF8_TO_TCHAR(Cue.Title))+(Pad ? TEXT("     A   Open switch") :
                             TEXT("     Click to open switch"));
@@ -2377,7 +2390,7 @@ public:
             if (Guiding && !Notice && !Hover.Item && !SelectedWire && !Pull.Held() &&
                 (Hover.Op==Action::None || Hover.Op==Action::Guide || Hover.Op==Action::Lift))
             {
-                const auto Step=Jig::WinchGuide(S);
+                const auto Step=ReadWinch();
                 // Leave status and denials intact. Suppress unrelated starter
                 // hints while the guide is explicitly teaching a different rig.
                 if (Hover.Op!=Action::Lift && !S.Overcurrent && !S.Overload && !ChargeCue)

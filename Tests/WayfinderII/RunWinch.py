@@ -11,14 +11,14 @@ import Package
 import UnrealLease
 
 
-def run(key, resume):
+def run(key, resume, dual=False):
     if not re.fullmatch(r"Hoist[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
     folder = Package.ROOT / "Tests" / ("BookRoute-" + key)
     if log.exists() or folder.exists():
         raise FileExistsError(key)
-    events = WorkshopWinch.route(resume)
+    events = WorkshopWinch.route(resume, dual)
     end = int(events.split(",")[-1].split(":")[0]) + 72
     command = [
         Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
@@ -33,7 +33,7 @@ def run(key, resume):
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
     if code:
         raise SystemExit(code)
-    result = WorkshopWinch.verify(log.read_text(errors="replace"), resume)
+    result = WorkshopWinch.verify(log.read_text(errors="replace"), resume, dual)
     expected = sum(e.endswith(" Frame") or e.endswith(" BenchFrame") for e in events.split(","))
     actual = len(list((folder / "Saved/Screenshots").rglob("ScreenShot*.png")))
     if actual != expected:
@@ -44,6 +44,8 @@ def run(key, resume):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key")
-    parser.add_argument("--resume", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true")
+    mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
     args = parser.parse_args()
-    run(args.key, args.resume)
+    run(args.key, args.resume, args.dual)
