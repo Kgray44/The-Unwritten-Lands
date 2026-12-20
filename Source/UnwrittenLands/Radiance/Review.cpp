@@ -2,6 +2,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "FieldReview.h"
+#include "LightReadback.h"
 #include "Readback.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -77,6 +78,9 @@ struct FObservation
     FSubmission Data;
     TMap<uint32, FPrevious> History;
     FReadQueue Reads;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FLightQueue Light;
+#endif
 
     void BackBuffer(SWindow& Window, ISlateViewportProvider& Provider)
     {
@@ -101,6 +105,10 @@ struct FObservation
         }
         Reads.Drain(Data.Frame);
         ReportView(V, Data, Rect);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (!Light.Pending.IsEmpty()) Light.Drain(Data.Frame);
+        if (Data.bLight) Light.Queue(Graph, V, Rect, Data.bWetSites);
+#endif
         if (Data.Points.IsEmpty() || !Key || V.GetFeatureLevel() < ERHIFeatureLevel::SM5 ||
             !V.ViewMatrices.IsPerspectiveProjection() || V.StereoPass != EStereoscopicPass::eSSP_FULL) return;
 
@@ -219,7 +227,12 @@ public:
         Next.Dynamic = int32(Info.Status);
         auto* Client = GEngine->GameViewport.Get();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        ReviewField(Client->GetWorld(), Family);
+        if (FieldEnabled(Client->GetWorld(), Family))
+        {
+            ReviewField(Client->GetWorld(), Family);
+            Next.bLight = CaptureLight(Next.Frame);
+            Next.bWetSites = Next.bLight && FParse::Param(FCommandLine::Get(),TEXT("RadianceLightWet"));
+        }
 #endif
         if (Client->Viewport) Next.WindowMode = int32(Client->Viewport->GetWindowMode());
 #if UE_BUILD_DEVELOPMENT
@@ -322,6 +335,11 @@ void Stop()
         [State = Review->Render](FRHICommandListImmediate&)
         {
             State->Reads.Drain(MAX_uint64);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            State->Light.Drain(MAX_uint64);
+            if (!State->Light.Pending.IsEmpty())
+                UE_LOG(LogTemp, Warning, TEXT("RAD_LIGHT_DROP reason=pending count=%d"), State->Light.Pending.Num());
+#endif
             UE_LOG(LogTemp, Display, TEXT("RAD_STOP pending=%d"), State->Reads.Pending.Num());
             State->Reads.Pending.Reset();
         });

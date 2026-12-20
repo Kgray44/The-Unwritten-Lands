@@ -57,6 +57,10 @@ struct FSubmission
     int32 WindowMode = -1;
     float Dpi = -1;
     double Time = 0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool bLight = false;
+    bool bWetSites = false;
+#endif
 };
 
 inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)

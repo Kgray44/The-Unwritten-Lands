@@ -19,7 +19,7 @@ namespace Radiance
 {
 // Observations of standard map actors on the game thread. No world, component
 // or CVar is retained or edited. The renderer may still skip a configured pass.
-inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
+inline bool FieldEnabled(UWorld* World, const FSceneViewFamily& Family)
 {
     static const bool Enabled = []()
     {
@@ -33,9 +33,28 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
             FParse::Value(Args,TEXT("-UserDir="),Directory) && !Directory.IsEmpty() && !FPaths::IsRelative(Directory) &&
             FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Directory);
     }();
+    return Enabled && World && World->WorldType == EWorldType::Game &&
+        World->GetNetMode() == NM_Standalone && Family.Scene == World->Scene;
+}
+
+inline bool CaptureLight(uint64 Frame)
+{
+    static const FIntPoint Range = []()
+    {
+        int32 Start=0, Count=0;
+        const TCHAR* Args = FCommandLine::Get();
+        if (!FParse::Value(Args,TEXT("-RadianceLightStart="),Start) ||
+            !FParse::Value(Args,TEXT("-RadianceLightCount="),Count) ||
+            Start < 1 || Count < 1 || Count > 512) return FIntPoint::ZeroValue;
+        return FIntPoint(Start,Count);
+    }();
+    return Frame >= uint64(Range.X) && Frame-uint64(Range.X) < uint64(Range.Y);
+}
+
+inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
+{
     const uint64 Frame = Family.FrameCounter;
-    if (!Enabled || !Frame || Frame % 24 != 1 || !World || World->WorldType != EWorldType::Game ||
-        World->GetNetMode() != NM_Standalone || Family.Scene != World->Scene) return;
+    if (!Frame || Frame % 24 != 1) return;
 
     const auto Setting = [](const TCHAR* Name)
     {
