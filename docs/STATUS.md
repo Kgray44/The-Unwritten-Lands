@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## Grass and the grazing rabbit
+
+**Source comparison only · Unreal NOT RUN.** The guarded [browse comparison](../Tests/Wildlife/RabbitWalk.md#looking-for-a-blade) reads individual green stems on live meadow instances. It limits the turn to the neck. Without a reachable stem a rabbit sniffs higher over bare ground and keeps its jaw closed. At 63 recorded landings the minimum jaw height was 56.84 mm for the modeled sniff and 22.28 mm for grazing. The source comparison has no evidence yet of a reachable stem in the actual walk. The field camera subject centre also follows the tilt of the submitted torso. Check the BirchFoot view again.
+
 ## A rabbit below the birches
 
 **1892ab73 · Development Editor solo PASS.** Wildwood now animates a native 27-joint brush rabbit on its existing patch of ground. It crouches to graze, lifts its ears and bounds away under the birch where the pine squirrel lives. The shielded shelter encounter remains separate. [Repeat the walk](../Tests/Wildlife/RabbitWalk.md).

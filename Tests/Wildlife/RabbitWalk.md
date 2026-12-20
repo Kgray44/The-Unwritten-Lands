@@ -35,10 +35,11 @@ override it.
 
 The optional `-WildBrowse` comparison uses the currently registered meadow
 patches during a stationary feeding bout. It checks up to 16 instances
-and 45 green blades per instance. The rabbit can turn its neck up to
+and 45 green blades per instance. Only rabbits within 12 metres of a player camera search.
+The rabbit can turn its neck up to
 0.34 radians toward a stem within two model centimetres at the predicted
-jaw height in all three authored levels. Where none qualifies it lowers
-its head and sniffs. A moving or removed patch loses the chewing cue.
+jaw height in all three authored levels. Where none qualifies it makes
+a shallower sniff. A moving or removed patch loses the chewing cue.
 Local plant availability has no effect on movement, the number of
 rabbits, food depletion or saves.
 

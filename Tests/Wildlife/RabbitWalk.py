@@ -42,7 +42,12 @@ def read(path, native):
         live=re.findall(r'WILDS_RABBIT id=(\d+) time=(\S+) .*?planted=(\d) graze=(\S+)',visit)
         assert [(i,t) for i,t,*_ in live]==[(i,t) for i,t,*_ in rows]
         assert all(0.<=float(g)<=1. for _,_,_,g in live)
-        assert any(i==who and float(g)>.99 for i,_,_,g in live)
+        if '-WildBrowse' not in command:
+            assert any(i==who and float(g)>.99 for i,_,_,g in live)
+        else:
+            # Preserve the control requirement above. Bare ground can
+            # legitimately prevent a full bite on this particular rabbit.
+            assert any(i==who and float(g)>.35 for i,_,_,g in live)
         print('frames holding previous support',sum(int(p) for _,_,p,_ in live))
         rabbit=[(float(t),int(a),float(h),float(e),float(b)) for i,t,a,h,e,b,*_ in rows if i==who]
         assert any(h>.25 and not a and b==0 for t,a,h,e,b in rabbit)

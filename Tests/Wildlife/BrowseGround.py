@@ -54,6 +54,20 @@ def test(glb,grid,log):
                 minimum=min(minimum,gap.min())
                 jaw=min(jaw,gap[:,slice(*body.art.parts['jaw'])].min())
         assert minimum>0. and jaw>1.
+        # No blade, no chewing. Check the shallow postures through the
+        # full rest range against the same recorded terrain contacts.
+        body.yaw=0.
+        sniff=np.inf
+        for idle in [0.,.65,1.]:
+            skin,lift=body.pose(phases*0.,feed=np.linspace(.38,.54,len(phases)),
+                                beat=phases*0.,rest=idle)
+            for size,end,yaw in stops:
+                _,gap=ground.apply(skin*size,np.broadcast_to(end,(len(phases),2)),
+                                   np.full(len(phases),yaw),lift)
+                assert gap.min()>0.
+                sniff=min(sniff,gap[:,slice(*body.art.parts['jaw'])].min())
+        print('shallow sniff minimum jaw mm',sniff*10.)
+        assert sniff>jaw+2.
         print(bits,'bit',len(stops),'stops',len(stops)*5*len(phases),'poses',
               'minimum bed and jaw clearance mm',round(minimum*10,5),round(jaw*10,5))
 

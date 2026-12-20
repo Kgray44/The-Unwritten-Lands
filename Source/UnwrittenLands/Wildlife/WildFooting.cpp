@@ -42,7 +42,7 @@ struct FRabbitBind
     FTransform Sample=FTransform::Identity;
     bool Searched=false;
     double LastPose=-1.;
-    double Aim=0.;
+    double Aim=0.,Reach=0.;
     FVector LipInJaw=FVector::ZeroVector;
     bool HeldStart=false;
     double PlantedAt=-1.;
@@ -97,7 +97,7 @@ struct FRabbitBind
     }
 
     double Animate(UPoseableMeshComponent& Part,const FWildSite& Site,const Wilds::Pose& A,double Now,
-        const AIsland& Island,bool Audit)
+        const AIsland& Island,double DistanceM,bool Audit)
     {
         auto& Local=Part.BoneSpaceTransforms;
         for (int32 I=0;I<RabbitBones;++I) Local[I]=Rest[I];
@@ -125,8 +125,7 @@ struct FRabbitBind
         double Bite=.5-.5*FMath::Cos(3.5*Beat);
         // The twilight activity curve peaks at .35 in fair daylight.
         // A short grazing bout still has to reach down through the grass.
-        const double Feed=Wilds::Ramp(.035,.35,A.Head)*(1.-Pulse);
-        Grazing=Feed;
+        double Feed=Wilds::Ramp(.035,.35,A.Head)*(1.-Pulse);
         // A browse is a presentation cue only. The authoritative feeding
         // rhythm and player response still come from the existing site.
         static const bool Browse=FParse::Param(FCommandLine::Get(),TEXT("WildBrowse"));
@@ -135,9 +134,12 @@ struct FRabbitBind
             const auto& Origin=Part.GetComponentTransform();
             const double Dt=Now-LastPose;
             LastPose=Now;
-            const bool Settled=Feed>.01 && !Site.bAlarm && A.Listen<.01 && A.Effort==0. &&
+            // The nearest player camera is measured against RabbitPoint.
+            // At 12 m even a patch centre 2.4 m behind the muzzle is
+            // inside the shortest authored meadow fade start (16 m).
+            const bool Settled=DistanceM<=12. && Feed>.01 && !Site.bAlarm && A.Listen<.01 && A.Effort==0. &&
                 Origin.GetScale3D().X>=Size-.001;
-            if (Dt<0. || Dt>.20) {Searched=false; Aim=0.;}
+            if (Dt<0. || Dt>.20) {Searched=false; Aim=0.; Reach=0.;}
             if (!Settled) Searched=false;
             if (Settled && !Searched)
             {
@@ -152,10 +154,15 @@ struct FRabbitBind
                 Target.Blade!=INDEX_NONE && Target.Current(Island);
             const double Step=2.8*FMath::Clamp(Dt,0.,.10);
             Aim+=FMath::Clamp((Found ? Target.Yaw : 0.)-Aim,-Step,Step);
-            // Keep the sniff and lower the head on bare ground. Only work
-            // the jaw once the neck has reached the selected green stem.
+            // Ease back into a shallow sniff on bare ground. A disappearing
+            // patch stops the chewing immediately but releases the neck gradually.
+            const double TravelStep=5.*FMath::Clamp(Dt,0.,.10);
+            Reach+=FMath::Clamp((Found ? 1. : 0.)-Reach,-TravelStep,TravelStep);
+            const double Sniff=.46+.08*FMath::Cos(1.5*Beat);
+            Feed*=FMath::Lerp(Sniff,1.,Wilds::Ramp(0.,1.,Reach));
             Bite*=Found ? Wilds::Ramp(.99,1.,Feed)*(1.-Wilds::Ramp(.01,.05,FMath::Abs(Aim-Target.Yaw))) : 0.;
         }
+        Grazing=Feed;
         const double Idle=A.Rest*(1.-Feed);
         const double Pitch=-.435*Feed+.095*FMath::Sin(Cycle)*Pulse;
         const double Flick=(.04+.076*A.Listen)*FMath::Sin(Beat)+.048*A.Listen*FMath::Sin(3.*Beat);
@@ -301,7 +308,7 @@ void FResidentRabbit::Clear()
 }
 
 bool FResidentRabbit::Present(ALivingWilds& Owner,const AIsland& Island,USkeletalMesh* Body,const FWildSite& Site,
-                            const Wilds::Pose& A,double Scale,double Now,bool Audit)
+                            const Wilds::Pose& A,double Scale,double Now,double Distance,bool Audit)
 {
     if (!IsValid(Body) || !A.Valid || Site.Kind!=Wilds::Rabbit || !(Scale>0.) || Scale>1.061) return false;
 #if WITH_EDITOR
@@ -335,7 +342,7 @@ bool FResidentRabbit::Present(ALivingWilds& Owner,const AIsland& Island,USkeleta
     if (!Part->IsRegistered() || Part->IsCollisionEnabled() || !Bind ||
         Part->BoneSpaceTransforms.Num()!=RabbitBones) return false;
     Part->SetWorldTransform(Origin);
-    const double Miss=Bind->Animate(*Part,Site,A,Now,Island,Audit);
+    const double Miss=Bind->Animate(*Part,Site,A,Now,Island,Distance,Audit);
     if (!(Miss>=0.)) return false;
     if (!Part->IsVisible())
     {
