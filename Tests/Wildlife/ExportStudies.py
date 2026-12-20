@@ -84,6 +84,11 @@ def squirrel():
     save("PineTransfer-147.glb", [transfer["extended"](mesh)])
 
 
+def rabbit():
+    brush = runpy.run_path(str(HERE / "BrushBody.py"))
+    save("BrushRabbit-147.glb", [brush["study"](brush["build"]())])
+
+
 def beaver():
     motion = runpy.run_path(str(HERE / "BeaverPaddle.py"))
     rig = motion["rig"]
@@ -118,4 +123,5 @@ def beaver():
 if __name__ == "__main__":
     SHELF.mkdir(parents=True, exist_ok=True)
     squirrel()
+    rabbit()
     beaver()
