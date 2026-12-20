@@ -77,6 +77,39 @@ struct Relief
         const double z=Coast::Mix(floor,native,blend);
         return std::max(z,a.Stage+.045*std::min(16.,bank)*(1.-blend));
     }
+    // The falling thread scours back under the upper lip. The banks
+    // carry the same step onto a staggered rock shoulder and feather
+    // into the uncut wall. Otherwise a stage jump produces an 80 m
+    // ruler-straight scarp across both valley sides.
+    double RockStep(const Projection& a,double z,double x,double y,double flake,double roll) const
+    {
+        using Coast::Ramp;
+        const auto& f=Water.Drops[a.Reach];
+        const auto& line=Water.Line[a.Reach];
+        const auto& p=line[f.Upper];
+        const double run=line[f.Lower].AlongM-p.AlongM;
+        const double d=a.Along-p.AlongM;
+        const double bank=a.Bank();
+        if (d< -32. || d>36. || bank>94.) return z;
+        const double t=std::clamp(d/run,0.,1.);
+        if (bank<=0.)
+        {
+            const double bite=4.*t*(1.-t)*Ramp(0.,1.65,-bank);
+            return z-.17*f.LiftM*bite;
+        }
+        const double joint=F.Noise(x+.32*y-.17*p.StageM,.32*y,8.,2846);
+        const double edge=Ramp(.03,3.,bank);
+        const double wing=edge*(2.3+2.1*joint+1.4*roll+.95*flake);
+        const double fan=Ramp(4.,43.,bank);
+        const double spread=fan*std::min(26.,.60*bank);
+        const double next=Ramp(wing-spread,wing+run+spread,d);
+        const double fade=1.-Ramp(29.,86.,bank);
+        const double shifted=z+fade*f.LiftM*(t-next);
+        // Keep this graded dry approach above the higher pool and taper
+        // the lower shoulder. The wet cross-section retains its own bed.
+        return std::max(shifted,a.Stage+std::min(.035*bank,.44)*fade);
+    }
+
     double Shore(double z,double coast,double hard,double fold,double joint,double grit) const
     {
         if (coast<0.) return std::max(-38.,coast*(.126+.025*fold));
@@ -136,7 +169,8 @@ struct Relief
             for (const auto& a:reaches.Arms)
             {
                 if (a.Reach<0 || a.Distance>=96.) continue;
-                const double candidate=Section(a,z,roll,flake,grit);
+                double candidate=Section(a,z,roll,flake,grit);
+                if (Water.FallsRevision) candidate=RockStep(a,candidate,x,y,flake,roll);
                 // At tributary joins the deeper of the two continuous
                 // arms removes the wedge between centres. The far limit
                 // converges to untouched country on all sides.

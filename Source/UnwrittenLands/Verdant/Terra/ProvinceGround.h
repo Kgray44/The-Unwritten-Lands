@@ -1,13 +1,16 @@
 #pragma once
 #include "ProvinceFlow.h"
+#include "ProvinceDrops.h"
 
 namespace Terra::Province
 {
 // One immutable terrain for a fresh chart. All mesh vertices, contacts,
 // fields and river sections use island metres. Build off the frame path.
 // Movement, edits, collision admission, live stages and saves stay with Core.
+namespace Flush { class Hydro; }
 class Ground
 {
+    friend class Flush::Hydro;
     Detail::Grid Terrain;
     Detail::Network Water;
     Budget Cost{};
@@ -37,6 +40,17 @@ class Ground
         Id=Layout;
         const auto add=[&](std::uint64_t v){Id=(Id^v)*1099511628211ull;};
         add(Producer);
+        if (Water.Form.Revision) add(Water.Form.Revision);
+        if (Water.FallsRevision)
+        {
+            add(0x46414c4cu);add(Water.FallsRevision);
+            for (int r=0;r<3;++r)
+            {
+                const auto& f=Water.Drops[r];
+                add(f.Upper);add(f.Lower);add(f.Pool);add(f.Tail);
+                add(Water.Springs[r].Centre);add(Water.Springs[r].Exit);
+            }
+        }
         for (int i=0;i<Width*Width;++i)
         {
             const auto& n=Terrain[i];
@@ -52,6 +66,7 @@ class Ground
             for (const auto& p:arm)
             {
                 mm(p.X);mm(p.Y);mm(p.StageM);mm(p.HalfWidthM);mm(p.DepthM);mm(p.AlongM);
+                if (Water.Form.Revision) {mm(p.LeftM);mm(p.RightM);}
                 add(p.AreaM2);
             }
         }
@@ -72,7 +87,18 @@ public:
         if (!Valid() || r<0 || r>2) return {};
         return Water.Line[r];
     }
+    std::optional<Fall> Drop(int r) const
+    {
+        if (!Valid() || !Water.FallsRevision || r<0 || r>2) return {};
+        return Water.Drops[r];
+    }
+    std::optional<Spring> Headwater(int r) const
+    {
+        if (!Valid() || !Water.FallsRevision || r<0 || r>2) return {};
+        return Water.Springs[r];
+    }
     int Junction(int arm) const {return Valid() && arm>=1 && arm<=2 ? Water.Join[arm]:-1;}
+    const MouthForm& Estuary() const {return Water.Form;}
     int Mouth() const {return Valid()?Water.Mouth:-1;}
     std::optional<Triangle> Face(double x,double y) const
     {
@@ -147,13 +173,16 @@ public:
     }
     std::optional<Site> At(int x,int y) const {return Sample(x,y);}
 
-    static Ground Build(std::uint32_t seed,const Verdant::Province::Chart& chart)
+private:
+    static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false)
     {
         Ground g;
-        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart)) return {};
+        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable)) return {};
         g.Number=seed;
         g.Layout=chart.Signature();
         Detail::Relief relief{chart,g.Water,{seed,Half,175.}};
+        if (variable && !Detail::Estuary(g.Water,relief)) return {};
+        if (falls && !Detail::Headwaters(g.Water,relief)) return {};
         relief.Landing=relief.StartLevel();
         g.Terrain.Allocate();
         for (int y=-Half;y<=Half;++y)
@@ -170,6 +199,19 @@ public:
         if (!start || start->MaxGrade>.25 || start->ElevationM-start->DropM<2. ||
             start->MinBankM<=0. || start->MinCoastM<=0.) return {};
         return g;
+    }
+public:
+    static Ground Build(std::uint32_t seed,const Verdant::Province::Chart& chart)
+    {
+        return Generate(seed,chart,false);
+    }
+    static Ground BuildFalls(std::uint32_t seed,const Verdant::Province::Chart& chart)
+    {
+        return Generate(seed,chart,true,true);
+    }
+    static Ground BuildEstuary(std::uint32_t seed,const Verdant::Province::Chart& chart)
+    {
+        return Generate(seed,chart,true);
     }
 };
 }

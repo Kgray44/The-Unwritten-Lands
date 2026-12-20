@@ -17,6 +17,30 @@ struct Station
 {
     double X,Y,AlongM,StageM,HalfWidthM,DepthM;
     std::uint32_t AreaM2=0;
+    double LeftM=0.,RightM=0.; // signed from the original axis by +left and -right
+};
+// Indices in Course(reach), including the last station on each interval.
+// Upper -> Lower is one falling reach. LiftM excludes its ordinary grade.
+struct Fall
+{
+    int Upper=-1,Lower=-1,Pool=-1,Tail=-1;
+    double LiftM=0.;
+    bool operator==(const Fall&) const=default;
+};
+struct Spring
+{
+    int Centre=-1,Exit=-1;
+    bool operator==(const Spring&) const=default;
+};
+struct Lip
+{
+    double ShoreGrade=0.,Hardness=0.,RunM=0.,WidenM=0.;
+};
+struct MouthForm
+{
+    Lip Left,Right;
+    double Obliquity=0.,Turn=0.;
+    unsigned Revision=0;
 };
 struct Site
 {
@@ -117,20 +141,7 @@ public:
     {
         if (!(r>0. && r<=8. && std::abs(x)+r<=Half && std::abs(y)+r<=Half)) return {};
         Support out{Face(x,y).Height(x,y)};
-        constexpr double pad=1.e-10;
-        bool any=false;
-        for (int j=std::max(-Half,int(std::ceil(y-r-pad))-1);j<=std::min(Half-1,int(std::floor(y+r+pad)));++j)
-        for (int i=std::max(-Half,int(std::ceil(x-r-pad))-1);i<=std::min(Half-1,int(std::floor(x+r+pad)));++i)
-        for (int d:{1,-1})
-        {
-            const int u=i+(d<0),v=j+(d<0);
-            const double a=d*(x-u),b=d*(y-v);
-            double p=std::max(0.,a),q=std::max(0.,b);
-            if (p+q>1.) {p=std::clamp(.5*(1.+a-b),0.,1.); q=1.-p;}
-            if ((p-a)*(p-a)+(q-b)*(q-b)>(r+pad)*(r+pad)) continue;
-            Contacts::Clip clip{a,b,1.,r,{}};
-            clip.Corners[clip.Count++]={p,q};
-            clip.Edge(0.,0.,1.,0.); clip.Edge(0.,0.,0.,1.); clip.Edge(1.,0.,-1.,1.);
+        const bool valid=Contacts::UnitDisc(Half,x,y,r,[&](int u,int v,int d,const Contacts::Clip& clip){
             const int k=Key(u,v);
             const auto range=[&](auto f){
                 return clip.Range((*this)[k].*f,(*this)[k+d].*f,(*this)[k+d*Width].*f);};
@@ -142,9 +153,9 @@ public:
             out.MinSoil=std::min(out.MinSoil,range(&Cell::Soil).Lo/255.);
             out.MaxBedrock=std::max(out.MaxBedrock,range(&Cell::Rock).Hi/255.);
             out.MinCoastM=std::min(out.MinCoastM,.1*range(&Cell::CoastDm).Lo);
-            any=true;
-        }
-        if (!any) return {};
+            return true;
+        });
+        if (!valid) return {};
         return out;
     }
 };

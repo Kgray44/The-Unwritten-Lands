@@ -50,4 +50,30 @@ struct Clip
         return result;
     }
 };
+
+// Enumerate exactly the closed right triangles touched on a unit grid.
+// Signed legs support both parities. Missing coverage vetoes the disc.
+template<class Visit>
+inline bool UnitDisc(int half,double x,double y,double r,const Visit& visit)
+{
+    if (!(r>0. && r<=8. && std::abs(x)+r<=half && std::abs(y)+r<=half)) return false;
+    constexpr double pad=1.e-10;
+    bool any=false;
+    for (int j=std::max(-half,int(std::ceil(y-r-pad))-1);j<=std::min(half-1,int(std::floor(y+r+pad)));++j)
+    for (int i=std::max(-half,int(std::ceil(x-r-pad))-1);i<=std::min(half-1,int(std::floor(x+r+pad)));++i)
+    for (int d:{1,-1})
+    {
+        const int u=i+(d<0),v=j+(d<0);
+        const double a=d*(x-u),b=d*(y-v);
+        double p=std::max(0.,a),q=std::max(0.,b);
+        if (p+q>1.) {p=std::clamp(.5*(1.+a-b),0.,1.); q=1.-p;}
+        if ((p-a)*(p-a)+(q-b)*(q-b)>(r+pad)*(r+pad)) continue;
+        Clip clip{a,b,1.,r,{}};
+        clip.Corners[clip.Count++]={p,q};
+        clip.Edge(0.,0.,1.,0.); clip.Edge(0.,0.,0.,1.); clip.Edge(1.,0.,-1.,1.);
+        if (!visit(u,v,d,clip)) return false;
+        any=true;
+    }
+    return any;
+}
 }

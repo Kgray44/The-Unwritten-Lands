@@ -13,7 +13,14 @@ struct Projection
 {
     double Along=0.,Stage=0.,Radius=0.,Depth=0.,Distance=4096.,Side=0.,Bend=0.;
     int Reach=-1,StationIndex=0;
-    double Bank() const {return Distance-Radius;}
+    double Shift=0.,Mean=0.;
+    double Bank() const
+    {
+        if (Shift==0.) return Distance-Radius;
+        // Signed margin across unequal banks is continuous through the
+        // axis. At end caps retain the along-axis component as well.
+        return std::sqrt(std::max(0.,Distance*Distance-Side*Side)+(Side-Shift)*(Side-Shift))-Mean;
+    }
 };
 
 struct ReachSet
@@ -32,6 +39,10 @@ struct ReachSet
 struct Network
 {
     std::array<std::vector<Station>,3> Line;
+    MouthForm Form{};
+    std::array<Fall,3> Drops{};
+    std::array<Spring,3> Springs{};
+    unsigned FallsRevision=0;
     int Join[3]{-1,-1,-1},Mouth=-1;
     struct Segment {int R,I;double X,Y,DX,DY,Length,Curve;};
     std::vector<Segment> Segments;
@@ -50,7 +61,7 @@ struct Network
         return u*u+v*v;
     }
     template<std::size_t N>
-    bool Trace(const std::array<Point,N>& guide,int r,const Coast::Field& f)
+    bool Trace(const std::array<Point,N>& guide,int r,const Coast::Field& f,bool variable)
     {
         auto& p=Line[r];
         p.push_back({guide[0].X,guide[0].Y,0.,0.,0.,0.});
@@ -92,7 +103,7 @@ struct Network
             const double rough=f.Noise(s.X,s.Y,83.,2826);
             const double grade=r?.039:.018;
             s.StageM=outlet+run*(grade+(r?.026:.016)*run/total);
-            const double flare=r?0.:1.-Coast::Ramp(0.,129.,run);
+            const double flare=(r || variable)?0.:1.-Coast::Ramp(0.,129.,run);
             const double width=(r?2.15:2.9)+(r?.54:1.8)*progress+.41*rough+7.8*flare;
             const double depth=.94+.43*progress+1.32*flare;
             const double blend=r?1.-Coast::Ramp(0.,26.,run):0.;
@@ -105,6 +116,7 @@ struct Network
             p.back().HalfWidthM=end.HalfWidthM;
             p.back().DepthM=end.DepthM;
         }
+        for (auto& s:p) s.LeftM=s.RightM=s.HalfWidthM;
         for (int j=1;j<int(p.size());++j)
         {
             const auto& a=p[j-1];const auto& b=p[j];
@@ -117,10 +129,10 @@ struct Network
         }
         return true;
     }
-    bool Build(const Chart& c)
+    bool Build(const Chart& c,bool variable=false)
     {
         const Coast::Field f{c.Seed,Half,175.};
-        if (!Trace(c.Main,0,f) || !Trace(c.Left,1,f) || !Trace(c.Right,2,f)) return false;
+        if (!Trace(c.Main,0,f,variable) || !Trace(c.Left,1,f,variable) || !Trace(c.Right,2,f,variable)) return false;
         Bins.resize(Rows*Rows);
         std::vector<double> distance(Segments.size());
         for (int i=0;i<Rows*Rows;++i)
@@ -160,9 +172,17 @@ struct Network
             const auto& s=Segments[which[r]];
             const auto& a=Line[r][s.I];const auto& b=Line[r][s.I+1];
             const double t=along[r]/s.Length;
-            out.Arms[r]={a.AlongM+along[r],Coast::Mix(a.StageM,b.StageM,t),
+            auto& v=out.Arms[r];
+            v={a.AlongM+along[r],Coast::Mix(a.StageM,b.StageM,t),
                 Coast::Mix(a.HalfWidthM,b.HalfWidthM,t),Coast::Mix(a.DepthM,b.DepthM,t),
                 std::sqrt(best[r]),s.DX*(y-a.Y)-s.DY*(x-a.X),s.Curve,r,s.I+(t>.5)};
+            if ((!r && Form.Revision) || FallsRevision)
+            {
+                const double left=Coast::Mix(a.LeftM,b.LeftM,t),right=Coast::Mix(a.RightM,b.RightM,t);
+                v.Mean=.5*(left+right);
+                v.Shift=.5*(left-right);
+                v.Radius=v.Side>=0.?left:right;
+            }
         }
         return out;
     }
@@ -177,7 +197,7 @@ struct Network
             const auto& p=Line[s.R];
             double t;
             gap=std::min(gap,std::sqrt(Distance2(s,x,y,t))-radius-
-                std::max(p[s.I].HalfWidthM,p[s.I+1].HalfWidthM));
+                std::max({p[s.I].LeftM,p[s.I].RightM,p[s.I+1].LeftM,p[s.I+1].RightM}));
         }
         return gap;
     }
