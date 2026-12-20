@@ -20,7 +20,7 @@ MARKS = {
     "nursery": "WOODLAND_NURSERY_READY complete=1 ",
 }
 REQUEST = "WILDWOOD_ENTRY requested=1"
-BACK = "CsvExecCommand : Input.+key B\""
+BACK = ('CsvExecCommand : Input.+key F5"', 'CsvExecCommand : Input.+key B"')  # Archived runs predate crouch.
 WALK = "CsvExecCommand : Input.+key W\""
 LEAVE = "CsvExecCommand : Input.+key N\""
 
@@ -36,8 +36,8 @@ def measure(lines, controls=False):
     for line in lines:
         if not line.startswith("["):
             continue
-        if REQUEST in line or BACK in line:
-            assert current is None and (BACK in line) == bool(visits), "overlapping travel"
+        if REQUEST in line or any(key in line for key in BACK):
+            assert current is None and (any(key in line for key in BACK)) == bool(visits), "overlapping travel"
             current = {}
             start = stamp(line)
             continue

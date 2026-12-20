@@ -44,7 +44,7 @@ def route(place, key, mode):
     if mode == "Interrupt":
         cmds.extend(("1900:Genesis.BookRoute ReadEye","1901:Shot",
                      "1950:Input.+key N","1951:Input.-key N","2170:Shot",
-                     "2190:Input.+key B","2191:Input.-key B","2680:Shot",
+                     "2190:Input.+key F5","2191:Input.-key F5","2680:Shot",
                      f"2690:Genesis.WarrenWalk {key} Withdraw","2720:Genesis.BookRoute ReadEye",
                      "3110:Shot"))
     else:

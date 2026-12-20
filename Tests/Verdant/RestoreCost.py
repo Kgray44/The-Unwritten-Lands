@@ -1,4 +1,4 @@
-"""Compare re-entry peaks and the resident ground-cover census across K/N/B walks."""
+"""Compare re-entry peaks and the resident ground-cover census across K/N/F5 walks."""
 from pathlib import Path
 import sys
 import re
@@ -15,6 +15,8 @@ def read(log):
     assert woodland_ready(opening,corrie=corrie) and woodland_ready(restored,corrie=corrie)
     digest,snapshot=("996ef6ce","620447cf45bbd9c4") if corrie else ("845b1ddb","f369b846551a948a")
     trigger='CsvExecCommand : Input.+key B" [Frame 1690]'
+    if not opening.count(trigger):  # Older runs used B.
+        trigger=trigger.replace('key B','key F5')
     assert opening.count(trigger)==1
     waits=re.findall(r"WILDWOOD_RETURN resident=(\d) wait_ms=([.\d]+)",opening.split(trigger)[1])
     assert len(waits)<=1 and "WILDWOOD_RETURN" not in restored

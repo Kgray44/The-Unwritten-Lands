@@ -21,10 +21,10 @@ ROUTES = {
         "928:Shot,949:Shot,970:Shot,991:Shot,1012:Shot,1033:Shot,1054:Shot,1075:Shot,"
         "1098:Input.-key W,1120:Shot,1125:Input.+key D,1145:Input.-key D,1200:Input.+key K,"
         "1201:Input.-key K,1220:Shot,1450:Input.+key N,1451:Input.-key N,1670:Shot,"
-        "1690:Input.+key B,1691:Input.-key B,2070:Shot,2080:Input.+key W,2130:Input.-key W,"
+        "1690:Input.+key F5,1691:Input.-key F5,2070:Shot,2080:Input.+key W,2130:Input.-key W,"
         "2150:Shot"),
     "load": (
-        "450:Shot,465:Input.+key L,466:Input.-key L,805:Shot,900:Input.+key B,901:Input.-key B,"
+        "450:Shot,465:Input.+key L,466:Input.-key L,805:Shot,900:Input.+key F5,901:Input.-key F5,"
         "1320:Shot,1330:Input.+key W,1380:Input.-key W,1400:Shot"),
 }
 

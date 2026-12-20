@@ -60,8 +60,8 @@ def plan(name, images=False):
         witnesses = (32, 77, 126, 240, 352, 460, 523, 583)
     elif name == "finder":
         fps, total = 30, 370
-        events = (keys(28, "V")+keys(60, "C")+keys(92, "RightMouseButton")+keys(125, "F")
-                  +keys(208, "RightMouseButton")+keys(242, "C")+keys(270, "V")+keys(303, "W", 50))
+        events = (keys(28, "V")+keys(60, "B")+keys(92, "RightMouseButton")+keys(125, "F")
+                  +keys(208, "RightMouseButton")+keys(242, "B")+keys(270, "V")+keys(303, "W", 50))
         if images:
             events += keys(165, "LeftMouseButton")
         witnesses = (15, 53, 84, 113, 151, 200, 231, 263, 299, 341)

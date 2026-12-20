@@ -12,7 +12,7 @@ from InstalledRestore import KEY, commands, verify, require, only, ShelterRestor
 
 def test(profile, original):
     csv = commands()
-    require('900:Input.+key B' in csv and f'1630:Genesis.WarrenWalk {KEY} Withdraw' in csv and
+    require('900:Input.+key F5' in csv and f'1630:Genesis.WarrenWalk {KEY} Withdraw' in csv and
             csv.endswith('2160:Shot'), 'unexpected route')
     sha = ShelterRestore.cove().snapshot(profile)
     line = only(r'(?m)^LogInit: Command Line: ([^\r\n]+)', original)

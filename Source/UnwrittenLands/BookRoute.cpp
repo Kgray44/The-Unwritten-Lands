@@ -26,6 +26,7 @@
 #include "GameFramework/Character.h"
 #include "Verdant/Ecoregions/FieldWalk.h"
 #include "Equipment/GrappleWalk.h"
+#include "Character/Tests/ExplorerCrouchReview.h"
 namespace WayfinderII {bool InspectSurvey(UWorld& World);}
 #endif
 
@@ -870,6 +871,15 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (Args[0].StartsWith(TEXT("Low")) && HUD && !HUD->IsFieldMenuOpen() &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        if (!ExplorerCrouchReview::Run(PC,Args[0]))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("LOW_REJECT %s"),*Args[0]);
+        }
+        return;
+    }
     if (Args[0]==TEXT("ProvinceCheck") && HUD && HUD->IsFieldMenuOpen() &&
         FParse::Param(Cmd,TEXT("ProvincePassage")) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())

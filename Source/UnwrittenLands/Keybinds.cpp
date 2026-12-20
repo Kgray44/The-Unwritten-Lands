@@ -559,9 +559,9 @@ void CheckDiscoveryKey(const TArray<FString>& Args,UWorld* World)
         Good=PC->ResetLocalKeys(Reason);
     else if (Action==TEXT("swapField") && AHorizonController::FieldTrial())
     {
-        Good=PC->BindLocalKey(EKeys::C,EKeys::F,Reason) &&
+        Good=PC->BindLocalKey(EKeys::B,EKeys::F,Reason) &&
             PC->BindLocalKey(EKeys::LeftMouseButton,EKeys::RightMouseButton,Reason) &&
-            PC->BoundKey(EKeys::C)==EKeys::F && PC->BoundKey(EKeys::F)==EKeys::C &&
+            PC->BoundKey(EKeys::B)==EKeys::F && PC->BoundKey(EKeys::F)==EKeys::B &&
             PC->BoundKey(EKeys::LeftMouseButton)==EKeys::RightMouseButton &&
             PC->BoundKey(EKeys::RightMouseButton)==EKeys::LeftMouseButton;
     }

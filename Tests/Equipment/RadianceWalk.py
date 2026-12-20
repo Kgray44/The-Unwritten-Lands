@@ -69,8 +69,8 @@ def woods(switch, stop=False):
         keys = keys[:1] + [(1049, 1091, "LeftShift"), (1050, 1090, "W")]
     if switch:
         keys += [(1232, 1250, "LeftAlt"), (1234, 1245, "MouseX 14"),
-                 (1264, 1265, "V"), (1296, 1297, "V"), (1328, 1329, "C"),
-                 (1352, 1407, "RightMouseButton"), (1444, 1445, "C")]
+                 (1264, 1265, "V"), (1296, 1297, "V"), (1328, 1329, "B"),
+                 (1352, 1407, "RightMouseButton"), (1444, 1445, "B")]
     yield from sorted((f, f"Input.{edge}key {key if edge == '+' else key.split()[0]}") for down, up, key in keys
                       for f, edge in ((down, "+"), (up, "-")))
 

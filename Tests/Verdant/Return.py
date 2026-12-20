@@ -12,9 +12,9 @@ from pathlib import Path
 
 ROUTES = {
     "save": "450:Shot,461:Input.+key W,571:Input.-key W,600:Shot,620:Input.+key K,621:Input.-key K,"
-            "870:Input.+key N,871:Input.-key N,1180:Shot,1230:Input.+key B,1231:Input.-key B,"
+            "870:Input.+key N,871:Input.-key N,1180:Shot,1230:Input.+key F5,1231:Input.-key F5,"
             "1630:Shot,1640:Input.+key W,1680:Input.-key W,1700:Shot",
-    "load": "450:Shot,465:Input.+key L,466:Input.-key L,805:Shot,900:Input.+key B,901:Input.-key B,"
+    "load": "450:Shot,465:Input.+key L,466:Input.-key L,805:Shot,900:Input.+key F5,901:Input.-key F5,"
             "1320:Shot,1330:Input.+key W,1380:Input.-key W,1400:Shot",
 }
 

@@ -80,7 +80,7 @@ def run(letter, cook=None):
     # The parent does not create files until the normal lease is admitted.
     events = {95: 'Input.+key L', 96: 'Input.-key L', 185: 'Shot',
               260: 'Input.+key N', 261: 'Input.-key N', 350: 'Shot',
-              435: 'Input.+key B', 436: 'Input.-key B', 550: 'Shot'}
+              435: 'Input.+key F5', 436: 'Input.-key F5', 550: 'Shot'}
     legacy = False
     if cook is not None:
         if cook < 1:
