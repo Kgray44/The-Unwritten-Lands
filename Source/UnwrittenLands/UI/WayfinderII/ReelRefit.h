@@ -7,7 +7,14 @@ namespace WayfinderII::Refit
 {
 using Id=std::uint64_t;
 enum class Command { None, Cover, Driver, Driven, Drum, Cord, Previous, Next,
-    Trial, Review, Install, Back, Readout, Load, Revert };
+    Trial, Review, Install, Back, Readout, Load, Revert, Suggest };
+
+constexpr Command MainAction(bool Reviewing,bool Proposed,bool Stalled)
+{
+    if (Reviewing) return Command::Install;
+    if (Proposed) return Command::Review;
+    return Stalled ? Command::Suggest : Command::Trial;
+}
 struct Intent
 {
     Command Action=Command::None;
@@ -23,7 +30,8 @@ struct Press
         if (Down.Action!=Command::None || Hit.Action==Command::None || !Hit.Binding ||
             !Hit.Session || !Hit.Generation) return false;
         if ((Hit.Action==Command::Trial || Hit.Action==Command::Load ||
-            Hit.Action==Command::Review || Hit.Action==Command::Install) && !Hit.Token) return false;
+            Hit.Action==Command::Review || Hit.Action==Command::Install ||
+            Hit.Action==Command::Suggest) && !Hit.Token) return false;
         Down=Hit;
         return true;
     }

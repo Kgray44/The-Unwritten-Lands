@@ -1,4 +1,6 @@
 #include "../../Source/UnwrittenLands/Equipment/ReelKit.h"
+#define WII_REFIT_PORTABLE
+#include "../../Source/UnwrittenLands/UI/WayfinderII/ReelRefit.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -10,6 +12,10 @@ int main()
     Kit K=Kit::Issue(11,12,{101,102,103,104,105,106,107,108,109});
     CHECK(K.Valid());
     const auto Stock=K;
+    using namespace WayfinderII::Refit;
+    const auto Preview=[&](){return R::Inspect(R::Field(),K.Installed,R::TrialN,R::TrialM);};
+    const auto Original=Preview();
+    CHECK(MainAction(false,false,Original.State==R::Result::Stall)==Command::Suggest);
     const Access Host{11,800,900,true};
     const Order Pair{105,106,103,104};
     const auto Read=[&](){return R::Inspect(R::Field(),K.Installed);};
@@ -35,6 +41,11 @@ int main()
     CHECK(K.Installed.Device==12 && K.Installed.Revision==2 && Read().Reduction==4.);
     CHECK(K.Loose[0].Instance==101 && K.Loose[1].Instance==102);
     const auto Before=K;
+    const auto Suggested=Preview();
+    CHECK(Suggested.State==R::Result::Ready && Suggested.AllowedN>Original.AllowedN &&
+        Suggested.FreeMps<Original.FreeMps && K.Installed.EnergyJ==Stock.Installed.EnergyJ);
+    CHECK(MainAction(false,false,Suggested.State==R::Result::Stall)==Command::Trial);
+    std::printf("Available pull %.1f to %.1f N against %.1f N\n",Original.AllowedN,Suggested.AllowedN,R::TrialN);
     Offer Pull{Host,6,K,Pair},Stale{Host,7,K,{105,106,107,104}};
     const auto Lift=Pull.Pull(Host,6,K);
     std::printf("stock %.2f N, fitted %.2f N, %.4f m in %.4f s, %.4f J (%s)\n",

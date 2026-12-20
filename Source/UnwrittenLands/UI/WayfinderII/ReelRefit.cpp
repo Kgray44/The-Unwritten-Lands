@@ -181,7 +181,25 @@ void FReelRefit::Act(Op Code)
         else Send(false);
         return;
     }
-    if (!Open) { Notice=TEXT("Open the cheek plate to change parts."); return; }
+    if (Code==Op::Suggest && Choice==INDEX_NONE &&
+        Quote.Before.State==Ingenuity::Reel::Result::Stall)
+    {
+        // Select from the owner's actual spare pairs. The host must still
+        // issue a new quote and a separate click must confirm the exchange.
+        const double OldPull=Quote.Before.AllowedN;
+        Open=Readout=true;
+        Group=0;
+        Select(1);
+        if (Swappable() && Quote.After.State==Ingenuity::Reel::Result::Ready &&
+            Quote.After.AllowedN>OldPull)
+        {
+            Reviewing=true;
+            Notice=FString::Printf(TEXT("Stronger gears   %.0f N to %.0f N. Install for more pull at lower speed?"),
+                OldPull,Quote.After.AllowedN);
+        }
+        else if (Choice!=INDEX_NONE && Notice.IsEmpty()) Notice=Quote.Reason;
+        return;
+    }
     if (Code==Op::Review)
     {
         Reviewing=Swappable();
@@ -191,6 +209,7 @@ void FReelRefit::Act(Op Code)
     if (Code==Op::Previous || Code==Op::Next) { Select(Code==Op::Next ? 1 : -1); return; }
     if (Code==Op::Driver || Code==Op::Driven || Code==Op::Drum || Code==Op::Cord)
     {
+        Open=true;
         Group=Code==Op::Drum ? 1 : Code==Op::Cord ? 2 : 0;
         Choice=INDEX_NONE;
         Select(1);
@@ -228,7 +247,7 @@ FReelRefit::Op FReelRefit::Resolve(FKey Key,FVector2D Pixel) const
     if (Playing()) return Op::None;
     if (Key==EKeys::BackSpace || Key==EKeys::Gamepad_DPad_Down || Key==EKeys::Down) return Op::Revert;
     if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Top)
-        return Reviewing ? Op::Install : Op::Review;
+        return Refit::MainAction(Reviewing,Choice!=INDEX_NONE,Quote.Before.State==Ingenuity::Reel::Result::Stall);
     if (Reviewing) return Op::None;
     if (Key==EKeys::T || Key==EKeys::Gamepad_FaceButton_Left) return Op::Trial;
     if (Key==EKeys::O || Key==EKeys::Gamepad_DPad_Up || Key==EKeys::Up) return Op::Cover;
@@ -355,7 +374,7 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
     auto PartRow=[&](int32 I,Op Action,const TCHAR* Name,const FString& Label){
         const double Y=.283+I*.151;
         Button(Action,.022,Y,.197,.075,Pad ? FString(Name) : FString::Printf(TEXT("%d    %s"),I+1,Name),
-            Edit && Open,Open && Group==I);
+            Edit,Open && Group==I);
         Text(.12,Y+.108,.19,14.,Label,Ink.Mist);
     };
     PartRow(0,Op::Driver,TEXT("Gear pair"),Proposed && Group==0 && Swappable() ?
@@ -392,26 +411,35 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
     Panel(0,.782,1,.218,Ink.Deep);
     Button(Op::Previous,.012,.795,.102,.086,Pad ? TEXT("LB  Prev") : TEXT("Q  Prev"),Open && Edit);
     Button(Op::Next,.422,.795,.096,.086,Pad ? TEXT("RB  Next") : TEXT("E  Next"),Open && Edit);
-    FString Candidate=Open ? TEXT("Choose a fitting") : TEXT("Plate closed");
+    FString Candidate=TEXT("Select a part to compare");
     if (Parts.IsValidIndex(Choice))
     {
         Candidate=Parts[Choice].Label;
         if (Group==0) Candidate+=TEXT("  +  ")+LabelFor(Proposal.Driven);
     }
-    Text(.267,.838,.295,16.,Candidate,Ink.Ivory);
-    Button(Op::Revert,.531,.795,.131,.086,TEXT("Down  Reset"),!Playing() && (Proposed || Measured));
-    Button(Op::Trial,.674,.795,.14,.086,Pad ? TEXT("X  Try load") : TEXT("T  Try load"),
-        Edit && !Proposed && Quote.CanTry && Quote.Token);
-    Button(Reviewing ? Op::Install : Op::Review,.826,.795,.162,.086,
-        Reviewing ? (Pad ? TEXT("Y   Install") : TEXT("Enter   Install")) :
-        (Pad ? TEXT("Y   Review") : TEXT("Enter   Review")),Swappable(),Reviewing);
+    const auto Main=Refit::MainAction(Reviewing,Proposed,Quote.Before.State==Ingenuity::Reel::Result::Stall);
+    if (Main==Op::Suggest)
+        Button(Op::Suggest,.119,.795,.298,.086,Pad ? TEXT("Y   Find stronger gears") :
+            TEXT("Enter   Find stronger gears"),Edit && Quote.CanTry && Quote.Token,true);
+    else Text(.267,.838,.295,16.,Candidate,Ink.Ivory);
+    Button(Op::Revert,.531,.795,.131,.086,Reviewing ? TEXT("Down  Cancel") : TEXT("Down  Reset"),!Playing() && (Proposed || Measured));
+    const bool TestNow=Edit && !Proposed && Quote.CanTry && Quote.Token;
+    Button(Op::Trial,.674,.795,Main==Op::Trial ? .314 : .14,.086,
+        Main==Op::Trial ? (Pad ? TEXT("Y or X   Test installed reel") : TEXT("Enter or T   Test installed reel")) :
+            (Pad ? TEXT("X  Try load") : TEXT("T  Try load")),TestNow,TestNow && Main==Op::Trial);
+    if (Proposed)
+        Button(Reviewing ? Op::Install : Op::Review,.826,.795,.162,.086,
+            Reviewing ? (Pad ? TEXT("Y   Install") : TEXT("Enter   Install")) :
+            (Pad ? TEXT("Y   Review") : TEXT("Enter   Review")),Swappable(),Swappable());
     Hot=Hit(Pixel);
     if (Held.IsValid()) Latch.Track(Stamp(Resolve(Held,Pixel)));
     FString Prompt=Playing() ? FString(TEXT("Pulling the test carriage...")) : Notice;
+    if (!Playing() && Main==Op::Suggest && Quote.CanTry)
+        Prompt=FString::Printf(TEXT("This reel pulls %.0f N. The test needs %.0f N. Try stronger gears."),Quote.Before.AllowedN,View.LoadN);
     if (Prompt.IsEmpty() && Proposed && !Swappable()) Prompt=Quote.Reason;
     if (Prompt.IsEmpty() && !Proposed && !Quote.CanTry) Prompt=Quote.Reason;
     if (Prompt.IsEmpty() && Measured && Trial.Why) Prompt=UTF8_TO_TCHAR(Trial.Why);
-    if (Prompt.IsEmpty() && !Open) Prompt=TEXT("Try the installed reel or open the cheek plate.");
+    if (Prompt.IsEmpty() && !Open) Prompt=TEXT("Test this reel or choose a part on the left to compare.");
     if (Prompt.IsEmpty() && !Proposed) Prompt=TEXT("Select a gear, drum or cord on the reel.");
     if (Prompt.IsEmpty()) Prompt=TEXT("Review the replacement or reset to the installed part.");
     Text(.5,.916,.963,16.,Prompt,Ink.Brass);

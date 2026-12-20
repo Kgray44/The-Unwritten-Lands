@@ -4,6 +4,10 @@
 namespace
 {
 using namespace WayfinderII::Refit;
+static_assert(MainAction(false,false,true)==Command::Suggest);
+static_assert(MainAction(false,true,true)==Command::Review);
+static_assert(MainAction(true,true,true)==Command::Install);
+static_assert(MainAction(false,false,false)==Command::Trial);
 constexpr Parts Stock{1,2,3,4};
 static_assert(Stock.OneSwap(Stock.Replace(0,5,6)));
 static_assert(Stock.OneSwap(Stock.Replace(1,7)));
