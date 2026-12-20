@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Driftwood/Dugout.h"
 #include "Spindrift.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
@@ -269,7 +270,8 @@ struct FWoodlandReturn
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback,FWoodlandReturn* Pending)
 {
-    if (!Walker || GetNetMode()!=NM_Standalone || !HasAuthority() || !CompatibleForest(Destination) ||
+    if (!Walker || Cast<ADugout>(Walker->GetAttachParentActor()) || GetNetMode()!=NM_Standalone ||
+        !HasAuthority() || !CompatibleForest(Destination) ||
         (Destination.Recipe.ForestVersion && (TreeCover!=.64f || !Verdant::Wildwood::NewStand())) ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
@@ -325,6 +327,12 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     }
     const auto PreviousHomes=Homes->State();
     if (!Homes->ClearForTravel()) return false;
+    // Only the outgoing session's boat can be suspended. A continue
+    // into this same world must still respect its occupied water.
+    auto* Moorings=GetWorld()->GetSubsystem<UDriftwoodTrial>();
+    TWeakObjectPtr<ADugout> Outgoing=!Reuse && Moorings ? Moorings->Moored() : nullptr;
+    const bool Blocking=Outgoing.IsValid() && Outgoing->GetActorEnableCollision();
+    if (Blocking) Outgoing->SetActorEnableCollision(false);
     if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Expected,Pending);
     auto Restore = [&]()
     {
@@ -332,6 +340,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         WorldId=PreviousWorld;
         if (!Reuse) Rebuild(Previous,PreviousWorld,PreviousDigest);
         Homes->Replace(PreviousHomes);
+        if (Blocking && Outgoing.IsValid()) Outgoing->SetActorEnableCollision(true);
         ensureMsgf(Homes->CollisionReady(),TEXT("Failed to restore structure collision after travel"));
         return false;
     };
@@ -386,6 +395,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         if (!Found) return Restore();
     }
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
+    if (Outgoing.IsValid()) Outgoing->Destroy();
     Walker->GetCharacterMovement()->StopMovementImmediately();
     if (auto* Spray=ShoreSpray.Get()) Spray->CancelFootfall(*Walker);
     ShoreTracks.Remove(Walker);
@@ -456,6 +466,8 @@ void AHorizonController::OpenWaymark(const FString& SlotId)
 
 void AHorizonController::SaveWaymark()
 {
+    if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
+    { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
@@ -518,6 +530,8 @@ bool AHorizonController::PreparingWoodland(const FWoodlandReturn& Draft) const
 
 void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
 {
+    if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
+    { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     auto* Island=SoloIsland(this);
     if (!Island || !CanExploreCove()) { JourneyResult(TEXT("The cove is unavailable in this world.")); return; }
     if (const auto* Homes=Island->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave())
@@ -662,6 +676,8 @@ void AHorizonController::FinishCove()
 
 void AHorizonController::NewIsland()
 {
+    if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
+    { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("New islands are available in solo play.")); return; }
@@ -690,6 +706,8 @@ void AHorizonController::EarlierWalk() { ReadWaymark(true); }
 
 void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {
+    if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
+    { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Continue is available in solo play.")); return; }

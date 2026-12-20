@@ -49,11 +49,13 @@ static void RiverWalk(AHorizonController& PC)
         UE_LOG(LogTemp,Display,TEXT("RIVER_STEP i=%d cm=%.1f,%.1f,%.1f bank=%.1f active=%d ready=%d ground=%d seat=%d"),
             Step,Here.X,Here.Y,Here.Z,Distance,int(Allowed(&PC)),int(Hull->CanBoard(Walker)),
             int(Walker->GetCharacterMovement()->IsMovingOnGround()),Hull->SeatOf(Walker));
+    static int Ashore=-1;
     if (Hull->SeatOf(Walker)==INDEX_NONE)
     {
         if (SeatTick>=0)
         {
-            if (Step==SeatTick+666) FScreenshotRequest::RequestScreenshot(true);
+            if (Ashore<0) Ashore=Step;
+            if (Step==Ashore+16) FScreenshotRequest::RequestScreenshot(true);
             return;
         }
         if (Reached<0 && Distance>12.)
@@ -78,7 +80,7 @@ static void RiverWalk(AHorizonController& PC)
             PC.SetControlRotation(FRotator(-17.,(Hull->GetActorLocation()-Here).Rotation().Yaw,0.));
         }
         const int At=Step-Reached;
-        if (At==22) FScreenshotRequest::RequestScreenshot(true);
+        if (At==14) FScreenshotRequest::RequestScreenshot(true);
         if (At==24) Press(EKeys::E);
         return;
     }
@@ -92,15 +94,33 @@ static void RiverWalk(AHorizonController& PC)
         UE_LOG(LogTemp,Display,TEXT("RIVER_KEYS t=%d down=%d edge=%d up=%d physical=%s yaw=%.3f"),
             T,int(PC.IsInputKeyDown(EKeys::Down)),int(PC.WasInputKeyJustPressed(EKeys::Down)),
             int(PC.WasInputKeyJustReleased(EKeys::Down)),*PC.BoundKey(EKeys::Down).ToString(),Hull->Motion().yaw);
-    static const bool Manual=FParse::Param(FCommandLine::Get(),TEXT("RiverKeys"));
-    if (Manual) return;
-    if (T==12 || T==54 || T==180 || T==302 || T==555) FScreenshotRequest::RequestScreenshot(true);
+    // A screenshot consumes field input and invalidates every held key.
+    // Photograph only between commands with no key held across the capture.
+    if (T==12 || T==54 || T==180 || T==280) FScreenshotRequest::RequestScreenshot(true);
     if (T>=24 && T<264 && (T-24)%40==0) Press(((T-24)/40)%2 ? EKeys::Right : EKeys::Left);
     if (T==264) Press(EKeys::Up);
-    if (T==300 || T==600) PC.InputKey(FInputKeyEventArgs::CreateSimulated(PC.BoundKey(EKeys::Down),
-        T==300 ? IE_Pressed : IE_Released,T==300 ? 1.f:0.f));
-    if (T>=304 && T<584 && (T-304)%40==0) Press(((T-304)/40)%2 ? EKeys::Left : EKeys::Right);
-    if (T==610) Press(EKeys::Up);
-    if (T==649) Press(EKeys::E);
+    static const FString Return=[]{
+        FString Keys;
+        if (!FParse::Value(FCommandLine::Get(),TEXT("RiverReturn="),Keys)) Keys=TEXT("RLRLRLRLRLRLRLRLRLRL");
+        return Keys.Left(38);
+    }();
+    const int At=T-304;
+    const int End=Return.Len()*40;
+    if (At==-4 || At==End-4)
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(PC.BoundKey(EKeys::Down),
+            At<0 ? IE_Pressed : IE_Released,At<0 ? 1.f:0.f));
+    if (At>=0 && At<End && At%40==0)
+    {
+        switch (Return[At/40])
+        {
+        case 'R': Press(EKeys::Right); break;
+        case 'L': Press(EKeys::Left); break;
+        case 'U': Press(EKeys::Up); break;
+        default: break;
+        }
+    }
+    if (At==End) Press(EKeys::Up);
+    if (At==End+16) FScreenshotRequest::RequestScreenshot(true);
+    if (At==End+40) Press(EKeys::E);
 }
 }
