@@ -27,6 +27,19 @@ public:
     static constexpr double ReturnCmS = 4800.;
     static constexpr double Step = 1./120.;
 
+    // The sight readout and launch share exactly the same low arc. Caller
+    // supplies the checked, nonzero muzzle-to-target offset and cm units.
+    static Point LowArc(Point Offset,Point GravityCmS2,double ReachCm)
+    {
+        Point Aim = Offset;
+        for (int I=0; I<3; ++I)
+        {
+            const double T = std::min(ReachCm, Aim.Size()) / SpeedCmS;
+            Aim = Offset - GravityCmS2*(.5*T*T);
+        }
+        return Aim;
+    }
+
     void SetFocus(bool Value)
     {
         FAction::SetFocus(Value);
@@ -137,12 +150,7 @@ public:
             return;
         }
         Acceleration = {0.,0.,Gravity};
-        Point Aim = Offset;
-        for (int I=0; I<3; ++I)
-        {
-            const double T = std::min(Reach, Aim.Size()) / SpeedCmS;
-            Aim = Offset - Acceleration*(.5*T*T);
-        }
+        const Point Aim = LowArc(Offset,Acceleration,Reach);
         Facing = Aim*(1./Aim.Size());
         Velocity = Facing*SpeedCmS;
         Age = 0.;

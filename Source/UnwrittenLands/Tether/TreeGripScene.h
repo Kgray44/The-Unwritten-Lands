@@ -34,7 +34,8 @@ inline bool Mature(unsigned Code)
 }
 
 inline Capacity Survey(APawn& Pawn,const FWitness& W,const R::Report& Kit,
-                       const Head& Tool,const Timber& Wood,const Bark& Surface,const Sleeve& Belt={})
+                       const Head& Tool,const Timber& Wood,const Bark& Surface,const Sleeve& Belt,
+                       TArray<FOverlapResult>& Hits)
 {
     if (W.Kind!=WildHold::ESurface::Stem || !W.Group.IsValid() ||
         !Mature(W.Form) || W.Stem!=Wood.Feature || !Wood.Allowed ||
@@ -64,7 +65,8 @@ inline Capacity Survey(APawn& Pawn,const FWitness& W,const R::Report& Kit,
         // Only the selected body can occupy the centre of the open yoke.
         const FVector Mid=Frame.TransformPosition({(Radius-Back)*.5,0.,0.});
         const auto Box=FCollisionShape::MakeBox(FVector((Radius+Back)*.5+1.65,Width+1.1,HalfHeight+1.8));
-        TArray<FOverlapResult> Hits;
+        // Retain storage only. Every check must query all current blockers.
+        Hits.Reset();
         if (!World->OverlapMultiByChannel(Hits,Mid,Turn,ECC_Pawn,Box,Q)) return {};
         for (const auto& Other:Hits)
             if (Other.bBlockingHit && (Other.GetComponent()!=W.Group.Get() || Other.GetItemIndex()!=W.Item))
@@ -96,6 +98,7 @@ inline Capacity Survey(APawn& Pawn,const FWitness& W,const R::Report& Kit,
 class FAttachment
 {
     Head Tool;
+    TArray<FOverlapResult> ClearanceHits;
     FApprove Approve;
     FCharge Charge;
     FEdition Edition;
@@ -192,7 +195,7 @@ public:
         }
         else if (!Fresh.Surface.Matches(Live.Stem,WildHold::ToPoint(Live.Local),Normal,Live.RadiusCm))
             return Fail();
-        const Capacity Actual=Survey(Pawn,Live,Kit,Tool,Fresh.Wood,Fresh.Surface,Fresh.Belt);
+        const Capacity Actual=Survey(Pawn,Live,Kit,Tool,Fresh.Wood,Fresh.Surface,Fresh.Belt,ClearanceHits);
         if (!Actual.Rated(Kit)) return Fail();
         if (Flight)
         {

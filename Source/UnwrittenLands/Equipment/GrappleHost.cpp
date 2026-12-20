@@ -4,6 +4,7 @@
 #include "../UI/WayfinderII/GrappleHint.h"
 #if UE_BUILD_DEVELOPMENT
 #include "GrappleAscent.h"
+#include "../Tether/StemSightScene.h"
 #include "../Verdant/Arbor/BowerBand.h"
 #include "Materials/Material.h"
 #if WITH_EDITOR
@@ -316,6 +317,21 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
                 H.LastFailure==Tether::ECue::Missed ? TEXT("No catch within reach.") : TEXT("Hook path blocked.");
         if (!Out.AtBeam && Out.Stage==Tether::EStage::Ready && PlayerCameraManager)
         {
+            // Read one ray from the same cached camera used for launch. Only
+            // the HUD asks for this, and only on a focused, raised tool.
+            if (Out.TreeReady && Out.Neutral && Out.Raised && Out.Reason.IsEmpty())
+            {
+                const auto& View=PlayerCameraManager->GetCameraCacheView();
+                const auto Reading=Tether::StemSight::Read(*GetCharacter(),*H.Land.Get(),H.Tool,
+                    View.Location,View.Rotation.Vector());
+                Out.TrunkAim=Reading.Hint;
+#if WITH_EDITOR
+                static const bool ReviewSight=FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview"));
+                if (ReviewSight)
+                    UE_LOG(LogTemp,Display,TEXT("WOOD_SIGHT cue=%d strike=%.4f low=%.4f high=%.4f"),
+                        int(Reading.Hint),Reading.StrikeCm,Reading.BandLowCm,Reading.BandHighCm);
+#endif
+            }
             const auto Delta=(TrainingPier ? TrainingPier->Base : H.Land->GetActorLocation())-
                 GetCharacter()->GetActorLocation();
             const auto Distance=Delta.Size2D();

@@ -29,7 +29,8 @@ git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
 if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent + [int]$MachineOnly.IsPresent) -gt 1) {throw 'Choose one fixture group'}
 $cases=if ($MachineOnly) {
-    @('Tether/TestSleeve','Tether/TestGroundPull','Tether/TestBowerStep','Tether/TestShot','Equipment/GrappleTransfer',
+    @('Tether/TestSleeve','Tether/TestGroundPull','Tether/TestBowerStep','Tether/TestBowerEdge',
+      'Ingenuity/TestFloorJoin','Tether/TestStemSight','Tether/TestShot','Equipment/GrappleTransfer',
       'Ingenuity/TestWaterBank','Ingenuity/TestWaterLift','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',
       'Ingenuity/TestLineDrive','Ingenuity/TestPlanePull','Ingenuity/TestGearChain','Ingenuity/TestElectricWinch','Ingenuity/TestMachineRecord','WayfinderII/LeadRoute','WayfinderII/PartsTray','WayfinderII/BenchRoute')
 } elseif ($WorkshopOnly) {

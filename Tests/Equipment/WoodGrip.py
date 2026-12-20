@@ -58,7 +58,7 @@ def route(low=False, third=False, seam=False, coast=False):
     return ",".join([menu, *(f"{i}:{command(a)}" for i, a in sorted(events.items()))])
 
 
-def verify(text, low=False, third=False, seam=False, coast=False):
+def verify(text, low=False, third=False, seam=False, coast=False, *, joined_move=False):
     assert "LogExit: Exiting" in text and "UPLANDS digest=845b1ddb " in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED|REEL_SITE |REEL_HANDOFF", text)
     commands = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
@@ -84,7 +84,7 @@ def verify(text, low=False, third=False, seam=False, coast=False):
     assert re.search(r"WOOD_FLOOR .*on=1 ok=1 .*groundNs=[1-9]", text)
     assert f"WOOD_MATCH stem=876183355565 item={item} " in text
     assert text.count("WOOD_GRIP paid=54.000 ") == text.count("REEL_START ") == 1
-    if coast:
+    if coast and not joined_move:
         assert all(r["attached"] for r in rows[1:7])
         assert rows[6]["y"] < rows[0]["y"] - 45
         assert rows[5]["paid"] > rows[4]["paid"]
@@ -111,6 +111,39 @@ def verify(text, low=False, third=False, seam=False, coast=False):
     print("Pull cm", rows[0]["y"] - rows[2]["y"], "spent J", rows[0]["energy"] - rows[-1]["energy"])
 
 
+def sight(text, low=False):
+    # Only the HUD asks for a sight reading. Require the last actual reading
+    # after aim settles, before the first launch, with no grip yet acquired.
+    begin = text.index('CsvExecCommand : Genesis.BookRoute HookPierWoodRead" [Frame 1207]')
+    end = text.index('CsvExecCommand : Genesis.BookRoute HookPierKeyWindDown" [Frame 1210]')
+    sample = text[begin:end]
+    assert "WOOD_GRIP " not in sample and "WOOD_HIT " not in sample
+    cues = re.findall(r"WOOD_SIGHT cue=(\d+) strike=([\d.]+) low=([\d.]+) high=([\d.]+)", sample)
+    assert cues, "no sight at the pre-shot mark"
+    cue, strike, bottom, top = map(float, cues[-1])
+    assert 0 < bottom < top and strike > 0
+    assert (cue == 5 and strike < bottom) if low else (cue == 7 and bottom <= strike <= top)
+    hit = float(re.search(r"WOOD_HIT [^\n]*?height=([\d.]+)", text[end:])[1])
+    assert abs(strike-hit) < 1., (strike,hit)
+
+
+def joined(text):
+    assert "-WoodKeepCreaseStop" not in text
+    assert text.count("WOOD_JOIN ") == 1 and "WOOD_ROLLBACK " not in text
+    join = re.search(r"WOOD_JOIN step=(\d+) split=([\d.]+) firstCm=([\d.]+) "
+                     r"secondCm=([\d.]+) lossJ=([\d.]+) debitJ=([\d.]+)", text)
+    assert join
+    step, split, first, second, heat, cost = map(float, join.groups())
+    assert step == 197 and 0 < split < 1/120 and min(first, second, heat) > 0 and cost == 0
+    # Same transaction first rejected a one-plane move, then swept both
+    # legs and committed once. Manual recall follows that accepted movement.
+    before = text[:join.start()]
+    assert re.findall(r"WOOD_FLOOR step=197 rest=0 on=1 ok=(\d)", before) == ["0", "1"]
+    after = text[join.end():]
+    assert "WOOD_FLOOR step=198 rest=0 on=1 ok=1" in after
+    assert after.index('CsvExecCommand : Input.+key Seven"') < after.index("REEL_RECALL ")
+
+
 def run(key, mode):
     if not re.fullmatch(r"Grip[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
@@ -119,7 +152,7 @@ def run(key, mode):
     if log.exists() or folder.exists():
         raise FileExistsError(key)
     beam = mode in ("first", "third")
-    options = (mode == "low", mode.endswith("third"), mode.startswith("seam"), mode=="coast")
+    options = (mode == "low", mode.endswith("third"), mode.startswith("seam"), mode in ("coast", "join"))
     script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(*options)
     command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
                "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
@@ -131,6 +164,8 @@ def run(key, mode):
                "-seconds=60", "-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES=1390", "-csvExecCmds=" + script]
     if not beam:
         command.extend(["-WoodGripReview", "-TetherNaturalReview"])
+    if mode == "coast":
+        command.append("-WoodKeepCreaseStop")
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
     if code:
         raise SystemExit(code)
@@ -139,12 +174,17 @@ def run(key, mode):
     if beam:
         ReelWalk.verify(text, third=mode == "third", hold=True)
     else:
-        verify(text, *options)
+        verify(text, *options, joined_move=mode == "join")
+        sight(text, low=mode == "low")
+        if mode == "join":
+            joined(text)
+        if mode == "coast":
+            assert "-WoodKeepCreaseStop" in text and "WOOD_JOIN " not in text
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key")
-    parser.add_argument("mode", choices=("wood", "woodthird", "coast", "seam", "seamthird", "low", "first", "third"))
+    parser.add_argument("mode", choices=("wood", "woodthird", "coast", "join", "seam", "seamthird", "low", "first", "third"))
     args = parser.parse_args()
     run(args.key, args.mode)

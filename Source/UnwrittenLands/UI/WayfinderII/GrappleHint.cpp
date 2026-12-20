@@ -112,7 +112,22 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         if (View.TreeReady && !View.AtBeam && View.Raised)
         {
             Phase=TEXT("Bower maple grip");
-            Control=TEXT("Aim 2 m up a straight trunk. Hold ")+Aim()+TEXT(" + ")+Fire()+TEXT(" to grip and pull");
+            using Cue=Tether::StemSight::Cue;
+            switch (View.TrunkAim)
+            {
+            case Cue::Other:    Control=TEXT("Unsuitable trunk. Look for a broad Bower maple."); break;
+            case Cue::Nearer:   Control=TEXT("Move closer to the trunk"); break;
+            case Cue::StepBack: Control=TEXT("Step back from the trunk"); break;
+            case Cue::FaceTrunk: Control=TEXT("Face the centre of the trunk"); break;
+            case Cue::Higher:   Control=TEXT("Aim higher on this trunk"); break;
+            case Cue::Lower:    Control=TEXT("Aim lower on this trunk"); break;
+            case Cue::Band:
+                Control=TEXT("Try this height. Stand still and hold ")+Aim()+TEXT(" + ")+Fire()+TEXT(" to pull");
+                break;
+            case Cue::None:
+                Control=TEXT("Aim 2 m up a straight trunk. Hold ")+Aim()+TEXT(" + ")+Fire()+TEXT(" to grip and pull");
+                break;
+            }
         }
         else if (View.Raised && View.AtBeam)
             Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
@@ -144,6 +159,17 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     auto* Font=GEngine->GetMediumFont();
     if (!Font || !(S>0.f)) return;
     // Keep the centre clear so the player can see what the hook will hit.
+    // Bracket the candidate height. The seated sight is reserved for
+    // physical contact, and the centre remains unobstructed throughout.
+    if (View.TrunkAim==Tether::StemSight::Cue::Band)
+    {
+        for (const float Sign : {-1.f,1.f})
+        {
+            const float Y=H*.5f+Sign*12.f*S;
+            HUD.DrawLine(W*.5f-5.f*S,Y,W*.5f+5.f*S,Y,Ink.Deep,4.f*S);
+            HUD.DrawLine(W*.5f-5.f*S,Y,W*.5f+5.f*S,Y,Ink.Brass,2.f*S);
+        }
+    }
     if (View.PracticePoint && View.Neutral && !View.Crossing)
     {
         FVector2D Target;
