@@ -29,6 +29,12 @@ struct WalkInstall : WalkControl
     int Pin=-1;
     Serial Source=0;
     Stamp Seen{};
+    bool PreviewRefused=false;
+    bool SameDraft(const WalkInstall& Other) const
+    {
+        return Installing() && Item && Item==Other.Item && Mode==Other.Mode && Pin==Other.Pin &&
+            Source==Other.Source && Seen==Other.Seen && (Target-Other.Target).Norm()<1.e-6;
+    }
     bool Installing() const {return Mode==Tool::Upper || Mode==Tool::Bed || Mode==Tool::Finish;}
     const char* Verb() const
     {
@@ -84,12 +90,21 @@ struct WalkInstall : WalkControl
             // stop heights, clearance, and stock as the editor.
             const auto Lower=Vec{33.,S.Pos.Y+22.,S.Pos.Z};
             const auto Upper=Vec{33.,S.Pos.Y,S.Pos.Z+std::min(50.,12.+H.MaxM*100.)};
-            if (H.Bed<0 && (Where-Lower).Norm()<=10.) {Out.Mode=Tool::Bed;Out.Target=Lower;}
-            else if (H.Limit<0 && (Where-Upper).Norm()<=10. && Upper.Z-S.Pos.Z>=25.)
-            {Out.Mode=Tool::Upper;Out.Target=Upper;}
-            else return {};
+            // Hint at the nearer empty seat, but never issue an offer beyond the original 10 cm.
+            const double Down=H.Bed<0 ? (Where-Lower).Norm() : 1000.;
+            const double Up=H.Limit<0 && Upper.Z-S.Pos.Z>=25. ? (Where-Upper).Norm() : 1000.;
+            const double Offset=std::min(Down,Up);
+            if (!(Offset<=36.)) return {};
+            Out.Mode=Down<Up ? Tool::Bed : Tool::Upper;
+            Out.Target=Down<Up ? Lower : Upper;
             if (!Reach(L,Eye,Camera,Out.Target,0)) return {};
             Out.Item=S.Id;
+            if (Offset>10.)
+            {
+                Out.Gate=Reject(Reason::Clearance,Down<Up ? "Aim at the lower diamond to fit the bed stop" :
+                    "Aim at the upper diamond to fit the top stop");
+                return Out;
+            }
         }
         Out.Gate=Detail::Check(G,W.C,W.Blade,true);
         return Out;
@@ -101,6 +116,7 @@ struct WalkInstall : WalkControl
         P.Pos=Target;
         const auto Q=Mode==Tool::Finish ? Request{Wire{0,End.Item,Item,End.Pin,Pin}} : Request{Placement{P}};
         const auto ResultNow=W.Preview(G,Seen,Q);
+        PreviewRefused=ResultNow.State.Status==Result::Rejected;
         if (ResultNow.State.Status!=Result::Preview) Gate=ResultNow.State;
     }
     Reply Use(Workbench& W,Grant G,WalkEnd& End,Serial NewBinding) const

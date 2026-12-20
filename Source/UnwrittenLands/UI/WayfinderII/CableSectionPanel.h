@@ -105,8 +105,9 @@ public:
             const auto C=At(X,Y);
             if (Enabled) Zones.Add(Zone{C,FVector2D(W,H)*(.5*K),A,false});
             const bool Pointed=Enabled && Hit(Hot)==A;
-            Box(C,W,H,On ? Ink.Brass : Pointed ? Ink.Ivory : Enabled ? Ink.Mist : Ink.Pine);
-            Box(C,W-3,H-3,On ? Ink.Brass : Ink.Deep);
+            const float Inset=Pointed && Down==A && Held.IsValid() ? 7.f : 3.f;
+            Box(C,W,H,Pointed ? Ink.Ivory : On ? Ink.Brass : Enabled ? Ink.Mist : Ink.Pine);
+            Box(C,W-Inset,H-Inset,On ? Ink.Brass : Ink.Deep);
             Text(C,Label,W-9,H*.57f,On ? Ink.Deep : Enabled ? Ink.Ivory : Ink.Mist.CopyWithNewOpacity(.54f));
         };
         const TCHAR* Names[]={TEXT("Red"),TEXT("Blue"),TEXT("Green"),TEXT("Yellow"),

@@ -153,6 +153,11 @@ public:
             return !P.ContainsNaN() && PC.ProjectWorldLocationToScreen(P,Out,true) &&
                 Out.X>12 && Out.Y>12 && Out.X<W-12 && Out.Y<H-12;
         };
+        if (Board && !Seen.Allowed)
+        {
+            FVector2D Socket;
+            if (Visible(Seen.AimCm,Socket) && (Socket-Mid).Size()>12.*Scale) Mark(Socket,7.f);
+        }
         if (EditingNow && Seen.Phase==EDevicePhase::Wire && Seen.OriginCm.IsSet())
         {
             FVector2D A,B;

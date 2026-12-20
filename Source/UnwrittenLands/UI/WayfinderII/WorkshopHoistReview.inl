@@ -46,6 +46,11 @@
                 if (Key==TEXT("Limit")) return Site(Kind::Limit,33,130,85);
                 if (Key==TEXT("Bed")) return Site(Kind::Limit,33,152,35);
                 if (Key==TEXT("RiseBack")) return Site(Kind::Switch,33,145,215);
+                // Place only the down feed before leaving the board. Both limit
+                // switches and the lead must be fitted later through field Use.
+                if (Key==TEXT("WalkFeed"))
+                    return Guiding && Raw.Type==Kind::Switch && FMath::Abs(Raw.Pos.X-33.)<.01 &&
+                        L.Wires==3 && !Jig::BedFitted(L) && Aim(FVector(33.,165.,245.));
                 if (Key==TEXT("FallFeed")) return Site(Kind::Switch,33,165,245);
                 if (Key==TEXT("FallBack")) return Site(Kind::Switch,33,205,215);
                 return false;
@@ -94,6 +99,26 @@
                 UE_LOG(LogTemp,Display,TEXT("BENCH_STORE pack=%u closed=%d crank=%d joules=%.9f amps=%.9f"),
                     Pack.Id,int(L.Parts[A].Closed),int(View.Turning),*Cell->StoredJ,*Cell->BatteryA);
                 return true;
+            }
+            if (Key==TEXT("WalkRead"))
+            {
+                if (D>=0 || M<0 || R<0 || T<0 || Q<0 || Foot<0 || FallFeed<0 || View.Turning ||
+                    L.Parts[A].Closed || L.Parts[FallFeed].Closed || L.Wires!=4 ||
+                    !Jig::RopeSeat(L.Parts[R],L.Parts[Q]) || !Jig::LimitSeat(L.Parts[Q],L.Parts[T]) ||
+                    !Jig::BedSeat(L.Parts[Q],L.Parts[Foot]) || !L.Parts[Foot].BedRoller() ||
+                    !L.Parts[Foot].Pressed || L.Parts[T].Pressed) return false;
+                const auto* LoadNow=Jig::HoistReading(View,L.Parts[Q].Id);
+                if (!LoadNow || !LoadNow->HeightM || *LoadNow->HeightM!=0. ||
+                    !LoadNow->LineMps || *LoadNow->LineMps!=0.) return false;
+                for (int I=0;I<L.Wires;++I)
+                {
+                    const auto& Cable=L.Cables[I];
+                    if (!Cable.Id || !Cable.Uses(L.Parts[FallFeed].Id,1) || !Cable.Uses(L.Parts[Foot].Id,0)) continue;
+                    UE_LOG(LogTemp,Display,TEXT("BENCH_WALK_FIT pack=%u upper=%u bed=%u feed=%u lead=%u joules=%.9f"),
+                        Pack.Id,L.Parts[T].Id,L.Parts[Foot].Id,L.Parts[FallFeed].Id,Cable.Id,*Cell->StoredJ);
+                    return true;
+                }
+                return false;
             }
             if (D<0 || M<0 || R<0 || T<0 || Q<0 || Small<0 || Large<0 || View.Turning ||
                 L.Parts[A].Closed || !Jig::Compare(L.Parts[Small],L.Parts[Large]).Connected() ||

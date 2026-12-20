@@ -42,6 +42,15 @@ int main()
         WALK(A.Same(B) && B.Use(W,Outside,End,85).Status==Result::Committed);
         W.Refresh({});
     };
+    const auto Nearby=Aim({33.,110.,85.},Eye);
+    WALK(Nearby.Item && Nearby.Mode==WalkInstall::Tool::Upper && !Nearby.PreviewRefused);
+    WALK(Nearby.Gate.Status==Result::Rejected && !W.Previewed.Key.Sequence);
+    WALK(Nearby.Use(W,Outside,End,85).Status==Result::Rejected && W.C.Network.Lift.Limit<0);
+    const auto Seat=Aim({33.,130.,85.},Eye);
+    WALK(Seat.SameDraft(Nearby) && !Seat.Same(Nearby));
+    auto Changed=Seat;
+    ++Changed.Source;
+    WALK(!Seat.SameDraft(Changed));
     Use({33.,130.,85.});
     Use({33.,152.,35.});
     const int Bed=W.C.Network.Lift.Bed,Upper=W.C.Network.Lift.Limit;

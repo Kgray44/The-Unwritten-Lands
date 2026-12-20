@@ -11,14 +11,18 @@ import Package
 import UnrealLease
 
 
-def run(key, resume, dual=False):
+def run(key, resume, dual=False, walk=False):
     if not re.fullmatch(r"Hoist[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
     folder = Package.ROOT / "Tests" / ("BookRoute-" + key)
     if log.exists() or folder.exists():
         raise FileExistsError(key)
-    events = WorkshopWinch.route(resume, dual)
+    if walk:
+        import WalkStops
+        events = WalkStops.route()
+    else:
+        events = WorkshopWinch.route(resume, dual)
     end = int(events.split(",")[-1].split(":")[0]) + 72
     command = [
         Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
@@ -33,12 +37,13 @@ def run(key, resume, dual=False):
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
     if code:
         raise SystemExit(code)
-    result = WorkshopWinch.verify(log.read_text(errors="replace"), resume, dual)
+    text = log.read_text(errors="replace")
+    result = WalkStops.verify(text) if walk else WorkshopWinch.verify(text, resume, dual)
     expected = sum(e.endswith(" Frame") or e.endswith(" BenchFrame") for e in events.split(","))
     actual = len(list((folder / "Saved/Screenshots").rglob("ScreenShot*.png")))
     if actual != expected:
         raise ValueError(f"Captured {actual} of {expected} views")
-    print("PASS observed hold, second read, return", result)
+    print("PASS on-foot roller and wire installation" if walk else "PASS observed hold, second read, return", result)
 
 
 if __name__ == "__main__":
@@ -47,5 +52,6 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
+    mode.add_argument("--walk", action="store_true", help="Install both limit switches and wire a post on foot")
     args = parser.parse_args()
-    run(args.key, args.resume, args.dual)
+    run(args.key, args.resume, args.dual, args.walk)

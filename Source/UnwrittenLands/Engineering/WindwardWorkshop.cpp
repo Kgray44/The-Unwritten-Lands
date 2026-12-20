@@ -61,7 +61,7 @@ struct FWindwardRig
     void DropWire()
     {
         LeadStart={}; Ticket=0; Offered={};
-        if (!Editing() && (Model.Previewed.Key.Sequence || Model.Previewed.Ghost)) Model.ClearDraft();
+        if (!Editing() && (Model.Previewed.Key.Sequence || Model.Previewed.Ghost || Model.Previewed.Lead)) Model.ClearDraft();
     }
     uint64 Outside=0,Ticket=0,Painted=0;
     bool AtHandle=false;
@@ -505,10 +505,13 @@ bool UWindwardWorkshop::OfferControl(APlayerController& PC,WayfinderII::FDeviceV
     auto Hit=Rig->AimControl(PC);
     if (Hit.Item && Hit.Installing() && Hit.Gate.Status==S::Result::Available)
     {
-        if (!Hit.Same(Rig->Offered) || !W.Previewed.Key.Sequence)
+        // AimControl rechecked visibility, reach and the edit gate on this frame.
+        if (Rig->Offered.PreviewRefused && Hit.SameDraft(Rig->Offered))
+            Hit=Rig->Offered;
+        else if (!Hit.Same(Rig->Offered) || !W.Previewed.Key.Sequence)
             Hit.Preview(W,Rig->OutsideGrant(),Start);
     }
-    else if (W.Previewed.Key.Sequence || W.Previewed.Ghost) W.ClearDraft();
+    else if (W.Previewed.Key.Sequence || W.Previewed.Ghost || W.Previewed.Lead) W.ClearDraft();
     if (!Hit.Item && !Start.Binding) {Rig->Offered={};return false;}
     Rig->Offered=Hit;
     Rig->Painted=GFrameCounter;
