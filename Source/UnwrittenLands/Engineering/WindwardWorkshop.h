@@ -58,6 +58,8 @@ public:
     FReply Cancel(FToken Token);
     FReply CanStarter(FSeen Seen) const;
     FReply Starter(FSeen Seen);
+    // Display only. Input still validates reach again at activation.
+    void ReadRail(FSeen Seen,FReply& DriveGate,FReply& UndoGate) const;
     FReply CanUndo(FSeen Seen) const;
     FReply Undo(FSeen Seen);
     FReply CanRedo(FSeen Seen) const;

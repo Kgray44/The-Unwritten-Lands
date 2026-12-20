@@ -744,6 +744,15 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Starter(FSeen Seen)
     if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Starter);
 }
+void UWindwardWorkshop::ReadRail(FSeen Seen,FReply& DriveGate,FReply& UndoGate) const
+{
+    DriveGate={};
+    UndoGate={};
+    if (!BoardAvailable()) return;
+    using Op=Ingenuity::Forge::Spatial::Operation;
+    DriveGate=Rig->Model.Can(Rig->Access,Seen,Op::Crank);
+    UndoGate=Rig->Model.Can(Rig->Access,Seen,Op::Undo);
+}
 Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanUndo(FSeen Seen) const
 {
     if (!BoardAvailable()) return {};

@@ -27,8 +27,7 @@ class FCanopyReadCS final : public FGlobalShader
     END_SHADER_PARAMETER_STRUCT()
     static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
     {
-        return IsPCPlatform(P.Platform) && IsFeatureLevelSupported(P.Platform,ERHIFeatureLevel::SM6)
-            && UseGPUScene(P.Platform);
+        return IsPCPlatform(P.Platform) && IsFeatureLevelSupported(P.Platform,ERHIFeatureLevel::SM6);
     }
 };
 IMPLEMENT_GLOBAL_SHADER(FCanopyReadCS,"/Project/CanopyRead.usf","ReadTrees",SF_Compute);
@@ -46,7 +45,7 @@ void Read(FSceneInterface* Scene,TArray<FSlot> Slots,TFunction<void(TArray<FMatr
 {
     check(IsInGameThread());
     if (!Scene || Slots.IsEmpty() || Slots.Num()>512 || Scene->GetFeatureLevel()!=ERHIFeatureLevel::SM6 ||
-        !UseGPUScene(Scene->GetShaderPlatform()) || !IsPCPlatform(Scene->GetShaderPlatform()))
+        !IsPCPlatform(Scene->GetShaderPlatform()))
     {
         Finish({});
         return;

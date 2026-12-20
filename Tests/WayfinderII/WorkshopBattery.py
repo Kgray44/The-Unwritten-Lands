@@ -10,7 +10,7 @@ import runpy
 import sys
 
 
-def route(pad=False):
+def route(pad=False, tray=False):
     harness = Path(__file__).resolve().parents[1] / "Ingenuity" / "Workshop.py"
     events = []
     for event in runpy.run_path(str(harness))["route"]().split(","):
@@ -39,6 +39,8 @@ def route(pad=False):
     steps("Crank BankAim")
     frame = start + 8 * 24
     steps("BankRead Frame")
+    if tray:
+        steps("BankCharge Frame")
     frame = start + 16 * 24 - 8
     steps("BankCharge Pointer")
     frame += 24
@@ -47,7 +49,11 @@ def route(pad=False):
     steps("BankAim BankRead Delete BankDenied Frame")
     steps("BankLoad Pointer")
     frame += 56
-    steps("BankAim BankRead Frame BankLoad Pointer")
+    steps("BankAim BankRead Frame BankLoad")
+    if tray:
+        # Aim away from the pack without extending the discharge interval.
+        events.append(f"{frame-4}:Genesis.BookRoute BenchFrame")
+    steps("Pointer")
     frame += 24
     # Open both switches before touching history. Undo cannot hide a
     # refund behind a few frames of lamp consumption or generator output.
@@ -63,11 +69,11 @@ def require(test, message):
         raise ValueError(message)
 
 
-def verify(text, pad=False):
+def verify(text, pad=False, tray=False):
     require("LogExit: Exiting." in text and not re.search(
         r"Fatal error|Ensure condition failed|: Error:|GENESIS_BOOK .*handled=0", text), "unclean exit")
     marks = list(re.finditer(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text))
-    expected = route(pad)
+    expected = route(pad, tray)
     require(",".join(f"{m[2]}:{m[1]}" for m in marks) == expected, "unexpected controls")
     accepted = re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)", text)
     require(accepted == [(cmd, "1") for cmd in re.findall(r"Genesis.BookRoute (Bench\w+)", expected)],
@@ -116,12 +122,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", type=Path)
     parser.add_argument("--pad", action="store_true", help="Include Inspect controller Redo and a modifier conflict")
+    parser.add_argument("--tray", action="store_true", help="Photograph the status away from the battery")
     args = parser.parse_args()
     if args.check:
         print("PASS stored joules across charge, denial, wiring, lamp and history",
-              verify(args.check.read_text(errors="replace"), args.pad))
+              verify(args.check.read_text(errors="replace"), args.pad, args.tray))
     else:
-        events = route(args.pad)
+        events = route(args.pad, args.tray)
         last = int(events.split(",")[-1].split(":")[0]) + 60
         print(f"CsvProfile FRAMES={last} -seconds={math.ceil(last/24)+2}", file=sys.stderr)
         print(events)

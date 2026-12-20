@@ -2156,7 +2156,8 @@ public:
                 if (const auto* LiveMotor=Jig::ControlMotorReading(S))
                     Jig::DrawMotor(HUD,Surface,Ink,*LiveMotor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
         }
-        const auto DriveGate=H.CanCrank(S.Seen);
+        Bench::Reply DriveGate,UndoGate;
+        H.ReadRail(S.Seen,DriveGate,UndoGate);
         if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) && Hover.Op==Action::Crank)
         {
             if (!DriveHandle(S)) Help=TEXT("Choose Starter on an empty bench or fit a crank to a shaft");
@@ -2221,7 +2222,7 @@ public:
             const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
                 (Op==Action::Crank && DriveGate.Status!=Bench::Result::Available) ||
                 (Op==Action::Confirm && !IdleTool() && !Shown.Sequence && !DetachPath) ||
-                (Op==Action::Undo && H.CanUndo(S.Seen).Status!=Bench::Result::Available) ||
+                (Op==Action::Undo && UndoGate.Status!=Bench::Result::Available) ||
                 ((S.Turning || S.Write.Status!=Bench::Result::Available) &&
                     Op!=Action::Crank && Op!=Action::Leave);
             if (I)
