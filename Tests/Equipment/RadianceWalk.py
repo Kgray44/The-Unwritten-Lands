@@ -15,7 +15,7 @@ sys.path[:0] = [str(TESTS/"Ingenuity"), str(TESTS/"Verdant")]
 from Workshop import check_meter, route
 from Cove import book_route
 
-WINDOW = {"RQ01": (958, 288), "RQ03": (952, 368), "RQ02": (1230, 288)}
+WINDOW = {"RQ01": (958, 288), "RQ01Stop": (958, 288), "RQ03": (952, 368), "RQ02": (1230, 288)}
 
 
 def read(commands):
@@ -44,7 +44,7 @@ def bench():
             break
 
 
-def woods(switch):
+def woods(switch, stop=False):
     for frame, cmd in read(book_route("menu", "Wildwood")):
         if frame >= 820:
             break
@@ -53,6 +53,9 @@ def woods(switch):
     # crosswind or reversal. No teleport, forced pose or synthetic cloth.
     keys = [(993, 994, "Y"), (1049, 1136, "LeftShift"),
             (1050, 1090, "W"), (1091, 1135, "S")]
+    # This arm holds the camera behind the cloak during deceleration.
+    if stop:
+        keys = keys[:1] + [(1049, 1091, "LeftShift"), (1050, 1090, "W")]
     if switch:
         keys += [(1232, 1250, "LeftAlt"), (1234, 1245, "MouseX 14"),
                  (1264, 1265, "V"), (1296, 1297, "V"), (1328, 1329, "C"),
@@ -62,7 +65,7 @@ def woods(switch):
 
 
 def sequence(scene):
-    items = list(bench() if scene == "RQ03" else woods(scene == "RQ02"))
+    items = list(bench() if scene == "RQ03" else woods(scene == "RQ02", scene == "RQ01Stop"))
     frames = [frame for frame, _ in items]
     if frames != sorted(set(frames)):
         raise ValueError("Ambiguous CSV edge")
@@ -116,7 +119,7 @@ def check_capture(scene, text, size):
             raise ValueError("Missing orbit")
         if "1" not in switches or switches[-1] != "0" or "4" not in phases or phases[-1] != "0":
             raise ValueError("Missing perspective or finder handoff")
-    if scene == "RQ01":
+    if scene in ("RQ01", "RQ01Stop"):
         def along(f):
             r = host[f]
             yaw = math.radians(float(host[start]["yaw"]))
@@ -125,7 +128,14 @@ def check_capture(scene, text, size):
         reverse = min(map(along, range(1096,1135)))
         rest = max(math.hypot(float(host[f]["vx"]),float(host[f]["vy"])) for f in frames[-24:])
         print("Forward, reverse and final speed (cm/s)", forward, reverse, rest)
-        if forward <= 430 or reverse >= -430 or rest > 5 or any(r["view"] != "0" or r["first"] != "0" for r in host.values()):
+        if scene == "RQ01Stop":
+            if reverse < -5 or max(abs(along(f)) for f in range(1135,1246)) > 5:
+                raise ValueError("Rear stop requires no reversal and a settled pawn")
+            if any(abs(math.remainder(float(r["yaw"])-float(host[start]["yaw"]),360.))>1 for r in host.values()):
+                raise ValueError("Rear stop camera rotated")
+        elif reverse >= -430:
+            raise ValueError("Reversal missing")
+        if forward <= 430 or rest > 5 or any(r["view"] != "0" or r["first"] != "0" for r in host.values()):
             raise ValueError("Walk direction, stop or third person missing")
         wind = records("MOTION_CLOTH", "f")
         yaw = math.radians(float(host[start]["yaw"]))
