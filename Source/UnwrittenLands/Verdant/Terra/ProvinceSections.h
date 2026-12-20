@@ -15,8 +15,10 @@ struct Profile
     int Pieces=0;
 };
 
-template<class Land>
-inline std::optional<Profile> Trace(const Land& g,Level a,Level b)
+// Visitor receives the clipped triangle, fractions along the full line
+// and signed gaps at its ends. Treat the batch as tentative until success.
+template<class Land,class Visit>
+inline std::optional<Profile> Pieces(const Land& g,Level a,Level b,const Visit& visit)
 {
     const double dx=b.X-a.X,dy=b.Y-a.Y;
     Profile out{};
@@ -62,6 +64,7 @@ inline std::optional<Profile> Trace(const Land& g,Level a,Level b)
         };
         const double p=gap(t),q=gap(u);
         if (!std::isfinite(p+q) || (out.Pieces && std::abs(p-last)>1.e-8)) return {};
+        if (!visit(*face,t,u,p,q)) return {};
         last=q;
         ++out.Pieces;
         const double length=(u-t)*out.LengthM;
@@ -76,6 +79,12 @@ inline std::optional<Profile> Trace(const Land& g,Level a,Level b)
         }
     }
     return out;
+}
+
+template<class Land>
+inline std::optional<Profile> Trace(const Land& g,Level a,Level b)
+{
+    return Pieces(g,a,b,[](const Triangle&,double,double,double,double){return true;});
 }
 
 struct Banks {Profile Left,Right;};

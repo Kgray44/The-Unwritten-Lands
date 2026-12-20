@@ -47,6 +47,7 @@ inline std::optional<Preview::Linear> Blend(const Preview::Portions& Base,
             After[K]+=Ink[K]*(New[I]/256.);
         }
     }
+    if (Pixel.BetweenControl>Base.Land || Pixel.BetweenLand>256-New[Water]-New[Ocean]) return {};
     if (Shared==256) return Anchor;
 
     // Transfer only the *difference* between the original preset and a
@@ -59,6 +60,15 @@ inline std::optional<Preview::Linear> Blend(const Preview::Portions& Base,
     Limit(Old[Water],New[Water]);
     Limit(Old[Ocean],New[Ocean]);
     Limit(16*Base.Land,256-New[Water]-New[Ocean]);
+
+    // Crossing a coarse centre can trade an entire 4 m vote between
+    // the bar and its channels. Retire the aliased accent smoothly when
+    // both the interchannel area and the actual palette counts disagree.
+    // A change in geometric attribution alone cannot recolour the cell.
+    const unsigned Coarse=16*Pixel.BetweenControl;
+    const unsigned Delta=std::max(Coarse,Pixel.BetweenLand)-std::min(Coarse,Pixel.BetweenLand);
+    const double Taper=std::min({Delta,256-Shared,16u})/16.;
+    Keep=std::min(Keep,1.-Taper*Taper*(3.-2.*Taper));
 
     // One common gain keeps the direction of the colour correction even
     // for saturated palettes. Only round-off is clamped after this bound.

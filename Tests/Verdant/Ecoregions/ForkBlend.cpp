@@ -34,8 +34,64 @@ static int Gap(Ink::RGB A,Ink::RGB B)
     return std::max({std::abs(int(A.R)-B.R),std::abs(int(A.G)-B.G),std::abs(int(A.B)-B.B)});
 }
 
+// Same physical cross-section at all 52 phases. The 4 m grid may hit
+// a bank, one arm or the bar. The 1 m composition is always 13:2:1.
+static void Slide()
+{
+    V::Result Map{};
+    Map.Layout=3;
+    Map.Terrain=4;
+    Map.Fine.assign(V::Side*V::Side*16,std::uint8_t(V::NonLand));
+    Map.Cells.resize(V::Side*V::Side);
+    std::array<Bar::DetailPixel,52> Samples{};
+    constexpr unsigned Dune=unsigned(Ink::Family::Dune);
+    unsigned BarHit=0,WaterHit=0;
+    for (unsigned I=0;I<Samples.size();++I)
+    {
+        const double Centre=1.625+.25*I;
+        const auto Code=[&](double Y){
+            const double D=std::abs(Y-Centre);
+            return D<.5 ? Dune : D<1.5 ? unsigned(V::NonLand) : Meadow;
+        };
+        const auto Pixel=Bar::DetailRaster::Draw(I,[&](double,double Y){
+            const auto C=Code(Y+1024.-16.*I);
+            return std::optional{Bar::DetailRaster::Ink{C,C==V::NonLand,C==Dune}};
+        });
+        REQUIRE_BLEND(Pixel && Pixel->BetweenLand==16);
+        Samples[I]=*Pixel;
+        auto& P=Map.Cells[I];
+        P.Dominant=Meadow;
+        for (unsigned J=0;J<16;++J)
+        {
+            const auto C=Code(2.+4.*(J%4));
+            Map.Fine[(J/4)*512+4*I+J%4]=std::uint8_t(C);
+            P.Land+=C!=V::NonLand;
+            P.Votes+=C==Meadow;
+            P.River+=C==V::NonLand;
+            Samples[I].BetweenControl+=C==Dune;
+        }
+        BarHit+=Samples[I].BetweenControl>0;
+        WaterHit+=P.River>0;
+        Map.Coverage.Land+=P.Land;
+    }
+    const auto Original=Ink::Paint(Map,3,4,nullptr,[]{return true;});
+    REQUIRE_BLEND(Original && BarHit==16 && WaterHit==24);
+    const Ink::RGB Target{178,178,125};
+    for (auto Q:Samples)
+    {
+        const auto Base=Original->Pixels[Q.Index];
+        REQUIRE_BLEND(UI::ForkPixel(Map,Q,Base)==Target);
+        Q.BetweenControl=17;
+        REQUIRE_BLEND(!UI::ForkPixel(Map,Q,Base));
+        Q.BetweenControl=0;
+        Q.BetweenLand=225;
+        REQUIRE_BLEND(!UI::ForkPixel(Map,Q,Base));
+    }
+}
+
 int main()
 {
+    Slide();
     V::Result Map{};
     Map.Layout=1;
     Map.Terrain=2;
