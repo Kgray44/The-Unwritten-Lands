@@ -34,8 +34,11 @@ def assemble(path):
         '<I4s',len(data),b'BIN\0')+data
 
 
-def read(raw):
-    check(hashlib.sha256(raw).hexdigest()==pin,'unexpected swim draft')
+coat='922ceb14bf735e9bdc08a5b4d7a41416d18e30653a5596d7e35e4c7fcb8b13f4'
+
+
+def read(raw,digest=pin):
+    check(digest in (pin,coat) and hashlib.sha256(raw).hexdigest()==digest,'unexpected swim draft')
     n=struct.unpack_from('<I',raw,12)[0]
     doc=json.loads(raw[20:20+n])
     binary=memoryview(raw)[28+n:]
@@ -86,8 +89,8 @@ def frames(doc,binary,names):
                                                   for i in order)) for k in names}
 
 
-def inspect(raw):
-    doc,binary=read(raw)
+def inspect(raw,digest=pin):
+    doc,binary=read(raw,digest)
     bind,reach=reference(doc,binary)
     keys={}
     for name,i,t,pose in frames(doc,binary,bind):
@@ -98,13 +101,13 @@ def inspect(raw):
         check(keys[run,0]==keys[run,48]==keys[recovery,0],'discontinuous stroke')
         shared['validate_pose'](bind,{k:p for k,(p,_) in keys[recovery,72].items()},.0001,'return')
     check(keys['PaddleSurface',0]!=keys['PaddleShoal',0],'identical alternative')
-    print('beaver',len(raw),pin,'joints',len(bind),'poses',len(keys),'maximum influence cm',max(reach.values()))
+    print('beaver',len(raw),digest,'joints',len(bind),'poses',len(keys),'maximum influence cm',max(reach.values()))
     return bind,reach,keys
 
 
-def native(ue,body,clips,raw):
-    bind,reach,keys=inspect(raw)
-    doc,_=read(raw)
+def native(ue,body,clips,raw,digest):
+    bind,reach,keys=inspect(raw,digest)
+    doc,_=read(raw,digest)
     norm=shared['key']
     skeleton=body.get_editor_property('skeleton')
     actions={}
@@ -173,10 +176,13 @@ def stage():
     check({'-WildDraft','-BeaverReach','-RenderOffscreen','-unattended','-SaveToUserDir'}<=flags
           and project==here.parents[1] and project.name.startswith('Fauna') and project.parent.name=='Tests'
           and not (project/'Source').exists() and not (project/'.git').exists(),'private editor project required')
-    source=project/'Local/Fauna'/filename
+    fitted='-BeaverCoat' in flags
+    digest=coat if fitted else pin
+    source=project/'Local/Fauna'/('BeaverCoat-158.glb' if fitted else filename)
     raw=source.read_bytes()
-    read(raw)
-    folder=land['STAGE']+'BeaverReach158'
+    read(raw,digest)
+    ue.log('BEAVER_SOURCE sha256='+digest)
+    folder=land['STAGE']+('BeaverCoat158' if fitted else 'BeaverReach158')
     assets=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
     check(not (project/'Content'/folder[6:]).exists() and not assets.does_directory_exist(folder)
           and not assets.list_assets(folder,recursive=True),'occupied beaver stage')
@@ -184,7 +190,12 @@ def stage():
     params,keep=shared['configure'](ue)
     pipeline=keep[0].get_editor_property('animation_pipeline')
     pipeline.set_editor_property('custom_bone_animation_sample_rate',50)
-    check(pipeline.get_editor_property('custom_bone_animation_sample_rate')==50,'rate')
+    # Interchange reports the 48-interval glTF loop as 47.965 frames.
+    # Require the original key count and the pose checks after alignment.
+    alignment=ue.InterchangeFrameAlignment.SNAP_TO_CLOSEST
+    pipeline.set_editor_property('frame_alignment',alignment)
+    check(pipeline.get_editor_property('frame_alignment')==alignment and
+          pipeline.get_editor_property('custom_bone_animation_sample_rate')==50,'rate')
     src=ue.InterchangeManager.create_source_data(source.as_posix())
     imported=list(manager.import_asset(folder,src,params) or [])
     checkpoint()
@@ -193,12 +204,12 @@ def stage():
     body,=[a for a in imported if isinstance(a,ue.SkeletalMesh)]
     skeleton,=[a for a in imported if isinstance(a,ue.Skeleton)]
     check(body.get_editor_property('skeleton')==skeleton,'skeleton')
-    actions,marks=native(ue,body,[a for a in imported if isinstance(a,ue.AnimSequence)],raw)
+    actions,marks=native(ue,body,[a for a in imported if isinstance(a,ue.AnimSequence)],raw,digest)
     factory=ue.DataAssetFactory()
     factory.set_editor_property('data_asset_class',ue.WildRigStudy)
     draft=ue.AssetToolsHelpers.get_asset_tools().create_asset('DA_BeaverReach',folder,ue.WildRigStudy,factory)
     check(draft and not draft.get_editor_property('approved_for_brush_walk'),'unapproved draft expected')
-    for k,v in dict(review_source=land['SOURCE'],source_digest=pin,animal='NorthAmericanBeaver',
+    for k,v in dict(review_source=land['SOURCE'],source_digest=digest,animal='NorthAmericanBeaver',
                     author_body=body,landmarks=marks,reviewed_roles=actions,
                     missing_roles=['Dive','TailSlap','TurnInWater','HaulOut','Walk']).items():
         draft.set_editor_property(k,v)

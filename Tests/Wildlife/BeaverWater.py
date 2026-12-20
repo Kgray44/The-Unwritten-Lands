@@ -9,10 +9,15 @@ import runpy
 import numpy as np
 
 
-def stroke(variant=None,offset=0.):
+def stroke(variant=None,offset=0.,*,fitted=False):
     paddle=runpy.run_path(str(Path(__file__).with_name('BeaverPaddle.py')))
     rig=paddle['rig']
-    doc,buf=rig['source'](Path('Local/Fauna')/rig['file'])
+    if fitted:
+        import BeaverCoat
+        from BeaverReach import read,coat
+        doc,buf=read(BeaverCoat.correct(),coat)
+    else:
+        doc,buf=rig['source'](Path('Local/Fauna')/rig['file'])
     nodes=doc['nodes']
     parent={c:i for i,node in enumerate(nodes) for c in node.get('children',[])}
     index={node['name']:i for i,node in enumerate(nodes)}

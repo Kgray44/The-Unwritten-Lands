@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 
-def verify(text):
+def verify(text,*,sampled=False):
     rows={}
     course=None
     origin=summary=None
@@ -62,6 +62,8 @@ def verify(text):
     assert dist(tuple(map(float,summary['drive_mps'].split(','))),(min(power),max(power)))<.000005
     assert abs(float(summary['cross_mps'])-max(lateral))<.000005
     assert summary['room']=='1' and min(deep)>=.37 and max(err)<=.015
+    if sampled:
+        return rows,front,side
     return course,min(deep),max(err),min(power),max(power),max(lateral)
 
 
@@ -73,6 +75,8 @@ def test():
            'WILDS_SHOAL course=4 xy_cm=0,0 grade=0 cross=0 clear=1']
     source='\n'.join(rows)
     assert verify(source)[0]=='4'
+    blocked=''.join(f'WILDS_SHOAL course={k+9} xy_cm=1,1 grade=0 cross=0 clear=0\n' for k in range(12))
+    assert verify(blocked+source)==verify(source)
     for before,after in [('row=-8','row=-7'),('col=1','col=2'),('grade=0','grade=.01'),
                          ('xyz_cm=0.0','xyz_cm=.5'),('course=4','course=5'),('clear=1','clear=0'),
                          ('wet=85','wet=84'),('room=1','room=0'),('bed_m=.61','bed_m=.72'),

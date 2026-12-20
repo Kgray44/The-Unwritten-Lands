@@ -87,6 +87,51 @@ uses the furthest original vertex influenced by each joint. It assumes
 unchanged weights, not yet verified after import. No game registration,
 saved asset, visual review or movement authorization follows from this.
 
+## Side view and channel replay
+
+Native158A **FAIL**. UE 5.9 read the 48 intervals of each swim as
+47.965 and omitted both loops. The private importer now aligns to the
+closest frame boundary. It still checks the exact key count, joint
+hierarchy and transforms at every source and compressed key.
+
+Run BeaverViews.py in a fresh copy of the private review project with
+the above flags and `-BeaverSide`. For the second copy, generate
+`Local/Fauna/BeaverCoat-158.glb` using BeaverCoat.correct() from the
+repository root, and add `-BeaverCoat`. The original file stays intact.
+The correction redistributes some limb influence to the hips and chest
+at 180,382 vertices. Positions, face order, materials, skeleton and all
+four clips are unchanged. Preserve the derivative as an isolated study.
+Verify each run with `python -B Tests/Wildlife/BeaverReview.py LOG FOLDER`
+using Profile/Saved/BeaverViews for FOLDER. Only use PNG data through
+the final IEND chunk. Unreal left extra bytes outside the image.
+
+Native158B and C **PASS** for 44 joints, all 244 keys in both modes
+and 60 distinct 1280 × 720 frames each. The two colours behind the
+body show the water plane. No stream or water surface was rendered.
+The control has a sharp fold under the belly and a dark split at the
+shoulder. At the same two stroke phases the revised belly stays rounded.
+Fur still streaks along the flank and the forefeet tuck tightly together.
+
+```
+python -B Tests/Wildlife/BeaverShoal.py --coat
+python -B Tests/Wildlife/BeaverPassage.py FIRST_LOG SECOND_LOG
+python -B Tests/Wildlife/BeaverLane.py FIRST_LOG SECOND_LOG
+```
+
+Browse158A and B used `-WildsAudit -BeaverWater -BeaverPassage`.
+Both measured course 129 with 85 wet samples. The flat screen passed
+zero lanes. The inclined box cleared one. The minimum measured plane
+depth was 37.089 cm and peak surface residual was 6.829 mm. Over two
+metres in 1.92 seconds, estimated relative advance varies from 0.162 to
+0.421 m/s with up to 0.079 m/s of transverse correction.
+
+The offline skin replay uses both lateral conventions and the extreme
+sampled heights at each cell's four corners. Under convex interpolation
+the shorter stroke left 8.19 cm under the lowest vertex and 6.37 cm
+above water at the muzzle group. The full stroke left 2.95 and 3.37 cm
+respectively. This uses ideal source poses, measured samples and a fixed
+speed. It cannot prove the actual stream follows that interpolation.
+
 A passing sample is still missing continuous bed and surface clearance,
 future obstacle checks, signed bank access, current-relative
 travel and an occupied escape route. No habitat, litter, tree or terrain

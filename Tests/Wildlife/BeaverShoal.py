@@ -11,10 +11,10 @@ def reduce_sweep(amplitude):
     return change
 
 
-def inspect(amplitude,offset):
+def inspect(amplitude,offset,*,fitted=False):
     rows=[]
     theta=np.deg2rad(6.)
-    for p,m,t,r in stroke(reduce_sweep(amplitude),offset):
+    for p,m,t,r in stroke(reduce_sweep(amplitude),offset,fitted=fitted):
         z=p[:,2]*np.cos(theta)+p[:,1]*np.sin(theta)
         y=p[:,1]*np.cos(theta)-p[:,2]*np.sin(theta)
         rows.append([z[m].min(),z[r].max(),z[t & (p[:,1]<-35.)].max(),z.min(),z.max(),
@@ -37,7 +37,11 @@ def inspect(amplitude,offset):
 
 
 if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--coat',action='store_true')
+    args=parser.parse_args()
     for a in (1.,.7):
-        first=inspect(a,0.)
-        half=inspect(a,.5)
+        first=inspect(a,0.,fitted=args.coat)
+        half=inspect(a,.5,fitted=args.coat)
         assert abs(first-half)<.1

@@ -115,9 +115,10 @@ void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Rea
             const bool Clear=!World.OverlapBlockingTestByChannel(Pivot,Frame,ECC_Pawn,
                 FCollisionShape::MakeBox(FVector(168.,30.,27.)));
             if (Clear) ++ShortOpen;
-            if (Clear && ShortOpen==1 && Detail)
+            const bool Selected=Clear && ShortOpen==1 && Detail;
+            if (Selected)
                 Passage(Id,Index,FVector(Center.X,Center.Y,100.*(*Q.SurfaceM)),Frame,Along,Side,Water);
-            if (ShortFits<=12)
+            if (ShortFits<=12 || Selected)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_SHOAL course=%d xy_cm=%.2f,%.2f grade=%.6f cross=%.6f residual_m=%.6f bed_m=%.6f clear=%d"),
                     Index,Center.X,Center.Y,Slope,Bank,Error,Depth,int32(Clear));
         }
