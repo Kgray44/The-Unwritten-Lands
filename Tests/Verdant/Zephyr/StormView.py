@@ -150,8 +150,26 @@ def check(log, leaves=False, fitted=False):
                           min_mm=min(bark[t][5] for t in projected),
                           max_mm=max(bark[t][6] for t in projected),
                           worst_tick=max(projected,key=lambda t:bark[t][6]))
+            totals["worst_offset"]=totals["worst_tick"]-int(samples[0]["tick"])
         results.append((side,view["canopy_sun"],len(samples),totals))
     return results
+
+
+def film(log, fitted):
+    """Bracket the worst observed vertex gap on each flank with actual shots.
+    One command per CSV frame. Keep every existing command and skip occupied
+    times. A replay still has to reproduce those contacts independently.
+    """
+    rows=check(log,True,fitted)
+    events=commands().split(",")
+    booked={int(item.split(":",1)[0]) for item in events}
+    for start,(_,_,_,row) in zip((1100,1900),rows,strict=True):
+        # The detached view is set by the first command on this flank.
+        centre=start+row["worst_offset"]
+        for tick in range(max(start+1,centre-4),min(start+800,centre+5)):
+            if tick not in booked:
+                events.append(f"{tick}:Shot")
+    return ",".join(sorted(events,key=lambda e:int(e.split(":",1)[0])))
 
 
 def compare(stock, reverse):
@@ -206,8 +224,15 @@ if __name__ == "__main__":
     trial.add_argument("--leaves", action="store_true",
                         help="require a projected sliding particle on each side of the same log")
     parser.add_argument("--against", type=Path, help="reversed wind run for comparison with --check")
+    parser.add_argument("--film", type=Path,
+                        help="emit close-spaced Shot commands for a measured --leaves or --fitted log")
     parser.add_argument("--reverse", action="store_true", help="emit the reversed wind route")
     args = parser.parse_args()
+    if args.film:
+        if args.against or args.check or args.reverse or not (args.leaves or args.fitted):
+            parser.error("use --film LOG with exactly one of --leaves or --fitted")
+        print(film(args.film.read_text(encoding="utf8"),args.fitted))
+        sys.exit(0)
     if args.against and not args.check or args.reverse and args.check:
         parser.error("use --reverse to generate or --check STOCK [--against REVERSED] to read")
     if (args.leaves or args.fitted) and (not args.check or args.against):

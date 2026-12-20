@@ -117,7 +117,7 @@ int main()
             const auto& section=site.Bole[i%6];
             const double along=draw();
             const double phase=draw()*3.2;
-            const int k=i%4,rate=rates[i%5],sign=i%7<3 ? -1 : 1;
+            const int k=(i/6)%4,rate=rates[i%5],sign=i%7<3 ? -1 : 1;
             Z::Flake leaf{};
             leaf.Velocity=site.Forward*(draw()*4.-2.);
             leaf.Velocity=leaf.Velocity+site.Side*(-sign*(1.+draw()*4.));
