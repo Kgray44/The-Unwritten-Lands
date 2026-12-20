@@ -292,10 +292,13 @@ struct Trial
                 Toggle(Run);
                 LIFT(!Low() && Power().HeightM>0. && Power().StoredJ<Saved);
                 for (int I=0;I<22*Hz && !Check();++I) Time(1);
-                LIFT(Check() && Power().HeightM>.37 && !Power().Electric);
+                LIFT(Check() && Power().HeightM>.37);
+                // The contact opens at the crossing. The unpowered rotor
+                // can coast for more than one solver step before sleeping.
                 const double Again=Power().StoredJ;
                 Time(Hz);
-                LIFT(Again>0. && Power().StoredJ==Again);
+                LIFT(Again>0. && Power().StoredJ==Again && !Power().Electric &&
+                     !Power().RotorRadS && Check() && Power().HeightM>=H.RollerM);
                 Toggle(Run);
                 Toggle(V);
                 std::printf("two stops hz=%d upperJ=%.8f bedJ=%.8f idle22J=0 secondTopJ=%.8f residual=%.9g\n",

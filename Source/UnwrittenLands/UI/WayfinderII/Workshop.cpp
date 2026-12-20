@@ -6,6 +6,7 @@
 #include "WinchGuide.h"
 #include "MeterContact.h"
 #include "CableSectionPanel.h"
+#include "../../Engineering/FieldDevices.h"
 #include "ReelRefit.h"
 #if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #define WII_HAS_REFIT 1
@@ -684,8 +685,18 @@ class SWorkshop final : public SLeafWidget
     {
         if (SectionPanel.Active())
         {
-            if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get()))
-                SectionPanel.Release(Key,Pointer,Host->Read().Seen.Binding);
+            if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get()) &&
+                Fresh(Painted,Host->Read().Seen) && Host->Read().Write.Status==Bench::Result::Available)
+                SectionPanel.Release(Key,Pointer,Host->Read().Seen.Binding,
+                    [this](bool Bundle,const Section::Recipe& Recipe,Section::Grade Grade){
+                        auto* PC=Owner->GetOwningPlayerController();
+                        if (!PC || Host->Read().Turning) return false;
+                        const bool Accepted=Bundle ? FFieldDevices::PrepareCable(*PC,Recipe) :
+                            FFieldDevices::PrepareWire(*PC,Grade);
+                        // Use the ordinary Workshop leave path on the next HUD paint.
+                        if (Accepted) Lost=true;
+                        return Accepted;
+                    });
             else SectionPanel.Close();
             if (!SectionPanel.Active()) ResetTools();
             return;

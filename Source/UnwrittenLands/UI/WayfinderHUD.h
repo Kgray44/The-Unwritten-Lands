@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Horizon.h"
+#include "WayfinderII/CablePointer.h"
 #include "WayfinderHUD.generated.h"
 
 class SWayfinderMenu;
@@ -41,11 +42,12 @@ public:
     void CloseGestureWheel(bool Book=false,bool Restore=true);
     void TrackGesture(ACharacter* Walker,const WayfinderII::FSubmittedGesture& Request);
     bool LegacyActions() const;
-    // Core supplies the approved logical keys and routes pressed edges only.
+    // Only an accepted cable adjustment may follow a Use press.
     void ConfigureDevices(const TArray<FKey>& Logical);
     bool DeviceInput(WayfinderII::EDeviceInput Action);
     bool DeviceActive() const;
     void CancelDevice();
+    bool CaptureCableClick(EInputEvent Event);
     void DispatchDevices();
     void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
     void OpenConstruction();
@@ -81,6 +83,11 @@ private:
     TSharedPtr<WayfinderII::FPlacement> Construction;
     void DrawConstruction();
     TSharedPtr<WayfinderII::FDevicePrompt> DevicePrompt;
+    WayfinderII::CablePointer CableMouse;
+    TOptional<uint64> LastDeviceUse;
+    bool DragByMouse=false;
+    bool DeviceAdjusting() const;
+    void AdjustDevice(bool Released);
     bool DeviceReady() const;
     bool DrawDevice();
     FTimerHandle GestureTimer;

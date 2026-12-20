@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "DiscoveryMode.h"
+#include "UI/WayfinderHUD.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -438,6 +439,9 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key==EKeys::LeftMouseButton && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD && FieldHUD->CaptureCableClick(Params.Event))
+            return true;
     if (PhysicalToOriginal.IsEmpty() || Params.Key.IsAnalog() || Params.bIsTouchEvent || Params.IsGamepad())
         return Super::InputKey(Params);
     if (const FKey* Original=PhysicalToOriginal.Find(Params.Key))

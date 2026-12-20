@@ -5,7 +5,7 @@ namespace WayfinderII::Section
 {
 using namespace Ingenuity::Forge::Cable;
 using Grade=Ingenuity::Forge::Copper::Grade;
-enum class Edit { None,Select,Previous,Next,Tint,Gauge,Add,Remove,Keep,Back };
+enum class Edit { None,Select,Previous,Next,Tint,Gauge,Add,Remove,Keep,Back,Single,Bundle };
 struct Action
 {
     Edit Kind=Edit::None;

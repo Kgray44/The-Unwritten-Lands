@@ -66,26 +66,55 @@ void AWayfinderHUD::EnterConstruction()
 
 void AWayfinderHUD::DispatchDevices()
 {
-    if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor) return;
+    const auto Mouse=CableMouse.Read();
+    const bool Held=DeviceAdjusting();
+    if (Mouse.Conflict) {CancelDevice();return;}
+    if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor)
+    {
+        if (Held || Mouse.Start) CancelDevice();
+        return;
+    }
     auto& PC=*Session->PC.Get();
     using Action=WayfinderII::EDeviceInput;
     const auto& Keys=FieldDeviceKeys();
     if (PC.WasInputKeyJustPressed(Keys[int32(Action::Cancel)])) { CancelConstruction(); CancelDevice(); return; }
-    int32 Press=INDEX_NONE;
+    int32 Press=Mouse.Start ? int32(Action::Use) : INDEX_NONE;
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
         if (!PC.WasInputKeyJustPressed(Keys[I])) continue;
-        if (Press!=INDEX_NONE) return;
+        if (Press!=INDEX_NONE) {if (Held || Mouse.Start) CancelDevice();return;}
         Press=I;
     }
-    if (Press==INDEX_NONE) return;
+    if (Press==INDEX_NONE && !Held) return;
     if (PC.WasInputKeyJustPressed(EKeys::G) || PC.WasInputKeyJustPressed(EKeys::Gamepad_Special_Left) ||
         PC.WasInputKeyJustPressed(EKeys::F10) || PC.WasInputKeyJustPressed(EKeys::Escape) ||
         PC.WasInputKeyJustPressed(EKeys::Six) || PC.WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick) ||
-        FFieldAccess::Read(PC).BlocksNewInteraction()) return;
+        FFieldAccess::Read(PC).BlocksNewInteraction())
+    {
+        if (Held || Mouse.Start) CancelDevice();
+        return;
+    }
     const auto* Pawn=PC.GetCharacter();
     const auto* Pose=Pawn ? Pawn->FindComponentByClass<UExplorerExpression>() : nullptr;
     if (!Pose || Pose->Expression.Gesture!=EExplorerGesture::Idle) { CancelDevice(); return; }
+    const FKey& Use=Keys[int32(Action::Use)];
+    const bool SamePress=LastDeviceUse.IsSet() && LastDeviceUse.GetValue()==GFrameCounter;
+    auto Follow=[&](bool First)
+    {
+        const bool Down=DragByMouse ? Mouse.Down : PC.IsInputKeyDown(Use);
+        const bool Up=DragByMouse ? Mouse.End : PC.WasInputKeyJustReleased(Use);
+        if (!DeviceReady() || Down==Up) CancelDevice();
+        else if (Up || !First) AdjustDevice(Up);
+    };
+    if (Held)
+    {
+        if (Press!=INDEX_NONE && !(Press==int32(Action::Use) && SamePress && !DragByMouse && !Mouse.Start))
+            CancelDevice();
+        else Follow(SamePress);
+        return;
+    }
+    if (Mouse.Start && (ConstructionActive() || PC.IsInputKeyDown(Use) || PC.WasInputKeyJustReleased(Use)))
+    { CancelDevice(); return; }
     if (ConstructionActive())
     {
         // Place, cancel, rotate left/right, align, move, remove.
@@ -95,7 +124,16 @@ void AWayfinderHUD::DispatchDevices()
         return;
     }
     if (!DeviceReady()) { CancelDevice(); return; }
-    if (!DeviceInput(Action(Press)) && Press==int32(Action::Use) && !DeviceActive()) UseFieldTarget();
+    if (Press!=int32(Action::Use)) {DeviceInput(Action(Press));return;}
+    if (SamePress) return;
+    LastDeviceUse=GFrameCounter;
+    const bool Consumed=DeviceInput(Action::Use);
+    if (Consumed && DeviceAdjusting())
+    {
+        DragByMouse=Mouse.Start;
+        Follow(true);
+    }
+    else if (!Mouse.Start && !Consumed && !DeviceActive()) UseFieldTarget();
 }
 
 void AWayfinderHUD::BeginPlay()

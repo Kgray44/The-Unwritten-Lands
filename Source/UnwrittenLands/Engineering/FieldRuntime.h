@@ -4,6 +4,7 @@
 #include "FieldRuntime.generated.h"
 
 struct FGroundMachine;
+struct FFieldSpool;
 struct FFieldDevices;
 
 UCLASS()
@@ -12,6 +13,7 @@ class UFieldRuntime final : public UTickableWorldSubsystem
     GENERATED_BODY()
     friend struct FFieldDevices;
     TSharedPtr<FGroundMachine> Machine;
+    TSharedPtr<FFieldSpool> Spool;
     void EndSession();
 public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;

@@ -747,13 +747,15 @@ struct FGroundMachine
     }
 };
 
+#include "FieldSpool.h"
+
 bool UFieldRuntime::ShouldCreateSubsystem(UObject* Outer) const
 {
     const auto* World=Cast<UWorld>(Outer);
     return World && !IsRunningCommandlet() && (World->WorldType==EWorldType::Game ||
         World->WorldType==EWorldType::PIE) && Super::ShouldCreateSubsystem(Outer);
 }
-bool UFieldRuntime::IsTickable() const {return IsInitialized() && Machine.IsValid();}
+bool UFieldRuntime::IsTickable() const {return IsInitialized() && (Machine.IsValid() || Spool.IsValid());}
 TStatId UFieldRuntime::GetStatId() const
 {
     RETURN_QUICK_DECLARE_CYCLE_STAT(UFieldRuntime,STATGROUP_Tickables);
@@ -761,13 +763,21 @@ TStatId UFieldRuntime::GetStatId() const
 void UFieldRuntime::Tick(float Seconds)
 {
     Super::Tick(Seconds);
+    if (Spool)
+    {
+        Spool->Step(Machine,Seconds);
+        if (!Spool->Runs.Num()) Spool.Reset();
+    }
     if (!Machine) return;
     if (!Machine->Valid()) {EndSession();return;}
     if (Seconds>0.f) Machine->Step(Seconds);
-    if (Machine && !Machine->Group.Count && Machine->Mode==WayfinderII::EDevicePhase::Idle) EndSession();
+    if (Machine && !Machine->Group.Count && Machine->Mode==WayfinderII::EDevicePhase::Idle)
+    {Machine->Destroy();Machine.Reset();}
 }
 void UFieldRuntime::EndSession()
 {
+    if (Spool) Spool->Destroy();
+    Spool.Reset();
     if (Machine) Machine->Destroy();
     Machine.Reset();
 }
@@ -779,10 +789,82 @@ static UFieldRuntime* FieldFor(APlayerController& PC)
     auto* World=PC.GetWorld();
     return IsInGameThread() && World ? World->GetSubsystem<UFieldRuntime>() : nullptr;
 }
+#if WITH_EDITOR
+bool FFieldDevices::ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
+    double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.IsEmpty()) return false;
+    const auto& S=*Runtime->Spool;
+    const auto& R=S.Active ? S.Active : S.Hovered ? S.Hovered : S.Runs.Last();
+    if (!R || !R->Valid() || R->Driver.Get()!=&PC) return false;
+    const auto& Path=R->Route();
+    if (SpanIndex< -1 || SpanIndex>=Path.Count) return false;
+    Id=R->Id;
+    Revision=R->Closed ? R->Terminals.Seen().Revision : Path.Revision+1;
+    Installed=R->Closed;
+    Spans=Path.Count;
+    PaidCm=SpanIndex>=0 ? Path.LengthCm[SpanIndex] : Path.TotalCm();
+    SlackCm=SpanIndex>=0 ? FMath::Max(0.,PaidCm-(Path.Pins[SpanIndex+1].At-Path.Pins[SpanIndex].At).Size()) : 0.;
+    Side=R->Selected;
+    Number=Side>=0 ? R->Number : 0;
+    return true;
+}
+bool FFieldDevices::RollPoint(APlayerController& PC,int32 SpanIndex,int32 Node,FVector& WorldCm)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || !Runtime->Spool->Owns(PC)) return false;
+    const auto& R=*Runtime->Spool->Active;
+    if (!R.Valid() || SpanIndex<0 || SpanIndex>=R.Route().Count || Node<0 || Node>12) return false;
+    WorldCm=FieldCableTool::World(R.Bodies[SpanIndex].Nodes[Node]);
+    return !WorldCm.ContainsNaN();
+}
+#endif
+
+static bool SelectRoll(APlayerController& PC,TSharedPtr<FFieldSpool>& Store,const TSharedPtr<FGroundMachine>& Rig,
+    Ingenuity::Forge::Cable::Path::Material Material)
+{
+    auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+    const auto* Host=Cast<AHorizonController>(&PC);
+    if (!Board || !Board->Active(PC) || !Host || Host->IsRefittingReel() || Host->GrappleInHand() ||
+        Board->Read().Write.Status!=Ingenuity::Forge::Spatial::Result::Available ||
+        (Rig && (Rig->Driver.Get()!=&PC || !Rig->Valid() || Rig->Mode!=WayfinderII::EDevicePhase::Idle))) return false;
+    if (!Store) Store=MakeShared<FFieldSpool>();
+    return Store->Begin(PC,Material);
+}
+bool FFieldDevices::PrepareCable(APlayerController& PC,const Ingenuity::Forge::Cable::Recipe& Stock)
+{
+    auto* R=FieldFor(PC);
+    return R && Stock.Valid() && SelectRoll(PC,R->Spool,R->Machine,Stock);
+}
+bool FFieldDevices::PrepareWire(APlayerController& PC,Ingenuity::Forge::Copper::Grade Stock)
+{
+    auto* R=FieldFor(PC);
+    return R && Ingenuity::Forge::Copper::StockFor(Stock).RadiusCm()>0. && SelectRoll(PC,R->Spool,R->Machine,Stock);
+}
+WayfinderII::FDeviceReply FFieldDevices::Adjust(APlayerController& PC,const WayfinderII::FDeviceView& Seen,bool Released)
+{
+    auto* R=FieldFor(PC);
+    auto* Host=Cast<AHorizonController>(&PC);
+    if (!R || !R->Spool || !R->Spool->Owns(PC) || !Host || Seen.Pin!=-4 ||
+        !FieldDeviceDetail::Eligible(PC) || Host->GrappleInHand() || Host->IsRefittingReel() ||
+        (R->Machine && (!R->Machine->Valid() || R->Machine->Mode!=WayfinderII::EDevicePhase::Idle)))
+        return FieldDeviceDetail::Denied(TEXT("Cable grip lost"));
+    const auto Reply=R->Spool->Active->Adjust(Seen,Released);
+    if (!Reply.Accepted && R->Spool->Active->Binding==Seen.Binding)
+        R->Spool->Active->ReleaseGrip();
+    return Reply;
+}
 WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
     if (!Runtime || !FieldDeviceDetail::Eligible(PC)) return {};
+    if (Runtime->Spool && Runtime->Spool->Active)
+    {
+        if (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+            Runtime->Machine->Mode!=WayfinderII::EDevicePhase::Idle)) return {};
+        return Runtime->Spool->Read(PC,Runtime->Machine);
+    }
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
     {
         WayfinderII::FDeviceView HeldView;
@@ -799,6 +881,11 @@ WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
         Host.Last=Host.Query(true);
         Host.LastActiveFrame=GFrameCounter;
         if (Host.Last.V.Relevant || Host.Mode!=WayfinderII::EDevicePhase::Idle) return Host.Last.V;
+    }
+    if (Runtime->Spool)
+    {
+        const auto CableView=Runtime->Spool->Read(PC,Runtime->Machine);
+        if (CableView.Relevant) return CableView;
     }
     WayfinderII::FDeviceView Out;
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->OfferControl(PC,Out);
@@ -820,6 +907,12 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
             (Runtime->Machine->Driver.Get()!=&PC || !Runtime->Machine->Valid() || Runtime->Machine->Mode!=Phase::Idle)))
             return Denied(TEXT("Finish the workshop wire or cancel"));
         return Result(Board->UseControl(PC,Seen));
+    }
+    if (Runtime->Spool && (Runtime->Spool->Active || (Seen.Pin==-4 && Key!=Action::Start)))
+    {
+        if (Seen.Pin!=-4 || Host->GrappleInHand() || Host->IsRefittingReel())
+            return Denied(TEXT("Finish the cable or cancel"));
+        return Runtime->Spool->Send(PC,Runtime->Machine,Seen,Key);
     }
     if (Seen.Pin==-3 && Key!=Action::Start)
     {
@@ -843,12 +936,20 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     }
     auto& Machine=*Runtime->Machine;
     if (Machine.Driver.Get()!=&PC || !Machine.Valid()) return Denied(TEXT("Installation unavailable"));
+    if (Runtime->Spool && Seen.Subject && Seen.Pin==-1 && Seen.Phase==Phase::Idle &&
+        (Key==Action::Move || Key==Action::Use) && Runtime->Spool->Occupied(uint32(Seen.Subject)))
+    {
+        const int Slot=Machine.Group.Find(uint32(Seen.Subject));
+        if (Slot<0 || Key==Action::Move || (Machine.Group.Installed[Slot].Type!=Kind::Switch &&
+            Machine.Group.Installed[Slot].Type!=Kind::Crank)) return Denied(TEXT("Disconnect the cable first"));
+    }
     return Machine.Send(Seen,Key);
 }
 void FFieldDevices::Cancel(APlayerController& PC,uint64 Binding)
 {
     auto* Runtime=FieldFor(PC);
     if (!Runtime) return;
+    if (Runtime->Spool) Runtime->Spool->Cancel(PC,Binding);
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->CancelWire(PC,Binding)) return;
     if (!Runtime->Machine) return;
     auto& Host=*Runtime->Machine;
@@ -859,5 +960,7 @@ void FFieldDevices::Retire(APlayerController& PC)
     auto* Runtime=FieldFor(PC);
     if (Runtime)
         if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->CancelWire(PC,Board->WireBinding(PC));
-    if (Runtime && Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) Runtime->EndSession();
+    if (Runtime && ((Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) ||
+        (Runtime->Spool && Runtime->Spool->Runs.Num() && Runtime->Spool->Runs[0]->Driver.Get()==&PC)))
+        Runtime->EndSession();
 }

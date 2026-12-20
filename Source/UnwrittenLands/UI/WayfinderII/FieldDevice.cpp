@@ -4,6 +4,7 @@
 #include "../../Engineering/FieldDevices.h"
 #include "../../Equipment/FieldAccess.h"
 #include "FieldOffer.h"
+#include "CableGrip.h"
 #include "FieldInk.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Canvas.h"
@@ -25,6 +26,14 @@ class FDevicePrompt
     TWeakObjectPtr<APawn> Body;
     FDeviceView Seen;
     FieldOffer Offer;
+    CableGrip Grip;
+    FVector Origin=FVector::ZeroVector;
+    bool Pinned(const FDeviceView& V) const
+    {
+        return Grip.Matches(V.Binding,V.Revision,V.Subject) && V.Pin==-4 && V.Ticket &&
+            V.Phase==EDevicePhase::Wire && V.Cable.IsSet() && V.Cable->Mode==ECableMode::Adjust &&
+            V.OriginCm.IsSet() && V.OriginCm.GetValue()==Origin;
+    }
     uint64 Owned=0;
     TOptional<uint64> SentAt;
     FString Note;
@@ -53,6 +62,7 @@ public:
     {
         const uint64 Binding=Owned;
         Owned=0;
+        Grip={};
         Offer={};
         Seen={};
         DeniedSubject=0;
@@ -62,6 +72,42 @@ public:
         Player.Reset();
     }
     bool Editing() const { return Owned!=0; }
+    bool Adjusting() const {return Grip.Live();}
+    bool CableVisible(const AHorizonController& PC) const
+    {
+        return Owned && Seen.Binding==Owned && Seen.Pin==-4 && Seen.Cable.IsSet() &&
+            Seen.Relevant && Seen.Ticket && Seen.Phase==EDevicePhase::Wire &&
+            Player.Get()==&PC && Body.Get()==PC.GetPawn() && Offer.Visible && Offer.Editing &&
+            GFrameCounter>=Offer.Frame && GFrameCounter-Offer.Frame<=1;
+    }
+    void Adjust(AHorizonController& PC,bool Release)
+    {
+        if (!Adjusting()) return;
+        if (Player.Get()!=&PC || !Body.IsValid() || Body.Get()!=PC.GetPawn() || Owned!=Grip.Binding ||
+            !Pinned(Seen))
+        { Clear(); return; }
+        // A press can share a dispatch pass with the first held sample.
+        // Ignore duplicate holds only. A same-frame release must reach the host.
+        if (!Release && Grip.Last==GFrameCounter) return;
+        if (!Grip.Step(GFrameCounter,Offer.Frame,Release)) { Clear(); return; }
+        const auto Answer=FFieldDevices::Adjust(PC,Seen,Release);
+        if (!Answer.Accepted || Answer.Adjusting==Release)
+        {
+            Clear();
+            Note=Answer.Reason;
+            Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+2.;
+            return;
+        }
+        if (!Release) return;
+        // No second command can use this ticket, even on a press/release tap.
+        Offer={};
+        SentAt=GFrameCounter;
+        Seen={};
+        Remember(PC,FFieldDevices::Read(PC));
+        Offer.Editing=Editing();
+        Note=Answer.Reason;
+        Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+1.2;
+    }
     bool Input(AHorizonController& PC,Key K)
     {
         if (!Keys.IsValidIndex(int32(K)) || !Keys[int32(K)].IsValid()) return false;
@@ -71,6 +117,7 @@ public:
             Clear();
             return true;
         }
+        if (Adjusting()) return true;
         if (SentAt.IsSet() && SentAt.GetValue()==GFrameCounter) return true;
         const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
         if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
@@ -80,8 +127,12 @@ public:
         if (FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin) && K!=Key::Use) return true;
         if (FieldOffer::Board(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin)
             && K!=Key::Use && K!=Key::Start) return true;
+        const bool Cable=Seen.Pin==-4 && Seen.Cable.IsSet();
+        const bool Terminal=Cable && Seen.Cable->Mode==ECableMode::Terminal;
+        if (Cable && K!=Key::Use && K!=Key::Wire && K!=Key::Start &&
+            !(Terminal && (K==Key::Previous || K==Key::Next))) return true;
         if (Lead && K==Key::Move) return true;
-        const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead) ||
+        const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead && !Terminal) ||
             K==Key::RotateLeft || K==Key::RotateRight;
         const auto Route=Offer.Check(GFrameCounter,K==Key::Start,K==Key::Use,Tool,Same);
         if (Route!=FieldOffer::Route::Submit) return Route==FieldOffer::Route::Suppress;
@@ -94,7 +145,23 @@ public:
         Offer.Visible=false;
         const auto Answer=FFieldDevices::Send(PC,View,K);
 #include "WorkshopUseReview.inl"
-        Remember(PC,FFieldDevices::Read(PC));
+        const auto Next=FFieldDevices::Read(PC);
+        if (Answer.Adjusting)
+        {
+            const bool Opted=K==Key::Use && Same && Cable && View.Relevant && View.Allowed && View.Ticket &&
+                View.Cable->CanAdjust && View.OriginCm.IsSet() && !View.OriginCm->ContainsNaN();
+            if (Opted) Origin=View.OriginCm.GetValue();
+            if (!Grip.Begin(GFrameCounter,View.Binding,View.Revision,View.Subject,Opted,Answer.Accepted) ||
+                !Pinned(Next))
+            {
+                if (View.Binding && View.Binding!=Owned) FFieldDevices::Cancel(PC,View.Binding);
+                Clear();
+                return true;
+            }
+            Seen=Next;
+            Offer.Frame=GFrameCounter;
+        }
+        Remember(PC,Next);
         Offer.Editing=Editing();
         Note=Answer.Reason;
         // Bind an idle denial or a board response to its displayed target, not a later
@@ -112,6 +179,7 @@ public:
         auto& HUD=*Session.HUD.Get();
         if ((Player.IsValid() || Owned) && (Player.Get()!=&PC || Body.Get()!=PC.GetPawn())) Clear();
         Seen=FFieldDevices::Read(PC);
+        if (Adjusting() && !Pinned(Seen)) { Clear(); return true; }
         Remember(PC,Seen);
         const bool EditingNow=Active(Seen);
         const bool Relevant=Seen.Relevant || EditingNow;
@@ -119,7 +187,8 @@ public:
         const bool Post=!EditingNow && Seen.Relevant && Seen.Subject && (Seen.Pin==0 || Seen.Pin==1);
         const bool Board=FieldOffer::Board(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         const bool Connecting=FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin);
-        const bool Wiring=Lead || Post || Board || Connecting;
+        const auto* Cable=Seen.Pin==-4 && Seen.Cable.IsSet() ? &Seen.Cable.GetValue() : nullptr;
+        const bool Wiring=Lead || Post || Board || Connecting || Cable;
         if (DeniedSubject && ((DeniedPin==-3 && !Board) || (Seen.Subject && Seen.Relevant &&
             (Wiring || DeniedPin!=-1) &&
             (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))))
@@ -164,7 +233,7 @@ public:
             if (Visible(Seen.OriginCm.GetValue(),A))
             {
                 Mark(A,8);
-                if ((!Connecting || Seen.Subject) && Visible(Seen.AimCm,B))
+                if (!Cable && (!Connecting || Seen.Subject) && Visible(Seen.AimCm,B))
                 {
                     const auto Delta=B-A;
                     const int Segments=FMath::Clamp(FMath::RoundToInt(Delta.Size()/(12.*Scale)),1,32);
@@ -180,10 +249,13 @@ public:
         if (Relevant && Seen.Allowed && !Seen.Verb.IsEmpty())
         {
             const auto Use=Label(PC,Key::Use);
-            if (!Use.IsEmpty()) Main=Use+TEXT(" - ")+Seen.Verb;
+            const bool Click=Seen.Pin==-4 && EditingNow && Seen.Phase==EDevicePhase::Wire &&
+                PC.BoundKey(EKeys::LeftMouseButton)==EKeys::LeftMouseButton;
+            if (!Use.IsEmpty()) Main=Adjusting() ? Seen.Verb :
+                (Click ? TEXT("LMB / ")+Use : Use)+TEXT(" - ")+Seen.Verb;
         }
         if (Relevant && Main.IsEmpty()) Main=Seen.Reason;
-        if (EditingNow && !Connecting && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
+        if (EditingNow && !Connecting && !Cable && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
             Main=Main.IsEmpty() ? Seen.Part : Seen.Part+TEXT("    ")+Main;
         FString Hints;
         auto Hint=[&](Key K,const TCHAR* Text)
@@ -191,6 +263,32 @@ public:
             const auto Name=Label(PC,K);
             if (!Name.IsEmpty()) Hints+= (Hints.IsEmpty() ? FString() : FString(TEXT("     ")))+Name+TEXT("  ")+Text;
         };
+        FString DetailLine=Seen.Part;
+        if (Cable)
+        {
+            const bool Terminal=Cable->Mode==ECableMode::Terminal;
+            if (Terminal && Cable->Count>1)
+            {
+                Hint(Key::Previous,TEXT("Previous core"));
+                Hint(Key::Next,TEXT("Next core"));
+            }
+            if (Terminal) Hint(Key::Wire,TEXT("Disconnect"));
+            else if (EditingNow && !Adjusting() && (Cable->Mode==ECableMode::Run || Cable->Mode==ECableMode::Finish))
+                Hint(Key::Wire,TEXT("Cut at last point"));
+            if (Adjusting()) Hint(Key::Use,TEXT("Release to set"));
+            else if (Cable->CanAdjust && Seen.Allowed) Hint(Key::Use,TEXT("Hold to adjust span"));
+            if (Cable->Number>0 && Cable->Number<=Cable->Count && Cable->Count<=6)
+            {
+                DetailLine=FString::Printf(TEXT("%s   %d / %d   %s"),*Cable->Endpoint,
+                    Cable->Number,Cable->Count,*Cable->Colour);
+                if (Cable->AreaMM2.IsSet() && FMath::IsFinite(*Cable->AreaMM2) && *Cable->AreaMM2>0.)
+                    DetailLine+=FString::Printf(TEXT("   %.2f mm\u00b2"),*Cable->AreaMM2);
+            }
+            if (Cable->LengthCm.IsSet() && FMath::IsFinite(*Cable->LengthCm) && *Cable->LengthCm>=0.)
+                DetailLine+=FString::Printf(TEXT("    %.1f cm"),*Cable->LengthCm);
+            if (Cable->SlackCm.IsSet() && FMath::IsFinite(*Cable->SlackCm) && *Cable->SlackCm>=0.)
+                DetailLine+=FString::Printf(TEXT("    %.1f cm slack"),*Cable->SlackCm);
+        }
         if (Lead)
         {
             Hint(Key::Previous,TEXT("-5 cm"));
@@ -237,12 +335,12 @@ public:
         Line(Main,47,1.f,Ink.Ivory);
         // Keep the action or denial at the reticle. Idle control and wiring details come
         // from this same offer, including current only when measured.
-        const bool Detail=Wiring && !Seen.Part.IsEmpty() && Seen.Part!=Main &&
-            (!(Board || Connecting) || !Main.Contains(Seen.Part));
+        const bool Detail=Wiring && !DetailLine.IsEmpty() && DetailLine!=Main &&
+            (!(Board || Connecting || Cable) || !Main.Contains(DetailLine));
         float Offset=80.f;
         if (Detail)
         {
-            Line(Seen.Part,Offset,.9f,Ink.Ivory);
+            Line(DetailLine,Offset,.9f,Ink.Ivory);
             Offset+=32.f;
         }
         if (!Hints.IsEmpty())
@@ -250,7 +348,7 @@ public:
             Line(Hints,Offset,.84f,Ink.Mist);
             Offset+=32.f;
         }
-        if (Feedback && Note!=Main && (!Detail || Note!=Seen.Part))
+        if (Feedback && Note!=Main && (!Detail || Note!=DetailLine))
             Line(Note,Offset,.88f,Ink.Brass);
         Offer.Visible=Relevant && (!Main.IsEmpty() || EditingNow);
         return Relevant;
@@ -266,7 +364,31 @@ void AWayfinderHUD::ConfigureDevices(const TArray<FKey>& Logical)
         DevicePrompt=MakeShared<WayfinderII::FDevicePrompt>(Logical);
 }
 bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->Editing(); }
-void AWayfinderHUD::CancelDevice() { if (DevicePrompt) DevicePrompt->Clear(); }
+void AWayfinderHUD::CancelDevice()
+{
+    CableMouse.Cancel();
+    DragByMouse=false;
+    if (DevicePrompt) DevicePrompt->Clear();
+}
+bool AWayfinderHUD::CaptureCableClick(EInputEvent Event)
+{
+    if (Event==IE_Released) return CableMouse.Release();
+    if (Event!=IE_Pressed && Event!=IE_DoubleClick) return CableMouse.Captured;
+    auto* PC=Session ? Session->PC.Get() : nullptr;
+    // A new physical press following a lost release must never complete the old drag.
+    if (CableMouse.Captured && !CableMouse.Pending.Down) CableMouse.Captured=false;
+    return CableMouse.Press(PC && DevicePrompt && DevicePrompt->CableVisible(*PC) &&
+        PC->BoundKey(EKeys::LeftMouseButton)==EKeys::LeftMouseButton && DeviceReady() &&
+        !FFieldAccess::Read(*PC).BlocksNewInteraction());
+}
+
+bool AWayfinderHUD::DeviceAdjusting() const { return DevicePrompt && DevicePrompt->Adjusting(); }
+void AWayfinderHUD::AdjustDevice(bool Released)
+{
+    if (!DeviceAdjusting()) return;
+    if (!DeviceReady() || FScreenshotRequest::IsScreenshotRequested()) { CancelDevice(); return; }
+    DevicePrompt->Adjust(*Session->PC.Get(),Released);
+}
 
 bool AWayfinderHUD::DeviceReady() const
 {
@@ -305,6 +427,9 @@ void AWayfinderHUD::ConfigureDevices(const TArray<FKey>&) {}
 bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput) {return false;}
 bool AWayfinderHUD::DeviceReady() const {return false;}
 bool AWayfinderHUD::DeviceActive() const {return false;}
+bool AWayfinderHUD::DeviceAdjusting() const {return false;}
+void AWayfinderHUD::AdjustDevice(bool) {}
+bool AWayfinderHUD::CaptureCableClick(EInputEvent) {return false;}
 bool AWayfinderHUD::DrawDevice() {return false;}
 void AWayfinderHUD::CancelDevice() {}
 #endif
