@@ -1318,7 +1318,10 @@ struct FPose
     }
 #endif
 
-    void Duck(double Blend)
+    // A fast walk sample can kick the heel level with a lowered hip. Keep
+    // the contact arc, shorten only the free backswing, and unroll the toe.
+    // Test both ankle and ball against the walking plane, not the actor origin.
+    void Duck(const ACharacter& Walker,const USkeletalMeshComponent& Body,double Blend)
     {
         const int32 Pelvis=Find(TEXT("pelvis"));
         const int32 Thigh[]={Find(TEXT("thigh_l")),Find(TEXT("thigh_r"))};
@@ -1327,10 +1330,53 @@ struct FPose
         if (Pelvis<0 || Thigh[0]<0 || Thigh[1]<0 || Knee[0]<0 || Knee[1]<0 ||
             Ankle[0]<0 || Ankle[1]<0) return;
         // Native crouch countertranslates the mesh to keep its root at the
-        // floor. Keep both the planted foot and the moving foot from this
-        // walk sample, including sole pitch. Only the hip and knee arcs change.
-        const FTransform Step[]={Bones[Ankle[0]],Bones[Ankle[1]]};
-        const FVector Shift=ActorToMesh.RotateVector(FVector(-13.,0.,-46.))*Blend;
+        // floor. Keep the original planted foot, sole pitch and timing.
+        // Rise a little in motion to let each free knee clear the torso.
+        FTransform Step[]={Bones[Ankle[0]],Bones[Ankle[1]]};
+        const auto* Move=Walker.GetCharacterMovement();
+        const bool Walking=Move && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor();
+        const double Drive=Walking ? Ease((Walker.GetVelocity().Size2D()-20.)/135.) : 0.;
+        const FVector Shift=ActorToMesh.RotateVector(FVector(-13.+2.*Drive,0.,-46.+6.*Drive))*Blend;
+        if (Drive>0.)
+        {
+            const auto& Ground=Move->CurrentFloor.HitResult;
+            const auto& World=Body.GetComponentTransform();
+            const FVector Up=ActorToMesh.GetAxisZ();
+            const auto Above=[&](const FVector& P)
+            {
+                return ((World.TransformPosition(P)-Ground.ImpactPoint)|Ground.ImpactNormal)/
+                    FMath::Max(.65,Ground.ImpactNormal.Z);
+            };
+            for (int32 S=0;S<2;++S)
+            {
+                const int32 Toe=Find(S ? TEXT("ball_r") : TEXT("ball_l"));
+                if (Toe<0) continue;
+                const FVector A=Step[S].GetLocation(),B=Bones[Toe].GetLocation();
+                const double Swing=Blend*Drive*Ease((Above(B)-2.4)/6.5)*Ease((Above(A)-10.)/11.);
+                if (Swing<=.001) continue;
+                const FVector H=Bones[Thigh[S]].GetLocation(),K=Bones[Knee[S]].GetLocation();
+                const double Length=(K-H).Size()+(A-K).Size();
+                const FVector Local=ActorToMesh.UnrotateVector(A-H-Shift);
+                const double Sign=S ? 1. : -1.;
+                const double Release=1.-FMath::Cube(1.-Swing);
+                const FVector Tuck=ActorToMesh.RotateVector(FVector(.52*FMath::Max(0.,-Local.X-10.),
+                    Sign*FMath::Max(0.,3.-Local.Y*Sign),0.))*Release;
+                const FVector ToeRay=(B-A).GetSafeNormal();
+                FQuat Roll=FQuat::Identity;
+                if ((ToeRay|Up)<-.55)
+                {
+                    const FVector Forward=ActorToMesh.RotateVector(FVector(1.,Sign*.16,-.52)).GetSafeNormal();
+                    Roll=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(ToeRay,Forward),
+                        Swing*Ease((-(ToeRay|Up)-.55)/.15)).GetNormalized();
+                }
+                const FVector Raised=A+Tuck;
+                const double Room=FMath::Min(Above(Raised)-12.,Above(Raised+Roll.RotateVector(B-A))-3.);
+                if (Room<=0.) continue;
+                const double Lower=FMath::Clamp((.355*Length+Local.Z)*Swing,0.,Room);
+                Step[S].SetLocation(Raised-Up*Lower);
+                Step[S].SetRotation((Roll*Step[S].GetRotation()).GetNormalized());
+            }
+        }
         for (FBoneIndexType Index : Required.GetBoneIndicesArray())
             if (Index==Pelvis || Skeleton.BoneIsChildOf(Index,Pelvis))
                 Bones[Index].AddToTranslation(Shift);
@@ -1576,7 +1622,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         // probes, fingers, gestures and facial work at reduced detail.
         ResetSupport();
         FPose FarRig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
-        FarRig.Duck(ExplorerCrouch::Amount(Walker));
+        FarRig.Duck(*Walker,*Body,ExplorerCrouch::Amount(Walker));
         return;
     }
     FDriftwoodPose Boat;
@@ -1797,7 +1843,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     if (!Sitting && !Rising && DuckWeight>.001 && !Walker->IsPlayingRootMotion())
     {
         FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
-        Rig.Duck(DuckWeight);
+        Rig.Duck(*Walker,*Body,DuckWeight);
     }
     if (Sitting || Rising)
     {
