@@ -1,5 +1,7 @@
 #include "Horizon.h"
 #include "WindRamp.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "GameFramework/GameStateBase.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -8,7 +10,6 @@
 #if WITH_EDITOR
 #include "Containers/Ticker.h"
 #include "Engine/Texture.h"
-#include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
 namespace
@@ -160,6 +161,17 @@ void AIsland::ApplyLocalWindEdit(TFunctionRef<void()> Edit)
 
 void AIsland::UpdateClouds(double Time,double Now)
 {
+#if UE_BUILD_DEVELOPMENT
+    static const bool Shafts=FParse::Param(FCommandLine::Get(),TEXT("RadianceShafts"));
+    static const bool Shadows=FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudShadow"));
+    if (Shafts || Shadows)
+    {
+        if (Ready && GetNetMode()==NM_Standalone && GetWorld() && GetWorld()->IsGameWorld())
+            LightResponse.Apply(Sun.Get(),Mist.Get(),IsWildwood(),RainStrength(Time),GroundWetness(Time),
+                DaylightWeight(),Shafts,Shadows && CloudSurface!=nullptr);
+        else LightResponse.Reset();
+    }
+#endif
     if (!CloudSurface || Now<.001) return;
     // The engine layer multiplies its vector by a local clock. Use mean
     // travel since map start to avoid moving the whole sky on a gust.

@@ -440,6 +440,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    LightResponse.Reset();
     Verdant::Zephyr::Release(ZephyrLocal);
     FWorldDelegates::OnWorldPostActorTick.Remove(WoodlandFrame);
     APawn::OnPawnBeginPlay.Remove(ExplorerStarted);
