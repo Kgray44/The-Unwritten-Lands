@@ -4,6 +4,7 @@
 #if !UE_BUILD_SHIPPING
 #include "ObservatoryAccess.h"
 #include "Radiance/Review.h"
+#include "Radiance/Raster.h"
 #include "RunningBuild.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
@@ -84,6 +85,7 @@ public:
         UE_LOG(LogTemp,Display,TEXT("GENESIS_BUILD %s revision=%s"),
                Genesis::RunningBuild::Title, Genesis::RunningBuild::Revision);
         PreExit=FCoreDelegates::OnPreExit.AddRaw(this,&FUnwrittenReviewModule::ReleaseCapture);
+        Radiance::StartRaster();
 #if WITH_EDITOR
         const TCHAR* Args=FCommandLine::Get();
         if (IsRunningCommandlet() || !FParse::Param(Args,TEXT("game")) ||

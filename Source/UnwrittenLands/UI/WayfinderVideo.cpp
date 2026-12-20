@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "WayfinderII/RenderScale.h"
+#include "../Radiance/Raster.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -236,12 +237,18 @@ void SWayfinderMenu::Graphics()
                 SaveError.Reset();
                 Show(Page,Focus);
             },WayfinderScaleLabel(Levels.ResolutionQuality));
-            Rows.Last().Hint=TEXT("Requested scale. Auto uses the game default. Higher settings sharpen detail and cost more GPU time.");
+            Rows.Last().Hint=TEXT("Auto can render below 75%. Native uses the full display resolution and can reduce frame rate.");
         }
         else
         {
             Add(TEXT("Internal resolution"),nullptr,TEXT("Overridden"));
             Rows.Last().Hint=Detail;
+        }
+        FIntPoint LastInput,LastOutput;
+        if (Radiance::LastRaster(LastInput,LastOutput))
+        {
+            Rows.Last().Hint+=FString::Printf(TEXT(" Last view %d x %d rendered, %d x %d output."),
+                LastInput.X,LastInput.Y,LastOutput.X,LastOutput.Y);
         }
         Group(TEXT("Shadows"), Levels.ShadowQuality);
         Group(TEXT("Lighting"), Levels.GlobalIlluminationQuality);

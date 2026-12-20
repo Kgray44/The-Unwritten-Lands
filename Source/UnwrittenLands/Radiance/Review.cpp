@@ -8,6 +8,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
+#include "Raster.h"
 #include "Misc/Parse.h"
 #include "Rendering/SlateRenderer.h"
 #include "RenderingThread.h"
@@ -268,6 +269,7 @@ void Track(const UProceduralMeshComponent* Mesh, int32 Section, int32 Vertex, FN
 void Stop()
 {
     check(IsInGameThread());
+    StopRaster();
     if (Startup.IsValid())
     {
         FCoreDelegates::GetOnPostEngineInit().Remove(Startup);
