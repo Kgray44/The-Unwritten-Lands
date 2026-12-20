@@ -162,22 +162,15 @@ void AIsland::ApplyLocalWindEdit(TFunctionRef<void()> Edit)
 
 void AIsland::UpdateClouds(double Time,double Now)
 {
-#if UE_BUILD_DEVELOPMENT
-    static const bool Shafts=FParse::Param(FCommandLine::Get(),TEXT("RadianceShafts"));
-    static const bool Shadows=FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudShadow"));
-    if (Shafts || Shadows)
+    if (Ready && GetNetMode()==NM_Standalone && GetWorld() && GetWorld()->IsGameWorld())
     {
-        if (Ready && GetNetMode()==NM_Standalone && GetWorld() && GetWorld()->IsGameWorld())
-        {
-            const auto* Layer=WindLayer.Get();
-            const bool Linked=Shadows && CloudSurface && Layer && Layer->IsRegistered() &&
-                Layer->GetWorld()==GetWorld() && Layer->GetMaterial()==CloudSurface.Get();
-            LightResponse.Apply(Sun.Get(),Mist.Get(),IsWildwood(),RainStrength(Time),GroundWetness(Time),
-                DaylightWeight(),Shafts,Linked);
-        }
-        else LightResponse.Reset();
+        const auto* Layer=WindLayer.Get();
+        const bool Linked=CloudSurface && Layer && Layer->IsRegistered() &&
+            Layer->GetWorld()==GetWorld() && Layer->GetMaterial()==CloudSurface.Get();
+        LightResponse.Present(Sun.Get(),Mist.Get(),IsWildwood(),RainStrength(Time),GroundWetness(Time),
+            DaylightWeight(),Linked,false);
     }
-#endif
+    else LightResponse.Reset();
     if (!CloudSurface || Now<.001) return;
     // The engine layer multiplies its vector by a local clock. Use mean
     // travel since map start to avoid moving the whole sky on a gust.

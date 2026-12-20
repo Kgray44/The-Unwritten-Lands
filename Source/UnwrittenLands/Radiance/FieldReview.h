@@ -89,6 +89,10 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
             Frame,Fog->GetUniqueID(),int32(Fog->bEnableVolumetricFog),Fog->FogDensity,Fog->FogHeightFalloff,
             Fog->StartDistance,Fog->VolumetricFogStartDistance,Fog->VolumetricFogDistance,
             Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution);
+        const auto& Extra=Fog->SecondFogData;
+        UE_LOG(LogTemp,Display,TEXT("RAD_AIR_COLUMN f=%llu id=%u originZcm=%.4f density2=%.7g falloff2=%.7g offset2Cm=%.3f fadeCm=%.3f tintOverride=%d"),
+            Frame,Fog->GetUniqueID(),Fog->GetComponentLocation().Z,Extra.FogDensity,Extra.FogHeightFalloff,
+            Extra.FogHeightOffset,Fog->VolumetricFogNearFadeInDistance,int32(Fog->bOverrideLightColorsWithFogInscatteringColors));
     }
     const auto ObserveKey = [&](const UDirectionalLightComponent* Sun, bool Island)
     {

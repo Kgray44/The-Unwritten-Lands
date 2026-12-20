@@ -15,17 +15,22 @@ ARMS = {
     "E": ["-RadianceShafts", "-RadianceCloudShadow", "-RadianceGold", "-RadianceShoulder", "-RadianceAir"],
     "Default": [], "Off": ["-NoRadianceForest"],
 }
+ARMS["F"] = [*ARMS["E"], "-RadianceForest"]
 STILLS = (792, 873, 940, 1027, 1090, 1132, 1195, 1240, 1288, 1340, 1388, 1440, 1490)
 
 
-def route(realtime):
+def route(realtime, light="day"):
     # Same Cove menu and normal keyboard bindings as RQ01. Leave the
-    # default view intact first, then select the player's Golden Coast.
+    # default lighting intact unless testing the ordinary T shift or the
+    # separate Golden Coast profile with its developer weather shortcuts.
     events = {f: "Genesis.BookRoute Down" for f in (205, 215, 252, 254, 256, 259, 262, 264, 265)}
     events.update({f: "Genesis.BookRoute Enter" for f in (250, 410, 528)})
-    events.update({581: "Input.+key Two", 584: "Input.-key Two"})
+    if light != "day":
+        key = "T" if light == "evening" else "Two"
+        events.update({581: "Input.+key " + key, 584: "Input.-key " + key})
     if realtime:
-        events[1398] = "Quit"
+        events.update(enumerate(("t.MaxFPS", "r.VSync", "r.DynamicRes.OperationMode",
+                                 "r.ScreenPercentage", "r.SecondaryScreenPercentage.GameViewport"), 1450))
     else:
         events.update({f: "Shot" for f in STILLS})
         events.update({951: "Input.+key W", 1002: "Input.+key V", 1003: "Input.-key V",
@@ -34,7 +39,7 @@ def route(realtime):
     return ",".join(f"{k}:{v}" for k, v in sorted(events.items()))
 
 
-def run(key, arm, realtime, ev=None):
+def run(key, arm, realtime, ev=None, light="day"):
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -48,14 +53,16 @@ def run(key, arm, realtime, ev=None):
            "-LivingWilds", "-NoLiveCoding", "-NoP4", "-NoRestoreOpenAssets", "-NoAutoRecompile",
            "-Windowed", "-ForceRes", "-ResX=1600", "-ResY=900", "-NoIni", "-SaveToUserDir",
            "-UserDir=" + folder.as_posix(), "-abslog=" + log.as_posix(), *ARMS[arm]]
+    if light == "golden":
+        cmd.append("-FaceControls")
     if realtime:
-        cmd.extend(["-csvGpuStats", "-csvCategories=GPUMem"])
+        cmd.extend(["-csvGpuStats", "-csvCategories=GPUMem", "-ExitAfterCsvProfiling"])
     else:
         cmd.extend(["-Deterministic", "-fps=24", "-seconds=66", "-RadianceReview",
                     "-RadianceClarity", "-RadianceField", "-ZephyrAudit", "-ZephyrSight", "-RadianceLightStart=1320",
                     "-RadianceLightCount=48"])
-    cmd.extend([f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={1300 if realtime else 1536}",
-                "-csvExecCmds=" + route(realtime)])
+    cmd.extend([f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={2100 if realtime else 1536}",
+                "-csvExecCmds=" + route(realtime, light)])
     if ev is not None:
         if realtime or not -10 <= ev <= 16:
             raise ValueError(ev)
@@ -67,6 +74,8 @@ def run(key, arm, realtime, ev=None):
     if ("LogExit: Exiting" not in data or "UPLANDS digest=845b1ddb " not in data or
             re.search(r"Ensure condition failed|Fatal error|: Error:", data)):
         raise RuntimeError("Check runtime, world and exit in " + str(log))
+    if ("GENESIS_FACE selected=1 " in data) != (light == "golden"):
+        raise RuntimeError("Wrong weather profile")
     if not realtime:
         shots = list((folder / "Saved/Screenshots").rglob("ScreenShot*.png"))
         if len(shots) != len(STILLS) or "RAD_FIELD" not in data or "RAD_VIEW" not in data:
@@ -82,5 +91,6 @@ if __name__ == "__main__":
     p.add_argument("arm", choices=ARMS)
     p.add_argument("--realtime", action="store_true")
     p.add_argument("--ev", type=float)
+    p.add_argument("--light", choices=("day", "evening", "golden"), default="day")
     args = p.parse_args()
-    run(args.key, args.arm, args.realtime, args.ev)
+    run(args.key, args.arm, args.realtime, args.ev, args.light)
