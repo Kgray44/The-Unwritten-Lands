@@ -56,7 +56,7 @@ def package(m,transfers=None):
     return encode(m,studies,'PineSquirrel','PineCoat','PineBody')
 
 
-def encode(m,studies,title,material,skin_name):
+def encode(m,studies,title,material,skin_name,rate=24):
     names=list(m.bind)
     require(len(names)<256 and len(m.points)<65536,'index width')
     groups={k:i for i,k in enumerate(names)}
@@ -115,7 +115,7 @@ def encode(m,studies,title,material,skin_name):
     skin=dict(name=skin_name,inverseBindMatrices=matrix,skeleton=0,joints=list(range(len(names))))
     nodes.append(dict(name=title,mesh=0,skin=0))
     clips=[]
-    clock=[(i/24.,) for i in range(25)]
+    clock=[(i/rate,) for i in range(rate+1)]
     times=emit(clock,'SCALAR',bounds=True)
     for name,sample in studies.items():
         values=[sample(t) for t, in clock]
