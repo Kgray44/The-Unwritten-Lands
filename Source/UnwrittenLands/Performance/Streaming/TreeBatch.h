@@ -8,7 +8,8 @@
 #include <type_traits>
 #include <bit>
 
-// A55 Canopy101 and A56 Bankwood. A page is one immutable 64 m tile or
+// A55 Canopy101, A56 Bankwood and optional paper birch (302).
+// A page is one immutable 64 m tile or
 // one cell of it under one O02 ticket. Each batch has one draw binding.
 // No generation, view selection, ownership changes or component operations.
 namespace Unwritten::Streaming::TreeBatch
@@ -24,7 +25,7 @@ struct FStem
     U64 Id{},Key{};
     double X{},Y{}; // full-precision signed island metres, not quantized plan traits
     unsigned Lod{};
-    unsigned Binding{}; // 0 spruce, 1 maple. Other bindings require their own layout proof.
+    unsigned Binding{}; // 0 spruce, 1 maple, 2 paper birch with explicit layout opt-in.
 };
 
 // Pilot ceilings for incremental payload, NOT hardware measurements. Reduce
@@ -47,6 +48,9 @@ struct FLayout
     unsigned SourceVertexBytes=60, PlanBytes=48, Views=1;
     U64 ExtraCpuBytes{},ExtraGpuBytes{};
     unsigned ScratchVertices=24000, ScratchIndices=72000;
+    // Only a certified 302-capable roster may enable the third material.
+    // Same TreeModel mesh layout and caps. The caller prices the full record.
+    bool AllowBirch{};
 };
 
 struct FBatch
@@ -146,7 +150,8 @@ public:
         for (unsigned I=0; I<Count; ++I)
         {
             const auto& S=Stems[I];
-            if (!S.Id || !S.Key || S.Lod>=4 || S.Binding>1 || ((std::bit_cast<U64>(S.X)>>52)&2047)==2047 ||
+            if (!S.Id || !S.Key || S.Lod>=4 || S.Binding>(L.AllowBirch ? 2u : 1u) ||
+                ((std::bit_cast<U64>(S.X)>>52)&2047)==2047 ||
                 ((std::bit_cast<U64>(S.Y)>>52)&2047)==2047 || !(S.X>=64*TileX && S.X<64*(TileX+1) &&
                 S.Y>=64*TileY && S.Y<64*(TileY+1))) return Reject(EFailure::Input);
             if (VertexCap[S.Lod]>ScratchV || IndexCap[S.Lod]>ScratchI) return Reject(EFailure::Layout);
