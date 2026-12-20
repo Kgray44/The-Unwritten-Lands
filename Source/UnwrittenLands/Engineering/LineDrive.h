@@ -385,10 +385,24 @@ public:
             const double Speed=Wind ? Motor.FreeRadS*Motor.RadiusM : Motor.DescentMs;
             const double Start=std::clamp(Wind ? Rate : -Rate,0.,std::min(Speed,Room/H));
             const double Max=std::min({Speed,Start+Advance,2.*Room/H-Start});
+            // A lower trial speed must not instantly under-run a taut load.
+            // Doing so can make every bisection select a vanishing free
+            // flight to first contact instead of paying for a loaded step.
+            // Keep up to the already achieved closing speed at entry, then
+            // decelerate over the stroke. Never accelerate to match a body
+            // approaching faster than the reel, or borrow speed from slack.
+            double Matched=0.;
+            if (Wind && Start>0. && S.SlackM<=1.e-9)
+            {
+                const Point R=(F.B.Mount.WorldCm-F.A.Mount.WorldCm)*.01;
+                const double D=R.Size();
+                if (D>1.e-10)
+                    Matched=std::clamp((R*(1./D)).Dot(F.A.AtPoint()-F.B.AtPoint()),0.,Start);
+            }
             auto Try=[&](double EndRate)
             {
                 const double Sign=Wind ? 1. : -1.;
-                return Solve(S,F,{Sign*std::min(Start,EndRate),Sign*EndRate,H},Chosen);
+                return Solve(S,F,{Sign*std::clamp(EndRate,Matched,Start),Sign*EndRate,H},Chosen);
             };
             // The torque-speed curve and remaining work may impose a
             // lower rate. Never move first and bill a smaller force later.

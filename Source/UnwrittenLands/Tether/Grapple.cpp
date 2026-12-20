@@ -40,6 +40,15 @@ bool LocalOwner(const FFrame& F)
         (F.WorldHi || F.WorldLo) && F.WorldRevision && F.Player && F.Generation;
 }
 
+constexpr double PalmReachCm = 26.;
+double EyeBlend(const FFrame& F)
+{
+    // FirstPersonWalk changes before the eye reaches the pawn.
+    if (!F.FirstPerson) return 0.;
+    const FVector EyeOffset = F.Eye-F.Pawn->GetPawnViewLocation();
+    return 1.-FMath::SmoothStep(40.,86.,EyeOffset.Size());
+}
+
 bool ValidFrame(const FFrame& F)
 {
     return LocalOwner(F) && !F.Eye.ContainsNaN() && !F.Muzzle.ContainsNaN() &&
@@ -56,10 +65,7 @@ bool FGrapple::Fit(FFrame& F)
     if (!LocalOwner(F) || F.Eye.ContainsNaN() || F.Forward.ContainsNaN() || !F.Forward.IsNormalized())
         return false;
     F.Aim = F.Forward.ToOrientationQuat();
-    // FirstPersonWalk changes on the input edge, before Free Gaze brings
-    // the eye in along the arm. Never put the muzzle on that distant arm.
-    const FVector EyeOffset = F.Eye-F.Pawn->GetPawnViewLocation();
-    const double Close = F.FirstPerson ? 1.-FMath::SmoothStep(40.,86.,EyeOffset.Size()) : 0.;
+    const double Close = EyeBlend(F);
     const FVector NearTip = F.Eye + F.Aim.RotateVector({48.,10.5,-8.5});
     if (Close>=1.) F.Muzzle = NearTip;
     else if (F.BodyGrip)
@@ -67,7 +73,7 @@ bool FGrapple::Fit(FFrame& F)
         // The paired pose follows these targets. No bone reads on this
         // path, including while the camera is travelling along the arm.
         const FVector Chest = F.Pawn->GetActorLocation()+FVector(0.,0.,F.Pawn->BaseEyeHeight-20.);
-        const FVector Palm = Chest+F.Aim.RotateVector({26.,18.,0.});
+        const FVector Palm = Chest+F.Aim.RotateVector({PalmReachCm,18.,0.});
         const FVector ShoulderTip = Palm-F.Aim.RotateVector(FFieldThrower::RightGrip);
         F.Muzzle = FMath::Lerp(ShoulderTip,NearTip,Close);
     }
@@ -336,7 +342,18 @@ struct FGrapple::FDevice
         if (Shot.Pending) Lift = 1.;
         const double Low = 1.-Lift*Lift*(3.-2.*Lift);
         const FQuat Rotation = F.Aim*FRotator(-23.*Low,0.,-9.*Low).Quaternion();
-        const FVector Grip = F.Muzzle+F.Aim.RotateVector(FFieldThrower::RightGrip);
+        FVector Grip = F.Muzzle+F.Aim.RotateVector(FFieldThrower::RightGrip);
+        // For steep shots bring the palm 12 cm forward and 41 cm above
+        // the chest, retaining the right offset. Let the wrist lower on
+        // aim release but keep the arm up through flight. A rated catch
+        // freezes the actual tip.
+        if (F.BodyGrip && F.Forward.Z>.27)
+        {
+            const double Raised = Shot.Mode==EStage::Flight ? 1. : 1.-Low;
+            const double Brace = Raised*(1.-EyeBlend(F))*FMath::SmoothStep(.27,.53,F.Forward.Z);
+            const FVector Ahead = F.Aim.GetAxisY() ^ FVector::UpVector;
+            Grip += (Ahead*12.+FVector::UpVector*41.-F.Forward*PalmReachCm)*Brace;
+        }
         const FVector Tip = Grip-Rotation.RotateVector(FFieldThrower::RightGrip);
         Pose = FTransform(Rotation,Tip);
         if (Shot.Pending)

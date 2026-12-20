@@ -559,24 +559,39 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     Distance = Goal+DistanceFollow.Advance(Distance-Goal,0.,Cut ? 0. : 10.,Dt,450.);
     // Clear the centre ray for the raised grapple. The sight owns activation
     // and the player's configured shoulder stays intact for the return.
-    double ShoulderGoal = ShoulderCm;
-    if (!Entering && !Modal && !bHeld && OpticalWeight==0. && !(Menu && Menu->IsGestureWheelOpen()))
+    bool ToolSight = false;
+    if (!Raised && EyeWeight<1. && !Modal && !bHeld && OpticalWeight==0. && !(Menu && Menu->IsGestureWheelOpen()))
     {
         const auto* Explorer = Cast<AHorizonController>(PC);
         bool Latched = false;
-        if (Explorer && Explorer->GrappleSight(Latched))
-            ShoulderGoal = ShoulderCm<0.f ? -60. : 60.;
+        ToolSight = Explorer && Explorer->GrappleSight(Latched) && !OverlayBlocksLook();
     }
 #if WITH_EDITOR
-    if (bProbeFixedShoulder) ShoulderGoal=ShoulderCm;
+    if (bProbeFixedShoulder) ToolSight=false;
 #endif
-    const double PriorSide = FramedShoulder;
-    const double SideRate = Cut || HorizontalRate<=0. ? 0. : 9.;
-    const auto FollowSide = [&](FreeGaze::FFollowAxis& Axis, double Side, double Step)
+    // Use the rise over the follow distance. The same overhead sight needs
+    // less pitch on a long boom. The tool stays on the right on either side.
+    // The pitch is the player's composed look, including any Alt return.
+    const auto ToolShoulder = [&](double Pitch)
     {
-        return ShoulderGoal+Axis.Advance(Side-ShoulderGoal,0.,SideRate,Step,120.);
+        const double Wide = ShoulderCm<0.f ? -60. : 60.;
+        if (Pitch<=0.) return Wide;
+        const double Rise = Distance*FMath::Tan(FMath::DegreesToRadians(FMath::Min(Pitch,75.)));
+        return FMath::Lerp(Wide,18.,FMath::SmoothStep(225.,335.,Rise));
     };
-    FramedShoulder = FollowSide(ShoulderFollow,PriorSide,Dt);
+    const double PriorSide = FramedShoulder;
+    // Do not reverse the shoulder arc across the head mid-V. Finish on
+    // the departure side. At full eye the arm has no weight and can reset.
+    const bool KeepSide = ToolSight && First && PriorSide*ShoulderCm<0.;
+    const double ShoulderGoal = KeepSide ? PriorSide :
+        (ToolSight && !First ? ToolShoulder(Aim.Pitch) : double(ShoulderCm));
+    const bool FromEye = ToolSight && !First && PriorEye==1. && ShoulderCm<0.f && ShoulderGoal>0.;
+    const double SideRate = Cut || HorizontalRate<=0. || KeepSide || FromEye ? 0. : 9.;
+    const auto FollowSide = [&](FreeGaze::FFollowAxis& Axis, double Side, double Step, double To)
+    {
+        return To+Axis.Advance(Side-To,0.,SideRate,Step,120.);
+    };
+    FramedShoulder = FollowSide(ShoulderFollow,PriorSide,Dt,ShoulderGoal);
     // A tiny residual velocity can outlive the visible shift indefinitely.
     const bool SideMoving = FMath::Abs(FramedShoulder-ShoulderGoal)>.0001 ||
         FMath::Abs(ShoulderFollow.Velocity)>.001;
@@ -1164,7 +1179,20 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
             // Subtract this frame's actual lateral travel before predicting
             // the remaining shift. A copied spring cannot advance the live rig.
             auto PreviewFollow = ShoulderFollow;
-            const double NextSide = SideMoving ? FollowSide(PreviewFollow,FramedShoulder,Horizon) : FramedShoulder;
+            double NextSide = FramedShoulder;
+            const double NextPitch = Intent.Predicted.Rotation.Pitch;
+            if (ToolSight && !First && NextPitch!=Aim.Pitch && ToolShoulder(NextPitch)!=ShoulderGoal)
+            {
+                // The forecast may cross the pitch ramp before the live
+                // spring moves. Sample each half interval at its midpoint.
+                if (SideRate==0.) NextSide=ToolShoulder(NextPitch);
+                else
+                {
+                    NextSide=FollowSide(PreviewFollow,NextSide,.5*Horizon,ToolShoulder(FMath::Lerp(Aim.Pitch,NextPitch,.25)));
+                    NextSide=FollowSide(PreviewFollow,NextSide,.5*Horizon,ToolShoulder(FMath::Lerp(Aim.Pitch,NextPitch,.75)));
+                }
+            }
+            else if (SideMoving) NextSide=FollowSide(PreviewFollow,NextSide,Horizon,ShoulderGoal);
             const bool Turning=Tracking || Aligning || HoldEye || MovingPosture;
             const bool Changing = Turning || Exchanging || PreviousLensVector!=LensVector ||
                 PriorSide!=FramedShoulder || NextSide!=FramedShoulder ||

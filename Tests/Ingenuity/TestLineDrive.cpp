@@ -169,6 +169,47 @@ static void Safety()
     CHECK(Shock.Drum.Propose(Shock.Cord,Shock.Next()).Status==Response::Overload);
 }
 
+// Enter a known power limit without imposing a drum rate or altering a
+// receipt. The moving mass and the reel first accelerate together. At
+// 1.24 m/s the new load requires 1520 W at constant speed (limit 1500 W).
+static void LoadedSlowdown()
+{
+    Pair P({0.,0.,-4.},4.,100.);
+    P.B.AccelerationMs2={};
+    for (int I=0;I<62;++I) CHECK(P.Run(Command::Wind).Seconds==Step120);
+    const double Start=P.Drum.Read().RateRadS*TestMotor.RadiusM;
+    CHECK(std::abs(Start-1.24)<1.e-9 && std::abs(P.B.VelocityMs.Z-Start)<1.e-8);
+    CHECK(P.Cord.Read().SlackM<=1.e-9);
+    P.B.AccelerationMs2=Down;
+    const double Before=P.Energy();
+    const auto Pull=P.Run(Command::Wind);
+    CHECK(Pull.Status==Response::Winding && Pull.Seconds==Step120);
+    CHECK(Pull.RateMs<Start && std::abs(Pull.RateMs-1.238957)<1.e-6);
+    CHECK(Pull.TensionN>968. && Pull.TensionN<969. && Pull.B.CatchNs==Point{});
+    CHECK(Pull.InputJ>12.49 && Pull.InputJ<=TestMotor.PowerW*Step120);
+    CHECK(std::abs(P.Energy()-Before-Pull.BodyJ)<1.e-7 && P.Cord.Read().SlackM<=1.e-9);
+    P.FrameTime(Command::Wind,1./24.);
+    // A real approach faster than the winding limit must still go free.
+    P.B.VelocityMs.Z=4.;
+    const auto Free=P.Run(Command::Wind);
+    CHECK(Free.Seconds==Step120 && Free.B.ImpulseNs==Point{} && P.Cord.Read().SlackM>.01);
+
+    // The last 0.317 mm forces the entry rate below the previous rate.
+    // The matched opening speed must never override the remaining stroke.
+    for (bool Wind:{true,false})
+    {
+        const double Initial=Wind ? TestMotor.MinimumM+.0024 : 4.;
+        const double Limit=Wind ? TestMotor.MinimumM : Initial+.0024;
+        const Command Mode=Wind ? Command::Wind : Command::PayOut;
+        Pair End({0.,0.,-Initial},Initial,100.,TestMotor,Wind ? 4. : Limit);
+        for (int I=0;I<5;++I) End.Run(Mode);
+        CHECK(std::abs(End.Drum.Read().RateRadS*TestMotor.RadiusM-(Wind ? .1 : -.1))<1.e-8);
+        const auto Last=End.Run(Mode);
+        CHECK(std::abs(Last.PaidM-Limit)<1.e-10 && Last.RateMs==0.);
+        CHECK(End.Run(Mode).Status==Response::EndStop);
+    }
+}
+
 static void Offset()
 {
     for (double Sign:{-1.,1.})
@@ -348,6 +389,7 @@ static void Cost()
 int main()
 {
     Safety();
+    LoadedSlowdown();
     Offset();
     Swing(2.);
     Swing(6.);

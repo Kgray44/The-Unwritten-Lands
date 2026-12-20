@@ -5,6 +5,7 @@
 #include "ReelKit.h"
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
 
 namespace
 {
@@ -36,7 +37,7 @@ struct Walker
     }
 };
 
-bool Replay(const char* View,L::Point Offset,L::Point Anchor)
+bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=false)
 {
     const auto Kit=ReelHost::Kit::Issue(10,11,{101,102,103,104,105,106,107,108,109});
     const auto Parts=R::Inspect(R::Field(),Kit.Installed);
@@ -107,14 +108,45 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor)
         if (Frame==1323) Drop=Feet;
     }
     CHECK(Lift>25. && Drop<Lift-10. && Player.Position.Z-Base.Z>242.);
+    // W is processed before the next transfer. Check its kinematic
+    // prerequisites at that instant without advancing the body onto the
+    // platform. Only UE can check the sweep and five actual floor hits.
+    const auto Local=Player.Position-Base;
+    const double Above=Local.Z-90.-165.,Reach=71.-Local.X,Speed=Player.Velocity.Size();
+    const bool InRange=Above>=2. && Above<=35. && Reach>=0. && Reach<=88. &&
+        std::abs(Local.Y)<=46. && Speed<=55.;
+    std::printf("%s W range=%d above=%.4f reach=%.4f side=%.4f speed=%.4f\n",
+        View,int(InRange),Above,Reach,Local.Y,Speed);
     CHECK(Pull.Release(Rope) && !Rope.Read().Live());
+    if (CheckStep && !InRange) return false;
     std::printf("PASS %s peak=%d lift=%.5f lowered=%.5f\n",View,Peak,Lift,Drop);
     return true;
 }
 }
 
-int main()
+int main(int Count,char** Values)
 {
+    if (Count==2 && std::string_view(Values[1])=="--brace")
+    {
+        // Predictions, not recordings. Both home shoulders converge to
+        // +18 cm before the shot. Test raised and one 24 Hz tick of
+        // wrist lowering at each camera distance. The 3 cm head hits the
+        // underside before its centre reaches the x=17 cm sight point.
+        struct ShotCase { const char* Name; L::Point Tip,Hit; };
+        constexpr ShotCase Cases[]={
+            {"150-up",   {11.957,18.,109.352},{16.936,18.,440.}},
+            {"150-wrist",{14.226,17.709,109.248},{16.936,18.,440.}},
+            {"325-up",   {20.624,18.,107.773},{17.046,18.,440.}},
+            {"325-wrist",{22.708,17.709,106.869},{17.046,18.,440.}},
+            {"600-up",   {27.001,18.,104.182},{17.124,18.,440.}},
+            {"600-wrist",{28.722,17.709,102.700},{17.124,18.,440.}}
+        };
+        bool Ready=true;
+        for (const auto& Case:Cases)
+            if (!Replay(Case.Name,Case.Tip,Case.Hit,true)) Ready=false;
+        return Ready ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (Count!=1) return EXIT_FAILURE;
     const bool Third=Replay("Pier146G",{27.393,17.709,85.809},{17.098,59.514,440.});
     const bool First=Replay("Pier146EF",{27.485,-8.464,111.848},{21.991,-16.955,440.});
     return Third && First ? EXIT_SUCCESS : EXIT_FAILURE;
