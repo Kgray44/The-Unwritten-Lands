@@ -7,6 +7,18 @@
 
 namespace Radiance::ForestSun
 {
+// Keep the partial development comparisons independent of the ordinary look.
+inline bool Extra(const TCHAR* Option)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if (FParse::Param(Args,TEXT("NoRadianceForest"))) return false;
+#if UE_BUILD_DEVELOPMENT
+    if (FParse::Param(Args,TEXT("RadianceShafts")) || FParse::Param(Args,TEXT("RadianceCloudShadow")))
+        return FParse::Param(Args,Option);
+#endif
+    return true;
+}
+
 struct FPlan
 {
     bool Shafts=false, Shadows=false;
@@ -42,7 +54,12 @@ inline FPlan Resolve(bool Wildwood,bool Linked,bool Promote)
     const bool Rays=Fog && Fog->GetInt()>0 && Volume && Volume->GetInt()>0 &&
         Pixels>0 && Pixels<=16 && Slices>=64;
     const bool Map=Linked && Cloud && Cloud->GetInt()>0 && Shadow && Shadow->GetInt()>0;
-    return {Rays,Map,Rays ? (Pixels<=8 && Slices>=128 ? 1.f : .55f) : 0.f};
+    // F is the full-strength comparison. Keep canopy contrast for ordinary walks.
+    float Amount=.55f;
+#if UE_BUILD_DEVELOPMENT
+    if (Trial && Pixels<=8 && Slices>=128) Amount=1.f;
+#endif
+    return {Rays,Map,Rays ? Amount : 0.f};
 }
 
 // Budget the first layer at its origin, independently of camera height.

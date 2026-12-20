@@ -7,6 +7,7 @@
 #endif
 #include "WaterLanding.h"
 #include "GoldenAir.h"
+#include "../../Radiance/ForestSun.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
 #include "Camera/PlayerCameraManager.h"
@@ -149,9 +150,9 @@ struct FLocal
                   std::tan(View.GetFOVAngle()*Tau/720.)};
         }
 #endif
-        static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("RadianceAir")) &&
+        static const bool Requested=::Radiance::ForestSun::Extra(TEXT("RadianceAir")) &&
             !FParse::Param(FCommandLine::Get(),TEXT("NoRadianceAir"));
-        const unsigned AirBudget=Requested && Island.GetNetMode()==NM_Standalone ? unsigned(Budget) : 0u;
+        const unsigned AirBudget=Requested && Island.IsWildwood() && Island.GetNetMode()==NM_Standalone ? unsigned(Budget) : 0u;
         const auto Direct=Beam;
         for (unsigned Index=0;Index<Draw.Count;++Index)
         {

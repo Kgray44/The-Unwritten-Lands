@@ -10,7 +10,7 @@ import Package
 import UnrealLease
 
 ARMS = {
-    "A": [], "B": ["-RadianceShafts"], "C": ["-RadianceCloudShadow"],
+    "A": ["-NoRadianceForest"], "B": ["-RadianceShafts"], "C": ["-RadianceCloudShadow"],
     "D": ["-RadianceShafts", "-RadianceCloudShadow"],
     "E": ["-RadianceShafts", "-RadianceCloudShadow", "-RadianceGold", "-RadianceShoulder", "-RadianceAir"],
     "Default": [], "Off": ["-NoRadianceForest"],

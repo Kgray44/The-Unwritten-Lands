@@ -2,6 +2,7 @@
 #include "WayfinderHUD.h"
 #include "Engine/GameViewportClient.h"
 #include "../Radiance/Shoulder.h"
+#include "../Radiance/ForestSun.h"
 #include "WayfinderPreferences.h"
 #include "ViewBlur.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -120,7 +121,7 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
     }
-    static const bool Shoulder=FParse::Param(FCommandLine::Get(),TEXT("RadianceShoulder"));
+    static const bool Shoulder=Radiance::ForestSun::Extra(TEXT("RadianceShoulder"));
     if (Shoulder && WalkingLens && Coast.IsValid() && Coast->IsWildwood() &&
         PC->GetNetMode()==NM_Standalone && PC->GetWorld())
     {

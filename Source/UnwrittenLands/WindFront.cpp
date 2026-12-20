@@ -168,7 +168,7 @@ void AIsland::UpdateClouds(double Time,double Now)
         const bool Linked=CloudSurface && Layer && Layer->IsRegistered() &&
             Layer->GetWorld()==GetWorld() && Layer->GetMaterial()==CloudSurface.Get();
         LightResponse.Present(Sun.Get(),Mist.Get(),IsWildwood(),RainStrength(Time),GroundWetness(Time),
-            DaylightWeight(),Linked,false);
+            DaylightWeight(),Linked,IsWildwood());
     }
     else LightResponse.Reset();
     if (!CloudSurface || Now<.001) return;
