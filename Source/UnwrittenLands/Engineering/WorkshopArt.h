@@ -166,7 +166,8 @@ struct FWorkshopArt
             // generator cannot use that same power for a second light.
             const double Share=C.Network.Valid && C.Network.Generator>0. ?
                 C.Network.Lamps[I]/C.Network.Generator : 0.;
-            PartView(Bodies[I],P,0,true,C,SwitchMotion,Seconds,C.Power.OutputW*Share);
+            const double Watts=C.Network.Motor.Rotor>=0 ? C.Power.LampPower[I] : C.Power.OutputW*Share;
+            PartView(Bodies[I],P,0,true,C,SwitchMotion,Seconds,Watts);
         }
         if (Ghost && MovedSlot<0) PartView(Bodies[MaxParts],*Ghost,Accepted ? 1 : -1,true,C,SwitchMotion,Seconds,0.);
         else if (Bodies[MaxParts].Solid.IsValid()) Bodies[MaxParts].Clear();
@@ -554,6 +555,12 @@ private:
             {
                 DrawPosts(Fixture);
                 DrawPilotBridge(Fixture);
+            }
+            if (P.Type==Kind::Motor)
+            {
+                ForgeArt::FPattern Shell{Fixture,P.Length*.5};
+                Shell.MotorShell();
+                DrawPosts(Fixture);
             }
             Model.Solid=Mount(Body,Tint);
             if (!Fixture.Points.IsEmpty()) Model.Housing=Mount(Fixture,Tint);

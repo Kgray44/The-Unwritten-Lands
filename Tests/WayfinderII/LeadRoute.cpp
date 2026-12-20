@@ -1,4 +1,5 @@
 #include "LeadRoute.h"
+#include <string_view>
 #include "../../Source/UnwrittenLands/Engineering/WireContact.h"
 #include <cassert>
 #include <memory>
@@ -45,6 +46,24 @@ int main()
     const auto Gen=FitHintPart(Kind::Generator,-70.);
     const auto KnifeId=FitHintPart(Kind::Switch,20.);
     assert(!StarterHint(Starter));
+    const auto BeforeLoad=Starter;
+    const auto Rotor=FitHintPart(Kind::Motor,120.);
+    assert(StarterHint(Starter)->Pair.Uses(Gen,0));
+    assert(Starter.Connect({0,Gen,KnifeId,0,0}));
+    auto Tip=StarterHint(Starter);
+    assert(Tip && Tip->Pair.Uses(Rotor,0) && std::string_view(Tip->Text)=="Try switch - to motor +");
+    const auto BeforePolarity=Starter;
+    assert(Starter.Connect({0,KnifeId,Rotor,1,1}));
+    assert(!StarterHint(Starter)); // allow reversed wiring without suggesting a short
+    Starter=BeforePolarity;
+    assert(Starter.Connect({0,KnifeId,Rotor,1,0}));
+    Tip=StarterHint(Starter);
+    assert(Tip && Tip->Pair.Uses(Rotor,1) && std::string_view(Tip->Text)=="Try motor - to generator -");
+    assert(Starter.Connect({0,Rotor,Gen,1,1}) && !StarterHint(Starter));
+    Starter=BeforePolarity;
+    FitHintPart(Kind::Lamp,175.);
+    assert(!StarterHint(Starter));
+    Starter=BeforeLoad;
     const auto Light=FitHintPart(Kind::Lamp,120.);
     assert(StarterHint(Starter)->Pair.Uses(Gen,0));
     assert(Starter.Connect({0,KnifeId,Gen,0,0}));

@@ -249,6 +249,39 @@ struct FPattern
         Web(Inside,4,0.,Heart);
     }
 
+    // Open end bell. The copper returns and the single pale index turn
+    // with the keyed hub inside the fixed enamel and brass frame.
+    void Motor()
+    {
+        Ring(-3.25,4.4,5.3,8.83,Gunmetal,40);
+        Ring(-4.3,-3.25,5.3,6.24,Millwright::Copper,32);
+        for (int I=0;I<10;++I)
+        {
+            const FVector D=Radial(Turn*I/10.);
+            Out.Rail(D*9.18-X*3.6,D*9.18+X*4.12,1.36,3.1,Millwright::Copper,D);
+            Out.Rail(D*6.1-X*3.7,D*9.44-X*3.7,1.01,2.52,Millwright::Copper);
+            Out.Rail(D*6.34-X*4.27,D*9.3-X*4.27,.26,I ? .68 : 1.8,I ? Bronze : Cream);
+        }
+    }
+
+    void MotorShell()
+    {
+        Ring(-4.95,4.85,10.36,12.67,Enamel,48);
+        for (double Side:{-1.,1.})
+        {
+            const double Face=Side*5.38;
+            Ring(Face-.56,Face+.56,10.22,13.9,Bronze,48);
+            const FVector D=FVector::RightVector*Side;
+            Out.Rail(D*5.91-X*5.03,D*11.57-X*5.03,.96,4.23,Enamel);
+        }
+        for (int I=0;I<20;++I)
+        {
+            const FVector D=Radial(Turn*I/20.);
+            Out.Rail(D*13.08-X*4.87,D*13.08+X*4.87,1.15,.69,Enamel,D);
+            if (I%5==0) Pin(D*12.07-X*5.96,.61,.46,Gunmetal,6,true);
+        }
+    }
+
     void Generator(double R)
     {
         // Radial copper windings wrap over both ends of the iron core.
@@ -274,7 +307,7 @@ struct FPattern
 
 inline void DrawPart(Millwright::FJoinery& Out,const Part& P)
 {
-    if (P.Type>Kind::Generator || !(P.Length>0. && P.Radius>0.)) return;
+    if ((P.Type>Kind::Generator && P.Type!=Kind::Motor) || !(P.Length>0. && P.Radius>0.)) return;
     if ((P.Type==Kind::Gear || P.Type==Kind::Sprocket) && P.Teeth.Count<=0) return;
     ForgeArt::FPattern Mold{Out,P.Length*.5};
     if (P.Type!=Kind::Shaft && P.Type!=Kind::Bearing) Mold.Hub();
@@ -289,6 +322,7 @@ inline void DrawPart(Millwright::FJoinery& Out,const Part& P)
     case Kind::Flywheel:  Mold.Flywheel(P.Radius); break;
     case Kind::Pulley:    Mold.Pulley(P.Radius); break;
     case Kind::Generator: Mold.Generator(P.Radius); break;
+    case Kind::Motor:     Mold.Motor(); break;
     case Kind::Lamp:
     case Kind::Switch:    break; // Stationary plate fittings use DrawDevice.
     }

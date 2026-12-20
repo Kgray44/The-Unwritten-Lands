@@ -45,7 +45,8 @@ int main()
         Reply Submit(Token K) { ++Commits; return Tool->Commit(AccessNow,*Parts,Blade,K); }
     };
     auto Face=[](double Y,double Z){return Sight{{-180,Y,Z},{1,0,0}};};
-    for (double W:{960.,1280.,2560.})
+    static_assert(TrayLayout::Count>=12 && Catalog[10]==Kind::Switch && Catalog[11]==Kind::Motor);
+    for (double W:{480.,640.,960.,1280.,2560.})
     for (double Scale:{.8,1.,1.3})
     {
         const auto Bar=TrayLayout::Fit(W,W==2560.?1600.:W*9./16.,Scale);
@@ -86,8 +87,34 @@ int main()
         assert(Hand.Confirm(S,Bench,Old).Status==Result::Rejected);
     }
     assert(Bench.Commits==0 && Bench.Parts->Built.Count==0);
+    {
+        auto Sample=S;
+        assert(Sample.Installed.Put(Make(Kind::Motor)));
+        const auto IdNow=Sample.Installed.Parts[0].Id;
+        auto& Meter=Sample.BySlot[0];
+        assert(!MotorReading(Sample,IdNow));
+        Meter.Owner=IdNow;
+        assert(MotorReading(Sample,IdNow)==&Meter && !ConvertedWatts(Meter));
+        Meter.MotorNm=0.;
+        Meter.RadPerSec=4.;
+        assert(ConvertedWatts(Meter)==0.);
+        Meter.MotorNm=-.25;
+        assert(ConvertedWatts(Meter)==-1.);
+        Meter.RadPerSec=-4.;
+        assert(ConvertedWatts(Meter)==1.);
+        Meter.RadPerSec=NAN;
+        assert(!ConvertedWatts(Meter));
+        Sample.Read.Status=Result::Unavailable;
+        assert(!MotorReading(Sample,IdNow));
+    }
     Tray.Step(1);
     assert(Tray.Selection()==0);
+    Tray.Step(-1);
+    assert(Tray.Selection()==TrayLayout::Count-1);
+    Tray.Select(11);
+    Tray.Press(S);
+    Tray.Select(0);
+    assert(!Tray.Release(S));
     Tray.Press(S);
     Tray.Step(1);
     Tray.Step(-1);

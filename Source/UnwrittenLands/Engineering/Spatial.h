@@ -75,7 +75,7 @@ inline Reply Admission(Grant G)
 }
 
 inline constexpr std::array Catalog{Kind::Gear,Kind::Shaft,Kind::Bearing,Kind::Crank,Kind::Brake,
-    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch};
+    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch,Kind::Motor};
 
 enum class PortKind { Axle, Bore, PitchCircle, BeltRim, ChainRim, Post };
 struct Port
@@ -144,6 +144,7 @@ struct Reading
     Id Owner=0;
     double EstimatedKg=0.,ModelInertiaKgM2=0.;
     std::optional<double> RadPerSec,Rpm,LampW,GeneratorA;
+    std::optional<double> MotorV,MotorA,MotorNm;
 };
 struct Snapshot
 {
@@ -222,7 +223,7 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
     if (G.Mode!=Access::Edit) return {Result::Unavailable,Reason::ReadOnly,"Inspection only"};
     if (Blade.Pending || C.Holding || C.Draft.Count || C.Lead.A)
         return {Result::Pending,Reason::Busy,"Finish the current operation"};
-    if (C.Power.Turning || C.Power.Braking || C.Power.Omega!=0. || C.Power.Debt!=0.)
+    if (C.Power.Turning || C.Power.Braking || C.Power.Omega!=0. || C.Power.RotorRadS!=0. || C.Power.Debt!=0.)
         return {Result::Pending,Reason::Moving,"Stop the drive before fitting parts"};
     if (C.Revision==std::numeric_limits<Id>::max() || C.GeometryRevision==std::numeric_limits<Id>::max())
         return Reject(Reason::Limit,"Revision exhausted");
@@ -244,7 +245,8 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
     Out.CircuitReason=N.CircuitStatus;
     Out.Turning=M.Turning;
     Out.Overload=M.Trip;
-    Out.Overcurrent=N.Tripped;
+    Out.Overcurrent=N.Tripped || M.Overcurrent;
+    if (M.Overcurrent) Out.CircuitReason="Over 6 A   Check motor or wiring";
     if (N.Valid)
     {
         Out.KineticJ=M.Kinetic(N);
@@ -261,12 +263,19 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
         if (!N.Valid) continue;
         if (N.Ratios[I]!=0.)
         {
-            V.RadPerSec=M.Omega*N.Ratios[I];
+            V.RadPerSec=(N.Output[I] ? M.RotorRadS : M.Omega)*N.Ratios[I];
             V.Rpm=*V.RadPerSec*60./Tau;
-            if (P.Type==Kind::Generator && N.Plugged[I] && !N.Tripped)
-                V.GeneratorA=N.Amps[I]*std::abs(M.Omega);
+            if (P.Type==Kind::Generator && N.Plugged[I] && !Out.Overcurrent)
+                V.GeneratorA=N.Motor.Gen==I ? N.Motor.InputA(M.Omega,M.RotorRadS) : N.Amps[I]*std::abs(M.Omega);
+            if (I==N.Motor.Rotor && !Out.Overcurrent)
+            {
+                V.MotorV=N.Motor.Voltage(2*I,2*I+1,M.Omega,M.RotorRadS);
+                V.MotorA=N.Motor.MotorA(M.Omega,M.RotorRadS);
+                V.MotorNm=MotorCircuit::K*(*V.MotorA);
+            }
         }
-        if (P.Type==Kind::Lamp && !N.Tripped) V.LampW=N.Lamps[I]*M.Omega*M.Omega;
+        if (P.Type==Kind::Lamp && !Out.Overcurrent)
+            V.LampW=N.Motor.Rotor>=0 ? M.LampPower[I] : N.Lamps[I]*M.Omega*M.Omega;
     }
     return Out;
 }
@@ -311,9 +320,10 @@ inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp 
         Out.SlackCm=std::max(0.,Line.FreeCm-(Line.P[2]-Line.P[3]).Norm());
         Out.Ohms=Copper::LeadOhmPerM*.01*W.CutCm;
         const auto& Network=C.Network;
-        if (Network.Valid && Network.Metered[I])
+        if (Network.Valid && Network.Metered[I] && !C.Power.Overcurrent)
         {
-            const double Current=Network.LeadAmps[I]*std::abs(C.Power.Omega);
+            const double Current=Network.Motor.Rotor>=0 ? Network.Motor.Current(I,C.Power.Omega,C.Power.RotorRadS) :
+                Network.LeadAmps[I]*std::abs(C.Power.Omega);
             Out.Amps=Current;
             Out.DropV=Current*Out.Ohms;
             Out.LossW=Current*Current*Out.Ohms;
@@ -415,7 +425,7 @@ class Editor
     Reply Evaluate(const Placement& Q,const Layout& Next,Proposal& Out,int& Selection)
     {
         const auto& P=Q.Raw;
-        if (P.Pedestal || P.Type>Kind::Switch || Q.Candidate<0 || Q.Candidate>=MaxParts)
+        if (P.Pedestal || P.Type>Kind::Motor || Q.Candidate<0 || Q.Candidate>=MaxParts)
             return Reject(Reason::BadGeometry,"Unknown component or snap target");
         const int Old=Next.Index(P.Id);
         if (P.Id && Old<0) return Reject(Reason::UnknownPart,"Part removed");

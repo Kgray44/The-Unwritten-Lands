@@ -65,6 +65,12 @@ void Silhouette(Kind Type,Stroke Line)
     case Kind::Generator:
         Ring(0,0,14,16); Line(-9,2,-4,-5); Line(-4,-5,4,5); Line(4,5,9,-2);
         Line(-7,12,-7,17); Line(7,12,7,17); break;
+    case Kind::Motor:
+        // Wound housing with an M, two fixed posts and a projecting shaft.
+        Ring(-2,0,13,20);
+        Line(-8,6,-8,-6); Line(-8,-6,-2,1); Line(-2,1,4,-6); Line(4,-6,4,6);
+        Line(11,-2,17,-2); Line(17,-2,17,2); Line(17,2,11,2);
+        Line(-7,12,-7,16); Line(3,12,3,16); break;
     case Kind::Lamp:
         Ring(0,-5,10); Line(-5,4,-4,10); Line(5,4,4,10);
         Line(-5,10,5,10); Line(-4,14,4,14); Line(-4,-6,0,-2); Line(0,-2,4,-6); break;
@@ -72,6 +78,25 @@ void Silhouette(Kind Type,Stroke Line)
         Ring(-11,5,3,8); Ring(11,5,3,8); Line(-9,3,9,-10);
         Line(-16,5,-14,5); Line(14,5,16,5); break;
     }
+}
+
+// A present zero is a measurement. Missing or non-finite samples stay blank.
+inline const Model::Reading* MotorReading(const Model::Snapshot& S,Model::Id Id)
+{
+    if (!Id || S.Read.Status!=Model::Result::Available) return nullptr;
+    const int I=S.Installed.Index(Id);
+    return I>=0 && S.Installed.Parts[I].Type==Kind::Motor && S.BySlot[I].Owner==Id ?
+        &S.BySlot[I] : nullptr;
+}
+
+inline std::optional<double> ConvertedWatts(const Model::Reading& V)
+{
+    if (V.MotorNm && V.RadPerSec)
+    {
+        const double Power=*V.MotorNm * *V.RadPerSec;
+        if (std::isfinite(Power)) return Power;
+    }
+    return {};
 }
 
 class PartsTray

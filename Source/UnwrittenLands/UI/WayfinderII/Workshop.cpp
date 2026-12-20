@@ -996,6 +996,52 @@ public:
             return Mode==Tool::Inspect && Kept==LayoutNow.Wires &&
                 Switches==(Removed ? 0 : 1) && LayoutNow.Routes==int(BeforeRemoval.Num()!=Ingenuity::Forge::MaxWires);
         }
+        if (Command==TEXT("BenchMotorMeter"))
+        {
+            const auto& View=Host->Read();
+            const auto& L=View.Installed;
+            const auto* Motor=Jig::MotorReading(View,Hover.Item);
+            const int Drive=L.Index(DriveHandle(View));
+            if (!Motor || Mode!=Tool::Inspect || Hover.Op!=Action::Pick || Hover.Index>=0 ||
+                !View.Turning || View.Overload || View.Overcurrent || L.Wires!=3 || Drive<0 ||
+                !View.BySlot[Drive].Rpm || !Motor->Rpm || !Motor->MotorA || !Motor->MotorV ||
+                !Motor->MotorNm || !Motor->RadPerSec) return false;
+            const auto& Hub=L.Parts[L.Index(Hover.Item)];
+            const Jig::Part *Axle=nullptr,*Toggle=nullptr,*Source=nullptr;
+            for (int I=0;I<L.Count;++I)
+            {
+                const auto& P=L.Parts[I];
+                if (P.Type==Kind::Shaft && Jig::Compare(P,Hub).Connected()) Axle=&P;
+                if (P.Type==Kind::Switch) Toggle=&P;
+                if (P.Type==Kind::Generator) Source=&P;
+            }
+            if (!Axle || !Source || !Toggle || Jig::Compare(*Axle,*Source).Connected()) return false;
+            auto At=[](const Jig::Part& P,double X){
+                return FMath::Abs(P.Pos.X-X)<.1 && FMath::Abs(P.Pos.Y-130.)<.1 && FMath::Abs(P.Pos.Z-142.)<.1;
+            };
+            if (!At(*Axle,0.) || !At(Hub,-27.)) return false;
+            bool Bearing=false,Wheel=false,Brake=false;
+            for (int I=0;I<L.Count;++I)
+            {
+                const auto& P=L.Parts[I];
+                if (!Jig::Compare(*Axle,P).Connected()) continue;
+                Bearing|=P.Type==Kind::Bearing && At(P,35.);
+                Wheel|=P.Type==Kind::Flywheel && At(P,17.);
+                Brake|=P.Type==Kind::Brake && At(P,0.);
+            }
+            auto Joined=[&](Bench::Id A,int PinA,Bench::Id B,int PinB){
+                for (int I=0;I<L.Wires;++I)
+                    if (L.Cables[I].Uses(A,PinA) && L.Cables[I].Uses(B,PinB)) return true;
+                return false;
+            };
+            const int Reverse=Joined(Toggle->Id,1,Hub.Id,1) ? 1 : 0;
+            if (L.Count!=14+int(Brake) || !Bearing || !Wheel || !Joined(Source->Id,0,Toggle->Id,0) ||
+                !Joined(Toggle->Id,1,Hub.Id,Reverse) || !Joined(Hub.Id,1-Reverse,Source->Id,1)) return false;
+            UE_LOG(LogTemp,Display,TEXT("BENCH_MOTOR id=%u brake=%d reverse=%d closed=%d crank=%.6f rpm=%.6f rad=%.6f volts=%.6f amps=%.6f torque=%.6f"),
+                Hub.Id,int(Brake),Reverse,int(Toggle->Closed),*View.BySlot[Drive].Rpm,*Motor->Rpm,
+                *Motor->RadPerSec,*Motor->MotorV,*Motor->MotorA,*Motor->MotorNm);
+            return true;
+        }
         if (Command==TEXT("BenchMeter"))
         {
             const auto& View=Host->Read();
@@ -1016,11 +1062,16 @@ public:
                 int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available),Lit);
             return Lamps>0;
         }
-        if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp") ||
+        if (Command==TEXT("BenchTrayMotor") || Command==TEXT("BenchTrayBrake") ||
+            Command==TEXT("BenchTrayBearing") ||
+            Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp") ||
             Command==TEXT("BenchTrayShaft") || Command==TEXT("BenchTrayCrank") || Command==TEXT("BenchTrayFlywheel"))
         {
             if (Bar.Cell<=0.) return false;
-            const Kind Wanted=Command.EndsWith(TEXT("Shaft")) ? Kind::Shaft :
+            const Kind Wanted=Command.EndsWith(TEXT("Motor")) ? Kind::Motor :
+                Command.EndsWith(TEXT("Brake")) ? Kind::Brake :
+                Command.EndsWith(TEXT("Bearing")) ? Kind::Bearing :
+                Command.EndsWith(TEXT("Shaft")) ? Kind::Shaft :
                 Command.EndsWith(TEXT("Crank")) ? Kind::Crank :
                 Command.EndsWith(TEXT("Flywheel")) ? Kind::Flywheel :
                 Command.EndsWith(TEXT("Lamp")) ? Kind::Lamp : Kind::Switch;
@@ -1035,6 +1086,11 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        if (Command==TEXT("BenchRelaySwitch")) return Aim(FVector(33.,65.,190.));
+        if (Command==TEXT("BenchDepthClear") && Mode==Tool::Part)
+            return Aim(FVector(Hand.Settings().Raw.Pos.X,-145.,185.));
+        if (Command==TEXT("BenchRotorAxis") && Mode==Tool::Part)
+            return Aim(FVector(Hand.Settings().Raw.Pos.X,130.,142.));
         if (Command==TEXT("BenchAxle")) return Aim(FVector(0.,0.,140.));
         if (Command==TEXT("BenchSeat")) return Aim(FVector(0.,3.,140.));
         if (Command==TEXT("BenchZoom") || Command==TEXT("BenchOrbit"))
@@ -1225,6 +1281,11 @@ public:
         for (int I=0;I<Set.Count;++I)
         {
             const auto& Part=Set.Parts[I];
+            if (Part.Type==Kind::Motor && Command==TEXT("BenchMotorAim"))
+            {
+                const auto Spot=Part.Pos+Part.Up()*(Part.Radius*.65);
+                return Aim(FVector(Spot.X,Spot.Y,Spot.Z));
+            }
             if (Command==TEXT("BenchHandle") && Part.Type==Kind::Crank)
             {
                 // The centre overlaps the shaft. Aim at the exposed rotating grip.
@@ -1233,6 +1294,7 @@ public:
             }
             const bool Toggle=Command==TEXT("BenchToggle") && Part.Type==Kind::Switch;
             if (!Toggle && !(Part.Type==Kind::Generator && Command.StartsWith(TEXT("BenchG"))) &&
+                !(Part.Type==Kind::Motor && (Command==TEXT("BenchM0") || Command==TEXT("BenchM1"))) &&
                 !(Part.Type==Kind::Switch && Command.StartsWith(TEXT("BenchS"))) &&
                 !(Part.Type==Kind::Lamp && Command.StartsWith(TEXT("BenchL")))) continue;
             if (Part.Type==Kind::Lamp && (Command.StartsWith(TEXT("BenchLow")) ||
@@ -1522,7 +1584,10 @@ public:
                 Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
             PlacementFailure.Reset();
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
-            if (!Pad && !Hand.Settings().Raw.PlateDevice())
+            if (!Bypass && Hand.Settings().Raw.Type==Jig::Kind::Motor)
+                Help=Pad ? TEXT("Mount on a separate supported shaft     Swap the leads to reverse") :
+                    TEXT("Fit to a separate shaft    PgUp / PgDn   Depth    Swap leads to reverse");
+            else if (!Pad && !Hand.Settings().Raw.PlateDevice())
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
                     TEXT("Depth   Alt + wheel or PgUp / PgDn     Shift   Fine     M   Snap     G   Grid");
             else if (Hand.Settings().Raw.PlateDevice())
@@ -1720,6 +1785,12 @@ public:
                 Help=Pad ? TEXT("Select the switch to toggle power. Select Brake to stop.") :
                     TEXT("Click the switch to toggle power     C   Brake before editing");
             else if (!DriveHandle(S)) Help=TEXT("Fit a hand crank to a supported shaft");
+            else if (!S.Installed.Wires && Jig::HasMotor(S.Installed))
+            {
+                const auto Hint=Jig::StarterHint(S.Installed);
+                Help=Pad ? TEXT("Select Wire     ") : TEXT("W   Wire     ");
+                Help+=Hint ? UTF8_TO_TCHAR(Hint->Text) : TEXT("Connect motor posts to a generator through a switch");
+            }
             else if (!S.Installed.Wires)
                 Help=Pad ? TEXT("Select the crank to turn it. Fit a switch and lamp for light.") :
                     TEXT("C   Turn crank      Add a switch and lamp      W   Wire posts");
@@ -1835,7 +1906,12 @@ public:
         }
         else if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect && Hover.Index<0)
         {
-            Help=Jig::Readings(S,Hover.Item);
+            if (const auto* Motor=Jig::MotorReading(S,Hover.Item))
+            {
+                Jig::DrawMotor(HUD,Surface,Ink,*Motor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
+                Help=TEXT("DC motor");
+            }
+            else Help=Jig::Readings(S,Hover.Item);
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
                 Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
@@ -1977,6 +2053,8 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchCord")) return Tap(EKeys::Three);
     if (Command==TEXT("BenchBack")) return Tap(EKeys::Escape);
     if (Command==TEXT("BenchHome")) return Tap(EKeys::Home);
+    if (Command==TEXT("BenchAxisTab")) return Tap(EKeys::Tab);
+    if (Command==TEXT("BenchIncrement")) return Tap(EKeys::E);
     if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
     if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);

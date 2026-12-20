@@ -117,7 +117,7 @@ void Seat(Kind Type,bool Pulley)
 
 void Run()
 {
-    for (auto Type:{Kind::Flywheel,Kind::Crank})
+    for (auto Type:{Kind::Flywheel,Kind::Crank,Kind::Motor})
         for (bool Pulley:{false,true}) Seat(Type,Pulley);
     auto Rig=std::make_unique<Bench>();
     auto& H=*Rig;

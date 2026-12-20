@@ -26,11 +26,11 @@ struct Vec
     double Norm() const { return std::sqrt(Dot(*this)); }
 };
 
-enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch };
+enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch, Motor };
 inline const char* Name(Kind K)
 {
-    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch"};
-    return K<=Kind::Switch ? Labels[int(K)] : "Unknown";
+    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch","DC motor"};
+    return K<=Kind::Motor ? Labels[int(K)] : "Unknown";
 }
 
 struct Part
@@ -50,7 +50,7 @@ struct Part
     double Azimuth(Vec D) const {return std::atan2(Up().Dot(D),Side().Dot(D));}
     bool Wheel() const {return Type==Kind::Pulley || Type==Kind::Sprocket;}
     bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch;}
-    bool Terminal() const {return PlateDevice() || Type==Kind::Generator;}
+    bool Terminal() const {return PlateDevice() || Type==Kind::Generator || Type==Kind::Motor;}
     // Binding posts stay with the housing when the armature turns.
     Vec Post(int Pin) const
     {
@@ -70,7 +70,7 @@ struct Part
         case Kind::Flywheel: Radius=24.; Length=10.; break;
         case Kind::Pulley: Radius=Teeth.Count*.6; Length=8.; break;
         case Kind::Sprocket: Radius=SprocketRadius(Teeth.Count,4.); Length=8.; break;
-        case Kind::Generator: Radius=14.; Length=12.; break;
+        case Kind::Generator: case Kind::Motor: Radius=14.; Length=12.; break;
         case Kind::Lamp: case Kind::Switch: Radius=12.; Length=14.; break;
         }
     }
@@ -88,7 +88,7 @@ struct Part
     }
     bool Fits() const
     {
-        if (!Id || Type>Kind::Switch || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
+        if (!Id || Type>Kind::Motor || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
             !(Teeth.Module==2. || Teeth.Module==1.5) || Teeth.Width!=8. || Teeth.Pressure!=20. ||
             !(std::abs(Spin)<=Tau && std::abs(Tilt)<=Tau && std::abs(Yaw)<=Tau &&
               Length>=4. && Length<=80.)) return false;
@@ -112,7 +112,7 @@ inline Part Make(Kind Type,int Count=20)
     if (Type==Kind::Shaft) P.Length=80.;
     if (Type==Kind::Bearing) P.Pos.X=35.;
     if (P.PlateDevice()) P.Pos.X=33.;
-    if (Type==Kind::Crank || Type==Kind::Brake || Type==Kind::Generator) P.Pos.X=-27.;
+    if (Type==Kind::Crank || Type==Kind::Brake || Type==Kind::Generator || Type==Kind::Motor) P.Pos.X=-27.;
     P.Size();
     return P;
 }
@@ -373,11 +373,16 @@ struct Lead
         // projecting generator, clear the housing rim before turning back
         // towards a recessed switch or lamp. Never extend both ends to a
         // common depth just because one component sits further forward.
+        // Two projecting machines have a live axle tip at X=-40 cm.
+        // Take the insulated return in front of both tips before crossing
+        // the hub. Preserve clearance tests and the existing plate boots.
+        const bool AcrossDrive=!A.PlateDevice() && !B.PlateDevice() &&
+            (A.Type==Kind::Motor || B.Type==Kind::Motor);
         auto Exit=[&](const Part& Body,Vec Post,Vec Direction,double Back,int Index,int Step)
         {
-            const bool Raised=Body.Type==Kind::Generator && Back>8.;
+            const bool Raised=(Body.Type==Kind::Generator || Body.Type==Kind::Motor) && Back>8.;
             const double Run=std::min(.42*Span,Raised ? 24. : 3.2);
-            const Vec Nose=Post-Body.Axis()*(Raised ? 9. : 3.6);
+            const Vec Nose=Post-Body.Axis()*(Raised || AcrossDrive ? 9. : 3.6);
             const Vec Anchor=Nose+Direction*Run;
             for (int I=0;I<=BendSteps;++I)
             {

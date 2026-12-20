@@ -212,8 +212,9 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
             const int J=S.Installed.Index(Touch.Other);
             if (J<0 || Touch.Fit.Status!=State::Block) continue;
             const auto& Other=S.Installed.Parts[J];
-            if (Touch.Fit.Radial<.1 && Other.Type!=Kind::Shaft && PartShown.Type!=Kind::Shaft)
-                Failure=FString::Printf(TEXT("Overlapping hubs. Space centres at least %.1f cm apart"),
+            if (Touch.Fit.Radial<.1 && Touch.Fit.Tilt<=.025 && !Other.PlateDevice() &&
+                !PartShown.PlateDevice() && Other.Type!=Kind::Shaft && PartShown.Type!=Kind::Shaft)
+                Failure=FString::Printf(TEXT("Alt + wheel along shaft. Allow %.1f cm between centres"),
                     .5*(Other.Length+PartShown.Length));
             else if ((Other.Type==Kind::Sprocket && PartShown.Type==Kind::Gear) ||
                      (Other.Type==Kind::Gear && PartShown.Type==Kind::Sprocket))
@@ -320,6 +321,37 @@ Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     if (!Painted && Trial->Key.Sequence) Status=TEXT("Bring the path into view");
     Label(Footer,Status,312,Ready ? Ink.Ivory : Ink.Brass);
     return Ready ? Trial->Key : Model::Token{};
+}
+
+// Only the hovered motor owns this readout. Its post convention is positive
+// current into post 0 and voltage from post 0 to post 1. Converted power is
+// electromagnetic torque times angular velocity, before mechanical losses.
+inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
+    double PointerY,double TrayTop,float Unit)
+{
+    const auto Signed=[](const std::optional<double>& Value){
+        return Value && std::isfinite(*Value) ? FString::Printf(TEXT("%+.3f"),*Value) : FString(TEXT("--"));
+    };
+    const auto Power=ConvertedWatts(V);
+    const FString Terminals=FString::Printf(TEXT("Terminals    %s V     %s A       Converted    %s W"),
+        *Signed(V.MotorV),*Signed(V.MotorA),*Signed(Power));
+    const FString Rotor=FString::Printf(TEXT("Rotor    %s rpm       Torque    %s N\u00b7m"),
+        *Signed(V.Rpm),*Signed(V.MotorNm));
+    const double Mid=Canvas.ClipX*.5;
+    const double Top=PointerY<.5*TrayTop ? TrayTop-61*Unit : 84*Unit;
+    auto Line=[&](const FString& Text,double Row,FLinearColor Tint){
+        auto* Font=GEngine->GetMediumFont();
+        float W=0.f,H=0.f;
+        HUD.GetTextSize(Text,W,H,Font,1.f);
+        const float Factor=FMath::Min3(1.25f*Ink.Scale,610.f*Unit/FMath::Max(W,1.f),21.f*Unit/FMath::Max(H,1.f));
+        FCanvasTextItem Item(FVector2D(Mid,Top+Row*Unit),FText::FromString(Text),Font,Tint);
+        Item.bCentreX=Item.bCentreY=true;
+        Item.Scale=FVector2D(Factor,Factor);
+        Canvas.DrawItem(Item);
+    };
+    Inlay(HUD,Ink,Mid,Top,322*Unit,50*Unit,Unit);
+    Line(Terminals,14.,Ink.Brass);
+    Line(Rotor,36.,Ink.Ivory);
 }
 
 inline FString Readings(const Model::Snapshot& S,Model::Id PartId)

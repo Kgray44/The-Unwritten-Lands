@@ -1,6 +1,7 @@
 #pragma once
 #include "Forge.h"
 #include "Copper.h"
+#include "MotorCircuit.h"
 namespace Ingenuity::Forge
 {
 // One player turning one handle. Rebuild only after a layout change or
@@ -27,6 +28,9 @@ struct Train
     std::array<double,MaxWires> LeadAmps{};
     const char* CircuitStatus=nullptr;
     bool Tripped=false;
+    MotorCircuit Motor;
+    std::array<bool,MaxParts> Output{};
+    double OutputJ=0.,OutputDrag=0.,OutputResistance=0.;
     bool Dynamo(const Layout& L,int I)
     {
         const double Speed=std::abs(Ratios[I]);
@@ -83,6 +87,18 @@ struct Train
             L.Wires<0 || L.Wires>MaxWires) {Why="Invalid assembly"; return false;}
         for (int W=0;W<L.Wires;++W)
             if (!L.WireClear(L.Cables[W])) {Why="Check cable clearance";return false;}
+        for (int W=0;W<L.Wires;++W)
+        {
+            const auto& Cable=L.Cables[W];
+            for (const auto Id:{Cable.A,Cable.B})
+            {
+                const int I=L.Index(Id);
+                if (I<0) {Why="Missing post";return false;}
+                if (L.Parts[I].Type!=Kind::Motor) continue;
+                if (Motor.Rotor>=0 && Motor.Rotor!=I) {Why="Use one wired motor";return false;}
+                Motor.Rotor=I;
+            }
+        }
         Mount.fill(-1);
         Parent.fill(-1);
         for (int I=0;I<L.Count;++I)
@@ -142,8 +158,16 @@ struct Train
         Order[Used++]=Root;
         Ratios[Root]=Efficiency[Root]=1.;
         Rating[Root]=1.e9;
-        // Walk only the driven island. A second path is a redundant or
-        // conflicting hard constraint. Hold that drive at rest.
+        // Both roots use the same keyed, rated links. Meeting the other
+        // root would constrain the motor to its own mechanical supply.
+        if (Motor.Rotor>=0)
+        {
+            const int I=Motor.Rotor;
+            Order[Used++]=I;
+            Ratios[I]=Efficiency[I]=1.;
+            Rating[I]=1.e9;
+            Output[I]=true;
+        }
         for(int Q=0;Q<Used;++Q)
         {
             const int I=Order[Q];
@@ -152,17 +176,27 @@ struct Train
             { Why="Needs shaft and rear bearing"; return false; }
             const auto& P=L.Parts[I];
             const double Ratio=Ratios[I],Square=Ratio*Ratio;
-            J+=Square*P.Moment();
+            (Output[I] ? OutputJ : J)+=Square*P.Moment();
+            auto& Loss=Output[I] ? OutputResistance : Resistance;
             if (P.Type==Kind::Shaft)
             {
-                Drag+=.18*std::abs(Ratio)/Efficiency[I];
-                Resistance+=.035*Square/Efficiency[I];
+                (Output[I] ? OutputDrag : Drag)+=.18*std::abs(Ratio)/Efficiency[I];
+                Loss+=.035*Square/Efficiency[I];
             }
-            if (P.Type==Kind::Brake) Resistance+=3.*Square/Efficiency[I];
+            if (P.Type==Kind::Brake) Loss+=3.*Square/Efficiency[I];
             if (P.Type==Kind::Generator)
             {
-                if (!Dynamo(L,I)) { Why="Check generator wiring"; return false; }
-                Resistance+=LoadsNm[I]*Square/Efficiency[I];
+                if (Motor.Rotor>=0)
+                {
+                    if (Output[I] || Motor.Gen>=0) {Why="Use one crank-driven generator";return false;}
+                    Motor.Gen=I;
+                    Plugged[I]=true;
+                }
+                else
+                {
+                    if (!Dynamo(L,I)) { Why="Check generator wiring"; return false; }
+                    Resistance+=LoadsNm[I]*Square/Efficiency[I];
+                }
             }
             for(int K=0;K<Count;++K)
             {
@@ -170,18 +204,39 @@ struct Train
                 if (K==Parent[I] || (E.A!=I && E.B!=I)) continue;
                 const bool Direct=E.A==I;
                 const int Child=Direct ? E.B : E.A;
-                if (Ratios[Child]!=0.) { Why="Closed drive loop"; return false; }
+                if (Ratios[Child]!=0.)
+                {
+                    Why=Output[I]!=Output[Child] ? "Separate motor and input shafts" : "Closed drive loop";
+                    return false;
+                }
                 const double R=Direct ? E.Ratio : 1./E.Ratio;
                 const double MaxNm=Direct ? E.MaxNm : E.MaxNm/std::abs(E.Ratio);
                 if (!(MaxNm>0. && E.Efficiency>0. && E.Efficiency<=1. &&
                     std::abs(Ratio*R)>=.01 && std::abs(Ratio*R)<=12.))
                 { Why="Drive ratio or rating invalid"; return false; }
                 Order[Used++]=Child;
+                Output[Child]=Output[I];
                 Ratios[Child]=Ratio*R;
                 Efficiency[Child]=Efficiency[I]*E.Efficiency;
                 Rating[Child]=MaxNm*std::abs(Ratio)/Efficiency[I];
                 Parent[Child]=K;
             }
+        }
+        if (Motor.Rotor>=0)
+        {
+            const int G=Motor.Gen;
+            if (G<0 || OutputJ<=0.) {Why="Attach a generator to the input shaft";return false;}
+            for (int I=0;I<L.Count;++I) if (I!=G && L.Parts[I].Type==Kind::Generator)
+                for (int K=0;K<L.Wires;++K)
+                    if (L.Cables[K].A==L.Parts[I].Id || L.Cables[K].B==L.Parts[I].Id)
+                    {Why="Separate the second generator";return false;}
+            if (!Motor.Build(L,Ratios[G],Efficiency[G])) {Why="Check motor circuit";return false;}
+            for (int W=0;W<L.Wires;++W)
+            {
+                const int Pin=2*L.Index(L.Cables[W].A)+L.Cables[W].From;
+                Metered[W]=Motor.Island[Pin]==Motor.Island[2*G] || Motor.Island[Pin]==Motor.Island[2*Motor.Rotor];
+            }
+            CircuitStatus=std::abs(Motor.MotorA(1.,0.))>1.e-9 ? "Motor connected" : "Open motor circuit";
         }
         Why=Generator>0. ? "Crank driving light" : CircuitStatus ? CircuitStatus : "No connected generator";
         Valid=J>0.;
@@ -192,39 +247,98 @@ struct Train
 struct Motion
 {
     double Omega=0.,InputJ=0.,HeatJ=0.,LightJ=0.,OutputW=0.,Debt=0.;
+    double RotorRadS=0.,WindingJ=0.,LoadJ=0.;
+    std::array<double,MaxParts> LampPower{};
+    bool Overcurrent=false;
     bool Turning=false,Trip=false,Braking=false,Released=false;
     std::array<double,MaxRoutes> PullN{};
     void Brake() {Braking=Turning;}
-    double Kinetic(const Train& T) const {return .5*T.J*Omega*Omega;}
+    double Kinetic(const Train& T) const {return .5*(T.J*Omega*Omega+T.OutputJ*RotorRadS*RotorRadS);}
     double Balance(const Train& T) const {return InputJ-Kinetic(T)-HeatJ-LightJ;}
     void Stop(const Train& T)
     {
         HeatJ+=Kinetic(T);
-        Omega=OutputW=Debt=0.;
+        Omega=RotorRadS=OutputW=Debt=0.;
+        LampPower={};
+        Overcurrent=false;
         Turning=Braking=Released=false;
         PullN={};
+    }
+    // Solve the second train's midpoint torque balance analytically at a
+    // proposed crank speed. Dry friction sticks at zero. A reversal spends
+    // one step at rest instead of applying friction in the wrong direction.
+    double RotorEnd(const Train& T,double W,double Dt) const
+    {
+        const auto& D=T.Motor;
+        const double Loss=T.OutputResistance-MotorCircuit::K*D.MotorA(0.,1.);
+        const double P=(T.OutputJ-.5*Dt*Loss)*RotorRadS+Dt*MotorCircuit::K*D.MotorA(W,0.);
+        const double Next=std::copysign(std::max(0.,std::abs(P)-Dt*T.OutputDrag),P)/(T.OutputJ+.5*Dt*Loss);
+        return Next*RotorRadS<0. ? 0. : Next;
     }
     // Midpoint work on a rigid train, all torques reflected to the hand
     // crank. Brake on overload before accepting a turn or emitting light.
     void Step(Layout& L,const Train& T,double Dt)
     {
-        if (!T.Valid || !Turning || Trip) return;
+        if (!T.Valid || !Turning || Trip || !(Dt>0.)) return;
         const double Torque=Braking ? -24.*T.J : Released ? 0. : std::max(0.,12.-1.2*Omega);
-        const double Alpha=(Torque-T.Drag-T.Resistance*Omega)/(T.J+.5*Dt*T.Resistance);
-        const double Final=std::max(0.,Omega+Dt*Alpha);
+        double Alpha=(Torque-T.Drag-T.Resistance*Omega)/(T.J+.5*Dt*T.Resistance);
+        double Final=std::max(0.,Omega+Dt*Alpha);
+        const auto& D=T.Motor;
+        const bool Active=D.Rotor>=0;
+        double RotorFinal=0.,RotorMean=0.,Reaction=0.,Amps=0.;
+        if (Active)
+        {
+            // Passive windings give nonnegative incremental resistance.
+            // Bracket the crank speed by zero and the unloaded solution.
+            // The cached two-column response needs no new network solves.
+            auto Residual=[&](double End)
+            {
+                const double W=.5*(Omega+End);
+                const double M=.5*(RotorRadS+RotorEnd(T,W,Dt));
+                return T.J*(End-Omega)+Dt*(T.Drag+T.Resistance*W+D.Reaction(W,M)-Torque);
+            };
+            if (Residual(0.)>=0.) Final=0.;
+            else if (Residual(Final)>1.e-12)
+            {
+                double Lo=0.,Hi=Final;
+                for (int I=0;I<44;++I)
+                {
+                    const double Mid=.5*(Lo+Hi);
+                    if (Residual(Mid)>0.) Hi=Mid; else Lo=Mid;
+                }
+                Final=.5*(Lo+Hi);
+            }
+            Alpha=(Final-Omega)/Dt;
+            const double W=.5*(Omega+Final);
+            RotorFinal=RotorEnd(T,W,Dt);
+            RotorMean=.5*(RotorFinal+RotorRadS);
+            Amps=D.MotorA(W,RotorMean);
+            Reaction=D.Reaction(W,RotorMean);
+            if (std::max({std::abs(Amps),std::abs(D.InputA(W,RotorMean)),
+                          std::abs(D.MotorA(Final,RotorFinal)),std::abs(D.InputA(Final,RotorFinal))})>Copper::LimitA)
+            { Stop(T); Trip=Overcurrent=true; return; }
+        }
         const double Mean=.5*(Omega+Final);
         const double Turn=Mean*Dt;
         std::array<double,MaxParts> Loads{};
         std::array<double,MaxRoutes> Utilization{};
         std::array<double,MaxRoutes> Pull{};
+        double BrakeW=0.;
         for(int Q=T.Used-1;Q>0;--Q)
         {
             const int I=T.Order[Q];
+            if (I==D.Rotor) continue;
             const auto& P=L.Parts[I];
             const double R=T.Ratios[I];
             const bool Axle=P.Type==Kind::Shaft;
             const double B=Axle ? .035 : P.Type==Kind::Generator ? T.LoadsNm[I] : P.Type==Kind::Brake ? 3. : 0.;
-            Loads[I]+=P.Moment()*R*R*Alpha+((Axle ? .18*std::abs(R) : 0.)+B*R*R*Mean)/T.Efficiency[I];
+            const double Speed=T.Output[I] ? RotorMean : Mean;
+            const double Accel=T.Output[I] ? (RotorFinal-RotorRadS)/Dt : Alpha;
+            const double Dry=Axle ? .18*std::abs(R) : 0.;
+            Loads[I]+=P.Moment()*R*R*Accel+((T.Output[I] && Speed==0. ? 0. :
+                std::copysign(Dry,Speed))+B*R*R*Speed)/T.Efficiency[I];
+            if (I==D.Gen) Loads[I]+=Reaction;
+            if (P.Type==Kind::Brake && T.Output[I]) BrakeW+=B*R*R*Speed*Speed;
             const auto& Edge=T.Links[T.Parent[I]];
             const double Share=std::abs(Loads[I])/T.Rating[I];
             // One traction budget per loop, shared by all driven branches.
@@ -242,8 +356,26 @@ struct Motion
         }
         if (Final==0. && !Braking && !Released) { Stop(T); Trip=true; return; }
         PullN=Pull;
-        const double Work=std::max(0.,Torque*Turn),Useful=T.Generator*Mean*Turn;
+        const double Work=std::max(0.,Torque*Turn);
+        double Useful=T.Generator*Mean*Turn;
         const double Prior=Kinetic(T);
+        if (Active)
+        {
+            for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Lamp)
+            {
+                const double A=D.Current(D.Device[I],Mean,RotorMean);
+                LampPower[I]=Copper::LampOhm*A*A;
+                Useful+=LampPower[I]*Dt;
+            }
+            const double Next=.5*(T.J*Final*Final+T.OutputJ*RotorFinal*RotorFinal);
+            const double Loss=Prior+Work-Next-Useful;
+            const double Winding=MotorCircuit::Ohms*Amps*Amps*Dt;
+            if (!Copper::FiniteValue(Loss) || Loss+1.e-8<Winding+BrakeW*Dt)
+            { Stop(T); Trip=true; return; }
+            WindingJ+=Winding;
+            LoadJ+=BrakeW*Dt;
+        }
+        RotorRadS=RotorFinal;
         Omega=Final;
         InputJ+=Work;
         OutputW=Useful/Dt;
@@ -253,9 +385,9 @@ struct Motion
         {
             const int I=T.Order[Q];
             auto& P=L.Parts[I];
-            P.Spin=std::remainder(P.Spin+Turn*T.Ratios[I],Tau);
+            P.Spin=std::remainder(P.Spin+(T.Output[I] ? RotorMean*Dt : Turn)*T.Ratios[I],Tau);
         }
-        if (Final==0.) Stop(T);
+        if (Final==0. && RotorFinal==0.) Stop(T);
     }
     template<class AfterStep>
     bool Advance(Layout& L,const Train& T,double Seconds,AfterStep Completed)

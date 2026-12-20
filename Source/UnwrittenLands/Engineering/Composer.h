@@ -343,10 +343,13 @@ struct Composer
         S.Closed=!S.Closed;
         Train Graph;
         Graph.Build(Next);
-        if (Power.Turning && (!Graph.Valid || Graph.J!=Network.J)) {Note=Graph.Why;return;}
+        if (Power.Turning && (!Graph.Valid || Graph.J!=Network.J || Graph.OutputJ!=Network.OutputJ))
+        {Note=Graph.Why;return;}
         Remember(Undo,Past,Built); Future=0;
         Built=Next; Network=Graph;
         Power.OutputW=0.;
+        Power.LampPower={};
+        Power.Overcurrent=false;
         ++Revision;
         Note=Graph.Tripped ? Graph.CircuitStatus : S.Closed ? "Switch closed" : "Switch open";
         Inspect();
@@ -358,6 +361,7 @@ struct Composer
         if (Network.Build(Built))
         {
             Power.Trip=false;
+            Power.Overcurrent=false;
             Power.Turning=true;
         }
         Note=Network.Why;

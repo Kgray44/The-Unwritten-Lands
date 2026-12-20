@@ -171,7 +171,7 @@ struct Workbench
             auto Next=C.Built;
             if (!Starter(Next)) return Reject(Reason::BadGeometry,"Drive cannot be fitted");
             C.Change(Next,Next.Count-2);
-            Note="Fit a switch and lamp, then connect their posts";
+            Note="Fit a switch and a lamp or motor, then connect their posts";
         }
         else if (Op==Operation::Undo || Op==Operation::Redo)
         {

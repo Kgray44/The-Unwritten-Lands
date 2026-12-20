@@ -8,13 +8,21 @@ struct CircuitHint
     Wire Pair;
     const char* Text;
 };
+inline bool HasMotor(const Layout& L)
+{
+    for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Motor) return true;
+    return false;
+}
 inline std::optional<CircuitHint> StarterHint(const Layout& L)
 {
     Model::Id G=0,S=0,B=0;
+    bool Motor=false;
     for (int I=0;I<L.Count;++I)
     {
         const auto& P=L.Parts[I];
         if (!P.Terminal()) continue;
+        if (P.Type==Kind::Motor) Motor=true;
+        else if (P.Type!=Kind::Generator && P.Type!=Kind::Switch && P.Type!=Kind::Lamp) return {};
         auto& Id=P.Type==Kind::Generator ? G : P.Type==Kind::Switch ? S : B;
         if (Id) return {};
         Id=P.Id;
@@ -22,8 +30,8 @@ inline std::optional<CircuitHint> StarterHint(const Layout& L)
     if (!G || !S || !B) return {};
     const CircuitHint Steps[]={
         {{0,G,S,0,0},"Try generator + to switch +"},
-        {{0,S,B,1,0},"Try switch - to lamp +"},
-        {{0,B,G,1,1},"Try lamp - to generator -"}};
+        {{0,S,B,1,0},Motor ? "Try switch - to motor +" : "Try switch - to lamp +"},
+        {{0,B,G,1,1},Motor ? "Try motor - to generator -" : "Try lamp - to generator -"}};
     for (const auto& Step:Steps)
     {
         const auto& W=Step.Pair;
