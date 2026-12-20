@@ -198,6 +198,11 @@ struct FTrial
         Bed=Ground;
         BedKey=Ground->GeometryKey;
         if (!CurrentBed(*Island)) return false;
+        if (RootBark())
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_ARCH surface=7901 generation=%llu asset=%s"),
+                Ticket,*Path(Undercut));
+        }
         // Optional observation. One registration pass for the surviving spruce,
         // independent of any tether, mechanics or shelter assignment.
         if (Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir")) &&

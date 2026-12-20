@@ -24,6 +24,8 @@ static bool Visit(bool Create)
         Root.IsEmpty() || Stop.IsEmpty() || !FPaths::IsUnderDirectory(Project,Root/TEXT("Tests")) ||
         !FPaths::FileExists(Project/TEXT("ArborWindfall.uproject"))) return false;
 
+    if (FParse::Param(Cmd,TEXT("WoodlandRootBark"))!=RootBark()) return false;
+    const int32 Begin=RootBark() ? 2 : 0;
     const auto Ready=[&](){return !FPaths::FileExists(Stop);};
     const auto Check=[](UStaticMesh* Mesh,unsigned Code,bool Copy)
     {
@@ -41,7 +43,7 @@ static bool Visit(bool Create)
     {
         if (Mesh) FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Mesh,1));
     };
-    for (int32 I=0;I<3;++I)
+    for (int32 I=Begin;I<3;++I)
     {
         if (!Ready()) return false;
         const unsigned Code=Codes[I];
@@ -67,7 +69,7 @@ static bool Visit(bool Create)
     if (!Create) return Ready();
     FSavePackageArgs Save;
     Save.TopLevelFlags=RF_Public|RF_Standalone;
-    for (int32 I=0;I<3;++I)
+    for (int32 I=Begin;I<3;++I)
     {
         UPackage* Package=Copies[I]->GetOutermost();
         if (!Ready() || FPackageName::DoesPackageExist(Package->GetName()) ||
@@ -88,7 +90,14 @@ static FAutoConsoleCommand Command(TEXT("Genesis.WoodBodies"),
             UE_LOG(LogTemp,Error,TEXT("WOOD_BAKE refused"));
             return;
         }
-        UE_LOG(LogTemp,Display,TEXT("WOOD_BAKE version=3303 create=%d forms=3 levels=12"),int(Create));
+        if (RootBark())
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOOD_BAKE version=3303 create=%d forms=1 levels=4 surface=7901"),int(Create));
+        }
+        else
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOOD_BAKE version=3303 create=%d forms=3 levels=12"),int(Create));
+        }
     }));
 }
 #endif

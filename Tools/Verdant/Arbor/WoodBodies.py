@@ -15,6 +15,8 @@ def inspect(ue):
         raise ValueError("Use a single guarded Windfall stage")
     assets = project / "Content/UnwrittenLands/Verdant"
     stems = ["SM_Blowdown_" + form for form in ("OverturnRib", "Hollow", "UndercutRib")]
+    if "-woodlandrootbark" in flags:
+        stems=["SM_Blowdown_UndercutBark"]
     inputs = [assets / "Arbor" / (stem + ".uasset") for stem in stems]
     outputs = [assets / "Relics" / (stem + "_Physical.uasset") for stem in stems]
     if any(p.resolve() != p or not p.is_file() for p in inputs):

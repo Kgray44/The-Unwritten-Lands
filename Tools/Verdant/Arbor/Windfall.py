@@ -19,15 +19,26 @@ COUNT = {"Overturn": (16632,7475,3366,2139), "Hollow": (9660,3651,1232,756),
          "Undercut": (2888,1832,1224,820)}
 
 
+BARK = "UndercutBark"
+
+
+def shape_name(name):
+    return "Undercut" if name==BARK else FORMS[name]
+
+
 def sizes(name):
-    return list(ArchFit.wood.FORMS[FORMS[name]].sizes)
+    return list(ArchFit.wood.FORMS[shape_name(name)].sizes)
 
 
 def model(name, lod):
-    form = FORMS[name]
+    form = shape_name(name)
     if type(lod) is not int or lod not in range(4):
         raise ValueError("Unknown windfall level")
     source = ArchFit.wood if form == "Hollow" else ArchFit
+    if name==BARK:
+        import RootSkin as source
+        if source.REVISION!=7901 or source.NAME!="SM_Blowdown_"+BARK or source.MATERIAL!=material(name).split("/")[-1]:
+            raise ValueError("Wrong arch treatment")
     shape = source.model(form, lod)
     if form == "Hollow" and ArchFit.fit.signature(shape) != HOLLOW[lod]:
         raise ValueError("Unrecognized bore geometry")
@@ -37,7 +48,7 @@ def model(name, lod):
 
 
 def material(name):
-    form = ArchFit.wood.FORMS[FORMS[name]]
+    form = ArchFit.wood.FORMS[shape_name(name)]
     return ROOT + "MI_" + form.species + "_" + form.parent
 
 
@@ -49,7 +60,8 @@ def author(ue, command, editor, boundary, create, save):
         raise ValueError("Only the private ArborWindfall project can receive this set")
     library = ue.EditorAssetLibrary
     inputs = {}
-    for name in FORMS:
+    bark="-woodlandrootbark" in command
+    for name in ((BARK,) if bark else FORMS):
         boundary()
         path = ROOT + "SM_Blowdown_" + name
         if library.does_asset_exist(path) or (project / "Content" / (path[6:] + ".uasset")).exists():
@@ -72,7 +84,9 @@ def author(ue, command, editor, boundary, create, save):
         for obj in staged:
             boundary()
             save(obj)
-    ue.log("ARBOR_WINDFALL source=3303 forms=3 levels=12 saved=" + str(int("-savearborwindfall" in command)))
+    count=len(staged)
+    ue.log(f"ARBOR_WINDFALL source={7901 if bark else 3303} forms={count} levels={count*4} saved="
+           +str(int("-savearborwindfall" in command)))
 
 
 if __name__ == "__main__":

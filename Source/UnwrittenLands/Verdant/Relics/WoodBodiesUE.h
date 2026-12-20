@@ -24,11 +24,24 @@ inline FTransform Local(const Frame& F)
 {
     return FTransform(FRotationMatrix::MakeFromXZ(Vector(F.Forward),Vector(F.Up)).ToQuat(),100.*Vector(F.Origin));
 }
+// Only an isolated commandlet or the unattended 3303 trial can use
+// the separate 7901 surface. Its package never replaces a 3303 mesh.
+inline bool RootBark()
+{
+    static const bool Enabled=Trial3303::Selected && FApp::IsUnattended() &&
+        FParse::Param(FCommandLine::Get(),TEXT("WoodlandRootBark")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() &&
+        (IsRunningCommandlet() || (FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) &&
+                                  FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir"))));
+    return Enabled;
+}
 inline FString Path(unsigned Code,bool Prepared=true)
 {
     const auto* Profile=Art::Find(Code);
     if (!Profile || !For(Code)) return {};
-    const char* Stem=Trial3303::Source(Code,Profile->Mesh);
+    const char* Stem=Code==Undercut && RootBark() ? "SM_Blowdown_UndercutBark" :
+        Trial3303::Source(Code,Profile->Mesh);
     const FString Name=FString(UTF8_TO_TCHAR(Stem))+(Prepared ? TEXT("_Physical") : TEXT(""));
     return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/%s/%s.%s"),
         Prepared ? TEXT("Relics") : TEXT("Arbor"),*Name,*Name);
