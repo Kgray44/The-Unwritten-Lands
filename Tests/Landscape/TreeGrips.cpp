@@ -31,6 +31,22 @@ int main()
         if (maple) record=A::Maple::Resolve(input).value();
         else record=M::Resolve(input).value();
         assert(A::Compatible(row,record));
+        const auto active=L::S::Quality::Full;
+        const auto keyOf=A::Serial(record);
+        const L::S::View nearEye{t.X+3.,t.Y,t.Z+1.58,720.};
+        const L::S::View farEye{t.X+200.,t.Y,t.Z+1.58,720.};
+        const L::S::View zoom{farEye.X,farEye.Y,farEye.Z,14400.};
+        const std::array previous{farEye},arrived{nearEye},lens{zoom};
+        const std::array pair{farEye,nearEye};
+        using Check=L::Readiness;
+        assert(L::ViewCharge(7,7,2)==Check::UnpricedView && L::ViewCharge(7,14,2)==Check::Usable);
+        assert(L::ViewCharge(7,14,0)==Check::Invalid);
+        assert(L::Adequate(row,keyOf,previous,active,3,0)==Check::Usable);
+        assert(L::Adequate(row,keyOf,arrived,active,3,0)==Check::TooCoarse);
+        assert(L::Adequate(row,keyOf,pair,active,3,2)==Check::TooCoarse);
+        assert(L::Adequate(row,keyOf,lens,active,3,3)==Check::TooCoarse);
+        assert(L::Adequate(row,keyOf,previous,active,0,2)==Check::Usable);
+        assert(L::Adequate(row,keyOf,previous,active,4,{})==Check::Invalid);
         for (unsigned lod=0;lod<4;++lod)
         {
             const auto key=A::Serial(record);

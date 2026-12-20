@@ -51,6 +51,23 @@ public:
 // No thinning, camera-selected eligibility or copying the whole tile per cell.
 static_assert(F::Cells==20 && F::TileM==64.);
 inline constexpr unsigned Capacity=25;
+
+// Presentation only. The host supplies real current views in the same
+// island frame after the final upload fence. Use committed hysteresis.
+// A finer, already paid-for mesh is safe if the observer moved away.
+enum class Readiness { Invalid,UnpricedView,TooCoarse,Usable };
+inline Readiness ViewCharge(unsigned batches,U64 charged,std::size_t eyes)
+{
+    if (!eyes || !batches || charged<batches) return Readiness::Invalid;
+    return eyes<=charged/batches ? Readiness::Usable : Readiness::UnpricedView;
+}
+inline Readiness Adequate(const F::Row& row,U64 key,std::span<const S::View> views,
+                          S::Quality quality,unsigned proposed,std::optional<unsigned> visible)
+{
+    const auto required=S::Detail(row,key,views,quality,visible);
+    if (!required || proposed>3) return Readiness::Invalid;
+    return proposed>*required ? Readiness::TooCoarse : Readiness::Usable;
+}
 struct Item
 {
     unsigned Index,Lod,Binding;
@@ -96,6 +113,28 @@ public:
         if (visible && visible->Size!=n) return false;
         X=x; Y=y; Size=n; Owner=&tile;
         return true;
+    }
+    Readiness Review(std::span<const S::View> views,S::Quality quality,const Choice* visible) const
+    {
+        if (!Owner || !Size ||
+            (visible && (visible->Owner!=Owner || visible->X!=X || visible->Y!=Y || visible->Size!=Size)))
+            return Readiness::Invalid;
+        const auto b=Owner->Read();
+        for (unsigned i=0;i<Size;++i)
+        {
+            const auto& item=Items[i];
+            std::optional<unsigned> prior;
+            if (visible)
+            {
+                const auto& committed=visible->Items[i];
+                if (committed.Index!=item.Index || committed.Binding!=item.Binding) return Readiness::Invalid;
+                prior=committed.Lod;
+            }
+            const auto state=Adequate(b.Rows[item.Index],A::Serial(b.Models[item.Index]),views,
+                                      quality,item.Lod,prior);
+            if (state!=Readiness::Usable) return state;
+        }
+        return Readiness::Usable;
     }
     bool Same(const Choice& other) const
     {

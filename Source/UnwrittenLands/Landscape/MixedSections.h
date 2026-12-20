@@ -231,14 +231,27 @@ public:
         return true;
     }
 
+    // Optional early-out before a submission. Mandatory again on the GT
+    // at activation. On refusal keep the prior cover, cancel the grant,
+    // release only after outstanding worker and render resources drain.
+    Readiness Review(const Front& front,std::span<const S::View> views,S::Quality quality) const
+    {
+        if (!IsInGameThread() || !Generation.Valid() || front.Active!=Before)
+            return Readiness::Invalid;
+        const auto cost=ViewCharge(Sections(),Page.Cost.ViewBatches,views.size());
+        if (cost!=Readiness::Usable) return cost;
+        return Requested.Review(views,quality,Before.Valid() ? &front.Visible : nullptr);
+    }
+
     // No partial exposure. Complete attests unchanged authority, readbacks,
     // membership, materials, all uploads, safe swap and old-cover retirement.
     // Only after success in this same GT handoff may the owning caller reveal
     // ALL sections with SetMeshSectionVisible(0,true). Never touch collision.
     template<unsigned N,class Source,class Proof>
-    bool Activate(B::TExchange<N>& ledger,Front& front,const Source& src,const Proof& complete)
+    bool Activate(B::TExchange<N>& ledger,Front& front,const Source& src,
+                  std::span<const S::View> latest,S::Quality quality,const Proof& complete)
     {
-        if (!Ready() || Remaining() || front.Active!=Before ||
+        if (!Ready() || Remaining() || Review(front,latest,quality)!=Readiness::Usable ||
             (Before.Valid() && !ledger.Active(Before)) || !src.Current(Batch().Key) ||
             !complete(Grant,*this) || !src.Current(Batch().Key) || !ledger.Activate(Grant,Page,true)) return false;
         front={Generation,Requested};
