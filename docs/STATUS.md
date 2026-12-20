@@ -1,5 +1,34 @@
 # Genesis delivery log
 
+## Woodland grip and Workshop winch
+
+**Source integrated at `6b2ab3c2`. New C++ fixtures, standalone play and Windows qualification NOT RUN.** Build 167 was requested from `f04a5b6f` before this change. Keep the current playable installation. The package job held the shared resource window when Core attempted the next native checks.
+
+### Wildwood
+
+The original power transfer required a training pier. TreeGrip now has a separate path in solo Development Wildwood. Walk away from the landing. Stand still by a mature Bower maple. Draw with **6**. Aim with the right mouse button about two metres up a straight, clear section of trunk. Keep both buttons held while the sleeve closes. Release the left button to brake the drum, press **S** to pay out, **7** to recall and **6** to stow. The drum brake holds line length. It cannot stop a character coasting toward the tree on slack rope.
+
+Core reviewed the Tether work through `7ad98f8a7` and integrated the filtered TreeGrip and WildHold path, the compliant belt and edge correction, Arbor's measured Bower band, Biosphere's existing registered-stem lookup, and Ingenuity and Tether's grounded pull. A sight ray and swept shot must agree on a body and instance. The current stand, rendered model, material, shaft band, root, shoe contacts, clearances, tool, line and power are rechecked. Closing costs 54 J on this head. Ratings are gameplay settings. The old rigid BarkBand fit failed on ordinary trees. The peeling Lantern and a general rock lift remain excluded. HookSurvey found no qualified shoulder for this route. TimberPull still needs an approved movable log, paid grip and swept hauling path. Never transfer a standing-tree grant to deadwood.
+
+* First witness in the mixed Wildwood is 876183355565 near local (56.27, −5.33) m. The test sets the initial stance once and aims from the actual camera. It never supplies a hit. Gameplay uses the current population and never selects that ID by script.
+* Run `Tests/Equipment/CheckLine.ps1 -MachineOnly` with a fresh Line job, then build Development Editor. Use `python -B Tests/Equipment/WoodGrip.py Grip168A wood` and distinct keys for `woodthird`, `low`, `seam`, `seamthird`, `first` and `third`. Require same-item contact, grounded motion, brake, payout, recall and return to walking. A low strike must hit the intended trunk and spend nothing. A refused surface transition must roll back before releasing movement. Keep `-NoWoodlandGrip` as a beam control.
+* Both archived one-press ascents Pier147J and Pier147K passed the current verifier. They predate this change. Repeat them in both views. Review the closure, shoes, line, opening and landing in motion.
+
+### Workshop
+
+In solo Windward on open dry ground, use **F10 → Workshop → Winch guide** beneath Leave. The player fits each part. Assemble the starter, generator, charge switch and battery. **W** chooses wiring. Connect two posts, then confirm. **C** cranks or brakes inside the Workshop. Open the charge switch before braking. Fit the separate motor, supported 20 and 40 tooth gears, 5 cm drum and guided 4 kg load. Wire the roller limit in series with the run switch. The load should open the contact, then stay on the brake while isolated. Reverse the motor leads at rest to lower.
+
+The native checks cover battery identity, current limits, generator isolation, water drive, stall torque and bearing drag. The guided demonstration uses the hand crank. Field hydro charging, a powered timber move and disk restoration are unverified. The portable machine record preserves a held load and requires fresh admission. It is not connected to the journey save.
+
+* Run `python -B Tests/WayfinderII/RunWinch.py Hoist168A` after the portable cases pass. Repeat under a fresh name with `--resume` for exit and return within one session. Verify the full circuit, switch travel and reverse, inspect the guide during placement, and retain the original lamp route.
+* Reviewers caught the missing third-person tree case, repeated blocked foot movement, placement guidance and early charging cue. All nine command sequences were generated with ordered, distinct input frames. Input sequences alone establish no play result.
+
+## Motion and terrain checks
+
+**PASS for capture policy.** At 24 Hz the standalone 168Walk recording retained zero blur on 13 shots and 688 surrounding frames. At 60 simulation steps per second, 168Native retained zero on 162 shots and 543 adjacent frames. Primary and output were both 1600 × 900. [View the three local sequences](../Tools/Radiance/CrystalReplay.html) on the capture machine. [Radiance measurements](returns/Radiance/CrystalMotion.md) separate cape motion, camera movement, image quality and timing. The capture workload ran far below real time. Auto scale, alternate AA, TSR clamp, fog history and a clean moving timing comparison remain open. The Golden Forest treatment is unchanged.
+
+**PASS for the isolated terrain fixture.** Basin167F ran the CAT1, High, Low and Plain cases on 61003. The High course loses 59.08, 17.31 and 22.11 m at its three main drops. The four-metre connecting strip retained 0.611 m minimum depth, the six-metre strip only 0.061 m. Keep the narrow strip for further work. The actual connected trail, forest and water installation still need separate checks. The next terrain route compares 153290 and 17437 with their controls, then quiet 152881. Existing worlds retain their identities.
+
 ## Golden light in Wildwood
 
 **PASS in UE 5.9 standalone Development Editor at `36135a7d`.** Choose F10 → Explore Verdant Valleys → Wildwood. Walk straight ahead. After about two seconds tap V. At the white trunks on the right look toward the gap in the spruce on the left. Farther up the trail, stop and turn slightly left and up. Light breaks across the darker trunks as branches pass across the sun. This is the ordinary standalone view. It needs no test flags. The survey uses a separate environment.

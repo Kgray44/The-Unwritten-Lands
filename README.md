@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · In source for testing. The Wildwood trial targets a straight section of a mature Bower maple. The Workshop guide covers charging, gearing and wiring the upper limit. These features are not in Windows 167.
+
 **[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Standalone editor verified. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
 
 **[On-foot controls in the next build](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
