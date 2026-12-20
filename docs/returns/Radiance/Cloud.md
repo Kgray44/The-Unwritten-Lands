@@ -1,5 +1,13 @@
 # RQ06 · Cloud travel when solo tuning changes
 
+## WayfinderDeep diagnostic
+
+For a completed `-WayfinderDeep -RadianceReview -RadianceCloudEdit` isolated offscreen run, use `python -B Tools/Radiance/CloudEdits.py <log>`. Require one linked material, the seven ordered RAD_CLOUD_EDIT records with oldFront and newFront, Wayfinder tuning and timeout success, then normal exit. For just the older c80435ed schema use `--legacy`. That mode cannot independently distinguish multiplier and rise commands producing identical travel and reports front_fields false. Never mix schemas or combine runs.
+
+Check drift +.1, multiplier +.1, rise +1, section restore, base strength +.5, bearing +5° and original air restore. The initial four edits share a clock, as do the last three. The clock may advance between batches. The independent position is the sum of displacements between changes. Compare that with the reported post-edit position plus offset, then check the predicted RG after authored gain and local clock conversion. Report raw jumps and residuals in nominal seconds. An empty travel_sensitive list means that multiplier and rise edits did not exercise a travel discontinuity. Repeat those controls under an active front. The checker cannot establish a later material write, actual shader displacement, visual continuity, profile persistence or frame time.
+
+## Source comparison
+
 On Core `6296668d`, WindFront.cpp multiplies accumulated travel by the current base vector and cloud drift. CoastClimate.cpp also derives travel from wind multiplier and rise duration on the ordinary front. WayfinderTuning.cpp lets a solo developer edit all four controls and restore the section. A late edit therefore changes where the pattern would have been throughout the session. The separately integrated weather profile already preserves travel when changing its own wind target.
 
 Run `python -B Tools/Radiance/CloudTravel.py <Radiance146N.log>`. The archived Wildwood run supplies only the actual linked material vector, Layout_WindControls (1,1,.5,.333333). Times, live edits and clocks below are fixtures. One equivalent second means the length of one second of nominal material XY travel at wind (6,2), drift 1 and steady weather. No shadow distance, shader clock, game image or speed in metres is inferred.
