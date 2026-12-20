@@ -49,6 +49,14 @@ def linear(value):
 
 
 def package(m,transfers=None):
+    studies={'BarkWatch':lambda t:moments(False,t),'HeadDownHold':lambda t:moments(True,t)}
+    if transfers:
+        require(set(transfers)=={'PrepareDescent','RetakeUpright'},'unexpected transfer')
+        studies.update(transfers)
+    return encode(m,studies,'PineSquirrel','PineCoat','PineBody')
+
+
+def encode(m,studies,title,material,skin_name):
     names=list(m.bind)
     require(len(names)<256 and len(m.points)<65536,'index width')
     groups={k:i for i,k in enumerate(names)}
@@ -102,17 +110,13 @@ def package(m,transfers=None):
                     COLOR_0=emit(colors,'VEC4'),JOINTS_0=emit(joints,'VEC4','B'),
                     WEIGHTS_0=emit(weights,'VEC4'))
     index=emit([(n,) for f in m.faces for n in f],'SCALAR','H')
-    mesh=dict(name='PineSquirrel',primitives=[dict(attributes=attributes,indices=index,material=0)])
-    mat=dict(name='PineCoat',pbrMetallicRoughness=dict(metallicFactor=0.,roughnessFactor=.87))
-    skin=dict(name='PineBody',inverseBindMatrices=matrix,skeleton=0,joints=list(range(len(names))))
-    nodes.append(dict(name='PineSquirrel',mesh=0,skin=0))
+    mesh=dict(name=title,primitives=[dict(attributes=attributes,indices=index,material=0)])
+    mat=dict(name=material,pbrMetallicRoughness=dict(metallicFactor=0.,roughnessFactor=.87))
+    skin=dict(name=skin_name,inverseBindMatrices=matrix,skeleton=0,joints=list(range(len(names))))
+    nodes.append(dict(name=title,mesh=0,skin=0))
     clips=[]
     clock=[(i/24.,) for i in range(25)]
     times=emit(clock,'SCALAR',bounds=True)
-    studies={'BarkWatch':lambda t:moments(False,t),'HeadDownHold':lambda t:moments(True,t)}
-    if transfers:
-        require(set(transfers)=={'PrepareDescent','RetakeUpright'},'unexpected transfer')
-        studies.update(transfers)
     for name,sample in studies.items():
         values=[sample(t) for t, in clock]
         clip=dict(name=name,channels=[],samplers=[])
@@ -121,7 +125,7 @@ def package(m,transfers=None):
             clip['channels'].append(dict(sampler=len(clip['samplers']),target=dict(node=groups[bone],path='rotation')))
             clip['samplers'].append(dict(input=times,output=out,interpolation='LINEAR'))
         clips.append(clip)
-    doc=dict(asset=dict(version='2.0',generator='Living Wilds original pine study'),
+    doc=dict(asset=dict(version='2.0',generator='Living Wilds original '+('pine' if title=='PineSquirrel' else title)+' study'),
              nodes=nodes,scenes=[dict(nodes=[0,len(names)])],scene=0,
              meshes=[mesh],materials=[mat],skins=[skin],animations=clips,accessors=accessors,
              bufferViews=views,buffers=[dict(byteLength=len(binary))])

@@ -17,7 +17,7 @@ xyz=rig['original']['SHARED']['xyz']
 def decode(doc,data,clip=None):
     nodes=doc['nodes']
     parent={child:i for i,node in enumerate(nodes) for child in node.get('children',[])}
-    require(len(parent)==42 and all('matrix' not in n for n in nodes),'unexpected hierarchy')
+    require(len(parent)==len(nodes)-2 and all('matrix' not in n for n in nodes),'unexpected hierarchy')
     tracks={}
     clock=[0.]
     if clip:
