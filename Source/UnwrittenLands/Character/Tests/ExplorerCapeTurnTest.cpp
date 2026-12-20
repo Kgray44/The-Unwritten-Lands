@@ -14,7 +14,7 @@ using namespace ExplorerDrape;
 // Ordinary RQ01 motion, separate from an instantaneous 179 degree cut.
 // The default movement cap is 640 degrees/s. In 145 that disabled the
 // width and fold constraints completely throughout this reversal.
-void RunOut(float wet,bool pack)
+void RunOut(float wet,bool pack,float direction=1.f)
 {
     Cloth sheet;
     Frame f;
@@ -26,23 +26,50 @@ void RunOut(float wet,bool pack)
     float yaw=0.f;
     float peak=0.f;
     double turnEnergy=0.;
-    Point last=sheet.Position.back();
+    float panelPeak=0.f;
+    int worstStep=-1,worstVertex=-1;
+    auto last=sheet.Position;
+#if !defined(EXPLORER_CAPE_REFERENCE)
+    Cloth::Grid from{},displayed{},lastDisplay{};
+    float displayPeak=0.f,displayRight=0.f;
+#endif
     for (int i=0;i<784;++i)
     {
         const float degrees=i>=216 && i<242 ? std::min(640.f*Cloth::Step,180.f-yaw) : 0.f;
         yaw+=degrees;
-        f.YawRate=degrees*rad/Cloth::Step;
-        f.Wind=Point{0.f,360.f,0.f}.Turn(std::cos(yaw*rad),std::sin(yaw*rad));
+        const float turn=direction*degrees*rad;
+        f.YawRate=turn/Cloth::Step;
+        f.Wind=Point{0.f,360.f,0.f}.Turn(std::cos(yaw*rad),std::sin(direction*yaw*rad));
         // Brake through zero and retrace the same world line. Turning a
         // constant forward speed with the shoulders would trace a U-turn.
         const float speed=i<144 ? 0.f : i<180 ? 760.f*float(i-144)/36.f :
             i<216 ? 760.f : i<242 ? 760.f*(1.f-2.f*float(i-216)/25.f) :
             i<324 ? -760.f : i<360 ? -760.f*float(360-i)/36.f : 0.f;
-        const float c=std::cos(yaw*rad), s=std::sin(yaw*rad);
+        const float c=std::cos(yaw*rad), s=std::sin(direction*yaw*rad);
         f.Velocity=Point{speed,0.f,0.f}.Turn(c,s);
         const float run=std::clamp((std::abs(speed)-250.f)/400.f,0.f,1.f);
         f.AcrossRun=Point{0.f,std::copysign(run*run*(3.f-2.f*run),speed),0.f}.Turn(c,s);
+#if defined(EXPLORER_CAPE_REFERENCE)
         sheet.Advance(f,i==0);
+#else
+        sheet.Advance(f,i==0,{},&from);
+        if (i>=215 && i<=242)
+        {
+            // At 90 Hz the residual is zero. As in Display, interpolate
+            // from the completed snapshot and reproject the live contacts.
+            sheet.BetweenSteps(f,displayed,0.f,{},0.f,&from);
+            if (i>215)
+                for (int k=Cloth::W;k<Cloth::N;++k)
+                {
+                    const Point start=lastDisplay[k].Turn(std::cos(turn),std::sin(turn));
+                    const float distance=std::sqrt((displayed[k]+f.Velocity*Cloth::Step-start).Square());
+                    assert(std::isfinite(distance));
+                    displayPeak=std::max(displayPeak,distance);
+                    if (k==Cloth::N-1) displayRight=std::max(displayRight,distance);
+                }
+            lastDisplay=displayed;
+        }
+#endif
         const auto& points=sheet.Position;
         for (int k=Cloth::W;k<Cloth::N;++k)
         {
@@ -50,21 +77,42 @@ void RunOut(float wet,bool pack)
             assert(std::isfinite(p.Square()));
             assert(Cloth::Height(points[k-Cloth::W])-Cloth::Height(p)>.55f);
             if (k%Cloth::W) assert(p.y>points[k-1].y);
+            if (i>=216 && i<242)
+            {
+                const Point prior=last[k].Turn(std::cos(turn),std::sin(turn));
+                const float distance=std::sqrt((p+f.Velocity*Cloth::Step-prior).Square());
+                if (distance>panelPeak)
+                {
+                    panelPeak=distance;
+                    worstStep=i;
+                    worstVertex=k;
+                }
+            }
         }
         const Point current=points.back();
-        const Point start=last.Turn(std::cos(degrees*rad),std::sin(degrees*rad));
+        const Point start=last.back().Turn(std::cos(turn),std::sin(turn));
         const float step=std::sqrt((current+f.Velocity*Cloth::Step-start).Square());
         if (i>=216 && i<242)
         {
             peak=std::max(peak,step);
             turnEnergy+=step*step;
         }
-        last=current;
+        last=points;
         if (i==241) assert(std::abs(yaw-180.f)<.01f);
     }
     assert(peak>0.f && std::isfinite(peak));
     std::printf("HemRight turn peak %.6f rms %.6f cm/step wet %.1f pack %d\n",
         peak,std::sqrt(turnEnergy/26.),wet,int(pack));
+    std::printf("direction %.0f panel %.6f vertex %d step %d\n",direction,panelPeak,worstVertex,worstStep);
+#if !defined(EXPLORER_CAPE_REFERENCE)
+    std::printf("display panel %.6f HemRight %.6f cm/step\n",displayPeak,displayRight);
+    // Regression guard on this route. Do not cap simulated motion to pass.
+    if (!pack)
+    {
+        assert(peak<30.f && panelPeak<32.f);
+        assert(displayRight<32.f && displayPeak<32.f);
+    }
+#endif
 }
 
 #if !defined(EXPLORER_CAPE_REFERENCE)
@@ -192,6 +240,7 @@ int main()
     for (float wet:{0.f,1.f}) for (bool pack:{false,true})
     {
         RunOut(wet,pack);
+        if (!pack) RunOut(wet,false,-1.f);
 #if !defined(EXPLORER_CAPE_REFERENCE)
         Reverse(wet,pack);
 #endif

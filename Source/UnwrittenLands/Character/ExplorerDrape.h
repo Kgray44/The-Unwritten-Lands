@@ -442,15 +442,28 @@ struct Cloth
         }
     };
 
+    // A loaded pack already holds the upper sheet against the torso.
+    // Leave that contact model and discontinuous multi-arc sweeps alone.
+    static float TurnLoad(const Frame& f)
+    {
+        const float arc=std::abs(f.YawRate*Step);
+        if (f.Pack || !f.Aerodynamics || arc>Passage::MaxArc) return 0.f;
+        return std::clamp((arc-.04f)/.06f,0.f,1.f);
+    }
+
     // The animation can run ahead of the fixed cloth clock. Project
     // the submitted surface only. Do not turn a display correction into
     // movement on the next solve.
     void BetweenSteps(const Frame& f,Grid& surface,float angle=0.f,Point travel={},
                       float fraction=1.f,const Grid* from=nullptr) const
     {
-        const Passage pass(angle,travel);
-        const float hold=from ? 1.f-std::clamp(fraction,0.f,1.f) : 0.f;
-        const bool moving=angle!=0.f || travel.Square()>0.f || hold>0.f;
+        const float phase=std::clamp(fraction,0.f,1.f);
+        const float hold=from ? 1.f-phase : 0.f;
+        // Match the basis used for the display snapshot. Apply any change
+        // of heading or speed since the solve, including zero-step reversals.
+        const float carried=from ? phase*TurnLoad(f) : 0.f;
+        const Passage pass(angle-carried*(Step*f.YawRate),travel-f.Velocity*(Step*carried));
+        const bool moving=angle!=0.f || travel.Square()>0.f || hold>0.f || carried>0.f;
         const float bound=f.SleeveBack();
         bool changed=moving;
         for (int k=0;k<N;++k)
@@ -464,9 +477,8 @@ struct Cloth
             }
             else if (moving)
             {
-                // Both samples are in the last solve's basis. The seam above
-                // follows the live shoulders. Only the free fabric trails
-                // by one fixed step, with no prediction from contact impulses.
+                // Blend completed shapes before live contact projection.
+                // The seam above still follows the live shoulders.
                 if (hold>0.f) p=p+((*from)[k]-p)*hold;
                 p=pass.Carry(p,f,bound,-Rest[k].z);
                 Project(p,f,bound,-Rest[k].z);
@@ -512,8 +524,57 @@ struct Cloth
         SeparateLayers(Position,Previous.data(),f,sleeveBack);
     }
 
+    // A single pinched triangle can pull an entire row toward the row
+    // above it. Repeating that down the sheet can move the hem by half a
+    // metre in one step. First let the high end of the offending edge
+    // yield into available depth. Keep the original signed-area checks.
+    void EaseEdge(Grid& surface,Point* prior,const Frame& f,float bound,int base,float load) const
+    {
+        for (int direction : {-1,1})
+        for (int i=1;i<W;++i)
+        {
+            const int k=base+(direction>0 ? i : W-i);
+            const Point left=surface[k-1], right=surface[k];
+            const float rise=direction*(Height(right)-Height(left));
+            if (rise<=.001f) continue;
+            const float width=.75f*(right.y-left.y);
+            // For either triangle, signed area is width * drop + lateral
+            // shift * height change. Limit the opposing slope first.
+            float allowed=rise;
+            const float shift=right.y-surface[k-W].y;
+            if (direction*shift<0.f)
+                allowed=std::min(allowed,width*(Height(surface[k-W])-Height(right))/std::abs(shift));
+            if (base+W<N)
+            {
+                const Point below=surface[k+W-1];
+                const float next=below.y-left.y;
+                // The next strip still has to settle. Reserve most of its
+                // current drop for the final contact and separation pass.
+                if (direction*next<0.f)
+                    allowed=std::min(allowed,width*std::max(Gap,.30f*(Height(left)-Height(below)))/std::abs(next));
+            }
+            const float request=load*std::min(5.f,rise-allowed);
+            if (request<.0001f) continue;
+            const int index=direction>0 ? k : k-1;
+            Point& p=surface[index];
+            const Point before=p;
+            // A drop D along the tilted normal consumes D / sqrt(1+slope^2)
+            // of tether. Do not spend length needed by the floor or yoke.
+            const float slack=Tether[index]-std::sqrt((p-surface[index%W]).Square());
+            const float room=std::min(1.24f*slack,(p.z-(f.Floor+2.f))*(1.f+Slope*Slope));
+            if (room<=0.f) continue;
+            const float drop=std::min(request,room);
+            const float down=drop/(1.f+Slope*Slope);
+            p.z-=down;
+            p.x-=(drop-down)/Slope;
+            Project(p,f,bound,-Rest[index].z);
+            if (prior) prior[index]=prior[index]+(p-before);
+        }
+    }
+
     void SeparateLayers(Grid& surface,Point* prior,const Frame& f,float sleeveBack) const
     {
+        const float load=TurnLoad(f);
         // Project each strip only where a triangle threatens to go
         // edge-on in this tilted plane. The upper row is already final.
         for (int j=1;j<H;++j)
@@ -527,6 +588,7 @@ struct Cloth
                 if (Unstack(row[i],upper[i],f.Floor+2.f)) Project(row[i],f,sleeveBack,-Rest[base+i].z);
                 if (f.Pack) ClearPackFold(row[i],upper[i]);
             }
+            if (load>0.f) EaseEdge(surface,prior,f,sleeveBack,base,load);
             for (int pass=0;pass<3;++pass)
             {
                 float shear=1.f;
@@ -561,6 +623,9 @@ struct Cloth
     {
         const float angle=Step*f.YawRate;
         const Passage transit(angle,f.Velocity*Step+extraTravel);
+        const float load=TurnLoad(f);
+        // Reserve the existing 3.5% strain allowance for resolving folds.
+        const float reserve=1.f+.035f*load;
         const float c=transit.Count==1 ? transit.Cos : std::cos(angle);
         const float s=transit.Count==1 ? transit.Sin : std::sin(angle);
         const float sleeveBack=f.SleeveBack();
@@ -578,8 +643,11 @@ struct Cloth
             const float wet=Moisture[k];
             const float underwater=std::clamp((f.Sea-Position[k].z)*.12f,0.f,1.f);
             const Point p=transit.Carry(Position[k],f,sleeveBack,-Rest[k].z);
-            // Capture before the velocity history is adjusted for contacts.
-            if (from) (*from)[k]=p;
+            // During rapid turns blend the two completed local shapes.
+            // Carrying a full step of rotation into an already compressed
+            // display strip can repeat the shear collapse. Physical inertia
+            // still uses the full world-space displacement p below.
+            if (from) (*from)[k]=load==0.f ? p : load==1.f ? Position[k] : p+(Position[k]-p)*load;
             const Point velocity=(Position[k]-Previous[k]).Turn(c,s)*(1.f/Step);
             const float gust=f.Gust+(f.HemGust-f.Gust)*v;
             const Point slip=f.Wind*(.58f+.64f*gust)-velocity;
@@ -637,7 +705,7 @@ struct Cloth
                 const int side=(pair&1) ? -1 : 1;
                 const int k=f.Aerodynamics ? index-pair+W/2+side*((pair+1)/2) : index;
                 const Point anchor=Position[k%W];
-                Position[k]=anchor+(Position[k]-anchor).Limit(Tether[k]);
+                Position[k]=anchor+(Position[k]-anchor).Limit(load>0.f ? Tether[k]/reserve : Tether[k]);
                 // The folded yoke resists bending back over the neck.
                 // Limit the angle relative to the sewn edge, allowing more
                 // freedom towards the hem. Floor contact takes precedence.
