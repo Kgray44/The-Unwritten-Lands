@@ -5,6 +5,9 @@
 #error V3_BRANCHES requires V3_FLANK
 #endif
 #include "Verdant/Terra/ProvinceGround.h"
+#ifdef V3_PASSAGE
+#include "PassageSurvey.h"
+#endif
 #ifdef V3_NURSE
 #include "RecruitmentSurvey.h"
 #endif
@@ -55,6 +58,9 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
     const F::Surface surface{chart,land,probe};
     auto atlas=std::make_unique<S::Atlas>();
     const auto t=S::Inspect(key,surface,*atlas);
+#ifdef V3_PASSAGE
+    S::Walk::Crossing(key,chart,land,*atlas);
+#endif
 #ifdef V3_DISTRICTS
     const bool habitats=DistrictReport::Study(key,surface,*atlas);
     std::printf("district coverage=%d\n",int(habitats));
@@ -120,6 +126,9 @@ int main(int argc,char** argv)
     if (argc<2 || argc>5) return 2;
 #ifdef V3_NURSE
     S::Debris::Crossing();
+#endif
+#ifdef V3_PASSAGE
+    S::Walk::Tilt();
 #endif
     bool complete=true;
     std::array<std::uint64_t,4> signatures{};
