@@ -5,7 +5,9 @@ import re
 from GrappleWalk import book_route
 
 
-def route(low=False, third=False, landing=False):
+def route(low=False, third=False, landing=False, recall=False):
+    if recall and (low or landing):
+        raise ValueError("Recall precedes the step and cannot test its outcome")
     if landing and low:
         raise ValueError("A blocked handoff cannot test the deck drop")
     # Keep the player on the surveyed arrival clearing. The standard walk
@@ -44,6 +46,15 @@ def route(low=False, third=False, landing=False):
     # ballistic rise and reloading before the eight-frame hold check.
     mark(1390,"Read")
     tap(1394,"W")
+    if recall:
+        tap(1394,"LeftMouseButton")
+        tap(1394,"Seven")
+        show(1398)
+        mark(1426,"Read")
+        tap(1454,"Six")
+        mark(1474,"Read")
+        show(1477)
+        return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
     if not low:
         tap(1397,"Seven")
         tap(1401,"Six")
@@ -75,11 +86,11 @@ def route(low=False, third=False, landing=False):
     return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
 
 
-def verify(text,low=False,third=False,landing=False):
+def verify(text,low=False,third=False,landing=False,recall=False):
     assert "LogExit: Exiting" in text and "-TetherRig" in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED",text)
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
-    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing)
+    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall)
     assert text.count("REEL_SITE base=")==text.count("REEL_START mass=")==1
     assert re.search(rf"REEL_SITE .* low={int(low)}\b",text)
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
@@ -92,8 +103,18 @@ def verify(text,low=False,third=False,landing=False):
     assert abs(rest)<4
     assert 0<mass<250 and .7<slack<paid<=24 and initial==12000
     assert text.index("TETHER_DRAW ")<text.index("cue=5 stage=3 ")<text.index("REEL_START ")
-    assert text.index("REEL_HANDOFF ")<text.index("TETHER_STOW ")
-    assert text.count("REEL_HANDOFF ")==1
+    if recall:
+        edge=text.index('CsvExecCommand : Input.+key Seven" [Frame 1394]')
+        assert "REEL_HANDOFF " not in text and "REEL_STEP finished=" not in text
+        assert text.count("REEL_RECALL cue=6 stage=4")==1
+        assert edge<text.index("REEL_RECALL cue=6 stage=4")<text.index("TETHER_STOW ")
+        # CSV commands can precede the actual input edge by one update.
+        # Only the previous brake may still be serviced before recall.
+        assert not re.search(r"REEL_STEP kept=.*(?:wind=1|lower=1)",text[edge:])
+        assert "REEL_STEP kept=" not in text[text.index("REEL_RECALL cue=6 stage=4"):]
+    else:
+        assert text.index("REEL_HANDOFF ")<text.index("TETHER_STOW ")
+        assert text.count("REEL_HANDOFF ")==1
     phases=[[],[],[],[],[],[]]
     marks=[]
     last=0.
@@ -133,6 +154,11 @@ def verify(text,low=False,third=False,landing=False):
     # potential energy from the initially stationary pawn, allowing 1 cm
     # for reporting and a variable fractional contact step.
     assert last>=mass*9.80*(above[2]-1.)*.01
+    if recall:
+        assert marks[3:]==[(1,0,0),(1,0,0)]
+        assert all(row["input"]==phases[2][-1]["input"] for row in phases[3])
+        print("PASS recall during step request",above,"cm",last,"J",marks[-1])
+        return
     if low:
         assert "REEL_HANDOFF clear=0" in text and "REEL_HANDOFF clear=1" not in text
         assert marks[3:]==[(0,0,1),(0,0,1),(1,0,0)]
@@ -162,9 +188,10 @@ if __name__=="__main__":
     p.add_argument("--low",action="store_true")
     p.add_argument("--third",action="store_true")
     p.add_argument("--landing",action="store_true")
+    p.add_argument("--recall",action="store_true")
     p.add_argument("--log",type=Path)
     a=p.parse_args()
     if a.log:
-        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing)
+        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing,a.recall)
     else:
-        print(route(a.low,a.third,a.landing))
+        print(route(a.low,a.third,a.landing,a.recall))

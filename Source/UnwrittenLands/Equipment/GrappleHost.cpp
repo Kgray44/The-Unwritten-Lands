@@ -104,6 +104,25 @@ struct FGrappleHost
             FVector::DistSquared(F.Eye,F.Pawn->GetActorLocation())<1200.*1200. && Tether::FGrapple::Fit(F);
     }
 
+    static bool RecallPressed(AHorizonController& PC)
+    {
+        return PC.WasInputKeyJustPressed(EKeys::Seven) || PC.WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
+    }
+
+    void RecallHook()
+    {
+        CancelInput();
+        const bool Claimed=Ascent.IsValid();
+        EndMotion();
+        if (!Tool.Loaded()) return;
+        Tool.Release();
+        // A fully wound hook can already be back in hand by the next
+        // camera tick. Observe the outcome before advancing the tool.
+        if (Claimed && FParse::Param(FCommandLine::Get(),TEXT("TetherRig")))
+            UE_LOG(LogTemp,Display,TEXT("REEL_RECALL cue=%d stage=%d"),
+                int(Tool.LastCue()),int(Tool.Stage()));
+    }
+
     void CancelInput()
     {
         if (Ascent) Ascent->Brake();
@@ -226,7 +245,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
     const bool Focus=FGrappleHost::Focus(*this);
     if (!Focus && Grapple) Grapple->CancelInput();
     const auto Pressed=[&](FKey K){return IsInputKeyDown(K) || WasInputKeyJustPressed(K) || WasInputKeyJustReleased(K);};
-    const bool Recall=WasInputKeyJustPressed(EKeys::Seven) || WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
+    const bool Recall=FGrappleHost::RecallPressed(*this);
     // The rope has already been released on a supported step. Consume
     // further equipment edges until the foot lands or the sweep fails.
     if (Grapple && Grapple->AwaitingDeck)
@@ -245,12 +264,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
     }
     const bool Crossing=Grapple && Grapple->Crossing();
     if (Crossing) Grapple->CancelInput();
-    if (!Crossing && Grapple && Recall && Focus)
-    {
-        Grapple->CancelInput();
-        Grapple->EndMotion();
-        Grapple->Tool.Release();
-    }
+    if (!Crossing && Grapple && Recall && Focus) Grapple->RecallHook();
     if (!Crossing && Grapple && Draw && Focus && !Recall)
     {
         if (Grapple->Tool.Stow())
@@ -412,7 +426,16 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
     if (!Held || !Held->Ascent) return;
     const auto Motion=Held->Ascent;
     auto* Walker=GetCharacter();
-    const bool Focus=Held->Neutral && FGrappleHost::Focus(*this);
+    // Movement may run before the camera consumes this same input edge.
+    // Recall wins over winding, lowering and a newly requested step.
+    // A supported step already in progress has released its line.
+    const bool Focused=FGrappleHost::Focus(*this);
+    if (Focused && !Held->Crossing() && FGrappleHost::RecallPressed(*this))
+    {
+        Held->RecallHook();
+        return;
+    }
+    const bool Focus=Held->Neutral && Focused;
     const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
     const bool Lower=IsInputKeyDown(EKeys::S);
     if (Walker && Held->Current(*Walker) && !ReturningForest && !CoveDestination &&
