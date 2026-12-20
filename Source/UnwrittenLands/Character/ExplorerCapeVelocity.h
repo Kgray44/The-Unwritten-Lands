@@ -68,8 +68,11 @@ struct FExplorerCapeVelocity
         if (!Bound && !History) return false;
         const auto* Section=Mesh.GetProcMeshSection(0);
         const bool Create=!Section || Section->ProcVertexBuffer.Num()!=Points.Num();
-        auto Zero=[&]()
+        auto Zero=[&](uint32 Reason)
         {
+            if (LastFailure!=Reason)
+                UE_LOG(LogTemp,Display,TEXT("CAPE_EXCLUDE f=%llu reason=%u vertices=%d"),GFrameCounter,Reason,Points.Num());
+            LastFailure=Reason;
             Invalidate();
             Reset=true;
             if (Zeros.Num()!=Points.Num()) Zeros.Init(FVector2D::ZeroVector,Points.Num());
@@ -79,18 +82,19 @@ struct FExplorerCapeVelocity
         if (!Bound)
         {
             History.Reset();
-            return Zero();
+            return Zero(1);
         }
-        if (!Standalone(World) || !World->Scene || !Mesh.IsRegistered() ||
-            Points.Num()!=Radiance::FCapeHistory::VertexCount ||
-            Base->IsCompilingOrHadCompileError(World->Scene->GetShaderPlatform()) || !Base->IsComplete())
-            return Zero();
+        if (!Standalone(World) || !World->Scene || !Mesh.IsRegistered()) return Zero(2);
+        if (Points.Num()!=Radiance::FCapeHistory::VertexCount) return Zero(3);
+        if (Base->IsCompilingOrHadCompileError(World->Scene->GetShaderPlatform())) return Zero(4);
+        if (!Base->IsComplete()) return Zero(5);
 
         auto* PC=World->GetFirstPlayerController();
         auto* Camera=IsValid(PC) ? PC->PlayerCameraManager.Get() : nullptr;
-        if (!IsValid(Camera) || !PC->IsLocalController() || !IsValid(Mesh.GetOwner()) || PC->GetPawn()!=Mesh.GetOwner() ||
-            PC->IsPaused() || !Mesh.IsVisible() || Mesh.bHiddenInGame || Mesh.bOwnerNoSee ||
-            Mesh.GetOwner()->IsHidden() || (!Create && !Mesh.IsMeshSectionVisible(0))) return Zero();
+        if (!IsValid(Camera) || !PC->IsLocalController() || !IsValid(Mesh.GetOwner()) || PC->GetPawn()!=Mesh.GetOwner()) return Zero(6);
+        if (PC->IsPaused()) return Zero(7);
+        if (!Mesh.IsVisible() || Mesh.bHiddenInGame || Mesh.bOwnerNoSee ||
+            Mesh.GetOwner()->IsHidden() || (!Create && !Mesh.IsMeshSectionVisible(0))) return Zero(8);
 
         const uint64 Frame=GFrameCounter;
         const float Screen=Mesh.GetLastRenderTimeOnScreen();
@@ -110,7 +114,8 @@ struct FExplorerCapeVelocity
                 Publish(XY,Z,Create);
                 return true;
             });
-        if (!Sent) return Zero();
+        if (!Sent) return Zero(9);
+        LastFailure=0;
         if (!bContinuous || Create)
             UE_LOG(LogTemp,Display,TEXT("CAPE_VELOCITY id=%u vertices=%d reset=%d"),Id,Points.Num(),int32(Reset));
         LastFrame=Frame;
@@ -132,6 +137,7 @@ private:
     TWeakObjectPtr<UMaterial> Finish;
     TWeakObjectPtr<APlayerCameraManager> LastCamera;
     TWeakObjectPtr<AActor> LastView;
+    uint32 LastFailure=0;
     uint64 LastFrame=MAX_uint64;
     float LastScreen=-1.f;
     bool bContinuous=false;
