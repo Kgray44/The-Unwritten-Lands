@@ -165,14 +165,17 @@ FString AHorizonController::BindingFile() const
 
 namespace
 {
-enum class EKeySource { Current, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple, BeforeDevices };
+enum class EKeySource { Current, DevicesOnly, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple, BeforeDevices };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
     const auto& Rows=AHorizonController::Bindings();
+    // 145 already has the current action names and devices, but 6/7 could be rebound.
+    const bool LegacyActions=Source!=EKeySource::Current && Source!=EKeySource::DevicesOnly;
     const auto Known=[&](FKey Key)
     {
-        if (Source!=EKeySource::Current)
+        if (Source==EKeySource::DevicesOnly && (Key==EKeys::Six || Key==EKeys::Seven)) return false;
+        if (LegacyActions)
         {
             if (Key==EKeys::E || Key==EKeys::Eight || Key==EKeys::Nine || Key==EKeys::U || Key==EKeys::Slash ||
                 Key==EKeys::Up || Key==EKeys::Down || Key==EKeys::Left || Key==EKeys::Right) return false;
@@ -181,7 +184,7 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
         }
         if (Source==EKeySource::Gaze && Key==EKeys::LeftAlt) return true;
         if (Source==EKeySource::FieldV1 && (Key==EKeys::I || Key==EKeys::PageUp)) return false;
-        const auto& Existing=(Source==EKeySource::Current || Source==EKeySource::BeforeDevices || Source==EKeySource::BeforeGrapple || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
+        const auto& Existing=(!LegacyActions || Source==EKeySource::BeforeDevices || Source==EKeySource::BeforeGrapple || Source==EKeySource::FieldV2 || Source==EKeySource::FieldV1) ? Rows : StockBindings();
         return Existing.ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Key;});
     };
     TMap<FKey,FKey> Candidate;
@@ -192,8 +195,8 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
         if (!Line.Split(TEXT("="),&A,&B)) return false;
         const FKey Saved{FName(*A)}, Physical{FName(*B)};
         // Translate the action column only. Leave custom physical keys intact.
-        if (Source!=EKeySource::Current && Saved==EKeys::Zero) return false;
-        const FKey Original=Source==EKeySource::Current ? Saved :
+        if (LegacyActions && Saved==EKeys::Zero) return false;
+        const FKey Original=!LegacyActions ? Saved :
             Saved==EKeys::E ? EKeys::G : Saved==EKeys::G ? EKeys::Zero : Saved;
         if (Candidate.Contains(Physical) || Seen.Contains(Original) ||
             !AllowedBinding(Physical) || !Known(Original)) return false;
@@ -203,7 +206,7 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
     for (const auto& Row : Rows)
     {
         if (Seen.Contains(Row.Original) || !Candidate.Contains(Row.Original)) continue;
-        const bool Relocated=Source!=EKeySource::Current && (Row.Original==EKeys::G || Row.Original==EKeys::Zero);
+        const bool Relocated=LegacyActions && (Row.Original==EKeys::G || Row.Original==EKeys::Zero);
         if (!Relocated && Known(Row.Original)) return false;
         // Only newly introduced actions can be displaced. Follow the old
         // one-to-one chain backwards to its unused physical key (W=D, D=C
@@ -222,6 +225,17 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    if (GrappleTrial() && !IFileManager::Get().FileExists(*Path))
+    {
+        FString Previous=Path;
+        Previous.RemoveFromEnd(TEXT("-Grapple-Devices.ini"));
+        Previous+=TEXT("-Actions-Devices.ini");
+        if (IFileManager::Get().FileExists(*Previous))
+        {
+            Path=Previous;
+            Source=EKeySource::DevicesOnly;
+        }
+    }
     if (!IFileManager::Get().FileExists(*Path))
     {
         Path.RemoveFromEnd(TEXT("-Devices.ini"));
@@ -441,6 +455,10 @@ bool FGenesisViewBindings::RunTest(const FString&)
     if (AHorizonController::GrappleTrial())
     {
         TMap<FKey,FKey> Carried;
+        TestTrue(TEXT("Preserve field device remaps when adding grapple"),
+            ReadBindings({TEXT("E=Six"),TEXT("Eight=Seven"),TEXT("G=G")},EKeySource::DevicesOnly,Carried) &&
+            Carried.FindRef(EKeys::Six)==EKeys::E && Carried.FindRef(EKeys::E)==EKeys::Six &&
+            Carried.FindRef(EKeys::Seven)==EKeys::Eight && Carried.FindRef(EKeys::Eight)==EKeys::Seven);
         TestTrue(TEXT("Keep old actions on occupied grapple defaults"),
             ReadBindings({TEXT("W=Six"),TEXT("E=Seven")},EKeySource::BeforeGrapple,Carried) &&
             Carried.FindRef(EKeys::Six)==EKeys::W && Carried.FindRef(EKeys::W)==EKeys::Six &&
