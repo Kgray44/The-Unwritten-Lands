@@ -185,7 +185,24 @@ struct FLocal
                     }
             }
             if (Motion.Observed && Motion.Observed->Sliding)
+            {
+#if UE_BUILD_DEVELOPMENT
+                const unsigned Before=Motion.Observed->Framed;
+#endif
                 Motion.Observed->ObserveFan(Particle,Fan,Lens,Motion.Site);
+#if UE_BUILD_DEVELOPMENT
+                // Identify the exact airborne particle across two camera passes.
+                // Keep this independent of the creek-only landing trace.
+                if (Motion.Observed->Framed>Before && Particle.CrownSeat && Particle.CrownSeat<=4 &&
+                    !Particle.ArrivedByWater && !Particle.Lifted && Wildwood::ReviewLayer(TEXT("ZephyrBarkFilm")))
+                {
+                    UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BARK_FILM tick=%llu slot=%u parent=%llu kind=%d row=%u seat=%d age=%.8f anchor=%.8f,%.8f,%.8f xyz=%.8f,%.8f,%.8f length=%.8f scale=%.7f"),
+                        GFrameCounter,Item.Slot,uint64(Particle.Parent),int(Particle.Type),Particle.CrownRow,
+                        int(Particle.CrownSeat),Particle.Age,Particle.Anchor.X,Particle.Anchor.Y,Particle.Anchor.Z,
+                        Particle.P.X,Particle.P.Y,Particle.P.Z,Particle.Length,Item.Scale);
+                }
+#endif
+            }
             if (Measure && Lens.Contains(Fan))
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
