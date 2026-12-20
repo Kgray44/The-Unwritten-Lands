@@ -16,12 +16,18 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     // workshop, viewport size and session. Do not reserve any input here.
     auto& Session=*HUD.Session;
     auto& PC=*Session.PC.Get();
-    FGrappleHint View;
-    if (!PC.ReadGrappleHint(View) || !HUD.bShowHUD || Session.FrontDoor ||
+    if (!HUD.bShowHUD || Session.FrontDoor ||
         HUD.ConstructionActive() || HUD.DeviceActive() || PC.GetViewTarget()!=PC.GetPawn() ||
         !PC.GetPawn() || PC.IsPaused() || PC.bShowMouseCursor || GIsHighResScreenshot || GIsDumpingMovie) return;
+    // Most walkers have no grapple and no nearby training pier. Keep
+    // that rejection cheap. A drawn hook can instead require a live
+    // seat inspection, so check camera ownership before querying it.
+    FGrappleHint View;
+    const bool InHand=PC.GrappleInHand();
+    if (!InHand && !PC.ReadGrappleHint(View)) return;
     const auto Kit=FFieldAccess::Read(PC);
     if (!Kit.Local || Kit.Active()) return;
+    if (InHand && !PC.ReadGrappleHint(View)) return;
     using Stage=Tether::EStage;
 
     const bool Pad=FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached();
