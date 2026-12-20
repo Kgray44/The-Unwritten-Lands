@@ -4,7 +4,11 @@
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
 
-[First Radiance comparison](docs/returns/Radiance/R1.md) follows the moving cape in Wildwood and restored Workshop wiring. The camera change is an opt-in development experiment. Windows 145 keeps the existing rendering defaults.
+[First Radiance comparison](docs/returns/Radiance/R1.md) follows the moving cape in Wildwood and restored Workshop wiring. Windows 145 keeps its original camera and cloth. In the next Development build, walking and Workshop cameras default to zero blur. You can still set a blur amount. Reduced motion suppresses it. Per-vertex cape and wire velocity are separate editor trials. Visible trails remain under investigation.
+
+**Wildwood grapple in development** · In solo Wildwood, stay at the arrival point and press **6**. Hold right mouse and aim straight up at the brass beam. Fire with left mouse, release after the catch, then press and hold again to wind. Release to brake. Hold **S** to lower or press **W** near the top to step onto the deck. **7** recalls and **6** stows. The beam supports a powered ascent. Natural catches cannot lift you.
+
+**Workshop in development** · Drag right mouse to orbit and middle mouse to pan. Scroll over the board to zoom. Hold right mouse while scrolling to zoom during adjustments. **Home** resets the view. **R** selects Belt. Pick two compatible wheels and confirm Fit, or select a fitted wheel and Cut to detach its belt. **Delete** on a component removes attached belts and leads. **U** restores the assembly.
 
 [Verdant II · The Living Wilderness](docs/54-VERDANT-II.md) · [Launch prompts](docs/60-VERDANT-II-LAUNCH.md) · [Existing chat updates](docs/61-VERDANT-II-ADDENDA.md) · [Progress against twelve priorities](docs/VERDANT-PROGRESS.md) · [Verified changes and test limits](docs/STATUS.md)
 
