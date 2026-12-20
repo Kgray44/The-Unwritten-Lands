@@ -5,7 +5,12 @@ import re
 from GrappleWalk import book_route
 
 
-def route(low=False, third=False, landing=False, recall=False):
+EDGE_SHOTS = (*range(1394,1399), *range(1409,1415), 1426)
+
+
+def route(low=False, third=False, landing=False, recall=False, edge=False):
+    if edge and (low or recall):
+        raise ValueError("The edge sequence requires a successful handoff")
     if recall and (low or landing):
         raise ValueError("Recall precedes the step and cannot test its outcome")
     if landing and low:
@@ -59,12 +64,17 @@ def route(low=False, third=False, landing=False, recall=False):
         tap(1397,"Seven")
         tap(1401,"Six")
         tap(1405,"LeftMouseButton")
-    show(1412)
+    if edge:
+        for frame in EDGE_SHOTS:
+            show(frame)
+    else:
+        show(1412)
     if landing:
         # On Pier146F the horizontal sweep finished during the frame 1412
         # shot. Prove the input lands inside the falling interval on replay.
         tap(1413,"Six")
-        show(1414)
+        if not edge:
+            show(1414)
     mark(1426,"Read")
     if low:
         # The failed step must leave the line intact. Lower to the original
@@ -86,11 +96,44 @@ def route(low=False, third=False, landing=False, recall=False):
     return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
 
 
-def verify(text,low=False,third=False,landing=False,recall=False):
+def check_edge(text):
+    # The logger's frame prefix and the CSV counter have different origins.
+    # Join by the actual prefix of each shot command within this sequence.
+    shots={}
+    events={}
+    for line in text.splitlines():
+        prefix=re.match(r"^\[[^\]]+\]\[\s*(\d+)\]",line)
+        if not prefix:
+            continue
+        tag=int(prefix[1])
+        shot=re.search(r'CsvExecCommand : Shot ShowUI" \[Frame (\d+)\]',line)
+        if shot and int(shot[1]) in EDGE_SHOTS:
+            frame=int(shot[1])
+            assert frame not in shots and tag not in shots.values()
+            shots[frame]=tag
+        for event in ("REEL_HANDOFF clear=1","REEL_STEP finished=1","REEL_READ grounded=1 deck=1 claimed=0"):
+            if event in line:
+                events.setdefault(event,[]).append(tag)
+    assert tuple(shots)==EDGE_SHOTS
+    for first,last in ((1394,1398),(1409,1414)):
+        assert all((shots[f+1]-shots[f])%1000==1 for f in range(first,last))
+    start,=events.get("REEL_HANDOFF clear=1",[])
+    end,=events.get("REEL_STEP finished=1",[])
+    grounded=events.get("REEL_READ grounded=1 deck=1 claimed=0",[])
+    by_tag={tag:f for f,tag in shots.items()}
+    assert by_tag.get(start) in range(1394,1399)
+    assert by_tag.get(end) in range(1409,1415)
+    assert grounded and grounded[0]==shots[1426]
+    return by_tag[start],by_tag[end]
+
+
+def verify(text,low=False,third=False,landing=False,recall=False,edge=False):
     assert "LogExit: Exiting" in text and "-TetherRig" in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED",text)
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
-    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall)
+    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall,edge)
+    if edge:
+        print("Edge shot commands at handoff and step end",check_edge(text))
     assert text.count("REEL_SITE base=")==text.count("REEL_START mass=")==1
     assert re.search(rf"REEL_SITE .* low={int(low)}\b",text)
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
@@ -189,9 +232,10 @@ if __name__=="__main__":
     p.add_argument("--third",action="store_true")
     p.add_argument("--landing",action="store_true")
     p.add_argument("--recall",action="store_true")
+    p.add_argument("--edge",action="store_true",help="Bracket the loaded release, end of the step and deck read with shots")
     p.add_argument("--log",type=Path)
     a=p.parse_args()
     if a.log:
-        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing,a.recall)
+        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing,a.recall,a.edge)
     else:
-        print(route(a.low,a.third,a.landing,a.recall))
+        print(route(a.low,a.third,a.landing,a.recall,a.edge))
