@@ -1718,7 +1718,53 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 FPose Grip{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
                 const auto& Mesh=Body->GetComponentTransform();
                 const FVector Axis=Mesh.InverseTransformVectorNoScale(Left-Right).GetSafeNormal();
-                const FVector Across=(Basis.GetAxisZ()^Axis).GetSafeNormal();
+                FVector Across=(Basis.GetAxisZ()^Axis).GetSafeNormal();
+#if WITH_EDITOR
+                // Private Pier comparison. Keep the stock, both world anchors,
+                // muzzle and fire ray untouched. Only the support hand moves.
+                static const bool PierReview=[]()
+                {
+                    const TCHAR* Args=FCommandLine::Get();
+                    return FParse::Param(Args,TEXT("game")) && FParse::Param(Args,TEXT("unattended")) &&
+                        FParse::Param(Args,TEXT("RenderOffscreen")) && FParse::Param(Args,TEXT("WaymarkTest")) &&
+                        FParse::Param(Args,TEXT("TetherRig")) && FParse::Param(Args,TEXT("TetherReview")) &&
+                        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")).IsEmpty();
+                }();
+                static const bool Brace=PierReview && FParse::Param(FCommandLine::Get(),TEXT("ExplorerPierBrace"));
+                static const bool Probe=PierReview && FParse::Param(FCommandLine::Get(),TEXT("ExplorerPierProbe"));
+                const bool NearTool=(Brace || Probe) && NearView && Display!=Body && Axis.IsNormalized() &&
+                    Walker->GetNetMode()==NM_Standalone && Walker->GetWorld()->WorldType==EWorldType::Game &&
+                    IsValid(PC->PlayerCameraManager) && PC->GetViewTarget()==Walker;
+                double PierWeight=0.;
+                if (NearTool && Brace)
+                {
+                    const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+                    const FQuat Sight=View.Rotation.Vector().ToOrientationQuat();
+                    const FVector Along=Mesh.InverseTransformVectorNoScale(Sight.GetAxisX());
+                    // The 16 cm forward, 4 cm raised foregrip passes vertical
+                    // at 75.96 degrees. Up cross Axis reverses at that point.
+                    const double Raised=FMath::SmoothStep(.57,.91,Sight.GetAxisX().Z);
+                    const double Seen=FMath::SmoothStep(.68,.90,Axis|Along);
+                    PierWeight=Raised*Seen;
+                    if (PierWeight>0.)
+                    {
+                        const FVector Side=Mesh.InverseTransformVectorNoScale(Sight.GetAxisY());
+                        const FVector Guide=(Side-Axis*(Side|Axis)).GetSafeNormal();
+                        if (Guide.IsNormalized())
+                        {
+                            Across=Guide;
+                            const FVector Normal=Axis^Guide;
+                            const FVector Forward=(4.*Axis-Normal).GetSafeNormal();
+                            const FVector Up=Forward^Guide;
+                            // Cup the heel of the rear grip. Pass underneath
+                            // the trigger guard on the way back to the stock.
+                            const FVector Heel=Right-Mesh.TransformVectorNoScale(5.5*Forward+5.*Guide+6.*Up);
+                            Left=FMath::Lerp(Left,Heel,PierWeight)-
+                                Mesh.TransformVectorNoScale(Up)*(12.*PierWeight*(1.-PierWeight));
+                        }
+                    }
+                }
+#endif
                 if (Across.IsNormalized())
                 {
                     const FVector Fingers=Axis*.45+Across*.89;
@@ -1734,6 +1780,35 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                             Mesh.InverseTransformVectorNoScale(Look.GetAxisX()),
                             Mesh.InverseTransformVectorNoScale(-Look.GetAxisZ())) || Held;
                     }
+#if WITH_EDITOR
+                    if (NearTool && Probe)
+                    {
+                        const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+                        auto Distance=[&](bool bRight)
+                        {
+                            const int32 E=Grip.Find(bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+                            const int32 W=Grip.Find(bRight ? TEXT("hand_r") : TEXT("hand_l"));
+                            if (E<0 || W<0) return -1.;
+                            auto ToEye=[&](int32 Joint)
+                            {
+                                return View.Rotation.UnrotateVector(
+                                    Mesh.TransformPosition(Bones[Joint].GetLocation())-View.Location);
+                            };
+                            FVector A=ToEye(E), B=ToEye(W);
+                            // The near material rejects points inside 15 cm.
+                            // Include centres as close as 7 cm for an 8 cm
+                            // sleeve. Distance to the ray is a proxy only.
+                            if (A.X<7. && B.X<7.) return -1.;
+                            if (A.X<7.) A=FMath::Lerp(A,B,(7.-A.X)/(B.X-A.X));
+                            if (B.X<7.) B=FMath::Lerp(B,A,(7.-B.X)/(A.X-B.X));
+                            A.X=B.X=0.;
+                            const FVector D=B-A;
+                            return (A+D*FMath::Clamp(-(A|D)/FMath::Max(1.e-8,D.SizeSquared()),0.,1.)).Size();
+                        };
+                        UE_LOG(LogTemp,Display,TEXT("PIER_SLEEVE f=%llu pitch=%.2f brace=%.3f left_cm=%.3f right_cm=%.3f"),
+                            GFrameCounter,View.Rotation.Pitch,PierWeight,Distance(false),Distance(true));
+                    }
+#endif
                     if (Held) { IdleSeconds=0.; LastAttention=-1.; return; }
                 }
             }
