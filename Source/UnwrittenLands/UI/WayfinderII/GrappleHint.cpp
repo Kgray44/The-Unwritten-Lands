@@ -59,7 +59,12 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         using Direction=GrappleMovement::Approach;
         const auto Step=PC.KeyLabel(EKeys::W);
         const auto Lower=PC.KeyLabel(EKeys::S);
-        switch (View.Approach)
+        if (View.Tree)
+        {
+            Phase=TEXT("Trunk grip");
+            Control=Fire()+TEXT(" pull    Release to brake    ")+Lower+TEXT(" pay out");
+        }
+        else switch (View.Approach)
         {
         case Direction::AtLip:
             Control=Step+TEXT("   Step onto deck");
@@ -84,12 +89,12 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     }
     else if (View.Stage==Stage::Flight)
     {
-        Phase=TEXT("Hook in flight");
+        Phase=View.Tree ? TEXT("Fitting trunk grip") : TEXT("Hook in flight");
         Recall=true;
     }
     else if (View.Stage==Stage::Seated)
     {
-        Phase=TEXT("Hook caught");
+        Phase=View.Tree ? TEXT("Trunk grip locked") : TEXT("Hook caught");
         Recall=true;
         if (View.CanWind)
             Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
@@ -105,7 +110,7 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
             Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
         else if (!View.AtBeam)
             Control=(View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim"))+
-                TEXT("    Only the brass beam can lift you");
+                (View.TreeReady ? TEXT("    Aim at a mature Bower maple trunk about 2 m up") : TEXT("    Only the brass beam can lift you"));
         else Control=TEXT("Hold ")+Aim()+TEXT(" to aim");
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }

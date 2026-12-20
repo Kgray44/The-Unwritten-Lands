@@ -2,6 +2,7 @@
 #include "GrappleCapsule.h"
 #include "GrapplePier.h"
 #include "GrappleIntent.h"
+#include "../Tether/TreeGripScene.h"
 
 namespace GrappleMovement
 {
@@ -10,6 +11,9 @@ namespace GrappleMovement
 class FAscent
 {
     TSharedPtr<FGrapplePier> Pier;
+    TSharedPtr<Tether::TreeGrip::FAttachment> Grip;
+    TWeakObjectPtr<ACharacter> Walker;
+    TWeakObjectPtr<AIsland> Island;
     FHitResult Contact;
     Clearance Seat;
     Transfer Rig;
@@ -23,15 +27,26 @@ class FAscent
     bool Obstructed=false;
     double StepEnd=0.;
     static FVector Vector(L::Point P) { return {P.X,P.Y,P.Z}; }
-    bool Path(ACharacter& Player,const L::Stamp& Tag,const FVector& A,const L::End& B) const
+    bool Path(ACharacter& Player,const L::Stamp& Tag,const FVector& A,const L::End& B,const L::State& Cable,
+              const Ingenuity::Reel::Report& Parts,bool Proposed) const
     {
         Tether::FSupport Support;
-        if (!OwnsMode || Tag.Identity!=Rig.Read().Tag.Identity || Tag.Route!=Rig.Read().Tag.Route ||
-            B!=Seat.Anchor || !Pier->Resolve(Player,Contact,Support) ||
+        if (!OwnsMode || Walker.Get()!=&Player || Tag.Identity!=Rig.Read().Tag.Identity ||
+            Tag.Route!=Rig.Read().Tag.Route || B!=Seat.Anchor ||
+            !A.Equals(Player.GetActorLocation()+Offset,.001)) return false;
+        if (Grip)
+        {
+            if (!Contact.GetComponent() || !Island.IsValid() || Contact.GetComponent()!=Island->WildwoodCarrier() ||
+                Contact.Item<0 || Cable.Current.B!=B) return false;
+            const L::Point Tip{A.X,A.Y,A.Z};
+            if (Proposed ? !Grip->Proposed(Player,Contact,Parts,Cable,Tag,Tip) :
+                !Grip->Path(Player,Contact,Parts,Cable,Tag,Tip)) return false;
+            Support.World=Vector(B.WorldCm);
+        }
+        else if (!Pier || !Pier->Resolve(Player,Contact,Support) ||
             Support.Body!=B.Body || Support.Component!=B.Component || Support.Generation!=B.Generation ||
             Support.RatingN<Seat.ContinuousN || !Support.Local.Equals(Vector(B.LocalCm),.001) ||
-            !Support.World.Equals(Vector(B.WorldCm),.001) ||
-            !A.Equals(Player.GetActorLocation()+Offset,.001)) return false;
+            !Support.World.Equals(Vector(B.WorldCm),.001)) return false;
         FHitResult Hit;
         const FCollisionQueryParams Q(SCENE_QUERY_STAT(ReelSpan),true,&Player);
         const auto Sphere=FCollisionShape::MakeSphere(float(RadiusCm));
@@ -39,7 +54,8 @@ class FAscent
         if (Scene->SweepSingleByChannel(Hit,Player.GetActorLocation()+FVector(0,0,38),A,
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(3.f),Q)) return false;
         return !Scene->SweepSingleByChannel(Hit,A,Support.World,FQuat::Identity,ECC_Visibility,Sphere,Q) ||
-            (Hit.IsValidBlockingHit() && Hit.GetComponent()==Pier->Beam.Get() &&
+            (Hit.IsValidBlockingHit() && Hit.GetComponent()==Contact.GetComponent() &&
+                (!Grip || Contact.Item==Hit.Item) &&
                 Hit.ImpactPoint.Equals(Support.World,2.));
     }
     static bool InMode(const UCharacterMovementComponent& Move)
@@ -78,8 +94,8 @@ public:
     {
         if (!OwnsMode) return;
         OwnsMode=false;
-        auto* Walker=Pier->Walker.Get();
-        auto* Move=Walker ? Walker->GetCharacterMovement() : nullptr;
+        auto* Body=Walker.Get();
+        auto* Move=Body ? Body->GetCharacterMovement() : nullptr;
         if (Move && InMode(*Move)) Move->SetMovementMode(MOVE_Falling);
     }
     static bool WithinLiftGeometry(const ACharacter& Player,const L::State& Cable)
@@ -88,20 +104,39 @@ public:
         const FVector Anchor=Vector(Cable.Current.B.WorldCm);
         return (Tip-Player.GetActorLocation()).Size()<=150. && (Anchor-Tip).GetSafeNormal().Z>=.94;
     }
-    bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site,const FReelRecord& Gear)
+    static bool WithinTreeReach(const ACharacter& Player,const L::State& Cable)
+    {
+        const auto Tip=Vector(Cable.Current.A.WorldCm);
+        const auto Delta=Vector(Cable.Current.B.WorldCm)-Tip;
+        return (Tip-Player.GetActorLocation()).Size()<=150. && Delta.Size()>=75. && Delta.Z>0.;
+    }
+    bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site,const FReelRecord& Gear,
+               const TSharedPtr<Tether::TreeGrip::FAttachment>& Tree)
     {
         Tether::FSupport Support;
         L::State Cable;
         auto* Move=Player.GetCharacterMovement();
-        if (!Site || !Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero() ||
-            !Tool.InspectSeat(Cable,Contact,Support) || !Site->Resolve(Player,Contact,Support) ||
-            !Site->Current(Player) || Gear.EnergyJ<=0. || Player.IsPlayingRootMotion()) return false;
-        Pier=Site;
-        RestFeet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
+        if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero() || Player.bIsCrouched ||
+            !Tool.InspectSeat(Cable,Contact,Support) || Gear.EnergyJ<=0. || Player.IsPlayingRootMotion()) return false;
+        Walker=&Player;
         const auto& Shot=Cable.Current;
         Offset=Vector(Shot.A.WorldCm)-Player.GetActorLocation();
-        if (!WithinLiftGeometry(Player,Cable)) return false;
-        Seat={Shot.B,Support.RatingN,450.,true};
+        if (Tree && Tree->Active())
+        {
+            Grip=Tree;
+            Island=Cast<AIsland>(Contact.GetActor());
+            if (!Island.IsValid() || !Tool.Assembly() || !WithinTreeReach(Player,Cable) ||
+                !Grip->Path(Player,Contact,*Tool.Assembly(),Cable,Shot.Tag,Shot.A.WorldCm)) return false;
+            Seat={Shot.B,Support.RatingN,Grip->Read().CatchNs,true};
+        }
+        else
+        {
+            if (!Site || !Site->Resolve(Player,Contact,Support) || !Site->Current(Player) ||
+                !WithinLiftGeometry(Player,Cable)) return false;
+            Pier=Site;
+            Seat={Shot.B,Support.RatingN,450.,true};
+        }
+        RestFeet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Base().Z;
         const auto* Parts=Tool.Assembly();
         const double Weight=Move->Mass*FMath::Abs(Move->GetGravityZ())*.01;
         if (!Parts || !FMath::IsFinite(Weight) || Weight<=0. ||
@@ -117,15 +152,17 @@ public:
         OwnsMode=InMode(*Move);
         if (!OwnsMode) { Tool.Release(); return false; }
         UE_LOG(LogTemp,Display,TEXT("REEL_CLAIM offset=%s anchor=%s speed=%.4f min=%.4f brake=%.4f rest=%.5f"),
-            *Offset.ToString(),*(Vector(Shot.B.WorldCm)-Site->Base).ToString(),
+            *Offset.ToString(),*(Vector(Shot.B.WorldCm)-Base()).ToString(),
             Parts->FreeMps,Drive.MinimumM,Drive.BrakeN,RestFeet);
         UE_LOG(LogTemp,Display,TEXT("REEL_START mass=%.3f paid=%.4f slack=%.4f reserve=%.2f"),
             Move->Mass,Shot.PaidM,Cable.SlackM,Gear.EnergyJ);
         return true;
     }
+    FVector Base() const {return Pier ? Pier->Base : Island.IsValid() ? Island->GetActorLocation() : FVector::ZeroVector;}
     bool FinishedStep() const {return ReachedDeckEdge;}
     Approach Location(ACharacter& Player) const
     {
+        if (Grip) return Approach::Wind;
         if (!Pier || !Player.GetCharacterMovement() || !Player.GetCapsuleComponent()) return Approach::Blocked;
         const auto P=Player.GetActorLocation()-Pier->Base;
         return Position(P.Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Height,
@@ -142,7 +179,8 @@ public:
     {
         auto* Move=Player.GetCharacterMovement();
         if (Mount.Component!=Gear.Device || Mount.Generation!=Gear.Revision || Mount.Body!=Gear.OwnerId ||
-            !OwnsMode || !Move || !InMode(*Move) || !Pier->Current(Player) || !L::Steps(Dt) ||
+            !OwnsMode || !Move || !InMode(*Move) || Walker.Get()!=&Player || !Tool.Assembly() ||
+            (Grip ? !Island.IsValid() : (!Pier || !Pier->Current(Player))) || !L::Steps(Dt) ||
             Player.IsPlayingRootMotion()) return false;
         if (Stepping)
         {
@@ -162,7 +200,7 @@ public:
         if (!Tool.Claimed()) return false;
         const auto Where=Location(Player);
         if (Where!=Approach::AtLip) Obstructed=false;
-        if (ForwardIntent.Consume(Focus,Forward,ForwardHeld,Lower,Where))
+        if (Pier && ForwardIntent.Consume(Focus,Forward,ForwardHeld,Lower,Where))
         {
             if (CheckLanding(Player,*Move))
             {
@@ -176,13 +214,15 @@ public:
             UE_LOG(LogTemp,Display,TEXT("REEL_HANDOFF clear=0"));
         }
         Rig.Input(Focus,Wind,Lower);
-        auto Check=[this](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
-            {return Path(P,Tag,A,B);};
-        FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
         Outcome Result=Outcome::Invalid;
         const auto PriorStep=Rig.Read().Tag.Step;
         static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
         const bool Kept=Tool.WithLine(Rig.Read().Tag,[&](L::Line& C){
+            const auto* Parts=Tool.Assembly();
+            if (!Parts) return false;
+            auto Check=[this,&C,Parts](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
+                {return Path(P,Tag,A,B,C.Read(),*Parts,true);};
+            FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
             int Calls=0;
             Result=Rig.Interval(Dt,[&](double H){
                 const auto Status=Owner.Advance(Rig,C,Seat,H);
@@ -202,13 +242,13 @@ public:
             {
                 Brake();
                 const auto& S=C.Read().Current;
-                return Path(Player,S.Tag,Vector(S.A.WorldCm),S.B);
+                return Path(Player,S.Tag,Vector(S.A.WorldCm),S.B,C.Read(),*Parts,false);
             }
             return Result==Outcome::Accepted;
         });
         // A later sweep can block after one or more accepted substeps.
         if (Kept && Rig.Read().Tag.Step>PriorStep) Tool.Indicate(Rig.Read());
-        const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
+        const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Base().Z;
         if (Review) UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
             int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),
             Rig.Read().TensionN,Rig.Read().InputJ,Gear.EnergyJ);

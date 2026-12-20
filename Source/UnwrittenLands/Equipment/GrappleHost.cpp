@@ -4,6 +4,8 @@
 #include "../UI/WayfinderII/GrappleHint.h"
 #if UE_BUILD_DEVELOPMENT
 #include "GrappleAscent.h"
+#include "../Verdant/Arbor/BowerBand.h"
+#include "Materials/Material.h"
 #if WITH_EDITOR
 #include "../Camera/Tests/GazePier.h"
 #include "InputKeyEventArgs.h"
@@ -35,8 +37,88 @@ bool AHorizonController::GrappleTrial()
 }
 
 #if UE_BUILD_DEVELOPMENT
+namespace FieldClamp=Tether::TreeGrip;
 struct FGrappleHost
 {
+    TSharedPtr<FieldClamp::FAttachment> Grip;
+    uint64 PaidShot=0;
+
+    bool Authorize(APawn& Pawn,const FieldClamp::FWitness& W,const FieldClamp::Forest::Observation& Seen,
+                   const FieldClamp::Head& Head,FieldClamp::Permit& Permit) const
+    {
+        namespace Band=Verdant::Arbor::BowerBand;
+        const auto& Site=Seen.Site;
+        auto* Group=Seen.Visible.Get();
+        auto* Body=Walker.Get();
+        if (!Body || Body!=&Pawn || !Current(*Body) || !Head.Fits(Parts) || Head.Instance!=Generation ||
+            W.World!=World || W.Stem!=Site.Tree.Id || W.Population!=Seen.Address.Population ||
+            W.Form!=202 || Site.Slot!=1 || Site.Slope || Seen.Address.Art.Revision ||
+            !Group || !Seen.Model.IsValid() || Seen.Model->GetPathName()!=UTF8_TO_TCHAR(Band::Asset) ||
+            !Group->GetMaterial(0) || !Group->GetMaterial(0)->GetMaterial() ||
+            Group->GetMaterial(0)->GetMaterial()->GetPathName()!=
+                TEXT("/Game/UnwrittenLands/Verdant/Bough/M_SunleafMaple.M_SunleafMaple")) return false;
+        // The hidden carrier and drawn tree have different instance ordinals.
+        // Bound their separation over the whole shank, including scale and tilt.
+        FTransform Draw;
+        if (!Group->GetInstanceTransform(int32(Site.Visual),Draw,true) || !Draw.IsValid()) return false;
+        const double S=Site.Tree.Scale;
+        const auto Difference=[&](double Z){
+            const FVector Local(4.,-2.,Z);
+            return (Draw.TransformPosition(Local)-W.Pose.TransformPosition(Local)).Size();
+        };
+        const double PoseError=FMath::Max(Difference(Band::Bottom),Difference(Band::Top))+
+            18.*(Draw.GetScale3D()-FVector(S)).Size()+FMath::Abs(W.RadiusCm-16.*S);
+        if (!FMath::IsFinite(PoseError) || PoseError>.05) return false;
+        const auto Fit=Band::Measure(W.Form,Site.Slot,Site.Slope,S,W.Local.Z*S,.20+PoseError,1.);
+        if (!Fit || Site.Ground.HoldM<.90 || Site.Ground.Grade>Site.Ground.Limit) return false;
+        // Gameplay calibration for an intact rooted Bower and dry lining.
+        // Never lend this rating to terrain, loose wood, or a different form.
+        const uint64 Stamp=uint64(Group->GetUniqueID())+1;
+        Permit.Anchor={W.Stem,W.Population,Stamp,Tether::WildHold::ToPoint(W.Local),Tether::WildHold::ToPoint(W.Impact)};
+        if (!PaidShot && FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")))
+            UE_LOG(LogTemp,Display,TEXT("WOOD_MATCH stem=%llu item=%d z=%.4f inset=%.4f bulge=%.4f"),
+                W.Stem,W.Item,W.Local.Z*S,Fit->InwardCm,Fit->OutwardCm);
+        Permit.Wood={W.Stem,Stamp,.8,7200.,5600.,18000.,480.,true};
+        Permit.Belt={Stamp,Fit->InwardCm,Fit->OutwardCm,true};
+        return true;
+    }
+    void FitGrip(const TSharedPtr<FGrappleHost>& Self,AHorizonController& PC)
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("NoWoodlandGrip"))) return;
+        namespace R=Ingenuity::Reel;
+        const FieldClamp::Head Head{R::Fixed(Parts,R::Socket::Head),Parts.Revision,Generation,
+            600000.,.006,.8,7500.,2600.,500.};
+        const TWeakPtr<FGrappleHost> Weak(Self);
+        const TWeakObjectPtr<AHorizonController> Controller(&PC);
+        auto Approve=[Weak](APawn& P,const FieldClamp::FWitness& Hit,const FieldClamp::Forest::Observation& Seen,
+                            const FieldClamp::Head& ToolHead,FieldClamp::Permit& Out)
+        {
+            const auto H=Weak.Pin();
+            return H && H->Authorize(P,Hit,Seen,ToolHead,Out);
+        };
+        auto Spend=[Weak,Controller](APawn& P,const Ingenuity::LineV1::Key& Key,
+                                    const FieldClamp::Head& ToolHead,double Work)
+        {
+            const auto H=Weak.Pin();
+            auto* Owner=Controller.Get();
+            if (!Owner || !H || Owner->Grapple!=H || Owner->GetCharacter()!=&P || !Owner->HasAuthority() ||
+                Owner->GetNetMode()!=NM_Standalone || !H->Current(*Owner->GetCharacter()) ||
+                Key.Generation!=H->Generation || ToolHead.Instance!=Key.Generation || Key.Line<=H->PaidShot ||
+                Key.WorldHi!=((uint64(H->World.A)<<32)|H->World.B) ||
+                Key.WorldLo!=((uint64(H->World.C)<<32)|H->World.D) || Key.WorldRevision!=H->Revision ||
+                !ToolHead.Fits(H->Parts) || Work!=ToolHead.CockJ() || !Focus(*Owner)) return false;
+            auto& Kit=Owner->ReelEquipment;
+            if (Owner->Refit || Kit.OwnerId!=H->OwnerKey || Kit.Device!=H->Parts.Device ||
+                Kit.Revision!=H->Parts.Revision || !FMath::IsFinite(Kit.EnergyJ) || Kit.EnergyJ<Work) return false;
+            H->PaidShot=Key.Line;
+            Kit.EnergyJ-=Work;
+            UE_LOG(LogTemp,Display,TEXT("WOOD_GRIP paid=%.3f remaining=%.3f shot=%llu"),Work,Kit.EnergyJ,Key.Line);
+            return true;
+        };
+        auto Candidate=MakeShared<FieldClamp::FAttachment>(Head,Approve,Spend);
+        if (Tool.FitTreeGrip(Candidate)) Grip=MoveTemp(Candidate);
+    }
+    bool OnTree() const {return Grip && Grip->Active();}
     Tether::FGrapple Tool;
     Ingenuity::Reel::Report Parts{};
     uint64 OwnerKey=0;
@@ -201,6 +283,8 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
     Out.Stage=H.Tool.Stage();
     Out.Neutral=H.Neutral;
     Out.Raised=H.Tool.Raised();
+    Out.TreeReady=H.Grip.IsValid();
+    Out.Tree=H.OnTree();
     Out.AtBeam=Out.Stage==Tether::EStage::Ready && TrainingPier &&
         TrainingPier->Walker.Get()==GetCharacter() &&
         FVector::DistSquared2D(GetCharacter()->GetActorLocation(),TrainingPier->Base)<=30.*30.;
@@ -244,12 +328,15 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         FHitResult Hit;
         Tether::FSupport Seat;
         const auto* Move=GetCharacter()->GetCharacterMovement();
-        if (!TrainingPier || !H.Tool.InspectSeat(Line,Hit,Seat) || Hit.GetComponent()!=TrainingPier->Beam.Get())
+        if (!H.Tool.InspectSeat(Line,Hit,Seat) || (!Out.Tree && (!TrainingPier || Hit.GetComponent()!=TrainingPier->Beam.Get())))
             Out.Reason=TEXT("Rock hold only. Use the brass beam for lifting.");
         else if (Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
         else if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero())
-            Out.Reason=TEXT("Stand still beneath the beam");
-        else if (!GrappleMovement::FAscent::WithinLiftGeometry(*GetCharacter(),Line))
+            Out.Reason=Out.Tree ? TEXT("Stand still to start the pull") : TEXT("Stand still beneath the beam");
+        else if (GetCharacter()->bIsCrouched) Out.Reason=TEXT("Stand up to use the reel");
+        else if (Out.Tree && !GrappleMovement::FAscent::WithinTreeReach(*GetCharacter(),Line))
+            Out.Reason=TEXT("Recall and catch the trunk higher or farther away.");
+        else if (!Out.Tree && !GrappleMovement::FAscent::WithinLiftGeometry(*GetCharacter(),Line))
             Out.Reason=TEXT("Recall the hook and aim straight up beneath the beam.");
         else if (H.Parts.Motor.BrakeN>Seat.RatingN) Out.Reason=TEXT("This reel exceeds the anchor rating");
         else Out.CanWind=true;
@@ -375,6 +462,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
         UE_LOG(LogTemp,Display,TEXT("REEL_DRAW device=%llu revision=%llu reach=%.4f diameter=%.5f reduction=%.3f energy=%.4f"),
             ReelEquipment.Device,ReelEquipment.Revision,Pending->Parts.ReachM,Pending->Parts.DiameterM,
             Pending->Parts.Reduction,ReelEquipment.EnergyJ);
+        Pending->FitGrip(Pending,*this);
         Grapple=MoveTemp(Pending);
         Grapple->TryLanding(*WalkerPawn,TrainingPier);
         UE_LOG(LogTemp,Display,TEXT("TETHER_DRAW generation=%llu digest=%08x first=%d"),HandGeneration,It->Digest,int(Start.FirstPerson));
@@ -405,11 +493,11 @@ void AHorizonController::UpdateCameraManager(float Dt)
             UE_LOG(LogTemp,Display,TEXT("REEL_PRESS stage=%d down=%d event=%d prev=%d aim=%d wait=%d held=%d dt=%.4f"),
                 int(H.Tool.Stage()),int(Fire),int(Shot),int(H.FireDown),int(Aim),int(H.Pull.Waiting()),int(HeldPull),Dt);
 #endif
-        if ((HeldPull || (Shot && !H.FireDown && !Pressed(EKeys::S))) && TrainingPier && !H.Ascent &&
+        if ((HeldPull || (Shot && !H.FireDown && !Pressed(EKeys::S))) && (TrainingPier || H.OnTree()) && !H.Ascent &&
             H.Tool.Stage()==Tether::EStage::Seated)
         {
             auto Trial=MakeShared<GrappleMovement::FAscent>();
-            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier,ReelEquipment))
+            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier,ReelEquipment,H.Grip))
             {
                 H.Driver=this;
                 H.Ascent=Trial;
@@ -423,7 +511,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
         if (Shot && !H.FireDown && Aim)
         {
             const bool Fired=H.Tool.Trigger(true);
-            H.Pull.Start(Fired && Fire && TrainingPier.IsValid() && !Pressed(EKeys::S));
+            H.Pull.Start(Fired && Fire && (TrainingPier.IsValid() || H.Grip.IsValid()) && !Pressed(EKeys::S));
         }
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
@@ -466,6 +554,54 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
         TrainingPier=Site;
         UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=%d"),*Site->Base.ToString(),int(Command.EndsWith(TEXT("Low"))));
         return true;
+    }
+    // Review the ordinary carrier. Only set the initial mark before draw.
+    // The normal equipment, visibility and body sweeps own every contact.
+    const bool Woods=Command.StartsWith(TEXT("HookPierWood")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview"));
+    if (Woods)
+    {
+        const auto Origin=Island.GetActorTransform();
+        if (Command==TEXT("HookPierWoodStart"))
+        {
+            if (Grapple || TrainingPier || !Island.WildwoodCarrier()) return false;
+            auto* Capsule=Walker->GetCapsuleComponent();
+            auto* Movement=Walker->GetCharacterMovement();
+            if (!Capsule || !Movement || !Movement->IsMovingOnGround()) return false;
+            const FVector Mark=Origin.TransformPosition(FVector(5626.5694,-341.6769,608.23));
+            FHitResult Ground;
+            FCollisionQueryParams Q(SCENE_QUERY_STAT(WoodStart),false,Walker);
+            if (!GetWorld()->LineTraceSingleByChannel(Ground,Mark+FVector(0,0,175),Mark-FVector(0,0,175),
+                    ECC_Pawn,Q) || !Ground.IsValidBlockingHit() || Ground.GetComponent()!=Island.Surface.Get() ||
+                    !Movement->IsWalkable(Ground)) return false;
+            const auto Place=FVector(Ground.ImpactPoint)+FVector(0,0,Capsule->GetScaledCapsuleHalfHeight()+4.);
+            auto Water=Island.SampleEnvironment(Place);
+            const FRotator Yaw(0.,Origin.Rotator().Yaw-90.,0.);
+            if (!Water.bValid || Water.Water.Valid ||
+                GetWorld()->OverlapBlockingTestByChannel(Place,FQuat::Identity,ECC_Pawn,Capsule->GetCollisionShape(),Q) ||
+                !Walker->TeleportTo(Place,Yaw,false,false) || !Walker->GetActorLocation().Equals(Place,1.)) return false;
+            SetControlRotation(Yaw);
+            UE_LOG(LogTemp,Display,TEXT("WOOD_START at=%s"),*Place.ToString());
+            return true;
+        }
+        if (Command==TEXT("HookPierWoodAim") || Command==TEXT("HookPierWoodLow"))
+        {
+            const double Z=Command.EndsWith(TEXT("Low")) ? 100. : 222.;
+            const FVector To=Origin.TransformPosition(FVector(5626.5694,-532.5953,608.23+Z))-
+                PlayerCameraManager->GetCameraCacheView().Location;
+            SetControlRotation(To.Rotation());
+            return true;
+        }
+        if (Command==TEXT("HookPierWoodRead"))
+        {
+            const FVector Here=Origin.InverseTransformPosition(Walker->GetActorLocation());
+            UE_LOG(LogTemp,Display,TEXT("WOOD_READ x=%.4f y=%.4f z=%.4f ground=%d attached=%d stage=%d paid=%.6f energy=%.6f"),
+                Here.X,Here.Y,Here.Z,int(Walker->GetCharacterMovement()->IsMovingOnGround()),
+                int(Grapple && Grapple->Tool.Claimed()),Grapple && Grapple->Grip ? int(Grapple->Grip->Stage()) : -1,
+                Grapple ? Grapple->Tool.PaidMetres() : -1.,ReelEquipment.EnergyJ);
+            return true;
+        }
+        return false;
     }
     if (!TrainingPier || !TrainingPier->Current(*Walker) || TrainingPier->Island.Get()!=&Island) return false;
     // Forced console keys inject a press every tick and releasing one

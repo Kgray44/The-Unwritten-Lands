@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly, [switch]$WorkshopOnly)
+param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly, [switch]$WorkshopOnly, [switch]$MachineOnly)
 $ErrorActionPreference = 'Stop'
 if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
 function Confirm-PortableWindow {
@@ -27,8 +27,12 @@ if ($LASTEXITCODE) {throw 'MSVC setup'}
 $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
-if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent) -gt 1) {throw 'Choose one fixture group'}
-$cases=if ($WorkshopOnly) {
+if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent + [int]$MachineOnly.IsPresent) -gt 1) {throw 'Choose one fixture group'}
+$cases=if ($MachineOnly) {
+    @('Tether/TestSleeve','Tether/TestShot','Equipment/GrappleTransfer',
+      'Ingenuity/TestWaterBank','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',
+      'Ingenuity/TestGearChain','Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','WayfinderII/PartsTray')
+} elseif ($WorkshopOnly) {
     @('Ingenuity/TestWindward','WayfinderII/LeadRoute','WayfinderII/PartsTray','WayfinderII/Workshop','WayfinderII/BenchRoute','Ingenuity/TestLivingWorkshop','Ingenuity/TestCableMeter','WayfinderII/DirectWorkshop')
 } elseif ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestLineView','Ingenuity/TestReelMounts','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff','WayfinderII/ReelRefit') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }
 foreach ($test in $cases) {
