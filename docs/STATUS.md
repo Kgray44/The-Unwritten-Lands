@@ -22,6 +22,8 @@ Drift153B → A peaked at 161 → 144 parent reads and 20 → 20 contacts per up
 
 The same two runs verified five moss patches, five ferns and one maple seedling around the spruce. All eleven registered and packed rows matched across the separate worlds. Modelled canopy sun ranged from 0.057 to 0.509. The closest measured margin to the reserved ground was 42.19 mm after allowances. Both sightlines hit dry wood in each run. Neither was a canoe hit.
 
+[Rebuild the interactive comparison](../Tests/Driftwood/Windfall.py) from the two closed Storm153A/B visits and their original eight frames. The projected contacts came from trees 876186042455 and 876186173526, also the recorded placement parents of moss 879127709053 and fern 879127725417. These are placement relationships. No new germination or physical support by the trunk was measured.
+
 [BarkFilm.py](../Tests/Verdant/Zephyr/BarkFilm.py) isolates the four consecutive contacts at ticks 1709–1712 from parent 876186173526. Change only the second camera in a new run. Match the branch, age and position before comparing images. The synthetic reader comparison passed and rejected 13 alterations. Paired native films **NOT RUN**. Keep the original two-sided trial as a separate test.
 
 ### A birch leaf lands

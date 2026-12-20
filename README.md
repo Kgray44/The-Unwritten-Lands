@@ -4,6 +4,8 @@
 
 **[Windward canoe · Windows 150](docs/STATUS.md#cedar-canoe-in-solo-windward)** — In solo Windward, open F10 → The Explorer’s Journal → Find the canoe. Walk to the bank and release E to board. Tap Left and Right to paddle, Up to brake and E to step ashore.
 
+[One fallen spruce · Wind reversal, eleven plants and two source trees](docs/STATUS.md#maple-leaves-on-the-current) · [Wildlife stance trials](docs/STATUS.md#hooves-on-the-wildwood-hillside) · Development Editor and recorded terrain studies
+
 [Windows 149 · Island surveys and stored power](docs/STATUS.md#windows-149) · [Wildwood shelter and wind trials](docs/STATUS.md#wildwood-in-the-development-editor) · [Following one fallen spruce through the forest](docs/STATUS.md#one-fallen-spruce)
 
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)

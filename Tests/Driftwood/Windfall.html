@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>In the lee of a spruce · Wildwood</title>
+<style>
+*{box-sizing:border-box}body{background:#101a19;color:#f5f2e7;font:16px/1.55 system-ui;margin:0 auto;padding:clamp(15px,3.2vw,54px);max-width:1620px}
+small,summary,b{font-size:12px;text-transform:uppercase;letter-spacing:.13em;color:#d3bc80;font-weight:650}
+h1,h2{font:400 clamp(34px,4vw,64px)/1.12 Georgia;margin:.25em 0 .43em}h2{font-size:28px}
+header,footer,nav,.caption,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{justify-content:flex-start;gap:20px;margin-bottom:22px}
+nav div{display:flex;border:1px solid #4f6561;border-radius:28px;padding:3px;background:#15221f}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:24px;padding:7px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#e6d7b0;color:#14211e}button:hover{box-shadow:inset 0 0 0 1px #adbcaf}button:focus-visible,summary:focus-visible{outline:3px solid #98cbd3}
+main{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(280px,1fr);gap:clamp(18px,2vw,40px)}
+img{display:block;width:100%;height:auto;background:#233a30;border-radius:5px}figure{margin:0}
+p{margin:.5em 0 1em;color:#ced8ce}aside{padding:1.2em 1.45em;background:#192a26;border-radius:6px}
+.caption,footer{font-size:14px;color:#bfcfc7;padding:13px 0}footer{border-top:1px solid #44534b;margin-top:24px;gap:18px;justify-content:flex-start}
+footer span{margin-right:auto}a{color:#e6d5ac;text-underline-offset:4px}
+.bar{background:#304740;height:10px;border-radius:6px;overflow:hidden;margin:8px 0 16px}.bar i{display:block;height:100%;background:#b1d7bd}
+.line span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
+details{margin:12px 0}summary{cursor:pointer;padding:8px 0}table{width:100%;max-width:640px;font-size:15px}td,th{padding:6px 12px;border-bottom:1px solid #30473a;text-align:right}td:first-child,th:first-child{text-align:left}
+#tally{font-size:14px;color:#c2d5ca}#caption{color:#efdca7}
+@media(max-width:960px){main{grid-template-columns:1fr}button{padding:6px 11px}nav{gap:8px}aside{padding:15px}}
+</style>
+<header><small>The Unwritten Lands &nbsp; / &nbsp; Wildwood</small><small>Field study &nbsp; · &nbsp; Unreal Engine 5.9</small></header>
+<h1>In the lee of a spruce</h1>
+<nav><div role="group" aria-label="Wind"><button>Wind A → B</button><button>Wind B → A</button></div><div role="group" aria-label="Camera"><button>View from A</button><button>View from B</button></div><div role="group" aria-label="Weather"><button>Rain</button><button>Clearing</button></div></nav>
+<main><figure><img id="photo" width="1280" height="720" alt="Fallen spruce"><figcaption class="caption"><span id="caption"></span><span id="receipt"></span></figcaption>
+<h2>One trunk, eleven neighbours</h2>
+<p>Five ferns, five patches of moss and a maple seedling were rooted within four metres of this spruce. The same plants occupied the same ground in both visits. The nearest fern grew 66 centimetres from the centreline. The roots of the seedling’s parent blocked the approach to a possible den. The opening stayed unoccupied.</p>
+<p>Two nearby trees shed litter that slid against the fallen spruce. Those same trees also anchored the placement of a fern 3.90 m from the trunk and a patch of moss 2.40 m away.</p><details><summary>See all eleven plants</summary><p>Horizontal distance to the trunk axis and estimated access to sunlight through the canopy. Some plants are hidden in these views.</p><table><thead><tr><th>Plant</th><th>Distance</th><th>Sun access</th></tr></thead><tbody id="plants"></tbody></table></details>
+</figure>
+<aside><small>Across the trunk &nbsp; · &nbsp; 6.26 m/s</small>
+<h2 id="lee" aria-live="polite"></h2><p>Reverse the wind and the calm patch moves across the log. The airborne litter simulation counts each update where the trunk slowed the wind.</p>
+<div class="line"><span>Side A</span><span id="neg"></span></div><div class="bar"><i id="left"></i></div>
+<div class="line"><span>Side B</span><span id="pos"></span></div><div class="bar"><i id="right"></i></div>
+<p id="tally">Across both camera holds, 1,600 frames per wind direction. One particle may contribute many times. These are simulation readings. The image is a single frame.</p>
+<small>In the selected view</small><p id="sample"></p>
+<small>Limits of this site</small><p>The trunk was on dry ground. Litter slid against the bark in only one of the four camera and wind combinations. The stills can’t show that motion. The plants were already present when observation began.</p></aside></main>
+<footer><span>Standalone editor · Wildwood · 1280 × 720</span><a href="Landing.html">Watch a birch leaf land</a><a href="Creek153.html">Listen to the creek</a></footer>
+<script>
+const data=DATA;
+const el=k=>document.getElementById(k), controls=[...document.querySelectorAll("button")], state=[0,0,0];
+function draw(){
+ const [wind,view,sky]=state, n=2*view+sky, study=data.arms[wind], [a,b]=study.counts, last=study.last_second[n];
+ controls.forEach((btn,i)=>btn.setAttribute("aria-pressed",String(state[i>>1]===(i%2))));
+ const caption=(sky?"Clearing":"Rain")+" · From "+(view?"B":"A")+" · Wind "+(wind?"B → A":"A → B");
+ el("photo").src=data.photos[4*wind+n];el("photo").alt="Fallen Wildwood spruce · "+caption;el("caption").textContent=caption;
+ el("receipt").textContent="Storm153"+(wind?"B":"A")+" · Frame 0"+(4+n);
+ el("lee").textContent="Shelter on side "+(wind?"A":"B");
+ el("neg").textContent=a;el("pos").textContent=b;
+ el("left").style.width=a/6+"%";el("right").style.width=b/6+"%";
+ el("sample").textContent=(last?"The second before this still had "+(last[0]+last[1])+" sheltered updates. ":"No particle registered shelter in the second before this still. ")+
+ "Canopy sun access beside the log was "+(100*Number(study.flanks[view][1])).toFixed(1)+"% on this side.";
+}
+controls.forEach((btn,i)=>btn.onclick=()=>{state[i>>1]=i%2;draw()});
+el("plants").innerHTML=data.plants.map(([d,name,s])=>"<tr><td>"+name+"</td><td>"+d.toFixed(2)+" m</td><td>"+(100*s).toFixed(1)+"%</td></tr>").join("");
+draw();
+</script></html>
