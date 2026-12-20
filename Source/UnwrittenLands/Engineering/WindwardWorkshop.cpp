@@ -1,5 +1,5 @@
 #include "WindwardWorkshop.h"
-#include "WalkControl.h"
+#include "WalkInstall.h"
 #include "../UI/WayfinderII/FieldDevice.h"
 #include "../Camera/GazeInteraction.h"
 #include "../Equipment/FieldAccess.h"
@@ -56,7 +56,13 @@ struct FWindwardRig
     Ingenuity::Forge::Spatial::Workbench Model;
     Ingenuity::FTouchRack Rack;
     Ingenuity::Forge::Spatial::Grant Access;
-    Ingenuity::Forge::Spatial::WalkControl Offered;
+    Ingenuity::Forge::Spatial::WalkInstall Offered;
+    Ingenuity::Forge::Spatial::WalkEnd LeadStart;
+    void DropWire()
+    {
+        LeadStart={}; Ticket=0; Offered={};
+        if (!Editing() && (Model.Previewed.Key.Sequence || Model.Previewed.Ghost)) Model.ClearDraft();
+    }
     uint64 Outside=0,Ticket=0,Painted=0;
     bool AtHandle=false;
     Ingenuity::Flex::Point Wind{};
@@ -162,7 +168,7 @@ struct FWindwardRig
     }
     Ingenuity::Forge::Spatial::Grant OutsideGrant() const
     {return {Access.Installation,Outside,Ingenuity::Forge::Spatial::Access::Edit};}
-    Ingenuity::Forge::Spatial::WalkControl AimControl(APlayerController& PC) const
+    Ingenuity::Forge::Spatial::WalkInstall AimControl(APlayerController& PC) const
     {
         using namespace WindwardDrive;
         if (!InReach(PC)) return {};
@@ -171,11 +177,16 @@ struct FWindwardRig
         const auto EyePoint=Walker->GetPawnViewLocation();
         const auto Local=[](FVector V){return Vec{V.X,V.Y,V.Z};};
         const auto& Pose=Site.Pose;
-        const auto Offer=S::WalkControl::Query(Model,OutsideGrant(),Local(Pose.InverseTransformPosition(EyePoint)),
-            Local(Pose.InverseTransformPosition(Camera)),Local(Pose.InverseTransformVectorNoScale(Direction)));
+        const auto Offer=S::WalkInstall::Aim(Model,OutsideGrant(),Local(Pose.InverseTransformPosition(EyePoint)),
+            Local(Pose.InverseTransformPosition(Camera)),Local(Pose.InverseTransformVectorNoScale(Direction)),LeadStart);
         if (!Offer.Item) return {};
         const auto Target=Pose.TransformPosition(Unreal(Offer.Target));
         if (!Path(Camera,Target) || !Path(EyePoint,Target)) return {};
+        if (LeadStart.Binding)
+        {
+            const auto First=Pose.TransformPosition(Unreal(LeadStart.At));
+            if (!Path(Camera,First) || !Path(EyePoint,First)) return {};
+        }
         return Offer;
     }
     void Step(double Dt)
@@ -281,6 +292,10 @@ void UWindwardWorkshop::Tick(float Seconds)
     if (!Rig) return;
     if (!Rig->Valid()) {Retire();return;}
     if (Rig->Editing() && !Rig->OpenFor(*Rig->Driver.Get())) Leave();
+    if (!Rig->Editing() && (Rig->LeadStart.Binding || Rig->Offered.Item) &&
+        (!Rig->InReach(*Rig->Driver.Get()) || GFrameCounter-Rig->Painted>2 ||
+         (Rig->LeadStart.Binding && !Rig->LeadStart.Current(Rig->Model,Rig->OutsideGrant()))))
+        Rig->DropWire();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Rig && Rig->Art.Motion.Finish.IsValid())
     {
@@ -392,6 +407,7 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
     Rig->Orbit={};
     Rig->Rack.Show(false);
     if (Rig->AtHandle) {Rig->Model.C.Power.Released=true;Rig->AtHandle=false;}
+    Rig->DropWire();
     Rig->Outside=Rig->Ticket=0;
     Rig->Access.Binding=Fresh();
     Rig->Access.Mode=S::Access::Edit;
@@ -465,24 +481,64 @@ void UWindwardWorkshop::Leave()
     }
 }
 
+uint64 UWindwardWorkshop::WireBinding(const APlayerController& PC) const
+{
+    return Rig && Rig->Driver.Get()==&PC ? Rig->LeadStart.Binding : 0;
+}
+bool UWindwardWorkshop::CancelWire(APlayerController& PC,uint64 Binding)
+{
+    if (!Binding || WireBinding(PC)!=Binding) return false;
+    Rig->DropWire();
+    return true;
+}
+
 bool UWindwardWorkshop::OfferControl(APlayerController& PC,WayfinderII::FDeviceView& Offer)
 {
     using namespace WindwardDrive;
     if (!Rig || Rig->Driver.Get()!=&PC) return false;
     Rig->Ticket=0;
-    const auto Hit=Rig->AimControl(PC);
-    if (!Hit.Item) return false;
+    if (Rig->Editing()) return false;
+    auto& W=Rig->Model;
+    const auto& Start=Rig->LeadStart;
+    if (Start.Binding && (!Rig->InReach(PC) || !Start.Current(W,Rig->OutsideGrant())))
+    {Rig->DropWire();return false;}
+    auto Hit=Rig->AimControl(PC);
+    if (Hit.Item && Hit.Installing() && Hit.Gate.Status==S::Result::Available)
+    {
+        if (!Hit.Same(Rig->Offered) || !W.Previewed.Key.Sequence)
+            Hit.Preview(W,Rig->OutsideGrant(),Start);
+    }
+    else if (W.Previewed.Key.Sequence || W.Previewed.Ghost) W.ClearDraft();
+    if (!Hit.Item && !Start.Binding) {Rig->Offered={};return false;}
     Rig->Offered=Hit;
     Rig->Painted=GFrameCounter;
     Offer={};
     Offer.Relevant=true;
-    Offer.Binding=Rig->Outside;
+    Offer.Binding=Start.Binding ? Start.Binding : Rig->Outside;
+    if (Start.Binding)
+    {
+        Offer.Phase=WayfinderII::EDevicePhase::Wire;
+        Offer.OriginCm=Rig->Site.Pose.TransformPosition(Unreal(Start.At));
+    }
     Offer.Revision=Rig->Model.C.Revision;
     Offer.Ticket=Rig->Ticket=Fresh();
     Offer.Pin=-3;
     Offer.Subject=Hit.Item;
     Offer.AimCm=Rig->Site.Pose.TransformPosition(Unreal(Hit.Target));
-    Offer.Part=Hit.Op==S::Operation::Crank ? TEXT("Workshop crank") : TEXT("Workshop switch");
+    if (!Hit.Item)
+    {
+        Offer.AimCm=Offer.OriginCm.GetValue();
+        Offer.Part=TEXT("Workshop wire");
+        Offer.Reason=TEXT("Aim at another visible post within reach");
+        return true;
+    }
+    if (Hit.Pin>=0)
+    {
+        const auto& P=W.C.Built.Parts[W.C.Built.Index(Hit.Item)];
+        Offer.Part=FString::Printf(TEXT("%s  %d"),UTF8_TO_TCHAR(Ingenuity::Forge::Name(P.Type)),Hit.Pin);
+    }
+    else if (Hit.Installing()) Offer.Part=TEXT("Normally closed roller");
+    else Offer.Part=Hit.Op==S::Operation::Crank ? TEXT("Workshop crank") : TEXT("Workshop switch");
     Offer.Allowed=Hit.Gate.Status==S::Result::Available;
     if (Offer.Allowed) Offer.Verb=UTF8_TO_TCHAR(Hit.Verb());
     else Offer.Reason=UTF8_TO_TCHAR(Hit.Gate.Detail);
@@ -497,8 +553,13 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::UseControl(APlayerController
     Rig->Ticket=0;
     auto* Host=Cast<AHorizonController>(&PC);
     if (!Host || FFieldAccess::Read(*Host).BlocksNewInteraction() || GFrameCounter-Rig->Painted>1 ||
-        !Seen.Allowed || !Seen.Relevant || Seen.Phase!=WayfinderII::EDevicePhase::Idle || Seen.Pin!=-3 ||
-        Seen.Binding!=Rig->Outside || Seen.Revision!=Rig->Model.C.Revision ||
+        !Seen.Allowed || !Seen.Relevant || Seen.Pin!=-3 ||
+        Seen.Phase!=(Rig->LeadStart.Binding ? WayfinderII::EDevicePhase::Wire : WayfinderII::EDevicePhase::Idle) ||
+        Seen.Binding!=(Rig->LeadStart.Binding ? Rig->LeadStart.Binding : Rig->Outside) ||
+        Seen.OriginCm.IsSet()!=(Rig->LeadStart.Binding!=0) ||
+        (Seen.OriginCm.IsSet() && !Seen.OriginCm.GetValue().Equals(
+            Rig->Site.Pose.TransformPosition(Unreal(Rig->LeadStart.At)),.01)) ||
+        Seen.Revision!=Rig->Model.C.Revision ||
         Seen.Subject!=Rig->Offered.Item || Seen.Verb!=UTF8_TO_TCHAR(Rig->Offered.Verb()) ||
         !Seen.AimCm.Equals(Rig->Site.Pose.TransformPosition(Unreal(Rig->Offered.Target)),.01))
         return No("Workshop control changed");
@@ -506,7 +567,9 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::UseControl(APlayerController
     if (!Rig->Offered.Same(Now)) return No("Workshop control moved or blocked");
     const auto Right=Rig->OutsideGrant();
     auto& W=Rig->Model;
-    const auto ResultNow=W.Act(Right,S::Detail::Mark(Right,W.C),Now.Op,Now.Item);
+    const auto Key=Now.Mode==S::WalkInstall::Tool::Start ? (Fresh() | (uint64(1)<<63)) : 0;
+    const auto ResultNow=Now.Use(W,Right,Rig->LeadStart,Key);
+    Rig->Offered={};
     if (ResultNow.Status==S::Result::Committed && Now.Op==S::Operation::Crank)
         Rig->AtHandle=!Now.WasTurning;
     W.Refresh(Rig->Access);

@@ -783,6 +783,15 @@ WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
     if (!Runtime || !FieldDeviceDetail::Eligible(PC)) return {};
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
+    {
+        WayfinderII::FDeviceView HeldView;
+        if (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+            Runtime->Machine->Mode!=WayfinderII::EDevicePhase::Idle))
+        {Board->CancelWire(PC,Board->WireBinding(PC));return {};}
+        Board->OfferControl(PC,HeldView);
+        return HeldView;
+    }
     if (Runtime->Machine)
     {
         auto& Host=*Runtime->Machine;
@@ -804,6 +813,14 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     if (!Runtime || !Host || !Eligible(PC)) return Denied(TEXT("Stand on firm ground in solo play"));
     const auto State=Host->LocalWalkState();
     if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return Denied(TEXT("Finish arriving first"));
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
+    {
+        if (Seen.Pin!=-3 || Key!=Action::Use || Seen.Phase!=Phase::Wire ||
+            Seen.Binding!=Board->WireBinding(PC) || (Runtime->Machine &&
+            (Runtime->Machine->Driver.Get()!=&PC || !Runtime->Machine->Valid() || Runtime->Machine->Mode!=Phase::Idle)))
+            return Denied(TEXT("Finish the workshop wire or cancel"));
+        return Result(Board->UseControl(PC,Seen));
+    }
     if (Seen.Pin==-3 && Key!=Action::Start)
     {
         if (Key!=Action::Use) return Denied(TEXT("Use the control from the front"));
@@ -831,12 +848,16 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
 void FFieldDevices::Cancel(APlayerController& PC,uint64 Binding)
 {
     auto* Runtime=FieldFor(PC);
-    if (!Runtime || !Runtime->Machine) return;
+    if (!Runtime) return;
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->CancelWire(PC,Binding)) return;
+    if (!Runtime->Machine) return;
     auto& Host=*Runtime->Machine;
     if (Host.Driver.Get()==&PC && Binding && Host.Binding==Binding) Host.Reset();
 }
 void FFieldDevices::Retire(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
+    if (Runtime)
+        if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->CancelWire(PC,Board->WireBinding(PC));
     if (Runtime && Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) Runtime->EndSession();
 }

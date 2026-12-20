@@ -40,6 +40,9 @@ class FDevicePrompt
     static bool Active(const FDeviceView& V) { return V.Phase!=EDevicePhase::Idle; }
     void Remember(AHorizonController& PC,const FDeviceView& V)
     {
+        // An invalid ground read can hide an outstanding board draft. Release
+        // only the previously held binding, never an incoming replacement.
+        if (FieldOffer::Lost(Owned,Active(V),V.Binding)) FFieldDevices::Cancel(PC,Owned);
         Player=&PC;
         Body=PC.GetPawn();
         Owned=Active(V) ? V.Binding : 0;
@@ -72,8 +75,9 @@ public:
         const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
         if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
         const bool Lead=FieldOffer::Wire(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin);
-        // The field view of the Workshop only operates the aimed control.
-        // Starting a separate ground placement still uses its own fresh read.
+        // Cancel was handled above. In a board wire draft only the second
+        // explicit Use is meaningful, including when no destination is aimed at.
+        if (FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin) && K!=Key::Use) return true;
         if (FieldOffer::Board(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin)
             && K!=Key::Use && K!=Key::Start) return true;
         if (Lead && K==Key::Move) return true;
@@ -114,7 +118,8 @@ public:
         const bool Lead=FieldOffer::Wire(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         const bool Post=!EditingNow && Seen.Relevant && Seen.Subject && (Seen.Pin==0 || Seen.Pin==1);
         const bool Board=FieldOffer::Board(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
-        const bool Wiring=Lead || Post || Board;
+        const bool Connecting=FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin);
+        const bool Wiring=Lead || Post || Board || Connecting;
         if (DeniedSubject && ((DeniedPin==-3 && !Board) || (Seen.Subject && Seen.Relevant &&
             (Wiring || DeniedPin!=-1) &&
             (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))))
@@ -154,7 +159,7 @@ public:
             if (Visible(Seen.OriginCm.GetValue(),A))
             {
                 Mark(A,8);
-                if (Visible(Seen.AimCm,B))
+                if ((!Connecting || Seen.Subject) && Visible(Seen.AimCm,B))
                 {
                     const auto Delta=B-A;
                     const int Segments=FMath::Clamp(FMath::RoundToInt(Delta.Size()/(12.*Scale)),1,32);
@@ -173,7 +178,7 @@ public:
             if (!Use.IsEmpty()) Main=Use+TEXT(" - ")+Seen.Verb;
         }
         if (Relevant && Main.IsEmpty()) Main=Seen.Reason;
-        if (EditingNow && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
+        if (EditingNow && !Connecting && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
             Main=Main.IsEmpty() ? Seen.Part : Seen.Part+TEXT("    ")+Main;
         FString Hints;
         auto Hint=[&](Key K,const TCHAR* Text)
@@ -228,7 +233,7 @@ public:
         // Keep the action or denial at the reticle. Idle control and wiring details come
         // from this same offer, including current only when measured.
         const bool Detail=Wiring && !Seen.Part.IsEmpty() && Seen.Part!=Main &&
-            (!Board || !Main.Contains(Seen.Part));
+            (!(Board || Connecting) || !Main.Contains(Seen.Part));
         float Offset=80.f;
         if (Detail)
         {
