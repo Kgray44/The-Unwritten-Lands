@@ -37,7 +37,7 @@ def notes(path):
                 world, x, y, count, planned = map(int, fields[1:6])
                 assert (world,x,y) not in owners and 0 <= planned <= count <= 400
                 owners[world,x,y] = (count,planned)
-    assert len(sites) == 16 and len(owners) == 64
+    assert len(sites) in (16,24) and len(owners) == 64
     assert sum(t[1] for t in owners.values()) == len(models)
     return sites, models, owners
 
@@ -103,7 +103,37 @@ def changes(before, after, layer):
     return [len(a.keys()-b.keys()),len(b.keys()-a.keys()),sum(a[k]!=b[k] for k in a.keys() & b.keys())]
 
 
-def report(grid, sample, trees, trial, meshes, alpha):
+def arc_width(mask):
+    # Number of consecutive one-degree directions, wrapping past zero degrees.
+    assert mask.shape == (360,) and mask.dtype == np.bool_
+    blocked = np.flatnonzero(~mask)
+    return 360 if not len(blocked) else int(np.diff(np.r_[blocked, blocked[0]+360]).max()-1)
+
+
+def wall(depth, earth):
+    # Aligned first surface from waist to head in a 3 m depth band.
+    # Exclude terrain-first, foreground and disconnected vertical hits.
+    j = [int(np.flatnonzero(P.Heights == h)[0]) for h in (.90,1.25,1.58,1.90)]
+    d = depth[j]
+    valid = ((d >= 5.) & (d <= 20.) & (d < earth[j])).all(axis=0)
+    v = np.where(valid, d, 0.)
+    return valid & (v.max(axis=0)-v.min(axis=0) <= 3.)
+
+
+def verify_wall():
+    d = np.full((len(P.Heights),360),np.inf)
+    land = d.copy()
+    assert not wall(d,land).any() and arc_width(~wall(d,land)) == 360
+    d[:,[-2,-1,0,1,2]] = 7.
+    assert arc_width(wall(d,land)) == 5
+    d[P.Heights==1.58,1] = 10.01
+    land[P.Heights==.90,2] = 6.
+    assert arc_width(wall(d,land)) == 3
+    d[P.Heights==1.90,0] = 4.99
+    assert arc_width(wall(d,land)) == 2
+
+
+def report(grid, sample, trees, trial, meshes, alpha, spread=None):
     eye = sample[:3]
     assert abs(P.elevation(grid,*eye[:2])-eye[2]) < 1.e-6
     sky = P.terrain(grid, eye, Z.Ray[:,:2], [1.58], 1.)[0]
@@ -136,7 +166,11 @@ def report(grid, sample, trees, trial, meshes, alpha):
     cases = [("A31",original),("A55light" if meshes.maples else "A55",spruce)]
     if meshes.maples:
         cases.append((adult,parent))
-    for label, rows in (("control",trees),("flank",trial)):
+    studies = [("control",trees),("flank",trial)]
+    if spread is not None:
+        studies.append(("spread",spread))
+    parts = {}
+    for label, rows in studies:
         shrub, maple, underleaf, floor = (P.Layer(sky) for _ in range(4))
         for r in rows.values():
             if r[0] == 2:
@@ -148,6 +182,9 @@ def report(grid, sample, trees, trial, meshes, alpha):
                 else:
                     shrub.add(r,eye,alpha,ground,False)
         assert maple.tris == underleaf.tris
+        parts[label+"Wood"] = (shrub,maple,None)
+        parts[label+"All"] = (shrub,maple,floor)
+        parts[label+"A52"] = (shrub,underleaf,floor)
         cases.extend([(label+"Wood",P.Layer(sky).merge([parent,shrub,maple])),
                       (label+"All",P.Layer(sky).merge([parent,shrub,maple,floor])),
                       (label+"A52",P.Layer(sky).merge([parent,shrub,underleaf,floor]))])
@@ -160,9 +197,12 @@ def report(grid, sample, trees, trial, meshes, alpha):
         compare = {"A31":"A31","A55":"A31","A55light":"A31","A55+A56":"A55light",
                    "controlWood":adult,"controlAll":adult,
                    "controlA52":"controlAll","flankWood":"controlWood",
-                   "flankAll":"controlAll","flankA52":"flankAll"}[label]
+                   "flankAll":"controlAll","flankA52":"flankAll",
+                   "spreadWood":"flankWood","spreadAll":"flankAll","spreadA52":"spreadAll"}[label]
         before = dict(cases)[compare]
         prior = np.minimum(before.depth,earth)
+        same_band, old_band = wall(layer.depth,earth), wall(before.depth,earth)
+        young, broad, herbs = parts.get(label,(None,None,None))
         for j,h in enumerate(P.Heights):
             hit = (layer.depth[j] < earth[j]) & (layer.depth[j] <= 20.)
             soil = ~hit & (earth[j]<=20.)
@@ -170,18 +210,28 @@ def report(grid, sample, trees, trial, meshes, alpha):
             far = hit & (layer.depth[j]>=5.)
             gained = far & (prior[j]>20.)
             lost = gap & (prior[j]<=20.)
-            closed = np.flatnonzero(~gap)
-            arc = E.Angles if not len(closed) else np.diff(np.r_[closed,closed[0]+E.Angles]).max()-1
+            arc = arc_width(gap)
+            # Credit only the first visible surface. Break an exact tie
+            # in stable order adult, compact/leader, stool, then herbs.
+            other = hit.copy()
+            ownership = []
+            for portion in (parent if young is not None else layer, young, broad, herbs):
+                take = other & (layer.depth[j] == portion.depth[j]) if portion is not None else np.zeros_like(hit)
+                ownership.append((take & far).mean())
+                other &= ~take
+            assert not other.any() and abs(sum(ownership)-far.mean()) < 1.e-12
             med = np.median(np.where(gap,21.,np.minimum(layer.depth[j],earth[j])))
             added = layer.tris-parent.tris
             baseline = (parent.depth[j]>20.) & (earth[j]>20.)
             unique = (far & baseline).mean()
-            efficiency = 100000.*unique/added if added>0 and label.startswith(("control","flank")) else ""
+            efficiency = 100000.*unique/added if added>0 and label.startswith(("control","flank","spread")) else ""
             yield [label,compare,h,*layer.bands.mean(axis=1),*layer.sky.report(),soil.mean(),hit.mean(),
                    gap.mean(),far.mean(),gained.mean(),lost.mean(),arc,med,layer.meshes,layer.tris,
                    layer.tris-before.tris,layer.tris-control.tris,efficiency,
                    uphill.sum(),(uphill & far).sum(),(uphill & soil).sum(),
-                   downhill.sum(),(downhill & far).sum(),(downhill & soil).sum()]
+                   downhill.sum(),(downhill & far).sum(),(downhill & soil).sum(), *ownership,
+                   same_band.mean(),arc_width(same_band),(same_band & ~old_band).mean(),
+                   (old_band & ~same_band).mean(),arc_width(far)]
 
 
 def main(arbor, path, binary):
@@ -191,13 +241,24 @@ def main(arbor, path, binary):
     import Branchlets
     alpha = np.frombuffer(Branchlets.build(),np.uint8).reshape(1024,1024,4)[:,:,3].astype(float)/255.
     P.verify()
+    verify_wall()
     sites, plans, owners = notes(path)
-    (key,grid,eyes,original), (k,land,stations,trial) = P.read(path)
+    records = list(P.read(path))
+    assert len(records) in (2,3) and len(sites) == 8*len(records)
+    (key,grid,eyes,original), (k,land,stations,trial) = records[:2]
     assert (key[10],k[10]) == ("3","4") and key[:7]==k[:7]
     assert key[9] == k[9] and key[11:] == k[11:]
     assert key[7]!=k[7] and key[8]!=k[8] and np.array_equal(grid,land) and np.array_equal(eyes,stations)
     assert signature(original,0)==signature(trial,0)
+    spread = None
     delta = changes(original,trial,1)+changes(original,trial,2)
+    if len(records) == 3:
+        ticket,terrain,coords,spread = records[2]
+        assert ticket[10] == "5" and ticket[:7] == k[:7] and ticket[9] == k[9] and ticket[11:] == k[11:]
+        assert all(len({key[i],k[i],ticket[i]}) == 3 for i in (7,8))
+        assert np.array_equal(terrain,grid) and np.array_equal(eyes,coords)
+        assert signature(spread,0) == signature(original,0)
+        second = changes(trial,spread,1)+changes(trial,spread,2)
     out = csv.writer(sys.stdout)
     out.writerow(("Seed Layout Terrain Ecology Sample X Y Z Grade Coast Bank TrunkMargin "
         "Breakage Disturbance Regrowth Shade Sun Soil Bedrock "
@@ -205,17 +266,24 @@ def main(arbor, path, binary):
         "Arm Against Eye Low Young Mid High Top Sky ZenithPlants ZenithGround "
         "Earth Plant Open First5to20 OpenTo5to20 NewlyOpen ArcDeg Median21 "
         "Meshes TrisL1 DeltaL1 AgainstControlL1 GainPer100k "
-        "UpRays Up5to20 UpEarth DownRays Down5to20 DownEarth").split())
+        "UpRays Up5to20 UpEarth DownRays Down5to20 DownEarth "
+        "AdultFar SaplingFar StoolFar HerbFar WaistHead WallDeg NewWall LostWall FarDeg "
+        "PlacementFrom PlacementTo").split())
     with open(binary,"rb") as src:
         meshes = Meshes(src,key,original,plans,owners)
         for eye in eyes:
             u,v=map(int,eye[:2])
             fields=sites[3,u,v]
             assert np.array_equal(fields,sites[4,u,v])
+            if spread is not None:
+                assert np.array_equal(fields,sites[5,u,v])
             prefix=[*key[:3],key[5],"holdout" if v<0 else "primary",*(eye[:2]+meshes.origin),*eye[2:],
-                    P.path_margin(original,eye[:3]),*fields,*delta]
-            for values in report(grid,eye,original,trial,meshes,alpha):
-                out.writerow(prefix+values)
+                    P.path_margin(original,eye[:3]),*fields]
+            for values in report(grid,eye,original,trial,meshes,alpha,spread):
+                if values[0].startswith("spread"):
+                    out.writerow(prefix+second+values+["flank","spread"])
+                else:
+                    out.writerow(prefix+delta+values+["control","flank"])
 
 
 if __name__=="__main__":

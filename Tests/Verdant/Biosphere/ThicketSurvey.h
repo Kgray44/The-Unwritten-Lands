@@ -60,7 +60,7 @@ struct LowerPotential
 };
 template<class Source,class Adults,class Rights>
 std::vector<U::Shoot> Bundle(const U::Key& k,const Source& src,const Adults& atlas,const Rights& rights,
-                             int x,int y,unsigned budget)
+                             int x,int y,unsigned budget,U::Counts* work=nullptr)
 {
     auto plan=std::make_unique<U::Plan>();
     assert(plan->Begin(k,x,y) && !plan->Resolve(k));
@@ -68,6 +68,7 @@ std::vector<U::Shoot> Bundle(const U::Key& k,const Source& src,const Adults& atl
         assert(j<U::Plan::Steps && plan->Step(k,src,atlas,rights,budget));
     const auto rows=plan->Resolve(k);
     assert(rows && plan->TileX()==x && plan->TileY()==y);
+    if (work) *work=plan->Stats();
     std::vector<U::Shoot> copy(rows->begin(),rows->end());
     auto bad=k;
     ++bad.Events;

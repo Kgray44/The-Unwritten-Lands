@@ -44,7 +44,8 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
         if (k!=key || i<0 || j<0 || i>=4 || j>=4) return {};
         return std::span<const L::Plant>(blocks[j*4+i]);
     };
-    const auto run=[&](int x,int y,unsigned budget)
+    L::Counts cost{};
+    const auto run=[&](int x,int y,unsigned budget,bool count)
     {
         auto plan=std::make_unique<L::Plan>();
         assert(plan->Begin(key,x,y));
@@ -53,6 +54,13 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
             assert(n<L::Plan::Steps && plan->Step(key,src,atlas,shrubs,rights,budget));
         const auto result=plan->Resolve(key);
         assert(result && plan->TileX()==x && plan->TileY()==y && !plan->Stats().Nursed);
+        if (count)
+        {
+            const auto& t=plan->Stats();
+            cost.Centres+=t.Centres;cost.Sheltered+=t.Sheltered;cost.AttemptsMade+=t.AttemptsMade;
+            cost.Prior+=t.Prior;cost.Unsupported+=t.Unsupported;cost.Thin+=t.Thin;
+            cost.Lost+=t.Lost;cost.Accepted+=t.Accepted;
+        }
         auto missing=key;
         ++missing.Colonies;
         assert(!plan->Resolve(missing));
@@ -67,7 +75,7 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
     for (int i=3;i>=0;--i)
     {
         auto& b=blocks[j*4+i];
-        b=run(x0+i-2,y0+j-2,17);
+        b=run(x0+i-2,y0+j-2,17,true);
         total+=unsigned(b.size());
         for (const auto& r:b)
         {
@@ -83,7 +91,7 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
     {
         assert(L::Complete(key,x,y,read));
         const auto rows=read(key,x,y);
-        const auto slow=run(x,y,1);
+        const auto slow=run(x,y,1,false);
         assert(rows && rows->size()==slow.size());
         for (std::size_t i=0;i<slow.size();++i)
         {
@@ -105,6 +113,10 @@ void Herbs(const U::Key& stamp,const Source& src,const Atlas& atlas,const Shrubs
 #ifdef V3_OPTICS
     Optics::Emit(key,src,atlas,shrubs,read,x0,y0,arm ? arm : stamp.Fringe ? 2u : unsigned(upper.Vertical));
 #endif
+    assert(total==cost.Accepted);
+    if (arm) std::printf("herbwork arm=%u centres=%u sheltered=%u tried=%u prior=%u unsupported=%u "
+        "thin=%u competitors=%u owned=%u\n",arm,cost.Centres,cost.Sheltered,cost.AttemptsMade,
+        cost.Prior,cost.Unsupported,cost.Thin,cost.Lost,cost.Accepted);
     auto bad=key;
     bad.Tag=0x56;
     assert(!bad.Valid());

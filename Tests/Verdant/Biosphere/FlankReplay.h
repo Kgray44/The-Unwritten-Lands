@@ -186,13 +186,23 @@ void Arm(const U::Key& key,const Source& src,const S::Atlas& atlas,const Parents
         return std::span<const U::Shoot>(tiles[v*6+u]);
     };
     unsigned rows=0,groups=0,uphill=0;
+    const unsigned arm=key.Spread ? 5u : key.Flank ? 4u : 3u;
+    U::Counts cost{};
+    // Accepted full envelopes, no assumption of actual leaf coverage.
+    // Distance measures room to the closest adult, censored at 4 m.
+    unsigned stratified[3][3][3]{}; // slope x shoulder x form group
     std::uint64_t digest=14695981039346656037ull;
     for (int step=0;step<36;++step)
     {
         const int n=key.Flank ? 35-step : step;
         const int i=n%6+x-3,j=n/6+y-3;
         auto& shoots=tiles[n];
-        shoots=S::Bundle(key,src,parents,rights,i,j,19);
+        U::Counts work{};
+        shoots=S::Bundle(key,src,parents,rights,i,j,19,&work);
+        cost.Patches+=work.Patches;cost.Opening+=work.Opening;cost.Attempted+=work.Attempted;
+        cost.Unsupported+=work.Unsupported;cost.Prior+=work.Prior;cost.Thin+=work.Thin;
+        cost.Rival+=work.Rival;cost.Accepted+=work.Accepted;
+        assert(work.Accepted==shoots.size());
         if (i==x && j==y)
         {
             const auto slow=S::Bundle(key,src,parents,rights,i,j,1);
@@ -226,11 +236,34 @@ void Arm(const U::Key& key,const Source& src,const S::Atlas& atlas,const Parents
             ++rows;
             groups+=unsigned(!q.Ordinal);
             uphill+=unsigned(p->Grade>.22);
+            double freeM=4.;
+            assert(T::Nearby(key.Forest,t.X,t.Y,4.+q.HoldM()+T::LargestSweepM,parents,
+                [&](const T::Row& adult)
+                {
+                    const double d=std::hypot(adult.Tree.X-t.X,adult.Tree.Y-t.Y);
+                    freeM=std::min(freeM,d-adult.SweepM()-q.HoldM());
+                }));
+            assert(freeM>0.); // this survey has no band discounts
+            const unsigned kind=t.Form==206 ? 0u :
+                t.Form==111 || t.Form==112 || t.Form==311 ? 1u : 2u;
+            ++stratified[p->Grade>.40 ? 2 : p->Grade>.22 ? 1 : 0][freeM>=4. ? 2 : freeM>=1. ? 1 : 0][kind];
         }
     }
     std::printf("arm55 lower=%llx flank=%d rows=%u centres=%u slopes=%u sig=%016llx\n",
         key.Lower,int(key.Flank),rows,groups,uphill,digest);
-    S::Herbs(key,src,atlas,read,masks,x,y,key.Flank ? 4u : 3u);
+    std::printf("woodwork arm=%u centres=%u opening=%u tried=%u unsupported=%u prior=%u "
+        "thin=%u competitors=%u owned=%u\n",arm,cost.Patches,cost.Opening,cost.Attempted,
+        cost.Unsupported,cost.Prior,cost.Thin,cost.Rival,cost.Accepted);
+    unsigned accounted=0;
+    for (unsigned g=0;g<3;++g)
+    for (unsigned d=0;d<3;++d)
+    {
+        const auto& n=stratified[g][d];
+        accounted+=n[0]+n[1]+n[2];
+        std::printf("shoulder arm=%u slope=%u free=%u stool=%u leaders=%u compact=%u\n",arm,g,d,n[0],n[1],n[2]);
+    }
+    assert(accounted==rows);
+    S::Herbs(key,src,atlas,read,masks,x,y,arm);
 }
 
 template<class Source>
@@ -249,6 +282,14 @@ void Run(const T::Ticket& k,const Source& src,const S::Atlas& control,const char
     const F::Rights bias{fresh,old,after,parents};
     Arm(old,src,ledger->Atlas,parents,before,before,x,y);
     Arm(fresh,src,ledger->Atlas,parents,bias,after,x,y);
+#ifdef V3_SPREAD
+    Shoulders();
+    const U::Key wide{k,old.Events,0xdead0022,true,true,true};
+    const StaticRights<Source> wideMasks{{src,wide,false}};
+    const F::Rights shoulder{wide,old,wideMasks,parents};
+    assert(!bias.Current(wide) && !shoulder.Current(fresh));
+    Arm(wide,src,ledger->Atlas,parents,shoulder,wideMasks,x,y);
+#endif
     assert(src.Current(k));
     Geometry(src,*ledger,output,x,y);
     std::printf("paired55 seed=%u models=%u potential_only=1\n",k.Seed,models);

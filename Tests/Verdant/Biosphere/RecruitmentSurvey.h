@@ -29,7 +29,7 @@ inline void Crossing()
 {
     const E::Stamp stamp{{232,18,19,20,21,22},23};
     const R::U::Key k{stamp.Forest,stamp.Events,24,true,true};
-    const R::L::Key small{k,25,0x53};
+    const R::L::Key herbKey{k,25,0x53};
     const V::Cell west{-1,0},east{0,0};
     V::Claim log{{{-1,32},0},-.5,32.5,{},V::Bed{{-3.,32.5,4.},{2.,32.5,4.},.9}};
     for (int n=0;n<=20;++n)
@@ -53,7 +53,7 @@ inline void Crossing()
     };
     const auto sealed=[&](E::Stamp s){return current && s==stamp;};
     assert(a->Consistent(read) && b->Consistent(read));
-    Host fixed{small};
+    Host fixed{herbKey};
     const R::Rights rights{stamp,fixed,read,sealed};
     R::U::Shoot shoot{};
     shoot.RootM=.34;shoot.SweepM=.60;shoot.LowM=3.77;shoot.HighM=6.15;
@@ -62,28 +62,28 @@ inline void Crossing()
     const auto response=rights.Nurse(k,x,y);
     const double q=6./7.;
     assert(response && std::abs(*response-.9*q*q*(3.-2.*q))<1.e-12);
-    assert(response==rights.Nurse(small,x,y));
+    assert(response==rights.Nurse(herbKey,x,y));
     assert(rights.Nurse(k,x,32.5)==0. && rights.Nurse(k,x,36.5)==0.);
-    assert(rights.Clear(k,shoot)==true && rights.Clear(small,shoot)==true);
+    assert(rights.Clear(k,shoot)==true && rights.Clear(herbKey,shoot)==true);
     shoot.Tree.Y=32.5+.2+shoot.HoldM();
     assert(rights.Nurse(k,x,shoot.Tree.Y)>0. && rights.Clear(k,shoot)==false);
-    assert(rights.Clear(small,shoot)==false);
+    assert(rights.Clear(herbKey,shoot)==false);
     missing=true;
     fixed.Free=false;
-    assert(!rights.Clear(k,shoot) && !rights.Nurse(small,x,y));
+    assert(!rights.Clear(k,shoot) && !rights.Nurse(herbKey,x,y));
     missing=false;
     shoot.Tree.Y=y;
-    assert(rights.Clear(k,shoot)==false && rights.Clear(small,shoot)==false);
+    assert(rights.Clear(k,shoot)==false && rights.Clear(herbKey,shoot)==false);
     fixed.Free.reset();
-    assert(!rights.Clear(k,shoot) && !rights.Clear(small,shoot));
+    assert(!rights.Clear(k,shoot) && !rights.Clear(herbKey,shoot));
     fixed.Free=true;
-    auto wrong=small;
+    auto wrong=herbKey;
     ++wrong.Colonies;
     assert(!rights.Clear(wrong,shoot));
     ++wrong.Upper.Events;
     assert(!rights.Nurse(wrong.Upper,x,y));
     current=false;
-    assert(!rights.Clear(k,shoot) && !rights.Nurse(small,x,y));
+    assert(!rights.Clear(k,shoot) && !rights.Nurse(herbKey,x,y));
     std::printf("cross-tile nurse at 1m=%.8f tangent veto held on both layers\n",*response);
 }
 }

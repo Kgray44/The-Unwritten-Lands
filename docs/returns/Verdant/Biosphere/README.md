@@ -2,6 +2,8 @@
 
 **Province** · [Fresh woodland, thickets, low colonies and paired sightlines](Province.md). Source trial. The first Core terrain run reached a forest assertion. The corrected reader compiled and awaits replay.
 
+**Province extensions** · [Individual spruce and maple](ModelTrial.md), [sheltered thickets and optical controls](Flank.md), [regeneration next to logs](Recruitment.md) and [water and traversal checks](ProvincePassage.md). Optional source trials only. Existing saves and released populations stay unchanged.
+
 **Bower** · [Four denser shrub meshes and a measured space comparison for young trees](Bower.md). Private authoring passed. Native play review is separate.
 
 **Survey133B** · [Native footprint corrections and the matched placement replay](Survey133.md) supersede estimated radii for these inputs.

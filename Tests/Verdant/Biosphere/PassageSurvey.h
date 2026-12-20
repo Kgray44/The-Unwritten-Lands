@@ -68,8 +68,8 @@ inline void Crossing(const T::Ticket& k,const Verdant::Province::Chart& chart,
     };
     const W::Coverage water{w,g,high,active};
     const U::Key key{k,87,88,true,true};
-    const L::Key small{key,89,0x53};
-    Fixed fixed{small};
+    const L::Key herbKey{key,89,0x53};
+    Fixed fixed{herbKey};
     const W::Claims masks{water,fixed};
     const T::Surface surface{chart,g,masks};
     T::Row adult{};
@@ -80,7 +80,7 @@ inline void Crossing(const T::Ticket& k,const Verdant::Province::Chart& chart,
     U::Shoot shoot{{(std::uint64_t(k.Seed)<<32)|0x52000001ull,113,.25,.25,4.,1.,0.},
         .34,.60,3.77,6.15,2,1};
     assert(masks.Clear(k,root)==true && masks.Clear(key,shoot)==true &&
-        masks.Clear(small,shoot)==true && !masks.Clear(k,T::Query{adult,radius-.001}));
+        masks.Clear(herbKey,shoot)==true && !masks.Clear(k,T::Query{adult,radius-.001}));
     // Root centres and the bare roots remain dry. The full signed water
     // buffer of the adult is wet, then the shoot buffer becomes wet too.
     clearance=.25;
@@ -88,7 +88,7 @@ inline void Crossing(const T::Ticket& k,const Verdant::Province::Chart& chart,
     assert(worst && std::abs(worst->GapM+.0274)<1.e-9);
     assert(masks.Clear(k,root)==false && masks.Clear(key,shoot)==true);
     clearance=.20;
-    assert(masks.Clear(key,shoot)==false && masks.Clear(small,shoot)==false);
+    assert(masks.Clear(key,shoot)==false && masks.Clear(herbKey,shoot)==false);
     rise=0.;
     // The 10 mm freeboard and 2 mm readback allowance are both closed.
     clearance=.012;
@@ -97,7 +97,7 @@ inline void Crossing(const T::Ticket& k,const Verdant::Province::Chart& chart,
     assert(masks.Clear(k,root)==true);
     absent=true;
     fixed.Free=false;
-    assert(!masks.Clear(k,root) && !masks.Clear(small,shoot));
+    assert(!masks.Clear(k,root) && !masks.Clear(herbKey,shoot));
     absent=false;
     assert(masks.Clear(k,root)==false);
     fixed.Free.reset();

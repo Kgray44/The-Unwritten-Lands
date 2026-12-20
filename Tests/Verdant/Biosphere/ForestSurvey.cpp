@@ -1,8 +1,8 @@
 // Offline terrain opportunity only. NO admission, water certification,
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
-#if defined(V3_BRANCHES) && !defined(V3_FLANK)
-#error V3_BRANCHES requires V3_FLANK
+#if (defined(V3_BRANCHES) || defined(V3_SPREAD)) && !defined(V3_FLANK)
+#error V3_BRANCHES and V3_SPREAD require V3_FLANK
 #endif
 #include "Verdant/Terra/ProvinceGround.h"
 #ifdef V3_PASSAGE

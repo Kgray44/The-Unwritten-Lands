@@ -16,8 +16,9 @@ struct Key
     std::uint64_t Events{},Lower{};
     bool Fringe{}; // separate Lower revision, never inferred from loaded art
     bool Flank{}; // requires the paired A55 reader and a distinct Lower stamp
+    bool Spread{}; // requires Flank and an independent Lower stamp
     bool operator==(const Key&) const=default;
-    bool Valid() const {return Forest.Valid() && Events && Lower;}
+    bool Valid() const {return Forest.Valid() && Events && Lower && (!Spread || Flank);}
 };
 struct Shoot
 {
@@ -110,6 +111,51 @@ struct Margin
 {
     double Room{},Edge{},TowardX{},TowardY{},Distance{},Nurse{};
 };
+// A stool on one side of an established centre and a taller successor
+// on the other. The existing two long-axis offers move along the contour.
+// No added candidate, retried placement, smaller footprint or distant read.
+inline bool Extend(const Margin& rim,double opening,double soil,double light,
+                   double renewal,double draw)
+{
+    if (rim.Edge<=.075 || opening>=.62) return false;
+    const double pressure=Coast::Ramp(.075,.40,rim.Edge)*Coast::Ramp(.31,.65,soil)*
+        (1.-Coast::Ramp(.25,.62,opening));
+    return draw<pressure*Detail::Unit(.29+.27*light+.29*renewal+.36*rim.Nurse);
+}
+
+struct CompanionOffset
+{
+    double Along,Across;
+};
+inline CompanionOffset Offset(unsigned m,double first,double second)
+{
+    const double sign=m==1 ? 1. : -1.;
+    return {sign*(2.94+.14*first),.10+.45*second};
+}
+static_assert(3.08*3.08+.55*.55<Reach*Reach);
+
+inline bool FitsPlane(unsigned code,double scale,double grade,double available)
+{
+    const auto a=Form(code);
+    if (!(scale>=.90 && scale<=1.06 && a.Root>0. && grade>=0. && grade<=a.Grade)) return false;
+    return (a.Radius*scale+GuardM)*grade+.02*scale<a.Branch*scale &&
+        (a.Root*scale+GuardM)*grade+.001<=a.Relief*scale &&
+        a.Radius*scale+GuardM<available;
+}
+
+inline unsigned Companion(unsigned compact,bool stool,bool fir,bool light,double grade,double size,
+                          double dz,double shelter,double soil,double moisture,double available)
+{
+    // Give the light-facing shoulder a broad shrub. The lower limb of
+    // that shrub cannot clear a planar .22 incline at minimum scale.
+    // Downhill, restore the vertical reach with a releasing tree.
+    if (stool && dz>=-.40 && shelter>.24 && soil>=.43 && moisture>=.23 && moisture<.84 &&
+        FitsPlane(206,size,grade,available)) return 206;
+    if (dz>.47) return compact;
+    const unsigned leader=fir ? (!light && grade<.37 ? 112u : 111u) : 311u;
+    return FitsPlane(leader,size,grade,available) ? leader : compact;
+}
+
 template<class Source,class Reader,class Rights>
 bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
           const Source& src,const Reader& read,const Rights& rights)
@@ -122,16 +168,23 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
     const double cx=8.*i+1.+6.*draw(0),cy=8.*j+1.+6.*draw(1);
     double east=0.,north=0.;
     Margin rimGrowth{};
+    bool extend=false;
+    unsigned released=0;
     g.Id=Family(k.Seed,i,j);
     g.Rank=unsigned(draw(2)*16777216.);
     for (unsigned m=0;m<Attempts;++m)
     {
         if (m && !g.Size) return true; // siblings require a fitted centre
+        // A successful long shoot already holds this shoulder. Preserve
+        // its access break instead of filling the same side with a third.
+        if (extend && m>2 && (released&(1u<<(m-2)))) continue;
         const auto unit=[&](unsigned n){return draw(10+m*10+n);};
         // Offsets follow local contour, with independent bends on each side.
         const double sign=(m&1u) ? 1. : -1.;
-        const double along=m ? sign*(m<=2 ? 2.19+.53*unit(0) : 1.46+.58*unit(0)) : 0.;
-        const double across=m>2 && rimGrowth.Edge>0. ? 1.79+.48*unit(1) :
+        const bool side=extend && (m==1 || m==2);
+        const auto offset=side ? Offset(m,unit(0),unit(1)) : CompanionOffset{};
+        const double along=side ? offset.Along : m ? sign*(m<=2 ? 2.19+.53*unit(0) : 1.46+.58*unit(0)) : 0.;
+        const double across=side ? offset.Across : m>2 && rimGrowth.Edge>0. ? 1.79+.48*unit(1) :
             m ? (m<=2 ? .96*(unit(1)-.5) : sign*(1.83+.46*unit(1))) : 0.;
         const double x=cx+along*east-across*north,y=cy+along*north+across*east;
         if (std::hypot(x-cx,y-cy)>Reach) return false;
@@ -189,6 +242,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
         }
         if (!m)
         {
+            extend=key.Spread && Extend(rimGrowth,gap,p->Soil,f->Sun,plants.Regrowth,draw(6));
             east=-p->SmoothY+.38*(draw(4)-.5);
             north=p->SmoothX+.38*(draw(5)-.5);
             const double d=std::hypot(east,north);
@@ -231,8 +285,15 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             if (m && unit(8)<rimGrowth.Nurse*.62) code=light ? 314 : 113;
         }
         const double sizeDraw=rimGrowth.Edge>0. && m>2 ? .63*unit(6) : unit(6);
-        const auto a=Form(code);
         const double scale=.001*(900.+std::floor(160.*sizeDraw));
+        if (side)
+        {
+            const auto& centre=g.Rows[0];
+            const double space=std::hypot(x-cx,y-cy)-centre.HoldM();
+            code=Companion(code,(m==1)==(draw(7)<.5),fir,light,p->Grade,scale,
+                p->ElevationM-centre.Tree.Z,1.-p->Exposure,p->Soil,p->Moisture,space);
+        }
+        const auto a=Form(code);
         const double r=a.Root*scale,b=a.Radius*scale;
         if (!(r>0. && b<=1.48*1.06)) return false;
         const Shoot q{{g.Id|m,code,x,y,p->ElevationM,scale,.1*std::floor(3600.*unit(7))},
@@ -260,6 +321,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             sweep->RiseM+.02*scale>=a.Branch*scale)
         {++tally.Unsupported;continue;}
         g.Rows[g.Size++]=q;
+        if (side && a.Radius>.60) released|=1u<<m;
     }
     if (g.Size<2) {++tally.Thin;g.Size=0;}
     return true;

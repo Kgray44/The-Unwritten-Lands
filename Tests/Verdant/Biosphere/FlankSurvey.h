@@ -41,6 +41,63 @@ inline void Shapes()
         bare.Room,closed.Room,edge.Room,log.Room,cutoff);
 }
 
+// Closed signed supports, dry opportunity only. The tests never use
+// a sightline or submit any of these coordinates as persistent roots.
+inline void Shoulders()
+{
+    namespace P=T::Thickets::Pocket;
+    const T::Ticket k{204,1,2,3,4,5};
+    U::Key profile{k,6,7,true,false,true};
+    assert(!profile.Valid());
+    profile.Flank=true;
+    assert(profile.Valid());
+    auto ordinary=profile;
+    ordinary.Spread=false;
+    assert(ordinary!=profile);
+    const P::Margin rim{.52,.47,1.,0.,3.,.32};
+    assert(P::Extend(rim,.18,.77,.82,.55,.1));
+    assert(!P::Extend(rim,.62,.77,.82,.55,0.));
+    assert(!P::Extend({},.18,.77,.82,.55,0.));
+    assert(!P::Extend(rim,.18,.21,.82,.55,0.));
+    for (unsigned m:{1u,2u})
+    for (double u:{0.,.5,1.})
+    for (double v:{0.,.5,1.})
+    {
+        const auto d=P::Offset(m,u,v);
+        assert((d.Along>0.)==(m==1) && d.Across>0.);
+        assert(std::hypot(d.Along,d.Across)<P::Reach);
+    }
+    const auto a=P::Offset(1,.5,.5);
+    const double free=std::hypot(a.Along,a.Across)-1.48-T::GuardM;
+    assert(P::Companion(315,true,false,true,.15,1.,.15,.8,.7,.46,free)==206);
+    assert(P::Companion(314,false,false,true,.15,1.,-.15,.8,.7,.46,free)==311);
+    assert(P::Companion(113,true,true,false,.32,1.,-.55,.8,.7,.46,free)==112);
+    assert(P::Companion(114,true,true,true,.45,1.,-.55,.8,.7,.46,free)==111);
+    assert(P::Companion(314,true,false,true,.32,1.,.55,.8,.7,.46,free)==314);
+    assert(P::Companion(113,true,true,true,.19,1.,-.30,.8,.7,.46,1.)==113);
+    assert(!P::FitsPlane(206,.90,.22,free) && !P::FitsPlane(206,1.,0.,1.48+T::GuardM));
+    assert(!P::FitsPlane(112,.90,.46,free) && !P::FitsPlane(311,.90,.52,free));
+    for (double grade:{.15,.23,.32,.45,.52})
+    {
+        unsigned stool=0,leader=0,compact=0;
+        for (double parent:{.90,1.,1.059})
+        for (double size:{.90,1.,1.059})
+        for (double u:{0.,.5,1.})
+        for (double v:{0.,.5,1.})
+        {
+            const auto d=P::Offset(1,u,v);
+            const double available=std::hypot(d.Along,d.Across)-1.48*parent-T::GuardM;
+            const auto chosen=P::Companion(314,true,false,true,grade,size,0.,.8,.7,.46,available);
+            assert(P::Form(chosen).Radius*size+T::GuardM<available);
+            stool+=unsigned(chosen==206);
+            leader+=unsigned(chosen==311);
+            compact+=unsigned(chosen==314);
+        }
+        assert(stool+leader+compact==81);
+        assert(stool==(grade<.20 ? 53u : 0u) && compact==(grade>.50 ? 81u : 0u));
+    }
+}
+
 inline void Border()
 {
     // Centre just west of the tile seam looking east to three A55 trees.
