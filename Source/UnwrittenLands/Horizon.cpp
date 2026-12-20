@@ -198,7 +198,9 @@ void AHorizonController::RestoreQuality()
 {
     if (OriginalQuality.IsSet())
     {
-        Scalability::SetQualityLevels(OriginalQuality.GetValue());
+        auto Restored=OriginalQuality.GetValue();
+        Restored.ResolutionQuality=Scalability::GetQualityLevels().ResolutionQuality;
+        Scalability::SetQualityLevels(Restored);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_GRAPHICS restored shadows=%d"),Scalability::GetQualityLevels().ShadowQuality);
         OriginalQuality.Reset();
         Preset=-1;
@@ -231,6 +233,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
         return;
     }
     auto Levels=OriginalQuality.GetValue();
+    Levels.ResolutionQuality=Scalability::GetQualityLevels().ResolutionQuality;
     // Preserve render scale and texture pool. Only change scene effects.
     const auto Target=[=](int32 CurrentLevel) { return CapOnly ? FMath::Min(CurrentLevel,Level+1) : Level+1; };
     Levels.SetShadowQuality(Target(Levels.ShadowQuality));
