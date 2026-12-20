@@ -1,4 +1,5 @@
 #include "WayfinderHUD.h"
+#include "WayfinderII/GrappleHint.h"
 #include "WayfinderMenu.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
@@ -75,6 +76,7 @@ void AWayfinderHUD::DrawInstruments()
         (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
     const auto& Style = Session->Preferences->Options;
     const float W = Canvas->ClipX, H = Canvas->ClipY;
+    WayfinderII::DrawGrappleHint(*this,*Canvas);
     bool Seated=false;
     if (Session->PC->GrappleSight(Seated) && !IsFieldMenuOpen() && !IsGestureWheelOpen())
     {

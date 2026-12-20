@@ -15,7 +15,8 @@ def route(low=False, third=False):
         seq.extend((f"{t}:Input.+key {key}",f"{t+count}:Input.-key {key}"))
     def show(t):
         seq.append(f"{t}:Shot ShowUI")
-    mark(1120,"Low" if low else "")
+    if low:
+        mark(1120,"Low")  # The ordinary lift now comes from drawing at the landing.
     if not third:
         tap(1124,"V")
     tap(1152,"Six")
@@ -37,31 +38,33 @@ def route(low=False, third=False):
     mark(1328,"Front")
     tap(1332,"LeftMouseButton",34)
     show(1350)
-    mark(1376,"Read")
-    tap(1380,"W")
+    # Leave a full second after braking. This includes the initial
+    # ballistic rise and reloading before the eight-frame hold check.
+    mark(1390,"Read")
+    tap(1394,"W")
     if not low:
-        tap(1383,"Seven")
-        tap(1387,"Six")
-        tap(1391,"LeftMouseButton")
-    show(1398)
-    mark(1412,"Read")
+        tap(1397,"Seven")
+        tap(1401,"Six")
+        tap(1405,"LeftMouseButton")
+    show(1412)
+    mark(1426,"Read")
     if low:
         # The failed step must leave the line intact. Lower to the original
         # bank, then deliberately release and recover normal walking.
-        tap(1418,"S",65)
-        show(1442)
-        show(1476)
-        mark(1488,"Read")
+        tap(1432,"S",65)
+        show(1456)
         show(1490)
-        tap(1494,"Seven")
-        tap(1516,"Six")
-        mark(1536,"Read")
-        show(1539)
+        mark(1502,"Read")
+        show(1504)
+        tap(1508,"Seven")
+        tap(1530,"Six")
+        mark(1550,"Read")
+        show(1553)
     else:
-        tap(1418,"Seven")
-        tap(1440,"Six")
-        mark(1460,"Read")
-        show(1463)
+        tap(1432,"Seven")
+        tap(1454,"Six")
+        mark(1474,"Read")
+        show(1477)
     return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
 
 
@@ -138,7 +141,7 @@ def verify(text,low=False,third=False):
     else:
         assert "REEL_HANDOFF clear=1" in text and "REEL_STEP finished=1" in text
         assert marks[3:]==[(1,1,0),(1,1,0)]
-    print("PASS private pier",above,"cm",last,"J",marks[-1])
+    print("PASS low roof" if low else "PASS field hoist",above,"cm",last,"J",marks[-1])
 
 
 if __name__=="__main__":

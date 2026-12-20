@@ -763,6 +763,7 @@ public:
 #endif
     bool GrappleGrip(FVector& Left,FVector& Right) const;
     bool GrappleSight(bool& Seated) const;
+    bool ReadGrappleHint(struct FGrappleHint& Out) const;
     bool GrappleInHand() const { return Grapple.IsValid(); }
     virtual void UpdateCameraManager(float DeltaSeconds) override;
     virtual void FlushPressedKeys() override;
@@ -888,7 +889,7 @@ private:
     bool BookmarkReel(UWaymark& Mark);
     bool CheckReelReturn(UWaymark& Mark);
     TSharedPtr<struct FGrappleHost> Grapple;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     friend struct FGrappleGround;
     TSharedPtr<struct FGrapplePier> TrainingPier;
 #endif

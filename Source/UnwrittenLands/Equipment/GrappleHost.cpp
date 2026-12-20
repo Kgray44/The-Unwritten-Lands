@@ -1,7 +1,8 @@
 #include "../Horizon.h"
 #include "GrappleGround.h"
 #include "ReelStorage.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../UI/WayfinderII/GrappleHint.h"
+#if UE_BUILD_DEVELOPMENT
 #include "GrappleAscent.h"
 #endif
 #include "FieldAccess.h"
@@ -22,7 +23,7 @@
 bool AHorizonController::GrappleTrial()
 {
 #if UE_BUILD_DEVELOPMENT
-    static const bool Selected=FieldTrial() && FParse::Param(FCommandLine::Get(),TEXT("TetherTrial"));
+    static const bool Selected=FieldTrial() && (!WITH_EDITOR || FParse::Param(FCommandLine::Get(),TEXT("TetherTrial")));
     return Selected;
 #else
     return false;
@@ -42,7 +43,6 @@ struct FGrappleHost
     uint64 Revision=0, Generation=0, LastCue=0;
     bool Neutral=false, FireDown=false;
     FVector Last=FVector::ZeroVector;
-#if WITH_EDITOR
     TSharedPtr<GrappleMovement::FAscent> Ascent;
     TWeakObjectPtr<AHorizonController> Driver;
     void EndMotion()
@@ -54,12 +54,9 @@ struct FGrappleHost
         if (Ascent) Ascent->Restore();
         Ascent.Reset();
     }
-#endif
     ~FGrappleHost()
     {
-#if WITH_EDITOR
         EndMotion();
-#endif
         Tool.Clear();
     }
 
@@ -79,7 +76,7 @@ struct FGrappleHost
         auto* Client=PC.GetWorld()->GetGameViewport();
         auto* Shop=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
         return HUD && !HUD->IsFieldMenuOpen() && !HUD->IsGestureWheelOpen() &&
-            !HUD->ConstructionActive() && (!Shop || !Shop->Active(PC)) &&
+            !HUD->ConstructionActive() && !HUD->DeviceActive() && (!Shop || !Shop->Active(PC)) &&
             PC.GetViewTarget()==PC.GetCharacter() && !PC.IsPaused() && !PC.bShowMouseCursor &&
             !PC.IsMoveInputIgnored() && !PC.IsLookInputIgnored() &&
             (FApp::IsUnattended() || (Client && Client->Viewport && Client->Viewport->IsForegroundWindow()));
@@ -108,9 +105,7 @@ struct FGrappleHost
 
     void CancelInput()
     {
-#if WITH_EDITOR
         if (Ascent) Ascent->Brake();
-#endif
         Tool.Trigger(false);
         Tool.Raise(false);
         Neutral=false;
@@ -140,6 +135,43 @@ bool AHorizonController::GrappleSight(bool& Seated) const
 #endif
 }
 
+bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
+{
+#if UE_BUILD_DEVELOPMENT
+    if (!GrappleTrial() || !IsLocalController() || GetNetMode()!=NM_Standalone || !GetCharacter()) return false;
+    Out={};
+    if (!Grapple) return TrainingPier && TrainingPier->Walker.Get()==GetCharacter() &&
+        FVector::DistSquared(GetCharacter()->GetActorLocation(),TrainingPier->Base)<400.*400.;
+    const auto& H=*Grapple;
+    if (!H.Current(*GetCharacter())) return false;
+    Out.Stage=H.Tool.Stage();
+    Out.Neutral=H.Neutral;
+    Out.Raised=H.Tool.Raised();
+    Out.Claimed=H.Tool.Claimed();
+    Out.Crossing=H.Ascent && H.Ascent->OnEdge();
+    Out.PaidM=H.Tool.PaidMetres();
+    Out.ReachM=H.Parts.ReachM;
+    Out.EnergyJ=ReelEquipment.EnergyJ;
+    if (Out.Stage==Tether::EStage::Seated && !Out.Claimed)
+    {
+        Ingenuity::LineV1::State Line;
+        FHitResult Hit;
+        Tether::FSupport Seat;
+        const auto* Move=GetCharacter()->GetCharacterMovement();
+        if (!TrainingPier || !H.Tool.InspectSeat(Line,Hit,Seat) || Hit.GetComponent()!=TrainingPier->Beam.Get())
+            Out.Reason=TEXT("Rock hold only. Use the brass beam for lifting.");
+        else if (Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
+        else if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero())
+            Out.Reason=TEXT("Stand still beneath the beam");
+        else if (H.Parts.Motor.BrakeN>Seat.RatingN) Out.Reason=TEXT("This reel exceeds the anchor rating");
+        else Out.CanWind=true;
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
 void AHorizonController::FlushPressedKeys()
 {
 #if UE_BUILD_DEVELOPMENT
@@ -160,6 +192,9 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (!GrappleTrial() || !IsLocalController()) return;
     const bool Draw=!HandDrawHeld && (WasInputKeyJustPressed(EKeys::Six) || WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick));
     HandDrawHeld=IsInputKeyDown(EKeys::Six) || IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
+    if (TrainingPier && (!GetCharacter() || !TrainingPier->Island.IsValid() ||
+        TrainingPier->World!=TrainingPier->Island.Get()->WorldId ||
+        TrainingPier->Walker.Get()!=GetCharacter())) TrainingPier.Reset();
     if (!Grapple && !Draw) return;
     auto* WalkerPawn=GetCharacter();
     auto* Move=IsValid(WalkerPawn) ? WalkerPawn->GetCharacterMovement() : nullptr;
@@ -178,17 +213,12 @@ void AHorizonController::UpdateCameraManager(float Dt)
     const bool Recall=WasInputKeyJustPressed(EKeys::Seven) || WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
     // The rope has already been released on a supported step. Consume
     // further equipment edges until the foot lands or the sweep fails.
-    bool Crossing=false;
-#if WITH_EDITOR
-    Crossing=Grapple && Grapple->Ascent && Grapple->Ascent->OnEdge();
+    const bool Crossing=Grapple && Grapple->Ascent && Grapple->Ascent->OnEdge();
     if (Crossing) Grapple->CancelInput();
-#endif
     if (!Crossing && Grapple && Recall && Focus)
     {
         Grapple->CancelInput();
-#if WITH_EDITOR
         Grapple->EndMotion();
-#endif
         Grapple->Tool.Release();
     }
     if (!Crossing && Grapple && Draw && Focus && !Recall)
@@ -245,8 +275,17 @@ void AHorizonController::UpdateCameraManager(float Dt)
             ReelEquipment.Device,ReelEquipment.Revision,Pending->Parts.ReachM,Pending->Parts.DiameterM,
             Pending->Parts.Reduction,ReelEquipment.EnergyJ);
         Grapple=MoveTemp(Pending);
-        Notify(FString::Printf(TEXT("Grapple   %s aim   %s fire   %s release"),*KeyLabel(EKeys::RightMouseButton),
-            *KeyLabel(EKeys::LeftMouseButton),*KeyLabel(EKeys::Seven)));
+        if (!TrainingPier && FVector::DistSquared2D(WalkerPawn->GetActorLocation(),It->GetActorLocation())<=30.*30.)
+        {
+            auto Site=MakeShared<FGrapplePier>();
+            if (Site->Build(*WalkerPawn,**It,false))
+            {
+                TrainingPier=Site;
+                Notify(TEXT("Look straight up and aim at the brass beam."));
+                UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=0 field=1"),*Site->Base.ToString());
+            }
+            else Notify(TEXT("The lift needs clear ground at the Wildwood landing."));
+        }
         UE_LOG(LogTemp,Display,TEXT("TETHER_DRAW generation=%llu digest=%08x first=%d"),HandGeneration,It->Digest,int(Start.FirstPerson));
         return;
     }
@@ -255,16 +294,13 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (!Focus || Recall || Pressed(EKeys::O) || Pressed(EKeys::LeftAlt)) H.CancelInput();
     if (!Focus && GetViewTarget()!=WalkerPawn) { Grapple.Reset(); return; }
     if (Focus && !Crossing && !Aim && !Fire && !Shot && !Recall && !Pressed(EKeys::LeftAlt) && !Pressed(EKeys::O)
-#if WITH_EDITOR
         && (!H.Ascent || !Pressed(EKeys::S))
-#endif
         ) H.Neutral=true;
     Tether::FFrame F;
     if (!H.Frame(*this,F,Focus && H.Neutral)) { Grapple.Reset(); return; }
     if (F.Focused)
     {
         H.Tool.Raise(Aim);
-#if WITH_EDITOR
         if (Shot && !H.FireDown && Aim && TrainingPier && !H.Ascent &&
             H.Tool.Stage()==Tether::EStage::Seated)
         {
@@ -278,7 +314,6 @@ void AHorizonController::UpdateCameraManager(float Dt)
             else UE_LOG(LogTemp,Display,TEXT("REEL_REFUSED claim"));
         }
         else
-#endif
         if (Shot && !H.FireDown && Aim) H.Tool.Trigger(true);
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
@@ -342,7 +377,7 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
 
 void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector VelocityBefore)
 {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     const auto Held=Grapple;
     if (!Held || !Held->Ascent) return;
     const auto Motion=Held->Ascent;

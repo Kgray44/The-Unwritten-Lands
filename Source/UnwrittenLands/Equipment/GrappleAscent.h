@@ -172,7 +172,8 @@ public:
         // A later sweep can block after one or more accepted substeps.
         if (Kept && Rig.Read().Tag.Step>PriorStep) Tool.Indicate(Rig.Read());
         const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
-        UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
+        static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
+        if (Review) UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
             int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),
             Rig.Read().TensionN,Rig.Read().InputJ,Gear.EnergyJ);
         return Kept;

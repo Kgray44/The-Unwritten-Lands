@@ -3,7 +3,7 @@
 #include "../Tether/Grapple.h"
 #include "../Verdant/Terra/Woodland.h"
 #include "GrappleProfile.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
 #include "GrapplePier.h"
 #endif
 #include "Engine/World.h"
@@ -33,7 +33,7 @@ struct FGrappleGround
             !Pawn->IsPlayerControlled() || !Hit.IsValidBlockingHit() || Hit.ImpactPoint.ContainsNaN() ||
             Hit.TraceStart.ContainsNaN() || Hit.TraceEnd.ContainsNaN() || Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized())
             return Refuse(TEXT("authority-or-hit"));
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
         auto* PC=Cast<AHorizonController>(Pawn->GetController());
         if (PC && PC->TrainingPier && PC->TrainingPier->Beam.Get()==Hit.GetComponent())
             return PC->GetCharacter()==Pawn && PC->TrainingPier->Resolve(*PC->GetCharacter(),Hit,Out);

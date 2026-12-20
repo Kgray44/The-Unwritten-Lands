@@ -1,0 +1,136 @@
+#include "GrappleHint.h"
+#include "FieldInk.h"
+#include "../../Equipment/FieldAccess.h"
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
+#include "UnrealClient.h"
+
+namespace WayfinderII
+{
+void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
+{
+    // DrawInstruments already guards the guide, clean captures, menus,
+    // workshop, viewport size and session. Do not reserve any input here.
+    auto& Session=*HUD.Session;
+    auto& PC=*Session.PC.Get();
+    FGrappleHint View;
+    if (!PC.ReadGrappleHint(View) || !HUD.bShowHUD || Session.FrontDoor ||
+        HUD.ConstructionActive() || HUD.DeviceActive() || PC.GetViewTarget()!=PC.GetPawn() ||
+        !PC.GetPawn() || PC.IsPaused() || PC.bShowMouseCursor || GIsHighResScreenshot || GIsDumpingMovie) return;
+    const auto Kit=FFieldAccess::Read(PC);
+    if (!Kit.Local || Kit.Active()) return;
+    using Stage=Tether::EStage;
+
+    const bool Pad=FSlateApplication::IsInitialized() && FSlateApplication::Get().IsGamepadAttached();
+    auto Key=[&](FKey Original,const TCHAR* Other)
+    {
+        auto Label=PC.KeyLabel(Original);
+        if (Pad) { Label+=TEXT(" / "); Label+=Other; }
+        return Label;
+    };
+    const auto Aim=[&]{ return Key(EKeys::RightMouseButton,TEXT("LT")); };
+    const auto Fire=[&]{ return Key(EKeys::LeftMouseButton,TEXT("RT")); };
+    FString Phase,Control;
+    bool Recall=false;
+    // Transfer releases the line before completing the step. It has
+    // priority over the ordinary recall stage until foot contact.
+    if (View.Crossing) Phase=TEXT("Stepping onto the platform");
+    else if (View.Stage==Stage::Stowed)
+        Phase=View.Reason.IsEmpty() ? Key(EKeys::Six,TEXT("LS click"))+TEXT("   Draw grapple") : FString(TEXT("Grapple"));
+    else if (View.Stage==Stage::Recall)
+        Phase=TEXT("Retrieving hook");
+    else if (!View.Neutral)
+    {
+        Phase=TEXT("Grapple");
+        Control=TEXT("Release the controls to resume");
+    }
+    else if (View.Claimed)
+    {
+        Phase=TEXT("Powered reel");
+        Control=FString::Printf(TEXT("Hold %s to wind   Release to brake     %s%s lower     %s step at lip"),
+            *Fire(),Pad ? TEXT("Keyboard   ") : TEXT(""),*PC.KeyLabel(EKeys::S),*PC.KeyLabel(EKeys::W));
+        Recall=true;
+    }
+    else if (View.Stage==Stage::Flight)
+    {
+        Phase=TEXT("Hook in flight");
+        Recall=true;
+    }
+    else if (View.Stage==Stage::Seated)
+    {
+        Phase=TEXT("Hook caught");
+        Recall=true;
+        if (View.CanWind)
+            Control=FString::Printf(TEXT("Hold %s   Press and hold %s again to wind"),*Aim(),*Fire());
+        else if (View.Reason.IsEmpty())
+            Control=TEXT("Powered lift unavailable here");
+    }
+    else if (View.Stage==Stage::Ready)
+    {
+        Phase=View.Raised ? TEXT("Aiming") : TEXT("Grapple");
+        Control=View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim");
+        Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
+    }
+    else return;
+
+    const auto Known=[](double Value){ return FMath::IsFinite(Value) && Value>=0.; };
+    const bool Line=Known(View.PaidM);
+    const bool Range=Known(View.ReachM) && View.ReachM>0.;
+    if (!View.Crossing && View.Stage!=Stage::Stowed)
+    {
+        if (Line && Range) Phase+=FString::Printf(TEXT("     Line %.1f / %.1f m"),View.PaidM,View.ReachM);
+        else if (Line) Phase+=FString::Printf(TEXT("     Line %.1f m"),View.PaidM);
+        else if (Range) Phase+=FString::Printf(TEXT("     Reach %.1f m"),View.ReachM);
+        if (Known(View.EnergyJ)) Phase+=FString::Printf(TEXT("     %.0f J"),View.EnergyJ);
+    }
+    if (Recall) Phase+=TEXT("      ")+Key(EKeys::Seven,TEXT("D-pad left"))+TEXT("   Recall");
+
+    // Keep the existing centre sight clear and leave the notification
+    // band below. Measure the actual remapped labels, including pad pairs.
+    const FFieldInk Ink(Session);
+    const float W=Surface.ClipX,H=Surface.ClipY;
+    const float S=FMath::Min3(Ink.Scale*FMath::Clamp(H/900.f,1.f,2.f),W/420.f,H/440.f);
+    auto* Font=GEngine->GetMediumFont();
+    if (!Font || !(S>0.f)) return;
+    const float MaxWidth=FMath::Min(W-44*S,700*S);
+    struct FRow { FString Text; FLinearColor Tint; float Scale; float Height; };
+    TArray<FRow,TInlineAllocator<3>> Rows;
+    float Width=0.f,Height=14*S;
+    auto Row=[&](FString Text,FLinearColor Tint)
+    {
+        if (Text.IsEmpty()) return;
+        float X=0,Y=0;
+        HUD.GetTextSize(Text,X,Y,Font,1.f);
+        const float Factor=FMath::Min(1.05f*S,MaxWidth/FMath::Max(1.f,X));
+        const float Step=FMath::Max(20*S,Y*Factor+4*S);
+        Width=FMath::Max(Width,X*Factor);
+        Height+=Step;
+        Rows.Add(FRow{MoveTemp(Text),Tint,Factor,Step});
+    };
+    Row(MoveTemp(Phase),Ink.Brass);
+    if (!View.Crossing && !View.Reason.IsEmpty())
+        Row(View.Reason.Replace(TEXT("\n"),TEXT(" ")).Replace(TEXT("\r"),TEXT(" ")),Ink.Ivory);
+    Row(MoveTemp(Control),Ink.Ivory);
+    const float Left=(W-Width)*.5f;
+    const float Top=H-Height-118*S;
+    HUD.DrawRect(Ink.Deep,Left-14*S,Top,Width+28*S,Height);
+    if (Line && Range && !View.Crossing && View.Stage!=Stage::Stowed)
+    {
+        const float Fraction=float(FMath::Clamp(View.PaidM/View.ReachM,0.,1.));
+        HUD.DrawRect(Ink.Mist.CopyWithNewOpacity(.36f),Left,Top+Height-4*S,Width,2*S);
+        if (Fraction>0.f) HUD.DrawRect(Ink.Brass,Left,Top+Height-4*S,Width*Fraction,2*S);
+    }
+    float Y=Top+6*S;
+    for (const auto& R:Rows)
+    {
+        FCanvasTextItem Item(FVector2D(W*.5f,Y+R.Height*.5f),FText::FromString(R.Text),Font,R.Tint);
+        Item.Scale=FVector2D(R.Scale,R.Scale);
+        Item.bCentreX=Item.bCentreY=true;
+        Surface.DrawItem(Item);
+        Y+=R.Height;
+    }
+}
+}

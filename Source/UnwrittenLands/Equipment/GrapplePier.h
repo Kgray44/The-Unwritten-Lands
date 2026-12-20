@@ -8,8 +8,10 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
-// Private editor exercise only. No saved geometry, terrain ratings or
-// alternative pawn. The visible beam is also the swept hook target.
+#include "Materials/MaterialInstanceDynamic.h"
+
+// Session-local training hoist at the Wildwood landing. The visible beam
+// is the only rated target. Low clearance is an editor negative control.
 struct FGrapplePier
 {
     TWeakObjectPtr<AIsland> Island;
@@ -47,8 +49,11 @@ struct FGrapplePier
     {
         auto* Move=Body.GetCharacterMovement();
         if (Pieces.Num() || !Move || !Move->IsMovingOnGround() || !Land.Ready ||
-            !Land.HasAuthority() || !Land.WorldId.IsValid() || !FApp::IsUnattended() ||
-            !FParse::Param(FCommandLine::Get(),TEXT("TetherRig"))) return false;
+            !Land.HasAuthority() || !Land.WorldId.IsValid() || !Land.IsWildwood() ||
+            Land.GetNetMode()!=NM_Standalone || !Body.IsLocallyControlled() ||
+            FVector::DistSquared2D(Body.GetActorLocation(),Land.GetActorLocation())>30.*30. ||
+            (LowRoof && (!WITH_EDITOR || !FApp::IsUnattended() ||
+            !FParse::Param(FCommandLine::Get(),TEXT("TetherRig"))))) return false;
         FFindFloorResult Floor;
         Move->FindFloor(Body.GetActorLocation(),Floor,false);
         if (!Floor.IsWalkableFloor() || Floor.HitResult.GetActor()!=&Land ||
@@ -61,6 +66,28 @@ struct FGrapplePier
         FCollisionQueryParams Q(SCENE_QUERY_STAT(Pier),false,&Body);
         if (Scene->OverlapBlockingTestByChannel(Base+FVector(100,0,280),FQuat::Identity,ECC_Pawn,
             FCollisionShape::MakeBox(FVector(180,120,210)),Q)) return false;
+        for (double Side:{-91.,91.})
+            for (double X:{16.,Edge+14.,Edge+166.})
+            {
+                const FVector Foot=Base+FVector(X,Side,0);
+                FHitResult Hit;
+                if (!Scene->LineTraceSingleByChannel(Hit,Foot+FVector(0,0,70),Foot-FVector(0,0,43),ECC_Pawn,Q) ||
+                    Hit.GetComponent()!=Floor.HitResult.GetComponent() || Hit.ImpactNormal.Z<.85) return false;
+                const auto Ground=Land.SampleEnvironment(Hit.ImpactPoint);
+                if (!Ground.bValid || Ground.Water.Valid) return false;
+            }
+        auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+        if (!Paint) return false;
+        auto Finish=[&](FColor Colour)
+        {
+            auto* Mat=UMaterialInstanceDynamic::Create(Paint,&Land);
+            if (Mat) Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Colour));
+            return Mat;
+        };
+        auto* Timber=Finish({102,65,42});
+        auto* Iron=Finish({58,63,67});
+        auto* Brass=Finish({226,155,56});
+        if (!Timber || !Iron || !Brass) return false;
         Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
         if (!Shape.IsValid()) return false;
         Island=&Land;
@@ -71,6 +98,7 @@ struct FGrapplePier
             auto* C=NewObject<UStaticMeshComponent>(&Land,NAME_None,RF_Transient);
             C->SetMobility(EComponentMobility::Movable);
             C->SetStaticMesh(Shape.Get());
+            C->SetMaterial(0,Timber);
             C->SetWorldTransform(FTransform(FQuat::Identity,Base+Centre,Size*.01));
             C->SetCanEverAffectNavigation(false);
             C->SetGenerateOverlapEvents(false);
@@ -88,6 +116,13 @@ struct FGrapplePier
             Stock({51,Side,Height-22},{96,16,20});
         }
         Beam=Stock({16,0,450},{42,202,20});
+        Beam->SetMaterial(0,Brass);
+        for (double Side:{-91.,91.})
+        {
+            for (double Z:{26.,Height-24.,425.})
+                Stock({16,Side,Z},{18,18,9})->SetMaterial(0,Iron);
+            Stock({Edge+90.,Side,Height-28.},{180,19,16})->SetMaterial(0,Iron);
+        }
         if (LowRoof) Stock({Edge+94,0,Height+145},{156,196,12});
         return Current(Body);
     }
