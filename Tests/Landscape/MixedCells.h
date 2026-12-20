@@ -79,7 +79,8 @@ const A::Certified* Inspect(L::Roster& owned,const F::Ticket& k,const Source& sr
 // Call immediately on an existing Certified::Emit result. Exercise the
 // same per-species stations in signed cell-local space and after the float
 // position conversion. No registration, real body or shader claim here.
-inline bool Emitted(const A::Batch& batch,std::size_t i,const A::Output& offer,const L::M::Mesh& mesh)
+inline bool Emitted(const A::Batch& batch,std::size_t i,const A::Output& offer,const L::M::Mesh& mesh,
+                    L::R::Frame* original=nullptr,L::R::Frame* uploaded=nullptr)
 {
     if (!batch.Matches(batch.Key,i,mesh.Id,mesh.Key) || mesh.Lod>=4 ||
         !F::Inside(batch.X,batch.Y)) return false;
@@ -93,6 +94,7 @@ inline bool Emitted(const A::Batch& batch,std::size_t i,const A::Output& offer,c
     if (!L::Channel(*binding,offer,basis)) return false;
     const auto stamp=L::Remember(mesh,t.Form);
     if (!stamp.Length) return false;
+    L::R::Frame frames[2]{};
     for (const bool packed:{false,true})
     {
         const auto measure=L::ReadSpecies(r,mesh.Key,*binding,mesh.Lod,stamp.Length,stamp,[&](unsigned j)
@@ -103,7 +105,10 @@ inline bool Emitted(const A::Batch& batch,std::size_t i,const A::Output& offer,c
             return L::Sample{{v.X,v.Y,v.Z},{1600.*x+p[0],1600.*y+p[1],p[2]}};
         });
         if (!measure) return false;
+        frames[packed ? 1 : 0]=*measure;
     }
+    if (original) *original=frames[0];
+    if (uploaded) *uploaded=frames[1];
     return true;
 }
 }

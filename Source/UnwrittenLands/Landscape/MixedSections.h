@@ -50,7 +50,8 @@ class Cell
 
     // Use registered island-relative positions in double precision and
     // independently check the GPU float position path. Never fit to UV half.
-    std::optional<R::Frame> ReadPose(unsigned i,const F::Row& r) const
+    struct ObservedPoses { R::Frame Original,Uploaded; };
+    std::optional<ObservedPoses> ReadPose(unsigned i,const F::Row& r) const
     {
         const auto& [batch,start,count,stamp]=Vertex[i];
         if (batch>=Submitted || !Warmed(batch)) return {};
@@ -82,8 +83,10 @@ class Cell
             if (!channels) frame.reset();
             return frame;
         };
-        if (!measure(true)) return {};
-        return measure(false);
+        const auto original=measure(false);
+        const auto uploaded=measure(true);
+        if (!original || !uploaded) return {};
+        return ObservedPoses{*original,*uploaded};
     }
 
 public:
@@ -244,8 +247,8 @@ public:
         auto actual=body(r.Tree.Id);
         const auto observed=ReadPose(Checked,r);
         if (!actual || !observed) return Fail();
-        actual->Visual=*observed;
-        if (!Reader().RegisteredAt(b.Key,src,i,A::Serial(b.Models[i]),*actual)) return Fail();
+        actual->Visual=observed->Original;
+        if (!Reader().RegisteredBoth(b.Key,src,i,A::Serial(b.Models[i]),*actual,observed->Uploaded)) return Fail();
         ++Checked;
         return true;
     }
