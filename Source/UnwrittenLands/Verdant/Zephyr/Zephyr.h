@@ -17,6 +17,7 @@ struct FStats
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // One new contact on a submitted fan. World metres, m/s and blade length.
     uint64 LeafParent{};
+    uint32 LeafSlot{};
     FVector2D LeafXY{},LeafVelocity{};
     double LeafLength{};
 #endif

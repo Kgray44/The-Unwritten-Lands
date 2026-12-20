@@ -165,6 +165,7 @@ struct FLocal
                 const FVector Impact=Pose.TransformPosition(Native(Particle.P)*100.)*.01;
                 const FVector Speed=Pose.TransformVectorNoScale(Native(Particle.Velocity));
                 Stats.LeafParent=Particle.Parent;
+                Stats.LeafSlot=Item.Slot;
                 Stats.LeafXY=FVector2D(Impact);
                 Stats.LeafVelocity=FVector2D(Speed);
                 Stats.LeafLength=Particle.Length;

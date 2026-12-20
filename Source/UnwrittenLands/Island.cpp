@@ -1961,11 +1961,18 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
             {
                 const auto& Point=DriftStats.LeafXY;
                 const auto& Velocity=DriftStats.LeafVelocity;
-                StreamWater->SetVectorParameterValue(TEXT("LeafCarry"),
-                    FLinearColor(float(Velocity.X),float(Velocity.Y),float(DriftStats.LeafLength),0.f));
-                StreamWater->SetVectorParameterValue(Arrival,FLinearColor(float(Point.X),float(Point.Y),float(Time),0.f));
-                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LEAF_RING tick=%llu parent=%llu world_m=%.5f,%.5f velocity=%.5f,%.5f length=%.6f"),
-                    GFrameCounter,DriftStats.LeafParent,Point.X,Point.Y,Velocity.X,Velocity.Y,DriftStats.LeafLength);
+                const FName CarryName(TEXT("LeafCarry"));
+                const FLinearColor CarryValue(float(Velocity.X),float(Velocity.Y),float(DriftStats.LeafLength),0.f);
+                const FLinearColor LandingValue(float(Point.X),float(Point.Y),float(Time),0.f);
+                StreamWater->SetVectorParameterValue(CarryName,CarryValue);
+                StreamWater->SetVectorParameterValue(Arrival,LandingValue);
+                FLinearColor CarryRead,LandingRead;
+                const bool Applied=StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(Arrival),LandingRead) &&
+                    StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(CarryName),CarryRead) &&
+                    CarryRead==CarryValue && LandingRead==LandingValue;
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LEAF_RING tick=%llu parent=%llu slot=%u world_m=%.5f,%.5f velocity=%.5f,%.5f length=%.6f applied=%d"),
+                    GFrameCounter,DriftStats.LeafParent,DriftStats.LeafSlot,Point.X,Point.Y,Velocity.X,Velocity.Y,
+                    DriftStats.LeafLength,int(Applied));
             }
         }
         if (CompareDrift && MeasuringAir)

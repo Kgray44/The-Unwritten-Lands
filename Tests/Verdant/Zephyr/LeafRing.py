@@ -37,7 +37,8 @@ def check(text,active=False):
     for raw in re.findall(r"ZEPHYR_LEAF_RING (.+)",text):
         p=dict(s.split("=",1) for s in raw.split())
         tick=int(p["tick"])
-        need(active and tick not in probes and .05<=float(p["length"])<=.13,"bad pulse")
+        need(active and tick not in probes and p["applied"]=="1" and
+             0<=int(p["slot"])<24 and .05<=float(p["length"])<=.13,"bad pulse")
         probes[tick]=p
     departures={}
     for line in re.findall(r"ZEPHYR_FALL (.+)",text):
@@ -49,9 +50,10 @@ def check(text,active=False):
             need(p["creek"]=="1" and p["phase"]=="2","wrong support")
             velocity=vector(p["velocity"],2)
             departures[key,tick]=(xy,velocity,[])
-            if tick in probes:
+            if tick in probes and probes[tick]["slot"]==p["slot"]:
                 pulse=probes.pop(tick)
-                need(pulse["parent"]==p["parent"] and
+                # The fixed downstream route uses an unrotated island at the origin.
+                need(pulse["parent"]==p["parent"] and math.dist(vector(pulse["world_m"],2),xy)<.0001 and
                      math.dist(vector(pulse["velocity"],2),velocity)<.00002,"wrong motion")
         if p["phase"]=="2":
             for start in range(tick-8,tick):
@@ -64,7 +66,7 @@ def check(text,active=False):
     filmed=departures[(str(film["slot"]),str(film["parent"])),film["contact"]]
     need(len(filmed[2])==8,"incomplete contact")
     if active:
-        need(f'ZEPHYR_LEAF_RING tick={film["contact"]} parent={film["parent"]} ' in text,"missing filmed pulse")
+        need(f'ZEPHYR_LEAF_RING tick={film["contact"]} parent={film["parent"]} slot={film["slot"]} ' in text,"missing filmed pulse")
     # At 24 Hz the sixth tick is already dark. Retain the eight-tick
     # extrapolation for comparison with the original .36 second choice.
     print("first five ticks max mm",round(1000*max(e for _,_,d in departures.values() for e in d[:5]),3),
