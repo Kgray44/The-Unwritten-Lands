@@ -108,9 +108,9 @@ struct Patch
 // Closed disc. An affine height extremum lies at a clipped edge endpoint
 // or a point on the circle in the positive or negative gradient direction.
 // Include point contacts on an edge when reporting worst touched grade.
-inline std::optional<Patch> Footprint(const Valley::World& w,double x,double y,double r)
+inline std::optional<Patch> CrownFootprint(const Valley::World& w,double x,double y,double r)
 {
-    if (!Supported(w) || !(r>0. && r<=4.)) return {};
+    if (!Supported(w) || !(r>0. && r<=6.)) return {};
     const auto s=w.At(x,y);
     if (!s || !Support::Inland(*s,r)) return {};
     Patch out{s->ElevationM,0.,0.,0.};
@@ -158,5 +158,12 @@ inline std::optional<Patch> Footprint(const Valley::World& w,double x,double y,d
     });
     if (!valid || !found || out.Z-out.Below<=1.2) return {};
     return out;
+}
+
+// Keep the existing root-screen contract, including its 4 m rejection.
+inline std::optional<Patch> Footprint(const Valley::World& w,double x,double y,double r)
+{
+    if (!(r>0. && r<=4.)) return {};
+    return CrownFootprint(w,x,y,r);
 }
 }
