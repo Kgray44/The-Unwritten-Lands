@@ -1,5 +1,26 @@
 # Genesis delivery log
 
+## Windows 149
+
+Published at `69a01d3e` after Windows smoke checks, including Wildwood. Windows 148 failed to compile because a stag clip check called an editor-only API. The replacement checks the clip length using the runtime API. The Windows build retains the existing herd.
+
+* In solo, select **Survey a world** from the main menu or F10. Choose **Another landscape** or **Enter a seed** and preview the result. **Back** discards the survey. It cannot yet take you to that island. The existing valleys remain playable.
+* In **F10 → Workshop**, S places the starter, W starts wiring and Enter confirms a pair of posts. C drives or brakes the crank. Use P to measure between posts. Point at a wire and use Shift with the bracket keys for thinner or thicker wire. The battery starts empty and can supply a lamp after the crank stops. The board lasts for this visit. Some edit controls still look enabled during discharge in 149.
+* For the powered lift, enter **Explore Verdant Valleys → Wildwood** and stand still at the landing. Draw with 6, hold the right mouse button and aim up at the brass diamond. Hold the left button to climb, release it to brake and press S to lower. Hold W near the edge to step onto the deck.
+* Detailed map and battery measurements below came from the Development Editor. The Windows Wildwood smoke run logged a 4565 K key light and 218 wildlife sites. It did not measure a rendering speed improvement or qualify internet play.
+
+## One fallen spruce
+
+Post-149 source and isolated tests. No new deadwood, shelter, lighting or water interaction has been accepted for ordinary play.
+
+The recorded Wildwood storm event `9537249463940356182` and its surviving neighbour `876186304598` resolve against the same forest. The C++ replay matched 477 reserved volumes, including 73 for this tree, and two fern records and a maple seedling by the log. Three of ten approach points overlap another maple's protected roots. The full approach failed as required. The unoccupied trunk retained all ten pieces of debris. The three rabbit shelters are separate arches.
+
+At those ten debris positions the reconstructed canopy returned sunlight fractions from 0.073 to 0.582. Under a prescribed crosswind, eight litter probes retained moisture longer. Reversing the wind sheltered one position on the other side. With a low sun eight pollen probes changed their rounded green channel. All ten probes two metres higher were unaffected. These are model comparisons. No tree was removed from the standing canopy, and the test does not establish a visible change in sunlight or new plant growth.
+
+Reproduce the standalone study with the archived EventV3, Live133B survey, Live133B rebuilt and Site134R directories in that order. Generate the placement includes using `Tests/Verdant/Biosphere/WalkReplay.py SCRATCH --passage`. Compile `Tests/Verdant/Relics/FirstGrowth.cpp` with MSVC C++20, assertions, precise floating point, an 8 MiB stack and the RELICS_SURVIVOR, RELICS_MAPLE_PATH and RELICS_SCAR_SECTION defines. Include the module, scratch, Landscape and Verdant roots. Run from a disposable directory with `Tests/Verdant/Relics/Build/A33` created below it. The test exports claims there and in its parent. The local captures are required.
+
+A separate weathered maple stalled at 2 to 1 and moved 5.03 mm at 4 to 1 in the paid-line test including 75 cm of slack. Its actual bore fails the grip test. Two different proposed tributary crossings left all the water opening clear but intercepted the canoe bow by 6.71 and 4.23 cm. Only the deliberately lowered, unseated controls obstructed flow. No current Wildwood log occupies a channel, and none is reachable by a resident squirrel within its current range.
+
 ## 148 integration checks at `abb1b316`
 
 Windows 147 is the verified checkpoint at `e2b73afe`. In solo Wildwood the lift sets up when the winch is ready and the player stands still within 30 cm of the original landing. Both editor ascent routes reached the deck. Natural powered anchors remain unavailable.

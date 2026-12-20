@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+[Windows 149 · Island surveys and stored power](docs/STATUS.md#windows-149) · [Following one fallen spruce through the forest](docs/STATUS.md#one-fallen-spruce)
+
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
