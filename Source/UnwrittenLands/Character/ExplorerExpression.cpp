@@ -1494,6 +1494,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         Soles[0]=Soles[1]={};
         PelvisDrop=0.;
         PreviousFitTime=-1.;
+        IdleBase.Reset();
         FittedBody.Reset();
     };
     auto* Body = GetSkelMeshComponent();
@@ -1544,24 +1545,41 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             const FVector Origin=Walker->GetActorLocation();
             const double Clock=Walker->GetWorld()->GetTimeSeconds();
             const double Dt=Clock-PreviousFitTime;
+            const auto* Support=Cast<UPrimitiveComponent>(Walker->GetMovementBaseObject());
+            const bool Supported=Move && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
+                IsValid(Support) && !Support->IsSimulatingPhysics() &&
+                Support->GetComponentVelocity().IsNearlyZero(1.);
+            const bool Standing=Quiet && Supported;
+            const bool UnitScale=Body->GetComponentScale().Equals(FVector::OneVector,.01);
             const double Expected=Walker->GetVelocity().Size()*FMath::Max(0.,Dt);
-            const bool Continuous=Move && Dt>=0. && Dt<=.11 &&
-                FVector::Dist(Origin,PreviousOrigin)<=Expected+25. &&
-                Body->GetComponentScale().Equals(FVector::OneVector,.01);
+            const double Travel=FVector::Dist(Origin,PreviousOrigin);
+            // A long gap invalidates a moving foot lock. An idle frame can
+            // span that gap without losing its lift, tilt and pelvis blend.
+            // Keep the normal patch invalidation and probe deadlines.
+            const bool Resting=Standing && UnitScale && Move->CurrentFloor.HitResult.GetComponent()==Support;
+            const bool Steady=Dt>.11 && Dt<=.25 && Resting && Travel<=.5 &&
+                IdleBase.Get()==Support && IdleItem==Move->CurrentFloor.HitResult.Item &&
+                Support->GetComponentTransform().Equals(IdleBaseAt,.0001) &&
+                FMath::Abs(FMath::FindDeltaAngleDegrees(IdleYaw,Walker->GetActorRotation().Yaw))<=1.;
+            const bool Continuous=Move && UnitScale && Dt>=0. &&
+                ((Dt<=.11 && Travel<=Expected+25.) || Steady);
             if (!Continuous) ResetSupport();
             // Prime on the first visible pose even when there is no usable
             // previous sample. A later pose can then advance the blend.
             FittedBody=Asset;
             PreviousOrigin=Origin;
             PreviousFitTime=Clock;
+            if (Resting && Dt>0.)
+            {
+                IdleBase=Move->CurrentFloor.HitResult.GetComponent();
+                IdleItem=Move->CurrentFloor.HitResult.Item;
+                IdleBaseAt=Support->GetComponentTransform();
+                IdleYaw=Walker->GetActorRotation().Yaw;
+            }
+            else IdleBase.Reset();
             if (Continuous && Dt>0.)
             {
                 CSV_SCOPED_TIMING_STAT_GLOBAL(WandererSoles);
-                const auto* Support=Cast<UPrimitiveComponent>(Walker->GetMovementBaseObject());
-                const bool Supported=Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
-                    IsValid(Support) && !Support->IsSimulatingPhysics() &&
-                    Support->GetComponentVelocity().IsNearlyZero(1.);
-                const bool Standing=Quiet && Supported;
                 FPose Stance{Bones, Asset->GetRefSkeleton(), Required, Basis, 1.};
                 FPose::FBootTarget Targets[2];
                 for (int32 Side=0;Side<2;++Side)

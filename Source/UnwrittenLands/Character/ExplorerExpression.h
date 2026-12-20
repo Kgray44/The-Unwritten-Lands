@@ -134,6 +134,11 @@ private:
     FExplorerSoleContact Soles[2];
     FVector PreviousOrigin=FVector::ZeroVector;
     double PreviousFitTime=-1., PelvisDrop=0.;
+    // Only populated for a quiet pose with a stationary movement base.
+    TWeakObjectPtr<UPrimitiveComponent> IdleBase;
+    FTransform IdleBaseAt=FTransform::Identity;
+    int32 IdleItem=INDEX_NONE;
+    double IdleYaw=0.;
     TWeakObjectPtr<class USkeletalMesh> FittedBody;
     FExplorerGestureState LastPose;
     double LastSample = 0.;
