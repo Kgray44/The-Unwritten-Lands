@@ -98,7 +98,7 @@ void AWaymarkHUD::DrawHUD()
         Text(TEXT("Close"),424,38,11,Mist);
         Box(24,90,444,1,Mist,.27f);
         auto Row=[&](int Col,int Index,FString Keys,const TCHAR* Label){
-            const float A=24+Col*231, B=134+Index*38;
+            const float A=24+Col*231, B=134+Index*33;
             const float DX=Cap(Keys,A,B);
             Text(Label,A+DX+10,B+2,12,Ink);
         };
@@ -110,6 +110,8 @@ void AWaymarkHUD::DrawHUD()
         Row(0,3,Key(EKeys::V),TEXT("Perspective"));
         Row(0,4,Key(EKeys::RightMouseButton),TEXT("Hold to inspect"));
         Row(0,5,Key(EKeys::O),TEXT("Photograph"));
+        Row(0,6,Key(EKeys::C),TEXT("Toggle crouch"));
+        if (PC->FieldTrial()) Row(1,6,Key(EKeys::B),TEXT("Field camera"));
         Row(1,0,Key(EKeys::P),TEXT("Clean view"));
         Row(1,1,Key(EKeys::J),TEXT("Gust display"));
         if (Faces)
@@ -123,7 +125,7 @@ void AWaymarkHUD::DrawHUD()
         {
             Row(1,2,Key(EKeys::K),TEXT("Save here"));
             Row(1,3,Key(EKeys::L),TEXT("Continue"));
-            Row(1,4,Key(EKeys::B),TEXT("Earlier save"));
+            Row(1,4,Key(EKeys::F5),TEXT("Earlier save"));
             Row(1,5,Key(EKeys::N),TEXT("New island"));
         }
         else

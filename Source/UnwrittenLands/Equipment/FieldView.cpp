@@ -429,7 +429,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         return true;
     };
     const auto& D=*Definition;
-    const FKey EquipKey=CoreBindings ? EKeys::C : D.Equip;
+    const FKey EquipKey=CoreBindings ? EKeys::B : D.Equip;
     // Avoid a native window lookup on ordinary unequipped frames.
     if (Action.State!=Phase::Stowed || WindowGate.AwaitNeutral ||
         PC.WasInputKeyJustPressed(EquipKey) || PC.WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
@@ -469,7 +469,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     // A registered action arrives as its logical key after Core remapping.
     // Never perform a second physical-key test on that routed event.
     auto Routed=[&](FKey Logical,FKey TrialKey){return CoreBindings ? Press(Logical) : Fresh(TrialKey);};
-    if ((Routed(EKeys::C,D.Equip) || Press(EKeys::Gamepad_DPad_Up)) && !PC.GrappleInHand())
+    if ((Routed(EKeys::B,D.Equip) || Press(EKeys::Gamepad_DPad_Up)) && !PC.GrappleInHand())
     {
         if (Action.Goal!=Intent::Stowed) Select(Intent::Stowed);
         else if (PC.LocalWalkState().bReady && !HandsOccupied())
@@ -694,7 +694,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     };
     if (Held || EquipHint)
     {
-        const FString Equip=PadHints ? TEXT("D-pad up") : Key(EKeys::C,Definition->Equip);
+        const FString Equip=PadHints ? TEXT("D-pad up") : Key(EKeys::B,Definition->Equip);
         const FString Raise=PadHints ? TEXT("LT") : PC->KeyLabel(EKeys::RightMouseButton);
         const auto Prompt=Held ? FString::Printf(TEXT("Field camera     [ %s ]  %s     [ %s ]  Stow"),*Raise,
             Definition->bToggleRaise ? TEXT("Raise") : TEXT("Hold to raise"),*Equip)

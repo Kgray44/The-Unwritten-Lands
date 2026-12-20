@@ -298,7 +298,7 @@ void SWayfinderMenu::BuildPage()
                 Show(EFieldPage::Lens);
             });
             Rows.Last().Hint=AHorizonController::FieldTrial()
-                ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::C))
+                ? FString::Printf(TEXT("Frame a still here or press %s while exploring to equip the field camera."),*Session->PC->KeyLabel(EKeys::B))
                 : TEXT("Compose a photograph with focus, aperture and exposure controls.");
         }
         if (Ready && !Showcase) OfferFitting();

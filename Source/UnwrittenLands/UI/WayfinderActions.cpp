@@ -465,7 +465,7 @@ void SWayfinderMenu::ActionsPage()
         const auto* Camera=Walker ? Walker->FindComponentByClass<UFieldCamera>() : nullptr;
         const auto* Controls=Camera ? Camera->Definition.Get() : nullptr;
         auto Line=[this,PC](const TCHAR* Label,FKey Key){ Add(Label,nullptr,PC->KeyLabel(Key)); };
-        Line(TEXT("Equip or stow"),EKeys::C);
+        Line(TEXT("Equip or stow"),EKeys::B);
         Line(Controls && !Controls->bToggleRaise ? TEXT("Hold to raise") : TEXT("Raise / lower"),EKeys::RightMouseButton);
         Line(TEXT("Take photograph"),EKeys::LeftMouseButton);
         if (Controls && Controls->bAllowAutofocus)
@@ -584,7 +584,7 @@ void SWayfinderMenu::ActionsPage()
     else Detail=TEXT("Return to your explorer to use gestures.");
     if (Page==EFieldPage::Actions && Walker && Walker->FindComponentByClass<UFieldCamera>())
     {
-        Add(TEXT("Camera controls"),[this]{ ActionRow=Focus; Show(EFieldPage::Equipment); },PC->KeyLabel(EKeys::C));
+        Add(TEXT("Camera controls"),[this]{ ActionRow=Focus; Show(EFieldPage::Equipment); },PC->KeyLabel(EKeys::B));
         Rows.Last().Hint=State.Gesture==Gesture::Sit ? TEXT("Stand up before equipping your camera. You can still review its controls here.")
             : State.Gesture!=Gesture::Idle ? TEXT("Finish this action before equipping your camera. Review its controls here.")
             : TEXT("See how to equip, focus, take a photograph and review it.");

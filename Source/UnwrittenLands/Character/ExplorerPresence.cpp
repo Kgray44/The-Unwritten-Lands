@@ -1,4 +1,5 @@
 #include "ExplorerPresence.h"
+#include "ExplorerCrouch.h"
 
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
@@ -27,6 +28,64 @@ UExplorerPresence* UExplorerPresence::Install(ACharacter* Walker)
     return Presence;
 }
 
+bool ExplorerCrouch::Lowered(const ACharacter* Walker)
+{
+    if (!IsValid(Walker)) return false;
+    const auto* Move=Walker->GetCharacterMovement();
+    return Walker->bIsCrouched || (Move && Move->bWantsToCrouch);
+}
+
+void ExplorerCrouch::Cancel(ACharacter* Walker)
+{
+    if (IsValid(Walker) && Walker->GetLocalRole()!=ROLE_SimulatedProxy)
+        Walker->UnCrouch();
+}
+
+bool ExplorerCrouch::Toggle(ACharacter* Walker)
+{
+    if (!IsValid(Walker) || !Walker->IsLocallyControlled() || Walker->IsActorBeingDestroyed() ||
+        Walker->GetLocalRole()==ROLE_SimulatedProxy) return false;
+    auto* Move=Walker->GetCharacterMovement();
+    if (!Move || !Move->CanEverCrouch()) return false;
+    if (Move->bWantsToCrouch)
+    {
+        Cancel(Walker);
+        return true;
+    }
+    if (!Move->IsMovingOnGround() || !Move->CurrentFloor.IsWalkableFloor() ||
+        Walker->GetAttachParentActor() || Walker->IsPlayingRootMotion()) return false;
+    if (const auto* Action=Walker->FindComponentByClass<UExplorerExpression>())
+        if (Action->Expression.Gesture!=EExplorerGesture::Idle || Action->SeatedAmount()>.001f)
+            return false;
+
+    // Crouch() cannot renew intent if an overhead obstruction stopped UnCrouch.
+    // A second tap under the same beam cancels the pending stand.
+    if (Walker->bIsCrouched) Move->bWantsToCrouch=true;
+    else Walker->Crouch();
+    return Move->bWantsToCrouch;
+}
+
+double UExplorerPresence::Lowering(bool bCrouched,double Now)
+{
+    // Read once per game time across pose, camera and garment evaluation.
+    // Reverse along the same curve on a quick tap. A newly visible proxy
+    // starts in its actual stance instead of replaying a stale transition.
+    const double Dt=Now-PostureTime;
+    if (PostureTime<0. || Dt<0. || Dt>.40) PosturePhase=bCrouched ? 1. : 0.;
+    else PosturePhase=FMath::Clamp(PosturePhase+Dt*(bCrouched ? 1./.22 : -1./.26),0.,1.);
+    PostureTime=Now;
+    return PosturePhase*PosturePhase*(3.-2.*PosturePhase);
+}
+
+double ExplorerCrouch::Amount(const ACharacter* Walker)
+{
+    if (!IsValid(Walker)) return 0.;
+    auto* Presence=Walker->FindComponentByClass<UExplorerPresence>();
+    const auto* World=Walker->GetWorld();
+    return Presence && World ? Presence->Lowering(Walker->bIsCrouched,World->GetTimeSeconds()) :
+        (Walker->bIsCrouched ? 1. : 0.);
+}
+
 void UExplorerPresence::BeginPlay()
 {
     Super::BeginPlay();
@@ -34,6 +93,11 @@ void UExplorerPresence::BeginPlay()
     auto* Move = Walker ? Walker->GetCharacterMovement() : nullptr;
     if (!Move) return;
 
+    // Install before the first predicted move on every copy including servers.
+    Move->GetNavAgentPropertiesRef().bCanCrouch=true;
+    Move->SetCrouchedHalfHeight(68.f);
+    Move->MaxWalkSpeedCrouched=165.f;
+    Walker->CrouchedEyeHeight=35.f;
     Walker->MovementModeChangedDelegate.AddDynamic(this, &UExplorerPresence::ModeChanged);
     SetGroundResponse(Walker, Move->IsMovingOnGround());
 }
@@ -50,7 +114,9 @@ void UExplorerPresence::EndPlay(const EEndPlayReason::Type Reason)
 
 void UExplorerPresence::ModeChanged(ACharacter* Walker, EMovementMode Previous, uint8 PreviousCustom)
 {
-    SetGroundResponse(Walker, Walker->GetCharacterMovement()->IsMovingOnGround());
+    const bool Grounded=Walker->GetCharacterMovement()->IsMovingOnGround();
+    if (!Grounded) ExplorerCrouch::Cancel(Walker);
+    SetGroundResponse(Walker,Grounded);
 }
 
 void UExplorerPresence::SetGroundResponse(ACharacter* Walker, bool bGrounded)

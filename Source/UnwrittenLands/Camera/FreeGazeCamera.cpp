@@ -6,6 +6,7 @@
 #include "../Horizon.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
+#include "../Character/ExplorerCrouch.h"
 #include "../Character/ExplorerWardrobe.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "../UI/WayfinderHUD.h"
@@ -433,16 +434,27 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         }
     }
     const FVector Here = Pawn->GetActorLocation();
+    // Native crouch moves the capsule centre immediately. Measure travel at
+    // standing height so neither the follow spring nor touchdown sees a step.
+    // Keep the actual capsule as the collision origin, including under a beam.
+    const double CrouchWeight=ExplorerCrouch::Amount(Pawn);
+    const auto* Defaults=GetDefault<ACharacter>(Pawn->GetClass());
+    const auto* Hull=Pawn->GetCapsuleComponent();
+    const double StandingHalf=Defaults->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+    const double HeightChange=(StandingHalf-Pawn->GetCharacterMovement()->GetCrouchedHalfHeight())*
+        Hull->GetShapeScale();
+    const double CentreLoss=Pawn->bIsCrouched ? HeightChange : 0.;
+    const FVector Anchor=Here+FVector::UpVector*CentreLoss;
     // A long frame alone should not lower a stationary photographer's lens.
     // Recheck current geometry and optics and mark a prediction cut. Explicit
     // travel, modal entry and possession changes have already revoked ownership.
-    if (Dt>.5f && FreeGaze::KeepLensAfterGap(Dt,(Here-Previous).SizeSquared(),
+    if (Dt>.5f && FreeGaze::KeepLensAfterGap(Dt,(Anchor-Previous).SizeSquared(),
             Walker.Get()==Pawn && Arm.IsValid(), Instrument.IsValid() &&
             Instrument->IsRegistered() && Instrument->GetOwner()==Pawn))
     {
         if (FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
             UE_LOG(LogTemp,Display,TEXT("GAZE_GAP frame=%llu dt=%.6f travel=%.2f"),
-                GFrameCounter, Dt, (Here-Previous).Size());
+                GFrameCounter, Dt, (Anchor-Previous).Size());
         bReset = true;
         bReady = false;
         bProjectionDirty = true;
@@ -452,11 +464,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
         Sprint = 0.;
     }
     else if (Walker.Get()!=Pawn || !Arm.IsValid() || Dt>.5f ||
-        (Here-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
+        (Anchor-Previous).SizeSquared()>FMath::Square(120.+1200.*Dt))
     {
         if (Instrument.IsValid() && FParse::Param(FCommandLine::Get(),TEXT("FieldLatency")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_CUT frame=%llu dt=%.6f travel=%.2f owner=%d arm=%d"),
-                GFrameCounter,Dt,(Here-Previous).Size(),int(Walker.Get()==Pawn),int(Arm.IsValid()));
+                GFrameCounter,Dt,(Anchor-Previous).Size(),int(Walker.Get()==Pawn),int(Arm.IsValid()));
         Discontinuity();
         Walker = Pawn;
         Outfit = Pawn->FindComponentByClass<UExplorerGear>();
@@ -482,13 +494,13 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (Modal && !First && !Raised && InspectModal.IsBound() && InspectModal.Execute(Pawn,View))
     {
         Present(false);
-        Previous=Here;
+        Previous=Anchor;
         bReset=bProjectionDirty=true;
         Intent.bCut=true;
         return false;
     }
-    const FVector Travel = Here-Previous;
-    Previous = Here;
+    const FVector Travel = Anchor-Previous;
+    Previous = Anchor;
     const bool Snap = bReset || Immediate || Modal;
     const bool Linked=SeatFrame!=MAX_uint64 && (SeatFrame+1>=GFrameCounter || Modal) &&
         SeatProvider.IsValid() &&
@@ -681,7 +693,12 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // An upward aim places the shoulder below the feet. Rotate the boom
     // toward level before closing the radius so it cannot cross the abdomen.
     // Frame the lowered torso in third person without relocating the capsule.
-    const double PivotLift=FMath::Lerp(double(PivotHeightCm),12.,PairWeight)-.62*Drop;
+    // Only the view eases. Use the same pose sample for the shoulder boom,
+    // the first person eye and the camera lens. Leave the optical offset alone.
+    const double Lowering=Immediate ? (Pawn->bIsCrouched ? 1. : 0.) : CrouchWeight;
+    const double EyeTravel=HeightChange+Defaults->BaseEyeHeight-Pawn->CrouchedEyeHeight;
+    const double PivotLift=FMath::Lerp(double(PivotHeightCm),12.,PairWeight)-.62*Drop+
+        CentreLoss-.68*EyeTravel*Lowering;
     const double DropRoom = PrimaryStart.Z-Here.Z+Offset.Z+PivotLift+PairCentre.Z+
         Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-45.;
     const double LimitedPitch = FreeGaze::ArmPitch(Aim.Pitch,DropRoom,BoomLength);
@@ -759,7 +776,11 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     const double Height = FMath::Clamp(double(Pawn->BaseEyeHeight),0.,
         FMath::Max(0.,double(Capsule->GetScaledCapsuleHalfHeight())-2.));
     const FVector Forward = FRotator(0.,Aim.Yaw,0.).Vector();
-    const double EyeZ = Height-Drop+HeightLag;
+    // Only adjust the swept target. Upper and the emergency fallback below
+    // still use Height, inside the physical capsule at the current instant.
+    const double Sight=(Pawn->bIsCrouched || Lowering>0.) ?
+        Defaults->BaseEyeHeight+CentreLoss-EyeTravel*Lowering : Height;
+    const double EyeZ = Sight-Drop+HeightLag;
     const double ExploreReach = Immediate || Modal ? Reach : FreeGaze::ViewReach(Reach,Aim.Pitch,Drop/76.);
     const double Down = FMath::SmoothStep(52.,82.,-Aim.Pitch);
     double Room = 0.;

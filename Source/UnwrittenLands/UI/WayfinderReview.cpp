@@ -371,7 +371,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 20:
             if (!Free() || Current!=Gesture::Idle) return Fail();
-            Tap(EKeys::C);
+            Tap(EKeys::B);
             ReviewAt=Now+1.5;
             break;
         case 21:
@@ -410,7 +410,7 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         case 31:
             if (Camera->CameraPhase()!=int32(FieldKit::Phase::Held)) return Fail();
-            Tap(EKeys::C);
+            Tap(EKeys::B);
             ReviewAt=Now+1.2;
             break;
         case 32:

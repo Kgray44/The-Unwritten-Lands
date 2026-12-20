@@ -1,4 +1,5 @@
 #include "Dugout.h"
+#include "../Character/ExplorerCrouch.h"
 #include "GameFramework/PlayerInput.h"
 #include "WetWood.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -391,7 +392,7 @@ int32 ADugout::SeatOf(const ACharacter* Walker) const
 
 bool ADugout::CanBoard(const ACharacter* Walker) const
 {
-    if (!IsValid(Walker) || !Walker->GetActorEnableCollision() || Walker->GetAttachParentActor() || Crew()>=2 ||
+    if (!IsValid(Walker) || ExplorerCrouch::Lowered(Walker) || !Walker->GetActorEnableCollision() || Walker->GetAttachParentActor() || Crew()>=2 ||
         Walker->GetCharacterMovement()->MovementMode!=MOVE_Walking ||
         !Walker->GetCharacterMovement()->IsMovingOnGround() ||
         FVector::DistSquared2D(GetActorLocation(),Walker->GetActorLocation())>245.*245. ||

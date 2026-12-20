@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Character/ExplorerCrouch.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -33,6 +34,7 @@ FIslandSample AIsland::SampleContact(FVector WorldPosition,FVector* FloorNormal)
 
 void AHorizonController::ReleaseMenuSprint()
 {
+    ExplorerCrouch::Cancel(GetCharacter());
     if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->BeginModal();
     ReleaseOverlaySprint();
 }

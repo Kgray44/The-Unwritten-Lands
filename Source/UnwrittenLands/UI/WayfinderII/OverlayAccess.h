@@ -25,7 +25,7 @@ inline bool CameraBusy(AHorizonController& PC)
     return (Camera && (Camera->CameraPhase()!=0 || Camera->ConsumesInspect())) ||
         Down(EKeys::RightMouseButton) || Down(EKeys::O) || Down(EKeys::Gamepad_DPad_Up) ||
         Down(EKeys::Gamepad_LeftTrigger) || Down(EKeys::Gamepad_RightTrigger) ||
-        (AHorizonController::FieldTrial() && (Down(EKeys::C) || Down(EKeys::LeftMouseButton)));
+        (AHorizonController::FieldTrial() && (Down(EKeys::B) || Down(EKeys::LeftMouseButton)));
 #endif
 }
 

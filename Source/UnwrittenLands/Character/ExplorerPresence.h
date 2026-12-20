@@ -75,6 +75,7 @@ public:
 
     // Optional alternative to adding the component to a pawn Blueprint.
     static UExplorerPresence* Install(ACharacter* Walker);
+    double Lowering(bool bCrouched, double Now);
 
 protected:
     virtual void BeginPlay() override;
@@ -85,6 +86,8 @@ private:
     void ModeChanged(ACharacter* Walker, EMovementMode Previous, uint8 PreviousCustom);
     void SetGroundResponse(ACharacter* Walker, bool bGrounded);
 
+    double PostureTime = -1.;
+    double PosturePhase = 0.;
     FExplorerResponse PreviousResponse;
     float PreviousFactor = 1.f;
     bool bPreviousSeparate = false;

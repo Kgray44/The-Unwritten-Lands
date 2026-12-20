@@ -47,7 +47,7 @@ FFieldAccess FFieldAccess::Read(AHorizonController& PC)
     Out.Saving=Kit->PendingId!=0 || Kit->Verifying;
     Out.HideHUD=Out.HideHUD || Out.Finder;
     const auto* D=Kit->Definition.Get();
-    Out.CommandDown=Out.CommandDown || InUse(Kit->CoreBindings ? EKeys::C : D->Equip) ||
+    Out.CommandDown=Out.CommandDown || InUse(Kit->CoreBindings ? EKeys::B : D->Equip) ||
         InUse(Kit->CoreBindings ? EKeys::LeftMouseButton : D->Shutter) ||
         InUse(EKeys::Gamepad_DPad_Up) || InUse(EKeys::Gamepad_LeftTrigger) || InUse(EKeys::Gamepad_RightTrigger);
     const auto* Move=Body->GetCharacterMovement();

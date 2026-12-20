@@ -795,6 +795,8 @@ public:
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);
     bool ResetLocalKeys(FString& Reason);
     virtual void SetupInputComponent() override;
+    virtual void OnUnPossess() override;
+    void ToggleStance();
     virtual void BeginPlay() override;
     virtual void PlayerTick(float Delta) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;

@@ -1,4 +1,5 @@
 #include "ExplorerExpression.h"
+#include "ExplorerCrouch.h"
 #include "ExplorerMotion.h"
 #include "ExplorerHands.h"
 #include "ExplorerWardrobe.h"
@@ -43,7 +44,7 @@ static double Time(const UWorld* World)
 
 static bool AtRest(const ACharacter* Walker)
 {
-    if (!IsValid(Walker) || Walker->IsActorBeingDestroyed() || Walker->bIsCrouched) return false;
+    if (!IsValid(Walker) || Walker->IsActorBeingDestroyed() || ExplorerCrouch::Lowered(Walker)) return false;
     auto* Move = Walker->GetCharacterMovement();
     auto* Mesh = Walker->GetMesh();
     auto* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
@@ -292,7 +293,11 @@ void UExplorerExpression::BeginPlay()
 void UExplorerExpression::OnDriverChange(APawn* Walker, AController* Before, AController* After)
 {
     // A release and re-possession can happen before the next server tick.
-    if (Walker==GetOwner() && Before!=After && Walker->HasAuthority()) ClearPair();
+    if (Walker==GetOwner() && Before!=After && Walker->HasAuthority())
+    {
+        ExplorerCrouch::Cancel(Cast<ACharacter>(Walker));
+        ClearPair();
+    }
 }
 
 void UExplorerExpression::EndPlay(const EEndPlayReason::Type Reason)
@@ -1313,6 +1318,46 @@ struct FPose
     }
 #endif
 
+    void Duck(double Blend)
+    {
+        const int32 Pelvis=Find(TEXT("pelvis"));
+        const int32 Thigh[]={Find(TEXT("thigh_l")),Find(TEXT("thigh_r"))};
+        const int32 Knee[]={Find(TEXT("calf_l")),Find(TEXT("calf_r"))};
+        const int32 Ankle[]={Find(TEXT("foot_l")),Find(TEXT("foot_r"))};
+        if (Pelvis<0 || Thigh[0]<0 || Thigh[1]<0 || Knee[0]<0 || Knee[1]<0 ||
+            Ankle[0]<0 || Ankle[1]<0) return;
+        // Native crouch countertranslates the mesh to keep its root at the
+        // floor. Keep both the planted foot and the moving foot from this
+        // walk sample, including sole pitch. Only the hip and knee arcs change.
+        const FTransform Step[]={Bones[Ankle[0]],Bones[Ankle[1]]};
+        const FVector Shift=ActorToMesh.RotateVector(FVector(-13.,0.,-46.))*Blend;
+        for (FBoneIndexType Index : Required.GetBoneIndicesArray())
+            if (Index==Pelvis || Skeleton.BoneIsChildOf(Index,Pelvis))
+                Bones[Index].AddToTranslation(Shift);
+
+        for (int32 S=0;S<2;++S)
+        {
+            const FVector Hip=Bones[Thigh[S]].GetLocation();
+            const FVector Line=(Bones[Ankle[S]].GetLocation()-Hip).GetSafeNormal();
+            const FVector Old=Bones[Knee[S]].GetLocation()-Hip;
+            const FVector Bend=(Old-Line*(Line|Old)).GetSafeNormal();
+            const FVector Lead=ActorToMesh.RotateVector(FVector(1.,S ? .17 : -.17,0.));
+            const FVector Pole=FMath::Lerp(Bend,Lead,FMath::Min(1.,Blend*2.));
+            ReachFor(Thigh[S],Knee[S],Ankle[S],Step[S].GetLocation(),Pole);
+            Rotate(Ankle[S],(Step[S].GetRotation()*Bones[Ankle[S]].GetRotation().Inverse()).GetNormalized());
+        }
+        Turn(TEXT("spine_01"),-14.*Blend,0.);
+        Turn(TEXT("spine_03"),-15.*Blend,0.);
+        Turn(TEXT("neck_01"),16.*Blend,0.);
+        Turn(TEXT("head"),10.*Blend,0.);
+        for (int32 S=0;S<2;++S)
+        {
+            // Let the hands swing beyond the knees. Equipment solves last.
+            Turn(S ? TEXT("upperarm_r") : TEXT("upperarm_l"),24.*Blend,0.,(S ? -9. : 9.)*Blend);
+            Turn(S ? TEXT("lowerarm_r") : TEXT("lowerarm_l"),18.*Blend,0.);
+        }
+    }
+
     bool Sit(USkeletalMeshComponent& Body,const FVector& Floor,const FExplorerGestureState& Fit,double Phase,double TimeInSeat)
     {
         const int32 Pelvis=Find(TEXT("pelvis"));
@@ -1642,7 +1687,8 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const double Unwind=Released ? ExplorerSeat::ReturnPhase(LastPose.StartSeconds,
         LastPose.EndSeconds,State.StartSeconds,Component->StandTime(Now),Quiet) : 0.;
     const bool Rising=Unwind>.001;
-    if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
+    const double DuckWeight=ExplorerCrouch::Amount(Walker);
+    if (!Sitting && !Rising && DuckWeight<=.001 && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {
         const auto* Dress=Walker->FindComponentByClass<UExplorerWardrobe>();
         const auto* Boots=Dress ? Dress->Boots.Get() : nullptr;
@@ -1723,6 +1769,11 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             Posture.Turn(TEXT("spine_04"), Lean*.44, 0., Bank*.44);
             Posture.Turn(TEXT("neck_01"), -Lean*.49, 0., -Bank*.62);
         }
+    }
+    if (!Sitting && !Rising && DuckWeight>.001 && !Walker->IsPlayingRootMotion())
+    {
+        FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+        Rig.Duck(DuckWeight);
     }
     if (Sitting || Rising)
     {

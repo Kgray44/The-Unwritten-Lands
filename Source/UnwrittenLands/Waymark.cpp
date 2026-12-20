@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Character/ExplorerCrouch.h"
 #include "Driftwood/Dugout.h"
 #include "Spindrift.h"
 #include "Camera/FreeGazeCamera.h"
@@ -271,7 +272,7 @@ struct FWoodlandReturn
 
 bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallback,FWoodlandReturn* Pending)
 {
-    if (!Walker || Cast<ADugout>(Walker->GetAttachParentActor()) || GetNetMode()!=NM_Standalone ||
+    if (!Walker || ExplorerCrouch::Lowered(Walker) || Cast<ADugout>(Walker->GetAttachParentActor()) || GetNetMode()!=NM_Standalone ||
         !HasAuthority() || !CompatibleForest(Destination) ||
         (Destination.Recipe.ForestVersion && (TreeCover!=.64f || !Verdant::Wildwood::NewStand())) ||
         Destination.AuthoredRevision!=AuthoredRevision || Destination.Region!=RegionName(GetWorld()) ||
@@ -531,6 +532,12 @@ bool AHorizonController::PreparingWoodland(const FWoodlandReturn& Draft) const
 
 void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
 {
+    if (ExplorerCrouch::Lowered(GetCharacter()))
+    {
+        ExplorerCrouch::Cancel(GetCharacter());
+        JourneyResult(TEXT("Stand clear of cover, then try the journey again."));
+        return;
+    }
     if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
     { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     auto* Island=SoloIsland(this);
@@ -682,6 +689,12 @@ void AHorizonController::FinishCove()
 
 void AHorizonController::NewIsland()
 {
+    if (ExplorerCrouch::Lowered(GetCharacter()))
+    {
+        ExplorerCrouch::Cancel(GetCharacter());
+        JourneyResult(TEXT("Stand clear of cover, then try the journey again."));
+        return;
+    }
     if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
     { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
@@ -704,7 +717,7 @@ void AHorizonController::NewIsland()
     if (!Store(Mark,LastSlot)) { JourneyResult(TEXT("Unable to save a new island. Staying here.")); return; }
     if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { JourneyResult(TEXT("No safe landing. Staying here.")); return; }
     SetControlRotation(FRotator(0.,0.,0.));
-    JourneyResult(FString::Printf(TEXT("New island saved\n%s  Save here     %s  Earlier waymark"),*KeyLabel(EKeys::K),*KeyLabel(EKeys::B)),true);
+    JourneyResult(FString::Printf(TEXT("New island saved\n%s  Save here     %s  Earlier waymark"),*KeyLabel(EKeys::K),*KeyLabel(EKeys::F5)),true);
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }
@@ -712,6 +725,12 @@ void AHorizonController::EarlierWalk() { ReadWaymark(true); }
 
 void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {
+    if (ExplorerCrouch::Lowered(GetCharacter()))
+    {
+        ExplorerCrouch::Cancel(GetCharacter());
+        JourneyResult(TEXT("Stand clear of cover, then try the journey again."));
+        return;
+    }
     if (GetCharacter() && Cast<ADugout>(GetCharacter()->GetAttachParentActor()))
     { JourneyResult(TEXT("Step ashore before saving or travelling.")); return; }
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
@@ -783,7 +802,7 @@ void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Ent
     {
         CoveDestination=nullptr;
         CoveWalker.Reset();
-        JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::B)));
+        JourneyResult(FString::Printf(TEXT("Incompatible save kept\nPress %s to try an earlier one."),*KeyLabel(EKeys::F5)));
         return;
     }
     Grapple.Reset();

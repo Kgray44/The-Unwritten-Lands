@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Character/ExplorerCrouch.h"
+#include "Engineering/WindwardWorkshop.h"
 #include "Homestead/Homestead.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
@@ -86,6 +88,7 @@ void AHorizonController::BeginPlay()
 void AHorizonController::SetupInputComponent()
 {
     Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::C, IE_Pressed, this, &AHorizonController::ToggleStance);
     InputComponent->BindKey(EKeys::V, IE_Released, this, &AHorizonController::ToggleView);
     InputComponent->BindKey(EKeys::P, IE_Released, this, &AHorizonController::ToggleCleanView);
     InputComponent->BindKey(EKeys::O, IE_Released, this, &AHorizonController::Photograph);
@@ -116,7 +119,7 @@ void AHorizonController::SetupInputComponent()
     InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AHorizonController::NewIsland);
     InputComponent->BindKey(EKeys::K, IE_Pressed, this, &AHorizonController::SaveWaymark);
     InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AHorizonController::ContinueWalk);
-    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AHorizonController::EarlierWalk);
+    InputComponent->BindKey(EKeys::F5, IE_Pressed, this, &AHorizonController::EarlierWalk);
     InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonController::StartSprint);
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonController::StopSprint);
 }
@@ -386,6 +389,24 @@ bool AHorizonController::IsProvinceVisit(const ACharacter* Visitor) const
     return Host && Visitor && Visitor==GetCharacter() && Visitor==ProvinceWalker.Get() &&
         Host->GetWorld()==GetWorld() && Host->ActorHasTag(TEXT("WayfinderTerrainSurvey")) &&
         Visitor->ActorHasTag(TEXT("WayfinderTerrainSurvey")) && GetNetMode()==NM_Standalone && IsLocalController();
+}
+
+void AHorizonController::OnUnPossess()
+{
+    ExplorerCrouch::Cancel(GetCharacter());
+    Super::OnUnPossess();
+}
+
+void AHorizonController::ToggleStance()
+{
+    auto* Walker=GetCharacter();
+    if (!IsLocalController() || !Walker || Walker!=GetViewTarget() || !Walker->InputEnabled() ||
+        IsPaused() || IsMoveInputIgnored() || CoveDestination || IsProvinceVisit(Walker) ||
+        Walker->GetAttachParentActor() || IsRefittingReel()) return;
+    if (const auto* UI=Cast<AWayfinderHUD>(GetHUD()); UI && (UI->IsFieldMenuOpen() ||
+        UI->IsGestureWheelOpen() || UI->ConstructionActive() || UI->DeviceActive())) return;
+    if (const auto* Bench=GetWorld()->GetSubsystem<UWindwardWorkshop>(); Bench && Bench->OwnsView(*this)) return;
+    if (ExplorerCrouch::Toggle(Walker) && Sprinting) StopSprint();
 }
 
 void AHorizonController::ToggleView()

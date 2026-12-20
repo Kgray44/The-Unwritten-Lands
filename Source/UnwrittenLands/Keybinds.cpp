@@ -51,6 +51,7 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::D,TEXT("Right"),TEXT("Travel")},
         {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
         {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
+        {EKeys::C,TEXT("Toggle crouch"),TEXT("Travel")},
         {EKeys::G,TEXT("Field actions"),TEXT("Travel")},
         {EKeys::V,TEXT("Perspective"),TEXT("View")},
         {EKeys::RightMouseButton,TEXT("Inspect"),TEXT("View")},
@@ -61,7 +62,7 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::Zero,TEXT("Quick graphics"),TEXT("View")},
         {EKeys::K,TEXT("Save here"),TEXT("Journeys")},
         {EKeys::L,TEXT("Continue latest"),TEXT("Journeys")},
-        {EKeys::B,TEXT("Earlier waymark"),TEXT("Journeys")},
+        {EKeys::F5,TEXT("Earlier waymark"),TEXT("Journeys")},
         {EKeys::N,TEXT("New island"),TEXT("Journeys")},
         {EKeys::T,TEXT("Daylight"),TEXT("Environment")},
         {EKeys::Y,TEXT("Wind"),TEXT("Environment")},
@@ -97,7 +98,7 @@ const TArray<FExplorerKey>& AHorizonController::Bindings()
         Rows.Insert(FExplorerKey{EKeys::LeftAlt,TEXT("Free look (hold)"),TEXT("View")},Index+1);
         if (FieldTrial())
         {
-            Rows.Add({EKeys::C,TEXT("Equip or stow"),TEXT("Field camera")});
+            Rows.Add({EKeys::B,TEXT("Equip or stow"),TEXT("Field camera")});
             Rows.Add({EKeys::LeftMouseButton,TEXT("Shutter"),TEXT("Field camera")});
             Rows.Add({EKeys::F,TEXT("Autofocus"),TEXT("Field camera")});
             Rows.Add({EKeys::Z,TEXT("Focus nearer"),TEXT("Field camera")});
@@ -127,7 +128,7 @@ bool AllowedBinding(const FKey& Key)
     // Keep system shortcuts, console, menu navigation and recovery independent.
     const FString Name=Key.ToString();
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
-        Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        Key==EKeys::F5 || Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
             Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End || Key==EKeys::PageUp)) ||
@@ -158,22 +159,30 @@ FString AHorizonController::BindingFile() const
     // A trial swap may move an existing action onto Alt. Never save that
     // extra row to a profile read by the stock camera or older packages.
     if (GrappleTrial()) return FPaths::ProjectSavedDir()/Folder/FString::Printf(
-        TEXT("Keys-%d-FieldCamera2-Grapple-Devices.ini"),Local->GetLocalPlayerIndex());
-    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions-Devices.ini"),
+        TEXT("Keys-%d-FieldCamera2-Grapple-Devices-Crouch.ini"),Local->GetLocalPlayerIndex());
+    return FPaths::ProjectSavedDir()/Folder/FString::Printf(TEXT("Keys-%d%s-Actions-Devices-Crouch.ini"),
         Local->GetLocalPlayerIndex(),FieldTrial() ? TEXT("-FieldCamera2") : HasGazeBindings() ? TEXT("-FreeGaze") : TEXT(""));
 }
 
 namespace
 {
-enum class EKeySource { Current, DevicesOnly, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple, BeforeDevices };
+enum class EKeySource { Current, BeforeCrouch, DevicesOnly, Stock, Gaze, FieldV1, FieldV2, BeforeGrapple, BeforeDevices };
 
 bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>& Out)
 {
     const auto& Rows=AHorizonController::Bindings();
     // 145 already has the current action names and devices, but 6/7 could be rebound.
-    const bool LegacyActions=Source!=EKeySource::Current && Source!=EKeySource::DevicesOnly;
+    const bool Migrating=Source!=EKeySource::Current;
+    const bool LegacyActions=Migrating && Source!=EKeySource::BeforeCrouch && Source!=EKeySource::DevicesOnly;
     const auto Known=[&](FKey Key)
     {
+        if (Migrating)
+        {
+            if (Key==EKeys::F5) return false;
+            if (Key==EKeys::B) return true; // Earlier waymark in all previous profiles
+            if (Key==EKeys::C) return AHorizonController::FieldTrial() &&
+                Source!=EKeySource::Gaze && Source!=EKeySource::Stock;
+        }
         if (Source==EKeySource::DevicesOnly && (Key==EKeys::Six || Key==EKeys::Seven)) return false;
         if (LegacyActions)
         {
@@ -196,21 +205,29 @@ bool ReadBindings(const TArray<FString>& Lines,EKeySource Source,TMap<FKey,FKey>
         const FKey Saved{FName(*A)}, Physical{FName(*B)};
         // Translate the action column only. Leave custom physical keys intact.
         if (LegacyActions && Saved==EKeys::Zero) return false;
-        const FKey Original=!LegacyActions ? Saved :
+        const FKey Prior=!LegacyActions ? Saved :
             Saved==EKeys::E ? EKeys::G : Saved==EKeys::G ? EKeys::Zero : Saved;
-        if (Candidate.Contains(Physical) || Seen.Contains(Original) ||
-            !AllowedBinding(Physical) || !Known(Original)) return false;
+        if (!Known(Prior) || (Migrating && Physical==EKeys::F5)) return false;
+        // Remap only saved action names. A manually chosen physical button
+        // still invokes the same action. An untouched profile gets new defaults.
+        const FKey Original=!Migrating ? Prior :
+            Prior==EKeys::B ? EKeys::F5 : Prior==EKeys::C ? EKeys::B : Prior;
+        if (Candidate.Contains(Physical) || Seen.Contains(Original) || !AllowedBinding(Physical)) return false;
         Seen.Add(Original);
         Candidate.Add(Physical,Original);
     }
+    // Reject a broken legacy swap before assigning vacated buttons to
+    // the new defaults. Both former actions must still have a home.
+    if (Migrating && ((Candidate.Contains(EKeys::B) && !Seen.Contains(EKeys::F5)) ||
+        (Known(EKeys::C) && Candidate.Contains(EKeys::C) && !Seen.Contains(EKeys::B)))) return false;
     for (const auto& Row : Rows)
     {
         if (Seen.Contains(Row.Original) || !Candidate.Contains(Row.Original)) continue;
         const bool Relocated=LegacyActions && (Row.Original==EKeys::G || Row.Original==EKeys::Zero);
-        if (!Relocated && Known(Row.Original)) return false;
-        // Only newly introduced actions can be displaced. Follow the old
-        // one-to-one chain backwards to its unused physical key (W=D, D=C
-        // leaves W for equip). No cycle can contain this unseen original.
+        const bool Moved=Migrating && (Row.Original==EKeys::C || Row.Original==EKeys::B);
+        if (!Moved && !Relocated && Known(Row.Original)) return false;
+        // Walk the one-to-one chain to the vacated physical key. No cycle
+        // can contain this unseen original.
         FKey Free=Row.Original;
         while (const FKey* Next=Candidate.Find(Free)) Free=*Next;
         Candidate.Add(Free,Row.Original);
@@ -225,6 +242,12 @@ void AHorizonController::LoadLocalKeys()
     FString Path=BindingFile();
     if (Path.IsEmpty()) return;
     EKeySource Source=EKeySource::Current;
+    if (!IFileManager::Get().FileExists(*Path))
+    {
+        Path.RemoveFromEnd(TEXT("-Crouch.ini"));
+        Path+=TEXT(".ini");
+        Source=EKeySource::BeforeCrouch;
+    }
     if (GrappleTrial() && !IFileManager::Get().FileExists(*Path))
     {
         FString Previous=Path;
@@ -450,7 +473,8 @@ bool FGenesisViewBindings::RunTest(const FString&)
         TestTrue(TEXT("Preserve existing camera controls"),Unique.Contains(Key));
     TestEqual(TEXT("Orbit hold follows local trial"),Unique.Contains(EKeys::LeftAlt),HasGazeBindings());
     TestEqual(TEXT("Alt swap is scoped to trial"),AllowedBinding(EKeys::LeftAlt),HasGazeBindings());
-    TestEqual(TEXT("Equip only with joint camera"),Unique.Contains(EKeys::C),AHorizonController::FieldTrial());
+    TestTrue(TEXT("Crouch and earlier waymark are always available"),Unique.Contains(EKeys::C) && Unique.Contains(EKeys::F5));
+    TestEqual(TEXT("Equip only with joint camera"),Unique.Contains(EKeys::B),AHorizonController::FieldTrial());
     TestEqual(TEXT("Shutter only with joint camera"),Unique.Contains(EKeys::LeftMouseButton),AHorizonController::FieldTrial());
     if (AHorizonController::GrappleTrial())
     {
@@ -472,9 +496,14 @@ bool FGenesisViewBindings::RunTest(const FString&)
             const auto* Action=Keys.Find(Physical);
             return Action && *Action==Original;
         };
+        TestTrue(TEXT("Camera and waymark keep custom controls"),
+            ReadBindings({TEXT("C=Q"),TEXT("B=C")},EKeySource::BeforeCrouch,Keys) &&
+            Mapped(EKeys::Q,EKeys::B) && Mapped(EKeys::C,EKeys::F5) && Mapped(EKeys::F5,EKeys::C));
+        TestTrue(TEXT("Fresh crouch defaults after earlier profile"),
+            ReadBindings({},EKeySource::BeforeCrouch,Keys) && Keys.IsEmpty());
         TestTrue(TEXT("Migrate explicit gesture and quality swaps while preserving camera"),
             ReadBindings({TEXT("E=Q"),TEXT("G=C"),TEXT("C=G")},EKeySource::BeforeGrapple,Keys) &&
-            Mapped(EKeys::Q,EKeys::G) && Mapped(EKeys::C,EKeys::Zero) && Mapped(EKeys::G,EKeys::C));
+            Mapped(EKeys::Q,EKeys::G) && Mapped(EKeys::C,EKeys::Zero) && Mapped(EKeys::G,EKeys::B) && Mapped(EKeys::Zero,EKeys::C));
         TestTrue(TEXT("Relocated and new bindings use displaced keys"),
             ReadBindings({TEXT("W=Zero"),TEXT("D=Eight")},EKeySource::BeforeGrapple,Keys) &&
             Mapped(EKeys::Zero,EKeys::W) && Mapped(EKeys::W,EKeys::Zero) && Mapped(EKeys::D,EKeys::Eight));
@@ -483,7 +512,7 @@ bool FGenesisViewBindings::RunTest(const FString&)
             Keys.Num()==3 && Mapped(EKeys::D,EKeys::W) && Mapped(EKeys::E,EKeys::D) && Mapped(EKeys::W,EKeys::E));
         TestFalse(TEXT("Reject partial Actions map"),ReadBindings({TEXT("D=E")},EKeySource::Current,Keys));
         const TArray<FString> Stock={TEXT("W=C"),TEXT("V=Q")};
-        TestTrue(TEXT("Preserve a displaced equip key"),
+        TestTrue(TEXT("Give crouch the key vacated by a movement remap"),
             ReadBindings(Stock,EKeySource::Stock,Keys) && Keys.Num()==3 &&
             Mapped(EKeys::C,EKeys::W) && Mapped(EKeys::W,EKeys::C) && Mapped(EKeys::Q,EKeys::V));
         TArray<FString> Saved;
