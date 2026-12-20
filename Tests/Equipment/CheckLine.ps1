@@ -1,15 +1,21 @@
-param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly, [switch]$WorkshopOnly, [switch]$MachineOnly)
+param([Parameter(Mandatory)][string]$Job, [switch]$ShotOnly, [switch]$DriveOnly, [switch]$WorkshopOnly, [switch]$MachineOnly,
+      [ValidateNotNullOrEmpty()][string]$CanopyArchive)
 $ErrorActionPreference = 'Stop'
 if ($Job -notmatch '^Line[0-9]+[A-Z]$') { throw 'Use new isolated receipt' }
+if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent + [int]$MachineOnly.IsPresent + [int]$PSBoundParameters.ContainsKey('CanopyArchive')) -gt 1) {throw 'Choose one fixture group'}
+$script:lastReserve = [datetime]::MinValue
 function Confirm-PortableWindow {
+    if (([datetime]::UtcNow - $script:lastReserve).TotalSeconds -ge 180) {
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 805306368 -EstimatedDBytes 0
+        if ($LASTEXITCODE) { throw 'Storage preflight failed' }
+        $script:lastReserve = [datetime]::UtcNow
+    }
     $os=Get-CimInstance Win32_OperatingSystem
     if ((Test-Path 'D:/UnwrittenLands/active.json') -or (Test-Path 'D:/UnwrittenLands/pending.json') -or
         (Get-Process UnwrittenLands*,UnrealEditor*,cl,dotnet -ErrorAction SilentlyContinue) -or
         (Get-ChildItem 'D:/UnwrittenLands/lease-*') -or $os.FreePhysicalMemory -lt 7340032 -or
         $os.FreeVirtualMemory -lt 7340032) { throw 'Busy or inadequate memory for solo portable proof' }
 }
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 268435456 -EstimatedDBytes 0
-if ($LASTEXITCODE) { throw 'Storage preflight failed' }
 Confirm-PortableWindow
 $vc=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$vc) {throw 'MSVC installation unavailable'}
@@ -27,7 +33,35 @@ if ($LASTEXITCODE) {throw 'MSVC setup'}
 $failed=@()
 git rev-parse HEAD | Set-Content (Join-Path $dest 'revision.txt')
 if ($LASTEXITCODE) {throw 'No source revision'}
-if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.IsPresent + [int]$MachineOnly.IsPresent) -gt 1) {throw 'Choose one fixture group'}
+if ($CanopyArchive) {
+    # Each world gets a fresh process. Keep stdout ASCII on Windows PowerShell
+    # so the reader sees the original 17-digit pose words, without a UTF-16 BOM.
+    $reader='Tests/Verdant/Biosphere/LivingRoute.mjs'
+    $exe=Join-Path $dest 'Interlock.exe'
+    foreach ($file in 'WildwoodMixed.csv','WildwoodMixedLate.csv','WildwoodMixedCm.bin','RidgeMixedCm.bin') {
+        if (!(Test-Path -LiteralPath (Join-Path $CanopyArchive $file) -PathType Leaf)) { throw "Missing $file" }
+    }
+    Confirm-PortableWindow
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc /fp:precise /Od /UNDEBUG /DV3_INTERLOCK_ROWS /ISource/UnwrittenLands "/Fo$dest\Interlock.obj" "/Fe$exe" Tests/Verdant/Biosphere/Interlock.cpp > (Join-Path $dest 'compile.txt')
+    if ($LASTEXITCODE) { throw 'Canopy compile failed' }
+    Confirm-PortableWindow
+    & $exe
+    if ($LASTEXITCODE) { throw 'Crown pair checks failed' }
+    $logs=@()
+    foreach ($world in 'wildwood','ridge') {
+        Confirm-PortableWindow
+        $log=Join-Path $dest "$world.log"
+        & $exe $world | Set-Content -Encoding Ascii -LiteralPath $log
+        if ($LASTEXITCODE) { throw "Competition failed on $world" }
+        $logs+=$log
+    }
+    Confirm-PortableWindow
+    & node --max-old-space-size=512 $reader $CanopyArchive --interlock-check --interlock @logs --stations |
+        Set-Content -Encoding Ascii -LiteralPath (Join-Path $dest 'review.txt')
+    if ($LASTEXITCODE) { throw 'Canopy comparison failed' }
+    Write-Output "PASS detached Wildwood and Ridge comparisons in $dest"
+    return
+}
 $cases=if ($MachineOnly) {
     @('Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','Ingenuity/TestWalkControl','Ingenuity/TestWalkInstall',
       'WayfinderII/FieldOffer','Ingenuity/TestCableStock','Ingenuity/TestCableRoll','Ingenuity/TestCableEnds',

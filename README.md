@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Source preview awaiting Unreal testing. The Workshop adds a lower cutoff and cable design. A separate forest experiment tests how neighboring crowns can fit together around protected paths and openings. Existing worlds retain their original trees.
+
 **[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The experimental crowns remain separate from saved worlds.
 
 **[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · A short pull on a mature Bower maple passed in both perspectives in the standalone editor. A slope change may release the grip. In solo Unreal testing, **F10 → Workshop → Winch guide** led through charging, gearing, wiring a working upper limit and lowering 4 kg. Open Run at the bed to save the battery. These features are not in Windows 167.

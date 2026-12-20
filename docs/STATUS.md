@@ -1,5 +1,26 @@
 # Genesis delivery log
 
+## Field wiring and canopy comparison
+
+**Source through `858018e8`. Native fixtures, editor play and Windows for these changes remain NOT RUN.** The resource check deferred both the machine and forest jobs before compilation. The earlier solo tests below establish the limits of the previous revision.
+
+### Forest
+
+The A97 change at Ever stop A2 closed 3.47 percentage points of the overhead view and opened 2.17. None of the 33,827 sky pixels with a 32-pixel clear margin became covered. Keep the existing Golden light, the opening in view 09 and the original saved forest. One matched view cannot establish a regional improvement.
+
+* The [new competition test](returns/Verdant/Biosphere/Interlock.md) compares circular limits with the projected extent of each crown at different heights and orientations. Each policy starts afresh with 94,864 addresses per terrain and the same 23 access and opening claims. Neither policy reads camera positions. The test deliberately rejects the final displaced tree to check rollback. It cannot publish a forest.
+* Run `Tests/Equipment/CheckLine.ps1 -Job Line169C -CanopyArchive <Canopy2e74>` from the project root in a free native window. Keep the separate Wildwood and Ridge logs and review both sets of generated trees before testing registered bodies. Archive reader PASS on 16 poses, 18 invalid records and five pair checks. Full generated counts remain unknown.
+* For a new four-way crossing comparison, use `--canopy-wind` on all four ForestLight runs and `--crossing --per-frame --crown-clock` in CanopyDepth. Compare actual wind inputs on 13 adult materials. Retain cape differences separately and reject mismatched backgrounds. Seven reader tests passed. This cannot qualify old mismatched captures retroactively.
+
+### Solo field controls to test
+
+* **Workshop** · With the load at the bed, fit both physical limit switches. Follow the guide for the 13 leads and charge for 75 seconds in the test. Open both handles for one direction before closing the opposite pair. Verify that the battery holds at the bed for 22 seconds, then raise again. The old one-stop circuit still requires opening Run at the bed.
+* **On foot** · Aim at a reachable roller seat and press E to fit it. Use E on two posts to wire them. Slash cancels a loose end.
+* **Cable design** · At the stopped Workshop use the arrows for core and colour, brackets for gauge and Insert or Delete for core count. Choose 1 for wire or 2 for a cable with two to six cores. During field layout use E or the default left mouse button to place supports. Tap a span to insert a pivot or hold for at least a quarter second and move the aim to adjust slack. U cuts at the last point. Select a core with left or right and use E at terminals. The session supports 16 spans and 24 m. Designs and runs have no disk restore.
+* **Tether** · The sight offers Bower height guidance. A slack crossing of one shallow, adjoining slope change requires two swept movements under one reversible transaction. Taut or unproven crossings still refuse. Repeat `WoodGrip.py join` against `coast` with the same longer winding time. Retain the low strike, both short pulls and beam controls.
+
+Run `Tests/Equipment/CheckLine.ps1 -Job Line169A -MachineOnly` before the editor routes. Use separate fresh Hoist names for `Tests/WayfinderII/RunWinch.py` with `--dual`, `--walk` and each of `--roll bundle`, `--roll single`, `--roll focus`. The [field reader tests](../Tests/WayfinderII/TestFieldRoute.py) passed synthetic positive cases and rejected 29 corruptions, including a draining battery, the wrong span changing and a release after focus loss. Actual input, ground clearance, electrical behavior and performance still need live verification.
+
 ## Living Canopy
 
 **Windows 167 PASS** at `f04a5b6f` in the managed package smoke. The default build includes Golden Forest daylight, C crouch, B camera, V perspective, F5 earlier saves and the walking screenshot correction. Powered grapple ascent in that package remains limited to the training beam.
