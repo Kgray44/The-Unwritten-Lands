@@ -13,6 +13,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "WildSight.h"
 #include "WildSupport.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 
 namespace Wilds::Warren
 {
@@ -266,9 +268,28 @@ void ALivingWilds::ValidateShelters(double Now)
     // Only installed residents, before Sense and before drawing. At most
     // three moving legs and four short tests per leg, no idle traces.
     if (Accepted)
+    {
+        // One fresh sample shared by all emerging residents. Possession
+        // can change after Sense. No render views, actor scans or traces.
+        TArray<FVector,TInlineAllocator<4>> Feet;
+        bool Sampled=false;
         for (const auto& Body:Shelters->Live)
-            if (Wilds::CheckRabbitStep(*GetWorld(),*Island,Census.Sites[Body.Resident],Before,Now,Audit))
+        {
+            auto& Site=Census.Sites[Body.Resident];
+            if (!Sampled && Site.Den.Phase==Wilds::Warren::Step::Leave && Now>Before)
+            {
+                for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+                {
+                    const auto* PC=It->Get();
+                    const auto* Pawn=PC ? PC->GetPawn() : nullptr;
+                    if (IsValid(Pawn)) Feet.Add(Pawn->GetNavAgentLocation());
+                }
+                Sampled=true;
+            }
+            if (Wilds::CheckRabbitStep(*GetWorld(),*Island,Site,Before,Now,Feet,Audit))
                 ForceNetUpdate();
+        }
+    }
     if (Audit)
     {
         const double Elapsed=FPlatformTime::Seconds()-Start;

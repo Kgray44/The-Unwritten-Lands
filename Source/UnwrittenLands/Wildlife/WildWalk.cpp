@@ -411,7 +411,9 @@ void ALivingWilds::WalkShelter(double Now)
                 Move(4.25);
             }
         }
-        else Move(Test.CheckBlock?8.85:7.92);
+        // Clear the whole departure, not just the concealed position.
+        // The interrupt must come from actual movement back to the lip.
+        else Move(8.85);
     }
     else if (Test.Phase==Leg::Arm)
     {
@@ -504,7 +506,7 @@ void ALivingWilds::WalkShelter(double Now)
     }
     else if (Test.Phase==Leg::Clear)
     {
-        Move(Test.CheckBlock?8.85:8.45);
+        Move(8.85);
         if (Stage==Step::Leave)
         {
             Record(TEXT("clear"),false);

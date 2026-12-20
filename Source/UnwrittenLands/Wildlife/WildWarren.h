@@ -185,6 +185,24 @@ bool MayAdvance(Step phase,double along,bool alarm,bool guarded,const People& pe
     return !guarded || Hare::Away(people,remaining.Unit());
 }
 
+// Plan the full outward hop against the same personal space as the
+// occupied pocket. People are measured from the last accepted position.
+// A stationary witness can be outside 8 m there but inside it at the lip.
+inline double ExitGap2(XY offset,XY travel)
+{
+    const double length2=travel.Size2();
+    const double t=length2>0. ? std::clamp(offset.Dot(travel)/length2,0.,1.) : 0.;
+    return XY{offset.X-t*travel.X,offset.Y-t*travel.Y}.Size2();
+}
+
+// A late arrival may stop a pivot from either side. Once committed,
+// allow travel away from them. Never redirect a bound in mid-air.
+inline bool ExitSafe(double along,XY offset,XY remaining)
+{
+    if (ExitGap2(offset,remaining)>=QuietRadius*QuietRadius) return true;
+    return !InPocket(along) && offset.Dot(remaining.Unit())<=1.e-7;
+}
+
 // A stationary interrupted leg is just settling its lift. Repeated
 // obstruction tests there could keep restarting the same retry timer.
 // During a real turn the body has not moved yet but the target differs.
@@ -208,21 +226,32 @@ Plan Route(Step phase,XY at,XY out,bool alarm,const People& people,double now,do
         if (!Hare::Away(people,delta.Unit())) return Plan{};
         return Plan{action,delta.Size2()>1.65*1.65?delta.Unit().Scale(1.65):delta};
     };
+    const auto canLeave=[&](XY delta)
+    {
+        if (alarm || now<quietUntil) return false;
+        for (const auto& offset:people)
+            if (ExitGap2(offset,delta)<QuietRadius*QuietRadius) return false;
+        return true;
+    };
+    const XY outward{Threshold*out.X-at.X,Threshold*out.Y-at.Y};
     // An emerging animal has been cut off. Return only by a course
     // that also clears the second visitor.
     if (phase==Step::Leave || phase==Step::Retry)
     {
         if (InPocket(along)) return {Step::Wait};
         const auto retreat=move(-Pocket,Step::Enter);
-        if (retreat.Action==Step::Free) return {Step::Retry};
-        return retreat;
+        if (retreat.Action!=Step::Free) return retreat;
+        // A distant watcher behind the arch can indefinitely rule out
+        // retreat. Only a settled, quiet resident on the signed lane may
+        // try the unobstructed outward alternative. Both sweeps still run.
+        if (phase==Step::Retry && along<Threshold && std::abs(side)<=.001 && canLeave(outward))
+            return {Step::Leave,outward};
+        return {Step::Retry};
     }
     if (phase==Step::Enter || phase==Step::Wait)
     {
-        if (alarm || now<quietUntil) return {Step::Wait};
-        for (const auto& offset:people)
-            if (offset.Size2()<QuietRadius*QuietRadius) return {Step::Wait};
-        return {Step::Leave,{Threshold*out.X-at.X,Threshold*out.Y-at.Y}};
+        if (!canLeave(outward)) return {Step::Wait};
+        return {Step::Leave,outward};
     }
     if (!alarm && phase!=Step::Approach) return {};
     if (along<.25 || along>4.8 || std::abs(side)>1.45) return {};

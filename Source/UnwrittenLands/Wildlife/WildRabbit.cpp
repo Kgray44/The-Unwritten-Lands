@@ -190,7 +190,8 @@ static void SettleWarren(FWildSite& Site,double Sample,double Now)
     ++Site.Serial;
 }
 
-bool CheckRabbitStep(UWorld& World,const AIsland& Land,FWildSite& Site,double Before,double Now,bool Audit)
+bool CheckRabbitStep(UWorld& World,const AIsland& Land,FWildSite& Site,double Before,double Now,
+                     TConstArrayView<FVector> Feet,bool Audit)
 {
     using Warren::Step;
     const auto Phase=Site.Den.Phase;
@@ -203,6 +204,25 @@ bool CheckRabbitStep(UWorld& World,const AIsland& Land,FWildSite& Site,double Be
     if (Now<=Leg.Start && (!Leg.bLow || Now<=Leg.Start-Leg.PivotLead())) return false;
     const FVector Up(0.,0.,19.);
     const FVector From=Site.RabbitPoint(Before),To=Site.RabbitPoint(Now);
+    if (Phase==Step::Leave)
+    {
+        // Sense can miss the last frame of a hop. Test from the last
+        // accepted pose, including the frame that would complete it.
+        Hare::XY At,Axis;
+        EntranceFrame(Land,Site.Den.Home,From,At,Axis);
+        const auto Remaining=Metres(Leg.To-From);
+        for (const FVector& Foot:Feet)
+        {
+            if (FMath::Abs(Foot.Z-From.Z)>400.) continue;
+            const auto Offset=Metres(Foot-From);
+            if (Warren::ExitSafe(At.Dot(Axis),Offset,Remaining)) continue;
+            SettleWarren(Site,Before,Now);
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_EXIT_HOLD key=%u generation=%llu previous=%.6f clock=%.6f along=%.5f gap=%.5f next=%.5f held_cm=%.5f visitors=%d"),
+                Site.Key,Site.ShelterGeneration,Before,Now,At.Dot(Axis),FMath::Sqrt(Offset.Size2()),
+                FMath::Sqrt(Warren::ExitGap2(Offset,Remaining)),FVector::Dist(From,Site.RabbitPoint(Now)),Feet.Num());
+            return true;
+        }
+    }
     const auto Shape=FCollisionShape::MakeSphere(15.f);
     if ((!Leg.bLow || TorsoClear(World,Land,Site.Den.Home,From,To)) &&
         (From==To || (!World.SweepTestByObjectType(From+Up,To+Up,FQuat::Identity,
