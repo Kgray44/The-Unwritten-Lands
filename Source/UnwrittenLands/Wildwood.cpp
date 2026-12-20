@@ -487,6 +487,25 @@ bool AIsland::PlantWildwood()
                     for (int Slot=0;Slot<3;++Slot) Split[Slot]=Trial[Slot];
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_COMPETITION active=%d"),int(CompleteSet));
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FullCanopy && !River && Recipe.ForestVersion==2 && Digest==Verdant::CoveSelection::Wildwood.Digest &&
+                Forest::ReviewLayer(TEXT("LivingCanopy")))
+            {
+                UStaticMesh* LivingSet[3]={};
+                if (Forest::LivingAvailable())
+                    for (const auto& Shape:Art::Living101)
+                    {
+                        auto* Tree=Checked(UTF8_TO_TCHAR(Shape.Mesh),Shape.Triangles,Building);
+                        if (Tree && Tree->GetPathName()==Forest::ForestPath(UTF8_TO_TCHAR(Shape.Mesh)) &&
+                            Seats::Find(Art::LivingParent(Shape.Mesh)))
+                            LivingSet[Shape.Slot]=Tree;
+                    }
+                const bool AllLiving=LivingSet[0] && LivingSet[1] && LivingSet[2];
+                if (AllLiving)
+                    for (int Slot=0;Slot<3;++Slot) Split[Slot]=LivingSet[Slot];
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIVING active=%d"),int(AllLiving));
+            }
+#endif
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_CANOPY complete=%d ordinary=%d hillside=%d"),
                 int(FullCanopy),F.Poses.Num(),Hills[0].Num()+Hills[1].Num()+Hills[2].Num());
         }
@@ -596,6 +615,11 @@ bool AIsland::PlantWildwood()
             if (MixedWoods)
             {
                 const auto* Profile=Seats::Find(TCHAR_TO_UTF8(*Display->GetName()));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (!Profile && F.Code==101 && Forest::ReviewLayer(TEXT("LivingCanopy")))
+                    if (const char* ParentName=Art::LivingParent(TCHAR_TO_UTF8(*Display->GetName())))
+                        Profile=Seats::Find(ParentName);
+#endif
                 Profiles.Add(DisplayKey,Profile && Profile->Code==F.Code ? uint8(Profile-Seats::Forms) : uint8(255));
             }
             return true;

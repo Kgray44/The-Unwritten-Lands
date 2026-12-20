@@ -29,7 +29,7 @@ def sample(visible):
     head=" ".join(f"{k}={v}" for k,v in stamp.items())
     lines=["UPLANDS digest=845b1ddb world=204","WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 ok=1",
            "-CanopyDepthFrames=1091 -CanopyDepth",
-           f"RAD_CANOPY_STATE f=1091 station=Walk visible={int(visible)} groups=22 rows=1000",
+           f"RAD_CANOPY_STATE f=1091 station=Walk visible={int(visible)} groups=22 rows=8922",
            f"RAD_CANOPY f=1091 {head} sight=0 candidate=0 sim=45.5 dt=0.0416667 rect={cd.FRAME} "
            "eye=0,0,170 aim=90,0,0 jitter=0,0 c=0,0,1 u=0,1,0 v=-.5625,0,0",
            "MOTION_CLOTH f=1091 wx=600 wy=200 gust=0 wet=0",
@@ -74,6 +74,7 @@ class Masks(unittest.TestCase):
         self.assertAlmostEqual(r["sun"]["adult"],.5)
         self.assertAlmostEqual(r["nearSun"]["sky"],.5)
         self.assertIsNone(cd.report(dict(sight,source=(24,-48,.5357)),SKY,SKY)["sun"])
+        self.assertIsNone(cd.report(dict(sight,source=(0,44.81,.5357)),SKY,SKY)["sun"])
         with self.assertRaises(ValueError):
             cd.project(dict(sight,sight="0"))
         with self.assertRaises(ValueError):
@@ -95,7 +96,7 @@ class Masks(unittest.TestCase):
         for a,b in (("visible=1","visible=0"),("candidate=0","candidate=1"),("groups=22","groups=0"),
                     ("primary=0,0,1600","primary=0,0,1336"),("dt=0.0416667","dt=.016"),
                     ("RAD_STOP","RAD_CANOPY_DROP reason=map\nRAD_STOP"),("RAD_SUN f=1081","RAD_SUN f=1080"),
-                    ("hits=720000","hits=0"),("LogExit","Missing")):
+                    ("hits=720000","hits=0"),("rows=8922","rows=8921"),("LogExit","Missing")):
             with patch.object(Path,"read_text",return_value=samples[0].replace(a,b)),self.assertRaises(ValueError):
                 cd.read("a",True,False)
 

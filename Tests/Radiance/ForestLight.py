@@ -57,7 +57,7 @@ def canopy_args(view, hidden, living):
     return args
 
 
-def check_canopy(data, hidden, living):
+def check_canopy(data, hidden, living, view):
     proofs = ("WOODLAND_SEATS total=8922 missing=0", "WILDWOOD_LITTER bound=1",
               "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890",
               "trees=8922 bodies=8594 outside=8598 groups=13 ids=2f28620e5b94821d")
@@ -66,15 +66,49 @@ def check_canopy(data, hidden, living):
     for f in CANOPY:
         station = "Walk" if f < 1219 else "Gold"
         state = f"RAD_CANOPY_STATE f={f} station={station} visible={int(not hidden)} groups=22 rows=8922"
+        pitch = re.findall(rf"RAD_CANOPY f={f} .*?aim=([^,]+),", data)
+        if len(pitch) != 1 or not (abs(float(pitch[0])-90) < .01 if view=="up" else abs(float(pitch[0])) < 16):
+            raise RuntimeError(f"Incorrect rendered pitch at {f} for {view}")
         if data.count(state) != 1 or data.count(f"RAD_CANOPY f={f} ") != 1:
             raise RuntimeError(f"Expected one camera and depth at {f}")
+    check_meshes(data, living)
+
+
+def check_meshes(data, living):
     for i, name in enumerate(("Pennon", "Drape", "Saddle")):
         mesh = "SM_" + ("Living" if living else "Canopy") + "_" + name
         if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
             raise RuntimeError(f"Missing installed crown {mesh}")
 
 
-def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False):
+def check_crossing(data, crossing, reverse, third, living):
+    code = "ABCD".index(crossing)
+    edges = (8, 4, 8, 9)[code]
+    start = (0, 11, 19, 47)[code]
+    probes = edges*16 + 1
+    recorded = lambda pattern: list(map(int, re.findall(pattern, data)))
+    order = list(range(5))
+    targets = list(range(1, edges+1))
+    if reverse:
+        order.reverse()
+        targets = list(range(edges-1, -1, -1))
+    marker = (f"LL_CROSS arm={code+1} digest=845b1ddb first={start} last={start+edges} "
+              f"reverse={int(reverse)} treatment={int(living)}")
+    if (data.count(marker) != 1 or data.count(f"V15_READY probes={probes} ") != 1 or
+            recorded(r"V15_EDGE to=(\d+) ") != targets or
+            recorded(r"V15_STOP .*? stop=(\d+) ") != order or recorded(r"V15_VIEW stop=(\d+) ") != order or
+            re.findall(r"DEEP_VIEW stop=(\d+) view=(\d+)", data) !=
+            ([] if third else [(str(i), str(j)) for i in order for j in range(1, 5)]) or
+            len(re.findall(rf"V15_END digest=845b1ddb .*?reverse={int(reverse)} result=complete "
+                           rf"probe={probes} target={targets[-1]} visits=5 ", data)) != 1):
+        raise RuntimeError("Crossing incomplete. Inspect V15_SUPPORT, V15_BLOCK and V15_END")
+    if "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in data:
+        raise RuntimeError("Wrong adult population")
+    check_meshes(data, living)
+
+
+def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
+        crossing=None, reverse=False, third=False):
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -113,7 +147,26 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         cmd.extend(["-RadianceCrystal", "-O11MotionSplit", "-fps=60", "-seconds=31",
                     "-RadianceCapeVelocity", "-RadianceCapeMaterial=/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion",
                     "-ExecCmds=" + ",".join(settings), "-csvExecCmds=" + ",".join(commands + [suffix])])
-    if canopy or hidden or living:
+    if crossing:
+        if realtime or crystal or light != "day" or arm != "Default" or hidden or canopy or ev is not None:
+            raise ValueError("Crossing uses normal gameplay lighting and unmodified camera")
+        commands = [v for v in route(False).split(",") if int(v.split(":")[0]) <= 528]
+        cmd = [v for v in cmd if not str(v).startswith(("-ExecCmds=", "-csvExecCmds=", "-seconds=", "-RadianceLight"))]
+        count = 5 if third else 25
+        if not third:
+            commands.extend(("1002:Input.+key V", "1003:Input.-key V"))
+            cmd.append("-DeepwoodWalk")
+        commands.append("1090:Genesis.BookRoute V15Canopy" + crossing + ("Reverse" if reverse else ""))
+        cmd.extend(["-WoodlandSample", "-WoodlandWalkShots", "-LivingCanopyWalk", "-O11CanopyAudit",
+                    "-NoCanopyAir", "-seconds=182", "-RadianceCrystal",
+                    "-ExecCmds=DisableAllScreenMessages,r.DynamicRes.OperationMode 0,"
+                    "r.SecondaryScreenPercentage.GameViewport 100,r.ScreenPercentage 100,CsvProfile FRAMES=4320",
+                    "-csvExecCmds=" + ",".join(commands)])
+        if living:
+            cmd.append("-LivingCanopy")
+    elif third or reverse:
+        raise ValueError("Select a crossing")
+    elif canopy or hidden or living:
         if realtime or crystal or light != "day" or arm != "Default":
             raise ValueError("Canopy comparisons require the fixed ordinary daylight walk")
         cmd = [v for v in cmd if not str(v).startswith("-ExecCmds=")]
@@ -139,8 +192,10 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             raise RuntimeError("Missing evidence for " + key)
         for tag in ("RAD_SUN", "RAD_FIELD", "RAD_FOG", "RAD_CLOUD", "RAD_VIEW"):
             print(re.findall(tag + r" .*", data)[-1])
+    if crossing:
+        check_crossing(data, crossing, reverse, third, living)
     if canopy:
-        check_canopy(data, hidden, living)
+        check_canopy(data, hidden, living, canopy)
     print("Closed", key)
 
 
@@ -155,5 +210,9 @@ if __name__ == "__main__":
     p.add_argument("--canopy", choices=("up", "forward"))
     p.add_argument("--hidden", action="store_true")
     p.add_argument("--living", action="store_true")
+    p.add_argument("--crossing", choices=list("ABCD"))
+    p.add_argument("--reverse", action="store_true")
+    p.add_argument("--third", action="store_true")
     args = p.parse_args()
-    run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living)
+    run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
+        args.crossing, args.reverse, args.third)

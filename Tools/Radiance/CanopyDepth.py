@@ -76,7 +76,7 @@ def read(path,visible,candidate):
         view=one(s,"RAD_VIEW",f)
         cloth=one(s,"MOTION_CLOTH",f)
         if (stamp["candidate"]!=str(int(candidate)) or state["visible"]!=str(int(visible)) or
-            int(state["groups"])!=22 or int(state["rows"])<=0 or
+            int(state["groups"])!=22 or int(state["rows"])!=8922 or
             stamp["sight"] not in ("0","1") or stamp["rect"]!=FRAME or
             view["primary"]!=FRAME or view["output"]!=FRAME or view["secondary"]!="1600,900" or
             view["target"]!="1600,900" or view["key"]!=stamp["key"] or int(stamp["key"])<=0 or
@@ -102,6 +102,16 @@ def read(path,visible,candidate):
     return result
 
 
+def inside(c,u,v,direction,radius):
+    # Exact cap test against the four great-circle edges. Pixel counts
+    # alone cannot distinguish a tiny clipped crescent from raster rounding.
+    for mid,edge in ((c-u,v),(c+u,v),(c-v,u),(c+v,u)):
+        norm=np.cross(mid,edge)
+        if np.sign(norm@c)*(norm@direction)/np.linalg.norm(norm)<math.sin(radius):
+            return False
+    return True
+
+
 def project(stamp):
     c,u,v=(numbers(stamp[k],3) for k in ("c","u","v"))
     centre=c+u*float(stamp["jitter"].split(",")[0])+v*float(stamp["jitter"].split(",")[1])
@@ -112,12 +122,8 @@ def project(stamp):
     if not np.allclose(axes@axes.T,np.diag([1,1,(H/W)**2]),rtol=0,atol=2.e-5):
         raise ValueError("projection differs from 90 degree full-frame perspective")
     sight=stamp["sight"]=="1"
-    if not sight:
-        # Great-circle distance from the pole to all four frustum planes.
-        for mid,edge in ((c-u,v),(c+u,v),(c-v,u),(c+v,u)):
-            norm=np.cross(mid,edge)
-            if np.sign(norm@c)*norm[2]/np.linalg.norm(norm)<math.sin(math.radians(25)):
-                raise ValueError("zenith cone clipped or outside view")
+    if not sight and not inside(c,u,v,(0,0,1),math.radians(25)):
+        raise ValueError("zenith cone clipped or outside view")
     return c,u,v
 
 
@@ -155,7 +161,8 @@ def report(stamp,on,off):
             cone=.5*disk if name=="sun" else math.radians(5)
             # No extrapolation at screen edges. Tiny solar disks have high
             # raster uncertainty even when fully in frame.
-            if not math.isclose(weight,2*math.pi*(1-math.cos(cone)),rel_tol=.2 if name=="sun" else .002):
+            if not inside(c,u,v,sun,cone) or not math.isclose(
+                    weight,2*math.pi*(1-math.cos(cone)),rel_tol=.2 if name=="sun" else .002):
                 result[name]=None
                 continue
         result[name]=dict(sr=weight,sky=sky/weight,adult=adult/weight,other=other/weight)

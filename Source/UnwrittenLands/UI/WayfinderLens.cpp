@@ -169,9 +169,6 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         {
             Control->CanopyReviewLand=Coast;
             Control->CanopyReviewFrame=GFrameCounter;
-            // Preserve the moving eye, player steering, lens and ordinary exposure policy.
-            if (!FParse::Param(FCommandLine::Get(),TEXT("CanopySight")))
-                View.Rotation=FRotator(90.,View.Rotation.Yaw,0.);
         }
         const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const FVector Speed=PC->GetPawn()->GetVelocity();
