@@ -24,6 +24,21 @@ exterior measurements on both visits. The two original terrain obstructions
 must still block the straight controls. Only the exterior follows the floor.
 Each actual shelter still needs separate wildlife admission.
 
+For Den149F and later, also add `-WarrenReserve`. Keep Den149E as the
+control where voluntary grazing blocked registration. Include
+`-VerdantRoam -WoodlandSample -ZephyrTrunkAir -ZephyrStormWitness -ZephyrBoleOnly -ZephyrRootPad`
+for the linked spruce. The separate StormView route adds `-ZephyrAudit`.
+Use `-ZephyrStormWide` only for a separate wider view on both flanks.
+
+For the closer view and restart in Den149G/H add `-WarrenReadTracks`
+on both processes. After the first clean exit, preserve the profile and
+run `python -B Tests/Wildlife/ShelterRestore.py Wildwood --snapshot PROFILE`.
+Keep that digest. Reuse the test profile and assets in a separate process.
+Add `-WayfinderSkipFront` with the 2220-frame commands printed by
+`python -B Tests/Wildlife/InstalledRestore.py`. After exit, verify with
+`python -B Tests/Wildlife/InstalledRestore.py --check PROFILE FIRST_LOG LOAD_LOG PRE_LOAD_SHA`.
+This requires a new process and identical save contents.
+
 Generate the 3650-frame commands with
 `python -B Tests/Wildlife/ShelterWalk.py Wildwood --key 2712963596`.
 After exit, run `python -B Tests/Wildlife/InstalledWalk.py LOG --revision 3303`

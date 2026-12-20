@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-[Windows 149 · Island surveys and stored power](docs/STATUS.md#windows-149) · [Following one fallen spruce through the forest](docs/STATUS.md#one-fallen-spruce)
+[Windows 149 · Island surveys and stored power](docs/STATUS.md#windows-149) · [Wildwood shelter and wind trials](docs/STATUS.md#wildwood-in-the-development-editor) · [Following one fallen spruce through the forest](docs/STATUS.md#one-fallen-spruce)
 
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)
 
