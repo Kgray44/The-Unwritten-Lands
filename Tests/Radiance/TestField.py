@@ -7,6 +7,36 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"Tools/Radiance"))
 import ForestLight as light
 import SpruceMotion as spruce
+import FogGap as fog
+
+
+class FogResponse(unittest.TestCase):
+    def test_disk_and_shadow_geometry(self):
+        x = np.array([-3.,0.,3.])
+        np.testing.assert_allclose(fog.disk(x), [0,.5,1])
+        np.testing.assert_allclose(fog.through(x,-1,1,1.),[0,1,0])
+        np.testing.assert_allclose(fog.through(x,.2,-.2,1.),0.)
+        np.testing.assert_allclose(fog.through(x,-5,5,1.),1.)
+        np.testing.assert_allclose(fog.jitter([0,1,2,3,1025]),[0,.5,.25,.75,.5])
+
+    def test_shadow_step_and_cut(self):
+        values = np.r_[1.,np.zeros(23)]
+        result = fog.history(values,.9,np.arange(24)==23)
+        self.assertTrue(result[21]>.1 > result[22])
+        self.assertEqual(result[23],0.)
+        with self.assertRaises(ValueError):
+            fog.history(values,1.,np.zeros(24))
+
+    def test_moving_gap_tradeoff(self):
+        edges = fog.opening(spruce.spire(),24)
+        baseline = fog.trial(edges,1280,.9)
+        low = fog.trial(edges,1280,.8)
+        self.assertEqual(baseline["pitch_cm"],15.)
+        self.assertLess(low["p95"],baseline["p95"])
+        self.assertGreater(low["static_sd"],baseline["static_sd"])
+        self.assertLess(low["closed_max"],baseline["closed_max"])
+        with self.assertRaises(ValueError):
+            fog.trial((edges[1],edges[0]),1280,.9)
 
 
 class ForestLight(unittest.TestCase):

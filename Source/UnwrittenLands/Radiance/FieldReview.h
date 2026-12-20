@@ -1,0 +1,94 @@
+#pragma once
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "SceneView.h"
+
+namespace Radiance
+{
+// Observations of standard map actors on the game thread. No world, component
+// or CVar is retained or edited. The renderer may still skip a configured pass.
+inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
+{
+    static const bool Enabled = []()
+    {
+        const TCHAR* Args = FCommandLine::Get();
+        FString Directory;
+        return FParse::Param(Args,TEXT("RadianceField")) && FParse::Param(Args,TEXT("RadianceReview")) &&
+            FParse::Param(Args,TEXT("game")) && FParse::Param(Args,TEXT("WaymarkTest")) &&
+            FParse::Param(Args,TEXT("RenderOffscreen")) && FParse::Param(Args,TEXT("unattended")) &&
+            !IsRunningCommandlet() && FApp::IsUnattended() && FParse::Param(Args,TEXT("SaveToUserDir")) &&
+            !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")).IsEmpty() &&
+            FParse::Value(Args,TEXT("-UserDir="),Directory) && !Directory.IsEmpty() && !FPaths::IsRelative(Directory) &&
+            FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Directory);
+    }();
+    const uint64 Frame = Family.FrameCounter;
+    if (!Enabled || !Frame || Frame % 24 != 1 || !World || World->WorldType != EWorldType::Game ||
+        World->GetNetMode() != NM_Standalone || Family.Scene != World->Scene) return;
+
+    const auto Setting = [](const TCHAR* Name)
+    {
+        const IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Name);
+        return Var ? Var->GetFloat() : -1.f;
+    };
+    const auto Shown = [](const USceneComponent* Component)
+    {
+        return Component->IsRegistered() && Component->IsVisible() && !Component->bHiddenInGame &&
+            Component->GetOwner() && !Component->GetOwner()->IsHidden();
+    };
+    int32 Fogs=0, Suns=0, Clouds=0;
+    for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+    {
+        const auto* Fog = It->FindComponentByClass<UExponentialHeightFogComponent>();
+        if (!Fog || !Shown(Fog)) continue;
+        ++Fogs;
+        UE_LOG(LogTemp, Display, TEXT("RAD_FOG f=%llu id=%u enabled=%d density=%.7f falloff=%.5f startCm=%.2f volumeStartCm=%.2f distanceCm=%.2f extinction=%.5f phase=%.5f"),
+            Frame,Fog->GetUniqueID(),int32(Fog->bEnableVolumetricFog),Fog->FogDensity,Fog->FogHeightFalloff,
+            Fog->StartDistance,Fog->VolumetricFogStartDistance,Fog->VolumetricFogDistance,
+            Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution);
+    }
+    for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+    {
+        const auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>();
+        if (!Sun || !Shown(Sun) || !Sun->IsUsedAsAtmosphereSunLight()) continue;
+        ++Suns;
+        const auto Angle = Sun->GetComponentRotation();
+        UE_LOG(LogTemp, Display, TEXT("RAD_SUN f=%llu id=%u index=%d pitch=%.5f yaw=%.5f disk=%.5f intensity=%.6f temperature=%d kelvin=%.2f scatter=%.5f cast=%d dynamic=%d volumetric=%d atmosphere=%d onClouds=%d cloudShadow=%d extentKm=%.5f resolution=%.5f strength=%.5f sky=%.5f surface=%.5f"),
+            Frame,Sun->GetUniqueID(),int32(Sun->GetAtmosphereSunLightIndex()),Angle.Pitch,Angle.Yaw,
+            Sun->LightSourceAngle,Sun->Intensity,int32(Sun->bUseTemperature),Sun->Temperature,
+            Sun->VolumetricScatteringIntensity,int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),
+            int32(Sun->bCastVolumetricShadow),int32(Sun->bCastShadowsOnAtmosphere),
+            int32(Sun->bCastShadowsOnClouds),int32(Sun->bCastCloudShadows),Sun->CloudShadowExtent,
+            Sun->CloudShadowMapResolutionScale,Sun->CloudShadowStrength,Sun->CloudShadowOnAtmosphereStrength,
+            Sun->CloudShadowOnSurfaceStrength);
+    }
+    for (TActorIterator<AVolumetricCloud> It(World); It; ++It)
+    {
+        const auto* Cloud = It->FindComponentByClass<UVolumetricCloudComponent>();
+        if (!Cloud || !Shown(Cloud)) continue;
+        ++Clouds;
+        UE_LOG(LogTemp, Display, TEXT("RAD_CLOUD f=%llu id=%u baseKm=%.5f heightKm=%.5f"),
+            Frame,Cloud->GetUniqueID(),Cloud->LayerBottomAltitude,Cloud->LayerHeight);
+    }
+    UE_LOG(LogTemp, Display, TEXT("RAD_FIELD f=%llu fogs=%d suns=%d clouds=%d fogShow=%d volumeShow=%d volume=%.0f grid=%.0f slices=%.0f temporal=%.0f weight=%.5f jitter=%.0f cloud=%.0f shadow=%.0f cap=%.0f newWeight=%.5f"),
+        Frame,Fogs,Suns,Clouds,int32(Family.EngineShowFlags.Fog),int32(Family.EngineShowFlags.VolumetricFog),
+        Setting(TEXT("r.VolumetricFog")),Setting(TEXT("r.VolumetricFog.GridPixelSize")),
+        Setting(TEXT("r.VolumetricFog.GridSizeZ")),Setting(TEXT("r.VolumetricFog.TemporalReprojection")),
+        Setting(TEXT("r.VolumetricFog.HistoryWeight")),Setting(TEXT("r.VolumetricFog.Jitter")),
+        Setting(TEXT("r.VolumetricCloud")),Setting(TEXT("r.VolumetricCloud.ShadowMap")),
+        Setting(TEXT("r.VolumetricCloud.ShadowMap.MaxResolution")),
+        Setting(TEXT("r.VolumetricCloud.ShadowMap.TemporalFiltering.NewFrameWeight")));
+}
+}
+#endif

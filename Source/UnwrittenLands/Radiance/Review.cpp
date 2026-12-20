@@ -1,6 +1,7 @@
 #include "Review.h"
 
 #if !UE_BUILD_SHIPPING
+#include "FieldReview.h"
 #include "Readback.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -217,6 +218,9 @@ public:
         GEngine->GetDynamicResolutionCurrentStateInfos(Info);
         Next.Dynamic = int32(Info.Status);
         auto* Client = GEngine->GameViewport.Get();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ReviewField(Client->GetWorld(), Family);
+#endif
         if (Client->Viewport) Next.WindowMode = int32(Client->Viewport->GetWindowMode());
         if (auto Window = Client->GetWindow())
         {
