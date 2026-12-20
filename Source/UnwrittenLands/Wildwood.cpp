@@ -23,6 +23,7 @@
 #include "StaticMeshCompiler.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
+#include "Verdant/BankReadback.inl"
 #endif
 #endif
 
@@ -120,6 +121,10 @@ bool AIsland::PlantWildwood()
     Wood::BankStand RiverPlan;
     struct FBankIndex { int32 Body,Visual; unsigned Group; const Wood::BankStand::Offer* Site; };
     TArray<FBankIndex> RiverRows;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<RiverSurvey::FStand> Check;
+    if (River && Forest::ReviewLayer(TEXT("WoodlandBankGPU"))) Check=MakeShared<RiverSurvey::FStand>();
+#endif
     int32 ConfirmedRiverRows=0;
     auto Admit=[&](const Forest::Stem* P,const Forest::DisplayGrowth& Growth,bool Slope)
     {
@@ -263,7 +268,10 @@ bool AIsland::PlantWildwood()
              Digest==0x996ef6ceu ? 0xbd81ec3a3c469280ull : 0x0e1d287073a85e52ull) :
             Digest==0x845b1ddbu ? 0x31ed407bb990c6e7ull :
             Digest==0x996ef6ceu ? 0x152a9ba990d7c5c1ull : 0x9df10d92daf25f0bull;
-        if ((River ? Control : Identity)!=SignedStand)
+        // A bank edition fixes both the existing upland IDs and the
+        // merged form/slot sequence. A different roster needs a new edition.
+        if ((River ? Control : Identity)!=SignedStand ||
+            (River && (Identity!=0xc3ac4f2452d0c2f1ull || RiverRows.Num()!=108)))
         {
             UE_LOG(LogTemp,Error,TEXT("WILDWOOD_BELT rejected digest=%08x trees=%d ids=%016llx"),Digest,Total,Identity);
             return false;
@@ -527,6 +535,9 @@ bool AIsland::PlantWildwood()
                         Vec(Actual.TransformPosition(Shape.Center)*.01),Vec(Axis),
                         .01*Shape.Radius*Body->Scale3D.X,.01*(Shape.Length+2.*Shape.Radius)*Body->Scale3D.Z};
                     if (!Wood::BankStand::Aligned(P,Mount)) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (Check) Check->Rows.Add(RiverSurvey::FRow{P,Group,Display,At.Body,At.Visual,{}});
+#endif
                     ++ConfirmedRiverRows;
                     UE_LOG(LogTemp,Display,TEXT("WOODLAND_RIVER_SITE id=%llu form=%u side=%d xyz=%.4f,%.4f,%.4f axis_m=%.4f along_m=%.4f grade=%.4f"),
                         uint64(P.Id),P.Form,At.Site->Section.Side,P.X,P.Y,P.Z,At.Site->Section.Distance,
@@ -654,6 +665,18 @@ bool AIsland::PlantWildwood()
         uint64(Parents->Snapshot()),uint64(Parents->Bytes()));
     WildwoodTrunks=Trunks;
     StandingTrunks=Physical.Num();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Check)
+    {
+        Check->Island=this;
+        Check->Physics=Trunks;
+        Check->Carrier=Spruce.Get();
+        Check->Canopy=Parents;
+        Check->World=WorldId;
+        Check->Stamp=Parents->Snapshot();
+        RiverSurvey::Queue(Check.ToSharedRef());
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f bodies_ms=%.3f assets_ms=%.3f groups_ms=%.3f"),
         Digest,Total,StandingTrunks,Outer,Forms.Num(),Identity,1000.*(Placed-Start),1000.*(Registered-Placed),
         1000.*AssetSeconds,1000.*(FPlatformTime::Seconds()-Registered-AssetSeconds));

@@ -207,6 +207,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     }
     if (!Camera)
     {
+        if (Command==TEXT("Creekward") && Island.IsWildwood() &&
+            Verdant::Wildwood::ReviewLayer(TEXT("WoodlandWalkWitness")))
+        {
+            PC.SetControlRotation(FRotator(-8.,-90.,0.));
+            return true;
+        }
         if (Command==TEXT("Across")) { PC.SetControlRotation(FRotator(12.,90.,0.)); return true; }
         // On-foot cross-trail transects. Only turn the ordinary camera.
         // Preserve the player's route, collision and vegetation contacts.

@@ -1,0 +1,29 @@
+// Development Editor survey. Use the renderer's own decoder before material
+// displacement. Preserve the two translation terms separately until CPU FP64.
+#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/SceneData.ush"
+
+StructuredBuffer<uint4> Trees;
+RWStructuredBuffer<float4> Frames;
+uint Count;
+
+[numthreads(64,1,1)]
+void ReadTrees(uint3 Id : SV_DispatchThreadID)
+{
+    if (Id.x >= Count) return;
+    uint4 Row = Trees[Id.x];
+    uint Start = 5 * Id.x;
+    for (uint I = 0; I < 5; ++I) Frames[Start + I] = 0;
+    FSceneData Data = GetSceneData();
+    if (Row.x >= Data.MaxAllocatedInstanceId || Row.y >= Data.MaxPersistentPrimitiveIndex) return;
+    FInstanceSceneData Tree = GetInstanceSceneData(Row.x);
+    if (!Tree.ValidInstance || Tree.PrimitiveId != Row.y || Tree.RelativeId != Row.z) return;
+    FPrimitiveSceneData Group = GetPrimitiveData(Row.y);
+    if (Group.InstanceSceneDataOffset + Row.z != Row.x || Group.NumInstanceSceneDataEntries != Row.w) return;
+    Frames[Start + 0] = Tree.LocalToWorld.M[0];
+    Frames[Start + 1] = Tree.LocalToWorld.M[1];
+    Frames[Start + 2] = Tree.LocalToWorld.M[2];
+    Frames[Start + 3] = Tree.LocalToWorld.M[3];
+    Frames[Start + 4] = float4(Tree.LocalToWorld.PostTranslation, 1);
+}

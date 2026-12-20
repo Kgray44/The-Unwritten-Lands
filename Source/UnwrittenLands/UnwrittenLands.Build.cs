@@ -9,7 +9,7 @@ public class UnwrittenLands : ModuleRules
             PrivateDependencyModuleNames.AddRange(new[] { "Renderer", "RenderCore", "RHI" });
         if (Target.bBuildEditor)
         {
-            PrivateDependencyModuleNames.Add("AudioMixer");
+            PrivateDependencyModuleNames.AddRange(new[] { "AudioMixer", "CanopyReview" });
             PrivateDefinitions.Add("VERDANT_RELICS_RIB_3303=1");
         }
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "PhysicsCore" });
