@@ -1720,8 +1720,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 const FVector Axis=Mesh.InverseTransformVectorNoScale(Left-Right).GetSafeNormal();
                 FVector Across=(Basis.GetAxisZ()^Axis).GetSafeNormal();
 #if WITH_EDITOR
-                // Private Pier comparison. Keep the stock, both world anchors,
-                // muzzle and fire ray untouched. Only the support hand moves.
+                // Retain the unbraced grip as a private editor comparison.
                 static const bool PierReview=[]()
                 {
                     const TCHAR* Args=FCommandLine::Get();
@@ -1730,8 +1729,12 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                         FParse::Param(Args,TEXT("TetherRig")) && FParse::Param(Args,TEXT("TetherReview")) &&
                         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")).IsEmpty();
                 }();
-                static const bool Brace=PierReview && FParse::Param(FCommandLine::Get(),TEXT("ExplorerPierBrace"));
+                static const bool Brace=!PierReview || FParse::Param(FCommandLine::Get(),TEXT("ExplorerPierBrace"));
                 static const bool Probe=PierReview && FParse::Param(FCommandLine::Get(),TEXT("ExplorerPierProbe"));
+#else
+                constexpr bool Brace=true,Probe=false;
+#endif
+                // Only move the support hand. Keep the muzzle, line and fire ray fixed.
                 const bool NearTool=(Brace || Probe) && NearView && Display!=Body && Axis.IsNormalized() &&
                     Walker->GetNetMode()==NM_Standalone && Walker->GetWorld()->WorldType==EWorldType::Game &&
                     IsValid(PC->PlayerCameraManager) && PC->GetViewTarget()==Walker;
@@ -1764,7 +1767,6 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                         }
                     }
                 }
-#endif
                 if (Across.IsNormalized())
                 {
                     const FVector Fingers=Axis*.45+Across*.89;
