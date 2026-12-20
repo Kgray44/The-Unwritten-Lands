@@ -12,9 +12,19 @@ Drift153B → A peaked at 161 → 144 parent reads and 20 → 20 contacts per up
 
 **Fallen spruce, editor only.** Storm153A/B switched wind shelter from the positive to the negative side of event 9537249463940356182. The folded leaf trial recorded seven projected sliding updates on the left and zero on the right, then zero under reversed wind. Two-sided leaf coverage **FAIL**. Standalone tests reduced mean moving vertex separation at oblique contact from 23.21 to 1.69 mm, with a remaining worst case of 50.86 mm. Keep the experiment off in ordinary worlds.
 
-### Current editor experiments
+### A birch leaf lands
 
-At `4752d38f` the Riverbank test follows the same leaf from a rest point on a particular tree to water contact. It uses the existing water sample to roll the blade onto the stream over 0.18 seconds. The branch position omits wind deformation. Use `-ZephyrBranch` for the control and add `-ZephyrBankFall` for the new contact. Check `BranchFall.py` on the same 24 Hz walk and hold, then check the frames for actual visibility. This remains separate from Windows 153.
+Windows 154 **DISPATCHED** at `a3524368`. Windows 153 remains the published reference for this comparison. Birch and maple leaves released from the local canopy can settle on the Riverbank stream over 0.18 seconds. Already floating debris, footfalls, other worlds and the save format are unchanged.
+
+Development Editor **PASS**. Drift154A followed seven leaves from three live birches into the current, all outside the original camera. B and C turned the fixed eye downstream with a 24° lens. Run BankDrift.py with `--film 2530`, `-ZephyrBranch -ZephyrDownbend` and the original bank review switches. On the current source use `-ZephyrSnap` only for the old motion. BranchFall.py checks the default with `--trial --film 2530`. D repeated the landing after adoption with the same tree, contact, transport and framing.
+
+In B and C the same leaf on tree 876182241438, seat four, travelled from 19.28 m to 9.58 m elevation. All 208 reported positions matched. It entered at frame 2540 and travelled 18.08 cm in the next half-second. Shots 22–45 show the last part of the fall and initial drift. In C it snaps flat in shot 31. In B it almost vanishes edge-on against the gravel, rolls flat and rejoins the original pose by 36. The camera is detached, the branch origin uses the resting mesh and the leaf has no visible impact wave. B and C each used 19,505 contacts and 8,923 parent reads in 1,440 updates. Instrumented scope means 0.1235 and 0.1215 ms respectively. Captures were 1280 × 720. Internal resolution, sustained performance and multiplayer **NOT RUN**.
+
+A separate editor-only surface study uses a single impact event and the measured initial velocity to perturb the WhiteRun normal. No extra water query, footstep slot, foam or change to water motion. On Drift154D the projected centre diverged from the moving leaf by up to 17.965 mm after eight intervals. Fade to zero by 0.25 s leaves five nonzero samples at 24 Hz with a worst recorded discrepancy of 6.563 mm. Shader authoring, native compilation of this follow-up and visual review **NOT RUN**.
+
+### Editor study history
+
+At `4752d38f` the Riverbank test follows the same leaf from a rest point on a particular tree to water contact. It uses the existing water sample to roll the blade onto the stream over 0.18 seconds. The branch position omits wind deformation. Use `-ZephyrBranch` for the control and add `-ZephyrBankFall` for the new contact. Check `BranchFall.py` on the same 24 Hz walk and hold, then check the frames for actual visibility. This remained separate from Windows 153. See the downstream comparison above for the subsequent adoption.
 
 At the Wildwood rabbit shelter the existing Den149G/H save and restore replay **PASS**. The new rabbit approach and listening poses, four-toed tracks and an alternative bark surface are editor studies. An offline replay on the recorded slope reduced planted forefoot drift from 19.78 and 5.38 mm to below 0.01 mm. The four bark levels preserve 6,764 triangles and reproduce all 648 recorded sightlines. The angular roof remains and 39 optical probes still disagree with collision. Imported animation, rendered comparison and in-game performance **NOT RUN**. The rabbit shelter is a separate arch. The fallen spruce remains unoccupied.
 

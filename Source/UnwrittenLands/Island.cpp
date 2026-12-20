@@ -55,6 +55,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
+#include "CoreGlobals.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -1946,6 +1948,26 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
         const auto DriftStats=Verdant::Zephyr::Update(ZephyrLocal,*this,Time,DeltaSeconds,
             WoodlandDriftMaterial.Get(),VisibleBudget,WoodlandSeats);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (DriftStats.LeafParent && StreamWater && GetNetMode()==NM_Standalone &&
+            StreamWater->GetBaseMaterial() &&
+            StreamWater->GetBaseMaterial()->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Water/M_LeafRing.M_LeafRing"))
+        {
+            // The shader expires one pulse on the existing river clock.
+            // Retain an unfinished one even if a second leaf lands nearby.
+            const FName Arrival(TEXT("LeafArrival"));
+            FLinearColor Last;
+            if (StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(Arrival),Last) &&
+                Time-double(Last.B)>=.25)
+            {
+                const auto& Point=DriftStats.LeafXY;
+                const auto& Velocity=DriftStats.LeafVelocity;
+                StreamWater->SetVectorParameterValue(TEXT("LeafCarry"),
+                    FLinearColor(float(Velocity.X),float(Velocity.Y),float(DriftStats.LeafLength),0.f));
+                StreamWater->SetVectorParameterValue(Arrival,FLinearColor(float(Point.X),float(Point.Y),float(Time),0.f));
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LEAF_RING tick=%llu parent=%llu world_m=%.5f,%.5f velocity=%.5f,%.5f length=%.6f"),
+                    GFrameCounter,DriftStats.LeafParent,Point.X,Point.Y,Velocity.X,Velocity.Y,DriftStats.LeafLength);
+            }
+        }
         if (CompareDrift && MeasuringAir)
         {
             ++AirTicks;

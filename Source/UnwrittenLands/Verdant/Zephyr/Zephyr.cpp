@@ -158,6 +158,18 @@ struct FLocal
             Kinds|=1u<<unsigned(Particle.Type);
             const auto Fan=WaterLanding::Draw(Particle,Item.Scale,Beam);
 #if WITH_EDITOR
+#if UE_BUILD_DEVELOPMENT
+            if (Particle.WetFold && Particle.Age==Particle.Landed && Particle.Length>Stats.LeafLength &&
+                Wildwood::ReviewLayer(TEXT("ZephyrLeafRing")))
+            {
+                const FVector Impact=Pose.TransformPosition(Native(Particle.P)*100.)*.01;
+                const FVector Speed=Pose.TransformVectorNoScale(Native(Particle.Velocity));
+                Stats.LeafParent=Particle.Parent;
+                Stats.LeafXY=FVector2D(Impact);
+                Stats.LeafVelocity=FVector2D(Speed);
+                Stats.LeafLength=Particle.Length;
+            }
+#endif
             if (Motion.Observed && Beam.Strength<Direct.Strength)
             {
                 const auto Unshadowed=Blade(Particle,Item.Scale,Direct);

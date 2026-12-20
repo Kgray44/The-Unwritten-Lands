@@ -338,6 +338,19 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
                     Fresh=Alternative;
             }
         }
+        if (Fresh && Fresh->GetPathName()==Verdant::Wildwood::RunObject && Recipe.BankEdition==1 &&
+            Verdant::Wildwood::ReviewLayer(TEXT("ZephyrLeafRing")) &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRunCheck")))
+        {
+            const FString Package=TEXT("/Game/UnwrittenLands/Verdant/Water/M_LeafRing");
+            const FString Path=Package+TEXT(".M_LeafRing");
+            auto* Trial=FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr,*Path) : nullptr;
+            FLinearColor Arrival,Carry;
+            if (Trial && Trial->GetPathName()==Path &&
+                Trial->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("LeafArrival")),Arrival) &&
+                Trial->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("LeafCarry")),Carry) &&
+                Arrival.B==-10.f && Carry.B==0.f) Fresh=Trial;
+        }
         if (Verdant::Wildwood::ReviewLayer(TEXT("WildwoodWater")))
         {
             const TCHAR* ReviewLine=FCommandLine::Get();

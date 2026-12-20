@@ -14,6 +14,12 @@ struct FStats
     // Types submitted to the local batch, before occlusion and clipping.
     uint32 AirKinds{},WaterKinds{},RestKinds{};
     double CpuMs{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // One new contact on a submitted fan. World metres, m/s and blade length.
+    uint64 LeafParent{};
+    FVector2D LeafXY{},LeafVelocity{};
+    double LeafLength{};
+#endif
 };
 
 // Game thread, one handle per island. Null material or zero budget disables.
