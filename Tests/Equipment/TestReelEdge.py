@@ -31,6 +31,15 @@ class Edge(unittest.TestCase):
             with self.assertRaises(ValueError):
                 route(edge=True,**args)
 
+    def test_release_windows(self):
+        for third in (False, True):
+            early=route(third=third,hold=True)
+            late=route(third=third,hold=True,through=True)
+            self.assertEqual(early.count("1294:Genesis.BookRoute HookPierKeyStepUp"),1)
+            self.assertEqual(early.replace("1294:","1300:"),late)
+        with self.assertRaises(ValueError):
+            route(through=True)
+
     def test_finish(self):
         for offset in (1,590,605,900):
             for f in range(1409,1415):

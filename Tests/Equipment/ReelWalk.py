@@ -8,7 +8,9 @@ from GrappleWalk import book_route
 EDGE_SHOTS = (*range(1394,1415), 1426)
 
 
-def route(low=False, third=False, landing=False, recall=False, edge=False, hold=False):
+def route(low=False, third=False, landing=False, recall=False, edge=False, hold=False, through=False):
+    if through and not hold:
+        raise ValueError("Use --through with --hold")
     if hold and (low or landing or recall or edge):
         raise ValueError("Keep the continuous press route separate")
     if edge and (low or recall):
@@ -40,11 +42,11 @@ def route(low=False, third=False, landing=False, recall=False, edge=False, hold=
         mark(t,"Aim")
     show(1208)
     if hold:
-        # A single deliberate press. W begins below deck level and remains
-        # down until the player settles. Release before ordinary walking.
+        # W starts below the lip. Exercise release during the supported
+        # step and, separately, continued input through step completion.
         mark(1210,"KeyWindDown")
         mark(1240,"KeyStepDown")
-        mark(1294,"KeyStepUp")
+        mark(1300 if through else 1294,"KeyStepUp")
         mark(1302,"KeyWindUp")
         for t in (1218,1242,1266,1284,1304):
             show(t)
@@ -145,11 +147,11 @@ def check_edge(text):
     return by_tag[start],by_tag[end]
 
 
-def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold=False):
+def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold=False,through=False):
     assert "LogExit: Exiting" in text and "-TetherRig" in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED",text)
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
-    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall,edge,hold)
+    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall,edge,hold,through)
     if edge:
         import sys
         sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"FreeGaze"))
@@ -179,13 +181,16 @@ def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold
         assert text.index("REEL_INPUT held=1")<early<text.index("REEL_HANDOFF clear=1")
         adjacent=re.search(r"REEL_STEP kept=1 .*? feet=([-.\d]+)",text[early:text.index("REEL_HANDOFF clear=1")])
         assert adjacent and float(adjacent[1])<167
-        events=["REEL_START ","REEL_INPUT held=1","REEL_HANDOFF clear=1","REEL_STEP finished=1",
-                'REEL_KEY HookPierKeyStepUp',"TETHER_STOW "]
+        transfer=["REEL_KEY HookPierKeyStepUp","REEL_STEP finished=1"]
+        if through:
+            transfer.reverse()
+        events=["REEL_START ","REEL_INPUT held=1","REEL_HANDOFF clear=1",
+                *transfer,"REEL_KEY HookPierKeyWindUp","TETHER_STOW "]
         assert all(text.count(e)==1 for e in events) and text.count("REEL_INPUT ")==1
         assert [text.index(e) for e in events]==sorted(text.index(e) for e in events)
         assert text.count("REEL_HANDOFF ")==1 and text.count("REEL_READ ")==2
         assert text.count("REEL_READ grounded=1 deck=1 claimed=0")==2
-        assert text.index("REEL_STEP finished=1")<text.index("REEL_READ ")<text.index("TETHER_STOW ")<text.rindex("REEL_READ ")
+        assert text.index("REEL_KEY HookPierKeyWindUp")<text.index("REEL_READ ")<text.index("TETHER_STOW ")<text.rindex("REEL_READ ")
         assert "REEL_STEP kept=" not in text[text.index("REEL_HANDOFF "):]
     if recall:
         edge=text.index('CsvExecCommand : Input.+key Seven" [Frame 1394]')
@@ -225,7 +230,7 @@ def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold
     if hold:
         assert len(phases[0])>=24 and phases[0][-1]["feet"]>=166
         assert last>=mass*9.80*(phases[0][-1]["feet"]-1.)*.01
-        print("PASS one press to deck",len(phases[0]),"steps",last,"J",marks)
+        print("PASS one press to deck","held step" if through else "released during step",len(phases[0]),"steps",last,"J",marks)
         return
     assert len(marks)==(6 if low else 5) and all(m==(0,0,1) for m in marks[:3])
     assert sum(row["wind"] for row in phases[0])>=36 and last>0
@@ -279,12 +284,13 @@ if __name__=="__main__":
     p.add_argument("--low",action="store_true")
     p.add_argument("--third",action="store_true")
     p.add_argument("--hold",action="store_true")
+    p.add_argument("--through",action="store_true",help="With --hold, keep W down until the step finishes")
     p.add_argument("--landing",action="store_true")
     p.add_argument("--recall",action="store_true")
     p.add_argument("--edge",action="store_true",help="Require -ReelEdge -TetherReview camera and capture evidence for the handoff and landing")
     p.add_argument("--log",type=Path)
     a=p.parse_args()
     if a.log:
-        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing,a.recall,a.edge,a.hold)
+        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing,a.recall,a.edge,a.hold,a.through)
     else:
-        print(route(a.low,a.third,a.landing,a.recall,a.edge,a.hold))
+        print(route(a.low,a.third,a.landing,a.recall,a.edge,a.hold,a.through))
