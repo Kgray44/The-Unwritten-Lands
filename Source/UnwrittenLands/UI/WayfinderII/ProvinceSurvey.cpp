@@ -10,7 +10,19 @@ namespace SurveyHost
 // Only one retained or in-flight full grid, including across menu reopens.
 // No UObjects cross onto the worker. A cancelled bake releases its grid
 // before another can be scheduled.
-static std::atomic_bool Occupied{false};
+// The queue belongs to the game thread. Only cancelled jobs can have
+// a successor. Pending holds a callback and seed, never another grid.
+static bool Occupied=false;
+static bool Retiring=false;
+static TFunction<void()> Pending;
+static void ReleaseGrid()
+{
+    check(IsInGameThread());
+    Occupied=Retiring=false;
+    auto Start=MoveTemp(Pending);
+    Pending=nullptr;
+    if (Start) Start();
+}
 constexpr uint32 Version=0x53540201u; // spur 2, tidal outlet 1, no bars
 
 struct FDraft
@@ -23,6 +35,7 @@ struct FDraft
 struct FSlot
 {
     uint64 Serial=0;
+    bool Waiting=false;
     TSharedPtr<FDraft,ESPMode::ThreadSafe> Active;
 };
 }
@@ -34,21 +47,28 @@ FWorldActions NewProvinceSurvey()
     FWorldActions Actions;
     Actions.Cancel=[Slot](uint64 Ticket){
         check(IsInGameThread());
+        if (Slot->Waiting && !Ticket)
+        {
+            Slot->Waiting=false;
+            Pending=nullptr;
+            return;
+        }
         if (!Slot->Active || (Ticket && Ticket!=Slot->Active->Ticket)) return;
+        Retiring=true;
         Slot->Active->Cancelled.store(true);
         Slot->Active.Reset();
     };
-    Actions.Survey=[Slot](TOptional<uint32> Seed,FPreviewReady Ready){
-        check(IsInGameThread());
-        if (Slot->Active || Occupied.exchange(true))
-        {
-            Ready({},TEXT("The previous survey is finishing. Try again in a moment."));
-            return;
-        }
-        const uint32 Value=Seed.IsSet() ? Seed.GetValue() : FGuid::NewGuid().A;
+    const auto Start=[Slot](uint32 Value,FPreviewReady Ready){
+        check(IsInGameThread() && !Occupied && !Slot->Active);
+        Slot->Waiting=false;
+        Occupied=true;
         Slot->Active=MakeShareable(new FDraft(),[](FDraft* Old){
-            delete Old;
-            Occupied.store(false);
+            // Last reference can drop on either thread. Never destroy
+            // the 1,024 terrain allocations in a Slate input handler.
+            AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,[Old]{
+                delete Old;
+                AsyncTask(ENamedThreads::GameThread,[]{ReleaseGrid();});
+            });
         });
         const auto Job=Slot->Active.ToSharedRef();
         Job->Ticket=++Slot->Serial;
@@ -63,6 +83,7 @@ FWorldActions NewProvinceSurvey()
                 if (Job->Cancelled.load() || Slot->Active.Get()!=&Job.Get()) return;
                 if (!Image)
                 {
+                    Retiring=true;
                     Slot->Active.Reset();
                     Ready({},TEXT("This landscape could not be surveyed. Try a different seed."));
                     return;
@@ -70,6 +91,18 @@ FWorldActions NewProvinceSurvey()
                 DeliverProvince(MoveTemp(Ready),Job->Ticket,*Image,Job->Layout,Job->Terrain,Version,{});
             });
         });
+    };
+    Actions.Survey=[Slot,Start](TOptional<uint32> Seed,FPreviewReady Ready){
+        check(IsInGameThread());
+        if (Slot->Active || Slot->Waiting || Pending || (Occupied && !Retiring))
+        {
+            Ready({},TEXT("Another survey is already open."));
+            return;
+        }
+        const uint32 Value=Seed.IsSet() ? Seed.GetValue() : FGuid::NewGuid().A;
+        if (!Occupied) { Start(Value,MoveTemp(Ready)); return; }
+        Slot->Waiting=true;
+        Pending=[Start,Value,Ready=MoveTemp(Ready)]() mutable {Start(Value,MoveTemp(Ready));};
     };
     return Actions;
 }

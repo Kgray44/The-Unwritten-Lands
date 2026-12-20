@@ -2218,13 +2218,15 @@ public:
                 (Op==Action::Confirm && (Shown.Sequence || DetachPath));
             const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
                 (Op==Action::Confirm && !IdleTool() && !Shown.Sequence && !DetachPath) ||
-                (S.Turning && Op!=Action::Crank && Op!=Action::Leave);
+                (Op==Action::Undo && H.CanUndo(S.Seen).Status!=Bench::Result::Available) ||
+                ((S.Turning || S.Write.Status!=Bench::Result::Available) &&
+                    Op!=Action::Crank && Op!=Action::Leave);
             if (I)
             {
                 const double Divider=X-.5*ToolWidth*Unit;
                 HUD.DrawLine(Divider,18*Unit,Divider,33*Unit,Ink.Brass.CopyWithNewOpacity(.42f),Unit);
             }
-            if (Hot || On)
+            if (!Dim && (Hot || On))
             {
                 const auto Accent=Op==Action::Remove ? FLinearColor(1.f,.38f,.18f) : Ink.Brass;
                 HUD.DrawRect(Ink.Pine,X-51*Unit,9*Unit,102*Unit,33*Unit);
@@ -2241,14 +2243,14 @@ public:
                 KeyText=TEXT("F");
             }
 #endif
-            const auto Shade=Hot || On ? Ink.Brass : Dim ? Ink.Mist.CopyWithNewOpacity(.68f) : Ink.Ivory;
+            const auto Shade=Dim ? Ink.Mist.CopyWithNewOpacity(.58f) : Hot || On ? Ink.Brass : Ink.Ivory;
             if (!Pad)
             {
                 const double KeyWidth=I==6 && !IdleTool() ? 19. : I==5 || I==7 ? 13. : 8.;
                 const double KeyX=X-(47.-KeyWidth)*Unit;
                 HUD.DrawRect(Ink.Deep,KeyX-KeyWidth*Unit,16*Unit,KeyWidth*2*Unit,19*Unit);
                 FCanvasTextItem KeyLabel(FVector2D(KeyX,25*Unit),FText::FromString(KeyText),
-                    FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(8,FMath::RoundToInt(9*Unit))),Ink.Brass);
+                    FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(8,FMath::RoundToInt(9*Unit))),Dim ? Shade : Ink.Brass);
                 KeyLabel.Font=GEngine->GetMediumFont();
                 KeyLabel.bCentreX=KeyLabel.bCentreY=true;
                 Surface.DrawItem(KeyLabel);
