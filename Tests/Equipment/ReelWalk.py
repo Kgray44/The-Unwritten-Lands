@@ -31,15 +31,21 @@ def route(low=False, third=False, landing=False, recall=False, edge=False, hold=
     if not third:
         tap(1124,"V")
     tap(1152,"Six")
-    tap(1160,"RightMouseButton",112)
+    if hold:
+        mark(1160,"KeyAimDown")
+        mark(1272,"KeyAimUp")
+    else:
+        tap(1160,"RightMouseButton",112)
     for t in (1164,1176,1186,1196,1202,1206):
         mark(t,"Aim")
     show(1208)
     if hold:
         # A single deliberate press. W begins below deck level and remains
         # down until the player settles. Release before ordinary walking.
-        tap(1210,"LeftMouseButton",92)
-        tap(1240,"W",61)
+        mark(1210,"KeyWindDown")
+        mark(1240,"KeyStepDown")
+        mark(1294,"KeyStepUp")
+        mark(1302,"KeyWindUp")
         for t in (1218,1242,1266,1284,1304):
             show(t)
         mark(1310,"Read")
@@ -167,12 +173,14 @@ def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold
     assert 0<mass<250 and .7<slack<paid<=24 and initial==12000
     assert text.index("TETHER_DRAW ")<text.index("cue=5 stage=3 ")<text.index("REEL_START ")
     if hold:
-        early=text.index('CsvExecCommand : Input.+key W" [Frame 1240]')
+        assert re.findall(r"REEL_KEY HookPierKey(\w+)",text)==[
+            "AimDown","WindDown","StepDown","AimUp","StepUp","WindUp"]
+        early=text.index('REEL_KEY HookPierKeyStepDown')
         assert text.index("REEL_INPUT held=1")<early<text.index("REEL_HANDOFF clear=1")
         adjacent=re.search(r"REEL_STEP kept=1 .*? feet=([-.\d]+)",text[early:text.index("REEL_HANDOFF clear=1")])
         assert adjacent and float(adjacent[1])<167
         events=["REEL_START ","REEL_INPUT held=1","REEL_HANDOFF clear=1","REEL_STEP finished=1",
-                'CsvExecCommand : Input.-key W" [Frame 1301]',"TETHER_STOW "]
+                'REEL_KEY HookPierKeyStepUp',"TETHER_STOW "]
         assert all(text.count(e)==1 for e in events) and text.count("REEL_INPUT ")==1
         assert [text.index(e) for e in events]==sorted(text.index(e) for e in events)
         assert text.count("REEL_HANDOFF ")==1 and text.count("REEL_READ ")==2

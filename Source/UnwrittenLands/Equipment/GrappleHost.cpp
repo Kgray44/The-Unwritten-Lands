@@ -6,6 +6,7 @@
 #include "GrappleAscent.h"
 #if WITH_EDITOR
 #include "../Camera/Tests/GazePier.h"
+#include "InputKeyEventArgs.h"
 #endif
 #endif
 #include "FieldAccess.h"
@@ -44,7 +45,7 @@ struct FGrappleHost
     TWeakObjectPtr<UGenesisTerrain> Surface;
     FGuid World;
     uint64 Revision=0, Generation=0, LastCue=0;
-    bool Neutral=false, FireDown=false, AwaitingDeck=false;
+    bool Neutral=false, FireDown=false, ForwardDown=false, AwaitingDeck=false;
     GrappleMovement::PullGesture Pull;
     bool Crossing() const {return AwaitingDeck || (Ascent && Ascent->OnEdge());}
     FVector Last=FVector::ZeroVector;
@@ -365,9 +366,17 @@ void AHorizonController::UpdateCameraManager(float Dt)
         H.Tool.Raise(Aim);
         // The lift is a separate load claim, even for a continuous pull.
         // A fresh press on a seated hook also works with the sight lowered.
-        const bool HeldPull=H.Pull.Consume(H.Tool.Stage(),Fire && Aim && !Draw && !Shot &&
+        // Enhanced Input can report a pressed event every frame during a
+        // continuous hold. Only a release breaks that original press.
+        const bool HeldPull=H.Pull.Consume(H.Tool.Stage(),Fire && Aim && !Draw &&
             !Pressed(EKeys::S) && !WasInputKeyJustReleased(EKeys::LeftMouseButton) &&
             !WasInputKeyJustReleased(EKeys::Gamepad_RightTrigger),Dt);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")) &&
+            (Shot || HeldPull || H.Pull.Waiting()) && !H.Ascent)
+            UE_LOG(LogTemp,Display,TEXT("REEL_PRESS stage=%d down=%d event=%d prev=%d aim=%d wait=%d held=%d dt=%.4f"),
+                int(H.Tool.Stage()),int(Fire),int(Shot),int(H.FireDown),int(Aim),int(H.Pull.Waiting()),int(HeldPull),Dt);
+#endif
         if ((HeldPull || (Shot && !H.FireDown && !Pressed(EKeys::S))) && TrainingPier && !H.Ascent &&
             H.Tool.Stage()==Tether::EStage::Seated)
         {
@@ -376,6 +385,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
             {
                 H.Driver=this;
                 H.Ascent=Trial;
+                H.ForwardDown=IsInputKeyDown(EKeys::W);
                 WalkerPawn->OnCharacterMovementUpdated.AddUniqueDynamic(this,&AHorizonController::AdvanceReel);
                 UE_LOG(LogTemp,Display,TEXT("REEL_INPUT held=%d"),int(HeldPull));
             }
@@ -419,6 +429,22 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
         return true;
     }
     if (!TrainingPier || !TrainingPier->Current(*Walker) || TrainingPier->Island.Get()!=&Island) return false;
+    // Forced console keys inject a press every tick and releasing one
+    // flushes every other key. Exercise genuine overlapping edge lifetimes.
+    if (Command.StartsWith(TEXT("HookPierKey")))
+    {
+        const bool Down=Command.EndsWith(TEXT("Down"));
+        if ((!Down && !Command.EndsWith(TEXT("Up"))) || !IsLocalController() ||
+            !FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest"))) return false;
+        const FString Name=Command.LeftChop(Down ? 4 : 2);
+        const FKey Button=Name==TEXT("HookPierKeyAim") ? EKeys::RightMouseButton :
+            Name==TEXT("HookPierKeyWind") ? EKeys::LeftMouseButton :
+            Name==TEXT("HookPierKeyStep") ? EKeys::W : EKeys::Invalid;
+        if (!Button.IsValid() || IsInputKeyDown(Button)==Down) return false;
+        InputKey(FInputKeyEventArgs::CreateSimulated(BoundKey(Button),Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
+        UE_LOG(LogTemp,Display,TEXT("REEL_KEY %s"),*Command);
+        return true;
+    }
     if (Command==TEXT("HookPierAim"))
     {
         const FVector Eye=PlayerCameraManager->GetCameraCacheView().Location;
@@ -466,11 +492,14 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
     const bool Focus=Held->Neutral && Focused;
     const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
     const bool Lower=IsInputKeyDown(EKeys::S);
+    const bool ForwardHeld=IsInputKeyDown(EKeys::W);
+    const bool StepPressed=!Held->ForwardDown && WasInputKeyJustPressed(EKeys::W);
+    Held->ForwardDown=ForwardHeld;
     if (Walker && Held->Current(*Walker) && !ReturningForest && !CoveDestination &&
         GetNetMode()==NM_Standalone && HasAuthority() &&
         Walker->GetActorLocation().Equals(Before,.01) &&
         Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
-            Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),IsInputKeyDown(EKeys::W),ReelEquipment)) return;
+            Focus,Wind,Lower,StepPressed,ForwardHeld,ReelEquipment)) return;
     Held->AwaitingDeck=Motion->FinishedStep();
     Held->Tool.Release();
     Held->EndMotion();
