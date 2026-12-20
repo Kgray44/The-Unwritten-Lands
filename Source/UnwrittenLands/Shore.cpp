@@ -6,6 +6,7 @@
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
+#include "CoastSwash.h"
 #include "Landscape/LivingLandscape.h"
 #include "Character/ExplorerGear.h"
 #include "Character/ExplorerMotion.h"
@@ -29,12 +30,11 @@ void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 
 namespace
 {
-// Opt in only during the joint water review. No actor, clock or second
-// impulse queue. Both trials reuse the two live contacts per walker.
-bool ContactReview()
+// Both sides of the comparison use the same fitted water and walker.
+bool MovingContactEnabled()
 {
-    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("DriftwoodContact"));
-    return Enabled;
+    static const bool Control=FParse::Param(FCommandLine::Get(),TEXT("NoDriftwoodContact"));
+    return !Control;
 }
 
 bool FindWadeContact(const USkeletalMeshComponent& Mesh,int32 Foot,const FVector& Surface,
@@ -274,13 +274,13 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
     if (!Camera) return;
     const FVector Eye=Camera->GetCameraLocation();
-    const bool Trial=ContactReview();
+    const bool MovingContact=MovingContactEnabled();
     struct FReviewContact
     {
         FCoastalWater Sample;
         FVector2D Transport=FVector2D::ZeroVector; // m/s
         FVector Limb=FVector::ZeroVector; // cm/s, before projecting onto the waterline
-        double Column=0.,Immersion=0.,Strike=0.;
+        double Column=0.,Immersion=0.,Strike=0.,ImpactDepth=0.;
     };
     // Same Confluence ground triangle, signed outlet transport and instant
     // as WaterAt. Avoid a second query or a second environmental clock.
@@ -293,13 +293,16 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         return Row.Column>0. && FMath::IsFinite(Row.Column) && !Row.Transport.ContainsNaN() &&
                !Row.Sample.Normal.ContainsNaN() && Row.Sample.Normal.Z>.1 && !Row.Sample.ParticleVelocity.ContainsNaN();
     };
-    auto UpdateStrike=[](Driftwood::Contact::Crossing& Edge,const FVector& At,
+    auto UpdateStrike=[Time](Driftwood::Contact::Crossing& Edge,const FVector& At,
                          FReviewContact& Row,bool Valid)
     {
         const auto& S=Row.Sample;
         const double Gap=(At.Z-S.SurfaceZ)*S.Normal.Z;
         const double Closing=(S.ParticleVelocity-Row.Limb)|S.Normal;
-        Row.Strike=100.*Edge.update(Valid,.01*Gap,.01*Closing);
+        const double Penetration=S.SurfaceZ-At.Z;
+        Row.Strike=100.*Edge.sample(Time,Valid,.01*Gap,.01*Closing,.01*Penetration,.01*Row.Column);
+        // A stepping toe can lead the capsule into the water.
+        if (Row.Strike>0.) Row.ImpactDepth=Penetration;
     };
     static const FName Ball[]={TEXT("ball_l"),TEXT("ball_r")};
     static const FName FootBone[]={TEXT("foot_l"),TEXT("foot_r")};
@@ -334,8 +337,8 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         const double Elapsed=Time-Track.Sampled;
         const double Travel=FVector::DistSquared(Origin,Track.LastSample);
         const bool Continuous=Elapsed>0. && Elapsed<.25 && Travel<150.*150.;
-        const bool Aboard=Trial && Walker->GetAttachParentActor()!=nullptr;
-        if (Trial)
+        const bool Aboard=MovingContact && Walker->GetAttachParentActor()!=nullptr;
+        if (MovingContact)
         {
             const double Dt=Time-Track.PhaseTime;
             if (Aboard || !Continuous)
@@ -372,7 +375,8 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             for (auto& Foot:Track.Feet)
                 if (Foot.Weight>.001) Foot.Phase.Advance(Time-Track.PhaseTime,Foot.Slip.Size2D());
         Track.PhaseTime=Time;
-        if (!Aboard && Continuous && Grounded && Track.Grounded && Speed<3. && Travel<1. && Elapsed<.075 && !Plant) continue;
+        if (!Aboard && Continuous && Grounded && Track.Grounded && Speed<3. && Travel<1. && Elapsed<.075 &&
+            !Plant && (!MovingContact || !Track.Impacts.waiting())) continue;
         const double Landing=Grounded ? Track.LastFallSpeed : 0.;
         const bool Fallback=Grounded && Speed>38. && Time-Track.LastStamp>.32 &&
             FVector::DistSquared2D(Track.LastStep,Base)>88.*88.;
@@ -410,7 +414,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             }
             auto& Row=Rows[I];
             FCoastalWater WaterHere;
-            if (Trial)
+            if (MovingContact)
             {
                 const bool Wet=NearWater && !Aboard && Read(Centre,Row);
                 if (Wet)
@@ -432,7 +436,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                 FVector Line;
                 if (Mesh && FindWadeContact(*Mesh,I,FVector(Centre.X,Centre.Y,WaterHere.SurfaceZ),WaterHere.Normal,Line))
                     At=FMath::Lerp(Centre,Line,FMath::SmoothStep(4.,19.,Depth));
-                const double Merge=Trial ? 0. : FMath::SmoothStep(68.,94.,Immersed);
+                const double Merge=MovingContact ? 0. : FMath::SmoothStep(68.,94.,Immersed);
                 At=FMath::Lerp(At,Base,Merge);
                 At.Z=WaterHere.SurfaceZ;
                 const FVector LimbVelocity=Continuous && HadContact && F.Creek==WaterHere.IsCreek ?
@@ -446,7 +450,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                 F.Weight=FMath::SmoothStep(0.,3.5,Depth)*(I ? 1.-Merge : 1.);
                 F.Sole={1.,Time};
                 const double Force=F.Weight*FMath::SmoothStep(.28,2.6,F.Slip.Size2D());
-                if (!Trial && Spray && Force>.04 && Time>=F.NextBead)
+                // Wash owns the local film. Simulated proxies still need
+                // their original beads without consuming the local pool.
+                if ((!MovingContact || !Walker->IsLocallyControlled()) && Spray && Force>.04 && Time>=F.NextBead)
                 {
                     const FVector Front=-F.Slip.GetSafeNormal2D();
                     Spray->ScatterFoot(At+Front*(100.*F.Radius),Front,0.,.12+.88*Force,true);
@@ -498,7 +504,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             if (Audit) UE_LOG(LogTemp,Display,TEXT("GENESIS_PLANT side=%d dust=%.3f beads=%.3f print=%.3f grass=%.3f film=%.3f"),
                 I,Fx.Dust,Fx.Droplets,Fx.Imprint,Fx.Bend,F.Sole.Wetness);
         }
-        if (Trial && !Aboard)
+        if (MovingContact && !Aboard)
         {
             // Work from the actual torso when horizontal. Sampling just
             // the left toe used to lose the entire merged contact when
@@ -567,7 +573,11 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                         if (Joined)
                         {
                             Body.Limb=FMath::Lerp(Rows[Main].Limb,Body.Limb,Mix);
-                            if (Blend<.5) Body.Strike=Rows[Main].Strike;
+                            if (Blend<.5)
+                            {
+                                Body.Strike=Rows[Main].Strike;
+                                Body.ImpactDepth=Rows[Main].ImpactDepth;
+                            }
                         }
                         Rows[Main]=Body;
                     }
@@ -582,9 +592,9 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             if (!ChestNow) Track.Impacts.limb[2]={};
             // One measured normal strike, in cm/s, or zero. Only the
             // shared spray owner consumes the event. Never restart a ring.
-            const int32 Hit=Track.Impacts.accept(Time,
-                Track.Feet[0].Weight>.03 ? Rows[0].Strike:0.,
-                Track.Feet[1].Weight>.03 ? Rows[1].Strike:0.);
+            const int32 Hit=Track.Impacts.choose(Time,
+                Track.Impacts.score(Rows[0].Strike,Track.Feet[0].Weight,Rows[0].Column*.01),
+                Track.Impacts.score(Rows[1].Strike,Track.Feet[1].Weight,Rows[1].Column*.01));
             double Best=.0;
             int32 Source=INDEX_NONE;
             for (int32 I=0;I<2;++I)
@@ -593,12 +603,19 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                 const auto& Row=Rows[I];
                 if (F.Weight<=.001) continue;
                 const double ImpactCmS=Hit==I ? Row.Strike:0.;
+                unsigned Emitted=0;
                 if (Spray && Continuous && Walker->IsLocallyControlled() && Row.Sample.Valid && Row.Column>0.)
-                    Spray->Wash.Contact(Time,I,F.Point,Row.Limb,Velocity,ImpactCmS,
-                        FMath::Clamp(Row.Immersion,0.,Row.Column),F.Weight,F.Sole.Wetness,Row.Sample);
-                if (Audit && (ImpactCmS>0. || (F.Radius>.20 && int32(Time*4.)!=int32(Track.Sampled*4.))))
-                    UE_LOG(LogTemp,Display,TEXT("DRIFT_CONTACT side=%d impact_cm_s=%.2f depth_cm=%.2f radius_cm=%.2f slip=%.3f drift=%.3f"),
-                           I,ImpactCmS,Row.Column,F.Radius*100.,F.Slip.Size2D(),Row.Transport.Size());
+                {
+                    const double Depth=ImpactCmS>0. ? FMath::Max(Row.Immersion,Row.ImpactDepth) : Row.Immersion;
+                    const double Wet=Track.ChestSide==I ? 1. : F.Sole.Wetness;
+                    Emitted=Spray->Wash.Contact(Time,I,F.Point,Row.Limb,Velocity,ImpactCmS,
+                        FMath::Clamp(Depth,0.,Row.Column),F.Weight,Wet,Row.Sample);
+                }
+                if (Hit==I) Track.Impacts.record(Time,Emitted);
+                if (Audit && Walker->IsLocallyControlled() && (ImpactCmS>0. || int32(Time*4.)!=int32(Track.Sampled*4.)))
+                    UE_LOG(LogTemp,Display,TEXT("DRIFT_CONTACT side=%d impact_cm_s=%.2f depth_cm=%.2f radius_cm=%.2f slip=%.3f drift=%.3f spray=%u t=%.3f creek=%d ux=%.3f uy=%.3f speed_cm_s=%.1f"),
+                           I,ImpactCmS,Row.Column,F.Radius*100.,F.Slip.Size2D(),Row.Transport.Size(),Emitted,
+                           Time,int(F.Creek),Row.Transport.X,Row.Transport.Y,Speed);
                 const double Energy=(Row.Transport-FVector2D(Velocity)*.01).Size()*F.Weight*F.Radius;
                 if (Energy>Best) { Best=Energy; Source=I; }
             }
@@ -683,16 +700,24 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     // The compacted material index can change as another foot leaves the
     // water. Copy the phase from the same limb as the position and flow.
     FLinearColor Phases[2][3]{};
+    // Each live contact gets first choice on its own material. Where a
+    // shader footprint straddles the fitted outlet let the second material
+    // see the same phase, slip and position. Do not issue a second strike.
+    auto PutWater=[&](bool Creek,FLinearColor P,FLinearColor D,double Phase)
+    {
+        auto& Count=Creek ? CreekCount : OceanCount;
+        if (Count>=8) return;
+        Phases[int32(Creek)][Count/3].Component(Count%3)=float(Phase);
+        Put(Creek ? CreekLegs : SeaLegs,WaterPins,Count,P,D);
+    };
     FBox2D GrassBox(ForceInit),SoilBox(ForceInit);
     for (const auto& Pair:ShoreTracks)
     for (const auto& F:Pair.Value.Feet)
     {
         if (F.Weight>.001)
         {
-            const int32 Index=F.Creek ? CreekCount : OceanCount;
-            if (Index<8) Phases[int32(F.Creek)][Index/3].Component(Index%3)=float(F.Phase.Angle);
-            Put(F.Creek ? CreekLegs : SeaLegs,WaterPins,F.Creek ? CreekCount : OceanCount,
-                FLinearColor(F.Point.X*.01,F.Point.Y*.01,F.Radius),FLinearColor(F.Slip.X,F.Slip.Y,F.Weight));
+            PutWater(F.Creek,FLinearColor(F.Point.X*.01,F.Point.Y*.01,F.Radius),
+                     FLinearColor(F.Slip.X,F.Slip.Y,F.Weight),F.Phase.Angle);
         }
         if (F.Pressure>.001)
         {
@@ -703,9 +728,43 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             for (int32 I=0;I<3;++I) if (Targets[I]) Put(Herbs[I].Legs,BladePins,Brushes[I],Point,Axis);
         }
     }
+    const bool AtMouth=MovingContact && Outflow.Rate>0. && CreekLegs.Count!=-2 && SeaLegs.Count!=-2;
+    // Keep the secondary contact on the same wet plume as SampleGround,
+    // even after rain stops. Do not tie it to spray or the view position.
+    TOptional<Coast::Plume> ContactPlume;
+    auto Joint=[&](double X,double Y)
+    {
+        if (!ContactPlume.IsSet())
+        {
+            if (!(std::abs(X-Outflow.X)<30. && std::abs(Y-Outflow.Y)<30.)) return 0.;
+            ContactPlume=Outflow.WithRunoff(GroundWetness(Time));
+        }
+        return Coast::MouthContact(*ContactPlume,X,Y);
+    };
+    int32 Shared=0;
+    if (AtMouth)
+    for (const auto& Pair:ShoreTracks)
+    for (const auto& F:Pair.Value.Feet)
+    {
+        if (F.Weight<=.001) continue;
+        const double X=F.Point.X*.01,Y=F.Point.Y*.01;
+        const double Weight=F.Weight*Joint(X,Y);
+        const int32 Before=CreekCount+OceanCount;
+        if (Weight>.001)
+            PutWater(!F.Creek,FLinearColor(X,Y,F.Radius),FLinearColor(F.Slip.X,F.Slip.Y,Weight),F.Phase.Angle);
+        Shared+=CreekCount+OceanCount-Before;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        static const bool Banks=FParse::Param(FCommandLine::Get(),TEXT("DriftwoodBanks"));
+        if (Audit && Banks && ContactPlume.IsSet())
+            UE_LOG(LogTemp,Display,TEXT("DRIFT_EDGE t=%.4f x=%.4f y=%.4f before=%.5f actual=%.5f sent=%d rate=%.5f wet_rate=%.5f"),
+                Time,X,Y,F.Weight*Coast::MouthContact(Outflow,X,Y),Weight,CreekCount+OceanCount-Before,
+                Outflow.Rate,ContactPlume->Rate);
+#endif
+    }
+    const int32 Live=CreekCount+OceanCount;
     // Every live foot and torso wins its pin first. Old, fading skin
     // friction uses only spare capacity, never extra material parameters.
-    if (Trial)
+    if (MovingContact)
     for (const auto& Pair:ShoreTracks)
     {
         const auto& Track=Pair.Value;
@@ -719,12 +778,18 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             Weight*=T.separation(Span,F.Radius);
         }
         if (Weight<.006) continue;
-        auto& Count=T.creek ? CreekCount : OceanCount;
-        if (Count>=8) continue;
-        Phases[int32(T.creek)][Count/3].Component(Count%3)=float(Track.TrailPhase.Angle);
-        Put(T.creek ? CreekLegs : SeaLegs,WaterPins,Count,
-            FLinearColor(T.x,T.y,T.radius),FLinearColor(T.slipX,T.slipY,Weight));
+        const FLinearColor P(T.x,T.y,T.radius);
+        PutWater(T.creek,P,FLinearColor(T.slipX,T.slipY,Weight),Track.TrailPhase.Angle);
+        if (AtMouth)
+        {
+            const double Other=Weight*Joint(T.x,T.y);
+            if (Other>.006)
+                PutWater(!T.creek,P,FLinearColor(T.slipX,T.slipY,Other),Track.TrailPhase.Angle);
+        }
     }
+    if (Audit && (Live || CreekCount || OceanCount))
+        UE_LOG(LogTemp,Display,TEXT("DRIFT_PINS t=%.4f active=%d river=%d sea=%d shared=%d trail=%d"),
+               Time,int(MovingContact),CreekCount,OceanCount,Shared,CreekCount+OceanCount-Live);
     for (const auto& Mark:BootMarks)
     {
         const double Age=Time-Mark.Start;

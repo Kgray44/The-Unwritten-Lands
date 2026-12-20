@@ -20,10 +20,13 @@ static void strike()
     assert(foot.update(true,.003,1.)==0.);
     assert(foot.update(true,-.02,1.32)==1.32);
     assert(foot.update(true,-.07,1.32)==0.);
-    assert(hit.accept(1.,132.,186.)==1);
-    assert(hit.accept(1.01,110.,0.)==-1);
-    assert(hit.accept(1.28,152.,0.)==0);
-    assert(hit.accept(1.5,0.,0.)==-1);
+    assert(hit.choose(1.,132.,186.)==1);
+    hit.record(1.,0);
+    assert(hit.choose(1.,132.,186.)==1);
+    hit.record(1.,2);
+    assert(hit.choose(1.01,110.,0.)==-1);
+    assert(hit.choose(1.28,152.,0.)==0);
+    assert(hit.choose(1.5,0.,0.)==-1);
     assert(foot.update(true,.11,1.)==0.);
     assert(foot.update(false,-.10,3.)==0.);
     assert(foot.update(true,.11,1.)==0.);

@@ -21,6 +21,15 @@ inline double Runup(double x,double y,double t,double d,double strength)
     // SWASH_END
 }
 
+// Optical support of a live contact in the mixing reach only. Both
+// materials already know where they have water. Use the fitted plume
+// footprint, never an independently generated estuary or wet surface.
+inline double MouthContact(const Plume& outlet,double x,double y)
+{
+    if (!(outlet.Rate>0.) || !(std::abs(x-outlet.X)<30. && std::abs(y-outlet.Y)<30.)) return 0.;
+    return Ramp(0.,.08,outlet.Jet(x,y));
+}
+
 inline SwellSample ShorePoint(double x,double y,double t,double d,double gain,double chop,bool spread,double reach,
                               double incision=0.,const Plume& outflow={},double* jetSpeed=nullptr)
 {

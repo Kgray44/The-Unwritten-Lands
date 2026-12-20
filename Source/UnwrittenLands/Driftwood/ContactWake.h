@@ -53,6 +53,7 @@ inline int pin(double blend,int previous,double left,double right)
 struct Crossing
 {
     bool armed=false;
+    double pending=0.,start=0.;
     double update(bool continuous,double gap,double closing)
     {
         if (!continuous || !std::isfinite(gap) || !std::isfinite(closing)) armed=false;
@@ -62,17 +63,53 @@ struct Crossing
         armed=false;
         return continuous && closing>.60 ? std::min(6.,closing):0.;
     }
+    // Retain the speed at the actual crossing. The first submerged frame
+    // can be too thin to show any spray, particularly on a fast display.
+    // Wait only for real penetration, with the bed as the upper bound.
+    double sample(double time,bool continuous,double gap,double closing,double depth,double column)
+    {
+        if (!std::isfinite(time) || !std::isfinite(depth) || !std::isfinite(column) ||
+            !std::isfinite(gap) || !std::isfinite(closing) || column<=0.)
+        { *this={}; return 0.; }
+        const double entry=update(continuous,gap,closing);
+        if (!continuous || gap>=0. || closing<0. || time<start || time-start>.060) pending=0.;
+        if (entry>0.) { pending=entry; start=time; }
+        // The animated sole may settle just above a shallow bed.
+        // Let Wash decide if that measured film can support a droplet.
+        if (column<=.005) pending=0.;
+        if (pending==0. || depth<=.005 || (depth<std::min(.035,column) && closing>.05)) return 0.;
+        const double measured=pending;
+        pending=0.;
+        return measured;
+    }
 };
 
 struct Impacts
 {
     Crossing limb[3]{}; // soles and chest
     double next=-1.;
-    int accept(double time,double left,double right)
+    bool waiting() const
+    {
+        return limb[0].pending>0. || limb[1].pending>0. || limb[2].pending>0.;
+    }
+    // Rank simultaneous strikes by wetted impulse. A fast skim at the
+    // bank should not crowd out the opposite leg entering deeper water.
+    // The selected speed itself is unchanged. Wash owns emission.
+    static double score(double speed,double weight,double column)
+    {
+        if (!(speed>0. && weight>.03 && column>.005)) return 0.;
+        return speed*weight*std::min(1.,column/.035);
+    }
+    int choose(double time,double left,double right) const
     {
         if (!std::isfinite(time) || time<next || !(std::max(left,right)>0.)) return -1;
-        next=time+.135;
         return right>left ? 1:0;
+    }
+    void record(double time,unsigned emitted)
+    {
+        // Shallow or pool-limited contacts that allocate no droplets must
+        // not suppress the other foot's next landing.
+        if (emitted) next=time+.135;
     }
 };
 
