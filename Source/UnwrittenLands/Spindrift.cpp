@@ -62,6 +62,18 @@ void USpindrift::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 #endif
 
+void USpindrift::CancelFootfall(const AActor& Walker)
+{
+    // Retire only this traveller's unreleased drops. The normal drop pass
+    // owns Pending and cancellation accounting, including same-tick queues.
+    for (auto& Sheet:Bows)
+        if (Sheet.Pending && Sheet.Walker.Get()==&Walker)
+        {
+            Sheet.Walker.Reset();
+            Sheet.Fresh=false;
+        }
+}
+
 void USpindrift::Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion)
 {
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);

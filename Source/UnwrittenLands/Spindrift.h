@@ -20,6 +20,7 @@ public:
                       double RateM3s,double Humidity,const FCoastalWater& Pool);
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
+    void CancelFootfall(const AActor& Walker);
     void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
     void ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline=false);
 private:

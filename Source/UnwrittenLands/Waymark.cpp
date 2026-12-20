@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Spindrift.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Equipment/FieldCamera.h"
 #include "Engineering/WindwardWorkshop.h"
@@ -385,6 +386,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     }
     if (!Walker->TeleportTo(Target,Walker->GetActorRotation())) return Restore();
     Walker->GetCharacterMovement()->StopMovementImmediately();
+    if (auto* Spray=ShoreSpray.Get()) Spray->CancelFootfall(*Walker);
     ShoreTracks.Remove(Walker);
 #if __has_include("Engineering/FieldDevices.h")
     if (!Reuse)

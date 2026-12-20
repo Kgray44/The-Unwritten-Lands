@@ -113,6 +113,13 @@ void AIsland::UpdateShore(double Time)
             if (Landing(Safe,i)) Restored=Walker->TeleportTo(Safe,Walker->GetActorRotation());
         if (!Restored) continue;
         Move->StopMovementImmediately();
+        if (auto* Spray=ShoreSpray.Get()) Spray->CancelFootfall(*Walker);
+        // Discard contact history even for a nearby return. Keep the
+        // previously verified recovery point until the next grounded tick.
+        FShoreTrack Returned;
+        Returned.HasLanding=Track.HasLanding;
+        Returned.DryPosition=Track.DryPosition;
+        Track=Returned;
         if (auto* PC=Cast<AHorizonController>(Walker->GetController())) PC->ClientReturnToShore(Nearby);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RETURN nearby=%d feet_cm=%.1f"),Nearby,Feet);
     }
