@@ -16,6 +16,9 @@
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerInput.h"
+#if WITH_EDITOR
+#include "InputKeyEventArgs.h"
+#endif
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SViewport.h"
@@ -1143,6 +1146,8 @@ public:
             return Aim(FVector(Hand.Settings().Raw.Pos.X,-145.,185.));
         if (Command==TEXT("BenchRotorAxis") && Mode==Tool::Part)
             return Aim(FVector(Hand.Settings().Raw.Pos.X,130.,142.));
+#include "WorkshopDepthReview.inl"
+#include "WorkshopChainReview.inl"
         if (Command==TEXT("BenchAxle")) return Aim(FVector(0.,0.,140.));
         if (Command==TEXT("BenchSeat")) return Aim(FVector(0.,3.,140.));
         if (Command==TEXT("BenchZoom") || Command==TEXT("BenchOrbit"))
@@ -2162,6 +2167,7 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
         }
         return false;
     }
+#include "WorkshopFieldReview.inl"
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
     if (Command==TEXT("BenchProbe")) return Tap(EKeys::P);
     if (Command==TEXT("BenchSwapProbe")) return Tap(EKeys::Tab);

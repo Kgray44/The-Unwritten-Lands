@@ -89,6 +89,7 @@ public:
         SentAt=GFrameCounter;
         Offer.Visible=false;
         const auto Answer=FFieldDevices::Send(PC,View,K);
+#include "WorkshopUseReview.inl"
         Remember(PC,FFieldDevices::Read(PC));
         Offer.Editing=Editing();
         Note=Answer.Reason;
