@@ -2,6 +2,8 @@
 
 ## Crest, spray and mist
 
+**PASS · Windows 165** at `2b19c4da`. The package passed the managed Windows smoke and became the default. The Windows game also generated the 8.975 m free drop on 17437, opened the survey and restored the character after exit. **NOT RUN** for a controlled three-seed Windows replay of the new mist. The three walks and the image measurements below are from the Development Editor. The cross-platform forest discrepancy recorded under 164 remains open.
+
 **PASS · Unreal 5.9 standalone Development Editor, solo trial.** Valley162BN built after correcting a pawn reference in the audio experiment. Valley162BO repeated the [three waterfall walks](../Tests/WayfinderII/PlungeWalk.md) from Valley162BI. The crest holds together until the water starts to break apart. Each splash starts where the animated sheet intersected the water when that splash began. A moving strike no longer pulls previously released foam sideways. Wind and gust carry fine spray away from the impact.
 
 | Seed | Complete pool faces in the local lookup | New impacts in 48 updates | Visible mist samples | Maximum measured vertical offset |
