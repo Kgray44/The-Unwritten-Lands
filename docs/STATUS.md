@@ -2,7 +2,7 @@
 
 ## Cedar canoe in solo Windward
 
-Development Editor **PASS** at `45c49d39`. The Windows 150 request uses this game revision. Windows verification is separate.
+Windows 150 **published** at `45c49d39`. The Development Editor round trip and the Windows smoke checks both passed. The Windows smoke route does not paddle the canoe.
 
 * Enter Windward, open **F10 → The Explorer’s Journal → Find the canoe**, then walk toward the bearing. In the original Windward start the bank is 118 m away, 7° left. Choose a path around rocks and trees. The bearing tracks the most recent ordinary landing. **E** boards beside a clear seat and steps ashore alongside a safe bank. Release the key to confirm. A new visit can have a different landing or no suitable canoe.
 * Tap **Left** and **Right** for individual strokes. Allow time to switch sides. Hold **Down** while tapping either arrow to back paddle. **Up** brakes. **WASD** shifts weight. **Delete** is an emergency return. Save with **K** on dry land. The canoe belongs to the current visit. Its position does not persist in a waymark.

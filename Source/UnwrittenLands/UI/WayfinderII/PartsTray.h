@@ -126,18 +126,27 @@ inline const Model::Reading* BatteryReading(const Model::Snapshot& S,Model::Id I
         &S.BySlot[I] : nullptr;
 }
 
-inline bool BatterySupplying(const Model::Snapshot& S)
+inline const Model::Reading* ActiveBattery(const Model::Snapshot& S)
 {
-    if (S.Turning || S.Overload || S.Overcurrent || S.Read.Status!=Model::Result::Available ||
-        S.Installed.Count>MaxParts) return false;
+    if (S.Overload || S.Overcurrent || S.Read.Status!=Model::Result::Available ||
+        S.Installed.Count>MaxParts) return nullptr;
+    const Model::Reading* Active=nullptr;
     for (int I=0;I<S.Installed.Count;++I)
     {
         const auto& P=S.Installed.Parts[I];
+        if (P.Type!=Kind::Battery) continue;
         const auto& V=S.BySlot[I];
-        if (P.Type==Kind::Battery && P.Id && P.Id==V.Owner && V.BatteryA &&
-            std::isfinite(*V.BatteryA) && *V.BatteryA<0.) return true;
+        if (Active || !P.Id || P.Id!=V.Owner || !V.BatteryA ||
+            !std::isfinite(*V.BatteryA) || *V.BatteryA==0.) return nullptr;
+        Active=&V;
     }
-    return false;
+    return Active;
+}
+
+inline bool BatterySupplying(const Model::Snapshot& S)
+{
+    const auto* Active=S.Turning ? nullptr : ActiveBattery(S);
+    return Active && *Active->BatteryA<0.;
 }
 
 inline std::optional<double> ConvertedWatts(const Model::Reading& V)

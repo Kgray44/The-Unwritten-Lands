@@ -156,6 +156,8 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         });
     }
     FString Status;
+    const auto* Bank=ActiveBattery(S);
+    const bool HasEnergy=Bank && Bank->StoredJ && std::isfinite(*Bank->StoredJ) && *Bank->StoredJ>=0.;
     if (S.Turning)
     {
         // Display the drive owner's per-lamp output, including an open circuit.
@@ -171,9 +173,13 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         Status=Speed ? FString::Printf(TEXT("Hand crank    %.0f rpm"),*Speed) : FString(TEXT("Drive running"));
         if (S.Overcurrent) Status+=TEXT("       Circuit tripped");
         else if (Lamps) Status+=FString::Printf(TEXT("       %s    %.2f W"),Lamps==1 ? TEXT("Lamp") : TEXT("Lamps"),Watts);
+        if (HasEnergy)
+            Status+=FString::Printf(TEXT("     Battery  %.1f J   %.2f A %s"),*Bank->StoredJ,
+                FMath::Abs(*Bank->BatteryA),*Bank->BatteryA>0. ? TEXT("in") : TEXT("out"));
     }
-    else if (!Editable && BatterySupplying(S))
-        Status=TEXT("Battery supplying power     Open the load switch before editing");
+    else if (!Editable && Bank && *Bank->BatteryA<0.)
+        Status=HasEnergy ? FString::Printf(TEXT("Battery  %.1f J   %.2f A out     Open load switch to edit"),
+            *Bank->StoredJ,-*Bank->BatteryA) : FString(TEXT("Battery supplying power     Open the load switch before editing"));
     else if (!Editable)
         Status=S.Write.Status!=Model::Result::Available ? FString(UTF8_TO_TCHAR(S.Write.Detail)) : FString(TEXT("Part limit reached"));
     else

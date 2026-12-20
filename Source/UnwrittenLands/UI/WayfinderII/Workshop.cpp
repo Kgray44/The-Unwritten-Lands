@@ -2156,9 +2156,11 @@ public:
                 if (const auto* LiveMotor=Jig::ControlMotorReading(S))
                     Jig::DrawMotor(HUD,Surface,Ink,*LiveMotor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
         }
+        const auto DriveGate=H.CanCrank(S.Seen);
         if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) && Hover.Op==Action::Crank)
         {
             if (!DriveHandle(S)) Help=TEXT("Choose Starter on an empty bench or fit a crank to a shaft");
+            else if (DriveGate.Status!=Bench::Result::Available) Help=UTF8_TO_TCHAR(DriveGate.Detail);
             else if (S.Turning) Help=Pad ? TEXT("A   Brake the drive") : TEXT("Click or tap C to brake");
             else Help=Pad ? TEXT("A   Start turning the crank") : TEXT("Click or tap C once to turn the crank");
         }
@@ -2195,7 +2197,7 @@ public:
                 Help+=TEXT("     Drag to connect");
             else if ((Hover.Op==Action::Pick || Hover.Op==Action::Crank) && Hover.Item)
                 Help+=TEXT("     Drag to move");
-            else if (!Hover.Item && !SelectedWire && S.Installed.Count && !Jig::HasBattery(S.Installed))
+            else if (!Hover.Item && Hover.Op!=Action::Crank && !SelectedWire && S.Installed.Count && !Jig::HasBattery(S.Installed))
                 Help=TEXT("Drag a part or post      V   Pick up      Ctrl+Z   Undo      Ctrl+Y   Redo");
         }
         if (Mode==Tool::Inspect && Pad && Hover.Item && !OnWire(Hover.Op) && S.Write.Status==Bench::Result::Available)
@@ -2217,6 +2219,7 @@ public:
                 (Mode==Tool::Rim && Op==Action::Rim) || (Mode==Tool::Remove && Op==Action::Remove) ||
                 (Op==Action::Confirm && (Shown.Sequence || DetachPath));
             const bool Dim=(Op==Action::Starter && S.Installed.Count) ||
+                (Op==Action::Crank && DriveGate.Status!=Bench::Result::Available) ||
                 (Op==Action::Confirm && !IdleTool() && !Shown.Sequence && !DetachPath) ||
                 (Op==Action::Undo && H.CanUndo(S.Seen).Status!=Bench::Result::Available) ||
                 ((S.Turning || S.Write.Status!=Bench::Result::Available) &&
