@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Standalone editor. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
+
 **[A believable wilderness from any seed](docs/76-PROCEDURAL-WILDERNESS.md)** · Research, Unreal Engine workflows and field tests for procedural mountains, sharp cliffs, rivers, tall and stepped waterfalls, forest ecology and shared physical interactions.
 
 **[Crest, spray and mist](docs/STATUS.md#crest-spray-and-mist)** · Windows 165. The upper water holds together over the brink. Spray keeps its point of impact and the wind carries fine mist across the pool. Try 17437 or 232 on a fresh survey.

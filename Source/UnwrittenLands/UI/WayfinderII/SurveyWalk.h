@@ -7,6 +7,8 @@
 #include "Containers/Ticker.h"
 #include "../../Landscape/SurveyFloorUE.h"
 #include "SurveyFoam.h"
+#include "SurveyLipAudit.h"
+#include "SurveyBreeze.h"
 #include "SurveyRoar.h"
 #include "SurveyCliff.h"
 #include "SurveyCrag.h"
@@ -604,6 +606,10 @@ struct FSurveyWalk
     };
     Land::Upper::Key Contact{};
     FSurveyFoam Foam;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FSurveyLipAudit LipAudit;
+    FSurveyBreeze Breeze;
+#endif
     int32 AboveLip=0,BelowLip=0;
     bool HasFalls=false,AtFalls=false;
     TOptional<FSurveyPlace> Requested;
@@ -727,8 +733,8 @@ struct FSurveyWalk
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (FParse::Param(FCommandLine::Get(),TEXT("ProvinceBranchAudit")) &&
                 FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) &&
-                (!Shape.Grid.Fall || !BranchAudit::Measure(*Eye.Get(),Origin(),Grove,BankTrees,Floor,
-                    Pool.Get(),Ground,Shape.Grid.Fall->Reach)))
+                (!Shape.Grid.Fall || !Source.IsValid() || !BranchAudit::Measure(*Eye.Get(),Origin(),Grove,BankTrees,Floor,
+                    Pool.Get(),Ground,Shape.Grid.Fall->Reach,Source->WindAt(Eye->GetWorld()->GetTimeSeconds()))))
                 UE_LOG(LogTemp,Display,TEXT("PROVINCE_NEEDLE unavailable id=%llu"),Pick.Id);
 #endif
             BankFeet=Before;
@@ -775,6 +781,10 @@ struct FSurveyWalk
         {
             if (!Visitor.Leave()) return true;
             if (Eye.IsValid() && Player.IsValid()) View();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (AtFalls && Foam.SourceSeed==17437 && FParse::Param(FCommandLine::Get(),TEXT("ProvinceLipAudit")))
+                LipAudit.Tick=1;
+#endif
         }
         else if (!Raised && Ready && Player.IsValid() && Eye.IsValid() && Source.IsValid() && Bed.Complete())
             Visitor.Enter(Player.Get(),Eye.Get(),*Source.Get(),Origin()+Feet,Look,Bed);
@@ -835,7 +845,7 @@ struct FSurveyWalk
                 int(PC->FirstPersonWalk()),Position.X,Position.Y,Position.Z,Lens.X,Lens.Y,Lens.Z);
         }
 #endif
-        Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
+        DrawWater(Dt);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Roar.Update(*PC,*Source.Get(),*Eye.Get(),Foam,Origin(),AtFalls,true,BySpruce,float(Dt));
 #endif
@@ -882,6 +892,14 @@ struct FSurveyWalk
     }
     TWeakObjectPtr<AIsland> Source;
     FSurveyGrove::FInstall StartTrees,BankTrees;
+    void DrawWater(double Dt)
+    {
+        const FVector2D* Wind=nullptr;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Wind=Breeze.Refresh(*Eye.Get(),*Source.Get(),StartTrees,BankTrees,Lower);
+#endif
+        Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls,Wind);
+    }
     uint64 LastPrepare=MAX_uint64;
     bool Ready=false,CheckedApproach=false;
     int32 Batches=0;
@@ -1215,9 +1233,11 @@ struct FSurveyWalk
                 if (!Stand(Ground,Shape,FVector2D(Feet)*.01+Step/Count,false)) {Blocked=true;break;}
         }
         View();
-        Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
+        DrawWater(Dt);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Roar.Update(*Player.Get(),*Source.Get(),*Eye.Get(),Foam,Origin(),AtFalls,false,BySpruce,float(Dt));
+        if (LipAudit.Tick && AtFalls && !BySpruce && !Raised && Player->PlayerCameraManager)
+            LipAudit.Sample(Player->PlayerCameraManager->GetCameraCacheView(),Origin(),Foam,Floor,Scarp.Get());
 #endif
         Info=FString::Printf(TEXT("%s   ·   %.0f m elevation   ·   %.0f m walked%s%s"),
             High ? TEXT("Above the valley") : TEXT("Terrain survey"),Feet.Z*.01,Distance,

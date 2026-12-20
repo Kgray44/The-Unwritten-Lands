@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "SurveyForest.h"
+#include "SurveyNeedleRange.h"
 #include "Engine/World.h"
 
 namespace WayfinderII::SurveyHost::BranchAudit
@@ -27,7 +28,7 @@ inline int32 Wet(const FProcMeshVertex* const (&V)[3],FVector (&Out)[4])
 // a different reach or a projected wind offset for a needle endpoint.
 inline bool Measure(AActor& Host,FVector Origin,const FSurveyGrove& Grove,const FSurveyGrove::FInstall& Run,
     const TArray<TWeakObjectPtr<UProceduralMeshComponent>>& Floor,UMaterialInterface* Water,
-    const Terra::Province::Ground& Ground,int Fall)
+    const Terra::Province::Ground& Ground,int Fall,FVector2D Wind)
 {
     const auto& Pick=Grove.Portrait;
     auto* Plant=Run.NeedleHost.Get();
@@ -62,6 +63,8 @@ inline bool Measure(AActor& Host,FVector Origin,const FSurveyGrove& Grove,const 
             !Indexed[K]) return false;
         Box+=Tips.Add_GetRef(V[K].Position+Offset);
     }
+    const bool TestRange=FParse::Param(FCommandLine::Get(),TEXT("ProvinceTipRange")) && Pick.Reach==Fall;
+    FNeedleRange Range(Wind);
     const FBox Search=Box.ExpandBy(1600.);
     double Best=1600.*1600.;
     int32 Winner=INDEX_NONE,Patch=INDEX_NONE,Face=INDEX_NONE;
@@ -91,6 +94,8 @@ inline bool Measure(AActor& Host,FVector Origin,const FSurveyGrove& Grove,const 
             for (int32 L=2;L<Count;++L)
             {
                 if (FVector::CrossProduct(Poly[L-1]-Poly[0],Poly[L]-Poly[0]).SizeSquared()<1.e-8) continue;
+                if (TestRange && Range.Carry>0. && Bounds.Min.Z<Box.Max.Z)
+                    Range.Check(Ground,Pick.Reach,Tips,Poly[0],Poly[L-1],Poly[L],Index,I/3);
                 for (int32 J=0;J<Tips.Num();++J)
                 {
                     if (Bounds.ComputeSquaredDistanceToPoint(Tips[J])>=Best) continue;
@@ -109,6 +114,16 @@ inline bool Measure(AActor& Host,FVector Origin,const FSurveyGrove& Grove,const 
         }
     }
     if (Winner==INDEX_NONE) return false;
+    if (TestRange)
+    {
+        const bool Found=Range.First!=INDEX_NONE;
+        const FVector Start=Found ? Tips[Range.First] : FVector::ZeroVector;
+        const auto& End=Range.Candidate;
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_TIP_RANGE seed=%u id=%llu reach=%d wind=%.8f,%.8f heads=%d tested=%d possible=%d local=%d patch=%d face=%d tip_cm=%.6f,%.6f,%.6f wet_cm=%.6f,%.6f,%.6f"),
+            unsigned(Ground.Seed()),Pick.Id,Pick.Reach,Wind.X,Wind.Y,Tips.Num(),Range.Tested,Range.Possible,
+            Found ? Grove.NeedleHeads[Range.First] : INDEX_NONE,Range.Patch,Range.Face,
+            Start.X,Start.Y,Start.Z,End.X,End.Y,End.Z);
+    }
     const FVector P=Tips[Winner];
     FHitResult Hit;
     const bool Blocked=Host.GetWorld()->LineTraceSingleByChannel(Hit,Origin+P,Origin+Target,ECC_Pawn);

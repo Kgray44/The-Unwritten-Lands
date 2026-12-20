@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Mist over the pool
+
+**PASS · Unreal 5.9 standalone Development Editor.** Zephyr's rolling mist and fine spray use three existing splash positions in each of the 56 streams. Valley162CC recorded the previous effect. Valley162CE showed detached bright patches. Valley162CG reduced the outer rise and opacity. Valley162CH compiled the default and Valley162CI ran it without the trial switch. Use `-NoProvinceBillow` for the earlier treatment.
+
+The three walks on 232, 204 and 17437 kept bank geometry, poses, tree records, registered pool support and the original sheet. In the 72-frame 17437 hold the lip, sheet and pool all moved. All 27 diagnostic rays kept their river and rock distances. The 31 portable survey reader tests passed. Both standalone C++ tests passed with assertions enabled. See the [motion check](../Tests/WayfinderII/PlungeWalk.md#checking-motion-at-the-pool).
+
+**Limitations.** A bright edge tuft can still appear on 204. Timing without screen captures, packaged comparison and co-op remain untested for this revision. The streamlet and shared grove wind experiments are disabled in normal play. The [high and stepped terrain proposal](76-PROCEDURAL-WILDERNESS.md#waterfalls) requires a separate new-world trial. The forest signature mismatch remains open.
+
 ## Crest, spray and mist
 
 **PASS · Windows 165** at `2b19c4da`. The package passed the managed Windows smoke and became the default. The Windows game also generated the 8.975 m free drop on 17437, opened the survey and restored the character after exit. **NOT RUN** for a controlled three-seed Windows replay of the new mist. The three walks and the image measurements below are from the Development Editor. The cross-platform forest discrepancy recorded under 164 remains open.

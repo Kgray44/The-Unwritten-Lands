@@ -149,6 +149,23 @@ public:
             Check(plan,Stamp,Order,[&](unsigned,const Slot& s){return Native(s);},
                 [&](const auto& p,const auto& frame){return Dry(c,p,frame);});
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    template<class Visit>
+    bool ForEachWind(AActor& Host,Visit&& Update) const
+    {
+        if (!Visible) return true;
+        if (Owner.Get()!=&Host) return false;
+        for (unsigned k=0;k<Kinds;++k)
+            if (Order.Counts[k] && !Get(k)) return false;
+        for (const auto& Ref:Materials)
+            if (auto* M=Ref.Get())
+            {
+                if (M->GetOuter()!=&Host) return false;
+                Update(*M);
+            }
+        return true;
+    }
+#endif
     FDisplay()=default;
     FDisplay(const FDisplay&)=delete;
     FDisplay& operator=(const FDisplay&)=delete;
