@@ -8,6 +8,7 @@
 #include "../Engineering/SharedLineMesh.h"
 #include "Action.h"
 #include "HeadGeometry.h"
+#include "ThrowerFit.h"
 #include "ReelWorks.h"
 
 namespace Tether
@@ -18,7 +19,8 @@ struct FFieldThrower
 {
     using FMesh = UProceduralMeshComponent;
     using FPart = Ingenuity::Millwright::FJoinery;
-    static inline const FVector RightGrip{-23.,0.,-8.}, LeftGrip{-7.,0.,-4.};
+    static inline const FVector RightGrip{ThrowerFit::RightGrip.X,ThrowerFit::RightGrip.Y,ThrowerFit::RightGrip.Z};
+    static inline const FVector LeftGrip{-7.,0.,-4.};
     FVector Pivot{}, Dial{};
     FReelWorks Works;
 

@@ -40,7 +40,6 @@ bool LocalOwner(const FFrame& F)
         (F.WorldHi || F.WorldLo) && F.WorldRevision && F.Player && F.Generation;
 }
 
-constexpr double PalmReachCm = 26.;
 double EyeBlend(const FFrame& F)
 {
     // FirstPersonWalk changes before the eye reaches the pawn.
@@ -72,8 +71,8 @@ bool FGrapple::Fit(FFrame& F)
     {
         // The paired pose follows these targets. No bone reads on this
         // path, including while the camera is travelling along the arm.
-        const FVector Chest = F.Pawn->GetActorLocation()+FVector(0.,0.,F.Pawn->BaseEyeHeight-20.);
-        const FVector Palm = Chest+F.Aim.RotateVector({PalmReachCm,18.,0.});
+        const FVector Chest = F.Pawn->GetActorLocation()+FVector(0.,0.,F.Pawn->BaseEyeHeight-ThrowerFit::ChestDrop);
+        const FVector Palm = Chest+F.Aim.RotateVector(Unreal(ThrowerFit::Palm));
         const FVector ShoulderTip = Palm-F.Aim.RotateVector(FFieldThrower::RightGrip);
         F.Muzzle = FMath::Lerp(ShoulderTip,NearTip,Close);
     }
@@ -342,21 +341,15 @@ struct FGrapple::FDevice
 
     void UpdateFreePose(const FFrame& F, double Dt)
     {
-        Lift = FMath::FInterpConstantTo(Lift, Shot.Up ? 1. : 0., Dt, 7.5);
+        Lift = FMath::FInterpConstantTo(Lift, Shot.Up ? 1. : 0., Dt, ThrowerFit::RaiseRate);
         if (Shot.Pending) Lift = 1.;
-        const double Low = 1.-Lift*Lift*(3.-2.*Lift);
-        const FQuat Rotation = F.Aim*FRotator(-23.*Low,0.,-9.*Low).Quaternion();
+        const double Low = 1.-ThrowerFit::Ease(Lift);
+        const FQuat Rotation = F.Aim*FRotator(ThrowerFit::LowerPitch*Low,0.,ThrowerFit::LowerRoll*Low).Quaternion();
         FVector Grip = F.Muzzle+F.Aim.RotateVector(FFieldThrower::RightGrip);
-        // For steep shots bring the palm 12 cm forward and 41 cm above
-        // the chest, retaining the right offset. Let the wrist lower on
-        // aim release but keep the arm up through flight. A rated catch
-        // freezes the actual tip.
-        if (F.BodyGrip && F.Forward.Z>.27)
+        if (F.BodyGrip && F.Forward.Z>ThrowerFit::StartZ)
         {
-            const double Raised = Shot.Mode==EStage::Flight ? 1. : 1.-Low;
-            const double Brace = Raised*(1.-EyeBlend(F))*FMath::SmoothStep(.27,.53,F.Forward.Z);
             const FVector Ahead = F.Aim.GetAxisY() ^ FVector::UpVector;
-            Grip += (Ahead*12.+FVector::UpVector*41.-F.Forward*PalmReachCm)*Brace;
+            Grip += Unreal(ThrowerFit::Brace(Cm(F.Forward),Cm(Ahead),EyeBlend(F),Low,Shot.Mode==EStage::Flight));
         }
         const FVector Tip = Grip-Rotation.RotateVector(FFieldThrower::RightGrip);
         Pose = FTransform(Rotation,Tip);
