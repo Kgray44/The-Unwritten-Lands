@@ -1,6 +1,7 @@
 #include "ExplorerWardrobe.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
+#include "ExplorerCapeVelocity.h"
 #endif
 
 #include "ExplorerDrape.h"
@@ -401,6 +402,9 @@ struct FExplorerMantle
 {
     using Fabric=ExplorerDrape::Cloth;
     Fabric Sheet;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FExplorerCapeVelocity Velocity;
+#endif
     Fabric::Grid RenderFrom{};
     bool bCanBlend=false;
     ExplorerDrape::Frame Input;
@@ -775,18 +779,31 @@ struct FExplorerMantle
         static const bool bCheck=FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerMantle"));
         if (bCheck) VerifyYoke(Shear);
 #endif
-        if (!Mesh.GetNumSections())
-            Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,Tint,Tangents,false,false);
-        else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        bool HistoryReset=Restart;
+        const bool TrialSent=Velocity.Upload(Mesh,P,HistoryReset,
+            [&](const TArray<FVector2D>& XY,const TArray<FVector2D>& Z,bool Create)
+            {
+                if (Create)
+                    Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,XY,Z,{},Tint,Tangents,false,false);
+                else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,XY,Z,{},Tint,Tangents,false);
+            });
+        if (!TrialSent)
+#endif
+        {
+            if (!Mesh.GetNumSections())
+                Mesh.CreateMeshSection_LinearColor(0,P,Faces,Normals,UV,Tint,Tangents,false,false);
+            else Mesh.UpdateMeshSection_LinearColor(0,P,Normals,UV,Tint,Tangents,false);
+        }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         static const bool ObserveHem=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
         if (ObserveHem)
         {
             constexpr int32 Hem=Fabric::N-Fabric::W+Fabric::W/2;
             const int32 Number=int32(Mesh.GetUniqueID())+1;
-            Radiance::Track(&Mesh,0,Hem,FName(TEXT("Hem"),Number),Restart);
-            Radiance::Track(&Mesh,0,Hem-Fabric::W,FName(TEXT("HemInner"),Number),Restart);
-            Radiance::Track(&Mesh,0,Fabric::N-1,FName(TEXT("HemRight"),Number),Restart);
+            Radiance::Track(&Mesh,0,Hem,FName(TEXT("Hem"),Number),HistoryReset);
+            Radiance::Track(&Mesh,0,Hem-Fabric::W,FName(TEXT("HemInner"),Number),HistoryReset);
+            Radiance::Track(&Mesh,0,Fabric::N-1,FName(TEXT("HemRight"),Number),HistoryReset);
             UE_LOG(LogTemp,Display,TEXT("MOTION_CLOTH f=%llu id=%u reset=%d wx=%.3f wy=%.3f gust=%.3f wet=%.3f pack=%d"),
                 GFrameCounter,Mesh.GetUniqueID(),int32(Restart),Wind.X,Wind.Y,double(Input.HemGust),double(Sheet.Moisture[Hem]),int32(bFitPack));
         }
@@ -1124,7 +1141,29 @@ void UExplorerWardrobe::BeginPlay()
     {
         Cloak=NewObject<UProceduralMeshComponent>(Walker,NAME_None,RF_Transient);
         PrepareGarment(Cloak,Body.Get());
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Select before registration and Identity's per-player dye instance.
+        // Never change Wool itself: hats and inspection use the original.
+        UMaterial* ReviewCape=nullptr;
+        if (FExplorerCapeVelocity::Requested() && FExplorerCapeVelocity::Standalone(GetWorld()))
+        {
+            auto* PC=GetWorld()->GetFirstPlayerController();
+            constexpr auto Original=TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool");
+            if (IsValid(PC) && PC->IsLocalController() && PC->GetPawn()==Walker &&
+                Wool->GetPathName().Equals(Original,ESearchCase::CaseSensitive))
+            {
+                const TCHAR* Path=FExplorerCapeVelocity::Path;
+                auto* Trial=LoadObject<UMaterial>(nullptr,Path,nullptr,LOAD_NoRedirects|LOAD_NoWarn);
+                if (IsValid(Trial) && Trial->GetPathName().Equals(Path,ESearchCase::CaseSensitive) &&
+                    Trial->MaterialDomain==MD_Surface && Trial->GetBlendMode()==BLEND_Opaque && Trial->IsTwoSided())
+                    ReviewCape=Trial;
+            }
+            UE_LOG(LogTemp,Display,TEXT("CAPE_VELOCITY admittedAsset=%d"),int32(ReviewCape!=nullptr));
+        }
+        Cloak->SetMaterial(0,ReviewCape ? static_cast<UMaterialInterface*>(ReviewCape) : Wool.Get());
+#else
         Cloak->SetMaterial(0,Wool);
+#endif
         Cloak->SetCullDistance(4900.f);
         Cloak->RegisterComponent();
         Mantle=MakeShared<FExplorerMantle>();
@@ -1160,6 +1199,9 @@ void UExplorerWardrobe::RefreshTrailPack()
     // Use the next substep's fitted coat and arms. Removing the
     // pack before that step cancels the pending correction.
     Mantle->bFitPack=Mounted;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Mantle->Velocity.Invalidate();
+#endif
 }
 
 void UExplorerWardrobe::ApplyClothes(uint8 Worn)
@@ -1175,6 +1217,9 @@ void UExplorerWardrobe::ApplyClothes(uint8 Worn)
     Wear(Boots,(Worn&2)!=0);
     if (Cloak)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Mantle && Cloak->IsVisible()!=((Worn&4)!=0)) Mantle->Velocity.Invalidate();
+#endif
         Wear(Cloak,(Worn&4)!=0);
         if (Mantle && !(Worn&4)) Mantle->bReset=true;
     }
@@ -1201,6 +1246,9 @@ void UExplorerWardrobe::View(bool bFirst, bool bNear)
         if (IsValid(Part) && Part->bOwnerNoSee!=bHide) Part->SetOwnerNoSee(bHide);
     };
     OwnerHide(Portrait,bFirst);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Mantle && IsValid(Cloak) && Cloak->bOwnerNoSee!=bFirst) Mantle->Velocity.Invalidate();
+#endif
     OwnerHide(Cloak,bFirst);
     OwnerHide(Tunic,bFirst && !bNear);
     OwnerHide(Boots,bFirst && !bNear);
