@@ -7,9 +7,24 @@ from pathlib import Path
 import math
 from TimberContact import read, require
 
-# Compact133 original placements inside 4 m of the surveyed storm log.
-EXPECTED = {879127709053,879127709085,879127717239,879127717240,879127717244,
-            879127717273,879127717275,879127725417,879127725484,879127733646,879127741820}
+# Plant -> (adult, form) within four metres of this one storm log.
+# WindfallScene checks this same adult at the blocked approach. Having
+# its seedling here neither opens the entrance nor proves new germination.
+APPROACH_MAPLE = 876186239064
+LINEAGE = {
+    879127709053: (876186042455,411),
+    879127709085: (876186042457,411),
+    879127717239: (876186107991,503),
+    879127717240: (876186107991,503),
+    879127717244: (876186107991,411),
+    879127717273: (876186107993,503),
+    879127717275: (876186107993,503),
+    879127725417: (876186173526,503),
+    879127725484: (876186173530,411),
+    879127733646: (APPROACH_MAPLE,412),
+    879127741820: (876186304599,411),
+}
+EXPECTED = LINEAGE.keys()
 
 
 def check(log):
@@ -42,6 +57,7 @@ def check(log):
         require(d["event"]==event and plant in EXPECTED and plant not in samples and parent>>32==204
                 and plant!=parent and min(slot,item,row)>=0 and (slot,item) not in items
                 and (slot,row) not in packed, "wrong plant or duplicate mapping")
+        require(LINEAGE.get(plant)==(parent,code), "changed parent or species")
         items.add((slot,item))
         packed.add((slot,row))
         distance, gap, sun, wet = (float(d[k]) for k in ("distance_m","gap_mm","sun","wetness"))
@@ -51,7 +67,7 @@ def check(log):
     codes, light, wetness, gaps = zip(*samples.values())
     require(codes.count(411)==5 and codes.count(412)==1 and samples[879127733646][0]==412
             and sum(codes.count(c) for c in (503,504))==5, "changed species")
-    return dict(result, moss=5, ferns=5, seedlings=1, canopy_sun=(min(light),max(light)),
+    return dict(result, seedling_parent=APPROACH_MAPLE, moss=5, ferns=5, seedlings=1, canopy_sun=(min(light),max(light)),
                 wetness=(min(wetness),max(wetness)), min_gap_mm=min(gaps))
 
 

@@ -625,10 +625,11 @@ void AHorizonController::FinishCove()
         // performs the signed river, registration and landing checks.
         const bool Same=Island && Island==DepartureIsland.Get() && Island->WorldId==DepartureId &&
             Walker && Walker==GetCharacter() && Island->AuthoredRevision==CoveDestination->AuthoredRevision;
-        const double Wait=GetWorld()->GetRealTimeSeconds()-LandingStarted;
+        // Asset streaming and the dry field run on wall time. A fixed-rate
+        // world can finish a simulated second before either worker does.
         const bool Resident=ReturningForest->Assets->HasLoadCompleted();
         const double Elapsed=FPlatformTime::Seconds()-ReturningForest->Started;
-        if (Same && ((!Resident && Wait<1.) || (!ReturningForest->Dry.IsReady() && Elapsed<2.))) return;
+        if (Same && ((!Resident && Elapsed<1.) || (!ReturningForest->Dry.IsReady() && Elapsed<2.))) return;
         // Retain both the asset handle and the reflected mark through Visit.
         // The successful path hands the mark to the existing body gate.
         auto Pending=MoveTemp(ReturningForest);
@@ -641,7 +642,7 @@ void AHorizonController::FinishCove()
             JourneyResult(TEXT("The journey changed. Choose the save again."));
             return;
         }
-        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RETURN resident=%d wait_ms=%.2f"),int(Resident),Wait*1000.);
+        UE_LOG(LogTemp,Display,TEXT("WILDWOOD_RETURN resident=%d wait_ms=%.2f"),int(Resident),Elapsed*1000.);
         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DRAFT ready=%d elapsed_ms=%.2f"),int(Pending->Dry.IsReady()),Elapsed*1000.);
         CompleteWaymark(Island,CoveDestination.Get(),true,0,0,Pending.Get());
         return;
@@ -767,7 +768,6 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
             DepartureIsland=Island;
             CoveDestination=Mark;
             CoveWalker=GetCharacter();
-            LandingStarted=GetWorld()->GetRealTimeSeconds();
             JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest,Mark->Recipe.BankEdition)));
             return;
         }
