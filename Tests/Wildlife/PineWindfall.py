@@ -259,19 +259,28 @@ def gap(a,b,segment,radius):
     return math.hypot(*add(add(w,u,s),v,-t))-segment[-1]-radius
 
 
-def launch(src, wood, x, sign=1, lift=.14, stride=False, radius=.05):
+def launch(src, wood, x, sign=1, lift=.14, stride=False, radius=.05, returning=False):
     # Replay the tilted local frame with world gravity. Relative to the
     # original dry surface, not the bottom of the visual mesh.
     cm,xy = src[2],src[-1]
     a = (x-sign*.74,-.82)
     p = xy(*a)
-    floor,e,n = at(cm,p)
+    floor = at(cm,p)[0]
     up = tuple(q[2] for q in xy.axes)
-    h = floor + .064*math.hypot(1.,e,n)-xy.z-dot(up,a)
+    z = .39784-.02056*(x-3.)
+    pad = xy(x,-.015,z)
+    direction = axis(pad,p) if returning else axis(p,pad)
+    nz, residual = feet(cm,p,direction)
+    assert nz >= .935 and residual <= .008
+    h = floor + .064/nz-xy.z-dot(up,a)
     start = add((*a,0.), up, h)
     # The candidate 3303 crown plane, not a measured world collision hit.
-    z = .39784-.02056*(x-3.)
-    end = add((x,-.015,z),up,.064*math.hypot(1.,.02056,.0848))
+    normal = (.02056,.0848,1.)
+    vertical = dot(normal,up)/math.hypot(*normal)
+    assert vertical >= .935
+    end = add((x,-.015,z),up,.064/vertical)
+    if returning:
+        start,end = end,start
     best = 100.
     previous = start
     steps = 16
@@ -316,8 +325,8 @@ def test(folder, log, bodies):
                     3.225) == 'claim'
     assert approach(src,3.225,radius=.42) == 'claim'
     # Two extreme catches on the same certified paw rails, with reversed
-    # launch heading as an independent check. Reversal of a chord has
-    # identical geometry. Nothing in this fixture authorizes new motion.
+    # launch heading as an independent check. On each lane solve the
+    # returning stance again. Nothing here authorizes new motion.
     prior, ballistic, feet_error, free = [],[],[],[]
     for x in (3.09,3.16,3.225,3.28,3.36):
         assert 3. <= x-.082 and x+.082 <= 3.45
@@ -326,14 +335,15 @@ def test(folder, log, bodies):
             assert not isinstance(lane,str), (x,sign,lane)
             free.append(lane[-2])
             feet_error.append(lane[-1])
-            prior.append(launch(src,wood,x,sign,stride=True))
-            ballistic.append(launch(src,wood,x,sign))
+            for returning in (False,True):
+                prior.append(launch(src,wood,x,sign,stride=True,returning=returning))
+                ballistic.append(launch(src,wood,x,sign,returning=returning))
             # An obstruction crossing the actual 5 cm torso and a larger
             # envelope near touchdown must veto, even on an open slope.
             assert launch(src,wood+[(x,-.3,.455,x,.3,.455,.01)],x,sign) < 0.
             assert launch(src,wood,x,sign,radius=.072) < 0.
     assert min(ballistic) > .018 and min(prior) > .015 and max(feet_error) <= .008
-    print('PASS lanes',len(free),'min_disc_gap_m',min(free),'max_ground_error_m',max(feet_error),
+    print('PASS lanes',len(free),'directions',len(ballistic),'min_disc_gap_m',min(free),'max_ground_error_m',max(feet_error),
           'smoothstep_min_m',min(prior),'ballistic_min_m',min(ballistic))
     print('ISOLATED geometry only. No installed body, occupancy or native result.')
 

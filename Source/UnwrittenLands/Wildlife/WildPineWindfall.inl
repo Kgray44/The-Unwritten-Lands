@@ -172,7 +172,7 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
     };
     // A union of enclosing discs covers each entire 24 cm floor chord.
     // It ends at the takeoff. No installed rights are subtracted.
-    FWildFoothold Begin,Launch,Previous;
+    FWildFoothold Begin,ReturnFoot,Launch,Previous,PreviousBack;
     double MinGapM=TNumericLimits<double>::Max();
     const double Span=.5*FVector::Dist2D(First,End)/Steps;
     for (int32 J=0;J<=Steps;++J)
@@ -181,7 +181,7 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
         FWildFoothold Next,Reverse;
         if (!Path.PlantFeet(Point,Dir,Next) || !Path.PlantFeet(Point,-Dir,Reverse))
             return Refuse(TEXT("pads"));
-        if (!J) Begin=Next;
+        if (!J) {Begin=Next;ReturnFoot=Reverse;}
         else
         {
             const auto Mid=Map.InverseTransformPosition(FMath::Lerp(First,End,(J-.5)/Steps))*.01;
@@ -189,14 +189,17 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
             const auto Gap=S::Margin(Sites,*Pair,Mid.X,Mid.Y,Radius);
             if (!Gap || *Gap<=0. || !Ground(Mid.X,Mid.Y,Radius) ||
                 !ClearBody(Previous.Body,Next.Body,5.)) return Refuse(TEXT("floor"));
+            if (!ClearBody(Reverse.Body,PreviousBack.Body,5.)) return Refuse(TEXT("floor_return"));
             MinGapM=FMath::Min(MinGapM,*Gap);
         }
         Previous=Next;
+        PreviousBack=Reverse;
     }
     FWildFoothold Back;
     if (!Path.PlantFeet(End,LiftOff,Launch) || !Path.PlantFeet(End,-LiftOff,Back) ||
-        !ClearBody(Previous.Body,Launch.Body,5.) || !ClearBody(Previous.Body,Back.Body,5.) ||
-        !Path.ClearArc(E::OnBark(Leg,*Low),Begin.Body,14.,8)) return Refuse(TEXT("launch"));
+        !ClearBody(Previous.Body,Launch.Body,5.) || !ClearBody(Back.Body,PreviousBack.Body,5.) ||
+        !Path.ClearArc(E::OnBark(Leg,*Low),Begin.Body,14.,8) ||
+        !Path.ClearArc(ReturnFoot.Body,E::OnBark(Leg,*Low),14.,8)) return Refuse(TEXT("launch"));
     // Add actual Pawn checks to both directions of the dry grip path.
     auto Last=E::OnBark(Leg,*Grip);
     for (int32 I=1;I<=8;++I)
@@ -213,6 +216,22 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
         if (!ClearBody(Last,P,5.)) return Refuse(TEXT("drop"));
         Last=P;
     }
+    // The hind toes are 5.1 cm behind the centre, the fore toes 8.2 cm
+    // ahead. On a terrain seam the opposite stance can fit another plane.
+    Last=ReturnFoot.Body;
+    for (int32 I=1;I<=8;++I)
+    {
+        const auto A=E::At(double(I),8.,14.);
+        const auto P=FMath::Lerp(ReturnFoot.Body,Exit,A.Travel)+FVector(0.,0.,A.Lift);
+        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("rise"));
+        Last=P;
+    }
+    for (int32 I=1;I<=8;++I)
+    {
+        const auto P=E::OnBark(Leg,Wilds::Bark::Between(*Low,*Grip,I*.125));
+        if (!ClearBody(Last,P,5.)) return Refuse(TEXT("ascent"));
+        Last=P;
+    }
     for (double Sign:{-1.,1.})
     for (double Depth:{-5.1,8.2})
     for (double Width:{-3.38,3.38})
@@ -221,19 +240,24 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
         if (FMath::Abs((Toe-Pad)|Normal)>.001 || !ClearBody(Toe+Normal*1.6,Toe+Normal*3.,.5))
             return Refuse(TEXT("toe"));
     }
-    // Flight is ballistic in world Z. A reversed jump uses the same
-    // swept set. Enlarge the 5 cm body by the exact chord sag bound.
+    // Enclose each ballistic arc in world Z with its exact chord sag.
     constexpr int32 Segments=16;
     constexpr double H=14., RadiusCm=5.+H/(Segments*Segments);
     const FVector Catch=Pad+FVector(0.,0.,6.4/Normal.Z);
-    Last=Launch.Body;
-    for (int32 I=1;I<=Segments;++I)
+    const auto Jump=[&](FVector From,FVector To)
     {
-        const double T=double(I)/Segments;
-        const auto P=FMath::Lerp(Launch.Body,Catch,T)+FVector(0.,0.,4.*H*T*(1.-T));
-        if (!ClearBody(Last,P,RadiusCm+.0001)) return Refuse(TEXT("flight"));
-        Last=P;
-    }
+        FVector A=From;
+        for (int32 I=1;I<=Segments;++I)
+        {
+            const double T=double(I)/Segments;
+            const auto P=FMath::Lerp(From,To,T)+FVector(0.,0.,4.*H*T*(1.-T));
+            if (!ClearBody(A,P,RadiusCm+.0001)) return false;
+            A=P;
+        }
+        return true;
+    };
+    if (!Jump(Launch.Body,Catch)) return Refuse(TEXT("flight"));
+    if (!Jump(Catch,Back.Body)) return Refuse(TEXT("flight_return"));
     if (!Current(*Pair) || !E::Live(*Trees,Index,Actual)) return Refuse(TEXT("changed"));
     UE_LOG(LogTemp,Display,TEXT("WILDS_WINDFALL pass=1 diagnostic=1 ticket=%llu tree=%llu log=%llu candidate=%u member=%u existing=%d low=%.6f range_cm=%.4f steps=%d gap_m=%.6f levels=%d error_cm=%.5f normal=%.6f extra_sweeps=%d"),
         Ticket,uint64(Stem.Id),uint64(Pair->Fallen.Id),Key,MemberId,Population,Low->Angle,

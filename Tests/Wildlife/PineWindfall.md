@@ -32,9 +32,13 @@ capsule are unsuitable for claw contact.
 One nominal and nine alternate launches use the same 14 cm midpoint lift
 and both signs of approach at five catch stations. Fore and hind offsets
 stay on the four-tier V6 rails. Maximum sampled ground residual is 0.074 mm.
-The existing eased chord envelope gives a 15.22 mm lower bound to the
+All ten lanes are checked in both directions. Turning swaps the front and
+rear supports, so the return flight and the steps back to the tree use
+their own fitted heights. The live diagnostic requires 86 sweeps per lane.
+
+The existing eased chord envelope gives a 15.23 mm lower bound to the
 19 simple bole, keel and peg capsules. Constant horizontal speed under
-gravity gives 18.62 mm. Both bounds include curve-to-chord error for a
+gravity gives 18.63 mm. Both bounds include curve-to-chord error for a
 50 mm body sphere. Their difference includes more conservative curvature
 padding for eased travel. It does not establish a smoother animation.
 An obstructed lane, a log intercept, a 72 mm sphere and the occupied root

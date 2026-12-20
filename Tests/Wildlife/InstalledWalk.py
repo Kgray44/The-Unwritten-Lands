@@ -138,7 +138,7 @@ def pine(text,visits):
         match=re.fullmatch(
             rf'pass=1 diagnostic=1 ticket={generation} tree=876185976927 log=9537249463941399647 '
             r'candidate=4065573845 member=2624965040 existing=38 low=(-?\d+\.\d+) range_cm=(\d+\.\d+) '
-            r'steps=6 gap_m=(\d+\.\d+) levels=4 error_cm=(\d+\.\d+) normal=(\d+\.\d+) extra_sweeps=48',row)
+            r'steps=6 gap_m=(\d+\.\d+) levels=4 error_cm=(\d+\.\d+) normal=(\d+\.\d+) extra_sweeps=86',row)
         require(match,'different spruce, generation or incomplete route')
         low,distance,gap,error,normal=map(float,match.groups())
         require(abs(low+2.993027)<.001 and abs(distance-367.7614)<.15 and gap>=.29 and
