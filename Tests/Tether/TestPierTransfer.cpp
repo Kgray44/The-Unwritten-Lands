@@ -2,6 +2,7 @@
 // contact coordinates are rounded to .001 cm. Replay the actual transfer,
 // assembly and drive. This collision-free receiver cannot certify landing.
 #include "GrappleTransfer.h"
+#include "GrappleIntent.h"
 #include "ReelKit.h"
 #include "../../Source/UnwrittenLands/Tether/Shot.h"
 #include "../../Source/UnwrittenLands/Tether/HookSeat.h"
@@ -96,7 +97,7 @@ L::Point Muzzle(L::Point Forward,bool Flying,bool LowerWrist)
     return Palm-Axis*G::RightGrip.X-Up*G::RightGrip.Z;
 }
 
-void Fire(Tether::FShot& Shot,Receiver& Beam,const PoseCase& Case,const R::Report& Parts,L::Point Body)
+void Fire(Tether::FShot& Shot,Receiver& Beam,const PoseCase& Case,const R::Report& Parts,L::Point Body,bool Continuous)
 {
     const auto Eye=Beam.Base+Case.Eye;
     const auto Aim=Beam.Base+L::Point{17.,18.,440.}-Eye;
@@ -104,15 +105,21 @@ void Fire(Tether::FShot& Shot,Receiver& Beam,const PoseCase& Case,const R::Repor
     const auto Start=Body+Muzzle(Forward,false,false);
     Shot.SetFocus(true);
     Shot.Raise(true);
-    CHECK(Shot.Trigger(true));
+    M::PullGesture Gesture;
+    Gesture.Start(Shot.Trigger(true));
+    CHECK(Gesture.Waiting());
     Shot.Launch(Beam,{1,2,3,4,5},Tether::FFittedLine::Mount(Parts,Parts.Motor.Owner,Start),
         Eye,Forward,-980.,Parts.ReachM);
     Shot.Advance(Beam,Start,1./24.);
     CHECK(Shot.Mode==Tether::EStage::Flight);
-    Shot.Trigger(false);
+    CHECK(!Gesture.Consume(Shot.Mode,Continuous,1./24.));
+    if (!Continuous) Shot.Trigger(false);
     Shot.Raise(!Case.LowerWrist);
     Shot.Advance(Beam,Body+Muzzle(Forward,true,!Shot.Up),1./24.);
     CHECK(Shot.Mode==Tether::EStage::Seated && Shot.Read().Current.B==Beam.Pin);
+    int Requests=0;
+    for (int i=1;i<=8;++i) Requests+=Gesture.Consume(Shot.Mode,Shot.Held && Shot.Up,1./24.);
+    CHECK(Requests==int(Continuous) && !Gesture.Waiting());
     const auto& S=Shot.Read().Current;
     const auto Offset=Tether::FFittedLine::CatchOffset(Parts,3200.,S.A.WorldCm,Body);
     CHECK(Offset && (*Offset-Case.Tip).Size()<.002);
@@ -128,7 +135,7 @@ void Fire(Tether::FShot& Shot,Receiver& Beam,const PoseCase& Case,const R::Repor
         Beam.Pin.WorldCm.Y-Beam.Base.Y,Beam.Pin.WorldCm.Z-Beam.Base.Z);
 }
 
-bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=false,const PoseCase* Fired=nullptr)
+bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=false,const PoseCase* Fired=nullptr,bool Continuous=false)
 {
     const auto Kit=ReelHost::Kit::Issue(10,11,{101,102,103,104,105,106,107,108,109});
     const auto Parts=R::Inspect(R::Field(),Kit.Installed);
@@ -140,7 +147,7 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=fals
     std::optional<L::Line> Recorded;
     if (Fired)
     {
-        Fire(Shot,Beam,*Fired,Parts,Player.Position);
+        Fire(Shot,Beam,*Fired,Parts,Player.Position,Continuous);
         Offset=Shot.Read().Current.A.WorldCm-Player.Position;
     }
     else
@@ -162,7 +169,7 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=fals
     double Lift=0.,Drop=0.;
     for (int Frame=1223; Frame<=1395; ++Frame)
     {
-        Pull.Input(true,Frame<1264 || (Frame>=1334 && Frame<1367),Frame>=1306 && Frame<1318);
+        Pull.Input(true,Continuous || Frame<1264 || (Frame>=1334 && Frame<1367),!Continuous && Frame>=1306 && Frame<1318);
         int Pass=0;
         double Elapsed=0.,Last=0.,LastOffered=0.;
         auto Step=[&](L::Line& Rope,double Seconds){
@@ -217,7 +224,7 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=fals
         if (Frame==1299) Lift=Feet;
         if (Frame==1323) Drop=Feet;
     }
-    CHECK(Lift>25. && Drop<Lift-10. && Player.Position.Z-Base.Z>242.);
+    CHECK(Lift>25. && (Continuous || Drop<Lift-10.) && Player.Position.Z-Base.Z>242.);
     // W is processed before the next transfer. Check its kinematic
     // prerequisites at that instant without advancing the body onto the
     // platform. Only UE can check the sweep and five actual floor hits.
@@ -225,6 +232,7 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=fals
     const double Above=Local.Z-90.-165.,Reach=71.-Local.X,Speed=Player.Velocity.Size();
     const bool InRange=Above>=2. && Above<=35. && Reach>=0. && Reach<=88. &&
         std::abs(Local.Y)<=46. && Speed<=55.;
+    CHECK(InRange==(M::Position(Above,Reach,Local.Y,Speed)==M::Approach::AtLip));
     std::printf("%s W range=%d above=%.4f reach=%.4f side=%.4f speed=%.4f\n",
         View,int(InRange),Above,Reach,Local.Y,Speed);
     if (Fired)
@@ -245,7 +253,42 @@ bool Replay(const char* View,L::Point Offset,L::Point Anchor,bool CheckStep=fals
 
 int main(int Count,char** Values)
 {
-    const bool Fired=Count==2 && std::string_view(Values[1])=="--shot";
+    using D=M::Approach;
+    using S=Tether::EStage;
+    for (int Hz:{10,24,30,60,120})
+    {
+        M::PullGesture G;
+        G.Start(true);
+        int Counted=0;
+        for (int i=0;i<Hz;++i)
+        {
+            const bool Start=G.Consume(i ? S::Seated : S::Flight,true,1./Hz);
+            CHECK(!Start || double(i+1)/Hz>=.2);
+            Counted+=Start;
+        }
+        CHECK(Counted==1);
+    }
+    for (auto Stage:{S::Stowed,S::Ready,S::Recall,S::Flight,S::Seated})
+    {
+        M::PullGesture G;
+        G.Start(true);
+        CHECK(!G.Consume(Stage,Stage!=S::Seated && Stage!=S::Flight,.2));
+        CHECK(!G.Consume(S::Seated,true,.2));
+    }
+    M::DeckGesture Step;
+    CHECK(!Step.Consume(true,false,true,false,D::AtLip));
+    CHECK(!Step.Consume(true,true,true,false,D::Wind));
+    CHECK(!Step.Consume(true,false,true,false,D::Settle));
+    CHECK(Step.Consume(true,false,true,false,D::AtLip));
+    CHECK(!Step.Consume(true,false,true,false,D::AtLip));
+    for (int Cancel=0;Cancel<3;++Cancel)
+    {
+        CHECK(!Step.Consume(true,true,true,false,D::Wind));
+        CHECK(!Step.Consume(Cancel!=0,false,Cancel!=1,Cancel==2,D::AtLip));
+        CHECK(!Step.Consume(true,false,true,false,D::AtLip));
+    }
+    const bool Continuous=Count==2 && std::string_view(Values[1])=="--hold";
+    const bool Fired=Continuous || (Count==2 && std::string_view(Values[1])=="--shot");
     if (Fired || (Count==2 && std::string_view(Values[1])=="--brace"))
     {
         // Predictions, not recordings. Both home shoulders converge to
@@ -263,8 +306,10 @@ int main(int Count,char** Values)
             {"600-wrist",{28.722,17.709,102.700},{17.124,18.,440.},Far,true}
         };
         bool Ready=true;
+        if (Continuous && !Replay("First-held",{27.485,-8.464,111.848},{21.991,-16.955,440.},true,nullptr,true)) Ready=false;
         for (const auto& Case:Cases)
-            if (!Replay(Case.Name,Case.Tip,Case.Hit,true,Fired ? &Case : nullptr)) Ready=false;
+            if ((!Continuous || !Case.LowerWrist) &&
+                !Replay(Case.Name,Case.Tip,Case.Hit,true,Fired ? &Case : nullptr,Continuous)) Ready=false;
         return Ready ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (Count!=1) return EXIT_FAILURE;

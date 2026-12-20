@@ -45,6 +45,7 @@ struct FGrappleHost
     FGuid World;
     uint64 Revision=0, Generation=0, LastCue=0;
     bool Neutral=false, FireDown=false, AwaitingDeck=false;
+    GrappleMovement::PullGesture Pull;
     bool Crossing() const {return AwaitingDeck || (Ascent && Ascent->OnEdge());}
     FVector Last=FVector::ZeroVector;
     TSharedPtr<GrappleMovement::FAscent> Ascent;
@@ -128,6 +129,7 @@ struct FGrappleHost
 
     void CancelInput()
     {
+        Pull.Cancel();
         if (Ascent) Ascent->Brake();
         Tool.Trigger(false);
         Tool.Raise(false);
@@ -184,10 +186,20 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         TrainingPier->Walker.Get()==GetCharacter() &&
         FVector::DistSquared2D(GetCharacter()->GetActorLocation(),TrainingPier->Base)<=30.*30.;
     Out.Claimed=H.Tool.Claimed();
+    if (Out.AtBeam && Out.Raised && TrainingPier->Beam.IsValid())
+    {
+        // Mark a point on the actual underside. No change to the sight ray,
+        // impact, authority or hand position. The raised shoulder is offset.
+        const auto* Beam=TrainingPier->Beam.Get();
+        Out.PracticePoint=Beam->GetComponentLocation()+FVector(1.,FirstPersonWalk() ? 4. : 18.,-10.);
+    }
     Out.Crossing=H.Crossing();
     Out.PaidM=H.Tool.PaidMetres();
     Out.ReachM=H.Parts.ReachM;
     Out.EnergyJ=ReelEquipment.EnergyJ;
+    Out.WindingPending=H.Pull.Waiting();
+    if (H.Ascent && Out.Claimed && !Out.Crossing)
+        Out.Approach=H.Ascent->Guidance(*GetCharacter());
     if (Out.Stage==Tether::EStage::Seated && !Out.Claimed)
     {
         Ingenuity::LineV1::State Line;
@@ -351,7 +363,12 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (F.Focused)
     {
         H.Tool.Raise(Aim);
-        if (Shot && !H.FireDown && Aim && TrainingPier && !H.Ascent &&
+        // The lift is a separate load claim, even for a continuous pull.
+        // A fresh press on a seated hook also works with the sight lowered.
+        const bool HeldPull=H.Pull.Consume(H.Tool.Stage(),Fire && Aim && !Draw && !Shot &&
+            !Pressed(EKeys::S) && !WasInputKeyJustReleased(EKeys::LeftMouseButton) &&
+            !WasInputKeyJustReleased(EKeys::Gamepad_RightTrigger),Dt);
+        if ((HeldPull || (Shot && !H.FireDown && !Pressed(EKeys::S))) && TrainingPier && !H.Ascent &&
             H.Tool.Stage()==Tether::EStage::Seated)
         {
             auto Trial=MakeShared<GrappleMovement::FAscent>();
@@ -360,11 +377,16 @@ void AHorizonController::UpdateCameraManager(float Dt)
                 H.Driver=this;
                 H.Ascent=Trial;
                 WalkerPawn->OnCharacterMovementUpdated.AddUniqueDynamic(this,&AHorizonController::AdvanceReel);
+                UE_LOG(LogTemp,Display,TEXT("REEL_INPUT held=%d"),int(HeldPull));
             }
             else UE_LOG(LogTemp,Display,TEXT("REEL_REFUSED claim"));
         }
         else
-        if (Shot && !H.FireDown && Aim) H.Tool.Trigger(true);
+        if (Shot && !H.FireDown && Aim)
+        {
+            const bool Fired=H.Tool.Trigger(true);
+            H.Pull.Start(Fired && Fire && TrainingPier.IsValid() && !Pressed(EKeys::S));
+        }
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
     }
@@ -448,7 +470,7 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
         GetNetMode()==NM_Standalone && HasAuthority() &&
         Walker->GetActorLocation().Equals(Before,.01) &&
         Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
-            Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),ReelEquipment)) return;
+            Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),IsInputKeyDown(EKeys::W),ReelEquipment)) return;
     Held->AwaitingDeck=Motion->FinishedStep();
     Held->Tool.Release();
     Held->EndMotion();

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "../../Tether/Action.h"
+#include "../../Equipment/GrappleIntent.h"
 
 class AWayfinderHUD;
 class UCanvas;
@@ -12,6 +13,9 @@ struct FGrappleHint
 {
     Tether::EStage Stage=Tether::EStage::Stowed;
     bool AtBeam=false, Raised=false, Neutral=false, CanWind=false, Claimed=false, Crossing=false;
+    bool WindingPending=false;
+    TOptional<FVector> PracticePoint;
+    GrappleMovement::Approach Approach=GrappleMovement::Approach::Wind;
     double PaidM=-1., ReachM=-1., EnergyJ=-1.;
     FString Reason;
 };

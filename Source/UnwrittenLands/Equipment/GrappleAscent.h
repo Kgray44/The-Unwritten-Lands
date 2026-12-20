@@ -1,6 +1,7 @@
 #pragma once
 #include "GrappleCapsule.h"
 #include "GrapplePier.h"
+#include "GrappleIntent.h"
 
 namespace GrappleMovement
 {
@@ -18,6 +19,8 @@ class FAscent
     double RestFeet=0.;
     bool OwnsMode=false;
     bool Stepping=false,ReachedDeckEdge=false;
+    DeckGesture ForwardIntent;
+    bool Obstructed=false;
     double StepEnd=0.;
     static FVector Vector(L::Point P) { return {P.X,P.Y,P.Z}; }
     bool Path(ACharacter& Player,const L::Stamp& Tag,const FVector& A,const L::End& B) const
@@ -48,10 +51,8 @@ class FAscent
         auto* Body=Player.GetCapsuleComponent();
         const auto Start=Player.GetActorLocation();
         const auto Local=Start-Pier->Base;
-        const double Above=Local.Z-Body->GetScaledCapsuleHalfHeight()-Pier->Height;
         const double Reach=Pier->Edge-Local.X;
-        if (Above<2. || Above>35. || Reach<0. || Reach>88. || FMath::Abs(Local.Y)>46. ||
-            Move.Velocity.Size()>55.) return false;
+        if (Location(Player)!=Approach::AtLip) return false;
         // Require a reachable edge, swept headroom and independent dry
         // walkable support under the entire destination capsule.
         const double Radius=Body->GetScaledCapsuleRadius();
@@ -123,9 +124,21 @@ public:
         return true;
     }
     bool FinishedStep() const {return ReachedDeckEdge;}
+    Approach Location(ACharacter& Player) const
+    {
+        if (!Pier || !Player.GetCharacterMovement() || !Player.GetCapsuleComponent()) return Approach::Blocked;
+        const auto P=Player.GetActorLocation()-Pier->Base;
+        return Position(P.Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Height,
+            Pier->Edge-P.X,P.Y,Player.GetCharacterMovement()->Velocity.Size());
+    }
+    Approach Guidance(ACharacter& Player) const
+    {
+        const auto Where=Location(Player);
+        return Obstructed && Where==Approach::AtLip ? Approach::Blocked : Where;
+    }
     bool OnEdge() const {return Stepping && OwnsMode;}
-    void Brake() {Rig.Input(false,false,false);}
-    bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward,FReelRecord& Gear)
+    void Brake() {ForwardIntent.Cancel(); Rig.Input(false,false,false);}
+    bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward,bool ForwardHeld,FReelRecord& Gear)
     {
         auto* Move=Player.GetCharacterMovement();
         if (Mount.Component!=Gear.Device || Mount.Generation!=Gear.Revision || Mount.Body!=Gear.OwnerId ||
@@ -147,7 +160,9 @@ public:
             return false;
         }
         if (!Tool.Claimed()) return false;
-        if (Focus && Forward)
+        const auto Where=Location(Player);
+        if (Where!=Approach::AtLip) Obstructed=false;
+        if (ForwardIntent.Consume(Focus,Forward,ForwardHeld,Lower,Where))
         {
             if (CheckLanding(Player,*Move))
             {
@@ -157,6 +172,7 @@ public:
                 UE_LOG(LogTemp,Display,TEXT("REEL_HANDOFF clear=1"));
                 return true;
             }
+            Obstructed=true;
             UE_LOG(LogTemp,Display,TEXT("REEL_HANDOFF clear=0"));
         }
         Rig.Input(Focus,Wind,Lower);
