@@ -10,6 +10,17 @@ This is a synthesis of engine guidance, production accounts, research and projec
 
 [Production lessons](#production-lessons) · [Generation](#generation) · [Landforms](#landforms) · [Cliffs](#cliffs) · [Waterfalls](#waterfalls) · [Mist](#mist) · [Ecosystems](#ecosystems) · [Surface and light](#surface-and-light) · [Unreal workflow](#unreal-workflow) · [Testing](#testing) · [Continuation prompts](#continuation-prompts)
 
+**Field studies · proposed additions, 20 December.** Start with [one continuous walk](#one-continuous-walk) or use the symptom below. The common test is whether players can predict what lies around the bend from what they have already seen and heard.
+
+| What the player notices | First comparison |
+|---|---|
+| Different seeds produce familiar hills with the same waterfall | [Valley history](#valley-history) · match the outlet and change the former ice extent |
+| The big fall looks stretched or passes through a shelf | [High fall geometry](#high-fall-geometry) · separate launch, curvature and collision |
+| Diverting a stream leaves every waterfall running at full strength | [Water and useful power](#water-and-useful-power) · follow a pulse from the catchment to the return pipe |
+| The forest looks empty or every trunk has the same neighbors | [Forest history](#forest-history) · compare a sheltered stand with survivors, gaps and fallen crowns |
+| Branches look sharp until the player moves | [Field references](#field-references) and [motion and sound](#motion-and-sound) · repeat the camera path, isolate one moving layer |
+| The view changes after a reload or stutters on a turn | [Identity and cost](#identity-and-cost) · compare one object across targets, then time a cold return |
+
 ## Starting evidence
 
 | Evidence | What it establishes | What remains open |
@@ -20,6 +31,8 @@ This is a synthesis of engine guidance, production accounts, research and projec
 | [Project descriptor](../UnwrittenLands.uproject) and [render configuration](../Config/DefaultEngine.ini) | Native procedural meshes, mesh distance field generation, virtual shadows and Lumen settings are present. | Check the active scalability tier, cooked shaders, GPU representations and actual runtime coverage. Enabling a setting alone proves none of those. |
 
 The walking controls expose a practical gap. The [existing plunge fit](../Source/UnwrittenLands/UI/WayfinderII/SurveyPlunge.h) accepts heads between 3.8 and 12 m over a short run. The [original river model](../Source/UnwrittenLands/Verdant/Terra/ProvinceDrops.h) picks a single event per reach. A 60 m veil drawn over that bed would leave the river, player, shadows and map describing different places. Start with a new terrain recipe and keep the former recipe available for saved visits.
+
+**Evidence boundary for the field studies.** At [3b9b9b7e](https://github.com/Kgray44/The-Unwritten-Lands/commit/3b9b9b7ec7eda0174a1212c27b5420553cb1f925), [rolling mist](STATUS.md#mist-over-the-pool) had passed the three standalone editor walks. The packaged comparison for that revision, timing without captures and co-op remained open. [The bank visit](STATUS.md#on-foot-at-the-riverbank-spruce) demonstrates a character visit and return. Its shortcuts cannot establish continuous traversal from the start grove. All new comparisons and numerical fixtures below are proposals or calculations. None is a new Unreal measurement.
 
 ## Production lessons
 
@@ -100,6 +113,32 @@ These are possible outcomes of continuous controls. Treat them as reference comp
 
 A closed depression needs a decision. Fill a numerical pit or cut its outlet before deriving flow. Keep an intentional basin with an identified spill elevation and a connected wet footprint. Flood outward only through submerged edges from its source. Two low vertices on opposite sides of a ridge do not imply one body of water.
 
+## Valley history
+
+### A tributary above a much older floor
+
+The [National Park Service description of hanging valleys](https://www.nps.gov/articles/ushapedvalleysfjordshangingvalleys.htm) explains a useful source of tall waterfalls. A large glacier can carve a deeper trough than a small tributary glacier. When the ice retreats, a stream approaching the main valley may run out of floor. [Cordonnier and colleagues](https://pubs.cs.uct.ac.za/id/eprint/1581/) model glacial erosion across multiple time scales, including debris from cliffs. The following experiment approximates the resulting shapes from a former ice footprint. It makes no claim to simulate ice mechanics.
+
+**Proposed Terra comparison.** Start from one coarse basin, fixed sea level, resistant units, upstream drainage areas and outlet. Make two new previews with separate recipe IDs. Preserve the existing survey recipe. Use the river-only preview as the control. On the second preview, record past ice extent, thickness proxy, axis and tributary junctions. Let that axis differ from the modern stream.
+
+1. Sample cross-sections normal to the former ice path. Give the trunk a broad floor, steep shoulders and occasional overdeepened basins. Blend the floor width and shoulder height along the path. Preserve spurs that lie outside the ice footprint. A mirrored U repeated at every station fails the profile review.
+2. At each former junction, measure both floors in a common datum. Let a perched tributary retain a broad upper valley behind its lip. Allocate the descent to intact bedrock, steps or a long incised gully according to local resistance and subsequent retreat. A high floor difference supplies potential relief. Check actual water levels again before assigning a drop.
+3. Recompute drainage on the modified bed. Give an overdeepened basin a sill, connected area by elevation and an outlet or explicit closed storage. A [tarn](https://www.nps.gov/articles/tarns.htm) is plausible in a cirque. A low spot on the slope with no enclosing rim should drain. Keep former ice extent separate from the present snow line.
+4. Let a younger river cut a narrow channel into the wide floor. Allow one wall to carry fans below gullies while the other meets deep water or exposed bedrock. Refit every channel join, wet contact and route on the final surface. Never preserve a test viewpoint by filling the gorge underneath it.
+
+**Read the result on foot.** From below, look for an upper valley whose floor ends above the main river. From above, trace the small catchment back into the hills. Descend along a viable spur or record the lack of a route. Sample width at 5 m and 25 m above the local floor on both previews, wall asymmetry, tributary relief and the fraction of the floor occupied by the modern river. Report missing intersections where a wall is too low. Keep at least one deep trough whose tributary has already cut down and one upland without a lake.
+
+### Other histories leave different evidence
+
+| Origin and source | Proposed generator operation | What should survive a change of viewpoint |
+|---|---|---|
+| Mobile alluvial channel · [Paris et al.](https://aparis69.github.io/public_html/projects/paris2023_Meanders.html) | Migrate a low-gradient centerline within its sediment belt over coarse historical steps. Limit displacement at resistant banks. On a cutoff, retain the abandoned path and recompute water connections. | From ground level the old bend reads as a swale, a wet remnant or a separate pond according to its sill. A dry crescent has no active river current. |
+| Cooled igneous unit · [NPS columnar jointing](https://www.nps.gov/subjects/volcanoes/columnar-jointing.htm) | Assign a cooling surface within one mapped unit. Orient long joints roughly normal to it, vary fracture spacing and remove sections where the river undercuts the face. | The joint direction turns with a curved cooling front. Adjacent unrelated stone keeps its own structure. Avoid a canyon made entirely of identical hexagons. |
+| Soluble rock · [NPS karst landscapes](https://www.nps.gov/subjects/caves/karst-landscapes.htm) | As a separate trial, connect a losing reach to subsurface storage and a spring. Follow bedrock boundaries. Keep water transfer independent of whether a cave can be entered. | Flow lost upstream is accounted for at storage and discharge. A sink is never a silent deletion of water. A visible cave requires an actual open interior and collision. |
+| Large wood in mountain channels · [Ryan et al.](https://www.fs.usda.gov/rm/pubs_other/rmrs_2014_ryan_s001.pdf) | Check whether a lodged trunk can retain a sediment wedge. Preserve source, support, deposit and downstream transport separately. | A suspended trunk can block a rider while admitting most water. A buried one can form a step. The Colorado field sites do not set a universal log density. |
+
+For an abandoned bend, save the old bed **before** smoothing the new bank. Flood both from connected sources at low and high stage. Check that the dry neck separates the waters at low stage, that any reconnection crosses the measured sill, and that grass, drift lines and bank deposits respond to inundation history. Reject a cutoff that skips a tributary or creates a second copy of the outgoing flux. Run this pass during generation first. Live migration under an occupied bridge is a separate problem.
+
 ## Cliffs
 
 **Start with the skyline.** From the opposite bank, render an untextured silhouette. A wall that still reads as a smooth slope needs geometry. At boot height, inspect the lower return, contact shadow, angular fragments and small benches. A sharp ridge can coexist with a rounded weathered shoulder.
@@ -158,6 +197,59 @@ For u = 2.4 m/s and w = 0, 9 m gives about 1.35 s and 3.25 m of travel. At 54 m 
 - Size the search volume around the entire flight and receiving footprint. Check every level of detail for positive wet depth, valid winding, adequate width, released spray and walkable bank. Increase sampling where projected curvature or surface motion needs it. Confirm all consumers use the actual row stride, including audio and diagnostics.
 - Keep opaque bed and rock, the reflective pool, airborne water and foam separately inspectable. [Epic's Single Layer Water documentation](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) describes a composite after opaque lighting and before regular translucency. A horizontal bright strip could come from water normals, the background, reflection or a later layer. Disable one layer at a time with identical light and camera. Check final normals and pre-tonemap buffers before changing exposure.
 - A connected [Unreal Water System](https://dev.epicgames.com/documentation/en-us/unreal-engine/water-system-in-unreal-engine) river, lake and ocean workflow is useful for authored reference scenes. The survey already owns generated surfaces. Introducing a second authoritative spline or bed requires explicit reconciliation with ground, collision, the water query and saves.
+
+## High fall geometry
+
+**Why the existing controls matter.** In the [survey implementation at the research baseline](https://github.com/Kgray44/The-Unwritten-Lands/blob/3b9b9b7ec7eda0174a1212c27b5420553cb1f925/Source/UnwrittenLands/UI/WayfinderII/SurveyPlunge.h#L104-L165), Throw sets a forward distance from the local run and the cross-stream position. Air travels that distance over a gravity-derived time. The fit accepts a run strictly between 1.9 and 4 m and head strictly between 3.8 and 12 m. The [terrain pass](https://github.com/Kgray44/The-Unwritten-Lands/blob/3b9b9b7ec7eda0174a1212c27b5420553cb1f925/Source/UnwrittenLands/Verdant/Terra/ProvinceDrops.h#L47-L65) records one drop for each reach. Raising a limit alone would let the implied horizontal speed fall as the drop grows at fixed throw.
+
+### Three different sampling problems
+
+For a horizontal release without drag, equal time intervals give downward displacement `zᵢ = H(i/N)²`. With N intervals the final vertical increment is `H(2N−1)/N²`. The largest **vertical deviation from the straight chord at the same time** within an interval is only `g Δt²/8 = H/(4N²)`. This follows by subtracting the quadratic trajectory from the line between its endpoints and evaluating the midpoint. Both numbers matter.
+
+| Head | Flight at zero initial downward speed | Travel at 2.4 m/s | Last descent with 24 intervals | Maximum chord deviation |
+|---|---:|---:|---:|---:|
+| 9 m | 1.35 s | 3.25 m | 0.73 m | 3.9 mm |
+| 54 m | 3.32 s | 7.96 m | 4.41 m | 23.4 mm |
+| 65 m | 3.64 s | 8.74 m | 5.30 m | 28.2 mm |
+
+The 54 m example can look smooth and still step past an entire rock shelf in a test that checks only vertices. Conversely, subdividing every metre of a visually straight fall wastes work without guaranteeing contact.
+
+- **Collision.** For a ballistic interval, query the swept strip between adjacent trajectories against potentially intersecting bed, ledge and receiving faces. Expand its bounds by the curvature error and the stream thickness. Subdivide uncertain intervals and resolve the earliest actual hit in time. Include both edges and the space between them. A broad-phase overlap alone cannot classify a hit. Bound the work and return an unresolved candidate if exhausted. For wind or drag, recompute a conservative bound from the applicable acceleration model.
+- **Rendering.** Refine where projected curvature, changing width or breakup demands it. A proposed 2 cm world-space chord tolerance needs at least 26 equal intervals at 54 m for the ideal parabola. Screen-space error still varies with distance. Share adjacent edge samples or stitch them. Keep physical contacts invariant under every visual tier.
+- **Transport.** Carry release time, source strip, launch velocity and destination event independently of mesh row count. Sample a short dark pulse in the feed. It should travel down the fall, reach the correct pool after the flight delay and disperse. With a changing pool, solve against its stage at arrival. A visible disturbance can move at a different speed from the bulk liquid.
+
+**Adversarial trial.** Place a narrow test shelf between two old sample heights, then move it just outside the wet strip. Also test a grazing contact, a dry side pocket, an overhang hiding a valid pool, a shelf between neighboring streams and a moving waterline. Compare against an independently refined trajectory and triangle search. For the linked pair, report the first hit and the next release separately. The lower jet must originate on the second lip. Preserve the [original walk and rollback](../Tests/WayfinderII/PlungeWalk.md) unchanged.
+
+## Water and useful power
+
+Use [Confluence](33-CONFLUENCE.md) C2, C3 and C7 for the physical model, [Ingenuity](45-PHYSICAL-ENGINEERING.md) for assembled machines and [Driftwood](42-DRIFTWOOD.md) for hull response. The survey can display a fall while discharge is unknown. In that state expose the missing value and leave power unavailable. The following fixtures extend those contracts without adding a water writer.
+
+### Follow a storm through a diversion
+
+[USGS stream measurement](https://www.usgs.gov/water-science-school/science/how-streamflow-measured) relates discharge to cross-sectional area and mean normal velocity. A [stage–discharge curve](https://www.usgs.gov/centers/wyoming-montana-water-science-center/creating-rating-curve) belongs to a particular site and period. A new rockfall or log jam can change that relation. The [USACE level-pool method](https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm/reservoir-modeling/reservoir-modeling-concepts-and-equations) treats storage in an impoundment with a nearly horizontal surface. A plunging jet and the turbulent region beneath it need separate treatment.
+
+1. **Supply.** A hypothetical 3.6 km² basin contributing 0.5 mm of effective runoff in one hour supplies 1,800 m³, averaging 0.50 m³/s over that hour if it all arrives within it. Rain falling on the canopy is an earlier quantity. Delay and attenuate the input through soil and channel storage. A hydrograph redistributed over several hours must retain its integrated volume after declared losses.
+2. **Gauge.** Divide each wetted cross-section into strips and sum `normal velocity × wet area` with signs. Two forward strips carrying 0.34 and 0.21 m³/s and one eddy returning 0.05 give 0.50 m³/s net. Repeating the measurement with absolute speeds gives 0.60 and invents water. Repeat after changing the bed.
+3. **Split.** At steady state, send 0.15 m³/s through an intake and 0.35 over the natural lip. Limit intake by the actual opening, available supply, tailwater and machine state. Count each transfer once at withdrawal and once at receipt with opposite signs. During a transient, store water in transit. A 3.318 s ideal flight at 0.35 m³/s holds about 1.16 m³ in air at steady state, ignoring loss. Closing the feed leaves that last parcel falling.
+4. **Return.** If the pipe rejoins below both falls, the second receives the bypass plus any tributaries and storage release. If it rejoins between the falls, the lower reach can recover the full 0.50 m³/s after delays. Model the return elevation before calculating usable head. Moving the outlet uphill changes the power budget.
+5. **Close the balance.** Over an interval, report initial and final storage across soil, channels, pools, falling water and pipes, integrated boundary inputs, outputs and declared losses. Subtract the observed storage change from net boundary supply. Internal transfers cancel. Report the signed residual in m³ and relative to throughput when nonzero. Halve the step and compare residuals, peak stage and arrival time. A dry run uses an absolute check.
+
+**A restart test with a known answer.** Isolate the ideal 54 m fall. Begin with no water in flight. Release 0.35 m³/s for 10 s, take a snapshot at 11 s and allow the last parcel to land. At the snapshot, about 2.689 m³ has reached the pool and 0.811 m³ is still falling. By approximately 13.318 s the pool should have received the full 3.5 m³, assuming no losses or other transfers. Repeat from the snapshot with the camera elsewhere. Saving the current zero inlet rate alone would lose almost a quarter of the pulse. Store enough release history or pending transfers to recover it.
+
+### A turbine the player can diagnose
+
+The [DOE Microhydropower Handbook, §2.5](https://www1.eere.energy.gov/water/pdfs/doewater-10107-vol.1-pt1.pdf#page=47) relates flow, head, efficiency and output. For a game fixture in SI units, assume two large open pools, negligible surface speeds, a 54 m level difference and 6 m of conveyance loss at the test flow. With 1,000 kg/m³ water, gravity 9.81 m/s² and combined turbine and generator efficiency of 0.75, the steady electrical potential at that operating point is
+
+```text
+net head          = 54 − 6 = 48 m
+hydraulic input   = 1000 × 9.81 × 0.15 × 48 = 70,632 W
+electrical output = 70,632 × 0.75 = 52,974 W
+energy in 10 s    = 529,740 J at sustained load
+```
+
+The whole river at gross head carries 264,870 W of theoretical hydraulic power. Only part enters this machine. Track conveyance loss separately from conversion loss. At a different flow, recompute both losses and efficiency. At no load account for acceleration, governing, bypass or dissipation. At stall, shaft power is zero even with torque. Never divide by zero speed to invent starting torque. Two machines on the same head must share flow. Two in series can use the same water only over separately available energy drops.
+
+**Proposed player test.** Open the intake, observe the thinning bypass and delayed return, connect a load, then partially close the gate. Compare shaft speed, measured output and the downstream stage after settling. Repeat with a blocked return and with the load removed. Save during the in-flight pulse and reload. The receiving pool should get the remainder exactly once. A second camera looking away must have no effect. Until the flow and device tests pass, report this as a numerical fixture only.
 
 ## Mist
 
@@ -232,6 +324,46 @@ The test of integration is whether one named procedural object can pass through 
 
 **Current negative control.** On 204 the nearest measured candidate needle tip was still 2.26 m horizontally from the sampled wetted reach at rest. On 232 the gap was 3.46 m. On 17437 the tree belonged to a different reach. Test wind and the intervening bank from a real endpoint before claiming transfer. This is a useful result even when no needle reaches water.
 
+## Forest history
+
+### Give two similar slopes different pasts
+
+At [Bartlett Experimental Forest in New Hampshire](https://www.neonscience.org/field-sites/bart), NEON describes northern hardwoods alongside softwoods on cool steep slopes and poorly drained ground. [Keeton's Vermont experiment](https://www.uvm.edu/femc/attachments/project/137/Keeton_2006_FEM_StructuralComplexityEnhancementManagingLSOG.pdf) examined vertical canopy structure, variation in horizontal density, large stems, snags and downed wood together. It studied forest management at two sites. Use its measurement categories without treating its treatment targets as wilderness defaults.
+
+A particularly useful result comes from [Harvard Forest's hurricane experiment](https://harvardforest.fas.harvard.edu/research/research-topics/large-experiments-and-permanent-plot-studies/hurricane-manipulation-experiment/). Some uprooted trees survived. A windthrow can leave a living crown, an overturned root plate, exposed mineral soil and a shaded cavity in the same footprint. [Pit and mound observations](https://harvardforest.fas.harvard.edu/notes/pits-and-mounds-diminished-elements-in-a-second-growth-landscape/) also show how long land-use history can influence the ground a player walks on.
+
+**Proposed 150-year preview.** [LANDIS-II](https://www.landis-ii.org/) demonstrates landscape modeling of succession and disturbance over long periods. Use a small, deterministic history for generation. The dates below are a deliberately constructed comparison, with no implied storm recurrence rate. Run one control with the same initial cohort and no major storm.
+
+| Time relative to first visit | State to change | Evidence at player height |
+|---|---|---|
+| 150 years earlier | Initialize multiple age classes and existing large survivors. Retain uncertain earlier history. | Some trees predate the simulated window. Old stands need not share a birthday. |
+| 63 years earlier | A wind corridor crosses the ridge. Apply exposure, anchorage, species response and neighboring shelter. Resolve snaps, partial uprooting, full falls and survival. | A ragged boundary crosses the contour. Some old stems remain in the opening. Leaning trees can still carry foliage. |
+| 62–15 years earlier | Advance survivors and recruitment in age groups. Track when light actually entered each gap, seed sources and decaying wood. | Lower growth follows earlier light patches. A closing canopy leaves suppressed young trees and old dead branches. |
+| 8 years earlier | One additional canopy tree falls near the edge of the old gap. Record support, pit and a new light opening. | Saplings differ in height on adjacent patches. A partly buried old trunk crosses a much fresher fall. |
+| Present | Freeze the prehistory and materialize accepted individuals, debris, shelter and ground features. Apply saved player events afterward. | Both ends of the log, the crown gap and the disturbed ground line up when visited from the opposite side. |
+
+**Bounded implementation.** Ecoregions proposes patches of similar history. Freeze each prior state, compute light and resources, then publish the next cohort together. Use event-sized steps around disturbances and coarser steps in quiet periods. Repeat at half the quiet step and report changes in recruitment, mortality and gap area. Arbor resolves tree form from each site's history. Relics proposes the complete debris footprint. Biosphere resolves conflicts before Core publishes it under [the existing ownership rules](58-VERDANT-II-INTEGRATION.md). A streamed tile reads that result. It never rerolls the storm.
+
+For an uprooting, pivot the root plate and preserve its connection to the trunk. Match excavated volume to the attached and displaced soil within the chosen compaction approximation. Where the ground mesh permits, cut the depression into the surface used for walking. A snapped trunk leaves a rooted stump and no excavated pit. Recompute drainage, capsule sweeps, small-plant establishment, underside clearance and animal entry after changing the surface. Reserve a path for the standing-to-fallen transition when a player or tether is present. If the interaction cannot be resolved, retain the accepted pose.
+
+### Separate the causes of a sparse forest
+
+At fixed distances along V06–V09, collect three different observations. Use the same positions in both directions and include a natural clearing. Proposed sampling uses 72 azimuths at 0.45, 1.6 and 3.0 m above local ground. These are diagnostic heights. Capture actual player cameras separately.
+
+1. **Stand.** Record stem count per area, trunk diameter distribution at a declared height, live and dead basal area, crown depth, gap sizes and downed wood length by decay class. For circular stems, basal area is the sum of πd²/4 divided by plot area. With d in metres and plot area in hectares, report m²/ha. Define the uphill measurement point on slopes and flag forks.
+2. **Sight.** Record first visible vegetation distance, ground or rock interception and open sky separately. Bin first hits into 0–5, 5–20 and 20–60 m, plus beyond range. Use the number of directions still clear at 5 m as the denominator for conditional 5–20 m occlusion. If no directions survive, mark that statistic unavailable. Use separate overhead views for crown gaps. Collision traces alone miss masked foliage.
+3. **Movement.** Sweep the actual character and camera along the intended trail and a disjoint route. Record narrow spots, contacts, camera corrections and time spent unable to see a landmark. A brushable branch can hide the path without blocking the body. A waist-high stone can do the reverse.
+
+**Worked diagnosis.** If 18 of 72 bearings hit foliage before 5 m and another 27 first hit it between 5 and 20 m, with no other obstruction before 5 m, the middle band accounts for 37.5% of all directions and 50% of those that reached it. Adding a hedge at 2 m could make the middle band look emptier by this measure. Compare both denominators and a side step before changing plant density.
+
+Isolate one cause at a time on the same adult trees. First change only the undergrowth. Then restore it and change crown depth. Finally keep both fixed and inspect the rendered foliage across distance tiers. If the accepted plants exist but vanish in the image, investigate bounds, masks, culling and material coverage. If the sites are empty, inspect the first failed establishment or competition rule. If only the trail is sparse, inspect route exclusions. Preserve intentional open understories.
+
+### Many individual trees at a bounded cost
+
+[Deussen and colleagues](https://www.graphics.stanford.edu/papers/ecosys/) used approximate instancing of similar plant forms and organs. Test that idea below the scale of an individual spruce. Keep the tree's structural skeleton, root contacts, main forks, living crown outline and persistent breaks. Share terminal sprays or leaf clusters within species and age groups. Vary their attachment, inclination and growth direction from the actual parent branch.
+
+Compare three realizations at the same feet and wind phase. Use the detailed reference, shared terminal modules and a distant crown representation. Inspect a side-lit opening, a dense interior and the river silhouette from both banks. Count repeated branch outlines, missing crown area, motion discontinuities, draw submissions, memory and shadow cost. A distant representation can omit a twig. It cannot move a rated grip, erase an occupied hollow or regrow a broken limb.
+
 ## Surface and light
 
 ### Material rules that travel across seeds
@@ -252,6 +384,44 @@ Start with a locked camera, exposure, sun, wind and white balance. Capture unlit
 [Lumen's technical guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine) describes its Surface Cache. Review coverage in the appropriate visualization, including the underside of a ledge. [Mesh distance fields](https://dev.epicgames.com/documentation/unreal-engine/mesh-distance-fields-in-unreal-engine) for static meshes are generated offline. Do not assume newly assembled procedural triangles automatically have the same distance-field representation. Move the bright water off screen and inspect whether indirect light and reflections persist. Use prebuilt rock pieces with known representations where necessary and check their alignment against the real contact surface.
 
 [Virtual Shadow Maps](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?application_version=5.9) can invalidate cached pages when foliage deforms. Check a still camera in calm and gusting conditions. Bound displacement accurately, reduce distant motion where defensible and keep contact shadows near the player. [Temporal Super Resolution](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine) needs appropriate motion information. Compare moving leaves, crossed thin branches and translucent streaks against a higher-resolution reference before blaming missing art. Check fast pans and camera cuts.
+## Field references
+
+### Compare a place from the trail and from above
+
+Use [NPS repeat photography](https://www.nps.gov/articles/park-changes-over-time.htm) as a model for returning to the same viewpoint. A pair of real photographs taken over time answers a different question from a matched pair of game captures. Use field material to define a range of plausible relationships. Use registered game views to establish what a code or material change did.
+
+| Field reference | What to extract | Misleading comparison |
+|---|---|---|
+| [Hanging valley and falls](https://www.nps.gov/articles/ushapedvalleysfjordshangingvalleys.htm) · V01 and V03 | Upper floor visible above the main trough, lip position relative to the shoulder, width of detached water relative to the wall | Matching a telephoto crop with a wide gameplay lens |
+| [Bartlett mixed slopes](https://www.neonscience.org/field-sites/bart) · V02 and V06 | Shape of a crown gap, changes in species mix with slope, depth between silhouettes, proportion of exposed trunk | Copying one stocking density into every soil or comparing leaf-off to leaf-on |
+| [Windthrow ground](https://harvardforest.fas.harvard.edu/notes/pits-and-mounds-diminished-elements-in-a-second-growth-landscape/) · V05, V08 and V09 | Root plate height relative to trunk diameter, exposed soil versus litter, path of the fallen crown | Using a freshly overturned root as the template for century-old relief |
+| [Columnar rock exposures](https://www.nps.gov/subjects/volcanoes/columnar-jointing.htm) · V05 and V14 | Joint termination, changes of direction and how detached pieces sit at the foot | Grading individual cracks while the full silhouette remains a smooth ramp |
+
+**From remote data to an original world.** [USGS explains bare-earth elevation models](https://www.usgs.gov/faqs/what-difference-between-lidar-data-and-a-digital-elevation-model-dem). [NEON lists discrete returns, ecosystem structure and elevation products](https://www.neonscience.org/data-collection/lidar). For a pilot, check overlapping acquisition dates and coverage at Bartlett before downloading data. Record product version, coordinates, vertical datum, units, cell size, leaf condition, quality flags, missing areas and reuse terms. Preserve credits. The suggested sources have not been sampled for this guide.
+
+- Use ground elevations for the valley profile. Reproject to local metres and sample both the reference and the generated surfaces at the coarser effective resolution. Compare distributions over equal areas. Keep water and missing returns flagged. A single elevation per XY cannot validate an undercut.
+- For a canopy comparison use a documented height-above-ground product or subtract the co-registered terrain elevation from suitable return heights exactly once. Exclude unreliable ground estimates and report coverage. Compare height percentiles, gap area and patch scale. Airborne returns cannot certify a clear eye-level path beneath a dense canopy.
+- Reserve one reference plot and one viewpoint per landscape family until tuning ends. Transfer distributions and relationships into editable rules. Keep the fictional geography original. A reference image's availability does not grant redistribution rights.
+
+**Repeatable photograph.** Record eye position above the ground, lens direction, horizontal field of view, aspect, crop, focus, sun direction, cloud, season and adaptation state. Use three landmarks at different depths to match repeat game captures. Keep a neutral still, a lateral move past the nearest object and a return under player exposure. If field lens data is missing, restrict comparison to qualitative cues. Avoid absolute albedo or luminance claims from auto-exposed imagery. Ask the reviewer to mark the first feature that looks artificial and the distance at which it becomes obvious. Repeat after one targeted change.
+
+## Motion and sound
+
+**Radiance comparison.** Extend [RQ02, RQ04 and RQ05](74-RADIANCE-QUALIFICATION.md) on one branch crossing the bright veil, a dark crevice and a backlit plume. Lock the route, frame interval, wind history and actual internal resolution. Preserve the ordinary presentation as the reference. Change one variable per replay.
+
+| Observation | Controlled replay | Evidence to collect |
+|---|---|---|
+| Needles leave a trail when the camera stops | Still camera with gusts, then pan with wind frozen. Compare motion blur on and off at the same upscaler setting. | Previous and current tip positions, depth, velocity visualization and the number of frames a ghost outline survives |
+| A gust causes the entire crown to smear | Compare time-only sway with a recorded gust parameter. Inspect [Previous Frame Switch](https://dev.epicgames.com/documentation/en-us/unreal-engine/utility-material-expressions-in-unreal-engine) for material-driven vertex displacement. | Confirm that the previous evaluation uses the previous gust and transform. Test a newly streamed instance and a camera cut separately. |
+| Rock loses its shadow as the player turns | Freeze weather, move the occluder off screen and inspect Lumen Scene, Surface Cache and the direct shadow separately. | Missing representation versus a screen trace, moving exposure or an actual shadow change |
+| Mist costs more at the base than at the overlook | Hold emissions fixed and change projected coverage. Compare the plume alone, foliage alone and both. | Translucency cost, overlapping pixels, frame times and the visibility of the far bank through the plume |
+
+A correct vector for opaque leaves does not settle the behavior of translucent water crossing them. Compare those layers separately. In a still-camera wind test, use [Virtual Shadow Map diagnostics](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?application_version=5.9) to locate page invalidations. Check conservative displacement bounds and the distance where fine deformation stops. A faster replay with frozen near shadows or clipped tips fails the visual comparison.
+
+**Hear the bend before seeing it.** The [existing listening trial](../Tests/WayfinderII/PlungeWalk.md#whitewater-listening-trial) checks one component. For a linked pair, compare one source per physical impact with a merged distant source. Derive each position from its own pool, keep the nearer one audible around a bend and crossfade without summing duplicate full-volume loops. [Epic's attenuation controls](https://dev.epicgames.com/documentation/unreal-engine/sound-attenuation-in-unreal-engine) support distance, filtering and occlusion transitions. A blocked ray gives a useful control. It cannot establish realistic sound diffraction through a gorge.
+
+Walk behind a rock rib, turn in place, emerge at the pool, climb above the lip and reverse. With the screen hidden during a separate listening pass, ask which side the lower fall is on and where the sound opens up. Log listener position, source gains, filter values and active voices alongside the answers. Keep human listening, component operation and performance as separate results. A muted or offline run leaves perceived balance untested.
+
 ## Unreal workflow
 
 ### Choose a representation per job
@@ -286,6 +456,32 @@ Objects appearing late, a frozen canopy during a turn and a second of hitching o
 3. Repeat with views toward the mist, away from it and across the forest. Increase one factor at a time. For mist compare translucent screen coverage and overdraw at fixed particle count. For trees compare shadow invalidations and masked overdraw at fixed visible stems. Count LOD transitions, collision bodies and actor registrations.
 4. Track peak committed memory, resident GPU budget and texture demand separately. [Epic's streaming metrics](https://dev.epicgames.com/documentation/unreal-engine/texture-streaming-metrics-in-unreal-engine) distinguish pools and actual demand. Check a cold arrival, quick camera reversal, cancellation and repeated return. Account for simultaneous copies of a draft and its registered geometry.
 5. Reduce distant decoration, redundant updates and screen coverage first. Preserve contact geometry, the visible skyline, major shadow relationships and near-field root placement. Compare a low setting with the highest setting at the same feet. The traversable world must be the same.
+
+## Identity and cost
+
+### Find the first disagreement in a grove
+
+[SurveyPrecision.py](../Tests/Verdant/Biosphere/SurveyPrecision.py) expects distinct repeated editor and Windows logs and compares both banks on 232, 204 and 17437. Its successful diagnostic means it reproduced the known split. [The C++ fixture](../Tests/Verdant/Biosphere/SurveyPrecision.cpp) supplies reference words and a mixed-object experiment. Neither establishes that the player sees different silhouettes, nor that a particular compiler option caused the original difference.
+
+**Proposed narrowing order.** Keep the original logs and fixtures intact. Run the control twice per target at one revision. Record toolchain, configuration, floating-point options, recipe and cook inputs. Compare a clean repeat before changing anything.
+
+1. Join by world, reach, bank, candidate ID and draw purpose. Keep evaluation order separately. Distinguish missing candidates, changed order and unequal values on the same candidate.
+2. At the earliest differing stage capture input coordinates, substrate, sampled field, age or maturity, exposure, rejection reason, winner and parent ID. Compare full values and raw representations. If the first difference is already in the field, reduce to that sample before changing a tree rule.
+3. In a minimal replay, vary one factor at a time, including object link order and floating-point evaluation. If the first changed bit precedes a threshold, record both margins and whether the winner, root, collision or only the stored signature changed. Never mask the disagreement by rounding the report.
+4. Keep the failing historical reproduction. Use a separate prospective parity test for a fix. Recheck adults before understory, then old bookmarks, reversed tile order and an unseen bank. A recipe change needs an explicit compatibility decision. No equality claim based on matching counts.
+
+### Budget the turn, including what is behind the player
+
+| Scope | Work retained when unseen | Candidate reduction | Observable failure |
+|---|---|---|---|
+| Catchment and stand | Water balance, committed events, occupied sites and authoritative clock | Integrate quiet intervals over valid boundaries. Split at a gate action, storm or arrival. | A hidden pool fills twice or a storm occurs again on return. |
+| Physical neighborhood | Supports, swept motion, offscreen rope span, returning hull and both players' needs | Share identical regions across observers. Prepare contact before admitting a new route. | A grapple loses the branch behind the camera or a log appears inside a boat. |
+| Visual neighborhood | Continuity of skyline, reflection contributors, silhouettes and wind phase | Stream terminal foliage by projected size and fade distant spray with hysteresis. | A single turn reveals a bald ridge, missing reflection or frozen crown. |
+| Transition | Old accepted surface until the replacement is ready | Cancel stale jobs and release rejected drafts promptly. | Duplicate collision, a frame with no ground, rising memory after each return. |
+
+**Proposed timing fixture.** For a 60 Hz experiment, a 16.67 ms frame target and an illustrative 13.0 ms game-thread baseline with 1.5 ms reserved leave about 2.17 ms for additional serial game-thread work on that frame. This says nothing about GPU headroom. If one indivisible registration exceeds the allowance, reduce batch size or prepare earlier. Do not hide a stall by reporting only total generation time divided by frames.
+
+Estimate lookahead along a route from reachable speed × measured end-to-end preparation latency plus braking or interaction distance and margin. A proposed 8 m/s run and 0.75 s preparation already consume 6 m before adding that margin. Test downhill travel, a 180° reversal and two players separating. Measure the tail of actual readiness, including collision. A fast travel jump needs its own validated arrival. Repeat with a cold cache and after eviction. Record missed deadlines, longest exposed fallback, peak overlapping allocations and the bottleneck thread alongside the [existing performance qualification](26-PERFORMANCE-QUALIFICATION.md).
 
 ## Testing
 
@@ -323,6 +519,22 @@ Measure at matched scales. For a height field, slope angle is `atan(sqrt((dz/dx)
 For the existing [three-bank route](../Tests/WayfinderII/PlungeWalk.md), compare equal apertures and unchanged player inputs. Check all 12 poses, walk exits, wet faces, timing of releases and the actual lit image. Add a separate upward tilt for a tall fall. An 83° horizontal lens at 16:9 covers only about 53° vertically, so a 61° top-to-bottom view cannot fit without stepping back, changing the lens or panning. Retain the original camera as a control.
 
 **Priority order.** First fix the slope, channel and silhouette. Next qualify both impacts, mist and landing. Then integrate climate, fracture deposits, forest edges and individual trees. Revisit sound, wildlife and physical interactions on that same accepted world. Run each change alone and in the combined build. Use the project's [Verdant qualification](51-VERDANT-QUALIFICATION.md) and [Verdant II checks](59-VERDANT-II-QUALIFICATION.md) for promotion.
+
+## One continuous walk
+
+**First playable target.** From a valid ordinary start, follow a stream edge through mature trees, cross a windthrow opening, hear a fall behind rock, reach a safe bank with a view of the lip and find the way back. A short connected stretch can be reviewed before a high fall, a turbine or wildlife is available. Preserve the rest of [V15](59-VERDANT-II-QUALIFICATION.md) for full qualification.
+
+| Pass | Player action | Minimum useful evidence |
+|---|---|---|
+| Survey control | On a fresh solo survey use F10 → Survey a world → 17437 → Walk the terrain, then F for the bank and E where supported. Repeat on 204 and 232. | State build, actual entry path and which shortcuts were used. Compare the old lip, spray, spruce and exit. A shortcut proves only the destination. |
+| Connected approach | On a new eligible recipe start on foot. Follow the same water body to a visible impact without a jump, map relocation, free camera or special launch switch. | Continuous route trace, first audible and visible locations, time to arrival, denied crossings, view in both perspectives and a successful return. Name the real entry point. If access exists only in survey, label it survey. |
+| Read the landscape | Leave the obvious path at a preselected fork. Identify a gap, an older trunk, exposed rock and one place where vegetation correctly stops. | Uncut approach and reverse, a low view, an upward view and the first implausible transition. Preserve the failed route if blocked. |
+| Return | Save at a supported location, leave, reload and approach from downstream in changed weather. Repeat on a disjoint seed. | Same supports, event IDs, river connections and established stems. Different transient water or light must have a recorded cause. Distinguish a saved survey view from a journey save. |
+| Interaction extension | Where supported, follow one fallen tree through a hull clearance test or a loaded line. Have another observer stay near the far support. | One object and one outcome across both views, a late join and a save. Mark unavailable actions individually as NOT RUN. |
+
+**How to choose the next change.** If no path connects, repair terrain, streaming or access first. If the player walks it but every valley looks alike, compare cross-sections and gap history before adding detail. If the shapes read well while still and collapse during a turn, isolate motion, visibility and timing. If only a selected camera sees both drops, improve the approach or accept that this seed reveals them in sequence. Keep the full holdout set, including ordinary uneventful rivers.
+
+**Compact record for Core.** Attach the baseline and candidate revisions, world type, recipe, seed, route and actual controls. Include one matched moving comparison and one separate timing run, the weakest off-route view, what changed for the player, the fallback and the next unresolved observation. Report survey, ordinary journey, package, co-op and human judgment separately under [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md). These studies add no global release gate.
 
 ## Continuation prompts
 
