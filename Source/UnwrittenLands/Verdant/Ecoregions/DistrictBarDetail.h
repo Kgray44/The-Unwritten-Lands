@@ -137,6 +137,7 @@ inline std::optional<Preview::Linear> Mix(const DetailPixel& Pixel,const Preview
         if (Block && *Block!=I) continue;
         const auto& P=Pixel.Blocks[I];
         if (P.Land>16 || P.River>16 || P.Sea>16 || P.Land+P.River+P.Sea!=16) return {};
+        if (!P.Land && std::any_of(P.Counts.begin(),P.Counts.end(),[](unsigned N){return N!=0;})) return {};
         const auto Land=Preview::DryMix(P,Palette);
         if (P.Land && !Land) return {};
         for (unsigned K=0;K<3;++K)

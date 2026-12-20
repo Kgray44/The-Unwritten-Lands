@@ -1,5 +1,8 @@
 #include "ProvinceWater.h"
 #include "Hydrology/ProvinceFork.h"
+#if defined(PROVINCE_FORK_INK)
+#include "UI/WayfinderII/ProvinceForkInk.h"
+#endif
 #include <limits>
 #include <chrono>
 #include <cstdlib>
@@ -168,4 +171,25 @@ int main(int argc,char** argv)
     Survey(g,chart);
     P::Proof::Water(g,chart);
     Discharge(g);
+#if defined(PROVINCE_FORK_INK)
+    namespace Ink=WayfinderII::ProvinceInk;
+    const auto keep=[] {return true;};
+    const auto map=Ink::Survey::Read(chart,g,keep);
+    if (!map) return 3;
+    const auto coarse=Ink::Paint(*map,chart.Signature(),g.Digest(),nullptr,keep);
+    const auto fine=Ink::PaintFork(*map,chart,g,nullptr,keep);
+    const auto frame=Ink::Fork::Bind(g);
+    if (!coarse || !fine || !frame || fine->Pixels.size()!=coarse->Pixels.size()) return 4;
+    const auto selected=Ink::Fork::DetailRaster::Select(*frame);
+    unsigned changed=0;
+    for (unsigned i=0;i<fine->Pixels.size();++i)
+        if (fine->Pixels[i]!=coarse->Pixels[i])
+        {
+            if (!selected[i]) return 5;
+            ++changed;
+        }
+    std::printf("FORK_INK pixels=%zu changed=%u missed=%u\n",
+        selected.count(),changed,unsigned(map->Missed));
+    if (!changed) return 6;
+#endif
 }

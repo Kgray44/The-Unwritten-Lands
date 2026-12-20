@@ -1,4 +1,4 @@
-#include "Verdant/Ecoregions/DistrictBarDetail.h"
+#include "UI/WayfinderII/ProvinceForkInk.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -15,6 +15,9 @@ int main()
     Colours[7]={0.,1.,0.};
     const V::Linear Water{0.,0.,1.};
     const V::Linear Expected{13./16.,1./16.,2./16.};
+    namespace InkUI=WayfinderII::ProvinceInk;
+    V::Result Base;
+    Base.Cells.resize(V::Side*V::Side);
     unsigned Hidden=0,Draws=0,Probes=0;
     for (int I=0;I<52;++I)
     {
@@ -30,6 +33,18 @@ int main()
         };
         const auto P=R::Draw(Index,Read);
         CHECK_DETAIL(P && P->BetweenLand==16);
+        // Same plan with known palette labels. Half-open phases must
+        // yield the same linear-light mixture at every offset.
+        auto Tagged=*P;
+        for (auto& Block:Tagged.Blocks)
+        {
+            const auto Counts=Block.Counts;
+            Block.Counts={};
+            Block.Counts[unsigned(InkUI::Family::Meadow)]=Counts[2];
+            Block.Counts[unsigned(InkUI::Family::Dune)]=Counts[7];
+        }
+        const InkUI::RGB Target{178,178,125};
+        CHECK_DETAIL(InkUI::Detail::ForkPixel(Base,Tagged)==Target);
         bool Seen=false;
         for (double Y:{2.,6.,10.,14.}) Seen|=std::abs(Y-Centre)<.5;
         Hidden+=!Seen;
@@ -52,6 +67,9 @@ int main()
     });
     CHECK_DETAIL(NorthWest && NorthWest->Blocks[0].Land==1 && NorthWest->Blocks[15].Sea==16);
     auto Invalid=*NorthWest;
+    ++Invalid.Blocks[1].Counts[2];
+    CHECK_DETAIL(!InkUI::Detail::ForkPixel(Base,Invalid));
+    Invalid=*NorthWest;
     ++Invalid.Blocks[1].Sea;
     CHECK_DETAIL(!B::Mix(Invalid,Colours,Water,{}));
     CHECK_DETAIL(!R::Draw(Index,[](double,double)->std::optional<R::Ink>{return {};}));

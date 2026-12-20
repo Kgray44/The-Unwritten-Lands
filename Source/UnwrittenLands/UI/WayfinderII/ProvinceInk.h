@@ -78,6 +78,25 @@ inline Tint Ground(Family F)
     default: return {89,137,105};
     }
 }
+inline Tint Relief(const Survey::Result& Map,int X,int Y,Tint Cover,bool Beach)
+{
+    constexpr int N=Survey::Side;
+    const auto& P=Map.Cells[Y*N+X];
+    const auto Z=[&](int Col,int Row)
+    {
+        return Map.Cells[std::clamp(Row,0,N-1)*N+std::clamp(Col,0,N-1)].HeightM;
+    };
+    // Light from the upper left. Derivatives in metres over
+    // two 16 m cells. Broad relief survives downscaling.
+    const double East=(Z(X+1,Y)-Z(X-1,Y))/32.;
+    const double South=(Z(X,Y+1)-Z(X,Y-1))/32.;
+    const double Light=(East+South)/std::sqrt(2.*(1.+East*East+South*South));
+    const double Shoulder=P.HeightM-.25*(Z(X-2,Y)+Z(X+2,Y)+Z(X,Y-2)+Z(X,Y+2));
+    auto Land=Mix(Cover,{180,168,148},(P.Grade-.35)*.92);
+    Land=Mix(Land,{230,221,194},(P.HeightM-80.)/175.);
+    Land=Land*std::clamp(1.+.38*Light+.009*Shoulder,.66,1.24);
+    return Beach ? Mix(Land,{237,211,152},.28) : Land;
+}
 }
 
 // Consume the existing north-up survey once on the owning worker. Keep()
@@ -109,10 +128,6 @@ std::optional<Print> Paint(const Survey::Result& Map,std::uint64_t Layout,std::u
         Out.Angles=Arrival->Ground.Tenths;
     }
     Out.Pixels.reserve(N*N);
-    const auto Z=[&](int X,int Y)
-    {
-        return Map.Cells[std::clamp(Y,0,N-1)*N+std::clamp(X,0,N-1)].HeightM;
-    };
     unsigned Total=0;
     for (int Y=0;Y<N;++Y)
     {
@@ -139,17 +154,8 @@ std::optional<Print> Paint(const Survey::Result& Map,std::uint64_t Layout,std::u
             auto Sea=Mix({25,57,70},{65,114,122},(P.HeightM+26.)/26.);
             if (Dry)
             {
-                // Light from the upper left. Derivatives in metres over
-                // two 16 m cells. Broad relief survives downscaling.
-                const double East=(Z(X+1,Y)-Z(X-1,Y))/32.;
-                const double South=(Z(X,Y+1)-Z(X,Y-1))/32.;
-                const double Light=(East+South)/std::sqrt(2.*(1.+East*East+South*South));
-                const double Shoulder=P.HeightM-.25*(Z(X-2,Y)+Z(X+2,Y)+Z(X,Y-2)+Z(X,Y+2));
-                auto Land=Mix(Cover*(1./Dry),{180,168,148},(P.Grade-.35)*.92);
-                Land=Mix(Land,{230,221,194},(P.HeightM-80.)/175.);
-                Land=Land*std::clamp(1.+.38*Light+.009*Shoulder,.66,1.24);
                 const double Shore=double(16-Dry-P.River)/16.;
-                if (Shore>0.) Land=Mix(Land,{237,211,152},.28);
+                const auto Land=Relief(Map,X,Y,Cover*(1./Dry),Shore>0.);
                 Sea=Mix(Land,Sea,Shore);
             }
             if (P.River) Sea=Mix(Sea,{53,141,160},.44+.56*P.River/16.);
