@@ -65,6 +65,7 @@ struct FWildWalk
     Wilds::Walk::Leg Phase=Wilds::Walk::Leg::In;
     bool Turning=false;
     bool Looking=false,Photographed=false,Inspect=false;
+    TOptional<uint64> ReturnFrame;
     FVector FeetAtTurn=FVector::ZeroVector;
     double UnseenSince=-1.;
     bool Entered=false,Emerged=false;
@@ -380,7 +381,18 @@ void ALivingWilds::WalkShelter(double Now)
             FRotator Look;
             PC->GetPlayerViewPoint(Eye,Look);
             if ((Look.Vector()|(Body+FVector(0.,0.,12.)-Eye).GetSafeNormal())<.96 ||
-                !InspectShelter(Test.Index,Now,Eye,TEXT("return"))) return Stop(TEXT("lost_on_turn"));
+                !Test.FeetAtTurn.Equals(Body,.01) || !SheltersCurrent()) return Stop(TEXT("lost_on_turn"));
+            if (!Test.ReturnFrame.IsSet())
+            {
+                if (FScreenshotRequest::IsScreenshotRequested() ||
+                    !InspectShelter(Test.Index,Now,Eye,TEXT("return"))) return Stop(TEXT("return_capture"));
+                Test.ReturnFrame=GFrameCounter;
+                FScreenshotRequest::RequestScreenshot(false);
+                return;
+            }
+            // Keep the verified eye through the viewport draw on both visits.
+            if (Now-Test.Since>1.5) return Stop(TEXT("return_pending"));
+            if (GFrameCounter==Test.ReturnFrame.GetValue() || FScreenshotRequest::IsScreenshotRequested()) return;
             PC->SetControlRotation(Test.Before);
             Test.Looking=false;
         }
