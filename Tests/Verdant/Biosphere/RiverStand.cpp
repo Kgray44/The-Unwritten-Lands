@@ -47,7 +47,15 @@ int main()
     const auto prior=Plan::ParentStamp(mix.Rows());
     W::Canopy stock;
     for (const auto& a:mix.Rows()) assert(stock.Add(a.Tree));
+    // Run this same fixture under both UE target FP modes. The original
+    // stands differ at the bit level, so check each signature independently.
+#if defined(_M_FP_FAST)
+    assert(prior==0x8b989659018a0048ull);
+    assert(stock.Freeze(w) && stock.Snapshot()==0x37f8dcdcd38c090eull);
+#else
+    assert(prior==0x08530eee1572c032ull);
     assert(stock.Freeze(w) && stock.Snapshot()==0x7a44f0a524e30890ull);
+#endif
     const Plan::Permit key{11,prior,w.Field.Seed,w.Producer,w.Digest,204,1,true,true,true};
     const std::span<const Coast::RillPoint> course{s->River.Path.data(),size_t(s->Course.Num())};
     Plan rejected;
@@ -105,5 +113,5 @@ int main()
     }
     std::printf("Wildwood baseline=%u added=%zu mature_inside13=%u,%u bodies=%u native=0\n",
                 n,offers->size(),sides[0],sides[1],mix.Stats().Physical);
-    assert(n==8922 && sides[0] && sides[1]);
+    assert(n==8922 && offers->size()==108 && sides[0]==46 && sides[1]==40);
 }

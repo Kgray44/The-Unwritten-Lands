@@ -1,4 +1,4 @@
-"""Wildwood Riverbank on foot. Same BankReturn --menu route, 1780 frames.
+"""Wildwood Riverbank on foot. Same BankReturn --menu route, 2225 frames at 30 Hz.
 Use -DeterministicAudio -CreekWalk -CoastAudio without -NoSound. Add
 -CreekNearOnly on the first visit only, two fresh profiles. Captures the
 game master. It does not isolate a stem or measure human audibility.
@@ -14,9 +14,16 @@ from BankReturn import commands, need, read, vector
 
 
 def route():
+    # UE 5.9 non-realtime output takes its tick delta at initialization.
+    # Match the 30 Hz mixer clock, keeping the 24 Hz route in real time.
     events=commands(True).split(",")+["1090:Genesis.BookRoute ListenStart",
                                      "1690:Genesis.BookRoute ListenEnd"]
-    return ",".join(sorted(events,key=lambda s:int(s.split(":")[0])))
+    return ",".join(f"{tick(n)}:{s}" for n,s in sorted(
+        (int(n),s) for n,s in (x.split(":",1) for x in events)))
+
+
+def tick(n):
+    return (5*n+2)//4
 
 
 def audio(path):
@@ -44,8 +51,8 @@ def listen(log,trial):
          ("-creeknearonly" in flags)!=trial and "GENESIS_NOTICE Wildwood Riverbank" in log,
          "wrong visit")
     steps=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',log)
-    need([f"{n}:{s}" for s,n in steps if 1090<=int(n)<=1690]==[
-        s for s in route().split(",") if 1090<=int(s.split(":")[0])<=1690], "unmatched keys")
+    need([f"{n}:{s}" for s,n in steps if tick(1090)<=int(n)<=tick(1690)]==[
+        s for s in route().split(",") if tick(1090)<=int(s.split(":")[0])<=tick(1690)], "unmatched keys")
     span=log.split("CsvExecCommand : Genesis.BookRoute ListenStart")[1].split(
         "CsvExecCommand : Genesis.BookRoute ListenEnd")[0]
     rows=[]

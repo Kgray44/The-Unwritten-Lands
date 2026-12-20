@@ -233,8 +233,13 @@ bool AIsland::PlantWildwood()
                         return Wood::BankStand::Seat{};
                     return Q;
                 };
-                if (!RiverPlan.Begin(Permit,LandGrid,Plan,{Course.GetData(),size_t(Course.Num())}) ||
-                    !RiverPlan.Step(Permit,LandGrid,Seat,Wood::BankStand::MaxTrials)) return false;
+                const bool Begun=RiverPlan.Begin(Permit,LandGrid,Plan,{Course.GetData(),size_t(Course.Num())});
+                if (!Begun || !RiverPlan.Step(Permit,LandGrid,Seat,Wood::BankStand::MaxTrials))
+                {
+                    UE_LOG(LogTemp,Error,TEXT("WOODLAND_RIVER rejected stage=%s trials=%u base=%016llx"),
+                        Begun ? TEXT("fit") : TEXT("parents"),RiverPlan.Stats().Trials,uint64(Permit.Parents));
+                    return false;
+                }
                 const auto Rows=RiverPlan.Resolve(Permit,LandGrid);
                 if (!Rows) return false;
                 unsigned Mature[2]={};

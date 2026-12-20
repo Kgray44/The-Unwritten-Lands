@@ -95,7 +95,10 @@ public:
             if (p.Id<=last || (p.Id>>32)!=key.Seed || u<0 || v<0 || u>=Side || v>=Side ||
                 !TreeArt::Find(p.Form)) return Fail();
             const auto point=Wildwood::Scatter(key.ScatterSeed,u-N,v-N);
-            if (point.X!=p.X || point.Y!=p.Y) return Fail();
+            // MSVC can reassociate Scatter in a cooked build. A second
+            // evaluation can differ by a few low bits even for the same
+            // cell. Keep the original pose and exact ParentStamp throughout.
+            if (!(std::abs(point.X-p.X)<=1.e-12 && std::abs(point.Y-p.Y)<=1.e-12)) return Fail();
             Index[u+Side*v]=n+1;
             last=p.Id;
         }
