@@ -1,6 +1,10 @@
 """Pair visible/hidden adult groups at registered Wildwood views. No image or engine writes."""
 import argparse
 import base64
+from collections import defaultdict
+import hashlib
+import importlib.util
+import json
 import math
 from pathlib import Path
 import re
@@ -28,8 +32,20 @@ def fields(line):
     return dict(pairs)
 
 
+def index(data):
+    rows=defaultdict(list)
+    record=re.compile(r"\b(RAD_CANOPY(?:_STATE|_BITS)?|RAD_VIEW|MOTION_CLOTH|RAD_FIELD|RAD_SUN|RAD_FOG|RAD_CLOUD|RAD_SKY) f=(\d+) (.+)")
+    for line in data.splitlines():
+        if " f=" not in line:
+            continue
+        m=record.search(line)
+        if m:
+            rows[m[1],int(m[2])].append(m[3])
+    return rows
+
+
 def one(data,key,f):
-    matches=re.findall(r"\b"+key+r" f="+str(f)+r" ([^\r\n]+)",data)
+    matches=data.get((key,f),())
     if len(matches)!=1:
         raise ValueError(f"missing or duplicate {key} at {f}")
     return fields(matches[0])
@@ -67,14 +83,15 @@ def read(path,visible,candidate):
     frames=list(map(int,requested.pop().split("+")))
     if not 1<=len(frames)<=16 or any(y-x<8 for x,y in zip(frames,frames[1:])):
         raise ValueError("invalid schedule")
-    if sorted(map(int,re.findall(r"\bRAD_CANOPY f=(\d+)",s)))!=frames:
+    data=index(s)
+    if sorted(f for name,f in data if name=="RAD_CANOPY")!=frames:
         raise ValueError("wrong samples")
     result={}
     for f in frames:
-        stamp=one(s,"RAD_CANOPY",f)
-        state=one(s,"RAD_CANOPY_STATE",f)
-        view=one(s,"RAD_VIEW",f)
-        cloth=one(s,"MOTION_CLOTH",f)
+        stamp=one(data,"RAD_CANOPY",f)
+        state=one(data,"RAD_CANOPY_STATE",f)
+        view=one(data,"RAD_VIEW",f)
+        cloth=one(data,"MOTION_CLOTH",f)
         if (stamp["candidate"]!=str(int(candidate)) or state["visible"]!=str(int(visible)) or
             int(state["groups"])!=22 or int(state["rows"])!=8922 or
             stamp["sight"] not in ("0","1") or stamp["rect"]!=FRAME or
@@ -87,14 +104,14 @@ def read(path,visible,candidate):
             raise ValueError(f"unregistered station, pose, mask or raster at {f}")
         for key,n in (("eye",3),("aim",3),("jitter",2)):
             numbers(stamp[key],n)
-        parts=[fields(v) for v in re.findall(r"\bRAD_CANOPY_BITS f="+str(f)+r" ([^\r\n]+)",s)]
+        parts=[fields(v) for v in data.get(("RAD_CANOPY_BITS",f),())]
         mask=unpack(stamp,parts)
         controls={k:stamp[k] for k in "sight sim dt rect eye aim jitter c u v".split()}
         controls.update({k:state[k] for k in ("station","groups","rows")})
         controls.update({k:cloth[k] for k in ("wx","wy","gust","wet")})
         for tag in ("RAD_FIELD","RAD_SUN","RAD_FOG","RAD_CLOUD","RAD_SKY"):
             for tick in ((f-1)//24*24+1,(f-1)//24*24+25):
-                row=one(s,tag,tick)
+                row=one(data,tag,tick)
                 controls[(tag,tick)]={k:v for k,v in row.items() if k!="id"}
         sun=controls[("RAD_SUN",(f-1)//24*24+1)]
         controls["source"]=(-float(sun["pitch"]),float(sun["yaw"])+180,float(sun["disk"]))
@@ -137,7 +154,7 @@ def report(stamp,on,off):
     # centres in short strips, including actual subpixel jitter.
     area=abs(c@np.cross(u,v))*4/(W*H)
     x=(np.arange(W)+.5)*2/W-1
-    totals=np.zeros((3,5))
+    totals=np.zeros((3,6))
     for start in range(0,H,48):
         end=min(H,start+48)
         y=1-(np.arange(start,end)+.5)*2/H
@@ -150,13 +167,13 @@ def report(stamp,on,off):
                  else np.ones_like(a))
         for t,region in zip(totals,(primary,dot>=math.cos(.5*disk),dot>=math.cos(math.radians(5)))):
             t+=weights[region].sum(),weights[region&~a&~b].sum(),weights[region&a&~b].sum(),\
-               weights[region&a&b].sum(),weights[region&~a&b].sum()
+               weights[region&a&b].sum(),weights[region&~a&b].sum(),np.count_nonzero(region)
     if stamp["sight"]=="0" and not math.isclose(totals[0,0],2*math.pi*(1-math.cos(math.radians(25))),rel_tol=.001):
         raise ValueError("incomplete angular support")
     if totals[:,4].max()>0:
         raise ValueError("hidden-only hit, registration or occlusion mismatch")
     result={}
-    for name,(weight,sky,adult,other,_) in zip(("main","sun","nearSun"),totals):
+    for name,(weight,sky,adult,other,_,pixels) in zip(("main","sun","nearSun"),totals):
         if name!="main":
             cone=.5*disk if name=="sun" else math.radians(5)
             # No extrapolation at screen edges. Tiny solar disks have high
@@ -165,7 +182,7 @@ def report(stamp,on,off):
                     weight,2*math.pi*(1-math.cos(cone)),rel_tol=.2 if name=="sun" else .002):
                 result[name]=None
                 continue
-        result[name]=dict(sr=weight,sky=sky/weight,adult=adult/weight,other=other/weight)
+        result[name]=dict(sr=weight,sky=sky/weight,adult=adult/weight,other=other/weight,pixels=int(pixels))
     return result
 
 
@@ -181,12 +198,103 @@ def paired(on,off):
     return rows
 
 
+def review(pairs,archived=False):
+    # Only split already validated logs. Never search nearby frames, remove
+    # a mismatched control or use a different subset for the candidate.
+    base=pairs[0][0]
+    if not base or any(x.keys()!=base.keys() for pair in pairs for x in pair):
+        raise ValueError("station set mismatch")
+    for f,(ref,_) in base.items():
+        mismatch=set()
+        for pair in pairs:
+            for run in pair:
+                observed=run[f][0]
+                mismatch.update(str(k) for k in ref.keys()|observed.keys() if ref.get(k)!=observed.get(k))
+        if any(not np.array_equal(off[f][1],pairs[0][1][f][1]) for _,off in pairs[1:]):
+            mismatch.add("hidden background")
+        label="archive-forward-only" if archived else ("sight" if ref["sight"]=="1" else "zenith25")
+        row=dict(f=f,station=ref["station"],mode=label)
+        if mismatch:
+            yield dict(row,rejected=sorted(mismatch))
+            continue
+        try:
+            stamp=dict(ref,sight="1") if archived else ref
+            values={name:report(stamp,on[f][1],off[f][1])
+                    for name,(on,off) in zip(("stock","trial"),pairs)}
+            yield dict(row,**values)
+        except ValueError as error:
+            yield dict(row,rejected=[str(error)])
+
+
+def crossing_route():
+    # Tools/Radiance also has a ForestLight module. Bind the actual launcher.
+    file=Path(__file__).resolve().parents[2]/"Tests/Radiance/ForestLight.py"
+    spec=importlib.util.spec_from_file_location("ForestLightRoute",file)
+    route=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(route)
+    return route
+
+
+def crossing(path,visible,candidate):
+    """Match the submitted upward depth to its own walk, never the Golden trail labels."""
+    data=Path(path).read_text(errors="replace")
+    route=crossing_route()
+    [(name,back)]=re.findall(r"CSVEvent \"Cmd: Genesis.BookRoute V15Canopy([ABCD])(Reverse)?\" ",data)
+    route.check_crossing(data,name,bool(back),False,candidate)
+    frames=route.upward_stops(data)
+    route.check_upward(data,frames,not visible,candidate)
+    run=read(path,visible,candidate)
+    if list(run)!=frames:
+        raise ValueError("Unexpected depth schedule")
+    order=re.findall(r"DEEP_VIEW stop=(\d) view=1 ",data)
+    for f,n in zip(frames,order,strict=True):
+        ref=run[f][0]
+        if ref["sight"]!="1" or abs(numbers(ref["aim"],3)[0]-88)>.001:
+            raise ValueError("Expected the ordinary 88 degree upward view")
+        ref["station"]=name+back+n
+        # CanopySight preserved the real walk pitch. Integrate the full
+        # world-space zenith cap only after checking all four frustum edges.
+        ref["sight"]="0"
+        project(ref)
+    return run
+
+
+def archive(paths):
+    # Only these exact two mistaken forward captures may be reinterpreted.
+    fingerprints=("9b32cbf2a4216ac08fed0bac0668e0707364b7bafb6ddd2328651d83308a9b46",
+                  "96b2bce43dd80d71aea3a9189bf8874499a23bcb05990ffbb522b37cea937da5")
+    if tuple(hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in paths)!=fingerprints:
+        raise ValueError("expected original 168Up and 168Bare only")
+
+
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("visible")
     cli.add_argument("hidden")
     cli.add_argument("--trial",nargs=2,metavar=("VISIBLE","HIDDEN"))
+    cli.add_argument("--per-frame",action="store_true")
+    cli.add_argument("--archive-forward",action="store_true")
+    cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
     args=cli.parse_args()
+    if args.crossing and (not args.per_frame or args.archive_forward):
+        cli.error("crossing requires --per-frame and a fresh panorama")
+    if args.archive_forward:
+        if args.trial or not args.per_frame:
+            cli.error("use --archive-forward only with --per-frame on 168Up and 168Bare")
+        archive((args.visible,args.hidden))
+    if args.per_frame:
+        load=crossing if args.crossing else read
+        pairs=[(load(a,True,i),load(b,False,i)) for i,(a,b) in
+               enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
+        count=0
+        for row in review(pairs,args.archive_forward):
+            print(json.dumps(row,allow_nan=False))
+            count+=int("rejected" not in row)
+        if not count:
+            raise SystemExit("no accepted frames")
+        if count!=len(pairs[0][0]):
+            raise SystemExit(2)
+        raise SystemExit(0)
     reference=None
     for trial,paths in enumerate(((args.visible,args.hidden),args.trial)):
         if not paths:

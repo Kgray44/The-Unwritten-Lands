@@ -100,6 +100,39 @@ class Masks(unittest.TestCase):
             with patch.object(Path,"read_text",return_value=samples[0].replace(a,b)),self.assertRaises(ValueError):
                 cd.read("a",True,False)
 
+    def test_crossing_pose(self):
+        fl=cd.crossing_route()
+        events=["WOODLAND_SEATS total=8922 missing=0"]
+        frames=[1133,1305,1463,1623,1784]
+        for stop,f in enumerate(frames):
+            events.extend((f"[{f%1000:3d}]LogTemp: Display: DEEP_VIEW stop={stop} view=1 xyz_cm=1,2,3 direction=88,90 fov=90",
+                           f"RAD_CANOPY f={f} key=1 sight=1 candidate=0 eye=1.004,2,3 aim=88,90,0 c=1",
+                           f"RAD_CANOPY_STATE f={f} station=Walk visible=1 groups=22 rows=8922"))
+        log="\n".join(events)
+        self.assertEqual(fl.upward_stops(log),frames)
+        fl.check_upward(log,frames,False,False)
+        for field,wrong in (("1.004","1.01"),("88,90,0","87,90,0"),("candidate=0","candidate=1"),
+                            ("visible=1","visible=0"),("rows=8922","rows=8921"),("sight=1","sight=0")):
+            with self.assertRaises(ValueError):
+                fl.check_upward(log.replace(field,wrong,1),frames,False,False)
+        with self.assertRaises(ValueError):
+            fl.upward_stops(log.replace("view=1","view=2",1))
+
+    def test_frame_controls(self):
+        ctrl=dict(S,station="Walk",gust="0")
+        on={f:(ctrl,ADULT) for f in (1091,1341)}
+        off={f:(ctrl,SKY) for f in on}
+        changed=dict(off)
+        changed[1341]=(dict(ctrl,gust="1"),SKY)
+        result=list(cd.review([(on,off),(on,changed)]))
+        self.assertEqual(result[1]["rejected"],["gust"])
+        self.assertNotIn("stock",result[1])
+        self.assertAlmostEqual(result[0]["trial"]["main"]["adult"],.5)
+        with self.assertRaises(ValueError):
+            cd.paired(on,changed)
+        with self.assertRaises(ValueError):
+            cd.archive([__file__,__file__])
+
 
 if __name__=="__main__":
     unittest.main()

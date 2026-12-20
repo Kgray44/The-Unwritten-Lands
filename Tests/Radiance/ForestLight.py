@@ -81,6 +81,32 @@ def check_meshes(data, living):
             raise RuntimeError(f"Missing installed crown {mesh}")
 
 
+def upward_stops(data):
+    # Resolve the three-digit engine log prefix after the 1090 route command.
+    stamps = re.findall(r"\[ *(\d+)\]LogTemp: Display: DEEP_VIEW stop=\d view=1 ", data)
+    frames = []
+    prev = 1090
+    for stamp in stamps:
+        prev += (int(stamp)-prev) % 1000
+        frames.append(prev)
+    if len(frames)!=5 or prev>4000 or any(b-a<8 for a,b in zip(frames,frames[1:])):
+        raise ValueError("Missing or overlapping upward views")
+    return frames
+
+
+def check_upward(data, frames, hidden, living):
+    if "RAD_CANOPY_DROP" in data or "WOODLAND_SEATS total=8922 missing=0" not in data:
+        raise ValueError("Incomplete crossing")
+    stops = re.findall(r"DEEP_VIEW stop=(\d) view=1 xyz_cm=([^ ]+) direction=([^ ]+)", data)
+    for f,(stop,xyz,angles) in zip(frames,stops,strict=True):
+        [(eye,aim)] = re.findall(rf"RAD_CANOPY f={f} .*?sight=1 candidate={int(living)} .*?eye=([^ ]+) aim=([^ ]+)", data)
+        if len(re.findall(rf"RAD_CANOPY_STATE f={f} station=\w+ visible={int(not hidden)} groups=22 rows=8922",data))!=1:
+            raise ValueError("Missing tree registration")
+        for x,y in zip((eye+","+aim).split(","),(xyz+","+angles+",0").split(","),strict=True):
+            if not abs(float(x)-float(y)) < .006:
+                raise ValueError(f"Incorrect rendered view at stop {stop} frame {f}")
+
+
 def check_crossing(data, crossing, reverse, third, living):
     code = "ABCD".index(crossing)
     edges = (8, 4, 8, 9)[code]
@@ -108,7 +134,7 @@ def check_crossing(data, crossing, reverse, third, living):
 
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
-        crossing=None, reverse=False, third=False):
+        crossing=None, reverse=False, third=False, depth_stops=None):
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -148,23 +174,39 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                     "-RadianceCapeVelocity", "-RadianceCapeMaterial=/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion",
                     "-ExecCmds=" + ",".join(settings), "-csvExecCmds=" + ",".join(commands + [suffix])])
     if crossing:
-        if realtime or crystal or light != "day" or arm != "Default" or hidden or canopy or ev is not None:
+        if realtime or crystal or light != "day" or arm != "Default" or (hidden and not depth_stops) or canopy or ev is not None:
             raise ValueError("Crossing uses normal gameplay lighting and unmodified camera")
         commands = [v for v in route(False).split(",") if int(v.split(":")[0]) <= 528]
         cmd = [v for v in cmd if not str(v).startswith(("-ExecCmds=", "-csvExecCmds=", "-seconds=", "-RadianceLight"))]
+        duration = 182
+        if depth_stops:
+            # Keep the regular walk camera. At each preselected stop its first
+            # panorama view is up at 88 degrees. Validate the submitted pose.
+            if third or not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", depth_stops):
+                raise ValueError("Use a completed first-person crossing as the rehearsal")
+            rehearsal = (Package.LOG / (depth_stops + ".log")).read_text(errors="replace")
+            check_crossing(rehearsal, crossing, reverse, False, False)
+            if "LogExit: Exiting" not in rehearsal or "RAD_STOP pending=0" not in rehearsal:
+                raise ValueError("Unfinished rehearsal")
+            frames = upward_stops(rehearsal)
+            cmd.extend(("-CanopyDepth", "-CanopySight", "-CanopyDepthFrames=" + "+".join(map(str,frames))))
+            if hidden:
+                cmd.append("-CanopyHidden")
+            duration = (max(frames)+240)//24+1
         count = 5 if third else 25
         if not third:
             commands.extend(("1002:Input.+key V", "1003:Input.-key V"))
             cmd.append("-DeepwoodWalk")
         commands.append("1090:Genesis.BookRoute V15Canopy" + crossing + ("Reverse" if reverse else ""))
         cmd.extend(["-WoodlandSample", "-WoodlandWalkShots", "-LivingCanopyWalk", "-O11CanopyAudit",
-                    "-NoCanopyAir", "-seconds=182", "-RadianceCrystal",
+                    "-NoCanopyAir", f"-seconds={duration}", "-RadianceCrystal",
                     "-ExecCmds=DisableAllScreenMessages,r.DynamicRes.OperationMode 0,"
-                    "r.SecondaryScreenPercentage.GameViewport 100,r.ScreenPercentage 100,CsvProfile FRAMES=4320",
+                    "r.SecondaryScreenPercentage.GameViewport 100,r.ScreenPercentage "
+                    f"100,CsvProfile FRAMES={24*(duration-2)}",
                     "-csvExecCmds=" + ",".join(commands)])
         if living:
             cmd.append("-LivingCanopy")
-    elif third or reverse:
+    elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
         if realtime or crystal or light != "day" or arm != "Default":
@@ -194,6 +236,10 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             print(re.findall(tag + r" .*", data)[-1])
     if crossing:
         check_crossing(data, crossing, reverse, third, living)
+        if depth_stops:
+            if frames != upward_stops(data):
+                raise RuntimeError("Changed stop timing")
+            check_upward(data, frames, hidden, living)
     if canopy:
         check_canopy(data, hidden, living, canopy)
     print("Closed", key)
@@ -213,6 +259,7 @@ if __name__ == "__main__":
     p.add_argument("--crossing", choices=list("ABCD"))
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--third", action="store_true")
+    p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views of this crossing")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third)
+        args.crossing, args.reverse, args.third, args.depth_stops)
