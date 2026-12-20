@@ -1,4 +1,6 @@
 #include "ProvinceWater.h"
+#include "Hydrology/ProvinceFork.h"
+#include <limits>
 #include <chrono>
 #include <cstdlib>
 
@@ -102,6 +104,55 @@ static void Survey(const P::Ground& g,const Verdant::Province::Chart& chart)
     assert(bar->CutM3>bar->RetainedM3 && bar->RetainedM3>0.);
 }
 
+static void Discharge(const P::Ground& g)
+{
+    namespace F=Confluence::Fork;
+    const auto bar=*g.Bar();
+    const auto a=g.Course(0),b=g.Course(3);
+    F::Input key{g.ChartSignature(),g.Digest(),1,.35};
+    auto rate=[](int r,int i,std::uint32_t area){return .000012*area+(r!=3 && !i?.35:0.);};
+    const auto single=P::Transfer::Route(g,rate);
+    assert(single);
+    for (double fraction:{0.,.35,1.})
+    {
+        key.SideShare=fraction;
+        std::size_t calls=0;
+        const auto q=F::Route(g,key,[&](int r,int i,std::uint32_t area) {
+            ++calls;
+            return rate(r,i,area);
+        });
+        assert(q && q->Rows.size()==b.size() && q->Combined.AreaM2==single->AreaM2);
+        assert(calls==a.size()+g.Course(1).size()+g.Course(2).size()+b.size());
+        const auto& trunk=single->Line[0];
+        for (std::size_t i=0;i<a.size();++i)
+            assert(std::abs(q->Combined.Line[0][i].OutM3s-trunk[i].OutM3s)<1.e-10);
+        for (const auto& row:q->Rows)
+        {
+            const int i=row.Land.MainIndex,j=row.Land.SideIndex;
+            const double expected=trunk[bar.Split-1].OutM3s*fraction+.000012*b[j].AreaM2;
+            assert(std::abs(expected-row.SideM3s)<1.e-10);
+            assert(std::abs(trunk[i].OutM3s-expected-row.MainM3s)<1.e-10);
+            if (fraction==.35)
+                std::printf("FORK_FIXTURE i=%d j=%d mainXY=%.6f,%.6f sideXY=%.6f,%.6f stage=%.6f mainQ=%.9f sideQ=%.9f totalQ=%.9f\n",
+                    i,j,a[i].X,a[i].Y,b[j].X,b[j].Y,a[i].StageM,row.MainM3s,row.SideM3s,trunk[i].OutM3s);
+        }
+    }
+    for (double f:{-.01,1.01,std::numeric_limits<double>::quiet_NaN()})
+    {
+        key.SideShare=f;
+        assert(!F::Route(g,key,rate));
+    }
+    key.SideShare=.35;
+    for (double bad:{-1.,std::numeric_limits<double>::infinity()})
+        assert(!F::Route(g,key,[&](int r,int i,std::uint32_t area){return r==3?bad:rate(r,i,area);}));
+    assert(!F::Route(g,key,[&](int r,int i,std::uint32_t area)->std::optional<double>{
+        if (r==3 && i==1) return {};
+        return rate(r,i,area);
+    }));
+    ++key.Terrain;
+    assert(!F::Route(g,key,rate));
+}
+
 int main(int argc,char** argv)
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
@@ -116,4 +167,5 @@ int main(int argc,char** argv)
     Overlap();
     Survey(g,chart);
     P::Proof::Water(g,chart);
+    Discharge(g);
 }
