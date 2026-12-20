@@ -42,6 +42,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    if (Command==TEXT("PineFoot") && Camera)
+    {
+        const auto* Forest=PC.GetWorld()->GetSubsystem<ULivingLandscape>();
+        return Forest && Forest->PineFoot(Island,PC);
+    }
     if (Command.StartsWith(TEXT("Sky")))
     {
         const TCHAR* Flags=FCommandLine::Get();

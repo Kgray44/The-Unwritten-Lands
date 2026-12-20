@@ -115,6 +115,7 @@ public:
     // sweep to the registered log. Never supplies a shelter or load grant.
     void ObserveFallenHit(const AIsland& Island,const FHitResult& Hit,FGuid Craft) const;
     bool PendingArch(const AIsland& Island,uint64 Event,uint64 Parent,uint32 Resident) const;
+    bool PineFoot(AIsland& Island,APlayerController& PC) const;
     bool StormView(AIsland& Island,bool Positive,FVector& EyeCm,FVector& TargetCm) const;
     bool StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zephyr::TrunkAir::Borrow& Out) const;
 #endif

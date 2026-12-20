@@ -100,6 +100,10 @@ public:
     void WithdrawWarrens(const AIsland& Land,uint64 Generation);
 #if WITH_EDITOR
     bool ReviewWarren(const FString& Name,const FString& Mode);
+#if UE_BUILD_DEVELOPMENT
+    bool WindfallCue(const AIsland& Land,uint64 Generation,FVector Body,
+                     bool Wary,int32& CueCode,double& Range,double& Speed,double& Now) const;
+#endif
     // Optional synchronous observation after a successful V10 binding.
     bool InspectWindfall(const AIsland& Land,const Verdant::Relics::FirstGrowth::Candidates& Sites,
                          const Verdant::Relics::Bodies::FHost& Stage,uint64 Ticket,

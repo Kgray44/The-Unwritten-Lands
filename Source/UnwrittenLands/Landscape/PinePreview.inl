@@ -1,6 +1,11 @@
 // Unattended editor cinematography only. The study has no resident, path grant,
 // perception target or collision. Keep its lifetime shorter than the survey.
 #include "../Wildlife/WildRigStudy.h"
+#include "../Wildlife/WildWindfall.h"
+#include "../Wildlife/LivingWilds.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -17,6 +22,62 @@ struct FPinePreview
     TStrongObjectPtr<UWildRigStudy> Draft;
     TWeakObjectPtr<USkeletalMeshComponent> Display;
     uint64 Ticket=0,First=0;
+
+    bool Choice=false;
+    int32 Cursor=0;
+    Wilds::Windfall::Decision Mind;
+
+    // Root coordinates in these samples are 6.4 cm beneath the torso.
+    FVector Body(const FTransform& Log,int32 I) const
+    {
+        const auto& Q=Samples[I];
+        return Log.TransformPosition(FVector(Q.X,Q.Y,Q.Z)+6.4*FVector(Q.NX,Q.NY,Q.NZ));
+    }
+
+    bool ClearLeg(AIsland& A,const FTransform& Log,int32 Begin,int32 End,double Now) const
+    {
+        FCollisionObjectQueryParams Objects;
+        Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+        Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+        Objects.AddObjectTypesToQuery(ECC_Pawn);
+        // Check moving obstructions at the decision points. The original
+        // continuous ground, wood, gravity and approach checks still apply.
+        for (int32 I=Begin;I<End;++I)
+        {
+            if (A.GetWorld()->SweepTestByObjectType(Body(Log,I),Body(Log,I+1),FQuat::Identity,Objects,
+                FCollisionShape::MakeSphere(5.f))) return false;
+        }
+        for (int32 I:{0,Count-1})
+        {
+            const auto P=Body(Log,I)-FVector(0.,0.,6.4);
+            double H;
+            if (!A.FloorAt(P,H) || !FMath::IsFinite(H) || A.WaterAt(P,Now).Valid ||
+                FMath::Abs(A.GetActorTransform().InverseTransformPosition(P).Z-H)>.1) return false;
+        }
+        return true;
+    }
+
+    bool Choose(AIsland& A,const FTransform& Log,int32& Step)
+    {
+        // Fixed 24 Hz editor review. Sample 12 is the last supported brace.
+        if (Cursor>=Count) {Step=Cursor++;return true;}
+        auto* Wildlife=A.GetWorld()->GetSubsystem<UWildlifeWorld>();
+        double Range=0.,Speed=0.,Now=0.;
+        int32 Cue=0;
+        const auto Here=Body(Log,FMath::Max(Cursor-1,0));
+        if (!Wildlife || !Wildlife->WindfallCue(A,Ticket,Here,Mind.Wary(),Cue,Range,Speed,Now) ||
+            !Mind.Listen(4065573845u,Now,Cue!=0)) return false;
+        const double Rain=A.RainAt(Here,Now);
+        const bool Supported=Cursor==0 || Cursor==13;
+        const bool Try=Supported && Mind.MayLeave(Rain,true);
+        const bool Open=Try && ClearLeg(A,Log,Cursor==0?0:12,Cursor==0?12:Count-1,Now);
+        const bool Wait=Supported && !Mind.MayLeave(Rain,Open);
+        UE_LOG(LogTemp,Display,TEXT("PINE_CHOICE ticket=%llu time=%.5f cursor=%d range=%.4f speed=%.4f cue=%d until=%.5f rain=%.4f checked=%d open=%d wait=%d"),
+            Ticket,Now,Cursor,Range,Speed,Cue,Mind.QuietUntil,Rain,int(Try),int(Open),int(Wait));
+        if (Wait) {Step=-1;return true;}
+        Step=Cursor++;
+        return true;
+    }
 
     static bool Requested(AIsland& A)
     {
@@ -39,11 +100,16 @@ struct FPinePreview
         Draft.Reset();
         Samples.Reset();
         Ticket=First=0;
+        Choice=false;
+        Cursor=0;
+        Mind={};
     }
     void Start(uint64 Generation)
     {
         Clear();
         const bool Slow=Verdant::Wildwood::ReviewLayer(TEXT("PineGladeDetail"));
+        Choice=Verdant::Wildwood::ReviewLayer(TEXT("PineChoice"));
+        if (Choice && Slow) return;
         Count=Slow ? 95 : 38;
         const TCHAR* File=Slow ? TEXT("Local/Fauna/PineWindfall-147.frames") : TEXT("Local/Fauna/PineWindfall-147.24frames");
         const TCHAR* Expected=Slow ? TEXT("647E882DF7DADED2FEBC10365B5A85FEF4B93694") : TEXT("6D3BDFE61C9CEC3ADCDE23C0CE2B29522374BDBA");
@@ -70,7 +136,7 @@ struct FPinePreview
         FMemory::Memcpy(Samples.GetData(),Bytes.GetData(),Bytes.Num());
         Draft.Reset(Study);
         Ticket=Generation;
-        First=GFrameCounter+510;
+        First=GFrameCounter+(Choice ? 240 : 510);
         UE_LOG(LogTemp,Display,TEXT("PINE_READY generation=%llu start=%llu"),Ticket,First);
     }
 
@@ -82,9 +148,8 @@ struct FPinePreview
         const auto& Trial=S.WoodTrial;
         const auto& Survey=S.RecoverySurvey;
         // Hold the starting stance while the renderer prepares this private material.
-        const int32 Step=int32(int64(GFrameCounter)-int64(First));
-        const int32 Index=FMath::Clamp(Step,0,Count-1);
-        if (Step>=Count+24 || !Island || !Draft.IsValid() || !IsValid(Draft->AuthorBody.Get()) ||
+        int32 Step=int32(int64(GFrameCounter)-int64(First));
+        if ((Choice ? Cursor>=Count+24 : Step>=Count+24) || !Island || !Draft.IsValid() || !IsValid(Draft->AuthorBody.Get()) ||
             !Survey.Complete || Survey.Ticket!=Ticket || !Survey.Current(S,*Island) ||
             !Trial.PineStudy() || Trial.Storm->Fallen.Id!=Verdant::Relics::Survivor::SpruceLog)
         {
@@ -105,11 +170,14 @@ struct FPinePreview
         }
         auto* Part=Display.Get();
         if (!Part || !Part->IsRegistered() || Part->GetOwner()!=Island || Part->IsCollisionEnabled()) { Clear(); return; }
+        const auto Log=Verdant::Relics::Bodies::Local(Trial.Storm->Fallen.Bed.Pose)*Island->GetActorTransform();
+        if (Choice && Step>=0 && !Choose(*Island,Log,Step)) {Clear();return;}
         if ((Step<0 && Step!=-120) || Step>=Count) return;
+        const int32 Index=FMath::Max(Step,0);
         const FSample& Q=Samples[Index];
         const FTransform Pose(FRotationMatrix::MakeFromXZ(FVector(Q.FX,Q.FY,Q.FZ),FVector(Q.NX,Q.NY,Q.NZ)).ToQuat(),
             FVector(Q.X,Q.Y,Q.Z));
-        Part->SetWorldTransform(Pose*Verdant::Relics::Bodies::Local(Trial.Storm->Fallen.Bed.Pose)*Island->GetActorTransform());
+        Part->SetWorldTransform(Pose*Log);
         if (Step==-120 || (Index>0 && Samples[Index-1].Role!=Q.Role))
         {
             Part->SetAnimation(Draft->ReviewedRoles.FindRef(Action(Q.Role)).Get());

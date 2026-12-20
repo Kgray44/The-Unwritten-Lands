@@ -8,6 +8,38 @@
 #include "../Verdant/Relics/BarkPathUE.h"
 #endif
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Sample this candidate through the same visitor anchors, clock, visibility
+// and hearing rules as a foraging climber. No census or camera mutation.
+bool UWildlifeWorld::WindfallCue(const AIsland& Land,uint64 Generation,FVector Body,
+    bool Wary,int32& CueCode,double& Range,double& Speed,double& Now) const
+{
+    const auto* Animals=Host.Get();
+    auto* World=GetWorld();
+    if (!IsInGameThread() || !Animals || !Animals->HasAuthority() || Animals->Island!=&Land ||
+        !World || Land.GetWorld()!=World || !World->GetGameState() || Land.GetNetMode()!=NM_Standalone ||
+        !Generation || Generation!=ShelterLease.Active || !Animals->SheltersCurrent() ||
+        Animals->Census.World!=Land.WorldId || Body.ContainsNaN()) return false;
+    Now=World->GetGameState()->GetServerWorldTimeSeconds();
+    auto* PC=World->GetFirstPlayerController();
+    APawn* Pawn=PC ? PC->GetPawn() : nullptr;
+    if (!IsValid(Pawn) || Animals->Visitors.Num()!=1) return false;
+    const auto& Visitor=Animals->Visitors[0];
+    if (Visitor.Pawn.Get()!=Pawn || Now<Visitor.Since) return false;
+    const auto Feet=Pawn->GetNavAgentLocation();
+    Speed=Pawn->GetVelocity().Size2D()*.01;
+    Range=FVector::Dist2D(Feet,Body)*.01;
+    if (Feet.ContainsNaN() || !FMath::IsFinite(Speed) || !FMath::IsFinite(Range)) return false;
+    const bool Still=Wilds::StillAtAnchor(Speed,.0001*FVector::DistSquared(Visitor.Anchor,Feet));
+    const Wilds::Encounter Sample{Range*Range,(Feet.Z-Body.Z)*.01,Speed,Still?Now-Visitor.Since:0.};
+    const auto Cue=Wilds::Notice(Wilds::Squirrel,Sample,Wary);
+    const bool Blocked=Cue==Wilds::Cue::Sight && World->LineTraceTestByObjectType(
+        Body,Feet+FVector(0.,0.,148.),FCollisionObjectQueryParams(ECC_WorldStatic));
+    CueCode=Wilds::Perceived(Cue,Blocked)?int32(Cue):0;
+    return true;
+}
+#endif
+
 #if WITH_EDITOR
 bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
     const Verdant::Relics::FirstGrowth::Candidates& Sites,const Verdant::Relics::Bodies::FHost& Stage,

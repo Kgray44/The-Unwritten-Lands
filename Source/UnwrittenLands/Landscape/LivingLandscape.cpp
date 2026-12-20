@@ -2245,6 +2245,48 @@ void ULivingLandscape::ObserveFallenHit(const AIsland& Island,const FHitResult& 
 
 // Two fixed, opposing survey eyes. A blocked side stays unavailable.
 // Use the same installation, terrain and surviving tree as airborne litter.
+bool ULivingLandscape::PineFoot(AIsland& Island,APlayerController& PC) const
+{
+    if (!Stand || !Stand->Pine.Choice || !Stand->Pine.Ticket ||
+        !Stand->RecoverySurvey.Complete || !Stand->RecoverySurvey.Current(*Stand,Island) ||
+        !FPinePreview::Requested(Island) || !Verdant::Wildwood::ReviewLayer(TEXT("PineApproach")) ||
+        PC.GetWorld()!=Island.GetWorld() || !PC.IsLocalController()) return false;
+    auto* Walker=PC.GetCharacter();
+    if (!Walker || !Walker->GetCharacterMovement() || !Walker->GetCapsuleComponent()) return false;
+    const auto Root=Island.GetActorTransform();
+    const auto Log=Verdant::Relics::Bodies::Local(Stand->WoodTrial.Storm->Fallen.Bed.Pose)*Root;
+    const auto Start=Log.TransformPosition(FVector(248.5,-82.,0.));
+    const auto* Capsule=Walker->GetCapsuleComponent();
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    FCollisionQueryParams Query;
+    Query.AddIgnoredActor(Walker);
+    const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Half);
+    // This test sets the walker down once. All subsequent travel is player
+    // input. The detached camera remains stationary throughout the encounter.
+    for (double Offset:{0.,-60.,60.,-120.,120.})
+    {
+        auto Spot=Log.TransformPosition(FVector(248.5+Offset,-416.,0.));
+        double Height;
+        if (!Island.FloorAt(Spot,Height)) continue;
+        auto Local=Root.InverseTransformPosition(Spot);
+        Local.Z=Height;
+        Spot=Root.TransformPosition(Local);
+        const auto Position=Spot+FVector(0.,0.,Half+4.);
+        FHitResult Hit;
+        if (!Island.GetWorld()->LineTraceSingleByChannel(Hit,Position,Spot-FVector(0.,0.,10.),ECC_Visibility,Query) ||
+            Hit.GetComponent()!=Stand->WoodTrial.Bed.Get() || FMath::Abs(Hit.ImpactPoint.Z-Spot.Z)>3. ||
+            Hit.ImpactNormal.Z<.88 || Island.WaterAt(Spot,Island.GetWorld()->GetTimeSeconds()).Valid ||
+            Island.GetWorld()->OverlapBlockingTestByChannel(Position,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
+        const auto Facing=(Start-Position).GetSafeNormal2D().Rotation();
+        if (!Walker->TeleportTo(Position,Facing) || !Walker->GetActorLocation().Equals(Position,5.)) return false;
+        Walker->GetCharacterMovement()->StopMovementImmediately();
+        PC.SetControlRotation(Facing);
+        UE_LOG(LogTemp,Display,TEXT("PINE_FOOT ticket=%llu range=%.4f"),Stand->Pine.Ticket,.01*FVector::Dist2D(Spot,Start));
+        return true;
+    }
+    return false;
+}
+
 bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FVector& TargetCm) const
 {
     if (!Stand || !Stand->WoodTrial.Storm || !Island.GetWorld() ||

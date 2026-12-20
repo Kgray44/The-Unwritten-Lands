@@ -116,3 +116,20 @@ and unique captures. Inspect actual images separately for the first coat,
 paw placement and the far landing. The isolated draft and this temporary
 preview must never enter the resident list. Remove the motion switch and
 mount for the ordinary field control.
+
+## Responding to a walker
+
+For the 24 Hz crossing only, add -PineChoice and replace PineScene.py
+with PineChoice.py --mode Quiet. Repeat from fresh profiles with
+-PineApproach and --mode Approach or --mode Interrupt. PineFoot places
+the observer once on checked terrain. W and S exercise ordinary locomotion.
+StormLeft retains the same detached camera. The animal only receives the
+actual position, velocity, elapsed stillness and sight test. An approach
+during a leap can defer the next departure. The two jumps remain committed.
+
+Use PineChoice.py --mode Approach --check QUIET_LOG APPROACH_LOG and
+--mode Interrupt --check QUIET_LOG INTERRUPT_LOG. Run PineChoice.cpp
+separately with C++20, assertions, precise floats and warnings as errors.
+This is a private encounter at a nominated site. Validate natural route
+selection, active population admission, body and foot contacts, escape and
+return before adding any home to a fresh world. No timing or network verdict.
