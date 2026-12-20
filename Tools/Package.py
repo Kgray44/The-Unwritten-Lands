@@ -98,7 +98,7 @@ def playing(*, review_pid=None):
                 try:
                     # Only a private offscreen capture under this review's
                     # wrapper. A normal game or second process still wins.
-                    if any(parent.pid == review_pid for parent in p.parents()):
+                    if p.pid == review_pid or any(parent.pid == review_pid for parent in p.parents()):
                         args = {s.lower() for s in p.cmdline()}
                         if {"-unattended", "-renderoffscreen", "-savetouserdir"} <= args and any(
                             Path(s.split("=",1)[1]).resolve().parent == (ROOT/"Tests").resolve()
@@ -131,7 +131,7 @@ def playing(*, review_pid=None):
     return False
 
 
-def start_phase(args, out):
+def start_phase(args, out, *, env=None):
     # Hashing the stage and checking storage can take seconds. The launcher
     # may have acquired a lease in that gap. Check again under its lock,
     # then release immediately so the player never waits for the phase.
@@ -149,6 +149,7 @@ def start_phase(args, out):
             return sp.Popen(
                 args,
                 stdout=out,
+                env=env,
                 stderr=sp.STDOUT,
                 creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS,
             )
@@ -165,6 +166,50 @@ def run(args, log):
                 preflight()
         if code:
             raise RuntimeError(f"{log.name} exit {code}")
+
+
+def run_smoke(args, process_log):
+    """A player can arrive after admission. Only the private test can yield."""
+    from Performance.Governor.Handoff import wait_for_phase
+    def argument(key):
+        value, = (str(s).split("=", 1)[1] for s in args if str(s).lower().startswith(key))
+        return Path(value)
+    profile, log = argument("-userdir="), argument("-abslog=")
+    files = ((profile, ROOT / "Tests"), (log, LOG), (process_log, LOG))
+    def validate():
+        for path, parent in files:
+            if (path.parent != parent or path.resolve() != parent.resolve() / path.name
+                    or path.is_symlink() or getattr(path, "is_junction", lambda: False)()):
+                raise RuntimeError("Private smoke paths required")
+        if not re.fullmatch(r"(?:BookRoute-[A-Za-z]+|PlayerProof-Window)?[0-9]{3,}", profile.name):
+            raise RuntimeError("Unexpected smoke profile")
+    validate()
+    if profile.exists() or log.exists():
+        raise RuntimeError("Smoke requires fresh evidence")
+    while True:
+        attempt = str(time.time_ns())
+        signal = LOG / ("smoke-" + attempt + ".yield")
+        env = {**os.environ, "UNWRITTEN_REVIEW_ROOT": str(ROOT), "UNWRITTEN_SMOKE_SIGNAL": str(signal)}
+        with process_log.open("ab") as out:
+            child = start_phase([*args, "-GenesisPackageSmoke"], out, env=env)
+            code, overlap = wait_for_phase(child, lambda: playing(review_pid=child.pid),
+                                            lambda: signal.touch(exist_ok=False), preflight)
+        if not code:
+            return
+        # Never relabel a crash as a player interruption. A zero exit with
+        # observed overlap is also ineligible for a performance receipt.
+        acknowledged = log.exists() and "GENESIS_SMOKE YIELD player launch" in log.read_text(errors="replace")
+        if code != 75 or not (acknowledged or (overlap and child.returncode == 0)):
+            raise RuntimeError(f"{process_log.name} exit {code}")
+        player_window()
+        preflight()
+        validate()
+        for path, _ in files:
+            if path.exists():
+                partial = path.with_name(path.name + ".partial-" + attempt)
+                if partial.exists():
+                    raise RuntimeError("Prior smoke evidence exists")
+                path.rename(partial)
 
 
 def build_header(job):
@@ -766,7 +811,7 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
     old = os.environ.get("UNWRITTEN_REVIEW_ROOT")
     os.environ["UNWRITTEN_REVIEW_ROOT"] = str(ROOT)
     try:
-        run([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
+        run_smoke([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
              "-BookRoute", "-CoveMenuReview", "-WaymarkTest", "-SaveToUserDir", f"-UserDir={profile}",
              "-WildsAudit", "-ReachAudit", "-ReachVerify", "-Windowed", "-ForceRes", "-ResX=1280",
              "-ResY=720", "-Deterministic", "-fps=24", "-seconds=59", "-NoIni", f"-abslog={log}",
@@ -1317,7 +1362,7 @@ def smoke_fitting(job, key, slot):
     log = LOG / (key + "-Creator.log")
     if profile.exists() or log.exists():
         raise SmokeFailed("Creator needs a fresh isolated profile")
-    run([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
+    run_smoke([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
          "-SaveToUserDir", f"-UserDir={profile}", "-Windowed", "-ForceRes", "-ResX=1280",
          "-ResY=720", "-Deterministic", "-fps=24", "-seconds=21", "-NoIni", "-NoScreenMessages",
          f"-abslog={log}", "-ExecCmds=CsvProfile FRAMES=470", "-csvExecCmds=" + fitting_input()],
@@ -1333,7 +1378,7 @@ def smoke(job):
     slot = SLOTS / str(job["id"])
     log = LOG / (key + "-Smoke.log")
     banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
-    run(
+    run_smoke(
         [
             slot / "Windows/UnwrittenLands.exe",
             "-unattended",

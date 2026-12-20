@@ -8,16 +8,16 @@
 #include "RunningBuild.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "UnrealClient.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
-#include "Misc/Paths.h"
 #endif
 
 // A review may already be running when the owner launches Play. Only a
 // leased, isolated offscreen game can volunteer to exit. Never exit an
-// authoring editor, cook, packaged game or an interactive play session.
+// authoring editor, cook or an interactive play session.
 class FUnwrittenReviewModule final : public FDefaultGameModuleImpl
 {
     TUniquePtr<Unwritten::Observatory::FEngineSession> Capture;
@@ -100,12 +100,30 @@ public:
         if (FParse::Param(Args,TEXT("ObservatoryReview")))
             if (auto* Session=GetCapture(true)) Review=Session->Start(1000./60.);
         const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD"));
+#elif UE_BUILD_DEVELOPMENT
+        const TCHAR* Args=FCommandLine::Get();
+        if (IsRunningCommandlet() || !FApp::IsUnattended() ||
+            !FParse::Param(Args,TEXT("GenesisPackageSmoke")) || !FParse::Param(Args,TEXT("unattended")) ||
+            !FParse::Param(Args,TEXT("RenderOffscreen")) || !FParse::Param(Args,TEXT("SaveToUserDir"))) return;
+        const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
+        const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));
+        FString Dir;
+        if (Root.IsEmpty() || FPaths::IsRelative(Root) || !FParse::Value(Args,TEXT("UserDir="),Dir) ||
+            FPaths::IsRelative(Dir) || !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")) ||
+            !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir) ||
+            !Signal.EndsWith(TEXT(".yield")) || !FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))) return;
+#endif
+#if WITH_EDITOR || UE_BUILD_DEVELOPMENT
         PlayerCheck=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Root,Signal](float)
         {
             TArray<FString> Markers;
             IFileManager::Get().FindFiles(Markers,*(Root / TEXT("lease-*")),true,false);
             if (Markers.IsEmpty() && (Signal.IsEmpty() || !IFileManager::Get().FileExists(*Signal))) return true;
+#if WITH_EDITOR
             UE_LOG(LogTemp,Display,TEXT("GENESIS_REVIEW YIELD player launch"));
+#else
+            UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));
+#endif
             FPlatformMisc::RequestExitWithStatus(false,75);
             return false;
         }),.25f);
