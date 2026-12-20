@@ -1,5 +1,14 @@
 # Genesis delivery log
 
+## 148 integration checks
+
+Windows 147 is the verified checkpoint at `e2b73afe`. In solo Wildwood the lift sets up when the winch is ready and the player stands still within 30 cm of the original landing. Both editor ascent routes reached the deck. Natural powered anchors remain unavailable.
+
+* **Geography.** Surveying a world uses a separate cancellable 2,048 m terrain with one-metre spacing. The C++ preview for the tidal outlet and glacial spur returned 50% land on the pilot chart. The survey has no travel or save operation.
+* **Forest.** Banks148A and B at `d0687dc0` both admitted two alders and ten willows. All 23 matched vegetation readings on the opening walk were unchanged. Twelve hillside additions failed to close the bare slope in the final view. This walk missed the river. The private Unreal authoring run saved spruce, maple and birch materials. Independent verification was interrupted under memory pressure. No mixed stand or new animal has been accepted for play.
+* **Timber.** The engineering check used eleven contacts on the same weathered maple recorded by the forest and checked all 477 occupied areas. The grip, brace and mechanical ratings are test assumptions. No log is movable in play.
+* **Workshop.** Depth148A hit the expected automatic seat, coarse and fine offsets, rejected the overlapping preview and preserved the installed depth after Undo and Redo. The combined shaft check failed. Keep this route open.
+
 ## 147 source integration
 
 Windows 146 was published from `4ba1e114`. See the [fourteen outcomes, controls and open checks](VERDANT-146-DELIVERY.md). Pier147J at `9b83e7ba` passed first-person ascent in standalone editor play with W released during the supported step. The original check expected a longer press. `4ad16b31` separates those sequences. Use `--hold --through` for the longer one. Bench147A compiled the combined Development Editor at 61b34c71. Pier147K passed the third-person continuous pull in standalone editor play on that revision. The hook seated on the first shot, took 64 powered updates and spent 2,402.10 J. W was released during the step and the character was grounded on deck before and after stowing. Walking back to the lift, outside Workshop E and the in-game shaft controls still require player-route checks. No performance comparison during owner play.
