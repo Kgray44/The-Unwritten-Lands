@@ -1,5 +1,7 @@
 # Exploring a seed from the survey map
 
+See also [Waterfall cliffs](CragWalk.md) for registered wall checks and saved views.
+
 Choose **Survey a world** in solo play. Use **Enter a seed**, type `232` and press Enter. Once the survey finishes choose **Walk the terrain**. Walk with WASD and look with the arrows. Space raises the viewpoint above the same ground. F switches between the grove and a surveyed upper bank if the second site passed its contact checks. Press O or the right shoulder button to photograph a view. Escape returns to the map. The survey releases the draft when closed. A saved viewpoint rebuilds the landscape from its seed and checks it before opening. The survey begins with the character at home. E transfers the same character onto checked ground until you leave the visit.
 
 ## Repeatable check

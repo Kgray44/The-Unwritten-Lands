@@ -24,6 +24,17 @@ class View(unittest.TestCase):
             record=decode(encode(seed=value))
             self.assertEqual((value,997791553002,-90.),(record[0],record[6],record[-1][4]))
 
+    def test_shore_version(self):
+        new=encode(art=8401 | (3<<16))
+        self.assertEqual(decode(new,True),decode(encode()))
+        for bits in range(8):
+            if bits!=3:
+                with self.assertRaises(AssertionError):
+                    decode(encode(art=8401 | (bits<<16)),True)
+            if bits:
+                with self.assertRaises(AssertionError):
+                    decode(encode(art=8401 | (bits<<16)))
+
     def test_each_byte(self):
         data=encode()
         for n,v in enumerate(data):

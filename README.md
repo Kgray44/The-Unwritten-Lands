@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Fractured waterfall cliffs](docs/STATUS.md#fractured-waterfall-cliffs)** · In solo play choose F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Press F for the river and E to walk. Try 204 and 17437 for different wall profiles. [Repeatable route](Tests/WayfinderII/CragWalk.md).
+
 **[On foot at the riverbank spruce](docs/STATUS.md#on-foot-at-the-riverbank-spruce)** · Standalone editor. On the survey route below press E at ground level to walk as your character, V to switch perspective and E to resume surveying. At the river press T for a spruce where available. K saves a viewpoint. Reopen it through **Open view → Return to saved view**. The original journey stays separate.
 
 **[Photograph the falls · Windows 160](docs/STATUS.md#surveying-three-rivers-in-windows-160)** · F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Use WASD and the arrows. Press F for the upper bank, O to take a clean photograph, Space for the overhead view and Escape to return to the map. Try 204 and 17437 for two more valleys. Windows 160 uses a survey camera with the character at home.

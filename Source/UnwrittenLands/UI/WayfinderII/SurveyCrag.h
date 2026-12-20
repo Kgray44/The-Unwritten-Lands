@@ -1,0 +1,147 @@
+#pragma once
+#include "SurveyForest.h"
+#include "../../Verdant/Aesthetica/FallFacet.h"
+#include "../../Verdant/Terra/ProvinceCrag.h"
+
+namespace WayfinderII::SurveyHost
+{
+namespace Crag=Terra::Province::Crag;
+struct FCragLayer
+{
+    FProcMeshSection Section;
+    TArray<Crag::Block> Blocks;
+    int Left=0,Right=0;
+    double Peak=0.;
+    uint64 Signature=14695981039346656037ull;
+
+    template<class Keep>
+    bool Prepare(const Terra::Province::Ground& Ground,const Terra::Province::Survey::Grid& Grid,
+        const FSurveyGrove& Grove,const FSurveyGrove& Bank,const Keep& Current)
+    {
+        if (!Grid.Fall || FParse::Param(FCommandLine::Get(),TEXT("NoProvinceCrags"))) return true;
+        const auto Clear=[&](const Crag::Block& Block){
+            for (const auto* Area:{&Grove,&Bank})
+            {
+                for (const auto& T:Area->Trees)
+                    if (Crag::Touches(Block,T.Stem.X,T.Stem.Y,T.CrownM+.06)) return false;
+                if (Area->Lower)
+                    for (const auto& R:Area->Lower->Read())
+                        if (Crag::Touches(Block,R.Pose.Pivot.X,R.Pose.Pivot.Y,R.RadiusM+.06)) return false;
+                for (const auto& F:Area->Field)
+                {
+                    const auto P=F.TransformPosition(FVector(0.,0.,-6.))*.01;
+                    if (Crag::Touches(Block,P.X,P.Y,.88*F.GetScale3D().X+.02)) return false;
+                }
+                for (unsigned J=0;J<Area->Portrait.Count;++J)
+                {
+                    const auto& Frame=Area->Portrait.Views[J];
+                    if (Crag::Touches(Block,Frame.X,Frame.Y,.85)) return false;
+                }
+            }
+            return true;
+        };
+        const auto Position=[](Crag::Point P){return FVector(P.X,P.Y,P.Z)*100.;};
+        Section.bEnableCollision=true;
+        auto& V=Section.ProcVertexBuffer;
+        auto& I=Section.ProcIndexBuffer;
+        bool Good=true;
+        const auto Add=[&](const Crag::Block& Block){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FParse::Param(FCommandLine::Get(),TEXT("ProvinceRockAudit")))
+                UE_LOG(LogTemp,Display,TEXT("RIB %u %u %d %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g"),
+                    unsigned(Ground.Seed()),Block.Key,Block.Side,Block.Centre.X,Block.Centre.Y,Block.Centre.Z,
+                    Block.AxisX,Block.AxisY,Block.HalfLength,Block.HalfWidth,Block.Height);
+#endif
+            Blocks.Add(Block);
+            if (Block.Side>0) ++Left;
+            else ++Right;
+            Peak=FMath::Max(Peak,Block.Height);
+            Crag::Fracture(Block,[&](Crag::Point A,Crag::Point B,Crag::Point C,double Tone){
+                const FVector X=Position(A),Y=Position(B),Z=Position(C);
+                const auto Normal=FVector::CrossProduct(Y-X,Z-X).GetSafeNormal();
+                const auto Binding=Verdant::Aesthetica::FallFacet::Bind(Normal.X,Normal.Y,Normal.Z,
+                    .01*FMath::Min3(X.Z,Y.Z,Z.Z));
+                const auto Axis=Binding ? FVector(Binding->Tx,Binding->Ty,Binding->Tz) : (Y-X).GetSafeNormal();
+                if (!Axis.IsNormalized() || !Normal.IsNormalized()) {Good=false;return;}
+                const float Light=float(Tone);
+                const FColor Grey=FLinearColor(.13f*Light,.115f*Light,.102f*Light,0.f).ToFColor(false);
+                // The outward geometric cross is CCW. UE fronts use the
+                // opposite winding. Keep each plane's exact hard normal.
+                for (const auto P:{X,Z,Y})
+                {
+                    FProcMeshVertex Vertex;
+                    Vertex.Position=P;
+                    for (const double Coord:{P.X,P.Y,P.Z})
+                        Signature=(Signature^uint64(FMath::RoundToInt64(Coord*10.)))*1099511628211ull;
+                    Vertex.Normal=Normal;
+                    Vertex.Tangent=FProcMeshTangent(Axis,Binding && Binding->FlipY);
+                    Vertex.Color=Grey;
+                    Vertex.UV0=FVector2D(P.X,P.Z)*.005;
+                    Vertex.UV1=FVector2D(0.,Binding ? Binding->BankY : 0.);
+                    Section.SectionLocalBox+=P;
+                    I.Add(V.Add(Vertex));
+                }
+            });
+        };
+        return Crag::Build(Ground,Grid,Current,Clear,Add) && Good && I.Num()==420*(Left+Right);
+    }
+
+    bool Mount(AActor& Host,FVector Origin,UMaterialInterface* Surface,
+               TWeakObjectPtr<UProceduralMeshComponent>& InstalledBody) const
+    {
+        if (!Left && !Right) return true;
+        if (!Surface) return false;
+        auto* Rock=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
+        Rock->SetAbsolute(true,true,true);
+        Rock->SetWorldLocation(Origin);
+        Rock->SetCanEverAffectNavigation(false);
+        Rock->SetGenerateOverlapEvents(false);
+        Rock->SetCollisionObjectType(ECC_WorldStatic);
+        Rock->SetCollisionResponseToAllChannels(ECR_Ignore);
+        for (auto Channel:{ECC_Pawn,ECC_Camera,ECC_Visibility}) Rock->SetCollisionResponseToChannel(Channel,ECR_Block);
+        Rock->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Rock->bUseAsyncCooking=false;
+        Rock->bUseComplexAsSimpleCollision=true;
+        Rock->SetMaterial(0,Surface);
+        Rock->SetProcMeshSection(0,Section);
+        Rock->RegisterComponent();
+        const auto* Installed=Rock->GetProcMeshSection(0);
+        const bool Ready=Rock->IsRegistered() && Rock->IsPhysicsStateCreated() && Rock->GetMaterial(0)==Surface &&
+            Rock->GetComponentLocation().Equals(Origin,.001) && Installed && Installed->bEnableCollision &&
+            Installed->ProcIndexBuffer==Section.ProcIndexBuffer;
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_CRAG left=%d right=%d faces=%d height=%.3f ready=%d stamp=%016llx"),
+            Left,Right,Section.ProcIndexBuffer.Num()/3,Peak,int(Ready),Signature);
+        if (Ready) InstalledBody=Rock;
+        return Ready;
+    }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static void Inspect(APlayerController& PC,UProceduralMeshComponent* Rock)
+    {
+        int X=0,Y=0;
+        PC.GetViewportSize(X,Y);
+        if (X<=0 || Y<=0 || !Rock || !Rock->IsRegistered() || !Rock->IsPhysicsStateCreated()) return;
+        FCollisionQueryParams Params;
+        Params.AddIgnoredActor(PC.GetPawn());
+        int Rays=0,Hits=0,Upright=0;
+        double Nearest=1.e6;
+        for (int I=0;I<57;++I)
+        for (int J=0;J<32;++J)
+        {
+            FVector P,D;
+            if (!PC.DeprojectScreenPositionToWorld(float((I+.5)*X/57.),float((J+.5)*Y/32.),P,D)) continue;
+            ++Rays;
+            FHitResult Hit;
+            if (PC.GetWorld()->LineTraceSingleByChannel(Hit,P,P+D*7500.,ECC_Pawn,Params) &&
+                Hit.GetComponent()==Rock)
+            {
+                ++Hits;
+                Upright+=int(FMath::Abs(Hit.ImpactNormal.Z)<.34);
+                Nearest=FMath::Min(Nearest,double(Hit.Distance));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_CRAG_VIEW rays=%d rock=%d steep=%d near_cm=%.1f"),
+            Rays,Hits,Upright,Nearest);
+    }
+#endif
+};
+}

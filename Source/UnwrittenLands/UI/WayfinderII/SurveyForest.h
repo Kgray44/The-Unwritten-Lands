@@ -200,26 +200,69 @@ struct FSurveyGrove
         // The meadow follows the *accepted* canopy. Fit the root plane
         // against every intersected metre triangle including the diagonal.
         const Coast::Field Noise{Ground.Seed(),1024.,1.};
-        for (int J=-40;J<40;++J)
+        constexpr int Span=80;
+        const int West=FMath::FloorToInt(Focus.X)-Span/2;
+        const int South=FMath::FloorToInt(Focus.Y)-Span/2;
+        struct FSample {double X,Y,Shade; bool Base;};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ProvinceRockAudit"));
+        int32 Comparisons=0;
+#endif
+        for (int V=South;V<South+Span;++V)
         {
             if (Cancelled.load()) return false;
-            for (int I=-40;I<40;++I)
+            FSample Line[Span]{};
+            for (int U=West;U<West+Span;++U)
             {
-                const int U=FMath::FloorToInt(Focus.X)+I,V=FMath::FloorToInt(Focus.Y)+J;
+                auto& Sample=Line[U-West];
+                Sample.X=U+.06+.88*Coast::Unit(Noise.Seed,U,V,11600);
+                Sample.Y=V+.06+.88*Coast::Unit(Noise.Seed,U,V,11601);
+            }
+            // Jitter stays within its own metre cell. Preserve roster order
+            // and evaluate the exact original distance inside the broad phase.
+            for (const auto& Tree:Trees)
+            {
+                const int Reach=FMath::CeilToInt(FMath::Max(1.2,Tree.CrownM));
+                if (FMath::Abs(V-FMath::FloorToInt(Tree.Stem.Y))>Reach) continue;
+                const int Root=FMath::FloorToInt(Tree.Stem.X);
+                const int Stop=FMath::Min(West+Span,Root+Reach+1);
+                for (int U=FMath::Max(West,Root-Reach);U<Stop;++U)
+                {
+                    auto& Sample=Line[U-West];
+                    if (Sample.Base) continue;
+                    const double DX=Sample.X-Tree.Stem.X,DY=Sample.Y-Tree.Stem.Y;
+                    const double D2=DX*DX+DY*DY;
+                    if (D2<1.44) Sample.Base=true;
+                    else Sample.Shade=FMath::Max(Sample.Shade,1.-D2/(Tree.CrownM*Tree.CrownM));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    ++Comparisons;
+#endif
+                }
+            }
+            for (int U=West;U<West+Span;++U)
+            {
                 const auto Roll=[&](int Salt){return Coast::Unit(Noise.Seed,U,V,11600+Salt);};
-                const double X=U+.06+.88*Roll(0),Y=V+.06+.88*Roll(1);
+                const auto& Sample=Line[U-West];
+                const double X=Sample.X,Y=Sample.Y;
                 const auto S=Ground.Sample(X,Y);
                 if (!S || S->Grade>.53 || S->BankM<2.6 || S->CoastM<2.6 || S->ElevationM<.5) continue;
-                double Shade=0.;
-                bool Base=false;
-                for (const auto& Tree:Trees)
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Audit)
                 {
-                    const double DX=X-Tree.Stem.X,DY=Y-Tree.Stem.Y;
-                    const double D2=DX*DX+DY*DY;
-                    if (D2<1.44) {Base=true;break;}
-                    Shade=FMath::Max(Shade,1.-D2/(Tree.CrownM*Tree.CrownM));
+                    double Full=0.;
+                    bool Base=false;
+                    for (const auto& Tree:Trees)
+                    {
+                        const double DX=X-Tree.Stem.X,DY=Y-Tree.Stem.Y;
+                        const double D2=DX*DX+DY*DY;
+                        if (D2<1.44) {Base=true;break;}
+                        Full=FMath::Max(Full,1.-D2/(Tree.CrownM*Tree.CrownM));
+                    }
+                    if (Base!=Sample.Base || Full!=Sample.Shade) return false;
                 }
-                if (Base) continue;
+#endif
+                if (Sample.Base) continue;
+                const double Shade=Sample.Shade;
                 const double Green=FMath::Clamp(.22+.53*S->Soil+.42*S->Moisture-.36*S->Bedrock-.46*Shade+
                     .43*Noise.Noise(X,Y,5.,11608),0.,.93);
                 if (Roll(2)>=Green) continue;
@@ -245,6 +288,9 @@ struct FSurveyGrove
                     FVector(Scale,Scale,Height));
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Audit) UE_LOG(LogTemp,Display,TEXT("PROVINCE_SHADE trees=%d pairs=%d"),Trees.Num(),Comparisons);
+#endif
         return !Cancelled.load();
     }
 

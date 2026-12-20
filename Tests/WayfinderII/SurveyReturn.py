@@ -9,11 +9,11 @@ import zlib
 FORMAT = '<4I2Q6QIB15dI'
 
 
-def decode(data):
+def decode(data,cliffs=False):
     assert len(data)==struct.calcsize(FORMAT)==209
     magic,seed,version,chart,layout,terrain,home,upper,plants,low,tree,model,art,site,*tail=struct.unpack(FORMAT,data)
     assert magic==0x01564c55 and version==0x53540201 and zlib.crc32(data[:-4])==tail.pop()
-    assert all((chart,layout,terrain,home,upper,plants,low,tree,model)) and site==2 and art==8401
+    assert all((chart,layout,terrain,home,upper,plants,low,tree,model)) and site==2 and art==(8401 | (3<<16 if cliffs else 0))
     for k in range(0,15,5):
         assert all(math.isfinite(v) and abs(v)<=r for v,r in zip(tail[k:k+5],(102400,102400,100000,78,180)))
         assert tail[k+3]>=-72
@@ -40,7 +40,7 @@ def commands():
     print(','.join(items))
 
 
-def check(before,after,folder):
+def check(before,after,folder,cliffs=False):
     first,again=[p.read_text(encoding='utf8',errors='replace') for p in (before,after)]
     assert before!=after and 'PROVINCE_RESTORE ' not in first and 'PROVINCE_BOOKMARK ' not in again
     for text in (first,again):
@@ -52,7 +52,10 @@ def check(before,after,folder):
         return dict(x.split('=',1) for x in record.split())
     paths=sorted(folder.glob('*.view'))
     assert len(paths)==len(rows(first,'BOOKMARK')) and paths
-    seed,terrain,home,upper,plants,low,tree,model,poses=decode(paths[-1].read_bytes())
+    seed,terrain,home,upper,plants,low,tree,model,poses=decode(paths[-1].read_bytes(),cliffs)
+    for name in ('CRAG','SHINGLE'):
+        saved,restored=rows(first,name),rows(again,name)
+        assert bool(saved)==cliffs and restored==saved[-1:],name
     restore,=rows(again,'RESTORE')
     assert restore==rows(first,'BOOKMARK')[-1]
     assert f'site=2 tree={tree} ' in restore
@@ -88,8 +91,9 @@ def check(before,after,folder):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check',type=Path,nargs=3,metavar=('FIRST','RESTART','SURVEY_PROBE'))
+    parser.add_argument('--cliffs',action='store_true')
     args=parser.parse_args()
     if args.check:
-        check(*args.check)
+        check(*args.check,cliffs=args.cliffs)
     else:
         commands()

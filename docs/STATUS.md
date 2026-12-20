@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Fractured waterfall cliffs
+
+**PASS · Unreal 5.9 standalone Development Editor, solo.** [Route and controls](../Tests/WayfinderII/CragWalk.md). Valley162AJ against Valley161W on 232, 204 and 17437 added 19, 19 and 22 fractured rock masses respectively. Both sides use seeded rock with buried bases and collision on the visible triangles. The riverbank uses the riverbed material. Earlier AH missed that material and was rejected. AJ returned 242, 181 and 281 first hits on registered rock from 1,824 pawn-channel sightlines per bank. Of those hits 173, 166 and 248 had near-vertical faces. The figures measure collision coverage from one view. Six walks, 1,974 adult trees, water levels and the spruce subjects matched the earlier route. A fresh process (Valley162AK) restored 17437, rock, bank, spruce 74892703892322, photo pose and both returns. All three view files stayed byte-identical.
+
+The map can open while the groves finish. The terrain index now retains 17 rows. The reduced grass shade search matched the exhaustive check on 55,843 candidates. No frame-time claim. Additional shelf growth is opt-in. The banks still show smooth areas near the lip, hard transitions at ground level, repeated texture and a bright band on the waterfall. Static survey water, separate from a persistent journey. Co-op and a packaged run of this revision are NOT RUN.
+
+**Windows 161 · prior package.** The published build passed its launch smoke. ShutterA161 completed all three surveys. Ground identities, six walks, subject choices and twelve photo positions matched the editor. Exact forest and lower-layer signatures FAILED across targets on all six groves. Keep that comparison open. The editor restart above checks a single target.
+
 ## On foot at the riverbank spruce
 
 **PASS · UE 5.9 Development Editor, standalone solo.** From **Survey a world** choose a seed and **Walk the terrain**. Press F to visit the upper bank if available. E takes the current character onto firm ground. Use WASD to walk, right mouse drag or the arrows to look, V to change perspective and E to return to the survey camera. Escape returns directly to the map. In the river survey, T visits an existing spruce where the grove contains one with a suitable opening, dry viewpoint and clear physical sightline. T returns to the previous river view. O takes a photograph. K saves a viewpoint separately from the home journey. Select **Open view** and then **Return to saved view** to rebuild it.

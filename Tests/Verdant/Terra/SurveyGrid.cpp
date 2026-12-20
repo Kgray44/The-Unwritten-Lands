@@ -28,12 +28,16 @@ void Test(unsigned seed)
     VERIFY_SURVEY(seed!=232 || (a && g.Digest()==0x99a651677a7bd471ull));
     long long area=0;
     int index=0,vertices=0;
-    std::vector<unsigned char> seen(2049*2049);
+    P::Survey::Rows rows;
+    std::vector<int> seen(2049*2049,-1);
     const auto node=[&](int x,int y){
         VERIFY_SURVEY(std::abs(x)<=1024 && std::abs(y)<=1024);
-        if (!seen[(y+1024)*2049+x+1024]++)
+        int& full=seen[(y+1024)*2049+x+1024];
+        int& ring=rows.At(x,y);
+        VERIFY_SURVEY(full==ring);
+        if (full<0)
         {
-            ++vertices;
+            full=ring=vertices++;
             VERIFY_SURVEY(g.At(x,y).has_value());
         }
     };

@@ -26,6 +26,9 @@ def compare(editor, windows, folder, portrait=False, repeat=False):
         pattern=r'PROVINCE_'+tag+r' ([^\r\n]+)'
         a,b=(re.findall(pattern,t) for t in (source,text))
         assert len(a)==n and a==b,(tag,a,b)
+    for tag in ('CRAG','SHINGLE'):
+        a,b=(re.findall(r'PROVINCE_'+tag+r' ([^\r\n]+)',t) for t in (source,text))
+        assert a==b and len(a) in (0,3),(tag,a,b)
     assert text.count("PROVINCE_ABORT ")==3==len(re.findall(r'PROVINCE_ABORT pieces=[1-9]\d* frames=\d+ restored=1 clear=1',text))
     shots=r'GENESIS_PHOTO position=([^\r\n]+)'
     # R=-0.000000 and R=0.000000 denote the same roll.

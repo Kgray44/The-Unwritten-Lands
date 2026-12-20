@@ -1,4 +1,7 @@
 #include "Verdant/Biosphere/SurveyPatches.h"
+#if defined(V3_SURVEY_SHELF)
+#include "Verdant/Biosphere/SurveyShelf.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -138,7 +141,81 @@ void Walk(Run control)
         std::printf("PATCH_WINDOW seed=%u upper=%u signature=%llx offers=%u attempts=%u beds=%u groups=%u young=%u fern=%u litter=%u forward_start=%u\n",
             control.Seed,n,(unsigned long long)key.Signature,stats.Open,stats.Tried,stats.Beds,stats.Patches,
             stats.Young,stats.Fern,stats.Litter,forward);
-        if (i) {lost=true;CHECK_PATCH(!plan.Recheck(*area,gate,grid,*meadow));lost=false;}
+#if defined(V3_SURVEY_SHELF)
+        // Both upper and ordinary windows use the original accepted rows.
+        // Verify append-only identity against a separate preparation, keep
+        // every existing dry/contact test above, then repeat the extension.
+        const auto trial=L::Shelf::Extend(plan,*area,gate,grid,*meadow);
+        if (!n) CHECK_PATCH(!trial && plan.Current(key));
+        else
+        {
+            CHECK_PATCH(trial && trial->Left<=8 && trial->Right<=8 && trial->Tested<=41*41*4);
+            CHECK_PATCH(trial->Triangles[1]<=16*4001 && trial->Triangles[2]<=16*1791);
+            const auto sum=trial->Young+trial->Fern;
+            CHECK_PATCH(sum==trial->Left+trial->Right && sum==trial->Lip+trial->Toe &&
+                sum%2==0 && sum<=L::Shelf::Extra && plan.Read().size()==i+sum &&
+                plan.Read().size()<=L::Limit && stats.Young+stats.Fern<=L::GreenLimit &&
+                stats.Litter==repeat.Stats().Litter && stats.Young==repeat.Stats().Young+trial->Young &&
+                stats.Fern==repeat.Stats().Fern+trial->Fern);
+            const auto after=plan.Stamp();
+            CHECK_PATCH(after.Adults==key.Adults && plan.Current(key)==(sum==0) &&
+                after.Revision==(sum ? L::ShelfEdition : L::Edition));
+            if (sum) CHECK_PATCH(!L::Shelf::Extend(plan,*area,gate,grid,*meadow));
+            for (unsigned j=0;j<i;++j)
+            {
+                const auto& p=plan.Read()[j];
+                const auto& q=repeat.Read()[j];
+                const auto same=[](const auto& u,const auto& v){
+                    return u.X==v.X && u.Y==v.Y && u.Z==v.Z;
+                };
+                CHECK_PATCH(p.Id==q.Id && p.Parent==q.Parent && p.Code==q.Code &&
+                    p.SupportM==q.SupportM && p.RadiusM==q.RadiusM && same(p.Pose.Pivot,q.Pose.Pivot) &&
+                    same(p.Pose.X,q.Pose.X) && same(p.Pose.Y,q.Pose.Y) && same(p.Pose.Z,q.Pose.Z));
+            }
+            for (unsigned j=i;j<i+sum;++j)
+            {
+                const auto& p=plan.Read()[j];
+                const auto& pos=p.Pose.Pivot;
+                CHECK_PATCH(((p.Id>>22)&15)>=14 && (L::Patch::Young(p.Code)||L::Patch::Fern(p.Code)));
+                const double need=p.RadiusM+F::GuardM;
+                CHECK_PATCH(L::Patch::Home(map.Start,pos.X,pos.Y,need) && L::Patch::Corridor(grid,pos.X,pos.Y,need) &&
+                    meadow->Clear(pos.X,pos.Y,p.SupportM));
+                const auto bed=land.Footprint(pos.X,pos.Y,need);
+                CHECK_PATCH(bed && bed->MinSoil>=.42 && bed->MaxBedrock<.50 && bed->MaxGrade<=.52);
+                for (unsigned k=0;k<j;++k)
+                {
+                    const auto& other=plan.Read()[k];
+                    CHECK_PATCH(other.Id!=p.Id && L::Patch::Separate(other,p));
+                    if (k<i) continue;
+                    const auto& q=other.Pose.Pivot;
+                    const double d=std::hypot(pos.X-q.X,pos.Y-q.Y);
+                    if ((k-i)/2==(j-i)/2) CHECK_PATCH(d<=2.55 && std::abs(q.Z-pos.Z)<=.85);
+                    else CHECK_PATCH(d>=2.75);
+                }
+                bool supported=false;
+                for (unsigned t=0;t<G::Tiles;++t) for (const auto& r:area->Tile(gate,t)->Read().Rows)
+                {
+                    const double d=std::hypot(pos.X-r.Tree.X,pos.Y-r.Tree.Y)-r.SweepM();
+                    CHECK_PATCH(d>need);
+                    supported|=r.Tree.Id==p.Parent && d<22.;
+                }
+                auto shifted=p.Pose; shifted.Pivot.Y+=.003;
+                CHECK_PATCH(supported && plan.Validate(after,j,p.Id,p.Code,p.Pose,p.Pose) &&
+                    !plan.Validate(after,j,p.Id,p.Code,shifted,p.Pose) &&
+                    !plan.Validate(after,j,p.Id,p.Code,p.Pose,shifted) &&
+                    !plan.Aligned(key,j,p.Id,p.Code,p.Pose));
+                std::printf("SHELF_ROW seed=%u id=%llu parent=%llu code=%u x=%.10f y=%.10f z=%.10f r=%.10f\n",
+                    control.Seed,(unsigned long long)p.Id,(unsigned long long)p.Parent,p.Code,pos.X,pos.Y,pos.Z,p.RadiusM);
+            }
+            const auto replay=L::Shelf::Extend(repeat,*area,gate,grid,*meadow);
+            CHECK_PATCH(replay && replay->Triangles==trial->Triangles && repeat.Current(after) && plan.Recheck(*area,gate,grid,*meadow));
+            std::printf("SHELF_WINDOW seed=%u before=%llx after=%llx tested=%u fit=%u toe=%u lip=%u left=%u right=%u young=%u fern=%u tris=%u,%u,%u,%u\n",
+                control.Seed,(unsigned long long)key.Signature,(unsigned long long)after.Signature,
+                trial->Tested,trial->Fitted,trial->Toe,trial->Lip,trial->Left,trial->Right,trial->Young,trial->Fern,
+                trial->Triangles[0],trial->Triangles[1],trial->Triangles[2],trial->Triangles[3]);
+        }
+#endif
+        if (!plan.Read().empty()) {lost=true;CHECK_PATCH(!plan.Recheck(*area,gate,grid,*meadow));lost=false;}
         stop=true;
         CHECK_PATCH(!plan.Recheck(*area,gate,grid,*meadow));
         stop=false;

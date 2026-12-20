@@ -1,5 +1,6 @@
 #pragma once
 #include "ProvinceLanding.h"
+#include <vector>
 
 namespace Terra::Province::Survey
 {
@@ -81,5 +82,21 @@ struct Grid
         }
         return current();
     }
+};
+
+class Rows
+{
+    struct Cell {int Y=-Half-1,Index=-1;};
+    static constexpr int Width=2*Half+1;
+    std::vector<Cell> Buffer;
+public:
+    Rows():Buffer(Width*(Grid::B+1)){}
+    int& At(int x,int y)
+    {
+        auto& row=Buffer[((y+Half)%(Grid::B+1))*Width+x+Half];
+        if (row.Y!=y) row={y,-1};
+        return row.Index;
+    }
+    void Free(){std::vector<Cell>().swap(Buffer);}
 };
 }

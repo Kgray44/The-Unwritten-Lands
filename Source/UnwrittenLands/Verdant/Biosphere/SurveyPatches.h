@@ -17,6 +17,7 @@ using Grid=Terra::Province::Survey::Grid;
 using Registered::Frame;
 using Registered::Vector;
 inline constexpr unsigned Edition=1, GreenLimit=48, Limit=72;
+inline constexpr unsigned ShelfEdition=0x53480001u;
 struct Key
 {
     Draw::Key Adults{};
@@ -137,14 +138,19 @@ struct Index
         }
         return count==r.Bindings[0]+r.Bindings[1]+r.Bindings[2];
     }
-    Gap Find(double x,double y,double need) const
+    Gap Find(double x,double y,double need,bool shelf=false) const
     {
         const double edge=Reach+need;
         if (x<=X+edge || x>=X+128.-edge || y<=Y+edge || y>=Y+128.-edge) return {};
         const int u=int((x-X)/8.),v=int((y-Y)/8.);
         Gap g;
-        for (int j=std::max(0,v-1);j<=std::min(15,v+1);++j)
-        for (int i=std::max(0,u-1);i<=std::min(15,u+1);++i)
+        // The shelf arm searches farther for a seed neighbourhood. Every
+        // crossing crown still vetoes at the identical closed distance.
+        static_assert(22.+Reach<4.*8.);
+        const int bins=shelf ? 4 : 1;
+        if (shelf) g.Edge=22.;
+        for (int j=std::max(0,v-bins);j<=std::min(15,v+bins);++j)
+        for (int i=std::max(0,u-bins);i<=std::min(15,u+bins);++i)
         for (unsigned n=Heads[j*16+i];n;n=Links[n-1].Next)
         {
             const auto& a=*Links[n-1].Tree;
@@ -157,6 +163,8 @@ struct Index
                 if (gap<g.Edge || (gap==g.Edge && g.Tree && a.Tree.Id<g.Tree->Tree.Id)) g={&a,gap};
             }
         }
+        if (shelf && g.Tree && std::min({x-X,y-Y,X+128.-x,Y+128.-y})<=Reach+g.Edge)
+            return {}; // an unseen owner could be nearer
         return g;
     }
 };
@@ -291,12 +299,12 @@ struct Scratch
 
 template<class Gate>
 std::optional<bool> Fit(const Gate& gate,const Ticket& k,const Grid& grid,const Meadow& meadow,
-                        const Index& canopy,Plant& row,double s,double spin)
+                        const Index& canopy,Plant& row,double s,double spin,bool shelf=false)
 {
     const double x=row.Pose.Pivot.X,y=row.Pose.Pivot.Y;
     const auto shape=Shape(row.Code,s);
     const double need=shape.Sweep+GuardM;
-    const auto gap=canopy.Find(x,y,need);
+    const auto gap=canopy.Find(x,y,need,shelf);
     if (!gap.Tree || !Home(gate.Layout.Start,x,y,need) || !Corridor(grid,x,y,need) ||
         !meadow.Clear(x,y,shape.Root)) return false;
     if (row.Parent && row.Parent!=gap.Tree->Tree.Id) return {};
@@ -305,6 +313,7 @@ std::optional<bool> Fit(const Gate& gate,const Ticket& k,const Grid& grid,const 
     const auto src=gate.Source();
     const auto bed=src.Footprint(x,y,need);
     if (!bed || !Detail::Valid(*bed,bed->ElevationM)) return {};
+    if (shelf && (bed->MinSoil<.42 || bed->MaxBedrock>=.50 || bed->MaxGrade>.52)) return false;
     if (bed->MaxGrade>shape.Grade || bed->MinSoil<.18 || bed->MaxBedrock>=.72 ||
         bed->MinCoastM<=1. || bed->MinBankM<=WaterGapM) return false;
 
@@ -331,6 +340,7 @@ std::optional<bool> Fit(const Gate& gate,const Ticket& k,const Grid& grid,const 
 
 class Plan
 {
+    friend struct Shelf; // optional post-solve pass, no effect on the control
     struct FitData {double Size,Spin;};
     std::array<Plant,Limit> Rows{};
     std::array<FitData,Limit> Fitted{};
@@ -535,7 +545,8 @@ public:
             if (!gate.Alive()) return false;
             auto q=Rows[i];
             const auto& fit=Fitted[i];
-            const auto ok=Patch::Fit(gate,r->Key,grid,field,*canopy,q,fit.Size,fit.Spin);
+            const bool shelf=Signed.Revision==ShelfEdition && ((q.Id>>22)&15u)>=14;
+            const auto ok=Patch::Fit(gate,r->Key,grid,field,*canopy,q,fit.Size,fit.Spin,shelf);
             if (!ok || !*ok || !Aligned(Signed,i,q.Id,q.Code,q.Pose)) return false;
         }
         return Match(w,gate,grid,field);

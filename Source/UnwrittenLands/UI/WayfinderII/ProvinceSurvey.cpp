@@ -6,6 +6,7 @@
 #endif
 #include "ProvinceDelivery.h"
 #include "SurveyWalk.h"
+#include "../../Verdant/Biosphere/SurveyShelf.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
 #include "Async/Async.h"
 #include "Async/TaskGraphInterfaces.h"
@@ -43,6 +44,9 @@ struct FDraft
     std::atomic_bool Cancelled{false};
     Verdant::Province::Chart Layout;
     Terra::Province::Ground Terrain;
+    // Layout and Terrain are immutable after publishing the map. Only
+    // the worker can touch Relief until this release/acquire handoff.
+    std::atomic_bool Finished{false};
     TUniquePtr<FSurveyRelief> Relief;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     TUniquePtr<Verdant::Province::Pilot::Window> Area;
@@ -74,7 +78,7 @@ FWorldActions NewProvinceSurvey()
     FWorldActions Actions;
     Actions.Walk=[Slot](uint64 Ticket,ProvinceReceipt Receipt,APlayerController& Player,AIsland& Island,const TOptional<FSurveyPlace>& Place){
         const auto Job=Slot->Active;
-        if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() || !Job->Relief ||
+        if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() ||
             !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return false;
         auto Visit=MakeUnique<FSurveyWalk>();
         if (!Visit->Open(Player,Island)) return false;
@@ -86,8 +90,14 @@ FWorldActions NewProvinceSurvey()
     Actions.PrepareWalk=[Slot](FString& Info,bool& Ready){
         const auto Job=Slot->Active;
         const auto& Visit=Slot->Visit;
-        if (!Job || Job->Cancelled.load() || !Job->Relief || !Visit || Visit->Ready ||
-            !Visit->Prepare(Job->Layout,Job->Terrain,*Job->Relief,Job->Cancelled,Job->Ticket,Version,Info)) return false;
+        if (!Job || Job->Cancelled.load() || !Visit || Visit->Ready) return false;
+        if (!Job->Finished.load(std::memory_order_acquire))
+        {
+            Info=TEXT("Preparing terrain and trees…");
+            Ready=false;
+            return true;
+        }
+        if (!Job->Relief || !Visit->Prepare(Job->Layout,Job->Terrain,*Job->Relief,Job->Cancelled,Job->Ticket,Version,Info)) return false;
         Ready=Visit->Ready;
         if (Ready)
             UE_LOG(LogTemp,Display,TEXT("PROVINCE_WALK open=1 ground=%016llx x_cm=%.3f y_cm=%.3f z_cm=%.3f nodes=%d"),
@@ -102,7 +112,7 @@ FWorldActions NewProvinceSurvey()
     if (FVisitBody::Available())
         Actions.Expedition=[Slot](bool Start){
             const auto Job=Slot->Active;
-            return Job && !Job->Cancelled.load() && Job->Relief && Slot->Visit && Slot->Visit->Ready &&
+            return Job && !Job->Cancelled.load() && Slot->Visit && Slot->Visit->Ready && Job->Relief &&
                 Slot->Visit->Expedition(Start);
         };
     Actions.Remember=[Slot](uint64 Ticket,ProvinceReceipt Receipt)->TOptional<FSurveyPlace>{
@@ -184,22 +194,7 @@ FWorldActions NewProvinceSurvey()
                 if (!Job->Area->Prepare(Job->Layout,Job->Terrain,Keep)) Job->Area.Reset();
             }
 #endif
-            if (Image && Keep())
-            {
-                Job->Relief=MakeUnique<FSurveyRelief>();
-                const double Began=FPlatformTime::Seconds();
-                const bool Built=Job->Relief->Prepare(Job->Layout,Job->Terrain,Keep);
-                const double Sculpted=FPlatformTime::Seconds();
-                const auto& Falls=Job->Relief->Grid.Fall;
-                const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
-                    Job->Ticket,Version,Falls,Job->Relief->Grid) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
-                    Job->Cancelled,Job->Ticket,Version,Falls,Job->Relief->Grid,true));
-                if (Keep())
-                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
-                        int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);
-                if (!Planted) Job->Relief.Reset();
-            }
-            if (!Keep()) Job->Terrain=Terra::Province::Ground{};
+            const bool Mapped=Image.has_value();
             if (IsEngineExitRequested() || !FTaskGraphInterface::IsRunning()) return;
             AsyncTask(ENamedThreads::GameThread,[Slot,Job,Ready=MoveTemp(Ready),Image=MoveTemp(Image)]() mutable {
                 if (IsEngineExitRequested() || Job->Cancelled.load() || Slot->Active.Get()!=&Job.Get()) return;
@@ -215,6 +210,41 @@ FWorldActions NewProvinceSurvey()
 #endif
                 DeliverProvince(MoveTemp(Ready),Job->Ticket,*Image,Job->Layout,Job->Terrain,Version,{});
             });
+            if (Mapped && Keep())
+            {
+                Job->Relief=MakeUnique<FSurveyRelief>();
+                const double Began=FPlatformTime::Seconds();
+                const bool Built=Job->Relief->Prepare(Job->Layout,Job->Terrain,Keep);
+                const double Sculpted=FPlatformTime::Seconds();
+                const auto& Falls=Job->Relief->Grid.Fall;
+                const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
+                    Job->Ticket,Version,Falls,Job->Relief->Grid) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
+                    Job->Cancelled,Job->Ticket,Version,Falls,Job->Relief->Grid,true)) &&
+                    Job->Relief->Crags.Prepare(Job->Terrain,Job->Relief->Grid,Job->Relief->Grove,Job->Relief->UpperGrove,Keep);
+                if (Keep())
+                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
+                        int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);
+                if (!Planted) Job->Relief.Reset();
+                else if (Falls && Keep() && FParse::Param(FCommandLine::Get(),TEXT("ProvinceShelf")))
+                {
+                    auto& Shape=*Job->Relief;
+                    auto& Grove=Shape.UpperGrove;
+                    if (Grove.Owners && Grove.Lower && Grove.Meadow)
+                    {
+                        const auto Gate=FSurveyGrove::Access(Job->Layout,Job->Terrain,Job->Cancelled,Job->Ticket,Version,Falls);
+                        const auto Report=Plants::Shelf::Extend(*Grove.Lower,*Grove.Owners,Gate,Shape.Grid,*Grove.Meadow,
+                            [&](const auto& Row){
+                                const auto& P=Row.Pose.Pivot;
+                                for (const auto& Block:Shape.Crags.Blocks)
+                                    if (Crag::Touches(Block,P.X,P.Y,Row.RadiusM+.06)) return false;
+                                return true;
+                            });
+                        if (Report) UE_LOG(LogTemp,Display,TEXT("PROVINCE_SHELF seed=%u tested=%u fit=%u toe=%u lip=%u young=%u fern=%u"),
+                            Value,Report->Tested,Report->Fitted,Report->Toe,Report->Lip,Report->Young,Report->Fern);
+                    }
+                }
+            }
+            Job->Finished.store(true,std::memory_order_release);
         });
     };
     Actions.Survey=[Slot,Start](TOptional<uint32> Seed,FPreviewReady Ready){
