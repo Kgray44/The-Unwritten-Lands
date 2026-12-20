@@ -11,12 +11,29 @@
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 
-int32 USpindrift::PlungeSpray(double Now,FVector Eye,FVector Lip,FVector Impact,FVector Incoming,
-                              double RateM3s,double Humidity,const FCoastalWater& Pool)
+void USpindrift::RetirePlunge(bool bWorldChanged)
+{
+    FallSource.Retire(Drops,bWorldChanged);
+    if (bWorldChanged) FallWorld.Invalidate();
+    FallTerrain=0;
+    FallReach=INDEX_NONE;
+}
+
+int32 USpindrift::PlungeSpray(FGuid World,uint64 Terrain,int32 Reach,double Now,FVector Eye,FVector Lip,
+                              FVector Impact,FVector Incoming,double RateM3s,double Humidity,const FCoastalWater& Pool)
 {
     const AIsland* Land=Cast<AIsland>(GetOwner());
     if (!Land || !Land->Ready || Land->GetNetMode()==NM_DedicatedServer ||
-        !Pool.Valid || !Pool.IsCreek || Drops.Num()>=Budget-64) return 0;
+        !World.IsValid() || Land->WorldId!=World || !Terrain || Reach<0 || Reach>=3 ||
+        !Pool.Valid || !Pool.IsCreek) return 0;
+    // A new water sample on the same physical lip is still the same
+    // selection. Retire pending droplets on replacement even at capacity.
+    if (FallWorld.IsValid() && World!=FallWorld) RetirePlunge(true);
+    else if (FallReach!=INDEX_NONE && (FallReach!=Reach || FallTerrain!=Terrain)) RetirePlunge(false);
+    FallWorld=World;
+    FallTerrain=Terrain;
+    FallReach=Reach;
+    if (Drops.Num()>=Budget-64) return 0;
     using namespace Verdant::Zephyr;
     const auto Cm=[](FVector V){return Wading::Point{V.X,V.Y,V.Z};};
     const Plunge::Feed Sample{Cm(Lip),Cm(Impact),Cm(Incoming),RateM3s,Humidity,
@@ -24,7 +41,8 @@ int32 USpindrift::PlungeSpray(double Now,FVector Eye,FVector Lip,FVector Impact,
     const auto Submit=[&](const Plunge::Launch& D)
     {
         const auto Native=[](Wading::Point P){return FVector(P.X,P.Y,P.Z);};
-        Drops.Add({Native(D.Start),Native(D.Velocity),D.Age,D.Life,D.Size,D.Opacity,D.Carry,D.Shear,D.Mist});
+        auto& Drop=Drops.Add_GetRef(FDrop{Native(D.Start),Native(D.Velocity),D.Age,D.Life,D.Size,D.Opacity,D.Carry,D.Shear,D.Mist});
+        Drop.FallStrike=true;
     };
     const unsigned Added=FallSource.Emit(Now,Sample,Cm(Eye),Land->SprayDensity,Budget-Drops.Num(),Submit);
 #if !UE_BUILD_SHIPPING
@@ -239,7 +257,12 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     Super::TickComponent(Delta,Kind,Task);
     AIsland* Coast=Cast<AIsland>(GetOwner());
     const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0);
-    if (!Coast || !Coast->Ready || !Camera) return;
+    if (FallWorld.IsValid() && (!Coast || Coast->WorldId!=FallWorld)) RetirePlunge(true);
+    if (!Coast || !Coast->Ready || !Camera)
+    {
+        if (FallReach!=INDEX_NONE) RetirePlunge(false);
+        return;
+    }
     const auto* State=GetWorld()->GetGameState();
     const double Now=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     // The walker mesh and ExplorerMotion have evaluated this frame's pose.

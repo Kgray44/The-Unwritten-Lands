@@ -271,7 +271,7 @@ bool build(const Site& s,const Key& active,double now,const Feed& f,const Water&
 
 // Call on the single selected nearby fall. Combine geometry and handoff
 // so a stale or dry sheet cannot launch spray. Native is FVector in UE.
-// The callback receives the arguments to V7's USpindrift::PlungeSpray.
+// The callback receives the physical inputs for PlungeSpray. The host supplies the source identity.
 // Budget, humidity response, random state and particles all remain V7's.
 template<class Native,class Water,class Submit>
 bool present(const Site& s,const Key& active,double now,const Feed& f,const Water& pool,

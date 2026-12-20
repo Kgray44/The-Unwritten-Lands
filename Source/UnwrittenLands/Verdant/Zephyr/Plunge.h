@@ -83,14 +83,26 @@ struct Source
         Sequence=1664525u*Sequence+1013904223u;
         return (Sequence>>8)*(1./16777216.);
     }
+    // Retire the old selection before publishing its successor. Spindrift
+    // holds drops at Age <= 0 until release. Leave detached spray in flight
+    // and keep the common gate across reach, water and visibility changes.
+    template<class Batch>
+    void Retire(Batch& drops,bool worldChanged)
+    {
+        drops.RemoveAll([worldChanged](const auto& d)
+        {
+            return d.FallStrike && (worldChanged || d.Age<=0.f);
+        });
+        if (worldChanged) *this=Source{};
+    }
     // At most one nearby lip per opportunity. The caller lends an existing
     // wet sample and the free *quad* count after higher-priority contacts.
     template<class Submit>
     unsigned Emit(double time,const Feed& f,Point eye,double density,int spare,Submit&& submit)
     {
         if (!(time>=0. && std::isfinite(time))) return 0;
-        if (time<Last) *this=Source{};
-        if (time<Next || time==Last) return 0;
+        // A late packet or corrected server time cannot start a new world.
+        if (time<=Last || time<Next) return 0;
         const auto b=Allow(f,eye,density,spare);
         if (!b.Max) return 0;
         Last=time;

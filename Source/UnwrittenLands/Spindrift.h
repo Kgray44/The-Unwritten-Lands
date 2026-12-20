@@ -16,8 +16,10 @@ class USpindrift : public UProceduralMeshComponent
     GENERATED_BODY()
 public:
     Verdant::Zephyr::FWash Wash;
-    int32 PlungeSpray(double Now,FVector Eye,FVector Lip,FVector Impact,FVector Incoming,
-                      double RateM3s,double Humidity,const FCoastalWater& Pool);
+    // Before a fall is replaced or hidden. Only discard the clock on world teardown.
+    void RetirePlunge(bool bWorldChanged);
+    int32 PlungeSpray(FGuid World,uint64 Terrain,int32 Reach,double Now,FVector Eye,FVector Lip,
+                      FVector Impact,FVector Incoming,double RateM3s,double Humidity,const FCoastalWater& Pool);
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
     void CancelFootfall(const AActor& Walker);
@@ -25,6 +27,9 @@ public:
     void ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline=false);
 private:
     Verdant::Zephyr::Plunge::Source FallSource;
+    FGuid FallWorld;
+    uint64 FallTerrain=0;
+    int32 FallReach=INDEX_NONE;
     struct FDrop
     {
         FVector P,V;
@@ -35,6 +40,7 @@ private:
         bool MouthStrike=false;
         uint8 BowSlot=0;
         bool Dust=false;
+        bool FallStrike=false;
     };
     // One pending sheet per local or remote walker. Only unreleased drops
     // use a slot. Airborne drops are independent of their source.
