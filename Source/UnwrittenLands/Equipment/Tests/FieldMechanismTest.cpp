@@ -26,9 +26,20 @@ int main()
             assert(!Cross.Eligible(false,Depth*.8));
             assert(Cross.Eligible(true,Depth*.8));
             assert(Cross.Eligible(false,Depth+5.));
-            assert(!Test(.10,.10,true).Eligible(true,Depth+5.));
-            assert(!Test(.10,.10,true).Depth);
-            assert(!Test(.121,0.,true).Depth);
+            assert(Test(.10,.10,true).Eligible(true,Depth+5.));
+            assert(!Test(.211,0.,true).Depth);
+            for (double Aspect : {.75,1.,1.5,16./9.,21./9.})
+            for (double X : {-1.,1.}) for (double Y : {-1.,1.})
+            {
+                const auto Aim=[&](double U,double V,bool Held)
+                {
+                    return SubjectRay::Project(Depth,U*Width,-V*Width/Aspect,Width*.01,Mm,Aspect,Held);
+                };
+                assert(Aim(X/6.,Y/6.,true).Depth==Depth);
+                assert(!Aim(X/6.,Y/6.,false).Depth);
+                assert(!Aim(X*.211,0.,true).Depth);
+                assert(!Aim(0.,Y*.211,true).Depth);
+            }
         }
     }
     // 10 m/s lateral motion over one 30 Hz frame. The gull overlaps

@@ -4,6 +4,32 @@
 
 namespace FieldKit
 {
+// Preserve the last measured focus through a short obstruction. A miss
+// cannot extend the deadline. A late frame cannot revive an expired hold.
+struct SubjectWindow
+{
+    double LastClear=0.,FirstMiss=0.;
+    bool Waiting=false;
+    void Seen(double Now) { LastClear=Now; Waiting=false; }
+    bool CanResume(double Now) const
+    {
+        return !Waiting || (Now>=FirstMiss && Now<FirstMiss+.18);
+    }
+    bool Obscured(double Now)
+    {
+        if (!Waiting)
+        {
+            // Give a real miss a full recovery interval, even when the
+            // preceding successful sample was nearly a tick earlier.
+            if (!(Now>=LastClear && Now<LastClear+.18)) return false;
+            FirstMiss=Now;
+            Waiting=true;
+        }
+        return CanResume(Now);
+    }
+    double Retry(double Now) const { return std::min(Now+.03,FirstMiss+.18); }
+};
+
 // Camera-space centimetres. U and V are signed offsets as a fraction of the
 // complete picture width, independent of the UI scale and display resolution.
 struct SubjectRay
@@ -28,8 +54,14 @@ struct SubjectRay
         // Never use more than three radii to pick a distant subject.
         const double Body=Radius/Width;
         const double Acquire=std::min(.045,std::min(Body+.009,3.*Body));
-        const double Limit=Following ? .12 : Acquire;
-        if (U*U+V*V>Limit*Limit || std::abs(V)*Aspect>.42) return {};
+        // Only an existing track can follow a pan onto a thirds line or
+        // intersection. Leave room for a moving subject just past the line.
+        // V uses image width, so compare vertical displacement in heights.
+        if (Following)
+        {
+            if (std::abs(U)>.21 || std::abs(V)*Aspect>.21) return {};
+        }
+        else if (U*U+V*V>Acquire*Acquire || std::abs(V)*Aspect>.42) return {};
         return {Forward,U,V};
     }
 };

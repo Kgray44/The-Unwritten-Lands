@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FieldMechanism.h"
+#include "FieldSubject.h"
 #include "FieldHistogram.h"
 #include "../Camera/GazeProjection.h"
 #include "Hash/Blake3.h"
@@ -273,6 +274,8 @@ private:
     bool ManualFocus=false, DistantFocus=false, PadHints=false;
     double NextFocus=0., FirstHintUntil=0.;
     FGuid TrackedWorld;
+    FName TrackedSpecies;
+    FieldKit::SubjectWindow TrackWindow;
     uint32 TrackedId=0;
     FVector2D TrackOffset=FVector2D::ZeroVector;
     FKey FocusHold, RingKey;
