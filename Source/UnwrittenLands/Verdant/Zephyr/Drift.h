@@ -25,6 +25,7 @@ struct Surface
     double Gust=-1.,Rain=-1.;
     bool Creek{};
     double Depth{};
+    bool WoodedBank{};
 };
 
 struct Breeze
@@ -90,11 +91,17 @@ inline V RestPoint(const Wildwood::Stem& tree,const Arbor::ShedPoints::Point& se
             tree.Y+tree.Scale*(s*seat.X+c*seat.Y),tree.Z+tree.Scale*seat.Z};
 }
 
+struct AnyTree
+{
+    bool operator()(const Wildwood::Stem&) const {return true;}
+};
+
 // Parent() returns immutable copies in signed cell order. Binary search just
 // the nearby rows, including saplings absent from the collision carrier.
 // Never regenerate a proposal or infer a tree from a floor texture.
+template<class Eligible=AnyTree>
 inline std::optional<Branch> Select(const Biosphere::Woodland::Canopy& stand,Profiles profiles,
-                                    V eye,unsigned key,unsigned& reads,double radius=12.)
+                                    V eye,unsigned key,unsigned& reads,double radius=12.,Eligible eligible={})
 {
     constexpr auto limit=Wildwood::Limit;
     if (profiles.size()!=stand.Count()) return {};
@@ -124,7 +131,7 @@ inline std::optional<Branch> Select(const Biosphere::Woodland::Canopy& stand,Pro
             ++reads;
             if (!p || unsigned(p->Id)>last) break;
             const Branch source{*p,profiles[lo],lo};
-            if (!source.Matched()) continue;
+            if (!source.Matched() || !eligible(*p)) continue;
             const double d2=(V{p->X,p->Y,p->Z+2.}-eye).Squared();
             if (d2>=radius*radius) continue;
             const double weight=(1.-d2/(radius*radius))/(4.+d2)*(p->Form/100==1 ? .48 : 1.);
@@ -313,6 +320,7 @@ struct Frame
 {
     unsigned Reads{},Emitted{},Queries{},Alive{},Resting{},Floating{};
     unsigned Drips{},Impacts{},Settled{},Released{},WaterEntries{};
+    std::uint64_t IncomingParent{};
 };
 
 struct Response
@@ -384,8 +392,9 @@ struct Pool
         }
     }
 
-    template<class Contact,class Step=decltype(&Move)>
-    Frame Advance(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V eye,Breeze air,double delta,Contact&& sample,Step step=&Move)
+    template<class Contact,class Step=decltype(&Move),class Support=decltype(&Touch)>
+    Frame Advance(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V eye,Breeze air,double delta,
+                  Contact&& sample,Step step=&Move,Support support=&Touch)
     {
         Frame result;
         if (!(delta>0.) || !std::isfinite(delta)) return result;
@@ -426,7 +435,7 @@ struct Pool
             const auto hit=sample(f.P);
             if (!hit) {f={};continue;}
             const bool drop=f.Type==Kind::Drop;
-            Touch(f,*hit);
+            support(f,*hit);
             if (!f.Active()) {if (drop) ++result.Impacts;continue;}
             if (prior!=Phase::Rest && f.State==Phase::Rest) ++result.Settled;
             if (prior!=Phase::Float && f.State==Phase::Float) ++result.WaterEntries;

@@ -1,5 +1,5 @@
 #pragma once
-#include "Drift.h"
+#include "Wrack.h"
 #include "Nectar.h"
 
 namespace Verdant::Zephyr
@@ -37,18 +37,21 @@ inline std::optional<Kind> Activity(const Patch& site,Breeze air,bool daylight,b
     return {};
 }
 
-// The creek has a planting setback. Represent material already carried in
-// from an upstream bank, never an airborne release over open water.
-// Try just one side per opportunity and keep only signed, upstream parents.
+// Existing stands have a wide setback. Riverbank has closer sources.
+// Represent material already carried in from upstream. Try one bank per
+// opportunity and never release a new airborne particle over water.
 inline Flake WashIn(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V point,const Surface& hit,
                     unsigned key,unsigned& reads)
 {
     const V drift{hit.Current.X,hit.Current.Y,0.};
-    if (!hit.Water || !hit.Creek || hit.Depth<.04 || drift.Squared()<.01) return {};
+    if (!Wrack::CanSupply(hit)) return {};
     const V along=drift.Unit();
     const V across{-along.Y,along.X,0.};
-    const V bank=point-along*10.+across*(Draw(key,23)<.5 ? -17. : 17.);
-    const auto stem=Select(stand,profiles,bank,key,reads);
+    const bool left=Draw(key,23)<.5;
+    const Wrack::Reach reach{point,along,across*(left ? -1. : 1.)};
+    const auto stem=hit.WoodedBank ?
+        Select(stand,profiles,reach.Focus(),key,reads,8.,reach) :
+        Select(stand,profiles,point-along*10.+across*(left ? -17. : 17.),key,reads);
     if (!stem) return {};
     const double dx=stem->Tree.X-point.X,dy=stem->Tree.Y-point.Y;
     if (dx*along.X+dy*along.Y> -1. || dx*dx+dy*dy>30.*30.) return {};
@@ -366,7 +369,11 @@ struct Underlight
             if (pool.Admit(born))
             {
                 ++result.Emitted;
-                if (born.ArrivedByWater) ++result.WaterEntries;
+                if (born.ArrivedByWater)
+                {
+                    ++result.WaterEntries;
+                    result.IncomingParent=born.Parent;
+                }
             }
         }
         return result;

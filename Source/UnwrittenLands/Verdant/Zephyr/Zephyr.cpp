@@ -1,8 +1,8 @@
 #include "Zephyr.h"
 #include "TrunkAir.h"
 #include "CoreGlobals.h"
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../WoodlandDisplay.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../../Landscape/LivingLandscape.h"
 #endif
 #include "Blade.h"
@@ -43,8 +43,10 @@ struct FLocal
             Normal=Pose.InverseTransformVectorNoScale(Flow.Normal);
             Current=LocalVector(Pose.InverseTransformVectorNoScale(Flow.ParticleVelocity))*.01;
         }
+        static const bool StockBank=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOldBank"));
         return Surface{Height,LocalVector(Normal),Current,Wet,Island.GustAt(Point,Time),Island.RainAt(Point,Time),
-                       Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-FloorWorldZ) : 0.};
+                       Wet && Flow.IsCreek,Wet ? .01*(Flow.SurfaceZ-FloorWorldZ) : 0.,
+                       Wet && Flow.IsCreek && Island.Recipe.BankEdition==1 && !StockBank};
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -144,6 +146,10 @@ struct FLocal
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
                 Framed|=1u<<unsigned(Particle.Type);
+                if (Particle.ArrivedByWater && Island.Recipe.BankEdition==1)
+                    UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BANK tick=%llu parent=%llu slot=%u kind=%d age=%.5f xy=%.5f,%.5f floating=%d"),
+                        GFrameCounter,uint64(Particle.Parent),Item.Slot,int(Particle.Type),Particle.Age,
+                        Particle.P.X,Particle.P.Y,int(Particle.State==Phase::Float));
             }
 #endif
             for (const auto& Vertex:Fan)
@@ -304,6 +310,20 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
 #endif
     const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Seats,Eye,Air,
                                                    DeltaSeconds,Contact,Daylight,Island.RegionalProfiles(),Flower);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool BankAudit=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit"));
+    if (BankAudit && Island.Recipe.BankEdition==1 && AmbientStats.IncomingParent)
+    {
+        for (unsigned Slot=0;Slot<Local->Drift.Slots.size();++Slot)
+        {
+            const auto& Incoming=Local->Drift.Slots[Slot];
+            if (Incoming.Age==0. && Incoming.ArrivedByWater && Incoming.Parent==AmbientStats.IncomingParent)
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_INCOMING tick=%llu parent=%llu slot=%u kind=%d xy=%.5f,%.5f current=%.5f,%.5f"),
+                    GFrameCounter,uint64(Incoming.Parent),Slot,int(Incoming.Type),Incoming.P.X,Incoming.P.Y,
+                    Incoming.Velocity.X,Incoming.Velocity.Y);
+        }
+    }
+#endif
     TrunkAir::Motion Motion{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     static const bool CheckGap=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir"));
@@ -322,8 +342,24 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         if (Motion.Site && Witness) Motion.Observed=&Effect;
     }
 #endif
-    const auto FrameStats=Motion.Site ? Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact,Motion) :
-        Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
+    const auto Support=[](Flake& Particle,const Surface& Hit)
+    {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const auto Before=Particle.State;
+#endif
+        Wrack::Settle(Particle,Hit);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (BankAudit && Hit.WoodedBank && Particle.Active() && Particle.Parent && Particle.Type<=Kind::Twig &&
+            Particle.State!=Before && (Particle.State==Phase::Rest || Before==Phase::Rest))
+            UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STRAND tick=%llu parent=%llu kind=%d age=%.5f xy=%.5f,%.5f pinned=%d depth_mm=%.5f current=%.5f,%.5f velocity=%.5f,%.5f"),
+                GFrameCounter,uint64(Particle.Parent),int(Particle.Type),Particle.Age,Particle.P.X,Particle.P.Y,
+                int(Particle.State==Phase::Rest),Hit.Depth*1000.,Hit.Current.X,Hit.Current.Y,
+                Particle.Velocity.X,Particle.Velocity.Y);
+#endif
+    };
+    const auto FrameStats=Motion.Site ?
+        Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact,Motion,Support) :
+        Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact,&Verdant::Zephyr::Move,Support);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);
     Stats.Emitted=int32(FrameStats.Emitted+AmbientStats.Emitted);
     Stats.Contacts=int32(FrameStats.Queries+AmbientStats.Queries);
