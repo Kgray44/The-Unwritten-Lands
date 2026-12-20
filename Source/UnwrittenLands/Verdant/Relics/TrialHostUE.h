@@ -198,6 +198,19 @@ struct FTrial
         Bed=Ground;
         BedKey=Ground->GeometryKey;
         if (!CurrentBed(*Island)) return false;
+        // Survey the living 101 and its own fallen neighbour only after
+        // installation. A blocked path cannot evict an accepted warren.
+        if (Trial3303::Selected && Wildwood::ReviewLayer(TEXT("PineWindfall")) &&
+            Wildwood::ReviewLayer(TEXT("WildsAudit")))
+        {
+            const uint64 Observed=Ticket;
+            const auto StillCurrent=[&]{
+                return Ticket==Observed && Rights.Current() && Island->WorldId==OwnerId &&
+                    CurrentBed(*Island);
+            };
+            Wildlife->InspectWindfall(*Island,*Sites,Host,Observed,ClearSite,StillCurrent);
+            if (!StillCurrent() || !Host.Current(Observed)) return false;
+        }
         if (RootBark())
         {
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_ARCH surface=7901 generation=%llu asset=%s"),

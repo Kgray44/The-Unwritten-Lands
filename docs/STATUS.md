@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## A route onto the fallen spruce
+
+[Wildwood squirrel survey](../Tests/Wildlife/PineWindfall.md) · recorded geometry **PASS**, installed route **NOT RUN**. On both Den149G visits the nearest of 38 squirrel homes lay 106.53 m from the standing spruce. Its fallen neighbour offers a landing 3.68 m from the base. Ten simulated jumps cleared the recorded wood by at least 18.6 mm around a 5 cm body sphere. The editor check connects those two exact trees to the current ground, vegetation, wildlife and collision after the rabbit shelters register. No new animal or home assignment. The storm log with recovering plants is a different tree.
+
 ## The stag in the glade
 
 Windows 155 candidate. Development Editor solo **PASS** at 1280 × 720. The native [Grab3D stag and five replacement actions](../Tests/Wildlife/Stag.md) appear on the existing adult leader. Its neighbours, escape choices and collision stay with the herd. The wildlife palette now references the two reduced levels. Clearing Coastal Leader in the palette restores the previous presentation. Solo only.

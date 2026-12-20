@@ -562,3 +562,7 @@ bool GuideSquirrel(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
     return GuideClimber(Site,Now,Threat,Away,Active,Dense);
 }
 }
+
+#if WITH_EDITOR
+#include "WildPineWindfall.inl"
+#endif

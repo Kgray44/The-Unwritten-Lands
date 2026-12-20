@@ -119,11 +119,43 @@ def verify(text,revision,bark=False):
     return first,second
 
 
+def pine(text,visits):
+    """Read only after verify() has established both complete installations."""
+    marker='WILDS_WINDFALL '
+    require(text.count(marker)==2,'expected one spruce check per visit')
+    original=None
+    for area,(_,generation,_) in zip(text.split('VALLEY_GENESIS recipe=8')[1:],visits,strict=True):
+        check_exteriors(area,generation)
+        # Link the physical generation, room check and unchanged home positions.
+        homes=re.findall(r'WILDS_SITE kind=6 p=X=([-0-9.]+) Y=([-0-9.]+) Z=([-0-9.]+)',area)
+        require(len(homes)==38 and len(set(homes))==38,'wrong climber census')
+        if original is None:
+            original=sorted(homes)
+        require(sorted(homes)==original,'changed climber census')
+        row=only(r'WILDS_WINDFALL ([^\r\n]+)',area)
+        require(area.index('WILDS_COVER begin=')<area.index(marker)<area.index('WOODLAND_BODY installed='),
+                'spruce check outside registration')
+        match=re.fullmatch(
+            rf'pass=1 diagnostic=1 ticket={generation} tree=876185976927 log=9537249463941399647 '
+            r'candidate=4065573845 member=2624965040 existing=38 low=(-?\d+\.\d+) range_cm=(\d+\.\d+) '
+            r'steps=6 gap_m=(\d+\.\d+) levels=4 error_cm=(\d+\.\d+) normal=(\d+\.\d+) extra_sweeps=48',row)
+        require(match,'different spruce, generation or incomplete route')
+        low,distance,gap,error,normal=map(float,match.groups())
+        require(abs(low+2.993027)<.001 and abs(distance-367.7614)<.15 and gap>=.29 and
+                error<=.8 and .935<=normal<=1.,'spruce path outside recorded bounds')
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log',type=Path)
     parser.add_argument('--revision',required=True,type=int,choices=(3302,3303))
     parser.add_argument('--root-bark',action='store_true')
+    parser.add_argument('--pine',action='store_true')
     args=parser.parse_args()
-    one,two=verify(args.log.read_text(errors='replace'),args.revision,args.root_bark)
+    text=args.log.read_text(errors='replace')
+    one,two=verify(text,args.revision,args.root_bark)
+    if args.pine:
+        require(args.revision==3303,'spruce requires 3303')
+        pine(text,(one,two))
+        print('PASS two spruce observations, unchanged homes')
     print('PASS linked Wildwood visits (survey, generation, error mm)',one,two)

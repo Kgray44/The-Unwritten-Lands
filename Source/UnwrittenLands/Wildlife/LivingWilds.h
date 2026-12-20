@@ -99,6 +99,10 @@ public:
     void WithdrawWarrens(const AIsland& Land,uint64 Generation);
 #if WITH_EDITOR
     bool ReviewWarren(const FString& Name,const FString& Mode);
+    // Optional synchronous observation after a successful V10 binding.
+    bool InspectWindfall(const AIsland& Land,const Verdant::Relics::FirstGrowth::Candidates& Sites,
+                         const Verdant::Relics::Bodies::FHost& Stage,uint64 Ticket,
+                         TFunctionRef<bool(double,double,double)> Ground,TFunctionRef<bool()> Rights) const;
 #endif
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     // A local presentation lifetime, including frames with no visible subjects.
