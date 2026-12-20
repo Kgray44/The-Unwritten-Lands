@@ -6,7 +6,7 @@
 
 The first fit missed a paw target in 36 of 4,965 poses by over a centimetre, with a 2.155 cm peak. Leaning into the reach while solving both sides together brought all 4,950 sampled poses in Red156D within the logged tolerance. These are limb targets. Visible claw contact on each bark mesh, close shadow quality, performance and co-op remain open. [Repeat the encounter](../Tests/Wildlife/ResidentWalk.md).
 
-Windows 156 dispatched from this revision with native squirrel and stag checks. Package and owner review pending at dispatch. Windows 155 remains the verified fallback at that point.
+**Windows 156 · packaged solo PASS.** Published from 39b9b37e. The Wildwood smoke loaded six native pine squirrels, including the pair at the entrance, and the rigged stag. Windows 155 remains available as a fallback. Owner visual review and network play remain open.
 
 ## A route onto the fallen spruce
 

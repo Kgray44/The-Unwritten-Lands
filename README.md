@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-**[Pine squirrels in Wildwood · Windows 156 candidate](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with C and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
+**[Pine squirrels in Wildwood · Windows 156](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with C and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
 
 [A squirrel listens on a fallen spruce and bounds back to a living tree](docs/STATUS.md#a-route-onto-the-fallen-spruce) · A separate Unreal Editor encounter with a scripted approach.
 
