@@ -1,7 +1,30 @@
 """Recover green strips across the three installed SM_Marram reductions."""
 from pathlib import Path
+from hashlib import sha256
 import re
 import numpy as np
+
+ROOT=Path(__file__).resolve().parents[2]
+ASSET=ROOT/'Content/UnwrittenLands/Environment/SM_Marram.uasset'
+TABLE=ROOT/'Source/UnwrittenLands/Wildlife/MarramFaces.inl'
+# The cook need not carry CPU-readable grass data. Check the source asset
+# even when a reimport preserved the three buffer counts.
+PINS=(
+    'b1ae9d88a17987c8049ba50dde683f7ac47231655a5c4f530744942a4ef287b2',
+    '9f537d82635a288ea54eadfa782b723a192db84d4aeea6256859fc44fa63c1cd',
+    'e81864c15c2c4e668c3e98086397e944e43f33f32905b77c806750d1ef8bcde8',
+)
+
+
+def verify(asset,faces,centres):
+    for name,data,pin in zip(('SM_Marram','faces','centres'),(asset,faces,centres),PINS):
+        if sha256(data).hexdigest()!=pin:
+            raise ValueError(f'{name} changed. Verify all three levels against a fresh -RabbitSward capture.')
+
+
+def files():
+    return ASSET.read_bytes(),TABLE.read_bytes(),TABLE.with_name('MarramCentres.inl').read_bytes()
+
 
 def geometry(text):
     groups=[]
@@ -66,11 +89,12 @@ def installed(text):
     assert '-RabbitSward' in text
     levels=geometry(text)
     assert [len(level[2]) for level in levels]==[1140,570,285]
-    table=Path(__file__).parents[2]/'Source/UnwrittenLands/Wildlife/MarramFaces.inl'
+    table=TABLE
     assert table.read_text()==header(levels)
     assert table.with_name("MarramCentres.inl").read_text()==centres(levels)
     result={key:shapes for key,_,_,_,shapes in shared(levels)}
     assert len(result)==113
+    verify(*files())
     return result
 
 
@@ -79,3 +103,18 @@ def centres(levels):
         return 'FVector('+','.join(f'{x:.7f}' for x in p)+')'
     return ''.join('    {'+str(k)+',{'+','.join(map(vec,roots))+'},'+vec(top)+'},\n'
                    for k,roots,top,_,_ in shared(levels))
+
+
+if __name__=='__main__':
+    inputs=files()
+    verify(*inputs)
+    for i,data in enumerate(inputs):
+        k=len(data)//2
+        bad=list(inputs)
+        bad[i]=data[:k]+bytes([data[k]^1])+data[k+1:]
+        try:
+            verify(*bad)
+        except ValueError:
+            continue
+        raise RuntimeError('Unrecognised source change')
+    print('Marram asset and both grazing tables match. Three same-size edits refused.')

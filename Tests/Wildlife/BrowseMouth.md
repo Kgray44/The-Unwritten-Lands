@@ -68,6 +68,11 @@ edge/triangle intersection, - a separating plane, ? unresolved.
 An all-miss result should prompt review of that pose before promotion.
 For a visible miss, prefer a sniff to an unsupported chew. Preserve
 the player response. Eleven deliberately inconsistent records failed.
-The triangle reader uses the source meshes with measured transforms.
+The triangle reader uses the source jaw with measured transforms and
+the three installed grass meshes recorded by `-RabbitSward`. Before
+using that result for a new cook, run `python -B Tests/Wildlife/Sward.py`
+with the full LFS asset present. An asset or table change requires a
+fresh capture, comparison of all three levels and review of the new
+fingerprints. The check does not run inside the packaged game.
 It cannot certify actual render detail, wind displacement, grass material,
 GPU visibility, game frequency or a released build.
