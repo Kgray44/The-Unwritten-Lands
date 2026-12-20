@@ -344,6 +344,13 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     const FVector Local=Staging ? FVector::ZeroVector : Destination.LocalPosition;
     FCollisionQueryParams Params;
     Params.AddIgnoredActor(Walker);
+    // The landing hoist is session equipment, never saved geography.
+    // Only the sky-to-floor query may look through the beam. Still reject
+    // any restored capsule that overlaps a real upright or deck.
+    FCollisionQueryParams FloorParams=Params;
+    if (AHorizonController::GrappleTrial())
+        for (auto* Part:GetComponentsByTag(UPrimitiveComponent::StaticClass(),TEXT("TetherLandingHoist")))
+            FloorParams.AddIgnoredComponent(CastChecked<UPrimitiveComponent>(Part));
     Fallback=false;
     auto Place = [&](FVector XY)
     {
@@ -352,7 +359,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         const bool Inside=!Destination.HomeData.IsEmpty() && !Fallback && !Staging &&
             FMath::IsWithinInclusive(XY.Z,50.,25000.);
         const double StartZ=Inside ? XY.Z : 25000.;
-        if (!GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,StartZ),Origin,ECC_Visibility,Params)
+        if (!GetWorld()->LineTraceSingleByChannel(Hit,Origin+FVector(0,0,StartZ),Origin,ECC_Visibility,FloorParams)
             || (Hit.GetComponent()!=Surface && !Homes->Floor(Hit.GetComponent())) || Hit.ImpactNormal.Z<.74 || Hit.ImpactPoint.Z<Origin.Z+10.) return false;
         Target=Hit.ImpactPoint+FVector(0,0,112);
         float Radius=43.f, Half=99.f;
@@ -449,6 +456,8 @@ void AHorizonController::SaveWaymark()
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
+    if (const auto* Foot=GetCharacter()->GetMovementBase(); Foot && Foot->ComponentHasTag(TEXT("TetherLandingHoist")))
+    { JourneyResult(TEXT("Step off the lift onto dry ground to save.")); return; }
     if (!DryFooting(*GetCharacter(),*Island))
     { JourneyResult(TEXT("Find dry ground to save.")); return; }
     if (GetWorld()->GetRealTimeSeconds()<NextVisit) { JourneyResult(TEXT("Give the journey a moment.")); return; }

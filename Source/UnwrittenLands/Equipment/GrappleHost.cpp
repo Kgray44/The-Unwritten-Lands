@@ -140,8 +140,18 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
 #if UE_BUILD_DEVELOPMENT
     if (!GrappleTrial() || !IsLocalController() || GetNetMode()!=NM_Standalone || !GetCharacter()) return false;
     Out={};
-    if (!Grapple) return TrainingPier && TrainingPier->Walker.Get()==GetCharacter() &&
-        FVector::DistSquared(GetCharacter()->GetActorLocation(),TrainingPier->Base)<400.*400.;
+    if (!Grapple)
+    {
+        const auto* Body=GetCharacter();
+        const auto* Foot=Body->GetMovementBase();
+        const auto* Land=Foot ? Cast<AIsland>(Foot->GetOwner()) : nullptr;
+        if (!Land || !Land->Ready || !Land->IsWildwood() || Land->IsShowcase() ||
+            !Land->ReadyValley() || Land->Recipe.ForestVersion!=2 || Land->AuthoredRevision!=1 ||
+            CoveDestination || ReturningForest || Refit || !Body->GetCharacterMovement()->IsMovingOnGround()) return false;
+        if (TrainingPier) return TrainingPier->Walker.Get()==Body &&
+            FVector::DistSquared(Body->GetActorLocation(),TrainingPier->Base)<400.*400.;
+        return Foot==Land->Surface.Get() && FVector::DistSquared2D(Body->GetActorLocation(),Land->GetActorLocation())<=30.*30.;
+    }
     const auto& H=*Grapple;
     if (!H.Current(*GetCharacter())) return false;
     Out.Stage=H.Tool.Stage();

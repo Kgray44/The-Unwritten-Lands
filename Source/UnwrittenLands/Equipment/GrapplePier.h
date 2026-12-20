@@ -98,6 +98,7 @@ struct FGrapplePier
             auto* C=NewObject<UStaticMeshComponent>(&Land,NAME_None,RF_Transient);
             C->SetMobility(EComponentMobility::Movable);
             C->SetStaticMesh(Shape.Get());
+            C->ComponentTags.Add(TEXT("TetherLandingHoist"));
             C->SetMaterial(0,Timber);
             C->SetWorldTransform(FTransform(FQuat::Identity,Base+Centre,Size*.01));
             C->SetCanEverAffectNavigation(false);
