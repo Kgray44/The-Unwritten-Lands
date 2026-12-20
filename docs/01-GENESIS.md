@@ -1,6 +1,8 @@
 # Phase 0 — Genesis / First Footsteps
 
-> [Project Radiance](69-RADIANCE.md) adds a high-priority rendering pass to ordinary Windward play. Start with a moving cape and restored workshop wiring. Deliver independent improvements through Core and retain the existing playable checkpoint. See [ownership](73-RADIANCE-INTEGRATION.md) and [acceptance](74-RADIANCE-QUALIFICATION.md).
+> **First playable forest return.** [Physical Light](77-RADIANCE-III.md) and [the Living Canopy](78-LIVING-CANOPY.md) now share an ordinary Wildwood walk. Keep cape and Workshop tests as regressions. Follow [79](79-FOREST-INTEGRATION.md) for the next admission and [80](80-FOREST-QUALIFICATION.md) for evidence.
+
+> [Project Radiance](69-RADIANCE.md) adds a high-priority rendering pass to ordinary Windward play. Keep the moving cape and restored workshop wiring in the comparison. Deliver independent improvements through Core and retain the existing playable checkpoint. See [ownership](73-RADIANCE-INTEGRATION.md) and [acceptance](74-RADIANCE-QUALIFICATION.md).
 
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Continue from the current Windward checkpoint. Character creation, animals, construction, engineering and boats can proceed now alongside the founding scope.
 Goal: a playable UE5 experience as rapidly as possible, followed by a visually compelling coastal world. Hours are a target, not an assurance; do not use the entire day for setup. Deliver checkpoints independently; continue after each instead of waiting for a polished release.

@@ -2,9 +2,11 @@
 
 [Charter](69-RADIANCE.md) · [Core register](23-INTEGRATION.md) · [Resources](17-RESOURCE-COORDINATION.md) · [Productive execution](44-PRODUCTIVE-EXECUTION.md) · [Tether](65-TETHER-INTEGRATION.md) · [Verdant II](58-VERDANT-II-INTEGRATION.md)
 
+> **New comparison.** Use [79](79-FOREST-INTEGRATION.md) and [the current handoffs](81-FOREST-ADDENDA.md). Core owns the reversible renderer configuration and the next safe shared slot. Radiance can return a conventional change independently of RT, canopy, HDR or vendor support.
+
 ## One lead and three workstreams
 
-Add one Radiance implementation assignment. Clarity, Atmosphere and Spectrum describe work owned or coordinated by that lead. They require no additional always-running chats. The earlier possible count of 21 including Core becomes at most 22 if all prior conversations are retained. This is planning capacity only. Preserve the current sprint and coordinate at safe checkpoints.
+Continue the existing Radiance implementation assignment. Clarity, Atmosphere and Spectrum describe work owned or coordinated by that lead. They require no additional always-running chats. The earlier possible count of 21 including Core becomes at most 22 if all prior conversations are retained. This is planning capacity only. Preserve the current sprint and coordinate at safe checkpoints.
 
 Core verifies the admitted GitHub base, local head, ancestry, uncommitted changes, outstanding UI, cape, cable and environment returns, active writers, stable player build and available lease roles. Record the base and exact paths in the existing integration register. Proposed branch codex/radiance and optional leaves Source/UnwrittenLands/Radiance/, Tests/Radiance/, Tools/Radiance/ and docs/returns/Radiance/ require confirmation. Create only what is used. No automatic transfer of occupied files, shared configuration, binaries, assets, build rules or publication authority. Avoid rebasing an active worker or discarding local work.
 

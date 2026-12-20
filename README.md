@@ -42,7 +42,11 @@
 
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)
 
-[Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
+**Forest direction · 20 December 2026** · [Radiance III · Physical Light](docs/77-RADIANCE-III.md) · [The Living Canopy](docs/78-LIVING-CANOPY.md) · [Integration](docs/79-FOREST-INTEGRATION.md) · [Matched walks](docs/80-FOREST-QUALIFICATION.md) · [Current chat addenda](docs/81-FOREST-ADDENDA.md)
+
+The next Wildwood comparison follows a path beneath overlapping crowns. Look for texture in the pale trunks ahead and distinct shafts through the spruce on the turn. Compare trees and lighting separately, then together. See [the delivery record](docs/STATUS.md#golden-light-in-wildwood) for what has actually run.
+
+[Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Original launch](docs/75-RADIANCE-LAUNCH.md)
 
 [Latest Radiance checks](docs/STATUS.md#147-radiance-checks) · [Cloud movement during wind changes](docs/returns/Radiance/Cloud.md) · [Internal resolution](docs/returns/Radiance/Resolution.md) · [Workshop wire trails](docs/returns/Radiance/After.md)
 

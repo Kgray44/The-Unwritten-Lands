@@ -79,3 +79,5 @@ Pool and cap sources, emissions, vertices, sound events, updates and contact pro
 
 Return a focused commit on the assigned branch, exact baseline and head, Core hook, asset and configuration dependencies, test results, evidence, visible effect, measured cost, known limits and smallest rollback. Label offline, editor and packaged evidence separately. Core alone admits shared changes, grants the Unreal lease and publishes. No competing editor, map, config, plugin, binary writer or installer. Protect saved worlds, cooperative identity and player priority. Continue the next useful independent increment while waiting. Park safely when none remains, with a specific resume condition. No idle polling or repeated unchanged tests.
 ```
+
+> **20 December continuation.** Use the [current forest prompts](81-FOREST-ADDENDA.md) for the existing V5, V6 and V7 assignments. Start with a stand comparison, a real opening or a local airborne source when the corresponding dependency is ready.

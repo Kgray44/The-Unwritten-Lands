@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [03](03-WORLD.md) · [06](06-WATER.md) · [33](33-CONFLUENCE.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Target implementation, not authority transfer. Existing Island/Horizon and CoastLandform/CoastDrainage, Hydrology, authoring and Landscape paths are read-only without explicit Core grants. Extend instead of duplicating.
 
+> **Sheltered sites.** For [the forest route](78-LIVING-CANOPY.md), expose actual slope, aspect, drainage and exclusion causes where the canopy breaks. Compare rootable cliff pockets and stable banks with deliberately open rock and spill paths.
+
 ## Geometry and data
 
 - Native editor-authored and seeded terrain: tiled high-precision elevations, explicit metric extent/sample spacing, vertical range and quantization error, shared edge samples/normals, interpolation and physical-vs-visual detail distinction. Evaluate 16-bit import with correct UE Landscape dimensions and Z scale or native mesh pipeline where appropriate. 4K alone does not imply true 1 m detail; resolution follows extent. No single monolithic high-res island allocation.

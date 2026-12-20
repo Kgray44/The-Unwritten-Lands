@@ -4,6 +4,8 @@ Owner authorization · 18 December 2026. High-priority immediate expansion of Th
 
 [Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds [V06–V15](59-VERDANT-II-QUALIFICATION.md).
 
+> **Living Canopy.** [78](78-LIVING-CANOPY.md) extends the valley with connected overhead shelter, layered regeneration and purposeful openings. Diagnose visible coverage before population changes. Use [79](79-FOREST-INTEGRATION.md) for current owners and first return.
+
 ## Governing map
 
 | Guide | Responsibility |

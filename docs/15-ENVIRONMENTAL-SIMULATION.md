@@ -4,6 +4,8 @@
 
 A gust crosses the ridge. Tall grass responds first, branches bend more slowly, and wind noise rises on the exposed side. The water inside the cove stays calmer than the open sea. Build that small sequence before attempting a full weather simulator.
 
+> **Canopy shelter.** Feed local air, wetness, airborne material and sound from shared stand, terrain and weather signals. Under [79](79-FOREST-INTEGRATION.md), separate stable growth inputs from time-varying shade and player-local visual responses. A passing cloud cannot regenerate the stand.
+
 ## Radiance · local response to shared conditions
 
 [Atmosphere](71-RADIANCE-ATMOSPHERE.md) consumes the existing clock, sun, cloud movement, shelter, local wind, wetness, rain, habitat and surface state. Correlate a moving cloud gap with its ground lighting and a gust with airborne seeds. Per-view density, scattering quality and [display calibration](72-RADIANCE-SPECTRUM.md) may vary without changing the shared simulation, visibility rules or authoritative contacts. Keep detailed debris with Zephyr.

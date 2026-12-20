@@ -1,6 +1,8 @@
 # 32 · The Free Gaze — natural local perspective and camera coordination
 Status: owner-authorized target, 2026-12-17. [Campaign](30-ART-OF-DISCOVERY.md) · [Field Camera](31-FIELD-CAMERA.md) · [Embodiment](20-EMBODIMENT.md) · [Wayfinder](21-WAYFINDER.md).
 
+> **Forest perspective.** Check the [Wildwood walk](80-FOREST-QUALIFICATION.md) in both perspectives with a moving cape, low branches and a quick turn. Preserve camera clearance, exposure continuity and view history resets without clearing a broad corridor through the trees.
+
 ## Goal and architecture
 Make every second of exploration feel better. Same pawn, collision, authoritative movement and network prediction; camera is a local presentation system, not authoritative gameplay. Preserve existing stock V toggle, RMB inspection, body view, input, save, shoreline return, animations, environmental sampling and co-op behavior. Discover current actual controller/pawn/camera code, spring arm and movement changes; measure before touching. Keep stock fallback and native editable tuning; no forced engine/plugin upgrade.
 

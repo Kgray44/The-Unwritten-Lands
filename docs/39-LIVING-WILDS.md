@@ -2,6 +2,8 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+> **Cover and movement.** Compare refuge, exposure and actual travel beneath [the new layers](78-LIVING-CANOPY.md). Check young stands and fallen wood against movement and escape. Preserve stable population identity and separate foliage concealment from collision.
+
 ## First playable route
 
 Observe a small group of animals along the creek or cove. Let the player hear or see an animal before approaching. A startled animal should move to credible cover and return when it is safe.

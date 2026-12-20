@@ -2,6 +2,8 @@
 
 [Charter](54-VERDANT-II.md) · [Shared ownership](43-EXPANSION-INTEGRATION.md) · [Core register](23-INTEGRATION.md) · [Tests](59-VERDANT-II-QUALIFICATION.md) · [Prompts](60-VERDANT-II-LAUNCH.md)
 
+> **Forest return.** Reuse these assignments under [79](79-FOREST-INTEGRATION.md). Supply V2 crown envelopes, V3 accepted adults, V4 coverage, V5 site histories, V6 losses and V7 shelter response through existing interfaces. Keep the signed roster independent of camera and light settings.
+
 ## Admission and ownership
 
 The seven roles extend the existing project. Reuse assigned branches, worktrees and returns. Core confirms actual base, current head, uncommitted work, scope and any exact transfer in the existing register. Expected branch names use `codex/verdant-<lowercase leaf>`. A local branch may have no GitHub counterpart. Branch existence never establishes live execution.

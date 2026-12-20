@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [13](13-VISUAL-FIDELITY.md) · [15](15-ENVIRONMENTAL-SIMULATION.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). PVE-style creation, not world placement. Existing native assets, rooted patch/meadow systems and wind are retained and consumed via grants. Arbor creates the plant; Biosphere decides its location; Core determines canonical interaction and other players' shared state.
 
+> **First spruce.** At fixed accepted stems implement [directional crown architecture](78-LIVING-CANOPY.md#grow-a-convincing-crown). Compare live depth, interior sprays and tapered boughs under competition. Hand V3 an envelope and V4 a reference silhouette. Preserve signed support and compare tier coverage from below.
+
 ## Library and creation pipeline
 
 Author native species-level parameters: botanical structure, proportions, growth habit, substrate, canopy/sun/moisture/exposure suitability, leaf/needle geometry and seasonal traits. Start with striking original temperate conifer, broadleaf and undergrowth families; expand to white pine/spruce/hemlock, sugar maple, birch, oak, willow, saplings, ancient/deformed/damaged/dead variants, fallen wood, rooted logs, shrubs, ferns, moss, lichens, mushrooms, reeds, grasses and flowers. Validate species plausibility visually using permissible reference sources; do not claim every species implemented at once. Age and annual appearance data need not imply simulation.

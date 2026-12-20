@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [03](03-WORLD.md) · [27](27-LIVING-LENS.md) · [36](36-LIVING-LANDSCAPE.md) · [39](39-LIVING-WILDS.md) · [43](43-EXPANSION-INTEGRATION.md) · [51](51-VERDANT-QUALIFICATION.md). Why a plant belongs in a location, not how its mesh is made. Reuse existing Habitat, Meadow/RootedPatch/Mosaic, drainage and placement contracts; do not rewrite those files or own wildlife simulation without Core's scoped grant.
 
+> **First mature plot.** Under [78](78-LIVING-CANOPY.md), map the first rejection at vacant sites and compare crown predictions against actual visible gaps. Separate stem clearance from soft canopy competition. Trial clustered successors with a stable neighbor order while keeping an open-floor control.
+
 ## Ecological placement rules
 
 - Continental/region climate and biomes; intermediate forest/grassland/wetland/shore communities; local groves, gaps, glades, understory, mossy boulders, fallen logs and ground debris; individual plants/rocks. Climate, elevation, soil, slope/aspect, substrate, moisture/drainage, actual water/shore distance, exposure, light/canopy and existing vegetation are suitability inputs with explicit semantics; use labeled artistic proxies where fields don't yet exist.

@@ -1,6 +1,8 @@
 # Roadmap and parallel execution
 
-> **Project Radiance · 19 December 2026.** [One implementation lead](73-RADIANCE-INTEGRATION.md) coordinates three workstreams. First repair demonstrated motion defects. Follow with highlight recovery, valley and woodland light shafts, atmospheric particles, SDR and native HDR, then surface refinements. [Delivery order](69-RADIANCE.md) · [Start the work](75-RADIANCE-LAUNCH.md). Continue independently useful world and gameplay releases.
+> **20 December 2026 · Current forest priority.** Retain motion checks. Deliver [one sheltered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.
+
+> **Project Radiance · 19 December 2026.** [One implementation lead](73-RADIANCE-INTEGRATION.md) coordinates three workstreams. First repair demonstrated motion defects. Follow with highlight recovery, valley and woodland light shafts, atmospheric particles, SDR and native HDR, then surface refinements. [Delivery order](69-RADIANCE.md) · [Original launch](75-RADIANCE-LAUNCH.md). Continue independently useful world and gameplay releases.
 
 > **Wayfinder II — immediate owner priority:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) replaces the rejected general-purpose menu UX with purpose-specific game interfaces, beginning gestures/context actions, Homestead and character/wardrobe; follow with main/pause/HUD/settings, journal/map/camera and physical engineering. Existing Wayfinder remit is replaced, not multiplied. Continue verified world/Verdant progress and qualified individual UI returns; guide 44 applies.
 

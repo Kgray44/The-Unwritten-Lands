@@ -1,5 +1,7 @@
 # Performance and optimization
 
+> **Forest cost.** Compare [conventional and ray-traced arms](77-RADIANCE-III.md#hardware-ray-tracing-trial) at the same measured resolution and real cadence. Attribute canopy overdraw, wind, shadow cache invalidation, volume and acceleration structure work. Preserve closure on the cheaper path under [80](80-FOREST-QUALIFICATION.md).
+
 ## Radiance · cost of a clearer frame
 
 Use [guide 74](74-RADIANCE-QUALIFICATION.md) with existing targets. Record actual primary, secondary and output sizes alongside AA history and effective display mode. Compare deformation uploads, velocity, temporal reconstruction, cloud shadows, fog, particle overdraw, material and output costs independently. Repeat with capture disabled for timing. Reuse O03 findings and check two-view pressure. Document any reduced-cost alternative and its visible tradeoff. Preserve the ordinary frame budget.

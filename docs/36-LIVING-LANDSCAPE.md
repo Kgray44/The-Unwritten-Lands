@@ -2,6 +2,8 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+> **Connected shelter.** Deliver the [meadow to clearing walk](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries). Keep a reference off the trail. Prove where a distant landmark disappears and returns. Check protected corridors, then transfer to a generated river valley without narrowing water access.
+
 ## First playable route
 
 Create a distinct landmark on the walk from meadow to cove. Use changes in canopy age, undergrowth, exposed rock and silhouette to guide the eye from the clearing to the water. Compare the same standing view and approach before and after.

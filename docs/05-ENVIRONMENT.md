@@ -1,6 +1,8 @@
 # Environment, lighting and rendering
 Visual goal: a grounded, cinematic coastal wilderness with convincing scale and natural variety. Prioritize a beautiful walkable vista over quantity of biomes. Realistic shading and art direction, not gratuitous effects.
 
+> **Physical Light.** Use [77](77-RADIANCE-III.md) for directional sunlight, volumetric occlusion, broken cloud, selective humid air and evening color. The [actual canopy](78-LIVING-CANOPY.md) shapes light. Require separate evidence for hardware shadows, volume shadowing and indirect lighting.
+
 ## Every slice
 
 Use the [coastal walk](13-VISUAL-FIDELITY.md) to evaluate the experience from both cameras while moving. Drive foliage, waves, light and ambience from [shared weather inputs](15-ENVIRONMENTAL-SIMULATION.md). Compare image quality and [frame pacing](14-PERFORMANCE.md) at the same settings before and after integration. Start with the available route even if the ocean has yet to arrive.

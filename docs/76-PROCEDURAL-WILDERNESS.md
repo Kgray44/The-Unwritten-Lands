@@ -346,6 +346,8 @@ A particularly useful result comes from [Harvard Forest's hurricane experiment](
 
 For an uprooting, pivot the root plate and preserve its connection to the trunk. Match excavated volume to the attached and displaced soil within the chosen compaction approximation. Where the ground mesh permits, cut the depression into the surface used for walking. A snapped trunk leaves a rooted stump and no excavated pit. Recompute drainage, capsule sweeps, small-plant establishment, underside clearance and animal entry after changing the surface. Reserve a path for the standing-to-fallen transition when a player or tether is present. If the interaction cannot be resolved, retain the accepted pose.
 
+> **From diagnosis to a playable stand.** [Living Canopy](78-LIVING-CANOPY.md) applies this method to the mature spruce interior, mixed stand, recovery, edge and valley. Compare [light transport](77-RADIANCE-III.md) separately. Use [guide 80](80-FOREST-QUALIFICATION.md) for actual upper-hemisphere closure, sight bands, sun access and the walk connecting them. [Guide 81](81-FOREST-ADDENDA.md) routes the work to existing owners.
+
 ### Separate the causes of a sparse forest
 
 At fixed distances along V06–V09, collect three different observations. Use the same positions in both directions and include a natural clearing. Proposed sampling uses 72 azimuths at 0.45, 1.6 and 3.0 m above local ground. These are diagnostic heights. Capture actual player cameras separately.

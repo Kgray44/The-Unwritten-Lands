@@ -1,6 +1,8 @@
 # Visibility, culling and realization strategy catalog
 [Living Lens](27-LIVING-LENS.md) · [Qualification](29-LIVING-LENS-QUALIFICATION.md). Evaluate every strategy, select compatible measured ones; do not force all into production. UE 5.9, procedural worlds, Nanite fir, HISM, Lumen, VSM, versioned terrain and water. Verify installed engine, APIs, actual flags and platform. No custom renderer rewrite.
 
+> **Canopy culling check.** Follow [one overhead gap](80-FOREST-QUALIFICATION.md) through approach, retreat, a fast turn and an offscreen caster. Compare visible, shadow and active ray representation and wind bounds before reducing instance range. Keep physical anchors available.
+
 | Strategy | Intended avoided work | Constraint / investigation |
 |---|---|---|
 | Frustum culling | Out-of-view submission and optional preparation | Native renderer already does much; actual matrices, conservative AABB/sphere, FOV cuts, split views, deformed bounds; no physical culling |

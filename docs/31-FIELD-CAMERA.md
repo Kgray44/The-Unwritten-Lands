@@ -3,6 +3,8 @@
 > **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the camera's original viewfinder, instrument/glyph presentation, direct native camera controls, clean capture and visual review/gallery. Keep actual optics, physical equipment, private media/metadata and tested restoration; no universal menu for quick camera actions and no alternate camera system.
 Status: owner-authorized target, 2026-12-17. [Campaign](30-ART-OF-DISCOVERY.md) · [Free Gaze](32-FREE-GAZE.md) · [Wayfinder](21-WAYFINDER.md) · [Embodiment](20-EMBODIMENT.md).
 
+> **Forest captures.** Follow the [camera addendum](81-FOREST-ADDENDA.md#free-gaze-and-field-camera) when changing capture. Recheck actual shutter intent, redraws, continuous play and restoration against pale bark and moving branches. Separate optical intent from an unintended one-frame override.
+
 ## Player loop
 One always-available camera. From normal exploration, a configurable key equips it with a natural reach, grip and chest-level hold. Raise to eye with two-handed pose, smoothly enter the viewfinder, compose, focus and expose, shutter with subtle audiovisual feedback, optionally review, lower or stow and continue. World and companions remain live. Prefer a real original editable camera mesh with lens, grip, dials, viewfinder and strap as warranted; grounded timeless field instrument, not copied branded design. First usable slice can use a simple authored prop and compatible pose, visibly improve animation later. Remote sees physical equipment and believable gesture; first-person sees suitable hands without obstruction. No menu dance for ordinary capture, no mandatory review, no inventory/grind.
 

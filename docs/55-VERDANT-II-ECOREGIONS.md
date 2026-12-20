@@ -4,6 +4,8 @@
 
 **Goal.** A player walking uphill from a sheltered stream should see several communities on the same island. Two shores with the same scatter seed should still have distinct ecological histories. Keep continuity within a region and recognizable differences between regions.
 
+> **Stand comparison.** Preselect mature, mixed, disturbed and open samples under [78](78-LIVING-CANOPY.md). Keep held-out and off-route sites. Supply establishment and succession inputs to V3, then report connected shelter and outliers by stand class.
+
 ## First playable increment
 
 Start from the admitted Community, Profiles and EcoregionPalette code and any newer V5 return. Compare Wildwood's sheltered hollows, Ridge's exposed conifer spurs and High Corrie's stream-fed benches. Connect a single V15 walk to three observable changes such as tree age, ground deposits and wind shelter. Give Core one reversible native profile comparison on unchanged terrain. Use a separately versioned fresh forest for changed persistent placements.

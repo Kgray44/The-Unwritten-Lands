@@ -18,6 +18,8 @@
 
 Start .0/.1/.2/.11 lightweight in parallel as verified capacity allows. Prepare .3/.9 with O02 and .10 with O00. Indirect gates .5 precede aggressive eviction. .4/.6/.7/.8 can investigate in parallel; actual activation depends on safety/evidence. First integrated slice read-only diagnostic then a reversible local cosmetic meadow experiment, not a whole-world rewrite. Record real assignments and return focused changes. Continue source work when GPU unavailable. No new persistent chat or packaging owner.
 
+> **Forest qualification.** Pair [closure and ground shadow observations](80-FOREST-QUALIFICATION.md) with cluster and tier transitions during travel and return. Check a second view where available. Count any roof that opens only because the observer moved as a realization fault to investigate.
+
 ## Benchmark extension
 B01–B16 remain. P01–P16 use O10 schema; native current-engine baseline vs candidate, same recipe, path, weather, actual internal/output resolution and settings. Fixed adaptation off baseline, optional adaptive quality separate. Capped pacing and uncapped rendered throughput, distinguish engine/rendered/presented/generated frames. No screenshots during timing; three alternating matched runs where feasible; first-frame misses retained, warm/cold/soak separate. Observer disabled/hidden/visible overhead.
 

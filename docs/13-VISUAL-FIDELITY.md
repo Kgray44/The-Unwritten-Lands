@@ -4,6 +4,8 @@
 
 **First test of beauty:** would someone stop halfway down the path to look at the water? Then keep walking. The view must hold together from the ground, around a turn, through a camera switch and in motion.
 
+> **Forest review.** Use [the matched walk](80-FOREST-QUALIFICATION.md). Inspect bark, shaded grass and blue sky on approach, broken shafts during the turn and closure overhead. Reject broad luminous haze, crushed shade, missing crown mass and visible trails at normal speed. Compare off-route before recommending promotion.
+
 ## Radiance review in motion
 
 Review [RQ01–RQ10](74-RADIANCE-QUALIFICATION.md) on the ordinary camera as relevant to the change. Compare a tracked hem and lead through acceleration, reversal and rest. For lighting, follow the same cloud opening from sky to ground and cross a forest shaft into shade. Review motion at normal speed before crops. Judge highlight texture, shadow separation, skin, UI and airborne density against matched controls. Separate SDR, physical HDR and owner judgments. See [Radiance](69-RADIANCE.md).

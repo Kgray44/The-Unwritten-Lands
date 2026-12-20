@@ -4,6 +4,8 @@
 
 **Goal.** Let a player infer a past storm from one patch of forest. The exposed plate fits a depression, the broken crown points downhill, leaves collect against the log, and a younger cohort grows in the gap. Derive the history at generation time. Avoid continuous historical simulation.
 
+> **Opening a gap.** Under [79](79-FOREST-INTEGRATION.md), trace one missing crown into grounded wood, changed sun access, a shelter boundary and a V3 recruitment patch. Reconcile registered support before removal and test saved return. Check for ghost shadows.
+
 ## First three returns
 
 | Return | Deliverable | Admit when |

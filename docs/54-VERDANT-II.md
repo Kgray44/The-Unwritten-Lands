@@ -2,6 +2,8 @@
 
 Owner expansion, 19 December 2026. Continues guides 44 and 46–52. These are development assignments. Check [delivery evidence](STATUS.md) for actual availability.
 
+> **Living Canopy · 20 December 2026.** Extend Deepwood through [five playable returns](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries). V5 supplies regional history, V6 opens real gaps and V7 makes sheltered air visible. [Core](79-FOREST-INTEGRATION.md) combines these with V1–V4 and Radiance.
+
 ## The walk we are building
 
 Leave a flowered clearing and lose sight of the coast under interlocking crowns. Ferns part around a mossy trunk. Its lifted roots shelter a dry entrance above the waterline. A gust reaches the crown first, then sends a handful of leaves across the path. Follow the sound of water to a gravel bend. Climbing out of the hollow, the trees shorten and the sky opens above the ridge.

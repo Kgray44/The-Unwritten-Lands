@@ -24,6 +24,8 @@ Keep the live subject right of centre, choices grouped left, with pine gradients
 
 Wayfinder retains UI, input, preview and persistence ownership. Coordinate [ordinary blur defaults and camera handoffs](70-RADIANCE-CLARITY.md) and [native HDR calibration](72-RADIANCE-SPECTRUM.md) with Core and the camera owners. Preserve explicit preferences, accessible controls and photographic intent. Test rollback, display changes, separate UI luminance, readable SDR fallback and restart using [RQ02 and RQ10](74-RADIANCE-QUALIFICATION.md).
 
+> **Forest rendering options.** Follow [the Wayfinder handoff](81-FOREST-ADDENDA.md#wayfinder-ii) when measured capabilities are admitted. Show effective reconstruction, blur, output and supported hardware options with safe rollback. Check UI luminance across the shaded exit and preserve independent display verification.
+
 ## 1. Owner decision and starting point
 
 The existing interface does not feel like a game. The owner rejects its visual and interaction direction, specifically Field Actions/emotes, Homestead, character creation and wardrobe, and requests a fresh, substantially better overhaul across the player experience. Do not treat the existing visual design as approved, nor simply repaint the existing menu.

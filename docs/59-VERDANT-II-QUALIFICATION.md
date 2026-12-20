@@ -4,6 +4,8 @@
 
 Keep V01 mountain overlook, V02 dense forest, V03 riverbank/ford, V04 meadow and V05 forest floor/cliff. V1–V7 identify owners. Two-digit V01–V15 identify scenes. The scenarios below are test specifications. A missing scene remains untested and cannot be represented as shipped.
 
+> **Closure measurement.** Use [80](80-FOREST-QUALIFICATION.md#measure-stand-sky-and-sight-independently) to interpret the ranges below. Sample the visible upper hemisphere at standing height. Keep foliage and branches distinct from trunks, rock and unknowns. Report sky, directional sunlight and eye-level sight separately on and off the path.
+
 ## Field routes
 
 | ID | Action and evidence | Fail or investigate |

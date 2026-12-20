@@ -166,3 +166,5 @@ Use your existing camera grant only. Compare the same trunk, fluttering leaf, da
 
 Return the exact revision, actual result, limits and next Core action. Continue useful independent work within scope. Stop safely when none remains.
 ```
+
+> **20 December continuation.** [Guide 81](81-FOREST-ADDENDA.md) adds the specific Living Canopy and Radiance III handoffs. Apply the matching block to current work and use [79](79-FOREST-INTEGRATION.md#handoff-and-restart) for the next comparison. Keep useful prior returns intact.

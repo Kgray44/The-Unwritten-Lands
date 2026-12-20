@@ -1,6 +1,8 @@
 # The Living Horizon · performance engineering campaign
 Owner-directed expansion, 2026-12-16. This is an approved development direction, not a claim that the proposed features exist. Read [performance policy](14-PERFORMANCE.md), [technical architecture](25-PERFORMANCE-ARCHITECTURE.md), [qualification and observatory](26-PERFORMANCE-QUALIFICATION.md), [resource rules](17-RESOURCE-COORDINATION.md), [integration](23-INTEGRATION.md) and AGENTS.md.
 
+> **Living Horizon.** Profile [the four Wildwood comparisons](80-FOREST-QUALIFICATION.md) with Fidelity on the same revision. Find the lowest-cost way to keep the ceiling connected, the ground legible and moving silhouettes stable. Measure vendor options separately from the ordinary path.
+
 ## Mission
 Build an increasingly beautiful, responsive and scalable natural world. Optimize representation, work scheduling, memory residency and rendering without gratuitously degrading the world. Preserve native Unreal authoring, deterministic recipes and prior waymarks, authoritative collision, local perspectives, environmental continuity and the playable release cadence. The owner authorizes one additional persistent Optimization Campaign chat, alongside Core, Embodiment and Wayfinder. This does not replace Core's per-slice Optimization or Fidelity refinement roles. Core alone integrates into main, owns shared interfaces and publishes packages.
 

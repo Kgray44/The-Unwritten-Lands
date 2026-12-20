@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [05](05-ENVIRONMENT.md) · [13](13-VISUAL-FIDELITY.md) · [15](15-ENVIRONMENTAL-SIMULATION.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Make the ordinary gameplay environment convincingly natural from landscape scale to hand's reach, not merely superficially dramatic. Do not reproduce proprietary game assets or the course scenes. Fidelity remains bounded review; Living Landscape owns scenic composition; Arbor owns botanical mesh creation; Core owns native shared settings, time/weather and publication.
 
+> **Canopy transmission.** Find the first missing mask, mip, shadow or wind tier in [the matched walk](80-FOREST-QUALIFICATION.md). Preserve fine needle coverage across distance, luminous leaf edges, shaded interiors and wet highlights. Return the compare pair to V2 and Radiance.
+
 ## Radiance collaboration
 
 Retain V4 surface and environmental art ownership. Use [guide 71](71-RADIANCE-ATMOSPHERE.md) to pair a backlit leaf and a workshop fitting with their domain owners. Compare a moving valley cloud break and an occluded canopy shaft independently. Hold exposure fixed for material comparisons before testing [Spectrum](72-RADIANCE-SPECTRUM.md) in normal play. Coordinate one admitted writer per asset with Core.

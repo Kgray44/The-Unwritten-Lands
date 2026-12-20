@@ -1,6 +1,8 @@
 # Procedural world generation
 Design for surprise, reproducibility, geographic coherence and eventual scale. Genesis is finite, not infinite. All dimensions are proposed defaults; UE uses centimeters for world coordinates, while algorithm profiles may use meters with explicit conversion.
 
+> **Canopy identity.** Generate neighborhood competition and [crown structure](78-LIVING-CANOPY.md) from stable regional inputs. Preserve outcomes across traversal order and local rendering tiers. Version any physical roster or support change under [79](79-FOREST-INTEGRATION.md).
+
 ## Descriptor and deterministic identity
 WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion, ProfileId plus canonical parameter digest, authored revision/digest, extent and coordinate origin. Persist the descriptor before generation. Use explicit PRNG/hash algorithms with stable per-stage/per-cell sub-seeds derived from seed + version + stage + integer coordinates. Never use unordered iteration order, global random calls, machine time or unstable object hashes for authoritative generation. Random world seed can use OS randomness; the seed is then fixed. Keep normal UI seed hidden, show in developer tools only. Avoid leaking undiscovered POIs through UI; not a security boundary.
 
