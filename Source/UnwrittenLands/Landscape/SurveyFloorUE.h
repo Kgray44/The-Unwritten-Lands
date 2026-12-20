@@ -142,6 +142,13 @@ class FDisplay final
 #endif
 
 public:
+    template<class Contact>
+    bool Registered(const P::Plan& plan,const Contact& c) const
+    {
+        return Visible && Current(plan,c) &&
+            Check(plan,Stamp,Order,[&](unsigned,const Slot& s){return Native(s);},
+                [&](const auto& p,const auto& frame){return Dry(c,p,frame);});
+    }
     FDisplay()=default;
     FDisplay(const FDisplay&)=delete;
     FDisplay& operator=(const FDisplay&)=delete;

@@ -1,6 +1,9 @@
 #pragma once
 #include "../../Verdant/Terra/ProvinceSurveyGrid.h"
 #include "SurveyForest.h"
+#include "SurveyPlace.h"
+#include "ProvinceFoot.h"
+#include "Containers/Ticker.h"
 #include "../../Landscape/SurveyFloorUE.h"
 #include "SurveyFoam.h"
 #include "SurveyCliff.h"
@@ -18,7 +21,7 @@
 
 namespace WayfinderII::SurveyHost
 {
-// The survey stays in the menu. The journey pawn never leaves its own ground.
+// The survey owns the ground for the full lifetime of any walk.
 namespace Land=Terra::Province;
 struct FSurveyRelief
 {
@@ -124,6 +127,31 @@ struct FSurveyRelief
         HasStone=StoneLayer.Faces>0;
         TArray<int32> WallIndex;
         if (HasStone) WallIndex.Init(INDEX_NONE,Points.Num());
+        // The ocean shares vertices with the lip and pool. Smooth only
+        // steep, submerged triangles, across tile boundaries, before the
+        // split. Give flat neighbours their original independent frame.
+        TMap<int32,FVector> FlowNormals;
+        TSet<int32> Falling;
+        if (Grid.Fall && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceWaterSlope")))
+        {
+            const auto& Bounds=*Grid.Fall;
+            const auto WetPoint=[&](int32 K){return FVector(Points[K].X,Points[K].Y,Stage[K]);};
+            for (int I=0;I<Indices.Num();I+=3)
+            {
+                if ((I&16383)==0 && !Current()) return false;
+                const int A=Indices[I],B=Indices[I+1],C=Indices[I+2];
+                if (!Flooded[A] || !Flooded[B] || !Flooded[C]) continue;
+                const auto P=WetPoint(A);
+                if (P.X<100.*(Bounds.Low.X-1.) || P.X>100.*(Bounds.High.X+1.) ||
+                    P.Y<100.*(Bounds.Low.Y-1.) || P.Y>100.*(Bounds.High.Y+1.)) continue;
+                const FVector Normal=FVector::CrossProduct(WetPoint(C)-P,WetPoint(B)-P);
+                if (!(Normal.Z>0.) || Normal.SizeSquared2D()<=.0625*Normal.Z*Normal.Z) continue;
+                Falling.Add(I);
+                for (int K:{A,B,C}) FlowNormals.FindOrAdd(K,FVector::ZeroVector)+=Normal;
+            }
+            for (auto& Item:FlowNormals) Item.Value.Normalize();
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_SLOPE faces=%d points=%d"),Falling.Num(),FlowNormals.Num());
+        }
         TArray<int32> RockIndex,WaterIndex;
         RockIndex.Init(INDEX_NONE,Points.Num());
         WaterIndex.Init(INDEX_NONE,Points.Num());
@@ -136,6 +164,7 @@ struct FSurveyRelief
             auto& Patch=Patches.AddDefaulted_GetRef();
             auto& Surface=Patch.Surface;
             auto& Water=Patch.Pool;
+            TMap<int32,int32> SlopeIndex;
             Patch.Wall.bEnableCollision=Surface.bEnableCollision=Water.bEnableCollision=false;
             Surface.ProcIndexBuffer.Reserve(Group.Num()*3);
             Surface.ProcVertexBuffer.Reserve(Group.Num()/2+128);
@@ -147,6 +176,7 @@ struct FSurveyRelief
                 Faces[I/3]={Number,Part.ProcIndexBuffer.Num(),Cliff};
                 const bool Wet=Flooded[Indices[I]] || Flooded[Indices[I+1]] || Flooded[Indices[I+2]];
                 WetFaces+=int(Wet);
+                const bool Slope=Wet && Falling.Num() && Falling.Contains(I);
                 for (int J=I;J<I+3;++J)
                 {
                     const int K=Indices[J];
@@ -159,7 +189,8 @@ struct FSurveyRelief
                     }
                     Part.ProcIndexBuffer.Add(Remap[K]);
                     if (!Wet) continue;
-                    if (WaterIndex[K]==INDEX_NONE)
+                    auto& WaterSlot=Slope ? SlopeIndex.FindOrAdd(K,INDEX_NONE) : WaterIndex[K];
+                    if (WaterSlot==INDEX_NONE)
                     {
                         FProcMeshVertex V;
                         V.Position=Points[K];
@@ -167,12 +198,14 @@ struct FSurveyRelief
                         V.Position.Z=Stage[K];
                         V.UV0=FVector2D(V.Position)*.0025;
                         V.UV1=FVector2D(Depth*.01,0.);
-                        V.Normal=FVector::UpVector;
+                        V.Normal=Slope ? FlowNormals.FindChecked(K) : FVector::UpVector;
+                        if (Slope)
+                            V.Tangent=FProcMeshTangent(FVector(V.Normal.Z,0.,-V.Normal.X).GetSafeNormal(),false);
                         V.Color=FLinearColor(float(FMath::Clamp(Depth/800.,0.,1.)),.28f,0.f,1.f).ToFColor(false);
                         Water.SectionLocalBox+=V.Position;
-                        WaterIndex[K]=Water.ProcVertexBuffer.Add(V);
+                        WaterSlot=Water.ProcVertexBuffer.Add(V);
                     }
-                    Water.ProcIndexBuffer.Add(WaterIndex[K]);
+                    Water.ProcIndexBuffer.Add(WaterSlot);
                 }
             }
             for (int I:Group) for (int J=I;J<I+3;++J)
@@ -209,6 +242,9 @@ struct FSurveyRelief
                 const auto& Z=W.ProcVertexBuffer[W.ProcIndexBuffer[J]];
                 if (Z.Position!=FVector(V.Position.X,V.Position.Y,Stage[K]) ||
                     Z.UV1.X!=(Stage[K]-V.Position.Z)*.01) return false;
+                const auto Normal=Falling.Contains(I-I%3) ? FlowNormals.FindChecked(K) : FVector::UpVector;
+                if (Z.Normal!=Normal || !Normal.IsNormalized() || Normal.Z<=0. ||
+                    FMath::Abs(FVector::DotProduct(Z.Tangent.TangentX,Normal))>1.e-5) return false;
             }
             for (int I=0;I<Patches.Num();++I)
                 if (WallNext[I]!=Patches[I].Wall.ProcIndexBuffer.Num() ||
@@ -267,9 +303,29 @@ struct FSurveyWalk
         return false;
     }
 
+    FVisitBody Visitor;
     ~FSurveyWalk()
     {
+        const bool Landed=Visitor.Leave();
         for (auto& Display:Lower) Display.Clear();
+        if (!Landed)
+        {
+            // Keep the map actor and collision registered if every home
+            // option was occupied at the instant the UI went away.
+            UE_LOG(LogTemp,Warning,TEXT("PROVINCE_BODY return pending"));
+            FTSTicker::GetCoreTicker().AddTicker(TEXT("Survey.Return"),.5f,
+                [Body=Visitor,Camera=Eye,Prior=Previous](float) mutable {
+                    auto* Host=Camera.Get();
+                    if (!Host || !Host->GetWorld() || Host->GetWorld()->bIsTearingDown) return false;
+                    auto* PC=Body.Controller.Get();
+                    if (!Body.Leave()) return true;
+                    if (PC && PC->GetViewTarget()==Host)
+                        PC->SetViewTarget(Prior.IsValid() ? Prior.Get() : PC->GetPawn());
+                    Host->Destroy();
+                    return false;
+                });
+            return;
+        }
         if (auto* Camera=Eye.Get())
         {
             if (auto* PC=Player.Get();PC && PC->GetViewTarget()==Camera)
@@ -339,6 +395,7 @@ struct FSurveyWalk
                 Piece->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
                 Piece->SetCollisionResponseToAllChannels(ECR_Ignore);
                 Piece->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+                Piece->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
                 Piece->SetGenerateOverlapEvents(false);
                 Piece->bUseAsyncCooking=false;
                 Piece->bUseComplexAsSimpleCollision=true;
@@ -445,6 +502,10 @@ struct FSurveyWalk
     Land::Upper::Key Contact{};
     FSurveyFoam Foam;
     bool HasFalls=false,AtFalls=false;
+    TOptional<FSurveyPlace> Requested;
+    bool BySpruce=false;
+    FVector BankFeet{};
+    FRotator BankLook=FRotator::ZeroRotator;
     FVector HomeFeet{};
     FRotator HomeLook=FRotator::ZeroRotator;
     void SwapSite(const Land::Ground& Ground,const FSurveyRelief& Shape)
@@ -462,6 +523,7 @@ struct FSurveyWalk
             Look=FRotator(-6.,FMath::RadiansToDegrees(FMath::Atan2(Site.Look.Y-P.Y,Site.Look.X-P.X)),0.);
         }
         else Look=HomeLook;
+        BySpruce=false;
         AtFalls=!AtFalls;
         UE_LOG(LogTemp,Display,TEXT("PROVINCE_SITE falls=%d reach=%d drop_m=%.3f walk_m=%.3f x_cm=%.2f y_cm=%.2f"),
             int(AtFalls),Site.Reach,Site.StageFallM,Site.WalkM,Feet.X,Feet.Y);
@@ -486,7 +548,9 @@ struct FSurveyWalk
         auto* World=Eye->GetWorld();
         const FVector Up=FVector::UpVector;
         FHitResult Hit;
-        if (!World || !World->LineTraceSingleByChannel(Hit,Origin()+Next+Up*120.,Origin()+Next-Up*90.,ECC_Pawn) ||
+        FCollisionQueryParams Params;
+        if (Visitor.Active && Visitor.Walker.IsValid()) Params.AddIgnoredActor(Visitor.Walker.Get());
+        if (!World || !World->LineTraceSingleByChannel(Hit,Origin()+Next+Up*120.,Origin()+Next-Up*90.,ECC_Pawn,Params) ||
             !Bed.Contains(Hit.GetComponent()) || FMath::Abs(Hit.ImpactPoint.Z-Next.Z)>.08)
         {
             if (First) UE_LOG(LogTemp,Warning,TEXT("PROVINCE_LINE floor=%d error=%.5f"),int(Bed.Contains(Hit.GetComponent())),Hit.ImpactPoint.Z-Next.Z);
@@ -494,13 +558,203 @@ struct FSurveyWalk
         }
         const FVector A=Origin()+(First ? Next : Feet)+Up*103.,B=Origin()+Next+Up*103.;
         const auto Body=FCollisionShape::MakeCapsule(44.f,90.f);
-        if (World->OverlapBlockingTestByChannel(B,FQuat::Identity,ECC_Pawn,Body) ||
-            (!First && World->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Body))) return Deny(TEXT("room"));
+        if (World->OverlapBlockingTestByChannel(B,FQuat::Identity,ECC_Pawn,Body,Params) ||
+            (!First && World->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Body,Params))) return Deny(TEXT("room"));
         if (!First) {Distance+=(Next-Feet).Size()*.01; ++Steps;}
         Feet=Next;
         return true;
     }
 
+    bool SpruceView(const Land::Ground& Ground,const FSurveyRelief& Shape)
+    {
+        if (!AtFalls) return false;
+        if (BySpruce)
+        {
+            if (!Stand(Ground,Shape,FVector2D(BankFeet)*.01,true)) return false;
+            Look=BankLook;
+            BySpruce=false;
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_PORTRAIT back=1 x=%.3f y=%.3f z=%.3f"),Feet.X,Feet.Y,Feet.Z);
+            return true;
+        }
+        const auto& Grove=Shape.UpperGrove;
+        const auto& Pick=Grove.Portrait;
+        auto* Body=BankTrees.Spruce.Get();
+        if (!Body || !Body->IsRegistered() || !Body->IsPhysicsStateCreated() ||
+            !Grove.Trees.IsValidIndex(BankTrees.Subject) || Body->GetOwner()!=Eye.Get()) return false;
+        const auto& T=Grove.Trees[BankTrees.Subject];
+        if (T.Stem.Id!=Pick.Id || T.Model!=Pick.Model || T.Level ||
+            !Body->GetComponentLocation().Equals(Origin()+T.Centre,.001)) return false;
+        const FVector Before=Feet;
+        // A ray to the stem can miss a foreground birch by centimetres
+        // even while its trunk and leaves dominate the photograph. Prefer
+        // views with a clear central cone, preserving the river-side ordering
+        // within each group and retaining the physical first-hit check.
+        auto Obscured=[&](unsigned I)
+        {
+            const auto& Frame=Pick.Views[I];
+            const FVector2D At(Frame.X,Frame.Y);
+            const FVector2D Dir=(FVector2D(T.Stem.X,T.Stem.Y)-At).GetSafeNormal();
+            for (const auto& Other:Grove.Trees)
+            {
+                if (Other.Stem.Id==T.Stem.Id) continue;
+                const auto Offset=FVector2D(Other.Stem.X,Other.Stem.Y)-At;
+                const double Along=FVector2D::DotProduct(Offset,Dir);
+                if (Along<=0. || Along>5.5) continue;
+                if ((Offset-Dir*Along).Size()<.38+.36*Along) return true;
+            }
+            return false;
+        };
+        for (int Pass=0;Pass<2;++Pass)
+        for (unsigned I=0;I<Pick.Count;++I)
+        {
+            if (int(Obscured(I))!=Pass) continue;
+            const auto& Frame=Pick.Views[I];
+            if (!Stand(Ground,Shape,{Frame.X,Frame.Y},true)) continue;
+            // Require the actual registered trunk as the first physical hit.
+            // This does not test leaf occlusion or authorize a grip.
+            const FVector From=Feet+FVector(0.,0.,161.);
+            FHitResult Hit;
+            if (!Eye->GetWorld()->LineTraceSingleByChannel(Hit,Origin()+From,Origin()+T.Centre,ECC_Pawn) ||
+                Hit.GetComponent()!=Body)
+            {
+                Feet=Before;
+                continue;
+            }
+            BankFeet=Before;
+            BankLook=Look;
+            BySpruce=true;
+            Look=(T.Centre+FVector(0.,0.,165.)-From).Rotation();
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_PORTRAIT id=%llu model=%016llx reach=%d arms=%u view=%u hit_cm=%.3f x=%.3f y=%.3f z=%.3f from=%.3f,%.3f,%.3f"),
+                T.Stem.Id,T.Model,Pick.Reach,Pick.Arms,I,Hit.Distance,Feet.X,Feet.Y,Feet.Z,Before.X,Before.Y,Before.Z);
+            return true;
+        }
+        return false;
+    }
+
+    // This is an explicit survey bookmark, never a character spawn. Each
+    // shortcut that can be used after restoration needs its own dry check.
+    bool MatchesPlace(FSurveyPlace& P,const Land::Ground& Ground,const FSurveyRelief& Shape,bool Saving) const
+    {
+        if (P.Site>2 || (P.Site && !HasFalls)) return false;
+        for (int I=0;I<2;++I)
+        {
+            const auto& Grove=I ? Shape.UpperGrove : Shape.Grove;
+            const uint64 Adults=Grove.Owners ? Grove.Fingerprint : 0;
+            if (Grove.Lower && (!I || HasFalls) && !Grove.Lower->Read().empty() &&
+                !Lower[I].Registered(*Grove.Lower,FContact{Shape,Floor,Ground,Contact,Bed})) return false;
+            const uint64 FloorStamp=Grove.Lower ? Grove.Lower->Stamp().Signature : 0;
+            if (Saving) {P.Forest[I]=Adults; P.Plants[I]=FloorStamp;}
+            if (P.Forest[I]!=Adults || P.Plants[I]!=FloorStamp) return false;
+        }
+        const auto& Tree=Shape.UpperGrove.Portrait;
+        if (P.Site==2 && (!BankTrees.Spruce.IsValid() || !Tree.Count || Tree.Id!=P.Spruce ||
+            Tree.Model!=P.Model || !BankTrees.Spruce->IsRegistered())) return false;
+        return P.Valid() && P.Art==uint32(Shape.Grove.Drawing);
+    }
+    bool CheckPositions(const FSurveyPlace& P,const Land::Ground& Ground,const FSurveyRelief& Shape)
+    {
+        const auto Check=[&](const FSurveyPoint& Point){
+            return Stand(Ground,Shape,FVector2D(Point.Feet)*.01,true) && Feet.Equals(Point.Feet,.001);
+        };
+        return (!P.Site || Check(P.Home)) && (P.Site!=2 || Check(P.Bank)) && Check(P.Here);
+    }
+    bool Expedition(bool Start)
+    {
+        if (!Start)
+        {
+            if (!Visitor.Leave()) return true;
+            if (Eye.IsValid() && Player.IsValid()) View();
+        }
+        else if (!Raised && Ready && Player.IsValid() && Eye.IsValid() && Source.IsValid() && Bed.Complete())
+            Visitor.Enter(Player.Get(),Eye.Get(),*Source.Get(),Origin()+Feet,Look,Bed);
+        return Visitor.Active;
+    }
+
+    bool OnFoot(const Land::Ground& Ground,const FSurveyRelief& Shape,FVector2D Travel,double Dt,FString& Info)
+    {
+        auto* PC=Visitor.Controller.Get();
+        auto* Pawn=Visitor.Walker.Get();
+        if (!PC || !PC->IsProvinceVisit(Pawn) || PC->GetViewTarget()!=Pawn || PC->IsPaused() ||
+            !PC->PlayerCameraManager || !Pawn->GetCharacterMovement() || !Pawn->GetCapsuleComponent()) return false;
+        auto* Motion=Pawn->GetCharacterMovement();
+        const FVector Position=Pawn->GetActorLocation();
+        const FVector2D XY=FVector2D(Position-Origin())*.01;
+        const auto* Base=Motion->CurrentFloor.HitResult.GetComponent();
+        const bool Grounded=Motion->IsMovingOnGround() && Motion->CurrentFloor.IsWalkableFloor() && Bed.Contains(Base);
+        const double Moved=(Position-Visitor.LastSafe).Size2D();
+        // On the first tick after teleport CurrentFloor may still refer to
+        // home. Enter verified the new support independently with FindFloor.
+        const bool Settling=!Grounded && Visitor.Samples<2 && Moved<.05;
+        bool Blocked=false;
+        if (!Settling)
+        {
+            if (!Grounded || Moved>100. || (Moved>.001 && !Stand(Ground,Shape,XY,false)))
+            {
+                if (!FVisitBody::Clear(*Pawn,Visitor.LastSafe) ||
+                    !FVisitBody::Put(*Pawn,Visitor.LastSafe,Pawn->GetActorRotation())) return false;
+                Blocked=true;
+            }
+            else
+            {
+                const double Gap=Position.Z-Feet.Z-Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+                if (Gap<-.25 || Gap>18.) return false;
+                Visitor.TravelCm+=Moved;
+                Visitor.LastSafe=Position;
+            }
+        }
+        PC->SetControlRotation(Look);
+        if (!Blocked && Grounded && !Travel.IsNearlyZero())
+        {
+            const FVector2D Heading=Travel.GetSafeNormal().GetRotated(Look.Yaw);
+            if (FContact{Shape,Floor,Ground,Contact,Bed}.Dry(XY,XY+Heading*.55))
+                Pawn->AddMovementInput(FVector(Heading.X,Heading.Y,0.));
+            else Blocked=true;
+        }
+        ++Visitor.Samples;
+#if UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) && Visitor.Samples%4==0)
+        {
+            const FVector Lens=PC->PlayerCameraManager->GetCameraLocation()-Position;
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_BODY sample=%d actor=%u floor=%u grounded=%d blocked=%d first=%d position=%.3f,%.3f,%.3f lens=%.3f,%.3f,%.3f"),
+                Visitor.Samples,Pawn->GetUniqueID(),Base ? Base->GetUniqueID() : 0u,int(Grounded),int(Blocked),
+                int(PC->FirstPersonWalk()),Position.X,Position.Y,Position.Z,Lens.X,Lens.Y,Lens.Z);
+        }
+#endif
+        Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
+        Info=FString::Printf(TEXT("On foot   ·   %.0f m elevation   ·   %.1f m walked%s"),Feet.Z*.01,
+            Visitor.TravelCm*.01,Blocked ? TEXT("   ·   Walk limit reached") : TEXT(""));
+        return true;
+    }
+
+    TOptional<FSurveyPlace> Remember(ProvinceReceipt World,const Land::Ground& Ground,const FSurveyRelief& Shape)
+    {
+        if (Raised || !Ready || !Player.IsValid() || !Eye.IsValid()) return {};
+        if (Visitor.Active)
+        {
+            auto* Pawn=Visitor.Walker.Get();
+            auto* Motion=Pawn ? Pawn->GetCharacterMovement() : nullptr;
+            if (!Motion || !Motion->IsMovingOnGround() || !Motion->Velocity.IsNearlyZero(1.) ||
+                !Bed.Contains(Motion->CurrentFloor.HitResult.GetComponent()) || Player->GetViewTarget()!=Pawn ||
+                !Pawn->GetActorLocation().Equals(Visitor.LastSafe,.1)) return {};
+        }
+        else if (Player->GetViewTarget()!=Eye.Get()) return {};
+        FSurveyPlace P;
+        P.World=World;
+        P.Art=uint32(Shape.Grove.Drawing);
+        P.Site=BySpruce ? 2 : AtFalls ? 1 : 0;
+        P.Here={Feet,Look};
+        if (AtFalls) P.Home={HomeFeet,HomeLook};
+        if (BySpruce)
+        {
+            P.Bank={BankFeet,BankLook};
+            P.Spruce=Shape.UpperGrove.Portrait.Id;
+            P.Model=Shape.UpperGrove.Portrait.Model;
+        }
+        const bool Good=MatchesPlace(P,Ground,Shape,true) && CheckPositions(P,Ground,Shape);
+        Feet=P.Here.Feet;
+        if (!Good) return {};
+        return P;
+    }
     void View()
     {
         const FRotator Facing=Raised ? FRotator(-62.,Look.Yaw,0.) : Look;
@@ -696,6 +950,20 @@ struct FSurveyWalk
             if (!Registered.IsValid() || !Registered->IsRegistered()) return false;
         if (!Stand(Ground,Shape,{P.X,P.Y},true)) return false;
         Look=FRotator(-9.,FMath::RadiansToDegrees(FMath::Atan2(Layout.Main[5].Y-P.Y,Layout.Main[5].X-P.X)),0.);
+        if (Requested)
+        {
+            auto& Pinned=Requested.GetValue();
+            if (!MatchesPlace(Pinned,Ground,Shape,false) || !CheckPositions(Pinned,Ground,Shape)) return false;
+            HomeFeet=Pinned.Home.Feet;
+            HomeLook=Pinned.Home.Look;
+            AtFalls=Pinned.Site>0;
+            BankFeet=Pinned.Bank.Feet;
+            BankLook=Pinned.Bank.Look;
+            BySpruce=Pinned.Site==2;
+            Look=Pinned.Here.Look;
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_RESTORE site=%u tree=%llu feet=%.4f,%.4f,%.4f pitch=%.5f yaw=%.5f"),
+                unsigned(Pinned.Site),Pinned.Spruce,Feet.X,Feet.Y,Feet.Z,Look.Pitch,Look.Yaw);
+        }
         View();
         PC.SetViewTarget(Camera);
         PC.PlayerCameraManager->UpdateCamera(0.f);
@@ -711,16 +979,16 @@ struct FSurveyWalk
         return true;
     }
     bool Move(const Terra::Province::Ground& Ground,const FSurveyRelief& Shape,
-              FVector2D Travel,FVector2D Turn,float Seconds,bool High,bool Jump,FString& Info)
+              FVector2D Travel,FVector2D Turn,FVector2D Drag,float Seconds,bool High,bool Jump,bool Tree,FString& Info)
     {
-        if (!Source.IsValid() || !Player.IsValid() || !Eye.IsValid() || Player->GetViewTarget()!=Eye.Get() ||
+        if (!Source.IsValid() || !Player.IsValid() || !Eye.IsValid() || (!Visitor.Active && Player->GetViewTarget()!=Eye.Get()) ||
             Floor.Num()!=Shape.Patches.Num() || !Bed.Complete()) return false;
         // Slate can paint the viewport twice for an in-game screenshot.
         // Only one simulation advance belongs to a game frame.
-        if (LastMove==GFrameCounter && !Jump && High==Raised) return true;
+        if (LastMove==GFrameCounter && !Jump && !Tree && High==Raised) return true;
         LastMove=GFrameCounter;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) && (++Frames%24==0 || Raised!=High))
+        if (!Visitor.Active && FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) && (++Frames%24==0 || Raised!=High))
         {
             const auto EyeCm=Player->PlayerCameraManager->GetCameraLocation()-Origin();
             UE_LOG(LogTemp,Display,TEXT("PROVINCE_EYE frame=%d high=%d distance_m=%.3f feet=%.3f,%.3f,%.3f eye=%.3f,%.3f,%.3f yaw=%.3f pitch=%.3f"),
@@ -735,13 +1003,22 @@ struct FSurveyWalk
             if (HasFalls && Shape.UpperGrove.Lower) Lower[1].Audit(*Shape.UpperGrove.Lower,Map);
         }
 #endif
+        if (Visitor.Active && (Jump || Tree || High)) return false;
         if (Jump) SwapSite(Ground,Shape);
+        else if (Tree && !SpruceView(Ground,Shape))
+        {
+            Raised=High;
+            View();
+            Info=AtFalls ? TEXT("No clear spruce view here") : TEXT("Visit the river first with F or X");
+            return true;
+        }
         Raised=High;
         // In a deterministic replay Slate supplies wall time even though
         // the game and camera advance with the fixed simulation step.
         const double Dt=FMath::Clamp(FApp::UseFixedTimeStep() ? FApp::GetDeltaTime() : double(Seconds),0.,.10);
-        Look.Yaw=FRotator::NormalizeAxis(Look.Yaw+Turn.X*Dt*84.);
-        Look.Pitch=FMath::Clamp(Look.Pitch+Turn.Y*Dt*64.,-72.,78.);
+        Look.Yaw=FRotator::NormalizeAxis(Look.Yaw+Turn.X*Dt*84.+Drag.X*.16);
+        Look.Pitch=FMath::Clamp(Look.Pitch+Turn.Y*Dt*64.-Drag.Y*.16,-72.,78.);
+        if (Visitor.Active) return OnFoot(Ground,Shape,Travel,Dt,Info);
         bool Blocked=false;
         if (!Travel.IsNearlyZero())
         {
@@ -756,6 +1033,10 @@ struct FSurveyWalk
             High ? TEXT("Above the valley") : TEXT("Terrain survey"),Feet.Z*.01,Distance,
             Blocked ? TEXT("   ·   Walk limit reached") : TEXT(""),
             HasFalls ? (AtFalls ? TEXT("   ·   F / X   Return to grove") : TEXT("   ·   F / X   Survey falls")) : TEXT(""));
+        if (BySpruce)
+            Info=FString::Printf(TEXT("Riverbank spruce   ·   %u branches shaped by the opening   ·   T / LB   Back to falls   ·   F / X   Grove"),
+                Shape.UpperGrove.Portrait.Arms);
+        else if (AtFalls && BankTrees.Spruce.IsValid()) Info+=TEXT("   ·   T / LB   Riverbank spruce");
         return true;
     }
 };

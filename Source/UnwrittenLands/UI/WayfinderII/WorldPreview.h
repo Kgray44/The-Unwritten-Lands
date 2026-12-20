@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "ProvinceReceipt.h"
+#include "SurveyPlace.h"
 
 class FWayfinderSession;
 class APlayerController;
@@ -52,8 +53,10 @@ struct FWorldActions
     TFunction<void(uint64,ProvinceReceipt,FTravelResult)> Commit;
     TFunction<bool()> Current; // same owner, profile, menu and world
     bool NoSavedJourneys=false;
-    TFunction<bool(uint64,ProvinceReceipt,APlayerController&,AIsland&)> Walk;
-    TFunction<bool(FVector2D,FVector2D,float,bool,bool,FString&)> Advance;
+    TFunction<bool(uint64,ProvinceReceipt,APlayerController&,AIsland&,const TOptional<FSurveyPlace>&)> Walk;
+    TFunction<TOptional<FSurveyPlace>(uint64,ProvinceReceipt)> Remember;
+    TFunction<bool(FVector2D,FVector2D,FVector2D,float,bool,bool,bool,FString&)> Advance;
+    TFunction<bool(bool)> Expedition;
     TFunction<void()> LeaveWalk;
     TFunction<bool(FString&,bool&)> PrepareWalk;
 };

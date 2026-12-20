@@ -1,5 +1,25 @@
 # Genesis delivery log
 
+## On foot at the riverbank spruce
+
+**PASS · UE 5.9 Development Editor, standalone solo.** From **Survey a world** choose a seed and **Walk the terrain**. Press F to visit the upper bank if available. E takes the current character onto firm ground. Use WASD to walk, right mouse drag or the arrows to look, V to change perspective and E to return to the survey camera. Escape returns directly to the map. In the river survey, T visits an existing spruce where the grove contains one with a suitable opening, dry viewpoint and clear physical sightline. T returns to the previous river view. O takes a photograph. K saves a viewpoint separately from the home journey. Select **Open view** and then **Return to saved view** to rebuild it.
+
+* **Valley161W** covered seeds 232, 204 and 17437 with no special character switch. Each included cancellation, 2.926 m on foot along the bank, the first and third person cameras, a second visit at the start grove and both exits. All six visits restored the same possessed character to its original position. Twelve clean photographs passed file checks. The test exercised keyboard controls. Physical controller and pointer checks remain open.
+* **Valley161O, Q and S** caught immediate menu closure, a view switch that left the lens behind the character, and a failed fallback when the home spot was occupied. Each was corrected. **Valley161U** blocked the starting point on both visits using a transient obstacle. Both alternate returns passed. Simultaneous loss of every alternate landing remains untested.
+* **Valley161M/N** verified a separate process reopening the latest of three saved views, including the camera, the same 17437 tree, both groves and the two return shortcuts. The survey checks the forest and terrain before accepting a view. It does not save a new playable home or transfer items.
+
+The camera-only branch comparison uses Valley161M against 160I. Applying that exact walk comparator to 161W fails because the character adds 19 movement steps. All six grove records, 1,974 individual tree records, 99 smaller plants and six GPU readbacks matched M in W. The measured construction batches in W spanned 55–61 frames with a maximum 17.037 ms of measured work on one frame. This excludes the earlier worker and play costs.
+
+The six groves contained 1,974 distinct tree models including 705 spruces. Thirteen spruces responded to river openings. The selected subjects on 232, 204 and 17437 have 11, 13 and 12 affected branches. These are near-bank subjects in the same generated landscape. The third belongs to a different channel reach from the photographed drop. The shortcuts do not demonstrate a continuous route from the start or a spruce rooted at the waterfall lip.
+
+**Open work.** The wet cliff stretches vertically, the brightest water can lose detail and some crowns show angular leaves. The two detailed groves leave large stretches sparse. No spray-dependent moss, wildlife occupancy, rated anchor, storm fall, navigable canoe route, bridge, winch movement or decomposition was established on these trees. The branch and camera checks do not establish sustained performance, co-op, packaged parity or owner acceptance. [Reproduce the checks](../Tests/WayfinderII/SurveyWalk.md).
+
+## Surveying three rivers in Windows 160
+
+**PASS · Windows Development 160 · `0cc0d3be`.** F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Move the camera with WASD, look with the arrows, press Space to see the grove from above, F to switch to the upper river bank, O to take a photograph and Escape to return to the map. The Windows walk used the installed executable, three separate seeds, cancellation during construction, six groves, three waterfalls, nine 1280 × 720 photographs and three returns. The journey character stays home in this version.
+
+**FAIL · editor and Windows agreement in 160.** The three generated ground signatures and all six forest signatures differed. The upper grove grass counts on 204 and 17437 changed from 3,007 to 3,006 and 3,291 to 3,293. The standalone C++ reproduction isolated the editor and game floating-point modes. Precise evaluation in the survey translation unit restored the editor results in the fast build of that test. The next Windows release needs the [independent comparison](../Tests/WayfinderII/SurveyWalk.md#packaged-comparison). This change is confined to surveys. No home generator or existing world saves were converted.
+
 ## Photograph the falls
 
 **PASS · UE 5.9 standalone editor, solo.** [Survey walk and comparisons](../Tests/WayfinderII/SurveyWalk.md). F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Press F for the upper bank, walk towards the river, turn left with the arrows and press O to save a photo. Try Space for the view above the grove. Escape can cancel setup or return from the walk. Windows 159 at `6b16133d` passed the package smoke test before these changes. The survey route was checked in the editor.

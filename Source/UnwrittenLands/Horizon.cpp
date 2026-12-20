@@ -380,6 +380,14 @@ void AHorizonController::ServerReady_Implementation(FGuid Identity, int32 Revisi
     if (auto* Mode = GetWorld()->GetAuthGameMode<AHorizonMode>()) Mode->Admit(this);
 }
 
+bool AHorizonController::IsProvinceVisit(const ACharacter* Visitor) const
+{
+    const auto* Host=ProvinceHost.Get();
+    return Host && Visitor && Visitor==GetCharacter() && Visitor==ProvinceWalker.Get() &&
+        Host->GetWorld()==GetWorld() && Host->ActorHasTag(TEXT("WayfinderTerrainSurvey")) &&
+        Visitor->ActorHasTag(TEXT("WayfinderTerrainSurvey")) && GetNetMode()==NM_Standalone && IsLocalController();
+}
+
 void AHorizonController::ToggleView()
 {
     if (LastViewInput==GFrameCounter) return;

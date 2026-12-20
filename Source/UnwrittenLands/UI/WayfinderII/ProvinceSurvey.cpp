@@ -1,3 +1,9 @@
+// Windows Development otherwise uses /fp:fast where the editor uses
+// /fp:precise. Keep the terrain, vegetation and saved survey receipt in
+// one arithmetic mode. This does not change the home world's simulation.
+#if defined(_MSC_VER)
+#pragma float_control(precise, on, push)
+#endif
 #include "ProvinceDelivery.h"
 #include "SurveyWalk.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
@@ -66,12 +72,14 @@ FWorldActions NewProvinceSurvey()
     using namespace SurveyHost;
     const auto Slot=MakeShared<FSlot,ESPMode::ThreadSafe>();
     FWorldActions Actions;
-    Actions.Walk=[Slot](uint64 Ticket,ProvinceReceipt Receipt,APlayerController& Player,AIsland& Island){
+    Actions.Walk=[Slot](uint64 Ticket,ProvinceReceipt Receipt,APlayerController& Player,AIsland& Island,const TOptional<FSurveyPlace>& Place){
         const auto Job=Slot->Active;
         if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() || !Job->Relief ||
             !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return false;
         auto Visit=MakeUnique<FSurveyWalk>();
         if (!Visit->Open(Player,Island)) return false;
+        if (Place && (!Place->Valid() || Place->World!=Receipt)) return false;
+        Visit->Requested=Place;
         Slot->Visit=MoveTemp(Visit);
         return true;
     };
@@ -86,10 +94,22 @@ FWorldActions NewProvinceSurvey()
                 Job->Terrain.Digest(),Visit->Feet.X,Visit->Feet.Y,Visit->Feet.Z,Job->Relief->Points.Num());
         return true;
     };
-    Actions.Advance=[Slot](FVector2D Travel,FVector2D Turn,float Dt,bool High,bool Jump,FString& Info){
+    Actions.Advance=[Slot](FVector2D Travel,FVector2D Turn,FVector2D Drag,float Dt,bool High,bool Jump,bool Tree,FString& Info){
         const auto& Job=Slot->Active;
         return Job && !Job->Cancelled.load() && Slot->Visit && Slot->Visit->Ready && Job->Relief &&
-            Slot->Visit->Move(Job->Terrain,*Job->Relief,Travel,Turn,Dt,High,Jump,Info);
+            Slot->Visit->Move(Job->Terrain,*Job->Relief,Travel,Turn,Drag,Dt,High,Jump,Tree,Info);
+    };
+    if (FVisitBody::Available())
+        Actions.Expedition=[Slot](bool Start){
+            const auto Job=Slot->Active;
+            return Job && !Job->Cancelled.load() && Job->Relief && Slot->Visit && Slot->Visit->Ready &&
+                Slot->Visit->Expedition(Start);
+        };
+    Actions.Remember=[Slot](uint64 Ticket,ProvinceReceipt Receipt)->TOptional<FSurveyPlace>{
+        const auto Job=Slot->Active;
+        if (!Job || Job->Cancelled.load() || !Ticket || Job->Ticket!=Ticket || !Slot->Visit ||
+            !Slot->Visit->Ready || !Job->Relief || !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return {};
+        return Slot->Visit->Remember(Receipt,Job->Terrain,*Job->Relief);
     };
     Actions.LeaveWalk=[Slot]{
         if (!Slot->Visit) return;
@@ -213,3 +233,6 @@ FWorldActions NewProvinceSurvey()
     return Actions;
 }
 }
+#if defined(_MSC_VER)
+#pragma float_control(pop)
+#endif

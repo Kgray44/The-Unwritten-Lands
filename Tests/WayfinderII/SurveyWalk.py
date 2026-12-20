@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def route(seeds, cancel=False, photos=False):
+def route(seeds, cancel=False, photos=False, portrait=False, bookmark=False, body=False):
     commands = []
     def cmd(t, key):
         commands.append((t, key))
@@ -34,8 +34,18 @@ def route(seeds, cancel=False, photos=False):
             (534, 'HoldRight'), (559, 'LiftRight'), (597, 'Frame'),
             (604, 'HoldF'), (606, 'LiftF'), (614, 'Frame'),
             (620, 'Escape'), (630, 'Frame')]
+        if body:
+            # Approach on the existing controller, switch cameras, restore the
+            # survey, then close a second visit directly from the grove.
+            actions.extend([(410,'HoldE'),(411,'LiftE'),(420,'HoldW'),(433,'Frame'),
+                            (437,'LiftW'),(444,'HoldV'),(445,'LiftV'),(454,'Frame'),
+                            (466,'HoldE'),(467,'LiftE'),(608,'HoldE'),(609,'LiftE')])
+        if portrait:
+            actions.extend([(510,'HoldT'),(511,'LiftT'),(516,'Frame'),(531,'HoldT'),(532,'LiftT')])
+        if bookmark:
+            actions.extend([(525,"HoldK"),(526,"LiftK")])
         if photos:
-            for shutter in (74,270,479):
+            for shutter in ((74,270,479,520) if portrait else (74,270,479)):
                 actions.extend([(shutter,'HoldO'),(shutter+1,'LiftO')])
         for delta, key in sorted(actions):
             cmd(t + delta + (160 if delta>30 else 0), key)
@@ -58,7 +68,7 @@ def route(seeds, cancel=False, photos=False):
     return ','.join(f'{t}:Genesis.BookRoute {k}' for t,k in commands)
 
 
-def check(log, seeds, cancel=False, foam=False, folder=None):
+def check(log, seeds, cancel=False, foam=False, folder=None, portrait=False):
     text = Path(log).read_text(encoding='utf8', errors='replace')
     if 'LogExit: Exiting.' not in text or re.search('Fatal error|Ensure condition failed|Log.*: Error:', text):
         raise ValueError('unclosed or failing run')
@@ -113,11 +123,29 @@ def check(log, seeds, cancel=False, foam=False, folder=None):
             first = re.findall(r'PROVINCE_EYE .*?distance_m=([\d.]+)',legs[0])
             bank = re.findall(r'PROVINCE_EYE .*?distance_m=([\d.]+)',legs[1])
             assert first and bank and float(first[-1])>1. and float(bank[-1])-float(first[-1])>1.
+        if portrait:
+            assert head['open']=='1'
+            assert len(re.findall(r'PROVINCE_PORTRAIT ',visit))==2
+            segment=legs[1].split('PROVINCE_PORTRAIT ')
+            assert len(segment)==3
+            pick,back=[dict(p.split('=',1) for p in x.splitlines()[0].split()) for x in segment[1:]]
+            assert back.pop('back')=='1' and [back[k] for k in 'xyz']==pick['from'].split(',')
+            assert 0<int(pick['arms']) and 0<=int(pick['view'])<4 and 510<float(pick['hit_cm'])<650
+            grove=text.split('PROVINCE_GRID ')[i].rsplit('PROVINCE_GROVE ',2)[-2]
+            stem=re.findall(r"PROVINCE_TREE id="+pick['id']+" model="+pick['model']+r" form=101 age=\S+ x=(\S+) y=(\S+) z=\S+ lod=0 ",grove)
+            assert len(stem)==1
+            x,y=[float(pick[k]) for k in 'xy']
+            assert abs(math.hypot(100*float(stem[0][0])-x,100*float(stem[0][1])-y)-550)<.02
+            if folder is not None:
+                pose=re.findall(r'GENESIS_PHOTO position=X=([\d.-]+) Y=([\d.-]+) Z=([\d.-]+)',segment[1])
+                assert len(pose)==1 and segment[1].count('PROVINCE_PHOTO saved=1 ')==1
+                assert math.dist(list(map(float,pose[0])),[x+500000,y,float(pick['z'])+161])<.02
+            print('spruce',seed,pick['id'],'reach',pick['reach'],'arms',pick['arms'])
         if folder is not None:
             assert head['open']=='1'
-            assert [leg.count('PROVINCE_PHOTO ') for leg in legs]==[2,1,0]
+            assert [leg.count('PROVINCE_PHOTO ') for leg in legs]==[2,1+int(portrait),0]
             files=re.findall(r'PROVINCE_PHOTO saved=1 file=(ScreenShot\d+\.png)',visit)
-            assert len(files)==3 and visit.count('GENESIS_PHOTO position=')==3
+            assert len(files)==visit.count('GENESIS_PHOTO position=')==3+int(portrait)
             for file in files:
                 assert file not in seen
                 seen.add(file)
@@ -160,17 +188,31 @@ if __name__=='__main__':
     parser.add_argument('--check', type=Path)
     parser.add_argument('--cancel', action='store_true')
     parser.add_argument('--foam', action='store_true')
+    parser.add_argument('--portrait',action='store_true')
+    parser.add_argument('--body',action='store_true')
+    parser.add_argument('--blocked-home',action='store_true')
+    parser.add_argument('--bookmark',action='store_true')
     parser.add_argument('--compare', type=Path)
     parser.add_argument('--photos',type=Path,help='absolute profile screenshots directory')
     args=parser.parse_args()
+    if args.blocked_home and not args.body:
+        parser.error('blocked return needs --body')
+    if args.bookmark and not args.portrait:
+        parser.error('bookmark route needs --portrait')
     if args.compare and not args.check:
         parser.error('--compare requires --check')
     if args.check:
         seeds=args.seeds or [232]
-        check(args.check,seeds,args.cancel,args.foam,args.photos)
+        check(args.check,seeds,args.cancel,args.foam,args.photos,args.portrait)
+        if args.body:
+            from SurveyBody import inspect
+            inspect(args.check.read_text(encoding='utf8',errors='replace'),seeds,args.blocked_home)
+        if args.bookmark:
+            data=args.check.read_text(encoding='utf8',errors='replace')
+            assert data.count('PROVINCE_BOOKMARK site=2')==len(seeds)==data.count('PROVINCE_BOOKMARK ')
         if args.compare:
             baseline=args.compare.read_text(encoding="utf8",errors="replace")
             check(args.compare,seeds,'PROVINCE_ABORT' in baseline,'PROVINCE_FOAM paths=' in baseline)
             compare(args.compare,args.check)
     else:
-        print(route(args.seeds or [232],args.cancel,args.photos is not None))
+        print(route(args.seeds or [232],args.cancel,args.photos is not None,args.portrait,args.bookmark,args.body))

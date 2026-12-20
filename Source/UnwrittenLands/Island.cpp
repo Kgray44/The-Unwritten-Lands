@@ -2035,10 +2035,14 @@ void AIsland::Tick(float DeltaSeconds)
     UpdateShore(Time);
     if (MeadowWind && Ready && Surface)
     {
-        if (IsWildwood())
+        // The survey has its own meadow five kilometres away. Keep the
+        // journey's last grass tiles in place for the return to the pawn.
+        if (const auto* PC=UGameplayStatics::GetPlayerController(this,0))
         {
-            const auto* PC=Cast<AHorizonController>(UGameplayStatics::GetPlayerController(this,0));
-            if (PC && PC->AwaitingMeadowView(WorldId)) return;
+            if (const auto* Target=PC->GetViewTarget(); Target && Target->ActorHasTag(TEXT("WayfinderTerrainSurvey")) &&
+                !FParse::Param(FCommandLine::Get(),TEXT("SurveyRefreshHomeGrass"))) return;
+            if (IsWildwood())
+                if (const auto* Horizon=Cast<AHorizonController>(PC); Horizon && Horizon->AwaitingMeadowView(WorldId)) return;
         }
         if (const auto* Camera=UGameplayStatics::GetPlayerCameraManager(this,0))
             if (const auto* Grid=Surface->GetProcMeshSection(0))

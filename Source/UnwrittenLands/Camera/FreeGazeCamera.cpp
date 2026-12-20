@@ -423,7 +423,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     {
         BeginModal();
         const auto* Lens = Cast<UWayfinderLens>(CameraOwner->FindCameraModifierByClass(UWayfinderLens::StaticClass()));
-        if (Lens && Lens->OpeningIsland.IsValid())
+        // Wayfinder suspends its opening shot while the possessed walker
+        // is visiting the survey. Keep the normal camera solver in charge.
+        const auto* Visitor=Cast<AHorizonController>(PC);
+        if (Lens && Lens->OpeningIsland.IsValid() && !(Visitor && Visitor->IsProvinceVisit(Pawn)))
         {
             Discontinuity();
             return false;

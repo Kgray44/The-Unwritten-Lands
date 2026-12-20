@@ -60,6 +60,12 @@ bool FindWadeContact(const USkeletalMeshComponent& Mesh,int32 Foot,const FVector
 }
 }
 
+static bool SurveyingTerrain(const ACharacter* Walker)
+{
+    const auto* PC=Cast<AHorizonController>(Walker->GetController());
+    return PC && PC->IsProvinceVisit(Walker);
+}
+
 void AIsland::UpdateShore(double Time)
 {
     if (!Ready || !Surface) return;
@@ -69,6 +75,7 @@ void AIsland::UpdateShore(double Time)
     {
         ACharacter* Walker=*It;
         if (!Walker->IsPlayerControlled() && !Walker->GetPlayerState()) continue;
+        if (SurveyingTerrain(Walker)) continue;
         FShoreTrack& Track=ShoreTracks.FindOrAdd(Walker);
         if (!HasAuthority()) continue;
         auto* Move=Walker->GetCharacterMovement();
@@ -138,6 +145,7 @@ void AIsland::UpdateWakes(double Time, USpindrift* Spray)
     {
         ACharacter* Walker=Entry.Key.Get();
         if (!Walker || (!Walker->IsPlayerControlled() && !Walker->GetPlayerState())) continue;
+        if (SurveyingTerrain(Walker)) continue;
         FShoreTrack& Track=Entry.Value;
         auto* Move=Walker->GetCharacterMovement();
         const FVector Location=Walker->GetActorLocation();
@@ -328,7 +336,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
         auto* Walker=Pair.Key.Get();
         auto& Track=Pair.Value;
         if (!Walker || (!Walker->IsPlayerControlled() && !Walker->GetPlayerState()) ||
-            FVector::DistSquared(Eye,Walker->GetActorLocation())>2400.*2400.)
+            SurveyingTerrain(Walker) || FVector::DistSquared(Eye,Walker->GetActorLocation())>2400.*2400.)
         {
             for (auto& Foot:Track.Feet) Foot.Weight=Foot.Pressure=0.;
             Track.Trail={};

@@ -979,7 +979,7 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
                 FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C,FModifierKeysState(),0,false));
             return;
         }
-        for (const FKey& Key : {EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right,EKeys::SpaceBar,EKeys::F,EKeys::O})
+        for (const FKey& Key : {EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right,EKeys::SpaceBar,EKeys::F,EKeys::O,EKeys::T,EKeys::K,EKeys::E,EKeys::V})
         {
             const bool Down=Args[0]==TEXT("Hold")+Key.ToString();
             if (!Down && Args[0]!=TEXT("Lift")+Key.ToString()) continue;

@@ -2,6 +2,7 @@
 #include "Verdant/Arbor/SurveyBranches.h"
 #ifdef SURVEY_RIVER
 #include "../Arbor/RiverProbe.h"
+#include "Verdant/Arbor/RiverPortrait.h"
 #endif
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +75,12 @@ void Test(unsigned seed)
         Verdant::Arbor::SurveyBranches::Selection branches;
         const auto from=n ? Verdant::Province::Point{a->Entry.X,a->Entry.Y} : centre;
         VERIFY_SURVEY(branches.Choose(*forest,gate,centre,from));
+#ifdef SURVEY_RIVER
+        const auto pick=n ? Verdant::Arbor::RiverPortrait::Choose(*forest,gate,grid) :
+            Verdant::Arbor::RiverPortrait::Subject{};
+        if (n) VERIFY_SURVEY(pick.Count && pick.Arms && pick.Release>0.);
+        unsigned portraits=0;
+#endif
         unsigned total=0,upgraded=0,charge=0;
         for (unsigned tile=0;tile<G::Tiles;++tile)
         {
@@ -90,6 +97,20 @@ void Test(unsigned seed)
                 total+=unsigned(mesh.Vertices.size());
 #ifdef SURVEY_RIVER
                 VERIFY_SURVEY(Verdant::Arbor::RiverProbe::Compare(*forest,gate,*owner,i));
+                if (pick.Id==t.Id)
+                {
+                    const auto river=A::Bind(*forest,gate,A::Art::River);
+                    VERIFY_SURVEY(river && batch.SpruceAt(i) && batch.Rows[i].Bank &&
+                        pick.Model==F::MixedModels::Serial(batch.Models[i]));
+                    VERIFY_SURVEY(A::Emit(*forest,gate,*river,*owner,i,0,mesh));
+                    VERIFY_SURVEY(mesh.Vertices.size()<=A::T::MaxVertices[0]);
+                    ++portraits;
+                    std::printf("PORTRAIT id=%llu reach=%d arms=%u range=%.2f views=%u model=%016llx vertices=%zu tris=%zu\n",
+                        static_cast<unsigned long long>(t.Id),pick.Reach,pick.Arms,pick.Range,pick.Count,
+                        static_cast<unsigned long long>(pick.Model),mesh.Vertices.size(),mesh.Indices.size()/3);
+                    for (unsigned j=0;j<pick.Count;++j)
+                        VERIFY_SURVEY(std::abs(std::hypot(t.X-pick.Views[j].X,t.Y-pick.Views[j].Y)-5.5)<1.e-6);
+                }
 #endif
                 const unsigned chosen=branches.Level(t.Id,lod);
                 if (chosen!=lod)
@@ -107,6 +128,9 @@ void Test(unsigned seed)
         std::printf("site=%d spruce=%u maple=%u birch=%u vertices=%u stamp=%llx\n",n,count[0],count[1],count[2],
             total,static_cast<unsigned long long>(proof->Signature));
         VERIFY_SURVEY(total<=640000 && upgraded==branches.Count && charge<=branches.Charge && branches.Charge<=64000);
+#ifdef SURVEY_RIVER
+        VERIFY_SURVEY(portraits==unsigned(n));
+#endif
         if (seed==232) VERIFY_SURVEY(upgraded>0);
     }
     cancelled=true;

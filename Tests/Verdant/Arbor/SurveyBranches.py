@@ -14,6 +14,18 @@ def check(control, proof, trial, river):
     rocks=rows(proof,'site=\\d')
     assert len(rocks)==6 and len(r)%4==0 and r
     detail=rows(proof,'BRANCH')
+    chosen=rows(proof,'PORTRAIT')
+    if chosen:
+        assert len(chosen)==3
+        for image in chosen:
+            key=image['id']
+            observation,=[t for t in rows(trial,'PROVINCE_PORTRAIT') if t.get('id')==key]
+            assert all(image[k]==observation[k] for k in ('arms','model','reach'))
+            assert 0<=int(observation['view'])<int(image['views'])
+            assert any(p['id']==key and p['lod']=='0' and p['model']==image['model'] and
+                       p['arms']==image['arms'] and int(p['moved'])>0 for p in r)
+            detail=[p for p in detail if p['id']!=key]
+            detail.append(dict(id=key,lod='0',vertices=image['vertices'],tris=image['tris']))
     target={p['id']:p for p in detail}
     assert target and len(target)==len(detail)
     def walk(s):
@@ -31,7 +43,7 @@ def check(control, proof, trial, river):
         assert a['form']=='101' and int(choice['lod'])<int(a['lod'])
         assert dict(a,lod=choice['lod'],v=choice['vertices'],tris=choice['tris'])==b
         changed.append(choice)
-    assert detail==changed
+    assert sorted(detail,key=lambda t:t['id'])==sorted(changed,key=lambda t:t['id'])
     start=0
     totals=[rows(t,'PROVINCE_GROVE') for t in (control,trial)]
     assert all(len(t)==6 for t in totals)
@@ -41,7 +53,7 @@ def check(control, proof, trial, river):
         assert dict(a,recipe=b['recipe'],sections=b['sections'],vertices=b['vertices'])==b
         end=start+sum(int(a[k]) for k in ('spruce','maple','birch'))
         cost=sum((24000,8000)[int(t['lod'])] for t in new[start:end] if t['id'] in target)
-        assert int(b['sections'])>0 and cost<=64000
+        assert int(b['sections'])>0 and cost<=64000+24000*sum(p["id"] in {x["id"] for x in chosen} for p in new[start:end])
         assert int(b['vertices'])==sum(int(t['v']) for t in new[start:end])<=640000+cost
         start=end
     assert start==len(old)

@@ -781,6 +781,10 @@ public:
     bool IsRefittingReel() const { return Refit.IsValid(); }
     virtual void UpdateCameraManager(float DeltaSeconds) override;
     virtual void FlushPressedKeys() override;
+    TWeakObjectPtr<ACharacter> ProvinceWalker;
+    TWeakObjectPtr<AActor> ProvinceHost;
+    bool ProvinceFirstPerson() const { return FirstPerson; }
+    bool IsProvinceVisit(const ACharacter* Pawn) const;
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
     void PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
                    double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);

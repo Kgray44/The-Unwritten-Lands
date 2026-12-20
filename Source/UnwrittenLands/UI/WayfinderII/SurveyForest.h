@@ -3,6 +3,7 @@
 #include "../../Verdant/CanopyWind.h"
 #include "../../Verdant/Arbor/SurveyBranches.h"
 #include "CoreGlobals.h"
+#include "../../Verdant/Arbor/RiverPortrait.h"
 #include "../../Verdant/Biosphere/SurveyPatches.h"
 #include "../../Verdant/Terra/ProvinceLanding.h"
 #include "../../Landscape/MixedFrame.h"
@@ -50,6 +51,7 @@ struct FSurveyGrove
     uint32 Vertices=0;
     Art::Art Drawing=Art::Art::Full;
     FBranchSelection Branches;
+    Verdant::Arbor::RiverPortrait::Subject Portrait;
     uint32 Count[3]{};
     uint64 Fingerprint=14695981039346656037ull;
     // Four complete competing tiles around the nearest corner. No camera
@@ -97,6 +99,8 @@ struct FSurveyGrove
             const auto From=Upper ? Verdant::Province::Point{Falls->Entry.X,Falls->Entry.Y} : Focus;
             if (!Branches.Choose(*Owners,Gate,Focus,From)) return false;
         }
+        if (Upper && !FParse::Param(FCommandLine::Get(),TEXT("NoProvincePortrait")))
+            Portrait=Verdant::Arbor::RiverPortrait::Choose(*Owners,Gate,Grid);
         const auto Selection=Art::Bind(*Owners,Gate,Drawing);
         if (!Selection) return false;
         Wood::M::Mesh Mesh;
@@ -116,7 +120,7 @@ struct FSurveyGrove
                 if (!B || *B>=3 || !R.Solid || !Surface.Current(Key)) return false;
                 const auto Shape=Frame::Species(T.Form,*B);
                 const double Range=std::hypot(T.X-Focus.X,T.Y-Focus.Y);
-                const unsigned Lod=Branches.Level(T.Id,FBranchSelection::Base(Range));
+                const unsigned Lod=Portrait.Id==T.Id ? 0u : Branches.Level(T.Id,FBranchSelection::Base(Range));
                 const auto Emitted=Art::Emit(*Owners,Gate,*Selection,*Roster,I,Lod,Mesh);
                 if (!Shape || !Emitted || unsigned(Emitted->Material)!=*B) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -146,7 +150,8 @@ struct FSurveyGrove
 #endif
                 const Wood::Basis Basis(R,Serial,X*4,Y*4);
                 const uint32 N=uint32(Mesh.Vertices.size()),M=uint32(Mesh.Indices.size());
-                if (Vertices+N>640000u+Branches.Charge || Trees.Num()>=768)
+                const unsigned CloseBudget=Portrait.Count ? Verdant::Arbor::TreeModel::MaxVertices[0] : 0u;
+                if (Vertices+N>640000u+Branches.Charge+CloseBudget || Trees.Num()>=768)
                 {
                     UE_LOG(LogTemp,Warning,TEXT("PROVINCE_BUDGET vertices=%u stems=%d"),Vertices+N,Trees.Num()+1);
                     return false;
@@ -249,6 +254,8 @@ struct FSurveyGrove
     {
         TStrongObjectPtr<UMaterialInstanceDynamic> Wind[3];
         TWeakObjectPtr<UInstancedStaticMeshComponent> GrassHost;
+        TWeakObjectPtr<UCapsuleComponent> Spruce;
+        int32 Subject=INDEX_NONE;
         FVector2D Flow{};
         int32 Part=0,Tree=0;
         bool Started=false,Done=false;
@@ -311,10 +318,16 @@ struct FSurveyGrove
             Body->SetCollisionObjectType(ECC_WorldStatic);
             Body->SetCollisionResponseToAllChannels(ECR_Ignore);
             Body->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+            Body->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
             Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
             Body->RegisterComponent();
             if (!Body->IsRegistered() || !Body->IsPhysicsStateCreated() ||
                 !Body->GetComponentLocation().Equals(Origin+T.Centre,.001)) return false;
+            if (Portrait.Count && Portrait.Id==T.Stem.Id && Portrait.Model==T.Model && T.Level==0)
+            {
+                Run.Subject=Run.Tree-1;
+                Run.Spruce=Body;
+            }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")))
             {

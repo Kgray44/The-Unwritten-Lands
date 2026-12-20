@@ -85,6 +85,7 @@ void TraceReturn(const TCHAR* Action,const UWaymark& Mark)
 
 AIsland* SoloIsland(AHorizonController* PC)
 {
+    if (PC->IsProvinceVisit(PC->GetCharacter())) return nullptr;
     if (!PC->IsLocalController() || !PC->GetLocalPlayer() || PC->GetNetMode()!=NM_Standalone || !IsValid(PC->GetCharacter())) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
     return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() &&
@@ -429,7 +430,7 @@ FLocalWalkState AHorizonController::LocalWalkState() const
     if (!Result.bReady) return Result;
     Result.bSprinting=Sprinting;
     Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
-    Result.bWaymarks=Result.bSolo && !Result.bShowcase;
+    Result.bWaymarks=Result.bSolo && !Result.bShowcase && !IsProvinceVisit(Walker);
     Result.bCanSave=!CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
     return Result;
 }
