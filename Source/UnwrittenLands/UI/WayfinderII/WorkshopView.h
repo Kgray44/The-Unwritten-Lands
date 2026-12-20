@@ -202,6 +202,24 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         return {};
     }
     const auto& PartShown=*Trial->Ghost;
+    // Keep the measurement visible even when a blocked or hidden outline
+    // cannot be offered for placement.
+    const auto Depth=FString::Printf(TEXT("Depth %.1f cm"),PartShown.Pos.X);
+    if (Trial->State.Why==Model::Reason::Collision)
+        for (int I=0;I<Trial->Neighbours.Count;++I)
+        {
+            const auto& Touch=Trial->Neighbours.Items[I];
+            const int J=S.Installed.Index(Touch.Other);
+            if (J<0 || Touch.Fit.Status!=State::Block) continue;
+            const auto& Other=S.Installed.Parts[J];
+            if (Touch.Fit.Radial<.1 && Other.Type!=Kind::Shaft && PartShown.Type!=Kind::Shaft)
+                Failure=FString::Printf(TEXT("Overlapping hubs. Space centres at least %.1f cm apart"),
+                    .5*(Other.Length+PartShown.Length));
+            else if ((Other.Type==Kind::Sprocket && PartShown.Type==Kind::Gear) ||
+                     (Other.Type==Kind::Gear && PartShown.Type==Kind::Sprocket))
+                Failure=TEXT("Mesh two spur gears. Join two sprockets with a chain.");
+            break;
+        }
     const auto Pos=Frame.TransformPosition(FVector(PartShown.Pos.X,PartShown.Pos.Y,PartShown.Pos.Z));
     FVector2D Spot;
     auto* PC=HUD.GetOwningPlayerController();
@@ -214,7 +232,8 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         }))
     {
         if (Trial->State.Status==Model::Result::Preview) Failure=TEXT("Part hidden. Orbit to expose its rim.");
-        Legend(46,Failure,Ink.Brass);
+        Legend(75,Failure,Ink.Brass);
+        Legend(45,Depth,Ink.Mist);
         return {};
     }
     const bool Painted=Draw(HUD,Frame,S,S.Seen,*Trial,CanSee,FVector2D(Canvas.ClipX,Canvas.ClipY-100*K));
@@ -233,7 +252,10 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     else if (!Painted && Trial->State.Status==Model::Result::Preview) Failure=TEXT("Bring the outline into view");
     Caption+=Ready ? FString(UTF8_TO_TCHAR(Trial->State.Detail)) : Failure;
     Legend(75,Caption,Ready ? Ink.Ivory : Ink.Brass);
-    FString Aids=FString::Printf(TEXT("Depth %.1f cm"),PartShown.Pos.X);
+    FString Aids=Depth;
+    if (PartShown.Type==Kind::Sprocket) Aids+=TEXT("    Chain to a second sprocket");
+    if (PartShown.Type==Kind::Gear) Aids+=TEXT("    Mesh with a spur gear");
+    if (PartShown.Type==Kind::Pulley) Aids+=TEXT("    Belt to a second pulley");
     if (Settings.Grid) Aids+=TEXT("    Grid 5 cm");
     if (Settings.Angular) Aids+=TEXT("    Angles 15 deg");
     if (Settings.Surface) Aids+=TEXT("    On plate");

@@ -127,6 +127,15 @@ class CarriedPart
     Model::Id Chosen=0;
     std::optional<Grip> Anchor;
     bool Holding=false,Aimed=false,Free=false,ManualDepth=false;
+    static bool HubPart(const Part& P)
+    {
+        return P.Type!=Kind::Shaft && !P.PlateDevice();
+    }
+    static bool HasShaft(const Layout& L)
+    {
+        for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Shaft) return true;
+        return false;
+    }
     // A stock hub often lands on the pulley already keyed to this shaft.
     // Find a nearby space between faces on the same axle. Keep the user's
     // original point separate, and require a fresh host token for the fit.
@@ -134,7 +143,7 @@ class CarriedPart
     void SeatStock(const Model::Snapshot& S,Station& Host)
     {
         if (ManualDepth || Anchor || !Draft.Magnet || Draft.Surface || Draft.Grid || !Trial.Ghost ||
-            (Draft.Raw.Type!=Kind::Flywheel && Draft.Raw.Type!=Kind::Crank) ||
+            !HubPart(Draft.Raw) ||
             (Trial.State.Why!=Model::Reason::Collision && Trial.State.Why!=Model::Reason::Clearance) ||
             Draft.Candidate<0 || Draft.Candidate>=Trial.SnapCount) return;
         const auto& L=S.Installed;
@@ -249,7 +258,8 @@ public:
         if (!PartToLift) return false;
         Cancel(Host);
         Draft=*PartToLift;
-        Draft.Magnet=Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel;
+        Draft.Magnet=Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel ||
+            (HubPart(Draft.Raw) && HasShaft(S.Installed));
         Seen=S.Seen;
         Holding=true;
         Trial.State={Model::Result::Available,Model::Reason::None,"Aim at the jig"};
@@ -263,6 +273,12 @@ public:
         Cancel(Host);
         Anchor=Origin;
         Draft.Raw=Origin.Start;
+        if (HubPart(Draft.Raw))
+            for (int I=0;I<S.Installed.Count;++I)
+            {
+                const auto& Axle=S.Installed.Parts[I];
+                if (Axle.Type==Kind::Shaft && Compare(Draft.Raw,Axle).Connected()) Draft.Magnet=true;
+            }
         Seen=Origin.Seen;
         Holding=true;
         return true;
@@ -308,8 +324,16 @@ public:
         switch (What)
         {
         case Adjustment::Depth:
-            if (!ManualDepth && Trial.Ghost && Trial.Key.Sequence &&
-                (P.Type==Kind::Crank || P.Type==Kind::Flywheel)) P.Pos.X=Trial.Ghost->Pos.X;
+            // Start from the visible seat, including a refused one. A
+            // 5 cm grid, plate or gear-face snap must not swallow a nudge.
+            if (!ManualDepth && Trial.Ghost && !Free)
+            {
+                P.Pos.X=Trial.Ghost->Pos.X;
+                P.Spin=Trial.Ghost->Spin;
+            }
+            Draft.Grid=Draft.Surface=false;
+            Draft.PreserveDepth=true;
+            Chosen=0;
             ManualDepth=true;
             P.Pos.X+=Cm;
             break;
@@ -330,7 +354,11 @@ public:
         case Adjustment::Grid: Draft.Grid=!Draft.Grid; break;
         case Adjustment::Angles: Draft.Angular=!Draft.Angular; break;
         case Adjustment::Surface: Draft.Surface=!Draft.Surface; break;
-        case Adjustment::Magnet: Draft.Magnet=!Draft.Magnet; Chosen=0; break;
+        case Adjustment::Magnet:
+            Draft.Magnet=!Draft.Magnet;
+            Draft.PreserveDepth=ManualDepth=false;
+            Chosen=0;
+            break;
         case Adjustment::Target:
             if (!Trial.SnapCount) return Model::Reject(Model::Reason::NoDraft,"No snap target");
             Draft.Candidate=Trial.Ghost ? (Draft.Candidate+Step+Trial.SnapCount)%Trial.SnapCount : 0;

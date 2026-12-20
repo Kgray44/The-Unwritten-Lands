@@ -329,6 +329,7 @@ struct Placement
     Part Raw{}; // Make(kind) for new stock, or the inspected part for a move
     bool Grid=false,Angular=false,Surface=false,Magnet=false;
     int Candidate=0;
+    bool PreserveDepth=false; // explicit slide keeps axial position despite a nearby gear
 };
 using Request=std::variant<Placement,Wire,Loop>;
 struct Token
@@ -437,7 +438,7 @@ class Editor
         Scratch.Grid=Q.Grid; Scratch.Angular=Q.Angular;
         Scratch.Magnet=Q.Magnet; Scratch.Surface=Q.Surface;
         Scratch.Target=Q.Candidate;
-        Scratch.PlacePreview();
+        Scratch.PlacePreview(Q.PreserveDepth);
         const auto& G=Scratch.Ghost;
         Out.Ghost=G;
         for (int I=0;I<Next.Count;++I)

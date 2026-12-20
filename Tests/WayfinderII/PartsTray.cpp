@@ -193,4 +193,40 @@ int main()
     Change(A::Size,-1,true);
     assert(std::abs(Ghost().Length-79.9)<1.e-6);
     Hand.Cancel(Bench);
+
+    // Full tray -> checked preview -> commit, not just cylinder arithmetic.
+    Lift(Kind::Shaft,120.);
+    Place();
+    Lift(Kind::Gear,120.);
+    assert(Ghost().Pos.X==0. && Hand.Show(S,Bench)->SnapCount==1);
+    Place();
+    Lift(Kind::Sprocket,120.);
+    const auto AutoSeat=Hand.Show(S,Bench)->Key;
+    assert(AutoSeat.Sequence && Ghost().Pos.X==-9.);
+    assert(Change(A::Depth,-1).Status==Result::Preview && Ghost().Pos.X==-10.);
+    assert(Hand.Confirm(S,Bench,AutoSeat).Status==Result::Rejected);
+    Change(A::Depth,-1,true);
+    assert(std::abs(Ghost().Pos.X+10.1)<1.e-6);
+    for (int I=0;I<3;++I) Change(A::Depth);
+    assert(!Hand.Show(S,Bench)->Key.Sequence && std::abs(Ghost().Pos.X+7.1)<1.e-6);
+    for (int I=0;I<3;++I) Change(A::Depth,-1);
+    Place();
+    Lift(Kind::Pulley,120.);
+    assert(Ghost().Pos.X==9.);
+    Place();
+    const auto Stacked=Bench.Read();
+    for (int I=4;I<=6;++I)
+        assert(Compare(Stacked.Installed.Parts[3],Stacked.Installed.Parts[I]).Connected());
+    assert(!Compare(Stacked.Installed.Parts[4],Stacked.Installed.Parts[5]).Connected());
+
+    // A second real shaft with 40 cm spacing. The teeth must engage even
+    // when the nearest candidate is an axle instead of a gear.
+    Lift(Kind::Shaft,160.);
+    Place();
+    Lift(Kind::Gear,160.);
+    assert(Compare(Ghost(),Stacked.Installed.Parts[4]).Connected());
+    assert(Compare(Ghost(),S.Installed.Parts[7]).Connected());
+    Change(A::Depth,-1);
+    assert(Ghost().Pos.X==-1.);
+    Hand.Cancel(Bench);
 }

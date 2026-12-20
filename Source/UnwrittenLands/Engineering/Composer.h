@@ -52,7 +52,7 @@ struct Composer
         else if (Holding && !Built.RoutesClear(P)) { Signal=State::Block; Note="Check wire, belt or chain clearance"; }
         Blocked=Signal==State::Block;
     }
-    void PlacePreview()
+    void PlacePreview(bool PreserveDepth=false)
     {
         if (!Holding) { Inspect(); return; }
         Ghost=Raw;
@@ -84,7 +84,7 @@ struct Composer
                 const double Offset=Axis.Dot(D);
                 const auto Planar=D-Axis*Offset;
                 const double Distance=Planar.Norm();
-                if (P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
+                if (!PreserveDepth && P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
                     P.Teeth.Module==Other.Teeth.Module && std::abs(Distance-P.Radius-Other.Radius)<=15. &&
                     std::abs(Offset)<=12.)
                 {
@@ -96,6 +96,19 @@ struct Composer
                 {
                     P.Pos=Other.Pos+Axis*Offset;
                     P.Tilt=Other.Tilt; P.Yaw=Other.Yaw;
+                    // A shaft can come first in the snap list. Phase the teeth
+                    // against an actual mating gear without moving the axle.
+                    if (P.Type==Kind::Gear && !PreserveDepth)
+                    {
+                        for (int J=0;J<Built.Count;++J)
+                        {
+                            const auto& Mate=Built.Parts[J];
+                            if (Mate.Id==P.Id || Mate.Type!=Kind::Gear || Mate.Teeth.Module!=P.Teeth.Module) continue;
+                            auto Timed=P;
+                            Timed.Spin=std::remainder(P.Spin+Phase(P,Mate)*Tau/P.Teeth.Count,Tau);
+                            if (Compare(Timed,Mate).Connected()) {P=Timed;break;}
+                        }
+                    }
                 }
                 else continue;
                 if (Compare(P,Other).Connected())

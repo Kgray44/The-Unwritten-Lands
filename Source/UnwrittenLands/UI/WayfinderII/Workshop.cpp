@@ -510,12 +510,11 @@ class SWorkshop final : public SLeafWidget
         if (Hover.Index>1) Help+=Pad ? TEXT("     Y   Next wire") : TEXT("     Tab   Next wire");
         return true;
     }
-    void WheelAdjust(int Step)
+    void WheelAdjust(int Step,bool Depth,bool Fine)
     {
         auto& H=*Host.Get();
-        const auto Mods=FSlateApplication::Get().GetModifierKeys();
-        const auto Which=Mods.IsAltDown() ? Jig::Adjustment::Depth : Axis;
-        const auto R=Hand.Adjust(H.Read(),H,Which,Step,Mods.IsShiftDown());
+        const auto Which=Depth ? Jig::Adjustment::Depth : Axis;
+        const auto R=Hand.Adjust(H.Read(),H,Which,Step,Fine);
         Shown={};
         if (R.Status==Bench::Result::Rejected) Say(UTF8_TO_TCHAR(R.Detail));
     }
@@ -1292,6 +1291,13 @@ public:
             return FReply::Handled();
         }
 #endif
+        if (Mode==Tool::Part && (Key==EKeys::PageUp || Key==EKeys::PageDown))
+        {
+            if (!Pull.Released() && (!HeldKey.IsValid() || Pull.Dragging()) && !ViewPending() &&
+                Current() && HasMouseCapture() && Jig::InView(*Owner.Get()))
+                WheelAdjust(Key==EKeys::PageUp ? -1 : 1,true,Event.IsShiftDown());
+            return FReply::Handled();
+        }
         if (Key==EKeys::Home && CanMoveView())
         {
             ResetView=true;
@@ -1390,7 +1396,8 @@ public:
         if (Mode==Tool::Part && (!HeldKey.IsValid() || Pull.Dragging()) &&
             Current() && HasMouseCapture() && Jig::InView(*Owner.Get()))
         {
-            WheelAdjust(Event.GetWheelDelta()>0 ? 1 : -1);
+            if (Event.GetWheelDelta()!=0.f)
+                WheelAdjust(Event.GetWheelDelta()>0 ? 1 : -1,Event.IsAltDown(),Event.IsShiftDown());
             return FReply::Handled();
         }
         if (!HeldKey.IsValid() && Current() && Ready && Jig::InView(*Owner.Get()))
@@ -1515,9 +1522,9 @@ public:
                 Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
             PlacementFailure.Reset();
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
-            if (!Pad && (Pull.Dragging() || Hand.Moving()))
+            if (!Pad && !Hand.Settings().Raw.PlateDevice())
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
-                    TEXT("Wheel   Rotate      Alt + wheel   Depth      Shift   Fine      M   Snap      G   Grid");
+                    TEXT("Depth   Alt + wheel or PgUp / PgDn     Shift   Fine     M   Snap     G   Grid");
             else if (Hand.Settings().Raw.PlateDevice())
                 Help=TEXT("Place on the board near the generator. Leave room between the posts.");
             else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
@@ -1851,7 +1858,7 @@ public:
         }
         if (Mode==Tool::Inspect && Pad && Hover.Item && !OnWire(Hover.Op) && S.Write.Status==Bench::Result::Available)
             Help+=TEXT("     Y   Lift");
-        static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Belt"),TEXT("Crank"),TEXT("Undo"),
+        static const TCHAR* Titles[]={TEXT("Starter"),TEXT("Wire"),TEXT("Belt/chain"),TEXT("Crank"),TEXT("Undo"),
             TEXT("Remove"),TEXT("Confirm"),TEXT("Leave")};
         static const TCHAR* Keys[]={TEXT("S"),TEXT("W"),TEXT("R"),TEXT("C"),TEXT("U"),TEXT("Del"),TEXT("Enter"),TEXT("F10")};
         // A short tool rail, then one separate, context-sized instruction.
