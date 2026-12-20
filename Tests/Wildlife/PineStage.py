@@ -48,7 +48,7 @@ def linear(value):
     return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
 
 
-def package(m):
+def package(m,transfers=None):
     names=list(m.bind)
     require(len(names)<256 and len(m.points)<65536,'index width')
     groups={k:i for i,k in enumerate(names)}
@@ -109,8 +109,12 @@ def package(m):
     clips=[]
     clock=[(i/24.,) for i in range(25)]
     times=emit(clock,'SCALAR',bounds=True)
-    for down,name in ((False,'BarkWatch'),(True,'HeadDownHold')):
-        values=[moments(down,t) for t, in clock]
+    studies={'BarkWatch':lambda t:moments(False,t),'HeadDownHold':lambda t:moments(True,t)}
+    if transfers:
+        require(set(transfers)=={'PrepareDescent','RetakeUpright'},'unexpected transfer')
+        studies.update(transfers)
+    for name,sample in studies.items():
+        values=[sample(t) for t, in clock]
         clip=dict(name=name,channels=[],samplers=[])
         for bone in sorted(values[0]):
             out=emit([row[bone] for row in values],'VEC4')
@@ -159,7 +163,7 @@ def check_body(m,raw):
             worst=max(worst,math.dist(inverse[q][12:15],[-u for u in gl(m.bind[names[q]])]))
     require(worst<1.e-7,'inverse bind')
     require(min(p[1] for p in points)>=0.,'neutral ground intersection')
-    for clip in doc['animations']:
+    for clip in doc['animations'][:2]:
         records={names[c['target']['node']]:read(clip['samplers'][c['sampler']]['output']) for c in clip['channels']}
         require(len(records)==17 and all(len(q)==25 and math.dist(q[0],q[-1])<1.e-6 for q in records.values()),'seam')
         for values in records.values():

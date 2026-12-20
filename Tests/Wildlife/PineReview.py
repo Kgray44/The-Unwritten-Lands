@@ -88,9 +88,12 @@ def compare(expected,actual,limit):
 
 
 def review(mesh,actions):
+    return compare_native(mesh,actions,*controls())
+
+
+def compare_native(mesh,actions,model,expected):
     import unreal as ue
-    model,expected=controls()
-    require(isinstance(mesh,ue.SkeletalMesh) and set(actions)==set(expected),'supply both clips and body')
+    require(isinstance(mesh,ue.SkeletalMesh) and set(actions)==set(expected),'supply all selected clips and body')
     editor=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
     native=editor.list_bones(mesh)
     bones={str(b.name):b for b in native}
@@ -112,7 +115,7 @@ def review(mesh,actions):
             require(ue.AnimPoseExtensions.is_valid(pose),'pose '+role)
             actual={k:xyz(ue.AnimPoseExtensions.get_bone_pose(pose,k,ue.AnimPoseSpaces.WORLD)) for k in frame}
             worst=max(worst,compare(frame,actual,.10))
-    ue.log(f'PINE_REVIEW sample_count=50 maximum_cm={worst:.6f} live=0')
+    ue.log(f'PINE_REVIEW sample_count={sum(map(len,expected.values()))} maximum_cm={worst:.6f} live=0')
     return worst
 
 
