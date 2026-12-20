@@ -5,7 +5,7 @@ Use a fresh private 24 Hz Development Editor profile with -LivingWilds
 and Withdraw also need the fresh WoodlandFirst + WoodlandFreshSurvey +
 WoodlandEarly physical trial. Control uses existing v2 without bodies.
 Interrupt follows the first exit with normal N/B travel and a second visit
-that tests stale and current withdrawal. Allow 3410 CSV frames for that route
+that tests stale and current withdrawal. Allow 3650 CSV frames for that route
 or 1560 for a single visit. Keep the automatic photos in the private profile.
 For grazing signs also pass -WarrenSigns -WildTravel to the Interrupt run
 and --signs when checking its log. Review both eye photographs for legible
@@ -50,10 +50,11 @@ def route(place, key, mode):
         cmds.append("1880:Shot" if mode=="Block" else "1270:Shot")
     # Leave five more seconds after navigation and another five after
     # destination selection. Keep the actual walking intervals identical.
+    # The return survey also needs the complete first-growth pass.
     def delayed(item):
         frame, command = item.split(":", 1)
         tick = int(frame)
-        delay = 240 if tick >= 795 else 120 if tick >= 279 else 0
+        delay = 480 if tick >= 2440 else 240 if tick >= 795 else 120 if tick >= 279 else 0
         return f"{tick + delay}:{command}"
     return ",".join(delayed(item) for item in ",".join(cmds).split(","))
 

@@ -17,7 +17,7 @@ WaymarkTest, CoveMenuReview and SaveToUserDir arguments. Include all of
 -LivingWilds -WildsAudit -WildTravel -WarrenWalk -WarrenSigns -WarrenCover -WarrenSight -WarrenRib -WarrenSupport
 ```
 
-Generate the 3410-frame commands with
+Generate the 3650-frame commands with
 `python -B Tests/Wildlife/ShelterWalk.py Wildwood --key 2712963596`.
 After exit, run `python -B Tests/Wildlife/InstalledWalk.py LOG --revision 3303`
 or use 3302 for that separate control. No mixing of builds or profiles.
