@@ -42,7 +42,8 @@ def rotate(q, p):
     return a+w*i+y*k-z*j, b+w*j+z*i-x*k, c+w*k+x*j-y*i
 
 
-def samples(doc, binary, clip=None):
+def samples(doc, binary, clip=None, steps=4):
+    check(steps in (4,8), 'unsupported sample grid')
     """Component-space checks from the exact staged source at shared key times."""
     nodes = doc['nodes']
     parent = {j: i for i, n in enumerate(nodes) for j in n.get('children', [])}
@@ -61,9 +62,9 @@ def samples(doc, binary, clip=None):
                   'unexpected animation layout')
             start = view.get('byteOffset', 0) + output.get('byteOffset', 0)
             tracks[target['node'], target['path']] = [
-                struct.unpack_from('<%df' % width, binary, start+i*((count-1)//4)*width*4)
-                for i in range(5)]
-    for i in range(5 if clip else 1):
+                struct.unpack_from('<%df' % width, binary, start+i*((count-1)//steps)*width*4)
+                for i in range(steps+1)]
+    for i in range(steps+1 if clip else 1):
         pose = {}
         for joint in joints:
             p = (0., 0., 0.)
@@ -81,7 +82,7 @@ def samples(doc, binary, clip=None):
         yield pose
 
 
-def inspect_source(path):
+def inspect_source(path, steps=4):
     path = Path(path)
     check(path.stat().st_size == SIZE, 'wrong CoastalStag-146 length')
     data = path.read_bytes()
@@ -107,7 +108,7 @@ def inspect_source(path):
             time = doc['accessors'][sampler['input']]
             check(time['min'] == [0.] and time['max'] == [ACTIONS[action]] and
                   (ACTIONS[action]*RATE) % (time['count']-1) == 0, 'invalid timing '+action)
-        expected[action] = list(samples(doc, binary, clip))
+        expected[action] = list(samples(doc, binary, clip, steps))
     # Keep the mesh, vertex weights, embedded material maps, licence and BIN
     # byte-for-byte. Only the JSON animation list changes. Never reimport the ten.
     header = json.dumps(doc, separators=(',', ':'), allow_nan=False).encode('utf8')
@@ -179,7 +180,7 @@ def configure(ue):
     return params, (generic, gltf, stack)
 
 
-def inspect_native(ue, mesh, clips, bind, expected, lod):
+def inspect_native(ue, mesh, clips, bind, expected, lod, *, reduced=False):
     editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
     bones = lod['method'](editor, 'listbones')(mesh)
     names = {key(b.name): str(b.name) for b in bones}
@@ -193,7 +194,9 @@ def inspect_native(ue, mesh, clips, bind, expected, lod):
     opts.set_editor_property('optional_skeletal_mesh', mesh)
     opts.set_editor_property('should_retarget', False)
     opts.set_editor_property('extract_root_motion', False)
-    opts.set_editor_property('evaluation_type', ue.AnimDataEvalType.RAW)
+    mode = ue.AnimDataEvalType.COMPRESSED if reduced else ue.AnimDataEvalType.RAW
+    opts.set_editor_property('evaluation_type', mode)
+    check(opts.get_editor_property('evaluation_type')==mode, 'wrong evaluation mode')
     for role, clip in clips.items():
         check(clip.get_editor_property('skeleton') == skeleton, role+' skeleton mismatch')
         check(not clip.get_editor_property('enable_root_motion') and
@@ -205,13 +208,17 @@ def inspect_native(ue, mesh, clips, bind, expected, lod):
         check(abs(length-ACTIONS[role]) < .002 and keys == 1 + int(RATE*ACTIONS[role]),
               f'{role} import timing {length}s / {keys} keys')
         error = 0.
+        steps = len(expected[role])-1
+        check(steps in (4,8) and (not reduced or steps==8), 'wrong role grid')
         for i, target in enumerate(expected[role]):
-            pose = ue.AnimPoseExtensions.get_anim_pose_at_time(clip, length*i/4., opts)
+            pose = ue.AnimPoseExtensions.get_anim_pose_at_time(clip, length*i/steps, opts)
             check(ue.AnimPoseExtensions.is_valid(pose), role+' invalid pose')
             positions = {k: xyz(ue.AnimPoseExtensions.get_bone_pose(pose, names[k], ue.AnimPoseSpaces.WORLD))
                          for k in target}
-            error = max(error, validate_pose(target, positions, .25, f'{role} {i}/4'))
-        ue.log(f'STAG_CLIP role={role} path={clip.get_path_name()} seconds={length} keys={keys} raw_cm={error:.4f}')
+            error = max(error, validate_pose(target, positions, .25, f'{role} {i}/{steps} {mode}'))
+        name = 'STAG_REDUCED' if reduced else 'STAG_CLIP'
+        measure = 'compressed_cm' if reduced else 'raw_cm'
+        ue.log(f'{name} role={role} path={clip.get_path_name()} seconds={length} keys={keys} {measure}={error:.4f} probes={steps+1}')
     ue.log(f'STAG_BIND skeleton={skeleton.get_path_name()} max_cm={worst:.4f}')
     return landmarks
 
@@ -242,7 +249,7 @@ def author(tag='Coastal146', save=False):
     check(not staging.exists() and not assets.does_directory_exist(folder) and
           not assets.list_assets(folder, recursive=True), 'use a fresh stage')
     source = project/'Local'/'Fauna'/'CoastalStag-146.glb'
-    data, bind, expected, pivot = inspect_source(source)
+    data, bind, expected, pivot = inspect_source(source, steps=8)
     scratch = source.with_name(tag+'-Five.glb')
     with scratch.open('xb') as out:
         check(out.write(data) == len(data), 'short filtered write')
@@ -268,16 +275,20 @@ def author(tag='Coastal146', save=False):
     checkpoint()
     reduced = lod['author'](body.get_path_name().split('.')[0], folder+'/SK_CoastalReduced')
     checkpoint()
+    check(landmarks==inspect_native(ue,reduced,clips,bind,expected,lod,reduced=True),
+          'changed reduced landmarks')
+    checkpoint()
     factory = ue.DataAssetFactory()
     factory.set_editor_property('data_asset_class', trial_type)
     trial = tools.create_asset('DA_CoastalStag', folder, trial_type, factory)
     check(trial and trial.get_path_name() == folder+'/DA_CoastalStag.DA_CoastalStag', 'stage collision')
-    fields = dict(approved_for_trial=False, body=reduced, neck=landmarks[4], toes=landmarks[:4],
+    fields = dict(approved_for_trial=False, approved_for_play=False, body=reduced, neck=landmarks[4], toes=landmarks[:4],
                   forward_correction_degrees=-90., ground_pivot=ue.Vector(*pivot))
     fields.update({name.lower(): clip for name, clip in clips.items()})
     for field, value in fields.items():
         trial.set_editor_property(field, value)
-    check(not trial.get_editor_property('approved_for_trial') and trial.get_editor_property('body') == reduced and
+    check(not trial.get_editor_property('approved_for_trial') and
+          not trial.get_editor_property('approved_for_play') and trial.get_editor_property('body') == reduced and
           all(trial.get_editor_property(k.lower()) == c for k, c in clips.items()) and
           [str(x) for x in trial.get_editor_property('toes')] == landmarks[:4] and
           str(trial.get_editor_property('neck')) == landmarks[4], 'binding readback failed')

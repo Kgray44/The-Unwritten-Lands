@@ -23,16 +23,16 @@ struct FWildPatch
     int LastCall=INDEX_NONE;
 #if WITH_EDITOR
     uint32 Reviewed=0;
-#if UE_BUILD_DEVELOPMENT
-    bool bStag=false;
 #endif
+#if !UE_SERVER
+    bool bStag=false;
 #endif
 };
 
 struct FWildPresentation
 {
     TArray<FWildPatch> Patches;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
     FWildStagTrial Stag;
 #endif
     double Report=0.;
@@ -95,7 +95,7 @@ void ALivingWilds::Release()
     }
     if (Presentation)
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
         Presentation->Stag.Clear();
 #endif
         for (auto& Patch:Presentation->Patches)
@@ -140,9 +140,9 @@ void ALivingWilds::Draw(double Now)
     Cache.Revision=Census.Revision;
     Cache.Recipe=Census.Recipe;
     Cache.Patches.SetNum(Census.Sites.Num());
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
     const int32 Previous=Cache.Stag.Slot;
-    Cache.Stag.Select(*this,Census,Ears,Now);
+    Cache.Stag.Select(*this,Census,Ears,Now,Palette->CoastalLeader.ToSoftObjectPath());
     if (Previous!=Cache.Stag.Slot)
     {
         // Rebuild both affected sections on this pulse, even at far cadence.
@@ -304,7 +304,7 @@ void ALivingWilds::Draw(double Now)
             const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
             double ValidationSeconds=0.;
             bool Stag=false;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
             if (Cache.Stag.Slot==I)
             {
                 Stag=Mesh && Tail>=1. && Type==Deer && Animals.Num()==Herd::Size &&

@@ -1,6 +1,6 @@
 #include "WildStag.h"
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
 #include "WildMotion.h"
 #include "Animation/AnimationPoseData.h"
 #include "Animation/AnimCurveTypes.h"
@@ -12,18 +12,42 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 
 namespace
 {
-bool StagReady(const UWildStagSet* Asset)
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+FSoftObjectPath PreviewPath()
 {
-    if (!IsValid(Asset) || !Asset->bApprovedForTrial || !IsValid(Asset->Body.Get()) ||
-        Asset->Body->IsCompiling() || !Asset->Body->GetSkeleton() ||
+    FString Tag;
+    if (!FParse::Value(FCommandLine::Get(),TEXT("CoastalStage="),Tag))
+        return FSoftObjectPath(TEXT("/Game/UnwrittenLands/Wildlife/DA_CoastalStag.DA_CoastalStag"));
+    if (!Tag.StartsWith(TEXT("Coastal146"),ESearchCase::CaseSensitive) || Tag.Len()>22) return {};
+    for (int32 I=10;I<Tag.Len();++I)
+        if (Tag[I]>127 || !FChar::IsAlnum(Tag[I])) return {};
+    return FSoftObjectPath(FString::Printf(
+        TEXT("/Game/UnwrittenLands/Wildlife/Staging/%s/DA_CoastalStag.DA_CoastalStag"),*Tag));
+}
+#endif
+
+bool StagReady(const UWildStagSet* Asset,bool Preview)
+{
+    if (!IsValid(Asset) || !(Preview ? Asset->bApprovedForTrial : Asset->bApprovedForPlay) ||
+        !IsValid(Asset->Body.Get()) || !Asset->Body->GetSkeleton() ||
         !FMath::IsFinite(Asset->ForwardCorrectionDegrees) || Asset->GroundPivot.ContainsNaN() ||
         Asset->GroundPivot.Size()>100.) return false;
+#if WITH_EDITOR
+    if (Asset->Body->IsCompiling()) return false;
+#endif
+    const auto& Materials=Asset->Body->GetMaterials();
+    if (Materials.IsEmpty()) return false;
+    for (const auto& Slot:Materials)
+        if (!IsValid(Slot.MaterialInterface.Get())) return false;
     const auto* Render=Asset->Body->GetResourceForRendering();
-    if (!Render || !Render->IsInitialized() || Render->LODRenderData.Num()<2) return false;
+    if (!Render || !Render->IsInitialized() || Render->LODRenderData.Num()!=2) return false;
     // Refuse the full-resolution authoring model, even if assigned by mistake.
     const int32 Near=Render->LODRenderData[0].GetTotalFaces();
     const int32 Far=Render->LODRenderData.Last().GetTotalFaces();
@@ -43,6 +67,7 @@ bool StagReady(const UWildStagSet* Asset)
         const auto* Clip=Clips[I];
         if (!IsValid(Clip) || Clip->GetNumberOfSampledKeys()<2 || Clip->GetSkeleton()!=Asset->Body->GetSkeleton() ||
             Clip->IsValidAdditive() || Clip->HasRootMotion() || !Clip->IsValidToPlay() ||
+            !Clip->IsCompressedDataValid() ||
             !FMath::IsNearlyEqual(double(Clip->GetPlayLength()),Durations[I],.002)) return false;
     }
     return true;
@@ -77,7 +102,9 @@ bool ApplyStagPose(UPoseableMeshComponent& Component,const UWildStagSet& Set,
         {
             const auto& Atom=Pose[Bone];
             if (Atom.ContainsNaN() || !Atom.IsRotationNormalized()) return false;
-            auto& Out=Local[Bones.MakeMeshPoseIndex(Bone).GetInt()];
+            const int32 Index=Bones.MakeMeshPoseIndex(Bone).GetInt();
+            if (!Local.IsValidIndex(Index)) return false;
+            auto& Out=Local[Index];
             if (Total==0.) Out=Atom;
             else Out.BlendWith(Atom,float(Alpha));
         }
@@ -103,26 +130,51 @@ void FWildStagTrial::Clear()
 }
 
 void FWildStagTrial::Select(ALivingWilds& Owner,const FWildCensus& Census,
-                            TConstArrayView<FVector> Eyes,double Time)
+                            TConstArrayView<FVector> Eyes,double Time,const FSoftObjectPath& Configured)
 {
-    if (!bChecked)
-    {
-        bChecked=true;
-        if (Owner.GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WildStag")))
-        {
-            Request=UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(
-                TEXT("/Game/UnwrittenLands/Wildlife/DA_CoastalStag.DA_CoastalStag")));
-        }
-    }
-    if (!Request || !Request->HasLoadCompleted() || Time<Retry) return;
-    auto* Candidate=Cast<UWildStagSet>(Request->GetLoadedAsset());
-    if (Owner.GetNetMode()!=NM_Standalone || Eyes.IsEmpty() || !StagReady(Candidate))
+    // No server or co-op switch. Selection never contributes a site or
+    // changes the simulated routes. Trial paths are editor-only.
+    if (Owner.GetNetMode()!=NM_Standalone || Eyes.Num()!=1)
     {
         if (Slot!=INDEX_NONE) Clear();
         return;
     }
+    static const bool Disabled=FParse::Param(FCommandLine::Get(),TEXT("NoWildStag"));
+    if (Disabled) return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Preview=FParse::Param(FCommandLine::Get(),TEXT("WildStag"));
+    static const FSoftObjectPath Stage=Preview ? PreviewPath() : FSoftObjectPath();
+    const FSoftObjectPath& Desired=Preview ? Stage : Configured;
+    bPreview=Preview;
+#else
+    const FSoftObjectPath& Desired=Configured;
+#endif
+    if (Requested!=Desired)
+    {
+        Clear();
+        Request.Reset();
+        Requested=Desired;
+        Retry=0.;
+        bChecked=false;
+    }
+    if (!Requested.IsValid() || Time<Retry) return;
+    if (!bChecked)
+    {
+        bChecked=true;
+        Request=UAssetManager::GetStreamableManager().RequestAsyncLoad(Requested);
+    }
+    if (!Request || !Request->HasLoadCompleted()) return;
+    auto* Candidate=Cast<UWildStagSet>(Request->GetLoadedAsset());
+    if (!StagReady(Candidate,bPreview))
+    {
+        if (Slot!=INDEX_NONE) Clear();
+        Retry=Time+1.;
+        return;
+    }
     int32 Best=INDEX_NONE;
-    double Limit=2200.;
+    // Acquire before a walking visitor can trigger the 22 m sight band.
+    // The previous 22 m render window often started during the escape.
+    double Limit=4800.;
     for (int32 I=0;I<Census.Sites.Num();++I)
     {
         const auto& Site=Census.Sites[I];
@@ -130,7 +182,7 @@ void FWildStagTrial::Select(ALivingWilds& Owner,const FWildCensus& Census,
         const FVector Lead=Wilds::DeerAt(Site,0,Time);
         for (const auto& Eye:Eyes)
         {
-            const double Distance=FVector::Distance(Eye,Lead)-(I==Slot?400.:0.);
+            const double Distance=FVector::Distance(Eye,Lead)-(I==Slot?600.:0.);
             if (Distance<Limit) {Limit=Distance;Best=I;}
         }
     }
@@ -138,6 +190,7 @@ void FWildStagTrial::Select(ALivingWilds& Owner,const FWildCensus& Census,
         (Body.IsValid() && Body->GetSkinnedAsset()!=Candidate->Body.Get())) Clear();
     Slot=Best;
     Set=Candidate;
+    Observer=Eyes[0];
 }
 
 bool FWildStagTrial::Present(ALivingWilds& Owner,const AIsland& Land,const FWildSite& Site,
@@ -172,6 +225,7 @@ bool FWildStagTrial::Present(ALivingWilds& Owner,const AIsland& Land,const FWild
         Current=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
         Body=Current;
         Current->SetVisibility(false);
+        Current->SetCastShadow(true);
         Current->SetCanEverAffectNavigation(false);
         Current->SetGenerateOverlapEvents(false);
         Current->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -184,7 +238,23 @@ bool FWildStagTrial::Present(ALivingWilds& Owner,const AIsland& Land,const FWild
     if (!Current->IsRegistered() || !Current->IsRenderStateCreated() ||
         !ApplyStagPose(*Current,*Asset,Lead,Site.bRunning,Time+4.*Wilds::Unit(Site.Key))) return false;
     Current->SetWorldTransform(World);
+    // This manually sampled component has no tick. Give native mesh
+    // streaming and the active view their normal LOD update.
+    Current->UpdateLODStatus();
     Current->RefreshBoneTransforms();
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    if (Audit)
+    {
+        const int32 Level=Current->GetPredictedLODLevel();
+        const auto& Lods=Asset->Body->GetResourceForRendering()->LODRenderData;
+        if (!Lods.IsValidIndex(Level)) return false;
+        const FVector Neck=Current->GetBoneLocation(Asset->Neck,EBoneSpaces::WorldSpace);
+        UE_LOG(LogTemp,Display,TEXT("WILDS_COASTAL world=%s key=%u member=%u t=%.5f preview=%d lod=%d faces=%d x=%.2f y=%.2f z=%.2f range=%.2f neck=%.3f run=%d alarm=%d travel=%.5f listen=%.5f feed=%.5f"),
+            *Land.WorldId.ToString(EGuidFormats::Digits),Site.Key,Wilds::Member(Site.Key,0),Time,
+            int32(bPreview),Level,Lods[Level].GetTotalFaces(),Pivot.X,Pivot.Y,Pivot.Z,
+            FVector::Distance(Observer,Pivot),Neck.Z-Pivot.Z,int32(Site.bRunning),int32(Site.bAlarm),
+            Lead.Effort,Lead.Listen,Lead.Head);
+    }
     if (!Current->IsVisible()) Current->SetVisibility(true);
     return true;
 }

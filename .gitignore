@@ -19,3 +19,6 @@ __pycache__/
 /Config/DefaultEditor.ini
 /Config/DefaultGameUserSettings.ini
 /Local/
+
+# Local-only Unreal import candidates
+/Content/UnwrittenLands/Wildlife/Staging/

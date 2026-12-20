@@ -18,6 +18,7 @@ class UProceduralMeshComponent;
 class USoundBase;
 class UAudioComponent;
 class UMaterialInterface;
+class UWildStagSet;
 struct FWildPresentation;
 
 // Presentation only. Changing a feather tint or song cannot move the
@@ -45,6 +46,10 @@ public:
     TObjectPtr<UMaterialInterface> Surface;
     UPROPERTY(EditAnywhere,Category="Species")
     TMap<FName,FWildMarkings> Species;
+    // Core may point the existing cooked palette at a reviewed native set.
+    // Null retains the complete procedural herd with no new load.
+    UPROPERTY(EditAnywhere,Category="Species")
+    TSoftObjectPtr<UWildStagSet> CoastalLeader;
 };
 
 // Internal authority view for Performance, independent of local photographs.

@@ -13,7 +13,7 @@ struct FWildSite;
 struct FStreamableHandle;
 namespace Wilds { struct Pose; }
 
-// Private first rig. No changes to the existing palette, survey or save schema.
+// One adult render set. No population, authority, collision or save data.
 // Native sequences use local bone space with no world translation or root motion.
 UCLASS(BlueprintType)
 class UWildStagSet : public UDataAsset
@@ -22,6 +22,9 @@ class UWildStagSet : public UDataAsset
 public:
     UPROPERTY(EditAnywhere,Category="Review")
     bool bApprovedForTrial=false;
+    // Independent approval. A private preview cannot authorize play.
+    UPROPERTY(EditAnywhere,Category="Review")
+    bool bApprovedForPlay=false;
     UPROPERTY(EditAnywhere,Category="Adult")
     TObjectPtr<USkeletalMesh> Body;
     UPROPERTY(EditAnywhere,Category="Adult")
@@ -45,13 +48,14 @@ public:
     TObjectPtr<UAnimSequence> Flight;
 };
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if !UE_SERVER
 // One display slot per world. Only the existing adult lead can occupy it.
 // A rejected set, unavailable component or missing floor keeps the entire herd.
 struct FWildStagTrial
 {
     int32 Slot=INDEX_NONE;
-    void Select(ALivingWilds& Owner,const FWildCensus& Census,TConstArrayView<FVector> Eyes,double Time);
+    void Select(ALivingWilds& Owner,const FWildCensus& Census,TConstArrayView<FVector> Eyes,double Time,
+                const FSoftObjectPath& Configured);
     bool Present(ALivingWilds& Owner,const AIsland& Land,const FWildSite& Site,
                  const Wilds::Pose& Lead,double Time);
     void Clear();
@@ -61,6 +65,9 @@ private:
     TWeakObjectPtr<UPoseableMeshComponent> Body;
     TWeakObjectPtr<UWildStagSet> Set;
     double Retry=0.;
+    FVector Observer=FVector::ZeroVector;
+    FSoftObjectPath Requested;
+    bool bPreview=false;
     bool bChecked=false;
 };
 #endif
