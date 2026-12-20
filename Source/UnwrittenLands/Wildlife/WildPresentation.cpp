@@ -355,6 +355,11 @@ void ALivingWilds::Draw(double Now)
                 }
                 Shape.Q=Inverse*A.Facing.Quaternion();
                 Shape.Scale=Tail*(A.Valid?1.:0.)*(Type==Deer?DeerScale(J):Type==Squirrel?1.:(.94+.12*Unit(Id)))*(Type==Thrush?.452:1.);
+                // Capture the submitted transform before posing individual limbs.
+                // Both the observer ray and camera must follow the same shrinking
+                // animal. A native trial lead replaces its procedural vertices.
+                const FVector PresentedCenter=Shape.Center;
+                const int32 StartVertices=Shape.P.Num();
                 switch (Type)
                 {
                 case Gull: case Thrush: Shape.Bird(Type==Gull,A); break;
@@ -369,9 +374,13 @@ void ALivingWilds::Draw(double Now)
                     break;
                 default: break;
                 }
-                if (A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
-                    Patch.Last.Add({Census.World,Id,Patch.SpeciesName,A.Position,
-                                    float(Info.Length*31.*(Type==Deer?DeerScale(J):1.))});
+                const bool Drawn=Shape.P.Num()>StartVertices || (Type==Deer && Stag && J==0);
+                if (Drawn && A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
+                {
+                    const FVector Center=Root+Axis.RotateVector(PresentedCenter);
+                    const float Radius=float(Tail*Info.Length*31.*(Type==Deer?DeerScale(J):1.));
+                    Patch.Last.Add({Census.World,Id,Patch.SpeciesName,Center,Radius});
+                }
             }
             if (Mesh && Tail>0.)
             {
