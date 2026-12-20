@@ -6,6 +6,7 @@
 #include "LivingLandscape.generated.h"
 
 class AIsland;
+namespace Verdant::Zephyr::TrunkAir { struct Borrow; }
 class UStaticMesh;
 class UMaterialInstanceDynamic;
 
@@ -109,6 +110,9 @@ public:
     // Call only from local Record with the actual camera. Each query returns
     // one observed feature, never a list of undiscovered positions.
     void ContactSurfaces(const AIsland& Island,UMaterialInstanceDynamic* (&Out)[3]) const;
+#if WITH_EDITOR
+    bool StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zephyr::TrunkAir::Borrow& Out) const;
+#endif
     bool ObserveGrove(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
     bool ObserveArch(const FVector& Eye,const FVector& Forward,uint64& StableKey) const;
 private:

@@ -1,4 +1,10 @@
 #include "Zephyr.h"
+#include "TrunkAir.h"
+#include "CoreGlobals.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../WoodlandDisplay.h"
+#include "../../Landscape/LivingLandscape.h"
+#endif
 #include "Blade.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
@@ -76,7 +82,8 @@ struct FLocal
     TArray<FColor> Colors;
     int32 Capacity{};
 
-    void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats,const APlayerCameraManager& View)
+    void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats,const APlayerCameraManager& View,
+                TrunkAir::Motion Motion)
     {
         auto* Mesh=Batch.Get();
         const int32 Count=Budget*Stride;
@@ -106,15 +113,31 @@ struct FLocal
                   std::tan(View.GetFOVAngle()*Tau/720.)};
         }
 #endif
+        const auto Direct=Beam;
         for (unsigned Index=0;Index<Draw.Count;++Index)
         {
             const auto& Item=Draw.Items[Index];
             const auto& Particle=Drift.Slots[Item.Slot];
+            if (Motion.Site) Beam=Motion.Filter(Particle,Direct);
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
             const auto Fan=Blade(Particle,Item.Scale,Beam);
 #if WITH_EDITOR
+            if (Motion.Observed && Beam.Strength<Direct.Strength)
+            {
+                const auto Unshadowed=Blade(Particle,Item.Scale,Direct);
+                const auto Color8=[](const V& C)
+                {
+                    return FLinearColor(float(C.X),float(C.Y),float(C.Z),0.f).ToFColor(false);
+                };
+                for (unsigned I=0;I<Fan.size();++I)
+                    if (Color8(Fan[I].RGB)!=Color8(Unshadowed[I].RGB))
+                    {
+                        ++Motion.Observed->ChangedFans;
+                        break;
+                    }
+            }
             if (Measure && Lens.Contains(Fan))
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
@@ -279,15 +302,36 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
 #endif
     const auto AmbientStats=Local->Ambient.Advance(Local->Drift,*Valley,*Stand,Seats,Eye,Air,
                                                    DeltaSeconds,Contact,Daylight,Island.RegionalProfiles(),Flower);
-    const auto FrameStats=Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
+    TrunkAir::Motion Motion{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool CheckGap=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir"));
+    TrunkAir::Borrow Trunk{};
+    TrunkAir::Effect Effect{};
+    static const bool Witness=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrStormWitness"));
+    if (CheckGap && Island.GetNetMode()==NM_Standalone && Island.GetWorld())
+    {
+        const auto* Forest=Island.GetWorld()->GetSubsystem<ULivingLandscape>();
+        if (Forest && Forest->StormAir(Island,FVector(Eye.X,Eye.Y,Eye.Z),Trunk))
+            Motion.Site=Trunk.For(static_cast<AActor*>(&Island),GFrameCounter,Stand->Snapshot());
+        if (Motion.Site && Witness) Motion.Observed=&Effect;
+    }
+#endif
+    const auto FrameStats=Motion.Site ? Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact,Motion) :
+        Local->Drift.Advance(*Stand,Seats,Eye,Air,DeltaSeconds,Contact);
     Stats.ParentReads=int32(FrameStats.Reads+AmbientStats.Reads);
     Stats.Emitted=int32(FrameStats.Emitted+AmbientStats.Emitted);
     Stats.Contacts=int32(FrameStats.Queries+AmbientStats.Queries);
     Stats.Alive=int32(FrameStats.Alive);
     Stats.Resting=int32(FrameStats.Resting);
     Stats.Floating=int32(FrameStats.Floating);
-    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View);
+    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View,Motion);
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Motion.Observed)
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u"),
+            uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),
+            Effect.Sheltered,Effect.PeakLee,Effect.Retained,Effect.PeakCling,Effect.ChangedFans);
+#endif
 #if WITH_EDITOR
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
     if (Audit && AmbientStats.Released) UE_LOG(LogTemp,Display,TEXT("ZEPHYR_LITTER lift=%u"),AmbientStats.Released);

@@ -44,6 +44,9 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "Misc/Parse.h"
 #include "Misc/PackageName.h"
 #include "../Verdant/Underwood.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Verdant/Zephyr/TrunkBodyUE.h"
+#endif
 #include "Underbrush.h"
 #include "WoodlandWalk.h"
 
@@ -2176,6 +2179,31 @@ struct FWindwardStand
         if (Leaves.IsValid() || Rock.IsValid() || !Mists.IsEmpty() || !Batches.IsEmpty()) Weather();
     }
 };
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+bool ULivingLandscape::StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zephyr::TrunkAir::Borrow& Out) const
+{
+    if (!Stand || Stand->Owner.Get()!=&Island || Stand->Phase!=FWindwardStand::Complete ||
+        Stand->World!=Island.WorldId || Stand->Digest!=Island.Digest || Stand->Revision!=Island.AuthoredRevision)
+        return false;
+    const auto& Trial=Stand->WoodTrial;
+    if (!Trial.Storm || !Trial.Neighbour || !Trial.Ticket || Trial.Ticket!=Trial.Host.Generation) return false;
+    // Drift retains particles to 20 m. The complete 9 x 3 x 1.3 m
+    // transmission window lies within 10 m of the uprooted end.
+    const auto& P=Trial.Storm->Fallen.Bed.Pose.Origin;
+    if (!(FVector::DistSquared(EyeM,FVector(P.X,P.Y,P.Z))<=32.*32.)) return false;
+    const auto* Ground=Island.ReadyValley();
+    const auto* Trees=Island.ReadyCanopy();
+    if (!Ground || !Trees || !Trial.CurrentBed(Island) ||
+        !Verdant::Biosphere::Woodland::Yoke::Current(Island,*Trial.Neighbour) ||
+        !Trial.Host.Current(Trial.Ticket)) return false;
+    const auto View=Verdant::Zephyr::TrunkAir::ReadBody(Island,*Ground,*Trees,Trial,&*Trial.Storm);
+    if (!View) return false;
+    Out=*View;
+    Out.Generation=Trial.Ticket;
+    return true;
+}
+#endif
 
 void ULivingLandscape::ContactSurfaces(const AIsland& Island,UMaterialInstanceDynamic* (&Out)[3]) const
 {

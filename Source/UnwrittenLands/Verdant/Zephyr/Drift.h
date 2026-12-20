@@ -384,8 +384,8 @@ struct Pool
         }
     }
 
-    template<class Contact>
-    Frame Advance(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V eye,Breeze air,double delta,Contact&& sample)
+    template<class Contact,class Step=decltype(&Move)>
+    Frame Advance(const Biosphere::Woodland::Canopy& stand,Profiles profiles,V eye,Breeze air,double delta,Contact&& sample,Step step=&Move)
     {
         Frame result;
         if (!(delta>0.) || !std::isfinite(delta)) return result;
@@ -411,7 +411,7 @@ struct Pool
         for (auto& f:Slots) if (f.Active())
         {
             const auto prior=f.State;
-            Move(f,air,dt);
+            step(f,air,dt);
             if (!f.Active()) continue;
             if (prior==Phase::Rest && f.State==Phase::Air) ++result.Released;
             // A high occupied point can start outside the visible sphere and

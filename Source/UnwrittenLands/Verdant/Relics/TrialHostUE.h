@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WoodBodiesUE.h"
 #include "Survivor.h"
+#include "../Biosphere/YokeMount.h"
 #if __has_include("FootingUE.h")
 #include "FootingUE.h"
 #endif
@@ -22,6 +23,8 @@ struct FTrial
     FHost Host;
     TWeakObjectPtr<UGenesisTerrain> Bed;
     FString BedKey;
+    std::optional<Survivor::Pair> Storm;
+    std::optional<Woods::Yoke::Observation> Neighbour;
 
     bool CurrentBed(const AIsland& Island) const
     {
@@ -70,6 +73,8 @@ struct FTrial
             Previous,int(Withdrew),int(!Host.Generation && Host.Groups.empty()));
         Bed.Reset();
         BedKey.Reset();
+        Storm.reset();
+        Neighbour.reset();
         Stage.clear();
         Sites.reset();
         Ticket=0;
@@ -176,7 +181,38 @@ struct FTrial
             float(Climate.Wetness*S.RainDarkening),load,permit,confirm,revoke)) return false;
         Bed=Ground;
         BedKey=Ground->GeometryKey;
-        return CurrentBed(*Island);
+        if (!CurrentBed(*Island)) return false;
+        // Optional observation. One registration pass for the surviving spruce,
+        // independent of any tether, mechanics or shelter assignment.
+        if (Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir")) &&
+            Wildwood::ReviewLayer(TEXT("ZephyrBoleOnly")) && Island->MidstoryStand)
+        {
+            const auto Linked=[&](const Survivor::Pair& Pair,const FirstGrowth::Candidates& Source)
+            {
+                if (&Source!=&*Sites || !Rights.Current() || !Host.Current(Ticket) ||
+                    !CurrentBed(*Island) || Pair.Generation!=Ticket) return false;
+                int32 Physical=0;
+                for (const auto& Row:Island->MidstoryStand->Rows())
+                {
+                    const auto* Definition=Woods::TreeArt::Find(Row.Tree.Form);
+                    if (!Definition) return false;
+                    if (Definition->Intent!=Woods::TreeArt::Collision::ExistingProxy) continue;
+                    if (Row.Tree.Id==Pair.Standing.Id)
+                    {
+                        Neighbour=Woods::Yoke::Inspect(*Island,Row.Tree.Id,Source.Frame.Snapshot,Physical);
+                        return Neighbour && Woods::Yoke::Identical(Neighbour->Site.Tree,Pair.Standing) &&
+                            Woods::Yoke::Current(*Island,*Neighbour);
+                    }
+                    ++Physical;
+                }
+                return false;
+            };
+            Storm=Survivor::Resolve(Rights.Land,Rights.Trees,*Sites,Survivor::StormLog,Ticket,ClearSite,Linked);
+            if (!Storm) Neighbour.reset();
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_STORM linked=%d generation=%llu event=%llu standing=%llu"),
+                int(bool(Storm)),Ticket,uint64(Survivor::StormLog),Storm ? uint64(Storm->Standing.Id) : uint64(0));
+        }
+        return true;
     }
 };
 }
