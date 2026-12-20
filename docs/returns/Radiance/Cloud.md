@@ -6,6 +6,14 @@ For a completed `-WayfinderDeep -RadianceReview -RadianceCloudEdit` isolated off
 
 Check drift +.1, multiplier +.1, rise +1, section restore, base strength +.5, bearing +5° and original air restore. The initial four edits share a clock, as do the last three. The clock may advance between batches. The independent position is the sum of displacements between changes. Compare that with the reported post-edit position plus offset, then check the predicted RG after authored gain and local clock conversion. Report raw jumps and residuals in nominal seconds. An empty travel_sensitive list means that multiplier and rise edits did not exercise a travel discontinuity. Repeat those controls under an active front. The checker cannot establish a later material write, actual shader displacement, visual continuity, profile persistence or frame time.
 
+## Held Wildwood comparison
+
+The separate RQ06 route leaves the menu closed. Use the normal disposable editor BookRoute profile, 24 Hz simulation, 1280 × 720 and the arguments from `python -B Tests/Equipment/RadianceWalk.py RQ06 --frames`. Pass the second output line to the CSV command injector. Repeat in another clean profile with `-RadianceCloudBaseline` to use the old edit behavior. Both runs start from the same wind and use a fixed review exposure of −4.5 EV. Check the actual meter, highlight clipping and viewpoint before drawing conclusions.
+
+Keep all 240 frames, 960–1199, and the complete log. Run `python -B Tests/Equipment/RadianceWalk.py RQ06 --verify <screenshots> --log <log>` for each. The verifier checks the live game-thread material parameter, including blue and alpha, against integrated XY travel at each tick. It uses the actual edit timestamp between samples. It requires the same view, a fixed meter every 24 frames and stable eye gain. This cannot verify the rendered shader by itself.
+
+Inspect the sky edge, ridge and shadow before each edit, on its first affected frame and through the next hold. Drift changes at command 992, bearing at 1040, drift stops at 1088 and controls restore at 1152. Keep the weather continuous across each change. Compare the size of the sudden shift within each run. The paths diverge after the first edit, so whole-frame subtraction across runs is inappropriate. If the selected view lacks a visible edge or a shadow, retain that limitation. Neither this run nor the seven menu edits measures frame cost.
+
 ## Source comparison
 
 On Core `6296668d`, WindFront.cpp multiplies accumulated travel by the current base vector and cloud drift. CoastClimate.cpp also derives travel from wind multiplier and rise duration on the ordinary front. WayfinderTuning.cpp lets a solo developer edit all four controls and restore the section. A late edit therefore changes where the pattern would have been throughout the session. The separately integrated weather profile already preserves travel when changing its own wind target.
