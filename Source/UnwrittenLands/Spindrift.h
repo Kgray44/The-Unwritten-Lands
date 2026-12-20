@@ -4,6 +4,7 @@
 #include "ProceduralMeshComponent.h"
 #include "FoamRibbon.h"
 #include "Verdant/Zephyr/WashNative.h"
+#include "Verdant/Zephyr/Plunge.h"
 #include "Spindrift.generated.h"
 
 struct FCoastalWater;
@@ -15,11 +16,14 @@ class USpindrift : public UProceduralMeshComponent
     GENERATED_BODY()
 public:
     Verdant::Zephyr::FWash Wash;
+    int32 PlungeSpray(double Now,FVector Eye,FVector Lip,FVector Impact,FVector Incoming,
+                      double RateM3s,double Humidity,const FCoastalWater& Pool);
     USpindrift(const FObjectInitializer& Initializer);
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
     void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
     void ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline=false);
 private:
+    Verdant::Zephyr::Plunge::Source FallSource;
     struct FDrop
     {
         FVector P,V;

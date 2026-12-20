@@ -11,6 +11,31 @@
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 
+int32 USpindrift::PlungeSpray(double Now,FVector Eye,FVector Lip,FVector Impact,FVector Incoming,
+                              double RateM3s,double Humidity,const FCoastalWater& Pool)
+{
+    const AIsland* Land=Cast<AIsland>(GetOwner());
+    if (!Land || !Land->Ready || Land->GetNetMode()==NM_DedicatedServer ||
+        !Pool.Valid || !Pool.IsCreek || Drops.Num()>=Budget-64) return 0;
+    using namespace Verdant::Zephyr;
+    const auto Cm=[](FVector V){return Wading::Point{V.X,V.Y,V.Z};};
+    const Plunge::Feed Sample{Cm(Lip),Cm(Impact),Cm(Incoming),RateM3s,Humidity,
+        {Pool.Valid,Pool.SurfaceZ,Cm(Pool.Normal),Cm(Pool.ParticleVelocity)},Pool.IsCreek};
+    const auto Submit=[&](const Plunge::Launch& D)
+    {
+        const auto Native=[](Wading::Point P){return FVector(P.X,P.Y,P.Z);};
+        Drops.Add({Native(D.Start),Native(D.Velocity),D.Age,D.Life,D.Size,D.Opacity,D.Carry,D.Shear,D.Mist});
+    };
+    const unsigned Added=FallSource.Emit(Now,Sample,Cm(Eye),Land->SprayDensity,Budget-Drops.Num(),Submit);
+#if !UE_BUILD_SHIPPING
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("LegAudit"));
+    if (Audit && Added)
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_FALL t=%.4f height_cm=%.2f rate_m3s=%.4f speed_cm_s=%.2f emitted=%u used=%d"),
+               Now,Lip.Z-Impact.Z,RateM3s,Incoming.Size(),Added,Drops.Num());
+#endif
+    return int32(Added);
+}
+
 USpindrift::USpindrift(const FObjectInitializer& Initializer) : Super(Initializer)
 {
     PrimaryComponentTick.bCanEverTick=true;
