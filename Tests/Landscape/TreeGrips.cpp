@@ -35,6 +35,12 @@ int main()
         {
             const auto key=A::Serial(record);
             const L::S::Basis basis(row,key,-1,0);
+            const unsigned binding=maple ? 1u : 0u;
+            A::Output offer{maple ? A::Tissue::SugarMaple : A::Tissue::Spruce,basis.Phase};
+            assert(L::Channel(binding,offer,basis));
+            assert(!L::Channel(binding^1u,offer,basis) && !L::Channel(2,offer,basis));
+            offer.Phase+=1./1024.;
+            assert(!L::Channel(binding,offer,basis));
             const bool ok=maple ? A::Maple::Build(std::get<A::Maple::Plan>(record),lod,mesh) :
                                   M::Build(std::get<M::Plan>(record),lod,mesh);
             assert(ok && mesh.Key==key && mesh.Id==t.Id && mesh.Lod==lod);

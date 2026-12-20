@@ -149,8 +149,7 @@ public:
             const S::Basis basis(r,key,Generation.X,Generation.Y);
             const auto out=Reader().Emit(b.Key,src,index,lod,mesh);
             if (!out || binding!=section.Binding ||
-                out->Material!=(binding ? A::Tissue::SugarMaple : A::Tissue::Spruce) ||
-                (binding && out->Phase!=basis.Phase) || !Page.AcceptMesh(Packed,n,mesh,binding)) return Fail();
+                !Channel(binding,*out,basis) || !Page.AcceptMesh(Packed,n,mesh,binding)) return Fail();
             const auto* profile=A::Maple::Find(r.Tree.Form);
             if (bool(profile)!=(binding==1)) return Fail();
             const S::Envelope bounds=profile ? S::Envelope{profile->CrownM,profile->DepthM,profile->HeightM}

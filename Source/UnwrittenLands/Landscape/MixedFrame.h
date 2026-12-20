@@ -104,6 +104,14 @@ public:
     }
 };
 
+// V3 81bd965b supplies the phase for both materials. Do not add it to
+// Basis::Phase or use the incoming order as a new random seed.
+inline bool Channel(unsigned binding,const A::Output& offer,const S::Basis& basis)
+{
+    if (binding>1 || offer.Phase!=basis.Phase) return false;
+    return offer.Material==(binding ? A::Tissue::SugarMaple : A::Tissue::Spruce);
+}
+
 // Read the known grip stations from the actual section, never from the
 // proposed row or wind's half precision world-centre estimate. Get returns
 // uncompressed UV1.xy, UV2.x and a measured island-space position, all cm.

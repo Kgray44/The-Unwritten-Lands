@@ -10,11 +10,21 @@ namespace Living::SpruceFrame
 {
 namespace Budget=Unwritten::Streaming::TreeBatch;
 
+// UV2 encodes the approved island yaw. Arbor's batch material consumes
+// world positions. As in LivingLandscape, only a translated island is
+// compatible. Never replace the old surface under a divergent transform.
+inline bool WindFrame(const AActor& actor)
+{
+    return actor.GetRootComponent() && !actor.GetActorTransform().ContainsNaN() &&
+        actor.GetActorScale3D().Equals(FVector::OneVector) && actor.GetActorRotation().IsNearlyZero();
+}
+
 // Shared by the optional mixed cell and the original spruce control.
 // Caller verifies a new transient component, owner, ticket and material.
 inline bool Warm(UProceduralMeshComponent& out,AActor& island,UMaterialInterface& wind,
                  int x,int y,const FProcMeshSection& Surface)
 {
+    if (!WindFrame(island)) return false;
     const FTransform pose(FVector(x*1600.,y*1600.,0.));
     out.SetupAttachment(island.GetRootComponent());
     out.SetRelativeTransform(pose);
@@ -38,7 +48,7 @@ inline bool Warm(UProceduralMeshComponent& out,AActor& island,UMaterialInterface
 inline bool Primed(const UProceduralMeshComponent* c,const AActor* island,
                    const UMaterialInterface* material,int x,int y)
 {
-    if (!c || !island || !island->GetRootComponent() || island->IsHidden() || !material || c->GetOwner()!=island ||
+    if (!c || !island || !WindFrame(*island) || island->IsHidden() || !material || c->GetOwner()!=island ||
         !c->IsRegistered() || c->GetAttachParent()!=island->GetRootComponent() ||
         !c->IsVisible() || c->GetNumSections()!=1 || c->IsMeshSectionVisible(0) ||
         c->GetCollisionEnabled()!=ECollisionEnabled::NoCollision || c->GetMaterial(0)!=material ||
