@@ -80,7 +80,7 @@ struct Train
         for (int K=0;K<L.Count;++K) Lamps[K]+=Circuit.Lamps[K]*Square;
         return true;
     }
-    bool Build(const Layout& L,int Source=-1)
+    bool Build(const Layout& L,int Source=-1,int WheelShaft=-1)
     {
         *this=Train{};
         if (L.Count<0 || L.Count>MaxParts || L.Routes<0 || L.Routes>MaxRoutes ||
@@ -104,6 +104,9 @@ struct Train
         for (int I=0;I<L.Count;++I)
         {
             const auto& A=L.Parts[I];
+            if (WheelShaft>=0 && A.Type==Kind::Crank)
+            { Why="Separate the hand crank from the water drive";return false; }
+            if (I==WheelShaft && A.Type==Kind::Shaft) Root=I;
             if (A.Type==Kind::Crank && (Root<0 || I==Source)) Root=I;
             if (A.Type==Kind::Shaft) { Mount[I]=I; continue; }
             for (int K=0;K<L.Count;++K)
@@ -279,8 +282,15 @@ struct Motion
     // crank. Brake on overload before accepting a turn or emitting light.
     void Step(Layout& L,const Train& T,double Dt)
     {
-        if (!T.Valid || !Turning || Trip || !(Dt>0.)) return;
+        if (!T.Valid || T.Root<0 || L.Parts[T.Root].Type!=Kind::Crank) return;
         const double Torque=Braking ? -24.*T.J : Released ? 0. : std::max(0.,12.-1.2*Omega);
+        DrivenStep(L,T,Dt,Torque);
+    }
+private:
+    friend class WaterDrive;
+    void DrivenStep(Layout& L,const Train& T,double Dt,double Torque)
+    {
+        if (!T.Valid || !Turning || Trip || !(Dt>0.)) return;
         double Alpha=(Torque-T.Drag-T.Resistance*Omega)/(T.J+.5*Dt*T.Resistance);
         double Final=std::max(0.,Omega+Dt*Alpha);
         const auto& D=T.Motor;
@@ -389,6 +399,7 @@ struct Motion
         }
         if (Final==0. && RotorFinal==0.) Stop(T);
     }
+public:
     template<class AfterStep>
     bool Advance(Layout& L,const Train& T,double Seconds,AfterStep Completed)
     {
