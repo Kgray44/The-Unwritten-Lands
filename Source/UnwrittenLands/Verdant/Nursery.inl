@@ -81,6 +81,47 @@ struct FNursery
                 if (auto* B=Ref.Get()) B->DestroyComponent();
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    template<class State>
+    bool SampleFlanks(const State& S) const
+    {
+        CopseEdge::Sight View;
+        double Floor[18];
+        for (int J=0;J<18;++J)
+        {
+            Floor[J]=S.Ground(4.*J,0.);
+            if (!(Floor[J]>-100. && Floor[J]<200.)) return false;
+        }
+        int Read=0;
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* B=Meshes[I].Get();
+            if (!B) continue;
+            if (!B->IsRegistered() || !B->IsVisible() || !B->GetStaticMesh() ||
+                !B->GetComponentTransform().Equals(S.Origin,.001)) return false;
+            const auto* Model=B->GetStaticMesh().Get();
+            const double Top=.01*(Model->GetBoundingBox().Max.Z-Model->GetPositiveBoundsExtension().Z);
+            if (!(Top>0. && Top<2.25)) return false;
+            for (int32 J=0;J<Sprouts[I].Num();++J)
+            {
+                const auto& Expected=Sprouts[I][J];
+                const auto Pivot=Expected.GetLocation();
+                if (Pivot.X< -1600. || Pivot.X>8400. || FMath::Abs(Pivot.Y)>1600.) continue;
+                FTransform Pose;
+                if (!B->GetInstanceTransform(J,Pose,false) || !Pose.IsValid() ||
+                    !Pose.Equals(Expected,.01)) return false;
+                const auto P=Pose.GetLocation()*.01;
+                const double K=Pose.GetScale3D().Z;
+                View.Record(P.X,P.Y,P.Z,Top*K,FPlan::Form(I).BranchM*K,Floor);
+                ++Read;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_FLANKS eye_cm=158 read=%d out_neg=%05x out_pos=%05x back_neg=%05x back_pos=%05x"),
+            Read,View.Negative[0],View.Positive[0],View.Negative[1],View.Positive[1]);
+        return true;
+    }
+#endif
+
     template<class State,class Time>
     Result Advance(State& S,FLayer& Owner,const Time& Left)
     {
@@ -273,6 +314,10 @@ struct FNursery
         Published=true;
         if (Late)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::ReviewLayer(TEXT("WoodlandFlankWitness")) && !SampleFlanks(S))
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_FLANKS invalid"));
+#endif
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_FRINGE patches=%d fir=%d birch=%d pine=%d beech=%d remote=%d negative_y=%d positive_y=%d ids=%016llx candidates=%d worker_ms=%.3f"),
                 Patches,Sprouts[0].Num(),Sprouts[1].Num(),Sprouts[2].Num(),Sprouts[3].Num(),Remote,
                 Approach[0],Approach[1],Signature,int(Rows.size()),Draft->FringeMs);

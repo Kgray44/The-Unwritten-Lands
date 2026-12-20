@@ -37,6 +37,49 @@ inline Point Reach(Point centre,double heading,unsigned i,double phase,double sa
             .001*std::round(1000.*(origin.Y+d*std::sin(a)))};
 }
 
+// The existing Wildwood approach is an ecological edge inside a coarse
+// meadow classification. Fade the search away from its two wooded flanks.
+// Keep the shared corridor, lookout, light, root and occupancy vetoes.
+inline double Shoulder(double x,double y)
+{
+    const double d=std::hypot(x-std::clamp(x,0.,68.),y);
+    return std::clamp((21.-d)/9.,0.,1.);
+}
+inline bool Sheltered(double shade,double litter,double opening,double alpine)
+{
+    // Local optical shade and actual deposits must support an incursion
+    // into open terrain. Never use the habitat label alone as ground truth.
+    return alpine<.45 && (opening<.50 ||
+        (shade>=.17+.22*(opening-.50) && litter>=.105));
+}
+inline Point Bend(Point parent,double heading,unsigned i,double phase,double sample,
+                  const Point* first)
+{
+    const double a=heading+2.39996323*i+.64*phase;
+    const double d=first ? 1.40+2.95*sample : 2.12+4.30*std::sqrt((i+sample)/Trials);
+    const auto origin=first ? *first : parent;
+    return {.001*std::round(1000.*(origin.X+d*std::cos(a))),
+            .001*std::round(1000.*(origin.Y+d*std::sin(a)))};
+}
+
+struct Sight
+{
+    unsigned Negative[2]{},Positive[2]{};
+    // Envelope of a registered stem in island metres against 18 fixed
+    // grounded eye stations. Ignore the thin foot below the live branches.
+    // This selects frames to inspect. It cannot measure actual leaf coverage.
+    void Record(double x,double y,double root,double top,double branch,const double (&ground)[18])
+    {
+        for (unsigned i=0;i<18;++i)
+        {
+            const double h=ground[i]+1.58-root;
+            const double dx=x-4.*i;
+            if (!(h>=branch && h<=top && std::abs(y)<=std::abs(dx) && dx*dx+y*y<=16.*16.)) continue;
+            (y>0. ? Positive : Negative)[dx<0.]|=1u<<i;
+        }
+    }
+};
+
 inline bool NearMouth(double x,double y,double pad,double mx,double my,double dx,double dy)
 {
     const double u=x-mx,v=y-my,t=std::clamp(u*dx+v*dy,-1.4,1.6);
