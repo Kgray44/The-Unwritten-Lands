@@ -15,7 +15,14 @@ struct FWorldPreview
     int32 WidthMetres=2048;
     TArray<FColor> Pixels;
     TOptional<FVector2D> SpawnUV;
+    TArray<int32> SkylineTenths; // optional ground profile at the confirmed landing
 };
+
+namespace ProvinceInk { struct Print; }
+// Game thread, fresh ticket, checked against the still-retained draft.
+// Landing is optional normalized map UV from Core's validated landing.
+bool AttachProvince(FWorldPreview& Out,const ProvinceInk::Print& Image,uint64 Layout,uint64 Terrain,
+    TOptional<FVector2D> Landing);
 
 using FPreviewReady=TFunction<void(FWorldPreview,FString)>;
 struct FWorldActions

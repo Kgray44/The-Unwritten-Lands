@@ -1,4 +1,5 @@
 #include "WorldPreview.h"
+#include "ProvinceInk.h"
 #include "WorldSheet.h"
 #include "ContactSheet.h"
 #include "Headland.h"
@@ -9,6 +10,73 @@
 
 namespace WayfinderII
 {
+bool AttachProvince(FWorldPreview& Out,const ProvinceInk::Print& Image,uint64 Layout,uint64 Terrain,
+    TOptional<FVector2D> Landing)
+{
+    if (!IsInGameThread() || !Out.Ticket || !Layout || !Terrain ||
+        Image.Layout!=Layout || Image.Terrain!=Terrain || Image.Pixels.size()!=128*128 ||
+        !Out.Pixels.IsEmpty() || !Out.SkylineTenths.IsEmpty() || Out.SpawnUV.IsSet()) return false;
+    if (Landing.IsSet() && !WorldSheet::Shape(2048,128*128,true,Landing->X,Landing->Y)) return false;
+    Out.WidthMetres=2048;
+    Out.Pixels.Reserve(128*128);
+    for (const auto C:Image.Pixels) Out.Pixels.Emplace(C.R,C.G,C.B,255);
+    Out.SpawnUV=Landing;
+    // A fallback landing can share the same terrain but has another horizon.
+    if (Landing.IsSet() && Image.Angles &&
+        Landing->Equals(FVector2D(Image.U,Image.V),1.e-7))
+        for (int A:*Image.Angles) Out.SkylineTenths.Add(A);
+    return true;
+}
+
+// Measured vertical angles every ten degrees, clockwise from north.
+// A ground profile, without invented trees, landmarks or a camera view.
+class SArrivalRelief final : public SLeafWidget
+{
+    TArray<int32> Angles;
+    FLinearColor Line,Rule;
+public:
+    SLATE_BEGIN_ARGS(SArrivalRelief) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&,const TArray<int32>& Samples,const FFieldInk& Ink)
+    {
+        Angles=Samples;
+        Line=Ink.Brass;
+        Rule=Ink.Mist;
+        SetCanTick(false);
+    }
+    FVector2D ComputeDesiredSize(float) const override { return {360.,48.}; }
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
+        int32 Layer,const FWidgetStyle& Style,bool) const override
+    {
+        if (Angles.Num()!=36) return Layer;
+        const float W=G.GetLocalSize().X,H=G.GetLocalSize().Y;
+        const auto Geometry=G.ToPaintGeometry();
+        auto Draw=[&](int32 Z,TArray<FVector2f> Points,FLinearColor Ink,float Weight)
+        {
+            FSlateDrawElement::MakeLines(Out,Z,Geometry,MoveTemp(Points),ESlateDrawEffect::None,
+                Ink*Style.GetColorAndOpacityTint(),true,Weight);
+        };
+        const auto Subtle=Rule.CopyWithNewOpacity(.45f);
+        Draw(Layer,{{0,H-6},{W,H-6}},Subtle,1.f);
+        for (int I=0;I<=4;++I)
+        {
+            const float X=I*W*.25f;
+            Draw(Layer,{{X,H-10},{X,H-1}},Rule,1.f);
+        }
+        TArray<FVector2f> Ridge;
+        Ridge.Reserve(37);
+        // A common scale across rolls, compressed at high angles.
+        for (int I=0;I<=36;++I)
+        {
+            const float A=Angles[I%36]*.1f;
+            const float Rise=(H-10.f)*(1.2f*A/(18.f+A));
+            Ridge.Add(FVector2f(W*I/36.f,H-6.f-Rise));
+        }
+        Draw(Layer+1,MoveTemp(Ridge),Line,2.f);
+        return Layer+1;
+    }
+};
+
 // The same 128 samples span the whole map. An eight-cell ruler therefore
 // measures 128 metres. Only the generator's optional arrival point is marked.
 class SSurveyFrame final : public SLeafWidget
@@ -45,7 +113,9 @@ public:
         if (Spawn.IsSet())
         {
             const float X=Spawn->X*W,Y=Spawn->Y*H;
-            Stroke({{X,Y-10},{X+8,Y},{X,Y+10},{X-8,Y},{X,Y-10}});
+            // Keep the mark centred on the actual landing even at a margin.
+            const float R=FMath::Clamp(FMath::Min(FMath::Min(X,W-X),FMath::Min(Y,H-Y))-3.f,2.f,10.f);
+            Stroke({{X,Y-R},{X+R*.8f,Y},{X,Y+R},{X-R*.8f,Y},{X,Y-R}});
             Stroke({{X-2,Y},{X+2,Y}});
         }
         return Layer+1;
@@ -64,6 +134,7 @@ class SWorldPreview final : public SCompoundWidget
     FString Title,Summary;
     TOptional<FVector2D> Spawn;
     TSharedPtr<SWidget> Map;
+    TArray<int32> Skyline;
     TArray<Choice> Order;
     Choice Selected=Choice::Back;
     bool Stick=false;
@@ -82,6 +153,7 @@ class SWorldPreview final : public SCompoundWidget
         const uint64 Released=Sheet.Release(Close);
         Map.Reset();
         Spawn.Reset();
+        Skyline.Reset();
         if ((Pending || Released) && Actions.Cancel) Actions.Cancel(Released);
     }
     void Request()
@@ -135,6 +207,9 @@ class SWorldPreview final : public SCompoundWidget
         {
             Sheet.Finish(Id,Data.Ticket);
             Spawn=Data.SpawnUV;
+            if (Spawn.IsSet() && Data.SkylineTenths.Num()==36 &&
+                !Data.SkylineTenths.ContainsByPredicate([](int32 Angle){return Angle<0 || Angle>900;}))
+                Skyline=MoveTemp(Data.SkylineTenths);
             Title=Data.Title.IsEmpty() ? FString(TEXT("New world")) : Data.Title.Left(60);
             Summary=Data.Summary.Left(180);
         }
@@ -200,6 +275,18 @@ class SWorldPreview final : public SCompoundWidget
                     +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
                         [Label(Sheet.State==Stage::Loading ? TEXT("Preparing map") : TEXT("No preview"),12,Ink.Ivory)] ];
         }
+        const auto Relief=SNew(SVerticalBox);
+        if (Map && Skyline.Num()==36)
+        {
+            Relief->AddSlot().AutoHeight().Padding(0,4,0,0)
+                [Label(TEXT("Terrain at arrival     /     North clockwise"),11,Ink.Mist)];
+            Relief->AddSlot().AutoHeight()[SNew(SArrivalRelief,Skyline,Ink).Visibility(EVisibility::HitTestInvisible)];
+            const auto Bearings=SNew(SHorizontalBox);
+            for (const TCHAR* Name:{TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W")})
+                Bearings->AddSlot().FillWidth(1.f).HAlign(HAlign_Left)[Label(Name,10,Ink.Mist)];
+            Bearings->AddSlot().AutoWidth()[Label(TEXT("N"),10,Ink.Mist)];
+            Relief->AddSlot().AutoHeight()[Bearings];
+        }
         const auto Options=SNew(SVerticalBox);
         Order.Reset();
         Selected=Choice::Back;
@@ -233,7 +320,7 @@ class SWorldPreview final : public SCompoundWidget
         if (Sheet.State!=Stage::Loading && Actions.Request && Actions.Cancel && Actions.Start)
             Add(Choice::Roll,Map ? TEXT("Another layout") : TEXT("Try again"));
         if (Actions.Saved) Add(Choice::Saved,TEXT("Saved journeys"));
-        const auto Caption=Map ? (Spawn.IsSet() ? TEXT("128 m      Diamond marks your arrival") : TEXT("128 m      North is up")) :
+        const auto Caption=Map ? (Spawn.IsSet() ? TEXT("128 m      North up      Diamond marks arrival") : TEXT("128 m      North up")) :
             TEXT("Your current journey is unchanged.");
         const auto Columns=SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -241,7 +328,7 @@ class SWorldPreview final : public SCompoundWidget
                     +SVerticalBox::Slot().AutoHeight()
                         [SNew(SBox).WidthOverride(424).HeightOverride(424)
                             [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Brass).Padding(2)[Chart]]]
-                    +SVerticalBox::Slot().AutoHeight().Padding(4,10,0,0)[Label(Caption,11,Ink.Mist)] ]
+                    +SVerticalBox::Slot().AutoHeight().Padding(4,10,0,0)[Label(Caption,11,Ink.Mist,408.f)] ]
             +SHorizontalBox::Slot().Padding(32,0,0,0).VAlign(VAlign_Center)
                 [ SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight()[Label(TEXT("NEW WORLD     /     2,048 m across"),11,Ink.Brass)]
@@ -253,6 +340,7 @@ class SWorldPreview final : public SCompoundWidget
                                     .Text(FText::FromString(Title))]]]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)
                         [Label(Summary,13,Ink.Ivory,390.f)]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,Skyline.IsEmpty() ? 0.f : 8.f)[Relief]
                     +SVerticalBox::Slot().AutoHeight()[Options]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)
                         [Label(TEXT("Starting leaves this journey. Unsaved progress will be lost. Earlier saves stay in your journal."),12,Ink.Mist,390.f)] ];
