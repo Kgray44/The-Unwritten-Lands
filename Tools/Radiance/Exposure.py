@@ -9,10 +9,22 @@ import struct
 
 import Motion
 
-SITES={"hold19":((77,340),(747,342)), "wet21":((1049,119),(1076,167))}
+SITES={"hold19":((77,340),(747,342)), "wet21":((1049,119),(1076,167)),
+       "wire":((768,365),(787,247))}
 
 
-def tile(data, pre):
+def stripe(y, vertical):
+    """Three central pixels against parallel flanks two pixels away."""
+    if len(y)!=25 or not all(map(math.isfinite,y)):
+        raise ValueError("invalid stripe")
+    along,across = (5,1) if vertical else (1,5)
+    def line(offset):
+        return statistics.mean(y[12+offset*across+j*along] for j in (-1,0,1))
+    background=(line(-2)+line(2))*.5
+    return dict(delta=line(0)-background,flanks=background)
+
+
+def tile(data, pre, wire=None):
     if not math.isfinite(pre) or pre<=0 or not re.fullmatch("[0-9a-fA-F]{300}",data):
         raise ValueError("invalid pre-exposure or tile")
     rgb=struct.unpack(">75e",bytes.fromhex(data))
@@ -22,9 +34,12 @@ def tile(data, pre):
     # values and report half-range endpoints. Never normalize by the brightest site.
     y=[(.2126*r+.7152*g+.0722*b)/pre for r,g,b in zip(rgb[::3],rgb[1::3],rgb[2::3])]
     median=statistics.median(y)
-    return dict(centre=y[12],median=median,spread=statistics.median(abs(x-median) for x in y),
+    result=dict(centre=y[12],median=median,spread=statistics.median(abs(x-median) for x in y),
                 peak=max(y),rgb_peak=max(rgb)/pre,negative=sum(c<0 for c in rgb),
                 half_limit=sum(abs(c)==65504 for c in rgb))
+    if wire is not None:
+        result["stripe"]=stripe(y,wire=="A")
+    return result
 
 
 def centre(pair, rect):
@@ -69,13 +84,16 @@ def analyse(text,first,count,site,eye_only=False):
         s=dict(f=f,exposure=exposure,average_scene=Motion.numbers(v["luminance"],1)[0])
         if not eye_only:
             p=reads[f]
+            if site=="wire" and (rect!=(0,0,1280,720) or not cfg["equal_pixels"] or
+                                 v["output"]!="0,0,1280,720"):
+                raise ValueError("board needs 720p at every stage")
             if int(p["key"])!=key:
                 raise ValueError("wrong light view")
             s.update(eye=Motion.numbers(p["eye"],3),aim=Motion.numbers(p["aim"],3),pre=float(p["pre"]))
             for label,xy in zip("AB",SITES[site]):
                 if tuple(map(int,p[label.lower()].split(",")))!=centre(xy,rect):
                     raise ValueError("site differs")
-                s[label]=tile(p["rgb"+label],s["pre"])
+                s[label]=tile(p["rgb"+label],s["pre"],label if site=="wire" else None)
         samples.append(s)
     if len(setup)!=1:
         raise ValueError("view controls changed, split the interval")
@@ -88,6 +106,8 @@ def analyse(text,first,count,site,eye_only=False):
     if not eye_only:
         result["sites"]=site
         result["fixed_pose"]=len({(s["eye"],s["aim"]) for s in samples})==1
+        if site=="wire" and not result["fixed_pose"]:
+            raise ValueError("board pose changed")
         result["pre_stops"]=stops([x["pre"] for x in samples])
         for label in "AB":
             tiles=[s[label] for s in samples]

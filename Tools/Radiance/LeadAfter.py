@@ -120,8 +120,42 @@ def controls(text):
         raise ValueError("invalid cadence")
     if len(bindings)!=1 or not bindings<={(None,None),("0","0"),("1","1")}:
         raise ValueError("partial or mixed material admission")
+    switches = None
+    if "RAD_WIRE_TSR " in text or "RAD_LIGHT " in text:
+        rows = unique(text,"RAD_WIRE_TSR","f",frames)
+        controls = ("flicker","resurrection","thin")
+        states = {tuple(int(r[k]) for k in controls) for r in rows.values()}
+        if len(states)!=1 or any(int(r["key"])!=key for r in rows.values()):
+            raise ValueError("TSR controls or view changed")
+        switches = dict(zip(controls,states.pop()))
+        if set(switches.values())-{0,1} or "RAD_LIGHT " not in text:
+            raise ValueError("missing colour or unknown TSR controls")
     return dict(delete=delete,undo=undo,setup=setup,jitter=jitter,steps=steps,bound=bindings.pop()[1],
+                switches=switches,
                 submission_ms=[round(1000*(t-times[3]),3) for t in times])
+
+
+def paired_stripes(text,info,path):
+    """Optional matched sites before post and in the final SDR image.
+
+    Units differ. Interpret the decay within each stage independently.
+    """
+    import Exposure
+    first = info["delete"]-4
+    stats,rows = Exposure.analyse(text,first,info["undo"]-first,"wire")
+    if stats["A"]["half_limit"] or stats["B"]["half_limit"]:
+        raise ValueError("scene colour at half-float limit")
+    result = []
+    for row in rows:
+        pair = dict(f=row["f"])
+        with Image.open(path/f"Motion{row['f']:05}.png") as im:
+            for label,(x,y) in zip("AB",Exposure.SITES["wire"]):
+                data = np.asarray(im.crop((x-2,y-2,x+3,y+3)),dtype=float)[:,:,:3]
+                codes = (data@[.2126,.7152,.0722]).ravel().tolist()
+                pair[label] = dict(scene=row[label]["stripe"],
+                                   output=Exposure.stripe(codes,label=="A"))
+        result.append(pair)
+    return result
 
 
 def measure(root,run):
@@ -143,12 +177,20 @@ def measure(root,run):
             raise ValueError("wire colour or alignment differs")
     if min(c for c,_ in values[0])<15 or max(c for c,_ in values[19])>-20:
         raise ValueError("lost board or surviving blue wire control")
-    return dict(run=run,**info,contrast=values)
+    stripes = paired_stripes(text,info,path) if "RAD_LIGHT " in text or "RAD_LIGHT_DROP" in text else None
+    return dict(run=run,**info,contrast=values,stripes=stripes)
 
 
 def compare(a,b):
     if any(a[k]!=b[k] for k in ("delete","undo","setup","jitter","steps")):
         raise ValueError("unmatched deletion, controls or sampling")
+    if (a["switches"] is None)!=(b["switches"] is None):
+        raise ValueError("unmatched probe controls")
+    changes = int(a["bound"]!=b["bound"])
+    if a["switches"] is not None:
+        changes += sum(value!=b["switches"][k] for k,value in a["switches"].items())
+    if changes>1:
+        raise ValueError("multiple material or history changes")
     return {i:np.abs(np.array(a["contrast"][i][4:])-np.array(b["contrast"][i][4:])).max(axis=0).tolist()
             for i in SPOTS}
 

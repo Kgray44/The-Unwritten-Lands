@@ -66,6 +66,19 @@ class Trail(unittest.TestCase):
             with self.assertRaises(ValueError):
                 trail.controls(bad)
 
+    def test_one_changed_switch(self):
+        s = recording()+"\nRAD_LIGHT f=978 key=11"
+        for f in range(975,991):
+            s += f"\nRAD_WIRE_TSR f={f} key=11 flicker=1 resurrection=1 thin=0"
+        a = trail.controls(s)
+        self.assertEqual(a["switches"],dict(flicker=1,resurrection=1,thin=0))
+        with self.assertRaises(ValueError):
+            trail.controls(s.replace("thin=0","thin=1",1))
+        with self.assertRaises(ValueError):
+            trail.compare(a,trail.controls(recording()))
+        with self.assertRaises(ValueError):
+            trail.compare(a,trail.controls(s.replace("thin=0","thin=1").replace("flicker=1","flicker=0")))
+
 
 if __name__=="__main__":
     unittest.main()

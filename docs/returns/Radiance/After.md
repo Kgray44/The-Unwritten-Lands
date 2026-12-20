@@ -1,5 +1,15 @@
 # RQ03 · Lines left by removed Workshop wires
 
+## Optional before-post comparison
+
+Use the existing [private exposure review](Exposure.md) only under Core's editor lease. At 1280 × 720 add `-RadianceReview -RadianceField -RadianceLightWire -RadianceLightStart=975 -RadianceLightCount=16` to both 146-style diagnostic runs. Do not combine wet and wire sites. For other timings start four frames before deletion and end immediately before Undo. Hold the same viewport, pose, controls, jitter and empty duration in both arms. Keep these options out of timing. Omit the wire option and light range to disable. No new renderer pass, upload or actor. The two existing asynchronous 5 × 5 PF_FloatRGBA reads sample (768,365) and (787,247) instead of forest locations. They carry 400 bytes of texels per frame before alignment, resource, logging and scheduling costs. No native cost result.
+
+Installed UE 5.9 DeferredShadingRenderer.cpp invokes the extension before AddPostProcessingPasses. The scene signal already includes upstream lighting and any earlier histories. `LeadAfter.py` returns optional `stripes` for these paired samples. Site A crosses 18 horizontally, B crosses 20 vertically. At each stage subtract the average at ±2 px from a central three-pixel line. Use the same 5 × 5 coordinates on each frame. Compare decay within stage only. Unscaled scene-linear values and output codes have different units. These narrower sites differ from the longer colour profiles below. The raw scene raster carries jitter. Prefer the absent interval and a longer settled reference. Never treat a missing read as zero. Check for moving shadows and reject comparisons with changed occlusion.
+
+The new option records the three TSR switches per frame. Keep the material fixed during an individual TSR experiment. A disagreement already present before post redirects investigation towards lighting and its own history. If upstream contrast has cleared, test a single isolated rejection change first. A synthetic pre-post pair and the original output frames tested the join. Actual scene readback for this event remains unverified.
+
+## Output measurement
+
 Run `python -B Tools/Radiance/LeadAfter.py <local-capture-root> Radiance146L Radiance146O`. Uses the original 32 PNGs and logs. Ordinary route is Windward Workshop, fixed front with the switch and three lamps installed. Remove the switch and wait before Undo. Keep the same board, camera and installed wires. Check the image at normal speed and during a longer hold before acceptance.
 
 **Observed.** 146L and 146O share a 1280 × 720 primary, secondary, output and buffer. SDR, AA 4, TSR history 200%, 16 samples, 66° FOV, zero blur, identical jitter sequence and step. Both have continuity. At f978, all four removed targets and blue control 19 match depth within 0.8 cm. They report velocity material requested/bound 0/0 in L and 1/1 in O. All four removed IDs vanish at 979. Three other lead centres stay within 0.5 px. Fixed frame IDs and installed layout validate correspondence. No camera cut. This does not establish identical world lighting or source revisions.

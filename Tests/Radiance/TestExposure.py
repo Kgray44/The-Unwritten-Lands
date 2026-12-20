@@ -61,3 +61,22 @@ class Exposure(unittest.TestCase):
         self.assertNotIn("A",summary)
         stats,_=e.analyse(run().replace("eye=1","eye=2",1),1,2,"hold19")
         self.assertFalse(stats["fixed_pose"])
+
+    def test_wire_stripe(self):
+        vertical=[1.+(i%5==2) for i in range(25)]
+        data=struct.pack(">75e",*(v*4. for v in vertical for _ in range(3))).hex()
+        a=e.tile(data,4.,"A")["stripe"]
+        b=e.tile(data,4.,"B")["stripe"]
+        self.assertAlmostEqual(a["delta"],1.)
+        self.assertAlmostEqual(a["flanks"],1.)
+        self.assertAlmostEqual(b["delta"],0.)
+        self.assertAlmostEqual(e.stripe([float(i//5==2) for i in range(25)],False)["delta"],1.)
+
+    def test_require_stationary_board(self):
+        t=run().replace("a=77,340 b=747,342","a=768,365 b=787,247")
+        _,rows=e.analyse(t,1,2,"wire")
+        self.assertAlmostEqual(rows[1]["A"]["stripe"]["delta"],0.)
+        for invalid in (t.replace("eye=1","eye=2",1),t.replace("0,0,1280,720","0,0,1100,720"),
+                        t.replace("a=768","a=769"),t.replace("b=787","b=786")):
+            with self.assertRaises(ValueError):
+                e.analyse(invalid,1,2,"wire")

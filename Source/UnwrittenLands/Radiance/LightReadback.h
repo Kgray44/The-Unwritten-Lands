@@ -68,7 +68,7 @@ struct FLightQueue
         }
     }
 
-    void Queue(FRDGBuilder& Graph, const FSceneView& View, const FIntRect& Rect, bool bWetSites)
+    void Queue(FRDGBuilder& Graph, const FSceneView& View, const FIntRect& Rect, bool bWetSites, bool bWireSites)
     {
         const uint64 Frame = View.Family->FrameCounter;
         const uint32 Key = View.GetViewKey();
@@ -80,6 +80,9 @@ struct FLightQueue
             View.StereoPass != EStereoscopicPass::eSSP_FULL || !View.ViewMatrices.IsPerspectiveProjection() ||
             Rect.Width()<128 || Rect.Height()<72 || Rect.Min.X<0 || Rect.Min.Y<0)
             return Drop(TEXT("view"));
+        // RQ03 points are calibrated only for the fixed 720p three-lamp board.
+        if (bWireSites && (bWetSites || Rect.Min!=FIntPoint::ZeroValue || Rect.Size()!=FIntPoint(1280,720)))
+            return Drop(TEXT("board"));
         if (Pending.Num()>=8) return Drop(TEXT("capacity"));
         const float Pre=View.State->GetPreExposure();
         if (!FMath::IsFinite(Pre) || Pre<=0) return Drop(TEXT("exposure"));
@@ -104,8 +107,10 @@ struct FLightQueue
         Item.Pre=Pre;
         Item.Eye=View.ViewLocation;
         Item.Aim=View.ViewRotation;
-        Item.A=bWetSites ? Centre(1049,119) : Centre(77,340);
-        Item.B=bWetSites ? Centre(1076,167) : Centre(747,342);
+        // Wire 18 is near vertical, 20 near horizontal. Keep the same two
+        // screen locations while both wires are absent following deletion.
+        Item.A=bWireSites ? FIntPoint(768,365) : (bWetSites ? Centre(1049,119) : Centre(77,340));
+        Item.B=bWireSites ? FIntPoint(787,247) : (bWetSites ? Centre(1076,167) : Centre(747,342));
         AddEnqueueCopyPass(Graph,&Item.Left,Color,Tile(Item.A));
         AddEnqueueCopyPass(Graph,&Item.Right,Color,Tile(Item.B));
     }

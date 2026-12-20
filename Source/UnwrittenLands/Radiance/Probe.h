@@ -60,6 +60,7 @@ struct FSubmission
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool bLight = false;
     bool bWetSites = false;
+    bool bWireSites = false;
 #endif
 };
 

@@ -107,7 +107,13 @@ struct FObservation
         ReportView(V, Data, Rect);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Light.Pending.IsEmpty()) Light.Drain(Data.Frame);
-        if (Data.bLight) Light.Queue(Graph, V, Rect, Data.bWetSites);
+        if (Data.bWireSites)
+        {
+            UE_LOG(LogTemp,Display,TEXT("RAD_WIRE_TSR f=%llu key=%u flicker=%.0f resurrection=%.0f thin=%.0f"),
+                Data.Frame,Key,Setting(TEXT("r.TSR.ShadingRejection.Flickering")),
+                Setting(TEXT("r.TSR.Resurrection")),Setting(TEXT("r.TSR.ThinGeometryDetection")));
+        }
+        if (Data.bLight) Light.Queue(Graph, V, Rect, Data.bWetSites, Data.bWireSites);
 #endif
         if (Data.Points.IsEmpty() || !Key || V.GetFeatureLevel() < ERHIFeatureLevel::SM5 ||
             !V.ViewMatrices.IsPerspectiveProjection() || V.StereoPass != EStereoscopicPass::eSSP_FULL) return;
@@ -232,6 +238,7 @@ public:
             ReviewField(Client->GetWorld(), Family);
             Next.bLight = CaptureLight(Next.Frame);
             Next.bWetSites = Next.bLight && FParse::Param(FCommandLine::Get(),TEXT("RadianceLightWet"));
+            Next.bWireSites = Next.bLight && FParse::Param(FCommandLine::Get(),TEXT("RadianceLightWire"));
         }
 #endif
         if (Client->Viewport) Next.WindowMode = int32(Client->Viewport->GetWindowMode());
