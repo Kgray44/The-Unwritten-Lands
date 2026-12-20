@@ -12,18 +12,21 @@ import Package
 import UnrealLease
 
 
-def route(low=False):
+def route(low=False, third=False):
     menu = ReelWalk.book_route("menu", "Wildwood").split("831:Input.+key W,")[0].rstrip(",")
-    events = {1120: "HookPierWoodStart", 1124: "+V", 1126: "-V", 1152: "+Six",
+    # Hold through head flight, 0.32 s sleeve closure and loaded take-up of initial slack.
+    events = {1120: "HookPierWoodStart", 1152: "+Six",
               1154: "-Six", 1160: "+RightMouseButton", 1210: "+LeftMouseButton",
-              1234: "-LeftMouseButton", 1244: "-RightMouseButton",
-              1254: "+S", 1264: "-S", 1274: "+Seven", 1276: "-Seven",
-              1310: "+Six", 1312: "-Six"}
+              1246: "-LeftMouseButton", 1256: "-RightMouseButton",
+              1266: "+S", 1276: "-S", 1286: "+Seven", 1288: "-Seven",
+              1322: "+Six", 1324: "-Six"}
+    if not third:
+        events.update({1124: '+V', 1126: '-V'})
     for frame in (1164, 1176, 1186, 1196, 1202, 1206):
         events[frame] = "HookPierWoodLow" if low else "HookPierWoodAim"
-    for frame in (1208, 1215, 1221, 1236, 1248, 1260, 1298):
+    for frame in (1208, 1215, 1221, 1248, 1260, 1272, 1310):
         events[frame] = "Shot ShowUI"
-    for frame in (1207, 1223, 1233, 1246, 1253, 1265, 1273, 1300, 1320):
+    for frame in (1207, 1223, 1245, 1258, 1265, 1277, 1285, 1312, 1332):
         events[frame] = "HookPierWoodRead"
 
     def command(action):
@@ -34,11 +37,12 @@ def route(low=False):
     return ",".join([menu, *(f"{i}:{command(a)}" for i, a in sorted(events.items()))])
 
 
-def verify(text, low=False):
+def verify(text, low=False, third=False):
     assert "LogExit: Exiting" in text and "UPLANDS digest=845b1ddb " in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED|REEL_SITE |REEL_HANDOFF", text)
     commands = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
-    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low)
+    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third)
+    assert re.search(r'TETHER_DRAW .*?first=' + str(int(not third)) + r'\b', text)
     for tag in ("WOOD_START ", "TETHER_DRAW ", "TETHER_STOW ", "cue=1 stage=2 "):
         assert text.count(tag) == 1, tag
     rows = [dict((k, float(v)) for k, v in re.findall(r"(\w+)=(-?[\d.]+)", s))
@@ -70,7 +74,7 @@ def run(key, mode):
     if log.exists() or folder.exists():
         raise FileExistsError(key)
     beam = mode in ("first", "third")
-    script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(mode == "low")
+    script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(mode == "low", mode == "woodthird")
     command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
                "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
                "-NoSplash", "-NoSound", "-FreeGaze", "-FieldCamera", "-WaymarkTest", "-BookRoute",
@@ -89,12 +93,12 @@ def run(key, mode):
     if beam:
         ReelWalk.verify(text, third=mode == "third", hold=True)
     else:
-        verify(text, mode == "low")
+        verify(text, mode == "low", mode == "woodthird")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key")
-    parser.add_argument("mode", choices=("wood", "low", "first", "third"))
+    parser.add_argument("mode", choices=("wood", "woodthird", "low", "first", "third"))
     args = parser.parse_args()
     run(args.key, args.mode)

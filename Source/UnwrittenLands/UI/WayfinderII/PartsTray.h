@@ -223,6 +223,13 @@ inline Adjustment FirstAxis(Kind K)
     return K==Kind::Drum || K==Kind::Load ? Adjustment::Size : K==Kind::Limit ? Adjustment::Magnet : Adjustment::Spin;
 }
 
+struct WinchStock
+{
+    int Teeth=0;
+    bool Shaft=false;
+    std::optional<Vec> Bearing;
+};
+
 // One local object carried from the tray. Keep the unrounded pose distinct
 // from the magnetic proposal. Never edit a host layout or infer engagement.
 class CarriedPart
@@ -232,6 +239,7 @@ class CarriedPart
     Model::Proposal Trial{};
     Model::Id Chosen=0;
     std::optional<Grip> Anchor;
+    std::optional<Vec> BearingGuide;
     bool Holding=false,Aimed=false,Free=false,ManualDepth=false;
     static bool HubPart(const Part& P)
     {
@@ -355,16 +363,26 @@ public:
         Seen={};
         Chosen=0;
         Anchor.reset();
+        BearingGuide.reset();
         Holding=Aimed=Free=ManualDepth=false;
     }
     template<class Station>
-    bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray)
+    bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray,WinchStock Suggested={})
     {
         const auto PartToLift=Tray.Release(S);
         if (!PartToLift) return false;
         Cancel(Host);
         Draft=*PartToLift;
-        Draft.Magnet=Draft.Raw.Type==Kind::Load || Draft.Raw.Type==Kind::Limit ||
+        // An explicit guide can suggest a loose blank. No selection, target,
+        // seating, tooth phase, or confirmation is supplied by the guide.
+        const int SuggestedTeeth=Suggested.Teeth;
+        if (Draft.Raw.Type==Kind::Gear && (SuggestedTeeth==20 || SuggestedTeeth==40))
+        {
+            Draft.Raw=Make(Kind::Gear,SuggestedTeeth);
+            Draft.Raw.Pos.X=26.;
+        }
+        if (Draft.Raw.Type==Kind::Bearing) BearingGuide=Suggested.Bearing;
+        Draft.Magnet=(Suggested.Shaft && Draft.Raw.Type==Kind::Shaft) || Draft.Raw.Type==Kind::Load || Draft.Raw.Type==Kind::Limit ||
             Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel ||
             (HubPart(Draft.Raw) && HasShaft(S.Installed));
         Seen=S.Seen;
@@ -391,6 +409,7 @@ public:
         return true;
     }
     Model::Id Moving() const { return Anchor ? Anchor->Start.Id : 0; }
+    bool GuidedBearing() const {return BearingGuide.has_value() && Draft.Magnet && !Draft.Grid && !Free;}
     bool Unguided() const { return Free; }
     template<class Station>
     Model::Reply Aim(const Model::Snapshot& S,Station& Host,Sight Ray,bool Bypass=false)
@@ -412,6 +431,15 @@ public:
             Aimed=false;
             Trial.State=Model::Reject(Model::Reason::BadGeometry,"Face the jig");
             return Trial.State;
+        }
+        // Intersecting an oblique ray can leave a few ulps of axial drift.
+        // Keep the player's actual depth, including the two fixed planes.
+        Point->X=Draft.Raw.Pos.X;
+        if (BearingGuide && Draft.Magnet && !Bypass && !Draft.Grid &&
+            (*Point-*BearingGuide).Norm()<=6.)
+        {
+            Point->Y=BearingGuide->Y;
+            Point->Z=BearingGuide->Z;
         }
         if (Aimed && Free==Bypass && (*Point-Draft.Raw.Pos).Norm()<1.e-6) return Trial.State;
         Free=Bypass;

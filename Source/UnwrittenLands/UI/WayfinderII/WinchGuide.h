@@ -96,10 +96,10 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
     }
     if (!Drum)
     {
-        if (!Gears) return {"More pull    /    2 to 1 reduction","Fit a 20-tooth gear on the motor shaft at depth 26 cm",Kind::Gear};
+        if (!Gears) return {"More pull    /    2 to 1 reduction","Place the suggested 20-tooth gear on the motor shaft",Kind::Gear};
         if (Gears==1 && Bearings<4) return {"Support the output","Put a bearing 60 cm left of the motor    Y 135   Z 142 cm",Kind::Bearing};
         if (Gears==1 && Shafts<4) return {"Add the output shaft","Snap a shaft through the new bearing",Kind::Shaft};
-        if (Gears==1) return {"Mesh a 40-tooth gear at depth 26 cm","Set size, then depth. Toggle snap off and on to align the teeth.",Kind::Gear};
+        if (Gears==1) return {"Mesh a 40-tooth gear at depth 26 cm","Place the follower on the output shaft. Check that the teeth mesh.",Kind::Gear};
         return {"Fit the drum at depth -15 cm","Choose the large gear's shaft. Smaller drums give more pull.",Kind::Drum};
     }
     if (!Load && !Gears) return {"Direct drive","Aim below the right rim. A heavy load may stall.",Kind::Load};
@@ -133,5 +133,44 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
     if (Stop->Pressed) return {"Limit pressed    /    Open circuit","Open the run switch before reversing the motor"};
     if (!Run->Closed) return {"Test the lift","Close the run switch. Open it to hold the load."};
     return {V && V->HoistStatus ? V->HoistStatus : "Run switch closed","Inspect the load for height and tension. Open the switch to hold."};
+}
+
+// Only for a newly lifted gear at an explicit step of the suggested rig.
+// A moved part or a different gear train always keeps its existing settings.
+inline WinchStock WinchBlank(const Model::Snapshot& S,bool Guiding,Kind Stock)
+{
+    WinchStock Offer;
+    if (!Guiding || (Stock!=Kind::Gear && Stock!=Kind::Bearing && Stock!=Kind::Shaft) ||
+        WinchGuide(S).Stock!=Stock) return Offer;
+    Offer.Shaft=Stock==Kind::Shaft;
+    if (Offer.Shaft) return Offer;
+    const auto& L=S.Installed;
+    const Part* Driver=nullptr;
+    const Part* Motor=nullptr;
+    for (int I=0;I<L.Count;++I)
+    {
+        if (L.Parts[I].Type==Kind::Motor) Motor=&L.Parts[I];
+        if (L.Parts[I].Type==Kind::Gear) Driver=&L.Parts[I];
+    }
+    if (!Driver)
+    {
+        if (Stock==Kind::Gear) Offer.Teeth=20;
+        return Offer;
+    }
+    if (!Motor || Driver->Teeth.Count!=20 || Driver->Teeth.Module!=2. ||
+        std::abs(Driver->Pos.X-26.)>=.01 || Driver->Axis().X<.999999) return Offer;
+    for (int I=0;I<L.Count;++I)
+    {
+        const auto& Axle=L.Parts[I];
+        if (Axle.Type!=Kind::Shaft || !Compare(*Driver,Axle).Connected() || !Compare(*Motor,Axle).Connected()) continue;
+        if (Stock==Kind::Gear) Offer.Teeth=40;
+        else
+        {
+            const double Spacing=Driver->Radius+Make(Kind::Gear,40).Radius;
+            Offer.Bearing=Vec{Make(Kind::Bearing).Pos.X,Driver->Pos.Y-Spacing,Driver->Pos.Z};
+        }
+        break;
+    }
+    return Offer;
 }
 }

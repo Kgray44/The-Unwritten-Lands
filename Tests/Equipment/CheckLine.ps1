@@ -31,7 +31,7 @@ if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.I
 $cases=if ($MachineOnly) {
     @('Tether/TestSleeve','Tether/TestShot','Equipment/GrappleTransfer',
       'Ingenuity/TestWaterBank','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',
-      'Ingenuity/TestGearChain','Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','WayfinderII/PartsTray')
+      'Ingenuity/TestGearChain','Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','WayfinderII/PartsTray','WayfinderII/BenchRoute')
 } elseif ($WorkshopOnly) {
     @('Ingenuity/TestWindward','WayfinderII/LeadRoute','WayfinderII/PartsTray','WayfinderII/Workshop','WayfinderII/BenchRoute','Ingenuity/TestLivingWorkshop','Ingenuity/TestCableMeter','WayfinderII/DirectWorkshop')
 } elseif ($DriveOnly) { @('Equipment/ReelKit','Tether/TestFieldRefit','Ingenuity/TestLineView','Ingenuity/TestReelMounts','Ingenuity/TestReelAssembly','Ingenuity/TestLineDrive','Tether/TestShot','Tether/TestHandControl','Equipment/GrappleTransfer','Tether/TestHandoff','WayfinderII/ReelRefit') } else { @('Ingenuity/TestStrand','Ingenuity/TestSpanBudget','Ingenuity/TestTackle','Ingenuity/TestReeving','Ingenuity/TestSharedLine','Tether/TestShot','Equipment/GrappleProfile','Ingenuity/TestWindward') }

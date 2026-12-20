@@ -429,7 +429,7 @@ class SWorkshop final : public SLeafWidget
         }
         else
         {
-            const bool Lifted=Down.Op==Action::Lift ? Hand.Lift(S,H,Tray) :
+            const bool Lifted=Down.Op==Action::Lift ? LiftStock(S,H) :
                 GripPoint && Hand.Take(S,H,*GripPoint);
             if (!Lifted) { ResetTools(); Say(TEXT("Choose an available part")); return; }
             Mode=Tool::Part;
@@ -554,6 +554,13 @@ class SWorkshop final : public SLeafWidget
             TEXT("[ / ]   Slack - / + 5 cm      Del   Remove wire");
         if (Hover.Index>1) Help+=Pad ? TEXT("     Y   Next wire") : TEXT("     Tab   Next wire");
         return true;
+    }
+    bool LiftStock(const Bench::Snapshot& View,UWindwardWorkshop& Station)
+    {
+        const int Slot=Tray.Selection();
+        if (Slot<0 || Slot>=Jig::TrayLayout::Count) return false;
+        const auto Blank=Jig::WinchBlank(View,Guiding,Bench::Catalog[Slot]);
+        return Hand.Lift(View,Station,Tray,Blank);
     }
     void WheelAdjust(int Step,bool Depth,bool Fine)
     {
@@ -849,7 +856,7 @@ class SWorkshop final : public SLeafWidget
         case Action::Lift:
             SelectedWire=0;
             WireCycle=0;
-            if (Hand.Lift(S,H,Tray)) { Mode=Tool::Part; Axis=Jig::FirstAxis(Hand.Settings().Raw.Type); }
+            if (LiftStock(S,H)) { Mode=Tool::Part; Axis=Jig::FirstAxis(Hand.Settings().Raw.Type); }
             else Say(TEXT("Choose available stock at rest"));
             return;
         case Action::Back: case Action::Next:
@@ -1826,9 +1833,12 @@ public:
             PlacementFailure.Reset();
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
             const auto Stock=Hand.Settings().Raw.Type;
-            if (Guiding && Stock==Jig::Kind::Gear)
+            if (Guiding && Stock==Jig::Kind::Bearing && Hand.GuidedBearing())
+                Help=Pad ? TEXT("Aim 60 cm left of the motor for the output shaft") :
+                    TEXT("Aim 60 cm left of the motor for the output shaft     Hold Ctrl to place freely");
+            else if (Guiding && Stock==Jig::Kind::Gear)
                 Help=Pad ? TEXT("Y   Choose size or depth    LB / RB   Adjust    Toggle snap to mesh") :
-                    TEXT("Tab to size    Wheel to 20 or 40 teeth    Alt + wheel to 26 cm    M twice to re-align");
+                    TEXT("Tab to size    Wheel changes teeth    Alt + wheel for depth    M twice to re-align");
             else if (Stock==Jig::Kind::Drum)
                 Help=TEXT("Seat on the driven shaft    Smaller radius trades speed for pull");
             else if (Stock==Jig::Kind::Load)
