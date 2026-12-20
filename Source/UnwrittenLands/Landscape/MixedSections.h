@@ -6,7 +6,7 @@ namespace Living::MixedFrame
 {
 namespace B=S::Budget;
 
-// One host-owned visit with two materials under the same O02 grant. Do
+// One host-owned visit with one sealed palette under the same O02 grant. Do
 // not reinterpret a sequence of partial cells as complete initial coverage.
 struct Front
 {
@@ -20,10 +20,10 @@ class Cell
     B::FPage Page;
     B::FKey Generation{},Before{};
     B::FGrant Grant{};
-    struct Range { unsigned Batch,First,Length; };
+    struct Range { unsigned Batch,First,Length; Witness Stamp; };
     std::array<Range,Capacity> Vertex{};
     std::array<TWeakObjectPtr<UProceduralMeshComponent>,Capacity> Staged{};
-    std::array<TWeakObjectPtr<UMaterialInterface>,2> Materials{};
+    std::array<TWeakObjectPtr<UMaterialInterface>,3> Materials{};
     TWeakObjectPtr<AActor> Island;
     unsigned Packed{},Submitted{},Checked{};
     bool Failed{};
@@ -32,10 +32,19 @@ class Cell
     A::Batch Batch() const {return Requested.Tile()->Read();}
     const A::Certified& Reader() const {return *Requested.Tile()->Reader();}
 
+    static bool Master(unsigned binding,UMaterialInterface* wind)
+    {
+        if (!IsValid(wind) || !IsValid(wind->GetMaterial())) return false;
+        const auto name=wind->GetMaterial()->GetName();
+        return (binding==0 && name==TEXT("M_ProvinceSpruce")) ||
+               (binding==1 && name==TEXT("M_ProvinceMaple")) ||
+               (binding==2 && name==TEXT("M_ProvinceBirch"));
+    }
     bool Warmed(unsigned number) const
     {
         const auto& b=Page.Batches[number];
-        return b.Binding<=1 && S::Primed(Staged[number].Get(),Island.Get(),
+        return b.Binding<Materials.size() && Master(b.Binding,Materials[b.Binding].Get()) &&
+            S::Primed(Staged[number].Get(),Island.Get(),
             Materials[b.Binding].Get(),Generation.X,Generation.Y);
     }
 
@@ -43,7 +52,7 @@ class Cell
     // independently check the GPU float position path. Never fit to UV half.
     std::optional<R::Frame> ReadPose(unsigned i,const F::Row& r) const
     {
-        const auto [batch,start,count]=Vertex[i];
+        const auto& [batch,start,count,stamp]=Vertex[i];
         if (batch>=Submitted || !Warmed(batch)) return {};
         auto* c=Staged[batch].Get();
         auto* s=c->GetProcMeshSection(0);
@@ -52,19 +61,28 @@ class Cell
         const auto pose=c->GetComponentTransform().GetRelativeTransform(
             Island->GetRootComponent()->GetComponentTransform());
         if (!pose.Equals(c->GetRelativeTransform(),.001)) return {};
-        const auto lod=Requested.Orders()[i].Lod;
+        const auto [index,lod,binding]=Requested.Orders()[i];
+        const auto roster=Batch();
+        if (binding!=Page.Batches[batch].Binding || index>=roster.Models.size() ||
+            roster.Binding(index)!=binding) return {};
+        const auto serial=A::Serial(roster.Models[index]);
+        const S::Basis wind(r,serial,Generation.X,Generation.Y);
         const auto measure=[&](bool single)
         {
-            return Observe(lod,count,[&](unsigned j)
+            bool channels=true;
+            auto frame=ReadSpecies(r,serial,binding,lod,count,stamp,[&](unsigned j)
             {
                 const auto& v=s->ProcVertexBuffer[int32(start+j)];
+                channels=channels && std::abs(v.UV2.Y-wind.Radians)<1.e-6 &&
+                    std::abs(v.UV3.X-wind.Scale)<1.e-6 && v.UV3.Y==wind.Phase;
                 const FVector xyz=single ? FVector(FVector3f(v.Position)) : v.Position;
                 const auto p=pose.TransformPosition(xyz);
                 return Sample{{v.UV1.X,v.UV1.Y,v.UV2.X},{p.X,p.Y,p.Z}};
             });
+            if (!channels) frame.reset();
+            return frame;
         };
-        const auto packed=measure(true);
-        if (!packed || !R::Fits(r.Tree,*packed,r.CrownM,r.HeightM)) return {};
+        if (!measure(true)) return {};
         return measure(false);
     }
 
@@ -91,6 +109,7 @@ public:
         if (prior && Requested.Same(*prior) && !bindingChanged) return State::Unchanged;
         const auto items=Requested.Orders();
         if (items.empty()) return State::Empty;
+        if (layout.AllowBirch!=(Batch().Set==Palette::Trio)) return State::Declined;
         if (layout.Views<views.size() || layout.ProcVertexBytes<sizeof(FProcMeshVertex) ||
             layout.SourceVertexBytes<sizeof(M::Vertex) || layout.PlanBytes<sizeof(A::Record) ||
             layout.ExtraCpuBytes<sizeof(Cell)+sizeof(Roster)+Capacity*(sizeof(B::FStem)+sizeof(FProcMeshSection)))
@@ -134,7 +153,7 @@ public:
         const auto b=Batch();
         const auto& section=Page.Batches[Packed];
         if (!src.Current(b.Key) || section.CellX!=Generation.X || section.CellY!=Generation.Y ||
-            section.Binding>1 || !section.Count || section.Vertices>65536u || section.Indices>196608u ||
+            section.Binding>=Materials.size() || !section.Count || section.Vertices>65536u || section.Indices>196608u ||
             section.First+section.Count>Requested.Orders().size()) return Fail();
         part.ProcVertexBuffer.Reserve(int32(section.Vertices));
         part.ProcIndexBuffer.Reserve(int32(section.Indices));
@@ -150,11 +169,12 @@ public:
             const auto out=Reader().Emit(b.Key,src,index,lod,mesh);
             if (!out || binding!=section.Binding ||
                 !Channel(binding,*out,basis) || !Page.AcceptMesh(Packed,n,mesh,binding)) return Fail();
-            const auto* profile=A::Maple::Find(r.Tree.Form);
-            if (bool(profile)!=(binding==1)) return Fail();
-            const S::Envelope bounds=profile ? S::Envelope{profile->CrownM,profile->DepthM,profile->HeightM}
-                : S::Envelope{M::Plan::CrownM,M::Plan::DepthM,M::Plan::HeightM};
-            Vertex[i]={Packed,unsigned(part.ProcVertexBuffer.Num()),unsigned(mesh.Vertices.size())};
+            const auto profile=Species(r.Tree.Form,binding);
+            if (!profile || b.Binding(index)!=binding) return Fail();
+            const S::Envelope bounds{profile->CrownM,profile->DepthM,profile->HeightM};
+            const auto stamp=Remember(mesh,r.Tree.Form);
+            if (!stamp.Length) return Fail();
+            Vertex[i]={Packed,unsigned(part.ProcVertexBuffer.Num()),stamp.Length,stamp};
             if (!S::Append(part,basis,mesh,bounds)) return Fail();
         }
         part.SectionLocalBox=part.SectionLocalBox.ExpandBy(FVector(53.,53.,9.));
@@ -182,12 +202,11 @@ public:
             if (*i!=Submitted) return false;
             const auto& b=Page.Batches[*i];
             const auto* s=Parts[*i];
-            if (b.Binding>1 || !s || s->bSectionVisible || s->bEnableCollision ||
+            if (b.Binding>=Materials.size() || !s || s->bSectionVisible || s->bEnableCollision ||
                 unsigned(s->ProcVertexBuffer.Num())!=b.ActualVertices ||
                 unsigned(s->ProcIndexBuffer.Num())!=b.ActualIndices) return false;
             UMaterialInterface* wind=material(b.Binding);
-            if (!IsValid(wind) || !wind->GetMaterial() ||
-                wind->GetMaterial()->GetName()!=(b.Binding ? TEXT("M_ProvinceMaple") : TEXT("M_ProvinceSpruce")) ||
+            if (!Master(b.Binding,wind) ||
                 (*i && Page.Batches[*i-1].Binding==b.Binding && Materials[b.Binding].Get()!=wind)) return false;
             UProceduralMeshComponent* c=make(*i);
             if (!IsValid(c) || c->IsRegistered() || c->GetNumSections()!=0 || c->GetOwner()!=&island ||

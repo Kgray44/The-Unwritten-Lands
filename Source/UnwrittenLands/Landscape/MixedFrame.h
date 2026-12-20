@@ -13,6 +13,7 @@ namespace A=F::MixedModels;
 namespace M=S::M;
 namespace R=F::Registered;
 using Key=F::Ticket;
+using Palette=A::Palette;
 using U64=S::U64;
 
 class Roster
@@ -21,6 +22,7 @@ class Roster
     std::array<A::Record,F::MaxRows> Models{};
     std::optional<A::Certified> Grant;
     Key Ticket{};
+    Palette Set=Palette::Pair;
     int X{},Y{};
     unsigned Size{};
 public:
@@ -30,19 +32,20 @@ public:
     A::Batch Read() const
     {
         if (!Grant) return {};
-        return {Ticket,X,Y,{Rows.data(),Size},{Models.data(),Size}};
+        return {Ticket,X,Y,{Rows.data(),Size},{Models.data(),Size},Set};
     }
     const A::Certified* Reader() const {return Grant ? &*Grant : nullptr;}
     template<class Source>
-    bool Capture(const Key& k,const Source& source,const A::Batch& b)
+    bool Capture(const Key& k,const Source& source,const A::Batch& b,Palette expected=Palette::Pair)
     {
-        if (Ticket.Valid() || !k.Valid() || b.Key!=k || !source.Current(k) ||
+        if ((expected!=Palette::Pair && expected!=Palette::Trio) || b.Set!=expected ||
+            Ticket.Valid() || !k.Valid() || b.Key!=k || !source.Current(k) ||
             !F::Inside(b.X,b.Y) || b.Rows.size()!=b.Models.size() || b.Rows.size()>F::MaxRows) return false;
-        Ticket=k; X=b.X; Y=b.Y; Size=unsigned(b.Rows.size());
+        Ticket=k; Set=expected; X=b.X; Y=b.Y; Size=unsigned(b.Rows.size());
         std::copy(b.Rows.begin(),b.Rows.end(),Rows.begin());
         std::copy(b.Models.begin(),b.Models.end(),Models.begin());
-        const A::Batch owned{Ticket,X,Y,{Rows.data(),Size},{Models.data(),Size}};
-        Grant=A::Certified::Bind(k,source,owned);
+        const A::Batch owned{Ticket,X,Y,{Rows.data(),Size},{Models.data(),Size},Set};
+        Grant=A::Certified::Bind(k,source,owned,expected);
         return Grant.has_value();
     }
 };
@@ -67,6 +70,18 @@ inline Readiness Adequate(const F::Row& row,U64 key,std::span<const S::View> vie
     const auto required=S::Detail(row,key,views,quality,visible);
     if (!required || proposed>3) return Readiness::Invalid;
     return proposed>*required ? Readiness::TooCoarse : Readiness::Usable;
+}
+// Exact authored bounds, never a fallback based on a nonzero binding.
+struct Shape {double CrownM,DepthM,HeightM;};
+inline std::optional<Shape> Species(unsigned form,unsigned binding)
+{
+    if (binding==0 && form==101)
+        return Shape{M::Plan::CrownM,M::Plan::DepthM,M::Plan::HeightM};
+    if (binding==1)
+        if (const auto* p=A::Maple::Find(form)) return Shape{p->CrownM,p->DepthM,p->HeightM};
+    if (binding==2)
+        if (const auto* p=A::Birch::Find(form)) return Shape{p->CrownM,p->DepthM,p->HeightM};
+    return {};
 }
 struct Item
 {
@@ -98,7 +113,7 @@ public:
         for (unsigned i=0;i<b.Rows.size();++i)
         {
             const auto& r=b.Rows[i];
-            if (!A::Required(r)) continue;
+            if (!A::Required(r,b.Set)) continue;
             const auto& t=r.Tree;
             if (std::floor(t.X/16.)!=x || std::floor(t.Y/16.)!=y) continue;
             if (n>=Capacity || (visible && (n>=visible->Size || visible->Items[n].Index!=i))) return false;
@@ -107,8 +122,10 @@ public:
             std::optional<unsigned> previous;
             if (visible) previous=visible->Items[n].Lod;
             const auto lod=S::Detail(r,serial,views,quality,previous);
-            if (!lod) return false;
-            Items[n++]={i,*lod,b.SpruceAt(i) ? 0u : 1u};
+            const auto binding=b.Binding(i);
+            if (!lod || !binding || !Species(t.Form,*binding) ||
+                (*binding==2 && b.Set!=Palette::Trio) || !A::FullDisc(r,b.Set)) return false;
+            Items[n++]={i,*lod,*binding};
         }
         if (visible && visible->Size!=n) return false;
         X=x; Y=y; Size=n; Owner=&tile;
@@ -143,12 +160,14 @@ public:
     }
 };
 
-// V3 81bd965b supplies the phase for both materials. Do not add it to
+// V3 supplies the phase for each material. Do not add it to
 // Basis::Phase or use the incoming order as a new random seed.
 inline bool Channel(unsigned binding,const A::Output& offer,const S::Basis& basis)
 {
-    if (binding>1 || offer.Phase!=basis.Phase) return false;
-    return offer.Material==(binding ? A::Tissue::SugarMaple : A::Tissue::Spruce);
+    return offer.Phase==basis.Phase &&
+        ((binding==0 && offer.Material==A::Tissue::Spruce) ||
+         (binding==1 && offer.Material==A::Tissue::SugarMaple) ||
+         (binding==2 && offer.Material==A::Tissue::Birch));
 }
 
 // Read the known grip stations from the actual section, never from the
@@ -161,12 +180,12 @@ inline R::Vector Difference(R::Vector a,R::Vector b)
 }
 inline R::Vector Times(R::Vector v,double k){return {v.X*k,v.Y*k,v.Z*k};}
 
+inline constexpr unsigned GripSides[]={20,10,7,4};
 template<class Read>
 std::optional<R::Frame> Observe(unsigned lod,unsigned length,const Read& get)
 {
-    constexpr unsigned sides[]={20,10,7,4};
     if (lod>=4) return {};
-    const unsigned n=sides[lod],stride=n+1;
+    const unsigned n=GripSides[lod],stride=n+1;
     if (length<8*stride) return {};
     const unsigned a=n/3,b=(2*n)/3;
     const Sample o=get(4*stride),p=get(4*stride+a),q=get(4*stride+b),h=get(7*stride);
@@ -186,5 +205,52 @@ std::optional<R::Frame> Observe(unsigned lod,unsigned length,const Read& get)
     const auto z=Times(Difference(h.Island,o.Island),1./72.);
     const auto base=Difference(Difference(Difference(o.Island,Times(x,20.)),Times(y,-2.)),Times(z,56.));
     return R::Frame{Times(base,.01),x,y,z};
+}
+
+// The four forms share a lower shaft. Keep two additional local points
+// from the actual certified mesh so a valid grip alone cannot stand in
+// for a different crown. This is a bounded sample, not a full mesh digest.
+struct Witness
+{
+    U64 Id{},Serial{};
+    unsigned Form{},Lod{},Length{};
+    R::Vector Middle{},Last{};
+};
+inline Witness Remember(const M::Mesh& mesh,unsigned form)
+{
+    const auto n=mesh.Vertices.size();
+    if (mesh.Lod>=4 || n> M::MaxVertices[mesh.Lod] || n<8*(GripSides[mesh.Lod]+1)) return {};
+    const auto at=[&](std::size_t i){
+        const auto& v=mesh.Vertices[i];
+        return R::Vector{v.X,v.Y,v.Z};
+    };
+    return {mesh.Id,mesh.Key,form,mesh.Lod,unsigned(n),at(n/2),at(n-1)};
+}
+template<class Read>
+std::optional<R::Frame> ReadSpecies(const F::Row& row,U64 key,unsigned binding,unsigned lod,
+                                    unsigned length,const Witness& stamp,const Read& get)
+{
+    const auto& t=row.Tree;
+    const auto profile=Species(t.Form,binding);
+    if (!profile || !key || !t.Id || lod>=4 || stamp.Id!=t.Id || stamp.Serial!=key ||
+        stamp.Form!=t.Form || stamp.Lod!=lod || stamp.Length!=length ||
+        length>M::MaxVertices[lod] || !(t.Scale>=.90 && t.Scale<=1.06) ||
+        row.Mount!=(binding==0 ? F::Seat::Canopy101 : F::Seat::Bankwood) ||
+        !(std::abs(row.CrownM-profile->CrownM*t.Scale)<1.e-8 &&
+          std::abs(row.HeightM-profile->HeightM*t.Scale)<1.e-8)) return {};
+    const auto frame=Observe(lod,length,get);
+    if (!frame || !R::Fits(t,*frame,row.CrownM,row.HeightM)) return {};
+    const S::Basis pose(row,key,0,0);
+    const auto matches=[&](unsigned i,R::Vector local)
+    {
+        const auto v=get(i);
+        const auto p=pose.Point(local.X,local.Y,local.Z);
+        return R::Distance(v.Local,local)<.0001 &&
+               R::Distance(v.Island,{p[0],p[1],p[2]})<=.2;
+    };
+    const unsigned stride=GripSides[lod]+1;
+    if (!matches(5*stride,{20.,-2.,80.}) || !matches(6*stride,{20.,-2.,104.}) ||
+        !matches(length/2,stamp.Middle) || !matches(length-1,stamp.Last)) return {};
+    return frame;
 }
 }
