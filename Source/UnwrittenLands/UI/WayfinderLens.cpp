@@ -124,6 +124,23 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Review && PC->GetPawn() && Eligible)
     {
+        static const TOptional<float> CloudEV=[]() -> TOptional<float>
+        {
+            float EV=0;
+            const auto* Args=FCommandLine::Get();
+            if (FParse::Param(Args,TEXT("RadianceCloudEdit")) && FParse::Param(Args,TEXT("BookRoute")) &&
+                FParse::Param(Args,TEXT("RenderOffscreen")) && FParse::Param(Args,TEXT("unattended")) &&
+                FParse::Value(Args,TEXT("RadianceCloudEV="),EV) && EV>=-10.f && EV<=16.f) return EV;
+            return {};
+        }();
+        if (CloudEV.IsSet() && Target==EBlurView::Walk && PC->GetNetMode()==NM_Standalone)
+        {
+            Grade.bOverride_AutoExposureMinBrightness=true;
+            Grade.bOverride_AutoExposureMaxBrightness=true;
+            Grade.AutoExposureMinBrightness=Grade.AutoExposureMaxBrightness=CloudEV.GetValue();
+            UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_EYE f=%llu eye=%.5f,%.5f,%.5f aim=%.6f,%.6f,%.6f"),
+                GFrameCounter,View.Location.X,View.Location.Y,View.Location.Z,View.Rotation.Pitch,View.Rotation.Yaw,View.Rotation.Roll);
+        }
         const auto* Control=Cast<AHorizonController>(PC);
         const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const FVector Speed=PC->GetPawn()->GetVelocity();

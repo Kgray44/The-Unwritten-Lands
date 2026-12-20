@@ -136,6 +136,9 @@ void AIsland::ApplyLocalWindEdit(TFunctionRef<void()> Edit)
     const FVector2D OldWind=WindVelocity;
     const double OldDrift=CloudDrift;
     const double OldTravel=CloudTravelAt(Time);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const float OldMultiplier=WindMultiplier,OldRise=WindRiseSeconds;
+#endif
     Edit();
     const double Travel=CloudTravelAt(Time);
     CloudTravelOffset.X+=Coast::CloudDistance(OldWind.X,OldDrift,OldTravel)-Coast::CloudDistance(WindVelocity.X,CloudDrift,Travel);
@@ -145,11 +148,12 @@ void AIsland::ApplyLocalWindEdit(TFunctionRef<void()> Edit)
         FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudEdit")))
     {
         const double Length=FVector2D(CloudDefault.R,CloudDefault.G).Size();
-        UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_EDIT time=%.12g now=%.12g old=%.15g,%.15g,%.15g,%.15g new=%.15g,%.15g,%.15g,%.15g offset=%.15g,%.15g length=%.12g predictedRG=%.9g,%.9g"),
+        UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_EDIT time=%.12g now=%.12g old=%.15g,%.15g,%.15g,%.15g new=%.15g,%.15g,%.15g,%.15g offset=%.15g,%.15g length=%.12g predictedRG=%.9g,%.9g oldFront=%.9g,%.9g newFront=%.9g,%.9g"),
             Time,Now,OldWind.X,OldWind.Y,OldDrift,OldTravel,WindVelocity.X,WindVelocity.Y,double(CloudDrift),Travel,
             CloudTravelOffset.X,CloudTravelOffset.Y,Length,
             float(Coast::CloudControl(WindVelocity.X,CloudDrift,Travel,CloudTravelOffset.X,Length,Now)),
-            float(Coast::CloudControl(WindVelocity.Y,CloudDrift,Travel,CloudTravelOffset.Y,Length,Now)));
+            float(Coast::CloudControl(WindVelocity.Y,CloudDrift,Travel,CloudTravelOffset.Y,Length,Now)),
+            OldMultiplier,OldRise,WindMultiplier,WindRiseSeconds);
     }
 #endif
 }
@@ -163,7 +167,21 @@ void AIsland::UpdateClouds(double Time,double Now)
     const double Length=FVector2D(CloudDefault.R,CloudDefault.G).Size();
     const FLinearColor Drift(Coast::CloudControl(WindVelocity.X,CloudDrift,Travel,CloudTravelOffset.X,Length,Now),
         Coast::CloudControl(WindVelocity.Y,CloudDrift,Travel,CloudTravelOffset.Y,Length,Now),CloudDefault.B,CloudDefault.A);
-    if (Drift==LastCloudVector) return;
-    CloudSurface->SetVectorParameterValue(CloudWindKey,Drift);
-    LastCloudVector=Drift;
+    if (Drift!=LastCloudVector)
+    {
+        CloudSurface->SetVectorParameterValue(CloudWindKey,Drift);
+        LastCloudVector=Drift;
+    }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool InspectCloud=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudEdit")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("BookRoute"));
+    if (InspectCloud && GetNetMode()==NM_Standalone && IsWildwood())
+    {
+        FLinearColor Value=FLinearColor::Transparent;
+        const bool Read=CloudSurface->GetVectorParameterValue(FHashedMaterialParameterInfo(CloudWindKey),Value);
+        UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_MID f=%llu time=%.15g now=%.15g travel=%.15g wind=%.15g,%.15g drift=%.9g read=%d rgba=%.9g,%.9g,%.9g,%.9g"),
+            GFrameCounter,Time,Now,Travel,WindVelocity.X,WindVelocity.Y,CloudDrift,int32(Read),Value.R,Value.G,Value.B,Value.A);
+    }
+#endif
 }

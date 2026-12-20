@@ -40,6 +40,34 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     const FName Tag(TEXT("VerdantSurvey"));
     if (Camera && !Camera->ActorHasTag(Tag)) return false;
     const auto Origin=Island.GetActorTransform();
+    if (Command.StartsWith(TEXT("Sky")))
+    {
+        const TCHAR* Flags=FCommandLine::Get();
+        if (!FParse::Param(Flags,TEXT("RadianceCloudEdit")) || !FParse::Param(Flags,TEXT("RadianceReview")) ||
+            Camera || !Island.IsWildwood() || !Island.HasAuthority() || Island.HasFace()) return false;
+        const bool Baseline=FParse::Param(Flags,TEXT("RadianceCloudBaseline"));
+        const FVector2D Base(6.,2.);
+        if (Command==TEXT("SkyAim"))
+        {
+            if (Island.WindVelocity!=Base || Island.CloudDrift!=1.f) return false;
+            PC.SetControlRotation(FRotator(22.,0.,0.));
+        }
+        else
+        {
+            FVector2D Wind=Island.WindVelocity;
+            float Drift=Island.CloudDrift;
+            if (Command==TEXT("SkyDrift")) Drift+=.1f;
+            else if (Command==TEXT("SkyTurn")) Wind=Wind.GetRotated(5.);
+            else if (Command==TEXT("SkyStop")) Drift=0.f;
+            else if (Command==TEXT("SkyRestore")) { Wind=Base; Drift=1.f; }
+            else return false;
+            auto Apply=[&]{ Island.WindVelocity=Wind; Island.CloudDrift=Drift; };
+            if (Baseline) Apply();
+            else Island.ApplyLocalWindEdit(Apply);
+        }
+        UE_LOG(LogTemp,Display,TEXT("RAD_SKY f=%llu command=%s baseline=%d"),GFrameCounter,*Command,int32(Baseline));
+        return true;
+    }
     if (Command.StartsWith(TEXT("Hook"))) return GrappleWalk::Run(PC,Island,Command);
     if (Command.StartsWith(TEXT("V15")))
         return Verdant::Ecoregions::FieldWalk::Begin(PC,Island,Command);

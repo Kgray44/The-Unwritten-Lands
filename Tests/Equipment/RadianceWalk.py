@@ -23,6 +23,8 @@ WINDOW = {"RQ01": (958, 288), "RQ01Stop": (958, 288), "RQ03": (952, 368), "RQ02"
 WIRE_HOLD = 96
 WIRE_FIRST = 975
 WINDOW["RQ03Hold"] = (WIRE_FIRST, WIRE_HOLD + 4)
+WINDOW["RQ06"] = (960, 240)
+SKY = ((912,"SkyAim"), (992,"SkyDrift"), (1040,"SkyTurn"), (1088,"SkyStop"), (1152,"SkyRestore"))
 
 
 def read(commands):
@@ -76,6 +78,9 @@ def woods(switch, stop=False):
 def sequence(scene):
     items = list(bench(scene == "RQ03Hold") if scene in ("RQ03", "RQ03Hold")
                  else woods(scene == "RQ02", scene == "RQ01Stop"))
+    if scene == "RQ06":
+        items = [(f,c) for f,c in items if f < SKY[0][0]]
+        items.extend((f,"Genesis.BookRoute "+cmd) for f,cmd in SKY)
     frames = [frame for frame, _ in items]
     if frames != sorted(set(frames)):
         raise ValueError("Ambiguous CSV edge")
@@ -91,6 +96,11 @@ def check_actions(scene, text):
         if actual != [(cmd, "1") for cmd in expected] or text.count("BENCH_WIRING lamps=3 branches=3 wires=7") != 1:
             raise ValueError("Bench action, restoration or topology missing")
         check_meter(text, 2)
+    elif scene == "RQ06":
+        rows = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
+        if ("UPLANDS digest=845b1ddb " not in text or "REGION_REJECT" in text or
+            ",".join(f"{f}:{cmd}" for cmd,f in rows) != sequence(scene)):
+            raise ValueError("Sky route or world changed")
     elif "UPLANDS digest=845b1ddb " not in text or "GENESIS_WIND rising=" not in text:
         raise ValueError("Wildwood or wind change missing")
 
@@ -165,6 +175,10 @@ def check_capture(scene, text, size):
         if not cross or max(cross) < 1:
             raise ValueError("No measurable lateral wind during standing interval")
         print("Standing peak lateral wind (cm/s)", max(cross))
+    if scene == "RQ06":
+        from CloudFrames import inspect
+        print("Sky material check", inspect(text, SKY, host, views, records("RAD_CLOUD_MID","f"),
+                                            records("RAD_CLOUD_EYE","f"), records("RAD_METER","f")))
     return host, views
 
 
@@ -242,6 +256,8 @@ if __name__ == "__main__":
         if args.frames:
             first, length = WINDOW[args.scene]
             flags = f"-MotionStart={first} -MotionCount={length}"
+            if args.scene == "RQ06":
+                flags += " -RadianceReview -RadianceCloudEdit -VerdantRoam -RadianceField -RadianceClarity -RadianceCloudEV=-4.5"
             if args.scene == "RQ03Hold":
                 flags += (f" -RadianceField -RadianceLightWire -RadianceLightStart={first}"
                           f" -RadianceLightCount={length}")
