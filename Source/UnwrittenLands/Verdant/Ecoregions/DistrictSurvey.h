@@ -76,6 +76,9 @@ std::optional<Inventory> Survey(const Lookup& Read,const Profiles& P=Defaults)
         ++Out.Land;
         const auto Lead=Leading(*C);
         const auto I=unsigned(Lead);
+        // Optional worker readback reuses this exact classification.
+        if constexpr (requires { Read.OnDominant(K,*S,Lead); })
+            Read.OnDominant(K,*S,Lead);
         auto& B=Raster[K];
         B.Lead=std::uint8_t(I);
         B.Weight=C->Weights[I];
