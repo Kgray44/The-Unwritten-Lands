@@ -17,8 +17,9 @@ struct Key
     bool Fringe{}; // separate Lower revision, never inferred from loaded art
     bool Flank{}; // requires the paired A55 reader and a distinct Lower stamp
     bool Spread{}; // requires Flank and an independent Lower stamp
+    bool Release{}; // same-species succession on rising ground, separate stamp
     bool operator==(const Key&) const=default;
-    bool Valid() const {return Forest.Valid() && Events && Lower && (!Spread || Flank);}
+    bool Valid() const {return Forest.Valid() && Events && Lower && (!Spread || Flank) && (!Release || Spread);}
 };
 struct Shoot
 {
@@ -33,6 +34,7 @@ static_assert(Living::Understory::Revision==1 && Living::Understory::FringeRevis
 struct Counts
 {
     unsigned Patches{},Opening{},Attempted{},Unsupported{},Prior{},Thin{},Rival{},Accepted{};
+    unsigned UphillReads{},Successors{},Seated{};
 };
 
 namespace Pocket
@@ -111,6 +113,45 @@ struct Margin
 {
     double Room{},Edge{},TowardX{},TowardY{},Distance{},Nurse{};
 };
+// A young stand at the foot of a stony rise can release one established
+// fir or yellow birch. Use a local uphill sample, not an observer. This
+// only changes an offer before the adult, terrain and external tests.
+inline double Response(double rise,double rock,double soil,double grade,double exposure,
+                       double moisture,double sunlight,double clearing,double renewal,double nurse)
+{
+    using Coast::Ramp;
+    const double incline=Ramp(.075,.24,rise/8.)*(1.-Ramp(.47,.52,grade));
+    const double base=Ramp(.31,.65,soil)*(1.-Ramp(.34,.60,rock))*
+        Ramp(.18,.39,moisture)*(1.-Ramp(.76,.94,moisture));
+    const double sheltered=(1.-Ramp(.33,.70,exposure))*(1.-Ramp(.29,.62,clearing));
+    const double light=Ramp(.10,.54,sunlight);
+    return incline*base*sheltered*Detail::Unit(.23+.37*light+.34*renewal+.26*nurse);
+}
+
+template<class Ground,class SiteType>
+std::optional<double> Rise(const Ground& ground,const SiteType& p,Counts& tally)
+{
+    // SmoothX,Y are the normal's downhill components, not dz/dx.
+    const double n=std::hypot(p.SmoothX,p.SmoothY);
+    if (!std::isfinite(n)) return {};
+    if (n<=.05) return 0.;
+    const double x=p.X-8.*p.SmoothX/n,y=p.Y-8.*p.SmoothY/n;
+    if (std::max(std::abs(x),std::abs(y))>1024.) return 0.;
+    ++tally.UphillReads;
+    const auto up=ground.Sample(x,y);
+    if (!up || up->X!=x || up->Y!=y ||
+        !std::isfinite(up->ElevationM+up->CoastM+up->BankM+up->Bedrock)) return {};
+    if (up->CoastM<=1. || up->BankM<=WaterGapM) return 0.;
+    // A rock outcrop can favour the soil at its foot, never its own face.
+    const double weight=(.65+.35*Coast::Ramp(.17,.58,up->Bedrock))*Coast::Ramp(.05,.16,n);
+    return std::max(0.,up->ElevationM-p.ElevationM)*weight;
+}
+
+inline unsigned Successor(unsigned code)
+{
+    return code==113 ? 111u : code==314 ? 311u : 0u;
+}
+
 // A stool on one side of an established centre and a taller successor
 // on the other. The existing two long-axis offers move along the contour.
 // No added candidate, retried placement, smaller footprint or distant read.
@@ -168,7 +209,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
     const double cx=8.*i+1.+6.*draw(0),cy=8.*j+1.+6.*draw(1);
     double east=0.,north=0.;
     Margin rimGrowth{};
-    bool extend=false;
+    bool extend=false,assessed=false;
     unsigned released=0;
     g.Id=Family(k.Seed,i,j);
     g.Rank=unsigned(draw(2)*16777216.);
@@ -293,6 +334,31 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             code=Companion(code,(m==1)==(draw(7)<.5),fir,light,p->Grade,scale,
                 p->ElevationM-centre.Tree.Z,1.-p->Exposure,p->Soil,p->Moisture,space);
         }
+        bool changed=false;
+        if (key.Release && m && !assessed && Successor(code) && gap<.62 &&
+            (rimGrowth.Edge>0. || rimGrowth.Nurse>0. || f->Regrowth>.25))
+        {
+            const auto leader=Successor(code);
+            double space=Reach;
+            for (unsigned u=0;u<g.Size;++u)
+            {
+                const auto& b=g.Rows[u];
+                space=std::min(space,std::hypot(b.Tree.X-x,b.Tree.Y-y)-b.HoldM());
+            }
+            if (FitsPlane(leader,scale,p->Grade,space))
+            {
+                assessed=true;
+                const auto rise=Rise(src.Land,*p,tally);
+                if (!rise) return false;
+                if (unit(9)<Response(*rise,p->Bedrock,p->Soil,p->Grade,p->Exposure,
+                    p->Moisture,f->Sun,gap,plants.Regrowth,rimGrowth.Nurse))
+                {
+                    code=leader;
+                    changed=true;
+                    ++tally.Successors;
+                }
+            }
+        }
         const auto a=Form(code);
         const double r=a.Root*scale,b=a.Radius*scale;
         if (!(r>0. && b<=1.48*1.06)) return false;
@@ -320,6 +386,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             std::max(root->RiseM,root->DropM)+.001>a.Relief*scale ||
             sweep->RiseM+.02*scale>=a.Branch*scale)
         {++tally.Unsupported;continue;}
+        tally.Seated+=unsigned(changed);
         g.Rows[g.Size++]=q;
         if (side && a.Radius>.60) released|=1u<<m;
     }

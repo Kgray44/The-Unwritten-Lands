@@ -2,6 +2,9 @@
 #if !defined(V3_COLONIES) || !defined(V3_OPTICS)
 #error V3_FLANK requires V3_COLONIES and V3_OPTICS to include displaced plants
 #endif
+#if defined(V3_RISE) && !defined(V3_SPREAD)
+#error V3_RISE needs its matched V3_SPREAD comparison
+#endif
 #include "FlankSurvey.h"
 #include "ThicketSurvey.h"
 #include "Verdant/Arbor/TreeGeometry.h"
@@ -186,7 +189,7 @@ void Arm(const U::Key& key,const Source& src,const S::Atlas& atlas,const Parents
         return std::span<const U::Shoot>(tiles[v*6+u]);
     };
     unsigned rows=0,groups=0,uphill=0;
-    const unsigned arm=key.Spread ? 5u : key.Flank ? 4u : 3u;
+    const unsigned arm=key.Release ? 6u : key.Spread ? 5u : key.Flank ? 4u : 3u;
     U::Counts cost{};
     // Accepted full envelopes, no assumption of actual leaf coverage.
     // Distance measures room to the closest adult, censored at 4 m.
@@ -202,7 +205,10 @@ void Arm(const U::Key& key,const Source& src,const S::Atlas& atlas,const Parents
         cost.Patches+=work.Patches;cost.Opening+=work.Opening;cost.Attempted+=work.Attempted;
         cost.Unsupported+=work.Unsupported;cost.Prior+=work.Prior;cost.Thin+=work.Thin;
         cost.Rival+=work.Rival;cost.Accepted+=work.Accepted;
+        cost.UphillReads+=work.UphillReads;cost.Successors+=work.Successors;cost.Seated+=work.Seated;
         assert(work.Accepted==shoots.size());
+        assert(work.Seated<=work.Successors && work.Successors<=work.UphillReads &&
+               work.UphillReads<=work.Patches && (key.Release || !work.UphillReads));
         if (i==x && j==y)
         {
             const auto slow=S::Bundle(key,src,parents,rights,i,j,1);
@@ -254,6 +260,9 @@ void Arm(const U::Key& key,const Source& src,const S::Atlas& atlas,const Parents
     std::printf("woodwork arm=%u centres=%u opening=%u tried=%u unsupported=%u prior=%u "
         "thin=%u competitors=%u owned=%u\n",arm,cost.Patches,cost.Opening,cost.Attempted,
         cost.Unsupported,cost.Prior,cost.Thin,cost.Rival,cost.Accepted);
+    if (key.Release)
+        std::printf("release arm=%u extraSamples=%u offers=%u beforeContest=%u\n",
+            arm,cost.UphillReads,cost.Successors,cost.Seated);
     unsigned accounted=0;
     for (unsigned g=0;g<3;++g)
     for (unsigned d=0;d<3;++d)
@@ -289,6 +298,14 @@ void Run(const T::Ticket& k,const Source& src,const S::Atlas& control,const char
     const F::Rights shoulder{wide,old,wideMasks,parents};
     assert(!bias.Current(wide) && !shoulder.Current(fresh));
     Arm(wide,src,ledger->Atlas,parents,shoulder,wideMasks,x,y);
+#ifdef V3_RISE
+    Succession();
+    const U::Key taller{k,old.Events,0xdead0023,true,true,true,true};
+    const StaticRights<Source> tallMasks{{src,taller,false}};
+    const F::Rights release{taller,old,tallMasks,parents};
+    assert(!shoulder.Current(taller) && !release.Current(wide));
+    Arm(taller,src,ledger->Atlas,parents,release,tallMasks,x,y);
+#endif
 #endif
     assert(src.Current(k));
     Geometry(src,*ledger,output,x,y);

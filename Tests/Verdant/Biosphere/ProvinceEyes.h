@@ -49,7 +49,7 @@ void Emit(const T::Lower::Key& key,const Source& src,const Atlas& adults,const S
     {
         const auto p=src.Land.Sample(cx+dx,cy+dy);
         assert(p);
-        if (mode==3 || mode==4 || mode==5)
+        if (mode==3 || mode==4 || mode==5 || mode==6)
         {
             const auto f=T::FloorAt(k,src,cx+dx,cy+dy,adults);
             assert(f);

@@ -98,6 +98,58 @@ inline void Shoulders()
     }
 }
 
+inline void Succession()
+{
+    namespace P=T::Thickets::Pocket;
+    U::Key key{{204,1,2,3,4,5},6,7,true,true,false,true};
+    assert(!key.Valid());
+    key.Spread=true;
+    assert(key.Valid());
+    assert(P::Successor(113)==111 && P::Successor(314)==311);
+    for (unsigned code:{111u,112u,114u,206u,311u,315u}) assert(!P::Successor(code));
+    // One signed query crosses the seam. No read on flat ground, no
+    // extrapolation from a missing owner, no effect from a wet ridge.
+    struct Point
+    {
+        double X=-.5,Y=8.,ElevationM=9.,SmoothX=-.3,SmoothY=0.;
+        double CoastM=47.,BankM=12.,Bedrock=.61;
+    };
+    struct TestLand
+    {
+        bool Missing=false;
+        double Bank=12.;
+        std::optional<Point> Sample(double x,double y) const
+        {
+            if (Missing) return {};
+            Point q{};
+            q.X=x;q.Y=y;q.ElevationM=9.+.30*(x+.5);q.BankM=Bank;
+            return q;
+        }
+    };
+    U::Counts tally{};
+    Point p{};
+    const auto low=P::Rise(TestLand{},p,tally);
+    assert(low && std::abs(*low-2.4)<1.e-9 && tally.UphillReads==1);
+    p.SmoothX=.3;
+    assert(P::Rise(TestLand{},p,tally)==0.);
+    p.SmoothX=-.3;
+    assert(!P::Rise(TestLand{true},p,tally));
+    assert(P::Rise(TestLand{false,1.},p,tally)==0.);
+    p.SmoothX=0.;
+    assert(P::Rise(TestLand{true},p,tally)==0. && tally.UphillReads==4);
+    const auto score=[](double rise,double grade,double gap,double soil,double rock,double nurse)
+    {
+        return P::Response(rise,rock,soil,grade,.21,.5,.57,gap,.57,nurse);
+    };
+    const auto base=score(2.4,.3,.22,.7,.15,0.);
+    assert(std::abs(base-.7938)<1.e-9 && score(2.4,.3,.22,.7,.15,.8)>base);
+    assert(!score(0.,.3,.22,.7,.15,.8) && !score(2.4,.52,.22,.7,.15,.8));
+    assert(!score(2.4,.3,.62,.7,.15,.8) && !score(2.4,.3,.22,.3,.15,.8));
+    assert(!score(2.4,.3,.22,.7,.61,.8));
+    assert(P::FitsPlane(111,1.,.39,1.25) && !P::FitsPlane(111,1.,.39,1.21));
+    assert(P::FitsPlane(311,1.,.49,1.26) && !P::FitsPlane(311,1.,.49,1.25));
+}
+
 inline void Border()
 {
     // Centre just west of the tile seam looking east to three A55 trees.
