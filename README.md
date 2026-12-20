@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-**[Walking a surveyed island](docs/STATUS.md#walking-a-surveyed-island)** · Verified in the standalone editor. F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Use WASD, arrow keys and Space. Press F to visit the river and again to return. Escape takes you back to the map. This temporary survey leaves your saved journey unchanged.
+**[Photograph the falls](docs/STATUS.md#photograph-the-falls)** · In the standalone editor, enter the survey below and press F. Look for white water on the drop and press O to save a clean photo. Compare seeds 232, 204 and 17437. The temporary survey uses a camera, with the character still at home.
+
+**[Walking a surveyed island](docs/STATUS.md#walking-a-surveyed-island)** · Windows 159 passed the launch smoke test. F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Use WASD, arrow keys and Space. Press F to visit the river and again to return. Escape takes you back to the map. This temporary survey leaves your saved journey unchanged.
 
 **[Grazing in Wildwood · Windows 158](docs/STATUS.md#grass-and-the-grazing-rabbit)** — Walk a few metres toward the white birch and pause. Look left into the grass. A resting rabbit can turn its head toward a green blade and chew. Watch how it holds its nose higher when it finds nothing within reach.
 

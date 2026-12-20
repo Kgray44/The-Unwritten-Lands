@@ -8,6 +8,9 @@
 #include "Widgets/SBoxPanel.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 namespace WayfinderII
 {
@@ -166,14 +169,54 @@ class SWorldPreview final : public SCompoundWidget
     Choice Selected=Choice::Back;
     bool Stick=false;
     uint64 LayoutId=0;
-    bool Walking=false,High=false,ChangeSite=false;
+    bool Preparing=false,Walking=false,High=false,ChangeSite=false;
     TSet<FKey> Held;
     FVector2D MoveAxis=FVector2D::ZeroVector,LookAxis=FVector2D::ZeroVector;
-    FString Readout;
+    FString Readout,PhotoPath,PhotoNotice;
+    bool Shutter=false;
+    double PhotoUntil=0.;
+    void UpdatePhoto()
+    {
+        const double Now=FPlatformTime::Seconds();
+        if (!PhotoPath.IsEmpty())
+        {
+            const bool Saved=IFileManager::Get().FileSize(*PhotoPath)>0;
+            if (Saved || Now>PhotoUntil)
+            {
+                PhotoNotice=Saved ? FString(TEXT("Saved   "))+FPaths::GetCleanFilename(PhotoPath) :
+                    FString(TEXT("Photograph could not be verified"));
+                UE_LOG(LogTemp,Display,TEXT("PROVINCE_PHOTO saved=%d file=%s"),int(Saved),*FPaths::GetCleanFilename(PhotoPath));
+                PhotoPath.Reset();
+                PhotoUntil=Now+2.4;
+            }
+        }
+        if (Shutter)
+        {
+            Shutter=false;
+            if (!FScreenshotRequest::IsScreenshotRequested() && PhotoPath.IsEmpty() && Player.IsValid())
+            {
+                Player->Photograph();
+                if (FScreenshotRequest::IsScreenshotRequested())
+                {
+                    PhotoPath=FScreenshotRequest::GetFilename();
+                    PhotoNotice=TEXT("Taking photograph…");
+                    PhotoUntil=Now+5.;
+                }
+                else
+                {
+                    PhotoNotice=TEXT("Camera unavailable");
+                    PhotoUntil=Now+2.;
+                }
+            }
+        }
+        if (Now<PhotoUntil && !PhotoNotice.IsEmpty()) Readout=PhotoNotice;
+    }
     void EndWalk()
     {
         if (!Walking) return;
-        Walking=High=ChangeSite=false;
+        Preparing=Walking=High=ChangeSite=Shutter=false;
+        PhotoPath.Reset();
+        PhotoNotice.Reset();
         Selected=Choice::Back;
         ChildSlot.HAlign(HAlign_Fill).VAlign(VAlign_Fill).Padding(0);
         Held.Reset();
@@ -367,21 +410,28 @@ class SWorldPreview final : public SCompoundWidget
             if (Island && Map && Receipt.Valid() && Actions.Walk(Sheet.Ticket,Receipt,*Player.Get(),*Island))
             {
                 Walking=true;
-                Readout=TEXT("Terrain survey");
-                ++LayoutId;
-                const FFieldInk Ink(*Owner);
-                ChildSlot.HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(10,20)
-                [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                    [ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                        .BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(.86f)).Padding(20,10)
-                        [ SNew(SVerticalBox)
+                Preparing=bool(Actions.PrepareWalk);
+                if (Preparing)
+                {
+                    ++LayoutId;
+                    Readout=TEXT("Checking footing");
+                    const FFieldInk Ink(*Owner);
+                    ChildSlot.HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(12)
+                    [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                        [ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                            .BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(.96f)).Padding(20)
+                            [ SNew(SVerticalBox)
                             +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+                                [ SNew(SBox).WidthOverride(440).HeightOverride(440)[Map.ToSharedRef()] ]
+                            +SVerticalBox::Slot().AutoHeight().Padding(0,14,0,4).HAlign(HAlign_Center)
                                 [ SNew(STextBlock).ColorAndOpacity(Ink.Ivory).Font(FCoreStyle::GetDefaultFontStyle("Bold",14))
                                     .Text_Lambda([this]{return FText::FromString(Readout);}) ]
-                            +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+                            +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
                                 [ SNew(STextBlock).ColorAndOpacity(Ink.Brass).Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
-                                    .Text(FText::FromString(TEXT("WASD / LS   Walk      Arrows / RS   Look      Space / Y   View      Esc / B   Return to map"))) ]
-                        ] ] ];
+                                    .Text(FText::FromString(TEXT("Esc / B   Cancel and return to map"))) ]
+                            ] ] ];
+                }
+                else ShowWalk();
                 FSlateApplication::Get().SetKeyboardFocus(SharedThis(this));
             }
             else { Summary=TEXT("This ground could not be opened. Choose another landscape."); Layout(); }
@@ -395,6 +445,24 @@ class SWorldPreview final : public SCompoundWidget
             const uint64 Ticket=Sheet.Take(Sheet.Generation);
             if (Ticket) Actions.Start(Ticket);
         }
+    }
+    void ShowWalk()
+    {
+        Readout=TEXT("Terrain survey");
+        ++LayoutId;
+        const FFieldInk Ink(*Owner);
+        ChildSlot.HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(10,20)
+        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+            [ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                .BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(.86f)).Padding(20,10)
+                [ SNew(SVerticalBox)
+                    +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+                        [ SNew(STextBlock).ColorAndOpacity(Ink.Ivory).Font(FCoreStyle::GetDefaultFontStyle("Bold",14))
+                            .Text_Lambda([this]{return FText::FromString(Readout);}) ]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+                        [ SNew(STextBlock).ColorAndOpacity(Ink.Brass).Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
+                            .Text(FText::FromString(TEXT("WASD / LS   Walk      Arrows / RS   Look      Space / Y   View      O / RB   Photo      Esc / B   Map"))) ]
+                ] ] ];
     }
     void Step(int Direction)
     {
@@ -596,10 +664,30 @@ public:
         }
         else if (Walking)
         {
+            if (Preparing)
+            {
+                bool Ready=false;
+                if (!Actions.PrepareWalk(Readout,Ready))
+                {
+                    EndWalk();
+                    Summary=TEXT("This ground could not be opened. Choose another landscape.");
+                    Layout();
+                }
+                else if (Ready)
+                {
+                    Preparing=false;
+                    ShowWalk();
+                    // This subtree was swapped after Slate's layout pass.
+                    const float Scale=GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+                    SlatePrepass(Scale>0.f ? Scale : 1.f);
+                }
+                return;
+            }
             auto Axis=[&](const FKey& Pos,const FKey& Neg){ return double(Held.Contains(Pos))-double(Held.Contains(Neg)); };
             const FVector2D Move=MoveAxis+FVector2D(Axis(EKeys::W,EKeys::S),Axis(EKeys::D,EKeys::A));
             const FVector2D Turn=LookAxis+FVector2D(Axis(EKeys::Right,EKeys::Left),Axis(EKeys::Up,EKeys::Down));
             if (!Actions.Advance(Move,Turn,Seconds,High,ChangeSite,Readout)) {EndWalk();Layout();}
+            else UpdatePhoto();
             ChangeSite=false;
         }
     }
@@ -632,6 +720,8 @@ public:
                     EndWalk();
                     Layout();
                 }
+                else if (Preparing) return FReply::Handled();
+                else if (K==EKeys::O || K==EKeys::Gamepad_RightShoulder) Shutter=true;
                 else if (K==EKeys::SpaceBar || K==EKeys::Gamepad_FaceButton_Top) High=!High;
                 else if (K==EKeys::F || K==EKeys::Gamepad_FaceButton_Left) ChangeSite=true;
                 else Held.Add(K);
@@ -665,6 +755,7 @@ public:
         if (Walking)
         {
             const FKey K=Event.GetKey();
+            if (Preparing) return FReply::Handled();
             const float V=FMath::Abs(Event.GetAnalogValue())>.22f ? Event.GetAnalogValue() : 0.f;
             if (K==EKeys::Gamepad_LeftY) MoveAxis.X=V;
             if (K==EKeys::Gamepad_LeftX) MoveAxis.Y=V;

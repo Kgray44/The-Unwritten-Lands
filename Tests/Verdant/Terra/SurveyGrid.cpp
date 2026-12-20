@@ -1,5 +1,8 @@
 #include "Verdant/Terra/ProvinceSurveyGrid.h"
-#include "Verdant/Arbor/SpurGrove.h"
+#include "Verdant/Arbor/SurveyBranches.h"
+#ifdef SURVEY_RIVER
+#include "../Arbor/RiverProbe.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -68,7 +71,10 @@ void Test(unsigned seed)
         VERIFY_SURVEY(proof);
         const auto art=A::Bind(*forest,gate,A::Art::Full);
         VERIFY_SURVEY(art);
-        unsigned total=0;
+        Verdant::Arbor::SurveyBranches::Selection branches;
+        const auto from=n ? Verdant::Province::Point{a->Entry.X,a->Entry.Y} : centre;
+        VERIFY_SURVEY(branches.Choose(*forest,gate,centre,from));
+        unsigned total=0,upgraded=0,charge=0;
         for (unsigned tile=0;tile<G::Tiles;++tile)
         {
             const auto* owner=forest->Tile(gate,tile);
@@ -82,12 +88,26 @@ void Test(unsigned seed)
                 F::MixedModels::Spruce::Mesh mesh;
                 VERIFY_SURVEY(A::Emit(*forest,gate,*art,*owner,i,lod,mesh));
                 total+=unsigned(mesh.Vertices.size());
+#ifdef SURVEY_RIVER
+                VERIFY_SURVEY(Verdant::Arbor::RiverProbe::Compare(*forest,gate,*owner,i));
+#endif
+                const unsigned chosen=branches.Level(t.Id,lod);
+                if (chosen!=lod)
+                {
+                    VERIFY_SURVEY(chosen<lod && batch.SpruceAt(i));
+                    VERIFY_SURVEY(A::Emit(*forest,gate,*art,*owner,i,chosen,mesh));
+                    charge+=unsigned(mesh.Vertices.size());
+                    ++upgraded;
+                    std::printf("BRANCH id=%llu lod=%u vertices=%zu tris=%zu\n",
+                        static_cast<unsigned long long>(t.Id),chosen,mesh.Vertices.size(),mesh.Indices.size()/3);
+                }
             }
         }
         const auto& count=proof->Bindings;
         std::printf("site=%d spruce=%u maple=%u birch=%u vertices=%u stamp=%llx\n",n,count[0],count[1],count[2],
             total,static_cast<unsigned long long>(proof->Signature));
-        VERIFY_SURVEY(total<=640000);
+        VERIFY_SURVEY(total<=640000 && upgraded==branches.Count && charge<=branches.Charge && branches.Charge<=64000);
+        if (seed==232) VERIFY_SURVEY(upgraded>0);
     }
     cancelled=true;
     VERIFY_SURVEY(!grid.Build([](auto...){return true;},keep));

@@ -1,6 +1,12 @@
 #pragma once
 #include "../../Verdant/Terra/ProvinceSurveyGrid.h"
 #include "SurveyForest.h"
+#include "../../Landscape/SurveyFloorUE.h"
+#include "SurveyFoam.h"
+#include "SurveyCliff.h"
+#include "Misc/App.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
@@ -17,7 +23,7 @@ namespace Land=Terra::Province;
 struct FSurveyRelief
 {
     Land::Survey::Grid Grid;
-    FProcMeshSection Rock,Water;
+    FProcMeshSection Rock;
     FSurveyGrove Grove,UpperGrove;
     TArray<double> Stage;
 
@@ -29,7 +35,7 @@ struct FSurveyRelief
         if (!Current() || Budget>420000) return false;
         Rock.ProcVertexBuffer.Reserve(Budget);
         Rock.ProcIndexBuffer.Reserve(6*Budget);
-        TArray<int32> Vertex,WaterIndex;
+        TArray<int32> Vertex;
         Vertex.Init(INDEX_NONE,2049*2049);
         TArray<uint8> Flooded;
         Stage.Reserve(Budget);
@@ -76,40 +82,154 @@ struct FSurveyRelief
             return true;
         },Current)) return false;
         Vertex.Empty();
-        WaterIndex.Init(INDEX_NONE,Stage.Num());
-        const auto Pool=[&](int32 I)
+        return Divide(Flooded,Current);
+    }
+
+    // Partition the completed island, after bank levels have propagated
+    // across the entire connected mesh. Neighbours copy the same vertex,
+    // including normals and signed depth. A fan never crosses a 16 m cell.
+    struct FPatch
+    {
+        FProcMeshSection Surface,Pool,Wall;
+    };
+    struct FFaceRef {int32 Patch,First; bool Cliff;};
+    bool HasStone=false;
+    TArray<FPatch> Patches;
+    TArray<FFaceRef> Faces;
+    TArray<FVector> Points;
+
+    template<class Keep>
+    bool Divide(const TArray<uint8>& Flooded,const Keep& Current)
+    {
+        constexpr int32 Side=128, Across=2048/Side;
+        TArray<TArray<int32>> Groups;
+        Groups.SetNum(Across*Across);
+        Points.Reserve(Rock.ProcVertexBuffer.Num());
+        for (const auto& P:Rock.ProcVertexBuffer) Points.Add(P.Position);
+        auto& Indices=Rock.ProcIndexBuffer;
+        Faces.SetNumUninitialized(Indices.Num()/3);
+        for (int I=0;I<Indices.Num();I+=3)
         {
-            if (WaterIndex[I]!=INDEX_NONE) return WaterIndex[I];
-            FProcMeshVertex V;
-            V.Position=Rock.ProcVertexBuffer[I].Position;
-            const double Depth=Stage[I]-V.Position.Z;
-            V.Position.Z=Stage[I];
-            V.UV0=FVector2D(V.Position)*.0025;
-            V.UV1=FVector2D(Depth*.01,0.);
-            V.Normal=FVector::UpVector;
-            V.Color=FLinearColor(float(FMath::Clamp(Depth/800.,0.,1.)),.28f,0.f,1.f).ToFColor(false);
-            Water.SectionLocalBox+=V.Position;
-            return WaterIndex[I]=Water.ProcVertexBuffer.Add(V);
-        };
-        const auto& Index=Rock.ProcIndexBuffer;
-        for (int32 I=0;I<Index.Num();I+=3)
+            const auto& A=Points[Indices[I]];
+            const auto& B=Points[Indices[I+1]];
+            const auto& C=Points[Indices[I+2]];
+            const int X=(1024+int(FMath::Min3(A.X,B.X,C.X)/100.))/Side;
+            const int Y=(1024+int(FMath::Min3(A.Y,B.Y,C.Y)/100.))/Side;
+            if (X<0 || X>=Across || Y<0 || Y>=Across) return false;
+            Groups[X+Across*Y].Add(I);
+        }
+        FSurveyCliff StoneLayer;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceCliff")) &&
+            !StoneLayer.Select(Rock,Flooded,Current,Grid.Fall)) return false;
+        HasStone=StoneLayer.Faces>0;
+        TArray<int32> WallIndex;
+        if (HasStone) WallIndex.Init(INDEX_NONE,Points.Num());
+        TArray<int32> RockIndex,WaterIndex;
+        RockIndex.Init(INDEX_NONE,Points.Num());
+        WaterIndex.Init(INDEX_NONE,Points.Num());
+        int WetFaces=0;
+        Patches.Reserve(Groups.Num());
+        for (const auto& Group:Groups)
         {
-            const int32 A=Index[I],B=Index[I+1],C=Index[I+2];
-            if (Wet(A) || Wet(B) || Wet(C))
+            if (!Current() || Group.IsEmpty()) return false;
+            const int32 Number=Patches.Num();
+            auto& Patch=Patches.AddDefaulted_GetRef();
+            auto& Surface=Patch.Surface;
+            auto& Water=Patch.Pool;
+            Patch.Wall.bEnableCollision=Surface.bEnableCollision=Water.bEnableCollision=false;
+            Surface.ProcIndexBuffer.Reserve(Group.Num()*3);
+            Surface.ProcVertexBuffer.Reserve(Group.Num()/2+128);
+            for (int I:Group)
             {
-                Water.ProcIndexBuffer.Add(Pool(A)); Water.ProcIndexBuffer.Add(Pool(B)); Water.ProcIndexBuffer.Add(Pool(C));
+                const bool Cliff=StoneLayer.Uses(I);
+                auto& Part=Cliff ? Patch.Wall : Surface;
+                auto& Remap=Cliff ? WallIndex : RockIndex;
+                Faces[I/3]={Number,Part.ProcIndexBuffer.Num(),Cliff};
+                const bool Wet=Flooded[Indices[I]] || Flooded[Indices[I+1]] || Flooded[Indices[I+2]];
+                WetFaces+=int(Wet);
+                for (int J=I;J<I+3;++J)
+                {
+                    const int K=Indices[J];
+                    if (Remap[K]==INDEX_NONE)
+                    {
+                        Part.SectionLocalBox+=Points[K];
+                        auto V=Rock.ProcVertexBuffer[K];
+                        if (Cliff) V.UV1=FVector2D(0.,StoneLayer.Rim[K]);
+                        Remap[K]=Part.ProcVertexBuffer.Add(V);
+                    }
+                    Part.ProcIndexBuffer.Add(Remap[K]);
+                    if (!Wet) continue;
+                    if (WaterIndex[K]==INDEX_NONE)
+                    {
+                        FProcMeshVertex V;
+                        V.Position=Points[K];
+                        const double Depth=Stage[K]-V.Position.Z;
+                        V.Position.Z=Stage[K];
+                        V.UV0=FVector2D(V.Position)*.0025;
+                        V.UV1=FVector2D(Depth*.01,0.);
+                        V.Normal=FVector::UpVector;
+                        V.Color=FLinearColor(float(FMath::Clamp(Depth/800.,0.,1.)),.28f,0.f,1.f).ToFColor(false);
+                        Water.SectionLocalBox+=V.Position;
+                        WaterIndex[K]=Water.ProcVertexBuffer.Add(V);
+                    }
+                    Water.ProcIndexBuffer.Add(WaterIndex[K]);
+                }
+            }
+            for (int I:Group) for (int J=I;J<I+3;++J)
+            {
+                RockIndex[Indices[J]]=WaterIndex[Indices[J]]=INDEX_NONE;
+                if (HasStone) WallIndex[Indices[J]]=INDEX_NONE;
             }
         }
-        Rock.bEnableCollision=false;
-        Water.bEnableCollision=false;
-        return Current() && !Water.ProcIndexBuffer.IsEmpty();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")))
+        {
+            // Prove every indexed corner survived partition, including mixed
+            // resolution fans at the edge of the detailed survey strip.
+            TArray<int32> TerrainNext,WaterNext,WallNext;
+            WallNext.Init(0,Patches.Num());
+            TerrainNext.Init(0,Patches.Num());
+            WaterNext.Init(0,Patches.Num());
+            for (int I=0;I<Indices.Num();++I)
+            {
+                if ((I&16383)==0 && !Current()) return false;
+                const auto R=Faces[I/3];
+                if (!Patches.IsValidIndex(R.Patch) ||
+                    R.First+I%3!=(R.Cliff ? WallNext : TerrainNext)[R.Patch]++) return false;
+                const auto& S=R.Cliff ? Patches[R.Patch].Wall : Patches[R.Patch].Surface;
+                const int K=Indices[I];
+                const auto& V=S.ProcVertexBuffer[S.ProcIndexBuffer[R.First+I%3]];
+                if (V.Position!=Points[K] || V.Normal!=Rock.ProcVertexBuffer[K].Normal ||
+                    V.Color!=Rock.ProcVertexBuffer[K].Color) return false;
+                const int First=I-I%3;
+                if (!Flooded[Indices[First]] && !Flooded[Indices[First+1]] && !Flooded[Indices[First+2]]) continue;
+                const auto& W=Patches[R.Patch].Pool;
+                const int32 J=WaterNext[R.Patch]++;
+                if (!W.ProcIndexBuffer.IsValidIndex(J)) return false;
+                const auto& Z=W.ProcVertexBuffer[W.ProcIndexBuffer[J]];
+                if (Z.Position!=FVector(V.Position.X,V.Position.Y,Stage[K]) ||
+                    Z.UV1.X!=(Stage[K]-V.Position.Z)*.01) return false;
+            }
+            for (int I=0;I<Patches.Num();++I)
+                if (WallNext[I]!=Patches[I].Wall.ProcIndexBuffer.Num() ||
+                    TerrainNext[I]!=Patches[I].Surface.ProcIndexBuffer.Num() ||
+                    WaterNext[I]!=Patches[I].Pool.ProcIndexBuffer.Num()) return false;
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_TILES groups=%d ground=%d water=%d"),
+                Patches.Num(),Faces.Num(),WetFaces);
+        }
+#endif
+        Rock.ProcVertexBuffer.Empty();
+        return Current() && WetFaces>0;
     }
+
 };
 
 struct FSurveyWalk
 {
     TWeakObjectPtr<ACameraActor> Eye;
-    TWeakObjectPtr<UProceduralMeshComponent> Floor;
+    TArray<TWeakObjectPtr<UProceduralMeshComponent>> Floor;
+    TStrongObjectPtr<UMaterialInstanceDynamic> Pool;
+    TStrongObjectPtr<UMaterialInterface> Bedrock;
     TWeakObjectPtr<AActor> Previous;
     TWeakObjectPtr<APlayerController> Player;
     FVector Feet{};
@@ -120,8 +240,36 @@ struct FSurveyWalk
     bool Raised=false;
     static FVector Origin(){return FVector(500000.,0.,0.);}
 
+    Living::SurveyFloor::FDisplay Lower[2];
+    int32 NextLayer=0;
+    TSharedPtr<FStreamableHandle> Foliage;
+    TArray<FSoftObjectPath> PlantsToLoad;
+    double GraceUntil=0.;
+    void Prefetch(const FSurveyRelief& Shape)
+    {
+        for (const auto* ForestArea:{&Shape.Grove,&Shape.UpperGrove})
+        {
+            if (!ForestArea->Lower) continue;
+            const auto Rows=Living::SurveyFloor::Group(ForestArea->Lower->Read());
+            if (!Rows) continue;
+            for (unsigned I=0;I<Living::SurveyFloor::Kinds;++I)
+                if (Rows->Counts[I]) PlantsToLoad.AddUnique(FSoftObjectPath(Living::SurveyFloor::Path(I)));
+        }
+        if (PlantsToLoad.Num())
+            Foliage=UAssetManager::GetStreamableManager().RequestAsyncLoad(PlantsToLoad);
+    }
+    bool Growing() const
+    {
+        if (!Foliage) return false;
+        if (!Foliage->HasLoadCompleted()) return true;
+        for (const auto& Path:PlantsToLoad)
+            if (auto* Mesh=Cast<UStaticMesh>(Path.ResolveObject()); Mesh && Mesh->IsCompiling()) return true;
+        return false;
+    }
+
     ~FSurveyWalk()
     {
+        for (auto& Display:Lower) Display.Clear();
         if (auto* Camera=Eye.Get())
         {
             if (auto* PC=Player.Get();PC && PC->GetViewTarget()==Camera)
@@ -139,17 +287,26 @@ struct FSurveyWalk
     {
         TArray<TWeakObjectPtr<UProceduralMeshComponent>> Pieces;
         TArray<int32> Owner,LocalBase;
-        bool Register(AActor& Host,const FSurveyRelief& Shape)
+        static constexpr int Side=Land::Survey::Grid::N/4;
+        int Next=0;
+        bool Complete() const {return Next==Side*Side && Pieces.Num()>0;}
+        bool Register(AActor& Host,const FSurveyRelief& Shape,double Until)
         {
             using GridType=Land::Survey::Grid;
-            Owner.Init(INDEX_NONE,GridType::N*GridType::N);
-            LocalBase=Owner;
+            if (!Next)
+            {
+                Owner.Init(INDEX_NONE,GridType::N*GridType::N);
+                LocalBase=Owner;
+            }
             TArray<FVector> P;
             TArray<int32> F;
             P.Reserve(16*289);
             F.Reserve(16*1536);
-            for (int Y=0;Y<GridType::N;Y+=4) for (int X=0;X<GridType::N;X+=4)
+            while (Next<Side*Side)
             {
+                if (FPlatformTime::Seconds()>=Until) return true;
+                const int X=4*(Next%Side),Y=4*(Next/Side);
+                ++Next;
                 P.Reset(); F.Reset();
                 for (int J=Y;J<Y+4;++J) for (int I=X;I<X+4;++I)
                 {
@@ -163,8 +320,8 @@ struct FSurveyWalk
                     {
                         const int K=Offset+6*(16*FMath::Min(V,15)+FMath::Min(U,15));
                         const int Corner=U==16 ? (V==16 ? 3 : 2) : (V==16 ? 1 : 0);
-                        const auto Source=Shape.Rock.ProcIndexBuffer[K+Corner];
-                        P.Add(Shape.Rock.ProcVertexBuffer[Source].Position);
+                        const auto NodeIndex=Shape.Rock.ProcIndexBuffer[K+Corner];
+                        P.Add(Shape.Points[NodeIndex]);
                     }
                     for (int V=0;V<16;++V) for (int U=0;U<16;++U)
                     {
@@ -217,15 +374,13 @@ struct FSurveyWalk
     struct FContact
     {
         const FSurveyRelief& Map;
-        UProceduralMeshComponent& Mesh;
+        const TArray<TWeakObjectPtr<UProceduralMeshComponent>>& Surfaces;
         const Land::Ground& Ground;
         Land::Upper::Key Key;
         const FBed& Support;
         bool Current(Land::Upper::Key K) const
         {
-            return K==Key && Mesh.IsRegistered() && Support.Pieces.Num() &&
-                Mesh.GetComponentLocation().Equals(Origin(),.001) && Mesh.GetProcMeshSection(0) &&
-                Mesh.GetProcMeshSection(1);
+            return K==Key && Support.Complete() && Surfaces.Num()==Map.Patches.Num();
         }
         std::optional<Land::Passage::Registered> Read(Land::Upper::Key K,const Land::Passage::Address& A) const
         {
@@ -233,9 +388,16 @@ struct FSurveyWalk
             const int D=A.Primitive%2;
             const int X=A.U*64+A.Primitive/2%64+D,Y=A.V*64+A.Primitive/128+D;
             const int Step=D ? -1 : 1;
-            const int I=Map.Grid.Offset(X,Y,Step);
-            const auto* Rock=Mesh.GetProcMeshSection(0);
-            if (I<0 || !Rock || !Rock->ProcIndexBuffer.IsValidIndex(I+2)) return {};
+            const int SourceIndex=Map.Grid.Offset(X,Y,Step);
+            if (SourceIndex<0 || !Map.Faces.IsValidIndex(SourceIndex/3)) return {};
+            const auto& Ref=Map.Faces[SourceIndex/3];
+            const int I=Ref.First;
+            if (!Surfaces.IsValidIndex(Ref.Patch)) return {};
+            auto* Registered=Surfaces[Ref.Patch].Get();
+            if (!Registered || !Registered->IsRegistered() ||
+                !Registered->GetComponentLocation().Equals(Origin(),.001)) return {};
+            const auto* Rock=Registered->GetProcMeshSection(Ref.Cliff ? 2 : 0);
+            if (!Rock || !Rock->ProcIndexBuffer.IsValidIndex(I+2)) return {};
             int Local=0;
             const auto* Piece=Support.Locate(X,Y,Step,Local);
             if (!Piece || !Piece->ProcIndexBuffer.IsValidIndex(Local+2)) return {};
@@ -281,6 +443,7 @@ struct FSurveyWalk
         }
     };
     Land::Upper::Key Contact{};
+    FSurveyFoam Foam;
     bool HasFalls=false,AtFalls=false;
     FVector HomeFeet{};
     FRotator HomeLook=FRotator::ZeroRotator;
@@ -307,7 +470,7 @@ struct FSurveyWalk
     bool Stand(const Terra::Province::Ground& Ground,const FSurveyRelief& Shape,const FVector2D& XY,bool First)
     {
         const FVector2D From=First ? XY : FVector2D(Feet)*.01;
-        if (!Floor.IsValid()) return false;
+        if (Floor.Num()!=Shape.Patches.Num() || !Eye.IsValid()) return false;
         const auto Mid=(From+XY)*.5;
         // Circumscribe the entire swept foot, including sub-frame motion.
         const auto Deny=[&](const TCHAR* Reason){
@@ -318,9 +481,9 @@ struct FSurveyWalk
         const auto Face=Ground.Face(XY.X,XY.Y);
         if (!Site || !Face || Shape.Grid.Offset(Face->X,Face->Y,Face->Step)<0 || Site->MinBankM<1.42 || Site->MinCoastM<1. ||
             Site->MaxGrade>.65 || Site->ElevationM-Site->DropM<.15) return Deny(TEXT("grade"));
-        if (!FContact{Shape,*Floor.Get(),Ground,Contact,Bed}.Dry(From,XY)) return Deny(TEXT("surface"));
+        if (!FContact{Shape,Floor,Ground,Contact,Bed}.Dry(From,XY)) return Deny(TEXT("surface"));
         const FVector Next(100.*XY.X,100.*XY.Y,100.*Face->Height(XY.X,XY.Y));
-        auto* World=Floor->GetWorld();
+        auto* World=Eye->GetWorld();
         const FVector Up=FVector::UpVector;
         FHitResult Hit;
         if (!World || !World->LineTraceSingleByChannel(Hit,Origin()+Next+Up*120.,Origin()+Next-Up*90.,ECC_Pawn) ||
@@ -345,14 +508,19 @@ struct FSurveyWalk
         if (Player->GetViewTarget()==Eye.Get() && Player->PlayerCameraManager)
             Player->PlayerCameraManager->UpdateCamera(0.f);
     }
-    bool Open(APlayerController& PC,AIsland& Island,const Verdant::Province::Chart& Layout,
-              const Terra::Province::Ground& Ground,const FSurveyRelief& Shape)
+    TWeakObjectPtr<AIsland> Source;
+    FSurveyGrove::FInstall StartTrees,BankTrees;
+    uint64 LastPrepare=MAX_uint64;
+    bool Ready=false,CheckedApproach=false;
+    int32 Batches=0;
+    double PeakMs=0.,SpentMs=0.;
+    bool Open(APlayerController& PC,AIsland& Island)
     {
         UWorld* World=PC.GetWorld();
         if (!World || !World->IsGameWorld() || World->GetNetMode()!=NM_Standalone ||
             Island.GetWorld()!=World || !Island.TerrainMaterial || !Island.OceanMaterial ||
             !PC.IsLocalController() || !PC.PlayerCameraManager || !PC.GetViewTarget()) return false;
-        const auto Begin=FPlatformTime::Seconds();
+        Source=&Island;
         Previous=PC.GetViewTarget();
         Player=&PC;
         FActorSpawnParameters Spawn;
@@ -366,38 +534,167 @@ struct FSurveyWalk
         Camera->SetActorEnableCollision(true);
         Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
         Camera->GetCameraComponent()->SetFieldOfView(83.f);
-        auto* Mesh=NewObject<UProceduralMeshComponent>(Camera,NAME_None,RF_Transient);
-        Floor=Mesh;
-        Mesh->SetAbsolute(true,true,true);
-        Mesh->SetWorldLocation(Origin());
-        Mesh->SetCanEverAffectNavigation(false);
-        Mesh->SetGenerateOverlapEvents(false);
-        Mesh->SetCollisionObjectType(ECC_WorldStatic);
-        Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->bUseAsyncCooking=false;
-        Mesh->bUseComplexAsSimpleCollision=true;
-        Mesh->SetMaterial(0,Island.TerrainMaterial.Get());
-        auto* Pool=UMaterialInstanceDynamic::Create(Island.OceanMaterial.Get(),Mesh);
-        if (!Pool) return false;
-        Pool->SetScalarParameterValue(TEXT("SwellGain"),0.f);
-        Pool->SetScalarParameterValue(TEXT("Choppiness"),0.f);
-        Mesh->SetMaterial(1,Pool);
-        Mesh->SetProcMeshSection(1,Shape.Water);
-        Mesh->SetProcMeshSection(0,Shape.Rock);
-        Mesh->RegisterComponent();
-        if (!Bed.Register(*Camera,Shape)) return false;
-        const auto Cooked=FPlatformTime::Seconds();
+        return true;
+    }
+
+    // Batch at component boundaries. A single Chaos cook or render section
+    // can exceed the time slice. Publish the view only on final success.
+    bool Prepare(const Verdant::Province::Chart& Layout,const Land::Ground& Ground,
+                 const FSurveyRelief& Shape,const std::atomic_bool& Cancelled,uint64 Ticket,uint32 Recipe,FString& Info)
+    {
+        auto* Camera=Eye.Get();
+        if (!Camera || !Source.IsValid() || !Player.IsValid() || !Previous.IsValid()) return false;
+        auto& PC=*Player.Get();
+        auto& Island=*Source.Get();
+        if (!PC.PlayerCameraManager || PC.GetViewTarget()!=Previous.Get() ||
+            PC.GetWorld()!=Camera->GetWorld() || PC.GetWorld()!=Island.GetWorld() ||
+            !Island.TerrainMaterial || !Island.OceanMaterial) return false;
+        if (LastPrepare==GFrameCounter) return true;
+        LastPrepare=GFrameCounter;
+        const double Begin=FPlatformTime::Seconds(),Until=Begin+.008;
+        const auto Account=[&]{
+            const double Ms=1000.*(FPlatformTime::Seconds()-Begin);
+            PeakMs=FMath::Max(PeakMs,Ms);
+            SpentMs+=Ms;
+            ++Batches;
+        };
+        if (Batches==0) Prefetch(Shape);
+        if (!Bed.Complete())
+        {
+            if (!Bed.Register(*Camera,Shape,Until)) return false;
+            Info=FString::Printf(TEXT("Checking footing   ·   %d terrain sections"),Bed.Pieces.Num());
+            Account();
+            return true;
+        }
+        if (Floor.Num()<Shape.Patches.Num())
+        {
+            if (!Pool.IsValid())
+            {
+                if (Shape.HasStone)
+                {
+                    if (Island.TerrainMaterial->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/MI_Afterwash.MI_Afterwash"))
+                        Bedrock.Reset(FSurveyCliff::Material());
+                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_STONE bedrock=%d"),int(Bedrock.IsValid()));
+                }
+                Pool.Reset(UMaterialInstanceDynamic::Create(Island.OceanMaterial.Get(),Camera));
+                if (!Pool.IsValid()) return false;
+                Pool->SetScalarParameterValue(TEXT("SwellGain"),0.f);
+                Pool->SetScalarParameterValue(TEXT("Choppiness"),0.f);
+            }
+            while (Floor.Num()<Shape.Patches.Num() && FPlatformTime::Seconds()<Until)
+            {
+                const auto& Patch=Shape.Patches[Floor.Num()];
+                auto* Mesh=NewObject<UProceduralMeshComponent>(Camera,NAME_None,RF_Transient);
+                Mesh->SetAbsolute(true,true,true);
+                Mesh->SetWorldLocation(Origin());
+                Mesh->SetCanEverAffectNavigation(false);
+                Mesh->SetGenerateOverlapEvents(false);
+                Mesh->SetCollisionObjectType(ECC_WorldStatic);
+                Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+                Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Mesh->bUseAsyncCooking=false;
+                Mesh->bUseComplexAsSimpleCollision=true;
+                Mesh->SetMaterial(0,Island.TerrainMaterial.Get());
+                Mesh->SetProcMeshSection(0,Patch.Surface);
+                const bool Wet=!Patch.Pool.ProcIndexBuffer.IsEmpty();
+                if (Wet)
+                {
+                    Mesh->SetMaterial(1,Pool.Get());
+                    Mesh->SetProcMeshSection(1,Patch.Pool);
+                }
+                const bool Wall=!Patch.Wall.ProcIndexBuffer.IsEmpty();
+                if (Wall)
+                {
+                    Mesh->SetMaterial(2,Bedrock.IsValid() ? Bedrock.Get() : Island.TerrainMaterial.Get());
+                    if (Bedrock.IsValid()) Mesh->SetProcMeshSection(2,Patch.Wall);
+                    else
+                    {
+                        FProcMeshSection Original=Patch.Wall;
+                        for (auto& V:Original.ProcVertexBuffer) V.UV1=FVector2D(-V.Position.Z*.01,0.);
+                        Mesh->SetProcMeshSection(2,Original);
+                    }
+                }
+                Mesh->RegisterComponent();
+                if (!Mesh->IsRegistered() || !Mesh->GetProcMeshSection(0) ||
+                    (Wall && (!Mesh->GetProcMeshSection(2) || Mesh->GetMaterial(2)!=(Bedrock.IsValid() ? Bedrock.Get() : Island.TerrainMaterial.Get()))) ||
+                    (Wet && !Mesh->GetProcMeshSection(1))) return false;
+                Floor.Add(Mesh);
+            }
+            Info=FString::Printf(TEXT("Preparing the landscape   ·   %d of %d sections"),Floor.Num(),Shape.Patches.Num());
+            Account();
+            return true;
+        }
+        if (!CheckedApproach)
+        {
+            CheckedApproach=true;
+            Contact={Layout.Signature(),Ground.Digest(),Shape.Grove.Fingerprint*1099511628211ull+Shape.UpperGrove.Fingerprint,Forest::StaticWater};
+            HasFalls=FContact{Shape,Floor,Ground,Contact,Bed}.Approach(Layout);
+            if (HasFalls && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")))
+                Foam.Prepare(Shape,Ground);
+            Info=TEXT("Preparing the forest");
+            Account();
+            return true;
+        }
+        if (!StartTrees.Done || (HasFalls && !BankTrees.Done))
+        {
+            if (!StartTrees.Done)
+            {
+                if (!Shape.Grove.Install(*Camera,Island,Origin(),StartTrees,Until)) return false;
+            }
+            else if (!Shape.UpperGrove.Install(*Camera,Island,Origin(),BankTrees,Until)) return false;
+            Info=FString::Printf(TEXT("Preparing the forest   ·   %d of %d trees"),
+                StartTrees.Tree+BankTrees.Tree,Shape.Grove.Trees.Num()+(HasFalls ? Shape.UpperGrove.Trees.Num() : 0));
+            Account();
+            return true;
+        }
+        if (NextLayer==0 && Growing())
+        {
+            if (GraceUntil==0.) GraceUntil=Begin+1.;
+            if (Begin<GraceUntil)
+            {
+                Info=TEXT("Preparing the forest floor");
+                Account();
+                return true;
+            }
+            NextLayer=2;
+            UE_LOG(LogTemp,Warning,TEXT("PROVINCE_LOWER assets pending"));
+        }
+        while (NextLayer<(HasFalls ? 2 : 1))
+        {
+            const int32 Index=NextLayer++;
+            const auto& Grove=Index ? Shape.UpperGrove : Shape.Grove;
+            if (!Grove.Lower) continue;
+            const auto& Run=Index ? BankTrees : StartTrees;
+            const auto Gate=FSurveyGrove::Access(Layout,Ground,Cancelled,Ticket,Recipe,Shape.Grid.Fall);
+            const FContact Map{Shape,Floor,Ground,Contact,Bed};
+            const bool Shown=Lower[Index].Install(*Camera,Island,Origin(),Map,*Grove.Lower,Grove.Fingerprint,[&]{
+                auto* G=Run.GrassHost.Get();
+                if (!G || G->GetOwner()!=Camera || !G->IsRegistered() || !Run.Done ||
+                    G->GetInstanceCount()!=Grove.Field.Num() || G->GetStaticMesh()!=Island.Grass.Get() ||
+                    !G->GetComponentTransform().Equals(FTransform(Origin()),.001)) return false;
+                for (int32 I=0;I<Grove.Field.Num();++I)
+                {
+                    FTransform Actual;
+                    if (!G->GetInstanceTransform(I,Actual,false) || !Actual.Equals(Grove.Field[I],.002))
+                    {
+                        UE_LOG(LogTemp,Warning,TEXT("PROVINCE_GRASS item=%d error_cm=%.6f"),I,
+                            FVector::Distance(Actual.GetLocation(),Grove.Field[I].GetLocation()));
+                        return false;
+                    }
+                }
+                return Grove.Lower->Recheck(*Grove.Owners,Gate,Shape.Grid,*Grove.Meadow);
+            });
+            if (!Shown) UE_LOG(LogTemp,Warning,TEXT("PROVINCE_LOWER omitted=%d"),Index);
+            Info=TEXT("Preparing the forest floor");
+            Account();
+            return true;
+        }
         const auto P=Layout.Start;
-        Contact={Layout.Signature(),Ground.Digest(),Shape.Grove.Fingerprint*1099511628211ull+Shape.UpperGrove.Fingerprint,Forest::StaticWater};
-        HasFalls=FContact{Shape,*Mesh,Ground,Contact,Bed}.Approach(Layout);
-        if (!Shape.Grove.Install(*Camera,Island,Origin()) ||
-            (HasFalls && !Shape.UpperGrove.Install(*Camera,Island,Origin()))) return false;
-        UE_LOG(LogTemp,Display,TEXT("PROVINCE_COST terrain_ms=%.3f install_ms=%.3f"),
-            (Cooked-Begin)*1000.,(FPlatformTime::Seconds()-Cooked)*1000.);
         UE_LOG(LogTemp,Display,TEXT("PROVINCE_GRID seed=%u blocks=%d falls=%d open=%d"),
             Layout.Seed,Shape.Grid.Fine,int(Shape.Grid.Fall.has_value()),int(HasFalls));
-        if (!Mesh->IsRegistered() || !Stand(Ground,Shape,{P.X,P.Y},true)) return false;
+        for (const auto& Registered:Floor)
+            if (!Registered.IsValid() || !Registered->IsRegistered()) return false;
+        if (!Stand(Ground,Shape,{P.X,P.Y},true)) return false;
         Look=FRotator(-9.,FMath::RadiansToDegrees(FMath::Atan2(Layout.Main[5].Y-P.Y,Layout.Main[5].X-P.X)),0.);
         View();
         PC.SetViewTarget(Camera);
@@ -407,13 +704,17 @@ struct FSurveyWalk
             UE_LOG(LogTemp,Warning,TEXT("PROVINCE_STEP reason=camera target=%s"),*GetNameSafe(PC.GetViewTarget()));
             return false;
         }
+        Ready=true;
+        Account();
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_BATCH frames=%d peak_ms=%.3f work_ms=%.3f pieces=%d"),
+            Batches,PeakMs,SpentMs,Bed.Pieces.Num());
         return true;
     }
     bool Move(const Terra::Province::Ground& Ground,const FSurveyRelief& Shape,
               FVector2D Travel,FVector2D Turn,float Seconds,bool High,bool Jump,FString& Info)
     {
-        if (!Player.IsValid() || !Eye.IsValid() || Player->GetViewTarget()!=Eye.Get() ||
-            !Floor.IsValid() || !Floor->IsRegistered() || Bed.Pieces.IsEmpty()) return false;
+        if (!Source.IsValid() || !Player.IsValid() || !Eye.IsValid() || Player->GetViewTarget()!=Eye.Get() ||
+            Floor.Num()!=Shape.Patches.Num() || !Bed.Complete()) return false;
         // Slate can paint the viewport twice for an in-game screenshot.
         // Only one simulation advance belongs to a game frame.
         if (LastMove==GFrameCounter && !Jump && High==Raised) return true;
@@ -426,9 +727,19 @@ struct FSurveyWalk
                 Frames,int(Raised),Distance,Feet.X,Feet.Y,Feet.Z,EyeCm.X,EyeCm.Y,EyeCm.Z,Look.Yaw,Look.Pitch);
         }
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Frames>=24 && FParse::Param(FCommandLine::Get(),TEXT("ProvinceFloorAudit")))
+        {
+            const FContact Map{Shape,Floor,Ground,Contact,Bed};
+            if (Shape.Grove.Lower) Lower[0].Audit(*Shape.Grove.Lower,Map);
+            if (HasFalls && Shape.UpperGrove.Lower) Lower[1].Audit(*Shape.UpperGrove.Lower,Map);
+        }
+#endif
         if (Jump) SwapSite(Ground,Shape);
         Raised=High;
-        const double Dt=FMath::Clamp(double(Seconds),0.,.10);
+        // In a deterministic replay Slate supplies wall time even though
+        // the game and camera advance with the fixed simulation step.
+        const double Dt=FMath::Clamp(FApp::UseFixedTimeStep() ? FApp::GetDeltaTime() : double(Seconds),0.,.10);
         Look.Yaw=FRotator::NormalizeAxis(Look.Yaw+Turn.X*Dt*84.);
         Look.Pitch=FMath::Clamp(Look.Pitch+Turn.Y*Dt*64.,-72.,78.);
         bool Blocked=false;
@@ -440,6 +751,7 @@ struct FSurveyWalk
                 if (!Stand(Ground,Shape,FVector2D(Feet)*.01+Step/Count,false)) {Blocked=true;break;}
         }
         View();
+        Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
         Info=FString::Printf(TEXT("%s   ·   %.0f m elevation   ·   %.0f m walked%s%s"),
             High ? TEXT("Above the valley") : TEXT("Terrain survey"),Feet.Z*.01,Distance,
             Blocked ? TEXT("   ·   Walk limit reached") : TEXT(""),

@@ -1,8 +1,9 @@
 #pragma once
 #include "../../Verdant/Biosphere/ForestSurface.h"
 #include "../../Verdant/CanopyWind.h"
-#include "../../Verdant/Arbor/SpurGrove.h"
+#include "../../Verdant/Arbor/SurveyBranches.h"
 #include "CoreGlobals.h"
+#include "../../Verdant/Biosphere/SurveyPatches.h"
 #include "../../Verdant/Terra/ProvinceLanding.h"
 #include "../../Landscape/MixedFrame.h"
 #include "../../Landscape/SpruceSections.h"
@@ -13,6 +14,7 @@
 #include <atomic>
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace WayfinderII::SurveyHost
 {
@@ -23,7 +25,9 @@ namespace Wood=Living::SpruceFrame;
 
 namespace Forest=Stand::SurveyGrove;
 namespace Art=Verdant::Arbor::SpurGrove;
+using FBranchSelection=Verdant::Arbor::SurveyBranches::Selection;
 
+namespace Plants=Stand::SurveyPatches;
 struct FSurveyGrove
 {
     struct FTree
@@ -44,23 +48,23 @@ struct FSurveyGrove
     TArray<FTree> Trees;
     TArray<FBlock> Parts;
     uint32 Vertices=0;
+    Art::Art Drawing=Art::Art::Full;
+    FBranchSelection Branches;
     uint32 Count[3]{};
     uint64 Fingerprint=14695981039346656037ull;
     // Four complete competing tiles around the nearest corner. No camera
     // dependence, skipped grants or partially mounted sections.
-    bool Prepare(const Verdant::Province::Chart& Layout,const Terra::Province::Ground& Ground,
+    TUniquePtr<Plants::Meadow> Meadow;
+    TUniquePtr<Plants::Plan> Lower;
+
+    static auto Access(const Verdant::Province::Chart& Layout,const Terra::Province::Ground& Ground,
                  const std::atomic_bool& Cancelled,uint64 Ticket,uint32 Recipe,
-                 const std::optional<Terra::Province::Landing::Approach>& Falls,bool Upper=false)
+                 const std::optional<Terra::Province::Landing::Approach>& Falls)
     {
-        // Both forests see the same start clearing and the same bank walk
-        // before competition. The chart's physical start never moves.
-        const auto Focus=Upper ? Verdant::Province::Point{Falls->Look.X,Falls->Look.Y} : Layout.Start;
-        if (Upper && (std::abs(Focus.X)>864. || std::abs(Focus.Y)>864. ||
-            std::max(std::abs(Focus.X-Layout.Start.X),std::abs(Focus.Y-Layout.Start.Y))<256.)) return true;
         const uint64 Prior=Falls ? 0x535652590200ull+2*Falls->Reach+(Falls->Hand>0) : 0x434c45415201ull;
-        const Forest::Gate Gate{Layout,Ground,Recipe,Ticket,Prior,
-            [&]{return !Cancelled.load() && !IsEngineExitRequested();},
-            [&](const Stand::Ticket&,const Stand::Query& Q)->std::optional<bool>{
+        return Forest::Gate{Layout,Ground,Recipe,Ticket,Prior,
+            [&Cancelled]{return !Cancelled.load() && !IsEngineExitRequested();},
+            [&Falls](const Stand::Ticket&,const Stand::Query& Q)->std::optional<bool>{
                 if (!Falls) return true;
                 const auto& S=*Falls;
                 const auto& R=Q.Candidate;
@@ -69,6 +73,17 @@ struct FSurveyGrove
                 const double T=std::clamp((X*U+Y*V)/(U*U+V*V),0.,1.);
                 return std::hypot(X-U*T,Y-V*T)>R.HoldM()+1.;
             }};
+    }
+    bool Prepare(const Verdant::Province::Chart& Layout,const Terra::Province::Ground& Ground,
+                 const std::atomic_bool& Cancelled,uint64 Ticket,uint32 Recipe,
+                 const std::optional<Terra::Province::Landing::Approach>& Falls,const Terra::Province::Survey::Grid& Grid,bool Upper=false)
+    {
+        // Both forests see the same start clearing and the same bank walk
+        // before competition. The chart's physical start never moves.
+        const auto Focus=Upper ? Verdant::Province::Point{Falls->Look.X,Falls->Look.Y} : Layout.Start;
+        if (Upper && (std::abs(Focus.X)>864. || std::abs(Focus.Y)>864. ||
+            std::max(std::abs(Focus.X-Layout.Start.X),std::abs(Focus.Y-Layout.Start.Y))<256.)) return true;
+        const auto Gate=Access(Layout,Ground,Cancelled,Ticket,Recipe,Falls);
         Owners=MakeUnique<Forest::Window>();
         if (!Owners->PrepareAt(Gate,Focus)) return false;
         const auto* Proof=Owners->Read(Gate);
@@ -76,7 +91,13 @@ struct FSurveyGrove
         const auto Key=Proof->Key;
         Fingerprint=Proof->Signature;
         const auto Surface=Gate.Source();
-        const auto Selection=Art::Bind(*Owners,Gate,Art::Art::Full);
+        if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceRiverSpruce"))) Drawing=Art::Art::River;
+        if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceBranches")))
+        {
+            const auto From=Upper ? Verdant::Province::Point{Falls->Entry.X,Falls->Entry.Y} : Focus;
+            if (!Branches.Choose(*Owners,Gate,Focus,From)) return false;
+        }
+        const auto Selection=Art::Bind(*Owners,Gate,Drawing);
         if (!Selection) return false;
         Wood::M::Mesh Mesh;
         for (unsigned Tile=0;Tile<Forest::Tiles;++Tile)
@@ -95,12 +116,37 @@ struct FSurveyGrove
                 if (!B || *B>=3 || !R.Solid || !Surface.Current(Key)) return false;
                 const auto Shape=Frame::Species(T.Form,*B);
                 const double Range=std::hypot(T.X-Focus.X,T.Y-Focus.Y);
-                const unsigned Lod=Range<18. ? 1u : Range<43. ? 2u : 3u;
+                const unsigned Lod=Branches.Level(T.Id,FBranchSelection::Base(Range));
                 const auto Emitted=Art::Emit(*Owners,Gate,*Selection,*Roster,I,Lod,Mesh);
                 if (!Shape || !Emitted || unsigned(Emitted->Material)!=*B) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Drawing==Art::Art::River && R.Bank && Batch.SpruceAt(I) &&
+                    FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")))
+                {
+                    // Check the actual emitted tier against the same plant before
+                    // packing. No second survey, placement or scene component.
+                    Wood::M::Mesh BaseMesh;
+                    if (!Verdant::Arbor::GrowthHistory::Build(*Batch.SpruceAt(I),Lod,BaseMesh) ||
+                        Mesh.Indices!=BaseMesh.Indices || Mesh.Vertices.size()!=BaseMesh.Vertices.size()) return false;
+                    uint32 Changed=0;
+                    double Far=0.;
+                    for (size_t J=0;J<Mesh.Vertices.size();++J)
+                    {
+                        const auto& A=BaseMesh.Vertices[J];
+                        const auto& D=Mesh.Vertices[J];
+                        const double Delta=std::hypot(double(A.X)-D.X,double(A.Y)-D.Y,double(A.Z)-D.Z);
+                        if (Delta==0.) continue;
+                        if (A.Z<147.f || D.Z<147.f || (A.A==0.f && A.U<5.f)) return false;
+                        ++Changed;
+                        Far=std::max(Far,Delta);
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_RIVER_TREE id=%llu model=%016llx lod=%u moved=%u max_cm=%.3f"),
+                        T.Id,Serial,Lod,Changed,Far);
+                }
+#endif
                 const Wood::Basis Basis(R,Serial,X*4,Y*4);
                 const uint32 N=uint32(Mesh.Vertices.size()),M=uint32(Mesh.Indices.size());
-                if (Vertices+N>640000u || Trees.Num()>=768)
+                if (Vertices+N>640000u+Branches.Charge || Trees.Num()>=768)
                 {
                     UE_LOG(LogTemp,Warning,TEXT("PROVINCE_BUDGET vertices=%u stems=%d"),Vertices+N,Trees.Num()+1);
                     return false;
@@ -131,7 +177,15 @@ struct FSurveyGrove
             Part.Section.bEnableCollision=false;
         }
         for (int I=0;I<3;++I) if (Count[I]!=Proof->Bindings[I]) return false;
-        return Surface.Current(Key) && Understory(Ground,Focus,Cancelled);
+        if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFloor")))
+            Meadow=MakeUnique<Plants::Meadow>(Focus);
+        if (!Surface.Current(Key) || !Understory(Ground,Focus,Cancelled)) return false;
+        if (Meadow && Meadow->Seal(Field.Num()))
+        {
+            auto Plan=MakeUnique<Plants::Plan>();
+            if (Plan->Prepare(*Owners,Gate,*Selection,Grid,*Meadow)) Lower=MoveTemp(Plan);
+        }
+        return !Cancelled.load();
     }
 
     TArray<FTransform> Field;
@@ -181,6 +235,7 @@ struct FSurveyGrove
                 if (Sink+Rise>.065) continue;
                 const FVector Up=FVector((Face->A-Face->B)*Face->Step,(Face->A-Face->C)*Face->Step,1.).GetSafeNormal();
                 const FQuat Spin=FQuat(Up,Roll(5)*6.283185307179586)*FQuat::FindBetweenNormals(FVector::UpVector,Up);
+                if (Meadow && !Meadow->Keep(X,Y,.88*Scale)) Meadow.Reset();
                 Field.Emplace(Spin,FVector(X*100.,Y*100.,(Face->Height(X,Y)-Sink)*100.-.35)+Up*(6.*Height),
                     FVector(Scale,Scale,Height));
             }
@@ -188,44 +243,65 @@ struct FSurveyGrove
         return !Cancelled.load();
     }
 
-    bool Install(AActor& Host,AIsland& Island,FVector Origin) const
+    // Per-opening progress. Nothing in the immutable grove refers to the
+    // current camera, so cancelling and retrying cannot reuse its objects.
+    struct FInstall
     {
-        if (!IsInGameThread() || !IsValid(&Island)) return false;
-        if (!Owners) return true;
-        UMaterialInstanceDynamic* Wind[3]{};
-        static const TCHAR* Names[]={TEXT("M_ProvinceSpruce"),TEXT("M_ProvinceMaple"),TEXT("M_ProvinceBirch")};
-        const double Time=Host.GetWorld()->GetTimeSeconds();
-        const auto Flow=Island.WindAt(Time);
-        const auto Gust=Flow*Verdant::Wildwood::CrownGain(Flow.Size(),Island.CrownFlex);
-        for (int32 I=0;I<3;++I)
+        TStrongObjectPtr<UMaterialInstanceDynamic> Wind[3];
+        TWeakObjectPtr<UInstancedStaticMeshComponent> GrassHost;
+        FVector2D Flow{};
+        int32 Part=0,Tree=0;
+        bool Started=false,Done=false;
+    };
+
+    bool Install(AActor& Host,AIsland& Island,FVector Origin,FInstall& Run,double Until) const
+    {
+        if (!IsInGameThread() || !IsValid(&Island) || Host.GetWorld()!=Island.GetWorld()) return false;
+        if (!Owners || Run.Done) {Run.Done=true; return true;}
+        if (!Run.Started)
         {
-            if (!Count[I]) continue;
-            const auto Path=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),Names[I],Names[I]);
-            auto* Master=LoadObject<UMaterial>(nullptr,*Path);
-            if (!Master || Master->GetPathName()!=Path) return false;
-            auto* MID=UMaterialInstanceDynamic::Create(Master,&Host);
-            if (!MID) return false;
-            MID->SetVectorParameterValue(TEXT("Wind"),FLinearColor(Gust.X,Gust.Y,1.f,1.f));
-            MID->SetScalarParameterValue(TEXT("Wetness"),Island.GroundWetness(Time));
-            Wind[I]=MID;
+            static const TCHAR* Names[]={TEXT("M_ProvinceSpruce"),TEXT("M_ProvinceMaple"),TEXT("M_ProvinceBirch")};
+            const double Time=Host.GetWorld()->GetTimeSeconds();
+            Run.Flow=FVector2D(Island.WindAt(Time));
+            const auto Flow=Run.Flow;
+            const auto Gust=Flow*Verdant::Wildwood::CrownGain(Flow.Size(),Island.CrownFlex);
+            for (int32 I=0;I<3;++I)
+            {
+                if (!Count[I]) continue;
+                const auto Path=FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Arbor/%s.%s"),Names[I],Names[I]);
+                auto* Master=LoadObject<UMaterial>(nullptr,*Path);
+                if (!Master || Master->GetPathName()!=Path) return false;
+                auto* MID=UMaterialInstanceDynamic::Create(Master,&Host);
+                if (!MID) return false;
+                MID->SetVectorParameterValue(TEXT("Wind"),FLinearColor(Gust.X,Gust.Y,1.f,1.f));
+                MID->SetScalarParameterValue(TEXT("Wetness"),Island.GroundWetness(Time));
+                Run.Wind[I].Reset(MID);
+            }
+            Run.Started=true;
         }
-        for (const auto& Part:Parts)
+        while (Run.Part<Parts.Num())
         {
+            if (FPlatformTime::Seconds()>=Until) return true;
+            const auto& Part=Parts[Run.Part++];
+            auto* Wind=Run.Wind[Part.Binding].Get();
+            if (!Wind) return false;
             auto* Plant=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
             Plant->SetAbsolute(true,true,true);
             Plant->SetWorldLocation(Origin+FVector(6400.*Part.X,6400.*Part.Y,0.));
             Plant->SetCanEverAffectNavigation(false);
             Plant->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Plant->SetGenerateOverlapEvents(false);
-            Plant->SetMaterial(0,Wind[Part.Binding]);
+            Plant->SetMaterial(0,Wind);
             Plant->SetProcMeshSection(0,Part.Section);
             Plant->RegisterComponent();
-            if (!Plant->IsRegistered() || Plant->GetMaterial(0)!=Wind[Part.Binding] ||
+            if (!Plant->IsRegistered() || Plant->GetMaterial(0)!=Wind ||
                 !Plant->GetProcMeshSection(0) || Plant->GetProcMeshSection(0)->ProcVertexBuffer.Num()!=
                 Part.Section.ProcVertexBuffer.Num()) return false;
         }
-        for (const auto& T:Trees)
+        while (Run.Tree<Trees.Num())
         {
+            if (FPlatformTime::Seconds()>=Until) return true;
+            const auto& T=Trees[Run.Tree++];
             auto* Body=NewObject<UCapsuleComponent>(&Host,NAME_None,RF_Transient);
             Body->SetAbsolute(true,true,true);
             Body->SetWorldLocation(Origin+T.Centre);
@@ -255,6 +331,8 @@ struct FSurveyGrove
             }
 #endif
         }
+        if (FPlatformTime::Seconds()>=Until) return true;
+        const auto Flow=Run.Flow;
         if (!Field.IsEmpty() && Island.Grass && Island.GrassOverride &&
             Island.Grass->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/SM_Marram.SM_Marram") &&
             Island.GrassOverride->GetFName()==TEXT("M_StoneGrass"))
@@ -274,10 +352,14 @@ struct FSurveyGrove
             Grass->AddInstances(Field,false,false,false);
             Grass->RegisterComponent();
             if (!Grass->IsRegistered() || Grass->GetInstanceCount()!=Field.Num()) return false;
+            Run.GrassHost=Grass;
             UE_LOG(LogTemp,Display,TEXT("PROVINCE_FIELD patches=%d"),Field.Num());
         }
-        UE_LOG(LogTemp,Display,TEXT("PROVINCE_GROVE spruce=%u maple=%u birch=%u recipe=6901 sections=%d vertices=%u stamp=%016llx"),
-            Count[0],Count[1],Count[2],Parts.Num(),Vertices,Fingerprint);
+        if (Branches.Count)
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_BRANCHES stems=%u charge=%u"),Branches.Count,Branches.Charge);
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_GROVE spruce=%u maple=%u birch=%u recipe=%u sections=%d vertices=%u stamp=%016llx"),
+            Count[0],Count[1],Count[2],unsigned(Drawing),Parts.Num(),Vertices,Fingerprint);
+        Run.Done=true;
         return true;
     }
 };

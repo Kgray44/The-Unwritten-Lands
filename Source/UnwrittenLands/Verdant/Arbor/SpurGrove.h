@@ -1,5 +1,6 @@
 #pragma once
 #include "BirchSkirt.h"
+#include "RiverSpruce.h"
 #include "../Biosphere/SurveyGrove.h"
 
 // SurveySpur. One existing LL cell order, one caller-owned scratch mesh.
@@ -12,7 +13,7 @@ namespace F=Verdant::Biosphere::ForestTiles;
 namespace A=F::MixedModels;
 namespace T=TreeModel;
 namespace V=F::SurveyGrove;
-enum class Art : unsigned { Reference=6301, History=6801, Full=6901 };
+enum class Art : unsigned { Reference=6301, History=6801, Full=6901, River=RiverSpruce::Revision };
 static_assert(GrowthHistory::Revision==6801 && BirchSkirt::Revision==6901 &&
               A::TrioRevision==1 && L::Capacity==25 && V::Tiles==4 &&
               V::Ecology==0x6356534700030001ull && V::Version==0x53540201u);
@@ -30,7 +31,7 @@ struct Key
 template<class Gate>
 std::optional<Key> Bind(const V::Window& area,const Gate& gate,Art art)
 {
-    if (art!=Art::Reference && art!=Art::History && art!=Art::Full) return {};
+    if (art!=Art::Reference && art!=Art::History && art!=Art::Full && art!=Art::River) return {};
     const auto* r=area.Read(gate);
     if (!r || r->Key.Ecology!=V::Ecology || r->Key.Water!=V::StaticWater) return {};
     return Key{r->Key,r->Signature,r->Generation,art};
@@ -87,7 +88,9 @@ std::optional<A::Output> Emit(const V::Window& area,const Gate& gate,const Key& 
     }
     bool ok=false;
     if (const auto* p=b.SpruceAt(i))
-        ok=Detail::Matches(row,*p) && GrowthHistory::Build(*p,lod,mesh);
+        ok=Detail::Matches(row,*p) && (key.Revision==Art::River && row.Bank ?
+            RiverSpruce::Build(*p,gate.Land,row.Tree.X,row.Tree.Y,lod,mesh) :
+            GrowthHistory::Build(*p,lod,mesh));
     else if (const auto* m=std::get_if<MapleModel::Plan>(&model))
         ok=Detail::Matches(row,*m) && GrowthHistory::Build(*m,lod,mesh);
     else if (const auto* birch=b.BirchAt(i))

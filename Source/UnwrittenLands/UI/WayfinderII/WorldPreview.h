@@ -55,6 +55,7 @@ struct FWorldActions
     TFunction<bool(uint64,ProvinceReceipt,APlayerController&,AIsland&)> Walk;
     TFunction<bool(FVector2D,FVector2D,float,bool,bool,FString&)> Advance;
     TFunction<void()> LeaveWalk;
+    TFunction<bool(FString&,bool&)> PrepareWalk;
 };
 
 FWorldActions NewProvinceSurvey();

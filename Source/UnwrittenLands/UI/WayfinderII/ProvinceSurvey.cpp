@@ -71,15 +71,24 @@ FWorldActions NewProvinceSurvey()
         if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() || !Job->Relief ||
             !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return false;
         auto Visit=MakeUnique<FSurveyWalk>();
-        if (!Visit->Open(Player,Island,Job->Layout,Job->Terrain,*Job->Relief)) return false;
-        UE_LOG(LogTemp,Display,TEXT("PROVINCE_WALK open=1 ground=%016llx x_cm=%.3f y_cm=%.3f z_cm=%.3f nodes=%d"),
-            Receipt.Ground,Visit->Feet.X,Visit->Feet.Y,Visit->Feet.Z,Job->Relief->Rock.ProcVertexBuffer.Num());
+        if (!Visit->Open(Player,Island)) return false;
         Slot->Visit=MoveTemp(Visit);
+        return true;
+    };
+    Actions.PrepareWalk=[Slot](FString& Info,bool& Ready){
+        const auto Job=Slot->Active;
+        const auto& Visit=Slot->Visit;
+        if (!Job || Job->Cancelled.load() || !Job->Relief || !Visit || Visit->Ready ||
+            !Visit->Prepare(Job->Layout,Job->Terrain,*Job->Relief,Job->Cancelled,Job->Ticket,Version,Info)) return false;
+        Ready=Visit->Ready;
+        if (Ready)
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_WALK open=1 ground=%016llx x_cm=%.3f y_cm=%.3f z_cm=%.3f nodes=%d"),
+                Job->Terrain.Digest(),Visit->Feet.X,Visit->Feet.Y,Visit->Feet.Z,Job->Relief->Points.Num());
         return true;
     };
     Actions.Advance=[Slot](FVector2D Travel,FVector2D Turn,float Dt,bool High,bool Jump,FString& Info){
         const auto& Job=Slot->Active;
-        return Job && !Job->Cancelled.load() && Slot->Visit && Job->Relief &&
+        return Job && !Job->Cancelled.load() && Slot->Visit && Slot->Visit->Ready && Job->Relief &&
             Slot->Visit->Move(Job->Terrain,*Job->Relief,Travel,Turn,Dt,High,Jump,Info);
     };
     Actions.LeaveWalk=[Slot]{
@@ -87,6 +96,20 @@ FWorldActions NewProvinceSurvey()
         auto Visit=MoveTemp(Slot->Visit);
         const auto PC=Visit->Player;
         const auto Previous=Visit->Previous;
+        if (!Visit->Ready)
+        {
+            const int32 Pieces=Visit->Bed.Pieces.Num();
+            const int32 Frames=Visit->Batches;
+            const auto Camera=Visit->Eye;
+            const auto TestBed=Visit->Bed.Pieces;
+            Visit.Reset();
+            const bool Clear=!Camera.IsValid() && !TestBed.ContainsByPredicate([](const auto& Body){
+                return Body.IsValid() && (Body->IsRegistered() || Body->IsPhysicsStateCreated());
+            });
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_ABORT pieces=%d frames=%d restored=%d clear=%d"),
+                Pieces,Frames,int(PC.IsValid() && PC->GetViewTarget()==Previous.Get()),int(Clear));
+            return;
+        }
         const auto Feet=Visit->Feet;
         const auto Distance=Visit->Distance;
         const int32 Steps=Visit->Steps;
@@ -149,8 +172,8 @@ FWorldActions NewProvinceSurvey()
                 const double Sculpted=FPlatformTime::Seconds();
                 const auto& Falls=Job->Relief->Grid.Fall;
                 const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
-                    Job->Ticket,Version,Falls) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
-                    Job->Cancelled,Job->Ticket,Version,Falls,true));
+                    Job->Ticket,Version,Falls,Job->Relief->Grid) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
+                    Job->Cancelled,Job->Ticket,Version,Falls,Job->Relief->Grid,true));
                 if (Keep())
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
                         int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);

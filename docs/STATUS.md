@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Photograph the falls
+
+**PASS · UE 5.9 standalone editor, solo.** [Survey walk and comparisons](../Tests/WayfinderII/SurveyWalk.md). F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Press F for the upper bank, walk towards the river, turn left with the arrows and press O to save a photo. Try Space for the view above the grove. Escape can cancel setup or return from the walk. Windows 159 at `6b16133d` passed the package smoke test before these changes. The survey route was checked in the editor.
+
+Valley160I, J and L kept the same 1,974 tree identities across the three seeds below. More branch detail reached 22 nearby spruces. On 13 other spruces the existing bank exposure now changes branch direction. Native comparisons found 119 responding arms. The closest of those trees was over 38 m from the standard camera route, so the photos cannot demonstrate a close-up. Valley160L verified 41 young plants, 34 ferns and 24 pieces of litter against their placements through GPU readback. The two groves still look open.
+
+Valley160N passed on the default settings with diagnostics. All three cancelled entries cleaned up and reopened. Nine photos saved, all six floor readbacks passed and 2,001 ordered records matched J.
+
+The terrain now batches registration across frames. In L, 53–59 batches per island took 491–540 ms total with a maximum timed batch under 15 ms. That excludes other game and render work. L had a cancellation before every open. These captures include diagnostics and photos. Performance, controller, multiplayer and packaged survey checks remain open.
+
+The falling streaks follow the mapped drop. Water levels remain static. Dry wall faces use a separate rock material where available. Wet walls still stretch, the pool reflects too brightly and the foam can look striped. No individual survey spruce yet shelters wildlife, takes a rope, falls or changes flow. Existing journeys and saves are separate.
+
 ## Walking a surveyed island
 
 **PASS · UE 5.9 standalone editor, solo.** From F10 choose **Survey a world**, enter `232` and choose **Walk the terrain**. Use WASD and the arrows. Space looks down from above the same spot. F moves to the river if the bank passed its approach check. Walk towards the water and turn left to see the drop. F returns to the original grove. Escape returns to the map.

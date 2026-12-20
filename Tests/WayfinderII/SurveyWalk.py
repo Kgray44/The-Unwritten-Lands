@@ -5,28 +5,40 @@ from pathlib import Path
 import re
 
 
-def route(seeds):
+def route(seeds, cancel=False, photos=False):
     commands = []
     def cmd(t, key):
         commands.append((t, key))
     def walk(t):
+        if cancel:
+            for i in range(4):
+                cmd(t+i*5, 'Down')
+            cmd(t+30,'Enter')
+            cmd(t+39,'Frame')
+            cmd(t+45,'Escape')
+            cmd(t+54,'Frame')
+            t+=70
         for i in range(4):
             cmd(t + i*5, 'Down')
-        for delta, key in [
+        actions = [
             (22, 'Frame'), (30, 'Enter'), (70, 'Frame'),
-            (78, 'HoldW'), (114, 'Frame'), (149, 'Frame'), (162, 'LiftW'),
-            (164, 'HoldRight'), (196, 'Frame'), (212, 'LiftRight'),
-            (216, 'HoldUp'), (239, 'Frame'), (249, 'LiftUp'),
+            (78, 'HoldW'), (100, 'Frame'), (113, 'Frame'), (116, 'LiftW'),
+            (164, 'HoldRight'), (178, 'Frame'), (184, 'LiftRight'),
+            (216, 'HoldUp'), (239, 'Frame'), (230, 'LiftUp'),
             (254, 'HoldSpaceBar'), (257, 'LiftSpaceBar'), (280, 'Frame'),
-            (284, 'HoldLeft'), (313, 'Frame'), (316, 'LiftLeft'),
+            (284, 'HoldLeft'), (313, 'Frame'), (299, 'LiftLeft'),
             (322, 'HoldSpaceBar'), (324, 'LiftSpaceBar'), (338, 'Frame'),
             (345, 'HoldF'), (347, 'LiftF'), (360, 'Frame'),
-            (366, 'HoldW'), (399, 'Frame'), (441, 'Frame'), (473, 'Frame'), (484, 'LiftW'),
-            (485, 'HoldLeft'), (506, 'Frame'), (527, 'LiftLeft'), (528, 'Frame'),
-            (534, 'HoldRight'), (596, 'LiftRight'), (597, 'Frame'),
+            (366, 'HoldW'), (379, 'Frame'), (393, 'Frame'), (403, 'Frame'), (405, 'LiftW'),
+            (485, 'HoldLeft'), (506, 'Frame'), (502, 'LiftLeft'), (528, 'Frame'),
+            (534, 'HoldRight'), (559, 'LiftRight'), (597, 'Frame'),
             (604, 'HoldF'), (606, 'LiftF'), (614, 'Frame'),
-            (620, 'Escape'), (630, 'Frame')]:
-            cmd(t + delta, key)
+            (620, 'Escape'), (630, 'Frame')]
+        if photos:
+            for shutter in (74,270,479):
+                actions.extend([(shutter,'HoldO'),(shutter+1,'LiftO')])
+        for delta, key in sorted(actions):
+            cmd(t + delta + (160 if delta>30 else 0), key)
     cmd(197, 'Frame')
     for i in range(6):
         cmd(205 + 6*i, 'Down')
@@ -40,19 +52,30 @@ def route(seeds):
                             (25, 'Enter'), (35, f'TypeSeed{seed}'), (48, 'Frame'), (60, 'Enter')]:
             cmd(start + offset, key)
         walk(start + 900)
-        start += 1600
+        start += 1760 + 70*cancel
     cmd(start, 'Escape')
     cmd(start + 22, 'Frame')
     return ','.join(f'{t}:Genesis.BookRoute {k}' for t,k in commands)
 
 
-def check(log, seeds):
+def check(log, seeds, cancel=False, foam=False, folder=None):
     text = Path(log).read_text(encoding='utf8', errors='replace')
     if 'LogExit: Exiting.' not in text or re.search('Fatal error|Ensure condition failed|Log.*: Error:', text):
         raise ValueError('unclosed or failing run')
     rows = re.findall(r'PROVINCE_GRID (.*?)PROVINCE_WALK exit=1 ([^\n]+)', text, re.S)
     assert rows and len(rows)==text.count('PROVINCE_WALK open=1')==len(seeds)
     assert 'PROVINCE_TRUNK refused' not in text
+    aborts = re.findall(r'PROVINCE_ABORT pieces=(\d+) frames=(\d+) restored=(\d) clear=(\d)',text)
+    assert len(aborts)==text.count('PROVINCE_ABORT')==len(seeds)*int(cancel)
+    assert all(int(n)>0 and int(f)>0 and ok==clear=='1' for n,f,ok,clear in aborts)
+    batches = re.findall(r'PROVINCE_BATCH frames=(\d+) peak_ms=([\d.]+) work_ms=([\d.]+) pieces=(\d+)',text)
+    if batches or cancel:
+        assert len(batches)==len(seeds)
+        tiles=re.findall(r'PROVINCE_TILES groups=(\d+) ground=(\d+) water=(\d+)',text)
+        assert len(tiles)>=len(seeds)
+        assert all(int(n)==256 and int(g)>int(w)>0 for n,g,w in tiles)
+        assert all(int(f)>1 and float(work)>=float(peak)>0 and int(p)>0 for f,peak,work,p in batches)
+        print('batches',batches,'cancelled',aborts)
     trees = re.findall(r'PROVINCE_TREE id=(\d+) model=(\w+) form=(\d+)', text)
     totals = re.findall(r'PROVINCE_GROVE spruce=(\d+) maple=(\d+) birch=(\d+)', text)
     assert trees and sum(sum(map(int,t)) for t in totals)==len(trees)
@@ -68,7 +91,10 @@ def check(log, seeds):
     }
     if all(seed in expected for seed in seeds):
         assert builds == [stamp for seed in seeds for stamp in expected[seed]]
-    for seed, (visit, result) in zip(seeds, rows):
+    falls=re.findall(r'PROVINCE_FALL terrain=(\w+) reach=(\d) paths=(\d+) head_m=([\d.]+)',text)
+    assert len(falls)==text.count("PROVINCE_FOAM paths=")==text.count("PROVINCE_FROTH vertices=")==(len(seeds) if foam else 0)
+    seen=set()
+    for i,(seed,(visit,result)) in enumerate(zip(seeds,rows)):
         head = dict(p.split('=',1) for p in visit.splitlines()[0].split())
         assert int(head['seed'])==seed and head['falls']==head['open']
         if seed==232:
@@ -76,9 +102,34 @@ def check(log, seeds):
         assert re.findall(r'PROVINCE_SITE falls=(\d)', visit)==(['1','0'] if head['open']=='1' else [])
         if head['open']=='1':
             legs = visit.split('PROVINCE_SITE falls=')
+            if foam:
+                terrain,reach,paths,drop=falls[i]
+                assert f'ground={terrain} ' in visit and f'reach={reach} ' in legs[1]
+                assert abs(float(drop)-float(re.search(r'drop_m=([\d.]+)',legs[1])[1]))<.001
+                count,n=re.findall(r'PROVINCE_FOAM paths=(\d+) vertices=(\d+) registered=1',legs[1])[0]
+                total,alpha=re.findall(r'PROVINCE_FROTH vertices=(\d+) visible_alpha=(\d+) collision=0',legs[1])[0]
+                assert count==paths and n==total and 0<int(count)<=56
+                assert 80*int(count)<=int(n)<=136*int(count) and 0<int(alpha)<=int(n)
             first = re.findall(r'PROVINCE_EYE .*?distance_m=([\d.]+)',legs[0])
             bank = re.findall(r'PROVINCE_EYE .*?distance_m=([\d.]+)',legs[1])
             assert first and bank and float(first[-1])>1. and float(bank[-1])-float(first[-1])>1.
+        if folder is not None:
+            assert head['open']=='1'
+            assert [leg.count('PROVINCE_PHOTO ') for leg in legs]==[2,1,0]
+            files=re.findall(r'PROVINCE_PHOTO saved=1 file=(ScreenShot\d+\.png)',visit)
+            assert len(files)==3 and visit.count('GENESIS_PHOTO position=')==3
+            for file in files:
+                assert file not in seen
+                seen.add(file)
+                path=folder/file
+                assert path.stat().st_size>4096
+                with path.open('rb') as f:
+                    assert f.read(8)==b'\x89PNG\r\n\x1a\n'
+                    f.seek(16)
+                    assert int.from_bytes(f.read(4),'big')==1280 and int.from_bytes(f.read(4),'big')==720
+                    f.seek(-12,2)
+                    assert f.read()==b'\x00\x00\x00\x00IEND\xaeB\x60\x82'
+            print('photos',seed,*files)
         fields = dict(p.split('=',1) for p in result.split())
         assert fields['restored']=='1' and float(fields['distance_m'])>1.
         eye = re.findall(r'PROVINCE_EYE frame=\d+ high=(\d) distance_m=([\d.]+) feet=(\S+) eye=(\S+)', visit)
@@ -90,12 +141,36 @@ def check(log, seeds):
         print(visit.splitlines()[0], result)
 
 
+def compare(control, trial):
+    def records(path):
+        data=path.read_text(encoding="utf8", errors="replace")
+        return re.findall(r'PROVINCE_(?:TREE|FIELD|GROVE|GRID|WALK|SITE) [^\r\n]+',data)
+    a,b=records(control),records(trial)
+    if len(a)!=len(b) or not a:
+        raise ValueError(f'coverage changed from {len(a)} to {len(b)}')
+    for i,(first,second) in enumerate(zip(a,b)):
+        if first!=second:
+            raise ValueError(f'record {i} changed from {first} to {second}')
+    print('matched',len(a),'ordered tree, grass, terrain, bank and walking records')
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('seeds',type=int,nargs='*')
     parser.add_argument('--check', type=Path)
+    parser.add_argument('--cancel', action='store_true')
+    parser.add_argument('--foam', action='store_true')
+    parser.add_argument('--compare', type=Path)
+    parser.add_argument('--photos',type=Path,help='absolute profile screenshots directory')
     args=parser.parse_args()
+    if args.compare and not args.check:
+        parser.error('--compare requires --check')
     if args.check:
-        check(args.check,args.seeds or [232])
+        seeds=args.seeds or [232]
+        check(args.check,seeds,args.cancel,args.foam,args.photos)
+        if args.compare:
+            baseline=args.compare.read_text(encoding="utf8",errors="replace")
+            check(args.compare,seeds,'PROVINCE_ABORT' in baseline,'PROVINCE_FOAM paths=' in baseline)
+            compare(args.compare,args.check)
     else:
-        print(route(args.seeds or [232]))
+        print(route(args.seeds or [232],args.cancel,args.photos is not None))
