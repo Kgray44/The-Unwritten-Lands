@@ -29,6 +29,10 @@ def route(low=False, third=False, seam=False):
     for frame in (1207, 1223, 1245, 1258, 1265, 1277, 1285, 1312, 1332):
         events[frame] = "HookPierWoodRead"
 
+    if not low and not seam:
+        # Include the opening and initial retreat, before the final dock.
+        for frame in (1287, 1289, 1290, 1291):
+            events[frame] = "Shot ShowUI"
     if seam:
         # Stay on the wind control past the first terrain edge. Never insert
         # a blocker or alter the floor. Require the actual refusal and release.
@@ -53,7 +57,12 @@ def verify(text, low=False, third=False, seam=False):
     commands = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
     assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third, seam)
     assert re.search(r'TETHER_DRAW .*?first=' + str(int(not third)) + r'\b', text)
-    for tag in ("WOOD_START ", "TETHER_DRAW ", "TETHER_STOW ", "cue=1 stage=2 "):
+    # A close impact can resolve in the firing tick, superseding the Fired cue.
+    hits = re.findall(r"WOOD_HIT stem=876183355565 item=(\d+) form=202 height=([\d.]+)", text)
+    assert len(hits) == 1 and text.count("WOOD_HIT ") == 1
+    item, height = hits[0]
+    assert (75 < float(height) < 125) if low else (190 < float(height) < 245)
+    for tag in ("WOOD_START ", "TETHER_DRAW ", "TETHER_STOW "):
         assert text.count(tag) == 1, tag
     rows = [dict((k, float(v)) for k, v in re.findall(r"(\w+)=(-?[\d.]+)", s))
             for s in re.findall(r"WOOD_READ .*", text)]
@@ -66,7 +75,7 @@ def verify(text, low=False, third=False, seam=False):
         print("Low strike refused without charge")
         return
     assert re.search(r"WOOD_FLOOR .*on=1 ok=1 .*groundNs=[1-9]", text)
-    assert "WOOD_MATCH stem=876183355565 " in text
+    assert f"WOOD_MATCH stem=876183355565 item={item} " in text
     assert text.count("WOOD_GRIP paid=54.000 ") == text.count("REEL_START ") == 1
     if seam:
         assert rows[1]["attached"] and min(r["y"] for r in rows) < rows[0]["y"] - 5
@@ -106,7 +115,7 @@ def run(key, mode):
                "-UserDir=" + folder.as_posix(), "-abslog=" + log.as_posix(), "-Deterministic", "-fps=24",
                "-seconds=60", "-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES=1390", "-csvExecCmds=" + script]
     if not beam:
-        command.append("-WoodGripReview")
+        command.extend(["-WoodGripReview", "-TetherNaturalReview"])
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
     if code:
         raise SystemExit(code)

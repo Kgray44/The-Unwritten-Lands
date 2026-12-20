@@ -23,11 +23,11 @@ private:
     TWeakObjectPtr<AIsland> GroundOwner;
     bool Tree=false;
     bool Resting=false;
-    FVector StartNormal{};
+    FVector StartNormal{},StartImpact{};
 
     // Query the actual character floor. A cached floor can refer to the
     // last walking frame before the custom movement mode took over.
-    bool WoodFloor(FVector& Normal) const
+    bool WoodFloor(FVector& Normal,FVector& Impact) const
     {
         auto* Land=GroundOwner.Get();
         auto* Surface=Land ? FGrappleGround::FloorMesh(*Land) : nullptr;
@@ -43,6 +43,8 @@ private:
         if (!Floor.IsWalkableFloor() || !(Gap>=0. && Gap<=3.) || !Hit.IsValidBlockingHit() ||
             Hit.GetComponent()!=Surface || Hit.GetActor()!=Land ||
             Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized()) return false;
+        Impact=Hit.ImpactPoint;
+        if (Impact.ContainsNaN()) return false;
         Normal=FVector(Hit.ImpactNormal).GetSafeNormal();
         return Normal.Z>0.;
     }
@@ -98,15 +100,17 @@ private:
             // path after the sweep while the movement can still roll back.
             // Keep a floor-supported step only if support is still real at
             // its swept endpoint. Loss or a crease cannot create a bridge.
-            FVector EndNormal{};
+            FVector EndNormal{},EndImpact{};
             const bool OnPlane=Host.Tree && (Host.Resting || P.A.GroundNs!=L::Point{});
-            const bool FloorOk=!OnPlane || (Host.WoodFloor(EndNormal) &&
+            const bool FloorOk=!OnPlane || (Host.WoodFloor(EndNormal,EndImpact) &&
+                FMath::Abs((EndImpact-Host.StartImpact)|Host.StartNormal)<=.01 &&
                 EndNormal.Equals(Host.StartNormal,1.e-5) &&
                 FMath::Abs(FinalVelocity|EndNormal)<=1.e-5);
             Complete=FloorOk && Host.Revalidate(Host.Walker,P.Tag,TargetMount,Host.Fixed) &&
                 Host.Eligible() && FMath::IsFinite(Host.Joules) && Host.Joules>=Debit;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (Host.Tree && FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")))
+            static const bool ReviewFloor=FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview"));
+            if (Host.Tree && ReviewFloor)
                 UE_LOG(LogTemp,Display,TEXT("WOOD_FLOOR step=%llu rest=%d on=%d ok=%d start=%s end=%s groundNs=%.6f speed=%.5f"),
                     P.Tag.Step,int(Host.Resting),int(OnPlane),int(FloorOk),*Host.StartNormal.ToString(),
                     *EndNormal.ToString(),P.A.GroundNs.Size(),FinalVelocity.Size());
@@ -157,7 +161,7 @@ public:
             if (!GroundOwner.IsValid()) return Outcome::Invalid;
             StartNormal=FVector::ZeroVector;
             Resting=false;
-            if (WoodFloor(StartNormal))
+            if (WoodFloor(StartNormal,StartImpact))
             {
                 Resting=V.IsZero() && Rope.Read().SlackM>1.e-9;
                 if (Resting) Transfer::RestOnFloor(F,Rope.Read(),true);

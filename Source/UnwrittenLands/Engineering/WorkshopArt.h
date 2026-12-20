@@ -631,13 +631,23 @@ private:
             else if (P.Type==Kind::Limit)
             {
                 const auto& H=C.Network.Lift;
-                const double Goal=!Tint && P.Pressed && H.RollerM>0. ?
-                    FMath::Clamp(.025+2.6*(C.Power.HeightM-H.RollerM),.025,.37) : 0.;
-                const double Before=Model.Blade.At;
-                Model.Blade.To(Goal,36.,Seconds);
-                Cooling|=Model.Blade.Moving(Goal);
-                if (Moved || Before!=Model.Blade.At)
-                    Housing->SetRelativeLocationAndRotation(Centre,Fixed*FQuat(FVector::RightVector,Model.Blade.At));
+                // First contact is exactly 7.8 cm above the shoe and
+                // 2.5 + 1.7 cm below the limit. Follow the physical lift
+                // continuously, including a reload under the holding brake.
+                // Contact hysteresis is electrical and cannot lift the arm.
+                const double Rise=!Tint && H.Limit>=0 && H.RollerM>0. &&
+                    P.Id==L.Parts[H.Limit].Id ? (C.Power.HeightM-H.RollerM)*100. : 0.;
+                constexpr double Arm=44.5-6.6,Drop=2.5;
+                const double Goal=Rise<=0. ? 0. : FMath::Min(.45,
+                    std::atan2(Drop,Arm)+std::asin(std::clamp((Rise-Drop)/std::hypot(Arm,Drop),-1.,1.)));
+                if (Moved || Model.Blade.At!=Goal)
+                {
+                    const FVector Pivot(-6.6,0.,0.);
+                    const FQuat Rotation(FVector::RightVector,Goal);
+                    Housing->SetRelativeLocationAndRotation(
+                        Centre+Fixed.RotateVector(Pivot-Rotation.RotateVector(Pivot)),Fixed*Rotation);
+                    Model.Blade.At=Goal;
+                }
             }
             else if (P.Type==Kind::Switch)
             {

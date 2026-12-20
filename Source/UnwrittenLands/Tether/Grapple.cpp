@@ -253,6 +253,9 @@ struct FGrapple::FDevice
                 UE_LOG(LogTemp,Display,TEXT("TETHER_NATURAL stage=%s witness=%d mesh=%s item=%d face=%d form=%u localZ=%.4f radialError=%.4f pawnItem=%d gap=%.4f"),
                     Report.Stage,int(Found),*GetNameSafe(Group->GetStaticMesh()),First.Item,First.FaceIndex,
                     Report.Form,Report.Height,Report.RadiusError,Report.PhysicalItem,Report.ImpactGap);
+                if (Found && FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")))
+                    UE_LOG(LogTemp,Display,TEXT("WOOD_HIT stem=%llu item=%d form=%u height=%.4f"),
+                        Witness.Stem,First.Item,Witness.Form,Witness.Local.Z*Witness.Pose.GetScale3D().Z);
             }
         }
 #endif
