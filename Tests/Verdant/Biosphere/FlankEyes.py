@@ -1,6 +1,6 @@
 """Paired at-rest, L1 mask and clearance diagnostics on the same accepted adults.
 
-FlankEyes.py ARBOR_ROOT SURVEY_LOG TREES_BIN. A55 meshes come from
+FlankEyes.py ARBOR_ROOT SURVEY_LOG TREES_BIN. A55 and optional A56 meshes come from
 TreeModel::Build in the very same survey. This reader never chooses sites.
 """
 from pathlib import Path
@@ -50,9 +50,14 @@ class Meshes:
         self.origin = np.array(key[-2:],float)
         x, y = (int(a/64) for a in self.origin)
         head = struct.unpack("<9Q",src.read(72))
-        assert head == (0x56334135354c3101, seed, *[int(a,16) for a in key[1:6]], x+16, y+16)
+        self.maples = head[0] == 0x56334135364c3101
+        assert head[0] in (0x56334135354c3101,0x56334135364c3101)
+        assert head[1:] == (seed, *[int(a,16) for a in key[1:6]], x+16, y+16)
         assert set(owners) == {(seed,x+i,y+j) for i in range(-4,4) for j in range(-4,4)}
-        wanted = {i for i,r in rows.items() if r[:3] == (0,101,1)}
+        types = {(0,101,1)}
+        if self.maples:
+            types.update(((0,202,2),(0,203,2)))
+        wanted = {i for i,r in rows.items() if r[:3] in types}
         assert wanted == {i for i,(_,t) in plans.items()
                           if x-1 <= t[0]//64 <= x and y-1 <= t[1]//64 <= y}
         triangles = 0
@@ -66,20 +71,27 @@ class Meshes:
             cs, sn = scale*np.cos(angle), scale*np.sin(angle)
             expected = [[px-self.origin[0],py-self.origin[1],pz],[cs,sn,0],[-sn,cs,0],[0,0,scale]]
             assert np.allclose(frame,expected,rtol=0.,atol=1.e-12)
-            self.offsets[ident] = (src.tell(),nv,ni)
+            self.offsets[ident] = (src.tell(),nv,ni,stamp,rows[ident][1])
             src.seek(20*nv+2*ni,1)
             triangles += ni//3
         assert struct.unpack("<3Q",src.read(24)) == (0,len(wanted),triangles)
         assert not src.read(1)
 
     def get(self, ident):
-        pos, nv, ni = self.offsets[ident]
+        pos, nv, ni, stamp, code = self.offsets[ident]
         self.src.seek(pos)
         vertices = np.frombuffer(self.src.read(20*nv),dtype="<f4").reshape(nv,5)
         indices = np.frombuffer(self.src.read(2*ni),dtype="<u2").reshape(-1,3)
         assert indices.size == ni and indices.max() < nv and np.isfinite(vertices).all()
         tri = vertices[indices].astype(float)
-        return tri[:,:,:3]*.01, tri[:,:,3:], 1
+        uv = tri[:,:,3:]
+        if code != 101:
+            assert self.maples and code in (202,203)
+            # Enclosure accepts() evaluates the original 4.5*v at rest.
+            # Reparameterize its linear coordinate to the actual (4+phase)*v
+            # before barycentric interpolation. Opaque regions ignore V.
+            uv[:,:,1] *= (4.+((stamp >> 32) & 1023)/1024.)/4.5
+        return tri[:,:,:3]*.01, uv, code//100
 
 
 def signature(rows, layer):
@@ -99,7 +111,7 @@ def report(grid, sample, trees, trial, meshes, alpha):
     xy = (np.arange(E.N)-(E.N-1)*.5)*E.Pitch
     x,y = np.meshgrid(xy+eye[0],xy+eye[1])
     ground = P.elevation(grid,x.ravel(),y.ravel())-eye[2]
-    fixed, plain, grown = (P.Layer(sky) for _ in range(3))
+    fixed, plain, grown, deep, sugar = (P.Layer(sky) for _ in range(5))
     for ident,r in trees.items():
         if r[0]:
             continue
@@ -108,12 +120,22 @@ def report(grid, sample, trees, trial, meshes, alpha):
                 continue
             plain.add(r,eye,alpha,ground,False)
             grown.add(r,eye,alpha,ground,False,meshes.get(ident))
+        elif meshes.maples and r[1] in (202,203):
+            assert r[2] == 2
+            if max(abs(r[-1][0,:2]-eye[:2])) > r[4]+20.:
+                continue
+            deep.add(r,eye,alpha,ground,False)
+            sugar.add(r,eye,alpha,ground,False,meshes.get(ident))
         else:
             fixed.add(r,eye,alpha,ground,False)
-    parent = P.Layer(sky).merge([fixed,grown])
-    original = P.Layer(sky).merge([fixed,plain])
-    assert original.meshes == parent.meshes
-    cases = [("A31",original),("A55",parent)]
+    original = P.Layer(sky).merge([fixed,plain,deep])
+    spruce = P.Layer(sky).merge([fixed,grown,deep])
+    parent = P.Layer(sky).merge([fixed,grown,sugar]) if meshes.maples else spruce
+    assert original.meshes == spruce.meshes == parent.meshes
+    adult = "A55+A56" if meshes.maples else "A55"
+    cases = [("A31",original),("A55light" if meshes.maples else "A55",spruce)]
+    if meshes.maples:
+        cases.append((adult,parent))
     for label, rows in (("control",trees),("flank",trial)):
         shrub, maple, underleaf, floor = (P.Layer(sky) for _ in range(4))
         for r in rows.values():
@@ -134,9 +156,9 @@ def report(grid, sample, trees, trial, meshes, alpha):
     uphill, downhill = z8>1.6, z8< -1.6
     control = dict(cases)["controlAll"]
     for label,layer in cases:
-        # The two tree arms differ only in 101 geometry. All lower arms
-        # share A55. Keep placement and 206 presentation contrasts apart.
-        compare = {"A31":"A31","A55":"A31","controlWood":"A55","controlAll":"A55",
+        # Isolate each tree family before changing any of the lower layers.
+        compare = {"A31":"A31","A55":"A31","A55light":"A31","A55+A56":"A55light",
+                   "controlWood":adult,"controlAll":adult,
                    "controlA52":"controlAll","flankWood":"controlWood",
                    "flankAll":"controlAll","flankA52":"flankAll"}[label]
         before = dict(cases)[compare]
@@ -154,7 +176,7 @@ def report(grid, sample, trees, trial, meshes, alpha):
             added = layer.tris-parent.tris
             baseline = (parent.depth[j]>20.) & (earth[j]>20.)
             unique = (far & baseline).mean()
-            efficiency = 100000.*unique/added if added>0 and label not in ("A31","A55") else ""
+            efficiency = 100000.*unique/added if added>0 and label.startswith(("control","flank")) else ""
             yield [label,compare,h,*layer.bands.mean(axis=1),*layer.sky.report(),soil.mean(),hit.mean(),
                    gap.mean(),far.mean(),gained.mean(),lost.mean(),arc,med,layer.meshes,layer.tris,
                    layer.tris-before.tris,layer.tris-control.tris,efficiency,

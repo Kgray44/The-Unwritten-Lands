@@ -5,6 +5,9 @@
 #include "FlankSurvey.h"
 #include "ThicketSurvey.h"
 #include "Verdant/Arbor/TreeGeometry.h"
+#ifdef V3_BRANCHES
+#include "Verdant/Biosphere/ProvinceModelMesh.h"
+#endif
 
 // One potential-only paired control on already generated ground. This
 // fixture has an explicitly empty event ledger and no gameplay authority.
@@ -12,17 +15,24 @@ namespace FlankSurvey
 {
 namespace S=ForestSurvey;
 namespace M=Verdant::Arbor::TreeModel;
+#ifdef V3_BRANCHES
+namespace Selected=T::MixedModels;
+inline constexpr std::uint64_t Format=0x56334135364c3101ull;
+#else
+namespace Selected=T::Individuals;
+inline constexpr std::uint64_t Format=0x56334135354c3101ull;
+#endif
 static_assert(std::endian::native==std::endian::little && sizeof(float)==4 && sizeof(double)==8);
 static_assert(M::MaxVertices[1]==8000 && M::MaxIndices[1]==24000);
 struct Ledger
 {
     S::Atlas Atlas;
-    std::array<std::vector<A::Record>,S::Width*S::Width> Models;
-    std::optional<A::Batch> operator()(const T::Ticket& k,int x,int y) const
+    std::array<std::vector<Selected::Record>,S::Width*S::Width> Models;
+    std::optional<Selected::Batch> operator()(const T::Ticket& k,int x,int y) const
     {
         const auto rows=Atlas(k,x,y);
         if (!rows) return {};
-        return A::Batch{k,x,y,*rows,Models[S::K(x,y)]};
+        return Selected::Batch{k,x,y,*rows,Models[S::K(x,y)]};
     }
 };
 
@@ -39,7 +49,7 @@ unsigned Prepare(Ledger& dst,const T::Ticket& k,const Source& src,const S::Atlas
         const int x=x0+i,y=y0+j;
         const auto previous=control(control.Key,x,y);
         assert(previous);
-        auto job=std::make_unique<A::Plan>();
+        auto job=std::make_unique<Selected::Plan>();
         assert(job->Begin(k,control.Key,x,y));
         while (!job->Ready()) assert(job->Step(k,src,37));
         const auto b=job->Resolve(k);
@@ -51,17 +61,28 @@ unsigned Prepare(Ledger& dst,const T::Ticket& k,const Source& src,const S::Atlas
         t.Complete=true;
         const auto copy=dst(k,x,y);
         assert(copy && copy->Rows.size()==p.size());
+#ifdef V3_BRANCHES
+        assert(Selected::Verify(k,src,*copy));
+#endif
         unsigned local=0;
         for (std::size_t n=0;n<p.size();++n)
         {
             const auto& r=t.Trees[n];
+#ifdef V3_BRANCHES
+            const auto serial=Selected::Serial(p[n]);
+            assert(bool(serial)==Selected::Required(r));
+            if (!serial) continue;
+            assert(copy->Matches(k,n,r.Tree.Id,serial));
+#else
             assert(bool(p[n])==(r.Mount==T::Seat::Canopy101));
             if (!p[n]) continue;
             const auto& m=*p[n];
             assert(A::Verify(k,src,*copy,n,r.Tree.Id,m.Key));
+            const auto serial=m.Key;
+#endif
             ++local;
             std::printf("plan55 %u %d %d %llu %016llx %.17g %.17g %.17g %.17g %.17g\n",
-                k.Seed,x,y,m.Id,m.Key,r.Tree.X,r.Tree.Y,r.Tree.Z,r.Tree.Scale,r.Tree.Yaw);
+                k.Seed,x,y,r.Tree.Id,serial,r.Tree.X,r.Tree.Y,r.Tree.Z,r.Tree.Scale,r.Tree.Yaw);
         }
         models+=local;
         std::printf("owner55 %u %d %d %zu %u %016llx\n",k.Seed,x,y,t.Trees.size(),local,S::Hash(t.Trees));
@@ -77,7 +98,8 @@ void Put(std::FILE* file,const V& value)
 
 // Only xyz and UV0 at rest, exact Arbor L1. 1600 trees maximum,
 // each <= 208064 bytes. No writes to Content or overwrite of any file.
-inline void Geometry(const Ledger& src,const char* output,int x,int y)
+template<class Source>
+void Geometry([[maybe_unused]] const Source& surface,const Ledger& src,const char* output,int x,int y)
 {
     std::FILE* file=nullptr;
 #ifdef _MSC_VER
@@ -88,7 +110,7 @@ inline void Geometry(const Ledger& src,const char* output,int x,int y)
     assert(file);
 #endif
     const auto& k=src.Atlas.Key;
-    const std::uint64_t head[]={0x56334135354c3101ull,k.Seed,k.Layout,k.Terrain,k.Water,k.Occupancy,
+    const std::uint64_t head[]={Format,k.Seed,k.Layout,k.Terrain,k.Water,k.Occupancy,
         k.Ecology,unsigned(x+16),unsigned(y+16)};
     Put(file,head);
     M::Mesh mesh;
@@ -103,12 +125,22 @@ inline void Geometry(const Ledger& src,const char* output,int x,int y)
     {
         const auto b=src(k,i,j);
         assert(b);
+#ifdef V3_BRANCHES
+        const auto paired=Selected::Certified::Bind(k,surface,*b);
+        assert(paired);
+#endif
         for (std::size_t n=0;n<b->Rows.size();++n)
         {
             const auto& t=b->Rows[n].Tree;
+#ifdef V3_BRANCHES
+            if (!Selected::Required(b->Rows[n])) continue;
+            const auto tissue=paired->Emit(k,surface,n,1,mesh);
+            assert(tissue && (tissue->Material==Selected::Tissue::Spruce)==(t.Form==101));
+#else
             if (!b->Models[n]) continue;
             const auto& model=*b->Models[n];
             assert(M::Build(model,1,mesh) && b->Matches(k,n,mesh.Id,mesh.Key) && mesh.Lod==1);
+#endif
             const std::uint32_t nv=std::uint32_t(mesh.Vertices.size()),ni=std::uint32_t(mesh.Indices.size());
             assert(nv && nv<=8000 && ni && ni<=24000 && ni%3==0);
             const double pose[]={t.X,t.Y,t.Z,t.Scale,t.Yaw};
@@ -218,7 +250,7 @@ void Run(const T::Ticket& k,const Source& src,const S::Atlas& control,const char
     Arm(old,src,ledger->Atlas,parents,before,before,x,y);
     Arm(fresh,src,ledger->Atlas,parents,bias,after,x,y);
     assert(src.Current(k));
-    Geometry(*ledger,output,x,y);
+    Geometry(src,*ledger,output,x,y);
     std::printf("paired55 seed=%u models=%u potential_only=1\n",k.Seed,models);
 }
 }

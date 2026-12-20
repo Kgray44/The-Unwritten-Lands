@@ -1,7 +1,13 @@
 // Offline terrain opportunity only. NO admission, water certification,
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
+#if defined(V3_BRANCHES) && !defined(V3_FLANK)
+#error V3_BRANCHES requires V3_FLANK
+#endif
 #include "Verdant/Terra/ProvinceGround.h"
+#ifdef V3_HERO
+#include "IndividualSurvey.h"
+#endif
 #ifdef V3_MODELS
 #include "ModelSurvey.h"
 #endif
@@ -51,6 +57,16 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
     std::printf("district coverage=%d\n",int(habitats));
     complete=complete && habitats;
 #endif
+#ifdef V3_HERO
+    {
+        auto next=key;
+        next.Ecology^=0x5500000000000000ull;
+        const Potential heldHero{next,land};
+        const F::Surface original{chart,land,heldHero};
+        const auto heroes=S::Individuals::Inspect(next,original,*atlas);
+        if (!heroes.Hero) complete=false;
+    }
+#endif
 #ifdef V3_MODELS
     {
         auto next=key;
@@ -63,7 +79,11 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
 #endif
 #ifdef V3_FLANK
     auto grown=key;
+#ifdef V3_BRANCHES
+    grown.Ecology^=0x5601000000000000ull;
+#else
     grown.Ecology^=0x5500000000000000ull;
+#endif
     const Potential held{grown,land};
     const F::Surface study{chart,land,held};
     FlankSurvey::Run(grown,study,*atlas,output);

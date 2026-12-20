@@ -1,6 +1,9 @@
 #pragma once
 #include "ForestSurvey.h"
 #include "Verdant/Biosphere/ProvinceIndividuals.h"
+#ifdef V3_HERO
+#include "../../Landscape/HeroGaps.h"
+#endif
 
 // Optional on an already generated control atlas. The caller binds a
 // new ecological ticket to the same fixed ground, water and occupancy.
@@ -13,6 +16,9 @@ struct Totals
 {
     std::uint64_t Signature=14695981039346656037ull;
     unsigned Tiles{},RowsSeen{},Procedural{},Banks{},Hills{},Steep{},Other{};
+#ifdef V3_HERO
+    unsigned Hero{},Empty{};
+#endif
 };
 
 template<class Source>
@@ -75,6 +81,12 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
         out.Hills+=unsigned(r.Grade>.22);
     }
     assert(out.RowsSeen==out.Procedural+out.Other+out.Steep);
+#ifdef V3_HERO
+    const auto hero=Living::HeroGaps::First(k,src,*a);
+    assert(hero!=Living::HeroGaps::Outcome::Invalid);
+    out.Hero+=unsigned(hero==Living::HeroGaps::Outcome::Measured);
+    out.Empty+=unsigned(hero==Living::HeroGaps::Outcome::Empty);
+#endif
     incremental->Cancel();
     assert(!incremental->Resolve(k));
 }
@@ -97,6 +109,10 @@ Totals Inspect(const T::Ticket& k,const Source& src,const Atlas& frozen)
     std::printf("TreeModel seed=%u tiles=%u rows=%u models=%u hills=%u banks=%u steep_control=%u "
         "unchanged_other=%u bytes=%zu digest=%016llx\n",k.Seed,out.Tiles,out.RowsSeen,out.Procedural,
         out.Hills,out.Banks,out.Steep,out.Other,sizeof(A::Plan),out.Signature);
+#ifdef V3_HERO
+    assert(out.Tiles==out.Hero+out.Empty);
+    std::printf("hero55 seed=%u owners=%u measured=%u empty=%u\n",k.Seed,out.Tiles,out.Hero,out.Empty);
+#endif
     assert(out.Procedural>0);
     return out;
 }
