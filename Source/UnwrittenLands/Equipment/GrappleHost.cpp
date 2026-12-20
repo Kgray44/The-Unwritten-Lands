@@ -143,7 +143,7 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
     if (!Grapple)
     {
         const auto* Body=GetCharacter();
-        const auto* Foot=Body->GetMovementBase();
+        const auto* Foot=Cast<UPrimitiveComponent>(Body->GetMovementBaseObject());
         const auto* Land=Foot ? Cast<AIsland>(Foot->GetOwner()) : nullptr;
         if (!Land || !Land->Ready || !Land->IsWildwood() || Land->IsShowcase() ||
             !Land->ReadyValley() || Land->Recipe.ForestVersion!=2 || Land->AuthoredRevision!=1 ||

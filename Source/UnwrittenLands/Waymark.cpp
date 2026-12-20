@@ -456,7 +456,7 @@ void AHorizonController::SaveWaymark()
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
-    if (const auto* Foot=GetCharacter()->GetMovementBase(); Foot && Foot->ComponentHasTag(TEXT("TetherLandingHoist")))
+    if (const auto* Foot=Cast<UPrimitiveComponent>(GetCharacter()->GetMovementBaseObject()); Foot && Foot->ComponentHasTag(TEXT("TetherLandingHoist")))
     { JourneyResult(TEXT("Step off the lift onto dry ground to save.")); return; }
     if (!DryFooting(*GetCharacter(),*Island))
     { JourneyResult(TEXT("Find dry ground to save.")); return; }
