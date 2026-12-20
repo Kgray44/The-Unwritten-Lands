@@ -148,7 +148,8 @@ struct FTrial
         for (const auto& P:Sites->Parts)
             if (!ClearSite(P.X,P.Y,P.RadiusM))
             {
-                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=site x=%.6f y=%.6f radius=%.6f"),P.X,P.Y,P.RadiusM);
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=site event=%llu part=%u x=%.6f y=%.6f radius=%.6f"),
+                    uint64(P.Event),P.Ordinal,P.X,P.Y,P.RadiusM);
                 return false;
             }
         const std::span<const Wilds::Warren::Mouth> Survey(Offers.GetData(),size_t(Offers.Num()));

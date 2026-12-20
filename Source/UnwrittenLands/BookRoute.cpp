@@ -21,6 +21,7 @@
 #include "Camera/CameraComponent.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/Journey.h"
+#include "Landscape/LivingLandscape.h"
 #include "Hydrology/WaterQuery.h"
 #include "GameFramework/Character.h"
 #include "Verdant/Ecoregions/FieldWalk.h"
@@ -279,6 +280,11 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         P.Z=FMath::Max(P.Z,Base+84.);
         if (PC.GetWorld()->SweepTestByChannel(Origin.TransformPosition(P),Origin.TransformPosition(Target),
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(7.f))) return false;
+    }
+    else if (SampleSites && (Command==TEXT("StormLeft") || Command==TEXT("StormRight")))
+    {
+        const auto* Forest=PC.GetWorld()->GetSubsystem<ULivingLandscape>();
+        if (!Forest || !Forest->StormView(Island,Command==TEXT("StormRight"),P,Target)) return false;
     }
     else if (Family)
     {

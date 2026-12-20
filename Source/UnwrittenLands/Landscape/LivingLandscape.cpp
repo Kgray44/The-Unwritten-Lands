@@ -2181,6 +2181,48 @@ struct FWindwardStand
 };
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Two fixed, opposing survey eyes. A blocked side stays unavailable.
+// Use the same installation, terrain and surviving tree as airborne litter.
+bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FVector& TargetCm) const
+{
+    if (!Stand || !Stand->WoodTrial.Storm || !Island.GetWorld() ||
+        !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrStormWitness"))) return false;
+    const auto& Trial=Stand->WoodTrial;
+    const auto& Fallen=Trial.Storm->Fallen;
+    const auto Pose=Verdant::Relics::Bodies::Local(Fallen.Bed.Pose);
+    const auto& Body=Verdant::Relics::Bodies::OverturnBody.Segments[2];
+    const FVector Mid=50.*(Verdant::Relics::Bodies::Vector(Body.A)+Verdant::Relics::Bodies::Vector(Body.B));
+    TargetCm=Pose.TransformPosition(Mid);
+    EyeCm=Pose.TransformPosition(Mid+FVector(0.,Positive ? 385. : -385.,0.));
+    const auto Origin=Island.GetActorTransform();
+    double Height;
+    if (!Island.FloorAt(Origin.TransformPosition(EyeCm),Height)) return false;
+    EyeCm.Z=Height+158.;
+    Verdant::Zephyr::TrunkAir::Borrow Site;
+    if (!StormAir(Island,EyeCm*.01,Site)) return false;
+    const FVector Start=Origin.TransformPosition(EyeCm);
+    FHitResult Hit;
+    if (Island.GetWorld()->OverlapBlockingTestByChannel(Start,FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeSphere(20.f)) ||
+        !Island.GetWorld()->LineTraceSingleByChannel(Hit,Start,Origin.TransformPosition(TargetCm),ECC_Visibility) ||
+        Hit.bStartPenetrating || Hit.Item<0) return false;
+    for (const auto& Group:Trial.Host.Groups)
+    {
+        if (Group.Component.Get()!=Hit.GetComponent() || Hit.Item>=int32(Group.Items.size()) ||
+            Group.Items[Hit.Item].Event!=Fallen.Id) continue;
+        const auto* Trees=Island.ReadyCanopy();
+        const auto* Valley=Island.ReadyValley();
+        if (!Trees || !Valley) return false;
+        const FVector Probe=Pose.TransformPosition(Mid+FVector(0.,Positive ? 60. : -60.,0.));
+        const auto Floor=Trees->At(*Valley,Probe.X*.01,Probe.Y*.01);
+        if (!Floor || !(Floor->Sun>=0. && Floor->Sun<=1.)) return false;
+        UE_LOG(LogTemp,Display,TEXT("WOODLAND_VIEW generation=%llu event=%llu side=%d item=%d range_cm=%.3f canopy_sun=%.8f"),
+            uint64(Site.Generation),uint64(Fallen.Id),Positive ? 1 : -1,Hit.Item,Hit.Distance,Floor->Sun);
+        return true;
+    }
+    return false;
+}
+
 bool ULivingLandscape::StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zephyr::TrunkAir::Borrow& Out) const
 {
     if (!Stand || Stand->Owner.Get()!=&Island || Stand->Phase!=FWindwardStand::Complete ||
