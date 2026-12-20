@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
 #include "../Verdant/ForestAssets.h"
 #include "WayfinderII/Tide.h"
@@ -312,6 +313,50 @@ void SWayfinderMenu::BuildPage()
         {
             Add(TEXT("Workshop"),[this]{ Session->HUD->EnterWorkshop(); },TEXT("Solo"));
             Rows.Last().Hint=WorkshopHint;
+        }
+        if (Solo && Ready && !Showcase && Session->WorldProvider)
+        {
+            Add(TEXT("Survey a world"),[this]{
+                if (ChartOpen || LiveFitting || !Session->WorldProvider || !Session->Solo() ||
+                    !Session->IsReady() || !Session->Preferences.IsValid()) return;
+                CancelRead();
+                WoodlandPreview.Reset();
+                const uint32 Epoch=++Generation;
+                const auto Weak=SharedThis(this).ToWeakPtr();
+                const auto Profile=Session->Preferences;
+                const auto Island=Session->Island();
+                const TWeakObjectPtr<UWorld> World=Session->PC->GetWorld();
+                auto Actions=Session->WorldProvider();
+                Actions.Current=[Weak,Epoch,Profile,World,Island,Current=MoveTemp(Actions.Current)]{
+                    const auto Menu=Weak.Pin();
+                    return Menu && Menu->ChartOpen && Menu->Generation==Epoch && World.IsValid() &&
+                        Profile.IsValid() && Menu->Session->Preferences==Profile &&
+                        Menu->Session->PC.IsValid() && Menu->Session->PC->GetWorld()==World.Get() &&
+                        Menu->Session->Island()==Island && (!Current || Current());
+                };
+                const auto Return=[Weak,Epoch](bool Saved){
+                    const auto Menu=Weak.Pin();
+                    if (!Menu || !Menu->ChartOpen || Menu->Generation!=Epoch ||
+                        !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen() ||
+                        !Menu->Session->PC.IsValid() || !Menu->Session->Preferences.IsValid()) return;
+                    Menu->ChartOpen=false;
+                    if (Saved) Menu->Offset=0;
+                    Menu->Show(Saved ? EFieldPage::Journal : EFieldPage::Home,Saved ? 0 : Menu->HomeRow);
+                    if (Saved && Menu->WaymarksBegin!=INDEX_NONE &&
+                        Menu->WaymarksBegin+1<Menu->Rows.Num()-1)
+                        Menu->FocusRow(Menu->WaymarksBegin+1);
+                    Menu->FocusMenu();
+                };
+                Actions.Back=[Return]{Return(false);};
+                Actions.NoSavedJourneys=Session->PC->WaymarkPage(0,1).IsEmpty();
+                Actions.Saved=nullptr;
+                if (!Actions.NoSavedJourneys) Actions.Saved=[Return]{Return(true);};
+                ChartOpen=true;
+                const auto Panel=WayfinderII::WorldPreview(Session.ToSharedRef(),MoveTemp(Actions));
+                ChildSlot.Padding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)[Panel];
+                FSlateApplication::Get().SetKeyboardFocus(Panel);
+            },TEXT("2,048 m"));
+            Rows.Last().Hint=TEXT("Survey a new landscape before leaving. Previewing does not save or travel.");
         }
         FieldFooter=Rows.Num();
         Add(TEXT("Settings"), [this]{

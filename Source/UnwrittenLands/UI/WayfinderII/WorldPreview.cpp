@@ -1,9 +1,10 @@
 #include "WorldPreview.h"
-#include "ProvinceInk.h"
+#include "ProvincePreview.h"
 #include "WorldSheet.h"
 #include "ContactSheet.h"
 #include "Headland.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/SBoxPanel.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
@@ -25,6 +26,19 @@ bool AttachProvince(FWorldPreview& Out,const ProvinceInk::Print& Image,uint64 La
     if (Landing.IsSet() && Image.Angles &&
         Landing->Equals(FVector2D(Image.U,Image.V),1.e-7))
         for (int A:*Image.Angles) Out.SkylineTenths.Add(A);
+    return true;
+}
+
+bool Detail::AttachSurvey(FWorldPreview& Out,const ProvincePreview& Survey,const ProvinceReceipt& Retained,
+    TOptional<FVector2D> Landing)
+{
+    if (!Retained.Valid() || Retained!=Survey.Receipt || Survey.LandPercent>100 ||
+        Retained.ChartRevision!=Verdant::Province::Revision ||
+        !AttachProvince(Out,Survey.Image,Retained.Layout,Retained.Ground,Landing)) return false;
+    Out.Receipt=Retained;
+    Out.Title=TEXT("New world");
+    Out.Summary=FString::Printf(TEXT("2,048 m across     %u%% land     Edition %u"),
+        Survey.LandPercent,Retained.Version);
     return true;
 }
 
@@ -124,7 +138,20 @@ public:
 
 class SWorldPreview final : public SCompoundWidget
 {
-    enum class Choice : uint8 { Back, Roll, Begin, Saved };
+    enum class Choice : uint8 { Back, Roll, Begin, Saved, Reveal, EnterSeed, UseSeed, Erase,
+        Digit0,Digit1,Digit2,Digit3,Digit4,Digit5,Digit6,Digit7,Digit8,Digit9 };
+    ProvinceReceipt Receipt;
+    ProvinceDigits Digits;
+    TOptional<uint32> Requested;
+    FString Input;
+    bool TooLarge=false,Editing=false,Revealed=false,Travelling=false;
+    uint64 Submitted=0;
+    bool Surveying() const {return bool(Actions.Survey) && bool(Actions.Cancel) && bool(Actions.Current);}
+    bool CanLeave() const
+    {
+        return Map && Sheet.State==Stage::Preview && !Travelling && !Editing &&
+            (Actions.Survey ? (Receipt.Valid() && Spawn.IsSet() && bool(Actions.Commit)) : bool(Actions.Start));
+    }
     using Stage=WorldSheet::Stage;
     WorldSheet Sheet;
     TSharedPtr<FWayfinderSession> Owner;
@@ -144,7 +171,8 @@ class SWorldPreview final : public SCompoundWidget
     {
         return Sheet.State!=Stage::Closed && Owner && Player.IsValid() && HUD.IsValid() &&
             Owner->PC==Player && Owner->HUD==HUD && Player->GetHUD()==HUD.Get() &&
-            HUD->Session==Owner && HUD->IsFieldMenuOpen() && Owner->Preferences.IsValid() && Owner->Solo();
+            HUD->Session==Owner && HUD->IsFieldMenuOpen() && Owner->Preferences.IsValid() && Owner->Solo() &&
+            (!Actions.Current || Actions.Current());
     }
     void Drop(bool Close)
     {
@@ -152,20 +180,25 @@ class SWorldPreview final : public SCompoundWidget
         const bool Pending=Sheet.State==Stage::Loading;
         const uint64 Released=Sheet.Release(Close);
         Map.Reset();
+        Receipt={};
+        Digits={};
+        Input.Reset();
+        TooLarge=Editing=Revealed=false;
         Spawn.Reset();
         Skyline.Reset();
         if ((Pending || Released) && Actions.Cancel) Actions.Cancel(Released);
     }
-    void Request()
+    void Request(TOptional<uint32> Seed={})
     {
         if (!Live() || Sheet.State==Stage::Loading) return;
         Drop(false);
+        Requested=Seed;
         const uint64 Id=Sheet.Begin();
         if (!Id) return;
         Title=TEXT("New world");
         Summary=TEXT("Surveying the landscape…");
         Layout();
-        if (!Actions.Request || !Actions.Start || !Actions.Cancel)
+        if (Actions.Survey ? !Surveying() : (!Actions.Request || !Actions.Start || !Actions.Cancel))
         {
             Sheet.Finish(Id,0);
             Summary=TEXT("World generation is unavailable.");
@@ -173,19 +206,31 @@ class SWorldPreview final : public SCompoundWidget
             return;
         }
         const auto Weak=TWeakPtr<SWorldPreview>(SharedThis(this));
-        Actions.Request([Weak,Id,Release=Actions.Cancel](FWorldPreview Data,FString Error)
+        // Keep the first delivered ticket with the callback, even after
+        // travel has destroyed the widget. A replay must not cancel it.
+        const auto Delivered=MakeShared<uint64>(0);
+        FPreviewReady Ready=[Weak,Id,Delivered,Release=Actions.Cancel](FWorldPreview Data,FString Error)
         {
+            if (Data.Ticket && Data.Ticket==*Delivered) return;
+            if (Data.Ticket && !*Delivered) *Delivered=Data.Ticket;
             auto Self=Weak.Pin();
             if (!Self || !Self->Sheet.Awaiting(Id) || !Self->Live())
             {
-                if (Data.Ticket && (!Self || Data.Ticket!=Self->Sheet.Ticket)) Release(Data.Ticket);
+                if (Data.Ticket && (!Self || (Data.Ticket!=Self->Submitted && Data.Ticket!=Self->Sheet.Ticket)))
+                    Release(Data.Ticket);
                 return;
             }
             Self->Receive(Id,MoveTemp(Data),MoveTemp(Error));
-        });
+        };
+        if (Actions.Survey) Actions.Survey(Seed,MoveTemp(Ready));
+        else Actions.Request(MoveTemp(Ready));
     }
     void Receive(uint64 Id,FWorldPreview Data,FString Error)
     {
+        if (Actions.Survey && Error.IsEmpty() && (!Data.Receipt.Valid() ||
+            Data.Receipt.ChartRevision!=Verdant::Province::Revision ||
+            (Requested.IsSet() && Requested.GetValue()!=Data.Receipt.Seed)))
+            Error=TEXT("This survey no longer matches the requested world.");
         const auto UV=Data.SpawnUV.Get(FVector2D::ZeroVector);
         if (Error.IsEmpty() && Data.Ticket && WorldSheet::Shape(Data.WidthMetres,Data.Pixels.Num(),
             Data.SpawnUV.IsSet(),UV.X,UV.Y))
@@ -206,6 +251,8 @@ class SWorldPreview final : public SCompoundWidget
         if (Map)
         {
             Sheet.Finish(Id,Data.Ticket);
+            Receipt=Data.Receipt;
+            Revealed=Requested.IsSet();
             Spawn=Data.SpawnUV;
             if (Spawn.IsSet() && Data.SkylineTenths.Num()==36 &&
                 !Data.SkylineTenths.ContainsByPredicate([](int32 Angle){return Angle<0 || Angle>900;}))
@@ -221,11 +268,73 @@ class SWorldPreview final : public SCompoundWidget
         }
         Layout();
     }
+    void Digit(int Index,bool Typing=false)
+    {
+        if (!Editing || !Live()) return;
+        TooLarge=!Digits.Add(Index);
+        if (!TooLarge)
+        {
+            Input.AppendChar(TCHAR('0'+Index));
+            if (Typing) Selected=Choice::UseSeed;
+        }
+        Layout();
+    }
+    void StartSurvey()
+    {
+        // This exact draft becomes the host's responsibility before it can
+        // synchronously close the menu. A refusal must release it there.
+        const auto Identity=Receipt;
+        Submitted=Sheet.Release(false);
+        if (!Submitted) return;
+        Travelling=true;
+        Title=TEXT("Preparing your journey");
+        Summary=TEXT("Checking the landing and preparing the world…");
+        Layout();
+        const auto Weak=SharedThis(this).ToWeakPtr();
+        Actions.Commit(Submitted,Identity,[Weak,Key=Submitted](bool Accepted,FString Reason)
+        {
+            const auto Self=Weak.Pin();
+            if (!Self || !Self->Travelling || Self->Submitted!=Key || !Self->Live()) return;
+            Self->Travelling=false;
+            if (Accepted)
+            {
+                Self->Drop(true);
+                if (Self->Actions.Back) Self->Actions.Back();
+                return;
+            }
+            Self->Drop(false);
+            const auto Id=Self->Sheet.Begin();
+            Self->Sheet.Finish(Id,0);
+            Self->Title=TEXT("Journey not started");
+            Self->Summary=Reason.IsEmpty() ? FString(TEXT("Survey the landscape again.")) : Reason.Left(180);
+            Self->Layout();
+        });
+    }
     void Choose(Choice What,uint64 Page)
     {
-        if (Page!=LayoutId || Sheet.State==Stage::Closed || !Order.Contains(What)) return;
+        if (Page!=LayoutId || Travelling || Sheet.State==Stage::Closed || !Order.Contains(What)) return;
         const auto KeepAlive=SharedThis(this);
         (void)KeepAlive;
+        if (!Live()) {Drop(true);if (Actions.Back) Actions.Back();return;}
+        if (Editing)
+        {
+            if (What>=Choice::Digit0) {Digit(int(What)-int(Choice::Digit0));return;}
+            if (What==Choice::Erase)
+            {
+                TooLarge=false;
+                if (Digits.Count) {Digits.Erase(); Input.LeftChopInline(1);}
+                Layout();
+                return;
+            }
+            if (What==Choice::UseSeed && Digits.Count) {Request(TOptional<uint32>(Digits.Value));return;}
+            Editing=TooLarge=false;
+            Digits={};
+            Input.Reset();
+            Layout();
+            return;
+        }
+        if (What==Choice::Reveal) {Revealed=!Revealed;Layout();return;}
+        if (What==Choice::EnterSeed) {Editing=true;Layout();return;}
         if (What==Choice::Back || What==Choice::Saved)
         {
             Drop(true);
@@ -233,8 +342,9 @@ class SWorldPreview final : public SCompoundWidget
             else if (Actions.Back) Actions.Back();
             return;
         }
-        if (!Live()) {Drop(true);if (Actions.Back) Actions.Back();return;}
         if (What==Choice::Roll) {Request();return;}
+        if (What!=Choice::Begin || !CanLeave()) return;
+        if (Actions.Survey) {StartSurvey();return;}
         if (Map && Actions.Start)
         {
             const uint64 Ticket=Sheet.Take(Sheet.Generation);
@@ -262,7 +372,34 @@ class SWorldPreview final : public SCompoundWidget
                 .Text(FText::FromString(Text));
         };
         const auto Chart=SNew(SOverlay);
-        if (Map)
+        if (Editing)
+        {
+            const auto Pad=SNew(SUniformGridPanel).SlotPadding(FMargin(3));
+            for (int D=0;D<10;++D)
+            {
+                const Choice What=Choice(int(Choice::Digit0)+D);
+                Pad->AddSlot(D%5,D/5)
+                    [ SNew(SBox).WidthOverride(65).HeightOverride(60)
+                        [ SNew(SButton).ButtonStyle(Flat).IsFocusable(false).ContentPadding(0)
+                            .OnClicked_Lambda([this,What,Page]{Choose(What,Page);return FReply::Handled();})
+                            [ SNew(SBorder).BorderImage(White).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                                .BorderBackgroundColor_Lambda([this,What,Ink]{
+                                    return Selected==What ? Ink.Brass : Ink.Pine;
+                                })
+                                [ SNew(STextBlock).Font(Font("Bold",18))
+                                    .ColorAndOpacity_Lambda([this,What,Ink]{
+                                        return FSlateColor(Selected==What ? Ink.Deep : Ink.Ivory);
+                                    }).Text(FText::AsNumber(D)) ] ] ] ];
+            }
+            Chart->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+                [ SNew(SVerticalBox)
+                    +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+                        [Label(TEXT("WORLD SEED"),12,Ink.Brass)]
+                    +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,8,0,26)
+                        [Label(Input.IsEmpty() ? FString(TEXT("—")) : Input,26,Ink.Ivory)]
+                    +SVerticalBox::Slot().AutoHeight()[Pad] ];
+        }
+        else if (Map)
         {
             Chart->AddSlot()[Map.ToSharedRef()];
             Chart->AddSlot()[SNew(SSurveyFrame,Spawn,Ink).Visibility(EVisibility::HitTestInvisible)];
@@ -276,7 +413,7 @@ class SWorldPreview final : public SCompoundWidget
                         [Label(Sheet.State==Stage::Loading ? TEXT("Preparing map") : TEXT("No preview"),12,Ink.Ivory)] ];
         }
         const auto Relief=SNew(SVerticalBox);
-        if (Map && Skyline.Num()==36)
+        if (!Editing && Map && Skyline.Num()==36)
         {
             Relief->AddSlot().AutoHeight().Padding(0,4,0,0)
                 [Label(TEXT("Terrain at arrival     /     North clockwise"),11,Ink.Mist)];
@@ -288,6 +425,7 @@ class SWorldPreview final : public SCompoundWidget
             Relief->AddSlot().AutoHeight()[Bearings];
         }
         const auto Options=SNew(SVerticalBox);
+        const auto Prior=Selected;
         Order.Reset();
         Selected=Choice::Back;
         const FVector2D OpenCursor=FSlateApplication::Get().GetCursorPos();
@@ -315,13 +453,45 @@ class SWorldPreview final : public SCompoundWidget
         };
         // A completed request never moves keyboard focus onto an action
         // that can leave the current world.
-        Add(Choice::Back,TEXT("Cancel"));
-        if (Sheet.State==Stage::Preview) Add(Choice::Begin,TEXT("Start and save arrival"));
-        if (Sheet.State!=Stage::Loading && Actions.Request && Actions.Cancel && Actions.Start)
-            Add(Choice::Roll,Map ? TEXT("Another layout") : TEXT("Try again"));
-        if (Actions.Saved) Add(Choice::Saved,TEXT("Saved journeys"));
-        const auto Caption=Map ? (Spawn.IsSet() ? TEXT("128 m      North up      Diamond marks arrival") : TEXT("128 m      North up")) :
-            TEXT("Your current journey is unchanged.");
+        if (Editing)
+        {
+            Add(Choice::Back,TEXT("Back to survey"));
+            Add(Choice::Erase,TEXT("Erase last digit"));
+            if (Digits.Count && !TooLarge) Add(Choice::UseSeed,TEXT("Preview this seed"));
+            for (int I=0;I<10;++I) Order.Add(Choice(int(Choice::Digit0)+I));
+            if (Order.Contains(Prior)) Selected=Prior;
+        }
+        else if (!Travelling)
+        {
+            Add(Choice::Back,TEXT("Back"));
+            if (CanLeave()) Add(Choice::Begin,Actions.Survey ? TEXT("Create world and travel") : TEXT("Start and save arrival"));
+            if (Sheet.State!=Stage::Loading && (Surveying() || (Actions.Request && Actions.Cancel && Actions.Start)))
+            {
+                Add(Choice::Roll,Map ? TEXT("Another landscape") : TEXT("Try again"));
+                if (Surveying())
+                {
+                    if (Receipt.Valid()) Add(Choice::Reveal,Revealed ? TEXT("Hide seed") : TEXT("Show seed"));
+                    Add(Choice::EnterSeed,TEXT("Enter a seed"));
+                }
+            }
+            if (Actions.Saved) Add(Choice::Saved,TEXT("Saved journeys"));
+            else if (Actions.NoSavedJourneys)
+                Options->AddSlot().AutoHeight().Padding(0,8,0,0)[Label(TEXT("No saved journeys yet"),11,Ink.Mist)];
+        }
+        FString Caption=Editing ? FString(TEXT("Type a number or choose digits on the keypad.")) :
+            Map ? FString(TEXT("North up     128 m scale")) : FString(TEXT("Your current journey is unchanged."));
+        if (!Editing && Map && Spawn.IsSet()) Caption+=TEXT("     Diamond marks arrival");
+        if (!Editing && Revealed && Receipt.Valid())
+            Caption+=FString::Printf(TEXT("\nSeed   %u"),Receipt.Seed);
+        const FString Head=Editing ? FString(TEXT("Choose a landscape")) : Title;
+        const FString Info=Editing ? (TooLarge ? FString(TEXT("That seed is too large. Erase a digit and try again.")) :
+            FString(TEXT("Enter a number from 0 to 4294967295. Matching seeds recreate geography within the same edition."))) : Summary;
+        const FString Notice=Editing ? FString(TEXT("Previewing a seed does not create a save.")) :
+            Travelling ? FString(TEXT("Waiting for the world to open…")) :
+            Map && Actions.Survey && !CanLeave() ? FString(Spawn.IsSet() ?
+                TEXT("Preview only. World creation is unavailable.") : TEXT("Preview only. A landing has not been verified.")) :
+            CanLeave() ? FString(TEXT("Leaving will discard unsaved progress. Earlier saves stay in your journal.")) :
+                FString(TEXT("Earlier saves stay in your journal."));
         const auto Columns=SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                 [ SNew(SVerticalBox)
@@ -331,19 +501,19 @@ class SWorldPreview final : public SCompoundWidget
                     +SVerticalBox::Slot().AutoHeight().Padding(4,10,0,0)[Label(Caption,11,Ink.Mist,408.f)] ]
             +SHorizontalBox::Slot().Padding(32,0,0,0).VAlign(VAlign_Center)
                 [ SNew(SVerticalBox)
-                    +SVerticalBox::Slot().AutoHeight()[Label(TEXT("NEW WORLD     /     2,048 m across"),11,Ink.Brass)]
+                    +SVerticalBox::Slot().AutoHeight()[Label(TEXT("NEW WORLD     /     TERRAIN SURVEY"),11,Ink.Brass)]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,10)
                         [SNew(SBox).HeightOverride(50)
                             [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                                 .HAlign(HAlign_Left)
                                 [SNew(STextBlock).Font(Font("Light",27)).ColorAndOpacity(Ink.Ivory)
-                                    .Text(FText::FromString(Title))]]]
+                                    .Text(FText::FromString(Head))]]]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)
-                        [Label(Summary,13,Ink.Ivory,390.f)]
+                        [Label(Info,13,Ink.Ivory,390.f)]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,Skyline.IsEmpty() ? 0.f : 8.f)[Relief]
                     +SVerticalBox::Slot().AutoHeight()[Options]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)
-                        [Label(TEXT("Starting leaves this journey. Unsaved progress will be lost. Earlier saves stay in your journal."),12,Ink.Mist,390.f)] ];
+                        [Label(Notice,12,Ink.Mist,390.f)] ];
         ChildSlot
             [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Deep.CopyWithNewOpacity(.65f)).Padding(16)
                 [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
@@ -367,10 +537,35 @@ public:
     }
     ~SWorldPreview() override { Drop(true); }
     bool SupportsKeyboardFocus() const override { return true; }
+    void Tick(const FGeometry&,const double,const float) override
+    {
+        if (Sheet.State!=Stage::Closed && !Live())
+        {
+            Drop(true);
+            ChildSlot[SNullWidget::NullWidget];
+            if (Actions.Back) Actions.Back();
+        }
+    }
+    FReply OnKeyChar(const FGeometry&,const FCharacterEvent& Event) override
+    {
+        const auto Key=Event.GetCharacter();
+        if (Editing && Key>='0' && Key<='9' && !Event.IsControlDown() && !Event.IsAltDown())
+            Digit(int(Key-'0'),true);
+        return FReply::Handled();
+    }
     FReply OnKeyDown(const FGeometry&,const FKeyEvent& Event) override
     {
         const auto K=Event.GetKey();
-        if (K==EKeys::Up || K==EKeys::Left || K==EKeys::Gamepad_DPad_Up || K==EKeys::Gamepad_DPad_Left ||
+        if (Editing && Selected>=Choice::Digit0 &&
+            (K==EKeys::Up || K==EKeys::Gamepad_DPad_Up || K==EKeys::Down || K==EKeys::Gamepad_DPad_Down))
+        {
+            const int D=int(Selected)-int(Choice::Digit0);
+            const int Next=D+((K==EKeys::Up || K==EKeys::Gamepad_DPad_Up) ? -5 : 5);
+            Selected=Next<0 || Next>9 ? (Order.Contains(Choice::UseSeed) ? Choice::UseSeed : Choice::Back) :
+                Choice(int(Choice::Digit0)+Next);
+        }
+        else if (Editing && K==EKeys::BackSpace) Choose(Choice::Erase,LayoutId);
+        else if (K==EKeys::Up || K==EKeys::Left || K==EKeys::Gamepad_DPad_Up || K==EKeys::Gamepad_DPad_Left ||
             (K==EKeys::Tab && Event.IsShiftDown())) Step(-1);
         else if (K==EKeys::Down || K==EKeys::Right || K==EKeys::Tab ||
             K==EKeys::Gamepad_DPad_Down || K==EKeys::Gamepad_DPad_Right) Step(1);

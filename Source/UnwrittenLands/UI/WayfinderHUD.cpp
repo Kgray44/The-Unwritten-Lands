@@ -106,6 +106,7 @@ void AWayfinderHUD::BeginPlay()
     Player = OwnerPC->GetLocalPlayer();
     Viewport = Player->ViewportClient;
     Session = MakeShared<FWayfinderSession>();
+    if (GetNetMode()==NM_Standalone) Session->WorldProvider=&WayfinderII::NewProvinceSurvey;
     Session->HUD = this;
     Session->PC = OwnerPC;
     Session->Preferences = Player->GetSubsystem<UWayfinderPreferences>();

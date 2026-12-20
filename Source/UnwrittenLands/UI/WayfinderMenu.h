@@ -5,6 +5,7 @@
 #include "Hash/Blake3.h"
 #include "WayfinderPreferences.h"
 #include "WayfinderII/GestureInput.h"
+#include "WayfinderII/WorldPreview.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
 
@@ -35,6 +36,8 @@ namespace WayfinderII { class FTide; }
 class FWayfinderSession
 {
 public:
+    // Install per local session. The factory returns a new private draft scope.
+    TFunction<WayfinderII::FWorldActions()> WorldProvider;
     TSharedPtr<WayfinderII::FTide> Tide;
     WayfinderII::EGestureInput GestureInput=WayfinderII::EGestureInput::Protected;
     FString GestureFile;

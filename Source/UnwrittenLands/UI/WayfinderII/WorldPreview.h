@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "ProvinceReceipt.h"
 
 class FWayfinderSession;
 class SWidget;
@@ -7,7 +8,7 @@ class SWidget;
 namespace WayfinderII
 {
 // A north-up presentation raster from the exact retained generation draft.
-// Ticket is opaque and local. No seed, terrain synthesis or save path here.
+// The ticket and receipt are private to the open sheet, never logged.
 struct FWorldPreview
 {
     uint64 Ticket=0;
@@ -16,6 +17,7 @@ struct FWorldPreview
     TArray<FColor> Pixels;
     TOptional<FVector2D> SpawnUV;
     TArray<int32> SkylineTenths; // optional ground profile at the confirmed landing
+    ProvinceReceipt Receipt;
 };
 
 namespace ProvinceInk { struct Print; }
@@ -24,6 +26,13 @@ namespace ProvinceInk { struct Print; }
 bool AttachProvince(FWorldPreview& Out,const ProvinceInk::Print& Image,uint64 Layout,uint64 Terrain,
     TOptional<FVector2D> Landing);
 
+struct ProvincePreview;
+namespace Detail
+{
+bool AttachSurvey(FWorldPreview& Out,const ProvincePreview& Survey,const ProvinceReceipt& Retained,
+    TOptional<FVector2D> Landing);
+}
+using FTravelResult=TFunction<void(bool,FString)>;
 using FPreviewReady=TFunction<void(FWorldPreview,FString)>;
 struct FWorldActions
 {
@@ -34,7 +43,15 @@ struct FWorldActions
     TFunction<void(uint64)> Start;
     TFunction<void()> Back;
     TFunction<void()> Saved;
+    // Unset requests a fresh host seed. Zero is an explicit seed.
+    TFunction<void(TOptional<uint32>,FPreviewReady)> Survey;
+    // Ownership transfers on call, including refusal. Host consumes or releases
+    // the draft and completes exactly once. No save or travel during Survey.
+    TFunction<void(uint64,ProvinceReceipt,FTravelResult)> Commit;
+    TFunction<bool()> Current; // same owner, profile, menu and world
+    bool NoSavedJourneys=false;
 };
 
+FWorldActions NewProvinceSurvey();
 TSharedRef<SWidget> WorldPreview(TSharedRef<FWayfinderSession> Session,FWorldActions Actions);
 }
