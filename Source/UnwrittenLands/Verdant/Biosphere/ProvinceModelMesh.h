@@ -2,13 +2,14 @@
 #include "ProvinceModels.h"
 #include "ForestPacking.h"
 #include "../Arbor/MapleGeometry.h"
+#include "../Arbor/BirchGeometry.h"
 
 // Optional consumer of already accepted immutable batches. The owner must
 // retain the rows AND plans for this entire lifetime. No storage or grant
 // is published here. Generate a single requested LOD per worker call.
 namespace Verdant::Biosphere::ForestTiles::MixedModels
 {
-enum class Tissue { Spruce, SugarMaple };
+enum class Tissue { Spruce=0, SugarMaple=1, Birch=2 };
 struct Output
 {
     Tissue Material;
@@ -20,9 +21,10 @@ class Certified
     explicit Certified(const Batch& b):Bound(b){}
 public:
     template<class Source>
-    static std::optional<Certified> Bind(const Ticket& k,const Source& src,const Batch& b)
+    static std::optional<Certified> Bind(const Ticket& k,const Source& src,const Batch& b,
+                                         Palette expected=Palette::Pair)
     {
-        if (!Verify(k,src,b)) return {};
+        if (!Verify(k,src,b,expected)) return {};
         return Certified(b);
     }
     template<class Source>
@@ -38,8 +40,9 @@ public:
         discard();
         if (level>=4 || k!=Bound.Key || !src.Current(k) || index>=Bound.Rows.size()) return {};
         const auto& model=Bound.Models[index];
-        const auto id=Bound.Rows[index].Tree.Id,serial=Serial(model);
-        if (!Bound.Matches(k,index,id,serial)) return {};
+        const auto serial=Serial(model);
+        const auto binding=Bound.Binding(index);
+        if (!binding) return {};
         bool emitted=false;
         Output offer{Tissue::Spruce,double((serial>>32)&1023ull)/1024.};
         if (const auto* spruce=std::get_if<Spruce::Plan>(&model))
@@ -49,7 +52,12 @@ public:
             emitted=Maple::Build(*maple,level,out);
             offer.Material=Tissue::SugarMaple;
         }
-        if (!emitted || !Bound.Matches(k,index,out.Id,out.Key) || out.Lod!=level ||
+        else if (const auto* birch=std::get_if<Birch::Plan>(&model))
+        {
+            emitted=Birch::Build(*birch,level,out);
+            offer.Material=Tissue::Birch;
+        }
+        if (!emitted || unsigned(offer.Material)!=*binding || !Bound.Matches(k,index,out.Id,out.Key) || out.Lod!=level ||
             out.Vertices.empty() || out.Indices.empty() || out.Indices.size()%3 ||
             out.Vertices.size()>Spruce::MaxVertices[level] || out.Indices.size()>Spruce::MaxIndices[level] ||
             !src.Current(k))
