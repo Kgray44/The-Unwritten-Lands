@@ -7,7 +7,7 @@ Published at `69a01d3e` after Windows smoke checks, including Wildwood. Windows 
 * In solo, select **Survey a world** from the main menu or F10. Choose **Another landscape** or **Enter a seed** and preview the result. **Back** discards the survey. It cannot yet take you to that island. The existing valleys remain playable.
 * In **F10 → Workshop**, S places the starter, W starts wiring and Enter confirms a pair of posts. C drives or brakes the crank. Use P to measure between posts. Point at a wire and use Shift with the bracket keys for thinner or thicker wire. The battery starts empty and can supply a lamp after the crank stops. The board lasts for this visit. Some edit controls still look enabled during discharge in 149.
 * For the powered lift, enter **Explore Verdant Valleys → Wildwood** and stand still at the landing. Draw with 6, hold the right mouse button and aim up at the brass diamond. Hold the left button to climb, release it to brake and press S to lower. Hold W near the edge to step onto the deck.
-* Detailed map and battery measurements below came from the Development Editor. The Windows Wildwood smoke run logged a 4565 K key light and 218 wildlife sites. It did not measure a rendering speed improvement or qualify internet play.
+* Detailed map and battery measurements below came from the Development Editor. The Windows Wildwood smoke run logged a 4565 K key light and 218 wildlife members in 91 groups. It did not measure a rendering speed improvement or qualify internet play.
 
 ## One fallen spruce
 
