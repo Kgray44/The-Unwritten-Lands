@@ -26,6 +26,33 @@ struct FTrial
     std::optional<Survivor::Pair> Storm;
     std::optional<Woods::Yoke::Observation> Neighbour;
 
+    // A squirrel's home tree is an observed carrier only. It cannot
+    // substitute for an eligible timber attachment or grant a shelter.
+    static bool PineStudy()
+    {
+        return Wildwood::ReviewLayer(TEXT("PineGlade"));
+    }
+    TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> PineTrees;
+    int32 PineItem=INDEX_NONE;
+    FTransform PinePose;
+
+    bool StandingCurrent(AIsland& Island) const
+    {
+        if (!Storm || Ticket!=Storm->Generation || OwnerId!=Island.WorldId) return false;
+        if (!PineStudy()) return Storm->Fallen.Id==Survivor::StormLog && Neighbour &&
+            Woods::Yoke::Current(Island,*Neighbour);
+        auto* Trees=PineTrees.Get();
+        FTransform Actual;
+        if (!Trees || Trees!=Island.WildwoodCarrier() || Trees->GetOwner()!=&Island ||
+            !Trees->IsRegistered() || !Trees->IsQueryCollisionEnabled() ||
+            Trees->GetStaticMesh()!=Island.Spruce || !Trees->GetInstanceTransform(PineItem,Actual,true) ||
+            !Actual.Equals(PinePose,.001) || Storm->Fallen.Id!=Survivor::SpruceLog ||
+            Storm->Standing.Id!=876185976927ull || Storm->Standing.Form!=101 ||
+            Storm->Fallen.Neighbour!=Storm->Standing.Id) return false;
+        const auto* Body=Trees->GetBodyInstance(NAME_None,false,PineItem);
+        return Body && Body->IsValidBodyInstance();
+    }
+
     bool CurrentBed(const AIsland& Island) const
     {
         auto* Surface=Bed.Get();
@@ -73,6 +100,8 @@ struct FTrial
             Previous,int(Withdrew),int(!Host.Generation && Host.Groups.empty()));
         Bed.Reset();
         BedKey.Reset();
+        PineTrees.Reset();
+        PineItem=INDEX_NONE;
         Storm.reset();
         Neighbour.reset();
         Stage.clear();
@@ -208,7 +237,18 @@ struct FTrial
                 return Ticket==Observed && Rights.Current() && Island->WorldId==OwnerId &&
                     CurrentBed(*Island);
             };
-            Wildlife->InspectWindfall(*Island,*Sites,Host,Observed,ClearSite,StillCurrent);
+            const auto Measured=[&](const Survivor::Pair& Pair,int32 Index,const FTransform& Pose)
+            {
+                if (!PineStudy() || !StillCurrent() || !Host.Current(Observed)) return;
+                PineTrees=Island->WildwoodCarrier();
+                PineItem=Index;
+                PinePose=Pose;
+                Storm=Pair;
+                if (!StandingCurrent(*Island)) {Storm.reset(); return;}
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_STORM linked=1 generation=%llu event=%llu standing=%llu"),
+                    Ticket,uint64(Pair.Fallen.Id),uint64(Pair.Standing.Id));
+            };
+            Wildlife->InspectWindfall(*Island,*Sites,Host,Observed,ClearSite,StillCurrent,Measured);
             if (!StillCurrent() || !Host.Current(Observed)) return false;
         }
         if (RootBark())
@@ -218,7 +258,7 @@ struct FTrial
         }
         // Optional observation. One registration pass for the surviving spruce,
         // independent of any tether, mechanics or shelter assignment.
-        if (Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir")) &&
+        if (!PineStudy() && Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir")) &&
             Wildwood::ReviewLayer(TEXT("ZephyrBoleOnly")) && Island->MidstoryStand)
         {
             const auto Linked=[&](const Survivor::Pair& Pair,const FirstGrowth::Candidates& Source)

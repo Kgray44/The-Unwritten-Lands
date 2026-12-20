@@ -33,7 +33,7 @@ def commands(reverse=False):
     return intro + ",".join(schedule)
 
 
-def check(log, leaves=False, fitted=False):
+def check(log, leaves=False, fitted=False, *, pine=False):
     def need(ok, reason):
         if not ok:
             raise ValueError(reason)
@@ -45,13 +45,13 @@ def check(log, leaves=False, fitted=False):
     lines = log.splitlines()
     [(a, foot)], [(b, storm)], [(c, body)] = map(read, ["WOODLAND_FOOTING", "WOODLAND_STORM", "WOODLAND_BODY"])
     generation = body["generation"]
-    event = "9537249463940356182"
+    event = "9537249463941399647" if pine else "9537249463940356182"
     need(a < b < c and int(generation) > int(body["source"]) > 0 and
          body["installed"] == "1" and body["version"] == "3303" and
          body["stamp"] == "935b84b7db428fe9", "installation")
     need(foot["generation"] == storm["generation"] == generation and foot["ok"] == "1"
          and storm["linked"] == "1" and storm["event"] == event and
-         storm["standing"] == "876186304598", "forest pair")
+         storm["standing"] == ("876185976927" if pine else "876186304598"), "forest pair")
     views, sites, eyes, frames = map(read, ["WOODLAND_VIEW", "REGION_SITE", "RIDGE_EYE", "ZEPHYR_STORM"])
     need(len(views) == len(sites) == 2 and len(eyes) == 4, "required views")
     need(views[0][1]["item"] == views[1][1]["item"] and int(views[0][1]["item"]) >= 0, "log instance")

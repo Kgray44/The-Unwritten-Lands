@@ -119,11 +119,12 @@ def verify(text,revision,bark=False):
     return first,second
 
 
-def pine(text,visits,spring=False):
+def pine(text,visits,spring=False,*,single=False):
     """Read only after verify() has established both complete installations."""
     marker='WILDS_WINDFALL '
-    require(text.count(marker)==2,'expected one spruce check per visit')
-    require(text.count('WILDS_SPRING ')==(2 if spring else 0),'wrong spring mode or count')
+    expected=1 if single else 2
+    require(len(visits)==expected and text.count(marker)==expected,'expected one spruce check per visit')
+    require(text.count('WILDS_SPRING ')==(expected if spring else 0),'wrong spring mode or count')
     original=None
     for area,(_,generation,_) in zip(text.split('VALLEY_GENESIS recipe=8')[1:],visits,strict=True):
         check_exteriors(area,generation)

@@ -62,7 +62,7 @@ def main(ue):
     if {"-OriginalStudy147", "-BrushCoat", "-BrushWalkReview"} <= flags:
         review("rabbit", "StageBrushWalk.py", "stage", "approved_for_brush_walk", "Genesis.CheckBrushDraft")
     if {"-OriginalStudy147", "-PineWindfallReview"} <= flags:
-        review("squirrel", "PineCrossing.py", "stage", "approved_for_brush_walk", None)
+        review("squirrel", "PineCrossing.py", "retain" if "-SavePineDraft" in flags else "stage", "approved_for_brush_walk", None)
     checkpoint()
     check(drafts and not failures, "inspect per-body import failures "+str(failures))
 

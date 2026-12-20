@@ -15,6 +15,7 @@ class UInstancedStaticMeshComponent;
 struct FWildShelterSet;
 struct FWildWalk;
 namespace Verdant::Relics::FirstGrowth { struct Candidates; }
+namespace Verdant::Relics::Survivor { struct Pair; }
 namespace Verdant::Relics::Bodies { struct Den; struct FHost; }
 
 // Borrowed only during synchronous admission on the game thread.
@@ -102,7 +103,8 @@ public:
     // Optional synchronous observation after a successful V10 binding.
     bool InspectWindfall(const AIsland& Land,const Verdant::Relics::FirstGrowth::Candidates& Sites,
                          const Verdant::Relics::Bodies::FHost& Stage,uint64 Ticket,
-                         TFunctionRef<bool(double,double,double)> Ground,TFunctionRef<bool()> Rights) const;
+                         TFunctionRef<bool(double,double,double)> Ground,TFunctionRef<bool()> Rights,
+                         TFunctionRef<void(const Verdant::Relics::Survivor::Pair&,int32,const FTransform&)> Observe) const;
 #endif
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     // A local presentation lifetime, including frames with no visible subjects.

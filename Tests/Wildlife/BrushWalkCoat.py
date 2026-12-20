@@ -48,6 +48,22 @@ def coat(trial):
             and not trial.get_editor_property('approved_for_brush_walk') and
             trial.get_editor_property('source_digest')==field['PIN'][1],
             'new unapproved BrushWalk study required')
+    return _attach(trial,field,folder,name,ue)
+
+
+def pine_coat(trial,study):
+    import unreal as ue
+    args=set(ue.SystemLibrary.get_command_line().split())
+    pine=study['review']['shared']['ROOT']+'PineWindfall147'
+    require({'-OriginalStudy147','-PineWindfallReview','-WildDraft','-RenderOffscreen'}<=args and
+            ue.SystemLibrary.get_engine_version().startswith('5.9.') and
+            isinstance(trial,ue.WildRigStudy) and not trial.get_editor_property('approved_for_brush_walk') and
+            trial.get_path_name()==pine+'/DA_PineWindfall.DA_PineWindfall' and
+            trial.get_editor_property('source_digest')==study['PIN'][1],'fresh private pine draft only')
+    return _attach(trial,study,pine,'M_PineShortCoat',ue)
+
+
+def _attach(trial,field,folder,name,ue):
     model = trial.get_editor_property('author_body')
     require(isinstance(model,ue.SkeletalMesh) and model.get_path_name().startswith(folder+'/'),
             'different body')
@@ -92,5 +108,5 @@ def coat(trial):
     slot,=model.get_editor_property('materials')
     require(slot.get_editor_property('material_interface')==mat and
             not trial.get_editor_property('approved_for_brush_walk'),'coat readback')
-    ue.log('BRUSH_COAT new graph, unsaved, unapproved. Verify imported vertex colours and in-motion response.')
+    ue.log(('PINE_COAT' if name=='M_PineShortCoat' else 'BRUSH_COAT')+' new graph, unsaved, unapproved. Verify imported vertex colours and in-motion response.')
     return mat

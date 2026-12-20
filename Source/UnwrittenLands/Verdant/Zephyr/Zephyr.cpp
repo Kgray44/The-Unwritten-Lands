@@ -446,12 +446,12 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Motion.Observed && Motion.CatchLeaves && (Effect.Sliding || Effect.Embedded))
         UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BARK generation=%llu event=%llu tick=%llu sliding=%u embedded=%u drawn=%u framed=%u parent=%llu fitted=%d min_mm=%.5f max_mm=%.5f"),
-            uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),Effect.Sliding,Effect.Embedded,
+            uint64(Trunk.Generation),uint64(Trunk.SourceEvent),uint64(Trunk.Tick),Effect.Sliding,Effect.Embedded,
             Effect.Drawn,Effect.Framed,uint64(Effect.FirstParent),int(Motion.FitLeaves),
             1000.*Effect.NearestM,1000.*Effect.FarthestM);
     if (Motion.Observed)
         UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u cross=%.8f neg=%u pos=%u"),
-            uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),
+            uint64(Trunk.Generation),uint64(Trunk.SourceEvent),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),
             Effect.Sheltered,Effect.PeakLee,Effect.Retained,Effect.PeakCling,Effect.ChangedFans,
             Motion.Site->Axes(V{Air.Wind.X,Air.Wind.Y,0.}).Y,Effect.NegativeY,Effect.PositiveY);
 #endif

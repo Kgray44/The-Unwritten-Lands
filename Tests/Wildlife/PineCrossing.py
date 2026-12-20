@@ -76,6 +76,45 @@ def export():
     review['source'](LABEL)
 
 
+def crossing():
+    import struct
+    rows=[]
+    for j in range(95):
+        t=j/60.
+        for k,length in enumerate((landing.FLIGHT_SECONDS,landing.BRACE_SECONDS,*spring.DURATION)):
+            if t<length:
+                phase=t/length
+                c,f,_,n=(landing if k<2 else spring).frame(ROLES[k],phase)
+                origin=landing.sub(c,landing.mul(n,6.4))
+                rows.append(struct.pack('<I10f',k,phase,*origin,*f,*n))
+                break
+            t-=length
+    check(len(rows)==95,'frame count')
+    return b''.join(rows)
+
+
+def retain():
+    """Explicit unscheduled save in the private empty staging project only."""
+    import unreal as ue
+    root=HERE.parents[1]
+    flags=set(ue.SystemLibrary.get_command_line().split())
+    check(root.name.startswith('Fauna') and root.parent.name=='Tests' and
+          not any((root/f).exists() for f in ('Source','.git','Content/UnwrittenLands/Worlds')) and
+          {'-WildDraft','-SavePineDraft','-unattended','-RenderOffscreen','-SaveToUserDir'}<=flags,
+          'fresh private project only')
+    draft,objects=stage()
+    study=dict(PIN=PIN,LABEL=LABEL,review=review)
+    coat=runpy.run_path(str(HERE/'BrushWalkCoat.py'))['pine_coat'](draft,study)
+    assets=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
+    folder=review['shared']['ROOT']+LABEL+'147/'
+    for part in (coat,*objects,draft):
+        review['checkpoint']()
+        check(part.get_path_name().startswith(folder) and assets.save_loaded_asset(part,False),
+              'could not retain '+part.get_path_name())
+    ue.log('PINE_REVIEW retained unapproved '+draft.get_path_name())
+    return draft,objects
+
+
 def stage():
     import unreal as ue
     check('-PineWindfallReview' in ue.SystemLibrary.get_command_line().split(),'private windfall review required')

@@ -72,8 +72,7 @@ struct FSurvey
             S.Revision==A.AuthoredRevision && S.Phase==StandType::Complete &&
             A.Ready && A.ReadyCanopy() && A.ReadyValley() && T.Ticket==Ticket &&
             T.Host.Generation==Ticket && T.Storm && T.Storm->Generation==Ticket &&
-            T.Storm->Fallen.Id==SV::StormLog && T.Sites && T.Neighbour &&
-            T.CurrentBed(A) && T.Host.Current(Ticket) && W::Yoke::Current(A,*T.Neighbour);
+            T.Sites && T.CurrentBed(A) && T.Host.Current(Ticket) && T.StandingCurrent(A);
     }
 
     template<class StandType>

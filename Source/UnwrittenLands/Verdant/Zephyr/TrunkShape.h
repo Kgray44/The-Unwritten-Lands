@@ -7,10 +7,10 @@ namespace Verdant::Zephyr::TrunkAir
 {
 // A pure projection of the resolved windfall for both replay and rendering.
 // The caller still verifies live installation and generation before use.
-inline std::optional<Sample> Shape(const Relics::Event& event,bool roots)
+inline std::optional<Sample> Shape(const Relics::Event& event,bool roots,bool pine=false)
 {
-    if (event.Id!=Event || event.Code!=Relics::Uprooted || !event.RootPit ||
-        event.Neighbour!=876186304598ull || !event.Token) return {};
+    if (event.Id!=(pine ? Relics::Survivor::SpruceLog : Event) || event.Code!=Relics::Uprooted || !event.RootPit ||
+        event.Neighbour!=(pine ? 876185976927ull : 876186304598ull) || !event.Token) return {};
     const auto& pose=event.Bed.Pose;
     namespace B=Relics::Bodies;
     static_assert(Event==Relics::Survivor::StormLog && Receipt==Relics::Survivor::Receipt);

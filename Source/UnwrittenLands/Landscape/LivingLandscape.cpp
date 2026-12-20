@@ -2296,7 +2296,7 @@ bool ULivingLandscape::StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zep
         Stand->World!=Island.WorldId || Stand->Digest!=Island.Digest || Stand->Revision!=Island.AuthoredRevision)
         return false;
     const auto& Trial=Stand->WoodTrial;
-    if (!Trial.Storm || !Trial.Neighbour || !Trial.Ticket || Trial.Ticket!=Trial.Host.Generation) return false;
+    if (!Trial.Storm || !Trial.Ticket || Trial.Ticket!=Trial.Host.Generation) return false;
     // Drift retains particles to 20 m. The complete 9 x 3 x 1.3 m
     // transmission window lies within 10 m of the uprooted end.
     const auto& P=Trial.Storm->Fallen.Bed.Pose.Origin;
@@ -2304,7 +2304,7 @@ bool ULivingLandscape::StormAir(AIsland& Island,const FVector& EyeM,Verdant::Zep
     const auto* Ground=Island.ReadyValley();
     const auto* Trees=Island.ReadyCanopy();
     if (!Ground || !Trees || !Trial.CurrentBed(Island) ||
-        !Verdant::Biosphere::Woodland::Yoke::Current(Island,*Trial.Neighbour) ||
+        !Trial.StandingCurrent(Island) ||
         !Trial.Host.Current(Trial.Ticket)) return false;
     const auto View=Verdant::Zephyr::TrunkAir::ReadBody(Island,*Ground,*Trees,Trial,&*Trial.Storm);
     if (!View) return false;

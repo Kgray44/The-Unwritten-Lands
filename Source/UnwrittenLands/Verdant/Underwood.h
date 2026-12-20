@@ -307,7 +307,9 @@ struct FLayer
                 if (Wildwood::ReviewLayer(TEXT("WoodlandRecovery")))
                 {
                     Survivors=MakeUnique<W::Recovery::Capture>();
-                    if (!Survivors->Begin(*Sites,Reserved)) Survivors.Reset();
+                    const auto Event=Relics::Bodies::FTrial::PineStudy() ?
+                        Relics::Survivor::SpruceLog : Relics::Survivor::StormLog;
+                    if (!Survivors->Begin(*Sites,Reserved,Event)) Survivors.Reset();
                 }
             }
             else UE_LOG(LogTemp,Warning,TEXT("WOODLAND_BODY rejected=refit"));

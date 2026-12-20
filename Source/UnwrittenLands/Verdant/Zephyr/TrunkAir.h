@@ -127,7 +127,7 @@ struct Borrow
 {
     Sample Shape;
     const void* Owner{};
-    std::uint64_t Tick{},Snapshot{},Generation{};
+    std::uint64_t Tick{},Snapshot{},Generation{},SourceEvent{};
     const Sample* For(const void* island,std::uint64_t frame,std::uint64_t stand) const
     {
         return Owner && Owner==island && Tick==frame && Snapshot && Snapshot==stand ? &Shape : nullptr;

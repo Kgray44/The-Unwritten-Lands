@@ -11,7 +11,8 @@
 #if WITH_EDITOR
 bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
     const Verdant::Relics::FirstGrowth::Candidates& Sites,const Verdant::Relics::Bodies::FHost& Stage,
-    uint64 Ticket,TFunctionRef<bool(double,double,double)> Ground,TFunctionRef<bool()> Rights) const
+    uint64 Ticket,TFunctionRef<bool(double,double,double)> Ground,TFunctionRef<bool()> Rights,
+    TFunctionRef<void(const Verdant::Relics::Survivor::Pair&,int32,const FTransform&)> Observe) const
 {
 #if UE_BUILD_DEVELOPMENT
     namespace R=Verdant::Relics;
@@ -321,7 +322,10 @@ bool UWildlifeWorld::InspectWindfall(const AIsland& Land,
         return true;
     };
     if (!Lane(false)) return false;
-    return !FParse::Param(FCommandLine::Get(),TEXT("PineSpring")) || Lane(true);
+    if (!FParse::Param(FCommandLine::Get(),TEXT("PineSpring"))) return true;
+    if (!Lane(true)) return false;
+    Observe(*Pair,Index,Actual);
+    return true;
 #else
     return false;
 #endif

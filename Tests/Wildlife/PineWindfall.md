@@ -1,6 +1,9 @@
 # Pine squirrel and the signed Wildwood windfall
 
-**Isolated PASS for the recorded geometry. Native NOT RUN.** The 38 actual
+**Unreal Development Editor PASS for both routes on two visits.**
+Pine156A used -PineSpring and -PineWindfall. The same 3303 mesh,
+standing neighbour and all homes returned at generations 2 and 4.
+This checks the body path without assigning a squirrel. The 38 actual
 squirrels from Fringe146C stay in place. The nearest is 106.53 m from this
 standing parent. A squirrel cannot travel here from any of those homes
 within the existing 9.10 m limit. No resident is moved or added.
