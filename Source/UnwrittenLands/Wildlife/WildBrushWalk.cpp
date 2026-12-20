@@ -16,6 +16,9 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Rendering/ColorVertexBuffer.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/SkinWeightVertexBuffer.h"
 
@@ -113,6 +116,65 @@ static bool Ready(const UWildRigStudy& Study,const UAnimSequence* Clip)
         P.GetAllowCPUAccess() && P.GetVertexData() && P.GetNumVertices()==L.GetNumVertices() &&
         C.GetNumVertices()==L.GetNumVertices() && Weights && Weights->GetNeedsCPUAccess() &&
         Weights->GetNumVertices()==L.GetNumVertices() && Weights->GetDataVertexBuffer()->GetWeightData();
+}
+
+// One bounded editor check before hiding the incumbent on this visit. Compare
+// colour *at* each reference vertex, independent of order and seam splits.
+// See BrushPigment.py for the grid, quantization and negative controls.
+static bool Coat(const USkeletalMesh& Model,uint64 Generation)
+{
+    if (Model.GetMaterials()[0].MaterialInterface->GetPathName()!=
+        FString(Folder)+TEXT("M_BrushShortCoat.M_BrushShortCoat")) return false;
+    const auto& Buffers=Model.GetResourceForRendering()->LODRenderData[0].StaticVertexBuffers;
+    const auto& Colours=Buffers.ColorVertexBuffer;
+    if (!Colours.GetAllowCPUAccess() || !Colours.GetVertexData()) return false;
+    const FColor Palette[]={
+        {5,3,3,255},{6,4,3,255},{27,21,18,255},{35,23,17,255},
+        {49,25,16,255},{80,43,26,255},{103,44,34,255},{163,131,95,255}};
+    TArray<uint64> Rows;
+    Rows.Reserve(int32(Colours.GetNumVertices()));
+    int32 Rounded=0;
+    for (uint32 I=0; I<Colours.GetNumVertices(); ++I)
+    {
+        const auto V=Buffers.PositionVertexBuffer.VertexPosition(I);
+        const FColor C=Colours.VertexColor(I);
+        if (V.ContainsNaN() || V.GetAbsMax()>40.f || C.A!=255) return false;
+        // Preserve both wet pigments exactly. Only separated matte colours
+        // tolerate one code point of linear/sRGB round trip error.
+        const FColor* Match=nullptr;
+        for (const FColor& P:Palette)
+        {
+            const int32 E=P.R<9 ? 0 : 1;
+            if (FMath::Abs(int32(P.R)-int32(C.R))<=E && FMath::Abs(int32(P.G)-int32(C.G))<=E &&
+                FMath::Abs(int32(P.B)-int32(C.B))<=E)
+            {
+                Match=&P;
+                break;
+            }
+        }
+        if (!Match) return false;
+        Rounded+=int32(C!=*Match);
+        const auto Cell=[](double X,double Offset) -> uint64
+        {
+            return uint64(4096+FMath::FloorToInt((X-Offset)*100.));
+        };
+        Rows.Add((Cell(V.X,.007962)<<50)|(Cell(V.Y,.005854)<<37)|(Cell(V.Z,.009917)<<24)|
+                 (uint64(Match->R)<<16)|(uint64(Match->G)<<8)|uint64(Match->B));
+    }
+    Rows.Sort();
+    uint64 Stamp=14695981039346656037ull;
+    int32 Unique=0,Wet=0;
+    for (int32 I=0; I<Rows.Num(); ++I)
+    {
+        if (I && Rows[I]==Rows[I-1]) continue;
+        if (I && (Rows[I]>>24)==(Rows[I-1]>>24)) return false;
+        ++Unique;
+        Wet+=int32(((Rows[I]>>16)&255ull)<9);
+        Stamp=(Stamp^Rows[I])*1099511628211ull;
+    }
+    UE_LOG(LogTemp,Display,TEXT("WILDS_COAT generation=%llu vertices=%d unique=%d wet=%d rounded=%d stamp=%llu"),
+        Generation,Rows.Num(),Unique,Wet,Rounded,Stamp);
+    return Unique==1660 && Wet==120 && Stamp==6353926943150300019ull;
 }
 
 static bool PoseBody(UPoseableMeshComponent& Body,const UAnimSequence& Clip,double Phase)
@@ -258,6 +320,8 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     if (!B::Ready(*Study,Clip) ||
         !(Clip->GetFName()==Role || Clip->GetName().EndsWith(FString(TEXT("_"))+Part.Role,
           ESearchCase::IgnoreCase))) return Fail(TEXT("binding"));
+    if (Last<0. && FParse::Param(FCommandLine::Get(),TEXT("WarrenCoatAudit")) &&
+        !B::Coat(*Study->AuthorBody.Get(),Generation)) return Fail(TEXT("coat"));
     const double Yaw=FMath::FindDeltaAngleDegrees(In.Rotation().Yaw,Site.RabbitYaw(Now));
     const double Size=.94+.12*Wilds::Unit(Id);
     const FVector Origin=Animal.Position-FVector::UpVector*(11.82*Size);
