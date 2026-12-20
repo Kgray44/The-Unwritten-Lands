@@ -9,6 +9,9 @@
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/World.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../../../Tests/Wildlife/BeaverWater.h"
+#endif
 
 void ALivingWilds::Survey(double Now)
 {
@@ -214,6 +217,11 @@ void ALivingWilds::Survey(double Now)
         }
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Trial && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("BeaverWater")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")))
+        BeaverWater::Inspect(*GetWorld(),Creek,Census.World,Census.Terrain,Water);
+#endif
     const double AfterMeadow=FPlatformTime::Seconds();
     // Prefer the deeper slow-water pockets. Validate the swim envelope,
     // including nose and tail, on the existing carved triangles.

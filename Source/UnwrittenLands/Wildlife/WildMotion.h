@@ -150,6 +150,7 @@ inline Pose Motion(const AIsland& Land,const FWildSite& S,int Index,double T,
         A.Valid=Floor.Body==Confluence::EBody::Dry && Nose.Body==Floor.Body && Side.Body==Floor.Body;
         const double Grade=(Nose.BedM-Floor.BedM)/.17;
         const double Cross=(Side.BedM-Floor.BedM)/.12;
+        if (A.Valid) A.Ground=FRotationMatrix::MakeFromXY(Head+Z*Grade,(Z^Head)+Z*Cross).ToQuat();
         const auto Legs=Footfall(Type,T,Grade,Cross,Alert,Active,0.,false,false);
         A.Position.Z=100.*Floor.BedM+11.82*(.94+.12*U)+.12+Arc*13.;
         A.Facing=Head.Rotation();

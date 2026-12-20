@@ -1,6 +1,7 @@
 #include "LivingWilds.h"
 #include "WildStag.h"
 #include "WildPine.h"
+#include "WildFooting.h"
 #include "Engine/SkeletalMesh.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WildTracksUE.h"
@@ -26,6 +27,7 @@ struct FWildPatch
 #endif
     Wilds::Skin Skin;
     FResidentPine Pine;
+    FResidentRabbit Bunny;
     uint32 Key=0;
     FName SpeciesName;
     TArray<FWildSubject> Last;
@@ -110,7 +112,7 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         {
             const auto& Group=Presentation->Patches[I];
             // A resident proxy is not evidence of rendering or GPU readiness.
-            bool Drawn=(Group.Mesh.IsValid() && Group.Mesh->IsVisible()) || Group.Pine.Visible();
+            bool Drawn=(Group.Mesh.IsValid() && Group.Mesh->IsVisible()) || Group.Pine.Visible() || Group.Bunny.Visible();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Drawn|=Presentation->Brush.Draws(Group.Mesh.Get());
 #endif
@@ -142,6 +144,7 @@ void ALivingWilds::Release()
             Patch.Sign.Clear();
 #endif
             Patch.Pine.Clear();
+            Patch.Bunny.Clear();
             if (auto* V=Patch.Voice.Get()) V->DestroyComponent();
             if (auto* M=Patch.Mesh.Get()) M->DestroyComponent();
         }
@@ -159,7 +162,11 @@ void ALivingWilds::Draw(double Now)
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Palette || !Palette->Surface)
     {
-        if (Presentation) for (auto& Patch:Presentation->Patches) Patch.Pine.Clear();
+        if (Presentation) for (auto& Patch:Presentation->Patches)
+        {
+            Patch.Pine.Clear();
+            Patch.Bunny.Clear();
+        }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Presentation)
         {
@@ -298,6 +305,7 @@ void ALivingWilds::Draw(double Now)
         if (Distance>Info.DrawRange && !Audible)
         {
             if (Type==Squirrel) Patch.Pine.Clear();
+            if (Type==Rabbit) Patch.Bunny.Clear();
             if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
             Patch.Next=0.;
             continue;
@@ -325,7 +333,7 @@ void ALivingWilds::Draw(double Now)
             const double Tail=1.-Ramp(Info.DrawRange*.81,Info.DrawRange,Distance);
             // Let distant silent groups arrive over several frames. A nearby
             // walker, an audible group and an existing patch always take priority.
-            if (Tail>0. && !Mesh && !Patch.Pine.Visible() && Distance>12. && !Audible && Created>=4)
+            if (Tail>0. && !Mesh && !Patch.Pine.Visible() && !Patch.Bunny.Visible() && Distance>12. && !Audible && Created>=4)
                 continue;
 
             const auto NeedSection=[&]()
@@ -358,7 +366,8 @@ void ALivingWilds::Draw(double Now)
                 ++Created;
                 if (Audit) RegisterSeconds+=FPlatformTime::Seconds()-Creation;
             };
-            if (Tail>0. && Type!=Squirrel) NeedSection();
+            const bool SoloBody=Type==Squirrel || Type==Rabbit;
+            if (Tail>0. && !SoloBody) NeedSection();
             TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Group,Audit);
             auto& Shape=Patch.Skin;
             Shape.Begin();
@@ -394,12 +403,12 @@ void ALivingWilds::Draw(double Now)
             Root/=double(Info.Group);
             const FQuat Axis=Type==Gull ? FQuat(FVector::UpVector,
                 FMath::DegreesToRadians(Animals[0].Facing.Yaw)) : FQuat::Identity;
-            if (Mesh && Tail>0. && Type!=Squirrel)
+            if (Mesh && Tail>0. && !SoloBody)
                 Mesh->SetWorldLocationAndRotation(Root,Axis);
             const FQuat Inverse=Axis.Inverse();
             const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
             double ValidationSeconds=0.;
-            bool Stag=false,Pine=false;
+            bool Stag=false,Native=false;
 #if !UE_SERVER
             if (Cache.Stag.Slot==I)
             {
@@ -438,7 +447,7 @@ void ALivingWilds::Draw(double Now)
                     }
                     ValidationSeconds+=FPlatformTime::Seconds()-ValidationStart;
                 }
-                if ((!Mesh && Type!=Squirrel) || Tail<=0.) continue;
+                if ((!Mesh && !SoloBody) || Tail<=0.) continue;
                 TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_BuildShape,Audit);
                 Shape.Center=Inverse.RotateVector(A.Position-Root);
                 // Anchor distance scaling at hoof or bark contact. Shrinking
@@ -456,14 +465,33 @@ void ALivingWilds::Draw(double Now)
                 // Capture the submitted transform before posing individual limbs.
                 // Both the observer ray and camera must follow the same shrinking
                 // animal. A native trial lead replaces its procedural vertices.
-                const FVector PresentedCenter=Shape.Center;
+                FVector PresentedCenter=Shape.Center;
                 const int32 StartVertices=Shape.P.Num();
                 switch (Type)
                 {
                 case Gull: case Thrush: Shape.Bird(Type==Gull,A); break;
                 case Lantern: case Copper: Shape.Insect(Type==Lantern,A); break;
                 case Trout: Shape.Fish(A); break;
-                case Rabbit: Shape.Hare(A); break;
+                case Rabbit:
+                {
+                    static const bool Original=FParse::Param(FCommandLine::Get(),TEXT("NoBrushRabbit"));
+                    // A sheltered resident has its own pose and clearance contract.
+                    if (!Original && A.Valid && !S.FeedingSite && !S.ShelterGeneration &&
+                        Style.Tint==FLinearColor::White && Animals.Num()==1)
+                    {
+                        const bool Existing=Patch.Bunny.Visible();
+                        Native=Patch.Bunny.Present(*this,Palette->BrushRabbit.Get(),S,A,Shape.Scale,Now,Audit);
+                        if (Native && Tail<1.) PresentedCenter.Z-=(1.-Tail)*11.82*(.94+.12*Unit(Id));
+                        if (Native && !Existing) ++Created;
+                    }
+                    if (!Native)
+                    {
+                        NeedSection();
+                        Mesh->SetWorldLocationAndRotation(Root,Axis);
+                        Shape.Hare(A);
+                    }
+                }
+                    break;
                 case Deer:
                     if (!Stag || J!=0) DrawDeer(Shape,A,*Island,J,S,Now);
                     break;
@@ -473,11 +501,11 @@ void ALivingWilds::Draw(double Now)
                     if (!Original && Style.Tint==FLinearColor::White && Animals.Num()==1)
                     {
                         const bool Existing=Patch.Pine.Visible();
-                        Pine=Patch.Pine.Present(*this,Palette->PineClimber.Get(),S,A,
+                        Native=Patch.Pine.Present(*this,Palette->PineClimber.Get(),S,A,
                             Root+Axis.RotateVector(PresentedCenter),Shape.Scale,Now,Audit);
-                        if (Pine && !Existing) ++Created;
+                        if (Native && !Existing) ++Created;
                     }
-                    if (!Pine && A.Valid)
+                    if (!Native && A.Valid)
                     {
                         NeedSection();
                         Mesh->SetWorldLocationAndRotation(Root,Axis);
@@ -487,7 +515,7 @@ void ALivingWilds::Draw(double Now)
                     break;
                 default: break;
                 }
-                const bool Drawn=Pine || Shape.P.Num()>StartVertices || (Type==Deer && Stag && J==0);
+                const bool Drawn=Native || Shape.P.Num()>StartVertices || (Type==Deer && Stag && J==0);
                 if (Drawn && A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
                 {
                     const FVector Center=Root+Axis.RotateVector(PresentedCenter);
@@ -495,8 +523,9 @@ void ALivingWilds::Draw(double Now)
                     Patch.Last.Add({Census.World,Id,Patch.SpeciesName,Center,Radius});
                 }
             }
-            if (Type==Squirrel && !Pine) Patch.Pine.Clear();
-            if (Pine)
+            if (Type==Squirrel && !Native) Patch.Pine.Clear();
+            if (Type==Rabbit && !Native) Patch.Bunny.Clear();
+            if (Native)
             {
                 if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
                 if (Audit) BuildShapes+=FPlatformTime::Seconds()-BeginShapes;
@@ -553,11 +582,11 @@ void ALivingWilds::Draw(double Now)
             // motion to the calm trajectory at identical weather and time.
             static const bool CheckMotion=Audit && FParse::Param(FCommandLine::Get(),TEXT("WildsApproach")) &&
                 FParse::Param(FCommandLine::Get(),TEXT("unattended"));
-            if (CheckMotion && Mesh && Tail>.5 && Type==Rabbit && S.bAlarm &&
+            if (CheckMotion && (Mesh || Native) && Tail>.5 && Type==Rabbit && S.bAlarm &&
                 Animals[0].Listen>.99 && Now-S.AlarmEpoch<.26)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_LISTEN x=%.1f y=%.1f age=%.3f moved=%.4f head=%.3f"),
                        S.Origin.X,S.Origin.Y,Now-S.AlarmEpoch,FVector::Dist2D(Animals[0].Position,S.Origin),Animals[0].Head);
-            if (CheckMotion && (Mesh || Pine) && Tail>.5 && S.Serial>1 && Patch.Reviewed!=S.Serial &&
+            if (CheckMotion && (Mesh || Native) && Tail>.5 && S.Serial>1 && Patch.Reviewed!=S.Serial &&
                 Now-S.AlarmEpoch>=(S.bAlarm?(Type==Rabbit?.48:ReactionTime(Type)):4.6))
             {
                 const double StartTest=FPlatformTime::Seconds();
@@ -650,7 +679,7 @@ void ALivingWilds::Draw(double Now)
             const double Cadence=Type==Gull && Distance<115. ? 0. : Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.;
             Patch.Next=Now+Cadence*(.88+.24*Unit(S.Key));
         }
-        bool Displayed=(Mesh && Mesh->IsVisible()) || Patch.Pine.Visible();
+        bool Displayed=(Mesh && Mesh->IsVisible()) || Patch.Pine.Visible() || Patch.Bunny.Visible();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Displayed|=Cache.Brush.Draws(Mesh);
 #endif

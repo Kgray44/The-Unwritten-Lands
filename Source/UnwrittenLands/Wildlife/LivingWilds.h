@@ -66,6 +66,9 @@ public:
     // Original pine squirrel. Clear to use the procedural climber.
     UPROPERTY(EditAnywhere,Category="Species")
     TObjectPtr<USkeletalMesh> PineClimber;
+    // Original rabbit for open-ground feeding and flight. Null keeps the procedural coat.
+    UPROPERTY(EditAnywhere,Category="Species")
+    TObjectPtr<USkeletalMesh> BrushRabbit;
 };
 
 // Internal authority view for Performance, independent of local photographs.

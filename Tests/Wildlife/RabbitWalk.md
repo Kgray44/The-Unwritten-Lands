@@ -1,0 +1,52 @@
+# A rabbit below the birches
+
+Open Wildwood in solo play from Explore Verdant Valleys. From the arrival
+point turn about 22 degrees left and look down about 9 degrees. Raise
+the field camera before walking closer. Start at the squirrel and pan down
+to the grass. One wild rabbit can feed just beyond the path. It also
+browses elsewhere and flees an approaching person.
+
+## Native body
+
+RabbitResident.py stages the [BrushWalk](BrushWalk.md) original in a
+fresh private UE 5.9 copy. The 21 study actions are checked during the
+import. The game needs only the 27-joint skeletal mesh, its skeleton
+and the opaque coat. The palette still carries both the Coastal leader
+and the pine climber. The separate shelter study remains unapproved.
+
+WildFooting uses the rabbit's own hop times, previous heading, current
+ground triad, attention and feeding effort. Both ears respond to the
+alarm. The forelimbs bend as the spine lowers to graze. On push-off,
+resolve the old heading in the current sloping ground frame and swing
+each hind limb laterally before solving the two links. Use a previous
+grounded pose only on that same resident and takeoff, within 200 ms and
+with compatible heading and bed. The slope under the head may already
+have changed. The fallback projects the old direction on the current bed. Release the paws
+into the tuck, then extend the front legs. A redirection in midair
+skips the ground plant. This is a local visual response to the existing
+animal, without new server decisions, population or colliders.
+
+To restore the procedural rabbit, clear BrushRabbit on DA_WindwardFauna,
+apply a custom species tint or launch with -NoBrushRabbit. The fitted
+shelter trial has its own folded pose. The open-ground rig does not
+override it.
+
+## Checks
+
+* Run `python -B Tests/Wildlife/RabbitReach.py`. The first sweep
+  measures joint reach with the independent BrushRun solver. The second
+  recomposes the loaded rear paws across straight and turning launches
+  on planar ground. These checks omit skin and uneven triangle seams.
+* Repeat the [ordinary walk](ResidentWalk.md) with pine and stag active.
+  Move the shutter press and release from 861 and 863 to 808 and 810.
+  Keep -WildsAudit -WildTravel on both runs. Use -NoBrushRabbit on the
+  control alone. Run `python -B Tests/Wildlife/RabbitWalk.py CONTROL.log NATIVE.log`.
+  Compare the same visit, positions, effort, alert, feeding and release.
+  The limb residual compares submitted joint locations to pose targets.
+  Inspect the visible coat and shadows separately. If visit clocks differ,
+  retain the failed comparison. The separate --encounter option checks
+  only the same rabbit from 36 seconds to the end, including the alarm.
+* For close autofocus, replace SecondTrunk with BirchFoot and add
+  -FieldFlock. The command only sets the player's viewing direction.
+  Inspect FIELD_SUBJECT alongside the saved photograph.
+* Use the [swimming screen](BeaverWater.md) separately from timings.
