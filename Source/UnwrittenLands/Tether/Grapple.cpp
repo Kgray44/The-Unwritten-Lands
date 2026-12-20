@@ -113,6 +113,7 @@ struct FGrapple::FDevice
     Ingenuity::Reel::Report Installed{};
     Id Player = 0;
     FTransform Pose;
+    bool PoseFromMount = false;
     std::optional<Point> MountOffset;
     double ImpactRatingN=0.;
     double Lift = 0.;
@@ -304,6 +305,9 @@ struct FGrapple::FDevice
             const FVector Tip = Shot.Claimed() ? Unreal(Shot.Read().Current.A.WorldCm) :
                 F.Pawn->GetActorLocation()+Unreal(*MountOffset);
             Pose.SetLocation(Tip);
+            // Advance can dock the head and retire the mount this tick.
+            // The displayed thrower keeps this rotation until the next fit.
+            PoseFromMount=true;
             if (!Shot.Claimed()) Shot.Advance(*this,Cm(Tip),Dt);
         }
         else UpdateFreePose(F,Dt);
@@ -356,6 +360,7 @@ struct FGrapple::FDevice
         }
         const FVector Tip = Grip-Rotation.RotateVector(FFieldThrower::RightGrip);
         Pose = FTransform(Rotation,Tip);
+        PoseFromMount=false;
         if (Shot.Pending)
         {
             First = FHitResult();
@@ -433,7 +438,8 @@ bool FGrapple::GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Reta
     if (!Device) return false;
     Left = Device->Pose.TransformPosition(FFieldThrower::LeftGrip);
     Right = Device->Pose.TransformPosition(FFieldThrower::RightGrip);
-    if (Device->MountOffset && (Device->Shot.Mode==EStage::Seated || Device->Shot.Mode==EStage::Recall))
+    // MountOffset covers the catch itself, before the first mounted update.
+    if (Device->MountOffset || Device->PoseFromMount)
         Retained=Device->Pose.GetRotation();
     return true;
 }
