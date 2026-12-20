@@ -3,6 +3,10 @@ Wildwood session. Use the InstalledWalk flags except WarrenWalk, WarrenSigns,
 WarrenCover, WarrenSight, WarrenRib and WarrenSupport. Add VerdantRoam,
 WoodlandGroundPath, WarrenReserve, WoodlandSample, ZephyrTrunkAir,
 ZephyrBoleOnly, ZephyrRootPad, ZephyrAudit and ZephyrStormWitness. Run 2820 frames. No pawn traversal or image verdict.
+Repeat in a new profile with --reverse. Use --check STOCK --against REVERSED.
+Counts are particle updates, including repeats. Last-second windows end at
+left rain, left clear, right rain and right clear. Pairs count negative and
+positive lateral coordinates in the tree frame. None means unobserved.
 """
 from pathlib import Path
 import argparse
@@ -11,13 +15,15 @@ import re
 import sys
 
 
-def commands():
+def commands(reverse=False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"Wildlife"))
     from ShelterWalk import route
     intro, rest = route("Wildwood", 2712963596, "Control").split("1060:Shot,")
     if "Genesis.WarrenWalk" not in rest:
         raise ValueError("changed shelter route")
     schedule = ["1060:Shot"]
+    if reverse:
+        schedule.append("1080:Genesis.BookRoute StormReverse")
     for start, side in [(1100, "StormLeft"), (1900, "StormRight")]:
         for offset, action in [(0, side), (28, "ZephyrStorm"), (218, "RidgeEye"),
                                (219, "Shot"), (320, "ZephyrClear"), (720, "RidgeEye"),
@@ -113,8 +119,59 @@ def check(log):
     return results
 
 
+def compare(stock, reverse):
+    """Compare measured particle positions in the log's frame, independent of camera side."""
+    def observations(log, reversed_wind):
+        summary = check(log)
+        need(log.count("ZEPHYR_CONTROL reversed=1") == int(reversed_wind), "wrong control")
+        if reversed_wind:
+            need(log.index("ZEPHYR_CONTROL reversed=1") < log.index("WOODLAND_VIEW "), "late reversal")
+        records = []
+        views = []
+        for line in log.splitlines():
+            for tag in ("REGION_SITE ", "RIDGE_EYE ", "WOODLAND_VIEW "):
+                if tag in line:
+                    views.append(line.split(tag, 1)[1])
+            if "ZEPHYR_STORM " in line:
+                records.append(dict(t.split("=", 1) for t in line.split("ZEPHYR_STORM ", 1)[1].split()))
+        need(len(records) >= 1600, "missing comparison")
+        records = records[:1600]
+        wind = float(records[0]["cross"])
+        need(math.isfinite(wind) and abs(wind) > .12, "no crosswind")
+        for row in records:
+            neg, pos, hits = (int(row[key]) for key in ("neg", "pos", "lee"))
+            need(abs(float(row["cross"])-wind) < .00001, "unstable wind")
+            need(min(neg,pos) >= 0 and neg+pos == hits and (neg if wind>0 else pos) == 0,
+                 "shelter on upwind side")
+            need(0 <= float(row["peak"]) <= 1 and (float(row["peak"]) > 0) == (hits > 0),
+                 "shelter magnitude")
+        def counts(rows):
+            return tuple(sum(int(r[key]) for r in rows) for key in ("neg", "pos"))
+        windows = [counts(records[end-23:end+1]) for end in (218,720,1018,1520)]
+        return views, dict(cross=wind, counts=counts(records), last_second=[w if sum(w) else None for w in windows], flanks=summary)
+
+    def need(condition, reason):
+        if not condition:
+            raise ValueError(reason)
+    a, x = observations(stock, False)
+    b, y = observations(reverse, True)
+    if a != b or abs(x["cross"]+y["cross"]) > .00001:
+        raise ValueError("unmatched views or wind reversal")
+    if not all(any(window for window in arm["last_second"][::2]) for arm in (x,y)):
+        raise ValueError("unobserved reversal during rain")
+    return x,y
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", type=Path)
+    parser.add_argument("--against", type=Path, help="reversed wind run for comparison with --check")
+    parser.add_argument("--reverse", action="store_true", help="emit the reversed wind route")
     args = parser.parse_args()
-    print(check(args.check.read_text(encoding="utf8")) if args.check else commands())
+    if args.against and not args.check or args.reverse and args.check:
+        parser.error("use --reverse to generate or --check STOCK [--against REVERSED] to read")
+    if args.check:
+        stock = args.check.read_text(encoding="utf8")
+        print(compare(stock, args.against.read_text(encoding="utf8")) if args.against else check(stock))
+    else:
+        print(commands(args.reverse))
