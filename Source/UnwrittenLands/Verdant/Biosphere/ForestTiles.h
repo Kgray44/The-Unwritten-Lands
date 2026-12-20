@@ -5,6 +5,7 @@
 #include <array>
 #include <optional>
 #include <span>
+#include <type_traits>
 
 namespace Verdant::Biosphere::ForestTiles
 {
@@ -158,9 +159,9 @@ inline Result Choose(const Site& s,const Coast::Field& f,std::uint32_t seed,int 
     return Result::Fit;
 }
 
-template<class Source>
+template<class Source,class Models=void>
 Result Prepare(const Source& src,const Ticket& key,const Coast::Field& f,int i,int j,
-               Offer& o,Counts& count)
+               Offer& o,Counts& count,[[maybe_unused]] Models* models=nullptr)
 {
     if (i< -Side/2 || i>=Side/2 || j< -Side/2 || j>=Side/2) return Result::Habitat;
     const double x=Position(f.Seed,i,j,false),y=Position(f.Seed,i,j,true);
@@ -169,6 +170,10 @@ Result Prepare(const Source& src,const Ticket& key,const Coast::Field& f,int i,i
     if (!site || !Valid(*site)) return Result::Missing;
     const auto selection=Choose(*site,f,key.Seed,i,j,x,y,o);
     if (selection!=Result::Fit) return selection;
+    // Fresh procedural geometry is resolved on the immutable offer, before
+    // the first root, clearance or competitor test (including the halo).
+    if constexpr (!std::is_void_v<Models>)
+        if (!models->Observe(src,*site,o.Value,i,j)) return Result::Missing;
     auto& r=o.Value;
     auto& t=r.Tree;
     const auto* base=Art::Find(t.Form);
@@ -231,6 +236,8 @@ Result Prepare(const Source& src,const Ticket& key,const Coast::Field& f,int i,i
 // One-round local maxima on the complete viable field. A losing rival can
 // suppress another site. This intentional gap bounds dependency to one halo
 // and avoids recursive acceptance, traversal-order changes or seam repair.
+namespace Individuals {class Plan;}
+namespace MixedModels {class Plan;}
 class Plan
 {
     Ticket Key{};
@@ -281,6 +288,14 @@ public:
     template<class Source>
     bool Step(const Ticket& key,const Source& src,unsigned budget)
     {
+        return Advance<Source,void>(key,src,budget,nullptr);
+    }
+private:
+    friend class Individuals::Plan;
+    friend class MixedModels::Plan;
+    template<class Source,class Models>
+    bool Advance(const Ticket& key,const Source& src,unsigned budget,Models* models)
+    {
         if (Bad || !Started || !(key==Key) || !src.Current(key)) return Stop();
         while (budget && Cursor<MaxSteps)
         {
@@ -291,7 +306,7 @@ public:
                 auto& offer=FieldRows[Cursor];
                 ++Count.Visited;
                 using R=Detail::Result;
-                const auto result=Detail::Prepare(src,key,Field,X*Cells+a,Y*Cells+b,offer,Count);
+                const auto result=Detail::Prepare(src,key,Field,X*Cells+a,Y*Cells+b,offer,Count,models);
                 if (result==R::Missing) return Stop();
                 if (result!=R::Fit) offer={};
                 if (a>=0 && b>=0 && a<Cells && b<Cells)
@@ -312,6 +327,8 @@ public:
                     else
                     {
                         if (Count.Accepted>=MaxRows) return Stop();
+                        if constexpr (!std::is_void_v<Models>)
+                            if (!models->Keep(r,unsigned(p),Count.Accepted)) return Stop();
                         Accepted[Count.Accepted++]=r;
                         Count.Bodies+=unsigned(r.Solid);
                         Count.Banks+=unsigned(r.Bank);
