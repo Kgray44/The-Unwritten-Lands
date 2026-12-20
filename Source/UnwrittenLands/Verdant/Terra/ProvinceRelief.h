@@ -170,7 +170,7 @@ struct Relief
             {
                 if (a.Reach<0 || a.Distance>=96.) continue;
                 double candidate=Section(a,z,roll,flake,grit);
-                if (Water.FallsRevision) candidate=RockStep(a,candidate,x,y,flake,roll);
+                if (Water.FallsRevision && a.Reach<3) candidate=RockStep(a,candidate,x,y,flake,roll);
                 // At tributary joins the deeper of the two continuous
                 // arms removes the wedge between centres. The far limit
                 // converges to untouched country on all sides.

@@ -1,6 +1,7 @@
 #pragma once
 #include "ProvinceFlow.h"
 #include "ProvinceDrops.h"
+#include "ProvinceBar.h"
 
 namespace Terra::Province
 {
@@ -51,6 +52,10 @@ class Ground
                 add(Water.Springs[r].Centre);add(Water.Springs[r].Exit);
             }
         }
+        if (!Water.Line[3].empty())
+        {
+            add(0x42415232u);add(Water.Bar.Split);add(Water.Bar.Rejoin);add(Water.Bar.Hand>0);
+        }
         for (int i=0;i<Width*Width;++i)
         {
             const auto& n=Terrain[i];
@@ -62,6 +67,7 @@ class Ground
         const auto mm=[&](double z){add(std::uint64_t(std::llround(z*1000.)));};
         for (const auto& arm:Water.Line)
         {
+            if (arm.empty()) continue;
             add(arm.size());
             for (const auto& p:arm)
             {
@@ -84,8 +90,13 @@ public:
     const Budget& Stats() const {return Cost;}
     std::span<const Station> Course(int r) const
     {
-        if (!Valid() || r<0 || r>2) return {};
+        if (!Valid() || r<0 || r>3) return {};
         return Water.Line[r];
+    }
+    std::optional<GravelBar> Bar() const
+    {
+        if (!Valid() || Water.Line[3].empty()) return {};
+        return Water.Bar;
     }
     std::optional<Fall> Drop(int r) const
     {
@@ -111,6 +122,18 @@ public:
         auto disc=Terrain.Disc(x,y,r);
         if (disc) disc->MinBankM=Water.Clearance(x,y,r);
         return disc;
+    }
+    // Channel terminal only. AreaM2 is this terminal's contribution,
+    // including its own square metre, before any station accumulation.
+    // Sample().Reach remains the nearest geometric axis for all sites.
+    struct Inlet {int Reach,Index;std::uint32_t AreaM2;};
+    std::optional<Inlet> Terminal(int x,int y) const
+    {
+        if (!Valid() || !Detail::Inside(x,y)) return {};
+        const auto& v=Terrain[Detail::Key(x,y)];
+        if (v.To!=Detail::Channel) return {};
+        const auto a=Water.Project(x,y).Receiving();
+        return Inlet{a.Reach,a.StationIndex,v.Area};
     }
     // Receiving signed 1 m edge. Terminals and outside samples have no
     // outgoing dry edge. Follow Course for channel stations, not this path.
@@ -174,7 +197,7 @@ public:
     std::optional<Site> At(int x,int y) const {return Sample(x,y);}
 
 private:
-    static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false)
+    static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false,bool bar=false)
     {
         Ground g;
         if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable)) return {};
@@ -191,7 +214,10 @@ private:
         Detail::Routing flow;
         if (!flow.Drain(g.Terrain,g.Cost)) return {};
         flow.Erode(g.Terrain,chart,g.Cost);
-        if (!flow.Drain(g.Terrain,g.Cost) || !Detail::Fields(g.Terrain,g.Water,g.Cost)) return {};
+        if (!flow.Drain(g.Terrain,g.Cost)) return {};
+        if (bar && (!Detail::InciseBar(g.Water,chart,g.Terrain) ||
+                    !flow.Drain(g.Terrain,g.Cost))) return {};
+        if (!Detail::Fields(g.Terrain,g.Water,g.Cost)) return {};
         g.Cost.ResidentBytes=g.Terrain.Bytes()+g.Water.Bytes();
         g.Sign();
         g.Ready=true;
@@ -204,6 +230,10 @@ public:
     static Ground Build(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {
         return Generate(seed,chart,false);
+    }
+    static Ground BuildBar(std::uint32_t seed,const Verdant::Province::Chart& chart)
+    {
+        return Generate(seed,chart,true,true,true);
     }
     static Ground BuildFalls(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {

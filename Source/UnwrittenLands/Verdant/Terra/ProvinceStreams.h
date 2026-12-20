@@ -25,20 +25,36 @@ struct Projection
 
 struct ReachSet
 {
-    std::array<Projection,3> Arms{};
-    const Projection& Nearest() const
+    std::array<Projection,4> Arms{};
+    const Projection& TrunkOrTributary() const
     {
         const auto& a=Arms[1].Distance<Arms[0].Distance?Arms[1]:Arms[0];
         return Arms[2].Distance<a.Distance?Arms[2]:a;
     }
-    double Margin() const {return std::min({Arms[0].Bank(),Arms[1].Bank(),Arms[2].Bank()});}
+    const Projection& Nearest() const
+    {
+        const auto& p=TrunkOrTributary();
+        return Arms[3].Distance<p.Distance?Arms[3]:p;
+    }
+    // The nearest axis can be outside its own narrower bed. Only the
+    // actual side incision may acquire terminals. Protect the main
+    // centre stencil and let the original owner win equal distances.
+    const Projection& Receiving() const
+    {
+        const auto& p=TrunkOrTributary();
+        const auto& side=Arms[3];
+        if (side.Reach!=3 || side.Bank()>-.28 || Arms[0].Distance<=1.5) return p;
+        return p.Bank()>-.28 || side.Distance<p.Distance ? side : p;
+    }
+    double Margin() const {return std::min({Arms[0].Bank(),Arms[1].Bank(),Arms[2].Bank(),Arms[3].Bank()});}
 };
 
 // Directed polylines, metres upstream to sea. Two branch ends are exactly
 // the main station including its stage, bed depth and width. No water debit.
 struct Network
 {
-    std::array<std::vector<Station>,3> Line;
+    std::array<std::vector<Station>,4> Line;
+    GravelBar Bar{};
     MouthForm Form{};
     std::array<Fall,3> Drops{};
     std::array<Spring,3> Springs{};
@@ -117,6 +133,12 @@ struct Network
             p.back().DepthM=end.DepthM;
         }
         for (auto& s:p) s.LeftM=s.RightM=s.HalfWidthM;
+        Append(r);
+        return true;
+    }
+    void Append(int r)
+    {
+        const auto& p=Line[r];
         for (int j=1;j<int(p.size());++j)
         {
             const auto& a=p[j-1];const auto& b=p[j];
@@ -127,20 +149,26 @@ struct Network
                 ((a.AlongM-prior.AlongM)*(later.AlongM-b.AlongM)+1.);
             Segments.push_back({r,j-1,a.X,a.Y,(b.X-a.X)/l,(b.Y-a.Y)/l,l,std::clamp(bend*4.,-1.,1.)});
         }
-        return true;
     }
     bool Build(const Chart& c,bool variable=false)
     {
         const Coast::Field f{c.Seed,Half,175.};
         if (!Trace(c.Main,0,f,variable) || !Trace(c.Left,1,f,variable) || !Trace(c.Right,2,f,variable)) return false;
         Bins.resize(Rows*Rows);
+        Index(0);
+        return true;
+    }
+    // After adding an arm retain every previous candidate. Lowering Near
+    // can only shrink the search bound, so no previous query loses a hit.
+    void Index(int first)
+    {
         std::vector<double> distance(Segments.size());
         for (int i=0;i<Rows*Rows;++i)
         {
             const double x=(i%Rows+.5)*BinSize-Half,y=(i/Rows+.5)*BinSize-Half;
             auto& b=Bins[i];
             double t=0.;
-            for (size_t j=0;j<Segments.size();++j)
+            for (size_t j=first;j<Segments.size();++j)
             {
                 distance[j]=std::sqrt(Distance2(Segments[j],x,y,t));
                 b.Near=std::min(b.Near,distance[j]);
@@ -149,16 +177,15 @@ struct Network
             // the nearest segment, the 96 m carving apron of EVERY
             // arm, and every potentially limiting bank over an 8 m disc.
             const double limit=std::max(120.,b.Near+78.);
-            for (int j=0;j<int(Segments.size());++j)
+            for (int j=first;j<int(Segments.size());++j)
                 if (distance[j]<=limit) b.Local.push_back(j);
         }
-        return true;
     }
     ReachSet Project(double x,double y) const
     {
         ReachSet out;
-        double best[3]={1.e12,1.e12,1.e12},along[3]{};
-        int which[3]={-1,-1,-1};
+        double best[4]={1.e12,1.e12,1.e12,1.e12},along[4]{};
+        int which[4]={-1,-1,-1,-1};
         for (int k:Bins[Slot(x,y)].Local)
         {
             const auto& s=Segments[k];
@@ -166,7 +193,7 @@ struct Network
             const double d=Distance2(s,x,y,t);
             if (d<best[s.R]) {best[s.R]=d;along[s.R]=t;which[s.R]=k;}
         }
-        for (int r=0;r<3;++r)
+        for (int r=0;r<4;++r)
         {
             if (which[r]<0) continue;
             const auto& s=Segments[which[r]];

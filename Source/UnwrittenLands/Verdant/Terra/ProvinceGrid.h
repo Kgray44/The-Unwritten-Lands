@@ -32,6 +32,14 @@ struct Spring
     int Centre=-1,Exit=-1;
     bool operator==(const Spring&) const=default;
 };
+// The side path follows main station Split+j. Positive Hand is left
+// looking downstream. Cut and retained loose cover use node-volume proxies.
+struct GravelBar
+{
+    int Split=-1,Rejoin=-1,Hand=0;
+    double CutM3=0.,RetainedM3=0.;
+    bool operator==(const GravelBar&) const=default;
+};
 struct Lip
 {
     double ShoreGrade=0.,Hardness=0.,RunM=0.,WidenM=0.;

@@ -19,6 +19,28 @@ struct Budget
     std::uint32_t AreaM2=0;
 };
 
+// For the split reach only. Both areas are incremental, in square metres.
+// Route() carries the combined budget. Partition that budget once, without
+// adding another source or counting the earlier tributaries a second time.
+struct Pair
+{
+    int MainIndex,SideIndex;
+    std::uint32_t MainM2,SideM2;
+};
+inline std::optional<Pair> Catchment(const Ground& g,int j)
+{
+    const auto form=g.Bar();
+    const auto a=g.Course(0),b=g.Course(3);
+    if (!form || form->Split<=g.Junction(2) || form->Rejoin>=g.Mouth() ||
+        int(b.size())!=form->Rejoin-form->Split+1 || j<0 || j>=int(b.size())) return {};
+    const int i=form->Split+j;
+    const auto previous=j?b[j-1].AreaM2:0u;
+    if (a[i].StageM!=b[j].StageM || a[i].AreaM2<a[i-1].AreaM2 || b[j].AreaM2<previous) return {};
+    const auto total=a[i].AreaM2-a[i-1].AreaM2,side=b[j].AreaM2-previous;
+    if (side>total) return {};
+    return Pair{i,j,total-side,side};
+}
+
 template<class LocalRate>
 inline std::optional<Budget> Route(const Ground& g,const LocalRate& localRate)
 {

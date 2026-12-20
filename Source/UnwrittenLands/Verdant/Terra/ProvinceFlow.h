@@ -140,7 +140,7 @@ inline bool Fields(Grid& g,Network& water,Budget& cost)
         ++cost.LandM2;
         if (a.To==Channel)
         {
-            const auto p=water.Project(k%Width-Half,k/Width-Half).Nearest();
+            const auto p=water.Project(k%Width-Half,k/Width-Half).Receiving();
             water.Line[p.Reach][p.StationIndex].AreaM2+=a.Area;
             cost.RiverM2+=a.Area;
         }
@@ -162,6 +162,16 @@ inline bool Fields(Grid& g,Network& water,Budget& cost)
         a.Rock=Pack(rock);
         a.Damp=Pack(.30+.30*Convergence(a.Area)+.31*Unit(a.Damp)+.16*concave+
             .13*fill-.18*Unit(a.Exposure)-.12*cliff);
+    }
+    // A side-channel station owns a subset of the local area at the
+    // matching main ordinal, never another independent source. Keep its
+    // cumulative subtotal available for the owner's split and rejoin.
+    std::uint32_t side=0;
+    for (int j=0;j<int(water.Line[3].size());++j)
+    {
+        auto& s=water.Line[3][j];
+        water.Line[0][water.Bar.Split+j].AreaM2+=s.AreaM2;
+        side+=s.AreaM2;s.AreaM2=side;
     }
     // Each wet cell owns its own square metre exactly once. Include the
     // branch sum at the main station only, never in upstream samples.
