@@ -1,5 +1,7 @@
 #include "WashNative.h"
 #include "../../Horizon.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace Verdant::Zephyr
 {
@@ -13,8 +15,15 @@ static Wading::Water WashSample(const FCoastalWater& Sample)
 unsigned FWash::Contact(double Time,int32 Side,FVector At,FVector Limb,FVector Body,double ImpactCmS,
                         double Depth,double Weight,double Wet,const FCoastalWater& Water)
 {
-    return Trail.Contact(Time,unsigned(Side),WashPoint(At),WashPoint(Limb),WashPoint(Body),
+    const unsigned Count=Trail.Contact(Time,unsigned(Side),WashPoint(At),WashPoint(Limb),WashPoint(Body),
                          ImpactCmS,Depth,Weight,Wet,WashSample(Water));
+#if !UE_BUILD_SHIPPING
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("LegAudit"));
+    if (Audit && (Count || ImpactCmS>0.))
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_WASH t=%.4f side=%d creek=%d impact_cm_s=%.2f depth_cm=%.2f wet=%.3f weight=%.3f emitted=%u live=%u"),
+            Time,Side,int(Water.IsCreek),ImpactCmS,Depth,Wet,Weight,Count,Trail.Live);
+#endif
+    return Count;
 }
 
 Wading::Report FWash::Draw(const AIsland& Island,double Time,double Delta,FVector Eye,FVector Forward,
@@ -53,6 +62,13 @@ Wading::Report FWash::Draw(const AIsland& Island,double Time,double Delta,FVecto
         }
         return true;
     };
-    return Trail.Advance(Delta,WashPoint(Eye),WashPoint(Wind*100.),Probe,Submit);
+    const auto Report=Trail.Advance(Delta,WashPoint(Eye),WashPoint(Wind*100.),Probe,Submit);
+#if !UE_BUILD_SHIPPING
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("LegAudit"));
+    if (Audit)
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_WASH_DRAW t=%.4f probes=%u reentry=%u dry=%u live=%u quads=%u clipped=%u"),
+            Time,Report.Probes,Report.Returned,Report.Dry,Report.Live,Report.Submitted,Report.Clipped);
+#endif
+    return Report;
 }
 }

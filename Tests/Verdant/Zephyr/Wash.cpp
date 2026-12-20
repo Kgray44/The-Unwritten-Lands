@@ -31,6 +31,19 @@ static void Contacts()
     assert(Step(trail,creek,0.,590.,12.,1.,.4)==4);
     assert(!Step(trail,creek,0.,590.,12.,1.,.4));
     assert(trail.Slots[2].State==Stage::Mist);
+    // A single crossing just below the surface must survive the weight
+    // already applied by the shared contact owner. No second deep impact.
+    W::Trail entry;
+    const Point line{0.,0.,creek.Height};
+    const double partial=W::Ease(0.,3.5,.55);
+    assert(entry.Contact(0.,1,line,{},{},315.,.55,partial,1.,creek)>0);
+    assert(!entry.Contact(.02,1,line,{},{},0.,7.,1.,1.,creek));
+    assert(!entry.Contact(.5,1,line,{},{},315.,0.,1.,1.,creek));
+    assert(!entry.Contact(.6,1,line,{},{},315.,15.,1.,0.,creek));
+    W::Trail slow;
+    assert(Step(slow,Water{true,0.},50.)==1);
+    assert(!Step(slow,Water{true,0.},50.,0.,12.,1.,.04));
+    assert(Step(slow,Water{true,0.},50.,0.,12.,1.,.3)==1);
     W::Trail ankle,knee,reverse;
     creek.Flow.X=-155.;
     assert(Step(ankle,creek,200.)==1 && Step(knee,creek,200.,0.,62.)==1);

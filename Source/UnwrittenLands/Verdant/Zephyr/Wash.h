@@ -72,7 +72,7 @@ struct Trail
     {
         if (side>1 || !std::isfinite(time) || time<0. || !water.Usable() ||
             !at.Finite() || !limb.Finite() || !body.Finite() || !std::isfinite(impactSpeed) ||
-            !(depth>.5 && depth<200. && weight>.03 && weight<=1. && wet>0. && wet<=1.) ||
+            !(depth>0. && depth<200. && weight>.03 && weight<=1. && wet>0. && wet<=1.) ||
             std::abs(at.Z-water.Height)>1.) return 0;
         if (time<Last[side]) *this=Trail{};
         if (time==Last[side]) return 0;
@@ -87,8 +87,12 @@ struct Trail
         const double speed=std::sqrt(slip.Length2());
         const Point normal=water.Normal;
         const double strike=impact ? Ease(60.,455.,impactSpeed) : 0.;
-        const double drive=Ease(20.,290.,speed)*Ease(12.,95.,travel);
-        const double force=weight*wet*Ease(.5,4.,depth)*std::max(drive,strike);
+        // The waterline already attenuates partial coverage in weight.
+        // Keep that gate once for the instant of entry. A shallow strike
+        // will not be sent again when the ankle sinks a few frames later.
+        const double drive=Ease(15.,210.,speed)*Ease(12.,69.,travel);
+        const double sustained=weight*Ease(.5,4.,depth)*drive;
+        const double force=wet*std::max(sustained,std::sqrt(weight)*strike);
         if (force<.035) return 0;
         const Point ahead=speed>1. ? slip*(1./speed) : Point{1.,0.,0.};
         const Point across{-ahead.Y,ahead.X,0.};
