@@ -9,7 +9,7 @@ here = Path(__file__).resolve().parent
 sys.path[:0] = [str(here), str(here.parents[1])]
 command = set(u.SystemLibrary.get_command_line().lower().split())
 if len(command & {"-arbora1","-arbormaple","-arborfloor","-arborneedle","-arborgrove","-arborshoots",
-                  "-arborroots","-arborstandmaple","-arborbirch"}) > 1:
+                  "-arborroots","-arborstandmaple","-arborbirch","-arborwindfall"}) > 1:
     raise ValueError("Use one native asset set per authoring window")
 if command & {"-arborneedle","-arborshoots"}:
     import Needle as botanical
@@ -18,6 +18,9 @@ if command & {"-arborneedle","-arborshoots"}:
     SPECIES, JOB, FLAG = "RedSpruceC", "A1C", "-arborneedle"
     if "-arborshoots" in command:
         FLAG = "-arborshoots"
+elif "-arborwindfall" in command:
+    import Windfall as botanical
+    SPECIES, JOB, FLAG = "Blowdown", "3303", "-arborwindfall"
 elif "-arborroots" in command:
     import Rooted as botanical
     SPECIES, JOB, FLAG = "RedSpruceD", "A1D", "-arborroots"
@@ -198,7 +201,8 @@ def instance(master, name):
 
 def mesh(name, mat):
     levels, triangles = [], []
-    for lod in range(len(botanical.SIZES)):
+    sizes = botanical.sizes(name) if JOB=="3303" else botanical.SIZES
+    for lod in range(len(sizes)):
         boundary()
         shape = botanical.model(name, lod)
         triangles.append(len(shape.faces))
@@ -218,6 +222,8 @@ def mesh(name, mat):
         levels, path, options)
     require(art, f"creation {path} {status}")
     art.set_material(0, mat)
+    if JOB=="3303":
+        art.set_editor_property("allow_cpu_access", True)
     padding = botanical.padding(name) if JOB=="A2F" else botanical.PADDING
     for sign in ("positive", "negative"):
         art.set_editor_property(sign+"_bounds_extension", u.Vector(*padding))
@@ -228,7 +234,7 @@ def mesh(name, mat):
                            ("percent_vertices", 1.), ("max_deviation", 0.)):
             reduction.set_editor_property(key, value)
         editor.set_lod_reduction_settings(art, level, reduction)
-    require(editor.set_lod_screen_sizes(art, botanical.SIZES), path+" screen sizes")
+    require(editor.set_lod_screen_sizes(art, sizes), path+" screen sizes")
     require(editor.get_simple_collision_count(art)==0, path+" unexpected collision")
     for level, expected in enumerate(triangles):
         actual = art.get_num_triangles(level)
@@ -243,6 +249,9 @@ def author():
     require({FLAG,"-unattended","-renderoffscreen"} <= command,
             "requires private unattended editor")
     require(editor and hasattr(u, "GeometryScript_NewAssetUtils"), "editor or Geometry Script absent")
+    if JOB=="3303":
+        botanical.author(u, command, editor, boundary, mesh, save)
+        return
     if JOB=="A1D":
         # Reuse pinned A1C instances in a private project. Only new meshes
         # may be saved. No second master, shoot texture or material set.
