@@ -140,6 +140,7 @@ struct Workbench
         const auto Gate=Detail::Check(G,C,Blade,!RunningControl);
         if (Gate.Status!=Result::Available) return Gate;
         if (G.Mode!=Access::Edit) return {Result::Unavailable,Reason::ReadOnly,"Inspection only"};
+        if (C.WaterClock) return {Result::Pending,Reason::Busy,"Isolate the wheel before changing drives"};
         if (Seen!=Detail::Mark(G,C)) return Reject(Reason::Stale,"Workshop changed. Inspect again");
         if (Blade.Pending || C.Holding || C.Lead.A || C.Draft.Count || Previewed.Key.Sequence)
             return {Result::Pending,Reason::Busy,"Finish or cancel the current action"};
@@ -230,6 +231,7 @@ struct Workbench
     }
     double Advance(Grant G,double Seconds)
     {
+        if (C.WaterClock) return 0.;
         if (!C.Power.Turning && !C.Power.Electric && !Blade.Pending) return 0.;
         const double Start=C.Power.Debt;
         const bool Running=C.Power.Turning || C.Power.Electric;

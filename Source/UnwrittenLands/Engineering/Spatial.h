@@ -238,6 +238,7 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
                 return Reject(Reason::BadState,"Invalid installed rim");
     }
     if (!Writing) return Gate;
+    if (C.WaterClock) return {Result::Pending,Reason::Busy,"Close the inlet and wait for the wheel to stop"};
     if (G.Mode!=Access::Edit) return {Result::Unavailable,Reason::ReadOnly,"Inspection only"};
     if (Blade.Pending || C.Holding || C.Draft.Count || C.Lead.A)
         return {Result::Pending,Reason::Busy,"Finish the current operation"};

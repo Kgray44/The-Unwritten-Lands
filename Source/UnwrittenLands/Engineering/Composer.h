@@ -9,6 +9,8 @@ struct Composer
     Layout Built;
     Train Network;
     Motion Power;
+    // Set only by the host while a finite inlet owns the machine clock.
+    bool WaterClock=false;
     std::array<Layout,16> Undo{},Redo{};
     int Past=0,Future=0,Active=-1,Target=0;
     Part Raw{},Ghost{};
