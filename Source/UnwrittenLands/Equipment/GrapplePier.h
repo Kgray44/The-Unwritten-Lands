@@ -19,7 +19,7 @@ struct FGrapplePier
     TArray<TPair<TWeakObjectPtr<UStaticMeshComponent>,FTransform>> Pieces;
     FVector Base{};
     FGuid World;
-    static constexpr double Height=150.;
+    static constexpr double Height=165.;
     static constexpr double Edge=71.;
     ~FGrapplePier()
     {
@@ -83,7 +83,7 @@ struct FGrapplePier
         for (double Side:{-91.,91.})
         {
             for (double X:{Edge+14.,Edge+166.})
-                Stock({X,Side,43},{20,20,174});
+                Stock({X,Side,(Height-64.)*.5},{20,20,Height+24.});
             Stock({16,Side,198},{16,16,484});
             Stock({51,Side,Height-22},{96,16,20});
         }
