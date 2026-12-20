@@ -98,10 +98,11 @@ struct FFooting
                 const FVector Centre(100.*Spec->Mouth.X,100.*Spec->Mouth.Y,19.);
                 const FVector X=FVector::ForwardVector;
                 // A straight continuation of the wood's axis can enter a
-                // hillside outside the lip. Only unoccupied uprooted wood
-                // gets a second, explicit terrain-following measurement.
-                // The occupied arches retain the original full sweep.
-                if (Log && Code==Uprooted && FParse::Param(FCommandLine::Get(),TEXT("WoodlandGroundPath")))
+                // hillside outside the lip. Follow the measured bed on the
+                // exterior, retaining the direct control and the full inside
+                // sweep. Occupied arches also require the independent Wilds
+                // dry lane, resting contacts, body, rear wall and turn checks.
+                if ((Code==Uprooted || Code==Undercut) && FParse::Param(FCommandLine::Get(),TEXT("WoodlandGroundPath")))
                 {
                     FVector Previous;
                     double MaxLift=0.;
