@@ -1,6 +1,11 @@
 #include "WildRabbit.h"
 #include "RabbitFlight.h"
 #include "WildCoveUE.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Landscape/LivingLandscape.h"
+#include "../Verdant/WoodlandDisplay.h"
+#include "WildShelter.h"
+#endif
 
 FVector FWildSite::RabbitPoint(double Time,double* Lift,double* Phase) const
 {
@@ -467,7 +472,20 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         double Best=-1.;
         const FVector Prior=Old ? Old->From : Site.Origin;
         const auto& Home=Site.Den.Home;
-        const bool Resident=Home.Id && Site.ShelterGeneration!=0;
+        bool Resident=Home.Id && Site.ShelterGeneration!=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Keep voluntary grazing clear of the reserved root arch during
+        // first growth. Do not interrupt a hop, alter escape or grant shelter.
+        bool Reserved=false;
+        if (Home.Id && !Resident && Verdant::Wildwood::ReviewLayer(TEXT("WarrenReserve")))
+            if (const auto* Landscape=World.GetSubsystem<ULivingLandscape>())
+                Reserved=Landscape->PendingArch(Land,Home.Id,Home.TreeId,Site.Key);
+        if (Reserved)
+        {
+            Resident=true;
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_RESERVE key=%u event=%llu"),Site.Key,uint64(Home.Id));
+        }
+#endif
         Warren::Choices Options;
         if (Resident)
         {
@@ -480,6 +498,15 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         {
             const auto Step=Resident?Options.Hops[I]:Warren::Bite(Key,I);
             FVector Option=Body+FVector(Step.X*100.,Step.Y*100.,0.);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Reserved)
+            {
+                Hare::XY A,B,Axis;
+                EntranceFrame(Land,Home,Body,A,Axis);
+                EntranceFrame(Land,Home,Option,B,Axis);
+                if (!Warren::ClearInstallation(A,B,Axis)) continue;
+            }
+#endif
             if (!Hare::FreshPatch(Metres(Option),Metres(Site.FeedingCenter),
                                   Metres(Site.Origin),Metres(Prior))) continue;
             if (Players.ContainsByPredicate([&](const Walker& Person)

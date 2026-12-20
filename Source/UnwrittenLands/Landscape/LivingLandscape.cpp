@@ -2181,6 +2181,21 @@ struct FWindwardStand
 };
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// A pending arch has reserved space but grants neither cover nor entry.
+// Stop consulting it immediately on rollback or transfer to live physics.
+bool ULivingLandscape::PendingArch(const AIsland& Island,uint64 Event,uint64 Parent,uint32 Resident) const
+{
+    if (!Stand || Stand->Owner.Get()!=&Island || Stand->Phase==FWindwardStand::Failed ||
+        Stand->World!=Island.WorldId || Stand->Digest!=Island.Digest ||
+        Stand->Revision!=Island.AuthoredRevision) return false;
+    const auto& Trial=Stand->WoodTrial;
+    if (!Trial.Requested || Trial.Host.Generation || Trial.OwnerId!=Island.WorldId ||
+        !Trial.Sites || Trial.Ticket<=Trial.Sites->Token) return false;
+    for (const auto& Arch:Trial.Sites->Arches)
+        if (Arch.Id==Event && Arch.TreeId==Parent && Arch.Key==Resident) return true;
+    return false;
+}
+
 // Two fixed, opposing survey eyes. A blocked side stays unavailable.
 // Use the same installation, terrain and surviving tree as airborne litter.
 bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FVector& TargetCm) const

@@ -17,6 +17,13 @@ WaymarkTest, CoveMenuReview and SaveToUserDir arguments. Include all of
 -LivingWilds -WildsAudit -WildTravel -WarrenWalk -WarrenSigns -WarrenCover -WarrenSight -WarrenRib -WarrenSupport
 ```
 
+The straight control in Den149C failed on the eastern uprooted tree.
+For the separate terrain-following comparison add `-WoodlandGroundPath`.
+Keep the entire 160 cm approach and 15 cm sweep radius. Require all six
+exterior measurements on both visits. The two original terrain obstructions
+must still block the straight controls. Only the exterior follows the floor.
+Each actual shelter still needs separate wildlife admission.
+
 Generate the 3650-frame commands with
 `python -B Tests/Wildlife/ShelterWalk.py Wildwood --key 2712963596`.
 After exit, run `python -B Tests/Wildlife/InstalledWalk.py LOG --revision 3303`
