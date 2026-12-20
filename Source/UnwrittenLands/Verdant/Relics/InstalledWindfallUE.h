@@ -76,10 +76,18 @@ inline bool Rails(const FTarget& Log,UPrimitiveComponent& Terrain,AActor& Island
     {
         const FVector P=T.TransformPosition(FVector(50.+25.*I,Y,-3.));
         FHitResult Hit;
-        if (!Terrain.LineTraceComponent(Hit,P+U,P-U,FCollisionQueryParams::DefaultQueryParam) ||
-            !Hit.IsValidBlockingHit() || Hit.GetComponent()!=&Terrain) return false;
+        if (!GroundContact(Terrain,P+U,P-U,Hit))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=rail i=%d y=%.1f bed=%d t=%.6f nz=%.5f"),
+                I,Y,int(Hit.GetComponent()==&Terrain),Hit.Time,Hit.ImpactNormal.Z);
+            return false;
+        }
         const double Bite=(Hit.ImpactPoint-P)|N;
-        if (!(Bite>=1.2 && Bite<=4.8)) return false;
+        if (!(Bite>=1.2 && Bite<=4.8))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=bite i=%d y=%.1f cm=%.5f"),I,Y,Bite);
+            return false;
+        }
         Out.MinRailCm=FMath::Min(Out.MinRailCm,Bite);
         Out.MaxRailCm=FMath::Max(Out.MaxRailCm,Bite);
         ++Out.RailHits;
@@ -116,8 +124,7 @@ inline bool Buried(UPrimitiveComponent& Terrain,const FTransform& T,const FTri& 
         const auto P=T.TransformPosition(Local);
         const FVector Rise(0.,0.,25.);
         FHitResult H;
-        if (!Terrain.LineTraceComponent(H,P+Rise,P-Rise,FCollisionQueryParams::DefaultQueryParam) ||
-            !H.bBlockingHit || H.bStartPenetrating || H.GetComponent()!=&Terrain) return {};
+        if (!GroundContact(Terrain,P+Rise,P-Rise,H)) return {};
         return P.Z-H.ImpactPoint.Z;
     };
     const auto A=DeltaZ(Lower),B=DeltaZ(Upper);

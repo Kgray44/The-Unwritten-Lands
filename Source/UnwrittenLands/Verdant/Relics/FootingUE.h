@@ -44,8 +44,7 @@ struct FFooting
                 {
                     const FVector P=Map.TransformPosition(100.*Bodies::Vector(K.Floor));
                     FHitResult H;
-                    if (!Surface.LineTraceComponent(H,P+UP*18.,P-UP*18.,FCollisionQueryParams::DefaultQueryParam) ||
-                        !H.IsValidBlockingHit() || H.GetComponent()!=&Surface ||
+                    if (!GroundContact(Surface,P+UP*18.,P-UP*18.,H) ||
                         !(FVector::Distance(H.ImpactPoint,P)<=.1)) return false;
                     ++KeelDatums;
                 }
@@ -83,7 +82,12 @@ struct FFooting
                     FHitResult H;
                     const bool Block=Owner->GetWorld()->SweepSingleByChannel(H,T.TransformPosition(A),
                         T.TransformPosition(B),FQuat::Identity,Channel,FCollisionShape::MakeSphere(R));
-                    if (H.bStartPenetrating || Block!=Stop || (Stop && !Piece->Hit(H))) return false;
+                    if (H.bStartPenetrating || Block!=Stop || (Stop && !Piece->Hit(H)))
+                    {
+                        UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=path event=%llu channel=%d stop=%d block=%d item=%d component=%s"),
+                            uint64(Id),int(Channel),int(Stop),int(Block),H.Item,*GetNameSafe(H.GetComponent()));
+                        return false;
+                    }
                     if (Stop) ++Stops;
                     else ++Air;
                 }

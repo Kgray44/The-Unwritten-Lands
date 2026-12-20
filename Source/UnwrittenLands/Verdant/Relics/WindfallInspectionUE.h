@@ -9,6 +9,21 @@
 
 namespace Verdant::Relics::NurseLog
 {
+// UE 5.9 LineTraceComponent uses BuildOverlapAll for the geometry hit.
+// Buried wood can intercept a scene ray. Trace only the installed bed and
+// independently require that it blocks both physical and sight queries.
+inline bool GroundContact(UPrimitiveComponent& Surface,const FVector& A,const FVector& B,FHitResult& H)
+{
+    if (!Surface.IsRegistered() || !Surface.IsQueryCollisionEnabled() || !Surface.IsPhysicsStateCreated() ||
+        Surface.GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
+        Surface.GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block) return false;
+    FCollisionQueryParams Query;
+    Query.bTraceComplex=true;
+    return Surface.LineTraceComponent(H,A,B,Query) && H.GetComponent()==&Surface &&
+        !H.bStartPenetrating && H.Time>0.f && H.Time<1.f && H.ImpactNormal.Z>0. &&
+        H.ImpactPoint.Equals(FMath::Lerp(A,B,double(H.Time)),.01);
+}
+
 struct FTarget
 {
     Bodies::Carrier* Component;
@@ -55,8 +70,7 @@ inline bool Inspect(const Bodies::FHost& Host,const Scene& Full,UPrimitiveCompon
         FHitResult Hit;
         const auto Centre=WorldPoint(P);
         const auto Up=Map.TransformVectorNoScale(FVector(0.,0.,18.));
-        if (!Surface.LineTraceComponent(Hit,Centre+Up,Centre-Up,FCollisionQueryParams::DefaultQueryParam) ||
-            !Hit.bBlockingHit || Hit.bStartPenetrating || Hit.GetComponent()!=&Surface) return false;
+        if (!GroundContact(Surface,Centre+Up,Centre-Up,Hit)) return false;
         const double Error=FVector::Distance(Hit.ImpactPoint,Centre);
         if (LimitCm>.10) Out.WorstPadCm=FMath::Max(Error,Out.WorstPadCm);
         else Out.WorstFloorCm=FMath::Max(Error,Out.WorstFloorCm);
