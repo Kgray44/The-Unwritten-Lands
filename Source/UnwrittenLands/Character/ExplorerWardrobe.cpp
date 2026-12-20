@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
 #include "ExplorerCapeVelocity.h"
+#include "GameFramework/GameModeBase.h"
 #endif
 
 #include "ExplorerDrape.h"
@@ -1149,7 +1150,15 @@ void UExplorerWardrobe::BeginPlay()
         {
             auto* PC=GetWorld()->GetFirstPlayerController();
             constexpr auto Original=TEXT("/Game/UnwrittenLands/Characters/M_SaltWool.M_SaltWool");
-            if (IsValid(PC) && PC->IsLocalController() && PC->GetPawn()==Walker &&
+            // GameMode spawns its transient pawn before Possess. Only the
+            // initial single-player default avatar qualifies in that gap.
+            // Upload still requires the controller's actual possessed pawn.
+            const bool Local=IsValid(PC) && PC->IsLocalController();
+            const bool Spawning=Local && !PC->GetPawn() && !Walker->GetController() &&
+                Walker->HasAuthority() && Walker->HasAnyFlags(RF_Transient) &&
+                Walker->GetClass()->GetPathName()==TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C") &&
+                GetWorld()->GetAuthGameMode() && GetWorld()->GetAuthGameMode()->GetDefaultPawnClassForController(PC)==Walker->GetClass();
+            if (Local && (PC->GetPawn()==Walker || Spawning) &&
                 Wool->GetPathName().Equals(Original,ESearchCase::CaseSensitive))
             {
                 const TCHAR* Path=FExplorerCapeVelocity::Path;
@@ -1158,7 +1167,7 @@ void UExplorerWardrobe::BeginPlay()
                     Trial->MaterialDomain==MD_Surface && Trial->GetBlendMode()==BLEND_Opaque && Trial->IsTwoSided())
                     ReviewCape=Trial;
             }
-            UE_LOG(LogTemp,Display,TEXT("CAPE_VELOCITY admittedAsset=%d"),int32(ReviewCape!=nullptr));
+            UE_LOG(LogTemp,Display,TEXT("CAPE_VELOCITY admittedAsset=%d spawning=%d local=%d wool=%s"),int32(ReviewCape!=nullptr),int32(Spawning),int32(Local),*Wool->GetPathName());
         }
         Cloak->SetMaterial(0,ReviewCape ? static_cast<UMaterialInterface*>(ReviewCape) : Wool.Get());
 #else
