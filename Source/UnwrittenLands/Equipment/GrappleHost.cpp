@@ -624,7 +624,11 @@ bool AHorizonController::InspectPier(AIsland& Island,const FString& Command)
         }
         return false;
     }
-    if (!TrainingPier || !TrainingPier->Current(*Walker) || TrainingPier->Island.Get()!=&Island) return false;
+    const bool WoodKeys=!TrainingPier && Grapple && Grapple->Grip &&
+        FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")) &&
+        Command.StartsWith(TEXT("HookPierKey")) && !Command.Contains(TEXT("Step")) &&
+        Grapple->Land.Get()==&Island && Grapple->Current(*Walker);
+    if (!WoodKeys && (!TrainingPier || !TrainingPier->Current(*Walker) || TrainingPier->Island.Get()!=&Island)) return false;
     // Forced console keys inject a press every tick and releasing one
     // flushes every other key. Exercise genuine overlapping edge lifetimes.
     if (Command.StartsWith(TEXT("HookPierKey")))

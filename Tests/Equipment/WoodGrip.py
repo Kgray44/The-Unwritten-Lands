@@ -16,8 +16,8 @@ def route(low=False, third=False):
     menu = ReelWalk.book_route("menu", "Wildwood").split("831:Input.+key W,")[0].rstrip(",")
     # Hold through head flight, 0.32 s sleeve closure and loaded take-up of initial slack.
     events = {1120: "HookPierWoodStart", 1152: "+Six",
-              1154: "-Six", 1160: "+RightMouseButton", 1210: "+LeftMouseButton",
-              1246: "-LeftMouseButton", 1256: "-RightMouseButton",
+              1154: "-Six", 1160: "HookPierKeyAimDown", 1210: "HookPierKeyWindDown",
+              1246: "HookPierKeyWindUp", 1256: "HookPierKeyAimUp",
               1266: "+S", 1276: "-S", 1286: "+Seven", 1288: "-Seven",
               1322: "+Six", 1324: "-Six"}
     if not third:
@@ -55,6 +55,7 @@ def verify(text, low=False, third=False):
         assert "TETHER_FAILED_SHOT " in text
         print("Low strike refused without charge")
         return
+    assert re.search(r"WOOD_FLOOR .*on=1 ok=1 .*groundNs=[1-9]", text)
     assert "WOOD_MATCH stem=876183355565 " in text
     assert text.count("WOOD_GRIP paid=54.000 ") == text.count("REEL_START ") == 1
     assert all(r["attached"] for r in rows[1:5])
@@ -89,7 +90,7 @@ def run(key, mode):
     if code:
         raise SystemExit(code)
     text = log.read_text(errors="replace")
-    assert len(list((folder/"Saved/Screenshots").rglob("ScreenShot*.png"))) == script.count(":Shot")
+    assert len(list((folder/"Saved/Screenshots").rglob("ScreenShot*.png"))) == script.count(":Shot") + script.count(":Genesis.BookRoute Frame")
     if beam:
         ReelWalk.verify(text, third=mode == "third", hold=True)
     else:

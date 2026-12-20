@@ -222,7 +222,7 @@ public:
             if (!Parts) return false;
             auto Check=[this,&C,Parts](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
                 {return Path(P,Tag,A,B,C.Read(),*Parts,true);};
-            FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
+            FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset,Grip ? Island.Get() : nullptr);
             int Calls=0;
             Result=Rig.Interval(Dt,[&](double H){
                 const auto Status=Owner.Advance(Rig,C,Seat,H);

@@ -22,6 +22,7 @@ class Transfer
     L::End Support{};
     double HoldN=0., ImpactNs=0.;
     bool Open=false;
+    bool TookSlackAtRest=false;
     double Used=0.;
 
     static bool Rated(const Clearance& Seat,double Force,double Shock)
@@ -129,14 +130,40 @@ public:
             !F.PathClear || !Lever.Prepare(F,Cable.Read()))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
 
-        const auto P=Motor.Propose(Cable,F);
+        const auto Plane=F.GroundNormal;
+        // FirstContact can end take-up at full spindle speed with stationary
+        // feet. Let the existing brake absorb that spin at the contact before
+        // restarting a held wind from rest. Never apply it on a free swing.
+        if (TookSlackAtRest && Plane!=L::Point{} && F.A.VelocityMs==L::Point{} &&
+            Cable.Read().SlackM<=1.e-9 && F.Intent==L::Command::Wind)
+            F.Intent=L::Command::Brake;
+        auto P=Motor.Propose(Cable,F);
+        if (P.GroundLifted)
+        {
+            // A separating contact cannot supply a tensile floor reaction.
+            // The rejected ground attempt must not reserve a ticket.
+            if (P.Ticket || Plane==L::Point{} || P.Status!=L::Response::Unavailable)
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            F.GroundNormal={};
+            P=Motor.Propose(Cable,F);
+            // After the initial catch the point acceleration is constant
+            // within the step. A positive departure and positive terminal
+            // displacement exclude an intervening return through the plane.
+            const auto Depart=F.A.VelocityMs+P.A.CatchNs*F.A.InverseKg;
+            if (P.GroundLifted || P.A.GroundNs!=L::Point{} || !(Depart.Dot(Plane)>=-1.e-10) ||
+                !(P.A.TravelM.Dot(Plane)>0.))
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+        }
         if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
             P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
             (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
                 P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+        // The ground bears the foot, never the hold at B. Apply each
+        // accepted impulse once. Preserve the ordinary free-body expression.
+        const auto Impulse=F.GroundNormal==L::Point{} ? P.A.ImpulseNs : P.A.ImpulseNs+P.A.GroundNs;
         const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
-            P.A.ImpulseNs*F.A.InverseKg)*100.;
+            Impulse*F.A.InverseKg)*100.;
         const auto DeltaCm=P.A.TravelM*100.;
         auto Trial=Movement.Stage(P,DeltaCm,VelocityCmS);
         if (!Trial.Exact() || !Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag)
@@ -153,6 +180,8 @@ public:
         }
         // Capture the gauge before deferred callbacks can issue release.
         const bool Gauge=Lever.Observe(P,Receipt,Cable.Read(),Motor.Read());
+        TookSlackAtRest=F.A.Motion==L::Mobility::Blocked && Cable.Read().SlackM<=1.e-9 &&
+            P.RateMs>0.;
         Used=P.Seconds;
         Trial.Accept();
         if (!Open) return Outcome::Released;

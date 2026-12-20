@@ -1,0 +1,49 @@
+"""Run the real Workshop under the Core foreground lease, using an isolated profile."""
+import argparse
+from pathlib import Path
+import re
+import sys
+import WorkshopWinch
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "Tools"))
+import Package
+import UnrealLease
+
+
+def run(key, resume):
+    if not re.fullmatch(r"Hoist[0-9]+[A-Za-z0-9]+", key):
+        raise ValueError(key)
+    log = Package.LOG / (key + ".log")
+    folder = Package.ROOT / "Tests" / ("BookRoute-" + key)
+    if log.exists() or folder.exists():
+        raise FileExistsError(key)
+    events = WorkshopWinch.route(resume)
+    end = int(events.split(",")[-1].split(":")[0]) + 72
+    command = [
+        Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
+        "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
+        "-NoSplash", "-NoSound", "-FreeGaze", "-FieldCamera", "-WaymarkTest", "-BookRoute",
+        "-CoveMenuReview", "-VerdantRoam", "-WoodlandSample", "-LivingWilds", "-WorkshopReview",
+        "-NoLiveCoding", "-NoP4", "-NoRestoreOpenAssets", "-NoAutoRecompile", "-Windowed",
+        "-ForceRes", "-ResX=1280", "-ResY=720", "-NoIni", "-SaveToUserDir",
+        "-UserDir=" + folder.as_posix(), "-abslog=" + log.as_posix(), "-Deterministic", "-fps=24",
+        f"-seconds={end//24 + 4}", f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={end}",
+        "-csvExecCmds=" + events]
+    code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
+    if code:
+        raise SystemExit(code)
+    result = WorkshopWinch.verify(log.read_text(errors="replace"), resume)
+    expected = sum(e.endswith(" Frame") or e.endswith(" BenchFrame") for e in events.split(","))
+    actual = len(list((folder / "Saved/Screenshots").rglob("ScreenShot*.png")))
+    if actual != expected:
+        raise ValueError(f"Captured {actual} of {expected} views")
+    print("PASS observed hold, second read, return", result)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("key")
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    run(args.key, args.resume)

@@ -1,5 +1,6 @@
 #pragma once
 #include "GrappleTransfer.h"
+#include "../Horizon.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/ScopedMovementUpdate.h"
 #include "GameFramework/Character.h"
@@ -19,6 +20,31 @@ private:
     ACharacter& Walker;
     double& Joules;
     FCheck Revalidate;
+    TWeakObjectPtr<AIsland> GroundOwner;
+    bool Tree=false;
+    bool Resting=false;
+    FVector StartNormal{};
+
+    // Query the actual character floor. A cached floor can refer to the
+    // last walking frame before the custom movement mode took over.
+    bool WoodFloor(FVector& Normal) const
+    {
+        auto* Land=GroundOwner.Get();
+        if (!Land || !Land->HasAuthority() || !Land->Ready || Land->GetWorld()!=Walker.GetWorld() ||
+            !IsValid(Land->Surface.Get()) || !Land->Surface->IsRegistered() ||
+            Land->Surface->GetOwner()!=Land || Land->Surface->IsSimulatingPhysics() ||
+            !Land->Surface->IsQueryCollisionEnabled() ||
+            Land->Surface->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
+        FFindFloorResult Floor;
+        Move.FindFloor(Walker.GetActorLocation(),Floor,false);
+        const auto& Hit=Floor.HitResult;
+        const double Gap=Floor.GetDistanceToFloor();
+        if (!Floor.IsWalkableFloor() || !(Gap>=0. && Gap<=3.) || !Hit.IsValidBlockingHit() ||
+            Hit.GetComponent()!=Land->Surface.Get() || Hit.GetActor()!=Land ||
+            Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized()) return false;
+        Normal=FVector(Hit.ImpactNormal).GetSafeNormal();
+        return Normal.Z>0.;
+    }
 
     static FVector Vector(L::Point P) {return {P.X,P.Y,P.Z};}
     bool Eligible() const
@@ -69,9 +95,20 @@ private:
             }
             // Recheck both the actual resolved anchor and final direct
             // path after the sweep while the movement can still roll back.
-            Complete=Host.Revalidate(Host.Walker,P.Tag,TargetMount,Host.Fixed) &&
+            // Keep a floor-supported step only if support is still real at
+            // its swept endpoint. Loss or a crease cannot create a bridge.
+            FVector EndNormal{};
+            const bool OnPlane=Host.Tree && (Host.Resting || P.A.GroundNs!=L::Point{});
+            const bool FloorOk=!OnPlane || (Host.WoodFloor(EndNormal) &&
+                EndNormal.Equals(Host.StartNormal,1.e-5) &&
+                FMath::Abs(FinalVelocity|EndNormal)<=1.e-5);
+            Complete=FloorOk && Host.Revalidate(Host.Walker,P.Tag,TargetMount,Host.Fixed) &&
                 Host.Eligible() && FMath::IsFinite(Host.Joules) && Host.Joules>=Debit;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Host.Tree && FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")))
+                UE_LOG(LogTemp,Display,TEXT("WOOD_FLOOR step=%llu rest=%d on=%d ok=%d start=%s end=%s groundNs=%.6f speed=%.5f"),
+                    P.Tag.Step,int(Host.Resting),int(OnPlane),int(FloorOk),*Host.StartNormal.ToString(),
+                    *EndNormal.ToString(),P.A.GroundNs.Size(),FinalVelocity.Size());
             if (!Complete && FParse::Param(FCommandLine::Get(),TEXT("TetherReview")))
                 UE_LOG(LogTemp,Display,TEXT("REEL_PATH refused moved=%.9f"),Delta.Size());
 #endif
@@ -89,8 +126,9 @@ private:
     const FVector MountOffset;
 public:
     FCapsuleOwner(UCharacterMovementComponent& Movement,ACharacter& Body,double& ReservedJ,
-        FCheck Check,const L::End& Anchor,FVector OffsetCm)
-        :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(MoveTemp(Check)),Fixed(Anchor),MountOffset(OffsetCm) {}
+        FCheck Check,const L::End& Anchor,FVector OffsetCm,AIsland* Terrain=nullptr)
+        :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(MoveTemp(Check)),
+         GroundOwner(Terrain),Tree(Terrain!=nullptr),Fixed(Anchor),MountOffset(OffsetCm) {}
     FStep Stage(const L::Proposal& P,L::Point Travel,L::Point Speed)
     {
         return FStep(*this,P,Travel,Speed);
@@ -113,7 +151,20 @@ public:
         F.A.OffsetM={Offset.X*.01,Offset.Y*.01,Offset.Z*.01};
         F.A.VelocityMs={V.X*.01,V.Y*.01,V.Z*.01};
         F.A.AccelerationMs2={0.,0.,Move.GetGravityZ()*.01};
-        if (V.IsZero() && Rope.Read().SlackM>1.e-9)
+        if (Tree)
+        {
+            if (!GroundOwner.IsValid()) return Outcome::Invalid;
+            StartNormal=FVector::ZeroVector;
+            Resting=false;
+            if (WoodFloor(StartNormal))
+            {
+                Resting=V.IsZero() && Rope.Read().SlackM>1.e-9;
+                if (Resting) Transfer::RestOnFloor(F,Rope.Read(),true);
+                else if (FMath::Abs(V|StartNormal)<=1.e-5)
+                    F.GroundNormal={StartNormal.X,StartNormal.Y,StartNormal.Z};
+            }
+        }
+        else if (V.IsZero() && Rope.Read().SlackM>1.e-9)
         {
             FFindFloorResult Floor;
             Move.FindFloor(Walker.GetActorLocation(),Floor,false);
