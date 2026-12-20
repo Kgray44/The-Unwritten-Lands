@@ -343,7 +343,33 @@ def review_during_deferral():
         return False
 
 
-def worker(resume=False):
+def recover_editor(job, expected):
+    """One explicit low-parallelism recovery of a failed editor phase."""
+    key = f"{job['id']:03}"
+    slot = SLOTS / str(job["id"])
+    retry = LOG / (key + "-Editor-serial.log")
+    with lock("registry"):
+        for path in (ROOT, SLOTS, LOG, slot, slot / "receipt.json", ACTIVE):
+            Retention.regular(path)
+        if (expected != (job["id"], job["sha"]) or load(ACTIVE) != job or
+                load(LOG / (key + "-request.json")) != job or load(slot / "receipt.json") != job or
+                load(LATEST)["id"] >= job["id"] or len(list(SLOTS.iterdir())) > 4 or
+                {p.name for p in slot.iterdir()} != {"receipt.json"} or
+                not (LOG / (key + "-Editor.log")).is_file() or
+                any((LOG / (key + suffix)).exists() for suffix in
+                    ("-Editor-serial.log", "-Game.log", "-UAT.log", "-verified.json"))):
+            raise RuntimeError("Expected a single interrupted editor build before staging")
+    preflight()
+    player_window()
+    snapshot(job)
+    run([UE / "Engine/Build/BatchFiles/Build.bat", "UnwrittenLandsEditor",
+         "Win64", "Development", f"-Project={SRC / 'UnwrittenLands.uproject'}",
+         "-MaxParallelActions=1", "-NoUBA", "-NoHotReloadFromIDE"], retry)
+
+
+def worker(resume=False, *, interrupted_editor=None):
+    if interrupted_editor is not None and not resume:
+        raise ValueError("Editor recovery requires the active job")
     with contextlib.ExitStack() as held:
         # A short Core, character or UI test may hold the shared Unreal
         # window at dispatch. Keep the durable request alive until admission.
@@ -361,7 +387,9 @@ def worker(resume=False):
             job = load(ACTIVE)
             if load(SLOTS / str(job["id"]) / "receipt.json") != job:
                 raise RuntimeError("Unknown slot")
-            cook(job)
+            if interrupted_editor is not None:
+                recover_editor(job, interrupted_editor)
+            cook(job, serial=interrupted_editor is not None)
         while PENDING.exists() and not ACTIVE.exists():
             preflight()
             player_window()
@@ -404,7 +432,7 @@ def worker(resume=False):
             cook(job)
 
 
-def cook(job):
+def cook(job, *, serial=False):
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
     project = SRC / "UnwrittenLands.uproject"
@@ -419,7 +447,7 @@ def cook(job):
             "Win64",
             "Development",
             f"-Project={project}",
-            "-MaxParallelActions=2",
+            *(["-MaxParallelActions=1", "-NoUBA"] if serial else ["-MaxParallelActions=2"]),
             "-NoHotReloadFromIDE",
         ],
         LOG / (key + "-Game.log"),
@@ -443,7 +471,7 @@ def cook(job):
             f"-stagingdirectory={slot}",
             "-utf8output",
             "-nocompileuat",
-            "-UbtArgs=-MaxParallelActions=2",
+            "-UbtArgs=-MaxParallelActions=1" if serial else "-UbtArgs=-MaxParallelActions=2",
         ],
         LOG / (key + "-UAT.log"),
     )
