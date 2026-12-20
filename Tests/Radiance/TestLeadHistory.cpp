@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #define CHECK_LEAD(X) do { if (!(X)) { std::fprintf(stderr, "LeadHistory %d: %s\n", __LINE__, #X); std::exit(1); } } while (false)
@@ -180,6 +181,51 @@ void InvalidInputs()
     }
 }
 
+void CapeSubmission()
+{
+    using Cape = Radiance::TCapeHistory<V, Pose, Array>;
+    static_assert(Cape::VertexCount == 2139 && History::VertexCount == 104);
+    auto H = std::make_unique<Cape>();
+    Array P;
+    P.SetNum(Cape::VertexCount);
+    Radiance::FCapeSample S{0, 1, 4, 4, true};
+    Pose World{true,true,4000};
+    int Calls = 0;
+    auto Check = [&](bool Moving, bool Success=true)
+    {
+        return H->Submit(S,P,World,[&](const Array& XY, const Array& Z)
+        {
+            ++Calls;
+            CHECK_LEAD(XY.Num()==Cape::VertexCount && Z.Num()==Cape::VertexCount);
+            for (int I=0; I<Cape::VertexCount; ++I)
+            {
+                // Sheet corner, yoke and clasp all use the last display.
+                const double K = Moving && (I==440 || I==1243 || I==2138) ? I : 0.;
+                CHECK_LEAD(XY[I].X==3*K && XY[I].Y==2*K && Z[I].X==-4*K && Z[I].Y==0.);
+            }
+            return Success;
+        });
+    };
+    CHECK_LEAD(Check(false));
+    ++S.Frame;
+    S.bReset = false;
+    World = {false,true,-9000};
+    CHECK_LEAD(Check(false)); // zero-step display, rigid pose only
+    for (int I : {440,1243,2138}) P[I] = V(-I,I,I);
+    CHECK_LEAD(!Check(true,false)); // failed replace, keep the previous basis
+    CHECK_LEAD(Check(true) && H->NeedsFlush());
+    ++S.Frame;
+    CHECK_LEAD(Check(false) && !H->NeedsFlush());
+    S.Frame += 2; // owner-hidden gap
+    P[440].X = -7;
+    CHECK_LEAD(Check(false));
+    P.SetNum(2138);
+    CHECK_LEAD(!Check(false) && Calls==6);
+    P.SetNum(2139);
+    ++S.Frame;
+    CHECK_LEAD(Check(false));
+}
+
 void SubmissionEvidence()
 {
     // Opposing errors cancel in the centre but both vertices are wrong.
@@ -215,6 +261,7 @@ int main()
     SubmissionFailure();
     Discontinuities();
     InvalidInputs();
+    CapeSubmission();
     SubmissionEvidence();
     std::puts("LeadHistory PASS");
 }
