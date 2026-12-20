@@ -279,7 +279,7 @@ struct Motion
     {
         CellId=0;
         for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Battery) CellId=L.Parts[I].Id;
-        Electric=CellId && T.Valid && (RotorRadS!=0. ||
+        Electric=!Trip && CellId && T.Valid && (RotorRadS!=0. ||
             T.Motor.Mode(Omega,RotorRadS,StoredJ).CellA(Omega,RotorRadS)!=0.);
     }
     std::array<double,MaxParts> LampPower{};

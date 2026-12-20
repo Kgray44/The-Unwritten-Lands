@@ -350,8 +350,10 @@ struct Composer
         {Note=Graph.Why;return;}
         Remember(Undo,Past,Built); Future=0;
         Built=Next; Network=Graph;
-        Power.Connect(Built,Network);
+        // A new switch topology can clear an electrical fault. A
+        // mechanical trip must leave the load asleep and the blade free.
         if (Power.CellId && Power.Overcurrent) Power.Trip=false;
+        Power.Connect(Built,Network);
         Power.OutputW=0.;
         Power.LampPower={};
         Power.Overcurrent=false;

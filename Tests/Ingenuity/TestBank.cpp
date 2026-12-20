@@ -101,6 +101,25 @@ static double Cycle(int Hz,int Direction)
     Frames(2*Hz);
     const double Saved=M.StoredJ,Input=M.InputJ;
     CHECK_BANK(!M.Turning && !M.Electric && Saved>*Live.StoredJ && !*Sample().BatteryA);
+    if (!Direction && Hz==60)
+    {
+        // Derate a link for one overloaded drive step. Throwing the
+        // isolated load switch must still finish both strokes after trip.
+        auto Fault=std::make_unique<Workbench>(W);
+        auto& F=*Fault;
+        CHECK_BANK(F.Act(G,F.View.Seen,Operation::Crank).Status==Result::Committed);
+        F.C.Network.Rating.fill(1.e-9);
+        F.Advance(G,1./60.);
+        CHECK_BANK(F.C.Power.Trip && !F.C.Power.Overcurrent);
+        for (bool Closed:{true,false})
+        {
+            CHECK_BANK(F.Act(G,F.View.Seen,Operation::Switch,Load).Status==Result::Committed);
+            for (int I=0;I<60;++I) F.Advance(G,1./60.);
+            CHECK_BANK(F.C.Built.Parts[F.C.Built.Index(Load)].Closed==Closed);
+            CHECK_BANK(!F.Blade.Pending && !F.C.Power.Electric && F.C.Power.Trip);
+            CHECK_BANK(F.C.Power.StoredJ==Saved && F.View.Write.Status==Result::Available);
+        }
+    }
     const auto Before=Seen;
     CHECK_BANK(W.Act(G,Seen,Operation::Remove,Pack).Status==Result::Rejected && Seen==Before && M.StoredJ==Saved);
     Do(Operation::Remove,Last);
