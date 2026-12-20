@@ -1,5 +1,6 @@
 // Run once per admitted seed, e.g. 204, 232, 17437. No runtime water claim.
 #include "Verdant/Zephyr/FallContact.h"
+#include "CascadeFixture.h"
 #include "Verdant/Terra/ProvinceTransfer.h"
 #include <cassert>
 #include <cstdio>
@@ -35,6 +36,7 @@ int main(int argc,char** argv)
             {lip.X,lip.Y,lip.StageM},{foot.X,foot.Y,foot.StageM},
             {foot.X-lip.X,foot.Y-lip.Y,-8.5},q,.72,foot.StageM,{0.,0.,1.},{},true,true,true};
         const auto m=P::FromFall(g,9,s);
+        CascadeFixture::Check(g,s);
         assert(m && m->RateM3s==q && m->IncomingCmS.Z==-850.);
         assert(!P::FromFall(g,10,s));
         const auto reject=[&](auto mutate){auto wrong=s;mutate(wrong);assert(!P::FromFall(g,9,wrong));};
