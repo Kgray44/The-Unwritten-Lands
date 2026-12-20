@@ -1,35 +1,37 @@
 #include "WorkshopDrive.h"
+#include "MachineRecord.h"
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 using namespace Ingenuity::Forge;
 using namespace Ingenuity::Forge::Spatial;
+namespace MR=Ingenuity::Forge::MachineRecord;
 #define LIFT(X) do { if (!(X)) {std::fprintf(stderr,"Lift %d %s\n",__LINE__,#X);std::exit(1);} } while(false)
 
 struct Trial
 {
-    Workbench Bench;
-    const Grant AccessKey{57,203,Access::Edit};
+    std::unique_ptr<Workbench> Bench=std::make_unique<Workbench>();
+    Grant AccessKey{57,203,Access::Edit};
     Id Run=0,Drum=0,Load=0,Limit=0,Motor=0,Pack=0;
     Id Feed=0,Live=0,Return=0;
     double Peak=0.,Error=0.,PeakA=0.,Top=0.;
     int Frequency=60;
-    const Layout& Parts() const {return Bench.C.Built;}
-    const Motion& Power() const {return Bench.C.Power;}
-    const Train& T() const {return Bench.C.Network;}
+    const Layout& Parts() const {return Bench->C.Built;}
+    const Motion& Power() const {return Bench->C.Power;}
+    const Train& T() const {return Bench->C.Network;}
     void Act(Operation Op,Id Item=0)
     {
-        auto R=Bench.Act(AccessKey,Bench.View.Seen,Op,Item);
+        auto R=Bench->Act(AccessKey,Bench->View.Seen,Op,Item);
         if (R.Status!=Result::Committed) std::fprintf(stderr,"Operation %d id %u: %s\n",int(Op),Item,R.Detail);
         LIFT(R.Status==Result::Committed);
     }
     Id Fit(Request Q)
     {
-        auto Offer=Bench.Preview(AccessKey,Bench.View.Seen,Q);
+        auto Offer=Bench->Preview(AccessKey,Bench->View.Seen,Q);
         if (Offer.State.Status!=Result::Preview) std::fprintf(stderr,"part %d wire %d: %s\n",Parts().Count,Parts().Wires,Offer.State.Detail);
         LIFT(Offer.State.Status==Result::Preview);
-        LIFT(Bench.Submit(AccessKey,Offer.Key).Status==Result::Committed);
-        LIFT(Bench.Submit(AccessKey,Offer.Key).Status==Result::Rejected);
+        LIFT(Bench->Submit(AccessKey,Offer.Key).Status==Result::Committed);
+        LIFT(Bench->Submit(AccessKey,Offer.Key).Status==Result::Rejected);
         return Offer.Item;
     }
     void Time(int Frames)
@@ -37,7 +39,7 @@ struct Trial
         for (int I=0;I<Frames;++I)
         {
             const double Heat=Power().HeatJ;
-            Bench.Advance(AccessKey,1./Frequency);
+            Bench->Advance(AccessKey,1./Frequency);
             const auto& M=Power();
             const auto& H=T().Lift;
             LIFT(!M.Trip && T().Valid && M.HeatJ>=Heat-1.e-8 && M.StoredJ>=0.);
@@ -46,15 +48,81 @@ struct Trial
             Error=std::max(Error,std::abs(M.Balance(T())));
             LIFT(Error<1.e-6);
             Peak=std::max(Peak,std::abs(H.PerRad*M.RotorRadS));
-            const auto A=Bench.View.Inspect(Motor).Measures.MotorA;
+            const auto A=Bench->View.Inspect(Motor).Measures.MotorA;
             if (A) PeakA=std::max(PeakA,std::abs(*A));
         }
     }
     void Toggle(Id Button) {Act(Operation::Switch,Button);Time(Frequency);}
+    void RoundTrip()
+    {
+        const auto Before=Bench->View.Seen;
+        const auto Energy=Power();
+        const int D=Parts().Index(Drum),L=Parts().Index(Limit);
+        const double Spin=Parts().Parts[D].Spin;
+        const bool Pressed=Parts().Parts[L].Pressed;
+        MR::Buffer Data,Pattern;
+        const MR::Key Key{6,9,AccessKey.Installation,AccessKey.Binding+100};
+        LIFT(MR::Capture(*Bench,AccessKey,Key,Data) && Data.Data[4]==2);
+        LIFT(MR::Blueprint(*Bench,AccessKey,Pattern));
+        Grant Renew=AccessKey;
+        ++Renew.Binding;
+        auto Fresh=std::make_unique<Workbench>();
+        Fresh->Refresh(Renew);
+        int Calls=0;
+        bool Spent=false;
+        auto Claim=[&](const MR::Key& Host,MR::Bytes File)
+        {
+            ++Calls;
+            if (Spent || Host!=Key ||
+                !std::equal(File.begin(),File.end(),Data.View().begin(),Data.View().end())) return false;
+            Spent=true;
+            return true;
+        };
+        // Recompute the checksum so these refusals prove physical checks.
+        auto Refuse=[&](auto Edit)
+        {
+            MR::Detail::State S;
+            MR::Detail::Fields Decode{Data.View(),nullptr};
+            LIFT(Decode.Transfer(S,MR::Detail::Form::Installed));
+            Edit(S);
+            MR::Buffer Bad;
+            MR::Detail::Fields Encode{{},&Bad};
+            LIFT(Encode.Transfer(S,MR::Detail::Form::Installed));
+            LIFT(!MR::Restore(*Fresh,Renew,Key,Bad.View(),Claim));
+            LIFT(!Calls && !Fresh->C.Built.Count && !Fresh->C.Power.StoredJ);
+        };
+        Refuse([&](auto& S){S.Parts.Parts[L].Pressed=!Pressed;});
+        Refuse([](auto& S){S.Ledger.HeightM+=.01;});
+        Refuse([](auto& S){S.Ledger.LiftJ+=1.;S.Ledger.InputJ+=1.;});
+        if (Pressed) Refuse([&](auto& S){S.Parts.Parts[S.Parts.Index(Load)].PayloadKg=2.;});
+        // Model one owner performing the registered consume and swap under
+        // exclusion. No source or history can supply a second raised load.
+        LIFT(MR::Restore(*Fresh,Renew,Key,Data.View(),Claim) && Spent && Calls==1);
+        Bench=std::move(Fresh);
+        AccessKey=Renew;
+        LIFT(Bench->View.Seen.Binding!=Before.Binding && Bench->View.Seen.Revision==Before.Revision);
+        LIFT(Bench->Act(AccessKey,Before,Operation::Switch,Run).Status==Result::Rejected);
+        LIFT(Parts().Index(Drum)==D && Parts().Parts[D].Spin==Spin && Parts().Index(Limit)==L);
+        LIFT(Parts().Parts[L].Pressed==Pressed && Power().CellId==Pack && !Bench->C.Past && !Bench->C.Future);
+        LIFT(Power().HeightM==Energy.HeightM && Power().LiftJ==Energy.LiftJ && Power().StoredJ==Energy.StoredJ);
+        LIFT(Power().TensionN==(Pressed ? T().Lift.Weight() : 0.) && std::abs(Power().Balance(T()))<1.e-6);
+        auto Duplicate=std::make_unique<Workbench>();
+        Duplicate->Refresh(Renew);
+        LIFT(!MR::Restore(*Duplicate,Renew,Key,Data.View(),Claim) && Calls==2 && !Duplicate->C.Built.Count);
+        const Grant Spare{58,800,Access::Edit};
+        Duplicate->Refresh(Spare);
+        LIFT(MR::Construct(*Duplicate,Spare,200,Pattern.View()));
+        const auto& Copy=Duplicate->C;
+        LIFT(!Copy.Power.HeightM && !Copy.Power.LiftJ && !Copy.Power.StoredJ && !Copy.Power.InputJ);
+        LIFT(!Copy.Built.Parts[L].Pressed && Copy.Power.CellId>=200 && Copy.Power.CellId!=Pack);
+        LIFT(Copy.Network.Lift.Coupled()==T().Lift.Coupled());
+        std::printf("machine record bytes=%zu binding=%llu height=%.7f spin=%.7f battery=%.7f lift=%.7f pressed=%d\n",
+            Data.Size,static_cast<unsigned long long>(Renew.Binding),Power().HeightM,Spin,Power().StoredJ,Power().LiftJ,int(Pressed));
+    }
     void RunCase(int Hz,bool Reduction,double Barrel,double Kg,bool Stall,bool Bypass=false)
     {
         Frequency=Hz;
-        Bench.Refresh(AccessKey);
+        Bench->Refresh(AccessKey);
         Act(Operation::Starter);
         const Id Gen=Parts().Parts[7].Id;
         auto Add=[&](Kind K,double X,double Y,double Z,int Teeth=20,double Spin=0.)
@@ -113,7 +181,9 @@ struct Trial
             Act(Operation::Remove,Live);
             Fit(Wire{0,Run,Motor,1,0});
         }
-        const auto& H=T().Lift;
+        const auto H=T().Lift;
+        const bool Resume=Hz==60 && Reduction && Barrel==5. && Kg==4. && !Bypass;
+        if (Resume) RoundTrip();
         LIFT(T().Valid && H.Coupled() && H.PerRad>0. && std::abs(H.RollerM-(Reduction ? .38 : 0.))<1.e-8);
         LIFT(T().Ratios[Parts().Index(Drum)]==(Reduction ? -.5 : 1.));
         LIFT(Power().StoredJ==Stored && !Power().HeightM);
@@ -149,15 +219,17 @@ struct Trial
             const double Held=Power().StoredJ;
             Time(Hz);
             LIFT(Power().HeightM==Top && Power().StoredJ==Held && !Power().RotorRadS);
-            const auto Seen=Bench.View.Seen;
-            LIFT(Bench.Act(AccessKey,Seen,Operation::Remove,Drum).Status==Result::Rejected);
-            LIFT(Bench.Act(AccessKey,Seen,Operation::Undo).Status==Result::Rejected);
-            LIFT(Bench.View.Seen==Seen && Power().StoredJ==Held);
+            const auto Seen=Bench->View.Seen;
+            LIFT(Bench->Act(AccessKey,Seen,Operation::Remove,Drum).Status==Result::Rejected);
+            LIFT(Bench->Act(AccessKey,Seen,Operation::Undo).Status==Result::Rejected);
+            LIFT(Bench->View.Seen==Seen && Power().StoredJ==Held);
             if (!Bypass)
             {
+                if (Resume) RoundTrip();
                 Act(Operation::Remove,Feed);
                 Act(Operation::Remove,Live);
                 Act(Operation::Remove,Return);
+                if (Resume) RoundTrip();
                 Fit(Wire{0,Run,Motor,1,1});
                 Fit(Wire{0,Motor,Pack,0,1});
                 LIFT(Power().StoredJ==Held && Power().HeightM==Top && Check());
@@ -166,6 +238,7 @@ struct Trial
                 LIFT(!Power().HeightM && !Check() && Power().StoredJ<Held);
                 Toggle(Run);
                 LIFT(!Power().RotorRadS && std::abs(Power().LiftJ)<1.e-7);
+                if (Resume) RoundTrip();
             }
         }
         std::printf("lift %d Hz reduction=%d R=%.0f cm mass=%.0f kg start=%.6f Nm stalled=%d bypass=%d peak=%.6f m/s %.6f A top=%.6f m debit=%.6f J balance=%.3g J\n",
