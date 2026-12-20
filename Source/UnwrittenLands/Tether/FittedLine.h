@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Engineering/ReelAssembly.h"
+#include <optional>
 
 namespace Tether
 {
@@ -26,6 +27,17 @@ struct FFittedLine
     {
         if (!Ready(&R,Owner)) return {};
         return {Owner,R.Device,R.Revision,{},Tip};
+    }
+
+    // Holding a grip is not a drive claim. Light catches retain free aim.
+    static std::optional<Ingenuity::Flex::Point> CatchOffset(const FReport& R,double SupportN,
+        Ingenuity::Flex::Point Tip,Ingenuity::Flex::Point Body)
+    {
+        const auto Offset=Tip-Body;
+        if (!Ingenuity::Flex::ContactDetail::FiniteCm(SupportN) ||
+            !(R.Motor.BrakeN>0. && SupportN>=R.Motor.BrakeN) ||
+            !Ingenuity::Flex::ContactDetail::FiniteCm(Offset) || Offset.Dot(Offset)>150.*150.) return {};
+        return Offset;
     }
 };
 }

@@ -107,8 +107,8 @@ struct FGrapple::FDevice
     Ingenuity::Reel::Report Installed{};
     Id Player = 0;
     FTransform Pose;
-    FVector MountOffset = FVector::ZeroVector;
-    bool Mounted = false;
+    std::optional<Point> MountOffset;
+    double ImpactRatingN=0.;
     double Lift = 0.;
 #if UE_BUILD_DEVELOPMENT
     const bool Review = FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
@@ -250,6 +250,7 @@ struct FGrapple::FDevice
         Refusal = TEXT("mount-or-route");
 #endif
         Out = {Seat.Body,Seat.Component,Seat.Generation,Cm(Seat.Local),Cm(Seat.World)};
+        if (Shot.Mode==EStage::Flight) ImpactRatingN=Seat.RatingN;
         if (Info) *Info = Seat;
         return true;
     }
@@ -290,15 +291,14 @@ struct FGrapple::FDevice
         Refusal = nullptr;
 #endif
         Shot.SetFocus(F.Focused);
-        if (Mounted && (Shot.Claimed() || Shot.Mode==EStage::Recall))
+        if (MountOffset && (Shot.Mode==EStage::Seated || Shot.Mode==EStage::Recall))
         {
-            // Keep the accepted orientation. Moving the eye or changing
-            // hands must not change rope length. During recall only, carry
-            // the last body-relative offset along with the moving capsule.
+            // Looking down or changing view must not consume slack between
+            // a rated catch and the next press. Body motion still counts.
             const FVector Tip = Shot.Claimed() ? Unreal(Shot.Read().Current.A.WorldCm) :
-                F.Pawn->GetActorLocation()+MountOffset;
+                F.Pawn->GetActorLocation()+Unreal(*MountOffset);
             Pose.SetLocation(Tip);
-            if (Shot.Mode==EStage::Recall) Shot.Advance(*this,Cm(Tip),Dt);
+            if (!Shot.Claimed()) Shot.Advance(*this,Cm(Tip),Dt);
         }
         else UpdateFreePose(F,Dt);
 #if UE_BUILD_DEVELOPMENT
@@ -314,7 +314,8 @@ struct FGrapple::FDevice
         if (Shot.Mode==EStage::Ready)
         {
             First = FHitResult();
-            Mounted = false;
+            MountOffset.reset();
+            ImpactRatingN=0.;
         }
         Sound.Update(Shot.Cue,Shot.Serial,Dt);
         const auto View=Shot.Mode==EStage::Ready ? Line::MeshView{} : LineView(F);
@@ -350,7 +351,11 @@ struct FGrapple::FDevice
             Shot.Launch(*this,Grant,FFittedLine::Mount(Installed,Player,Cm(Tip)),Cm(F.Eye),
                 Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ(),Installed.ReachM);
         }
+        const bool Flying=Shot.Mode==EStage::Flight;
         Shot.Advance(*this,Cm(Tip),Dt);
+        if (Flying && Shot.Mode==EStage::Seated)
+            MountOffset=FFittedLine::CatchOffset(Installed,ImpactRatingN,
+                Shot.Read().Current.A.WorldCm,Cm(F.Pawn->GetActorLocation()));
     }
 };
 
@@ -437,11 +442,10 @@ bool FGrapple::ClaimLine(const Line::Stamp& Expected, FLineUse Begin)
     const FVector Offset = Tip-Held->Owner->GetActorLocation();
     if (Offset.ContainsNaN() || Offset.SizeSquared()>150.*150. ||
         !Held->Shot.ClaimLine(Expected,Begin)) return false;
-    Held->MountOffset = Offset;
+    Held->MountOffset = Cm(Offset);
     Held->Meter={};
     Held->Meter.Tag=Expected;
     Held->ToothRad=0.;
-    Held->Mounted = true;
     Held->Pose.SetLocation(Tip);
     return true;
 }

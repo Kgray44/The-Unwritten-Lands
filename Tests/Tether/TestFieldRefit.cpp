@@ -83,6 +83,26 @@ double WindAfterRefit(ReelHost::Kit& Kit)
     Shot.Trigger(false);
     for (int I=0; I<8 && Shot.Mode==Tether::EStage::Flight; ++I) Shot.Advance(Site,{},1./24.);
     CHECK(Shot.Mode==Tether::EStage::Seated && Shot.Read().SlackM>.74);
+    // A steep pitch reversal moves either free muzzle by more than the
+    // tail. Keep the actual catch point through look, brake and re-aim.
+    const auto Caught=Shot.Read().Current;
+    const L::Point Body{-26.,7.,-111.};
+    const auto Grip=Tether::FFittedLine::CatchOffset(Parts,3200.,Caught.A.WorldCm,Body);
+    CHECK(Grip && !Tether::FFittedLine::CatchOffset(Parts,25.,Caught.A.WorldCm,Body));
+    CHECK(!Tether::FFittedLine::CatchOffset(Parts,3200.,Caught.A.WorldCm,{0.,0.,-151.}));
+    Shot.Raise(false);
+    for (double Drop : {96.,98.})
+    {
+        CHECK((Caught.B.WorldCm-(Caught.A.WorldCm-L::Point{0.,0.,Drop})).Size()>Caught.PaidM*100.);
+        Shot.Advance(Site,Body+*Grip,1./24.);
+        CHECK(Shot.Mode==Tether::EStage::Seated && !Shot.Claimed());
+        CHECK(Shot.Read().Current.A==Caught.A && Shot.Read().Current.B==Caught.B &&
+            Shot.Read().Current.PaidM==Caught.PaidM);
+    }
+    Shot.Advance(Site,Body+*Grip+L::Point{0.,0.,-10.},1./24.);
+    CHECK(std::abs(Shot.Read().SlackM-.65)<1.e-6);
+    Shot.Advance(Site,Body+*Grip,1./24.);
+    Shot.Raise(true);
     M::Transfer Rig;
     const M::Clearance Seat{Shot.Read().Current.B,3200.,450.,true};
     CHECK(Shot.ClaimLine(Shot.Read().Current.Tag,[&](L::Line& Cable){
