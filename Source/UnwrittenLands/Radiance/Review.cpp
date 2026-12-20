@@ -121,7 +121,8 @@ struct FObservation
                 Raster.Y < Rect.Min.Y || Raster.Y >= Rect.Max.Y) continue;
             const auto* SameSource = Last.Points.FindByPredicate([&](const FPoint& P)
             {
-                return Point.Generation == P.Generation && Point.Tag == P.Tag;
+                return Point.Generation == P.Generation && Point.Tag == P.Tag &&
+                    (!Point.bHem || (P.bHem && Point.Triangle == P.Triangle && Point.bBound == P.bBound));
             });
             const auto* Old = Consecutive ? SameSource : nullptr;
             FVector2D Full = FVector2D::ZeroVector, Rigid = FVector2D::ZeroVector;
@@ -144,7 +145,12 @@ struct FObservation
                     const auto B = Project(Camera, Point.Transform.TransformPosition(Point.Shape.Local[I+4]), Rect, Unused);
                     Diameter = FMath::Max(Diameter, (A-B).Size());
                 }
-                const auto Input = Point.Shape.Compare(Pair ? &Old->Shape : nullptr, Pair ? &Old->Transform : nullptr);
+            }
+            if (Point.bRing || Point.bHem)
+            {
+                const auto Input = Point.bHem ?
+                    Point.Hem.Compare(Pair ? &Old->Hem : nullptr, Pair ? &Old->Transform : nullptr) :
+                    Point.Shape.Compare(Pair ? &Old->Shape : nullptr, Pair ? &Old->Transform : nullptr);
                 // This timestamp can lag and is observed after Publish. It is
                 // evidence about visibility, not the adapter's reset decision.
                 const int32 Advanced = Old && Point.ScreenTime >= 0.f && Old->ScreenTime >= 0.f
@@ -153,6 +159,9 @@ struct FObservation
                     int32(Point.bRequested), int32(Point.bBound), int32(Point.bReset), int32(ViewGap),
                     int32(!SameSource), Advanced, int32(Input.bFinite && !Point.bInvalidUV),
                     Input.Submitted, Input.Expected, Input.Error, Input.Worst);
+                if (Point.bHem)
+                    ShapeLog += FString::Printf(TEXT(" uvTriangle=%d,%d,%d"),
+                        Point.Triangle.X, Point.Triangle.Y, Point.Triangle.Z);
             }
             UE_LOG(LogTemp, Display, TEXT("RAD_POINT f=%llu key=%u tag=%s gen=%u vertex=%d pair=%d xy=%.5f,%.5f raster=%.5f,%.5f z=%.5f anchor=%.5f,%.5f diameter=%.5f full=%.5f,%.5f rigid=%.5f,%.5f%s"),
                 Data.Frame, Key, *Point.Tag.ToString(), Point.Generation, Point.Vertex, int32(Pair), Now.X, Now.Y,

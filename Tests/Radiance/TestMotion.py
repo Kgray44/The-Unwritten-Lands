@@ -42,6 +42,25 @@ def payload(frame, **values):
 
 
 class MotionTest(unittest.TestCase):
+    def test_hem_triangle_offsets(self):
+        def triangle(frame, **override):
+            fields = dict(uvTriangle="419,439,440", uvWorst=2)
+            fields.update(override)
+            return [line.replace("Lead_14","HemRight_7").replace("vertex=48","vertex=440")
+                    for line in payload(frame,**fields)]
+        data = triangle(1) + triangle(2) + triangle(3,uvBound=0)
+        self.assertEqual(rows(data)[1]["submission"]["state"], "matched")
+        self.assertEqual(rows(data)[2]["submission"]["state"], "material_fallback")
+        self.assertEqual(rows(triangle(1)+triangle(2,uvTriangle="418,439,440"))[1]["status"],
+                         "reset_or_gap")
+        for bad in ("419,439", "419,439,441", "419,419,440", "419,2139,440"):
+            with self.assertRaises(ValueError):
+                rows(triangle(1,uvTriangle=bad))
+        with self.assertRaises(ValueError):
+            rows(triangle(1,uvWorst=3))
+        with self.assertRaises(ValueError):
+            rows(payload(1,uvTriangle="419,439,440"))
+
     def test_track_pair_and_submitted_shape_are_independent(self):
         data = sample(1) + payload(2) + payload(3, uvBound=0)
         data += payload(4, uvMaxCm=0., uvErrCm=2., uvScreenAdvance=0) + payload(5, uvErrCm=4.)

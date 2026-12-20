@@ -94,7 +94,16 @@ def submitted_shape(point, view):
     if any(f not in (0, 1) for f in flags) or screen not in (-1, 0, 1):
         raise ValueError("bad submission flags")
     request, bound, reset, view_gap, source_gap, finite, pair = flags
-    if finite and (peak < 0 or (pair and (min(target, error) < 0 or not 0 <= worst < 8))
+    hem = point["tag"].startswith("Hem")
+    count = 3 if hem else 8
+    if hem:
+        triangle = tuple(map(int, point.get("uvTriangle", "").split(",")))
+        if (len(triangle) != 3 or len(set(triangle)) != 3 or min(triangle) < 0
+                or max(triangle) >= 2139 or triangle[2] != int(point["vertex"])):
+            raise ValueError("invalid hem triangle")
+    elif "uvTriangle" in point:
+        raise ValueError("triangle on a non-hem point")
+    if finite and (peak < 0 or (pair and (min(target, error) < 0 or not 0 <= worst < count))
                    or (not pair and (target, error, worst) != (-1, -1, -1))):
         raise ValueError("invalid submission metrics")
     cuts = [key for key, yes in (("reset", reset), ("view_gap", view_gap),
@@ -154,6 +163,7 @@ def observations(views, points, gpu):
                 if (not view_id or view["cut"] != "0" or point["pair"] != "1"
                         or prior not in visible or prev.get("gen") != point["gen"]
                         or prev.get("vertex") != point["vertex"]
+                        or prev.get("uvTriangle") != point.get("uvTriangle")
                         or views[prior[:2]]["primary"] != view["primary"]):
                     status = "reset_or_gap"
                 else:

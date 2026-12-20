@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ProceduralMeshComponent.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -34,12 +35,15 @@ struct FPoint
     FVector Local;
     FVector Anchor;
     TSubmittedShape<FVector, 8> Shape;
+    TSubmittedShape<FVector, 3> Hem;
+    FIntVector Triangle;
     float ScreenTime;
     bool bRequested;
     bool bBound;
     bool bReset;
     bool bInvalidUV;
     bool bRing;
+    bool bHem;
 };
 
 struct FSubmission
@@ -78,31 +82,44 @@ inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)
     Out.Anchor = FVector(Vertices[K].Position);
     Out.Local = Out.Anchor;
     Out.bRing = Tag.GetPlainNameString() == TEXT("Lead");
-    if (Out.bRing)
+    Out.bHem = Tag.GetPlainNameString().StartsWith(TEXT("Hem"));
+    if (Out.bRing || Out.bHem)
     {
-        if (K > Vertices.Num()-8) return false;
         static const bool Requested = FParse::Param(FCommandLine::Get(), TEXT("RadianceVelocity"));
+        static const bool Cape = FParse::Param(FCommandLine::Get(), TEXT("RadianceCapeVelocity"));
         const auto* Material = Mesh->GetMaterial(Source.Section);
-        Out.bRequested = Requested;
-        Out.bBound = Material && Material->GetPathName().Equals(
+        // A fitted cloak has an instance for its dyes. Check its root
+        // material on the game thread, never cache the UObject.
+        const UMaterialInterface* Root = Out.bHem && Material ? Material->GetMaterial() : Material;
+        Out.bRequested = Out.bHem ? Cape : Requested;
+        Out.bBound = Root && Root->GetPathName().Equals(Out.bHem ?
+            TEXT("/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion") :
             TEXT("/Game/UnwrittenLands/Radiance/M_LeadMotion.M_LeadMotion"), ESearchCase::CaseSensitive);
         Out.bReset = Source.bPendingReset;
         Out.ScreenTime = Mesh->GetLastRenderTimeOnScreen();
+    }
+    const auto ReadOffset = [&Out](const FProcMeshVertex& V)
+    {
+        if (V.UV1.ContainsNaN() || V.UV2.ContainsNaN())
+        {
+            Out.bInvalidUV = true;
+            return FVector::ZeroVector;
+        }
+        return FVector(V.UV1.X, V.UV1.Y, V.UV2.X);
+    };
+    if (Out.bRing)
+    {
+        if (K > Vertices.Num()-8) return false;
         Out.Local = FVector::ZeroVector;
         for (int32 I = 0; I < 8; ++I)
         {
             const auto& V = Vertices[K+I];
             Out.Shape.Local[I] = FVector(V.Position);
             Out.Local += Out.Shape.Local[I] / 8.;
-            if (V.UV1.ContainsNaN() || V.UV2.ContainsNaN())
-            {
-                Out.bInvalidUV = true;
-                Out.Shape.Offset[I] = FVector::ZeroVector;
-            }
-            else Out.Shape.Offset[I] = FVector(V.UV1.X, V.UV1.Y, V.UV2.X);
+            Out.Shape.Offset[I] = ReadOffset(V);
         }
     }
-    else if (Tag.GetPlainNameString().StartsWith(TEXT("Hem")))
+    else if (Out.bHem)
     {
         // A silhouette vertex alone does not guarantee a covered pixel. Track
         // the same triangle interior as well as the actual material vertex.
@@ -113,8 +130,14 @@ inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)
         }
         if (Face == INDEX_NONE || Indices[Face] >= uint32(Vertices.Num()) ||
             Indices[Face+1] >= uint32(Vertices.Num())) return false;
-        Out.Local = (Out.Anchor + FVector(Vertices[Indices[Face]].Position) +
-                     FVector(Vertices[Indices[Face+1]].Position)) / 3.;
+        Out.Triangle = FIntVector(int32(Indices[Face]), int32(Indices[Face+1]), K);
+        for (int32 I = 0; I < 3; ++I)
+        {
+            const auto& V = Vertices[Indices[Face+I]];
+            Out.Hem.Local[I] = FVector(V.Position);
+            Out.Hem.Offset[I] = ReadOffset(V);
+        }
+        Out.Local = (Out.Anchor + Out.Hem.Local[0] + Out.Hem.Local[1]) / 3.;
     }
     if (Out.Local.ContainsNaN() || Out.Transform.ContainsNaN()) return false;
     Source.bPendingReset = false;
