@@ -120,7 +120,7 @@ public:
     Outcome Step(L::Line& Cable,L::Frame F,const Clearance& Seat,Owner& Movement)
     {
         Used=0.;
-        if (!Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag ||
+        if (!Open || F.GroundJoin.Requested() || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag ||
             F.Tag.Identity!=Read().Tag.Identity || F.Tag.Route!=Read().Tag.Route ||
             F.Tag.Step<=Read().Tag.Step) return Outcome::Invalid;
         if (!Rated(Seat,HoldN,ImpactNs) || Seat.Anchor!=Support || F.B.Mount!=Support ||
@@ -154,39 +154,70 @@ public:
                 !(P.A.TravelM.Dot(Plane)>0.))
                 return Release(Cable) ? Outcome::Released : Outcome::Invalid;
         }
-        if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
-            P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
-            (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
-                P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
-            return Release(Cable) ? Outcome::Released : Outcome::Invalid;
-        // The ground bears the foot, never the hold at B. Apply each
-        // accepted impulse once. Preserve the ordinary free-body expression.
-        const auto Impulse=F.GroundNormal==L::Point{} ? P.A.ImpulseNs : P.A.ImpulseNs+P.A.GroundNs;
-        const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
-            Impulse*F.A.InverseKg)*100.;
-        const auto DeltaCm=P.A.TravelM*100.;
-        auto Trial=Movement.Stage(P,DeltaCm,VelocityCmS);
-        if (!Trial.Exact() || !Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag)
+        // Exactly one optional re-proposal. A crease never splits the
+        // clock, advances the line twice, or consumes a second reservation.
+        for (int Retry=0;Retry<2;++Retry)
         {
-            Motor.Cancel(P.Tag,P.Ticket);
-            Lever.Brake();
-            return Open ? Outcome::Blocked : Outcome::Released;
+            if (Retry)
+            {
+                P=Motor.Propose(Cable,F);
+                if (!P.Ticket || P.GroundLifted || P.EndsLine() || P.A.JoinImpactNs==L::Point{})
+                {
+                    if (P.Ticket && !Motor.Cancel(P.Tag,P.Ticket).Ok) return Outcome::Invalid;
+                    Lever.Brake();
+                    return Outcome::Blocked;
+                }
+            }
+            if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
+                P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
+                (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
+                    P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            // The ground bears the foot, never the hold at B. Apply each
+            // accepted impulse once. Preserve the ordinary free-body expression.
+            const auto Impulse=F.GroundNormal==L::Point{} ? P.A.ImpulseNs : P.A.ImpulseNs+P.A.GroundNs;
+            const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
+                Impulse*F.A.InverseKg)*100.;
+            const auto DeltaCm=P.A.TravelM*100.;
+            auto Trial=Movement.Stage(P,DeltaCm,VelocityCmS);
+            if (!Trial.Exact() || !Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag)
+            {
+                // An emergency release inside Stage has already cleared the
+                // ticket. Drop both swept legs without retrying the line.
+                if (!Open) return Outcome::Released;
+                if (!Motor.Cancel(P.Tag,P.Ticket).Ok) return Outcome::Invalid;
+                if constexpr (requires {Trial.Crossing(F,P);})
+                {
+                    // This trial only discovered the next face. Its deferred
+                    // movement rolls back on continue, before a second proposal.
+                    if (!Retry && Open && P.TensionN==0. && P.A.ImpulseNs==L::Point{} &&
+                        Cable.Read().Mode==L::Phase::Latched && Cable.Read().Current.Tag==Read().Tag &&
+                        Cable.Read().SlackM>1.e-9 && F.GroundNormal!=L::Point{})
+                    {
+                        F.GroundJoin=Trial.Crossing(F,P);
+                        if (F.GroundJoin.Requested()) continue;
+                    }
+                }
+                Lever.Brake();
+                return Open ? Outcome::Blocked : Outcome::Released;
+            }
+            const L::Acceptance Receipt{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
+            if (!Motor.Commit(Cable,Receipt).Ok)
+            {
+                Motor.Cancel(P.Tag,P.Ticket);
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            }
+            // Capture the gauge before deferred callbacks can issue release.
+            const bool Gauge=Lever.Observe(P,Receipt,Cable.Read(),Motor.Read());
+            TookSlackAtRest=F.A.Motion==L::Mobility::Blocked && Cable.Read().SlackM<=1.e-9 &&
+                P.RateMs>0.;
+            Used=P.Seconds;
+            Trial.Accept();
+            if (!Open) return Outcome::Released;
+            if (!Gauge) return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            return Outcome::Accepted;
         }
-        const L::Acceptance Receipt{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
-        if (!Motor.Commit(Cable,Receipt).Ok)
-        {
-            Motor.Cancel(P.Tag,P.Ticket);
-            return Release(Cable) ? Outcome::Released : Outcome::Invalid;
-        }
-        // Capture the gauge before deferred callbacks can issue release.
-        const bool Gauge=Lever.Observe(P,Receipt,Cable.Read(),Motor.Read());
-        TookSlackAtRest=F.A.Motion==L::Mobility::Blocked && Cable.Read().SlackM<=1.e-9 &&
-            P.RateMs>0.;
-        Used=P.Seconds;
-        Trial.Accept();
-        if (!Open) return Outcome::Released;
-        if (!Gauge) return Release(Cable) ? Outcome::Released : Outcome::Invalid;
-        return Outcome::Accepted;
+        return Outcome::Invalid;
     }
 };
 }

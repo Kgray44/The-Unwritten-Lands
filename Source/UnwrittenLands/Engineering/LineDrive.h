@@ -78,6 +78,14 @@ struct Body
             AccelerationMs2==Point{} && OmegaRadS==Point{};
     }
 };
+// Optional second, stationary face. The host proves adjacency and time
+// of contact at the actual capsule, then sweeps both legs before commit.
+struct FloorJoin
+{
+    Point Normal{};
+    double Seconds=0.; // from start of the offered interval
+    bool Requested() const {return Normal!=Point{} || Seconds!=0.;}
+};
 struct Frame
 {
     Stamp Tag{};
@@ -88,12 +96,16 @@ struct Frame
     // Optional instantaneous, stationary, frictionless contact at A's
     // centre. The owner remeasures the plane at each accepted position.
     Point GroundNormal{};
+    FloorJoin GroundJoin{};
 };
 struct Reaction
 {
     Point WorldCm{},TravelM{},ImpulseNs{},MomentNms{},CatchNs{},OffsetAfterM{};
     // Add once to linear momentum alongside the cable-only ImpulseNs.
     Point GroundNs{};
+    // First leg from WorldCm. TravelM is still the total. The plastic
+    // impulse below is INCLUDED in GroundNs, never applied a second time.
+    Point JoinTravelM{},JoinImpactNs{};
     bool operator==(const Reaction&) const=default;
 };
 struct Proposal
@@ -361,8 +373,60 @@ class Drive
         Out=P;
         return true;
     }
+    // Only an all-slack stroke may use this split. The original stroke
+    // still owns drum motion and its bill. The two fixed faces do no work
+    // except for kinetic energy lost at the inelastic normal impact.
+    static bool CrossFloor(const Frame& F,Proposal& P)
+    {
+        using Flex::ContactDetail::FiniteCm;
+        const auto N=F.GroundNormal,M=F.GroundJoin.Normal;
+        const double T=F.GroundJoin.Seconds,U=F.Seconds-T;
+        if (!(P.Seconds>0. && P.Seconds==F.Seconds) || P.GroundLifted ||
+            P.TensionN!=0. || P.A.ImpulseNs!=Point{} || P.B.ImpulseNs!=Point{} ||
+            P.A.CatchNs!=Point{} || P.B.CatchNs!=Point{} || P.BodyJ!=0. || P.ImpactJ!=0. ||
+            !FiniteCm(M) || M.Z<=0. || std::abs(M.Size()-1.)>1.e-10 ||
+            !FiniteCm(T) || T<0. || U<0. || N.Dot(M)<.9961946980917455) return false; // 5 degrees
+
+        const auto V=F.A.VelocityMs,G=F.A.AccelerationMs2;
+        const double Old=-G.Dot(N),Next=-G.Dot(M);
+        if (!(Old>0. && Next>0.)) return false;
+        const auto A=G+N*Old,B=G+M*Next;
+        const auto Incoming=V+A*T;
+        const double Into=-Incoming.Dot(M);
+        if (!(Into>1.e-7)) return false; // convex departure needs free flight
+        const auto Outgoing=Incoming+M*Into;
+        const auto First=(V+Incoming)*(.5*T);
+        const auto Second=(Outgoing+B*(.5*U))*U;
+        // Each signed gap is quadratic with one root at the join. Check
+        // its slope there and its value at the other end of the leg.
+        if (!(Outgoing.Dot(N)>0.) || (T>0. && First.Dot(M)>=0.) ||
+            (U>0. && Second.Dot(N)<=0.)) return false;
+        const double Mass=1./F.A.InverseKg;
+        const auto Impact=M*(Mass*Into);
+        const auto Support=N*(Mass*Old*T)+Impact+M*(Mass*Next*U);
+        const double Loss=.5*Mass*Into*Into;
+        if (!FiniteCm(First) || !FiniteCm(Second) || !FiniteCm(Impact) ||
+            !FiniteCm(Support) || !FiniteCm(Loss) || !(Loss>0.)) return false;
+        P.A.JoinTravelM=First;
+        P.A.TravelM=First+Second;
+        P.A.JoinImpactNs=Impact;
+        P.A.GroundNs=Support;
+        P.BodyJ=-Loss;
+        P.ImpactJ=Loss;
+        P.HeatJ+=Loss;
+        return true;
+    }
     Proposal Save(const Frame& F,Proposal P,Response Status,const char* Reason)
     {
+        // A release performs no movement and needs no support proof.
+        if (Status!=Response::Obstructed && Status!=Response::Overload &&
+            F.GroundJoin.Requested() && !CrossFloor(F,P))
+        {
+            Proposal Refused;
+            Refused.Tag=F.Tag;
+            Refused.Why="Unproved or separating ground transition";
+            return Refused;
+        }
         if (P.GroundLifted)
         {
             Proposal Refused;
@@ -422,6 +486,16 @@ public:
             return Deny("Invalid substep, energy or command");
 
         const double H=F.Seconds;
+        if (F.GroundJoin.Requested())
+        {
+            // Path length bounds chord growth throughout BOTH legs. Support
+            // projections cannot increase speed. Include maximum take-up
+            // even if this stroke later turns out to be power limited.
+            const double Reel=F.Intent==Command::Wind ? Motor.FreeRadS*Motor.RadiusM : 0.;
+            const double Reach=H*(F.A.VelocityMs.Size()+.5*H*F.A.AccelerationMs2.Size()+Reel);
+            if (F.GroundNormal==Point{} || F.B.Motion!=Mobility::Fixed || !(S.SlackM>Reach+1.e-8))
+                return Deny("Ground transition needs stable support and slack throughout");
+        }
         const double Rate=Book.RateRadS*Motor.RadiusM;
         const double Advance=Motor.AccelMs2*H;
         const double Paid=S.Current.PaidM;
