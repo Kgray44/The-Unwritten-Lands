@@ -2016,11 +2016,11 @@ public:
                     TEXT("Click the switch to toggle power     C   Brake before editing");
             else if (Jig::HasBattery(S.Installed))
             {
-                const auto Tip=Jig::BatteryHint(S.Installed);
-                if (Tip)
+                const auto BatteryGuide=Jig::BatteryHint(S.Installed);
+                if (BatteryGuide)
                 {
                     Help=Pad ? TEXT("Select Wire     ") : TEXT("W   Wire     ");
-                    Help+=UTF8_TO_TCHAR(Tip->Text);
+                    Help+=UTF8_TO_TCHAR(BatteryGuide->Text);
                 }
                 else if (!S.Installed.Wires)
                     Help=TEXT("Use separate switches for charging and lighting");
