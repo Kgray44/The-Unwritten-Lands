@@ -1,6 +1,8 @@
 #include "ProvinceDelivery.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
 #include "Async/Async.h"
+#include "Async/TaskGraphInterfaces.h"
+#include "CoreGlobals.h"
 #include <atomic>
 
 namespace WayfinderII
@@ -21,7 +23,7 @@ static void ReleaseGrid()
     Occupied=Retiring=false;
     auto Start=MoveTemp(Pending);
     Pending=nullptr;
-    if (Start) Start();
+    if (Start && !IsEngineExitRequested()) Start();
 }
 constexpr uint32 Version=0x53540201u; // spur 2, tidal outlet 1, no bars
 
@@ -65,22 +67,29 @@ FWorldActions NewProvinceSurvey()
         Slot->Active=MakeShareable(new FDraft(),[](FDraft* Old){
             // Last reference can drop on either thread. Never destroy
             // the 1,024 terrain allocations in a Slate input handler.
+            if (IsEngineExitRequested() || !FTaskGraphInterface::IsRunning())
+            {
+                delete Old;
+                return;
+            }
             AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,[Old]{
                 delete Old;
-                AsyncTask(ENamedThreads::GameThread,[]{ReleaseGrid();});
+                if (!IsEngineExitRequested() && FTaskGraphInterface::IsRunning())
+                    AsyncTask(ENamedThreads::GameThread,[]{ReleaseGrid();});
             });
         });
         const auto Job=Slot->Active.ToSharedRef();
         Job->Ticket=++Slot->Serial;
         Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,Ready=MoveTemp(Ready)]() mutable {
-            const auto Keep=[&Job]{return !Job->Cancelled.load();};
+            const auto Keep=[&Job]{return !Job->Cancelled.load() && !IsEngineExitRequested();};
             if (Keep()) Job->Layout=Verdant::Province::Make(Value);
             if (Keep()) Job->Terrain=Terra::Province::Ground::SurveySpur(Value,Job->Layout,Job->Cancelled);
             auto Image=Job->Terrain.Valid() ? MakePreview(Job->Layout,Job->Terrain,Version,Keep)
                                             : std::optional<ProvincePreview>{};
             if (!Keep()) Job->Terrain=Terra::Province::Ground{};
+            if (IsEngineExitRequested() || !FTaskGraphInterface::IsRunning()) return;
             AsyncTask(ENamedThreads::GameThread,[Slot,Job,Ready=MoveTemp(Ready),Image=MoveTemp(Image)]() mutable {
-                if (Job->Cancelled.load() || Slot->Active.Get()!=&Job.Get()) return;
+                if (IsEngineExitRequested() || Job->Cancelled.load() || Slot->Active.Get()!=&Job.Get()) return;
                 if (!Image)
                 {
                     Retiring=true;
@@ -94,6 +103,7 @@ FWorldActions NewProvinceSurvey()
     };
     Actions.Survey=[Slot,Start](TOptional<uint32> Seed,FPreviewReady Ready){
         check(IsInGameThread());
+        if (IsEngineExitRequested()) return;
         if (Slot->Active || Slot->Waiting || Pending || (Occupied && !Retiring))
         {
             Ready({},TEXT("Another survey is already open."));
