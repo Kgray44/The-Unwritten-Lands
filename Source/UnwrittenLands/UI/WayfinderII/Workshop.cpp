@@ -1267,6 +1267,7 @@ public:
             return Aim(FVector(Hand.Settings().Raw.Pos.X,-145.,185.));
         if (Command==TEXT("BenchRotorAxis") && Mode==Tool::Part)
             return Aim(FVector(Hand.Settings().Raw.Pos.X,130.,142.));
+#include "WorkshopHoistReview.inl"
 #include "WorkshopDepthReview.inl"
 #include "WorkshopChainReview.inl"
         if (Command==TEXT("BenchAxle")) return Aim(FVector(0.,0.,140.));
@@ -1857,6 +1858,14 @@ public:
                 Help=TEXT("Place on the board near the generator. Leave room between the posts.");
             else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
                 TEXT("RMB drag   Orbit     RMB + wheel   Zoom     M   Snap     G   Grid");
+            // Keep the guide target visible against the live coordinates in
+            // the lower legend. Failure and notice text retain priority.
+            if (Guiding && !Hand.Moving() && !Bypass)
+            {
+                const auto Step=Jig::WinchGuide(S);
+                if (Step.Stock==Stock)
+                    Help=FString(UTF8_TO_TCHAR(Step.Title))+TEXT("     ")+UTF8_TO_TCHAR(Step.Detail);
+            }
         }
         else if (Mode==Tool::Rim)
         {

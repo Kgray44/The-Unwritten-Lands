@@ -42,9 +42,15 @@ struct FGrappleHost
 {
     TSharedPtr<FieldClamp::FAttachment> Grip;
     uint64 PaidShot=0;
+    // Pin the original display for this draw. Re-resolve the actual instance
+    // and live material every time without allocating asset paths per sweep.
+    TWeakObjectPtr<UStaticMesh> ApprovedBower;
+    TWeakObjectPtr<UMaterialInterface> ApprovedLeaves;
+    TWeakObjectPtr<UMaterial> ApprovedParent;
+    bool BoundBower=false;
 
     bool Authorize(APawn& Pawn,const FieldClamp::FWitness& W,const FieldClamp::Forest::Observation& Seen,
-                   const FieldClamp::Head& Head,FieldClamp::Permit& Permit) const
+                   const FieldClamp::Head& Head,FieldClamp::Permit& Permit)
     {
         namespace Band=Verdant::Arbor::BowerBand;
         const auto& Site=Seen.Site;
@@ -53,10 +59,18 @@ struct FGrappleHost
         if (!Body || Body!=&Pawn || !Current(*Body) || !Head.Fits(Parts) || Head.Instance!=Generation ||
             W.World!=World || W.Stem!=Site.Tree.Id || W.Population!=Seen.Address.Population ||
             W.Form!=202 || Site.Slot!=1 || Site.Slope || Seen.Address.Art.Revision ||
-            !Group || !Seen.Model.IsValid() || Seen.Model->GetPathName()!=UTF8_TO_TCHAR(Band::Asset) ||
-            !Group->GetMaterial(0) || !Group->GetMaterial(0)->GetMaterial() ||
-            Group->GetMaterial(0)->GetMaterial()->GetPathName()!=
-                TEXT("/Game/UnwrittenLands/Verdant/Bough/M_SunleafMaple.M_SunleafMaple")) return false;
+            !Group || !Seen.Model.IsValid()) return false;
+        auto* Leaves=Group->GetMaterial(0);
+        auto* Parent=IsValid(Leaves) ? Leaves->GetMaterial() : nullptr;
+        if (!IsValid(Parent)) return false;
+        if (BoundBower)
+        {
+            if (ApprovedBower.Get()!=Seen.Model.Get() || ApprovedLeaves.Get()!=Leaves ||
+                ApprovedParent.Get()!=Parent) return false;
+        }
+        else if (Seen.Model->GetPathName()!=UTF8_TO_TCHAR(Band::Asset) ||
+            Parent->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Bough/M_SunleafMaple.M_SunleafMaple"))
+            return false;
         // The hidden carrier and drawn tree have different instance ordinals.
         // Bound their separation over the whole shank, including scale and tilt.
         FTransform Draw;
@@ -71,6 +85,13 @@ struct FGrappleHost
         if (!FMath::IsFinite(PoseError) || PoseError>.05) return false;
         const auto Fit=Band::Measure(W.Form,Site.Slot,Site.Slope,S,W.Local.Z*S,.20+PoseError,1.);
         if (!Fit || Site.Ground.HoldM<.90 || Site.Ground.Grade>Site.Ground.Limit) return false;
+        if (!BoundBower)
+        {
+            ApprovedBower=Seen.Model;
+            ApprovedLeaves=Leaves;
+            ApprovedParent=Parent;
+            BoundBower=true;
+        }
         // Gameplay calibration for an intact rooted Bower and dry lining.
         // Never lend this rating to terrain, loose wood, or a different form.
         const uint64 Stamp=uint64(Group->GetUniqueID())+1;
@@ -329,7 +350,7 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         Tether::FSupport Seat;
         const auto* Move=GetCharacter()->GetCharacterMovement();
         if (!H.Tool.InspectSeat(Line,Hit,Seat) || (!Out.Tree && (!TrainingPier || Hit.GetComponent()!=TrainingPier->Beam.Get())))
-            Out.Reason=TEXT("Rock hold only. Use the brass beam for lifting.");
+            Out.Reason=Out.Tree ? TEXT("Trunk contact lost. Recall the grip.") : TEXT("Rock hold only. Use the brass beam for lifting.");
         else if (Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
         else if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero())
             Out.Reason=Out.Tree ? TEXT("Stand still to start the pull") : TEXT("Stand still beneath the beam");

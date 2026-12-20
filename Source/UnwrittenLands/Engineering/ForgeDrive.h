@@ -431,8 +431,12 @@ private:
         {
             const double Force=H.Weight()+H.Kg*H.PerRad*(RotorFinal-RotorRadS)/Dt;
             if (Force<0. || Force>H.RatingN) {Stop(T);Trip=true;return;}
-            // A bed-supported load cannot exert downwards rope compression.
-            PullLoad=Height>0. ? Force : std::clamp(MotorCircuit::K*Amps*H.Efficiency/H.PerRad,0.,H.Weight());
+            // At breakaway the shaft bearings use the same dry torque
+            // budget as RotorEnd. The bed supports the remaining weight.
+            const double Sense=H.PerRad>0. ? 1. : -1.;
+            const double UsefulNm=Sense*MotorCircuit::K*Amps-T.OutputDrag;
+            PullLoad=Height>0. ? Force :
+                std::clamp(UsefulNm*H.Efficiency/std::abs(H.PerRad),0.,H.Weight());
         }
         std::array<double,MaxParts> Loads{};
         std::array<double,MaxRoutes> Utilization{};

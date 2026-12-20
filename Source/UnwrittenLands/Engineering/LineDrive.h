@@ -85,10 +85,15 @@ struct Frame
     double Seconds=0.,AvailableJ=0.;
     Command Intent=Command::Brake;
     bool PathClear=false;
+    // Optional instantaneous, stationary, frictionless contact at A's
+    // centre. The owner remeasures the plane at each accepted position.
+    Point GroundNormal{};
 };
 struct Reaction
 {
     Point WorldCm{},TravelM{},ImpulseNs{},MomentNms{},CatchNs{},OffsetAfterM{};
+    // Add once to linear momentum alongside the cable-only ImpulseNs.
+    Point GroundNs{};
     bool operator==(const Reaction&) const=default;
 };
 struct Proposal
@@ -100,6 +105,8 @@ struct Proposal
     Reaction A{},B{};
     double Seconds=0.,PaidM=0.,RateMs=0.,TensionN=0.,ShaftNm=0.;
     double InputJ=0.,BodyJ=0.,HeatJ=0.,ImpactJ=0.,RotorJ=0.;
+    // No ticket or debit. A fresh free proposal and clearance are required.
+    bool GroundLifted=false;
     bool EndsLine() const {return Status==Response::Overload || Status==Response::Obstructed;}
 };
 struct Acceptance
@@ -204,10 +211,14 @@ class Drive
         Body A=F.A,B=F.B;
         A.OffsetM=ArmA;
         B.OffsetM=ArmB;
+        const bool Grounded=F.GroundNormal!=Point{};
+        const auto Up=F.GroundNormal;
+        const auto Tangent=[&](Point V){return Grounded ? V-Up*Up.Dot(V) : V;};
+        A.AccelerationMs2=Tangent(A.AccelerationMs2);
         const Point R=(F.B.Mount.WorldCm-F.A.Mount.WorldCm)*.01;
         const Point V=B.AtPoint()-A.AtPoint();
         const Point Acc=B.AccelerationMs2-A.AccelerationMs2;
-        const auto K=[&](Point J){return A.Change(J)+B.Change(J);};
+        const auto K=[&](Point J){return Tangent(A.Change(J))+B.Change(J);};
         const double D=R.Size(),L=From.Current.PaidM;
         double H=F.Seconds;
         const auto Gap=[&](double T)
@@ -233,7 +244,7 @@ class Drive
             // a second impact. The positional constraint still applies.
             if (Depart>1.e-9)
             {
-                const double Inv=Axis.Dot(F.A.Change(Axis)+F.B.Change(Axis));
+                const double Inv=Axis.Dot(Tangent(F.A.Change(Axis))+F.B.Change(Axis));
                 if (!(Inv>1.e-12)) return false;
                 const double Hit=Depart/Inv;
                 if (Hit>Motor.CatchLimitNs) return false;
@@ -246,7 +257,7 @@ class Drive
                 const auto Spin=Part.SpinChange(Cross(Part.OffsetM,Shock));
                 return Shock*Part.InverseKg+Cross(Spin,Mid);
             };
-            const Point Pred=R+(V-HitVelocity(F.A,ArmA)-HitVelocity(F.B,ArmB)+Acc*(.5*H))*H;
+            const Point Pred=R+(V-Tangent(HitVelocity(F.A,ArmA))-HitVelocity(F.B,ArmB)+Acc*(.5*H))*H;
             if (Pred.Size()>Paid+1.e-11)
             {
                 // Solve |Pred - h/2 K(J)| = Paid for the smaller tensile
@@ -296,6 +307,17 @@ class Drive
         Out.Seconds=H;
         Out.A=At(F.A,ArmA,Shock,Smooth,H);
         Out.B=At(F.B,ArmB,Shock*(-1.),Smooth*(-1.),H);
+        if (Grounded)
+        {
+            // A support at rest does no work. Closing impact is instantaneous,
+            // so later weight cannot buy an earlier downward ground impulse.
+            const double ImpactNs=-Up.Dot(Shock);
+            const double SteadyNs=-Up.Dot(Smooth)-Up.Dot(F.A.AccelerationMs2)*H/F.A.InverseKg;
+            if (!Flex::ContactDetail::FiniteCm(ImpactNs) || !Flex::ContactDetail::FiniteCm(SteadyNs)) return false;
+            Out.GroundLifted=ImpactNs< -1.e-10 || SteadyNs< -1.e-10;
+            Out.A.GroundNs=Up*(std::max(0.,ImpactNs)+std::max(0.,SteadyNs));
+            Out.A.TravelM=Tangent(Out.A.TravelM);
+        }
         Out.PaidM=Paid;
         Out.RateMs=StrokeIn.Rate(H);
         Out.TensionN=Force;
@@ -308,7 +330,7 @@ class Drive
         return true;
     }
 
-    bool Solve(const State& S,const Frame& F,Stroke Feed,Proposal& Out) const
+    bool ResolveStroke(const State& S,const Frame& F,Stroke Feed,Proposal& Out) const
     {
         Point A=F.A.OffsetM,B=F.B.OffsetM;
         // Implicit midpoint rotation preserves offset length. Keep the
@@ -325,8 +347,30 @@ class Drive
         }
         return false;
     }
+    bool Solve(const State& S,const Frame& F,Stroke Feed,Proposal& Out) const
+    {
+        if (ResolveStroke(S,F,Feed,Out)) return true;
+        if (F.GroundNormal==Point{}) return false;
+        // A vertical pull can have zero in-plane mobility. Distinguish
+        // separation from stall, without committing a free solution here.
+        Frame Free=F;
+        Free.GroundNormal={};
+        Proposal P;
+        if (!ResolveStroke(S,Free,Feed,P) || P.A.TravelM.Dot(F.GroundNormal)<=1.e-12) return false;
+        P.GroundLifted=true;
+        Out=P;
+        return true;
+    }
     Proposal Save(const Frame& F,Proposal P,Response Status,const char* Reason)
     {
+        if (P.GroundLifted)
+        {
+            Proposal Refused;
+            Refused.Tag=F.Tag;
+            Refused.GroundLifted=true;
+            Refused.Why="Ground contact lost. Re-propose free and sweep";
+            return Refused;
+        }
         P.Status=Status;
         P.Why=Reason;
         P.Tag=F.Tag;
@@ -368,6 +412,11 @@ public:
         if (!F.PathClear) return Save(F,{},Response::Obstructed,"Release on obstruction");
         if (!F.A.Valid(S.Current.A) || !F.B.Valid(S.Current.B))
             return Deny("Body changed or missing. Invalidate the line");
+        if (F.GroundNormal!=Point{} && (!Flex::ContactDetail::FiniteCm(F.GroundNormal) ||
+            F.GroundNormal.Z<=0. || std::abs(F.GroundNormal.Size()-1.)>1.e-10 ||
+            F.A.Motion!=Mobility::Free || F.A.InvPrincipal!=Point{} || F.A.OmegaRadS!=Point{} ||
+            std::abs(F.A.VelocityMs.Dot(F.GroundNormal))>1.e-7))
+            return Deny("Recheck ground support, normal and capsule velocity");
         if (Steps(F.Seconds)!=1 || !Flex::ContactDetail::FiniteCm(F.AvailableJ) || F.AvailableJ<0. ||
             (F.Intent!=Command::Wind && F.Intent!=Command::Brake && F.Intent!=Command::PayOut))
             return Deny("Invalid substep, energy or command");
