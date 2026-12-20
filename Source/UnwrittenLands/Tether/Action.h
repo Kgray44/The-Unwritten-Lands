@@ -8,7 +8,7 @@ inline constexpr double DrumRadiusCm = 2.8;
 // Advisory only. A matching height is not a contact or a load claim.
 namespace StemSight
 {
-enum class Cue : unsigned char { None,Other,Nearer,StepBack,FaceTrunk,Higher,Lower,Band };
+enum class Cue : unsigned char { None,Other,Nearer,StepBack,FaceTrunk,Higher,Lower,Band,Covered };
 }
 enum class EStage : unsigned char { Stowed, Ready, Flight, Seated, Recall };
 enum class ECue : unsigned char { None, Fired, Blocked, Glanced, Missed, Caught, Released, Lost, Returned };

@@ -61,6 +61,7 @@ inline Reading Read(APawn& Walker,AIsland& Land,const FGrapple& Device,
         [](const auto& Entry,auto IdValue){return Entry.Tree.Id<IdValue;});
     if (Row==Rows.end() || !Forest::Identical(Row->Tree,*Stem)) return {};
     const auto* Crown=Verdant::Arbor::Stand::CrownFor(Stem->Form,Stem->Id);
+    if (!Device.MuzzleClear()) return {Cue::Covered};
     const FVector Origin=Pose.TransformPosition({4.,-2.,0.});
     if (((FVector(Hit.ImpactPoint)-Tip).GetSafeNormal()|Forward)<.35) return {Cue::FaceTrunk};
     return Range(Stem->Form,Crown ? Crown->Slot : 0u,Row->Slope,Stem->Scale,

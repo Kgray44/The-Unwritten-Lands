@@ -82,6 +82,7 @@ public:
     double PaidMetres() const;
     double SlackMetres() const;
     FVector HeadLocation() const;
+    bool MuzzleClear() const;
     bool GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Retained) const;
 
     // Game thread only. Inspect copies the current seat, never a lift rating.

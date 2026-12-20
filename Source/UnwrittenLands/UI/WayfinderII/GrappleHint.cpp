@@ -118,6 +118,7 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
             case Cue::Other:    Control=TEXT("Unsuitable trunk. Look for a broad Bower maple."); break;
             case Cue::Nearer:   Control=TEXT("Move closer to the trunk"); break;
             case Cue::StepBack: Control=TEXT("Step back from the trunk"); break;
+            case Cue::Covered:  Control=TEXT("Move clear of cover"); break;
             case Cue::FaceTrunk: Control=TEXT("Face the centre of the trunk"); break;
             case Cue::Higher:   Control=TEXT("Aim higher on this trunk"); break;
             case Cue::Lower:    Control=TEXT("Aim lower on this trunk"); break;

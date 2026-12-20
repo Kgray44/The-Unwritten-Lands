@@ -225,14 +225,14 @@ struct FGrapple::FDevice
         return Owner->GetWorld()->SweepSingleByChannel(Hit,Unreal(A),Unreal(B),FQuat::Identity,
             ECC_Visibility,FCollisionShape::MakeSphere(float(Radius)),Query());
     }
-    bool Covered(Point Muzzle, double Radius) const
+    bool Covered(Point Muzzle, double Radius, bool Report=true) const
     {
         // A shoulder camera may be clear while the entire barrel protrudes
         // through cover. Start inside the pawn's collision capsule.
         const FVector Chest = Owner->GetActorLocation()+FVector(0,0,38);
         FHitResult Cover;
         if (!CastBall(Cover,Cm(Chest),Muzzle,Radius)) return false;
-        Rejected(TEXT("muzzle"),Cover);
+        if (Report) Rejected(TEXT("muzzle"),Cover);
         return true;
     }
     bool Sweep(Point From, Point To, double Radius, FImpact& Impact)
@@ -496,6 +496,11 @@ uint64 FGrapple::CueSerial() const { return Device ? Device->Shot.Serial : 0; }
 double FGrapple::PaidMetres() const { return Device ? Device->Shot.Read().Current.PaidM : 0.; }
 double FGrapple::SlackMetres() const { return Device ? Device->Shot.Read().SlackM : 0.; }
 FVector FGrapple::HeadLocation() const { return Device ? Unreal(Device->Shot.Head) : FVector::ZeroVector; }
+bool FGrapple::MuzzleClear() const
+{
+    return Device && Device->Owner.IsValid() && Device->Owner->GetWorld() &&
+        !Device->Covered(Device->Shot.Head,FShot::RadiusCm,false);
+}
 bool FGrapple::GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Retained) const
 {
     Retained.Reset();
