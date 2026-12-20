@@ -77,7 +77,8 @@ struct Network
         return u*u+v*v;
     }
     template<std::size_t N>
-    bool Trace(const std::array<Point,N>& guide,int r,const Coast::Field& f,bool variable)
+    bool Trace(const std::array<Point,N>& guide,int r,const Coast::Field& f,bool variable,
+               bool tide=false)
     {
         auto& p=Line[r];
         p.push_back({guide[0].X,guide[0].Y,0.,0.,0.,0.});
@@ -86,11 +87,23 @@ struct Network
             const auto a=guide[i-1],b=guide[i],prev=guide[std::max(0,i-2)],next=guide[std::min(int(N)-1,i+1)];
             const double dx=b.X-a.X,dy=b.Y-a.Y,len=std::hypot(dx,dy);
             if (!(len>4. && len<650.)) return false;
+            // The offshore Hermite span can inherit a tangent much
+            // longer than its chord. In chord units the derivative has
+            // Bernstein weights [a, 2.5-a, .5]. Preserve tangent direction
+            // and bound its length so 0<a<=2. No perturbation on this span.
+            double scale=1.;
+            if (tide && !r && i==8)
+            {
+                const double tx=b.X-prev.X,ty=b.Y-prev.Y;
+                if (!(tx*dx+ty*dy>0.)) return false;
+                scale=std::min(1.,4.*len/std::hypot(tx,ty));
+            }
             const int count=int(std::ceil(len/3.));
             for (int j=1;j<=count;++j)
             {
                 const double t=double(j)/count,u=1.-t;
                 const auto curve=[&](double q,double v,double l,double h){
+                    if (scale<1.) return q+(v-q)*t*t*(3.-2.*t)+.5*t*u*((v-l)*scale*u-(h-q)*t);
                     return q+(v-q)*t*t*(3.-2.*t)+.5*t*u*((v-l)*u-(h-q)*t);};
                 // Perturbations vanish in value and derivative at anchors.
                 const double wave=(!r && i>=7)?0.:std::min(11.,.069*len)*16.*u*u*t*t*
@@ -98,6 +111,7 @@ struct Network
                 const double x=j==count?b.X:curve(a.X,b.X,prev.X,next.X)-wave*dy/len;
                 const double y=j==count?b.Y:curve(a.Y,b.Y,prev.Y,next.Y)+wave*dx/len;
                 const double step=std::hypot(x-p.back().X,y-p.back().Y);
+                if (tide && !r && i==8 && !((x-p.back().X)*dx+(y-p.back().Y)*dy>0.)) return false;
                 if (!Inside(x,y) || !(step>.001 && step<12.)) return false;
                 p.push_back({x,y,p.back().AlongM+step,0.,0.,0.});
             }
@@ -150,10 +164,10 @@ struct Network
             Segments.push_back({r,j-1,a.X,a.Y,(b.X-a.X)/l,(b.Y-a.Y)/l,l,std::clamp(bend*4.,-1.,1.)});
         }
     }
-    bool Build(const Chart& c,bool variable=false)
+    bool Build(const Chart& c,bool variable=false,bool tide=false)
     {
         const Coast::Field f{c.Seed,Half,175.};
-        if (!Trace(c.Main,0,f,variable) || !Trace(c.Left,1,f,variable) || !Trace(c.Right,2,f,variable)) return false;
+        if (!Trace(c.Main,0,f,variable,tide) || !Trace(c.Left,1,f,variable) || !Trace(c.Right,2,f,variable)) return false;
         Bins.resize(Rows*Rows);
         Index(0);
         return true;

@@ -1,5 +1,6 @@
 #pragma once
 #include "ProvinceStreams.h"
+#include "ProvinceStoss.h"
 
 namespace Terra::Province::Detail
 {
@@ -9,6 +10,7 @@ struct Relief
     const Network& Water;
     Coast::Field F;
     double Landing=0.;
+    unsigned Glacial=0;
 
     // Independent transects on the same folded beds. Broad rock units
     // retreat along persistent joints. Smaller steps break up the riser.
@@ -155,6 +157,7 @@ struct Relief
         v.Hard=Pack(hard);
         const double dx=x-Map.Start.X,dy=y-Map.Start.Y;
         const double distance=std::sqrt(dx*dx+dy*dy);
+        if (Glacial) z=Stoss::Apply(Map,Water,x,y,z,coast,distance,hard,flake,grit,roll,Glacial==2);
         if (distance<54.)
         {
             const double grade=Landing-.054*dx+.028*dy+.095*grit+.16*flake;

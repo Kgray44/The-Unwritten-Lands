@@ -197,16 +197,18 @@ public:
     std::optional<Site> At(int x,int y) const {return Sample(x,y);}
 
 private:
+    template<unsigned Glacial=0,bool Tide=false>
     static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false,bool bar=false)
     {
         Ground g;
-        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable)) return {};
+        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable,Tide)) return {};
         g.Number=seed;
         g.Layout=chart.Signature();
         Detail::Relief relief{chart,g.Water,{seed,Half,175.}};
         if (variable && !Detail::Estuary(g.Water,relief)) return {};
         if (falls && !Detail::Headwaters(g.Water,relief)) return {};
         relief.Landing=relief.StartLevel();
+        relief.Glacial=Glacial;
         g.Terrain.Allocate();
         for (int y=-Half;y<=Half;++y)
         for (int x=-Half;x<=Half;++x)
@@ -220,6 +222,8 @@ private:
         if (!Detail::Fields(g.Terrain,g.Water,g.Cost)) return {};
         g.Cost.ResidentBytes=g.Terrain.Bytes()+g.Water.Bytes();
         g.Sign();
+        if constexpr (Glacial) g.Id=(g.Id^(Glacial==2?Stoss::SpurRevision:Stoss::Revision))*1099511628211ull;
+        if constexpr (Tide) g.Id=(g.Id^0x54494431u)*1099511628211ull;
         g.Ready=true;
         const auto start=g.Footprint(chart.Start.X,chart.Start.Y,8.);
         if (!start || start->MaxGrade>.25 || start->ElevationM-start->DropM<2. ||
@@ -234,6 +238,22 @@ public:
     static Ground BuildBar(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {
         return Generate(seed,chart,true,true,true);
+    }
+    // Explicit fresh worlds only. A failed bar is not a request to
+    // regenerate as a single channel or to change an older recipe.
+    static Ground BuildStoss(std::uint32_t seed,const Verdant::Province::Chart& chart,bool bar)
+    {
+        return Generate<1>(seed,chart,true,true,bar);
+    }
+    static Ground BuildTide(std::uint32_t seed,const Verdant::Province::Chart& chart,bool bar,bool glacial)
+    {
+        return glacial?Generate<1,true>(seed,chart,true,true,bar)
+                      :Generate<0,true>(seed,chart,true,true,bar);
+    }
+    static Ground BuildSpur(std::uint32_t seed,const Verdant::Province::Chart& chart,bool bar,bool tide)
+    {
+        return tide?Generate<2,true>(seed,chart,true,true,bar)
+                   :Generate<2,false>(seed,chart,true,true,bar);
     }
     static Ground BuildFalls(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {
