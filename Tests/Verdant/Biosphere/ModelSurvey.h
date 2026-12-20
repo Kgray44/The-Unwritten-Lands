@@ -1,6 +1,9 @@
 #pragma once
 #include "ForestSurvey.h"
 #include "Verdant/Biosphere/ProvinceModelMesh.h"
+#ifdef V3_CELLS
+#include "../../Landscape/MixedCells.h"
+#endif
 #ifdef V3_HERO
 #include "../../Landscape/HeroGaps.h"
 #endif
@@ -73,14 +76,29 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
         return task;
     };
     auto a=compute(1),b=compute(53);
-    const auto first=a->Resolve(k),other=b->Resolve(k);
+    auto first=a->Resolve(k);
+    const auto other=b->Resolve(k);
     assert(first && other && A::Verify(k,src,*first) && !A::Verify(stale,src,*first));
     assert(first->Rows.size()==before->size() && other->Rows.size()==before->size());
     assert(Hash(*before)==Hash(first->Rows) && Hash(*before)==Hash(other->Rows));
     assert(a->LightSamples()==b->LightSamples());
     out.LightQueries+=a->LightSamples();
     ++out.Tiles;
+#ifdef V3_CELLS
+    // Exercise the one accepted roster after the temporary generator
+    // has gone away. The second budget's data stays read-only for comparison.
+    auto owner=std::make_unique<Living::MixedFrame::Roster>();
+    const auto* bound=Living::MixedTrial::Inspect(*owner,k,src,*first);
+    assert(bound && owner->Reader()==bound);
+    first=owner->Read();
+    assert(first->Key==k && first->X==x && first->Y==y &&
+           first->Rows.size()==other->Rows.size() && Hash(first->Rows)==Hash(*before));
+    a->Cancel();assert(!a->Resolve(k));
+    a.reset();
+    assert(!owner->Capture(k,src,*other) && owner->Reader()==bound && src.Current(k));
+#else
     const auto bound=A::Certified::Bind(k,src,*first);
+#endif
     assert(bound && !A::Certified::Bind(stale,src,*first));
     A::Spruce::Mesh mesh;
     for (std::size_t i=0;i<first->Rows.size();++i)
@@ -157,7 +175,9 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
             assert(!A::Compatible(compressed,model));
         }
     }
+#ifndef V3_CELLS
     a->Cancel();assert(!a->Resolve(k));
+#endif
 }
 
 template<class Source>
