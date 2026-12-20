@@ -5,6 +5,9 @@
 #error V3_BRANCHES requires V3_FLANK
 #endif
 #include "Verdant/Terra/ProvinceGround.h"
+#ifdef V3_NURSE
+#include "RecruitmentSurvey.h"
+#endif
 #ifdef V3_HERO
 #include "IndividualSurvey.h"
 #endif
@@ -115,6 +118,9 @@ int main(int argc,char** argv)
     --argc;
 #endif
     if (argc<2 || argc>5) return 2;
+#ifdef V3_NURSE
+    S::Debris::Crossing();
+#endif
     bool complete=true;
     std::array<std::uint64_t,4> signatures{};
     for (int i=1;i<argc;++i)
