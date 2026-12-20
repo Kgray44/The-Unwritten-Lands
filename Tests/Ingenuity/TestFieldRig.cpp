@@ -1,4 +1,6 @@
 #include "FieldRig.h"
+#include "FieldCable.h"
+#include "WorkshopContinuity.h"
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -119,8 +121,62 @@ int main()
     CHECKED(Seen==BeforeFar && L.Cables==Longer && L.Next==BeforeMove && R.Count==4);
     CHECKED((W.View.Inspect(Lamp).Shape.Pos-Moved.Pos).Norm()==0.);
 
+    // The return lead is moving when the middle wire is disconnected.
+    // Exercise the real compaction, permutation and span with a portable
+    // stand-in for the renderer resource, including its field contact slot.
+    struct Cord
+    {
+        std::uint32_t Id=0;
+        Wire Installed{};
+        std::uint8_t FieldSlot=0;
+        Jacket::FieldCable::BodyType Body;
+    };
+    struct Rack
+    {
+        Cord Cords[MaxWires];
+        Jacket::FieldCable Lines[MaxWires];
+    };
+    auto Bank=std::make_unique<Rack>();
+    auto& Cords=Bank->Cords;
+    for (int I=0;I<MaxWires;++I)
+    {
+        Cords[I].FieldSlot=std::uint8_t(I);
+        if (I>=L.Wires) continue;
+        Cords[I].Id=L.Cables[I].Id;
+        Cords[I].Installed=L.Cables[I];
+    }
+    const Jacket::Sleeves Ends(L);
+    CHECKED(Ends.Valid[2]);
+    const auto& Shape=Ends.Paths[2];
+    const auto A=Jacket::At(Shape.P[2]),B=Jacket::At(Shape.P[3]);
+    auto& Return=Cords[2].Body;
+    Jacket::FieldCable::Configure(Return);
+    CHECKED(Return.Advance(0.,A,B,Shape.FreeCm));
+    Return.Kick({-30.,0.,0.});
+    Return.Advance(1./60.,A,B,Shape.FreeCm);
+    auto Control=Return;
+    auto& Touched=Bank->Lines[2];
+    Touched.SetSleeves(Shape);
+    Touched.Fresh=false;
+    Touched.OnPlayer=true;
+    Touched.OnScene=true;
+    Jacket::BenchContinuity History;
+    CHECKED(History.Bind(R.Access.Installation));
+    const auto Shown=W.C.GeometryRevision;
     Accepted(R.Cut(Seen,Feed));
     CHECKED(L.Wires==2 && L.Cables[0]==Original[0] && L.Cables[1]==Original[2]);
+    const Jacket::Sleeves After(L);
+    Id Removed=0;
+    History.Prepare(Cords,L,true,Shown,W.C.GeometryRevision,History.Bind(R.Access.Installation),
+        [&](const Cord&,int I){return After.Valid[I];},[&](Id Item){Removed=Item;});
+    CHECKED(Removed==Feed && History.Items[1].Retained && History.Items[1].From==2);
+    CHECKED(Cords[1].Id==Original[2].Id && Cords[1].Body.Nodes==Control.Nodes);
+    const auto& Kept=Bank->Lines[Cords[1].FieldSlot];
+    CHECKED(&Kept==&Touched && Kept.OnPlayer && Kept.OnScene && !Kept.Fresh);
+    CHECKED(Cords[2].FieldSlot==1 && Bank->Lines[Cords[2].FieldSlot].Fresh);
+    Cords[1].Body.Advance(1./60.,A,B,Shape.FreeCm);
+    Control.Advance(1./60.,A,B,Shape.FreeCm);
+    CHECKED(Cords[1].Body.Nodes==Control.Nodes);
     CHECKED(R.Cut(Seen,Feed).Status!=Result::Committed);
     Accepted(R.Use(Seen,Crank));
     Advance(240);

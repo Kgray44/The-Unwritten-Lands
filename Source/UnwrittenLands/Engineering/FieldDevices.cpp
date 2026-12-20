@@ -739,7 +739,8 @@ struct FGroundMachine
         if (Bench.Dirty || Sample || Art.Awake())
         {
             const auto& P=Bench.Previewed;
-            Art.Present(Bench.C,Bench.Blade,P.Key.Sequence ? &P : nullptr,Dt,Travel,Breeze);
+            // Menu/aim tickets change on cancel. Only a new rig owns a new harness.
+            Art.Present(Bench.C,Bench.Blade,P.Key.Sequence ? &P : nullptr,Dt,Travel,Breeze,Group.Access.Installation);
             Bench.Dirty=false;
         }
     }

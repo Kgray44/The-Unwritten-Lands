@@ -66,6 +66,7 @@ struct FWorkshopArt
         Field=MakeUnique<FFieldContext>();
         Field->Player=Walker;
         Field->Terrain=Island;
+        for (int I=0;I<MaxWires;++I) Cords[I].FieldSlot=uint8(I);
     }
 
     void Clear()
@@ -133,10 +134,10 @@ struct FWorkshopArt
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         static const bool OptIn=FParse::Param(FCommandLine::Get(),TEXT("RadianceContinuity"));
         const bool Review=!Field && Observing();
-        const bool Trial=!Field && (!Review || OptIn);
+        const bool Trial=Field ? Binding!=0 : (!Review || OptIn);
 #else
         constexpr bool Review=false;
-        const bool Trial=!Field;
+        const bool Trial=!Field || Binding!=0;
 #endif
         const bool Comparing=Trial || Review;
         const bool Rebound=Comparing && Continuity.Bind(Binding);
@@ -231,7 +232,7 @@ struct FWorkshopArt
             Cord.Trace.Begin(Cord.Span.Body);
             if (Field)
             {
-                const auto& Line=Field->Lines[I];
+                const auto& Line=Field->Lines[Cord.FieldSlot];
                 Cord.Span.Body.GuideEnds(Line.Start,Line.End,Seconds);
             }
             Redraw[I]=Cord.Span.Simulate(Cord.A,Cord.B,Cord.Length,Seconds,Air);
@@ -330,6 +331,9 @@ private:
         double Length=0.,Gauge=0.;
         std::uint32_t Id=0;
         bool Positive=false,Exposed=false;
+        // The terrain/player contact record moves with this cord through
+        // BenchContinuity swaps. Clear keeps the reservation. NewCord resets it.
+        uint8 FieldSlot=0;
         Wire Installed{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         FWorkshopLead Velocity;
@@ -392,7 +396,7 @@ private:
             {
                 auto& Cord=Harness[I];
                 if (!Cord.Exposed) continue;
-                auto& Line=Lines[I];
+                auto& Line=Lines[Cord.FieldSlot];
                 auto& Body=Cord.Span.Body;
                 if (Line.Fresh) Cord.Trace.Begin(Body);
                 Touched[I]=Line.Brush(Body,Cord.Trace.Old,Last,Now,Cord.Length,Cord.Gauge);
@@ -419,7 +423,7 @@ private:
                     Cursor=(I+1)%Count;
                     auto& Cord=Harness[I];
                     if (!Cord.Exposed) continue;
-                    Touched[I]|=Lines[I].Objects(Cord.Span.Body,Cord.Trace.Old,Scene,Cord.Length,Cord.Gauge);
+                    Touched[I]|=Lines[Cord.FieldSlot].Objects(Cord.Span.Body,Cord.Trace.Old,Scene,Cord.Length,Cord.Gauge);
                     ++Used;
                 }
             }
@@ -427,7 +431,7 @@ private:
             {
                 auto& Cord=Harness[I];
                 if (!Cord.Exposed) continue;
-                auto& Line=Lines[I];
+                auto& Line=Lines[Cord.FieldSlot];
                 auto& Body=Cord.Span.Body;
                 if (Scene.LostSupport()) Line.Release(Body);
                 if (Line.Fresh || Redraw[I] || Touched[I])
@@ -644,7 +648,7 @@ private:
                     Field ? JacketFinish : Positive ? WiringArt::Signal : WiringArt::Return);
                 if (Field)
                 {
-                    Field->Lines[I]={};
+                    Field->Lines[Cord.FieldSlot]={};
                     Jacket::FieldCable::Configure(Cord.Span.Body);
                 }
                 else
@@ -660,7 +664,7 @@ private:
                 // Preserve particle history through a continuous drag.
                 Cord.Ends->UpdateMeshSection(0,Boots.Points,Boots.Normals,{},{},{});
             }
-            if (Field) Field->Lines[I].SetSleeves(Shape);
+            if (Field) Field->Lines[Cord.FieldSlot].SetSleeves(Shape);
             std::copy_n(Shape.Path+1,Cord.Path.size(),Cord.Path.begin());
             Cord.Start=Route.P[1]; Cord.End=Route.P[4];
             Cord.A=Local(Route.P[2]); Cord.B=Local(Route.P[3]);
