@@ -37,8 +37,8 @@ bool Detail::AttachSurvey(FWorldPreview& Out,const ProvincePreview& Survey,const
         !AttachProvince(Out,Survey.Image,Retained.Layout,Retained.Ground,Landing)) return false;
     Out.Receipt=Retained;
     Out.Title=TEXT("New world");
-    Out.Summary=FString::Printf(TEXT("2,048 m across     %u%% land     Edition %u"),
-        Survey.LandPercent,Retained.Version);
+    Out.Summary=FString::Printf(TEXT("2,048 m across     %u%% land     1 m terrain grid"),
+        Survey.LandPercent);
     return true;
 }
 
@@ -494,7 +494,7 @@ class SWorldPreview final : public SCompoundWidget
         const FString Notice=Editing ? FString(TEXT("Previewing a seed does not create a save.")) :
             Travelling ? FString(TEXT("Waiting for the world to open…")) :
             Map && Actions.Survey && !CanLeave() ? FString(Spawn.IsSet() ?
-                TEXT("Preview only. World creation is unavailable.") : TEXT("Preview only. A landing has not been verified.")) :
+                TEXT("Preview only. World creation is unavailable.") : TEXT("Preview only. You can compare landscapes here. Travel is unavailable.")) :
             CanLeave() ? FString(TEXT("Leaving will discard unsaved progress. Earlier saves stay in your journal.")) :
                 FString(TEXT("Earlier saves stay in your journal."));
         const auto Columns=SNew(SHorizontalBox)
@@ -502,7 +502,8 @@ class SWorldPreview final : public SCompoundWidget
                 [ SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight()
                         [SNew(SBox).WidthOverride(424).HeightOverride(424)
-                            [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Brass).Padding(2)[Chart]]]
+                            [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Brass).Padding(2)
+                                [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Ink.Deep).Padding(0)[Chart]]]]
                     +SVerticalBox::Slot().AutoHeight().Padding(4,10,0,0)[Label(Caption,11,Ink.Mist,408.f)] ]
             +SHorizontalBox::Slot().Padding(32,0,0,0).VAlign(VAlign_Center)
                 [ SNew(SVerticalBox)
