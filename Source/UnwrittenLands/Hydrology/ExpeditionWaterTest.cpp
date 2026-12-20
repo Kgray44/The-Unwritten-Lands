@@ -1,5 +1,5 @@
 #if WITH_DEV_AUTOMATION_TESTS
-#include "PortV1.h"
+#include "ShaftPort.h"
 #include "HullV1.h"
 #include "../Expedition/Geography.h"
 #include "Misc/AutomationTest.h"
@@ -40,6 +40,23 @@ bool FExpeditionWater::RunTest(const FString&)
     FStore A{World,Id,0,Unit,2*Unit,0.,1.};
     FStore B{World,Mouth,0,0,2*Unit,0.,1.};
     FRequest R{World,A.Id,B.Id,0,0,.5,4.,4.,0.,.8};
+    {
+        auto Left=A,Right=B;
+        FShaftPort Shaft(Left,Right);
+        const auto Stroke=Shaft.Advance(1,Left,Right,R);
+        TestTrue(TEXT("One funded stroke"),Stroke.IsSet() && Stroke->SignedUL==Unit/2 &&
+            FMath::IsNearlyEqual(Shaft.RemainingJ(1),1961.33,1.e-8));
+        TestFalse(TEXT("No second stroke"),Shaft.Advance(1,Left,Right,R).IsSet());
+        TestTrue(TEXT("Paired loads share one debit"),Shaft.TakeJ(1,10,Left,Right,1000.) &&
+            !Shaft.TakeJ(1,10,Left,Right,1.) && !Shaft.TakeJ(1,20,Left,Right,962.) &&
+            Shaft.TakeJ(1,20,Left,Right,Shaft.RemainingJ(1)) && !Shaft.TakeJ(1,30,Left,Right,.01));
+        auto NextRequest=R;
+        NextRequest.RevisionA=Left.Revision;
+        NextRequest.RevisionB=Right.Revision;
+        const auto Still=Shaft.Advance(2,Left,Right,NextRequest);
+        TestTrue(TEXT("No free power after balance"),Still.IsSet() && !Still->SignedUL &&
+            !Shaft.TakeJ(2,10,Left,Right,.01) && Left.VolumeUL+Right.VolumeUL==Unit);
+    }
     auto P=Commit(A,B,R);
     TestTrue(TEXT("Equilibrium and head integral"),P.IsSet() && P->SignedUL==Unit/2 &&
         P->SignedM3s==1. && P->NetHeadM==.5 && FMath::IsNearlyEqual(P->AvailableJ,1961.33,1.e-8));
