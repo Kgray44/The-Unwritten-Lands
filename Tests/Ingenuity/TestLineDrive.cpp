@@ -349,6 +349,7 @@ static void Handheld()
         Hand.StallNm,Hand.FreeRadS,Out.PhaseRad,Out.InputJ);
 }
 
+#ifndef UNWRITTEN_FUNCTIONAL_ONLY
 static void Cost()
 {
     using Clock=std::chrono::steady_clock;
@@ -385,6 +386,7 @@ static void Cost()
         Timings[99],Timings[189],Timings[197],Timings.back(),Sum);
     }
 }
+#endif
 
 int main()
 {
@@ -401,6 +403,8 @@ int main()
     CHECK(Light.Drum.Read().RateRadS>Heavy.Drum.Read().RateRadS);
     std::printf("Loaded speeds %.6f vs %.6f m/s\n",Light.Drum.Read().RateRadS*.05,Heavy.Drum.Read().RateRadS*.05);
     Handheld();
+#ifndef UNWRITTEN_FUNCTIONAL_ONLY
     Cost();
+#endif
     std::puts("PASS direct winch, receipts, grip loss, brake, slack, load and work bounds");
 }

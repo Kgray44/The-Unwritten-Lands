@@ -212,6 +212,7 @@ void DrivenStock()
     REQUIRE(Drive.Release(Line,S.Tag).Ok && !Drive.Read().RotorJ && Near(Drive.Read().HeatJ,Spin.InputJ));
 }
 
+#ifndef UNWRITTEN_FUNCTIONAL_ONLY
 void Timing()
 {
     using Clock=std::chrono::steady_clock;
@@ -233,11 +234,14 @@ void Timing()
     std::printf("100 complete field trials in us: median %.3f p95 %.3f p99 %.3f max %.3f checksum %.4f\n",
         US[49],US[94],US[98],US[99],Checksum);
 }
+#endif
 }
 int main()
 {
     Reference();
     DrivenStock();
+#ifndef UNWRITTEN_FUNCTIONAL_ONLY
     Timing();
+#endif
     std::printf("PASS %u checks: bench, field, closed work, restoration and idle spin\n",Checks);
 }

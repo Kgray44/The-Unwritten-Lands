@@ -159,13 +159,19 @@ static void Discharge(const P::Ground& g)
 int main(int argc,char** argv)
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    using Clock=std::chrono::steady_clock;
     const unsigned seed=argc>1?unsigned(std::strtoul(argv[1],nullptr,10)):204u;
     const auto chart=Verdant::Province::Make(seed);
+#ifndef UNWRITTEN_FUNCTIONAL_ONLY
+    using Clock=std::chrono::steady_clock;
     const auto start=Clock::now();
+#endif
     const auto g=P::Ground::BuildBar(seed,chart);
+#ifdef UNWRITTEN_FUNCTIONAL_ONLY
+    std::printf("bar seed %u digest %016llx\n",seed,static_cast<unsigned long long>(g.Digest()));
+#else
     const double ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     std::printf("bar seed %u digest %016llx build ms %.3f\n",seed,static_cast<unsigned long long>(g.Digest()),ms);
+#endif
     if (!g.Valid()) return 2;
     Overlap();
     Survey(g,chart);
