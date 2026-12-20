@@ -74,13 +74,23 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     if (Command.StartsWith(TEXT("V15")))
         return Verdant::Ecoregions::FieldWalk::Begin(PC,Island,Command);
     if (Command==TEXT("ZephyrStorm") || Command==TEXT("ZephyrClear") ||
-        Command==TEXT("ZephyrWind") || Command==TEXT("ZephyrStill"))
+        Command==TEXT("ZephyrWind") || Command==TEXT("ZephyrStill") || Command==TEXT("StormReverse"))
     {
         if (!Island.IsWildwood() || Island.Recipe.Version!=8 || Island.Recipe.ForestVersion!=2 ||
             !Island.HasAuthority() || Island.GetNetMode()!=NM_Standalone ||
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandSample")) ||
             !(Verdant::Wildwood::ReviewLayer(TEXT("ZephyrAudit")) ||
               Verdant::Wildwood::ReviewLayer(TEXT("ZephyrMeasure")))) return false;
+        if (Command==TEXT("StormReverse"))
+        {
+            // One pre-survey reversal in an isolated run. Use the same wind for all consumers.
+            if (Camera || Island.HasFace() || Island.WindVelocity.IsNearlyZero() ||
+                !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrStormWitness")) ||
+                !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrTrunkAir"))) return false;
+            Island.WindVelocity=-Island.WindVelocity;
+            UE_LOG(LogTemp,Display,TEXT("ZEPHYR_CONTROL reversed=1"));
+            return true;
+        }
         if (Command==TEXT("ZephyrWind"))
         {
             if (Island.HasFace() || Island.WindVelocity.IsNearlyZero()) return false;

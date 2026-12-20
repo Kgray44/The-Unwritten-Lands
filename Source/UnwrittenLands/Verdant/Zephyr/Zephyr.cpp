@@ -328,9 +328,10 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Motion.Observed)
-        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u"),
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u cross=%.8f neg=%u pos=%u"),
             uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),
-            Effect.Sheltered,Effect.PeakLee,Effect.Retained,Effect.PeakCling,Effect.ChangedFans);
+            Effect.Sheltered,Effect.PeakLee,Effect.Retained,Effect.PeakCling,Effect.ChangedFans,
+            Motion.Site->Axes(V{Air.Wind.X,Air.Wind.Y,0.}).Y,Effect.NegativeY,Effect.PositiveY);
 #endif
 #if WITH_EDITOR
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));

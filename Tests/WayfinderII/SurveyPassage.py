@@ -39,7 +39,8 @@ def compare(folder, reference):
         with Image.open(file) as image:
             if image.size != (1280, 720):
                 raise ValueError("different viewport")
-            return list(image.convert("RGB").crop((140, 78, 600, 541)).getdata())
+            region = image.convert("RGB").crop((140, 78, 600, 541))
+            return list(region.get_flattened_data() if hasattr(region, "get_flattened_data") else region.getdata())
     fixed = pixels(folder / "ScreenShot00010.png")
     if fixed != pixels(reference) or len(set(fixed)) < 1000:
         raise ValueError("manual survey changed or absent")

@@ -135,7 +135,7 @@ struct Borrow
 
 struct Effect
 {
-    unsigned Sheltered{},Retained{},ChangedFans{};
+    unsigned Sheltered{},Retained{},ChangedFans{},NegativeY{},PositiveY{};
     double PeakLee{},PeakCling{};
 };
 
@@ -152,6 +152,9 @@ struct Motion
             if (Observed && lee>0.)
             {
                 ++Observed->Sheltered;
+                const double y=Site->Axes(f.P-Site->Origin).Y;
+                if (y<0.) ++Observed->NegativeY;
+                if (y>0.) ++Observed->PositiveY;
                 Observed->PeakLee=std::max(Observed->PeakLee,lee);
             }
             air.Wind=air.Wind*(1.-.44*lee);
