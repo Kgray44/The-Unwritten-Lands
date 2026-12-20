@@ -18,7 +18,8 @@ struct Sleeves
 {
     WireDetail::Lead Paths[MaxWires];
     bool Valid[MaxWires]{};
-    explicit Sleeves(const Layout& L)
+    bool Flares=false;
+    explicit Sleeves(const Layout& L,bool IncludeFlares=false):Flares(IncludeFlares)
     {
         if (L.Count<0 || L.Count>MaxParts || L.Wires<0 || L.Wires>MaxWires) return;
         for (int I=0;I<L.Wires;++I)
@@ -97,7 +98,8 @@ inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double L
             Flex::ContactDetail::Solid Sleeve;
             Sleeve.Origin=At(Route.Path[End]);
             Sleeve.Other=At(Route.Path[End+1]);
-            Sleeve.Radius=Route.JacketCm;
+            Sleeve.Radius=Prepared && Prepared->Flares ?
+                std::max(Route.BootCm(End),Route.BootCm(End+1)) : Route.JacketCm;
             Offer({Sleeve.Query(A,B,{-1.,0.,0.}).Gap,-1,Sleeve.Origin,Sleeve.Other,Sleeve.Radius});
         }
     }

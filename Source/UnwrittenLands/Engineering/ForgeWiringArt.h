@@ -161,8 +161,7 @@ inline void DrawHarnessLead(Millwright::FJoinery& Out,const WireDetail::Lead& Ro
         if (Radial.IsNearlyZero()) Radial=Axis.GetSafeNormal2D().IsNearlyZero() ?
             FVector::RightVector : (Axis^FVector::UpVector).GetSafeNormal();
         const auto Cross=Axis^Radial;
-        const int Seat=FMath::Min(I-1,Route.Tip-I);
-        const double R=Route.JacketCm*(Seat==0 ? 1.85 : Seat==1 ? 1.65 : Seat==2 ? 1.32 : 1.);
+        const double R=Route.BootCm(I);
         const int Segment=FMath::Min(I-2,Route.Tip-I);
         const auto Tint=Preview || Segment>=3 ? Finish : Segment==0 ? Millwright::Bronze : Rubber;
         FVector Ring[8];

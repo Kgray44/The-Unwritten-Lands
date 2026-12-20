@@ -351,6 +351,11 @@ struct Lead
     Vec P[6]{},Path[Tip+2]{};
     double FreeCm=0.;
     double JacketCm=Radius;
+    double BootCm(int I) const
+    {
+        const int Seat=std::min(I-1,Tip-I);
+        return JacketCm*(Seat==0 ? 1.85 : Seat==1 ? 1.65 : Seat==2 ? 1.32 : 1.);
+    }
     bool TooShort=false;
     double LengthCm() const
     {

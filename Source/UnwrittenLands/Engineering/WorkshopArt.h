@@ -191,7 +191,7 @@ struct FWorkshopArt
         {
             auto Display=L;
             if (MovedSlot>=0) Display.Parts[MovedSlot]=*Ghost;
-            const Jacket::Sleeves Ends(Display);
+            const Jacket::Sleeves Ends(Display,!Field);
             if (Changed && Comparing)
             {
                 // Resolve every survivor before LeadView can clear its old slot.
@@ -209,7 +209,8 @@ struct FWorkshopArt
                     [&](std::uint32_t Id) {if (Review) ForgetLead(Id);});
             }
             for (int I=0;I<MaxWires;++I)
-                if (I<L.Wires) LeadView(Display,I,Ends);
+                if (I<L.Wires) LeadView(Display,I,Ends,!Field && Changed && !Rebound && !Held && !MovingId &&
+                    Previous && C.GeometryRevision-Previous==1);
                 else Cords[I].Clear();
         }
         if (Changed || Held!=MovingId)
@@ -235,7 +236,8 @@ struct FWorkshopArt
                 Cord.Span.Body.GuideEnds(Line.Start,Line.End,Seconds);
             }
             Redraw[I]=Cord.Span.Simulate(Cord.A,Cord.B,Cord.Length,Seconds,Air,
-                Copper::StockFor(L.Cables[I].Stock).WindAreaPerKg);
+                Copper::StockFor(L.Cables[I].Stock).WindAreaPerKg) || Cord.Resized;
+            Cord.Resized=false;
         }
         if (Field && L.Wires) Field->Apply(*Parent,Cords,L.Wires,Redraw,Seconds);
         Jacket::Resolve(Cords,L.Wires,Redraw,Seconds);
@@ -330,7 +332,7 @@ private:
         Spatial::Polyline Path{};
         double Length=0.,Gauge=0.;
         std::uint32_t Id=0;
-        bool Positive=false,Exposed=false;
+        bool Positive=false,Exposed=false,Resized=false;
         // The terrain/player contact record moves with this cord through
         // BenchContinuity swaps. Clear keeps the reservation. NewCord resets it.
         uint8 FieldSlot=0;
@@ -347,7 +349,7 @@ private:
             Drop(Ends);
             Span.Clear();
             Trace={};
-            Id=0; Gauge=0.; Exposed=false;
+            Id=0; Gauge=0.; Exposed=false; Resized=false;
         }
     };
     struct FFieldContext
@@ -624,7 +626,7 @@ private:
     {
         return B.Type==Kind::Generator && A.Type!=Kind::Generator ? !W.To : !W.From;
     }
-    void LeadView(const Layout& L,int I,const Jacket::Sleeves& Ends)
+    void LeadView(const Layout& L,int I,const Jacket::Sleeves& Ends,bool Adjacent)
     {
         auto& Cord=Cords[I];
         const auto& W=L.Cables[I];
@@ -643,6 +645,14 @@ private:
             DrawHarnessLead(Boots,Shape,false,Positive);
             if (NewCord)
             {
+                // Retain motion only for a change of stock on the exact
+                // same cut. The new mesh still starts fresh render history.
+                auto Prior=Cord.Installed;
+                Prior.Stock=W.Stock;
+                std::optional<Flex::Span<12>> Moving;
+                if (Adjacent && Prior==W && Cord.Exposed && Cord.Id==W.Id && Cord.Gauge!=Route.JacketCm &&
+                    SameEnds(Cord,Route) && Cord.Span.LiveMesh() && Cord.Ends.IsValid())
+                    Moving=Cord.Span.Body;
                 Cord.Clear();
                 Cord.Id=W.Id;
                 Cord.Positive=Positive;
@@ -659,6 +669,7 @@ private:
                 }
                 else
                 {
+                    if (Moving) {Cord.Span.Body=*Moving; Cord.Span.Body.WakeForContact(); Cord.Resized=true;}
                     static_cast<Flex::Material&>(Cord.Span.Body)=Flex::Material{};
                     Cord.Span.Body.Bend=Copper::StockFor(W.Stock).Bend;
                     Cord.Span.Body.PlaneNormal={0.,0.,1.};
