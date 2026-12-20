@@ -245,6 +245,12 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
             PC.SetControlRotation(FRotator(-12.8,-20.8,0.));
             return true;
         }
+        if (Command==TEXT("ForestLight") && Island.IsWildwood() &&
+            FParse::Param(FCommandLine::Get(),TEXT("RadianceField")))
+        {
+            PC.SetControlRotation(FRotator(9.,-23.,0.));
+            return true;
+        }
         if (Command==TEXT("SecondTrunk") && Island.IsWildwood())
         {
             PC.SetControlRotation(FRotator(-9.,-22.3,0.));

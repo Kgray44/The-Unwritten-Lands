@@ -5,12 +5,14 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -68,7 +70,16 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
         return Component->IsRegistered() && Component->IsVisible() && !Component->bHiddenInGame &&
             Component->GetOwner() && !Component->GetOwner()->IsHidden();
     };
-    int32 Fogs=0, Suns=0, Clouds=0;
+    int32 Fogs=0, Suns=0, Clouds=0, Skies=0;
+    for (TActorIterator<ASkyAtmosphere> It(World); It; ++It)
+    {
+        const auto* Sky=It->FindComponentByClass<USkyAtmosphereComponent>();
+        if (Sky && Shown(Sky)) ++Skies;
+    }
+    UE_LOG(LogTemp,Display,TEXT("RAD_SKY f=%llu skies=%d showSky=%d showCloud=%d sky=%.0f fog=%.0f effects=%.0f shadows=%.0f post=%.0f vsm=%.0f"),
+        Frame,Skies,int32(Family.EngineShowFlags.Atmosphere),int32(Family.EngineShowFlags.Cloud),
+        Setting(TEXT("r.SkyAtmosphere")),Setting(TEXT("r.Fog")),Setting(TEXT("sg.EffectsQuality")),
+        Setting(TEXT("sg.ShadowQuality")),Setting(TEXT("sg.PostProcessQuality")),Setting(TEXT("r.Shadow.Virtual.Enable")));
     for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
     {
         const auto* Fog = It->FindComponentByClass<UExponentialHeightFogComponent>();
@@ -107,6 +118,10 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
     {
         const auto& View=*Family.Views[0];
         const auto& P=View.FinalPostProcessSettings;
+        const FVector Eye=View.ViewLocation;
+        UE_LOG(LogTemp,Display,TEXT("RAD_LENS f=%llu eye=%.4f,%.4f,%.4f aim=%.5f,%.5f local=%d highlight=%.5f threshold=%.5f amount=%.5f"),
+            Frame,Eye.X,Eye.Y,Eye.Z,View.ViewRotation.Pitch,View.ViewRotation.Yaw,int32(P.LocalExposureMethod),
+            P.LocalExposureHighlightContrastScale,P.LocalExposureHighlightThreshold,P.LocalExposureHighlightThresholdStrength);
         UE_LOG(LogTemp,Display,TEXT("RAD_METER f=%llu key=%u method=%d low=%.7g high=%.7g up=%.7g down=%.7g localShadow=%.7g gammaW=%.7g"),
             Frame,View.GetViewKey(),int32(P.AutoExposureMethod),P.AutoExposureMinBrightness,
             P.AutoExposureMaxBrightness,P.AutoExposureSpeedUp,P.AutoExposureSpeedDown,
@@ -118,6 +133,8 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
         if (!Cloud || !Shown(Cloud)) continue;
         ++Clouds;
         const auto* Surface=Cloud->GetMaterial();
+        UE_LOG(LogTemp,Display,TEXT("RAD_LAYER f=%llu interface=%s material=%s"),Frame,*GetPathNameSafe(Surface),
+            Surface && Surface->GetMaterial() ? *Surface->GetMaterial()->GetPathName() : TEXT("None"));
         float Cover=0.f, Density=0.f;
         const bool HasCover=Surface && Surface->GetScalarParameterValue(
             FHashedMaterialParameterInfo(TEXT("Cloud_GlobalCoverage")),Cover);

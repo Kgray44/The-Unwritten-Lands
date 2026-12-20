@@ -1,4 +1,7 @@
 #include "WayfinderLens.h"
+#include "WayfinderHUD.h"
+#include "Engine/GameViewportClient.h"
+#include "../Radiance/Shoulder.h"
 #include "WayfinderPreferences.h"
 #include "ViewBlur.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -96,6 +99,7 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     EBlurView Target = OnPawn ? EBlurView::Walk : EBlurView::Other;
     const bool Eligible = !Photographing && !OpeningIsland.IsValid();
     bool Clarity = Eligible;
+    bool WalkingLens = false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Keep the original blur only in the explicit comparison arm.
     static const bool Review = FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
@@ -106,7 +110,8 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const auto* Gaze = UFreeGazeCamera::Find(PC);
         const auto* Overlay = Cast<AWaymarkHUD>(PC->GetHUD());
-        if ((Kit && Kit->OwnsOptics()) || (Gaze && Gaze->HasOpticalBlend()) ||
+        WalkingLens=!(Kit && Kit->OwnsOptics()) && !(Gaze && Gaze->HasOpticalBlend());
+        if (!WalkingLens ||
             (Overlay && Overlay->CaptureFrame==GFrameCounter) || FScreenshotRequest::IsScreenshotRequested() ||
             GIsHighResScreenshot || GIsDumpingMovie) Target = EBlurView::OpticalPawn;
     }
@@ -114,6 +119,15 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     {
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
+    }
+    static const bool Shoulder=FParse::Param(FCommandLine::Get(),TEXT("RadianceShoulder"));
+    if (Shoulder && WalkingLens && Coast.IsValid() && Coast->IsWildwood() &&
+        PC->GetNetMode()==NM_Standalone && PC->GetWorld())
+    {
+        const auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
+        const auto* Client=PC->GetWorld()->GetGameViewport();
+        if (HUD && !HUD->IsFieldMenuOpen() && Client && Client->Viewport && !Client->Viewport->IsHDRViewport())
+            Radiance::ShapeDaylight(Grade,Sun,1.f);
     }
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)
@@ -133,7 +147,7 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
                 FParse::Value(Args,TEXT("RadianceCloudEV="),EV) && EV>=-10.f && EV<=16.f) return EV;
             return {};
         }();
-        if (CloudEV.IsSet() && Target==EBlurView::Walk && PC->GetNetMode()==NM_Standalone)
+        if (CloudEV.IsSet() && (Target==EBlurView::Walk || (WalkingLens && FParse::Param(FCommandLine::Get(),TEXT("RadianceField")))) && PC->GetNetMode()==NM_Standalone)
         {
             Grade.bOverride_AutoExposureMinBrightness=true;
             Grade.bOverride_AutoExposureMaxBrightness=true;

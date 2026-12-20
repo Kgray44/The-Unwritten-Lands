@@ -6,6 +6,7 @@
 #include "../../Landscape/LivingLandscape.h"
 #endif
 #include "WaterLanding.h"
+#include "GoldenAir.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
 #include "Camera/PlayerCameraManager.h"
@@ -117,7 +118,8 @@ struct FLocal
     int32 Capacity{};
 
     void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats,const APlayerCameraManager& View,
-                TrunkAir::Motion Motion)
+                TrunkAir::Motion Motion,const Terra::Valley::World& Valley,
+                const Biosphere::Woodland::Canopy& Stand)
     {
         auto* Mesh=Batch.Get();
         const int32 Count=Budget*Stride;
@@ -147,6 +149,9 @@ struct FLocal
                   std::tan(View.GetFOVAngle()*Tau/720.)};
         }
 #endif
+        static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("RadianceAir")) &&
+            !FParse::Param(FCommandLine::Get(),TEXT("NoRadianceAir"));
+        const unsigned AirBudget=Requested && Island.GetNetMode()==NM_Standalone ? unsigned(Budget) : 0u;
         const auto Direct=Beam;
         for (unsigned Index=0;Index<Draw.Count;++Index)
         {
@@ -156,7 +161,18 @@ struct FLocal
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
-            const auto Fan=WaterLanding::Draw(Particle,Item.Scale,Beam);
+            const auto Light=GoldenAir::At(Particle,AirBudget,
+                [&](double X,double Y){return Stand.At(Valley,X,Y);});
+            const auto Fan=Light.Draw(Particle,Item.Scale,Beam,Eye);
+#if !UE_BUILD_SHIPPING
+            static const bool WitnessAir=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("ZephyrSight"));
+            if (WitnessAir && GoldenAir::Eligible(Particle))
+                UE_LOG(LogTemp,Display,TEXT("ZEPHYR_AIRLIGHT tick=%llu slot=%u kind=%d budget=%u material=%s age=%.6f xyz=%.6f,%.6f,%.6f source=%.5f here=%.5f key=%.5f mm=%.5f fade=%.5f"),
+                    GFrameCounter,Item.Slot,int(Particle.Type),AirBudget,*GetNameSafe(Material),
+                    Particle.Age,Particle.P.X,Particle.P.Y,Particle.P.Z,Particle.SunAccess,
+                    Light.Sun,Beam.Strength,1000.*Particle.Length*Light.Scale(Particle,Beam),Item.Scale);
+#endif
 #if WITH_EDITOR
 #if UE_BUILD_DEVELOPMENT
             if (Particle.WetFold && Particle.Age==Particle.Landed && Particle.Length>Stats.LeafLength &&
@@ -173,7 +189,8 @@ struct FLocal
 #endif
             if (Motion.Observed && Beam.Strength<Direct.Strength)
             {
-                const auto Unshadowed=Blade(Particle,Item.Scale,Direct);
+                const auto Unshadowed=Light.Amount>0. ? Light.Draw(Particle,Item.Scale,Direct,Eye) :
+                    Blade(Particle,Item.Scale,Direct);
                 const auto Color8=[](const V& C)
                 {
                     return FLinearColor(float(C.X),float(C.Y),float(C.Z),0.f).ToFColor(false);
@@ -441,7 +458,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Stats.Alive=int32(FrameStats.Alive);
     Stats.Resting=int32(FrameStats.Resting);
     Stats.Floating=int32(FrameStats.Floating);
-    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View,Motion);
+    Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View,Motion,*Valley,*Stand);
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Motion.Observed && Motion.CatchLeaves && (Effect.Sliding || Effect.Embedded))

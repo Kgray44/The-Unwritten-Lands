@@ -17,6 +17,7 @@
 #include "CoastSteering.h"
 #include "Equipment/ReelRecord.h"
 #include "Radiance/Daylight.h"
+#include "Radiance/GoldenCoast.h"
 #include "Horizon.generated.h"
 
 namespace ReelHost { struct FAccess; struct FSession; }
@@ -707,6 +708,7 @@ private:
     TBitArray<> LegacyGust;
     bool PreviewQueued = false;
     Radiance::FDaylight LightResponse;
+    Radiance::FGoldenCoast ForestGold;
     TWeakObjectPtr<class UDirectionalLightComponent> Sun;
     FRotator DayAngle;
     TWeakObjectPtr<class USkyLightComponent> Fill;

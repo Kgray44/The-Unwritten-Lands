@@ -223,6 +223,12 @@ bool AIsland::SelectFace(int32 Slot)
     Next.WindSeconds=.55f*Next.Duration;
     Next.CloudTravel=CloudTravelAt(Now);
     Next.Slot=Slot;
+    static const bool Gold=FParse::Param(FCommandLine::Get(),TEXT("RadianceGold"));
+    if (Gold && GetNetMode()==NM_Standalone && Ready && IsWildwood() && Recipe.ForestVersion==2 &&
+        DayUsesTemperature && Sun->Mobility==EComponentMobility::Movable &&
+        Sun->IsUsedAsAtmosphereSunLight() && Sun->GetAtmosphereSunLightIndex()==0)
+        ForestGold.Select(Next,Next.To.Title==TEXT("Golden Coast"),WoodlandWarmth);
+    else ForestGold.Reset();
     Climate=MoveTemp(Next);
     ForceNetUpdate();
     FaceSettled=false;
@@ -271,7 +277,9 @@ void AIsland::ApplyFace(double Time)
             Sun->SetUseTemperature(DayUsesTemperature);
             AppliedWarmth=0.f;
         }
-        Sun->SetTemperature(C.Kelvin);
+        const bool ForestKey=Ready && IsWildwood() && Recipe.ForestVersion==2 &&
+            DayUsesTemperature && Sun->bUseTemperature && GetNetMode()==NM_Standalone;
+        Sun->SetTemperature(ForestKey ? ForestGold.Kelvin(Time,C.Kelvin,C.Rain,C.Moon) : C.Kelvin);
     }
     ApplyNight(C.Moon);
     if (Fill.IsValid()) Fill->SetIntensity(DayFill*C.Sky);
