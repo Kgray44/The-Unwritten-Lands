@@ -33,11 +33,16 @@ def checkpoint():
 
 
 def source(label, shelf=None):
-    size, digest, rate, count, roles = STUDIES[label]
+    size = STUDIES[label][0]
     folder = HERE.parents[1]/'Local'/'Fauna' if shelf is None else Path(shelf)
     path = folder/(label+'-147.glb')
     with path.open('rb') as src:
         raw = src.read(size+1)
+    return checked(label,raw,path)
+
+
+def checked(label,raw,path=None):
+    size, digest, rate, count, roles = STUDIES[label]
     require(len(raw) == size and hashlib.sha256(raw).hexdigest() == digest, 'unexpected study bytes')
     n = int.from_bytes(raw[12:16], 'little')
     doc = json.loads(raw[20:20+n])
@@ -73,13 +78,27 @@ def source(label, shelf=None):
 def frames(label, src):
     rate = STUDIES[label][2]
     _, doc, data, parent, _, bind, _ = src
+    def track(i):
+        if rate<=127:
+            return rig['vectors'](doc,data,i)
+        # Only the hash-pinned 240 interval refuge trials. Leave the
+        # animal readers for other sources and irregular buffers alone.
+        a = doc['accessors'][i]
+        v = doc['bufferViews'][a['bufferView']]
+        form = {'SCALAR':'<f','VEC4':'<4f'}[a['type']]
+        size = struct.calcsize(form)*(rate+1)
+        start = v.get('byteOffset',0)
+        require(label in ('BrushRefuge','BrushGuard','BrushApron','BrushPass','BrushWalk') and rate==240 and a['componentType']==5126 and
+                a['count']==241 and not a.get('byteOffset') and not v.get('byteStride') and
+                v['byteLength']==size and 0<=start<=len(data)-size,'bad dense study track')
+        return list(struct.iter_unpack(form,data[start:start+size]))
     for clip in doc['animations']:
         tracks = {}
         for channel in clip['channels']:
             sampler = clip['samplers'][channel['sampler']]
             target = channel['target']
-            keys = rig['vectors'](doc, data, sampler['input'])
-            values = rig['vectors'](doc, data, sampler['output'])
+            keys = track(sampler['input'])
+            values = track(sampler['output'])
             require(target['path'] == 'rotation' and len(values) == len(keys) == rate+1 and
                     all(abs(t-i/rate) < 1.e-6 for i,(t,) in enumerate(keys)), 'wrong grid')
             tracks[target['node'],'rotation'] = values
@@ -132,7 +151,7 @@ def match(label, clips):
     return actions
 
 
-def review(label, mesh, clips):
+def review(label, mesh, clips, audit=None):
     import unreal as ue
     checkpoint()
     src = source(label)
@@ -172,11 +191,20 @@ def review(label, mesh, clips):
                 worst = max(worst,compare(expected,actual,reach,bind_delta=bind_delta))
             except ValueError as e:
                 raise ValueError(f'{label} {mode} {role} t={t:.6f} {e}') from e
+            if audit:
+                audit.frame(role,t,actual)
             count += 1
+        if audit:
+            def sample(role,t):
+                pose = api.get_anim_pose_at_time(actions[role],t,opts)
+                require(api.is_valid(pose),'invalid cut '+role)
+                return {k:native(api.get_bone_pose(pose,k,ue.AnimPoseSpaces.WORLD),ref)
+                        for k,ref in refs.items()}
+            ue.log(f'WILD_STUDY {label} mode={mode} {audit.complete(sample,reach)}')
         ue.log(f'WILD_STUDY {label} mode={mode} samples={count} bound_cm={worst:.6f} gameplay=0')
 
 
-def trial(label):
+def trial(label, audit=None):
     import unreal as ue
     checkpoint()
     require('-OriginalStudy147' in ue.SystemLibrary.get_command_line().split()
@@ -202,7 +230,7 @@ def trial(label):
     mesh, = [a for a in imported if isinstance(a,ue.SkeletalMesh)]
     skeleton, = [a for a in imported if isinstance(a,ue.Skeleton)]
     require(mesh.get_editor_property('skeleton')==skeleton, 'unexpected existing skeleton')
-    review(label, mesh, [a for a in imported if isinstance(a,ue.AnimSequence)])
+    review(label, mesh, [a for a in imported if isinstance(a,ue.AnimSequence)],audit)
     return imported
 
 
