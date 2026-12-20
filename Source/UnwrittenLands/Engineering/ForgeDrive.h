@@ -33,17 +33,56 @@ struct Train
     GuidedWinch Lift;
     std::array<bool,MaxParts> Output{};
     double OutputJ=0.,OutputDrag=0.,OutputResistance=0.;
-    bool Dynamo(const Layout& L,int I)
+    // The field host measures the run through its supports. Routed cores
+    // are electrical branches only. They never become straight jig cables.
+    static constexpr int MaxCores=6;
+    static constexpr std::uint32_t CoreBase=0xffffffe0u;
+    static bool ValidCores(const Layout& L,std::span<const Wire> Routed)
     {
+        if (Routed.empty()) return true;
+        if (Routed.size()>std::size_t(MaxCores) || L.Wires<0 || L.Wires>MaxWires-int(Routed.size()) ||
+            L.Count<0 || L.Count>MaxParts || L.Routes<0 || L.Routes>MaxRoutes) return false;
+        int Sources=0;
+        for (int I=0;I<L.Count;++I)
+        {
+            const auto& P=L.Parts[I];
+            if (P.Type>=Kind::Motor || !P.Fits() || P.Id>=L.Next || L.Index(P.Id)!=I) return false;
+            if (P.Type==Kind::Generator) ++Sources;
+        }
+        if (Sources!=1) return false;
+        for (int I=0;I<int(Routed.size());++I)
+        {
+            const auto& W=Routed[I];
+            if (W.Id<=CoreBase || W.Id>CoreBase+MaxCores || L.Index(W.Id)>=0 ||
+                W.A==W.B || W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
+                W.Stock>Copper::Grade::Heavy || !Copper::FiniteValue(W.CutCm) ||
+                W.CutCm<.1 || W.CutCm>100000.) return false;
+            const int A=L.Index(W.A),B=L.Index(W.B);
+            if (A<0 || B<0 || !WireDetail::Accessible(L.Parts[A]) || !WireDetail::Accessible(L.Parts[B]) ||
+                (L.Parts[A].Post(W.From)-L.Parts[B].Post(W.To)).Norm()>W.CutCm+1.e-7) return false;
+            for (int J=0;J<L.Routes;++J) if (L.Paths[J].Id==W.Id) return false;
+            for (int J=0;J<L.Wires+I;++J)
+            {
+                const auto& Other=J<L.Wires ? L.Cables[J] : Routed[J-L.Wires];
+                if (Other.Id==W.Id || (Other.Uses(W.A,W.From) && Other.Uses(W.B,W.To))) return false;
+            }
+        }
+        return true;
+    }
+    bool Dynamo(const Layout& L,int I,std::span<const Wire> Routed={})
+    {
+        if (I<0 || I>=L.Count || L.Count>MaxParts || L.Wires<0 || L.Wires>MaxWires ||
+            (!Routed.empty() && !ValidCores(L,Routed))) return false;
+        const int Total=L.Wires+int(Routed.size());
         const double Speed=std::abs(Ratios[I]);
         const double Square=Speed*Speed;
         std::array<Copper::Lead,MaxWires> Cords{};
-        for (int N=0;N<L.Wires;++N)
+        for (int N=0;N<Total;++N)
         {
-            const auto& W=L.Cables[N];
+            const auto& W=N<L.Wires ? L.Cables[N] : Routed[N-L.Wires];
             const int A=L.Index(W.A),B=L.Index(W.B);
             if (A<0 || B<0) return false;
-            Cords[N]={A*2+W.From,B*2+W.To,L.LengthM(W),W.Stock};
+            Cords[N]={A*2+W.From,B*2+W.To,N<L.Wires ? L.LengthM(W) : W.CutCm*.01,W.Stock};
             if (A==I || B==I) Plugged[I]=true;
         }
         if (!Plugged[I])
@@ -62,7 +101,7 @@ struct Train
                 (P.Type==Kind::Switch || P.Type==Kind::Limit) ? (P.Conducting() ? D::Closed : D::Open) : D::Other;
         }
         const auto Circuit=Copper::Solve(std::span<const D>(Devices.data(),L.Count),
-            std::span<const Copper::Lead>(Cords.data(),L.Wires),I);
+            std::span<const Copper::Lead>(Cords.data(),Total),I);
         CircuitStatus=Circuit.Why;
         if (!Circuit.Valid) return false;
         if (Circuit.Trip || Circuit.Amps*Copper::RatedRadS*Speed>Copper::LimitA)
@@ -71,7 +110,7 @@ struct Train
             CircuitStatus="Overcurrent   Check wiring";
             return true;
         }
-        for (int W=0;W<L.Wires;++W) if (Circuit.Metered[W])
+        for (int W=0;W<Total;++W) if (Circuit.Metered[W])
         {
             Metered[W]=true;
             LeadAmps[W]=Circuit.LeadAmps[W]*Speed;
@@ -82,11 +121,13 @@ struct Train
         for (int K=0;K<L.Count;++K) Lamps[K]+=Circuit.Lamps[K]*Square;
         return true;
     }
-    bool Build(const Layout& L,int Source=-1,int WheelShaft=-1)
+    bool Build(const Layout& L,int Source=-1,int WheelShaft=-1,std::span<const Wire> Routed={})
     {
         *this=Train{};
         if (L.Count<0 || L.Count>MaxParts || L.Routes<0 || L.Routes>MaxRoutes ||
             L.Wires<0 || L.Wires>MaxWires) {Why="Invalid assembly"; return false;}
+        if (!Routed.empty() && (WheelShaft>=0 || !ValidCores(L,Routed)))
+        { Why="Check measured field wiring"; return false; }
         for (int W=0;W<L.Wires;++W)
             if (!L.WireClear(L.Cables[W])) {Why="Check cable clearance";return false;}
         for (int W=0;W<L.Wires;++W)
@@ -208,7 +249,7 @@ struct Train
                 // A detached generator retains the built-in pilot load.
                 if ((Motor.Rotor<0 && Motor.Cell<0) || !Plugged[I])
                 {
-                    if (!Dynamo(L,I)) { Why="Check generator wiring"; return false; }
+                    if (!Dynamo(L,I,Routed)) { Why="Check generator wiring"; return false; }
                     Resistance+=LoadsNm[I]*Square/Efficiency[I];
                 }
             }
@@ -236,6 +277,10 @@ struct Train
                 Parent[Child]=K;
             }
         }
+        if (!Routed.empty())
+            for (int I=0;I<L.Count;++I)
+                if (L.Parts[I].Type==Kind::Generator && !Ratios[I])
+                { Why="Connect the field generator"; return false; }
         if (!Lift.Build(L,*this)) {Why=Lift.Note;return false;}
         OutputJ+=Lift.Inertia();
         if (Motor.Rotor>=0 || Motor.Cell>=0)

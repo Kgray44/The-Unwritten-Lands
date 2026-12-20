@@ -7,6 +7,14 @@ namespace Ingenuity::Forge
 struct Composer
 {
     Layout Built;
+    // Transient ground installation only. The registered workshop has
+    // no external leads and its wire history and save format stay intact.
+    std::array<Wire,Train::MaxCores> Routed{};
+    int RoutedCount=0;
+    std::span<const Wire> Cores() const
+    {
+        return {Routed.data(),static_cast<std::size_t>(RoutedCount)};
+    }
     Train Network;
     Motion Power;
     // Set only by the host while a finite inlet owns the machine clock.
@@ -258,7 +266,7 @@ struct Composer
         Next.Next=std::max(Next.Next,Built.Next);
         Built=Next;
         Holding=false; Draft={}; Preview={}; Lead={}; CanLand=false;
-        Network.Build(Built);
+        Network.Build(Built,-1,-1,Cores());
         Power.Connect(Built,Network);
         Active=-1;
         Select(std::min(I,Built.Count-1));
@@ -378,7 +386,7 @@ struct Composer
         Train Graph;
         if (Upper) Upper->Pressed=Top;
         if (Lower) Lower->Pressed=Bed;
-        if (Revision==0xffffffffu || !Graph.Build(Built) || Graph.OutputJ!=Network.OutputJ || Graph.J!=Network.J)
+        if (Revision==0xffffffffu || !Graph.Build(Built,-1,-1,Cores()) || Graph.OutputJ!=Network.OutputJ || Graph.J!=Network.J)
         {
             Power.Stop(Network); Power.Trip=true;
             if (Upper) Upper->Pressed=OldTop;
@@ -401,7 +409,7 @@ struct Composer
         if (!WireDetail::Accessible(S)) {Note="Seat switch against the plate";return;}
         S.Closed=!S.Closed;
         Train Graph;
-        Graph.Build(Next);
+        Graph.Build(Next,-1,-1,Cores());
         if ((Power.Turning || Power.Electric) && (!Graph.Valid || Graph.J!=Network.J || Graph.OutputJ!=Network.OutputJ))
         {Note=Graph.Why;return;}
         Remember(Undo,Past,Built); Future=0;
@@ -421,7 +429,7 @@ struct Composer
     {
         if (Holding || Draft.Count || Lead.A) { Note="Fit or cancel first"; return; }
         if (Power.Turning) { Halt(); Note="Braked"; return; }
-        if (Network.Build(Built) && Network.Root>=0)
+        if (Network.Build(Built,-1,-1,Cores()) && Network.Root>=0)
         {
             Power.Trip=false;
             Power.Overcurrent=false;

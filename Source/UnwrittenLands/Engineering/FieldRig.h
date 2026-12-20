@@ -164,6 +164,44 @@ struct Rig
         Bench.Refresh(Access);
         return {Result::Committed,Reason::None,Moving ? "Stand moved" : "Stand mounted"};
     }
+    // The host checks support identity and measures each run. No extra
+    // visual cable goes in Built. Replace the whole set or change nothing.
+    Reply PatchCores(Stamp Seen,std::span<const Wire> Wires)
+    {
+        const auto Gate=Editing(Seen);
+        if (Gate.Status!=Result::Available) return Gate;
+        auto& C=Bench.C;
+        if (Bench.Previewed.Key.Sequence || Bench.Previewed.Ghost || C.WaterClock ||
+            C.Power.CellId || C.Power.StoredJ || C.Power.HeightM)
+            return Reject(Reason::Busy,"Stop and isolate the field equipment");
+        if (Count<0 || Count>Limit || Wires.size()>C.Routed.size() ||
+            Wires.size()>std::size_t(MaxWires-C.Built.Wires))
+            return Reject(Reason::Limit,"Too many field conductors");
+        for (const auto& W:Wires)
+            for (auto Item:{W.A,W.B})
+            {
+                const int Slot=Find(Item);
+                if (Slot<0 || Installed[Slot].Item!=Item)
+                    return Reject(Reason::BadPost,"Field terminal missing");
+            }
+        if (!Wires.empty())
+        {
+            Train Check;
+            if (!Check.Build(C.Built,-1,-1,Wires))
+                return Reject(Reason::InvalidPath,Check.Why);
+        }
+        const auto Previous=C.Cores();
+        if (std::equal(Previous.begin(),Previous.end(),Wires.begin(),Wires.end()))
+            return Reject(Reason::Unchanged,"No change to the field wiring");
+        // The supplied span may alias the current bank.
+        std::array<Wire,Train::MaxCores> Next{};
+        std::copy(Wires.begin(),Wires.end(),Next.begin());
+        C.Routed=Next;
+        C.RoutedCount=int(Wires.size());
+        C.Change(C.Built,C.Active,false);
+        Bench.Refresh(Access);
+        return {Result::Committed,Reason::None,Wires.empty() ? "Field wiring removed" : "Field wiring connected"};
+    }
     Reply RouteWire(Stamp Seen,Wire W,Layout& Next) const
     {
         const auto Gate=Editing(Seen);
@@ -175,7 +213,8 @@ struct Rig
         const double Minimum=100.*Next.LengthM(W);
         if (Minimum<=0.) return Reject(Reason::BadPost,"Choose two live binding posts");
         W.CutCm=Minimum+8.;
-        if (!Next.Connect(W)) return Reject(Reason::InvalidPath,"Repeated connection or obstructed wire");
+        if (!Next.Connect(W) || !Train::ValidCores(Next,Bench.C.Cores()))
+            return Reject(Reason::InvalidPath,"Repeated connection or obstructed wire");
         return Gate;
     }
     Reply Link(Stamp Seen,Wire W)
