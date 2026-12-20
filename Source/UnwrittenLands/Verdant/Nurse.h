@@ -1,6 +1,9 @@
 #pragma once
 #include "ForestPlan.h"
 #include "../Landscape/CopseEdge.h"
+#include "../Landscape/BankFringe.h"
+#include "../Landscape/BankContour.h"
+#include "../Landscape/Hillside.h"
 #include "Arbor/Pocket.h"
 #include "Biosphere/CanopyLayer.h"
 #include "Terra/Woodland.h"
@@ -24,6 +27,10 @@ struct FNursePlan
     std::vector<Shoot> Rows;
     std::vector<Shoot> Fringe;
     double FringeMs=0.;
+    size_t OriginalFringe=0,BankEnd=0;
+    int32 SlopeDraws=0;
+    bool GradeArc=false;
+    int32 GradeOffers=0;
     int Families=0;
     double Ms=0.;
 
@@ -85,7 +92,8 @@ private:
     }
 
 public:
-    bool Build(const FForestPlan& Job,const W::Rights& Rights,const W::BeltMix& Mixed,bool Extend=false,bool Shoulder=false)
+    bool Build(const FForestPlan& Job,const W::Rights& Rights,const W::BeltMix& Mixed,bool Extend=false,
+               bool Shoulder=false,bool Banks=false,bool Contour=false,bool Hills=false)
     {
         const double Start=FPlatformTime::Seconds();
         const auto Stand=Mixed.Rows();
@@ -99,7 +107,10 @@ public:
         struct Pocket { size_t Index; double Pulse; Ecoregions::Community Cover; };
         std::vector<Pocket> Pockets;
         Pockets.reserve(Stand.size());
-        std::vector<Pocket> Margins,Edges;
+        std::vector<Pocket> Margins,Edges,River,Flats;
+        Hills=Hills && Extend && Shoulder;
+        Banks=Banks && Extend && Shoulder;
+        GradeArc=Banks && Contour;
         std::vector<unsigned char> Occupied;
         if (Extend && Shoulder) Occupied.resize(Stand.size());
         if (Extend) Margins.reserve(Stand.size());
@@ -120,6 +131,16 @@ public:
                 const double Rise=CopseEdge::Vigor(Land.Field.Noise(Parent.X,Parent.Y,19.,Seed^0x1ac26493u),
                     C->Shrub,C->Shelter,C->Disturbance,C->Exposure,Light);
                 if (Draw(1100)<Rise) Margins.push_back({N,Rise,*C});
+                if (Hills && Stand[N].Slope && Hillside::Seed(Land.Field,Land.Digest,U,V,Parent.X,Parent.Y,
+                    Stand[N].Growth.Exposure,Stand[N].Growth.Maturity))
+                    Flats.push_back({N,Rise,*C});
+                if (Banks && C->Weight(E::Riparian)>.025)
+                {
+                    const double Pulse=BankFringe::Pulse(C->Weight(E::Riparian),C->Weight(E::Meadow),
+                        C->Weight(E::Clearing),C->Shrub,C->Shelter,C->Moisture,
+                        Land.Field.Noise(Parent.X,Parent.Y,17.,Seed^0x57f178c3u));
+                    if (Draw(3400)<Pulse) River.push_back({N,Pulse,*C});
+                }
                 if (Shoulder)
                 {
                     const double Flank=CopseEdge::Shoulder(Parent.X,Parent.Y);
@@ -136,7 +157,7 @@ public:
         // Keep the entire first prefix in the spatial index, even rejected
         // or unrevealed groups. Preserve its published row range and hashes.
         static_assert(4ull*Wildwood::Limit*Wildwood::Limit<=(1ull<<18));
-        const auto Grow=[&](const Pocket& Area,unsigned Arc,bool Late,bool Edge=false)
+        const auto Grow=[&](const Pocket& Area,unsigned Arc,bool Late,bool Edge=false,bool Bank=false,bool Hill=false)
         {
             if (Job.Cancelled.Load()) return false;
             const auto& Parent=Stand[Area.Index].Tree;
@@ -145,27 +166,34 @@ public:
             const auto* C=&Area.Cover;
             if (Late)
             {
-                if (!Edge && Arc && Draw(1100+Arc)>Area.Pulse*(Arc==1 ? .93 : .46)) return true;
+                if (!Edge && !Bank && !Hill && Arc && Draw(1100+Arc)>Area.Pulse*(Arc==1 ? .93 : .46)) return true;
             }
             else if (Arc && (Area.Pulse<.5 || Draw(5+Arc)>.65+.35*C->Shelter)) return true;
-            const unsigned Salt=Edge ? 2400u : Late ? 1200u : 0u;
+            const unsigned Salt=Hill ? 4600u : Bank ? 3500u : Edge ? 2400u : Late ? 1200u : 0u;
             const double Heading=Draw(Salt+1)*6.283185307+Arc*2.39996323;
             const double Radius=Late ? 2.65+3.1*Draw(Salt+2)+Arc*.86 : 2.9+2.6*Draw(2)+Arc*1.2;
             const double X0=Parent.X+Radius*std::cos(Heading),Y0=Parent.Y+Radius*std::sin(Heading);
             const size_t First=Rows.size();
             const unsigned Count=Late ? CopseEdge::Trials : CopseEdge::First;
             CopseEdge::Point Anchor{};
+            BankFringe::Slope Bench;
             for (unsigned K=0;K<Count && Rows.size()-First<Limit;++K)
             {
                 const unsigned Offset=Salt+8*K+8+Arc*320;
                 double X,Y;
-                if (Edge)
+                if (Edge || Bank || Hill)
                 {
-                    const auto B=CopseEdge::Bend({Parent.X,Parent.Y},Heading,K,Draw(Offset),Draw(Offset+1),
+                    auto B=CopseEdge::Bend({Parent.X,Parent.Y},Heading,K,Draw(Offset),Draw(Offset+1),
                         Rows.size()==First ? nullptr : &Anchor);
+                    if ((Hill || (Bank && GradeArc)) && Rows.size()!=First && Bench.Bias>0.)
+                    {
+                        const auto Plain=B;
+                        B=Bench.Place(Anchor,Plain);
+                        if (Bank) GradeOffers+=int(B.X!=Plain.X || B.Y!=Plain.Y);
+                    }
                     X=B.X;
                     Y=B.Y;
-                    if (Draw(Offset+5)>=CopseEdge::Shoulder(X,Y)) continue;
+                    if (Edge && Draw(Offset+5)>=CopseEdge::Shoulder(X,Y)) continue;
                 }
                 else if (Late)
                 {
@@ -188,12 +216,15 @@ public:
                 const double Crown=.60*Size;
                 if (!Room(X,Y,Crown+Pad) || Job.OnStone(X,Y,Crown+Pad)) continue;
                 const auto S=Land.At(X,Y);
-                if (!S || !W::Usable(*S) || S->ElevationM<3. || S->ElevationM>79. || S->ChannelM<18. ||
+                if (!S || !W::Usable(*S) || S->ElevationM<3. || S->ElevationM>79. ||
+                    (Bank ? !BankFringe::Shoulder(S->ChannelM,Crown+Pad,C->Shelter,Draw(Offset+5)) :
+                        S->ChannelM<18.) ||
                     S->CoastM<8. || S->NormalZ<.887 || S->Soil<.29 || S->Moisture<.15 || S->Moisture>.80 ||
                     S->Exposure>.73 || S->Bedrock>.62 || S->Substrate==Terra::Cover::Scree ||
                     S->Substrate==Terra::Cover::Strand) continue;
                 const auto Cover=Rights.Trees.At(Land,X,Y);
                 if (!Cover || Cover->Sun<.025 || (Cover->Duff<.10 && Cover->Shade<.08)) continue;
+                if (Bank && (Cover->Shade<.10 || Cover->Duff<.085)) continue;
                 const int Index=Species(*C,*Cover,.30*Draw(Salt+4+Arc*320)+.70*Draw(Offset+3));
                 const auto& Art=Form(Index);
                 const uint64 Cell=uint64(V-1)*Wildwood::Limit*2+unsigned(U-1);
@@ -201,7 +232,7 @@ public:
                     (Late ? CopseEdge::First+K : K);
                 const FRow Site{{Id,Art.Code,X,Y,S->ElevationM,Size,Draw(Offset+4)*360.},Parent.Id,Art.RootM*Size,Crown};
                 if (!Fits(Rights,Stand,Site,Index)) continue;
-                const auto Foot=Terra::Woodland::Footprint(Land,X,Y,Crown);
+                const auto Foot=Terra::Woodland::Footprint(Land,X,Y,(Bank || Hill) ? Crown+Pad : Crown);
                 if (!Foot || Foot->Grade>Art.MaxGrade || Foot->Grade*Art.RootM>Art.ReliefM ||
                     Foot->Above+.02>Art.BranchM*Size) continue;
                 if (Late)
@@ -211,9 +242,17 @@ public:
                     if (!Local) continue;
                     const double Meadow=Local->Weight(E::Meadow),Clearing=Local->Weight(E::Clearing);
                     const double Alpine=Local->Weight(E::Alpine);
-                    if (Edge ? !CopseEdge::Sheltered(Cover->Shade,Cover->Duff,Meadow+Clearing,Alpine) :
+                    if (Hill && !Hillside::Room(Cover->Shade,Cover->Duff,Cover->Regrowth,S->NormalZ,
+                        S->ChannelM,S->CoastM,Meadow+Clearing,Alpine,
+                        Local->Weight(E::RockyCoast)+Local->Weight(E::Dune),Draw(Offset+5))) continue;
+                    if ((Edge || Hill) ? !CopseEdge::Sheltered(Cover->Shade,Cover->Duff,Meadow+Clearing,Alpine) :
                         !CopseEdge::Margin(Meadow,Clearing,Alpine)) continue;
-                    if (Rows.size()==First) Anchor={X,Y};
+                    if (Rows.size()==First)
+                    {
+                        Anchor={X,Y};
+                        if (Hill || (Bank && GradeArc))
+                            Bench=BankFringe::Slope::At(S->NormalX,S->NormalY,S->NormalZ,Cover->Shade);
+                    }
                 }
                 int& BinHead=Head[Bin(Y)*Side+Bin(X)];
                 Rows.push_back({Site,Index,BinHead,Families});
@@ -249,6 +288,20 @@ public:
             for (unsigned Arc=0;Arc<3;++Arc)
             for (const auto& Area:Edges)
                 if (!(Occupied[Area.Index]&(1u<<Arc)) && !Grow(Area,Arc,true,true)) return false;
+            OriginalFringe=Rows.size()-Prefix;
+            for (const auto& Area:River)
+            {
+                const unsigned Arc=BankFringe::FirstVacancy(Occupied[Area.Index]);
+                if (Arc<3 && !Grow(Area,Arc,true,false,true)) return false;
+            }
+            BankEnd=Rows.size()-Prefix;
+            for (const auto& Area:Flats)
+            {
+                const unsigned Arc=BankFringe::FirstVacancy(Occupied[Area.Index]);
+                if (Arc==3) continue;
+                ++SlopeDraws;
+                if (!Grow(Area,Arc,true,false,false,true)) return false;
+            }
             Fringe.assign(Rows.begin()+Prefix,Rows.end());
             while (Rows.size()>Prefix)
             {

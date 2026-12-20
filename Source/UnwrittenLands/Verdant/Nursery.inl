@@ -18,6 +18,10 @@ struct FNursery
     FStoneGrid Banks;
     size_t Marsh=0;
     int32 Willow=0,Approach[2]={};
+    int32 RiverFamilies=0,RiverStems=0,HillFamilies=0,HillStems=0;
+    uint64 HillPrefix=14695981039346656037ull;
+    uint64 PrefixKey=14695981039346656037ull;
+    uint64 BankPoses=14695981039346656037ull;
 
     // Earlier batches have been handed to YoungBatches. Keep their loaded
     // palette, signed draft and leader index. Retire may now destroy only
@@ -230,6 +234,24 @@ struct FNursery
                 Sprouts[Shoot.Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
                 Signature=(Signature^P.Id)*1099511628211ull;
                 Signature=(Signature^P.Form)*1099511628211ull;
+                if (Late && Accepted[I]<Draft->OriginalFringe) PrefixKey=Signature;
+                if (Late && Accepted[I]<Draft->BankEnd) HillPrefix=Signature;
+                if (Late && Accepted[I]>=Draft->BankEnd)
+                {
+                    HillFamilies+=I==0;
+                    ++HillStems;
+                }
+                if (Late && Accepted[I]>=Draft->OriginalFringe && Accepted[I]<Draft->BankEnd)
+                {
+                    RiverFamilies+=I==0;
+                    ++RiverStems;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    BankPoses=(BankPoses^P.Id)*1099511628211ull;
+                    BankPoses=(BankPoses^P.Form)*1099511628211ull;
+                    for (double Coordinate:{P.X,P.Y,P.Z,P.Yaw,P.Scale})
+                        BankPoses=(BankPoses^uint64(FMath::RoundToInt64(100000.*Coordinate)))*1099511628211ull;
+#endif
+                }
                 Remote+=P.X*P.X+P.Y*P.Y>10000.;
                 if (Late && P.X>=0. && P.X<=68. && FMath::Abs(P.Y)<=16.) ++Approach[P.Y>0.];
             }
@@ -315,6 +337,15 @@ struct FNursery
         if (Late)
         {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")))
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANK_FRINGE prefix=%016llx offers=%d families=%d stems=%d"),
+                    PrefixKey,int(Draft->BankEnd-Draft->OriginalFringe),RiverFamilies,RiverStems);
+            if (Wildwood::ReviewLayer(TEXT("WoodlandHillside")))
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_HILLSIDE prefix=%016llx groups=%d offers=%d families=%d stems=%d"),
+                    HillPrefix,Draft->SlopeDraws,int(Rows.size()-Draft->BankEnd),HillFamilies,HillStems);
+            if (Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")))
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_CONTOUR active=%d candidates=%d posed=%016llx"),
+                    int(Draft->GradeArc),Draft->GradeOffers,BankPoses);
             if (Wildwood::ReviewLayer(TEXT("WoodlandFlankWitness")) && !SampleFlanks(S))
                 UE_LOG(LogTemp,Warning,TEXT("WOODLAND_FLANKS invalid"));
 #endif

@@ -699,12 +699,15 @@ struct FLayer
                 Nursery.Task=Async(EAsyncExecution::ThreadPool,
                     [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,
                      Mixed=S.Owner->MidstoryStand,Ticket=Token,Extend=Nursery.Extend,
-                     Shoulder=!Wildwood::ReviewLayer(TEXT("WoodlandShoulderControl"))]()->TSharedPtr<FNursePlan>
+                     Shoulder=!Wildwood::ReviewLayer(TEXT("WoodlandShoulderControl")),
+                     Banks=S.Owner->Recipe.BankEdition==1 && Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")),
+                     Contour=Wildwood::ReviewLayer(TEXT("WoodlandBankContour")),
+                     Hills=S.Owner->Recipe.BankEdition==1 && Wildwood::ReviewLayer(TEXT("WoodlandHillside"))]()->TSharedPtr<FNursePlan>
                     {
                         const W::Rights Prior{*Canopy,*World,Ticket,Job->Prior,*Job->Brush,
                             *Job->Young,*Job->Shade,*Job->Ferns};
                         auto Plan=MakeShared<FNursePlan>();
-                        if (!Plan->Build(*Job,Prior,*Mixed,Extend,Shoulder)) return {};
+                        if (!Plan->Build(*Job,Prior,*Mixed,Extend,Shoulder,Banks,Contour,Hills)) return {};
                         return Plan;
                     });
             }
