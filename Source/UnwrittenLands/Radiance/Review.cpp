@@ -222,6 +222,22 @@ public:
         ReviewField(Client->GetWorld(), Family);
 #endif
         if (Client->Viewport) Next.WindowMode = int32(Client->Viewport->GetWindowMode());
+#if UE_BUILD_DEVELOPMENT
+        // Engine estimates and requests, not panel measurements. Record
+        // them on the game thread for the same family as RAD_VIEW.
+        static const bool LogOutput = FParse::Param(FCommandLine::Get(), TEXT("RadianceOutput"));
+        if (LogOutput && Client->Viewport && Next.Frame)
+        {
+            const FViewport& Screen = *Client->Viewport;
+            UE_LOG(LogTemp, Display, TEXT("RAD_DISPLAY f=%llu requested=%.0f configPeak=%.1f overridePeak=%.0f minNits=%.6f maxNits=%.3f fullNits=%.3f whiteNits=%.3f whiteMode=%.0f uiMode=%.0f uiNits=%.3f uiLevel=%.4f aces=%.0f"),
+                Next.Frame,Setting(TEXT("r.HDR.EnableHDROutput")),Setting(TEXT("r.HDR.Display.MaxLuminance")),
+                Setting(TEXT("r.HDR.Display.OverrideOSMaxLuminance")),Screen.GetMinimumLuminanceInNits(),
+                Screen.GetMaximumLuminanceInNits(),Screen.GetMaximumFullFrameLuminanceInNits(),
+                Screen.GetHDRPaperWhiteInNits(),Setting(TEXT("r.HDR.PaperWhite.Mode")),
+                Setting(TEXT("r.HDR.UI.Luminance.Mode")),Setting(TEXT("r.HDR.UI.Luminance")),
+                Setting(TEXT("r.HDR.UI.Level")),Setting(TEXT("r.HDR.Aces.Version")));
+        }
+#endif
         if (auto Window = Client->GetWindow())
         {
             Next.Window = Window.Get();
