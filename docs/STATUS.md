@@ -1,5 +1,14 @@
 # Genesis delivery log
 
+## Wildwood Riverbank
+
+151 candidate. Development Editor standalone **PASS**. Windows publication requires the separate worker checks. Solo **F10 → Explore Verdant Valleys → Wildwood Riverbank** starts a new journey on Wildwood's terrain. Save current progress first. Photo 07 keeps its original stand. Use V for first person, take a few steps forward, turn about 90° left and walk roughly 35 m. Look back uphill across the shaded water. K saves on dry ground and L returns to the latest save.
+
+* Banks151B/D at 24 Hz followed 37 matched foot stations with 11 paired views. The new choice added 108 trees on both banks with registered collision. All 108 transforms were checked against GPU scene data. Across 13 creek stations mean modeled shade rose from 0.3353 to 0.7794. Young bank alders and willows fell from 33 to 12. Bright near grass and sparse ground cover remain visible. Initial placement cost 44.4 vs 71.2 ms in these individual sessions. Capture and diagnostics preclude a frame-rate conclusion.
+* All nine photos loaded. Banks151E reopened D in a new process, restored the same site, world and all 108 placements, and left both private saves byte-identical. Packaged checks compare the menu and return separately without editor GPU inspection.
+* Storm151B is a separate Wildwood editor study. Opposite sights reached the same fallen spruce. Eleven living neighbours within four metres of its trunk matched the rendered instances and dry ground, including five mosses, five ferns and one maple seedling. This records existing growth. The log stayed dry. No new wildlife assignment, fall animation, current change or rope support is claimed.
+* In F10 → Workshop, stored energy and current direction stay visible while inspecting switches. Charge151A charged to 76.82 J, braked, powered the lamp at 11.47 W and preserved the remaining charge through a wiring undo and redo. The board lasts for the visit.
+
 ## Cedar canoe in solo Windward
 
 Windows 150 **published** at `45c49d39`. The Development Editor round trip and the Windows smoke checks both passed. The Windows smoke route does not paddle the canoe.

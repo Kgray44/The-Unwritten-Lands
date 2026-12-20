@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Wildwood Riverbank · 151 candidate](docs/STATUS.md#wildwood-riverbank)** — In solo play choose F10 → Explore Verdant Valleys → Wildwood Riverbank beside Cancel. Walk a couple of steps forward, turn left a quarter turn and walk about 35 m towards the creek. Original Wildwood is still photo 07.
+
 **[Windward canoe · Windows 150](docs/STATUS.md#cedar-canoe-in-solo-windward)** — In solo Windward, open F10 → The Explorer’s Journal → Find the canoe. Walk to the bank and release E to board. Tap Left and Right to paddle, Up to brake and E to step ashore.
 
 [Windows 149 · Island surveys and stored power](docs/STATUS.md#windows-149) · [Wildwood shelter and wind trials](docs/STATUS.md#wildwood-in-the-development-editor) · [Following one fallen spruce through the forest](docs/STATUS.md#one-fallen-spruce)

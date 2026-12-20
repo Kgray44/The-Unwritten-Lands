@@ -29,7 +29,8 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
     TArray<TWeakPtr<SBox>> Slots;
     const auto Button=[&](int32 I){
         const auto& Row=Rows[I];
-        const bool Plate=Valleys && I>0;
+        const bool Plate=Valleys && I>0 && I<=9;
+        const bool Bank=Valleys && I==10;
         const bool Bench=!Valleys && Row.Label==TEXT("Workshop");
         const bool Hero=!Valleys && I==0;
         const int Size=Hero ? 20 : Plate ? 16 : 15;
@@ -39,10 +40,10 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
                 .Font(Type("Regular",9)).ColorAndOpacity(Ink.Brass) ] ];
         Caption->AddSlot().VAlign(VAlign_Center)
             [ SNew(SScaleBox).HAlign(HAlign_Left).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                [ SAssignNew(Names[I],STextBlock).Font(Type(Hero || Bench || Plate ? "Bold" : "Regular",FMath::RoundToInt(Size*TextScale)))
+                [ SAssignNew(Names[I],STextBlock).Font(Type(Hero || Bench || Plate || Bank ? "Bold" : "Regular",FMath::RoundToInt(Size*TextScale)))
                     .ColorAndOpacity(Row.Execute ? Ink.Ivory : Ink.Mist)
                     .Text(FText::FromString(Row.Label)) ] ];
-        if (Plate || Bench || !Row.Execute)
+        if (Plate || Bench || Bank || !Row.Execute)
             Caption->AddSlot().AutoWidth().Padding(8,0,0,0).VAlign(VAlign_Center)
                 [ Label(Bench ? FString(TEXT("BUILD")) : Row.Value,"Regular",10,Bench ? Ink.Brass : Ink.Mist,Bench ? 100 : 0) ];
         const auto Stack=SNew(SOverlay);
@@ -58,7 +59,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
         Stack->AddSlot().VAlign(Plate ? VAlign_Bottom : VAlign_Fill)
             [ SNew(SBorder).BorderImage(White).Padding(FMargin(11,7)).VAlign(VAlign_Center)
                 .BorderBackgroundColor(Plate ? Ink.Deep.CopyWithNewOpacity(Contrast ? 1.f : .92f) :
-                    Hero || Bench ? Ink.Pine : Ink.Ivory.CopyWithNewOpacity(.055f))
+                    Hero || Bench || Bank ? Ink.Pine : Ink.Ivory.CopyWithNewOpacity(.055f))
                 [ Caption ] ];
         return SNew(SButton).ButtonStyle(Flat).IsFocusable(false).IsEnabled(!!Row.Execute)
             .HAlign(HAlign_Fill).VAlign(VAlign_Fill).ContentPadding(0)
@@ -83,6 +84,11 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
     if (Valleys)
     {
         FieldBreak=1;
+        // The riverbank uses the Wildwood terrain. Keep its alternate
+        // stand out of the nine photographed valley slots.
+        if (Rows.Num()==11)
+            Top->AddSlot().AutoWidth().Padding(0,0,14,0).VAlign(VAlign_Center)
+                [ SNew(SBox).WidthOverride(400).HeightOverride(44)[ Button(10) ] ];
         Top->AddSlot().AutoWidth().VAlign(VAlign_Center)
             [ SNew(SBox).WidthOverride(152).HeightOverride(44)[ Button(0) ] ];
         auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(4));

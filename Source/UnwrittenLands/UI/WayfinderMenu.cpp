@@ -47,7 +47,8 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
         int32 Target=Focus;
         if (Page==EFieldPage::Valleys)
         {
-            if (Focus==0) Target=Right ? 1 : 7;
+            if (Focus==10) Target=Right ? 0 : 7;
+            else if (Focus==0) Target=Right ? 1 : 7;
             else Target=1+(Focus-1+(Right ? 3 : 6))%9;
         }
         else if (Focus>=FieldFooter) Target=Right ? Rows.Num()-1 : FieldFooter;
@@ -763,7 +764,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     {
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
-            FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, Page==EFieldPage::Valleys && I>0 ? 1.f : .15f) : FLinearColor::Transparent);
+            FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, Page==EFieldPage::Valleys && I>0 && I<=9 ? 1.f : .15f) : FLinearColor::Transparent);
         if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I==Focus ? HUD->Brass :
             ReadingOptions().HighContrast ? FLinearColor::White : HUD->Paper);
     }

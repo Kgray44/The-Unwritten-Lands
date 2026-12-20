@@ -237,7 +237,7 @@ def snapshot(job):
     sp.run(["git", "read-tree", sha], env=env, check=True)
     # checkout-index replaces tracked files but does not remove retired inputs.
     # Stop before building with any unexpected project code or native assets.
-    roots = ("Source", "Config", "Content/UnwrittenLands", "Content/WayfinderViews")
+    roots = ("Source", "Shaders", "Config", "Content/UnwrittenLands", "Content/WayfinderViews")
     expected = set(sp.check_output(
         ["git", "ls-files", "-z", "--", *roots], env=env, text=True
     ).strip("\0").split("\0"))
@@ -307,7 +307,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge), Journal, Gestures, Wardrobe (third person, Page Up and Page Down for Appearance and Outfits, drag to turn and scroll to zoom, Apply Look commits the draft), Build, Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward use F10 > Build, choose and press Enter, E to place or use, / cancels, K saves. 8 starts field devices, E operates or connects, G opens gestures. F10 > Workshop opens the board. Drag RMB to orbit or MMB to pan. Scroll over the board to zoom, holding RMB if adjusting a part. Home resets the view. S fits a starter drive. R fits a belt to pulleys or a chain to sprockets. Pick two matching rims and Fit, or pick an occupied one and Cut. Mesh spur gears with other spur gears. Slide hubs along the shaft with Page Up or Page Down, or Alt + wheel. Hold Shift for fine steps. M toggles snap. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it with attached leads and belts. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. On foot, approach the front of the board and aim at the crank grip or switch for E. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. In solo Wildwood stay at arrival, switch to first person with V if needed and draw with 6. Stand still at the original landing. Hold RMB to aim up at the brass diamond, then keep holding RMB and LMB to hook and climb. Release LMB to brake, S lowers and hold W near the lip to step up. Use 7 to recall and 6 to stow. Rock catches cannot lift you. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge, Wildwood Riverbank), Journal, Gestures, Wardrobe (third person, Page Up and Page Down for Appearance and Outfits, drag to turn and scroll to zoom, Apply Look commits the draft), Build, Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward use F10 > Build, choose and press Enter, E to place or use, / cancels, K saves. 8 starts field devices, E operates or connects, G opens gestures. F10 > Workshop opens the board. Drag RMB to orbit or MMB to pan. Scroll over the board to zoom, holding RMB if adjusting a part. Home resets the view. S fits a starter drive. R fits a belt to pulleys or a chain to sprockets. Pick two matching rims and Fit, or pick an occupied one and Cut. Mesh spur gears with other spur gears. Slide hubs along the shaft with Page Up or Page Down, or Alt + wheel. Hold Shift for fine steps. M toggles snap. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it with attached leads and belts. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. On foot, approach the front of the board and aim at the crank grip or switch for E. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. In solo Wildwood stay at arrival, switch to first person with V if needed and draw with 6. Stand still at the original landing. Hold RMB to aim up at the brass diamond, then keep holding RMB and LMB to hook and climb. Release LMB to brake, S lowers and hold W near the lip to step up. Use 7 to recall and 6 to stow. Rock catches cannot lift you. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, B previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
@@ -315,6 +315,8 @@ def enqueue(summary, level, limitations):
             ridge=b"EWayfinderVisit::Ridge" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             corrie=b"EWayfinderVisit::Corrie" in sp.check_output(
+                ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
+            riverbank=b"EWayfinderVisit::Riverbank" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             wildwood=b"EWayfinderVisit::Wildwood" in sp.check_output(
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
@@ -793,7 +795,9 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         frames=(251,253,255,257,259,261,263)
     if place=="Ridge":
         frames=(251,253,255,257,259,261,263,264)
-    more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:(*VALLEYS,"Wildwood","Corrie","Ridge").index(place)])
+    if place=="Riverbank":
+        frames=(251,253,255,257,259,261,262,263,264)
+    more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:(*VALLEYS,"Wildwood","Corrie","Ridge","Riverbank").index(place)])
     profile = ROOT / "Tests" / ("BookRoute-" + place + key)
     log = LOG / (key + "-" + place + "Smoke.log")
     if profile.exists() or log.exists():
@@ -845,10 +849,68 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} destination gallery incomplete, pointer unchanged")
     if banks and place in ("Wildwood","Corrie","Ridge") and not bank_ready(data,place):
         raise SmokeFailed(f"{place} incomplete riverbank growth, pointer unchanged")
-    if not valley_ready(data, place, art):
+    if place=="Riverbank":
+        riverbank_restore(key,slot,profile,data)
+    elif not valley_ready(data, place, art):
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
         raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
+
+
+def riverbank_receipt(data, restored):
+    # Do not transfer the original stand's light or pose stamps to another forest.
+    if re.search(r"Fatal error|Ensure condition|Failed to compile Material|: Error:|end=fallback|handled=0",data):
+        raise SmokeFailed("Riverbank visit failed")
+    expected = [] if restored else ["Down","Down","Enter"]+["Down"]*10+["Enter","Enter"]
+    if re.findall(r"GENESIS_BOOK key=(\w+) handled=1",data)!=expected:
+        raise SmokeFailed("Riverbank menu path changed")
+    marks=re.findall(r"VALLEY_RETURN action=(\w+) version=8 id=([A-F0-9]{32}) digest=845b1ddb x=([-\d.]+) y=([-\d.]+)",data)
+    if not marks or len(marks)!=data.count("VALLEY_RETURN action=") or not int(marks[0][1],16):
+        raise SmokeFailed("Riverbank waymark missing")
+    world=marks[0][1]
+    if not restored and (len(marks)!=3 or marks[:2]!=[("saved",world,"0.000","0.000"),("visited",world,"0.000","0.000")] or
+                         marks[-1][:2]!=("saved",world) or float(marks[-1][2])<100):
+        raise SmokeFailed("Riverbank walk or save missing")
+    for marker in ("Log file closed,", "VALLEY_GENESIS recipe=8", "VERDANT_ARRIVAL placed=1 fallback=0",
+                   "WOODLAND_RIVER proposal=108 mature_inside13=46,40 ",
+                   "WILDWOOD_FOREST digest=845b1ddb trees=9030 bodies=8702 outside=8690 groups=13 ids=c3ac4f2452d0c2f1 ",
+                   "WOODLAND_SEATS total=9030 missing=0", "WILDWOOD_CANOPY parents=9030 ",
+                   "WOODLAND_BANK complete=1 stations=101 candidates=23 alder=2 willow=10 ",
+                   f"WOODLAND_INPUT id={world} restore={int(restored)} "):
+        if data.count(marker)!=1:
+            raise SmokeFailed("Missing or repeated Riverbank evidence "+marker)
+    sites=re.findall(r"WOODLAND_RIVER_SITE id=(\d+) (.+)",data)
+    if len(sites)!=108 or len(dict(sites))!=108 or "GENESIS_NOTICE Wildwood Riverbank" not in data:
+        raise SmokeFailed("Riverbank edition missing")
+    return marks,sites
+
+
+def riverbank_restore(key,slot,profile,data):
+    marks,sites=riverbank_receipt(data,False)
+    def saves():
+        return {p.name:hashlib.sha256(p.read_bytes()).digest() for p in (profile/"Saved/SaveGames").glob("Probe_*.sav")}
+    before=saves()
+    log=LOG/(key+"-RiverbankReturn.log")
+    if len(before)!=2 or log.exists():
+        raise SmokeFailed("Riverbank needs its own two marks and a fresh return")
+    preflight()
+    old=os.environ.get("UNWRITTEN_REVIEW_ROOT")
+    os.environ["UNWRITTEN_REVIEW_ROOT"]=str(ROOT)
+    try:
+        run_smoke([slot/"Windows/UnwrittenLands.exe","-unattended","-RenderOffscreen","-NoSound",
+                   "-BookRoute","-CoveMenuReview","-WayfinderSkipFront","-WaymarkTest","-SaveToUserDir",
+                   f"-UserDir={profile}","-Windowed","-ForceRes","-ResX=1280","-ResY=720","-Deterministic",
+                   "-fps=24","-seconds=59","-NoIni",f"-abslog={log}","-ExecCmds=CsvProfile FRAMES=1370",
+                   "-csvExecCmds=450:Shot,465:Input.+key L,466:Input.-key L,1320:Shot"],
+                  LOG/(key+"-RiverbankReturnProcess.log"))
+    finally:
+        if old is None:
+            os.environ.pop("UNWRITTEN_REVIEW_ROOT",None)
+        else:
+            os.environ["UNWRITTEN_REVIEW_ROOT"]=old
+    again,rows=riverbank_receipt(log.read_text(errors="replace"),True)
+    if again!=[("visited",*marks[-1][1:])] or rows!=sites or saves()!=before:
+        raise SmokeFailed("Changed Riverbank forest, location or saves after restart")
 
 
 def bank_ready(data, place):
@@ -1453,6 +1515,8 @@ def smoke(job):
             destinations += ("Corrie",)
         if job.get("ridge"):
             destinations += ("Ridge",)
+        if job.get("riverbank"):
+            destinations += ("Riverbank",)
         for place in (destinations if job.get("valleys") else ("Cove",)):
             preflight()
             smoke_cove(key, slot, job.get("cove_art", ()), place, job.get("woodland_brush", False),
