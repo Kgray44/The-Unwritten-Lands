@@ -15,6 +15,7 @@ struct Key
     Ticket Forest;
     std::uint64_t Events{},Lower{};
     bool Fringe{}; // separate Lower revision, never inferred from loaded art
+    bool Flank{}; // requires the paired A55 reader and a distinct Lower stamp
     bool operator==(const Key&) const=default;
     bool Valid() const {return Forest.Valid() && Events && Lower;}
 };
@@ -87,7 +88,7 @@ std::optional<bool> AdultClear(const Key& key,const Rights& rights,const Row& p,
     const double d=std::hypot(p.Tree.X-q.Tree.X,p.Tree.Y-q.Tree.Y);
     if (d<=p.HoldM()+q.HoldM()) return false;
     if (d>p.SweepM()+q.HoldM()) return true;
-    if (p.Mount==Seat::Escarpment) return false;
+    if (p.Mount==Seat::Escarpment || (key.Flank && p.Mount==Seat::Canopy101)) return false;
     const auto* a=p.Solid ? Arbor::CrownBands::Find(p.Tree.Form,p.Tree.Id,p.Growth.Exposure,
         p.Growth.Maturity,p.Mount==Seat::Bankwood) : Arbor::YoungBands::Find(p.Tree.Form);
     if (!a || a->Code!=p.Tree.Form || a->Bands.empty()) return false;
@@ -102,6 +103,13 @@ std::optional<bool> AdultClear(const Key& key,const Rights& rights,const Row& p,
     return true;
 }
 
+// A signed optional growth bias. Never a source of poses, reservations
+// or physical permissions. Distance is free radial space from the centre
+// to the nearest adult sweep before testing this family.
+struct Margin
+{
+    double Room{},Edge{},TowardX{},TowardY{},Distance{},Nurse{};
+};
 template<class Source,class Reader,class Rights>
 bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
           const Source& src,const Reader& read,const Rights& rights)
@@ -113,6 +121,7 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
     const auto draw=[&](unsigned lane){return Coast::Unit(salt,i,j,26500u+lane);};
     const double cx=8.*i+1.+6.*draw(0),cy=8.*j+1.+6.*draw(1);
     double east=0.,north=0.;
+    Margin rimGrowth{};
     g.Id=Family(k.Seed,i,j);
     g.Rank=unsigned(draw(2)*16777216.);
     for (unsigned m=0;m<Attempts;++m)
@@ -122,7 +131,8 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
         // Offsets follow local contour, with independent bends on each side.
         const double sign=(m&1u) ? 1. : -1.;
         const double along=m ? sign*(m<=2 ? 2.19+.53*unit(0) : 1.46+.58*unit(0)) : 0.;
-        const double across=m ? (m<=2 ? .96*(unit(1)-.5) : sign*(1.83+.46*unit(1))) : 0.;
+        const double across=m>2 && rimGrowth.Edge>0. ? 1.79+.48*unit(1) :
+            m ? (m<=2 ? .96*(unit(1)-.5) : sign*(1.83+.46*unit(1))) : 0.;
         const double x=cx+along*east-across*north,y=cy+along*north+across*east;
         if (std::hypot(x-cx,y-cy)>Reach) return false;
         if (std::max(std::abs(x),std::abs(y))>1021.)
@@ -154,8 +164,24 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
         if (!shape) return false;
         const double gap=D::Pressure(*c).Open;
         const double rim=Coast::Ramp(.08,.52,c->Closure)*(1.-gap)*p->Soil;
-        const double room=Detail::Unit(.50*shape->Layers+.64*shape->Bush+.58*shape->Leader+
+        double room=Detail::Unit(.50*shape->Layers+.64*shape->Bush+.58*shape->Leader+
             .50*shape->Bank+.34*rim*plants.Regrowth+.30*rim*f->Breakage);
+        if (key.Flank && !m && gap<.78 && c->Salt<=.12)
+        {
+            if constexpr (requires {rights.Flank(key,*p,*f,plants,room,gap,read);})
+            {
+                const auto h=rights.Flank(key,*p,*f,plants,room,gap,read);
+                if (!h) return false;
+                rimGrowth=*h;
+                room=h->Room;
+            }
+            else return false;
+        }
+        // Carry recruitment a few metres into the light even when a
+        // companion has no overhead shade. Re-evaluate its own substrate.
+        if (m && rimGrowth.Edge>0.)
+            room=std::max(room,rimGrowth.Edge*p->Soil*(1.-gap)*
+                (1.-Coast::Ramp(.35,.61,p->Bedrock))*Coast::Ramp(.16,.48,p->Moisture));
         if (gap>=.78 || c->Salt>.12 || (m ? room<.028 : draw(3)>=room))
         {
             if (!m) {++tally.Opening;return true;}
@@ -168,15 +194,45 @@ bool Grow(const Key& key,int i,int j,Group& g,Counts& tally,
             const double d=std::hypot(east,north);
             if (d<.0001) {east=1.;north=0.;}
             else {east/=d;north/=d;}
+            if (rimGrowth.Edge>0.)
+            {
+                // +across points out of the stand. Blend the local tangent
+                // with the contour, retaining the random bends on both axes.
+                const double u=-rimGrowth.TowardY,v=rimGrowth.TowardX;
+                if (east*u+north*v<0.) {east=-east;north=-north;}
+                const double blend=.35+.5*rimGrowth.Edge;
+                east+=blend*(u-east);
+                north+=blend*(v-north);
+                const double length=std::hypot(east,north);
+                if (!(length>0.)) return false;
+                east/=length;north/=length;
+            }
         }
         // Rare spreading stool or taller leader, shorter companions.
         const bool fir=unit(2)<c->Conifer+.23*f->Needles;
         const bool light=unit(3)<f->Sun;
-        const unsigned code=!m && unit(4)<.22+.65*shape->Bush ? 206 :
+        unsigned code=!m && unit(4)<.22+.65*shape->Bush ? 206 :
             !m && unit(5)<.46+shape->Leader ? (fir ? (light ? 111 : 112) : 311) :
             fir ? (light ? 114 : 113) : (light ? 314 : 315);
+        if (rimGrowth.Edge>0.)
+        {
+            // Concentrate broad, low foliage in sheltered openings and
+            // reserve the small-stem forms for the narrower shoulders.
+            // Predict uphill contact on one continuous plane only to
+            // choose a form. The exact whole-disc veto below still runs.
+            const auto broad=Form(206);
+            const bool shoulder=p->Grade*(broad.Radius+GuardM/.90)+.02>=broad.Branch;
+            if (!m && !shoulder && unit(4)<.22+.65*shape->Bush+.59*rimGrowth.Edge)
+                code=206;
+            if (!m && ((code==206 && shoulder) || unit(8)<rimGrowth.Nurse*.42))
+                code=fir ? (p->Grade>.39 || light ? 111 : 112) : 311;
+            if (!m && rimGrowth.Distance<=Form(code).Radius*1.06+GuardM)
+                code=fir ? (light ? 114 : 113) : (light ? 314 : 315);
+            if (m && unit(8)<rimGrowth.Nurse*.62) code=light ? 314 : 113;
+        }
+        const double sizeDraw=rimGrowth.Edge>0. && m>2 ? .63*unit(6) : unit(6);
         const auto a=Form(code);
-        const double scale=.001*(900.+std::floor(160.*unit(6)));
+        const double scale=.001*(900.+std::floor(160.*sizeDraw));
         const double r=a.Root*scale,b=a.Radius*scale;
         if (!(r>0. && b<=1.48*1.06)) return false;
         const Shoot q{{g.Id|m,code,x,y,p->ElevationM,scale,.1*std::floor(3600.*unit(7))},
@@ -266,6 +322,14 @@ public:
     {
         const auto current=[&](){return src.Current(k.Forest) && rights.Current(k);};
         if (Bad || !Started || !(Stamp==k) || !current()) return Stop();
+        if (k.Flank)
+        {
+            if constexpr (requires {rights.Paired(k,read);})
+            {
+                if (!rights.Paired(k,read)) return Stop();
+            }
+            else return Stop();
+        }
         while (budget && Cursor<Steps)
         {
             --budget;
