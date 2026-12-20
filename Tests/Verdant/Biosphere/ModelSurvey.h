@@ -13,6 +13,38 @@ namespace ForestSurvey::Mixed
 namespace A=T::MixedModels;
 namespace L=T::GrowthLight;
 
+#ifdef V3_TRIO
+inline constexpr auto Selected=A::Palette::Trio;
+#else
+inline constexpr auto Selected=A::Palette::Pair;
+#endif
+inline constexpr bool WithBirch=Selected==A::Palette::Trio;
+inline constexpr auto Opposite=WithBirch ? A::Palette::Pair : A::Palette::Trio;
+
+// Authored A63 vertex positions are local centimetres. Check the four
+// exposed grip rings, root envelope and moving crown in the actual output.
+// These are source vertices. Native readback remains independently required.
+inline void Lantern(const A::Spruce::Mesh& mesh)
+{
+    constexpr unsigned stride[]={21,11,8,5};
+    assert(mesh.Lod<4 && mesh.Vertices.size()>=20*stride[mesh.Lod]);
+    for (unsigned i=4;i<=7;++i)
+    {
+        const auto& v=mesh.Vertices[stride[mesh.Lod]*i];
+        assert(v.X==20.f && v.Y==-2.f && v.Z==56.+24.*(i-4) && v.A==0.f);
+    }
+    bool leaves=false;
+    for (const auto& v:mesh.Vertices)
+    {
+        const bool moving=v.A>0.f || v.Z>435.f;
+        const double radius=std::hypot(double(v.X),double(v.Y))+(moving ? 49.5 : 0.);
+        assert(v.A>=0.f && v.A<=1.f && radius<=425. && v.Z>=-56. && v.Z+(moving ? 8. : 0.)<=1411.);
+        if (v.Z<=56.f) assert(!moving && radius<=100.);
+        if (v.U>5.5f) {leaves=true;assert(v.Z-8.>=235.);}
+    }
+    assert(leaves);
+}
+
 // A real immutable province and mature control. No replacement
 // elevation source and no qualification from synthetic occupancy.
 inline void Rays()
@@ -46,7 +78,7 @@ void Border(const Source& src,int x,int y)
 struct Totals
 {
     unsigned Tiles{},RowsSeen{},Spruce{},Vault{},Reach{},Other{},LightQueries{},Strong{};
-    unsigned Emitted[3]{};
+    unsigned Lanterns{},Emitted[WithBirch ? 4 : 3]{};
     std::uint64_t Identity=14695981039346656037ull;
 };
 template<class Source>
@@ -55,16 +87,18 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
     const auto before=frozen(frozen.Key,x,y);
     assert(before);
     auto invalid=std::make_unique<A::Plan>();
-    assert(!invalid->Begin(k,k,x,y));
+    assert(!invalid->Begin(k,k,x,y,Selected));
     auto stale=k;
     ++stale.Occupancy;
     invalid=std::make_unique<A::Plan>();
-    assert(!invalid->Begin(stale,frozen.Key,x,y));
+    assert(!invalid->Begin(stale,frozen.Key,x,y,Selected));
+    invalid=std::make_unique<A::Plan>();
+    assert(!invalid->Begin(k,frozen.Key,x,y,static_cast<A::Palette>(7)));
     invalid.reset();
     const auto compute=[&](unsigned amount)
     {
         auto task=std::make_unique<A::Plan>();
-        assert(task->Begin(k,frozen.Key,x,y));
+        assert(task->Begin(k,frozen.Key,x,y,Selected));
         assert(!task->Resolve(k) && task->Step(k,src,0) && !task->Work() && !task->LightSamples());
         while (!task->Ready())
         {
@@ -78,7 +112,15 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
     auto a=compute(1),b=compute(53);
     auto first=a->Resolve(k);
     const auto other=b->Resolve(k);
-    assert(first && other && A::Verify(k,src,*first) && !A::Verify(stale,src,*first));
+    assert(first && other && first->Set==Selected && other->Set==Selected);
+    assert(A::Verify(k,src,*first,Selected) && !A::Verify(stale,src,*first,Selected));
+    assert(!A::Certified::Bind(k,src,*first,Opposite));
+    auto incomplete=*first;
+    incomplete.Models={};
+    if (!first->Rows.empty()) assert(!A::Certified::Bind(k,src,incomplete,Selected));
+    const A::Batch empty{k,x,y,{},{},Selected};
+    assert(!A::Certified::Bind(k,src,empty,Opposite));
+    assert(!first->Binding(first->Rows.size()));
     assert(first->Rows.size()==before->size() && other->Rows.size()==before->size());
     assert(Hash(*before)==Hash(first->Rows) && Hash(*before)==Hash(other->Rows));
     assert(a->LightSamples()==b->LightSamples());
@@ -88,18 +130,27 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
     // Exercise the one accepted roster after the temporary generator
     // has gone away. The second budget's data stays read-only for comparison.
     auto owner=std::make_unique<Living::MixedFrame::Roster>();
+#ifdef V3_TRIO
+    assert(!owner->Capture(k,src,*first,Opposite) && !owner->Reader());
+    const auto* bound=Living::MixedTrial::Inspect(*owner,k,src,*first,Selected);
+#else
     const auto* bound=Living::MixedTrial::Inspect(*owner,k,src,*first);
+#endif
     assert(bound && owner->Reader()==bound);
     first=owner->Read();
-    assert(first->Key==k && first->X==x && first->Y==y &&
+    assert(first->Key==k && first->Set==Selected && first->X==x && first->Y==y &&
            first->Rows.size()==other->Rows.size() && Hash(first->Rows)==Hash(*before));
     a->Cancel();assert(!a->Resolve(k));
     a.reset();
-    assert(!owner->Capture(k,src,*other) && owner->Reader()==bound && src.Current(k));
+#ifdef V3_TRIO
+    assert(!owner->Capture(k,src,*other,Selected) && owner->Reader()==bound && src.Current(k));
 #else
-    const auto bound=A::Certified::Bind(k,src,*first);
+    assert(!owner->Capture(k,src,*other) && owner->Reader()==bound && src.Current(k));
 #endif
-    assert(bound && !A::Certified::Bind(stale,src,*first));
+#else
+    const auto bound=A::Certified::Bind(k,src,*first,Selected);
+#endif
+    assert(bound && !A::Certified::Bind(stale,src,*first,Selected));
     A::Spruce::Mesh mesh;
     for (std::size_t i=0;i<first->Rows.size();++i)
     {
@@ -109,15 +160,18 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
         ++out.RowsSeen;
         const auto stamp=A::Serial(model);
         Fold(out.Identity,p.Tree.Id);Fold(out.Identity,stamp);
-        if (!A::Required(p))
+        if (!A::Required(p,Selected))
         {
-            assert(!stamp && !first->Matches(k,i,p.Tree.Id,stamp));
+            assert(!stamp && !first->Binding(i) && !first->BirchAt(i) && !first->Matches(k,i,p.Tree.Id,stamp));
             ++out.Other;
             continue;
         }
-        assert(stamp && first->Matches(k,i,p.Tree.Id,stamp) && A::FullDisc(p));
+        assert(stamp && first->Matches(k,i,p.Tree.Id,stamp) && A::FullDisc(p,Selected));
         assert(!first->Matches(k,i,p.Tree.Id^1,stamp) && !first->Matches(k,i,p.Tree.Id,stamp^1));
-        const unsigned type=p.Tree.Form==101 ? 0u : p.Tree.Form==202 ? 1u : 2u;
+        const unsigned type=p.Tree.Form==101 ? 0u : p.Tree.Form==202 ? 1u : p.Tree.Form==203 ? 2u : 3u;
+        assert(type<3 || (WithBirch && p.Tree.Form==302));
+        const unsigned binding=type==0 ? 0u : type==3 ? 2u : 1u;
+        assert(first->Binding(i)==binding && other->Binding(i)==binding);
         if (!out.Emitted[type])
         {
 #ifdef V3_HERO
@@ -127,7 +181,8 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
             {
                 const auto tissue=bound->Emit(k,src,i,level,mesh);
                 assert(tissue && mesh.Key==stamp && mesh.Id==p.Tree.Id && mesh.Lod==level);
-                assert((tissue->Material==A::Tissue::SugarMaple)==(type>0));
+                assert(unsigned(tissue->Material)==binding);
+                if (type==3) {assert(tissue->Material==A::Tissue::Birch);Lantern(mesh);}
                 assert(tissue->Phase==double((stamp>>32)&1023ull)/1024.);
                 for (const auto index:mesh.Indices) assert(index<mesh.Vertices.size());
 #ifdef V3_HERO
@@ -150,6 +205,13 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
                 t.Y+.04*frame.X.Y-.02*frame.Y.Y,t.Z+1.99*t.Scale},{0.,0.,1.},
                 .16*t.Scale,4.67*t.Scale}};
             assert(bound->RegisteredAt(k,src,i,stamp,sample));
+            assert(!bound->RegisteredAt(k,src,i,stamp^1,sample));
+            auto wrong=sample;
+            wrong.Code=t.Form==302 ? 202 : 302;
+            assert(!bound->RegisteredAt(k,src,i,stamp,wrong));
+            wrong=sample;
+            wrong.Visual.Pivot.Y+=.003;
+            assert(!bound->RegisteredAt(k,src,i,stamp,wrong));
             sample.Body->Centre.X+=.003;
             assert(!bound->RegisteredAt(k,src,i,stamp,sample));
         }
@@ -161,6 +223,23 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
             ++out.Spruce;
             out.Strong+=unsigned(strong(*first->SpruceAt(i)));
         }
+        else if (type==3)
+        {
+            const auto* m=first->BirchAt(i);
+            assert(m && m->Id==p.Tree.Id && m->Form==p.Tree.Form && !first->SpruceAt(i));
+            ++out.Lanterns;
+            out.Strong+=unsigned(strong(*m));
+            assert(!A::Compatible(p,model,A::Palette::Pair));
+            assert(!A::Compatible(p,A::Record{},Selected));
+            auto wrong=*m;
+            wrong.Traits[8]^=1;
+            assert(!A::Compatible(p,A::Record{wrong},Selected));
+            auto shifted=p;
+            shifted.Slot=1;assert(!A::Compatible(shifted,model,Selected));
+            shifted=p;shifted.RootM=p.Tree.Scale;assert(!A::Compatible(shifted,model,Selected));
+            shifted=p;shifted.CrownM-=.001;assert(!A::Compatible(shifted,model,Selected));
+            shifted=p;shifted.Grade=.521;assert(!A::Compatible(shifted,model,Selected));
+        }
         else
         {
             const auto* m=std::get_if<A::Maple::Plan>(&model);
@@ -169,10 +248,10 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
             out.Strong+=unsigned(strong(*m));
             auto wrong=*m;
             wrong.Traits[8]^=1;
-            assert(!A::Compatible(p,A::Record{wrong}));
+            assert(!A::Compatible(p,A::Record{wrong},Selected));
             auto compressed=p;
             compressed.RootM=p.Tree.Scale;
-            assert(!A::Compatible(compressed,model));
+            assert(!A::Compatible(compressed,model,Selected));
         }
     }
 #ifndef V3_CELLS
@@ -194,12 +273,12 @@ Totals Inspect(const T::Ticket& k,const Source& src,const Atlas& frozen)
         for (int j=y-1;j<=y;++j)
         for (int i=x-1;i<=x;++i) Compare(k,src,frozen,i,j,out);
     }
-    std::printf("A55+A56 seed=%u owners=%u stems=%u spruce=%u vault=%u reach=%u other=%u "
-        "light=%u strong=%u bytes=%zu digest=%016llx\n",k.Seed,out.Tiles,out.RowsSeen,
+    std::printf("%s seed=%u owners=%u stems=%u spruce=%u vault=%u reach=%u other=%u "
+        "light=%u strong=%u bytes=%zu digest=%016llx\n",WithBirch ? "A55+A56+A63" : "A55+A56",k.Seed,out.Tiles,out.RowsSeen,
         out.Spruce,out.Vault,out.Reach,out.Other,out.LightQueries,out.Strong,sizeof(A::Plan),out.Identity);
-    assert(out.RowsSeen==out.Spruce+out.Vault+out.Reach+out.Other);
-    // No compensating placement. A zero sample for either form needs
-    // coverage elsewhere before that species can be qualified.
+    if constexpr (WithBirch) std::printf("A63 seed=%u birch=%u\n",k.Seed,out.Lanterns);
+    assert(out.RowsSeen==out.Spruce+out.Vault+out.Reach+out.Lanterns+out.Other);
+    // No compensating placement. Every selected form must be sampled.
     return out;
 }
 }

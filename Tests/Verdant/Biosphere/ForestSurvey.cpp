@@ -1,6 +1,9 @@
 // Offline terrain opportunity only. NO admission, water certification,
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
+#if defined(V3_TRIO) && !defined(V3_MODELS)
+#error V3_TRIO requires V3_MODELS
+#endif
 #if (defined(V3_BRANCHES) || defined(V3_SPREAD)) && !defined(V3_FLANK)
 #error V3_BRANCHES and V3_SPREAD require V3_FLANK
 #endif
@@ -82,7 +85,11 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
 #ifdef V3_MODELS
     {
         auto next=key;
+#ifdef V3_TRIO
+        next.Ecology^=0x6356010000000000ull;
+#else
         next.Ecology^=0x5601000000000000ull;
+#endif
         const Potential measured{next,land};
         const F::Surface mixed{chart,land,measured};
         const auto counts=S::Mixed::Inspect(next,mixed,*atlas);
