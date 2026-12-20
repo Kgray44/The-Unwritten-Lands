@@ -1,4 +1,5 @@
 #include "LivingLandscape.h"
+#include "../Hydrology/WaterQuery.h"
 #include "../Verdant/Wildwood.h"
 #include "../Verdant/Biosphere/Vale.h"
 #include "../Verdant/Lupine.h"
@@ -2196,6 +2197,44 @@ bool ULivingLandscape::PendingArch(const AIsland& Island,uint64 Event,uint64 Par
     return false;
 }
 
+void ULivingLandscape::ObserveFallenHit(const AIsland& Island,const FHitResult& Hit,FGuid Craft) const
+{
+    if (!IsInGameThread() || !Stand || Stand->Owner.Get()!=&Island ||
+        Stand->Phase!=FWindwardStand::Complete || Stand->World!=Island.WorldId ||
+        Stand->Digest!=Island.Digest || Stand->Revision!=Island.AuthoredRevision ||
+        !Hit.IsValidBlockingHit() || Hit.Item<0 || Hit.ImpactPoint.ContainsNaN() ||
+        !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandTimberContact"))) return;
+    const auto& Trial=Stand->WoodTrial;
+    if (!Trial.Sites || !Trial.Requested || Trial.OwnerId!=Island.WorldId ||
+        Trial.Host.HostIsland.Get()!=&Island || Trial.Host.Receipt!=Trial.Sites->Frame.Expected ||
+        Trial.Ticket<=Trial.Sites->Token || Trial.Host.Generation!=Trial.Ticket) return;
+    for (const auto& Group:Trial.Host.Groups)
+    {
+        if (!Group.Component.IsValid() || Group.Component.Get()!=Hit.GetComponent()) continue;
+        if (Hit.Item>=int32(Group.Items.size()) || !Trial.CurrentBed(Island) ||
+            !Trial.Host.Current(Trial.Ticket)) return;
+        const auto& Item=Group.Items[Hit.Item];
+        if (Item.Shelter) return;
+        for (const auto& Log:Trial.Sites->Logs)
+        {
+            if (Log.Id!=Item.Event || Log.Code!=Item.Form || Log.Token!=Trial.Sites->Token) continue;
+            // A wet column beneath timber does not imply immersed contact.
+            // Keep the hit height separate and never invent a dry surface.
+            const auto Q=Confluence::At(Island,Hit.ImpactPoint);
+            if (Q.World!=Trial.OwnerId || Q.Body==Confluence::EBody::Outside) return;
+            const TCHAR* Medium=Q.Body==Confluence::EBody::Dry ? TEXT("dry") :
+                (Q.Body==Confluence::EBody::Channel ? TEXT("channel") : TEXT("coast"));
+            const FString Surface=Q.SurfaceM ? FString::Printf(TEXT("%.6f"),*Q.SurfaceM) : TEXT("none");
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_CONTACT world=%s generation=%llu stamp=%016llx event=%llu form=%u item=%d source=%s craft=%s water=%s t=%.6f bed=%.6f surface=%s z=%.6f"),
+                *Q.World.ToString(),uint64(Trial.Ticket),uint64(Trial.Host.Receipt),uint64(Item.Event),
+                unsigned(Item.Form),Hit.Item,Craft.IsValid() ? TEXT("hull") : TEXT("eye"),
+                *Craft.ToString(),Medium,Q.ServerSeconds,Q.BedM,*Surface,Hit.ImpactPoint.Z*.01);
+            return;
+        }
+        return;
+    }
+}
+
 // Two fixed, opposing survey eyes. A blocked side stays unavailable.
 // Use the same installation, terrain and surviving tree as airborne litter.
 bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FVector& TargetCm) const
@@ -2237,6 +2276,7 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
         const FVector Probe=Pose.TransformPosition(Mid+FVector(0.,Positive ? 60. : -60.,0.));
         const auto Floor=Trees->At(*Valley,Probe.X*.01,Probe.Y*.01);
         if (!Floor || !(Floor->Sun>=0. && Floor->Sun<=1.)) return false;
+        ObserveFallenHit(Island,Hit,FGuid{});
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_VIEW generation=%llu event=%llu side=%d item=%d range_cm=%.3f canopy_sun=%.8f"),
             uint64(Site.Generation),uint64(Fallen.Id),Positive ? 1 : -1,Hit.Item,Hit.Distance,Floor->Sun);
         return true;

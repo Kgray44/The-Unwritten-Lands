@@ -1,6 +1,9 @@
 #include "Dugout.h"
 #include "GameFramework/PlayerInput.h"
 #include "WetWood.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Landscape/LivingLandscape.h"
+#endif
 #include "../Hydrology/HullV1.h"
 #include "../Camera/FreeGazeCamera.h"
 #include "../Equipment/FieldCamera.h"
@@ -777,6 +780,13 @@ bool ADugout::Integrate(float DeltaSeconds)
     SetActorLocationAndRotation(Destination,FRotator(0,FMath::RadiansToDegrees(Sim.yaw),0),true,&Hit);
     if (Hit.bBlockingHit)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Only the actual movement sweep can report hull contact. Clearance
+        // probes for swing, boarding, crew or sail are never evidence of it.
+        if (bReport && Crew() && CraftId.IsValid() && Identity==Waterway->WorldId && Hit.Item>=0)
+            if (const auto* Forest=GetWorld()->GetSubsystem<ULivingLandscape>())
+                Forest->ObserveFallenHit(*Waterway.Get(),Hit,CraftId);
+#endif
         ++Hits;
         const V N=Vec(Hit.Normal);
         Sim.velocity=Sim.velocity-N*std::min(0.,Sim.velocity.dot(N));

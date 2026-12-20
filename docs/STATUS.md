@@ -1,5 +1,23 @@
 # Genesis delivery log
 
+## Cedar canoe in solo Windward
+
+Development Editor **PASS** at `45c49d39`. The Windows 150 request uses this game revision. Windows verification is separate.
+
+* Enter Windward, open **F10 → The Explorer’s Journal → Find the canoe**, then walk toward the bearing. In the original Windward start the bank is 118 m away, 7° left. Choose a path around rocks and trees. The bearing tracks the most recent ordinary landing. **E** boards beside a clear seat and steps ashore alongside a safe bank. Release the key to confirm. A new visit can have a different landing or no suitable canoe.
+* Tap **Left** and **Right** for individual strokes. Allow time to switch sides. Hold **Down** while tapping either arrow to back paddle. **Up** brakes. **WASD** shifts weight. **Delete** is an emergency return. Save with **K** on dry land. The canoe belongs to the current visit. Its position does not persist in a waymark.
+* River150P selected the Journal action through Slate without canoe flags. River150Q used a separate isolated 24 Hz editor process, character movement from spawn and simulated key presses. The walker approached 117.56 m. A single craft travelled 11.728 m from its berth and returned to within 1.224 m of the starting bank by the ordinary shore action. The run measured 178 current samples, 9.19 cm median draft, 26 entries and exits, and 1,067 paired hand readings. Aboard saving was refused. After stepping off and walking inland, K saved a waymark.
+* The strict hand check rejected River150O. Four log pairs crossed frame prefixes with forced flushing. All 5,335 hand, grip and rail readings matched the prior River150N control in order. Q passed with normal buffering. Eleven corrupt histories were rejected. In Q, 1,782 measured hull updates averaged 0.362 ms and peaked at 1.728 ms. This excludes animation, crew fitting and rendering. Fixed-step playback gives no frame rate comparison.
+* The return needs steering. Two trials stepped off across the channel and another entered the shallows and required rescue. After emergency return, holding Down used to move the walker. River150R repeated the recovery with the key held and the walker stayed in place across six grounded samples. The output was 1280 × 720. Internal rendering resolution, physical controls, sailing and multiplayer remain unverified for this trip.
+
+## Matching a canoe hit to a fallen tree
+
+**Source and offline checks only.** This follow-up is outside the Windows 150 request. The shared Unreal session was busy, so compilation and live contact are **NOT RUN**.
+
+The Development Editor can identify an installed log from a direct sightline or a blocking sweep of the occupied canoe. Each report checks the forest, installation, instance and current terrain. Confluence supplies the bed and water surface at the impact. A gap between the canoe and the bank, or clearance denied for the crew, cannot stand in for a hull hit.
+
+Use the two opposing views from [StormView.py](../Tests/Verdant/Zephyr/StormView.py) with `-WoodlandTimberContact -DriftwoodReceipt` added. Run `python -B Tests/Driftwood/TimberContact.py LOG` on a closed log. The stricter `--require-submerged` also requires a seated canoe's hit on that same spruce strictly between bed and surface. All six existing Wildwood logs are dry. The strict check should fail there. The two earlier storm sessions and the separate Windward trip each failed to establish a shared hit, as expected. [Synthetic checks](../Tests/Driftwood/TestTimberContact.py) cover stale seats, changed identities, waterline boundaries and withdrawal. The observer changes neither the current nor the tree.
+
 ## Windows 149
 
 Published at `69a01d3e` after Windows smoke checks, including Wildwood. Windows 148 failed to compile because a stag clip check called an editor-only API. The replacement checks the clip length using the runtime API. The Windows build retains the existing herd.
