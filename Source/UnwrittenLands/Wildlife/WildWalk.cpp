@@ -174,6 +174,13 @@ bool UWildlifeWorld::ReviewWarren(const FString& Name,const FString& Mode)
     Test->Test=Control ? Walk::Goal::Control : Mode==TEXT("Withdraw") ?
         Walk::Goal::Withdraw : Walk::Goal::Interrupt;
     Actor->WalkCase=Test;
+    // A review can fail independently of the original route. No change
+    // to its physical tests, timing, camera, movements or success criteria.
+    const auto* Cmd=FCommandLine::Get();
+    if (Inspect && !Block && Key==2712963596u && FParse::Param(Cmd,TEXT("WarrenRig")) &&
+        FParse::Param(Cmd,TEXT("WarrenSupport")) && FParse::Param(Cmd,TEXT("WarrenSight")) &&
+        FParse::Param(Cmd,TEXT("WarrenRib")) && FParse::Param(Cmd,TEXT("WildTravel")) &&
+        Actor->BrushFloor(Index)) Actor->BrushIndex=Index;
     // Process lifetime is evidence only. It never seeds a resident,
     // enters a save, or stands in for a fresh physical admission.
     UE_LOG(LogTemp,Display,TEXT("WILDS_VISIT app=%s world=%s key=%u member=%u site=%llu parent=%llu generation=%llu"),
@@ -199,6 +206,7 @@ void ALivingWilds::WalkShelter(double Now)
         if (Test.Looking && PC && Walker && PC->GetCharacter()==Walker)
             PC->SetControlRotation(Test.Before);
         RemoveWalkBlock();
+        BrushIndex=INDEX_NONE;
         WalkCase.Reset();
     };
     if (!Walker || !PC || PC->GetCharacter()!=Walker || PC->GetViewTarget()!=Walker ||

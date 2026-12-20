@@ -335,6 +335,8 @@ private:
     friend class UWildlifeWorld;
 #if WITH_EDITOR
     TSharedPtr<FWildWalk> WalkCase;
+    int32 BrushIndex=INDEX_NONE;
+    bool BrushFloor(int32 Index) const;
     void WalkShelter(double Now);
     void RemoveWalkBlock();
     void ClearFeeding(uint64 Generation);

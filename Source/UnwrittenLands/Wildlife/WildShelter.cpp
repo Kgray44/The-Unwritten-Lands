@@ -342,6 +342,26 @@ void UWildlifeWorld::WithdrawWarrens(const AIsland& Land,uint64 Generation)
 }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+bool ALivingWilds::BrushFloor(int32 Index) const
+{
+#if __has_include("../Verdant/Relics/WoodBodiesUE.h") && __has_include("../Verdant/Relics/Rib3303.h")
+    namespace W=Wilds::Warren;
+    if (!W::Physical::Trial3303::Selected || !SheltersCurrent() || !Census.Sites.IsValidIndex(Index))
+        return false;
+    for (const auto& Body:Shelters->Live)
+    {
+        if (Body.Resident!=Index) continue;
+        const auto& P=Body.Proof;
+        const auto Pose=W::Physical::Local(P.Pose)*Island->GetActorTransform();
+        int32 Face=INDEX_NONE;
+        return Body.Instance==0 && P.Receipt==0x935b84b7db428fe9ull &&
+            W::InspectSupport(*Island,Pose,*Body.Mesh.Get(),Body.Instance,P.Key,P.Event,P.Tree,
+                Shelters->Generation,TEXT("Fit"),&Face) && Face==219108;
+    }
+#endif
+    return false;
+}
+
 bool ALivingWilds::InspectShelter(int32 SiteIndex,double Now,FVector Eye,const TCHAR* Label) const
 {
 #if __has_include("../Verdant/Relics/WoodBodiesUE.h")

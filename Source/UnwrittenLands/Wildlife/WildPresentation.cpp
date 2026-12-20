@@ -2,6 +2,7 @@
 #include "WildStag.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WildTracksUE.h"
+#include "WildBrushWalk.h"
 #endif
 #include "WildMotion.h"
 #include "WildAwareness.h"
@@ -38,6 +39,9 @@ struct FWildPatch
 struct FWildPresentation
 {
     TArray<FWildPatch> Patches;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FWildBrushWalk Brush;
+#endif
 #if !UE_SERVER
     FWildStagTrial Stag;
 #endif
@@ -58,6 +62,7 @@ struct FWildPresentation
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 void ALivingWilds::ClearFeeding(uint64 Generation)
 {
+    if (Presentation && Generation==Presentation->Brush.Generation) Presentation->Brush.Clear();
     if (Presentation && Generation)
         for (auto& Patch:Presentation->Patches)
             if (Patch.Sign.Generation==Generation) Patch.Sign.Clear();
@@ -102,8 +107,11 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         {
             const auto& Group=Presentation->Patches[I];
             // A resident proxy is not evidence of rendering or GPU readiness.
-            R.bCovered=Group.Key==Site.Key && Group.Mesh.IsValid() && Group.Mesh->IsVisible() &&
-                Group.Last.Num()==R.Members;
+            bool Drawn=Group.Mesh.IsValid() && Group.Mesh->IsVisible();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            Drawn|=Presentation->Brush.Draws(Group.Mesh.Get());
+#endif
+            R.bCovered=Group.Key==Site.Key && Drawn && Group.Last.Num()==R.Members;
         }
     }
     return true;
@@ -121,6 +129,9 @@ void ALivingWilds::Release()
     {
 #if !UE_SERVER
         Presentation->Stag.Clear();
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Presentation->Brush.Clear();
 #endif
         for (auto& Patch:Presentation->Patches)
         {
@@ -146,7 +157,10 @@ void ALivingWilds::Draw(double Now)
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Presentation)
+        {
+            Presentation->Brush.Clear();
             for (auto& Patch:Presentation->Patches) Patch.Sign.Clear();
+        }
 #endif
 #if !UE_SERVER
         if (Presentation)
@@ -197,6 +211,9 @@ void ALivingWilds::Draw(double Now)
     const FVector Wind=FVector(Island->WindAt(Now),0.).GetClampedToMaxSize(40.);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool PlacedSign=false;
+    const int32 Fit=WalkCase && BrushIndex!=INDEX_NONE && Ears.Num()==1 && SheltersCurrent()
+        ? BrushIndex : INDEX_NONE;
+    if (Cache.Brush.Generation && Fit==INDEX_NONE) Cache.Brush.Clear();
 #endif
     int Submitted=0,Vertices=0,Voices=0,Created=0;
     double PoseSeconds=0.,SurfaceSeconds=0.,VoiceSeconds=0.;
@@ -266,6 +283,13 @@ void ALivingWilds::Draw(double Now)
         auto* Voice=Patch.Voice.Get();
         if (Voice && !Audible && Voice->IsPlaying()) Voice->Stop();
         auto* Mesh=Patch.Mesh.Get();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Fit==I)
+        {
+            Patch.Next=0.;
+            if (!(Distance<=12.)) Cache.Brush.Clear();
+        }
+#endif
         if (Distance>Info.DrawRange && !Audible)
         {
             if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
@@ -479,7 +503,18 @@ void ALivingWilds::Draw(double Now)
                     }
                 }
                 BuildShapes+=BeginSubmit-BeginShapes-ValidationSeconds;
-                if (!Mesh->IsVisible()) Mesh->SetVisibility(true);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (!Cache.Brush.Draws(Mesh))
+#endif
+                {
+                    if (!Mesh->IsVisible()) Mesh->SetVisibility(true);
+                }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                // Keep the current procedural section and subject. Only swap
+                // draw visibility once the entire posed native body has fit.
+                if (Fit==I && Distance<=12. && Type==Rabbit && Animals.Num()==1)
+                    Cache.Brush.Present(*this,*Island,S,Animals[0],Now,*Mesh);
+#endif
                 ++Submitted;
                 Vertices+=Shape.P.Num();
             }
@@ -585,7 +620,11 @@ void ALivingWilds::Draw(double Now)
             const double Cadence=Type==Gull && Distance<115. ? 0. : Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.;
             Patch.Next=Now+Cadence*(.88+.24*Unit(S.Key));
         }
-        if (Mesh && Mesh->IsVisible()) View->Presented.Append(Patch.Last);
+        bool Displayed=Mesh && Mesh->IsVisible();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Displayed|=Cache.Brush.Draws(Mesh);
+#endif
+        if (Displayed) View->Presented.Append(Patch.Last);
     }
     const double Elapsed=FPlatformTime::Seconds()-Start;
     // Non-overlapping GT times within surface. Other includes movement of

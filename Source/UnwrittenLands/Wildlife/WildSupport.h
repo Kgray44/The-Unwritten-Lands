@@ -7,7 +7,7 @@ namespace Wilds::Warren
 {
 inline bool InspectSupport(const AIsland& Land,const FTransform& Expected,
                            UInstancedStaticMeshComponent& Arch,int32 Item,uint32 Key,
-                           uint64 Event,uint64 Parent,uint64 Generation,const TCHAR* View)
+                           uint64 Event,uint64 Parent,uint64 Generation,const TCHAR* View,int32* StudyFace=nullptr)
 {
     if (Key!=2712963596u || Event!=10167019767438754ull || Parent!=876188467258ull ||
         Land.Digest!=0x845b1ddbu || !Generation || !Land.GetWorld()) return false;
@@ -84,6 +84,12 @@ inline bool InspectSupport(const AIsland& Land,const FTransform& Expected,
         }
     if (!Surface) return false;
     const bool Good=Samples==9 && FMath::Max3(Bed,Physics,Mount)<=ErrorCm;
+    // Preflight before drawing. Never count this as a visit or an eye.
+    if (StudyFace)
+    {
+        *StudyFace=Face;
+        return Good;
+    }
     UE_LOG(LogTemp,Display,TEXT("WILDS_SUPPORT view=%s key=%u generation=%llu event=%llu tree=%llu instance=%d surface=%u face=%d probes=%d mount_cm=%.7f floor_cm=%.7f collision_cm=%.7f ok=%d"),
         View,Key,Generation,Event,Parent,Item,uint32(Surface->GetUniqueID()),Face,Samples,Mount,Bed,Physics,int32(Good));
     return Good;

@@ -16,6 +16,12 @@ class UWildRigStudy : public UDataAsset
 public:
     UPROPERTY(EditAnywhere,Category="Source")
     FString ReviewSource;
+#if WITH_EDITORONLY_DATA
+    // Separate review of the imported weights, clips and colour material.
+    // Applies only to BrushWalk147 on the unattended 454 route.
+    UPROPERTY(EditAnywhere,Category="Source")
+    bool bApprovedForBrushWalk=false;
+#endif
     UPROPERTY(EditAnywhere,Category="Source")
     FString SourceDigest;
     UPROPERTY(EditAnywhere,Category="Source")
