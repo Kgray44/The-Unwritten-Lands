@@ -122,9 +122,19 @@ inline bool Buried(UPrimitiveComponent& Terrain,const FTransform& T,const FTri& 
     if (!Found || !(Bottom<.6 && Top>-.6 && Top>Bottom) || (Foot && (Bottom> -4. || Top<2.))) return false;
     const auto DeltaZ=[&](FVector Local)->std::optional<double>{
         const auto P=T.TransformPosition(Local);
+        // A rear root runs from -7 to +34 cm in one edge. Sample the
+        // bed at each endpoint XY around the bearing plane, not around
+        // the upper vertex, which can be beyond the entire 25 cm ray.
+        FVector Centre=P;
+        if (Foot)
+        {
+            const auto Up=T.GetUnitAxis(EAxis::Z);
+            if (!(Up.Z>.9)) return {};
+            Centre.Z-=Local.Z/Up.Z;
+        }
         const FVector Rise(0.,0.,25.);
         FHitResult H;
-        if (!GroundContact(Terrain,P+Rise,P-Rise,H)) return {};
+        if (!GroundContact(Terrain,Centre+Rise,Centre-Rise,H)) return {};
         return P.Z-H.ImpactPoint.Z;
     };
     const auto A=DeltaZ(Lower),B=DeltaZ(Upper);
