@@ -1,4 +1,6 @@
 #include "WayfinderMenu.h"
+#include "WayfinderII/RenderScale.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -6,6 +8,49 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
 #include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+    struct FWayfinderScaleDriver
+    {
+        IConsoleVariable* Group = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ResolutionQuality"));
+        IConsoleVariable* Screen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+
+        static bool AllowsScale(IConsoleVariable* Variable)
+        {
+            if (!Variable) return false;
+            const auto Flags = Variable->GetFlags();
+            return (Flags & ECVF_ReadOnly)==0 && (Flags & ECVF_SetByMask)<=ECVF_SetByScalability;
+        }
+
+        bool CanSaveGroups() const
+        {
+            return AllowsScale(Group) && !Scalability::IsTemporaryQualityLevelActive();
+        }
+
+        bool Writable() const
+        {
+            if (!GEngine || !CanSaveGroups() || !AllowsScale(Screen)) return false;
+            FDynamicResolutionStateInfos Info{};
+            GEngine->GetDynamicResolutionCurrentStateInfos(Info);
+            return Info.Status==EDynamicResolutionStatus::Disabled ||
+                Info.Status==EDynamicResolutionStatus::Unsupported;
+        }
+
+        float Percentage() const { return Screen->GetFloat(); }
+        void SetPercentage(float Value) const { Screen->Set(Value,ECVF_SetByScalability); }
+        Scalability::FQualityLevels Read() const { return Scalability::GetQualityLevels(); }
+        void Write(const Scalability::FQualityLevels& Value) const { Scalability::SetQualityLevels(Value); }
+    };
+
+    FString WayfinderScaleLabel(float Value)
+    {
+        if (Value==0.f) return TEXT("Auto");
+        if (Value==100.f) return TEXT("Native 100%");
+        if (Value==75.f || Value==85.f) return FString::Printf(TEXT("%.0f%%"),Value);
+        return FString::Printf(TEXT("Custom %.2f%%"),Value);
+    }
+}
 
 void SWayfinderMenu::ReadVideo()
 {
@@ -138,7 +183,9 @@ void SWayfinderMenu::FinishPreview(bool Keep)
         // Keep the actual scene groups, including any Core preset, unchanged.
         Settings->ScalabilityQuality = Scalability::GetQualityLevels();
         Settings->ApplyNonResolutionSettings();
-        Settings->SaveSettings();
+        // Save only display properties if SaveSettings would persist a forced scale.
+        if (FWayfinderScaleDriver{}.CanSaveGroups()) Settings->SaveSettings();
+        else Settings->SaveConfig(CPF_Config,*GGameUserSettingsIni);
     }
     else if (PreviewDisplay)
         UGameUserSettings::RequestResolutionChange(CurrentSize.X, CurrentSize.Y, CurrentMode, false);
@@ -160,6 +207,11 @@ void SWayfinderMenu::Graphics()
     Title = TEXT("Graphics");
     Kicker = QualityPage ? TEXT("SETTINGS     /     DETAIL") : TEXT("SETTINGS     /     SCENE");
     Detail = TEXT("Scene presets leave textures and resolution alone. Apply saves the selected groups on this device.");
+    const FWayfinderScaleDriver ScaleDriver;
+    if (!ScaleDriver.CanSaveGroups())
+        Detail = TEXT("Graphics are temporarily overridden. Reopen Graphics after the override ends to apply changes.");
+    else if (!ScaleDriver.Writable())
+        Detail = TEXT("Another setting controls internal resolution. You can still adjust scene detail.");
     auto Group = [this](FString Name, int32& Value){
         const TCHAR* Names[] = {TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
         Choice(Name, [this, &Value](int32 D){ Value = (Value+D+5)%5; Show(Page,Focus); },
@@ -177,6 +229,20 @@ void SWayfinderMenu::Graphics()
             Show(Page,Focus);
         }, Preset == 1 ? TEXT("Medium") : Preset == 2 ? TEXT("High") :
             Preset == 3 ? TEXT("Epic") : TEXT("Custom"));
+        if (ScaleDriver.Writable())
+        {
+            Choice(TEXT("Internal resolution"), [this](int32 D){
+                Levels.ResolutionQuality = WayfinderII::RenderScale::Step(Levels.ResolutionQuality,D);
+                SaveError.Reset();
+                Show(Page,Focus);
+            },WayfinderScaleLabel(Levels.ResolutionQuality));
+            Rows.Last().Hint=TEXT("Requested scale. Auto uses the game default. Higher settings sharpen detail and cost more GPU time.");
+        }
+        else
+        {
+            Add(TEXT("Internal resolution"),nullptr,TEXT("Overridden"));
+            Rows.Last().Hint=Detail;
+        }
         Group(TEXT("Shadows"), Levels.ShadowQuality);
         Group(TEXT("Lighting"), Levels.GlobalIlluminationQuality);
         Group(TEXT("Reflections"), Levels.ReflectionQuality);
@@ -192,14 +258,28 @@ void SWayfinderMenu::Graphics()
         Group(TEXT("Foliage"), Levels.FoliageQuality);
         Group(TEXT("Shading"), Levels.ShadingQuality);
         Add(TEXT("Scene settings"), [this]{ QualityPage=0; Show(Page); }, TEXT("2 / 2"));
-        Add(TEXT("Reset changes"), [this]{ Levels = OriginalLevels; Show(Page, Focus); });
+        Add(TEXT("Reset changes"), [this]{ Levels = OriginalLevels; SaveError.Reset(); Show(Page, Focus); });
     }
     Add(TEXT("Apply"), [this]{
-        auto* Settings = GEngine->GetGameUserSettings();
-        Settings->ScalabilityQuality = Levels;
-        Scalability::SetQualityLevels(Levels);
+        auto* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+        if (!Settings) return;
+        FWayfinderScaleDriver Driver;
+        using WayfinderII::RenderScale::EResult;
+        const auto Result = WayfinderII::RenderScale::Apply(OriginalLevels.ResolutionQuality,Levels,Driver);
+        if (Result!=EResult::Applied)
+        {
+            SaveError = Result==EResult::GroupLocked
+                ? TEXT("Graphics are temporarily overridden. Reopen Graphics after the override ends.")
+                : Result==EResult::Changed
+                ? TEXT("Render scale changed elsewhere. Reopen Graphics to refresh your settings.")
+                : TEXT("Render scale could not be applied. Check for an override or reset changes under More detail settings.");
+            Show(Page,Focus);
+            return;
+        }
+        Settings->ScalabilityQuality = Driver.Read();
         Settings->SaveSettings();
         SavedSettings();
     });
+    if (!SaveError.IsEmpty()) Rows.Last().Hint = Detail = SaveError;
     Add(TEXT("Cancel"), [this]{ Back(); });
 }

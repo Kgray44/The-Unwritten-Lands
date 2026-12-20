@@ -37,11 +37,12 @@ void SWayfinderMenu::OptionsPage()
         if (Device)
         {
             Add(TEXT("Graphics"), [this]{
+                SaveError.Reset();
                 OriginalLevels = Levels = Scalability::GetQualityLevels();
                 QualityPage = 0;
                 Show(EFieldPage::Graphics);
             }, TEXT("Scene & detail"));
-            Rows.Last().Hint=TEXT("Tune shadows, reflections and foliage. Scene presets keep your texture and display settings.");
+            Rows.Last().Hint=TEXT("Choose internal resolution, shadows and detail. Scene presets keep your render scale and textures.");
             const float Cap=GEngine->GetGameUserSettings()->GetFrameRateLimit();
             Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); },
                 Cap>0.f ? FString::Printf(TEXT("%.0f fps cap"),Cap) : FString(TEXT("No frame cap")));
