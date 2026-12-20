@@ -169,8 +169,17 @@ def submitted_shape(point, view):
         state = "mismatch"
     else:
         state = "matched"
-    return dict(state=state, requested=request, bound=bound, breaks=cuts, screen_advance=screen,
-                peak_cm=peak, expected_cm=target, error_cm=error, worst_index=worst)
+    result = dict(state=state, requested=request, bound=bound, breaks=cuts, screen_advance=screen,
+                  peak_cm=peak, expected_cm=target, error_cm=error, worst_index=worst)
+    if "uvResetClock" in point:
+        if not reset or pair or view_gap or not source_gap or view["cut"]!="0":
+            raise ValueError("invalid reset visibility clock")
+        before,after = numbers(point["uvResetClock"],2)
+        result["reset_clock"] = ("unavailable" if min(before,after)<0 else
+                                 "unchanged" if before==after else
+                                 "advanced" if before<after else "backwards")
+        result["reset_times"] = [before,after]
+    return result
 
 
 def observations(views, points, gpu):
@@ -269,6 +278,8 @@ def summarize(data, first=0, last=2**64, tag=None):
             result[f"{key}/{name}"]["submission"] = dict(
                 states=Counter(map(state, rows)), moving_states=Counter(map(state, moving)),
                 breaks=Counter(b for r in rows for b in r.get("submission", {}).get("breaks", ())),
+                reset_clocks=Counter(r["submission"].get("reset_clock","unobserved") for r in rows
+                                     if "reset" in r.get("submission",{}).get("breaks",())),
                 matched_moving_samples=Counter(r["status"] for r in matched),
                 matched_moving_screen_advance=Counter(r["submission"]["screen_advance"] for r in matched),
                 matched_full_error_px=quantiles([r["full_error"] for r in encoded]),

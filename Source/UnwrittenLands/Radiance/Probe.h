@@ -6,6 +6,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SubmittedShape.h"
+#include "UObject/ObjectKey.h"
 
 class SWindow;
 
@@ -37,6 +38,7 @@ struct FPoint
     TSubmittedShape<FVector, 8> Shape;
     TSubmittedShape<FVector, 3> Hem;
     FIntVector Triangle;
+    FObjectKey Component;
     float ScreenTime;
     bool bRequested;
     bool bBound;
@@ -96,6 +98,7 @@ inline bool Sample(FSource& Source, FName Tag, FPoint& Out, uint32& Serial)
             TEXT("/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion") :
             TEXT("/Game/UnwrittenLands/Radiance/M_LeadMotion.M_LeadMotion"), ESearchCase::CaseSensitive);
         Out.bReset = Source.bPendingReset;
+        Out.Component = FObjectKey(Mesh);
         Out.ScreenTime = Mesh->GetLastRenderTimeOnScreen();
     }
     const auto ReadOffset = [&Out](const FProcMeshVertex& V)

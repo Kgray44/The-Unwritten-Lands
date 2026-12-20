@@ -160,6 +160,17 @@ struct FObservation
                     int32(Point.bRequested), int32(Point.bBound), int32(Point.bReset), int32(ViewGap),
                     int32(!SameSource), Advanced, int32(Input.bFinite && !Point.bInvalidUV),
                     Input.Submitted, Input.Expected, Input.Error, Input.Worst);
+                // Compare only visibility clocks across a reset. Never use a
+                // discarded shape, and never resolve an object on this thread.
+                if (Point.bReset && Consecutive)
+                {
+                    const auto* Clock = Last.Points.FindByPredicate([&](const FPoint& P)
+                    {
+                        return P.Tag == Point.Tag && P.Component == Point.Component && P.Vertex == Point.Vertex;
+                    });
+                    if (Clock)
+                        ShapeLog += FString::Printf(TEXT(" uvResetClock=%.9g,%.9g"), Clock->ScreenTime, Point.ScreenTime);
+                }
                 if (Point.bHem)
                     ShapeLog += FString::Printf(TEXT(" uvTriangle=%d,%d,%d"),
                         Point.Triangle.X, Point.Triangle.Y, Point.Triangle.Z);

@@ -42,6 +42,23 @@ def payload(frame, **values):
 
 
 class MotionTest(unittest.TestCase):
+    def test_visibility_clock_never_restores_a_pair(self):
+        def reset(clock):
+            data = payload(2,uvReset=1,uvSourceGap=1,uvScreenAdvance=-1,
+                           uvMaxCm=0,uvRefCm=-1,uvErrCm=-1,uvWorst=-1,uvResetClock=clock)
+            data[2] = data[2].replace("pair=1","pair=0").replace("gen=7","gen=8")
+            return payload(1)+data
+        for raw,state in (("10.125,10.125","unchanged"),("10,10.1","advanced"),
+                          ("-1,10","unavailable"),("10,9.9","backwards")):
+            entry=rows(reset(raw))[1]
+            self.assertEqual(entry["status"],"reset_or_gap")
+            self.assertEqual(entry["submission"]["state"],"interrupted")
+            self.assertEqual(entry["submission"]["reset_clock"],state)
+            self.assertEqual(entry["submission"]["screen_advance"],-1)
+        for data in (reset("nan,1"),reset("2"),payload(2,uvResetClock="1,2")):
+            with self.assertRaises(ValueError):
+                rows(data)
+
     def test_screen_stamp_break_is_not_a_physical_edit(self):
         event = "MOTION_LEAD f=2 id=14 from=11.1 to=12.0 reset=0 awake=1 trackReset=1 screenGap=1"
         gap = payload(2,uvReset=1,uvSourceGap=1,uvScreenAdvance=-1,
