@@ -104,7 +104,7 @@ struct FFooting
                 // dry lane, resting contacts, body, rear wall and turn checks.
                 if ((Code==Uprooted || Code==Undercut) && FParse::Param(FCommandLine::Get(),TEXT("WoodlandGroundPath")))
                 {
-                    FVector Previous;
+                    FVector Previous=FVector::ZeroVector;
                     double MaxLift=0.;
                     int Straight=0;
                     for (const auto Channel:{ECC_Visibility,ECC_Pawn})

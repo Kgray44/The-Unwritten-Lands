@@ -22,6 +22,7 @@ only after the last ordinary sense in a departing hop. This is a collision
 fixture. No actor, save or asset change persists after it.
 """
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -97,6 +98,38 @@ def obstruction(trace, key, generation):
             trace.count(f"WILDS_BLOCK armed={key} ")==1, "unexpected exit, stop or obstacle")
 
 
+def approach(data, trace, key, phases):
+    # Plan clips each approach hop at 1.65 m. Verify extra hops against
+    # the measured mouth before comparing the subsequent state transitions.
+    count = next((i for i,p in enumerate(phases) if p[1] != "1"),len(phases))
+    require(1 <= count <= 3 and count < len(phases) and phases[count][1] == "2", "approach order")
+    if count == 1:
+        return phases
+    x,y,u,v = map(float, only(
+        rf"WILDS_MOUTH id={phases[0][0]} tree=\d+ key={key} lip=([-\d.]+),([-\d.]+),[-\d.]+ "
+        r"out=([-\d.]+),([-\d.]+)",data))
+    target = (100*x+55*u,100*y+55*v)
+    point = r"X=([-\d.]+) Y=([-\d.]+) Z=([-\d.]+)"
+    steps = re.findall(rf"WILDS_WARREN key={key} id={phases[0][0]} phase=1 clock=[\d.]+ "
+                       rf"from={point} to={point}",trace)
+    require(len(steps)==count,"missing hop positions")
+    prior = None
+    for i,row in enumerate(steps):
+        a,b,c,d,e,f = map(float,row)
+        if prior is not None:
+            require(math.dist(prior,(a,b,c)) <= .01, "discontinuous approach")
+        remaining = math.dist((a,b),target)
+        require(remaining > 0 and float(phases[i][2]) < float(phases[i+1][2]), "approach progress")
+        scale = min(1.,165./remaining)
+        expected = (a+(target[0]-a)*scale,b+(target[1]-b)*scale)
+        require(math.dist(expected,(d,e)) < .03 and (remaining>165.) == (i<count-1),
+                "wrong approach stride")
+        prior = d,e,f
+    start = re.search(rf"WILDS_WARREN key={key} id={phases[0][0]} phase=2 clock=[\d.]+ from={point}",trace)
+    require(start and math.dist(prior,tuple(map(float,start.groups()))) <= .01,"entry gap")
+    return phases[count-1:]
+
+
 def visit(data, key, mode, place):
     digest, stamp, residents = PROOF[place]
     tag = f"WILDS_WALK start={key} mode={mode} "
@@ -119,7 +152,8 @@ def visit(data, key, mode, place):
     if place == "Ridge":
         require("WOODLAND_LANE key=1103724533 station=0 " in data, "lost Ridge veto")
     phases = re.findall(rf"WILDS_WARREN key={key} id=(\d+) phase=(\d+) clock=([\d.]+)",trace)
-    require(len({p[0] for p in phases})==1 and [p[1] for p in phases[:2]]==["1","2"], "entry")
+    require(len({p[0] for p in phases})==1, "resident identity")
+    phases=approach(data,trace,key,phases)
     require(f"WILDS_MOUTH id={phases[0][0]} " in data and
             re.search(rf"WILDS_MOUTH id={phases[0][0]} tree=\d+ key={key} ",data), "resident changed")
     require(names[:2]==["inside","guarded"] and all(e[4]=="3" and float(e[3])<8 for e in events[:2])
