@@ -77,7 +77,7 @@ inline bool Inspect(APawn& Pawn,AIsland& Land,const FHitResult& First,FWitness& 
         First.Item>=Group->GetInstanceCount()) return false;
     if (Trace) Trace->Stage=TEXT("mesh");
     const bool Tree=Group==Land.WildwoodCarrier();
-    auto* Mesh=Group->GetStaticMesh();
+    UStaticMesh* Mesh=Group->GetStaticMesh();
     if (!IsValid(Mesh) || (Tree ? Mesh!=Land.Spruce.Get() : Mesh!=Land.Boulder.Get())) return false;
     if (!Tree)
     {

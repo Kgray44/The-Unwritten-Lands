@@ -636,7 +636,7 @@ private:
                 // continuously, including a reload under the holding brake.
                 // Contact hysteresis is electrical and cannot lift the arm.
                 const double Rise=!Tint && H.Limit>=0 && H.RollerM>0. &&
-                    P.Id==L.Parts[H.Limit].Id ? (C.Power.HeightM-H.RollerM)*100. : 0.;
+                    P.Id==C.Built.Parts[H.Limit].Id ? (C.Power.HeightM-H.RollerM)*100. : 0.;
                 constexpr double Arm=44.5-6.6,Drop=2.5;
                 const double Goal=Rise<=0. ? 0. : FMath::Min(.45,
                     std::atan2(Drop,Arm)+std::asin(std::clamp((Rise-Drop)/std::hypot(Arm,Drop),-1.,1.)));
