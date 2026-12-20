@@ -33,7 +33,7 @@ def check_exteriors(area,generation):
                 "changed straight-path control")
 
 
-def installation(area,revision):
+def installation(area,revision,*,blocked=False):
     # The menu trial can advance to a fresh world in the same log. The
     # next visit must re-establish all of these links independently.
     require(revision in (3302,3303),'unknown derivative')
@@ -48,6 +48,7 @@ def installation(area,revision):
     instance=only(rf'WILDS_CHAMBER key={KEY} event={EVENT} generation={generation} instance=(\d+) ',area)
     footing=(rf'WOODLAND_FOOTING ok=1 generation={generation} event=0 tier=-?\d+ part=-?\d+ '
              r'logs=6 arches=3 sheets=24 rails=378 datums=66 pads=144 air=18 stops=66 ')
+    mode='Block' if blocked else '(?:Interrupt|Withdraw)'
     order=[
         r'WOODLAND_FIRST preview=1 [^\r\n]*logs=6 arches=3 [^\r\n]*stamp='+STAMP+r' granted=0 ',
         r'WOODLAND_EARLY count=\d+ ids=[a-f0-9]{16} parts=477 stamp='+STAMP+' ',
@@ -56,7 +57,7 @@ def installation(area,revision):
         rf'WOODLAND_BODY installed=1 version={revision} source={source} generation={generation} stamp={STAMP}\b',
         rf'WILDS_VISIT app=[a-fA-F0-9]{{32}} world=[a-fA-F0-9]{{32}} key={KEY} member=\d+ '
         rf'site={EVENT} parent={TREE} generation={generation}\b',
-        rf'WILDS_WALK start={KEY} mode=(?:Interrupt|Withdraw) generation={generation} ']
+        rf'WILDS_WALK start={KEY} mode={mode} generation={generation} ']
     surface=None
     worst=0.
     for label in ('approach','roof','return'):

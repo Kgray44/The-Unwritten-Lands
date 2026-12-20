@@ -8,6 +8,8 @@ class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 struct FStreamableHandle;
 struct FWildSite;
+struct FWildWalk;
+class UBoxComponent;
 namespace Wilds { struct Pose; }
 
 // One private editor presentation per admitted walk. Never a world owner.
@@ -15,7 +17,8 @@ struct FWildBrushWalk
 {
     uint64 Generation=0;
     void Present(ALivingWilds& Owner,const AIsland& Island,const FWildSite& Site,
-                 const Wilds::Pose& Animal,double Now,UProceduralMeshComponent& Original);
+                 const Wilds::Pose& Animal,double Now,UProceduralMeshComponent& Original,
+                 const FWildWalk* Walk);
     bool Draws(const UProceduralMeshComponent* Original) const;
     void Clear();
 private:
@@ -24,6 +27,7 @@ private:
     TWeakObjectPtr<UProceduralMeshComponent> Fallback;
     TArray<FMatrix44f> Matrices;
     TArray<FVector3f> Skin;
+    static bool ReadBarrier(const FWildWalk* Walk,const FWildSite& Site,bool& Trial,const UBoxComponent*& Box);
     void ReleaseBody();
     int32 OutsideLeg=INDEX_NONE;
     bool RunIn=false;

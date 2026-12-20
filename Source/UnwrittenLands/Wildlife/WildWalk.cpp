@@ -4,6 +4,7 @@
 #include "LivingWilds.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WildEcology.h"
+#include "WildBrushWalk.h"
 #include <iterator>
 #include "../Horizon.h"
 #include "../Verdant/WoodlandDisplay.h"
@@ -70,11 +71,30 @@ struct FWildWalk
     double UnseenSince=-1.;
     bool Entered=false,Emerged=false;
     bool CheckBlock=false;
+    bool RigBlock=false;
     bool NearTracks=false;
     TWeakObjectPtr<UBoxComponent> Obstacle;
     FVector LastFeet=FVector::ZeroVector,EndFeet=FVector::ZeroVector;
     FRotator Before=FRotator::ZeroRotator;
 };
+
+// Borrow the existing route's component on this draw only. No search,
+// component cache, world mutation or change to the obstruction test.
+bool FWildBrushWalk::ReadBarrier(const FWildWalk* Walk,const FWildSite& Site,bool& Trial,const UBoxComponent*& Box)
+{
+    using Wilds::Walk::Leg;
+    if (!Walk || Walk->Key!=Site.Key || Walk->Generation!=Site.ShelterGeneration) return false;
+    Trial=Walk->RigBlock;
+    Box=Walk->Obstacle.Get();
+    const bool Required=Walk->Phase==Leg::Caught || Walk->Phase==Leg::Blocked;
+    if (Trial!=Walk->CheckBlock || Required!=(Box!=nullptr) || (!Trial && Required)) return false;
+    return !Box || (Box->IsRegistered() && Box->IsPhysicsStateCreated() &&
+        Box->IsQueryCollisionEnabled() && Box->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
+        Box->GetCollisionObjectType()==ECC_WorldDynamic &&
+        Box->GetScaledBoxExtent().Equals(FVector(4.,20.,16.),.001) &&
+        Box->GetComponentLocation().Equals(Walk->EndFeet+Walk->Out*18.+FVector(0.,0.,19.),.001) &&
+        Box->GetForwardVector().Equals(Walk->Out,.00001) && Box->GetUpVector().Equals(FVector::UpVector,.00001));
+}
 
 // Only the private Block route owns this transient shape. No root, floor,
 // pawn, resident, input, or asset is edited. Tear it down on every exit.
@@ -177,7 +197,8 @@ bool UWildlifeWorld::ReviewWarren(const FString& Name,const FString& Mode)
     // A review can fail independently of the original route. No change
     // to its physical tests, timing, camera, movements or success criteria.
     const auto* Cmd=FCommandLine::Get();
-    if (Inspect && !Block && Key==2712963596u && FParse::Param(Cmd,TEXT("WarrenRig")) &&
+    Test->RigBlock=Block && FParse::Param(Cmd,TEXT("WarrenRigBlock"));
+    if (Inspect && (!Block || Test->RigBlock) && Key==2712963596u && FParse::Param(Cmd,TEXT("WarrenRig")) &&
         FParse::Param(Cmd,TEXT("WarrenSupport")) && FParse::Param(Cmd,TEXT("WarrenSight")) &&
         FParse::Param(Cmd,TEXT("WarrenRib")) && FParse::Param(Cmd,TEXT("WildTravel")) &&
         Actor->BrushFloor(Index)) Actor->BrushIndex=Index;

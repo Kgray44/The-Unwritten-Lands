@@ -11,6 +11,7 @@
 #include "Animation/AttributesContainer.h"
 #include "BonePose.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
@@ -40,14 +41,14 @@ struct Sample
 
 // Units are cm and seconds. Infer the clip from the actual host leg,
 // never the visit number, a camera position or a recorded wall clock.
-static Sample Select(const FWildSite& Site,const FTransform& Lane,double Now)
+static Sample Select(const FWildSite& Site,const FTransform& Lane,double Now,bool Trial=false,bool Barrier=false)
 {
     using Warren::Step;
     if (Site.RabbitLeg.Num()!=1) return {};
     const auto& L=Site.RabbitLeg[0];
     const double Age=Now-L.Start;
     if (!L.bLow || L.bFeeding || !FMath::IsFinite(Age+L.InitialDuck+L.InitialLift+L.StartYaw+L.Duration) ||
-        FMath::Abs(L.InitialLift)>.0001 || L.From.ContainsNaN() || L.To.ContainsNaN()) return {};
+        L.From.ContainsNaN() || L.To.ContainsNaN()) return {};
     const auto In=Lane.GetUnitAxis(EAxis::X).GetSafeNormal2D();
     const auto A=L.From-Lane.GetLocation(),B=L.To-Lane.GetLocation();
     if (FMath::Max(FMath::Abs((A^In).Z),FMath::Abs((B^In).Z))>.01) return {};
@@ -56,6 +57,32 @@ static Sample Select(const FWildSite& Site,const FTransform& Lane,double Now)
     const double Pivot=L.PivotLead();
     const auto State=Site.Den.Phase;
     const auto Near=[](double X,double Y){return FMath::Abs(X-Y)<.01;};
+    // This cut belongs to a single reviewed exit. Preserve the previous
+    // accepted lift and fold on the first stationary frame. Never stretch a
+    // full-length hop or play a planted turn on a different interruption.
+    constexpr double Stop=(15./24.-.26)/.43;
+    constexpr double At=52.-107.*Stop*Stop*(3.-2.*Stop);
+    if (Trial && Near(From,At) && !L.bLeaving && Near(FMath::Abs(Start),180.))
+    {
+        if (State==Step::Retry && Barrier && L.From.Equals(L.To,.0001) && Age>=0. &&
+            FMath::Abs(L.Duration-.12)<.00001 &&
+            FMath::Abs(L.InitialLift-Warren::LowLift(Stop,1.,0.))<.0001 &&
+            FMath::Abs(L.InitialDuck-Warren::Duck(Stop,1.,1.,true,true))<.0001)
+            return Age<L.Duration ? Sample{TEXT("Brake"),Age/L.Duration} : Sample{TEXT("LowHold"),0.};
+        if (!Near(To,52.) || L.InitialDuck!=1.f || FMath::Abs(L.InitialLift)>.0001 ||
+            FMath::Abs(L.Duration-.43)>.00001 || FMath::Abs(Pivot-.26)>.00001 ||
+            Age < -Pivot-.00001 || !(State==Step::Enter || State==Step::Wait)) return {};
+        // The box is removed only after a second refused departure. The
+        // stationary pocket remains on this leg until a real new exit.
+        if (Age>=L.Duration) return Barrier || State==Step::Wait ? Sample{TEXT("LowHold"),0.} : Sample{};
+        if (!Barrier || State!=Step::Enter) return {};
+        const double Delta=FMath::FindDeltaAngleDegrees(double(L.StartYaw),(L.To-L.From).Rotation().Yaw);
+        if (Age<0.) return {Delta>0.?TEXT("PivotRight"):TEXT("PivotLeft"),FMath::Max(0.,1.+Age/Pivot)};
+        return {TEXT("Retreat"),Age/L.Duration};
+    }
+    if (FMath::Abs(L.InitialLift)>.0001) return {};
+    if (Barrier && !(Trial && State==Step::Leave && Near(From,52.) && Near(Start,0.) &&
+        FMath::Abs(Age-Stop*.43)<.00001)) return {};
     // An interrupted pivot freezes at the previous accepted angle.
     constexpr double Cut=43.62008799878622; // 180 * smoothstep((2/24)/.26)
     if (Near(From,52.) && Near(To,52.) && L.From.Equals(L.To,.0001) &&
@@ -376,7 +403,8 @@ void FWildBrushWalk::Clear()
 }
 
 void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWildSite& Site,
-                             const Wilds::Pose& Animal,double Now,UProceduralMeshComponent& Original)
+                             const Wilds::Pose& Animal,double Now,UProceduralMeshComponent& Original,
+                             const FWildWalk* Walk)
 {
     namespace B=Wilds::BrushWalk;
     using Step=Wilds::Warren::Step;
@@ -434,6 +462,9 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     B::Arrival::Hop Hop;
     FQuat Support=Frame;
     B::Sample Part;
+    bool Trial=false;
+    const UBoxComponent* Barrier=nullptr;
+    if (!ReadBarrier(Walk,Site,Trial,Barrier) || (Exterior && Barrier)) return Fail(TEXT("barrier"));
     if (RunIn && Exterior)
     {
         if (!B::Arrival::Resolve(Site,Now,OutsideLeg,Map,In,Size,Support,Hop))
@@ -442,7 +473,7 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     }
     else
     {
-        Part=B::Select(Site,Lane,Now);
+        Part=B::Select(Site,Lane,Now,Trial,Barrier!=nullptr);
         if (!Part.Role || (RunIn && OutsideLeg<2)) return Fail(TEXT("leg"));
         if ((Last<0. || (RunIn && OutsideLeg==2)) &&
             (FCString::Strcmp(Part.Role,TEXT("EnterFold"))!=0 || Part.Phase>.001))
@@ -508,6 +539,22 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     {
         UE_LOG(LogTemp,Display,TEXT("WILDS_BRUSH outside=%.5f other=%.5f role=%s"),Ground,Other,Part.Role);
         return Fail(TEXT("contact"));
+    }
+    if (Barrier)
+    {
+        // The entire triangulated skin must stay behind the real near
+        // face. Test all vertices, including nose, toes and folded ears.
+        const auto Normal=Barrier->GetForwardVector();
+        const auto Face=Barrier->GetComponentLocation()-Normal*Barrier->GetScaledBoxExtent().X;
+        if (Barrier->GetOwner()!=&Owner || !Normal.Equals(-In,.00001) ||
+            FMath::Abs(((Face-Lip)|Normal)-69.)>.01) return Fail(TEXT("barrier_pose"));
+        const auto& Transform=Current->GetComponentTransform();
+        double Gap=200.;
+        for (const auto& V:Skin)
+            Gap=FMath::Min(Gap,(Face-Transform.TransformPosition(FVector(V)))|Normal);
+        if (!(Gap>=1.)) return Fail(TEXT("barrier_contact"));
+        UE_LOG(LogTemp,Display,TEXT("WILDS_BRAKE key=%u generation=%llu time=%.6f gap_cm=%.6f"),
+            Site.Key,Generation,Now,Gap);
     }
     if (Current->bHiddenInGame!=(Last<0.) || Original.bHiddenInGame!=(Last>=0.)) return Fail(TEXT("visibility"));
     if (Last<0.)
@@ -623,6 +670,69 @@ bool FBrushArrivalClock::RunTest(const FString&)
     TestTrue(TEXT("threshold normal"),Frame.GetUpVector().Equals(FVector(.02,-.095,1.).GetSafeNormal(),.00001));
     L.To.X+=.02;
     TestFalse(TEXT("different landing"),Sample(2,.26,2,1.));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBrushBlockClock,"Genesis.Wilds.BrushBlockClock",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBrushBlockClock::RunTest(const FString&)
+{
+    using Step=Wilds::Warren::Step;
+    FWildSite Site;
+    auto& L=Site.RabbitLeg.AddDefaulted_GetRef();
+    const auto Lane=FTransform::Identity;
+    const auto Check=[&](double T,const TCHAR* Role,double Phase,bool Armed=true)
+    {
+        const auto S=Wilds::BrushWalk::Select(Site,Lane,T,true,Armed);
+        if (!Role) return S.Role==nullptr;
+        return S.Role && FCString::Strcmp(S.Role,Role)==0 && FMath::Abs(S.Phase-Phase)<.00001;
+    };
+    for (double Sign:{-1.,1.})
+    {
+        L.From=FVector(52.,0.,0.);
+        L.To=FVector(-55.,0.,0.);
+        L.InitialLift=0.f;
+        L.bLow=L.bLeaving=true;
+        L.StartYaw=0.f;
+        L.Duration=.43f;
+        L.Start=.26;
+        L.InitialDuck=1.f;
+        Site.Den.Phase=Step::Leave;
+        constexpr double Before=15./24.;
+        TestTrue(TEXT("arm"),Check(Before,TEXT("LowOut"),(Before-.26)/.43));
+        TestTrue(TEXT("different clock"),Check(Before+.001,nullptr,0.));
+        double Lift=0.;
+        const auto Body=Site.RabbitPoint(Before,&Lift);
+        L.InitialDuck=float(L.Crouch(Before));
+        L.InitialLift=float(Lift);
+        L.StartYaw=float(-Sign*180.);
+        L.From=L.To=Body;
+        L.bLeaving=false;
+        L.Start=Before+1./24.;
+        L.Duration=.12f;
+        Site.Den.Phase=Step::Retry;
+        TestTrue(TEXT("in flight"),Check(L.Start,TEXT("Brake"),0.));
+        TestTrue(TEXT("settle"),Check(L.Start+.06,TEXT("Brake"),.5));
+        TestTrue(TEXT("stay"),Check(L.Start+.2,TEXT("LowHold"),0.));
+        TestTrue(TEXT("missing obstacle"),Check(L.Start,nullptr,0.,false));
+        TestFalse(TEXT("not ordinary"),Wilds::BrushWalk::Select(Site,Lane,L.Start).Role!=nullptr);
+        L.InitialLift+=.01f;
+        TestTrue(TEXT("different cut"),Check(L.Start,nullptr,0.));
+        L.InitialLift=0.f;
+        L.InitialDuck=1.f;
+        L.To=FVector(52.,0.,0.);
+        L.Start+=.375+.26;
+        L.Duration=.43f;
+        Site.Den.Phase=Step::Enter;
+        TestTrue(TEXT("planted turn"),Check(L.Start-.13,Sign>0.?TEXT("PivotRight"):TEXT("PivotLeft"),.5));
+        TestTrue(TEXT("short hop"),Check(L.Start+.215,TEXT("Retreat"),.5));
+        TestTrue(TEXT("early removal"),Check(L.Start+.215,nullptr,0.,false));
+        Site.Den.Phase=Step::Wait;
+        TestTrue(TEXT("second hold"),Check(L.Start+1.,TEXT("LowHold"),0.,false));
+        L.From.Y=.1;
+        TestTrue(TEXT("drift"),Check(L.Start+1.,nullptr,0.));
+    }
     return true;
 }
 

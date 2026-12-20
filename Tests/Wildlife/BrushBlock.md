@@ -1,0 +1,23 @@
+# A late obstacle at the Wildwood rabbit entrance
+
+Editor source and an isolated replay. No installed rig result. No change to resident, save, path, collisions, exposure, authority or packaged game. This extends only the physical Block fixture at 2712963596. The original Interrupt, Withdraw and procedural Block routes keep their own controls.
+
+## Core trial
+
+Use the admitted 3303 private Wildwood fresh 3 installation and reviewed BrushWalk-147 study. Keep its editor review flag off until the import, coat and rig review pass. Run Genesis.Wilds.BrushBlockClock before the private walk. Retain the existing BookRoute, fresh survey, body, unattended offscreen and disposable profile arguments. Generate the single visit with `python -B Tests/Wildlife/ShelterWalk.py Wildwood --key 2712963596 --mode Block` and allow 2160 frames at 24 Hz. For this specific trial add `-LivingWilds -WildsAudit -WarrenWalk -WildTravel -WarrenBlock -WarrenCover -WarrenSupport -WarrenSight -WarrenRib -WarrenRig -WarrenRigBlock`. Omit approach animation, signs and listening for the first comparison. Keep the same flags minus WarrenRigBlock for the incumbent control.
+
+Approach the same feeder, see the animal duck and enter, look under the roof and turn away. After the observer retreats, watch the first departure stop with the feet still short of the exit. The rig must settle at that location, turn on planted feet, bound back to the pocket, wait through the blocked attempt and emerge only after clearance. The transient box is query-only. Inspect the stopped and blocked images and the log together. An exposed entrance at a distance is expected. A shelter is not an invisibility switch.
+
+The existing authority checks still choose every movement. The new selection requires the specific last accepted outward phase, fold, yaw, lift, station and the real box through the short return. A mismatch restores the current procedural body. The physical test remains independent. Absence of WILDS_BRAKE, fallback or missing clips means the rig trial failed even if that physical control passed.
+
+## Portable control
+
+`python -B Tests/Wildlife/TestBrushBlock.py Offers.csv WildwoodMixedCm.bin BrushWalk-147.glb` reads the signed survey, terrain and original GLB. Across 700 sampled poses per skin, minimum margins in mm were 1.350 floor, 62.272 to the remaining support and chamber planes, 43.642 to the obstacle. The second skin approximates weight packing. The true lane-aligned authority box has only 5.957 mm projected slack, so rotating that box with the animal would fail. A full exit in place of the brake projects 15.062 mm through the face. Maximum vertex jump at matched clip joins was 0.0085 mm.
+
+[Published hindlimb work](https://pubmed.ncbi.nlm.nih.gov/35734635/) measured foot kinematics alongside contact. Its subjects and task do not establish wild rabbit turning forces. Here we compare two points on each intended support through both turns, with 456 loaded paw samples. Rotating the neutral paws with the root gave 27.921 mm peak slip. Sampled keys gave 0.014 mm. The [Unreal skinned mesh component API](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/Components/USkinnedMeshComponent?application_version=5.5) describes component-space CPU positions. We reuse the existing editor-only evaluation and transform to world space before testing the registered near face. No extra pose or world scan. Vertex half-space tests include triangle interiors at each sampled instant. Inter-frame collision, imported animation compression, final shading, actual body registration and all human judgements remain native checks.
+
+## Distinguishing a rig result from the existing control
+
+For the baseline 3303 inspection without RootBark, run `python -B Tests/Wildlife/BrushBlockRead.py <complete-log> Offers.csv WildwoodMixedCm.bin BrushWalk-147.glb`. It requires the complete 24 Hz trace, live chamber and floor, observer sequence, real step stop, second refused exit, release and all pose and barrier samples for the same resident. It compares the reported skin to the digest-checked original on the measured face, allowing the existing 0.85 mm margin tolerance for native representation. Review all photographs separately.
+
+`python -B Tests/Wildlife/TestBrushBlockRead.py Offers.csv WildwoodMixedCm.bin BrushWalk-147.glb` tests only the reader. Two in-memory sequences each had 264 poses and 123 barrier records. Thirty deliberate corruptions were rejected. The unchanged installation mode accepted all three real Den149G/H admissions, and the new blocked mode rejected each unrelated visit. No complete blocked native log has been supplied.

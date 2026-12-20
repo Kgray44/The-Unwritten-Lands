@@ -4,6 +4,8 @@
 
 The six-point stag stance trial is confined to the Development Editor. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
 
+In the blocked exit replay, a full hop through a newly placed obstacle would cross it by 15.06 mm. The separate [brake, turn and retreat study](../Tests/Wildlife/BrushBlock.md) kept at least 43.64 mm of coat clearance against that obstacle. The lane-aligned collision check had only 5.96 mm to spare. These are source poses on the recorded shelter floor.
+
 Native import, reduced mesh contact, animated review and player activation **NOT RUN**. The private draft runner never approves a replacement. Existing herd and rabbit presentation remain in the game.
 
 ## Maple leaves on the current
@@ -17,6 +19,10 @@ Drift153C repeated the treatment with `Tests/Verdant/Zephyr/BankDrift.py --film 
 Drift153B → A peaked at 161 → 144 parent reads and 20 → 20 contacts per update. The instrumented drift scope averaged 0.0619 → 0.0654 ms over 1,440 updates each. These two captures with logging and screenshots cannot establish a frame-rate change or internal render resolution.
 
 **Fallen spruce, editor only.** Storm153A/B switched wind shelter from the positive to the negative side of event 9537249463940356182. The folded leaf trial recorded seven projected sliding updates on the left and zero on the right, then zero under reversed wind. Two-sided leaf coverage **FAIL**. Standalone tests reduced mean moving vertex separation at oblique contact from 23.21 to 1.69 mm, with a remaining worst case of 50.86 mm. Keep the experiment off in ordinary worlds.
+
+The same two runs verified five moss patches, five ferns and one maple seedling around the spruce. All eleven registered and packed rows matched across the separate worlds. Modelled canopy sun ranged from 0.057 to 0.509. The closest measured margin to the reserved ground was 42.19 mm after allowances. Both sightlines hit dry wood in each run. Neither was a canoe hit.
+
+[BarkFilm.py](../Tests/Verdant/Zephyr/BarkFilm.py) isolates the four consecutive contacts at ticks 1709–1712 from parent 876186173526. Change only the second camera in a new run. Match the branch, age and position before comparing images. The synthetic reader comparison passed and rejected 13 alterations. Paired native films **NOT RUN**. Keep the original two-sided trial as a separate test.
 
 ### A birch leaf lands
 
@@ -64,7 +70,7 @@ Windows 150 **published** at `45c49d39`. The Development Editor round trip and t
 
 ## Matching a canoe hit to a fallen tree
 
-**Source and offline checks only.** This follow-up is outside the Windows 150 request. The shared Unreal session was busy, so compilation and live contact are **NOT RUN**.
+Outside the Windows 150 request. Later Development Editor visits Storm153A/B confirmed both sightlines against the same installed spruce. Submerged contact with a canoe **NOT RUN**.
 
 The Development Editor can identify an installed log from a direct sightline or a blocking sweep of the occupied canoe. Each report checks the forest, installation, instance and current terrain. Confluence supplies the bed and water surface at the impact. A gap between the canoe and the bank, or clearance denied for the crew, cannot stand in for a hull hit.
 
@@ -95,7 +101,7 @@ Post-149 source and isolated tests. No new deadwood, shelter, lighting or water 
 
 The standalone editor study adds an optional `-ZephyrLeafSlide` to the two-sided StormView route, after the existing `-ZephyrTrunkAir` installation. Run the same controls with the option absent. Natural airborne leaves, seeds and needles can hit the six existing trunk capsules. Tangent travel loses 18% of speed per contact, a visual tuning choice. A particle starting inside the protected envelope retires. The study adds no births, collision bodies, water obstacles or shelter permission. Ground support remains separate.
 
-The C++20 `Tests/Verdant/Zephyr/LeafSlide.cpp` replay passed 720 prescribed arrivals at 24, 60 and 120 Hz and checked 208,080 leaf vertices against those capsules. The new in-engine route is **NOT RUN**. Use `python -B Tests/Verdant/Zephyr/StormView.py --check LOG --leaves` to require a framed slide on each side. The camera test alone cannot identify an edge-on gap of up to 7.7 cm on the largest leaf. Inspect consecutive frames before accepting it. On the same generation, match `ZEPHYR_BARK` and `ZEPHYR_STORM` by tick and event. Count embedded starts apart from slides. Drawn counts the same particles in the draw list, framed adds the existing one-pixel camera test. No rows means no observed contact. Only a matched film can establish visible contact. Branches, the root plate, rendered bark detail and resting litter are outside this test.
+The C++20 `Tests/Verdant/Zephyr/LeafSlide.cpp` replay passed 720 prescribed arrivals at 24, 60 and 120 Hz and checked 208,080 leaf vertices against those capsules. The later fitted trial caught the projected contacts on only one side. See [the two visits](#maple-leaves-on-the-current). Use `python -B Tests/Verdant/Zephyr/StormView.py --check LOG --leaves` to require a framed slide on each side. The camera test alone cannot identify an edge-on gap of up to 7.7 cm on the largest leaf. Inspect consecutive frames before accepting it. On the same generation, match `ZEPHYR_BARK` and `ZEPHYR_STORM` by tick and event. Count embedded starts apart from slides. Drawn counts the same particles in the draw list, framed adds the existing one-pixel camera test. No rows means no observed contact. Only a matched film can establish visible contact. Branches, the root plate, rendered bark detail and resting litter are outside this test.
 
 The recorded Wildwood storm event `9537249463940356182` and its surviving neighbour `876186304598` resolve against the same forest. The C++ replay matched 477 reserved volumes, including 73 for this tree, and two fern records and a maple seedling by the log. Three of ten approach points overlap another maple's protected roots. The full approach failed as required. The unoccupied trunk retained all ten pieces of debris. The three rabbit shelters are separate arches.
 

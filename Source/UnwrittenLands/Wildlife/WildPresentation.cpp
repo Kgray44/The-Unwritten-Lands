@@ -513,7 +513,7 @@ void ALivingWilds::Draw(double Now)
                 // Keep the current procedural section and subject. Only swap
                 // draw visibility once the entire posed native body has fit.
                 if (Fit==I && Distance<=12. && Type==Rabbit && Animals.Num()==1)
-                    Cache.Brush.Present(*this,*Island,S,Animals[0],Now,*Mesh);
+                    Cache.Brush.Present(*this,*Island,S,Animals[0],Now,*Mesh,WalkCase.Get());
 #endif
                 ++Submitted;
                 Vertices+=Shape.P.Num();
