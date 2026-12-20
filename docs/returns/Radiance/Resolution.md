@@ -1,5 +1,13 @@
 # RQ01 display scaling and visibility
 
+## Graphics selection review
+
+Core's `b33d3219` and `b1b06786` need separate player-control checks. In the same isolated standalone editor review, add `-RadianceScale` to `-RadianceReview` and use the existing private saved directory guard. Every submitted main family records requested scale, console priority, desktop mode, caps, pixel multiplier and TSR thin-geometry inputs on the game thread. No forced screen percentage for testing player choices. The review does not set any console variable or write the settings. Omit the switch for clean timing or rollback. Public headers only. Use the current `Raster.py` and `Motion.py` dependencies.
+
+`python -B Tools/Radiance/ScaleReview.py <log> <first> <last>` groups consecutive observed states. It requires the matching view and buffer, separates cuts and transitions, and retains divergent frames. Values of −9999 and priorities of −1 mean unavailable. Priority is the high byte of the CVar flags. Values above 2 outrank scalability here. A higher priority override can yield the desired dimensions while making the player control ineffective. A requested automatic scale may coincidentally be full size at 720p. Verify the requests and measured dimensions separately. The thin-geometry flag describes the desktop TSR request only. Confirm pass execution with the renderer separately.
+
+Use 2560×1600 for the first private comparison. Check discarded edits, then Apply for Auto, 75%, 85%, Native and Auto again. Expect 1507×942, 1920×1200, 2176×1360, 2560×1600 and 1507×942 with the unmodified desktop curve. Repeat after reopening Graphics, a quick preset, a scene transition and restart with that same private profile. Separately check a stronger override and a video confirmation rollback. A record without a settings action, actual render or subsequent load cannot establish persistence. These checks are pending in Unreal.
+
 `python -B Tools/Radiance/Raster.py <146R.log> <146S.log>` checks the 958–1245 interval against per-view dimensions and output buffers. Use the two completed private Wildwood cape trials with the original action schedule. It rejects mismatched controls, multiple views and incomplete tracks. This analysis is independent of the paired PIE Observatory, which requires its own host and peer journal. It changes no runtime settings.
 
 ## How the desktop chooses its input size

@@ -12,6 +12,7 @@
 #include "Misc/Parse.h"
 #include "Rendering/SlateRenderer.h"
 #include "RenderingThread.h"
+#include "ScaleReview.h"
 #include "SceneViewExtension.h"
 #include "SceneViewExtensionContext.h"
 #include "Slate/SlateViewportProvider.h"
@@ -209,6 +210,9 @@ public:
         FSubmission Next;
         Next.Frame = Family.FrameCounter;
         Next.Time = FPlatformTime::Seconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        ReviewScale(GEngine->GameViewport->GetWorld(), Next.Frame);
+#endif
         FDynamicResolutionStateInfos Info;
         GEngine->GetDynamicResolutionCurrentStateInfos(Info);
         Next.Dynamic = int32(Info.Status);
