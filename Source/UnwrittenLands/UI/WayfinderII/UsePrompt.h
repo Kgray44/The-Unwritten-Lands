@@ -109,7 +109,7 @@ public:
             const double Turn=FMath::FindDeltaAngleDegrees(PC->PlayerCameraManager->GetCameraRotation().Yaw,Delta.Rotation().Yaw);
             const int M=FMath::Max(1,FMath::RoundToInt(Delta.Size2D()*.01));
             const FString Bearing=FMath::Abs(Turn)<4. ? FString(TEXT("ahead")) :
-                FString::Printf(TEXT("%d° %s"),FMath::RoundToInt(FMath::Abs(Turn)),Turn<0. ? TEXT("left"):TEXT("right"));
+                FString::Printf(TEXT("%d° %s"),int(FMath::RoundToInt(FMath::Abs(Turn))),Turn<0. ? TEXT("left"):TEXT("right"));
             const FString Line=FString::Printf(TEXT("Canoe    %d m    %s"),M,*Bearing);
             const FFieldInk Colour(Player);
             auto* Font=GEngine->GetMediumFont();

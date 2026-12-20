@@ -51,7 +51,7 @@ static void RiverWalk(AHorizonController& PC)
     {
         if (SeatTick>=0)
         {
-            if (Step==SeatTick+16) FScreenshotRequest::RequestScreenshot(true);
+            if (Step==SeatTick+666) FScreenshotRequest::RequestScreenshot(true);
             return;
         }
         if (Reached<0 && Distance>12.)
