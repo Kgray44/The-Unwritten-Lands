@@ -22,9 +22,9 @@ struct Frame
 
 enum class Outcome { Refused, Surface, Spraying };
 
-template<class Guid,class Native,class Water,class Read,class Current,class Publish,class Emit>
-Outcome Present(const Terra::Province::Ground& Ground,const Frame& Now,const Guid& World,
-                const Sheet::Feed& Flow,const Water& Toe,Native Eye,double Humidity,
+template<class Guid,class Native,class Read,class Current,class Publish,class Emit>
+Outcome Present(const Terra::Province::Ground& Ground,const Frame Now,const Guid World,
+                const Sheet::Feed Flow,Native Eye,double Humidity,
                 const Read& Pin,const Current& Live,const Publish& Install,const Emit& Plunge)
 {
     using V=Sheet::P;
@@ -37,7 +37,16 @@ Outcome Present(const Terra::Province::Ground& Ground,const Frame& Now,const Gui
 
     // Contact and mesh must come from the same central wet vertex. A
     // nearby pool sample with the right height is insufficient.
-    const auto& Query=Pin(false,Sheet::Across/2).Query;
+    // Pin returns a frozen vertex record with Query and Water from one
+    // FIslandSample. Snapshot the centre once even for a scratch-backed reader.
+    const auto Centre=Pin(false,Sheet::Across/2);
+    const auto& Toe=Centre.Water;
+    const auto& Query=Centre.Query;
+    const auto Rows=[&](bool Upper,int I)
+    {
+        if (!Upper && I==Sheet::Across/2) return Centre;
+        return Pin(Upper,I);
+    };
     if (!Query.Normal.IsSet() || !Query.CombinedParticleMps.IsSet() || !Query.SurfaceM.IsSet())
         return Outcome::Refused;
     const auto Vec=[](const auto& P){return V{P.X,P.Y,P.Z};};
@@ -49,7 +58,7 @@ Outcome Present(const Terra::Province::Ground& Ground,const Frame& Now,const Gui
     Sheet::Sheet Mesh;
     Outcome Result=Outcome::Refused;
     const auto Accept=[&](double Time,Native View,Native Lip,Native Hit,Native Velocity,
-                          double Rate,double Moisture,const Water& Pool)
+                          double Rate,double Moisture,const auto& Pool)
     {
         const auto Metres=[](V P){return Spray::Point{P.X*.01,P.Y*.01,P.Z*.01};};
         const auto N=Vec(Pool.Normal);
@@ -65,7 +74,7 @@ Outcome Present(const Terra::Province::Ground& Ground,const Frame& Now,const Gui
         if (Live(Now,World) && Plunge(Time,View,Lip,Hit,Velocity,Rate,Moisture,Pool)>0)
             Result=Outcome::Spraying;
     };
-    if (!Sheet::presentWet(*Site,Now.Key,Now.Seconds,Flow,Toe,Mesh,Eye,Humidity,Accept,World,Pin))
+    if (!Sheet::presentWet(*Site,Now.Key,Now.Seconds,Flow,Toe,Mesh,Eye,Humidity,Accept,World,Rows))
         return Outcome::Refused;
     return Result;
 }
