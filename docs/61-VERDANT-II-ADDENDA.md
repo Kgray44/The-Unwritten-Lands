@@ -1,5 +1,25 @@
 # 61 · Existing chat addenda
 
+## Continuous Verdant II work · 19 December owner update
+
+Integration is no longer a stopping point for Verdant II. Keep each submitted revision immutable. While Core integrates it, immediately pursue the next independent implementation or targeted research question. This supersedes parking at a handoff under guide 44 for this work. Keep player priority, bounded storage, the sole Unreal lease and one packaging owner. If a test needs a slot, continue with source, analysis of existing evidence or a different open research question. Identify specific access blockers promptly. Avoid duplicate investigations and polling.
+
+Lead each research return with a gameplay problem, a developer talk or technical paper, a relevant UE5 approach and its limitations, then a focused implementation and a reproducible comparison. Follow through until the change can be experienced in an ordinary world. Report production evidence separately from experiments.
+
+- Terra and Relics cover real source pools, contacts, connected banks, rock layers, eroded cliff geometry, scree and physically supported ledges. Core owns branch flow, downstream conservation, shared water sampling and activation. Driftwood owns sheet geometry and water contact integration. Zephyr owns spray, mist and forest air.
+- Arbor generates the geometry of individual trees from species and growth rules. Biosphere supplies the site before competition and preserves the resulting identity and bounds. Living Landscape batches the actual shapes, keeps nearby understory legible at eye height and checks transitions. Aesthetica handles rock and forest surface materials. Optimization measures real costs and distant continuity.
+- Ecoregions verifies the same repertoire and different geography, including travel between recognizable biomes. Living Wilds covers realistic models, rigs, gaits, feeding and alarm behavior for every species. Maps, both camera teams, Wayfinder and Radiance check the same geography in actual play.
+
+### Research in use
+
+The [self-organizing tree study](https://algorithmicbotany.org/papers/selforg.sig2009.html) models bud competition for space and light. Test branch survival on the crowded side, trunk and fork topology, and crown asymmetry at fixed species and age. Regenerate the same individual after streaming and compare tiers. Rotation, tint and a three-mesh choice cannot satisfy this requirement.
+
+[Epic's Procedural Vegetation Editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-vegetation-editor-in-unreal-engine) is an experimental authoring reference. [GPU PCG](https://dev.epicgames.com/documentation/unreal-engine/using-pcg-with-gpu-processing-in-unreal-engine?lang=en-US) is useful for population work. [AMD's runtime generation study](https://gpuopen.com/download/Real-Time_GPU_Tree_Generation.pdf) suggests testing compact per-tree recipes against storing dense geometry for every tree. Compare memory, streaming stalls, shadows and wind on the actual laptop before choosing a GPU path.
+
+[Guerrilla's placement talk](https://www.guerrilla-games.com/read/gpu-based-procedural-placement-in-horizon-zero-dawn) links environmental layers around a moving player. Compare the two approach shoulders, player-height gaps and canopy independently. Wildwood Fringe146B added 852 shoots but zero in the measured near shoulders. Reject total population as a proxy for the walk.
+
+[Epic's water body documentation](https://dev.epicgames.com/documentation/unreal-engine/water-body-actors-in-unreal-engine) separates river parameters and transitions to other bodies. Derive flow from the routed land and source supply. Count a tributary once at its receiving station. Test a split and rejoin, the last lip, the free fall, the plunge pool and the ocean boundary separately. A rendered falling sheet alone cannot establish a traversable water column.
+
 [Core and new specialist starts](60-VERDANT-II-LAUNCH.md) · [Ownership](58-VERDANT-II-INTEGRATION.md) · [Acceptance routes](59-VERDANT-II-QUALIFICATION.md)
 
 Use only the relevant block in each existing conversation. Core can deliver these directly when supported. Fidelity is an internal bounded review. Core covers Confluence and audio where no separate owner exists. For the two camera assignments, each keeps its own files. No duplicate workers. Unaffected UI, engineering, building, boating and character tracks keep their current mandates and consume admitted interfaces when needed.
