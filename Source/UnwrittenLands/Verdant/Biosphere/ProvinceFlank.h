@@ -39,11 +39,15 @@ struct Adults
             [](const Row& a,std::uint64_t id){return a.Tree.Id<id;});
         if (it==b->Rows.end() || &*it!=&r) return nullptr;
         const auto index=std::size_t(it-b->Rows.begin());
-        const auto& m=b->Models[index];
+        const auto* m=[&]() -> const A::Model::Plan*
+        {
+            if constexpr (requires {b->SpruceAt(index);}) return b->SpruceAt(index);
+            else return b->Models[index] ? &*b->Models[index] : nullptr;
+        }();
         if (!m || !b->Matches(k,index,r.Tree.Id,m->Key) ||
             m->Traits[2]!=std::llround(r.Growth.Exposure*10000.) ||
             m->Traits[3]!=std::llround(r.Growth.Maturity*10000.)) return nullptr;
-        return &*m;
+        return m;
     }
 };
 
@@ -121,6 +125,8 @@ struct Rights
     {
         if (!Current(k)) return {};
         if (p.Mount==Seat::Escarpment || p.Mount==Seat::Canopy101) return false;
+        if constexpr (requires {Parents.Read(k.Forest,0,0)->SpruceAt(0);})
+            if (p.Tree.Form==202 || p.Tree.Form==203) return false;
         return Masks.Bands(k,p,profile);
     }
     template<class Sample,class Plants>

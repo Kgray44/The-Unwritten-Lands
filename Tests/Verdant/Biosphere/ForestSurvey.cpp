@@ -2,6 +2,9 @@
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
 #include "Verdant/Terra/ProvinceGround.h"
+#ifdef V3_MODELS
+#include "ModelSurvey.h"
+#endif
 #ifdef V3_DISTRICTS
 #include "../Ecoregions/DistrictReport.h"
 #endif
@@ -47,6 +50,16 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
     const bool habitats=DistrictReport::Study(key,surface,*atlas);
     std::printf("district coverage=%d\n",int(habitats));
     complete=complete && habitats;
+#endif
+#ifdef V3_MODELS
+    {
+        auto next=key;
+        next.Ecology^=0x5601000000000000ull;
+        const Potential measured{next,land};
+        const F::Surface mixed{chart,land,measured};
+        const auto counts=S::Mixed::Inspect(next,mixed,*atlas);
+        for (const auto n:counts.Emitted) if (n!=4) complete=false;
+    }
 #endif
 #ifdef V3_FLANK
     auto grown=key;

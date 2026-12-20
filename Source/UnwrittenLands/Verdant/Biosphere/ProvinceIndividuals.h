@@ -49,7 +49,7 @@ struct Batch
 namespace Preflight
 {
 template<class Source>
-Record Describe(const Source& src,const Site& site,const Row& row)
+std::optional<Model::Input> Measure(const Source& src,const Site& site,const Row& row)
 {
     const auto& t=row.Tree;
     const auto face=src.Land.Face(t.X,t.Y);
@@ -61,7 +61,14 @@ Record Describe(const Source& src,const Site& site,const Row& row)
     // Winners, tile order, view and live weather cannot affect this input.
     const Model::Input input{t.Id,t.Form,t.Scale,t.Yaw,row.Growth.Exposure,row.Growth.Maturity,
         site.Grade,site.Solar,site.Enclosure,site.Moisture,0.,0.,0.,0.,east,north};
-    return Model::Resolve(input);
+    return input;
+}
+template<class Source>
+Record Describe(const Source& src,const Site& site,const Row& row)
+{
+    const auto input=Measure(src,site,row);
+    if (!input) return {};
+    return Model::Resolve(*input);
 }
 
 struct Storage
