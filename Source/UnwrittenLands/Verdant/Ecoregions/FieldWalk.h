@@ -7,6 +7,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "../WoodlandDisplay.h"
 #include "Walk.h"
+#include "../../../../Tests/Landscape/CanopyWalk.h"
 #include "Pinch.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -372,12 +373,22 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         return true;
     }
     const bool Back=Command.EndsWith(TEXT("Reverse"));
-    const bool Hold=Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
+    const unsigned Arm=Command==(Back ? TEXT("V15CanopyAReverse") : TEXT("V15CanopyA")) ? 1u :
+        Command==(Back ? TEXT("V15CanopyBReverse") : TEXT("V15CanopyB")) ? 2u :
+        Command==(Back ? TEXT("V15CanopyCReverse") : TEXT("V15CanopyC")) ? 3u :
+        Command==(Back ? TEXT("V15CanopyDReverse") : TEXT("V15CanopyD")) ? 4u :
+        Command==(Back ? TEXT("V15CanopyCheckReverse") : TEXT("V15CanopyCheck")) ? 5u : 0u;
+    const auto* Slice=Living::CanopyWalk::Find(Arm,Island.Digest);
+    if (Arm && (!Slice || !Wildwood::ReviewLayer(TEXT("LivingCanopyWalk")) ||
+        Wildwood::ReviewLayer(TEXT("V15Listen")))) return false;
+    const bool Hold=Slice ? Slice->Area==Traverse::Survey::Holdout :
+        Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
     using Traverse::Bypass;
-    const auto Side=Command==(Back ? TEXT("V15PrimaryShelfReverse") : TEXT("V15PrimaryShelf")) ? Bypass::Shelf :
+    const auto Side=Slice ? Slice->Side :
+        Command==(Back ? TEXT("V15PrimaryShelfReverse") : TEXT("V15PrimaryShelf")) ? Bypass::Shelf :
         Command==(Back ? TEXT("V15PrimaryNorthReverse") : TEXT("V15PrimaryNorth")) ? Bypass::North :
         Command==(Back ? TEXT("V15PrimarySouthReverse") : TEXT("V15PrimarySouth")) ? Bypass::South : Bypass::None;
-    if (!Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
+    if (!Slice && !Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
     auto* Walker=PC.GetCharacter();
     const auto* Cap=Walker ? Walker->GetCapsuleComponent() : nullptr;
     const auto* W=Island.ReadyValley();
@@ -393,6 +404,13 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("V15_PINCH side=%u veto=%u x=%.2f y=%.2f maxGrade=%.5f"),
             unsigned(Side),unsigned(Check.Why),Check.X,Check.Y,Check.MaxGrade);
     if (!Route || Route->Path.size()<2) return false;
+    if (Slice)
+    {
+        if (!Living::CanopyWalk::Select(*Slice,*W,*T,*Route)) return false;
+        UE_LOG(LogTemp,Display,TEXT("LL_CROSS arm=%u digest=%08x first=%u last=%u reverse=%d treatment=%d"),
+            Arm,Route->Digest,Slice->First,Slice->First+unsigned(Route->Path.size())-1,int(Back),
+            int(FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))));
+    }
     auto State=MakeShared<Trial>(Back);
     State->Side=Side;
     State->Panorama=Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")) &&

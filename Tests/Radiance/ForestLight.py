@@ -39,7 +39,42 @@ def route(realtime, light="day"):
     return ",".join(f"{k}:{v}" for k, v in sorted(events.items()))
 
 
-def run(key, arm, realtime, ev=None, light="day", crystal=None):
+# Preselected walking and stopped samples. Render frame trails the command by one.
+CANOPY = (1075, 1091, 1107, 1133, 1165, 1196, 1241, 1289, 1341, 1389)
+
+
+def canopy_args(view, hidden, living):
+    if view not in ("up", "forward"):
+        raise ValueError("A hidden stand or candidate requires an explicit canopy view")
+    args = ["-CanopyDepth", "-O11CanopyAudit", "-RadianceCrystal", "-NoCanopyAir",
+            "-CanopyDepthFrames=" + "+".join(map(str, CANOPY))]
+    if view == "forward":
+        args.append("-CanopySight")
+    if hidden:
+        args.append("-CanopyHidden")
+    if living:
+        args.append("-LivingCanopy")
+    return args
+
+
+def check_canopy(data, hidden, living):
+    proofs = ("WOODLAND_SEATS total=8922 missing=0", "WILDWOOD_LITTER bound=1",
+              "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890",
+              "trees=8922 bodies=8594 outside=8598 groups=13 ids=2f28620e5b94821d")
+    if any(p not in data for p in proofs) or "RAD_CANOPY_DROP" in data:
+        raise RuntimeError("Incomplete registered stand or missing depth")
+    for f in CANOPY:
+        station = "Walk" if f < 1219 else "Gold"
+        state = f"RAD_CANOPY_STATE f={f} station={station} visible={int(not hidden)} groups=22 rows=8922"
+        if data.count(state) != 1 or data.count(f"RAD_CANOPY f={f} ") != 1:
+            raise RuntimeError(f"Expected one camera and depth at {f}")
+    for i, name in enumerate(("Pennon", "Drape", "Saddle")):
+        mesh = "SM_" + ("Living" if living else "Canopy") + "_" + name
+        if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
+            raise RuntimeError(f"Missing installed crown {mesh}")
+
+
+def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False):
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -78,6 +113,13 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None):
         cmd.extend(["-RadianceCrystal", "-O11MotionSplit", "-fps=60", "-seconds=31",
                     "-RadianceCapeVelocity", "-RadianceCapeMaterial=/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion",
                     "-ExecCmds=" + ",".join(settings), "-csvExecCmds=" + ",".join(commands + [suffix])])
+    if canopy or hidden or living:
+        if realtime or crystal or light != "day" or arm != "Default":
+            raise ValueError("Canopy comparisons require the fixed ordinary daylight walk")
+        cmd = [v for v in cmd if not str(v).startswith("-ExecCmds=")]
+        cmd.extend(canopy_args(canopy, hidden, living))
+        cmd.append("-ExecCmds=DisableAllScreenMessages,r.DynamicRes.OperationMode 0,"
+                   "r.SecondaryScreenPercentage.GameViewport 100,r.ScreenPercentage 100,CsvProfile FRAMES=1536")
     if ev is not None:
         if realtime or not -10 <= ev <= 16:
             raise ValueError(ev)
@@ -97,6 +139,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None):
             raise RuntimeError("Missing evidence for " + key)
         for tag in ("RAD_SUN", "RAD_FIELD", "RAD_FOG", "RAD_CLOUD", "RAD_VIEW"):
             print(re.findall(tag + r" .*", data)[-1])
+    if canopy:
+        check_canopy(data, hidden, living)
     print("Closed", key)
 
 
@@ -108,5 +152,8 @@ if __name__ == "__main__":
     p.add_argument("--realtime", action="store_true")
     p.add_argument("--ev", type=float)
     p.add_argument("--light", choices=("day", "evening", "golden"), default="day")
+    p.add_argument("--canopy", choices=("up", "forward"))
+    p.add_argument("--hidden", action="store_true")
+    p.add_argument("--living", action="store_true")
     args = p.parse_args()
-    run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal)
+    run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living)

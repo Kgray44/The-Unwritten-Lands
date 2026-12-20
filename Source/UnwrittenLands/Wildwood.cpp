@@ -23,6 +23,8 @@
 #include "StaticMeshCompiler.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
+#include "Misc/Crc.h"
+#include "StaticMeshResources.h"
 #include "Verdant/BankReadback.inl"
 #endif
 #endif
@@ -517,6 +519,44 @@ bool AIsland::PlantWildwood()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Forest::ReviewLayer(TEXT("CanopyDepth")))
                 Group->ComponentTags.AddUnique(FName(TEXT("MainStandDisplay")));
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            // Diagnostic only. The aggregate timer includes these reads. No flush or forced LOD.
+            static const bool PriceCanopy=Verdant::Wildwood::ReviewLayer(TEXT("O11CanopyAudit"));
+            if (PriceCanopy)
+            {
+                uint32 PoseCrc=0;
+                int32 ReadCount=0;
+                for (int32 Index=0;Index<Rows.Num();++Index)
+                {
+                    FTransform ActualPose;
+                    if (!Group->GetInstanceTransform(Index,ActualPose,false) || ActualPose.ContainsNaN()) break;
+                    const FMatrix ActualMatrix=ActualPose.ToMatrixWithScale();
+                    PoseCrc=FCrc::MemCrc32(ActualMatrix.M,int32(sizeof(ActualMatrix.M)),PoseCrc);
+                    ++ReadCount;
+                }
+                int32 BeginFade=0,EndFade=0;
+                Group->GetCullDistances(BeginFade,EndFade);
+                const bool Same=Group->GetStaticMesh()==Display && Group->GetMaterial(0)==Mat;
+                const auto* Render=Display->IsCompiling() ? nullptr : Display->GetRenderData();
+                const int32 Tiers=Render ? Render->LODResources.Num() : 0;
+                FString Geometry;
+                for (int32 Tier=0;Tier<Tiers && Tier<4;++Tier)
+                    Geometry+=FString::Printf(TEXT("%s%d,%d,%d,%.8f"),Tier ? TEXT("|") : TEXT(""),
+                        Display->GetNumVertices(Tier),Display->GetNumTriangles(Tier),Display->GetNumSections(Tier),
+                        double(Render->ScreenSize[Tier].GetValue()));
+                const auto Extent=Display->GetExtendedBounds().BoxExtent;
+                const auto PadLo=Display->GetNegativeBoundsExtension();
+                const auto PadHi=Display->GetPositiveBoundsExtension();
+                UE_LOG(LogTemp,Display,TEXT("O11_CANOPY seed=%d version=%d key=%u code=%u mesh=%s parent=%s n=%d read=%d pose=%08x same=%d shadow=%d collision=%d wpo=%d stop=%d fade=%d,%d scale=%.6f bounds=%.6f extent=%.4f,%.4f,%.4f lo=%.4f,%.4f,%.4f hi=%.4f,%.4f,%.4f nanite=%d tiers=%d geometry=%s"),
+                    int32(Recipe.Seed),int32(Recipe.ForestVersion),DisplayKey,unsigned(F.Code),
+                    *Display->GetName(),*TreeParent->GetName(),Rows.Num(),ReadCount,PoseCrc,int32(Same),
+                    int32(Group->CastShadow),int32(Group->GetCollisionEnabled()!=ECollisionEnabled::NoCollision),
+                    int32(Group->bEvaluateWorldPositionOffset),Group->GetWorldPositionOffsetDisableDistance(),
+                    BeginFade,EndFade,double(Group->GetLODDistanceScale()),double(Group->BoundsScale),
+                    Extent.X,Extent.Y,Extent.Z,PadLo.X,PadLo.Y,PadLo.Z,PadHi.X,PadHi.Y,PadHi.Z,
+                    int32(Display->IsNaniteEnabled()),Tiers,*Geometry);
+            }
 #endif
             if (River)
             {

@@ -1,0 +1,104 @@
+"""Small synthetic masks; no engine or renderer."""
+import base64
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+import zlib
+import numpy as np
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Radiance"))
+import CanopyDepth as cd
+
+
+def packet(mask):
+    buf=np.packbits(mask,bitorder="little").tobytes()
+    parts=[dict(at=str(i),key="1",bits=base64.b64encode(buf[i:i+cd.STEP]).decode())
+           for i in range(0,len(buf),cd.STEP)]
+    return dict(key="1",bytes=str(len(buf)),hits=str(mask.sum()),crc=str(zlib.crc32(buf)),pitch="1664"),parts
+
+
+S=dict(sight="0",source=(24,-48,.5357),c="0,0,1",u="0,1,0",v="-.5625,0,0",jitter="0,0")
+SKY=np.zeros((cd.H,cd.W),bool)
+ADULT=SKY.copy()
+ADULT[:,:800]=True
+
+
+def sample(visible):
+    stamp,parts=packet(ADULT if visible else SKY)
+    head=" ".join(f"{k}={v}" for k,v in stamp.items())
+    lines=["UPLANDS digest=845b1ddb world=204","WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 ok=1",
+           "-CanopyDepthFrames=1091 -CanopyDepth",
+           f"RAD_CANOPY_STATE f=1091 station=Walk visible={int(visible)} groups=22 rows=1000",
+           f"RAD_CANOPY f=1091 {head} sight=0 candidate=0 sim=45.5 dt=0.0416667 rect={cd.FRAME} "
+           "eye=0,0,170 aim=90,0,0 jitter=0,0 c=0,0,1 u=0,1,0 v=-.5625,0,0",
+           "MOTION_CLOTH f=1091 wx=600 wy=200 gust=0 wet=0",
+           f"RAD_VIEW f=1091 key=1 cut=0 primary={cd.FRAME} output={cd.FRAME} secondary=1600,900 "
+           "target=1600,900 aa=4 blur=0 fov=90 jitter=0,0"]
+    for f in (1081,1105):
+        lines.append(f"RAD_SUN f={f} pitch=-24 yaw=132 disk=.5357")
+        for tag in ("SKY","CLOUD","FOG","FIELD"):
+            lines.append(f"RAD_{tag} f={f} id=1 enabled=1")
+    lines.extend(f"RAD_CANOPY_BITS f=1091 key=1 at={p['at']} bits={p['bits']}" for p in parts)
+    return "\n".join(lines+["RAD_STOP pending=0","LogExit: Exiting"])
+
+
+class Masks(unittest.TestCase):
+    def test_roundtrip(self):
+        rng=np.random.default_rng(62712)
+        a=rng.random(SKY.shape)>.63
+        stamp,parts=packet(a)
+        np.testing.assert_array_equal(a,cd.unpack(stamp,parts))
+        for broken in (parts[1:],parts[:-1],parts+[parts[0]],parts[::-1]):
+            with self.assertRaises(ValueError):
+                cd.unpack(stamp,broken)
+        for k in ("key","bytes","hits","pitch","crc"):
+            with self.assertRaises(ValueError):
+                cd.unpack(dict(stamp,**{k:"0"}),parts)
+
+    def test_half(self):
+        hidden=SKY.copy()
+        hidden[:450,800:]=True
+        r=cd.report(S,ADULT|hidden,hidden)
+        self.assertAlmostEqual(r["main"]["sr"],.58869,places=3)
+        self.assertAlmostEqual(r["main"]["adult"],.50)
+        self.assertAlmostEqual(r["main"]["other"],.25)
+        self.assertAlmostEqual(r["main"]["sky"],.25)
+        self.assertIsNone(r["sun"])
+        with self.assertRaises(ValueError):
+            cd.report(S,SKY,hidden)
+
+    def test_sight(self):
+        sight=dict(S,sight="1",c="1,0,0",v="0,0,.5625",source=(0,0,.5357))
+        r=cd.report(sight,ADULT,SKY)
+        self.assertAlmostEqual(r["sun"]["adult"],.5)
+        self.assertAlmostEqual(r["nearSun"]["sky"],.5)
+        self.assertIsNone(cd.report(dict(sight,source=(24,-48,.5357)),SKY,SKY)["sun"])
+        with self.assertRaises(ValueError):
+            cd.project(dict(sight,sight="0"))
+        with self.assertRaises(ValueError):
+            cd.project(dict(S,c="nan,0,1"))
+        with self.assertRaises(ValueError):
+            cd.project(dict(S,v="0,0,0"))
+        cd.project(dict(S,c="-.000225,.0005,1",jitter="-.0005,-.0004"))
+
+    def test_registration(self):
+        samples=[sample(v) for v in (True,False)]
+        with patch.object(Path,"read_text",side_effect=samples):
+            on=cd.read("a",True,False)
+            off=cd.read("b",False,False)
+        self.assertAlmostEqual(cd.paired(on,off)[1091]["main"]["adult"],.5)
+        for key in ("eye","jitter","sim","station","wx","u","source"):
+            changed=dict(off[1091][0],**{key:"wrong"})
+            with self.assertRaises(ValueError):
+                cd.paired(on,{1091:(changed,SKY)})
+        for a,b in (("visible=1","visible=0"),("candidate=0","candidate=1"),("groups=22","groups=0"),
+                    ("primary=0,0,1600","primary=0,0,1336"),("dt=0.0416667","dt=.016"),
+                    ("RAD_STOP","RAD_CANOPY_DROP reason=map\nRAD_STOP"),("RAD_SUN f=1081","RAD_SUN f=1080"),
+                    ("hits=720000","hits=0"),("LogExit","Missing")):
+            with patch.object(Path,"read_text",return_value=samples[0].replace(a,b)),self.assertRaises(ValueError):
+                cd.read("a",True,False)
+
+
+if __name__=="__main__":
+    unittest.main()
