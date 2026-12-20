@@ -43,7 +43,7 @@ def footprint(key,site):
             yield x+dx-.24*sign*r*dy,y+dy+.24*sign*r*dx,.26+.56*fraction(rand)
 
 
-def terrain(offers,grid):
+def terrain(offers,grid,fixture=footprint):
     require(hashlib.sha256(offers.read_bytes()).hexdigest()=='be47279eaff90581028002be5a52d58322f170452edd70ee91a85554f9ef9bc0','mouths')
     data=grid.read_bytes()
     require(hashlib.sha256(data).hexdigest()=='eaaeac7e0dd18def7606ebf02050ec684e6252afc6e0719abda51415b02af752','grid')
@@ -70,7 +70,7 @@ def terrain(offers,grid):
             return a*along+b*across-bed(a,b)
         worst=max(abs(residual(a,b)) for a in (-20,0,20) for b in (-12,0,12))
         require(math.hypot(along,across)<=.255 and worst<=.12,'bad feed plane')
-        clip=list(footprint(key,int(row['Id'])))
+        clip=list(fixture(key,int(row['Id'])))
         require(len(clip)==392,'wrong number of points')
         require(all(abs(a)<20. and abs(b)<12. for a,b,h in clip),'mark outside tested contact')
         require(all((residual(a,b)+h)*h>0. for a,b,h in clip),'floating rim or buried mark')

@@ -25,6 +25,10 @@ private:
     TArray<FMatrix44f> Matrices;
     TArray<FVector3f> Skin;
     void ReleaseBody();
+    int32 OutsideLeg=INDEX_NONE;
+    bool RunIn=false;
+    bool Listening=false;
+    double ListeningPitch[4]={};
     bool Rejected=false;
     double Last=-1.;
 };

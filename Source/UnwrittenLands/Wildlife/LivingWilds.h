@@ -337,7 +337,8 @@ private:
     TSharedPtr<FWildWalk> WalkCase;
     int32 BrushIndex=INDEX_NONE;
     bool BrushFloor(int32 Index) const;
-    void WalkShelter(double Now);
+    void WalkShelter(double Now,int32& CheckSite,const TCHAR*& CheckView);
+    void InspectWalkSubject(double Now,int32 SiteIndex,const TCHAR* Label) const;
     void RemoveWalkBlock();
     void ClearFeeding(uint64 Generation);
     bool InspectFeeding(int32 Index,const APlayerController& PC,const FVector& Eye);

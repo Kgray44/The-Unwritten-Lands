@@ -191,13 +191,14 @@ bool UWildlifeWorld::ReviewWarren(const FString& Name,const FString& Mode)
     return true;
 }
 
-void ALivingWilds::WalkShelter(double Now)
+void ALivingWilds::WalkShelter(double Now,int32& CheckSite,const TCHAR*& CheckView)
 {
     using namespace Wilds;
     using Warren::Step;
     using Walk::Leg;
     using Walk::Goal;
     auto& Test=*WalkCase;
+    CheckSite=Test.Index;
     auto* PC=GetWorld()->GetFirstPlayerController();
     auto* Walker=Test.Walker.Get();
     const auto Stop=[&](const TCHAR* Why)
@@ -287,6 +288,7 @@ void ALivingWilds::WalkShelter(double Now)
                 FRotator Look;
                 PC->GetPlayerViewPoint(Eye,Look);
                 if (!InspectShelter(Test.Index,Now,Eye,TEXT("approach"))) return Stop(TEXT("approach_fit"));
+                CheckView=TEXT("approach");
             }
             Record(TEXT("inside"));
             Advance(Test.NearTracks?Leg::ReadTracks:Leg::Pause);
@@ -387,6 +389,7 @@ void ALivingWilds::WalkShelter(double Now)
             if (Now-Test.UnseenSince<.75) return;
             UE_LOG(LogTemp,Display,TEXT("WILDS_UNSEEN key=%u generation=%llu dot=%.3f held=%.3f"),
                 S.Key,Test.Generation,Dot,Now-Test.UnseenSince);
+            CheckView=TEXT("away");
             PC->SetControlRotation(ToRabbit.Rotation());
             Advance(Leg::LookBack);
             return;
@@ -402,6 +405,7 @@ void ALivingWilds::WalkShelter(double Now)
         {
             if ((Look.Vector()|ToRabbit.GetSafeNormal())<.96 || Along<.32 || Along>1. ||
                 !InspectShelter(Test.Index,Now,Eye,TEXT("roof"))) return Stop(TEXT("roof_fit"));
+            CheckView=TEXT("roof");
             FScreenshotRequest::RequestScreenshot(false);
             Test.FeetAtTurn=Body;
             Advance(Leg::LookAway);
@@ -421,6 +425,7 @@ void ALivingWilds::WalkShelter(double Now)
             {
                 if (FScreenshotRequest::IsScreenshotRequested() ||
                     !InspectShelter(Test.Index,Now,Eye,TEXT("return"))) return Stop(TEXT("return_capture"));
+                CheckView=TEXT("return");
                 Test.ReturnFrame=GFrameCounter;
                 FScreenshotRequest::RequestScreenshot(false);
                 return;

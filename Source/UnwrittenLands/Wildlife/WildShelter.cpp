@@ -16,6 +16,9 @@
 #include "WildSupport.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
+#include "WildEcology.h"
 
 namespace Wilds::Warren
 {
@@ -342,6 +345,63 @@ void UWildlifeWorld::WithdrawWarrens(const AIsland& Land,uint64 Generation)
 }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Audit only. WalkShelter marked a real eye on this tick. Wait for Draw
+// to replace last frame's subjects before using the Journal's public query.
+// No camera or observation state is written, even on a failed sample.
+void ALivingWilds::InspectWalkSubject(double Now,int32 SiteIndex,const TCHAR* Label) const
+{
+#if __has_include("../Verdant/Relics/WoodBodiesUE.h")
+    const auto* PC=GetWorld()->GetFirstPlayerController();
+    const auto* Registry=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    if (!PC || !PC->PlayerCameraManager || !PC->GetCharacter() || PC->GetViewTarget()!=PC->GetCharacter() ||
+        !Registry || !SheltersCurrent() || !Census.Sites.IsValidIndex(SiteIndex) ||
+        Census.World!=Island->WorldId || !Registry->PresentationFor(Census.World)) return;
+    const auto& S=Census.Sites[SiteIndex];
+    if (S.Key!=2712963596u || S.ShelterGeneration!=Shelters->Generation ||
+        S.Den.Phase!=Wilds::Warren::Step::Wait) return;
+    const auto* Seat=Shelters->Live.FindByPredicate([SiteIndex](const auto& Den)
+        {return Den.Resident==SiteIndex;});
+    if (!Seat || Seat->Proof.Event!=10167019767438754ull || Seat->Instance!=0) return;
+    const auto Id=Wilds::Member(S.Key,0);
+    const FWildSubject* Current=nullptr;
+    for (const auto& Subject:Registry->Subjects())
+    {
+        if (Subject.World!=Census.World) return;
+        if (Subject.Id!=Id) continue;
+        if (Current || Subject.Species!=TEXT("Brush rabbit")) return;
+        Current=&Subject;
+    }
+    if (!Current || Current->Center.ContainsNaN()) return;
+    const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
+    const auto Direction=View.Rotation.Vector();
+    const FVector Delta=Current->Center-View.Location;
+    if (Delta.ContainsNaN() || Delta.IsNearlyZero() || Direction.ContainsNaN()) return;
+    const auto Identify=[&](const FVector& Ray)
+    {
+        FWildSubject Hit{};
+        if (!Registry->Observe(View.Location,Ray,Hit)) return 0;
+        if (Hit.World!=Census.World || Hit.Id!=Id) return 2;
+        return Hit.Species==Current->Species && Hit.Center.Equals(Current->Center,.001) &&
+               Hit.RadiusCm==Current->RadiusCm ? 1 : 3;
+    };
+    const int32 Actual=Identify(Direction);
+    // A separate diagnostic direction isolates cover from player aim.
+    const int32 Centred=Identify(Delta);
+    FHitResult Block;
+    const bool Obstructed=GetWorld()->LineTraceSingleByChannel(Block,View.Location,
+        Current->Center,ECC_Visibility,FCollisionQueryParams::DefaultQueryParam);
+    const int32 Gate=!Obstructed ? 0 :
+        (Block.GetComponent()==Seat->Mesh.Get() && Block.Item==Seat->Instance ? 1 : 2);
+    const auto Pose=Wilds::Warren::Physical::Local(Seat->Proof.Pose)*Island->GetActorTransform();
+    const FVector Expected=S.RabbitPoint(Now)+FVector(0.,0.,11.82*(.94+.12*Wilds::Unit(Id))+.12);
+    UE_LOG(LogTemp,Display,TEXT("WILDS_WITNESS view=%s key=%u generation=%llu world=%s serial=%llu id=%u t=%.6f eye=%s radius=%.4f error=%.5f range=%.4f dot=%.6f miss=%.4f gate=%d centre=%d actual=%d"),
+        Label,S.Key,Shelters->Generation,*Census.World.ToString(EGuidFormats::Digits),
+        Registry->PresentationFor(Census.World),Id,Now,*Pose.InverseTransformPosition(View.Location).ToString(),
+        Current->RadiusCm,FVector::Distance(Current->Center,Expected),Delta.Size(),(Direction|Delta.GetSafeNormal()),
+        (Delta-Direction*(Direction|Delta)).Size(),Gate,Centred,Actual);
+#endif
+}
+
 bool ALivingWilds::BrushFloor(int32 Index) const
 {
 #if __has_include("../Verdant/Relics/WoodBodiesUE.h") && __has_include("../Verdant/Relics/Rib3303.h")

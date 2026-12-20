@@ -9,12 +9,64 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace Wilds::Tracks
 {
+inline bool ClosePrint(uint32 Key)
+{
+    return Key==2712963596u && FParse::Param(FCommandLine::Get(),TEXT("WarrenReadTracks")) &&
+           FParse::Param(FCommandLine::Get(),TEXT("WarrenRelief"));
+}
+
+// Four impressions in a resting paw. The faint outside toe leaves only
+// a short lip. A smaller heel preserves a soil bridge to the toes. The
+// seed passed back must still give the seven original cuttings.
+inline void RestingPaw(Skin& SkinOut,const Print& Paw,const Bed& Plane,uint32 Pattern)
+{
+    const auto Dark=Pigment(0x2b211c),Earth=Pigment(0x493627),Dry=Pigment(0xb18b59);
+    const auto Up=FVector(-Plane.Along,-Plane.Across,1.).GetSafeNormal();
+    const double Side=Paw.Y<0.?-1.:1.;
+    const auto Mark=[&](double X,double Y,double A,double B,int32 Sides,bool Faint)
+    {
+        const int32 Start=SkinOut.P.Num();
+        const auto Point=[&](double DX,double DY,double H)
+        {
+            return FVector(X+DX,Y+DY,Plane.At(X+DX,Y+DY)+H);
+        };
+        SkinOut.Vertex(Point(0.,0.,.15),Up,Faint?Earth:Dark);
+        const int32 Stride=Faint?2:3;
+        for (int32 J=0; J<Sides; ++J)
+        {
+            const double Angle=UE_DOUBLE_PI*2.*J/Sides;
+            const double R=.93+.10*Unit(++Pattern);
+            const double DX=A*R*FMath::Cos(Angle),DY=B*R*FMath::Sin(Angle);
+            const auto Across=FVector(DX/(A*A),DY/(B*B),0.).GetSafeNormal();
+            const auto Inner=(Up-.24*Across).GetSafeNormal();
+            const auto Outer=(Up+.42*Across).GetSafeNormal();
+            if (!Faint)
+                SkinOut.Vertex(Point(.73*DX,.73*DY,.18),Inner,Earth);
+            const double Height=Faint?.24:.31+.10*Unit(Pattern^0xe10bu);
+            SkinOut.Vertex(Point(DX,DY,Height),Up,(Pattern&3u)?Dry:Earth);
+            SkinOut.Vertex(Point(1.12*DX,1.12*DY,-.13),Outer,Earth);
+            const int32 U=Start+1+Stride*J,V=Start+1+Stride*((J+1)%Sides);
+            SkinOut.Tri.Append({Start,V,U});
+            SkinOut.Quad(U,V,V+1,U+1);
+            if (!Faint) SkinOut.Quad(U+1,V+1,V+2,U+2);
+        }
+    };
+    const double A=Paw.Length,B=Paw.Width;
+    Mark(Paw.X-.12*A,Paw.Y,.705*A,.965*B,11,false);
+    Mark(Paw.X+.70*A,Paw.Y-Side*.66*B,.116*A,.175*B,5,false);
+    Mark(Paw.X+.87*A,Paw.Y-Side*.22*B,.152*A,.180*B,5,false);
+    Mark(Paw.X+.84*A,Paw.Y+Side*.22*B,.143*A,.172*B,5,false);
+    Mark(Paw.X+.68*A,Paw.Y+Side*.66*B,.122*A,.168*B,4,true);
+}
+
 // Low relief only. A darker worn centre with a ragged rim, small toe
 // marks and short cuttings on the soil. No plant placement or terrain edit.
-inline void Draw(Skin& skin,const Sign& s,const Bed& plane)
+inline void Draw(Skin& skin,const Sign& s,const Bed& plane,bool Relief)
 {
     const auto soil=Pigment(0x483325),rim=Pigment(0x816443),dust=Pigment(0x634831);
     const auto stem=Pigment(0x868641),cut=Pigment(0xc6bb79);
@@ -44,6 +96,12 @@ inline void Draw(Skin& skin,const Sign& s,const Bed& plane)
     };
     for (const auto& paw:s.Paws)
     {
+        if (Relief)
+        {
+            RestingPaw(skin,paw,plane,Scramble(seed));
+            seed+=29u; // Legacy draws for one heel and three small marks.
+            continue;
+        }
         pad(paw.X-.12*paw.Length,paw.Y,.82*paw.Length,paw.Width,11);
         for (int toe=-1;toe<=1;++toe)
             pad(paw.X+(toe?.77:.88)*paw.Length,paw.Y+.59*toe*paw.Width,
@@ -86,8 +144,9 @@ inline UProceduralMeshComponent* Submit(ALivingWilds& owner,const AIsland& land,
 
     Skin skin;
     skin.Begin();
-    Draw(skin,*sign,*bed);
-    if (skin.P.Num()!=406 || skin.Tri.Num()!=608*3) return nullptr;
+    const bool Relief=ClosePrint(resident.Key);
+    Draw(skin,*sign,*bed,Relief);
+    if (skin.P.Num()!=406 || skin.Tri.Num()!=(Relief?596:608)*3) return nullptr;
     auto* mesh=NewObject<UProceduralMeshComponent>(&owner,NAME_None,RF_Transient);
     mesh->SetCanEverAffectNavigation(false);
     mesh->SetMobility(EComponentMobility::Movable);
@@ -175,7 +234,7 @@ inline bool AtEye(const LocalSign& Patch,const FWildSite& S,ALivingWilds& Owner,
     const auto* Section=Mesh->GetProcMeshSection(0);
     const auto Expected=Impression(S.Key,S.FeedingSite);
     if (!Expected || !Section || Section->bEnableCollision || Section->ProcVertexBuffer.Num()!=406 ||
-        Section->ProcIndexBuffer.Num()!=608*3 || !PC.GetPawn()) return false;
+        Section->ProcIndexBuffer.Num()!=(ClosePrint(S.Key)?596:608)*3 || !PC.GetPawn()) return false;
 
     int32 Width=0,Height=0;
     PC.GetViewportSize(Width,Height);
@@ -211,6 +270,27 @@ inline bool AtEye(const LocalSign& Patch,const FWildSite& S,ALivingWilds& Owner,
         Stems+=int32(Visible((V[K+2].Position+V[K+3].Position)*.5));
     }
     const auto Span=Bounds.bIsValid ? Bounds.GetSize() : FVector2D::ZeroVector;
+    if (ClosePrint(S.Key))
+    {
+        int32 Seen=0;
+        for (int32 I=0; I<4; ++I)
+        {
+            const auto& Paw=Expected->Paws[I];
+            const double Side=Paw.Y<0.?-1.:1.;
+            constexpr double ToeX[]={.70,.87,.84,.68};
+            constexpr double ToeY[]={-.66,-.22,.22,.66};
+            for (int32 J=0; J<4; ++J)
+            {
+                const FVector P=V[I*91+34+16*J].Position;
+                if (FMath::Abs(P.X-Paw.X-ToeX[J]*Paw.Length)>.001 ||
+                    FMath::Abs(P.Y-Paw.Y-Side*ToeY[J]*Paw.Width)>.001) return false;
+                Seen+=int32(Visible(P));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("WILDS_RELIEF key=%u generation=%llu pattern=%u mesh=%u clear=%d triangles=%d"),
+            S.Key,Patch.Generation,Expected->Pattern,uint32(Mesh->GetUniqueID()),Seen,Section->ProcIndexBuffer.Num()/3);
+        if (Seen!=16) return false;
+    }
     UE_LOG(LogTemp,Display,TEXT("WILDS_MARK key=%u animal=%u site=%llu generation=%llu pattern=%u mesh=%u pads=%d stems=%d width=%d height=%d span_px=%.3f,%.3f"),
         S.Key,Expected->Animal,S.FeedingSite,S.ShelterGeneration,Expected->Pattern,
         uint32(Mesh->GetUniqueID()),Pads,Stems,Width,Height,Span.X,Span.Y);

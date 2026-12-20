@@ -21,6 +21,8 @@
 #include "Rendering/ColorVertexBuffer.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/SkinWeightVertexBuffer.h"
+#include "CollisionQueryParams.h"
+#include "WildBrushArrival.h"
 
 namespace Wilds::BrushWalk
 {
@@ -177,7 +179,75 @@ static bool Coat(const USkeletalMesh& Model,uint64 Generation)
     return Unique==1660 && Wet==120 && Stamp==6353926943150300019ull;
 }
 
-static bool PoseBody(UPoseableMeshComponent& Body,const UAnimSequence& Clip,double Phase)
+// A parked rabbit samples the air only as the existing host's quiet
+// deadline approaches. Reapproach pushes the deadline out again. There
+// is no camera input, extra perception query, new AI clock or exit vote.
+static bool ListenStep(double (&Pitch)[4],double Remaining,bool Waiting)
+{
+    if (!FMath::IsFinite(Remaining)) return false;
+    const auto Ease=[](double X)
+    {
+        X=FMath::Clamp(X,0.,1.);
+        return X*X*(3.-2.*X);
+    };
+    const double T=3.-Remaining;
+    const auto Check=[&](double Begin,double Peak,double End)
+    {
+        return Ease((T-Begin)/(Peak-Begin))*Ease((End-T)/(End-Peak));
+    };
+    const double Sniff=Check(.41,.85,2.16);
+    const double Wanted[]={
+        -.061*Sniff,
+        .254*Check(0.,.34,1.26),
+        .207*Check(.67,1.03,1.94),
+        -.088*Sniff*FMath::Sin((T-.41)*17.)
+    };
+    // Max local change per accepted 24 Hz frame. A resumed disturbance
+    // settles even at maximum extension in four samples.
+    constexpr double Limit[]={.016,.064,.052,.052};
+    for (int32 Index=0; Index<4; ++Index)
+    {
+        double& P=Pitch[Index];
+        if (!FMath::IsFinite(P) || !FMath::IsFinite(Wanted[Index])) return false;
+        if (!Waiting)
+        {
+            // Any real exit should have reached the unmodified LowHold
+            // well before the pivot. Never carry an edit into a moving leg.
+            if (P!=0.) return false;
+            continue;
+        }
+        const double Delta=Wanted[Index]-P;
+        P=FMath::Abs(Delta)<=Limit[Index] ? Wanted[Index] :
+            P+FMath::Clamp(Delta,-Limit[Index],Limit[Index]);
+    }
+    return true;
+}
+
+static bool ApplyListen(UPoseableMeshComponent& Body,const USkeletalMesh& Model,const double (&Pitch)[4])
+{
+    const auto& Ref=Model.GetRefSkeleton();
+    auto& Local=Body.BoneSpaceTransforms;
+    if (Ref.GetNum()!=Local.Num()) return false;
+    static const FName Names[]={TEXT("neck"),TEXT("ear_left"),TEXT("ear_right"),TEXT("nose")};
+    for (int32 I=0; I<4; ++I)
+    {
+        if (Pitch[I]==0.) continue;
+        const int32 J=Ref.FindBoneIndex(Names[I]);
+        if (!Local.IsValidIndex(J)) return false;
+        const int32 Parent=Ref.GetParentIndex(J);
+        if (!Local.IsValidIndex(Parent)) return false;
+        // A native import can reorient joint axes. The source bind is
+        // translation-only. Express component lateral in parent bind space.
+        const auto Axis=Ref.GetBoneAbsoluteTransform(Parent).GetRotation().UnrotateVector(FVector::RightVector);
+        if (!Axis.IsNormalized()) return false;
+        Local[J].SetRotation(FQuat(Axis,Pitch[I])*Local[J].GetRotation());
+        if (!Local[J].IsValid()) return false;
+    }
+    return true;
+}
+
+static bool PoseBody(UPoseableMeshComponent& Body,const UAnimSequence& Clip,double Phase,
+                     const USkeletalMesh& Model,const double (&Pitch)[4],bool Apply)
 {
     auto& Bones=Body.RequiredBones;
     auto& Local=Body.BoneSpaceTransforms;
@@ -201,6 +271,7 @@ static bool PoseBody(UPoseableMeshComponent& Body,const UAnimSequence& Clip,doub
             !T.GetScale3D().Equals(FVector::OneVector,.0001)) return false;
         Local[Index]=T;
     }
+    if (Apply && !ApplyListen(Body,Model,Pitch)) return false;
     Body.RefreshBoneTransforms();
     return true;
 }
@@ -261,8 +332,12 @@ void FWildBrushWalk::Clear()
         UE_LOG(LogTemp,Display,TEXT("WILDS_BRUSH end=%llu sampled=%d rejected=%d"),
             Generation,int32(Last>=0.),int32(Rejected));
     Generation=0;
-    Last=-1.;
     Rejected=false;
+    RunIn=false;
+    Listening=false;
+    for (double& V:ListeningPitch) V=0.;
+    OutsideLeg=INDEX_NONE;
+    Last=-1.;
 }
 
 void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWildSite& Site,
@@ -287,6 +362,8 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     {
         Clear();
         Generation=Site.ShelterGeneration;
+        Listening=FParse::Param(FCommandLine::Get(),TEXT("WarrenListen"));
+        RunIn=FParse::Param(FCommandLine::Get(),TEXT("WarrenApproach"));
         const FSoftObjectPath Name(FString(B::Folder)+TEXT("DA_BrushWalk.DA_BrushWalk"));
         Load=UAssetManager::GetStreamableManager().RequestAsyncLoad(Name);
         UE_LOG(LogTemp,Display,TEXT("WILDS_BRUSH begin=%llu key=%u id=%u world=%s event=%llu"),
@@ -299,7 +376,12 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
         Rejected=true;
         ReleaseBody();
     };
-    if (Last<0. && (Site.Den.Phase==Step::Free || Site.Den.Phase==Step::Approach)) return;
+    const bool Exterior=Site.Den.Phase==Step::Free || Site.Den.Phase==Step::Approach;
+    if (Last<0. && Exterior && !RunIn) return;
+    // Stream during the planted wait only. A late asset must never enter
+    // halfway through either hop, even if the first bound has not lifted.
+    if (RunIn && Last<0. && Site.Den.Phase==Step::Free && Load && Load->IsActive() &&
+        !Load->HasLoadCompleted()) return;
     if (!Animal.Valid || !Load || !Load->IsActive() || !Load->HasLoadCompleted()) return Fail(TEXT("pending"));
     auto* Study=Cast<UWildRigStudy>(Load->GetLoadedAsset());
     if (!IsValid(Study)) return Fail(TEXT("asset"));
@@ -312,9 +394,25 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     const auto Frame=FRotationMatrix::MakeFromXZ(In-FVector::UpVector*((In|Up)/Up.Z),Up).ToQuat();
     const FTransform Lane(Frame,Lip);
     if (!Lane.IsValid()) return Fail(TEXT("mount"));
-    const auto Part=B::Select(Site,Lane,Now);
-    if (!Part.Role || (Last<0. && (FCString::Strcmp(Part.Role,TEXT("EnterFold"))!=0 || Part.Phase>.001)) ||
-        (Last>=0. && !FMath::IsNearlyEqual(Now-Last,1./24.,.0001))) return Fail(TEXT("leg"));
+    const double Size=.94+.12*Wilds::Unit(Id);
+    B::Arrival::Hop Hop;
+    FQuat Support=Frame;
+    B::Sample Part;
+    if (RunIn && Exterior)
+    {
+        if (!B::Arrival::Resolve(Site,Now,OutsideLeg,Map,In,Size,Support,Hop))
+            return Fail(TEXT("approach"));
+        Part={TEXT("Bound"),Hop.U};
+    }
+    else
+    {
+        Part=B::Select(Site,Lane,Now);
+        if (!Part.Role || (RunIn && OutsideLeg<2)) return Fail(TEXT("leg"));
+        if ((Last<0. || (RunIn && OutsideLeg==2)) &&
+            (FCString::Strcmp(Part.Role,TEXT("EnterFold"))!=0 || Part.Phase>.001))
+            return Fail(TEXT("fold"));
+    }
+    if (Last>=0. && !FMath::IsNearlyEqual(Now-Last,1./24.,.0001)) return Fail(TEXT("cadence"));
     const FName Role(Part.Role);
     const auto* Clip=Study->ReviewedRoles.FindRef(Role).Get();
     if (!B::Ready(*Study,Clip) ||
@@ -323,9 +421,8 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     if (Last<0. && FParse::Param(FCommandLine::Get(),TEXT("WarrenCoatAudit")) &&
         !B::Coat(*Study->AuthorBody.Get(),Generation)) return Fail(TEXT("coat"));
     const double Yaw=FMath::FindDeltaAngleDegrees(In.Rotation().Yaw,Site.RabbitYaw(Now));
-    const double Size=.94+.12*Wilds::Unit(Id);
     const FVector Origin=Animal.Position-FVector::UpVector*(11.82*Size);
-    const FTransform Placement(Frame*FQuat(FVector::UpVector,FMath::DegreesToRadians(Yaw)),Origin,FVector(Size));
+    const FTransform Placement(Support*FQuat(FVector::UpVector,FMath::DegreesToRadians(Yaw)),Origin,FVector(Size));
     if (!Placement.IsValid()) return Fail(TEXT("transform"));
     auto* Current=Body.Get();
     if (!Current)
@@ -350,7 +447,16 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
         (Last>=0. && Fallback.Get()!=&Original)) return Fail(TEXT("component"));
     Current->SetWorldTransform(Placement);
     Current->UpdateLODStatus();
-    if (!B::PoseBody(*Current,*Clip,Part.Phase)) return Fail(TEXT("pose"));
+    const bool Holding=Listening && FCString::Strcmp(Part.Role,TEXT("LowHold"))==0;
+    const bool Quiet=Holding && Site.Den.Phase==Step::Wait;
+    const double Remaining=Site.Den.QuietUntil-Now;
+    if (Listening && !B::ListenStep(ListeningPitch,Remaining,Quiet)) return Fail(TEXT("listening"));
+    if (!B::PoseBody(*Current,*Clip,Part.Phase,*Study->AuthorBody.Get(),ListeningPitch,Quiet))
+        return Fail(TEXT("pose"));
+    double Slack=0.,Slip=0.;
+    int32 Loaded=0;
+    if (RunIn && Exterior && !B::Arrival::Plant(*Current,*Study->AuthorBody.Get(),Hop,Slack,Loaded,Slip))
+        return Fail(TEXT("limb"));
     const auto& L=Study->AuthorBody->GetResourceForRendering()->LODRenderData[0];
     auto* Weights=Current->GetSkinWeightBuffer(0);
     if (Weights!=L.GetSkinWeightVertexBuffer()) return Fail(TEXT("weights"));
@@ -360,7 +466,9 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     USkinnedMeshComponent::ComputeSkinnedPositions(Current,Skin,Matrices,L,*Weights);
     double Ground=0.,Other=0.;
     if (Skin.Num()!=int32(L.GetNumVertices()) ||
-        !B::Clearance(Map,Lane,Current->GetComponentTransform(),Skin,Ground,Other))
+        !(RunIn && Exterior ?
+            B::Arrival::Clear(*Owner.GetWorld(),Map,Lane,Current->GetComponentTransform(),Skin,Ground,Other) :
+            B::Clearance(Map,Lane,Current->GetComponentTransform(),Skin,Ground,Other)))
     {
         UE_LOG(LogTemp,Display,TEXT("WILDS_BRUSH outside=%.5f other=%.5f role=%s"),Ground,Other,Part.Role);
         return Fail(TEXT("contact"));
@@ -374,12 +482,100 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
         Original.SetHiddenInGame(true);
     }
     Last=Now;
+    if (RunIn && Exterior)
+    {
+        OutsideLeg=Hop.Leg;
+        UE_LOG(LogTemp,Display,TEXT("WILDS_RUN leg=%d generation=%llu time=%.6f phase=%.7f yaw=%.5f listen=%.6f vertices=%d slack=%.6f loaded=%d slip=%.6f ground=%.6f other=%.6f origin=%.4f,%.4f,%.4f"),
+            Hop.Leg,Generation,Now,Hop.U,Yaw,Hop.Listen,Skin.Num(),Slack,Loaded,Slip,Ground,Other,Origin.X,Origin.Y,Origin.Z);
+        return;
+    }
+    if (RunIn) OutsideLeg=3;
+    if (Holding)
+    {
+        UE_LOG(LogTemp,Display,TEXT("WILDS_LISTEN generation=%llu time=%.6f waiting=%d remaining=%.9f pitch=%.9f,%.9f,%.9f,%.9f"),
+            Generation,Now,int32(Quiet),Remaining,ListeningPitch[0],ListeningPitch[1],ListeningPitch[2],ListeningPitch[3]);
+    }
     UE_LOG(LogTemp,Display,TEXT("WILDS_BRUSH role=%s u=%.7f yaw=%.5f time=%.6f generation=%llu vertices=%d ground=%.6f other=%.6f origin=%.4f,%.4f,%.4f"),
         Part.Role,Part.Phase,Yaw,Now,Generation,Skin.Num(),Ground,Other,Origin.X,Origin.Y,Origin.Z);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBrushListenClock,"Genesis.Wilds.BrushListenClock",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBrushListenClock::RunTest(const FString&)
+{
+    namespace B=Wilds::BrushWalk;
+    double Q[4]={};
+    TestTrue(TEXT("guarded"),B::ListenStep(Q,3.5,true) && Q[1]==0.);
+    double Peaks[4]={};
+    for (int32 I=0; I<=72; ++I)
+    {
+        TestTrue(TEXT("settled"),B::ListenStep(Q,3.-I/24.,true));
+        for (int32 J=0; J<4; ++J) Peaks[J]=FMath::Max(Peaks[J],FMath::Abs(Q[J]));
+        double Cut[4]={Q[0],Q[1],Q[2],Q[3]};
+        for (int32 J=0; J<4; ++J) TestTrue(TEXT("return"),B::ListenStep(Cut,4.,true));
+        TestTrue(TEXT("neutral"),B::ListenStep(Cut,0.,false));
+    }
+    TestTrue(TEXT("all four joints"),Peaks[0]>.06 && Peaks[1]>.25 && Peaks[2]>.20 && Peaks[3]>.06);
+    TestTrue(TEXT("leave"),B::ListenStep(Q,0.,false));
+    Q[3]=.01;
+    TestFalse(TEXT("stale motion"),B::ListenStep(Q,0.,false));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBrushArrivalClock,"Genesis.Wilds.BrushArrivalClock",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBrushArrivalClock::RunTest(const FString&)
+{
+    namespace A=Wilds::BrushWalk::Arrival;
+    using Step=Wilds::Warren::Step;
+    FWildSite Site;
+    auto& L=Site.RabbitLeg.AddDefaulted_GetRef();
+    const FVector In(.5908835846268512,-.806756834131898,0.);
+    const FVector Start(-30156.214,23983.698,835.658);
+    const FVector Gather(-30014.781,23898.718,842.789);
+    const FVector Finish(-29964.108,23868.272,840.768);
+    FQuat Frame=FQuat::Identity;
+    const auto Sample=[&](int32 Previous,double Age,int32 Expected,double Phase)
+    {
+        A::Hop H;
+        return A::Resolve(Site,Age,Previous,FTransform::Identity,In,.96189456,Frame,H) &&
+            H.Leg==Expected && FMath::Abs(H.U-Phase)<.00001;
+    };
+    L.bFeeding=true;
+    L.From=FVector(-30095.63,23923.22,840.);
+    L.To=Start;
+    L.Duration=.46f;
+    Site.Den.Phase=Step::Free;
+    TestTrue(TEXT("planted"),Sample(INDEX_NONE,1.,0,0.));
+    TestFalse(TEXT("still feeding"),Sample(INDEX_NONE,.08,0,0.));
+    L.StartYaw=float(Site.RabbitYaw(1.));
+    L.From=Start;
+    L.To=Gather;
+    L.bFeeding=false;
+    L.Duration=.26f;
+    Site.Den.Phase=Step::Approach;
+    TestFalse(TEXT("late model"),Sample(INDEX_NONE,0.,1,0.));
+    TestTrue(TEXT("listening"),Sample(0,-.221,1,0.));
+    TestTrue(TEXT("turn"),Sample(1,.13,1,.5));
+    L.InitialLift=1.f;
+    TestFalse(TEXT("midair recut"),Sample(1,0.,1,0.));
+    L.InitialLift=0.f;
+    L.StartYaw=float(Site.RabbitYaw(.26));
+    L.From=Gather;
+    L.To=Finish;
+    TestFalse(TEXT("skipped bound"),Sample(0,.13,2,.5));
+    TestTrue(TEXT("cross ridge"),Sample(1,.13,2,.5));
+    TestTrue(TEXT("land"),Sample(2,.26,2,1.));
+    TestTrue(TEXT("threshold normal"),Frame.GetUpVector().Equals(FVector(.02,-.095,1.).GetSafeNormal(),.00001));
+    L.To.X+=.02;
+    TestFalse(TEXT("different landing"),Sample(2,.26,2,1.));
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBrushWalkClock,"Genesis.Wilds.BrushWalkClock",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

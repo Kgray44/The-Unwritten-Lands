@@ -5,6 +5,59 @@
 // study. This can fail evidence but cannot admit, move or hide a resident.
 namespace Wilds::Warren
 {
+// The threshold was already checked on the east side. The two exterior
+// hops also require its western neighbour, on the very same terrain.
+// Compare both the cooked face and the gameplay height at each station.
+inline bool InspectRunIn(const AIsland& Land,UGenesisTerrain& Surface,int32 EastFace,uint64 Generation)
+{
+    const auto* Sheet=Surface.GetProcMeshSection(0);
+    if (!Sheet || !Sheet->bEnableCollision || EastFace!=219108) return false;
+    const auto& Map=Land.GetActorTransform();
+    FCollisionQueryParams Params;
+    Params.bTraceComplex=true;
+    Params.bReturnFaceIndex=true;
+    const FVector Ray(0.,0.,6.);
+    const FVector Corners[]={FVector(-30400.,24000.,811.),
+        FVector(-30000.,24000.,854.),FVector(-30000.,23600.,816.)};
+    int32 West=INDEX_NONE;
+    double Error=0.;
+    for (auto Location:{FVector(-30156.214,23983.698,0.),FVector(-30014.781,23898.718,0.),
+                        FVector(-30002.,23891.,0.),FVector(-29998.,23888.,0.),FVector(-29964.108,23868.272,0.)})
+    {
+        const bool Left=Location.X< -30000.;
+        Location.Z=816.+(Left?.1075:-.020)*(Location.X+30000.)+.095*(Location.Y-23600.);
+        const FVector Point=Map.TransformPosition(Location);
+        double Height=0.;
+        FHitResult Hit;
+        if (!Land.FloorAt(Point,Height) || !FMath::IsFinite(Height) ||
+            !Land.GetWorld()->LineTraceSingleByObjectType(Hit,Point+Ray,Point-Ray,
+                FCollisionObjectQueryParams(ECC_WorldStatic),Params) ||
+            Hit.bStartPenetrating || Hit.FaceIndex<0 || Hit.ImpactPoint.ContainsNaN() ||
+            Hit.GetComponent()!=&Surface) return false;
+        if (West==INDEX_NONE)
+        {
+            West=Hit.FaceIndex;
+            if (West==EastFace || West>=Sheet->ProcIndexBuffer.Num()/3) return false;
+            unsigned Seen=0;
+            for (int32 I=0; I<3; ++I)
+            {
+                const auto Index=Sheet->ProcIndexBuffer[West*3+I];
+                if (Index>=uint32(Sheet->ProcVertexBuffer.Num())) return false;
+                const FVector Vertex=Surface.GetComponentTransform().TransformPosition(
+                    Sheet->ProcVertexBuffer[Index].Position);
+                for (int32 J=0; J<3; ++J)
+                    if (Vertex.Equals(Map.TransformPosition(Corners[J]),.005)) Seen|=1u<<J;
+            }
+            if (Seen!=7u) return false;
+        }
+        if (Hit.FaceIndex!=(Left?West:EastFace)) return false;
+        Error=FMath::Max3(Error,FMath::Abs(Height-Location.Z),FVector::Distance(Hit.ImpactPoint,Point));
+    }
+    UE_LOG(LogTemp,Display,TEXT("WILDS_RUN_FLOOR generation=%llu east=%d west=%d samples=5 error=%.6f"),
+        Generation,EastFace,West,Error);
+    return Error<=.005;
+}
+
 inline bool InspectSupport(const AIsland& Land,const FTransform& Expected,
                            UInstancedStaticMeshComponent& Arch,int32 Item,uint32 Key,
                            uint64 Event,uint64 Parent,uint64 Generation,const TCHAR* View,int32* StudyFace=nullptr)
@@ -88,7 +141,8 @@ inline bool InspectSupport(const AIsland& Land,const FTransform& Expected,
     if (StudyFace)
     {
         *StudyFace=Face;
-        return Good;
+        return Good && (!FParse::Param(FCommandLine::Get(),TEXT("WarrenApproach")) ||
+                         InspectRunIn(Land,*Surface,Face,Generation));
     }
     UE_LOG(LogTemp,Display,TEXT("WILDS_SUPPORT view=%s key=%u generation=%llu event=%llu tree=%llu instance=%d surface=%u face=%d probes=%d mount_cm=%.7f floor_cm=%.7f collision_cm=%.7f ok=%d"),
         View,Key,Generation,Event,Parent,Item,uint32(Surface->GetUniqueID()),Face,Samples,Mount,Bed,Physics,int32(Good));

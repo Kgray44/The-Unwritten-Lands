@@ -361,6 +361,10 @@ void ALivingWilds::Tick(float DeltaSeconds)
         return;
     }
     const double Now=Clock->GetServerWorldTimeSeconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    int32 CheckSite=INDEX_NONE;
+    const TCHAR* CheckView=nullptr;
+#endif
     if (HasAuthority())
     {
         if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest ||
@@ -389,7 +393,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
             NextSense=Now+.1;
         }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if (WalkCase) WalkShelter(Now);
+        if (WalkCase) WalkShelter(Now,CheckSite,CheckView);
 #endif
     }
     if (GetNetMode()==NM_DedicatedServer) return;
@@ -401,6 +405,10 @@ void ALivingWilds::Tick(float DeltaSeconds)
     if (DisplayWorld!=Census.World) Release();
     DisplayWorld=Census.World;
     Draw(Now);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (CheckView && WalkCase && FParse::Param(FCommandLine::Get(),TEXT("WarrenObserve")))
+        InspectWalkSubject(Now,CheckSite,CheckView);
+#endif
 }
 
 void ALivingWilds::EndPlay(const EEndPlayReason::Type Reason)

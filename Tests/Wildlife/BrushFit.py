@@ -105,8 +105,12 @@ def mutations(rows,anchors,timing,generation,sign):
     return len(bad)
 
 
-def walk(data,record,frame,skin,pose,packed):
+def walk(data,record,frame,skin,pose,packed,listen=False):
     mode,gen,n=record[:3]
+    require(listen==('WILDS_LISTEN ' in data) and not (listen and packed is not None),'wrong pose control')
+    if listen:
+        import BrushListen
+        heard=BrushListen.check(data,mode,gen,ROW.findall(data))
     proof=InstalledRestore.evidence(data,gen,mode=='Withdraw')
     require(proof[2]=='219108','support changed')
     trace=data.split(f'WILDS_WALK start={path.KEY} ')[1].split('WILDS_WALK stop=pass')[0]
@@ -133,6 +137,8 @@ def walk(data,record,frame,skin,pose,packed):
             name,u,yaw=study.choose(tick-timing[0],*timing[1:],sign)
             rotation=trial.yaw(yaw)@frame[0]
             bones=pose(name,u)
+            if listen and name=='LowHold':
+                bones=BrushListen.articulate(bones,heard[rows[i][3]])
             expected=margin(skin.vertices(bones)@rotation+origin-LIP)
             reference=min(reference,expected[0])
             if packed is not None:
@@ -167,9 +173,9 @@ def main(args):
     visits=[]
     for text in texts:
         areas=text.split('VALLEY_GENESIS recipe=8')
-        require('WILDS_BRUSH ' not in areas[0],'unowned trial')
+        require('WILDS_LISTEN ' not in areas[0] and 'WILDS_BRUSH ' not in areas[0],'unowned trial')
         for data,record in zip(areas[1:],path.check(text),strict=True):
-            walk(data,record,frame,skin,pose,packed)
+            walk(data,record,frame,skin,pose,packed,args.listen)
             visits.append(record)
     require(len(visits)==3 and visits[1][2]==visits[2][2],'restore count')
     print('PASS', 'isolated weight and reader fixture' if args.fixture else 'native logged samples',
@@ -179,6 +185,7 @@ def main(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',action='store_true')
+    parser.add_argument('--listen',action='store_true')
     for key in ('offers','terrain','profile','stamp','first','restart'):
         parser.add_argument(key)
     main(parser.parse_args())
