@@ -5,6 +5,9 @@
 #include "RimRoute.h"
 #include "PartsTray.h"
 #include "Engine/Canvas.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
 #include "Engine/Engine.h"
 #include "CanvasItem.h"
 #include "Styling/CoreStyle.h"
@@ -54,9 +57,24 @@ inline void Inlay(AWayfinderHUD& HUD,const FFieldInk& Ink,double X,double Y,doub
 // Absolute viewport pixels as supplied by the station's local pointer or reticle.
 inline std::optional<Sight> AimAt(AWayfinderHUD& HUD,const FTransform& Frame,FVector2D Pixel)
 {
-    FVector Origin,Ray;
-    if (!InView(HUD) || !Frame.IsValid() ||
-        !HUD.GetOwningPlayerController()->DeprojectScreenPositionToWorld(Pixel.X,Pixel.Y,Origin,Ray)) return {};
+    if (!InView(HUD) || !Frame.IsValid() || Pixel.ContainsNaN()) return {};
+    // The standard deproject helper truncates to an integer pixel. The
+    // controller reticle and Slate pointer both carry fractional positions.
+    // Use the same constrained viewport and keep that precision through the jig.
+    auto* Local=HUD.GetOwningPlayerController()->GetLocalPlayer();
+    auto* Client=Local ? Local->ViewportClient.Get() : nullptr;
+    FSceneViewProjectionData View;
+    if (!Client || !Client->Viewport || !Local->GetProjectionData(Client->Viewport,View)) return {};
+    const auto Rect=View.GetConstrainedViewRect();
+    if (Rect.Width()<=0 || Rect.Height()<=0) return {};
+    const double U=2.*(Pixel.X-Rect.Min.X)/Rect.Width()-1.;
+    const double V=1.-2.*(Pixel.Y-Rect.Min.Y)/Rect.Height();
+    const FMatrix Inverse=View.ComputeViewProjectionMatrix().InverseFast();
+    const auto Near=Inverse.TransformFVector4(FVector4(U,V,1.,1.));
+    const auto Mid=Inverse.TransformFVector4(FVector4(U,V,.5,1.));
+    if (!(Near.W>0.) || !(Mid.W>0.)) return {};
+    const FVector Origin=FVector(Near)/Near.W;
+    const FVector Ray=FVector(Mid)/Mid.W-Origin;
     const auto A=Frame.InverseTransformPosition(Origin);
     const auto D=Frame.InverseTransformVector(Ray).GetSafeNormal();
     if (D.IsNearlyZero() || A.ContainsNaN() || D.ContainsNaN()) return {};
