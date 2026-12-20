@@ -811,8 +811,14 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
         Camera=PC.GetWorld()->SpawnActor<ACameraActor>(Origin.TransformPosition(P),FRotator::ZeroRotator,Spawn);
         if (!Camera) return false;
         Camera->Tags.Add(Tag);
-        Camera->GetCameraComponent()->SetFieldOfView(83.f);
     }
+    // Same surveyed eye. Look down the bend where the birches overhang
+    // the stream. No tracking, no change to the point used by the wind.
+    const bool Downbend=Wake && Island.Digest==0x845b1ddbu &&
+        FParse::Param(FCommandLine::Get(),TEXT("ZephyrBranch")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("ZephyrDownbend"));
+    if (Downbend) Target=FVector(1956.,-5013.,969.);
+    Camera->GetCameraComponent()->SetFieldOfView(Downbend ? 24.f : 83.f);
     Camera->SetActorLocationAndRotation(Origin.TransformPosition(P),Origin.TransformVector(Target-P).Rotation());
     PC.SetViewTarget(Camera);
     UE_LOG(LogTemp,Display,TEXT("REGION_SITE name=%s digest=%08x xyz=%.2f,%.2f,%.2f target=%.2f,%.2f,%.2f"),

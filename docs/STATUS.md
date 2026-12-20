@@ -2,6 +2,8 @@
 
 ## Maple leaves on the current
 
+Windows 153 **PUBLISHED** at `ff8e62b5`. The packaged solo Riverbank visit and restart **PASS**. The verifier checked the same location, all 108 riverbank trees in order and both save files unchanged. The creek loses its muffled sound as the hillside opens. Leaves and twigs enter the current intermittently. The listening comparison and leaf tracking below were done in the editor.
+
 Development Editor **PASS** on Riverbank. Drift153A and B followed the same on-foot return and a separate fixed camera at a shallow bend, 24 Hz for 60 seconds. Four pieces entered the current on each visit. With the old search none came from the new stand. With the upstream bank search three maple leaves and a twig came from tree 876182634654. The upstream source is selected from the live canopy. Transport starts in the water. No fall from that branch was observed.
 
 Drift153C repeated the treatment with `Tests/Verdant/Zephyr/BankDrift.py --film 2746`. In original 1280 × 720 shots 25–48 the gold leaf to the right of the rock crosses 54.77 cm in 23 intervals. The simulation retained the same slot, parent and age sequence. The camera was detached after saving. There were no live strandings or releases. The separate C++ test exercised grounding on sloped beds, runoff and reversed currents at 24/60/120 Hz.
@@ -9,6 +11,12 @@ Drift153C repeated the treatment with `Tests/Verdant/Zephyr/BankDrift.py --film 
 Drift153B → A peaked at 161 → 144 parent reads and 20 → 20 contacts per update. The instrumented drift scope averaged 0.0619 → 0.0654 ms over 1,440 updates each. These two captures with logging and screenshots cannot establish a frame-rate change or internal render resolution.
 
 **Fallen spruce, editor only.** Storm153A/B switched wind shelter from the positive to the negative side of event 9537249463940356182. The folded leaf trial recorded seven projected sliding updates on the left and zero on the right, then zero under reversed wind. Two-sided leaf coverage **FAIL**. Standalone tests reduced mean moving vertex separation at oblique contact from 23.21 to 1.69 mm, with a remaining worst case of 50.86 mm. Keep the experiment off in ordinary worlds.
+
+### Current editor experiments
+
+At `4752d38f` the Riverbank test follows the same leaf from a rest point on a particular tree to water contact. It uses the existing water sample to roll the blade onto the stream over 0.18 seconds. The branch position omits wind deformation. Use `-ZephyrBranch` for the control and add `-ZephyrBankFall` for the new contact. Check `BranchFall.py` on the same 24 Hz walk and hold, then check the frames for actual visibility. This remains separate from Windows 153.
+
+At the Wildwood rabbit shelter the existing Den149G/H save and restore replay **PASS**. The new rabbit approach and listening poses, four-toed tracks and an alternative bark surface are editor studies. An offline replay on the recorded slope reduced planted forefoot drift from 19.78 and 5.38 mm to below 0.01 mm. The four bark levels preserve 6,764 triangles and reproduce all 648 recorded sightlines. The angular roof remains and 39 optical probes still disagree with collision. Imported animation, rendered comparison and in-game performance **NOT RUN**. The rabbit shelter is a separate arch. The fallen spruce remains unoccupied.
 
 ## Wildwood Riverbank
 
