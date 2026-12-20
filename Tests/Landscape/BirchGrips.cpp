@@ -13,6 +13,49 @@ namespace F=L::F;
 namespace B=Unwritten::Streaming::TreeBatch;
 static void Check(bool value) {if (!value) std::abort();}
 
+// Signed cell (-1,0), 302, L3, yaw 0, scale .90. The X grip
+// positions in cell cm are 1318, 1303.6 and 1289.2. On float conversion
+// the last becomes 1289.199951171875. The measured pivot crosses this
+// deliberately close synthetic high-water boundary without any test offset.
+struct WestEdge
+{
+    F::Ticket Key;
+    double West;
+    mutable unsigned Visits{},Masks{};
+    bool Current(const F::Ticket& k) const {return k==Key;}
+    std::optional<F::Disk> Footprint(double,double,double) const
+    {
+        ++Visits;
+        return F::Disk{409.27,0.,0.,0.,1.,0.,10.,10.};
+    }
+    std::optional<bool> Clear(const F::Ticket& k,const F::Query& q) const
+    {
+        ++Masks;
+        return Current(k) && q.Candidate.Tree.X-q.HighWaterRadiusM>West;
+    }
+};
+
+static void SignedBoundary(const F::Ticket& k,const F::Row& row,
+                           const L::R::Frame& native,const L::R::Frame& packed)
+{
+    namespace R=L::R;
+    const auto& t=row.Tree;
+    const double radius=row.HoldM()+F::WaterGapM;
+    const WestEdge edge{k,-3.00000015-radius};
+    Check(std::abs(native.Pivot.X+3.)<1.e-10);
+    Check(std::abs(packed.Pivot.X+3.00000030517578125)<1.e-10);
+    Check(R::Fits(t,native,row.CrownM,row.HeightM) && R::Fits(t,packed,row.CrownM,row.HeightM));
+    const R::Capsule body{{t.X+.04*t.Scale,t.Y-.02*t.Scale,t.Z+1.99*t.Scale},
+                          {0.,0.,1.},.16*t.Scale,4.67*t.Scale};
+    R::Measurement m{t.Id,t.Form,row.Mount,row.Slot,native,body};
+    Check(R::Validate(k,edge,row,m));
+    m.Visual=packed;
+    Check(!R::Validate(k,edge,row,m));
+    Check(edge.Visits==4 && edge.Masks==2);
+    const WestEdge clear{k,edge.West-.000001};
+    Check(R::Validate(k,clear,row,m));
+}
+
 int main()
 {
     constexpr F::Ticket k{204,2,3,4,5,7};
@@ -20,7 +63,7 @@ int main()
     constexpr unsigned slots[]={0,1,1,2};
     constexpr A::Tissue tissues[]={A::Tissue::Spruce,A::Tissue::SugarMaple,A::Tissue::Birch};
     M::Mesh mesh;
-    unsigned measured=0;
+    unsigned measured=0,seams=0;
     for (double yaw:{0.,179.9,359.9})
     for (double scale:{.90,1.06})
     {
@@ -82,7 +125,13 @@ int main()
                         b==1 ? A::Maple::Build(std::get<A::Maple::Plan>(models[i]),lod,mesh) :
                                A::Birch::Build(std::get<A::Birch::Plan>(models[i]),lod,mesh);
                     Check(built && page.AcceptMesh(b,n,mesh,b));
-                    Check(Living::MixedTrial::Emitted(batch,i,offer,mesh));
+                    L::R::Frame full{},packed{};
+                    Check(Living::MixedTrial::Emitted(batch,i,offer,mesh,&full,&packed));
+                    if (row.Tree.Form==302 && yaw==0. && scale==.90 && lod==3)
+                    {
+                        SignedBoundary(k,row,full,packed);
+                        ++seams;
+                    }
                     auto stale=offer;
                     stale.Phase+=1./1024.;
                     Check(!Living::MixedTrial::Emitted(batch,i,stale,mesh));
@@ -114,6 +163,6 @@ int main()
             Check(page.Ready());
         }
     }
-    Check(measured==96);
-    std::puts("PASS 96 synthesized poses with three material sections");
+    Check(measured==96 && seams==1);
+    std::puts("PASS 96 synthesized poses, three material sections and signed float clearance");
 }
