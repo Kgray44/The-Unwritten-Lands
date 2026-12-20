@@ -105,12 +105,13 @@ public:
                 PC->GetViewTarget()!=PC->GetPawn() || Canvas->ClipX<320 || Canvas->ClipY<240) return;
             const ADugout* Hull=Port->Moored();
             if (!Hull) return;
-            const FVector Delta=Hull->GetActorLocation()-PC->GetCharacter()->GetActorLocation();
+            const FVector Delta=Hull->MooringPoint()-PC->GetCharacter()->GetActorLocation();
             const double Turn=FMath::FindDeltaAngleDegrees(PC->PlayerCameraManager->GetCameraRotation().Yaw,Delta.Rotation().Yaw);
             const int M=FMath::Max(1,FMath::RoundToInt(Delta.Size2D()*.01));
             const FString Bearing=FMath::Abs(Turn)<4. ? FString(TEXT("ahead")) :
                 FString::Printf(TEXT("%d° %s"),int(FMath::RoundToInt(FMath::Abs(Turn))),Turn<0. ? TEXT("left"):TEXT("right"));
-            const FString Line=FString::Printf(TEXT("Canoe    %d m    %s"),M,*Bearing);
+            const FString Line=Delta.Size2D()<70. ? FString(TEXT("At the canoe landing")) :
+                FString::Printf(TEXT("Canoe    %d m    %s"),M,*Bearing);
             const FFieldInk Colour(Player);
             auto* Font=GEngine->GetMediumFont();
             float Width=0.f,Height=0.f;

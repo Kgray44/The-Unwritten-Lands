@@ -326,6 +326,7 @@ bool ADugout::Launch(AIsland& Water)
                     Station.flow,Inland,Station.flow-Inland,Station.current.dot(Station.axis)/Station.flow);
             }
             Origin=P;
+            LastLanding=Beach;
             CraftId=FGuid::NewGuid();
             InitialHeading=FMath::DegreesToRadians(Angle.Yaw);
             Sim.keel=Driftwood::Vec(P*.01);
@@ -493,6 +494,8 @@ bool ADugout::Disembark(int32 Index,bool Emergency)
         Unseat(*Walker);
         Walker->SetActorLocation(Safe,false,nullptr,ETeleportType::TeleportPhysics);
         Walker->ForceNetUpdate();
+        if (Emergency) LastLanding.Reset();
+        else LastLanding=Safe;
     }
     Reading={};
     Seats[Index]={};

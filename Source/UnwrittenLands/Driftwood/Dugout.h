@@ -94,9 +94,7 @@ public:
     const Driftwood::State& Motion() const { return Sim; }
     const Driftwood::Readout& Forces() const { return Last; }
     FVector Berth() const { return Origin; }
-#if WITH_EDITOR
-    FVector ReviewBank() const { return Beach; }
-#endif
+    FVector MooringPoint() const { return LastLanding.Get(GetActorLocation()); }
     AIsland* Island() const;
     FGuid WorldIdentity() const { return Identity; }
     FGuid CraftIdentity() const { return CraftId; }
@@ -157,6 +155,7 @@ private:
     TWeakObjectPtr<AController> Drivers[2];
     TWeakObjectPtr<ACharacter> Attached[2];
     FVector Origin=FVector::ZeroVector, Beach=FVector::ZeroVector;
+    TOptional<FVector> LastLanding;
     double LastBalance[2]={-1.,-1.};
     double InitialHeading=0., Previous=-1., NextReport=0.;
     double NextSpray=0.;

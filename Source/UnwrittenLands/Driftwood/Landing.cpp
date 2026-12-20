@@ -443,6 +443,10 @@ void UDriftwoodInput::TickComponent(float Delta,ELevelTick Kind,FActorComponentT
         return;
     }
     const bool Back=(Fresh&Reverse)!=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Review && (PC->WasInputKeyJustPressed(EKeys::Left) || PC->WasInputKeyJustPressed(EKeys::Right)))
+        UE_LOG(LogTemp,Display,TEXT("RIVER_PULL held=%d blocked=%d back=%d"),int(Held),int(ToolKeys),int(Back));
+#endif
     auto Press=[PC](FKey Key) { return PC->WasInputKeyJustPressed(Key); };
     if (Aboard && Press(EKeys::Delete)) { Offered={}; TryTarget(Mounted,Action::Recover); }
     else if (Offered.Held && FinishOffer()) return;

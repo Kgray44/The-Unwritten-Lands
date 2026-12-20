@@ -7,11 +7,13 @@ static void RiverWalk(AHorizonController& PC)
     static const bool Permit=[]{
         const auto* Args=FCommandLine::Get();
         FString Root;
-        return FParse::Param(Args,TEXT("unattended")) && FParse::Param(Args,TEXT("RenderOffscreen")) &&
+        const bool Isolated=FParse::Param(Args,TEXT("unattended")) && FParse::Param(Args,TEXT("RenderOffscreen")) &&
             FParse::Param(Args,TEXT("DriftwoodReceipt")) && FParse::Param(Args,TEXT("SaveToUserDir")) &&
             FParse::Value(Args,TEXT("UserDir="),Root) && FPaths::GetCleanFilename(Root).StartsWith(TEXT("BookRoute-River")) &&
             FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),FPaths::ConvertRelativePathToFull(Root)) &&
             !ProofControls();
+        if (!Isolated) UE_LOG(LogTemp,Warning,TEXT("RIVER_STEP refused non-isolated review"));
+        return Isolated;
     }();
     if (!Permit || PC.GetNetMode()!=NM_Standalone || PC.IsPaused()) return;
     auto* Land=PC.GetWorld()->GetSubsystem<UDriftwoodTrial>();
@@ -40,7 +42,7 @@ static void RiverWalk(AHorizonController& PC)
         PC.InputKey(FInputKeyEventArgs::CreateSimulated(Held,IE_Pressed,1.f));
     };
     const auto Here=Walker->GetActorLocation();
-    const auto Bank=Hull->ReviewBank();
+    const auto Bank=Hull->MooringPoint();
     const auto To=Bank-Here;
     const double Distance=To.Size2D();
     if (Step%48==1)
@@ -76,7 +78,7 @@ static void RiverWalk(AHorizonController& PC)
             PC.SetControlRotation(FRotator(-17.,(Hull->GetActorLocation()-Here).Rotation().Yaw,0.));
         }
         const int At=Step-Reached;
-        if (At==14) FScreenshotRequest::RequestScreenshot(true);
+        if (At==22) FScreenshotRequest::RequestScreenshot(true);
         if (At==24) Press(EKeys::E);
         return;
     }
@@ -86,6 +88,12 @@ static void RiverWalk(AHorizonController& PC)
         PC.SetControlRotation(FRotator(-16.,Hull->GetActorRotation().Yaw,0.));
     }
     const int T=Step-SeatTick;
+    if (T==0 || T==299 || T==301 || T==305 || T==311 || (T>310 && T%40==0))
+        UE_LOG(LogTemp,Display,TEXT("RIVER_KEYS t=%d down=%d edge=%d up=%d physical=%s yaw=%.3f"),
+            T,int(PC.IsInputKeyDown(EKeys::Down)),int(PC.WasInputKeyJustPressed(EKeys::Down)),
+            int(PC.WasInputKeyJustReleased(EKeys::Down)),*PC.BoundKey(EKeys::Down).ToString(),Hull->Motion().yaw);
+    static const bool Manual=FParse::Param(FCommandLine::Get(),TEXT("RiverKeys"));
+    if (Manual) return;
     if (T==12 || T==54 || T==180 || T==302 || T==555) FScreenshotRequest::RequestScreenshot(true);
     if (T>=24 && T<264 && (T-24)%40==0) Press(((T-24)/40)%2 ? EKeys::Right : EKeys::Left);
     if (T==264) Press(EKeys::Up);
