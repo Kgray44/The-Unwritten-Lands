@@ -53,3 +53,21 @@ def stage(existing=None):
         runpy.run_path(str(HERE/'BrushWalkCoat.py'))['coat'](test)
     ue.log('WILDS_BRUSH_STAGE approved=0 saved=0 '+test.get_path_name())
     return test,objects
+
+
+if __name__=='__main__':
+    import os
+    import unreal as ue
+    flags=set(ue.SystemLibrary.get_command_line().lower().split())
+    signal=os.environ.get('UNWRITTEN_REVIEW_YIELD')
+    if not (signal and not Path(signal).exists() and
+            {'-originalstudy147','-brushcoat','-brushwalkreview','-unattended','-renderoffscreen',
+             '-savetouserdir'}<=flags):
+        raise RuntimeError('requires a dedicated coat review in the editor lease')
+    draft,assets=stage()
+    if Path(signal).exists():
+        raise RuntimeError('player priority')
+    world=ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
+    if not world or draft.get_editor_property('approved_for_brush_walk'):
+        raise RuntimeError('unexpected draft state')
+    ue.SystemLibrary.execute_console_command(world,'Genesis.CheckBrushDraft')

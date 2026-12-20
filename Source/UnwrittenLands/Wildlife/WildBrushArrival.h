@@ -63,11 +63,22 @@ static bool Resolve(const FWildSite& S,double Now,int32 Previous,const FTransfor
     return Out.Anchor.IsValid();
 }
 
+// The review can begin during the last voluntary bound. Leave the
+// procedural body visible until that bound is complete. Resolve still
+// requires the exact approach origin before admitting the study.
+static bool Feeding(const FWildSite& S,double Now)
+{
+    if (S.Den.Phase!=Warren::Step::Free || S.RabbitLeg.Num()!=1) return false;
+    const auto& L=S.RabbitLeg[0];
+    return L.bFeeding && !L.bLow && !L.bLeaving && Now-L.Start<L.Duration;
+}
+
 static double Weight(int32 I,double U)
 {
     if (U<=.5) return 1.-(I<2 ? Coast::Ramp(.007,.019,U) : Coast::Ramp(.043,.078,U));
     if (I>=2) return Coast::Ramp(.962,.995,U);
-    return I==0 ? Coast::Ramp(.964,.985,U) : Coast::Ramp(.967,.988,U);
+    // Earlier targets at .974 can already exceed the foreleg's reach.
+    return I==0 ? Coast::Ramp(.978,.989,U) : Coast::Ramp(.982,.992,U);
 }
 
 // Solve a fixed-length leg to the anchored ankle in component space.

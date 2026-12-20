@@ -15,6 +15,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "UObject/UObjectGlobals.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -88,10 +90,10 @@ static Sample Select(const FWildSite& Site,const FTransform& Lane,double Now)
     return {};
 }
 
-static bool Ready(const UWildRigStudy& Study,const UAnimSequence* Clip)
+static bool Resources(const UWildRigStudy& Study,const UAnimSequence* Clip)
 {
     const auto* Model=Study.AuthorBody.Get();
-    if (!Study.bApprovedForBrushWalk || Study.Animal!=TEXT("BrushWalk") ||
+    if (Study.Animal!=TEXT("BrushWalk") ||
         Study.SourceDigest!=Digest || Study.ReviewSource!=TEXT("BrushWalk-147.glb") ||
         Study.ReviewedRoles.Num()!=21 || !Study.MissingRoles.IsEmpty() ||
         !IsValid(Model) || Model->IsCompiling() || !Model->GetPathName().StartsWith(Folder) ||
@@ -178,6 +180,36 @@ static bool Coat(const USkeletalMesh& Model,uint64 Generation)
         Generation,Rows.Num(),Unique,Wet,Rounded,Stamp);
     return Unique==1660 && Wet==120 && Stamp==6353926943150300019ull;
 }
+
+// Inspect only the transient draft from this editor import, before
+// any actor sees it. Gameplay still checks approval on every pose.
+static bool Draft()
+{
+    if (!IsInGameThread() || !FParse::Param(FCommandLine::Get(),TEXT("OriginalStudy147"))) return false;
+    const FString Path=FString(Folder)+TEXT("DA_BrushWalk.DA_BrushWalk");
+    const auto* Study=FindObject<UWildRigStudy>(nullptr,*Path);
+    if (!IsValid(Study) || Study->bApprovedForBrushWalk || Study->GetPathName()!=Path ||
+        Study->ReviewedRoles.Num()!=21) return false;
+    for (const auto& Entry:Study->ReviewedRoles)
+    {
+        const auto* Clip=Entry.Value.Get();
+        if (!Resources(*Study,Clip) || !(Clip->GetFName()==Entry.Key ||
+            Clip->GetName().EndsWith(FString(TEXT("_"))+Entry.Key.ToString(),ESearchCase::IgnoreCase)))
+        {
+            UE_LOG(LogTemp,Display,TEXT("WILDS_DRAFT invalid_role=%s"),*Entry.Key.ToString());
+            return false;
+        }
+    }
+    return Coat(*Study->AuthorBody.Get(),0);
+}
+
+static FAutoConsoleCommand InspectDraft(TEXT("Genesis.CheckBrushDraft"),
+    TEXT("Inspect a loaded, unapproved BrushWalk study without changing it."),
+    FConsoleCommandDelegate::CreateLambda([]()
+    {
+        const bool Pass=Draft();
+        UE_LOG(LogTemp,Display,TEXT("WILDS_DRAFT resources=%d"),int32(Pass));
+    }));
 
 // A parked rabbit samples the air only as the existing host's quiet
 // deadline approaches. Reapproach pushes the deadline out again. There
@@ -380,6 +412,7 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     if (Last<0. && Exterior && !RunIn) return;
     // Stream during the planted wait only. A late asset must never enter
     // halfway through either hop, even if the first bound has not lifted.
+    if (RunIn && Last<0. && B::Arrival::Feeding(Site,Now)) return;
     if (RunIn && Last<0. && Site.Den.Phase==Step::Free && Load && Load->IsActive() &&
         !Load->HasLoadCompleted()) return;
     if (!Animal.Valid || !Load || !Load->IsActive() || !Load->HasLoadCompleted()) return Fail(TEXT("pending"));
@@ -415,7 +448,7 @@ void FWildBrushWalk::Present(ALivingWilds& Owner,const AIsland& Island,const FWi
     if (Last>=0. && !FMath::IsNearlyEqual(Now-Last,1./24.,.0001)) return Fail(TEXT("cadence"));
     const FName Role(Part.Role);
     const auto* Clip=Study->ReviewedRoles.FindRef(Role).Get();
-    if (!B::Ready(*Study,Clip) ||
+    if (!Study->bApprovedForBrushWalk || !B::Resources(*Study,Clip) ||
         !(Clip->GetFName()==Role || Clip->GetName().EndsWith(FString(TEXT("_"))+Part.Role,
           ESearchCase::IgnoreCase))) return Fail(TEXT("binding"));
     if (Last<0. && FParse::Param(FCommandLine::Get(),TEXT("WarrenCoatAudit")) &&
@@ -553,12 +586,17 @@ bool FBrushArrivalClock::RunTest(const FString&)
     Site.Den.Phase=Step::Free;
     TestTrue(TEXT("planted"),Sample(INDEX_NONE,1.,0,0.));
     TestFalse(TEXT("still feeding"),Sample(INDEX_NONE,.08,0,0.));
+    TestTrue(TEXT("defer until planted"),A::Feeding(Site,.08) && !A::Feeding(Site,1.));
+    TestTrue(TEXT("reach before loading"),A::Weight(0,.974)==0. && A::Weight(1,.974)==0.);
+    TestTrue(TEXT("independent toes"),A::Weight(0,.981)>0. && A::Weight(1,.981)==0.);
+    TestTrue(TEXT("loaded at fold"),A::Weight(0,.99)==1. && A::Weight(1,.992)==1.);
     L.StartYaw=float(Site.RabbitYaw(1.));
     L.From=Start;
     L.To=Gather;
     L.bFeeding=false;
     L.Duration=.26f;
     Site.Den.Phase=Step::Approach;
+    TestFalse(TEXT("no feeding defer after launch"),A::Feeding(Site,0.));
     TestFalse(TEXT("late model"),Sample(INDEX_NONE,0.,1,0.));
     TestTrue(TEXT("listening"),Sample(0,-.221,1,0.));
     TestTrue(TEXT("turn"),Sample(1,.13,1,.5));

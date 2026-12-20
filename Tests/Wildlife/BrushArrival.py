@@ -221,11 +221,25 @@ def reconstruct(body,pose):
 
 
 def sweep(body,pose):
+    # Verify the actual C++ intervals before evaluating subframe reach.
+    import re
+    source=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/Wildlife/WildBrushArrival.h'
+    code=source.read_text().split('static double Weight(')[1].split('}')[0]
+    pairs=re.findall(r'Coast::Ramp\(([.0-9]+),([.0-9]+),U\)',code)
+    require(len(pairs)==5,'unexpected native contact count')
+    for paw in ('front_left','front_right','rear_left','rear_right'):
+        rear=paw.startswith('rear')
+        for j in range(1001):
+            t=j/1000.
+            i=int(rear) if j<=500 else 2 if rear else 3+int(paw.endswith('right'))
+            a,b=map(float,pairs[i])
+            weight=w.run['ramp'](a,b,t)
+            require(lock(paw,t)[1]==(1.-weight if j<=500 else weight),'native contact timing')
     reconstruct(body,pose)
     for k in (0,1):
         # Independent of authored keys, plus both sides of each contact.
         times={i/480. for i in range(481)} | {i/197. for i in range(198)}
-        for end in (.007,.019,.043,.078,.962,.964,.967,.985,.988,.995):
+        for end in (.007,.019,.043,.078,.962,.978,.982,.989,.992,.995):
             times.update((end-.0001,end,end+.0001))
         vals=np.array([sample(k,t,body,pose) for t in sorted(times)])
         slack,old,_,slip,ground,edge,move=vals.min(axis=0)*10.
