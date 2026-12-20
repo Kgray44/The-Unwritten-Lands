@@ -17,21 +17,21 @@ def route(low=False, third=False, seam=False):
     # Hold through head flight, 0.32 s sleeve closure and loaded take-up of initial slack.
     events = {1120: "HookPierWoodStart", 1152: "+Six",
               1154: "-Six", 1160: "HookPierKeyAimDown", 1210: "HookPierKeyWindDown",
-              1246: "HookPierKeyWindUp", 1256: "HookPierKeyAimUp",
-              1266: "+S", 1276: "-S", 1286: "+Seven", 1288: "-Seven",
+              1246: "HookPierKeyWindUp", 1247: "HookPierKeyAimUp",
+              1251: "+S", 1255: "-S", 1257: "+Seven", 1259: "-Seven",
               1322: "+Six", 1324: "-Six"}
     if not third:
         events.update({1124: '+V', 1126: '-V'})
     for frame in (1164, 1176, 1186, 1196, 1202, 1206):
         events[frame] = "HookPierWoodLow" if low else "HookPierWoodAim"
-    for frame in (1208, 1215, 1221, 1248, 1260, 1272, 1310):
+    for frame in (1208, 1215, 1221, 1253, 1272, 1310):
         events[frame] = "Shot ShowUI"
-    for frame in (1207, 1223, 1245, 1258, 1265, 1277, 1285, 1312, 1332):
+    for frame in (1207, 1223, 1245, 1248, 1250, 1254, 1256, 1312, 1332):
         events[frame] = "HookPierWoodRead"
 
     if not low and not seam:
         # Include the opening and initial retreat, before the final dock.
-        for frame in (1287, 1289, 1290, 1291):
+        for frame in (1258, 1260, 1261, 1262):
             events[frame] = "Shot ShowUI"
     if seam:
         # Stay on the wind control past the first terrain edge. Never insert
@@ -91,7 +91,7 @@ def verify(text, low=False, third=False, seam=False):
     assert rows[0]["energy"] - rows[2]["energy"] > 54
     assert rows[2]["y"] < rows[0]["y"] - 5
     assert abs(rows[3]["paid"] - rows[4]["paid"]) < .005
-    assert rows[5]["paid"] > rows[4]["paid"]
+    assert rows[5]["paid"] > rows[4]["paid"] and rows[6]["attached"]
     assert "REEL_RECALL " in text and not rows[7]["attached"]
     print("Pull cm", rows[0]["y"] - rows[2]["y"], "spent J", rows[0]["energy"] - rows[-1]["energy"])
 

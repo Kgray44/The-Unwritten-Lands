@@ -73,15 +73,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None):
         suffix = CrystalWalk.events(60)
         count = suffix.count(":Shot")
         cmd = [v for v in cmd if not str(v).startswith(("-ExecCmds=", "-csvExecCmds=", "-fps=", "-seconds=", "-RadianceLight"))]
-        settings = ["DisableAllScreenMessages", "r.DynamicRes.OperationMode 0",
-                    "r.SecondaryScreenPercentage.GameViewport 100", "r.DepthOfFieldQuality 0"]
-        if crystal != "auto":
-            settings.append("r.ScreenPercentage 100")
-        if crystal == "tsr":
-            settings.append("r.TSR.Velocity.WeightClampingSampleCount 2")
-        if crystal == "fog":
-            settings.append("r.VolumetricFog.HistoryWeight 0.70")
-        settings.append("CsvProfile FRAMES=1800")
+        import CrystalModes
+        settings = CrystalModes.settings(crystal)
         cmd.extend(["-RadianceCrystal", "-O11MotionSplit", "-fps=60", "-seconds=31",
                     "-RadianceCapeVelocity", "-RadianceCapeMaterial=/Game/UnwrittenLands/Radiance/M_CapeMotion.M_CapeMotion",
                     "-ExecCmds=" + ",".join(settings), "-csvExecCmds=" + ",".join(commands + [suffix])])
@@ -110,7 +103,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("key")
-    p.add_argument("--crystal", choices=("native", "auto", "tsr", "fog"))
+    p.add_argument("--crystal", choices=("native", "auto", "tsr", "fog", "off", "fxaa", "taa", "75", "85", "150"))
     p.add_argument("arm", choices=ARMS)
     p.add_argument("--realtime", action="store_true")
     p.add_argument("--ev", type=float)
