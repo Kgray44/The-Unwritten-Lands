@@ -30,6 +30,10 @@ private:
             Walker.GetCharacterMovement()==&Move && Walker.GetCapsuleComponent()->IsQueryCollisionEnabled() &&
             !Walker.GetCapsuleComponent()->IsSimulatingPhysics() && Revalidate;
     }
+    // UPrimitiveComponent skips swept deltas up to four KINDA_SMALL_NUMBER.
+    // Keep the committed mount exact and sweep any outstanding displacement
+    // with the next proposal. Never accumulate an unbounded position error.
+    static constexpr double SweepFloor=4.*UE_KINDA_SMALL_NUMBER;
     struct FStep
     {
         FCapsuleOwner& Host;
@@ -45,12 +49,14 @@ private:
                 !FMath::IsFinite(Host.Joules) || FinalVelocity.ContainsNaN()) return;
             auto* Capsule=Host.Walker.GetCapsuleComponent();
             const FVector Start=Capsule->GetComponentLocation();
-            const FVector Delta=Vector(Travel);
+            const FVector TargetMount=Vector(P.A.WorldCm)+Vector(Travel);
+            const FVector Delta=TargetMount-(Start+Host.MountOffset);
             if (Delta.ContainsNaN()) return;
             FHitResult Hit;
             Host.Move.MoveUpdatedComponent(Delta,Capsule->GetComponentQuat(),true,&Hit);
             if (Hit.bStartPenetrating || Hit.bBlockingHit ||
-                !Capsule->GetComponentLocation().Equals(Start+Delta,1.e-6))
+                (!Capsule->GetComponentLocation().Equals(Start+Delta,1.e-6) &&
+                 !(Delta.SizeSquared()<=SweepFloor*SweepFloor && Capsule->GetComponentLocation()==Start)))
             {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")))
@@ -63,7 +69,7 @@ private:
             }
             // Recheck both the actual resolved anchor and final direct
             // path after the sweep while the movement can still roll back.
-            Complete=Host.Revalidate(Host.Walker,P.Tag,Vector(P.A.WorldCm)+Delta,Host.Fixed) &&
+            Complete=Host.Revalidate(Host.Walker,P.Tag,TargetMount,Host.Fixed) &&
                 Host.Eligible() && FMath::IsFinite(Host.Joules) && Host.Joules>=Debit;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (!Complete && FParse::Param(FCommandLine::Get(),TEXT("TetherReview")))
@@ -119,7 +125,7 @@ public:
         F.B.Mount=Fixed;
         F.Seconds=Seconds;
         F.AvailableJ=Joules;
-        F.PathClear=Offset.Equals(MountOffset,1.e-5) && Offset.SizeSquared()<=150.*150. &&
+        F.PathClear=(Offset-MountOffset).Size()<=SweepFloor+1.e-6 && Offset.SizeSquared()<=150.*150. &&
             Revalidate(Walker,F.Tag,Vector(State.A.WorldCm),Fixed);
         return Rig.Step(Rope,F,Seat,*this);
     }
