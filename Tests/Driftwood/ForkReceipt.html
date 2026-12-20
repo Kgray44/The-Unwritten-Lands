@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Driftwood · Paired discharge</title>
+<style>
+:root{color-scheme:dark;--navy:#091b22;--line:#33545b;--a:#71d7cc;--s:#f7bd6c;--paper:#e8eee8;--muted:#a6bbc0}
+*{box-sizing:border-box}body{margin:0;background:var(--navy);color:var(--paper);font:16px/1.45 system-ui,sans-serif}main{max-width:1150px;margin:auto;padding:2.5em 4%}
+h1{font:normal clamp(36px,5vw,60px)/1 Georgia,serif;letter-spacing:-.035em;margin:.24em 0}p{margin:.4em 0 1em;color:var(--muted)}
+header,footer,.row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px}
+h2,small{font:600 12px/1.5 system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}h2{margin:0}
+button,select,.load{background:#12313a;border:1px solid #517078;padding:9px 14px;font:inherit;color:var(--paper);border-radius:6px;cursor:pointer}
+button:hover,.load:hover{background:#204b51}button:focus-visible,.load:focus-within,select:focus-visible,input:focus-visible{outline:3px solid #fbcc87}
+.load{position:relative}.load input{opacity:0;position:absolute;inset:0;width:100%;cursor:pointer}
+#status{color:var(--s);font-size:14px;overflow-wrap:anywhere}
+svg{display:block;width:100%;background:#0b232b;border-block:1px solid var(--line);margin-top:1.1em}
+#slider{accent-color:var(--a);flex:1;min-width:140px;cursor:pointer}output,strong{font-variant-numeric:tabular-nums}
+#seek{margin:1.1em 0 1.45em}#snap{font:13px/1.5 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
+.data{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;margin-bottom:18px}
+.data section{padding:14px 0;border-top:2px solid var(--line)}.data section:nth-child(1){border-color:var(--a)}.data section:nth-child(2){border-color:var(--s)}
+strong{font:normal 32px/1.6 ui-monospace,monospace}.main{color:var(--a)}.side{color:var(--s)}.sub{font-size:14px;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding-top:12px}.keys{display:flex;gap:16px;flex-wrap:wrap}details{color:var(--muted);font-size:14px;margin-top:1.1em}summary{cursor:pointer}
+@media(max-width:600px){main{padding:16px}svg{min-height:190px}strong{font-size:26px}}
+#status:empty{display:none}.data section{min-width:0}.data{grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr))}strong{font-size:clamp(18px,2.15vw,26px);overflow-wrap:anywhere}.row{margin:14px 0}#source{color:#88ded1;font-size:14px}
+</style>
+<main>
+<header><h2>Driftwood &nbsp; / &nbsp; River survey &nbsp; / &nbsp; BAR2</h2><label class="load">Open local survey<input type="file" id="file" accept=".txt,.log" aria-label="Choose one ProvinceBar survey"></label></header>
+<h1>Where the river divides</h1>
+<p>Trace both channel axes from the split to a single receiving point. The coloured lines mark surveyed routes. Width, wet edges and surface motion are unknown.</p>
+<div class="row"><span id="source"></span><button id="example">Reset to example</button></div>
+<p id="status" role="alert"></p>
+<svg id="map" viewBox="0 0 1000 320" role="img" aria-label="Plan view. Teal marks the main channel, gold marks the side channel. The orange disk is the only surveyed area shown as dry."></svg>
+<div class="row" id="seek"><output id="station"></output><input type="range" id="slider" min="0" step="1" aria-label="Station pair"><button id="witness">Dry ground</button><button id="seamButton">Rejoin</button></div>
+<div class="data">
+<section><h2 class="main">Main arm · 0</h2><strong class="main" id="main"></strong> m³/s</section>
+<section><h2 class="side">Side arm · 3</h2><strong class="side" id="side"></strong> m³/s</section>
+<section><h2>Combined discharge</h2><strong id="total"></strong> m³/s</section></div>
+<div class="row"><span id="what"></span><span id="stage"></span></div>
+<footer><div><div id="spot"></div><div id="seam"></div></div></footer>
+<details><summary>About this survey</summary>
+<p>Open the complete UTF-8 output of a single Core ProvinceBar fixture with the 35% split. The survey includes a terrain digest, both channel axes, one dry witness and discharges at each station. Local inflows can change the final proportions. The data stay on this device.</p>
+<p>The example uses synthetic data. The survey describes a steady design case. Water depth, velocity, changing stage and a safe boat route require independent observations. A dry survey disk alone cannot locate the bank.</p></details>
+</main>
+<script>
+'use strict'
+const demo=`bar seed 0 digest 000000000000002c
+split/rejoin 341 363 hand +1 side 23 length 94.466 XY 0.0000 0.0000 -> 88.0000 0.0000 cut/retained 111.000/32.000 m3 local 2300 m2
+dry bar witness main 352 side 11 centre 44.00000 6.34105 9.95000 stage 9.40000 radius 1m low gap 0.3200 grade 0.1400
+paired local m2 main 6900 lateral 2300
+FORK_FIXTURE i=341 j=0 mainXY=0.000000,0.000000 sideXY=0.000000,0.000000 stage=9.950000 mainQ=5.203600000 sideQ=2.801200000 totalQ=8.004800000
+FORK_FIXTURE i=342 j=1 mainXY=4.000000,0.644806 sideXY=4.000000,3.118735 stage=9.900000 mainQ=5.207200000 sideQ=2.802400000 totalQ=8.009600000
+FORK_FIXTURE i=343 j=2 mainXY=8.000000,1.175194 sideXY=8.000000,5.945142 stage=9.850000 mainQ=5.210800000 sideQ=2.803600000 totalQ=8.014400000
+FORK_FIXTURE i=344 j=3 mainXY=12.000000,1.546006 sideXY=12.000000,8.425405 stage=9.800000 mainQ=5.214400000 sideQ=2.804800000 totalQ=8.019200000
+FORK_FIXTURE i=345 j=4 mainXY=16.000000,1.725407 sideXY=16.000000,10.519036 stage=9.750000 mainQ=5.218000000 sideQ=2.806000000 totalQ=8.024000000
+FORK_FIXTURE i=346 j=5 mainXY=20.000000,1.697549 sideXY=20.000000,12.201531 stage=9.700000 mainQ=5.221600000 sideQ=2.807200000 totalQ=8.028800000
+FORK_FIXTURE i=347 j=6 mainXY=24.000000,1.463892 sideXY=24.000000,13.465695 stage=9.650000 mainQ=5.225200000 sideQ=2.808400000 totalQ=8.033600000
+FORK_FIXTURE i=348 j=7 mainXY=28.000000,1.043082 sideXY=28.000000,14.321520 stage=9.600000 mainQ=5.228800000 sideQ=2.809600000 totalQ=8.038400000
+FORK_FIXTURE i=349 j=8 mainXY=32.000000,0.469397 sideXY=32.000000,14.794626 stage=9.550000 mainQ=5.232400000 sideQ=2.810800000 totalQ=8.043200000
+FORK_FIXTURE i=350 j=9 mainXY=36.000000,-0.210120 sideXY=36.000000,14.923404 stage=9.500000 mainQ=5.236000000 sideQ=2.812000000 totalQ=8.048000000
+FORK_FIXTURE i=351 j=10 mainXY=40.000000,-0.939588 sideXY=40.000000,14.755077 stage=9.450000 mainQ=5.239600000 sideQ=2.813200000 totalQ=8.052800000
+FORK_FIXTURE i=352 j=11 mainXY=44.000000,-1.658954 sideXY=44.000000,14.341046 stage=9.400000 mainQ=5.243200000 sideQ=2.814400000 totalQ=8.057600000
+FORK_FIXTURE i=353 j=12 mainXY=48.000000,-2.309007 sideXY=48.000000,13.731864 stage=9.350000 mainQ=5.246800000 sideQ=2.815600000 totalQ=8.062400000
+FORK_FIXTURE i=354 j=13 mainXY=52.000000,-2.836327 sideXY=52.000000,12.972298 stage=9.300000 mainQ=5.250400000 sideQ=2.816800000 totalQ=8.067200000
+FORK_FIXTURE i=355 j=14 mainXY=56.000000,-3.197743 sideXY=56.000000,12.096862 stage=9.250000 mainQ=5.254000000 sideQ=2.818000000 totalQ=8.072000000
+FORK_FIXTURE i=356 j=15 mainXY=60.000000,-3.363938 sideXY=60.000000,11.126220 stage=9.200000 mainQ=5.257600000 sideQ=2.819200000 totalQ=8.076800000
+FORK_FIXTURE i=357 j=16 mainXY=64.000000,-3.321899 sideXY=64.000000,10.064728 stage=9.150000 mainQ=5.261200000 sideQ=2.820400000 totalQ=8.081600000
+FORK_FIXTURE i=358 j=17 mainXY=68.000000,-3.076003 sideXY=68.000000,8.899354 stage=9.100000 mainQ=5.264800000 sideQ=2.821600000 totalQ=8.086400000
+FORK_FIXTURE i=359 j=18 mainXY=72.000000,-2.647652 sideXY=72.000000,7.600041 stage=9.050000 mainQ=5.268400000 sideQ=2.822800000 totalQ=8.091200000
+FORK_FIXTURE i=360 j=19 mainXY=76.000000,-2.073485 sideXY=76.000000,6.121496 stage=9.000000 mainQ=5.272000000 sideQ=2.824000000 totalQ=8.096000000
+FORK_FIXTURE i=361 j=20 mainXY=80.000000,-1.402318 sideXY=80.000000,4.406247 stage=8.950000 mainQ=5.275600000 sideQ=2.825200000 totalQ=8.100800000
+FORK_FIXTURE i=362 j=21 mainXY=84.000000,-0.691068 sideXY=84.000000,2.388721 stage=8.900000 mainQ=5.279200000 sideQ=2.826400000 totalQ=8.105600000
+FORK_FIXTURE i=363 j=22 mainXY=88.000000,0.000000 sideXY=88.000000,0.000000 stage=8.850000 mainQ=5.282800000 sideQ=2.827600000 totalQ=8.110400000`
+function requireData(ok,why){if(!ok)throw Error(why)}
+// Read one complete ProvinceBar survey. No vertex or velocity synthesis.
+// Decimal rates are read as integer billionths to catch rounding and
+// imbalance at the exact precision of printf("%.9f").
+function parseFork(raw,example=false){
+ const check=requireData
+ check(raw.length<=262144&&!/[\0\uFFFD]/.test(raw),'Expected a single UTF-8 survey under 256 KiB')
+ const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/).map(s=>s.trim())
+ const one=(prefix,re)=>{
+  const hits=lines.filter(x=>x.startsWith(prefix))
+  const m=hits.length===1&&hits[0].match(re)
+  check(m,'Missing, duplicate or incomplete '+prefix)
+  return m.slice(1)
+ }
+ const [digest]=one('bar seed',/^bar seed \d+ digest ([\da-f]{16})(?:\s+.*)?$/)
+ check(/[1-9a-f]/.test(digest),'Missing terrain digest')
+ const [first,last,hand,n,length,x0,y0,x1,y1,cut,retained,local]=one('split/rejoin',/^split\/rejoin (\d+) (\d+) hand ([+-]1) side (\d+) length (\d+\.\d{3}) XY (-?\d+\.\d{4}) (-?\d+\.\d{4}) -> (-?\d+\.\d{4}) (-?\d+\.\d{4}) cut\/retained (\d+\.\d{3})\/(\d+\.\d{3}) m3 local (\d+) m2$/).map(Number)
+ check(first>0&&last<2147483648&&n>=4&&n<=128&&last-first+1===n&&length>0&&cut>retained&&retained>0&&local>0&&[cut,length,local].every(Number.isFinite),'Invalid fork extent or gravel survey')
+ const [wi,wj,wx,wy,wz,ws,gap,grade]=one('dry bar witness',/^dry bar witness main (\d+) side (\d+) centre (-?\d+\.\d{5}) (-?\d+\.\d{5}) (-?\d+\.\d{5}) stage (-?\d+\.\d{5}) radius 1m low gap (\d+\.\d{4}) grade (\d+\.\d{4})$/).map(Number)
+ check(wj>0&&wj<n-1&&first+wj===wi&&gap>=.08&&wz>=ws+gap-.00006&&[wz,grade].every(Number.isFinite),'Invalid one-metre dry witness')
+ const [mainArea,sideArea]=one('paired local',/^paired local m2 main (\d+) lateral (\d+)$/).map(Number)
+ check(sideArea===local&&Number.isSafeInteger(mainArea+sideArea),'Mismatched incremental catchment')
+ const entries=lines.filter(s=>s.startsWith('FORK_FIXTURE'))
+ check(entries.length===n,'Incomplete or mixed discharge records')
+ const rows=[]
+ const rate=x=>BigInt(x.replace('.',''))
+ const abs=x=>x<0n?-x:x
+ let distance=0
+ for(const [j,line] of entries.entries()){
+  const parts=line.match(/^FORK_FIXTURE i=(\d+) j=(\d+) mainXY=(-?\d+\.\d{6}),(-?\d+\.\d{6}) sideXY=(-?\d+\.\d{6}),(-?\d+\.\d{6}) stage=(-?\d+\.\d{6}) mainQ=(\d{1,9}\.\d{9}) sideQ=(\d{1,9}\.\d{9}) totalQ=(\d{1,9}\.\d{9})$/)
+  check(parts,'Malformed paired row '+j)
+  const [i,k,x,y,u,v,z]=parts.slice(1,8).map(Number)
+  const [main,side,total]=parts.slice(8).map(rate)
+  check(i===first+j&&k===j&&[x,y,u,v,z].every(Number.isFinite),'Station order or coordinates at row '+j)
+  check(abs(main+side-total)<=1n,'Unbalanced discharge at row '+j)
+  const prev=rows.at(-1)
+  if(prev){
+   check(z<=prev.z&&main>=prev.main&&side>=prev.side&&total>=prev.total,'Unexpected rise or withdrawal at row '+j)
+   distance+=Math.hypot(u-prev.u,v-prev.v)
+  }
+  check(((x===u)&&(y===v))===(j===0||j===n-1),'Unexpected shared vertex at row '+j)
+  rows.push({i,j,x,y,u,v,z,main,side,total})
+ }
+ const a=rows[0],b=rows.at(-1),w=rows[wj]
+ const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)
+ check(Number.isFinite(L)&&L>0&&Math.abs(distance-length)<=.00051+n*.0000015&&
+   Math.max(Math.abs(a.x-x0),Math.abs(a.y-y0),Math.abs(b.x-x1),Math.abs(b.y-y1))<=.000051,'Wrong reach length or endpoints')
+ check(Math.max(Math.abs(wx-.5*(w.x+w.u)),Math.abs(wy-.5*(w.y+w.v)),Math.abs(w.z-ws))<=.000006,'Dry witness does not match this pair')
+ // BAR2 stations use a common chord normal. At the precision of the
+ // fixture both projections must agree. Check both monotone paths.
+ const project=(x,y)=>[((x-a.x)*dx+(y-a.y)*dy)/L,((y-a.y)*dx-(x-a.x)*dy)/L]
+ for(const r of rows){
+  r.a=project(r.x,r.y);r.b=project(r.u,r.v)
+  const p=rows[r.j-1]
+  check([...r.a,...r.b].every(Number.isFinite)&&Math.abs(r.a[0]-r.b[0])<=.000005&&
+   (!p||(r.a[0]>p.a[0]&&r.b[0]>p.b[0])),'Mismatched cross section '+r.j)
+ }
+ // Check clearance at the union of projected knots, including the
+ // slightly unequal knots introduced by rounding the input.
+ for(const [left,right,sign] of [['a','b',hand],['b','a',-hand]]){
+  let k=1
+  for(const r of rows.slice(1,-1)){
+   const [x,y]=r[left]
+   while(k<n-1&&rows[k][right][0]<x)k++
+   const [s,t]=rows[k-1][right],[u,v]=rows[k][right]
+   check(sign*(t+(v-t)*(x-s)/(u-s)-y)>0,'Crossed arm at row '+r.j)
+  }
+ }
+ return {digest,rows,first,last,L,hand,example,witness:{j:wj,gap,centre:project(wx,wy)},mainArea,sideArea}
+}
+const el=id=>document.getElementById(id)
+const chart=el('map'),slider=el('slider')
+let model,request=0
+function formatRate(q){
+ const text=(q/1000000000n)+'.'+(q%1000000000n).toString().padStart(9,'0')
+ return text.replace(/0{1,5}$/,'')
+}
+function draw(){
+ const {rows,L,example,digest,witness}=model
+ const j=Number(slider.value),r=rows[j],end=rows.at(-1)
+ const y=rows.flatMap(p=>[p.a[1],p.b[1]])
+ const hi=Math.max(...y),lo=Math.min(...y)
+ const scale=Math.min(854/L,199/Math.max(.01,hi-lo))
+ const xy=p=>[500+(p[0]-.5*L)*scale,157-(p[1]-.5*(hi+lo))*scale]
+ const node=(tag,attrs,t)=>{
+   const child=document.createElementNS('http://www.w3.org/2000/svg',tag)
+   for(const [k,v] of Object.entries(attrs))child.setAttribute(k,String(v))
+   if(t!==undefined)child.textContent=t
+   chart.appendChild(child)
+ }
+ const label=(x,y,s,anchor='middle')=>node('text',{x,y,fill:'#e9ede6','text-anchor':anchor,'font-size':17},s)
+ const dot=(p,radius,fill,stroke='#0b232b')=>{
+   const [cx,cy]=xy(p)
+   node('circle',{cx,cy,r:radius,fill,stroke,'stroke-width':2})
+ }
+ chart.replaceChildren()
+ const teal='#71d7cc',gold='#f7bd6c',white='#edf1ee'
+ for(const [key,stroke] of [['a',teal],['b',gold]]){
+   node('polyline',{points:rows.map(p=>xy(p[key]).join(',')).join(' '),fill:'none',stroke,'stroke-linejoin':'round','stroke-width':3})
+   for(const p of rows.slice(1,-1))dot(p[key],3.5,stroke)
+ }
+ // One disk from the survey. Do not fill an inferred bank polygon.
+ dot(witness.centre,scale,'#c28362','#efad83')
+ const [wx,wy]=xy(witness.centre)
+ node('path',{d:'M'+wx+' '+(wy+scale+2)+' V274',stroke:'#dd9a77','stroke-dasharray':'2 5'})
+ label(Math.max(217,Math.min(783,wx)),298,'Dry survey disk · 1 m radius')
+ dot(rows[0].a,7,white);dot(end.a,7,white)
+ label(34,32,'Split  '+model.first,'start');label(966,32,'Rejoin  '+model.last,'end')
+ const shared=j===0||j===rows.length-1
+ if(shared)dot(r.a,11,white,teal)
+ else{
+   node('polyline',{points:[xy(r.a),xy(r.b)].map(p=>p.join(',')).join(' '),stroke:'#dedad4','stroke-dasharray':'4 4',fill:'none'})
+   dot(r.a,8,teal,white);dot(r.b,8,gold,white)
+ }
+ el('source').textContent=example?'Synthetic control · 23 pairs':'Imported design survey · '+digest+' · '+rows.length+' pairs'
+ el('station').textContent='Pair '+r.i+' / '+r.j
+ slider.setAttribute('aria-valuetext',el('station').textContent)
+ for(const k of ['main','side','total'])el(k).textContent=formatRate(r[k])
+ el('what').textContent=j===0?'One split vertex':j===rows.length-1?'One receiving vertex':'One combined budget'
+ el('stage').textContent='Design stage '+r.z.toFixed(3)+' m'
+ el('spot').textContent='Pair '+rows[witness.j].i+' / '+witness.j+' has '+witness.gap.toFixed(3)+' m of minimum clearance at the surveyed disk.'
+ el('seam').textContent='The two arms deliver '+formatRate(end.total)+' m³/s in total at the rejoin.'
+}
+function show(data){
+ model=data
+ slider.max=String(model.rows.length-1)
+ slider.value=String(model.witness.j)
+ el('status').textContent=''
+ draw()
+}
+slider.oninput=draw
+el('example').onclick=()=>{++request;show(parseFork(demo,true))}
+el('witness').onclick=()=>{slider.value=String(model.witness.j);draw()}
+el('seamButton').onclick=()=>{slider.value=slider.max;draw()}
+el('file').onchange=async function(){
+ const file=this.files[0]
+ if(!file)return
+ const ticket=++request
+ this.value=''
+ try{
+  requireData(file.size<=262144,'Choose a survey up to 256 KiB')
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+  if(ticket===request)show(parseFork(raw))
+ }catch(e){
+  if(ticket===request)el('status').textContent='Previous survey retained. '+e.message
+ }
+}
+show(parseFork(demo,true))
+</script></html>
