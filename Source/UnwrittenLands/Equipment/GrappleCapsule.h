@@ -1,6 +1,6 @@
 #pragma once
 #include "GrappleTransfer.h"
-#include "../Horizon.h"
+#include "GrappleGround.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/ScopedMovementUpdate.h"
 #include "GameFramework/Character.h"
@@ -30,17 +30,18 @@ private:
     bool WoodFloor(FVector& Normal) const
     {
         auto* Land=GroundOwner.Get();
+        auto* Surface=Land ? FGrappleGround::FloorMesh(*Land) : nullptr;
         if (!Land || !Land->HasAuthority() || !Land->Ready || Land->GetWorld()!=Walker.GetWorld() ||
-            !IsValid(Land->Surface.Get()) || !Land->Surface->IsRegistered() ||
-            Land->Surface->GetOwner()!=Land || Land->Surface->IsSimulatingPhysics() ||
-            !Land->Surface->IsQueryCollisionEnabled() ||
-            Land->Surface->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
+            !IsValid(Surface) || !Surface->IsRegistered() ||
+            Surface->GetOwner()!=Land || Surface->IsSimulatingPhysics() ||
+            !Surface->IsQueryCollisionEnabled() ||
+            Surface->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
         FFindFloorResult Floor;
         Move.FindFloor(Walker.GetActorLocation(),Floor,false);
         const auto& Hit=Floor.HitResult;
         const double Gap=Floor.GetDistanceToFloor();
         if (!Floor.IsWalkableFloor() || !(Gap>=0. && Gap<=3.) || !Hit.IsValidBlockingHit() ||
-            Hit.GetComponent()!=Land->Surface.Get() || Hit.GetActor()!=Land ||
+            Hit.GetComponent()!=Surface || Hit.GetActor()!=Land ||
             Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized()) return false;
         Normal=FVector(Hit.ImpactNormal).GetSafeNormal();
         return Normal.Z>0.;

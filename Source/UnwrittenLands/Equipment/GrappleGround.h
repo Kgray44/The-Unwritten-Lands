@@ -12,6 +12,7 @@
 
 struct FGrappleGround
 {
+    static UGenesisTerrain* FloorMesh(AIsland& Land) { return Land.Surface.Get(); }
     // Synchronous host callback for a hit from the device sweep. The same
     // stored trace is checked again independently of any later view direction.
     static bool Resolve(APawn* Pawn,const FHitResult& Hit,Tether::FSupport& Out)
