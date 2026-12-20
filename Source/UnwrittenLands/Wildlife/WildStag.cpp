@@ -66,7 +66,7 @@ bool StagReady(const UWildStagSet* Asset,bool Preview)
     {
         const auto* Clip=Clips[I];
         if (!IsValid(Clip) || Clip->GetNumberOfSampledKeys()<2 || Clip->GetSkeleton()!=Asset->Body->GetSkeleton() ||
-            Clip->IsValidAdditive() || Clip->HasRootMotion() || !Clip->IsValidToPlay() ||
+            Clip->IsValidAdditive() || Clip->HasRootMotion() || !(Clip->GetPlayLength()>0.f) ||
             !Clip->IsCompressedDataValid() ||
             !FMath::IsNearlyEqual(double(Clip->GetPlayLength()),Durations[I],.002)) return false;
     }
