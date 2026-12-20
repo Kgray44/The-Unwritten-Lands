@@ -17,6 +17,8 @@
 #include "ExplorerGear.h"
 #include "ExplorerExpression.h"
 #include "ExplorerPresence.h"
+#include "ExplorerCrouch.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "../Horizon.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -1651,6 +1653,20 @@ void UExplorerWardrobe::TickComponent(float Delta, ELevelTick Type, FActorCompon
     double SeatZ=-1.e6;
     if (const auto* Expression=GetOwner()->FindComponentByClass<UExplorerExpression>())
         Expression->SeatedFloor(SeatZ);
+    // The terrain under a bridge or deck is not the surface carrying
+    // the boots. Keep this temporary support local to the cloth solve.
+    // Do not carry it into the air, an occupied seat, or a watercraft.
+    const auto* Wearer=Cast<ACharacter>(GetOwner());
+    if (Wearer && !Wearer->GetAttachParentActor() && SeatZ < -9.e5 && ExplorerCrouch::Amount(Wearer)>.001)
+    {
+        const auto* Move=Wearer->GetCharacterMovement();
+        if (Move && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor())
+        {
+            const auto& Hit=Move->CurrentFloor.HitResult;
+            if (Hit.IsValidBlockingHit() && Hit.ImpactNormal.Z>.85 && !Hit.ImpactPoint.ContainsNaN())
+                SeatZ=Hit.ImpactPoint.Z;
+        }
+    }
     ClothSteps+=M.Move(*Body.Get(),*Cloak,Layer,Delta,ShadowHere || !(bLocal && bHidden),SeatZ);
     Hem=ClothPoint(M.Input.ToShoulders(M.Sheet.Position[M.Sheet.N-M.Sheet.W/2-1]));
 }

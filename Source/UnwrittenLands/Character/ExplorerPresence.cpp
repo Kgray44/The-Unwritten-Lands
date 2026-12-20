@@ -1,5 +1,6 @@
 #include "ExplorerPresence.h"
 #include "ExplorerCrouch.h"
+#include "Components/CapsuleComponent.h"
 
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
@@ -84,6 +85,18 @@ double ExplorerCrouch::Amount(const ACharacter* Walker)
     const auto* World=Walker->GetWorld();
     return Presence && World ? Presence->Lowering(Walker->bIsCrouched,World->GetTimeSeconds()) :
         (Walker->bIsCrouched ? 1. : 0.);
+}
+
+double ExplorerCrouch::CarryZ(const ACharacter* Walker)
+{
+    if (!IsValid(Walker)) return 0.;
+    const double Phase=Amount(Walker);
+    if (!Walker->bIsCrouched && Phase==0.) return 0.;
+    const auto* Standing=GetDefault<ACharacter>(Walker->GetClass());
+    const double HalfChange=Standing->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-
+        Walker->GetCharacterMovement()->GetCrouchedHalfHeight();
+    return (Walker->bIsCrouched ? HalfChange : 0.)-
+        Phase*(HalfChange+Standing->BaseEyeHeight-Walker->CrouchedEyeHeight);
 }
 
 void UExplorerPresence::BeginPlay()

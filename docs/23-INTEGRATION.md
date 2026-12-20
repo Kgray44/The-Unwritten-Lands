@@ -1,5 +1,19 @@
 # Genesis integration register
 
+## Radiance II and on-foot controls
+
+Core owns the shared controller, field camera integration, weather update, presentation, review route, builds and publication. Existing cape motion, walking blur correction, cable history and render scale controls carry forward.
+
+| Lead | Integrated or waiting | Next decision |
+|---|---|---|
+| Radiance | Daylight, ForestSun and field readbacks integrated for comparison. | Core runs ForestLight on Wildwood. A retains stock, B shafts, C cloud shadows, D both, E adds the walking SDR shoulder and particle response, F adds ForestSun. Golden Coast needs a separate explicit weather selection. Verify sun, fog, cloud linkage, exposure, images and plain startup. |
+| Zephyr | GoldenAir uses existing particles and local canopy light in E and F. | Compare visibility against D. Keep waterfall spray separate. |
+| Arbor and Biosphere | Original Wildwood trees provide shaded and bright controls. | Check frame 1090 and the blocked sightline after stopping. |
+| Aesthetica and Living Landscape | Leaf transmission, mulch response and woody shadows pending. | Keep base foliage fixed for lighting, then compare individually. |
+| Wayfinder and Radiance | Reversible HDR calibration pending. | Verify SDR and restoration on real hardware. Cloud and waterfall materials need separate tests. |
+| Optimization and Fidelity | Stationary timing and moving visual checks have separate routes. | Compare real-time CPU and GPU distributions separately from fixed-step photos. |
+| Embodiment | LowA, LensA, BeamA and LowB integrated with C crouch, B camera, V perspective and F5 earlier saves. | Run the beam course on the same Editor binary. Check sloped boots and raised finder separately. |
+
 ## Project Radiance · Workshop motion follow-up
 
 Core assigned the existing Radiance and Ingenuity leads a shared source base at `6cd70a0a2870156445bc057a1dd34612b4a5ebd5`. Radiance owns a previous-shape helper, offline tests and an opt-in material authoring script in its four existing directories. Ingenuity owns the private adapter at the installed Workshop wire upload. Keep field devices, refitting, held previews, Tether and the original finish unchanged. Leave the trial off by default.

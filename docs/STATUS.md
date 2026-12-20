@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## On-foot controls
+
+**Integrated source · Unreal test pending.** On foot, press C once to crouch and again to stand. Under a low obstacle the stand request waits for clearance. Tap C again to stay low. B equips or stows the camera, right click raises or lowers it, V switches perspective. Earlier saves move to F5. Explicit key changes carry forward into a separate binding profile. In the Workshop C still cranks the drive.
+
+Core integrated Embodiment's movement, pose, boots, garment, camera height and equipment support. The standalone test uses a fresh profile, a 1.5 m clearance and ordinary inputs. Check passage, standing clearance, speed, camera, perspective and saved control migration. Network behavior remains unverified.
+
 ## Mist over the pool
 
 **PASS · Unreal 5.9 standalone Development Editor.** Zephyr's rolling mist and fine spray use three existing splash positions in each of the 56 streams. Valley162CC recorded the previous effect. Valley162CE showed detached bright patches. Valley162CG reduced the outer rise and opacity. Valley162CH compiled the default and Valley162CI ran it without the trial switch. Use `-NoProvinceBillow` for the earlier treatment.

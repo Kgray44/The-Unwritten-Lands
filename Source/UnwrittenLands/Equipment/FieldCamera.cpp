@@ -5,6 +5,7 @@
 #include "../UI/WayfinderHUD.h"
 #include "../UI/WayfinderPreferences.h"
 #include "../Character/ExplorerExpression.h"
+#include "../Character/ExplorerCrouch.h"
 #if __has_include("../Driftwood/DriftwoodPose.h")
 #include "../Driftwood/DriftwoodPose.h"
 #endif
@@ -385,7 +386,9 @@ void UFieldCamera::PlaceInstrument()
         Hold=FMath::Lerp(Definition->HeldCm,Hold,Ease(CarryView));
         CarryPitch=FMath::Lerp(CarryPitch,FMath::Clamp(Pitch-12.,-48.,4.),Ease(CarryView));
     }
-    const FVector Raise=Definition->RaisedCm;
+    const FVector Posture(0.,0.,ExplorerCrouch::CarryZ(Walker));
+    Hold+=Posture;
+    const FVector Raise=Definition->RaisedCm+Posture;
     FRotator Orientation(FMath::Lerp(CarryPitch,FMath::Clamp(Aim.Pitch,-36.,36.),Eye)-37.*(1.-Lift),
         FMath::Clamp(Aim.Yaw,-12.,12.)*Eye,12.*(1.-Lift));
     // Lift out from the body, then draw the finder in. Reverse the

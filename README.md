@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[On-foot controls in the next build](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
+
 **[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Standalone editor. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
 
 **[A believable wilderness from any seed](docs/76-PROCEDURAL-WILDERNESS.md)** · Research, Unreal Engine workflows and field tests for procedural mountains, sharp cliffs, rivers, tall and stepped waterfalls, forest ecology and shared physical interactions.
@@ -22,11 +24,11 @@
 
 **[A rabbit below the birches · Windows 157](docs/STATUS.md#a-rabbit-below-the-birches)** — From the Wildwood entrance, follow the white birch down to the grass. Watch a rabbit lower its head, listen and spring away as you approach. The [walk](Tests/Wildlife/RabbitWalk.md) uses the same residents as the previous version.
 
-**[Pine squirrels in Wildwood · Windows 156](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with C and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
+**[Pine squirrels in Wildwood · Windows 156](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with B and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
 
 [A squirrel listens on a fallen spruce and bounds back to a living tree](docs/STATUS.md#a-route-onto-the-fallen-spruce) · A separate Unreal Editor encounter with a scripted approach.
 
-**[The stag in the glade · Windows 155](docs/STATUS.md#the-stag-in-the-glade)** — In solo play choose F10 → Explore Verdant Valleys → Wildwood. Look down the opening between the birches. Try V for first person, C for the field camera and right click to raise it. Focus with F and take one picture with left click before walking closer.
+**[The stag in the glade · Windows 155](docs/STATUS.md#the-stag-in-the-glade)** — In solo play choose F10 → Explore Verdant Valleys → Wildwood. Look down the opening between the birches. Try V for first person, B for the field camera and right click to raise it. Focus with F and take one picture with left click before walking closer.
 
 **[Wildwood Riverbank · Windows 154](docs/STATUS.md#a-birch-leaf-lands)** — K saves your current place. In solo play choose F10 → Explore Verdant Valleys → Wildwood Riverbank beside Cancel. Walk a couple of steps forward, turn left a quarter turn and walk about 35 m towards the creek. Listen for the creek as you crest the rise, then look downstream for birch and maple leaves settling on the current. Original Wildwood is still photo 07.
 
@@ -92,7 +94,7 @@ An Unreal Engine 5 cooperative open-world exploration game. Seeded worlds, groun
 
 **Windows 129 verified** · New solo visits to Wildwood, High Corrie and Wildwood Ridge grow much larger forests. Look for grass and fern colonies below the canopy and for squirrels, rabbits and deer farther from the path. Tree crowns respond more strongly in ordinary breezes. To see the new forest in an updated build, save on dry ground with **K**, then select the destination again from **F10 → Explore Verdant Valleys**. Returning to a previous save keeps its original trees.
 
-**Windows 128** at `a02042bb`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **High Corrie**. Look left under the canopy for young firs and hemlocks. Wildwood and Wildwood Ridge have different mixes of the same four forms. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **B** returns to the previous saved journey.
+**Windows 128** at `a02042bb`. Save your current journey with **K** on dry ground. In solo play press **F10**, open **Explore Verdant Valleys** and choose **High Corrie**. Look left under the canopy for young firs and hemlocks. Wildwood and Wildwood Ridge have different mixes of the same four forms. Each new visit saves on arrival. Walk with **W**, switch views with **V** and look under the trees. **F5** returns to the previous saved journey.
 
 The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife and shallow water. In all three woodland destinations, look down beneath the trees for twigs, moss and broken litter. WhiteRun now breaks up reflected light over fast, shallow gravel runs in all three woodland destinations. The spray, cliff and dry understory studies remain experimental.
 
@@ -144,13 +146,13 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Windward 101 · previous release** · Press V at the clearing and hold W toward the cove. Watch the grass to the right before you reach the trees. A rabbit lifts its head and moves away. See the [wildlife comparison and limits](docs/STATUS.md).
 
-**Windward 099 · verified Windows Development** · At the clearing, press E and sit. Press V, hold Left Alt and turn your head without rotating your explorer. Release, stand up, then use C, right-click and left-click to take a photograph. Page Up reviews the full print with the conditions at capture when space permits. Look beside the creek boulder for widening foam on slowing water. See [delivery status and limits](docs/STATUS.md).
+**Windward 099 · verified Windows Development** · At the clearing, press E and sit. Press V, hold Left Alt and turn your head without rotating your explorer. Release, stand up, then use B, right-click and left-click to take a photograph. Page Up reviews the full print with the conditions at capture when space permits. Look beside the creek boulder for widening foam on slowing water. See [delivery status and limits](docs/STATUS.md).
 
 **Windward 098 · verified Windows Development** · Press F10, open Settings and use the right arrow to reach Quick settings. The categories stay visible while you edit. Apply saves the change. Leaving with an unsaved change asks what to do. Open Journal and choose Record conditions to start a private note with your bearing, wind and rain. Add your own words and save. See the [delivery log](docs/STATUS.md) for the separate menu and package checks.
 
 **Windward 097 · verified Windows Development** · Face the water through the firs and press V. Run with W and Left Shift, then release both to see the view settle. Try Space before braking. At the creek, the small foam patches following the boots are more translucent. See the [delivery log](docs/STATUS.md) for test scope and release status.
 
-**Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with C then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md).
+**Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with B then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md).
 
 ### Expansion design and specialist index
 
@@ -176,7 +178,7 @@ The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the 
 
 ## Genesis Core, delegated refinement and parallel player experience
 
-**Free Gaze and Field Camera, Development build 084 onward** · Launch Play or start the packaged game directly. Press C to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and C to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. O still takes quick photographs. Use Stock Camera.cmd or `-StockCamera` for the previous view. The Five Faces showcase retains its reference cameras. Editor trials and packages 080–083 use `-FreeGaze -FieldCamera` for the combined camera walk.
+**Free Gaze and Field Camera, Development build 084 onward** · Launch Play or start the packaged game directly. Press B to equip, tap the right mouse button to raise, click the left button for one picture, then tap the right button to lower and B to stow. F focuses on the subject. Hold Left Alt to look around in third person. Remap controls in Settings → Keybinds under View and Field camera. O still takes quick photographs. Use Stock Camera.cmd or `-StockCamera` for the previous view. The Five Faces showcase retains its reference cameras. Editor trials and packages 080–083 use `-FreeGaze -FieldCamera` for the combined camera walk.
 
 **Taking and reviewing photographs in 088** · Centre your subject for autofocus. Z and X hold a manual focus distance as you zoom. F resumes autofocus. Tab cycles the two control guides and a clean view. After “Photograph saved”, keep the camera raised with a guide visible.
 
@@ -318,7 +320,7 @@ $project = (Resolve-Path ./UnwrittenLands.uproject).Path
 
 Press **Play**. Move with WASD, look with the mouse, jump with Space, hold Shift to sprint and press V to switch cameras. Esc ends PIE. The starting map is under `/Game/UnwrittenLands/Worlds/Maps`. The fallback `/Game/ThirdPerson/Lvl_ThirdPerson` uses Epic’s original controls. For the native character, inputs and course, Setup copies the required assets locally from the installed template. It refuses to overwrite modified assets.
 
-In solo play, **K** saves a spot on dry ground. **N** creates a new island with a hidden seed and saves its arrival point. **L** continues the latest save. **B** steps back through earlier saves. **H** shows these controls. Save your current position before leaving it. Each save creates a separate small file. Opening the map starts at the authored clearing until you choose a save. Incompatible saves stay on disk.
+In solo play, **K** saves a spot on dry ground. **N** creates a new island with a hidden seed and saves its arrival point. **L** continues the latest save. **F5** steps back through earlier saves. **H** shows these controls. Save your current position before leaving it. Each save creates a separate small file. Opening the map starts at the authored clearing until you choose a save. Incompatible saves stay on disk.
 
 **T** moves the sun down over the inlet over ten seconds. Press it again to return to afternoon. The host controls daylight in multiplayer. **G** cycles Performance, Balanced, High and your original scene settings. These presets affect shadows, post-processing, effects, reflections and global illumination. They leave resolution and textures alone. In a single-editor multiplayer test all windows share the same renderer.
 

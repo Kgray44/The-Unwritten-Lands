@@ -11,4 +11,6 @@ namespace ExplorerCrouch
     bool Lowered(const ACharacter* Walker);
     // Local presentation sampled on the game thread from actual capsule state.
     double Amount(const ACharacter* Walker);
+    // Centimetres in the capsule frame for a root-mounted, standing prop.
+    double CarryZ(const ACharacter* Walker);
 }

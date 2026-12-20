@@ -1340,8 +1340,13 @@ struct FPose
             const FVector Hip=Bones[Thigh[S]].GetLocation();
             const FVector Line=(Bones[Ankle[S]].GetLocation()-Hip).GetSafeNormal();
             const FVector Old=Bones[Knee[S]].GetLocation()-Hip;
-            const FVector Bend=(Old-Line*(Line|Old)).GetSafeNormal();
             const FVector Lead=ActorToMesh.RotateVector(FVector(1.,S ? .17 : -.17,0.));
+            const FVector Ray=(Step[S].GetLocation()-Hip).GetSafeNormal();
+            const FVector Previous=Old-Line*(Line|Old);
+            // Carry the fitted bend plane onto the new hip-to-ankle ray.
+            // A nearly straight leg has no reliable pole.
+            const FVector Bend=Previous.SizeSquared()<.25 || (Previous|Lead)<0. ? Lead :
+                FQuat::FindBetweenNormals(Line,Ray).RotateVector(Previous.GetSafeNormal());
             const FVector Pole=FMath::Lerp(Bend,Lead,FMath::Min(1.,Blend*2.));
             ReachFor(Thigh[S],Knee[S],Ankle[S],Step[S].GetLocation(),Pole);
             Rotate(Ankle[S],(Step[S].GetRotation()*Bones[Ankle[S]].GetRotation().Inverse()).GetNormalized());
@@ -1550,7 +1555,9 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     if (!Component || !Body) { ResetSupport(); return; }
     auto* Walker = Cast<ACharacter>(Body->GetOwner());
     auto* Asset = Body->GetSkeletalMeshAsset();
-    if (!Asset || !Walker || Body->IsSimulatingPhysics() || Body->GetPredictedLODLevel() > 2) { ResetSupport(); return; }
+    if (!Asset || !Walker || Body->IsSimulatingPhysics()) { ResetSupport(); return; }
+    const bool Far=Body->GetPredictedLODLevel()>2;
+    if (Far && (!Walker->bIsCrouched || Walker->GetAttachParentActor())) { ResetSupport(); return; }
     if (Asset!=FittedBody.Get()) ResetSupport();
 
     // UE 5.9 calls this only for a newly evaluated pose, before it flips the
@@ -1563,6 +1570,15 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         return;
     }
     const FQuat Basis = Body->GetComponentQuat().Inverse() * Walker->GetActorQuat();
+    if (Far)
+    {
+        // Distant peers still need the lowered silhouette. Skip all ground
+        // probes, fingers, gestures and facial work at reduced detail.
+        ResetSupport();
+        FPose FarRig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+        FarRig.Duck(ExplorerCrouch::Amount(Walker));
+        return;
+    }
     FDriftwoodPose Boat;
     if (Walker->GetAttachParentActor() && ReadDriftwoodPose(*Walker,Boat) && Boat.Seat.IsValid() && Boat.LeftGrip.IsValid() &&
         Boat.RightGrip.IsValid() && FMath::IsFinite(Boat.Progress))
@@ -1688,7 +1704,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         LastPose.EndSeconds,State.StartSeconds,Component->StandTime(Now),Quiet) : 0.;
     const bool Rising=Unwind>.001;
     const double DuckWeight=ExplorerCrouch::Amount(Walker);
-    if (!Sitting && !Rising && DuckWeight<=.001 && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
+    if (!Sitting && !Rising && Motion && (Motion->bFitStandingBoots || Motion->bPlantFeet) && Motion->IsComponentTickEnabled())
     {
         const auto* Dress=Walker->FindComponentByClass<UExplorerWardrobe>();
         const auto* Boots=Dress ? Dress->Boots.Get() : nullptr;
@@ -1698,18 +1714,26 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             !(Boots->bOwnerNoSee && Walker->IsLocallyControlled()) &&
             Boots->WasRecentlyRendered(.25f) && Body->GetPredictedLODLevel()<=1 && Boots->GetPredictedLODLevel()<=1 &&
             Anim && Anim->GetClass()->GetFName()==Unarmed && !Anim->IsAnyMontagePlaying() &&
-            !Walker->IsPlayingRootMotion() && !Walker->bIsCrouched;
+            !Walker->IsPlayingRootMotion();
         if (Eligible)
         {
             const auto* Move=Walker->GetCharacterMovement();
-            const FVector Origin=Walker->GetActorLocation();
+            // The capsule centre moves when shrinking, even though the
+            // feet have not changed support. Measure continuity at the base.
+            const FVector Origin=Walker->GetActorLocation()-
+                FVector::UpVector*Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
             const double Clock=Walker->GetWorld()->GetTimeSeconds();
             const double Dt=Clock-PreviousFitTime;
             const auto* Support=Cast<UPrimitiveComponent>(Walker->GetMovementBaseObject());
             const bool Supported=Move && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
                 IsValid(Support) && !Support->IsSimulatingPhysics() &&
                 Support->GetComponentVelocity().IsNearlyZero(1.);
-            const bool Standing=Quiet && Supported;
+            // Gesture eligibility intentionally excludes crouch. A quiet
+            // crouched sole still needs the idle sampling rate and fit.
+            const bool LowStill=(DuckWeight>.001 || Walker->bIsCrouched) && Supported &&
+                Walker->GetVelocity().SizeSquared()<16. &&
+                (Walker->GetLocalRole()==ROLE_SimulatedProxy || Move->GetCurrentAcceleration().IsNearlyZero());
+            const bool Standing=(Quiet || LowStill) && Supported;
             const bool UnitScale=Body->GetComponentScale().Equals(FVector::OneVector,.01);
             const double Expected=Walker->GetVelocity().Size()*FMath::Max(0.,Dt);
             const double Travel=FVector::Dist(Origin,PreviousOrigin);
