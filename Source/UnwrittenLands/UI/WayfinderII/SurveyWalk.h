@@ -32,11 +32,12 @@ struct FSurveyRelief
     FProcMeshSection Rock;
     FSurveyGrove Grove,UpperGrove;
     FCragLayer Crags;
+    FSurveyPlunge Jet;
     bool Shingle=false;
     TArray<double> Stage;
 
     template<class Keep>
-    bool Prepare(const Verdant::Province::Chart& Layout,const Land::Ground& Ground,const Keep& Current)
+    bool Prepare(const Verdant::Province::Chart& Layout,const Land::Ground& Ground,bool UsePlunge,const Keep& Current)
     {
         Grid.Select(Ground,Layout);
         Shingle=!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceShingle"));
@@ -112,7 +113,18 @@ struct FSurveyRelief
             return true;
         },Current)) return false;
         Vertex.Free();
-        return Divide(Flooded,Current);
+        if (!Divide(Flooded,Current)) return false;
+        if (UsePlunge &&
+            !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")) && Jet.Fit(*this,Ground))
+        {
+            for (auto& Part:Patches)
+            {
+                if (!Current()) return false;
+                Jet.Divide(Part.Pool,Part.PoolStart);
+            }
+            if (!Jet.Replaced) return false;
+        }
+        return Current();
     }
 
     // Partition the completed island, after bank levels have propagated
@@ -123,7 +135,7 @@ struct FSurveyRelief
         FProcMeshSection Surface,Pool,Wall;
         struct FMargin {int32 Slot; FVector2D Weight;};
         TArray<FMargin> Shore,WallShore;
-        int32 Gravel=0;
+        int32 Gravel=0,PoolStart=INDEX_NONE;
         bool Gorge=false;
     };
     struct FFaceRef {int32 Patch,First; bool Cliff;};
@@ -344,7 +356,7 @@ struct FSurveyWalk
     TStrongObjectPtr<UMaterialInterface> Sediment;
     TWeakObjectPtr<UProceduralMeshComponent> Scarp;
     // A view from the original survey keeps its original collision and soil.
-    static constexpr uint32 WithRock=1u<<16,WithShore=1u<<17,WithTalus=1u<<18;
+    static constexpr uint32 WithRock=1u<<16,WithShore=1u<<17,WithTalus=1u<<18,WithBedding=1u<<19,WithPlunge=1u<<20;
     uint32 SurfaceArt=0;
     TWeakObjectPtr<AActor> Previous;
     TWeakObjectPtr<APlayerController> Player;
@@ -557,7 +569,10 @@ struct FSurveyWalk
             const int I=Map.Grid.Offset(T.X,T.Y,T.Step);
             if (I<0 || K!=Key) return {};
             const auto& Indices=Map.Rock.ProcIndexBuffer;
-            const auto Level=[&](int J){return Map.Stage[Indices[J]]*.01;};
+            const auto Level=[&](int J){
+                const auto K0=Indices[J];
+                return Map.Jet.Protection(Map.Points[K0],Map.Stage[K0])*.01;
+            };
             return Land::Upper::Envelope{K,T,{Level(I),Level(I+2),Level(I+1)}};
         }
         bool Dry(FVector2D A,FVector2D B) const
@@ -581,6 +596,7 @@ struct FSurveyWalk
     };
     Land::Upper::Key Contact{};
     FSurveyFoam Foam;
+    int32 AboveLip=0,BelowLip=0;
     bool HasFalls=false,AtFalls=false;
     TOptional<FSurveyPlace> Requested;
     bool BySpruce=false;
@@ -886,7 +902,7 @@ struct FSurveyWalk
         auto& Island=*Source.Get();
         if (!PC.PlayerCameraManager || PC.GetViewTarget()!=Previous.Get() ||
             PC.GetWorld()!=Camera->GetWorld() || PC.GetWorld()!=Island.GetWorld() ||
-            !Island.TerrainMaterial || !Island.OceanMaterial) return false;
+            !Island.TerrainMaterial || !Island.OceanMaterial || (Shape.Jet.Active && !Island.SprayMaterial)) return false;
         if (LastPrepare==GFrameCounter) return true;
         LastPrepare=GFrameCounter;
         const double Begin=FPlatformTime::Seconds(),Until=Begin+.008;
@@ -916,10 +932,14 @@ struct FSurveyWalk
                 }
                 const uint32 Available=(Bedrock.IsValid() && (Shape.Crags.Left || Shape.Crags.Right) ? WithRock : 0u) |
                         (Shape.Shingle ? WithShore : 0u) |
-                        (Bedrock.IsValid() && Shape.Crags.Talus && (Shape.Crags.Left || Shape.Crags.Right) ? WithTalus : 0u);
-                SurfaceArt=Requested ? Requested->Art & (WithRock|WithShore|WithTalus) : Available;
+                        (Bedrock.IsValid() && Shape.Crags.Talus && (Shape.Crags.Left || Shape.Crags.Right) ? WithTalus : 0u) |
+                        (Bedrock.IsValid() && Shape.Crags.Bedding && (Shape.Crags.Left || Shape.Crags.Right) ? WithBedding : 0u) |
+                        (Shape.Jet.Active ? WithPlunge : 0u);
+                SurfaceArt=Requested ? Requested->Art & (WithRock|WithShore|WithTalus|WithBedding|WithPlunge) : Available;
+                if (bool(SurfaceArt & WithPlunge)!=Shape.Jet.Active) return false;
                 // Never restore a different collider under an old viewpoint.
                 if (bool(SurfaceArt & WithTalus)!=bool((SurfaceArt & WithRock) && Shape.Crags.Talus)) return false;
+                if (bool(SurfaceArt & WithBedding)!=bool((SurfaceArt & WithTalus) && Shape.Crags.Bedding)) return false;
                 if ((SurfaceArt & Available)!=SurfaceArt) return false;
                 if (SurfaceArt & WithShore)
                 {
@@ -1004,6 +1024,8 @@ struct FSurveyWalk
                 if (!Mesh->IsRegistered() || !Mesh->GetProcMeshSection(0) || Mesh->GetMaterial(0)!=Soil ||
                     (Wall && (!Mesh->GetProcMeshSection(2) || Mesh->GetMaterial(2)!=(Bedrock.IsValid() ? Bedrock.Get() : Island.TerrainMaterial.Get()))) ||
                     (Wet && !Mesh->GetProcMeshSection(1))) return false;
+                if (Wet && Patch.PoolStart!=INDEX_NONE &&
+                    !Shape.Jet.Inspect(*Mesh->GetProcMeshSection(1),Patch.PoolStart,AboveLip,BelowLip)) return false;
                 Floor.Add(Mesh);
             }
             Info=FString::Printf(TEXT("Preparing the landscape   ·   %d of %d sections"),Floor.Num(),Shape.Patches.Num());
@@ -1013,10 +1035,18 @@ struct FSurveyWalk
         if (!CheckedApproach)
         {
             CheckedApproach=true;
+            if (Shape.Jet.Active)
+            {
+                if (!AboveLip || !BelowLip) return false;
+                UE_LOG(LogTemp,Display,TEXT("PROVINCE_BRINK upper=%d lower=%d"),AboveLip,BelowLip);
+            }
             Contact={Layout.Signature(),Ground.Digest(),Shape.Grove.Fingerprint*1099511628211ull+Shape.UpperGrove.Fingerprint,Forest::StaticWater};
             HasFalls=FContact{Shape,Floor,Ground,Contact,Bed}.Approach(Layout);
-            if (HasFalls && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")))
-                Foam.Prepare(Shape,Ground);
+            if ((HasFalls || Shape.Jet.Active) && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")))
+            {
+                const bool Rendered=Foam.Prepare(Shape,Ground);
+                if (Shape.Jet.Active && !Rendered) return false;
+            }
             Info=TEXT("Preparing the forest");
             Account();
             return true;

@@ -1,5 +1,7 @@
 # Waterfall cliff comparison
 
+To reproduce the original cliff controls, pass `-NoProvincePlunge` for both visits. See [airborne waterfalls](PlungeWalk.md) for the new default on eligible rivers.
+
 ## Isolating erosion and light
 
 * For the loose rock comparison run the same route with `-NoProvinceTalus` on the control. Add `--gravel --talus` to CragWalk.py. For each returned fragment hit the triangle on the installed section must contain the contact within 1 mm. The coarse ray grid can miss small rocks. Check stills for plants in stone, float, false support and rubble clusters.
@@ -28,3 +30,9 @@ Run `node Tests/Verdant/Terra/CragRings.mjs CONTROL_LOG` on Valley162AJ. Compare
 ## Cross-target forest control
 
 Compile `Tests/Verdant/Biosphere/SurveyPrecision.cpp` twice with MSVC C++20 /O2 /EHsc /W4 /WX /bigobj. Use /fp:precise for the survey and /fp:fast /DSURVEY_FAST_OBJECT for an unrelated object exposing the shared field noise. Link both orders with /stack:16777216. Compare the six signatures and raw age and exposure words to locate the first divergence. The fixture fails if any signature departs from the editor reference. A matching result still needs the Windows replay.
+
+## Incised ledges
+
+Keep the 163 flared control in a separate profile. Use the same three valleys with `-ProvinceRockAudit` on both, adding `-ProvinceBedding` on the second Development Editor launch. Leave the dry facet and erosion switches off. Keep the original 162 control as the first positional log for `CragWalk.py`. Add `--gravel --talus --grass --bedding-control FLARED_LOG` for the second run. The worker checks every grass query against a full scan of both groves. At the foot of the cliff the sight grid compares the installed section to the original unshifted fractures. The changed-face count requires a greater than 1 mm movement at a corner and a collision hit within 1 mm of the render triangle. Zero hits means the grid did not demonstrate exposure. Review the open spans on both sides from the walk and the saved viewpoint.
+
+Bit 19 retains the ledge treatment in a bookmark with bit 18. Check reopening each view under the other launch setting. The trial approximates one dipping layer bounded by breaks in the rock. Its local slope and the half-drop target are art controls. The [USGS field observations of joint orientation and block removal](https://pubs.usgs.gov/of/1982/0319/report.pdf#page=83) motivate leaving gaps, without prescribing those values.

@@ -1,6 +1,24 @@
 # Genesis delivery log
 
+## Free fall into the pool
+
+**PASS · Unreal 5.9 standalone Development Editor, solo.** [Plunge walk](../Tests/WayfinderII/PlungeWalk.md) on 232, 204 and 17437. Valley162BH built the default treatment. Valley162BI repeated Valley162BD with the same cliff and loose rock geometry, 1,974 adult trees, six character walks and twelve camera poses. New surveys split the river at the brink and render the airborne sheet separately. The pool keeps its own surface. Existing views select their saved treatment.
+
+| Seed | Drop | Flight | Least sampled landing depth | Maximum vertical splash offset |
+|---|---:|---:|---:|---:|
+| 232 | 10.14 m | 1.44 s | 2.22 m | 0.254 mm |
+| 204 | 9.33 m | 1.38 s | 2.14 m | 0.239 mm |
+| 17437 | 8.98 m | 1.35 s | 1.76 m | 0.230 mm |
+
+Each site supplied 48 updates at 24 Hz. Spray starts where the final strip meets the pool at each of 56 stream midpoints. Registered geometry and matched photographs show a direct impact. The brightness difference at the old reflection stripe against the region above it fell from 55/98/95 to 4/0/3 in the fixed image samples. The lip can still look translucent against the sky, and the white strands look too uniform in places.
+
+**Limits.** This is a visual model on static survey levels. No swimming, canoe forces, flow changes or multiplayer qualification. Falls outside the fit checks retain the previous profile. The independent ledge experiment remains off. The grass lookup agreed with the original checks across 528 rock queries and 20,059 roots. No timing claim.
+
+**PASS · Saved view.** Valley162BJ reopened the new 17437 view in another process with the old water override. The saved brink, landing depth, plant records, spruce, camera and both returns matched. Valley162BK reopened the previous Valley162BD view under the new default and retained the old river. In both checks all three saved files retained identical bytes.
+
 ## Rockfall below the cliffs
+
+**PASS · Windows 163** at `aec8c887` in the managed package smoke. This build predates the detached waterfall.
 
 **PASS · Unreal 5.9 standalone Development Editor, solo.** [Three-valley walk](../Tests/WayfinderII/CragWalk.md). Compared with Valley162AJ, the rockfall trial Valley162BA broadened the lowest faces inside the original rock bounds, interrupted vertical seams and continued the gravel mask across both stone sections. Stationary blocks share one visible and physical shape. Seed 232 placed three pieces, 204 placed fourteen and 17437 placed seventeen. The sparse camera rays hit two, three and six distinct fragments respectively. First hits on steep rock increased from 173/166/248 to 202/223/297. These are collision queries, not pixel counts.
 

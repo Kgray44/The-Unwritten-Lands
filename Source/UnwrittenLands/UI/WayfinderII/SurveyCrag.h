@@ -2,6 +2,7 @@
 #include "SurveyForest.h"
 #include "../../Verdant/Aesthetica/FallFacet.h"
 #include "../../Verdant/Terra/ProvinceTalus.h"
+#include "../../Verdant/Terra/ProvinceGrassRows.h"
 
 namespace WayfinderII::SurveyHost
 {
@@ -10,17 +11,38 @@ struct FCragLayer
 {
     FProcMeshSection Section;
     TArray<Crag::Block> Blocks;
-    bool Talus=false;
+    bool Talus=false,Bedding=false;
     int Left=0,Right=0,Pieces=0;
     double Peak=0.;
     uint64 Signature=14695981039346656037ull;
 
     template<class Keep>
     bool Prepare(const Terra::Province::Ground& Ground,const Terra::Province::Survey::Grid& Grid,
-        const FSurveyGrove& Grove,const FSurveyGrove& Bank,bool UseTalus,const Keep& Current)
+        const FSurveyGrove& Grove,const FSurveyGrove& Bank,bool UseTalus,bool UseBedding,const Keep& Current)
     {
         if (!Grid.Fall || FParse::Param(FCommandLine::Get(),TEXT("NoProvinceCrags"))) return true;
         Talus=UseTalus;
+        Bedding=UseBedding && Talus;
+        const auto& Site=*Grid.Fall;
+        const auto Channel=Ground.Course(Site.Reach);
+        const auto& Lip=Channel[Site.Drop.Upper];
+        const Crag::Stratum Bed{Lip.X,Lip.Y,Lip.StageM,Lip.StageM-Channel[Site.Drop.Lower].StageM};
+        Crag::GrassRows Grass(Grove.Field.Num()+Bank.Field.Num());
+        for (const auto* Area:{&Grove,&Bank})
+        {
+            if (!Current()) return false;
+            for (const auto& F:Area->Field)
+            {
+                const auto P=F.TransformPosition(FVector(0.,0.,-6.))*.01;
+                if (!Grass.Add(P.X,P.Y,.88*F.GetScale3D().X+.02)) return false;
+            }
+        }
+        Grass.Seal();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ProvinceRockAudit"));
+        int32 Queries=0;
+        bool Matched=true;
+#endif
         const auto Clear=[&](const Crag::Block& Block){
             for (const auto* Area:{&Grove,&Bank})
             {
@@ -29,24 +51,35 @@ struct FCragLayer
                 if (Area->Lower)
                     for (const auto& R:Area->Lower->Read())
                         if (Crag::Touches(Block,R.Pose.Pivot.X,R.Pose.Pivot.Y,R.RadiusM+.06)) return false;
-                for (const auto& F:Area->Field)
-                {
-                    const auto P=F.TransformPosition(FVector(0.,0.,-6.))*.01;
-                    if (Crag::Touches(Block,P.X,P.Y,.88*F.GetScale3D().X+.02)) return false;
-                }
                 for (unsigned J=0;J<Area->Portrait.Count;++J)
                 {
                     const auto& Frame=Area->Portrait.Views[J];
                     if (Crag::Touches(Block,Frame.X,Frame.Y,.85)) return false;
                 }
             }
-            return true;
+            const bool Free=Grass.Clear(Block);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Audit)
+            {
+                ++Queries;
+                bool All=true;
+                for (const auto* Area:{&Grove,&Bank})
+                    for (const auto& F:Area->Field)
+                    {
+                        const auto P=F.TransformPosition(FVector(0.,0.,-6.))*.01;
+                        if (Crag::Touches(Block,P.X,P.Y,.88*F.GetScale3D().X+.02)) All=false;
+                    }
+                if (Free!=All) Matched=false;
+            }
+#endif
+            return Free;
         };
         const auto Position=[](Crag::Point P){return FVector(P.X,P.Y,P.Z)*100.;};
         Section.bEnableCollision=true;
         auto& V=Section.ProcVertexBuffer;
         auto& I=Section.ProcIndexBuffer;
         bool Good=true;
+        int32 AlignedLeft=0,AlignedRight=0;
         const auto Add=[&](const Crag::Block& Block,bool Loose=false){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (!Loose && FParse::Param(FCommandLine::Get(),TEXT("ProvinceRockAudit")))
@@ -86,7 +119,11 @@ struct FCragLayer
                 }
             };
             if (Loose) Crag::Shard(Block,Face);
-            else Crag::Fracture(Block,Face,Talus);
+            else if (Crag::Fracture(Block,Face,Talus,Bedding ? &Bed : nullptr))
+            {
+                if (Block.Side>0) ++AlignedLeft;
+                else ++AlignedRight;
+            }
         };
         if (!Crag::Build(Ground,Grid,Current,Clear,Add) || !Good) return false;
         const int Parents=Blocks.Num();
@@ -105,6 +142,17 @@ struct FCragLayer
                 },[&](const Crag::Block& B){Add(B,true);});
             }
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Audit)
+        {
+            if (Bedding)
+                UE_LOG(LogTemp,Display,TEXT("PROVINCE_BED_LAYER seed=%u left=%d right=%d stamp=%016llx"),
+                    unsigned(Ground.Seed()),AlignedLeft,AlignedRight,Signature);
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_ROCK_GRASS seed=%u roots=%d queries=%d matched=%d"),
+                unsigned(Ground.Seed()),Grove.Field.Num()+Bank.Field.Num(),Queries,int(Matched));
+            if (!Matched) return false;
+        }
+#endif
         return Good && Current() && I.Num()==420*Parents+126*Pieces;
     }
 
@@ -151,6 +199,30 @@ struct FCragLayer
         const int32 Start=140*(Left+Right);
         const auto* Sheet=Rock->GetProcMeshSection(0);
         if (!Sheet) return;
+        // Compare the same unshifted triangles to the mounted faces.
+        // Only count sightlines where the first collision agrees with
+        // the installed render triangle and that triangle changed.
+        TBitArray<> Changed;
+        TSet<int32> SeenBeds;
+        int32 ChangedHits=0;
+        if (Bedding)
+        {
+            if (Sheet->ProcIndexBuffer.Num()<Start*3 || Blocks.Num()<Left+Right) return;
+            for (int32 K=0;K<Left+Right;++K)
+                Crag::Fracture(Blocks[K],[&](Crag::Point A,Crag::Point B,Crag::Point C,double){
+                    bool Moved=false;
+                    int32 Offset=Changed.Num()*3;
+                    for (const auto P0:{A,C,B})
+                    {
+                        const auto& At=Sheet->ProcVertexBuffer[Sheet->ProcIndexBuffer[Offset++]].Position;
+                        if (At.X!=P0.X*100. || At.Y!=P0.Y*100. || FMath::Abs(At.Z-P0.Z*100.)>52.001)
+                            ++Unknown;
+                        Moved|=FMath::Abs(At.Z-P0.Z*100.)>.1;
+                    }
+                    Changed.Add(Moved);
+                },true);
+            if (Changed.Num()!=Start) return;
+        }
         TSet<int32> Visible;
         double Nearest=1.e6;
         for (int I=0;I<57;++I)
@@ -182,10 +254,18 @@ struct FCragLayer
                     ++Debris;
                     Visible.Add((Face-Start)/42);
                 }
+                else if (Bedding && Changed[Face])
+                {
+                    ++ChangedHits;
+                    SeenBeds.Add(Face/140);
+                }
             }
         }
         UE_LOG(LogTemp,Display,TEXT("PROVINCE_CRAG_VIEW rays=%d rock=%d steep=%d near_cm=%.1f"),
             Rays,Hits,Upright,Nearest);
+        if (Bedding)
+            UE_LOG(LogTemp,Display,TEXT("PROVINCE_BED_VIEW hits=%d blocks=%d stamp=%016llx"),
+                ChangedHits,SeenBeds.Num(),Signature);
         if (Talus)
             UE_LOG(LogTemp,Display,TEXT("PROVINCE_TALUS_VIEW hits=%d pieces=%d unknown=%d stamp=%016llx"),
                 Debris,Visible.Num(),Unknown,Signature);

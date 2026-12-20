@@ -119,11 +119,42 @@ bool Build(const Ground& g,const Survey::Grid& grid,const Keep& keep,const Clear
     return keep();
 }
 
+// Trace one inclined bed across the gap. Only move an existing ledge
+// close to that horizon. Keep its thickness, missing sections, the dry
+// footprint, buried base and skyline intact. Distances in metres.
+struct Stratum
+{
+    double X,Y,Stage,Drop;
+
+    int Align(Point (&ring)[7][10]) const
+    {
+        const auto error=[&](Point p){
+            return -.52*Drop-(p.Z-Stage-.118*(p.Y-Y)+.09*(p.X-X));
+        };
+        const int h=std::abs(error(ring[1][0]))<std::abs(error(ring[3][0])) ? 1 : 3;
+        if (!(Drop>0. && std::abs(error(ring[h][0]))<=.65)) return 0;
+        double shift[10];
+        for(int j=0;j<10;++j)
+        {
+            const double low=ring[h-1][j].Z+.15-ring[h][j].Z;
+            const double high=ring[h+2][j].Z-.15-ring[h+1][j].Z;
+            if (!(low<=0. && high>=0.)) return 0;
+            shift[j]=std::clamp(.8*error(ring[h][j]),std::max(low,-.52),std::min(high,.52));
+        }
+        for(int j=0;j<10;++j)
+        {
+            ring[h][j].Z+=shift[j];
+            ring[h+1][j].Z+=shift[j];
+        }
+        return h;
+    }
+};
+
 // A tapered joint face with chipped corners, ledge setbacks, shear
 // fractures and a sloping crown. The overlapping roots are buried in the
 // parent slope. Rings run counter-clockwise in the horizontal plane.
 template<class Emit>
-void Fracture(const Block& b,const Emit& emit,bool buttress=false)
+int Fracture(const Block& b,const Emit& emit,bool buttress=false,const Stratum* bed=nullptr)
 {
     Random rng{b.Key^0x96ba13u};
     const double dip=(rng.Next()-.5)*std::min(1.85,b.Height*.33);
@@ -173,6 +204,7 @@ void Fracture(const Block& b,const Emit& emit,bool buttress=false)
             ring[h][j]=place(x+(target-x)*flare,along+(c-along)*flare,steps[h]+bias);
         }
     }
+    const int aligned=bed && buttress ? bed->Align(ring) : 0;
     for(int j=0;j<N;++j)
     {
         const int k=(j+1)%N;
@@ -186,5 +218,6 @@ void Fracture(const Block& b,const Emit& emit,bool buttress=false)
             emit(ring[h][j],ring[h+1][k],ring[h+1][j],tone);
         }
     }
+    return aligned;
 }
 }

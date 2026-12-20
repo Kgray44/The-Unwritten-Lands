@@ -17,6 +17,51 @@ def parse(line):
     return dict(kv.split('=',1) for kv in line.split())
 
 
+def bedding_audit(control,trial):
+    # Flared control without erosion. Preserve the same chosen masses,
+    # fragments and sightlines. Only the ledge elevations should change.
+    expected={232:(5,2),204:(2,4),17437:(2,3)}
+    old=records(control,'CRAG')
+    new=records(trial,'CRAG')
+    assert len(old)==len(new)==3 and not records(control,'BED_LAYER')
+    assert not records(trial,'PLUCK')
+    reports=[parse(row) for row in records(trial,'BED_LAYER')]
+    views=records(trial,'BED_VIEW')
+    sights=records(trial,'CRAG_VIEW')
+    assert len(views)==len(sights)==3
+    for seed,a,b in zip(SEEDS,old,new):
+        rows=[r for r in reports if int(r['seed'])==seed]
+        assert len(rows)==1
+        row=rows[0]
+        assert (int(row['left']),int(row['right']))==expected[seed]
+        before,after=parse(a),parse(b)
+        assert before.pop('stamp')!=row['stamp']==after.pop('stamp')
+        assert before==after
+        tag=r'\bRIB '+str(seed)+r' ([^\r\n]+)'
+        assert re.findall(tag,trial)==re.findall(tag,control)
+        sight=parse(sights[SEEDS.index(seed)])
+        view=parse(views[SEEDS.index(seed)])
+        hits,blocks=int(view['hits']),int(view['blocks'])
+        assert view['stamp']==row['stamp']
+        assert 0<=blocks<=min(sum(expected[seed]),hits) and hits<=int(sight['rock'])
+        assert bool(hits)==bool(blocks)
+        print(seed,'adjusted ledges',*expected[seed],'visible blocks',blocks,'sample hits',hits)
+
+
+def grass_audit(trial):
+    fields=records(trial,'FIELD')
+    assert len(fields)==2*len(SEEDS)
+    reports=[parse(row) for row in records(trial,'ROCK_GRASS')]
+    for i,seed in enumerate(SEEDS):
+        rows=[r for r in reports if int(r['seed'])==seed]
+        assert len(rows)==1
+        pair=fields[2*i:2*i+2]
+        roots=sum(int(parse(f)['patches']) for f in pair)
+        assert int(rows[0]['roots'])==roots>0
+        assert rows[0]['matched']=='1' and int(rows[0]['queries'])>0
+        print(seed,'grass roots',roots,'rock checks',rows[0]['queries'])
+
+
 def compare(control,trial,gravel,talus=False):
     for name in ('GRID','WALK','FIELD','TREE','GROVE','UNDERSTORY','FLOOR_GPU','FLOOR_ROW',
                  'FALL','FOAM','SITE','PORTRAIT','BOOKMARK','STONE'):
@@ -92,6 +137,8 @@ def main():
     p.add_argument('photos',type=Path)
     p.add_argument('--gravel',action='store_true')
     p.add_argument('--talus',action='store_true')
+    p.add_argument('--grass',action='store_true')
+    p.add_argument('--bedding-control',type=Path)
     args=p.parse_args()
     runs=[]
     for f in (args.control,args.trial):
@@ -99,6 +146,10 @@ def main():
         runs.append(f.read_text(encoding='utf8',errors='replace'))
         inspect(runs[-1],SEEDS)
     compare(*runs,args.gravel,args.talus)
+    if args.grass or records(runs[-1],'ROCK_GRASS'):
+        grass_audit(runs[-1])
+    if args.bedding_control:
+        bedding_audit(args.bedding_control.read_text(encoding='utf8',errors='replace'),runs[-1])
 
 
 if __name__=='__main__':

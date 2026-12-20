@@ -9,12 +9,13 @@ import zlib
 FORMAT = '<4I2Q6QIB15dI'
 
 
-def decode(data,cliffs=False,talus=False,pluck=False):
+def decode(data,cliffs=False,talus=False,pluck=False,bedding=False,plunge=False):
+    assert talus or not bedding
     assert cliffs or not talus
     assert len(data)==struct.calcsize(FORMAT)==209
     magic,seed,version,chart,layout,terrain,home,upper,plants,low,tree,model,art,site,*tail=struct.unpack(FORMAT,data)
     assert magic==0x01564c55 and version==(0x504c4331 if pluck else 0x53540201) and zlib.crc32(data[:-4])==tail.pop()
-    assert all((chart,layout,terrain,home,upper,plants,low,tree,model)) and site==2 and art==(8401 | (3<<16 if cliffs else 0) | (1<<18 if talus else 0))
+    assert all((chart,layout,terrain,home,upper,plants,low,tree,model)) and site==2 and art==(8401 | (3<<16 if cliffs else 0) | (1<<18 if talus else 0) | (1<<19 if bedding else 0) | (1<<20 if plunge else 0))
     for k in range(0,15,5):
         assert all(math.isfinite(v) and abs(v)<=r for v,r in zip(tail[k:k+5],(102400,102400,100000,78,180)))
         assert tail[k+3]>=-72
@@ -41,7 +42,7 @@ def commands():
     print(','.join(items))
 
 
-def check(before,after,folder,cliffs=False,talus=False,pluck=False):
+def check(before,after,folder,cliffs=False,talus=False,pluck=False,bedding=False,plunge=False):
     first,again=[p.read_text(encoding='utf8',errors='replace') for p in (before,after)]
     assert before!=after and 'PROVINCE_RESTORE ' not in first and 'PROVINCE_BOOKMARK ' not in again
     for text in (first,again):
@@ -53,7 +54,7 @@ def check(before,after,folder,cliffs=False,talus=False,pluck=False):
         return dict(x.split('=',1) for x in record.split())
     paths=sorted(folder.glob('*.view'))
     assert len(paths)==len(rows(first,'BOOKMARK')) and paths
-    seed,terrain,home,upper,plants,low,tree,model,poses=decode(paths[-1].read_bytes(),cliffs,talus,pluck)
+    seed,terrain,home,upper,plants,low,tree,model,poses=decode(paths[-1].read_bytes(),cliffs,talus,pluck,bedding,plunge)
     if pluck:
         for text in (first,again):
             ledger=[r for r in rows(text,'PLUCK') if r.startswith(f'seed={seed} ground={terrain:016x} ')]
@@ -64,6 +65,17 @@ def check(before,after,folder,cliffs=False,talus=False,pluck=False):
     if talus: assert cliffs
     debris=rows(first,'TALUS')
     assert bool(debris)==talus and rows(again,'TALUS')==debris[-1:]
+    if plunge:
+        # Restoring a spruce may never draw the falls. The installed river
+        # still has to match the saved split and hold the same landing.
+        split,=rows(again,'BRINK')
+        assert split==rows(first,'BRINK')[-1]
+        for tag in ('JET','FALL'):
+            saved=[line for line in rows(first,tag) if line.startswith(
+                f'seed={seed} ' if tag=='JET' else f'terrain={terrain:016x} ')]
+            assert len(saved)==1 and saved[-1]==rows(again,tag)[-1]
+    else:
+        assert not rows(again,'BRINK')
     restore,=rows(again,'RESTORE')
     assert restore==rows(first,'BOOKMARK')[-1]
     assert f'site=2 tree={tree} ' in restore
@@ -102,8 +114,10 @@ if __name__=='__main__':
     parser.add_argument('--cliffs',action='store_true')
     parser.add_argument('--talus',action='store_true')
     parser.add_argument('--pluck',action='store_true')
+    parser.add_argument('--bedding',action='store_true')
+    parser.add_argument('--plunge',action='store_true')
     args=parser.parse_args()
     if args.check:
-        check(*args.check,cliffs=args.cliffs,talus=args.talus,pluck=args.pluck)
+        check(*args.check,cliffs=args.cliffs,talus=args.talus,pluck=args.pluck,bedding=args.bedding,plunge=args.plunge)
     else:
         commands()

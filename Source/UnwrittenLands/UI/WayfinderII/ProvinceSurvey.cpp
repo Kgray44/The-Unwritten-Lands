@@ -164,7 +164,7 @@ FWorldActions NewProvinceSurvey()
         Slot->Active->Cancelled.store(true);
         Slot->Active.Reset();
     };
-    const auto Start=[Slot](uint32 Value,uint32 Edition,bool UseTalus,FPreviewReady Ready){
+    const auto Start=[Slot](uint32 Value,uint32 Edition,bool UseTalus,bool UseBedding,bool UsePlunge,FPreviewReady Ready){
         check(IsInGameThread() && !Occupied && !Slot->Active);
         Slot->Waiting=false;
         Occupied=true;
@@ -185,7 +185,7 @@ FWorldActions NewProvinceSurvey()
         const auto Job=Slot->Active.ToSharedRef();
         Job->Ticket=++Slot->Serial;
         Job->Edition=Edition;
-        Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,UseTalus,Ready=MoveTemp(Ready)]() mutable {
+        Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,UseTalus,UseBedding,UsePlunge,Ready=MoveTemp(Ready)]() mutable {
             const auto Keep=[&Job]{return !Job->Cancelled.load() && !IsEngineExitRequested();};
             if (Keep()) Job->Layout=Verdant::Province::Make(Value);
             if (Keep())
@@ -233,13 +233,13 @@ FWorldActions NewProvinceSurvey()
             {
                 Job->Relief=MakeUnique<FSurveyRelief>();
                 const double Began=FPlatformTime::Seconds();
-                const bool Built=Job->Relief->Prepare(Job->Layout,Job->Terrain,Keep);
+                const bool Built=Job->Relief->Prepare(Job->Layout,Job->Terrain,UsePlunge,Keep);
                 const double Sculpted=FPlatformTime::Seconds();
                 const auto& Falls=Job->Relief->Grid.Fall;
                 const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
                     Job->Ticket,Version,Falls,Job->Relief->Grid) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
                     Job->Cancelled,Job->Ticket,Version,Falls,Job->Relief->Grid,true)) &&
-                    Job->Relief->Crags.Prepare(Job->Terrain,Job->Relief->Grid,Job->Relief->Grove,Job->Relief->UpperGrove,UseTalus,Keep);
+                    Job->Relief->Crags.Prepare(Job->Terrain,Job->Relief->Grid,Job->Relief->Grove,Job->Relief->UpperGrove,UseTalus,UseBedding,Keep);
                 if (Keep())
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
                         int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);
@@ -285,10 +285,16 @@ FWorldActions NewProvinceSurvey()
 #endif
         const bool UseTalus=Reopen ? (Reopen->Art & FSurveyWalk::WithTalus)!=0 :
             !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceTalus"));
-        if (!Occupied) { Start(Value,Edition,UseTalus,MoveTemp(Ready)); return; }
+        bool UseBedding=Reopen && (Reopen->Art & FSurveyWalk::WithBedding)!=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (!Reopen && UseTalus) UseBedding=FParse::Param(FCommandLine::Get(),TEXT("ProvinceBedding"));
+#endif
+        const bool UsePlunge=Reopen ? (Reopen->Art & FSurveyWalk::WithPlunge)!=0 :
+            !FParse::Param(FCommandLine::Get(),TEXT("NoProvincePlunge"));
+        if (!Occupied) { Start(Value,Edition,UseTalus,UseBedding,UsePlunge,MoveTemp(Ready)); return; }
         Slot->Waiting=true;
-        Pending=[Start,Value,Edition,UseTalus,Ready=MoveTemp(Ready)]() mutable {
-            Start(Value,Edition,UseTalus,MoveTemp(Ready));
+        Pending=[Start,Value,Edition,UseTalus,UseBedding,UsePlunge,Ready=MoveTemp(Ready)]() mutable {
+            Start(Value,Edition,UseTalus,UseBedding,UsePlunge,MoveTemp(Ready));
         };
     };
     return Actions;

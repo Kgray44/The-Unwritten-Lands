@@ -35,6 +35,34 @@ class View(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     decode(encode(art=8401 | (bits<<16)))
 
+    def test_bedding_requires_flared_edition(self):
+        for bits in range(16):
+            record=encode(art=8401 | (bits<<16))
+            if bits==15:
+                self.assertEqual(decode(record,True,True,bedding=True),decode(encode()))
+                with self.assertRaises(AssertionError):
+                    decode(record,True,True)
+            else:
+                with self.assertRaises(AssertionError):
+                    decode(record,True,True,bedding=True)
+
+    def test_plunge_edition(self):
+        old=encode(art=8401 | (7<<16))
+        new=encode(art=8401 | (7<<16) | (1<<20))
+        self.assertEqual(decode(new,True,True,plunge=True),decode(old,True,True))
+        with self.assertRaises(AssertionError):
+            decode(old,True,True,plunge=True)
+        with self.assertRaises(AssertionError):
+            decode(new,True,True)
+
+    def test_water_review_preserves_actions(self):
+        original=route([232,204,17437],True,True,True,True,True).split(',')
+        trial=route([232,204,17437],True,True,True,True,True,True).split(',')
+        self.assertEqual([r for r in trial if r in original],original)
+        extra=[r for r in trial if r not in original]
+        self.assertEqual(len(extra),15)
+        self.assertTrue(all(r.endswith(' Frame') for r in extra))
+
     def test_rockfall_edition(self):
         new=encode(art=8401 | (7<<16))
         self.assertEqual(decode(new,True,True),decode(encode()))

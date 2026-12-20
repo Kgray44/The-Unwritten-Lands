@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def route(seeds, cancel=False, photos=False, portrait=False, bookmark=False, body=False):
+def route(seeds, cancel=False, photos=False, portrait=False, bookmark=False, body=False, burst=False):
     commands = []
     def cmd(t, key):
         commands.append((t, key))
@@ -44,6 +44,10 @@ def route(seeds, cancel=False, photos=False, portrait=False, bookmark=False, bod
             actions.extend([(510,'HoldT'),(511,'LiftT'),(516,'Frame'),(531,'HoldT'),(532,'LiftT')])
         if bookmark:
             actions.extend([(525,"HoldK"),(526,"LiftK")])
+        if burst:
+            # Repeated stills through the held view, without changing
+            # movement, shutter inputs or the subsequent pan.
+            actions.extend((tick,'Frame') for tick in (470,473,476,482,484))
         if photos:
             for shutter in ((74,270,479,520) if portrait else (74,270,479)):
                 actions.extend([(shutter,'HoldO'),(shutter+1,'LiftO')])
@@ -199,6 +203,7 @@ if __name__=='__main__':
     parser.add_argument('--body',action='store_true')
     parser.add_argument('--blocked-home',action='store_true')
     parser.add_argument('--bookmark',action='store_true')
+    parser.add_argument('--burst',action='store_true')
     parser.add_argument('--compare', type=Path)
     parser.add_argument('--photos',type=Path,help='absolute profile screenshots directory')
     args=parser.parse_args()
@@ -222,4 +227,4 @@ if __name__=='__main__':
             check(args.compare,seeds,'PROVINCE_ABORT' in baseline,'PROVINCE_FOAM paths=' in baseline)
             compare(args.compare,args.check)
     else:
-        print(route(args.seeds or [232],args.cancel,args.photos is not None,args.portrait,args.bookmark,args.body))
+        print(route(args.seeds or [232],args.cancel,args.photos is not None,args.portrait,args.bookmark,args.body,args.burst))

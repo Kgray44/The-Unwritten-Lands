@@ -1,4 +1,5 @@
 #include "Verdant/Terra/ProvinceTalus.h"
+#include "Verdant/Terra/ProvinceGrassRows.h"
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -41,6 +42,35 @@ void Test(unsigned seed)
     std::printf("nodes %d\n",nodes);
     window.Free();
     std::vector<Block> masses;
+    const Stratum layer{p.X,p.Y,p.StageM,p.StageM-q.StageM};
+    int aligned[2]{};
+    const auto compare=[&](const Block& b){
+        std::vector<Point> old,now;
+        const auto collect=[](auto& points){
+            return [&points](Point x,Point y,Point z,double){points.insert(points.end(),{x,y,z});};
+        };
+        if(Fracture(b,collect(old),true)) std::abort();
+        const int level=Fracture(b,collect(now),true,&layer);
+        if(old.size()!=420 || old.size()!=now.size()) std::abort();
+        int changed=0;
+        for(std::size_t i=0;i<old.size();++i)
+        {
+            const double delta=std::abs(old[i].Z-now[i].Z);
+            if (old[i].X!=now[i].X || old[i].Y!=now[i].Y || !(delta<=.520001)) std::abort();
+            if (delta>0.) ++changed;
+        }
+        if (!level) {if(changed) std::abort();return;}
+        if ((level!=1 && level!=3) || !changed) std::abort();
+        ++aligned[b.Side>0];
+        for (int j=0;j<10;++j)
+        {
+            // Each pair of side triangles starts at the lower ring.
+            const int k=42*j+6+6*level;
+            const double thickness=old[k+5].Z-old[k].Z;
+            if (!(std::abs(now[k+5].Z-now[k].Z-thickness)<1.e-8 &&
+                  now[k].Z-now[k-6].Z>=.149999 && now[k+12].Z-now[k+6].Z>=.149999)) std::abort();
+        }
+    };
     int pieces=0;
     // Compare the two lowest wall spans at the same eligible parents.
     // This includes overlaps with other rocks and excludes buried area.
@@ -117,6 +147,7 @@ void Test(unsigned seed)
     for (int i=0;i<parents;++i)
     {
         const auto parent=masses[i];
+        compare(parent);
         above(parent,0);
         above(parent,1);
         Fragments(g,grid,parent,[](const Block&){return false;},fail);
@@ -127,6 +158,8 @@ void Test(unsigned seed)
         },[&](const Block& trial){add(trial,true);});
     }
     std::printf("gross lower rock above ground (m2) %.3f -> %.3f\n",exposed[0],exposed[1]);
+    if (!aligned[0] || !aligned[1]) std::abort();
+    std::printf("paired beds %d %d\n",aligned[0],aligned[1]);
     if (pieces>3*parents || m!=140*parents+42*pieces) std::abort();
     std::printf("blocks %d fragments %d faces %d\n",parents,pieces,m);
     for (int i=-4;i<=18;++i)
@@ -142,4 +175,42 @@ void Test(unsigned seed)
         std::puts("");
     }
 }
-int main(){for(unsigned seed:{232u,204u,17437u}) Test(seed);}
+void CheckRoots()
+{
+    using namespace P::Crag;
+    GrassRows cache(7413);
+    Block axis{{0.,0.,0.},1.,0.,1.,.25,1.,1u,1};
+    if (!cache.Clear(axis) || cache.Add(0.,0.,-1.) || !cache.Add(0.,.75,.5)) std::abort();
+    cache.Seal();
+    if (cache.Clear(axis)) std::abort();
+    axis.Centre.Y=-.00001;
+    if (!cache.Clear(axis)) std::abort();
+    if (!cache.Add(5.,0.,.1)) std::abort();
+    axis.AxisX=.1;
+    if (cache.Clear(axis)) std::abort();
+    cache.Seal();
+    if (cache.Clear(axis)) std::abort();
+    Random draw{25512};
+    std::vector<Point> discs;
+    GrassRows field(7413);
+    for(int i=0;i<7413;++i)
+    {
+        Point p{80.*draw.Next()-40.+(i%2 ? 0. : 400.),80.*draw.Next()-40.,.38+.22*draw.Next()};
+        if(!field.Add(p.X,p.Y,p.Z)) std::abort();
+        discs.push_back(p);
+    }
+    field.Seal();
+    int clear=0;
+    for(int i=0;i<512;++i)
+    {
+        const double angle=6.283*draw.Next();
+        const Block b{{92.*draw.Next()-46.+(i%2 ? 0. : 400.),92.*draw.Next()-46.,0.},
+            std::cos(angle),std::sin(angle),.1+draw.Next(),.1+.7*draw.Next(),1.,1u,1};
+        const bool expected=std::none_of(discs.begin(),discs.end(),[&](Point p){return Touches(b,p.X,p.Y,p.Z);});
+        if(field.Clear(b)!=expected) std::abort();
+        if(expected) ++clear;
+    }
+    if(!clear || clear==512) std::abort();
+    std::printf("grass test 7413 roots, %d of 512 clear\n",clear);
+}
+int main(){CheckRoots();for(unsigned seed:{232u,204u,17437u}) Test(seed);}

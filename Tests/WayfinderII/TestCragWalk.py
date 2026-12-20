@@ -2,7 +2,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 from unittest import TestCase,main
-from CragWalk import compare,SEEDS
+from CragWalk import compare,SEEDS,grass_audit,bedding_audit
 
 
 class TestCliff(TestCase):
@@ -23,6 +23,31 @@ class TestCliff(TestCase):
     def check(self,body):
         with redirect_stdout(StringIO()):
             compare(self.original,body,True)
+
+    def test_layers(self):
+        trial=self.new.replace('0ad1389bad138902','9ad1389bad138902')
+        trial+='PROVINCE_BED_VIEW hits=7 blocks=2 stamp=9ad1389bad138902\n'*3
+        for seed,left,right in [(232,5,2),(204,2,4),(17437,2,3)]:
+            trial+=f'PROVINCE_BED_LAYER seed={seed} left={left} right={right} stamp=9ad1389bad138902\n'
+        with redirect_stdout(StringIO()):
+            bedding_audit(self.new,trial)
+            for key,bad in [('seed=232','seed=204'),('right=4','right=3'),('height=12','height=13'),
+                            ('hits=7','hits=0'),('blocks=2','blocks=9'),('BED_VIEW','NONE'),
+                            ('RIB 204 1','RIB 204 7'),('stamp=9ad','stamp=0ad')]:
+                with self.assertRaises(AssertionError):
+                    bedding_audit(self.new,trial.replace(key,bad,1))
+
+    def test_grass(self):
+        visits=''.join(f'PROVINCE_ROCK_GRASS seed={seed} roots={11+i} queries=17 matched=1\n'
+                       f'PROVINCE_FIELD patches={4+i}\nPROVINCE_FIELD patches=7\n'
+                       for i,seed in enumerate(SEEDS))
+        with redirect_stdout(StringIO()):
+            grass_audit(visits+'PROVINCE_ROCK_GRASS seed=4 roots=55 queries=3 matched=1\n')
+            for key,bad in [('roots=11','roots=10'),('patches=4','patches=5'),
+                            ('seed=232','seed=204'),('matched=1','matched=0'),
+                            ('queries=17','queries=0'),('ROCK_GRASS','MISSING')]:
+                with self.assertRaises(AssertionError):
+                    grass_audit(visits.replace(key,bad,1))
 
     def test_reference(self):
         self.check(self.new.replace('actor=23','actor=29').replace('floor=45','floor=78'))
