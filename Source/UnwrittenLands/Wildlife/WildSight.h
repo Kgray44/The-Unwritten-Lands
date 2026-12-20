@@ -24,7 +24,7 @@ inline bool InspectOptics(UWorld& World,UInstancedStaticMeshComponent& Component
 #if __has_include("../Verdant/Relics/Rib3303.h")
     if (FParse::Param(FCommandLine::Get(),TEXT("WarrenRib")))
     {
-        const auto* Wood=Component.GetStaticMesh();
+        const UStaticMesh* Wood=Component.GetStaticMesh();
         if (!IsValid(Wood) || Wood->GetPathName()!=Verdant::Relics::Bodies::Path(454u)) return false;
         UE_LOG(LogTemp,Display,TEXT("WILDS_RIB view=%s key=%u generation=%llu event=%llu instance=%d revision=%u asset=%s"),
             Label,Key,Generation,Event,Instance,Verdant::Relics::Bodies::Trial3303::Revision,*Wood->GetPathName());

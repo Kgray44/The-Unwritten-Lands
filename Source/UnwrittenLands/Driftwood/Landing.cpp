@@ -110,7 +110,7 @@ void UDriftwoodTrial::Tick(float Delta)
         // independent of camera or visibility. Hysteresis leaves 10 metres
         // to resume normal motion before the wake is presented at 45 metres.
         const auto* PC=World->GetFirstPlayerController();
-        const auto* Walker=PC ? PC->GetPawn():nullptr;
+        const APawn* Walker=PC ? PC->GetPawn():nullptr;
         const bool Slow=Boat->GetActorTickInterval()>0.f;
         const double Range=Slow ? 5500.:6500.;
         const bool Far=!Boat->Crew() && Walker &&

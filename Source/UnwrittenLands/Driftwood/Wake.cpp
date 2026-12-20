@@ -1,3 +1,4 @@
+#include "Wake.h"
 #include "Dugout.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Camera/PlayerCameraManager.h"

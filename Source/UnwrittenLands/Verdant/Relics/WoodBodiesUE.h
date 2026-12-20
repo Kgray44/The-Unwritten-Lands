@@ -91,7 +91,7 @@ inline bool BarkFits(UStaticMesh* Mesh,unsigned Code,bool Prepared,FBarkMiss& Mi
                     const uint32 I=Index[int32(F*3+J)];
                     if (I>=Count) return false;
                     const auto& V=Positions.VertexPosition(I);
-                    P[J]={V.X-100.*Lip.X,V.Y-100.*Lip.Y,V.Z-100.*Lip.Z};
+                    P[J]={V.X-100.*Lip.X,V.Y-100.*Lip.Y,V.Z};
                 }
                 Eye.Add(P[0],P[1],P[2]);
             }

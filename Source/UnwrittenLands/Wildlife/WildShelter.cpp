@@ -1,3 +1,4 @@
+#include "WildShelter.h"
 #include "LivingWilds.h"
 #include "WildRabbit.h"
 #include "WildCoveUE.h"
@@ -281,8 +282,8 @@ void ALivingWilds::ValidateShelters(double Now)
                 for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
                 {
                     const auto* PC=It->Get();
-                    const auto* Pawn=PC ? PC->GetPawn() : nullptr;
-                    if (IsValid(Pawn)) Feet.Add(Pawn->GetNavAgentLocation());
+                    const APawn* Visitor=PC ? PC->GetPawn() : nullptr;
+                    if (IsValid(Visitor)) Feet.Add(Visitor->GetNavAgentLocation());
                 }
                 Sampled=true;
             }

@@ -151,7 +151,7 @@ inline std::optional<Observation> Inspect(AIsland& land,Id stem,Id population,in
     const auto& p=w->Tree;
     const Key key{land.WorldId,land.AuthoredRevision,land.Recipe.BankEdition,land.Digest,
                   surface->Producer,surface->Digest,population,p.Id,p.Form,art};
-    auto* carrier=trunks->GetStaticMesh();
+    UStaticMesh* carrier=trunks->GetStaticMesh();
     if (!IsValid(carrier) || carrier!=land.Spruce.Get() || carrier->GetFName()!=TEXT("SM_FirNanite"))
         return {};
     auto* setup=carrier->GetBodySetup();
