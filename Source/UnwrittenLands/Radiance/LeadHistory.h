@@ -10,9 +10,9 @@
 
 namespace Radiance
 {
-// One installed Workshop span in a single game viewport. Frame identifies the
+// One fixed topology in a single game viewport. Frame identifies the
 // presentation, never a solver step. Invalidate on a missed draw or camera cut.
-struct FLeadSample
+struct FShapeSample
 {
     std::uint64_t Frame;
     std::uint64_t Binding;
@@ -21,13 +21,18 @@ struct FLeadSample
     bool bReset;
 };
 
-// Game thread only. Own this with the installed cord so changing its array
-// slot cannot change the correspondence. No UObject or section pointers kept.
-template<class Vector, class Transform, class UVArray>
-class TLeadHistory
+using FLeadSample = FShapeSample;
+using FCapeSample = FShapeSample;
+
+// Game thread only. Keep one history per binding, independent of array
+// slots. No UObject or section pointers kept. Allocate large histories on
+// the heap only for meshes admitted to a private motion experiment.
+template<class Vector, class Transform, class UVArray, int Count>
+class TShapeHistory
 {
 public:
-    static constexpr int VertexCount = 13 * 8;
+    static_assert(Count > 0, "Expected a fixed nonempty section");
+    static constexpr int VertexCount = Count;
 
     void Reset()
     {
@@ -41,7 +46,7 @@ public:
     // Send must synchronously submit positions and both UV arrays together
     // and return true only on success. False leaves the last upload in place.
     template<class Positions, class Upload>
-    bool Submit(FLeadSample Sample, const Positions& Points, const Transform& ToWorld, Upload&& Send)
+    bool Submit(FShapeSample Sample, const Positions& Points, const Transform& ToWorld, Upload&& Send)
     {
         if (Sample.bReset) Reset();
         if (!Sample.Binding || !Sample.Id || !Sample.Mesh || Points.Num() != VertexCount || !ToWorld.IsValid())
@@ -107,7 +112,7 @@ private:
         Transform ToWorld;
     };
     FShape Shapes[2];
-    FLeadSample Last{};
+    FShapeSample Last{};
     UVArray XY, Z;
     int Latest = 0;
     bool bHaveShape = false;
@@ -115,7 +120,13 @@ private:
     bool bDirty = false;
 };
 
+template<class V, class T, class UV>
+using TLeadHistory = TShapeHistory<V, T, UV, 13 * 8>;
+template<class V, class T, class UV>
+using TCapeHistory = TShapeHistory<V, T, UV, 2139>;
+
 #if defined(WITH_EDITOR) && WITH_EDITOR && UE_BUILD_DEVELOPMENT
 using FLeadHistory = TLeadHistory<FVector, FTransform, TArray<FVector2D>>;
+using FCapeHistory = TCapeHistory<FVector, FTransform, TArray<FVector2D>>;
 #endif
 }
