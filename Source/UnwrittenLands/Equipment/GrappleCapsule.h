@@ -50,11 +50,25 @@ private:
             FHitResult Hit;
             Host.Move.MoveUpdatedComponent(Delta,Capsule->GetComponentQuat(),true,&Hit);
             if (Hit.bStartPenetrating || Hit.bBlockingHit ||
-                !Capsule->GetComponentLocation().Equals(Start+Delta,1.e-6)) return;
+                !Capsule->GetComponentLocation().Equals(Start+Delta,1.e-6))
+            {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")))
+                    UE_LOG(LogTemp,Display,TEXT("REEL_SWEEP delta=%.10f achieved=%.10f miss=%.10f block=%d start=%d part=%s"),
+                        Delta.Size(),(Capsule->GetComponentLocation()-Start).Size(),
+                        (Capsule->GetComponentLocation()-Start-Delta).Size(),int(Hit.bBlockingHit),
+                        int(Hit.bStartPenetrating),*GetNameSafe(Hit.GetComponent()));
+#endif
+                return;
+            }
             // Recheck both the actual resolved anchor and final direct
             // path after the sweep while the movement can still roll back.
             Complete=Host.Revalidate(Host.Walker,P.Tag,Vector(P.A.WorldCm)+Delta,Host.Fixed) &&
                 Host.Eligible() && FMath::IsFinite(Host.Joules) && Host.Joules>=Debit;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (!Complete && FParse::Param(FCommandLine::Get(),TEXT("TetherReview")))
+                UE_LOG(LogTemp,Display,TEXT("REEL_PATH refused moved=%.9f"),Delta.Size());
+#endif
         }
         ~FStep() { if (!Committed) Scope.RevertMove(); }
         bool Exact() const { return Complete; }
