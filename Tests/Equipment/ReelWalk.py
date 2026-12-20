@@ -133,7 +133,15 @@ def verify(text,low=False,third=False,landing=False,recall=False,edge=False):
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
     assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing,recall,edge)
     if edge:
-        print("Edge shot commands at handoff and step end",check_edge(text))
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"FreeGaze"))
+        from GazePier import verify as verify_camera
+        handoff,finish=check_edge(text)
+        samples=verify_camera(text,third)
+        endpoint,=(r for r in samples if r["finished"])
+        assert endpoint["csv"]==finish
+        print("Handoff and step end",handoff,finish,"eye and closest corner clearance (cm)",
+              round(endpoint["gap"][0],3),round(min(endpoint["gap"][1:]),3))
     assert text.count("REEL_SITE base=")==text.count("REEL_START mass=")==1
     assert re.search(rf"REEL_SITE .* low={int(low)}\b",text)
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
@@ -232,7 +240,7 @@ if __name__=="__main__":
     p.add_argument("--third",action="store_true")
     p.add_argument("--landing",action="store_true")
     p.add_argument("--recall",action="store_true")
-    p.add_argument("--edge",action="store_true",help="Bracket the loaded release, end of the step and deck read with shots")
+    p.add_argument("--edge",action="store_true",help="Require -ReelEdge -TetherReview camera and capture evidence for the handoff and landing")
     p.add_argument("--log",type=Path)
     a=p.parse_args()
     if a.log:

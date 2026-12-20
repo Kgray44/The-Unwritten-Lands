@@ -4,6 +4,9 @@
 #include "../UI/WayfinderII/GrappleHint.h"
 #if UE_BUILD_DEVELOPMENT
 #include "GrappleAscent.h"
+#if WITH_EDITOR
+#include "../Camera/Tests/GazePier.h"
+#endif
 #endif
 #include "FieldAccess.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -230,6 +233,9 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (TrainingPier && (!GetCharacter() || !TrainingPier->Island.IsValid() ||
         TrainingPier->World!=TrainingPier->Island.Get()->WorldId ||
         TrainingPier->Walker.Get()!=GetCharacter())) TrainingPier.Reset();
+#if WITH_EDITOR
+    if (TrainingPier) GazePier::Sample(*this,*TrainingPier);
+#endif
     if (!Grapple && !Draw) return;
     auto* WalkerPawn=GetCharacter();
     auto* Move=IsValid(WalkerPawn) ? WalkerPawn->GetCharacterMovement() : nullptr;
