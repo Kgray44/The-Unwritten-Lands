@@ -164,9 +164,7 @@ struct FWorkshopArt
             // Divide only the last work actually paid for by the machine.
             // An unplugged generator can light its own pilot. A socketed
             // generator cannot use that same power for a second light.
-            const double Share=C.Network.Valid && C.Network.Generator>0. ?
-                C.Network.Lamps[I]/C.Network.Generator : 0.;
-            const double Watts=C.Network.Motor.Rotor>=0 ? C.Power.LampPower[I] : C.Power.OutputW*Share;
+            const double Watts=C.Power.LightWatts(C.Network,I);
             PartView(Bodies[I],P,0,true,C,SwitchMotion,Seconds,Watts);
         }
         if (Ghost && MovedSlot<0) PartView(Bodies[MaxParts],*Ghost,Accepted ? 1 : -1,true,C,SwitchMotion,Seconds,0.);

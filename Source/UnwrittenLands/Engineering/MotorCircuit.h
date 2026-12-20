@@ -15,7 +15,7 @@ struct MotorCircuit
     std::array<int,DC::Pins> Island{};
     DC::Sample Hand{},Shaft{};
     double Emf=0.,Transmission=1.;
-    bool Build(const Layout& L,double Ratio,double Eff)
+    bool Build(const Layout& L,double Ratio,double Eff,bool Plugged)
     {
         if (Rotor<0 || Gen<0 || !Ratio || !(Eff>0.)) return false;
         DC Net;
@@ -33,7 +33,7 @@ struct MotorCircuit
         {
             const auto& P=L.Parts[I];
             double R=0.;
-            if (I==Gen) R=Copper::ArmatureOhm;
+            if (I==Gen && Plugged) R=Copper::ArmatureOhm;
             else if (I==Rotor) R=Ohms;
             else if (P.Type==Kind::Lamp) R=Copper::LampOhm;
             else if (P.Type==Kind::Switch && P.Closed) R=Copper::SwitchOhm;
@@ -46,9 +46,9 @@ struct MotorCircuit
         Emf=Copper::EmfPerRadS*Ratio;
         Transmission=.8*Eff;
         DC::Sources Source{};
-        Source[Device[Gen]]=Emf;
+        if (Plugged) Source[Device[Gen]]=Emf;
         if (!Net.Solve(Source,Hand)) return false;
-        Source[Device[Gen]]=0.;
+        if (Plugged) Source[Device[Gen]]=0.;
         Source[Device[Rotor]]=K;
         return Net.Solve(Source,Shaft);
     }
@@ -56,7 +56,7 @@ struct MotorCircuit
     {
         return Hand.A[Branch]*W+Shaft.A[Branch]*M;
     }
-    double InputA(double W,double M) const {return -Current(Device[Gen],W,M);}
+    double InputA(double W,double M) const {return Device[Gen]>=0 ? -Current(Device[Gen],W,M) : 0.;}
     double MotorA(double W,double M) const {return Current(Device[Rotor],W,M);}
     double Reaction(double W,double M) const
     {

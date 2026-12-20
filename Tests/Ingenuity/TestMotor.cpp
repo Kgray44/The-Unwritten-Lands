@@ -57,6 +57,31 @@ static RunResult Run(bool Brake,int Reverse,int Hz)
         const auto Hit=Nearest(L,Eye,MotorPart.Post(Pin)-Eye);
         REQUIRE_MOTOR(Hit.Item==Motor && Hit.Pin==Pin);
     }
+    // An isolated motor lead must not unplug the generator's own light.
+    if (!Reverse && !Brake && Hz==120)
+    {
+        const int GSlot=L.Index(Gen);
+        Train Pilot;
+        REQUIRE_MOTOR(Pilot.Build(L) && Pilot.Generator>0. && !Pilot.Plugged[GSlot]);
+        Install(Wire{0,S,Motor,1,0});
+        REQUIRE_MOTOR(N.Valid && !N.Plugged[GSlot] && N.Generator==Pilot.Generator);
+        REQUIRE_MOTOR(N.Resistance==Pilot.Resistance && N.LoadsNm[GSlot]==Pilot.LoadsNm[GSlot]);
+        Motion Isolated,Reference;
+        Isolated.Turning=Reference.Turning=true;
+        auto A=L,B=L;
+        for (int I=0;I<240;++I)
+        {
+            Isolated.Step(A,N,1./120.);
+            Reference.Step(B,Pilot,1./120.);
+        }
+        REQUIRE_MOTOR(!Isolated.Trip && !Isolated.RotorRadS && Isolated.OutputW>0.);
+        REQUIRE_MOTOR(std::abs(Isolated.OutputW-Reference.OutputW)<1.e-8);
+        REQUIRE_MOTOR(std::abs(Isolated.Omega-Reference.Omega)<1.e-8);
+        REQUIRE_MOTOR(!N.Motor.Voltage(2*GSlot,2*GSlot+1,Isolated.Omega,0.));
+        REQUIRE_MOTOR(std::abs(Isolated.LightWatts(N,GSlot)-Reference.OutputW)<1.e-8);
+        Do(Operation::Undo);
+        REQUIRE_MOTOR(L.Wires==0);
+    }
     Install(Wire{0,Gen,S,0,0});
     Install(Wire{0,S,Motor,1,Reverse});
     const auto Return=Install(Wire{0,Motor,Gen,1-Reverse,1});

@@ -238,11 +238,11 @@ struct FWindwardRig
             Art.Present(Model.C,Model.Blade,(P.Key.Sequence || P.Ghost) ? &P : nullptr,Dt,Travel,Wind,Access.Binding);
 #if !UE_BUILD_SHIPPING
             const auto& C=Model.C;
-            if (!LampSeen && C.Network.Valid && C.Power.OutputW>0. && C.Network.Generator>0.)
+            if (!LampSeen && C.Network.Valid && C.Power.OutputW>0.)
                 for (int I=0;I<C.Built.Count;++I)
-                    if (C.Built.Parts[I].Type==Ingenuity::Forge::Kind::Lamp && C.Network.Lamps[I]>0.)
+                    if (C.Built.Parts[I].Type==Ingenuity::Forge::Kind::Lamp)
                     {
-                        const double Watts=C.Power.OutputW*C.Network.Lamps[I]/C.Network.Generator;
+                        const double Watts=C.Power.LightWatts(C.Network,I);
                         if (Watts<.5) continue;
                         UE_LOG(LogTemp,Display,TEXT("INGENUITY WINDWARD lamp_W=%.4f parts=%d leads=%d mechanical_input_J=%.4f"),
                             Watts,C.Built.Count,C.Built.Wires,C.Power.InputJ);

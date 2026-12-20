@@ -94,6 +94,7 @@ struct Train
             {
                 const int I=L.Index(Id);
                 if (I<0) {Why="Missing post";return false;}
+                if (L.Parts[I].Type==Kind::Generator) Plugged[I]=true;
                 if (L.Parts[I].Type!=Kind::Motor) continue;
                 if (Motor.Rotor>=0 && Motor.Rotor!=I) {Why="Use one wired motor";return false;}
                 Motor.Rotor=I;
@@ -193,9 +194,9 @@ struct Train
                 {
                     if (Output[I] || Motor.Gen>=0) {Why="Use one crank-driven generator";return false;}
                     Motor.Gen=I;
-                    Plugged[I]=true;
                 }
-                else
+                // A wire on a separate island cannot disconnect the built-in load.
+                if (Motor.Rotor<0 || !Plugged[I])
                 {
                     if (!Dynamo(L,I)) { Why="Check generator wiring"; return false; }
                     Resistance+=LoadsNm[I]*Square/Efficiency[I];
@@ -233,7 +234,7 @@ struct Train
                 for (int K=0;K<L.Wires;++K)
                     if (L.Cables[K].A==L.Parts[I].Id || L.Cables[K].B==L.Parts[I].Id)
                     {Why="Separate the second generator";return false;}
-            if (!Motor.Build(L,Ratios[G],Efficiency[G])) {Why="Check motor circuit";return false;}
+            if (!Motor.Build(L,Ratios[G],Efficiency[G],Plugged[G])) {Why="Check motor circuit";return false;}
             for (int W=0;W<L.Wires;++W)
             {
                 const int Pin=2*L.Index(L.Cables[W].A)+L.Cables[W].From;
@@ -257,6 +258,13 @@ struct Motion
     std::array<double,MaxRoutes> PullN{};
     void Brake() {Braking=Turning;}
     double Kinetic(const Train& T) const {return .5*(T.J*Omega*Omega+T.OutputJ*RotorRadS*RotorRadS);}
+    // Display and the in-game power log use the same paid interval.
+    double LightWatts(const Train& T,int I) const
+    {
+        if (!T.Valid || I<0 || I>=MaxParts) return 0.;
+        if (T.Motor.Rotor>=0) return LampPower[I];
+        return T.Generator>0. ? OutputW*(T.Lamps[I]/T.Generator) : 0.;
+    }
     double Balance(const Train& T) const {return InputJ-Kinetic(T)-HeatJ-LightJ;}
     void Stop(const Train& T)
     {
@@ -371,6 +379,7 @@ private:
         const double Prior=Kinetic(T);
         if (Active)
         {
+            LampPower[D.Gen]=T.Generator*Mean*Mean;
             for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Lamp)
             {
                 const double A=D.Current(D.Device[I],Mean,RotorMean);
