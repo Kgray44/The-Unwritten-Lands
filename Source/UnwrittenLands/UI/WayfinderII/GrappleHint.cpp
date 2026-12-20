@@ -100,10 +100,13 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     else if (View.Stage==Stage::Ready)
     {
         Phase=View.AtBeam ? TEXT("Aim up at the middle of the brass beam") :
-            (View.Raised ? TEXT("Aiming") : TEXT("Grapple"));
+            (!View.Landing.IsEmpty() ? *View.Landing : TEXT("Grapple"));
         if (View.Raised && View.AtBeam)
             Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
-        else Control=View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim");
+        else if (!View.AtBeam)
+            Control=(View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim"))+
+                TEXT("    Only the brass beam can lift you");
+        else Control=TEXT("Hold ")+Aim()+TEXT(" to aim");
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }
     else return;

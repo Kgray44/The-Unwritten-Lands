@@ -17,7 +17,7 @@ struct FGrappleHint
     TOptional<FVector> PracticePoint;
     GrappleMovement::Approach Approach=GrappleMovement::Approach::Wind;
     double PaidM=-1., ReachM=-1., EnergyJ=-1.;
-    FString Reason;
+    FString Reason,Landing;
 };
 
 namespace WayfinderII

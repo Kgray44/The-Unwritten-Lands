@@ -47,6 +47,24 @@ struct FGrappleHost
     uint64 Revision=0, Generation=0, LastCue=0;
     bool Neutral=false, FireDown=false, ForwardDown=false, AwaitingDeck=false;
     GrappleMovement::PullGesture Pull;
+    bool TriedLanding=false;
+    Tether::ECue LastFailure=Tether::ECue::None;
+    double FailureUntil=0.;
+    bool TryLanding(ACharacter& Body,TSharedPtr<FGrapplePier>& Pier)
+    {
+        auto* Island=Land.Get();
+        if (Pier || !Island) return false;
+        const double Distance2=FVector::DistSquared2D(Body.GetActorLocation(),Island->GetActorLocation());
+        if (Distance2>30.*30.) {TriedLanding=false;return false;}
+        if (TriedLanding || Tool.Stage()!=Tether::EStage::Ready ||
+            !Body.GetCharacterMovement()->IsMovingOnGround() || !Body.GetVelocity().IsNearlyZero()) return false;
+        TriedLanding=true;
+        auto Site=MakeShared<FGrapplePier>();
+        if (!Site->Build(Body,*Island,false)) return false;
+        Pier=Site;
+        UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=0 field=1"),*Site->Base.ToString());
+        return true;
+    }
     bool Crossing() const {return AwaitingDeck || (Ascent && Ascent->OnEdge());}
     FVector Last=FVector::ZeroVector;
     TSharedPtr<GrappleMovement::FAscent> Ascent;
@@ -186,6 +204,25 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
     Out.AtBeam=Out.Stage==Tether::EStage::Ready && TrainingPier &&
         TrainingPier->Walker.Get()==GetCharacter() &&
         FVector::DistSquared2D(GetCharacter()->GetActorLocation(),TrainingPier->Base)<=30.*30.;
+    if ((Out.Stage==Tether::EStage::Ready || Out.Stage==Tether::EStage::Recall) && !H.Crossing())
+    {
+        if (GetWorld()->GetTimeSeconds()<H.FailureUntil)
+            Out.Reason=H.LastFailure==Tether::ECue::Glanced ? TEXT("Hook glanced off. No secure catch.") :
+                H.LastFailure==Tether::ECue::Missed ? TEXT("No catch within reach.") : TEXT("Hook path blocked.");
+        if (!Out.AtBeam && Out.Stage==Tether::EStage::Ready && PlayerCameraManager)
+        {
+            const auto Delta=(TrainingPier ? TrainingPier->Base : H.Land->GetActorLocation())-
+                GetCharacter()->GetActorLocation();
+            const auto Distance=Delta.Size2D();
+            const double Turn=FRotator::NormalizeAxis(Delta.Rotation().Yaw-
+                PlayerCameraManager->GetCameraCacheView().Rotation.Yaw);
+            const TCHAR* Side=FMath::Abs(Turn)>155. ? TEXT("behind") : FMath::Abs(Turn)<20. ?
+                TEXT("ahead") : Turn>0. ? TEXT("right") : TEXT("left");
+            Out.Landing=Distance>30. ? FString::Printf(TEXT("Wildwood lift   %.1f m %s"),Distance*.01,Side) :
+                H.TriedLanding ? TEXT("Landing blocked. Clear the spot and draw again.") :
+                    TEXT("Stand still at the landing to set up the lift");
+        }
+    }
     Out.Claimed=H.Tool.Claimed();
     if (Out.AtBeam && Out.Raised && TrainingPier->Beam.IsValid())
     {
@@ -339,16 +376,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
             ReelEquipment.Device,ReelEquipment.Revision,Pending->Parts.ReachM,Pending->Parts.DiameterM,
             Pending->Parts.Reduction,ReelEquipment.EnergyJ);
         Grapple=MoveTemp(Pending);
-        if (!TrainingPier && FVector::DistSquared2D(WalkerPawn->GetActorLocation(),It->GetActorLocation())<=30.*30.)
-        {
-            auto Site=MakeShared<FGrapplePier>();
-            if (Site->Build(*WalkerPawn,**It,false))
-            {
-                TrainingPier=Site;
-                UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=0 field=1"),*Site->Base.ToString());
-            }
-            else Notify(TEXT("The lift needs clear ground at the Wildwood landing."));
-        }
+        Grapple->TryLanding(*WalkerPawn,TrainingPier);
         UE_LOG(LogTemp,Display,TEXT("TETHER_DRAW generation=%llu digest=%08x first=%d"),HandGeneration,It->Digest,int(Start.FirstPerson));
         return;
     }
@@ -400,10 +428,21 @@ void AHorizonController::UpdateCameraManager(float Dt)
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
     }
+    // Re-entering the arrival spot no longer requires stowing and drawing
+    // again. Never add a structure during a shot, ascent or an unfocused view.
+    if (F.Focused && !Shot && !Fire && !H.Ascent && !H.Crossing())
+        H.TryLanding(*WalkerPawn,TrainingPier);
     H.Tool.Tick(F,Dt);
     if (H.LastCue!=H.Tool.CueSerial())
     {
         H.LastCue=H.Tool.CueSerial();
+        const auto Cue=H.Tool.LastCue();
+        if (Cue==Tether::ECue::Fired) H.FailureUntil=0.;
+        if (Cue==Tether::ECue::Glanced || Cue==Tether::ECue::Missed || Cue==Tether::ECue::Blocked)
+        {
+            H.LastFailure=Cue;
+            H.FailureUntil=GetWorld()->GetTimeSeconds()+2.;
+        }
         UE_LOG(LogTemp,Display,TEXT("TETHER_CUE generation=%llu seq=%llu cue=%d stage=%d paid=%.4f slack=%.4f head=%s first=%d"),
             HandGeneration,H.LastCue,int(H.Tool.LastCue()),int(H.Tool.Stage()),H.Tool.PaidMetres(),H.Tool.SlackMetres(),
             *H.Tool.HeadLocation().ToString(),int(F.FirstPerson));
