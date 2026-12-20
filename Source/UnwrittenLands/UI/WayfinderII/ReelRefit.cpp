@@ -189,15 +189,25 @@ void FReelRefit::Act(Op Code)
         const double OldPull=Quote.Before.AllowedN;
         Open=Readout=true;
         Group=0;
-        Select(1);
-        if (Swappable() && Quote.After.State==Ingenuity::Reel::Result::Ready &&
-            Quote.After.AllowedN>OldPull)
+        const auto Stock=Installed();
+        for (int32 I=0;I<View.Parts.Num();++I)
         {
+            const auto& Piece=View.Parts[I];
+            if (!(Piece.Roles&1) || !Piece.Mate || !Piece.Block.IsEmpty()) continue;
+            const auto Pair=Stock.Replace(0,Piece.Item.Instance,Piece.Mate);
+            if (!Stock.OneSwap(Pair)) continue;
+            Choice=I;
+            Proposal=Pair;
+            Refresh();
+            if (!Swappable() || Quote.After.State!=Ingenuity::Reel::Result::Ready ||
+                Quote.After.AllowedN<=OldPull) continue;
             Reviewing=true;
             Notice=FString::Printf(TEXT("Stronger gears   %.0f N to %.0f N. Install for more pull at lower speed?"),
                 OldPull,Quote.After.AllowedN);
+            return;
         }
-        else if (Choice!=INDEX_NONE && Notice.IsEmpty()) Notice=Quote.Reason;
+        ResetDraft();
+        Notice=TEXT("No spare gear pair can pull this load. Check the drum, line and stored energy.");
         return;
     }
     if (Code==Op::Review)
@@ -434,7 +444,7 @@ bool FReelRefit::Draw(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,FV
     Hot=Hit(Pixel);
     if (Held.IsValid()) Latch.Track(Stamp(Resolve(Held,Pixel)));
     FString Prompt=Playing() ? FString(TEXT("Pulling the test carriage...")) : Notice;
-    if (!Playing() && Main==Op::Suggest && Quote.CanTry)
+    if (!Playing() && Main==Op::Suggest && Quote.CanTry && (Prompt.IsEmpty() || Measured))
         Prompt=FString::Printf(TEXT("This reel pulls %.0f N. The test needs %.0f N. Try stronger gears."),Quote.Before.AllowedN,View.LoadN);
     if (Prompt.IsEmpty() && Proposed && !Swappable()) Prompt=Quote.Reason;
     if (Prompt.IsEmpty() && !Proposed && !Quote.CanTry) Prompt=Quote.Reason;

@@ -167,6 +167,10 @@ def verify(text,low=False,third=False,landing=False,recall=False,edge=False,hold
     assert 0<mass<250 and .7<slack<paid<=24 and initial==12000
     assert text.index("TETHER_DRAW ")<text.index("cue=5 stage=3 ")<text.index("REEL_START ")
     if hold:
+        early=text.index('CsvExecCommand : Input.+key W" [Frame 1240]')
+        assert text.index("REEL_INPUT held=1")<early<text.index("REEL_HANDOFF clear=1")
+        adjacent=re.search(r"REEL_STEP kept=1 .*? feet=([-.\d]+)",text[early:text.index("REEL_HANDOFF clear=1")])
+        assert adjacent and float(adjacent[1])<167
         events=["REEL_START ","REEL_INPUT held=1","REEL_HANDOFF clear=1","REEL_STEP finished=1",
                 'CsvExecCommand : Input.-key W" [Frame 1301]',"TETHER_STOW "]
         assert all(text.count(e)==1 for e in events) and text.count("REEL_INPUT ")==1

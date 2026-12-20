@@ -92,7 +92,8 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         Phase=TEXT("Hook caught");
         Recall=true;
         if (View.CanWind)
-            Control=View.WindingPending ? FString(TEXT("Keep holding to climb")) : Fire()+TEXT("   Hold to climb");
+            Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
+                Fire()+TEXT("   Hold to climb");
         else if (View.Reason.IsEmpty())
             Control=TEXT("Powered lift unavailable here");
     }
@@ -100,8 +101,9 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     {
         Phase=View.AtBeam ? TEXT("Aim up at the middle of the brass beam") :
             (View.Raised ? TEXT("Aiming") : TEXT("Grapple"));
-        Control=View.Raised ? Fire()+(View.AtBeam ? TEXT("   Hold to fire and climb    Tap to hook") : TEXT("   Fire")) :
-            TEXT("Hold ")+Aim()+TEXT(" to aim");
+        if (View.Raised && View.AtBeam)
+            Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
+        else Control=View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim");
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }
     else return;

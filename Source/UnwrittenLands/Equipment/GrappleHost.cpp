@@ -270,10 +270,10 @@ void AHorizonController::UpdateCameraManager(float Dt)
     {
         // The sweep completed above the deck. Gravity and normal locomotion
         // own the final drop. Disarm the tool only during that short gap.
-        const bool Current=TrainingPier && TrainingPier->Current(*WalkerPawn);
-        const bool Landed=Current && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
+        const bool PierCurrent=TrainingPier && TrainingPier->Current(*WalkerPawn);
+        const bool Landed=PierCurrent && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
             Move->CurrentFloor.HitResult.GetComponent()==TrainingPier->Deck.Get();
-        const bool Above=Current && WalkerPawn->GetActorLocation().Z-
+        const bool Above=PierCurrent && WalkerPawn->GetActorLocation().Z-
             WalkerPawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()>=TrainingPier->Base.Z+TrainingPier->Height-1.;
         Grapple->AwaitingDeck=!Landed && Above && Move->IsFalling() && Move->Velocity.Z<=0.;
         if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")) && (Draw || !Grapple->AwaitingDeck))
