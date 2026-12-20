@@ -3,6 +3,10 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StaticMeshCompiler.h"
+#include "Rendering/ColorVertexBuffer.h"
+#include <algorithm>
+#include <array>
+#include <vector>
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
@@ -12,6 +16,72 @@
 namespace Verdant::Relics::Bodies::Author
 {
 static constexpr unsigned Codes[]={Uprooted,Hollow,Undercut};
+
+// Compare built triangle corners, independent of face ordering and seam
+// splits. Preserve winding. Never load the control in the player or at
+// registration time. This is for the private bake and cold reload only.
+using Corner=std::array<float,9>; // position, rigid alpha, UV0, linear RGB bytes
+using Face=std::array<Corner,3>;
+static bool ReadFaces(const UStaticMesh& Mesh,int32 Level,std::vector<Face>& Out)
+{
+    const auto* Data=Mesh.GetRenderData();
+    if (!Data || Data->LODResources.Num()!=4 || Data->GetCurrentFirstLODIdx(0)!=0) return false;
+    const auto& Tier=Data->LODResources[Level];
+    const auto& Pos=Tier.VertexBuffers.PositionVertexBuffer;
+    const auto& UV=Tier.VertexBuffers.StaticMeshVertexBuffer;
+    const auto& Colour=Tier.VertexBuffers.ColorVertexBuffer;
+    const uint32 N=Pos.GetNumVertices();
+    if (!N || !Pos.GetAllowCPUAccess() || !Pos.GetVertexData() ||
+        !Colour.GetAllowCPUAccess() || !Colour.GetVertexData() || Colour.GetNumVertices()!=N ||
+        !UV.GetAllowCPUAccess() || !UV.GetTexCoordData() || !UV.GetNumTexCoords() || UV.GetNumVertices()!=N ||
+        !Tier.IndexBuffer.GetAllowCPUAccess() || Tier.Sections.Num()!=1) return false;
+    const auto Indices=Tier.IndexBuffer.GetArrayView();
+    if (uint32(Indices.Num())!=3u*Art::Find(Undercut)->Triangles[Level]) return false;
+    for (int32 Start=0;Start<Indices.Num();Start+=3)
+    {
+        Face Tri;
+        for (int32 I=0;I<3;++I)
+        {
+            const uint32 J=Indices[Start+I];
+            if (J>=N) return false;
+            const auto P=Pos.VertexPosition(J);
+            const auto U=UV.GetVertexUV(J,0);
+            const FColor C=Colour.VertexColor(J);
+            if (P.ContainsNaN() || !FMath::IsFinite(U.X) || !FMath::IsFinite(U.Y)) return false;
+            Tri[I]={P.X,P.Y,P.Z,float(C.A),U.X,U.Y,float(C.R),float(C.G),float(C.B)};
+        }
+        std::rotate(Tri.begin(),std::min_element(Tri.begin(),Tri.end()),Tri.end());
+        Out.push_back(Tri);
+    }
+    std::sort(Out.begin(),Out.end());
+    return true;
+}
+
+static bool CompareArch(UStaticMesh* Control,UStaticMesh* Source,UStaticMesh* Copy)
+{
+    if (!IsValid(Control) || Control->IsCompiling() || Control->GetMaterial(0)!=Source->GetMaterial(0))
+        return false;
+    for (int32 Level=0;Level<4;++Level)
+    {
+        std::vector<Face> Base,ArtFaces,Built;
+        if (!ReadFaces(*Control,Level,Base) || !ReadFaces(*Source,Level,ArtFaces) ||
+            !ReadFaces(*Copy,Level,Built) || ArtFaces!=Built || Base.size()!=Built.size()) return false;
+        int32 UV=0,RGB=0;
+        for (std::size_t I=0;I<Base.size();++I)
+        for (int32 J=0;J<3;++J)
+        {
+            const auto& A=Base[I][J];
+            const auto& B=Built[I][J];
+            if (!std::equal(A.begin(),A.begin()+4,B.begin())) return false;
+            UV+=int32(A[4]!=B[4] || A[5]!=B[5]);
+            RGB+=int32(A[6]!=B[6] || A[7]!=B[7] || A[8]!=B[8]);
+        }
+        UE_LOG(LogTemp,Display,TEXT("WOOD_ARCH_CHANNELS tier=%d uv=%d rgb=%d"),Level,UV,RGB);
+        constexpr int32 Affected[]={591,395,295,245};
+        if (UV<=0 || RGB<=0 || FMath::Max(UV,RGB)>3*Affected[Level]) return false;
+    }
+    return true;
+}
 
 static bool Visit(bool Create)
 {
@@ -64,6 +134,13 @@ static bool Visit(bool Create)
             Finish(Copies[I].Get());
         }
         if (!Check(Copies[I].Get(),Code,true)) return false;
+        if (RootBark())
+        {
+            TStrongObjectPtr<UStaticMesh> Control(LoadObject<UStaticMesh>(nullptr,
+                TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Blowdown_UndercutRib.SM_Blowdown_UndercutRib")));
+            Finish(Control.Get());
+            if (!Ready() || !CompareArch(Control.Get(),Originals[I].Get(),Copies[I].Get())) return false;
+        }
         UE_LOG(LogTemp,Display,TEXT("WOOD_BAKE code=%u levels=4 capsules=%d"),Code,int(For(Code)->Count));
     }
     if (!Create) return Ready();

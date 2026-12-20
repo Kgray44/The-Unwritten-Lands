@@ -14,9 +14,12 @@ require = sight.require
 DEPTH = {3302:(43.9300,44.0134,None,45.3385), 3303:(36.183,36.383,36.872,36.614)}
 
 
-def sample(text,key,generation,event,instance,revision):
+def sample(text,key,generation,event,instance,revision,bark=False):
     result = sight.observe(text,key,generation,event,instance)
     stem = 'SM_Blowdown_Undercut'+('Rib' if revision==3303 else '')+'_Physical'
+    if bark:
+        require(revision==3303,'7901 needs the 3303 rib')
+        stem='SM_Blowdown_UndercutBark_Physical'
     asset = '/Game/UnwrittenLands/Verdant/Relics/'+stem+'.'+stem
     expected = f'key={key} generation={generation} event={event} instance={instance} revision={revision} asset={asset}'
     labels = ('approach','roof','return')
@@ -39,14 +42,14 @@ def sample(text,key,generation,event,instance,revision):
     return result
 
 
-def both(text,place,key,revision):
+def both(text,place,key,revision,bark=False):
     sight.verify(text,place,key)
     reports = []
     for area in text.split('VALLEY_GENESIS recipe=8')[1:]:
         generation = sight.walk.only(rf'WILDS_WALK start={key} mode=\w+ generation=(\d+) ',area)
         event,instance = sight.walk.only(rf'WILDS_CHAMBER key={key} event=(\d+) generation={generation} instance=(\d+)',area)
         trace = area.split(f'WILDS_WALK start={key} ')[1].split('WILDS_WALK event=guarded ')[0]
-        reports.append((event,sample(trace,key,generation,event,instance,revision)))
+        reports.append((event,sample(trace,key,generation,event,instance,revision,bark)))
     require(len(reports)==2 and reports[0][0]==reports[1][0],'habitat event changed across visits')
     return reports
 

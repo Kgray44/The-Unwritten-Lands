@@ -60,11 +60,20 @@ def evidence(data, generation, withdrawal):
     return lip, rear, face, mark
 
 
-def verify(first, load, before, after, profile):
+def verify(first, load, before, after, profile, bark=False):
     for i, text in enumerate((first, load)):
         check_profile(text, profile, bool(i))
+        args=only(r'(?m)^LogInit: Command Line: ([^\r\n]+)', text).lower().split()
+        require(('-woodlandrootbark' in args)==bark,'different arch surface')
+        if bark:
+            stem='SM_Blowdown_UndercutBark_Physical'
+            asset='/Game/UnwrittenLands/Verdant/Relics/'+stem+'.'+stem
+            markers=re.findall(r'WOODLAND_ARCH ([^\r\n]+)',text)
+            generations=re.findall(r'WILDS_COVER begin=(\d+) ',text)
+            require(markers==[f'surface=7901 generation={g} asset={asset}' for g in generations],
+                    'unmatched surface generation')
     ShelterRestore.verify(first, load, 'Wildwood', KEY, before, after)
-    original = InstalledWalk.verify(first, 3303)
+    original = InstalledWalk.verify(first, 3303, bark)
     visits = first.split('VALLEY_GENESIS recipe=8')[1:]
     TestDeparture.hold(visits[0], KEY, original[0][1])
     loaded = load.split('VALLEY_GENESIS recipe=8')[1]
@@ -72,7 +81,7 @@ def verify(first, load, before, after, profile):
     gen = str(installed[1])
     instance = only(rf'WILDS_CHAMBER key={KEY} event={EVENT} generation={gen} instance=(\d+) ', loaded)
     trace = loaded.split(f'WILDS_WALK start={KEY} ')[1].split('WILDS_WALK event=guarded ')[0]
-    RibPair.sample(trace, KEY, gen, str(EVENT), instance, 3303)
+    RibPair.sample(trace, KEY, gen, str(EVENT), instance, 3303, bark)
     records = [evidence(data, row[1], i != 0) for i,(data,row) in
                enumerate(zip([*visits,loaded], [*original,installed], strict=True))]
     require(records[0] == records[1] == records[2], 'changed lip, stop, terrain face or marks')
@@ -81,6 +90,7 @@ def verify(first, load, before, after, profile):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root-bark',action='store_true')
     parser.add_argument('--check', nargs=4, metavar=('PROFILE','FIRST_LOG','LOAD_LOG','PRE_LOAD_SHA'))
     args = parser.parse_args()
     if not args.check:
@@ -92,5 +102,5 @@ if __name__ == '__main__':
                 'requires assertions and a private BookRoute profile')
         digest = ShelterRestore.cove().snapshot(profile)
         rows = verify(Path(a).read_text(errors='replace'), Path(b).read_text(errors='replace'),
-                      stamp, digest, profile)
+                      stamp, digest, profile, args.root_bark)
         print('PASS installed rabbit and home across process restart, source/generation/error mm',rows)

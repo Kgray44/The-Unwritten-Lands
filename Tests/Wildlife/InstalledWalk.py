@@ -79,9 +79,9 @@ def installation(area,revision):
     return int(source),int(generation),10.*worst
 
 
-def verify(text,revision):
+def verify(text,revision,bark=False):
     walk.verify(text,'Wildwood',KEY,'Interrupt',True,True)
-    RibPair.both(text,'Wildwood',KEY,revision)
+    RibPair.both(text,'Wildwood',KEY,revision,bark)
     visits=text.split('VALLEY_GENESIS recipe=8')[1:]
     require(len({a.count("WOODLAND_EXTERIOR ") for a in visits})==1,"changed exterior treatment")
     first,second=[installation(a,revision) for a in visits]
