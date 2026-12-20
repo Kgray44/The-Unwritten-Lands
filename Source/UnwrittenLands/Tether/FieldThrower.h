@@ -7,6 +7,7 @@
 #include "../Engineering/ReelAssembly.h"
 #include "../Engineering/SharedLineMesh.h"
 #include "Action.h"
+#include "HeadGeometry.h"
 #include "ReelWorks.h"
 
 namespace Tether
@@ -22,7 +23,7 @@ struct FFieldThrower
     FReelWorks Works;
 
     Ingenuity::LineV1::FLineMesh Strand;
-    TWeakObjectPtr<FMesh> Frame, Lever, Needle, Nose, Claws[3];
+    TWeakObjectPtr<FMesh> Frame, Lever, Needle, Nose, Claws[HeadGeometry::Count];
     TWeakObjectPtr<UMaterialInterface> Finish;
     Ingenuity::LineV1::Key Drawn{};
     double Open = 0., BrakeAngle = -8.;
@@ -124,8 +125,10 @@ struct FFieldThrower
         Head.Rim({-1.4,0,0},.61,1.34,.95,Bronze,16);
         Head.Rim({-5.1,0,0},.48,1.15,1.1,Edge,16);
         Claw.Rail({0,0,0},{-1.2,0,1.55},.69,.86,Bronze);
-        Claw.Rail({-1.2,0,1.55},{-4.6,0,2.36},.85,.82,Blue);
-        Claw.Rail({-4.6,0,2.36},{-6.3,0,.92},.6,.55,Edge);
+        constexpr auto Bend=HeadGeometry::Elbow, EndPoint=HeadGeometry::Toe;
+        const FVector Joint(Bend.X,Bend.Y,Bend.Z);
+        Claw.Rail({-1.2,0,1.55},Joint,.85,.82,Blue);
+        Claw.Rail(Joint,{EndPoint.X,EndPoint.Y,EndPoint.Z},HeadGeometry::Width,HeadGeometry::Depth,Edge);
         Frame = Stock.FinishOn(Root,Material);
         Frame->SetAbsolute(true,true,true);
         if (!Works.Build(Frame.Get(),Material,Parts)) return false;
@@ -155,11 +158,12 @@ struct FFieldThrower
             Docked ? Pose.GetRotation() : Axis.ToOrientationQuat());
         const double Goal = Stage==EStage::Flight || Stage==EStage::Seated ? 1. : 0.;
         Open = Docked ? 0. : FMath::FInterpConstantTo(Open,Goal,Seconds,12.);
-        for (int I=0; I<3; ++I)
+        for (int I=0; I<HeadGeometry::Count; ++I)
         {
-            const FQuat Ring(FVector::ForwardVector,I*2.*UE_DOUBLE_PI/3.);
-            Claws[I]->SetRelativeLocationAndRotation(Ring.RotateVector({-1.4,0.,1.1}),
-                Ring*FRotator(8.-40.*Open,0.,0.).Quaternion());
+            const FQuat Ring(FVector::ForwardVector,HeadGeometry::Ring(I));
+            constexpr auto PivotPoint=HeadGeometry::Hinge;
+            Claws[I]->SetRelativeLocationAndRotation(Ring.RotateVector({PivotPoint.X,PivotPoint.Y,PivotPoint.Z}),
+                Ring*FRotator(HeadGeometry::Pitch(Open),0.,0.).Quaternion());
         }
     }
 
