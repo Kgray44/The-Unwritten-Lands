@@ -1,6 +1,6 @@
 """Private, new-only, unsaved material graph for the BrushWalk rabbit.
 
-Use coat(trial) with a fresh StageBrushWalk.stage() result in the private
+StageBrushWalk.stage() calls coat(trial) once for a fresh import in the private
 editor under -OriginalStudy147 -BrushCoat. Never use this on
 an accepted asset or on a different model. No automatic approvals.
 """

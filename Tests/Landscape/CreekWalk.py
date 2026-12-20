@@ -56,6 +56,7 @@ def listen(log,trial):
     span=log.split("CsvExecCommand : Genesis.BookRoute ListenStart")[1].split(
         "CsvExecCommand : Genesis.BookRoute ListenEnd")[0]
     rows=[]
+    tones=[]
     pending=None
     for tag,raw in re.findall(r"LogTemp: Display: (CREEK_BANK|GENESIS_CREEK_AUDIO) (.+)",span):
         d=dict(s.split("=",1) for s in raw.split() if "=" in s)
@@ -75,6 +76,11 @@ def listen(log,trial):
         need(all(0<=v<=1.05 for v in volume) and all(0<=c<=int(trial) for c in cover),"gain or screen")
         voices=d["voices"].split("/")
         need(len(voices)==2 and all(v in ("0","1") for v in voices),"voice state")
+        if "run_hz" in b or "fast_hz" in b:
+            hz=vector(b["run_hz"]+","+b["fast_hz"],2)
+            need(all(v==0 or 1800<=v<=18000 for v in hz) and
+                 (trial or hz==(0.,0.)), "invalid low pass")
+            tones.append((eye[1],voices,hz))
         wet=b["wet"]=="1"
         radius=float(d["range"])
         need(0<=radius<=(3600 if trial else 2200) and
@@ -82,6 +88,17 @@ def listen(log,trial):
         playing=any(v=="1" and gain>=.002 for v,gain in zip(voices,volume[2:]))
         rows.append((t,eye,radius,wet and playing,max(cover)))
     need(pending is None and len(rows)>=74 and rows[-1][0]-rows[0][0]>24,"short mix")
+    if tones:
+        need(len(tones)==len(rows),"missing component readback")
+        if trial:
+            # The same two live loops pass from the hidden slope into
+            # the open channel and back. Never count stopped voices as open.
+            turn=min(range(len(tones)),key=lambda i:tones[i][0])
+            for section in (tones[:turn],tones[turn:]):
+                need(any(y>-1800 and v==["1","1"] and 0<min(h) and max(h)<4000
+                         for y,v,h in section),"unscreened hillside")
+                need(any(y<-3100 and v==["1","1"] and h==(0.,0.)
+                         for y,v,h in section),"muffled open bank")
     return eyes,walk,rows
 
 

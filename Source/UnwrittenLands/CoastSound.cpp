@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "CoastField.h"
+#include "Verdant/CreekTone.h"
 #include "CoastGust.h"
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
@@ -212,22 +213,9 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
         if (Loop->GetSound()!=Clip) Loop->SetSound(Clip);
         Loop->SetVolumeMultiplier(Island->Ambience*Level);
         Loop->SetPitchMultiplier(Pitch);
-        if (Near)
-        {
-            // The strongest rapid can switch to a different rock. Smooth
-            // the filter with the emitter rather than snapping its tone.
-            const bool Filtered=Loop->bEnableLowPassFilter!=0;
-            if (Carry && !Starting && (Filtered || Cover>0.f))
-            {
-                const float Previous=Filtered ?
-                    (18000.f/FMath::Clamp(Loop->LowPassFilterFrequency,1800.f,18000.f)-1.f)/9.f : 0.f;
-                Cover=FMath::Lerp(Previous,Cover,1.f-FMath::Exp(-Dt/.16f));
-            }
-            const bool Filter=Cover>.001f;
-            if (Filtered!=Filter) Loop->SetLowPassFilterEnabled(Filter);
-            if (Filter) Loop->SetLowPassFilterFrequency(18000.f/(1.f+9.f*Cover));
-        }
-        if (!Loop->IsPlaying()) Loop->Play();
+        const bool Playing=Loop->IsPlaying();
+        if (Near) Verdant::CreekTone::Apply(*Loop,Playing,Carry,Cover,Dt);
+        if (!Playing) Loop->Play();
     };
     Source(RunnelLoop,Island->Runnel,Run,RunnelLevel,
         (.76f*Flow-.18f*FMath::Min(Flow,Rough))*(1.f-.38f*Screen),.93f+.12f*Rough,Screen);
@@ -240,9 +228,10 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
         if (Island->Recipe.BankEdition==1)
         {
             const FVector Position=Island->GetActorTransform().InverseTransformPosition(Ear);
-            UE_LOG(LogTemp,Display,TEXT("CREEK_BANK id=%s t=%.3f carry=%d ear_cm=%.1f,%.1f,%.1f wet=%d barrier=%.4f foam=%.4f rapid_cm=%.1f"),
+            UE_LOG(LogTemp,Display,TEXT("CREEK_BANK id=%s t=%.3f carry=%d ear_cm=%.1f,%.1f,%.1f wet=%d barrier=%.4f foam=%.4f rapid_cm=%.1f run_hz=%.1f fast_hz=%.1f"),
                 *Island->WorldId.ToString(EGuidFormats::Digits),Time,int(Carry),Position.X,Position.Y,Position.Z,
-                int(Near),Screen,FoamScreen,FVector::Dist(Ear,Rapid));
+                int(Near),Screen,FoamScreen,FVector::Dist(Ear,Rapid),
+                Verdant::CreekTone::Cutoff(RunnelLoop.Get()),Verdant::CreekTone::Cutoff(RiffleLoop.Get()));
         }
         UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK_AUDIO t=%.3f current=%.3f rough=%.3f run=%.3f fast=%.3f voices=%d/%d range=%.1f"),
                Time,Flow,Rough,RunnelLevel,RiffleLevel,RunnelLoop.IsValid() && RunnelLoop->IsPlaying(),
