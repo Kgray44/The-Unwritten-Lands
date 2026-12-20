@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/LeadHistory.h"
+#include "../Radiance/SurfaceReady.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -86,8 +87,7 @@ struct FExplorerCapeVelocity
         }
         if (!Standalone(World) || !World->Scene || !Mesh.IsRegistered()) return Zero(2);
         if (Points.Num()!=Radiance::FCapeHistory::VertexCount) return Zero(3);
-        if (Base->IsCompilingOrHadCompileError(World->Scene->GetShaderPlatform())) return Zero(4);
-        if (!Base->IsComplete()) return Zero(5);
+        if (!Radiance::SurfaceReady(*Base,*World->Scene,ShaderState)) return Zero(4);
 
         auto* PC=World->GetFirstPlayerController();
         auto* Camera=IsValid(PC) ? PC->PlayerCameraManager.Get() : nullptr;
@@ -137,7 +137,7 @@ private:
     TWeakObjectPtr<UMaterial> Finish;
     TWeakObjectPtr<APlayerCameraManager> LastCamera;
     TWeakObjectPtr<AActor> LastView;
-    uint32 LastFailure=0;
+    uint32 LastFailure=0,ShaderState=0;
     uint64 LastFrame=MAX_uint64;
     float LastScreen=-1.f;
     bool bContinuous=false;

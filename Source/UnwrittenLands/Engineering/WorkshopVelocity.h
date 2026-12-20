@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/LeadHistory.h"
+#include "../Radiance/SurfaceReady.h"
 #include "StrandMesh.h"
 #include "Engine/World.h"
 #include "Materials/Material.h"
@@ -19,6 +20,7 @@ struct FWorkshopVelocity
     TStrongObjectPtr<UMaterial> Finish;
     TOptional<FTransform> Camera;
     bool Cut=false;
+    uint32 ShaderState=0;
 
     void Arm(UWorld& World)
     {
@@ -46,7 +48,7 @@ struct FWorkshopVelocity
     bool View(UWorld& World,const FTransform& Pose,bool CameraCut)
     {
         if (!IsValid(Finish.Get()) || !World.Scene || !Pose.IsValid() ||
-            Finish->IsCompilingOrHadCompileError(World.Scene->GetShaderPlatform()) || !Finish->IsComplete()) return false;
+            !Radiance::SurfaceReady(*Finish.Get(),*World.Scene,ShaderState)) return false;
         Cut=CameraCut || !Camera.IsSet() || !Camera.GetValue().Equals(Pose);
         Camera=Pose;
         return true;
