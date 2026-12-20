@@ -110,7 +110,7 @@ bool ALivingWilds::ReadRegions(TArray<FWildRegion>& Out) const
         {
             const auto& Group=Presentation->Patches[I];
             // A resident proxy is not evidence of rendering or GPU readiness.
-            bool Drawn=Group.Mesh.IsValid() && Group.Mesh->IsVisible();
+            bool Drawn=(Group.Mesh.IsValid() && Group.Mesh->IsVisible()) || Group.Pine.Visible();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Drawn|=Presentation->Brush.Draws(Group.Mesh.Get());
 #endif
@@ -325,11 +325,12 @@ void ALivingWilds::Draw(double Now)
             const double Tail=1.-Ramp(Info.DrawRange*.81,Info.DrawRange,Distance);
             // Let distant silent groups arrive over several frames. A nearby
             // walker, an audible group and an existing patch always take priority.
-            if (Tail>0. && !Mesh && Distance>12. && !Audible && Created>=4)
+            if (Tail>0. && !Mesh && !Patch.Pine.Visible() && Distance>12. && !Audible && Created>=4)
                 continue;
 
-            if (Tail>0. && !Mesh)
+            const auto NeedSection=[&]()
             {
+                if (Mesh) return;
                 TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Register,Audit);
                 const double Creation=Audit ? FPlatformTime::Seconds() : 0.;
                 Mesh=NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient);
@@ -356,7 +357,8 @@ void ALivingWilds::Draw(double Now)
                 Patch.Mesh=Mesh;
                 ++Created;
                 if (Audit) RegisterSeconds+=FPlatformTime::Seconds()-Creation;
-            }
+            };
+            if (Tail>0. && Type!=Squirrel) NeedSection();
             TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Group,Audit);
             auto& Shape=Patch.Skin;
             Shape.Begin();
@@ -392,7 +394,7 @@ void ALivingWilds::Draw(double Now)
             Root/=double(Info.Group);
             const FQuat Axis=Type==Gull ? FQuat(FVector::UpVector,
                 FMath::DegreesToRadians(Animals[0].Facing.Yaw)) : FQuat::Identity;
-            if (Mesh && Tail>0.)
+            if (Mesh && Tail>0. && Type!=Squirrel)
                 Mesh->SetWorldLocationAndRotation(Root,Axis);
             const FQuat Inverse=Axis.Inverse();
             const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
@@ -436,7 +438,7 @@ void ALivingWilds::Draw(double Now)
                     }
                     ValidationSeconds+=FPlatformTime::Seconds()-ValidationStart;
                 }
-                if (!Mesh || Tail<=0.) continue;
+                if ((!Mesh && Type!=Squirrel) || Tail<=0.) continue;
                 TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_BuildShape,Audit);
                 Shape.Center=Inverse.RotateVector(A.Position-Root);
                 // Anchor distance scaling at hoof or bark contact. Shrinking
@@ -469,9 +471,18 @@ void ALivingWilds::Draw(double Now)
                 {
                     static const bool Original=FParse::Param(FCommandLine::Get(),TEXT("NoPineClimber"));
                     if (!Original && Style.Tint==FLinearColor::White && Animals.Num()==1)
+                    {
+                        const bool Existing=Patch.Pine.Visible();
                         Pine=Patch.Pine.Present(*this,Palette->PineClimber.Get(),S,A,
                             Root+Axis.RotateVector(PresentedCenter),Shape.Scale,Now,Audit);
-                    if (!Pine && A.Valid) DrawClimber(Shape,A,S,Now);
+                        if (Pine && !Existing) ++Created;
+                    }
+                    if (!Pine && A.Valid)
+                    {
+                        NeedSection();
+                        Mesh->SetWorldLocationAndRotation(Root,Axis);
+                        DrawClimber(Shape,A,S,Now);
+                    }
                 }
                     break;
                 default: break;
@@ -487,7 +498,7 @@ void ALivingWilds::Draw(double Now)
             if (Type==Squirrel && !Pine) Patch.Pine.Clear();
             if (Pine)
             {
-                if (Mesh->IsVisible()) Mesh->SetVisibility(false);
+                if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
                 if (Audit) BuildShapes+=FPlatformTime::Seconds()-BeginShapes;
                 ++Submitted;
             }
@@ -546,7 +557,7 @@ void ALivingWilds::Draw(double Now)
                 Animals[0].Listen>.99 && Now-S.AlarmEpoch<.26)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_LISTEN x=%.1f y=%.1f age=%.3f moved=%.4f head=%.3f"),
                        S.Origin.X,S.Origin.Y,Now-S.AlarmEpoch,FVector::Dist2D(Animals[0].Position,S.Origin),Animals[0].Head);
-            if (CheckMotion && Mesh && Tail>.5 && S.Serial>1 && Patch.Reviewed!=S.Serial &&
+            if (CheckMotion && (Mesh || Pine) && Tail>.5 && S.Serial>1 && Patch.Reviewed!=S.Serial &&
                 Now-S.AlarmEpoch>=(S.bAlarm?(Type==Rabbit?.48:ReactionTime(Type)):4.6))
             {
                 const double StartTest=FPlatformTime::Seconds();

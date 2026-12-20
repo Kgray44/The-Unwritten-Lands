@@ -19,7 +19,7 @@ struct FPineBind
 {
     FTransform Rest[CountPineBones];
     FPineChain Limbs[4];
-    int32 Neck,Head,Ears[2],Tail[Wilds::Brush::Bones+1];
+    int32 Chest,Spine,Pelvis,Neck,Head,Ears[2],Tail[Wilds::Brush::Bones+1];
     bool Read(const FReferenceSkeleton& Ref)
     {
         if (Ref.GetNum()!=CountPineBones) return false;
@@ -30,6 +30,10 @@ struct FPineBind
             if (!Rest[I].IsValid() || !Rest[I].GetScale3D().Equals(FVector::OneVector,.001)) return false;
         }
         const auto Find=[&](FName Name){return Ref.FindBoneIndex(Name);};
+        Chest=Find(TEXT("chest"));
+        Spine=Find(TEXT("spine"));
+        Pelvis=Find(TEXT("pelvis"));
+        if (Chest<=0 || Spine<=0 || Pelvis<=0) return false;
         Neck=Find(TEXT("neck"));
         Head=Find(TEXT("head"));
         Ears[0]=Find(TEXT("ear_left"));
@@ -100,6 +104,48 @@ struct FPineBind
         Wilds::ClimberPaws(Feet,A,Site,Now);
         const auto* Run=Site.Excursion.Num() && Site.Excursion[0].Phase!=Wilds::Excursion::Descend ?
             &Site.Excursion[0] : nullptr;
+        // The existing trunk/ground samples are the centres of round toes.
+        // Move the shoulder girdle and haunches toward long reaches. Fit both
+        // sides together so planting one foot cannot pull the opposite foot free.
+        FVector Shift[2]={FVector::ZeroVector,FVector::ZeroVector};
+        for (int32 I=0;I<4;++I)
+        {
+            double Offset=.55;
+            if (Run)
+            {
+                const auto Arc=Wilds::Excursion::At(Now-Run->Start,Run->Duration,Run->Height);
+                Offset=Run->Phase==Wilds::Excursion::Drop ? .55+.06*Arc.Travel :
+                    Run->Phase==Wilds::Excursion::Ascend ? .61-.06*Arc.Travel : .61;
+            }
+            Feet[I].Z+=6.4-Offset+.04;
+        }
+        for (int32 Pair=0;Pair<2;++Pair)
+        {
+            FVector& Delta=Shift[Pair];
+            for (int32 Pass=0;Pass<4;++Pass)
+            {
+                bool Adjusted=false;
+                for (int32 I=2*Pair;I<2*Pair+2;++I)
+                {
+                    const auto& L=Limbs[I];
+                    const auto At=[&](int32 J){return Rest[J].GetLocation();};
+                    const double Max=(At(L.Base)-At(L.Mid)).Size()+(At(L.Mid)-At(L.Heel)).Size()+
+                        (At(L.Heel)-At(L.Pad)).Size()-.09;
+                    const FVector Reach=Feet[I]-At(L.Base)-Delta;
+                    if (Reach.SizeSquared()<=Max*Max) continue;
+                    Delta+=Reach-Reach.GetSafeNormal()*Max;
+                    Adjusted=true;
+                }
+                if (!Adjusted) break;
+            }
+            Delta=Delta.GetClampedToMaxSize(2.35);
+        }
+        for (int32 I=1;I<CountPineBones;++I)
+        {
+            if (I==Spine) P[I].AddToTranslation((Shift[0]+Shift[1])*.5);
+            else if (I==Chest || Ref.BoneIsChildOf(I,Chest)) P[I].AddToTranslation(Shift[0]);
+            else if (I==Pelvis || Ref.BoneIsChildOf(I,Pelvis)) P[I].AddToTranslation(Shift[1]);
+        }
         double Worst=0.;
         for (int32 I=0;I<4;++I)
         {
@@ -107,9 +153,9 @@ struct FPineBind
             const FVector B=Rest[L.Base].GetLocation(),M=Rest[L.Mid].GetLocation();
             const FVector H=Rest[L.Heel].GetLocation(),D=Rest[L.Pad].GetLocation();
             const double First=(M-B).Size(),Second=(H-M).Size(),Last=(D-H).Size();
-            // The former round toes were measured at centre, the new sole at its base.
-            const FVector Goal=Feet[I]+FVector(0.,0.,6.4-(Run?.61:.55)+.04);
-            const FVector Reach=Goal-B;
+            const FVector Goal=Feet[I];
+            const FVector Base=P[L.Base].GetLocation();
+            const FVector Reach=Goal-Base;
             const double Length=Reach.Size();
             const FVector Forward=Reach.GetSafeNormal();
             const FVector FootDir=(D-H)/Last;
@@ -125,17 +171,17 @@ struct FPineBind
             const double X=(Span*Span+First*First-Second*Second)/(2.*Span);
             const FVector Pole(I>=2?1.:-1.,I%2?.16:-.16,0.);
             const FVector Bend=(Pole-Line*(Line|Pole)).GetSafeNormal();
-            const FVector Joint=B+X*Line+FMath::Sqrt(FMath::Max(0.,First*First-X*X))*Bend;
-            const FVector Ankle=B+Span*Line;
+            const FVector Joint=Base+X*Line+FMath::Sqrt(FMath::Max(0.,First*First-X*X))*Bend;
+            const FVector Ankle=Base+Span*Line;
             const FVector Pad=Ankle+Tendon*Last;
             Worst=FMath::Max(Worst,(Pad-Goal).Size());
-            Turn(L.Base,FQuat::FindBetweenVectors(M-B,Joint-B));
+            Turn(L.Base,FQuat::FindBetweenVectors(M-B,Joint-Base));
             Turn(L.Mid,FQuat::FindBetweenVectors(H-M,Ankle-Joint));
             Turn(L.Heel,FQuat::FindBetweenVectors(D-H,Pad-Ankle));
             P[L.Mid].SetLocation(Joint);
             P[L.Heel].SetLocation(Ankle);
             P[L.Pad].SetLocation(Pad);
-            P[L.Claw].AddToTranslation(Pad-D);
+            P[L.Claw].SetLocation(Rest[L.Claw].GetLocation()+Pad-D);
         }
         auto& Local=Part.BoneSpaceTransforms;
         for (int32 I=0;I<CountPineBones;++I)
@@ -196,7 +242,13 @@ bool FResidentPine::Present(ALivingWilds& Owner,USkeletalMesh* Body,const FWildS
     Part->SetWorldTransform(Origin);
     const double Miss=Bind->Animate(*Part,Site,A,Now);
     if (!(Miss>=0.)) return false;
-    if (!Part->IsVisible()) Part->SetVisibility(true);
+    if (!Part->IsVisible())
+    {
+        Part->SetVisibility(true);
+        if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_CLIMBER member=%u body=%s bones=%d faces=%d collision=%d"),
+            Wilds::Member(Site.Key,0),*Body->GetPathName(),Part->BoneSpaceTransforms.Num(),
+            int32(Render->LODRenderData[0].GetTotalFaces()),int32(Part->IsCollisionEnabled()));
+    }
     if (Audit)
     {
         static const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("WildTravel"));

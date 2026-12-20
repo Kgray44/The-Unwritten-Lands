@@ -359,6 +359,8 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             cape_velocity=True,
             live_creator=True, valley_gallery=True, woodland_banks=True, tether_trial=True, reel_refit=True,
+            resident_pine=b"Wildlife/Pine/PineSquirrel.uasset" in sp.check_output(
+                ["git","ls-tree","-r","--name-only",revision,"Content/UnwrittenLands/Wildlife/Pine"]),
             coastal_stag=b"Wildlife/Coastal/DA_CoastalStag.uasset" in sp.check_output(
                 ["git","ls-tree","-r","--name-only",revision,"Content/UnwrittenLands/Wildlife/Coastal"]),
             woodland_bower=True,
@@ -822,7 +824,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, prior=None):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, pine=False, prior=None):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -862,6 +864,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         else:
             os.environ["UNWRITTEN_REVIEW_ROOT"] = old
     data = log.read_text(errors="replace")
+    if pine and place=="Wildwood" and not pine_ready(data):
+        raise SmokeFailed("Wildwood native pine squirrels missing, pointer unchanged")
     if stag and place=="Wildwood" and not coastal_stag_ready(data):
         raise SmokeFailed("Wildwood loaded no verified solo stag, pointer unchanged")
     if brush and place in ("Wildwood","Corrie","Ridge") and not brush_ready(data):
@@ -892,6 +896,13 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
         raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
+
+
+def pine_ready(data):
+    visit=data.partition("VALLEY_GENESIS recipe=8")[2]
+    shown=re.findall(r"WILDS_CLIMBER member=(\d+) body=/Game/UnwrittenLands/Wildlife/Pine/"
+                     r"PineSquirrel\.PineSquirrel bones=43 faces=4128 collision=0\b", visit)
+    return {"998347490","644628634"} <= set(shown)
 
 
 def coastal_stag_ready(data):
@@ -1579,7 +1590,7 @@ def smoke(job, *, resume_return=False):
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
                        job.get("valley_gallery", False), job.get("woodland_banks", False),
-                       stag=job.get("coastal_stag", False), prior=prior)
+                       stag=job.get("coastal_stag", False), pine=job.get("resident_pine", False), prior=prior)
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
