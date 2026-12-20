@@ -27,6 +27,11 @@ inline double Low(const std::array<Vertex,Stride>& fan,V pivot,V up)
 
 inline void Settle(Flake& f,const Surface& s)
 {
+    if (!f.WetFold && (f.State!=Phase::Air || !s.WoodedBank))
+    {
+        Wrack::Settle(f,s);
+        return;
+    }
     const bool eligible=s.Water && s.Creek && s.WoodedBank && Natural(f) &&
         s.Depth>0. && std::isfinite(s.Depth) && std::isfinite(s.Height) &&
         s.Normal.Z>.7 && std::abs(s.Normal.Squared()-1.)<.001;

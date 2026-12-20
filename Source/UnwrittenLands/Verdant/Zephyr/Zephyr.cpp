@@ -156,11 +156,7 @@ struct FLocal
             auto& Kinds=Particle.State==Phase::Air ? Stats.AirKinds :
                         Particle.State==Phase::Float ? Stats.WaterKinds : Stats.RestKinds;
             Kinds|=1u<<unsigned(Particle.Type);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             const auto Fan=WaterLanding::Draw(Particle,Item.Scale,Beam);
-#else
-            const auto Fan=Blade(Particle,Item.Scale,Beam);
-#endif
 #if WITH_EDITOR
             if (Motion.Observed && Beam.Strength<Direct.Strength)
             {
@@ -389,9 +385,12 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         const auto Before=Particle.State;
         const V Incoming=Particle.P;
-        static const bool RollDown=Wildwood::ReviewLayer(TEXT("ZephyrBankFall"));
-        if (RollDown) WaterLanding::Settle(Particle,Hit);
-        else Wrack::Settle(Particle,Hit);
+        static const bool Snap=Wildwood::ReviewLayer(TEXT("ZephyrSnap"));
+        if (Snap) Wrack::Settle(Particle,Hit);
+        else
+#endif
+        WaterLanding::Settle(Particle,Hit);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (BranchTrace() && Island.Recipe.BankEdition==1)
             TraceFall(Particle,unsigned(&Particle-Local->Drift.Slots.data()),Before,Incoming,Hit,*Stand,Seats,
                       std::min(double(DeltaSeconds),1./15.));
@@ -401,8 +400,6 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
                 GFrameCounter,uint64(Particle.Parent),int(Particle.Type),Particle.Age,Particle.P.X,Particle.P.Y,
                 int(Particle.State==Phase::Rest),Hit.Depth*1000.,Hit.Current.X,Hit.Current.Y,
                 Particle.Velocity.X,Particle.Velocity.Y);
-#else
-        Wrack::Settle(Particle,Hit);
 #endif
     };
     const auto FrameStats=Motion.Site ?

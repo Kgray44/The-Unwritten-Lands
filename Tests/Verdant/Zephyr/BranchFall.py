@@ -1,5 +1,7 @@
-"""Use BankDrift.py's fixed route plus -ZephyrBranch. Add -ZephyrBankFall
-for the edge-first treatment only. Require one complete crown-to-stream
+"""Use BankDrift.py's fixed route plus -ZephyrBranch. Check with --trial
+for ordinary edge-first motion. Add -ZephyrSnap only for the old control.
+For a downstream view add -ZephyrDownbend and --film 2530 on both scripts.
+Before adoption only the treatment had -ZephyrBankFall. Require one complete crown-to-stream
 passage from a registered bank tree within the fixed Boil hold.
 --framed additionally requires continuous submitted fans across
 impact. Neither establishes unoccluded pixels or deformed crown position.
@@ -9,7 +11,7 @@ import math
 from pathlib import Path
 import re
 
-from BankDrift import inspect, need, vector
+from BankDrift import inspect, need, vector, visit
 
 
 def profiles():
@@ -127,6 +129,35 @@ def read(text,trial,framed=False):
     return results
 
 
+def arm(cmd,trial):
+    flags=cmd.split()
+    # Neither switch on historical controls and new ordinary trials.
+    # In both cases the actual per-step fold sequence decides the arm.
+    return ("-ZephyrBranch" in flags and
+            ("-ZephyrSnap" if trial else "-ZephyrBankFall") not in flags)
+
+
+def downbend(data,trial,start):
+    # Identical surveyed point, different azimuth. The upstream float test
+    # has its own camera and must still pass independently.
+    segment,_=visit(data,False,start)
+    cmd,=re.findall(r"LogInit: Command Line: (.+)",data)
+    need("-ZephyrDownbend" in cmd.split() and arm(cmd,trial),"wrong downstream arm")
+    eye,repeat=re.findall(r"REGION_EYE digest=845b1ddb detached=1 xyz=(.+)",data)
+    need(eye==repeat=="1681.73,-4670.88,1149.39 direction=-22.361,-51.282 fov=24.000","wrong lens")
+    stamps=re.findall(r'\[ *([0-9]+)\]LogCsvProfiler: Display: CSVEvent "CsvExecCommand : Shot" \[Frame (\d+)\]',segment)
+    frames=[int(n) for clock,n in stamps if start<=int(n)<start+24 and (int(n)+1)%1000==int(clock)]
+    need(frames==list(range(start,start+24)),"incomplete film")
+    filmed=[r for r in read(data,trial,True) if start+6<=r["contact"]<=start+12]
+    need(filmed,"no continuous crown impact in film")
+    captures=re.findall(r'\[ *([0-9]+)\]LogCore: Display: Tracing Screenshot "ScreenShot(\d+)" taken with size: 1280 x 720',segment)
+    shots=[int(n) for clock,n in captures if int(clock) in {(t+1)%1000 for t in frames}]
+    need(len(shots)==24 and shots==list(range(shots[0],shots[0]+24)),"missing screenshots")
+    for row in filmed:
+        row["shot"]=shots[row["contact"]-start-1]
+    return filmed
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("log",type=Path)
@@ -135,7 +166,10 @@ if __name__=="__main__":
     p.add_argument("--film",type=int)
     a=p.parse_args()
     data=a.log.read_text(encoding="utf8")
+    if "-ZephyrDownbend" in data and a.film is not None:
+        print(downbend(data,a.trial,a.film))
+        raise SystemExit
     inspect(data,False,a.film)
     cmd,=re.findall(r"LogInit: Command Line: (.+)",data)
-    need("-ZephyrBranch" in cmd.split() and ("-ZephyrBankFall" in cmd.split())==a.trial,"wrong branch arm")
+    need(arm(cmd,a.trial),"wrong branch arm")
     print(read(data,a.trial,a.framed))

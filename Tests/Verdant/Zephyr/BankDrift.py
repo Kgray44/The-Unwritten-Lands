@@ -108,7 +108,7 @@ def trace(segment, trees, control, start=None):
     return result
 
 
-def inspect(text,control,start=None):
+def visit(text,control,start=None):
     bank.read(text,True)
     cmd,=re.findall(r"LogInit: Command Line: (.+)",text)
     need(("-ZephyrOldBank" in cmd.split())==control and
@@ -126,6 +126,11 @@ def inspect(text,control,start=None):
     for raw in re.findall(r"WOODLAND_RIVER_SITE (.+)",text):
         row=dict(a.split("=",1) for a in raw.split() if "=" in a)
         trees[int(row["id"])]=(*vector(row["xyz"],3)[:2],int(row["form"]))
+    return segment,trees
+
+
+def inspect(text,control,start=None):
+    segment,trees=visit(text,control,start)
     return trace(segment,trees,control,start)
 
 
