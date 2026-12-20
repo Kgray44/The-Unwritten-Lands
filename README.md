@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-[What reached Windows 145 and what remains in development](docs/VERDANT-145-DELIVERY.md)
+[Windows 145 delivery](docs/VERDANT-145-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration)
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
 

@@ -25,6 +25,29 @@ Of these 14 groups, five received ordinary changes in this delivery window. Nine
 
 Core staged a separate 300,000-triangle stag with 48 joints. The derivative contains the original five clips plus Rest, Browse, Watch, Walk and Flight. Its SHA-256 is ec21cb3ecf68a2bc5879c4f7a8dc13c4109f370b0aff2bcb7ed43476b4d4060f. Four sampled hoof paths stayed within 0.674 mm of the commanded paths offline. Native import, reduction, skin repairs, slope contact, lighting, animation transitions and cost remain unverified. Only the adult lead is targeted by this trial.
 
-The trunk escape portable test passed, including pursuit and two observers. A real alarm, descent and retreat from the approaching player still need a recorded walk. The new sapling groups, cape recovery, Workshop camera, belt tools and shaft placement corrections are development work. None of these changes altered the published 145 package.
+The trunk escape portable test passed, including pursuit and two observers. Fringe146C subsequently logged three escapes on two residents. Continuous footage from the player's viewpoint remains open. None of these changes altered the published 145 package.
 
 **Combined Development Editor build PASS** at 1696ca76, Clarity146F, UE 5.9. The 28 offline Radiance tests passed. The separate cape test initially failed to compile because a local name was used twice. After renaming the second variable, Cape146RecoveryB passed its assertions, but the dry, unpacked turn still recorded a 58.15 cm single-step peak at the right hem. That motion needs investigation. Neither this test nor the build establishes visual acceptance.
+
+## Integration follow-up
+
+The numbered checkpoint above remains historical. This table separates subsequent editor evidence from the source being assembled for 147. [Full checks and limitations](STATUS.md#147-source-integration).
+
+| Requested outcome | Evidence available now | Still to verify |
+|---|---|---|
+| Larger world | Signed preview data, relief and arrival profile feed a draft widget | Creation, landing and reopening the same world |
+| One-metre ground | Terrain survey and local fork coverage | Rendered ground, collision and traversal across seams |
+| Biomes | Preview keeps habitat counts and records missing dominant classes | Distinct blind walks on accepted ground |
+| Plateaus and cliffs | Dry overhang candidate with ordered floor, roof and cap intersections | Collision replacement and clearance under a live ledge |
+| Canopy and understory | Fringe146C added 44 shoots with 27 and 10 in the two approach areas | Exposed wall, recurring crowns and reverse walk |
+| Tree diversity | Spruce, maple and paper birch share a staged placement path with individual branch plans | TrioSample, three approved wind materials and an actual grove |
+| Animals | Stag study, squirrel transfers and escape, rabbit poses and beaver swimming. Focus math passed 144 cases | Native skin, feet, foliage occlusion, land gait and remaining roster |
+| Rivers and mouth | Nine terrain drops, two-arm discharge fixture, map refinement and wet sheet checks | Actual stages and receiving flow through a split and rejoin |
+| Water at the player | Dry entry and traveller-specific spray cancellation in source | Film a wade and a short return |
+| Cape clarity | Right hem median motion error fell from 7.324 to .113 px in the 146 editor trial | Ordinary play, slow movement and rear-facing stop |
+| Sitting | Existing slope and rock support checks retained | Varied real surfaces, interruptions and guest motion |
+| Machinery | Workshop146B belt refit powered the lamp. Workshop146C exercised orbit and shaft placement | Powered field installation and live disconnect |
+| Interaction | Lift hint and lift start share the same geometry check | Distance, sight and device checks in play |
+| Wires | Editor undo preserved surviving leads. Removed wires left visible trails | Undo after the reset correction and physical field handling |
+
+Branching uses the [space colonization work by Runions and colleagues](https://www.algorithmicbotany.org/papers/colonization.egwnp2007.pdf). The [Unreal Procedural Vegetation Editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/procedural-vegetation-editor-in-unreal-engine) provides a native authoring reference. The project's new trees still require a live forest check.
