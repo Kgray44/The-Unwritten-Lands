@@ -34,13 +34,51 @@ FVector SquirrelPoint(const FWildSite& Site,double Time)
     return A.Valid?A.Position:Site.Origin;
 }
 
-void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T)
+void ClimberPaws(FVector (&Feet)[4],const Pose& A,const FWildSite& Site,double T)
 {
     const auto& Leg=Site.Climb[0];
     const auto* Run=Site.Excursion.Num() && Site.Excursion[0].Phase!=Excursion::Descend ?
         &Site.Excursion[0] : nullptr;
     const auto C=ClimbAt(Leg,T);
     const auto BodyRotation=A.Facing.Quaternion();
+    const double Stride=FMath::Sin(A.Beat)*A.Effort;
+    // Each paw takes a turn gripping a fixed point. Sample the two bark
+    // triangles at its own shoulder/hip offset, accounting for tree scale.
+    const auto Start=Grip(Leg.From),End=Grip(Leg.To);
+    const double Steps=Bark::Steps(Leg.TravelCm);
+    for (int I=0;I<4;++I)
+    {
+        const bool Hind=I>=2;
+        FVector Toe;
+        if (Run)
+        {
+            // Transform measured contacts into each endpoint frame before
+            // tucking the airborne paws. A held endpoint never slides.
+            const auto Arc=Excursion::At(T-Run->Start,Run->Duration,Run->Height);
+            const auto Local=[I](const FWildFoothold& P){return P.Facing.UnrotateVector(P.Paws[I]-P.Body);};
+            Toe=FMath::Lerp(Local(Run->From),Local(Run->To),Arc.Travel);
+            Toe.X+=Arc.Effort*((Hind?1.5:-1.)-1.8*Stride);
+            Toe.Z+=Arc.Effort*(2.35+(Hind?-1.:1.)*Stride);
+        }
+        else
+        {
+            const double Half=(I==0 || I==3)?.5:0.;
+            const bool Pivot=C.Turn<1. && Leg.TravelCm>.01f;
+            const double Cycle=(Pivot?C.Turn*3.:C.Step)+Half;
+            const double Whole=FMath::FloorToDouble(Cycle);
+            const double Phase=Cycle-Whole;
+            const auto Contact=Bark::Between(Start,End,Bark::FootTime(C.Step,Steps,Half>.0));
+            const double PawFacing=Leg.Facing+Bark::FootTime(3.*C.Turn,3.,Half>0.)*
+                std::remainder(double(Leg.Heading)-Leg.Facing,Bark::Circle);
+            Toe=BodyRotation.UnrotateVector(GripToe(Leg,Contact,PawFacing,I)-A.Position);
+            Toe.Z+=.55+1.45*(Pivot?1.:C.Effort)*Ramp(.2,.5,Phase)*(1.-Ramp(.5,.8,Phase));
+        }
+        Feet[I]=Toe;
+    }
+}
+
+void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T)
+{
     const FColor Rust=Pigment(0x9e4922),Chestnut=Pigment(0x6b311d),Honey=Pigment(0xc4793d);
     const FColor Bib=Pigment(0xedd8b7),Eye=Pigment(0x231713),Gold=Pigment(0xd79b62);
     const double Breath=.18*FMath::Sin(5.1*T);
@@ -105,38 +143,13 @@ void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T)
         }
     }
 
-    // Each paw takes a turn gripping a fixed point. Sample the two bark
-    // triangles at its own shoulder/hip offset, accounting for tree scale.
-    const auto Start=Grip(Leg.From),End=Grip(Leg.To);
-    const double Steps=Bark::Steps(Leg.TravelCm);
+    FVector Feet[4];
+    ClimberPaws(Feet,A,Site,T);
     for (int I=0;I<4;++I)
     {
         const double Side=I%2?1.:-1.;
         const bool Hind=I>=2;
-        FVector Toe;
-        if (Run)
-        {
-            // Transform measured contacts into each endpoint frame before
-            // tucking the airborne paws. A held endpoint never slides.
-            const auto Arc=Excursion::At(T-Run->Start,Run->Duration,Run->Height);
-            const auto Local=[I](const FWildFoothold& P){return P.Facing.UnrotateVector(P.Paws[I]-P.Body);};
-            Toe=FMath::Lerp(Local(Run->From),Local(Run->To),Arc.Travel);
-            Toe.X+=Arc.Effort*((Hind?1.5:-1.)-1.8*Stride);
-            Toe.Z+=Arc.Effort*(2.35+(Hind?-1.:1.)*Stride);
-        }
-        else
-        {
-            const double Half=(I==0 || I==3)?.5:0.;
-            const bool Pivot=C.Turn<1. && Leg.TravelCm>.01f;
-            const double Cycle=(Pivot?C.Turn*3.:C.Step)+Half;
-            const double Whole=FMath::FloorToDouble(Cycle);
-            const double Phase=Cycle-Whole;
-            const auto Contact=Bark::Between(Start,End,Bark::FootTime(C.Step,Steps,Half>.0));
-            const double PawFacing=Leg.Facing+Bark::FootTime(3.*C.Turn,3.,Half>0.)*
-                std::remainder(double(Leg.Heading)-Leg.Facing,Bark::Circle);
-            Toe=BodyRotation.UnrotateVector(GripToe(Leg,Contact,PawFacing,I)-A.Position);
-            Toe.Z+=.55+1.45*(Pivot?1.:C.Effort)*Ramp(.2,.5,Phase)*(1.-Ramp(.5,.8,Phase));
-        }
+        const auto Toe=Feet[I];
         const FVector Socket(Hind?-7.1:6.1,Side*(Hind?3.:2.67),.16);
         const auto Proportions=Bones(Squirrel,Hind);
         Articulation Joint;

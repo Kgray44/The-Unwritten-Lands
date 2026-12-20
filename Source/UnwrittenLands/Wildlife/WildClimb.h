@@ -87,5 +87,6 @@ inline bool GuideClimber(FWildSite& Site,double Now,bool Threat,FVector Away,dou
 }
 
 // Derive the four paw placements from the same lower bark used by Motion.
+void ClimberPaws(FVector (&Feet)[4],const Pose& A,const FWildSite& Site,double T);
 void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T);
 }

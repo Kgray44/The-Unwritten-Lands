@@ -1,6 +1,5 @@
 #pragma once
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WildShapes.h"
 
 namespace Wilds::Brush
@@ -121,4 +120,3 @@ inline void Coat(Skin& Shape,const Pose& A,double Time)
     }
 }
 }
-#endif

@@ -31,6 +31,7 @@ class USoundBase;
 class UAudioComponent;
 class UMaterialInterface;
 class UWildStagSet;
+class USkeletalMesh;
 struct FWildPresentation;
 
 // Presentation only. Changing a feather tint or song cannot move the
@@ -62,6 +63,9 @@ public:
     // Null retains the complete procedural herd with no new load.
     UPROPERTY(EditAnywhere,Category="Species")
     TSoftObjectPtr<UWildStagSet> CoastalLeader;
+    // Original pine squirrel. Clear to use the procedural climber.
+    UPROPERTY(EditAnywhere,Category="Species")
+    TObjectPtr<USkeletalMesh> PineClimber;
 };
 
 // Internal authority view for Performance, independent of local photographs.

@@ -1,5 +1,7 @@
 #include "LivingWilds.h"
 #include "WildStag.h"
+#include "WildPine.h"
+#include "Engine/SkeletalMesh.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WildTracksUE.h"
 #include "WildBrushWalk.h"
@@ -23,6 +25,7 @@ struct FWildPatch
     Wilds::Tracks::LocalSign Sign;
 #endif
     Wilds::Skin Skin;
+    FResidentPine Pine;
     uint32 Key=0;
     FName SpeciesName;
     TArray<FWildSubject> Last;
@@ -138,6 +141,7 @@ void ALivingWilds::Release()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Patch.Sign.Clear();
 #endif
+            Patch.Pine.Clear();
             if (auto* V=Patch.Voice.Get()) V->DestroyComponent();
             if (auto* M=Patch.Mesh.Get()) M->DestroyComponent();
         }
@@ -155,6 +159,7 @@ void ALivingWilds::Draw(double Now)
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
     if (!View || !Palette || !Palette->Surface)
     {
+        if (Presentation) for (auto& Patch:Presentation->Patches) Patch.Pine.Clear();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Presentation)
         {
@@ -292,6 +297,7 @@ void ALivingWilds::Draw(double Now)
 #endif
         if (Distance>Info.DrawRange && !Audible)
         {
+            if (Type==Squirrel) Patch.Pine.Clear();
             if (Mesh && Mesh->IsVisible()) Mesh->SetVisibility(false);
             Patch.Next=0.;
             continue;
@@ -391,7 +397,7 @@ void ALivingWilds::Draw(double Now)
             const FQuat Inverse=Axis.Inverse();
             const double BeginShapes=Audit ? FPlatformTime::Seconds() : 0.;
             double ValidationSeconds=0.;
-            bool Stag=false;
+            bool Stag=false,Pine=false;
 #if !UE_SERVER
             if (Cache.Stag.Slot==I)
             {
@@ -460,11 +466,17 @@ void ALivingWilds::Draw(double Now)
                     if (!Stag || J!=0) DrawDeer(Shape,A,*Island,J,S,Now);
                     break;
                 case Squirrel:
-                    if (A.Valid) DrawClimber(Shape,A,S,Now);
+                {
+                    static const bool Original=FParse::Param(FCommandLine::Get(),TEXT("NoPineClimber"));
+                    if (!Original && Style.Tint==FLinearColor::White && Animals.Num()==1)
+                        Pine=Patch.Pine.Present(*this,Palette->PineClimber.Get(),S,A,
+                            Root+Axis.RotateVector(PresentedCenter),Shape.Scale,Now,Audit);
+                    if (!Pine && A.Valid) DrawClimber(Shape,A,S,Now);
+                }
                     break;
                 default: break;
                 }
-                const bool Drawn=Shape.P.Num()>StartVertices || (Type==Deer && Stag && J==0);
+                const bool Drawn=Pine || Shape.P.Num()>StartVertices || (Type==Deer && Stag && J==0);
                 if (Drawn && A.Valid && Tail>.5 && (Type!=Lantern || A.Glow>.12))
                 {
                     const FVector Center=Root+Axis.RotateVector(PresentedCenter);
@@ -472,7 +484,14 @@ void ALivingWilds::Draw(double Now)
                     Patch.Last.Add({Census.World,Id,Patch.SpeciesName,Center,Radius});
                 }
             }
-            if (Mesh && Tail>0.)
+            if (Type==Squirrel && !Pine) Patch.Pine.Clear();
+            if (Pine)
+            {
+                if (Mesh->IsVisible()) Mesh->SetVisibility(false);
+                if (Audit) BuildShapes+=FPlatformTime::Seconds()-BeginShapes;
+                ++Submitted;
+            }
+            else if (Mesh && Tail>0.)
             {
                 if (Style.Tint!=FLinearColor::White)
                     for (auto& C:Shape.Colors)
@@ -620,7 +639,7 @@ void ALivingWilds::Draw(double Now)
             const double Cadence=Type==Gull && Distance<115. ? 0. : Distance>Info.DrawRange*.67 ? .05 : Distance>32. ? .025 : 0.;
             Patch.Next=Now+Cadence*(.88+.24*Unit(S.Key));
         }
-        bool Displayed=Mesh && Mesh->IsVisible();
+        bool Displayed=(Mesh && Mesh->IsVisible()) || Patch.Pine.Visible();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Displayed|=Cache.Brush.Draws(Mesh);
 #endif
