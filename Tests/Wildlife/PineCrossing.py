@@ -76,11 +76,12 @@ def export():
     review['source'](LABEL)
 
 
-def crossing():
+def crossing(rate=60):
     import struct
     rows=[]
-    for j in range(95):
-        t=j/60.
+    count={60:95,24:38}[rate]
+    for j in range(count):
+        t=j/rate
         for k,length in enumerate((landing.FLIGHT_SECONDS,landing.BRACE_SECONDS,*spring.DURATION)):
             if t<length:
                 phase=t/length
@@ -89,7 +90,7 @@ def crossing():
                 rows.append(struct.pack('<I10f',k,phase,*origin,*f,*n))
                 break
             t-=length
-    check(len(rows)==95,'frame count')
+    check(len(rows)==count,'frame count')
     return b''.join(rows)
 
 

@@ -30,7 +30,8 @@ struct FTrial
     // substitute for an eligible timber attachment or grant a shelter.
     static bool PineStudy()
     {
-        return Wildwood::ReviewLayer(TEXT("PineGlade"));
+        static const bool bPine=Wildwood::ReviewLayer(TEXT("PineGlade"));
+        return bPine;
     }
     TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> PineTrees;
     int32 PineItem=INDEX_NONE;

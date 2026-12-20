@@ -36,6 +36,7 @@ struct FSurvey
 {
     TArray<FPlant> Plants;
     uint64 Ticket=0;
+    bool Complete=false;
     bool Requested=false;
     void Reveal(const U::FLayer& Layer,const Verdant::Relics::Bodies::FTrial& Trial)
     {
@@ -119,6 +120,7 @@ struct FSurvey
                 ++Verified;
             }
         }
+        Complete=Verified>0 && Verified==Plants.Num() && Current(S,A);
         UE_LOG(LogTemp,Display,TEXT("STORM_PLANTS world=%s generation=%llu requested=%d received=%d verified=%d current=%d"),
             *S.World.ToString(),Ticket,Plants.Num(),Frames.Num(),Verified,int(Current(S,A)));
     }

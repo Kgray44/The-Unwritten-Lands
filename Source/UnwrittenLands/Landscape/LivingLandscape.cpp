@@ -48,6 +48,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/Zephyr/TrunkBodyUE.h"
 #include "StormPlants.inl"
+#include "PinePreview.inl"
 #endif
 #include "Underbrush.h"
 #include "WoodlandWalk.h"
@@ -131,6 +132,7 @@ struct FWindwardStand
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Verdant::Relics::Bodies::FTrial WoodTrial;
     StormPlants::FSurvey RecoverySurvey;
+    FPinePreview Pine;
 #endif
     TWeakObjectPtr<UMaterialInstanceDynamic> DryMatter;
     static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
@@ -497,6 +499,7 @@ struct FWindwardStand
     void Clear()
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Pine.Clear();
         WoodTrial.Clear();
 #endif
         if (Regrowth) Regrowth->Retire();
@@ -2253,16 +2256,18 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
     // Leave the original particle transect intact. Frame the root plate and
     // the broken tip together from a second pair of ground-relative eyes.
     const bool Wide=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrStormWide"));
-    const double Radius=Wide ? 540. : 385.;
+    const bool Motion=FPinePreview::Requested(Island);
+    const bool Detail=Motion && Verdant::Wildwood::ReviewLayer(TEXT("PineGladeDetail"));
+    const double Radius=Motion && !Positive ? (Detail ? 198. : 212.) : Wide ? 540. : 385.;
     const double Along=Wide ? .25 : .5;
-    const FVector Mid=100.*FMath::Lerp(Verdant::Relics::Bodies::Vector(Body.A),
+    const FVector Mid=Motion ? FVector(322.5,-1.5,25.) : 100.*FMath::Lerp(Verdant::Relics::Bodies::Vector(Body.A),
         Verdant::Relics::Bodies::Vector(Body.B),Along);
     TargetCm=Pose.TransformPosition(Mid);
     EyeCm=Pose.TransformPosition(Mid+FVector(0.,Positive ? Radius : -Radius,0.));
     const auto Origin=Island.GetActorTransform();
     double Height;
     if (!Island.FloorAt(Origin.TransformPosition(EyeCm),Height)) return false;
-    EyeCm.Z=Height+158.;
+    EyeCm.Z=Height+(Motion && !Positive ? (Detail ? 72. : 106.) : 158.);
     Verdant::Zephyr::TrunkAir::Borrow Site;
     if (!StormAir(Island,EyeCm*.01,Site)) return false;
     const FVector Start=Origin.TransformPosition(EyeCm);
@@ -2283,6 +2288,7 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
         if (!Floor || !(Floor->Sun>=0. && Floor->Sun<=1.)) return false;
         ObserveFallenHit(Island,Hit,FGuid{});
         if (Stand->RecoverySurvey.Ticket) Stand->RecoverySurvey.Start(Stand,Island);
+        if (Motion && !Positive) Stand->Pine.Start(Trial.Ticket);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_VIEW generation=%llu event=%llu side=%d item=%d range_cm=%.3f canopy_sun=%.8f"),
             uint64(Site.Generation),uint64(Fallen.Id),Positive ? 1 : -1,Hit.Item,Hit.Distance,Floor->Sun);
         return true;
@@ -2345,6 +2351,7 @@ bool ULivingLandscape::ShouldCreateSubsystem(UObject* Outer) const
 void ULivingLandscape::Tick(float DeltaTime)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Stand && Stand->Pine.Ticket) Stand->Pine.Tick(*Stand);
     if (ReviewFrame==0 && !LandscapeWalk::Requested(GetWorld())) ReviewFrame=-1;
     if (ReviewFrame>=0)
     {

@@ -91,3 +91,28 @@ standing spruce. None can use this log within the 9.1 m home limit.
 Den149C rejected installation. This study neither changes that outcome
 nor creates a new resident. A separately approved fresh co-admission
 and installed same-generation host remain prerequisites.
+
+## Crossing in Wildwood
+
+Use the private NativeDraft project with -OriginalStudy147 -WildDraft
+-PineWindfallReview -SavePineDraft. This retains the unapproved draft only
+in the staging project. Mount its PineWindfall147 directory at the identical
+virtual Wildlife/Staging path in the editor review. Do not copy into Content.
+Write the bytes from PineCrossing.crossing(24) and crossing(60) under
+Local/Fauna as PineWindfall-147.24frames and PineWindfall-147.frames.
+Both files are little-endian, one uint32 clip and ten floats for normalized
+time, local origin in cm, forward and up. Each input has a fixed digest.
+
+Use the 3303 PineGlade route with the same private physical bodies,
+-PineWindfall -PineSpring -PineGlade -PineGladeMotion. Use PineScene.py
+for CSV commands. Repeat in another empty profile adding -PineGladeDetail
+and --detail to the generator. Both use a 24 Hz fixed world clock.
+The first samples motion at 24 Hz. The lower camera samples at 60 Hz
+with one pose per world frame, slowing only the squirrel to 40 percent.
+Both use 2840 CSV frames and 120 seconds. Check each closed visit with
+PineScene.py --check LOG SCREENSHOT_DIRECTORY and the corresponding detail
+option. The frame check joins clip position, signed tree, current plant count
+and unique captures. Inspect actual images separately for the first coat,
+paw placement and the far landing. The isolated draft and this temporary
+preview must never enter the resident list. Remove the motion switch and
+mount for the ordinary field control.
