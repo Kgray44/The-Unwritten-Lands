@@ -28,9 +28,11 @@ inline double Low(const std::array<Vertex,Stride>& fan,V pivot,V up)
 inline void Settle(Flake& f,const Surface& s)
 {
     const bool eligible=s.Water && s.Creek && s.WoodedBank && Natural(f) &&
-        s.Depth>.005 && std::isfinite(s.Depth) && std::isfinite(s.Height) &&
+        s.Depth>0. && std::isfinite(s.Depth) && std::isfinite(s.Height) &&
         s.Normal.Z>.7 && std::abs(s.Normal.Squared()-1.)<.001;
-    const bool falling=eligible && f.State==Phase::Air && f.Landed==0.;
+    // Only entry needs the deeper wash. Keep rolling through thinner
+    // water until Wrack actually strands the leaf.
+    const bool falling=eligible && s.Depth>.005 && f.State==Phase::Air && f.Landed==0.;
     if (falling)
     {
         const double z=s.Height+.005;

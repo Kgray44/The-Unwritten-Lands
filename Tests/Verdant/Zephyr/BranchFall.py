@@ -1,6 +1,7 @@
 """Use BankDrift.py's fixed route plus -ZephyrBranch. Add -ZephyrBankFall
 for the edge-first treatment only. Require one complete crown-to-stream
-passage. --framed additionally requires continuous submitted fans across
+passage from a registered bank tree within the fixed Boil hold.
+--framed additionally requires continuous submitted fans across
 impact. Neither establishes unoccluded pixels or deformed crown position.
 """
 import argparse
@@ -36,6 +37,7 @@ def crown(row,kind,table):
 
 
 def read(text,trial,framed=False):
+    left,right=re.finditer(r"REGION_EYE digest=845b1ddb detached=1 xyz=.+",text)
     table=profiles()
     trees={}
     for raw in re.findall(r"WOODLAND_RIVER_SITE (.+)",text):
@@ -43,7 +45,8 @@ def read(text,trial,framed=False):
         trees[int(site["id"])]=(int(site["form"]),vector(site["xyz"],3))
     active={}
     tracks=[]
-    for tag,raw in re.findall(r"LogTemp: Display: ZEPHYR_(CROWN|FALL|BRANCH_VIEW|INCOMING) (.+)",text):
+    for match in re.finditer(r"LogTemp: Display: ZEPHYR_(CROWN|FALL|BRANCH_VIEW|INCOMING) (.+)",text):
+        tag,raw=match.groups()
         fields=[p.split("=",1) for p in raw.split()]
         row=dict(fields)
         need(len(row)==len(fields),"duplicate field")
@@ -58,7 +61,7 @@ def read(text,trial,framed=False):
                 code,root=trees[parent]
                 need(code==int(row["form"]) and math.dist(root,vector(row["tree"],5)[:3])<.0001,
                      "wrong registered bank tree")
-            track=dict(parent=parent,kind=kind,slot=slot,origin=point,start=tick,
+            track=dict(parent=parent,kind=kind,slot=slot,origin=point,start=tick,release_line=match.start(),
                        mesh=row["mesh"],seat=int(row["seat"]),samples=[],view=set())
             active[slot]=track
             tracks.append(track)
@@ -93,9 +96,9 @@ def read(text,trial,framed=False):
         if phase==0:
             need(xyz==incoming and xyz[2]>height,"bad air")
         folded=int(row["fold"])
-        need(folded in (0,1) and (not folded or trial and creek and phase==2 and depth>.005),
+        need(folded in (0,1) and (not folded or trial and creek and phase==2 and depth>.0025),
              "unexpected fold")
-        samples.append((phase,xyz,velocity,creek,depth,folded))
+        samples.append((phase,xyz,velocity,creek,depth,folded,match.end()))
     results=[]
     for track in tracks:
         rows=track["samples"]
@@ -103,8 +106,10 @@ def read(text,trial,framed=False):
         i=next((j for j,r in enumerate(rows) if r[0]!=0),len(rows))
         if i<12 or len(rows)<i+13 or track["origin"][2]-rows[i][1][2]<.5:
             continue
+        if track["parent"] not in trees or not left.end()<track["release_line"]<rows[i+12][6]<right.start():
+            continue
         wet=rows[i:i+13]
-        if any(r[0]!=2 or not r[3] or r[4]<=.005 for r in wet):
+        if wet[0][4]<=.005 or any(r[0]!=2 or not r[3] or r[4]<=.0025 for r in wet):
             continue
         need([r[5] for r in wet]==[int(trial and j<5) for j in range(13)],"fold duration")
         travel=math.dist(wet[0][1][:2],wet[-1][1][:2])

@@ -84,6 +84,21 @@ int main()
             }
         }
         assert(touched>=0 && !f.WetFold);
+        {
+            auto skim=leaf;
+            skim.P.Z=water.Height;
+            skim.Age=1.;
+            W::Settle(skim,water);
+            assert(skim.WetFold);
+            water.Depth=.003;
+            skim.Age+=1./hz;
+            W::Settle(skim,water);
+            assert(skim.WetFold && skim.State==Z::Phase::Float);
+            water.Depth=.002;
+            W::Settle(skim,water);
+            assert(!skim.WetFold && skim.State==Z::Phase::Rest);
+            water.Depth=.20;
+        }
         for (int mode=0;mode<9;++mode)
         {
             auto g=leaf;

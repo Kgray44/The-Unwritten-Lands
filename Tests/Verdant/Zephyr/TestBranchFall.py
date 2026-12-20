@@ -5,6 +5,8 @@ from BranchFall import read
 
 def packet(trial):
     lines=["WOODLAND_RIVER_SITE id=77 form=202 xyz=0,0,0"]
+    eye="REGION_EYE digest=845b1ddb detached=1 xyz=1,2,3"
+    lines.append(eye)
     prefix="LogTemp: Display: ZEPHYR_"
     fields="slot=2 parent=77 kind=0"
     lines.append(f"{prefix}CROWN tick=100 {fields} form=202 mesh=SM_Folia_Bower "
@@ -22,6 +24,7 @@ def packet(trial):
                      f"creek=1 height=0 depth=.2 current=.24,0 velocity={v},0 fold={int(trial and 72<=j<77)}")
         if j>=67:
             lines.append(f"{prefix}BRANCH_VIEW {key} scale=1 low_mm=0")
+    lines.append(eye)
     return "\n".join(lines)
 
 
@@ -36,7 +39,8 @@ class Trial(unittest.TestCase):
 
     def test_reject(self):
         data=packet(True)
-        for old,new in [("CROWN ","INCOMING "),("seat=1","seat=3"),("form=202","form=302"),
+        for old,new in [("CROWN ","INCOMING "),("seat=1","seat=3"),("SITE id=77","SITE id=78"),
+                        ("REGION_EYE","MISSING"),("form=202","form=302"),
                         ("tree=0,0,0","tree=0,1,0"),("parent=77","parent=18"),("age=0.0416667","age=1"),
                         ("FALL tick=139","FALL tick=140"),("prior=0 phase=2","prior=1 phase=2"),
                         ("phase=2","phase=1"),("fold=1","fold=0"),("velocity=0.24","velocity=-0.24"),
