@@ -4,6 +4,7 @@
 #include "FieldReview.h"
 #include "LightReadback.h"
 #include "Readback.h"
+#include "CrystalFrame.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -106,6 +107,9 @@ struct FObservation
         Reads.Drain(Data.Frame);
         ReportView(V, Data, Rect);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        CrystalFrame(Reads, Graph, V, Rect);
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Light.Pending.IsEmpty()) Light.Drain(Data.Frame);
         if (Data.bWireSites)
         {
@@ -190,6 +194,16 @@ struct FObservation
                 if (Point.bHem)
                     ShapeLog += FString::Printf(TEXT(" uvTriangle=%d,%d,%d"),
                         Point.Triangle.X, Point.Triangle.Y, Point.Triangle.Z);
+            }
+            // Diagnostic only. Use the same current World position and
+            // unjittered projection for both cameras. Missing is not zero.
+            static const bool SplitViewMotion = FParse::Param(FCommandLine::Get(), TEXT("O11MotionSplit"));
+            if (SplitViewMotion && Pair)
+            {
+                double PriorViewZ;
+                const FVector2D ViewDelta = Now-Project(Last.Camera, World, Rect, PriorViewZ);
+                if (PriorViewZ > 0. && FMath::IsFinite(PriorViewZ) && !ViewDelta.ContainsNaN())
+                    ShapeLog += FString::Printf(TEXT(" viewDelta=%.5f,%.5f"), ViewDelta.X, ViewDelta.Y);
             }
             UE_LOG(LogTemp, Display, TEXT("RAD_POINT f=%llu key=%u tag=%s gen=%u vertex=%d pair=%d xy=%.5f,%.5f raster=%.5f,%.5f z=%.5f anchor=%.5f,%.5f diameter=%.5f full=%.5f,%.5f rigid=%.5f,%.5f%s"),
                 Data.Frame, Key, *Point.Tag.ToString(), Point.Generation, Point.Vertex, int32(Pair), Now.X, Now.Y,

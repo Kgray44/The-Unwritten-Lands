@@ -110,11 +110,10 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     {
         const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const auto* Gaze = UFreeGazeCamera::Find(PC);
-        const auto* Overlay = Cast<AWaymarkHUD>(PC->GetHUD());
+        // Recording the walk must preserve the same lens and blur as the adjacent frames.
+        // Only the field instrument and its optical transition own a different view.
         WalkingLens=!(Kit && Kit->OwnsOptics()) && !(Gaze && Gaze->HasOpticalBlend());
-        if (!WalkingLens ||
-            (Overlay && Overlay->CaptureFrame==GFrameCounter) || FScreenshotRequest::IsScreenshotRequested() ||
-            GIsHighResScreenshot || GIsDumpingMovie) Target = EBlurView::OpticalPawn;
+        if (!WalkingLens) Target = EBlurView::OpticalPawn;
     }
     else if (Eligible && PC->GetWorld())
     {
