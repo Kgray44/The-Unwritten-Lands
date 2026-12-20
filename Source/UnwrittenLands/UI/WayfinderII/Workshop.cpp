@@ -1017,10 +1017,14 @@ public:
                 int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available),Lit);
             return Lamps>0;
         }
-        if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp"))
+        if (Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp") ||
+            Command==TEXT("BenchTrayShaft") || Command==TEXT("BenchTrayCrank") || Command==TEXT("BenchTrayFlywheel"))
         {
             if (Bar.Cell<=0.) return false;
-            const Kind Wanted=Command.EndsWith(TEXT("Lamp")) ? Kind::Lamp : Kind::Switch;
+            const Kind Wanted=Command.EndsWith(TEXT("Shaft")) ? Kind::Shaft :
+                Command.EndsWith(TEXT("Crank")) ? Kind::Crank :
+                Command.EndsWith(TEXT("Flywheel")) ? Kind::Flywheel :
+                Command.EndsWith(TEXT("Lamp")) ? Kind::Lamp : Kind::Switch;
             for (int I=0;I<Jig::TrayLayout::Count;++I) if (Bench::Catalog[I]==Wanted)
             {
                 Pointer=FVector2D(Bar.Left+(I+.5)*Bar.Cell,Bar.Top+.5*Bar.Cell);
@@ -1032,6 +1036,38 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        if (Command==TEXT("BenchAxle")) return Aim(FVector(0.,0.,140.));
+        if (Command==TEXT("BenchSeat")) return Aim(FVector(0.,3.,140.));
+        if (Command==TEXT("BenchZoom") || Command==TEXT("BenchOrbit"))
+        {
+            const FGeometry& Geo=GetCachedGeometry();
+            TSet<FKey> ButtonsDown;
+            if (Command==TEXT("BenchZoom"))
+            {
+                OnMouseWheel(Geo,FPointerEvent(0,Pointer,Pointer,ButtonsDown,EKeys::Invalid,4.f,FModifierKeysState()));
+                return ZoomSteps>0.;
+            }
+            const FVector2D End=Pointer+FVector2D(145.,66.);
+            ButtonsDown.Add(EKeys::RightMouseButton);
+            OnMouseButtonDown(Geo,FPointerEvent(0,Pointer,Pointer,ButtonsDown,EKeys::RightMouseButton,0.f,FModifierKeysState()));
+            OnMouseMove(Geo,FPointerEvent(0,End,Pointer,ButtonsDown,EKeys::Invalid,0.f,FModifierKeysState()));
+            ButtonsDown.Reset();
+            OnMouseButtonUp(Geo,FPointerEvent(0,End,End,ButtonsDown,EKeys::RightMouseButton,0.f,FModifierKeysState()));
+            return !OrbitDelta.IsNearlyZero() && !ViewButton.IsValid();
+        }
+        if (Command==TEXT("BenchCheckSeat"))
+        {
+            const auto& L=Host->Read().Installed;
+            const auto* TargetActor=Owner->GetOwningPlayerController()->GetViewTarget();
+            if (!TargetActor || L.Count!=3 || L.Parts[0].Type!=Kind::Shaft ||
+                L.Parts[1].Type!=Kind::Flywheel || L.Parts[2].Type!=Kind::Crank) return false;
+            const auto Eye=Host->Frame().InverseTransformPosition(TargetActor->GetActorLocation());
+            const bool Connected=Ingenuity::Forge::Compare(L.Parts[0],L.Parts[1]).Connected() &&
+                Ingenuity::Forge::Compare(L.Parts[0],L.Parts[2]).Connected();
+            UE_LOG(LogTemp,Display,TEXT("BENCH_MOUNT connected=%d wheel=%.3f crank=%.3f eye=%.3f,%.3f,%.3f"),
+                int(Connected),L.Parts[1].Pos.X,L.Parts[2].Pos.X,Eye.X,Eye.Y,Eye.Z);
+            return Connected;
+        }
         if (Command==TEXT("BenchRim1") || Command==TEXT("BenchRim2"))
         {
             const auto Ray=Jig::AimAt(*Owner.Get(),Host->Frame(),Pointer);
@@ -1097,11 +1133,16 @@ public:
             return !HeldKey.IsValid();
         }
         if (Command==TEXT("BenchSlide") || Command==TEXT("BenchSlideMore") ||
-            Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp"))
+            Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp") || Command==TEXT("BenchToAxle"))
         {
             if (!Pull.Held() || !HasMouseCapture()) return false;
             FVector2D End=Pointer;
-            if (Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp"))
+            if (Command==TEXT("BenchToAxle"))
+            {
+                if (!Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
+                    Host->Frame().TransformPosition(FVector(0.,3.,140.)),End,true)) return false;
+            }
+            else if (Command==TEXT("BenchToSwitch") || Command==TEXT("BenchToLamp"))
             {
                 const auto& LayoutNow=Host->Read().Installed;
                 const bool Stock=Command==TEXT("BenchToLamp");
@@ -1342,6 +1383,7 @@ public:
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
         if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
         {
+            if (ViewButton.IsValid() && Event.GetWheelDelta()!=0.f) DragView=true;
             ZoomSteps=FMath::Clamp(ZoomSteps+double(Event.GetWheelDelta()),-12.,12.);
             return FReply::Handled();
         }
@@ -1926,6 +1968,7 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchDrum")) return Tap(EKeys::Two);
     if (Command==TEXT("BenchCord")) return Tap(EKeys::Three);
     if (Command==TEXT("BenchBack")) return Tap(EKeys::Escape);
+    if (Command==TEXT("BenchHome")) return Tap(EKeys::Home);
     if (Command==TEXT("BenchStarter")) return Tap(EKeys::S);
     if (Command==TEXT("BenchClick")) return Tap(EKeys::Gamepad_FaceButton_Bottom);
     if (Command==TEXT("BenchWire")) return Tap(EKeys::W);
