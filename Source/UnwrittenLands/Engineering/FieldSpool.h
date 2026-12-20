@@ -191,7 +191,10 @@ struct Run
     bool Refit(const C::Path& Path)
     {
         if (!Path.Count) return Model.Start(Actor->GetRootComponent(),Finish.Get(),Path);
-        for (int I=0;I<Path.Count;++I) if (!Path.Seed(I,Bodies[I])) return false;
+        // A grip freezes integration. Preserve the actual motion of unaffected spans.
+        for (int I=0;I<Path.Count;++I)
+            if (!Model.RetainsSpan(Path,I) && !Path.Seed(I,Bodies[I]))
+            {Model.Clear();return false;}
         return Model.Draw(Actor->GetRootComponent(),Finish.Get(),Path,Bodies,Closed ? &Terminals : nullptr);
     }
     void KeepAnchors()
@@ -304,9 +307,11 @@ struct Run
             {
                 V.Relevant=true; V.Subject=uint64(BankHit+1);
                 V.AimCm=World(C::Art::Tip(Route(),BankHit,CoreHit));
-                Info.Number=CoreHit;
-                Info.Endpoint=BankHit ? TEXT("B") : TEXT("A");
+                const bool Chosen=Editing && Selected>=0;
+                Info.Number=Chosen ? Number : CoreHit;
+                Info.Endpoint=(Chosen ? Selected : BankHit) ? TEXT("B") : TEXT("A");
                 Allow(V,TEXT("Select this end"));
+                V.Verb=FString::Printf(TEXT("Select end %s, core %d"),BankHit ? TEXT("B") : TEXT("A"),CoreHit);
             }
             else if (!Editing) return {};
             else V.Reason=TEXT("Look at a coloured end");

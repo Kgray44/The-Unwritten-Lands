@@ -78,6 +78,7 @@ struct Art final
         Parent=Root; Coating=Finish; Last=Route;
         return true;
     }
+    bool RetainsSpan(const Path& Route,int I) const {return Last.SameSpan(Route,I);}
     bool Draw(USceneComponent* Root,UMaterialInterface* Finish,const Path& Route,
               const std::array<Flex::Span<Path::Links>,Path::Max>& Bodies,const Ends* Terminated=nullptr)
     {

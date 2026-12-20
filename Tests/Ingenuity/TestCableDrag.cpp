@@ -96,6 +96,15 @@ static void Edit(Path::Material Material)
     Seed(Live,S);
     DRAG_CHECK(Tool.PressWorld(Live,S,Mid,1.) && Tool.Release(D,.1,Mid,&Clip,H));
     DRAG_CHECK(Live.Count==3 && Live.Pins[1].Hit==Clip && Live.Pins[1].Clip);
+    Path More=Live;
+    ++More.Revision;
+    More.LengthCm[0]+=2.;
+    DRAG_CHECK(!Live.SameSpan(More,0) && Live.SameSpan(More,1) && Live.SameSpan(More,2));
+    DRAG_CHECK(!Live.SameSpan(More,-1) && !Live.SameSpan(More,3));
+    More.Pins[2]=Live.Pins[0];
+    DRAG_CHECK(!Live.SameSpan(More,1) && !Live.SameSpan(More,2));
+    More=Live; ++More.Ticket;
+    DRAG_CHECK(!Live.SameSpan(More,1));
     DRAG_CHECK(Live.Pins[2].Hit==B && Live.Pins[3].Hit==Far && Near(Live.LengthCm[2],50.));
     DRAG_CHECK(Near(Live.TotalCm(),Extended.TotalCm()) && Live.Stock==Material);
     const auto Accepted=Live;

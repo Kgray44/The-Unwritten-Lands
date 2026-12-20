@@ -11,14 +11,17 @@ import Package
 import UnrealLease
 
 
-def run(key, resume, dual=False, walk=False):
+def run(key, resume, dual=False, walk=False, roll=None):
     if not re.fullmatch(r"Hoist[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
     folder = Package.ROOT / "Tests" / ("BookRoute-" + key)
     if log.exists() or folder.exists():
         raise FileExistsError(key)
-    if walk:
+    if roll:
+        import RollRoute
+        events = RollRoute.route(roll)
+    elif walk:
         import WalkStops
         events = WalkStops.route()
     else:
@@ -38,12 +41,20 @@ def run(key, resume, dual=False, walk=False):
     if code:
         raise SystemExit(code)
     text = log.read_text(errors="replace")
-    result = WalkStops.verify(text) if walk else WorkshopWinch.verify(text, resume, dual)
+    if roll:
+        result = RollRoute.verify(text, roll)
+        label = f"field roll {roll}"
+    elif walk:
+        result = WalkStops.verify(text)
+        label = "on-foot roller and wire installation"
+    else:
+        result = WorkshopWinch.verify(text, resume, dual)
+        label = "observed hold, second read, return"
     expected = sum(e.endswith(" Frame") or e.endswith(" BenchFrame") for e in events.split(","))
     actual = len(list((folder / "Saved/Screenshots").rglob("ScreenShot*.png")))
     if actual != expected:
         raise ValueError(f"Captured {actual} of {expected} views")
-    print("PASS on-foot roller and wire installation" if walk else "PASS observed hold, second read, return", result)
+    print("PASS", label, result)
 
 
 if __name__ == "__main__":
@@ -53,5 +64,6 @@ if __name__ == "__main__":
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
     mode.add_argument("--walk", action="store_true", help="Install both limit switches and wire a post on foot")
+    mode.add_argument("--roll", choices=("bundle","single","focus"))
     args = parser.parse_args()
-    run(args.key, args.resume, args.dual, args.walk)
+    run(args.key, args.resume, args.dual, args.walk, args.roll)

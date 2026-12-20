@@ -1055,6 +1055,14 @@ public:
                 Live ? *FString::Printf(TEXT("%.7f"),*Value.Volts) : TEXT("none"));
             return true;
         }
+        if (Command==TEXT("BenchCableDesign"))
+        {
+            if (Mode!=Tool::Inspect || SectionPanel.Active() || Measuring || Pull.Held() ||
+                HeldKey.IsValid() || Host->Read().Turning || Host->Read().Write.Status!=Bench::Result::Available)
+                return false;
+            Pointer=FVector2D(Extent.X*.5-390.*Unit,64.*Unit);
+            return AtPointer().Op==Action::CableSection;
+        }
         if (Command==TEXT("BenchPointer"))
         {
             // Exercise the real widget handlers without moving the desktop cursor.
@@ -2517,6 +2525,9 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
         return false;
     }
 #include "WorkshopFieldReview.inl"
+#if UE_BUILD_DEVELOPMENT
+#include "CableSectionReview.inl"
+#endif
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
     if (Command==TEXT("BenchProbe")) return Tap(EKeys::P);
     if (Command==TEXT("BenchSwapProbe")) return Tap(EKeys::Tab);

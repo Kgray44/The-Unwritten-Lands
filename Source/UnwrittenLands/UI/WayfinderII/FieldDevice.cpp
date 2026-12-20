@@ -272,14 +272,15 @@ public:
                 Hint(Key::Previous,TEXT("Previous core"));
                 Hint(Key::Next,TEXT("Next core"));
             }
-            if (Terminal) Hint(Key::Wire,TEXT("Disconnect"));
+            if (Terminal && EditingNow && Seen.OriginCm.IsSet()) Hint(Key::Wire,TEXT("Disconnect"));
             else if (EditingNow && !Adjusting() && (Cable->Mode==ECableMode::Run || Cable->Mode==ECableMode::Finish))
                 Hint(Key::Wire,TEXT("Cut at last point"));
             if (Adjusting()) Hint(Key::Use,TEXT("Release to set"));
             else if (Cable->CanAdjust && Seen.Allowed) Hint(Key::Use,TEXT("Hold to adjust span"));
             if (Cable->Number>0 && Cable->Number<=Cable->Count && Cable->Count<=6)
             {
-                DetailLine=FString::Printf(TEXT("%s   %d / %d   %s"),*Cable->Endpoint,
+                DetailLine=FString::Printf(TEXT("%s%s   %d / %d   %s"),
+                    EditingNow && Terminal ? TEXT("Selected ") : TEXT(""),*Cable->Endpoint,
                     Cable->Number,Cable->Count,*Cable->Colour);
                 if (Cable->AreaMM2.IsSet() && FMath::IsFinite(*Cable->AreaMM2) && *Cable->AreaMM2>0.)
                     DetailLine+=FString::Printf(TEXT("   %.2f mm\u00b2"),*Cable->AreaMM2);

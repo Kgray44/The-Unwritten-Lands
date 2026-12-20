@@ -31,7 +31,7 @@ if (([int]$DriveOnly.IsPresent + [int]$ShotOnly.IsPresent + [int]$WorkshopOnly.I
 $cases=if ($MachineOnly) {
     @('Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','Ingenuity/TestWalkControl','Ingenuity/TestWalkInstall',
       'WayfinderII/FieldOffer','Ingenuity/TestCableStock','Ingenuity/TestCableRoll','Ingenuity/TestCableEnds',
-      'Ingenuity/TestCablePath','Ingenuity/TestCableDrag','Ingenuity/TestCableCircuit','Ingenuity/TestFieldLoom','WayfinderII/CableSection','WayfinderII/CableGrip',
+      'Ingenuity/TestCablePath','Ingenuity/TestCableDrag','Ingenuity/TestCableCircuit','Ingenuity/TestFieldLoom','Ingenuity/TestLaidCircuit','WayfinderII/CableSection','WayfinderII/CableGrip',
       'Tether/TestSleeve','Tether/TestGroundPull','Tether/TestBowerStep','Tether/TestBowerEdge',
       'Ingenuity/TestFloorJoin','Tether/TestStemSight','Tether/TestShot','Equipment/GrappleTransfer',
       'Ingenuity/TestWaterBank','Ingenuity/TestWaterLift','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',

@@ -44,6 +44,13 @@ struct Path
     std::array<Pivot,Max+1> Pins{};
     std::array<double,Max> LengthCm{};
     bool operator==(const Path&) const=default;
+    // Geometry reuse only. Never authorizes an edit or skips a clearance check.
+    bool SameSpan(const Path& Other,int I) const
+    {
+        return Ticket && Ticket==Other.Ticket && I>=0 && I<Max && I<Count && I<Other.Count &&
+            Stock==Other.Stock && LengthCm[I]==Other.LengthCm[I] &&
+            Pins[I]==Other.Pins[I] && Pins[I+1]==Other.Pins[I+1];
+    }
     double RadiusCm() const
     {
         if (const auto* G=std::get_if<Copper::Grade>(&Stock)) return Copper::StockFor(*G).RadiusCm();
