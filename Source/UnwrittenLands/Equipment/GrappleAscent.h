@@ -157,8 +157,21 @@ public:
         FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset);
         Outcome Result=Outcome::Invalid;
         const auto PriorStep=Rig.Read().Tag.Step;
+        static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
         const bool Kept=Tool.WithLine(Rig.Read().Tag,[&](L::Line& C){
-            Result=Rig.Interval(Dt,[&](double H){return Owner.Advance(Rig,C,Seat,H);});
+            int Calls=0;
+            Result=Rig.Interval(Dt,[&](double H){
+                const auto Status=Owner.Advance(Rig,C,Seat,H);
+                if (Review)
+                {
+                    ++Calls;
+                    const double Used=Rig.ConsumedSeconds();
+                    if (Status!=Outcome::Accepted || Calls==48 || (Used<1.e-5 && Calls<=7))
+                        UE_LOG(LogTemp,Display,TEXT("REEL_INTERVAL f=%llu pass=%d offered=%.12g used=%.12g status=%d paid=%.10f slack=%.10f rate=%.9f"),
+                            GFrameCounter,Calls,H,Used,int(Status),C.Read().Current.PaidM,C.Read().SlackM,Rig.Read().RateRadS);
+                }
+                return Status;
+            });
             // Only a clear, still-current line may retain the brake after
             // rejecting a partial capsule sweep. Retry with brake input.
             if (Result==Outcome::Blocked)
@@ -172,7 +185,6 @@ public:
         // A later sweep can block after one or more accepted substeps.
         if (Kept && Rig.Read().Tag.Step>PriorStep) Tool.Indicate(Rig.Read());
         const double Feet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
-        static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("TetherReview"));
         if (Review) UE_LOG(LogTemp,Display,TEXT("REEL_STEP kept=%d result=%d focus=%d wind=%d lower=%d feet=%.4f vz=%.4f paid=%.5f force=%.4f input=%.5f reserve=%.5f"),
             int(Kept),int(Result),int(Focus),int(Wind),int(Lower),Feet,Move->Velocity.Z,Tool.PaidMetres(),
             Rig.Read().TensionN,Rig.Read().InputJ,Gear.EnergyJ);
