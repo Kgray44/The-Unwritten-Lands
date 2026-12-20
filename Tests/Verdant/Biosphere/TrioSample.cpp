@@ -1,4 +1,4 @@
-// Portable C++20, bc772835 + Landscape 3de13946. No survey or assets.
+// Portable C++20, d042a6d4 + Landscape paired frame outputs. No survey or assets.
 // cl /std:c++20 /EHsc /W4 /fp:precise /ISource/UnwrittenLands Tests/Verdant/Biosphere/TrioSample.cpp
 // Synthetic immutable owner, real V3 plans, Arbor meshes and LL reader.
 // Never use this plane or any of its responses for gameplay admission.
@@ -131,6 +131,68 @@ void Capture(const FixtureSurface& src,L::Roster& owner)
     TRIO_REQUIRE(!owner.Capture(Stamp,src,b,Trio));
 } // The source arrays are now gone. Only the immobile LL copy remains.
 
+// Independent margins after the signed 24 mm reserve. The closing
+// boundary is the guarded tip of a crown, not its origin or a trunk.
+struct Edge : FixtureSurface
+{
+    enum Case {ClearBoth,Closed,Unknown,MissingCrown,ChangedWorld};
+    Case Mode;
+    double Boundary;
+    mutable unsigned Surveys{},Masks{};
+    mutable bool Live=true;
+    Edge(Case mode,const F::Row& row):Mode(mode),Boundary(row.Tree.X+row.SweepM()+.00025){}
+    bool Current(const F::Ticket& k) const {return Live && FixtureSurface::Current(k);}
+    std::optional<F::Disk> Footprint(double x,double y,double radius) const
+    {
+        ++Surveys;
+        if (Mode==MissingCrown && x+radius+(F::GuardM-.002)>=Boundary) return {};
+        return FixtureSurface::Footprint(x,y,radius);
+    }
+    std::optional<bool> Clear(const F::Ticket& k,const F::Query& q) const
+    {
+        ++Masks;
+        if (q.Candidate.Tree.X+q.Candidate.SweepM()>=Boundary)
+        {
+            if (Mode==Closed) return false;
+            if (Mode==Unknown) return {};
+            if (Mode==ChangedWorld) Live=false;
+        }
+        return FixtureSurface::Clear(k,q);
+    }
+};
+
+void ProbeEdge(const A::Certified& owner,unsigned i,std::uint64_t key,
+               const F::Row& row,const R::Measurement& actual)
+{
+    auto packed=actual.Visual;
+    packed.Pivot.X+=.0005;
+    packed.Pivot.Z=Plane::Z(packed.Pivot.X,packed.Pivot.Y);
+    TRIO_REQUIRE(R::Fits(row.Tree,packed,row.CrownM,row.HeightM));
+    const Edge clear(Edge::ClearBoth,row);
+    TRIO_REQUIRE(owner.RegisteredBoth(Stamp,clear,i,key,actual,packed));
+    TRIO_REQUIRE(clear.Surveys==4 && clear.Masks==2);
+    for (auto mode:{Edge::Closed,Edge::Unknown,Edge::MissingCrown,Edge::ChangedWorld})
+    {
+        const Edge single(mode,row);
+        TRIO_REQUIRE(owner.RegisteredAt(Stamp,single,i,key,actual));
+        const Edge pair(mode,row);
+        TRIO_REQUIRE(!owner.RegisteredBoth(Stamp,pair,i,key,actual,packed));
+        TRIO_REQUIRE(pair.Surveys==4 && pair.Masks==(mode==Edge::MissingCrown ? 1u : 2u));
+        auto reverse=actual;
+        reverse.Visual=packed;
+        const Edge first(mode,row);
+        TRIO_REQUIRE(!owner.RegisteredBoth(Stamp,first,i,key,reverse,actual.Visual));
+        TRIO_REQUIRE(first.Surveys==2);
+    }
+    auto unsound=actual;
+    unsound.Body->Axis.Z=.9998;
+    TRIO_REQUIRE(!owner.RegisteredBoth(Stamp,clear,i,key,unsound,packed));
+    auto raised=packed;
+    raised.Pivot.Z+=.0002;
+    TRIO_REQUIRE(R::Fits(row.Tree,raised,row.CrownM,row.HeightM));
+    TRIO_REQUIRE(!owner.RegisteredBoth(Stamp,clear,i,key,actual,raised));
+}
+
 void Exercise(const FixtureSurface& src,const L::Roster& owner)
 {
     const auto b=owner.Read();
@@ -147,13 +209,24 @@ void Exercise(const FixtureSurface& src,const L::Roster& owner)
         TRIO_REQUIRE(t.Form==Sites[i].Form && key && b.Binding(i)==material);
         TRIO_REQUIRE(A::FullDisc(row,Trio) && b.Matches(Stamp,i,t.Id,key));
         TRIO_REQUIRE(bool(b.BirchAt(i))==(material==2));
+        // Synthetic physical body matched to the nominal pose. Both
+        // visual measurements below come from the actual emitted rings.
+        const auto frame=R::Basis(t);
+        R::Measurement m{t.Id,t.Form,row.Mount,row.Slot,frame,
+            R::Capsule{{t.X+.04*frame.X.X-.02*frame.Y.X,t.Y+.04*frame.X.Y-.02*frame.Y.Y,
+                t.Z+1.99*t.Scale},{0.,0.,1.},.16*t.Scale,4.67*t.Scale}};
+        ProbeEdge(*bound,i,key,row,m);
         for (unsigned lod=0;lod<4;++lod)
         {
             const auto out=bound->Emit(Stamp,src,i,lod,mesh);
             TRIO_REQUIRE(out && unsigned(out->Material)==material && mesh.Lod==lod);
             TRIO_REQUIRE(mesh.Id==t.Id && mesh.Key==key && out->Phase==double((key>>32)&1023ull)/1024.);
             for (auto index:mesh.Indices) TRIO_REQUIRE(index<mesh.Vertices.size());
-            TRIO_REQUIRE(Probe::Emitted(b,i,*out,mesh));
+            R::Frame native{},packed{};
+            TRIO_REQUIRE(Probe::Emitted(b,i,*out,mesh,&native,&packed));
+            auto measured=m;
+            measured.Visual=native;
+            TRIO_REQUIRE(bound->RegisteredBoth(Stamp,src,i,key,measured,packed));
             auto wrong=*out;
             wrong.Material=static_cast<A::Tissue>((material+1)%3);
             TRIO_REQUIRE(!Probe::Emitted(b,i,wrong,mesh));
@@ -162,12 +235,6 @@ void Exercise(const FixtureSurface& src,const L::Roster& owner)
             TRIO_REQUIRE(!Probe::Emitted(b,(i+1)%Sites.size(),*out,mesh));
             ++emitted[material];
         }
-        // Simulated body only. LL Emitted already checked both full and
-        // float-converted cell geometry against the modelled grip rings.
-        const auto frame=R::Basis(t);
-        R::Measurement m{t.Id,t.Form,row.Mount,row.Slot,frame,
-            R::Capsule{{t.X+.04*frame.X.X-.02*frame.Y.X,t.Y+.04*frame.X.Y-.02*frame.Y.Y,
-                t.Z+1.99*t.Scale},{0.,0.,1.},.16*t.Scale,4.67*t.Scale}};
         TRIO_REQUIRE(bound->RegisteredAt(Stamp,src,i,key,m));
         m.Visual.Pivot.X+=.003;
         TRIO_REQUIRE(!bound->RegisteredAt(Stamp,src,i,key,m));
@@ -179,7 +246,7 @@ void Exercise(const FixtureSurface& src,const L::Roster& owner)
         TRIO_REQUIRE(!mesh.Id && !mesh.Key && mesh.Vertices.empty() && mesh.Indices.empty());
     }
     TRIO_REQUIRE(emitted[0]==4 && emitted[1]==8 && emitted[2]==4);
-    std::puts("TRIO sample PASS synthetic=1 spruce=4 maple=8 birch=4 tiers=4 native=0");
+    std::puts("TRIO sample PASS synthetic=1 spruce=4 maple=8 birch=4 tiers=4 paired=16 native=0");
 }
 }
 
