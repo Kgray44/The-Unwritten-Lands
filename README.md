@@ -1,10 +1,12 @@
 # The Unwritten Lands
 
+**[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The experimental crowns remain separate from saved worlds.
+
 **[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · In source for testing. The Wildwood trial targets a straight section of a mature Bower maple. The Workshop guide covers charging, gearing and wiring the upper limit. These features are not in Windows 167.
 
-**[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Standalone editor verified. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
+**[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Windows 167. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
 
-**[On-foot controls in the next build](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
+**[On-foot controls in Windows 167](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
 
 **[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Windows 166. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
 

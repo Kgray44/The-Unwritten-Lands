@@ -69,6 +69,46 @@ class Canopy(unittest.TestCase):
         self.assertIsNone(result['GPU/HZB'])
         self.assertEqual(result['RHI/DrawCalls']['n'],2)
 
+    def test_cross_depth(self):
+        import numpy as np
+        import types
+        frames=[1133,1305,1463,1623,1784]
+        def measure(path,visible,trial):
+            data={}
+            for i,f in enumerate(frames):
+                stamp=dict(rows='8922',station='A'+str(i),sight='0',eye='0,1,2')
+                mask=np.array([True,trial and visible,visible,False],dtype=bool)
+                data[f]=stamp,mask
+            return data
+        fake=types.SimpleNamespace(crossing=measure,paired=lambda a,b:{f:{} for f in a})
+        def join(bad=None):
+            calls=[]
+            for i in range(4):
+                living=i>=2
+                text,other=fixture(living)
+                calls.append(dict(living=living,groups=c.audit(text,living,other),quality=[],young_ids={},
+                                  forced_spruce_triangles=[],other_displays=other,readiness={'last_row':750}))
+            def change(path,visible,trial):
+                data=measure(path,visible,trial)
+                if trial and not visible:
+                    if bad=='gap':
+                        del data[1784]
+                    if bad=='background':
+                        data[1463][1][2]=True
+                    if bad=='moved':
+                        data[1623][0]['eye']='0,1,3'
+                return data
+            with patch.dict(sys.modules,{'CanopyDepth':fake}),patch.object(fake,'crossing',change), \
+                 patch.object(c,'read',return_value='WOODLAND_SEATS total=8922 missing=0'), \
+                 patch.object(c,'visit',side_effect=calls):
+                return c.depth_join(range(4),CORE,True)
+        d=join()
+        self.assertEqual(list(d['frames']),frames)
+        self.assertEqual(d['frames'][1784]['pixel_changes']['closed_px'],1)
+        for issue in ['gap','background','moved']:
+            with self.subTest(control=issue),self.assertRaises(ValueError):
+                join(issue)
+
     def test_pair(self):
         arm=dict(ident='a',span=(1,2),uncapped_requested=True,elapsed_match=True,readiness_overlaps_walk=False,
                  observation=dict(living=False,quality=[],other_displays=[],young_ids=[],forced_spruce_triangles=[]),

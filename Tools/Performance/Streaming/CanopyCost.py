@@ -327,7 +327,7 @@ def footprint(stock,candidate,hidden):
                 changed_of_background_sky=(closed+opened)/eligible if eligible else None)
 
 
-def depth_join(paths,core):
+def depth_join(paths,core,crossing=False):
     # Reuse Core's chunk, CRC, optical, weather, foreground and hidden-pose checks.
     import sys
     sys.path.insert(0,str(core/'Tools/Radiance'))
@@ -337,6 +337,7 @@ def depth_join(paths,core):
         sys.path.pop(0)
     on=[]
     reference=None
+    stations=None if crossing else STATIONS
     for i,path in enumerate(paths):
         visible=i%2==0
         living=i>=2
@@ -344,12 +345,19 @@ def depth_join(paths,core):
         result=visit(text,need_groups=True)
         require(result['living']==living and 'WOODLAND_SEATS total=8922 missing=0' in text,
                 'Missing accepted seats or wrong arm')
-        require(result['readiness']['last_row']<min(STATIONS)-1,'Unsettled station')
-        samples=depth.read(path,visible,living)
-        require(tuple(samples)==STATIONS,'Need the full preselected crossing')
+        if crossing:
+            samples=depth.crossing(path,visible,living)
+            if stations is None:
+                stations=tuple(samples)
+            require(len(samples)==5 and len({sample[0]['station'] for sample in samples.values()})==5,
+                    'Need five distinct stops')
+        else:
+            samples=depth.read(path,visible,living)
+        require(tuple(samples)==stations,'Need the full preselected crossing')
+        require(result['readiness']['last_row']<min(stations)-1,'Unsettled station')
         for f,(controls,mask) in samples.items():
-            require(controls['rows']=='8922' and controls['station']==('Walk' if f<1219 else 'Gold')
-                    and controls['sight']==samples[1091][0]['sight'],'Different station')
+            require(controls['rows']=='8922' and (crossing or controls['station']==('Walk' if f<1219 else 'Gold'))
+                    and controls['sight']==samples[stations[0]][0]['sight'],'Different station')
         if visible:
             world=result
             views=samples
@@ -360,18 +368,18 @@ def depth_join(paths,core):
                 reference=samples
             else:
                 require(all(samples[f][0]==reference[f][0] and
-                            (samples[f][1]==reference[f][1]).all() for f in STATIONS),
+                            (samples[f][1]==reference[f][1]).all() for f in stations),
                         'Different background, pose, weather or projection')
             on.append((world,views,depth.paired(views,samples)))
     (a,sa,angular_a),(b,sb,angular_b)=on
     same_world(a,b)
     verified=check_groups(a['groups'],b['groups'])
     rows={}
-    for f in STATIONS:
+    for f in stations:
         x,y=sa[f][1],sb[f][1]
-        rows[f]=dict(eye_cm=sa[f][0]['eye'],pixel_changes=footprint(x,y,reference[f][1]),
+        rows[f]=dict(station=sa[f][0]['station'],eye_cm=sa[f][0]['eye'],pixel_changes=footprint(x,y,reference[f][1]),
                      stock=angular_a[f],candidate=angular_b[f])
-    return dict(verified=verified,quality=a['quality'],direction='forward' if sa[1091][0]['sight']=='1' else 'up',
+    return dict(verified=verified,quality=a['quality'],direction='forward' if sa[stations[0]][0]['sight']=='1' else 'up',
                 forced_spruce_triangles=a['forced_spruce_triangles'],frames=rows,
                 limit='Pixel changes cover the full primary. Core angular main is forward or the zenith cone. '
                       'Depth over other geometry is ambiguous. Neither quantity measures fragment overdraw or timing.')
@@ -383,14 +391,15 @@ def main():
     sub=parser.add_subparsers(dest='mode',required=True)
     sub.add_parser('arrival').add_argument('log',type=Path)
     sub.add_parser('visual').add_argument('logs',type=Path,nargs='+')
-    sub.add_parser('depth').add_argument('planes',type=Path,nargs=4,metavar='LOG')
+    for name in ('depth','cross-depth'):
+        sub.add_parser(name).add_argument('planes',type=Path,nargs=4,metavar='LOG')
     for name in ('walk','clocked'):
         sub.add_parser(name).add_argument('pair',type=Path,nargs=4,metavar='FILE')
     args=parser.parse_args()
     if args.mode=='arrival':
         result=visit(read(args.log))
-    elif args.mode=='depth':
-        result=depth_join(args.planes,args.core)
+    elif args.mode in ('depth','cross-depth'):
+        result=depth_join(args.planes,args.core,args.mode=='cross-depth')
     elif args.mode=='visual':
         result=visuals(args.logs,motion.readers(args.core))
     else:

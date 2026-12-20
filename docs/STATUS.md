@@ -1,8 +1,20 @@
 # Genesis delivery log
 
+## Living Canopy
+
+**Windows 167 PASS** at `f04a5b6f` in the managed package smoke. The default build includes Golden Forest daylight, C crouch, B camera, V perspective, F5 earlier saves and the walking screenshot correction. Powered grapple ascent in that package remains limited to the training beam.
+
+**UE 5.9 standalone Development Editor at `937adf36`** with the [crossing reader](../Tools/Radiance/CanopyDepth.py). The A97 trial loaded native Pennon, Drape and Saddle variants on 5,502 spruces across six groups. All 22 display groups, 8,922 transforms, 8,594 query bodies and seat assignments were preserved. The four tiers have equal submitted geometry counts. Visibility and frame cost can still change. No placement, save or ordinary light changes.
+
+* **FAIL for closing the two Golden trail openings.** ForestLight168Sky, SkyBare, Tree and TreeBare used 1600×900 at 24 simulated steps per second, pitch 90°. In the 25° cone about world vertical, both stock and candidate left 100% sky on the walk at frame 1091 and the stop at 1341. The third matched frame, 1075, was over 99.99% sky. Seven of ten frames failed the exact gust comparison. The older Up and Bare captures faced forward and cannot measure overhead closure.
+* **PASS for forward traversal.** ForestLight168Pines on A and ForestLight168Cross on D each reached five stations with 25 views. A walked 32 m with 129 ground probes and D walked 36 m with 145. Each begins at one checked location. The walks do not establish a route from spawn. Keep original obstacle refusals on the other paths.
+* The repeat uses `--crossing A --depth-stops ForestLight168Pines` or `--crossing D --depth-stops ForestLight168Cross`, then `--hidden` with a fresh run name. The real 88° camera stays in control. Verify the submitted eye and the complete world-space cap. Use `CanopyDepth.py VISIBLE HIDDEN --crossing --per-frame` to exclude mismatches or `CanopyDepth.py VISIBLE --crossing --sky-only stock` to measure sky alone. A hidden pass removes the adult displays only. Bark counts toward adult interception. Other layers remain separate.
+* ForestLight168Ever / EverBare measured 70.74%, 89.62% and 76.85% adult interception at the first three A stops. One of those three reached 80–95%. Two failed gust matching. ForestLight168Lane on D showed 99.87%, 94.52%, 14.09%, 67.45% and 100% visible sky. All five Lane / LaneBare pairs differed in gust. No D adult attribution or forest-wide coverage estimate. These are instrumented runs, unsuitable for real-time frame pacing.
+* EverTrial and EverTrialBare repeated A with A97 on all six groups. Only A2 at 1463 matched across all four runs. Adult cover rose from 76.85% to 78.15%. The other stops differed in gust, with two also differing in the hidden background. Hold A97 for further work. The single matched change falls short of the 80% lower target.
+
 ## Woodland grip and Workshop winch
 
-**Source integrated at `6b2ab3c2`. New C++ fixtures, standalone play and Windows qualification NOT RUN.** Build 167 was requested from `f04a5b6f` before this change. Keep the current playable installation. The package job held the shared resource window when Core attempted the next native checks.
+**Grip168A FAIL at `937adf36`.** The shot struck the Bower at 214.21 cm, closed and paid 54 J. At frame 1239 the line released immediately after ground step 106, before a useful pull. Native movement resumed. Keep the released beam regression separate. New portable machine checks and Windows qualification remain pending.
 
 ### Wildwood
 

@@ -259,6 +259,14 @@ def crossing(path,visible,candidate):
     return run
 
 
+def visible_sky(path,trial):
+    # Reusing the same mask for both arguments counts all scene hits as
+    # retained. No inference of tree ownership from a visible-only capture.
+    for f,(stamp,mask) in crossing(path,True,trial).items():
+        cap=report(stamp,mask,mask)["main"]
+        yield dict(f=f,station=stamp["station"],pixels=cap["pixels"],sky=cap["sky"])
+
+
 def archive(paths):
     # Only these exact two mistaken forward captures may be reinterpreted.
     fingerprints=("9b32cbf2a4216ac08fed0bac0668e0707364b7bafb6ddd2328651d83308a9b46",
@@ -270,12 +278,21 @@ def archive(paths):
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("visible")
-    cli.add_argument("hidden")
+    cli.add_argument("hidden",nargs="?")
+    cli.add_argument("--sky-only",choices=["stock","living"],help="Single visible crossing. No adult attribution.")
     cli.add_argument("--trial",nargs=2,metavar=("VISIBLE","HIDDEN"))
     cli.add_argument("--per-frame",action="store_true")
     cli.add_argument("--archive-forward",action="store_true")
     cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
     args=cli.parse_args()
+    if args.sky_only:
+        if args.trial or args.hidden or args.archive_forward or not args.crossing:
+            cli.error("sky-only requires one visible crossing")
+        for row in visible_sky(args.visible,args.sky_only=="living"):
+            print(json.dumps(row,allow_nan=False))
+        raise SystemExit(0)
+    if not args.hidden:
+        cli.error("hidden control required")
     if args.crossing and (not args.per_frame or args.archive_forward):
         cli.error("crossing requires --per-frame and a fresh panorama")
     if args.archive_forward:
