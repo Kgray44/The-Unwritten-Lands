@@ -12,7 +12,7 @@ enum class Tissue { Spruce, SugarMaple };
 struct Output
 {
     Tissue Material;
-    double Phase; // maple Randomness, fixed at all levels
+    double Phase; // per-tree wind and surface variation, fixed at all levels
 };
 class Certified
 {
@@ -41,13 +41,13 @@ public:
         const auto id=Bound.Rows[index].Tree.Id,serial=Serial(model);
         if (!Bound.Matches(k,index,id,serial)) return {};
         bool emitted=false;
-        Output offer{Tissue::Spruce,0.};
+        Output offer{Tissue::Spruce,double((serial>>32)&1023ull)/1024.};
         if (const auto* spruce=std::get_if<Spruce::Plan>(&model))
             emitted=Spruce::Build(*spruce,level,out);
         else if (const auto* maple=std::get_if<Maple::Plan>(&model))
         {
             emitted=Maple::Build(*maple,level,out);
-            offer={Tissue::SugarMaple,double((serial>>32)&1023ull)/1024.};
+            offer.Material=Tissue::SugarMaple;
         }
         if (!emitted || !Bound.Matches(k,index,out.Id,out.Key) || out.Lod!=level ||
             out.Vertices.empty() || out.Indices.empty() || out.Indices.size()%3 ||

@@ -1,6 +1,9 @@
 #pragma once
 #include "ForestSurvey.h"
 #include "Verdant/Biosphere/ProvinceModelMesh.h"
+#ifdef V3_HERO
+#include "../../Landscape/HeroGaps.h"
+#endif
 
 namespace ForestSurvey::Mixed
 {
@@ -99,15 +102,25 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
         const unsigned type=p.Tree.Form==101 ? 0u : p.Tree.Form==202 ? 1u : 2u;
         if (!out.Emitted[type])
         {
+#ifdef V3_HERO
+            Living::HeroGaps::Series hero;
+#endif
             for (unsigned level=0;level<4;++level)
             {
                 const auto tissue=bound->Emit(k,src,i,level,mesh);
                 assert(tissue && mesh.Key==stamp && mesh.Id==p.Tree.Id && mesh.Lod==level);
                 assert((tissue->Material==A::Tissue::SugarMaple)==(type>0));
-                if (type) assert(tissue->Phase==double((stamp>>32)&1023ull)/1024.);
+                assert(tissue->Phase==double((stamp>>32)&1023ull)/1024.);
                 for (const auto index:mesh.Indices) assert(index<mesh.Vertices.size());
+#ifdef V3_HERO
+                assert(hero.Read(p,stamp,mesh));
+#endif
                 ++out.Emitted[type];
             }
+#ifdef V3_HERO
+            assert(hero.Complete());
+            hero.Complete()->Print(k,p,stamp);
+#endif
             assert(!bound->Emit(stale,src,i,1,mesh) && !mesh.Key && mesh.Vertices.empty());
             assert(!bound->Emit(k,src,i,4,mesh) && mesh.Indices.empty());
             // Synthetic basis for rejection arithmetic. This can never
