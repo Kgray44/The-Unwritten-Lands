@@ -1,4 +1,4 @@
-#include "Verdant/Terra/ProvinceCrag.h"
+#include "Verdant/Terra/ProvinceTalus.h"
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -40,7 +40,34 @@ void Test(unsigned seed)
     },[]{return true;})) std::abort();
     std::printf("nodes %d\n",nodes);
     window.Free();
-    const auto add=[&](const Block& b){
+    std::vector<Block> masses;
+    int pieces=0;
+    // Compare the two lowest wall spans at the same eligible parents.
+    // This includes overlaps with other rocks and excludes buried area.
+    double exposed[2]{};
+    const auto above=[&](const Block& b,int pass){
+        int face=0;
+        Fracture(b,[&](Point A,Point B,Point C,double){
+            const int local=face++%14;
+            if(local<2 || local>5) return;
+            const Point x{B.X-A.X,B.Y-A.Y,B.Z-A.Z},y{C.X-A.X,C.Y-A.Y,C.Z-A.Z};
+            const double area=.5*std::hypot(x.Y*y.Z-y.Y*x.Z,x.Z*y.X-y.Z*x.X,x.X*y.Y-y.X*x.Y);
+            constexpr int samples=10;
+            const auto read=[&](double u0,double v0){
+                const auto at=g.Sample(A.X+x.X*u0+y.X*v0,A.Y+x.Y*u0+y.Y*v0);
+                if (!at) std::abort();
+                if (A.Z+x.Z*u0+y.Z*v0>at->ElevationM+.01) exposed[pass]+=area/(samples*samples);
+            };
+            for(int i=0;i<samples;++i)
+            for(int j=0;i+j<samples;++j){
+                read((i+1./3.)/samples,(j+1./3.)/samples);
+                if(i+j+1<samples) read((i+2./3.)/samples,(j+2./3.)/samples);
+            }
+        },pass!=0);
+    };
+    const auto add=[&](const Block& b,bool loose=false){
+        masses.push_back(b);
+        if (loose) ++pieces;
         std::printf("crag %d %.2f %.2f %.2f\n",b.Side,b.Centre.X,b.Centre.Y,b.Height);
         ++n;
         if (!keys.insert(b.Key).second || std::abs(b.Side)!=1) std::abort();
@@ -54,7 +81,7 @@ void Test(unsigned seed)
             vertices.insert(s);
             if(s==t || ++edges[{s,t}]!=1) std::abort();
         };
-        Fracture(b,[&](Point a0,Point a1,Point a2,double tone){
+        const auto face=[&](Point a0,Point a1,Point a2,double tone){
             for(auto t:{a0,a1,a2})
                 if(!Touches(b,t.X,t.Y,.00001) || !std::isfinite(t.Z) || !(tone>0.)) std::abort();
             edge(a0,a1);edge(a1,a2);edge(a2,a0);
@@ -68,14 +95,16 @@ void Test(unsigned seed)
                 for (auto pt:{a0,a1,a2})
                 {
                     const auto h=g.Sample(pt.X,pt.Y);
-                    if (!h || h->ElevationM<pt.Z+.349) std::abort();
+                    if (!h || h->ElevationM<pt.Z+(loose ? .069 : .349)) std::abort();
                 }
             }
             const auto binding=Verdant::Aesthetica::FallFacet::Bind(i/length,j/length,k/length,7.);
             if (!binding || std::abs(binding->Tx*i+binding->Ty*j+binding->Tz*k)>1.e-7) std::abort();
             ++m;
-        });
-        if (edges.size()!=420 || vertices.size()!=72) std::abort();
+        };
+        if (loose) Shard(b,face);
+        else Fracture(b,face,true);
+        if (edges.size()!=(loose ? 126u : 420u) || vertices.size()!=(loose ? 23u : 72u)) std::abort();
         for (const auto& e:edges)
             if (!edges.contains({e.first.second,e.first.first})) std::abort();
     };
@@ -84,7 +113,22 @@ void Test(unsigned seed)
     const auto fail=[](const Block&){std::abort();};
     if (Build(g,grid,[]{return false;},[](const Block&){return true;},fail) ||
         !Build(g,grid,[]{return true;},[](const Block&){return false;},fail)) std::abort();
-    std::printf("blocks %d faces %d\n",n,m);
+    const int parents=n;
+    for (int i=0;i<parents;++i)
+    {
+        const auto parent=masses[i];
+        above(parent,0);
+        above(parent,1);
+        Fragments(g,grid,parent,[](const Block&){return false;},fail);
+        Fragments(g,grid,parent,[&](const Block& trial){
+            for (const auto& old:masses)
+                if (Touches(old,trial.Centre.X,trial.Centre.Y,Radius(trial)+.02)) return false;
+            return true;
+        },[&](const Block& trial){add(trial,true);});
+    }
+    std::printf("gross lower rock above ground (m2) %.3f -> %.3f\n",exposed[0],exposed[1]);
+    if (pieces>3*parents || m!=140*parents+42*pieces) std::abort();
+    std::printf("blocks %d fragments %d faces %d\n",parents,pieces,m);
     for (int i=-4;i<=18;++i)
     {
         std::printf("%3d ",i);

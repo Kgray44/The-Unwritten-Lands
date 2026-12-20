@@ -10,6 +10,11 @@
 // in either slot 0 or slot 2. Never put this plan into Grid or Stage.
 namespace Verdant::Aesthetica::FallRock
 {
+inline constexpr bool Bare(bool flooded,int sand,double zcm,int green,int blue)
+{
+    return !flooded && !sand && zcm>=710. && green-blue<=4;
+}
+
 using Index=std::uint32_t;
 inline constexpr Index MaxNodes=420000,MaxCopies=24576,MaxMoved=49152;
 // F4B uses 1-smoothstep(0,.0025,max(BankUV.x,BankUV.y)).
@@ -90,7 +95,7 @@ std::optional<Partition> Build(Index count,std::span<const Index> input,const Re
         if (100.*x!=s.Xcm || 100.*y!=s.Ycm) return {};
         // G-B <= 4/255 < .017 makes turf exactly zero even at a shared
         // interpolated rim. Reject the whole one-ring on mixed substrate.
-        const bool bare=!s.Flooded && !s.Sand && s.Zcm>=710. && s.Green-s.Blue<=4;
+        const bool bare=Bare(s.Flooded,s.Sand,s.Zcm,s.Green,s.Blue);
         const float gate=s.Nz>=.75 ? Rim : s.Nz<=.50 ? 0.f : Rim*float((s.Nz-.50)*4.);
         nodes.push_back({x,y,bare,0,gate,count});
     }

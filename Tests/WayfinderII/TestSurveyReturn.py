@@ -35,6 +35,23 @@ class View(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     decode(encode(art=8401 | (bits<<16)))
 
+    def test_rockfall_edition(self):
+        new=encode(art=8401 | (7<<16))
+        self.assertEqual(decode(new,True,True),decode(encode()))
+        for bits in range(7):
+            with self.assertRaises(AssertionError):
+                decode(encode(art=8401 | (bits<<16)),True,True)
+        with self.assertRaises(AssertionError):
+            decode(encode(art=8401 | (4<<16)),False,True)
+
+    def test_erosion(self):
+        view=encode(version=0x504c4331)
+        self.assertEqual(decode(view,pluck=True),decode(encode()))
+        with self.assertRaises(AssertionError):
+            decode(view)
+        with self.assertRaises(AssertionError):
+            decode(encode(),pluck=True)
+
     def test_each_byte(self):
         data=encode()
         for n,v in enumerate(data):

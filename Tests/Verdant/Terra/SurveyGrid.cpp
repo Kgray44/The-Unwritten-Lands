@@ -20,12 +20,22 @@ void Test(unsigned seed)
     std::atomic_bool cancelled=false;
     const auto keep=[&]{return !cancelled.load();};
     const auto map=Verdant::Province::Make(seed);
+#ifdef SURVEY_PLUCK
+    P::Plucking::Ledger cuts{};
+    const auto g=P::Ground::SurveyPluck(seed,map,cancelled,cuts);
+#else
     const auto g=P::Ground::SurveySpur(seed,map,cancelled);
+#endif
     VERIFY_SURVEY(g.Valid());
     P::Survey::Grid grid;
     grid.Select(g,map);
     const auto& a=grid.Fall;
+#ifdef SURVEY_PLUCK
+    VERIFY_SURVEY(a && cuts[a->Reach].Blocks>0);
+    std::printf("PLC1 grid seed=%u ground=%016llx\n",seed,static_cast<unsigned long long>(g.Digest()));
+#else
     VERIFY_SURVEY(seed!=232 || (a && g.Digest()==0x99a651677a7bd471ull));
+#endif
     long long area=0;
     int index=0,vertices=0;
     P::Survey::Rows rows;
@@ -141,4 +151,10 @@ void Test(unsigned seed)
     VERIFY_SURVEY(!grid.Build([](auto...){return true;},keep));
 }
 }
-int main(){for (unsigned seed:{232u,204u,17437u}) Test(seed);}
+int main()
+{
+    for (unsigned seed:{232u,204u,17437u}) Test(seed);
+#ifdef SURVEY_PLUCK
+    std::puts("PLC1 grid passed");
+#endif
+}

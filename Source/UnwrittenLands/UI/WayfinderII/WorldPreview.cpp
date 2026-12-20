@@ -332,7 +332,7 @@ class SWorldPreview final : public SCompoundWidget
             }
             Self->Receive(Id,MoveTemp(Data),MoveTemp(Error));
         };
-        if (Actions.Survey) Actions.Survey(Seed,MoveTemp(Ready));
+        if (Actions.Survey) Actions.Survey(Seed,SavedPlace,MoveTemp(Ready));
         else Actions.Request(MoveTemp(Ready));
     }
     void Receive(uint64 Id,FWorldPreview Data,FString Error)

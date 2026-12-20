@@ -27,6 +27,19 @@ class TestCliff(TestCase):
     def test_reference(self):
         self.check(self.new.replace('actor=23','actor=29').replace('floor=45','floor=78'))
 
+    def test_deposits(self):
+        candidate=self.new.replace('faces=280','faces=322').replace('PROVINCE_CRAG_VIEW',
+            'PROVINCE_TALUS pieces=1 faces=42 stamp=0ad1389bad138902\n'
+            'PROVINCE_TALUS_VIEW hits=12 pieces=1 unknown=0 stamp=0ad1389bad138902\nPROVINCE_CRAG_VIEW')
+        with redirect_stdout(StringIO()):
+            compare(self.new,candidate,True,True)
+            for source,bad in [('faces=42 ','faces=41 '),('pieces=1','pieces=0'),('RIB 232 1','RIB 232 3'),
+                               ('faces=322','faces=280'),('stamp=0ad13','stamp=0ad14'),('TALUS','MISS'),
+                               ('unknown=0','unknown=1'),('hits=12','hits=0'),('hits=12','hits=102'),
+                               ('TALUS_VIEW hits=12 pieces=1','TALUS_VIEW hits=12 pieces=2')]:
+                with self.assertRaises(AssertionError):
+                    compare(self.new,candidate.replace(source,bad,1),True,True)
+
     def test_mutations(self):
         for key,bad in [('faces=280','faces=139'),('height=12','height=nan'),('ready=1','ready=0'),
                         ('material=1','material=0'),('vertices=32','vertices=0'),('steep=39','steep=0'),

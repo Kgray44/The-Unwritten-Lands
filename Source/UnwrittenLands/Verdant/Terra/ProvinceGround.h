@@ -2,6 +2,7 @@
 #include "ProvinceFlow.h"
 #include "ProvinceDrops.h"
 #include "ProvinceBar.h"
+#include "ProvincePlucking.h"
 #include <atomic>
 
 namespace Terra::Province
@@ -200,7 +201,7 @@ public:
 private:
     template<unsigned Glacial=0,bool Tide=false>
     static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false,bool bar=false,
-                           const std::atomic_bool* cancel=nullptr)
+                           const std::atomic_bool* cancel=nullptr,Plucking::Ledger* scars=nullptr)
     {
         const auto stopped=[cancel]{return cancel && cancel->load(std::memory_order_relaxed);};
         Ground g;
@@ -226,11 +227,13 @@ private:
         if (stopped() || !flow.Drain(g.Terrain,g.Cost)) return {};
         if (bar && (!Detail::InciseBar(g.Water,chart,g.Terrain) ||
                     !flow.Drain(g.Terrain,g.Cost))) return {};
+        if (scars && (!cancel || !Plucking::Develop(g.Terrain,g.Water,chart,*scars,*cancel))) return {};
         if (stopped() || !Detail::Fields(g.Terrain,g.Water,g.Cost) || stopped()) return {};
         g.Cost.ResidentBytes=g.Terrain.Bytes()+g.Water.Bytes();
         g.Sign();
         if constexpr (Glacial) g.Id=(g.Id^(Glacial==2?Stoss::SpurRevision:Stoss::Revision))*1099511628211ull;
         if constexpr (Tide) g.Id=(g.Id^0x54494431u)*1099511628211ull;
+        if (scars) g.Id=(g.Id^Plucking::Revision)*1099511628211ull;
         g.Ready=true;
         const auto start=g.Footprint(chart.Start.X,chart.Start.Y,8.);
         if (!start || start->MaxGrade>.25 || start->ElevationM-start->DropM<2. ||
@@ -265,6 +268,14 @@ public:
     static Ground SurveySpur(std::uint32_t seed,const Verdant::Province::Chart& chart,const std::atomic_bool& cancel)
     {
         return Generate<2,true>(seed,chart,true,true,false,&cancel);
+    }
+    static Ground SurveyPluck(std::uint32_t seed,const Verdant::Province::Chart& chart,
+                              const std::atomic_bool& cancel,Plucking::Ledger& receipts)
+    {
+        Plucking::Ledger draft{};
+        auto g=Generate<2,true>(seed,chart,true,true,false,&cancel,&draft);
+        receipts=g.Valid()?draft:Plucking::Ledger{};
+        return g;
     }
     static Ground BuildFalls(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {

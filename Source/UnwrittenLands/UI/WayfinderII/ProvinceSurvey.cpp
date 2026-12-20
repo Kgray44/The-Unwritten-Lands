@@ -41,6 +41,9 @@ constexpr uint32 Version=0x53540201u; // spur 2, tidal outlet 1, no bars
 struct FDraft
 {
     uint64 Ticket=0;
+    // The landscape receipt includes any erosion of the parent grid.
+    // The ecology rules keep their own version and sign the new digest.
+    uint32 Edition=Version;
     std::atomic_bool Cancelled{false};
     Verdant::Province::Chart Layout;
     Terra::Province::Ground Terrain;
@@ -79,7 +82,7 @@ FWorldActions NewProvinceSurvey()
     Actions.Walk=[Slot](uint64 Ticket,ProvinceReceipt Receipt,APlayerController& Player,AIsland& Island,const TOptional<FSurveyPlace>& Place){
         const auto Job=Slot->Active;
         if (!Job || Slot->Visit || !Ticket || Ticket!=Job->Ticket || Job->Cancelled.load() ||
-            !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return false;
+            !SameProvince(Receipt,Job->Layout,Job->Terrain,Job->Edition)) return false;
         auto Visit=MakeUnique<FSurveyWalk>();
         if (!Visit->Open(Player,Island)) return false;
         if (Place && (!Place->Valid() || Place->World!=Receipt)) return false;
@@ -118,7 +121,7 @@ FWorldActions NewProvinceSurvey()
     Actions.Remember=[Slot](uint64 Ticket,ProvinceReceipt Receipt)->TOptional<FSurveyPlace>{
         const auto Job=Slot->Active;
         if (!Job || Job->Cancelled.load() || !Ticket || Job->Ticket!=Ticket || !Slot->Visit ||
-            !Slot->Visit->Ready || !Job->Relief || !SameProvince(Receipt,Job->Layout,Job->Terrain,Version)) return {};
+            !Slot->Visit->Ready || !Job->Relief || !SameProvince(Receipt,Job->Layout,Job->Terrain,Job->Edition)) return {};
         return Slot->Visit->Remember(Receipt,Job->Terrain,*Job->Relief);
     };
     Actions.LeaveWalk=[Slot]{
@@ -161,7 +164,7 @@ FWorldActions NewProvinceSurvey()
         Slot->Active->Cancelled.store(true);
         Slot->Active.Reset();
     };
-    const auto Start=[Slot](uint32 Value,FPreviewReady Ready){
+    const auto Start=[Slot](uint32 Value,uint32 Edition,bool UseTalus,FPreviewReady Ready){
         check(IsInGameThread() && !Occupied && !Slot->Active);
         Slot->Waiting=false;
         Occupied=true;
@@ -181,11 +184,27 @@ FWorldActions NewProvinceSurvey()
         });
         const auto Job=Slot->Active.ToSharedRef();
         Job->Ticket=++Slot->Serial;
-        Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,Ready=MoveTemp(Ready)]() mutable {
+        Job->Edition=Edition;
+        Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,UseTalus,Ready=MoveTemp(Ready)]() mutable {
             const auto Keep=[&Job]{return !Job->Cancelled.load() && !IsEngineExitRequested();};
             if (Keep()) Job->Layout=Verdant::Province::Make(Value);
-            if (Keep()) Job->Terrain=Terra::Province::Ground::SurveySpur(Value,Job->Layout,Job->Cancelled);
-            auto Image=Job->Terrain.Valid() ? MakePreview(Job->Layout,Job->Terrain,Version,Keep)
+            if (Keep())
+            {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Job->Edition==Terra::Province::Plucking::Revision)
+                {
+                    Terra::Province::Plucking::Ledger Ledger{};
+                    Job->Terrain=Terra::Province::Ground::SurveyPluck(Value,Job->Layout,Job->Cancelled,Ledger);
+                    if (Job->Terrain.Valid() && Keep())
+                        for (int32 R=0;R<3;++R)
+                            UE_LOG(LogTemp,Display,TEXT("PROVINCE_PLUCK seed=%u ground=%016llx reach=%d cuts=%d removed_l=%llu retained_l=%llu deposits=%d"),
+                                Value,Job->Terrain.Digest(),R,Ledger[R].Blocks,Ledger[R].CutL,Ledger[R].TalusL,Ledger[R].Deposits);
+                }
+                else
+#endif
+                    Job->Terrain=Terra::Province::Ground::SurveySpur(Value,Job->Layout,Job->Cancelled);
+            }
+            auto Image=Job->Terrain.Valid() ? MakePreview(Job->Layout,Job->Terrain,Job->Edition,Keep)
                                             : std::optional<ProvincePreview>{};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Image && Value==232 && FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")))
@@ -208,7 +227,7 @@ FWorldActions NewProvinceSurvey()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 if (Job->Area) PilotDraft=Job;
 #endif
-                DeliverProvince(MoveTemp(Ready),Job->Ticket,*Image,Job->Layout,Job->Terrain,Version,{});
+                DeliverProvince(MoveTemp(Ready),Job->Ticket,*Image,Job->Layout,Job->Terrain,Job->Edition,{});
             });
             if (Mapped && Keep())
             {
@@ -220,7 +239,7 @@ FWorldActions NewProvinceSurvey()
                 const bool Planted=Built && Job->Relief->Grove.Prepare(Job->Layout,Job->Terrain,Job->Cancelled,
                     Job->Ticket,Version,Falls,Job->Relief->Grid) && (!Falls || Job->Relief->UpperGrove.Prepare(Job->Layout,Job->Terrain,
                     Job->Cancelled,Job->Ticket,Version,Falls,Job->Relief->Grid,true)) &&
-                    Job->Relief->Crags.Prepare(Job->Terrain,Job->Relief->Grid,Job->Relief->Grove,Job->Relief->UpperGrove,Keep);
+                    Job->Relief->Crags.Prepare(Job->Terrain,Job->Relief->Grid,Job->Relief->Grove,Job->Relief->UpperGrove,UseTalus,Keep);
                 if (Keep())
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_RELIEF surface=%d forest=%d mesh_ms=%.3f trees_ms=%.3f"),
                         int(Built),int(Planted),(Sculpted-Began)*1000.,(FPlatformTime::Seconds()-Sculpted)*1000.);
@@ -247,7 +266,7 @@ FWorldActions NewProvinceSurvey()
             Job->Finished.store(true,std::memory_order_release);
         });
     };
-    Actions.Survey=[Slot,Start](TOptional<uint32> Seed,FPreviewReady Ready){
+    Actions.Survey=[Slot,Start](TOptional<uint32> Seed,const TOptional<FSurveyPlace>& Reopen,FPreviewReady Ready){
         check(IsInGameThread());
         if (IsEngineExitRequested()) return;
         if (Slot->Active || Slot->Waiting || Pending || (Occupied && !Retiring))
@@ -256,9 +275,21 @@ FWorldActions NewProvinceSurvey()
             return;
         }
         const uint32 Value=Seed.IsSet() ? Seed.GetValue() : FGuid::NewGuid().A;
-        if (!Occupied) { Start(Value,MoveTemp(Ready)); return; }
+        // Pick the requested physical edition before the worker builds the
+        // mesh. The UI and the walk still verify the full result afterwards.
+        uint32 Edition=Version;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePluck")) &&
+            (!Reopen || Reopen->World.Version==Terra::Province::Plucking::Revision))
+            Edition=Terra::Province::Plucking::Revision;
+#endif
+        const bool UseTalus=Reopen ? (Reopen->Art & FSurveyWalk::WithTalus)!=0 :
+            !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceTalus"));
+        if (!Occupied) { Start(Value,Edition,UseTalus,MoveTemp(Ready)); return; }
         Slot->Waiting=true;
-        Pending=[Start,Value,Ready=MoveTemp(Ready)]() mutable {Start(Value,MoveTemp(Ready));};
+        Pending=[Start,Value,Edition,UseTalus,Ready=MoveTemp(Ready)]() mutable {
+            Start(Value,Edition,UseTalus,MoveTemp(Ready));
+        };
     };
     return Actions;
 }

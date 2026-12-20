@@ -47,7 +47,7 @@ struct FWorldActions
     TFunction<void()> Back;
     TFunction<void()> Saved;
     // Unset requests a fresh host seed. Zero is an explicit seed.
-    TFunction<void(TOptional<uint32>,FPreviewReady)> Survey;
+    TFunction<void(TOptional<uint32>,const TOptional<FSurveyPlace>&,FPreviewReady)> Survey;
     // Ownership transfers on call, including refusal. Host consumes or releases
     // the draft and completes exactly once. No save or travel during Survey.
     TFunction<void(uint64,ProvinceReceipt,FTravelResult)> Commit;

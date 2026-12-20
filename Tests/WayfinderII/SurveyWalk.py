@@ -68,7 +68,7 @@ def route(seeds, cancel=False, photos=False, portrait=False, bookmark=False, bod
     return ','.join(f'{t}:Genesis.BookRoute {k}' for t,k in commands)
 
 
-def check(log, seeds, cancel=False, foam=False, folder=None, portrait=False):
+def check(log, seeds, cancel=False, foam=False, folder=None, portrait=False, *, erosion=None):
     text = Path(log).read_text(encoding='utf8', errors='replace')
     if 'LogExit: Exiting.' not in text or re.search('Fatal error|Ensure condition failed|Log.*: Error:', text):
         raise ValueError('unclosed or failing run')
@@ -99,6 +99,11 @@ def check(log, seeds, cancel=False, foam=False, folder=None, portrait=False):
         204: ('26af11fa0fe41b8b','2bfa824293309d0b'),
         17437: ('7be1abe75f1a6b5c','e984271bb80a38c9'),
     }
+    if erosion is not None:
+        assert set(erosion)==set(seeds)
+        expected={k:entry[1] for k,entry in erosion.items()}
+    else:
+        assert 'PROVINCE_PLUCK ' not in text
     if all(seed in expected for seed in seeds):
         assert builds == [stamp for seed in seeds for stamp in expected[seed]]
     falls=re.findall(r'PROVINCE_FALL terrain=(\w+) reach=(\d) paths=(\d+) head_m=([\d.]+)',text)
@@ -107,7 +112,9 @@ def check(log, seeds, cancel=False, foam=False, folder=None, portrait=False):
     for i,(seed,(visit,result)) in enumerate(zip(seeds,rows)):
         head = dict(p.split('=',1) for p in visit.splitlines()[0].split())
         assert int(head['seed'])==seed and head['falls']==head['open']
-        if seed==232:
+        if erosion is not None:
+            assert head['open']=='1' and 'ground='+erosion[seed][0]+' ' in visit
+        elif seed==232:
             assert head['open']=='1' and 'ground=99a651677a7bd471' in visit
         assert re.findall(r'PROVINCE_SITE falls=(\d)', visit)==(['1','0'] if head['open']=='1' else [])
         if head['open']=='1':

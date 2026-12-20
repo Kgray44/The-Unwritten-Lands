@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-**[Fractured waterfall cliffs](docs/STATUS.md#fractured-waterfall-cliffs)** · In solo play choose F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Press F for the river and E to walk. Try 204 and 17437 for different wall profiles. [Repeatable route](Tests/WayfinderII/CragWalk.md).
+**[Rockfall below the cliffs](docs/STATUS.md#rockfall-below-the-cliffs)** · Standalone editor. Try the riverbank on 17437 and look to the right of the water. The foot of the wall flares into stone with smaller blocks among the grass. Seed 204 has a longer exposed wall on the left. Use the route below.
+
+**[Fractured waterfall cliffs · Windows 162](docs/STATUS.md#fractured-waterfall-cliffs)** · In solo play choose F10 → Survey a world → Enter a seed → 232 → Walk the terrain. Press F for the river and E to walk. Try 204 and 17437 for different wall profiles. [Repeatable route](Tests/WayfinderII/CragWalk.md).
 
 **[On foot at the riverbank spruce](docs/STATUS.md#on-foot-at-the-riverbank-spruce)** · Standalone editor. On the survey route below press E at ground level to walk as your character, V to switch perspective and E to resume surveying. At the river press T for a spruce where available. K saves a viewpoint. Reopen it through **Open view → Return to saved view**. The original journey stays separate.
 

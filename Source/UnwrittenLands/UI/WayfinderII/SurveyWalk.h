@@ -8,6 +8,8 @@
 #include "SurveyFoam.h"
 #include "SurveyCliff.h"
 #include "SurveyCrag.h"
+#include "SurveyJoints.h"
+#include "../../Radiance/FallSurface.h"
 #include "Misc/App.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -120,7 +122,7 @@ struct FSurveyRelief
     {
         FProcMeshSection Surface,Pool,Wall;
         struct FMargin {int32 Slot; FVector2D Weight;};
-        TArray<FMargin> Shore;
+        TArray<FMargin> Shore,WallShore;
         int32 Gravel=0;
         bool Gorge=false;
     };
@@ -140,15 +142,21 @@ struct FSurveyRelief
         for (const auto& P:Rock.ProcVertexBuffer) Points.Add(P.Position);
         auto& Indices=Rock.ProcIndexBuffer;
         Faces.SetNumUninitialized(Indices.Num()/3);
-        for (int I=0;I<Indices.Num();I+=3)
+        const auto PatchOf=[&](int I)->int32
         {
             const auto& A=Points[Indices[I]];
             const auto& B=Points[Indices[I+1]];
             const auto& C=Points[Indices[I+2]];
             const int X=(1024+int(FMath::Min3(A.X,B.X,C.X)/100.))/Side;
             const int Y=(1024+int(FMath::Min3(A.Y,B.Y,C.Y)/100.))/Side;
-            if (X<0 || X>=Across || Y<0 || Y>=Across) return false;
-            Groups[X+Across*Y].Add(I);
+            if (X<0 || X>=Across || Y<0 || Y>=Across) return INDEX_NONE;
+            return X+Across*Y;
+        };
+        for (int I=0;I<Indices.Num();I+=3)
+        {
+            const int Index=PatchOf(I);
+            if (Index==INDEX_NONE) return false;
+            Groups[Index].Add(I);
         }
         FSurveyCliff StoneLayer;
         if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceCliff")) &&
@@ -180,6 +188,19 @@ struct FSurveyRelief
             }
             for (auto& Item:FlowNormals) Item.Value.Normalize();
             UE_LOG(LogTemp,Display,TEXT("PROVINCE_SLOPE faces=%d points=%d"),Falling.Num(),FlowNormals.Num());
+        }
+        FSurveyJoints Joints;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (FParse::Param(FCommandLine::Get(),TEXT("ProvinceFacets")) &&
+            !Joints.Prepare(Grid,Rock,Flooded,Current)) return false;
+#endif
+        // Flag the actual source patches, including triangles whose first
+        // corner is across the section edge from the joint.
+        bool Fractured[Across*Across]{};
+        for (const auto& Corner:Joints.Corners)
+        {
+            const int I=Corner.Key-Corner.Key%3;
+            Fractured[PatchOf(I)]=true;
         }
         TArray<int32> RockIndex,WaterIndex;
         RockIndex.Init(INDEX_NONE,Points.Num());
@@ -217,20 +238,28 @@ struct FSurveyRelief
                 for (int J=I;J<I+3;++J)
                 {
                     const int K=Indices[J];
-                    if (Remap[K]==INDEX_NONE)
+                    const FVector* Joint=Fractured[Number] ? Joints.Corners.Find(J) : nullptr;
+                    int32 Own=INDEX_NONE;
+                    int32& Slot=Joint ? Own : Remap[K];
+                    if (Slot==INDEX_NONE)
                     {
                         Part.SectionLocalBox+=Points[K];
                         auto V=Rock.ProcVertexBuffer[K];
-                        if (Cliff) V.UV1=FVector2D(0.,StoneLayer.Rim[K]);
-                        if (!Cliff && Shingle && V.UV2.X>0.)
+                        if (Joint)
                         {
-                            Patch.Shore.Add(FPatch::FMargin{Part.ProcVertexBuffer.Num(),V.UV2});
-                            if (V.UV2.X>.01) ++Patch.Gravel;
+                            V.Normal=*Joint;
+                            V.Tangent=FProcMeshTangent(FVector(Joint->Z,0.,-Joint->X).GetSafeNormal(),false);
+                        }
+                        if (Cliff) V.UV1=FVector2D(0.,StoneLayer.Rim[K]);
+                        if (Shingle && V.UV2.X>0.)
+                        {
+                            (Cliff ? Patch.WallShore : Patch.Shore).Add(FPatch::FMargin{Part.ProcVertexBuffer.Num(),V.UV2});
+                            if (!Cliff && V.UV2.X>.01) ++Patch.Gravel;
                         }
                         V.UV2=FVector2D::ZeroVector;
-                        Remap[K]=Part.ProcVertexBuffer.Add(V);
+                        Slot=Part.ProcVertexBuffer.Add(V);
                     }
-                    Part.ProcIndexBuffer.Add(Remap[K]);
+                    Part.ProcIndexBuffer.Add(Slot);
                     if (!Wet) continue;
                     auto& WaterSlot=Slope ? SlopeIndex.FindOrAdd(K,INDEX_NONE) : WaterIndex[K];
                     if (WaterSlot==INDEX_NONE)
@@ -275,7 +304,10 @@ struct FSurveyRelief
                 const auto& S=R.Cliff ? Patches[R.Patch].Wall : Patches[R.Patch].Surface;
                 const int K=Indices[I];
                 const auto& V=S.ProcVertexBuffer[S.ProcIndexBuffer[R.First+I%3]];
-                if (V.Position!=Points[K] || V.Normal!=Rock.ProcVertexBuffer[K].Normal ||
+                const FVector* Expected=Joints.Corners.Num() ? Joints.Corners.Find(I) : nullptr;
+                if (V.Position!=Points[K] || V.Normal!=(Expected ? *Expected : Rock.ProcVertexBuffer[K].Normal) ||
+                    (Expected && (!V.Normal.IsNormalized() || !V.Tangent.TangentX.IsNormalized() ||
+                        FMath::Abs(FVector::DotProduct(V.Tangent.TangentX,V.Normal))>1.e-5)) ||
                     V.Color!=Rock.ProcVertexBuffer[K].Color) return false;
                 const int First=I-I%3;
                 if (!Flooded[Indices[First]] && !Flooded[Indices[First+1]] && !Flooded[Indices[First+2]]) continue;
@@ -312,7 +344,7 @@ struct FSurveyWalk
     TStrongObjectPtr<UMaterialInterface> Sediment;
     TWeakObjectPtr<UProceduralMeshComponent> Scarp;
     // A view from the original survey keeps its original collision and soil.
-    static constexpr uint32 WithRock=1u<<16,WithShore=1u<<17;
+    static constexpr uint32 WithRock=1u<<16,WithShore=1u<<17,WithTalus=1u<<18;
     uint32 SurfaceArt=0;
     TWeakObjectPtr<AActor> Previous;
     TWeakObjectPtr<APlayerController> Player;
@@ -761,7 +793,7 @@ struct FSurveyWalk
         ++Visitor.Samples;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (AtFalls && Visitor.Samples==44 && FParse::Param(FCommandLine::Get(),TEXT("ProvinceRockAudit")))
-            FCragLayer::Inspect(*PC,Scarp.Get());
+            Shape.Crags.Inspect(*PC,Scarp.Get());
 #endif
 #if UE_BUILD_DEVELOPMENT
         if (FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) && Visitor.Samples%4==0)
@@ -883,8 +915,11 @@ struct FSurveyWalk
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_STONE bedrock=%d"),int(Bedrock.IsValid()));
                 }
                 const uint32 Available=(Bedrock.IsValid() && (Shape.Crags.Left || Shape.Crags.Right) ? WithRock : 0u) |
-                        (Shape.Shingle ? WithShore : 0u);
-                SurfaceArt=Requested ? Requested->Art & (WithRock|WithShore) : Available;
+                        (Shape.Shingle ? WithShore : 0u) |
+                        (Bedrock.IsValid() && Shape.Crags.Talus && (Shape.Crags.Left || Shape.Crags.Right) ? WithTalus : 0u);
+                SurfaceArt=Requested ? Requested->Art & (WithRock|WithShore|WithTalus) : Available;
+                // Never restore a different collider under an old viewpoint.
+                if (bool(SurfaceArt & WithTalus)!=bool((SurfaceArt & WithRock) && Shape.Crags.Talus)) return false;
                 if ((SurfaceArt & Available)!=SurfaceArt) return false;
                 if (SurfaceArt & WithShore)
                 {
@@ -909,7 +944,11 @@ struct FSurveyWalk
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_SHINGLE material=%d vertices=%d"),int(Sediment.IsValid()),Covers);
                 }
                 if ((SurfaceArt & WithRock) && !Shape.Crags.Mount(*Camera,Origin(),Bedrock.Get(),Scarp)) return false;
-                Pool.Reset(UMaterialInstanceDynamic::Create(Island.OceanMaterial.Get(),Camera));
+                UMaterialInterface* PoolParent=Island.OceanMaterial.Get();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                PoolParent=Radiance::FallSurface(*Camera->GetWorld(),PoolParent,Shape.Grid.Fall.has_value());
+#endif
+                Pool.Reset(UMaterialInstanceDynamic::Create(PoolParent,Camera));
                 if (!Pool.IsValid()) return false;
                 Pool->SetScalarParameterValue(TEXT("SwellGain"),0.f);
                 Pool->SetScalarParameterValue(TEXT("Choppiness"),0.f);
@@ -930,15 +969,15 @@ struct FSurveyWalk
                 auto* Soil=Patch.Gravel && Sediment.IsValid() ? Sediment.Get() : Island.TerrainMaterial.Get();
                 if (Patch.Gorge && Sediment.IsValid() && Bedrock.IsValid()) Soil=Bedrock.Get();
                 Mesh->SetMaterial(0,Soil);
-                if (Soil==Island.TerrainMaterial.Get()) Mesh->SetProcMeshSection(0,Patch.Surface);
-                else
+                Mesh->SetProcMeshSection(0,Patch.Surface);
+                if (Soil!=Island.TerrainMaterial.Get())
                 {
                     // Apply the channel mask exclusively to bank-aware materials.
                     // Bookmarks and fallback soil retain the signed elevation.
-                    FProcMeshSection Shore=Patch.Surface;
-                    for (auto& V:Shore.ProcVertexBuffer) V.UV1=FVector2D::ZeroVector;
-                    for (const auto& Mark:Patch.Shore) Shore.ProcVertexBuffer[Mark.Slot].UV1=Mark.Weight;
-                    Mesh->SetProcMeshSection(0,Shore);
+                    auto* Shore=Mesh->GetProcMeshSection(0);
+                    if (!Shore) return false;
+                    for (auto& V:Shore->ProcVertexBuffer) V.UV1=FVector2D::ZeroVector;
+                    for (const auto& Mark:Patch.Shore) Shore->ProcVertexBuffer[Mark.Slot].UV1=Mark.Weight;
                 }
                 const bool Wet=!Patch.Pool.ProcIndexBuffer.IsEmpty();
                 if (Wet)
@@ -950,12 +989,15 @@ struct FSurveyWalk
                 if (Wall)
                 {
                     Mesh->SetMaterial(2,Bedrock.IsValid() ? Bedrock.Get() : Island.TerrainMaterial.Get());
-                    if (Bedrock.IsValid()) Mesh->SetProcMeshSection(2,Patch.Wall);
-                    else
+                    Mesh->SetProcMeshSection(2,Patch.Wall);
+                    if (!Bedrock.IsValid() || ((SurfaceArt & WithTalus) && Soil==Bedrock.Get()))
                     {
-                        FProcMeshSection Original=Patch.Wall;
-                        for (auto& V:Original.ProcVertexBuffer) V.UV1=FVector2D(-V.Position.Z*.01,0.);
-                        Mesh->SetProcMeshSection(2,Original);
+                        auto* Panel=Mesh->GetProcMeshSection(2);
+                        if (!Panel) return false;
+                        for (auto& V:Panel->ProcVertexBuffer)
+                            V.UV1=Bedrock.IsValid() ? FVector2D::ZeroVector : FVector2D(-V.Position.Z*.01,0.);
+                        if (Bedrock.IsValid())
+                            for (const auto& Mark:Patch.WallShore) Panel->ProcVertexBuffer[Mark.Slot].UV1=Mark.Weight;
                     }
                 }
                 Mesh->RegisterComponent();

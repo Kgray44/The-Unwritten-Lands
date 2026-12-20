@@ -123,7 +123,7 @@ bool Build(const Ground& g,const Survey::Grid& grid,const Keep& keep,const Clear
 // fractures and a sloping crown. The overlapping roots are buried in the
 // parent slope. Rings run counter-clockwise in the horizontal plane.
 template<class Emit>
-void Fracture(const Block& b,const Emit& emit)
+void Fracture(const Block& b,const Emit& emit,bool buttress=false)
 {
     Random rng{b.Key^0x96ba13u};
     const double dip=(rng.Next()-.5)*std::min(1.85,b.Height*.33);
@@ -157,7 +157,20 @@ void Fracture(const Block& b,const Emit& emit)
             const double drift=bevel*(2.*steps[h]-1.);
             const double x=a*(cut-.13*axial);
             const double y=c*(side-.11*lateral);
-            ring[h][j]=place(x,y*(1.-std::abs(drift))+drift,steps[h]);
+            const double along=y*(1.-std::abs(drift))+drift;
+            if (!buttress || h>3 || a<=0.)
+            {
+                ring[h][j]=place(x,along,steps[h]);
+                continue;
+            }
+            // Keep the accepted oriented box. The lowest rings flare
+            // toward the slope foot. A diagonal break shortens the seam
+            // against the next mass, leaving the summit unchanged.
+            const double flare=h==0 ? .93 : h==1 ? .85 : h==2 ? .30 : .0;
+            const double split=(b.Key&1u ? .13 : -.13)*c;
+            const double bias=h==0 ? 0. : split*(h==3 ? .3 : .6);
+            const double target=a>.7 ? .996-.045*std::abs(c) : a+.14;
+            ring[h][j]=place(x+(target-x)*flare,along+(c-along)*flare,steps[h]+bias);
         }
     }
     for(int j=0;j<N;++j)

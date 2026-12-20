@@ -1,10 +1,20 @@
 # Genesis delivery log
 
+## Rockfall below the cliffs
+
+**PASS · Unreal 5.9 standalone Development Editor, solo.** [Three-valley walk](../Tests/WayfinderII/CragWalk.md). Compared with Valley162AJ, the rockfall trial Valley162BA broadened the lowest faces inside the original rock bounds, interrupted vertical seams and continued the gravel mask across both stone sections. Stationary blocks share one visible and physical shape. Seed 232 placed three pieces, 204 placed fourteen and 17437 placed seventeen. The sparse camera rays hit two, three and six distinct fragments respectively. First hits on steep rock increased from 173/166/248 to 202/223/297. These are collision queries, not pixel counts.
+
+The six walks, 12 camera positions, water, trees, ground plants and 60 parent blocks matched. Valley162BB restored the saved 17437 viewpoint in another process without the trial flag, including the same rock stamp and all three unchanged saves. Valley162BD on the new default matched all 15 geometry, sight and bookmark records from BA and passed the original route. Valley162BE opened a copy of AJ’s older views with the same default. It restored the original 3,080 faces and rock stamp c922e3686133ff25 in place of the new 3,794 faces, leaving all three files unchanged. A saved view selects its original rock edition before generation. The terrain remains smooth in parts of the bright shoulder on 232 and on the central face of 17437. The bright band in the falling water remains. No dynamic rockfall, wet interaction, grapple rating, co-op or frame-rate claim.
+
+**Separate experiments.** The optional terrain retreat passed full-grid C++ replay on 232, 204, 17437 and 45739, preserving recorded drainage receivers, course and approach tests. The separate dry rock lighting and water material treatments require their own comparisons. They stay out of the ordinary world.
+
 ## Fractured waterfall cliffs
 
 **PASS · Unreal 5.9 standalone Development Editor, solo.** [Route and controls](../Tests/WayfinderII/CragWalk.md). Valley162AJ against Valley161W on 232, 204 and 17437 added 19, 19 and 22 fractured rock masses respectively. Both sides use seeded rock with buried bases and collision on the visible triangles. The riverbank uses the riverbed material. Earlier AH missed that material and was rejected. AJ returned 242, 181 and 281 first hits on registered rock from 1,824 pawn-channel sightlines per bank. Of those hits 173, 166 and 248 had near-vertical faces. The figures measure collision coverage from one view. Six walks, 1,974 adult trees, water levels and the spruce subjects matched the earlier route. A fresh process (Valley162AK) restored 17437, rock, bank, spruce 74892703892322, photo pose and both returns. All three view files stayed byte-identical.
 
-The map can open while the groves finish. The terrain index now retains 17 rows. The reduced grass shade search matched the exhaustive check on 55,843 candidates. No frame-time claim. Additional shelf growth is opt-in. The banks still show smooth areas near the lip, hard transitions at ground level, repeated texture and a bright band on the waterfall. Static survey water, separate from a persistent journey. Co-op and a packaged run of this revision are NOT RUN.
+The map can open while the groves finish. The terrain index now retains 17 rows. The reduced grass shade search matched the exhaustive check on 55,843 candidates. No frame-time claim. Additional shelf growth is opt-in. The banks still show smooth areas near the lip, hard transitions at ground level, repeated texture and a bright band on the waterfall. Static survey water, separate from a persistent journey. Co-op NOT RUN.
+
+**Windows 162** at `dbff895a` passed the packaged launch smoke test and was published. The cliff counts and restart above come from standalone editor runs.
 
 **Windows 161 · prior package.** The published build passed its launch smoke. ShutterA161 completed all three surveys. Ground identities, six walks, subject choices and twelve photo positions matched the editor. Exact forest and lower-layer signatures FAILED across targets on all six groves. Keep that comparison open. The editor restart above checks a single target.
 
