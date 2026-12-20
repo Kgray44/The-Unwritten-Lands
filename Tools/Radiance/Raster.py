@@ -75,7 +75,17 @@ def route(text,frames):
     errors=[]
     prior={}
     breaks={}
-    phases={label:Counter() for label in ("wind","forward","reverse","stop")}
+    # The RQ01Stop route releases W without reversing. Keep the same time
+    # bins for both and expose the actual observed velocity in each.
+    def phase_of(f):
+        return "wind" if f<1050 else "forward" if f<1091 else "transition" if f<1136 else "stop"
+    phases={phase_of(f):Counter() for f in frames}
+    by_phase={key:[] for key in phases}
+    along={key:[] for key in phases}
+    yaw=math.radians(Motion.numbers(host[frames[0]]["yaw"],1)[0])
+    for f in frames:
+        dx,dy=(Motion.numbers(host[f][k],1)[0] for k in ("vx","vy"))
+        along[phase_of(f)].append(dx*math.cos(yaw)+dy*math.sin(yaw))
     for r in Motion.observations(views,points,gpu):
         f=r["f"]
         if f not in frames or not r["tag"].startswith("Hem"):
@@ -86,7 +96,7 @@ def route(text,frames):
                 or int(points[f,key,r["tag"]]["vertex"])!=CapePair.TAGS.get(name)):
             raise ValueError("missing or ambiguous cape trial")
         seen.add((f,name))
-        phase=phases["wind" if f<1050 else "forward" if f<1091 else "reverse" if f<1136 else "stop"]
+        phase=phases[phase_of(f)]
         phase["tracked"]+=1
         visible="depth_error" in r and abs(r["depth_error"])<=1.5
         if visible:
@@ -97,6 +107,7 @@ def route(text,frames):
                 phase["foreground_20cm"]+=1
         prev=prior.get(r["tag"])
         if evidence["state"]=="interrupted":
+            phase["interrupted"]+=1
             # Never restore pairing here. This distance is a warning for
             # manual review, not an error measurement with valid history.
             warning=None
@@ -119,11 +130,15 @@ def route(text,frames):
             usage["vector"]+=1
             phase["vector"]+=1
             errors.append(error(r["full"],r["measured"],scale))
+            by_phase[phase_of(f)].append(errors[-1])
     if len(seen)!=len(frames)*len(CapePair.TAGS):
         raise ValueError("need all three hem points")
     summary=dict(primary=primary,output=output,stock_prediction=predict(*output),
                  input_area_ratio=math.prod(primary)/math.prod(output),states=states,usage=usage,
-                 residual_output_px=Motion.quantiles(errors),phases=phases,
+                 residual_output_px=Motion.quantiles(errors),phases={
+                     label:dict(stats,along_cm_s=(min(along[label]),max(along[label])),
+                                residual_output_px=Motion.quantiles(by_phase[label]))
+                     for label,stats in phases.items()},
                  interrupted_review_only_px=breaks)
     return summary,(canopy,settings),[Motion.numbers(cloth[f]["gust"],1)[0] for f in frames]
 
@@ -141,13 +156,17 @@ def compare(auto,native,frames):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("scaled",type=Path)
-    cli.add_argument("full",type=Path)
+    cli.add_argument("log",type=Path,help="one trial log or the scaled arm of a pair")
+    cli.add_argument("full",type=Path,nargs="?",help="optional full-resolution trial on the same route")
     cli.add_argument("--first",type=int,default=958)
     cli.add_argument("--last",type=int,default=1245)
     args=cli.parse_args()
     if not 0<args.first<args.last:
         cli.error("choose a positive frame interval")
-    result=compare(*(p.read_text(encoding="utf-8-sig",errors="replace") for p in (args.scaled,args.full)),
-                   range(args.first,args.last+1))
+    window=range(args.first,args.last+1)
+    text=args.log.read_text(encoding="utf-8-sig",errors="replace")
+    if args.full:
+        result=compare(text,args.full.read_text(encoding="utf-8-sig",errors="replace"),window)
+    else:
+        result=route(text,window)[0]
     print(json.dumps(result,indent=2,allow_nan=False))

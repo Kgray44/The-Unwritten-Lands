@@ -15,6 +15,16 @@ def fixture(scaled):
 
 
 class RasterTest(unittest.TestCase):
+    def test_single_trial_does_not_assume_reversal(self):
+        text=fixture(False).replace("f=1 ","f=1091 ").replace("f=2 ","f=1092 ")
+        def summary(vx):
+            return Raster.route(text.replace("vx=0",f"vx={vx}"),range(1091,1093))[0]
+        stop=summary(0)["phases"]["transition"]
+        reverse=summary(-760)["phases"]["transition"]
+        self.assertEqual(stop["along_cm_s"],(0.,0.))
+        self.assertEqual(reverse["along_cm_s"],(-760.,-760.))
+        self.assertEqual(stop["residual_output_px"]["n"],3)
+
     def test_desktop_areas(self):
         for dimensions,expected in [((1280,720),(1280,720)),((2048,1280),(1379,862)),
                                     ((2560,1600),(1507,942)),((3840,2160),(1920,1080)),

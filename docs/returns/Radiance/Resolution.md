@@ -31,6 +31,8 @@ Local gust differences reached .016. Jitter patterns change with primary size. T
 
 At stop, 310 of 330 S samples had foreground geometry over 20 cm nearer than the target. The reversal turns the character toward the camera, also visible in 146N frame 1200. Keep this occlusion case and add a forward sprint to full stop in rear view before drawing conclusions about settled fabric.
 
+For Core's new RQ01Stop control, run `Raster.py <one-trial.log>` after validating the route. It accepts a single input size without a second arm. Phase totals keep the same frame boundaries in both routes. Frames 1091–1135 are the transition. Report the observed signed speed range along the initial camera yaw, depth coverage, valid moving samples, interruptions and output-space residuals in each phase. The stop window includes deceleration in RQ01. Use the motion record to identify rest. Never compare RQ01Stop with RQ01 as a resolution-only change.
+
 ## Separate timing condition
 
 146P and 146Q used the same 1,360-row private CSV route, system resolution 2560×1600. Select one-based rows 958–1245 of each. Check Y, Shift, W, S press/release edges at 993/994, 1049/1136, 1050/1090 and 1091/1135. Median and nearest-rank tails in milliseconds follow. The clean CSV files have no direct scene raster or isolated cape GPU timer.
