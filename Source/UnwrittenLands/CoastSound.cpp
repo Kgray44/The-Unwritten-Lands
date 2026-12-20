@@ -57,6 +57,37 @@ void AHorizonController::ReleaseEnvironmentAudio()
     LastTreadTime=LastPlantTime=-1.;
 }
 
+namespace
+{
+bool CarryOverBank(const AIsland& Island)
+{
+    static const bool Original=Verdant::Wildwood::ReviewLayer(TEXT("CreekNearOnly"));
+    return Island.Recipe.BankEdition==1 && !Original;
+}
+
+// A partial acoustic screen, not a visibility trace. Sample the same
+// triangulated bed as the feet. A higher bank removes more of the hiss
+// than the lower burble. Treat unknown ground as fully screened.
+float BankScreen(const AIsland& Island,const FVector& Ear,const FVector& Water)
+{
+    const double Distance=FVector::Dist(Ear,Water);
+    if (Distance<=400.) return 0.f;
+    const auto& Pose=Island.GetActorTransform();
+    const double A=Pose.InverseTransformPosition(Ear).Z;
+    const double B=Pose.InverseTransformPosition(Water).Z;
+    double Cut=0.;
+    for (int I=1;I<=8;++I)
+    {
+        const double T=I/9.;
+        double Ground=0.;
+        if (!Island.FloorAt(FMath::Lerp(Ear,Water,T),Ground)) return 1.f;
+        Cut=FMath::Max(Cut,Ground-FMath::Lerp(A,B,T));
+        if (Cut>=100.) break;
+    }
+    return float(Coast::Ramp(0.,100.,Cut)*Coast::Ramp(400.,800.,Distance));
+}
+}
+
 // The two small mono sources follow the nearest wet reach and the loudest local
 // rapid. Never rebuild the river course for audio or track an individual fleck.
 bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVector& Whitewater,
@@ -66,7 +97,8 @@ bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVect
     if (!Ready || Ear.ContainsNaN() || ChannelPath.Num()<2 || !StreamWater) return false;
     const FTransform& Pose=GetActorTransform();
     const FVector Local=Pose.InverseTransformPosition(Ear);
-    constexpr double Range=2200.;
+    const bool Carry=CarryOverBank(*this);
+    const double Range=Carry ? 3600. : 2200.;
     if (CreekBounds.ComputeSquaredDistanceToPoint(FVector2D(Local))>Range*Range) return false;
     int32 Reach=INDEX_NONE;
     double Best=Range*Range;
@@ -99,7 +131,12 @@ bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVect
         const double Flow=Coast::Ramp(1.,44.,V);
         if (Flow<=0.) return;
         const double Radius=FMath::Sqrt(R2);
-        const double Gain=Flow*(1.-Coast::Ramp(110.,Range,Radius))/(1.+Radius*.0015);
+        // A reach is an extended source. Fade into the longer response
+        // beyond the near bank without increasing the level at the ford.
+        const double Blend=Carry ? Coast::Ramp(400.,1600.,Radius) : 0.;
+        const double NearFalloff=1.-Coast::Ramp(110.,2200.,Radius);
+        const double Fade=Carry ? FMath::Lerp(NearFalloff,1.-Coast::Ramp(110.,Range,Radius),Blend) : NearFalloff;
+        const double Gain=Flow*Fade/(1.+Radius*(.0015-.0006*Blend));
         if (R2<Near)
         {
             Near=R2;
@@ -131,8 +168,12 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
     float Flow=0.f, Rough=0.f;
     const bool Near=Island->Ambience>0.f && (Island->Runnel || Island->Riffle)
         && Island->ListenToCreek(Ear,Time,Run,Rapid,Flow,Rough);
+    const bool Carry=CarryOverBank(*Island);
+    const float Screen=Carry && Near ? BankScreen(*Island,Ear,Run) : 0.f;
+    const float FoamScreen=Carry && Near && Rough>0.f && Island->Riffle ?
+        (Run.Equals(Rapid,1.) ? Screen : BankScreen(*Island,Ear,Rapid)) : 0.f;
     auto Source=[&](TWeakObjectPtr<UAudioComponent>& Handle,USoundBase* Clip,FVector Where,
-                    float& Level,float Target,float Pitch)
+                    float& Level,float Target,float Pitch,float Cover)
     {
         if (!Clip || !Near) Target=0.f;
         Level+=(Target-Level)*(1.f-FMath::Exp(-Dt/(Target>Level?.18f:.45f)));
@@ -141,7 +182,9 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
         {
             if (Loop) Loop->DestroyComponent();
             Handle.Reset();
-            Level=0.f;
+            // Accumulate a quiet attack across mixer updates. Resetting
+            // the first sub-threshold step made onset depend on tick rate.
+            if (!Carry || !Clip || Target<=0.f || Island->Ambience<=0.f) Level=0.f;
             return;
         }
         if (!Loop)
@@ -165,14 +208,28 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
         if (Loop->GetSound()!=Clip) Loop->SetSound(Clip);
         Loop->SetVolumeMultiplier(Island->Ambience*Level);
         Loop->SetPitchMultiplier(Pitch);
+        if (Near)
+        {
+            if ((Loop->bEnableLowPassFilter!=0)!=(Cover>0.f)) Loop->SetLowPassFilterEnabled(Cover>0.f);
+            if (Cover>0.f) Loop->SetLowPassFilterFrequency(18000.f/(1.f+9.f*Cover));
+        }
         if (!Loop->IsPlaying()) Loop->Play();
     };
-    Source(RunnelLoop,Island->Runnel,Run,RunnelLevel,.76f*Flow-.18f*FMath::Min(Flow,Rough),.93f+.12f*Rough);
-    Source(RiffleLoop,Island->Riffle,Rapid,RiffleLevel,1.05f*Rough,.91f+.14f*Rough);
+    Source(RunnelLoop,Island->Runnel,Run,RunnelLevel,
+        (.76f*Flow-.18f*FMath::Min(Flow,Rough))*(1.f-.38f*Screen),.93f+.12f*Rough,Screen);
+    Source(RiffleLoop,Island->Riffle,Rapid,RiffleLevel,
+        1.05f*Rough*(1.f-.66f*FoamScreen),.91f+.14f*Rough,FoamScreen);
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("CoastAudio"));
     if (Audit && Time>=NextCreekReport)
     {
         NextCreekReport=Time+.25;
+        if (Island->Recipe.BankEdition==1)
+        {
+            const FVector Position=Island->GetActorTransform().InverseTransformPosition(Ear);
+            UE_LOG(LogTemp,Display,TEXT("CREEK_BANK id=%s t=%.3f carry=%d ear_cm=%.1f,%.1f,%.1f wet=%d barrier=%.4f foam=%.4f rapid_cm=%.1f"),
+                *Island->WorldId.ToString(EGuidFormats::Digits),Time,int(Carry),Position.X,Position.Y,Position.Z,
+                int(Near),Screen,FoamScreen,FVector::Dist(Ear,Rapid));
+        }
         UE_LOG(LogTemp,Display,TEXT("GENESIS_CREEK_AUDIO t=%.3f current=%.3f rough=%.3f run=%.3f fast=%.3f voices=%d/%d range=%.1f"),
                Time,Flow,Rough,RunnelLevel,RiffleLevel,RunnelLoop.IsValid() && RunnelLoop->IsPlaying(),
                RiffleLoop.IsValid() && RiffleLoop->IsPlaying(),FVector::Dist(Ear,Run));

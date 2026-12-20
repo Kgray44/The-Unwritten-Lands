@@ -194,7 +194,8 @@ bool ReviewRegion(APlayerController& PC,AIsland& Island,const FString& Command)
     // Standalone editor evidence only. Capture this game's mixer directly
     // in its isolated profile. Never use the desktop device or microphone.
     if ((Command==TEXT("ListenStart") || Command==TEXT("ListenEnd")) &&
-        Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")))
+        (Verdant::Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
+         (Island.Recipe.BankEdition==1 && Verdant::Wildwood::ReviewLayer(TEXT("CreekWalk")))))
     {
         if (UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic)
             return false;
