@@ -73,9 +73,9 @@ realization stays with V7. Do not duplicate the interactive Lantern species.
 
 Use `BeaverImport.py` after the separate stag import helper is available.
 The module is inert on import. `python -B Tests/Wildlife/TestBeaverImport.py`
-exercises only synthetic joint coordinates. No candidate beaver file has been
-admitted. Core must check the exact rigged download, record the SHA-256 and
-confirm the licence before placing it as Local/Fauna/NorthAmericanBeaver.glb.
+exercises only synthetic joint coordinates. The inspected source is now
+Local/Fauna/north-american-beaver-rigged.glb. See [source checks](BeaverMotion.md)
+for the pinned digest, landmark map and outstanding animation defects.
 Call `inspect(path, sha256)` to read the node list and times. Review the bind
 and influences before selecting four independent end joints, chest, pelvis,
 head, paddle base and paddle tip by their original names. Do not infer a tip

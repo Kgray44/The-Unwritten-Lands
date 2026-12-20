@@ -16,6 +16,8 @@ import struct
 
 
 SOURCE = 'https://grab3d.com/models/animals/north-american-beaver/'
+APPROVED = 'd923309056db5708ce296e1486c71273450804675fa3574b26d2f9b37e52d115'
+FILENAME = 'north-american-beaver-rigged.glb'
 STAGE = '/Game/UnwrittenLands/Wildlife/Staging/'
 LAND = ('idle', 'sniff', 'sit', 'walk', 'run')
 WATER = ('Swim', 'Surface', 'TailSlap', 'Dive', 'TurnInWater', 'HaulOut')
@@ -111,7 +113,8 @@ def author(sha256, landmarks, tag='Beaver146', save=False):
           ue.SystemLibrary.get_engine_version().startswith('5.9.'), 'private UE 5.9 session')
     check(re.fullmatch('Beaver146[A-Za-z0-9]{0,12}', tag), 'invalid tag')
     project = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
-    source = project/'Local'/'Fauna'/'NorthAmericanBeaver.glb'
+    check(sha256.lower() == APPROVED, 'unexpected beaver source')
+    source = project/'Local'/'Fauna'/FILENAME
     folder = STAGE+tag
     assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
     study_type = ue.WildRigStudy
