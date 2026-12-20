@@ -127,7 +127,7 @@ def main(args):
     require(__debug__ and profile.name.startswith('BookRoute-') and profile.parent.name=='Tests','profile')
     digest=fit.InstalledRestore.ShelterRestore.cove().snapshot(profile)
     texts=[p.read_text(errors='replace') for p in (args.first,args.restart)]
-    fit.InstalledRestore.verify(*texts,args.stamp,digest,profile)
+    fit.InstalledRestore.verify(*texts,args.stamp,digest,profile,args.root_bark)
     body,pose=run.decode(args.offers,args.terrain,args.glb)
     if args.contacts:run.sweep(body,pose)
     prior=reject=0
@@ -154,7 +154,9 @@ def main(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fixture',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--fixture',action='store_true')
+    mode.add_argument('--root-bark',action='store_true',help='require installed surface 7901 on both processes')
     parser.add_argument('--contacts',action='store_true')
     for name in ('glb','offers','terrain','profile','stamp','first','restart'):
         parser.add_argument(name,type=str if name=='stamp' else Path)

@@ -136,7 +136,7 @@ def main(args):
     check(__debug__ and profile.name.startswith('BookRoute-') and profile.parent.name=='Tests','profile')
     digest=prior.ShelterRestore.cove().snapshot(profile)
     logs=[file.read_text(errors='replace') for file in (args.first,args.restart)]
-    prior.verify(*logs,args.stamp,digest,profile)
+    prior.verify(*logs,args.stamp,digest,profile,args.root_bark)
     misses=0
     for text,total in zip(logs,(2,1)):
         flags=one(r'LogInit: Command Line: ([^\r\n]+)',text)[1].lower().split()
@@ -157,7 +157,9 @@ def main(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fixture',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--fixture',action='store_true')
+    mode.add_argument('--root-bark',action='store_true',help='require installed surface 7901 on both processes')
     parser.add_argument('profile',type=Path)
     parser.add_argument('stamp')
     parser.add_argument('first',type=Path)

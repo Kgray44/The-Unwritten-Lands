@@ -79,7 +79,36 @@ def installation(area,revision):
     return int(source),int(generation),10.*worst
 
 
+def arch(text,revision,bark):
+    # Same 3303 collision, explicit 7901 surface. A generation number can
+    # repeat after restart. Bind each receipt inside its own world visit.
+    marker='WOODLAND_ARCH '
+    command=re.findall(r'(?m)^LogInit: Command Line: ([^\r\n]+)',text)
+    flag='-woodlandrootbark'
+    if not bark:
+        require(marker not in text and not any(flag in c.lower().split() for c in command),
+                'unexpected bark trial')
+        return
+    require(revision==3303 and len(command)==1,'wrong 7901 trial')
+    args=command[0].lower().split()
+    require(args.count(flag)==1 and
+            {'-renderoffscreen','-unattended','-waymarktest','-savetouserdir','-warrenrib',
+             '-warrensight','-woodlandbodies'}<=set(args),'missing or duplicate bark flag')
+    stem='SM_Blowdown_UndercutBark_Physical'
+    path='/Game/UnwrittenLands/Verdant/Relics/'+stem+'.'+stem
+    visits=text.split('VALLEY_GENESIS recipe=8')[1:]
+    require(1<=len(visits)<=2 and text.count(marker)==len(visits),'missing or extra arch')
+    for area in visits:
+        g=only(r'WILDS_COVER begin=(\d+) source=\d+ digest=845b1ddb ',area)
+        row=marker+f'surface=7901 generation={g} asset={path}'
+        require(re.findall(r'WOODLAND_ARCH [^\r\n]*',area)==[row],'wrong 7901 installation')
+        require(area.index('WILDS_COVER begin=')<area.index(row)<
+                area.index('WOODLAND_BODY installed=1 version=3303 ')<
+                area.index('WILDS_WALK start='),'out of order arch')
+
+
 def verify(text,revision,bark=False):
+    arch(text,revision,bark)
     walk.verify(text,'Wildwood',KEY,'Interrupt',True,True)
     RibPair.both(text,'Wildwood',KEY,revision,bark)
     visits=text.split('VALLEY_GENESIS recipe=8')[1:]
@@ -93,6 +122,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log',type=Path)
     parser.add_argument('--revision',required=True,type=int,choices=(3302,3303))
+    parser.add_argument('--root-bark',action='store_true')
     args=parser.parse_args()
-    one,two=verify(args.log.read_text(errors='replace'),args.revision)
+    one,two=verify(args.log.read_text(errors='replace'),args.revision,args.root_bark)
     print('PASS linked Wildwood visits (survey, generation, error mm)',one,two)

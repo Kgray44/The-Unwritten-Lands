@@ -166,7 +166,7 @@ def main(args):
             'private profile only')
     digest=InstalledRestore.ShelterRestore.cove().snapshot(profile)
     texts=[Path(p).read_text(errors='replace') for p in (args.first,args.restart)]
-    InstalledRestore.verify(*texts,args.stamp,digest,profile)
+    InstalledRestore.verify(*texts,args.stamp,digest,profile,args.root_bark)
     frame=grade.support(Path(args.offers),Path(args.terrain))
     _,skin,_,pose=trial.unpack()
     packed=quantize(skin) if args.fixture else None
@@ -184,7 +184,9 @@ def main(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fixture',action='store_true')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--fixture',action='store_true')
+    mode.add_argument('--root-bark',action='store_true',help='require installed surface 7901 on both processes')
     parser.add_argument('--listen',action='store_true')
     for key in ('offers','terrain','profile','stamp','first','restart'):
         parser.add_argument(key)

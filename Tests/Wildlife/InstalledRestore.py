@@ -63,15 +63,7 @@ def evidence(data, generation, withdrawal):
 def verify(first, load, before, after, profile, bark=False):
     for i, text in enumerate((first, load)):
         check_profile(text, profile, bool(i))
-        args=only(r'(?m)^LogInit: Command Line: ([^\r\n]+)', text).lower().split()
-        require(('-woodlandrootbark' in args)==bark,'different arch surface')
-        if bark:
-            stem='SM_Blowdown_UndercutBark_Physical'
-            asset='/Game/UnwrittenLands/Verdant/Relics/'+stem+'.'+stem
-            markers=re.findall(r'WOODLAND_ARCH ([^\r\n]+)',text)
-            generations=re.findall(r'WILDS_COVER begin=(\d+) ',text)
-            require(markers==[f'surface=7901 generation={g} asset={asset}' for g in generations],
-                    'unmatched surface generation')
+    InstalledWalk.arch(load,3303,bark)
     ShelterRestore.verify(first, load, 'Wildwood', KEY, before, after)
     original = InstalledWalk.verify(first, 3303, bark)
     visits = first.split('VALLEY_GENESIS recipe=8')[1:]
