@@ -1,7 +1,7 @@
 """Paired at-rest, L1 mask and clearance diagnostics on the same accepted adults.
 
-FlankEyes.py ARBOR_ROOT SURVEY_LOG TREES_BIN. A55 and optional A56 meshes come from
-TreeModel::Build in the very same survey. This reader never chooses sites.
+FlankEyes.py ARBOR_ROOT SURVEY_LOG TREES_BIN. A55 and optional A56/A63 meshes come
+from the signed Arbor builders in the very same survey. This reader never chooses sites.
 """
 from pathlib import Path
 import csv
@@ -50,13 +50,17 @@ class Meshes:
         self.origin = np.array(key[-2:],float)
         x, y = (int(a/64) for a in self.origin)
         head = struct.unpack("<9Q",src.read(72))
-        self.maples = head[0] == 0x56334135364c3101
-        assert head[0] in (0x56334135354c3101,0x56334135364c3101)
+        self.birch = head[0] == 0x56334136334c3101
+        self.maples = self.birch or head[0] == 0x56334135364c3101
+        assert self.maples or head[0] == 0x56334135354c3101
+        assert self.birch == (head[5] >> 48 == 0x6356), "mixed ecology and binary palette"
         assert head[1:] == (seed, *[int(a,16) for a in key[1:6]], x+16, y+16)
         assert set(owners) == {(seed,x+i,y+j) for i in range(-4,4) for j in range(-4,4)}
         types = {(0,101,1)}
         if self.maples:
             types.update(((0,202,2),(0,203,2)))
+        if self.birch:
+            types.add((0,302,2))
         wanted = {i for i,r in rows.items() if r[:3] in types}
         assert wanted == {i for i,(_,t) in plans.items()
                           if x-1 <= t[0]//64 <= x and y-1 <= t[1]//64 <= y}
@@ -85,7 +89,12 @@ class Meshes:
         assert indices.size == ni and indices.max() < nv and np.isfinite(vertices).all()
         tri = vertices[indices].astype(float)
         uv = tri[:,:,3:]
-        if code != 101:
+        if code == 302:
+            assert self.birch
+            # BirchTissue adds the key phase to 5.6*v. The original
+            # resolved-width mask uses +.5. Shift V before interpolation.
+            uv[:,:,1] += (((stamp >> 32) & 1023)/1024.-.5)/5.6
+        elif code != 101:
             assert self.maples and code in (202,203)
             # Enclosure accepts() evaluates the original 4.5*v at rest.
             # Reparameterize its linear coordinate to the actual (4+phase)*v
@@ -141,7 +150,7 @@ def report(grid, sample, trees, trial, meshes, alpha, spread=None, release=None)
     xy = (np.arange(E.N)-(E.N-1)*.5)*E.Pitch
     x,y = np.meshgrid(xy+eye[0],xy+eye[1])
     ground = P.elevation(grid,x.ravel(),y.ravel())-eye[2]
-    fixed, plain, grown, deep, sugar = (P.Layer(sky) for _ in range(5))
+    fixed, plain, grown, deep, sugar, bank, paper = (P.Layer(sky) for _ in range(7))
     for ident,r in trees.items():
         if r[0]:
             continue
@@ -156,15 +165,24 @@ def report(grid, sample, trees, trial, meshes, alpha, spread=None, release=None)
                 continue
             deep.add(r,eye,alpha,ground,False)
             sugar.add(r,eye,alpha,ground,False,meshes.get(ident))
+        elif meshes.birch and r[1] == 302:
+            assert r[2] == 2
+            if max(abs(r[-1][0,:2]-eye[:2])) > r[4]+20.:
+                continue
+            bank.add(r,eye,alpha,ground,False)
+            paper.add(r,eye,alpha,ground,False,meshes.get(ident))
         else:
             fixed.add(r,eye,alpha,ground,False)
-    original = P.Layer(sky).merge([fixed,plain,deep])
-    spruce = P.Layer(sky).merge([fixed,grown,deep])
-    parent = P.Layer(sky).merge([fixed,grown,sugar]) if meshes.maples else spruce
-    assert original.meshes == spruce.meshes == parent.meshes
-    adult = "A55+A56" if meshes.maples else "A55"
+    original = P.Layer(sky).merge([fixed,plain,deep,bank])
+    spruce = P.Layer(sky).merge([fixed,grown,deep,bank])
+    pair = P.Layer(sky).merge([fixed,grown,sugar,bank]) if meshes.maples else spruce
+    parent = P.Layer(sky).merge([fixed,grown,sugar,paper]) if meshes.birch else pair
+    assert original.meshes == spruce.meshes == pair.meshes == parent.meshes
+    adult = "A55+A56+A63" if meshes.birch else "A55+A56" if meshes.maples else "A55"
     cases = [("A31",original),("A55light" if meshes.maples else "A55",spruce)]
     if meshes.maples:
+        cases.append(("A55+A56",pair))
+    if meshes.birch:
         cases.append((adult,parent))
     studies = [("control",trees),("flank",trial)]
     if spread is not None:
@@ -188,22 +206,34 @@ def report(grid, sample, trees, trial, meshes, alpha, spread=None, release=None)
         parts[label+"Wood"] = (shrub,maple,None)
         parts[label+"All"] = (shrub,maple,floor)
         parts[label+"A52"] = (shrub,underleaf,floor)
+        full = P.Layer(sky).merge([parent,shrub,maple,floor])
         cases.extend([(label+"Wood",P.Layer(sky).merge([parent,shrub,maple])),
-                      (label+"All",P.Layer(sky).merge([parent,shrub,maple,floor])),
+                      (label+"All",full),
                       (label+"A52",P.Layer(sky).merge([parent,shrub,underleaf,floor]))])
+        # Keep the identical admitted lower vegetation to isolate paper
+        # birch in a complete scene. No implied fallback or alternate grant.
+        if meshes.birch:
+            parts[label+"Pair"] = (shrub,maple,floor)
+            parts[label+"Trio"] = parts[label+"Pair"]
+            paired = P.Layer(sky).merge([pair,shrub,maple,floor])
+            assert paired.meshes == full.meshes
+            cases.extend([(label+"Pair",paired),(label+"Trio",full)])
     # Split by terrain 8 m from the station, independently of vegetation.
     z8 = P.elevation(grid,eye[0]+E.Axes[:,0]*8.,eye[1]+E.Axes[:,1]*8.)-eye[2]
     uphill, downhill = z8>1.6, z8< -1.6
     control = dict(cases)["controlAll"]
     for label,layer in cases:
         # Isolate each tree family before changing any of the lower layers.
-        compare = {"A31":"A31","A55":"A31","A55light":"A31","A55+A56":"A55light",
+        compare = ("A55+A56" if label.endswith("Pair") else
+                   label[:-4]+"Pair" if label.endswith("Trio") else
+                   {"A31":"A31","A55":"A31","A55light":"A31","A55+A56":"A55light","A55+A56+A63":"A55+A56",
                    "controlWood":adult,"controlAll":adult,
                    "controlA52":"controlAll","flankWood":"controlWood",
                    "flankAll":"controlAll","flankA52":"flankAll",
                    "spreadWood":"flankWood","spreadAll":"flankAll","spreadA52":"spreadAll",
-                   "releaseWood":"spreadWood","releaseAll":"spreadAll","releaseA52":"releaseAll"}[label]
+                   "releaseWood":"spreadWood","releaseAll":"spreadAll","releaseA52":"releaseAll"}[label])
         before = dict(cases)[compare]
+        base = pair if label.endswith("Pair") else parent
         prior = np.minimum(before.depth,earth)
         same_band, old_band = wall(layer.depth,earth), wall(before.depth,earth)
         young, broad, herbs = parts.get(label,(None,None,None))
@@ -219,16 +249,17 @@ def report(grid, sample, trees, trial, meshes, alpha, spread=None, release=None)
             # in stable order adult, compact/leader, stool, then herbs.
             other = hit.copy()
             ownership = []
-            for portion in (parent if young is not None else layer, young, broad, herbs):
+            for portion in (base if young is not None else layer, young, broad, herbs):
                 take = other & (layer.depth[j] == portion.depth[j]) if portion is not None else np.zeros_like(hit)
                 ownership.append((take & far).mean())
                 other &= ~take
             assert not other.any() and abs(sum(ownership)-far.mean()) < 1.e-12
             med = np.median(np.where(gap,21.,np.minimum(layer.depth[j],earth[j])))
-            added = layer.tris-parent.tris
-            baseline = (parent.depth[j]>20.) & (earth[j]>20.)
+            added = layer.tris-base.tris
+            baseline = (base.depth[j]>20.) & (earth[j]>20.)
             unique = (far & baseline).mean()
-            efficiency = 100000.*unique/added if added>0 and label.startswith(("control","flank","spread","release")) else ""
+            isolated = label.endswith(("Pair","Trio"))
+            efficiency = 100000.*unique/added if added>0 and not isolated and label in parts else ""
             yield [label,compare,h,*layer.bands.mean(axis=1),*layer.sky.report(),soil.mean(),hit.mean(),
                    gap.mean(),far.mean(),gained.mean(),lost.mean(),arc,med,layer.meshes,layer.tris,
                    layer.tris-before.tris,layer.tris-control.tris,efficiency,
@@ -295,7 +326,14 @@ def main(arbor, path, binary):
             prefix=[*key[:3],key[5],"holdout" if v<0 else "primary",*(eye[:2]+meshes.origin),*eye[2:],
                     P.path_margin(original,eye[:3]),*fields]
             for values in report(grid,eye,original,trial,meshes,alpha,spread,release):
-                if values[0].startswith("release"):
+                name=values[0]
+                if name.endswith(("Pair","Trio")):
+                    place=name[:-4]
+                    out.writerow(prefix+[0]*6+values+[place,place])
+                elif name.startswith("A") or name.endswith("A52") or name.startswith("control"):
+                    place="adults" if name.startswith("A") else name[:-3] if name.endswith("A52") else "control"
+                    out.writerow(prefix+[0]*6+values+[place,place])
+                elif name.startswith("release"):
                     out.writerow(prefix+third+values+["spread","release"])
                 elif values[0].startswith("spread"):
                     out.writerow(prefix+second+values+["flank","spread"])

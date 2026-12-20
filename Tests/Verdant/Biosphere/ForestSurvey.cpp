@@ -1,8 +1,11 @@
 // Offline terrain opportunity only. NO admission, water certification,
 // physical permission or substitute claim provider for the live world.
 #include "ForestSurvey.h"
-#if defined(V3_TRIO) && !defined(V3_MODELS)
-#error V3_TRIO requires V3_MODELS
+#if defined(V3_TRIO) && !defined(V3_MODELS) && !defined(V3_BRANCHES)
+#error V3_TRIO requires V3_MODELS or V3_BRANCHES
+#endif
+#if defined(V3_TRIO) && defined(V3_FLANK) && !defined(V3_BRANCHES)
+#error V3_TRIO cannot use a spruce-only Flank export
 #endif
 #if (defined(V3_BRANCHES) || defined(V3_SPREAD)) && !defined(V3_FLANK)
 #error V3_BRANCHES and V3_SPREAD require V3_FLANK
@@ -107,7 +110,9 @@ static S::Totals Study(unsigned seed,bool& complete,[[maybe_unused]] const char*
 #endif
 #ifdef V3_FLANK
     auto grown=key;
-#ifdef V3_BRANCHES
+#ifdef V3_TRIO
+    grown.Ecology^=0x6356010000000000ull;
+#elif defined(V3_BRANCHES)
     grown.Ecology^=0x5601000000000000ull;
 #else
     grown.Ecology^=0x5500000000000000ull;

@@ -182,6 +182,9 @@ void Compare(const T::Ticket& k,const Source& src,const Atlas& frozen,int x,int 
                 const auto tissue=bound->Emit(k,src,i,level,mesh);
                 assert(tissue && mesh.Key==stamp && mesh.Id==p.Tree.Id && mesh.Lod==level);
                 assert(unsigned(tissue->Material)==binding);
+#if defined(V3_CELLS) && defined(V3_TRIO)
+                assert(Living::MixedTrial::Emitted(*first,i,*tissue,mesh));
+#endif
                 if (type==3) {assert(tissue->Material==A::Tissue::Birch);Lantern(mesh);}
                 assert(tissue->Phase==double((stamp>>32)&1023ull)/1024.);
                 for (const auto index:mesh.Indices) assert(index<mesh.Vertices.size());

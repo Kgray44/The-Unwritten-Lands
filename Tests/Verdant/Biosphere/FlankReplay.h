@@ -20,7 +20,13 @@ namespace S=ForestSurvey;
 namespace M=Verdant::Arbor::TreeModel;
 #ifdef V3_BRANCHES
 namespace Selected=T::MixedModels;
+#ifdef V3_TRIO
+inline constexpr auto Palette=Selected::Palette::Trio;
+inline constexpr std::uint64_t Format=0x56334136334c3101ull;
+#else
+inline constexpr auto Palette=Selected::Palette::Pair;
 inline constexpr std::uint64_t Format=0x56334135364c3101ull;
+#endif
 #else
 namespace Selected=T::Individuals;
 inline constexpr std::uint64_t Format=0x56334135354c3101ull;
@@ -35,7 +41,11 @@ struct Ledger
     {
         const auto rows=Atlas(k,x,y);
         if (!rows) return {};
-        return Selected::Batch{k,x,y,*rows,Models[S::K(x,y)]};
+        Selected::Batch b{k,x,y,*rows,Models[S::K(x,y)]};
+#ifdef V3_BRANCHES
+        b.Set=Palette;
+#endif
+        return b;
     }
 };
 
@@ -53,7 +63,11 @@ unsigned Prepare(Ledger& dst,const T::Ticket& k,const Source& src,const S::Atlas
         const auto previous=control(control.Key,x,y);
         assert(previous);
         auto job=std::make_unique<Selected::Plan>();
+#ifdef V3_BRANCHES
+        assert(job->Begin(k,control.Key,x,y,Palette));
+#else
         assert(job->Begin(k,control.Key,x,y));
+#endif
         while (!job->Ready()) assert(job->Step(k,src,37));
         const auto b=job->Resolve(k);
         assert(b && b->Rows.size()==previous->size() && S::Hash(*previous)==S::Hash(b->Rows));
@@ -65,7 +79,7 @@ unsigned Prepare(Ledger& dst,const T::Ticket& k,const Source& src,const S::Atlas
         const auto copy=dst(k,x,y);
         assert(copy && copy->Rows.size()==p.size());
 #ifdef V3_BRANCHES
-        assert(Selected::Verify(k,src,*copy));
+        assert(copy->Set==b->Set && Selected::Verify(k,src,*copy,Palette));
 #endif
         unsigned local=0;
         for (std::size_t n=0;n<p.size();++n)
@@ -73,7 +87,7 @@ unsigned Prepare(Ledger& dst,const T::Ticket& k,const Source& src,const S::Atlas
             const auto& r=t.Trees[n];
 #ifdef V3_BRANCHES
             const auto serial=Selected::Serial(p[n]);
-            assert(bool(serial)==Selected::Required(r));
+            assert(bool(serial)==Selected::Required(r,Palette));
             if (!serial) continue;
             assert(copy->Matches(k,n,r.Tree.Id,serial));
 #else
@@ -129,16 +143,19 @@ void Geometry([[maybe_unused]] const Source& surface,const Ledger& src,const cha
         const auto b=src(k,i,j);
         assert(b);
 #ifdef V3_BRANCHES
-        const auto paired=Selected::Certified::Bind(k,surface,*b);
+        const auto paired=Selected::Certified::Bind(k,surface,*b,Palette);
         assert(paired);
 #endif
         for (std::size_t n=0;n<b->Rows.size();++n)
         {
             const auto& t=b->Rows[n].Tree;
 #ifdef V3_BRANCHES
-            if (!Selected::Required(b->Rows[n])) continue;
+            if (!Selected::Required(b->Rows[n],Palette)) continue;
             const auto tissue=paired->Emit(k,surface,n,1,mesh);
-            assert(tissue && (tissue->Material==Selected::Tissue::Spruce)==(t.Form==101));
+            assert(tissue && b->Binding(n)==unsigned(tissue->Material));
+            assert((tissue->Material==Selected::Tissue::Spruce)==(t.Form==101));
+            assert((tissue->Material==Selected::Tissue::Birch)==(t.Form==302));
+            assert(tissue->Phase==double((mesh.Key>>32)&1023ull)/1024.);
 #else
             if (!b->Models[n]) continue;
             const auto& model=*b->Models[n];
@@ -289,6 +306,30 @@ void Run(const T::Ticket& k,const Source& src,const S::Atlas& control,const char
     const U::Key fresh{k,old.Events,0xdead0021,true,true};
     const StaticRights<Source> before{{src,old,false}},after{{src,fresh,false}};
     const F::Rights bias{fresh,old,after,parents};
+#ifdef V3_TRIO
+    // Only probe the old certificate here. Never give this positive test
+    // double to a placement pass. The actual masks below keep every disc.
+    const StaticRights<Source> legacy{{src,fresh,true}};
+    const F::Rights withheld{fresh,old,legacy,parents};
+    unsigned checked=0;
+    for (int j=y-1;j<=y;++j)
+    for (int i=x-1;i<=x;++i)
+    {
+        const auto b=(*ledger)(k,i,j);
+        assert(b && b->Set==Selected::Palette::Trio);
+        for (const auto& r:b->Rows) if (r.Tree.Form==302)
+        {
+            const auto* profile=Verdant::Arbor::CrownBands::Find(302,r.Tree.Id,
+                r.Growth.Exposure,r.Growth.Maturity,true);
+            assert(profile && legacy.Bands(fresh,r,*profile)==true);
+            assert(withheld.Bands(fresh,r,*profile)==false);
+            const auto detached=r;
+            assert(!withheld.Bands(fresh,detached,*profile).has_value());
+            ++checked;
+        }
+    }
+    std::printf("trio63 closed=%u\n",checked);
+#endif
     Arm(old,src,ledger->Atlas,parents,before,before,x,y);
     Arm(fresh,src,ledger->Atlas,parents,bias,after,x,y);
 #ifdef V3_SPREAD

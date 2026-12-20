@@ -127,6 +127,26 @@ struct Rights
         if (p.Mount==Seat::Escarpment || p.Mount==Seat::Canopy101) return false;
         if constexpr (requires {Parents.Read(k.Forest,0,0)->SpruceAt(0);})
             if (p.Tree.Form==202 || p.Tree.Form==203) return false;
+        // An old Bankwood crown profile describes only the stock birch.
+        // Keep the complete 302 disc when the signed owner uses A63.
+        if constexpr (requires {Parents.Read(k.Forest,0,0)->BirchAt(0);})
+        {
+            if (p.Tree.Form==302)
+            {
+                const int i=int(std::floor(p.Tree.X/TileM)),j=int(std::floor(p.Tree.Y/TileM));
+                const auto b=Parents.Read(k.Forest,i,j);
+                if (!b || b->Key!=k.Forest || b->X!=i || b->Y!=j ||
+                    b->Rows.size()!=b->Models.size() || b->Rows.size()>MaxRows) return {};
+                const auto it=std::lower_bound(b->Rows.begin(),b->Rows.end(),p.Tree.Id,
+                    [](const Row& a,std::uint64_t id){return a.Tree.Id<id;});
+                if (it==b->Rows.end() || &*it!=&p) return {};
+                const auto n=std::size_t(it-b->Rows.begin());
+                // Use the palette's actual compatibility and full-disc
+                // rules even if the mesh is absent on the display side.
+                if (!Compatible(p,b->Models[n],b->Set)) return {};
+                if (FullDisc(p,b->Set)) return false;
+            }
+        }
         return Masks.Bands(k,p,profile);
     }
     template<class Sample,class Plants>
