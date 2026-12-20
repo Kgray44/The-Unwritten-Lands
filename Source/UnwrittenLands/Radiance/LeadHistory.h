@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-#if defined(WITH_EDITOR) && WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if defined(UE_BUILD_DEVELOPMENT) && UE_BUILD_DEVELOPMENT
 #include "CoreMinimal.h"
 #endif
 
@@ -125,7 +125,7 @@ using TLeadHistory = TShapeHistory<V, T, UV, 13 * 8>;
 template<class V, class T, class UV>
 using TCapeHistory = TShapeHistory<V, T, UV, 2139>;
 
-#if defined(WITH_EDITOR) && WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if defined(UE_BUILD_DEVELOPMENT) && UE_BUILD_DEVELOPMENT
 using FLeadHistory = TLeadHistory<FVector, FTransform, TArray<FVector2D>>;
 using FCapeHistory = TCapeHistory<FVector, FTransform, TArray<FVector2D>>;
 #endif

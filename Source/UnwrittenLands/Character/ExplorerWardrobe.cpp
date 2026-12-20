@@ -1,6 +1,8 @@
 #include "ExplorerWardrobe.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
+#endif
+#if UE_BUILD_DEVELOPMENT
 #include "ExplorerCapeVelocity.h"
 #include "GameFramework/GameModeBase.h"
 #endif
@@ -403,7 +405,7 @@ struct FExplorerMantle
 {
     using Fabric=ExplorerDrape::Cloth;
     Fabric Sheet;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     FExplorerCapeVelocity Velocity;
 #endif
     Fabric::Grid RenderFrom{};
@@ -780,7 +782,7 @@ struct FExplorerMantle
         static const bool bCheck=FParse::Param(FCommandLine::Get(),TEXT("CheckExplorerMantle"));
         if (bCheck) VerifyYoke(Shear);
 #endif
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
         bool HistoryReset=Restart;
         const bool TrialSent=Velocity.Upload(Mesh,P,HistoryReset,
             [&](const TArray<FVector2D>& XY,const TArray<FVector2D>& Z,bool Create)
@@ -1142,7 +1144,7 @@ void UExplorerWardrobe::BeginPlay()
     {
         Cloak=NewObject<UProceduralMeshComponent>(Walker,NAME_None,RF_Transient);
         PrepareGarment(Cloak,Body.Get());
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
         // Select before registration and Identity's per-player dye instance.
         // Never change Wool itself: hats and inspection use the original.
         UMaterial* ReviewCape=nullptr;
@@ -1165,7 +1167,16 @@ void UExplorerWardrobe::BeginPlay()
                 auto* Trial=LoadObject<UMaterial>(nullptr,Path,nullptr,LOAD_NoRedirects|LOAD_NoWarn);
                 if (IsValid(Trial) && Trial->GetPathName().Equals(Path,ESearchCase::CaseSensitive) &&
                     Trial->MaterialDomain==MD_Surface && Trial->GetBlendMode()==BLEND_Opaque && Trial->IsTwoSided())
+                {
+#if WITH_EDITOR
                     ReviewCape=Trial;
+#else
+                    // Keep the original wool if the cooked map is unavailable.
+                    uint32 State=0;
+                    if (GetWorld()->Scene && Radiance::SurfaceReady(*Trial,*GetWorld()->Scene,State))
+                        ReviewCape=Trial;
+#endif
+                }
             }
             UE_LOG(LogTemp,Display,TEXT("CAPE_VELOCITY admittedAsset=%d spawning=%d local=%d wool=%s"),int32(ReviewCape!=nullptr),int32(Spawning),int32(Local),*Wool->GetPathName());
         }
@@ -1208,7 +1219,7 @@ void UExplorerWardrobe::RefreshTrailPack()
     // Use the next substep's fitted coat and arms. Removing the
     // pack before that step cancels the pending correction.
     Mantle->bFitPack=Mounted;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     Mantle->Velocity.Invalidate();
 #endif
 }
@@ -1226,7 +1237,7 @@ void UExplorerWardrobe::ApplyClothes(uint8 Worn)
     Wear(Boots,(Worn&2)!=0);
     if (Cloak)
     {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
         if (Mantle && Cloak->IsVisible()!=((Worn&4)!=0)) Mantle->Velocity.Invalidate();
 #endif
         Wear(Cloak,(Worn&4)!=0);
@@ -1255,7 +1266,7 @@ void UExplorerWardrobe::View(bool bFirst, bool bNear)
         if (IsValid(Part) && Part->bOwnerNoSee!=bHide) Part->SetOwnerNoSee(bHide);
     };
     OwnerHide(Portrait,bFirst);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
     if (Mantle && IsValid(Cloak) && Cloak->bOwnerNoSee!=bFirst) Mantle->Velocity.Invalidate();
 #endif
     OwnerHide(Cloak,bFirst);

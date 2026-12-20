@@ -1,6 +1,6 @@
 #pragma once
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
 #include "../Radiance/LeadHistory.h"
 #include "../Radiance/SurfaceReady.h"
 #include "Camera/PlayerCameraManager.h"
@@ -14,7 +14,7 @@
 #include "ProceduralMeshComponent.h"
 #include "SceneInterface.h"
 
-// Private single-view RQ01 trial. Only the selection site can load a material.
+// Single-player cape only. Only the selection site can load a material.
 // The upload site must also accept Identity's dyed instance of the same base.
 struct FExplorerCapeVelocity
 {
@@ -22,6 +22,9 @@ struct FExplorerCapeVelocity
 
     static bool Requested()
     {
+#if !WITH_EDITOR
+        static const bool Enabled=!FParse::Param(FCommandLine::Get(),TEXT("StockCapeMotion"));
+#else
         static const bool Enabled=[]()
         {
             const TCHAR* Args=FCommandLine::Get();
@@ -38,6 +41,7 @@ struct FExplorerCapeVelocity
             return FPaths::CollapseRelativeDirectories(Folder) && !FPaths::IsDrive(Folder) &&
                 FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Folder);
         }();
+#endif
         return Enabled;
     }
 

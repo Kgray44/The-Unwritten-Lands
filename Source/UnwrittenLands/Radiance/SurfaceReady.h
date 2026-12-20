@@ -1,6 +1,6 @@
 #pragma once
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#if UE_BUILD_DEVELOPMENT
 #include "Materials/Material.h"
 #include "MaterialShared.h"
 #include "SceneInterface.h"
@@ -15,6 +15,7 @@ inline bool SurfaceReady(UMaterial& Material,const FSceneInterface& Scene,uint32
     const auto* Resource=Material.GetMaterialResource(Platform);
     const auto* Map=Resource ? Resource->GetGameThreadShaderMap() : nullptr;
     const bool Drawable=Map && Map->IsValidForRendering();
+#if WITH_EDITOR
     const bool Errors=!Resource || !Resource->GetCompileErrors().IsEmpty();
     const bool Busy=Material.IsCompiling();
     const bool Complete=Material.IsComplete();
@@ -28,6 +29,10 @@ inline bool SurfaceReady(UMaterial& Material,const FSceneInterface& Scene,uint32
             GFrameCounter,*Material.GetName(),int(Drawable),int(Errors),int(Busy),int(Complete),int(Pending));
     }
     return Drawable && !Errors && !Busy && !Pending;
+#else
+    (void)Last;
+    return Drawable && Resource->IsGameThreadShaderMapComplete();
+#endif
 }
 }
 #endif
