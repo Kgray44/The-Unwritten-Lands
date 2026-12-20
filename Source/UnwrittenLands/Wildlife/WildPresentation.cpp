@@ -115,7 +115,19 @@ void ALivingWilds::Draw(double Now)
     TRACE_CPUPROFILER_EVENT_SCOPE_CONDITIONAL(Wilds_Present,Audit);
     const double Start=FPlatformTime::Seconds();
     auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>();
-    if (!View || !Palette || !Palette->Surface) return;
+    if (!View || !Palette || !Palette->Surface)
+    {
+#if !UE_SERVER
+        if (Presentation)
+        {
+            auto& StagCache=Presentation->Stag;
+            if (Presentation->Patches.IsValidIndex(StagCache.Slot))
+                Presentation->Patches[StagCache.Slot].Next=0.;
+            StagCache.Clear();
+        }
+#endif
+        return;
+    }
     if (Presentation && (Presentation->Digest!=Census.Terrain || Presentation->Revision!=Census.Revision ||
         Presentation->Recipe!=Census.Recipe || Presentation->Patches.Num()!=Census.Sites.Num() ||
         Presentation->Patches.ContainsByPredicate([&](const FWildPatch& Group)

@@ -121,26 +121,56 @@ bool ApplyStagPose(UPoseableMeshComponent& Component,const UWildStagSet& Set,
 }
 }
 
-void FWildStagTrial::Clear()
+namespace
+{
+void StagStream(const TCHAR* Event)
+{
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_STAG_STREAM event=%s"),Event);
+}
+}
+
+void FWildStagTrial::Hide()
 {
     if (auto* Current=Body.Get()) Current->DestroyComponent();
     Body.Reset();
-    Set.Reset();
     Slot=INDEX_NONE;
+}
+
+void FWildStagTrial::Clear()
+{
+    Hide();
+    Set.Reset();
+    if (Request && Request->IsActive())
+    {
+        if (Request->HasLoadCompleted())
+        {
+            Request->ReleaseHandle();
+            StagStream(TEXT("release"));
+        }
+        else
+        {
+            Request->CancelHandle();
+            StagStream(TEXT("cancel"));
+        }
+    }
+    Request.Reset();
+    Requested.Reset();
+    Retry=0.;
+    bChecked=false;
+    Window={};
 }
 
 void FWildStagTrial::Select(ALivingWilds& Owner,const FWildCensus& Census,
                             TConstArrayView<FVector> Eyes,double Time,const FSoftObjectPath& Configured)
 {
-    // No server or co-op switch. Selection never contributes a site or
-    // changes the simulated routes. Trial paths are editor-only.
-    if (Owner.GetNetMode()!=NM_Standalone || Eyes.Num()!=1)
+    static const bool Disabled=FParse::Param(FCommandLine::Get(),TEXT("NoWildStag"));
+    if (Disabled || Owner.GetNetMode()!=NM_Standalone || Eyes.Num()!=1 ||
+        Eyes[0].ContainsNaN() || !FMath::IsFinite(Time))
     {
-        if (Slot!=INDEX_NONE) Clear();
+        if (bChecked || Slot!=INDEX_NONE) Clear();
         return;
     }
-    static const bool Disabled=FParse::Param(FCommandLine::Get(),TEXT("NoWildStag"));
-    if (Disabled) return;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     static const bool Preview=FParse::Param(FCommandLine::Get(),TEXT("WildStag"));
     static const FSoftObjectPath Stage=Preview ? PreviewPath() : FSoftObjectPath();
@@ -152,42 +182,63 @@ void FWildStagTrial::Select(ALivingWilds& Owner,const FWildCensus& Census,
     if (Requested!=Desired)
     {
         Clear();
-        Request.Reset();
         Requested=Desired;
-        Retry=0.;
-        bChecked=false;
     }
-    if (!Requested.IsValid() || Time<Retry) return;
-    if (!bChecked)
-    {
-        bChecked=true;
-        Request=UAssetManager::GetStreamableManager().RequestAsyncLoad(Requested);
-    }
-    if (!Request || !Request->HasLoadCompleted()) return;
-    auto* Candidate=Cast<UWildStagSet>(Request->GetLoadedAsset());
-    if (!StagReady(Candidate,bPreview))
-    {
-        if (Slot!=INDEX_NONE) Clear();
-        Retry=Time+1.;
-        return;
-    }
+    if (!Requested.IsValid()) return;
+
+    // Only one real lead can justify a request. The 16 m warm band uses
+    // raw distance, never the incumbent's six metre selection advantage.
     int32 Best=INDEX_NONE;
-    // Acquire before a walking visitor can trigger the 22 m sight band.
-    // The previous 22 m render window often started during the escape.
-    double Limit=4800.;
+    double Limit=Wilds::StagWindow::AcquireCm;
+    bool Near=false;
     for (int32 I=0;I<Census.Sites.Num();++I)
     {
         const auto& Site=Census.Sites[I];
         if (Site.Kind!=Wilds::Deer || Site.Herd.Num()!=Wilds::Herd::Size) continue;
-        const FVector Lead=Wilds::DeerAt(Site,0,Time);
-        for (const auto& Eye:Eyes)
-        {
-            const double Distance=FVector::Distance(Eye,Lead)-(I==Slot?600.:0.);
-            if (Distance<Limit) {Limit=Distance;Best=I;}
-        }
+        const double Range=FVector::Distance(Eyes[0],Wilds::DeerAt(Site,0,Time));
+        if (!(Range<Wilds::StagWindow::PrefetchCm)) continue;
+        Near=true;
+        const double Distance=Range-(I==Slot?Wilds::StagWindow::BiasCm:0.);
+        if (Distance<Limit) {Limit=Distance;Best=I;}
     }
-    if (Slot!=Best || Set.Get()!=Candidate ||
-        (Body.IsValid() && Body->GetSkinnedAsset()!=Candidate->Body.Get())) Clear();
+    if (!Near)
+    {
+        // Drop presentation immediately. Only the load may survive a
+        // brief trip beyond the outer band. Retry cannot mask expiry.
+        if (Slot!=INDEX_NONE) Hide();
+        if (bChecked && Window.Expired(Time)) Clear();
+        return;
+    }
+    Window.Touch(Time);
+    if (!bChecked)
+    {
+        bChecked=true;
+        Request=UAssetManager::GetStreamableManager().RequestAsyncLoad(Requested);
+        StagStream(Request ? TEXT("request") : TEXT("missing"));
+    }
+    if (Best==INDEX_NONE || Time<Retry || !Request || !Request->IsActive() ||
+        !Request->HasLoadCompleted())
+    {
+        if (Slot!=INDEX_NONE) Hide();
+        return;
+    }
+    auto* Candidate=Cast<UWildStagSet>(Request->GetLoadedAsset());
+    // Recheck approval even on a cache hit. Cooked clips and their
+    // skeleton are immutable for this handle. Editor reimport, slot
+    // changes and asynchronous mesh compilation still get the full gate.
+    bool Check=Candidate!=Set.Get();
+#if WITH_EDITOR
+    Check=true;
+#endif
+    if (!IsValid(Candidate) || !(bPreview ? Candidate->bApprovedForTrial : Candidate->bApprovedForPlay) ||
+        !IsValid(Candidate->Body.Get()) || (Check && !StagReady(Candidate,bPreview)))
+    {
+        Reject(Time);
+        return;
+    }
+    if (Candidate!=Set.Get()) StagStream(TEXT("ready"));
+    if (Slot!=Best || Candidate!=Set.Get() ||
+        (Body.IsValid() && Body->GetSkinnedAsset()!=Candidate->Body.Get())) Hide();
     Slot=Best;
     Set=Candidate;
     Observer=Eyes[0];

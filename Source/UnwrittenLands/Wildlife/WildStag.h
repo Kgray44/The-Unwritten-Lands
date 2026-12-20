@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "WildStagWindow.h"
 #include "WildStag.generated.h"
 
 class UAnimSequence;
@@ -59,8 +60,10 @@ struct FWildStagTrial
     bool Present(ALivingWilds& Owner,const AIsland& Land,const FWildSite& Site,
                  const Wilds::Pose& Lead,double Time);
     void Clear();
-    void Reject(double Time) {Clear(); Retry=Time+1.;}
+    void Reject(double Time) {Hide(); Set.Reset(); Retry=Time+1.;}
 private:
+    void Hide();
+    Wilds::StagWindow Window;
     TSharedPtr<FStreamableHandle> Request;
     TWeakObjectPtr<UPoseableMeshComponent> Body;
     TWeakObjectPtr<UWildStagSet> Set;
