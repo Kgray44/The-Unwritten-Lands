@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-[A squirrel listens on a fallen spruce and bounds back to a living tree](docs/STATUS.md#a-route-onto-the-fallen-spruce) · A private Unreal Editor encounter with a scripted approach. Windows 155 remains the playable release.
+**[Pine squirrels in Wildwood · Windows 156 candidate](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with C and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
+
+[A squirrel listens on a fallen spruce and bounds back to a living tree](docs/STATUS.md#a-route-onto-the-fallen-spruce) · A separate Unreal Editor encounter with a scripted approach.
 
 **[The stag in the glade · Windows 155](docs/STATUS.md#the-stag-in-the-glade)** — In solo play choose F10 → Explore Verdant Valleys → Wildwood. Look down the opening between the birches. Try V for first person, C for the field camera and right click to raise it. Focus with F and take one picture with left click before walking closer.
 

@@ -1,6 +1,16 @@
 # Genesis delivery log
 
+## Pine squirrels in Wildwood
+
+**39b9b37e · Development Editor solo PASS.** The native pine squirrel now follows ordinary residents on their own trees and foraging routes. No added homes or changes to saves, travel or authority. One hung head-down on a white birch, then turned across the bark. The saved photograph shows the squirrel and a rabbit below it. Walking closer raised its alarm from 39.17 to 42.00 seconds on the world clock. It bounded away and settled on a different tree. The separate fallen spruce crossing below still requires a fresh habitat decision.
+
+The first fit missed a paw target in 36 of 4,965 poses by over a centimetre, with a 2.155 cm peak. Leaning into the reach while solving both sides together brought all 4,950 sampled poses in Red156D within the logged tolerance. These are limb targets. Visible claw contact on each bark mesh, close shadow quality, performance and co-op remain open. [Repeat the encounter](../Tests/Wildlife/ResidentWalk.md).
+
+Windows 156 dispatched from this revision with native squirrel and stag checks. Package and owner review pending at dispatch. Windows 155 remains the verified fallback at that point.
+
 ## A route onto the fallen spruce
+
+The [next 16 cm of climbing](../Tests/Wildlife/SaddleStep.md) passed a separate source check on the same Saddle tree. Across 789 poses and 22 stations, the measured gaps ranged from 0.60 to 0.95 mm. Moving the first grip straight up had left a 12.47 mm gap. No new residency or engine result for that step.
 
 **PineBack156C/D** · Unreal Development Editor **PASS** for the return to the first grip. After the player withdraws, the squirrel leaves the log, turns on the bank, bounds four times and springs onto the living spruce. The 24 Hz interrupted visit matched the earlier wait and release. A separate slow visit sampled 190 poses. Windows 155 and the existing 38 homes remain unchanged.
 
