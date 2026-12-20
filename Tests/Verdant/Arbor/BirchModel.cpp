@@ -1,6 +1,10 @@
 // A63 standalone C++20. Run only in a coordinated private portable turn.
 // Pass an empty directory and a TSV receipt. Dumps use the A55 layout.
 #include "Verdant/Arbor/BirchGeometry.h"
+#if defined(ARBOR_BIRCH_COLLAR)
+#include "Verdant/Arbor/BirchCollar.h"
+namespace C=Verdant::Arbor::BirchCollar;
+#endif
 #include <cstring>
 #include <fstream>
 #include <set>
@@ -135,9 +139,9 @@ void inspect(const T::Mesh& m,const B::Graph& g,U& stem,U& canopy)
     }
 }
 
-bool dump(const std::string& dir,unsigned index,const T::Mesh& m)
+bool dump(const std::string& dir,unsigned index,const T::Mesh& m,const char* prefix="302")
 {
-    std::ofstream file(dir+"/302_"+std::to_string(index)+"_"+std::to_string(m.Lod)+".bin",std::ios::binary);
+    std::ofstream file(dir+"/"+prefix+"_"+std::to_string(index)+"_"+std::to_string(m.Lod)+".bin",std::ios::binary);
     const unsigned counts[]={unsigned(m.Vertices.size()),unsigned(m.Indices.size())};
     file.write(reinterpret_cast<const char*>(counts),sizeof(counts));
     file.write(reinterpret_cast<const char*>(&m.Key),sizeof(m.Key));
@@ -205,6 +209,34 @@ int main(int argc,char** argv)
                 check(B::Build(*p,3-l,repeat) && B::Build(*p,l,repeat) &&
                       m.Indices==repeat.Indices && m.Vertices.size()==repeat.Vertices.size() &&
                       !std::memcmp(m.Vertices.data(),repeat.Vertices.data(),sizeof(T::Vertex)*m.Vertices.size()));
+#if defined(ARBOR_BIRCH_COLLAR)
+                if (i<4 && !sign)
+                {
+                    repeat=m;
+                    if (C::Apply(*p,6401,repeat) || !C::Apply(*p,B::Revision,repeat)) return 9;
+                    check(repeat.Indices==m.Indices && repeat.Vertices.size()==m.Vertices.size());
+                    constexpr unsigned starts[]={420,220,160,100},counts[]={315,245,175,0};
+                    unsigned changed=0;
+                    for (std::size_t k=0;k<m.Vertices.size();++k)
+                    {
+                        const auto& a=m.Vertices[k];
+                        const auto& b=repeat.Vertices[k];
+                        if (!std::memcmp(&a,&b,sizeof(a))) continue;
+                        ++changed;
+                        check(k>=starts[l] && k<starts[l]+counts[l] && !std::memcmp(&a,&b,44) && a.A==b.A);
+                    }
+                    check((changed>0)==(l<3));
+                    if (!dump(argv[1],i,repeat,"collar")) return 10;
+                    if (l<3)
+                    {
+                        repeat=m;
+                        repeat.Vertices[starts[l]+counts[l]-1].R=0.f;
+                        check(!C::Apply(*p,B::Revision,repeat) &&
+                              !std::memcmp(repeat.Vertices.data(),m.Vertices.data(),
+                                           sizeof(T::Vertex)*(starts[l]+counts[l]-1)));
+                    }
+                }
+#endif
             }
         }
         response+=unsigned(signedResponse>0.);
