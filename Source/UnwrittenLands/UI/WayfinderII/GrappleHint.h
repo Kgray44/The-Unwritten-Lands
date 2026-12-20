@@ -11,7 +11,7 @@ class UCanvas;
 struct FGrappleHint
 {
     Tether::EStage Stage=Tether::EStage::Stowed;
-    bool Raised=false, Neutral=false, CanWind=false, Claimed=false, Crossing=false;
+    bool AtBeam=false, Raised=false, Neutral=false, CanWind=false, Claimed=false, Crossing=false;
     double PaidM=-1., ReachM=-1., EnergyJ=-1.;
     FString Reason;
 };

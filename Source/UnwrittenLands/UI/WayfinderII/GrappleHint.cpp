@@ -70,7 +70,8 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     }
     else if (View.Stage==Stage::Ready)
     {
-        Phase=View.Raised ? TEXT("Aiming") : TEXT("Grapple");
+        Phase=View.AtBeam ? TEXT("Aim up at the brass beam") :
+            (View.Raised ? TEXT("Aiming") : TEXT("Grapple"));
         Control=View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim");
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }

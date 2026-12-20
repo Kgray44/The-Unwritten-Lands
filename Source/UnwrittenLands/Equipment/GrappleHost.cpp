@@ -157,6 +157,9 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
     Out.Stage=H.Tool.Stage();
     Out.Neutral=H.Neutral;
     Out.Raised=H.Tool.Raised();
+    Out.AtBeam=Out.Stage==Tether::EStage::Ready && TrainingPier &&
+        TrainingPier->Walker.Get()==GetCharacter() &&
+        FVector::DistSquared2D(GetCharacter()->GetActorLocation(),TrainingPier->Base)<=30.*30.;
     Out.Claimed=H.Tool.Claimed();
     Out.Crossing=H.Ascent && H.Ascent->OnEdge();
     Out.PaidM=H.Tool.PaidMetres();
@@ -291,7 +294,6 @@ void AHorizonController::UpdateCameraManager(float Dt)
             if (Site->Build(*WalkerPawn,**It,false))
             {
                 TrainingPier=Site;
-                Notify(TEXT("Look straight up and aim at the brass beam."));
                 UE_LOG(LogTemp,Display,TEXT("REEL_SITE base=%s low=0 field=1"),*Site->Base.ToString());
             }
             else Notify(TEXT("The lift needs clear ground at the Wildwood landing."));
