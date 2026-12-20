@@ -12,7 +12,7 @@ import Package
 import UnrealLease
 
 
-def route(low=False, third=False, seam=False):
+def route(low=False, third=False, seam=False, coast=False):
     menu = ReelWalk.book_route("menu", "Wildwood").split("831:Input.+key W,")[0].rstrip(",")
     # Hold through head flight, 0.32 s sleeve closure and loaded take-up of initial slack.
     events = {1120: "HookPierWoodStart", 1152: "+Six",
@@ -43,6 +43,13 @@ def route(low=False, third=False, seam=False):
                        1300: "HookPierWoodRead", 1310: "+Six", 1312: "-Six",
                        1332: "HookPierWoodRead"})
 
+    # The original long coast crosses a measured change in slope one tick
+    # before recall. Keep that refusal as its own case. Test manual release
+    # on the first face with one less tick of winding and the same brake,
+    # payout and recall intervals. No capsule or contact override.
+    if not (seam or low or coast):
+        events = {t-1 if t>=1245 else t: cmd for t,cmd in events.items()}
+
     def command(action):
         if action[0] in "+-":
             return f"Input.{action[0]}key {action[1:]}"
@@ -51,11 +58,11 @@ def route(low=False, third=False, seam=False):
     return ",".join([menu, *(f"{i}:{command(a)}" for i, a in sorted(events.items()))])
 
 
-def verify(text, low=False, third=False, seam=False):
+def verify(text, low=False, third=False, seam=False, coast=False):
     assert "LogExit: Exiting" in text and "UPLANDS digest=845b1ddb " in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED|REEL_SITE |REEL_HANDOFF", text)
     commands = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
-    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third, seam)
+    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third, seam, coast)
     assert re.search(r'TETHER_DRAW .*?first=' + str(int(not third)) + r'\b', text)
     # A close impact can resolve in the firing tick, superseding the Fired cue.
     hits = re.findall(r"WOOD_HIT stem=876183355565 item=(\d+) form=202 height=([\d.]+)", text)
@@ -77,6 +84,14 @@ def verify(text, low=False, third=False, seam=False):
     assert re.search(r"WOOD_FLOOR .*on=1 ok=1 .*groundNs=[1-9]", text)
     assert f"WOOD_MATCH stem=876183355565 item={item} " in text
     assert text.count("WOOD_GRIP paid=54.000 ") == text.count("REEL_START ") == 1
+    if coast:
+        assert all(r["attached"] for r in rows[1:7])
+        assert rows[6]["y"] < rows[0]["y"] - 45
+        assert rows[5]["paid"] > rows[4]["paid"]
+        assert re.search(r"WOOD_FLOOR step=\d+ rest=0 on=1 ok=0 ", text)
+        assert text.count("WOOD_ROLLBACK ") == 1 and rows[-2]["ground"]
+        assert not rows[-2]["attached"] and rows[-1]["energy"] == rows[6]["energy"]
+        return
     if seam:
         assert rows[1]["attached"] and min(r["y"] for r in rows) < rows[0]["y"] - 5
         failed, = re.findall(r"WOOD_FLOOR step=(\d+) rest=0 on=1 ok=0 ", text)
@@ -104,7 +119,7 @@ def run(key, mode):
     if log.exists() or folder.exists():
         raise FileExistsError(key)
     beam = mode in ("first", "third")
-    options = (mode == "low", mode.endswith("third"), mode.startswith("seam"))
+    options = (mode == "low", mode.endswith("third"), mode.startswith("seam"), mode=="coast")
     script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(*options)
     command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
                "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
@@ -130,6 +145,6 @@ def run(key, mode):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key")
-    parser.add_argument("mode", choices=("wood", "woodthird", "seam", "seamthird", "low", "first", "third"))
+    parser.add_argument("mode", choices=("wood", "woodthird", "coast", "seam", "seamthird", "low", "first", "third"))
     args = parser.parse_args()
     run(args.key, args.mode)

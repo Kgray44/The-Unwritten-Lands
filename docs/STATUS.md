@@ -14,7 +14,11 @@
 
 ## Woodland grip and Workshop winch
 
-**Grip168A FAIL at `937adf36`.** The shot struck the Bower at 214.21 cm, closed and paid 54 J. At frame 1239 the line released immediately after ground step 106, before a useful pull. Native movement resumed. Keep the released beam regression separate. New portable machine checks and Windows qualification remain pending.
+**PASS in solo UE 5.9 standalone Development Editor at `31765358` for a short pull, manual release and both beam ascents. Windows NOT RUN.** Grip168E and F used one checked starting mark per run, ordinary input and real contact. Under power the character advanced 8.74 and 8.30 cm along the approach axis at the pre-brake reading. After coasting, payout, recall and recovery, total travel along that axis was 59.97 and 57.05 cm. Closure plus line work used 98.24 and 94.95 J. Both returned to native ground movement. Grip168G struck low at 105.30 cm with no charge or attachment. Grip168J and K repeated the one-press beam ascent to grounded deck release in both views. H opened Journey Together and never reached the test.
+
+**Longer coast limitation.** Grip168B held wind for one tick longer and crossed a change of slope on slack line. The transfer stopped at step 197, kept the accepted energy and returned to walking automatically, before the intended manual recall. The original sequence remains in `WoodGrip.py` as `coast`. E and F ended winding one 24 Hz tick earlier to test manual release on one supported face. Continuous pulls across changes of slope remain unqualified.
+
+**Grip168A FAIL at `937adf36`.** The shot struck the Bower at 214.21 cm, closed and paid 54 J. At frame 1239 the line released immediately after ground step 106, before a useful pull. Native movement resumed. The grounded take-up correction brakes excess rotor speed at contact. The later E and F runs above cover this case.
 
 ### Wildwood
 
@@ -24,16 +28,22 @@ Core reviewed the Tether work through `7ad98f8a7` and integrated the filtered Tr
 
 * First witness in the mixed Wildwood is 876183355565 near local (56.27, −5.33) m. The test sets the initial stance once and aims from the actual camera. It never supplies a hit. Gameplay uses the current population and never selects that ID by script.
 * Run `Tests/Equipment/CheckLine.ps1 -MachineOnly` with a fresh Line job, then build Development Editor. Use `python -B Tests/Equipment/WoodGrip.py Grip168A wood` and distinct keys for `woodthird`, `low`, `seam`, `seamthird`, `first` and `third`. Require same-item contact, grounded motion, brake, payout, recall and return to walking. A low strike must hit the intended trunk and spend nothing. A refused surface transition must roll back before releasing movement. Keep `-NoWoodlandGrip` as a beam control.
-* Both archived one-press ascents Pier147J and Pier147K passed the current verifier. They predate this change. Repeat them in both views. Review the closure, shoes, line, opening and landing in motion.
+* Both archived one-press ascents Pier147J and Pier147K passed the current verifier. Grip168J and K repeated them after the change. Review the closure, shoes, line, opening and landing in motion.
 
 ### Workshop
 
 In solo Windward on open dry ground, use **F10 → Workshop → Winch guide** beneath Leave. The player fits each part. Assemble the starter, generator, charge switch and battery. **W** chooses wiring. Connect two posts, then confirm. **C** cranks or brakes inside the Workshop. Open the charge switch before braking. Fit the separate motor, supported 20 and 40 tooth gears, 5 cm drum and guided 4 kg load. Wire the roller limit in series with the run switch. The load should open the contact, then stay on the brake while isolated. Reverse the motor leads at rest to lower.
 
-The native checks cover battery identity, current limits, generator isolation, water drive, stall torque and bearing drag. The guided demonstration uses the hand crank. Field hydro charging, a powered timber move and disk restoration are unverified. The portable machine record preserves a held load and requires fresh admission. It is not connected to the journey save.
+**Hoist168B PASS in solo UE 5.9 standalone Development Editor at `bdc25cbf`.** Ordinary Workshop inputs on the same board charged the battery from zero to 401.21 J, assembled the transmission and made seven physical connections. With Run still closed, the upper switch opened at a held height of 38.30 cm and 39.23 N tension. Opening Run and reversing at rest preserved height and battery energy at 251.42 J. The six-wire descent returned the load to the bed. The deliberate long powered hold there depleted the battery. The upper cutoff is automatic. The lower stop still needs the player to open Run. At 1280 × 720 the placement hint and switch label fit the dark backing. No controller or saved-machine result.
 
-* Run `python -B Tests/WayfinderII/RunWinch.py Hoist168A` after the portable cases pass. Repeat under a fresh name with `--resume` for exit and return within one session. Verify the full circuit, switch travel and reverse, inspect the guide during placement, and retain the original lamp route.
-* Reviewers caught the missing third-person tree case, repeated blocked foot movement, placement guidance and early charging cue. All nine command sequences were generated with ordered, distinct input frames. Input sequences alone establish no play result.
+**Hoist168A FAIL at `31765358`.** The real Workshop charged the pack to 401.21 J and raised the load. The first post-lift switch observation failed. The MSVC fixture reproduced an energy trip at 0.383018 m. At 0.00280118 rad/s the brake stopped the isolated rotor within one step but the load continued to receive credit for a whole movement interval.
+
+**TestElectricWinch PASS on the corrected drive in `bdc25cbf`.** A single MSVC diagnostic under the Core lease covered 30, 60 and 120 Hz. Each geared 5 cm drum lifted 4 kg to 0.383018 m. Charging delivered 401.21 J, the brake held with 251.42 J remaining, and lowering took about 6.33 s. **Open Run when the load lands.** Leaving the stalled motor powered to 22 seconds consumed the remaining 172 J as heat. Removing the upper limit from the circuit allowed travel past it. The direct 5 cm and geared 8 cm variants stalled at 4 kg.
+
+The larger machine suite including water drive remains pending. The guided demonstration uses the hand crank. Field hydro charging, a powered timber move and disk restoration are unverified. The portable machine record preserves a held load and requires fresh admission. It is not connected to the journey save.
+
+* Use `python -B Tests/WayfinderII/RunWinch.py Hoist168C` with an unused name. Repeat under a fresh name with `--resume` for exit and return within one session. Verify the full circuit, switch travel and reverse, inspect the guide during placement, and retain the original lamp route.
+* Reviewers caught the missing third-person tree case, repeated blocked foot movement, placement guidance and early charging cue. The coast route retains the original slope rejection. The winch test checks the actual installed parts and every control response.
 
 ## Motion and terrain checks
 

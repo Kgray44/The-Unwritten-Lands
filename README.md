@@ -2,7 +2,7 @@
 
 **[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The experimental crowns remain separate from saved worlds.
 
-**[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · In source for testing. The Wildwood trial targets a straight section of a mature Bower maple. The Workshop guide covers charging, gearing and wiring the upper limit. These features are not in Windows 167.
+**[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · A short pull on a mature Bower maple passed in both perspectives in the standalone editor. A slope change may release the grip. In solo Unreal testing, **F10 → Workshop → Winch guide** led through charging, gearing, wiring a working upper limit and lowering 4 kg. Open Run at the bed to save the battery. These features are not in Windows 167.
 
 **[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Windows 167. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
 
