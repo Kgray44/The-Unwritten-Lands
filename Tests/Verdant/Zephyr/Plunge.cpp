@@ -62,6 +62,28 @@ static void Direction()
     assert(i==4);
 }
 
+static void Reentry()
+{
+    unsigned clipped=0;
+    for (double v:{-15.,0.,25.,53.,70.,86.,109.})
+    for (double h:{.5,3.,6.})
+    for (double t:{.42,.6,.72,.94})
+    {
+        const double life=P::MistTime(v,h,t);
+        const auto depth=[&](double age)
+        {
+            return h+(v+165./1.8)*(1.-std::exp(-1.8*age))/1.8-165.*age/1.8;
+        };
+        assert(life>0. && life<=t && depth(life)>=-1.e-6);
+        if (life<t)
+        {
+            ++clipped;
+            assert(depth(life+.001)<0.);
+        }
+    }
+    assert(clipped>0 && clipped<84);
+}
+
 static unsigned Minute(double range)
 {
     P::Source emitter;
@@ -74,6 +96,11 @@ static unsigned Minute(double range)
             assert(p.Start.Finite() && p.Velocity.Finite() && p.Start.Z>130.);
             assert(p.Life>0 && p.Life<1.1 && p.Size<=8.);
             assert(p.Opacity>0. && p.Opacity<=(p.Mist ? .0861f : .82f));
+            if (p.Mist)
+            {
+                const double z=p.Start.Z+(p.Velocity.Z+165./1.8)*(1.-std::exp(-1.8*p.Life))/1.8-165.*p.Life/1.8;
+                assert(z>=f.Pool.Height-.0001);
+            }
             veils+=unsigned(p.Mist);
         });
         total+=n;
@@ -86,6 +113,7 @@ static unsigned Minute(double range)
 
 int main()
 {
+    Reentry();
     Vetoes();
     Direction();
     const auto nearCount=Minute(650.),middle=Minute(1700.),farCount=Minute(3000.);

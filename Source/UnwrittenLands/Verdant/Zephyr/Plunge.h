@@ -53,6 +53,27 @@ inline Budget Allow(const Feed& f,Point eye,double density,int spare)
             strength,fade};
 }
 
+// Spindrift integrates vertical mist velocity with 165 cm/s^2 and drag
+// 1.8/s. Match that same path at the impact datum. No ongoing water query.
+// Bisect only when the planned lifetime would submerge the wisp centre.
+inline double MistTime(double speed,double height,double duration)
+{
+    const auto z=[&](double t)
+    {
+        constexpr double terminal=165./1.8;
+        return height+(speed+terminal)*(-std::expm1(-1.8*t)/1.8)-terminal*t;
+    };
+    if (z(duration)>=0.) return duration;
+    double lo=0.,hi=1.; // max proposed duration is 0.94 s
+    for (int i=0;i<10;++i)
+    {
+        const double mid=(lo+hi)*.5;
+        if (z(mid)>=0.) lo=mid;
+        else hi=mid;
+    }
+    return lo;
+}
+
 struct Source
 {
     double Next{},Last=-1.;
@@ -95,12 +116,14 @@ struct Source
             const double side=2.*Draw()-1.;
             const Point rim=axis*(.13+.57*Draw())+lateral*(.8*side+.2*bias);
             const Point tangent=rim-normal*normal.Dot(rim);
-            const Point start=f.ImpactCm+normal*3.+tangent*(extent*Draw());
+            Point start=f.ImpactCm+normal*3.+tangent*(extent*Draw());
+            start.Z=std::max(f.Pool.Height+.5,start.Z);
             const double lift=(mist ? 53.+56.*Draw() : 95.+186.*Draw())*(.47+.53*strength);
             const double push=(mist ? 56. : 140.)*(.28+.72*strength);
             const Point v=normal*lift+tangent*push+f.Pool.Flow*.34;
-            const double life=mist ? .42+.28*Draw()+.24*f.Humidity :
-                Coast::Reentry(std::max(0.,v.Z),std::max(.5,start.Z-f.Pool.Height));
+            const double h=start.Z-f.Pool.Height;
+            const double life=mist ? MistTime(v.Z,h,.42+.28*Draw()+.24*f.Humidity) :
+                Coast::Reentry(std::max(0.,v.Z),h);
             const double alpha=b.Fade*strength*(mist ? .051+.035*f.Humidity : .54+.27*Draw());
             submit(Launch{start,v,-float(.03*Draw()),float(life),
                    float(mist ? 4.+4.*Draw() : .55+1.08*Draw()),float(alpha),
