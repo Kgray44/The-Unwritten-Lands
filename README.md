@@ -4,6 +4,8 @@
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
 
+[Latest Radiance checks](docs/STATUS.md#147-radiance-checks) · [Internal resolution](docs/returns/Radiance/Resolution.md) · [Workshop wire trails](docs/returns/Radiance/After.md)
+
 [First Radiance comparison](docs/returns/Radiance/R1.md) follows the moving cape in Wildwood and restored Workshop wiring. Windows 145 keeps its original camera and cloth. In the next Development build, walking and Workshop cameras default to zero blur. You can still set a blur amount. Reduced motion suppresses it. The solo Development cape now supplies previous vertex positions to the renderer. Launch with `-StockCapeMotion` to compare the original wool. Surviving Workshop wires keep their shape during deletion and Undo. The new wire material remains experimental. See the [measurements and limitations](docs/STATUS.md).
 
 **Wildwood grapple in development** · In solo Wildwood, stay at the arrival point, switch to first person with **V** if needed and press **6**. Hold right mouse and aim straight up at the brass beam. Fire with left mouse, release after the catch, then press and hold again to wind. Release to brake. Hold **S** to lower or press **W** near the top to step onto the deck. **7** recalls and **6** stows. The beam supports a powered ascent. Natural catches cannot lift you. Use first person for the lift. The third-person test dropped the line before reaching the deck.
