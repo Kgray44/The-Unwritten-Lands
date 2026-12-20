@@ -38,7 +38,9 @@ class Edge(unittest.TestCase):
 
     def test_refusals(self):
         base=log()
+        self.assertEqual(EDGE_SHOTS,(*range(1394,1415),1426))
         for bad in (log(1408),log(1415),base+base,
+                    base.replace("Frame 1403","Frame 1503"),
                     base.replace("Frame 1413","Frame 1414"),
                     base.replace("Frame 1414","Frame 1415"),
                     base.replace("[413]LogTemp","[431]LogTemp"),

@@ -1,10 +1,10 @@
-"""Check the seven late ReelWalk --edge shots. Use alongside Core's route verifier."""
+"""Check the continuous release, step and landing ReelWalk --edge shots. Use alongside Core's route verifier."""
 import argparse
 import math
 from pathlib import Path
 import re
 
-FRAMES = (*range(1409,1415),1426)
+FRAMES = (*range(1394,1415),1426)
 PREFIX = re.compile(r"^\[[^\]]+\]\[\s*(\d+)\]")
 SHOT = re.compile(r'CsvExecCommand : Shot ShowUI" \[Frame (\d+)\]')
 IMAGE = re.compile(r'Tracing Screenshot "([^"]+)" taken with size: (\d+) x (\d+)')
@@ -129,7 +129,7 @@ def verify(text,third=True):
         if m:
             rows.append((index,int(m[1]),line))
     shots = [(i,k,int(m[1])) for i,k,line in rows if (m:=SHOT.search(line)) and int(m[1]) in FRAMES]
-    require(tuple(f for _,_,f in shots)==FRAMES,"expected shots 1409-1414,1426 once in order")
+    require(tuple(f for _,_,f in shots)==FRAMES,"expected shots 1394-1414,1426 once in order")
     result = []
     images = set()
     for start,tick,f in shots:
@@ -155,7 +155,7 @@ def verify(text,third=True):
         result.append(row)
     finish = [(i,t) for i,t,line in rows if "REEL_STEP finished=1" in line]
     require(len(finish)==1 and shots[0][0]<finish[0][0]<shots[-1][0] and
-            finish[0][1] in [r["tick"] for r in result[:-1]],"missing raised step endpoint")
+            finish[0][1] in [r["tick"] for r in result if 1409<=r["csv"]<=1414],"missing raised step endpoint")
     require(any(t==result[-1]["tick"] and "REEL_READ grounded=1 deck=1 claimed=0" in line
                 for _,t,line in rows),"missing grounded deck read at 1426")
     for r in result:
@@ -172,4 +172,4 @@ if __name__=="__main__":
         print(r["csv"],r["image"],r["rect"],"eye / closest corner cm",
               round(r["gap"][0],3),round(min(r["gap"][1:]),3),"blocked",r["blocked"],
               "cut",r["cut"],"step end",int(r["finished"]))
-    print("PASS seven pier camera samples. Inspect the original images and the separate ReelWalk result.")
+    print("PASS complete pier camera sequence. Inspect the original images and the separate ReelWalk result.")

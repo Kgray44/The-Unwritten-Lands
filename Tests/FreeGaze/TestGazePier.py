@@ -19,7 +19,7 @@ def row(frame,first=False,x=-63,y=22,z=380,near=4,dx=0.,dy=0.):
 
 def session(first=False,finish=1412):
     lines=['REEL_SITE base=X=0 Y=0 Z=100 low=0']
-    for f in [1394,1395,*FRAMES]:
+    for f in FRAMES:
         k=(f+1)%1000
         prefix=f"[2026.12.20-00.41.22:961][{k:3d}]"
         lines.append(prefix+f'LogCsvProfiler: Display: CSVEvent "CsvExecCommand : Shot ShowUI" [Frame {f}]')
@@ -39,14 +39,18 @@ class Pier(unittest.TestCase):
             for finish in (1409,1411,1412,1413,1414):
                 readings=verify(session(first,finish),not first)
                 self.assertEqual([r["csv"] for r in readings if r["finished"]],[finish])
-                self.assertEqual(len(readings),7)
+                self.assertEqual(len(readings),22)
 
     def test_incomplete(self):
+        for finish in (1394,1405,1426):
+            with self.assertRaises(ValueError):
+                verify(session(finish=finish))
         s=session()
         for a,b in [
             ("REEL_SITE base=",""),
             ('[Frame 1412]','[Frame 1411]'),
             ("frame=4413","frame=4412"),
+            ("frame=4404 ok=1","frame=4404 ok=0"),
             ("[413]LogTemp: Display: GAZE_PIER","[414]LogTemp: Display: GAZE_PIER"),
             ("first=0","first=1"),
             ('Shot1411" taken with size: 1280 x 720','Shot1411" taken with size: 1281 x 720'),

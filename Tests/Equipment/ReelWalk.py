@@ -5,7 +5,7 @@ import re
 from GrappleWalk import book_route
 
 
-EDGE_SHOTS = (*range(1394,1399), *range(1409,1415), 1426)
+EDGE_SHOTS = (*range(1394,1415), 1426)
 
 
 def route(low=False, third=False, landing=False, recall=False, edge=False):
@@ -115,8 +115,7 @@ def check_edge(text):
             if event in line:
                 events.setdefault(event,[]).append(tag)
     assert tuple(shots)==EDGE_SHOTS
-    for first,last in ((1394,1398),(1409,1414)):
-        assert all((shots[f+1]-shots[f])%1000==1 for f in range(first,last))
+    assert all((shots[f+1]-shots[f])%1000==1 for f in range(1394,1414))
     start,=events.get("REEL_HANDOFF clear=1",[])
     end,=events.get("REEL_STEP finished=1",[])
     grounded=events.get("REEL_READ grounded=1 deck=1 claimed=0",[])
