@@ -5,7 +5,9 @@ import re
 from GrappleWalk import book_route
 
 
-def route(low=False, third=False):
+def route(low=False, third=False, landing=False):
+    if landing and low:
+        raise ValueError("A blocked handoff cannot test the deck drop")
     # Keep the player on the surveyed arrival clearing. The standard walk
     # would carry the character uphill before the station can be checked.
     seq = [book_route("menu","Wildwood").split("831:Input.+key W,")[0].rstrip(",")]
@@ -47,6 +49,11 @@ def route(low=False, third=False):
         tap(1401,"Six")
         tap(1405,"LeftMouseButton")
     show(1412)
+    if landing:
+        # On Pier146F the horizontal sweep finished during the frame 1412
+        # shot. Prove the input lands inside the falling interval on replay.
+        tap(1413,"Six")
+        show(1414)
     mark(1426,"Read")
     if low:
         # The failed step must leave the line intact. Lower to the original
@@ -68,11 +75,11 @@ def route(low=False, third=False):
     return ",".join(sorted(",".join(seq).split(","),key=lambda item:int(item.split(":")[0])))
 
 
-def verify(text,low=False,third=False):
+def verify(text,low=False,third=False,landing=False):
     assert "LogExit: Exiting" in text and "-TetherRig" in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED",text)
     commands=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
-    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third)
+    assert ",".join(f"{t}:{cmd}" for cmd,t in commands)==route(low,third,landing)
     assert text.count("REEL_SITE base=")==text.count("REEL_START mass=")==1
     assert re.search(rf"REEL_SITE .* low={int(low)}\b",text)
     assert re.search(rf"TETHER_CUE .*cue=5 stage=3 .*first={int(not third)}\b",text)
@@ -141,6 +148,12 @@ def verify(text,low=False,third=False):
     else:
         assert "REEL_HANDOFF clear=1" in text and "REEL_STEP finished=1" in text
         assert marks[3:]==[(1,1,0),(1,1,0)]
+        if landing:
+            events=["REEL_STEP finished=1","REEL_LANDING pending=1 draw=1 deck=0",
+                    "REEL_LANDING pending=0 draw=0 deck=1","TETHER_STOW "]
+            assert all(text.count(event)==1 for event in events)
+            offsets=[text.index(event) for event in events]
+            assert offsets==sorted(offsets)
     print("PASS low roof" if low else "PASS field hoist",above,"cm",last,"J",marks[-1])
 
 
@@ -148,9 +161,10 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--low",action="store_true")
     p.add_argument("--third",action="store_true")
+    p.add_argument("--landing",action="store_true")
     p.add_argument("--log",type=Path)
     a=p.parse_args()
     if a.log:
-        verify(a.log.read_text(errors="replace"),a.low,a.third)
+        verify(a.log.read_text(errors="replace"),a.low,a.third,a.landing)
     else:
-        print(route(a.low,a.third))
+        print(route(a.low,a.third,a.landing))

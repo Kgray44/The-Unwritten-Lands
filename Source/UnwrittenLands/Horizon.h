@@ -761,7 +761,7 @@ public:
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool InspectPier(AIsland& Island,const FString& Command);
 #endif
-    bool GrappleGrip(FVector& Left,FVector& Right) const;
+    bool GrappleGrip(FVector& Left,FVector& Right,TOptional<FQuat>& Retained) const;
     bool GrappleSight(bool& Seated) const;
     bool ReadGrappleHint(struct FGrappleHint& Out) const;
     bool GrappleInHand() const { return Grapple.IsValid(); }

@@ -1709,11 +1709,12 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 Display=Gear ? Gear->NearBody.Get() : nullptr;
             }
             FVector Left,Right;
+            TOptional<FQuat> RetainedGrip;
             float Lift=0.f;
             if (IsValid(Display) && Display->IsRegistered() && Display->IsVisible() && !Display->bOwnerNoSee &&
                 Display->GetSkeletalMeshAsset()==Asset &&
                 (!Kit || (Kit->CameraPhase()==0 && !Kit->GripTargets(Left,Right,Lift))) &&
-                PC->GrappleGrip(Left,Right) && !Left.ContainsNaN() && !Right.ContainsNaN())
+                PC->GrappleGrip(Left,Right,RetainedGrip) && !Left.ContainsNaN() && !Right.ContainsNaN())
             {
                 FPose Grip{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
                 const auto& Mesh=Body->GetComponentTransform();
@@ -1742,7 +1743,7 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                 if (NearTool && Brace)
                 {
                     const auto& View=PC->PlayerCameraManager->GetCameraCacheView();
-                    const FQuat Sight=View.Rotation.Vector().ToOrientationQuat();
+                    const FQuat Sight=RetainedGrip.Get(View.Rotation.Vector().ToOrientationQuat());
                     const FVector Along=Mesh.InverseTransformVectorNoScale(Sight.GetAxisX());
                     // The 16 cm forward, 4 cm raised foregrip passes vertical
                     // at 75.96 degrees. Up cross Axis reverses at that point.
@@ -1772,12 +1773,12 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
                     const FVector Fingers=Axis*.45+Across*.89;
                     bool Held=Grip.SupportGrip(false,Mesh.InverseTransformPosition(Left),
                         Fingers,(Axis^Across)^Fingers);
-                    // Both targets come from the independent body or eye grip.
-                    // The lowered tool rotates around the same right palm.
+                    // Follow the locked thrower through a look-down or recall.
+                    // A free tool still lowers around the original palm.
                     if (IsValid(PC->PlayerCameraManager))
                     {
                         const auto& Eye=PC->PlayerCameraManager->GetCameraCacheView();
-                        const FQuat Look=Eye.Rotation.Vector().ToOrientationQuat();
+                        const FQuat Look=RetainedGrip.Get(Eye.Rotation.Vector().ToOrientationQuat());
                         Held=Grip.SupportGrip(true,Mesh.InverseTransformPosition(Right),
                             Mesh.InverseTransformVectorNoScale(Look.GetAxisX()),
                             Mesh.InverseTransformVectorNoScale(-Look.GetAxisZ())) || Held;

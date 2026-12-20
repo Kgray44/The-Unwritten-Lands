@@ -41,7 +41,8 @@ struct FGrappleHost
     TWeakObjectPtr<UGenesisTerrain> Surface;
     FGuid World;
     uint64 Revision=0, Generation=0, LastCue=0;
-    bool Neutral=false, FireDown=false;
+    bool Neutral=false, FireDown=false, AwaitingDeck=false;
+    bool Crossing() const {return AwaitingDeck || (Ascent && Ascent->OnEdge());}
     FVector Last=FVector::ZeroVector;
     TSharedPtr<GrappleMovement::FAscent> Ascent;
     TWeakObjectPtr<AHorizonController> Driver;
@@ -114,10 +115,10 @@ struct FGrappleHost
 };
 #endif
 
-bool AHorizonController::GrappleGrip(FVector& Left,FVector& Right) const
+bool AHorizonController::GrappleGrip(FVector& Left,FVector& Right,TOptional<FQuat>& Retained) const
 {
 #if UE_BUILD_DEVELOPMENT
-    return Grapple && Grapple->Walker.Get()==GetPawn() && Grapple->Tool.GripTargets(Left,Right);
+    return Grapple && Grapple->Walker.Get()==GetPawn() && Grapple->Tool.GripTargets(Left,Right,Retained);
 #else
     return false;
 #endif
@@ -161,7 +162,7 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         TrainingPier->Walker.Get()==GetCharacter() &&
         FVector::DistSquared2D(GetCharacter()->GetActorLocation(),TrainingPier->Base)<=30.*30.;
     Out.Claimed=H.Tool.Claimed();
-    Out.Crossing=H.Ascent && H.Ascent->OnEdge();
+    Out.Crossing=H.Crossing();
     Out.PaidM=H.Tool.PaidMetres();
     Out.ReachM=H.Parts.ReachM;
     Out.EnergyJ=ReelEquipment.EnergyJ;
@@ -226,7 +227,21 @@ void AHorizonController::UpdateCameraManager(float Dt)
     const bool Recall=WasInputKeyJustPressed(EKeys::Seven) || WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left);
     // The rope has already been released on a supported step. Consume
     // further equipment edges until the foot lands or the sweep fails.
-    const bool Crossing=Grapple && Grapple->Ascent && Grapple->Ascent->OnEdge();
+    if (Grapple && Grapple->AwaitingDeck)
+    {
+        // The sweep completed above the deck. Gravity and normal locomotion
+        // own the final drop. Disarm the tool only during that short gap.
+        const bool Current=TrainingPier && TrainingPier->Current(*WalkerPawn);
+        const bool Landed=Current && Move->IsMovingOnGround() && Move->CurrentFloor.IsWalkableFloor() &&
+            Move->CurrentFloor.HitResult.GetComponent()==TrainingPier->Deck.Get();
+        const bool Above=Current && WalkerPawn->GetActorLocation().Z-
+            WalkerPawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()>=TrainingPier->Base.Z+TrainingPier->Height-1.;
+        Grapple->AwaitingDeck=!Landed && Above && Move->IsFalling() && Move->Velocity.Z<=0.;
+        if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")) && (Draw || !Grapple->AwaitingDeck))
+            UE_LOG(LogTemp,Display,TEXT("REEL_LANDING pending=%d draw=%d deck=%d"),
+                int(Grapple->AwaitingDeck),int(Draw),int(Landed));
+    }
+    const bool Crossing=Grapple && Grapple->Crossing();
     if (Crossing) Grapple->CancelInput();
     if (!Crossing && Grapple && Recall && Focus)
     {
@@ -402,6 +417,7 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
         Walker->GetActorLocation().Equals(Before,.01) &&
         Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
             Focus,Wind,Lower,WasInputKeyJustPressed(EKeys::W),ReelEquipment)) return;
+    Held->AwaitingDeck=Motion->FinishedStep();
     Held->Tool.Release();
     Held->EndMotion();
 #endif

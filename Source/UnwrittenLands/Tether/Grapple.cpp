@@ -427,11 +427,14 @@ uint64 FGrapple::CueSerial() const { return Device ? Device->Shot.Serial : 0; }
 double FGrapple::PaidMetres() const { return Device ? Device->Shot.Read().Current.PaidM : 0.; }
 double FGrapple::SlackMetres() const { return Device ? Device->Shot.Read().SlackM : 0.; }
 FVector FGrapple::HeadLocation() const { return Device ? Unreal(Device->Shot.Head) : FVector::ZeroVector; }
-bool FGrapple::GripTargets(FVector& Left, FVector& Right) const
+bool FGrapple::GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Retained) const
 {
+    Retained.Reset();
     if (!Device) return false;
     Left = Device->Pose.TransformPosition(FFieldThrower::LeftGrip);
     Right = Device->Pose.TransformPosition(FFieldThrower::RightGrip);
+    if (Device->MountOffset && (Device->Shot.Mode==EStage::Seated || Device->Shot.Mode==EStage::Recall))
+        Retained=Device->Pose.GetRotation();
     return true;
 }
 

@@ -17,7 +17,7 @@ class FAscent
     double RadiusCm=0.;
     double RestFeet=0.;
     bool OwnsMode=false;
-    bool Stepping=false;
+    bool Stepping=false,ReachedDeckEdge=false;
     double StepEnd=0.;
     static FVector Vector(L::Point P) { return {P.X,P.Y,P.Z}; }
     bool Path(ACharacter& Player,const L::Stamp& Tag,const FVector& A,const L::End& B) const
@@ -116,6 +116,7 @@ public:
             Move->Mass,Shot.PaidM,Cable.SlackM,Gear.EnergyJ);
         return true;
     }
+    bool FinishedStep() const {return ReachedDeckEdge;}
     bool OnEdge() const {return Stepping && OwnsMode;}
     void Brake() {Rig.Input(false,false,false);}
     bool Update(ACharacter& Player,Tether::FGrapple& Tool,double Dt,bool Focus,bool Wind,bool Lower,bool Forward,FReelRecord& Gear)
@@ -135,6 +136,7 @@ public:
             if (Hit.bBlockingHit || Hit.bStartPenetrating ||
                 !Player.GetActorLocation().Equals(Start+FVector(Dx,0,0),.01)) return false;
             if (Player.GetActorLocation().X<StepEnd-.01) return true;
+            ReachedDeckEdge=true;
             UE_LOG(LogTemp,Display,TEXT("REEL_STEP finished=1"));
             return false;
         }
