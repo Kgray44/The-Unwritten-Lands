@@ -57,6 +57,14 @@ struct FWorkshopVelocity
 
 struct FWorkshopLead
 {
+    // Per call, including the no-upload and stock-finish paths. A successful
+    // PublishBoard can still mean its fallback writer ran without UV history.
+    struct FSubmission
+    {
+        bool Reset=false;
+        bool ScreenGap=false;
+    };
+
     TUniquePtr<Radiance::FLeadHistory> History;
     float LastScreen=-1.f;
     uint64 LastSubmission=MAX_uint64;
@@ -75,8 +83,9 @@ struct FWorkshopLead
     }
 
     bool Publish(FStrandMesh& Span,bool Redraw,UMaterialInterface* Original,
-                 UMaterial* Trial,Radiance::FLeadSample Sample)
+                 UMaterial* Trial,Radiance::FLeadSample Sample,FSubmission& Out)
     {
+        Out={Sample.bReset,false};
         auto* Mesh=Span.LiveMesh();
         const auto* Section=Mesh ? Mesh->GetProcMeshSection(0) : nullptr;
         constexpr int Count=Radiance::FLeadHistory::VertexCount;
@@ -84,6 +93,7 @@ struct FWorkshopLead
             Mesh->bHiddenInGame || !Section || Section->ProcVertexBuffer.Num()!=Count ||
             (History && (!Mesh->IsMeshSectionVisible(0) || Mesh->GetMaterial(0)!=Trial)))
         {
+            Out.Reset=true;
             Stop(Span,Original);
             return Redraw && Span.Publish();
         }
@@ -92,9 +102,15 @@ struct FWorkshopLead
         const float Screen=Mesh->GetLastRenderTimeOnScreen();
         // The game thread only sees completed visibility timestamps. Break
         // correspondence on a missing update rather than extrapolate motion.
-        Sample.bReset|=!History || (Sample.Frame!=LastSubmission && (Screen<0.f || Screen<=LastScreen));
+        const bool NewFrame=Sample.Frame!=LastSubmission;
+        Out.ScreenGap=NewFrame && (Screen<0.f || Screen<=LastScreen);
+        Sample.bReset|=!History || Out.ScreenGap;
         Sample.Mesh=Mesh->GetUniqueID();
         if (!History) History=MakeUnique<Radiance::FLeadHistory>();
+        // Fail closed until the trial upload actually succeeds. A skipped
+        // submission also breaks pairing inside TShapeHistory::Submit, even
+        // if the mesh kept drawing and its screen timestamp advanced.
+        Out.Reset=true;
         return Span.PublishBoard(Redraw,[&](UProceduralMeshComponent& Target,const TArray<FVector>& Points,
             const TArray<FVector>& Normals,const TArray<FProcMeshTangent>& Tangents,bool Visible)
         {
@@ -110,7 +126,12 @@ struct FWorkshopLead
                     Target.UpdateMeshSection(0,Points,Normals,{},UV1,UV2,{},{},Tangents);
                     return true;
                 });
-            if (Sent) {LastScreen=Screen;LastSubmission=Sample.Frame;}
+            if (Sent)
+            {
+                Out.Reset=Sample.bReset || (NewFrame && (!Sample.Frame || Sample.Frame-1!=LastSubmission));
+                LastScreen=Screen;
+                LastSubmission=Sample.Frame;
+            }
             else Stop(Span,Original);
             return Sent;
         });

@@ -46,7 +46,14 @@ struct FWorkshopArt
     {
         if (!Motion.Camera.IsSet()) return;
         Motion.Camera.Reset();
-        for (auto& Cord:Cords) Cord.Velocity.Stop(Cord.Span,Coating.Get());
+        for (auto& Cord:Cords)
+        {
+            // A pause or lost trial shader can suspend the adapter without
+            // a Present this frame. Invalidate only its previously bound tag.
+            if (Cord.Velocity.History && Cord.Id && Observing())
+                Radiance::Track(Cord.Span.LiveMesh(),0,48,FName(TEXT("Lead"),int32(Cord.Id)+1),true);
+            Cord.Velocity.Stop(Cord.Span,Coating.Get());
+        }
     }
 #endif
 
@@ -238,13 +245,14 @@ struct FWorkshopArt
             const auto& W=L.Cables[I];
             const auto& Move=Continuity.Items[I];
             const bool Boundary=Rebound || (Retarget && !(Trial && Changed && Move.Retained));
+            FWorkshopLead::FSubmission Submission;
             bool Published=false;
             if (!Field && Motion.Camera.IsSet() && Binding && !Held && Cord.Exposed && Cord.Id==W.Id)
             {
                 // Defer the flush decision until after pair contacts. A final
                 // motion and a zero-motion flush must never race in one frame.
                 Published=Cord.Velocity.Publish(Cord.Span,Redraw[I],Coating.Get(),Motion.Finish.Get(),
-                    {GFrameCounter,Binding,W.Id,0,Boundary || Motion.Cut});
+                    {GFrameCounter,Binding,W.Id,0,Boundary || Motion.Cut},Submission);
             }
             else
             {
@@ -259,14 +267,18 @@ struct FWorkshopArt
                 // Keep the original broad reset in the control. Never pair
                 // a restored, moved, recut or previewed lead across a gap.
                 const bool Reset=Boundary || (!Installed && Retarget);
+                // Physical continuity is independent of the previous-shape
+                // sample. A stale screen stamp must not masquerade as an edit.
+                const bool TrackReset=Reset || Submission.Reset;
                 Radiance::Track(Installed ? Cord.Span.LiveMesh() : nullptr,0,48,
-                    FName(TEXT("Lead"),int32(W.Id)+1),Reset);
+                    FName(TEXT("Lead"),int32(W.Id)+1),TrackReset);
                 if (Changed)
                     UE_LOG(LogTemp,Display,TEXT("MOTION_REBIND f=%llu id=%u fromSlot=%d toSlot=%d retained=%d"),
                         GFrameCounter,W.Id,Move.From,I,int32(Retained));
                 if (Installed && (Retarget || Rebound || Published))
-                    UE_LOG(LogTemp,Display,TEXT("MOTION_LEAD f=%llu id=%u from=%u.%d to=%u.%d reset=%d awake=%d"),
-                        GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Reset),int32(Cord.Span.Awake()));
+                    UE_LOG(LogTemp,Display,TEXT("MOTION_LEAD f=%llu id=%u from=%u.%d to=%u.%d reset=%d awake=%d trackReset=%d screenGap=%d"),
+                        GFrameCounter,W.Id,W.A,int32(W.From),W.B,int32(W.To),int32(Reset),int32(Cord.Span.Awake()),
+                        int32(TrackReset),int32(Submission.ScreenGap));
             }
 #else
             if (Redraw[I]) Cord.Span.Publish();
