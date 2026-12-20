@@ -101,7 +101,7 @@ static void RiverWalk(AHorizonController& PC)
     if (T==264) Press(EKeys::Up);
     static const FString Return=[]{
         FString Keys;
-        if (!FParse::Value(FCommandLine::Get(),TEXT("RiverReturn="),Keys)) Keys=TEXT("RLRLRLRLRLRLRLRLRLRL");
+        if (!FParse::Value(FCommandLine::Get(),TEXT("RiverReturn="),Keys)) Keys=TEXT("LRRLLRLRLRLRLRRLRL");
         return Keys.Left(38);
     }();
     const int At=T-304;

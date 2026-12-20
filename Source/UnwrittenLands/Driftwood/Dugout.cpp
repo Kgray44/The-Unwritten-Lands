@@ -1,4 +1,5 @@
 #include "Dugout.h"
+#include "GameFramework/PlayerInput.h"
 #include "WetWood.h"
 #include "../Hydrology/HullV1.h"
 #include "../Camera/FreeGazeCamera.h"
@@ -408,6 +409,12 @@ void ADugout::Unseat(ACharacter& Walker)
 {
     if (Walker.GetAttachParentActor()==this) Walker.DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
     Walker.SetActorRotation(FRotator(0,Walker.GetActorRotation().Yaw,0));
+    // Down and the other arrows are movement keys on foot. Recovery
+    // can interrupt a held reverse stroke far from its planned release.
+    if (auto* Driver=Cast<APlayerController>(Walker.GetController());
+        Driver && Driver->IsLocalController() && Driver->PlayerInput)
+        Driver->PlayerInput->FlushPressedKeys();
+    Walker.ConsumeMovementInputVector();
     Walker.SetActorEnableCollision(true);
     Walker.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     Walker.GetCharacterMovement()->StopMovementImmediately();

@@ -63,15 +63,9 @@ static void Hint(AHorizonController* PC,const FString& Text)
 bool UDriftwoodTrial::ShouldCreateSubsystem(UObject* Outer) const
 {
     if (!Super::ShouldCreateSubsystem(Outer) || FParse::Param(FCommandLine::Get(),TEXT("NoDriftwood"))) return false;
-    // Keep the first native pass out of player worlds until bank access,
-    // boarding, wake and the return with ordinary inputs have been exercised.
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if (!Driftwood::ProofControls() && !FParse::Param(FCommandLine::Get(),TEXT("DriftwoodReceipt"))) return false;
+    // Only the explicit editor proof uses the alternative boarding controls.
     // The offshore review shapes have no admitted physical counterpart.
     return Driftwood::ProofControls() || !FParse::Param(FCommandLine::Get(),TEXT("LandscapeWalk"));
-#else
-    return false;
-#endif
 }
 
 ADugout* UDriftwoodTrial::Moored() const
@@ -104,7 +98,8 @@ void UDriftwoodTrial::Tick(float Delta)
         if (!PC || !PC->GetCharacter() || !Cast<AWayfinderHUD>(PC->GetHUD())) return;
     }
     auto* Island=Driftwood::Find<AIsland>(World);
-    if (!Island || !Island->Ready || !Island->WorldId.IsValid()) return;
+    if (!Island || !Island->Ready || !Island->WorldId.IsValid() ||
+        (!Driftwood::ProofControls() && Island->IsShowcase())) return;
     if (Boat.IsValid() && Boat->WorldIdentity()!=Island->WorldId) return;
     if (!Boat.IsValid() && Tried!=Island->WorldId)
     {
@@ -324,7 +319,7 @@ void UDriftwoodInput::ClientFeedback_Implementation(bool Success,EDriftwoodActio
     if (Key==EDriftwoodAction::Recover) Driftwood::Hint(PC,TEXT("Back at the landing."));
     else if (!Cast<ADugout>(PC->GetCharacter()->GetAttachParentActor())) Driftwood::Hint(PC,TEXT("Ashore. The canoe is moored here."));
     else Driftwood::Hint(PC,FString::Printf(
-        TEXT("%s  Board or step ashore    %s / %s / %s / %s  Lean\n%s / %s  Paddle    Hold %s to reverse    %s  Brake"),
+        TEXT("%s  Board or step ashore    %s / %s / %s / %s  Lean\n%s / %s  Paddle    Hold %s + paddle to reverse    %s  Brake"),
         *PC->KeyLabel(Driftwood::ProofControls() ? EKeys::U:EKeys::E),*PC->KeyLabel(EKeys::W),*PC->KeyLabel(EKeys::A),
         *PC->KeyLabel(EKeys::S),*PC->KeyLabel(EKeys::D),*PC->KeyLabel(EKeys::Left),
         *PC->KeyLabel(EKeys::Right),*PC->KeyLabel(EKeys::Down),*PC->KeyLabel(EKeys::Up)));
