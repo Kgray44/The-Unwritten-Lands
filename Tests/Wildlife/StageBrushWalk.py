@@ -13,6 +13,8 @@ def stage(existing=None):
     folder=review['shared']['ROOT']+'BrushWalk147'
     name='DA_BrushWalk'
     spot=folder+'/'+name
+    new_coat='-BrushCoat' in ue.SystemLibrary.get_command_line().split()
+    check(not new_coat or existing is None,'coat only on a new import')
     project=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).resolve()
     editor=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
     check(ue.SystemLibrary.get_engine_version().startswith('5.9.') and
@@ -47,5 +49,7 @@ def stage(existing=None):
         test.set_editor_property(attr,value)
     check(not test.get_editor_property('approved_for_brush_walk') and
           len(test.get_editor_property('reviewed_roles'))==21,'binding readback')
+    if new_coat:
+        runpy.run_path(str(HERE/'BrushWalkCoat.py'))['coat'](test)
     ue.log('WILDS_BRUSH_STAGE approved=0 saved=0 '+test.get_path_name())
     return test,objects
