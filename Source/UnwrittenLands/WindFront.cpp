@@ -119,6 +119,7 @@ void AIsland::FindCloudLayer()
             if (!CloudSurface) return;
             CloudWindKey=Key;
             Layer->SetMaterial(CloudSurface);
+            WindLayer=Layer;
 #if WITH_EDITOR
             TraceCloudMips(GetWorld(),CloudSurface);
 #endif
@@ -167,8 +168,13 @@ void AIsland::UpdateClouds(double Time,double Now)
     if (Shafts || Shadows)
     {
         if (Ready && GetNetMode()==NM_Standalone && GetWorld() && GetWorld()->IsGameWorld())
+        {
+            const auto* Layer=WindLayer.Get();
+            const bool Linked=Shadows && CloudSurface && Layer && Layer->IsRegistered() &&
+                Layer->GetWorld()==GetWorld() && Layer->GetMaterial()==CloudSurface.Get();
             LightResponse.Apply(Sun.Get(),Mist.Get(),IsWildwood(),RainStrength(Time),GroundWetness(Time),
-                DaylightWeight(),Shafts,Shadows && CloudSurface!=nullptr);
+                DaylightWeight(),Shafts,Linked);
+        }
         else LightResponse.Reset();
     }
 #endif

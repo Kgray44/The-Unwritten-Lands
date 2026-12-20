@@ -726,6 +726,7 @@ private:
     UPROPERTY(Replicated)
     double WindHistory = 0.;
     double ExposureAt(double Time) const;
+    TWeakObjectPtr<class UVolumetricCloudComponent> WindLayer;
     void FindCloudLayer();
     void UpdateClouds(double Time,double Now);
     UPROPERTY(Transient)

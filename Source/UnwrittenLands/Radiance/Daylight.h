@@ -93,8 +93,11 @@ public:
         {
             OriginalStrength=Light->CloudShadowStrength;
             WrittenStrength=FMath::Max(OriginalStrength,FMath::Min(.68f,1.45f*OriginalStrength));
-            ShadowStrength(*Light,WrittenStrength);
-            Clouds=true;
+            if (WrittenStrength>OriginalStrength)
+            {
+                ShadowStrength(*Light,WrittenStrength);
+                Clouds=true;
+            }
         }
 
         if (!UseShafts) YieldShafts=false;
