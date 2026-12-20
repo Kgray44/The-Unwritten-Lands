@@ -2,11 +2,13 @@
 
 ## Hooves on the Wildwood hillside
 
-The six-point stag stance trial is confined to the Development Editor. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
+The stag stance trial is confined to the Development Editor. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
 
 In the blocked exit replay, a full hop through a newly placed obstacle would cross it by 15.06 mm. The separate [brake, turn and retreat study](../Tests/Wildlife/BrushBlock.md) kept at least 43.64 mm of coat clearance against that obstacle. The lane-aligned collision check had only 5.96 mm to spare. These are source poses on the recorded shelter floor.
 
-Native import, reduced mesh contact, animated review and player activation **NOT RUN**. The private draft runner never approves a replacement. Existing herd and rabbit presentation remain in the game.
+**PASS** in private UE 5.9 Native155C. The five stag clips and two mesh reductions loaded with 45,998 and 10,498 triangles. Replaying the original contacts on Native155B's smaller mesh exposed two crossings in 572 rotated placements. Using 25 contacts shared across detail levels cleared all 3,380 placements per level on both imports. This is a rest pose replay. The reducer warned about non-manifold edges. Native155B also lacked startup assets, corrected in Native155C.
+
+The rabbit passed 5,061 poses and 5,100 extra samples each in source and compressed animation across 21 clips. Unreal read back all 1,660 skin vertices including 160 blended ones. Only the unapproved stag was saved in the private project. In-world gait, appearance and player activation **NOT RUN**. Existing herd and rabbit presentation remain in the game.
 
 ## Maple leaves on the current
 
@@ -28,7 +30,7 @@ The same two runs verified five moss patches, five ferns and one maple seedling 
 
 ### A birch leaf lands
 
-Windows 154 **DISPATCHED** at `a3524368`. Windows 153 remains the published reference for this comparison. Birch and maple leaves released from the local canopy can settle on the Riverbank stream over 0.18 seconds. Already floating debris, footfalls, other worlds and the save format are unchanged.
+Windows 154 **PUBLISHED** at `a3524368`. The packaged Riverbank visit and fresh-process return **PASS**. The same world reopened 47.72 m from the starting point, with all 108 bank trees in order and both saves unchanged. The close-up comparison below used the Development Editor. Birch and maple leaves released from the local canopy can settle on the Riverbank stream over 0.18 seconds. Already floating debris, footfalls, other worlds and the save format are unchanged.
 
 Development Editor **PASS**. Drift154A followed seven leaves from three live birches into the current, all outside the original camera. B and C turned the fixed eye downstream with a 24° lens. Run BankDrift.py with `--film 2530`, `-ZephyrBranch -ZephyrDownbend` and the original bank review switches. On the current source use `-ZephyrSnap` only for the old motion. BranchFall.py checks the default with `--trial --film 2530`. D repeated the landing after adoption with the same tree, contact, transport and framing.
 

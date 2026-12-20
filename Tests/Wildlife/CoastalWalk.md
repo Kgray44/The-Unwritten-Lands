@@ -1,6 +1,6 @@
 # Coastal leader in a normal journey
 
-Source over d006d8c8. No imported binary, asset approval or test of the replacement in Unreal yet. This updates the earlier isolated path in [Stag.md](Stag.md). Sole integration, asset custody and packaging stay with Core.
+Native155C imported and saved the private, unapproved draft in UE 5.9. Both levels passed the [recorded terrain replay](StagRim.md#after-mesh-reduction). The ordinary game still uses the existing herd. This updates the earlier isolated path in [Stag.md](Stag.md). Sole integration, asset custody and packaging stay with Core.
 
 ## Native gate
 

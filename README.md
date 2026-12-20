@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-**[Wildwood Riverbank · Windows 153](docs/STATUS.md#maple-leaves-on-the-current)** — K saves your current place. In solo play choose F10 → Explore Verdant Valleys → Wildwood Riverbank beside Cancel. Walk a couple of steps forward, turn left a quarter turn and walk about 35 m towards the creek. Listen for the creek as you crest the rise, then look upstream for leaves drifting between rocks. Original Wildwood is still photo 07.
+**[Wildwood Riverbank · Windows 154](docs/STATUS.md#a-birch-leaf-lands)** — K saves your current place. In solo play choose F10 → Explore Verdant Valleys → Wildwood Riverbank beside Cancel. Walk a couple of steps forward, turn left a quarter turn and walk about 35 m towards the creek. Listen for the creek as you crest the rise, then look downstream for birch and maple leaves settling on the current. Original Wildwood is still photo 07.
 
 **[Windward canoe · Windows 150](docs/STATUS.md#cedar-canoe-in-solo-windward)** — In solo Windward, open F10 → The Explorer’s Journal → Find the canoe. Walk to the bank and release E to board. Tap Left and Right to paddle, Up to brake and E to step ashore.
 

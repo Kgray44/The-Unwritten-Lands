@@ -9,7 +9,7 @@ import sys
 import StagGround as rest
 
 require=rest.require
-RANGES=(0,6,12,18,24)
+RANGES=(0,6,12,19,25)
 ANGLE=(.35,-.61,1.39,-2.43,2.87)
 
 
@@ -34,7 +34,7 @@ def vertices(source):
     return lower
 
 
-def select(row):
+def select(row,count=6):
     planes=[]
     for ring in (0.,.045,.09,.135,.18):
         for j in range(32 if ring else 1):
@@ -42,7 +42,7 @@ def select(row):
             heights={i:p[2]+x*p[0]+y*p[1] for i,(p,w) in row.items()}
             planes.append((heights,min(heights.values())))
     picks=[]
-    for _ in range(6):
+    for _ in range(count):
         if not picks: facing=planes[0][0]
         else:
             _,index=max((min(h[j] for j in picks)-low,i) for i,(h,low) in enumerate(planes))
@@ -56,12 +56,9 @@ def rim(lower):
     text=header.read_text().split('static const Contact Samples[]={')[1].split('};')[0]
     records=[tuple(map(float,m)) for m in re.findall(
         r'\{\{([-\d.]+),([-\d.]+),([-\d.]+)\},([-\d.]+)\}',text)]
-    require(len(records)==24,'header size')
-    for k,rows in enumerate(lower):
-        for i,index in enumerate(select(rows)):
-            point,w=rows[index]
-            *xyz,h=records[RANGES[k]+i]
-            require(math.dist(xyz,point)<1.e-6 and abs(w-h)<1.e-8,'native point')
+    require(len(records)==RANGES[-1] and len(lower)==4,'header size')
+    require('Begin[]={'+','.join(map(str,RANGES))+'};' in header.read_text(), 'leg ranges')
+    require('.165-Edit.Gap' in header.read_text(), 'contact target')
     return records
 
 
@@ -110,7 +107,7 @@ def deformed(rows,leg,up,lift):
 
 
 def fit(low,travel):
-    delta=min(7.5,max(-1.,.18-low))
+    delta=min(7.5,max(-1.,.165-low))
     return delta*(1.-travel)*(max(0.,1.-travel*10.) if delta<0. else 1.)
 
 
@@ -176,7 +173,7 @@ def audit(text,member):
             require(foot['t']==d['t'] and math.isfinite(gap) and
                     abs(lift-fit(gap,travel))<.00008 and 0.<=turn<=32.0001,'wrong correction')
             if not travel:
-                require(.17<=gap+lift<=.19,'saturated')
+                require(.164<=gap+lift<=.166,'saturated')
                 peak=max(peak,lift)
         quiet+=int(not travel)
         pending=[]
@@ -185,12 +182,12 @@ def audit(text,member):
 
 
 def controls():
-    text='\n'.join([f'WILDS_HOOF member=7 t=1 limb={i} gap=-2. lift=2.18 turn=7. patch={j}'
+    text='\n'.join([f'WILDS_HOOF member=7 t=1 limb={i} gap=-2. lift=2.165 turn=7. patch={j}'
                     for i,j in enumerate(RANGES[:-1])]+['WILDS_COASTAL member=7 t=1 preview=1 travel=0.'])
-    require(audit(text,'7')==(1,2.18),'bad control')
-    for a,b in [('patch=0','patch=-1'),('patch=12','patch=11'),('t=1','t=0'),('lift=2.18','lift=2.05'),
+    require(audit(text,'7')==(1,2.165),'bad control')
+    for a,b in [('patch=0','patch=-1'),('patch=12','patch=11'),('t=1','t=0'),('lift=2.165','lift=2.05'),
                 ('preview=1','preview=0'),('turn=7.','turn=36.'),('gap=-2.','gap=nan'),
-                ('member=7','rejected=7'),('gap=-2. lift=2.18','gap=-9. lift=7.5')]:
+                ('member=7','rejected=7'),('gap=-2. lift=2.165','gap=-9. lift=7.5')]:
         try:audit(text.replace(a,b,1),'7')
         except ValueError:continue
         raise ValueError('unsafe footprint control')

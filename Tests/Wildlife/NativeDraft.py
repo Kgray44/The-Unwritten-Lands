@@ -1,7 +1,8 @@
-"""Run private unsaved wildlife imports in one leased UE editor.
+"""Run private wildlife imports in one leased UE editor.
 
 Use a new minimal project with matching editor modules, shaders, the two
 pinned GLBs in Local/Fauna and the wildlife scripts. Reject the game tree.
+The optional -SaveCoastal146 retains only a new unapproved stag draft here.
 A zero editor exit alone does not validate either animal. Check the separate
 native resource receipts and visually inspect both reductions before use.
 """
@@ -26,7 +27,8 @@ def main(ue):
     root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).resolve()
     flags = set(ue.SystemLibrary.get_command_line().split())
     check({"-WildDraft", "-unattended", "-RenderOffscreen", "-SaveToUserDir"} <= flags and
-          "-SaveCoastal146" not in flags and ue.SystemLibrary.get_engine_version().startswith("5.9."),
+          ("-SaveCoastal146" not in flags or "-AuthorCoastal146" in flags) and
+          ue.SystemLibrary.get_engine_version().startswith("5.9."),
           "private editor flags")
     check(root == HERE.parents[1] and root.name.startswith("Fauna") and root.parent.name == "Tests"
           and not (root/"Source").exists() and not (root/".git").exists() and
@@ -42,7 +44,8 @@ def main(ue):
         checkpoint()
         ue.log("FAUNA_IMPORT begin="+kind)
         try:
-            result = runpy.run_path(str(HERE/script))[entry]()
+            create = runpy.run_path(str(HERE/script))[entry]
+            result = create(save="-SaveCoastal146" in flags) if kind == "stag" else create()
             checkpoint()
             asset = result[0] if isinstance(result, tuple) else result
             check(not asset.get_editor_property(field), "unexpected approval")

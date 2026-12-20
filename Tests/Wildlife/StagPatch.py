@@ -78,6 +78,23 @@ def control(lower):
     return read(text)
 
 
+def envelope(models,k):
+    # local grade components in the rest frame. At each direction, the
+    # average support point of the three lower hulls is a support point
+    # of their Minkowski average. Weight the hock by the same ratios.
+    planes=[(rad*math.cos(i*math.pi/32),rad*math.sin(i*math.pi/32)) for rad in (0.,.04,.08,.12,.16,.20) for i in range(64 if rad else 1)]
+    groups=[list(m[k].values()) for m in models]
+    candidates=[]
+    for x,y in planes:
+        def depth(pair):
+            (a,b,c),_=pair
+            return c+x*a+y*b
+        samples=[min(g,key=depth) for g in groups]
+        point=tuple(sum(q)/len(q) for q in zip(*(p for p,_ in samples)))
+        candidates.append((point,sum(w for _,w in samples)/len(samples)))
+    return [candidates[i] for i in rim.select(dict(enumerate(candidates)),rim.RANGES[k+1]-rim.RANGES[k])]
+
+
 def check(source, bed, walk, native=None):
     legs = rest.quiet(source)
     lower = rim.vertices(source)
@@ -85,15 +102,22 @@ def check(source, bed, walk, native=None):
     models = read(native.read_text(errors='replace')) if native else control(lower)
     height = rest.terrain(bed)
     sites = rest.route(walk, height)
+    if native:
+        # Confirm the actual imported contact sites. Never infer a new
+        # footprint at runtime from whichever LOD is currently displayed.
+        expected = [(*p,w) for k in range(4) for p,w in envelope([lower,*models],k)]
+        require(len(expected)==len(samples) and all(math.dist(a,b)<1.e-6 for a,b in zip(expected,samples)),
+                'review changed reduction before using the joint footprint')
     passed = True
     for lod, groups in enumerate(models):
-        for label, offsets in [('stops', [0.]), ('angles', [(i+.271)*math.tau/11 for i in range(11)])]:
+        for label, offsets in [('stops', [0.]), ('angles', [(i+.271)*math.tau/11 for i in range(11)]),
+                               ('transfer', [(i+.683)*math.tau/53 for i in range(53)])]:
             clearances = []
             for pos, angle in sites:
                 for yaw in offsets:
                     gap, up = rim.world(pos, angle+yaw, height)
                     for k, (leg, group) in enumerate(zip(legs, groups)):
-                        low = min(gap(s[:3]) for s in samples[6*k:6*k+6])
+                        low = min(gap(s[:3]) for s in samples[rim.RANGES[k]:rim.RANGES[k+1]])
                         _, points = rim.deformed(group, leg, up, rim.fit(low, 0.))
                         clearances.append(min(map(gap, points)))
             print('lod', lod, label, len(clearances), 'clipped', sum(g < 0 for g in clearances),
