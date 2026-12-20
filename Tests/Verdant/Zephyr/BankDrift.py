@@ -1,7 +1,9 @@
 """Riverbank. Use the BankReturn --menu flags at 24 Hz for 3420 frames.
 Add -WildwoodReachReview -ZephyrAudit -ZephyrSight. For the previous source
 and transport use -ZephyrOldBank only on the control. The walk and dry save
-precede the detached 60 second Boil reach. Projected submissions do not prove
+precede the detached 60 second Boil reach. Use --film 2746 on both the
+generator and checker for the Drift153C crossing. Inspect actual frames
+separately. Projected submissions do not prove
 occlusion, a specific carrier's journey before entry or visible pixels.
 """
 import argparse
@@ -15,16 +17,21 @@ import BankReturn as bank
 from BankReturn import need, vector
 
 
-def route():
+def route(start=None):
     events = {1800:"Boil", 1860:"ReadEye", 3300:"ReadEye", 3330:"Resume"}
+    shots=set(range(1880,3300,96))
+    if start is not None:
+        need(1861<=start<=3276,"film outside hold")
+        shots.update(range(start,start+24))
     return bank.commands(True) + "," + ",".join(
         f"{n}:Genesis.BookRoute {events[n]}" if n in events else f"{n}:Shot"
-        for n in sorted([*events, *range(1880,3300,96)]))
+        for n in sorted([*events, *shots]))
 
 
-def trace(segment, trees, control):
+def trace(segment, trees, control, start=None):
     born, seen = {}, set()
     recent = {}
+    crossing = {}
     pins = releases = longest = 0
     for name, raw in re.findall(r"LogTemp: Display: ZEPHYR_(INCOMING|BANK|STRAND) (.+)",segment):
         pairs=[a.split("=",1) for a in raw.split()]
@@ -74,6 +81,8 @@ def trace(segment, trees, control):
         if row["floating"]!="1" or parent not in trees:
             continue
         seen.add(parent)
+        if start is not None and kind in (0,1):
+            crossing.setdefault((first,parent,kind,slot),{})[tick]=(x,y)
         last,run=recent.get(slot,(0,0))
         need(tick>last,"duplicate projected tick")
         run=run+1 if tick==last+1 else 1
@@ -81,16 +90,31 @@ def trace(segment, trees, control):
         recent[slot]=(tick,run)
     if not control:
         need(longest>=3,"no sustained new bank source in view")
-    return dict(projected_parents=sorted(seen),longest=longest,pins=pins,releases=releases)
+    result=dict(projected_parents=sorted(seen),longest=longest,pins=pins,releases=releases)
+    if start is not None:
+        # CSV frame 0 precedes the first world tick. Confirm the alignment
+        # at every exposure instead of relying on that offset alone.
+        stamps=re.findall(r'\[ *([0-9]+)\]LogCsvProfiler: Display: CSVEvent \"CsvExecCommand : Shot\" \[Frame (\d+)\]',segment)
+        film=[int(n) for t,n in stamps if start<=int(n)<start+24 and (int(n)+1)%1000==int(t)]
+        need(film==list(range(start,start+24)),"incomplete film")
+        for (_,parent,kind,slot),rows in crossing.items():
+            if all(n+1 in rows for n in film):
+                points=[rows[n+1] for n in film]
+                travel=math.dist(points[0],points[-1])
+                if travel>.10 and all(0<math.dist(a,b)<.25 for a,b in zip(points,points[1:])):
+                    result["crossing"]=dict(parent=parent,kind=kind,slot=slot,metres=round(travel,4))
+                    return result
+        raise ValueError("no continuous moving leaf over film")
+    return result
 
 
-def inspect(text,control):
+def inspect(text,control,start=None):
     bank.read(text,True)
     cmd,=re.findall(r"LogInit: Command Line: (.+)",text)
     need(("-ZephyrOldBank" in cmd.split())==control and
          {"-ZephyrAudit","-ZephyrSight","-WildwoodReachReview"}<=set(cmd.split()),"wrong treatment")
     events=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
-    need(",".join(f"{n}:{name}" for name,n in events)==route(),"changed commands")
+    need(",".join(f"{n}:{name}" for name,n in events)==route(start),"changed commands")
     need("REGION_WATER site=Boil " in text,"no wake")
     eyes=list(re.finditer(r"REGION_EYE digest=845b1ddb detached=1 xyz=(.+)",text))
     need(len(eyes)==2 and eyes[0][1]==eyes[1][1],"changed camera")
@@ -102,12 +126,13 @@ def inspect(text,control):
     for raw in re.findall(r"WOODLAND_RIVER_SITE (.+)",text):
         row=dict(a.split("=",1) for a in raw.split() if "=" in a)
         trees[int(row["id"])]=(*vector(row["xyz"],3)[:2],int(row["form"]))
-    return trace(segment,trees,control)
+    return trace(segment,trees,control,start)
 
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check",type=Path)
     parser.add_argument("--control",action="store_true")
+    parser.add_argument("--film",type=int,help="first CSV frame of a one-second leaf crossing")
     args=parser.parse_args()
-    print(inspect(args.check.read_text(encoding="utf8"),args.control) if args.check else route())
+    print(inspect(args.check.read_text(encoding="utf8"),args.control,args.film) if args.check else route(args.film))

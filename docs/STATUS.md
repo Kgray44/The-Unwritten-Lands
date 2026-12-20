@@ -1,5 +1,15 @@
 # Genesis delivery log
 
+## Maple leaves on the current
+
+Development Editor **PASS** on Riverbank. Drift153A and B followed the same on-foot return and a separate fixed camera at a shallow bend, 24 Hz for 60 seconds. Four pieces entered the current on each visit. With the old search none came from the new stand. With the upstream bank search three maple leaves and a twig came from tree 876182634654. The upstream source is selected from the live canopy. Transport starts in the water. No fall from that branch was observed.
+
+Drift153C repeated the treatment with `Tests/Verdant/Zephyr/BankDrift.py --film 2746`. In original 1280 × 720 shots 25–48 the gold leaf to the right of the rock crosses 54.77 cm in 23 intervals. The simulation retained the same slot, parent and age sequence. The camera was detached after saving. There were no live strandings or releases. The separate C++ test exercised grounding on sloped beds, runoff and reversed currents at 24/60/120 Hz.
+
+Drift153B → A peaked at 161 → 144 parent reads and 20 → 20 contacts per update. The instrumented drift scope averaged 0.0619 → 0.0654 ms over 1,440 updates each. These two captures with logging and screenshots cannot establish a frame-rate change or internal render resolution.
+
+**Fallen spruce, editor only.** Storm153A/B switched wind shelter from the positive to the negative side of event 9537249463940356182. The folded leaf trial recorded seven projected sliding updates on the left and zero on the right, then zero under reversed wind. Two-sided leaf coverage **FAIL**. Standalone tests reduced mean moving vertex separation at oblique contact from 23.21 to 1.69 mm, with a remaining worst case of 50.86 mm. Keep the experiment off in ordinary worlds.
+
 ## Wildwood Riverbank
 
 Windows 152 **PUBLISHED** at `3a0cd8b0`. Development Editor standalone and Windows Development **PASS**. The packaged solo journey starts with 9,030 trees and 8,702 physical trunks, including 108 new riverbank trees. The on-foot test saved 47.72 m east of arrival. A separate process restored the same world and position, all 108 tree records in order and both save files byte for byte. See 152-RiverbankSmoke and 152-RiverbankReturn. The walk down to the water and sound comparisons below were in the editor. No new multiplayer or performance result.
@@ -9,7 +19,7 @@ Windows 151 **FAIL** before landing. The launcher kept 150 until 152 passed. The
 * Creek152D/E at 30 Hz followed the same 39 on-foot stations and 11 first-person views. The first sampled playing creek voice moved from 18.97 to 31.84 m from the nearest flowing source. Water was hidden at the 18.2 m walking position and visible through a sapling at 24.9 m. Both 25 s stereo recordings include other sounds. Nine early observations had no playing counterpart in the control. This measures voice onset, not a listener threshold.
 * In Creek152F the same two saves survived a fresh process unchanged. The loaded forest passed all 108 GPU comparisons again. Asset wait was 521.51 ms of wall time, assets resident, forest asset work 2.62 ms and input ready at 1295.58 ms. These are one return, not throughput or frame-time estimates.
 * A standalone replay under MSVC fast floating point reproduced the 151 rejection. Recomputing the original scatter differed on 286 parents by at most 2.85e-14 m. Only the redundant XY check now allows 1e-12 m. Parent hashes, original poses, water, collision and exact roster checks remain. Fast and precise runs both produced 108 new trees, with 46 and 40 mature near the respective banks.
-* After 152, the low-pass controls also update the component fields used at playback and on the next mix. The earlier recording cannot verify this fix. The command test passed five update rates and four entries and exits over 93 recorded cover pairs. Repeat CreekWalk with the component filter readback in the next editor review. The original rabbit study compiled in Development Editor. The import, coat rendering, live skin and approval remain **NOT RUN**.
+* After 152, Creek153A/B **PASS** in Development Editor. Both updated loops reported 1,800 Hz behind the ridge and no filter at the open bank on the approach and return. Playback again started at 18.97 → 31.84 m in the matched controls. The 25 s stereo masters include the entire game mix. The original rabbit study compiled in Development Editor. The import, coat rendering, live skin and approval remain **NOT RUN**.
 
 Solo **F10 → Explore Verdant Valleys → Wildwood Riverbank** starts a new journey on Wildwood's terrain. Save current progress first. Photo 07 keeps its original stand. Use V for first person, take a few steps forward, turn about 90° left and walk roughly 35 m. Look back uphill across the shaded water. K saves on dry ground and L returns to the latest save.
 
