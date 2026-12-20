@@ -16,7 +16,7 @@ enum class EFieldPage : uint8
     Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput
 };
 
-enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
+enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
 
 struct FFieldRow
 {

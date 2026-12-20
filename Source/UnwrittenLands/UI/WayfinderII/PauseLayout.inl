@@ -19,7 +19,7 @@ FString Place=TEXT("In the field");
 if (const auto* Island=Session->Island(); Island && Island->Ready && Island->WorldId.IsValid())
 {
     if (Island->IsVerdantJourney())
-        Place=Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest);
+        Place=Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest,Island->Recipe.BankEdition);
     else if (!Island->ReadyValley() &&
         UGameplayStatics::GetCurrentLevelName(Island->GetWorld(),true)==TEXT("L_Windward"))
         Place=TEXT("Windward");

@@ -39,7 +39,7 @@ namespace Verdant::Zephyr { struct FLocal; }
 namespace Verdant::Underwood { struct FLayer; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
 
 struct FExplorerKey
 {

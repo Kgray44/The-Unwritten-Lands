@@ -506,7 +506,7 @@ bool AHorizonController::CanExploreCove() const
 TSharedPtr<FWoodlandReturn> AHorizonController::PrepareWoodland(ECoveRoute Route)
 {
     check(IsInGameThread());
-    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
+    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Riverbank && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
     auto* Land=SoloIsland(this);
     if (!Land || GetWorld()->GetRealTimeSeconds()<NextVisit) return {};
     if (const auto* Homes=Land->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave()) return {};
@@ -555,6 +555,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     case ECoveRoute::Sound: Entry=&Sound; break;
     case ECoveRoute::Gorge: Entry=&Gorge; break;
     case ECoveRoute::Corrie: Entry=&Verdant::CoveSelection::Corrie; break;
+    case ECoveRoute::Riverbank:
     case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
     case ECoveRoute::Ridge: Entry=&Verdant::CoveSelection::Ridge; break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
@@ -577,10 +578,13 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
         Verdant::Wildwood::NewStand() ?
         (Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")) ? 1 : 2) : 0;
     Mark->Recipe.BankEdition=Mark->Recipe.ForestVersion==2 && Entry==&Verdant::CoveSelection::Wildwood &&
-        Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBankStand")) ? 1 : 0;
+        (Route==ECoveRoute::Riverbank || Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBankStand"))) ? 1 : 0;
+    if (Route==ECoveRoute::Riverbank && (!Mark->Recipe.BankEdition || !Verdant::Wildwood::WoodyBanks() ||
+        !Verdant::Wildwood::ShowMidstory()))
+    { JourneyResult(TEXT("Riverbank forest unavailable. Staying here.")); return; }
     Mark->Schema=Mark->Recipe.WaymarkSchema();
     Mark->Recipe.Seed=int32(Entry->Seed);
-    const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
+    const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest,Mark->Recipe.BankEdition);
     // Visit rebuilds and verifies this exact geography before saving.
     Mark->TerrainDigest=Entry->Digest;
     WoodlandInputTarget.Invalidate();
@@ -671,7 +675,7 @@ void AHorizonController::FinishCove()
     UE_LOG(LogTemp,Display,TEXT("VERDANT_ARRIVAL placed=%d fallback=%d wait_s=%.3f"),int(Placed),int(Fallback),Elapsed);
     if (Same)
         JourneyResult(!Placed ? TEXT("Forest unavailable. Stayed at the valley entrance.") :
-            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest),Placed);
+            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest,Island->Recipe.BankEdition),Placed);
 }
 
 void AHorizonController::NewIsland()
@@ -764,7 +768,7 @@ void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
             CoveDestination=Mark;
             CoveWalker=GetCharacter();
             LandingStarted=GetWorld()->GetRealTimeSeconds();
-            JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest)));
+            JourneyResult(FString::Printf(TEXT("Loading %s…"),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest,Mark->Recipe.BankEdition)));
             return;
         }
     }
@@ -793,7 +797,7 @@ void AHorizonController::CompleteWaymark(AIsland* Island,UWaymark* Mark,bool Ent
     if (Entering)
     {
         AwaitCove(Mark);
-        JourneyResult(FString::Printf(TEXT("%s. Return to the world to finish landing."),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest)),true);
+        JourneyResult(FString::Printf(TEXT("%s. Return to the world to finish landing."),Verdant::CoveSelection::Name(Mark->Recipe.Seed,Mark->TerrainDigest,Mark->Recipe.BankEdition)),true);
         return;
     }
     const FString Label = Index == 0 ? FString(TEXT("Latest save"))

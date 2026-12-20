@@ -3,6 +3,7 @@
 #include "../Homestead/Homestead.h"
 #include "../Driftwood/Dugout.h"
 #include "../Verdant/ForestAssets.h"
+#include "../Verdant/WoodlandDisplay.h"
 #include "WayfinderII/Tide.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -510,6 +511,9 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
         Add(TEXT("High Corrie"), [this]{ RunVisit(EWayfinderVisit::Corrie); }, TEXT("Glacial bowl"));
         Add(TEXT("Wildwood Ridge"), [this]{ RunVisit(EWayfinderVisit::Ridge); }, TEXT("Glacial spurs"));
+        if (Session->Solo() && Verdant::Wildwood::WoodyBanks() && Verdant::Wildwood::ShowMidstory() &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")))
+            Add(TEXT("Wildwood Riverbank"), [this]{ RunVisit(EWayfinderVisit::Riverbank); }, TEXT("Wooded creek"));
         break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
@@ -549,10 +553,11 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         TSharedPtr<FStreamableHandle> Forest;
         TSharedPtr<FWoodlandReturn> TerrainTicket;
         if ((Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie ||
-             Operation==EWayfinderVisit::Ridge) && Session->Solo())
+             Operation==EWayfinderVisit::Ridge || Operation==EWayfinderVisit::Riverbank) && Session->Solo())
         {
             Forest=WoodlandPreview ? MoveTemp(WoodlandPreview) : Verdant::Wildwood::PrefetchTrees();
-            TerrainTicket=Session->PC->PrepareWoodland(Operation==EWayfinderVisit::Wildwood ?
+            TerrainTicket=Session->PC->PrepareWoodland(Operation==EWayfinderVisit::Riverbank ?
+                ECoveRoute::Riverbank : Operation==EWayfinderVisit::Wildwood ?
                 ECoveRoute::Wildwood : Operation==EWayfinderVisit::Ridge ? ECoveRoute::Ridge : ECoveRoute::Corrie);
         }
         Show(EFieldPage::Working);
@@ -568,7 +573,8 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
     }
     if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff ||
         Operation==EWayfinderVisit::Shelf || Operation==EWayfinderVisit::Sound || Operation==EWayfinderVisit::Gorge ||
-        Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie || Operation==EWayfinderVisit::Ridge)
+        Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie || Operation==EWayfinderVisit::Ridge ||
+        Operation==EWayfinderVisit::Riverbank)
     {
         // The valley picker is the confirmation page, with Cancel focused.
         if (Page==EFieldPage::Valleys) Start();
@@ -594,7 +600,8 @@ bool SWayfinderMenu::CommitVisit(float,TSharedPtr<FStreamableHandle> Forest,TSha
     if (!Session->Solo()) Result(TEXT("No solo landing available. No request sent."));
     else
     {
-        if (Travel==EWayfinderVisit::Wildwood || Travel==EWayfinderVisit::Corrie || Travel==EWayfinderVisit::Ridge)
+        if (Travel==EWayfinderVisit::Wildwood || Travel==EWayfinderVisit::Corrie || Travel==EWayfinderVisit::Ridge ||
+            Travel==EWayfinderVisit::Riverbank)
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TRAVEL requested=%d resident=%d"),
                 int(Forest.IsValid()),int(Forest && Forest->HasLoadCompleted()));
         Session->Visit(Travel, Destination,TerrainTicket.Get());
@@ -725,7 +732,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
     if (!HUD) return;
     if (Focus!=INDEX_NONE) WayfinderII::Cue(*Session,false);
     Focus = Index;
-    if (Page==EFieldPage::Valleys && WoodlandRow!=INDEX_NONE && Index>=WoodlandRow && Index<=WoodlandRow+2 && Session->Solo())
+    if (Page==EFieldPage::Valleys && WoodlandRow!=INDEX_NONE && Index>=WoodlandRow && Index<=WoodlandRow+3 && Session->Solo())
     {
         if (!WoodlandPreview) WoodlandPreview=Verdant::Wildwood::PrefetchTrees();
     }

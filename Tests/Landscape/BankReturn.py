@@ -1,7 +1,8 @@
 """Wildwood from the landing to the river and back. Core BookRoute, 24 Hz,
 1780 frames, solo Development Editor with VerdantRoam, CoveMenuReview,
 LivingWilds, WoodlandSample, WoodlandWalkWitness and WoodlandBankGPU.
-Same controls on both fresh profiles. Add WoodlandBankStand only to trial.
+Use --menu for the solo Riverbank choice without a generation flag.
+Earlier builds required WoodlandBankStand on Wildwood for the trial.
 """
 import argparse
 import math
@@ -10,10 +11,15 @@ import sys
 from pathlib import Path
 
 
-def commands():
+def commands(menu=False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Wildlife"))
     from ShelterWalk import route
     start, _ = route("Wildwood", 2712963596, "Control").split("1060:Shot,")
+    if menu:
+        # The three original woodland rows stay in their original order.
+        start = start.replace("399:Genesis.BookRoute Frame,",
+            "272:Genesis.BookRoute Down,279:Genesis.BookRoute Down,286:Genesis.BookRoute Down,"
+            "399:Genesis.BookRoute Frame,")
     # Two forward holds at about 25 and 37 m. No camera detach, teleport,
     # sprint, view correction after a hit, or movement during a screenshot.
     events = {1020:"Shot", 1040:"+key W", 1048:"-key W", 1062:"Creekward",
@@ -103,7 +109,10 @@ def read(log, bank):
                        adults=len(trees), gpu=gpu)
 
 
-def compare(control, trial):
+def compare(control, trial, menu=False):
+    if menu:
+        need("-WoodlandBankStand" not in trial and "Wildwood Riverbank arrival saved" in trial
+             and "GENESIS_NOTICE Wildwood Riverbank" in trial, "missing new menu route")
     a, left = read(control, False)
     b, right = read(trial, True)
     need(left["world"]!=right["world"], "reuse")
@@ -115,8 +124,9 @@ def compare(control, trial):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check",nargs=2,type=Path,metavar=("CONTROL","TRIAL"))
+    parser.add_argument("--menu", action="store_true")
     args=parser.parse_args()
     if args.check:
-        print(compare(*(p.read_text(encoding="utf-8-sig",errors="replace") for p in args.check)))
+        print(compare(*(p.read_text(encoding="utf-8-sig",errors="replace") for p in args.check), menu=args.menu))
     else:
-        print(commands())
+        print(commands(args.menu))

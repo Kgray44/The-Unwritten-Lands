@@ -33,6 +33,12 @@ class BankTest(unittest.TestCase):
         self.assertEqual(sorted(set(times)), times)
         self.assertEqual(sum(s.endswith("RidgeEye") for s in cmds), 11)
         self.assertEqual(compare(run(False),run(True))[1]["adults"],108)
+        alternate=commands(True).split(",")
+        self.assertEqual(len(alternate), len(cmds)+3)
+        self.assertEqual(alternate[alternate.index("399:Genesis.BookRoute Frame"):],
+                         cmds[cmds.index("399:Genesis.BookRoute Frame"):])
+        with self.assertRaises(ValueError):
+            compare(run(False),run(True),True)
 
     def test_refusals(self):
         control, trial = run(False), run(True)
