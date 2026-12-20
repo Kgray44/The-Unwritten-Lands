@@ -5,9 +5,49 @@
 // are from BeaverWater.py. Sample both ends of a straight 2 m swim.
 namespace Wilds::BeaverWater
 {
+// A two-metre passage for the 0.96 s loop. Express speed relative to
+// measured transport, so a fast current cannot masquerade as propulsion.
+// Only inspect one clear candidate per visit, outside all timing runs.
+template<class Read>
+void Passage(const FGuid& Id,int32 Index,const FVector& Mid,const FQuat& Frame,
+             const FVector& Along,const FVector& Side,Read Water)
+{
+    const FVector Up=Frame.GetUpVector();
+    const FVector Tangent=Frame.GetForwardVector();
+    const FVector Across=Frame.GetRightVector();
+    const FVector2D Travel(Tangent.X/.96,Tangent.Y/.96);
+    double Gap=1.e9,Deviation=0.,Minimum=1.e9,Maximum=-1.e9,Cross=0.;
+    int32 Wet=0;
+    for (int32 Row=-8;Row<=8;++Row)
+    for (int32 Col=-2;Col<=2;++Col)
+    {
+        // Exact transformed surface grid, including the additional reach
+        // of the tilted bottom and sides projected into the horizontal.
+        const FVector Plane=Mid+Tangent*(21.75*Row)+Across*(17.5*Col);
+        const auto Q=Water(Plane);
+        if (Q.World!=Id || Q.Body!=Confluence::EBody::Channel || !Q.SurfaceM ||
+            !Q.DepthMeanEstimateMps || Q.DepthMeanEstimateMps->ContainsNaN()) continue;
+        ++Wet;
+        Gap=FMath::Min(Gap,(Plane.Z*.01-Q.BedM)*Up.Z);
+        Deviation=FMath::Max(Deviation,FMath::Abs(Plane.Z*.01-*Q.SurfaceM)*Up.Z);
+        const FVector2D Relative=Travel-*Q.DepthMeanEstimateMps;
+        const double Drive=Relative.X*Along.X+Relative.Y*Along.Y;
+        Minimum=FMath::Min(Minimum,Drive);
+        Maximum=FMath::Max(Maximum,Drive);
+        Cross=FMath::Max(Cross,FMath::Abs(Relative.X*Side.X+Relative.Y*Side.Y));
+        UE_LOG(LogTemp,Display,TEXT("WILDS_REACH_LINE course=%d row=%d col=%d xyz_cm=%.4f,%.4f,%.4f surface_m=%.6f bed_m=%.6f current_mps=%.6f,%.6f"),
+            Index,Row,Col,Plane.X,Plane.Y,Plane.Z,*Q.SurfaceM,Q.BedM,
+            Q.DepthMeanEstimateMps->X,Q.DepthMeanEstimateMps->Y);
+    }
+    // Report adverse drift. No speed budget, escape or habitat approval.
+    UE_LOG(LogTemp,Display,TEXT("WILDS_REACH_CHECK course=%d wet=%d bed_m=%.6f residual_m=%.6f drive_mps=%.6f,%.6f cross_mps=%.6f room=%d"),
+        Index,Wet,Gap,Deviation,Minimum,Maximum,Cross,int32(Wet==85 && Gap>=.37 && Deviation<=.015));
+}
+
 template<class Course,class Read>
 void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Read Water)
 {
+    const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("BeaverPassage"));
     int32 ShortFits=0,ShortOpen=0;
     int32 Stations=0,Deep=0,Channels=0,Fits=0,Open=0,Queries=0;
     const int32 Count=FMath::Min(128,Creek.Num()-1);
@@ -75,6 +115,8 @@ void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Rea
             const bool Clear=!World.OverlapBlockingTestByChannel(Pivot,Frame,ECC_Pawn,
                 FCollisionShape::MakeBox(FVector(168.,30.,27.)));
             if (Clear) ++ShortOpen;
+            if (Clear && ShortOpen==1 && Detail)
+                Passage(Id,Index,FVector(Center.X,Center.Y,100.*(*Q.SurfaceM)),Frame,Along,Side,Water);
             if (ShortFits<=12)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_SHOAL course=%d xy_cm=%.2f,%.2f grade=%.6f cross=%.6f residual_m=%.6f bed_m=%.6f clear=%d"),
                     Index,Center.X,Center.Y,Slope,Bank,Error,Depth,int32(Clear));

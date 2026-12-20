@@ -60,6 +60,33 @@ reach gets one additional Pawn overlap query along the sloping channel,
 before and after that query. The evenly spaced measurements do not cover
 every corner of the rotated volume.
 
+With `-BeaverPassage` on the same route the first open short-stroke
+candidate gets a second independent grid. Its 17 by 5 water queries
+extend 1.74 m along and 35 cm across each side of the tilted plane.
+Run `python -B Tests/Wildlife/BeaverPassage.py LOG` after closing the
+editor. The reader recomputes the frame, bed and surface offsets, plus
+the effort along and across the stream relative to the measured current
+at all 85 points. Two 0.96 s strokes over 2 m define a trial speed.
+There is no assumption that the animal can sustain that speed.
+
+## Animation review
+
+`python -B Tests/Wildlife/BeaverReach.py` prepares an in-memory
+17,849,296-byte derivative of the pin in [BeaverMotion](BeaverMotion.md).
+Only the swim loops and their recovery clips are selected, with the
+original mesh and four influences per vertex. The 50 Hz grid carries
+244 keys across four actions. A neutral endpoint is insufficient
+evidence for climbing out onto any particular bank.
+
+For an isolated editor review write the result of `assemble(source)` to a
+new private project at `Local/Fauna/BeaverReach-158.glb`. Run NativeDraft.py
+with `-WildDraft -BeaverReach -RenderOffscreen -unattended -SaveToUserDir`.
+Require BEAVER_REACH for each role in both source and compressed modes,
+BEAVER_RIG and BEAVER_DRAFT, with clean shutdown. The displacement bound
+uses the furthest original vertex influenced by each joint. It assumes
+unchanged weights, not yet verified after import. No game registration,
+saved asset, visual review or movement authorization follows from this.
+
 A passing sample is still missing continuous bed and surface clearance,
 future obstacle checks, signed bank access, current-relative
 travel and an occupied escape route. No habitat, litter, tree or terrain

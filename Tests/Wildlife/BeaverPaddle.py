@@ -30,9 +30,10 @@ def orient(pitch=0.,yaw=0.,roll=0.):
             cx*cy*sz-sx*sy*cz,cx*cy*cz+sx*sy*sz)
 
 
-def channels(t,phase=0.,bank=False):
+def channels(t,phase=0.,bank=False,amplitude=1.):
     """Sample once at any time. t=0 starts haul directly from the swim phase."""
     check(math.isfinite(t) and t>=0. and math.isfinite(phase),'invalid animation clock')
+    check(amplitude in (1.,.7),'unmeasured stroke')
     u=min(t/HAUL,1.) if bank else 0.
     wave=2.*math.pi*((phase+t/PERIOD)%1.)
     arms=1.-ease(.04,.50,u)
@@ -55,7 +56,7 @@ def channels(t,phase=0.,bank=False):
         # half a stroke apart. The paddle supplies no propulsive kick.
         push=sign*math.sin(wave)
         sweep=sign*math.cos(wave)
-        values['rearLeg.'+side+'_01']=orient(feet*(1.12+.43*push),
+        values['rearLeg.'+side+'_01']=orient(feet*(1.12+amplitude*.43*push),
                                             -sign*feet*(.15+.095*sweep))
         values['rearLwr.'+side]=orient(feet*(.18-.24*sweep))
         values['rearHorselink.'+side]=orient(feet*(-.27+.25*sweep))
@@ -69,14 +70,14 @@ def channels(t,phase=0.,bank=False):
     return values
 
 
-def motion(bank=False,phase=0.):
+def motion(bank=False,phase=0.,amplitude=1.):
     """Complete loop or shore keys, ready for review at 50 samples per second."""
     end=HAUL if bank else PERIOD
     count=round(end*50)
-    return [(end*i/count,channels(end*i/count,phase,bank)) for i in range(count+1)]
+    return [(end*i/count,channels(end*i/count,phase,bank,amplitude)) for i in range(count+1)]
 
 
-def append_tracks(doc,binary,phase=.125):
+def append_tracks(doc,binary,phase=.125,*,shoal=False):
     """Return a separate in-memory glTF description and a BIN suffix.
 
     The original keys, existing buffers and source file remain untouched.
@@ -104,9 +105,12 @@ def append_tracks(doc,binary,phase=.125):
         index=len(copy['accessors'])
         copy['accessors'].append(accessor)
         return index
-    for name,bank in (('PaddleSurface',False),('BankRecovery',True)):
+    strokes=[('PaddleSurface',False,1.),('BankRecovery',True,1.)]
+    if shoal:
+        strokes.extend([('PaddleShoal',False,.7),('BankShoal',True,.7)])
+    for name,bank,amplitude in strokes:
         clip=dict(name=name,samplers=[],channels=[])
-        series=motion(bank,phase)
+        series=motion(bank,phase,amplitude)
         time=write([(t,) for t,_ in series],1)
         for key in sorted(series[0][1]):
             target=nodes[key]

@@ -57,6 +57,8 @@ def main(ue):
             failures.append(kind)
             ue.log_error("FAUNA_IMPORT failure="+kind+"\n"+traceback.format_exc())
 
+    if "-BeaverReach" in flags:
+        review("beaver", "BeaverReach.py", "stage", "approved_for_brush_walk", None)
     if "-AuthorCoastal146" in flags:
         review("stag", "StagImport.py", "author", "approved_for_play", "Genesis.CheckCoastalLods Coastal146")
     if {"-OriginalStudy147", "-BrushCoat", "-BrushWalkReview"} <= flags:
