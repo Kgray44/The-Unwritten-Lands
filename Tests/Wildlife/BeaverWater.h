@@ -8,6 +8,7 @@ namespace Wilds::BeaverWater
 template<class Course,class Read>
 void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Read Water)
 {
+    int32 ShortFits=0,ShortOpen=0;
     int32 Stations=0,Deep=0,Channels=0,Fits=0,Open=0,Queries=0;
     const int32 Count=FMath::Min(128,Creek.Num()-1);
     for (int32 K=0;K<Count;++K)
@@ -62,6 +63,22 @@ void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Rea
         if (Channels<=12)
             UE_LOG(LogTemp,Display,TEXT("WILDS_POOL course=%d xy_cm=%.2f,%.2f depth_m=%.4f flat_m=%.4f variation_m=%.4f grade=%.5f cross=%.5f residual_m=%.4f bed_m=%.4f"),
                 Index,Center.X,Center.Y,Q.DepthM,*Q.SurfaceM-Bed,Deviation,Slope,Bank,Error,Depth);
+        // Independently screen the shorter hind stroke in this plane.
+        // The shell extends 34 cm below and 20 above. Keep the original
+        // centre-depth filter and count only reaches with all 27 samples.
+        if (Depth>=.37 && Error<=.015 && Slope*Slope+Bank*Bank<=.11*.11)
+        {
+            ++ShortFits;
+            const FQuat Frame=FRotationMatrix::MakeFromXY(Along+FVector::UpVector*Slope,
+                Side+FVector::UpVector*Bank).ToQuat();
+            const FVector Pivot=FVector(Center.X,Center.Y,100.*(*Q.SurfaceM))-7.*Frame.GetUpVector();
+            const bool Clear=!World.OverlapBlockingTestByChannel(Pivot,Frame,ECC_Pawn,
+                FCollisionShape::MakeBox(FVector(168.,30.,27.)));
+            if (Clear) ++ShortOpen;
+            if (ShortFits<=12)
+                UE_LOG(LogTemp,Display,TEXT("WILDS_SHOAL course=%d xy_cm=%.2f,%.2f grade=%.6f cross=%.6f residual_m=%.6f bed_m=%.6f clear=%d"),
+                    Index,Center.X,Center.Y,Slope,Bank,Error,Depth,int32(Clear));
+        }
         if (!(Deviation<=.015 && *Q.SurfaceM-Bed>=.42)) continue;
         ++Fits;
         // The entire swept box at this instant. Include blocking dynamic
@@ -73,6 +90,8 @@ void Inspect(UWorld& World,const Course& Creek,const FGuid& Id,uint32 Digest,Rea
             UE_LOG(LogTemp,Display,TEXT("WILDS_PADDLE course=%d xy_cm=%.2f,%.2f surface_m=%.5f depth_min_m=%.5f variation_m=%.5f flow_mps=%.4f"),
                 Index,Center.X,Center.Y,*Q.SurfaceM,*Q.SurfaceM-Bed,Deviation,Q.DepthMeanEstimateMps->Size());
     }
+    UE_LOG(LogTemp,Display,TEXT("WILDS_SHOAL_SUM terrain=%08x channel=%d short_fit=%d open=%d"),
+        Digest,Channels,ShortFits,ShortOpen);
     UE_LOG(LogTemp,Display,TEXT("WILDS_WATERLINE terrain=%08x stations=%d deep=%d channel=%d water_only=%d open=%d reads=%d"),
         Digest,Stations,Deep,Channels,Fits,Open,Queries);
 }

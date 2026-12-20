@@ -37,6 +37,29 @@ A future boat movement or a tree registered later would require a fresh
 check. Exclude this diagnostic
 from performance measurements. It has no effect on the population.
 
+## Shorter stroke
+
+Run `python -B Tests/Wildlife/BeaverShoal.py`. Reducing the rear swing
+to 70 percent and setting the waterline at 34 cm left the sampled muzzle
+and rear feet on opposite sides of the plane by over 35 mm each. At the
+96 original and 96 intermediate phases the lower extent fell from 36.05
+to 30.84 cm. Rear travel dropped from 13.07 to 9.86 cm. Thrust has yet
+to be measured.
+
+Hare157D sampled 128 Wildwood reaches. Five met the 42 cm centre
+criterion and had all 27 water samples. None passed the flat screen.
+Against the fitted plane only course 129 would clear 37 cm while keeping
+surface error within 15 mm. Its reported depth was 37.83 cm and its
+maximum residual was 6.5 mm. No tilted collision test ran in that build.
+
+The follow-up WILDS_SHOAL screen retains the centre filter. It requires
+a combined grade no higher than 0.11 and uses the measured plane normal
+for the 37 cm minimum depth and 15 mm surface tolerance. Each qualifying
+reach gets one additional Pawn overlap query along the sloping channel,
+34 cm below to 20 cm above the plane. WILDS_SHOAL_SUM reports candidates
+before and after that query. The evenly spaced measurements do not cover
+every corner of the rotated volume.
+
 A passing sample is still missing continuous bed and surface clearance,
 future obstacle checks, signed bank access, current-relative
 travel and an occupied escape route. No habitat, litter, tree or terrain

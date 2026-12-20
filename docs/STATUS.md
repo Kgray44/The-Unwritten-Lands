@@ -1,5 +1,15 @@
 # Genesis delivery log
 
+## A rabbit below the birches
+
+**1892ab73 · Development Editor solo PASS.** Wildwood now animates a native 27-joint brush rabbit on its existing patch of ground. It crouches to graze, lifts its ears and bounds away under the birch where the pine squirrel lives. The shielded shelter encounter remains separate. [Repeat the walk](../Tests/Wildlife/RabbitWalk.md).
+
+Hare157D recorded five rabbits in 2,799 poses. No limb target error was visible at log precision. The first daylight version capped grazing at 35 percent. The revised one reached full extension in 256 samples on the near rabbit. The motion capture in Hare157F spans 384 consecutive frames at 24 Hz. At this distance individual paw contact is hard to judge and the muzzle can dip over bare soil.
+
+**Comparison limits.** D and the procedural control E saved field photographs. Their full clock comparison failed by three frames. The encounter alone matched 560 positions and effort readings from 36 seconds through alarm and departure. E and continuous capture F started together and matched all 2,563 recorded Wildwood rabbit path samples, with different capture schedules. F could not take a separate photograph during capture. Timing, co-op and owner acceptance are open.
+
+**Windows 157 · requested.** The new body, pine squirrel and stag are required in the Wildwood smoke. Windows 156 remains the published control at dispatch.
+
 ## Pine squirrels in Wildwood
 
 **39b9b37e · Development Editor solo PASS.** The native pine squirrel now follows ordinary residents on their own trees and foraging routes. No added homes or changes to saves, travel or authority. One hung head-down on a white birch, then turned across the bark. The saved photograph shows the squirrel and a rabbit below it. Walking closer raised its alarm from 39.17 to 42.00 seconds on the world clock. It bounded away and settled on a different tree. The separate fallen spruce crossing below still requires a fresh habitat decision.

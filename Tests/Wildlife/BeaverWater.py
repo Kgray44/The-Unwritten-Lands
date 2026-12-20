@@ -9,7 +9,7 @@ import runpy
 import numpy as np
 
 
-def stroke():
+def stroke(variant=None,offset=0.):
     paddle=runpy.run_path(str(Path(__file__).with_name('BeaverPaddle.py')))
     rig=paddle['rig']
     doc,buf=rig['source'](Path('Local/Fauna')/rig['file'])
@@ -56,7 +56,11 @@ def stroke():
     tail=np.isin(primary,[names.index(k) for k in rig['paddle']])
     rear=np.isin(primary,[j for j,n in enumerate(names) if n.startswith(('rearFoot','rearToe'))])
     for i in range(96):
-        yield deform(paddle['channels'](paddle['PERIOD']*i/96,.125)),muzzle,tail,rear
+        t=paddle['PERIOD']*(i+offset)/96
+        angles=paddle['channels'](t,.125)
+        if variant:
+            variant(angles,2*np.pi*(.125+t/paddle['PERIOD']),paddle['orient'])
+        yield deform(angles),muzzle,tail,rear
 
 
 def inspect():

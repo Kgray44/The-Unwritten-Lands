@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[A rabbit below the birches · Unreal Editor 157](docs/STATUS.md#a-rabbit-below-the-birches)** — From the Wildwood entrance, follow the white birch down to the grass. Watch a rabbit lower its head, listen and spring away as you approach. The [walk](Tests/Wildlife/RabbitWalk.md) uses the same residents as the previous version.
+
 **[Pine squirrels in Wildwood · Windows 156](docs/STATUS.md#pine-squirrels-in-wildwood)** — Choose F10 → Explore Verdant Valleys → Wildwood in solo play. From the entrance, look a little left and down towards the nearest white birches. Watch for a rust-coloured tail curling away from the bark. Raise the camera with C and right click, then zoom with the wheel. Photograph first and walk closer afterwards. The animals can move to a different trunk.
 
 [A squirrel listens on a fallen spruce and bounds back to a living tree](docs/STATUS.md#a-route-onto-the-fallen-spruce) · A separate Unreal Editor encounter with a scripted approach.
