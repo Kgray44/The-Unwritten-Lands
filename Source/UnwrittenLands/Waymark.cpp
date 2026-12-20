@@ -721,7 +721,12 @@ void AHorizonController::NewIsland()
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }
-void AHorizonController::EarlierWalk() { ReadWaymark(true); }
+void AHorizonController::EarlierWalk()
+{
+    if (EarlierHeld) return;
+    EarlierHeld=true;
+    ReadWaymark(true);
+}
 
 void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {

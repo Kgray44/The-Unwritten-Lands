@@ -919,6 +919,8 @@ private:
     void AdvanceReel(float Seconds,FVector Before,FVector VelocityBefore);
     uint64 HandGeneration=0;
     bool HandDrawHeld=false;
+    bool StanceHeld=false;
+    bool EarlierHeld=false;
     TWeakObjectPtr<ACharacter> Current;
     TWeakObjectPtr<UCameraComponent> Camera;
     TWeakObjectPtr<class USpringArmComponent> Boom;

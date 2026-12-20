@@ -97,8 +97,7 @@ bool GuideDeer(UWorld& World,const AIsland& Land,FWildSite& S,double Now,
             if (Signal==Cue::Sight)
             {
                 ++Work.Traces;
-                if (World.LineTraceTestByObjectType(Eye,Person.Feet+FVector(0.,0.,148.),
-                    FCollisionObjectQueryParams(ECC_WorldStatic))) continue;
+                if (Person.SightBlocked(World,Eye,S.Key,Now)) continue;
             }
             Seen=true;
             if (D<Nearest) {Nearest=D;Trigger=Signal;}

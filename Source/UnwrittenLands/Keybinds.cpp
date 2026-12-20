@@ -372,6 +372,10 @@ bool AHorizonController::ResetLocalKeys(FString& Reason)
 void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
 {
     Super::PostProcessInput(DeltaTime,bGamePaused);
+    // Enhanced Input can repeat IE_Pressed on a held key. Use the logical
+    // key after local remapping, including release by a menu or focus flush.
+    if (StanceHeld && !IsInputKeyDown(EKeys::C)) StanceHeld=false;
+    if (EarlierHeld && !IsInputKeyDown(EKeys::F5)) EarlierHeld=false;
     auto* Walker=Cast<ACharacter>(GetPawn());
     if (Walker!=SteeringPawn.Get())
     {

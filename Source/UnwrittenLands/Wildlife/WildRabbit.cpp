@@ -384,8 +384,7 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         const Cue Signal=Notice(Rabbit,Query,Wary);
         if (Signal!=Cue::Sight) return Signal;
         ++Work.Traces;
-        return World.LineTraceTestByObjectType(At,Person.Feet+FVector(0.,0.,148.),
-            FCollisionObjectQueryParams(ECC_WorldStatic)) ? Cue::None : Signal;
+        return Person.SightBlocked(World,At,Site.Key,Now) ? Cue::None : Signal;
     };
     TArray<Hare::XY,TInlineAllocator<4>> People;
     Cue Response=Cue::None;

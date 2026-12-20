@@ -13,6 +13,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -256,7 +258,11 @@ void ALivingWilds::Sense(double Now)
         const bool Still=Previous && Now>=Previous->Since &&
             Wilds::StillAtAnchor(Speed,.0001*FVector::DistSquared(Previous->Anchor,Feet));
         const auto& Visit=Present.Add_GetRef(Still ? *Previous : FWildVisitor{Walker,Feet,Now});
-        Players.Add(Wilds::Walker{Feet,Speed,Now-Visit.Since});
+        const auto* Person=Cast<ACharacter>(Walker);
+        const auto* Capsule=Person && Person->bIsCrouched ? Person->GetCapsuleComponent() : nullptr;
+        const double Sight=Capsule ? Wilds::SightHeightCm(true,Capsule->GetScaledCapsuleHalfHeight(),
+                                                         Person->CrouchedEyeHeight) : Wilds::StandingSightCm;
+        Players.Add(Wilds::Walker{Feet,Speed,Now-Visit.Since,Sight});
     }
     Visitors=MoveTemp(Present);
     for (FWildSite& Site:Census.Sites)

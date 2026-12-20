@@ -2,6 +2,10 @@
 #include "WildAwareness.h"
 #include "WildMotion.h"
 #include "Engine/World.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#endif
 
 namespace Wilds
 {
@@ -9,6 +13,24 @@ struct Walker
 {
     FVector Feet;
     double Speed,StillFor;
+    double SightCm=StandingSightCm;
+
+    bool SightBlocked(UWorld& World,FVector At,uint32 Key,double Now) const
+    {
+        const FVector Aim=Feet+FVector(0.,0.,SightCm);
+        const bool Blocked=World.LineTraceTestByObjectType(At,Aim,FCollisionObjectQueryParams(ECC_WorldStatic));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        static const bool Inspect=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit")) &&
+                                  FParse::Param(FCommandLine::Get(),TEXT("WildPosture"));
+        if (Inspect)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_SIGHT key=%u time=%.6f from=%.3f,%.3f,%.3f feet=%.3f,%.3f,%.3f aim_z=%.3f speed=%.4f still=%.4f blocked=%d"),
+                Key,Now,At.X,At.Y,At.Z,Feet.X,Feet.Y,Feet.Z,Aim.Z,Speed,StillFor,int32(Blocked));
+#else
+        (void)Key;
+        (void)Now;
+#endif
+        return Blocked;
+    }
 };
 
 inline bool OccupiedLane(const FWildSite& Site,TConstArrayView<Walker> Players)
@@ -47,10 +69,8 @@ inline Cue PlayerCue(UWorld& World,const AIsland& Land,const FWildSite& Site,dou
                 (Visitor.Feet.Z-P.Z)*.01,Visitor.Speed,Visitor.StillFor};
             const Cue Result=Notice(Type,Approach,Site.bAlarm);
             if (Approach.PlanarSquared>Nearest) continue;
-            const FVector Head=Visitor.Feet+FVector(0,0,148);
             Work.Traces+=int(Result==Cue::Sight);
-            const bool Blocked=Result==Cue::Sight &&
-                World.LineTraceTestByObjectType(P,Head,FCollisionObjectQueryParams(ECC_WorldStatic));
+            const bool Blocked=Result==Cue::Sight && Visitor.SightBlocked(World,P,Site.Key,Now);
             if (Audit && Directional && Approach.PlanarSquared<100.)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_ENCOUNTER key=%u clock=%.3f animal_cm=%.2f,%.2f,%.2f range_m=%.3f speed_mps=%.3f cue=%d tested=%d blocked=%d sensed=%d"),
                     Site.Key,Now,P.X,P.Y,P.Z,FMath::Sqrt(Approach.PlanarSquared),Visitor.Speed,int32(Result),

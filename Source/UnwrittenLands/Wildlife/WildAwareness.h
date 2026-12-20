@@ -1,5 +1,6 @@
 #pragma once
 #include "WildEcology.h"
+#include <algorithm>
 
 namespace Wilds
 {
@@ -25,6 +26,17 @@ inline double AlertDistance(Species type,double speed,bool wary)
     // conspicuous to a squirrel foraging on the ground.
     const double motion=type==Squirrel ? 1.+.44*Ramp(.12,1.55,speed) : 1.;
     return base*motion*(1.+.52*Ramp(.65,6.5,speed))*(wary?1.45:1.);
+}
+
+// Measured from navigation feet. Use the completed capsule change on the
+// host. A pending crouch, camera pitch or third-person orbit is not a pose.
+// For a scaled-down body never aim above the top of the capsule.
+inline constexpr double StandingSightCm=148.;
+inline constexpr double SightHeightCm(bool lowered,double halfCm,double eyeOffsetCm)
+{
+    if (!lowered || !(halfCm>0. && halfCm<StandingSightCm)) return StandingSightCm;
+    const double eye=eyeOffsetCm>0. && eyeOffsetCm<=halfCm ? eyeOffsetCm : 0.;
+    return std::min(StandingSightCm,halfCm+eye);
 }
 
 // Keep the anchor fixed throughout a pause. Several tiny steps must not

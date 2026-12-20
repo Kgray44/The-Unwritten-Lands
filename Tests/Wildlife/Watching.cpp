@@ -8,6 +8,23 @@
 int main()
 {
     using namespace Wilds;
+    static_assert(SightHeightCm(false,68.,35.)==148.); // request not yet applied
+    static_assert(SightHeightCm(true,68.,35.)==103.);  // also while uncrouch is blocked
+    static_assert(SightHeightCm(true,30.,35.)==30.);
+    static_assert(SightHeightCm(true,92.,64.)==StandingSightCm);
+    static_assert(SightHeightCm(false,92.,64.)==StandingSightCm);
+    assert(SightHeightCm(true,68.,std::numeric_limits<double>::quiet_NaN())==68.);
+    const Encounter slow{16.,-.17,.19,0.};
+    assert(Notice(Rabbit,slow,false)==Cue::Sight);
+    // A low stationary wall at the half-way point is 70 cm high.
+    const auto visible=[&](bool low)
+    {
+        return Perceived(Notice(Rabbit,slow,false),.5*(17.+SightHeightCm(low,68.,35.))<70.);
+    };
+    assert(visible(false) && !visible(true));
+    assert(Perceived(Notice(Rabbit,{.25,-.17,1.,0.},false),true)); // close footfall
+    assert(Perceived(Notice(Trout,{.25,.1,0.,5.},false),true));   // wading
+    assert(RefugeBlocked(1.6,.1,.1,.1));                        // neither posture frees a lane
     assert(StillAtAnchor(.03,.015*.015));
     assert(!StillAtAnchor(.12,0.) && !StillAtAnchor(.0,.08*.08));
     assert(!StillAtAnchor(.01,-1.) && !StillAtAnchor(0.,std::numeric_limits<double>::quiet_NaN()));

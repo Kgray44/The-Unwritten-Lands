@@ -32,11 +32,12 @@ def verify_forest(data):
         raise ValueError("Wrong world")
     hosts = {int(f): (int(first), int(kit)) for f, first, kit in
              re.findall(r"MOTION_HOST f=(\d+) .*? first=(\d+) kit=(\d+) ", data)}
-    for frame, first, equipped in ((1236, 1, False), (1260, 1, False), (1285, 0, False),
-                                    (1314, 0, True), (1348, 0, True), (1384, 0, True),
-                                    (1436, 0, False), (1462, 1, False)):
+    # FieldKit::Phase. Being equipped at the hip does not prove a raised view.
+    for frame, first, phase in ((1236, 1, 0), (1260, 1, 0), (1285, 0, 0),
+                                (1314, 0, 2), (1348, 0, 4), (1384, 0, 4),
+                                (1436, 0, 0), (1462, 1, 0)):
         state = hosts[frame]
-        if state[0] != first or (state[1] != 0) != equipped:
+        if state != (first, phase):
             raise ValueError((frame, state))
     eyes = {int(f): float(z) for f,z in re.findall(r"RAD_LENS f=(\d+) eye=[^,]+,[^,]+,([-\d.]+) ",data)}
     high, low = eyes[1225], eyes[1249]

@@ -399,6 +399,8 @@ void AHorizonController::OnUnPossess()
 
 void AHorizonController::ToggleStance()
 {
+    if (StanceHeld) return;
+    StanceHeld=true;
     auto* Walker=GetCharacter();
     if (!IsLocalController() || !Walker || Walker!=GetViewTarget() || !Walker->InputEnabled() ||
         IsPaused() || IsMoveInputIgnored() || CoveDestination || IsProvinceVisit(Walker) ||

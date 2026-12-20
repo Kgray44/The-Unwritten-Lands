@@ -74,6 +74,42 @@ double UExplorerPresence::Lowering(bool bCrouched,double Now)
     const double Dt=Now-PostureTime;
     if (PostureTime<0. || Dt<0. || Dt>.40) PosturePhase=bCrouched ? 1. : 0.;
     else PosturePhase=FMath::Clamp(PosturePhase+Dt*(bCrouched ? 1./.22 : -1./.26),0.,1.);
+    // Entering at speed can put the capsule under cover before the head
+    // has finished its 220 ms descent. Advance only the visible pose when
+    // that space is blocked. Never resize, move, or grant the pawn clearance.
+    if (bCrouched && Dt>0. && PosturePhase<1.)
+    {
+        const auto* Walker=CastChecked<ACharacter>(GetOwner());
+        const auto* Hull=Walker->GetCapsuleComponent();
+        const auto* DefaultHull=GetDefault<ACharacter>(Walker->GetClass())->GetCapsuleComponent();
+        const double Radius=FMath::Min(26.,.78*Hull->GetScaledCapsuleRadius());
+        const double Rise=2.*(DefaultHull->GetUnscaledCapsuleHalfHeight()-
+            Hull->GetUnscaledCapsuleHalfHeight())*Hull->GetShapeScale();
+        const FVector Start=Hull->GetComponentLocation()+Walker->GetActorForwardVector()*5.+
+            FVector::UpVector*(Hull->GetScaledCapsuleHalfHeight()-Radius-1.);
+        FHitResult Cover;
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(ExplorerDuck),false,Walker);
+        const FCollisionResponseParams Response(Hull->GetCollisionResponseToChannels());
+        if (Rise>0. && Walker->GetWorld()->SweepSingleByChannel(Cover,Start,
+            Start+FVector::UpVector*(Rise+9.),FQuat::Identity,Hull->GetCollisionObjectType(),
+            FCollisionShape::MakeSphere(float(Radius)),Query,Response))
+        {
+            // Invert smoothstep on the blocked fraction of headroom. Round
+            // up, and retain progress rather than rebounding out of cover.
+            const double Required=1.-FMath::Clamp(double(Cover.Time),0.,1.);
+            if (PosturePhase*PosturePhase*(3.-2.*PosturePhase)<Required)
+            {
+                double Below=PosturePhase,Above=1.;
+                for (int32 I=0;I<6;++I)
+                {
+                    const double Mid=.5*(Below+Above);
+                    if (Mid*Mid*(3.-2.*Mid)<Required) Below=Mid;
+                    else Above=Mid;
+                }
+                PosturePhase=Above;
+            }
+        }
+    }
     PostureTime=Now;
     return PosturePhase*PosturePhase*(3.-2.*PosturePhase);
 }

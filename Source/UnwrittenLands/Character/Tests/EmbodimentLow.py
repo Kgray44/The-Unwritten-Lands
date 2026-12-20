@@ -39,6 +39,13 @@ def verify(text):
         assert i not in rows and all(math.isfinite(v) for v in data.values()), line
         rows[i] = data
     assert rows.keys() == expected, (expected-rows.keys(), rows.keys()-expected)
+    assert text.count("GENESIS_NOTICE No waymarks yet") == 1
+    assert "GENESIS_NOTICE Give the journey a moment." not in text
+    # A sustained key emits multiple pressed events under Enhanced Input.
+    # Once down, preserve the same request until the next physical edge.
+    for i in sorted(expected):
+        if 117 <= i <= 124:
+            assert rows[i]["want"] and rows[i]["down"], rows[i]
     start = rows[111]
     assert start["empty"] and not start["first"] and not start["kit"], start
     assert start["half"] > 80 and start["thigh"] > 25 and start["shin"] > 25
