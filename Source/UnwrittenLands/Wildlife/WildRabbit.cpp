@@ -9,7 +9,7 @@ FVector FWildSite::RabbitPoint(double Time,double* Lift,double* Phase) const
     const auto Pose=Wilds::Hare::Bound(Time-Leg.Start,Leg.Duration,Leg.InitialLift);
     if (Lift) *Lift=FVector::DistSquared2D(Leg.From,Leg.To)<.001 ?
         Leg.InitialLift*(1.-Pose.Travel) : Leg.bLow ?
-        Pose.Lift*.12+.88*Leg.InitialLift*(1.-Pose.Travel) : Pose.Lift;
+        Wilds::Warren::LowLift(Time-Leg.Start,Leg.Duration,Leg.InitialLift) : Pose.Lift;
     if (Phase) *Phase=Pose.Travel;
     return FMath::Lerp(Leg.From,Leg.To,Pose.Travel);
 }
@@ -21,14 +21,14 @@ double FWildSite::RabbitYaw(double Time) const
     if (FVector::DistSquared2D(Leg.From,Leg.To)<.001) return Leg.StartYaw;
     const double End=(Leg.To-Leg.From).Rotation().Yaw;
     return Leg.StartYaw+FMath::FindDeltaAngleDegrees(double(Leg.StartYaw),End)*
-        (Leg.bLeaving ? Coast::Ramp(-.26,0.,Time-Leg.Start) : Coast::Ramp(0.,.15,Time-Leg.Start));
+        Wilds::Warren::Facing(Time-Leg.Start,Leg.PivotLead());
 }
 
 namespace Wilds
 {
 // Query the existing island, including the landing and both edges of the
 // animal. No vegetation changes, navigation bake, water fallback or new IDs.
-template<class Contact>
+template<bool CheckPawn=false,class Contact>
 static bool BoundLane(UWorld& World,FVector From,FVector& To,Contact Dry)
 {
     const auto Axis=(To-From).GetSafeNormal2D();
@@ -47,12 +47,18 @@ static bool BoundLane(UWorld& World,FVector From,FVector& To,Contact Dry)
         const FVector Up(0.,0.,19.);
         if (World.SweepTestByObjectType(Previous+Up,Point+Up,FQuat::Identity,
             FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(15.f))) return false;
+        // A carried or placed obstacle may block walkers without being
+        // WorldStatic. Retain the static sweep, including the actual den.
+        if constexpr (CheckPawn)
+            if (World.SweepTestByChannel(Previous+Up,Point+Up,FQuat::Identity,ECC_Pawn,
+                                         FCollisionShape::MakeSphere(15.f))) return false;
         Previous=Point;
     }
     To=Previous;
     return true;
 }
 
+template<bool CheckPawn=false>
 static bool DryLeg(UWorld& World,const AIsland& Land,FVector From,FVector& To)
 {
     const auto Dry=[&](FVector P,double& Z)
@@ -61,7 +67,7 @@ static bool DryLeg(UWorld& World,const AIsland& Land,FVector From,FVector& To)
         Z=Soil.BedM*100.;
         return Soil.Body==Confluence::EBody::Dry && Soil.World==Land.WorldId;
     };
-    return BoundLane(World,From,To,Dry);
+    return BoundLane<CheckPawn>(World,From,To,Dry);
 }
 
 bool RefugeFit(UWorld& World,const AIsland& Land,FVector From,FVector To,double Now)
@@ -104,10 +110,30 @@ static double BrowseScore(const AIsland& Land,FVector P)
     return (.35*H.Meadow+.65*H.Cover)*Land.GrassCover*Coast::PathCover(Local.X,Local.Y);
 }
 
-static bool WarrenReady(UWorld& World,const AIsland& Land,const Warren::Mouth& Home)
+// Freeze an interrupted shelter leg at its actual position before V6
+// removes the body. Ordinary detection resumes on the next sense.
+void ReleaseRabbit(FWildSite& Site,double Now)
 {
-    const auto* Registry=World.GetSubsystem<UWildlifeWorld>();
-    return Registry && Registry->WarrenCover.IsBound() && Registry->WarrenCover.Execute(Land,Home);
+    Site.ShelterGeneration=0;
+    if (Site.Den.Phase==Warren::Step::Free) return;
+    Warren::Revoke(Site.Den);
+    Site.bHold=false;
+    Site.FeedAt=Now+.2;
+    Site.RetryAt=0.;
+    double Lift=0.;
+    Site.FeedingCenter=Site.RabbitPoint(Now,&Lift);
+    if (Site.RabbitLeg.IsEmpty()) return;
+    const auto Yaw=Site.RabbitYaw(Now);
+    auto& Leg=Site.RabbitLeg[0];
+    Leg.InitialDuck=float(Leg.Crouch(Now));
+    Leg.From=Leg.To=Site.FeedingCenter;
+    Leg.Start=Now;
+    Leg.InitialLift=float(Lift);
+    Leg.StartYaw=float(Yaw);
+    Leg.Duration=.12f;
+    Leg.bLow=Leg.bLeaving=false;
+    Leg.bFeeding=true; // an alarm can interrupt the settle immediately
+    ++Site.Serial;
 }
 
 static void EntranceFrame(const AIsland& Land,const Warren::Mouth& M,FVector Body,
@@ -118,6 +144,74 @@ static void EntranceFrame(const AIsland& Land,const Warren::Mouth& M,FVector Bod
     const auto Out=Map.TransformVectorNoScale(FVector(M.OutX,M.OutY,0.)).GetSafeNormal2D();
     At=Metres(Body-Lip);
     Axis={Out.X,Out.Y};
+}
+
+// In addition to the round route probe, reserve a transverse band
+// for turning the torso. Keep it aligned with the lane even at rest.
+// Never ignore the host or replace the original centre / floor checks.
+static bool TorsoClear(UWorld& World,const AIsland& Land,const Warren::Mouth& M,FVector A,FVector B)
+{
+    // Use the fitted axis, even for a stationary pivot, the final few
+    // millimetres or a short retry from just outside the turning pocket.
+    const auto Axis=Land.GetActorTransform().TransformVectorNoScale(FVector(M.OutX,M.OutY,0.));
+    if (!M.Id || Axis.ContainsNaN() || Axis.SizeSquared2D()<.99) return false;
+    const FVector Up(0.,0.,19.);
+    const auto Rot=FVector(Axis.X,Axis.Y,0.).Rotation().Quaternion();
+    const double R=Warren::TorsoRadiusCm;
+    const auto Shape=FCollisionShape::MakeBox(FVector(R,R,7.));
+    const FCollisionObjectQueryParams Static(ECC_WorldStatic);
+    if (A==B)
+        return !World.OverlapAnyTestByObjectType(A+Up,Rot,Static,Shape) &&
+            !World.OverlapBlockingTestByChannel(A+Up,Rot,ECC_Pawn,Shape);
+    return !World.SweepTestByObjectType(A+Up,B+Up,Rot,Static,Shape) &&
+        !World.SweepTestByChannel(A+Up,B+Up,Rot,ECC_Pawn,Shape);
+}
+
+// Commit a planted settle at the last accepted pose. The normal sensor
+// may stop a future leg at Now. A new blocker on this frame's travelled
+// segment must stop it at Before, including its lift, heading and fold.
+static void SettleWarren(FWildSite& Site,double Sample,double Now)
+{
+    double Lift=0.;
+    const auto Body=Site.RabbitPoint(Sample,&Lift);
+    const auto Yaw=Site.RabbitYaw(Sample);
+    auto& Leg=Site.RabbitLeg[0];
+    Leg.InitialDuck=float(Leg.Crouch(Sample));
+    Leg.To=Leg.From=Body;
+    Leg.InitialLift=float(Lift);
+    Leg.Start=Now;
+    Leg.StartYaw=float(Yaw);
+    Leg.Duration=.12f;
+    Leg.bLeaving=false;
+    Site.Den.Phase=Leg.bLow?Warren::Step::Retry:Warren::Step::Free;
+    Site.Den.RetryAt=Now+.35;
+    Site.Den.QuietUntil=Now+Warren::Rest(Site.Key,Site.Serial);
+    Site.bHold=true;
+    ++Site.Serial;
+}
+
+bool CheckRabbitStep(UWorld& World,const AIsland& Land,FWildSite& Site,double Before,double Now,bool Audit)
+{
+    using Warren::Step;
+    const auto Phase=Site.Den.Phase;
+    if (!Site.ShelterGeneration || Site.RabbitLeg.Num()!=1 ||
+        (Phase!=Step::Leave && Phase!=Step::Enter && Phase!=Step::Approach)) return false;
+    const auto& Leg=Site.RabbitLeg[0];
+    // Include the frame crossing the end, even if the sensor would now
+    // consider the hop complete. Check the pivot, skip a quiet pause.
+    if (!(Now>Before && Before<Leg.Start+Leg.Duration)) return false;
+    if (Now<=Leg.Start && (!Leg.bLow || Now<=Leg.Start-Leg.PivotLead())) return false;
+    const FVector Up(0.,0.,19.);
+    const FVector From=Site.RabbitPoint(Before),To=Site.RabbitPoint(Now);
+    const auto Shape=FCollisionShape::MakeSphere(15.f);
+    if ((!Leg.bLow || TorsoClear(World,Land,Site.Den.Home,From,To)) &&
+        (From==To || (!World.SweepTestByObjectType(From+Up,To+Up,FQuat::Identity,
+            FCollisionObjectQueryParams(ECC_WorldStatic),Shape) &&
+        !World.SweepTestByChannel(From+Up,To+Up,FQuat::Identity,ECC_Pawn,Shape)))) return false;
+    SettleWarren(Site,Before,Now);
+    if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_STEP_STOP key=%u generation=%llu phase=%d previous=%.6f clock=%.6f segment_cm=%.4f"),
+        Site.Key,Site.ShelterGeneration,int(Phase),Before,Now,FVector::Dist(From,To));
+    return true;
 }
 
 // The cover owner never drives the animal. Only this host can choose,
@@ -133,61 +227,59 @@ static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& 
         Warren::Revoke(Den);
         return {};
     };
-    if (Moving && Den.Phase==Step::Free) return {};
+    // Interrupt a feeding bound at the exact current pose, with its
+    // existing lift. Never retarget an ordinary flight already underway.
+    const bool Grazing=Moving && Den.Phase==Step::Free && Site.RabbitLeg[0].bFeeding;
+    if (Moving && Den.Phase==Step::Free && !Grazing) return {};
     const auto Halt=[&]() -> TOptional<bool>
     {
-        const auto Yaw=Site.RabbitYaw(Now);
-        auto& Leg=Site.RabbitLeg[0];
-        Leg.InitialDuck=float(Leg.Crouch(Now));
-        Leg.To=Leg.From=Body;
-        Leg.InitialLift=float(Lift);
-        Leg.Start=Now;
-        Leg.StartYaw=float(Yaw);
-        Leg.Duration=.12f;
-        Leg.bLeaving=false;
-        Den.Phase=Leg.bLow?Step::Retry:Step::Free;
-        Den.RetryAt=Now+.35;
-        Den.QuietUntil=Now+Warren::Rest(Site.Key,Site.Serial);
-        Site.bHold=true;
-        ++Site.Serial;
+        SettleWarren(Site,Now,Now);
         return true;
     };
-    if (!WarrenReady(World,Land,Den.Home))
-    {
-        if (Den.Phase==Step::Free || Site.RabbitLeg.IsEmpty()) return Reset();
-        const auto Stopped=Halt();
-        Warren::Revoke(Den);
-        Site.RabbitLeg[0].bLow=false;
-        Site.bHold=false;
-        Site.FeedingCenter=Body;
-        Site.FeedAt=Now+.2;
-        return Stopped;
-    }
-
     const auto& M=Den.Home;
     Hare::XY At,Axis;
     EntranceFrame(Land,M,Body,At,Axis);
     TArray<Hare::XY,TInlineAllocator<4>> Local;
-    bool Guarded=false;
+    bool Guarded=false,Rush=false;
     for (const auto& Person:Players)
     {
         if (FMath::Abs(Person.Feet.Z-Body.Z)>400.) continue;
         const auto Offset=Metres(Person.Feet-Body);
         if (Offset.Size2()>12.*12.) continue;
         Local.Add(Offset);
+        Rush|=Person.Speed>3.5;
         Guarded|=Offset.Size2()<Warren::QuietRadius*Warren::QuietRadius;
     }
 
-    if (Moving)
+    if (Moving && !Grazing)
     {
         const auto Remaining=Metres(Site.RabbitLeg[0].To-Body);
-        if (!Guarded || Hare::Away(Local,Remaining.Unit())) return false;
-        // A second person can block the exit after the first has left.
-        if (Den.Phase!=Step::Leave || At.Dot(Axis)<-.49) return Halt();
+        const double Along=At.Dot(Axis);
+        if (Warren::MayAdvance(Den.Phase,Along,Near,Guarded,Local,Remaining))
+        {
+            // Recheck the unfinished leg, including the planted .26 s
+            // turn. Never adjust an in-flight endpoint to fit a new floor.
+            const auto Clear=[&]()
+            {
+                auto Goal=Site.RabbitLeg[0].To;
+                return DryLeg<true>(World,Land,Body,Goal) &&
+                    FMath::Abs(Goal.Z-Site.RabbitLeg[0].To.Z)<=1. &&
+                    (!Site.RabbitLeg[0].bLow || TorsoClear(World,Land,M,Body,Site.RabbitLeg[0].To));
+            };
+            if (Warren::Recheck(Den.Phase,Remaining,Clear)) return false;
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_REBLOCK key=%u generation=%llu phase=%d clock=%.3f along=%.4f"),
+                Site.Key,Site.ShelterGeneration,int(Den.Phase),Now,Along);
+            return Halt();
+        }
+        // A blocked outward hop cannot pivot on airborne feet. Settle
+        // here, then retry from this point with a fresh two-sided check.
+        return Halt();
     }
     else if (Den.Phase==Step::Leave)
     {
         Site.FeedingCenter=Body;
+        if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_EXIT key=%u generation=%llu clock=%.3f along=%.4f"),
+            Site.Key,Site.ShelterGeneration,Now,At.Dot(Axis));
         Site.FeedAt=Now+1.8+2.*Unit(Site.Key^Site.Serial);
         return Reset();
     }
@@ -197,7 +289,10 @@ static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& 
         if (Now<Den.RetryAt) return false;
     }
     const auto Plan=Warren::Route(Den.Phase,At,Axis,Near,Local,Now,Den.QuietUntil);
-    if (Plan.Action==Step::Free) return Moving?Halt():Reset();
+    if (Plan.Action==Step::Free) return Moving && !Grazing ? Halt() : Reset();
+    // The low entry starts with paws planted at the lip. A feeding
+    // rabbit already airborne too close to it takes ordinary flight.
+    if (Grazing && Plan.Action!=Step::Approach) return Reset();
     if (Plan.Action==Step::Retry)
     {
         if (Moving) return Halt();
@@ -206,38 +301,47 @@ static TOptional<bool> GuideWarren(UWorld& World,const AIsland& Land,FWildSite& 
     }
     if (Plan.Action==Step::Wait)
     {
+        if (Audit && Den.Phase!=Step::Wait)
+            UE_LOG(LogTemp,Display,TEXT("WILDS_HIDE key=%u generation=%llu clock=%.3f along=%.4f"),
+                Site.Key,Site.ShelterGeneration,Now,At.Dot(Axis));
         Den.Phase=Step::Wait;
         return false;
     }
     FVector Goal=Body+100.*FVector(Plan.Delta.X,Plan.Delta.Y,0.);
-    if (!DryLeg(World,Land,Body,Goal))
+    const bool Low=Plan.Action==Step::Enter || Plan.Action==Step::Leave;
+    if (!DryLeg<true>(World,Land,Body,Goal) || (Low && !TorsoClear(World,Land,M,Body,Goal)))
     {
-        if (Plan.Action!=Step::Leave && Den.Phase!=Step::Retry) return Moving?Halt():Reset();
+        const auto Response=Warren::Blocked(Den.Phase,Plan.Action,Moving);
+        if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_OBSTRUCTION key=%u generation=%llu phase=%d plan=%d response=%d"),
+            Site.Key,Site.ShelterGeneration,int(Den.Phase),int(Plan.Action),int(Response));
+        if (Response==Warren::Obstruction::Escape) return Reset();
+        if (Response==Warren::Obstruction::Stop) return Halt();
         // A flooded, occupied or obstructed exit is never a teleport.
         Den.RetryAt=Now+.75;
         return false;
     }
-    const bool Low=Plan.Action==Step::Enter || Plan.Action==Step::Leave;
     const auto Yaw=Site.RabbitYaw(Now);
     auto& Leg=Site.RabbitLeg.IsEmpty()?Site.RabbitLeg.AddDefaulted_GetRef():Site.RabbitLeg[0];
     Leg.InitialDuck=float(Leg.Crouch(Now));
     Leg.From=Body;
     Leg.To=Goal;
-    Leg.Start=Now+(Plan.Action==Step::Leave?.26:0.);
+    const double Listen=Warren::ListenBeforeFlight(Site.Key,
+        Den.Phase==Step::Free && !Moving && Plan.Action==Step::Approach,Rush,Local);
     Leg.Duration=Low?.43f:.26f;
     Leg.StartYaw=float(Yaw);
     Leg.InitialLift=float(Lift);
     Leg.bFeeding=false;
     Leg.bLow=Low;
     Leg.bLeaving=Plan.Action==Step::Leave;
+    Leg.Start=Now+Listen+Leg.FoldLead()+Leg.PivotLead();
     Site.bHold=false;
     Den.Phase=Plan.Action;
     Den.RetryAt=0.;
     ++Site.Serial;
     if (Plan.Action==Step::Enter)
-        Den.QuietUntil=Now+Leg.Duration+Warren::Rest(Site.Key,Site.Serial);
-    if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_WARREN key=%u id=%llu phase=%d clock=%.3f from=%s to=%s"),
-        Site.Key,uint64(M.Id),int(Den.Phase),Now,*Body.ToString(),*Goal.ToString());
+        Den.QuietUntil=Leg.Start+Leg.Duration+Warren::Rest(Site.Key,Site.Serial);
+    if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_WARREN key=%u id=%llu phase=%d clock=%.3f from=%s to=%s listen=%.3f grazing=%d"),
+        Site.Key,uint64(M.Id),int(Den.Phase),Now,*Body.ToString(),*Goal.ToString(),Listen,int(Grazing));
     return true;
 }
 
@@ -295,7 +399,7 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
             UE_LOG(LogTemp,Display,TEXT("WILDS_ALARM kind=5 clock=%.3f target=%d from=%.3f cue=%d x=%.1f y=%.1f players=%d"),
                    Now,int32(Near),Site.Initial,int32(Response),Site.Origin.X,Site.Origin.Y,Players.Num());
     }
-    if (Site.Den.Home.Id)
+    if (Site.ShelterGeneration && Site.Den.Home.Id)
     {
         const auto Decision=GuideWarren(World,Land,Site,Now,Body,Lift,Players,Near,Moving,Audit);
         if (Decision.IsSet()) return Changed || *Decision;
@@ -343,7 +447,7 @@ bool GuideRabbit(UWorld& World,const AIsland& Land,FWildSite& Site,double Now,
         double Best=-1.;
         const FVector Prior=Old ? Old->From : Site.Origin;
         const auto& Home=Site.Den.Home;
-        const bool Resident=Home.Id && WarrenReady(World,Land,Home);
+        const bool Resident=Home.Id && Site.ShelterGeneration!=0;
         Warren::Choices Options;
         if (Resident)
         {

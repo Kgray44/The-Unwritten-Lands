@@ -478,6 +478,10 @@ void ALivingWilds::Survey(double Now)
                     const auto Outward=Map.InverseTransformVectorNoScale(-Aim).GetSafeNormal2D();
                     Resident.Den.Home=Warren::Offer(SurveyForestVersion,Census.Terrain,Stem.Id,
                         Choice.Key,Ground.X,Ground.Y,Ground.Z,Outward.X,Outward.Y);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("WarrenSigns")))
+                        Resident.FeedingSite=Resident.Den.Home.Id;
+#endif
                 }
             }
             return true;

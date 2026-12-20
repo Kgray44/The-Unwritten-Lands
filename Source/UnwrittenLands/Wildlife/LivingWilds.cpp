@@ -336,19 +336,22 @@ void ALivingWilds::Sense(double Now)
 void ALivingWilds::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (Shelters && (!HasAuthority() || !IsValid(Island))) DropShelters();
     if (!IsValid(Island))
     {
         TActorIterator<AIsland> It(GetWorld());
         Island=It ? *It : nullptr;
     }
     const auto* Clock=GetWorld()->GetGameState();
-    if (!Clock || !Island || !Island->Ready || !Island->WorldId.IsValid())
+    if (!Clock || !IsValid(Island) || !Island->Ready || !Island->WorldId.IsValid())
     {
+        if (Shelters) DropShelters();
         if (Presentation) Release();
         return;
     }
     if (!Wilds::AdmitsHabitat(*Island))
     {
+        if (Shelters) DropShelters();
         if (Presentation) Release();
         if (HasAuthority() && Census.World.IsValid())
         {
@@ -366,7 +369,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
         {
             if (Island->Recipe.Version==8 && PendingCove==Island->WorldId && Now<NextSense) return;
             Release();
-            if (auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>()) View->WarrenCover.Unbind();
+            DropShelters();
             Visitors.Reset();
             Survey(Now);
             if (!Census.World.IsValid())
@@ -379,11 +382,15 @@ void ALivingWilds::Tick(float DeltaSeconds)
             NextSense=Now;
             ForceNetUpdate();
         }
+        if (Shelters) ValidateShelters(Now);
         if (Now>=NextSense)
         {
             Sense(Now);
             NextSense=Now+.1;
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (WalkCase) WalkShelter(Now);
+#endif
     }
     if (GetNetMode()==NM_DedicatedServer) return;
     if (Census.World!=Island->WorldId || Census.Terrain!=Island->Digest || Census.Revision!=Island->AuthoredRevision || Census.Recipe!=Island->Recipe.Version)
@@ -398,6 +405,7 @@ void ALivingWilds::Tick(float DeltaSeconds)
 
 void ALivingWilds::EndPlay(const EEndPlayReason::Type Reason)
 {
+    DropShelters();
     Release();
     Super::EndPlay(Reason);
 }

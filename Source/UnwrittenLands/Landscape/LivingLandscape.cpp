@@ -123,6 +123,9 @@ struct FWindwardStand
     TUniquePtr<Verdant::Aesthetica::Scarps::Display<>> FaceSites;
     int FaceCursor=0;
     TUniquePtr<Verdant::Underwood::FLayer> Regrowth;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Verdant::Relics::Bodies::FTrial WoodTrial;
+#endif
     TWeakObjectPtr<UMaterialInstanceDynamic> DryMatter;
     static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
     static constexpr int Cushion=Living::Floor+int(Mosaic::Herb::Moss);
@@ -439,6 +442,10 @@ struct FWindwardStand
                             (Digest==Verdant::CoveSelection::Wildwood.Digest || Digest==Verdant::CoveSelection::Corrie.Digest ||
                              Digest==Verdant::CoveSelection::Ridge.Digest) &&
                             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandFringeControl"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                        if (Wild && Digest==0x845b1ddbu && A->Recipe.ForestVersion==2 && A->Recipe.Version==8)
+                            WoodTrial.Request(Assets);
+#endif
                         Regrowth=MoveTemp(Layer);
                     }
                     else UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=inputs"));
@@ -483,6 +490,9 @@ struct FWindwardStand
 
     void Clear()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        WoodTrial.Clear();
+#endif
         if (Regrowth) Regrowth->Retire();
         Regrowth.Reset();
         DryMatter.Reset();
@@ -1367,6 +1377,10 @@ struct FWindwardStand
         const FLinearColor Wind(Sample.Wind.X,Sample.Wind.Y,Owner->HasFace() ? C.Gust : 1.f,1.f);
         const float Epoch=float(Sample.ServerSeconds-Now);
         const float Wetness=Sample.Wetness*RainDarkening;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (WoodTrial.Host.Generation && (Owner->WorldId!=WoodTrial.OwnerId || Owner->Digest!=Digest ||
+            !WoodTrial.CurrentBed(*Owner.Get()) || !WoodTrial.Host.Wetness(Wetness))) WoodTrial.Clear();
+#endif
         if (Regrowth && Regrowth->Rigid.IsValid()) DryMatter=Regrowth->Rigid;
         if (DryMatter.IsValid()) DryMatter->SetScalarParameterValue(TEXT("Wetness"),Wetness);
         Brush.Refresh(*Owner.Get(),Stems,Now,float(Sample.Wetness),Initialize);
@@ -1477,6 +1491,9 @@ struct FWindwardStand
             else if (Status==U::FLayer::Result::Failed)
             {
                 UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_REGROWTH fallback=prior"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                WoodTrial.Clear();
+#endif
                 Regrowth->Retire();
                 Regrowth.Reset();
                 if (!LowbushReady) DryMatter.Reset();

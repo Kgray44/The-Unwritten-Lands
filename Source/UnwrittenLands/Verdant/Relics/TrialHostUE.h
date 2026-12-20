@@ -1,0 +1,183 @@
+#pragma once
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "WoodBodiesUE.h"
+#include "Survivor.h"
+#if __has_include("FootingUE.h")
+#include "FootingUE.h"
+#endif
+#include "../WoodlandDisplay.h"
+#include "../Biosphere/WoodlandRights.h"
+#include "../../Wildlife/LivingWilds.h"
+#include "../../Horizon.h"
+#include "../../Hydrology/WaterQuery.h"
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+
+namespace Verdant::Relics::Bodies
+{
+// Sole owner is the existing FWindwardStand. All calls game thread only.
+// This adapter is for one disposable Wildwood run. No save/export path.
+struct FTrial
+{
+    FHost Host;
+    TWeakObjectPtr<UGenesisTerrain> Bed;
+    FString BedKey;
+
+    bool CurrentBed(const AIsland& Island) const
+    {
+        auto* Surface=Bed.Get();
+        if (!Surface || Surface->GetOwner()!=&Island || !Surface->IsRegistered() ||
+            !Surface->IsQueryCollisionEnabled() || !Surface->IsPhysicsStateCreated() ||
+            BedKey.IsEmpty() || Surface->GeometryKey!=BedKey ||
+            !Surface->GetComponentTransform().Equals(Island.GetActorTransform(),.0001)) return false;
+        const auto* Section=Surface->GetProcMeshSection(0);
+        return Section && Section->bEnableCollision && !Section->ProcIndexBuffer.IsEmpty();
+    }
+    std::optional<FirstGrowth::Candidates> Sites;
+    std::vector<Item> Stage;
+    uint64 Ticket=0;
+    FGuid OwnerId;
+    bool Requested=false;
+
+    void Request(TArray<FSoftObjectPath>& Assets)
+    {
+        for (const TCHAR* Key:{TEXT("WoodlandBodies"),TEXT("WoodlandRefuges"),TEXT("WoodlandFirst"),
+                              TEXT("WoodlandEarly"),TEXT("WoodlandFreshSurvey")})
+            if (!Wildwood::ReviewLayer(Key)) return;
+        for (unsigned Code:{Uprooted,Hollow,Undercut})
+            if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path(Code))))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_BODY missing=%u"),Code);
+                return;
+            }
+        Requested=true;
+        for (unsigned Code:{Uprooted,Hollow,Undercut}) Assets.Emplace(Path(Code));
+    }
+    void Clear()
+    {
+        auto* Island=Cast<AIsland>(Host.HostIsland.Get());
+        const uint64 Previous=Host.Generation;
+        bool Withdrew=false;
+        Host.Clear([&](uint64 Generation){
+            if (Island && Island->GetWorld())
+                if (auto* Wildlife=Island->GetWorld()->GetSubsystem<UWildlifeWorld>())
+                    {
+                        Wildlife->WithdrawWarrens(*Island,Generation);
+                        Withdrew=true;
+                    }
+        });
+        if (Previous) UE_LOG(LogTemp,Display,TEXT("WOODLAND_RETIRE generation=%llu requested=%d empty=%d"),
+            Previous,int(Withdrew),int(!Host.Generation && Host.Groups.empty()));
+        Bed.Reset();
+        BedKey.Reset();
+        Stage.clear();
+        Sites.reset();
+        Ticket=0;
+        OwnerId.Invalidate();
+        Requested=false;
+    }
+
+    // Recheck all blockers before creating ANY of the three components.
+    // Only the identified terrain mesh may overlap the buried feet and
+    // keel. No actor-wide ignore, not even for the island itself.
+    static bool Room(const Item& I,AIsland& Island,UPrimitiveComponent& Ground)
+    {
+        const auto* Body=For(I.Form);
+        auto* Scene=Island.GetWorld();
+        if (!Body || !Scene || Ground.GetOwner()!=&Island || !Ground.IsRegistered() ||
+            !Ground.IsQueryCollisionEnabled() || !Island.GetActorScale3D().Equals(FVector::OneVector,.00001) ||
+            !Island.GetActorUpVector().Equals(FVector::UpVector,.00001)) return false;
+        FCollisionQueryParams Params;
+        Params.AddIgnoredComponent(&Ground);
+        const FCollisionObjectQueryParams All(FCollisionObjectQueryParams::AllObjects);
+        const FTransform Transform=Local(I.Pose)*Island.GetActorTransform();
+        for (const auto& C:Body->All())
+        {
+            const auto A=Transform.TransformPosition(100.*Vector(C.A));
+            const auto B=Transform.TransformPosition(100.*Vector(C.B));
+            const auto Q=FRotationMatrix::MakeFromZ(B-A).ToQuat();
+            const float Radius=float(100.*C.Radius);
+            const auto Shape=FCollisionShape::MakeCapsule(Radius,Radius+float(.5*(B-A).Size()));
+            if (Scene->OverlapAnyTestByObjectType((A+B)*.5,Q,All,Shape,Params)) return false;
+        }
+        return true;
+    }
+
+    template<class State>
+    bool Publish(State& S,const Woods::Rights& Rights,UGenesisTerrain* Ground,
+                 const TArray<FVector>& Large)
+    {
+        if (!Requested || !Sites || !IsInGameThread() || Host.Generation || !IsValid(Ground) ||
+            Ticket!=Rights.Token || !Rights.Current() || !OwnerId.IsValid() || !Survivor::Detail::Exact(*Sites)) return false;
+        auto* Island=S.Owner.Get();
+        if (!Island || !Island->GetWorld() || Island->WorldId!=OwnerId || S.World!=OwnerId ||
+            Island->ReadyValley()!=&Rights.Land || Island->ReadyCanopy()!=&Rights.Trees ||
+            !S.Origin.Equals(Island->GetActorTransform(),.00001) ||
+            Island->Digest!=S.Digest || S.Digest!=Sites->Frame.Digest || Island->Recipe.ForestVersion!=2) return false;
+        // Land is only the Headland root. This must be the registered
+        // component that owns the cooked game-world terrain triangles.
+        const auto* Section=Ground->GetProcMeshSection(0);
+        if (!Section || !Section->bEnableCollision || Section->ProcIndexBuffer.IsEmpty() ||
+            Ground->GetOwner()!=Island || !Ground->IsRegistered() || !Ground->IsQueryCollisionEnabled() ||
+            Ground->GeometryKey.IsEmpty() || !Ground->IsPhysicsStateCreated()) return false;
+        auto* Wildlife=Island->GetWorld()->template GetSubsystem<UWildlifeWorld>();
+        TArray<Wilds::Warren::Mouth> Offers;
+        const auto Climate=Island->SampleEnvironment(S.Origin.GetLocation());
+        if (!Wildlife || !Wildlife->ReadWarrens(*Island,Offers) || !Climate.bValid) return false;
+        const auto ClearSite=[&](double X,double Y,double R){
+            if (S.OnStone(X,Y,R)) return false;
+            for (const auto& D:Large)
+                if (std::hypot(X-D.X,Y-D.Y)<=R+D.Z) return false;
+            const double Z=S.Ground(X,Y);
+            if (!std::isfinite(Z) || Z<=1.20 || S.Floodplain(X,Y,Z)) return false;
+            const auto Water=Confluence::At(*Island,S.Origin.TransformPosition(100.*FVector(X,Y,Z)));
+            return Water.World==OwnerId && Water.Body==Confluence::EBody::Dry;
+        };
+        for (const auto& P:Sites->Parts)
+            if (!ClearSite(P.X,P.Y,P.RadiusM)) return false;
+        const std::span<const Wilds::Warren::Mouth> Survey(Offers.GetData(),size_t(Offers.Num()));
+        for (const auto& A:Sites->Arches)
+        {
+            const Wilds::Warren::Mouth* M=nullptr;
+            for (const auto& Key:FirstGrowth::Detail::Wildwood)
+                if (Key.Id==A.Id && Key.Survey) M=FirstGrowth::Detail::Find(Rights.Land,Key,Survey);
+            if (!M || M->Key!=A.Key || M->TreeId!=A.TreeId) return false;
+            for (int N=0;N<=24;++N)
+            {
+                const double D=Wilds::Warren::Reach-3.*N/24.;
+                if (!ClearSite(M->X+M->OutX*D,M->Y+M->OutY*D,.15)) return false;
+            }
+        }
+        const auto permit=[&](const Item& I,uint64 T){
+            return T==Ticket && Rights.Current() && Room(I,*Island,*Ground);
+        };
+        const auto load=[](unsigned Code){return Cast<UStaticMesh>(FSoftObjectPath(Path(Code)).ResolveObject());};
+        const auto confirm=[&](const FHost& Group,uint64 T){
+            if (T!=Ticket || !Rights.Current() || Island->WorldId!=OwnerId) return false;
+            if (Wildwood::ReviewLayer(TEXT("WoodlandFooting")))
+            {
+#if __has_include("FootingUE.h")
+                NurseLog::Installed::FFooting Test;
+                const bool Passed=Test.Check(Group,*Sites,T,*Ground);
+                const auto& D=Test.Detail;
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_FOOTING ok=%d generation=%llu event=%llu tier=%d part=%d logs=%d arches=%d sheets=%d rails=%d datums=%d pads=%d air=%d stops=%d walls=%d min=%.6f max=%.6f"),
+                    int(Passed),T,Test.EventId,D.WoodTier,D.Part,Test.Logs,Test.Arches,D.Sheets,D.RailHits,
+                    Test.KeelDatums,D.Pads,Test.Air,Test.Stops,D.Walls,D.MinRailCm,D.MaxRailCm);
+                if (!Passed) return false;
+#else
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_FOOTING missing=1"));
+                return false;
+#endif
+            }
+            return Rights.Current() && Island->WorldId==OwnerId && Wildlife->ConfirmWarrens(*Island,*Sites,Group,T);
+        };
+        const auto revoke=[&](uint64 T){Wildlife->WithdrawWarrens(*Island,T);};
+        if (!Host.Install(*Island,Island->Recipe.ForestVersion,*Sites,Stage,Ticket,
+            float(Climate.Wetness*S.RainDarkening),load,permit,confirm,revoke)) return false;
+        Bed=Ground;
+        BedKey=Ground->GeometryKey;
+        return CurrentBed(*Island);
+    }
+};
+}
+#endif

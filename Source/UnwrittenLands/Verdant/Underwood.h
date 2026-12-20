@@ -15,6 +15,7 @@
 #include "Relics/Windthrow.h"
 #include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
+#include "Relics/TrialHostUE.h"
 #include "Misc/Base64.h"
 #endif
 #include "Arbor/Wetland.h"
@@ -139,7 +140,7 @@ struct FLayer
     TUniquePtr<W::CanopyLayer> Early;
     bool FirstSurvey=false;
     // This is an isolated editor experiment. All original holds are copied
-    // first. The reserved wood remains invisible and cannot grant shelter.
+    // first. Only a complete post-growth physical installation may grant shelter.
     std::optional<Relics::FirstGrowth::Candidates> Sites;
     TUniquePtr<W::Regeneration> Replant;
     size_t Copied=0;
@@ -170,7 +171,7 @@ struct FLayer
         const size_t Base=Initial.size()+Parts.size(),TotalHolds=Base+Rows->size();
         if (!Replant)
         {
-            NextToken=NewTicket();
+            if (!NextToken) NextToken=NewTicket();
             Replant=MakeUnique<W::Regeneration>();
             if (!Replant->Begin(Trees,Terrain,NextToken,TotalHolds)) return Result::Failed;
         }
@@ -290,6 +291,20 @@ struct FLayer
             Candidates ? int(Candidates->Arches.size()) : 0,Tested,Veto,
             Candidates ? uint64(Candidates->Frame.Expected) : uint64(0),1000.*(FPlatformTime::Seconds()-Start));
         if (Wildwood::ReviewLayer(TEXT("WoodlandFreshSurvey"))) Sites=MoveTemp(Candidates);
+        if (S.WoodTrial.Requested && Sites && Relics::Survivor::Detail::Exact(*Sites))
+        {
+            const uint64 Reserved=NewTicket();
+            auto Items=Relics::Bodies::Prepare(Terrain,Trees,*Early,Next,Initial,Ground,Lane,External,*Sites,Reserved);
+            if (Items)
+            {
+                NextToken=Reserved;
+                S.WoodTrial.Ticket=Reserved;
+                S.WoodTrial.OwnerId=S.World;
+                S.WoodTrial.Stage=MoveTemp(*Items);
+                S.WoodTrial.Sites=*Sites;
+            }
+            else UE_LOG(LogTemp,Warning,TEXT("WOODLAND_BODY rejected=refit"));
+        }
         return true;
     }
 
@@ -1190,6 +1205,20 @@ struct FLayer
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Step==Result::Done && S.Owner->Recipe.ForestVersion==2 && Wildwood::ReviewLayer(TEXT("WoodlandRefuges")))
                 SurveyShelter(S,Trees,Terrain);
+            if (S.WoodTrial.Requested && S.WoodTrial.Sites)
+            {
+                bool Installed=false;
+                if (Step==Result::Done && S.WoodTrial.Ticket==Token && Thicket && Growth && Drifts &&
+                    !YoungTrial && !Wetland.Meshes.Num() && S.Owner.IsValid())
+                {
+                    const W::Rights FinalRights{Trees,Terrain,Token,Work,*Thicket,*Growth,*Drifts,*Colonies};
+                    Installed=S.WoodTrial.Publish(S,FinalRights,S.Owner->Surface.Get(),Large);
+                }
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_BODY installed=%d version=%u source=%llu generation=%llu stamp=%016llx"),
+                    int(Installed),Relics::Bodies::Trial3303::Revision,uint64(S.WoodTrial.Sites->Token),
+                    S.WoodTrial.Host.Generation,S.WoodTrial.Host.Receipt);
+                if (!Installed) S.WoodTrial.Clear();
+            }
 #endif
             // The landscape takes these plans intact while it completes
             // the normal floor. Reject combinations with a new bank cohort.

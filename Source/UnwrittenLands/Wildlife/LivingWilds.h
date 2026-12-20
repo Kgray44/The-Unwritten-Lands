@@ -4,15 +4,25 @@
 #include "GameFramework/Actor.h"
 #include "Engine/DataAsset.h"
 #include "Subsystems/WorldSubsystem.h"
-#include "WildWarren.h"
+#include "WildShelter.h"
 #include "LivingWilds.generated.h"
 
 class AIsland;
 class ALivingWilds;
 struct FCollisionQueryParams;
-// The physical owner binds once the exact entrance and floor are ready.
-// A missing or stale admission cannot replace ordinary animal behavior.
-DECLARE_DELEGATE_RetVal_TwoParams(bool,FWildCoverQuery,const AIsland&,const Wilds::Warren::Mouth&);
+class UInstancedStaticMeshComponent;
+struct FWildShelterSet;
+struct FWildWalk;
+namespace Verdant::Relics::FirstGrowth { struct Candidates; }
+namespace Verdant::Relics::Bodies { struct Den; struct FHost; }
+
+// Borrowed only during synchronous admission on the game thread.
+struct FWildShelterBody
+{
+    const Verdant::Relics::Bodies::Den* Proof;
+    UInstancedStaticMeshComponent* Component;
+    int32 Instance;
+};
 
 class UProceduralMeshComponent;
 class USoundBase;
@@ -80,7 +90,15 @@ class UWildlifeWorld : public UWorldSubsystem
     GENERATED_BODY()
 public:
     bool ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const;
-    FWildCoverQuery WarrenCover;
+    // Use directly from the host's synchronous post-plant Confirm callback.
+    bool ConfirmWarrens(const AIsland& Land,const Verdant::Relics::FirstGrowth::Candidates& Sites,
+                         const Verdant::Relics::Bodies::FHost& Stage,uint64 Ticket);
+    bool AdmitWarrens(const AIsland& Land,const Verdant::Relics::FirstGrowth::Candidates& Sites,
+                      uint64 Generation,TConstArrayView<FWildShelterBody> Bodies);
+    void WithdrawWarrens(const AIsland& Land,uint64 Generation);
+#if WITH_EDITOR
+    bool ReviewWarren(const FString& Name,const FString& Mode);
+#endif
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     // A local presentation lifetime, including frames with no visible subjects.
     // Zero means the view cannot retain a track on this island.
@@ -91,6 +109,7 @@ public:
     bool Observe(FVector Eye,FVector Direction,FWildSubject& Out,const FCollisionQueryParams& Query) const;
 private:
     friend class ALivingWilds;
+    Wilds::Warren::Lease ShelterLease;
     TWeakObjectPtr<ALivingWilds> Host;
     TWeakObjectPtr<AIsland> Source;
     uint64 PresentationSerial=1;
@@ -112,9 +131,21 @@ struct FWildBound
     UPROPERTY() bool bLow=false;
     UPROPERTY() bool bLeaving=false;
     UPROPERTY() float InitialDuck=0.f;
+    double FoldLead() const
+    {
+        const bool MovingLeg=FVector::DistSquared2D(From,To)>=.001;
+        return Wilds::Warren::FoldLead(bLow,bLeaving,MovingLeg && InitialLift<=.0001f,InitialDuck);
+    }
+    double PivotLead() const
+    {
+        if (!bLow || FVector::DistSquared2D(From,To)<.001) return 0.;
+        return Wilds::Warren::Pivot(bLow,bLeaving,InitialLift<=.0001f,
+            FMath::FindDeltaAngleDegrees(double(StartYaw),(To-From).Rotation().Yaw));
+    }
     double Crouch(double Time) const
     {
-        return Wilds::Warren::Duck(Time-Start,Duration,InitialDuck,bLow,bLeaving);
+        const double Lead=bLeaving ? 0. : FoldLead()+PivotLead();
+        return Wilds::Warren::Duck(Time-Start+Lead,Duration,InitialDuck,bLow,bLeaving);
     }
 };
 
@@ -242,8 +273,12 @@ struct FWildSite
     UPROPERTY() bool bRunning=false;
     uint32 HerdDecision=0;
     UPROPERTY() TArray<FWildDart> TroutLeg;
+    // Signed, surveyed feeding patch. Neither proof of a physical den
+    // nor permission to enter one. Reconstructed with the host census.
+    uint64 FeedingSite=0;
     // Host-only browsing context. Origin remains the immutable habitat.
     Wilds::Warren::Resident Den;
+    uint64 ShelterGeneration=0;
     FVector FeedingCenter=FVector::ZeroVector;
     double FeedAt=-1.;
     uint32 BrowseAttempt=0;
@@ -296,6 +331,17 @@ public:
     UPROPERTY(EditDefaultsOnly,Category="Wildlife")
     TObjectPtr<UWildlifePalette> Palette;
 private:
+    friend class UWildlifeWorld;
+#if WITH_EDITOR
+    TSharedPtr<FWildWalk> WalkCase;
+    void WalkShelter(double Now);
+    void RemoveWalkBlock();
+    bool InspectShelter(int32 SiteIndex,double Now,FVector Eye,const TCHAR* Label) const;
+#endif
+    TSharedPtr<FWildShelterSet> Shelters;
+    void DropShelters();
+    bool SheltersCurrent() const;
+    void ValidateShelters(double Now);
     UPROPERTY(Replicated) FWildCensus Census;
     UPROPERTY(Transient) TObjectPtr<AIsland> Island;
     FGuid DisplayWorld;

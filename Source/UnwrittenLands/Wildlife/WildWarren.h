@@ -107,6 +107,39 @@ inline Choices Graze(std::uint32_t key,XY at,XY out)
     return moves;
 }
 
+// Fold at the threshold, then realign over the planted anchor before
+// translating. Keep the original departure window even for partial turns.
+// A deflected exit first lands at its accepted position via SettleWarren.
+inline double Pivot(bool low,bool leaving,bool planted,double degrees)
+{
+    if (!low || !planted) return 0.;
+    if (leaving) return .26;
+    return .26*std::min(1.,std::abs(degrees)/180.);
+}
+
+inline double Facing(double age,double lead)
+{
+    return lead>0. ? Ramp(-lead,0.,age) : Ramp(0.,.15,age);
+}
+
+constexpr double TorsoRadiusCm=20.;
+
+inline double FoldLead(bool low,bool leaving,bool planted,double initial)
+{
+    return low && !leaving && planted && initial<1. ? .12 : 0.;
+}
+
+constexpr double LowCeilingCm=1.56;
+inline double LowLift(double age,double duration,double initial)
+{
+    // Preserve an interrupted pose. Allocate only the remaining clearance
+    // to this hop. Two independently full-height arcs would stack.
+    const auto t=std::clamp(age/duration,0.,1.);
+    const double arc=4.*t*(1.-t);
+    const double travel=t*t*(3.-2.*t);
+    return initial*(1.-travel)+std::max(0.,LowCeilingCm-initial)*arc;
+}
+
 inline double Duck(double age,double duration,double initial,bool low,bool leaving)
 {
     if (leaving) return initial*(1.-Ramp(.65*duration,duration,age));
@@ -116,6 +149,50 @@ inline double Duck(double age,double duration,double initial,bool low,bool leavi
 inline double Rest(std::uint32_t key,std::uint32_t serial)
 {
     return 3.5+3.*Unit(key^Scramble(serial));
+}
+
+// Only a first distant sighting leaves time to lift the ears before
+// bolting. No extra stop between bounds or on a close, rushing approach.
+template<class People>
+double ListenBeforeFlight(std::uint32_t key,bool first,bool rush,const People& offsets)
+{
+    if (!first || rush) return 0.;
+    double nearest=1.e6;
+    for (const auto& p:offsets) nearest=std::min(nearest,p.Size2());
+    return nearest<1.e6 ? (.15+.09*Unit(key+721u))*Ramp(9.,20.,nearest) : 0.;
+}
+
+enum class Obstruction { Escape, Stop, Wait };
+// Never redirect a bound in mid-air to a blocked door. An outside
+// grazer can use its ordinary escape choices instead. A rabbit already
+// under cover only retries the interrupted path, never hops through wood.
+inline Obstruction Blocked(Step current,Step next,bool moving)
+{
+    if (current==Step::Free) return Obstruction::Escape;
+    if (moving) return Obstruction::Stop;
+    if (next==Step::Leave || current==Step::Retry) return Obstruction::Wait;
+    return Obstruction::Escape;
+}
+
+inline bool InPocket(double along) { return along<.03-Pocket; }
+
+template<class People>
+bool MayAdvance(Step phase,double along,bool alarm,bool guarded,const People& people,XY remaining)
+{
+    // While still turning under cover, a person arriving from behind
+    // also cancels emergence. After committing, never turn toward them.
+    if (phase==Step::Leave && InPocket(along)) return !guarded && !alarm;
+    return !guarded || Hare::Away(people,remaining.Unit());
+}
+
+// A stationary interrupted leg is just settling its lift. Repeated
+// obstruction tests there could keep restarting the same retry timer.
+// During a real turn the body has not moved yet but the target differs.
+template<class Check>
+bool Recheck(Step phase,XY remaining,Check&& clear)
+{
+    return (phase!=Step::Leave && phase!=Step::Enter && phase!=Step::Approach) ||
+        remaining.Size2()<1.e-10 || clear();
 }
 
 // All planar vectors use the same orthonormal frame. Person offsets
@@ -135,7 +212,7 @@ Plan Route(Step phase,XY at,XY out,bool alarm,const People& people,double now,do
     // that also clears the second visitor.
     if (phase==Step::Leave || phase==Step::Retry)
     {
-        if (along<-.49) return {Step::Wait};
+        if (InPocket(along)) return {Step::Wait};
         const auto retreat=move(-Pocket,Step::Enter);
         if (retreat.Action==Step::Free) return {Step::Retry};
         return retreat;
@@ -149,7 +226,11 @@ Plan Route(Step phase,XY at,XY out,bool alarm,const People& people,double now,do
     }
     if (!alarm && phase!=Step::Approach) return {};
     if (along<.25 || along>4.8 || std::abs(side)>1.45) return {};
-    if (along<=Threshold+.08 && std::abs(side)<=.07)
+    // V6's free prism is certified along the fitted centreline. A
+    // diagonal from a close offset may clear the collision capsules but
+    // still clip visible wood. Allow only numeric tolerance. Farther
+    // offsets must reach the validated threshold before turning inward.
+    if (along<=Threshold+.08 && std::abs(side)<=.001)
         return move(-Pocket,Step::Enter);
     if (along<=Threshold+.01) return {};
     return move(Threshold,Step::Approach);
