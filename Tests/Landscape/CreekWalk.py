@@ -37,8 +37,11 @@ def audio(path):
 
 def listen(log,trial):
     eyes,walk=read(log,True)
-    need("-DeterministicAudio" in log and "-NoSound" not in log and "-CreekWalk" in log and
-         ("-CreekNearOnly" in log)!=trial and "GENESIS_NOTICE Wildwood Riverbank" in log,
+    lines=re.findall(r"LogInit: Command Line: (.+)",log)
+    need(len(lines)==1,"need one engine invocation")
+    flags=set(lines[0].lower().split())
+    need({"-deterministicaudio","-creekwalk","-coastaudio"}<=flags and "-nosound" not in flags and
+         ("-creeknearonly" in flags)!=trial and "GENESIS_NOTICE Wildwood Riverbank" in log,
          "wrong visit")
     steps=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',log)
     need([f"{n}:{s}" for s,n in steps if 1090<=int(n)<=1690]==[
