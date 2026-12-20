@@ -1,0 +1,9 @@
+# Optional BAR2 preview detail
+
+Use after the unmodified preview on a retained BAR2 ground. On the same worker, call `District::Bar::Refine(chart,g,*base,keep)`. Reject an empty result. Retain it only for the matching layout, terrain and BaseMap signatures and the current request. No second ground or district census is created.
+
+The north-up pixel indices cover the bounding rectangles of paired station segments, padded out to both 12 m outer cuts. Rectangles can include nearby unrelated terrain. Each marked 16 m pixel costs 256 ground lookups and up to 256 habitat samples. No unmarked pixel is sampled. Cancellation is checked before each marked pixel. BetweenControl counts nominal interchannel land out of 16 coarse probes. BetweenLand counts such land out of 256 refined probes. Compare proportions. Neither count is a habitat admission or a live high-water test.
+
+To replace a local pixel before relief, call `District::Bar::Mix(pixel,linearPalette,riverRGB,seaRGB)` with Core's ordinary colours. An optional final block index 0 through 15 returns the corresponding north-up 4 m pixel for a magnified view. The colour includes channel and sea coverage. Do not alpha-composite a second river pass over it. Keep Missing, Undersized, Missed and all old receipts from the original survey. The finer grid can still miss oblique strips or features narrower than one metre.
+
+Independent arithmetic for the DistrictBarDetail.cpp fixture used the 52 phases where both 1 m channels and a 1 m dry bar fit inside the 16 m pixel. The 4 m grid missed the bar 36 times and missed both channels 28 times. The 1 m centres recovered 13/16 outer land, 1/16 bar and 2/16 channel in all 52 phases. This is a different subset than the 60-phase clipping case in Bar.md. No BAR2 build, map integration or viewing result is claimed.
