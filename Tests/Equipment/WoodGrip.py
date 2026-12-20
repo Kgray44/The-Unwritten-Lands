@@ -12,7 +12,7 @@ import Package
 import UnrealLease
 
 
-def route(low=False, third=False):
+def route(low=False, third=False, seam=False):
     menu = ReelWalk.book_route("menu", "Wildwood").split("831:Input.+key W,")[0].rstrip(",")
     # Hold through head flight, 0.32 s sleeve closure and loaded take-up of initial slack.
     events = {1120: "HookPierWoodStart", 1152: "+Six",
@@ -29,6 +29,16 @@ def route(low=False, third=False):
     for frame in (1207, 1223, 1245, 1258, 1265, 1277, 1285, 1312, 1332):
         events[frame] = "HookPierWoodRead"
 
+    if seam:
+        # Stay on the wind control past the first terrain edge. Never insert
+        # a blocker or alter the floor. Require the actual refusal and release.
+        events = {t: cmd for t, cmd in events.items() if t < 1246}
+        events.update({1253: "Shot ShowUI", 1265: "HookPierWoodRead",
+                       1270: "HookPierKeyWindUp", 1272: "HookPierKeyAimUp",
+                       1280: "HookPierWoodRead", 1290: "Shot ShowUI",
+                       1300: "HookPierWoodRead", 1310: "+Six", 1312: "-Six",
+                       1332: "HookPierWoodRead"})
+
     def command(action):
         if action[0] in "+-":
             return f"Input.{action[0]}key {action[1:]}"
@@ -37,17 +47,17 @@ def route(low=False, third=False):
     return ",".join([menu, *(f"{i}:{command(a)}" for i, a in sorted(events.items()))])
 
 
-def verify(text, low=False, third=False):
+def verify(text, low=False, third=False, seam=False):
     assert "LogExit: Exiting" in text and "UPLANDS digest=845b1ddb " in text
     assert not re.search(r"REGION_REJECT|Ensure condition failed|Fatal error|: Error:|REEL_REFUSED|REEL_SITE |REEL_HANDOFF", text)
     commands = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
-    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third)
+    assert ",".join(f"{t}:{cmd}" for cmd, t in commands) == route(low, third, seam)
     assert re.search(r'TETHER_DRAW .*?first=' + str(int(not third)) + r'\b', text)
     for tag in ("WOOD_START ", "TETHER_DRAW ", "TETHER_STOW ", "cue=1 stage=2 "):
         assert text.count(tag) == 1, tag
     rows = [dict((k, float(v)) for k, v in re.findall(r"(\w+)=(-?[\d.]+)", s))
             for s in re.findall(r"WOOD_READ .*", text)]
-    assert len(rows) == 9 and rows[0]["ground"] and rows[-1]["ground"]
+    assert len(rows) == (7 if seam else 9) and rows[0]["ground"] and rows[-1]["ground"]
     assert not rows[-1]["attached"] and rows[-1]["stage"] == -1
     if low:
         assert "WOOD_GRIP paid=" not in text and "REEL_START " not in text
@@ -58,6 +68,16 @@ def verify(text, low=False, third=False):
     assert re.search(r"WOOD_FLOOR .*on=1 ok=1 .*groundNs=[1-9]", text)
     assert "WOOD_MATCH stem=876183355565 " in text
     assert text.count("WOOD_GRIP paid=54.000 ") == text.count("REEL_START ") == 1
+    if seam:
+        assert rows[1]["attached"] and min(r["y"] for r in rows) < rows[0]["y"] - 5
+        failed, = re.findall(r"WOOD_FLOOR step=(\d+) rest=0 on=1 ok=0 ", text)
+        accepted, reserve = re.findall(r"WOOD_ROLLBACK step=(\d+) reserve=([\d.]+)", text)[0]
+        assert int(failed) == int(accepted) + 1 and text.count("WOOD_ROLLBACK ") == 1
+        assert all(not r["attached"] and r["energy"] == float(reserve) for r in rows[-3:])
+        assert rows[-2]["ground"] and "REEL_HANDOFF" not in text
+        print("Returned to native movement at a rejected floor change", failed)
+        return
+    assert "WOOD_ROLLBACK " not in text
     assert all(r["attached"] for r in rows[1:5])
     assert rows[0]["energy"] - rows[2]["energy"] > 54
     assert rows[2]["y"] < rows[0]["y"] - 5
@@ -75,7 +95,8 @@ def run(key, mode):
     if log.exists() or folder.exists():
         raise FileExistsError(key)
     beam = mode in ("first", "third")
-    script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(mode == "low", mode == "woodthird")
+    options = (mode == "low", mode.endswith("third"), mode.startswith("seam"))
+    script = ReelWalk.route(third=mode == "third", hold=True) if beam else route(*options)
     command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", root / "UnwrittenLands.uproject",
                "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
                "-NoSplash", "-NoSound", "-FreeGaze", "-FieldCamera", "-WaymarkTest", "-BookRoute",
@@ -94,12 +115,12 @@ def run(key, mode):
     if beam:
         ReelWalk.verify(text, third=mode == "third", hold=True)
     else:
-        verify(text, mode == "low", mode == "woodthird")
+        verify(text, *options)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("key")
-    parser.add_argument("mode", choices=("wood", "woodthird", "low", "first", "third"))
+    parser.add_argument("mode", choices=("wood", "woodthird", "seam", "seamthird", "low", "first", "third"))
     args = parser.parse_args()
     run(args.key, args.mode)

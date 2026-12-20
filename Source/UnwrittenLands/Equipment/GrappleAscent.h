@@ -241,6 +241,16 @@ public:
             if (Result==Outcome::Blocked)
             {
                 Brake();
+                // The trial already rolled back and cancelled its debit.
+                // A blocked tree pull must relinquish custom movement here.
+                // Retrying the old tangential velocity can pin a player at
+                // a change of grade even after releasing the controls.
+                if (Grip)
+                {
+                    if (Review) UE_LOG(LogTemp,Display,TEXT("WOOD_ROLLBACK step=%llu reserve=%.6f"),
+                        C.Read().Current.Tag.Step,Gear.EnergyJ);
+                    return false;
+                }
                 const auto& S=C.Read().Current;
                 return Path(Player,S.Tag,Vector(S.A.WorldCm),S.B,C.Read(),*Parts,false);
             }

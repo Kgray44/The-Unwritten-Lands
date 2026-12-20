@@ -97,7 +97,8 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         Phase=View.Tree ? TEXT("Trunk grip locked") : TEXT("Hook caught");
         Recall=true;
         if (View.CanWind && View.Tree)
-            Control=Fire()+TEXT("   Hold to pull toward the trunk");
+            Control=View.WindingPending ? Aim()+TEXT(" + ")+Fire()+TEXT("   Keep holding to pull") :
+                Fire()+TEXT("   Hold to pull toward the trunk");
         else if (View.CanWind)
             Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
                 Fire()+TEXT("   Hold to climb");

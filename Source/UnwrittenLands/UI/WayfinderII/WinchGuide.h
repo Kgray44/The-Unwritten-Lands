@@ -82,8 +82,9 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
         return {"Isolate the motor","Open the run switch before charging"};
     if (Charge->Closed)
     {
-        if (!S.Turning && *Cell->StoredJ<=0.) return {"Store energy","Select Crank. Point at the battery to watch joules rise."};
-        if (*Cell->StoredJ>0.) return {"Charging loop closed","Watch stored joules. Open the charge switch before braking."};
+        if (!S.Turning && *Cell->StoredJ<120.) return {"Store energy","Select Crank. Aim for 120 J on the battery."};
+        if (*Cell->StoredJ>=120.) return {"Charging loop closed","Open the charge switch, then brake the crank."};
+        if (*Cell->StoredJ>0.) return {"Charging","Keep cranking to 120 J for the 4 kg lift. Check the battery."};
         return {"Check battery current","Let the drive spin up. Check the belt if charge stays at zero."};
     }
     if (*Cell->StoredJ<=0.) return {"Battery empty","Close the charge switch, then select Crank"};
