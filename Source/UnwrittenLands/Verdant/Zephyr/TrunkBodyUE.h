@@ -46,7 +46,7 @@ inline std::optional<Borrow> ReadBody(AIsland& island,const Relics::World& w,
             !c->GetInstanceTransform(i,actual) || !actual.Equals(local,.01)) return {};
     }
     if (found!=1) return {};
-    return Detail::FromPose(island,trees,pose);
+    return Detail::FromPose(island,trees,event);
 }
 }
 #endif
