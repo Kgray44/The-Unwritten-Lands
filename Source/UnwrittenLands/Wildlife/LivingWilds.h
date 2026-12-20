@@ -77,6 +77,9 @@ public:
     bool ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>& Out) const;
     FWildCoverQuery WarrenCover;
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+    // A local presentation lifetime, including frames with no visible subjects.
+    // Zero means the view cannot retain a track on this island.
+    uint64 PresentationFor(const FGuid& World) const;
     TConstArrayView<FWildSubject> Subjects() const;
     bool Observe(FVector Eye,FVector Direction,FWildSubject& Out) const;
     // Share the presenting camera's trace complexity and ignore list. Selection stays local.
@@ -85,6 +88,7 @@ private:
     friend class ALivingWilds;
     TWeakObjectPtr<ALivingWilds> Host;
     TWeakObjectPtr<AIsland> Source;
+    uint64 PresentationSerial=1;
     TArray<FWildSubject> Presented;
 };
 

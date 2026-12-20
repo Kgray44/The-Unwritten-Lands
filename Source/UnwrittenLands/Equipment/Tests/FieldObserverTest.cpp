@@ -34,7 +34,11 @@ bool FFieldMemberTest::RunTest(const FString&)
             List.Reset();
             TestTrue(TEXT("Culled"),!Find() && Missing);
             FieldKit::SubjectWindow Window;
-            Window.Seen(1.);
+            TestFalse(TEXT("Unavailable before acquisition"),Window.SamePresentation(0));
+            Window.Seen(1.,12);
+            TestTrue(TEXT("Same island during a missing LOD"),Window.SamePresentation(12));
+            TestFalse(TEXT("Unready during travel"),Window.SamePresentation(0));
+            TestFalse(TEXT("Replaced presenter with same island ID"),Window.SamePresentation(13));
             TestTrue(TEXT("Hold for missing LOD"),Missing && Window.Obscured(1.06));
             TestTrue(TEXT("Branch replaces missing LOD"),Window.Obscured(1.15));
             TestTrue(TEXT("Still recoverable"),Window.CanResume(1.239));

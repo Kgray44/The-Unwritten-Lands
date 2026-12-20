@@ -89,6 +89,7 @@ void ALivingWilds::Release()
 {
     if (auto* View=GetWorld()->GetSubsystem<UWildlifeWorld>())
     {
+        ++View->PresentationSerial;
         View->Source.Reset();
         View->Presented.Reset();
     }
@@ -126,6 +127,7 @@ void ALivingWilds::Draw(double Now)
         Release();
         DisplayWorld=Census.World;
     }
+    if (View->Source.Get()!=Island.Get()) ++View->PresentationSerial;
     View->Source=Island;
     View->Presented.Reset();
     TArray<FVector,TInlineAllocator<4>> Ears;

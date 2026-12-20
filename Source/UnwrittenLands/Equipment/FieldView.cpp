@@ -361,7 +361,7 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             Lens.FocusCm=Point.Depth;
             DistantFocus=false;
             NextFocus=SampleTime+.06;
-            TrackWindow.Seen(SampleTime);
+            TrackWindow.Seen(SampleTime,Wild->PresentationFor(Body.World));
             TrackedWorld=Body.World;
             TrackedSpecies=Body.Species;
             TrackOffset=FVector2D(Point.U,Point.V);
@@ -374,7 +374,8 @@ void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
             return true;
         };
         bool Missing=false;
-        const auto* Current=FieldKit::UniqueSubject(Animals,SelectedWorld,TrackedId,TrackedSpecies,&Missing);
+        const auto* Current=TrackWindow.SamePresentation(Wild->PresentationFor(SelectedWorld))
+            ? FieldKit::UniqueSubject(Animals,SelectedWorld,TrackedId,TrackedSpecies,&Missing) : nullptr;
         bool Obstructed=Missing;
         if (Current && TrackWindow.CanResume(SampleTime))
         {
@@ -787,15 +788,20 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Stroke(W*I/3,0,W*I/3,H,.42f);
             Stroke(0,H*I/3,W,H*I/3,.42f);
         }
-        const bool Following=TrackedWorld.IsValid() && !TrackWindow.Waiting && !ManualFocus && !FocusHold.IsValid();
+        const bool HasTrack=Definition->bAllowAutofocus && TrackedWorld.IsValid() && !ManualFocus && !FocusHold.IsValid();
+        const bool WaitingForSubject=HasTrack && TrackWindow.Waiting;
+        const bool Following=HasTrack && !WaitingForSubject;
         const float SubjectX=Following ? X+float(TrackOffset.X)*W : X;
         const float SubjectY=Following ? Y+float(TrackOffset.Y)*W : Y;
         for (int I : {-1,1}) for (int J : {-1,1})
         {
-            const bool Locked=FocusHold.IsValid();
-            const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
-            Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
-            Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
+            if (!WaitingForSubject)
+            {
+                const bool Locked=FocusHold.IsValid();
+                const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
+                Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
+                Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
+            }
             if (!Display)
             {
                 const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
@@ -821,6 +827,7 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
+            WaitingForSubject ? TEXT("Auto  /  Focus held") :
             Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
         const FString Distance=Lens.FocusCm>=10000. ? FString::Printf(TEXT("%.0f m"),Lens.FocusCm*.01)
             : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);

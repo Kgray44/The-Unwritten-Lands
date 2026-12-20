@@ -53,11 +53,17 @@ bool ALivingWilds::ReadWarrens(const AIsland& Land,TArray<Wilds::Warren::Mouth>&
     return true;
 }
 
+uint64 UWildlifeWorld::PresentationFor(const FGuid& World) const
+{
+    const auto* Land=Source.Get();
+    return World.IsValid() && Land && Land->Ready && Land->WorldId==World &&
+        Wilds::AdmitsHabitat(*Land) && (Presented.IsEmpty() || Presented[0].World==World)
+        ? PresentationSerial : 0;
+}
+
 TConstArrayView<FWildSubject> UWildlifeWorld::Subjects() const
 {
-    if (Presented.IsEmpty() || !Source.IsValid() || !Source->Ready ||
-        !Wilds::AdmitsHabitat(*Source.Get()) ||
-        Source->WorldId!=Presented[0].World) return {};
+    if (Presented.IsEmpty() || !PresentationFor(Presented[0].World)) return {};
     return Presented;
 }
 

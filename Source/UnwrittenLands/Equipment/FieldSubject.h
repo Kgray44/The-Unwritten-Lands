@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <algorithm>
 
 namespace FieldKit
@@ -10,7 +11,17 @@ struct SubjectWindow
 {
     double LastClear=0.,FirstMiss=0.;
     bool Waiting=false;
-    void Seen(double Now) { LastClear=Now; Waiting=false; }
+    std::uint64_t Presentation=0;
+    void Seen(double Now,std::uint64_t Serial)
+    {
+        LastClear=Now;
+        Waiting=false;
+        Presentation=Serial;
+    }
+    bool SamePresentation(std::uint64_t Serial) const
+    {
+        return Serial && Serial==Presentation;
+    }
     bool CanResume(double Now) const
     {
         return !Waiting || (Now>=FirstMiss && Now<FirstMiss+.18);
