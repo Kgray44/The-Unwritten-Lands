@@ -53,7 +53,10 @@ class Meshes:
         self.birch = head[0] == 0x56334136334c3101
         self.maples = self.birch or head[0] == 0x56334135364c3101
         assert self.maples or head[0] == 0x56334135354c3101
-        assert self.birch == (head[5] >> 48 == 0x6356), "mixed ecology and binary palette"
+        # Geometry writes a format word before Seed. In the text key Seed
+        # is first, so Ecology is key[5] but head[6]. Occupancy is opaque.
+        ecology = head[6]
+        assert self.birch == (ecology >> 48 == 0x6356), "mixed ecology and binary palette"
         assert head[1:] == (seed, *[int(a,16) for a in key[1:6]], x+16, y+16)
         assert set(owners) == {(seed,x+i,y+j) for i in range(-4,4) for j in range(-4,4)}
         types = {(0,101,1)}
