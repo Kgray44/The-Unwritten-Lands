@@ -1,11 +1,13 @@
 #pragma once
 #include "../../Verdant/Terra/ProvinceSurveyGrid.h"
 #include "SurveyForest.h"
+#include "SurveyBranchAudit.h"
 #include "SurveyPlace.h"
 #include "ProvinceFoot.h"
 #include "Containers/Ticker.h"
 #include "../../Landscape/SurveyFloorUE.h"
 #include "SurveyFoam.h"
+#include "SurveyRoar.h"
 #include "SurveyCliff.h"
 #include "SurveyCrag.h"
 #include "SurveyJoints.h"
@@ -396,8 +398,14 @@ struct FSurveyWalk
     }
 
     FVisitBody Visitor;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FSurveyRoar Roar;
+#endif
     ~FSurveyWalk()
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Roar.Stop();
+#endif
         const bool Landed=Visitor.Leave();
         for (auto& Display:Lower) Display.Clear();
         if (!Landed)
@@ -716,6 +724,13 @@ struct FSurveyWalk
                 Feet=Before;
                 continue;
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (FParse::Param(FCommandLine::Get(),TEXT("ProvinceBranchAudit")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")) &&
+                (!Shape.Grid.Fall || !BranchAudit::Measure(*Eye.Get(),Origin(),Grove,BankTrees,Floor,
+                    Pool.Get(),Ground,Shape.Grid.Fall->Reach)))
+                UE_LOG(LogTemp,Display,TEXT("PROVINCE_NEEDLE unavailable id=%llu"),Pick.Id);
+#endif
             BankFeet=Before;
             BankLook=Look;
             BySpruce=true;
@@ -821,6 +836,9 @@ struct FSurveyWalk
         }
 #endif
         Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Roar.Update(*PC,*Source.Get(),*Eye.Get(),Foam,Origin(),AtFalls,true,BySpruce,float(Dt));
+#endif
         Info=FString::Printf(TEXT("On foot   ·   %.0f m elevation   ·   %.1f m walked%s"),Feet.Z*.01,
             Visitor.TravelCm*.01,Blocked ? TEXT("   ·   Walk limit reached") : TEXT(""));
         return true;
@@ -1046,6 +1064,13 @@ struct FSurveyWalk
             {
                 const bool Rendered=Foam.Prepare(Shape,Ground);
                 if (Shape.Jet.Active && !Rendered) return false;
+                if (Foam.Rebound.Enabled() && !Foam.Jet.IndexPool(Floor,Origin(),Pool.Get(),unsigned(Ground.Seed())))
+                {
+                    // Keep the verified split waterfall on an unusual pool.
+                    // The new mist needs a complete receiving surface.
+                    Foam.Rebound.Columns.Reset();
+                    Foam.Jet.PoolFaces.Reset();
+                }
             }
             Info=TEXT("Preparing the forest");
             Account();
@@ -1191,6 +1216,9 @@ struct FSurveyWalk
         }
         View();
         Foam.Draw(*Eye.Get(),*Source.Get(),Origin(),Dt,AtFalls);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Roar.Update(*Player.Get(),*Source.Get(),*Eye.Get(),Foam,Origin(),AtFalls,false,BySpruce,float(Dt));
+#endif
         Info=FString::Printf(TEXT("%s   ·   %.0f m elevation   ·   %.0f m walked%s%s"),
             High ? TEXT("Above the valley") : TEXT("Terrain survey"),Feet.Z*.01,Distance,
             Blocked ? TEXT("   ·   Walk limit reached") : TEXT(""),

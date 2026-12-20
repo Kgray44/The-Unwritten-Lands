@@ -1,6 +1,28 @@
 # Genesis delivery log
 
+## Crest, spray and mist
+
+**PASS · Unreal 5.9 standalone Development Editor, solo trial.** Valley162BN built after correcting a pawn reference in the audio experiment. Valley162BO repeated the [three waterfall walks](../Tests/WayfinderII/PlungeWalk.md) from Valley162BI. The crest holds together until the water starts to break apart. Each splash starts where the animated sheet intersected the water when that splash began. A moving strike no longer pulls previously released foam sideways. Wind and gust carry fine spray away from the impact.
+
+| Seed | Complete pool faces in the local lookup | New impacts in 48 updates | Visible mist samples | Maximum measured vertical offset |
+|---|---:|---:|---:|---:|
+| 232 | 376 | 2,369 | 1,579 | 0.254 mm |
+| 204 | 370 | 2,351 | 1,535 | 0.239 mm |
+| 17437 | 384 | 2,392 | 1,660 | 0.230 mm |
+
+Six matched frames per site show less of the angular sky and foliage outline through the lip. The fixed vertical contrast measured in the three upper windows fell from 22.08 to 12.25, 15.33 to 8.32 and 32.71 to 11.78 SDR luma codes. A bright spot remains on 17437. Some of the lower streams still look too parallel. The sheet and foam share the earlier triangle budget. No timing or discharge claim.
+
+**PASS · Default and return tests.** Valley162BP built the new default. Valley162BQ repeated all three walks and 12 photo poses with the separate listening test. Valley162BR passed `Genesis.Survey.ReturnToFalls` with a hidden interval, wind reversal, removal and missing support. All 24 survey reader tests passed.
+
+**Audio trial only.** With `-ProvinceRoar` the non-realtime audio mixer reported one spatial voice through 44 observations at each fall including ten on foot. The rock filter closed at the 232 and 204 spruce and reopened at the bank. Balance and speaker playback remain untested. The option stays off in ordinary play.
+
+**Tree to river.** Registered rest poses on 232 and 204 put the measured tips of the reshaped branches 3.46 m and 2.26 m horizontally from the nearest points found on their reach with at least 2 cm of water. The 17437 subject belongs to a tributary. No wet branch, needle transport or tree interaction is implied.
+
 ## Free fall into the pool
+
+**PASS · Windows 164** at `958ec976` in the managed package smoke. ShutterPool164 completed both character visits on each of three seeds. The terrain, cliff and rockfall records, drops, sampled landing depths, registered brink counts, spruce portraits, bookmarks and twelve photo poses matched Valley162BI. Use a new survey for the detached waterfall.
+
+**FAIL · Editor to Windows forest identity.** All six adult grove signatures and the dependent understory signatures differ across targets. Counts and section sizes match. ShutterA161 and ShutterPool164 agree exactly with each other on all six groves and understories. Keep the exact signature comparison. This is an existing platform discrepancy.
 
 **PASS · Unreal 5.9 standalone Development Editor, solo.** [Plunge walk](../Tests/WayfinderII/PlungeWalk.md) on 232, 204 and 17437. Valley162BH built the default treatment. Valley162BI repeated Valley162BD with the same cliff and loose rock geometry, 1,974 adult trees, six character walks and twelve camera poses. New surveys split the river at the brink and render the airborne sheet separately. The pool keeps its own surface. Existing views select their saved treatment.
 

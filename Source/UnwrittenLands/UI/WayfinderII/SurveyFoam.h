@@ -1,6 +1,6 @@
 #pragma once
 #include "ProceduralMeshComponent.h"
-#include "SurveyPlunge.h"
+#include "SurveyRebound.h"
 #include "../../Verdant/Terra/ProvinceLanding.h"
 #include "../../Horizon.h"
 
@@ -25,17 +25,43 @@ struct FSurveyFoam
     int32 Capacity=0;
     bool Reported=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    int32 Observations=0;
+    uint32 SourceSeed=0;
+    int32 Observations=0,CrestSamples=0;
     double Started=0.;
     FVector Midstream=FVector::ZeroVector;
     double Motion=0.;
     double Residual=0.;
 #endif
     FSurveyPlunge Jet;
+    FSurveyRebound Rebound;
+    bool SolidCrest=false;
+    // One immutable triplet for each streak or bubble. The two angular
+    // factors displace a streak or aim a splash, depending on its slot.
+    struct FLaunch { double Wobble,X,Y; };
+    TArray<FLaunch> Launches;
     TArray<FVector> SheetPoints;
     TArray<FColor> SheetTints;
     TArray<FVector2D> SheetUV;
     TArray<int32> SheetFaces;
+
+    struct FStream { double U,Distance,Core; };
+    struct FSample { FVector P; double Ripple,Break; };
+    TArray<FStream> Streams;
+
+    // Use the same surface function at the frame time and at the
+    // fractional release time so the two paths cannot drift apart.
+    FSample StreamPoint(int32 I,double T,double When) const
+    {
+        const auto& S=Streams[I];
+        const double Clock=When-T*Jet.Flight;
+        const double Ripple=FMath::Sin(Clock*10.+S.U*23.)+.5*FMath::Sin(Clock*19.-S.U*41.);
+        const double Break=FMath::Sin(67.*S.U+Ripple+T*5.);
+        FVector P=Jet.Air(S.U,T,S.Distance);
+        P+=Jet.Forward*((4.*Ripple+3.*Break)*T);
+        P+=Jet.Across*(T*(4.*S.Core+1.4*Ripple));
+        if (T==1.) P.Z=Jet.Receiving(P)-18.;
+        return {P,Ripple,Break};
+    }
 
     void ShapeSheet(float Light,bool Create)
     {
@@ -46,24 +72,24 @@ struct FSurveyFoam
         SheetTints.Reset((N+1)*(H+1));
         for (int32 I=0;I<=N;++I)
         {
-            const double U=double(I)/N;
-            const double Distance=Jet.Throw(U);
-            const double Core=FMath::Sin(43.*U+1.8*FMath::Cos(17.*U));
+            const double Core=Streams[I].Core;
             const double Edge=FMath::Min(1.,double(FMath::Min(I,N-I))*.53);
             for (int32 J=0;J<=H;++J)
             {
                 const double T=double(J)/H;
-                const double Clock=Time-T*Jet.Flight;
-                const double Ripple=FMath::Sin(Clock*10.+U*23.)+.5*FMath::Sin(Clock*19.-U*41.);
-                const double Break=FMath::Sin(67.*U+Ripple+T*5.);
-                FVector P=Jet.Air(U,T,Distance);
-                P+=Jet.Forward*((4.*Ripple+3.*Break)*T);
-                P+=Jet.Across*(T*(4.*Core+1.4*Ripple));
-                // End below the independently rendered receiving surface.
-                if (J==H) P.Z=Jet.Receiving(P)-18.;
+                const auto [P,Ripple,Break]=StreamPoint(I,T,Time);
                 const float Head=float(.64+.23*Core+.18*Break+.12*Ripple);
                 const float White=Light*(.021f+(.057f+.087f*float(T))*FMath::Max(.04f,Head));
-                const float Density=float(Edge*FMath::Clamp(.82+.20*Core+.14*Break-.25*T+.39*FMath::Max(0.,1.-T*6.),.18,.98));
+                double Coverage=FMath::Clamp(.82+.20*Core+.14*Break-.25*T+.39*FMath::Max(0.,1.-T*6.),.18,.98);
+                // Keep the thick upper flow continuous against the sky.
+                // Taper at different heights as each stream breaks apart.
+                if (SolidCrest && J<=15)
+                {
+                    const double End=.55+.055*Core+.025*Break;
+                    const double Fade=FMath::Clamp((T-.34)/(End-.34),0.,1.);
+                    Coverage=FMath::Lerp(1.,Coverage,Fade*Fade*(3.-2.*Fade));
+                }
+                const float Density=float(Edge*Coverage);
                 SheetPoints.Add(P);
                 SheetTints.Add(FLinearColor(.57f*White,.83f*White,White,Density).ToFColor(false));
                 if (!Create) continue;
@@ -94,10 +120,24 @@ struct FSurveyFoam
     {
         constexpr int32 Stride=FSurveyPlunge::Steps+1;
         const int32 B=(I+1)*Stride-1,D=B+Stride;
-        const FVector Diagonal=(SheetPoints[B]+SheetPoints[D-1])*.5;
+        return Waterline(SheetPoints[B-1],SheetPoints[B],SheetPoints[D-1],SheetPoints[D]);
+    }
+
+    // Evaluate just the last two triangles at the instant of emission,
+    // including fractional frames and packets already in flight on arrival.
+    FVector ReleasedAt(int32 I,double When) const
+    {
+        const auto At=[&](int32 K,double T){return StreamPoint(K,T,When).P;};
+        constexpr double Penultimate=double(FSurveyPlunge::Steps-1)/FSurveyPlunge::Steps;
+        return Waterline(At(I,Penultimate),At(I,1.),At(I+1,Penultimate),At(I+1,1.));
+    }
+
+    FVector Waterline(FVector UpperA,FVector LowerA,FVector UpperB,FVector LowerB) const
+    {
+        const FVector Diagonal=(LowerA+UpperB)*.5;
         const bool Last=Diagonal.Z>Jet.Receiving(Diagonal);
-        FVector A=Last ? Diagonal : (SheetPoints[B-1]+SheetPoints[D-1])*.5;
-        FVector C=Last ? (SheetPoints[B]+SheetPoints[D])*.5 : Diagonal;
+        FVector A=Last ? Diagonal : (UpperA+UpperB)*.5;
+        FVector C=Last ? (LowerA+LowerB)*.5 : Diagonal;
         for (int32 J=0;J<10;++J)
         {
             const FVector P=(A+C)*.5;
@@ -130,8 +170,8 @@ struct FSurveyFoam
             for (int32 J=0;J<T.Bubbles;++J)
             {
                 const double Phase=T.Phase+J*.61803398875;
-                const double Spin=Phase*6.2831853;
-                const double Wobble=FMath::Sin(Spin*3.3);
+                const auto& Launch=Launches[I*T.Bubbles+J];
+                const double Wobble=Launch.Wobble;
                 FVector Centre,Axis,W;
                 double Density,Bright;
                 if (J<22)
@@ -142,21 +182,24 @@ struct FSurveyFoam
                     const auto A=AtTime(S-Radius),B=AtTime(FMath::Min(Fall+.015,S+Radius));
                     Centre=(A+B)*.5;
                     Centre.Z+=3.;
-                    Centre+=Jet.Forward*(Factor*(11.+9.*FMath::Cos(Spin)));
+                    Centre+=Jet.Forward*(Factor*(11.+9.*Launch.X));
                     Centre+=Jet.Across*(Width*(.39+.51*Factor)*Wobble);
                     Axis=(B-A)*.5;
-                    W=Jet.Across*(Width*(.32+.10*FMath::Cos(Spin*2.)+.18*Factor));
+                    W=Jet.Across*(Width*(.32+.10*Launch.Y+.18*Factor));
                     Density=FMath::Clamp((S+.30)*5.,0.,1.)*(.40+.14*Wobble)*Fringe;
                     Bright=.088+.07*Factor+.046*Wobble;
                 }
                 else
                 {
-                    const double Angle=Spin*1.73;
-                    const FVector Radial=Jet.Forward*FMath::Cos(Angle)+Jet.Across*FMath::Sin(Angle);
+                    const FVector Radial=Jet.Forward*Launch.X+Jet.Across*Launch.Y;
                     const bool Spray=J<29;
-                    const double Period=Spray ? .42+.16*Wobble+.25*Flow : 1.5+.38*Wobble;
+                    const bool Mist=Rebound.Enabled() && J==FSurveyRebound::MistIndex;
+                    const double Period=Mist ? .89+.14*Wobble :
+                        (Spray ? .42+.16*Wobble+.25*Flow : 1.5+.38*Wobble);
                     const double T0=FMath::Fmod(Time/Period+Phase,1.);
-                    Centre=Strike+Radial*((Spray ? 88. : 120.)*T0);
+                    const FVector Start=Rebound.Enabled() ? Rebound.Release(I,J,T0*Period,Jet,
+                        [this](int32 K,double When){return ReleasedAt(K,When);}) : Strike;
+                    Centre=Start+Radial*((Spray ? 88. : 120.)*T0);
                     Centre+=Jet.Forward*(T0*(Spray ? 26. : 132.));
                     const double Size=(Spray ? 9.+T0*38. : 29.+T0*42.)*(.65+.4*Flow+.21*Wobble);
                     Centre.Z=Jet.Receiving(Centre);
@@ -165,6 +208,13 @@ struct FSurveyFoam
                         (Radial*.46+Jet.Forward)*Size*.57;
                     W=Jet.Across*(Spray ? Size*.53 : Size);
                     Density=(Spray ? .29 : .51)*(1.-T0*T0)*(.47+.53*Flow);
+                    if (Rebound.Enabled() && Spray && !Mist)
+                    {
+                        double Depth=0.;
+                        Jet.Receiving(Centre,&Depth);
+                        Density*=FMath::Clamp((Depth-3.)/27.,0.,1.);
+                    }
+                    if (Mist) Rebound.Puff(I,Jet,Start,T0*Period,Phase,Centre,Axis,W,Density);
                     if (!Spray)
                     {
                         // Cover the four corners too. A pool patch may
@@ -178,6 +228,9 @@ struct FSurveyFoam
                         }
                         Density*=FMath::Clamp((Margin-3.)/27.,0.,1.);
                     }
+                    // A missing impact cannot start a packet even if it
+                    // would subsequently drift over an intact wet face.
+                    if (Rebound.Enabled() && !Rebound.Supported(I,J)) Density=0.;
                     Bright=.114+.045*Wobble+.038*Flow;
                 }
                 const float L=float(Bright*Light);
@@ -225,12 +278,34 @@ struct FSurveyFoam
         Jet=Map.Jet;
         if (Jet.Active)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            SourceSeed=Ground.Seed();
+#endif
+            SolidCrest=!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceCrest"));
+            if (!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceBreakup")))
+                Rebound.Columns.SetNum(FSurveyPlunge::Streams);
+            Streams.Reset(FSurveyPlunge::Streams+1);
+            for (int32 I=0;I<=FSurveyPlunge::Streams;++I)
+            {
+                const double U=double(I)/FSurveyPlunge::Streams;
+                Streams.Add(FStream{U,Jet.Throw(U),FMath::Sin(43.*U+1.8*FMath::Cos(17.*U))});
+            }
+            constexpr int32 PerStream=34;
+            Launches.Reset(PerStream*FSurveyPlunge::Streams);
             for(int I=0;I<FSurveyPlunge::Streams;++I)
             {
                 FTrack T;
                 T.Width=Random.FRandRange(9.f,26.f);
                 T.Phase=Random.FRand();
-                T.Bubbles=34;
+                T.Bubbles=PerStream;
+                for (int32 J=0;J<PerStream;++J)
+                {
+                    const double Spin=(T.Phase+J*.61803398875)*6.2831853;
+                    const double Angle=Spin*1.73;
+                    Launches.Add(FLaunch{FMath::Sin(Spin*3.3),
+                        J<22 ? FMath::Cos(Spin) : FMath::Cos(Angle),
+                        J<22 ? FMath::Cos(Spin*2.) : FMath::Sin(Angle)});
+                }
                 Capacity+=4*T.Bubbles;
                 Tracks.Add(MoveTemp(T));
             }
@@ -306,7 +381,19 @@ struct FSurveyFoam
         if (Jet.Active)
         {
             ShapeSheet(Light,!Water);
+            if (Rebound.Enabled())
+            {
+                const double Now=Host.GetWorld()->GetTimeSeconds();
+                const FVector ContactCentre=Origin+Impact(FSurveyPlunge::Streams/2);
+                Rebound.Begin(Time,Dt,Island.WindAt(Now),Island.GustAt(ContactCentre,Now,.15f),Island.SprayDensity);
+            }
             DrawJet(Light);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Rebound.Enabled() && Rebound.Frames<48 && ++Rebound.Frames==48)
+                UE_LOG(LogTemp,Display,TEXT("PROVINCE_BREAKUP seed=%u frames=48 start=%d keep=%d wet_cm=%.5f depth_cm=%.3f visible=%d retired=%d travel_cm=%.4f wind=%.3f,%.3f"),
+                    SourceSeed,Rebound.Released,Rebound.Held,Rebound.Error,Rebound.Least,Rebound.Visible,Rebound.Retired,
+                    Rebound.Travel,Rebound.Wind.X,Rebound.Wind.Y);
+#endif
         }
         else for (const auto& T:Tracks)
         {
@@ -375,6 +462,15 @@ struct FSurveyFoam
                     const FVector Base=LiveVertices[(I+1)*Stride-1].Position;
                     if (!Top.Equals(Jet.Air(double(I)/(Count-1),0.,0.),.001) ||
                         FMath::Abs(Base.Z-Jet.Receiving(Base)+18.)>.001) return;
+                    if (SolidCrest && I>=2 && I<Count-2)
+                    {
+                        for (int32 J=0;J<=8;++J)
+                        {
+                            const auto& V=LiveVertices[I*Stride+J];
+                            if (V.Color.A!=255 || V.UV0!=FVector2D(.5,.5)) return;
+                            ++CrestSamples;
+                        }
+                    }
                     for (int32 J=1;J<Stride;++J)
                     {
                         const int32 K=I*Stride+J;
@@ -384,7 +480,9 @@ struct FSurveyFoam
                 const FVector Mid=LiveVertices[(Count/2)*Stride+Stride/2].Position;
                 if (Observations==0) { Started=Time; Midstream=Mid; }
                 Motion=FMath::Max(Motion,FVector::Dist(Mid,Midstream));
-                if (++Observations==48)
+                if (++Observations==48 && SolidCrest)
+                    UE_LOG(LogTemp,Display,TEXT("PROVINCE_CREST seed=%u samples=%d"),SourceSeed,CrestSamples);
+                if (Observations==48)
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_FLIGHT updates=%d elapsed=%.6f motion_cm=%.4f impact_cm=%.5f"),
                         Observations,Time-Started,Motion,Residual);
             }

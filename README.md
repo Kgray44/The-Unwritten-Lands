@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-**[Free fall into the pool](docs/STATUS.md#free-fall-into-the-pool)** · Standalone editor. Start a fresh solo survey with F10 → Survey a world → Enter a seed → 17437 → Walk the terrain. Press F for the river. Water now clears the edge and splashes directly into the pool on suitable drops. Saved views keep their earlier treatment. [Three matching walks](Tests/WayfinderII/PlungeWalk.md).
+**[Crest, spray and mist](docs/STATUS.md#crest-spray-and-mist)** · Standalone editor. The upper water holds together over the brink. Spray keeps its point of impact and the wind carries fine mist across the pool. Try 17437 or 232 on a fresh survey.
+
+**[Free fall into the pool](docs/STATUS.md#free-fall-into-the-pool)** · Windows 164. Start a fresh solo survey with F10 → Survey a world → Enter a seed → 17437 → Walk the terrain. Press F for the river. Water now clears the edge and splashes directly into the pool on suitable drops. Saved views keep their earlier treatment. [Three matching walks](Tests/WayfinderII/PlungeWalk.md).
 
 **[Rockfall below the cliffs](docs/STATUS.md#rockfall-below-the-cliffs)** · Windows 163. Try the riverbank on 17437 and look to the right of the water. The foot of the wall flares into stone with smaller blocks among the grass. Seed 204 has a longer exposed wall on the left. Use the route below.
 

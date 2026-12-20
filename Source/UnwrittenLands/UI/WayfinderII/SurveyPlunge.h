@@ -21,6 +21,57 @@ struct FSurveyPlunge
     static constexpr int32 Radius=14,SideCount=2*Radius+1;
     int32 X0=0,Y0=0;
     TArray<double> Levels,FloorZ;
+    // The survey is immutable for this visit. Keep a compact record of
+    // complete one-metre pool triangles in the installed water sections.
+    // Clipped, missing and differently elevated faces cannot carry foam.
+    TArray<uint8> PoolFaces;
+    bool IndexPool(const TArray<TWeakObjectPtr<UProceduralMeshComponent>>& Meshes,
+                   const FVector& Origin,UMaterialInterface* Water,uint32 Seed)
+    {
+        PoolFaces.Init(0,(SideCount-1)*(SideCount-1));
+        int32 Total=0;
+        for (const auto& Weak:Meshes)
+        {
+            auto* Mesh=Weak.Get();
+            if (!Mesh || !Mesh->IsRegistered() ||
+                !Mesh->GetComponentTransform().Equals(FTransform(Origin),.001)) return false;
+            const auto* Section=Mesh->GetProcMeshSection(1);
+            if (!Section || Section->ProcIndexBuffer.IsEmpty() ||
+                Section->SectionLocalBox.ComputeSquaredDistanceToPoint(Lip)>FMath::Square(2600.)) continue;
+            if (Section->bEnableCollision || Mesh->GetMaterial(1)!=Water) return false;
+            const auto& Faces=Section->ProcIndexBuffer;
+            const auto& V=Section->ProcVertexBuffer;
+            if (Faces.Num()%3) return false;
+            for (int32 I=0;I<Faces.Num();I+=3)
+            {
+                if (!V.IsValidIndex(Faces[I])) return false;
+                const FVector A=V[Faces[I]].Position;
+                if (A.ContainsNaN()) return false;
+                const int X=FMath::RoundToInt(A.X*.01)-X0,Y=FMath::RoundToInt(A.Y*.01)-Y0;
+                if (X<0 || Y<0 || X>=SideCount || Y>=SideCount) continue;
+                if (!V.IsValidIndex(Faces[I+1]) || !V.IsValidIndex(Faces[I+2])) return false;
+                const int D=int(V[Faces[I+1]].Position.Y<A.Y),S=D ? -1 : 1;
+                if (X+S<0 || Y+S<0 || X+S>=SideCount || Y+S>=SideCount) continue;
+                bool Match=true;
+                for (int J=0;J<3;++J)
+                {
+                    const auto& P=V[Faces[I+J]];
+                    const int M=X+(J==2 ? S : 0),N=Y+(J==1 ? S : 0);
+                    const int K=M+N*SideCount;
+                    Match&=P.Position.Equals(FVector((M+X0)*100.,(N+Y0)*100.,Levels[K]),.001)
+                        && FMath::Abs(P.Position.Z-P.UV1.X*100.-FloorZ[K])<.01;
+                }
+                if (!Match) continue;
+                auto& Mask=PoolFaces[X-D+(Y-D)*(SideCount-1)];
+                if (Mask&(1<<D)) return false;
+                Mask|=uint8(1<<D);
+                ++Total;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_BASIN seed=%u faces=%d"),Seed,Total);
+        return Total>0;
+    }
+
     double Receiving(FVector P,double* Depth=nullptr) const
     {
         const double X=P.X*.01-X0,Y=P.Y*.01-Y0;
@@ -34,7 +85,8 @@ struct FSurveyPlunge
             return H[K]*(1.-U-V)+H[K+S]*U+H[K+SideCount*S]*V;
         };
         const double Level=Sample(Levels);
-        if (Depth) *Depth=Level-Sample(FloorZ);
+        if (Depth && (PoolFaces.IsEmpty() || (PoolFaces[M+N*(SideCount-1)]&(1<<D))))
+            *Depth=Level-Sample(FloorZ);
         return Level;
     }
     double Protection(FVector P,double Z) const

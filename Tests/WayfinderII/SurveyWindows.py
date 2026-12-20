@@ -26,6 +26,13 @@ def compare(editor, windows, folder, portrait=False, repeat=False):
         pattern=r'PROVINCE_'+tag+r' ([^\r\n]+)'
         a,b=(re.findall(pattern,t) for t in (source,text))
         assert len(a)==n and a==b,(tag,a,b)
+    # A cancelled draft may also have prepared a candidate jet. Compare
+    # just the three requested seeds and the actual registered brink rows.
+    if 'PROVINCE_BRINK ' in source or 'PROVINCE_BRINK ' in text:
+        for pattern in (r'PROVINCE_JET (seed=(?:232|204|17437) [^\r\n]+)',
+                        r'PROVINCE_BRINK (upper=[1-9]\d* lower=[1-9]\d*)'):
+            a,b=(re.findall(pattern,t) for t in (source,text))
+            assert len(a)==3 and a==b,(pattern,a,b)
     for tag in ('CRAG','SHINGLE','TALUS'):
         a,b=(re.findall(r'PROVINCE_'+tag+r' ([^\r\n]+)',t) for t in (source,text))
         assert a==b and len(a) in (0,3),(tag,a,b)

@@ -45,6 +45,11 @@ struct FSurveyGrove
         unsigned Binding;
         int X,Y;
     };
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Vertex ordinals only. Read the actual installed stream at the portrait.
+    TArray<int32> NeedleHeads;
+    int32 NeedleBlock=INDEX_NONE,NeedleBase=INDEX_NONE;
+#endif
     TUniquePtr<Forest::Window> Owners;
     TArray<FTree> Trees;
     TArray<FBlock> Parts;
@@ -132,6 +137,8 @@ struct FSurveyGrove
                     Wood::M::Mesh BaseMesh;
                     if (!Verdant::Arbor::GrowthHistory::Build(*Batch.SpruceAt(I),Lod,BaseMesh) ||
                         Mesh.Indices!=BaseMesh.Indices || Mesh.Vertices.size()!=BaseMesh.Vertices.size()) return false;
+                    const bool AuditNeedles=T.Id==Portrait.Id && Portrait.Model==Serial && T.Form==101 && !Lod &&
+                        FParse::Param(FCommandLine::Get(),TEXT("ProvinceBranchAudit"));
                     uint32 Changed=0;
                     double Far=0.;
                     for (size_t J=0;J<Mesh.Vertices.size();++J)
@@ -141,6 +148,7 @@ struct FSurveyGrove
                         const double Delta=std::hypot(double(A.X)-D.X,double(A.Y)-D.Y,double(A.Z)-D.Z);
                         if (Delta==0.) continue;
                         if (A.Z<147.f || D.Z<147.f || (A.A==0.f && A.U<5.f)) return false;
+                        if (AuditNeedles && D.U==10.5f && D.V==1.f) NeedleHeads.Add(int32(J));
                         ++Changed;
                         Far=std::max(Far,Delta);
                     }
@@ -170,6 +178,13 @@ struct FSurveyGrove
                 if (V.Max()<V.Num()+int32(N)) V.Reserve(FMath::Max(V.Num()+int32(N),2*V.Num()));
                 if (F.Max()<F.Num()+int32(M)) F.Reserve(FMath::Max(F.Num()+int32(M),2*F.Num()));
                 if (!Wood::Append(Section,Basis,Mesh,{Shape->CrownM,Shape->DepthM,Shape->HeightM})) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (T.Id==Portrait.Id && !NeedleHeads.IsEmpty())
+                {
+                    NeedleBlock=Slot;
+                    NeedleBase=V.Num()-int32(N);
+                }
+#endif
                 const auto Body=Wood::Axis(Basis.Point(4.,-2.,199.))+FVector(6400.*X,6400.*Y,0.);
                 Trees.Add(FTree{T,Serial,Body,Lod,*B,N,M/3,R.Growth.Maturity,R.CrownM});
                 ++Count[*B];
@@ -301,6 +316,9 @@ struct FSurveyGrove
         TStrongObjectPtr<UMaterialInstanceDynamic> Wind[3];
         TWeakObjectPtr<UInstancedStaticMeshComponent> GrassHost;
         TWeakObjectPtr<UCapsuleComponent> Spruce;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        TWeakObjectPtr<UProceduralMeshComponent> NeedleHost;
+#endif
         int32 Subject=INDEX_NONE;
         FVector2D Flow{};
         int32 Part=0,Tree=0;
@@ -350,6 +368,9 @@ struct FSurveyGrove
             if (!Plant->IsRegistered() || Plant->GetMaterial(0)!=Wind ||
                 !Plant->GetProcMeshSection(0) || Plant->GetProcMeshSection(0)->ProcVertexBuffer.Num()!=
                 Part.Section.ProcVertexBuffer.Num()) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Run.Part-1==NeedleBlock) Run.NeedleHost=Plant;
+#endif
         }
         while (Run.Tree<Trees.Num())
         {
