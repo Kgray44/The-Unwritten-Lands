@@ -148,6 +148,10 @@ struct Reading
     std::optional<double> MotorV,MotorA,MotorNm;
     std::optional<double> BatteryV,BatteryA,StoredJ,ChargePct;
     std::optional<double> HeightM,TensionN,LineMps,LiftJ;
+    // Fitted drum only. StartNm and DriveNm are motor-side estimates
+    // at rest (positive lifts), not measured running torques. DrumRatio
+    // is signed output/input speed. LineW is actual signed force * speed.
+    std::optional<double> StartNm,DriveNm,DrumRatio,LineW;
     const char* HoistStatus=nullptr;
 };
 struct Snapshot
@@ -292,6 +296,21 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
                 V.LiftJ=M.LiftJ;
                 V.LineMps=M.RotorRadS*H.PerRad;
                 V.TensionN=M.TensionN;
+                if (H.Drum==I && H.Coupled() && N.Motor.Rotor>=0)
+                {
+                    V.StartNm=std::abs(H.Reflected(true))+N.OutputDrag;
+                    V.DrumRatio=N.Ratios[I];
+                    V.LineW=M.TensionN*(*V.LineMps);
+                    // Electrical estimate from the cached topology with
+                    // zero back EMF, keeping actual generator speed.
+                    const auto& Test=N.Motor.Mode(M.Omega,0.,M.StoredJ);
+                    const double A=Test.MotorA(M.Omega,0.);
+                    const double Cell=Test.CellA(M.Omega,0.);
+                    if (A!=0. && !M.Trip && !Out.Overcurrent && std::abs(A)<=Copper::LimitA &&
+                        std::abs(Test.InputA(M.Omega,0.))<=Copper::LimitA &&
+                        Cell<=Copper::PackDC::ChargeA && Cell>=-Copper::PackDC::DischargeA)
+                        V.DriveNm=(H.PerRad>0. ? 1. : -1.)*MotorCircuit::K*A;
+                }
                 if (H.Coupled())
                     V.HoistStatus=M.Trip ? "Drive tripped" : M.Stalled ? "Stalled under load" :
                         *V.LineMps>0. ? "Raising" : *V.LineMps<0. ? "Lowering" :

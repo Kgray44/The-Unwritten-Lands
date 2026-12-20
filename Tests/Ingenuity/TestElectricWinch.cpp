@@ -15,6 +15,7 @@ struct Trial
     Id Run=0,Drum=0,Load=0,Limit=0,Motor=0,Pack=0;
     Id Feed=0,Live=0,Return=0;
     double Peak=0.,Error=0.,PeakA=0.,Top=0.;
+    double StartAvailable=0.,UpW=0.,DownW=0.;
     int Frequency=60;
     const Layout& Parts() const {return Bench->C.Built;}
     const Motion& Power() const {return Bench->C.Power;}
@@ -50,6 +51,20 @@ struct Trial
             Peak=std::max(Peak,std::abs(H.PerRad*M.RotorRadS));
             const auto A=Bench->View.Inspect(Motor).Measures.MotorA;
             if (A) PeakA=std::max(PeakA,std::abs(*A));
+            if (Drum && H.Coupled())
+            {
+                const auto V=Bench->View.Inspect(Drum).Measures;
+                LIFT(V.StartNm && V.DrumRatio && V.LineW);
+                LIFT(*V.DrumRatio==T().Ratios[Parts().Index(Drum)]);
+                LIFT(std::abs(*V.LineW-M.TensionN*H.PerRad*M.RotorRadS)<1.e-8);
+                UpW=std::max(UpW,*V.LineW);
+                DownW=std::min(DownW,*V.LineW);
+                if (V.DriveNm)
+                {
+                    StartAvailable=std::max(StartAvailable,*V.DriveNm);
+                    if (*V.LineW<0.) LIFT(*V.DriveNm<0.);
+                }
+            }
         }
     }
     void Toggle(Id Button) {Act(Operation::Switch,Button);Time(Frequency);}
@@ -188,19 +203,25 @@ struct Trial
         LIFT(T().Ratios[Parts().Index(Drum)]==(Reduction ? -.5 : 1.));
         LIFT(Power().StoredJ==Stored && !Power().HeightM);
         const double StartNm=H.Reflected(true)+T().OutputDrag;
+        const auto Rest=Bench->View.Inspect(Drum).Measures;
+        LIFT(Rest.StartNm && std::abs(*Rest.StartNm-StartNm)<1.e-9);
+        LIFT(!Rest.DriveNm && Rest.LineW && *Rest.LineW==0.);
         Toggle(Run);
         Time(Hz);
         LIFT(Power().InputJ==Input && Power().StoredJ<Stored && Power().WindingJ>0.);
         const auto Check=[&](){return Limit && Parts().Parts[Parts().Index(Limit)].Pressed;};
+        LIFT(StartAvailable>0. && (Stall ? StartAvailable<StartNm : StartAvailable>StartNm));
         if (Stall)
         {
             LIFT(Power().Stalled && !Power().HeightM && !Power().RotorRadS && !Power().LiftJ);
             LIFT(Power().TensionN>0. && Power().TensionN<H.Weight() && !Check());
+            LIFT(!UpW && !DownW);
             Toggle(Run);
         }
         else
         {
             LIFT(Power().HeightM>0.);
+            LIFT(UpW>0.);
             for (int I=0;I<Hz*20 && !Check();++I) Time(1);
             LIFT(Check());
             if (Bypass)
@@ -233,14 +254,39 @@ struct Trial
                 Fit(Wire{0,Run,Motor,1,1});
                 Fit(Wire{0,Motor,Pack,0,1});
                 LIFT(Power().StoredJ==Held && Power().HeightM==Top && Check());
-                Toggle(Run);
-                for (int I=0;I<20*Hz && Power().HeightM>0.;++I) Time(1);
+                Act(Operation::Switch,Run);
+                int Frames=0;
+                while (Frames<22*Hz && Power().HeightM>0.)
+                {
+                    Time(1);
+                    ++Frames;
+                }
                 LIFT(!Power().HeightM && !Check() && Power().StoredJ<Held);
+                LIFT(DownW<0.);
+                const double BedJ=Power().StoredJ;
+                const double Heat=Power().HeatJ;
+                const bool Late=Barrel==5. && Kg==4.;
+                if (Late)
+                {
+                    // The usual 24 Hz UI route leaves reverse engaged for
+                    // 22 seconds. The stationary motor can still draw power.
+                    LIFT(Frames<22*Hz && Power().RotorRadS==0.);
+                    Time(22*Hz-Frames);
+                    LIFT(!Power().LiftJ && !Power().HeightM && !Power().RotorRadS);
+                    LIFT(Power().StoredJ<=BedJ && Power().InputJ==Input);
+                    LIFT(std::abs((Power().HeatJ-Heat)-(BedJ-Power().StoredJ))<1.e-6);
+                }
+                const double AtOpen=Power().StoredJ;
                 Toggle(Run);
                 LIFT(!Power().RotorRadS && std::abs(Power().LiftJ)<1.e-7);
+                std::printf("bed hz=%d charge=%.8f held=%.8f upJ=%.8f liftJ=%.8f bedS=%.8f bedJ=%.8f downJ=%.8f openS=%.8f openJ=%.8f idleHeatJ=%.8f isolatedJ=%.8f\n",
+                    Hz,Stored,Held,Stored-Held,H.Weight()*Top,double(Frames)/Hz,BedJ,Held-BedJ,
+                    Late ? 22. : double(Frames)/Hz,AtOpen,BedJ-AtOpen,Power().StoredJ);
                 if (Resume) RoundTrip();
             }
         }
+        std::printf("drum estimate=%.6f required=%.6f Nm up=%.6f down=%.6f W\n",
+            StartAvailable,StartNm,UpW,DownW);
         std::printf("lift %d Hz reduction=%d R=%.0f cm mass=%.0f kg start=%.6f Nm stalled=%d bypass=%d peak=%.6f m/s %.6f A top=%.6f m debit=%.6f J balance=%.3g J\n",
             Hz,int(Reduction),Barrel,Kg,StartNm,int(Stall),int(Bypass),Peak,PeakA,Top,Stored-Power().StoredJ,Error);
     }

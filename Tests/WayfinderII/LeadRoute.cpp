@@ -161,8 +161,15 @@ int main()
         assert(Title()=="Reverse connected");
         Run.Closed=true;
         Live.HoistStatus="Lowering"; Live.LineMps=-.25;
-        assert(Title()=="Lowering");
-        Live.HeightM=0.; Live.LineMps=0.; Run.Closed=false;
+        assert(Title()=="Lowering" && WinchGuide(View).SwitchToOpen==Run.Id);
+        Live.HeightM.reset();
+        assert(Title()=="Height unavailable" && WinchGuide(View).SwitchToOpen==Run.Id);
+        Live.HeightM=NAN;
+        assert(Title()=="Height unavailable");
+        Live.HeightM=0.; Live.LineMps=0.;
+        assert(Title()=="On bed" && WinchGuide(View).SwitchToOpen==Run.Id);
+        Run.Closed=false;
+        assert(!WinchGuide(View).SwitchToOpen);
         assert(Title()=="Restore the stop");
         View.Read.Status=Result::Unavailable;
         assert(!HoistReading(View,Sled));

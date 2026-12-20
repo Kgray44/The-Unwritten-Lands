@@ -403,10 +403,15 @@ Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
 }
 
 inline void InstrumentRows(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,
-    double PointerY,double TrayTop,float Unit,const FString& Upper,const FString& Lower)
+    double PointerY,double TrayTop,float Unit,const FString& Upper,const FString& Lower,
+    const FString* Torque=nullptr,const FString* Output=nullptr)
 {
     const double Mid=Canvas.ClipX*.5;
-    const double Top=PointerY<.5*TrayTop ? TrayTop-61*Unit : 84*Unit;
+    const bool Expanded=Torque && Output;
+    // Leave room for the tool rail, pointer and tray even at 480 x 270.
+    const double Height=(Expanded ? 94. : 50.)*Unit;
+    const double Split=Expanded ? .5*(TrayTop+73.*Unit) : .5*TrayTop;
+    const double Top=PointerY<Split ? TrayTop-Height-11.*Unit : 84.*Unit;
     auto Line=[&](const FString& Text,double Row,FLinearColor Tint){
         auto* Font=GEngine->GetMediumFont();
         float W=0.f,H=0.f;
@@ -417,9 +422,14 @@ inline void InstrumentRows(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& I
         Item.Scale=FVector2D(Factor,Factor);
         Canvas.DrawItem(Item);
     };
-    Inlay(HUD,Ink,Mid,Top,322*Unit,50*Unit,Unit);
+    Inlay(HUD,Ink,Mid,Top,322*Unit,Height,Unit);
     Line(Upper,14.,Ink.Brass);
     Line(Lower,36.,Ink.Ivory);
+    if (Expanded)
+    {
+        Line(*Torque,58.,Ink.Ivory);
+        Line(*Output,80.,Ink.Ivory);
+    }
 }
 
 // Only the hovered motor owns this readout. Its post convention is positive
@@ -439,7 +449,8 @@ inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
     InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Terminals,Rotor);
 }
 
-inline void DrawHoist(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
+inline void DrawHoist(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Part& Body,
+    const Model::Reading& V,
     double PointerY,double TrayTop,float Unit)
 {
     auto Value=[](const std::optional<double>& Reading){
@@ -448,7 +459,31 @@ inline void DrawHoist(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
     const auto State=V.HoistStatus ? FString(UTF8_TO_TCHAR(V.HoistStatus)) : FString(TEXT("Status unavailable"));
     const auto Measures=FString::Printf(TEXT("Height %s m     %s m/s     Tension %s N     Lift %s J"),
         *Value(V.HeightM),*Value(V.LineMps),*Value(V.TensionN),*Value(V.LiftJ));
-    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,State,Measures);
+    if (Body.Type!=Kind::Drum || !Body.Id || Body.Id!=V.Owner ||
+        (!V.StartNm && !V.DriveNm && !V.DrumRatio && !V.LineW))
+    {
+        InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,State,Measures);
+        return;
+    }
+    auto Signed=[](const std::optional<double>& Number){
+        if (!Number || !std::isfinite(*Number)) return FString(TEXT("--"));
+        if (*Number==0.) return FString(TEXT("0.00"));
+        return FString::Printf(TEXT("%+.2f"),*Number);
+    };
+    // The motor torque pair estimates pull from rest, including when
+    // the rotor is moving. Only line power is an instantaneous reading.
+    const auto Header=FString::Printf(TEXT("%s     Drum radius %.0f cm"),*State,Body.BarrelCm);
+    const TCHAR* Drive=!V.DriveNm || !std::isfinite(*V.DriveNm) || *V.DriveNm==0. ? TEXT("Drive") :
+        *V.DriveNm>0. ? TEXT("Pull") : TEXT("Reverse");
+    const auto Torque=FString::Printf(TEXT("Motor start estimate     Need %s Nm     %s %s Nm"),
+        *Value(V.StartNm),Drive,*Signed(V.DriveNm));
+    const TCHAR* Rotation=!V.DrumRatio || !std::isfinite(*V.DrumRatio) || *V.DrumRatio==0. ? TEXT("") :
+        *V.DrumRatio<0. ? TEXT(" opposite") : TEXT(" same direction");
+    const TCHAR* Flow=!V.LineW || !std::isfinite(*V.LineW) || *V.LineW==0. ? TEXT("Line") :
+        *V.LineW>0. ? TEXT("Lifting") : TEXT("Lowering");
+    const auto Output=FString::Printf(TEXT("Drum / motor %s%s     %s %s W"),
+        *Signed(V.DrumRatio),Rotation,Flow,*Signed(V.LineW));
+    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Header,Measures,&Torque,&Output);
 }
 
 inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,

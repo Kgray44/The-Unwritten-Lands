@@ -146,7 +146,7 @@ static void GuidedWinch()
     Fit(Kind::Shaft,0.,135.,142.);
     const auto Large=Fit(Kind::Gear,26.,135.,142.,40);
     assert(Compare(B.Read().Inspect(Small).Shape,B.Read().Inspect(Large).Shape).Connected());
-    Fit(Kind::Drum,-15.,135.,142.);
+    const Id Barrel=Fit(Kind::Drum,-15.,135.,142.);
     const Id Load=Fit(Kind::Load,-15.,130.,35.);
     const Id Stop=Fit(Kind::Limit,33.,130.,85.);
     const Id Run=Fit(Kind::Switch,33.,112.,215.);
@@ -154,9 +154,39 @@ static void GuidedWinch()
     B.WirePosts(Run,1,Stop,0);
     B.WirePosts(Stop,1,Motor,0);
     B.WirePosts(Motor,1,Pack,1);
-    Toggle(Run);
-    Advance(22*60);
+    auto Dial=[&](int Direction){
+        const auto* D=HoistReading(B.Read(),Barrel);
+        assert(D && D->Owner==Barrel && D->DrumRatio && std::abs(*D->DrumRatio+.5)<1.e-6);
+        assert(D->StartNm && *D->StartNm>0. && D->LineW && D->TensionN && D->LineMps);
+        assert(std::abs(*D->LineW-(*D->TensionN)*(*D->LineMps))<1.e-7);
+        if (Direction)
+        {
+            assert(D->DriveNm && *D->DriveNm*Direction>0.);
+            assert(*D->LineW*Direction>0.);
+        }
+        else assert(!D->DriveNm && *D->LineW==0.);
+        assert(!B.Read().Inspect(Load).Measures.StartNm && !B.Read().Inspect(Stop).Measures.LineW);
+    };
+    auto RunToStop=[&](int Direction){
+        Dial(0);
+        Act(Operation::Switch,Run);
+        bool SeenPower=false;
+        for (int I=0;I<23*60;++I)
+        {
+            Advance(1);
+            const auto* D=HoistReading(B.Read(),Barrel);
+            assert(D && D->LineW);
+            if (!SeenPower && D->DriveNm && *D->LineW*Direction>0.)
+            {
+                Dial(Direction);
+                SeenPower=true;
+            }
+        }
+        assert(SeenPower);
+    };
+    RunToStop(1);
     assert(B.Read().Inspect(Stop).Shape.Pressed);
+    Dial(0);
     Toggle(Run);
     const auto* ReadingNow=HoistReading(B.Read(),Load);
     assert(ReadingNow && ReadingNow->HeightM && *ReadingNow->HeightM>0.);
@@ -166,9 +196,9 @@ static void GuidedWinch()
     for (int I=0;I<3;++I) Act(Operation::Remove,B.Read().Installed.Cables[4].Id);
     B.WirePosts(Run,1,Motor,1);
     B.WirePosts(Motor,0,Pack,1);
+    RunToStop(-1);
     Toggle(Run);
-    Advance(22*60);
-    Toggle(Run);
+    Dial(0);
     assert(HoistReading(B.Read(),Load)->HeightM==0.);
 }
 int main()

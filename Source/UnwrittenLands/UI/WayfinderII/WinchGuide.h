@@ -18,6 +18,8 @@ struct WinchStep
     const char* Title;
     const char* Detail;
     std::optional<Kind> Stock={};
+    // Match only the actual handle in the recognized circuit.
+    Model::Id SwitchToOpen=0;
 };
 
 // Advice follows this snapshot, including removals, reversed leads and undo.
@@ -82,9 +84,8 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
         return {"Isolate the motor","Open the run switch before charging"};
     if (Charge->Closed)
     {
-        if (!S.Turning && *Cell->StoredJ<120.) return {"Store energy","Select Crank. Aim for 120 J on the battery."};
-        if (*Cell->StoredJ>=120.) return {"Charging loop closed","Open the charge switch, then brake the crank."};
-        if (*Cell->StoredJ>0.) return {"Charging","Keep cranking to 120 J for the 4 kg lift. Check the battery."};
+        if (!S.Turning) return {"Store energy","Crank for about 60 seconds. Watch the battery joules."};
+        if (*Cell->StoredJ>0.) return {"Charging","After about 60 seconds, open the charge switch and brake."};
         return {"Check battery current","Let the drive spin up. Check the belt if charge stays at zero."};
     }
     if (*Cell->StoredJ<=0.) return {"Battery empty","Close the charge switch, then select Crank"};
@@ -113,11 +114,19 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
         Linked(Run->Id,1,Motor->Id,1) && Linked(Motor->Id,0,Pack->Id,1);
     if (Reversed)
     {
-        if (Run->Closed) return {V && V->HoistStatus ? V->HoistStatus : "Reverse connected",
-            "Open the run switch to hold. Disconnect reverse at the bottom."};
-        if (!V || !V->HeightM) return {"Reverse connected","Inspect the load before operating the switch"};
+        if (!V || !V->HeightM || !std::isfinite(*V->HeightM) || *V->HeightM<0.)
+        {
+            if (Run->Closed) return {"Height unavailable","Open the run switch and inspect the load",{},Run->Id};
+            return {"Reverse connected","Inspect the load before operating the switch"};
+        }
+        if (Run->Closed)
+        {
+            if (!Raised) return {"On bed","Open the run switch now to save charge",{},Run->Id};
+            return {V->HoistStatus ? V->HoistStatus : "Reverse connected",
+                "Open the run switch to hold. Open it as soon as the load reaches the bed.",{},Run->Id};
+        }
         if (!Raised) return {"Restore the stop","Remove both motor leads. Wire through the limit again."};
-        return {"Reverse connected","Close the run switch to lower. Open it to hold."};
+        return {"Reverse connected","Close the run switch to lower. Open it at the bed."};
     }
     if (Raised && !Run->Closed && V->LineMps && *V->LineMps==0.)
     {
@@ -131,7 +140,9 @@ inline WinchStep WinchGuide(const Model::Snapshot& S)
     }
     if (Next) return {"Wire through the stop",Next->Text};
     if (Complete.Run!=Run->Id || Complete.Charge!=Charge->Id || L.Wires!=7) return Custom;
-    if (Stop->Pressed) return {"Limit pressed    /    Open circuit","Open the run switch before reversing the motor"};
+    if (Stop->Pressed && Run->Closed)
+        return {"Limit pressed    /    Open circuit","Open the run switch before reversing the motor",{},Run->Id};
+    if (Stop->Pressed) return {"Limit pressed","Inspect the load before reversing the motor"};
     if (!Run->Closed) return {"Test the lift","Close the run switch. Open it to hold the load."};
     return {V && V->HoistStatus ? V->HoistStatus : "Run switch closed","Inspect the load for height and tension. Open the switch to hold."};
 }

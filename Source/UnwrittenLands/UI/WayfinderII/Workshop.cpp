@@ -2213,8 +2213,9 @@ public:
         {
             if (const auto* Hoist=Jig::HoistReading(S,Hover.Item))
             {
-                Jig::DrawHoist(HUD,Surface,Ink,*Hoist,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
-                Help=UTF8_TO_TCHAR(Jig::Name(S.Installed.Parts[S.Installed.Index(Hover.Item)].Type));
+                const auto& Body=S.Installed.Parts[S.Installed.Index(Hover.Item)];
+                Jig::DrawHoist(HUD,Surface,Ink,Body,*Hoist,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
+                Help=UTF8_TO_TCHAR(Jig::Name(Body.Type));
             }
             else if (const auto* Cell=Jig::BatteryReading(S,Hover.Item))
             {
@@ -2230,7 +2231,16 @@ public:
             else Help=Jig::Readings(S,Hover.Item);
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
+            {
                 Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+                if (Guiding && S.Installed.Parts[I].Closed)
+                {
+                    const auto Cue=Jig::WinchGuide(S);
+                    if (Cue.SwitchToOpen==Hover.Item)
+                        Help=FString(UTF8_TO_TCHAR(Cue.Title))+(Pad ? TEXT("     A   Open switch") :
+                            TEXT("     Click to open switch"));
+                }
+            }
             const bool ProtectedPack=I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Battery &&
                 S.BySlot[I].Owner==Hover.Item && S.BySlot[I].StoredJ && *S.BySlot[I].StoredJ>0.;
             if (ProtectedPack) Help+=TEXT("     Discharge before removal");
