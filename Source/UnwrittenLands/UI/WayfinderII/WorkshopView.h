@@ -303,6 +303,9 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
                 auto Probe=PartShown;
                 Probe.Pos.Y=Other.Pos.Y;
                 if (LimitSeat(Other,Probe)) Mark(Probe);
+                Probe.Pos={33.,Other.Pos.Y+22.,Other.Pos.Z};
+                Probe.Spin=Tau*.5;
+                if (BedSeat(Other,Probe)) Mark(Probe);
             }
         }
     }
@@ -333,7 +336,8 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
             const auto& Other=S.Installed.Parts[I];
             if (RopeSeat(Other,PartShown))
                 Aids+=PartShown.Pos.Y>Other.Pos.Y ? TEXT("    Right rim") : TEXT("    Left rim");
-            if (LimitSeat(Other,PartShown)) Aids+=TEXT("    Aligned with guide");
+            if (PartShown.BedRoller() && BedSeat(Other,PartShown)) Aids+=TEXT("    Bed stop    0 right");
+            else if (LimitSeat(Other,PartShown)) Aids+=TEXT("    Top stop    0 left");
         }
     if (PartShown.Type==Kind::Sprocket) Aids+=TEXT("    Chain to a second sprocket");
     if (PartShown.Type==Kind::Gear) Aids+=TEXT("    Mesh with a spur gear");

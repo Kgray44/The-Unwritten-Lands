@@ -73,6 +73,12 @@ struct Composer
             Ghost.Yaw=Ghost.Tilt=0.;
             Ghost.Pos.X=40.-Ghost.Length*.5;
         }
+        if (Ghost.Type==Kind::Limit)
+        {
+            Ghost.Spin=0.;
+            for (int I=0;I<Built.Count;++I)
+                if (BedSeat(Built.Parts[I],Ghost)) Ghost.Spin=Tau*.5;
+        }
         Candidates=0;
         std::array<Part,MaxParts> Possible{};
         if (Magnet)
@@ -90,6 +96,12 @@ struct Composer
                 {
                     P.Pos.Y=Other.Pos.Y+(P.Pos.Y>=Other.Pos.Y ? Other.BarrelCm : -Other.BarrelCm);
                     if (!RopeSeat(Other,P)) continue;
+                }
+                else if (P.Type==Kind::Limit && Other.Type==Kind::Load &&
+                    std::abs(P.Pos.Y-Other.Pos.Y-22.)<=8. && std::abs(P.Pos.Z-Other.Pos.Z)<=8.)
+                {
+                    P.Pos={33.,Other.Pos.Y+22.,Other.Pos.Z};
+                    P.Spin=Tau*.5;
                 }
                 else if (P.Type==Kind::Limit && Other.Type==Kind::Load && std::abs(P.Pos.Y-Other.Pos.Y)<=12.)
                 {
@@ -123,7 +135,7 @@ struct Composer
                     }
                 }
                 else continue;
-                if (Compare(P,Other).Connected() || RopeSeat(Other,P) || LimitSeat(Other,P))
+                if (Compare(P,Other).Connected() || RopeSeat(Other,P) || LimitSeat(Other,P) || BedSeat(Other,P))
                 {
                     CandidateIds[Candidates]=Other.Id;
                     Possible[Candidates++]=P;
@@ -240,8 +252,7 @@ struct Composer
         if (!Power.Keeps(Next)) { Note="Discharge the battery before removal"; return; }
         // The manual contacts live in history. Roller compression is
         // measured again, never restored from an old wiring snapshot.
-        if (!Power.HeightM)
-            for (int K=0;K<Next.Count;++K) Next.Parts[K].Pressed=false;
+        if (!Power.HeightM) GuidedWinch::AtRest(Next);
         Halt();
         if (Record) { Remember(Undo,Past,Built); Future=0; }
         Next.Next=std::max(Next.Next,Built.Next);
@@ -358,22 +369,28 @@ struct Composer
     void SenseLimit()
     {
         const auto& H=Network.Lift;
-        if (!Network.Valid || H.Limit<0 || H.Load<0 || H.Drum<0 || H.RollerM<=0.) return;
-        auto& Roller=Built.Parts[H.Limit];
-        const bool Down=H.Touches(Power.HeightM,Roller.Pressed);
-        if (Down==Roller.Pressed) return;
+        if (!Network.Valid || H.MaxM<=0. || (H.Limit<0 && H.Bed<0)) return;
+        Part* Upper=H.Limit>=0 ? &Built.Parts[H.Limit] : nullptr;
+        Part* Lower=H.Bed>=0 ? &Built.Parts[H.Bed] : nullptr;
+        const bool OldTop=Upper && Upper->Pressed,OldBed=Lower && Lower->Pressed;
+        const bool Top=H.Touches(Power.HeightM,OldTop),Bed=H.OnBed(Power.HeightM,OldBed);
+        if (Top==OldTop && Bed==OldBed) return;
         Train Graph;
-        Roller.Pressed=Down;
+        if (Upper) Upper->Pressed=Top;
+        if (Lower) Lower->Pressed=Bed;
         if (Revision==0xffffffffu || !Graph.Build(Built) || Graph.OutputJ!=Network.OutputJ || Graph.J!=Network.J)
         {
-            Power.Stop(Network); Power.Trip=true; Roller.Pressed=!Down;
+            Power.Stop(Network); Power.Trip=true;
+            if (Upper) Upper->Pressed=OldTop;
+            if (Lower) Lower->Pressed=OldBed;
             Note="Check limit wiring";
             return;
         }
         Network=Graph;
         Power.Connect(Built,Network);
         ++Revision;
-        Note=Down ? "Upper limit open" : "Upper limit released";
+        Note=Bed!=OldBed ? (Bed ? "Bed limit open" : "Bed limit released") :
+            (Top ? "Upper limit open" : "Upper limit released");
     }
     void ThrowSwitch()
     {

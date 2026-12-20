@@ -134,7 +134,7 @@ struct Trial
         std::printf("machine record bytes=%zu binding=%llu height=%.7f spin=%.7f battery=%.7f lift=%.7f pressed=%d\n",
             Data.Size,static_cast<unsigned long long>(Renew.Binding),Power().HeightM,Spin,Power().StoredJ,Power().LiftJ,int(Pressed));
     }
-    void RunCase(int Hz,bool Reduction,double Barrel,double Kg,bool Stall,bool Bypass=false)
+    void RunCase(int Hz,bool Reduction,double Barrel,double Kg,bool Stall,bool Bypass=false,bool Dual=false)
     {
         Frequency=Hz;
         Bench->Refresh(AccessKey);
@@ -158,7 +158,7 @@ struct Trial
         LIFT(!Power().StoredJ);
         Toggle(Charge);
         Act(Operation::Crank);
-        Time(60*Hz);
+        Time((Dual ? 75 : 60)*Hz);
         Toggle(Charge);
         Act(Operation::Crank);
         Time(2*Hz);
@@ -189,7 +189,31 @@ struct Trial
             Live=Fit(Wire{0,Limit,Motor,1,0});
         }
         else Fit(Wire{0,Run,Motor,1,0});
-        Return=Fit(Wire{0,Motor,Pack,1,1});
+        Id Bed=0,V=0,D=0,R=0;
+        if (Dual)
+        {
+            Bed=Add(Kind::Limit,33.,Guide+22.,35.);
+            const auto& Lower=Parts().Parts[Parts().Index(Bed)];
+            LIFT(Lower.BedRoller() && Lower.Pressed && !Lower.Conducting() && T().Lift.Bed==Parts().Index(Bed));
+            LIFT(Lower.Post(0).Y>Lower.Post(1).Y);
+            Part Spare=Make(Kind::Limit);
+            Spare.Pos=Lower.Pos;
+            const auto Original=Bench->View.Seen;
+            LIFT(Bench->Preview(AccessKey,Original,Placement{Spare}).State.Status==Result::Rejected);
+            LIFT(Bench->View.Seen==Original);
+            V=Add(Kind::Switch,33.,145.,215.);
+            D=Add(Kind::Switch,33.,165.,245.);
+            R=Add(Kind::Switch,33.,205.,215.);
+            Fit(Wire{0,Motor,V,1,1});
+            Fit(Wire{0,V,Pack,0,1});
+            Fit(Wire{0,Pack,D,0,0});
+            Fit(Wire{0,D,Bed,1,0});
+            Fit(Wire{0,Bed,Motor,1,1});
+            Fit(Wire{0,Motor,R,0,1});
+            Fit(Wire{0,R,Pack,0,1});
+            LIFT(Parts().Wires==13 && !Power().Electric);
+        }
+        else Return=Fit(Wire{0,Motor,Pack,1,1});
         if (Bypass)
         {
             Act(Operation::Remove,Feed);
@@ -206,6 +230,7 @@ struct Trial
         const auto Rest=Bench->View.Inspect(Drum).Measures;
         LIFT(Rest.StartNm && std::abs(*Rest.StartNm-StartNm)<1.e-9);
         LIFT(!Rest.DriveNm && Rest.LineW && *Rest.LineW==0.);
+        if (Dual) Toggle(V);
         Toggle(Run);
         Time(Hz);
         LIFT(Power().InputJ==Input && Power().StoredJ<Stored && Power().WindingJ>0.);
@@ -244,7 +269,55 @@ struct Trial
             LIFT(Bench->Act(AccessKey,Seen,Operation::Remove,Drum).Status==Result::Rejected);
             LIFT(Bench->Act(AccessKey,Seen,Operation::Undo).Status==Result::Rejected);
             LIFT(Bench->View.Seen==Seen && Power().StoredJ==Held);
-            if (!Bypass)
+            if (Dual)
+            {
+                const auto Low=[&](){return Parts().Parts[Parts().Index(Bed)].Pressed;};
+                LIFT(Check() && !Low());
+                Toggle(V); // open both up contacts before selecting down
+                if (Resume) RoundTrip();
+                Toggle(R);
+                Act(Operation::Switch,D);
+                int N=0;
+                while (N<22*Hz && !Low()) {Time(1);++N;}
+                LIFT(N<22*Hz && Low() && !Check() && !Power().HeightM && !Power().RotorRadS);
+                const double Saved=Power().StoredJ,Heat=Power().HeatJ;
+                LIFT(Saved>0. && Saved<Held && DownW<0. && !Power().Electric);
+                Time(22*Hz);
+                LIFT(Power().StoredJ==Saved && Power().HeatJ==Heat && !Power().Electric && Low());
+                Toggle(D);
+                Toggle(R);
+                if (Resume) RoundTrip();
+                LIFT(Low() && Power().StoredJ==Saved && Parts().Wires==13);
+                Toggle(V);
+                Toggle(Run);
+                LIFT(!Low() && Power().HeightM>0. && Power().StoredJ<Saved);
+                for (int I=0;I<22*Hz && !Check();++I) Time(1);
+                LIFT(Check() && Power().HeightM>.37 && !Power().Electric);
+                const double Again=Power().StoredJ;
+                Time(Hz);
+                LIFT(Again>0. && Power().StoredJ==Again);
+                Toggle(Run);
+                Toggle(V);
+                std::printf("two stops hz=%d upperJ=%.8f bedJ=%.8f idle22J=0 secondTopJ=%.8f residual=%.9g\n",
+                    Hz,Held,Saved,Again,Error);
+                // A physical roller with a jumper across it still opens, but
+                // must NOT switch off an unrelated conducting path.
+                if (Hz==60)
+                {
+                    const auto BypassWire=Fit(Wire{0,D,Motor,1,1});
+                    Toggle(R);
+                    Toggle(D);
+                    for (int I=0;I<22*Hz && !Low();++I) Time(1);
+                    const double AtBed=Power().StoredJ;
+                    LIFT(Low() && !Power().HeightM && Power().Electric && AtBed>0.);
+                    Time(Hz/4);
+                    LIFT(Power().StoredJ<AtBed);
+                    Toggle(D);
+                    Toggle(R);
+                    Act(Operation::Remove,BypassWire);
+                }
+            }
+            else if (!Bypass)
             {
                 if (Resume) RoundTrip();
                 Act(Operation::Remove,Feed);
@@ -299,6 +372,7 @@ int main()
     double First=-1.;
     for (int Hz:{30,60,120})
     {
+        std::make_unique<Trial>()->RunCase(Hz,true,5.,4.,false,false,true);
         auto Case=std::make_unique<Trial>();
         Case->RunCase(Hz,true,5.,4.,false);
         if (First<0.) First=Case->Top;

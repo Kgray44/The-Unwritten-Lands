@@ -55,6 +55,7 @@ struct Part
     bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch || Type==Kind::Battery ||
         Type==Kind::Load || Type==Kind::Limit;}
     bool Terminal() const {return (PlateDevice() && Type!=Kind::Load) || Type==Kind::Generator || Type==Kind::Motor;}
+    bool BedRoller() const {return Type==Kind::Limit && Spin==Tau*.5;}
     bool Conducting() const {return Type==Kind::Limit ? !Pressed : Type==Kind::Switch && Closed;}
     // Binding posts stay with the housing when the armature turns.
     Vec Post(int Pin) const
@@ -103,7 +104,7 @@ struct Part
             (PayloadKg!=4. && !(Type==Kind::Load && (PayloadKg==2. || PayloadKg==8.))) ||
             (Pressed && Type!=Kind::Limit) || (Type>=Kind::Drum && Pedestal) ||
             (Type==Kind::Load && (Pos.X!=-15. || Tilt!=0. || Yaw!=0. || Spin!=0.)) ||
-            (Type==Kind::Limit && (Pos.X!=33. || Tilt!=0. || Yaw!=0. || Spin!=0.)) ||
+            (Type==Kind::Limit && (Pos.X!=33. || Tilt!=0. || Yaw!=0. || (Spin!=0. && !BedRoller()))) ||
             !(Teeth.Module==2. || Teeth.Module==1.5) || Teeth.Width!=8. || Teeth.Pressure!=20. ||
             !(std::abs(Spin)<=Tau && std::abs(Tilt)<=Tau && std::abs(Yaw)<=Tau &&
               Length>=4. && Length<=80.)) return false;
@@ -141,10 +142,17 @@ inline bool RopeSeat(const Part& Drum,const Part& Load)
         std::abs(Drum.Pos.X-Load.Pos.X)<=1. && Drum.Pos.Z-Load.Pos.Z>=65. &&
         std::abs(std::abs(Drum.Pos.Y-Load.Pos.Y)-Drum.BarrelCm)<=1.;
 }
+// Keyed lower mounting holes line up with the side lug on the shoe.
+// Use the same NC part turned over, with its pins reversed in space.
+inline bool BedSeat(const Part& Load,const Part& Limit)
+{
+    return Load.Type==Kind::Load && Limit.Type==Kind::Limit && Limit.Pos.X==33. &&
+        std::abs(Limit.Pos.Y-Load.Pos.Y-22.)<=.5 && std::abs(Limit.Pos.Z-Load.Pos.Z)<=.01;
+}
 inline bool LimitSeat(const Part& Load,const Part& Limit)
 {
     return Load.Type==Kind::Load && Limit.Type==Kind::Limit && Limit.Pos.X==33. &&
-        std::abs(Load.Pos.Y-Limit.Pos.Y)<=2. && Limit.Pos.Z-Load.Pos.Z>=25.;
+        !Limit.BedRoller() && std::abs(Load.Pos.Y-Limit.Pos.Y)<=2. && Limit.Pos.Z-Load.Pos.Z>=25.;
 }
 enum class State {None,Near,Good,Limited,Block};
 struct Relation

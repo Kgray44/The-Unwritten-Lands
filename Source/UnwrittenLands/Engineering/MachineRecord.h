@@ -229,7 +229,9 @@ inline bool Rebuild(const State& S,Grant G,Workbench& W)
     for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Limit)
     {
         const bool Press=L.Parts[I].Pressed;
-        if (Press!=(H.Limit==I && H.RollerM>0. && H.Touches(C.Power.HeightM,Press))) return false;
+        const bool Expected=L.Parts[I].BedRoller() ? H.Bed==I && H.OnBed(C.Power.HeightM,Press) :
+            H.Limit==I && H.RollerM>0. && H.Touches(C.Power.HeightM,Press);
+        if (Press!=Expected) return false;
     }
     C.Power.TensionN=C.Power.HeightM>0. ? H.Weight() : 0.;
     C.Power.Connect(L,C.Network);
@@ -270,7 +272,7 @@ inline bool Pack(const Workbench& W,Grant G,Key K,Form Type,Buffer& Out)
     {
         S.Ledger={};
         S.Revision=S.Geometry=1;
-        for (int I=0;I<S.Parts.Count;++I) S.Parts.Parts[I].Pressed=false;
+        GuidedWinch::AtRest(S.Parts);
     }
     Buffer Result;
     if (!Fields{{},&Result}.Transfer(S,Type)) return false;

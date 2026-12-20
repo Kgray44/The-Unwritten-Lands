@@ -34,7 +34,7 @@ inline void Barrel(FJoinery& Out,const Part& P)
     }
 }
 
-inline void LoadShoe(FJoinery& Base,FJoinery& Car,FJoinery& Rope,const Part& P)
+inline void LoadShoe(FJoinery& Base,FJoinery& Car,FJoinery& Rope,const Part& P,bool Lug=false)
 {
     const FVector X=FVector::ForwardVector,Y=FVector::RightVector,Z=FVector::UpVector;
     ForgeArt::FPattern Turn{Car,5.};
@@ -55,10 +55,11 @@ inline void LoadShoe(FJoinery& Base,FJoinery& Car,FJoinery& Rope,const Part& P)
     }
     Car.Rim(Z*6.,1.16,2.,1.7,Bronze,20);
     Car.Rail(X*3.5+Z*3.,X*3.5+Z*7.8,1.65,4.8,Vermilion);
+    if (Lug) Car.Rail(X*3.5+Y*4.5,X*3.5+Y*11.,1.6,2.3,Vermilion,Z);
     Rope.Rim(Z*.5,.015,.2,1.,Fibre,12,Z);
 }
 
-inline void Roller(FJoinery& Base,FJoinery& Lever)
+inline void Roller(FJoinery& Base,FJoinery& Lever,bool Bed=false)
 {
     const FVector X=FVector::ForwardVector,Z=FVector::UpVector;
     ForgeArt::FPattern Turn{Base,7.};
@@ -68,8 +69,9 @@ inline void Roller(FJoinery& Base,FJoinery& Lever)
     Turn.Pin(-X*6.2,3.41,.55,Cream,20);
     // Spring-loaded trip finger on the negative X face, clear of the
     // central fall. Marker rotation follows contact travel.
-    Lever.Rail(-X*6.6,-X*43.-Z*2.5,1.25,1.34,Gunmetal);
-    Lever.Rim(-X*44.5-Z*2.5,.45,1.7,2.2,Vermilion,18);
+    const FVector Tip=Bed ? FVector(0.,12.5,1.7) : -Z*2.5;
+    Lever.Rail(-X*6.6,-X*43.+Tip,1.25,1.34,Gunmetal);
+    Lever.Rim(-X*44.5+Tip,.45,1.7,2.2,Vermilion,18);
     Lever.Rail(-X*6.8,-X*6.8+Z*3.,.52,.78,Vermilion);
 }
 }

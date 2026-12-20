@@ -171,6 +171,58 @@ int main()
         Run.Closed=false;
         assert(!WinchGuide(View).SwitchToOpen);
         assert(Title()=="Restore the stop");
+        Board.Wires=3;
+        Stop.Pressed=false;
+        Run.Pos={33.,112.,215.};
+        assert(WinchGuide(View).Stock==Kind::Limit);
+        const auto Foot=PutTest(Kind::Limit,152.,35.);
+        auto& Bed=Board.Parts[Board.Index(Foot)];
+        Bed.Pos.X=33.; Bed.Spin=Tau*.5; Bed.Pressed=true;
+        assert(WinchGuide(View).Stock==Kind::Switch);
+        const auto Down=PutTest(Kind::Switch,165.,245.);
+        const auto Back=PutTest(Kind::Switch,145.,215.);
+        const auto Home=PutTest(Kind::Switch,205.,215.);
+        const Wire Bridge[]={{0,Pack,Load,0,0},{0,Load,StopId,1,0},{0,StopId,MotorId,1,0},
+            {0,MotorId,Back,1,1},{0,Back,Pack,0,1},{0,Pack,Down,0,0},{0,Down,Foot,1,0},
+            {0,Foot,MotorId,1,1},{0,MotorId,Home,0,1},{0,Home,Pack,0,1}};
+        for (const auto& Link:Bridge)
+        {
+            const auto Advice=GuideLead(View,true);
+            assert(Advice && Advice->Pair==Link && !GuideLead(View,false));
+            Board.Cables[Board.Wires]={std::uint32_t(400+Board.Wires),Link.B,Link.A,Link.To,Link.From,140.};
+            ++Board.Wires;
+        }
+        auto& UpReturn=Board.Parts[Board.Index(Back)];
+        auto& DownFeed=Board.Parts[Board.Index(Down)];
+        auto& DownReturn=Board.Parts[Board.Index(Home)];
+        std::swap(UpReturn.Pos,DownFeed.Pos);
+        ReturnPath Roles;
+        TwoStops(View,Roles);
+        assert(Roles.Complete && Roles.Switch[0]==Load && Roles.Switch[1]==Back &&
+            Roles.Switch[2]==Down && Roles.Switch[3]==Home);
+        assert(Title()=="Bed limit open" && !GuideLead(View,true));
+        UpReturn.Closed=true;
+        assert(Title()=="Up return closed");
+        Run.Closed=true;
+        DownFeed.Closed=true;
+        assert(Title()=="Isolate the motor");
+        DownFeed.Closed=false;
+        Bed.Pressed=false; Stop.Pressed=true; Live.HeightM=.38;
+        assert(WinchGuide(View).SwitchToOpen==Load);
+        Run.Closed=false;
+        assert(WinchGuide(View).SwitchToOpen==Back);
+        assert(std::string_view(WinchGuide(View).Detail)=="Open up return");
+        UpReturn.Closed=false;
+        assert(Title()=="Upper limit open");
+        DownReturn.Closed=true;
+        assert(Title()=="Down return closed");
+        DownFeed.Closed=true;
+        Stop.Pressed=false; Bed.Pressed=true; Live.HeightM=0.;
+        assert(WinchGuide(View).SwitchToOpen==Down);
+        DownFeed.Closed=DownReturn.Closed=false;
+        assert(Title()=="Bed limit open");
+        Board.Cables[12].From=0;
+        assert(Title()=="Custom wiring" && !GuideLead(View,true));
         View.Read.Status=Result::Unavailable;
         assert(!HoistReading(View,Sled));
         assert(std::string_view(WinchGuide(View).Detail)=="Waiting for the bench");

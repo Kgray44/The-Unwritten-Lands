@@ -1849,7 +1849,7 @@ public:
             else if (Stock==Jig::Kind::Load)
                 Help=TEXT("Hang below a drum edge    Right for direct drive, left after one gear pair");
             else if (Stock==Jig::Kind::Limit)
-                Help=TEXT("Align above the load     Wire in series between the run switch and motor");
+                Help=TEXT("Top stop above load     Bed stop level with base, 22 cm right");
             else if (!Bypass && Stock==Jig::Kind::Motor)
                 Help=Pad ? TEXT("Fit a bearing, then a separate shaft     Swap leads to reverse") :
                     TEXT("Fit a bearing, then a separate shaft    PgUp / PgDn   Depth    Swap leads to reverse");
@@ -2034,13 +2034,19 @@ public:
                     TEXT("Choose a post      C   Crank      Esc   Finish wiring");
                 // Give the starter circuit a next step only while its
                 // three devices are unambiguous. Never force that route.
-                const auto Hint=Jig::StarterHint(S.Installed);
+                const auto Hint=Jig::GuideLead(S,Guiding);
                 if (Hint)
                 {
                     Help=FString(UTF8_TO_TCHAR(Hint->Text))+TEXT("      ")+Cancel;
                     for (const auto& Mark:Marks)
                         if (Hint->Pair.Uses(Mark.Item,Mark.Pin))
                             Jig::Stud(HUD,Mark.Pixel.X,Mark.Pixel.Y,2.5*Unit,Ink.Brass);
+                }
+                else if (Guiding && Jig::BedFitted(S.Installed))
+                {
+                    const auto Step=Jig::WinchGuide(S);
+                    Help=(Pad ? FString(TEXT("B   Finish wiring     ")) : FString(TEXT("Esc   Finish wiring     ")))+
+                        UTF8_TO_TCHAR(Step.Title);
                 }
                 else if (ChargeCue) Help=Pad ? TEXT("B   Finish wiring to charge the battery") :
                     TEXT("Esc   Finish wiring to charge the battery");
@@ -2189,12 +2195,19 @@ public:
             {
                 const auto& Port=Ports.Items[I];
                 if (Port.Type!=Bench::PortKind::Post || Port.Pin!=Hover.Index) continue;
-                const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
+                FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
+                if (P.Type==Jig::Kind::Limit) Title=P.BedRoller() ? TEXT("Bed limit") : TEXT("Top limit");
+                if (Guiding && P.Type==Jig::Kind::Switch && Jig::BedFitted(S.Installed))
+                {
+                    Jig::ReturnPath Path;
+                    Jig::TwoStops(S,Path);
+                    if (const char* Role=Path.Role(P.Id)) Title=UTF8_TO_TCHAR(Role);
+                }
                 Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,
                     P.Type==Jig::Kind::Limit ? (Port.Pin ? TEXT("1") : TEXT("0")) : (Port.Pin ? TEXT("-") : TEXT("+")),
                     Port.Attached,Port.Attached==1 ? TEXT("wire") : TEXT("wires"),
                     Leads.Started() ? TEXT("Choose end") : TEXT("Start wire"));
-                if (const auto Hint=Jig::StarterHint(S.Installed); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
+                if (const auto Hint=Jig::GuideLead(S,Guiding); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
                     Help+=TEXT("     Suggested connection");
             }
         }
@@ -2236,8 +2249,18 @@ public:
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
             {
-                Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
-                if (Guiding && S.Installed.Parts[I].Closed)
+                if (Guiding && Jig::BedFitted(S.Installed))
+                {
+                    Jig::ReturnPath Path;
+                    const auto Cue=Jig::TwoStops(S,Path);
+                    if (const char* Role=Path.Role(Hover.Item))
+                        Help=FString(UTF8_TO_TCHAR(Role))+(S.Installed.Parts[I].Closed ? TEXT("    Closed") : TEXT("    Open"));
+                    if (Cue.SwitchToOpen==Hover.Item)
+                        Help+=Pad ? TEXT("     A   Open switch") : TEXT("     Click to open switch");
+                    else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+                }
+                else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+                if (Guiding && S.Installed.Parts[I].Closed && !Jig::BedFitted(S.Installed))
                 {
                     const auto Cue=Jig::WinchGuide(S);
                     if (Cue.SwitchToOpen==Hover.Item)

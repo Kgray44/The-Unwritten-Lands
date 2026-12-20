@@ -317,7 +317,9 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
                         M.HeightM>=H.MaxM ? "At upper buffer" : M.HeightM>0. ? "Brake holding" : "On bed";
             }
             if (P.Type==Kind::Limit)
-                V.HoistStatus=H.Limit!=I || !H.RollerM ? "Roller out of reach" :
+                V.HoistStatus=P.BedRoller() ? (H.Bed!=I || H.MaxM<=0. ? "Align roller beside bed" :
+                    P.Pressed ? "Bed pressed - open" : "Bed clear - closed") :
+                    H.Limit!=I || !H.RollerM ? "Roller out of reach" :
                     P.Pressed ? "Limit pressed - open" : "Limit clear - closed";
         }
         if (P.Type==Kind::Battery && P.Id==M.CellId)
@@ -525,7 +527,7 @@ class Editor
         if (P.Id && Next.Parts[Old].Type!=P.Type) return Reject(Reason::WrongKind,"Part type changed");
         if (P.Pressed!=(P.Id && Next.Parts[Old].Pressed))
             return Reject(Reason::WrongKind,"The load operates the limit switch");
-        if (!P.Id && P.Type>=Kind::Drum)
+        if (!P.Id && (P.Type==Kind::Drum || P.Type==Kind::Load))
             for (int I=0;I<Next.Count;++I) if (Next.Parts[I].Type==P.Type)
                 return Reject(Reason::Limit,"One guided hoist per bench");
         if (P.Closed!=(P.Id && Next.Parts[Old].Closed))
@@ -549,6 +551,14 @@ class Editor
         Scratch.PlacePreview(Q.PreserveDepth);
         const auto& G=Scratch.Ghost;
         Out.Ghost=G;
+        if (G.Type==Kind::Limit)
+            for (int I=0;I<Next.Count;++I)
+            {
+                const auto& Other=Next.Parts[I];
+                if (Other.Type==Kind::Limit && G.Id!=Other.Id && G.BedRoller()==Other.BedRoller())
+                    return Reject(Reason::Limit,G.BedRoller() ? "Bed roller already fitted" :
+                        "Upper roller fitted. Aim 22 cm right of the bed for the lower stop");
+            }
         for (int I=0;I<Next.Count;++I)
             if (Scratch.Contacts[I].Status!=State::None)
                 Out.Neighbours.Items[Out.Neighbours.Count++]={Next.Parts[I].Id,Scratch.Contacts[I]};

@@ -9,7 +9,7 @@ namespace Ingenuity::Forge
 struct GuidedWinch
 {
     static constexpr double Gravity=9.80665,BrakeNm=10.,RatingN=120.;
-    int Drum=-1,Load=-1,Limit=-1;
+    int Drum=-1,Load=-1,Limit=-1,Bed=-1;
     double Kg=0.,PitchM=0.,PerRad=0.,Efficiency=1.,MaxM=0.,RollerM=0.;
     const char* Note="Fit a drum and a guided load";
     bool Coupled() const {return PerRad!=0.;}
@@ -21,6 +21,27 @@ struct GuidedWinch
         return Limit>=0 && Height>=RollerM-(WasPressed ? .006 : 0.);
     }
 
+    bool OnBed(double Height,bool WasPressed) const
+    {
+        return Bed>=0 && MaxM>0. && Height<=(WasPressed ? .006 : 0.);
+    }
+    static void AtRest(Layout& L)
+    {
+        const Part* Shoe=nullptr;
+        const Part* Spool=nullptr;
+        for (int I=0;I<L.Count;++I)
+        {
+            const auto& P=L.Parts[I];
+            if (P.Type==Kind::Drum) Spool=&P;
+            if (P.Type==Kind::Load) Shoe=&P;
+        }
+        for (int I=0;I<L.Count;++I)
+        {
+            auto& P=L.Parts[I];
+            P.Pressed=P.BedRoller() && Shoe && Spool && RopeSeat(*Spool,*Shoe) && BedSeat(*Shoe,P);
+        }
+    }
+
     // Sweep the moving shoe through the entire track, including the
     // guide's rope exit. The rear spindle and the outlet itself are
     // intentional contacts. Check jacket segments, not just their posts.
@@ -28,25 +49,26 @@ struct GuidedWinch
     {
         const auto& S=L.Parts[Load];
         const auto& D=L.Parts[Drum];
+        const double Lug=Bed>=0 ? 1.5 : 0.;
         const double Bottom=S.Pos.Z-8.,Top=S.Pos.Z+MaxM*100.+8.;
         auto Box=[&](Vec A,Vec B,double Pad)
         {
             const Vec V=B-A;
             double Lo=0.,Hi=1.;
             return WireDetail::Clip(A.X-S.Pos.X,V.X,5.+Pad,Lo,Hi) &&
-                WireDetail::Clip(A.Y-S.Pos.Y,V.Y,8.+Pad,Lo,Hi) &&
+                WireDetail::Clip(A.Y-S.Pos.Y-Lug,V.Y,8.+Lug+Pad,Lo,Hi) &&
                 WireDetail::Clip(A.Z-.5*(Top+Bottom),V.Z,.5*(Top-Bottom)+Pad,Lo,Hi);
         };
         for (int I=0;I<L.Count;++I)
         {
-            if (I==Load || I==Drum || I==Limit) continue;
+            if (I==Load || I==Drum || I==Limit || I==Bed) continue;
             const auto& P=L.Parts[I];
             const double Half=.5*P.Length;
             const auto V=P.Axis()*Half;
             if (P.Axis().X>.999999)
             {
                 if (std::abs(P.Pos.X-S.Pos.X)>Half+5.) continue;
-                if (std::abs(P.Pos.Y-S.Pos.Y)<=8.+P.Outside() &&
+                if (std::abs(P.Pos.Y-S.Pos.Y-Lug)<=8.+Lug+P.Outside() &&
                     P.Pos.Z+P.Outside()>=Bottom && P.Pos.Z-P.Outside()<=Top) return false;
             }
             else if (Box(P.Pos-V,P.Pos+V,P.Outside())) return false;
@@ -86,13 +108,14 @@ struct GuidedWinch
             const auto K=L.Parts[I].Type;
             if (K==Kind::Drum) H.Drum=I;
             if (K==Kind::Load) H.Load=I;
-            if (K==Kind::Limit) H.Limit=I;
+            if (K==Kind::Limit) (L.Parts[I].BedRoller() ? H.Bed : H.Limit)=I;
         }
         if (H.Load<0 || H.Drum<0) return true;
         const auto& D=L.Parts[H.Drum];
         const auto& S=L.Parts[H.Load];
         if (!RopeSeat(D,S)) return true;
         H.MaxM=.01*(D.Pos.Z-S.Pos.Z-D.Radius-12.);
+        if (H.Bed>=0 && !BedSeat(S,L.Parts[H.Bed])) H.Bed=-1;
         return H.Clear(L);
     }
     template<class Network>
@@ -102,7 +125,7 @@ struct GuidedWinch
         {
             const auto K=L.Parts[I].Type;
             if (K<Kind::Drum) continue;
-            int& Slot=K==Kind::Drum ? Drum : K==Kind::Load ? Load : Limit;
+            int& Slot=K==Kind::Drum ? Drum : K==Kind::Load ? Load : L.Parts[I].BedRoller() ? Bed : Limit;
             if (Slot>=0 || !L.Parts[I].Fits()) {Note="Check hoist components";return false;}
             Slot=I;
         }
@@ -119,6 +142,7 @@ struct GuidedWinch
             if (RollerM>MaxM) Limit=-1;
         }
         else Limit=-1;
+        if (Bed>=0 && !BedSeat(S,L.Parts[Bed])) Bed=-1;
         if (!Clear(L)) {Note="Clear the lifting path";return false;}
         if (T.Mount[Drum]<0 || !T.Supported[T.Mount[Drum]] || !T.Output[Drum] || T.Ratios[Drum]==0.)
         {

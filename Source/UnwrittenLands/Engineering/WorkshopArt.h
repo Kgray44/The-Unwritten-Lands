@@ -314,6 +314,7 @@ private:
         TWeakObjectPtr<UPointLightComponent> Glow;
         TWeakObjectPtr<UMaterialInstanceDynamic> Glass;
         Part Shape{};
+        bool HasLug=false;
         Slide Filament,Blade;
         double Brightness=-1.;
         int Tint=0;
@@ -532,7 +533,8 @@ private:
                   const Knife& SwitchMotion,double Seconds,double Watts)
     {
         const auto& Old=Model.Shape;
-        const bool MakeBody=!Model.Solid.IsValid() || Model.Tint!=Tint || Old.Id!=P.Id ||
+        const bool Lug=P.Type==Kind::Load && C.Network.Lift.Bed>=0 && C.Network.Lift.MaxM>0.;
+        const bool MakeBody=Lug!=Model.HasLug || Old.BedRoller()!=P.BedRoller() || !Model.Solid.IsValid() || Model.Tint!=Tint || Old.Id!=P.Id ||
             Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
             Old.Radius!=P.Radius || Old.Length!=P.Length || Old.PayloadKg!=P.PayloadKg;
         const bool Moved=MakeBody || Local(Old.Pos)!=Local(P.Pos) ||
@@ -547,12 +549,12 @@ private:
             else if (P.Type==Kind::Load)
             {
                 Millwright::FJoinery Rope;
-                WinchArt::LoadShoe(Body,Fixture,Rope,P);
+                WinchArt::LoadShoe(Body,Fixture,Rope,P,Lug);
                 Model.Fall=Mount(Rope,Tint);
             }
             else if (P.Type==Kind::Limit)
             {
-                WinchArt::Roller(Body,Fixture);
+                WinchArt::Roller(Body,Fixture,P.BedRoller());
                 DrawPosts(Body);
             }
             else if (P.PlateDevice())
@@ -590,6 +592,7 @@ private:
             if (P.Type==Kind::Generator || P.Type==Kind::Lamp)
                 MakeGlobe(Model,P.Type==Kind::Lamp ? 5.5 : 2.7);
         }
+        Model.HasLug=Lug;
         Model.Shape=P;
         const auto Centre=Local(P.Pos);
         const auto Basis=FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt);
@@ -638,7 +641,11 @@ private:
                 const double Rise=!Tint && H.Limit>=0 && H.RollerM>0. &&
                     P.Id==C.Built.Parts[H.Limit].Id ? (C.Power.HeightM-H.RollerM)*100. : 0.;
                 constexpr double Arm=44.5-6.6,Drop=2.5;
-                const double Goal=Rise<=0. ? 0. : FMath::Min(.45,
+                const bool AtShoe=!Tint && H.Bed>=0 && H.MaxM>0. && P.Id==C.Built.Parts[H.Bed].Id;
+                const double Compression=AtShoe ? std::clamp(.8-C.Power.HeightM*100.,0.,.8) : 0.;
+                const double Goal=AtShoe ?
+                    std::asin((1.7+Compression)/std::hypot(Arm,1.7))-std::atan2(1.7,Arm) :
+                    Rise<=0. ? 0. : FMath::Min(.45,
                     std::atan2(Drop,Arm)+std::asin(std::clamp((Rise-Drop)/std::hypot(Arm,Drop),-1.,1.)));
                 if (Moved || Model.Blade.At!=Goal)
                 {
