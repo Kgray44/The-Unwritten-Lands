@@ -61,6 +61,7 @@ def main(arbor,old,route,control,trial):
     # The separate edition shares its terrain with Ridge, not its trees.
     assert Path(trial).stem=="RidgeLineage"
     fresh=E.Stand(str(Path(trial).with_suffix("")))
+    P.check_parents(fresh.rows,"Lineage")
     assert all(int(r["Id"])>>32==204 for r in fresh.rows)
     assert not ({(float(r["X"]),float(r["Y"])) for r in fresh.rows}
                 &{(float(r["X"]),float(r["Y"])) for r in sets[1][1].rows})

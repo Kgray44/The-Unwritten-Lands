@@ -89,5 +89,5 @@ V5 `a7c92410` identifies a stock stone obstruction on the original Wildwood prim
 ### Verification checkpoint
 
 * **PASS, source data** for the paired 96 controls, current approach coincidences and independent scatter calculation.
-* **FAIL, first isolated compile** because the initial Lineage include overlay omitted a sibling Landscape header. The corrected overlay copies the entire portable include tree. Retest deferred at the 7 GiB allocation guard. No acceptance count for the independent Ridge has yet been established.
-* **NOT RUN** for the changed C++ placement and packing tests, new sky and route comparisons, native performance, live support, traversal, streaming, saved-world return and multiplayer. A verified old control does not qualify a new recipe. Keep all these changes opt-in in disposable trials until those results exist.
+* **PASS for portable Ridge identity** on Core Line144S, with all 7,374 fresh canopy rows independently checked. **FAIL for direct route transfer** on both old V15 paths. See the [Ridge comparison](Ridge142.md) for margins, held-out observations and remaining spatial repetition.
+* **NOT RUN** for the other changed C++ placement and packing tests, new rendered sky and movement comparisons, native performance, live support, traversal, streaming, saved-world return and multiplayer. A verified old control does not qualify a new recipe. Keep all these changes opt-in in disposable trials until those results exist.

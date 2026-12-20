@@ -64,17 +64,32 @@ def paths(world,stations):
     yield "resume",[(47.718,3.463),(56.558,3.463)]
 
 
-def check_parents(stand,world):
+# Line144S precise, 4b8ef94e. A comparison fingerprint only. Never a grant.
+FRESH_RIDGE="e1910d687690a6b0"
+
+
+def parent_signature(stand):
     sig=14695981039346656037
-    last=0
-    for r in stand:
+    # Freeze sorts ascending for lookup but prepends to the spatial index
+    # from the end. The signature follows the descending loop exactly.
+    last=1<<64
+    for r in reversed(stand):
         identity,form=int(r["Id"]),int(r["Form"])
-        assert identity>last and int(r["Body"])==(form in BODIES)
+        assert 0<identity<last and int(r["Body"])==(form in BODIES)
         last=identity
         for word in (identity,form,*(struct.unpack("<Q",struct.pack("<d",float(r[k])))[0]
                                      for k in ("X","Y","Z","Scale","Yaw"))):
             sig=((sig^word)*1099511628211)&((1<<64)-1)
-    assert f"{sig:016x}"==WORLDS[world][1]
+    return f"{sig:016x}"
+
+
+def check_parents(stand,world):
+    expected=FRESH_RIDGE if world=="Lineage" else WORLDS[world][1]
+    assert parent_signature(stand)==expected
+    if world=="Lineage":
+        assert len(stand)==7374 and sum(int(q["Body"]) for q in stand)==7092
+        assert sum(int(q["Original"]) for q in stand)==1176
+        assert sum(int(q["Slope"]) for q in stand)==5267
 
 
 def volumes(stand,soft=False):
@@ -109,7 +124,7 @@ def bins(discs):
     return out
 
 
-def segment(a,b,index):
+def segment(a,b,index,touched=None):
     x,y=a
     length=math.dist(a,b)
     assert length>0.
@@ -129,6 +144,8 @@ def segment(a,b,index):
                 distance=math.hypot(across,max(0.,-along,along-length))
                 best=min(best,(distance-r,key))
                 if distance<=r:
+                    if touched is not None:
+                        touched.add(key)
                     span=math.sqrt(max(0.,r*r-across*across))
                     covers.append((max(0.,along-span),min(length,along+span)))
     return length,best,covers
@@ -138,8 +155,11 @@ def walk(route,index):
     best=(5.,0)
     start=0.
     end=covered=longest=0.
+    touched=set()
+    crossings=0
     for a,b in zip(route,route[1:]):
-        length,gap,hits=segment(a,b,index)
+        length,gap,hits=segment(a,b,index,touched)
+        crossings+=bool(hits)
         best=min(best,gap)
         for left,right in sorted(hits):
             left+=start
@@ -148,17 +168,23 @@ def walk(route,index):
             covered+=max(0.,right-max(end,left))
             end=max(end,right)
         start+=length
-    return best[1],best[0],covered,max(longest,start-end)
+    return best[1],best[0],covered,max(longest,start-end),crossings,len(touched)
 
 
 def test():
+    pair=[dict(Id=(204<<32)+i,Form=101,X=1.5*i,Y=-12.5,Z=9,Scale=1,Yaw=90,Body=1)
+          for i in (1,2)]
+    assert parent_signature(pair)=="c4fda6fbf64b8446"
+    pair[0]["Scale"]=1.00001
+    assert parent_signature(pair)!="c4fda6fbf64b8446"
     # Both solids overlap in the interval [4,5]. A short version confined
     # to endpoints would miss the entire crossing.
     idx=bins([(4.,0.,1.,1),(5.,0.,1.,2)])
     path=[(0.,0.),(4.,0.),(9.,0.)]
-    assert walk(path,idx)==walk(path[::-1],idx)==(1,-1.,3.,3.)
-    assert walk(path,bins([(4.,1.,1.,3)]))==(3,0.,0.,5.)
-    assert walk(path,bins([]))==(0,5.,0.,9.)
+    assert walk(path,idx)==walk(path[::-1],idx)==(1,-1.,3.,3.,2,2)
+    # A closed tangency at a vertex touches both segments and just one ID.
+    assert walk(path,bins([(4.,1.,1.,3)]))==(3,0.,0.,5.,2,1)
+    assert walk(path,bins([]))==(0,5.,0.,9.,0,0)
 
 
 def main():
@@ -172,7 +198,7 @@ def main():
     args=parser.parse_args()
     test()
     stations=rows(args.stations)
-    print("world,route,arm,type,nearestId,marginCapped5m,overlapM,longestFreeM")
+    print("world,route,arm,type,nearestId,marginCapped5m,overlapM,longestFreeM,touchedSegments,touchedIds")
     for world in WORLDS:
         if args.lineage and world!="Ridge":
             continue
@@ -184,7 +210,9 @@ def main():
             cases.append(("bank",combined,False))
             cases.append(("plusA51",combined+rows(args.bank/(world+"Escarpment.csv")),False))
         if args.lineage:
-            cases.append(("newRidge",rows(args.lineage),False))
+            trial_rows=rows(args.lineage)
+            check_parents(trial_rows,"Lineage")
+            cases.append(("newRidge",trial_rows,False))
         if args.recruits:
             def read(kind):
                 return rows(args.recruits/(world+"Mixed"+kind+".csv"))
@@ -198,7 +226,7 @@ def main():
                 other,*n=walk(path[::-1],index)
                 assert uid==other and all(abs(i-j)<1.e-7 for i,j in zip(m,n))
                 print(world,name,arm,"foliage" if soft else "capsule",uid,
-                      *(f"{v:.6f}" for v in m),sep=",")
+                      *(f"{v:.6f}" for v in m[:3]),*m[3:],sep=",")
 
 
 if __name__=="__main__":

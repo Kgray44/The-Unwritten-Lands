@@ -4,11 +4,15 @@ from collections import Counter
 import math
 from pathlib import Path
 import sys
+import ForestPassage as P
 
 
-def rows(path):
-    with path.open(newline="") as src:
-        out={(float(q["X"]),float(q["Y"])):int(q["Form"]) for q in csv.DictReader(src)}
+def rows(path,world=None):
+    records=P.rows(path)
+    if world:
+        P.check_parents(records,world)
+    out={(float(q["X"]),float(q["Y"])):int(q["Form"]) for q in records}
+    assert len(out)==len(records) and all(math.isfinite(x+y) for x,y in out)
     return out
 
 
@@ -89,20 +93,24 @@ def check_domain(old,staged):
 
 def report(control,new=None):
     check_domain(control/"WildwoodMixed.csv",new)
+    fresh=rows(new,"Lineage") if new else None
     tests={"island":lambda x,y:True,"walk":lambda x,y:0.<=x<144. and abs(y)<48.,
            "tread":lambda x,y:0.<=x<68. and abs(y)<12.,
-           "flank":lambda x,y:1.<=x<63. and -39.<=y< -10.}
+           "flank":lambda x,y:1.<=x<63. and -39.<=y< -10.,
+           "south":lambda x,y:y<=-56.}
     for layer in ("","Late","Nurse","Lower","Recruits"):
         path=control/("WildwoodMixed"+layer+".csv")
         if not path.is_file():
             continue
-        w=rows(path)
-        r=rows(control/("RidgeMixed"+layer+".csv"))
+        w=rows(path,None if layer else "Wildwood")
+        r=rows(control/("RidgeMixed"+layer+".csv"),None if layer else "Ridge")
         for name,region in tests.items():
             compare(f"baseline {layer or 'canopy'} {name}",region,w,r)
             if not layer and new:
-                compare("fresh canopy "+name,region,w,rows(new))
+                compare("fresh canopy "+name,region,w,fresh)
 
 
 if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("assertions required")
     report(*(Path(p) for p in sys.argv[1:]))
