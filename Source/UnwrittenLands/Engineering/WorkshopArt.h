@@ -5,9 +5,9 @@
 #include "ForgeWiringArt.h"
 #include "StrandMesh.h"
 #include "WireContact.h"
+#include "WorkshopContinuity.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Radiance/Review.h"
-#include "WorkshopContinuity.h"
 #include "WorkshopVelocity.h"
 #endif
 #include "FieldCable.h"
@@ -66,10 +66,10 @@ struct FWorkshopArt
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Field && Observing())
             for (const auto& Cord:Cords) if (Cord.Id) ForgetLead(Cord.Id);
-        Continuity={};
         Motion.Camera.Reset();
         Motion.Finish.Reset();
 #endif
+        Continuity={};
         for (auto& Piece:Bodies) Piece.Clear();
         for (auto& Cord:Cords) Cord.Clear();
         for (auto& Belt:Loops) Belt.Clear();
@@ -125,12 +125,15 @@ struct FWorkshopArt
         const bool Changed=Shown!=C.GeometryRevision;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         static const bool OptIn=FParse::Param(FCommandLine::Get(),TEXT("RadianceContinuity"));
-        const bool Trial=!Field && OptIn;
         const bool Review=!Field && Observing();
-        const bool Comparing=Trial || Review || Motion.Finish.IsValid();
+        const bool Trial=!Field && (!Review || OptIn);
+#else
+        constexpr bool Review=false;
+        const bool Trial=!Field;
+#endif
+        const bool Comparing=Trial || Review;
         const bool Rebound=Comparing && Continuity.Bind(Binding);
         const auto Previous=Shown;
-#endif
         const auto* Ghost=ValidGhost(L,Preview);
         const bool Accepted=Preview && Preview->State.Status==Spatial::Result::Preview;
         const auto Held=Accepted && Ghost ? Ghost->Id : 0u;
@@ -182,7 +185,6 @@ struct FWorkshopArt
             auto Display=L;
             if (MovedSlot>=0) Display.Parts[MovedSlot]=*Ghost;
             const Jacket::Sleeves Ends(Display);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Changed && Comparing)
             {
                 // Resolve every survivor before LeadView can clear its old slot.
@@ -197,9 +199,8 @@ struct FWorkshopArt
                             Old.Positive==SignalLead(Display.Parts[Display.Index(W.A)],Display.Parts[Display.Index(W.B)],W) &&
                             SameEnds(Old,Ends.Paths[Slot]);
                     },
-                    [Review](std::uint32_t Id) {if (Review) ForgetLead(Id);});
+                    [&](std::uint32_t Id) {if (Review) ForgetLead(Id);});
             }
-#endif
             for (int I=0;I<MaxWires;++I)
                 if (I<L.Wires) LeadView(Display,I,Ends);
                 else Cords[I].Clear();
@@ -250,7 +251,6 @@ struct FWorkshopArt
                 if (Motion.Camera.IsSet()) Cord.Velocity.Stop(Cord.Span,Coating.Get());
                 Published=Redraw[I] && Cord.Span.Publish();
             }
-            if (Comparing && Changed) Cord.Installed=L.Cables[I];
             if (Review)
             {
                 const bool Installed=!Held && Cord.Exposed && Cord.Id==W.Id &&
@@ -271,6 +271,7 @@ struct FWorkshopArt
 #else
             if (Redraw[I]) Cord.Span.Publish();
 #endif
+            if (Comparing && Changed) Cord.Installed=L.Cables[I];
         }
         for (int I=0;I<L.Routes;++I)
         {
@@ -317,14 +318,14 @@ private:
         double Length=0.,Gauge=0.;
         std::uint32_t Id=0;
         bool Positive=false,Exposed=false;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Wire Installed{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         FWorkshopLead Velocity;
 #endif
         void Clear()
         {
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Installed={};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             Velocity={};
 #endif
             Drop(Ends);
@@ -429,8 +430,8 @@ private:
     TWeakObjectPtr<UMaterialInterface> Coating;
     FModel Bodies[MaxParts+1];
     FCord Cords[MaxWires];
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Jacket::BenchContinuity Continuity;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     static bool Observing()
     {
         static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
@@ -440,6 +441,8 @@ private:
     {
         Radiance::Track(nullptr,0,48,FName(TEXT("Lead"),int32(Id)+1),true);
     }
+#else
+    static void ForgetLead(std::uint32_t) {}
 #endif
     FLoopArt Loops[MaxRoutes],DraftLoop;
     FMesh DraftLead;
