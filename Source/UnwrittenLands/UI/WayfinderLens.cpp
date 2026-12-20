@@ -94,14 +94,14 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     }
     using EBlurView = WayfinderBlur::View;
     EBlurView Target = OnPawn ? EBlurView::Walk : EBlurView::Other;
-    bool Trial = false;
-#if !UE_BUILD_SHIPPING
-    static const bool Clarity = FParse::Param(FCommandLine::Get(),TEXT("RadianceClarity"));
-    static const bool Review = FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
     const bool Eligible = !Photographing && !OpeningIsland.IsValid();
-    Trial = Clarity && Eligible;
-    const bool Inspect = (Trial || Review) && Eligible;
-    if (Inspect && OnPawn)
+    bool Clarity = Eligible;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Keep the original blur only in the explicit comparison arm.
+    static const bool Review = FParse::Param(FCommandLine::Get(),TEXT("RadianceReview"));
+    if (Review && !FParse::Param(FCommandLine::Get(),TEXT("RadianceClarity"))) Clarity = false;
+#endif
+    if (Eligible && OnPawn)
     {
         const auto* Kit = PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const auto* Gaze = UFreeGazeCamera::Find(PC);
@@ -110,13 +110,12 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
             (Overlay && Overlay->CaptureFrame==GFrameCounter) || FScreenshotRequest::IsScreenshotRequested() ||
             GIsHighResScreenshot || GIsDumpingMovie) Target = EBlurView::OpticalPawn;
     }
-    else if (Inspect && PC->GetWorld())
+    else if (Eligible && PC->GetWorld())
     {
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
     }
-#endif
-    const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Trial);
+    const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)
     {
         Grade.bOverride_MotionBlurAmount = true;
@@ -129,7 +128,7 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const FVector Speed=PC->GetPawn()->GetVelocity();
         UE_LOG(LogTemp,Display,TEXT("MOTION_HOST f=%llu view=%d trial=%d saved=%d reduced=%d requested=%d weight=%.4f first=%d kit=%d vx=%.3f vy=%.3f yaw=%.3f"),
-            GFrameCounter,int32(Target),int32(Trial),int32(Options.Blur),int32(Options.ReducedMotion),
+            GFrameCounter,int32(Target),int32(Clarity),int32(Options.Blur),int32(Options.ReducedMotion),
             Blur,View.PostProcessBlendWeight,int32(Control && Control->FirstPersonWalk()),
             Kit ? Kit->CameraPhase() : -1,Speed.X,Speed.Y,View.Rotation.Yaw);
     }
