@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Hooves on the Wildwood hillside
+
+The six-point stag stance trial is confined to the Development Editor. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
+
+Native import, reduced mesh contact, animated review and player activation **NOT RUN**. The private draft runner never approves a replacement. Existing herd and rabbit presentation remain in the game.
+
 ## Maple leaves on the current
 
 Windows 153 **PUBLISHED** at `ff8e62b5`. The packaged solo Riverbank visit and restart **PASS**. The verifier checked the same location, all 108 riverbank trees in order and both save files unchanged. The creek loses its muffled sound as the hillside opens. Leaves and twigs enter the current intermittently. The listening comparison and leaf tracking below were done in the editor.

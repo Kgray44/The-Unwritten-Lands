@@ -3,6 +3,8 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Engine/SkeletalMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Rendering/SkeletalMeshModel.h"
 #include "Rendering/SkeletalMeshLODModel.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -46,6 +48,9 @@ static bool Inspect(const TArray<FString>& Args)
     // Unscaled UE reference cm, taken from pinned CoastalStag-146.glb.
     const FVector Sole[]={{22.78343,27.43462,.42678},{-5.46902,39.57490,.27240},
                           {35.92020,-73.82790,.55310},{-4.73920,-48.07367,.39871}};
+    // Optional one-shot export of both reductions, including every referenced
+    // sole vertex. Keep draft acceptance independent of replay diagnostics.
+    const bool Footprint=FParse::Param(FCommandLine::Get(),TEXT("CoastalFootprint"));
     bool Good=true;
     int32 Previous=50001;
     for (int32 L=0;L<2;++L)
@@ -60,6 +65,8 @@ static bool Inspect(const TArray<FString>& Args)
         double Best[4]={1.e6,1.e6,1.e6,1.e6};
         int32 Hits[4]{};
         uint32 First=0;
+        int32 Rows=0;
+        if (Footprint) UE_LOG(LogTemp,Display,TEXT("STAG_PATCH begin=%d faces=%d"),L,Faces);
         for (const auto& Section:Model.Sections)
         {
             if (Section.bDisabled || Section.NumVertices>3*Faces || Section.NumVertices!=Section.SoftVertices.Num() ||
@@ -75,6 +82,29 @@ static bool Inspect(const TArray<FString>& Args)
                 const auto& Vertex=Section.SoftVertices[Index];
                 const FVector P(Vertex.Position);
                 if (P.ContainsNaN()) return false;
+                if (Footprint && P.Z<=5.)
+                {
+                    int32 Limb=0;
+                    for (int32 K=1;K<4;++K)
+                        if (FVector::DistSquared(P,Sole[K])<FVector::DistSquared(P,Sole[Limb])) Limb=K;
+                    const int32 Hock=Ref.GetParentIndex(Feet[Limb]);
+                    int32 Total=0,Heel=0,Other=0;
+                    for (int32 J=0;J<MAX_TOTAL_INFLUENCES;++J)
+                    {
+                        const int32 W=Vertex.InfluenceWeights[J];
+                        if (!W) continue;
+                        const int32 Joint=Vertex.InfluenceBones[J];
+                        if (!Section.BoneMap.IsValidIndex(Joint)) return false;
+                        const int32 Bone=Section.BoneMap[Joint];
+                        Total+=W;
+                        if (Bone==Hock) Heel+=W;
+                        else if (Bone!=Feet[Limb] && Bone!=Toes[Limb]) Other+=W;
+                    }
+                    if (Rows<4096)
+                        UE_LOG(LogTemp,Display,TEXT("STAG_PATCH lod=%d row=%d index=%u limb=%d p=%.8f,%.8f,%.8f heel=%d total=%d other=%d"),
+                            L,Rows,Section.BaseVertexIndex+Index,Limb,P.X,P.Y,P.Z,Heel,Total,Other);
+                    ++Rows;
+                }
                 for (int32 I=0;I<4;++I)
                 {
                     const double D2=FVector::DistSquared(P,Sole[I]);
@@ -97,6 +127,7 @@ static bool Inspect(const TArray<FString>& Args)
             }
         }
         if (First!=uint32(Model.IndexBuffer.Num())) return false;
+        if (Footprint) UE_LOG(LogTemp,Display,TEXT("STAG_PATCH end=%d rows=%d"),L,Rows);
         for (int32 I=0;I<4;++I)
         {
             const bool Pass=Best[I]<=Tolerance && Hits[I]>=3 &&

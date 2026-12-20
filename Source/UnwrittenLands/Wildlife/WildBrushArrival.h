@@ -81,6 +81,20 @@ static double Weight(int32 I,double U)
     return I==0 ? Coast::Ramp(.978,.989,U) : Coast::Ramp(.982,.992,U);
 }
 
+// ConcatenateRotation postmultiplies in the joint's local axes. The
+// reference alert is about the animal's lateral axis. Pull that axis
+// back through the evaluated joint, including any importer reorientation.
+// The neck rotates about the same axis, so the original ear bases still
+// apply until the single component refresh at the end of Plant.
+static bool AlertTilt(FTransform& Local,const FQuat& Component,double Radians)
+{
+    if (!Component.IsNormalized() || !FMath::IsFinite(Radians)) return false;
+    const FVector Axis=Component.UnrotateVector(FVector::RightVector);
+    if (!Axis.IsNormalized()) return false;
+    Local.ConcatenateRotation(FQuat(Axis,Radians));
+    return Local.IsValid();
+}
+
 // Solve a fixed-length leg to the anchored ankle in component space.
 // The posed bend chooses the side. Never stretch the limb or drag the root.
 static bool Plant(UPoseableMeshComponent& Body,const USkeletalMesh& Model,const Hop& H,double& Slack,int32& Loaded,double& Slip)
@@ -136,9 +150,8 @@ static bool Plant(UPoseableMeshComponent& Body,const USkeletalMesh& Model,const 
         const auto Tilt=[&](FName Name,double Radians)
         {
             const int32 J=Ref.FindBoneIndex(Name);
-            if (!Local.IsValidIndex(J)) return false;
-            Local[J].ConcatenateRotation(FQuat(FVector::RightVector,Radians*H.Listen));
-            return Local[J].IsValid();
+            return Local.IsValidIndex(J) && Pose.IsValidIndex(J) &&
+                AlertTilt(Local[J],Pose[J].GetRotation(),Radians*H.Listen);
         };
         if (!Tilt(TEXT("neck"),-.10) || !Tilt(TEXT("ear_left"),-.15) ||
             !Tilt(TEXT("ear_right"),.105)) return false;

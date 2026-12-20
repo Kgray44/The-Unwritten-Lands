@@ -25,6 +25,7 @@
 #include "Rendering/SkinWeightVertexBuffer.h"
 #include "CollisionQueryParams.h"
 #include "WildBrushArrival.h"
+#include "WildBrushSkin.h"
 
 namespace Wilds::BrushWalk
 {
@@ -178,7 +179,9 @@ static bool Coat(const USkeletalMesh& Model,uint64 Generation)
     }
     UE_LOG(LogTemp,Display,TEXT("WILDS_COAT generation=%llu vertices=%d unique=%d wet=%d rounded=%d stamp=%llu"),
         Generation,Rows.Num(),Unique,Wet,Rounded,Stamp);
-    return Unique==1660 && Wet==120 && Stamp==6353926943150300019ull;
+    if (Unique!=1660 || Wet!=120 || Stamp!=6353926943150300019ull) return false;
+    return !FParse::Param(FCommandLine::Get(),TEXT("WarrenWeightAudit")) ||
+           SkinAssignments(Model,Generation);
 }
 
 // Inspect only the transient draft from this editor import, before
@@ -588,6 +591,14 @@ bool FBrushArrivalClock::RunTest(const FString&)
     TestFalse(TEXT("still feeding"),Sample(INDEX_NONE,.08,0,0.));
     TestTrue(TEXT("defer until planted"),A::Feeding(Site,.08) && !A::Feeding(Site,1.));
     TestTrue(TEXT("reach before loading"),A::Weight(0,.974)==0. && A::Weight(1,.974)==0.);
+    const FQuat Neck(FVector::UpVector,.43);
+    const FQuat AxisShift(FVector::ForwardVector,UE_DOUBLE_PI*.5);
+    FTransform Ear(AxisShift,FVector(9.23,-2.08,19.45));
+    TestTrue(TEXT("ear pitch on imported axes"),A::AlertTilt(Ear,Neck*AxisShift,-.15));
+    const auto Expected=FQuat(FVector::RightVector,-.15)*Neck*AxisShift;
+    TestTrue(TEXT("alert stays lateral"),(Neck*Ear.GetRotation()).Equals(Expected,.00001));
+    TestTrue(TEXT("ear stays rooted"),Ear.GetLocation().Equals(FVector(9.23,-2.08,19.45),.00001));
+    TestFalse(TEXT("invalid orientation"),A::AlertTilt(Ear,FQuat(0.,0.,0.,0.),-.15));
     TestTrue(TEXT("independent toes"),A::Weight(0,.981)>0. && A::Weight(1,.981)==0.);
     TestTrue(TEXT("loaded at fold"),A::Weight(0,.99)==1. && A::Weight(1,.992)==1.);
     L.StartYaw=float(Site.RabbitYaw(1.));
