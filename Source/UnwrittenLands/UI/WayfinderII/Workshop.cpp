@@ -5,6 +5,7 @@
 #include "LeadRoute.h"
 #include "WinchGuide.h"
 #include "MeterContact.h"
+#include "CableSectionPanel.h"
 #include "ReelRefit.h"
 #if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #define WII_HAS_REFIT 1
@@ -33,7 +34,7 @@ class SWorkshop final : public SLeafWidget
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
         Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid, Redo, Grab,
-        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker, Guide };
+        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker, Guide, CableSection };
     struct Target
     {
         Action Op=Action::None;
@@ -99,6 +100,7 @@ class SWorkshop final : public SLeafWidget
     FVector2D ViewTravel=FVector2D::ZeroVector;
     FVector2D OrbitDelta=FVector2D::ZeroVector,PanDelta=FVector2D::ZeroVector;
     double ZoomSteps=0.;
+    FCableSectionPanel SectionPanel;
     bool Guiding=false;
     bool DragView=false,ResetView=false;
     bool ViewPending() const
@@ -114,7 +116,7 @@ class SWorkshop final : public SLeafWidget
 #include "WorkshopMeter.inl"
     bool CanMoveView() const
     {
-        if (Measuring) return false;
+        if (Measuring || SectionPanel.Active()) return false;
 #if WII_HAS_REFIT
         if (RefitPanel.Active()) return false;
 #endif
@@ -159,6 +161,7 @@ class SWorkshop final : public SLeafWidget
     }
     void ResetTools()
     {
+        SectionPanel.Close();
         EndMeter();
         if (Host.IsValid())
         {
@@ -242,6 +245,8 @@ class SWorkshop final : public SLeafWidget
         if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
             FMath::Abs(Pointer.X-Extent.X*.5-390.*Unit)<60.*Unit)
             return {Action::Guide,0,int(Guiding)};
+        if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
+            FMath::Abs(Pointer.X-Extent.X*.5+390.*Unit)<60.*Unit) return {Action::CableSection};
         if (Pointer.Y<80*Unit) return {};
         if (Mode==Tool::Inspect)
         {
@@ -577,6 +582,16 @@ class SWorkshop final : public SLeafWidget
     void Press(FKey Key,const FModifierKeysState* Modifiers=nullptr)
     {
         if (HeldKey.IsValid() && Down.Op==Action::Leave) return;
+        if (SectionPanel.Active())
+        {
+            if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right) SectionPanel.Close();
+            else
+            {
+                if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get())) SectionPanel.Press(Key,Pointer);
+                else ResetTools();
+                return;
+            }
+        }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
         {
@@ -667,6 +682,14 @@ class SWorkshop final : public SLeafWidget
     }
     void Release(FKey Key)
     {
+        if (SectionPanel.Active())
+        {
+            if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get()))
+                SectionPanel.Release(Key,Pointer,Host->Read().Seen.Binding);
+            else SectionPanel.Close();
+            if (!SectionPanel.Active()) ResetTools();
+            return;
+        }
         if (Measuring) { MeterRelease(Key); return; }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
@@ -783,6 +806,12 @@ class SWorkshop final : public SLeafWidget
             return;
         }
 #endif
+        case Action::CableSection:
+            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            { Say(TEXT("Stop the drive before designing cable.")); return; }
+            ResetTools();
+            SectionPanel.Open(Binding);
+            return;
         case Action::Guide:
             if (Mode==Tool::Inspect && Choice.Index==int(Guiding)) Guiding=!Guiding;
             return;
@@ -1557,6 +1586,7 @@ public:
     }
     void Detach()
     {
+        SectionPanel.Close();
 #if WII_HAS_REFIT
         RefitPanel.Close();
 #endif
@@ -1590,6 +1620,11 @@ public:
         if (Key!=EKeys::Gamepad_RightThumbstick) CancelPadRedo();
         Pad=Key.IsGamepadKey();
         if (Pad && FSlateApplication::Get().IsGamepadAttached()) HadPad=true;
+        if (SectionPanel.Active())
+        {
+            if (!Event.IsRepeat()) Press(Key);
+            return FReply::Handled();
+        }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
         {
@@ -1643,6 +1678,7 @@ public:
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
     {
         const FVector2D Delta=Event.GetCursorDelta();
+        if (SectionPanel.Active()) SectionPanel.Moved(Pointer+Delta);
         if (ViewButton.IsValid())
         {
             if (!CanMoveView()) { ViewButton=EKeys::Invalid; ClearMotion(); return FReply::Handled(); }
@@ -1694,7 +1730,7 @@ public:
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
     {
         CancelPadRedo();
-        if (Measuring || Pull.Released()) return FReply::Handled();
+        if (SectionPanel.Active() || Measuring || Pull.Released()) return FReply::Handled();
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
         if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
         {
@@ -1792,6 +1828,13 @@ public:
         const bool PointerMoved=LastPointer!=Pointer;
         LastPointer=Pointer;
         Painted=S.Seen;
+        if (SectionPanel.Active())
+        {
+            if (!HasMouseCapture() || S.Write.Status!=Bench::Result::Available || S.Turning)
+            { ResetTools(); Say(TEXT("Cable edit cancelled. Check the bench.")); return true; }
+            SectionPanel.Draw(HUD,Surface,Ink,Pointer,Pad,Unit);
+            return true;
+        }
         const auto Displayed=Shown;
         Shown={};
         Bar={};
@@ -2381,6 +2424,12 @@ public:
         };
         if (GuideVisible)
         {
+            const double LeftX=Midpoint-390.*Unit;
+            HUD.DrawRect(Hover.Op==Action::CableSection ? Ink.Pine : Ink.Deep,LeftX-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
+            const FString Label=TEXT("Cable design");
+            FCanvasTextItem CableButton(FVector2D(LeftX,64.*Unit),FText::FromString(Label),GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(CableButton,Label,108.f);
+            Surface.DrawItem(CableButton);
             const FString Title=Guiding ? TEXT("Hide guide") : TEXT("Winch guide");
             const double X=Midpoint+390.*Unit;
             HUD.DrawRect(Guiding || Hover.Op==Action::Guide ? Ink.Pine : Ink.Deep,X-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
@@ -2407,10 +2456,10 @@ public:
         const auto& Prompt=Notice ? Note : Help;
         if (!Prompt.IsEmpty())
         {
-            const double Centre=Midpoint-(GuideVisible ? 65.*Unit : 0.);
+            const double Centre=Midpoint;
             FCanvasTextItem Hint(FVector2D(Centre,64*Unit),FText::FromString(Prompt),GEngine->GetMediumFont(),
                 Notice || DeleteAim ? Ink.Brass : Ink.Ivory);
-            const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 730.f : 876.f)+20.*Unit;
+            const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 612.f : 876.f)+20.*Unit;
             HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Centre-Span,51*Unit,2*Span,26*Unit);
             for (int Side:{-1,1}) Jig::Stud(HUD,Centre+Side*(Span-8*Unit),64*Unit,2.4*Unit,Ink.Brass);
             Surface.DrawItem(Hint);
