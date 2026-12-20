@@ -4,6 +4,9 @@
 #include "Async/TaskGraphInterfaces.h"
 #include "CoreGlobals.h"
 #include <atomic>
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../../Verdant/ProvincePilot.h"
+#endif
 
 namespace WayfinderII
 {
@@ -33,6 +36,9 @@ struct FDraft
     std::atomic_bool Cancelled{false};
     Verdant::Province::Chart Layout;
     Terra::Province::Ground Terrain;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TUniquePtr<Verdant::Province::Pilot::Window> Area;
+#endif
 };
 struct FSlot
 {
@@ -41,6 +47,16 @@ struct FSlot
     TSharedPtr<FDraft,ESPMode::ThreadSafe> Active;
 };
 }
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+static TWeakPtr<SurveyHost::FDraft,ESPMode::ThreadSafe> PilotDraft;
+bool InspectSurvey(UWorld& World)
+{
+    const auto Job=PilotDraft.Pin();
+    return Job && Job->Area && !Job->Cancelled.load() &&
+        Verdant::Province::Pilot::Inspect(World,Job->Layout,Job->Terrain,*Job->Area,Job->Ticket,Job->Cancelled);
+}
+#endif
 
 FWorldActions NewProvinceSurvey()
 {
@@ -86,6 +102,13 @@ FWorldActions NewProvinceSurvey()
             if (Keep()) Job->Terrain=Terra::Province::Ground::SurveySpur(Value,Job->Layout,Job->Cancelled);
             auto Image=Job->Terrain.Valid() ? MakePreview(Job->Layout,Job->Terrain,Version,Keep)
                                             : std::optional<ProvincePreview>{};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Image && Value==232 && FParse::Param(FCommandLine::Get(),TEXT("ProvincePassage")))
+            {
+                Job->Area=MakeUnique<Verdant::Province::Pilot::Window>();
+                if (!Job->Area->Prepare(Job->Layout,Job->Terrain,Keep)) Job->Area.Reset();
+            }
+#endif
             if (!Keep()) Job->Terrain=Terra::Province::Ground{};
             if (IsEngineExitRequested() || !FTaskGraphInterface::IsRunning()) return;
             AsyncTask(ENamedThreads::GameThread,[Slot,Job,Ready=MoveTemp(Ready),Image=MoveTemp(Image)]() mutable {
@@ -97,6 +120,9 @@ FWorldActions NewProvinceSurvey()
                     Ready({},TEXT("This landscape could not be surveyed. Try a different seed."));
                     return;
                 }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Job->Area) PilotDraft=Job;
+#endif
                 DeliverProvince(MoveTemp(Ready),Job->Ticket,*Image,Job->Layout,Job->Terrain,Version,{});
             });
         });

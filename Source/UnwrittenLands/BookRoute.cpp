@@ -25,6 +25,7 @@
 #include "GameFramework/Character.h"
 #include "Verdant/Ecoregions/FieldWalk.h"
 #include "Equipment/GrappleWalk.h"
+namespace WayfinderII {bool InspectSurvey(UWorld& World);}
 #endif
 
 namespace
@@ -814,6 +815,14 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (Args[0]==TEXT("ProvinceCheck") && HUD && HUD->IsFieldMenuOpen() &&
+        FParse::Param(Cmd,TEXT("ProvincePassage")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        const bool Passed=WayfinderII::InspectSurvey(*World);
+        UE_LOG(LogTemp,Display,TEXT("PROVINCE_CHECK accepted=%d"),int(Passed));
+        return;
+    }
     if (FParse::Param(Cmd,TEXT("WorkshopReview")) && Args[0].StartsWith(TEXT("Bench")) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {
