@@ -1,0 +1,77 @@
+#pragma once
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Horizon.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace Radiance
+{
+// GT only. Read the same authored drives that were just submitted to the
+// thirteen adult MIDs. No writes or references held past this call.
+inline void CrownClock(const AIsland& Island,const TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Trees,
+    double Server,double Game,FLinearColor Written,float Wet,float Offset)
+{
+    check(IsInGameThread());
+    struct FSchedule
+    {
+        TArray<uint64> Frames;
+        bool Walk=false;
+    };
+    static const FSchedule Schedule=[]()
+    {
+        FSchedule Out;
+        const auto* Args=FCommandLine::Get();
+        for (const TCHAR* Flag : {TEXT("CanopyWind"),TEXT("BookRoute"),
+            TEXT("RadianceReview"),TEXT("RadianceClarity"),TEXT("RadianceField"),TEXT("unattended"),
+            TEXT("RenderOffscreen"),TEXT("game")})
+            if (!FParse::Param(Args,Flag)) return Out;
+        if (!FParse::Param(Args,TEXT("CanopyDepth")))
+        {
+            int32 Rate=0;
+            FString Arm;
+            Out.Walk=FParse::Param(Args,TEXT("RadianceCrystal")) &&
+                FParse::Param(Args,TEXT("WaymarkTest")) && FParse::Param(Args,TEXT("SaveToUserDir")) &&
+                FParse::Value(Args,TEXT("-RadiancePhysical="),Arm) && !Arm.IsEmpty() &&
+                FParse::Value(Args,TEXT("-fps="),Rate) && Rate==24;
+            return Out;
+        }
+        FString List;
+        TArray<FString> Parts;
+        if (FParse::Value(Args,TEXT("-CanopyDepthFrames="),List) && List.Len()<=96 &&
+            List.ParseIntoArray(Parts,TEXT("+"),false)<=16)
+            for (const FString& N : Parts) Out.Frames.Add(uint64(FCString::Atoi(*N)));
+        return Out;
+    }();
+    const uint64 F=GFrameCounter;
+    const bool Sample=Schedule.Walk ? (F>=792 && F<=1492) : Schedule.Frames.Contains(F);
+    if (!Sample || Island.GetNetMode()!=NM_Standalone || Island.Digest!=0x845b1ddbu ||
+        Island.Recipe.ForestVersion!=2) return;
+    // The adult table precedes any optional young or bank registrations.
+    // A missing or reordered parameter signature must fail the comparison.
+    int32 Driven=0,Moving=0;
+    FString Signature;
+    for (int32 I=0;I<13 && I<Trees.Num();++I)
+    {
+        auto* Mat=Trees[I].Get();
+        if (!IsValid(Mat)) continue;
+        float Sway=0.f,Epoch=0.f,Damp=0.f,Response=0.f;
+        FLinearColor Wind=FLinearColor::Black;
+        const bool HasSway=Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("BoughSway")),Sway);
+        Moving+=int32(HasSway && Sway>0.f);
+        const bool Applied=Mat->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Wind")),Wind) &&
+            Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Epoch")),Epoch) &&
+            Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Wetness")),Damp) &&
+            Mat->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Response")),Response) &&
+            Wind==Written && Epoch==Offset && Damp==Wet && Response==1.f;
+        Driven+=int32(Applied);
+        Signature.Appendf(TEXT("%s%d,%.9g"),I ? TEXT("|") : TEXT(""),int32(Applied),HasSway ? Sway : -1.f);
+    }
+    const FTransform Pose=Island.GetActorTransform();
+    const float Walk=Island.GustAt(Pose.TransformPosition(FVector(2480.28329,-1.37587,1164.11111)),Server);
+    const float Gold=Island.GustAt(Pose.TransformPosition(FVector(4784.79162,-5.53458,874.67774)),Server);
+    UE_LOG(LogTemp,Display,TEXT("RAD_CROWN_CLOCK f=%llu server=%.9f game=%.9f epoch=%.9g wind=%.9g,%.9g,%.9g,%.9g wet=%.9g fixed=%.9g,%.9g driven=%d moving=%d mids=%s"),
+        F,Server,Game,Offset,Written.R,Written.G,Written.B,Written.A,Wet,Walk,Gold,Driven,Moving,*Signature);
+}
+}
+#endif

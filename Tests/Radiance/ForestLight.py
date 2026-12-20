@@ -134,7 +134,9 @@ def check_crossing(data, crossing, reverse, third, living):
 
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
-        crossing=None, reverse=False, third=False, depth_stops=None):
+        crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False):
+    if canopy_wind and not (canopy or depth_stops):
+        raise ValueError("Crown wind readings require scheduled depth samples")
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
         raise ValueError(key)
     log = Package.LOG / (key + ".log")
@@ -219,6 +221,10 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         if realtime or not -10 <= ev <= 16:
             raise ValueError(ev)
         cmd.extend(["-RadianceCloudEdit", f"-RadianceCloudEV={ev}"])
+    if canopy_wind:
+        if "-CanopyDepth" not in cmd:
+            raise ValueError("Missing registered depth frames")
+        cmd.append("-CanopyWind")
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, cmd)))
     if code:
         raise SystemExit(code)
@@ -254,6 +260,7 @@ if __name__ == "__main__":
     p.add_argument("--ev", type=float)
     p.add_argument("--light", choices=("day", "evening", "golden"), default="day")
     p.add_argument("--canopy", choices=("up", "forward"))
+    p.add_argument("--canopy-wind", action="store_true", help="Read registered adult wind at each depth sample")
     p.add_argument("--hidden", action="store_true")
     p.add_argument("--living", action="store_true")
     p.add_argument("--crossing", choices=list("ABCD"))
@@ -262,4 +269,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views of this crossing")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind)

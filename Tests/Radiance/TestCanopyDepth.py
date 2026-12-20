@@ -118,6 +118,28 @@ class Masks(unittest.TestCase):
         with self.assertRaises(ValueError):
             fl.upward_stops(log.replace("view=1","view=2",1))
 
+    def test_crown_clock(self):
+        gain=1+(1-np.sqrt(40)/16)*(2-np.sqrt(40)/16)
+        raw=dict(moving="11",driven="13",server="45.5",game="45.5",epoch="0",
+                 wind=f"{6*gain},{2*gain},1,1",wet="0",fixed=".7,.5",
+                 mids="|".join(["1,.8"]*11+["1,-1"]*2))
+        stamp=dict(S,station="Walk",sim="45.5")
+        cloth=dict(wx="600",wy="200",gust=".57")
+        signature=cd.crown_clock(raw,stamp,cloth)
+        a=dict(**stamp,**cloth,crown=signature)
+        b=dict(a,gust=".59")
+        pair=({1:(a,ADULT)},{1:(b,SKY)})
+        self.assertEqual(list(cd.review([pair]))[0]["rejected"],["gust"])
+        row=list(cd.review([pair],wind=True))[0]
+        self.assertFalse(row["hemMatched"])
+        self.assertAlmostEqual(row["stock"]["main"]["adult"],.5)
+        b["crown"]=cd.crown_clock(dict(raw,fixed=".71,.5"),stamp,cloth)
+        self.assertEqual(list(cd.review([pair],wind=True))[0]["rejected"],["crown"])
+        for key,value in (("driven","12"),("moving","10"),("game","45.6"),("epoch",".1"),
+                          ("mids","1,.8"),("fixed","1.1,.4"),("wind","6,2,1,1")):
+            with self.assertRaises(ValueError):
+                cd.crown_clock(dict(raw,**{key:value}),stamp,cloth)
+
     def test_frame_controls(self):
         ctrl=dict(S,station="Walk",gust="0")
         on={f:(ctrl,ADULT) for f in (1091,1341)}

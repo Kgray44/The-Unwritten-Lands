@@ -2,6 +2,7 @@
 #include "Homestead/Homestead.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
+#include "Radiance/CrownClock.h"
 #include "Interface_CollisionDataProviderCore.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
@@ -2147,6 +2148,9 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             M->SetScalarParameterValue(TEXT("Wetness"),Damp);
             M->SetScalarParameterValue(TEXT("Epoch"),Offset);
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Radiance::CrownClock(*this,WoodlandWind,Time,Now,Breeze,Damp,Offset);
+#endif
     }
     AppliedWind=Vector;
     AppliedTimeOffset=Offset;

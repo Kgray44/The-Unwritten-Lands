@@ -34,7 +34,7 @@ def fields(line):
 
 def index(data):
     rows=defaultdict(list)
-    record=re.compile(r"\b(RAD_CANOPY(?:_STATE|_BITS)?|RAD_VIEW|MOTION_CLOTH|RAD_FIELD|RAD_SUN|RAD_FOG|RAD_CLOUD|RAD_SKY) f=(\d+) (.+)")
+    record=re.compile(r"\b(RAD_CANOPY(?:_STATE|_BITS)?|RAD_CROWN_CLOCK|RAD_VIEW|MOTION_CLOTH|RAD_FIELD|RAD_SUN|RAD_FOG|RAD_CLOUD|RAD_SKY) f=(\d+) (.+)")
     for line in data.splitlines():
         if " f=" not in line:
             continue
@@ -70,9 +70,31 @@ def unpack(stamp,parts):
     return mask.astype(bool)
 
 
-def read(path,visible,candidate):
+def crown_clock(row,stamp,cloth):
+    if int(row["moving"])!=11 or int(row["driven"])!=13:
+        raise ValueError("incomplete adult material bindings")
+    mids=[numbers(slot,2) for slot in row["mids"].split("|")]
+    if (len(mids)!=13 or any(slot[0]!=1 for slot in mids) or
+            sum(slot[1]>0 for slot in mids)!=11):
+        raise ValueError("incomplete adult material signature")
+    server,game,epoch=(float(row[k]) for k in ("server","game","epoch"))
+    if not (abs(game-float(stamp["sim"]))<.00005 and abs(server-game-epoch)<.00005):
+        raise ValueError("wind clock drift")
+    fixed=numbers(row["fixed"],2)
+    w=numbers(row["wind"],4)
+    # Cloth reports cm/s before CrownGain. Wildwood uses m/s after it.
+    xy=np.array([float(cloth[k]) for k in ("wx","wy")])*.01
+    rest=1-np.linalg.norm(xy)/16.
+    gain=1+rest*(1+rest) if .001<=np.linalg.norm(xy)<16 else 1.
+    if (not np.allclose(w[:2],xy*gain,rtol=0,atol=.00003) or w[2]!=1 or w[3]!=1 or
+            not 0<=float(row["wet"])<=1 or np.any((fixed<0)|(fixed>1))):
+        raise ValueError("wrong ordinary CrownGain, weather or gust")
+    return tuple(sorted(row.items()))
+
+
+def read(path,visible,candidate,wind=False):
     s=Path(path).read_text(errors="replace")
-    if (s.count("LogExit: Exiting")!=1 or s.count("RAD_STOP pending=0")!=1 or
+    if ("V4_FAMILY_STATE " in s or s.count("LogExit: Exiting")!=1 or s.count("RAD_STOP pending=0")!=1 or
         re.search(r"Fatal error|Ensure condition failed|RAD_(?:CANOPY_)?DROP |: Error:",s) or
         "UPLANDS digest=845b1ddb " not in s or
         "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in s):
@@ -109,6 +131,8 @@ def read(path,visible,candidate):
         controls={k:stamp[k] for k in "sight sim dt rect eye aim jitter c u v".split()}
         controls.update({k:state[k] for k in ("station","groups","rows")})
         controls.update({k:cloth[k] for k in ("wx","wy","gust","wet")})
+        if wind:
+            controls["crown"]=crown_clock(one(data,"RAD_CROWN_CLOCK",f),stamp,cloth)
         for tag in ("RAD_FIELD","RAD_SUN","RAD_FOG","RAD_CLOUD","RAD_SKY"):
             for tick in ((f-1)//24*24+1,(f-1)//24*24+25):
                 row=one(data,tag,tick)
@@ -198,7 +222,7 @@ def paired(on,off):
     return rows
 
 
-def review(pairs,archived=False):
+def review(pairs,archived=False,wind=False):
     # Only split already validated logs. Never search nearby frames, remove
     # a mismatched control or use a different subset for the candidate.
     base=pairs[0][0]
@@ -214,6 +238,13 @@ def review(pairs,archived=False):
             mismatch.add("hidden background")
         label="archive-forward-only" if archived else ("sight" if ref["sight"]=="1" else "zenith25")
         row=dict(f=f,station=ref["station"],mode=label)
+        if wind:
+            if "crown" not in ref or archived:
+                raise ValueError("a separate forest-wind experiment needs measured crown controls")
+            row["hemGust"]=[run[f][0]["gust"] for pair in pairs for run in pair]
+            row["hemMatched"]="gust" not in mismatch
+            row["scope"]="adult depth only"
+            mismatch.discard("gust")
         if mismatch:
             yield dict(row,rejected=sorted(mismatch))
             continue
@@ -235,7 +266,7 @@ def crossing_route():
     return route
 
 
-def crossing(path,visible,candidate):
+def crossing(path,visible,candidate,wind=False):
     """Match the submitted upward depth to its own walk, never the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
     route=crossing_route()
@@ -243,7 +274,7 @@ def crossing(path,visible,candidate):
     route.check_crossing(data,name,bool(back),False,candidate)
     frames=route.upward_stops(data)
     route.check_upward(data,frames,not visible,candidate)
-    run=read(path,visible,candidate)
+    run=read(path,visible,candidate,wind)
     if list(run)!=frames:
         raise ValueError("Unexpected depth schedule")
     order=re.findall(r"DEEP_VIEW stop=(\d) view=1 ",data)
@@ -282,6 +313,7 @@ if __name__=="__main__":
     cli.add_argument("--sky-only",choices=["stock","living"],help="Single visible crossing. No adult attribution.")
     cli.add_argument("--trial",nargs=2,metavar=("VISIBLE","HIDDEN"))
     cli.add_argument("--per-frame",action="store_true")
+    cli.add_argument("--crown-clock",action="store_true",help="Require measured crown wind on both arms")
     cli.add_argument("--archive-forward",action="store_true")
     cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
     args=cli.parse_args()
@@ -295,16 +327,18 @@ if __name__=="__main__":
         cli.error("hidden control required")
     if args.crossing and (not args.per_frame or args.archive_forward):
         cli.error("crossing requires --per-frame and a fresh panorama")
+    if args.crown_clock and (not args.per_frame or args.archive_forward):
+        cli.error("--crown-clock needs --per-frame and a new native capture")
     if args.archive_forward:
         if args.trial or not args.per_frame:
             cli.error("use --archive-forward only with --per-frame on 168Up and 168Bare")
         archive((args.visible,args.hidden))
     if args.per_frame:
         load=crossing if args.crossing else read
-        pairs=[(load(a,True,i),load(b,False,i)) for i,(a,b) in
+        pairs=[(load(a,True,i,args.crown_clock),load(b,False,i,args.crown_clock)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
-        for row in review(pairs,args.archive_forward):
+        for row in review(pairs,args.archive_forward,args.crown_clock):
             print(json.dumps(row,allow_nan=False))
             count+=int("rejected" not in row)
         if not count:
