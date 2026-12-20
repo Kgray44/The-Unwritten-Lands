@@ -82,6 +82,8 @@ def squirrel():
     transfer = runpy.run_path(str(HERE / "PineTransfer.py"))
     mesh, _ = transfer["controls"]()
     save("PineTransfer-147.glb", [transfer["extended"](mesh)])
+    escape = runpy.run_path(str(HERE / "PineEscape.py"))
+    save("PineEscape-147.glb", [escape["study"](escape["art"]["build"]())])
 
 
 def rabbit():
