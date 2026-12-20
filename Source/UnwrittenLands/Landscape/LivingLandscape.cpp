@@ -2206,9 +2206,15 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
     const auto& Fallen=Trial.Storm->Fallen;
     const auto Pose=Verdant::Relics::Bodies::Local(Fallen.Bed.Pose);
     const auto& Body=Verdant::Relics::Bodies::OverturnBody.Segments[2];
-    const FVector Mid=50.*(Verdant::Relics::Bodies::Vector(Body.A)+Verdant::Relics::Bodies::Vector(Body.B));
+    // Leave the original particle transect intact. Frame the root plate and
+    // the broken tip together from a second pair of ground-relative eyes.
+    const bool Wide=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrStormWide"));
+    const double Radius=Wide ? 540. : 385.;
+    const double Along=Wide ? .25 : .5;
+    const FVector Mid=100.*FMath::Lerp(Verdant::Relics::Bodies::Vector(Body.A),
+        Verdant::Relics::Bodies::Vector(Body.B),Along);
     TargetCm=Pose.TransformPosition(Mid);
-    EyeCm=Pose.TransformPosition(Mid+FVector(0.,Positive ? 385. : -385.,0.));
+    EyeCm=Pose.TransformPosition(Mid+FVector(0.,Positive ? Radius : -Radius,0.));
     const auto Origin=Island.GetActorTransform();
     double Height;
     if (!Island.FloorAt(Origin.TransformPosition(EyeCm),Height)) return false;

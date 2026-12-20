@@ -21,7 +21,7 @@
 
 namespace Wilds::Walk
 {
-enum class Leg { In, Pause, Inspect, NearRoof, LookAway, LookBack, Back, Return, Clear, Outside, Arm, Caught, Blocked };
+enum class Leg { In, ReadTracks, Pause, Inspect, NearRoof, LookAway, LookBack, Back, Return, Clear, Outside, Arm, Caught, Blocked };
 enum class Goal { Interrupt, Withdraw, Control };
 
 static bool Allowed(UWorld* World)
@@ -70,6 +70,7 @@ struct FWildWalk
     double UnseenSince=-1.;
     bool Entered=false,Emerged=false;
     bool CheckBlock=false;
+    bool NearTracks=false;
     TWeakObjectPtr<UBoxComponent> Obstacle;
     FVector LastFeet=FVector::ZeroVector,EndFeet=FVector::ZeroVector;
     FRotator Before=FRotator::ZeroRotator;
@@ -154,6 +155,8 @@ bool UWildlifeWorld::ReviewWarren(const FString& Name,const FString& Mode)
     auto Test=MakeShared<FWildWalk>();
     Test->Walker=Walker;
     Test->Inspect=Inspect;
+    Test->NearTracks=Inspect && !Block && FParse::Param(FCommandLine::Get(),TEXT("WarrenSigns")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("WarrenReadTracks"));
     Test->CheckBlock=Block;
     if (Inspect)
     {
@@ -278,9 +281,20 @@ void ALivingWilds::WalkShelter(double Now)
                 if (!InspectShelter(Test.Index,Now,Eye,TEXT("approach"))) return Stop(TEXT("approach_fit"));
             }
             Record(TEXT("inside"));
-            Advance(Leg::Pause);
+            Advance(Test.NearTracks?Leg::ReadTracks:Leg::Pause);
         }
         else Move(4.25);
+    }
+    else if (Test.Phase==Leg::ReadTracks)
+    {
+        // Approach on the same walk to the roof. Keep the approach
+        // photo, actual standing eye, lens and all existing vegetation.
+        if (Stage!=Step::Wait || Now-Test.Since>5. || !SheltersCurrent() ||
+            S.FeedingSite!=S.Den.Home.Id) return Stop(TEXT("tracks_approach"));
+        if (Now-Test.Since<.20) return;
+        const FVector View=S.Origin+Test.Out*72.;
+        if (FVector::DistSquared2D(View,Player)>64.) Move(Warren::Reach+.72);
+        else if (Walker->GetVelocity().SizeSquared2D()<100.) Advance(Leg::Pause);
     }
     else if (Test.Phase==Leg::Pause && Now-Test.Since<1. &&
              FParse::Param(FCommandLine::Get(),TEXT("WarrenSigns")))
@@ -308,6 +322,18 @@ void ALivingWilds::WalkShelter(double Now)
             const bool Clear=!GetWorld()->LineTraceTestByChannel(Eye,Target,ECC_Visibility,Params);
             UE_LOG(LogTemp,Display,TEXT("WILDS_SIGN_EYE key=%u animal=%u site=%llu generation=%llu dot=%.4f clear=%d"),
                    S.Key,Member(S.Key,0),S.FeedingSite,Test.Generation,Dot,int(Clear));
+            if (Test.NearTracks)
+            {
+                const FVector Delta=Player-S.Origin;
+                const double Axial=Delta|Test.Out;
+                const double Lateral=(Delta^Test.Out).Z;
+                const double Slant=FVector::Dist(Eye,Target);
+                if (!(Clear && Dot>.98 && Axial>=60. && Axial<=84. && FMath::Abs(Lateral)<=12. &&
+                      Slant>100. && Slant<=230. && Walker->GetVelocity().SizeSquared2D()<100.))
+                    return Stop(TEXT("tracks_view"));
+                UE_LOG(LogTemp,Display,TEXT("WILDS_TRACKS_CLOSE key=%u generation=%llu along_cm=%.3f side_cm=%.3f range_cm=%.3f clock=%.6f"),
+                    S.Key,Test.Generation,Axial,Lateral,Slant,Now);
+            }
             FScreenshotRequest::RequestScreenshot(false);
             Test.Photographed=true;
         }
@@ -315,6 +341,7 @@ void ALivingWilds::WalkShelter(double Now)
     else if (Test.Phase==Leg::Pause && Now-Test.Since>=1.)
     {
         if (Stage!=Step::Wait) return Stop(TEXT("left_early"));
+        if (Test.NearTracks && !Test.Photographed) return Stop(TEXT("tracks_lost"));
         if (Test.Looking)
         {
             PC->SetControlRotation(Test.Before);
