@@ -149,7 +149,7 @@ def compare(source,bed,log):
     controls()
 
 
-def audit(text,member):
+def audit(text,member,preview=True):
     pending=[]
     quiet=0
     peak=0.
@@ -163,7 +163,7 @@ def audit(text,member):
             require(i<4 and d['limb']==str(i) and RANGES[i]<=int(d['patch'])<RANGES[i+1],'wrong patch')
             pending.append(d)
             continue
-        require(d['preview']=='1','preview')
+        require(d['preview']==str(int(preview)),'preview')
         travel=float(d['travel'])
         require(0.<=travel<=1.,'travel')
         if travel==1. and not pending:continue
@@ -196,8 +196,10 @@ def controls():
 
 if __name__=='__main__':
     if sys.argv[1:2]==['--log']:
+        require(sys.argv[3:] in ([],['--play']),'expected --log LOG [--play]')
+        preview='--play' not in sys.argv
         text=Path(sys.argv[2]).read_text(errors='replace')
-        rest.runpy.run_path(str(rest.HERE/'CoastalWalk.py'))['verify'](text,277067188,True,True)
-        print('PASS complete quiet poses and peak shift cm',audit(text,'2830876376'))
+        rest.runpy.run_path(str(rest.HERE/'CoastalWalk.py'))['verify'](text,277067188,preview,True)
+        print('PASS complete quiet poses and peak shift cm',audit(text,'2830876376',preview))
     else:
         compare(*map(Path,sys.argv[1:]))

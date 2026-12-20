@@ -2,9 +2,11 @@
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Engine/SkeletalMesh.h"
+#include "Animation/Skeleton.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Rendering/SkeletalMeshModel.h"
 #include "Rendering/SkeletalMeshLODModel.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -140,6 +142,23 @@ static bool Inspect(const TArray<FString>& Args)
     }
     return Good;
 }
+
+// Clear the reference to the author mesh before moving the reviewed
+// reductions into a new folder. Never save, approve or change a live set.
+static FAutoConsoleCommand PreviewSoles(TEXT("Genesis.CoastalPreviewMesh"),
+    TEXT("Use the reviewed reduced body as the skeleton preview in private staging."),
+    FConsoleCommandDelegate::CreateLambda([]
+    {
+        if (!FParse::Param(FCommandLine::Get(),TEXT("StageCoastalRelease")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("unattended")) ||
+            !FPaths::GetCleanFilename(FPaths::GetPath(FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()))).StartsWith(TEXT("Fauna")) ||
+            !Inspect({})) return;
+        const auto* Set=FindObject<UWildStagSet>(nullptr,TEXT("/Game/UnwrittenLands/Wildlife/Staging/Coastal146/DA_CoastalStag.DA_CoastalStag"));
+        auto* Skeleton=Set->Body->GetSkeleton();
+        if (!Skeleton || Skeleton->GetPathName()!=TEXT("/Game/UnwrittenLands/Wildlife/Staging/Coastal146/root_Skeleton.root_Skeleton")) return;
+        Skeleton->SetPreviewMesh(Set->Body.Get());
+        UE_LOG(LogTemp,Display,TEXT("STAG_PREVIEW reduced=1"));
+    }));
 
 static FAutoConsoleCommand CheckSoles(TEXT("Genesis.CheckCoastalLods"),
     TEXT("Read an already loaded unapproved Coastal146 draft. Optional stage tag."),

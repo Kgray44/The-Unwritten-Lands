@@ -1,14 +1,22 @@
 # Genesis delivery log
 
+## The stag in the glade
+
+Windows 155 candidate. Development Editor solo **PASS** at 1280 × 720. The native [Grab3D stag and five replacement actions](../Tests/Wildlife/Stag.md) appear on the existing adult leader. Its neighbours, escape choices and collision stay with the herd. The wildlife palette now references the two reduced levels. Clearing Coastal Leader in the palette restores the previous presentation. Solo only.
+
+Glade155B preview and Glade155C normal palette each followed all three members, verified one field photograph, approach, escape and recovery across 960 samples. The hoof check passed 794 stationary poses with a peak lift of 1.40348 cm. The leader was small but visible in saved print 06. Glade155D without the required editor wildlife host showed no herd. Glade155E restored that host with diagnostics off and reproduced the photograph. The packaged Development game enables the host by default. No Windows result yet.
+
+Close views in Coastal155C showed a distinct rack, neck and coat. The browsing muzzle stays above the test floor. Only two of the 960 Glade155C samples predicted the nearer mesh. Close gait, forage contact and comparative GPU cost remain open. No new co-op support.
+
 ## Hooves on the Wildwood hillside
 
-The stag stance trial is confined to the Development Editor. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
+The original stance trial preceded the solo integration above. Offline replay of the source skin against measured Wildwood terrain **PASS**. The single-point correction still clipped the hoof at 21 of 52 leg placements, by up to 13.09 mm. The six-point correction cleared all 52 and 572 additional placements at rotated headings. These are 13 recorded positions with four legs each. [Replay the two reduced editor meshes](../Tests/Wildlife/StagRim.md#after-mesh-reduction) separately. The rabbit trial also checks which bones move each patch of fur and follows imported joint axes when the ears rise.
 
 In the blocked exit replay, a full hop through a newly placed obstacle would cross it by 15.06 mm. The separate [brake, turn and retreat study](../Tests/Wildlife/BrushBlock.md) kept at least 43.64 mm of coat clearance against that obstacle. The lane-aligned collision check had only 5.96 mm to spare. These are source poses on the recorded shelter floor.
 
 **PASS** in private UE 5.9 Native155C. The five stag clips and two mesh reductions loaded with 45,998 and 10,498 triangles. Replaying the original contacts on Native155B's smaller mesh exposed two crossings in 572 rotated placements. Using 25 contacts shared across detail levels cleared all 3,380 placements per level on both imports. This is a rest pose replay. The reducer warned about non-manifold edges. Native155B also lacked startup assets, corrected in Native155C.
 
-The rabbit passed 5,061 poses and 5,100 extra samples each in source and compressed animation across 21 clips. Unreal read back all 1,660 skin vertices including 160 blended ones. Only the unapproved stag was saved in the private project. In-world gait, appearance and player activation **NOT RUN**. Existing herd and rabbit presentation remain in the game.
+The rabbit passed 5,061 poses and 5,100 extra samples each in source and compressed animation across 21 clips. Unreal read back all 1,660 skin vertices including 160 blended ones. Only the unapproved stag was saved in that private import. A separate reduced copy went through the glade review above. The installed rabbit remains unchanged.
 
 ## Maple leaves on the current
 

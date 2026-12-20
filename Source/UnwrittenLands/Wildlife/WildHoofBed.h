@@ -1,6 +1,6 @@
 #pragma once
 
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && !UE_SERVER
+#if !UE_SERVER
 #include "WildStag.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"

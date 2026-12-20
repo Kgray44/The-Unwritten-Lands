@@ -359,6 +359,8 @@ def enqueue(summary, level, limitations):
                 ["git","show",revision+":Source/UnwrittenLands/UI/WayfinderMenu.cpp"]),
             cape_velocity=True,
             live_creator=True, valley_gallery=True, woodland_banks=True, tether_trial=True, reel_refit=True,
+            coastal_stag=b"Wildlife/Coastal/DA_CoastalStag.uasset" in sp.check_output(
+                ["git","ls-tree","-r","--name-only",revision,"Content/UnwrittenLands/Wildlife/Coastal"]),
             woodland_bower=True,
             woodland_branches=True,
             woodland_midstory=True,
@@ -820,7 +822,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, prior=None):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, prior=None):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -860,6 +862,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         else:
             os.environ["UNWRITTEN_REVIEW_ROOT"] = old
     data = log.read_text(errors="replace")
+    if stag and place=="Wildwood" and not coastal_stag_ready(data):
+        raise SmokeFailed("Wildwood loaded no verified solo stag, pointer unchanged")
     if brush and place in ("Wildwood","Corrie","Ridge") and not brush_ready(data):
         raise SmokeFailed(f"{place} underbrush, canopy or step clips incomplete, pointer unchanged")
     if bower and place in ("Wildwood","Corrie","Ridge") and not bower_ready(data):
@@ -888,6 +892,19 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} journey incomplete, pointer unchanged")
     if len(list((profile / "Saved/SaveGames").glob("Probe_*.sav"))) != 2 or list(slot.rglob("Saved")):
         raise SmokeFailed(f"{place} save isolation failed, pointer unchanged")
+
+
+def coastal_stag_ready(data):
+    # The ordinary Wildwood approach must actually render the reviewed
+    # herd leader. Neither an asset in the cook nor the legacy herd suffices.
+    visit=data.partition("VALLEY_GENESIS recipe=8")[2]
+    rows=re.findall(r"WILDS_COASTAL world=([A-Fa-f0-9]{32}) key=277067188 member=2830876376 "
+                    r"t=([0-9.]+) preview=0 lod=([01]) faces=(\d+) ", visit)
+    return (len(rows)>=24 and len({row[0] for row in rows})==1 and
+            all((lod,faces) in {("0","45998"),("1","10498")} for _,_,lod,faces in rows) and
+            "WILDS_STAG_STREAM event=ready" in visit and
+            "WILDS_STAG member=2830876376 active=1 " in visit and
+            "WILDS_HOOF member=2830876376 " in visit)
 
 
 def riverbank_receipt(data, restored):
@@ -1561,7 +1578,8 @@ def smoke(job, *, resume_return=False):
                        job.get("woodland_midstory", False), job.get("woodland_prepared", False),
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
-                       job.get("valley_gallery", False), job.get("woodland_banks", False), prior=prior)
+                       job.get("valley_gallery", False), job.get("woodland_banks", False),
+                       stag=job.get("coastal_stag", False), prior=prior)
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

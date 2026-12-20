@@ -289,28 +289,33 @@ bool FWildStagTrial::Present(ALivingWilds& Owner,const AIsland& Land,const FWild
     }
     if (!Current->IsRegistered() || !Current->IsRenderStateCreated() ||
         !ApplyStagPose(*Current,*Asset,Lead,Site.bRunning,Time+4.*Wilds::Unit(Site.Key))) return false;
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
+    bool Fit=true,Edges=true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    static const bool Fit=FParse::Param(FCommandLine::Get(),TEXT("WildHoofBed")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
-    if (bPreview && Fit && Lead.Effort<1.)
+    if (bPreview)
     {
-        static const bool Edges=FParse::Param(FCommandLine::Get(),TEXT("WildHoofEdges"));
+        Fit=FParse::Param(FCommandLine::Get(),TEXT("WildHoofBed"));
+        Edges=FParse::Param(FCommandLine::Get(),TEXT("WildHoofEdges"));
+    }
+#endif
+    // Sample only the admitted leader. A rejected fit keeps the full
+    // authored pose. FitHooves commits all four legs together.
+    if (Fit && Lead.Effort<1.)
+    {
         Wilds::CoastalReview::FootEdit Edits[4]{};
         if (Wilds::CoastalReview::FitHooves(*Current,*Asset,World,Lead.Effort,Edges,Ground,Edits))
         {
-            for (int32 I=0;I<4;++I)
+            if (Audit) for (int32 I=0;I<4;++I)
                 UE_LOG(LogTemp,Display,TEXT("WILDS_HOOF member=%u t=%.5f limb=%d gap=%.5f lift=%.5f turn=%.4f patch=%d"),
                     Wilds::Member(Site.Key,0),Time,I,Edits[I].Gap,Edits[I].Lift,Edits[I].Turn,Edits[I].Patch);
         }
-        else UE_LOG(LogTemp,Display,TEXT("WILDS_HOOF rejected=%u t=%.5f"),Wilds::Member(Site.Key,0),Time);
+        else if (Audit) UE_LOG(LogTemp,Display,TEXT("WILDS_HOOF rejected=%u t=%.5f"),Wilds::Member(Site.Key,0),Time);
     }
-#endif
     Current->SetWorldTransform(World);
     // This manually sampled component has no tick. Give native mesh
     // streaming and the active view their normal LOD update.
     Current->UpdateLODStatus();
     Current->RefreshBoneTransforms();
-    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("WildsAudit"));
     if (Audit)
     {
         const int32 Level=Current->GetPredictedLODLevel();

@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[The stag in the glade · Windows 155 candidate](docs/STATUS.md#the-stag-in-the-glade)** — In solo play choose F10 → Explore Verdant Valleys → Wildwood. Look down the opening between the birches. Try V for first person, C for the field camera and right click to raise it. Focus with F and take one picture with left click before walking closer.
+
 **[Wildwood Riverbank · Windows 154](docs/STATUS.md#a-birch-leaf-lands)** — K saves your current place. In solo play choose F10 → Explore Verdant Valleys → Wildwood Riverbank beside Cancel. Walk a couple of steps forward, turn left a quarter turn and walk about 35 m towards the creek. Listen for the creek as you crest the rise, then look downstream for birch and maple leaves settling on the current. Original Wildwood is still photo 07.
 
 **[Windward canoe · Windows 150](docs/STATUS.md#cedar-canoe-in-solo-windward)** — In solo Windward, open F10 → The Explorer’s Journal → Find the canoe. Walk to the bank and release E to board. Tap Left and Right to paddle, Up to brake and E to step ashore.
