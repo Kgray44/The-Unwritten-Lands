@@ -1,6 +1,7 @@
 # Leaving the fallen spruce
 
-Isolated animation and contact checks PASS. No occupant or Unreal run.
+Isolated animation and contact checks PASS. Unreal crossing and approach
+trials PASS in private profiles. No resident added.
 Use only the proposed 101 parent 876185976927 and the V6 3303
 SpruceLog 451 event 9537249463941399647. No change to the StormLog,
 the separate Hearth 105 hollow, the 454 shelters or a saved population.
@@ -133,3 +134,19 @@ separately with C++20, assertions, precise floats and warnings as errors.
 This is a private encounter at a nominated site. Validate natural route
 selection, active population admission, body and foot contacts, escape and
 return before adding any home to a fresh world. No timing or network verdict.
+
+## Listening at either rest
+
+Repeat Approach and Interrupt separately with -PineListen and --film on
+PineChoice.py. Compare the unmodified control with each corresponding
+listening visit using PineListen.py CONTROL_LOG VISIT_LOG 0 for the
+ground and 13 for the log. Check the command line, cue history, plant
+identities, component-space joints and final settle before departure.
+The private overlay borrows the playing pose, has no collision and
+returns visibility to the base mesh before launch. A live ambient
+occupant, continuous return climb and whole-skin contacts remain untested.
+
+PineChoice156C vs PineListen156C held 247 frames at the fallen spruce.
+PineChoice156A vs PineListen156D held 356 on the ground. The fixed camera
+records 309 frames for the interrupted crossing or 44 for the first
+response on the ground. Camera capture duration differs from alert time.

@@ -130,7 +130,23 @@ def check(log, leaves=False, fitted=False, *, pine=False):
         flank = [(k,f) for k,f in frames if j < k < stop]
         # Use the actual game tick for continuity. Log prefixes can advance
         # during a screenshot write. Require exact alignment at the four eyes.
-        need(len(flank) >= 800 and int(flank[0][1]["tick"]) % 1000 == frame(j), "short flank")
+        need(len(flank)>=800, "short flank")
+        start=int(flank[0][1]["tick"])
+        if pine and "-PineChoice" in log:
+            # The editor can advance its log prefix while mounting the draft.
+            # Bind to the actual CSV command and the contiguous game samples.
+            scheduled=1100+800*n
+            command,=[k for k,l in enumerate(lines) if
+                      f'CSVEvent "Cmd: Genesis.BookRoute {side}" [Frame {scheduled}]' in l]
+            need(command<i<j<flank[0][0] and start==scheduled+1 and
+                 frame(command)==start%1000 and frame(j) in (start%1000,(start+1)%1000) and
+                 frame(j)==frame(flank[0][0]),"mistimed spruce survey")
+            if n==0:
+                ready,=[k for k,l in enumerate(lines) if
+                        f"PINE_READY generation={generation} start={start+240}" in l]
+                need(command<ready<i,"missing motion clock")
+        else:
+            need(start%1000==frame(j),"misaligned first observation")
         for (eye, _), offset in zip(eyes[2*n:2*n+2], (218, 720), strict=True):
             k, row = flank[offset]
             need(flank[offset-1][0] < eye < k and frame(k) == frame(eye) == int(row["tick"]) % 1000,

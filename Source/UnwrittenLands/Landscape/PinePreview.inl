@@ -13,8 +13,11 @@
 #include "Misc/SecureHash.h"
 #include "UObject/StrongObjectPtr.h"
 
+#include "PineListen.inl"
+
 struct FPinePreview
 {
+    FPineListen Attention;
     struct FSample { uint32 Role; float Time,X,Y,Z,FX,FY,FZ,NX,NY,NZ; };
     static_assert(sizeof(FSample)==44);
     int32 Count=0;
@@ -74,6 +77,7 @@ struct FPinePreview
         const bool Wait=Supported && !Mind.MayLeave(Rain,Open);
         UE_LOG(LogTemp,Display,TEXT("PINE_CHOICE ticket=%llu time=%.5f cursor=%d range=%.4f speed=%.4f cue=%d until=%.5f rain=%.4f checked=%d open=%d wait=%d"),
             Ticket,Now,Cursor,Range,Speed,Cue,Mind.QuietUntil,Rain,int(Try),int(Open),int(Wait));
+        if (Supported && Attention.Enabled && !Attention.Apply(*Display.Get(),Cursor,Ticket,Mind)) return false;
         if (Wait) {Step=-1;return true;}
         Step=Cursor++;
         return true;
@@ -95,6 +99,7 @@ struct FPinePreview
     }
     void Clear()
     {
+        Attention.Clear();
         if (auto* Mesh=Display.Get()) Mesh->DestroyComponent();
         Display.Reset();
         Draft.Reset();
@@ -110,6 +115,7 @@ struct FPinePreview
         const bool Slow=Verdant::Wildwood::ReviewLayer(TEXT("PineGladeDetail"));
         Choice=Verdant::Wildwood::ReviewLayer(TEXT("PineChoice"));
         if (Choice && Slow) return;
+        Attention.Enabled=Choice && Verdant::Wildwood::ReviewLayer(TEXT("PineListen"));
         Count=Slow ? 95 : 38;
         const TCHAR* File=Slow ? TEXT("Local/Fauna/PineWindfall-147.frames") : TEXT("Local/Fauna/PineWindfall-147.24frames");
         const TCHAR* Expected=Slow ? TEXT("647E882DF7DADED2FEBC10365B5A85FEF4B93694") : TEXT("6D3BDFE61C9CEC3ADCDE23C0CE2B29522374BDBA");

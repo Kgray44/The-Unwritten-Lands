@@ -8,7 +8,7 @@ from pathlib import Path
 import PineGlade as glade
 
 
-def commands(mode):
+def commands(mode,film=False):
     base=glade.view['commands']()
     steps=base.split(',')
     if mode=='Approach':
@@ -21,6 +21,8 @@ def commands(mode):
         shots=[*range(1449,1475),1490,1530,1564,1620,*range(1660,1790)]
     else:
         shots=[1346,1354,1370,1438,1497,1548,1650,1700,1770]
+    if film:
+        shots=range(1449,1758) if mode=='Interrupt' else range(1325,1369)
     steps.extend(f'{i}:Shot' for i in shots)
     return ','.join(sorted(steps,key=lambda r:int(r.split(':',1)[0])))
 
@@ -127,9 +129,10 @@ if __name__=='__main__':
     args=argparse.ArgumentParser(description=__doc__)
     args.add_argument('--mode',choices=['Quiet','Approach','Interrupt'],default='Quiet')
     args.add_argument('--check',nargs=2,type=Path,metavar=('QUIET','APPROACH'))
+    args.add_argument('--film',action='store_true')
     a=args.parse_args()
     if a.check:
         reader=interrupt if a.mode=='Interrupt' else compare
         reader(*(p.read_text(encoding='utf-8-sig',errors='replace') for p in a.check))
     else:
-        print(commands(a.mode))
+        print(commands(a.mode,a.film))
