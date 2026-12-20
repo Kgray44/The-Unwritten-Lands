@@ -9,7 +9,7 @@ from LeadContinuity import board, measure, compare
 from RadianceWalk import sequence
 
 
-def fixture(retain=False, receipt=True):
+def fixture(retain=False, receipt=True, undo=991):
     lines = ["BENCH_WIRING lamps=3 branches=3 wires=7"]
     for running in [1, 0, 1]:
         lines.append(f"BENCH_METER turning={running} rpm={running} lamps=2 watts={running} "
@@ -24,9 +24,9 @@ def fixture(retain=False, receipt=True):
     blue = list(posts)[2::2]
     edits = {740: [15], 775: [15, 16], 817: [15, 16, 17], 852: [15, 16, 17, 18],
              887: [15, 16, 17, 18, 19], 922: [15, 16, 17, 18, 19, 20],
-             964: list(posts), 979: blue, 991: list(posts)}
+             964: list(posts), 979: blue, undo: list(posts)}
     old = []
-    for f in [*list(edits)[:6], *range(964, 1001)]:
+    for f in [*list(edits)[:6], *range(964, undo+10)]:
         if f in edits:
             for dst, i in enumerate(edits[f]):
                 src = old.index(i) if i in old else -1
@@ -48,10 +48,10 @@ def fixture(retain=False, receipt=True):
                      "crop=1 overscan=1 hdrTarget=0 format=0 gamut=0 "
                      "blur=.5 blurQuality=4 fov=66 focus=0 iris=4 evBias=-.5 dpi=1 mode=2 hdr=0")
         for i in old:
-            y = 330 if retain or f not in (979, 991) else 338
+            y = 330 if retain or f not in (979, undo) else 338
             continuous = retain and i in blue
-            gen = i if continuous else i + 100*(int(f >= 979) + int(f >= 991))
-            pair = int(continuous or f not in (979, 991))
+            gen = i if continuous else i + 100*(int(f >= 979) + int(f >= undo))
+            pair = int(continuous or f not in (979, undo))
             lines.append(f"RAD_POINT f={f} key=11 tag=Lead_{i} vertex=48 xy={700+i},{y} z=590 gen={gen} pair={pair}")
     lines += events[cut:] + ["LogExit: Exiting"]
     return "\n".join(lines)

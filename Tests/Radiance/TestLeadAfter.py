@@ -11,13 +11,13 @@ from TestLeadContinuity import fixture
 import LeadAfter as trail
 
 
-def recording():
-    text = fixture(True)
+def recording(undo=991):
+    text = fixture(True,undo=undo)
     for i,(x,y,*_) in trail.SPOTS.items():
         if i:
             text = text.replace(f"xy={700+i},330",f"xy={x},{y}")
             text += f"\nRAD_GPU f=978 key=11 tag=Lead_{i} patch="+"|".join(["0,0,590"]*9)
-    for f in range(975,991):
+    for f in range(975,undo):
         text = text.replace(f"RAD_VIEW f={f} ",f"RAD_VIEW f={f} time={f*.04} jitter=0,0 ")
         text += f"\nMOTION_REQUEST frame={f} dt=.04"
     return text+"\nRAD_STOP pending=0"
@@ -65,6 +65,33 @@ class Trail(unittest.TestCase):
                     s+"\nRAD_POINT f=982 key=11 tag=Lead_18 vertex=48"):
             with self.assertRaises(ValueError):
                 trail.controls(bad)
+
+    def test_full_hold(self):
+        from RadianceWalk import sequence, check_capture, WINDOW
+        from TestExposure import patch
+        sequence_before = sequence("RQ03").split(",")
+        sequence_after = sequence("RQ03Hold").split(",")
+        self.assertEqual([(a,b) for a,b in zip(sequence_before,sequence_after,strict=True) if a!=b],
+            [("990:Genesis.BookRoute BenchUndo","1074:Genesis.BookRoute BenchUndo"),
+             ("994:Genesis.BookRoute BenchRestored","1078:Genesis.BookRoute BenchRestored")])
+        self.assertEqual(WINDOW["RQ03Hold"],(975,100))
+        s = recording(1075).replace("jitter=0,0","jitter=0,0 luminance=1 exposure=1")
+        for cmd in sequence_after:
+            f,action = cmd.split(":",1)
+            s += f'\nCsvExecCommand : {action}" [Frame {f}]'
+        for f in range(975,1075):
+            s += f"\nRAD_WIRE_TSR f={f} key=11 flicker=1 resurrection=1 thin=0"
+            s += (f"\nRAD_LIGHT f={f} key=11 pre=1 eye=1,2,3 aim=4,5,6 a=768,365 b=787,247 "
+                  f"rgbA={patch(1)} rgbB={patch(1)}")
+        def verify(text):
+            return check_capture("RQ03Hold",text,(1280,720))
+        self.assertEqual(len(verify(s)[0]),100)
+        for src,dst in [("Frame 1074","Frame 990"), ("aim=4","aim=5"),
+                        ("RAD_LIGHT f=1050","lost f=1050"), ("WIRE_TSR f=1074","WIRE_TSR f=1075"),
+                        ("a=768","a=769"), ("MOTION_REQUEST frame=1050","missing")]:
+            self.assertIn(src,s)
+            with self.assertRaises(ValueError,msg=src):
+                verify(s.replace(src,dst,1))
 
     def test_one_changed_switch(self):
         s = recording()+"\nRAD_LIGHT f=978 key=11"

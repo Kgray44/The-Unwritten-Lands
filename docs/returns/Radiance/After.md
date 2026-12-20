@@ -1,5 +1,9 @@
 # RQ03 · Lines left by removed Workshop wires
 
+## Extended deletion hold
+
+For both editor passes use `python -B Tests/Equipment/RadianceWalk.py RQ03Hold --frames` with -RadianceReview and the ordinary RQ03 camera, continuity and three-lamp setup. The first output line gives the capture and scene arguments. The second is the input sequence. Undo and its confirmation move 84 ticks later, leaving the rest of the route and the total duration intact. At 24 Hz the deleted state spans four simulated seconds. Check all 100 images and the same log through RQ03Hold --verify with --log before comparing the two runs with LeadAfter. A synthetic replay checks the full interval and six negative controls. The integrated scene comparison is pending.
+
 ## Optional before-post comparison
 
 Use the existing [private exposure review](Exposure.md) only under Core's editor lease. At 1280 × 720 add `-RadianceReview -RadianceField -RadianceLightWire -RadianceLightStart=975 -RadianceLightCount=16` to both 146-style diagnostic runs. Do not combine wet and wire sites. For other timings start four frames before deletion and end immediately before Undo. Hold the same viewport, pose, controls, jitter and empty duration in both arms. Keep these options out of timing. Omit the wire option and light range to disable. No new renderer pass, upload or actor. The two existing asynchronous 5 × 5 PF_FloatRGBA reads sample (768,365) and (787,247) instead of forest locations. They carry 400 bytes of texels per frame before alignment, resource, logging and scheduling costs. No native cost result.

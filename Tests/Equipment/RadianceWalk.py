@@ -11,11 +11,18 @@ import struct
 import sys
 
 TESTS = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(TESTS/"Ingenuity"), str(TESTS/"Verdant")]
+sys.path[:0] = [str(TESTS/"Ingenuity"), str(TESTS/"Verdant"), str(TESTS.parent/"Tools/Radiance")]
 from Workshop import check_meter, route
 from Cove import book_route
 
 WINDOW = {"RQ01": (958, 288), "RQ01Stop": (958, 288), "RQ03": (952, 368), "RQ02": (1230, 288)}
+
+
+# Keep the Workshop route and its final duration unchanged. Use the quiet
+# interval before BenchHandle to hold the deleted state for 96 ticks at 24 Hz.
+WIRE_HOLD = 96
+WIRE_FIRST = 975
+WINDOW["RQ03Hold"] = (WIRE_FIRST, WIRE_HOLD + 4)
 
 
 def read(commands):
@@ -25,7 +32,7 @@ def read(commands):
             yield int(frame), command
 
 
-def bench():
+def bench(hold=False):
     # Retain real pointer actions and topology checks. Delay any camera cut
     # until after the overload and first brake. Do not enter the refit lens.
     skip = {"BenchSide", "BenchFront", "BenchRefit", "BenchBack", "BenchWire"}
@@ -39,6 +46,8 @@ def bench():
         if action == "BenchLoft0" and restored:
             yield 1255, "Genesis.BookRoute BenchSide"
             yield 1289, "Genesis.BookRoute BenchFront"
+        if hold and action in ("BenchUndo", "BenchRestored"):
+            frame += WIRE_HOLD - 12
         yield frame + (72 if restored and frame >= 1262 else 0), cmd
         if action == "BenchExit":
             break
@@ -65,7 +74,8 @@ def woods(switch, stop=False):
 
 
 def sequence(scene):
-    items = list(bench() if scene == "RQ03" else woods(scene == "RQ02", scene == "RQ01Stop"))
+    items = list(bench(scene == "RQ03Hold") if scene in ("RQ03", "RQ03Hold")
+                 else woods(scene == "RQ02", scene == "RQ01Stop"))
     frames = [frame for frame, _ in items]
     if frames != sorted(set(frames)):
         raise ValueError("Ambiguous CSV edge")
@@ -75,7 +85,7 @@ def sequence(scene):
 def check_actions(scene, text):
     if "LogExit: Exiting" not in text or re.search(r"Ensure condition failed|Fatal error|: Error:|MOTION_CONFLICT", text):
         raise ValueError("Unclean or interrupted run")
-    if scene == "RQ03":
+    if scene in ("RQ03", "RQ03Hold"):
         expected = re.findall(r"Genesis.BookRoute (Bench\w+)", sequence(scene))
         actual = re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)", text)
         if actual != [(cmd, "1") for cmd in expected] or text.count("BENCH_WIRING lamps=3 branches=3 wires=7") != 1:
@@ -109,7 +119,18 @@ def check_capture(scene, text, size):
             raise ValueError(f"Unexpected output {f}")
     print("Measured primary, output, AA, final blur", sorted(set(
         (r["primary"], r["output"], r["aa"], r["blur"]) for r in views.values())))
-    if scene == "RQ03":
+    if scene == "RQ03Hold":
+        # Exactly the regular route with a later Undo and restoration check.
+        rows = re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]', text)
+        if ",".join(f"{f}:{cmd}" for cmd,f in rows) != sequence(scene):
+            raise ValueError("Changed Workshop hold schedule")
+        from LeadAfter import controls
+        info = controls(text)
+        if (info["delete"],info["undo"]) != (start+4,start+count) or info["switches"] is None:
+            raise ValueError("Missing or shifted Workshop hold")
+        import Exposure
+        Exposure.analyse(text,start,count,"wire")
+    if scene in ("RQ03", "RQ03Hold"):
         if any(r["view"] != "1" for r in host.values()):
             raise ValueError("Workshop camera lost")
     if scene == "RQ02":
@@ -220,5 +241,9 @@ if __name__ == "__main__":
     else:
         if args.frames:
             first, length = WINDOW[args.scene]
-            print(f"-MotionStart={first} -MotionCount={length}")
+            flags = f"-MotionStart={first} -MotionCount={length}"
+            if args.scene == "RQ03Hold":
+                flags += (f" -RadianceField -RadianceLightWire -RadianceLightStart={first}"
+                          f" -RadianceLightCount={length}")
+            print(flags)
         print(sequence(args.scene))
