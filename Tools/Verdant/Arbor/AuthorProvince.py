@@ -9,10 +9,11 @@ from hashlib import sha256
 
 HERE=Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE.parent),str(HERE),str(HERE.parents[1])]
-# Verify the two current Sunleaf masters without depending on a prior
+# Verify the current Sunleaf masters without depending on a prior
 # experimental material author or its separate tree growth shaders.
 ROOT="/Game/UnwrittenLands/Verdant/"
 SOURCE={
+    "Birch":"b017a86f3f391ae4edf53ee485ac34d88aa639a57fb73143ac91df5a3f392f54",
     "Spruce":"75d4782eebbdb29d59ca0c3edbca58560fde069225b8cdf6fdc80a62d220db29",
     "Maple":"d74221960ee7879046411a55d68f8b6d450cd1e47da53cc941b1bb2edf11ce2e",
 }
@@ -47,6 +48,9 @@ def adapt(kind,wind,limit):
         old="lerp(ShaftLockCm,17.,juvenile)"
         if code.count(old)!=1:raise ValueError(kind)
         code=code.replace(old,"max(435.,lerp(ShaftLockCm,17.,juvenile))")
+    elif kind=="Birch":
+        if code.count("ShaftLockCm")!=2:raise ValueError(kind)
+        code=code.replace("ShaftLockCm","max(435.,ShaftLockCm)")
     else:
         raise ValueError(kind)
     return TRANSPORT+code+DELTA
@@ -56,7 +60,7 @@ def author(u):
     import Bough
     signal=os.getenv("UNWRITTEN_REVIEW_YIELD")
     args=set(u.SystemLibrary.get_command_line().split())
-    kinds=[k for k in ("Spruce","Maple") if "-ArborProvince"+k in args]
+    kinds=[k for k in ("Spruce","Maple","Birch") if "-ArborProvince"+k in args]
     if not signal or len(kinds)!=1 or not {"-RenderOffscreen","-unattended"}<=args:
         raise RuntimeError("Dedicated one-master private window required")
     kind=kinds[0]
