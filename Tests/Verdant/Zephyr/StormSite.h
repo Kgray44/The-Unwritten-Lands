@@ -43,7 +43,8 @@ inline void Neighbour(const R::World& w,const R::Canopy& canopy,const R::Woods::
 }
 
 template<class Community>
-void Check(const R::FirstGrowth::Candidates& sites,const Community& scene)
+void Check(const R::World& world,const R::Canopy& trees,
+           const R::FirstGrowth::Candidates& sites,const Community& scene)
 {
     assert(!scene.Cavity && sites.Frame.Expected==Air::Receipt && scene.Site.SourceToken==sites.Token);
     const auto it=std::find_if(sites.Logs.begin(),sites.Logs.end(),[](const auto& event){return event.Id==Air::Event;});
@@ -60,6 +61,9 @@ void Check(const R::FirstGrowth::Candidates& sites,const Community& scene)
     const auto across=Z::V{s.Side.X,s.Side.Y,0.}.Unit();
     const Z::Sunbeam sun{(across*(-1.)+Z::V{0.,0.,.18}).Unit(),.74};
     const Z::Sunbeam sky{{0.,0.,1.},.74};
+    // Use the same optical field used at birth by Underlight::Nearby.
+    // The drift probes use controlled wind and sun directions only.
+    double low=1.,peak=0.;
     unsigned shaded=0,sheltered=0,retained=0,reverse=0,clear=0;
     const Air::Motion motion{&s};
     for (const auto& fragment:scene.Drift)
@@ -68,7 +72,11 @@ void Check(const R::FirstGrowth::Candidates& sites,const Community& scene)
         const auto& q=fragment.Pose.Origin;
         Z::Flake f;
         f.P={q.X,q.Y,q.Z+.14}; f.Life=3.; f.Length=.02; f.Age=1.;
-        f.Type=Z::Kind::Pollen; f.SunAccess=.65;
+        const auto floor=trees.At(world,q.X,q.Y);
+        assert(floor && floor->Sun>=0. && floor->Sun<=1.);
+        low=std::min(low,floor->Sun);
+        peak=std::max(peak,floor->Sun);
+        f.Type=Z::Kind::Pollen; f.SunAccess=floor->Sun;
         const auto beam=motion.Filter(f,sun);
         const auto unfiltered=Z::Blade(f,1.,sun);
         const auto filtered=Z::Blade(f,1.,beam);
@@ -98,6 +106,8 @@ void Check(const R::FirstGrowth::Candidates& sites,const Community& scene)
         motion(f,air,1./60.); Z::Move(open,air,1./60.);
         retained+=unsigned(f.Cling>open.Cling);
     }
+    std::printf("STORM_FLOOR min_sun=%.8f max_sun=%.8f\n",low,peak);
+    assert(low<peak);
     std::printf("STORM_SITE positions=%zu sheltered=%u reversed=%u retained=%u color8=%u above=%u\n",
                 scene.Drift.size(),sheltered,reverse,retained,shaded,clear);
     std::fflush(stdout);
