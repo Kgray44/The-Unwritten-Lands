@@ -40,7 +40,7 @@ inline void Check(const Terra::Province::Ground& Ground,const C::Spray::Strike& 
     F::Feed Flow{Now.Key,Now.Seconds,S.RateM3s,Flight,{A+Right,A-Right},{B+Right,B-Right},
         Release,Release+V{0.,0.,-981.*Flight},true,true,true};
     Id World{42};
-    Contact Toe{true,true,{0.,0.,1.},{12.,0.,0.},B.Z};
+    Contact Toe{true,true,{0.,0.,1.},{12.,-9.,3.},B.Z};
     Sample Rows[2][F::Columns]{};
     for (int R=0;R<2;++R)
     for (int I=0;I<F::Columns;++I)
@@ -57,6 +57,9 @@ inline void Check(const Terra::Province::Ground& Ground,const C::Spray::Strike& 
         unsigned Calls=0,Emits=0;
         const auto SavedFrame=Now;
         const auto SavedWorld=World;
+        const auto SavedToe=Rows[1][F::Across/2].Water;
+        const V UpperPin=Rows[0][F::Across/2].PositionCm;
+        const V LowerPin=Rows[1][F::Across/2].PositionCm;
         bool Seen[2][F::Columns]{};
         unsigned Reads=0;
         const auto Out=C::Present(Ground,Now,World,Flow,B,S.Humidity,
@@ -76,6 +79,10 @@ inline void Check(const Terra::Province::Ground& Ground,const C::Spray::Strike& 
             {
                 assert(Reads==2*F::Columns);
                 assert(Mesh.Ready && Mesh.Source==Now.Key && Mesh.Seconds==Now.Seconds);
+                assert((Mesh.Vertices[F::Across/2].PositionCm-UpperPin).length()<1.e-6);
+                assert((Mesh.Vertices[F::Down*F::Columns+F::Across/2].PositionCm-LowerPin).length()<1.e-6);
+                // A successful install may recycle the loaned row buffers.
+                Rows[1][F::Across/2].Water.ParticleVelocity={777.,666.,555.};
                 ++Calls;
                 // Mimic a host installing the page and changing its own
                 // selected frame/world in place during the callback.
@@ -85,18 +92,32 @@ inline void Check(const Terra::Province::Ground& Ground,const C::Spray::Strike& 
             [&](double Time,V,V Lip,V Hit,V Incoming,double Rate,double,const Contact& Pool)
             {
                 assert(!Travel && Install && Calls==1 && Time==Now.Seconds);
-                assert((Lip-A).length()<1.e-6 && (Hit-B).length()<1.e-6);
+                assert((Lip-UpperPin).length()<1.e-6 && (Hit-LowerPin).length()<1.e-6);
                 assert((Incoming-Flow.IncomingCmS).length()<1.e-6 && Rate==S.RateM3s);
-                assert(std::abs(Pool.SurfaceZ-B.Z)<1.e-6 && Pool.ParticleVelocity.X==Toe.ParticleVelocity.X);
+                assert(std::abs(Pool.SurfaceZ-LowerPin.Z)<1.e-6);
+                assert((Pool.ParticleVelocity-Toe.ParticleVelocity).length()<1.e-6);
                 ++Emits;
                 return Count;
             });
+        Rows[1][F::Across/2].Water=SavedToe;
         Now=SavedFrame;
         World=SavedWorld;
         assert(Calls<=1 && Emits==unsigned(Calls && Install && !Travel));
         return Out;
     };
     assert(Run(true,false,2)==Result::Spraying);
+    for (const double Bow:{.75,-.75,0.})
+    {
+        for (int R=0;R<2;++R)
+        {
+            auto& Pin=Rows[R][F::Across/2];
+            Pin.PositionCm.Z=(R ? B.Z:A.Z)+Bow;
+            Pin.Water.SurfaceZ=Pin.PositionCm.Z;
+            Pin.Query.SurfaceM.Data=Pin.Water.SurfaceZ*.01;
+            Pin.Query.BedM=Pin.Query.SurfaceM.Data-Pin.Query.DepthM;
+        }
+        assert(Run(true,false,2)==Result::Spraying);
+    }
     assert(Run(true,false,0)==Result::Surface);
     assert(Run(true,true,2)==Result::Surface);
     assert(Run(false,false,2)==Result::Refused);
