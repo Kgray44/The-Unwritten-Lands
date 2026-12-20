@@ -1,4 +1,5 @@
 #include "WildClimb.h"
+#include "WildBrush.h"
 #include "WildLimbs.h"
 
 namespace Wilds
@@ -75,25 +76,33 @@ void DrawClimber(Skin& Shape,const Pose& A,const FWildSite& Site,double T)
             Shape.Blade(At({4.,S*1.8,-.8}),At({4.8-I,S*(5.4+.47*I),-.3-.54*I}),
                         {0.,0.,.037},Bib,Chestnut);
     }
-    // Dense curved tail with a white fringe. Sweep it back during
-    // a scramble, curl it over the back when resting on the trunk.
-    FVector Prior(-10.8,0.,1.9);
-    for (int I=1;I<=12;++I)
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Static for the lifetime of cached procedural sections.
+    static const bool BrushTrial=FParse::Param(FCommandLine::Get(),TEXT("WildBrushTail"));
+    if (BrushTrial) Brush::Coat(Shape,A,T);
+    else
+#endif
     {
-        const double U=I/12.;
-        const double Curve=FMath::Sin(U*UE_DOUBLE_PI);
-        const double Trail=A.Effort*(4.+Stride);
-        const FVector Next(-10.8-11.6*Curve+U*(6.4-Trail*2.65),
-            U*(2.8*A.Look+1.66*FMath::Sin(3.5*T+2.62*U)+1.52*Stride),
-            1.9+U*(17.6+3.*A.Rest-Trail)-3.1*FMath::Sin(U*2.*UE_DOUBLE_PI));
-        const double Width=1.58+2.64*Curve-1.11*U*U*U;
-        Segment(Prior,Next,Width,I<4?Rust:I<10?Chestnut:Honey);
-        for (double S:{-1.,1.})
+        // Dense curved tail with a white fringe. Sweep it back during
+        // a scramble, curl it over the back when resting on the trunk.
+        FVector Prior(-10.8,0.,1.9);
+        for (int I=1;I<=12;++I)
         {
-            const auto Fringe=Next+FVector(0.,S*Width,.15);
-            Shape.Blade(Prior,Fringe+.76*(Next-Prior),{.45,0.,.37},Honey,I<9?Gold:Bib);
+            const double U=I/12.;
+            const double Curve=FMath::Sin(U*UE_DOUBLE_PI);
+            const double Trail=A.Effort*(4.+Stride);
+            const FVector Next(-10.8-11.6*Curve+U*(6.4-Trail*2.65),
+                U*(2.8*A.Look+1.66*FMath::Sin(3.5*T+2.62*U)+1.52*Stride),
+                1.9+U*(17.6+3.*A.Rest-Trail)-3.1*FMath::Sin(U*2.*UE_DOUBLE_PI));
+            const double Width=1.58+2.64*Curve-1.11*U*U*U;
+            Segment(Prior,Next,Width,I<4?Rust:I<10?Chestnut:Honey);
+            for (double S:{-1.,1.})
+            {
+                const auto Fringe=Next+FVector(0.,S*Width,.15);
+                Shape.Blade(Prior,Fringe+.76*(Next-Prior),{.45,0.,.37},Honey,I<9?Gold:Bib);
+            }
+            Prior=Next;
         }
-        Prior=Next;
     }
 
     // Each paw takes a turn gripping a fixed point. Sample the two bark
