@@ -101,6 +101,13 @@ public:
     template<bool Independent=false>
     bool Freeze(const World& w)
     {
+        return Seal<Independent>(w,[](const Stem&){return false;});
+    }
+private:
+    friend class BankStand;
+    template<bool Independent,class Fitted>
+    bool Seal(const World& w,const Fitted& onBed)
+    {
         if constexpr (Independent) if (!Lineage::Eligible(w)) return Stop();
         const auto domain=Independent ? Lineage::EcologyField(w).Seed : w.Field.Seed;
         if (Digest || Failed || !w.Valid() || !w.Producer || w.Field.Radius!=512. || w.Field.Relief!=84.)
@@ -119,7 +126,7 @@ public:
             const auto anchor=Wildwood::Scatter(domain,u,v);
             if (std::abs(anchor.X-p.X)>.00001 || std::abs(anchor.Y-p.Y)>.00001) return Stop();
             const auto ground=w.At(p.X,p.Y);
-            if (!ground || std::abs(ground->ElevationM-p.Z)>.00001) return Stop();
+            if (!ground || (std::abs(ground->ElevationM-p.Z)>.00001 && !onBed(p))) return Stop();
             const auto fold=[&](std::uint64_t n){Signature=(Signature^n)*1099511628211ull;};
             fold(p.Id);
             fold(p.Form);
@@ -137,6 +144,7 @@ public:
         Digest=w.Digest;
         return true;
     }
+public:
     bool Current(const World& w) const
     {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

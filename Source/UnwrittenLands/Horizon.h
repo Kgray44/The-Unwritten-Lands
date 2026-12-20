@@ -173,6 +173,12 @@ struct FIslandRecipe
     UPROPERTY(BlueprintReadOnly, Category="World")
     int32 ForestVersion = 0;
 
+    // Distinct occupancy even where the terrain and upland edition agree.
+    UPROPERTY(BlueprintReadOnly, Category="World")
+    int32 BankEdition = 0;
+
+    int32 WaymarkSchema() const { return BankEdition==1 ? 4 : 1+ForestVersion; }
+
     // The valley supplies its own heights. Keep the joined channel,
     // swash, physical footing and bank rules that consume those heights.
     int32 SurfaceVersion() const { return Version==8 ? 7 : Version; }

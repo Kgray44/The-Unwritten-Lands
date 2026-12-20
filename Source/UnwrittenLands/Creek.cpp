@@ -676,6 +676,7 @@ void AIsland::BuildCreek(const TArray<FVector>& Terrain,TArray<FVector>& Bed,TAr
         Margin->Field=ValleyWorld;
         if (Margin->Plan.Capture(*ValleyWorld,Margin->Ticket,Course,Mouth))
         {
+            if (Recipe.BankEdition==1) Margin->AdultPath.Append(Course.Path.data(),Mouth+1);
             Margin->Offset=Offset;
             Margin->Nodes=P.Num();
             BankDraft=Margin;

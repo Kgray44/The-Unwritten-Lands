@@ -9,6 +9,7 @@ namespace Verdant::Biosphere::Woodland
 // A different species has the same anchor, but not the same habitat.
 class BeltMix
 {
+    friend class BankStand;
 public:
     using Row=Belt::Row;
     static constexpr auto MaxRows=Belt::MaxRows;

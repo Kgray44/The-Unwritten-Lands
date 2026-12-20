@@ -83,8 +83,11 @@ inline constexpr bool Matches(std::int32_t Seed,std::uint32_t Digest)
 
 // New occupancy requires a new save schema so earlier builds cannot
 // silently reconstruct a different set of trunks on the same terrain.
-inline constexpr bool ForestMark(int Schema,int ForestVersion,int SurfaceRecipe,std::int32_t Seed,std::uint32_t Digest)
+inline constexpr bool ForestMark(int Schema,int ForestVersion,int SurfaceRecipe,std::int32_t Seed,std::uint32_t Digest,int BankEdition=0)
 {
+    if (BankEdition)
+        return BankEdition==1 && Schema==4 && ForestVersion==2 && SurfaceRecipe==Terra::Valley::Recipe &&
+            std::uint32_t(Seed)==Wildwood.Seed && Digest==Wildwood.Digest;
     if (!ForestVersion) return Schema==1;
     return ((Schema==2 && ForestVersion==1) || (Schema==3 && ForestVersion==2)) && SurfaceRecipe==Terra::Valley::Recipe &&
         ForestSeed(std::uint32_t(Seed)) && Matches(Seed,Digest);

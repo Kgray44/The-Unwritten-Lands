@@ -2,6 +2,9 @@
 #include "Verdant/Journey.h"
 #include "Horizon.h"
 #include "Verdant/Biosphere/BeltMix.h"
+#include "Verdant/Biosphere/BankBed.h"
+#include "Verdant/WoodlandBank.h"
+#include "PhysicsEngine/BodyInstance.h"
 #include "Verdant/Arbor/Bankwood.h"
 #include "Verdant/Arbor/Hillwood.h"
 #include "Verdant/Arbor/Canopy.h"
@@ -52,7 +55,9 @@ bool AIsland::PlantWildwood()
     const double Start=FPlatformTime::Seconds();
     // Only rocks and the fitted watercourse exist at this point. Keep the
     // whole root system clear of carved ground and the permanent shoreline.
-    TMap<FIntPoint,TArray<FVector>> Masks;
+    namespace Wood=Verdant::Biosphere::Woodland;
+    const bool River=Recipe.BankEdition==1;
+    TMap<FIntPoint,TArray<FVector>> Masks,RockMasks;
     const auto Cell=[](double X,double Y){return FIntPoint(FMath::FloorToInt(X/16.),FMath::FloorToInt(Y/16.));};
     for (const auto& P:ChannelPath)
         Masks.FindOrAdd(Cell(P.X*.01,P.Y*.01)).Emplace(P.X*.01,P.Y*.01,13.);
@@ -70,18 +75,20 @@ bool AIsland::PlantWildwood()
             const double Radius=Bounds.GetExtent().Size()*Pose.GetMaximumAxisScale()*.01;
             if (!(Radius<14.)) return false;
             Masks.FindOrAdd(Cell(Center.X,Center.Y)).Emplace(Center.X,Center.Y,Radius);
+            if (River) RockMasks.FindOrAdd(Cell(Center.X,Center.Y)).Emplace(Center.X,Center.Y,Radius);
         }
     }
-    auto Clear=[&](double X,double Y,double R)
+    auto Vacant=[&](const auto& BoundsByCell,double X,double Y,double R)
     {
         const FIntPoint Key=Cell(X,Y);
         for (int J=-1;J<=1;++J)
         for (int I=-1;I<=1;++I)
-            if (const auto* Group=Masks.Find(Key+FIntPoint(I,J)))
+            if (const auto* Group=BoundsByCell.Find(Key+FIntPoint(I,J)))
                 for (const auto& P:*Group)
                     if (FMath::Square(X-P.X)+FMath::Square(Y-P.Y)<FMath::Square(P.Z+R)) return false;
         return true;
     };
+    auto Clear=[&](double X,double Y,double R){return Vacant(Masks,X,Y,R);};
     struct FForm
     {
         unsigned Code=0;
@@ -110,9 +117,13 @@ bool AIsland::PlantWildwood()
     TArray<TPair<uint64,uint32>> DisplayOrder;
     TMap<uint32,uint8> Profiles;
     auto HillKey=[](unsigned Slot) { return Slot ? 10000u+Slot : 101u*4+3u; };
+    Wood::BankStand RiverPlan;
+    struct FBankIndex { int32 Body,Visual; unsigned Group; const Wood::BankStand::Offer* Site; };
+    TArray<FBankIndex> RiverRows;
+    int32 ConfirmedRiverRows=0;
     auto Admit=[&](const Forest::Stem* P,const Forest::DisplayGrowth& Growth,bool Slope)
     {
-        if (!Parents->Add(*P)) return false;
+        if (!River && !Parents->Add(*P)) return false;
         const auto* Crown=Art::CrownFor(P->Form,P->Id);
         const auto Key=P->Form*4+(Crown ? Crown->Slot : 0u);
         unsigned Display=Key;
@@ -143,6 +154,13 @@ bool AIsland::PlantWildwood()
             Shapes[Shape ? Shape->Slot : 0u].Add(Pose);
             Display+=Shape ? Shape->Slot : 0u;
         }
+        if (River && Slope)
+            if (const auto* Site=RiverPlan.Find(P->Id))
+            {
+                const int32 Instance=P->Form==101 ? Hills[Display==HillKey(0) ? 0 : Display-10000].Num()-1 :
+                    Banks.FindChecked(P->Form).Num()-1;
+                RiverRows.Add(FBankIndex{Physical.Num(),Instance,Display,Site});
+            }
         if (MixedWoods) DisplayOrder.Emplace(P->Id,Display);
         if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
@@ -162,12 +180,82 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SURVEY ok=%d original=%u added=%u slopes=%u physical=%u unsuitable=%u open=%u masks=%u"),
             int(Built),N.Original,N.Added,N.Slopes,N.Physical,N.SiteVeto,N.OpeningVeto,N.MaskVeto);
         if (!Built) return false;
+        if constexpr (std::is_same_v<FBelt,Wood::BeltMix>)
+        {
+            if (River)
+            {
+                if (!BankDraft || !Forest::ShowMidstory() || BankDraft->Id!=WorldId ||
+                    BankDraft->Field.Pin().Get()!=ValleyWorld.Get() || BankDraft->AdultPath.Num()!=ChannelPath.Num() ||
+                    !Surface || !Surface->IsQueryCollisionEnabled() || CreekPitch!=25. ||
+                    BankDraft->Offset!=66049 || BankDraft->Nodes!=CreekNodes.Num()) return false;
+                const auto* Section=Surface->GetProcMeshSection(0);
+                if (!Section || !Section->bEnableCollision ||
+                    Section->ProcVertexBuffer.Num()<BankDraft->Offset+BankDraft->Nodes) return false;
+                // Bind actual post-carve vertices to the exact float queries used by BedAt.
+                TMap<FIntPoint,int32> Index;
+                Index.Reserve(BankDraft->Nodes);
+                for (int32 K=BankDraft->Offset;K<BankDraft->Offset+BankDraft->Nodes;++K)
+                {
+                    const auto& V=Section->ProcVertexBuffer[K].Position;
+                    const FIntPoint At(FMath::RoundToInt(V.X/25.),FMath::RoundToInt(V.Y/25.));
+                    if (!CreekNodes.Contains(At) || FMath::Abs(V.X-25.*At.X)>.001 ||
+                        FMath::Abs(V.Y-25.*At.Y)>.001) return false;
+                    Index.Add(At,K);
+                }
+                if (Index.Num()!=BankDraft->Nodes) return false;
+                const auto Patch=[&](int I,int J){return Index.Contains(FIntPoint(I*16+8,J*16+8));};
+                const auto Base=[&](int I,int J){return .01*Section->ProcVertexBuffer[(J+128)*257+I+128].Position.Z;};
+                const auto Fine=[&](int I,int J)->std::optional<Wood::BankBed::Vertex>{
+                    const FIntPoint At(I,J);
+                    const auto* K=Index.Find(At);
+                    if (!K) return {};
+                    const auto& V=Section->ProcVertexBuffer[*K];
+                    const auto& P=CreekNodes.FindChecked(At);
+                    const auto Node=Wood::FreshBank::Packed(P.W,P.X,V.UV1.X,V.UV1.Y,MouthDepth.Contains(At));
+                    if (!Node || !Node->Valid()) return Wood::BankBed::Vertex{};
+                    return Wood::BankBed::Vertex{V.Position.Z*.01,Node->Z,Node->Upper};
+                };
+                const auto& LandGrid=*ValleyWorld;
+                const auto& Course=BankDraft->AdultPath;
+                const Wood::BankStand::Permit Permit{BankDraft->Ticket,Wood::BankStand::ParentStamp(Plan.Rows()),
+                    LandGrid.Field.Seed,LandGrid.Producer,Digest,LandGrid.Field.Seed,Wood::BankStand::Revision,true,true,true};
+                const auto Seat=[&](double X,double Y,double R,double Crown,unsigned Code,double Scale)
+                    ->std::optional<Wood::BankStand::Seat>{
+                    if (!Vacant(RockMasks,X,Y,R)) return Wood::BankStand::Seat{};
+                    const auto Q=Wood::BankBed::Inspect(X,Y,R,Crown,Code,Scale,Patch,Fine,Base);
+                    if (!Q.Dry) return Q;
+                    if (Wood::BankBed::Flood({Course.GetData(),size_t(Course.Num())},X,Y,Q.Z-Q.Below,R))
+                        return Wood::BankStand::Seat{};
+                    return Q;
+                };
+                if (!RiverPlan.Begin(Permit,LandGrid,Plan,{Course.GetData(),size_t(Course.Num())}) ||
+                    !RiverPlan.Step(Permit,LandGrid,Seat,Wood::BankStand::MaxTrials)) return false;
+                const auto Rows=RiverPlan.Resolve(Permit,LandGrid);
+                if (!Rows) return false;
+                unsigned Mature[2]={};
+                for (const auto& Q:*Rows)
+                    if (Q.Section.Distance<13. && Art::Find(Q.Row.Tree.Form)->Class==Art::Age::Mature)
+                        ++Mature[Q.Section.Side>0];
+                UE_LOG(LogTemp,Display,TEXT("WOODLAND_RIVER proposal=%d mature_inside13=%u,%u base=%016llx"),
+                    int(Rows->size()),Mature[0],Mature[1],uint64(Permit.Parents));
+                if (!Mature[0] || !Mature[1] || !RiverPlan.Merge(Permit,LandGrid,Plan,*Parents)) return false;
+            }
+        }
+        uint64 Control=14695981039346656037ull;
         for (const auto& Row:Plan.Rows())
+        {
+            if (River && !RiverPlan.Find(Row.Tree.Id))
+            {
+                const auto* Crown=Art::CrownFor(Row.Tree.Form,Row.Tree.Id);
+                const auto Key=Row.Tree.Form*4+(Crown ? Crown->Slot : 0u);
+                Control=((Control^Row.Tree.Id)*1099511628211ull^Key)*1099511628211ull;
+            }
             if (!Admit(&Row.Tree,Row.Growth,Row.Slope))
             {
                 UE_LOG(LogTemp,Error,TEXT("WOODLAND_ROW rejected=%llu form=%u"),uint64(Row.Tree.Id),Row.Tree.Form);
                 return false;
             }
+        }
         if (N.Physical!=unsigned(Physical.Num()) || !N.Slopes || OnSlopes!=N.Slopes ||
             N.Original+N.Added!=unsigned(Total)) return false;
         const uint64 SignedStand=MixedWoods ?
@@ -175,7 +263,7 @@ bool AIsland::PlantWildwood()
              Digest==0x996ef6ceu ? 0xbd81ec3a3c469280ull : 0x0e1d287073a85e52ull) :
             Digest==0x845b1ddbu ? 0x31ed407bb990c6e7ull :
             Digest==0x996ef6ceu ? 0x152a9ba990d7c5c1ull : 0x9df10d92daf25f0bull;
-        if (Identity!=SignedStand)
+        if ((River ? Control : Identity)!=SignedStand)
         {
             UE_LOG(LogTemp,Error,TEXT("WILDWOOD_BELT rejected digest=%08x trees=%d ids=%016llx"),Digest,Total,Identity);
             return false;
@@ -189,7 +277,6 @@ bool AIsland::PlantWildwood()
     UStaticMesh* HillMesh=nullptr;
     if (Recipe.ForestVersion)
     {
-        namespace Wood=Verdant::Biosphere::Woodland;
         if (!(MixedWoods ? Establish.operator()<Wood::BeltMix>() : Establish.operator()<Wood::Belt>())) return false;
         // Slope placements depend on deeper wood at every LOD. Never use
         // the original shallow roots or publish invisible collision here.
@@ -214,7 +301,8 @@ bool AIsland::PlantWildwood()
             if (P && !Admit(&*P,Growth,false)) return false;
         }
     }
-    if (!Parents->Freeze(*ValleyWorld) || Parents->Count()!=size_t(Total)) return false;
+    if (!(River ? Parents->Current(*ValleyWorld) : Parents->Freeze(*ValleyWorld)) ||
+        Parents->Count()!=size_t(Total)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     namespace Study=Verdant::Biosphere::Lineage;
     if (MixedWoods && Forest::ReviewLayer(TEXT("RidgeMeasure")) && Study::Eligible(*ValleyWorld))
@@ -413,6 +501,38 @@ bool AIsland::PlantWildwood()
             Group->AddInstances(Rows,false,false,false);
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+            if (River)
+            {
+                const auto& ShapesOnBody=Spruce->GetBodySetup()->AggGeom.SphylElems;
+                if (ShapesOnBody.Num()!=1 || Spruce->GetBodySetup()->AggGeom.GetElementCount()!=1 ||
+                    !Trunks->IsQueryCollisionEnabled() || Trunks->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
+                    !GetActorScale3D().Equals(FVector::OneVector,.00001)) return false;
+                const auto& Shape=ShapesOnBody[0];
+                const auto Vec=[](const FVector& V)->Wood::PlantContact::Vector{return {V.X,V.Y,V.Z};};
+                for (const auto& At:RiverRows)
+                {
+                    if (At.Group!=DisplayKey) continue;
+                    const auto& P=At.Site->Row.Tree;
+                    FTransform Shown;
+                    const auto* Body=Trunks->GetBodyInstance(NAME_None,false,At.Body);
+                    if (!Body || !Body->IsValidBodyInstance() || !Group->GetInstanceTransform(At.Visual,Shown,true) ||
+                        !Body->Scale3D.Equals(FVector(P.Scale),.00001)) return false;
+                    const auto Local=Shown.GetRelativeTransform(GetActorTransform());
+                    auto Actual=Body->GetUnrealWorldTransform().GetRelativeTransform(GetActorTransform());
+                    Actual.SetScale3D(Body->Scale3D);
+                    const auto Axis=Actual.TransformVectorNoScale(Shape.Rotation.RotateVector(FVector::UpVector));
+                    const Wood::BankStand::Mounted Mount{
+                        {P.Id,P.Form,Vec(Local.GetLocation()*.01),Vec(Local.GetScaledAxis(EAxis::X)),
+                         Vec(Local.GetScaledAxis(EAxis::Y)),Vec(Local.GetScaledAxis(EAxis::Z))},
+                        Vec(Actual.TransformPosition(Shape.Center)*.01),Vec(Axis),
+                        .01*Shape.Radius*Body->Scale3D.X,.01*(Shape.Length+2.*Shape.Radius)*Body->Scale3D.Z};
+                    if (!Wood::BankStand::Aligned(P,Mount)) return false;
+                    ++ConfirmedRiverRows;
+                    UE_LOG(LogTemp,Display,TEXT("WOODLAND_RIVER_SITE id=%llu form=%u side=%d xyz=%.4f,%.4f,%.4f axis_m=%.4f along_m=%.4f grade=%.4f"),
+                        uint64(P.Id),P.Form,At.Site->Section.Side,P.X,P.Y,P.Z,At.Site->Section.Distance,
+                        At.Site->Section.Along,At.Site->Ground.Grade);
+                }
+            }
             if (MixedWoods)
             {
                 const auto* Profile=Seats::Find(TCHAR_TO_UTF8(*Display->GetName()));
@@ -520,6 +640,9 @@ bool AIsland::PlantWildwood()
             else ++Missing;
         }
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
+        if (River && (Missing || !Certified || !Midstory || !ConfirmedRiverRows ||
+            ConfirmedRiverRows!=RiverRows.Num() || Total!=8922+ConfirmedRiverRows ||
+            Physical.Num()!=8594+ConfirmedRiverRows)) return false;
     }
     WoodlandParents=Parents;
     if (Midstory && Certified)

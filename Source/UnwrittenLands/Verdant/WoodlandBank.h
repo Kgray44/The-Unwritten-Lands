@@ -14,6 +14,7 @@ struct FWoodlandBank
     TMap<FIntPoint,FVector2D> Masks;
     int32 Offset=0,Nodes=0;
     Reader Plan;
+    TArray<Coast::RillPoint> AdultPath;
     uint64 Ticket=0;
 
     static TSharedPtr<FWoodlandBank> Claim(AIsland& Island)

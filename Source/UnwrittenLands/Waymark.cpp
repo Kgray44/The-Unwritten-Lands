@@ -56,7 +56,7 @@ bool CoveRecipe(const FIslandRecipe& Recipe,uint32 Digest)
 bool CompatibleForest(const UWaymark& Mark)
 {
     const auto& R=Mark.Recipe;
-    return Verdant::CoveSelection::ForestMark(Mark.Schema,R.ForestVersion,R.Version,R.Seed,Mark.TerrainDigest);
+    return Verdant::CoveSelection::ForestMark(Mark.Schema,R.ForestVersion,R.Version,R.Seed,Mark.TerrainDigest,R.BankEdition);
 }
 
 bool CoveReady(const AIsland& Island)
@@ -125,7 +125,7 @@ TArray<FString> WaymarkSlots()
 UWaymark* Capture(AIsland* Island)
 {
     UWaymark* Mark = NewObject<UWaymark>();
-    Mark->Schema = 1+Island->Recipe.ForestVersion;
+    Mark->Schema = Island->Recipe.WaymarkSchema();
     Mark->Region = RegionName(Island->GetWorld());
     Mark->AuthoredRevision = Island->AuthoredRevision;
     Mark->WorldId = Island->WorldId;
@@ -275,7 +275,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         !Destination.WorldId.IsValid() || Destination.Recipe.Version<1 ||
         // One live world cannot simultaneously identify two signed surveys.
         (Ready && WorldId==Destination.WorldId && Destination.Recipe.Version==Terra::Valley::Recipe &&
-         (Digest!=Destination.TerrainDigest || Recipe.ForestVersion!=Destination.Recipe.ForestVersion)) ||
+         (Digest!=Destination.TerrainDigest || Recipe.ForestVersion!=Destination.Recipe.ForestVersion ||
+          Recipe.BankEdition!=Destination.Recipe.BankEdition)) ||
         (Destination.Recipe.Version==Terra::Valley::Recipe &&
          Verdant::CoveSelection::ForestSeed(uint32(Destination.Recipe.Seed)) &&
          (!(TreeCover>0.f) || !Spruce || !Boulder)) ||
@@ -299,7 +300,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     const uint32 Expected = Destination.TerrainDigest==0 && Destination.LocalPosition.IsZero()
         ? RecipeDigest(Destination.Recipe) : Destination.TerrainDigest;
     const bool Reuse = Ready && WorldId==Destination.WorldId && Expected==Digest &&
-        Recipe.ForestVersion==Destination.Recipe.ForestVersion &&
+        Recipe.ForestVersion==Destination.Recipe.ForestVersion && Recipe.BankEdition==Destination.Recipe.BankEdition &&
         Recipe.Seed==Destination.Recipe.Seed && Recipe.Version==Destination.Recipe.Version &&
         Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
     const bool ChangingValley=Previous.Version==Terra::Valley::Recipe ||
@@ -561,7 +562,9 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     Mark->Recipe.ForestVersion=ForestSeed(Entry->Seed) && Island->TreeCover==.64f &&
         Verdant::Wildwood::NewStand() ?
         (Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")) ? 1 : 2) : 0;
-    Mark->Schema=1+Mark->Recipe.ForestVersion;
+    Mark->Recipe.BankEdition=Mark->Recipe.ForestVersion==2 && Entry==&Verdant::CoveSelection::Wildwood &&
+        Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBankStand")) ? 1 : 0;
+    Mark->Schema=Mark->Recipe.WaymarkSchema();
     Mark->Recipe.Seed=int32(Entry->Seed);
     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest);
     // Visit rebuilds and verifies this exact geography before saving.
@@ -671,6 +674,7 @@ void AHorizonController::NewIsland()
     Mark->WorldId=FGuid::NewGuid();
     Mark->Recipe.Version=FMath::Clamp(Island->NewWorldVersion,1,Coast::LatestRecipe);
     Mark->Recipe.ForestVersion=0;
+    Mark->Recipe.BankEdition=0;
     Mark->Schema=1;
     Mark->Recipe.Seed=int32(Mark->WorldId.A);
     Mark->TerrainDigest=AIsland::RecipeDigest(Mark->Recipe);

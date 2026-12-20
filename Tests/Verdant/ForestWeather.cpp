@@ -26,6 +26,11 @@ int main()
         assert(!ForestMark(2,0,8,e.Seed,e.Digest));
         assert(!ForestMark(2,2,8,e.Seed,e.Digest));
         assert(ForestMark(3,2,8,e.Seed,e.Digest));
+        assert(ForestMark(4,2,8,e.Seed,e.Digest,1)==(e.Digest==Wildwood.Digest));
+        assert(!ForestMark(4,2,8,e.Seed,e.Digest));
+        assert(!ForestMark(3,2,8,e.Seed,e.Digest,1));
+        assert(!ForestMark(4,2,8,e.Seed,e.Digest,2));
+        assert(!ForestMark(4,1,8,e.Seed,e.Digest,1));
         assert(!ForestMark(3,1,8,e.Seed,e.Digest));
         assert(!ForestMark(3,2,8,e.Seed,e.Digest^1));
         assert(!ForestMark(2,1,7,e.Seed,e.Digest));
