@@ -42,6 +42,38 @@ def payload(frame, **values):
 
 
 class MotionTest(unittest.TestCase):
+    def test_screen_stamp_break_is_not_a_physical_edit(self):
+        event = "MOTION_LEAD f=2 id=14 from=11.1 to=12.0 reset=0 awake=1 trackReset=1 screenGap=1"
+        gap = payload(2,uvReset=1,uvSourceGap=1,uvScreenAdvance=-1,
+                      uvMaxCm=0,uvRefCm=-1,uvErrCm=-1,uvWorst=-1)
+        gap[2] = gap[2].replace("pair=1","pair=0").replace("gen=7","gen=8")
+        data = payload(1) + gap + [event]
+        r = rows(data)[1]
+        self.assertEqual(r["submission"]["state"],"interrupted")
+        self.assertEqual(r["status"],"reset_or_gap")
+        self.assertEqual(r["lead_event"]["reset"],0)
+        summary = Motion.summarize(Motion.parse(data))["tracks"]["2/Lead_14"]
+        self.assertEqual(summary["lead_events"],dict(observed=1,physical=0,track=1,screen_gap=1,track_only=1))
+        for fault in ("uvReset=1","uvSourceGap=1","pair=0"):
+            broken = gap.copy()
+            broken[2] = broken[2].replace(fault,fault[:-1]+("0" if fault[-1]=="1" else "1"))
+            with self.assertRaises(ValueError):
+                rows(broken+[event])
+
+    def test_lead_reset_schema_and_sparse_rows(self):
+        old = "MOTION_LEAD f=2 id=14 from=11.1 to=12.0 reset=0 awake=0"
+        new = old+" trackReset=0 screenGap=0"
+        data = payload(1)+payload(2)
+        self.assertNotIn("lead_event",rows(data+[old])[1])
+        self.assertNotIn("lead_event",rows(data+[new])[0])
+        self.assertNotIn("lead_event",rows(data+[new.replace("id=14","id=15")])[1])
+        self.assertEqual(rows(data+[new])[1]["lead_event"]["trackReset"],0)
+        for problem in ([old,new],[new,new],[new+" screenGap=0"],[old+" trackReset=1"],
+                        [old+" screenGap=0"],[new.replace("screenGap=0","screenGap=1")],
+                        [new.replace("reset=0","reset=1")],[new.replace("awake=0","awake=2")]):
+            with self.assertRaises(ValueError):
+                rows(data+problem)
+
     def test_hem_triangle_offsets(self):
         def triangle(frame, **override):
             fields = dict(uvTriangle="419,439,440", uvWorst=2)

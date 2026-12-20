@@ -29,10 +29,40 @@ def decode(x, y, width, height):
     return axis(x, width), axis(y, -height)
 
 
+def lead_event(body):
+    """Optical invalidation is separate from physical layout continuity."""
+    fields = re.findall(r"(\w+)=([^\s]+)", body)
+    event = dict(fields)
+    if "trackReset" not in event and "screenGap" not in event:
+        return None  # historical logs have no optical decision
+    required = ("reset", "awake", "trackReset", "screenGap")
+    if (len(fields) != len(event) or not all(event.get(k) in ("0", "1") for k in required)
+            or not re.fullmatch(r"\d+", event.get("f", ""))
+            or not re.fullmatch(r"[1-9]\d*", event.get("id", ""))
+            or not all(re.fullmatch(r"[1-9]\d*\.[01]", event.get(k, "")) for k in ("from", "to"))):
+        raise ValueError("incomplete or ambiguous lead invalidation")
+    for k in required:
+        event[k] = int(event[k])
+    if (event["reset"] or event["screenGap"]) and not event["trackReset"]:
+        raise ValueError("physical reset or screen gap paired across a lead boundary")
+    return event
+
+
 def parse(lines):
     views, points, gpu, buffers = {}, {}, {}, {}
     drops = Counter()
+    leads, legacy = {}, False
     for line in lines:
+        if "MOTION_LEAD " in line:
+            event = lead_event(line.split("MOTION_LEAD ", 1)[1])
+            if event is None:
+                legacy = True
+            elif int(event["f"]):
+                index = int(event["f"]), "Lead_"+event["id"]
+                if index in leads:
+                    raise ValueError(f"ambiguous lead submission {index}")
+                leads[index] = event
+            continue
         match = re.search(r"\bRAD_(START|VIEW|POINT|GPU|DROP|BUFFER|STOP) (.*)$", line)
         if not match:
             continue
@@ -60,6 +90,19 @@ def parse(lines):
         table[key] = row
     if not views:
         raise ValueError("no RAD_VIEW observations")
+    if leads and legacy:
+        raise ValueError("mixed legacy and extended lead records")
+    if leads:
+        for (f, key, tag), point in points.items():
+            event = leads.get((f,tag))
+            if not event:
+                continue  # sleeping frames need not publish
+            if int(point["vertex"]) != 48 or "uvReset" not in point:
+                raise ValueError(f"missing submitted ring {f}/{tag}")
+            if event["trackReset"] and (point["uvReset"] != "1" or point["pair"] != "0" or
+                    point.get("uvSourceGap") != "1"):
+                raise ValueError(f"lead invalidation lost before observation {f}/{tag}")
+            point["lead_event"] = event
     return views, points, gpu, buffers, drops
 
 
@@ -143,6 +186,8 @@ def observations(views, points, gpu):
         shape = submitted_shape(point, view)
         if shape is not None:
             row["submission"] = shape
+        if "lead_event" in point:
+            row["lead_event"] = point["lead_event"]
         prior = frame-1, view_id, tag
         status = "missing"
         if key in gpu:
@@ -209,6 +254,12 @@ def summarize(data, first=0, last=2**64, tag=None):
             flex_at_least_half_px=Counter(r["status"] for r in moving),
             full_error_px=quantiles([r["full_error"] for r in vectors]),
             rigid_error_px=quantiles([r["rigid_error"] for r in vectors]))
+        events = [r["lead_event"] for r in rows if "lead_event" in r]
+        if events:
+            result[f"{key}/{name}"]["lead_events"] = dict(
+                observed=len(events), physical=sum(e["reset"] for e in events),
+                track=sum(e["trackReset"] for e in events), screen_gap=sum(e["screenGap"] for e in events),
+                track_only=sum(e["trackReset"] and not e["reset"] for e in events))
         if any("submission" in r for r in rows):
             def state(r):
                 return r.get("submission", {}).get("state", "unobserved")
