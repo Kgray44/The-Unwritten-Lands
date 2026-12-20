@@ -308,7 +308,7 @@ private:
     }
     struct FModel
     {
-        FMesh Solid,Housing,Bulb;
+        FMesh Solid,Housing,Bulb,FlowNeedle;
         TWeakObjectPtr<UPointLightComponent> Glow;
         TWeakObjectPtr<UMaterialInstanceDynamic> Glass;
         Part Shape{};
@@ -318,7 +318,7 @@ private:
         void Clear()
         {
             if (auto* Light=Glow.Get()) Light->DestroyComponent();
-            Drop(Bulb); Drop(Housing); Drop(Solid);
+            Drop(Bulb); Drop(Housing); Drop(Solid); Drop(FlowNeedle);
             *this=FModel{};
         }
     };
@@ -545,6 +545,14 @@ private:
             {
                 DrawDevice(Body,P);
                 DrawPosts(Body);
+                if (P.Type==Kind::Battery)
+                {
+                    DrawChargeNeedle(Fixture);
+                    Millwright::FJoinery Flow;
+                    const auto Pivot=-FVector::ForwardVector*6.77;
+                    Flow.Rail(Pivot,Pivot-FVector::UpVector*3.83,.48,.33,Millwright::Gunmetal);
+                    Model.FlowNeedle=Mount(Flow,Tint);
+                }
                 if (P.Type==Kind::Switch)
                 {
                     DrawKnife(Fixture);
@@ -591,8 +599,28 @@ private:
                     Housing->SetRelativeLocationAndRotation(Centre+Fixed.RotateVector(KnifePivot),
                         Fixed*FQuat(FVector::RightVector,(2.*Model.Blade.At-1.)*KnifeAngle));
             }
+            else if (P.Type==Kind::Battery)
+            {
+                const double Fraction=P.Id && C.Power.CellId==P.Id ? C.Power.StoredJ/Copper::PackDC::CapacityJ : 0.;
+                if (Moved || Model.Blade.At!=Fraction)
+                    Housing->SetRelativeLocationAndRotation(Centre,Fixed*FQuat(FVector::ForwardVector,1.08-2.16*Fraction));
+                Model.Blade.At=Fraction;
+            }
             else if (Moved) Housing->SetRelativeLocationAndRotation(Centre,Fixed);
             if (Housing->IsVisible()!=Show) Housing->SetVisibility(Show);
+        }
+        if (auto* Needle=Model.FlowNeedle.Get())
+        {
+            const auto& Power=C.Power;
+            const bool Live=!Tint && C.Network.Valid && !Power.Trip && P.Id==Power.CellId;
+            const double Amps=Live ? C.Network.Motor.Mode(Power.Omega,Power.RotorRadS,Power.StoredJ)
+                .CellA(Power.Omega,Power.RotorRadS) : 0.;
+            const double Goal=.61*FMath::Atan(2.*Amps),Before=Model.Filament.At;
+            Model.Filament.To(Goal,24.,Seconds);
+            Cooling|=Model.Filament.Moving(Goal);
+            if (Moved || Before!=Model.Filament.At)
+                Needle->SetRelativeLocationAndRotation(Centre,Fixed*FQuat(FVector::ForwardVector,Model.Filament.At));
+            if (Needle->IsVisible()!=Show) Needle->SetVisibility(Show);
         }
         if (auto* Orb=Model.Bulb.Get())
         {

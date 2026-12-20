@@ -46,6 +46,7 @@ int main()
     };
     auto Face=[](double Y,double Z){return Sight{{-180,Y,Z},{1,0,0}};};
     static_assert(TrayLayout::Count>=12 && Catalog[10]==Kind::Switch && Catalog[11]==Kind::Motor);
+    static_assert(TrayLayout::Count>=13 && Catalog[12]==Kind::Battery);
     for (double W:{480.,640.,960.,1280.,2560.})
     for (double Scale:{.8,1.,1.3})
     {
@@ -87,6 +88,38 @@ int main()
         assert(Hand.Confirm(S,Bench,Old).Status==Result::Rejected);
     }
     assert(Bench.Commits==0 && Bench.Parts->Built.Count==0);
+    {
+        auto Sample=S;
+        Tray.Select(11);
+        Tray.Step(1);
+        assert(Tray.Selection()==12);
+        Tray.Press(Sample);
+        const auto Pick=Tray.Release(Sample);
+        assert(Pick && Pick->Raw.Type==Kind::Battery);
+        Tray.Step(1);
+        assert(Tray.Selection()==13%TrayLayout::Count);
+        Tray.Step(-1);
+        assert(Tray.Selection()==12);
+        assert(Sample.Installed.Put(Make(Kind::Battery)));
+        const auto Key=Sample.Installed.Parts[0].Id;
+        auto& ReadingNow=Sample.BySlot[0];
+        assert(!BatteryReading(Sample,Key));
+        ReadingNow.Owner=Key;
+        ReadingNow.StoredJ=0.;
+        assert(BatteryReading(Sample,Key)==&ReadingNow && !MotorReading(Sample,Key));
+        assert(BatteryReading(Sample,Key)->StoredJ==0.);
+        ReadingNow.BatteryA=-1.;
+        assert(BatterySupplying(Sample));
+        ReadingNow.BatteryA=NAN;
+        assert(!BatterySupplying(Sample));
+        ReadingNow.BatteryA=-1.;
+        ReadingNow.Owner=Key+1;
+        assert(!BatterySupplying(Sample));
+        assert(!BatteryReading(Sample,Key));
+        ReadingNow.Owner=Key;
+        Sample.Read.Status=Result::Rejected;
+        assert(!BatteryReading(Sample,Key));
+    }
     {
         auto Sample=S;
         assert(Sample.Installed.Put(Make(Kind::Motor)));

@@ -74,6 +74,15 @@ void Silhouette(Kind Type,Stroke Line)
     case Kind::Lamp:
         Ring(0,-5,10); Line(-5,4,-4,10); Line(5,4,4,10);
         Line(-5,10,5,10); Line(-4,14,4,14); Line(-4,-6,0,-2); Line(0,-2,4,-6); break;
+    case Kind::Battery:
+        // Raised posts and polarity cut into a rectangular cell case.
+        Line(-15,-9,15,-9); Line(15,-9,15,12); Line(15,12,-15,12); Line(-15,12,-15,-9);
+        for (int X:{-8,8})
+        {
+            Line(X-3,-9,X-3,-14); Line(X-3,-14,X+3,-14); Line(X+3,-14,X+3,-9);
+            Line(X-4,1,X+4,1);
+        }
+        Line(-8,-3,-8,5); break;
     case Kind::Switch:
         Ring(-11,5,3,8); Ring(11,5,3,8); Line(-9,3,9,-10);
         Line(-16,5,-14,5); Line(14,5,16,5); break;
@@ -105,6 +114,30 @@ inline const Model::Reading* ControlMotorReading(const Model::Snapshot& S)
         Active=&Value;
     }
     return Active;
+}
+
+// Borrow only this frame's installed reading. The tray, selection and
+// history never keep charge or map it by slot across a topology change.
+inline const Model::Reading* BatteryReading(const Model::Snapshot& S,Model::Id Id)
+{
+    if (!Id || S.Read.Status!=Model::Result::Available) return nullptr;
+    const int I=S.Installed.Index(Id);
+    return I>=0 && S.Installed.Parts[I].Type==Kind::Battery && S.BySlot[I].Owner==Id ?
+        &S.BySlot[I] : nullptr;
+}
+
+inline bool BatterySupplying(const Model::Snapshot& S)
+{
+    if (S.Turning || S.Overload || S.Overcurrent || S.Read.Status!=Model::Result::Available ||
+        S.Installed.Count>MaxParts) return false;
+    for (int I=0;I<S.Installed.Count;++I)
+    {
+        const auto& P=S.Installed.Parts[I];
+        const auto& V=S.BySlot[I];
+        if (P.Type==Kind::Battery && P.Id && P.Id==V.Owner && V.BatteryA &&
+            std::isfinite(*V.BatteryA) && *V.BatteryA<0.) return true;
+    }
+    return false;
 }
 
 inline std::optional<double> ConvertedWatts(const Model::Reading& V)

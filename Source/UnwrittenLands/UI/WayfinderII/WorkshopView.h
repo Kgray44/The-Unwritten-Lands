@@ -154,6 +154,8 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         if (S.Overcurrent) Status+=TEXT("       Circuit tripped");
         else if (Lamps) Status+=FString::Printf(TEXT("       %s    %.2f W"),Lamps==1 ? TEXT("Lamp") : TEXT("Lamps"),Watts);
     }
+    else if (!Editable && BatterySupplying(S))
+        Status=TEXT("Battery supplying power     Open the load switch before editing");
     else if (!Editable)
         Status=S.Write.Status!=Model::Result::Available ? FString(UTF8_TO_TCHAR(S.Write.Detail)) : FString(TEXT("Part limit reached"));
     else
@@ -323,6 +325,26 @@ Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     return Ready ? Trial->Key : Model::Token{};
 }
 
+inline void InstrumentRows(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,
+    double PointerY,double TrayTop,float Unit,const FString& Upper,const FString& Lower)
+{
+    const double Mid=Canvas.ClipX*.5;
+    const double Top=PointerY<.5*TrayTop ? TrayTop-61*Unit : 84*Unit;
+    auto Line=[&](const FString& Text,double Row,FLinearColor Tint){
+        auto* Font=GEngine->GetMediumFont();
+        float W=0.f,H=0.f;
+        HUD.GetTextSize(Text,W,H,Font,1.f);
+        const float Factor=FMath::Min3(1.25f*Ink.Scale,610.f*Unit/FMath::Max(W,1.f),21.f*Unit/FMath::Max(H,1.f));
+        FCanvasTextItem Item(FVector2D(Mid,Top+Row*Unit),FText::FromString(Text),Font,Tint);
+        Item.bCentreX=Item.bCentreY=true;
+        Item.Scale=FVector2D(Factor,Factor);
+        Canvas.DrawItem(Item);
+    };
+    Inlay(HUD,Ink,Mid,Top,322*Unit,50*Unit,Unit);
+    Line(Upper,14.,Ink.Brass);
+    Line(Lower,36.,Ink.Ivory);
+}
+
 // Only the hovered motor owns this readout. Its post convention is positive
 // current into post 0 and voltage from post 0 to post 1. Converted power is
 // electromagnetic torque times angular velocity, before mechanical losses.
@@ -337,21 +359,27 @@ inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
         *Signed(V.MotorV),*Signed(V.MotorA),*Signed(Power));
     const FString Rotor=FString::Printf(TEXT("Rotor    %s rpm       Torque    %s N\u00b7m"),
         *Signed(V.Rpm),*Signed(V.MotorNm));
-    const double Mid=Canvas.ClipX*.5;
-    const double Top=PointerY<.5*TrayTop ? TrayTop-61*Unit : 84*Unit;
-    auto Line=[&](const FString& Text,double Row,FLinearColor Tint){
-        auto* Font=GEngine->GetMediumFont();
-        float W=0.f,H=0.f;
-        HUD.GetTextSize(Text,W,H,Font,1.f);
-        const float Factor=FMath::Min3(1.25f*Ink.Scale,610.f*Unit/FMath::Max(W,1.f),21.f*Unit/FMath::Max(H,1.f));
-        FCanvasTextItem Item(FVector2D(Mid,Top+Row*Unit),FText::FromString(Text),Font,Tint);
-        Item.bCentreX=Item.bCentreY=true;
-        Item.Scale=FVector2D(Factor,Factor);
-        Canvas.DrawItem(Item);
-    };
-    Inlay(HUD,Ink,Mid,Top,322*Unit,50*Unit,Unit);
-    Line(Terminals,14.,Ink.Brass);
-    Line(Rotor,36.,Ink.Ivory);
+    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Terminals,Rotor);
+}
+
+inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
+    double PointerY,double TrayTop,float Unit)
+{
+    // Voltage and current have independent availability. A measured zero
+    // is idle, never an inference about how much energy is left.
+    const bool HasA=V.BatteryA && std::isfinite(*V.BatteryA);
+    const auto Flow=!HasA ? TEXT("Current unavailable") : *V.BatteryA>0. ? TEXT("Charging") :
+        *V.BatteryA<0. ? TEXT("Discharging") : TEXT("Idle");
+    const FString Amps=HasA ? FString::Printf(TEXT("%+.3f A"),*V.BatteryA) : TEXT("-- A");
+    const FString Volts=V.BatteryV && std::isfinite(*V.BatteryV) ?
+        FString::Printf(TEXT("%.3f V"),*V.BatteryV) : TEXT("-- V");
+    const FString Joules=V.StoredJ && std::isfinite(*V.StoredJ) && *V.StoredJ>=0. ?
+        FString::Printf(TEXT("%.2f J"),*V.StoredJ) : TEXT("-- J");
+    const FString Percent=V.ChargePct && *V.ChargePct>=0. && *V.ChargePct<=100. ?
+        FString::Printf(TEXT("%.1f%%"),*V.ChargePct) : TEXT("--%");
+    const auto Upper=FString::Printf(TEXT("Battery     %s       Stored    %s"),*Percent,*Joules);
+    const auto Lower=FString::Printf(TEXT("%s     %s       %s"),Flow,*Amps,*Volts);
+    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Upper,Lower);
 }
 
 inline FString Readings(const Model::Snapshot& S,Model::Id PartId)

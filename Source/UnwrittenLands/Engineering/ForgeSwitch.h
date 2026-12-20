@@ -33,8 +33,18 @@ struct Knife
     {
         // A late frame can span contact closure. Commit each old load
         // first. Only the next 120 Hz step may consume the new topology.
-        if (!C.Power.Turning) { Advance(C,Seconds); return true; }
-        return C.Power.Advance(C.Built,C.Network,Seconds,[&](double Dt){ Advance(C,Dt); });
+        if (!C.Power.Turning && !C.Power.Electric)
+        {
+            if (!C.Power.CellId || !C.Network.Valid || C.Power.Trip) { Advance(C,Seconds); return true; }
+            // An idle switch can wake an independent load partway through a frame.
+            C.Power.Electric=true;
+        }
+        return C.Power.Advance(C.Built,C.Network,Seconds,[&](double Dt)
+        {
+            Advance(C,Dt);
+            // Carry the frame remainder even while the jaws are still open.
+            if (Pending && C.Power.CellId && !C.Power.Trip) C.Power.Electric=true;
+        });
     }
 
     bool Advance(Composer& C,double Seconds)

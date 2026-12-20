@@ -164,12 +164,14 @@ public:
             Out.State=Reject(Reason::BadState,"No valid DC reading");
             return Out;
         }
-        const auto& D=N.Motor;
+        const auto& D=N.Motor.Mode(M.Omega,M.RotorRadS,M.StoredJ);
         std::optional<double> Value;
-        if (D.Rotor>=0)
+        if (D.Rotor>=0 || D.Cell>=0)
         {
-            if (D.Rotor>=L.Count || D.Gen<0 || D.Gen>=L.Count ||
-                L.Parts[D.Rotor].Type!=Kind::Motor || L.Parts[D.Gen].Type!=Kind::Generator)
+            if (D.Rotor>=L.Count || D.Gen>=L.Count || D.Cell>=L.Count || (D.Cell<0 && D.Gen<0) ||
+                (D.Rotor>=0 && L.Parts[D.Rotor].Type!=Kind::Motor) ||
+                (D.Gen>=0 && L.Parts[D.Gen].Type!=Kind::Generator) ||
+                (D.Cell>=0 && (L.Parts[D.Cell].Type!=Kind::Battery || L.Parts[D.Cell].Id!=M.CellId || M.Trip)))
             {
                 Out.State=Reject(Reason::BadState,"Check motor and generator");
                 return Out;

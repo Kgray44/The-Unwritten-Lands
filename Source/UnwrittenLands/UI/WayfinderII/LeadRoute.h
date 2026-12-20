@@ -13,8 +13,72 @@ inline bool HasMotor(const Layout& L)
     for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Motor) return true;
     return false;
 }
+inline bool HasBattery(const Layout& L)
+{
+    for (int I=0;I<L.Count;++I) if (L.Parts[I].Type==Kind::Battery) return true;
+    return false;
+}
+
+// A switch's role is determined by its wiring, never tray order or location.
+// Match both orientations of every installed lead. Leave custom circuits alone.
+inline std::optional<CircuitHint> BatteryHint(const Layout& L)
+{
+    Model::Id G=0,B=0,Lamp=0,Knives[2]={};
+    int N=0;
+    for (int I=0;I<L.Count;++I)
+    {
+        const auto& P=L.Parts[I];
+        if (!P.Terminal()) continue;
+        if (P.Type==Kind::Switch)
+        {
+            if (N==2) return {};
+            Knives[N++]=P.Id;
+            continue;
+        }
+        if (P.Type!=Kind::Battery && P.Type!=Kind::Generator && P.Type!=Kind::Lamp) return {};
+        auto& Id=P.Type==Kind::Battery ? B : P.Type==Kind::Generator ? G : Lamp;
+        if (Id) return {};
+        Id=P.Id;
+    }
+    if (!B || !N || N!=int(G!=0)+int(Lamp!=0) || L.Wires>=3*N) return {};
+    std::optional<CircuitHint> Next;
+    for (int Option=0;Option<N;++Option)
+    {
+        const auto A=Knives[Option],D=Knives[N-1-Option];
+        const CircuitHint Steps[]={
+            {{0,G,A,0,0},"Try generator + to charge switch +"},
+            {{0,A,B,1,0},"Try charge switch - to battery +"},
+            {{0,B,G,1,1},"Try battery - to generator -"},
+            {{0,B,D,0,0},"Try battery + to lamp switch +"},
+            {{0,D,Lamp,1,0},"Try lamp switch - to lamp +"},
+            {{0,Lamp,B,1,1},"Try lamp - to battery -"}};
+        const int First=G ? 0 : 3,End=Lamp ? 6 : 3;
+        bool Found[6]={};
+        int Matched=0;
+        for (int I=0;I<L.Wires;++I)
+        {
+            const auto& W=L.Cables[I];
+            for (int K=First;K<End;++K)
+            {
+                const auto& Q=Steps[K].Pair;
+                if (!Found[K] && W.Uses(Q.A,Q.From) && W.Uses(Q.B,Q.To))
+                { Found[K]=true; ++Matched; break; }
+            }
+        }
+        if (Matched!=L.Wires) continue;
+        for (int K=First;K<End;++K) if (!Found[K])
+        {
+            if (Next && Next->Pair!=Steps[K].Pair) return {};
+            Next=Steps[K];
+            break;
+        }
+    }
+    return Next;
+}
+
 inline std::optional<CircuitHint> StarterHint(const Layout& L)
 {
+    if (HasBattery(L)) return BatteryHint(L);
     Model::Id G=0,S=0,B=0;
     bool Motor=false;
     for (int I=0;I<L.Count;++I)

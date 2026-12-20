@@ -144,6 +144,10 @@ struct Workbench
             return {Result::Pending,Reason::Busy,"Finish or cancel the current action"};
         if (C.Revision==std::numeric_limits<Id>::max()) return Reject(Reason::Limit,"Revision exhausted");
         const auto& L=C.Built;
+        if ((Op==Operation::Remove && C.Power.StoredJ>0. && Item==C.Power.CellId) ||
+            (Op==Operation::Undo && C.Past>0 && !C.Power.Keeps(C.Undo[C.Past-1])) ||
+            (Op==Operation::Redo && C.Future>0 && !C.Power.Keeps(C.Redo[C.Future-1])))
+            return Reject(Reason::Busy,"Discharge the battery before removal");
         if (Op==Operation::Starter)
             return L.Count ? Reject(Reason::Busy,"Starter needs an empty bench") : Gate;
         if (Op==Operation::Undo)
@@ -154,6 +158,7 @@ struct Workbench
         {
             if (C.Power.Braking) return {Result::Pending,Reason::Moving,"Brake settling"};
             if (!C.Power.Turning && !C.Network.Valid) return Reject(Reason::BadGeometry,C.Network.Why);
+            if (C.Network.Root<0) return Reject(Reason::BadGeometry,"Fit a hand crank");
             return Gate;
         }
         const int At=L.Index(Item);
@@ -218,9 +223,9 @@ struct Workbench
     }
     double Advance(Grant G,double Seconds)
     {
-        if (!C.Power.Turning && !Blade.Pending) return 0.;
+        if (!C.Power.Turning && !C.Power.Electric && !Blade.Pending) return 0.;
         const double Start=C.Power.Debt;
-        const bool Running=C.Power.Turning;
+        const bool Running=C.Power.Turning || C.Power.Electric;
         if (!Blade.Tick(C,Seconds)) return 0.;
         if (G.Mode==Access::Edit) Refresh(G);
         Dirty=true;

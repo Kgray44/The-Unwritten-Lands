@@ -65,10 +65,49 @@ inline const double KnifeAngle=FMath::Atan2(6.68,1.19);
 inline void DrawDevice(Millwright::FJoinery& Out,const Part& P)
 {
     using namespace Millwright;
-    if (P.Type!=Kind::Lamp && P.Type!=Kind::Switch) return;
+    if (!P.PlateDevice()) return;
     ForgeArt::FPattern Turn{Out,7.};
     const FVector X=FVector::ForwardVector,Y=FVector::RightVector,Z=FVector::UpVector;
 
+    if (P.Type==Kind::Battery)
+    {
+        // Ribbed enamel accumulator, raised polarity badges on the posts.
+        Turn.Pin(X*5.,15.,4.,Gunmetal,40);
+        Turn.Pin(-X*1.3,13.7,8.6,Enamel,40);
+        for (double Depth : {-5.46,-4.35,1.78})
+            Out.Rim(X*Depth,13.3,14.3,.65,Bronze,40);
+        for (double Side : {-1.,1.})
+        {
+            for (int I=-2;I<=2;++I)
+            {
+                const auto Tab=-X*5.8+Y*(I*2.65)+Z*(Side*10.1);
+                Out.Rail(Tab-Y*.94,Tab+Y*.94,.47,.72,WiringArt::Rubber);
+            }
+            for (double Top : {-1.,1.})
+                Turn.Pin(-X*5.78+Y*(Side*9.75)+Z*(Top*6.53),.72,.84,Bronze,8);
+        }
+        const FVector Dial=-X*5.77;
+        Turn.Pin(Dial,5.5,.5,Cream,32);
+        Out.Rim(Dial,5.38,5.94,.89,Millwright::Copper,32);
+        // Lower sweep is a centre-zero current indicator. Raised + and
+        // minus marks distinguish charge and draw without relying on hue.
+        for (const double Side : {-1.,1.})
+        {
+            const auto Sign=Dial-X*.43-Z*2.1+Y*(Side*3.62);
+            Out.Rail(Sign-Y*.71,Sign+Y*.71,.24,.33,Gunmetal);
+            if (Side>0.) Out.Rail(Sign-Z*.71,Sign+Z*.71,.27,.33,Gunmetal);
+        }
+        Out.Rail(Dial-X*.39-Z*4.36,Dial-X*.39-Z*5.02,.31,.28,Gunmetal);
+        for (int I=0;I<=8;++I)
+        {
+            const double A=(I-4)*.27;
+            const auto Tick=Z*FMath::Cos(A)+Y*FMath::Sin(A);
+            const auto Face=Dial-X*.37;
+            Out.Rail(Face+Tick*(I%2 ? 4.38 : 3.87),Face+Tick*5.,.26,.27,
+                I==0 ? Vermilion : I==8 ? WiringArt::Guide : Gunmetal);
+        }
+        return;
+    }
     // Both castings share a 24 cm mounting flange and a turned cover.
     Turn.Pin(X*4.4,12.,5.2,Gunmetal,32);
     Turn.Ring(-5.84,1.95,6.03,11.39,Enamel,32);
@@ -119,6 +158,14 @@ inline void DrawDevice(Millwright::FJoinery& Out,const Part& P)
         Turn.Pin(Ear+X*.32,1.,1.91,Millwright::Copper,10);
         Turn.Pin(Ear-X*.78,.61,.43,Bronze);
     }
+}
+
+inline void DrawChargeNeedle(Millwright::FJoinery& Out)
+{
+    const auto Pivot=-FVector::ForwardVector*6.48;
+    Out.Rail(Pivot,Pivot+FVector::UpVector*4.12,.36,.29,Millwright::Vermilion);
+    ForgeArt::FPattern Turn{Out,7.};
+    Turn.Pin(Pivot,.82,.65,Millwright::Gunmetal,12);
 }
 
 inline void DrawKnife(Millwright::FJoinery& Out)

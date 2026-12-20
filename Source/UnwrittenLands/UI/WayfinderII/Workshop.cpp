@@ -336,6 +336,19 @@ class SWorkshop final : public SLeafWidget
         if (Key==EKeys::W) return {Action::Lead};
         if (Key==EKeys::R) return {Action::Rim};
         if (Key==EKeys::U) return {Action::Undo};
+        if (Key==EKeys::Gamepad_RightThumbstick)
+        {
+            // The right stick also aims. A click during pointer motion,
+            // another tool, or a stale edit must never accept history.
+            const auto State=Modifiers ? *Modifiers : FSlateApplication::Get().GetModifierKeys();
+            if (Mode!=Tool::Inspect || Measuring || Pull.Held() || ViewPending() || ViewButton.IsValid() ||
+                !HasMouseCapture() || Stick.SizeSquared()>.09 || State.IsShiftDown() || State.IsAltDown() ||
+                State.IsControlDown() || State.IsCommandDown()) return {};
+            const auto& Live=Host->Read();
+            if (Live.Seen!=Painted || Live.Write.Status!=Bench::Result::Available ||
+                Host->CanRedo(Live.Seen).Status!=Bench::Result::Available) return {};
+            return {Action::Redo};
+        }
         const auto Mods=Modifiers ? *Modifiers : FSlateApplication::Get().GetModifierKeys();
         if (Mods.IsControlDown() && (Key==EKeys::Z || Key==EKeys::Y))
             return {Key==EKeys::Y || Mods.IsShiftDown() ? Action::Redo : Action::Undo};
@@ -529,7 +542,8 @@ class SWorkshop final : public SLeafWidget
         Line(Ends,14.,Tint);
         Line(Stock,37.,Ink.Ivory);
         Line(Meter,60.,Ink.Mist);
-        if (S.Write.Status!=Bench::Result::Available) Help=TEXT("Brake before editing this wire");
+        if (S.Write.Status!=Bench::Result::Available) Help=Jig::BatterySupplying(S) ?
+            TEXT("Open the load switch before editing this wire") : TEXT("Brake before editing this wire");
         else if (Cut) Help=Pad ? TEXT("A   Remove this wire") : TEXT("Click to remove this wire");
         else Help=Pad ? TEXT("LB / RB   Slack - / + 5 cm      Remove tool   Cut wire") :
             TEXT("[ / ]   Slack - / + 5 cm      Del   Remove wire");
@@ -605,6 +619,9 @@ class SWorkshop final : public SLeafWidget
     }
     bool SameTarget(FKey Key) const
     {
+        if (Key==EKeys::Gamepad_RightThumbstick)
+            return Down.Op==Action::Redo && Pointer==PressPoint && Host->Read().Seen==Pressed &&
+                Resolve(Key)==Down;
         if (OnWire(Down.Op) && (Pointer!=PressPoint || Hover.Item!=Down.Item ||
             !OnWire(Hover.Op) || Hover.Index!=Down.Index)) return false;
         // Key-down fixes gauge versus slack. Shift can come up first.
@@ -783,7 +800,11 @@ class SWorkshop final : public SLeafWidget
                 return;
             }
             if (Seen!=Pressed || S.Write.Status!=Bench::Result::Available)
-            { Say(TEXT("Stop the drive and select the wire again")); return; }
+            {
+                Say(Jig::BatterySupplying(S) ? TEXT("Open the load switch and select the wire again") :
+                    TEXT("Stop the drive and select the wire again"));
+                return;
+            }
             if (GaugeEdit(Choice.Op))
             {
                 if (Mode!=Tool::Inspect || Cable.Connection.Id!=Id || SelectedWire!=Id) return;
@@ -1117,13 +1138,15 @@ public:
                 int(View.Turning),*View.BySlot[I].Rpm,Lamps,Total,int(View.Write.Status==Bench::Result::Available),Lit);
             return Lamps>0;
         }
-        if (Command==TEXT("BenchTrayMotor") || Command==TEXT("BenchTrayBrake") ||
+        if (Command==TEXT("BenchTrayBattery") ||
+            Command==TEXT("BenchTrayMotor") || Command==TEXT("BenchTrayBrake") ||
             Command==TEXT("BenchTrayBearing") ||
             Command==TEXT("BenchTraySwitch") || Command==TEXT("BenchTrayLamp") ||
             Command==TEXT("BenchTrayShaft") || Command==TEXT("BenchTrayCrank") || Command==TEXT("BenchTrayFlywheel"))
         {
             if (Bar.Cell<=0.) return false;
-            const Kind Wanted=Command.EndsWith(TEXT("Motor")) ? Kind::Motor :
+            const Kind Wanted=Command.EndsWith(TEXT("Battery")) ? Kind::Battery :
+                Command.EndsWith(TEXT("Motor")) ? Kind::Motor :
                 Command.EndsWith(TEXT("Brake")) ? Kind::Brake :
                 Command.EndsWith(TEXT("Bearing")) ? Kind::Bearing :
                 Command.EndsWith(TEXT("Shaft")) ? Kind::Shaft :
@@ -1141,6 +1164,89 @@ public:
             return Owner->GetOwningPlayerController()->ProjectWorldLocationToScreen(
                 Host->Frame().TransformPosition(Point),Pointer,true);
         };
+        if (Command.StartsWith(TEXT("BenchBank")))
+        {
+            // Test fixture coordinates only. Player hints use actual connections.
+            if (Command==TEXT("BenchBankSiteA")) return Aim(FVector(33.,25.,232.));
+            if (Command==TEXT("BenchBankSiteB")) return Aim(FVector(33.,65.,142.));
+            if (Command==TEXT("BenchBankSiteD")) return Aim(FVector(33.,125.,190.));
+            if (Command==TEXT("BenchBankSiteL")) return Aim(FVector(33.,185.,142.));
+            const auto& View=Host->Read();
+            const auto& L=View.Installed;
+            int A=-1,B=-1,D=-1,G=-1,Bulb=-1;
+            for (int I=0;I<L.Count;++I)
+            {
+                const auto& P=L.Parts[I];
+                if (P.Type==Kind::Battery) B=I;
+                if (P.Type==Kind::Generator) G=I;
+                if (P.Type==Kind::Lamp) Bulb=I;
+                if (P.Type==Kind::Switch)
+                {
+                    if (P.Pos.Y<75.) A=I;
+                    else D=I;
+                }
+            }
+            if (A<0 || B<0 || D<0 || G<0 || Bulb<0 || View.Overload || View.Overcurrent) return false;
+            const auto& Pack=L.Parts[B];
+            if (Command==TEXT("BenchBankAim")) return Aim(FVector(Pack.Pos.X,Pack.Pos.Y,Pack.Pos.Z));
+            if (Command==TEXT("BenchBankCharge") || Command==TEXT("BenchBankLoad"))
+            {
+                const auto P=L.Parts[Command==TEXT("BenchBankCharge") ? A : D].Pos;
+                return Aim(FVector(P.X,P.Y,P.Z));
+            }
+            if (Command==TEXT("BenchBankReturn"))
+            {
+                if (L.Wires!=6 || Mode!=Tool::Inspect) return false;
+                const auto& Last=L.Cables[5];
+                if (!Last.Uses(Pack.Id,1) || !Last.Uses(L.Parts[Bulb].Id,1)) return false;
+                const auto Cable=Host->TraceLead(View.Seen,Last.Id);
+                if (Cable.State.Status!=Bench::Result::Available || Cable.Item!=Last.Id) return false;
+                const auto Prior=Pointer;
+                const int Count=int(Cable.PointsCm.size());
+                for (int N=0;N<Count-2;++N)
+                {
+                    const int K=Count/2+(N%2 ? -(N+1)/2 : N/2);
+                    if (K<1 || K>=Count-1) continue;
+                    const auto& P=Cable.PointsCm[K];
+                    if (!Aim(FVector(P.X,P.Y,P.Z))) continue;
+                    const auto Candidate=AtPointer();
+                    if (Candidate.Op==Action::TraceWire && Candidate.Item==Last.Id && Candidate.Index==1) return true;
+                }
+                Pointer=Prior;
+                return false;
+            }
+            if (Command==TEXT("BenchBankRead") || Command==TEXT("BenchBankDenied"))
+            {
+                const auto* Cell=Jig::BatteryReading(View,Pack.Id);
+                if (!Cell || !Cell->BatteryA || !Cell->BatteryV || !Cell->StoredJ || !Cell->ChargePct ||
+                    Mode!=Tool::Inspect || Pull.Held() || Hover.Op!=Action::Pick || Hover.Index>=0 ||
+                    Hover.Item!=Pack.Id || Hover!=AtPointer() || !View.BySlot[Bulb].LampW ||
+                    (L.Wires!=5 && L.Wires!=6)) return false;
+                if (Command==TEXT("BenchBankDenied"))
+                {
+                    const auto Gate=Host->CanRemove(View.Seen,Pack.Id);
+                    if (View.Write.Status!=Bench::Result::Available || Gate.Status==Bench::Result::Available ||
+                        FPlatformTime::Seconds()>=Until || Note!=UTF8_TO_TCHAR(Gate.Detail)) return false;
+                }
+                const int Link[][4]={{G,A,0,0},{A,B,1,0},{B,G,1,1},{B,D,0,0},{D,Bulb,1,0},{Bulb,B,1,1}};
+                for (int K=0;K<L.Wires;++K)
+                {
+                    const auto& W=L.Cables[K];
+                    const auto& Q=Link[K];
+                    if (!W.Uses(L.Parts[Q[0]].Id,Q[2]) || !W.Uses(L.Parts[Q[1]].Id,Q[3])) return false;
+                }
+                UE_LOG(LogTemp,Display,TEXT("BENCH_BANK id=%u wires=%d charge=%d load=%d turning=%d joules=%.9f pct=%.9f amps=%.9f volts=%.9f lamp=%.9f"),
+                    Pack.Id,L.Wires,int(L.Parts[A].Closed),int(L.Parts[D].Closed),int(View.Turning),
+                    *Cell->StoredJ,*Cell->ChargePct,*Cell->BatteryA,*Cell->BatteryV,*View.BySlot[Bulb].LampW);
+                return true;
+            }
+            if (Command.Len()!=11) return false;
+            const auto Slot=Command[9];
+            const int I=Slot=='A' ? A : Slot=='B' ? B : Slot=='D' ? D : Slot=='G' ? G : Slot=='L' ? Bulb : -1;
+            if (I<0 || (Command[10]!='0' && Command[10]!='1')) return false;
+            const auto P=L.Parts[I].Post(Command[10]=='1' ? 1 : 0);
+            return Aim(FVector(P.X,P.Y,P.Z));
+        }
         if (Command==TEXT("BenchRelaySwitch")) return Aim(FVector(33.,65.,190.));
         if (Command==TEXT("BenchDepthClear") && Mode==Tool::Part)
             return Aim(FVector(Hand.Settings().Raw.Pos.X,-145.,185.));
@@ -1452,9 +1558,16 @@ public:
     { return FCursorReply::Cursor(EMouseCursor::None); }
     int32 OnPaint(const FPaintArgs&,const FGeometry&,const FSlateRect&,FSlateWindowElementList&,int32 Layer,
         const FWidgetStyle&,bool) const override { return Layer; }
+    void CancelPadRedo()
+    {
+        if (HeldKey!=EKeys::Gamepad_RightThumbstick || Down.Op!=Action::Redo) return;
+        Down={};
+        HeldKey=EKeys::Invalid;
+    }
     FReply OnKeyDown(const FGeometry&,const FKeyEvent& Event) override
     {
         const auto Key=Event.GetKey();
+        if (Key!=EKeys::Gamepad_RightThumbstick) CancelPadRedo();
         Pad=Key.IsGamepadKey();
         if (Pad && FSlateApplication::Get().IsGamepadAttached()) HadPad=true;
 #if WII_HAS_REFIT
@@ -1504,7 +1617,7 @@ public:
     {
         if (Event.GetKey()==EKeys::Gamepad_RightX) Stick.X=Event.GetAnalogValue();
         if (Event.GetKey()==EKeys::Gamepad_RightY) Stick.Y=-Event.GetAnalogValue();
-        if (Stick.SizeSquared()>.09) Pad=true;
+        if (Stick.SizeSquared()>.09) { CancelPadRedo(); Pad=true; }
         return FReply::Handled();
     }
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
@@ -1533,6 +1646,7 @@ public:
     }
     FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& Event) override
     {
+        CancelPadRedo();
         Pad=false;
         const auto K=Event.GetEffectingButton();
         if (ViewButton.IsValid()) return FReply::Handled();
@@ -1559,6 +1673,7 @@ public:
     }
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
     {
+        CancelPadRedo();
         if (Measuring || Pull.Released()) return FReply::Handled();
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
         if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
@@ -1703,6 +1818,8 @@ public:
             else if (!Pad && !Hand.Settings().Raw.PlateDevice())
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
                     TEXT("Depth   Alt + wheel or PgUp / PgDn     Shift   Fine     M   Snap     G   Grid");
+            else if (Hand.Settings().Raw.Type==Jig::Kind::Battery && !Hand.Moving())
+                Help=TEXT("Starts empty     Fit separate switches for charging and lighting");
             else if (Hand.Settings().Raw.PlateDevice())
                 Help=TEXT("Place on the board near the generator. Leave room between the posts.");
             else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
@@ -1897,6 +2014,20 @@ public:
             else if (S.Turning)
                 Help=Pad ? TEXT("Select the switch to toggle power. Select Brake to stop.") :
                     TEXT("Click the switch to toggle power     C   Brake before editing");
+            else if (Jig::HasBattery(S.Installed))
+            {
+                const auto Tip=Jig::BatteryHint(S.Installed);
+                if (Tip)
+                {
+                    Help=Pad ? TEXT("Select Wire     ") : TEXT("W   Wire     ");
+                    Help+=UTF8_TO_TCHAR(Tip->Text);
+                }
+                else if (!S.Installed.Wires)
+                    Help=TEXT("Use separate switches for charging and lighting");
+                else if (Jig::BatterySupplying(S))
+                    Help=TEXT("Open the load switch to stop drawing power");
+                else Help=TEXT("Point at the battery to check stored energy and current");
+            }
             else if (!DriveHandle(S)) Help=TEXT("Fit a hand crank to a supported shaft");
             else if (!S.Installed.Wires && Jig::HasMotor(S.Installed))
             {
@@ -1981,6 +2112,12 @@ public:
                 const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
                 Help=FString::Printf(TEXT("%s   Remove %s%s     %s"),
                     *Accept,*Title,*Attachments(S,Hover.Item),*Cancel);
+                if (P.Type==Jig::Kind::Battery)
+                {
+                    const auto Gate=H.CanRemove(S.Seen,Hover.Item);
+                    if (Gate.Status!=Bench::Result::Available)
+                        Help=FString(UTF8_TO_TCHAR(Gate.Detail))+TEXT("     ")+Cancel;
+                }
                 for (int I=0;I<S.Installed.Wires;++I)
                 {
                     const auto& W=S.Installed.Cables[I];
@@ -2027,7 +2164,12 @@ public:
         }
         else if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect && Hover.Index<0)
         {
-            if (const auto* Motor=Jig::MotorReading(S,Hover.Item))
+            if (const auto* Cell=Jig::BatteryReading(S,Hover.Item))
+            {
+                Jig::DrawBattery(HUD,Surface,Ink,*Cell,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
+                Help=TEXT("Battery");
+            }
+            else if (const auto* Motor=Jig::MotorReading(S,Hover.Item))
             {
                 Jig::DrawMotor(HUD,Surface,Ink,*Motor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
                 Help=TEXT("DC motor");
@@ -2036,7 +2178,10 @@ public:
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
                 Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
-            if (!Pad && S.Write.Status==Bench::Result::Available)
+            const bool ProtectedPack=I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Battery &&
+                S.BySlot[I].Owner==Hover.Item && S.BySlot[I].StoredJ && *S.BySlot[I].StoredJ>0.;
+            if (ProtectedPack) Help+=TEXT("     Discharge before removal");
+            else if (!Pad && S.Write.Status==Bench::Result::Available)
             {
                 if (I>=0 && S.Installed.Parts[I].Wheel())
                     Help+=TEXT("     R   Belt tool");
@@ -2050,7 +2195,7 @@ public:
                 Help+=TEXT("     Drag to connect");
             else if ((Hover.Op==Action::Pick || Hover.Op==Action::Crank) && Hover.Item)
                 Help+=TEXT("     Drag to move");
-            else if (!Hover.Item && !SelectedWire && S.Installed.Count)
+            else if (!Hover.Item && !SelectedWire && S.Installed.Count && !Jig::HasBattery(S.Installed))
                 Help=TEXT("Drag a part or post      V   Pick up      Ctrl+Z   Undo      Ctrl+Y   Redo");
         }
         if (Mode==Tool::Inspect && Pad && Hover.Item && !OnWire(Hover.Op) && S.Write.Status==Bench::Result::Available)
@@ -2113,6 +2258,9 @@ public:
         }
         if (IdleTool() && !Pull.Held() && Hover.Op==Action::Pick && Hover.Item && Hover.Index>=0)
             Help+=Pad ? TEXT("    LS   Meter") : TEXT("    P   Meter");
+        if (Pad && Mode==Tool::Inspect && HasMouseCapture() && Stick.SizeSquared()<=.09 && !Pull.Held() && !ViewButton.IsValid() && !ViewPending() &&
+            S.Write.Status==Bench::Result::Available && H.CanRedo(S.Seen).Status==Bench::Result::Available)
+            Help+=TEXT("     RS   Redo");
         const bool Notice=Now<Until;
         const auto& Prompt=Notice ? Note : Help;
         if (!Prompt.IsEmpty())
@@ -2201,6 +2349,16 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     }
     if (Command==TEXT("BenchMore")) return Tap(EKeys::RightBracket);
     if (Command==TEXT("BenchLess")) return Tap(EKeys::LeftBracket);
+    if (Command==TEXT("BenchPadConflict"))
+    {
+        const FKeyEvent Event(EKeys::Gamepad_RightThumbstick,
+            FModifierKeysState(false,false,true,false,false,false,false,false,false),0,false,0,0);
+        const auto& Geo=Workshop->GetCachedGeometry();
+        Workshop->OnKeyDown(Geo,Event);
+        Workshop->OnKeyUp(Geo,Event);
+        return true;
+    }
+    if (Command==TEXT("BenchPadRedo")) return Tap(EKeys::Gamepad_RightThumbstick);
     if (Command==TEXT("BenchRedo"))
     {
         const FKeyEvent Event(EKeys::Y,FModifierKeysState(false,false,true,false,false,false,false,false,false),0,false,0,0);

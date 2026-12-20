@@ -75,7 +75,7 @@ inline Reply Admission(Grant G)
 }
 
 inline constexpr std::array Catalog{Kind::Gear,Kind::Shaft,Kind::Bearing,Kind::Crank,Kind::Brake,
-    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch,Kind::Motor};
+    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch,Kind::Motor,Kind::Battery};
 
 enum class PortKind { Axle, Bore, PitchCircle, BeltRim, ChainRim, Post };
 struct Port
@@ -145,6 +145,7 @@ struct Reading
     double EstimatedKg=0.,ModelInertiaKgM2=0.;
     std::optional<double> RadPerSec,Rpm,LampW,GeneratorA;
     std::optional<double> MotorV,MotorA,MotorNm;
+    std::optional<double> BatteryV,BatteryA,StoredJ,ChargePct;
 };
 struct Snapshot
 {
@@ -224,7 +225,8 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
     if (G.Mode!=Access::Edit) return {Result::Unavailable,Reason::ReadOnly,"Inspection only"};
     if (Blade.Pending || C.Holding || C.Draft.Count || C.Lead.A)
         return {Result::Pending,Reason::Busy,"Finish the current operation"};
-    if (C.Power.Turning || C.Power.Braking || C.Power.Omega!=0. || C.Power.RotorRadS!=0. || C.Power.Debt!=0.)
+    if (C.Power.Turning || C.Power.Electric || C.Power.Braking || C.Power.Omega!=0. ||
+        C.Power.RotorRadS!=0. || C.Power.Debt!=0.)
         return {Result::Pending,Reason::Moving,"Stop the drive before fitting parts"};
     if (C.Revision==std::numeric_limits<Id>::max() || C.GeometryRevision==std::numeric_limits<Id>::max())
         return Reject(Reason::Limit,"Revision exhausted");
@@ -247,7 +249,9 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
     Out.Turning=M.Turning;
     Out.Overload=M.Trip;
     Out.Overcurrent=N.Tripped || M.Overcurrent;
-    if (M.Overcurrent) Out.CircuitReason="Over 6 A   Check motor or wiring";
+    if (M.Overcurrent) Out.CircuitReason=M.CellId ? "Overcurrent   Check battery and wiring" :
+        "Over 6 A   Check motor or wiring";
+    const auto& D=N.Motor.Mode(M.Omega,M.RotorRadS,M.StoredJ);
     if (N.Valid)
     {
         Out.KineticJ=M.Kinetic(N);
@@ -261,22 +265,33 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
         V.Owner=P.Id;
         V.EstimatedKg=P.Mass();
         V.ModelInertiaKgM2=P.Moment();
+        if (P.Type==Kind::Battery && P.Id==M.CellId)
+        {
+            V.StoredJ=M.StoredJ;
+            V.ChargePct=100.*M.StoredJ/Copper::PackDC::CapacityJ;
+            if (N.Valid && !M.Trip)
+            {
+                V.BatteryA=D.CellA(M.Omega,M.RotorRadS);
+                V.BatteryV=D.Voltage(2*I,2*I+1,M.Omega,M.RotorRadS);
+                if (!M.StoredJ && !*V.BatteryA) V.BatteryV=0.;
+            }
+        }
         if (!N.Valid) continue;
         if (N.Ratios[I]!=0.)
         {
             V.RadPerSec=(N.Output[I] ? M.RotorRadS : M.Omega)*N.Ratios[I];
             V.Rpm=*V.RadPerSec*60./Tau;
             if (P.Type==Kind::Generator && N.Plugged[I] && !Out.Overcurrent)
-                V.GeneratorA=N.Motor.Gen==I ? N.Motor.InputA(M.Omega,M.RotorRadS) : N.Amps[I]*std::abs(M.Omega);
+                V.GeneratorA=D.Gen==I ? D.InputA(M.Omega,M.RotorRadS) : N.Amps[I]*std::abs(M.Omega);
             if (I==N.Motor.Rotor && !Out.Overcurrent)
             {
-                V.MotorV=N.Motor.Voltage(2*I,2*I+1,M.Omega,M.RotorRadS);
-                V.MotorA=N.Motor.MotorA(M.Omega,M.RotorRadS);
+                V.MotorV=D.Voltage(2*I,2*I+1,M.Omega,M.RotorRadS);
+                V.MotorA=D.MotorA(M.Omega,M.RotorRadS);
                 V.MotorNm=MotorCircuit::K*(*V.MotorA);
             }
         }
         if (P.Type==Kind::Lamp && !Out.Overcurrent)
-            V.LampW=N.Motor.Rotor>=0 ? M.LampPower[I] : N.Lamps[I]*M.Omega*M.Omega;
+            V.LampW=D.Rotor>=0 || D.Cell>=0 ? M.LampPower[I] : N.Lamps[I]*M.Omega*M.Omega;
     }
     return Out;
 }
@@ -327,7 +342,8 @@ inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp 
         const auto& Network=C.Network;
         if (Network.Valid && Network.Metered[I] && !C.Power.Overcurrent)
         {
-            const double Current=Network.Motor.Rotor>=0 ? Network.Motor.Current(I,C.Power.Omega,C.Power.RotorRadS) :
+            const auto& D=Network.Motor.Mode(C.Power.Omega,C.Power.RotorRadS,C.Power.StoredJ);
+            const double Current=D.Rotor>=0 || D.Cell>=0 ? D.Current(I,C.Power.Omega,C.Power.RotorRadS) :
                 Network.LeadAmps[I]*std::abs(C.Power.Omega);
             Out.Amps=Current;
             Out.DropV=Current*Out.Ohms;
@@ -430,9 +446,12 @@ class Editor
     Reply Evaluate(const Placement& Q,const Layout& Next,Proposal& Out,int& Selection)
     {
         const auto& P=Q.Raw;
-        if (P.Pedestal || P.Type>Kind::Motor || Q.Candidate<0 || Q.Candidate>=MaxParts)
+        if (P.Pedestal || P.Type>Kind::Battery || Q.Candidate<0 || Q.Candidate>=MaxParts)
             return Reject(Reason::BadGeometry,"Unknown component or snap target");
         const int Old=Next.Index(P.Id);
+        if (!P.Id && P.Type==Kind::Battery)
+            for (int I=0;I<Next.Count;++I) if (Next.Parts[I].Type==Kind::Battery)
+                return Reject(Reason::Limit,"Use one battery on this bench");
         if (P.Id && Old<0) return Reject(Reason::UnknownPart,"Part removed");
         if (P.Id && Next.Parts[Old].Type!=P.Type) return Reject(Reason::WrongKind,"Part type changed");
         if (P.Closed!=(P.Id && Next.Parts[Old].Closed))

@@ -225,12 +225,14 @@ struct Composer
     }
     void Change(Layout Next,int I,bool Record=true)
     {
+        if (!Power.Keeps(Next)) { Note="Discharge the battery before removal"; return; }
         Halt();
         if (Record) { Remember(Undo,Past,Built); Future=0; }
         Next.Next=std::max(Next.Next,Built.Next);
         Built=Next;
         Holding=false; Draft={}; Preview={}; Lead={}; CanLand=false;
         Network.Build(Built);
+        Power.Connect(Built,Network);
         Active=-1;
         Select(std::min(I,Built.Count-1));
         ++Revision;
@@ -241,6 +243,7 @@ struct Composer
     {
         auto& N=Forward ? Future : Past;
         if (N==0 || Holding || Lead.A || Draft.Count) { Note="Finish edits or check history"; return; }
+        if (!Power.Keeps((Forward ? Redo : Undo)[N-1])) { Note="Discharge the battery before removal"; return; }
         Remember(Forward ? Undo : Redo,Forward ? Past : Future,Built);
         const auto Previous=(Forward ? Redo : Undo)[--N];
         Change(Previous,Previous.Count-1,false);
@@ -343,10 +346,12 @@ struct Composer
         S.Closed=!S.Closed;
         Train Graph;
         Graph.Build(Next);
-        if (Power.Turning && (!Graph.Valid || Graph.J!=Network.J || Graph.OutputJ!=Network.OutputJ))
+        if ((Power.Turning || Power.Electric) && (!Graph.Valid || Graph.J!=Network.J || Graph.OutputJ!=Network.OutputJ))
         {Note=Graph.Why;return;}
         Remember(Undo,Past,Built); Future=0;
         Built=Next; Network=Graph;
+        Power.Connect(Built,Network);
+        if (Power.CellId && Power.Overcurrent) Power.Trip=false;
         Power.OutputW=0.;
         Power.LampPower={};
         Power.Overcurrent=false;
@@ -358,7 +363,7 @@ struct Composer
     {
         if (Holding || Draft.Count || Lead.A) { Note="Fit or cancel first"; return; }
         if (Power.Turning) { Halt(); Note="Braked"; return; }
-        if (Network.Build(Built))
+        if (Network.Build(Built) && Network.Root>=0)
         {
             Power.Trip=false;
             Power.Overcurrent=false;

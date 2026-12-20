@@ -27,11 +27,11 @@ struct Vec
     double Norm() const { return std::sqrt(Dot(*this)); }
 };
 
-enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch, Motor };
+enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch, Motor, Battery };
 inline const char* Name(Kind K)
 {
-    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch","DC motor"};
-    return K<=Kind::Motor ? Labels[int(K)] : "Unknown";
+    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch","DC motor","Battery"};
+    return K<=Kind::Battery ? Labels[int(K)] : "Unknown";
 }
 
 struct Part
@@ -50,7 +50,7 @@ struct Part
     Vec Up() const { return {std::cos(Yaw)*std::sin(Tilt),std::sin(Yaw)*std::sin(Tilt),std::cos(Tilt)}; }
     double Azimuth(Vec D) const {return std::atan2(Up().Dot(D),Side().Dot(D));}
     bool Wheel() const {return Type==Kind::Pulley || Type==Kind::Sprocket;}
-    bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch;}
+    bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch || Type==Kind::Battery;}
     bool Terminal() const {return PlateDevice() || Type==Kind::Generator || Type==Kind::Motor;}
     // Binding posts stay with the housing when the armature turns.
     Vec Post(int Pin) const
@@ -73,6 +73,7 @@ struct Part
         case Kind::Sprocket: Radius=SprocketRadius(Teeth.Count,4.); Length=8.; break;
         case Kind::Generator: case Kind::Motor: Radius=14.; Length=12.; break;
         case Kind::Lamp: case Kind::Switch: Radius=12.; Length=14.; break;
+        case Kind::Battery: Radius=15.; Length=14.; break;
         }
     }
     double Mass() const
@@ -89,7 +90,7 @@ struct Part
     }
     bool Fits() const
     {
-        if (!Id || Type>Kind::Motor || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
+        if (!Id || Type>Kind::Battery || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
             !(Teeth.Module==2. || Teeth.Module==1.5) || Teeth.Width!=8. || Teeth.Pressure!=20. ||
             !(std::abs(Spin)<=Tau && std::abs(Tilt)<=Tau && std::abs(Yaw)<=Tau &&
               Length>=4. && Length<=80.)) return false;
