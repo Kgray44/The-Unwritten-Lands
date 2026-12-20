@@ -72,6 +72,8 @@
             const auto Eye=Host->Frame().InverseTransformPosition(Camera->GetActorLocation());
             UE_LOG(LogTemp,Display,TEXT("BENCH_STACK count=%d gear=%.3f sprocket=%.3f eye=%.3f,%.3f,%.3f"),
                 int(L.Count),B.Pos.X,C.Pos.X,Eye.X,Eye.Y,Eye.Z);
+            UE_LOG(LogTemp,Display,TEXT("BENCH_AXLE xyz=%.5f,%.5f,%.5f length=%.5f gear=%d sprocket=%d"),
+                A.Pos.X,A.Pos.Y,A.Pos.Z,A.Length,int(Compare(A,B).Connected()),int(Compare(A,C).Connected()));
             return (A.Pos-Jig::Vec{0.,120.,140.}).Norm()<.15 && FMath::Abs(A.Length-80.)<.01 &&
                 Compare(A,B).Connected() && Compare(A,C).Connected() &&
                 (L.Count<4 || (L.Parts[3].Type==Kind::Pulley && !Compare(A,L.Parts[3]).Connected())) &&
