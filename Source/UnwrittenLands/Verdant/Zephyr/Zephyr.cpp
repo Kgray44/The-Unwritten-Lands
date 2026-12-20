@@ -105,7 +105,7 @@ struct FLocal
                                   FParse::Param(FCommandLine::Get(),TEXT("ZephyrSight"));
         Framing Lens;
         unsigned InAir=0,OnWater=0,AtRest=0;
-        if (Measure)
+        if (Measure || (Motion.Observed && Motion.Observed->Sliding))
         {
             const auto Aim=View.GetCameraRotation().Quaternion();
             const auto Axis=[&](FVector Basis){return LocalVector(Pose.InverseTransformVectorNoScale(Aim.RotateVector(Basis)));};
@@ -138,6 +138,8 @@ struct FLocal
                         break;
                     }
             }
+            if (Motion.Observed && Motion.Observed->Sliding)
+                Motion.Observed->ObserveFan(Particle,Fan,Lens);
             if (Measure && Lens.Contains(Fan))
             {
                 auto& Framed=Particle.State==Phase::Air ? InAir : Particle.State==Phase::Float ? OnWater : AtRest;
@@ -313,6 +315,8 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         const auto* Forest=Island.GetWorld()->GetSubsystem<ULivingLandscape>();
         if (Forest && Forest->StormAir(Island,FVector(Eye.X,Eye.Y,Eye.Z),Trunk))
             Motion.Site=Trunk.For(static_cast<AActor*>(&Island),GFrameCounter,Stand->Snapshot());
+        static const bool CatchLeaves=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrLeafSlide"));
+        Motion.CatchLeaves=Motion.Site && CatchLeaves;
         if (Motion.Site && Witness) Motion.Observed=&Effect;
     }
 #endif
@@ -327,6 +331,10 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View,Motion);
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Motion.Observed && Motion.CatchLeaves && (Effect.Sliding || Effect.Embedded))
+        UE_LOG(LogTemp,Display,TEXT("ZEPHYR_BARK generation=%llu event=%llu tick=%llu sliding=%u embedded=%u drawn=%u framed=%u parent=%llu"),
+            uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),Effect.Sliding,Effect.Embedded,
+            Effect.Drawn,Effect.Framed,uint64(Effect.FirstParent));
     if (Motion.Observed)
         UE_LOG(LogTemp,Display,TEXT("ZEPHYR_STORM generation=%llu event=%llu tick=%llu roots=%d lee=%u peak=%.8f retain=%u extra=%.9f colors=%u cross=%.8f neg=%u pos=%u"),
             uint64(Trunk.Generation),uint64(TrunkAir::Event),uint64(Trunk.Tick),int(Motion.Site->Roots!=nullptr),

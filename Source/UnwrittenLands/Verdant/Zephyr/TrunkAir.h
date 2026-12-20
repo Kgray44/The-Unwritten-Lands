@@ -1,5 +1,6 @@
 #pragma once
 #include "Blade.h"
+#include "LeafSlide.h"
 
 namespace Verdant::Zephyr::TrunkAir
 {
@@ -137,12 +138,36 @@ struct Effect
 {
     unsigned Sheltered{},Retained{},ChangedFans{},NegativeY{},PositiveY{};
     double PeakLee{},PeakCling{};
+    unsigned Sliding{},Embedded{},Drawn{},Framed{};
+    std::uint64_t FirstParent{};
+    // One Advance and Render only. Slots are fixed and never reused
+    // between the motion step and submission of this frame's draw list.
+    std::array<const Flake*,Pool::Budget> Contacts{};
+    void ObserveSlide(const Flake& f)
+    {
+        if (Sliding<Contacts.size()) Contacts[Sliding++]=&f;
+    }
+    void ObserveFan(const Flake& f,const std::array<Vertex,Stride>& fan,const Framing& lens)
+    {
+        for (unsigned i=0;i<Sliding;++i)
+            if (Contacts[i]==&f)
+            {
+                ++Drawn;
+                if (lens.Contains(fan))
+                {
+                    ++Framed;
+                    if (!FirstParent) FirstParent=f.Parent;
+                }
+                return;
+            }
+    }
 };
 
 struct Motion
 {
     const Sample* Site{};
     Effect* Observed{};
+    bool CatchLeaves=false;
     void operator()(Flake& f,Breeze air,double dt) const
     {
         if (Site && f.State!=Phase::Float && f.Type!=Kind::Bee &&
@@ -180,7 +205,20 @@ struct Motion
                 }
             }
         }
+        const V start=f.P;
         Move(f,air,dt);
+        if (CatchLeaves && Site)
+        {
+            const auto result=LeafSlide::Deflect(*Site,start,f);
+            if (result==LeafSlide::Result::Embedded)
+            {
+                // Retire an overlapping cosmetic particle, never respawn
+                // a replacement or move a parent to make contact work.
+                f={};
+                if (Observed) ++Observed->Embedded;
+            }
+            else if (Observed && result==LeafSlide::Result::Slide) Observed->ObserveSlide(f);
+        }
     }
 
     Sunbeam Filter(const Flake& f,Sunbeam beam) const
