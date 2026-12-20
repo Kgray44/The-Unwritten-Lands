@@ -2,7 +2,9 @@
 
 ## Wildwood Riverbank
 
-152 candidate at `3a0cd8b0`. Development Editor standalone **PASS**. Windows 151 **FAIL** before landing. The launcher retained 150. Windows 152 requested, publication requires the independent worker checks.
+Windows 152 **PUBLISHED** at `3a0cd8b0`. Development Editor standalone and Windows Development **PASS**. The packaged solo journey starts with 9,030 trees and 8,702 physical trunks, including 108 new riverbank trees. The on-foot test saved 47.72 m east of arrival. A separate process restored the same world and position, all 108 tree records in order and both save files byte for byte. See 152-RiverbankSmoke and 152-RiverbankReturn. The walk down to the water and sound comparisons below were in the editor. No new multiplayer or performance result.
+
+Windows 151 **FAIL** before landing. The launcher kept 150 until 152 passed. The first 152 restart was blocked before launch because the verifier required a fresh profile. The worker rechecked the unchanged staged manifest, creator, movement and destination visits and ran the missing restart. Future restarts require the same private two-save profile and fresh logs, including after yielding to a player.
 
 * Creek152D/E at 30 Hz followed the same 39 on-foot stations and 11 first-person views. The first sampled playing creek voice moved from 18.97 to 31.84 m from the nearest flowing source. Water was hidden at the 18.2 m walking position and visible through a sapling at 24.9 m. Both 25 s stereo recordings include other sounds. Nine early observations had no playing counterpart in the control. This measures voice onset, not a listener threshold.
 * In Creek152F the same two saves survived a fresh process unchanged. The loaded forest passed all 108 GPU comparisons again. Asset wait was 521.51 ms of wall time, assets resident, forest asset work 2.62 ms and input ready at 1295.58 ms. These are one return, not throughput or frame-time estimates.
