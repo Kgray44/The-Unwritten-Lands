@@ -282,6 +282,22 @@ struct FRabbitBind
         Part.RefreshBoneTransforms();
         const auto& Live=Part.GetComponentSpaceTransforms();
         if (Live.Num()!=RabbitBones) return -1.;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Report the actual support used for this pose. The archived 4 m
+        // grid cannot resolve a refined bank or a triangle under the jaw.
+        static const bool ReadBed=FParse::Param(FCommandLine::Get(),TEXT("RabbitBed"));
+        if (ReadBed && Audit)
+        {
+            const FTransform& Placed=Part.GetComponentTransform();
+            const FVector Point=Placed.TransformPosition(Live[Jaw].TransformPosition(LipInJaw));
+            double Soil=0.;
+            const bool Known=Island.FloorAt(Point,Soil);
+            const double GroundCm=A.Position.Z-11.82*Size-.12-13.*A.Effort;
+            UE_LOG(LogTemp,Display,TEXT("WILDS_BED id=%u time=%.5f xy_cm=%.6f,%.6f bed_cm=%.6f lip_cm=%.6f,%.6f,%.6f floor_cm=%.6f known=%d"),
+                Wilds::Member(Site.Key,0),Now,A.Position.X,A.Position.Y,GroundCm,
+                Point.X,Point.Y,Point.Z,Soil,int32(Known));
+        }
+#endif
         if (Browse && Audit && Bite>.01)
         {
             const FVector Lip=Live[Jaw].TransformPosition(LipInJaw);

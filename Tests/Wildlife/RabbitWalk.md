@@ -66,6 +66,16 @@ compares the moving ground frame with a held takeoff frame. Its cache
 case assumes a valid previous pose at each launch. A short push can
 fall entirely between two 24 Hz frames.
 
+To check the terrain input in the Development Editor add `-RabbitBed`
+to both routes, outside performance measurements. Use
+`python -B Tests/Wildlife/BrowseBed.py WildwoodMixedCm.bin LOG`.
+This compares the submitted body origin to the 4 m grid and uses a
+separate live floor query below the posed lower lip. It measures one
+jaw landmark. On the earlier Hare157D log add `--archived` for only
+the centre comparison from rounded positions and effort. That grid
+differed by up to 0.34 mm for the last approach of 712813770. Keep
+the actual surface authoritative even for a difference this small.
+
 ## Checks
 
 * Run `python -B Tests/Wildlife/RabbitReach.py`. The first sweep
