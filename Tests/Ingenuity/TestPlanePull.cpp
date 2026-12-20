@@ -103,6 +103,46 @@ int main()
     Catch.F.Intent=Command::Brake;
     Catch.F.A.VelocityMs={-.05,0.,0.};
     Catch.Separate();
+    // Isolate winding overspeed from a genuine separating-body catch.
+    // A approaches a stationary upper anchor while a short slack tail
+    // winds in. Only the supported case may brake out the upward kick.
+    for (bool Supported:{true,false})
+    {
+        Pull Tail({.8,0.,.6},Flat,4.00003);
+        Tail.F.A.VelocityMs={.001,0.,0.};
+        const auto End=Tail.Motor.Propose(Tail.Rope,Tail.F);
+        PLANE(End.Ticket && End.Seconds>0. && End.Seconds<Dt && !End.TensionN);
+        PLANE(End.A.ImpulseNs==Point{} && End.RateMs>.005 && End.RotorJ>0.);
+        const auto V=Tail.After(End);
+        PLANE(Tail.Motor.Commit(Tail.Rope,{End.Tag,End.Ticket,End.A,End.B,End.InputJ}).Ok);
+        PLANE(Tail.Rope.Read().SlackM<=1.e-9);
+        Tail.F.A.Mount=Tail.Rope.Read().Current.A;
+        Tail.F.A.VelocityMs=V;
+        Tail.F.AvailableJ-=End.InputJ;
+        ++Tail.F.Tag.Step;
+        if (!Supported) Tail.F.GroundNormal={};
+        const auto Span=Tail.F.B.Mount.WorldCm-Tail.F.A.Mount.WorldCm;
+        const double Closing=(Span*(1./Span.Size())).Dot(V);
+        PLANE(Closing>0. && Closing<End.RateMs);
+        if (Supported)
+        {
+            const auto Restart=Tail.Step();
+            const double Ratio=Closing/End.RateMs;
+            const double Lost=End.RotorJ*(1.-Ratio*Ratio);
+            PLANE(Restart.A.CatchNs==Point{} && Restart.TensionN>0. && Restart.A.GroundNs.Z>0.);
+            PLANE(std::abs(Restart.RateMs-Closing-Winch.AccelMs2*Dt)<1.e-10);
+            PLANE(std::abs(Restart.HeatJ-Lost-Restart.BodyJ*(1./Winch.Efficiency-1.))<1.e-9);
+            PLANE(Restart.InputJ>Restart.BodyJ && Tail.Motor.Read().ImpactJ==0.);
+            for (int I=0;I<8;++I) Tail.Step();
+        }
+        else
+        {
+            const auto Flight=Tail.Motor.Propose(Tail.Rope,Tail.F);
+            PLANE(Flight.Ticket && Flight.A.CatchNs.Z>0. && Flight.ImpactJ>0.);
+            PLANE(Flight.A.GroundNs==Point{} && Flight.A.TravelM.Z<0.);
+            PLANE(Tail.Motor.Cancel(Flight.Tag,Flight.Ticket).Ok);
+        }
+    }
     Pull Bad(Uphill,Slope);
     auto Invalid=Bad.F;
     Invalid.GroundNormal=Slope*2.;

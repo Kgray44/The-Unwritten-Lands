@@ -432,8 +432,7 @@ public:
         if (F.Intent!=Command::Brake && !Limit && (!Wind || F.AvailableJ>0.))
         {
             const double Speed=Wind ? Motor.FreeRadS*Motor.RadiusM : Motor.DescentMs;
-            const double Start=std::clamp(Wind ? Rate : -Rate,0.,std::min(Speed,Room/H));
-            const double Max=std::min({Speed,Start+Advance,2.*Room/H-Start});
+            double Start=std::clamp(Wind ? Rate : -Rate,0.,std::min(Speed,Room/H));
             // A lower trial speed must not instantly under-run a taut load.
             // Doing so can make every bisection select a vanishing free
             // flight to first contact instead of paying for a loaded step.
@@ -446,8 +445,22 @@ public:
                 const Point R=(F.B.Mount.WorldCm-F.A.Mount.WorldCm)*.01;
                 const double D=R.Size();
                 if (D>1.e-10)
-                    Matched=std::clamp((R*(1./D)).Dot(F.A.AtPoint()-F.B.AtPoint()),0.,Start);
+                {
+                    const Point Axis=R*(1./D);
+                    const double Closing=Axis.Dot(F.A.AtPoint()-F.B.AtPoint());
+                    Matched=std::clamp(Closing,0.,Start);
+                    // A supported approach can reopen slack during braking.
+                    // At recapture, brake excess winding speed BEFORE applying
+                    // tension. Otherwise the spindle alone kicks A off the
+                    // ground, even when free motion would return within H.
+                    // Trial books discarded spin as heat. Never cancel a
+                    // separating body's impact or a real steady lift-off.
+                    if (F.GroundNormal!=Point{} && F.B.Motion==Mobility::Fixed &&
+                        Axis.Dot(F.GroundNormal)>0. && Closing>=0.)
+                        Start=Matched;
+                }
             }
+            const double Max=std::min({Speed,Start+Advance,2.*Room/H-Start});
             auto Try=[&](double EndRate)
             {
                 const double Sign=Wind ? 1. : -1.;
