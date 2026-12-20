@@ -47,6 +47,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "../Verdant/Underwood.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/Zephyr/TrunkBodyUE.h"
+#include "StormPlants.inl"
 #endif
 #include "Underbrush.h"
 #include "WoodlandWalk.h"
@@ -129,6 +130,7 @@ struct FWindwardStand
     TUniquePtr<Verdant::Underwood::FLayer> Regrowth;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Verdant::Relics::Bodies::FTrial WoodTrial;
+    StormPlants::FSurvey RecoverySurvey;
 #endif
     TWeakObjectPtr<UMaterialInstanceDynamic> DryMatter;
     static constexpr int Berry=Living::Floor+int(Mosaic::Herb::Bilberry);
@@ -1487,6 +1489,9 @@ struct FWindwardStand
                         UE_LOG(LogTemp,Display,TEXT("WILDWOOD_YOUNG code=%u form=%s total=%d class=%d"),
                             U::Code(K),*U::Name(K),B->GetInstanceCount(),U::Class(K));
                     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Regrowth->Survivors) RecoverySurvey.Reveal(*Regrowth,WoodTrial);
+#endif
                 Count+=Regrowth->Total+Regrowth->BrushCount+Regrowth->ExtraCount;
                 if (Regrowth->YoungTrial && Regrowth->Colonies && Regrowth->Ferns.Finished)
                     YoungPending=MoveTemp(Regrowth);
@@ -2277,6 +2282,7 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
         const auto Floor=Trees->At(*Valley,Probe.X*.01,Probe.Y*.01);
         if (!Floor || !(Floor->Sun>=0. && Floor->Sun<=1.)) return false;
         ObserveFallenHit(Island,Hit,FGuid{});
+        if (Stand->RecoverySurvey.Ticket) Stand->RecoverySurvey.Start(Stand,Island);
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_VIEW generation=%llu event=%llu side=%d item=%d range_cm=%.3f canopy_sun=%.8f"),
             uint64(Site.Generation),uint64(Fallen.Id),Positive ? 1 : -1,Hit.Item,Hit.Distance,Floor->Sun);
         return true;

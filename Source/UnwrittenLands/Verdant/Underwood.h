@@ -16,6 +16,7 @@
 #include "Relics/FirstGrowth.h"
 #include "Relics/SurveyStamp.h"
 #include "Relics/TrialHostUE.h"
+#include "Biosphere/Recovery.h"
 #include "Misc/Base64.h"
 #endif
 #include "Arbor/Wetland.h"
@@ -142,6 +143,7 @@ struct FLayer
     // This is an isolated editor experiment. All original holds are copied
     // first. Only a complete post-growth physical installation may grant shelter.
     std::optional<Relics::FirstGrowth::Candidates> Sites;
+    TUniquePtr<W::Recovery::Capture> Survivors;
     TUniquePtr<W::Regeneration> Replant;
     size_t Copied=0;
     int EarlyTicks=0;
@@ -302,6 +304,11 @@ struct FLayer
                 S.WoodTrial.OwnerId=S.World;
                 S.WoodTrial.Stage=MoveTemp(*Items);
                 S.WoodTrial.Sites=*Sites;
+                if (Wildwood::ReviewLayer(TEXT("WoodlandRecovery")))
+                {
+                    Survivors=MakeUnique<W::Recovery::Capture>();
+                    if (!Survivors->Begin(*Sites,Reserved)) Survivors.Reset();
+                }
             }
             else UE_LOG(LogTemp,Warning,TEXT("WOODLAND_BODY rejected=refit"));
         }
@@ -516,6 +523,10 @@ struct FLayer
         const auto Q=FRotationMatrix::MakeFromZX(FVector(-Hit->East,-Hit->North,1.).GetSafeNormal(),
             FRotator(0.,B.Yaw,0.).Vector()).ToQuat();
         Poses[K].Emplace(Q,Local,FVector(B.Size));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Survivors && !Survivors->Record(Token,unsigned(K),unsigned(Poses[K].Num()-1),B,*Hit))
+            Survivors.Reset();
+#endif
         if ((B.Code==409 || B.Code==411 || B.Code==413) &&
             (FMath::Square(B.X-13.02)+FMath::Square(B.Y-1.93)<1.44 ||
              FMath::Square(B.X-26.171)+FMath::Square(B.Y+10.673)<.04) &&
@@ -538,6 +549,10 @@ struct FLayer
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SITE code=%u id=%llu xy=%.5f,%.5f z=%.5f"),
                 unsigned(B.Code),uint64(B.Id),B.X,B.Y,Contact.Z);
         Poses[K].Emplace(Q,FVector(B.X,B.Y,Contact.Z)*100.,FVector(B.Size));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Survivors && !Survivors->Record(Token,unsigned(K),unsigned(Poses[K].Num()-1),B,Contact))
+            Survivors.Reset();
+#endif
         Part.Ids=((Part.Ids^B.Id)*1099511628211ull^B.Code)*1099511628211ull;
         ++Part.Count;
         return true;
