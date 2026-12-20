@@ -96,6 +96,7 @@ struct FTrial
         Params.AddIgnoredComponent(&Ground);
         const FCollisionObjectQueryParams All(FCollisionObjectQueryParams::AllObjects);
         const FTransform Transform=Local(I.Pose)*Island.GetActorTransform();
+        int32 Part=0;
         for (const auto& C:Body->All())
         {
             const auto A=Transform.TransformPosition(100.*Vector(C.A));
@@ -103,7 +104,13 @@ struct FTrial
             const auto Q=FRotationMatrix::MakeFromZ(B-A).ToQuat();
             const float Radius=float(100.*C.Radius);
             const auto Shape=FCollisionShape::MakeCapsule(Radius,Radius+float(.5*(B-A).Size()));
-            if (Scene->OverlapAnyTestByObjectType((A+B)*.5,Q,All,Shape,Params)) return false;
+            if (Scene->OverlapAnyTestByObjectType((A+B)*.5,Q,All,Shape,Params))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=room event=%llu form=%u part=%d"),
+                    uint64(I.Event),I.Form,Part);
+                return false;
+            }
+            ++Part;
         }
         return true;
     }
@@ -139,7 +146,11 @@ struct FTrial
             return Water.World==OwnerId && Water.Body==Confluence::EBody::Dry;
         };
         for (const auto& P:Sites->Parts)
-            if (!ClearSite(P.X,P.Y,P.RadiusM)) return false;
+            if (!ClearSite(P.X,P.Y,P.RadiusM))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=site x=%.6f y=%.6f radius=%.6f"),P.X,P.Y,P.RadiusM);
+                return false;
+            }
         const std::span<const Wilds::Warren::Mouth> Survey(Offers.GetData(),size_t(Offers.Num()));
         for (const auto& A:Sites->Arches)
         {
@@ -150,7 +161,11 @@ struct FTrial
             for (int N=0;N<=24;++N)
             {
                 const double D=Wilds::Warren::Reach-3.*N/24.;
-                if (!ClearSite(M->X+M->OutX*D,M->Y+M->OutY*D,.15)) return false;
+                if (!ClearSite(M->X+M->OutX*D,M->Y+M->OutY*D,.15))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("WOODLAND_REJECT stage=lane event=%llu sample=%d"),uint64(A.Id),N);
+                    return false;
+                }
             }
         }
         const auto permit=[&](const Item& I,uint64 T){

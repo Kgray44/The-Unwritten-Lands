@@ -2,7 +2,7 @@
 #include "WoodBodiesUE.h"
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-#include "AssetCompilingManager.h"
+#include "StaticMeshCompiler.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
@@ -35,7 +35,12 @@ static bool Visit(bool Create)
     };
     TStrongObjectPtr<UStaticMesh> Originals[3],Copies[3];
     FString Files[3];
-    auto& Compiler=FAssetCompilingManager::Get();
+    // Only the inspected mesh needs completed CPU render data. Leave unrelated
+    // material and project compilation to the editor.
+    const auto Finish=[](UStaticMesh* Mesh)
+    {
+        if (Mesh) FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Mesh,1));
+    };
     for (int32 I=0;I<3;++I)
     {
         if (!Ready()) return false;
@@ -46,15 +51,15 @@ static bool Visit(bool Create)
             Project/TEXT("Content/UnwrittenLands/Verdant/Relics")) ||
             FPaths::FileExists(Files[I])==Create || FindPackage(nullptr,*Target)) return false;
         Originals[I].Reset(LoadObject<UStaticMesh>(nullptr,*Path(Code,false)));
-        Compiler.FinishAllCompilation();
+        Finish(Originals[I].Get());
         if (!Check(Originals[I].Get(),Code,false)) return false;
         Copies[I].Reset(Create ? StageCopy(Originals[I].Get(),Code) : LoadObject<UStaticMesh>(nullptr,*Path(Code)));
-        Compiler.FinishAllCompilation();
+        Finish(Copies[I].Get());
         if (!Copies[I].IsValid() || Copies[I]->GetMaterial(0)!=Originals[I]->GetMaterial(0)) return false;
         if (Create)
         {
             if (!AuthorNew(Originals[I].Get(),Copies[I].Get(),Code)) return false;
-            Compiler.FinishAllCompilation();
+            Finish(Copies[I].Get());
         }
         if (!Check(Copies[I].Get(),Code,true)) return false;
         UE_LOG(LogTemp,Display,TEXT("WOOD_BAKE code=%u levels=4 capsules=%d"),Code,int(For(Code)->Count));
