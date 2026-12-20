@@ -286,6 +286,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     {
         FCoastalWater Sample;
         FVector2D Transport=FVector2D::ZeroVector; // m/s
+        bool DryBank=false;
         FVector Limb=FVector::ZeroVector; // cm/s, before projecting onto the waterline
         double Column=0.,Immersion=0.,Strike=0.,ImpactDepth=0.;
     };
@@ -294,7 +295,12 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
     auto Read=[&](const FVector& Where,FReviewContact& Row)
     {
         double FloorCm=0.;
-        if (!SampleGround(Where,FloorCm,Time,&Row.Sample,&Row.Transport) || !Row.Sample.Valid) return false;
+        if (!SampleGround(Where,FloorCm,Time,&Row.Sample,&Row.Transport)) return false;
+        if (!Row.Sample.Valid)
+        {
+            Row.DryBank=FMath::IsFinite(FloorCm);
+            return false;
+        }
         Row.Column=Row.Sample.SurfaceZ-GetActorLocation().Z-FloorCm;
         if (Row.Sample.IsCreek) Row.Transport=FVector2D(Row.Sample.ParticleVelocity)*.01;
         return Row.Column>0. && FMath::IsFinite(Row.Column) && !Row.Transport.ContainsNaN() &&
@@ -399,6 +405,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             F.Weight=F.Pressure=0.;
             FVector Heel=Base+Walker->GetActorRightVector()*(I ? 13. : -13.);
             FVector Toe=Heel+Ahead*12.;
+            bool SocketPose=false;
             if (Mesh && Mesh->IsRegistered() && Mesh->DoesSocketExist(Ball[I]) && Mesh->DoesSocketExist(FootBone[I]))
             {
                 const FVector A=Mesh->GetSocketLocation(FootBone[I]), B=Mesh->GetSocketLocation(Ball[I]);
@@ -407,6 +414,7 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
                 {
                     Heel=A;
                     Toe=B;
+                    SocketPose=true;
                 }
             }
             const FVector Heading=(Toe-Heel).GetSafeNormal2D(UE_SMALL_NUMBER,Ahead);
@@ -424,14 +432,20 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             if (MovingContact)
             {
                 const bool Wet=NearWater && !Aboard && Read(Centre,Row);
+                auto& Edge=Track.Impacts.limb[I];
                 if (Wet)
                 {
                     WaterHere=Row.Sample;
                     Row.Immersion=WaterHere.SurfaceZ-Base.Z;
-                    Row.Limb=Continuous ? (Centre-Track.PreviousSole[I])/Elapsed : Velocity;
-                    UpdateStrike(Track.Impacts.limb[I],Centre,Row,Continuous && Row.Limb.SizeSquared()<1200.*1200.);
+                    const bool SamePose=Continuous && Track.SocketSole[I]==SocketPose;
+                    Row.Limb=SamePose ? (Centre-Track.PreviousSole[I])/Elapsed : Velocity;
+                    const bool Follow=SamePose && Row.Limb.SizeSquared()<1200.*1200.;
+                    const FVector WaterPoint(Centre.X,Centre.Y,WaterHere.SurfaceZ);
+                    Edge.approach(Follow,.01*((Track.PreviousSole[I]-WaterPoint)|WaterHere.Normal));
+                    UpdateStrike(Edge,Centre,Row,Follow);
                 }
-                else Track.Impacts.limb[I]={};
+                else Edge.leave(Row.DryBank);
+                Track.SocketSole[I]=SocketPose;
                 Track.PreviousSole[I]=Centre;
             }
             else if (NearWater) WaterHere=WaterAt(Centre,Time);

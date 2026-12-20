@@ -637,6 +637,7 @@ private:
         Driftwood::Contact::Impacts Impacts;
         Driftwood::Contact::Streak Trail;
         Coast::WakePhase TrailPhase;
+        bool SocketSole[2]{};
         FVector PreviousSole[2]{FVector::ZeroVector,FVector::ZeroVector};
         FVector PreviousChest=FVector::ZeroVector;
         int32 ChestSide=INDEX_NONE;

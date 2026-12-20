@@ -54,6 +54,20 @@ struct Crossing
 {
     bool armed=false;
     double pending=0.,start=0.;
+    bool dryBank=false;
+    void leave(bool measuredDry)
+    {
+        *this={};
+        dryBank=measuredDry;
+    }
+    // The last sole on dry ground had no water normal. Use the first
+    // real wet tangent for both poses. Never manufacture a wet sample.
+    void approach(bool continuous,double priorGap)
+    {
+        if (dryBank && continuous && std::isfinite(priorGap) && priorGap>.018)
+            armed=true;
+        dryBank=false;
+    }
     double update(bool continuous,double gap,double closing)
     {
         if (!continuous || !std::isfinite(gap) || !std::isfinite(closing)) armed=false;

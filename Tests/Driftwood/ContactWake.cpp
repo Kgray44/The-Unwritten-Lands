@@ -33,8 +33,33 @@ static void strike()
     assert(foot.update(true,-.01,std::numeric_limits<double>::quiet_NaN())==0.);
 }
 
+static void bank()
+{
+    for (const bool dry:{false,true})
+    for (const bool follow:{false,true})
+    for (const double gap:{.018,.044,std::numeric_limits<double>::quiet_NaN()})
+    {
+        C::Crossing sole;
+        sole.leave(dry);
+        sole.approach(follow,gap);
+        const double first=sole.sample(2.,follow,-.04,2.,.04,.09);
+        assert(first==(dry && follow && gap>.018 ? 2. : 0.));
+        sole.approach(true,.05);
+        assert(sole.sample(2.01,true,-.06,2.,.06,.09)==0.);
+    }
+    C::Crossing thin;
+    thin.leave(true);
+    thin.approach(true,.026);
+    assert(thin.sample(3.,true,-.009,1.,.009,.14)==0.);
+    assert(thin.sample(3.03,true,-.039,1.,.039,.14)==1.);
+    thin.leave(true);
+    thin.approach(true,.05);
+    assert(thin.sample(4.,true,-.04,.60,.04,.1)==0.);
+}
+
 int main()
 {
+    bank();
     strike();
     assert(C::torso(.64,-.64,false)==0.);
     assert(C::torso(.96,-.36,false)==1.);
