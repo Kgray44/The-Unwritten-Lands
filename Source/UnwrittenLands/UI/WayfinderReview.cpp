@@ -1152,7 +1152,22 @@ bool AWayfinderHUD::ReviewStep(float)
             break;
         }
         case 5: Shot(TEXT("Waves")); break;
-        case 6: Key(EKeys::Escape); if (!Go(TEXT("Wind front"))) return Fail(); break;
+        case 6:
+        {
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Wind front"))) return Fail();
+            if (FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudEdit")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("RadianceReview")))
+            {
+                const float Drift=Island->CloudDrift, Multiplier=Island->WindMultiplier, Rise=Island->WindRiseSeconds;
+                if (!Go(TEXT("Cloud drift")) || Island->CloudDrift==Drift ||
+                    !Go(TEXT("Wind multiplier")) || Island->WindMultiplier==Multiplier ||
+                    !Go(TEXT("Wind rise")) || Island->WindRiseSeconds==Rise ||
+                    !Go(TEXT("Restore section")) || Island->CloudDrift!=Drift ||
+                    Island->WindMultiplier!=Multiplier || Island->WindRiseSeconds!=Rise) return Fail();
+            }
+            break;
+        }
         case 7: Shot(TEXT("Wind")); break;
         case 8: Key(EKeys::Escape); if (!Go(TEXT("Light & transitions"))) return Fail(); break;
         case 9: Shot(TEXT("Light")); break;

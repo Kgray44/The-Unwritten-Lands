@@ -86,14 +86,14 @@ void SWayfinderMenu::Tuning()
                 if (!Allowed(Island)) return;
                 const auto V = Island->WindVelocity;
                 const FVector2D Axis = V.IsNearlyZero() ? FVector2D(1.,0.) : V.GetSafeNormal();
-                Island->WindVelocity = Axis * FMath::Clamp(V.Size() + .5*D, .5, 10.);
+                Island->ApplyLocalWindEdit([&]{ Island->WindVelocity = Axis * FMath::Clamp(V.Size() + .5*D, .5, 10.); });
                 Show(Page, Focus);
             },FString::Printf(TEXT("%.1f m/s"),Wind.Size()));
             if (!Wind.IsNearlyZero())
                 Choice(TEXT("Wind toward"), [this,Allowed](int32 D){
                     AIsland* Island = Session->Island();
                     if (!Allowed(Island)) return;
-                    Island->WindVelocity = Island->WindVelocity.GetRotated(D*5.);
+                    Island->ApplyLocalWindEdit([&]{ Island->WindVelocity = Island->WindVelocity.GetRotated(D*5.); });
                     Show(Page, Focus);
                 },FString::Printf(TEXT("%03d°"),FMath::RoundToInt32(Bearing)%360));
         }
@@ -143,7 +143,10 @@ void SWayfinderMenu::Tuning()
                 AIsland* Island = Session->Island();
                 if (!Allowed(Island)) return;
                 float& Current = Island->*K.Member;
-                Current = FMath::Clamp(Current + D*K.Step,K.Low,K.High);
+                auto Adjust=[&]{ Current = FMath::Clamp(Current + D*K.Step,K.Low,K.High); };
+                if (K.Member==&AIsland::CloudDrift || K.Member==&AIsland::WindMultiplier || K.Member==&AIsland::WindRiseSeconds)
+                    Island->ApplyLocalWindEdit(Adjust);
+                else Adjust();
                 Show(Page,Focus);
             },Display);
             if (K.Help) Rows.Last().Hint=K.Help;
@@ -151,7 +154,6 @@ void SWayfinderMenu::Tuning()
         Add(TEXT("Restore section"), [this,Allowed]{
             AIsland* Island = Session->Island();
             if (!Allowed(Island)) return;
-            if (TuningGroup==3 && Session->OriginalWind.IsSet()) Island->WindVelocity = Session->OriginalWind.GetValue();
             if (TuningGroup==4 && Session->OriginalInk.IsSet() && Session->HUD.IsValid())
             {
                 auto* HUD = Session->HUD.Get();
@@ -161,9 +163,14 @@ void SWayfinderMenu::Tuning()
                 HUD->Brass = Original.Brass;
                 HUD->RevealSeconds = Original.Fade;
             }
-            for (const auto& K : Knobs)
-                if (K.Group==TuningGroup)
-                    if (const float* Original = Session->TuningDefaults.Find(K.Name)) Island->*K.Member = *Original;
+            auto Restore=[&]{
+                if (TuningGroup==3 && Session->OriginalWind.IsSet()) Island->WindVelocity = Session->OriginalWind.GetValue();
+                for (const auto& K : Knobs)
+                    if (K.Group==TuningGroup)
+                        if (const float* Original = Session->TuningDefaults.Find(K.Name)) Island->*K.Member = *Original;
+            };
+            if (TuningGroup==1 || TuningGroup==3) Island->ApplyLocalWindEdit(Restore);
+            else Restore();
             Show(Page,Focus);
         });
     }

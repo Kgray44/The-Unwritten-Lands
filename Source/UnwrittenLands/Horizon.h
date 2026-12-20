@@ -424,6 +424,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Weather")
     float SwellAt(double ServerSeconds) const;
     bool TurnWind();
+    void ApplyLocalWindEdit(TFunctionRef<void()> Edit);
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
     TObjectPtr<USoundBase> Boughs;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Weather|Sound")
@@ -724,6 +725,7 @@ private:
     FName CloudWindKey;
     FLinearColor CloudDefault;
     FLinearColor LastCloudVector = FLinearColor::Transparent;
+    FVector2D CloudTravelOffset = FVector2D::ZeroVector;
     float FrontProgress(double Time, bool SeaResponse) const;
     void FindSun();
     void UpdateSun(double Time);

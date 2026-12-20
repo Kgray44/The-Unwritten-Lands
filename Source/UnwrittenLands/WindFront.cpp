@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "WindRamp.h"
+#include "GameFramework/GameStateBase.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
@@ -126,14 +127,42 @@ void AIsland::FindCloudLayer()
     }
 }
 
+void AIsland::ApplyLocalWindEdit(TFunctionRef<void()> Edit)
+{
+    if (!HasAuthority() || GetNetMode()!=NM_Standalone || !GetWorld()) return;
+    const AGameStateBase* State=GetWorld()->GetGameState();
+    const double Now=GetWorld()->GetTimeSeconds();
+    const double Time=State ? State->GetServerWorldTimeSeconds() : Now;
+    const FVector2D OldWind=WindVelocity;
+    const double OldDrift=CloudDrift;
+    const double OldTravel=CloudTravelAt(Time);
+    Edit();
+    const double Travel=CloudTravelAt(Time);
+    CloudTravelOffset.X+=Coast::CloudDistance(OldWind.X,OldDrift,OldTravel)-Coast::CloudDistance(WindVelocity.X,CloudDrift,Travel);
+    CloudTravelOffset.Y+=Coast::CloudDistance(OldWind.Y,OldDrift,OldTravel)-Coast::CloudDistance(WindVelocity.Y,CloudDrift,Travel);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (CloudSurface && Now>=.001 && FParse::Param(FCommandLine::Get(),TEXT("RadianceReview")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RadianceCloudEdit")))
+    {
+        const double Length=FVector2D(CloudDefault.R,CloudDefault.G).Size();
+        UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_EDIT time=%.12g now=%.12g old=%.15g,%.15g,%.15g,%.15g new=%.15g,%.15g,%.15g,%.15g offset=%.15g,%.15g length=%.12g predictedRG=%.9g,%.9g"),
+            Time,Now,OldWind.X,OldWind.Y,OldDrift,OldTravel,WindVelocity.X,WindVelocity.Y,double(CloudDrift),Travel,
+            CloudTravelOffset.X,CloudTravelOffset.Y,Length,
+            float(Coast::CloudControl(WindVelocity.X,CloudDrift,Travel,CloudTravelOffset.X,Length,Now)),
+            float(Coast::CloudControl(WindVelocity.Y,CloudDrift,Travel,CloudTravelOffset.Y,Length,Now)));
+    }
+#endif
+}
+
 void AIsland::UpdateClouds(double Time,double Now)
 {
     if (!CloudSurface || Now<.001) return;
     // The engine layer multiplies its vector by a local clock. Use mean
     // travel since map start to avoid moving the whole sky on a gust.
     const double Travel=CloudTravelAt(Time);
-    const double Scale=CloudDrift*FVector2D(CloudDefault.R,CloudDefault.G).Size()*Travel/(Now*6.32455532);
-    const FLinearColor Drift(WindVelocity.X*Scale,WindVelocity.Y*Scale,CloudDefault.B,CloudDefault.A);
+    const double Length=FVector2D(CloudDefault.R,CloudDefault.G).Size();
+    const FLinearColor Drift(Coast::CloudControl(WindVelocity.X,CloudDrift,Travel,CloudTravelOffset.X,Length,Now),
+        Coast::CloudControl(WindVelocity.Y,CloudDrift,Travel,CloudTravelOffset.Y,Length,Now),CloudDefault.B,CloudDefault.A);
     if (Drift==LastCloudVector) return;
     CloudSurface->SetVectorParameterValue(CloudWindKey,Drift);
     LastCloudVector=Drift;
