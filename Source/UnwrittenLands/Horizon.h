@@ -775,6 +775,10 @@ public:
     static bool GrappleTrial();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool InspectPier(AIsland& Island,const FString& Command);
+    // Diagnostics only. The local scene view owns the temporary hidden set.
+    TWeakObjectPtr<AIsland> CanopyReviewLand;
+    uint64 CanopyReviewFrame=MAX_uint64;
+    virtual void UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden) override;
 #endif
     bool GrappleGrip(FVector& Left,FVector& Right,TOptional<FQuat>& Retained) const;
     bool GrappleSight(bool& Seated) const;

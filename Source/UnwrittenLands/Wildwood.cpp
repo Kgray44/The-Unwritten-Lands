@@ -514,6 +514,10 @@ bool AIsland::PlantWildwood()
             Group->AddInstances(Rows,false,false,false);
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Forest::ReviewLayer(TEXT("CanopyDepth")))
+                Group->ComponentTags.AddUnique(FName(TEXT("MainStandDisplay")));
+#endif
             if (River)
             {
                 const auto& ShapesOnBody=Spruce->GetBodySetup()->AggGeom.SphylElems;
