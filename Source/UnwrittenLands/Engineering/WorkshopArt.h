@@ -3,6 +3,7 @@
 #include "Spatial.h"
 #include "ForgeLoopArt.h"
 #include "ForgeWiringArt.h"
+#include "WinchArt.h"
 #include "StrandMesh.h"
 #include "WireContact.h"
 #include "WorkshopContinuity.h"
@@ -309,7 +310,7 @@ private:
     }
     struct FModel
     {
-        FMesh Solid,Housing,Bulb,FlowNeedle;
+        FMesh Solid,Housing,Bulb,FlowNeedle,Fall;
         TWeakObjectPtr<UPointLightComponent> Glow;
         TWeakObjectPtr<UMaterialInstanceDynamic> Glass;
         Part Shape{};
@@ -319,7 +320,7 @@ private:
         void Clear()
         {
             if (auto* Light=Glow.Get()) Light->DestroyComponent();
-            Drop(Bulb); Drop(Housing); Drop(Solid); Drop(FlowNeedle);
+            Drop(Bulb); Drop(Housing); Drop(Solid); Drop(FlowNeedle); Drop(Fall);
             *this=FModel{};
         }
     };
@@ -533,7 +534,7 @@ private:
         const auto& Old=Model.Shape;
         const bool MakeBody=!Model.Solid.IsValid() || Model.Tint!=Tint || Old.Id!=P.Id ||
             Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
-            Old.Radius!=P.Radius || Old.Length!=P.Length;
+            Old.Radius!=P.Radius || Old.Length!=P.Length || Old.PayloadKg!=P.PayloadKg;
         const bool Moved=MakeBody || Local(Old.Pos)!=Local(P.Pos) ||
             Old.Yaw!=P.Yaw || Old.Tilt!=P.Tilt || (P.PlateDevice() && Old.Spin!=P.Spin);
         const bool Spun=Moved || Old.Spin!=P.Spin;
@@ -542,7 +543,19 @@ private:
             Model.Clear();
             Model.Tint=Tint;
             Millwright::FJoinery Body,Fixture;
-            if (P.PlateDevice())
+            if (P.Type==Kind::Drum) WinchArt::Barrel(Body,P);
+            else if (P.Type==Kind::Load)
+            {
+                Millwright::FJoinery Rope;
+                WinchArt::LoadShoe(Body,Fixture,Rope,P);
+                Model.Fall=Mount(Rope,Tint);
+            }
+            else if (P.Type==Kind::Limit)
+            {
+                WinchArt::Roller(Body,Fixture);
+                DrawPosts(Body);
+            }
+            else if (P.PlateDevice())
             {
                 DrawDevice(Body,P);
                 DrawPosts(Body);
@@ -589,7 +602,44 @@ private:
         }
         if (auto* Housing=Model.Housing.Get())
         {
-            if (P.Type==Kind::Switch)
+            if (P.Type==Kind::Load)
+            {
+                const auto& H=C.Network.Lift;
+                const auto& L=C.Built;
+                const bool Rigged=!Tint && C.Network.Valid && H.MaxM>0. && H.Drum>=0 &&
+                    H.Load>=0 && P.Id==L.Parts[H.Load].Id && Local(P.Pos)==Local(L.Parts[H.Load].Pos);
+                const double Height=Rigged ? C.Power.HeightM*100. : 0.;
+                const auto Shoe=Centre+FVector::UpVector*Height;
+                if (Moved || Model.Blade.At!=Height) Housing->SetRelativeLocationAndRotation(Shoe,Fixed);
+                Model.Blade.At=Height;
+                if (auto* Line=Model.Fall.Get())
+                {
+                    if (Show && Rigged)
+                    {
+                        const auto& Hub=L.Parts[H.Drum];
+                        const auto Exit=Local(Hub.Pos)+FVector::RightVector*
+                            (P.Pos.Y>Hub.Pos.Y ? Hub.BarrelCm : -Hub.BarrelCm);
+                        const auto Eye=Shoe+FVector::UpVector*7.8;
+                        const auto D=Exit-Eye;
+                        const FTransform Span(FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),
+                            Eye,FVector(1.,1.,D.Size()));
+                        if (!Line->GetRelativeTransform().Equals(Span)) Line->SetRelativeTransform(Span);
+                    }
+                    if (Line->IsVisible()!=(Show && Rigged)) Line->SetVisibility(Show && Rigged);
+                }
+            }
+            else if (P.Type==Kind::Limit)
+            {
+                const auto& H=C.Network.Lift;
+                const double Goal=!Tint && P.Pressed && H.RollerM>0. ?
+                    FMath::Clamp(.025+2.6*(C.Power.HeightM-H.RollerM),.025,.37) : 0.;
+                const double Before=Model.Blade.At;
+                Model.Blade.To(Goal,36.,Seconds);
+                Cooling|=Model.Blade.Moving(Goal);
+                if (Moved || Before!=Model.Blade.At)
+                    Housing->SetRelativeLocationAndRotation(Centre,Fixed*FQuat(FVector::RightVector,Model.Blade.At));
+            }
+            else if (P.Type==Kind::Switch)
             {
                 const double Before=Model.Blade.At;
                 if (!Tint && SwitchMotion.Id==P.Id && SwitchMotion.Revision==C.Revision)

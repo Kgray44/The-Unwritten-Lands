@@ -21,26 +21,41 @@ inline bool HasBattery(const Layout& L)
 
 // A switch's role is determined by its wiring, never tray order or location.
 // Match both orientations of every installed lead. Leave custom circuits alone.
-inline std::optional<CircuitHint> BatteryHint(const Layout& L)
+struct BatteryCircuit
 {
-    Model::Id G=0,B=0,Lamp=0,Knives[2]={};
+    Model::Id Pack=0,Charge=0,Run=0;
+    bool Motor=false;
+};
+inline std::optional<CircuitHint> BatteryHint(const Layout& L,BatteryCircuit* Complete=nullptr)
+{
+    if (Complete) *Complete={};
+    bool Motor=false;
+    Model::Id G=0,B=0,Load=0,Stop=0,Knives[2]={};
     int N=0;
     for (int I=0;I<L.Count;++I)
     {
         const auto& P=L.Parts[I];
         if (!P.Terminal()) continue;
+        if (P.Type==Kind::Limit)
+        {
+            if (Stop || !P.Id) return {};
+            Stop=P.Id;
+            continue;
+        }
         if (P.Type==Kind::Switch)
         {
             if (N==2) return {};
             Knives[N++]=P.Id;
             continue;
         }
-        if (P.Type!=Kind::Battery && P.Type!=Kind::Generator && P.Type!=Kind::Lamp) return {};
-        auto& Id=P.Type==Kind::Battery ? B : P.Type==Kind::Generator ? G : Lamp;
+        if (P.Type!=Kind::Battery && P.Type!=Kind::Generator && P.Type!=Kind::Lamp && P.Type!=Kind::Motor) return {};
+        auto& Id=P.Type==Kind::Battery ? B : P.Type==Kind::Generator ? G : Load;
+        if (P.Type==Kind::Motor) Motor=true;
         if (Id) return {};
         Id=P.Id;
     }
-    if (!B || !N || N!=int(G!=0)+int(Lamp!=0) || L.Wires>=3*N) return {};
+    if (!B || !N || (Stop && !Motor) || N!=int(G!=0)+int(Load!=0) ||
+        L.Wires>3*N+int(Stop!=0)) return {};
     std::optional<CircuitHint> Next;
     for (int Option=0;Option<N;++Option)
     {
@@ -49,11 +64,14 @@ inline std::optional<CircuitHint> BatteryHint(const Layout& L)
             {{0,G,A,0,0},"Try generator + to charge switch +"},
             {{0,A,B,1,0},"Try charge switch - to battery +"},
             {{0,B,G,1,1},"Try battery - to generator -"},
-            {{0,B,D,0,0},"Try battery + to lamp switch +"},
-            {{0,D,Lamp,1,0},"Try lamp switch - to lamp +"},
-            {{0,Lamp,B,1,1},"Try lamp - to battery -"}};
-        const int First=G ? 0 : 3,End=Lamp ? 6 : 3;
-        bool Found[6]={};
+            {{0,B,D,0,0},Motor ? "Try battery + to motor switch +" : "Try battery + to lamp switch +"},
+            {{0,D,Stop ? Stop : Load,1,0},Stop ? "Try motor switch - to limit 0" :
+                Motor ? "Try motor switch - to motor +" : "Try lamp switch - to lamp +"},
+            {{0,Stop,Load,1,0},"Try limit 1 to motor +"},
+            {{0,Load,B,1,1},Motor ? "Try motor - to battery -" : "Try lamp - to battery -"}};
+        const int First=G ? 0 : 3,End=Load ? 7 : 3;
+        bool Found[7]={};
+        Found[5]=!Stop;
         int Matched=0;
         for (int I=0;I<L.Wires;++I)
         {
@@ -66,6 +84,11 @@ inline std::optional<CircuitHint> BatteryHint(const Layout& L)
             }
         }
         if (Matched!=L.Wires) continue;
+        if (L.Wires==End-First-int(Load && !Stop))
+        {
+            if (Complete) *Complete={B,G ? A : 0,Load ? D : 0,Motor};
+            return {};
+        }
         for (int K=First;K<End;++K) if (!Found[K])
         {
             if (Next && Next->Pair!=Steps[K].Pair) return {};
@@ -74,6 +97,33 @@ inline std::optional<CircuitHint> BatteryHint(const Layout& L)
         }
     }
     return Next;
+}
+
+// Inspect the live switches, never the slot order or the presence of six leads alone.
+inline const char* EmptyPackHint(const Model::Snapshot& S,bool Pad)
+{
+    if (S.Installed.Wires!=6 || S.Read.Status!=Model::Result::Available ||
+        S.Write.Status!=Model::Result::Available || S.Turning || S.Overcurrent || S.Overload) return nullptr;
+    BatteryCircuit Path;
+    BatteryHint(S.Installed,&Path);
+    const int I=S.Installed.Index(Path.Pack),A=S.Installed.Index(Path.Charge),D=S.Installed.Index(Path.Run);
+    if (!Path.Pack || I<0 || A<0 || D<0 || S.BySlot[I].Owner!=Path.Pack ||
+        !S.BySlot[I].StoredJ || *S.BySlot[I].StoredJ!=0.) return nullptr;
+    const bool Charge=S.Installed.Parts[A].Closed,Run=S.Installed.Parts[D].Closed;
+    if (!Charge && Run)
+    {
+        if (Path.Motor) return Pad ? "Close the charge switch, open the motor switch, then select Crank" :
+            "Close the charge switch, open the motor switch, then press C to crank";
+        return Pad ? "Close the charge switch, open the lamp switch, then select Crank" :
+            "Close the charge switch, open the lamp switch, then press C to crank";
+    }
+    if (Run)
+    {
+        if (Path.Motor) return Pad ? "Open the motor switch, then select Crank" : "Open the motor switch, then press C to crank";
+        return Pad ? "Open the lamp switch, then select Crank" : "Open the lamp switch, then press C to crank";
+    }
+    if (!Charge) return Pad ? "Close the charge switch, then select Crank" : "Close the charge switch, then press C to crank";
+    return Pad ? "Select Crank to charge the empty battery" : "Press C to charge the empty battery";
 }
 
 inline std::optional<CircuitHint> StarterHint(const Layout& L)

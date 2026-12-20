@@ -41,6 +41,9 @@ struct Knife
         }
         return C.Power.Advance(C.Built,C.Network,Seconds,[&](double Dt)
         {
+            const bool Same=Pending && Revision==C.Revision;
+            C.SenseLimit();
+            if (Same) Revision=C.Revision;
             Advance(C,Dt);
             // Carry the frame remainder even while the jaws are still open.
             if (Pending && C.Power.CellId && !C.Power.Trip) C.Power.Electric=true;

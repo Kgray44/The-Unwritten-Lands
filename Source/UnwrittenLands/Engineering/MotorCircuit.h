@@ -53,7 +53,7 @@ struct MotorCircuit
             else if (I==Cell && !(Cut&2)) R=Pack::Ohms;
             else if (I==Rotor) R=Ohms;
             else if (P.Type==Kind::Lamp) R=Copper::LampOhm;
-            else if (P.Type==Kind::Switch && P.Closed) R=Copper::SwitchOhm;
+            else if (P.Conducting()) R=Copper::SwitchOhm;
             if (!R) continue;
             Device[I]=N;
             E[N++]={2*I,2*I+1,R};
@@ -95,15 +95,17 @@ struct MotorCircuit
     double CellA(double W,double M) const {return Cell<0 ? 0. : Current(Device[Cell],W,M);}
     const MotorCircuit& Mode(double W,double M,double Joules) const
     {
-        if (Cell<0 || !Open[0]) return *this;
+        if (Cell<0 || !Open[0] || !Open[1] || !Open[2]) return *this;
         const MotorCircuit* D=this;
-        if (InputA(W,M)<0.) D=Open[0].get();
+        // A reversing gear train reverses the generator polarity. Check
+        // reaction torque, so swapped leads deliver instead of back-driving.
+        if (Emf*InputA(W,M)<0.) D=Open[0].get();
         const double A=D->CellA(W,M);
-        if ((Joules<=0. && A<0.) || (Joules>=Pack::CapacityJ && A>0.))
+        if ((Joules<=0. && A<=0.) || (Joules>=Pack::CapacityJ && A>0.))
         {
             // Removing the pack may leave a viable dynamo-to-lamp path.
             D=Open[1].get();
-            if (D->InputA(W,M)<0.) D=Open[2].get();
+            if (D->Emf*D->InputA(W,M)<0.) D=Open[2].get();
         }
         return *D;
     }

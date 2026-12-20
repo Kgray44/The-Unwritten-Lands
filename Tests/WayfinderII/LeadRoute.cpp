@@ -1,4 +1,5 @@
 #include "LeadRoute.h"
+#include "WinchGuide.h"
 #include <string_view>
 #include "../../Source/UnwrittenLands/Engineering/WireContact.h"
 #include <cassert>
@@ -67,6 +68,111 @@ int main()
     const auto Pack=FitHintPart(Kind::Battery,75.);
     assert(StarterHint(Starter)->Pair.Uses(Gen,0));
     const auto Load=FitHintPart(Kind::Switch,125.);
+    // Topology-only fixture. Use already-routed records so the comparison
+    // is independent of geometric lead clearance, tested below by Stand.
+    // Either physical switch may become the charge switch. A custom
+    // connection or reversed motor must suppress the default suggestion.
+    const auto BeforeDevice=Starter;
+    const auto MotorId=FitHintPart(Kind::Motor,181.);
+    const auto MotorLayout=Starter;
+    for (bool Swap:{false,true})
+    {
+        Starter=MotorLayout;
+        const auto Charge=Swap ? KnifeId : Load,Run=Swap ? Load : KnifeId;
+        assert(!BatteryHint(Starter));
+        const Wire Order[]={{0,Gen,Charge,0,0},{0,Charge,Pack,1,0},{0,Pack,Gen,1,1},
+            {0,Pack,Run,0,0},{0,Run,MotorId,1,0},{0,MotorId,Pack,1,1}};
+        for (int I=0;I<6;++I)
+        {
+            const auto& Lead=Order[I];
+            if (I>0)
+            {
+                const auto NextHint=StarterHint(Starter);
+                assert(NextHint && NextHint->Pair==Lead);
+            }
+            if (I==4)
+            {
+                auto Reverse=Starter;
+                Reverse.Cables[Reverse.Wires++]={99,Run,MotorId,1,1};
+                assert(!StarterHint(Reverse));
+            }
+            Starter.Cables[Starter.Wires++]={std::uint32_t(100+I),Lead.B,Lead.A,Lead.To,Lead.From};
+        }
+        assert(!BatteryHint(Starter));
+    }
+    Starter=MotorLayout;
+    auto StopPart=Make(Kind::Limit);
+    const auto StopId=StopPart.Id=Starter.Next++;
+    Starter.Parts[Starter.Count++]=StopPart;
+    const Wire ThroughLimit[]={{0,Gen,KnifeId,0,0},{0,KnifeId,Pack,1,0},{0,Pack,Gen,1,1},
+        {0,Pack,Load,0,0},{0,Load,StopId,1,0},{0,StopId,MotorId,1,0},{0,MotorId,Pack,1,1}};
+    for (int I=0;I<7;++I)
+    {
+        const auto Suggest=StarterHint(Starter);
+        if (I==0) assert(!Suggest);
+        else assert(Suggest && Suggest->Pair==ThroughLimit[I]);
+        Starter.Cables[Starter.Wires]=ThroughLimit[I];
+        Starter.Cables[Starter.Wires++].Id=std::uint32_t(110+I);
+    }
+    assert(!StarterHint(Starter));
+    {
+        auto Test=std::make_unique<Snapshot>();
+        auto& View=*Test;
+        View.Read.Status=View.Write.Status=Result::Available;
+        auto& Board=View.Installed;
+        Board=Starter;
+        auto& Energy=View.BySlot[Board.Index(Pack)];
+        Energy.Owner=Pack;
+        Energy.StoredJ=0.;
+        assert(std::string_view(WinchGuide(View).Title)=="Battery empty");
+        Energy.StoredJ=80.;
+        assert(WinchGuide(View).Stock==Kind::Gear);
+        auto PutTest=[&](Kind Type,double Y,double Z){
+            auto P=Make(Type);
+            P.Pos.Y=Y; P.Pos.Z=Z; P.Id=Board.Next++;
+            Board.Parts[Board.Count++]=P;
+            return P.Id;
+        };
+        PutTest(Kind::Gear,195.,142.);
+        assert(WinchGuide(View).Stock==Kind::Bearing);
+        PutTest(Kind::Gear,135.,142.);
+        assert(WinchGuide(View).Stock==Kind::Drum);
+        PutTest(Kind::Drum,135.,142.);
+        assert(WinchGuide(View).Stock==Kind::Load);
+        const auto Sled=PutTest(Kind::Load,130.,35.);
+        auto& Stop=Board.Parts[Board.Index(StopId)];
+        Stop.Pos={33.,130.,85.};
+        auto& Live=View.BySlot[Board.Index(Sled)];
+        assert(!HoistReading(View,Sled));
+        Live.Owner=Sled;
+        assert(HoistReading(View,Sled)==&Live && !HoistReading(View,Pack));
+        Live.HeightM=.4; Live.LineMps=0.;
+        auto& Run=Board.Parts[Board.Index(Load)];
+        Run.Closed=true;
+        Stop.Pressed=true;
+        auto Title=[&](){return std::string_view(WinchGuide(View).Title);};
+        assert(Title().find("Limit pressed")==0);
+        Run.Closed=false;
+        assert(Title().find("To lower")==0);
+        for (int I=0;I<3;++I) Board.Unplug(4);
+        assert(Title()=="Reverse at rest");
+        Board.Cables[Board.Wires++]={201,Load,MotorId,1,1};
+        Board.Cables[Board.Wires++]={202,MotorId,Pack,0,1};
+        assert(Title()=="Reverse connected");
+        Run.Closed=true;
+        Live.HoistStatus="Lowering"; Live.LineMps=-.25;
+        assert(Title()=="Lowering");
+        Live.HeightM=0.; Live.LineMps=0.; Run.Closed=false;
+        assert(Title()=="Restore the stop");
+        View.Read.Status=Result::Unavailable;
+        assert(!HoistReading(View,Sled));
+        assert(std::string_view(WinchGuide(View).Detail)=="Waiting for the bench");
+    }
+    Starter.Unplug(5);
+    assert(StarterHint(Starter) && StarterHint(Starter)->Pair==ThroughLimit[5]);
+    Starter.Cables[4].B=MotorId; // motor bypasses the stop. Never suggest a second path.
+    assert(!StarterHint(Starter));
+    Starter=BeforeDevice;
     const auto Bulb=FitHintPart(Kind::Lamp,181.);
     assert(!StarterHint(Starter));
     assert(Starter.Connect({0,KnifeId,Gen,0,0}));
@@ -79,6 +185,31 @@ int main()
     assert(Starter.Connect({0,Load,Bulb,1,0}));
     assert(StarterHint(Starter)->Pair.Uses(Pack,1));
     assert(Starter.Connect({0,Bulb,Pack,1,1}) && !StarterHint(Starter));
+    {
+        auto Sample=std::make_unique<Snapshot>();
+        auto& V=*Sample;
+        V.Installed=Starter;
+        V.Read.Status=V.Write.Status=Result::Available;
+        auto& Meter=V.BySlot[Starter.Index(Pack)];
+        Meter.Owner=Pack;
+        assert(!EmptyPackHint(V,false));
+        Meter.StoredJ=0.;
+        for (bool A:{false,true}) for (bool D:{false,true})
+        {
+            V.Installed.Parts[Starter.Index(KnifeId)].Closed=A;
+            V.Installed.Parts[Starter.Index(Load)].Closed=D;
+            const auto* Prompt=EmptyPackHint(V,false);
+            assert(Prompt);
+            const std::string_view TipText(Prompt);
+            assert((TipText.find("Close")!=std::string_view::npos)==!A);
+            assert((TipText.find("lamp")!=std::string_view::npos)==D);
+            assert(std::string_view(EmptyPackHint(V,true)).find("press C")==std::string_view::npos);
+        }
+        Meter.StoredJ=1.; assert(!EmptyPackHint(V,false));
+        Meter.StoredJ=0.; Meter.Owner=0; assert(!EmptyPackHint(V,false));
+        Meter.Owner=Pack; V.Turning=true; assert(!EmptyPackHint(V,false));
+        V.Turning=false; V.Installed.Cables[5].To=0; assert(!EmptyPackHint(V,false));
+    }
     Starter=BeforeLoad;
     const auto Light=FitHintPart(Kind::Lamp,120.);
     assert(StarterHint(Starter)->Pair.Uses(Gen,0));

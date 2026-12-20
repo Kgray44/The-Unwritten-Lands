@@ -1,0 +1,189 @@
+#include "WorkshopDrive.h"
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+using namespace Ingenuity::Forge;
+using namespace Ingenuity::Forge::Spatial;
+#define LIFT(X) do { if (!(X)) {std::fprintf(stderr,"Lift %d %s\n",__LINE__,#X);std::exit(1);} } while(false)
+
+struct Trial
+{
+    Workbench Bench;
+    const Grant AccessKey{57,203,Access::Edit};
+    Id Run=0,Drum=0,Load=0,Limit=0,Motor=0,Pack=0;
+    Id Feed=0,Live=0,Return=0;
+    double Peak=0.,Error=0.,PeakA=0.,Top=0.;
+    int Frequency=60;
+    const Layout& Parts() const {return Bench.C.Built;}
+    const Motion& Power() const {return Bench.C.Power;}
+    const Train& T() const {return Bench.C.Network;}
+    void Act(Operation Op,Id Item=0)
+    {
+        auto R=Bench.Act(AccessKey,Bench.View.Seen,Op,Item);
+        if (R.Status!=Result::Committed) std::fprintf(stderr,"Operation %d id %u: %s\n",int(Op),Item,R.Detail);
+        LIFT(R.Status==Result::Committed);
+    }
+    Id Fit(Request Q)
+    {
+        auto Offer=Bench.Preview(AccessKey,Bench.View.Seen,Q);
+        if (Offer.State.Status!=Result::Preview) std::fprintf(stderr,"part %d wire %d: %s\n",Parts().Count,Parts().Wires,Offer.State.Detail);
+        LIFT(Offer.State.Status==Result::Preview);
+        LIFT(Bench.Submit(AccessKey,Offer.Key).Status==Result::Committed);
+        LIFT(Bench.Submit(AccessKey,Offer.Key).Status==Result::Rejected);
+        return Offer.Item;
+    }
+    void Time(int Frames)
+    {
+        for (int I=0;I<Frames;++I)
+        {
+            const double Heat=Power().HeatJ;
+            Bench.Advance(AccessKey,1./Frequency);
+            const auto& M=Power();
+            const auto& H=T().Lift;
+            LIFT(!M.Trip && T().Valid && M.HeatJ>=Heat-1.e-8 && M.StoredJ>=0.);
+            LIFT(M.HeightM>=0. && M.HeightM<=H.MaxM && M.TensionN>=0. && M.TensionN<=H.RatingN);
+            LIFT(std::abs(M.LiftJ-H.Weight()*M.HeightM)<1.e-7);
+            Error=std::max(Error,std::abs(M.Balance(T())));
+            LIFT(Error<1.e-6);
+            Peak=std::max(Peak,std::abs(H.PerRad*M.RotorRadS));
+            const auto A=Bench.View.Inspect(Motor).Measures.MotorA;
+            if (A) PeakA=std::max(PeakA,std::abs(*A));
+        }
+    }
+    void Toggle(Id Button) {Act(Operation::Switch,Button);Time(Frequency);}
+    void RunCase(int Hz,bool Reduction,double Barrel,double Kg,bool Stall,bool Bypass=false)
+    {
+        Frequency=Hz;
+        Bench.Refresh(AccessKey);
+        Act(Operation::Starter);
+        const Id Gen=Parts().Parts[7].Id;
+        auto Add=[&](Kind K,double X,double Y,double Z,int Teeth=20,double Spin=0.)
+        {
+            Part P=Make(K,Teeth);
+            P.Pos={X,Y,Z}; P.Spin=Spin;
+            if (K==Kind::Drum) P.BarrelCm=Barrel;
+            if (K==Kind::Load) P.PayloadKg=Kg;
+            P.Size();
+            return Fit(Placement{P});
+        };
+        const Id Charge=Add(Kind::Switch,33.,25.,232.);
+        Pack=Add(Kind::Battery,33.,65.,198.);
+        Run=Add(Kind::Switch,33.,112.,215.);
+        Fit(Wire{0,Gen,Charge,0,0});
+        Fit(Wire{0,Charge,Pack,1,0});
+        Fit(Wire{0,Pack,Gen,1,1});
+        LIFT(!Power().StoredJ);
+        Toggle(Charge);
+        Act(Operation::Crank);
+        Time(60*Hz);
+        Toggle(Charge);
+        Act(Operation::Crank);
+        Time(2*Hz);
+        const double Stored=Power().StoredJ,Input=Power().InputJ;
+        LIFT(Stored>120. && !Power().Turning && !Power().Electric);
+        auto Axle=[&](double Y)
+        {
+            Add(Kind::Bearing,35.,Y,142.);
+            Add(Kind::Shaft,0.,Y,142.);
+        };
+        Axle(195.);
+        Motor=Add(Kind::Motor,-27.,195.,142.);
+        const double Centre=Reduction ? 135. : 195.;
+        if (Reduction)
+        {
+            Axle(Centre);
+            Add(Kind::Gear,26.,195.,142.);
+            Add(Kind::Gear,26.,Centre,142.,40,Tau/80.);
+        }
+        Drum=Add(Kind::Drum,-15.,Centre,142.);
+        const double Guide=Centre+(Reduction ? -Barrel : Barrel);
+        Load=Add(Kind::Load,-15.,Guide,35.);
+        Fit(Wire{0,Pack,Run,0,0});
+        if (Reduction)
+        {
+            Limit=Add(Kind::Limit,33.,Guide,85.);
+            Feed=Fit(Wire{0,Run,Limit,1,0});
+            Live=Fit(Wire{0,Limit,Motor,1,0});
+        }
+        else Fit(Wire{0,Run,Motor,1,0});
+        Return=Fit(Wire{0,Motor,Pack,1,1});
+        if (Bypass)
+        {
+            Act(Operation::Remove,Feed);
+            Act(Operation::Remove,Live);
+            Fit(Wire{0,Run,Motor,1,0});
+        }
+        const auto& H=T().Lift;
+        LIFT(T().Valid && H.Coupled() && H.PerRad>0. && std::abs(H.RollerM-(Reduction ? .38 : 0.))<1.e-8);
+        LIFT(T().Ratios[Parts().Index(Drum)]==(Reduction ? -.5 : 1.));
+        LIFT(Power().StoredJ==Stored && !Power().HeightM);
+        const double StartNm=H.Reflected(true)+T().OutputDrag;
+        Toggle(Run);
+        Time(Hz);
+        LIFT(Power().InputJ==Input && Power().StoredJ<Stored && Power().WindingJ>0.);
+        const auto Check=[&](){return Limit && Parts().Parts[Parts().Index(Limit)].Pressed;};
+        if (Stall)
+        {
+            LIFT(Power().Stalled && !Power().HeightM && !Power().RotorRadS && !Power().LiftJ);
+            LIFT(Power().TensionN>0. && Power().TensionN<H.Weight() && !Check());
+            Toggle(Run);
+        }
+        else
+        {
+            LIFT(Power().HeightM>0.);
+            for (int I=0;I<Hz*20 && !Check();++I) Time(1);
+            LIFT(Check());
+            if (Bypass)
+            {
+                Time(Hz);
+                LIFT(Power().HeightM>H.RollerM+.03 && Power().Electric);
+                Toggle(Run);
+            }
+            else
+            {
+                Time(2*Hz);
+                LIFT(!Power().RotorRadS && !Power().Electric && Power().HeightM>=H.RollerM);
+                Toggle(Run);
+            }
+            Top=Power().HeightM;
+            const double Held=Power().StoredJ;
+            Time(Hz);
+            LIFT(Power().HeightM==Top && Power().StoredJ==Held && !Power().RotorRadS);
+            const auto Seen=Bench.View.Seen;
+            LIFT(Bench.Act(AccessKey,Seen,Operation::Remove,Drum).Status==Result::Rejected);
+            LIFT(Bench.Act(AccessKey,Seen,Operation::Undo).Status==Result::Rejected);
+            LIFT(Bench.View.Seen==Seen && Power().StoredJ==Held);
+            if (!Bypass)
+            {
+                Act(Operation::Remove,Feed);
+                Act(Operation::Remove,Live);
+                Act(Operation::Remove,Return);
+                Fit(Wire{0,Run,Motor,1,1});
+                Fit(Wire{0,Motor,Pack,0,1});
+                LIFT(Power().StoredJ==Held && Power().HeightM==Top && Check());
+                Toggle(Run);
+                for (int I=0;I<20*Hz && Power().HeightM>0.;++I) Time(1);
+                LIFT(!Power().HeightM && !Check() && Power().StoredJ<Held);
+                Toggle(Run);
+                LIFT(!Power().RotorRadS && std::abs(Power().LiftJ)<1.e-7);
+            }
+        }
+        std::printf("lift %d Hz reduction=%d R=%.0f cm mass=%.0f kg start=%.6f Nm stalled=%d bypass=%d peak=%.6f m/s %.6f A top=%.6f m debit=%.6f J balance=%.3g J\n",
+            Hz,int(Reduction),Barrel,Kg,StartNm,int(Stall),int(Bypass),Peak,PeakA,Top,Stored-Power().StoredJ,Error);
+    }
+};
+int main()
+{
+    std::make_unique<Trial>()->RunCase(60,false,5.,4.,true);
+    std::make_unique<Trial>()->RunCase(60,true,8.,4.,true);
+    std::make_unique<Trial>()->RunCase(60,true,8.,2.,false);
+    double First=-1.;
+    for (int Hz:{30,60,120})
+    {
+        auto Case=std::make_unique<Trial>();
+        Case->RunCase(Hz,true,5.,4.,false);
+        if (First<0.) First=Case->Top;
+        LIFT(std::abs(First-Case->Top)<.003);
+    }
+    std::make_unique<Trial>()->RunCase(60,true,5.,4.,false,true);
+}

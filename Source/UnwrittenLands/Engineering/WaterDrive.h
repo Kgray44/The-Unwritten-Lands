@@ -25,7 +25,7 @@ public:
     {
         bool Accepted=false,Published=false;
         double FlowM3s=0.,HeadM=0.,AvailableJ=0.,TakenJ=0.,UnallocatedJ=0.;
-        double LightJ=0.,HeatJ=0.,DeltaKineticJ=0.;
+        double LightJ=0.,HeatJ=0.,DeltaKineticJ=0.,DeltaStoredJ=0.;
     };
     const Layout& Parts() const {return Installed;}
     const Train& Network() const {return Drive;}
@@ -41,6 +41,8 @@ public:
         for (int J=0;J<L.Count;++J)
         {
             const auto& P=L.Parts[J];
+            // Guided loads require the workshop contact clock.
+            if (P.Type==Kind::Load || P.Type==Kind::Limit) return false;
             if (!P.Fits() || L.Index(P.Id)!=J) return false;
             for (int K=0;K<J;++K) if (Compare(P,L.Parts[K]).Status==Ingenuity::Forge::State::Block) return false;
             if (P.Type!=Kind::Shaft || !Compare(L.Parts[I],P).Connected()) continue;
@@ -49,6 +51,9 @@ public:
         }
         if (Axle<0 || !Drive.Build(L,-1,Axle) || Drive.Output[I] || Drive.Ratios[I]!=1.) return false;
         Installed=L;
+        // This host accepts an unenergized layout once. Never import a
+        // stored balance from the caller or from an earlier installation.
+        Power.Connect(Installed,Drive);
         RadiusM=.01*L.Parts[I].Radius;
         Load=LoadId;
         return true;
@@ -84,8 +89,8 @@ public:
             const double Rated=std::min(12.,RadiusM*Force);
             const double Angle=Dt*(Next.Omega+.5*Dt*Rated/Drive.J);
             const double Torque=Angle>0. ? std::min(Rated,(Budget/60.)/Angle) : 0.;
-            if (!Next.Turning && Torque<=0.) break;
-            Next.Turning=Next.Released=true;
+            if (!Next.Turning && !Next.Electric && Torque<=0.) break;
+            Next.Turning=Next.Released=Next.Omega>0. || Torque>0.;
             Next.DrivenStep(Moving,Drive,Dt,Torque);
         }
         const double Used=Next.InputJ-Power.InputJ;
@@ -98,6 +103,7 @@ public:
         Out.LightJ=Next.LightJ-Power.LightJ;
         Out.HeatJ=Next.HeatJ-Power.HeatJ;
         Out.DeltaKineticJ=Next.Kinetic(Drive)-Power.Kinetic(Drive);
+        Out.DeltaStoredJ=Next.StoredJ-Power.StoredJ;
         Power=Next;
         Installed=Moving;
         return Out;

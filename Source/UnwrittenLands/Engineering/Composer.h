@@ -66,7 +66,7 @@ struct Composer
             auto Round=[](double A){return Tau*std::round(24.*A/Tau)/24.;};
             Ghost.Yaw=Round(Raw.Yaw); Ghost.Tilt=Round(Raw.Tilt); Ghost.Spin=Round(Raw.Spin);
         }
-        if (Surface)
+        if (Surface && Ghost.Type!=Kind::Load)
         {
             Ghost.Yaw=Ghost.Tilt=0.;
             Ghost.Pos.X=40.-Ghost.Length*.5;
@@ -84,7 +84,17 @@ struct Composer
                 const double Offset=Axis.Dot(D);
                 const auto Planar=D-Axis*Offset;
                 const double Distance=Planar.Norm();
-                if (!PreserveDepth && P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
+                if (P.Type==Kind::Load && Other.Type==Kind::Drum && std::abs(P.Pos.Y-Other.Pos.Y)<=16.)
+                {
+                    P.Pos.Y=Other.Pos.Y+(P.Pos.Y>=Other.Pos.Y ? Other.BarrelCm : -Other.BarrelCm);
+                    if (!RopeSeat(Other,P)) continue;
+                }
+                else if (P.Type==Kind::Limit && Other.Type==Kind::Load && std::abs(P.Pos.Y-Other.Pos.Y)<=12.)
+                {
+                    P.Pos.Y=Other.Pos.Y;
+                    if (!LimitSeat(Other,P)) continue;
+                }
+                else if (!PreserveDepth && P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
                     P.Teeth.Module==Other.Teeth.Module && std::abs(Distance-P.Radius-Other.Radius)<=15. &&
                     std::abs(Offset)<=12.)
                 {
@@ -111,7 +121,7 @@ struct Composer
                     }
                 }
                 else continue;
-                if (Compare(P,Other).Connected())
+                if (Compare(P,Other).Connected() || RopeSeat(Other,P) || LimitSeat(Other,P))
                 {
                     CandidateIds[Candidates]=Other.Id;
                     Possible[Candidates++]=P;
@@ -226,6 +236,10 @@ struct Composer
     void Change(Layout Next,int I,bool Record=true)
     {
         if (!Power.Keeps(Next)) { Note="Discharge the battery before removal"; return; }
+        // The manual contacts live in history. Roller compression is
+        // measured again, never restored from an old wiring snapshot.
+        if (!Power.HeightM)
+            for (int K=0;K<Next.Count;++K) Next.Parts[K].Pressed=false;
         Halt();
         if (Record) { Remember(Undo,Past,Built); Future=0; }
         Next.Next=std::max(Next.Next,Built.Next);
@@ -241,6 +255,7 @@ struct Composer
     }
     void History(bool Forward)
     {
+        if (Power.HeightM>0.) {Note="Lower the load before restoring a layout";return;}
         auto& N=Forward ? Future : Past;
         if (N==0 || Holding || Lead.A || Draft.Count) { Note="Finish edits or check history"; return; }
         if (!Power.Keeps((Forward ? Redo : Undo)[N-1])) { Note="Discharge the battery before removal"; return; }
@@ -336,6 +351,28 @@ struct Composer
     }
     // Switching changes reflected load, never shaft position or stored
     // kinetic energy. Retain the same speed up to the next solver step.
+    // A closed NC contact can be wired into any branch. Only a physical
+    // edge changes the graph. No synthetic stop, current or motor command.
+    void SenseLimit()
+    {
+        const auto& H=Network.Lift;
+        if (!Network.Valid || H.Limit<0 || H.Load<0 || H.Drum<0 || H.RollerM<=0.) return;
+        auto& Roller=Built.Parts[H.Limit];
+        const bool Down=H.Touches(Power.HeightM,Roller.Pressed);
+        if (Down==Roller.Pressed) return;
+        Train Graph;
+        Roller.Pressed=Down;
+        if (Revision==0xffffffffu || !Graph.Build(Built) || Graph.OutputJ!=Network.OutputJ || Graph.J!=Network.J)
+        {
+            Power.Stop(Network); Power.Trip=true; Roller.Pressed=!Down;
+            Note="Check limit wiring";
+            return;
+        }
+        Network=Graph;
+        Power.Connect(Built,Network);
+        ++Revision;
+        Note=Down ? "Upper limit open" : "Upper limit released";
+    }
     void ThrowSwitch()
     {
         if (Holding || Lead.A || Draft.Count || !Focus() || Built.Parts[Active].Type!=Kind::Switch)

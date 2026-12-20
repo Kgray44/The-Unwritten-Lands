@@ -75,7 +75,8 @@ inline Reply Admission(Grant G)
 }
 
 inline constexpr std::array Catalog{Kind::Gear,Kind::Shaft,Kind::Bearing,Kind::Crank,Kind::Brake,
-    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch,Kind::Motor,Kind::Battery};
+    Kind::Flywheel,Kind::Pulley,Kind::Sprocket,Kind::Generator,Kind::Lamp,Kind::Switch,Kind::Motor,Kind::Battery,
+    Kind::Drum,Kind::Load,Kind::Limit};
 
 enum class PortKind { Axle, Bore, PitchCircle, BeltRim, ChainRim, Post };
 struct Port
@@ -146,6 +147,8 @@ struct Reading
     std::optional<double> RadPerSec,Rpm,LampW,GeneratorA;
     std::optional<double> MotorV,MotorA,MotorNm;
     std::optional<double> BatteryV,BatteryA,StoredJ,ChargePct;
+    std::optional<double> HeightM,TensionN,LineMps,LiftJ;
+    const char* HoistStatus=nullptr;
 };
 struct Snapshot
 {
@@ -198,12 +201,25 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
         return Reject(Reason::BadState,"Invalid station bounds");
     // A move with Id==Next would be interpreted as an insertion by Put.
     // Check the existing host ledger before copying or indexing it.
+    Id Pack=0;
     for (int I=0;I<L.Count;++I)
     {
         const auto& P=L.Parts[I];
         if (P.Id>=L.Next || !P.Fits() || L.Index(P.Id)!=I)
             return Reject(Reason::BadState,"Invalid installed part");
+        if (P.Type==Kind::Battery)
+        {
+            if (Pack) return Reject(Reason::BadState,"Multiple batteries on one bench");
+            Pack=P.Id;
+        }
     }
+    if (Pack!=C.Power.CellId || (!Pack && C.Power.StoredJ!=0.) ||
+        !Copper::FiniteValue(C.Power.StoredJ) || C.Power.StoredJ<0. || C.Power.StoredJ>Copper::PackDC::CapacityJ)
+        return Reject(Reason::BadState,"Check battery identity and stored energy");
+    if (!Copper::FiniteValue(C.Power.HeightM) || !Copper::FiniteValue(C.Power.LiftJ) ||
+        C.Power.HeightM<0. || C.Power.HeightM>C.Network.Lift.MaxM ||
+        std::abs(C.Power.LiftJ-C.Network.Lift.Weight()*C.Power.HeightM)>1.e-7)
+        return Reject(Reason::BadState,"Check suspended load and guide");
     for (int W=0;W<L.Wires;++W)
     {
         const auto& Lead=L.Cables[W];
@@ -251,7 +267,7 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
     Out.Overcurrent=N.Tripped || M.Overcurrent;
     if (M.Overcurrent) Out.CircuitReason=M.CellId ? "Overcurrent   Check battery and wiring" :
         "Over 6 A   Check motor or wiring";
-    const auto& D=N.Motor.Mode(M.Omega,M.RotorRadS,M.StoredJ);
+    const auto& D=N.Valid ? N.Motor.Mode(M.Omega,M.RotorRadS,M.StoredJ) : N.Motor;
     if (N.Valid)
     {
         Out.KineticJ=M.Kinetic(N);
@@ -265,6 +281,25 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
         V.Owner=P.Id;
         V.EstimatedKg=P.Mass();
         V.ModelInertiaKgM2=P.Moment();
+        if (P.Type>=Kind::Drum)
+        {
+            const auto& H=N.Lift;
+            V.HoistStatus=!N.Valid ? N.Why : H.Note;
+            if (N.Valid && H.Load>=0 && H.MaxM>0.)
+            {
+                V.HeightM=M.HeightM;
+                V.LiftJ=M.LiftJ;
+                V.LineMps=M.RotorRadS*H.PerRad;
+                V.TensionN=M.TensionN;
+                if (H.Coupled())
+                    V.HoistStatus=M.Trip ? "Drive tripped" : M.Stalled ? "Stalled under load" :
+                        *V.LineMps>0. ? "Raising" : *V.LineMps<0. ? "Lowering" :
+                        M.HeightM>=H.MaxM ? "At upper buffer" : M.HeightM>0. ? "Brake holding" : "On bed";
+            }
+            if (P.Type==Kind::Limit)
+                V.HoistStatus=H.Limit!=I || !H.RollerM ? "Roller out of reach" :
+                    P.Pressed ? "Limit pressed - open" : "Limit clear - closed";
+        }
         if (P.Type==Kind::Battery && P.Id==M.CellId)
         {
             V.StoredJ=M.StoredJ;
@@ -273,7 +308,9 @@ inline Snapshot Observe(Grant G,const Composer& C,const Knife& Blade)
             {
                 V.BatteryA=D.CellA(M.Omega,M.RotorRadS);
                 V.BatteryV=D.Voltage(2*I,2*I+1,M.Omega,M.RotorRadS);
-                if (!M.StoredJ && !*V.BatteryA) V.BatteryV=0.;
+                // An empty isolated pack indicates cutoff. A live external
+                // voltage on its posts is still visible below charging speed.
+                if (!M.StoredJ && !V.BatteryV) V.BatteryV=0.;
             }
         }
         if (!N.Valid) continue;
@@ -458,7 +495,7 @@ class Editor
     Reply Evaluate(const Placement& Q,const Layout& Next,Proposal& Out,int& Selection)
     {
         const auto& P=Q.Raw;
-        if (P.Pedestal || P.Type>Kind::Battery || Q.Candidate<0 || Q.Candidate>=MaxParts)
+        if (P.Pedestal || P.Type>Kind::Limit || Q.Candidate<0 || Q.Candidate>=MaxParts)
             return Reject(Reason::BadGeometry,"Unknown component or snap target");
         const int Old=Next.Index(P.Id);
         if (!P.Id && P.Type==Kind::Battery)
@@ -466,6 +503,11 @@ class Editor
                 return Reject(Reason::Limit,"Use one battery on this bench");
         if (P.Id && Old<0) return Reject(Reason::UnknownPart,"Part removed");
         if (P.Id && Next.Parts[Old].Type!=P.Type) return Reject(Reason::WrongKind,"Part type changed");
+        if (P.Pressed!=(P.Id && Next.Parts[Old].Pressed))
+            return Reject(Reason::WrongKind,"The load operates the limit switch");
+        if (!P.Id && P.Type>=Kind::Drum)
+            for (int I=0;I<Next.Count;++I) if (Next.Parts[I].Type==P.Type)
+                return Reject(Reason::Limit,"One guided hoist per bench");
         if (P.Closed!=(P.Id && Next.Parts[Old].Closed))
             return Reject(Reason::WrongKind,"Use the switch handle");
         if (!P.Id && (Next.Count>=MaxParts || Next.Next>=0xfffffffeu))
@@ -507,7 +549,8 @@ class Editor
         {
             const auto& A=Next.Parts[Old];
             if ((G.Pos-A.Pos).Norm()==0. && G.Yaw==A.Yaw && G.Tilt==A.Tilt && G.Spin==A.Spin &&
-                G.Teeth.Count==A.Teeth.Count && G.Teeth.Module==A.Teeth.Module && G.Length==A.Length)
+                G.Teeth.Count==A.Teeth.Count && G.Teeth.Module==A.Teeth.Module && G.Length==A.Length &&
+                G.BarrelCm==A.BarrelCm && G.PayloadKg==A.PayloadKg)
                 return Reject(Reason::Unchanged,"Part has not moved");
         }
         if (Scratch.Blocked)
@@ -564,6 +607,20 @@ class Editor
     {
         Proposal Out;
         Out.State=std::visit([&](const auto& Q){return Evaluate(Q,Next,Out,Selection);},Wanted);
+        if (Out.State.Status==Result::Preview)
+        {
+            bool Guide=Out.Ghost && Out.Ghost->Type==Kind::Load;
+            for (int I=0;I<Next.Count;++I) Guide|=Next.Parts[I].Type==Kind::Load;
+            if (Guide)
+            {
+                auto Test=Next;
+                const auto* Cable=std::get_if<Wire>(&Wanted);
+                const bool Fitted=Out.Ghost ? Test.Put(*Out.Ghost) :
+                    Cable ? Test.Connect(*Cable) : Test.Fit(std::get<Loop>(Wanted));
+                if (!Fitted || !GuidedWinch::FitsTravel(Test))
+                    Out.State=Reject(Reason::Clearance,"Clear the lifting path");
+            }
+        }
         return Out;
     }
 public:
@@ -577,6 +634,11 @@ public:
         Live={}; // A failed new preview must not leave an old confirm armed.
         Out.State=CheckEdit(G,C,Blade,Seen);
         if (Out.State.Status!=Result::Available) return Out;
+        if (C.Power.HeightM>0. && !std::holds_alternative<Wire>(Q))
+        {
+            Out.State=Reject(Reason::Busy,"Lower the load before changing the mechanism");
+            return Out;
+        }
         if (Sequence==std::numeric_limits<Serial>::max())
         {
             Out.State=Reject(Reason::Limit,"Reopen the workshop");
@@ -615,6 +677,8 @@ public:
             if (!Next.Connect(*Cable)) return Reject(Reason::Clearance,"Lead no longer fits");
         }
         else if (!Next.Fit(std::get<Loop>(Wanted))) return Reject(Reason::Clearance,"Loop no longer fits");
+        if (C.Power.HeightM>0. && !std::holds_alternative<Wire>(Wanted))
+            return Reject(Reason::Busy,"Lower the load before changing the mechanism");
         C.Change(Next,Selection);
         return {Result::Committed,Reason::None,"Fitted"};
     }

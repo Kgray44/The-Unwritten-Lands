@@ -217,6 +217,10 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         HUD.DrawRect(Ink.Deep,Mid.X-350*K,Mid.Y-15*K,700*K,30*K);
         FCanvasTextItem Item(Mid,FText::FromString(Text),Font,Color);
         Item.Font=GEngine->GetMediumFont();
+        float W=0.f,H=0.f;
+        HUD.GetTextSize(Text,W,H,GEngine->GetMediumFont(),1.f);
+        const float Fit=FMath::Min3(1.25f*Ink.Scale,680.f*K/FMath::Max(W,1.f),23.f*K/FMath::Max(H,1.f));
+        Item.Scale=FVector2D(Fit,Fit);
         Item.bCentreX=Item.bCentreY=true;
         Canvas.DrawItem(Item);
     };
@@ -263,6 +267,43 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         Legend(45,Depth,Ink.Mist);
         return {};
     }
+    // Alignment cues at the displayed height. They never satisfy the profile
+    // visibility test or substitute for the station's token and clearance.
+    if (Settings.Magnet && (PartShown.Type==Kind::Load || PartShown.Type==Kind::Limit))
+    {
+        auto Mark=[&](const Part& Candidate){
+            const auto& P=Candidate.Pos;
+            const auto At=Frame.TransformPosition(FVector(P.X,P.Y,P.Z));
+            FVector2D Pixel;
+            if (!PC->ProjectWorldLocationToScreen(At,Pixel,true) || Pixel.X<9*K ||
+                Pixel.X>=Canvas.ClipX-9*K || Pixel.Y<88*K || Pixel.Y>=Canvas.ClipY-105*K ||
+                !CanSee(At,At)) return;
+            const auto Tint=FMath::Abs(P.Y-PartShown.Pos.Y)<.01 ? Ink.Brass : Ink.Ivory;
+            for (int Sign:{-1,1})
+            {
+                const double Y=Pixel.Y+Sign*7.*K;
+                HUD.DrawLine(Pixel.X-4.*K,Y,Pixel.X+4.*K,Y,Ink.Deep,4.*K);
+                HUD.DrawLine(Pixel.X-4.*K,Y,Pixel.X+4.*K,Y,Tint,2.*K);
+            }
+        };
+        for (int I=0;I<S.Installed.Count;++I)
+        {
+            const auto& Other=S.Installed.Parts[I];
+            if (PartShown.Type==Kind::Load && Other.Type==Kind::Drum)
+                for (int Sign:{-1,1})
+                {
+                    auto Probe=PartShown;
+                    Probe.Pos.Y=Other.Pos.Y+Sign*Other.BarrelCm;
+                    if (RopeSeat(Other,Probe)) Mark(Probe);
+                }
+            if (PartShown.Type==Kind::Limit && Other.Type==Kind::Load)
+            {
+                auto Probe=PartShown;
+                Probe.Pos.Y=Other.Pos.Y;
+                if (LimitSeat(Other,Probe)) Mark(Probe);
+            }
+        }
+    }
     const bool Painted=Draw(HUD,Frame,S,S.Seen,*Trial,CanSee,FVector2D(Canvas.ClipX,Canvas.ClipY-100*K));
     const bool Ready=Painted && Trial->State.Status==Model::Result::Preview && Trial->Key.Sequence;
     FString Caption=UTF8_TO_TCHAR(Name(PartShown.Type));
@@ -274,12 +315,24 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         Caption+=FString::Printf(TEXT("   %.1f cm"),PartShown.Length);
     if (PartShown.Type==Kind::Pulley)
         Caption+=FString::Printf(TEXT("   radius %.1f cm"),PartShown.Radius);
+    if (PartShown.Type==Kind::Drum)
+        Caption+=FString::Printf(TEXT("   %.0f cm radius"),PartShown.BarrelCm);
+    if (PartShown.Type==Kind::Load)
+        Caption+=FString::Printf(TEXT("   %.0f kg"),PartShown.PayloadKg);
     Caption+=TEXT("     /     ");
     if (Ready) Failure.Reset();
     else if (!Painted && Trial->State.Status==Model::Result::Preview) Failure=TEXT("Bring the outline into view");
     Caption+=Ready ? FString(UTF8_TO_TCHAR(Trial->State.Detail)) : Failure;
     Legend(75,Caption,Ready ? Ink.Ivory : Ink.Brass);
-    FString Aids=Depth;
+    FString Aids=Depth+FString::Printf(TEXT("    Y %.1f   Z %.1f"),PartShown.Pos.Y,PartShown.Pos.Z);
+    if (PartShown.Type==Kind::Load || PartShown.Type==Kind::Limit)
+        for (int I=0;I<S.Installed.Count;++I)
+        {
+            const auto& Other=S.Installed.Parts[I];
+            if (RopeSeat(Other,PartShown))
+                Aids+=PartShown.Pos.Y>Other.Pos.Y ? TEXT("    Right rim") : TEXT("    Left rim");
+            if (LimitSeat(Other,PartShown)) Aids+=TEXT("    Aligned with guide");
+        }
     if (PartShown.Type==Kind::Sprocket) Aids+=TEXT("    Chain to a second sprocket");
     if (PartShown.Type==Kind::Gear) Aids+=TEXT("    Mesh with a spur gear");
     if (PartShown.Type==Kind::Pulley) Aids+=TEXT("    Belt to a second pulley");
@@ -386,6 +439,18 @@ inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
     InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Terminals,Rotor);
 }
 
+inline void DrawHoist(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
+    double PointerY,double TrayTop,float Unit)
+{
+    auto Value=[](const std::optional<double>& Reading){
+        return Reading && std::isfinite(*Reading) ? FString::Printf(TEXT("%.2f"),*Reading) : FString(TEXT("--"));
+    };
+    const auto State=V.HoistStatus ? FString(UTF8_TO_TCHAR(V.HoistStatus)) : FString(TEXT("Status unavailable"));
+    const auto Measures=FString::Printf(TEXT("Height %s m     %s m/s     Tension %s N     Lift %s J"),
+        *Value(V.HeightM),*Value(V.LineMps),*Value(V.TensionN),*Value(V.LiftJ));
+    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,State,Measures);
+}
+
 inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
     double PointerY,double TrayTop,float Unit)
 {
@@ -401,7 +466,9 @@ inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,
         FString::Printf(TEXT("%.2f J"),*V.StoredJ) : TEXT("-- J");
     const FString Percent=V.ChargePct && *V.ChargePct>=0. && *V.ChargePct<=100. ?
         FString::Printf(TEXT("%.1f%%"),*V.ChargePct) : TEXT("--%");
-    const auto Upper=FString::Printf(TEXT("Battery     %s       Stored    %s"),*Percent,*Joules);
+    const TCHAR* State=V.StoredJ && *V.StoredJ==0. ? TEXT("Empty") :
+        V.StoredJ && *V.StoredJ==Copper::PackDC::CapacityJ ? TEXT("Full") : TEXT("Battery");
+    const auto Upper=FString::Printf(TEXT("%s     %s       %s / %.0f J"),State,*Percent,*Joules,Copper::PackDC::CapacityJ);
     const auto Lower=FString::Printf(TEXT("%s     %s       %s"),Flow,*Amps,*Volts);
     InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Upper,Lower);
 }
