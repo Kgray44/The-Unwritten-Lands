@@ -55,7 +55,18 @@ def check(log, leaves=False, fitted=False, *, pine=False):
     views, sites, eyes, frames = map(read, ["WOODLAND_VIEW", "REGION_SITE", "RIDGE_EYE", "ZEPHYR_STORM"])
     need(len(views) == len(sites) == 2 and len(eyes) == 4, "required views")
     need(views[0][1]["item"] == views[1][1]["item"] and int(views[0][1]["item"]) >= 0, "log instance")
-    need(sites[0][1]["target"] == sites[1][1]["target"] and sites[0][1]["xyz"] != sites[1][1]["xyz"], "paired eyes")
+    args,=re.findall(r'^LogInit: Command Line: (.+)$',log,re.M)
+    returning=pine and "-PineReturn" in args.split()
+    if returning:
+        # First eye faces the rising animal, second remains on the log.
+        # This pair cannot qualify an optical comparison between flanks.
+        need(sites[0][1]["target"]=="-18415.31,11915.66,5875.40" and
+             sites[0][1]["xyz"]=="-18125.83,12028.91,5939.69" and
+             sites[1][1]["target"]=="-18552.76,12061.37,5868.62" and
+             sites[1][1]["xyz"]=="-18872.35,12276.04,6000.82" and
+             log.count("PINE_BANK ")==1 and not leaves and not fitted,"unconfirmed standing tree view")
+    else:
+        need(sites[0][1]["target"] == sites[1][1]["target"] and sites[0][1]["xyz"] != sites[1][1]["xyz"], "paired eyes")
 
     def frame(k):
         match = re.search(r"\]\[\s*(\d+)\]", lines[k])
@@ -132,7 +143,7 @@ def check(log, leaves=False, fitted=False, *, pine=False):
         # during a screenshot write. Require exact alignment at the four eyes.
         need(len(flank)>=800, "short flank")
         start=int(flank[0][1]["tick"])
-        if pine and "-PineChoice" in log:
+        if pine and ("-PineChoice" in args.split() or returning):
             # The editor can advance its log prefix while mounting the draft.
             # Bind to the actual CSV command and the contiguous game samples.
             scheduled=1100+800*n
@@ -142,8 +153,9 @@ def check(log, leaves=False, fitted=False, *, pine=False):
                  frame(command)==start%1000 and frame(j) in (start%1000,(start+1)%1000) and
                  frame(j)==frame(flank[0][0]),"mistimed spruce survey")
             if n==0:
+                delay=240 if "-PineChoice" in args.split() else 510
                 ready,=[k for k,l in enumerate(lines) if
-                        f"PINE_READY generation={generation} start={start+240}" in l]
+                        f"PINE_READY generation={generation} start={start+delay}" in l]
                 need(command<ready<i,"missing motion clock")
         else:
             need(start%1000==frame(j),"misaligned first observation")

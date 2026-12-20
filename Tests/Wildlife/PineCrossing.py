@@ -94,6 +94,46 @@ def crossing(rate=60):
     return b''.join(rows)
 
 
+RETURN='PineReturn'
+RETURN_ROLES=ROLES+('BankTurn','Bound','SpireCatch','SpireAttendLeft','SpireAttendRight')
+RETURN_PIN=(751048,'8f1ee32f199ee5c936f3cb60a12fda7f998d65ade6d190114eba2acd53cc5a67',96,43,RETURN_ROLES)
+
+
+class ReturnAudit(Crossing):
+    def __init__(self):
+        super().__init__()
+        self.extra=0
+        self.ends={}
+
+    def frame(self,role,t,pose):
+        if role in ROLES:
+            check(not self.extra,'prefix after the return')
+            super().frame(role,t,pose)
+        else:
+            check(self.n==582 and self.extra<485 and
+                  (role,t)==(RETURN_ROLES[6+self.extra//97],(self.extra%97)/96),'missing return key')
+            self.extra+=1
+        if t in (0.,1.):
+            self.ends[role,t]=pose
+
+    def complete(self,sample,reach):
+        check(self.extra==485 and len(self.ends)==22,'incomplete return')
+        # BankTurn and the rise rotate the entire actor. Only compare poses
+        # in a common frame here. The world-space joints are tested separately.
+        pairs=[('Bound','Bound')]+[(a,b) for b in RETURN_ROLES[-2:] for a in ['SpireCatch',b]]
+        error=max(review['compare'](self.ends[a,1.],self.ends[b,0.],reach,.025) for a,b in pairs)
+        self.ends.clear()
+        self.extra=0
+        return super().complete(sample,reach)+f' return_keys=485 seam_cm={error:.6f}'
+
+
+def selection(flags):
+    if '-PineReturnReview' in flags:
+        review['STUDIES'][RETURN]=RETURN_PIN
+        return RETURN,RETURN_PIN
+    return LABEL,PIN
+
+
 def retain():
     """Explicit unscheduled save in the private empty staging project only."""
     import unreal as ue
@@ -103,11 +143,12 @@ def retain():
           not any((root/f).exists() for f in ('Source','.git','Content/UnwrittenLands/Worlds')) and
           {'-WildDraft','-SavePineDraft','-unattended','-RenderOffscreen','-SaveToUserDir'}<=flags,
           'fresh private project only')
+    label,pin=selection(flags)
     draft,objects=stage()
-    study=dict(PIN=PIN,LABEL=LABEL,review=review)
+    study=dict(PIN=pin,LABEL=label,review=review)
     coat=runpy.run_path(str(HERE/'BrushWalkCoat.py'))['pine_coat'](draft,study)
     assets=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
-    folder=review['shared']['ROOT']+LABEL+'147/'
+    folder=review['shared']['ROOT']+label+'147/'
     for part in (coat,*objects,draft):
         review['checkpoint']()
         check(part.get_path_name().startswith(folder) and assets.save_loaded_asset(part,False),
@@ -119,23 +160,24 @@ def retain():
 def stage():
     import unreal as ue
     check('-PineWindfallReview' in ue.SystemLibrary.get_command_line().split(),'private windfall review required')
-    objects=review['trial'](LABEL,Crossing())
+    label,pin=selection(set(ue.SystemLibrary.get_command_line().split()))
+    objects=review['trial'](label,ReturnAudit() if label==RETURN else Crossing())
     mesh,=[a for a in objects if isinstance(a,ue.SkeletalMesh)]
-    roles=review['match'](LABEL,[a for a in objects if isinstance(a,ue.AnimSequence)])
-    folder=review['shared']['ROOT']+LABEL+'147'
-    name='DA_'+LABEL
+    roles=review['match'](label,[a for a in objects if isinstance(a,ue.AnimSequence)])
+    folder=review['shared']['ROOT']+label+'147'
+    name='DA_'+label
     assets=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
     check(not assets.does_asset_exist(folder+'/'+name),'occupied squirrel study')
     factory=ue.DataAssetFactory()
     factory.set_editor_property('data_asset_class',ue.WildRigStudy)
     draft=ue.AssetToolsHelpers.get_asset_tools().create_asset(name,folder,ue.WildRigStudy,factory)
     check(draft and draft.get_path_name()==folder+'/'+name+'.'+name,'different destination')
-    for prop,value in dict(animal=LABEL,author_body=mesh,source_digest=PIN[1],
-                           review_source=LABEL+'-147.glb',reviewed_roles=roles).items():
+    for prop,value in dict(animal=label,author_body=mesh,source_digest=pin[1],
+                           review_source=label+'-147.glb',reviewed_roles=roles).items():
         draft.set_editor_property(prop,value)
-    check(len(draft.get_editor_property('reviewed_roles'))==6 and
+    check(len(draft.get_editor_property('reviewed_roles'))==len(pin[4]) and
           not draft.get_editor_property('approved_for_brush_walk'),'bad draft')
-    ue.log('PINE_DRAFT clips=6 saved=0 resident=0 '+draft.get_path_name())
+    ue.log(f'PINE_DRAFT clips={len(roles)} saved=0 resident=0 '+draft.get_path_name())
     return draft,objects
 
 

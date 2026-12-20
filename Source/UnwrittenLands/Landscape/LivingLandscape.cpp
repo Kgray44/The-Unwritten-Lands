@@ -2330,7 +2330,33 @@ bool ULivingLandscape::StormView(AIsland& Island,bool Positive,FVector& EyeCm,FV
         if (!Floor || !(Floor->Sun>=0. && Floor->Sun<=1.)) return false;
         ObserveFallenHit(Island,Hit,FGuid{});
         if (Stand->RecoverySurvey.Ticket) Stand->RecoverySurvey.Start(Stand,Island);
-        if (Motion && !Positive) Stand->Pine.Start(Trial.Ticket);
+        if (Motion && !Positive)
+        {
+            Stand->Pine.Start(Trial.Ticket);
+            if (Stand->Pine.Return.Active)
+            {
+                // The trunk trace above witnesses the original log. Frame
+                // the return perpendicular to the registered escape path.
+                const auto& Pine=Stand->Pine;
+                if (!Pine.Ticket) return false;
+                const auto Landing=Pine.Body(Pose,Pine.Landing+1);
+                const auto Grip=Pine.Body(Pose,Pine.Count-1);
+                const auto Forward=(Grip-Landing).GetSafeNormal2D();
+                TargetCm=(Landing+Grip)*.5;
+                EyeCm=TargetCm+FVector::CrossProduct(FVector::UpVector,Forward)*305.-60.*Forward;
+                if (!Island.FloorAt(Origin.TransformPosition(EyeCm),Height)) return false;
+                EyeCm.Z=Height+95.;
+                const FVector Eye=Origin.TransformPosition(EyeCm);
+                if (!StormAir(Island,EyeCm*.01,Site) ||
+                    Island.GetWorld()->OverlapBlockingTestByChannel(Eye,FQuat::Identity,ECC_Visibility,
+                        FCollisionShape::MakeSphere(20.f))) return false;
+                for (const auto& Point:{Landing,Grip})
+                    if (Island.GetWorld()->LineTraceTestByChannel(Eye,Origin.TransformPosition(Point),ECC_Visibility))
+                        return false;
+                UE_LOG(LogTemp,Display,TEXT("PINE_BANK generation=%llu landing=%s grip=%s"),Trial.Ticket,
+                    *Landing.ToCompactString(),*Grip.ToCompactString());
+            }
+        }
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_VIEW generation=%llu event=%llu side=%d item=%d range_cm=%.3f canopy_sun=%.8f"),
             uint64(Site.Generation),uint64(Fallen.Id),Positive ? 1 : -1,Hit.Item,Hit.Distance,Floor->Sun);
         return true;

@@ -14,10 +14,13 @@
 #include "UObject/StrongObjectPtr.h"
 
 #include "PineListen.inl"
+#include "PineReturn.inl"
 
 struct FPinePreview
 {
     FPineListen Attention;
+    FPineReturn Return;
+    int32 Landing=0;
     struct FSample { uint32 Role; float Time,X,Y,Z,FX,FY,FZ,NX,NY,NZ; };
     static_assert(sizeof(FSample)==44);
     int32 Count=0;
@@ -50,7 +53,7 @@ struct FPinePreview
             if (A.GetWorld()->SweepTestByObjectType(Body(Log,I),Body(Log,I+1),FQuat::Identity,Objects,
                 FCollisionShape::MakeSphere(5.f))) return false;
         }
-        for (int32 I:{0,Count-1})
+        for (int32 I:{0,Landing})
         {
             const auto P=Body(Log,I)-FVector(0.,0.,6.4);
             double H;
@@ -73,7 +76,7 @@ struct FPinePreview
         const double Rain=A.RainAt(Here,Now);
         const bool Supported=Cursor==0 || Cursor==13;
         const bool Try=Supported && Mind.MayLeave(Rain,true);
-        const bool Open=Try && ClearLeg(A,Log,Cursor==0?0:12,Cursor==0?12:Count-1,Now);
+        const bool Open=Try && ClearLeg(A,Log,Cursor==0?0:12,Cursor==0?12:Landing,Now);
         const bool Wait=Supported && !Mind.MayLeave(Rain,Open);
         UE_LOG(LogTemp,Display,TEXT("PINE_CHOICE ticket=%llu time=%.5f cursor=%d range=%.4f speed=%.4f cue=%d until=%.5f rain=%.4f checked=%d open=%d wait=%d"),
             Ticket,Now,Cursor,Range,Speed,Cue,Mind.QuietUntil,Rain,int(Try),int(Open),int(Wait));
@@ -94,12 +97,14 @@ struct FPinePreview
     static FName Action(uint32 I)
     {
         static const FName Roles[]={TEXT("WindfallLeap"),TEXT("WindfallBrace"),TEXT("SpruceSpring"),
-            TEXT("SpruceDrop"),TEXT("DryCatch"),TEXT("ForestReady")};
+            TEXT("SpruceDrop"),TEXT("DryCatch"),TEXT("ForestReady"),TEXT("BankTurn"),TEXT("Bound"),
+            TEXT("SpireCatch"),TEXT("SpireAttendLeft"),TEXT("SpireAttendRight")};
         return Roles[I];
     }
     void Clear()
     {
         Attention.Clear();
+        Return=FPineReturn{};
         if (auto* Mesh=Display.Get()) Mesh->DestroyComponent();
         Display.Reset();
         Draft.Reset();
@@ -116,23 +121,33 @@ struct FPinePreview
         Choice=Verdant::Wildwood::ReviewLayer(TEXT("PineChoice"));
         if (Choice && Slow) return;
         Attention.Enabled=Choice && Verdant::Wildwood::ReviewLayer(TEXT("PineListen"));
-        Count=Slow ? 95 : 38;
+        Landing=Slow ? 94 : 37;
+        Return.Active=Verdant::Wildwood::ReviewLayer(TEXT("PineReturn"));
+        Count=Return.Active ? (Slow ? 190 : 77) : Landing+1;
         const TCHAR* File=Slow ? TEXT("Local/Fauna/PineWindfall-147.frames") : TEXT("Local/Fauna/PineWindfall-147.24frames");
         const TCHAR* Expected=Slow ? TEXT("647E882DF7DADED2FEBC10365B5A85FEF4B93694") : TEXT("6D3BDFE61C9CEC3ADCDE23C0CE2B29522374BDBA");
+        if (Return.Active)
+        {
+            File=Slow ? TEXT("Local/Fauna/PineReturn-147.60frames") : TEXT("Local/Fauna/PineReturn-147.24frames");
+            Expected=Slow ? TEXT("CA8AEAC011BDE4D947320924A1313790262E6842") : TEXT("D51508C3B569CB835E4918F1BD37D7F1CFDD5D88");
+        }
         TArray<uint8> Bytes;
         if (!Generation || !FFileHelper::LoadFileToArray(Bytes,*(FPaths::ProjectDir()/File)) ||
             Bytes.Num()!=Count*int32(sizeof(FSample))) return;
         FSHAHash Digest;
         FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest.Hash);
         if (!Digest.ToString().Equals(Expected,ESearchCase::IgnoreCase)) return;
-        const FString Root=TEXT("/Game/UnwrittenLands/Wildlife/Staging/PineWindfall147/");
-        auto* Study=LoadObject<UWildRigStudy>(nullptr,*(Root+TEXT("DA_PineWindfall.DA_PineWindfall")));
-        if (!Study || Study->bApprovedForBrushWalk || Study->Animal!=TEXT("PineWindfall") ||
-            Study->ReviewSource!=TEXT("PineWindfall-147.glb") ||
-            Study->SourceDigest!=TEXT("d21dd70e5b7edd7ea15e19953033f4284ac1ed951b280b1ddbb71407c15a8c7b") ||
+        const FString Name=Return.Active ? TEXT("PineReturn") : TEXT("PineWindfall");
+        const uint32 Roles=Return.Active ? 11 : 6;
+        const auto* Hash=Return.Active ? TEXT("8f1ee32f199ee5c936f3cb60a12fda7f998d65ade6d190114eba2acd53cc5a67") :
+            TEXT("d21dd70e5b7edd7ea15e19953033f4284ac1ed951b280b1ddbb71407c15a8c7b");
+        const FString Root=TEXT("/Game/UnwrittenLands/Wildlife/Staging/")+Name+TEXT("147/");
+        auto* Study=LoadObject<UWildRigStudy>(nullptr,*(Root+TEXT("DA_")+Name+TEXT(".DA_")+Name));
+        if (!Study || Study->bApprovedForBrushWalk || Study->Animal!=FName(*Name) ||
+            Study->ReviewSource!=Name+TEXT("-147.glb") || Study->SourceDigest!=Hash ||
             !Study->AuthorBody || !Study->AuthorBody->GetPathName().StartsWith(Root) ||
-            !Study->AuthorBody->GetSkeleton() || Study->ReviewedRoles.Num()!=6) return;
-        for (uint32 I=0;I<6;++I)
+            !Study->AuthorBody->GetSkeleton() || Study->ReviewedRoles.Num()!=int32(Roles)) return;
+        for (uint32 I=0;I<Roles;++I)
         {
             const auto Clip=Study->ReviewedRoles.FindRef(Action(I));
             if (!Clip || !Clip->GetPathName().StartsWith(Root) || Clip->GetSkeleton()!=Study->AuthorBody->GetSkeleton() ||
@@ -140,6 +155,8 @@ struct FPinePreview
         }
         Samples.SetNumUninitialized(Count);
         FMemory::Memcpy(Samples.GetData(),Bytes.GetData(),Bytes.Num());
+        if (Return.Active)
+            UE_LOG(LogTemp,Display,TEXT("PINE_DRAFT_BIND generation=%llu source=%s frames=%d"),Generation,Hash,Count);
         Draft.Reset(Study);
         Ticket=Generation;
         First=GFrameCounter+(Choice ? 240 : 510);
@@ -183,6 +200,23 @@ struct FPinePreview
         const FSample& Q=Samples[Index];
         const FTransform Pose(FRotationMatrix::MakeFromXZ(FVector(Q.FX,Q.FY,Q.FZ),FVector(Q.NX,Q.NY,Q.NZ)).ToQuat(),
             FVector(Q.X,Q.Y,Q.Z));
+        if (Return.Active)
+        {
+            if (!Return.Current(*Island,Trial,Step==-120))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("PINE_RETURN stale_spire frame=%d"),Step);
+                Clear();
+                return;
+            }
+            // Sweep the actual next displacement. A changed obstacle
+            // cancels the review even during the final approach.
+            if (Index>Landing && !ClearLeg(*Island,Log,Index-1,Index,Island->GetWorld()->GetTimeSeconds()))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("PINE_RETURN obstruction frame=%d"),Step);
+                Clear();
+                return;
+            }
+        }
         Part->SetWorldTransform(Pose*Log);
         if (Step==-120 || (Index>0 && Samples[Index-1].Role!=Q.Role))
         {
@@ -194,6 +228,12 @@ struct FPinePreview
         Part->RefreshBoneTransforms();
         Part->SetVisibility(true);
         if (Step<0) return;
+        if (Return.Active && Index>Landing && !Return.Read(*Island,*Part,Index,Q.Role,Ticket))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("PINE_RETURN skin_unavailable frame=%d"),Step);
+            Clear();
+            return;
+        }
         UE_LOG(LogTemp,Display,TEXT("PINE_PREVIEW generation=%llu event=%llu frame=%d action=%u phase=%.6f plants=%d"),
             Ticket,uint64(Trial.Storm->Fallen.Id),int32(Index),Q.Role,Part->GetPosition(),Survey.Plants.Num());
     }

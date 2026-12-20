@@ -8,14 +8,20 @@ import PineChoice as pc
 require=pc.glade.require
 
 
-def verify(original,trial,support):
+def verify(original,trial,support,returning=False):
     before=pc.read(original)
-    after=pc.read(trial)
+    after=pc.read(trial,returning)
     def enabled(log):
         commands=re.findall(r'^LogInit: Command Line: (.+)$',log,re.M)
         require(len(commands)==1,'expected a single game process')
         return '-PineListen' in commands[0].split()
-    require(not enabled(original) and enabled(trial) and before==after,'different decisions')
+    require(not enabled(original) and enabled(trial),'different listening flags')
+    if returning:
+        first=after[-1][:len(before[-1])]
+        require(len(after[-1])==len(first)+39 and after[:2]==before[:2] and first==before[-1],
+                'different crossing before the bank turn')
+    else:
+        require(before==after,'different decisions')
     frames=after[-1]
     expected=[(frame,row) for frame,row in frames if row['wait']=='1' and
               (row['cue']!='0' or float(row['time'])<float(row['until']))]
@@ -38,4 +44,4 @@ def verify(original,trial,support):
 
 if __name__=='__main__':
     verify(*(Path(p).read_text(encoding='utf-8-sig',errors='replace') for p in sys.argv[1:3]),
-           int(sys.argv[3]))
+           int(sys.argv[3]),'--returning' in sys.argv[4:])

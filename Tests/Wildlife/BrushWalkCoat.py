@@ -54,11 +54,12 @@ def coat(trial):
 def pine_coat(trial,study):
     import unreal as ue
     args=set(ue.SystemLibrary.get_command_line().split())
-    pine=study['review']['shared']['ROOT']+'PineWindfall147'
+    label='PineReturn' if '-PineReturnReview' in args else 'PineWindfall'
+    pine=study['review']['shared']['ROOT']+label+'147'
     require({'-OriginalStudy147','-PineWindfallReview','-WildDraft','-RenderOffscreen'}<=args and
             ue.SystemLibrary.get_engine_version().startswith('5.9.') and
             isinstance(trial,ue.WildRigStudy) and not trial.get_editor_property('approved_for_brush_walk') and
-            trial.get_path_name()==pine+'/DA_PineWindfall.DA_PineWindfall' and
+            trial.get_path_name()==pine+'/DA_'+label+'.DA_'+label and
             trial.get_editor_property('source_digest')==study['PIN'][1],'fresh private pine draft only')
     return _attach(trial,study,pine,'M_PineShortCoat',ue)
 
