@@ -326,7 +326,11 @@ class SWorldPreview final : public SCompoundWidget
                 Layout();
                 return;
             }
-            if (What==Choice::UseSeed && Digits.Count) {Request(TOptional<uint32>(Digits.Value));return;}
+            if (What==Choice::UseSeed)
+            {
+                if (Digits.Count && !TooLarge) Request(TOptional<uint32>(Digits.Value));
+                return;
+            }
             Editing=TooLarge=false;
             Digits={};
             Input.Reset();
@@ -436,6 +440,7 @@ class SWorldPreview final : public SCompoundWidget
                 [ SNew(SBox).HeightOverride(44)
                     [ SNew(SButton).ButtonStyle(Flat).IsFocusable(false)
                         .ContentPadding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+                        .IsEnabled(What!=Choice::UseSeed || !TooLarge)
                         .OnHovered_Lambda([this,What,Page,OpenCursor]{
                             if (LayoutId==Page && !FSlateApplication::Get().GetCursorPos().Equals(OpenCursor,1.)) Selected=What;
                         })
@@ -457,7 +462,7 @@ class SWorldPreview final : public SCompoundWidget
         {
             Add(Choice::Back,TEXT("Back to survey"));
             Add(Choice::Erase,TEXT("Erase last digit"));
-            if (Digits.Count && !TooLarge) Add(Choice::UseSeed,TEXT("Preview this seed"));
+            if (Digits.Count) Add(Choice::UseSeed,TEXT("Preview this seed"));
             for (int I=0;I<10;++I) Order.Add(Choice(int(Choice::Digit0)+I));
             if (Order.Contains(Prior)) Selected=Prior;
         }

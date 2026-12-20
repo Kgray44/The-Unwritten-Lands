@@ -2,6 +2,7 @@
 #include "ProvinceFlow.h"
 #include "ProvinceDrops.h"
 #include "ProvinceBar.h"
+#include <atomic>
 
 namespace Terra::Province
 {
@@ -198,10 +199,12 @@ public:
 
 private:
     template<unsigned Glacial=0,bool Tide=false>
-    static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false,bool bar=false)
+    static Ground Generate(std::uint32_t seed,const Verdant::Province::Chart& chart,bool variable,bool falls=false,bool bar=false,
+                           const std::atomic_bool* cancel=nullptr)
     {
+        const auto stopped=[cancel]{return cancel && cancel->load(std::memory_order_relaxed);};
         Ground g;
-        if (seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable,Tide)) return {};
+        if (stopped() || seed!=chart.Seed || !Same(chart,Verdant::Province::Make(seed)) || !g.Water.Build(chart,variable,Tide)) return {};
         g.Number=seed;
         g.Layout=chart.Signature();
         Detail::Relief relief{chart,g.Water,{seed,Half,175.}};
@@ -211,15 +214,19 @@ private:
         relief.Glacial=Glacial;
         g.Terrain.Allocate();
         for (int y=-Half;y<=Half;++y)
-        for (int x=-Half;x<=Half;++x)
-            if (!relief.Sample(x,y,g.Terrain[Detail::Key(x,y)])) return {};
+        {
+            if (stopped()) return {};
+            for (int x=-Half;x<=Half;++x)
+                if (!relief.Sample(x,y,g.Terrain[Detail::Key(x,y)])) return {};
+        }
         Detail::Routing flow;
         if (!flow.Drain(g.Terrain,g.Cost)) return {};
+        if (stopped()) return {};
         flow.Erode(g.Terrain,chart,g.Cost);
-        if (!flow.Drain(g.Terrain,g.Cost)) return {};
+        if (stopped() || !flow.Drain(g.Terrain,g.Cost)) return {};
         if (bar && (!Detail::InciseBar(g.Water,chart,g.Terrain) ||
                     !flow.Drain(g.Terrain,g.Cost))) return {};
-        if (!Detail::Fields(g.Terrain,g.Water,g.Cost)) return {};
+        if (stopped() || !Detail::Fields(g.Terrain,g.Water,g.Cost) || stopped()) return {};
         g.Cost.ResidentBytes=g.Terrain.Bytes()+g.Water.Bytes();
         g.Sign();
         if constexpr (Glacial) g.Id=(g.Id^(Glacial==2?Stoss::SpurRevision:Stoss::Revision))*1099511628211ull;
@@ -254,6 +261,10 @@ public:
     {
         return tide?Generate<2,true>(seed,chart,true,true,bar)
                    :Generate<2,false>(seed,chart,true,true,bar);
+    }
+    static Ground SurveySpur(std::uint32_t seed,const Verdant::Province::Chart& chart,const std::atomic_bool& cancel)
+    {
+        return Generate<2,true>(seed,chart,true,true,false,&cancel);
     }
     static Ground BuildFalls(std::uint32_t seed,const Verdant::Province::Chart& chart)
     {

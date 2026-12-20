@@ -30,7 +30,10 @@ int main(int argc,char** argv)
     const auto Chart=P::Make(Seed);
     // Optional fresh spurs and tidal outlet mode. No reroll or fallback.
     const bool Spur=argc>2 && std::string_view(argv[2])=="spur";
-    const auto Land=Spur ? Terra::Province::Ground::BuildSpur(Seed,Chart,false,true) :
+    std::atomic_bool Cancel{true};
+    assert(!Terra::Province::Ground::SurveySpur(Seed,Chart,Cancel).Valid());
+    Cancel.store(false);
+    const auto Land=Spur ? Terra::Province::Ground::SurveySpur(Seed,Chart,Cancel) :
                            Terra::Province::Ground::Build(Seed,Chart);
     const std::uint32_t Edition=Spur ? 2u : 1u; // local fixture versions
     if (!Land.Valid()) return 2;

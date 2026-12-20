@@ -55,9 +55,10 @@ FWorldActions NewProvinceSurvey()
         Async(EAsyncExecution::ThreadPool,[Slot,Job,Value,Ready=MoveTemp(Ready)]() mutable {
             const auto Keep=[&Job]{return !Job->Cancelled.load();};
             if (Keep()) Job->Layout=Verdant::Province::Make(Value);
-            if (Keep()) Job->Terrain=Terra::Province::Ground::BuildSpur(Value,Job->Layout,false,true);
+            if (Keep()) Job->Terrain=Terra::Province::Ground::SurveySpur(Value,Job->Layout,Job->Cancelled);
             auto Image=Job->Terrain.Valid() ? MakePreview(Job->Layout,Job->Terrain,Version,Keep)
                                             : std::optional<ProvincePreview>{};
+            if (!Keep()) Job->Terrain=Terra::Province::Ground{};
             AsyncTask(ENamedThreads::GameThread,[Slot,Job,Ready=MoveTemp(Ready),Image=MoveTemp(Image)]() mutable {
                 if (Job->Cancelled.load() || Slot->Active.Get()!=&Job.Get()) return;
                 if (!Image)
