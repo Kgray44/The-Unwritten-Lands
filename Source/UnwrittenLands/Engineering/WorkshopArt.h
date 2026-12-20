@@ -236,7 +236,8 @@ struct FWorkshopArt
                 const auto& Line=Field->Lines[Cord.FieldSlot];
                 Cord.Span.Body.GuideEnds(Line.Start,Line.End,Seconds);
             }
-            Redraw[I]=Cord.Span.Simulate(Cord.A,Cord.B,Cord.Length,Seconds,Air);
+            Redraw[I]=Cord.Span.Simulate(Cord.A,Cord.B,Cord.Length,Seconds,Air,
+                Copper::StockFor(L.Cables[I].Stock).WindAreaPerKg);
         }
         if (Field && L.Wires) Field->Apply(*Parent,Cords,L.Wires,Redraw,Seconds);
         Jacket::Resolve(Cords,L.Wires,Redraw,Seconds);
@@ -633,7 +634,7 @@ private:
         if (A<0 || B<0 || !Ends.Valid[I]) {Cord.Clear();return;}
         const auto& Route=Ends.Paths[I];
         const bool Positive=SignalLead(L.Parts[A],L.Parts[B],W);
-        const bool NewCord=W.Id!=Cord.Id || Positive!=Cord.Positive ||
+        const bool NewCord=W.Id!=Cord.Id || Positive!=Cord.Positive || Cord.Gauge!=Route.JacketCm ||
             !Cord.Span.LiveMesh() || !Cord.Ends.IsValid();
         if (NewCord || !SameEnds(Cord,Route))
         {
@@ -648,7 +649,7 @@ private:
                 Cord.Id=W.Id;
                 Cord.Positive=Positive;
                 Cord.Ends=Mount(Boots);
-                Cord.Gauge=WireDetail::Radius;
+                Cord.Gauge=Route.JacketCm;
                 const auto JacketFinish=Positive ? FLinearColor(.39f,.036f,.019f,.69f) :
                     FLinearColor(.019f,.136f,.318f,.70f);
                 Cord.Span.Build(Root.Get(),Coating.Get(),Cord.Gauge,
@@ -661,6 +662,7 @@ private:
                 else
                 {
                     static_cast<Flex::Material&>(Cord.Span.Body)=Flex::Material{};
+                    Cord.Span.Body.Bend=Copper::StockFor(W.Stock).Bend;
                     Cord.Span.Body.PlaneNormal={0.,0.,1.};
                     Cord.Span.Body.PlaneOffset=3.+Cord.Gauge;
                 }

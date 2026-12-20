@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Spatial.h"
+#include "Probes.h"
 #include "WindwardWorkshop.generated.h"
 
 class APlayerController;
@@ -50,6 +51,8 @@ public:
     Ingenuity::Forge::Spatial::Conductor TraceLead(FSeen Seen,FKeyId Item) const;
     FReply CanAdjustLead(FSeen Seen,FKeyId Item,int Steps) const;
     FReply AdjustLead(FSeen Seen,FKeyId Item,int Steps);
+    FReply CanGauge(FSeen Seen,FKeyId Item,int Steps) const;
+    FReply Gauge(FSeen Seen,FKeyId Item,int Steps);
     Ingenuity::Forge::Spatial::Proposal Preview(FSeen Seen,const Ingenuity::Forge::Spatial::Request& Request);
     FReply Submit(FToken Token);
     FReply Cancel(FToken Token);
@@ -65,6 +68,10 @@ public:
     FReply Crank(FSeen Seen);
     FReply CanSwitch(FSeen Seen,FKeyId Item) const;
     FReply Switch(FSeen Seen,FKeyId Item);
+    FReply PlaceProbe(FSeen Seen,Ingenuity::Forge::Spatial::ProbeSide Side,FKeyId Item,int Pin);
+    void LiftProbe(Ingenuity::Forge::Spatial::ProbeSide Side);
+    void ClearProbes();
+    Ingenuity::Forge::Spatial::ProbeSample ReadProbes(FSeen Seen);
 private:
     TSharedPtr<FWindwardRig> Rig;
     bool BoardAvailable() const;

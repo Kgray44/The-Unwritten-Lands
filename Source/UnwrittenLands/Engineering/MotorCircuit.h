@@ -26,7 +26,7 @@ struct MotorCircuit
             const auto& W=L.Cables[I];
             const int A=L.Index(W.A),B=L.Index(W.B);
             if (A<0 || B<0) return false;
-            E[N++]={2*A+W.From,2*B+W.To,Copper::LeadOhmPerM*L.LengthM(W)};
+            E[N++]={2*A+W.From,2*B+W.To,Copper::OhmsPerM(W.Stock)*L.LengthM(W)};
         }
         Device.fill(-1);
         for (int I=0;I<L.Count;++I)

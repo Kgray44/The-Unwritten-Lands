@@ -3,6 +3,7 @@
 #include "../../Engineering/WindwardWorkshop.h"
 #include "WorkshopView.h"
 #include "LeadRoute.h"
+#include "MeterContact.h"
 #include "ReelRefit.h"
 #if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #define WII_HAS_REFIT 1
@@ -28,7 +29,7 @@ class SWorkshop final : public SLeafWidget
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
         Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid, Redo, Grab,
-        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim };
+        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker };
     struct Target
     {
         Action Op=Action::None;
@@ -68,10 +69,11 @@ class SWorkshop final : public SLeafWidget
     Target Hover{},Down{};
     int WireCycle=0;
     Bench::Id SelectedWire=0;
+    static bool GaugeEdit(Action Op) { return Op==Action::Thinner || Op==Action::Thicker; }
     static bool OnWire(Action Op)
     {
         return Op==Action::TraceWire || Op==Action::NextWire || Op==Action::CutWire ||
-            Op==Action::Shorten || Op==Action::Lengthen;
+            Op==Action::Shorten || Op==Action::Lengthen || GaugeEdit(Op);
     }
     Jig::PointerPull Pull;
     std::optional<Jig::Grip> GripPoint;
@@ -104,8 +106,10 @@ class SWorkshop final : public SLeafWidget
         OrbitDelta=PanDelta=FVector2D::ZeroVector;
         ZoomSteps=0.;
     }
+#include "WorkshopMeter.inl"
     bool CanMoveView() const
     {
+        if (Measuring) return false;
 #if WII_HAS_REFIT
         if (RefitPanel.Active()) return false;
 #endif
@@ -150,6 +154,7 @@ class SWorkshop final : public SLeafWidget
     }
     void ResetTools()
     {
+        EndMeter();
         if (Host.IsValid())
         {
             Hand.Cancel(*Host.Get());
@@ -303,8 +308,18 @@ class SWorkshop final : public SLeafWidget
             if (Key==EKeys::Delete) Hit.Op=Action::CutWire;
             else if (Key==EKeys::Tab || Key==EKeys::Gamepad_FaceButton_Top) Hit.Op=Action::NextWire;
             else if (Mode==Tool::Remove) return {};
-            else Hit.Op=(Key==EKeys::LeftBracket || Key==EKeys::Gamepad_LeftShoulder) ?
-                Action::Shorten : Action::Lengthen;
+            else
+            {
+                const bool Bracket=Key==EKeys::LeftBracket || Key==EKeys::RightBracket;
+                const bool Less=Key==EKeys::LeftBracket || Key==EKeys::Gamepad_LeftShoulder;
+                if (Bracket && Modifiers && Modifiers->IsShiftDown())
+                {
+                    if (Mode!=Tool::Inspect || Modifiers->IsAltDown() ||
+                        Modifiers->IsControlDown() || Modifiers->IsCommandDown()) return {};
+                    Hit.Op=Less ? Action::Thinner : Action::Thicker;
+                }
+                else Hit.Op=Less ? Action::Shorten : Action::Lengthen;
+            }
             return Hit;
         }
         if (Key==EKeys::Enter || Key==EKeys::Gamepad_FaceButton_Left)
@@ -483,14 +498,21 @@ class SWorkshop final : public SLeafWidget
             Ends+=FString::Printf(TEXT("     %d / %d"),1+WireCycle%Hover.Index,Hover.Index);
         const auto Number=[](const std::optional<double>& Value)
         {
-            return Value ? FString::Printf(TEXT("%.3f"),*Value) : FString(TEXT("--"));
+            return Value && FMath::IsFinite(*Value) ? FString::Printf(TEXT("%.3f"),*Value) : FString(TEXT("--"));
         };
-        const auto Meter=FString::Printf(TEXT("A to B    %s A      Drop %s V      Loss %s W      %.4f ohm"),
-            *Number(Cable.Amps),*Number(Cable.DropV),*Number(Cable.LossW),Cable.Ohms);
+        const auto Heat=Cable.LossW && FMath::IsFinite(*Cable.LossW) && *Cable.LossW>=0. ?
+            (*Cable.LossW<1. ? FString::Printf(TEXT("%.2f mW"),*Cable.LossW*1000.) :
+                FString::Printf(TEXT("%.3f W"),*Cable.LossW)) : FString(TEXT("--"));
+        const auto Meter=FString::Printf(TEXT("A to B    %s A      Drop %s V      Loss %s      %.4f ohm"),
+            *Number(Cable.Amps),*Number(Cable.DropV),*Heat,Cable.Ohms);
+        FString Stock=FString::Printf(TEXT("Copper   %.2f mm²       Jacket   %.1f mm outside"),
+            Cable.AreaMM2,Cable.DiameterMM);
+        if (!Cut && !Pad && S.Write.Status==Bench::Result::Available)
+            Stock+=TEXT("       Shift + [ / ]   Thinner / thicker");
         const double Mid=Extent.X*.5;
         const double Edge=Bar.Cell ? Bar.Top : Extent.Y;
-        const double Top=Pointer.Y<.5*Edge ? Edge-61*Unit : 84*Unit;
-        Jig::Inlay(HUD,Ink,Mid,Top,353*Unit,50*Unit,Unit);
+        const double Top=Pointer.Y<.5*Edge ? Edge-85*Unit : 84*Unit;
+        Jig::Inlay(HUD,Ink,Mid,Top,353*Unit,74*Unit,Unit);
         auto Line=[&](const FString& Text,double Row,FLinearColor Colour)
         {
             float X=0.f,Y=0.f;
@@ -502,7 +524,8 @@ class SWorkshop final : public SLeafWidget
             Surface.DrawItem(TextItem);
         };
         Line(Ends,14.,Tint);
-        Line(Meter,36.,Ink.Ivory);
+        Line(Stock,37.,Ink.Ivory);
+        Line(Meter,60.,Ink.Mist);
         if (S.Write.Status!=Bench::Result::Available) Help=TEXT("Brake before editing this wire");
         else if (Cut) Help=Pad ? TEXT("A   Remove this wire") : TEXT("Click to remove this wire");
         else Help=Pad ? TEXT("LB / RB   Slack - / + 5 cm      Remove tool   Cut wire") :
@@ -532,6 +555,7 @@ class SWorkshop final : public SLeafWidget
             }
         }
 #endif
+        if (MeterPress(Key)) return;
         if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right ||
             Key==EKeys::Escape || Key==EKeys::Gamepad_FaceButton_Right || Key==EKeys::RightMouseButton)
         {
@@ -580,6 +604,11 @@ class SWorkshop final : public SLeafWidget
     {
         if (OnWire(Down.Op) && (Pointer!=PressPoint || Hover.Item!=Down.Item ||
             !OnWire(Hover.Op) || Hover.Index!=Down.Index)) return false;
+        // Key-down fixes gauge versus slack. Shift can come up first.
+        // Re-pick the original lead without resolving a different command.
+        if ((Key==EKeys::LeftBracket || Key==EKeys::RightBracket) &&
+            (GaugeEdit(Down.Op) || Down.Op==Action::Shorten || Down.Op==Action::Lengthen))
+            return Mode==Tool::Inspect && Hover.Op==Action::TraceWire && AtPointer()==Hover;
         if ((Key==EKeys::Z || Key==EKeys::Y) &&
             (Down.Op==Action::Undo || Down.Op==Action::Redo)) return true;
         if (Mode==Tool::Part && Down.Op==Action::Confirm &&
@@ -602,6 +631,7 @@ class SWorkshop final : public SLeafWidget
     }
     void Release(FKey Key)
     {
+        if (Measuring) { MeterRelease(Key); return; }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
         {
@@ -735,6 +765,7 @@ class SWorkshop final : public SLeafWidget
             Mode=Choice.Op==Action::Lead ? Tool::Lead : Choice.Op==Action::Rim ? Tool::Rim : Tool::Remove;
             return;
         case Action::TraceWire: case Action::NextWire: case Action::CutWire:
+        case Action::Thinner: case Action::Thicker:
         case Action::Shorten: case Action::Lengthen:
         {
             if (!Id || Choice.Index<1 || (Mode!=Tool::Inspect && Mode!=Tool::Remove)) return;
@@ -750,6 +781,16 @@ class SWorkshop final : public SLeafWidget
             }
             if (Seen!=Pressed || S.Write.Status!=Bench::Result::Available)
             { Say(TEXT("Stop the drive and select the wire again")); return; }
+            if (GaugeEdit(Choice.Op))
+            {
+                if (Mode!=Tool::Inspect || Cable.Connection.Id!=Id || SelectedWire!=Id) return;
+                const int Steps=Choice.Op==Action::Thinner ? -1 : 1;
+                const auto Gate=H.CanGauge(Seen,Id,Steps);
+                const auto Answer=Gate.Status==Bench::Result::Available ? H.Gauge(Seen,Id,Steps) : Gate;
+                // Retain the overlap rank, even when clearance or a stock limit refuses the edit.
+                Say(UTF8_TO_TCHAR(Answer.Detail));
+                return;
+            }
             if (Choice.Op==Action::CutWire)
                 Run(H.CanRemove(Seen,Id),[&]{return H.Remove(Seen,Id);});
             else
@@ -920,6 +961,17 @@ public:
     {
         using Ingenuity::Forge::Kind;
         if (!Current() || !HasKeyboardFocus() || !Ready) return false;
+        if (Command==TEXT("BenchReadProbe") && Measuring)
+        {
+            const auto& S=Host->Read();
+            const auto Value=Host->ReadProbes(S.Seen);
+            const bool Live=Value.Status==Bench::ProbeStatus::Reading;
+            if (Live!=Value.Volts.has_value() || Value.Status==Bench::ProbeStatus::Invalid) return false;
+            UE_LOG(LogTemp,Display,TEXT("BENCH_PROBE red=%u.%d black=%u.%d live=%d volts=%s"),
+                Value.Red.Owner,Value.Red.Pin,Value.Black.Owner,Value.Black.Pin,int(Live),
+                Live ? *FString::Printf(TEXT("%.7f"),*Value.Volts) : TEXT("none"));
+            return true;
+        }
         if (Command==TEXT("BenchPointer"))
         {
             // Exercise the real widget handlers without moving the desktop cursor.
@@ -1216,6 +1268,60 @@ public:
             OnMouseMove(GetCachedGeometry(),Event);
             return Pull.Dragging();
         }
+        if (Command==TEXT("BenchGaugeAim") || Command==TEXT("BenchGaugeCold") ||
+            Command==TEXT("BenchGaugePower"))
+        {
+            const auto& View=Host->Read();
+            const auto& L=View.Installed;
+            if (Mode!=Tool::Inspect || Pull.Held() || HeldKey.IsValid() || BeforeRemoval.Num()!=3 ||
+                L.Wires!=3 || View.Overload || View.Overcurrent ||
+                L.Cables[0]!=BeforeRemoval[0] || L.Cables[1]!=BeforeRemoval[1]) return false;
+            const auto& Original=BeforeRemoval[2];
+            const auto Cable=Host->TraceLead(View.Seen,Original.Id);
+            const auto& Link=Cable.Connection;
+            if (Cable.State.Status!=Bench::Result::Available || Cable.Item!=Original.Id ||
+                Link.Id!=Original.Id || Link.A!=Original.A || Link.B!=Original.B ||
+                Link.From!=Original.From || Link.To!=Original.To || Link.CutCm!=Original.CutCm ||
+                Link.A!=ReviewLamp || Link.From!=1 || Link.To!=1) return false;
+            if (Command==TEXT("BenchGaugeAim"))
+            {
+                // Aim through the ordinary hover path at an exposed part of
+                // the moving jacket. Never set a selection or bypass a post.
+                const int N=int(Cable.PointsCm.size());
+                const FVector2D Prior=Pointer;
+                for (int K=0;K<N-2;++K)
+                {
+                    const int I=N/2+(K%2 ? -(K+1)/2 : K/2);
+                    if (I<1 || I>=N-1) continue;
+                    const auto P=Cable.PointsCm[I];
+                    if (!Aim(FVector(P.X,P.Y,P.Z))) continue;
+                    const auto Hit=AtPointer();
+                    if (Hit.Op==Action::TraceWire && Hit.Item==Original.Id && Hit.Index==1) return true;
+                }
+                Pointer=Prior;
+                return false;
+            }
+            if (Hover.Op!=Action::TraceWire || Hover.Item!=Original.Id || Hover!=AtPointer()) return false;
+            const bool Running=Command==TEXT("BenchGaugePower");
+            const int Lamp=L.Index(ReviewLamp);
+            if (Lamp<0 || View.Turning!=Running ||
+                (!Running && View.Write.Status!=Bench::Result::Available)) return false;
+            const int Generator=L.Index(Link.B);
+            if (Generator<0 || L.Parts[Generator].Type!=Kind::Generator ||
+                L.Cables[0].A!=Link.B || L.Cables[0].From!=0 || L.Cables[0].B!=RemovedSwitch ||
+                L.Cables[0].To!=0 || L.Cables[1].A!=RemovedSwitch || L.Cables[1].From!=1 ||
+                L.Cables[1].B!=ReviewLamp || L.Cables[1].To!=0) return false;
+            const auto& Drive=View.BySlot[Generator];
+            if (Running && (!Drive.RadPerSec || !Drive.GeneratorA || !Cable.Amps || !Cable.DropV || !Cable.LossW ||
+                !View.BySlot[Lamp].LampW || !(*View.BySlot[Lamp].LampW>.5))) return false;
+            UE_LOG(LogTemp,Display,TEXT("BENCH_GAUGE id=%u area=%.4f jacket=%.4f cut=%.7f slack=%.7f ohms=%.10f running=%d"),
+                Original.Id,Cable.AreaMM2,Cable.DiameterMM,Cable.CutCm,Cable.SlackCm,Cable.Ohms,int(Running));
+            if (Running)
+                UE_LOG(LogTemp,Display,TEXT("BENCH_LOSS id=%u amps=%.10f drop=%.10f loss=%.10f lamp=%.8f radps=%.10f generator=%.10f feedcm=%.7f"),
+                    Original.Id,*Cable.Amps,*Cable.DropV,*Cable.LossW,*View.BySlot[Lamp].LampW,
+                    *Drive.RadPerSec,*Drive.GeneratorA,L.Cables[0].CutCm+L.Cables[1].CutCm);
+            return true;
+        }
         if (Command==TEXT("BenchLampAim") || Command==TEXT("BenchCableAim") ||
             Command==TEXT("BenchPowerFlow") || Command.StartsWith(TEXT("BenchCheck")))
         {
@@ -1413,6 +1519,7 @@ public:
 #endif
         if (!Delta.IsNearlyZero() && !Pull.Released())
         {
+            if (Measuring && HeldKey.IsValid()) TipMoved=true;
             Pointer+=Delta;
             Pad=false;
             UpdatePull();
@@ -1447,7 +1554,7 @@ public:
     }
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
     {
-        if (Pull.Released()) return FReply::Handled();
+        if (Measuring || Pull.Released()) return FReply::Handled();
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
         if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
         {
@@ -1547,6 +1654,7 @@ public:
         }
 #endif
         Marks.Reset();
+        if (Measuring) return DrawMeter(HUD,Surface,Ink,Now);
         const auto Frame=H.Frame();
         const auto Ray=Jig::AimAt(HUD,Frame,Pointer);
         if (!Ray)
@@ -1990,6 +2098,8 @@ public:
             Label(X+(Pad ? 0 : I==6 && Mode!=Tool::Inspect ? 19 : I==5 || I==7 ? 13 : 9)*Unit,25*Unit,
                 I==6 && Mode!=Tool::Inspect ? (DetachPath ? TEXT("Cut") : TEXT("Fit")) : CaptionText,Shade);
         }
+        if (IdleTool() && !Pull.Held() && Hover.Op==Action::Pick && Hover.Item && Hover.Index>=0)
+            Help+=Pad ? TEXT("    LS   Meter") : TEXT("    P   Meter");
         const bool Notice=Now<Until;
         const auto& Prompt=Notice ? Note : Help;
         if (!Prompt.IsEmpty())
@@ -2045,6 +2155,9 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
         return false;
     }
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
+    if (Command==TEXT("BenchProbe")) return Tap(EKeys::P);
+    if (Command==TEXT("BenchSwapProbe")) return Tap(EKeys::Tab);
+    if (Command==TEXT("BenchLiftProbe")) return Tap(EKeys::BackSpace);
     if (Command==TEXT("BenchRefit")) return Tap(EKeys::F);
     if (Command==TEXT("BenchLoad")) return Tap(EKeys::T);
     if (Command==TEXT("BenchPlate")) return Tap(EKeys::O);
@@ -2062,6 +2175,16 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
     if (Command==TEXT("BenchStepBack")) return Tap(EKeys::BackSpace);
     if (Command==TEXT("BenchDelete")) return Tap(EKeys::Delete);
     if (Command==TEXT("BenchUndo")) return Tap(EKeys::U);
+    if (Command==TEXT("BenchThinner") || Command==TEXT("BenchThicker"))
+    {
+        const FKey Key=Command==TEXT("BenchThinner") ? EKeys::LeftBracket : EKeys::RightBracket;
+        const FModifierKeysState Shift(true,false,false,false,false,false,false,false,false);
+        auto& Slate=FSlateApplication::Get();
+        const bool Pressed=Slate.ProcessKeyDownEvent(FKeyEvent(Key,Shift,0,false,0,0));
+        // Release Shift before the bracket. Only the originally chosen edit may run.
+        const bool Released=Slate.ProcessKeyUpEvent(FKeyEvent(Key,FModifierKeysState(),0,false,0,0));
+        return Pressed && Released;
+    }
     if (Command==TEXT("BenchMore")) return Tap(EKeys::RightBracket);
     if (Command==TEXT("BenchLess")) return Tap(EKeys::LeftBracket);
     if (Command==TEXT("BenchRedo"))

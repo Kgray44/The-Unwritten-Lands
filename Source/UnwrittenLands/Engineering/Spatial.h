@@ -206,7 +206,8 @@ inline Reply Check(Grant G,const Composer& C,const Knife& Blade,bool Writing)
     for (int W=0;W<L.Wires;++W)
     {
         const auto& Lead=L.Cables[W];
-        if (!(Lead.CutCm>0. && Lead.CutCm<=1000.) || !Lead.Id || Lead.Id>=L.Next || Lead.A>=Lead.Id || Lead.B>=Lead.Id ||
+        if (Lead.Stock>Copper::Grade::Heavy || !(Lead.CutCm>0. && Lead.CutCm<=1000.) ||
+            !Lead.Id || Lead.Id>=L.Next || Lead.A>=Lead.Id || Lead.B>=Lead.Id ||
             L.Index(Lead.A)<0 || L.Index(Lead.B)<0 || Lead.From<0 || Lead.From>1 || Lead.To<0 || Lead.To>1)
             return Reject(Reason::BadState,"Invalid installed conductor");
     }
@@ -290,6 +291,7 @@ struct Conductor
     Wire Connection{};
     Polyline PointsCm{};
     double CutCm=0.,SlackCm=0.,Ohms=0.;
+    double AreaMM2=0.,DiameterMM=0.;
     std::optional<double> Amps,DropV,LossW;
 };
 inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp Seen,Id Item)
@@ -318,7 +320,10 @@ inline Conductor MeasureLead(Grant G,const Composer& C,const Knife& Blade,Stamp 
         std::copy_n(Line.Path+1,Out.PointsCm.size(),Out.PointsCm.begin());
         Out.CutCm=W.CutCm;
         Out.SlackCm=std::max(0.,Line.FreeCm-(Line.P[2]-Line.P[3]).Norm());
-        Out.Ohms=Copper::LeadOhmPerM*.01*W.CutCm;
+        const auto Stock=Copper::StockFor(W.Stock);
+        Out.AreaMM2=Stock.AreaMM2;
+        Out.DiameterMM=Stock.DiameterMM;
+        Out.Ohms=W.Resistance();
         const auto& Network=C.Network;
         if (Network.Valid && Network.Metered[I] && !C.Power.Overcurrent)
         {

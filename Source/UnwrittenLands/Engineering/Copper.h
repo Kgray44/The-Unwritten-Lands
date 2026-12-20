@@ -1,4 +1,5 @@
 #pragma once
+#include "CopperStock.h"
 
 #include <array>
 #include <bit>
@@ -12,6 +13,7 @@ struct Lead
 {
     int A, B; // terminal = 2 * part index + (0 for positive, 1 for negative)
     double LengthM;
+    Grade Stock=Grade::Standard;
 };
 
 struct Circuit
@@ -32,8 +34,7 @@ struct Circuit
 inline constexpr double EmfPerRadS=3., ArmatureOhm=.5, LampOhm=12., SwitchOhm=.02;
 // Reference insulated copper wire at nominal room temperature. Effective
 // metal area excludes the jacket. Retain the existing 0.02 ohm/m stock.
-inline constexpr double ResistivityOhmM=1.72e-8,AreaM2=.86e-6;
-inline constexpr double LeadOhmPerM=ResistivityOhmM/AreaM2, RatedRadS=10., LimitA=6.;
+inline constexpr double RatedRadS=10., LimitA=6.;
 
 // A floating two-terminal resistor network. Collapse junctions by star-mesh
 // reduction, then recover terminal voltages in reverse order. No frame state,
@@ -74,7 +75,8 @@ inline Circuit Solve(std::span<const Device> Devices, std::span<const Lead> Lead
         if ((std::bit_cast<std::uint64_t>(L.LengthM)&Exponent)==Exponent ||
             L.LengthM<.001 || L.LengthM>1000.)
             return Invalid("Check lead length");
-        G(L.A,L.B)+=1./(LeadOhmPerM*L.LengthM);
+        if (L.Stock>Grade::Heavy) return Invalid("Check conductor size");
+        G(L.A,L.B)+=1./(OhmsPerM(L.Stock)*L.LengthM);
     }
 
     // Keep only this source's two rails and their reachable terminals.
@@ -143,7 +145,7 @@ inline Circuit Solve(std::span<const Device> Devices, std::span<const Lead> Lead
     for (int I=0;I<int(Leads.size());++I)
     {
         const auto& L=Leads[I];
-        if (Out.Metered[I]) Out.LeadAmps[I]=(V[L.A]-V[L.B])/(LeadOhmPerM*L.LengthM);
+        if (Out.Metered[I]) Out.LeadAmps[I]=(V[L.A]-V[L.B])/(OhmsPerM(L.Stock)*L.LengthM);
     }
     for (int I=0;I<Nodes;I+=2)
         if (Devices[I/2]==Device::Lamp && Seen[I])

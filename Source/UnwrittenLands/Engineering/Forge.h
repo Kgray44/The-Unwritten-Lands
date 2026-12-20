@@ -2,6 +2,7 @@
 #include "Spur.h"
 #include "Flexible.h"
 #include "Strand.h"
+#include "CopperStock.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -312,6 +313,8 @@ struct Wire
     // Physical cut, including both curved boots. Zero requests a new cut.
     // Changing the post spacing only redistributes the free portion.
     double CutCm=0.;
+    Copper::Grade Stock=Copper::Grade::Standard;
+    double Resistance() const {return Copper::OhmsPerM(Stock)*.01*CutCm;}
     bool operator==(const Wire&) const=default;
     bool Uses(std::uint32_t PartId,int Pin) const
     {
@@ -347,6 +350,7 @@ struct Lead
     static constexpr int Tip=Last+BendSteps;
     Vec P[6]{},Path[Tip+2]{};
     double FreeCm=0.;
+    double JacketCm=Radius;
     bool TooShort=false;
     double LengthCm() const
     {
@@ -358,7 +362,8 @@ struct Lead
     bool SetEnds(const Part& A,const Part& B,const Wire& W)
     {
         TooShort=false;
-        if (!FlexibleDetail::Finite(W.CutCm) || W.CutCm<0. || W.CutCm>1000. ||
+        JacketCm=Copper::StockFor(W.Stock).RadiusCm();
+        if (!(JacketCm>0.) || !FlexibleDetail::Finite(W.CutCm) || W.CutCm<0. || W.CutCm>1000. ||
             (W.Id && !W.CutCm) || W.From<0 || W.From>1 || W.To<0 || W.To>1 ||
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
@@ -424,14 +429,14 @@ struct Lead
         // A finite swept cylinder expanded by the insulation. Only the
         // mounting stub on its own housing is allowed to enter that body.
         const Vec Axis=Body.Axis();
-        const double Reach=Body.Outside()+Radius;
+        const double Reach=Body.Outside()+JacketCm;
         for (int I=0;I<=Tip;++I)
         {
             if ((I==0 && Body.Id==W.A) || (I==Tip && Body.Id==W.B)) continue;
             const Vec Start=Path[I]-Body.Pos, Delta=Path[I+1]-Path[I];
             const double X=Start.Dot(Axis), DX=Delta.Dot(Axis);
             double Lo=0.,Hi=1.;
-            if (!Clip(X,DX,.5*Body.Length+Radius,Lo,Hi)) continue;
+            if (!Clip(X,DX,.5*Body.Length+JacketCm,Lo,Hi)) continue;
             const Vec Offset=Start-Axis*X, Travel=Delta-Axis*DX;
             const double Sq=Travel.Dot(Travel);
             const double T=Sq>0. ? std::clamp(-Offset.Dot(Travel)/Sq,Lo,Hi) : Lo;
@@ -446,12 +451,12 @@ struct Lead
         {
             const Vec D=Path[I+1]-Path[I];
             double Lo=0.,Hi=1.;
-            if (!Clip(Path[I].X-Band.X,D.X,Band.HalfWidth+Radius,Lo,Hi)) continue;
+            if (!Clip(Path[I].X-Band.X,D.X,Band.HalfWidth+JacketCm,Lo,Hi)) continue;
             const Vec A=Path[I]+D*Lo, B=Path[I]+D*Hi;
             const double Span=std::hypot(B.Y-A.Y,B.Z-A.Z);
             if (Span<1.e-10)
             {
-                if (std::abs(Band.Clearance({A.Y,A.Z}))<=Band.Depth+Radius) return true;
+                if (std::abs(Band.Clearance({A.Y,A.Z}))<=Band.Depth+JacketCm) return true;
                 continue;
             }
             // A straight projected run is the hull of two zero-radius
@@ -460,7 +465,7 @@ struct Lead
             RouteDetail::Sweep Line;
             Line.X=Band.X;
             Line.Count=2;
-            Line.Depth=Radius;
+            Line.Depth=JacketCm;
             Line.Wheels[0]={A.Y,A.Z};
             Line.Wheels[1]={B.Y,B.Z};
             Line.Normal[0]={(B.Z-A.Z)/Span,(A.Y-B.Y)/Span};

@@ -56,20 +56,28 @@ struct Workbench
 
     // Edit one existing cut. Keep the same endpoints and wire identity.
     // The creative bench supplies the requested material explicitly.
-    Reply CheckLead(Grant G,Stamp Seen,Id Item,int Steps,Layout& Next) const
+    Reply CheckLead(Grant G,Stamp Seen,Id Item,int Steps,Layout& Next,bool Resize=false) const
     {
         const auto Gate=Detail::Check(G,C,Blade,true);
         if (Gate.Status!=Result::Available) return Gate;
         if (Seen!=Detail::Mark(G,C)) return Reject(Reason::Stale,"Workshop changed. Inspect again");
         if (Previewed.Key.Sequence || Previewed.Ghost)
             return {Result::Pending,Reason::Busy,"Finish positioning the part"};
-        if (Steps!=-1 && Steps!=1) return Reject(Reason::BadGeometry,"Use a five centimetre increment");
+        if (Steps!=-1 && Steps!=1) return Reject(Reason::BadGeometry,
+            Resize ? "Change one size at a time" : "Use a five centimetre increment");
         Next=C.Built;
         for (int I=0;I<Next.Wires;++I)
         {
             auto& W=Next.Cables[I];
             if (W.Id!=Item) continue;
-            W.CutCm+=5.*Steps;
+            if (Resize)
+            {
+                const int Size=int(W.Stock)+Steps;
+                if (Size<0) return Reject(Reason::Limit,"Already the thinnest wire");
+                if (Size>int(Copper::Grade::Heavy)) return Reject(Reason::Limit,"Already the thickest wire");
+                W.Stock=static_cast<Copper::Grade>(Size);
+            }
+            else W.CutCm+=5.*Steps;
             if (W.CutCm<=0.) return Reject(Reason::Slack,"Not enough slack to remove 5 cm");
             if (W.CutCm>1000.) return Reject(Reason::Limit,"At the 10 m bench cut limit");
             WireDetail::Lead Line;
@@ -78,23 +86,25 @@ struct Workbench
             for (int J=Line.First;J<=Line.Last;++J)
             {
                 const auto& P=Line.Path[J];
-                if (P.Z<3.+WireDetail::Radius || P.Z>277.-WireDetail::Radius ||
-                    std::abs(P.Y)>245.-WireDetail::Radius || P.X< -98. || P.X>40.)
+                if (P.Z<3.+Line.JacketCm || P.Z>277.-Line.JacketCm ||
+                    std::abs(P.Y)>245.-Line.JacketCm || P.X< -98. || P.X>40.)
                     return Reject(Reason::Clearance,"Lead would leave the board");
             }
             if (!Next.WireClear(W)) return Reject(Reason::Clearance,"Lead would hit a part or belt");
+            if (Resize) return {Result::Available,Reason::None,Steps>0 ? "Fit thicker copper" : "Fit thinner copper"};
             return {Result::Available,Reason::None,Steps>0 ? "Add 5 cm of wire" : "Shorten by 5 cm"};
         }
         return Reject(Reason::UnknownPart,"Lead no longer installed");
     }
-    Reply AdjustLead(Grant G,Stamp Seen,Id Item,int Steps)
+    Reply AdjustLead(Grant G,Stamp Seen,Id Item,int Steps,bool Resize=false)
     {
         Layout Next;
-        const auto Allowed=CheckLead(G,Seen,Item,Steps,Next);
+        const auto Allowed=CheckLead(G,Seen,Item,Steps,Next,Resize);
         if (Allowed.Status!=Result::Available) return Allowed;
         C.Change(Next,C.Active);
         ClearDraft();
         Refresh(G);
+        if (Resize) return {Result::Committed,Reason::None,Steps>0 ? "Fitted thicker copper" : "Fitted thinner copper"};
         return {Result::Committed,Reason::None,Steps>0 ? "Added 5 cm" : "Removed 5 cm"};
     }
 
@@ -271,7 +281,7 @@ struct LeadPicks
     std::array<Match,MaxWires> List{};
     int Count=0;
     template<class Visible>
-    void Offer(Id Item,const Polyline& Line,Vec Eye,Vec Unit,Visible Clear)
+    void Offer(Id Item,const Polyline& Line,Vec Eye,Vec Unit,Visible Clear,double JacketCm=WireDetail::Radius)
     {
         if (!Item || Count>=MaxWires) return;
         Match Best{};
@@ -285,7 +295,7 @@ struct LeadPicks
             if (!(Depth>0. && Depth<3000.)) continue;
             const double Gap=(Offset-Unit*Depth).Norm();
             // At board distance this is about four pixels at 1280 width.
-            if (!(Gap<=WireDetail::Radius+.0036*Depth) || (Best.Item && Gap>=Best.Gap)) continue;
+            if (!(Gap<=JacketCm+.0036*Depth) || (Best.Item && Gap>=Best.Gap)) continue;
             Best={Item,Gap,Depth,Eye+Offset};
         }
         if (!Best.Item || !Clear(Best.PointCm)) return;

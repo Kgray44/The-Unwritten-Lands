@@ -7,6 +7,7 @@
 #include "WorkshopOrbit.h"
 #include "WorkshopSite.h"
 #include "WorkshopArt.h"
+#include "MeterArt.h"
 #include "TouchRack.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Camera/CameraActor.h"
@@ -51,6 +52,7 @@ struct FWindwardRig
 {
     Ingenuity::Forge::FWorkshopSite Site;
     Ingenuity::Forge::FWorkshopArt Art;
+    Ingenuity::Forge::FBenchMeter Meter;
     Ingenuity::Forge::Spatial::Workbench Model;
     Ingenuity::FTouchRack Rack;
     Ingenuity::Forge::Spatial::Grant Access;
@@ -218,6 +220,17 @@ struct FWindwardRig
             UntilAir=.16;
         }
         const double Travel=Model.Advance(Access,Dt);
+        if (Meter.Case.IsValid())
+        {
+            const auto* PC=Cast<AHorizonController>(Driver.Get());
+            if (!Editing() || !PC || PC->IsRefittingReel() || Model.Previewed.Key.Sequence || Model.Previewed.Ghost)
+                Meter.Clear();
+            else
+            {
+                const auto Reading=Meter.Contacts.Read(Access,Model.C,Model.Blade,Model.View.Seen);
+                Meter.Present(Model.C.Built,Model.C.GeometryRevision,Reading,Dt,Wind);
+            }
+        }
         if (Model.Dirty || Art.Awake() || Sample)
         {
             const auto& P=Model.Previewed;
@@ -342,6 +355,7 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Begin(APlayerController& PC)
         R->Art.Motion.Arm(*World);
 #endif
         R->Stand=Bench;
+        R->Meter.Finish=Finish;
         R->Driver=&PC;
         R->Island=Island;
         R->Walker=Pawn;
@@ -418,6 +432,7 @@ void UWindwardWorkshop::Leave()
     R.Ticket=0;
     R.Access.Mode=Ingenuity::Forge::Spatial::Access::Absent;
     R.Model.Release();
+    R.Meter.Clear();
     auto* Lens=R.Lens.Get();
     if (auto* PC=R.Driver.Get())
     {
@@ -643,7 +658,8 @@ UWindwardWorkshop::FKeyId UWindwardWorkshop::LeadHit(FPointCm Eye,FPointCm Direc
     Ingenuity::Forge::Spatial::Polyline Points{};
     for (int I=0;I<L.Wires;++I)
         if (Rig->Art.ReadLead(C,I,Points))
-            Picks.Offer(L.Cables[I].Id,Points,Eye,Unit,[&](FPointCm P){return ClearAfterAccess(P,0);});
+            Picks.Offer(L.Cables[I].Id,Points,Eye,Unit,[&](FPointCm P){return ClearAfterAccess(P,0);},
+                Ingenuity::Forge::Copper::StockFor(L.Cables[I].Stock).RadiusCm());
     if (Overlaps) *Overlaps=Picks.Count;
     return Picks.Pick(Cycle);
 }
@@ -669,6 +685,17 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::AdjustLead(FSeen Seen,FKeyId
 {
     if (!BoardAvailable()) return {};
     return Rig->Model.AdjustLead(Rig->Access,Seen,Item,Steps);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::CanGauge(FSeen Seen,FKeyId Item,int Steps) const
+{
+    if (!BoardAvailable()) return {};
+    Ingenuity::Forge::Layout Next;
+    return Rig->Model.CheckLead(Rig->Access,Seen,Item,Steps,Next,true);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Gauge(FSeen Seen,FKeyId Item,int Steps)
+{
+    if (!BoardAvailable()) return {};
+    return Rig->Model.AdjustLead(Rig->Access,Seen,Item,Steps,true);
 }
 Ingenuity::Forge::Spatial::Proposal UWindwardWorkshop::Preview(FSeen Seen,const Ingenuity::Forge::Spatial::Request& Request)
 {
@@ -765,4 +792,37 @@ Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::Switch(FSeen Seen,FKeyId Ite
 {
     if (!BoardAvailable()) return {};
     return Rig->Model.Act(Rig->Access,Seen,Ingenuity::Forge::Spatial::Operation::Switch,Item);
+}
+
+Ingenuity::Forge::Spatial::ProbeSample UWindwardWorkshop::ReadProbes(FSeen Seen)
+{
+    if (!BoardAvailable()) return {};
+    auto& W=Rig->Model;
+    if (W.Previewed.Key.Sequence || W.Previewed.Ghost || W.View.Seen!=Seen) return {};
+    if (!Rig->Meter.Open(Rig->Stand->GetRootComponent())) return {};
+    return Rig->Meter.Contacts.Read(Rig->Access,W.C,W.Blade,Seen);
+}
+Ingenuity::Forge::Spatial::Reply UWindwardWorkshop::PlaceProbe(FSeen Seen,
+    Ingenuity::Forge::Spatial::ProbeSide Side,FKeyId Item,int Pin)
+{
+    using namespace WindwardDrive;
+    if (!BoardAvailable()) return No("Workshop unavailable");
+    auto& W=Rig->Model;
+    if (W.View.Seen!=Seen) return S::Reject(Reason::Stale,"Read the current workshop");
+    if (W.Previewed.Key.Sequence || W.Previewed.Ghost) return No("Finish the current edit");
+    const auto& L=W.C.Built;
+    const int I=L.Index(Item);
+    if (!Item || I<0 || Pin<0 || Pin>1 || !L.Parts[I].Terminal() ||
+        !ClearAfterAccess(L.Parts[I].Post(Pin),0))
+        return S::Reject(Reason::BadPost,"Choose a visible post");
+    if (!Rig->Meter.Open(Rig->Stand->GetRootComponent())) return No("Meter unavailable");
+    return Rig->Meter.Contacts.Place(Rig->Access,W.C,W.Blade,Seen,Side,Item,Pin);
+}
+void UWindwardWorkshop::LiftProbe(Ingenuity::Forge::Spatial::ProbeSide Side)
+{
+    if (Rig) Rig->Meter.Contacts.Lift(Side);
+}
+void UWindwardWorkshop::ClearProbes()
+{
+    if (Rig) Rig->Meter.Clear();
 }

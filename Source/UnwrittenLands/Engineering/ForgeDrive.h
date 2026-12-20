@@ -41,7 +41,7 @@ struct Train
             const auto& W=L.Cables[N];
             const int A=L.Index(W.A),B=L.Index(W.B);
             if (A<0 || B<0) return false;
-            Cords[N]={A*2+W.From,B*2+W.To,L.LengthM(W)};
+            Cords[N]={A*2+W.From,B*2+W.To,L.LengthM(W),W.Stock};
             if (A==I || B==I) Plugged[I]=true;
         }
         if (!Plugged[I])

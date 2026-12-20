@@ -33,11 +33,11 @@ struct Sleeves
 // Rebuilt on installation edits only. Rank by proximity to the nominal
 // chord, rejecting anything farther than all the available slack permits.
 inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double Length,double Radius,std::uint32_t Held=0,
-                              const Sleeves* Prepared=nullptr)
+                              const Sleeves* Prepared=nullptr,const Wire* Instrument=nullptr)
 {
     constexpr int Limit=Flex::ContactSet::Capacity;
     Flex::ContactSet Result;
-    if (Slot<0 || Slot>=L.Wires || !(Length>0. && Radius>0.)) return Result;
+    if ((Instrument ? Slot!=-1 : Slot<0 || Slot>=L.Wires) || !(Length>0. && Radius>0.)) return Result;
     const Point D=B-A;
     const double Reach=.5*std::sqrt(std::max(0.,Length*Length-D.Dot(D)))+Radius+.5;
     struct Candidate
@@ -45,6 +45,7 @@ inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double L
         double Gap;
         int PartIndex;
         Point Start,End;
+        double SleeveRadius=0.;
     };
     Candidate Queue[Limit]{};
     int Count=0;
@@ -91,19 +92,19 @@ inline Flex::ContactSet Nearby(const Layout& L,int Slot,Point A,Point B,double L
         {
             if (End>=Route.First && End<Route.Last) continue;
             // Shared crimps are allowed to touch at the terminal.
-            const auto& Self=L.Cables[Slot];
+            const auto& Self=Instrument ? *Instrument : L.Cables[Slot];
             if (End<Route.First ? Self.Uses(W.A,W.From) : Self.Uses(W.B,W.To)) continue;
             Flex::ContactDetail::Solid Sleeve;
             Sleeve.Origin=At(Route.Path[End]);
             Sleeve.Other=At(Route.Path[End+1]);
-            Sleeve.Radius=WireDetail::Radius;
-            Offer({Sleeve.Query(A,B,{-1.,0.,0.}).Gap,-1,Sleeve.Origin,Sleeve.Other});
+            Sleeve.Radius=Route.JacketCm;
+            Offer({Sleeve.Query(A,B,{-1.,0.,0.}).Gap,-1,Sleeve.Origin,Sleeve.Other,Sleeve.Radius});
         }
     }
     for (int I=0;I<Count;++I)
     {
         const auto& Q=Queue[I];
-        if (Q.PartIndex<0) Result.AddCapsule(Q.Start,Q.End,WireDetail::Radius+Radius);
+        if (Q.PartIndex<0) Result.AddCapsule(Q.Start,Q.End,Q.SleeveRadius+Radius);
         else
         {
             const auto& P=L.Parts[Q.PartIndex];
