@@ -2,17 +2,27 @@
 
 ## Radiance II and on-foot controls
 
-Core owns the shared controller, field camera integration, weather update, presentation, review route, builds and publication. Existing cape motion, walking blur correction, cable history and render scale controls carry forward.
+See [Golden Forest](STATUS.md#golden-light-in-wildwood) and [controls](STATUS.md#on-foot-controls) for the integrated results. Ordinary standalone Wildwood uses the moderated response. Preserve native optics and HUD concealment separately. Radiance and Optimization use the same walk in ForestLight.py. Capture 60 Hz sequential frames separately from uncapped timing. Isolate native input, TSR clamping and volumetric weight. Verify wind and the actual cape binding. A fixed-step sequence cannot establish display cadence.
 
-| Lead | Integrated or waiting | Next decision |
-|---|---|---|
-| Radiance | Daylight, ForestSun and field readbacks integrated for comparison. | Core runs ForestLight on Wildwood. A retains stock, B shafts, C cloud shadows, D both, E adds the walking SDR shoulder and particle response, F adds ForestSun. Golden Coast needs a separate explicit weather selection. Verify sun, fog, cloud linkage, exposure, images and plain startup. |
-| Zephyr | GoldenAir uses existing particles and local canopy light in E and F. | Compare visibility against D. Keep waterfall spray separate. |
-| Arbor and Biosphere | Original Wildwood trees provide shaded and bright controls. | Check frame 1090 and the blocked sightline after stopping. |
-| Aesthetica and Living Landscape | Leaf transmission, mulch response and woody shadows pending. | Keep base foliage fixed for lighting, then compare individually. |
-| Wayfinder and Radiance | Reversible HDR calibration pending. | Verify SDR and restoration on real hardware. Cloud and waterfall materials need separate tests. |
-| Optimization and Fidelity | Stationary timing and moving visual checks have separate routes. | Compare real-time CPU and GPU distributions separately from fixed-step photos. |
-| Embodiment | LowA, LensA, BeamA and LowB integrated with C crouch, B camera, V perspective and F5 earlier saves. | Run the beam course on the same Editor binary. Check sloped boots and raised finder separately. |
+## Grapple and Workshop
+
+Core verified the field limitation. The only powered ascent in this revision is the brass beam. Wildwood ground may retain a light hook. The device cannot lift from it. Qualify an existing registered trunk with Tether, Arbor and Biosphere. Check the current tree, model, held shot, funded closure, live support, swept player and line on every transfer. No pier step on a trunk. Keep fallen timber and geology separate. Retest the pier in both views.
+
+Ingenuity owns circuit and drive simulation, Wayfinder II owns Workshop guidance. Core joins the shared water source, movement, persistence and player controls. Isolate generator polarity, battery limits, motor and hand brake before testing an assembled load and a wired upper stop. A dry timber solver does not establish a field grant. Preserve existing reel saves.
+
+## Whole landscape comparison
+
+Core owns the comparison, shared support checks, new-world selection and build. Use [the three existing starting groves](STATUS.md#variation-across-the-landscape) as the baseline. Hold old save identities fixed.
+
+| Project | First return for the next field comparison |
+|---|---|
+| Terra | Fixed start and nine horizon bearings on the same seed in high country, low country and plain. Check spill paths and the presence or absence of drops. |
+| Relics | Exposed inland rock and a missing wedge on actual dense ground outside the river corridor. Check full movement and camera collision. |
+| Ecoregions and Biosphere | Compare unmodified and regional pressure on identical terrain. Measure stand composition, age, canopy and clear gaps. Keep open controls and verify actual exclusions. |
+| Arbor | Compare inland hardwoods and spruce at the same canopy tiers. Check silhouettes, lean, lower boughs and support from both sides. |
+| Aesthetica and Living Landscape | Vary exposed rock, scree, litter, moss and understory with substrate and shelter. Check repeats and visible changes across a whole slope. |
+| Zephyr | Compare sheltered hollows and exposed ridges using shared local wind. Preserve still-air and reversal controls. |
+| Living Wilds | Check whether one registered habitat connects feeding ground to refuge without crossing occupied or wet surfaces. Keep unsuitable habitat empty. |
 
 ## Project Radiance · Workshop motion follow-up
 

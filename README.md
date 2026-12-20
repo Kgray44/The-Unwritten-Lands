@@ -1,8 +1,10 @@
 # The Unwritten Lands
 
+**[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Standalone editor verified. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
+
 **[On-foot controls in the next build](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
 
-**[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Standalone editor. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
+**[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Windows 166. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
 
 **[A believable wilderness from any seed](docs/76-PROCEDURAL-WILDERNESS.md)** · Research, Unreal Engine workflows and field tests for procedural mountains, sharp cliffs, rivers, tall and stepped waterfalls, forest ecology and shared physical interactions.
 

@@ -1,10 +1,62 @@
 # Genesis delivery log
 
+## Golden light in Wildwood
+
+**PASS in UE 5.9 standalone Development Editor at `36135a7d`.** Choose F10 → Explore Verdant Valleys → Wildwood. Walk straight ahead. After about two seconds tap V. At the white trunks on the right look toward the gap in the spruce on the left. Farther up the trail, stop and turn slightly left and up. Light breaks across the darker trunks as branches pass across the sun. This is the ordinary standalone view. It needs no test flags. The survey uses a separate environment.
+
+### What changed
+
+Core integrated Radiance's volumetric shafts, linked cloud shadow control and local highlight adjustment for the SDR walking camera. Zephyr reuses the existing airborne particles and checks light under the current canopy. The chosen response uses 55% of the extra woodland adjustment, respects the current fog grid and shadow quality, and leaves the regular key light and weather in charge. `-NoRadianceForest` restores the earlier presentation. The full-strength developer comparison loses too much distant foliage contrast. The .55 setting retains clear bands beside the spruce, though the hillside and sky can still look pale. The movement test does not establish clearly visible pollen. The dedicated Golden Coast temperature override, new sky materials and HDR calibration remain separate.
+
+### Evidence
+
+* The original ForestLight167 A–F sequence ran on `564e23ab`. Compare frame 1090 (shot 04, walking) and 1340 (shot 09, looking up). A is the original, B adds shafts, C changes cloud shadow strength, D combines them, E adds the walking highlight adjustment and local particles, F tests full woodland response. D and E logged 1,184 corresponding particle samples. The same small set of pollen samples grew, but the player often moved past their source.
+* ForestLight167LiveB used no visual treatment switches. The sun remained at elevation 24°, yaw 132° for the light, intensity 8 and 4564.6 K. The directional light cast dynamic and volumetric shadows. Shadows onto clouds and atmospheric shadowing by the light were off. The engine's Simple Volumetric Cloud material was linked to the island. Cloud shadows on the atmosphere and surface stayed at 1.0 with 18 km extent and .65 resolution scale. The strength changed from .420 to .609. Sky Atmosphere, clouds and virtual shadow maps were enabled. Effects, shadows and post were at level 3. The volumetric grid was 8 × 128, view distance 60 m. Fog density remained .012. Extinction, phase and sun scattering were 1.77447, .41379 and 1.54725. The SDR highlight setting changed from .72 to .66.
+* At frame 1345, automatic exposure gain changed from 22.65 to 14.65. A separate comparison locked EV100 at −4 with bias +.50 and verified gain 22.62742. Primary 1336 × 751, output 1600 × 900, TSR. The locked control versus ordinary candidate still shows structured light bands between the left trunks. On shot 09 the mean absolute difference in encoded luma was 19.23 out of 255, versus 3.88 for shafts alone and .84 for cloud shadows alone. These measure image change, including temporal variation. The cloud map covers too large an area to resolve individual branches.
+* Reproduce locked comparisons with [ForestLight.py](../Tests/Radiance/ForestLight.py) using fresh profile names, `--ev -4` and arms Off, B, C, D, E and Default. Run [ForestStills.py](../Tests/Radiance/ForestStills.py) with the evidence root, control name and comparison names in order. Keep timing runs separate.
+
+### Cost of the ordinary look
+
+ForestLight167PBOff and PBDefault ran with `--realtime` on the same editor revision without screenshots, camera travel, fixed time or rendering diagnostics. The [pace reader](../Tools/Performance/Streaming/ForestLightPace.py) compared all 432 stationary frames 1617–2048 in each. No frame cap or VSync, dynamic resolution mode 0, automatic screen percentages, 1600 × 900 output. Internal resolution during the clean timing pair was unverified.
+
+| Milliseconds | Previous median | Ordinary median | Previous p95 | Ordinary p95 |
+|---|---:|---:|---:|---:|
+| GPU | 14.09 | 14.75 | 16.01 | 16.80 |
+| CPU game thread | 5.94 | 6.08 | 9.04 | 8.97 |
+| CPU render thread | 14.79 | 15.41 | 18.59 | 18.12 |
+| Frame interval | 14.78 | 15.41 | 19.04 | 18.10 |
+
+Frames above 16.67 ms rose from 65 to 78. An early spike affected the control. Do not infer a pacing improvement from the lower frame p95. Median GPU time rose in all thirds of the pair. This short stationary comparison cannot establish sustained 60 fps, motion cost or package performance. Repeat in reverse order for a performance decision.
+
+
+### Ordinary screenshot correction
+
+**PASS** in ForestLight168Walk, editor code `40fa3dd06`. All 13 ordinary shots and 688 surrounding views retained gameplay blur. The earlier comparison showed 143 of 143 screenshot requests restoring .12 for one rendered frame, with zero on 8,228 other frames. Use those older stills for lighting observations only. The walking camera now classifies optics by the device and actual view blend. Hiding the HUD or requesting a screenshot no longer changes the walking lens. Field photography and Workshop retain their own settings. Check with [CaptureBlur](../Tools/Radiance/CaptureBlur.py). This resolves a capture defect. Softness during continuous movement requires separate investigation.
+
 ## On-foot controls
 
-**Integrated source · Unreal test pending.** On foot, press C once to crouch and again to stand. Under a low obstacle the stand request waits for clearance. Tap C again to stay low. B equips or stows the camera, right click raises or lowers it, V switches perspective. Earlier saves move to F5. Explicit key changes carry forward into a separate binding profile. In the Workshop C still cranks the drive.
+**PASS in UE 5.9 standalone Development Editor at `36135a7d`.** On foot, press C once to crouch and again to stand. Under a low obstacle the stand request waits for clearance. Tap C again to stay low. B equips or stows the camera, right click raises or lowers it, V switches perspective. Earlier saves move to F5. The Workshop retains C for its crank.
 
-Core integrated Embodiment's movement, pose, boots, garment, camera height and equipment support. The standalone test uses a fresh profile, a 1.5 m clearance and ordinary inputs. Check passage, standing clearance, speed, camera, perspective and saved control migration. Network behavior remains unverified.
+Beam167A and WoodLow167A exposed repeated presses on held keys. Core added a release latch and integrated Embodiment's clearance sweep, pose, boots, garment, eye and equipment support. [Beam167B](../Tests/Equipment/CrouchWalk.py) passed 135 recorded states. Hip drop was 46.0 cm, maximum crouched speed 165 cm/s even with Shift held. The character stayed low beneath a 1.5 m beam, cancelled a pending stand, requested it again and stood after leaving cover. In Beam167RunB the standing capsule slowed at the edge before lowering. All 39 under-beam samples stayed low. Peak head joint height was 110.84 cm. The test does not prove hair or garment clearance on every surface.
+
+WoodLow167B recorded a 51.08 cm first-person eye drop and retained raised optics through standing. In Beam shot 04 the shoulder briefly obscures the left edge during a perspective transition. The cape hides the feet from behind. Keys167 passed both Unreal automation tests for view bindings and local preferences, including migration cases. The wildlife sight target follows actual crouch. Archived terrain replay matched 648 sight checks. Live stealth consequences, co-op and detailed sole contact on slopes remain unverified.
+
+
+## Variation across the landscape
+
+The starting woods are still too similar at eye height. Valley162CI's six installed groves contained 1,974 trees. The three start views all show a relatively open floor, clumps of grass, long bare trunks and gentle slopes. Changing the species mix alone is not enough. Use the following ordinary survey photographs as controls. Counts cover each installed start grove, including trees outside the frame.
+
+| Seed | Start shot | Spruce | Maple | Birch | River shot |
+|---|---|---:|---:|---:|---|
+| 232 | 08 | 186 | 143 | 129 | 26 |
+| 204 | 42 | 150 | 177 | 133 | 60 |
+| 17437 | 76 | 244 | 160 | 109 | 94 |
+
+Core checked the combined high waterfall and paired cascade intake against `36135a7d`. All 16 tracked changes applied in a dry run and seven additional paths were free. **Pending integration.** Connect the selected fall to generation, approach, exclusions, registered pool checks and saved identity. Verify first impact, short wet bowl, second brink and second impact from one bank. No changes to existing worlds. Windows 166 retains the single short drop.
+
+For a wider comparison, keep the same original start, eye height and bearing on high, low and plain variants. Include unobstructed inland views, forests and negative cases with no waterfall. Judge ridgelines, valley width, sheer outcrops, tree height, crown gaps, ground cover and transitions along an ordinary walk. A terrain-only result cannot verify final silhouettes behind trees, collision, passage or playback. See [the work assignments](23-INTEGRATION.md#whole-landscape-comparison).
+
+**PASS in a separate native C++20 test.** Basin167F on seed 61003 combined Terra's CAT1 and Basin sources. The tall and two successive stage losses were 59.082, 17.307 and 22.114 m. Minimum depth margin across the central four metres was .611 m, falling to .061 m over six metres. Both local approach tests passed at offsets of 12 and 11 m. The plain and low variants generated different surfaces and no drops. Each of the four start panoramas returned a terrain horizon. Gameplay continuity, registered water and a return journey remain open.
 
 ## Mist over the pool
 
