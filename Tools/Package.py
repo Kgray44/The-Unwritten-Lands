@@ -168,7 +168,21 @@ def run(args, log):
             raise RuntimeError(f"{log.name} exit {code}")
 
 
-def run_smoke(args, process_log):
+def riverbank_saves(profile):
+    folder = profile / "Saved/SaveGames"
+    if folder.resolve() != profile / "Saved/SaveGames" or not folder.is_dir():
+        raise RuntimeError("Missing or redirected Riverbank saves")
+    saves = {}
+    for p in folder.glob("*.sav"):
+        if not re.fullmatch(r"Probe_[0-9]+_[A-F0-9]{32}\.sav", p.name) or p.resolve() != p or not p.is_file():
+            raise RuntimeError("Unexpected Riverbank save")
+        saves[p.name] = hashlib.sha256(p.read_bytes()).digest()
+    if len(saves) != 2:
+        raise RuntimeError("Expected two private Riverbank saves")
+    return saves
+
+
+def run_smoke(args, process_log, *, restoring=None, prior=None):
     """A player can arrive after admission. Only the private test can yield."""
     from Performance.Governor.Handoff import wait_for_phase
     def argument(key):
@@ -183,8 +197,26 @@ def run_smoke(args, process_log):
                 raise RuntimeError("Private smoke paths required")
         if not re.fullmatch(r"(?:BookRoute-[A-Za-z]+|PlayerProof-Window)?[0-9]{3,}", profile.name):
             raise RuntimeError("Unexpected smoke profile")
+        if restoring is not None:
+            match = re.fullmatch(r"BookRoute-Riverbank([0-9]{3,})", profile.name)
+            if (not match or log.name != match[1] + "-RiverbankReturn.log"
+                    or process_log.name != match[1] + "-RiverbankReturnProcess.log"
+                    or "-WaymarkTest" not in args or "-SaveToUserDir" not in args
+                    or riverbank_saves(profile) != restoring):
+                raise RuntimeError("Invalid Riverbank return")
     validate()
-    if profile.exists() or log.exists():
+    if prior is not None:
+        # Recheck completed first visits after an interrupted restart test.
+        # The restart itself always launches and still requires new logs.
+        data = log.read_text(errors="replace")
+        if (restoring is not None or not profile.is_dir() or not process_log.is_file()
+                or not matches_build(data, prior) or data.count("Log file closed,") != 1
+                or "LogExit: Exiting." not in data or "GENESIS_SMOKE YIELD" in data
+                or not log.name.startswith(f"{prior['id']:03}-")
+                or any(str(arg) not in data for arg in [f"-UserDir={profile}", f"-abslog={log}", "-GenesisPackageSmoke"])):
+            raise RuntimeError("Unverified prior visit " + log.name)
+        return
+    if (restoring is None and profile.exists()) or log.exists() or process_log.exists():
         raise RuntimeError("Smoke requires fresh evidence")
     while True:
         attempt = str(time.time_ns())
@@ -204,7 +236,8 @@ def run_smoke(args, process_log):
         player_window()
         preflight()
         validate()
-        for path, _ in files:
+        # A yielded return may archive its own logs, never its input saves.
+        for path, _ in (files if restoring is None else files[1:]):
             if path.exists():
                 partial = path.with_name(path.name + ".partial-" + attempt)
                 if partial.exists():
@@ -787,7 +820,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, prior=None):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -800,7 +833,7 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
     more = "".join(f"{frame}:Genesis.BookRoute Down," for frame in frames[:(*VALLEYS,"Wildwood","Corrie","Ridge","Riverbank").index(place)])
     profile = ROOT / "Tests" / ("BookRoute-" + place + key)
     log = LOG / (key + "-" + place + "Smoke.log")
-    if profile.exists() or log.exists():
+    if prior is None and (profile.exists() or log.exists()):
         raise RuntimeError("Cove proof requires a fresh profile and log")
     # Keep the selector open for another five seconds before taking the
     # gallery shot. Travel cancels pending reads. Preserve all later intervals
@@ -820,7 +853,7 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
              "-WildsAudit", "-ReachAudit", "-ReachVerify", "-Windowed", "-ForceRes", "-ResX=1280",
              "-ResY=720", "-Deterministic", "-fps=24", "-seconds=59", "-NoIni", f"-abslog={log}",
              "-ExecCmds=CsvProfile FRAMES=1370", "-LogCmds=LogCharacterMovement VeryVerbose",
-             "-csvExecCmds=" + keys], LOG / (key + "-" + place + "Process.log"))
+             "-csvExecCmds=" + keys], LOG / (key + "-" + place + "Process.log"), prior=prior)
     finally:
         if old is None:
             os.environ.pop("UNWRITTEN_REVIEW_ROOT", None)
@@ -887,9 +920,7 @@ def riverbank_receipt(data, restored):
 
 def riverbank_restore(key,slot,profile,data):
     marks,sites=riverbank_receipt(data,False)
-    def saves():
-        return {p.name:hashlib.sha256(p.read_bytes()).digest() for p in (profile/"Saved/SaveGames").glob("Probe_*.sav")}
-    before=saves()
+    before=riverbank_saves(profile)
     log=LOG/(key+"-RiverbankReturn.log")
     if len(before)!=2 or log.exists():
         raise SmokeFailed("Riverbank needs its own two marks and a fresh return")
@@ -902,14 +933,14 @@ def riverbank_restore(key,slot,profile,data):
                    f"-UserDir={profile}","-Windowed","-ForceRes","-ResX=1280","-ResY=720","-Deterministic",
                    "-fps=24","-seconds=59","-NoIni",f"-abslog={log}","-ExecCmds=CsvProfile FRAMES=1370",
                    "-csvExecCmds=450:Shot,465:Input.+key L,466:Input.-key L,1320:Shot"],
-                  LOG/(key+"-RiverbankReturnProcess.log"))
+                  LOG/(key+"-RiverbankReturnProcess.log"), restoring=before)
     finally:
         if old is None:
             os.environ.pop("UNWRITTEN_REVIEW_ROOT",None)
         else:
             os.environ["UNWRITTEN_REVIEW_ROOT"]=old
     again,rows=riverbank_receipt(log.read_text(errors="replace"),True)
-    if again!=[("visited",*marks[-1][1:])] or rows!=sites or saves()!=before:
+    if again!=[("visited",*marks[-1][1:])] or rows!=sites or riverbank_saves(profile)!=before:
         raise SmokeFailed("Changed Riverbank forest, location or saves after restart")
 
 
@@ -1419,26 +1450,32 @@ def fitting_ready(data):
     return True
 
 
-def smoke_fitting(job, key, slot):
+def smoke_fitting(job, key, slot, *, prior=None):
     profile = ROOT / "Tests" / ("PlayerProof-Window" + key)
     log = LOG / (key + "-Creator.log")
-    if profile.exists() or log.exists():
+    if prior is None and (profile.exists() or log.exists()):
         raise SmokeFailed("Creator needs a fresh isolated profile")
     run_smoke([slot / "Windows/UnwrittenLands.exe", "-unattended", "-RenderOffscreen", "-NoSound",
          "-SaveToUserDir", f"-UserDir={profile}", "-Windowed", "-ForceRes", "-ResX=1280",
          "-ResY=720", "-Deterministic", "-fps=24", "-seconds=21", "-NoIni", "-NoScreenMessages",
          f"-abslog={log}", "-ExecCmds=CsvProfile FRAMES=470", "-csvExecCmds=" + fitting_input()],
-        LOG / (key + "-CreatorProcess.log"))
+        LOG / (key + "-CreatorProcess.log"), prior=prior)
     data = log.read_text(errors="replace")
     if (not matches_build(data, job) or not fitting_ready(data) or
             len(list((profile / "Saved/Screenshots/Windows").glob("*.png"))) != 10):
         raise SmokeFailed("Ordinary F10 creator activation or discard recovery incomplete")
 
 
-def smoke(job):
+def smoke(job, *, resume_return=False):
+    prior = job if resume_return else None
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
     log = LOG / (key + "-Smoke.log")
+    if resume_return and (not job.get("riverbank") or not job.get("valleys")
+            or load(ACTIVE) != job or load(slot / "receipt.json") != job
+            or load(LOG / (key + "-files.json")) != Retention.manifest(slot)
+            or load(LATEST)["id"] >= job["id"]):
+        raise RuntimeError("Unverified Riverbank stage")
     banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
     run_smoke(
         [
@@ -1464,7 +1501,7 @@ def smoke(job):
             "-LogCmds=LogCharacterMovement VeryVerbose",
             "-ExecCmds=Input.+key W",
         ],
-        LOG / (key + "-process.log"),
+        LOG / (key + "-process.log"), prior=prior,
     )
     data = log.read_text(errors="replace")
     locations = [
@@ -1506,7 +1543,7 @@ def smoke(job):
         raise SmokeFailed("Smoke inconclusive, pointer unchanged")
     if job.get("live_creator") and job.get("ridge"):
         preflight()
-        smoke_fitting(job, key, slot)
+        smoke_fitting(job, key, slot, prior=prior)
     if job.get("cove"):
         destinations = tuple(VALLEYS) if job.get("uplands") else ("Cove", "Birch", "Bluff")
         if job.get("wildwood"):
@@ -1524,7 +1561,7 @@ def smoke(job):
                        job.get("woodland_midstory", False), job.get("woodland_prepared", False),
                        job.get("woodland_nursery", False), job.get("woodland_boughs", False),
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
-                       job.get("valley_gallery", False), job.get("woodland_banks", False))
+                       job.get("valley_gallery", False), job.get("woodland_banks", False), prior=prior)
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
