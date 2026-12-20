@@ -3,6 +3,7 @@
 #include "FieldStand.h"
 #include "../Homestead/FieldAccess.h"
 #include "../Camera/GazeInteraction.h"
+#include "FieldAim.h"
 #include "WorkshopArt.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
@@ -420,27 +421,25 @@ struct FGroundMachine
             if (!Visible(Camera,A)) {O.Block(TEXT("Keep the first post in sight and reach"));return;}
             O.Block(TEXT("Aim at a second post"));
         }
-        if (!Hit.Item && Mode==Phase::Idle && L.Wires)
+        if (Mode==Phase::Idle && L.Wires)
         {
-            S::LeadPicks Near;
-            for (int I=0;I<L.Wires;++I)
+            const auto Lead=Ground::FrontLead(L,Hit,Eye,Dir,
+                [&](int I,S::Polyline& Path){return Art.ReadLead(B.C,I,Path);},
+                [&](Vec P){return Visible(Camera,World(P));});
+            if (Lead.Item)
             {
-                S::Polyline Path;
-                if (Art.ReadLead(B.C,I,Path))
-                    Near.Offer(L.Cables[I].Id,Path,Eye,Dir,[&](Vec P){return Visible(Camera,World(P));});
+                V.Subject=Lead.Item;
+                V.Pin=LeadPin;
+                V.AimCm=World(Lead.PointCm);
+                V.Relevant=true;
+                O.Sight=true;
+                const auto Meter=S::MeasureLead(Group.Access,B.C,B.Blade,Seen,Lead.Item);
+                V.Part=FString::Printf(TEXT("Wire %.0f cm   Slack %.1f cm"),Meter.CutCm,Meter.SlackCm);
+                if (Meter.Amps) V.Part+=FString::Printf(TEXT("   %+.2f A"),*Meter.Amps);
+                F::Layout Next;
+                O.Check(Group.ChangeWire(Seen,Lead.Item,1,Next),TEXT("Add 5 cm of wire"));
+                return;
             }
-            if (!Near.Count) return;
-            V.Subject=Near.Pick(0);
-            V.Pin=LeadPin;
-            V.AimCm=World(Near.List[0].PointCm);
-            V.Relevant=true;
-            O.Sight=true;
-            const auto Meter=S::MeasureLead(Group.Access,B.C,B.Blade,Seen,Id(V.Subject));
-            V.Part=FString::Printf(TEXT("Wire %.0f cm   Slack %.1f cm"),Meter.CutCm,Meter.SlackCm);
-            if (Meter.Amps) V.Part+=FString::Printf(TEXT("   %+.2f A"),*Meter.Amps);
-            F::Layout Next;
-            O.Check(Group.ChangeWire(Seen,Id(V.Subject),1,Next),TEXT("Add 5 cm of wire"));
-            return;
         }
         if (!Hit.Item) return;
         const int Slot=Group.Find(Hit.Item);
