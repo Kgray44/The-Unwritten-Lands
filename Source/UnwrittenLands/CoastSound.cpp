@@ -122,6 +122,9 @@ bool AIsland::ListenToCreek(const FVector& Ear,double Time,FVector& Source,FVect
     auto Probe=[&](const FVector& Q)
     {
         FVector At=Pose.TransformPosition(Q);
+        // The water query can only replace Z. Skip it when no surface
+        // height could bring this sample into range.
+        if (FVector::DistSquared2D(Ear,At)>=Range*Range) return;
         const auto Sample=WaterAt(At,Time);
         if (!Sample.Valid || !Sample.IsCreek || Sample.MeanDepth<1.) return;
         At.Z=Sample.SurfaceZ;
@@ -187,7 +190,8 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
             if (!Carry || !Clip || Target<=0.f || Island->Ambience<=0.f) Level=0.f;
             return;
         }
-        if (!Loop)
+        const bool Starting=!Loop;
+        if (Starting)
         {
             Loop=NewObject<UAudioComponent>(this);
             Loop->bAutoActivate=false;
@@ -210,8 +214,18 @@ void AHorizonController::MixCreek(AIsland* Island,const FVector& Ear,double Time
         Loop->SetPitchMultiplier(Pitch);
         if (Near)
         {
-            if ((Loop->bEnableLowPassFilter!=0)!=(Cover>0.f)) Loop->SetLowPassFilterEnabled(Cover>0.f);
-            if (Cover>0.f) Loop->SetLowPassFilterFrequency(18000.f/(1.f+9.f*Cover));
+            // The strongest rapid can switch to a different rock. Smooth
+            // the filter with the emitter rather than snapping its tone.
+            const bool Filtered=Loop->bEnableLowPassFilter!=0;
+            if (Carry && !Starting && (Filtered || Cover>0.f))
+            {
+                const float Previous=Filtered ?
+                    (18000.f/FMath::Clamp(Loop->LowPassFilterFrequency,1800.f,18000.f)-1.f)/9.f : 0.f;
+                Cover=FMath::Lerp(Previous,Cover,1.f-FMath::Exp(-Dt/.16f));
+            }
+            const bool Filter=Cover>.001f;
+            if (Filtered!=Filter) Loop->SetLowPassFilterEnabled(Filter);
+            if (Filter) Loop->SetLowPassFilterFrequency(18000.f/(1.f+9.f*Cover));
         }
         if (!Loop->IsPlaying()) Loop->Play();
     };
