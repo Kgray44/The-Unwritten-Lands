@@ -16,6 +16,18 @@ int main()
     assert(!BodyVisible(Trace::Profile,20,10,20,10,960,400));
     assert(!BodyVisible(Trace::Profile,20,10,20,400,960,400));
     assert(!BodyVisible(Trace::Profile,20,10,NAN,18,960,400));
+    // A centred bare shaft must produce a visible outline at 1280x720
+    // with the default 66 degree workshop lens. Ignore any port markers.
+    {
+        int Edges=0;
+        const double Focal=640./std::tan(33.*Tau/360.);
+        Outline(Make(Kind::Shaft),{},[&](Vec A,Vec B,Trace Style){
+            const double K=Focal/(590.+A.X), J=Focal/(590.+B.X);
+            if (BodyVisible(Style,640.+K*A.Y,360.-K*A.Z,640.+J*B.Y,360.-J*B.Z,1280.,590.))
+                ++Edges;
+        });
+        assert(Edges>=24);
+    }
     struct Station
     {
         std::unique_ptr<Composer> Parts=std::make_unique<Composer>();

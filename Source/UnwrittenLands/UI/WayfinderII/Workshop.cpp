@@ -1521,7 +1521,7 @@ public:
             else if (Hand.Settings().Raw.PlateDevice())
                 Help=TEXT("Place on the board near the generator. Leave room between the posts.");
             else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
-                TEXT("M   Toggle snap      G   Toggle grid      Shift   Fine adjustment");
+                TEXT("RMB drag   Orbit     RMB + wheel   Zoom     M   Snap     G   Grid");
         }
         else if (Mode==Tool::Rim)
         {
@@ -1923,7 +1923,8 @@ public:
         for (int I=0;I<4;++I)
         {
             const FVector2D Axis2D=FVector2D(I==0 ? 1 : I==1 ? -1 : 0,I==2 ? 1 : I==3 ? -1 : 0);
-            const auto A=Pointer+Axis2D*(3*Unit),B=Pointer+Axis2D*(12*Unit);
+            const double Gap=Mode==Tool::Part ? 9. : 3.;
+            const auto A=Pointer+Axis2D*(Gap*Unit),B=Pointer+Axis2D*((Gap+9.)*Unit);
             HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink.Deep,4*Unit);
             HUD.DrawLine(A.X,A.Y,B.X,B.Y,DeleteAim ? FLinearColor(1.f,.38f,.18f) : Hover.Item ? Ink.Brass : Ink.Ivory,2*Unit);
         }

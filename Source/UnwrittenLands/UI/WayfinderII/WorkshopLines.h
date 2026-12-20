@@ -65,17 +65,31 @@ template<class Paint>
 void Outline(const Part& PartShown,const Model::Ports& Ports,Paint Line)
 {
     const auto& P=PartShown;
-    auto Circle=[&](Vec Centre,double Radius,Trace Style){
+    auto Circle=[&](Vec Centre,double Radius,Trace Style,int Steps=32){
         Vec From=Centre+P.Side()*Radius;
-        for (int I=1;I<=32;++I)
+        for (int I=1;I<=Steps;++I)
         {
-            const double A=I*Tau/32.;
+            const double A=I*Tau/Steps;
             const auto To=Centre+(P.Side()*std::cos(A)+P.Up()*std::sin(A))*Radius;
             Line(From,To,Style);
             From=To;
         }
     };
-    Circle(P.Pos,P.Outside(),Trace::Profile);
+    // The shaft's 3 cm radius gives subpixel chords with 32 segments
+    // at the normal bench distance. Draw the real caps and sides instead.
+    if (P.Type==Kind::Shaft)
+    {
+        const auto Half=P.Axis()*(.5*P.Length);
+        Circle(P.Pos-Half,P.Outside(),Trace::Profile,12);
+        Circle(P.Pos+Half,P.Outside(),Trace::Profile,12);
+        for (auto Edge:{P.Side(),P.Up()})
+            for (double Sign:{-1.,1.})
+            {
+                const auto Rim=P.Pos+Edge*(Sign*P.Outside());
+                Line(Rim-Half,Rim+Half,Trace::Profile);
+            }
+    }
+    else Circle(P.Pos,P.Outside(),Trace::Profile);
     // A circular limit alone conceals the selected tooth phase. Trace
     // individual radial tips and a longer reference at the first tooth.
     if (P.Type==Kind::Gear || P.Type==Kind::Sprocket)
