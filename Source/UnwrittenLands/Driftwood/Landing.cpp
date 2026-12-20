@@ -199,10 +199,10 @@ void UDriftwoodInput::PressOffer()
     { Offered={}; return; }
     EarlyTap.cancel();
     Offered.Held=true;
-    FinishOffer(); // A tap can begin and end on the same frame.
+    FinishOffer(true); // Only this synchronous call has just checked the landing.
 }
 
-bool UDriftwoodInput::FinishOffer()
+bool UDriftwoodInput::FinishOffer(bool JustChecked)
 {
     auto* PC=Cast<AHorizonController>(GetOwner());
     if (!PC || GFrameCounter-Offered.Frame>1 || !CurrentOffer(false)) { Offered={}; return false; }
@@ -211,7 +211,7 @@ bool UDriftwoodInput::FinishOffer()
         if (!PC->IsInputKeyDown(EKeys::E)) Offered={};
         return Offered.Held;
     }
-    auto* Boat=CurrentOffer(true) ? Offered.Boat.Get():nullptr;
+    auto* Boat=(JustChecked || CurrentOffer(true)) ? Offered.Boat.Get():nullptr;
     Offered={};
     if (Boat)
     {

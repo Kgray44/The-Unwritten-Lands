@@ -199,7 +199,7 @@ private:
     };
     FOffer Offered;
     bool CurrentOffer(bool CheckFooting) const;
-    bool FinishOffer();
+    bool FinishOffer(bool JustChecked=false);
     UFUNCTION(Server,Reliable) void ServerAct(EDriftwoodAction Key,ADugout* Boat,FGuid World,FGuid Craft,ACharacter* Walker,int32 ExpectedSeats,uint32 Serial);
     UFUNCTION(Server,Unreliable) void ServerBalance(ADugout* Boat,FGuid Craft,ACharacter* Walker,int32 Forward,int32 Right);
     Driftwood::StrokeBuffer<EDriftwoodAction> EarlyTap;

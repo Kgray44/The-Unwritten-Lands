@@ -4,6 +4,8 @@
 #include "../Camera/FreeGazeCamera.h"
 #include "../Equipment/FieldCamera.h"
 #include "../Character/ExplorerExpression.h"
+#include "../Character/ExplorerGear.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "../Spindrift.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -1011,12 +1013,22 @@ void ADugout::Animate()
     {
         FDriftwoodPose Targets;
         const bool Held=IsValid(Seats[I].Rider) && Pose(*Seats[I].Rider,Targets);
-        // Match the existing hidden first-person body. Only the observer's
-        // own paddle is suppressed. The host still uses the exact same blade.
+        // Match the body actually shown to the rider. A first-person camera
+        // can still show both hands through the near-view skeletal mesh.
         const ACharacter* Occupant=Held ? Seats[I].Rider.Get():nullptr;
         const auto* Eye=Occupant && Occupant->IsLocallyControlled() ?
             Cast<AHorizonController>(Occupant->GetController()):nullptr;
-        const bool Hide=Eye && Eye->FirstPersonWalk();
+        bool Hide=false;
+        if (Eye && Eye->FirstPersonWalk())
+        {
+            const auto* Display=Occupant->GetMesh();
+            if (Display && Display->bOwnerNoSee)
+            {
+                const auto* Gear=Occupant->FindComponentByClass<UExplorerGear>();
+                Display=Gear ? Gear->NearBody.Get() : nullptr;
+            }
+            Hide=!IsValid(Display) || !Display->IsRegistered() || !Display->IsVisible() || Display->bOwnerNoSee;
+        }
         Oar[I]->SetCastHiddenShadow(Hide);
         Oar[I]->SetHiddenInGame(Hide);
         Oar[I]->SetVisibility(Held);
