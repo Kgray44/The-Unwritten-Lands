@@ -81,6 +81,12 @@ public:
         auto* Move=Walker ? Walker->GetCharacterMovement() : nullptr;
         if (Move && InMode(*Move)) Move->SetMovementMode(MOVE_Falling);
     }
+    static bool WithinLiftGeometry(const ACharacter& Player,const L::State& Cable)
+    {
+        const FVector Tip=Vector(Cable.Current.A.WorldCm);
+        const FVector Anchor=Vector(Cable.Current.B.WorldCm);
+        return (Tip-Player.GetActorLocation()).Size()<=150. && (Anchor-Tip).GetSafeNormal().Z>=.94;
+    }
     bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site,const FReelRecord& Gear)
     {
         Tether::FSupport Support;
@@ -93,7 +99,7 @@ public:
         RestFeet=Player.GetActorLocation().Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Base.Z;
         const auto& Shot=Cable.Current;
         Offset=Vector(Shot.A.WorldCm)-Player.GetActorLocation();
-        if (Offset.Size()>150. || (Vector(Shot.B.WorldCm)-Vector(Shot.A.WorldCm)).GetSafeNormal().Z<.94) return false;
+        if (!WithinLiftGeometry(Player,Cable)) return false;
         Seat={Shot.B,Support.RatingN,450.,true};
         const auto* Parts=Tool.Assembly();
         const double Weight=Move->Mass*FMath::Abs(Move->GetGravityZ())*.01;

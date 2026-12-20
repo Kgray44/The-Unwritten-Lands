@@ -177,6 +177,8 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         else if (Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
         else if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero())
             Out.Reason=TEXT("Stand still beneath the beam");
+        else if (!GrappleMovement::FAscent::WithinLiftGeometry(*GetCharacter(),Line))
+            Out.Reason=TEXT("Recall the hook and aim straight up beneath the beam.");
         else if (H.Parts.Motor.BrakeN>Seat.RatingN) Out.Reason=TEXT("This reel exceeds the anchor rating");
         else Out.CanWind=true;
     }
@@ -255,14 +257,15 @@ void AHorizonController::UpdateCameraManager(float Dt)
         {
             UE_LOG(LogTemp,Display,TEXT("TETHER_STOW generation=%llu"),HandGeneration);
             Grapple.Reset();
+            return;
         }
-        else Notify(FString::Printf(TEXT("Release the hook with %s before stowing."),*KeyLabel(EKeys::Seven)));
-        return;
+        // A denied stow still owes the shot this frame's sweep and release.
+        Notify(FString::Printf(TEXT("Release the hook with %s before stowing."),*KeyLabel(EKeys::Seven)));
     }
     if (!Focus && !Grapple) return;
     const bool Aim=IsInputKeyDown(EKeys::RightMouseButton) || IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
     const bool Fire=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
-    const bool Shot=WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger);
+    const bool Shot=!Draw && (WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger));
     const bool Trying=!Grapple || Shot;
     if (Trying && Focus)
     {
