@@ -33,7 +33,7 @@ def commands(reverse=False):
     return intro + ",".join(schedule)
 
 
-def check(log):
+def check(log, leaves=False):
     def need(ok, reason):
         if not ok:
             raise ValueError(reason)
@@ -68,6 +68,22 @@ def check(log):
              row["roots"] == "1" and int(row["tick"]) > 0 and
              (last is None or int(row["tick"]) == last+1), "missing or stale air sample")
         last = int(row["tick"])
+    bark={}
+    if leaves:
+        need("Log file closed," in log and not re.search(
+            r"Fatal error|Ensure condition|: Error:", log), "incomplete windfall walk")
+        command,=re.findall(r"LogInit: Command Line: (.+)",log)
+        need("-ZephyrLeafSlide" in command.split(),"wrong leaf treatment")
+        by_tick={int(f["tick"]):k for k,f in frames}
+        for k,row in read("ZEPHYR_BARK"):
+            tick=int(row["tick"])
+            need(row["generation"]==generation and row["event"]==event and tick not in bark and
+                 tick in by_tick and c<k<by_tick[tick] and frame(k)==tick%1000,"stale contact")
+            sliding,embedded,drawn,framed,parent=(int(row[key]) for key in
+                ("sliding","embedded","drawn","framed","parent"))
+            need(0<=framed<=drawn<=sliding and embedded>=0 and 0<sliding+embedded<=24 and
+                 (0<parent<2**64 if framed else parent==0),"impossible particle report")
+            bark[tick]=(sliding,embedded,drawn,framed,parent)
     results = []
     # The shower changes the key intensity and cloud cover. Compare each
     # state across the two viewpoints while keeping one sun direction.
@@ -114,8 +130,17 @@ def check(log):
                  "missing air observations")
         # The second flank continues during shutdown. Compare equal durations.
         samples = [f for _,f in flank[:800]]
-        results.append((side, view["canopy_sun"], len(samples),
-                        {key: sum(int(f[key]) for f in samples) for key in ("lee", "retain", "colors")}))
+        totals={key:sum(int(f[key]) for f in samples) for key in ("lee","retain","colors")}
+        if leaves:
+            # Discard the camera switch frame. A projected fan can still
+            # be hidden by the log, another plant or the terrain.
+            ticks=[int(f["tick"]) for f in samples[1:] if int(f["tick"]) in bark]
+            projected=[t for t in ticks if bark[t][3]]
+            need(projected, "no framed slide on "+side)
+            for idx,key in enumerate(("slides","overlaps","drawn","framed")):
+                totals[key]=sum(bark[t][idx] for t in ticks)
+            totals.update(first_tick=projected[0],parent=bark[projected[0]][4])
+        results.append((side,view["canopy_sun"],len(samples),totals))
     return results
 
 
@@ -165,13 +190,17 @@ def compare(stock, reverse):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", type=Path)
+    parser.add_argument("--leaves", action="store_true",
+                        help="require a projected sliding particle on each side of the same log")
     parser.add_argument("--against", type=Path, help="reversed wind run for comparison with --check")
     parser.add_argument("--reverse", action="store_true", help="emit the reversed wind route")
     args = parser.parse_args()
     if args.against and not args.check or args.reverse and args.check:
         parser.error("use --reverse to generate or --check STOCK [--against REVERSED] to read")
+    if args.leaves and (not args.check or args.against):
+        parser.error("use --leaves with --check on one -ZephyrLeafSlide log")
     if args.check:
         stock = args.check.read_text(encoding="utf8")
-        print(compare(stock, args.against.read_text(encoding="utf8")) if args.against else check(stock))
+        print(compare(stock, args.against.read_text(encoding="utf8")) if args.against else check(stock,args.leaves))
     else:
         print(commands(args.reverse))
