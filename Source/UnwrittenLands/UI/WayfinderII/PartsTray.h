@@ -89,6 +89,24 @@ inline const Model::Reading* MotorReading(const Model::Snapshot& S,Model::Id Id)
         &S.BySlot[I] : nullptr;
 }
 
+// Keep the wired rotor in view while the player operates a control.
+// Reacquire from this frame, since a switch changes the live readings.
+inline const Model::Reading* ControlMotorReading(const Model::Snapshot& S)
+{
+    if (!S.Turning || S.Overload || S.Overcurrent || S.Read.Status!=Model::Result::Available ||
+        S.Installed.Count>MaxParts) return nullptr;
+    const Model::Reading* Active=nullptr;
+    for (int I=0;I<S.Installed.Count;++I)
+    {
+        const auto& P=S.Installed.Parts[I];
+        const auto& Value=S.BySlot[I];
+        if (P.Type!=Kind::Motor || !Value.MotorA || !Value.Rpm) continue;
+        if (Active || !P.Id || Value.Owner!=P.Id) return nullptr;
+        Active=&Value;
+    }
+    return Active;
+}
+
 inline std::optional<double> ConvertedWatts(const Model::Reading& V)
 {
     if (V.MotorNm && V.RadPerSec)

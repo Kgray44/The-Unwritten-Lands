@@ -1693,8 +1693,8 @@ public:
             PlacementFailure.Reset();
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
             if (!Bypass && Hand.Settings().Raw.Type==Jig::Kind::Motor)
-                Help=Pad ? TEXT("Mount on a separate supported shaft     Swap the leads to reverse") :
-                    TEXT("Fit to a separate shaft    PgUp / PgDn   Depth    Swap leads to reverse");
+                Help=Pad ? TEXT("Fit a bearing, then a separate shaft     Swap leads to reverse") :
+                    TEXT("Fit a bearing, then a separate shaft    PgUp / PgDn   Depth    Swap leads to reverse");
             else if (!Pad && !Hand.Settings().Raw.PlateDevice())
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
                     TEXT("Depth   Alt + wheel or PgUp / PgDn     Shift   Fine     M   Snap     G   Grid");
@@ -2005,6 +2005,14 @@ public:
                 if (const auto Hint=Jig::StarterHint(S.Installed); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
                     Help+=TEXT("     Suggested connection");
             }
+        }
+        if (Mode==Tool::Inspect && S.Turning && Hover.Item && !SelectedWire)
+        {
+            const int ControlSlot=S.Installed.Index(Hover.Item);
+            if (ControlSlot>=0 && (Hover.Op==Action::Crank ||
+                (Hover.Op==Action::Pick && Hover.Index<0 && S.Installed.Parts[ControlSlot].Type==Jig::Kind::Switch)))
+                if (const auto* LiveMotor=Jig::ControlMotorReading(S))
+                    Jig::DrawMotor(HUD,Surface,Ink,*LiveMotor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
         }
         if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) && Hover.Op==Action::Crank)
         {

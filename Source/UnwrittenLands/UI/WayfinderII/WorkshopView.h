@@ -333,7 +333,7 @@ inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
         return Value && std::isfinite(*Value) ? FString::Printf(TEXT("%+.3f"),*Value) : FString(TEXT("--"));
     };
     const auto Power=ConvertedWatts(V);
-    const FString Terminals=FString::Printf(TEXT("Terminals    %s V     %s A       Converted    %s W"),
+    const FString Terminals=FString::Printf(TEXT("DC motor    %s V     %s A       Converted    %s W"),
         *Signed(V.MotorV),*Signed(V.MotorA),*Signed(Power));
     const FString Rotor=FString::Printf(TEXT("Rotor    %s rpm       Torque    %s N\u00b7m"),
         *Signed(V.Rpm),*Signed(V.MotorNm));

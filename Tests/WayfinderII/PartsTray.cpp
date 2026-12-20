@@ -102,9 +102,21 @@ int main()
         assert(ConvertedWatts(Meter)==-1.);
         Meter.RadPerSec=-4.;
         assert(ConvertedWatts(Meter)==1.);
+        Meter.MotorA=0.;
+        Meter.Rpm=-38.;
+        assert(!ControlMotorReading(Sample));
+        Sample.Turning=true;
+        assert(ControlMotorReading(Sample)==&Meter);
+        Meter.Owner=0;
+        assert(!ControlMotorReading(Sample));
+        Meter.Owner=IdNow;
+        Sample.Overcurrent=true;
+        assert(!ControlMotorReading(Sample));
+        Sample.Overcurrent=false;
         Meter.RadPerSec=NAN;
         assert(!ConvertedWatts(Meter));
         Sample.Read.Status=Result::Unavailable;
+        assert(!ControlMotorReading(Sample));
         assert(!MotorReading(Sample,IdNow));
     }
     Tray.Step(1);
