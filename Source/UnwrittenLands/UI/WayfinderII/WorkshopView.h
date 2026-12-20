@@ -187,12 +187,15 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         Status=Tray.Selection()>=0 ? FString(UTF8_TO_TCHAR(Name(Model::Catalog[Tray.Selection()]))) : FString(TEXT("Choose a part"));
         if (!Controls.IsEmpty()) Status+=TEXT("      ")+Controls;
     }
-    const double HalfStatus=FMath::Min(Bar.Cell*Bar.Count*.5,(24.+Status.Len()*5.2)*K);
+    auto* TrayFont=GEngine->GetMediumFont();
+    float TextW=0.f,TextH=0.f;
+    HUD.GetTextSize(Status,TextW,TextH,TrayFont,1.f);
+    const double TextScale=FMath::Min((Bar.Cell*Bar.Count-32.*K)/FMath::Max(TextW,1.f),
+        19.*K/FMath::Max(TextH,1.f));
+    const double HalfStatus=TextW*TextScale*.5+16.*K;
     HUD.DrawRect(Ink.Deep,Mid-HalfStatus,Bar.Top+1.08*Bar.Cell,2.*HalfStatus,.44*Bar.Cell);
-    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.30*Bar.Cell),FText::FromString(Status),
-        FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(14*K))),Ink.Ivory);
-    // UE 5.9 checks the canvas font even with an explicit Slate style.
-    Label.Font=GEngine->GetMediumFont();
+    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.30*Bar.Cell),FText::FromString(Status),TrayFont,Ink.Ivory);
+    Label.Scale=FVector2D(TextScale,TextScale);
     Label.bCentreX=Label.bCentreY=true;
     Canvas.DrawItem(Label);
     // A visible tray still occludes the workbench while editing is locked.
@@ -211,15 +214,14 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     const auto& Settings=Hand.Settings();
     const FFieldInk Ink(*HUD.Session);
     const float K=FMath::Min3(Canvas.ClipX/760.f,Canvas.ClipY/440.f,Ink.Scale*1.3f);
-    const auto Font=FCoreStyle::GetDefaultFontStyle("Regular",FMath::Max(9,FMath::RoundToInt(13*K)));
+    auto* Font=GEngine->GetMediumFont();
     auto Legend=[&](float Y,const FString& Text,FLinearColor Color){
         const FVector2D Mid(Canvas.ClipX*.5,Canvas.ClipY-Y*K);
         HUD.DrawRect(Ink.Deep,Mid.X-350*K,Mid.Y-15*K,700*K,30*K);
         FCanvasTextItem Item(Mid,FText::FromString(Text),Font,Color);
-        Item.Font=GEngine->GetMediumFont();
         float W=0.f,H=0.f;
-        HUD.GetTextSize(Text,W,H,GEngine->GetMediumFont(),1.f);
-        const float Fit=FMath::Min3(1.25f*Ink.Scale,680.f*K/FMath::Max(W,1.f),23.f*K/FMath::Max(H,1.f));
+        HUD.GetTextSize(Text,W,H,Font,1.f);
+        const float Fit=FMath::Min(670.f*K/FMath::Max(W,1.f),19.f*K/FMath::Max(H,1.f));
         Item.Scale=FVector2D(Fit,Fit);
         Item.bCentreX=Item.bCentreY=true;
         Canvas.DrawItem(Item);

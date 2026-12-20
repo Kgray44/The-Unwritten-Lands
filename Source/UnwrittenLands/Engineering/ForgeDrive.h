@@ -316,8 +316,9 @@ struct Motion
     // Solve the second train's midpoint torque balance analytically at a
     // proposed crank speed. Dry friction sticks at zero. A reversal spends
     // one step at rest instead of applying friction in the wrong direction.
-    double RotorEnd(const Train& T,const MotorCircuit& D,double W,double Dt) const
+    double RotorEnd(const Train& T,const MotorCircuit& D,double W,double Dt,double* MovingS=nullptr) const
     {
+        if (MovingS) *MovingS=Dt;
         if (D.Rotor<0) return 0.;
         double Loss=T.OutputResistance-MotorCircuit::K*(D.MotorA(0.,1.)-D.MotorA(0.,0.));
         double Applied=MotorCircuit::K*D.MotorA(W,0.);
@@ -337,7 +338,18 @@ struct Motion
         }
         const double P=(T.OutputJ-.5*Dt*Loss)*RotorRadS+Dt*Applied;
         const double Next=std::copysign(std::max(0.,std::abs(P)-Dt*Dry),P)/(T.OutputJ+.5*Dt*Loss);
-        return Next*RotorRadS<0. ? 0. : Next;
+        const double End=Next*RotorRadS<0. ? 0. : Next;
+        if (MovingS && End==0. && RotorRadS!=0. && H.Coupled() &&
+            !D.MotorA(W,0.) && !D.MotorA(W,RotorRadS))
+        {
+            // Open motor, spring brake engaged. Solve the same midpoint
+            // equation at exactly zero speed. The pawl holds for the rest
+            // of the tick, with no further travel or lifting work.
+            const double Speed=std::abs(RotorRadS);
+            const double Resist=Dry-(RotorRadS>0. ? Applied : -Applied)+.5*Loss*Speed;
+            if (Resist>0.) *MovingS=std::min(Dt,T.OutputJ*Speed/Resist);
+        }
+        return End;
     }
     // Midpoint work on a rigid train, all torques reflected to the hand
     // crank. Brake on overload before accepting a turn or emitting light.
@@ -366,7 +378,7 @@ private:
             const double Mid=.5*(RotorRadS+RotorEnd(T,Initial,W,Dt));
             return T.Motor.Mode(W,Mid,StoredJ);
         };
-        double RotorFinal=0.,RotorMean=0.,Reaction=0.,Amps=0.;
+        double RotorFinal=0.,RotorMean=0.,Reaction=0.,Amps=0.,MovingS=Dt;
         if (Active)
         {
             // Passive windings give nonnegative incremental resistance.
@@ -397,7 +409,8 @@ private:
         if (Active)
         {
             const double W=Mean;
-            RotorFinal=RotorEnd(T,D,W,Dt);
+            RotorFinal=RotorEnd(T,D,W,Dt,&MovingS);
+            if (!(MovingS>0. && MovingS<=Dt)) {Stop(T); Trip=true; return;}
             RotorMean=.5*(RotorFinal+RotorRadS);
             Amps=D.MotorA(W,RotorMean);
             Reaction=D.Reaction(W,RotorMean);
@@ -421,15 +434,15 @@ private:
         }
         const double Turn=Mean*Dt;
         const auto& H=T.Lift;
-        const double Destination=HeightM+H.PerRad*RotorMean*Dt;
+        const double Destination=HeightM+H.PerRad*RotorMean*MovingS;
         const double Height=H.Coupled() ? std::clamp(Destination,0.,H.MaxM) : HeightM;
         const bool StopHit=Height!=Destination;
         const double Raise=H.Coupled() ? H.Weight()*(Height-HeightM) : 0.;
-        const double DrumTurn=StopHit ? (Height-HeightM)/H.PerRad : RotorMean*Dt;
+        const double DrumTurn=StopHit ? (Height-HeightM)/H.PerRad : RotorMean*MovingS;
         double PullLoad=0.;
         if (H.Coupled())
         {
-            const double Force=H.Weight()+H.Kg*H.PerRad*(RotorFinal-RotorRadS)/Dt;
+            const double Force=H.Weight()+H.Kg*H.PerRad*(RotorFinal-RotorRadS)/MovingS;
             if (Force<0. || Force>H.RatingN) {Stop(T);Trip=true;return;}
             // At breakaway the shaft bearings use the same dry torque
             // budget as RotorEnd. The bed supports the remaining weight.
@@ -451,7 +464,7 @@ private:
             const bool Axle=P.Type==Kind::Shaft;
             const double B=Axle ? .035 : P.Type==Kind::Generator ? T.LoadsNm[I] : P.Type==Kind::Brake ? 3. : 0.;
             const double Speed=T.Output[I] ? RotorMean : Mean;
-            const double Accel=T.Output[I] ? (RotorFinal-RotorRadS)/Dt : Alpha;
+            const double Accel=T.Output[I] ? (RotorFinal-RotorRadS)/MovingS : Alpha;
             const double Dry=Axle ? .18*std::abs(R) : 0.;
             Loads[I]+=P.Moment()*R*R*Accel+((T.Output[I] && Speed==0. ? 0. :
                 std::copysign(Dry,Speed))+B*R*R*Speed)/T.Efficiency[I];
@@ -494,15 +507,15 @@ private:
             const double Next=.5*(T.J*Final*Final+T.OutputJ*RotorFinal*RotorFinal);
             const double Loss=Prior+Work-Next-Useful-ChangeJ-Raise;
             const double Winding=MotorCircuit::Ohms*Amps*Amps*Dt;
-            if (!Copper::FiniteValue(Loss) || Loss+1.e-8<Winding+BrakeW*Dt)
+            if (!Copper::FiniteValue(Loss) || Loss+1.e-8<Winding+BrakeW*MovingS)
             { Stop(T); Trip=true; return; }
             WindingJ+=Winding;
-            LoadJ+=BrakeW*Dt;
+            LoadJ+=BrakeW*MovingS;
         }
         RotorRadS=RotorFinal;
         HeightM=Height;
         LiftJ=HeightM>0. ? LiftJ+Raise : 0.;
-        TensionN=PullLoad;
+        TensionN=H.Coupled() && Height>0. && !RotorFinal && !Amps ? H.Weight() : PullLoad;
         Stalled=H.Coupled() && !RotorRadS && Amps*H.PerRad>0. && HeightM<H.MaxM;
         Omega=Final;
         InputJ+=Work;

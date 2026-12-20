@@ -560,7 +560,11 @@ class SWorkshop final : public SLeafWidget
         const int Slot=Tray.Selection();
         if (Slot<0 || Slot>=Jig::TrayLayout::Count) return false;
         const auto Blank=Jig::WinchBlank(View,Guiding,Bench::Catalog[Slot]);
-        return Hand.Lift(View,Station,Tray,Blank);
+        if (!Hand.Lift(View,Station,Tray,Blank)) return false;
+        // Once a new blank is in hand the previous fit is no longer the
+        // active instruction. Keep failures until a new lift succeeds.
+        Until=0.;
+        return true;
     }
     void WheelAdjust(int Step,bool Depth,bool Fine)
     {
@@ -2330,10 +2334,11 @@ public:
         const bool GuideVisible=Mode==Tool::Inspect;
         auto FitLabel=[&](FCanvasTextItem& Item,const FString& Text,float Space){
             float TextWidth=0.f,TextHeight=0.f;
-            Item.Font=GEngine->GetMediumFont();
+            // Use the same UFont for construction, measurement and paint.
+            // A Slate style passed to the constructor overrides Item.Font.
             HUD.GetTextSize(Text,TextWidth,TextHeight,GEngine->GetMediumFont(),1.f);
-            const float ScaleBy=FMath::Min3(1.25f*Ink.Scale,Space*Unit/FMath::Max(TextWidth,1.f),
-                21.f*Unit/FMath::Max(TextHeight,1.f));
+            const float ScaleBy=FMath::Min(Space*Unit/FMath::Max(TextWidth,1.f),
+                18.f*Unit/FMath::Max(TextHeight,1.f));
             Item.Scale=FVector2D(ScaleBy,ScaleBy);
             Item.bCentreX=Item.bCentreY=true;
             return TextWidth*ScaleBy;
@@ -2343,7 +2348,7 @@ public:
             const FString Title=Guiding ? TEXT("Hide guide") : TEXT("Winch guide");
             const double X=Midpoint+390.*Unit;
             HUD.DrawRect(Guiding || Hover.Op==Action::Guide ? Ink.Pine : Ink.Deep,X-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
-            FCanvasTextItem Button(FVector2D(X,64.*Unit),FText::FromString(Title),Font,Ink.Brass);
+            FCanvasTextItem Button(FVector2D(X,64.*Unit),FText::FromString(Title),GEngine->GetMediumFont(),Ink.Brass);
             FitLabel(Button,Title,108.f);
             Surface.DrawItem(Button);
             if (Guiding && !Notice && !Hover.Item && !SelectedWire && !Pull.Held() &&
@@ -2367,7 +2372,7 @@ public:
         if (!Prompt.IsEmpty())
         {
             const double Centre=Midpoint-(GuideVisible ? 65.*Unit : 0.);
-            FCanvasTextItem Hint(FVector2D(Centre,64*Unit),FText::FromString(Prompt),Font,
+            FCanvasTextItem Hint(FVector2D(Centre,64*Unit),FText::FromString(Prompt),GEngine->GetMediumFont(),
                 Notice || DeleteAim ? Ink.Brass : Ink.Ivory);
             const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 730.f : 876.f)+20.*Unit;
             HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Centre-Span,51*Unit,2*Span,26*Unit);
