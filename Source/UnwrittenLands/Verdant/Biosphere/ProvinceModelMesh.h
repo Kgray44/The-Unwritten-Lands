@@ -78,5 +78,26 @@ public:
         return Bound.Matches(k,index,actual.Id,meshKey) &&
             Registered::Validate(k,src,Bound.Rows[index],actual) && src.Current(k);
     }
+
+    // One physical body, two measured render poses. A successful fit to
+    // the original row still permits a small pivot displacement. Re-read
+    // the complete contact, high-water and prior masks at both pivots.
+    // The host retains both grip observations from the same section and
+    // generation until this call returns. Neither is a proposed pose.
+    template<class Source>
+    bool RegisteredBoth(const Ticket& k,const Source& src,std::size_t index,
+        std::uint64_t meshKey,const Registered::Measurement& actual,
+        const Registered::Frame& packed) const
+    {
+        if (!actual.Body) return false;
+        const auto& body=*actual.Body;
+        // Same unit-axis assumption as the closed capsule walk sweep.
+        if (!(body.RadiusM>0. && body.HeightM>=2.*body.RadiusM &&
+              std::abs(Registered::Distance(body.Axis,{})-1.)<=1.e-6)) return false;
+        if (!RegisteredAt(k,src,index,meshKey,actual)) return false;
+        auto uploaded=actual;
+        uploaded.Visual=packed;
+        return RegisteredAt(k,src,index,meshKey,uploaded);
+    }
 };
 }
