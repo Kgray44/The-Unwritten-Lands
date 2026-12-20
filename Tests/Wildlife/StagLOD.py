@@ -46,7 +46,12 @@ def method(editor,label):
     require(len(found)==1,'missing editor method '+label)
     return getattr(editor,found[0])
 
-def author():
+def author(source=SOURCE,target=TARGET):
+    if (source,target)!=(SOURCE,TARGET):
+        directory=target.rsplit('/',1)[0]
+        require(re.fullmatch(re.escape(ROOT)+r'Coastal146[a-zA-Z0-9]{0,12}',directory) and
+                target==directory+'/SK_CoastalReduced' and source.startswith(directory+'/') and
+                re.fullmatch('[a-zA-Z0-9_/-]+',source),'only a private Coastal146 stage')
     import unreal as ue
     assets=ue.get_editor_subsystem(ue.EditorAssetSubsystem)
     editor=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
@@ -55,10 +60,10 @@ def author():
     props=method(editor,'getlodproperties')
     write=method(editor,'setlodproperties')
     reduce=method(editor,'regeneratelod')
-    require(assets.does_asset_exist(SOURCE) and not assets.does_asset_exist(TARGET),
+    require(assets.does_asset_exist(source) and not assets.does_asset_exist(target),
             'reviewed source missing or destination occupied')
-    original=assets.load_asset(SOURCE)
-    require(isinstance(original,ue.SkeletalMesh) and original.get_path_name()==SOURCE+'.SK_CoastalAuthor',
+    original=assets.load_asset(source)
+    require(isinstance(original,ue.SkeletalMesh) and original.get_path_name()==source+'.'+source.rsplit('/',1)[1],
             'not the expected source object')
     def signature(mesh):
         return [(str(b.name),str(b.parent_name)) for b in bones(mesh)]
@@ -69,8 +74,8 @@ def author():
     recipe=[settings(i,names) for i in range(len(LEVELS))]
     require(counts(original)==[300000],'inspect imported topology first')
     require(set(recipe[0])<=set(props(original,0)),'reduction controls unavailable')
-    mesh=assets.duplicate_asset(SOURCE,TARGET)
-    require(mesh and mesh!=original and mesh.get_path_name()==TARGET+'.SK_CoastalReduced',
+    mesh=assets.duplicate_asset(source,target)
+    require(mesh and mesh!=original and mesh.get_path_name()==target+'.SK_CoastalReduced',
             'failed to create independent work asset')
     # RegenerateLOD exposes explicit base reduction. GenerateLODs with
     # count alone leaves imported LOD0 untouched, exceeding the trial cap.

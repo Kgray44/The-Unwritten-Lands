@@ -22,3 +22,37 @@ Use the same signed Wildwood BookRoute walk in standalone Development Editor, `-
 ## Private reduction
 
 StagLOD.py prepares a separate editable duplicate through the [Unreal skeletal mesh editor](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/SkeletalMeshEditorSubsystem). During an admitted private editor session only, inspect the new staged GLB and its five additional sequences, then import its full mesh as `/Game/UnwrittenLands/Wildlife/Staging/SK_CoastalAuthor`. The duplicate name SK_CoastalReduced must be free. Invoke `author()` once in that session. Review the returned duplicate before saving. Preserve the approved binary and skeleton. The script requests 46,000 and 10,500 triangles, with extra weight on the muzzle, rack and toes. Any unsatisfied limit or missing landmark stops the operation. A failed draft must be inspected separately. Recheck both silhouettes, toe and muzzle tests after compression. No reduction operation has run yet.
+
+## Isolated Coastal146 import
+
+Source only. In a private, admitted UE 5.9 authoring session Core can run
+`Tests/Wildlife/StagImport.py` with `-AuthorCoastal146`.
+Use `-CoastalStage=Coastal146B` for a separate empty trial. With
+`-SaveCoastal146` the script explicitly saves only its own imported objects,
+the reduction and the draft DA last. Omit that switch to review in the editor.
+The import creates a local five-clip GLB for reimport and can create packages
+even without explicit saving. Preserve partial output and use a different tag
+after failure. Never use a live or existing destination.
+
+Read-only preflight from the project root uses Python 3.11+.
+
+```text
+python -B Tests/Wildlife/TestStagImport.py Local/Fauna/CoastalStag-146.glb
+```
+
+The pinned 16,503,508-byte derivative is the only accepted input. The five
+Coastal animations use 192 Hz so even Flight retains its 72 source intervals.
+The bind check uses all 48 original joints. The script checks the imported
+raw component poses every quarter cycle including both endpoints within
+2.5 mm in unscaled component space. Spot checks do not certify reduced skin,
+compression, material fidelity or foot contact. Review all four soles, the
+muzzle and the antler tips through the entire motion. The source is asymmetric.
+Root X and Y project to the ground beneath the body. Toe joints sit above
+the hoof surfaces and are unsuitable as a floor datum. The unscaled mesh
+faces +Y, so the correction is -90 degrees. Keep whole-head motion until the
+muzzle weights are corrected. Preserve root bob without extracting root motion.
+
+The new DA under /Game/UnwrittenLands/Wildlife/Staging/Coastal146 stays
+unapproved. The earlier live lookup remains separate. Core alone can promote a
+reviewed asset to that path after checking both LODs, including loaded render
+face counts. No asset edits or activation follow from the portable checks.
