@@ -6,6 +6,7 @@ ZephyrStormWitness. Run 2820 frames. No pawn traversal or image verdict.
 """
 from pathlib import Path
 import argparse
+import math
 import sys
 
 
@@ -54,6 +55,7 @@ def check(log):
              row["roots"] == "1" and int(row["tick"]) > last, "stale air sample")
         last = int(row["tick"])
     results = []
+    reference = None
     for n, side in enumerate(["StormLeft", "StormRight"]):
         i, view = views[n]
         j, site = sites[n]
@@ -63,11 +65,25 @@ def check(log):
              view["generation"] == generation and float(view["range_cm"]) > 0 and
              0 <= float(view["canopy_sun"]) <= 1, "flank")
         wet, dry = [row for _, row in eyes[2*n:2*n+2]]
+        # The pilot island is axis aligned. Refuse a changed view or rotated world.
+        x, y, z = [float(t)-float(p) for t, p in
+                   zip(site["target"].split(","), site["xyz"].split(","), strict=True)]
+        aim = (math.atan2(z, math.hypot(x, y)), math.atan2(y, x))
         for eye in [wet, dry]:
-            need(eye["detached"] == "1" and eye["xyz"] == site["xyz"], "render camera")
-        need(1 >= float(wet["rain"]) > float(dry["rain"]) >= 0, "rain transition")
+            need(eye["detached"] == "1" and eye["xyz"] == site["xyz"] and
+                 abs(float(eye["fov"])-83) <= .01, "render camera")
+            actual = map(float, eye["direction"].split(","))
+            need(all(abs(math.remainder(d-math.degrees(a), 360)) < .02
+                     for d, a in zip(actual, aim, strict=True)), "eye misses trunk")
+            light = [float(v) for v in eye["sun"].split(",")] + [float(eye["cloud"])]
+            if reference is None:
+                reference = light
+            need(all(abs(a-b) <= limit for a,b,limit in
+                     zip(light, reference, (.02,.02,.02,.01), strict=True)), "changing sky")
+        need(.99 <= float(wet["rain"]) <= 1 and 0 <= float(dry["rain"]) <= .01, "rain transition")
         samples = [f for k, f in frames if j < k < stop]
-        need(len(samples) >= 2, "missing air observations")
+        need(len(samples) >= 2 and all(any(abs(k-eye) <= 12 for k, _ in frames)
+             for eye, _ in eyes[2*n:2*n+2]), "missing air observations")
         results.append((side, view["canopy_sun"], len(samples),
                         {key: sum(int(f[key]) for f in samples) for key in ("lee", "retain", "colors")}))
     return results
