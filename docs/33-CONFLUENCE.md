@@ -18,6 +18,10 @@ Core owns water identity, terrain, physics and release. This guide extends [wate
 
 World Z in metres, horizontal XY in m/s, unit normal and server seconds. Instantaneous depth is surface minus bed. Ground wetness, gust and rainfall keep the source model's values. Wind is m/s. River XY is a fitted estimate used both as depth mean and undisturbed surface drift until measured independently. Signed components require a supplied downstream tangent. Cross direction is (−y,x). River Z follows surface grade. Coastal combined velocity includes wave and jet motion. Neither is a separated wave orbital field. Missing mean stage, discharge, isolated orbital velocity, turbulence and aeration stay unset. Keep wavelength, phase speed and net drift separate. Never extrapolate section flux from one particle. Presentation reads this adapter without a second clock or save store.
 
+### Standing freshwater extension · proposed
+
+[Stillwater](89-STILLWATER-HYDROLOGY.md) needs durable identities across multiple bodies, explicit inland classification at the producer and every adapter, and a single seam owner. Preserve v1 behavior for admitted worlds. Keep fixed stage, point velocity and transferable water distinct. Use C7 for any [live reservoir exchange](91-STILLWATER-ENGINEERING.md). Check [SW06 and SW10](93-STILLWATER-QUALIFICATION.md) before claiming shared behavior.
+
 ### First buoyancy and paddle experiment
 
 Keep the first experiment to one unoccupied rigid test hull in a private Windward session. Use the existing `Confluence::At` adapter at the bow, stern, port and starboard on one game-thread step. Store the four positions, water samples, world identity and server time together. Discard the whole set across a travel or clock discontinuity. An outside query is missing data. A dry one has a floor but contributes no buoyancy. For an immersed point, clip each non-overlapping volume slice at the instantaneous waterline and the bed. Apply the weight of displaced water upwards at the submerged centroid. Bound displacement by hull volume. Ground contact belongs to collision. Do not alter the walker's wade limit.

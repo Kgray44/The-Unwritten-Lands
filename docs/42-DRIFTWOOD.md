@@ -6,6 +6,8 @@ Owner authorization, 18 December 2026. Active assignment under [The First Expedi
 
 Float a small native canoe in protected water, board from a dry accessible edge, paddle left and right, coast, turn and step back onto the bank. Keep the explorer possessed with an upright capsule during the first trial.
 
+Use [Stillwater 01](92-STILLWATER-01.md) for a future measured lake crossing. Start with the sheltered landing, sample the shallow shelf and deeper transect, then check the inlet and outlet separately. Record obstructions, draft and recovery under [SW12](93-STILLWATER-QUALIFICATION.md). Continue controlled trials independently.
+
 ## Integration
 
 Own `Source/UnwrittenLands/Driftwood/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `driftwood` role on the existing Unreal lease.

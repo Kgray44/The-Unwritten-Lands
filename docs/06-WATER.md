@@ -4,6 +4,8 @@
 
 [Project Confluence](33-CONFLUENCE.md) governs water authority, query semantics, representation and qualification from Windward 078 onward.
 
+[Project Stillwater](88-STILLWATER.md) adds an inland-water design alongside the ocean stages. Use [basin and query rules](89-STILLWATER-HYDROLOGY.md) for depth and identity, [shelter and fetch](90-STILLWATER-SHORES.md) for surface response and [qualification](93-STILLWATER-QUALIFICATION.md) for creek and coast regressions.
+
 Ocean should be visually and mechanically meaningful. Use Rare's published SIGGRAPH 2018 research as inspiration, not copied implementation or art. Their approach combined spectral waves, artist-directed scattering/foam, persistent foam and local shallow-water effects. See [references](10-REFERENCES.md). Our aesthetic is cinematic natural realism.
 
 ## Shared wind and review

@@ -15,6 +15,10 @@ Status: owner-directed founding requirements, 2026-12-16. Read this file and doc
 
 [Integration](docs/58-VERDANT-II-INTEGRATION.md) governs ownership and handoff. Core confirms live branches and exclusive leaves, shared interfaces, one world writer, native asset leases, signed versions, water, weather, saves and sole publication. Preserve Living Landscape, Wilds, Optimization, Fidelity, native authoring, existing resource and player protections. Reuse current work before dispatch. [Core and specialist prompts](docs/60-VERDANT-II-LAUNCH.md) and [existing track addenda](docs/61-VERDANT-II-ADDENDA.md) are instructions, not proof of execution. Guide 44 applies. Promote independent playable increments.
 
+## Project Stillwater · 21 December 2026
+
+[Guides 88–94](docs/88-STILLWATER.md) define inland lakes, ponds and tarns. Coordinate one Stillwater assignment through Core. [The First Waters](docs/92-STILLWATER-01.md) shares the receiving lake, falls and outlet with [Odyssey 01](docs/85-ODYSSEY-01-FIRST-VALLEY.md). Start with a reachable shoreline. Terra retains terrain and Confluence retains water authority. Keep stable basin identities and storage data for [future reservoirs](docs/91-STILLWATER-ENGINEERING.md). Preserve existing worlds, guide 44 and Core’s sole integration and release role. [Launch prompts](docs/94-STILLWATER-LAUNCH.md) describe assignments only.
+
 ## The First Expedition · 18 December 2026
 
 [Guide 35](docs/35-FIRST-EXPEDITION.md) and guides 36–42 add seven owner-authorized assignments to the six existing tracks. Earlier deferrals are historical. Respect scoped source and asset ownership, use the existing Unreal lease, preserve one authoritative world and continue independent playable releases through Genesis Core. Apply [guide 34](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) to every track.

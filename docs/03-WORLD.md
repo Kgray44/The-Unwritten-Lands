@@ -15,6 +15,9 @@ WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion,
 8. Ocean aligned to datum; atmospheric profile independent of terrain. Preserve user-authored placements outside generated ownership.
 
 ## Later pipeline
+
+[Stillwater 01](92-STILLWATER-01.md) brings inland basins forward for the featured valley. Resolve the [lowest escape, connected storage and island geometry](89-STILLWATER-HYDROLOGY.md) on the final signed terrain. Retain negative cases and old world recipes. Coordinate the receiving lake with [Odyssey](85-ODYSSEY-01-FIRST-VALLEY.md).
+
 Hydrology from coarse watershed/flow accumulation, channels and lakes; climate fields with altitude and rain shadow; biome transition blending; ecology; resource clusters; settlement candidate scoring by water, terrain and resources; roads through terrain-cost graph; landmark/ruin templates; optional erosion, caves and infrastructure. Build layers with clear inputs and dependencies. Avoid promising realistic hydrology from noise alone.
 
 ## Scaling path

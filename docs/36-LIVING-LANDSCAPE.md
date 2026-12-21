@@ -59,6 +59,8 @@ Author coherent bedrock formations, fracture/layer patterns, sedimentary cliffs,
 
 Coordinate water features with Core: cascades, small/large waterfalls, stepped rocks, receiving/plunge pools, rapids, tributaries, crossings, ponds, tide pools, rocky ocean channels, damp cliffs, mist/spray, wet rock and water-associated growth. A falling sheet is not a shallow-water heightfield; Core owns mass/momentum transport, validity, water contact and shared time. A first cosmetic waterfall should be explicitly visual, with no fake discharge. Do not silently change wading limits or terrain under existing structures. Use local spatial audio to hear water before seeing it: quiet pools, creek speed/rapids, falls, breakers, shore wash, wind through different vegetation, rain on surfaces and shelter. Couple sound, wetness, mist and motion to supported conditions.
 
+Use [Stillwater’s shore brief](90-STILLWATER-SHORES.md) for Hidden Glade ponds and the [First Waters](92-STILLWATER-01.md) lake. Carry the actual bed, island, sheltered shore and outlet through the same valley. Share one impact and contact source with Confluence.
+
 ### Lighting, atmosphere and motion
 
 Five Faces cover one physical world:

@@ -524,6 +524,8 @@ For the existing [three-bank route](../Tests/WayfinderII/PlungeWalk.md), compare
 
 [Project Odyssey](83-ODYSSEY.md) develops this walk into [The First Valley](85-ODYSSEY-01-FIRST-VALLEY.md), with a second approach, competing homesites and a return by landmark. See the [field tests](86-ODYSSEY-QUALIFICATION.md) and [launch prompts](87-ODYSSEY-LAUNCH.md).
 
+[Stillwater 01](92-STILLWATER-01.md) supplies the inland-water mission for this walk. Use the [basin model](89-STILLWATER-HYDROLOGY.md) to evaluate the sill, underwater bed and connected shore, then check the [lake, ponds and tarn](93-STILLWATER-QUALIFICATION.md) on foot.
+
 **First playable target.** From a valid ordinary start, follow a stream edge through mature trees, cross a windthrow opening, hear a fall behind rock, reach a safe bank with a view of the lip and find the way back. A short connected stretch can be reviewed before a high fall, a turbine or wildlife is available. Preserve the rest of [V15](59-VERDANT-II-QUALIFICATION.md) for full qualification.
 
 | Pass | Player action | Minimum useful evidence |
