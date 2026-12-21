@@ -2495,9 +2495,9 @@ public:
                     const auto Stem=At+(Pos-At)*.39;
                     HUD.DrawLine(Stem.X,Stem.Y,Pos.X,Pos.Y,Tint,1.5f*Unit);
                     HUD.DrawRect(Ink.Deep,Pos.X-11.*Unit,Pos.Y-11.*Unit,22.*Unit,22.*Unit);
-                    const FString Tag(Tags[I]);
-                    FCanvasTextItem Badge(Pos,FText::FromString(Tag),GEngine->GetMediumFont(),Tint);
-                    FitLabel(Badge,Tag,17.f);
+                    const FString LeverText(Tags[I]);
+                    FCanvasTextItem Badge(Pos,FText::FromString(LeverText),GEngine->GetMediumFont(),Tint);
+                    FitLabel(Badge,LeverText,17.f);
                     Surface.DrawItem(Badge);
                     break;
                 }
