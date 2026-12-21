@@ -437,6 +437,16 @@ void AHorizonController::ApplySpeed(bool bSprint)
     if (GetCharacter()) GetCharacter()->GetCharacterMovement()->MaxWalkSpeed = bSprint ? SprintSpeed : WalkSpeed;
 }
 
-void AHorizonController::StartSprint() { ApplySpeed(true); if (!HasAuthority()) ServerSprint(true); }
+void AHorizonController::StartSprint()
+{
+    if (ExplorerCrouch::Lowered(GetCharacter()))
+    {
+        if (!IsLocalController() || IsPaused() || IsMoveInputIgnored() ||
+            GetCharacter()!=GetViewTarget() || !GetCharacter()->InputEnabled()) return;
+        ExplorerCrouch::Cancel(GetCharacter());
+    }
+    ApplySpeed(true);
+    if (!HasAuthority()) ServerSprint(true);
+}
 void AHorizonController::StopSprint() { ApplySpeed(false); if (!HasAuthority()) ServerSprint(false); }
 void AHorizonController::ServerSprint_Implementation(bool bSprint) { ApplySpeed(bSprint); }

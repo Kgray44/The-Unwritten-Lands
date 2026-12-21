@@ -871,6 +871,16 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (Args[0].StartsWith(TEXT("LiftAim")) && HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
+        FParse::Param(Cmd,TEXT("TetherReview")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        FString PitchText,YawText;
+        if (!Args[0].Mid(7).Split(TEXT("_"),&PitchText,&YawText)) return;
+        PC->SetControlRotation(FRotator(FMath::Clamp(FCString::Atof(*PitchText),-85.f,85.f),FCString::Atof(*YawText),0.));
+        UE_LOG(LogTemp,Display,TEXT("LIFT_AIM pos=%s dir=%s"),*PC->GetCharacter()->GetActorLocation().ToString(),*PC->GetControlRotation().ToString());
+        return;
+    }
     if (Args[0].StartsWith(TEXT("Low")) && HUD && !HUD->IsFieldMenuOpen() &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
     {

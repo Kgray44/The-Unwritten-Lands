@@ -278,7 +278,9 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False, ordin
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False, clearance=False, phase_gpu=False, growth=False):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False, clearance=False, phase_gpu=False, growth=False, clear_day=False):
+    if clear_day and (arm != "Default" or light != "day" or ev is not None or realtime):
+        raise ValueError("Use the fixed default daylight profile for the SDR comparison")
     if growth and not clearance:
         raise ValueError("Use --growth with --clearance for the registered Palmate survey")
     if phase_gpu and (living != 4 or not crossing or not canopy_wind or not depth_stops or not regions
@@ -323,6 +325,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
            "-LivingWilds", "-NoLiveCoding", "-NoP4", "-NoRestoreOpenAssets", "-NoAutoRecompile",
            "-Windowed", "-ForceRes", "-ResX=1600", "-ResY=900", "-NoIni", "-SaveToUserDir",
            "-UserDir=" + folder.as_posix(), "-abslog=" + log.as_posix(), *ARMS[arm]]
+    if clear_day:
+        cmd.append("-ClearDayShoulder")
     if light == "golden":
         cmd.append("-FaceControls")
     if realtime:
@@ -446,6 +450,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
     if ("LogExit: Exiting" not in data or "UPLANDS digest=845b1ddb " not in data or
             re.search(r"Ensure condition failed|Fatal error|: Error:", data)):
         raise RuntimeError("Check runtime, world and exit in " + str(log))
+    if clear_day and "CANOPY_SDR day=1.0000 in=0.6000 expected=0.6000 applied=1 out=0.6000 threshold=0.1500 strength=0.7500" not in data:
+        raise RuntimeError("No matched daylight shoulder on an SDR walking view")
     if ("GENESIS_FACE selected=1 " in data) != (light == "golden"):
         raise RuntimeError("Wrong weather profile")
     if not realtime:
@@ -510,6 +516,7 @@ if __name__ == "__main__":
     forms.add_argument("--shoulder", action="store_const", const=5, dest="living")
     forms.add_argument("--shoulder-sugar", action="store_const", const=6, dest="living")
     p.add_argument("--phase-gpu", action="store_true", help="Read the original or custom maple phase from GPU Scene, exclude from timing")
+    p.add_argument("--clear-day", action="store_true", help="Match the Windows 177 daylight input without a second scale reduction")
     p.add_argument("--growth", action="store_true", help="Compare provisional branch directions against the registered Palmate stand")
     p.add_argument("--clearance", action="store_true", help="Measure lower registered plant envelopes, exclude from timing")
     p.add_argument("--ordinal-maple", action="store_true", help="Verify original variation through custom data slot zero")
@@ -529,4 +536,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple, args.clearance, args.phase_gpu, args.growth)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple, args.clearance, args.phase_gpu, args.growth, args.clear_day)

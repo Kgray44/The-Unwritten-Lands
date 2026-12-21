@@ -13,6 +13,10 @@
 #include "../Horizon.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/WoodlandDisplay.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "SkeletalRenderPublic.h"
 #include "../Radiance/CrownClock.h"
 #include "GameFramework/GameStateBase.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -133,7 +137,44 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         const auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
         const auto* Client=PC->GetWorld()->GetGameViewport();
         if (HUD && !HUD->IsFieldMenuOpen() && Client && Client->Viewport && !Client->Viewport->IsHDRViewport())
-            Radiance::ShapeDaylight(Grade,Sun,1.f);
+        {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            static const bool Match=!FApp::IsUnattended() ||
+                FParse::Param(FCommandLine::Get(),TEXT("ClearDayShoulder"));
+            const float Incoming=Grade.LocalExposureHighlightContrastScale;
+            const bool Applied=Radiance::ShapeDaylight(Grade,Sun,1.f,Match);
+            static uint32 Samples=0;
+            if (Samples==72 && Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+            {
+                auto* Person=PC->GetCharacter();
+                if (Person && !Person->bIsCrouched)
+                {
+                    const double Half=Person->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+                    const double Foot=Person->GetActorLocation().Z-Half;
+                    TInlineComponentArray<USkeletalMeshComponent*> Bodies(Person);
+                    for (auto* Body:Bodies)
+                    {
+                        if (!Body->IsRegistered() || !Body->GetSkeletalMeshAsset() || !Body->IsVisible()) continue;
+                        TArray<FFinalSkinVertex> Skin;
+                        Body->GetCPUSkinnedVertices(Skin,0);
+                        if (Skin.IsEmpty()) continue;
+                        FBox Box(ForceInit);
+                        for (const auto& Vertex:Skin)
+                            Box+=Body->GetComponentTransform().TransformPosition(FVector(Vertex.Position));
+                        UE_LOG(LogTemp,Display,TEXT("AGE_PERSON mesh=%s height=%.2f feet=%.2f head=%.2f capsule=%.2f eyes=%.2f camera=%.2f fov=%.2f"),
+                            *GetNameSafe(Body->GetSkeletalMeshAsset()),Box.GetSize().Z,Box.Min.Z-Foot,Box.Max.Z-Foot,
+                            Half*2.,Person->GetPawnViewLocation().Z-Foot,View.Location.Z-Foot,View.FOV);
+                    }
+                }
+            }
+            if (Samples++<2 || Samples%120==0)
+                UE_LOG(LogTemp,Display,TEXT("CANOPY_SDR day=%.4f in=%.4f expected=%.4f applied=%d out=%.4f threshold=%.4f strength=%.4f"),
+                    Sun,Incoming,FMath::Lerp(1.f,Match ? .60f : .72f,Sun),int(Applied),Grade.LocalExposureHighlightContrastScale,
+                    Grade.LocalExposureHighlightThreshold,Grade.LocalExposureHighlightThresholdStrength);
+#else
+            Radiance::ShapeDaylight(Grade,Sun,1.f,true);
+#endif
+        }
     }
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)
@@ -268,7 +309,12 @@ void AHorizonController::UpdateHiddenComponents(const FVector& ViewLocation,TSet
         Radiance::CrownClock(*Site,Site->WoodlandWind,Clock->GetServerWorldTimeSeconds(),
             GetWorld()->GetTimeSeconds(),FLinearColor::Black,0.f,0.f,true);
     static const bool Bare=FParse::Param(FCommandLine::Get(),TEXT("CanopyHidden"));
-    if (Bare) for (const auto Id:Display) Hidden.Add(Id);
+    if (Bare)
+    {
+        for (const auto Id:Display) Hidden.Add(Id);
+        for (const auto* Batch:Batches)
+            if (Batch->ComponentHasTag(TEXT("HighwoodDisplay"))) Hidden.Add(Batch->GetPrimitiveSceneId());
+    }
     UE_LOG(LogTemp,Display,TEXT("RAD_CANOPY_STATE f=%llu station=%s visible=%d groups=%d rows=%d"),
         GFrameCounter,GFrameCounter<1219 ? TEXT("Walk") : TEXT("Gold"),int32(!Bare),Display.Num(),Rows);
 }

@@ -131,7 +131,7 @@ inline bool LivingAvailable()
 inline bool FieldVault()
 {
     return UprightMaple() && ShowMidstory() && MovingBoughs() &&
-        (ReviewLayer(TEXT("CanopyPace")) ||
+        (ReviewLayer(TEXT("CanopyPace")) || ReviewLayer(TEXT("HeightStudy")) ||
          (!ReviewLayer(TEXT("O11CanopyAudit")) && !ReviewLayer(TEXT("LivingCanopyWalk")))) &&
         !ReviewLayer(TEXT("OriginalVault")) &&
         !ReviewLayer(TEXT("LivingCanopy")) && !ReviewLayer(TEXT("MantleCanopy")) &&

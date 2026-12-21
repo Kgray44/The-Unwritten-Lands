@@ -936,6 +936,7 @@ private:
     uint64 HandGeneration=0;
     bool HandDrawHeld=false;
     bool StanceHeld=false;
+    bool RisePress=false;
     bool EarlierHeld=false;
     TWeakObjectPtr<ACharacter> Current;
     TWeakObjectPtr<UCameraComponent> Camera;

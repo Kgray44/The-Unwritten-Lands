@@ -117,6 +117,22 @@ void Ride(Point Pin,double Hz,bool Pause,bool Uneven=false)
 }
 int main()
 {
+    for (const Point Axis:{Point{1920.,-285.,55.},Point{935.,0.,-164.},Point{220.,0.,915.}})
+    {
+        const auto Launch=M::Travel::Lift(Axis,{},345.);
+        CHECK_FOOT(Launch.Z>0. && std::abs(Launch.Dot(Axis))<1.e-7);
+        CHECK_FOOT(std::abs(Launch.Size()-345.)<1.e-7);
+        CHECK_FOOT(M::Travel::Lift(Axis,Launch,345.).Size()<1.e-7);
+    }
+    CHECK_FOOT(M::Travel::Lift({},{},420.)==Point{});
+    CHECK_FOOT(M::Travel::Lift({0.,0.,700.},{},420.).Z==420.);
+    CHECK_FOOT(M::Travel::Lift({0.,0.,-700.},{},420.)==Point{});
+    for (double H:{-150.,-18.,0.,30.})
+    {
+        const auto Arc=M::Travel::Landing(H,315.,980.);
+        CHECK_FOOT(Arc.Valid() && std::abs((Arc.Up-490.*Arc.Seconds)*Arc.Seconds-H)<1.e-5);
+    }
+    CHECK_FOOT(!M::Travel::Landing(-15.,470.,980.).Valid());
     M::FieldGesture Trip;
     Trip.Fire(false);
     CHECK_FOOT(!Trip.Winding());

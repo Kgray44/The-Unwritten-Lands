@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "Character/ExplorerCrouch.h"
 #include "DiscoveryMode.h"
 #include "UI/WayfinderHUD.h"
 #include "Camera/FreeGazeCamera.h"
@@ -378,6 +379,26 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
     if (StanceHeld && !IsInputKeyDown(EKeys::C)) StanceHeld=false;
     if (EarlierHeld && !IsInputKeyDown(EKeys::F5)) EarlierHeld=false;
     auto* Walker=Cast<ACharacter>(GetPawn());
+    // The template can trigger Jump again on a held key. Spend the entire
+    // first press on standing, including when the capsule cannot expand yet.
+    if (Walker!=SteeringPawn.Get()) RisePress=false;
+    if (Walker && IsLocalController() && !bGamePaused && !IsMoveInputIgnored() &&
+        Walker==GetViewTarget() && Walker->InputEnabled() && !CoveDestination &&
+        !Walker->GetAttachParentActor() && !IsRefittingReel())
+    {
+        if (WasInputKeyJustPressed(EKeys::SpaceBar) && ExplorerCrouch::Lowered(Walker))
+        {
+            const auto* HUD=Cast<AWayfinderHUD>(GetHUD());
+            if (HUD && !HUD->IsFieldMenuOpen() && !HUD->IsGestureWheelOpen() &&
+                !HUD->ConstructionActive() && !HUD->DeviceActive())
+            {
+                ExplorerCrouch::Cancel(Walker);
+                RisePress=true;
+            }
+        }
+        if (RisePress) Walker->StopJumping();
+    }
+    if (!IsInputKeyDown(EKeys::SpaceBar)) RisePress=false;
     if (Walker!=SteeringPawn.Get())
     {
         Steering.Reset();

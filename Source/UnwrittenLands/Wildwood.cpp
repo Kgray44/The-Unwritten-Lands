@@ -12,6 +12,8 @@
 #include "Verdant/Ecoregions/EcoregionPalette.h"
 #include "Verdant/Biosphere/Colonies.h"
 #include "Verdant/ForestAssets.h"
+#include "Verdant/Ecoregions/LivingCanopyResponse.h"
+#include "Misc/Paths.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
@@ -24,7 +26,6 @@
 #include "StaticMeshCompiler.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
-#include "Verdant/Ecoregions/LivingCanopyResponse.h"
 #include "Verdant/Biosphere/MantleStand.h"
 #include "Verdant/Biosphere/SugarStand.h"
 #include "Verdant/Biosphere/ShoulderStand.h"
@@ -126,6 +127,30 @@ bool AIsland::PlantWildwood()
     namespace Seats=Verdant::Arbor::ShedPoints;
     static_assert(std::size(Seats::Forms)<255);
     TArray<TPair<uint64,uint32>> DisplayOrder;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Isolated geometry comparison. The physical roster, permissions, leaf
+    // seats and saved generation are never derived from a study transform.
+    const bool Measure=Forest::ReviewLayer(TEXT("HeightStudy"));
+    int32 AgeArm=0;
+    if (Measure && (!FParse::Value(FCommandLine::Get(),TEXT("AgeArm="),AgeArm) ||
+        AgeArm<0 || AgeArm>5 || River || !MixedWoods || !Forest::FieldVault() ||
+        Recipe.ForestVersion!=2 || Digest!=0x845b1ddbu ||
+        Forest::ReviewLayer(TEXT("LivingCanopyClearance")))) return false;
+#else
+    constexpr bool Measure=false;
+    constexpr int32 AgeArm=0;
+#endif
+    // A new, isolated profile. Never change an existing world's contacts.
+    FString HighwoodDirectory;
+    const bool Highwood=AgeArm==5 || (!Measure && !River && MixedWoods && Digest==0x845b1ddbu &&
+        Forest::FieldVault() && FParse::Param(FCommandLine::Get(),TEXT("HighwoodOne")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("UserDir="),HighwoodDirectory) &&
+        (FPaths::GetCleanFilename(HighwoodDirectory)==TEXT("Highwood1") ||
+         (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")) &&
+          FPaths::GetCleanFilename(HighwoodDirectory).StartsWith(TEXT("BookRoute-Wildwood")))));
+    struct FCanopyAge { uint64 Id; double Exposure,Maturity; FVector Root; };
+    TMap<unsigned,TArray<FCanopyAge>> AgeInputs;
     TMap<uint32,uint8> Profiles;
     auto HillKey=[](unsigned Slot) { return Slot ? 10000u+Slot : 101u*4+3u; };
     Wood::BankStand RiverPlan;
@@ -177,6 +202,7 @@ bool AIsland::PlantWildwood()
                 RiverRows.Add(FBankIndex{Physical.Num(),Instance,Display,Site});
             }
         if (MixedWoods) DisplayOrder.Emplace(P->Id,Display);
+        if (Measure || Highwood) AgeInputs.FindOrAdd(Display).Add(FCanopyAge{P->Id,Growth.Exposure,Growth.Maturity,FVector(P->X,P->Y,P->Z)});
         if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
         ++Total;
@@ -326,13 +352,15 @@ bool AIsland::PlantWildwood()
     }
     if (!(River ? Parents->Current(*ValleyWorld) : Parents->Freeze(*ValleyWorld)) ||
         Parents->Count()!=size_t(Total)) return false;
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    namespace Study=Verdant::Biosphere::Lineage;
     TSharedPtr<Verdant::Ecoregions::LivingCanopy::Index> LocalRegions;
     if (MixedWoods && !River && Recipe.ForestVersion==2 && GetNetMode()==NM_Standalone &&
-        Digest==0x845b1ddbu && Forest::ReviewLayer(TEXT("LivingCanopyRegions")))
+        Digest==0x845b1ddbu && (Highwood || Measure || Forest::ReviewLayer(TEXT("LivingCanopyRegions"))))
     {
+#if WITH_EDITOR
         constexpr uint64 StockParents=0x7a44f0a524e30890ull;
+#else
+        constexpr uint64 StockParents=0x37f8dcdcd38c090eull;
+#endif
         auto ProbeIndex=MakeShared<Verdant::Ecoregions::LivingCanopy::Index>();
         if (Total==8922 && ProbeIndex->Begin(*ValleyWorld,*Parents,StockParents) &&
             ProbeIndex->Step(*ValleyWorld,*Parents,8922) && ProbeIndex->Ready())
@@ -340,6 +368,9 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("CANOPY_REGIONS enabled=%d snapshot=%016llx total=%d"),
             int(LocalRegions.IsValid()),uint64(Parents->Snapshot()),Total);
     }
+    if (Highwood && (!LocalRegions || Physical.Num()!=8594 || Identity!=0x2f28620e5b94821dull)) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    namespace Study=Verdant::Biosphere::Lineage;
     if (MixedWoods && Forest::ReviewLayer(TEXT("RidgeMeasure")) && Study::Eligible(*ValleyWorld))
     {
         Study::Receipt Probe{};
@@ -389,6 +420,28 @@ bool AIsland::PlantWildwood()
         if (!Trunks->GetBodyInstance(NAME_None,false,K)) return false;
     const double Registered=FPlatformTime::Seconds();
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? (Forest::WideCanopy() ? TEXT("8") : TEXT("7")) : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
+    UStaticMesh* HighArt[2]={};
+    TArray<FTransform> HighContacts;
+    if (Highwood)
+    {
+        const auto& Geo=Spruce->GetBodySetup()->AggGeom;
+        if (Geo.SphylElems.Num()!=1 || Geo.GetElementCount()!=1 ||
+            Geo.SphylElems[0].Radius<=0 || Geo.SphylElems[0].Length<=0) return false;
+        HighArt[0]=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(TEXT("SM_Highwood_Spire")));
+        HighArt[1]=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(TEXT("SM_Highwood_Vault")));
+        constexpr int32 Cost[2][4]={{43287,11568,3875,2317},{19949,9420,2921,1443}};
+        for (int32 J=0;J<2;++J)
+        {
+            auto* Crown=HighArt[J];
+            if (!Crown) return false;
+#if WITH_EDITOR
+            if (Crown->IsCompiling()) FStaticMeshCompilingManager::Get().FinishCompilation(MakeArrayView(&Crown,1));
+#endif
+            if (Crown->GetNumLODs()!=4 || !Crown->GetMaterial(0)) return false;
+            for (int32 Level=0;Level<4;++Level)
+                if (Crown->GetNumSections(Level)!=1 || Crown->GetNumTriangles(Level)!=Cost[J][Level]) return false;
+        }
+    }
     double AssetSeconds=0.;
     auto* Needles=LoadObject<UMaterialInterface>(nullptr,*Forest::ForestPath(TEXT("M_RedSpruceCove")));
     if (!Needles) return false;
@@ -677,8 +730,123 @@ bool AIsland::PlantWildwood()
         if (Moving) ++MovingGroups[Family];
         Mat->SetScalarParameterValue(TEXT("Response"),1.f);
         WoodlandWind.Add(Mat);
-        auto Submit=[&](UStaticMesh* Display,const TArray<FTransform>& Rows,unsigned DisplayKey)
+        auto Submit=[&](UStaticMesh* Display,const TArray<FTransform>& SourceRows,unsigned DisplayKey)
         {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            TArray<FTransform> StudyRows;
+            if (Measure)
+            {
+                if (!LocalRegions || !AgeInputs.Contains(DisplayKey) ||
+                    AgeInputs[DisplayKey].Num()!=SourceRows.Num() || !Display->GetRenderData()) return false;
+                const auto& Positions=Display->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+                double Tip=0.,Width=0.;
+                if (!Positions.GetNumVertices() || !Positions.GetVertexData()) return false;
+                for (uint32 K=0;K<Positions.GetNumVertices();++K)
+                {
+                    const auto V=Positions.VertexPosition(K);
+                    Tip=FMath::Max(Tip,double(V.Z));
+                    Width=FMath::Max(Width,double(V.Size2D()));
+                }
+                if (!(Tip>100. && Tip<3000.)) return false;
+                StudyRows=SourceRows;
+                for (int32 K=0;K<StudyRows.Num();++K)
+                {
+                    const auto& G=AgeInputs[DisplayKey][K];
+                    auto& Pose=StudyRows[K];
+                    const auto Pos=Pose.GetLocation()*.01;
+                    const auto Patch=LocalRegions->At(*ValleyWorld,*Parents,Pos.X,Pos.Y,RegionalProfiles());
+                    if (!Patch || FVector::Dist(Pos,G.Root)>.001) return false;
+                    const double U=double(Coast::Scramble(uint32(G.Id)^uint32(G.Id>>32)^0xad71a3u))/4294967296.;
+                    const double Room=Verdant::Ecoregions::LivingCanopy::Release(*Patch);
+                    const double Weight=Room*(1.-Coast::Ramp(.37,.76,G.Exposure))*
+                        (1.-Coast::Ramp(35.,66.,Pos.Z));
+                    const bool CanRise=F.Code==101 || F.Code==202 || F.Code==203 || F.Code==302;
+                    double H=1.,R=1.;
+                    if (AgeArm>0 && AgeArm<5 && CanRise && Patch->Opening<.48 && Weight>.34)
+                    {
+                        const double Rank=.66*U+.19*G.Maturity+.15*Weight;
+                        if (AgeArm<=2)
+                        {
+                            if (Rank>.46) R=H=AgeArm==1 ? 1.5 : 2.;
+                        }
+                        else if (Rank>.29)
+                        {
+                            const bool Elder=Rank>.82;
+                            const double Strength=Coast::Ramp(.31,.78,Weight);
+                            const double Rise=Rank<.47 ? .28 : Elder ? 1.94 : .96;
+                            const double Extra=AgeArm==4 ? (Elder ? .58 : .42) : 0.;
+                            H=1.+Strength*(Rise+Extra+.23*(G.Maturity-.5));
+                            R=1.+Strength*((Rise+Extra)*(F.Code==101 ? 1.26 : 1.08)+.12*U);
+                        }
+                    }
+                    const double Old=Pose.GetScale3D().Z;
+                    Pose.SetScale3D(FVector(Old*R,Old*R,Old*H));
+                    UE_LOG(LogTemp,Display,TEXT("AGE_ROW arm=%d key=%u id=%llu form=%u mesh=%s xy=%.2f,%.2f base=%.4f scale=%.5f top=%.4f radius=%.4f m=%.3f exp=%.3f room=%.3f"),
+                        AgeArm,DisplayKey,G.Id,F.Code,*Display->GetName(),Pos.X,Pos.Y,Tip*.01,Old,
+                        Tip*.01*Old*H,Width*.01*Old*R,G.Maturity,G.Exposure,Weight);
+                }
+            }
+            const auto& Rows=Measure ? StudyRows : SourceRows;
+#else
+            const auto& Rows=SourceRows;
+#endif
+            if (Highwood && (F.Code==101 || DisplayKey==11202 || DisplayKey==11203))
+            {
+                const auto* Ages=AgeInputs.Find(DisplayKey);
+                if (!Moving || !Ages || Ages->Num()!=Rows.Num()) return false;
+                const bool Evergreen=F.Code==101;
+                const auto& Shape=Spruce->GetBodySetup()->AggGeom.SphylElems[0];
+                TArray<FTransform> Crowns;
+                for (int32 K=0;K<Rows.Num();++K)
+                {
+                    const auto& G=(*Ages)[K];
+                    const auto& StemPose=Rows[K];
+                    const auto Site=LocalRegions->At(*ValleyWorld,*Parents,G.Root.X,G.Root.Y,RegionalProfiles());
+                    if (!Site || Site->Opening>=.40 || Site->RecentGap>.24) continue;
+                    const double U=double(Coast::Scramble(uint32(G.Id)^uint32(G.Id>>32)^0xad71a3u))/4294967296.;
+                    const double Room=Verdant::Ecoregions::LivingCanopy::Release(*Site)*
+                        (1.-Coast::Ramp(.37,.76,G.Exposure))*(1.-Coast::Ramp(35.,66.,G.Root.Z));
+                    const double Rank=.66*U+.19*G.Maturity+.15*Room;
+                    if (Room<.40 || Rank<.43 || G.Maturity<.24) continue;
+                    const double Strength=Coast::Ramp(.31,.80,Room);
+                    const double H=.74+Strength*(.18+.24*U+(Rank>.82 ? .28 : 0.));
+                    const double R=.82+Strength*(.19+.15*U);
+                    // The shared joint remains fixed when the tip grows.
+                    const FVector Socket(4.,-2.,303.);
+                    const FVector Scale=StemPose.GetScale3D()*FVector(R,R,H);
+                    const auto Q=StemPose.GetRotation();
+                    const FTransform Leader(Q,StemPose.TransformPosition(Socket)-Q.RotateVector(Scale*Socket),Scale);
+                    Crowns.Add(Leader);
+                    // Query only the central wood. Leaves never block a walker or catch a hook.
+                    const FVector Bottom=StemPose.TransformPosition(FVector(4.,-2.,418.));
+                    const FVector Top=Leader.TransformPosition(FVector(4.,-2.,Evergreen?1480.:1310.));
+                    const double Width=10.*Scale.X/Shape.Radius;
+                    const FVector ProxyScale(Width,Width,(Top.Z-Bottom.Z)/(Shape.Length+2.*Shape.Radius));
+                    HighContacts.Emplace(Q,(Bottom+Top)*.5-Q.RotateVector(ProxyScale*Shape.Center),ProxyScale);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (Measure) UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_ROW id=%llu key=%u top=%.4f rank=%.3f"),
+                        G.Id,DisplayKey,(Leader.TransformPosition(FVector(0.,0.,Evergreen?2273.57:2223.80)).Z-StemPose.GetLocation().Z)*.01,Rank);
+#endif
+                }
+                if (Crowns.Num())
+                {
+                    auto* Tips=Make(HighArt[Evergreen ? 0 : 1]);
+                    Tips->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    Tips->SetMaterial(0,Mat);
+                    Tips->SetCastShadow(true);
+                    Tips->SetEvaluateWorldPositionOffset(true);
+                    Tips->SetLODDistanceScale(1.15f);
+                    Tips->SetBoundsScale(1.08f);
+                    Tips->SetCullDistances(33000,41000);
+                    Tips->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(CanopyMotionDistance*100.f));
+                    Tips->InstancingRandomSeed=int32(Coast::Scramble(DisplayKey^0x713ab53u)&0x7ffffffeu)+1;
+                    Tips->AddInstances(Crowns,false,false,false);
+                    Tips->ComponentTags.AddUnique(FName(TEXT("HighwoodDisplay")));
+                    Tips->RegisterComponent();
+                    if (!Tips->IsRegistered() || Tips->GetInstanceCount()!=Crowns.Num()) return false;
+                    UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_GROUP key=%u n=%d"),DisplayKey,Crowns.Num());
+                }
+            }
             auto* Group=Make(Display);
             Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Group->SetMaterial(0,Mat);
@@ -1170,6 +1338,22 @@ bool AIsland::PlantWildwood()
         if (River && (Missing || !Certified || !Midstory || !ConfirmedRiverRows ||
             ConfirmedRiverRows!=RiverRows.Num() || Total!=8922+ConfirmedRiverRows ||
             Physical.Num()!=8594+ConfirmedRiverRows)) return false;
+    }
+    if (Highwood)
+    {
+        if (HighContacts.IsEmpty() || HighContacts.Num()>Physical.Num()) return false;
+        auto* Shafts=Make(Spruce);
+        Shafts->SetHiddenInGame(true);
+        Shafts->SetVisibleInRayTracing(false);
+        Shafts->SetCastShadow(false);
+        Shafts->SetCollisionProfileName(TEXT("BlockAll"));
+        Shafts->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Shafts->AddInstances(HighContacts,false,false,false);
+        Shafts->RegisterComponent();
+        if (!Shafts->IsRegistered() || Shafts->GetInstanceCount()!=HighContacts.Num()) return false;
+        for (int32 J=0;J<HighContacts.Num();++J)
+            if (!Shafts->GetBodyInstance(NAME_None,false,J)) return false;
+        UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_READY revision=1 tops=%d base=%d"),HighContacts.Num(),Physical.Num());
     }
     WoodlandParents=Parents;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

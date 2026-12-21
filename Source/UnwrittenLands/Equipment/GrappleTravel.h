@@ -49,7 +49,23 @@ inline void Guide(Line::Frame& F,double Minimum)
     const double Drag=In>0. && (!Wind || (Limit<9. && In>=Limit-.25)) ?
         std::min(In/F.Seconds,Resistance) : 0.;
     F.A.AccelerationMs2=Forward*(-std::max(Weight,Drag))-
-        (V-Forward*In)*std::min(18.,1./F.Seconds)-Up*Gravity;
+        (V-Forward*In)*std::min(V.Z>0. && Room>1. ? 2.8 : 18.,1./F.Seconds)-Up*Gravity;
+}
+
+// Redirect the lift across a taut cord. This gives the capsule clearance
+// above the ray without lengthening the rope or advancing the drum.
+inline Line::Point Lift(Line::Point ToHook,Line::Point Velocity,double Speed)
+{
+    const double Length=ToHook.Size();
+    if (!(Length>1.e-6 && Speed>0.)) return {};
+    const auto D=ToHook*(1./Length);
+    const auto Across=Line::Point{0.,0.,1.}-D*D.Z;
+    const double Size=Across.Size();
+    // Vertical suspension permits a normal upward jump into slack.
+    // A taut anchor directly beneath the body cannot supply that motion.
+    if (Size<.12) return D.Z>0. ? Line::Point{0.,0.,std::max(0.,Speed-Velocity.Z)} : Line::Point{};
+    const auto Up=Across*(1./Size);
+    return Up*std::max(0.,Speed-Velocity.Dot(Up));
 }
 
 // Ballistic exit after reaching a ledge. Inputs and output are in cm.
@@ -59,6 +75,17 @@ struct Exit
     double Up=0.,Seconds=0.;
     bool Valid() const {return Seconds>0.;}
 };
+// A downward surface shot must stop reeling before the harness enters
+// the floor. Check the whole free-flight landing in the movement owner.
+inline Exit Landing(double Rise,double Run,double Gravity)
+{
+    if (!(Rise>=-180. && Rise<=70. && Run>0. && Run<=390. && Gravity>=100. && Gravity<=3000.)) return {};
+    const double Peak=std::max(0.,Rise)+54.;
+    const double Up=std::sqrt(2.*Gravity*Peak);
+    const double Time=(Up+std::sqrt(2.*Gravity*(Peak-Rise)))/Gravity;
+    if (Run>Time*595.) return {};
+    return {Up,Time};
+}
 inline Exit Ledge(double Rise,double Gravity)
 {
     if (!(Rise>=15. && Rise<=280. && Gravity>=100. && Gravity<=3000.)) return {};

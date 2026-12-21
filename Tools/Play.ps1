@@ -1,5 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
-param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera,[switch]$Tether)
+param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera,[switch]$Tether,[switch]$Highwood)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -20,6 +20,11 @@ try {
         throw 'Unverified build'
     }
     $options="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
+    if($Highwood) {
+        if($StockCamera -or $Showcase -or $Tether){throw 'Choose Highwood on its own'}
+        if($verified.highwood -ne $true -or $receipt.highwood -ne $true){throw 'Highwood has not been published yet'}
+        $options="-UserDir=$PSScriptRoot\Highwood1 -SaveToUserDir -HighwoodOne"
+    }
     # The game owns the default, including direct starts outside this script.
     if($Tether) {
         if($StockCamera -or $Showcase){throw 'Tether needs the ordinary field camera'}

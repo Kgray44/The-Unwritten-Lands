@@ -40,6 +40,8 @@ if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked fai
 $fail=$false
 $expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir"
 & "$PSScriptRoot\Play.ps1"
+try { & "$PSScriptRoot\Play.ps1" -Highwood; throw 'Accepted unsupported forest' }
+catch { if($_.Exception.Message -ne 'Highwood has not been published yet'){throw} }
 try { & "$PSScriptRoot\Play.ps1" -Tether; throw 'Accepted unsupported package' }
 catch { if($_.Exception.Message -ne 'This build has no Tether preview'){throw} }
 $expected+=" -StockCamera"
@@ -48,10 +50,12 @@ $expected="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
 & "$PSScriptRoot\Play.ps1" -Showcase
 if(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'lease-*'){throw 'Leaked marker'}
 foreach($item in 'latest.json','Slots/142/receipt.json','Evidence/142-verified.json'){
-    Set-Content -LiteralPath "$PSScriptRoot\$item" -Value '{"id":142,"sha":"sample","tether_trial":true}'
+    Set-Content -LiteralPath "$PSScriptRoot\$item" -Value '{"id":142,"sha":"sample","tether_trial":true,"highwood":true}'
 }
 $expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir -FreeGaze -FieldCamera -TetherTrial"
 & "$PSScriptRoot\Play.ps1" -Tether
+$expected="-UserDir=$PSScriptRoot\Highwood1 -SaveToUserDir -HighwoodOne"
+& "$PSScriptRoot\Play.ps1" -Highwood
 if((Get-Content -LiteralPath "$PSScriptRoot\last-player-exit") -ne '7654'){throw 'Missing grace'}
 """)
             result=subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",

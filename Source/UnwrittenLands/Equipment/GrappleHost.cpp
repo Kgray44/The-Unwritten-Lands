@@ -740,7 +740,8 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
         GetNetMode()==NM_Standalone && HasAuthority() &&
         Walker->GetActorLocation().Equals(Before,.01) &&
         Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
-            Focus,Wind,Lower,StepPressed,ForwardHeld,ReelEquipment)) return;
+            Focus,Wind,Lower,StepPressed,ForwardHeld,
+            !RisePress && WasInputKeyJustPressed(EKeys::SpaceBar),ReelEquipment)) return;
     Held->Trip.Stop();
     Held->AwaitingDeck=Motion->FinishedStep();
     UE_LOG(LogTemp,Display,TEXT("REEL_END travel=%d seconds=%.6f paid=%.4f location=%s"),

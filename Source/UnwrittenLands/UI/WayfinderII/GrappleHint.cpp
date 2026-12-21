@@ -61,11 +61,12 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         const auto Lower=PC.KeyLabel(EKeys::S);
         if (View.Tree || View.Field)
         {
-            Phase=View.Obstructed ? TEXT("Path blocked") : View.AtHook ? TEXT("At hook") :
+            Phase=View.AtHook ? TEXT("At hook") : View.Obstructed ? TEXT("Obstacle") :
                 View.Winding ? TEXT("Pulling") : TEXT("Brake");
             Recall=true;
             Control=View.AtHook ? Lower+TEXT("  Lower") :
-                Fire()+(View.Winding ? TEXT("  Brake     ") : TEXT("  Resume     "))+Lower+TEXT("  Lower");
+                Fire()+(View.Winding ? TEXT("  Brake   ") : TEXT("  Resume   "))+Lower+TEXT("  Lower   ")+
+                PC.KeyLabel(EKeys::SpaceBar)+TEXT("  Jump");
         }
         else switch (View.Approach)
         {
