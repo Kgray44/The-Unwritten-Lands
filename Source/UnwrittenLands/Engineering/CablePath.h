@@ -107,7 +107,7 @@ struct Path
     {
         if (!Pins[I].Hanging) return Host.Current(Pins[I].Hit);
         if constexpr (requires {Host.FreeTip(Pins[I]);}) return Host.FreeTip(Pins[I]);
-        return false;
+        else return false;
     }
     template<class Owner>
     bool Check(Owner& Host) const

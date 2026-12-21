@@ -150,7 +150,7 @@ public:
         {
             Projected S;
             if constexpr (requires {Map(V,Measure);}) S=Map(V,Measure);
-            else S=Map(V);
+            else { (void)Measure; S=Map(V); }
             return Sample{{S.X,S.Y,0.},S.Depth,S.W,S.CmPerPixel};
         });
     }

@@ -43,7 +43,7 @@ class Ends
     {
         if (!P.Pins[I].Hanging) return Host.Current(P.Pins[I].Hit.Mount);
         if constexpr (requires {Host.FreeTip(P.Pins[I]);}) return Host.FreeTip(P.Pins[I]);
-        return false;
+        else return false;
     }
     bool Address(int Side,int Number) const
     {
