@@ -920,9 +920,10 @@ bool FFieldDevices::InspectLoad(APlayerController& PC,FVector* Aim)
     if (!D.Amps.IsSet() || !D.DropV.IsSet() || !D.LossW.IsSet() || D.Ohms!=W.Resistance() ||
         D.LengthM!=W.CutCm*.01 || D.FromM<=0. || D.ToM<=0. || D.Count!=1 || D.Number!=1 ||
         D.Clips || Tool.Removal.Binding || V.Allowed || D.Confirming || D.CanDelete) return false;
-    UE_LOG(LogTemp,Display,TEXT("SNIP_LIVE tool=%llu ticket=%llu painted=%llu wire=%u revision=%llu run=%llu rev=%llu metres=%.12g ohms=%.12g amps=%.12g expected=%.12g volts=%.12g loss=%.12g out=%.12g back=%.12g watts=%.12g"),
+    UE_LOG(LogTemp,Display,TEXT("SNIP_LIVE tool=%llu ticket=%llu painted=%llu wire=%u revision=%llu run=%llu rev=%llu metres=%.12g ohms=%.12g amps=%.12g expected=%.12g series=%.12g volts=%.12g loss=%.12g out=%.12g back=%.12g watts=%.12g"),
         V.Binding,V.Ticket,Tool.Painted,W.Id,V.Revision,T.Id,T.Revision,D.LengthM,D.Ohms,
-        *D.Amps,C.Network.LeadAmps[0]*std::abs(Tool.MeterOmega),*D.DropV,*D.LossW,T.Amps[0],T.Amps[1],T.LampW);
+        *D.Amps,C.Network.LeadAmps[0]*std::abs(Tool.MeterOmega),
+        C.Network.LeadAmps[1]*std::abs(Tool.MeterOmega),*D.DropV,*D.LossW,T.Amps[0],T.Amps[1],T.LampW);
     return true;
 }
 // Called only by Cutter169.inl in the private review. Never refreshes an

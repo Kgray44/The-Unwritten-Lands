@@ -12,14 +12,14 @@ class LiveLead(unittest.TestCase):
         self.text = "CUTTER_DRAW f=42 id=713\n" + "SNIP_LIVE \n"*4 + "CUTTER_STOW f=91 id=713 strokes=0"
         self.rows = [dict(tool=16, wire=13, ticket=(1<<62)+i, painted=50+i*10,
                           revision=8, metres=1.05, ohms=.021, run=17, rev=5, watts=9.,
-                          amps=-.8, expected=-.8, volts=-.0168, loss=.01344, out=-.83, back=.83)
+                          amps=-.8, expected=-.8, series=-.8, volts=-.0168, loss=.01344, out=-.83, back=.83)
                      for i in range(4)]
 
     def test_meter(self):
         check_live(self.text, self.rows, self.power)
         for key, bad in (("painted",41), ("ticket",1<<62), ("tool",9), ("wire",14),
                          ("run",18), ("revision",9), ("rev",6), ("metres",1.07), ("ohms",.022),
-                         ("amps",.8), ("expected",0), ("volts",.0168), ("loss",0), ("out",.83),
+                         ("amps",.8), ("expected",0), ("series",.8), ("volts",.0168), ("loss",0), ("out",.83),
                          ("back",0), ("watts",0)):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_live(self.text, self.rows[:2]+[dict(self.rows[2], **{key:bad})]+self.rows[3:], self.power)

@@ -131,6 +131,7 @@ def check_live(text, readings, powered):
                 math.isclose(r["out"], -r["back"], rel_tol=1e-6), "load interrupted")
         amps = r["amps"]
         require(abs(amps) > 1e-8 and math.isclose(amps, r["expected"], rel_tol=1e-8) and
+                math.isclose(amps, r["series"], rel_tol=1e-6) and
                 math.isclose(r["volts"], amps*r["ohms"], rel_tol=1e-8) and
                 math.isclose(r["loss"], amps*amps*r["ohms"], rel_tol=1e-8), "incorrect meter")
 

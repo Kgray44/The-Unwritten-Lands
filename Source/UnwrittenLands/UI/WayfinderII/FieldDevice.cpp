@@ -451,7 +451,7 @@ public:
                         C.AreaMM2,C.DiameterMM,C.Ohms),-111,.88f,Ink.Brass);
                     Line(FString::Printf(TEXT("A  %s      B  %s"),*C.EndA,*C.EndB),-79,.9f,Ink.Ivory);
                     Line(FString::Printf(TEXT("A to B    %s     %s     %s loss"),*Show(C.Amps,TEXT("A")),
-                        *Show(C.DropV,TEXT("V")),*Show(C.LossW,TEXT("W"))),-47,.88f,Ink.Mist);
+                        *Show(C.DropV,TEXT("V")),*Show(C.LossW,TEXT("W"))),-47,1.05f,Ink.Mist);
                 }
             }
             Offer.Visible=Relevant;
