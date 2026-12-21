@@ -53,7 +53,7 @@ def canopy_args(view, hidden, living):
     if hidden:
         args.append("-CanopyHidden")
     if living:
-        args.append("-LivingCanopy")
+        args.append("-MantleCanopy" if living == 2 else "-LivingCanopy")
     return args
 
 
@@ -75,8 +75,10 @@ def check_canopy(data, hidden, living, view):
 
 
 def check_meshes(data, living):
+    if living == 2 and data.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6") != 1:
+        raise RuntimeError("Mantle display registration incomplete")
     for i, name in enumerate(("Pennon", "Drape", "Saddle")):
-        mesh = "SM_" + ("Living" if living else "Canopy") + "_" + name
+        mesh = "SM_" + ("Canopy", "Living", "Mantle")[int(living)] + "_" + name
         if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
             raise RuntimeError(f"Missing installed crown {mesh}")
 
@@ -135,6 +137,8 @@ def check_crossing(data, crossing, reverse, third, living):
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False):
+    if living == 2 and not canopy_wind:
+        raise ValueError("Mantle requires registered wind and depth")
     if canopy_wind and not (canopy or depth_stops):
         raise ValueError("Crown wind readings require scheduled depth samples")
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
@@ -207,7 +211,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                     f"100,CsvProfile FRAMES={24*(duration-2)}",
                     "-csvExecCmds=" + ",".join(commands)])
         if living:
-            cmd.append("-LivingCanopy")
+            cmd.append("-MantleCanopy" if living == 2 else "-LivingCanopy")
     elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
@@ -262,7 +266,9 @@ if __name__ == "__main__":
     p.add_argument("--canopy", choices=("up", "forward"))
     p.add_argument("--canopy-wind", action="store_true", help="Read registered adult wind at each depth sample")
     p.add_argument("--hidden", action="store_true")
-    p.add_argument("--living", action="store_true")
+    forms = p.add_mutually_exclusive_group()
+    forms.add_argument("--living", action="store_true")
+    forms.add_argument("--mantle", action="store_const", const=2, dest="living")
     p.add_argument("--crossing", choices=list("ABCD"))
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--third", action="store_true")

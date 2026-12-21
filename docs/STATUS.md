@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Development after 169
+
+**Build 169 queued** at `3526401f0`. The verified Windows baseline at dispatch was 168. Later work below is outside that package request.
+
+* **Canopy** · The separate A106 spruce review retains the existing Wildwood bodies, all six display groups and all three shape slots. Arbor source at `3b3d8be17` passed CheckMantle101 on all twelve tiers, including unchanged shed seats and wind bounds. Native authoring, Editor play and performance remain NOT RUN. Use the isolated `-ArborMantle` author and verify the three models before staging. Keep away from ordinary Content. The missing-mesh fallback cannot pass the trial.
+* **Compare** · Run ForestLight Default with `--crossing A --depth-stops ForestLight168Pines --canopy-wind`, then repeat with D and ForestLight168Cross. Per walk use four distinct names for original, original hidden, `--mantle`, and `--mantle --hidden`. Use `CanopyDepth.py STOCK HIDDEN --trial MANTLE MANTLE_HIDDEN --per-frame --crossing --crown-clock --mantle`. Repeat the forward Golden opening separately. Reject hidden background or foliage clock mismatches. Eight mask checks and 18 offline command combinations passed. No change in ordinary forest coverage is claimed.
+* **Cutter** · Source `fbab39b87` adds Shift+8 for laid field sections. Aim and use E or the default left mouse button with the circuit stopped. Delete previews the section, Enter confirms, Backspace keeps it and slash stows. Fixed post jumpers remain separate. Geometry and timing checks passed. The next native routes are `--roll cut`, `--roll cutwire` and `--roll jumper`. In-game hand contact, splitting and clip removal are NOT RUN.
+
 ## Field wiring and canopy comparison
 
 **PASS in Unreal Engine 5.9 Development Editor, solo Windward, gameplay revision `e44b95762`.** Inputs were replayed offscreen at 24 Hz with fresh test profiles. Windows packaging and multiplayer for this revision remain NOT RUN at this checkpoint. The previous verified Windows build is 168.

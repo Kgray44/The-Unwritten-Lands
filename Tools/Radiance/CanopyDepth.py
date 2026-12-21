@@ -99,6 +99,8 @@ def read(path,visible,candidate,wind=False):
         "UPLANDS digest=845b1ddb " not in s or
         "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in s):
         raise ValueError("unexpected world, incomplete run or dropped view")
+    if candidate==2 and s.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6")!=1:
+        raise ValueError("missing six-group Mantle registration")
     requested=set(re.findall(r"(?i)-CanopyDepthFrames=([0-9+]+)(?=\s|$)",s))
     if len(requested)!=1:
         raise ValueError("one frame schedule required")
@@ -311,12 +313,15 @@ if __name__=="__main__":
     cli.add_argument("visible")
     cli.add_argument("hidden",nargs="?")
     cli.add_argument("--sky-only",choices=["stock","living"],help="Single visible crossing. No adult attribution.")
+    cli.add_argument("--mantle",action="store_true",help="Require the separate six-group A106 trial")
     cli.add_argument("--trial",nargs=2,metavar=("VISIBLE","HIDDEN"))
     cli.add_argument("--per-frame",action="store_true")
     cli.add_argument("--crown-clock",action="store_true",help="Require measured crown wind on both arms")
     cli.add_argument("--archive-forward",action="store_true")
     cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
     args=cli.parse_args()
+    if args.mantle and not (args.trial and args.per_frame and args.crown_clock):
+        cli.error("Mantle needs --trial with both controls, --per-frame and --crown-clock")
     if args.sky_only:
         if args.trial or args.hidden or args.archive_forward or not args.crossing:
             cli.error("sky-only requires one visible crossing")
@@ -335,7 +340,8 @@ if __name__=="__main__":
         archive((args.visible,args.hidden))
     if args.per_frame:
         load=crossing if args.crossing else read
-        pairs=[(load(a,True,i,args.crown_clock),load(b,False,i,args.crown_clock)) for i,(a,b) in
+        treatment=2 if args.mantle else 1
+        pairs=[(load(a,True,i*treatment,args.crown_clock),load(b,False,i*treatment,args.crown_clock)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
         for row in review(pairs,args.archive_forward,args.crown_clock):

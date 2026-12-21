@@ -23,6 +23,7 @@
 #include "StaticMeshCompiler.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
+#include "Verdant/Biosphere/MantleStand.h"
 #include "Misc/Crc.h"
 #include "StaticMeshResources.h"
 #include "Verdant/BankReadback.inl"
@@ -405,6 +406,12 @@ bool AIsland::PlantWildwood()
     const bool UseWind=MixedWoods && Forest::MovingBoughs();
     const bool Sunleaf=UseWind && !Forest::ReviewLayer(TEXT("WoodlandOriginalLeaves")) && LoadMasters(true);
     const bool Bend=UseWind && (Sunleaf || LoadMasters(false));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    namespace Proof=Wood::MantleStand;
+    Proof::Confirmation MantleRead;
+    bool MantleActive=false;
+    const bool MantleRequest=Forest::ReviewLayer(TEXT("MantleCanopy"));
+#endif
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
     for (const auto& Entry:Forms)
     {
@@ -505,6 +512,70 @@ bool AIsland::PlantWildwood()
                     for (int Slot=0;Slot<3;++Slot) Split[Slot]=LivingSet[Slot];
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_LIVING active=%d"),int(AllLiving));
             }
+            if (MantleRequest && FullCanopy && !River && Recipe.ForestVersion==2 &&
+                Midstory && Sunleaf && CanopyMotionDistance==145.f && CrownFlex==1.f &&
+                Parents->Snapshot()==Proof::Snapshot && Forest::MantleAvailable())
+            {
+                // Transaction on the original six groups. Do not alter admission,
+                // random phase, branch seats or any pose, even on a failure.
+                const auto Matches=[&](unsigned Index,uint64 Id,unsigned Key)
+                {
+                    return DisplayOrder.IsValidIndex(int32(Index)) && DisplayOrder[Index].Key==Id &&
+                        DisplayOrder[Index].Value==Key;
+                };
+                const auto Exact=[&](const Wood::LivingCanopy::Entry& Item,unsigned Carrier)
+                {
+                    const auto& List=Item.Slope ? Hills[Item.Slot] : Shapes[Item.Slot];
+                    if (!List.IsValidIndex(int32(Item.Ordinal)) ||
+                        !Physical.IsValidIndex(int32(Carrier))) return false;
+                    const auto& P=Item.Tree;
+                    const FTransform ExpectedPose(FRotator(0.,P.Yaw,0.),
+                        FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
+                    const auto Equal=[&](const FTransform& Actual)
+                    {
+                        return !Actual.ContainsNaN() &&
+                            Actual.GetTranslation()==ExpectedPose.GetTranslation() &&
+                            Actual.GetRotation()==ExpectedPose.GetRotation() &&
+                            Actual.GetScale3D()==ExpectedPose.GetScale3D();
+                    };
+                    const auto* ActualBody=Trunks->GetBodyInstance(NAME_None,false,int32(Carrier));
+                    return ActualBody && ActualBody->IsValidBodyInstance() &&
+                        Equal(List[Item.Ordinal]) && Equal(Physical[Carrier]);
+                };
+                const auto CompleteMantle=[&]()
+                {
+                    if (!Proof::Verify(*ValleyWorld,*Parents,*Midstory,Recipe.ForestVersion,
+                        Identity,unsigned(DisplayOrder.Num()),unsigned(Physical.Num()),Matches,Exact)) return false;
+                    UStaticMesh* Candidate[3]={};
+                    static_assert(std::size(Art::Mantle101)==3);
+                    for (unsigned I=0;I<3;++I)
+                    {
+                        const auto& Part=Art::Mantle101[I];
+                        const auto& Stock=Art::Canopy101[I];
+                        const auto* ParentName=Art::MantleParent(Part.Mesh);
+                        if (Part.Slot!=I || Stock.Slot!=I || !ParentName ||
+                            std::string_view(ParentName)!=Stock.Mesh || !Seats::Find(ParentName) || Seats::Find(ParentName)->Code!=101 ||
+                            Full[I]->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Stock.Mesh)) ||
+                            Shapes[I].Num()!=int32(Proof::Signed[I].Count) ||
+                            Hills[I].Num()!=int32(Proof::Signed[I+3].Count)) return false;
+                        UStaticMesh* Model=Checked(UTF8_TO_TCHAR(Part.Mesh),Part.Triangles,Building);
+                        if (!Model || Model->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Part.Mesh)) ||
+                            Model->IsNaniteEnabled() || Full[I]->IsNaniteEnabled() ||
+                            Model->GetNegativeBoundsExtension()!=Full[I]->GetNegativeBoundsExtension() ||
+                            Model->GetPositiveBoundsExtension()!=Full[I]->GetPositiveBoundsExtension() ||
+                            !Model->GetRenderData() || !Full[I]->GetRenderData()) return false;
+                        for (int32 L=0;L<4;++L)
+                            if (Part.Triangles[L]!=Stock.Triangles[L] ||
+                                Model->GetNumVertices(L)>Full[I]->GetNumVertices(L) ||
+                                Model->GetRenderData()->ScreenSize[L].GetValue()!=
+                                Full[I]->GetRenderData()->ScreenSize[L].GetValue()) return false;
+                        Candidate[I]=Model;
+                    }
+                    for (int32 I=0;I<3;++I) Split[I]=Candidate[I];
+                    return true;
+                };
+                MantleActive=CompleteMantle();
+            }
 #endif
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_CANOPY complete=%d ordinary=%d hillside=%d"),
                 int(FullCanopy),F.Poses.Num(),Hills[0].Num()+Hills[1].Num()+Hills[2].Num());
@@ -557,6 +628,19 @@ bool AIsland::PlantWildwood()
                 int32 BeginFade=0,EndFade=0;
                 Group->GetCullDistances(BeginFade,EndFade);
                 const bool Same=Group->GetStaticMesh()==Display && Group->GetMaterial(0)==Mat;
+                if (MantleActive && F.Code==101)
+                {
+                    unsigned Slot=3;
+                    for (const auto& Part:Art::Mantle101)
+                        if (Part.Slot<3 && Display==Split[Part.Slot] && Display->GetName()==UTF8_TO_TCHAR(Part.Mesh))
+                            Slot=Part.Slot;
+                    if (!MantleRead.Accept(DisplayKey,unsigned(Rows.Num()),unsigned(ReadCount),PoseCrc,Slot,
+                        Same && TreeParent==WindMasters[0] && Group->CastShadow &&
+                        Group->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
+                        Group->bEvaluateWorldPositionOffset && Group->GetWorldPositionOffsetDisableDistance()==14500 &&
+                        BeginFade==28000 && EndFade==35000 && Group->GetLODDistanceScale()==.72f &&
+                        Group->BoundsScale==1.08f)) return false;
+                }
                 const auto* Render=Display->IsCompiling() ? nullptr : Display->GetRenderData();
                 const int32 Tiers=Render ? Render->LODResources.Num() : 0;
                 FString Geometry;
@@ -616,6 +700,13 @@ bool AIsland::PlantWildwood()
             {
                 const auto* Profile=Seats::Find(TCHAR_TO_UTF8(*Display->GetName()));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (MantleActive && F.Code==101)
+                {
+                    const auto* Old=Art::MantleParent(TCHAR_TO_UTF8(*Display->GetName()));
+                    if (!Old) return false;
+                    Profile=Seats::Find(Old);
+                    if (!Profile || Profile->Code!=101) return false;
+                }
                 if (!Profile && F.Code==101 && Forest::ReviewLayer(TEXT("LivingCanopy")))
                     if (const char* ParentName=Art::LivingParent(TCHAR_TO_UTF8(*Display->GetName())))
                         Profile=Seats::Find(ParentName);
@@ -724,6 +815,12 @@ bool AIsland::PlantWildwood()
             else ++Missing;
         }
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (MantleActive && (!Certified || Missing || !MantleRead.Complete())) return false;
+        if (MantleRequest)
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_MANTLE active=%d snapshot=%016llx lists=%d"),
+                int(MantleActive),uint64(Parents->Snapshot()),MantleRead.Complete()?6:0);
+#endif
         if (River && (Missing || !Certified || !Midstory || !ConfirmedRiverRows ||
             ConfirmedRiverRows!=RiverRows.Num() || Total!=8922+ConfirmedRiverRows ||
             Physical.Num()!=8594+ConfirmedRiverRows)) return false;

@@ -409,7 +409,7 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         if (!Living::CanopyWalk::Select(*Slice,*W,*T,*Route)) return false;
         UE_LOG(LogTemp,Display,TEXT("LL_CROSS arm=%u digest=%08x first=%u last=%u reverse=%d treatment=%d"),
             Arm,Route->Digest,Slice->First,Slice->First+unsigned(Route->Path.size())-1,int(Back),
-            int(FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))));
+            int(FParse::Param(FCommandLine::Get(),TEXT("MantleCanopy")) ? 2 : FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))));
     }
     auto State=MakeShared<Trial>(Back);
     State->Side=Side;

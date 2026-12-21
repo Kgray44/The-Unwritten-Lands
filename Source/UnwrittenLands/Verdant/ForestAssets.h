@@ -8,6 +8,7 @@
 #include "Arbor/Competition.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Living.h"
+#include "Arbor/Mantle101.h"
 #endif
 #include "Arbor/Scaffold.h"
 #include "Arbor/Underspray.h"
@@ -76,6 +77,17 @@ inline bool CompetitionAvailable()
 }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+inline bool MantleAvailable()
+{
+    if (!ReviewLayer(TEXT("MantleCanopy")) || !ReviewLayer(TEXT("O11CanopyAudit")) ||
+        ReviewLayer(TEXT("LivingCanopy")) || ReviewLayer(TEXT("WoodlandCompetition")) ||
+        !NewStand() || !WideCanopy() || !ShowMidstory()) return false;
+    for (const auto& Form:Arbor::Stand::Mantle101)
+        if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(
+                ForestPath(UTF8_TO_TCHAR(Form.Mesh))))) return false;
+    return true;
+}
+
 inline bool LivingAvailable()
 {
     if (!ReviewLayer(TEXT("LivingCanopy")) || ReviewLayer(TEXT("WoodlandCompetition")) ||
@@ -127,6 +139,9 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
             for (const auto& Tree:Arbor::Stand::Canopy101)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (MantleAvailable())
+            for (const auto& Tree:Arbor::Stand::Mantle101)
+                Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         if (LivingAvailable())
             for (const auto& Tree:Arbor::Stand::Living101)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));

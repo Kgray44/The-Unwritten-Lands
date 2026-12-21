@@ -44,6 +44,19 @@ def sample(visible):
 
 
 class Masks(unittest.TestCase):
+    def test_mantle_requires_all_six_live_groups(self):
+        marker="WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6"
+        trace=sample(True).replace("candidate=0","candidate=2")
+        for receipt in ("",marker.replace("lists=6","lists=5"),marker.replace("active=1","active=0"),
+                        marker.replace("7a44","ffff"),marker+"\n"+marker):
+            with patch.object(Path,"read_text",return_value=receipt+"\n"+trace), self.assertRaises(ValueError):
+                cd.read("trial",True,2)
+        with patch.object(Path,"read_text",return_value=marker+"\n"+trace):
+            self.assertIn(1091,cd.read("trial",True,2))
+            for other in (0,1):
+                with self.assertRaises(ValueError):
+                    cd.read("trial",True,other)
+
     def test_roundtrip(self):
         rng=np.random.default_rng(62712)
         a=rng.random(SKY.shape)>.63
