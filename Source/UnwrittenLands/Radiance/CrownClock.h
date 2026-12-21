@@ -1,6 +1,8 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
+#include "../Landscape/LivingLandscape.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -58,6 +60,24 @@ inline void CrownClock(const AIsland& Island,const TArray<TWeakObjectPtr<UMateri
     }
     // The adult table precedes any optional young or bank registrations.
     // A missing or reordered parameter signature must fail the comparison.
+    static const bool Groves=FParse::Param(FCommandLine::Get(),TEXT("LivingCanopyGroves"));
+    if (Groves && AtView && Island.GetWorld())
+    {
+        UMaterialInstanceDynamic* Stems[3]={};
+        if (auto* Landscape=Island.GetWorld()->GetSubsystem<ULivingLandscape>())
+            Landscape->ContactSurfaces(Island,Stems);
+        FLinearColor Wind;
+        float Epoch=0.f,Moisture=0.f,Response=0.f;
+        if (IsValid(Stems[0]) &&
+            Stems[0]->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Wind")),Wind) &&
+            Stems[0]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Epoch")),Epoch) &&
+            Stems[0]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Wetness")),Moisture) &&
+            Stems[0]->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Response")),Response))
+        {
+            UE_LOG(LogTemp,Display,TEXT("GROVE_WIND f=%llu wind=%.9g,%.9g,%.9g,%.9g epoch=%.9g wet=%.9g response=%.9g"),
+                F,Wind.R,Wind.G,Wind.B,Wind.A,Epoch,Moisture,Response);
+        }
+    }
     int32 Driven=0,Moving=0;
     FString Signature;
     for (int32 I=0;I<13 && I<Trees.Num();++I)

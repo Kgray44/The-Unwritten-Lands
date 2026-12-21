@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import re
 
+import GroveLine
 from CanopyReturn import depth, expect, need, read_walk
 
 ORIGINAL = {113:111, 314:255, 114:232, 315:298}
@@ -42,6 +43,32 @@ def registered(rows, enabled):
     return stand,fringe["ids"],additions
 
 
+def poses(rows,final,extra):
+    # Original plants must have the same actual mesh and pose in every walk.
+    # Keep the complete rows for exact comparison, independent of id hashes.
+    sets=rows("GROVE_SET")
+    need(len(sets)==2 and not rows("GROVE_INVALID"),"incomplete sapling readback")
+    points=rows("GROVE_POSE")
+    need(len(points)==4563+extra,"missing sapling poses")
+    ids=set()
+    for layer,start,count,key,end in ((0,0,3667,"d350b4ec057a5a73","d350b4ec057a5a73"),
+                                      (1,3667,896,PREFIX,final)):
+        total=count+layer*extra
+        expect(sets[layer],layer=layer,count=total,original=count,ids=key,all=end)
+        seen=Counter()
+        previous=-1
+        for i,p in enumerate(points[start:start+total]):
+            group=int(p["group"])
+            source=int(p["source"])
+            need(0<=group<4 and previous<source and int(p["id"])>0 and p["id"] not in ids,
+                 "repeated plant or out of order")
+            expect(p,layer=layer,ordinal=seen[group],extra=int(i>=count),code=list(ORIGINAL)[group])
+            seen[group]+=1
+            previous=source
+            ids.add(p["id"])
+    return points[:4563],points[4563:]
+
+
 def read(path,enabled):
     cross,ready,stops,rows,pan=read_walk(path)
     expect(cross,treatment=0)
@@ -61,7 +88,11 @@ def read(path,enabled):
         row,=rows(tag)
         expect(row,ids=key)
     stand,final,roots=registered(rows,enabled)
-    return dict(stand=stand,final=final,roots=roots,groups=groups,arm=cross["arm"],back=int(cross["reverse"]),
+    old,new=poses(rows,final,len(roots))
+    measured=bool(re.search(r"(?i)(?<!\S)-CanopyDepth(?=\s|$)",data))
+    need(measured==bool(rows("GROVE_DEPTH")),"missing or unexpected horizontal read")
+    lines=GroveLine.samples(path,data) if measured else None
+    return dict(old=old,new=new,stand=stand,final=final,roots=roots,groups=groups,lines=lines,arm=cross["arm"],back=int(cross["reverse"]),
                 eyes=rows("V15_VIEW"),deep=rows("DEEP_VIEW"),plots=rows("CANOPY_STOP"),ready=ready,stops=stops)
 
 
@@ -98,11 +129,14 @@ def compare(paths):
     need(len(walks)==4,"control out/back followed by trial out/back")
     first=walks[0]
     for i,w in enumerate(walks):
-        need(w["back"]==i%2 and all(first[k]==w[k] for k in ("arm","groups","ready")) and
+        need(w["back"]==i%2 and all(first[k]==w[k] for k in ("arm","groups","ready","old")) and
              w["stand"]["poses"]==first["stand"]["poses"],"route, registration or capsule changed")
         need(all(w[k]==walks[i%2][k] for k in ("eyes","deep","plots","stops")),"different stop or aim")
-        need(all(w[k]==walks[i//2*2][k] for k in ("stand","final","roots")),"different plants on return")
-    return dict(arm=first["arm"],slope=walks[2]["stand"],
+        need(all(w[k]==walks[i//2*2][k] for k in ("stand","final","roots","new")),"different plants on return")
+    measured=first.get("lines") is not None
+    need(all((w.get("lines") is not None)==measured for w in walks),"incomplete comparison")
+    scene=[GroveLine.compare(walks[i]["lines"],walks[i+2]["lines"]) for i in range(2)] if measured else None
+    return dict(arm=first["arm"],slope=walks[2]["stand"],horizontalScene=scene,
                 potential=[[reach(view,w["roots"]) for view in w["eyes"]] for w in walks[2:]])
 
 

@@ -47,6 +47,7 @@ struct FSample
     uint32 Key=0;
     FIntPoint Size=FIntPoint::ZeroValue;
     FString Stamp;
+    FString EyeRow;
 
     void Report()
     {
@@ -66,6 +67,11 @@ struct FSample
             Mask[At>>3]|=uint8(1u<<(At&7));
             ++Hits;
         }
+        // Reuse the same validated R32 map. Keep raw device Z for the single
+        // central raster row, including sky zeroes. Never add a second copy pass.
+        TArray<uint8> Line;
+        if (Valid && !EyeRow.IsEmpty())
+            Line.Append(reinterpret_cast<const uint8*>(Depth+(Size.Y/2)*Pitch),Size.X*int32(sizeof(float)));
         if (Depth) Read.Unlock();
         if (!Valid)
         {
@@ -73,6 +79,16 @@ struct FSample
             return;
         }
         constexpr int32 Chunk=768;
+        if (!Line.IsEmpty())
+        {
+            UE_LOG(LogTemp,Display,TEXT("GROVE_DEPTH f=%llu key=%u row=%d %s crc=%u"),
+                Frame,Key,Size.Y/2,*EyeRow,FCrc::MemCrc32(Line.GetData(),Line.Num()));
+            for (int32 I=0;I<Line.Num();I+=Chunk)
+            {
+                const FString Part=FBase64::Encode(Line.GetData()+I,uint32(FMath::Min(Chunk,Line.Num()-I)));
+                UE_LOG(LogTemp,Display,TEXT("GROVE_Z f=%llu key=%u at=%d bits=%s"),Frame,Key,I,*Part);
+            }
+        }
         UE_LOG(LogTemp,Display,TEXT("RAD_CANOPY f=%llu key=%u %s pitch=%d hits=%d bytes=%d crc=%u"),
             Frame,Key,*Stamp,Pitch,Hits,Mask.Num(),FCrc::MemCrc32(Mask.GetData(),Mask.Num()));
         for (int32 I=0;I<Mask.Num();I+=Chunk)
@@ -136,6 +152,17 @@ struct FQueue
             return FVector(H.X,H.Y,H.Z)-Eye*H.W;
         };
         const FVector C=Ray(0.,0.), U=Ray(1.,0.)-C, W=Ray(0.,1.)-C;
+        static const bool Groves=FParse::Param(FCommandLine::Get(),TEXT("LivingCanopyGroves"));
+        if (Groves && Plan.Sight)
+        {
+            // Four homogeneous W coefficients from this precise jittered view.
+            const auto& Clip=V.ViewMatrices.GetClipToWorld();
+            S.EyeRow=FString::Printf(TEXT("iw=%.15g,%.15g,%.15g,%.15g"),
+                Clip.TransformFVector4(FVector4(1.,0.,0.,0.)).W,
+                Clip.TransformFVector4(FVector4(0.,1.,0.,0.)).W,
+                Clip.TransformFVector4(FVector4(0.,0.,1.,0.)).W,
+                Clip.TransformFVector4(FVector4(0.,0.,0.,1.)).W);
+        }
         const auto J=V.ViewMatrices.GetTemporalAAJitter();
         const auto& A=V.ViewRotation;
         const auto& T=V.Family->Time;

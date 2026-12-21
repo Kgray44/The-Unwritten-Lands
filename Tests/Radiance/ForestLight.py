@@ -122,6 +122,21 @@ def sampled_views(data, sun_pair=False):
     return result
 
 
+def level_views(data):
+    result=[]
+    prev=1090
+    for stamp,n,eye,aim in re.findall(
+            r"\[ *(\d+)\]LogTemp: Display: V15_VIEW stop=(\d) xyz_cm=([^ ]+) direction=([^ ]+) ",data):
+        step=(int(stamp)-prev)%1000
+        if step<8:
+            raise ValueError("Overlapping level views")
+        prev+=step
+        result.append((prev,n,eye,aim))
+    if sorted(r[1] for r in result)!=list("01234") or prev>4000:
+        raise ValueError("Missing level view")
+    return result
+
+
 def upward_stops(data, sun_pair=False):
     return [r[0] for r in sampled_views(data,sun_pair)]
 
@@ -182,7 +197,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
         floor=None, regions=False, no_drift=False, groves=None):
     if groves and (not crossing or groves not in ("control","slope") or
-                   floor or living or sun_pair or depth_stops):
+                   floor or living or sun_pair or hidden or (depth_stops and not canopy_wind)):
         raise ValueError("Groves require a separate ordinary crossing with original trees and floor")
     if no_drift and not (crossing and depth_stops and canopy_wind):
         raise ValueError("Isolate airborne debris only on wind-checked depth crossings")
@@ -249,7 +264,12 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             check_crossing(rehearsal, crossing, reverse, False, False, sun_pair)
             if "LogExit: Exiting" not in rehearsal or "RAD_STOP pending=0" not in rehearsal:
                 raise ValueError("Unfinished rehearsal")
-            frames = upward_stops(rehearsal, sun_pair)
+            if groves:
+                if "-LivingCanopyGrovesControl" not in rehearsal or "GROVE_STAND active=0 " not in rehearsal:
+                    raise ValueError("Use a completed grove control walk")
+                frames = [r[0] for r in level_views(rehearsal)]
+            else:
+                frames = upward_stops(rehearsal, sun_pair)
             cmd.extend(("-CanopyDepth", "-CanopySight", "-CanopyDepthFrames=" + "+".join(map(str,frames))))
             if hidden:
                 cmd.append("-CanopyHidden")
@@ -324,9 +344,13 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             from CanopyGroves import read
             print("Groves",read(log,groves=="slope")["stand"])
         if depth_stops:
-            if frames != upward_stops(data,sun_pair):
-                raise RuntimeError("Changed stop timing")
-            check_upward(data, frames, hidden, living,sun_pair)
+            if groves:
+                if frames != [r[0] for r in level_views(data)]:
+                    raise RuntimeError("Changed level view timing")
+            else:
+                if frames != upward_stops(data,sun_pair):
+                    raise RuntimeError("Changed stop timing")
+                check_upward(data, frames, hidden, living,sun_pair)
     if canopy:
         check_canopy(data, hidden, living, canopy)
     print("Closed", key)
