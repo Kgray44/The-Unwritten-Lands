@@ -92,7 +92,7 @@ def crown_clock(row,stamp,cloth):
     return tuple(sorted(row.items()))
 
 
-def read(path,visible,candidate,wind=False):
+def read(path,visible,candidate,wind=False,ordinal=False):
     s=Path(path).read_text(errors="replace")
     if ("V4_FAMILY_STATE " in s or s.count("LogExit: Exiting")!=1 or s.count("RAD_STOP pending=0")!=1 or
         re.search(r"Fatal error|Ensure condition failed|RAD_(?:CANOPY_)?DROP |: Error:",s) or
@@ -100,7 +100,7 @@ def read(path,visible,candidate,wind=False):
         "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in s):
         raise ValueError("unexpected world, incomplete run or dropped view")
     if candidate in (3,4,5,6):
-        crossing_route().check_meshes(s,candidate)
+        crossing_route().check_meshes(s,candidate,ordinal)
     if candidate==2 and s.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6")!=1:
         raise ValueError("missing six-group Mantle registration")
     requested=set(re.findall(r"(?i)-CanopyDepthFrames=([0-9+]+)(?=\s|$)",s))
@@ -386,7 +386,7 @@ def drift_control(data):
     return "disabled" if off else "ordinary"
 
 
-def crossing(path,visible,candidate,wind=False):
+def crossing(path,visible,candidate,wind=False,ordinal=False):
     """Bind submitted depth to the crossing, independent of the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
     route=crossing_route()
@@ -394,7 +394,7 @@ def crossing(path,visible,candidate,wind=False):
     solar=bool(re.search(r"(?i)(?<!\S)-CanopyWalkLight(?=\s|$)",data))
     if solar!=("LL_CANOPY_LIGHT " in data):
         raise ValueError("unconfirmed sunlight walk")
-    route.check_crossing(data,name,bool(back),False,candidate,solar)
+    route.check_crossing(data,name,bool(back),False,candidate,solar,ordinal)
     plots=stands(data,route,bool(back))
     drift=drift_control(data) if wind or "-zephyroff" in data.lower() else None
     if drift=="disabled" and not wind:
@@ -402,7 +402,7 @@ def crossing(path,visible,candidate,wind=False):
     views=route.sampled_views(data,solar)
     frames=[v[0] for v in views]
     route.check_upward(data,frames,not visible,candidate,solar)
-    run=read(path,visible,candidate,wind)
+    run=read(path,visible,candidate,wind,ordinal)
     if list(run)!=frames:
         raise ValueError("Unexpected depth schedule")
     if solar:
@@ -448,6 +448,7 @@ if __name__=="__main__":
     trees=cli.add_mutually_exclusive_group()
     trees.add_argument("--shoulder",action="store_true",help="Original vs Shoulder")
     trees.add_argument("--shoulder-sugar",action="store_true",help="SugarLift vs SugarLift plus Shoulder")
+    trees.add_argument("--ordinal-maple",action="store_true",help="Check Palmate vs original-ordinal material at identical membership")
     trees.add_argument("--palmate",action="store_true",help="Compare A107 controls against A109 low shoots")
     trees.add_argument("--sugar",action="store_true",help="Require slope maple only, holding spruce fixed")
     trees.add_argument("--mantle",action="store_true",help="Require the separate six-group A106 trial")
@@ -459,6 +460,8 @@ if __name__=="__main__":
     cli.add_argument("--distribution",action="store_true",help="Report coverage by registered stand with --regions captures")
     cli.add_argument("--gaps",action="store_true",help="Separate closed and reopened zenith rays and measure 17 and 65 pixel clear regions")
     args=cli.parse_args()
+    if args.ordinal_maple and not (args.crossing and args.trial and args.per_frame and args.crown_clock):
+        cli.error("--ordinal-maple requires --crossing --trial --per-frame --crown-clock")
     if args.gaps and not (args.crossing and args.trial and args.per_frame and not args.sky_only):
         cli.error("--gaps requires a paired crossing with --trial and --per-frame")
     if args.distribution and (not args.crossing or not args.per_frame or args.sky_only):
@@ -485,7 +488,15 @@ if __name__=="__main__":
         load=crossing if args.crossing else read
         treatments=((3,6) if args.shoulder_sugar else (0,5) if args.shoulder else
                     (3,4) if args.palmate else (0,3 if args.sugar else 2 if args.mantle else 1))
-        pairs=[(load(a,True,treatments[i],args.crown_clock),load(b,False,treatments[i],args.crown_clock)) for i,(a,b) in
+        if args.ordinal_maple:
+            treatments=(4,4)
+            route=crossing_route()
+            registrations=[route.maple_rows(Path(p).read_text(errors="replace"),i>=2)
+                           for i,p in enumerate((args.visible,args.hidden,*args.trial))]
+            if any(rows!=registrations[0] for rows in registrations[1:]):
+                raise ValueError("ordinal groups changed membership, bounds or geometry")
+        pairs=[(load(a,True,treatments[i],args.crown_clock,args.ordinal_maple and i==1),
+                load(b,False,treatments[i],args.crown_clock,args.ordinal_maple and i==1)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
         if args.gaps:
@@ -494,6 +505,14 @@ if __name__=="__main__":
         else:
             rows=list(review(pairs,args.archive_forward,args.crown_clock))
         labels={"models":{"stock":"SugarLift","trial":"Palmate"}} if args.palmate else {}
+        if args.ordinal_maple:
+            labels={"models":{"stock":"Palmate","trial":"OrdinalMaple"}}
+            for row in rows:
+                f=row["f"]
+                changed=int(np.count_nonzero(pairs[0][0][f][1]!=pairs[1][0][f][1]))
+                row["changedPrimaryPixels"]=changed
+                if changed:
+                    row.setdefault("rejected",[]).append("changed visible mask")
         if args.shoulder or args.shoulder_sugar:
             labels={"models":{"stock":"SugarLift" if args.shoulder_sugar else "Original",
                               "trial":"SugarLift + Shoulder" if args.shoulder_sugar else "Shoulder"}}

@@ -28,6 +28,7 @@
 #include "Verdant/Biosphere/MantleStand.h"
 #include "Verdant/Biosphere/SugarStand.h"
 #include "Verdant/Biosphere/ShoulderStand.h"
+#include "Verdant/MaplePhase.h"
 #include <string_view>
 #include "Misc/Crc.h"
 #include "Verdant/BankReadback.inl"
@@ -434,6 +435,12 @@ bool AIsland::PlantWildwood()
     TArray<TPair<int32,int32>> SugarIndex;
     namespace Shoulder=Wood::ShoulderStand;
     const bool ShoulderRequest=Forest::ReviewLayer(TEXT("ShoulderCanopy"));
+    const bool OrdinalRequest=Forest::ReviewLayer(TEXT("OrdinalMaple"));
+    Forest::FMapleCalibration Calibration;
+    if (OrdinalRequest && (!PalmateRequest || ShoulderRequest || !Forest::SugarReview() ||
+        !Forest::ReviewLayer(TEXT("LivingCanopyWalk")) || !Forest::ReviewLayer(TEXT("CanopyWind")) ||
+        !Forest::ReviewLayer(TEXT("CanopyDepth")) || !Sunleaf || Recipe.Seed!=204 ||
+        Recipe.ForestVersion!=2 || Recipe.BankEdition!=0)) return false;
     bool ShoulderBound=false,ShoulderRead=false;
     TArray<TPair<int32,int32>> ShoulderIndex;
     if (ShoulderRequest)
@@ -665,7 +672,18 @@ bool AIsland::PlantWildwood()
             Group->SetCullDistances(28000,35000);
             Group->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
             Group->InstancingRandomSeed=int32(Coast::Scramble(uint32(Recipe.Seed)^DisplayKey)&0x7ffffffeu)+1;
-            Group->AddInstances(Rows,false,false,false);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            const int32 SourceSeed=Group->InstancingRandomSeed;
+            const bool PhaseGroup=OrdinalRequest && Moving && Family==1;
+            if (PhaseGroup)
+            {
+                if (!Forest::FMapleCalibration::Populate(*Group,Rows)) return false;
+            }
+            else
+#endif
+            {
+                Group->AddInstances(Rows,false,false,false);
+            }
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -721,6 +739,8 @@ bool AIsland::PlantWildwood()
                 int32 BeginFade=0,EndFade=0;
                 Group->GetCullDistances(BeginFade,EndFade);
                 const bool Same=Group->GetStaticMesh()==Display && Group->GetMaterial(0)==Mat;
+                if (PhaseGroup && (!Same || TreeParent!=WindMasters[1] || ReadCount!=Rows.Num() ||
+                    !Calibration.Read(*Group,DisplayKey,PoseCrc,SourceSeed))) return false;
                 if (MantleActive && F.Code==101)
                 {
                     unsigned Slot=3;
@@ -1092,6 +1112,7 @@ bool AIsland::PlantWildwood()
         }
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (OrdinalRequest && (!Calibration.Complete() || !SugarBound)) return false;
         if (SugarBound && (!Certified || Missing || !SugarRead || SugarIndex.Num()!=int32(Sugar::Count))) return false;
         if (ShoulderRequest)
         {

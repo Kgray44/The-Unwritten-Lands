@@ -30,6 +30,9 @@ inline constexpr const TCHAR* LeafNames[]={TEXT("M_SunleafSpruce"),TEXT("M_Sunle
 inline FString BoughPath(int Index,bool Leaves=false)
 {
     const auto* Name=Leaves ? LeafNames[Index] : BoughNames[Index];
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if (Leaves && Index==1 && ReviewLayer(TEXT("OrdinalMaple"))) Name=TEXT("M_OrdinalMaple");
+#endif
     return FString::Printf(TEXT("/Game/UnwrittenLands/Verdant/Bough/%s.%s"),Name,Name);
 }
 

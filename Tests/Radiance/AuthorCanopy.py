@@ -27,6 +27,8 @@ SETS={
               ["MI_RedSpruceC_Spire","M_RedSpruceC","T_RedSpruce_Shoots"],["Pennon","Drape","Saddle"]),
 }
 ART=Path("Content/UnwrittenLands/Verdant/Arbor")
+BOUGH=ART.parent/"Bough"
+PHASE=Path("Tools/Verdant/OrdinalMaple.py")
 LIB="Tools/Verdant/Arbor"
 VERIFY="Tests/Verdant/Arbor/Verify.py"
 
@@ -35,10 +37,10 @@ def git(*args):
     return sp.check_output(["git",*args],cwd=ROOT)
 
 
-def inputs(names):
+def inputs(names,library=ART):
     result={}
     for name in names:
-        key=ART/(name+".uasset")
+        key=library/(name+".uasset")
         data=(ROOT/key).read_bytes()
         ref=git("cat-file","blob","HEAD:"+key.as_posix()).decode().splitlines()
         if ref!=["version https://git-lfs.github.com/spec/v1",
@@ -48,7 +50,7 @@ def inputs(names):
     return result
 
 
-def prepare(folder,arm):
+def mesh_inputs(arm):
     pin,names,_=SETS[arm]
     parts=inputs(names)
     archive=git("archive","--format=zip",pin,"--",LIB,VERIFY,"Tools/Landscape/Flora.py")
@@ -61,6 +63,17 @@ def prepare(folder,arm):
         raise ValueError("incomplete author")
     if sum(map(len,parts.values()))>64<<20:
         raise ValueError("oversize source set")
+    return parts
+
+
+def prepare(folder,arm):
+    if arm=="OrdinalMaple":
+        parts=inputs(["M_SunleafMaple"],BOUGH)
+        parts[PHASE]=git("cat-file","blob","HEAD:"+PHASE.as_posix())
+        if parts[PHASE]!=(ROOT/PHASE).read_bytes():
+            raise ValueError("Uncommitted material author")
+    else:
+        parts=mesh_inputs(arm)
     folder.mkdir()
     for key,data in parts.items():
         file=folder/key
@@ -87,15 +100,31 @@ def run(arm,job):
     if UnrealLease.busy(profiling=True):
         return 75
     project=prepare(folder,arm)
-    script=folder/LIB/"AuthorSpruce.py"
+    ordinal=arm=="OrdinalMaple"
+    script=folder/PHASE if ordinal else folder/LIB/"AuthorSpruce.py"
+    option="-OrdinalMapleAuthor" if ordinal else "-Arbor"+arm
     # Unreal parses the script path separately from the process argument.
-    cmd=[str(editor),str(project),"/Engine/Maps/Entry","-unattended","-Arbor"+arm,
+    cmd=[str(editor),str(project),"/Engine/Maps/Entry","-unattended",option,
          "-RenderOffscreen","-NoSplash","-NoLiveCoding","-NoP4","-NoSound","-NoRestoreOpenAssets",
          "-NoSourceControl","-NoAutoRecompile","-NoThrottling","-NoCompile","-NoShaderWorkerDebug",
          "-ABSLOG="+str(log),"-ExecutePythonScript="+str(script)]
     code=UnrealLease.run("core",job,*budget,cmd)
     if code:
         return code
+    if ordinal:
+        for key,data in inputs(["M_SunleafMaple"],BOUGH).items():
+            if (folder/key).read_bytes()!=data:
+                raise ValueError("Source maple changed")
+        fresh=folder/BOUGH/"M_OrdinalMaple.uasset"
+        stamp="ORDINAL_MAPLE saved=/Game/UnwrittenLands/Verdant/Bough/M_OrdinalMaple slot=0 inputs=3 source="
+        text=log.read_text(errors="replace")
+        if (text.count(stamp)!=1 or text.count("LogExit: Exiting")!=1 or
+                re.search(r"Ensure condition failed|: Error:|Failed to compile Material",text) or
+                set((folder/"Content").rglob("*.uasset"))!={folder/key,fresh} or
+                not 0<fresh.stat().st_size<2**20):
+            raise ValueError("Unverified isolated material")
+        print("OrdinalMaple",hashlib.sha256(fresh.read_bytes()).hexdigest())
+        return 0
     _,names,forms=SETS[arm]
     for key,data in inputs(names).items():
         if (folder/key).read_bytes()!=data:
@@ -108,7 +137,7 @@ def run(arm,job):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser()
-    cli.add_argument("arm",choices=list(SETS))
+    cli.add_argument("arm",choices=[*SETS,"OrdinalMaple"])
     cli.add_argument("job")
     args=cli.parse_args()
     sys.exit(run(args.arm,args.job))

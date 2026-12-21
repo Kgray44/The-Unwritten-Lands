@@ -78,7 +78,54 @@ def check_canopy(data, hidden, living, view):
     check_meshes(data, living)
 
 
-def check_meshes(data, living):
+
+MAPLES = {11202: (955, "a419bd53", "Palmate_Vault"), 11203: (305, "9c48ed98", "Scaffold_Reach"),
+          808: (99, "24ce1a2b", "Folia_Vault"), 809: (100, "c16f7d6e", "Folia_Bower"),
+          810: (98, "b7189654", "Folia_HighFork"), 812: (29, "a2218f05", "Folia_Reach"),
+          813: (38, "fb8eb11c", "Folia_Fan")}
+
+
+def original_phases(key):
+    import struct
+    # Coast::Scramble followed by the UE 5.9 cluster builder in logical order.
+    x = 204 ^ key
+    x = ((x ^ (x >> 16)) * 0x7feb352d) & 0xffffffff
+    x = ((x ^ (x >> 15)) * 0x846ca68b) & 0xffffffff
+    seed = state = ((x ^ (x >> 16)) & 0x7ffffffe) + 1
+    stream = bytearray()
+    for _ in range(MAPLES[key][0]):
+        state = (state * 196314165 + 907633515) & 0xffffffff
+        stream.extend(struct.pack("<f", (state >> 9) / (1 << 23)))
+    return seed, stream
+
+
+def maple_rows(data, ordinal):
+    import zlib
+    flag = bool(re.search(r"(?i)(?<!\S)-OrdinalMaple(?=\s|$)", data))
+    rows = re.findall(r"O11_CANOPY [^\r\n]+", data)
+    parent = "M_OrdinalMaple" if ordinal else "M_SunleafMaple"
+    if (flag != ordinal or len(rows) != 22 or data.count("WOODLAND_ORDINAL ") != 7*int(ordinal)
+            or sum("parent=M_OrdinalMaple " in line for line in rows) != 7*int(ordinal)):
+        raise RuntimeError("Wrong ordinal phase arm or group count")
+    for key,(n,pose,mesh) in MAPLES.items():
+        seed,stream = original_phases(key)
+        receipt = f"WOODLAND_ORDINAL key={key} seed={seed} n={n} crc={zlib.crc32(stream):08x}"
+        code = 203 if key in (812,813,11203) else 202
+        prefix = (f"O11_CANOPY seed=204 version=2 key={key} code={code} mesh=SM_{mesh} "
+                  f"parent={parent} n={n} read={n} pose={pose} same=1 shadow=1 collision=0 wpo=1 ")
+        if (sum(row.startswith(prefix) for row in rows) != 1 or
+                len(re.findall(re.escape(receipt)+r"(?=\r?$)",data,re.M)) != int(ordinal)):
+            raise RuntimeError(f"Different original group or phase stream {key}")
+    return sorted(row.replace("parent=M_OrdinalMaple ", "parent=M_SunleafMaple ") for row in rows)
+
+
+def check_meshes(data, living, ordinal=False):
+    if ordinal:
+        if living != 4:
+            raise RuntimeError("Ordinal check requires Palmate")
+        maple_rows(data, True)
+    elif "WOODLAND_ORDINAL " in data or "parent=M_OrdinalMaple " in data:
+        raise RuntimeError("Unexpected ordinal material")
     if living in (5, 6):
         models = re.findall(r"O11_CANOPY [^\n]*?key=11203 [^\n]+", data)
         if (data.count("WOODLAND_SHOULDER active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
@@ -98,7 +145,8 @@ def check_meshes(data, living):
         raise RuntimeError("Unexpected Shoulder substitution")
     if living in (3, 4, 6):
         tag, model = ("SUGAR", "SugarLift") if living != 4 else ("PALMATE", "Palmate")
-        expected = (f"key=11202 code=202 mesh=SM_{model}_Vault parent=M_SunleafMaple "
+        parent = "M_OrdinalMaple" if ordinal else "M_SunleafMaple"
+        expected = (f"key=11202 code=202 mesh=SM_{model}_Vault parent={parent} "
                     "n=955 read=955 pose=a419bd53 same=1 ")
         rows = re.findall(r"O11_CANOPY [^\n]*?key=11202 [^\n]+", data)
         if (data.count(f"WOODLAND_{tag} active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
@@ -185,7 +233,7 @@ def check_regions(data,reverse,floor=None):
             raise ValueError("Missing rooted floor evidence")
 
 
-def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
+def check_crossing(data, crossing, reverse, third, living, sun_pair=False, ordinal=False):
     code = ("A","B","C","D","Check","West","Bend").index(crossing)
     edges = (8, 4, 8, 9, 10, 6, 4)[code]
     start = (0, 11, 19, 47, 94, 0, 0)[code]
@@ -208,12 +256,14 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
         raise RuntimeError("Crossing incomplete. Inspect V15_SUPPORT, V15_BLOCK and V15_END")
     if "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in data:
         raise RuntimeError("Wrong adult population")
-    check_meshes(data, living)
+    check_meshes(data, living, ordinal)
 
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False):
+    if ordinal and not (living == 4 and crossing and canopy_wind and depth_stops and regions and not third):
+        raise ValueError("Use --ordinal-maple with --palmate --regions and first-person crossing wind and depth")
     if pace and (crossing!="A" or living or depth_stops or canopy_wind or third or hidden or sun_pair or
                  floor or no_drift or groves or reel or reverse):
         raise ValueError("Use ordinary first-person Pines for the capture-free timing walk")
@@ -339,6 +389,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                     "-csvExecCmds=" + ",".join(commands)])
         if living:
             cmd.extend(TRIAL_FLAGS[living].split())
+        if ordinal:
+            cmd.append('-OrdinalMaple')
     elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
@@ -374,7 +426,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
     if crossing:
         if no_drift and data.count("ZEPHYR_CONTROL budget=0 disabled=1 ")!=1:
             raise RuntimeError("Unconfirmed airborne debris control")
-        check_crossing(data, crossing, reverse, third, living, sun_pair)
+        check_crossing(data, crossing, reverse, third, living, sun_pair, ordinal)
         if pace:
             mesh="SM_Palmate_Vault" if pace=="field" else "SM_Bankwood_Vault"
             if (data.count(f"key=11202 code=202 mesh={mesh} parent=M_SunleafMaple n=955 read=955 pose=a419bd53 same=1 ")!=1
@@ -414,6 +466,7 @@ if __name__ == "__main__":
     forms.add_argument("--living", action="store_true")
     forms.add_argument("--shoulder", action="store_const", const=5, dest="living")
     forms.add_argument("--shoulder-sugar", action="store_const", const=6, dest="living")
+    p.add_argument("--ordinal-maple", action="store_true", help="Verify original variation through custom data slot zero")
     forms.add_argument("--palmate", action="store_const", const=4, dest="living")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
@@ -430,4 +483,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple)
