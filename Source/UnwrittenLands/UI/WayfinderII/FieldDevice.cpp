@@ -5,6 +5,7 @@
 #include "../../Equipment/FieldAccess.h"
 #include "FieldOffer.h"
 #include "CableGrip.h"
+#include "SectionQuote.h"
 #include "FieldInk.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Canvas.h"
@@ -27,6 +28,18 @@ class FDevicePrompt
     FDeviceView Seen;
     FieldOffer Offer;
     CableGrip Grip;
+    SectionQuote Quote;
+    uint64 QuotedTicket=0;
+    SectionQuote Section() const
+    {
+        if (!Seen.Cutter.IsSet() || Seen.Pin!=-5) return {};
+        const auto& C=Seen.Cutter.GetValue();
+        return {Seen.Binding,Seen.Revision,Seen.Subject,C.LengthM,C.Clips};
+    }
+    static bool RemovalKey(Key K)
+    {
+        return K==Key::DeleteSection || K==Key::ConfirmDelete || K==Key::KeepSection;
+    }
     FVector Origin=FVector::ZeroVector;
     bool Pinned(const FDeviceView& V) const
     {
@@ -63,6 +76,7 @@ public:
         const uint64 Binding=Owned;
         Owned=0;
         Grip={};
+        Quote={};
         Offer={};
         Seen={};
         DeniedSubject=0;
@@ -73,9 +87,13 @@ public:
     }
     bool Editing() const { return Owned!=0; }
     bool Adjusting() const {return Grip.Live();}
+    bool Cutting() const
+    {
+        return Owned && Seen.Binding==Owned && Seen.Pin==-5 && Seen.Phase==EDevicePhase::Wire;
+    }
     bool CableVisible(const AHorizonController& PC) const
     {
-        return Owned && Seen.Binding==Owned && Seen.Pin==-4 && Seen.Cable.IsSet() &&
+        return Owned && Seen.Binding==Owned && ((Seen.Pin==-4 && Seen.Cable.IsSet()) || Cutting()) &&
             Seen.Relevant && Seen.Ticket && Seen.Phase==EDevicePhase::Wire &&
             Player.Get()==&PC && Body.Get()==PC.GetPawn() && Offer.Visible && Offer.Editing &&
             GFrameCounter>=Offer.Frame && GFrameCounter-Offer.Frame<=1;
@@ -110,7 +128,8 @@ public:
     }
     bool Input(AHorizonController& PC,Key K)
     {
-        if (!Keys.IsValidIndex(int32(K)) || !Keys[int32(K)].IsValid()) return false;
+        const bool Removal=RemovalKey(K);
+        if (!Removal && (!Keys.IsValidIndex(int32(K)) || !Keys[int32(K)].IsValid())) return false;
         if (K==Key::Cancel)
         {
             if (!Editing()) return false;
@@ -121,6 +140,22 @@ public:
         if (SentAt.IsSet() && SentAt.GetValue()==GFrameCounter) return true;
         const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
         if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
+        if (Removal && !Cutting()) return false;
+        if (Cutting())
+        {
+            if (!CableVisible(PC) || !Seen.Cutter.IsSet() || !Section().Valid()) return true;
+            const auto& C=Seen.Cutter.GetValue();
+            if (C.Confirming)
+            {
+                if (K!=Key::KeepSection && (K!=Key::ConfirmDelete || !C.CanDelete ||
+                    Seen.Ticket==QuotedTicket || !Quote.Matches(Section()))) return true;
+            }
+            else if (Removal)
+            {
+                if (K!=Key::DeleteSection || !C.CanDelete) return true;
+            }
+            else if (K!=Key::Use && !((K==Key::Previous || K==Key::Next) && C.Count>1)) return true;
+        }
         const bool Lead=FieldOffer::Wire(!Active(Seen),Seen.Relevant,Seen.Subject,Seen.Pin);
         // Cancel was handled above. In a board wire draft only the second
         // explicit Use is meaningful, including when no destination is aimed at.
@@ -144,6 +179,11 @@ public:
         SentAt=GFrameCounter;
         Offer.Visible=false;
         const auto Answer=FFieldDevices::Send(PC,View,K);
+        if (Removal)
+        {
+            Quote={};
+            if (K==Key::DeleteSection && Answer.Accepted) { Quote=Section(); QuotedTicket=View.Ticket; }
+        }
 #include "WorkshopUseReview.inl"
         const auto Next=FFieldDevices::Read(PC);
         if (Answer.Adjusting)
@@ -188,7 +228,17 @@ public:
         const bool Board=FieldOffer::Board(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         const bool Connecting=FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin);
         const auto* Cable=Seen.Pin==-4 && Seen.Cable.IsSet() ? &Seen.Cable.GetValue() : nullptr;
-        const bool Wiring=Lead || Post || Board || Connecting || Cable;
+        const bool Cutter=Cutting();
+        const bool Wiring=Lead || Post || Board || Connecting || Cable || Cutter;
+        const auto Current=Section();
+        if (!Cutter || !Seen.Cutter.IsSet() || !Seen.Cutter->Confirming) Quote={};
+        else if (!Quote.Matches(Current) || !Seen.Cutter->CanDelete)
+        {
+            // An unrecognised prompt may not be confirmed, even by a later
+            // key. Dismiss the tool and let the host retire its quote.
+            Clear();
+            return true;
+        }
         if (DeniedSubject && ((DeniedPin==-3 && !Board) || (Seen.Subject && Seen.Relevant &&
             (Wiring || DeniedPin!=-1) &&
             (Seen.Subject!=DeniedSubject || Seen.Binding!=DeniedBinding || Seen.Pin!=DeniedPin))))
@@ -227,7 +277,7 @@ public:
             FVector2D Socket;
             if (Visible(Seen.AimCm,Socket) && (Socket-Mid).Size()>12.*Scale) Mark(Socket,7.f);
         }
-        if (EditingNow && Seen.Phase==EDevicePhase::Wire && Seen.OriginCm.IsSet())
+        if (EditingNow && !Cutter && Seen.Phase==EDevicePhase::Wire && Seen.OriginCm.IsSet())
         {
             FVector2D A,B;
             if (Visible(Seen.OriginCm.GetValue(),A))
@@ -249,13 +299,13 @@ public:
         if (Relevant && Seen.Allowed && !Seen.Verb.IsEmpty())
         {
             const auto Use=Label(PC,Key::Use);
-            const bool Click=Seen.Pin==-4 && EditingNow && Seen.Phase==EDevicePhase::Wire &&
+            const bool Click=(Seen.Pin==-4 || Cutter) && EditingNow && Seen.Phase==EDevicePhase::Wire &&
                 PC.BoundKey(EKeys::LeftMouseButton)==EKeys::LeftMouseButton;
             if (!Use.IsEmpty()) Main=Adjusting() ? Seen.Verb :
                 (Click ? TEXT("LMB / ")+Use : Use)+TEXT(" - ")+Seen.Verb;
         }
         if (Relevant && Main.IsEmpty()) Main=Seen.Reason;
-        if (EditingNow && !Connecting && !Cable && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
+        if (EditingNow && !Connecting && !Cable && !Cutter && !Seen.Part.IsEmpty() && !Main.Contains(Seen.Part))
             Main=Main.IsEmpty() ? Seen.Part : Seen.Part+TEXT("    ")+Main;
         FString Hints;
         auto Hint=[&](Key K,const TCHAR* Text)
@@ -272,7 +322,7 @@ public:
                 Hint(Key::Previous,TEXT("Previous core"));
                 Hint(Key::Next,TEXT("Next core"));
             }
-            if (Terminal && EditingNow && Seen.OriginCm.IsSet()) Hint(Key::Wire,TEXT("Disconnect"));
+            if (Terminal && EditingNow && Cable->Connected && Seen.OriginCm.IsSet()) Hint(Key::Wire,TEXT("Disconnect"));
             else if (EditingNow && !Adjusting() && (Cable->Mode==ECableMode::Run || Cable->Mode==ECableMode::Finish))
                 Hint(Key::Wire,TEXT("Cut at last point"));
             if (Adjusting()) Hint(Key::Use,TEXT("Release to set"));
@@ -333,6 +383,64 @@ public:
             Item.bCentreX=Item.bCentreY=true;
             Canvas.DrawItem(Item);
         };
+        if (Cutter)
+        {
+            const auto Stow=Label(PC,Key::Cancel)+TEXT("  Stow");
+            if (!Current.Valid())
+            {
+                Offer.UseAllowed=false;
+                Line(TEXT("Cable cutter"),47,1.f,Ink.Brass);
+                Line(Seen.Reason.IsEmpty() ? FString(TEXT("Aim at a laid wire or cable")) : Seen.Reason,79,.92f,Ink.Ivory);
+                Line(Stow,111,.88f,Ink.Mist);
+            }
+            else
+            {
+                const auto& C=Seen.Cutter.GetValue();
+                const bool Bundle=C.Count>1;
+                const auto Whole=FString::Printf(TEXT("%.6f m    %d %s    %d %s"),
+                    C.LengthM,C.Spans,C.Spans==1 ? TEXT("span") : TEXT("spans"),
+                    C.Clips,C.Clips==1 ? TEXT("clip") : TEXT("clips"));
+                if (C.Confirming)
+                {
+                    Offer.UseAllowed=false;
+                    Line(Bundle ? TEXT("Remove this cable and all its cores?") : TEXT("Remove this wire?"),
+                        47,1.f,Ink.Brass);
+                    Line(Whole,79,1.f,Ink.Ivory);
+                    Line(TEXT("Enter  Yes, remove     Backspace  Keep"),111,.95f,Ink.Ivory);
+                    Line(Stow,143,.88f,Ink.Mist);
+                }
+                else
+                {
+                    FVector2D Spot;
+                    if (Seen.Allowed && Visible(Seen.AimCm,Spot) && (Spot-Mid).Size()>12.*Scale) Mark(Spot,5.f);
+                    Line(Main.IsEmpty() ? FString(TEXT("Inspect section")) : Main,47,1.f,Ink.Ivory);
+                    if (Seen.Allowed)
+                        Line(FString::Printf(TEXT("%.4f m   /   Cut %.4f + %.4f m    Slack %.3f m"),
+                            C.LengthM,C.FromM,C.ToM,C.SlackM),79,.91f,Ink.Ivory);
+                    else Line(Whole,79,.91f,Ink.Ivory);
+                    FString Actions=Bundle ? Label(PC,Key::Previous)+TEXT(" / ")+Label(PC,Key::Next)+
+                        TEXT("  Core     ") : FString();
+                    if (C.CanDelete) Actions+=TEXT("Delete  Review removal     ");
+                    Line(Actions+Stow,111,.87f,Ink.Mist);
+                    if (Feedback && Note!=Main) Line(Note,143,.88f,Ink.Brass);
+                }
+                const auto Show=[](const TOptional<double>& Value,const TCHAR* Unit){
+                    return Value.IsSet() && FMath::IsFinite(*Value) ?
+                        FString::Printf(TEXT("%.3f %s"),*Value,Unit) : FString(TEXT("-- "))+Unit;
+                };
+                if (C.Number>0 && C.Number<=C.Count && C.Count<=6)
+                {
+                    Line(FString::Printf(TEXT("%s   %d/%d   %s    %.2f mm\u00b2    %.1f mm OD    %.4f \u03a9"),
+                        Bundle ? TEXT("Cable") : TEXT("Wire"),C.Number,C.Count,*C.Colour,
+                        C.AreaMM2,C.DiameterMM,C.Ohms),-111,.88f,Ink.Brass);
+                    Line(FString::Printf(TEXT("A  %s      B  %s"),*C.EndA,*C.EndB),-79,.9f,Ink.Ivory);
+                    Line(FString::Printf(TEXT("A to B    %s     %s     %s loss"),*Show(C.Amps,TEXT("A")),
+                        *Show(C.DropV,TEXT("V")),*Show(C.LossW,TEXT("W"))),-47,.88f,Ink.Mist);
+                }
+            }
+            Offer.Visible=Relevant;
+            return true;
+        }
         Line(Main,47,1.f,Ink.Ivory);
         // Keep the action or denial at the reticle. Idle control and wiring details come
         // from this same offer, including current only when measured.
@@ -364,12 +472,20 @@ void AWayfinderHUD::ConfigureDevices(const TArray<FKey>& Logical)
     if (Logical.Num()==int32(WayfinderII::EDeviceInput::Cancel)+1)
         DevicePrompt=MakeShared<WayfinderII::FDevicePrompt>(Logical);
 }
+bool AWayfinderHUD::CutterActive() const { return DevicePrompt && DevicePrompt->Cutting(); }
+bool AWayfinderHUD::CutterInput(WayfinderII::EDeviceInput Action)
+{
+    using Key=WayfinderII::EDeviceInput;
+    if (Action!=Key::DeleteSection && Action!=Key::ConfirmDelete && Action!=Key::KeepSection) return false;
+    return CutterActive() && DeviceInput(Action);
+}
 bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->Editing(); }
 void AWayfinderHUD::CancelDevice()
 {
     CableMouse.Cancel();
     DragByMouse=false;
     if (DevicePrompt) DevicePrompt->Clear();
+    PutAwayCutter();
 }
 bool AWayfinderHUD::CaptureCableClick(EInputEvent Event)
 {
@@ -427,6 +543,8 @@ bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput Action)
 void AWayfinderHUD::ConfigureDevices(const TArray<FKey>&) {}
 bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput) {return false;}
 bool AWayfinderHUD::DeviceReady() const {return false;}
+bool AWayfinderHUD::CutterActive() const {return false;}
+bool AWayfinderHUD::CutterInput(WayfinderII::EDeviceInput) {return false;}
 bool AWayfinderHUD::DeviceActive() const {return false;}
 bool AWayfinderHUD::DeviceAdjusting() const {return false;}
 void AWayfinderHUD::AdjustDevice(bool) {}

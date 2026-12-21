@@ -38,6 +38,13 @@ class Ends
     std::array<Support,2> Banks{};
     std::array<std::array<Tail,6>,2> Tails{};
 
+    template<class Owner>
+    static bool Present(const Path& P,int I,Owner& Host)
+    {
+        if (!P.Pins[I].Hanging) return Host.Current(P.Pins[I].Hit.Mount);
+        if constexpr (requires {Host.FreeTip(P.Pins[I]);}) return Host.FreeTip(P.Pins[I]);
+        return false;
+    }
     bool Address(int Side,int Number) const
     {
         return Mark.Id && Side>=0 && Side<2 && Number>=1 && Number<=Installed.Count;
@@ -48,7 +55,7 @@ class Ends
         if (!Mark.Id || Mark!=Expected || L.Count<0 || L.Count>MaxParts) return false;
         if (!Route.Count) return Host.Current(Banks[0]) && Host.Current(Banks[1]);
         for (int I=0;I<=Route.Count;++I)
-            if (!Host.Current(Route.Pins[I].Hit.Mount)) return false;
+            if (!Present(Route,I,Host)) return false;
         return true;
     }
     // Resolve by permanent ID after any compaction of the part array.
@@ -125,7 +132,7 @@ public:
         const auto& B=Receipt.Pins[Receipt.Count];
         if ((A.At-B.At).Size()<=2.*Receipt.RadiusCm()) return false;
         for (int I=0;I<=Receipt.Count;++I)
-            if (!Host.Current(Receipt.Pins[I].Hit.Mount)) return false;
+            if (!Present(Receipt,I,Host)) return false;
         Route=Receipt;
         Banks={A.Hit.Mount,B.Hit.Mount};
         Banks[0].At=A.At;

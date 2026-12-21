@@ -2,6 +2,8 @@
 #include "WayfinderMenu.h"
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
+#include "../Engineering/FieldDevices.h"
+#include "UnrealClient.h"
 #include "../Homestead/Homestead.h"
 #include "../Equipment/FieldAccess.h"
 #include "../Character/ExplorerExpression.h"
@@ -64,10 +66,22 @@ void AWayfinderHUD::EnterConstruction()
     }));
 }
 
+void AWayfinderHUD::PutAwayCutter()
+{
+    if (auto* OwnerPC=CutterOwner.Get()) FFieldDevices::StowCutter(*OwnerPC);
+    CutterOwner.Reset();
+}
+
 void AWayfinderHUD::DispatchDevices()
 {
     const auto Mouse=CableMouse.Read();
     const bool Held=DeviceAdjusting();
+    // The tool can be held before its first offer is painted. Retire that
+    // binding too if the view, input owner or physical hand is lost.
+    const bool Armed=CutterOwner.IsValid() || CutterActive();
+    if (Armed && (!DeviceReady() || !CutterOwner.IsValid() || CutterOwner.Get()!=Session->PC.Get() ||
+        !FFieldDevices::CutterHeld(*CutterOwner.Get())))
+    { CancelDevice(); return; }
     if (Mouse.Conflict) {CancelDevice();return;}
     if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor)
     {
@@ -82,8 +96,22 @@ void AWayfinderHUD::DispatchDevices()
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
         if (!PC.WasInputKeyJustPressed(Keys[I])) continue;
-        if (Press!=INDEX_NONE) {if (Held || Mouse.Start) CancelDevice();return;}
+        if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed) CancelDevice();return;}
         Press=I;
+    }
+    if (Armed)
+    {
+        // Require fresh edges. Holding Enter through Delete cannot approve
+        // a later quote. A second command in the same pass cancels it.
+        constexpr Action Extra[]={Action::DeleteSection,Action::ConfirmDelete,Action::KeepSection};
+        const FKey Controls[]={EKeys::Delete,EKeys::Enter,EKeys::BackSpace};
+        for (int32 I=0;I<UE_ARRAY_COUNT(Extra);++I)
+        {
+            if (!PC.WasInputKeyJustPressed(Controls[I])) continue;
+            if (Press!=INDEX_NONE || Mouse.Down || Mouse.End)
+            { CancelDevice(); return; }
+            Press=int32(Extra[I]);
+        }
     }
     if (Press==INDEX_NONE && !Held) return;
     if (PC.WasInputKeyJustPressed(EKeys::G) || PC.WasInputKeyJustPressed(EKeys::Gamepad_Special_Left) ||
@@ -91,7 +119,7 @@ void AWayfinderHUD::DispatchDevices()
         PC.WasInputKeyJustPressed(EKeys::Six) || PC.WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick) ||
         FFieldAccess::Read(PC).BlocksNewInteraction())
     {
-        if (Held || Mouse.Start) CancelDevice();
+        if (Held || Mouse.Start || Armed) CancelDevice();
         return;
     }
     const auto* Pawn=PC.GetCharacter();
@@ -124,6 +152,21 @@ void AWayfinderHUD::DispatchDevices()
         return;
     }
     if (!DeviceReady()) { CancelDevice(); return; }
+    if (Armed)
+    {
+        if (Press==int32(Action::Start)) { CancelDevice(); return; }
+        if (!CutterActive() || FScreenshotRequest::IsScreenshotRequested()) return;
+        if (Press>int32(Action::Cancel)) { CutterInput(Action(Press)); return; }
+        if (Press!=int32(Action::Use) && Press!=int32(Action::Previous) &&
+            Press!=int32(Action::Next)) return;
+    }
+    else if (Press==int32(Action::Start) &&
+        (PC.IsInputKeyDown(EKeys::LeftShift) || PC.IsInputKeyDown(EKeys::RightShift)))
+    {
+        if (!DeviceActive() && !PC.GrappleInHand() && !FScreenshotRequest::IsScreenshotRequested() &&
+            FFieldDevices::EquipCutter(PC)) CutterOwner=&PC;
+        return;
+    }
     if (Press!=int32(Action::Use)) {DeviceInput(Action(Press));return;}
     if (SamePress) return;
     LastDeviceUse=GFrameCounter;
@@ -133,7 +176,7 @@ void AWayfinderHUD::DispatchDevices()
         DragByMouse=Mouse.Start;
         Follow(true);
     }
-    else if (!Mouse.Start && !Consumed && !DeviceActive()) UseFieldTarget();
+    else if (!Armed && !Mouse.Start && !Consumed && !DeviceActive()) UseFieldTarget();
 }
 
 void AWayfinderHUD::BeginPlay()

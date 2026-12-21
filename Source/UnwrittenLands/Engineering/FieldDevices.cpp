@@ -766,7 +766,7 @@ void UFieldRuntime::Tick(float Seconds)
     if (Spool)
     {
         Spool->Step(Machine,Seconds);
-        if (!Spool->Runs.Num()) Spool.Reset();
+        if (!Spool->Runs.Num() && !Spool->Tool.Binding) Spool.Reset();
     }
     if (!Machine) return;
     if (!Machine->Valid()) {EndSession();return;}
@@ -891,6 +891,62 @@ bool FFieldDevices::ReadCircuit(APlayerController& PC,FCircuit& Out)
     Out=T;
     return true;
 }
+// Called only by Cutter169.inl in the private review. Never refreshes an
+// offer or changes the selected wire. The next action uses the visible HUD.
+bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)
+{
+    const auto* RT=FieldFor(PC);
+    if (!RT || !RT->Spool || !CutterHeld(PC)) return false;
+    const auto& Store=*RT->Spool;
+    const auto& Tool=Store.Tool;
+    const auto& V=Tool.Last;
+    if (!V.Ticket || V.Binding!=Tool.Binding || V.Pin!=-5 || GFrameCounter-Tool.Painted>1) return false;
+    int32 Wires=0;
+    uint32 Jumper=0;
+    double DirectCm=0.;
+    if (RT->Machine)
+    {
+        const auto& Rig=*RT->Machine;
+        if (!Rig.Valid() || Rig.Driver.Get()!=&PC || Rig.Group.Bench.C.Power.Turning) return false;
+        const auto& C=Rig.Group.Bench.C;
+        Wires=C.Built.Wires;
+        if (Wires==1)
+        {
+            Jumper=C.Built.Cables[0].Id;
+            DirectCm=C.Built.Cables[0].CutCm;
+            if (Index==-2)
+            {
+                Ingenuity::Forge::Spatial::Polyline Curve;
+                if (!Rig.Art.ReadLead(C,0,Curve)) return false;
+                Aim=Rig.World(Curve[Curve.size()/2]);
+                return !Aim.ContainsNaN();
+            }
+        }
+    }
+    if (Index>=0)
+    {
+        if (!Store.Runs.IsValidIndex(Index)) return false;
+        const auto& R=Store.Runs[Index];
+        if (!R->Valid() || !R->Closed || R->Route().Count!=1) return false;
+        Aim=FieldCableTool::World(R->Bodies[0].Nodes[6]);
+        return !Aim.ContainsNaN();
+    }
+    if (Index!=-1) return false;
+    const auto* D=V.Cutter.IsSet() ? &V.Cutter.GetValue() : nullptr;
+    UE_LOG(LogTemp,Display,TEXT("SNIP_VIEW tool=%llu id=%llu revision=%llu ticket=%llu quoted=%d metres=%.12f clips=%d core=%d runs=%d wires=%d jumper=%u direct=%.12f"),
+        V.Binding,V.Subject,V.Revision,V.Ticket,int(D && D->Confirming),D ? D->LengthM : 0.,
+        D ? D->Clips : 0,D ? D->Number : 0,Store.Runs.Num(),Wires,Jumper,DirectCm);
+    for (int I=0;I<Store.Runs.Num();++I)
+    {
+        const auto& R=Store.Runs[I];
+        if (!R->Valid() || !R->Closed || R->Driver.Get()!=&PC) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_PIECE slot=%d id=%llu revision=%llu metres=%.12f clips=%d count=%d area0=%.3f"),
+            I,R->Id,R->Terminals.Seen().Revision,.01*R->Terminals.LengthCm(),
+            FieldCableTool::Cut::Clips(R->Route()),R->Count(),
+            Ingenuity::Forge::Copper::StockFor(R->Terminals.Gauge(1)).AreaMM2);
+    }
+    return true;
+}
 bool FFieldDevices::ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
     double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed)
 {
@@ -921,6 +977,34 @@ bool FFieldDevices::RollPoint(APlayerController& PC,int32 SpanIndex,int32 Node,F
     return !WorldCm.ContainsNaN();
 }
 #endif
+
+bool FFieldDevices::EquipCutter(APlayerController& PC)
+{
+    auto* R=FieldFor(PC);
+    auto* Host=Cast<AHorizonController>(&PC);
+    if (!R || !Host || !FieldDeviceDetail::Eligible(PC) || Host->GrappleInHand() ||
+        Host->IsRefittingReel() || (R->Spool && (R->Spool->Active || R->Spool->Tool.Binding))) return false;
+    const auto State=Host->LocalWalkState();
+    if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return false;
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        Board && (Board->Active(PC) || Board->WireBinding(PC))) return false;
+    if (R->Machine && (!R->Machine->Valid() || R->Machine->Driver.Get()!=&PC ||
+        R->Machine->Mode!=WayfinderII::EDevicePhase::Idle)) return false;
+    if (!R->Spool) R->Spool=MakeShared<FFieldSpool>();
+    if (!R->Spool->Tool.Equip(PC)) return false;
+    R->Spool->Hovered.Reset();
+    return true;
+}
+bool FFieldDevices::CutterHeld(APlayerController& PC)
+{
+    const auto* R=FieldFor(PC);
+    return R && R->Spool && R->Spool->Tool.Ready(PC);
+}
+void FFieldDevices::StowCutter(APlayerController& PC)
+{
+    auto* R=FieldFor(PC);
+    if (R && R->Spool && R->Spool->Tool.Owner.Get()==&PC) R->Spool->Tool.Stow();
+}
 
 static bool SelectRoll(APlayerController& PC,TSharedPtr<FFieldSpool>& Store,const TSharedPtr<FGroundMachine>& Rig,
     Ingenuity::Forge::Cable::Path::Material Material)
@@ -959,6 +1043,12 @@ WayfinderII::FDeviceReply FFieldDevices::Adjust(APlayerController& PC,const Wayf
 WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
+    if (Runtime && Runtime->Spool && Runtime->Spool->Tool.Binding)
+    {
+        if (CutterHeld(PC)) return Runtime->Spool->Tool.Paint(PC,*Runtime->Spool,Runtime->Machine);
+        StowCutter(PC);
+        return {};
+    }
     if (!Runtime || !FieldDeviceDetail::Eligible(PC)) return {};
     if (Runtime->Spool && Runtime->Spool->Active)
     {
@@ -1001,6 +1091,13 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     if (!Runtime || !Host || !Eligible(PC)) return Denied(TEXT("Stand on firm ground in solo play"));
     const auto State=Host->LocalWalkState();
     if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return Denied(TEXT("Finish arriving first"));
+    if (Runtime->Spool && Runtime->Spool->Tool.Binding)
+    {
+        if (!CutterHeld(PC)) {StowCutter(PC);return Denied(TEXT("Cutter unavailable"));}
+        if (Seen.Pin!=-5) return Denied(TEXT("Stow the cutter first"));
+        return Runtime->Spool->Tool.Send(PC,*Runtime->Spool,Runtime->Machine,Seen,Key);
+    }
+    if (Seen.Pin==-5) return Denied(TEXT("Equip the cutter first"));
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
     {
         if (Seen.Pin!=-3 || Key!=Action::Use || Seen.Phase!=Phase::Wire ||
@@ -1061,6 +1158,7 @@ void FFieldDevices::Retire(APlayerController& PC)
     auto* Runtime=FieldFor(PC);
     if (Runtime)
         if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->CancelWire(PC,Board->WireBinding(PC));
+    StowCutter(PC);
     if (Runtime && ((Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) ||
         (Runtime->Spool && Runtime->Spool->Runs.Num() && Runtime->Spool->Runs[0]->Driver.Get()==&PC)))
         Runtime->EndSession();

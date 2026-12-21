@@ -2589,6 +2589,7 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
 #include "WorkshopFieldReview.inl"
 #if UE_BUILD_DEVELOPMENT
 #include "CableSectionReview.inl"
+#include "../../../../Tests/Ingenuity/Cutter169.inl"
 #endif
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
     if (Command==TEXT("BenchProbe")) return Tap(EKeys::P);

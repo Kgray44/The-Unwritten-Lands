@@ -29,6 +29,7 @@ struct FFieldDevices
     static bool RollTip(APlayerController& PC,int32 Side,int32 Number,FVector& WorldCm);
     static bool FieldPart(APlayerController& PC,Ingenuity::Forge::Kind Wanted,uint32& Id,
         FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base);
+    static bool InspectCuts(APlayerController& PC,int32 Index,FVector& Aim);
     static bool ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
         double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed);
     static bool RollPoint(APlayerController& PC,int32 SpanIndex,int32 Node,FVector& WorldCm);
@@ -37,5 +38,8 @@ struct FFieldDevices
     static bool PrepareWire(APlayerController& PC,Ingenuity::Forge::Copper::Grade Stock);
     static WayfinderII::FDeviceReply Adjust(APlayerController& PC,const WayfinderII::FDeviceView& Seen,bool Released);
     static void Cancel(APlayerController& PC,uint64 Binding);
+    static bool EquipCutter(APlayerController& PC);
+    static bool CutterHeld(APlayerController& PC);
+    static void StowCutter(APlayerController& PC);
     static void Retire(APlayerController& PC);
 };

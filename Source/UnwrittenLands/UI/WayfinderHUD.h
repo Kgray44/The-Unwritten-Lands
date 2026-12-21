@@ -87,6 +87,10 @@ private:
     TOptional<uint64> LastDeviceUse;
     bool DragByMouse=false;
     bool DeviceAdjusting() const;
+    bool CutterInput(WayfinderII::EDeviceInput Action);
+    bool CutterActive() const;
+    TWeakObjectPtr<APlayerController> CutterOwner;
+    void PutAwayCutter();
     void AdjustDevice(bool Released);
     bool DeviceReady() const;
     bool DrawDevice();

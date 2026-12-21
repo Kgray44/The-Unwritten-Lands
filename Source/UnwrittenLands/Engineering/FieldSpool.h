@@ -66,6 +66,10 @@ struct Run
     FVector2D PressOffset=FVector2D::ZeroVector;
     bool Closed=false,Editing=true;
     int FirstCore=0;
+    bool FreeTip(const C::Pivot& Tip) const
+    {
+        return Tip.Hanging && !Tip.Clip && Tip.Hit.Mount.Id && !Tip.Hit.Mount.Revision;
+    }
     double SurveyDebt=0.;
     bool Valid() const
     {
@@ -211,7 +215,7 @@ struct Run
         const auto Rig=Ground.Pin();
         return Rig ? CM(Rig->World(V)) : P{};
     }
-    double MeasureCm(const C::Support& Bank,int Core,const F::Part& Part,int Pin) const
+    double MeasureCm(const C::Support& Bank,int Core,const F::Part& Part,int Pin,FString* Why=nullptr) const
     {
         const auto& Path=Route();
         const int Side=Path.Pins[0].Hit.Mount.Id==Bank.Id ? 0 : 1;
@@ -232,10 +236,47 @@ struct Run
         {
             const auto A=World(Curve[I-1]),B=World(Curve[I]);
             for (auto Channel:{ECC_Visibility,ECC_Pawn})
-                if (Actor->GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,Channel,Ball,Q)) return -1.;
+            {
+                if (!Actor->GetWorld()->SweepTestByChannel(A,B,FQuat::Identity,Channel,Ball,Q)) continue;
+                // Identify a blocker only on a failed candidate. Never
+                // substitute this diagnostic for the physical veto.
+                if (Why)
+                {
+                    *Why=TEXT("Something blocks the lead path");
+                    FHitResult Hit;
+                    if (Actor->GetWorld()->SweepSingleByChannel(Hit,A,B,FQuat::Identity,Channel,Ball,Q) &&
+                        Hit.GetComponent())
+                    {
+                        if (Hit.GetComponent()==Rig->BeltGuard.Get()) *Why=TEXT("The drive belt blocks this lead");
+                        else if (Cast<UGenesisTerrain>(Hit.GetComponent())) *Why=TEXT("The lead would pass through the ground");
+                        for (int J=0;J<Rig->Group.Count;++J) if (Hit.GetComponent()==Rig->Feet[J].Case.Get())
+                        {
+                            const auto& Stand=Rig->Group.Installed[J];
+                            *Why=FString::Printf(TEXT("%s %u blocks this lead"),
+                                UTF8_TO_TCHAR(F::Name(Stand.Type)),Stand.Item);
+                            break;
+                        }
+                    }
+                }
+                return -1.;
+            }
         }
         return C::Art::TailCm(Path,Side,Core,Tip);
     }
+    // The diagnostic belongs only to this attempted post, never the
+    // installation or the next ticket. Use the same endpoint resolver.
+    struct TrialLead
+    {
+        const Run& Wire;
+        FString& Why;
+        bool Current(const C::Support& S0) const {return Wire.Current(S0);}
+        bool FreeTip(const C::Pivot& Tip) const {return Tip.Hanging && !Tip.Clip && Tip.Hit.Mount.Id && !Tip.Hit.Mount.Revision;}
+        P WorldPoint(F::Vec V) const {return Wire.WorldPoint(V);}
+        double MeasureCm(const C::Support& Bank,int Core,const F::Part& Part,int Pin) const
+        {
+            return Wire.MeasureCm(Bank,Core,Part,Pin,&Why);
+        }
+    };
     bool Ray(FVector& Camera,FVector& Direction) const
     {
         return Valid() && FieldDeviceDetail::Eligible(*Driver.Get()) &&
@@ -268,17 +309,18 @@ struct Run
         };
         return Pick.PressScreen(Route(),Bodies,Centre,9.,Project) && Sight(Camera,World(Pick.Selection()->At));
     }
-    int BankAt(FVector Camera,FVector Dir,int& Core) const
+    double BankGap=0.,BankDepth=0.;
+    int BankAt(FVector Camera,FVector Dir,int& Core)
     {
         int Index=-1;
-        double Best=6.;
+        BankGap=6.; BankDepth=1.e10;
         for (int Side=0;Side<2;++Side) for (int N=0;N<=Count();++N)
         {
             const auto A=N ? World(C::Art::Tip(Route(),Side,N)) : World(Terminals.Bank(Side)->At);
             const auto D=A-Camera;
             const double Along=D.Dot(Dir),Gap=(D-Dir*Along).Size();
-            if (Along>0. && Gap<Best && Sight(Camera,A))
-            {Index=Side;Core=N ? N : 1;Best=Gap;}
+            if (Along>0. && (Gap<BankGap || (Gap==BankGap && Along<BankDepth)) && Sight(Camera,A))
+            {Index=Side;Core=N ? N : 1;BankGap=Gap;BankDepth=Along;}
         }
         return Index;
     }
@@ -318,6 +360,7 @@ struct Run
             if (Selected>=0 && BankHit<0)
             {
                 const auto* Tail=Terminals.Read(Selected,Number);
+                Info.Connected=Tail->PartId!=0;
                 const auto Start=World(C::Art::Tip(Route(),Selected,Number));
                 V.OriginCm=Start;
                 Info.Number=Number;
@@ -332,7 +375,9 @@ struct Run
                         V.Subject=Tail->PartId; V.AimCm=World(Tail->Post); Post=Tail->Pin;
                         V.Part=FString::Printf(TEXT("Connected to post %d"),Post);
                     }
-                    if (Rig && Rig->Valid() && Rig->Mode==Phase::Idle && !Tail->PartId && Sight(Camera,Start))
+                    const bool CanReach=!Tail->PartId && Sight(Camera,Start);
+                    if (!Tail->PartId && !CanReach) V.Reason=TEXT("Keep the selected cable end in sight and within reach");
+                    if (Rig && Rig->Valid() && Rig->Mode==Phase::Idle && CanReach)
                     {
                         const auto& Group=Rig->Group;
                         const auto& L=Group.Bench.C.Built;
@@ -349,13 +394,19 @@ struct Run
                                 Post=Pick.Pin;
                                 V.Subject=Pick.Item;V.AimCm=A;
                                 auto Candidate=Terminals;
-                                if (Group.Editing(LayoutSeen).Status==S::Result::Available &&
-                                    Candidate.Set(Candidate.Seen(),L,Selected,Number,Pick.Item,Post,*this))
+                                TrialLead Preview{*this,V.Reason};
+                                V.Reason=TEXT("Check the selected end and post");
+                                if (Group.Editing(LayoutSeen).Status!=S::Result::Available)
+                                    V.Reason=TEXT("Stop the rig before connecting a lead");
+                                else if (Candidate.Set(Candidate.Seen(),L,Selected,Number,Pick.Item,Post,Preview))
                                 {
                                     Allow(V,TEXT("Connect conductor"));
                                     V.Part=FString::Printf(TEXT("%s   Post %d"),UTF8_TO_TCHAR(F::Name(L.Parts[I].Type)),Post);
                                 }
-                                else V.Reason=TEXT("Stop the rig and clear the tail path");
+                            }
+                            else
+                            {
+                                V.Reason=TEXT("Move closer with a clear view of the post");
                             }
                         }
                     }
@@ -422,7 +473,7 @@ struct Run
     bool Anchored() const
     {
         const auto& Path=Route();
-        if (Path.Ticket) for (int I=0;I<=Path.Count;++I) if (!Current(Path.Pins[I].Hit)) return false;
+        if (Path.Ticket) for (int I=0;I<=Path.Count;++I) if (!Path.Present(*this,I)) return false;
         return true;
     }
     Answer Adjust(const View& Seen,bool Released)
@@ -535,7 +586,17 @@ struct Run
             if (!Terminals.Read(0,I)->PartId || !Terminals.Read(1,I)->PartId) continue;
             if (K>=Used) return false;
             Out[N]=Wires[K++];
-            Out[N++].Id=F::Train::CoreBase+FirstCore+I;
+            // Sibling cuts retain the same stock slots. A reconnected
+            // sibling needs a distinct live branch in this graph build.
+            unsigned Slot=unsigned(FirstCore+I);
+            for (int Retry=0;Retry<F::Train::MaxCores;++Retry)
+            {
+                bool UsedHere=false;
+                for (int J=0;J<N;++J) if (Out[J].Id==F::Train::CoreBase+Slot) UsedHere=true;
+                if (!UsedHere) break;
+                Slot=Slot%F::Train::MaxCores+1;
+            }
+            Out[N++].Id=F::Train::CoreBase+Slot;
         }
         return K==Used;
     }
@@ -597,6 +658,8 @@ struct Run
 };
 }
 
+#include "FieldCut.h"
+
 // Independent of whether the player has mounted a field device yet.
 // A field rig, if present, remains the only circuit and clock owner.
 struct FFieldSpool
@@ -605,17 +668,24 @@ struct FFieldSpool
     using View=FieldCableTool::View;
     using Answer=FieldCableTool::Answer;
     using Action=FieldCableTool::Action;
+    FieldCableTool::Scissors Tool;
     TArray<TSharedPtr<Run>> Runs;
     TSharedPtr<Run> Active,Hovered;
     bool Begin(APlayerController& PC,FieldCableTool::C::Path::Material Stock)
     {
-        if (Active) return false;
+        if (Active || Tool.Binding || Runs.Num()>=16) return false;
         auto Candidate=MakeShared<Run>(Stock);
+        unsigned Used=0;
+        int Spans=0;
         for (const auto& Item:Runs)
         {
             if (!Item->Valid() || Item->Driver.Get()!=&PC) return false;
-            Candidate->FirstCore=FMath::Max(Candidate->FirstCore,Item->FirstCore+Item->Count());
+            Used|=((1u<<Item->Count())-1u)<<Item->FirstCore;
+            Spans+=Item->Route().Count;
         }
+        if (Spans>5*FieldCableTool::C::Path::Max) return false;
+        const unsigned Mask=(1u<<Candidate->Count())-1u;
+        while (Candidate->FirstCore<6 && (Used&(Mask<<Candidate->FirstCore))) ++Candidate->FirstCore;
         if (Candidate->Count()+Candidate->FirstCore>6 || Candidate->Route().RadiusCm()<=0.) return false;
         if (!Candidate->Open(PC)) {Candidate->Destroy();return false;}
         Runs.Add(Candidate);Active=Candidate;Hovered.Reset();
@@ -623,6 +693,7 @@ struct FFieldSpool
     }
     void Cancel(APlayerController& PC,uint64 Binding)
     {
+        if (Binding && Binding==Tool.Binding && Tool.Owner.Get()==&PC) {Tool.Stow();return;}
         if (!Active || Active->Driver.Get()!=&PC || !Binding || Binding!=Active->Binding) return;
         if (!Active->Closed) {Active->Destroy();Runs.RemoveSingle(Active);}
         else
@@ -656,9 +727,10 @@ struct FFieldSpool
             if (!R->Closed || !R->Valid() || R->Driver.Get()!=&PC) continue;
             R->Ground=Rig;
             const auto V=R->Paint();
-            if (V.Relevant) {Hovered=R;return V;}
+            if (V.Relevant && (!Hovered || R->BankGap<Hovered->BankGap ||
+                (R->BankGap==Hovered->BankGap && R->BankDepth<Hovered->BankDepth))) Hovered=R;
         }
-        return {};
+        return Hovered ? Hovered->Last : View{};
     }
     bool Apply(FGroundMachine& Rig)
     {
@@ -737,6 +809,8 @@ struct FFieldSpool
     }
     void Step(const TSharedPtr<FGroundMachine>& Rig,double Dt)
     {
+        if (Tool.Binding && (!Tool.Owner.IsValid() || GFrameCounter-Tool.Painted>4 ||
+            !Tool.Ready(*Tool.Owner.Get()))) Tool.Stow();
         if (Active && Active->Valid() && (GFrameCounter-Active->Painted>2 ||
             (!FieldDeviceDetail::Eligible(*Active->Driver.Get()) && GFrameCounter>Active->Painted+1)))
             Cancel(*Active->Driver.Get(),Active->Binding);
@@ -773,6 +847,7 @@ struct FFieldSpool
     }
     void Destroy()
     {
+        Tool.Stow();
         for (auto& R:Runs) R->Destroy();
         Runs.Reset();Active.Reset();Hovered.Reset();
     }

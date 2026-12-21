@@ -16,6 +16,9 @@ struct Pivot
     Surface Hit{};
     Flex::Point At{}; // centre of the insulated run
     bool Clip=false;
+    // Only an end of a severed span may hang straight down under its
+    // remaining support. No surface, clip or ground rights at that end.
+    bool Hanging=false;
     bool operator==(const Pivot&) const=default;
 };
 inline bool Seat(const Surface& Hit,double RadiusCm,Pivot& Out)
@@ -43,6 +46,9 @@ struct Path
     int Count=0;
     std::array<Pivot,Max+1> Pins{};
     std::array<double,Max> LengthCm{};
+    // Preserve fitted ferrules, including any attached lead length, when
+    // the remaining section changes direction after a physical cut.
+    std::array<Flex::Point,2> Exit{};
     bool operator==(const Path&) const=default;
     // Geometry reuse only. Never authorizes an edit or skips a clearance check.
     bool SameSpan(const Path& Other,int I) const
@@ -66,14 +72,28 @@ struct Path
     {
         const double R=RadiusCm();
         if (!Ticket || !Revision || Count<1 || Count>Max || R<=0.) return false;
+        for (auto V:Exit) if (!Flex::ContactDetail::FiniteCm(V)) return false;
         for (int I=0;I<=Count;++I)
         {
-            Pivot Expected;
-            if (!Seat(Pins[I].Hit,R,Expected) || Expected!=Pins[I]) return false;
+            const auto& Pin=Pins[I];
+            if (Pin.Hanging)
+            {
+                if ((I!=0 && I!=Count) || Pin.Clip || Pin.Hit.Tree || !Pin.Hit.Mount.Id ||
+                    Pin.Hit.Mount.Revision || Pin.Hit.Mount.At!=Pin.At ||
+                    Pin.Hit.Normal!=Flex::Point{0.,0.,1.} || !Flex::ContactDetail::FiniteCm(Pin.At)) return false;
+                const auto& Fix=Pins[I ? I-1 : 1];
+                if (Fix.Hanging || !Fix.Clip ||
+                    Pin.At!=Fix.At-Flex::Point{0.,0.,LengthCm[I ? I-1 : 0]}) return false;
+            }
+            else
+            {
+                Pivot Expected;
+                if (!Seat(Pin.Hit,R,Expected) || Expected!=Pin) return false;
+            }
             if (I==0) continue;
             const double Span=(Pins[I].At-Pins[I-1].At).Size(),Paid=LengthCm[I-1];
             if (!(Span>2.*R && Flex::ContactDetail::FiniteCm(Paid) &&
-                  Paid>=Span && Paid<=Roll::MaxSpanCm)) return false;
+                  (Paid>=Span || ((Pins[I].Hanging || Pins[I-1].Hanging) && Span-Paid<1.e-7)) && Paid<=Roll::MaxSpanCm)) return false;
         }
         return true;
     }
@@ -83,10 +103,17 @@ struct Path
         return Shape(Index,Body);
     }
     template<class Owner>
+    bool Present(Owner& Host,int I) const
+    {
+        if (!Pins[I].Hanging) return Host.Current(Pins[I].Hit);
+        if constexpr (requires {Host.FreeTip(Pins[I]);}) return Host.FreeTip(Pins[I]);
+        return false;
+    }
+    template<class Owner>
     bool Check(Owner& Host) const
     {
         if (!Valid()) return false;
-        for (int I=0;I<=Count;++I) if (!Host.Current(Pins[I].Hit)) return false;
+        for (int I=0;I<=Count;++I) if (!Present(Host,I)) return false;
         const double R=RadiusCm();
         Flex::Span<Links> Body;
         for (int I=0;I<Count;++I)

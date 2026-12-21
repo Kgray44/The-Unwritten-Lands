@@ -142,6 +142,11 @@ struct Art final
         Seen=Mark;
         return true;
     }
+public:
+    static bool FreshEnd(const Path& Route,int Side,int Number,Trace& Out)
+    {
+        return Fan(Route,Side,Number,Out);
+    }
 private:
     std::array<TUniquePtr<FStrandMesh>,Path::Max> Tubes{};
     TWeakObjectPtr<UProceduralMeshComponent> Fittings;
@@ -182,7 +187,7 @@ private:
         const auto& Pin=Route.Pins[Side ? Route.Count : 0];
         const auto Other=Route.Pins[Side ? Route.Count-1 : 1].At;
         const auto N=V(Pin.Hit.Normal).GetSafeNormal();
-        const auto D=Along(V(Pin.At-Other),N);
+        const auto D=Along(V(Route.Exit[Side]==Point{} ? Pin.At-Other : Route.Exit[Side]),N);
         const auto Spread=(N^D)*(3.2*(Number-.5*(Cores(Route)+1)));
         P[0]=Pin.At;
         P[1]=P[0]+Cm(D*1.9+N*.61+Spread*.16);
@@ -244,7 +249,8 @@ private:
         }
         if (End)
         {
-            const auto Exit=I ? D : -D;
+            const auto Heading=Route.Exit[I ? 1 : 0];
+            const auto Exit=Heading==Point{} ? (I ? D : -D) : Along(V(Heading),N);
             Turn(G,C+Exit*.55,C+Exit*1.67,R+.15,Millwright::Gunmetal,16);
             Turn(G,C+Exit*1.12,C+Exit*1.46,R+.22,Millwright::Bronze,16);
         }
