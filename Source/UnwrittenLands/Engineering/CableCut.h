@@ -27,7 +27,7 @@ inline double Slack(const Path& P)
     return S;
 }
 // Material coordinates, not the projected chord or stretched length.
-// Each link carries one twelfth of its span's paid stock.
+// A surveyed span has individual stations. Free spans pay out uniformly.
 inline bool Locate(const Path& P,const Grip& G,Interval& Out)
 {
     if (!P.Valid() || G.Span<0 || G.Span>=P.Count || G.Link<0 || G.Link>=P.Links ||
@@ -35,7 +35,8 @@ inline bool Locate(const Path& P,const Grip& G,Interval& Out)
     Interval D;
     D.Span=G.Span;
     const double Full=P.LengthCm[G.Span],Min=2.*P.RadiusCm()+.01;
-    D.LeftCm=Full*((G.Link+G.Fraction)/P.Links);
+    D.LeftCm=P.Beds[G.Span] ? P.Beds[G.Span]->Distance(G.Link,G.Fraction) :
+        Full*((G.Link+G.Fraction)/P.Links);
     if (D.LeftCm<=Min || Full-D.LeftCm<=Min)
     {
         const int Pin=G.Span+(D.LeftCm>Full*.5);
@@ -73,11 +74,13 @@ bool Divide(const Path& Original,const Grip& Hit,Key A,Key B,Settle SeatBoth,Pat
     {
         L.Pins[I]=Original.Pins[I];
         L.LengthCm[I]=Original.LengthCm[I];
+        if (I+1<L.Count || D.PivotIndex>=0) L.Beds[I]=Original.Beds[I];
     }
     for (int I=0;I<R.Count;++I)
     {
         R.Pins[I+1]=Original.Pins[Start+I+1];
         R.LengthCm[I]=Original.LengthCm[Start+I];
+        if (I) R.Beds[I]=Original.Beds[Start+I];
     }
     L.LengthCm[L.Count-1]=D.LeftCm; R.LengthCm[0]=D.RightCm;
     L.Exit[0]=Outlet(Original,0); R.Exit[1]=Outlet(Original,1);

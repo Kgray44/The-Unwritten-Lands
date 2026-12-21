@@ -49,6 +49,7 @@ struct Scissors
         C::Grip At{};
         Cut::Interval Measure{};
         bool Inside=false;
+        double GapCm=1.e10;
         F::Wire Direct{};
         bool Signal=false;
         uint64 Target() const {return Wire ? Wire->Id : Direct.Id ? (uint64(1)<<61)|Direct.Id : 0;}
@@ -61,6 +62,7 @@ struct Scissors
         if (!PC.GetCharacter() || !GazeInteraction::Centre(PC,Camera,Dir) || !Dir.IsNormalized() || Camera.ContainsNaN()) return H;
         const auto Eye=PC.GetCharacter()->GetPawnViewLocation();
         double Best=1.e10,Nearest=1.e10;
+        bool Far=true;
         // The jacket can be read at terminal range. Direct leads and
         // actual cuts still require the original hand reach.
         constexpr double ReadCm=350.;
@@ -75,11 +77,14 @@ struct Scissors
             if (!(Along>1.)) return false;
             const double Gap=FMath::Max(0.,(V-Dir*Along).Size()-Radius);
             const double AimCm=R ? FMath::Clamp(Along*.018,1.7,5.) : 1.7;
-            if (Gap>AimCm || Gap>Best || (Gap==Best && Along>=Nearest)) return false;
+            if (Gap>AimCm) return false;
             const auto At=Start+(End-Start)*T;
-            if ((World(At)-Eye).Size()>(R ? ReadCm : 185.) ||
+            const double Distance=(World(At)-Eye).Size();
+            const bool BeyondHand=!InspectOnly && Distance>185.;
+            if ((BeyondHand && !Far) || (BeyondHand==Far && (Gap>Best || (Gap==Best && Along>=Nearest)))) return false;
+            if (Distance>(R ? ReadCm : 185.) ||
                 !(R ? R->Sight(Camera,World(At)) : Rig->Visible(Camera,World(At)))) return false;
-            Best=Gap; Nearest=Along; Grip={I,J,T,At};
+            Far=BeyondHand; Best=Gap; Nearest=Along; Grip={I,J,T,At};
             return true;
         };
         for (const auto& R:Spool.Runs)
@@ -96,6 +101,7 @@ struct Scissors
                     if (Closer(Points[J],Points[J+1],Radius,R.Get(),I,J,H.At)) H.Wire=R;
             }
         }
+        H.GapCm=Best;
         if (H.Wire) H.Inside=Cut::Locate(H.Wire->Route(),H.At,H.Measure);
         if (InspectOnly || !Rig || Rig->Driver.Get()!=&PC || !Rig->Valid() || Rig->Mode!=Phase::Idle) return H;
         const auto& Bench=Rig->Group.Bench;
@@ -245,7 +251,7 @@ struct Scissors
         V.Binding=Binding; V.Ticket=Key(); V.Phase=Phase::Wire; V.Pin=-5; V.Relevant=true;
         V.Part=TEXT("Wire cutter"); V.Reason=TEXT("Aim at a wire between posts or a laid wire or cable");
         const auto H=Pick(PC,Spool,Rig);
-        if (!H.Target())
+        if (!H.Target() || (InspectOnly && Spool.Hovered && Spool.Hovered->BankGap<=H.GapCm))
         {
             Removal.Clear(); Section=0;
             if (InspectOnly) V={};
@@ -308,7 +314,8 @@ struct Scissors
     // The released ends need real resting places. A drop can stop on a
     // measured ground support or at full extension below a retained clip.
     // No new clamp is created by cutting in midair.
-    static bool Rest(const Run& Old,P At,const C::Pivot& Fixed,double Paid,Contact& Seat,C::Pivot& Tip)
+    static bool Rest(const Run& Old,P At,const C::Pivot& Fixed,double Paid,Contact& Seat,C::Pivot& Tip,
+                     int Side=0)
     {
         if (Fixed.Hanging) return false;
         const double Radius=Old.Route().RadiusCm();
@@ -335,8 +342,26 @@ struct Scissors
             Candidate.Seat={{Key(),Old.Id,CM(H.ImpactPoint)},CM(H.ImpactNormal),false};
             C::Pivot Next;
             if (!C::Seat(Candidate.Seat,Radius,Next) || Next.Clip ||
-                (Next.At-Fixed.At).Size()>Paid || (Next.At-Fixed.At).Size()<=2.*Radius ||
-                !Old.Clear(At,Next.At,Radius)) continue;
+                (Next.At-Fixed.At).Size()>Paid || (Next.At-Fixed.At).Size()<=2.*Radius) continue;
+            if (!Old.Clear(At,Next.At,Radius))
+            {
+                if (Fixed.Stud || Fixed.Clip) continue;
+                // A short released end may pull up over a small crown.
+                // All three sweeps must clear, including the return to bed.
+                const P Up{0.,0.,std::min({In*.5,2.*Radius+1.,Paid*.12})};
+                if (!Old.Clear(At,At+Up,Radius) || !Old.Clear(At+Up,Next.At+Up,Radius) ||
+                    !Old.Clear(Next.At+Up,Next.At,Radius)) continue;
+            }
+            if (!Fixed.Stud && !Fixed.Clip)
+            {
+                C::Path Leg;
+                Leg.Stock=Old.Route().Stock; Leg.Count=1;
+                Leg.Pins[Side]=Fixed; Leg.Pins[1-Side]=Next;
+                Leg.LengthCm[0]=Paid;
+                // Do not accept the first reachable point until the full
+                // released leg fits over the floor on its own paid stock.
+                if (!Old.BedSpan(Leg,0,Run::Pay::Severed,&Candidate)) continue;
+            }
             Seat=Candidate; Tip=Next;
             return true;
         }
@@ -348,7 +373,7 @@ struct Scissors
     }
 
     static bool Stage(APlayerController& PC,const TSharedPtr<FGroundMachine>& Rig,const Run& Old,
-        Run& New,const C::Path& Piece,const Contact& Fresh,int Side)
+        Run& New,C::Path Piece,const Contact& Fresh,int Side)
     {
         if (!New.Open(PC)) return false;
         New.Editing=false; New.Ground=Rig; New.FirstCore=Old.FirstCore;
@@ -362,6 +387,8 @@ struct Scissors
             if (!From) return false;
             New.Anchors[I]=*From;
         }
+        const int Span=Side ? 0 : Piece.Count-1;
+        if (Fresh.Seat.Mount.Id && !New.BedSpan(Piece,Span,Run::Pay::Severed)) return false;
         if (!Piece.Check(New) || !New.Install(New.Id,Piece)) return false;
         for (int N=1;N<=Old.Count();++N)
         {
@@ -388,7 +415,13 @@ struct Scissors
         {
             const int Before=Side ? Old.Route().Count-Piece.Count+I : I;
             if (Old.Route().Pins[Before]==Piece.Pins[I] && Old.Route().Pins[Before+1]==Piece.Pins[I+1] &&
-                Old.Route().LengthCm[Before]==Piece.LengthCm[I]) New.Bodies[I]=Old.Bodies[Before];
+                Old.Route().LengthCm[Before]==Piece.LengthCm[I])
+            {
+                New.Bodies[I]=Old.Bodies[Before];
+                const auto& Live=New.Bodies[I].Nodes;
+                for (int J=1;J<=Piece.Links;++J)
+                    if (!New.Clear(Live[J-1],Live[J],Piece.RadiusCm())) return false;
+            }
             else if (!Piece.Seed(I,New.Bodies[I])) return false;
         }
         return New.Model.Draw(New.Actor->GetRootComponent(),New.Finish.Get(),Piece,New.Bodies,&New.Terminals);
@@ -413,7 +446,7 @@ struct Scissors
             C::Path A,B;
             auto Settle=[&](int Side,P Here,const C::Pivot& Hold,double Cm,C::Pivot& Tip)
             {
-                return Rest(Old,Here,Hold,Cm,Ends[Side],Tip);
+                return Rest(Old,Here,Hold,Cm,Ends[Side],Tip,Side);
             };
             int Spans=0;
             for (const auto& R:Spool.Runs) Spans+=R->Route().Count;

@@ -65,7 +65,10 @@ class FDevicePrompt
     {
         // An invalid ground read can hide an outstanding board draft. Release
         // only the previously held binding, never an incoming replacement.
-        if (FieldOffer::Lost(Owned,Active(V),V.Binding)) FFieldDevices::Cancel(PC,Owned);
+        // Keep returns the same reader to idle. Its host already cleared the
+        // quote, so preserve the inspected core and ticket through that read.
+        const bool Kept=V.Pin==-6 && V.Binding==Owned && V.Cutter.IsSet() && !V.Cutter->Confirming;
+        if (!Kept && FieldOffer::Lost(Owned,Active(V),V.Binding)) FFieldDevices::Cancel(PC,Owned);
         Player=&PC;
         Body=PC.GetPawn();
         Owned=Active(V) ? V.Binding : 0;

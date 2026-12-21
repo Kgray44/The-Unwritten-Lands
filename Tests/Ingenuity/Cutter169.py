@@ -6,7 +6,7 @@ import runpy
 
 
 def route(case="cut"):
-    if case not in ("cut", "cutwire", "jumper"):
+    if case not in ("cut", "cutwire", "jumper", "inspect"):
         raise ValueError(case)
     ui = Path(__file__).resolve().parents[1] / "WayfinderII"
     events = []
@@ -19,7 +19,7 @@ def route(case="cut"):
             raise ValueError("changed unpowered jumper route")
     else:
         base = runpy.run_path(str(ui / "RollRoute.py"))["route"]
-        for cmd in base("bundle" if case == "cut" else "single").split(","):
+        for cmd in base("bundle" if case in ("cut", "inspect") else "single").split(","):
             if cmd.endswith(" BenchRollStart"):
                 break
             events.append(cmd)
@@ -53,6 +53,23 @@ def route(case="cut"):
         press("RollCut")
         press("WalkKeyCancel")
     event("SnipOff")
+    if case == "inspect":
+        aim("Middle")
+        event("SnipReadFree")
+        event("Frame", 16)
+        press("RollNext")
+        event("SnipReadFree")
+        press("SnipDelete")
+        event("SnipReadFree")
+        event("Frame", 16)
+        press("SnipKeep")
+        event("SnipReadFree")
+        press("SnipDelete")
+        event("SnipReadFree")
+        press("SnipYes")
+        event("SnipEmpty")
+        event("Frame", 16)
+        return ",".join(events)
     event("SnipShiftDown", 4)
     press("SnipEight")
     event("SnipShiftUp", 16)
@@ -160,7 +177,7 @@ def verify(text, case="cut"):
         chunk = text[mark.end():events[i+1].start() if i+1 < len(events) else None]
         views = re.findall(r"SNIP_VIEW ([^\r\n]+)", chunk)
         pieces = [fields(r) for r in re.findall(r"SNIP_PIECE ([^\r\n]+)", chunk)]
-        if not mark[1].endswith(" BenchSnipRead"):
+        if not mark[1].endswith(" BenchSnipReadFree" if case=="inspect" else " BenchSnipRead"):
             demand(not views and not pieces, "out of order observation")
             continue
         demand(len(views)==1, "missing tool view")
@@ -174,6 +191,16 @@ def verify(text, case="cut"):
         reads.append((v,pieces))
     demand(len({v["tool"] for v,_ in reads})==1 and len({v["ticket"] for v,_ in reads})==len(reads),
            "stale or changed tool")
+    if case=="inspect":
+        demand(len(reads)==5 and text.count("SNIP_EMPTY runs=0")==1 and "CUTTER_DRAW" not in text,
+               "missing hands-free inspection or removal")
+        for i,(v,pieces) in enumerate(reads):
+            demand(len(pieces)==1 and pieces==reads[0][1] and not v["wires"], "section changed")
+            piece=pieces[0]
+            demand(piece["count"]>1 and v["core"]==(1 if not i else 2) and
+                   all(v[k]==piece[k] for k in ("id","revision","metres","clips")) and
+                   v["quoted"]==int(i in (2,4)), "wrong selection or quote")
+        return reads[0][0]["metres"]
     if case=="jumper":
         demand(len(reads)==9, "missing post cutter stage")
         original = reads[0][0]

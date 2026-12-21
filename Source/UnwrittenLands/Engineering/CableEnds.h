@@ -73,7 +73,7 @@ class Ends
         const auto& P=L.Parts[I];
         if (!WireDetail::Accessible(P)) return -1;
         const Vec V=P.Post(T.Pin);
-        if (!P.Pedestal && V.X<WireDetail::Plane) return -1;
+        if (!P.OnStand && !P.Pedestal && V.X<WireDetail::Plane) return -1;
         const auto& S=Banks[Side];
         if constexpr (requires {Host.WorldPoint(V);}) T.Post=Host.WorldPoint(V);
         else T.Post={V.X,V.Y,V.Z};

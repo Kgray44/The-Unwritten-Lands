@@ -54,6 +54,22 @@ struct Path
     // Preserve fitted ferrules, including any attached lead length, when
     // the remaining section changes direction after a physical cut.
     std::array<Flex::Point,2> Exit{};
+    // Optional world-space support for soft, unfastened spans. Retain the
+    // actual material stations so a cut through a bend charges the right
+    // length even after the shared strand has moved under contact.
+    struct Bed
+    {
+        std::array<Flex::Point,Links+1> Nodes{};
+        bool Adjusted=false;
+        double Distance(int Link,double T) const
+        {
+            double D=0.;
+            for (int J=0;J<=Link;++J) D+=(Nodes[J+1]-Nodes[J]).Size()*(J==Link ? T : 1.);
+            return D;
+        }
+    };
+    std::array<std::shared_ptr<const Bed>,Max> Beds{};
+    bool Plain(int I) const {return !Pins[I].Clip && !Pins[I].Stud && !Pins[I].Hanging;}
     bool operator==(const Path&) const=default;
     // Only a severed jumper can have one end fixed directly on a terminal.
     const Pivot* Socket() const
@@ -65,7 +81,7 @@ struct Path
     bool SameSpan(const Path& Other,int I) const
     {
         return Ticket && Ticket==Other.Ticket && I>=0 && I<Max && I<Count && I<Other.Count &&
-            Stock==Other.Stock && LengthCm[I]==Other.LengthCm[I] &&
+            Stock==Other.Stock && Beds[I]==Other.Beds[I] && LengthCm[I]==Other.LengthCm[I] &&
             Pins[I]==Other.Pins[I] && Pins[I+1]==Other.Pins[I+1];
     }
     double RadiusCm() const
@@ -112,6 +128,15 @@ struct Path
                 if (!Seat(Pin.Hit,R,Expected) || Expected!=Pin) return false;
             }
             if (I==0) continue;
+            if (const auto& Rest=Beds[I-1])
+            {
+                if (!Plain(I-1) || !Plain(I) || Rest->Nodes.front()!=Pins[I-1].At ||
+                    Rest->Nodes.back()!=Pin.At) return false;
+                for (int J=1;J<=Links;++J)
+                    if (!Flex::ContactDetail::FiniteCm(Rest->Nodes[J]) ||
+                        !((Rest->Nodes[J]-Rest->Nodes[J-1]).Size()>1.e-6)) return false;
+                if (std::abs(Rest->Distance(Links-1,1.)-LengthCm[I-1])>1.e-5) return false;
+            }
             const double Span=(Pins[I].At-Pins[I-1].At).Size(),Paid=LengthCm[I-1];
             if (!(Span>2.*R && Flex::ContactDetail::FiniteCm(Paid) &&
                   (Paid>=Span || ((Pins[I].Hanging || Pins[I-1].Hanging) && Span-Paid<1.e-7)) && Paid<=Roll::MaxSpanCm)) return false;
@@ -146,6 +171,13 @@ struct Path
         Flex::Span<Links> Body;
         for (int I=0;I<Count;++I)
         {
+            if constexpr (requires {Host.Kept(*this,I);})
+                if (const auto* Live=Host.Kept(*this,I))
+                {
+                    for (int J=1;J<=Links;++J)
+                        if (!Host.Clear(Live->Nodes[J-1],Live->Nodes[J],R)) return false;
+                    continue;
+                }
             if (!Shape(I,Body)) return false;
             for (int J=1;J<=Links;++J)
                 if (!Host.Clear(Body.Nodes[J-1],Body.Nodes[J],R)) return false;
@@ -164,6 +196,11 @@ private:
             Bow=Flex::ContactDetail::Cross(A.Hit.Normal+B.Hit.Normal,B.At-A.At);
         Body={};
         if (!Body.Advance(0.,A.At,B.At,LengthCm[Index],Bow)) return false;
+        if (Beds[Index])
+        {
+            Body.Nodes=Beds[Index]->Nodes;
+            Body.Park();
+        }
         for (auto P:Body.Nodes) if (!Flex::ContactDetail::FiniteCm(P)) return false;
         return std::abs(Body.ArcCm()-LengthCm[Index])<1.e-5;
     }
@@ -235,6 +272,8 @@ public:
         if (!Seat(Hit,Route.RadiusCm(),Next.Pins[I+1])) return false;
         Next.LengthCm[I]=(Next.Pins[I+1].At-Next.Pins[I].At).Size()+SlackCm;
         ++Next.Revision;
+        if constexpr (requires {Host.Drape(Next,I,Balance);})
+            if (SlackCm==0. && !Host.Drape(Next,I,Balance)) return false;
         if (Next.TotalCm()>Balance || !Next.Check(Host)) return false;
         Out=Next;
         return true;

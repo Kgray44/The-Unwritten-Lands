@@ -31,7 +31,7 @@ struct FFieldDevices
         FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base);
     static bool GroundPreview(APlayerController& PC,bool Cancelled);
     static bool InspectLoad(APlayerController& PC,FVector* Aim);
-    static bool InspectCuts(APlayerController& PC,int32 Index,FVector& Aim);
+    static bool InspectCuts(APlayerController& PC,int32 Index,FVector& Aim,bool Passive=false);
     static bool ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
         double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed);
     static bool RollPoint(APlayerController& PC,int32 SpanIndex,int32 Node,FVector& WorldCm);

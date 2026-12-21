@@ -113,6 +113,16 @@ struct Art final
                 {},{},{},{},Fixed.Colors,{},false,false);
         }
         const bool Bundle=std::holds_alternative<Recipe>(Route.Stock);
+        std::array<FVector,Path::Max+1> Bends;
+        Bends.fill(FVector::ZeroVector);
+        for (int I=1;I<Route.Count;++I) if (Route.Plain(I))
+        {
+            const Point At=Route.Pins[I].At;
+            const auto A=V(At-Bodies[I-1].Nodes[Path::Links-1]).GetSafeNormal();
+            const auto B=V(Bodies[I].Nodes[1]-At).GetSafeNormal();
+            Bends[I]=(A+B).GetSafeNormal();
+            if (Bends[I].IsNearlyZero()) Bends[I]=A;
+        }
         for (int I=0;I<Path::Max;++I)
         {
             auto& Tube=Tubes[I];
@@ -134,12 +144,13 @@ struct Art final
                 if (!Mesh) return Reject();
                 Mesh->SetAbsolute(true,true,true);
             }
-            if (New || Tube->Body.Nodes!=Nodes)
+            if (New || Tube->Body.Nodes!=Nodes || Bends[I]!=Previous[I] || Bends[I+1]!=Previous[I+1])
             {
                 Tube->Body.Nodes=Nodes;
-                if (!Tube->Publish()) return Reject();
+                if (!Tube->PublishGround(Bends[I],Bends[I+1])) return Reject();
             }
         }
+        Previous=Bends;
         Last=Route;
         Seen=Mark;
         return true;
@@ -151,6 +162,7 @@ public:
     }
 private:
     std::array<TUniquePtr<FStrandMesh>,Path::Max> Tubes{};
+    std::array<FVector,Path::Max+1> Previous{};
     TWeakObjectPtr<UProceduralMeshComponent> Fittings;
     TWeakObjectPtr<USceneComponent> Parent;
     TWeakObjectPtr<UMaterialInterface> Coating;
@@ -238,8 +250,8 @@ private:
         const double R=Route.RadiusCm();
         const bool End=I==0 || I==Route.Count;
         const auto Sleeve=std::holds_alternative<Recipe>(Route.Stock) ? Rubber() : Dye(Colour::Orange);
-        // Plain ground bends have only the insulated joint. A real clip
-        // gets an anchored plate, twin slotted screws and a saddle band.
+        // Through points on the ground are lengths of one continuous jacket.
+        if (!End && !Pin.Clip) return;
         Turn(G,C-D*.59,C+D*.59,R+.035,Sleeve,14);
         if (Pin.Clip)
         {

@@ -1,6 +1,9 @@
 #include "FieldDevices.h"
 #include "FieldRuntime.h"
 #include "FieldStand.h"
+#if WITH_EDITOR
+#include "../../../Tests/Homestead/CheckVisibleField.h"
+#endif
 #include "../Homestead/FieldAccess.h"
 #include "../Camera/GazeInteraction.h"
 #include "FieldAim.h"
@@ -175,12 +178,33 @@ struct FGroundMachine
     }
     FVector World(Vec P) const {return Base.TransformPosition(FieldDeviceDetail::UEPoint(P));}
     Vec Local(FVector P) const {return FieldDeviceDetail::LocalPoint(Base.InverseTransformPosition(P));}
-    bool Clear(FVector From,FVector To) const
+    bool Clear(FVector From,FVector To) const {return Clear(From,To,Filter());}
+    bool Clear(FVector From,FVector To,const FCollisionQueryParams& Query) const
     {
-        const auto Query=Filter();
         const auto* Scene=Actor->GetWorld();
         return !Scene->LineTraceTestByChannel(From,To,ECC_Visibility,Query) &&
                !Scene->LineTraceTestByChannel(From,To,ECC_Pawn,Query);
+    }
+    FCollisionQueryParams PlacementFilter() const
+    {
+        // Other stands on this same actor still occlude the ground. Only the
+        // stand being lifted can vacate its old blocker. The ghost has none.
+        FCollisionQueryParams Mask(SCENE_QUERY_STAT(FieldPlacement),false,Walker.Get());
+        const int Slot=Mode==Phase::Move ? Group.Find(Held) : -1;
+        if (Slot>=0 && Feet[Slot].Case.IsValid()) Mask.AddIgnoredComponent(Feet[Slot].Case.Get());
+        return Mask;
+    }
+    bool PlacementVisible(FVector Camera,const HomeField::FResult& Site,const FCollisionQueryParams& Mask) const
+    {
+        const auto Eye=Walker->GetPawnViewLocation();
+        const auto Handle=Site.Pose.TransformPosition(Site.Access);
+        if (!Clear(Camera,Handle,Mask) || !Clear(Camera,Site.Sole,Mask) || !Clear(Eye,Site.Sole,Mask))
+            return false;
+        // HomeField checks this path against the world, ignoring our actor.
+        // Repeat with the other installed stand blockers when present.
+        return !Group.Count || (Clear(Eye,Handle,Mask) &&
+            !Actor->GetWorld()->SweepTestByChannel(Eye,Handle,FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeSphere(4.f),Mask));
     }
     bool Visible(FVector Camera,FVector Point,Id Owner=0) const
     {
@@ -308,7 +332,7 @@ struct FGroundMachine
     }
 
     Kind Stock() const {return Ingenuity::Forge::Field::Stock[Choice];}
-    void Survey(Offer& O,FVector Eye,FVector Dir,bool Paint)
+    void Survey(Offer& O,FVector Eye,FVector Dir,bool Paint,FHitResult* CurrentHit)
     {
         using namespace FieldDeviceDetail;
         const auto K=Stock();
@@ -325,15 +349,24 @@ struct FGroundMachine
                 return;
             }
         }
-        const auto Head=Walker->GetPawnViewLocation();
-        const auto End=Eye+Dir*(Reach+FVector::Distance(Eye,Head));
-        FHitResult Hit;
-        auto* Scene=Actor->GetWorld();
-        if (!Scene->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Filter()) ||
-            FVector::DistSquared(Head,Hit.ImpactPoint)>Reach*Reach)
+        // The entire playable square fits inside two island radii. Include
+        // the camera offset. Only a real, loaded collision hit can be used.
+        const double Span=FVector::Distance(Eye,WorldSite->GetActorLocation())+200.*WorldSite->Recipe.Radius;
+        if (!FMath::IsFinite(Span) || Span<=0.)
         {
             if (Paint) Ghost.Clear();
-            O.Block(TEXT("Aim at nearby dry ground"));
+            O.Block(TEXT("Terrain unavailable"));
+            return;
+        }
+        const auto End=Eye+Dir*Span;
+        FHitResult Hit;
+        auto* Scene=Actor->GetWorld();
+        const auto Mask=PlacementFilter();
+        if (!Scene->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Mask) ||
+            !Hit.IsValidBlockingHit() || Hit.ImpactPoint.ContainsNaN())
+        {
+            if (Paint) Ghost.Clear();
+            O.Block(TEXT("Aim at visible dry ground"));
             return;
         }
         auto& R=O.Request;
@@ -344,19 +377,20 @@ struct FGroundMachine
         R.Half={H.X,H.Y}; R.Height=H.Z*2.;
         R.Access={Ground::Rotor(K) ? -37. : -12.,0.,102.};
         const bool Axle=Ground::Rotor(K);
-        if (Group.Count && Axle)
+        const auto* Peer=Group.PeerRim(Held);
+        if (Peer && Axle)
         {
             auto At=Local(R.Aim);
-            if (std::abs(At.X)>35.)
+            if (std::abs(At.X-Peer->Sole.X)>35.)
             {
                 if (Paint) Ghost.Clear();
                 O.Block(TEXT("Aim beside the shaft, in line with its pulley"));
                 return;
             }
-            At.X=0.;
+            At.X=Peer->Sole.X;
             R.Aim=World(At);
         }
-        O.Site=HomeField::Query(*WorldSite.Get(),*Walker.Get(),R);
+        O.Site=HomeField::QueryVisible(*WorldSite.Get(),*Walker.Get(),R,Hit);
         const auto& Site=O.Site;
         const auto Pose=Site.Valid() ? Site.Pose : FTransform(FRotator(0.,Yaw,0.),R.Aim);
         V.AimCm=Pose.GetLocation();
@@ -369,7 +403,11 @@ struct FGroundMachine
                 if (!V.Allowed) Ghost.ClearLeads();
             }
         };
-        if (!Site.Valid()) {O.Block(Site.Why());Show();return;}
+        if (!Site.Valid())
+        {
+            O.Block(Site.Block==HomeField::EBlock::Obstructed ? TEXT("Clear the view to the handle") : Site.Why());
+            Show();return;
+        }
         O.Base=Base;
         if (!Group.Count)
         {
@@ -377,12 +415,9 @@ struct FGroundMachine
             O.Base=FTransform(Site.Pose.GetRotation(),Site.Sole-Site.Pose.TransformVectorNoScale(First));
         }
         O.Local=LocalPoint(O.Base.InverseTransformPosition(Site.Sole));
-        const auto Access=Site.Pose.TransformPosition(R.Access);
-        if (FVector::DistSquared(Head,Site.Sole)>Reach*Reach ||
-            FVector::DistSquared(Head,Access)>Reach*Reach ||
-            !Clear(Eye,Access) || !Clear(Eye,Site.Sole) || !Clear(Head,Site.Sole))
+        if (!PlacementVisible(Eye,Site,Mask))
         {
-            O.Block(TEXT("Step closer for a clear view of the feet and handle"));
+            O.Block(TEXT("Keep the feet and handle in clear view"));
             Show();return;
         }
         Ground::Plan Proposed;
@@ -401,6 +436,7 @@ struct FGroundMachine
                 O.Block(TEXT("Move clear of the cable run"));
         }
         O.Sight=V.Allowed;
+        if (O.Sight && CurrentHit) *CurrentHit=Hit;
         Show();
         if (Paint && Held && V.Allowed) Ghost.ShowLeads(*Actor.Get(),Finish.Get(),Proposed);
     }
@@ -504,7 +540,7 @@ struct FGroundMachine
         O.Check(Group.Editing(Seen),TEXT("Move"));
         if (!V.Allowed && (Reading.LampW || Reading.GeneratorA)) V.Reason=V.Part;
     }
-    Offer Query(bool Paint)
+    Offer Query(bool Paint,FHitResult* CurrentHit=nullptr)
     {
         using namespace FieldDeviceDetail;
         Offer O;
@@ -519,7 +555,7 @@ struct FGroundMachine
             O.Block(TEXT("Waiting for a clear view"));
             return O;
         }
-        if (Mode==Phase::Place || Mode==Phase::Move) Survey(O,Eye,Dir,Paint);
+        if (Mode==Phase::Place || Mode==Phase::Move) Survey(O,Eye,Dir,Paint,CurrentHit);
         else
         {
             Inspect(O,Eye,Dir,Paint);
@@ -529,15 +565,21 @@ struct FGroundMachine
         return O;
     }
 
-    Answer Install(const Offer& O)
+    Answer Install(const Offer& O,const FHitResult& CurrentHit)
     {
         using namespace FieldDeviceDetail;
         Ground::Plan Draft;
         const auto Seen=Group.Bench.View.Seen;
         // Use the actual displayed cut and transform, even when the newly
         // projected centre has moved a fraction of a centimetre on release.
-        const auto Site=HomeField::Query(*WorldSite.Get(),*Walker.Get(),O.Request);
-        if (!Site.SamePlacement(O.Site)) return Denied(TEXT("Footing changed"));
+        const auto Site=HomeField::QueryVisible(*WorldSite.Get(),*Walker.Get(),O.Request,CurrentHit);
+        if (!Site.SamePlacement(O.Site) || !HomeField::AnchorPresent(*WorldSite.Get(),Site) ||
+            !PlacementVisible(CurrentHit.TraceStart,O.Site,PlacementFilter())) return Denied(TEXT("Footing changed"));
+#if WITH_EDITOR
+        const bool CheckRange=!Group.Count && FParse::Param(FCommandLine::Get(),TEXT("FieldRangeReview")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")) && FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+        const bool RangeCut=CheckRange && HomeField::Checks::DistantCut(*WorldSite.Get(),*Walker.Get(),O.Request,CurrentHit,O.Site);
+#endif
         const auto Allowed=Group.Prepare(Draft,Seen,Stock(),O.Local,Spin,Held);
         if (Allowed.Status!=S::Result::Available) return Result(Allowed);
         if (!ClearBelt(Draft.Next,O.Base,Draft.Slot) || !ClearWires(Draft.Next,O.Base,&Draft.Fixture))
@@ -588,6 +630,15 @@ struct FGroundMachine
         Feet[Draft.Slot].Clear();
         Feet[Draft.Slot]=NewFoot;
         Supports[Draft.Slot]=O.Site;
+#if WITH_EDITOR
+        if (CheckRange)
+        {
+            const bool StandOK=HomeField::Checks::DistantStand(*WorldSite.Get(),*Walker.Get(),O.Site,
+                Supports[0],Feet[0].Timber.Get(),Feet[0].Case.Get());
+            UE_LOG(LogTemp,Display,TEXT("FIELD_RANGE binding=%llu ticket=%llu cut=%d stand=%d metres=%.6f"),
+                O.V.Binding,O.V.Ticket,int(RangeCut),int(StandOK),.01*FVector::Dist(Walker->GetPawnViewLocation(),O.Site.Sole));
+        }
+#endif
         if (NewGuard)
         {
             if (BeltGuard.IsValid()) BeltGuard->DestroyComponent();
@@ -635,7 +686,8 @@ struct FGroundMachine
         LastActiveFrame=GFrameCounter;
         const auto Displayed=Last;
         Last={}; // even a rejected action spends this ticket
-        const auto Live=Query(false);
+        FHitResult CurrentHit;
+        const auto Live=Query(false,&CurrentHit);
         const auto& V=Live.V;
         if (Mode==Phase::Place || Mode==Phase::Move)
         {
@@ -655,7 +707,7 @@ struct FGroundMachine
             }
             if (Key!=Action::Use || !Seen.Allowed || !V.Allowed || !Live.Sight ||
                 !Live.Site.SamePlacement(Displayed.Site)) return Denied(TEXT("Hold aim on a valid footing"));
-            return Install(Displayed);
+            return Install(Displayed,CurrentHit);
         }
         if (!Live.Sight || !Displayed.Sight || !Seen.Subject || V.Subject!=Seen.Subject || V.Pin!=Seen.Pin ||
             Live.HitBody!=Displayed.HitBody || !V.AimCm.Equals(Seen.AimCm,Seen.Pin==LeadPin ? 6. : 12.))
@@ -956,14 +1008,28 @@ bool FFieldDevices::InspectLoad(APlayerController& PC,FVector* Aim)
 }
 // Called only by Cutter169.inl in the private review. Never refreshes an
 // offer or changes the selected wire. The next action uses the visible HUD.
-bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)
+bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim,bool Passive)
 {
     const auto* RT=FieldFor(PC);
-    if (!RT || !RT->Spool || !CutterHeld(PC)) return false;
+    if (!RT || CutterHeld(PC)==Passive) return false;
+    if (!RT->Spool)
+    {
+        if (!Passive || Index!=-3) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_EMPTY runs=0"));
+        return true;
+    }
     const auto& Store=*RT->Spool;
-    const auto& Tool=Store.Tool;
+    if (Passive && (Store.Active || Store.Tool.Binding)) return false;
+    if (Passive && Index==-3)
+    {
+        if (!Store.Runs.IsEmpty() || Store.Reader.Removal.Binding || Store.Hovered) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_EMPTY runs=0"));
+        return true;
+    }
+    const auto& Tool=Passive ? Store.Reader : Store.Tool;
     const auto& V=Tool.Last;
-    if (!V.Ticket || V.Binding!=Tool.Binding || V.Pin!=-5 || GFrameCounter-Tool.Painted>1) return false;
+    if ((!Passive || Index<0) && (!V.Ticket || V.Binding!=Tool.Binding ||
+        V.Pin!=(Passive ? -6 : -5) || GFrameCounter-Tool.Painted>1)) return false;
     int32 Wires=0;
     uint32 Jumper=0;
     double DirectCm=0.;

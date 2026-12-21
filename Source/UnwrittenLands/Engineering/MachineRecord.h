@@ -113,6 +113,7 @@ struct Fields
         for (int I=0;I<L.Count;++I)
         {
             auto& P=L.Parts[I];
+            if (P.OnStand) return false;
             Number(P.Id); Small(P.Type,static_cast<unsigned>(Version==2 ? Kind::Limit : Kind::Battery));
             Number(P.Pos.X); Number(P.Pos.Y); Number(P.Pos.Z);
             Number(P.Tilt); Number(P.Yaw); Number(P.Spin);
@@ -194,7 +195,7 @@ inline bool Rebuild(const State& S,Grant G,Workbench& W)
     for (int I=0;I<L.Count;++I)
     {
         const auto& P=L.Parts[I];
-        if (P.Type>Kind::Limit || (I && P.Id<=L.Parts[I-1].Id)) return false;
+        if (P.OnStand || P.Type>Kind::Limit || (I && P.Id<=L.Parts[I-1].Id)) return false;
         if (P.Type==Kind::Battery)
         {
             if (Cell) return false;

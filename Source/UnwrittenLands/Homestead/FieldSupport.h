@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 
 // Synchronous, read-only. Supply host-derived dimensions, never client bounds.
 // Query again on submit and compare SamePlacement before acquiring support.
@@ -200,9 +201,9 @@ inline bool Clear(const UWorld& Scene,const FCollisionQueryParams& Filter,const 
     }
     return true;
 }
-}
 
-inline FResult Query(const AIsland& Island,const ACharacter& Player,const FRequest& R)
+inline FResult Survey(const AIsland& Island,const ACharacter& Player,const FRequest& R,
+                      const FHitResult* Visible)
 {
     FResult Out;
     if (!IsInGameThread() || !IsValid(&Island) || !Island.Ready || Island.IsShowcase() ||
@@ -222,7 +223,7 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
         return Fail(EBlock::Invalid);
 
     const FVector Eye=Player.GetPawnViewLocation();
-    if (Eye.ContainsNaN() || FVector::DistSquared(Eye,R.Aim)>FMath::Square(Reach+36.))
+    if (Eye.ContainsNaN() || (!Visible && FVector::DistSquared(Eye,R.Aim)>FMath::Square(Reach+36.)))
         return Fail(EBlock::Reach);
     UWorld& Scene=*Island.GetWorld();
     FCollisionQueryParams Filter(SCENE_QUERY_STAT(FieldSupport),false);
@@ -231,6 +232,27 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
         if (!IsValid(R.Ignore) || R.Ignore->GetWorld()!=&Scene || R.Ignore->IsA<APawn>() ||
             R.Ignore->IsA<AIsland>()) return Fail(EBlock::Invalid);
         Filter.AddIgnoredActor(R.Ignore);
+    }
+    const FQuat Turn=FRotator(0.,FRotator::NormalizeAxis(R.Yaw),0.).Quaternion();
+    if (Visible)
+    {
+        auto* PC=Cast<APlayerController>(Player.GetController());
+        const auto* Part=Visible->GetComponent();
+        if (Island.GetNetMode()!=NM_Standalone || !Island.HasAuthority() || !Player.HasAuthority() ||
+            !IsValid(PC) || !PC->IsLocalController() || !PC->GetLocalPlayer() || PC->IsPaused() ||
+            PC->GetPawn()!=&Player || PC->GetViewTarget()!=&Player || R.Structure || !R.Ignore ||
+            R.Ignore->GetOwner()!=PC || !IsValid(R.Ignore->GetRootComponent()) ||
+            !R.Ignore->GetRootComponent()->IsRegistered()) return Fail(EBlock::Denied);
+        // The only snap is onto the pulley plane (35 cm). Allow the existing
+        // quarter-centimetre per-axis release drift when rechecking the cut.
+        if (!Visible->IsValidBlockingHit() || Visible->GetActor()!=&Island ||
+            !IsValid(Part) || !Part->IsRegistered() || !Part->IsQueryCollisionEnabled() ||
+            Part->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block ||
+            Visible->ImpactPoint.ContainsNaN() || Visible->TraceStart.ContainsNaN())
+            return Fail(EBlock::Missing);
+        const FVector Shift=Turn.UnrotateVector(R.Aim-Visible->ImpactPoint);
+        if (FMath::Abs(Shift.X)>35.36 || FMath::Abs(Shift.Y)>.36 || FMath::Abs(Shift.Z)>.5)
+            return Fail(EBlock::Missing);
     }
     Out.World=Island.WorldId;
     Out.Recipe=Island.Recipe.Version;
@@ -243,7 +265,6 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
     Out.Half=R.Half;
     Out.Mass=R.Mass;
     Out.Access=R.Access;
-    const FQuat Turn=FRotator(0.,FRotator::NormalizeAxis(R.Yaw),0.).Quaternion();
     // Sample the centre, edge midpoints and all four bearing feet. Probe
     // vertically at the requested XY, never search for a different patch.
     int32 Count=0;
@@ -256,6 +277,8 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
             return Fail(EBlock::Missing);
         const auto Block=Detail::Contact(Island,Player,R,Hit,Count==0,Out);
         if (Block!=EBlock::None) return Fail(Block);
+        if (Visible && !Count && (Out.Surface.Get()!=Visible->GetComponent() ||
+            (Out.Bed==EBed::Rock && Out.Instance!=Visible->Item))) return Fail(EBlock::Mixed);
         const double Z=Hit.ImpactPoint.Z;
         Out.LowZ=Count ? FMath::Min(Out.LowZ,Z) : Z;
         Out.HighZ=Count ? FMath::Max(Out.HighZ,Z) : Z;
@@ -266,7 +289,8 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
     Out.Pose=FTransform(Turn,Out.Sole);
     for (int32 I=0;I<4;++I) Out.Drop[I]=Out.Sole.Z-Out.ContactZ[(I/2)*6+(I%2)*2];
     const FVector Handle=Out.Pose.TransformPosition(R.Access);
-    if (FVector::DistSquared(Eye,Out.Sole)>Reach*Reach || FVector::DistSquared(Eye,Handle)>Reach*Reach)
+    if (!Visible && (FVector::DistSquared(Eye,Out.Sole)>Reach*Reach ||
+                     FVector::DistSquared(Eye,Handle)>Reach*Reach))
         return Fail(EBlock::Reach);
     if (!Detail::Beside(*Body,Out) || !Detail::Clear(Scene,Filter,Out)) return Fail(EBlock::Occupied);
     Filter.AddIgnoredActor(&Player);
@@ -276,5 +300,20 @@ inline FResult Query(const AIsland& Island,const ACharacter& Player,const FReque
             FCollisionShape::MakeSphere(4.f),Filter)) return Fail(EBlock::Obstructed);
     Out.Block=EBlock::None;
     return Out;
+}
+}
+
+inline FResult Query(const AIsland& Island,const ACharacter& Player,const FRequest& R)
+{
+    return Detail::Survey(Island,Player,R,nullptr);
+}
+
+// Engineering only. The caller traces from the current host view, repeats
+// that trace on submit and validates the displayed site with the live hit.
+// No distance, transform or hit from an input message grants permission.
+inline FResult QueryVisible(const AIsland& Island,const ACharacter& Player,const FRequest& R,
+                            const FHitResult& CurrentHit)
+{
+    return Detail::Survey(Island,Player,R,&CurrentHit);
 }
 }

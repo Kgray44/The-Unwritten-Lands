@@ -165,7 +165,8 @@ struct Train
                 if (Mount[I]>=0) { Why="Conflicting axles"; return false; }
                 Mount[I]=K;
                 // The plate supports a dual-row bearing from its rear flange.
-                if (A.Type==Kind::Bearing && std::abs(A.Pos.X+5.-40.)<=.01 && A.Axis().X>.999999)
+                if (A.Type==Kind::Bearing && A.OnStand==B.OnStand &&
+                    std::abs(A.Pos.X+5.-(B.OnStand ? B.Pos.X : 0.)-40.)<=.01 && A.Axis().X>.999999)
                     Supported[K]=true;
             }
         }

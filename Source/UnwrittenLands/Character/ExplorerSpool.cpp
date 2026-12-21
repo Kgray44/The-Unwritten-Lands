@@ -2,7 +2,11 @@
 
 #if UE_BUILD_DEVELOPMENT
 #include "ExplorerCrouch.h"
-#include "ExplorerCutterRig.h"
+#include "ExplorerGear.h"
+#include "BoneContainer.h"
+#include "../Equipment/FieldCamera.h"
+#include "Animation/AnimInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "ExplorerExpression.h"
 #include "ExplorerSpoolRig.h"
 #include "../Horizon.h"
@@ -40,10 +44,45 @@ TSharedPtr<FExplorerSpoolRig>* FExplorerSpoolRig::Slot(APlayerController& PC)
 
 bool FExplorerSpoolRig::Supported(APlayerController& PC,bool CheckBones)
 {
-    // Reuse only the field tool's local pawn, near body, optics, idle and
-    // right-hand bone checks. The two tools never share attachments or time.
+    auto* Controller=Cast<AHorizonController>(&PC);
+    auto* Pawn=PC.GetCharacter();
+    if (!Controller || !PC.IsLocalController() || !PC.HasAuthority() || PC.GetNetMode()!=NM_Standalone ||
+        !PC.GetLocalPlayer() || !IsValid(Pawn) || Pawn->GetController()!=&PC || PC.GetViewTarget()!=Pawn ||
+        !PC.GetWorld() || !PC.GetWorld()->IsGameWorld() || !IsValid(PC.PlayerCameraManager) ||
+        Controller->GrappleInHand() || Controller->IsRefittingReel() || Pawn->GetAttachParentActor() ||
+        Pawn->IsHidden() || Pawn->IsPlayingRootMotion() || !Pawn->GetCharacterMovement() ||
+        !Pawn->GetCharacterMovement()->IsMovingOnGround()) return false;
     const auto* Owner=Host(PC);
-    return IsValid(Owner) && !Owner->Cutter && FExplorerCutterRig::Supported(PC,CheckBones);
+    auto* Mesh=Pawn->GetMesh();
+    if (!IsValid(Owner) || Owner->Cutter || !IsValid(Mesh) || !Mesh->IsRegistered() ||
+        !Owner->Layer.IsValid() || Owner->Layer->GetSkelMeshComponent()!=Mesh ||
+        Owner->Expression.Gesture!=EExplorerGesture::Idle || Owner->Layer->SeatDrop>.001 ||
+        !Mesh->GetSkeletalMeshAsset() || Mesh->GetPredictedLODLevel()>2 || Mesh->IsSimulatingPhysics() ||
+        !Mesh->GetAnimInstance() || Mesh->GetAnimInstance()->IsAnyMontagePlaying()) return false;
+    if (auto* Kit=Pawn->FindComponentByClass<UFieldCamera>(); Kit && (Kit->CameraPhase()!=0 || Kit->OwnsOptics()))
+        return false;
+    // V changes the requested view before the camera finishes its blend.
+    // Accept only the actual visible body or its matching near-body follower.
+    auto* Visible=Mesh;
+    if (Mesh->bOwnerNoSee)
+    {
+        const auto* Gear=Pawn->FindComponentByClass<UExplorerGear>();
+        Visible=Gear ? Gear->NearBody.Get() : nullptr;
+        if (!IsValid(Visible) || Visible->LeaderPoseComponent.Get()!=Mesh ||
+            Visible->GetSkeletalMeshAsset()!=Mesh->GetSkeletalMeshAsset()) return false;
+    }
+    if (!Visible->IsRegistered() || Visible->bOwnerNoSee || !Visible->IsVisible() || Visible->bHiddenInGame)
+        return false;
+    if (!CheckBones) return true;
+    const auto& Bones=Owner->Layer->GetRequiredBones();
+    if (!Bones.IsValid() || Bones.GetAsset()!=Mesh->GetSkeletalMeshAsset()) return false;
+    for (const TCHAR* Name : {TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),
+             TEXT("middle_01_r"),TEXT("index_01_r"),TEXT("pinky_01_r")})
+    {
+        const int32 Bone=Mesh->GetBoneIndex(FName(Name));
+        if (Bone<0 || !Bones.Contains(FBoneIndexType(Bone))) return false;
+    }
+    return true;
 }
 
 void FExplorerSpoolRig::Release(UExplorerExpression& Owner)
@@ -240,30 +279,34 @@ bool FExplorerSpoolRig::Aim(ExplorerInteraction::FHandle& Grip,FQuat& Frame,cons
     if (!IsValid(PC) || !Bound(*PC) || !Supported(*PC,false) || Shoulder.ContainsNaN() ||
         !(ArmLength>20. && ArmLength<92. && PalmLength>1. && PalmLength<15.)) return false;
     const auto* Pawn=PC->GetCharacter();
-    const bool First=PC->FirstPersonWalk();
     const auto& Eye=PC->PlayerCameraManager->GetCameraCacheView();
     if (Eye.Location.ContainsNaN() || Eye.Rotation.ContainsNaN()) return false;
-    const double Yaw=First ? Eye.Rotation.Yaw : Pawn->GetActorRotation().Yaw;
+    // The cached camera can still be at the end of the boom after V.
+    // Never reach toward a remote spectator location or behind the ribs.
+    const double Heading=Pawn->GetActorRotation().Yaw;
+    const FVector Neck=Shoulder-16.*Pawn->GetActorRightVector()+FVector(0.,0.,12.);
+    const FVector Shift=Eye.Location-Neck;
+    const double Near=(PC->FirstPersonWalk() || Body->bOwnerNoSee) ?
+        ExplorerSeat::Ease((53.-Shift.Size())/32.) : 0.;
+    const double Yaw=Heading+FMath::Clamp(FRotator::NormalizeAxis(Eye.Rotation.Yaw-Heading),-48.,48.);
     // Keep the axle level when looking down at the route. Offset the
     // carrying hand further out for a full multicore drum.
-    Frame=FRotator(0.,Yaw-(First ? 28. : 13.),0.).Quaternion();
+    Frame=FRotator(0.,Heading-13.+Near*(Yaw-Heading-15.),0.).Quaternion();
     Grip.Axis=Frame.GetAxisX();
     Grip.Approach=-FVector::UpVector;
     Grip.Closure=.79;
     Grip.Weight=FMath::Max(.001,ExplorerSeat::Ease((PC->GetWorld()->GetTimeSeconds()-DrawTime)/.19));
     const double Low=ExplorerCrouch::Amount(Pawn);
-    FVector Target;
-    if (First)
+    FVector Target=Shoulder+Pawn->GetActorQuat().RotateVector(
+        FVector(24.,9.+.92*W.Rim,-32.+.32*W.Rim+14.*Low));
+    if (Near>0.)
     {
         const double Pitch=FMath::Clamp(FRotator::NormalizeAxis(Eye.Rotation.Pitch),-48.+10.*Low,24.);
         const FQuat View=FRotator(Pitch,Yaw,0.).Quaternion();
-        Target=Eye.Location+View.RotateVector(FVector(43.+.48*W.Rim,12.+.98*W.Rim,-12.-.46*W.Rim))
-            +FVector::UpVector*ExplorerSpool::FSurface::Drop(W);
-    }
-    else
-    {
-        Target=Shoulder+Pawn->GetActorQuat().RotateVector(
-            FVector(24.,9.+.92*W.Rim,-32.+.32*W.Rim+14.*Low));
+        const FVector Lift=Neck+Shift.GetClampedToMaxSize(21.)+
+            View.RotateVector(FVector(43.+.48*W.Rim,12.+.98*W.Rim,-12.-.46*W.Rim))+
+            FVector::UpVector*ExplorerSpool::FSurface::Drop(W);
+        Target=FMath::Lerp(Target,Lift,Near);
     }
     const FVector Offset=Grip.Approach*(PalmLength*.78)-Frame.GetAxisY()*2.35;
     const FVector Delta=Target-Offset-Shoulder;

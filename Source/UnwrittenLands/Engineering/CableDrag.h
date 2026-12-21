@@ -128,8 +128,14 @@ private:
         for (int K=Next.Count;K>I;--K)
         {
             Next.Pins[K+1]=Next.Pins[K];
-            if (K<Next.Count) Next.LengthCm[K+1]=Next.LengthCm[K];
+            if (K<Next.Count)
+            {
+                Next.LengthCm[K+1]=Next.LengthCm[K];
+                Next.Beds[K+1]=Next.Beds[K];
+            }
         }
+        Next.Beds[I].reset();
+        Next.Beds[I+1].reset();
         Next.Pins[I+1]=Pin;
         Next.LengthCm[I]=Left+Share;
         Next.LengthCm[I+1]=Right+(Slack-Share);
@@ -179,6 +185,8 @@ public:
             Next.LengthCm[I]=Paid;
         }
         else if (Moved || !Hit || !Insert(*Hit)) return false;
+        if constexpr (requires {Host.Reshape(Next,Pick.Span,Holding());})
+            if (!Host.Reshape(Next,Pick.Span,Holding())) return false;
         const double Stock=D.RemainingCm();
         if (!Flex::ContactDetail::FiniteCm(Stock) || Stock<0. ||
             Next.TotalCm()-Before.TotalCm()>Stock+1.e-8 || !Next.Check(Host)) return false;

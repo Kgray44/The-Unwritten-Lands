@@ -61,7 +61,7 @@ class Probes
         // The wire-capacity flag on Geometry is for adding conductors.
         // A high impedance tip can also touch a fully wired post.
         const Vec Centre=P.Post(Pin);
-        if (!P.Pedestal && Centre.X<WireDetail::Plane) return -1;
+        if (!P.OnStand && !P.Pedestal && Centre.X<WireDetail::Plane) return -1;
         Tip={Owner,Pin,Centre};
         return I;
     }

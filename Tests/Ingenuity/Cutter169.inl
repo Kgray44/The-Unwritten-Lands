@@ -41,7 +41,13 @@
         FRotator View;
         PC->GetPlayerViewPoint(Eye,View);
         if (Op==TEXT("LiveRead")) return CutterActive() && FFieldDevices::InspectLoad(*PC,nullptr);
-        if (Op==TEXT("LiveAim"))
+        if (Op==TEXT("Empty")) return !DeviceActive() && !InspectingCable() && FFieldDevices::InspectCuts(*PC,-3,Target,true);
+        if (Op==TEXT("ReadFree")) return InspectingCable() && FFieldDevices::InspectCuts(*PC,-1,Target,true);
+        if (Op==TEXT("Middle"))
+        {
+            if (!FFieldDevices::InspectCuts(*PC,0,Target,true)) return false;
+        }
+        else if (Op==TEXT("LiveAim"))
         {
             if (!CutterActive() || !FFieldDevices::InspectLoad(*PC,&Target)) return false;
         }

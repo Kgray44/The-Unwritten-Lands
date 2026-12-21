@@ -47,6 +47,9 @@ struct Part
     bool Pedestal=false;
     double BarrelCm=5.,PayloadKg=4.;
     bool Pressed=false; // normally closed roller contact, driven by travel
+    // Transient, surveyed assemblies alone can leave the Workshop jig.
+    // Never serialized or admitted as a board placement.
+    bool OnStand=false;
     Vec Axis() const { return {std::cos(Yaw)*std::cos(Tilt),std::sin(Yaw)*std::cos(Tilt),-std::sin(Tilt)}; }
     Vec Side() const { return {-std::sin(Yaw),std::cos(Yaw),0.}; }
     Vec Up() const { return {std::cos(Yaw)*std::sin(Tilt),std::sin(Yaw)*std::sin(Tilt),std::cos(Tilt)}; }
@@ -111,6 +114,15 @@ struct Part
         Part Expected=*this;
         Expected.Size();
         if (Expected.Radius!=Radius || Expected.Length!=Length) return false;
+        if (OnStand)
+        {
+            const bool Post=Type==Kind::Switch || Type==Kind::Lamp;
+            const bool WheelPart=Type==Kind::Shaft || Type==Kind::Bearing || Type==Kind::Pulley ||
+                Type==Kind::Flywheel || Type==Kind::Crank || Type==Kind::Generator;
+            return (Post || WheelPart) && Post==Pedestal &&
+                Tilt==0. && Yaw==0. && std::abs(Pos.X)<=400100. &&
+                std::abs(Pos.Y)<=400100. && std::abs(Pos.Z)<=400200.;
+        }
         auto Reach=[&](double C){return std::abs(C)*Length*.5+Outside()*std::sqrt(std::max(0.,1.-C*C));};
         const auto A=Axis();
         if (Pedestal)
@@ -410,7 +422,7 @@ struct Lead
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
         P[4]=B.Post(W.To);
-        if (!((A.Pedestal || P[1].X>=Plane) && (B.Pedestal || P[4].X>=Plane))) return false;
+        if (!((A.OnStand || A.Pedestal || P[1].X>=Plane) && (B.OnStand || B.Pedestal || P[4].X>=Plane))) return false;
         Path[0]=P[0]=P[1]+A.Axis()*(9.-.5*A.Length);
         Path[Tip+1]=P[5]=P[4]+B.Axis()*(9.-.5*B.Length);
         const Vec Across{0.,P[4].Y-P[1].Y,P[4].Z-P[1].Z};

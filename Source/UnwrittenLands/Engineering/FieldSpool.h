@@ -3,6 +3,7 @@
 // This transient owner never writes an island, registration or waymark.
 #include "../Character/ExplorerSpool.h"
 #include "CableDrag.h"
+#include "CableGround.h"
 #include "CableCircuit.h"
 #include "CableArt.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -260,6 +261,84 @@ private:
             !Scene->SweepTestByChannel(World(A),World(B),FQuat::Identity,ECC_Pawn,Ball,Q);
     }
 public:
+    const Ingenuity::Flex::Span<12>* Kept(const C::Path& Path,int I) const
+    {
+        return Model.RetainsSpan(Path,I) ? &Bodies[I] : nullptr;
+    }
+    using Pay=C::GroundLay::Pay;
+    bool BedSpan(C::Path& Path,int I,Pay Mode0,const Contact* Tip=nullptr) const
+    {
+        if (!Path.Plain(I) || !Path.Plain(I+1)) return !Path.Beds[I];
+        auto End=[&](int K)
+        {
+            const auto Id0=Path.Pins[K].Hit.Mount.Id;
+            return Tip && Tip->Seat.Mount.Id==Id0 ? Tip : Find(Id0);
+        };
+        const auto* A=End(I);
+        const auto* B=End(I+1);
+        if (!A || !B || !A->Shape.IsValid() || !B->Shape.IsValid()) return false;
+        auto Member=[](const Contact& Anchor,const UPrimitiveComponent* Shape,int32 Item)
+        {
+            return Shape && Shape==Anchor.Shape.Get() && Shape->IsRegistered() &&
+                Anchor.Pose.Equals(Shape->GetComponentTransform(),.001) &&
+                (!Cast<UInstancedStaticMeshComponent>(Shape) || Anchor.Item==Item);
+        };
+        const bool Terrain=Cast<UGenesisTerrain>(A->Shape.Get()) && Cast<UGenesisTerrain>(B->Shape.Get()) &&
+            A->Shape->GetOwner()==Land.Get() && B->Shape->GetOwner()==Land.Get();
+        // Across unlike supports keep the free-span solver and its two
+        // channel sweeps. Never bridge onto an unrelated prop as a floor.
+        if (!Terrain && !Member(*A,B->Shape.Get(),B->Item)) return !Path.Beds[I];
+        auto Owned=[&](const FHitResult& H)
+        {
+            auto* Surface=H.GetComponent();
+            return H.bBlockingHit && Surface && Surface->IsRegistered() && H.ImpactNormal.IsNormalized() &&
+                H.ImpactNormal.Z>=.70711 && Surface!=Land->WildwoodCarrier() &&
+                (Terrain ? Cast<UGenesisTerrain>(Surface) && Surface->GetOwner()==Land.Get() :
+                    Member(*A,Surface,H.Item));
+        };
+        const double R=Path.RadiusCm();
+        const double Search=FMath::Clamp(4.+.18*Path.LengthCm[I],6.,65.);
+        auto ReadHeight=[&](P At,double& Z,P& Normal)
+        {
+            const FVector Raise=FVector::UpVector*Search;
+            FHitResult H;
+            if (!Hit(World(At)+Raise,World(At)-Raise,H) || !Owned(H)) return false;
+            Z=H.ImpactPoint.Z+(R+.012)/H.ImpactNormal.Z;
+            Normal=CM(H.ImpactNormal);
+            return true;
+        };
+        const auto Sphere=FCollisionShape::MakeSphere(float(std::max(.05,R-.04)));
+        const auto Q=Filter();
+        auto Probe=[&](P From,P To,double& U)
+        {
+            U=1.;
+            bool Free=true;
+            for (auto Channel:{ECC_Visibility,ECC_Pawn})
+            {
+                FHitResult H;
+                if (!Actor->GetWorld()->SweepSingleByChannel(H,World(From),World(To),FQuat::Identity,Channel,Sphere,Q))
+                    continue;
+                if (!Owned(H)) {U=-1.;return false;}
+                Free=false;
+                // Closest horizontal projection of the terrain witness.
+                const P D=To-From;
+                const double Den=D.X*D.X+D.Y*D.Y;
+                const P Gap=CM(H.ImpactPoint)-From;
+                U=std::min(U,Den>1.e-9 ? std::clamp((D.X*Gap.X+D.Y*Gap.Y)/Den,0.,1.) : .5);
+            }
+            return Free;
+        };
+        return C::GroundLay::Fit(Path,I,Mode0,ReadHeight,Probe);
+    }
+    bool Drape(C::Path& Path,int I,double Balance) const
+    {
+        const bool Free=I && Path.Beds[I-1] && Bodies[I-1].Nodes==Path.Beds[I-1]->Nodes;
+        return C::GroundLay::Append(Path,I,Balance,Free,*this);
+    }
+    bool Reshape(C::Path& Path,int I,bool Holding) const
+    {
+        return C::GroundLay::Adjust(Path,I,Route().LengthCm[I],Holding,*this);
+    }
     bool Install(uint64 Ticket,const C::Path& Cut)
     {
         if (Closed || Ticket!=Id || !Terminals.Lay(Id,Cut,*this)) return false;
@@ -730,6 +809,13 @@ public:
             Ingenuity::Flex::ContactSet Solids;
             if (Dist<Half+Radius+R+3.)
                 Solids.AddCapsule(CentreCm-P{0.,0.,Half},CentreCm+P{0.,0.,Half},Radius+R);
+            if (Path.Beds[I] && Body.Sleeping)
+            {
+                bool Touched=false;
+                if (Solids.Size()) for (int J=1;J<=Path.Links && !Touched;++J)
+                    Touched=Solids.TouchesLink(Body.Nodes[J-1],Body.Nodes[J]);
+                if (!Touched) continue;
+            }
             auto Next=Body;
             Next.SetContacts(Solids);
             if (!A.Clip && !B.Clip && !A.Stud && !B.Stud)
@@ -741,11 +827,28 @@ public:
             const auto* Grade=std::get_if<F::Copper::Grade>(&Path.Stock);
             Next.Bend=Grade ? F::Copper::StockFor(*Grade).Bend : .58;
             const double Area=Grade ? F::Copper::StockFor(*Grade).WindAreaPerKg : .06;
-            if (!Next.Advance(Step,A.At,B.At,Path.LengthCm[I],
-                Ingenuity::Flex::LineAcceleration(Air,B.At-A.At,Area))) continue;
+            const auto Accel=Ingenuity::Flex::LineAcceleration(Air,B.At-A.At,Area);
+            if (const auto& Rest=Path.Beds[I])
+            {
+                if (!Next.AdvanceResting(Step,Rest->Nodes,Accel)) continue;
+            }
+            else if (!Next.Advance(Step,A.At,B.At,Path.LengthCm[I],Accel)) continue;
             bool OK=true;
             if (Next.Nodes!=Body.Nodes)
             {
+                // A moving foot can lift a resting leg. Preserve the local
+                // terrain floor under each station instead of flattening
+                // a ridge to one endpoint plane. Sweeps below remain final.
+                if (const auto& Bed=Path.Beds[I])
+                {
+                    for (int J=1;J<Path.Links;++J)
+                    {
+                        const double Dz=Bed->Nodes[J].Z-Next.Nodes[J].Z;
+                        if (Dz>0.) Next.ShiftNode(J,{0.,0.,Dz});
+                    }
+                    if (Next.ArcCm()>Path.LengthCm[I]+std::max(.05,Path.LengthCm[I]*.002))
+                        continue;
+                }
                 const auto SupportRig=SupportForSweep();
                 for (int J=1;J<=Path.Links && OK;++J)
                     if (Next.Nodes[J-1]!=Body.Nodes[J-1] || Next.Nodes[J]!=Body.Nodes[J])
@@ -833,9 +936,9 @@ struct FFieldSpool
             if (V.Relevant && (!Hovered || R->BankGap<Hovered->BankGap ||
                 (R->BankGap==Hovered->BankGap && R->BankDepth<Hovered->BankDepth))) Hovered=R;
         }
-        // Real terminals keep their existing wiring action. With hands
-        // free the intervening jacket also has a readable target.
-        if (Hovered || Runs.IsEmpty())
+        // The centre of a post still wins. At the edge of a terminal's
+        // pick radius an accurately aimed jacket can be inspected instead.
+        if ((Hovered && Hovered->BankGap<=.001) || Runs.IsEmpty())
         {
             Reader.Stow();
             return Hovered ? Hovered->Last : View{};
@@ -846,7 +949,9 @@ struct FFieldSpool
             Reader.InspectOnly=true;
             Reader.Owner=&PC; Reader.Pawn=PC.GetCharacter(); Reader.Binding=FieldCableTool::Key();
         }
-        return Reader.Paint(PC,*this,Rig);
+        const auto JacketView=Reader.Paint(PC,*this,Rig);
+        if (JacketView.Relevant) Hovered.Reset();
+        return Hovered ? Hovered->Last : JacketView;
     }
     bool Apply(FGroundMachine& Rig)
     {

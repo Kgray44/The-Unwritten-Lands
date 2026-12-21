@@ -42,6 +42,14 @@
         // Turn away from the board before picking the first stand; that view
         // fixes the base yaw. All other positions follow the installed sole.
         if (Op==TEXT("Back")) return Aim(Eye-H->Frame().TransformVectorNoScale(FVector(200.,0.,0.)));
+        if (Op==TEXT("Distant"))
+        {
+            const FVector Spot=H->Frame().TransformPosition(FVector(-2220.,-78.,0.));
+            const FVector Up(0.,0.,1100.);
+            FHitResult Hit;
+            return GetWorld()->LineTraceSingleByChannel(Hit,Spot+Up,Spot-Up,ECC_Visibility) &&
+                Hit.ImpactNormal.Z>.85 && Aim(Hit.ImpactPoint);
+        }
         if (Op==TEXT("First")) return GroundAt(H->Frame().TransformPosition(FVector(-326.,-78.,0.)));
         using EFixture=Ingenuity::Forge::Kind;
         FVector Body,A,B;

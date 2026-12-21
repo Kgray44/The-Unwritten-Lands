@@ -6,7 +6,7 @@ import runpy
 
 
 def route(case="lit"):
-    if case not in ("lit","live","ground"):
+    if case not in ("lit","live","ground","range"):
         raise ValueError(case)
     events = []
     for event in runpy.run_path(str(Path(__file__).resolve().with_name("RollRoute.py")))["route"]().split(","):
@@ -36,6 +36,16 @@ def route(case="lit"):
             steps("Frame", 15)
         press("WalkKeyUse", rest)
 
+    if case == "range":
+        steps("Exit", 42)
+        press("WalkKeyView", 38)
+        aim("Back")
+        press("LoomStock")
+        aim("Distant")
+        steps("LoomPreview Frame", 15)
+        press("WalkKeyUse")
+        steps("ReachIdle Frame", 15)
+        return ",".join(events)
     if case == "ground":
         steps("GroundRig Frame", 15)
         steps("Pointer", 42)
@@ -182,6 +192,13 @@ def verify(text, case="lit"):
             samples.append([parse(r[1]) for r in rows])
         else:
             require(not rows, "unexpected evidence")
+    if case == "range":
+        mounts = [parse(line) for line in re.findall(r"FIELD_RANGE ([^\r\n]+)", text)]
+        require(len(previews)==len(mounts)==1, "missing distant stand")
+        mount = mounts[0]
+        require(mount["binding"]==previews[0]["binding"]>0 and mount["ticket"]>=previews[0]["ticket"]>0
+                and mount["cut"]==mount["stand"]==1 and mount["metres"]>=10., "distant registration failed")
+        return mount["metres"]
     require(len(samples) == 9, "reads")
     if case == "ground":
         require(len(previews) == text.count("BENCH_GROUND ") == 2, "missing ground preview")
