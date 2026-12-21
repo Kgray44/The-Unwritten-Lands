@@ -400,8 +400,11 @@ public:
             {
                 Offer.UseAllowed=false;
                 Line(TEXT("Cable cutter"),47,1.f,Ink.Brass);
-                Line(Seen.Reason.IsEmpty() ? FString(TEXT("Aim at a laid wire or cable")) : Seen.Reason,79,.92f,Ink.Ivory);
+                Line(Seen.Reason.IsEmpty() ? FString(TEXT("Aim at a wire or cable")) : Seen.Reason,79,.92f,Ink.Ivory);
                 Line(Stow,111,.88f,Ink.Mist);
+                // The two ends fall away from the reticle on a successful cut.
+                if (Feedback && DeniedPin==-5 && Seen.Binding==DeniedBinding && Note!=Seen.Reason)
+                    Line(Note,143,.88f,Ink.Brass);
             }
             else
             {

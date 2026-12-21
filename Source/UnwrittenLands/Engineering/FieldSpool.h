@@ -197,6 +197,18 @@ struct Run
     }
     bool Clear(P A,P B,double Radius) const
     {
+        return SweepLink(A,B,Radius,SupportForSweep());
+    }
+private:
+    // Valid only during a synchronous game-thread sweep. No cached support
+    // between simulation steps, tool commands or changes of ownership.
+    TSharedPtr<FGroundMachine> SupportForSweep() const
+    {
+        if (Socket.Stud && CurrentStud(Socket)) return Ground.Pin();
+        return {};
+    }
+    bool SweepLink(P A,P B,double Radius,const TSharedPtr<FGroundMachine>& Rig) const
+    {
         const auto Ball=FCollisionShape::MakeSphere(float(std::max(.05,Radius-.04)));
         auto* Scene=Actor->GetWorld();
         auto Q=Filter();
@@ -205,8 +217,7 @@ struct Run
             // A binding post is inside its stand's conservative placement
             // box. Exclude just that box, only forward of the physical case,
             // mast and live axle. Belt, other stands and world stay solid.
-            const auto Rig=Ground.Pin();
-            if (!Rig || !CurrentStud(Socket)) return false;
+            if (!Rig) return false;
             const int Slot=Rig->Group.Find(Socket.Stud);
             const auto& L=Rig->Group.Bench.C.Built;
             const auto& Body=L.Parts[L.Index(Socket.Stud)];
@@ -225,6 +236,7 @@ struct Run
         return !Scene->SweepTestByChannel(World(A),World(B),FQuat::Identity,ECC_Visibility,Ball,Q) &&
             !Scene->SweepTestByChannel(World(A),World(B),FQuat::Identity,ECC_Pawn,Ball,Q);
     }
+public:
     bool Install(uint64 Ticket,const C::Path& Cut)
     {
         if (Closed || Ticket!=Id || !Terminals.Lay(Id,Cut,*this)) return false;
@@ -689,9 +701,10 @@ struct Run
             bool OK=true;
             if (Next.Nodes!=Body.Nodes)
             {
+                const auto SupportRig=SupportForSweep();
                 for (int J=1;J<=Path.Links && OK;++J)
                     if (Next.Nodes[J-1]!=Body.Nodes[J-1] || Next.Nodes[J]!=Body.Nodes[J])
-                        OK=Clear(Next.Nodes[J-1],Next.Nodes[J],R);
+                        OK=SweepLink(Next.Nodes[J-1],Next.Nodes[J],R,SupportRig);
                 Changed|=OK;
             }
             if (OK) Body=Next;
