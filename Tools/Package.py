@@ -318,9 +318,17 @@ def snapshot(job):
     )
 
 
-def enqueue(summary, level, limitations):
+def enqueue(summary, level, limitations, *, checkpoint=None):
     preflight()
     revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if checkpoint is not None:
+        # An isolated game-target repair can land after development has moved on.
+        # Only accept the full immutable commit, already integrated into Core.
+        if (not re.fullmatch("[0-9a-f]{40}", checkpoint) or
+                sp.check_output(["git", "cat-file", "-t", checkpoint]) != b"commit\n" or
+                sp.run(["git", "merge-base", "--is-ancestor", checkpoint, revision]).returncode):
+            raise ValueError("Expected an integrated Core commit")
+        revision = checkpoint
     with lock("registry"):
         existing = [load(p) for p in (LATEST, ACTIVE, PENDING) if p.exists()]
         for job in existing:
