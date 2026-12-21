@@ -120,3 +120,7 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## Kestrel movement handoff
+
+[Guide 98](98-KESTREL-INTEGRATION.md) separates rig forces from Core movement, equipment, shared air and the Ingenuity line. Confirm the admitted revision and exclusive scope in [23](23-INTEGRATION.md) before implementation. Test the [first descent](99-KESTREL-01-FIRST-FLIGHT.md) independently of powered towing. A launch prompt establishes no active writer.

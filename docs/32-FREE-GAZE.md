@@ -56,3 +56,7 @@ Extend existing camera coordinator with bounded local observation contexts for b
 ## Aiming and looking while suspended
 
 Supply [Tether](64-TETHER-GAMEPLAY.md) the final local ray after view obstruction and the current equipment token. Keep the actual muzzle sweep authoritative. A perspective change must preserve attachment, hold and camera comfort. Allow looking down or away without detaching or retargeting. Test a blocked shoulder view, reduced motion, landing, cancellation and return to photography.
+
+## Look across the valley
+
+During [Kestrel](95-KESTREL.md), let a pilot look up through the spars, down past the boots or across at a companion without steering. Keep the horizon comfortable and touchdown visible under the wing. Test a perspective change during opening, a rapid bank near trees, reduced motion and a camera return after an aborted landing. Preserve manual framing and avoid forced FOV jumps.

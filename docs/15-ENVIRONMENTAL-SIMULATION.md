@@ -74,3 +74,7 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 ## 2026-12-19 · The Living Wilderness
 
 Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.
+
+## Air above the canopy
+
+[Kestrel](96-KESTREL-FLIGHT.md) uses the existing horizontal wind toward travel in m/s. Add an optional vertical velocity, positive up and zero when absent. Keep the existing horizontal contract for other consumers. Resolve gust and exposure once at shared position and time. Compare the same windward face before and after wind reversal. Client mist, foliage animation and effect quality never supply pilot forces.

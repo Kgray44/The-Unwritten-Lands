@@ -68,3 +68,7 @@ Extend O11 qualification to first-expedition populations, persistent buildings/p
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Extend qualification with unseen connected installation, paired views, topology edits/rejoin, dormant vs continuous mass/energy/timestamp and actual visible rotating machinery; measure candidate overhead, graph costs and visual quality. Reuse matched evidence where valid; no unnecessary benchmark churn.
+
+## Kestrel descent route
+
+Extend O11.3, O11.8 and O11.11 with the [Kestrel flight card](100-KESTREL-QUALIFICATION.md). Turn away from the anticipated landing and dive toward a wooded shore while a second player remains upstream. Record time to ground against physical readiness, visible gaps, memory peaks and frame-time tails. Inspect the first trunk contact and water edge from both views. Preserve collision even with a reduced cosmetic budget.

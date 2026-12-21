@@ -34,3 +34,7 @@ Extend authoritative shared player/entity interactions for instruments, small ph
 ## Grapple movement and rescue
 
 For [Tether](65-TETHER-INTEGRATION.md), verify the actual muzzle path, support ID, authority and line generation on the host. Route accepted tension through existing movement prediction and collision. Preserve tangential velocity, handle an obstructed landing and restore ordinary movement after release. Replicate bounded line state and attachment points. Peers reconstruct the curve. Test stale replies, rejoin, settings while hanging, deep-water recovery and both views. Require fresh mutual agreement for a rescue and immediate cancellation by either participant.
+
+## Gliding on the same character
+
+For [Kestrel](98-KESTREL-INTEGRATION.md), retain the pawn and the existing movement prediction path. Validate the equipped rig, deployment edge, clearance and contacts on authority. Reconcile opening and release without applying work twice. A late observer reconstructs the accepted phase while each pilot looks independently. Test rejoin, lost focus, stale actions and equipment recovery after water entry or load.

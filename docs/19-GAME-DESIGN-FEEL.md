@@ -74,3 +74,7 @@ The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects pl
 ## A legible pull
 
 [Project Tether](64-TETHER-GAMEPLAY.md) lets the player judge a catch by the hook seating, slack disappearing, the brake engaging and the body taking weight. Favor responsive misses and voluntary release. Give the player room to look back at the river while suspended. Use natural geometry, restrained feedback and a walking alternative. Never require grappling to enjoy ordinary exploration.
+
+## Earn the descent
+
+In [Kestrel](95-KESTREL.md), let someone climb for the view and then choose a way home. Preserve the quiet step into space, the moment the canvas fills and the change from air noise to boots in grass. Give the pilot enough control to miss a landing and choose another. A hop on level ground should still feel like a hop. Compare the same wing from both heights with ordinary controls and a clean screen.

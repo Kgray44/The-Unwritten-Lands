@@ -122,6 +122,12 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
+## Project Kestrel · The Art of Flight
+
+**Planned traversal.** Carry a folding glider up a mountain, step off and choose a landing in the valley. The same jump in the meadow should barely extend a hop. Start with [First Flight](docs/99-KESTREL-01-FIRST-FLIGHT.md). Later, refit the wing at a workbench or launch from a water-powered winch.
+
+[Seven missions](docs/95-KESTREL.md) · [Flight and wind](docs/96-KESTREL-FLIGHT.md) · [Workshop and tow](docs/97-KESTREL-ENGINEERING.md) · [Integration](docs/98-KESTREL-INTEGRATION.md) · [Field tests](docs/100-KESTREL-QUALIFICATION.md) · [Launch prompts](docs/101-KESTREL-LAUNCH.md) · [Actual build status](docs/STATUS.md)
+
 ## Current owner direction · 18 December 2026
 
 **Project Wayfinder II — high-priority game interface overhaul.** [New governing design and launch assignment](docs/53-WAYFINDER-II.md) rejects the existing generic text-row presentation and abandons the stopped uncommitted redesign. A fresh native game UI: gesture wheel, contextual actions, visual construction and placement, live character/wardrobe, cinematic navigation/HUD, journal/map/photo and in-world engineering. Preserve real mechanics, data and authority; distinguish functional tests from visual/interaction and owner acceptance. Core integrates; one replacement UI track, guide 44 applies.

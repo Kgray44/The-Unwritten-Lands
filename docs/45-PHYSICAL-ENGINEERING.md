@@ -59,6 +59,10 @@ Build tangible functions: cabin lighting, irrigation, water lifting/distribution
 
 Original attractive workshop/landscape machines: timber, stone, iron, steel, copper/brass, weathered finish, believable proportions and gearing, moving shafts, gear meshes, belts/chains, realistic reservoir surfaces/water discharge, lamps lighting actual scene, spatial machinery/fluid audio, state-responsive active/idle/stalled/unpowered behavior. Build native editable models; no permanent debug cubes, clone assets, or fake working props. Coordinate Living Landscape/Fidelity, Confluence, Wayfinder and Living Lens.
 
+## A folding glider at the bench
+
+[Project Kestrel](97-KESTREL-ENGINEERING.md) uses a stable assembly from its first stock wing. Derive geometry, load and clearances from the fitted parts. Test a mismatched spar and sail, a compatible refit and restoration of the original flight after reload. For a later tow, account for the mill shaft, clutch, drum and moving line under the existing work ledger. A weak drive may leave the pilot running on the grass.
+
 ## Authority, persistence, simulation and cost
 
 Host/standalone validates independent component placement/configuration/routing/relations/support/concurrency against world and topology revisions. Atomic topology and admission; save/reload identities, individual transforms/routes/configuration/relationships, storage, rotor and other durable dynamic state, timestamps, controls, single-use receipt/journal and applicable solver history together; reconcile old versions and preserve missing assets/owner saves. Atomic or recoverable cross-domain transaction so accepted transfer cannot repeat after restart; no resource duplication via replacement, undo, templates, reconnect or client prediction. Replicate compact changed state/topology and reconcile; local previews/diagnostics/presentation remain per-view. Independent observer counts/graphics settings cannot change authority.

@@ -72,6 +72,10 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 **Current active program:** [The First Expedition](35-FIRST-EXPEDITION.md) and [shared expansion contracts](43-EXPANSION-INTEGRATION.md). Map new independent vertical slices to existing release labels flexibly; do not serialize prior phases or require final content completion. Start seven new tracks now alongside the six existing chats; preserve ordinary releases and internal refinement. Initial connected goals: scenic new geography/waterfall, landmark/map/photo/instrument, appearance and outfits, birds/grounded animal, campsite/cabin, waterwheel/shaft/load, canoe/paddling. Expand to richer ecology, construction, hydraulic/mechanical/electrical power and sailing with demonstrated dependencies.
 
+## Project Kestrel · 21 December 2026
+
+[The Art of Flight](95-KESTREL.md) starts with one stock back-mounted glider. [K01](99-KESTREL-01-FIRST-FLIGHT.md) compares a hop and a mountain launch, then two chosen landings from the same lip. K02–K04 deepen stall recovery, living air and physical presentation. K05–K07 add workshop refits, powered towing and longer journeys together. Keep the first descent independent of those later systems. Use the [field card](100-KESTREL-QUALIFICATION.md) for each claim.
+
 ## 2026-12-19 · Project Tether
 
 [First crossing and T00–T10](62-TETHER.md) add a handheld grapple in parallel with the existing work. Start [T00 and T01R](63-TETHER-ROPE.md#first-refit) immediately with the stock tool, physical gear, drum and rope changes, and a same-load retry. In parallel prove ordinary catch and recall, then a low ledge, brake and descent. Extend to swinging, loads, obstacle routing, refined handling, consensual rescue, boats and modular rigging. Each step uses the [shared Ingenuity line](63-TETHER-ROPE.md) and [separate qualification](66-TETHER-QUALIFICATION.md). Do not gate the crossing on canoe or workshop completion.

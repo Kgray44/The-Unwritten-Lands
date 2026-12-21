@@ -56,6 +56,10 @@ One Odyssey lead covers all three for [The First Valley](85-ODYSSEY-01-FIRST-VAL
 - Ingenuity can use surveyed head and flow. Tether can use proven physical supports. Watercraft can use validated passages. A pretty river certifies none of those by itself.
 - Player edits outrank the original composition. Let a bridge create a shortcut and let a felled tree expose the view early. Never regrow a screen of trees just to restore a reveal.
 
+## Read the valley from the air
+
+For [Kestrel](95-KESTREL.md), revisit the walking route from a natural lip. Can the pilot recognize the split summit, follow the outlet and choose a second clearing when a workshop blocks the first? Look for coastal ridges, narrow passes, hidden tarns and landing sites with an interesting way out. Preserve unfamiliar approaches, dense forest, player changes and valleys with no usable launch. Keep [First Valley](85-ODYSSEY-01-FIRST-VALLEY.md) independently testable on foot.
+
 ## Delivery
 
 First deliver a short, visible, connected improvement through Core. Continue through the full valley, repeat on unfamiliar terrain and record failures. Later extend to coastal and island journeys, other drainage histories, changing seasons and player-authored routes. Keep ordinary gameplay available throughout.

@@ -48,6 +48,10 @@ A player standing on the bank can bring an empty canoe within reach. From a secu
 
 Later, an explorer who cannot pull a load can fix the device to a tree, fit a pulley to the load and route the return to a rated anchor. A successful lift trades extra line travel for lower required pull. The same components could drive a lift, a temporary ferry or a sail control. Those are opportunities for [physical construction](45-PHYSICAL-ENGINEERING.md), outside first-crossing acceptance.
 
+## From the line into flight
+
+For [Kestrel K06](97-KESTREL-ENGINEERING.md), release once and keep the actual velocity. Retire the attachment generation before attempting a free deployment. Check room for both wingtips. A powered tow uses a separate approved fitting on the same shared line, fresh agreement for each assisted launch and independent aborts. Preserve the existing crossing milestones.
+
 ## Starting order
 
 Send [Core and Ingenuity their addenda](68-TETHER-ADDENDA.md) and use [the launch prompt](67-TETHER-LAUNCH.md) for the single new Tether conversation. Record actual assignments in [23](23-INTEGRATION.md). Follow [34](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [44](44-PRODUCTIVE-EXECUTION.md). A returned change, an active conversation and a published feature have different evidence.

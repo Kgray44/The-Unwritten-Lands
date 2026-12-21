@@ -66,3 +66,7 @@ Embodiment's expanded physical interaction responsibilities: natural grip and po
 ## Grappling poses
 
 For [Tether](64-TETHER-GAMEPLAY.md) expose equip, brace, fire, take load, lean, hang, swing, controlled descent, landing and release through the existing pose owner. Follow the accepted pull and actual footing. Keep the muzzle, sight, grips and line clear of the face and wardrobe in both perspectives. Pose changes cannot move an authoritative anchor or bypass capsule collision. Test release during transitions and restore the current equipment pose.
+
+## Weight under a wing
+
+For [First Flight](99-KESTREL-01-FIRST-FLIGHT.md), fit the folded spine against the chosen clothing and pack. Show hinge travel, hands finding the grips, slack coming out of the harness and weight swinging under the wing. Recover the feet for runout using actual support. Interrupt opening against a rock and check the next walking pose. Keep cloth, hands and straps clear of both views.
