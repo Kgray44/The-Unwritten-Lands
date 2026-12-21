@@ -2,6 +2,16 @@
 
 ## Development after 169
 
+### West crossing and young trees
+
+**Editor trials only** · The original Pines plots did not meet the mature threshold. Before taking pictures, we selected a separate 24 m eastward walk from (−320, −232) on the same Wildwood. It stays at least 56 m from the previous 190 stations. Three sampled plots have estimated mature shares of 70.7%, 82.4% and 77.1% by the 12 m and 28 m stem kernels. These proportions describe the trees. Actual closure, ground clearance and success in each direction remain unmeasured. Use `--crossing West --regions` and a separate `--reverse` walk, with the signed bed and live movement checks intact.
+
+The slope experiment appends small groups of existing young trees after the original 4,563 nursery and fringe trees. Earlier growth, trail access, rock, channel, and shelter holds retain priority. These are nonblocking plants. This tests sightlines and leaves movement effects open. No ordinary generation or existing saves change.
+
+On revision `7a3fc4908` or later run `Tests/Radiance/ForestLight.py` with distinct ForestLight keys, `Default --crossing A --groves control` and the reverse. Then use each matching rehearsal key with `--depth-stops KEY --canopy-wind` on both control and slope. Pass the four new logs in control out, control back, slope out, slope back order to `Tests/Landscape/CanopyGroves.py` and `Tests/Verdant/Biosphere/GrovePoses.mjs`. Repeat for West. The first reader compares actual central-row scene distances at 5, 10, 20 and 40 m. Terrain counts toward scene obstruction. The second checks placement, parents and complete registered transforms. Neither establishes foliage cost or overhead coverage. Omit diagnostics from timing runs.
+
+**Portable checks passed** · Both archived Pines walks yield the same five level frame requests including 1454. Projection, depth corruption, missing poses, ordering and registration controls passed. Native slope comparison pending.
+
 ### Low maple leaves
 
 The first Pines view shows diamond-shaped leaves below the expanded crown. A separate editor comparison uses Arbor revision `035075e95` and mesh `SM_Palmate_Vault`. It changes the opaque low leaves and their stalks. It retains the upper canopy from SugarLift. The exact four triangle budgets are 26,413 / 8,017 / 2,627 / 518. The second tier costs 456 additional triangles per visible instance. Keep this separate from the broader crown comparison.
