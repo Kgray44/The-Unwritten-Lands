@@ -23,6 +23,7 @@ inline constexpr Slice Routes[]={
     {3,0x845b1ddbu,T::Survey::Primary,T::Bypass::None,19,-4,-12,"EEEEEESS",{0,2,4,6,8}},
     {4,0x845b1ddbu,T::Survey::Primary,T::Bypass::Shelf,47,32,0,"NNEENNENE",{0,1,3,5,9}},
     {5,0x845b1ddbu,T::Survey::Holdout,T::Bypass::None,94,-16,-248,"SSSESENNWN",{0,2,5,8,10}},
+    {6,0x845b1ddbu,T::Survey::Holdout,T::Bypass::None,0,-320,-232,"EEEEEE",{0,1,2,3,6}},
     {5,0x996ef6ceu,T::Survey::Holdout,T::Bypass::None,4,-12,-68,"EEENWNEEES",{0,2,4,7,10}},
     {5,0xcdc194a5u,T::Survey::Primary,T::Bypass::None,19,-108,20,"WWWSWNNN",{0,2,4,6,8}}
 };
@@ -32,7 +33,38 @@ inline const Slice* Find(unsigned Arm,std::uint32_t Digest)
     return nullptr;
 }
 
-// Select only from the complete, fresh result of Replay or Pinch. No
+// Independent of both V15 routes, selected by the mature fraction of
+// registered roots before any capture. Check the signed heights, swept
+// trunks and full support, then require the same bidirectional live probes.
+inline std::optional<T::Route> West(const T::V::World& W,const T::Trees& Trees)
+{
+    const auto* S=Find(6,W.Digest);
+    if (!S || !T::Signed(W,Trees) || Trees.Count()!=8922) return {};
+    constexpr int BedCm[]={1012,1116,1227,1332,1436,1548,1621};
+    constexpr double Radius=.4401;
+    std::vector<unsigned> Blocked(T::V::Count);
+    T::Search::MaskTrunks(Trees,Radius,Blocked);
+    T::Route R{W.Digest,Trees.Snapshot(),S->Area,{},S->Stations};
+    for (int I=0;I<=6;++I)
+    {
+        const int X=S->X+I*4,Y=S->Y;
+        const int K=T::V::Index(128+X/4,128+Y/4);
+        const auto Site=W.At(X,Y);
+        if (!T::Search::Inside(K,S->Area) || !Site || !Verdant::Ecoregions::Detail::ValidSite(*Site) ||
+            std::abs(Site->ElevationM*100.-BedCm[I])>.001 || Site->ChannelM<13. || Site->CoastM<5.) return {};
+        R.Path.push_back({X,Y,Site->ElevationM});
+        if (I==6) break;
+        if (Blocked[K]&1u) return {};
+        for (int J=0;J<=16;++J)
+        {
+            const auto Pad=Verdant::Terra::Woodland::Footprint(W,X+.25*J,Y,std::hypot(.125,Radius)+1.e-6);
+            if (!Pad || Pad->Grade>.80) return {};
+        }
+    }
+    return R;
+}
+
+// Select only from the complete, fresh result of Replay, Pinch or West. No
 // stitching, obstacle exceptions, wayfinding or synthetic ground heights.
 inline bool Select(const Slice& S,const T::V::World& W,const T::Trees& Trees,T::Route& R)
 {

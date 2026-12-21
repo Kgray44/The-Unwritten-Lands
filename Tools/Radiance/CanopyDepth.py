@@ -284,7 +284,7 @@ def sunlight(data,name,back,views,run):
     emitted=re.findall(r"\[ *(\d+)\]LogTemp: Display: LL_CANOPY_LIGHT (.+)",data)
     if len(emitted)!=15 or data.count("LL_CANOPY_LIGHT ")!=15:
         raise ValueError("incomplete light walk")
-    stops={"A":(0,2,4,6,8),"B":range(5),"C":(0,2,4,6,8),"D":(0,1,3,5,9),"Check":(0,2,5,8,10)}
+    stops={"A":(0,2,4,6,8),"B":range(5),"C":(0,2,4,6,8),"D":(0,1,3,5,9),"Check":(0,2,5,8,10),"West":(0,1,2,3,6)}
     previous={}
     for (prefix,line),(f,n,b,_,_) in zip(emitted,views,strict=True):
         row=fields(line)
@@ -390,7 +390,7 @@ def crossing(path,visible,candidate,wind=False):
     """Bind submitted depth to the crossing, independent of the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
     route=crossing_route()
-    [(name,back)]=re.findall(r'CSVEvent "Cmd: Genesis.BookRoute V15Canopy(Check|[ABCD])(Reverse)?" ',data)
+    [(name,back)]=re.findall(r'CSVEvent "Cmd: Genesis.BookRoute V15Canopy(West|Check|[ABCD])(Reverse)?" ',data)
     solar=bool(re.search(r"(?i)(?<!\S)-CanopyWalkLight(?=\s|$)",data))
     if solar!=("LL_CANOPY_LIGHT " in data):
         raise ValueError("unconfirmed sunlight walk")

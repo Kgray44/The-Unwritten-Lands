@@ -69,6 +69,17 @@ class Solar(unittest.TestCase):
             views=self.read(text,run)
             self.assertEqual(next(iter(views.values()))[0]["station"],"CheckReverse4" if reverse else "Check0")
 
+    def test_west_is_a_distinct_holdout(self):
+        for reverse in (True,False):
+            text,run=samples(reverse)
+            text=text.replace("V15CanopyD","V15CanopyWest")
+            with self.assertRaises(ValueError):
+                self.read(text,run)
+            for n,v in enumerate((0,1,2,3,6)):
+                text=text.replace(f"stop={n} vertex={(0,1,3,5,9)[n]} ",f"stop={n} vertex={v} ")
+            views=self.read(text,run)
+            self.assertEqual(next(iter(views.values()))[0]["station"],"WestReverse4" if reverse else "West0")
+
     def test_conditional_denominators(self):
         rows=[dict(mode="zenith25",station=str(i),stand={"class":str(i),"mature":".7"},
                    stock=dict(main=dict(adult=.80)),trial=dict(main=dict(adult=.76))) for i in range(5)]
@@ -123,7 +134,7 @@ class Solar(unittest.TestCase):
             pass
         with patch.object(Path,"exists",return_value=False),\
              patch.object(route.UnrealLease,"run",side_effect=Built) as launch:
-            for letter in "ABCD":
+            for letter in ("A","B","C","D","Check","West"):
                 for rev in (False,True):
                     for arm in ("control","local"):
                         with self.assertRaises(Built):
@@ -133,9 +144,18 @@ class Solar(unittest.TestCase):
                         self.assertIn("-LivingCanopyRegions",args)
                         self.assertEqual("-LivingCanopyFloorControl" in args,arm=="control")
                         self.assertNotIn("-CanopyDepth",args)
+                    for arm in ("control","slope"):
+                        with self.assertRaises(Built):
+                            route.run("ForestLight171Groves","Default",False,crossing=letter,reverse=rev,groves=arm)
+                        args=launch.call_args.args[-1]
+                        self.assertIn("-LivingCanopyGroves",args)
+                        self.assertIn("-LivingCanopyRegions",args)
+                        self.assertEqual("-LivingCanopyGrovesControl" in args,arm=="control")
+                        self.assertNotIn("-LivingCanopyFloor",args)
+                        self.assertNotIn("-WoodlandBankStand",args)
             with patch.object(Path,"read_text",return_value=samples(False)[0]+"\nLogExit: Exiting RAD_STOP pending=0"),\
                  patch.object(route,"check_crossing"):
-                for arm in range(4):
+                for arm in range(5):
                     for hidden in (True,False):
                         with self.assertRaises(Built):
                             route.run("ForestLight170Sun","Default",False,crossing="D",regions=True,
@@ -148,7 +168,8 @@ class Solar(unittest.TestCase):
                                          {route.TRIAL_FLAGS[arm]} if arm else set())
                         [frames]=[x for x in args if x.startswith("-CanopyDepthFrames=")]
                         self.assertEqual(len(frames.split("+")),15)
-            for opts in (dict(floor="local",living=1),dict(floor="control",sun_pair=True),
+            for opts in (dict(groves="slope",living=4),dict(groves="slope",floor="local"),
+                         dict(groves="control",depth_stops="ForestLight170Base"),dict(floor="local",living=1),dict(floor="control",sun_pair=True),
                          dict(floor="local",depth_stops="ForestLight170Base"),dict(sun_pair=True,third=True)):
                 with self.assertRaises(ValueError):
                     route.run("ForestLight170Bad","Default",False,crossing="D",**opts)

@@ -153,9 +153,9 @@ def check_regions(data,reverse,floor=None):
 
 
 def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
-    code = ("A","B","C","D","Check").index(crossing)
-    edges = (8, 4, 8, 9, 10)[code]
-    start = (0, 11, 19, 47, 94)[code]
+    code = ("A","B","C","D","Check","West").index(crossing)
+    edges = (8, 4, 8, 9, 10, 6)[code]
+    start = (0, 11, 19, 47, 94, 0)[code]
     probes = edges*16 + 1
     recorded = lambda pattern: list(map(int, re.findall(pattern, data)))
     order = list(range(5))
@@ -353,7 +353,7 @@ if __name__ == "__main__":
     p.add_argument("--groves", choices=("control","slope"), help="Inspect additional sheltered saplings on the unchanged inland stand")
     p.add_argument("--floor", choices=("control","local"), help="Compare existing plant heights at fixed anchors")
     p.add_argument("--sun-pair", action="store_true", help="Add views toward and away from the direct sun")
-    p.add_argument("--crossing", choices=("A","B","C","D","Check"))
+    p.add_argument("--crossing", choices=("A","B","C","D","Check","West"))
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--third", action="store_true")
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
