@@ -1,0 +1,42 @@
+# A112 independent upper growth trial
+
+Source only for Core 4fa68f99f. Add Arbor's Reiteration.h from 321d41751 and PalmarRelease.h from 525dbe8ff alongside the three V3 headers. The test inherits WoodlandFixture.h from Core. No edits to the stock generator, renderer or saves. No authoring requested.
+
+## Portable test
+
+In a separately admitted output directory with assertions enabled, compile Tests/Verdant/Biosphere/Reiteration.cpp as C++20 with /EHsc /fp:precise and Source/UnwrittenLands on the include path. No arguments checks swept paths, pose drift, opening thresholds and stale revisions. For each arm use a fresh process. Example with the receipt directory in CANOPY and the original stock ForestLight171Bend.log path in BEND:
+
+```powershell
+& .\Reiteration.exe wildwood $env:CANOPY $env:BEND 11201 cells
+& .\Reiteration.exe wildwood $env:CANOPY $env:BEND 11202 cells
+```
+
+Omit `cells` for compact output. Budget up to 192 MiB per verbose ASCII stream (double for UTF-16 redirection). The test opens no output files. Verify the input hashes before running.
+
+| Input | SHA256 |
+|---|---|
+| WildwoodMixedLate.csv | 8df8b9d7afba6047e48176ed82b01bea83bf77852e0e9c81a70f7bc2fbee1e33 |
+| WildwoodMixedWood.csv | 4857d4980687429f44dcb8e14b42e286f203e0e83f0fc48ece92c7f8f1203c25 |
+| WildwoodMixedFloor.csv | c9d9fe259a2e406f160f6a1829032c17c7275b2945079bab1e7a99b13fd210d7 |
+| ForestLight171Bend.log | 15f18cb6f38b55dd2f0c6477ec59b7ecbf7468f6c66ac9b87ffa5f65388b6758 |
+
+Both arms derive seed 204, ground 845b1ddb, original forest version 2, canopy 7a44f0a524e30890 and display 2f28620e5b94821d from the same generator. Keep the full 8,922 original trees and 8,594 bodies. Only 305 slope Reach and 955 slope Vault can grow. 11201 assumes A34 Scaffold and A30 Bankwood. 11202 requires A34 and A109 Palmate across the entire 955 group and removes the old directional Vault bounds even on neighbours. It uses radial slabs for these. No A107, A111 or combined fallback. The exported Bend poses describe the old control, never a registered A109 or A112 field.
+
+* R112_CELL gives donor ID, local sector 0 to 7, tip flag, signed X Y in metres, Meadow, Clearing, clamped float sum, Opening, StemsHa and clear bit. All eight sectors include every distinct touched closed 2 m cell, including vetoes. A cell shared with the shaft counts as tip. R112_WET with the same first five fields withholds submerged land.
+* R112_BLOCK gives donor, sector and the first old blocker ID or zero for a lower veto. R112_ROW gives ID, group, original row, carrier, sector, composite, light score, priority and result. Results 0/1/2 mean opening/ground/owner veto, 5 lost competition and 6 provisional. All 10,080 directions use the same test across the map. The best structurally clear direction is frozen before V5, ground, map and conflict tests. No second choices. Compete simultaneously against all higher nominations, even those that themselves lose.
+* R112_XY_ONLY gives donor, sector, count of intersected unmeasured floor discs and least guarded height available above the old terrain at their anchors. The survey checks the real 262 midstory bands, 2,617 tilted low woody holds and 3,667 nursery plus 896 fringe logical poses, keeping the 75 mm gap plus pose allowances. 95,073 other floor rows have XY only. Brakes, bank rows, exact upper water, occupied routes and other current claims still require a complete owner read. Unknown never certifies. R112_SURVEY_ONLY always reports live=0.
+
+## Owner seam
+
+Use `namespace R=Verdant::Biosphere::Woodland::ReiterationTrial`. Keep one immutable R::Baseline alive for the full transaction. Supply the actual World, frozen Canopy, corresponding BeltMix, ready V5 LivingCanopy::Index, exact Profiles, source Version and source Display in that order. R::Ticket requires Recipe (R::Rule or R::Palmar), Generation, Claims, Surface, Water, Habitat, Assets, fresh Edition >2 and SurveyOnly. Those nonzero stamps are owner receipts covering exact inputs, transforms, access, art, lower holds and edits. Never use the test constants in a host. Invalidate on any change. Distinguish all revisions and roles in persisted identities.
+
+Call Plan::Begin(key,base,host), then Step(key,positiveBudget,host) until Ready(). Preview(key,host) only stages. Call Verify(key,positiveBudget,host) over the entire staged list before any atomic reveal. Each unit is one host tree, nomination contest or paired winner read. Discard on false, missing result, stale ticket or failed current read. Certified(key,host) requires both reads for every winner and is always false for a survey. Host methods are const, with signatures in the test.
+
+* Current binds this generation, exact frozen owners and all still-valid permissions. Original checks the actual original logical row, identity, group, canonical mesh, signed registration, physical proxy and prior rights. Old grants stay occupied in full. The only exemption in the new sweep is its own original donor, whose composite junction and unchanged original prefix need separate verification.
+* Lower(key,offer,discs) must check all existing lower holds including unseen rows, full motion, original buffers and protected habitat. Return optional bool. Screen(key,offer,discs,phase) additionally requires actual ground, upper water, structures, paths, protected openings, remaining physical and habitat rights, budgets, donor junction and asset checks. Null in either invalidates a live transaction. Discs are absolute island metres with motion, before pose allowance. Reserve .024 m on each side in XY and Z, keep all stricter separations, reject tangency. The last disc is the full 2.85 m scaled head. Do not use the smaller hard radius. Subsequent lower layers must respect the same retained covers.
+* Read returns optional Reading from each distinct Registered and Packed observation with measured island transform including scale and the actual upright capsule. Require identity, row, carrier, original group, sector, target mesh, actual parent name, original seat source, unchanged motion and all four verified seats. A109 maps to Bankwood seats only after actual A109 verification. Hold the full 2 mm pose limit on the new fork. Never infer a packed order from a logical HISM ordinal.
+* CellsAt, Blocked and Report are diagnostic sinks only. No camera, eye, sun witness or raster enters nomination.
+
+## Evidence and limits
+
+A private arithmetic check covered 37,152 shaft samples across two species, eight directions, three scales and six chords with at most 195 discs in those cases. Around Bend, 37 donors without the final V5 weights or complete live permissions gave 121 versus 85 possible headings and 13 versus 9 provisional donors for A30 versus Palmate. All eight attempts for 876178440243 hit the retained round Palmate bound at 876178440241. Keep that negative. Check 876178571318 sector 2 and 876178636853 sector 5 in the full output. At (-310,-220), the latter needs Meadow plus Clearing below approximately .580346 as well as every other veto. These are diagnostics after selection. No sightline is guaranteed. C++ replay, complete current rights, actual motion, registration and rendered closure remain unverified.
