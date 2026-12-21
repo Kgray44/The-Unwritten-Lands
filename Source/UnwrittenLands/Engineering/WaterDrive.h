@@ -103,7 +103,14 @@ private:
             const double Rated=std::min(12.,PitchM*Force);
             const double Angle=Dt*(Next.Omega+.5*Dt*Rated/Graph.J);
             const double Torque=Angle>0. ? std::min(Rated,(Budget/60.)/Angle) : 0.;
-            if (!Next.Turning && !Next.Electric && Torque<=0.) break;
+            if (!Next.Turning && !Next.Electric && Torque<=0.)
+            {
+                // The last moving substep paid for light. The remainder is
+                // idle, so publish zero instantaneous power without erasing joules.
+                Next.OutputW=0.;
+                Next.LampPower={};
+                break;
+            }
             Next.Turning=Next.Released=Next.Omega>0. || Torque>0.;
             Next.DrivenStep(Moving,Graph,Dt,Torque);
             if (Graph.Lift.Load>=0 && (Next.HeightM || Next.RotorRadS || Next.LiftJ)) return Out;

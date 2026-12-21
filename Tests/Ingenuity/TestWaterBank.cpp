@@ -81,6 +81,7 @@ static void Trial(bool Throttled)
                    M.InputJ==Energy && Machine.Parts().Parts[L.Index(Gen)].Spin==Angle);
     }
     CHECK_FLOW(!M.Electric && !M.Turning && !M.StoredJ && !M.OutputW && M.LightJ>0.);
+    CHECK_FLOW(!M.LightWatts(T,L.Index(Lamp)));
     CHECK_FLOW(std::abs(M.HeatJ+M.LightJ-Taken)<1.e-7);
     if (Throttled) CHECK_FLOW(Peak>10. && BankOnly>5. && B.VolumeUL<Unit/2);
     else CHECK_FLOW(!Peak && !BankOnly && B.VolumeUL==Unit/2);
