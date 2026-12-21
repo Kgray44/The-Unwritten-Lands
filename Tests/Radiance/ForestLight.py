@@ -43,6 +43,9 @@ def route(realtime, light="day"):
 CANOPY = (1075, 1091, 1107, 1133, 1165, 1196, 1241, 1289, 1341, 1389)
 
 
+TRIAL_FLAGS = {1: "-LivingCanopy", 2: "-MantleCanopy", 3: "-SugarLiftCanopy"}
+
+
 def canopy_args(view, hidden, living):
     if view not in ("up", "forward"):
         raise ValueError("A hidden stand or candidate requires an explicit canopy view")
@@ -53,7 +56,7 @@ def canopy_args(view, hidden, living):
     if hidden:
         args.append("-CanopyHidden")
     if living:
-        args.append("-MantleCanopy" if living == 2 else "-LivingCanopy")
+        args.append(TRIAL_FLAGS[living])
     return args
 
 
@@ -75,10 +78,16 @@ def check_canopy(data, hidden, living, view):
 
 
 def check_meshes(data, living):
+    if living == 3:
+        if (data.count("WOODLAND_SUGAR active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
+                data.count("WILDWOOD_HILLSIDE mesh=SM_SugarLift_Vault count=955") != 1 or
+                data.count("key=11202 code=202 mesh=SM_SugarLift_Vault parent=M_SunleafMaple "
+                           "n=955 read=955 pose=a419bd53 same=1 ") != 1):
+            raise RuntimeError("Slope maple registration incomplete")
     if living == 2 and data.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6") != 1:
         raise RuntimeError("Mantle display registration incomplete")
     for i, name in enumerate(("Pennon", "Drape", "Saddle")):
-        mesh = "SM_" + ("Canopy", "Living", "Mantle")[int(living)] + "_" + name
+        mesh = "SM_" + ("Canopy", "Living", "Mantle", "Canopy")[int(living)] + "_" + name
         if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
             raise RuntimeError(f"Missing installed crown {mesh}")
 
@@ -137,8 +146,8 @@ def check_crossing(data, crossing, reverse, third, living):
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False):
-    if living == 2 and not canopy_wind:
-        raise ValueError("Mantle requires registered wind and depth")
+    if living in (2,3) and not canopy_wind:
+        raise ValueError("New crown trials require registered wind and depth")
     if canopy_wind and not (canopy or depth_stops):
         raise ValueError("Crown wind readings require scheduled depth samples")
     if not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", key):
@@ -211,7 +220,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                     f"100,CsvProfile FRAMES={24*(duration-2)}",
                     "-csvExecCmds=" + ",".join(commands)])
         if living:
-            cmd.append("-MantleCanopy" if living == 2 else "-LivingCanopy")
+            cmd.append(TRIAL_FLAGS[living])
     elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
@@ -268,6 +277,7 @@ if __name__ == "__main__":
     p.add_argument("--hidden", action="store_true")
     forms = p.add_mutually_exclusive_group()
     forms.add_argument("--living", action="store_true")
+    forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
     p.add_argument("--crossing", choices=list("ABCD"))
     p.add_argument("--reverse", action="store_true")

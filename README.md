@@ -2,7 +2,7 @@
 
 **[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. Open **F10 → Workshop** to try Winch guide or Cable design. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
 
-**[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The experimental crowns remain separate from saved worlds.
+**[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The spruce and hillside maple comparisons now have independent review controls. The experimental crowns remain separate from saved worlds.
 
 **[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · A short pull on a mature Bower maple passed in both perspectives in the standalone editor. A slope change may release the grip. In solo Unreal testing, **F10 → Workshop → Winch guide** led through charging, gearing, wiring a working upper limit and lowering 4 kg. Open Run at the bed to save the battery. These features are not in Windows 167.
 

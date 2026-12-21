@@ -57,6 +57,22 @@ class Masks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cd.read("trial",True,other)
 
+    def test_slope_maple_is_independent_of_spruce(self):
+        rows=["WOODLAND_SUGAR active=1 snapshot=7a44f0a524e30890 lists=1",
+              "WILDWOOD_HILLSIDE mesh=SM_SugarLift_Vault count=955",
+              "O11_CANOPY key=11202 code=202 mesh=SM_SugarLift_Vault parent=M_SunleafMaple "
+              "n=955 read=955 pose=a419bd53 same=1 shadow=1"]
+        for i,shape in enumerate(("Pennon","Drape","Saddle")):
+            rows.extend([f"WILDWOOD_CROWNS slot={i} mesh=SM_Canopy_{shape} count=1",
+                         f"WILDWOOD_HILLSIDE mesh=SM_Canopy_{shape} count=1"])
+        trace="\n".join(rows+[sample(True).replace("candidate=0","candidate=3")])
+        with patch.object(Path,"read_text",return_value=trace):
+            self.assertIn(1091,cd.read("maple",True,3))
+        for old,new in (("SM_Canopy_","SM_Mantle_"),("11202","808"),("955","954"),
+                        ("a419bd53","00000000"),("active=1","active=0"),("candidate=3","candidate=1")):
+            with patch.object(Path,"read_text",return_value=trace.replace(old,new)), self.assertRaises((ValueError,RuntimeError)):
+                cd.read("maple",True,3)
+
     def test_roundtrip(self):
         rng=np.random.default_rng(62712)
         a=rng.random(SKY.shape)>.63

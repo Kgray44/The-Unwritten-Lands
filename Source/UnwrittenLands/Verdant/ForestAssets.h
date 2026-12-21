@@ -9,6 +9,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Arbor/Living.h"
 #include "Arbor/Mantle101.h"
+#include "Arbor/SugarLift.h"
 #endif
 #include "Arbor/Scaffold.h"
 #include "Arbor/Underspray.h"
@@ -88,6 +89,15 @@ inline bool MantleAvailable()
     return true;
 }
 
+inline bool SugarReview()
+{
+    return ReviewLayer(TEXT("O11CanopyAudit")) &&
+        ReviewLayer(TEXT("SugarLiftCanopy")) &&
+        !ReviewLayer(TEXT("MantleCanopy")) && !ReviewLayer(TEXT("LivingCanopy")) &&
+        !ReviewLayer(TEXT("WoodlandCompetition")) &&
+        NewStand() && WideCanopy() && ShowMidstory();
+}
+
 inline bool LivingAvailable()
 {
     if (!ReviewLayer(TEXT("LivingCanopy")) || ReviewLayer(TEXT("WoodlandCompetition")) ||
@@ -142,6 +152,12 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         if (MantleAvailable())
             for (const auto& Tree:Arbor::Stand::Mantle101)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
+        if (SugarReview())
+        {
+            const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::SugarLift.Mesh));
+            if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
+                Paths.Emplace(Path);
+        }
         if (LivingAvailable())
             for (const auto& Tree:Arbor::Stand::Living101)
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
