@@ -62,10 +62,9 @@ struct Scissors
         if (!PC.GetCharacter() || !GazeInteraction::Centre(PC,Camera,Dir) || !Dir.IsNormalized() || Camera.ContainsNaN()) return H;
         const auto Eye=PC.GetCharacter()->GetPawnViewLocation();
         double Best=1.e10,Nearest=1.e10;
-        bool Far=true;
-        // The jacket can be read at terminal range. Direct leads and
-        // actual cuts still require the original hand reach.
-        constexpr double ReadCm=350.;
+        // Reading and editing the same jacket use the same field interaction
+        // range. A direct post jumper still needs the shorter tool reach.
+        constexpr double ReadCm=FieldDeviceDetail::Reach;
         auto Closer=[&](P Start,P End,double Radius,const Run* R,int I,int J,C::Grip& Grip)
         {
             const auto A=World(Start)-Camera,D=World(End-Start);
@@ -80,11 +79,10 @@ struct Scissors
             if (Gap>AimCm) return false;
             const auto At=Start+(End-Start)*T;
             const double Distance=(World(At)-Eye).Size();
-            const bool BeyondHand=!InspectOnly && Distance>185.;
-            if ((BeyondHand && !Far) || (BeyondHand==Far && (Gap>Best || (Gap==Best && Along>=Nearest)))) return false;
+            if (Gap>Best || (Gap==Best && Along>=Nearest)) return false;
             if (Distance>(R ? ReadCm : 185.) ||
                 !(R ? R->Sight(Camera,World(At)) : Rig->Visible(Camera,World(At)))) return false;
-            Far=BeyondHand; Best=Gap; Nearest=Along; Grip={I,J,T,At};
+            Best=Gap; Nearest=Along; Grip={I,J,T,At};
             return true;
         };
         for (const auto& R:Spool.Runs)
@@ -268,8 +266,6 @@ struct Scissors
         auto& Info=V.Cutter.GetValue();
         Meter(Rig,R,Number,Info);
         const auto& Nodes=R.Bodies[H.At.Span].Nodes;
-        const FVector Eye=PC.GetCharacter()->GetPawnViewLocation();
-        const bool InReach=FVector::DistSquared(Eye,V.AimCm)<=185.*185.;
         // Trace only the two short neighbours of the picked link. Mark
         // the physical strand through blades, never a hidden remote end.
         FVector Camera,Direction;
@@ -288,7 +284,7 @@ struct Scissors
         }
         else if (H.At.Span==0 && H.At.Link<C::Path::Links/2) Info.ToM=Info.LengthM;
         else Info.FromM=Info.LengthM;
-        Info.CanDelete=Stopped(Rig,R) && (InspectOnly || InReach);
+        Info.CanDelete=Stopped(Rig,R);
         if (!Info.CanDelete || Layout!=QuotedLayout || !Removal.Current(Binding,GFrameCounter,R.Terminals))
             Removal.Clear();
         Info.Confirming=Removal.Binding!=0;
@@ -300,8 +296,7 @@ struct Scissors
             if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
             return V;
         }
-        if (!InReach) V.Reason=TEXT("Step closer or crouch to reach the wire");
-        else if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
+        if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
         else if (Info.Confirming) V.Reason=TEXT("Confirm removal or keep this section");
         else if (!H.Inside) V.Reason=TEXT("Move the cutter away from the end");
         else if (R.Route().Pins[H.At.Span].Hanging || R.Route().Pins[H.At.Span+1].Hanging)
@@ -601,7 +596,8 @@ struct Scissors
         const auto H=Match ? Pick(PC,Spool,Rig) : Hit{};
         if (H.Direct.Id) return SendJumper(PC,Spool,Rig,Seen,H,KeyIn);
         const auto& R=H.Wire;
-        if (!R || (!InspectOnly && FVector::DistSquared(PC.GetCharacter()->GetPawnViewLocation(),World(H.At.At))>185.*185.) ||
+        // Pick just rechecked the actual point from both camera and eye.
+        if (!R ||
             !R->Anchored() || R->Id!=Seen.Subject || R->Terminals.Seen().Revision!=Seen.Revision)
         {Removal.Clear();return Denied(TEXT("Aim again at this section"));}
         if (KeyIn==Action::Next || KeyIn==Action::Previous)

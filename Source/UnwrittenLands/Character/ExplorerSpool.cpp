@@ -287,7 +287,7 @@ bool FExplorerSpoolRig::Aim(ExplorerInteraction::FHandle& Grip,FQuat& Frame,cons
     const FVector Neck=Shoulder-16.*Pawn->GetActorRightVector()+FVector(0.,0.,12.);
     const FVector Shift=Eye.Location-Neck;
     const double Near=(PC->FirstPersonWalk() || Body->bOwnerNoSee) ?
-        ExplorerSeat::Ease((53.-Shift.Size())/32.) : 0.;
+        ExplorerSeat::Ease((76.-Shift.Size())/38.) : 0.;
     const double Yaw=Heading+FMath::Clamp(FRotator::NormalizeAxis(Eye.Rotation.Yaw-Heading),-48.,48.);
     // Keep the axle level when looking down at the route. Offset the
     // carrying hand further out for a full multicore drum.
@@ -303,8 +303,8 @@ bool FExplorerSpoolRig::Aim(ExplorerInteraction::FHandle& Grip,FQuat& Frame,cons
     {
         const double Pitch=FMath::Clamp(FRotator::NormalizeAxis(Eye.Rotation.Pitch),-48.+10.*Low,24.);
         const FQuat View=FRotator(Pitch,Yaw,0.).Quaternion();
-        const FVector Lift=Neck+Shift.GetClampedToMaxSize(21.)+
-            View.RotateVector(FVector(43.+.48*W.Rim,12.+.98*W.Rim,-12.-.46*W.Rim))+
+        const FVector Lift=Neck+Shift.GetClampedToMaxSize(38.)+
+            View.RotateVector(FVector(43.+.39*W.Rim,14.+.92*W.Rim,-10.-.40*W.Rim))+
             FVector::UpVector*ExplorerSpool::FSurface::Drop(W);
         Target=FMath::Lerp(Target,Lift,Near);
     }

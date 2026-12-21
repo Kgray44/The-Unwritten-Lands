@@ -170,7 +170,7 @@ struct Run
     bool Sight(FVector Camera,FVector Point,bool Placement=false) const
     {
         const FVector Eye=Walker->GetPawnViewLocation();
-        if (Point.ContainsNaN() || (!Placement && (Point-Eye).Size()>350.)) return false;
+        if (Point.ContainsNaN() || (!Placement && (Point-Eye).Size()>FieldDeviceDetail::Reach)) return false;
         if (Socket.Stud)
         {
             const auto Rig=Ground.Pin();
@@ -496,6 +496,12 @@ public:
         Info.Count=Count();
         Info.Mode=Closed ? Mode::Terminal : Grab.Selection() ? Mode::Adjust : Route().Ticket ? Mode::Run : Mode::Start;
         Info.LengthCm=Route().TotalCm();
+        if (!Closed)
+        {
+            const auto* Draft=Grab.Preview();
+            const double Additional=Draft ? Draft->TotalCm()-Route().TotalCm() : 0.;
+            V.Part+=FString::Printf(TEXT("    %.2f m left"),.01*FMath::Max(0.,Roll.RemainingCm()-Additional));
+        }
         if (!Ready) {V.Reason=TEXT("Stand still with a clear view");return V;}
         if (Closed)
         {

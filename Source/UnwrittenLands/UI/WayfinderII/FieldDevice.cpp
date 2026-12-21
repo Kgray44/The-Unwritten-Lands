@@ -355,7 +355,6 @@ public:
             else if (EditingNow && !Adjusting() && (Cable->Mode==ECableMode::Run || Cable->Mode==ECableMode::Finish))
                 Hint(Key::Wire,TEXT("Finish run"));
             if (Adjusting()) Hint(Key::Use,TEXT("Release to set"));
-            else if (Cable->CanAdjust && Seen.Allowed) Hint(Key::Use,TEXT("Hold to adjust span"));
             if (Cable->Number>0 && Cable->Number<=Cable->Count && Cable->Count<=6)
             {
                 DetailLine=FString::Printf(TEXT("%s%s   %d / %d   %s"),
@@ -365,7 +364,10 @@ public:
                     DetailLine+=FString::Printf(TEXT("   %.2f mm\u00b2"),*Cable->AreaMM2);
             }
             if (Cable->LengthCm.IsSet() && FMath::IsFinite(*Cable->LengthCm) && *Cable->LengthCm>=0.)
+            {
+                if (Cable->SlackCm.IsSet()) DetailLine+=TEXT("    Span");
                 DetailLine+=FString::Printf(TEXT("    %.1f cm"),*Cable->LengthCm);
+            }
             if (Cable->SlackCm.IsSet() && FMath::IsFinite(*Cable->SlackCm) && *Cable->SlackCm>=0.)
                 DetailLine+=FString::Printf(TEXT("    %.1f cm slack"),*Cable->SlackCm);
         }
@@ -395,12 +397,47 @@ public:
         }
         // Leave the roller and its contact with the carriage visible.
         const bool Beside=Board && Seen.RollerSeat && W>=840.f*Scale;
+        // Keep the working area around the reticle free. Use the same measured
+        // rows in high contrast and at larger interface scales.
+        const bool Panel=Cable || Cutter || Seen.Phase==EDevicePhase::Place || Seen.Phase==EDevicePhase::Move;
+        struct FReadoutRow { FString Text; FLinearColor Colour; float Factor; };
+        TArray<FReadoutRow,TInlineAllocator<8>> Rows;
+        const float Pad=15.f*Scale,RowHeight=26.f*Scale;
+        const float RowWidth=FMath::Min(508.f*Scale,W-4.f*Pad);
+        float ContentWidth=278.f*Scale;
+        auto DrawPanel=[&]()
+        {
+            if (Rows.IsEmpty()) return;
+            const float Top=H-3.f*Pad-RowHeight*Rows.Num();
+            HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.96f),Pad,Top,ContentWidth+2*Pad,H-Pad-Top);
+            HUD.DrawRect(Ink.Brass,Pad,Top,3.f*Scale,H-Pad-Top);
+            for (int32 I=0;I<Rows.Num();++I)
+            {
+                const auto& Row=Rows[I];
+                FCanvasTextItem Item(FVector2D(2*Pad,Top+Pad+(I+.5f)*RowHeight),
+                    FText::FromString(Row.Text),GEngine->GetMediumFont(),Row.Colour);
+                Item.Scale=FVector2D(Row.Factor,Row.Factor);
+                Item.bCentreY=true;
+                Canvas.DrawItem(Item);
+            }
+        };
         auto Line=[&](const FString& Text,float Offset,float Size,FLinearColor Tint)
         {
             if (Text.IsEmpty()) return;
             float X=0,Y=0;
             auto* Font=GEngine->GetMediumFont();
             HUD.GetTextSize(Text,X,Y,Font,1.f);
+            if (Panel)
+            {
+                const bool Primary=Offset==47.f;
+                const float FontScale=FMath::Min3((Primary ? 1.55f : 1.30f)*Scale,
+                    RowWidth/FMath::Max(X,1.f),.91f*RowHeight/FMath::Max(Y,1.f));
+                ContentWidth=FMath::Max(ContentWidth,X*FontScale);
+                FReadoutRow Row{Text,Primary ? Ink.Brass : Tint,FontScale};
+                if (Primary) Rows.Insert(MoveTemp(Row),0);
+                else Rows.Add(MoveTemp(Row));
+                return;
+            }
             // Respect large text on short views wherever the measured line fits.
             const float WidthLimit=(Beside ? 300.f : 500.f)*Scale/FMath::Max(X,1.f);
             const float Factor=Wiring ? FMath::Min3(Size*RequestedScale,WidthLimit,23.f*Scale/FMath::Max(Y,1.f))
@@ -486,10 +523,12 @@ public:
                         Bundle ? TEXT("Cable") : TEXT("Wire"),C.Number,C.Count,*C.Colour,
                         C.AreaMM2,C.DiameterMM,C.Ohms),-111,.88f,Ink.Brass);
                     Line(FString::Printf(TEXT("A  %s      B  %s"),*C.EndA,*C.EndB),-79,.9f,Ink.Ivory);
-                    Line(FString::Printf(TEXT("A to B    %s     %s     %s loss"),*Show(C.Amps,TEXT("A")),
+                    if (C.Amps.IsSet() || C.DropV.IsSet() || C.LossW.IsSet())
+                        Line(FString::Printf(TEXT("A to B    %s     %s     %s loss"),*Show(C.Amps,TEXT("A")),
                         *Show(C.DropV,TEXT("V")),*Show(C.LossW,TEXT("W"))),-47,1.05f,Ink.Mist);
                 }
             }
+            DrawPanel();
             Offer.Visible=Relevant;
             return true;
         }
@@ -522,6 +561,7 @@ public:
         }
         if (Feedback && Note!=Main && (!Detail || Note!=DetailLine))
             Line(Note,Offset,.88f,Ink.Brass);
+        DrawPanel();
         Offer.Visible=Relevant && (!Main.IsEmpty() || EditingNow);
         return Relevant;
     }
