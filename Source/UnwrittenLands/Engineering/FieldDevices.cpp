@@ -1,6 +1,9 @@
 #include "FieldDevices.h"
 #include "FieldRuntime.h"
 #include "FieldStand.h"
+#if WITH_EDITOR
+#include "../../../Tests/Homestead/CheckVisibleField.h"
+#endif
 #include "../Homestead/FieldAccess.h"
 #include "../Camera/GazeInteraction.h"
 #include "FieldAim.h"
@@ -22,7 +25,10 @@ using Action=WayfinderII::EDeviceInput;
 using Phase=WayfinderII::EDevicePhase;
 using View=WayfinderII::FDeviceView;
 using Answer=WayfinderII::FDeviceReply;
-constexpr double Reach=350.;
+constexpr double Reach=350.; // Direct operation and picking up an existing stand.
+// A diagonal through even the largest 1024 m radius island fits this ray.
+// Actual first blocking contact and current island support decide placement.
+constexpr double SurveyCm=400000.;
 constexpr int LeadPin=-2;
 inline uint64 Fresh()
 {
@@ -172,12 +178,33 @@ struct FGroundMachine
     }
     FVector World(Vec P) const {return Base.TransformPosition(FieldDeviceDetail::UEPoint(P));}
     Vec Local(FVector P) const {return FieldDeviceDetail::LocalPoint(Base.InverseTransformPosition(P));}
-    bool Clear(FVector From,FVector To) const
+    bool Clear(FVector From,FVector To) const {return Clear(From,To,Filter());}
+    bool Clear(FVector From,FVector To,const FCollisionQueryParams& Query) const
     {
-        const auto Query=Filter();
         const auto* Scene=Actor->GetWorld();
         return !Scene->LineTraceTestByChannel(From,To,ECC_Visibility,Query) &&
                !Scene->LineTraceTestByChannel(From,To,ECC_Pawn,Query);
+    }
+    FCollisionQueryParams PlacementFilter() const
+    {
+        // Other stands on this same actor still occlude the ground. Only the
+        // stand being lifted can vacate its old blocker. The ghost has none.
+        FCollisionQueryParams Mask(SCENE_QUERY_STAT(FieldPlacement),false,Walker.Get());
+        const int Slot=Mode==Phase::Move ? Group.Find(Held) : -1;
+        if (Slot>=0 && Feet[Slot].Case.IsValid()) Mask.AddIgnoredComponent(Feet[Slot].Case.Get());
+        return Mask;
+    }
+    bool PlacementVisible(FVector Camera,const HomeField::FResult& Site,const FCollisionQueryParams& Mask) const
+    {
+        const auto Eye=Walker->GetPawnViewLocation();
+        const auto Handle=Site.Pose.TransformPosition(Site.Access);
+        if (!Clear(Camera,Handle,Mask) || !Clear(Camera,Site.Sole,Mask) || !Clear(Eye,Site.Sole,Mask))
+            return false;
+        // HomeField checks this path against the world, ignoring our actor.
+        // Repeat with the other installed stand blockers when present.
+        return !Group.Count || (Clear(Eye,Handle,Mask) &&
+            !Actor->GetWorld()->SweepTestByChannel(Eye,Handle,FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeSphere(4.f),Mask));
     }
     bool Visible(FVector Camera,FVector Point,Id Owner=0) const
     {
@@ -305,7 +332,7 @@ struct FGroundMachine
     }
 
     Kind Stock() const {return Ingenuity::Forge::Field::Stock[Choice];}
-    void Survey(Offer& O,FVector Eye,FVector Dir,bool Paint)
+    void Survey(Offer& O,FVector Eye,FVector Dir,bool Paint,FHitResult* CurrentHit)
     {
         using namespace FieldDeviceDetail;
         const auto K=Stock();
@@ -322,15 +349,24 @@ struct FGroundMachine
                 return;
             }
         }
-        const auto Head=Walker->GetPawnViewLocation();
-        const auto End=Eye+Dir*(Reach+FVector::Distance(Eye,Head));
-        FHitResult Hit;
-        auto* Scene=Actor->GetWorld();
-        if (!Scene->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Filter()) ||
-            FVector::DistSquared(Head,Hit.ImpactPoint)>Reach*Reach)
+        // The entire playable square fits inside two island radii. Include
+        // the camera offset. Only a real, loaded collision hit can be used.
+        const double Span=FVector::Distance(Eye,WorldSite->GetActorLocation())+200.*WorldSite->Recipe.Radius;
+        if (!FMath::IsFinite(Span) || Span<=0.)
         {
             if (Paint) Ghost.Clear();
-            O.Block(TEXT("Aim at nearby dry ground"));
+            O.Block(TEXT("Terrain unavailable"));
+            return;
+        }
+        const auto End=Eye+Dir*Span;
+        FHitResult Hit;
+        auto* Scene=Actor->GetWorld();
+        const auto Mask=PlacementFilter();
+        if (!Scene->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Mask) ||
+            !Hit.IsValidBlockingHit() || Hit.ImpactPoint.ContainsNaN())
+        {
+            if (Paint) Ghost.Clear();
+            O.Block(TEXT("Aim at visible dry ground"));
             return;
         }
         auto& R=O.Request;
@@ -341,19 +377,20 @@ struct FGroundMachine
         R.Half={H.X,H.Y}; R.Height=H.Z*2.;
         R.Access={Ground::Rotor(K) ? -37. : -12.,0.,102.};
         const bool Axle=Ground::Rotor(K);
-        if (Group.Count && Axle)
+        const auto* Peer=Group.PeerRim(Held);
+        if (Peer && Axle)
         {
             auto At=Local(R.Aim);
-            if (std::abs(At.X)>35.)
+            if (std::abs(At.X-Peer->Sole.X)>35.)
             {
                 if (Paint) Ghost.Clear();
                 O.Block(TEXT("Aim beside the shaft, in line with its pulley"));
                 return;
             }
-            At.X=0.;
+            At.X=Peer->Sole.X;
             R.Aim=World(At);
         }
-        O.Site=HomeField::Query(*WorldSite.Get(),*Walker.Get(),R);
+        O.Site=HomeField::QueryVisible(*WorldSite.Get(),*Walker.Get(),R,Hit);
         const auto& Site=O.Site;
         const auto Pose=Site.Valid() ? Site.Pose : FTransform(FRotator(0.,Yaw,0.),R.Aim);
         V.AimCm=Pose.GetLocation();
@@ -366,7 +403,11 @@ struct FGroundMachine
                 if (!V.Allowed) Ghost.ClearLeads();
             }
         };
-        if (!Site.Valid()) {O.Block(Site.Why());Show();return;}
+        if (!Site.Valid())
+        {
+            O.Block(Site.Block==HomeField::EBlock::Obstructed ? TEXT("Clear the view to the handle") : Site.Why());
+            Show();return;
+        }
         O.Base=Base;
         if (!Group.Count)
         {
@@ -374,12 +415,9 @@ struct FGroundMachine
             O.Base=FTransform(Site.Pose.GetRotation(),Site.Sole-Site.Pose.TransformVectorNoScale(First));
         }
         O.Local=LocalPoint(O.Base.InverseTransformPosition(Site.Sole));
-        const auto Access=Site.Pose.TransformPosition(R.Access);
-        if (FVector::DistSquared(Head,Site.Sole)>Reach*Reach ||
-            FVector::DistSquared(Head,Access)>Reach*Reach ||
-            !Clear(Eye,Access) || !Clear(Eye,Site.Sole) || !Clear(Head,Site.Sole))
+        if (!PlacementVisible(Eye,Site,Mask))
         {
-            O.Block(TEXT("Step closer for a clear view of the feet and handle"));
+            O.Block(TEXT("Keep the feet and handle in clear view"));
             Show();return;
         }
         Ground::Plan Proposed;
@@ -398,6 +436,7 @@ struct FGroundMachine
                 O.Block(TEXT("Move clear of the cable run"));
         }
         O.Sight=V.Allowed;
+        if (O.Sight && CurrentHit) *CurrentHit=Hit;
         Show();
         if (Paint && Held && V.Allowed) Ghost.ShowLeads(*Actor.Get(),Finish.Get(),Proposed);
     }
@@ -501,7 +540,7 @@ struct FGroundMachine
         O.Check(Group.Editing(Seen),TEXT("Move"));
         if (!V.Allowed && (Reading.LampW || Reading.GeneratorA)) V.Reason=V.Part;
     }
-    Offer Query(bool Paint)
+    Offer Query(bool Paint,FHitResult* CurrentHit=nullptr)
     {
         using namespace FieldDeviceDetail;
         Offer O;
@@ -516,7 +555,7 @@ struct FGroundMachine
             O.Block(TEXT("Waiting for a clear view"));
             return O;
         }
-        if (Mode==Phase::Place || Mode==Phase::Move) Survey(O,Eye,Dir,Paint);
+        if (Mode==Phase::Place || Mode==Phase::Move) Survey(O,Eye,Dir,Paint,CurrentHit);
         else
         {
             Inspect(O,Eye,Dir,Paint);
@@ -526,15 +565,21 @@ struct FGroundMachine
         return O;
     }
 
-    Answer Install(const Offer& O)
+    Answer Install(const Offer& O,const FHitResult& CurrentHit)
     {
         using namespace FieldDeviceDetail;
         Ground::Plan Draft;
         const auto Seen=Group.Bench.View.Seen;
         // Use the actual displayed cut and transform, even when the newly
         // projected centre has moved a fraction of a centimetre on release.
-        const auto Site=HomeField::Query(*WorldSite.Get(),*Walker.Get(),O.Request);
-        if (!Site.SamePlacement(O.Site)) return Denied(TEXT("Footing changed"));
+        const auto Site=HomeField::QueryVisible(*WorldSite.Get(),*Walker.Get(),O.Request,CurrentHit);
+        if (!Site.SamePlacement(O.Site) || !HomeField::AnchorPresent(*WorldSite.Get(),Site) ||
+            !PlacementVisible(CurrentHit.TraceStart,O.Site,PlacementFilter())) return Denied(TEXT("Footing changed"));
+#if WITH_EDITOR
+        const bool CheckRange=!Group.Count && FParse::Param(FCommandLine::Get(),TEXT("FieldRangeReview")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("WorkshopReview")) && FParse::Param(FCommandLine::Get(),TEXT("unattended"));
+        const bool RangeCut=CheckRange && HomeField::Checks::DistantCut(*WorldSite.Get(),*Walker.Get(),O.Request,CurrentHit,O.Site);
+#endif
         const auto Allowed=Group.Prepare(Draft,Seen,Stock(),O.Local,Spin,Held);
         if (Allowed.Status!=S::Result::Available) return Result(Allowed);
         if (!ClearBelt(Draft.Next,O.Base,Draft.Slot) || !ClearWires(Draft.Next,O.Base,&Draft.Fixture))
@@ -585,6 +630,15 @@ struct FGroundMachine
         Feet[Draft.Slot].Clear();
         Feet[Draft.Slot]=NewFoot;
         Supports[Draft.Slot]=O.Site;
+#if WITH_EDITOR
+        if (CheckRange)
+        {
+            const bool StandOK=HomeField::Checks::DistantStand(*WorldSite.Get(),*Walker.Get(),O.Site,
+                Supports[0],Feet[0].Timber.Get(),Feet[0].Case.Get());
+            UE_LOG(LogTemp,Display,TEXT("FIELD_RANGE binding=%llu ticket=%llu cut=%d stand=%d metres=%.6f"),
+                O.V.Binding,O.V.Ticket,int(RangeCut),int(StandOK),.01*FVector::Dist(Walker->GetPawnViewLocation(),O.Site.Sole));
+        }
+#endif
         if (NewGuard)
         {
             if (BeltGuard.IsValid()) BeltGuard->DestroyComponent();
@@ -594,7 +648,7 @@ struct FGroundMachine
         return Result(R);
     }
 
-    Answer Start()
+    Answer Start(bool FromWorkshop)
     {
         using namespace FieldDeviceDetail;
         if (Mode!=Phase::Idle) return Denied(TEXT("Cancel the current action first"));
@@ -606,14 +660,21 @@ struct FGroundMachine
         Reset();
         Mode=Phase::Place; LastActiveFrame=GFrameCounter;
         Yaw=Group.Count ? Base.Rotator().Yaw : Dir.Rotation().Yaw;
+        // Leaving the board restores a view facing the cabinet. The clear
+        // working side is behind the player. Never rotate installed pulleys.
+        if (!Group.Count && FromWorkshop)
+        {
+            auto* Board=Driver->GetWorld()->GetSubsystem<UWindwardWorkshop>();
+            if (Board) Yaw=FRotator::NormalizeAxis(Board->Frame().Rotator().Yaw+180.);
+        }
         Choice=0;
         while (Choice<3 && Group.Has(Stock())) ++Choice;
-        return {true,TEXT("Aim at open ground")};
+        return {true,FromWorkshop && !Group.Count ? TEXT("Turn away from the board and aim at level ground") :
+            TEXT("Aim at open ground")};
     }
     Answer Send(const View& Seen,Action Key)
     {
         using namespace FieldDeviceDetail;
-        if (Key==Action::Start) return Start();
         if (Key==Action::Cancel && Seen.Binding==Binding)
         {
             Reset();
@@ -625,7 +686,8 @@ struct FGroundMachine
         LastActiveFrame=GFrameCounter;
         const auto Displayed=Last;
         Last={}; // even a rejected action spends this ticket
-        const auto Live=Query(false);
+        FHitResult CurrentHit;
+        const auto Live=Query(false,&CurrentHit);
         const auto& V=Live.V;
         if (Mode==Phase::Place || Mode==Phase::Move)
         {
@@ -645,7 +707,7 @@ struct FGroundMachine
             }
             if (Key!=Action::Use || !Seen.Allowed || !V.Allowed || !Live.Sight ||
                 !Live.Site.SamePlacement(Displayed.Site)) return Denied(TEXT("Hold aim on a valid footing"));
-            return Install(Displayed);
+            return Install(Displayed,CurrentHit);
         }
         if (!Live.Sight || !Displayed.Sight || !Seen.Subject || V.Subject!=Seen.Subject || V.Pin!=Seen.Pin ||
             Live.HitBody!=Displayed.HitBody || !V.AimCm.Equals(Seen.AimCm,Seen.Pin==LeadPin ? 6. : 12.))
@@ -747,13 +809,15 @@ struct FGroundMachine
     }
 };
 
+#include "FieldSpool.h"
+
 bool UFieldRuntime::ShouldCreateSubsystem(UObject* Outer) const
 {
     const auto* World=Cast<UWorld>(Outer);
     return World && !IsRunningCommandlet() && (World->WorldType==EWorldType::Game ||
         World->WorldType==EWorldType::PIE) && Super::ShouldCreateSubsystem(Outer);
 }
-bool UFieldRuntime::IsTickable() const {return IsInitialized() && Machine.IsValid();}
+bool UFieldRuntime::IsTickable() const {return IsInitialized() && (Machine.IsValid() || Spool.IsValid());}
 TStatId UFieldRuntime::GetStatId() const
 {
     RETURN_QUICK_DECLARE_CYCLE_STAT(UFieldRuntime,STATGROUP_Tickables);
@@ -761,13 +825,21 @@ TStatId UFieldRuntime::GetStatId() const
 void UFieldRuntime::Tick(float Seconds)
 {
     Super::Tick(Seconds);
+    if (Spool)
+    {
+        Spool->Step(Machine,Seconds);
+        if (!Spool->Runs.Num() && !Spool->Tool.Binding) Spool.Reset();
+    }
     if (!Machine) return;
     if (!Machine->Valid()) {EndSession();return;}
     if (Seconds>0.f) Machine->Step(Seconds);
-    if (Machine && !Machine->Group.Count && Machine->Mode==WayfinderII::EDevicePhase::Idle) EndSession();
+    if (Machine && !Machine->Group.Count && Machine->Mode==WayfinderII::EDevicePhase::Idle)
+    {Machine->Destroy();Machine.Reset();}
 }
 void UFieldRuntime::EndSession()
 {
+    if (Spool) Spool->Destroy();
+    Spool.Reset();
     if (Machine) Machine->Destroy();
     Machine.Reset();
 }
@@ -779,10 +851,360 @@ static UFieldRuntime* FieldFor(APlayerController& PC)
     auto* World=PC.GetWorld();
     return IsInGameThread() && World ? World->GetSubsystem<UFieldRuntime>() : nullptr;
 }
+#if WITH_EDITOR
+bool FFieldDevices::FieldPart(APlayerController& PC,Ingenuity::Forge::Kind Wanted,uint32& Id,
+    FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Machine) return false;
+    const auto& Rig=*Runtime->Machine;
+    if (!Rig.Valid() || Rig.Driver.Get()!=&PC) return false;
+    const auto& G=Rig.Group;
+    const auto& L=G.Bench.C.Built;
+    int Found=-1;
+    for (int I=0;I<G.Count;++I) if (G.Installed[I].Type==Wanted)
+    {
+        if (Found>=0 || (Found=L.Index(G.Installed[I].Item))<0) return false;
+    }
+    if (Found<0 || L.Parts[Found].Type!=Wanted) return false;
+    const auto& Part=L.Parts[Found];
+    Id=Part.Id;
+    Body=Rig.World(Part.Pos);
+    Post0=Part.Terminal() ? Rig.World(Part.Post(0)) : Body;
+    Post1=Part.Terminal() ? Rig.World(Part.Post(1)) : Body;
+    Base=Rig.Base;
+    return Id && !Body.ContainsNaN() && !Post0.ContainsNaN() && !Post1.ContainsNaN();
+}
+bool FFieldDevices::RollTip(APlayerController& PC,int32 Side,int32 Number,FVector& WorldCm)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.Num()!=1) return false;
+    const auto& R=Runtime->Spool->Runs[0];
+    if (!R || !R->Valid() || !R->Closed || R->Driver.Get()!=&PC ||
+        !R->Terminals.Read(Side,Number) || !R->Route().Valid()) return false;
+    WorldCm=FieldCableTool::World(Ingenuity::Forge::Cable::Art::Tip(R->Route(),Side,Number));
+    return !WorldCm.ContainsNaN();
+}
+bool FFieldDevices::ReadCircuit(APlayerController& PC,FCircuit& Out)
+{
+    namespace F=Ingenuity::Forge;
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.Num()!=1 || !Runtime->Machine) return false;
+    const auto& R=Runtime->Spool->Runs[0];
+    const auto& Rig=*Runtime->Machine;
+    if (!R || !R->Valid() || !R->Closed || R->Driver.Get()!=&PC ||
+        R->Ground.Pin()!=Runtime->Machine || !Rig.Valid() || Rig.Driver.Get()!=&PC) return false;
+    const auto& Bench=Rig.Group.Bench;
+    const auto& C=Bench.C;
+    const auto& G=C.Network;
+    const auto& L=C.Built;
+    const auto& P=C.Power;
+    const auto& E=R->Terminals;
+    FCircuit T{};
+    T.Cores=E.Count(); T.Id=E.Seen().Id; T.Revision=E.Seen().Revision;
+    T.Wires=L.Wires;
+    if (!G.Valid || !T.Id || T.Id!=R->Id || T.Cores<1 || T.Cores>6 || R->FirstCore!=0 ||
+        T.Wires<0 || C.RoutedCount<0 || C.RoutedCount>T.Cores || T.Wires+C.RoutedCount>F::MaxWires)
+        return false;
+    for (int I=0;I<T.Wires;++I)
+        T.LeadOhms+=F::Copper::OhmsPerM(L.Cables[I].Stock)*L.LengthM(L.Cables[I]);
+    bool HasSwitch=false,HasLamp=false;
+    for (int I=0;I<L.Count;++I)
+    {
+        if (L.Parts[I].Type==F::Kind::Switch)
+        {
+            if (HasSwitch) return false;
+            HasSwitch=true; T.Closed=L.Parts[I].Closed;
+        }
+        if (L.Parts[I].Type==F::Kind::Lamp)
+        {
+            if (HasLamp) return false;
+            HasLamp=true; T.LampW=P.LightWatts(G,I);
+        }
+    }
+    if (!HasSwitch || !HasLamp) return false;
+    T.Trip=P.Trip || P.Overcurrent || G.Tripped;
+    T.Omega=P.Omega; T.Turning=P.Turning; T.BalanceJ=P.Balance(G);
+    for (int I=0;I<T.Cores;++I)
+    {
+        for (int Side=0;Side<2;++Side)
+        {
+            const auto* Tail=E.Read(Side,I+1);
+            if (!Tail) return false;
+            T.Part[Side][I]=Tail->PartId;
+            T.Pin[Side][I]=Tail->PartId ? Tail->Pin : -1;
+        }
+        if (!T.Part[0][I] || !T.Part[1][I]) continue;
+        if (T.Complete>=C.RoutedCount) return false;
+        const auto& W=C.Cores()[T.Complete];
+        if (W.Id!=F::Train::CoreBase+I+1 || W.A!=T.Part[0][I] || W.B!=T.Part[1][I] ||
+            W.From!=T.Pin[0][I] || W.To!=T.Pin[1][I] || W.Stock!=E.Gauge(I+1) ||
+            W.CutCm!=E.CutCm(I+1)) return false;
+        const int Branch=T.Wires+T.Complete++;
+        T.Ohms[I]=W.Resistance();
+        T.Metered[I]=G.Metered[Branch] && !T.Trip;
+        if (T.Metered[I])
+        {
+            T.Amps[I]=G.LeadAmps[Branch]*std::abs(T.Omega);
+            if (std::abs(T.Amps[I])>1.e-8) ++T.Energized;
+        }
+    }
+    if (T.Complete!=C.RoutedCount) return false;
+    Out=T;
+    return true;
+}
+// Observe the actual last offer. A cancelled first stand should have
+// released the empty ground machine by the next runtime tick.
+bool FFieldDevices::GroundPreview(APlayerController& PC,bool Cancelled)
+{
+    const auto* RT=FieldFor(PC);
+    if (!RT) return false;
+    if (Cancelled) return !RT->Machine;
+    if (!RT->Machine) return false;
+    const auto& Rig=*RT->Machine;
+    const auto& O=Rig.Last;
+    if (!Rig.Valid() || Rig.Driver.Get()!=&PC || Rig.Group.Count || Rig.Held ||
+        Rig.Mode!=WayfinderII::EDevicePhase::Place || Rig.Stock()!=Ingenuity::Forge::Kind::Crank ||
+        O.V.Phase!=Rig.Mode || !O.V.Ticket || Rig.Binding!=O.V.Binding || GFrameCounter-O.Frame>1 ||
+        !O.V.Allowed || !O.Sight || !O.Site.Valid()) return false;
+    UE_LOG(LogTemp,Display,TEXT("BENCH_GROUND binding=%llu ticket=%llu yaw=%.6f x=%.6f y=%.6f"),
+        Rig.Binding,O.V.Ticket,Rig.Yaw,O.Site.Sole.X,O.Site.Sole.Y);
+    return true;
+}
+// Separate from the stopped-wire review. Check the last painted current
+// against the original lead coefficient at the speed used for that paint.
+bool FFieldDevices::InspectLoad(APlayerController& PC,FVector* Aim)
+{
+    const auto* RT=FieldFor(PC);
+    FCircuit T{};
+    if (!RT || !CutterHeld(PC) || !ReadCircuit(PC,T) || !T.Turning || !T.Closed ||
+        T.Trip || T.Wires!=1 || T.Complete!=2 || T.Cores!=2 || T.Energized!=2 ||
+        !(T.LampW>0.) || !(std::abs(T.BalanceJ)<1.e-5)) return false;
+    const auto& Rig=*RT->Machine;
+    const auto& C=Rig.Group.Bench.C;
+    const auto& W=C.Built.Cables[0];
+    if (!W.Id || !C.Network.Metered[0] || W.A!=T.Part[0][1] || W.B!=T.Part[0][0] ||
+        W.From!=0 || W.To!=0) return false;
+    if (Aim)
+    {
+        Ingenuity::Forge::Spatial::Polyline Curve;
+        if (!Rig.Art.ReadLead(C,0,Curve)) return false;
+        *Aim=Rig.World(Curve[Curve.size()/2]);
+        return !Aim->ContainsNaN();
+    }
+    const auto& Tool=RT->Spool->Tool;
+    const auto& V=Tool.Last;
+    if (!V.Ticket || V.Binding!=Tool.Binding || V.Pin!=-5 || GFrameCounter-Tool.Painted>1 ||
+        V.Subject!=((uint64(1)<<61)|W.Id) || V.Revision!=C.Revision || !V.Cutter.IsSet()) return false;
+    const auto& D=V.Cutter.GetValue();
+    if (!D.Amps.IsSet() || !D.DropV.IsSet() || !D.LossW.IsSet() || D.Ohms!=W.Resistance() ||
+        D.LengthM!=W.CutCm*.01 || D.FromM<=0. || D.ToM<=0. || D.Count!=1 || D.Number!=1 ||
+        D.Clips || Tool.Removal.Binding || V.Allowed || D.Confirming || D.CanDelete) return false;
+    UE_LOG(LogTemp,Display,TEXT("SNIP_LIVE tool=%llu ticket=%llu painted=%llu wire=%u revision=%llu run=%llu rev=%llu metres=%.12g ohms=%.12g amps=%.12g expected=%.12g series=%.12g volts=%.12g loss=%.12g out=%.12g back=%.12g watts=%.12g"),
+        V.Binding,V.Ticket,Tool.Painted,W.Id,V.Revision,T.Id,T.Revision,D.LengthM,D.Ohms,
+        *D.Amps,C.Network.LeadAmps[0]*std::abs(Tool.MeterOmega),
+        C.Network.LeadAmps[1]*std::abs(Tool.MeterOmega),*D.DropV,*D.LossW,T.Amps[0],T.Amps[1],T.LampW);
+    return true;
+}
+// Called only by Cutter169.inl in the private review. Never refreshes an
+// offer or changes the selected wire. The next action uses the visible HUD.
+bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim,bool Passive)
+{
+    const auto* RT=FieldFor(PC);
+    if (!RT || CutterHeld(PC)==Passive) return false;
+    if (!RT->Spool)
+    {
+        if (!Passive || Index!=-3) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_EMPTY runs=0"));
+        return true;
+    }
+    const auto& Store=*RT->Spool;
+    if (Passive && (Store.Active || Store.Tool.Binding)) return false;
+    if (Passive && Index==-3)
+    {
+        if (!Store.Runs.IsEmpty() || Store.Reader.Removal.Binding || Store.Hovered) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_EMPTY runs=0"));
+        return true;
+    }
+    const auto& Tool=Passive ? Store.Reader : Store.Tool;
+    const auto& V=Tool.Last;
+    if ((!Passive || Index<0) && (!V.Ticket || V.Binding!=Tool.Binding ||
+        V.Pin!=(Passive ? -6 : -5) || GFrameCounter-Tool.Painted>1)) return false;
+    int32 Wires=0;
+    uint32 Jumper=0;
+    double DirectCm=0.;
+    uint32 PartA=0,PartB=0;
+    int32 PinA=0,PinB=0;
+    if (RT->Machine)
+    {
+        const auto& Rig=*RT->Machine;
+        if (!Rig.Valid() || Rig.Driver.Get()!=&PC || Rig.Group.Bench.C.Power.Turning) return false;
+        const auto& C=Rig.Group.Bench.C;
+        Wires=C.Built.Wires;
+        if (Wires==1)
+        {
+            Jumper=C.Built.Cables[0].Id;
+            DirectCm=C.Built.Cables[0].CutCm;
+            PartA=C.Built.Cables[0].A;
+            PartB=C.Built.Cables[0].B;
+            PinA=C.Built.Cables[0].From;
+            PinB=C.Built.Cables[0].To;
+            if (Index==-2)
+            {
+                Ingenuity::Forge::Spatial::Polyline Curve;
+                if (!Rig.Art.ReadLead(C,0,Curve)) return false;
+                Aim=Rig.World(Curve[Curve.size()/2]);
+                return !Aim.ContainsNaN();
+            }
+        }
+    }
+    if (Index>=0)
+    {
+        if (!Store.Runs.IsValidIndex(Index)) return false;
+        const auto& R=Store.Runs[Index];
+        if (!R->Valid() || !R->Closed || R->Route().Count!=1) return false;
+        Aim=FieldCableTool::World(R->Bodies[0].Nodes[6]);
+        return !Aim.ContainsNaN();
+    }
+    if (Index!=-1) return false;
+    const auto* D=V.Cutter.IsSet() ? &V.Cutter.GetValue() : nullptr;
+    UE_LOG(LogTemp,Display,TEXT("SNIP_VIEW tool=%llu id=%llu revision=%llu ticket=%llu quoted=%d metres=%.12f clips=%d core=%d runs=%d wires=%d jumper=%u direct=%.12f a=%u pinA=%d b=%u pinB=%d"),
+        V.Binding,V.Subject,V.Revision,V.Ticket,int(D && D->Confirming),D ? D->LengthM : 0.,
+        D ? D->Clips : 0,D ? D->Number : 0,Store.Runs.Num(),Wires,Jumper,DirectCm,PartA,PinA,PartB,PinB);
+    for (int I=0;I<Store.Runs.Num();++I)
+    {
+        const auto& R=Store.Runs[I];
+        if (!R->Valid() || !R->Closed || R->Driver.Get()!=&PC) return false;
+        const auto* EndA=R->Terminals.Read(0,1);
+        const auto* EndB=R->Terminals.Read(1,1);
+        if (!EndA || !EndB || (R->Socket.Stud && !R->CurrentStud(R->Socket))) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_PIECE slot=%d id=%llu revision=%llu metres=%.12f clips=%d count=%d area0=%.3f a=%u pinA=%d b=%u pinB=%d stud=%u"),
+            I,R->Id,R->Terminals.Seen().Revision,.01*R->Terminals.LengthCm(),
+            FieldCableTool::Cut::Clips(R->Route()),R->Count(),
+            Ingenuity::Forge::Copper::StockFor(R->Terminals.Gauge(1)).AreaMM2,
+            EndA->PartId,EndA->Pin,EndB->PartId,EndB->Pin,R->Socket.Stud);
+    }
+    return true;
+}
+bool FFieldDevices::ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
+    double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.IsEmpty()) return false;
+    const auto& S=*Runtime->Spool;
+    const auto& R=S.Active ? S.Active : S.Hovered ? S.Hovered : S.Runs.Last();
+    if (!R || !R->Valid() || R->Driver.Get()!=&PC) return false;
+    const auto& Path=R->Route();
+    if (SpanIndex< -1 || SpanIndex>=Path.Count) return false;
+    Id=R->Id;
+    Revision=R->Closed ? R->Terminals.Seen().Revision : Path.Revision+1;
+    Installed=R->Closed;
+    Spans=Path.Count;
+    PaidCm=SpanIndex>=0 ? Path.LengthCm[SpanIndex] : Path.TotalCm();
+    SlackCm=SpanIndex>=0 ? FMath::Max(0.,PaidCm-(Path.Pins[SpanIndex+1].At-Path.Pins[SpanIndex].At).Size()) : 0.;
+    Side=R->Selected;
+    Number=Side>=0 ? R->Number : 0;
+    return true;
+}
+bool FFieldDevices::RollPoint(APlayerController& PC,int32 SpanIndex,int32 Node,FVector& WorldCm)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || !Runtime->Spool->Owns(PC)) return false;
+    const auto& R=*Runtime->Spool->Active;
+    if (!R.Valid() || SpanIndex<0 || SpanIndex>=R.Route().Count || Node<0 || Node>12) return false;
+    WorldCm=FieldCableTool::World(R.Bodies[SpanIndex].Nodes[Node]);
+    return !WorldCm.ContainsNaN();
+}
+#endif
+
+bool FFieldDevices::EquipCutter(APlayerController& PC)
+{
+    auto* R=FieldFor(PC);
+    auto* Host=Cast<AHorizonController>(&PC);
+    if (!R || !Host || !FieldDeviceDetail::Eligible(PC) || Host->GrappleInHand() ||
+        Host->IsRefittingReel() || (R->Spool && (R->Spool->Active || R->Spool->Tool.Binding))) return false;
+    const auto State=Host->LocalWalkState();
+    if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return false;
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        Board && (Board->Active(PC) || Board->WireBinding(PC))) return false;
+    if (R->Machine && (!R->Machine->Valid() || R->Machine->Driver.Get()!=&PC ||
+        R->Machine->Mode!=WayfinderII::EDevicePhase::Idle)) return false;
+    if (!R->Spool) R->Spool=MakeShared<FFieldSpool>();
+    if (!R->Spool->Tool.Equip(PC)) return false;
+    R->Spool->Reader.Stow();
+    R->Spool->Hovered.Reset();
+    return true;
+}
+bool FFieldDevices::CutterHeld(APlayerController& PC)
+{
+    const auto* R=FieldFor(PC);
+    return R && R->Spool && R->Spool->Tool.Ready(PC);
+}
+void FFieldDevices::StowCutter(APlayerController& PC)
+{
+    auto* R=FieldFor(PC);
+    if (R && R->Spool && R->Spool->Tool.Owner.Get()==&PC) R->Spool->Tool.Stow();
+}
+
+static bool SelectRoll(APlayerController& PC,TSharedPtr<FFieldSpool>& Store,const TSharedPtr<FGroundMachine>& Rig,
+    Ingenuity::Forge::Cable::Path::Material Material)
+{
+    auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+    const auto* Host=Cast<AHorizonController>(&PC);
+    if (!Board || !Board->Active(PC) || !Host || Host->IsRefittingReel() || Host->GrappleInHand() ||
+        Board->Read().Write.Status!=Ingenuity::Forge::Spatial::Result::Available ||
+        (Rig && (Rig->Driver.Get()!=&PC || !Rig->Valid() || Rig->Mode!=WayfinderII::EDevicePhase::Idle))) return false;
+    if (!Store) Store=MakeShared<FFieldSpool>();
+    return Store->Begin(PC,Material);
+}
+bool FFieldDevices::PrepareCable(APlayerController& PC,const Ingenuity::Forge::Cable::Recipe& Stock)
+{
+    auto* R=FieldFor(PC);
+    return R && Stock.Valid() && SelectRoll(PC,R->Spool,R->Machine,Stock);
+}
+bool FFieldDevices::PrepareWire(APlayerController& PC,Ingenuity::Forge::Copper::Grade Stock)
+{
+    auto* R=FieldFor(PC);
+    return R && Ingenuity::Forge::Copper::StockFor(Stock).RadiusCm()>0. && SelectRoll(PC,R->Spool,R->Machine,Stock);
+}
+WayfinderII::FDeviceReply FFieldDevices::Adjust(APlayerController& PC,const WayfinderII::FDeviceView& Seen,bool Released)
+{
+    auto* R=FieldFor(PC);
+    auto* Host=Cast<AHorizonController>(&PC);
+    if (!R || !R->Spool || !R->Spool->Owns(PC) || !Host || Seen.Pin!=-4 ||
+        !FieldDeviceDetail::Eligible(PC) || Host->GrappleInHand() || Host->IsRefittingReel() ||
+        (R->Machine && (!R->Machine->Valid() || R->Machine->Mode!=WayfinderII::EDevicePhase::Idle)))
+        return FieldDeviceDetail::Denied(TEXT("Cable grip lost"));
+    const auto Reply=R->Spool->Active->Adjust(Seen,Released);
+    if (!Reply.Accepted && R->Spool->Active->Binding==Seen.Binding)
+        R->Spool->Active->ReleaseGrip();
+    return Reply;
+}
 WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
+    if (Runtime && Runtime->Spool && Runtime->Spool->Tool.Binding)
+    {
+        if (CutterHeld(PC)) return Runtime->Spool->Tool.Paint(PC,*Runtime->Spool,Runtime->Machine);
+        StowCutter(PC);
+        return {};
+    }
     if (!Runtime || !FieldDeviceDetail::Eligible(PC)) return {};
+    if (Runtime->Spool && Runtime->Spool->Active)
+    {
+        if (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+            Runtime->Machine->Mode!=WayfinderII::EDevicePhase::Idle)) return {};
+        return Runtime->Spool->Read(PC,Runtime->Machine);
+    }
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
+    {
+        WayfinderII::FDeviceView HeldView;
+        if (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+            Runtime->Machine->Mode!=WayfinderII::EDevicePhase::Idle))
+        {Board->CancelWire(PC,Board->WireBinding(PC));return {};}
+        Board->OfferControl(PC,HeldView);
+        return HeldView;
+    }
     if (Runtime->Machine)
     {
         auto& Host=*Runtime->Machine;
@@ -791,12 +1213,17 @@ WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
         Host.LastActiveFrame=GFrameCounter;
         if (Host.Last.V.Relevant || Host.Mode!=WayfinderII::EDevicePhase::Idle) return Host.Last.V;
     }
+    if (Runtime->Spool)
+    {
+        const auto CableView=Runtime->Spool->Read(PC,Runtime->Machine);
+        if (CableView.Relevant) return CableView;
+    }
     WayfinderII::FDeviceView Out;
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->OfferControl(PC,Out);
     return Out;
 }
 WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const WayfinderII::FDeviceView& Seen,
-    WayfinderII::EDeviceInput Key)
+    WayfinderII::EDeviceInput Key,bool FromWorkshop)
 {
     using namespace FieldDeviceDetail;
     auto* Runtime=FieldFor(PC);
@@ -804,6 +1231,37 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     if (!Runtime || !Host || !Eligible(PC)) return Denied(TEXT("Stand on firm ground in solo play"));
     const auto State=Host->LocalWalkState();
     if (!State.bReady || State.bShowcase || State.CooldownSeconds>0.f) return Denied(TEXT("Finish arriving first"));
+    if (Runtime->Spool && Runtime->Spool->Tool.Binding)
+    {
+        if (!CutterHeld(PC)) {StowCutter(PC);return Denied(TEXT("Cutter unavailable"));}
+        if (Seen.Pin!=-5) return Denied(TEXT("Stow the cutter first"));
+        return Runtime->Spool->Tool.Send(PC,*Runtime->Spool,Runtime->Machine,Seen,Key);
+    }
+    if (Seen.Pin==-5) return Denied(TEXT("Equip the cutter first"));
+    if (Seen.Pin==-6 && Key!=Action::Start)
+    {
+        auto& Spool=Runtime->Spool;
+        auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        if (!Spool || !Spool->Reader.InspectOnly || Spool->Active || Spool->Hovered ||
+            (Board && (Board->Active(PC) || Board->WireBinding(PC))) ||
+            (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+                Runtime->Machine->Mode!=Phase::Idle))) return Denied(TEXT("Aim at the laid cable"));
+        return Spool->Reader.Send(PC,*Spool,Runtime->Machine,Seen,Key);
+    }
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
+    {
+        if (Seen.Pin!=-3 || Key!=Action::Use || Seen.Phase!=Phase::Wire ||
+            Seen.Binding!=Board->WireBinding(PC) || (Runtime->Machine &&
+            (Runtime->Machine->Driver.Get()!=&PC || !Runtime->Machine->Valid() || Runtime->Machine->Mode!=Phase::Idle)))
+            return Denied(TEXT("Finish the workshop wire or cancel"));
+        return Result(Board->UseControl(PC,Seen));
+    }
+    if (Runtime->Spool && (Runtime->Spool->Active || (Seen.Pin==-4 && Key!=Action::Start)))
+    {
+        if (Seen.Pin!=-4 || Host->GrappleInHand() || Host->IsRefittingReel())
+            return Denied(TEXT("Finish the cable or cancel"));
+        return Runtime->Spool->Send(PC,Runtime->Machine,Seen,Key);
+    }
     if (Seen.Pin==-3 && Key!=Action::Start)
     {
         if (Key!=Action::Use) return Denied(TEXT("Use the control from the front"));
@@ -826,17 +1284,33 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
     }
     auto& Machine=*Runtime->Machine;
     if (Machine.Driver.Get()!=&PC || !Machine.Valid()) return Denied(TEXT("Installation unavailable"));
+    if (Runtime->Spool && Seen.Subject && Seen.Pin==-1 && Seen.Phase==Phase::Idle &&
+        (Key==Action::Move || Key==Action::Use) && Runtime->Spool->Occupied(uint32(Seen.Subject)))
+    {
+        const int Slot=Machine.Group.Find(uint32(Seen.Subject));
+        if (Slot<0 || Key==Action::Move || (Machine.Group.Installed[Slot].Type!=Kind::Switch &&
+            Machine.Group.Installed[Slot].Type!=Kind::Crank)) return Denied(TEXT("Disconnect the cable first"));
+    }
+    if (Key==Action::Start) return Machine.Start(FromWorkshop);
     return Machine.Send(Seen,Key);
 }
 void FFieldDevices::Cancel(APlayerController& PC,uint64 Binding)
 {
     auto* Runtime=FieldFor(PC);
-    if (!Runtime || !Runtime->Machine) return;
+    if (!Runtime) return;
+    if (Runtime->Spool) Runtime->Spool->Cancel(PC,Binding);
+    if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->CancelWire(PC,Binding)) return;
+    if (!Runtime->Machine) return;
     auto& Host=*Runtime->Machine;
     if (Host.Driver.Get()==&PC && Binding && Host.Binding==Binding) Host.Reset();
 }
 void FFieldDevices::Retire(APlayerController& PC)
 {
     auto* Runtime=FieldFor(PC);
-    if (Runtime && Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) Runtime->EndSession();
+    if (Runtime)
+        if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>()) Board->CancelWire(PC,Board->WireBinding(PC));
+    StowCutter(PC);
+    if (Runtime && ((Runtime->Machine && Runtime->Machine->Driver.Get()==&PC) ||
+        (Runtime->Spool && Runtime->Spool->Runs.Num() && Runtime->Spool->Runs[0]->Driver.Get()==&PC)))
+        Runtime->EndSession();
 }

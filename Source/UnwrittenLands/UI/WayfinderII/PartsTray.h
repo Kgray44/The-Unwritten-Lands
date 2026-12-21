@@ -83,6 +83,22 @@ void Silhouette(Kind Type,Stroke Line)
             Line(X-4,1,X+4,1);
         }
         Line(-8,-3,-8,5); break;
+    case Kind::Drum:
+        // Two cheeks, wound line and a hanging eye.
+        for (int X:{-12,12}) Line(X,-14,X,10);
+        Line(-12,-10,12,-10); Line(-12,6,12,6);
+        for (int X=-11;X<10;X+=5) Line(X,-10,X+3,6);
+        Line(8,6,8,11); Ring(8,14,3,8); break;
+    case Kind::Load:
+        Line(0,-17,0,-9); Ring(0,-6,3,8);
+        Line(-14,0,14,0); Line(-14,0,-14,14);
+        Line(14,0,14,14); Line(-14,14,14,14);
+        Line(-10,0,10,14); Line(10,0,-10,14);
+        Line(-8,0,0,-4); Line(8,0,0,-4); break;
+    case Kind::Limit:
+        Ring(9,-12,4,10); Line(6,-9,-10,0);
+        Line(-14,0,14,0); Line(-14,0,-14,10); Line(14,0,14,10); Line(-14,10,14,10);
+        Line(-8,10,-8,16); Line(8,10,8,16); break;
     case Kind::Switch:
         Ring(-11,5,3,8); Ring(11,5,3,8); Line(-9,3,9,-10);
         Line(-16,5,-14,5); Line(14,5,16,5); break;
@@ -202,6 +218,18 @@ public:
 
 enum class Adjustment { Depth, Yaw, Tilt, Spin, Size, Module, Grid, Angles, Surface, Magnet, Target };
 
+inline Adjustment FirstAxis(Kind K)
+{
+    return K==Kind::Drum || K==Kind::Load ? Adjustment::Size : K==Kind::Limit ? Adjustment::Magnet : Adjustment::Spin;
+}
+
+struct WinchStock
+{
+    int Teeth=0;
+    bool Shaft=false;
+    std::optional<Vec> Bearing;
+};
+
 // One local object carried from the tray. Keep the unrounded pose distinct
 // from the magnetic proposal. Never edit a host layout or infer engagement.
 class CarriedPart
@@ -211,6 +239,7 @@ class CarriedPart
     Model::Proposal Trial{};
     Model::Id Chosen=0;
     std::optional<Grip> Anchor;
+    std::optional<Vec> BearingGuide;
     bool Holding=false,Aimed=false,Free=false,ManualDepth=false;
     static bool HubPart(const Part& P)
     {
@@ -334,16 +363,27 @@ public:
         Seen={};
         Chosen=0;
         Anchor.reset();
+        BearingGuide.reset();
         Holding=Aimed=Free=ManualDepth=false;
     }
     template<class Station>
-    bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray)
+    bool Lift(const Model::Snapshot& S,Station& Host,PartsTray& Tray,WinchStock Suggested={})
     {
         const auto PartToLift=Tray.Release(S);
         if (!PartToLift) return false;
         Cancel(Host);
         Draft=*PartToLift;
-        Draft.Magnet=Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel ||
+        // An explicit guide can suggest a loose blank. No selection, target,
+        // seating, tooth phase, or confirmation is supplied by the guide.
+        const int SuggestedTeeth=Suggested.Teeth;
+        if (Draft.Raw.Type==Kind::Gear && (SuggestedTeeth==20 || SuggestedTeeth==40))
+        {
+            Draft.Raw=Make(Kind::Gear,SuggestedTeeth);
+            Draft.Raw.Pos.X=26.;
+        }
+        if (Draft.Raw.Type==Kind::Bearing) BearingGuide=Suggested.Bearing;
+        Draft.Magnet=(Suggested.Shaft && Draft.Raw.Type==Kind::Shaft) || Draft.Raw.Type==Kind::Load || Draft.Raw.Type==Kind::Limit ||
+            Draft.Raw.Type==Kind::Crank || Draft.Raw.Type==Kind::Flywheel ||
             (HubPart(Draft.Raw) && HasShaft(S.Installed));
         Seen=S.Seen;
         Holding=true;
@@ -369,6 +409,7 @@ public:
         return true;
     }
     Model::Id Moving() const { return Anchor ? Anchor->Start.Id : 0; }
+    bool GuidedBearing() const {return BearingGuide.has_value() && Draft.Magnet && !Draft.Grid && !Free;}
     bool Unguided() const { return Free; }
     template<class Station>
     Model::Reply Aim(const Model::Snapshot& S,Station& Host,Sight Ray,bool Bypass=false)
@@ -391,6 +432,15 @@ public:
             Trial.State=Model::Reject(Model::Reason::BadGeometry,"Face the jig");
             return Trial.State;
         }
+        // Intersecting an oblique ray can leave a few ulps of axial drift.
+        // Keep the player's actual depth, including the two fixed planes.
+        Point->X=Draft.Raw.Pos.X;
+        if (BearingGuide && Draft.Magnet && !Bypass && !Draft.Grid &&
+            (*Point-*BearingGuide).Norm()<=6.)
+        {
+            Point->Y=BearingGuide->Y;
+            Point->Z=BearingGuide->Z;
+        }
         if (Aimed && Free==Bypass && (*Point-Draft.Raw.Pos).Norm()<1.e-6) return Trial.State;
         Free=Bypass;
         Draft.Raw.Pos=*Point;
@@ -406,6 +456,10 @@ public:
         auto& P=Draft.Raw;
         const double Cm=Step*(Fine ? .1 : 1.);
         const double Angle=Step*Tau/(Fine ? 360. : 24.);
+        if ((P.Type==Kind::Load || P.Type==Kind::Limit) &&
+            (What==Adjustment::Depth || What==Adjustment::Tilt || What==Adjustment::Spin ||
+             What==Adjustment::Yaw || What==Adjustment::Surface))
+            return Model::Reject(Model::Reason::WrongKind,"Fixed guide plane. Aim to change height");
         switch (What)
         {
         case Adjustment::Depth:
@@ -427,6 +481,8 @@ public:
         case Adjustment::Spin: P.Spin=std::remainder(P.Spin+Angle,Tau); break;
         case Adjustment::Size:
             if (P.Type==Kind::Shaft) P.Length=std::clamp(P.Length+Cm,4.,80.);
+            else if (P.Type==Kind::Drum) P.BarrelCm=Step>0 ? 8. : 5.;
+            else if (P.Type==Kind::Load) P.PayloadKg=std::clamp(P.PayloadKg*(Step>0 ? 2. : .5),2.,8.);
             else if (P.Type==Kind::Gear || P.Wheel()) P.Teeth.Count=std::clamp(P.Teeth.Count+Step,20,48);
             else return Model::Reject(Model::Reason::WrongKind,"Fixed size");
             P.Size();

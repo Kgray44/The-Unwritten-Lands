@@ -3,7 +3,10 @@
 #include "../../Engineering/WindwardWorkshop.h"
 #include "WorkshopView.h"
 #include "LeadRoute.h"
+#include "WinchGuide.h"
 #include "MeterContact.h"
+#include "CableSectionPanel.h"
+#include "../../Engineering/FieldDevices.h"
 #include "ReelRefit.h"
 #if __has_include("../../Equipment/ReelHost.h") && __has_include("../../Tether/RefitTable.h")
 #define WII_HAS_REFIT 1
@@ -32,7 +35,7 @@ class SWorkshop final : public SLeafWidget
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
         Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid, Redo, Grab,
-        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker };
+        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker, Guide, CableSection, GroundRig };
     struct Target
     {
         Action Op=Action::None;
@@ -98,6 +101,9 @@ class SWorkshop final : public SLeafWidget
     FVector2D ViewTravel=FVector2D::ZeroVector;
     FVector2D OrbitDelta=FVector2D::ZeroVector,PanDelta=FVector2D::ZeroVector;
     double ZoomSteps=0.;
+    FCableSectionPanel SectionPanel;
+    bool Guiding=false,GroundRequested=false;
+    static constexpr double GroundX=-262.;
     bool DragView=false,ResetView=false;
     bool ViewPending() const
     {
@@ -112,7 +118,7 @@ class SWorkshop final : public SLeafWidget
 #include "WorkshopMeter.inl"
     bool CanMoveView() const
     {
-        if (Measuring) return false;
+        if (Measuring || SectionPanel.Active()) return false;
 #if WII_HAS_REFIT
         if (RefitPanel.Active()) return false;
 #endif
@@ -157,6 +163,7 @@ class SWorkshop final : public SLeafWidget
     }
     void ResetTools()
     {
+        SectionPanel.Close();
         EndMeter();
         if (Host.IsValid())
         {
@@ -237,6 +244,13 @@ class SWorkshop final : public SLeafWidget
             }
             return {};
         }
+        if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
+            FMath::Abs(Pointer.X-Extent.X*.5-390.*Unit)<60.*Unit)
+            return {Action::Guide,0,int(Guiding)};
+        if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
+            FMath::Abs(Pointer.X-Extent.X*.5+390.*Unit)<60.*Unit) return {Action::CableSection};
+        if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
+            FMath::Abs(Pointer.X-Extent.X*.5-GroundX*Unit)<60.*Unit) return {Action::GroundRig};
         if (Pointer.Y<80*Unit) return {};
         if (Mode==Tool::Inspect)
         {
@@ -424,11 +438,11 @@ class SWorkshop final : public SLeafWidget
         }
         else
         {
-            const bool Lifted=Down.Op==Action::Lift ? Hand.Lift(S,H,Tray) :
+            const bool Lifted=Down.Op==Action::Lift ? LiftStock(S,H) :
                 GripPoint && Hand.Take(S,H,*GripPoint);
             if (!Lifted) { ResetTools(); Say(TEXT("Choose an available part")); return; }
             Mode=Tool::Part;
-            Axis=Jig::Adjustment::Spin;
+            Axis=Jig::FirstAxis(Hand.Settings().Raw.Type);
         }
         Shown={};
     }
@@ -550,6 +564,17 @@ class SWorkshop final : public SLeafWidget
         if (Hover.Index>1) Help+=Pad ? TEXT("     Y   Next wire") : TEXT("     Tab   Next wire");
         return true;
     }
+    bool LiftStock(const Bench::Snapshot& View,UWindwardWorkshop& Station)
+    {
+        const int Slot=Tray.Selection();
+        if (Slot<0 || Slot>=Jig::TrayLayout::Count) return false;
+        const auto Blank=Jig::WinchBlank(View,Guiding,Bench::Catalog[Slot]);
+        if (!Hand.Lift(View,Station,Tray,Blank)) return false;
+        // Once a new blank is in hand the previous fit is no longer the
+        // active instruction. Keep failures until a new lift succeeds.
+        Until=0.;
+        return true;
+    }
     void WheelAdjust(int Step,bool Depth,bool Fine)
     {
         auto& H=*Host.Get();
@@ -561,6 +586,16 @@ class SWorkshop final : public SLeafWidget
     void Press(FKey Key,const FModifierKeysState* Modifiers=nullptr)
     {
         if (HeldKey.IsValid() && Down.Op==Action::Leave) return;
+        if (SectionPanel.Active())
+        {
+            if (Key==EKeys::F10 || Key==EKeys::Gamepad_Special_Right) SectionPanel.Close();
+            else
+            {
+                if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get())) SectionPanel.Press(Key,Pointer);
+                else ResetTools();
+                return;
+            }
+        }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
         {
@@ -651,6 +686,24 @@ class SWorkshop final : public SLeafWidget
     }
     void Release(FKey Key)
     {
+        if (SectionPanel.Active())
+        {
+            if (Current() && HasMouseCapture() && Jig::InView(*Owner.Get()) &&
+                Fresh(Painted,Host->Read().Seen) && Host->Read().Write.Status==Bench::Result::Available)
+                SectionPanel.Release(Key,Pointer,Host->Read().Seen.Binding,
+                    [this](bool Bundle,const Section::Recipe& Recipe,Section::Grade Grade){
+                        auto* PC=Owner->GetOwningPlayerController();
+                        if (!PC || Host->Read().Turning) return false;
+                        const bool Accepted=Bundle ? FFieldDevices::PrepareCable(*PC,Recipe) :
+                            FFieldDevices::PrepareWire(*PC,Grade);
+                        // Use the ordinary Workshop leave path on the next HUD paint.
+                        if (Accepted) Lost=true;
+                        return Accepted;
+                    });
+            else SectionPanel.Close();
+            if (!SectionPanel.Active()) ResetTools();
+            return;
+        }
         if (Measuring) { MeterRelease(Key); return; }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
@@ -767,6 +820,20 @@ class SWorkshop final : public SLeafWidget
             return;
         }
 #endif
+        case Action::GroundRig:
+            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            { Say(TEXT("Stop the drive before placing a ground rig.")); return; }
+            GroundRequested=true;
+            return;
+        case Action::CableSection:
+            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            { Say(TEXT("Stop the drive before designing cable.")); return; }
+            ResetTools();
+            SectionPanel.Open(Binding);
+            return;
+        case Action::Guide:
+            if (Mode==Tool::Inspect && Choice.Index==int(Guiding)) Guiding=!Guiding;
+            return;
         case Action::Starter: case Action::Undo: case Action::Redo: case Action::Crank:
             if (Mode==Tool::Remove || (Mode==Tool::Lead && !Leads.Started())) ResetTools();
             if (Mode!=Tool::Inspect)
@@ -834,14 +901,14 @@ class SWorkshop final : public SLeafWidget
             const auto Ray=Jig::AimAt(*Owner.Get(),H.Frame(),Pointer);
             if (Ray && IdleTool())
                 if (auto Grab=Jig::Grip::Take(S,Id,*Ray); Grab && Hand.Take(S,H,*Grab))
-                { Mode=Tool::Part; Axis=Jig::Adjustment::Spin; return; }
+                { Mode=Tool::Part; Axis=Jig::FirstAxis(Hand.Settings().Raw.Type); return; }
             Say(TEXT("Choose a stationary part to move"));
             return;
         }
         case Action::Lift:
             SelectedWire=0;
             WireCycle=0;
-            if (Hand.Lift(S,H,Tray)) { Mode=Tool::Part; Axis=Jig::Adjustment::Spin; }
+            if (LiftStock(S,H)) { Mode=Tool::Part; Axis=Jig::FirstAxis(Hand.Settings().Raw.Type); }
             else Say(TEXT("Choose available stock at rest"));
             return;
         case Action::Back: case Action::Next:
@@ -978,6 +1045,13 @@ class SWorkshop final : public SLeafWidget
         }
     }
 public:
+    bool TakeGroundRig()
+    {
+        if (!GroundRequested) return false;
+        GroundRequested=false;
+        return Current() && HasMouseCapture() && Mode==Tool::Inspect &&
+            !Host->Read().Turning && Host->Read().Write.Status==Bench::Result::Available;
+    }
 #if WITH_EDITOR
     // Move the local reticle. The next real HUD draw must still validate the
     // preview and its target before Slate can accept a press and release.
@@ -995,6 +1069,22 @@ public:
                 Value.Red.Owner,Value.Red.Pin,Value.Black.Owner,Value.Black.Pin,int(Live),
                 Live ? *FString::Printf(TEXT("%.7f"),*Value.Volts) : TEXT("none"));
             return true;
+        }
+        if (Command==TEXT("BenchGroundRig"))
+        {
+            if (Mode!=Tool::Inspect || SectionPanel.Active() || Measuring || Pull.Held() ||
+                HeldKey.IsValid() || Host->Read().Turning || Host->Read().Write.Status!=Bench::Result::Available)
+                return false;
+            Pointer=FVector2D(Extent.X*.5+GroundX*Unit,64.*Unit);
+            return AtPointer().Op==Action::GroundRig;
+        }
+        if (Command==TEXT("BenchCableDesign"))
+        {
+            if (Mode!=Tool::Inspect || SectionPanel.Active() || Measuring || Pull.Held() ||
+                HeldKey.IsValid() || Host->Read().Turning || Host->Read().Write.Status!=Bench::Result::Available)
+                return false;
+            Pointer=FVector2D(Extent.X*.5-390.*Unit,64.*Unit);
+            return AtPointer().Op==Action::CableSection;
         }
         if (Command==TEXT("BenchPointer"))
         {
@@ -1252,6 +1342,7 @@ public:
             return Aim(FVector(Hand.Settings().Raw.Pos.X,-145.,185.));
         if (Command==TEXT("BenchRotorAxis") && Mode==Tool::Part)
             return Aim(FVector(Hand.Settings().Raw.Pos.X,130.,142.));
+#include "WorkshopHoistReview.inl"
 #include "WorkshopDepthReview.inl"
 #include "WorkshopChainReview.inl"
         if (Command==TEXT("BenchAxle")) return Aim(FVector(0.,0.,140.));
@@ -1537,6 +1628,7 @@ public:
     }
     void Detach()
     {
+        SectionPanel.Close();
 #if WII_HAS_REFIT
         RefitPanel.Close();
 #endif
@@ -1570,6 +1662,11 @@ public:
         if (Key!=EKeys::Gamepad_RightThumbstick) CancelPadRedo();
         Pad=Key.IsGamepadKey();
         if (Pad && FSlateApplication::Get().IsGamepadAttached()) HadPad=true;
+        if (SectionPanel.Active())
+        {
+            if (!Event.IsRepeat()) Press(Key);
+            return FReply::Handled();
+        }
 #if WII_HAS_REFIT
         if (RefitPanel.Active())
         {
@@ -1623,6 +1720,7 @@ public:
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& Event) override
     {
         const FVector2D Delta=Event.GetCursorDelta();
+        if (SectionPanel.Active()) SectionPanel.Moved(Pointer+Delta);
         if (ViewButton.IsValid())
         {
             if (!CanMoveView()) { ViewButton=EKeys::Invalid; ClearMotion(); return FReply::Handled(); }
@@ -1674,7 +1772,7 @@ public:
     FReply OnMouseWheel(const FGeometry&,const FPointerEvent& Event) override
     {
         CancelPadRedo();
-        if (Measuring || Pull.Released()) return FReply::Handled();
+        if (SectionPanel.Active() || Measuring || Pull.Released()) return FReply::Handled();
         const bool OverTray=Mode==Tool::Inspect && Bar.Hit(Pointer.X,Pointer.Y)>=0;
         if ((ViewButton.IsValid() || (!OverTray && Mode!=Tool::Part && Mode!=Tool::Rim)) && CanMoveView())
         {
@@ -1722,6 +1820,34 @@ public:
         auto& H=*Host.Get();
         const auto& S=H.Read();
         if (!Jig::InView(HUD) || S.Read.Status!=Bench::Result::Available) return false;
+        // All guide text and highlights for this draw share the same installed circuit.
+        const bool DualStops=Guiding && Jig::BedFitted(S.Installed);
+        Jig::ReturnPath MotorPath;
+        std::optional<Jig::WinchStep> Advice;
+        const auto ReadWinch=[&]() -> const Jig::WinchStep&
+        {
+            if (!Advice) Advice=DualStops ? Jig::TwoStops(S,MotorPath) : Jig::WinchGuide(S);
+            return *Advice;
+        };
+        const auto ReadLead=[&]()
+        {
+            if (!DualStops) return Jig::StarterHint(S.Installed);
+            ReadWinch();
+            return MotorPath.Next;
+        };
+        // Letters identify physical handles, never hotkeys. On a finished
+        // circuit TwoStops follows wiring even if the handles trade places.
+        constexpr const TCHAR* Tags[]={TEXT("U"),TEXT("V"),TEXT("D"),TEXT("R")};
+        auto Marked=[&](FString Line)
+        {
+            for (int I=0;I<4;++I)
+                if (const char* Role=MotorPath.Role(MotorPath.Switch[I]))
+                {
+                    const FString Name=UTF8_TO_TCHAR(Role);
+                    Line.ReplaceInline(*Name,*(Name+TEXT(" / lever ")+Tags[I]),ESearchCase::IgnoreCase);
+                }
+            return Line;
+        };
         const FFieldInk Ink(*HUD.Session);
         const float Width=Surface.ClipX,Height=Surface.ClipY;
         if (Width<480 || Height<270) return false;
@@ -1757,6 +1883,13 @@ public:
         const bool PointerMoved=LastPointer!=Pointer;
         LastPointer=Pointer;
         Painted=S.Seen;
+        if (SectionPanel.Active())
+        {
+            if (!HasMouseCapture() || S.Write.Status!=Bench::Result::Available || S.Turning)
+            { ResetTools(); Say(TEXT("Cable edit cancelled. Check the bench.")); return true; }
+            SectionPanel.Draw(HUD,Surface,Ink,Pointer,Pad,Unit);
+            return true;
+        }
         const auto Displayed=Shown;
         Shown={};
         Bar={};
@@ -1798,6 +1931,11 @@ public:
             return Hand.Moving() ? H.Clear({Local.X,Local.Y,Local.Z},Hand.Moving()) :
                 H.Clear({Local.X,Local.Y,Local.Z});
         };
+        Bench::Reply DriveGate,UndoGate;
+        H.ReadRail(S.Seen,DriveGate,UndoGate);
+        const auto* ChargeCue=IdleTool() && S.Installed.Wires==6 &&
+            DriveGate.Status==Bench::Result::Available && DriveHandle(S) ?
+            Jig::EmptyPackHint(S,Pad) : nullptr;
         FString Help;
         const FString Accept=Pad ? TEXT("A") : TEXT("Click");
         const FString Cancel=Pad ? TEXT("B cancel") : TEXT("Esc cancel");
@@ -1812,18 +1950,39 @@ public:
                 Pad ? TEXT("LB/RB") : TEXT("Wheel"),Axes[int(Axis)],Pad ? TEXT("Y axis") : TEXT("Tab axis    Shift fine"),*Cancel);
             PlacementFailure.Reset();
             Shown=Jig::DrawStock(HUD,Surface,Frame,S,Hand,H,Visible,Controls,PlacementFailure);
-            if (!Bypass && Hand.Settings().Raw.Type==Jig::Kind::Motor)
+            const auto Stock=Hand.Settings().Raw.Type;
+            if (Guiding && Stock==Jig::Kind::Bearing && Hand.GuidedBearing())
+                Help=Pad ? TEXT("Aim 60 cm left of the motor for the output shaft") :
+                    TEXT("Aim 60 cm left of the motor for the output shaft     Hold Ctrl to place freely");
+            else if (Guiding && Stock==Jig::Kind::Gear)
+                Help=Pad ? TEXT("Y   Choose size or depth    LB / RB   Adjust    Toggle snap to mesh") :
+                    TEXT("Tab to size    Wheel changes teeth    Alt + wheel for depth    M twice to re-align");
+            else if (Stock==Jig::Kind::Drum)
+                Help=TEXT("Seat on the driven shaft    Smaller radius trades speed for pull");
+            else if (Stock==Jig::Kind::Load)
+                Help=TEXT("Hang below a drum edge    Right for direct drive, left after one gear pair");
+            else if (Stock==Jig::Kind::Limit)
+                Help=TEXT("Top stop above load     Bed stop level with base, 22 cm right");
+            else if (!Bypass && Stock==Jig::Kind::Motor)
                 Help=Pad ? TEXT("Fit a bearing, then a separate shaft     Swap leads to reverse") :
                     TEXT("Fit a bearing, then a separate shaft    PgUp / PgDn   Depth    Swap leads to reverse");
             else if (!Pad && !Hand.Settings().Raw.PlateDevice())
                 Help=Bypass ? TEXT("Free placement     Release Ctrl to restore guides") :
                     TEXT("Depth   Alt + wheel or PgUp / PgDn     Shift   Fine     M   Snap     G   Grid");
             else if (Hand.Settings().Raw.Type==Jig::Kind::Battery && !Hand.Moving())
-                Help=TEXT("Starts empty     Fit separate switches for charging and lighting");
+                Help=TEXT("Starts empty     Use separate charge and load switches");
             else if (Hand.Settings().Raw.PlateDevice())
                 Help=TEXT("Place on the board near the generator. Leave room between the posts.");
             else Help=Pad ? TEXT("Y   Choose an adjustment     LB / RB   Change it") :
                 TEXT("RMB drag   Orbit     RMB + wheel   Zoom     M   Snap     G   Grid");
+            // Keep the guide target visible against the live coordinates in
+            // the lower legend. Failure and notice text retain priority.
+            if (Guiding && !Hand.Moving() && !Bypass)
+            {
+                const auto Step=ReadWinch();
+                if (Step.Stock==Stock)
+                    Help=FString(UTF8_TO_TCHAR(Step.Title))+TEXT("     ")+UTF8_TO_TCHAR(Step.Detail);
+            }
         }
         else if (Mode==Tool::Rim)
         {
@@ -1988,7 +2147,7 @@ public:
                     TEXT("Choose a post      C   Crank      Esc   Finish wiring");
                 // Give the starter circuit a next step only while its
                 // three devices are unambiguous. Never force that route.
-                const auto Hint=Jig::StarterHint(S.Installed);
+                const auto Hint=ReadLead();
                 if (Hint)
                 {
                     Help=FString(UTF8_TO_TCHAR(Hint->Text))+TEXT("      ")+Cancel;
@@ -1996,6 +2155,14 @@ public:
                         if (Hint->Pair.Uses(Mark.Item,Mark.Pin))
                             Jig::Stud(HUD,Mark.Pixel.X,Mark.Pixel.Y,2.5*Unit,Ink.Brass);
                 }
+                else if (Guiding && DualStops)
+                {
+                    const auto Step=ReadWinch();
+                    Help=(Pad ? FString(TEXT("B   Finish wiring     ")) : FString(TEXT("Esc   Finish wiring     ")))+
+                        UTF8_TO_TCHAR(Step.Title);
+                }
+                else if (ChargeCue) Help=Pad ? TEXT("B   Finish wiring to charge the battery") :
+                    TEXT("Esc   Finish wiring to charge the battery");
             }
         }
         else if (Mode==Tool::Remove) Help=TEXT("Point at a part to see what will be removed     ")+Cancel;
@@ -2022,8 +2189,9 @@ public:
                     Help=Pad ? TEXT("Select Wire     ") : TEXT("W   Wire     ");
                     Help+=UTF8_TO_TCHAR(BatteryGuide->Text);
                 }
+                else if (ChargeCue) Help=UTF8_TO_TCHAR(ChargeCue);
                 else if (!S.Installed.Wires)
-                    Help=TEXT("Use separate switches for charging and lighting");
+                    Help=TEXT("Use separate switches for charging and running the load");
                 else if (Jig::BatterySupplying(S))
                     Help=TEXT("Open the load switch to stop drawing power");
                 else Help=TEXT("Point at the battery to check stored energy and current");
@@ -2140,11 +2308,18 @@ public:
             {
                 const auto& Port=Ports.Items[I];
                 if (Port.Type!=Bench::PortKind::Post || Port.Pin!=Hover.Index) continue;
-                const FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
-                Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,Port.Pin ? TEXT("-") : TEXT("+"),
+                FString Title=UTF8_TO_TCHAR(Jig::Name(P.Type));
+                if (P.Type==Jig::Kind::Limit) Title=P.BedRoller() ? TEXT("Bed limit") : TEXT("Top limit");
+                if (Guiding && P.Type==Jig::Kind::Switch && DualStops)
+                {
+                    ReadWinch();
+                    if (const char* Role=MotorPath.Role(P.Id)) Title=Marked(UTF8_TO_TCHAR(Role));
+                }
+                Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,
+                    P.Type==Jig::Kind::Limit ? (Port.Pin ? TEXT("1") : TEXT("0")) : (Port.Pin ? TEXT("-") : TEXT("+")),
                     Port.Attached,Port.Attached==1 ? TEXT("wire") : TEXT("wires"),
                     Leads.Started() ? TEXT("Choose end") : TEXT("Start wire"));
-                if (const auto Hint=Jig::StarterHint(S.Installed); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
+                if (const auto Hint=ReadLead(); Hint && Hint->Pair.Uses(Hover.Item,Hover.Index) && !Leads.Started())
                     Help+=TEXT("     Suggested connection");
             }
         }
@@ -2156,8 +2331,6 @@ public:
                 if (const auto* LiveMotor=Jig::ControlMotorReading(S))
                     Jig::DrawMotor(HUD,Surface,Ink,*LiveMotor,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
         }
-        Bench::Reply DriveGate,UndoGate;
-        H.ReadRail(S.Seen,DriveGate,UndoGate);
         if ((Mode==Tool::Inspect || (Mode==Tool::Lead && !Leads.Started())) && Hover.Op==Action::Crank)
         {
             if (!DriveHandle(S)) Help=TEXT("Choose Starter on an empty bench or fit a crank to a shaft");
@@ -2167,10 +2340,17 @@ public:
         }
         else if (Hover.Op==Action::Pick && Hover.Item && Mode==Tool::Inspect && Hover.Index<0)
         {
-            if (const auto* Cell=Jig::BatteryReading(S,Hover.Item))
+            if (const auto* Hoist=Jig::HoistReading(S,Hover.Item))
+            {
+                const auto& Body=S.Installed.Parts[S.Installed.Index(Hover.Item)];
+                Jig::DrawHoist(HUD,Surface,Ink,Body,*Hoist,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
+                Help=UTF8_TO_TCHAR(Jig::Name(Body.Type));
+            }
+            else if (const auto* Cell=Jig::BatteryReading(S,Hover.Item))
             {
                 Jig::DrawBattery(HUD,Surface,Ink,*Cell,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit);
-                Help=TEXT("Battery");
+                Help=FString::Printf(TEXT("Battery limits    %.1f A in    %.1f A out"),
+                    Jig::Copper::PackDC::ChargeA,Jig::Copper::PackDC::DischargeA);
             }
             else if (const auto* Motor=Jig::MotorReading(S,Hover.Item))
             {
@@ -2180,7 +2360,25 @@ public:
             else Help=Jig::Readings(S,Hover.Item);
             const int I=S.Installed.Index(Hover.Item);
             if (I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Switch)
-                Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+            {
+                if (Guiding && DualStops)
+                {
+                    const auto Cue=ReadWinch();
+                    if (const char* Role=MotorPath.Role(Hover.Item))
+                        Help=Marked(UTF8_TO_TCHAR(Role))+(S.Installed.Parts[I].Closed ? TEXT("    Closed") : TEXT("    Open"));
+                    if (Cue.SwitchToOpen==Hover.Item)
+                        Help+=Pad ? TEXT("     A   Open switch") : TEXT("     Click to open switch");
+                    else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+                }
+                else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
+                if (Guiding && S.Installed.Parts[I].Closed && !DualStops)
+                {
+                    const auto Cue=ReadWinch();
+                    if (Cue.SwitchToOpen==Hover.Item)
+                        Help=FString(UTF8_TO_TCHAR(Cue.Title))+(Pad ? TEXT("     A   Open switch") :
+                            TEXT("     Click to open switch"));
+                }
+            }
             const bool ProtectedPack=I>=0 && S.Installed.Parts[I].Type==Jig::Kind::Battery &&
                 S.BySlot[I].Owner==Hover.Item && S.BySlot[I].StoredJ && *S.BySlot[I].StoredJ>0.;
             if (ProtectedPack) Help+=TEXT("     Discharge before removal");
@@ -2267,16 +2465,117 @@ public:
         if (Pad && Resolve(EKeys::Gamepad_RightThumbstick).Op==Action::Redo)
             Help+=TEXT("     RS   Redo");
         const bool Notice=Now<Until;
+        const bool GuideVisible=Mode==Tool::Inspect;
+        auto FitLabel=[&](FCanvasTextItem& Item,const FString& Text,float Space){
+            float TextWidth=0.f,TextHeight=0.f;
+            // Use the same UFont for construction, measurement and paint.
+            // A Slate style passed to the constructor overrides Item.Font.
+            HUD.GetTextSize(Text,TextWidth,TextHeight,GEngine->GetMediumFont(),1.f);
+            const float ScaleBy=FMath::Min(Space*Unit/FMath::Max(TextWidth,1.f),
+                18.f*Unit/FMath::Max(TextHeight,1.f));
+            Item.Scale=FVector2D(ScaleBy,ScaleBy);
+            Item.bCentreX=Item.bCentreY=true;
+            return TextWidth*ScaleBy;
+        };
+        if (DualStops && GuideVisible && !Pull.Held() && !SelectedWire && !DeleteAim)
+        {
+            ReadWinch();
+            // Project anew after orbit or zoom. Reserve the tool rail, both
+            // instrument positions and the tray. If crowded, retain hover text.
+            FVector2D Centres[4]{},Placed[4]{};
+            bool LeverVisible[4]{};
+            int Used=0;
+            const double FloorY=(Bar.Cell ? Bar.Top : Height)-72.*Unit;
+            const double MinY=(Pointer.Y<.5*(Bar.Cell ? Bar.Top : Height) ? 90. : 148.)*Unit;
+            for (int I=0;I<4;++I)
+            {
+                const auto Id=MotorPath.Switch[I];
+                const int Slot=Id ? S.Installed.Index(Id) : -1;
+                if (Slot<0) continue;
+                const auto P=S.Installed.Parts[Slot].Pos;
+                LeverVisible[I]=PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(P.X,P.Y,P.Z)),Centres[I],true)
+                    && Centres[I].X>=0. && Centres[I].X<Width && Centres[I].Y>=78.*Unit &&
+                    Centres[I].Y<(Bar.Cell ? Bar.Top : Height) && H.Visible(Id);
+            }
+            constexpr double Offsets[][2]={{0.,-29.},{0.,29.},{-30.,0.},{30.,0.},{-23.,-23.},{23.,-23.}};
+            for (int I=0;I<4;++I)
+            {
+                if (!LeverVisible[I]) continue;
+                const auto At=Centres[I];
+                const auto Tint=MotorPath.Switch[I]==Hover.Item ? Ink.Brass : Ink.Ivory;
+                for (const auto& O:Offsets)
+                {
+                    const FVector2D Pos=At+FVector2D(O[0],O[1])*Unit;
+                    if (Pos.X<13.*Unit || Pos.X>Width-13.*Unit || Pos.Y<MinY || Pos.Y>FloorY ||
+                        (Pointer-Pos).Size()<16.*Unit) continue;
+                    bool Clear=true;
+                    for (int J=0;J<4;++J)
+                        if (J!=I && LeverVisible[J] && (Centres[J]-Pos).Size()<31.*Unit) Clear=false;
+                    for (int J=0;J<Used;++J)
+                        if ((Placed[J]-Pos).Size()<30.*Unit) Clear=false;
+                    if (!Clear) continue;
+                    Placed[Used++]=Pos;
+                    const auto Stem=At+(Pos-At)*.39;
+                    HUD.DrawLine(Stem.X,Stem.Y,Pos.X,Pos.Y,Tint,1.5f*Unit);
+                    HUD.DrawRect(Ink.Deep,Pos.X-11.*Unit,Pos.Y-11.*Unit,22.*Unit,22.*Unit);
+                    const FString LeverText(Tags[I]);
+                    FCanvasTextItem Badge(Pos,FText::FromString(LeverText),GEngine->GetMediumFont(),Tint);
+                    FitLabel(Badge,LeverText,17.f);
+                    Surface.DrawItem(Badge);
+                    break;
+                }
+            }
+        }
+        if (GuideVisible)
+        {
+            const double LeftX=Midpoint-390.*Unit;
+            HUD.DrawRect(Hover.Op==Action::CableSection ? Ink.Pine : Ink.Deep,LeftX-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
+            const FString CableTitle=TEXT("Cable design");
+            FCanvasTextItem CableButton(FVector2D(LeftX,64.*Unit),FText::FromString(CableTitle),GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(CableButton,CableTitle,108.f);
+            Surface.DrawItem(CableButton);
+            const double GroundCentre=Midpoint+GroundX*Unit;
+            HUD.DrawRect(Hover.Op==Action::GroundRig ? Ink.Pine : Ink.Deep,
+                GroundCentre-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
+            const FString GroundTitle=TEXT("Ground rig");
+            FCanvasTextItem GroundButton(FVector2D(GroundCentre,64.*Unit),FText::FromString(GroundTitle),
+                GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(GroundButton,GroundTitle,108.f);
+            Surface.DrawItem(GroundButton);
+            if (Hover.Op==Action::GroundRig && !S.Turning && !S.Overcurrent && !S.Overload)
+                Help=TEXT("Leave the board to place a crank, generator, switch or lamp");
+            const FString Title=Guiding ? TEXT("Hide guide") : TEXT("Winch guide");
+            const double X=Midpoint+390.*Unit;
+            HUD.DrawRect(Guiding || Hover.Op==Action::Guide ? Ink.Pine : Ink.Deep,X-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
+            FCanvasTextItem Button(FVector2D(X,64.*Unit),FText::FromString(Title),GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(Button,Title,108.f);
+            Surface.DrawItem(Button);
+            if (Guiding && !Notice && !Hover.Item && !SelectedWire && !Pull.Held() &&
+                (Hover.Op==Action::None || Hover.Op==Action::Guide || Hover.Op==Action::Lift))
+            {
+                const auto Step=ReadWinch();
+                // Leave status and denials intact. Suppress unrelated starter
+                // hints while the guide is explicitly teaching a different rig.
+                if (Hover.Op!=Action::Lift && !S.Overcurrent && !S.Overload && !ChargeCue)
+                    Help=Pad ? TEXT("Right stick   Aim      A   Select      Point at a part to inspect") :
+                        TEXT("Point at a part to inspect     W   Wire     C   Crank / brake");
+                Jig::InstrumentRows(HUD,Surface,Ink,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit,
+                    Marked(UTF8_TO_TCHAR(Step.Title)),Marked(UTF8_TO_TCHAR(Step.Detail)));
+                if (Step.Stock && Bar.Cell && Jig::PartsTray::Available(S))
+                    for (int I=0;I<Bar.Count;++I)
+                        if (Bench::Catalog[I]==*Step.Stock)
+                            Jig::Stud(HUD,Bar.Left+(I+.5)*Bar.Cell,Bar.Top,4.*Unit,Ink.Brass);
+            }
+        }
         const auto& Prompt=Notice ? Note : Help;
         if (!Prompt.IsEmpty())
         {
-            FCanvasTextItem Hint(FVector2D(Midpoint,64*Unit),FText::FromString(Prompt),Font,
+            const double Centre=Midpoint+(GuideVisible ? 64.*Unit : 0.);
+            FCanvasTextItem Hint(FVector2D(Centre,64*Unit),FText::FromString(Prompt),GEngine->GetMediumFont(),
                 Notice || DeleteAim ? Ink.Brass : Ink.Ivory);
-            Hint.Font=GEngine->GetMediumFont();
-            Hint.bCentreX=Hint.bCentreY=true;
-            const double Span=FMath::Min(460.*Unit,(Prompt.Len()*4.8+22.)*Unit);
-            HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Midpoint-Span,51*Unit,2*Span,26*Unit);
-            for (int Side:{-1,1}) Jig::Stud(HUD,Midpoint+Side*(Span-8*Unit),64*Unit,2.4*Unit,Ink.Brass);
+            const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 484.f : 876.f)+20.*Unit;
+            HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Centre-Span,51*Unit,2*Span,26*Unit);
+            for (int Side:{-1,1}) Jig::Stud(HUD,Centre+Side*(Span-8*Unit),64*Unit,2.4*Unit,Ink.Brass);
             Surface.DrawItem(Hint);
         }
         for (int I=0;I<4;++I)
@@ -2321,6 +2620,10 @@ bool AWayfinderHUD::ReviewWorkshop(const FString& Command)
         return false;
     }
 #include "WorkshopFieldReview.inl"
+#if UE_BUILD_DEVELOPMENT
+#include "CableSectionReview.inl"
+#include "../../../../Tests/Ingenuity/Cutter169.inl"
+#endif
     if (!Workshop || !Workshop->HasKeyboardFocus()) return false;
     if (Command==TEXT("BenchProbe")) return Tap(EKeys::P);
     if (Command==TEXT("BenchSwapProbe")) return Tap(EKeys::Tab);
@@ -2390,9 +2693,10 @@ bool AWayfinderHUD::WorkshopOffer(FString& Hint) const
     auto* H=GetWorld()->GetSubsystem<UWindwardWorkshop>();
     if (!H) return false;
     const auto Gate=H->CanBegin(*Session->PC.Get());
-    Hint=Gate.Status==WayfinderII::Bench::Result::Available ?
-        TEXT("Fit a drive and wire a lamp on dry open ground. This workshop lasts for this visit.") :
-        UTF8_TO_TCHAR(Gate.Detail);
+    if (Gate.Status==WayfinderII::Bench::Result::Available)
+        Hint=FString::Printf(TEXT("Winch guide on the board. Press %s on foot for a ground rig. Both last for this visit."),
+            *Session->PC->KeyLabel(EKeys::Eight));
+    else Hint=UTF8_TO_TCHAR(Gate.Detail);
     return true;
 }
 
@@ -2465,6 +2769,19 @@ void AWayfinderHUD::EnterWorkshop()
 
 void AWayfinderHUD::DrawWorkshop()
 {
+    if (Canvas && Workshop->TakeGroundRig() && Session && Session->PC.IsValid() && Session->Island())
+    {
+        auto* PC=Session->PC.Get();
+        FGroundEntry Request;
+        Request.Player=PC;
+        Request.Body=PC->GetPawn();
+        Request.WorldId=Session->Island()->WorldId;
+        Request.Frame=GFrameCounter;
+        Request.Deadline=FPlatformTime::Seconds()+.65;
+        LeaveWorkshop();
+        GroundEntry=Request;
+        return;
+    }
     if (!Canvas || !Workshop->Render(*Canvas)) LeaveWorkshop();
 }
 

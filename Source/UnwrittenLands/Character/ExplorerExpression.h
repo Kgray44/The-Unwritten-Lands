@@ -264,6 +264,12 @@ private:
     bool Offer(APlayerController* Requester, ACharacter* Companion, EExplorerInvitation Invitation, FVector Focus);
     bool Accept(APlayerController* Requester, FGuid Ticket, EExplorerInvitation Invitation);
     friend class UExplorerPoseLayer;
+#if UE_BUILD_DEVELOPMENT
+    friend struct FExplorerCutterRig;
+    TSharedPtr<struct FExplorerCutterRig> Cutter;
+    friend struct FExplorerSpoolRig;
+    TSharedPtr<struct FExplorerSpoolRig> Spool;
+#endif
     UFUNCTION()
     void OnRep_Expression(const FExplorerGestureState& Previous);
     FGuid ReleasedSeat;

@@ -7,8 +7,18 @@ namespace Ingenuity::Forge
 struct Composer
 {
     Layout Built;
+    // Transient ground installation only. The registered workshop has
+    // no external leads and its wire history and save format stay intact.
+    std::array<Wire,Train::MaxCores> Routed{};
+    int RoutedCount=0;
+    std::span<const Wire> Cores() const
+    {
+        return {Routed.data(),static_cast<std::size_t>(RoutedCount)};
+    }
     Train Network;
     Motion Power;
+    // Set only by the host while a finite inlet owns the machine clock.
+    bool WaterClock=false;
     std::array<Layout,16> Undo{},Redo{};
     int Past=0,Future=0,Active=-1,Target=0;
     Part Raw{},Ghost{};
@@ -66,10 +76,16 @@ struct Composer
             auto Round=[](double A){return Tau*std::round(24.*A/Tau)/24.;};
             Ghost.Yaw=Round(Raw.Yaw); Ghost.Tilt=Round(Raw.Tilt); Ghost.Spin=Round(Raw.Spin);
         }
-        if (Surface)
+        if (Surface && Ghost.Type!=Kind::Load)
         {
             Ghost.Yaw=Ghost.Tilt=0.;
             Ghost.Pos.X=40.-Ghost.Length*.5;
+        }
+        if (Ghost.Type==Kind::Limit)
+        {
+            Ghost.Spin=0.;
+            for (int I=0;I<Built.Count;++I)
+                if (BedSeat(Built.Parts[I],Ghost)) Ghost.Spin=Tau*.5;
         }
         Candidates=0;
         std::array<Part,MaxParts> Possible{};
@@ -84,7 +100,23 @@ struct Composer
                 const double Offset=Axis.Dot(D);
                 const auto Planar=D-Axis*Offset;
                 const double Distance=Planar.Norm();
-                if (!PreserveDepth && P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
+                if (P.Type==Kind::Load && Other.Type==Kind::Drum && std::abs(P.Pos.Y-Other.Pos.Y)<=16.)
+                {
+                    P.Pos.Y=Other.Pos.Y+(P.Pos.Y>=Other.Pos.Y ? Other.BarrelCm : -Other.BarrelCm);
+                    if (!RopeSeat(Other,P)) continue;
+                }
+                else if (P.Type==Kind::Limit && Other.Type==Kind::Load &&
+                    std::abs(P.Pos.Y-Other.Pos.Y-22.)<=8. && std::abs(P.Pos.Z-Other.Pos.Z)<=8.)
+                {
+                    P.Pos={33.,Other.Pos.Y+22.,Other.Pos.Z};
+                    P.Spin=Tau*.5;
+                }
+                else if (P.Type==Kind::Limit && Other.Type==Kind::Load && std::abs(P.Pos.Y-Other.Pos.Y)<=12.)
+                {
+                    P.Pos.Y=Other.Pos.Y;
+                    if (!LimitSeat(Other,P)) continue;
+                }
+                else if (!PreserveDepth && P.Type==Kind::Gear && Other.Type==Kind::Gear && Distance>0. &&
                     P.Teeth.Module==Other.Teeth.Module && std::abs(Distance-P.Radius-Other.Radius)<=15. &&
                     std::abs(Offset)<=12.)
                 {
@@ -111,7 +143,7 @@ struct Composer
                     }
                 }
                 else continue;
-                if (Compare(P,Other).Connected())
+                if (Compare(P,Other).Connected() || RopeSeat(Other,P) || LimitSeat(Other,P) || BedSeat(Other,P))
                 {
                     CandidateIds[Candidates]=Other.Id;
                     Possible[Candidates++]=P;
@@ -226,12 +258,15 @@ struct Composer
     void Change(Layout Next,int I,bool Record=true)
     {
         if (!Power.Keeps(Next)) { Note="Discharge the battery before removal"; return; }
+        // The manual contacts live in history. Roller compression is
+        // measured again, never restored from an old wiring snapshot.
+        if (!Power.HeightM) GuidedWinch::AtRest(Next);
         Halt();
         if (Record) { Remember(Undo,Past,Built); Future=0; }
         Next.Next=std::max(Next.Next,Built.Next);
         Built=Next;
         Holding=false; Draft={}; Preview={}; Lead={}; CanLand=false;
-        Network.Build(Built);
+        Network.Build(Built,-1,-1,Cores());
         Power.Connect(Built,Network);
         Active=-1;
         Select(std::min(I,Built.Count-1));
@@ -241,6 +276,7 @@ struct Composer
     }
     void History(bool Forward)
     {
+        if (Power.HeightM>0.) {Note="Lower the load before restoring a layout";return;}
         auto& N=Forward ? Future : Past;
         if (N==0 || Holding || Lead.A || Draft.Count) { Note="Finish edits or check history"; return; }
         if (!Power.Keeps((Forward ? Redo : Undo)[N-1])) { Note="Discharge the battery before removal"; return; }
@@ -336,6 +372,34 @@ struct Composer
     }
     // Switching changes reflected load, never shaft position or stored
     // kinetic energy. Retain the same speed up to the next solver step.
+    // A closed NC contact can be wired into any branch. Only a physical
+    // edge changes the graph. No synthetic stop, current or motor command.
+    void SenseLimit()
+    {
+        const auto& H=Network.Lift;
+        if (!Network.Valid || H.MaxM<=0. || (H.Limit<0 && H.Bed<0)) return;
+        Part* Upper=H.Limit>=0 ? &Built.Parts[H.Limit] : nullptr;
+        Part* Lower=H.Bed>=0 ? &Built.Parts[H.Bed] : nullptr;
+        const bool OldTop=Upper && Upper->Pressed,OldBed=Lower && Lower->Pressed;
+        const bool Top=H.Touches(Power.HeightM,OldTop),Bed=H.OnBed(Power.HeightM,OldBed);
+        if (Top==OldTop && Bed==OldBed) return;
+        Train Graph;
+        if (Upper) Upper->Pressed=Top;
+        if (Lower) Lower->Pressed=Bed;
+        if (Revision==0xffffffffu || !Graph.Build(Built,-1,-1,Cores()) || Graph.OutputJ!=Network.OutputJ || Graph.J!=Network.J)
+        {
+            Power.Stop(Network); Power.Trip=true;
+            if (Upper) Upper->Pressed=OldTop;
+            if (Lower) Lower->Pressed=OldBed;
+            Note="Check limit wiring";
+            return;
+        }
+        Network=Graph;
+        Power.Connect(Built,Network);
+        ++Revision;
+        Note=Bed!=OldBed ? (Bed ? "Bed limit open" : "Bed limit released") :
+            (Top ? "Upper limit open" : "Upper limit released");
+    }
     void ThrowSwitch()
     {
         if (Holding || Lead.A || Draft.Count || !Focus() || Built.Parts[Active].Type!=Kind::Switch)
@@ -345,7 +409,7 @@ struct Composer
         if (!WireDetail::Accessible(S)) {Note="Seat switch against the plate";return;}
         S.Closed=!S.Closed;
         Train Graph;
-        Graph.Build(Next);
+        Graph.Build(Next,-1,-1,Cores());
         if ((Power.Turning || Power.Electric) && (!Graph.Valid || Graph.J!=Network.J || Graph.OutputJ!=Network.OutputJ))
         {Note=Graph.Why;return;}
         Remember(Undo,Past,Built); Future=0;
@@ -365,7 +429,7 @@ struct Composer
     {
         if (Holding || Draft.Count || Lead.A) { Note="Fit or cancel first"; return; }
         if (Power.Turning) { Halt(); Note="Braked"; return; }
-        if (Network.Build(Built) && Network.Root>=0)
+        if (Network.Build(Built,-1,-1,Cores()) && Network.Root>=0)
         {
             Power.Trip=false;
             Power.Overcurrent=false;

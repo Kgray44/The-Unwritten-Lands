@@ -27,11 +27,11 @@ struct Vec
     double Norm() const { return std::sqrt(Dot(*this)); }
 };
 
-enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch, Motor, Battery };
+enum class Kind : unsigned char { Gear, Shaft, Bearing, Crank, Brake, Flywheel, Pulley, Sprocket, Generator, Lamp, Switch, Motor, Battery, Drum, Load, Limit };
 inline const char* Name(Kind K)
 {
-    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch","DC motor","Battery"};
-    return K<=Kind::Battery ? Labels[int(K)] : "Unknown";
+    constexpr const char* Labels[]={"Spur gear","Shaft","Bearing","Hand crank","Brake","Flywheel","Pulley","Sprocket","Generator","Lamp","Switch","DC motor","Battery","Winch drum","Guided load","Limit switch"};
+    return K<=Kind::Limit ? Labels[int(K)] : "Unknown";
 }
 
 struct Part
@@ -45,13 +45,21 @@ struct Part
     bool Closed=false;
     // Only ground-supported electrical fixtures have a movable back plate.
     bool Pedestal=false;
+    double BarrelCm=5.,PayloadKg=4.;
+    bool Pressed=false; // normally closed roller contact, driven by travel
+    // Transient, surveyed assemblies alone can leave the Workshop jig.
+    // Never serialized or admitted as a board placement.
+    bool OnStand=false;
     Vec Axis() const { return {std::cos(Yaw)*std::cos(Tilt),std::sin(Yaw)*std::cos(Tilt),-std::sin(Tilt)}; }
     Vec Side() const { return {-std::sin(Yaw),std::cos(Yaw),0.}; }
     Vec Up() const { return {std::cos(Yaw)*std::sin(Tilt),std::sin(Yaw)*std::sin(Tilt),std::cos(Tilt)}; }
     double Azimuth(Vec D) const {return std::atan2(Up().Dot(D),Side().Dot(D));}
     bool Wheel() const {return Type==Kind::Pulley || Type==Kind::Sprocket;}
-    bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch || Type==Kind::Battery;}
-    bool Terminal() const {return PlateDevice() || Type==Kind::Generator || Type==Kind::Motor;}
+    bool PlateDevice() const {return Type==Kind::Lamp || Type==Kind::Switch || Type==Kind::Battery ||
+        Type==Kind::Load || Type==Kind::Limit;}
+    bool Terminal() const {return (PlateDevice() && Type!=Kind::Load) || Type==Kind::Generator || Type==Kind::Motor;}
+    bool BedRoller() const {return Type==Kind::Limit && Spin==Tau*.5;}
+    bool Conducting() const {return Type==Kind::Limit ? !Pressed : Type==Kind::Switch && Closed;}
     // Binding posts stay with the housing when the armature turns.
     Vec Post(int Pin) const
     {
@@ -74,10 +82,14 @@ struct Part
         case Kind::Generator: case Kind::Motor: Radius=14.; Length=12.; break;
         case Kind::Lamp: case Kind::Switch: Radius=12.; Length=14.; break;
         case Kind::Battery: Radius=15.; Length=14.; break;
+        case Kind::Drum: Radius=BarrelCm+2.; Length=10.; break;
+        case Kind::Load: Radius=8.; Length=10.; break;
+        case Kind::Limit: Radius=12.; Length=14.; break;
         }
     }
     double Mass() const
     {
+        if (Type==Kind::Load) return PayloadKg;
         // Effective fraction of the annulus occupied by webs, hub and rim.
         const double Fill=Type==Kind::Shaft ? 1. : Type==Kind::Flywheel ? .50 : .24;
         const double Density=Type==Kind::Gear || Type==Kind::Pulley ? 720. : 7650.;
@@ -90,13 +102,27 @@ struct Part
     }
     bool Fits() const
     {
-        if (!Id || Type>Kind::Battery || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
+        if (!Id || Type>Kind::Limit || (Closed && Type!=Kind::Switch) || Teeth.Count<20 || Teeth.Count>48 ||
+            (BarrelCm!=5. && !(Type==Kind::Drum && BarrelCm==8.)) ||
+            (PayloadKg!=4. && !(Type==Kind::Load && (PayloadKg==2. || PayloadKg==8.))) ||
+            (Pressed && Type!=Kind::Limit) || (Type>=Kind::Drum && Pedestal) ||
+            (Type==Kind::Load && (Pos.X!=-15. || Tilt!=0. || Yaw!=0. || Spin!=0.)) ||
+            (Type==Kind::Limit && (Pos.X!=33. || Tilt!=0. || Yaw!=0. || (Spin!=0. && !BedRoller()))) ||
             !(Teeth.Module==2. || Teeth.Module==1.5) || Teeth.Width!=8. || Teeth.Pressure!=20. ||
             !(std::abs(Spin)<=Tau && std::abs(Tilt)<=Tau && std::abs(Yaw)<=Tau &&
               Length>=4. && Length<=80.)) return false;
         Part Expected=*this;
         Expected.Size();
         if (Expected.Radius!=Radius || Expected.Length!=Length) return false;
+        if (OnStand)
+        {
+            const bool Post=Type==Kind::Switch || Type==Kind::Lamp;
+            const bool WheelPart=Type==Kind::Shaft || Type==Kind::Bearing || Type==Kind::Pulley ||
+                Type==Kind::Flywheel || Type==Kind::Crank || Type==Kind::Generator;
+            return (Post || WheelPart) && Post==Pedestal &&
+                Tilt==0. && Yaw==0. && std::abs(Pos.X)<=400100. &&
+                std::abs(Pos.Y)<=400100. && std::abs(Pos.Z)<=400200.;
+        }
         auto Reach=[&](double C){return std::abs(C)*Length*.5+Outside()*std::sqrt(std::max(0.,1.-C*C));};
         const auto A=Axis();
         if (Pedestal)
@@ -114,9 +140,31 @@ inline Part Make(Kind Type,int Count=20)
     if (Type==Kind::Shaft) P.Length=80.;
     if (Type==Kind::Bearing) P.Pos.X=35.;
     if (P.PlateDevice()) P.Pos.X=33.;
+    if (Type==Kind::Drum || Type==Kind::Load) P.Pos.X=-15.;
+    if (Type==Kind::Load) P.Pos.Z=35.;
     if (Type==Kind::Crank || Type==Kind::Brake || Type==Kind::Generator || Type==Kind::Motor) P.Pos.X=-27.;
     P.Size();
     return P;
+}
+// The guide's fairlead accepts a centimetre of lateral misalignment.
+// A positive turn takes up the line at +Y, the other tangent reverses it.
+inline bool RopeSeat(const Part& Drum,const Part& Load)
+{
+    return Drum.Type==Kind::Drum && Load.Type==Kind::Load && Drum.Axis().X>.999999 &&
+        std::abs(Drum.Pos.X-Load.Pos.X)<=1. && Drum.Pos.Z-Load.Pos.Z>=65. &&
+        std::abs(std::abs(Drum.Pos.Y-Load.Pos.Y)-Drum.BarrelCm)<=1.;
+}
+// Keyed lower mounting holes line up with the side lug on the shoe.
+// Use the same NC part turned over, with its pins reversed in space.
+inline bool BedSeat(const Part& Load,const Part& Limit)
+{
+    return Load.Type==Kind::Load && Limit.Type==Kind::Limit && Limit.Pos.X==33. &&
+        std::abs(Limit.Pos.Y-Load.Pos.Y-22.)<=.5 && std::abs(Limit.Pos.Z-Load.Pos.Z)<=.01;
+}
+inline bool LimitSeat(const Part& Load,const Part& Limit)
+{
+    return Load.Type==Kind::Load && Limit.Type==Kind::Limit && Limit.Pos.X==33. &&
+        !Limit.BedRoller() && std::abs(Load.Pos.Y-Limit.Pos.Y)<=2. && Limit.Pos.Z-Load.Pos.Z>=25.;
 }
 enum class State {None,Near,Good,Limited,Block};
 struct Relation
@@ -307,6 +355,14 @@ struct Loop
     std::array<std::uint32_t,6> Wheel{};
     double Rest=0.;
 };
+// Reserved field-only node addresses. A crimp is one conductor,
+// never a device, a whole jacket or a common electrical ground.
+inline constexpr std::uint32_t JointBase=0xfffff000u;
+inline constexpr int JointSlots=96;
+inline constexpr bool IsJoint(std::uint32_t Id)
+{
+    return Id>JointBase && Id<=JointBase+JointSlots;
+}
 struct Wire
 {
     std::uint32_t Id=0,A=0,B=0;
@@ -374,7 +430,7 @@ struct Lead
             (A.Id==B.Id && W.From==W.To) || !Accessible(A) || !Accessible(B)) return false;
         P[1]=A.Post(W.From);
         P[4]=B.Post(W.To);
-        if (!((A.Pedestal || P[1].X>=Plane) && (B.Pedestal || P[4].X>=Plane))) return false;
+        if (!((A.OnStand || A.Pedestal || P[1].X>=Plane) && (B.OnStand || B.Pedestal || P[4].X>=Plane))) return false;
         Path[0]=P[0]=P[1]+A.Axis()*(9.-.5*A.Length);
         Path[Tip+1]=P[5]=P[4]+B.Axis()*(9.-.5*B.Length);
         const Vec Across{0.,P[4].Y-P[1].Y,P[4].Z-P[1].Z};

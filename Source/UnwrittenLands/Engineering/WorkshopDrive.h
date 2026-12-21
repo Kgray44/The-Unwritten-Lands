@@ -91,6 +91,7 @@ struct Workbench
                     return Reject(Reason::Clearance,"Lead would leave the board");
             }
             if (!Next.WireClear(W)) return Reject(Reason::Clearance,"Lead would hit a part or belt");
+            if (!GuidedWinch::FitsTravel(Next)) return Reject(Reason::Clearance,"Clear the lifting path");
             if (Resize) return {Result::Available,Reason::None,Steps>0 ? "Fit thicker copper" : "Fit thinner copper"};
             return {Result::Available,Reason::None,Steps>0 ? "Add 5 cm of wire" : "Shorten by 5 cm"};
         }
@@ -139,11 +140,18 @@ struct Workbench
         const auto Gate=Detail::Check(G,C,Blade,!RunningControl);
         if (Gate.Status!=Result::Available) return Gate;
         if (G.Mode!=Access::Edit) return {Result::Unavailable,Reason::ReadOnly,"Inspection only"};
+        if (C.WaterClock) return {Result::Pending,Reason::Busy,"Isolate the wheel before changing drives"};
         if (Seen!=Detail::Mark(G,C)) return Reject(Reason::Stale,"Workshop changed. Inspect again");
         if (Blade.Pending || C.Holding || C.Lead.A || C.Draft.Count || Previewed.Key.Sequence)
             return {Result::Pending,Reason::Busy,"Finish or cancel the current action"};
         if (C.Revision==std::numeric_limits<Id>::max()) return Reject(Reason::Limit,"Revision exhausted");
         const auto& L=C.Built;
+        if (C.Power.HeightM>0. && !RunningControl)
+        {
+            if (Op==Operation::Remove)
+                for (int I=0;I<L.Wires;++I) if (L.Cables[I].Id==Item) return Gate;
+            return Reject(Reason::Busy,"Lower the load before changing the mechanism");
+        }
         if ((Op==Operation::Remove && C.Power.StoredJ>0. && Item==C.Power.CellId) ||
             (Op==Operation::Undo && C.Past>0 && !C.Power.Keeps(C.Undo[C.Past-1])) ||
             (Op==Operation::Redo && C.Future>0 && !C.Power.Keeps(C.Redo[C.Future-1])))
@@ -223,6 +231,7 @@ struct Workbench
     }
     double Advance(Grant G,double Seconds)
     {
+        if (C.WaterClock) return 0.;
         if (!C.Power.Turning && !C.Power.Electric && !Blade.Pending) return 0.;
         const double Start=C.Power.Debt;
         const bool Running=C.Power.Turning || C.Power.Electric;

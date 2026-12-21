@@ -5,6 +5,7 @@
 #include "LightReadback.h"
 #include "Readback.h"
 #include "CrystalFrame.h"
+#include "CanopyDepth.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -81,6 +82,7 @@ struct FObservation
     FReadQueue Reads;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FLightQueue Light;
+    Canopy::FQueue Crown;
 #endif
 
     void BackBuffer(SWindow& Window, ISlateViewportProvider& Provider)
@@ -107,7 +109,13 @@ struct FObservation
         Reads.Drain(Data.Frame);
         ReportView(V, Data, Rect);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Crown.Observe(Graph, V, Rect);
         CrystalFrame(Reads, Graph, V, Rect);
+        // Keep submitted eye receipts only. Neither motion probes nor lighting
+        // readbacks belong in the paired no-screenshot performance walk.
+        static const bool TimedCrossing=FParse::Param(FCommandLine::Get(),TEXT("CanopyPace")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("LivingCanopyWalk"));
+        if (TimedCrossing) return;
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Light.Pending.IsEmpty()) Light.Drain(Data.Frame);
@@ -357,6 +365,7 @@ void Stop()
         {
             State->Reads.Drain(MAX_uint64);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            State->Crown.Drain(MAX_uint64);
             State->Light.Drain(MAX_uint64);
             if (!State->Light.Pending.IsEmpty())
                 UE_LOG(LogTemp, Warning, TEXT("RAD_LIGHT_DROP reason=pending count=%d"), State->Light.Pending.Num());

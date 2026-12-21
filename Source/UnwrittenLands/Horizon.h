@@ -28,6 +28,8 @@ class UCameraComponent;
 class UMaterialInterface;
 class UEcoregionPalette;
 namespace Verdant::Ecoregions { struct Profiles; }
+namespace Verdant::Ecoregions::LivingCanopy { class Index; }
+namespace Verdant::Wildwood { struct FUpperInputs; }
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
@@ -500,6 +502,12 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Island")
     float ElevationMetres(FVector2D Metres) const;
+    // Standalone First Valley has separate terrain and no island save slot.
+    TSharedPtr<struct FFirstValleyRun> FirstValley;
+    FString ValleyStatus;
+    void BeginFirstValley();
+    void AdvanceFirstValley(float Delta);
+    void EndFirstValley();
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);
@@ -507,6 +515,10 @@ public:
     const Terra::Valley::World* ReadyValley() const;
     // Game-thread borrow valid only until the current population is released.
     const Verdant::Biosphere::Woodland::Canopy* ReadyCanopy() const;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<const Verdant::Ecoregions::LivingCanopy::Index> CanopyRegions;
+    TSharedPtr<const Verdant::Wildwood::FUpperInputs> UpperInputs;
+#endif
     TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> MidstoryStand;
     TWeakObjectPtr<UMaterialInterface> MidstoryNeedles;
     void TrackYoungWind(UMaterialInstanceDynamic* Mat) { WoodlandWind.Add(Mat); }
@@ -775,6 +787,10 @@ public:
     static bool GrappleTrial();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     bool InspectPier(AIsland& Island,const FString& Command);
+    // Diagnostics only. The local scene view owns the temporary hidden set.
+    TWeakObjectPtr<AIsland> CanopyReviewLand;
+    uint64 CanopyReviewFrame=MAX_uint64;
+    virtual void UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden) override;
 #endif
     bool GrappleGrip(FVector& Left,FVector& Right,TOptional<FQuat>& Retained) const;
     bool GrappleSight(bool& Seated) const;

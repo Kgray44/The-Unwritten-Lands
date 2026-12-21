@@ -1,8 +1,30 @@
 # The Unwritten Lands
 
-**[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Standalone editor verified. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
+**[Windows 177](docs/STATUS.md#windows-177)** · Launch with `Play.cmd`. In Wildwood, walk toward the sunlit clearing and press **T** to see light through the trees. For the waterfall choose **Survey a world → Enter a seed → 204 → Walk the terrain**, then **F** for the bank and **E** to walk. Escape returns to the survey. These visual changes are enabled by default.
 
-**[On-foot controls in the next build](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
+[Odyssey 01 · The First Valley](docs/85-ODYSSEY-01-FIRST-VALLEY.md) follows the engineering field trial. Its first test is a continuous walk from an ordinary start through forest to a waterfall and back. The first [two approaches](docs/STATUS.md#odyssey-intake) pass offline terrain checks. The Windows build includes a solo walking preview with two forest areas and a sparse middle stretch. Save your current visit first. In Windward choose **F10 → Explore Verdant Valleys → First Valley → Walk into First Valley**. Confirmation starts on Cancel. Use **Down**, then **Enter**. Walk with **WASD**, look with the mouse and switch view with **V**. Follow the tributary upstream around its head and back toward the falls on the opposite bank. Use **F10 → Return to Windward → Leave First Valley**. The preview has no journey save. Native traversal remains unverified.
+
+**[Field cable joints](docs/ENGINEERING-ON-FOOT.md#join-two-runs-or-add-a-branch) after Windows 175** · In solo Windward, stop the drive. Use **E** on a coloured tip, select a core with the arrows and press **E** on another cable tip. Keep the first selected and use **E** on a third tip to branch. Wiring lasts for the visit.
+
+**Field winch after Windows 174** · In solo play stand on solid ground with empty hands. Press **6**, aim at a solid trunk, rock, ground or ledge within 24 m and **click left mouse once** to fire and pull. Hold **right mouse** to check range. Click again to brake or resume. **S** lowers, **7** detaches and **6** stows after recall. At a wall the hook holds you up. A clear, walkable top can trigger a vault. Moving objects and decorative foliage cannot hold a hook. The Wildwood practice beam still uses hold to wind and **W** to step onto its deck. See [test status](docs/STATUS.md#field-winch-travel).
+
+**[Wildwood maple update](docs/STATUS.md#wildwood-hillside-maples)** · In the new editor checkpoint, choose **F10 → Explore Verdant Valleys → Wildwood** and press **V** for first person. Look up near hillside sugar maples for wider branches, lobed leaves and visible leaf stalks. Tree positions, climbing holds and saves stay the same. Large sky openings remain.
+
+**Windows 172 release notes.** See the [ground rig, cable, cutter and two-stop winch instructions](docs/ENGINEERING-ON-FOOT.md). This release carries the hillside maple update. The hand reel, broader placement and hands-free inspection are in the [next engineering trial](docs/STATUS.md#engineering-field-trial). Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
+
+**Engineering on the ground** · In solo Windward press **8** on foot. Use the left and right arrows to choose a crank, generator, switch or lamp. Aim at dry level ground and press **E** to mount. Repeat with **8**. Use **E** on each of two posts to connect them. In the [new editor trial](docs/STATUS.md#ground-rig-entry) you can also choose **F10 → Workshop → Ground rig**.
+
+**Handheld cutter in Windward.** Stow the roll with **/**, press **Shift+8**, and aim at a stopped laid section. Use **E** or left click to split. **Delete** shows the length, **Enter** removes that section, and **Backspace** keeps it. **/** puts the cutter away. Build 172 excludes direct post jumpers. [The next cutter trial](docs/STATUS.md#field-meter-under-load) covers post wires on the ground rig. The hand motion can fall short of ground wires.
+
+**[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
+
+**[Living Canopy](docs/STATUS.md#pines-maple-comparison)** · The hillside maple trial reduced visible sky at all five stops on the Pines walk. Three passed the separate adult-tree comparison. At the evergreen stop, overhead closure rose from 76.85% to 78.70%. A [second editor comparison](docs/STATUS.md#low-maple-leaves) replaces low diamond-shaped leaves and reconnects a visible stalk. The five checks showed less than 0.005 percentage points of further cover change. At [the western bend](docs/STATUS.md#at-the-bend), the new crowns increased cover at every stop. All four mature plots still fell short of 70%.
+
+**[Wildwood grip and electric winch](docs/STATUS.md#woodland-grip-and-workshop-winch)** · A short pull on a mature Bower maple passed in both perspectives in the standalone editor. A slope change may release the grip. In solo Unreal testing, **F10 → Workshop → Winch guide** led through charging, gearing, wiring a working upper limit and lowering 4 kg. Open Run at the bed to save the battery. These features are not in Windows 167.
+
+**[Golden light in Wildwood](docs/STATUS.md#golden-light-in-wildwood)** · Windows 167. F10 → Explore Verdant Valleys → Wildwood. Walk past the white trunks, turn left and look up through the spruce. Ordinary screenshots now keep your walking blur setting.
+
+**[On-foot controls in Windows 167](docs/STATUS.md#on-foot-controls)** · Tap **C** to crouch or stand. **B** equips or stows the field camera. **V** switches first and third person. **F5** goes back to earlier waymarks. Builds through 166 use C for the camera and B for earlier saves. The Workshop keeps its own C crank control.
 
 **[Mist over the pool](docs/STATUS.md#mist-over-the-pool)** · Windows 166. In a fresh solo survey enter 17437, choose Walk the terrain and press F. Watch the low spray lift from the impact and drift against the dark wall. Try 204 for the other bank.
 
@@ -42,9 +64,9 @@
 
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)
 
-**Forest direction · 20 December 2026** · [Radiance III · Physical Light](docs/77-RADIANCE-III.md) · [The Living Canopy](docs/78-LIVING-CANOPY.md) · [Integration](docs/79-FOREST-INTEGRATION.md) · [Matched walks](docs/80-FOREST-QUALIFICATION.md) · [Current chat addenda](docs/81-FOREST-ADDENDA.md)
+**Forest direction · 21 December 2026** · [Radiance III · Physical Light](docs/77-RADIANCE-III.md) · [The Living Canopy](docs/78-LIVING-CANOPY.md) · [Integration](docs/79-FOREST-INTEGRATION.md) · [Matched walks](docs/80-FOREST-QUALIFICATION.md) · [Current chat addenda](docs/81-FOREST-ADDENDA.md)
 
-The next Wildwood comparison follows a path beneath overlapping crowns. Look for texture in the pale trunks ahead and distinct shafts through the spruce on the turn. Compare trees and lighting separately, then together. See [the delivery record](docs/STATUS.md#golden-light-in-wildwood) for what has actually run.
+The next Wildwood walk should make the explorer feel small beneath overlapping spruce and hardwoods. Compare a [person and the original trees](docs/78-LIVING-CANOPY.md#what-we-measured), then try [a taller, layered stand](docs/80-FOREST-QUALIFICATION.md#compare-tree-size-before-lighting) under the same light. [Windows 177](docs/STATUS.md#windows-177) is the published baseline. The taller forest is an owner target.
 
 [Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Original launch](docs/75-RADIANCE-LAUNCH.md)
 

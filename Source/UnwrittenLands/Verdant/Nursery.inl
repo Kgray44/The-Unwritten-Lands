@@ -23,6 +23,135 @@ struct FNursery
     uint64 PrefixKey=14695981039346656037ull;
     uint64 BankPoses=14695981039346656037ull;
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool GroveStudy=false,AddGroves=false;
+    int32 OriginalStems[FPlan::Kinds]={};
+
+    // Acceptance order crosses four independent logical HISM index spaces.
+    // Keep just the offer indices until this layer is visible. These are GT
+    // reads only. Discard the entire stream if either final receipt is absent.
+    TArray<int32> GroveSources;
+
+    template<class State>
+    bool ReportGroves(const State& S) const
+    {
+        static_assert(FPlan::Kinds==4);
+        constexpr int32 First[2][4]={{482,1132,778,1275},{111,255,232,298}};
+        const int Pass=int(Late);
+        const int32 Count=Late ? 896 : 3667;
+        const uint64 ExpectedIds=Late ? 0x41ef592e84629f47ull : 0xd350b4ec057a5a73ull;
+        if (!Draft || !Published || S.Digest!=0x845b1ddbu || !UseBrushwood ||
+            Models.Num()!=FPlan::Kinds || Alternatives.Num()!=FPlan::Kinds ||
+            Draft->Rows.size()!=4038 || Draft->OriginalFringe!=1004 || Draft->BankEnd!=1004 ||
+            GroveSources.Num()!=Count+(Late ? HillStems : 0)) return false;
+        const auto& Offers=Late ? Draft->Fringe : Draft->Rows;
+        FString Names[FPlan::Kinds];
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* B=Meshes[I].Get();
+            const auto& Path=Alternatives[I].IsNull() ? Models[I] : Alternatives[I];
+            if (Alternatives[I].IsNull()!=(I==0 || I==2) ||
+                !B || !B->IsRegistered() || !B->IsVisible() || !B->GetStaticMesh() ||
+                !B->GetComponentTransform().Equals(S.Origin,.001) ||
+                B->GetCollisionEnabled()!=ECollisionEnabled::NoCollision ||
+                B->GetInstanceCount()!=Sprouts[I].Num() ||
+                B->GetInstanceCount()<First[Pass][I] ||
+                (Late && OriginalStems[I]!=First[Pass][I]) ||
+                B->GetStaticMesh()->GetPathName()!=Path.ToString()) return false;
+            Names[I]=B->GetStaticMesh()->GetName();
+        }
+
+        int32 Seen[FPlan::Kinds]={};
+        int32 Previous=-1;
+        uint64 Fold=14695981039346656037ull;
+        for (int32 N=0;N<GroveSources.Num();++N)
+        {
+            const int32 Source=GroveSources[N];
+            if (Source<=Previous || size_t(Source)>=Offers.size()) return false;
+            Previous=Source;
+            const auto& Shoot=Offers[Source];
+            const auto& P=Shoot.Row.Plant;
+            const int I=Shoot.Index;
+            if (I<0 || I>=FPlan::Kinds || !P.Id || !Shoot.Row.Parent ||
+                P.Form!=FPlan::Form(I).Code || Shoot.Group<0) return false;
+            const int32 J=Seen[I]++;
+            const bool Extra=Late && size_t(Source)>=Draft->BankEnd;
+            if (Extra!=(N>=Count) || Extra!=(J>=First[Pass][I]) || J>=Sprouts[I].Num()) return false;
+            const auto* B=Meshes[I].Get();
+            FTransform Pose;
+            const FTransform Target(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
+            if (!B || !B->GetInstanceTransform(J,Pose,false) || !Pose.IsValid() ||
+                !Target.Equals(Sprouts[I][J],.000001) || !Pose.Equals(Target,.01) ||
+                !Pose.GetScale3D().Equals(Target.GetScale3D(),.00001) ||
+                !Pose.GetRotation().Equals(Target.GetRotation(),.00001)) return false;
+            Fold=(Fold^P.Id)*1099511628211ull;
+            Fold=(Fold^P.Form)*1099511628211ull;
+            if (N+1==Count && Fold!=ExpectedIds) return false;
+            const auto M=Pose.GetLocation()*.01;
+            UE_LOG(LogTemp,Display,TEXT("GROVE_POSE layer=%d id=%llu parent=%llu code=%u group=%d ordinal=%d source=%d family=%d extra=%d xyz=%.12f,%.12f,%.12f scale=%.12f yaw=%.12f mesh=%s"),
+                Pass,uint64(P.Id),uint64(Shoot.Row.Parent),unsigned(P.Form),I,J,Source,Shoot.Group,
+                int(Extra),M.X,M.Y,M.Z,Pose.GetScale3D().Z,Pose.Rotator().Yaw,*Names[I]);
+        }
+        for (int I=0;I<FPlan::Kinds;++I)
+            if (Seen[I]!=Sprouts[I].Num()) return false;
+        if (Fold!=Signature) return false;
+        UE_LOG(LogTemp,Display,TEXT("GROVE_SET layer=%d count=%d original=%d ids=%016llx all=%016llx"),
+            Pass,GroveSources.Num(),Count,ExpectedIds,Fold);
+        return true;
+    }
+
+    // Verify the actual HISM order and transforms after registration. Compare
+    // existing roots separately, since appending to each species moves indices
+    // in the combined list. Never credit an unpublished or lost sapling.
+    template<class State>
+    bool ReadGroves(const State& S) const
+    {
+        uint64 Preserved=14695981039346656037ull;
+        int32 Old=0,Added=0;
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* B=Meshes[I].Get();
+            if (!B || !B->IsRegistered() || !B->IsVisible() || !B->GetStaticMesh() ||
+                !B->GetComponentTransform().Equals(S.Origin,.001) ||
+                B->GetCollisionEnabled()!=ECollisionEnabled::NoCollision ||
+                B->GetInstanceCount()!=Sprouts[I].Num() || OriginalStems[I]<=0 ||
+                B->GetInstanceCount()<OriginalStems[I]) return false;
+            const auto* Model=B->GetStaticMesh().Get();
+            const double Top=.01*(Model->GetBoundingBox().Max.Z-Model->GetPositiveBoundsExtension().Z);
+            if (!(Top>0. && Top<2.25)) return false;
+            const auto& Form=FPlan::Form(I);
+            for (int32 J=0;J<B->GetInstanceCount();++J)
+            {
+                FTransform Pose;
+                if (!B->GetInstanceTransform(J,Pose,false) || !Pose.IsValid() ||
+                    !Pose.Equals(Sprouts[I][J],.01)) return false;
+                const auto P=Pose.GetLocation()*.01;
+                const double K=Pose.GetScale3D().Z;
+                if (J<OriginalStems[I])
+                {
+                    ++Old;
+                    Preserved=(Preserved^uint64(Form.Code))*1099511628211ull;
+                    for (double Value:{P.X,P.Y,P.Z,Pose.Rotator().Yaw,K})
+                        Preserved=(Preserved^uint64(FMath::RoundToInt64(Value*100000.)))*1099511628211ull;
+                }
+                else
+                {
+                    ++Added;
+                    UE_LOG(LogTemp,Display,TEXT("GROVE_ROOT form=%u ordinal=%d xyz=%.5f,%.5f,%.5f top=%.5f radius=%.5f"),
+                        Form.Code,J,P.X,P.Y,P.Z,K*Top,K*Form.RadiusM);
+                }
+            }
+        }
+        if (Old!=896 || Added!=HillStems || HillPrefix!=0x41ef592e84629f47ull ||
+            Draft->OriginalFringe!=1004 || Draft->BankEnd!=Draft->OriginalFringe ||
+            (!AddGroves && (Added || Draft->SlopeDraws))) return false;
+        UE_LOG(LogTemp,Display,TEXT("GROVE_STAND active=%d prefix=%016llx poses=%016llx original=%d draws=%d offers=%d families=%d stems=%d"),
+            int(AddGroves),HillPrefix,Preserved,Old,Draft->SlopeDraws,
+            int(Draft->Fringe.size()-Draft->BankEnd),HillFamilies,HillStems);
+        return true;
+    }
+#endif
+
     // Earlier batches have been handed to YoungBatches. Keep their loaded
     // palette, signed draft and leader index. Retire may now destroy only
     // hidden batches from the final pass, including on owner cancellation.
@@ -234,8 +363,17 @@ struct FNursery
                 Sprouts[Shoot.Index].Emplace(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
                 Signature=(Signature^P.Id)*1099511628211ull;
                 Signature=(Signature^P.Form)*1099511628211ull;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (GroveStudy) GroveSources.Add(int32(Accepted[I]));
+#endif
                 if (Late && Accepted[I]<Draft->OriginalFringe) PrefixKey=Signature;
-                if (Late && Accepted[I]<Draft->BankEnd) HillPrefix=Signature;
+                if (Late && Accepted[I]<Draft->BankEnd)
+                {
+                    HillPrefix=Signature;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (GroveStudy) ++OriginalStems[Shoot.Index];
+#endif
+                }
                 if (Late && Accepted[I]>=Draft->BankEnd)
                 {
                     HillFamilies+=I==0;
@@ -334,12 +472,22 @@ struct FNursery
             S.YoungBatches.Add(Ref);
         }
         Published=true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (GroveStudy)
+        {
+            if (!ReportGroves(S))
+                UE_LOG(LogTemp,Warning,TEXT("GROVE_INVALID layer=%d"),int(Late));
+            GroveSources.Empty();
+        }
+#endif
         if (Late)
         {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")))
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANK_FRINGE prefix=%016llx offers=%d families=%d stems=%d"),
                     PrefixKey,int(Draft->BankEnd-Draft->OriginalFringe),RiverFamilies,RiverStems);
+            if (GroveStudy && !ReadGroves(S))
+                UE_LOG(LogTemp,Warning,TEXT("GROVE_STAND invalid"));
             if (Wildwood::ReviewLayer(TEXT("WoodlandHillside")))
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_HILLSIDE prefix=%016llx groups=%d offers=%d families=%d stems=%d"),
                     HillPrefix,Draft->SlopeDraws,int(Rows.size()-Draft->BankEnd),HillFamilies,HillStems);

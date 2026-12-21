@@ -1,5 +1,262 @@
 # Genesis delivery log
 
+## Windows 177
+
+**PASS · packaged Windows Development** · `ec66dbf55` published through the normal launcher. Stock Windward clear fog density .012 → .0096, daylight local highlight contrast .72 → .60 and bloom .21 → .15. Lower waterfall sheet brightness now increases more gently toward impact. Diffuse plume opacity and brightness reduced 24% and 16%. Forest sun, volume settings, water geometry and collision unchanged.
+
+- **Gameplay** · Fresh solo launch and menu travel, ten valley checks and Riverbank restart. BookRoute-LightWalk176/177 matched all 439 sampled ground positions across walking, crouch, stand, sprint, jump and perspective changes. Wildwood retained the 4565 K daylight key. LightLoad177 loaded a copied 176 waymark, took a verified field photo and saved again. Evening177 restored that location in a new process and reached low sun at 2560 × 1600. PlayerProof-Jacket177 changed Ridge tunic to Base jacket and wrote an isolated wardrobe.
+- **Visuals and timing** · Light177.html in local release evidence compares 11 original PNG pairs. At the entrance the selected sky patch above the player fell from 83.6% to 42.7% at luma ≥235. Shaded grass mean RGB changed by less than one code per channel. LightWalk at 1600 × 1000, 215 walking frames excluding input and capture windows, median frame time 13.03 → 12.18 ms and p95 15.10 → 14.34 ms. Separate 1280 × 720 Wildwood package smoke median 11.26 → 12.61 ms and median GPU 11.02 → 10.88 ms. Single offscreen pairs, no speedup claim.
+- **Survey** · Both PoolLook runs used seed 204, the same 9.332 m drop and 2.926 m character approach after switching to the bank. SurveyBody passed both. The full SurveyWalk editor checker cannot validate packaged terrain tiles because PROVINCE_TILES is editor-only. The survey does not prove a continuous First Valley journey.
+- **Limits** · Bright low-sun sky, steep rock texture stretching and occasional round spray shapes remain. No multiplayer retest, long-session stability test or human acceptance. No new winch or cable qualification this pass.
+
+## Cable joints
+
+Solo Windward field wiring now supports connections between laid ends and branches per conductor. The circuit uses measured tails and the original gauge. Limit of 24 complete leads including direct wires. No workshop board or save changes.
+
+**PASS** · Portable MSVC tests for two lamps on shared junctions, disconnecting one branch, measured resistance across two cables, cutting and rejoining one, two and six cores, plus field loom, ends, jumper and circuit controls. The field device translation unit passed a syntax check with local UE headers. **NOT RUN** · In-game picking, powered joint edits after stopping, cutting a joined run, and the combined Windows playtest.
+
+## Field winch travel
+
+**After Windows 174** · The play log shows 28 catches from 30 shots. An accepted field shot now requests travel through flight and grip closure until the player brakes, lowers or releases. Take-up, braking and pull still use the fitted shared line and swept capsule. A separate 64 kJ assist per field shot powers a faster gear-dependent pull, counters transverse gravity and slows the player at the stop. It never recharges or draws from the saved bench cell. The training beam remains manual. A nearby supported lip with a clear capsule arc can transfer to normal falling physics. A bare wall keeps a current, unobstructed taut line.
+
+**PASS · MSVC** · TestTravel covers 126 simulated pulls including variable frame intervals, low pins, a 23.99 m vertical catch, brake and resume, rejected motion and conserved drive work. TestGroundPull, TestBowerEdge and TestPierTransfer also passed. **NOT RUN · Live travel** · Try a high trunk and a walkable rock edge in both views. Check click release through flight, automatic pull, another click to brake, S, 7, a blocked lip, and downhill contact on uneven seams. Compare REEL_START, REEL_STOP, REEL_ARRIVE, REEL_VAULT and REEL_END. A numerical arrival measures anchor to muzzle. It does not prove footing in Unreal.
+
+## Windows 174
+
+**Integrated · NOT RUN in Unreal** · The solo Windward valley menu adds First Valley beside the existing destinations. Save before entering. This separate level visit generates one immutable walking surface, installs the two original grove groups and requests a normal character at the checked start. The proposed 1,458.52 m route passed 647 dry terrain links each way offline. About 1.31 km falls outside the two forest areas. The installed terrain has a collision boundary. No survey camera transfer, automatic journey save or falls shortcut. Use F10 to return. Check actual spawn, forest visibility, full outward and return walks, waterfall sound and the return menu in the packaged game. The 52-owner forest, second approach and settlement checks remain separate.
+
+**PASS · Standalone winch tests** · TestShot, TestGroundPull, TestHookSeat, TestHandControl, TestBowerEdge and TestPierTransfer passed on MSVC. The field head now checks the first stationary blocking surface and its instance, including ground, rocks and trunks at arbitrary impact height within line reach. The old timber clamp still has its own fit and closure. No substitution after a seat is established. Added 32 swept shots at four rates and level and below-hand powered pulls. The hook rating is a gameplay assumption. Live height coverage depends on collision geometry. Unverified cases include uneven seams, thin branches, distant rock hits and first-person clearance. The eight changed Unreal translation units passed syntax checks against existing editor headers with temporary generated-line aliases. A later review found the First Valley ground and trunks ignored visibility traces. The follow-up enables visibility on the actual blocking terrain and trunk capsules and moves the invisible outer boundary to separate pawn-only collision. This last adjustment is source-checked only. Full header generation, link, native movement and menu checks are pending.
+
+## Engineering field trial
+
+**DISPATCHED · Windows 173** · Core sent `da4ad62ad` to the single Windows worker after all nine solo editor runs passed. Use the [engineering guide](ENGINEERING-ON-FOOT.md) once this revision passes packaged checks. No Odyssey changes are in this request.
+
+**Windows 172** · The managed release is at `91cd0fe42`. [Current controls](ENGINEERING-ON-FOOT.md) include on-foot stands and a handheld cutter for laid lines. The maple update and this engineering trial have separate delivery boundaries.
+
+**PASS · Portable** · Through `88604c069`, the hand reel test covered 1,092 layouts. The ground test checked unequal legs, three gauges, slack, retained lengths and measured cuts. The rig test covered distant and elevated stands, pulley alignment, a powered lamp and board isolation. These are fixture results.
+
+**PASS · Solo Unreal Editor** · Build `63f4773c0` on Windward. Each Hoist173C test used a fresh local profile. The reel paid out 5.828 cm of slack then took it back to 0.950 cm on one span while the other span held its length. The single wire also paid out and rewound before cancellation. In Hoist173Cfocus losing focus during a drag cancelled the grip without committing a release. Inspection with free hands kept core 2 through a cancelled deletion, then removed the selected 0.84034 m cable.
+
+In the grass test, the old 1.85 m limit blocked a valid target. With 3.5 m reach the character laid cable, split it twice and removed the 0.219507 m middle section. The ends retained 0.440597 m and 0.220848 m. A change of aim invalidated confirmation. The hand motion is approximate. The jaws closed about 1.2 m short of the actual cut points. Dense grass can still hide the line. Other terrain, steep slopes, unusual bindings, multiplayer and the packaged build remain unverified.
+
+## Odyssey intake
+
+[PR 93](https://github.com/Kgray44/The-Unwritten-Lands/pull/93) merged at `1a1d65ed3`. [Core and Odyssey handoff](23-INTEGRATION.md#odyssey-01). **NOT RUN · Ordinary walk** · Province survey starts and its falls shortcut do not supply a normal player spawn or distance-based impact audio in ordinary play. Preserve them as controls. No new geography is active in Windows 172 or requested in 173.
+
+**PASS · Static terrain only** · Core integrated [the Odyssey return](returns/Odyssey/README.md) and two Terra headers at `f171dd7e0`. The 204 candidate has two walking approaches of 1,489.55 and 1,492.86 m. Each passed 665 terrain links in both directions with 52 forest owners and 2,072 proposed stems. The three possible homesites still need real foundation and flood checks. The four other controls retain their search or staging failures. No lake or ordinary landing has been verified.
+
+**Source only** · FirstValleyEntry uses the registered ground at the installation origin. It asks the owner for current occupancy, water bounds, access and both camera sweeps. FirstValleyFalls uses the resolved local camera and checks the actual registered receiving pool. The existing survey keeps its displaced origin, shortcut and editor audio switch. A separate numerical flat-pool check matched 17,920 predicted impact points to the last sheet triangles at four rates.
+
+**NOT RUN · Native** · Build both targets and check the survey control. Bind a fresh ordinary session with continuous ownership of the 21 terrain windows, ground, foliage, edits and water. Recheck both approaches from the ordinary spawn in both directions. Verify sound before sight from both cameras, the dry bank, real settlement access and save with restart. Neither the F shortcut nor a transferred survey character counts.
+
+## Ground rig entry
+
+**PASS · Solo Unreal Editor** · Workshop adds Ground rig beside Cable design. It exits to the normal walking view and requests a preview only. Turn away from the board and aim at open ground. First placement faces away from the cabinet. Existing installations retain their pulley alignment. The terminal overlay gives the stow and cutter keys. The winch and guided load remain board parts.
+
+**PASS · Hoist173Cground and Hoist173Crange** · Cancelling and reopening the preview produced a fresh selection at the same footing within 1 cm. Four mounted stands, a direct lead and both conductors powered a 9.4527 W lamp. The outgoing and return readings were +0.88764 A and −0.88764 A. Opening the switch brought lamp power to zero. A second test mounted a crank 20.026 m away, checked the registered stand and confirmed that it could not be operated remotely.
+
+## Field meter under load
+
+The cutter now shows small drops in millivolts and losses in milliwatts. It distinguishes flowing current, a turning crank and a drive slowing to rest. The same edit checks still protect both laid cables and direct post wires.
+
+**PASS · Reader only** · The original Windward lamp log returned 9.45235 W under load, ±0.88762 A on the two cores and zero lamp power after opening the switch. Two in-memory tests checked the new command order and rejected 21 altered readings or hand events.
+
+**PASS · Solo Unreal Editor** · Hoist173Cjumper split a stopped 1.057127 m post wire into 0.443932 m and 0.613196 m. The deletion removed only the second piece. In Hoist173Clive the click, Delete and Enter left the running circuit intact. All four current, drop and loss readings matched the circuit. The last was 0.93862 A, 19.845 mV and 18.627 mW. The lamp stayed on and the hand never cut. These changes apply to the ground rig. Workshop wiring remains on the board.
+
+## Windows maple retry
+
+**FAIL · Windows 171 game target** · The editor target compiled, but two calls in the maple selector used an editor-only method. The Windows compiler reported C2039 on both. No game was staged. Core verified and retired the receipt-only reservation, kept 168–170 and preserved the failure logs. The last verified launcher target at dispatch was 170.
+
+**PASS · Windows 172 published** · The single worker received `91cd0fe424ed72a358927845a6e1927cd4d17cb1`. Its only change from the tested forest revision is the game-target check for actual cooked Nanite resources. Editor behaviour, the 955-instance requirement, four detail levels, bounds and original fallback remain intact. The managed launcher now points to this revision. The post-wire cutter and branch trials are outside this request.
+
+**PASS · Offline checks** · The original-ordinal reader, material wiring double, depth and reel suites passed 19 tests. At three of five matched upward views of Lift and Palm, binary masks were identical while RGB differed. The captures used the same submitted tree wind. Cloth gust differed at three views and remains separately reported. The colour reader measures differences without claiming a cause.
+
+**PASS · Lower plant geometry checks** · `08ac2d34` separates the 8,922 existing root positions and 2,617 woody plants from 86,151 ground holds whose plant heights are unknown. The accelerated calculation matched all 128 sampled exhaustive checks. The smallest measured room above an archived ground anchor was 5.714 m. This is a terrain measurement. Registered mesh tops and branch permissions remain unverified.
+
+**PASS · Offline membership replay** · The new editor survey reads the original Wildwood tree groups, terrain, regional profiles and lower meshes to select candidate branches. The reader recovered both original group fingerprints and 1,260 physical mappings from an archived roster with synthetic choices. It rejected 12 altered layouts. The survey cannot replace trees or change a save.
+
+**NOT RUN · Larger upper branches** · The detached survey preserves each original tree, trunk index and source ordinal in the proposed render groups. A branch may not change the surviving trees’ leaf pattern or wind timing. The isolated material calibration, complete clearance survey, in-world registration and packed instance verification are still pending. [Reproduction notes](returns/Verdant/Biosphere/Reiteration.md).
+
+## Post wires in Windward
+
+**Source checkpoint after package request 171** · The field cutter can target a single wire fitted between two posts of a stopped field machine. The Workshop board is separate. A cut prepares both supported pieces before removing the electrical branch. A piece with a hanging end can be removed but needs support for another cut. Controls remain **Shift+8**, aim, click or **E**, then **Delete** for a length check. **Enter** confirms, **Backspace** cancels and **/** stows.
+
+**PASS · Portable only** · In Proof171A, TestJumperCut split 105.390901 cm into 63.838573 cm and 41.552328 cm. The lamp drew 5.941785 W before opening the circuit and zero after restarting the generator. Two separately routed connections remained intact. TestCableCut and TestLaidCircuit also passed. TestCutterPosts.py exercises the input log reader with synthetic observations, including swapped pins, changed length, reused tickets and removing the wrong section. The older Hoist170C and Hoist170D logs still pass the laid-run checks.
+
+**NOT RUN · Unreal** · Rebuild the editor and run `Tests/WayfinderII/RunWinch.py Hoist171A --roll jumper` through the normal guarded test window. Check the stopped field device, both post IDs and pins, free ends, retained lengths, stale confirmation and final removal. Repeat with fresh keys for `--roll cut` and `--roll cutwire`. This change is outside the 171 package.
+
+## Wildwood hillside maples
+
+**PASS · Solo UE 5.9 Development Editor** · ForestLight171Normal completed through the front door on the default daylight walk with 13 screenshots and no comparison switches. The normal Wildwood display now uses Palmate on the 955 hillside sugar maples that previously used Bankwood Vault. The signed 8,922-tree stand, 8,594 bodies, attachment profiles, weather and lower layers remain in place. The alternate Reach and additional growth studies stay separate. The new package smoke requires the intended model and count in each valley and a complete leaf attachment record. Corrie and Ridge retain Bankwood Vault. Windows verification and co-op are pending.
+
+**Performance comparison** · At revision `4fa68f99f`, we ran the same display path twice in each order with a fixed 24 Hz simulation at 1600 × 900, without screenshots or depth capture. Of 720 requested frames, 696 matched exactly on the submitted camera across all four recordings. We excluded 24. Median GPU time for the original and Palmate was 16.59 and 17.99 ms in the first pair, then 18.02 and 16.49 ms in the second pair with Palmate first. The 95th percentiles were 19.76 and 21.65 ms, then 21.37 and 19.37 ms. The median of the two-order differences per frame was −0.12 ms. The order effect exceeds the measured difference. No consistent slowdown or speedup was established. These measurements do not establish real-time frame rate.
+
+Reproduce with `Tests/Radiance/CanopyPace.py ForestLight171FirstStock ForestLight171FirstField --reverse ForestLight171AgainField ForestLight171AgainStock`. Exit 2 records the exclusions. The paired walk and leaf comparisons follow below. The ordinary walk used dynamic resolution. The two reviewed sunward views had 1336 × 751 primary resolution at 1600 × 900 output. Screenshot stalls were excluded from the timing study. At frame 1340 the foreground shafts remain visible, but the distant ground still fades toward white.
+
+## Windows 170
+
+**Verified Windows Development** · Revision `5679d49f2` adds the handheld cutter to solo Windward. The launch selection, slot receipt and verified revision agree. The four managed slots include this release. The cutter operates on stopped laid runs during this visit. Direct post jumpers and ground contact of the animated jaws remain unresolved. This package predates the hillside maple update.
+
+### At the bend
+
+**UE 5.9 Development Editor, solo, cd90ec852** · The straight West route failed at probe 10. Boulder 414 blocked the capsule at (−317.5, −232). We retained the obstruction and tested a separate 16 m route from (−312, −232) east, north, north and east in 4 m steps. Both directions passed 65 ground checks and five first-person stops on separate walks. The first four mixed plots also qualify as mature by their stem shares. None of these four met the 70–90% mature cover target in either version.
+
+| Stop | Mature share | Adult cover before → after | Largest sky opening before → after |
+| --- | ---: | ---: | ---: |
+| 1 | 82.4% | 50.75% → 52.20% | 48.70% → 47.19% |
+| 2 | 77.1% | 60.37% → 60.54% | 33.20% → 33.17% |
+| 3 | 72.8% | 56.86% → 59.67% | 42.49% → 39.63% |
+| 4 | 72.4% | 37.39% → 42.34% | 62.23% → 56.98% |
+| 5 | 54.8% | 59.12% → 64.91% | 38.46% → 32.13% |
+
+All four passes matched the five submitted upward views, adult material motion, weather and hidden backgrounds. Drifting debris was disabled. Clothing gust differed at stops 2 and 4. Cover and largest openings use angular shares of the full 25° cone. Each opening joins sky pixels sharing edges inside that cone. A single gap still dominates the sky at stop 4. The 955-maple treatment remains experimental.
+
+**Reproduction** · ForestLight171Bend is the rehearsal. ForestLight171BendWood, BendWoodBare, BendSugar and BendSugarBare use the same prefix and `Default --crossing Bend --regions --depth-stops ForestLight171Bend --canopy-wind --no-drift`. Add `--hidden` on the Bare runs and `--sugar` on the Sugar runs. Use the Pines reader flags below.
+
+### West crossing and young trees
+
+**Editor trials only** · The original Pines plots did not meet the mature threshold. Before taking pictures, we selected a separate 24 m eastward walk from (−320, −232) on the same Wildwood. It stays at least 56 m from the previous 190 stations. Three sampled plots have estimated mature shares of 70.7%, 82.4% and 77.1% by the 12 m and 28 m stem kernels. These proportions describe the trees. The straight route remains a failed clearance control. Use the separate Bend for comparisons.
+
+The slope experiment appends small groups of existing young trees after the original 4,563 nursery and fringe trees. Earlier growth, trail access, rock, channel, and shelter holds retain priority. These are nonblocking plants. This tests sightlines and leaves movement effects open. No ordinary generation or existing saves change.
+
+On the Bend revision `cd90ec852` or later run `Tests/Radiance/ForestLight.py` with distinct ForestLight keys, `Default --crossing A --groves control` and the reverse. Then use each matching rehearsal key with `--depth-stops KEY --canopy-wind` on both control and slope. Pass the four new logs in control out, control back, slope out, slope back order to `Tests/Landscape/CanopyGroves.py` and `Tests/Verdant/Biosphere/GrovePoses.mjs`. Use Bend for the western comparison. The first reader compares actual central-row scene distances at 5, 10, 20 and 40 m. Terrain counts toward scene obstruction. The second checks placement, parents and complete registered transforms. Neither establishes foliage cost or overhead coverage. Omit diagnostics from timing runs.
+
+**Portable checks passed** · Both archived Pines walks yield the same five level frame requests including 1454. Projection, depth corruption, missing poses, ordering and registration controls passed. The connected sky calculation agreed with a separate flood fill on 256 masks.
+
+**Native slope comparison** · ForestLight171BendLine, BendLineBack, BendHill and BendHillBack used the Bend and BendBack rehearsals and disabled airborne debris. All original 4,563 young trees retained the same transforms, groups and owners. The slope pass added 12 in six groups from 869 draws. The nearest new stem was 125.2 m from the sampled stations. Neither direction changed a central-row sightline across the 5, 10, 20 or 40 m thresholds. At the first stop, 0% of the forward row and 95.39% of the reverse row saw past 10 m. The ground rises in front of the walker. Clothing gust differed at two return stops, with matching tree and young plant motion inputs. These results describe one scanline in each view and cannot establish cover lower down. Keep the slope pass out of ordinary generation.
+
+### Visible sky on the Pines walk
+
+The five upward stills in ForestLight171ReelStock and ReelPalm matched on the camera, projection, weather, adult wind and clothing gust. Percentages use solid angle within 25° of vertical. Each pair measures the full scene with airborne debris enabled. The recordings have no hidden control, so they cannot isolate the adult trees. None of these stops qualified as mature. The separate mature-stand result at the Bend still applies.
+
+| Stop | Frame | Original sky | Palmate sky | Closed (pp) | Opened (pp) | Net sky (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1157 | 29.29% | 20.45% | 9.27 | 0.43 | −8.84 |
+| 2 | 1329 | 9.94% | 9.40% | 0.56 | 0.02 | −0.54 |
+| 3 | 1487 | 23.58% | 21.69% | 2.04 | 0.15 | −1.89 |
+| 4 | 1647 | 5.37% | 5.23% | 0.17 | 0.02 | −0.15 |
+| 5 | 1808 | 30.52% | 28.30% | 2.39 | 0.18 | −2.22 |
+
+The clip viewer below includes these ten stills. Changes are computed before rounding.
+
+### Low maple leaves
+
+**PASS · Standalone UE 5.9 editor** · Arbor171A imported and verified the Palmate maple from `035075e95`. It retains the wider upper crown of SugarLift. LOD0 uses 26,413 triangles, 118 fewer. LOD1 uses 8,017 triangles, 456 more per visible instance. LOD2 and LOD3 stay at 2,627 and 518. Bounds, wind, material, 955 transforms and all leaf attachment profiles matched.
+
+ForestLight171Lift, LiftBare, Palm and PalmBare isolated the low leaves with airborne debris off. All five first-person upward comparisons passed the tree wind, submitted camera and hidden background checks. The largest change in cover was +0.004325 percentage points. No pixel at the centre of a clear 65 × 65 square became covered. Clothing gust matched at two stops. This is a close-detail correction.
+
+ForestLight171ReelStock and ReelPalm compared original gameplay trees against the combined wider crown and lobed leaves with airborne movement on. At 24 Hz, 23 consecutive overhead pairs and 24 walking pairs matched on submitted eye, clock, projection, crown inputs and clothing gust. The first recording skipped a frame immediately before the regular overhead still. We excluded the still and fixed the command schedule. The upper-right leaf had a visible stalk on the first, middle and last sampled overhead views. Low diamond shapes became lobed leaves. The walk retained shafts of light. Some upper edges still look blunt. Reproduce with `Tests/Radiance/CanopyReel.py ForestLight171ReelStock ForestLight171ReelPalm OUTPUT.html` on the evidence machine.
+
+### Upper maple forks
+
+Arbor171B imported a second model for 305 hillside Reach trees. The source check covered 34 joints, 23 moving height bands and four original attachment points. All four render tier counts matched the original. ForestLight171BendReach completed the separate Bend with the original 955 Vault maples and all 8,922 trees. Visible sky fell by 0.49, 1.51, 0.99, 0.25 and 0.00 percentage points at successive stops. Hidden controls are still required to attribute the differences to the adult trees. The large opening remains conspicuous. This display is excluded from the Windows cook.
+
+### Pines maple comparison
+
+**Development Editor, solo, UE 5.9** · The A107 trial changes upper shoot directions on 955 hillside sugar maples. The actual display group 11202 retained pose checksum `a419bd53` on both passes. All 8,922 tree placements and 8,594 query bodies stayed registered. Each walk completed 129 ground probes, five stops and 25 views. The first view shows a wider maple crown but conspicuously angular low leaves. The player can still see sunlight streaks and long sightlines at ground level.
+
+| Pines stop | Registered class | Original visible sky | Trial visible sky | Adult cover before → after |
+| --- | --- | ---: | ---: | --- |
+| 1 | Mixed | 29.26% | 20.27% | Excluded, 4 hidden pixels changed within the cone |
+| 2 | Mixed | 10.38% | 9.86% | Excluded, 307 hidden pixels changed outside the cone |
+| 3 | Evergreen | 23.15% | 21.30% | 76.85% → 78.70% |
+| 4 | Mixed | 5.55% | 5.32% | 94.45% → 94.68% |
+| 5 | Mixed | 30.25% | 27.96% | 69.75% → 72.04% |
+
+The 25° zenith cone uses solid angle at the submitted eye. Tree cover requires an identical background across both hidden passes. The largest drop in visible sky occurred at an excluded stop. None of the three matched stops closed the centre of an original 65 × 65 pixel clear patch. In both versions one of two matched mixed samples fell in range and the evergreen sample fell below 80%. No plot reached the mature-share threshold, so the mature success rate is unknown. No general release or frame-time conclusion follows from this crossing.
+
+**Reproduction** · Build `dfa6c201` and run `Tests/Radiance/ForestLight.py` with distinct keys, `Default --crossing A --depth-stops ForestLight168Pines --canopy-wind --regions`. ForestLight170Fir, FirBare, Maple and MapleBare use original, original hidden, `--sugar` and `--sugar --hidden`. Read the four logs with `Tools/Radiance/CanopyDepth.py` and `--trial` before the final pair, then `--crossing --per-frame --crown-clock --sugar --distribution --gaps`. Exit 2 preserves both exclusions. The retained inputs of all 13 tree materials matched. Clothing gust differed at every stop. A separate `--no-drift` series isolates airborne particles. Do not mix it into the original comparison.
+
+### Other trials
+
+* **Forest structure** · Use `--regions` on all matching first-person crossings and `--distribution` with the paired depth reader. The registered 12 m and 28 m neighbourhoods classify plots before masks are scored. Mature here means at least 65% mature forms by weighted share in evergreen, mixed or hardwood stands. This proposed sampling rule can overlap other classes. It is separate from the age model and does not establish actual tree age. The reader reports 70–90% for that group, 80–95% for evergreen, 50–75% for mixed and 70–95% for regrowth as tuning bands. It withholds the whole-group percentage on missing comparisons. Openings, exposed sites and edges remain controls.
+* **Floor** · On unchanged stock trees compare `--crossing D --floor control` out and back with `--reverse`, then repeat with `--floor local`. Check `Tests/Landscape/CanopyReturn.py OUT BACK LOCAL_OUT LOCAL_BACK`. Only previously rooted plants respond to canopy density, seedling share, shelter, litter, moss and opening. Existing placement and shorter-root support tests still apply. This uses structural cover, with no claim to measured irradiance. Five historical forward logs passed route checks. Native floor and stand trials NOT RUN.
+
+* **Sunlight crossing** · The optional first-person `--sun-pair` uses the registered sun and the opposite azimuth at equal elevation. Run a fresh stock rehearsal per direction, then use that rehearsal with `--depth-stops` and `--canopy-wind` on all four walks. Each stop has three measured views among seven screenshots. The first integrates a 25° zenith cone. The other two measure the whole field and report a solar disk and 5° halo where fully visible. Ground litter, weather, exact eyes, registration and both neighbouring light samples must agree. These are occlusion measures only. The original 168Ever pair still yields three matched stops and two excluded gusts. Nine mask and three solar test groups passed offline. New sunlight walk in UE NOT RUN.
+* **Isolated author** · `python -B Tests/Radiance/AuthorCanopy.py SugarLift Arbor170A` creates a fresh editor-only project with the artist's pinned scripts and checked material sources under the common Unreal lease. Use a fresh job label per attempt. The verifier checks native counts and dependencies. Arbor170A verified one 1,747,989-byte mesh. The editor trial uses the checked LFS asset at `97b39e77`. The next normal cook should exclude this package. Verify the cooked registry before reporting its size impact.
+
+**Windows 169 published and verified** at `3526401f0`. The player launcher, installation receipt and verification record agree. The four retained slots are 166–169 at publication. The package passed the existing smoke routes, including Wildwood. The detailed winch and cable tests below used the standalone editor. The cutter, new crowns and regional floor trial are outside 169.
+
+* **Canopy** · The separate A106 spruce review retains the existing Wildwood bodies, all six display groups and all three shape slots. Arbor source at `3b3d8be17` passed CheckMantle101 on all twelve tiers, including unchanged shed seats and wind bounds. Native authoring, Editor play and performance remain NOT RUN. Use the isolated `-ArborMantle` author and verify the three models before staging. Keep away from ordinary Content. The missing-mesh fallback cannot pass the trial.
+* **Compare** · Run ForestLight Default with `--crossing A --depth-stops ForestLight168Pines --canopy-wind`, then repeat with D and ForestLight168Cross. Per walk use four distinct names for original, original hidden, `--mantle`, and `--mantle --hidden`. Use `CanopyDepth.py STOCK HIDDEN --trial MANTLE MANTLE_HIDDEN --per-frame --crossing --crown-clock --mantle`. Repeat the forward Golden opening separately. Reject hidden background or foliage clock mismatches. Eight mask checks and 18 offline command combinations passed. No change in ordinary forest coverage is claimed.
+* **Hillside sugar maple** · Isolate A107 with `--sugar` in place of `--mantle` on the two trial walks and the reader. The stock spruce meshes must remain present. Only display group 11202 can change, retaining all 955 adult transforms and checksum `a419bd53`. Private Arbor source `f9e157d1e` passed CheckSugarLift for 403 shoots, 26 movement bands and four original seats. The native result is in [Pines maple comparison](#pines-maple-comparison).
+* **Workshop follow-up** · Hoist169C showed a prompt covering the roller. Revision `0cdd38894` shifts it alongside the seat on wider displays. The cable grip now measures pixel scale on the selected strand only. Repeat the two-span interaction and inspect the roller in game before delivery.
+* **Cutter** · Source `fbab39b87` adds Shift+8 for laid field sections. Aim and use E or the default left mouse button with the circuit stopped. Delete previews the section, Enter confirms, Backspace keeps it and slash stows. Fixed post jumpers remain separate. Hoist170A and B exposed arrow input moving the view and incomplete re-aim on short pieces. After `1c288c8f`, Hoist170C and D passed two cuts each, keeping a section, refusing a stale confirmation and deleting only the middle. The three-core cable retained 0.459867 and 0.192225 m. The single wire retained 0.459569 and 0.192847 m. First-person jaw contact FAIL. The tool closed 88.7 and 93.0 cm from the cuts in C. It is a targeting gesture. Hoist170E passed the unpowered jumper refusal. Hoist170F passed multicore laying, insertion, tension adjustment and core selection. The cutting runs used zero clips. Portable TestCableCut covered clip ownership, actual clip cleanup remains NOT RUN.
+
+## Field wiring and canopy comparison
+
+**PASS in Unreal Engine 5.9 Development Editor, solo Windward, gameplay revision `e44b95762`.** Inputs were replayed offscreen at 24 Hz with fresh test profiles. This work was subsequently included in Windows 169. Multiplayer remains NOT RUN.
+
+### What the player can do
+
+* **Hoist169B** · In F10 Workshop, select Winch guide and fit both rollers at the bed before lifting. Charge for 75 seconds and follow the 13 leads. Close the return before the feed. Use the levers marked V then U to lift, R then D to lower. Open the feed then the return before reversing. Both pairs are physical handles. A 4 kg load reached 38.32 cm, returned to the bed and reached the top again. Battery readings were 360.68, 281.77 and 130.73 J. The lower switch held for 22 seconds with zero current and no battery drain. A circuit built with just the upper limit still needs manual shutoff at the bed.
+* **Hoist169C** · On foot face the board. Press E to fit each limit at its seat. Use E on a post and / to cancel, then E on two posts to connect. The player fitted both rollers and one lead and reopened the board with 511.72 J retained. The full 13 leads were tested separately in the Workshop.
+* **Hoist169A, E and F** · Select Cable design in a stopped Workshop. Use arrows for core and colour, brackets for gauge and Insert or Delete for core count. Take 1 for wire or 2 for a cable with two to six cores. Use E or the default left mouse button to lay supports. Tap a span for a pivot, or hold at least a quarter second and drag to adjust slack. U cuts the run from the roll. Select a core with left or right and use E at field posts. The three-core drag added 4.55 cm to span one, leaving span two unchanged at 44.05 cm. The single wire added 4.56 cm. Losing focus cancelled the active grip. Limits are 16 spans and 24 m. Tall grass can obscure the run. These installations last for the visit and do not restore from disk.
+* **Hoist169J** · Test harness `a0f761c1f` routed a two-core cable between a switched generator and a lamp. Four hand-connected ends carried +0.88762 and −0.88762 A. The lamp used 9.452 W and fell to zero as the switch opened with the crank still turning. Attempts D, G, H and I retain the rejected lead path. The rerun moved the near end 36 cm clear of the generator and stepped sideways to sight the switch handle. No interaction rules changed.
+
+### Forest
+
+The A97 change at Ever stop A2 closed 3.47 percentage points of the overhead view and opened 2.17. None of the 33,827 sky pixels with a 32-pixel clear margin became covered. Keep the existing Golden light, the opening in view 09 and the original saved forest. One matched view cannot establish a regional improvement.
+
+* The [new competition test](returns/Verdant/Biosphere/Interlock.md) compares circular limits with the projected extent of each crown at different heights and orientations. Each policy starts afresh with 94,864 addresses per terrain and the same 23 access and opening claims. Neither policy reads camera positions. The test deliberately rejects the final displaced tree to check rollback. It cannot publish a forest.
+* Run `Tests/Equipment/CheckLine.ps1 -Job Line169C -CanopyArchive <Canopy2e74>` from the project root in a free native window. Keep the separate Wildwood and Ridge logs and review both sets of generated trees before testing registered bodies. Archive reader PASS on 16 poses, 18 invalid records and five pair checks. Proof169C PASS with the displaced-tree refusal on both maps. Wildwood changed from 1,815 adults and 17 young trees to 2,431 and 61. Ridge changed from 1,581 and 1 to 2,278 and 14. The new Wildwood still had only 799 mature form 101 spruce against 5,502 on the playable stand. Keep all 8,922 original trees. These counts measure placement only.
+* For a new four-way crossing comparison, use `--canopy-wind` on all four ForestLight runs and `--crossing --per-frame --crown-clock` in CanopyDepth. Compare actual wind inputs on 13 adult materials. Retain cape differences separately and reject mismatched backgrounds. Seven reader tests passed. This cannot qualify old mismatched captures retroactively.
+
+### Reproduce
+
+Run the machine-only CheckLine tests and use fresh profile names with `Tests/WayfinderII/RunWinch.py` for `--dual`, `--walk` and `--roll bundle|single|focus|lit`. The new cable and dual-limit fixtures passed, including a deliberate bypass at 60 Hz and repeated lift at 30, 60 and 120 Hz. The longer Bower coast over a shallow change of grade still needs the live join and refusal comparison. The earlier beam and short pulls remain separate.
+
+## Living Canopy
+
+**Windows 167 PASS** at `f04a5b6f` in the managed package smoke. The default build includes Golden Forest daylight, C crouch, B camera, V perspective, F5 earlier saves and the walking screenshot correction. Powered grapple ascent in that package remains limited to the training beam.
+
+**UE 5.9 standalone Development Editor at `937adf36`** with the [crossing reader](../Tools/Radiance/CanopyDepth.py). The A97 trial loaded native Pennon, Drape and Saddle variants on 5,502 spruces across six groups. All 22 display groups, 8,922 transforms, 8,594 query bodies and seat assignments were preserved. The four tiers have equal submitted geometry counts. Visibility and frame cost can still change. No placement, save or ordinary light changes.
+
+* **FAIL for closing the two Golden trail openings.** ForestLight168Sky, SkyBare, Tree and TreeBare used 1600×900 at 24 simulated steps per second, pitch 90°. In the 25° cone about world vertical, both stock and candidate left 100% sky on the walk at frame 1091 and the stop at 1341. The third matched frame, 1075, was over 99.99% sky. Seven of ten frames failed the exact gust comparison. The older Up and Bare captures faced forward and cannot measure overhead closure.
+* **PASS for forward traversal.** ForestLight168Pines on A and ForestLight168Cross on D each reached five stations with 25 views. A walked 32 m with 129 ground probes and D walked 36 m with 145. Each begins at one checked location. The walks do not establish a route from spawn. Keep original obstacle refusals on the other paths.
+* The repeat uses `--crossing A --depth-stops ForestLight168Pines` or `--crossing D --depth-stops ForestLight168Cross`, then `--hidden` with a fresh run name. The real 88° camera stays in control. Verify the submitted eye and the complete world-space cap. Use `CanopyDepth.py VISIBLE HIDDEN --crossing --per-frame` to exclude mismatches or `CanopyDepth.py VISIBLE --crossing --sky-only stock` to measure sky alone. A hidden pass removes the adult displays only. Bark counts toward adult interception. Other layers remain separate.
+* ForestLight168Ever / EverBare measured 70.74%, 89.62% and 76.85% adult interception at the first three A stops. One of those three reached 80–95%. Two failed gust matching. ForestLight168Lane on D showed 99.87%, 94.52%, 14.09%, 67.45% and 100% visible sky. All five Lane / LaneBare pairs differed in gust. No D adult attribution or forest-wide coverage estimate. These are instrumented runs, unsuitable for real-time frame pacing.
+* EverTrial and EverTrialBare repeated A with A97 on all six groups. Only A2 at 1463 matched across all four runs. Adult cover rose from 76.85% to 78.15%. The other stops differed in gust, with two also differing in the hidden background. Hold A97 for further work. The single matched change falls short of the 80% lower target.
+
+## Woodland grip and Workshop winch
+
+**PASS in solo UE 5.9 standalone Development Editor at `31765358` for a short pull, manual release and both beam ascents. Windows NOT RUN.** Grip168E and F used one checked starting mark per run, ordinary input and real contact. Under power the character advanced 8.74 and 8.30 cm along the approach axis at the pre-brake reading. After coasting, payout, recall and recovery, total travel along that axis was 59.97 and 57.05 cm. Closure plus line work used 98.24 and 94.95 J. Both returned to native ground movement. Grip168G struck low at 105.30 cm with no charge or attachment. Grip168J and K repeated the one-press beam ascent to grounded deck release in both views. H opened Journey Together and never reached the test.
+
+**Longer coast limitation.** Grip168B held wind for one tick longer and crossed a change of slope on slack line. The transfer stopped at step 197, kept the accepted energy and returned to walking automatically, before the intended manual recall. The original sequence remains in `WoodGrip.py` as `coast`. E and F ended winding one 24 Hz tick earlier to test manual release on one supported face. Continuous pulls across changes of slope remain unqualified.
+
+**Grip168A FAIL at `937adf36`.** The shot struck the Bower at 214.21 cm, closed and paid 54 J. At frame 1239 the line released immediately after ground step 106, before a useful pull. Native movement resumed. The grounded take-up correction brakes excess rotor speed at contact. The later E and F runs above cover this case.
+
+### Wildwood
+
+The original power transfer required a training pier. TreeGrip now has a separate path in solo Development Wildwood. Walk away from the landing. Stand still by a mature Bower maple. Draw with **6**. Aim with the right mouse button about two metres up a straight, clear section of trunk. Keep both buttons held while the sleeve closes. Release the left button to brake the drum, press **S** to pay out, **7** to recall and **6** to stow. The drum brake holds line length. It cannot stop a character coasting toward the tree on slack rope.
+
+Core reviewed the Tether work through `7ad98f8a7` and integrated the filtered TreeGrip and WildHold path, the compliant belt and edge correction, Arbor's measured Bower band, Biosphere's existing registered-stem lookup, and Ingenuity and Tether's grounded pull. A sight ray and swept shot must agree on a body and instance. The current stand, rendered model, material, shaft band, root, shoe contacts, clearances, tool, line and power are rechecked. Closing costs 54 J on this head. Ratings are gameplay settings. The old rigid BarkBand fit failed on ordinary trees. The peeling Lantern and a general rock lift remain excluded. HookSurvey found no qualified shoulder for this route. TimberPull still needs an approved movable log, paid grip and swept hauling path. Never transfer a standing-tree grant to deadwood.
+
+* First witness in the mixed Wildwood is 876183355565 near local (56.27, −5.33) m. The test sets the initial stance once and aims from the actual camera. It never supplies a hit. Gameplay uses the current population and never selects that ID by script.
+* Run `Tests/Equipment/CheckLine.ps1 -MachineOnly` with a fresh Line job, then build Development Editor. Use `python -B Tests/Equipment/WoodGrip.py Grip168A wood` and distinct keys for `woodthird`, `low`, `seam`, `seamthird`, `first` and `third`. Require same-item contact, grounded motion, brake, payout, recall and return to walking. A low strike must hit the intended trunk and spend nothing. A refused surface transition must roll back before releasing movement. Keep `-NoWoodlandGrip` as a beam control.
+* Both archived one-press ascents Pier147J and Pier147K passed the current verifier. Grip168J and K repeated them after the change. Review the closure, shoes, line, opening and landing in motion.
+
+### Workshop
+
+In solo Windward on open dry ground, use **F10 → Workshop → Winch guide** beneath Leave. The player fits each part. Assemble the starter, generator, charge switch and battery. **W** chooses wiring. Connect two posts, then confirm. **C** cranks or brakes inside the Workshop. Open the charge switch before braking. Fit the separate motor, supported 20 and 40 tooth gears, 5 cm drum and guided 4 kg load. Wire the roller limit in series with the run switch. The load should open the contact, then stay on the brake while isolated. Reverse the motor leads at rest to lower.
+
+**Hoist168B PASS in solo UE 5.9 standalone Development Editor at `bdc25cbf`.** Ordinary Workshop inputs on the same board charged the battery from zero to 401.21 J, assembled the transmission and made seven physical connections. With Run still closed, the upper switch opened at a held height of 38.30 cm and 39.23 N tension. Opening Run and reversing at rest preserved height and battery energy at 251.42 J. The six-wire descent returned the load to the bed. The deliberate long powered hold there depleted the battery. The upper cutoff is automatic. The lower stop still needs the player to open Run. At 1280 × 720 the placement hint and switch label fit the dark backing. No controller or saved-machine result.
+
+**Hoist168A FAIL at `31765358`.** The real Workshop charged the pack to 401.21 J and raised the load. The first post-lift switch observation failed. The MSVC fixture reproduced an energy trip at 0.383018 m. At 0.00280118 rad/s the brake stopped the isolated rotor within one step but the load continued to receive credit for a whole movement interval.
+
+**TestElectricWinch PASS on the corrected drive in `bdc25cbf`.** A single MSVC diagnostic under the Core lease covered 30, 60 and 120 Hz. Each geared 5 cm drum lifted 4 kg to 0.383018 m. Charging delivered 401.21 J, the brake held with 251.42 J remaining, and lowering took about 6.33 s. **Open Run when the load lands.** Leaving the stalled motor powered to 22 seconds consumed the remaining 172 J as heat. Removing the upper limit from the circuit allowed travel past it. The direct 5 cm and geared 8 cm variants stalled at 4 kg.
+
+The larger machine suite including water drive remains pending. The guided demonstration uses the hand crank. Field hydro charging, a powered timber move and disk restoration are unverified. The portable machine record preserves a held load and requires fresh admission. It is not connected to the journey save.
+
+* Use `python -B Tests/WayfinderII/RunWinch.py Hoist168C` with an unused name. Repeat under a fresh name with `--resume` for exit and return within one session. Verify the full circuit, switch travel and reverse, inspect the guide during placement, and retain the original lamp route.
+* Reviewers caught the missing third-person tree case, repeated blocked foot movement, placement guidance and early charging cue. The coast route retains the original slope rejection. The winch test checks the actual installed parts and every control response.
+
+## Motion and terrain checks
+
+**PASS for capture policy.** At 24 Hz the standalone 168Walk recording retained zero blur on 13 shots and 688 surrounding frames. At 60 simulation steps per second, 168Native retained zero on 162 shots and 543 adjacent frames. Primary and output were both 1600 × 900. [View the three local sequences](../Tools/Radiance/CrystalReplay.html) on the capture machine. [Radiance measurements](returns/Radiance/CrystalMotion.md) separate cape motion, camera movement, image quality and timing. The capture workload ran far below real time. Auto scale, alternate AA, TSR clamp, fog history and a clean moving timing comparison remain open. The Golden Forest treatment is unchanged.
+
+**PASS for the isolated terrain fixture.** Basin167F ran the CAT1, High, Low and Plain cases on 61003. The High course loses 59.08, 17.31 and 22.11 m at its three main drops. The four-metre connecting strip retained 0.611 m minimum depth, the six-metre strip only 0.061 m. Keep the narrow strip for further work. The actual connected trail, forest and water installation still need separate checks. The next terrain route compares 153290 and 17437 with their controls, then quiet 152881. Existing worlds retain their identities.
+
 ## Golden light in Wildwood
 
 **PASS in UE 5.9 standalone Development Editor at `36135a7d`.** Choose F10 → Explore Verdant Valleys → Wildwood. Walk straight ahead. After about two seconds tap V. At the white trunks on the right look toward the gap in the spruce on the left. Farther up the trail, stop and turn slightly left and up. Light breaks across the darker trunks as branches pass across the sun. This is the ordinary standalone view. It needs no test flags. The survey uses a separate environment.

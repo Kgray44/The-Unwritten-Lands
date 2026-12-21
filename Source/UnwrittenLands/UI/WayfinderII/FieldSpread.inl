@@ -30,7 +30,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
     const auto Button=[&](int32 I){
         const auto& Row=Rows[I];
         const bool Plate=Valleys && I>0 && I<=9;
-        const bool Bank=Valleys && I==10;
+        const bool Bank=Valleys && I>=10;
         const bool Bench=!Valleys && Row.Label==TEXT("Workshop");
         const bool Hero=!Valleys && I==0;
         const int Size=Hero ? 20 : Plate ? 16 : 15;
@@ -86,9 +86,9 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
         FieldBreak=1;
         // The riverbank uses the Wildwood terrain. Keep its alternate
         // stand out of the nine photographed valley slots.
-        if (Rows.Num()==11)
-            Top->AddSlot().AutoWidth().Padding(0,0,14,0).VAlign(VAlign_Center)
-                [ SNew(SBox).WidthOverride(400).HeightOverride(44)[ Button(10) ] ];
+        for (int I=10;I<Rows.Num();++I)
+            Top->AddSlot().AutoWidth().Padding(0,0,10,0).VAlign(VAlign_Center)
+                [ SNew(SBox).WidthOverride(I==10 && Rows[I].Label!=TEXT("First Valley") ? 330 : 250).HeightOverride(44)[ Button(I) ] ];
         Top->AddSlot().AutoWidth().VAlign(VAlign_Center)
             [ SNew(SBox).WidthOverride(152).HeightOverride(44)[ Button(0) ] ];
         auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(4));

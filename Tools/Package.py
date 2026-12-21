@@ -318,9 +318,17 @@ def snapshot(job):
     )
 
 
-def enqueue(summary, level, limitations):
+def enqueue(summary, level, limitations, *, checkpoint=None):
     preflight()
     revision = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if checkpoint is not None:
+        # An isolated game-target repair can land after development has moved on.
+        # Only accept the full immutable commit, already integrated into Core.
+        if (not re.fullmatch("[0-9a-f]{40}", checkpoint) or
+                sp.check_output(["git", "cat-file", "-t", checkpoint]) != b"commit\n" or
+                sp.run(["git", "merge-base", "--is-ancestor", checkpoint, revision]).returncode):
+            raise ValueError("Expected an integrated Core commit")
+        revision = checkpoint
     with lock("registry"):
         existing = [load(p) for p in (LATEST, ACTIVE, PENDING) if p.exists()]
         for job in existing:
@@ -340,7 +348,7 @@ def enqueue(summary, level, limitations):
             summary=summary,
             map=level,
             limitations=limitations,
-            controls="F10 > Survey a world > Walk the terrain in solo. WASD moves, arrows look, Space changes height, F visits the falls when offered, T finds a riverbank spruce where available, E switches between survey and character, V switches perspective on foot, O takes a photo, K saves a view, Esc returns. Visits are temporary and saved views are separate from journeys. F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge, Wildwood Riverbank), Journal, Gestures, Wardrobe (third person, Page Up and Page Down for Appearance and Outfits, drag to turn and scroll to zoom, Apply Look commits the draft), Build, Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward use F10 > Build, choose and press Enter, E to place or use, / cancels, K saves. 8 starts field devices, E operates or connects, G opens gestures. F10 > Workshop opens the board. Drag RMB to orbit or MMB to pan. Scroll over the board to zoom, holding RMB if adjusting a part. Home resets the view. S fits a starter drive. R fits a belt to pulleys or a chain to sprockets. Pick two matching rims and Fit, or pick an occupied one and Cut. Mesh spur gears with other spur gears. Slide hubs along the shaft with Page Up or Page Down, or Alt + wheel. Hold Shift for fine steps. M toggles snap. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it with attached leads and belts. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. On foot, approach the front of the board and aim at the crank grip or switch for E. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. In solo Wildwood stay at arrival, switch to first person with V if needed and draw with 6. Stand still at the original landing. Hold RMB to aim up at the brass diamond, then keep holding RMB and LMB to hook and climb. Release LMB to brake, S lowers and hold W near the lip to step up. Use 7 to recall and 6 to stow. Rock catches cannot lift you. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C toggles crouch on foot, B equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, F5 previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
+            controls="Solo Windward F10 > Explore Verdant Valleys > First Valley > Walk into First Valley. Separate walking preview, no saves. F10 > Return to Windward > Leave First Valley. F10 > Survey a world > Walk the terrain in solo. WASD moves, arrows look, Space changes height, F visits the falls when offered, T finds a riverbank spruce where available, E switches between survey and character, V switches perspective on foot, O takes a photo, K saves a view, Esc returns. Visits are temporary and saved views are separate from journeys. F10 for Explore Verdant Valleys in solo (Verdant Cove, Birch Strand, Amber Bluff, Glacier Shelf, Tidal Sound, River Gorge, Wildwood, High Corrie, Wildwood Ridge, Wildwood Riverbank), Journal, Gestures, Wardrobe (third person, Page Up and Page Down for Appearance and Outfits, drag to turn and scroll to zoom, Apply Look commits the draft), Build, Settings and Keybinds. Settings > Developer shows the running build. On dry, open ground in solo Windward use F10 > Build, choose and press Enter, E to place or use, / cancels, K saves. 8 or Workshop > Ground rig starts placement. Choose a stand with arrows, aim at visible dry ground and press E. Walk up to operate or connect with E. The ground rig and its wires last for this visit. G opens gestures. F10 > Workshop opens the board. Choose Winch guide below Leave for a rechargeable electric hoist. Fit both limits with the load at the bed. Charge for about 75 seconds. Follow the 13 leads. Open both handles before reversing. Close V then U to lift, R then D to lower. On foot E fits a highlighted seat, E then E connects posts, / cancels. From a stopped Workshop choose Cable design. Select 1 for wire or 2 for cable. E or LMB lays points, tap a span to split, hold and drag to adjust slack, U finishes the run. Select an end with E. Use arrows for a core and E on another cable tip or field post. Aim at a third tip and use E to branch. U disconnects the selected core. Stow with slash. Aim at a laid line within 3.5 m to read it hands-free. Arrows change the selected core. Stop the drive to edit. Delete quotes the section, Enter removes it, Backspace keeps it. Shift+8 equips the cutter. Aim at a line and use E or LMB to split. For a direct field jumper use the cutter within 1.85 m. Slash stows. Drag RMB to orbit or MMB to pan. Scroll over the board to zoom, holding RMB if adjusting a part. Home resets the view. S fits a starter drive. R fits a belt to pulleys or a chain to sprockets. Pick two matching rims and Fit, or pick an occupied one and Cut. Mesh spur gears with other spur gears. Slide hubs along the shaft with Page Up or Page Down, or Alt + wheel. Hold Shift for fine steps. M toggles snap. Pick and place components from the tray. W selects wiring, choose two posts then Enter confirms. Wiring stays active for branches. With no endpoint pending, point at a device and press Delete to remove it with attached leads and belts. U restores the assembly. Tap C or click the wooden grip to start. Click the switch to toggle the lamp. Tap C again to brake. Esc cancels an active tool or exits when idle. F10 returns to walking. On foot, approach the front of the board and aim at the crank grip or switch for E. The wiring board lasts for this visit. On an idle board press F to refit the grapple. T tests the installed reel. O opens the plate. 1 selects a gear pair, 2 a drum and 3 a cord. Enter reviews, Enter again fits. T retries the same 2100 N pull. Esc returns to the bench. Exit with F10 and save with K. Solo on foot, 6 draws the winch. Stand still. Hold RMB for distance. Aim at a solid trunk at any height, rock, ground or fixed surface within line reach. Click LMB once to fire and pull. Click again to brake or resume. S lowers, 7 detaches and 6 stows after recall. A clear ledge can trigger a vault. On the Wildwood practice beam hold LMB to climb and W to step up. WASD, mouse, Space, V, Shift. Hold Left Alt for free look. Hold G to open Gestures, aim and release to choose. Esc cancels and Tab shows more. C toggles crouch on foot, B equips or stows the camera, RMB raises or lowers, F focuses (hold to lock), LMB takes a picture. With the finder raised, Page Up reviews the last picture and the wheel inspects its centre. O quick photo. H help, T sunset and Y wind (host), R rain (host), J local gusts, 0 graphics, P HUD. Solo K save, N new, L latest, F5 previous. Showcase 1-5 weather, 4 Tempest, comma crosswind view, period cycles cameras. After weather selection Y calms or restores the wind and brackets adjust speed.",
             engine="5.9.0-61469031",
             verdant=re.findall(r"^bValley(Rock|Plants|Spruce|Materials|Walk|Ledge|Roots|Forest|Banks|Meadow|Bedrock|Outcrop)=True\s*$",
                                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True), re.M),
@@ -367,6 +375,7 @@ def enqueue(summary, level, limitations):
                 ["git","ls-tree","-r","--name-only",revision,"Content/UnwrittenLands/Wildlife/Coastal"]),
             woodland_bower=True,
             woodland_branches=True,
+            wildwood_palmate=True,
             woodland_midstory=True,
             woodland_prepared=True,
             woodland_nursery=True,
@@ -826,7 +835,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, pine=False, rabbit=False, prior=None):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, pine=False, rabbit=False, prior=None, palmate=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -888,6 +897,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} woodland plan incomplete, pointer unchanged")
     if midstory and place in MIDSTORY and not midstory_ready(data, place):
         raise SmokeFailed(f"{place} middle canopy incomplete, pointer unchanged")
+    if palmate and place in MIXED_STANDS and not vault_ready(data,place):
+        raise SmokeFailed(f"{place} incorrect hillside Vault or leaf attachment, pointer unchanged")
     if branches and place in MIXED_STANDS and not (maple_ready(data,place) and lower_ready(data)):
         raise SmokeFailed(f"{place} hillside maple or juvenile group incomplete, pointer unchanged")
     if gallery and sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",data)) != list("123456789"):
@@ -1088,6 +1099,14 @@ def lower_ready(visit):
     return visit.count("WOODLAND_LOWER ")==8 and sorted(actual)==sorted(expected)
 
 
+def vault_ready(visit,place):
+    expected="Palmate" if place=="Wildwood" else "Bankwood"
+    count=MIXED_STANDS[place][3][4]
+    models=re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Vault count=(\d+)\b",visit)
+    seats=re.findall(r"WOODLAND_SEATS total=(\d+) missing=(\d+)\b",visit)
+    return models==[(expected,str(count))] and seats==[(str(BELTS[place][2]),"0")]
+
+
 def maple_ready(visit,place):
     count=MIXED_STANDS[place][3][5]
     return re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Reach count=(\d+)\b",visit)==[("Scaffold",str(count))]
@@ -1110,6 +1129,10 @@ def dense_ready(visit, *, windows=False, corrie=False, ridge=False, competition=
     elif "WOODLAND_COMPETITION active=1" in visit:
         return False
     hillsides=names+HILL_FORMS[3:] if wide else HILL_FORMS
+    # Keep archived generation 8 evidence readable. The new package smoke
+    # additionally requires the correct model per valley in vault_ready.
+    if wide and place=="Wildwood" and vault_ready(visit,place):
+        hillsides=tuple("Palmate_Vault" if name=="Bankwood_Vault" else name for name in hillsides)
     if wide and maple_ready(visit,place):
         hillsides=tuple("Scaffold_Reach" if name=="Bankwood_Reach" else name for name in hillsides)
     if wide:
@@ -1601,7 +1624,8 @@ def smoke(job, *, resume_return=False):
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
                        job.get("valley_gallery", False), job.get("woodland_banks", False),
                        stag=job.get("coastal_stag", False), pine=job.get("resident_pine", False),
-                       rabbit=job.get("resident_rabbit", False), prior=prior)
+                       rabbit=job.get("resident_rabbit", False), prior=prior,
+                       palmate=job.get("wildwood_palmate", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

@@ -8,8 +8,17 @@ Use one ordinary solo Wildwood route. Core identifies the playable reference, ad
 
 1. Capture or reuse the white-trunk approach, the left turn and one off-route interior. Name the biggest gap between desired and actual canopy. Check for missing geometry, masks or distance loss first.
 2. Compare current trees with one corrected mature cohort at unchanged lighting. Compare the best conventional lighting correction on the unchanged trees. Combine the two only after those comparisons. Provide an unflagged first-person and third-person walk.
-3. Core integrates the smallest clear win. Reserve the next safe Unreal comparison for a named decision. Keep hardware lighting, HDR and later stands independent. Recheck against the packaged build and give the player the actual path and settings.
+3. Core integrates a visibly stronger, supported stand into ordinary play. Keep a minor fix separate if it leaves the main goal open. Reserve the next safe Unreal comparison for a named decision. Keep hardware lighting, HDR and later stands independent. Recheck against the packaged build and give the player the actual path and settings.
 4. Transfer only validated changes to other regions and the survey. Keep the survey route separate from ordinary Wildwood evidence. Use the five deliveries in [78](78-LIVING-CANOPY.md).
+
+## From experiment to playable forest
+
+Run [scale trials A–E](80-FOREST-QUALIFICATION.md#compare-tree-size-before-lighting) within the existing Wildwood work. Review the actual Palmate, Reach, Mantle and [upper-branch trials](returns/Verdant/Biosphere/Reiteration.md) first. Check which assets loaded and whether their visual changes survived fallback. Concentrate on a convincing connected interior. Defer unrelated systems and repeated sweeps.
+
+1. **Prototype.** Isolate visual scale tests from authoritative collision, attachments, saves and multiplayer. Never turn a successful screenshot into an implicit physical grant.
+2. **Author.** Replace trial scaling with species-appropriate forms. Recompute geometry, root support, trunk dimensions, clearances, wind envelopes, branch seats, shadow and culling bounds, material scale and all render tiers. Verify live leaf attachments, wildlife, falling timber and existing grapple or line contacts against the matching tree. A higher visible branch confers no automatic grapple permission.
+3. **Integrate.** Recheck walking, crouch, camera sweeps, legitimate route openings and protected terrain. Version changed geography or physical membership. Exercise prior saves, return travel, different streaming orders and host/peer identity where available. No camera-specific placement or silent remapping of occupied trees.
+4. **Deliver.** Move the strongest verified result into the ordinary Wildwood path. Test through the normal launcher when packaged. Give the owner the route, evidence, measured cost, affected regions, unresolved issues and rollback. Keep the previous playable version when qualification fails. Leave other regions unchanged until their own controls pass. Follow guide 44 at the end of this focused pass.
 
 ## Who owns each decision
 

@@ -1,5 +1,19 @@
 # Genesis integration register
 
+## Wildwood scale comparison · owner direction, 21 December
+
+Keep [177](STATUS.md#windows-177) as the reference for the next [Verdant return](79-FOREST-INTEGRATION.md#from-experiment-to-playable-forest). First determine which models are actually present. Compare taller dominant trees over retained younger layers, then check daylight independently. Record the first failed view, affected physical IDs, rollback and exact ordinary route. This entry tracks the assignment only. The release record below remains unchanged.
+
+## Windows 177 · release freeze
+
+Core published `ec66dbf55d5ec919934f910e8275136c4f859e9f` on 21 December. The only game changes since 176 are in Sunset.cpp, WayfinderLens.cpp and SurveyFoam.h. No new assets, dependencies, control bindings, simulation or save schema. Windows 176 is the retained fallback. [Packaged checks](STATUS.md#windows-177) cover the ordinary game and the separate survey. Private Wayfinder III, extended Odyssey, canopy and wildlife trials remain outside this release. Development parked by owner direction.
+
+## Odyssey 01
+
+Engineering field work stays first. One [Odyssey](83-ODYSSEY.md) lead has private base `5a1dbb87e` and exclusive new leaves under `Source/UnwrittenLands/Odyssey/`, `Tests/Odyssey/` and `docs/returns/Odyssey/`. Return small commits with exact base, path list, dependencies, checks, known failures, rollback and a reproducible ordinary play card. Core owns the fresh world entry, shared generation, collision, activation, listener and audio wiring, native assets, save compatibility, build and publication. Reuse Terra, Basin, Relics, Biosphere, Arbor, Ecoregions, Living Landscape, Radiance, Zephyr, audio, Wayfinder and engineering owners in their existing domains.
+
+Keep controls 17437, 204 and 232. Hold out the lead's first two predeclared seeds 71381 and 94603 until the rule is frozen. Retain first results, counterexamples and disjoint off-route checks. Follow [composition](84-ODYSSEY-COMPOSITION.md), [the playable increments](85-ODYSSEY-01-FIRST-VALLEY.md) and [field tests](86-ODYSSEY-QUALIFICATION.md). Start with walking out and back from a normal spawn, hearing real impact water before a sustained sightline opens. Integrate useful steps independently. Survey shortcuts cannot qualify. Keep the full 1–2 km mission, distinct approaches, settlement alternatives and reload proof open until measured.
+
 ## Radiance II and on-foot controls
 
 See [Golden Forest](STATUS.md#golden-light-in-wildwood) and [controls](STATUS.md#on-foot-controls) for the integrated results. Ordinary standalone Wildwood uses the moderated response. Preserve native optics and HUD concealment separately. Radiance and Optimization use the same walk in ForestLight.py. Capture 60 Hz sequential frames separately from uncapped timing. Isolate native input, TSR clamping and volumetric weight. Verify wind and the actual cape binding. A fixed-step sequence cannot establish display cadence.

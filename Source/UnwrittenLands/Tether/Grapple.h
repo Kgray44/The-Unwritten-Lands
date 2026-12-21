@@ -19,6 +19,7 @@ struct Ledger;
 
 namespace Tether
 {
+namespace TreeGrip { class FAttachment; }
 // Core supplies the current equipment owner and the final local view.
 // Generation must change on a new equipment grant.
 struct FFrame
@@ -34,6 +35,8 @@ struct FFrame
     // Current zero-load inspection from the host's accepted device record.
     // Borrowed for one call. Never use a workbench preview here.
     const Ingenuity::Reel::Report* Assembly = nullptr;
+    // Also set on the first competing edge, before a modal view opens.
+    EHandUse Hands = EHandUse::Grapple;
 };
 
 struct FSupport
@@ -58,9 +61,14 @@ public:
 
     static bool Fit(FFrame& Frame);
     bool Equip(const FFrame& Frame, FResolve Resolve, UMaterialInterface* VertexColorMaterial);
+    // Optional, while ready only. Use a new equipment grant to switch back.
+    bool FitTreeGrip(const TSharedPtr<TreeGrip::FAttachment>& Grip);
     void Tick(const FFrame& Frame, double Seconds);
     void Raise(bool Up);
     bool Trigger(bool Down);
+    // Call before granting another tool the hands. On true the host can
+    // stow. On false keep ticking, brake active motion and allow Release.
+    bool Handoff(EHandUse Use);
     void Release();
     bool Stow();
     void Clear();
@@ -74,6 +82,7 @@ public:
     double PaidMetres() const;
     double SlackMetres() const;
     FVector HeadLocation() const;
+    bool MuzzleClear() const;
     bool GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Retained) const;
 
     // Game thread only. Inspect copies the current seat, never a lift rating.

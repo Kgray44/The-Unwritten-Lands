@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <limits>
 
 using namespace Ingenuity::Forge;
 using namespace Ingenuity::Forge::Spatial;
@@ -9,7 +10,7 @@ using namespace Ingenuity::Forge::Spatial;
 
 // Actual workbench proposals, delayed contacts and accepted wiring. No
 // initial charge, no bypass of fits and no writes to the live store.
-static double Cycle(int Hz,int Direction)
+static double Cycle(int Hz,int Direction,bool InjectFault=false)
 {
     auto Machine=std::make_unique<Workbench>();
     auto& W=*Machine;
@@ -46,7 +47,7 @@ static double Cycle(int Hz,int Direction)
     const Id Load=Add(Kind::Switch,33.,125.,190.);
     if (Direction) { Add(Kind::Bearing,35.,185.); Add(Kind::Shaft,0.,185.); Add(Kind::Flywheel,17.,185.); }
     const Id Device=Add(Direction ? Kind::Motor : Kind::Lamp,Direction ? -27. : 33.,185.);
-    CHECK_BANK(Catalog.size()==13 && Catalog[12]==Kind::Battery && M.CellId==Pack);
+    CHECK_BANK(Catalog.size()==16 && Catalog[12]==Kind::Battery && M.CellId==Pack);
     CHECK_BANK(W.Preview(G,Seen,Placement{Make(Kind::Battery)}).State.Status==Result::Rejected);
     W.ClearDraft();
     const auto& Housing=L.Parts[L.Index(Pack)];
@@ -101,12 +102,12 @@ static double Cycle(int Hz,int Direction)
     Frames(2*Hz);
     const double Saved=M.StoredJ,Input=M.InputJ;
     CHECK_BANK(!M.Turning && !M.Electric && Saved>*Live.StoredJ && !*Sample().BatteryA);
-    if (!Direction && Hz==60)
+    if (InjectFault)
     {
         // Derate a link for one overloaded drive step. Throwing the
         // isolated load switch must still finish both strokes after trip.
-        auto Fault=std::make_unique<Workbench>(W);
-        auto& F=*Fault;
+        // A dedicated cycle preserves the live editor and its revision history.
+        auto& F=W;
         CHECK_BANK(F.Act(G,F.View.Seen,Operation::Crank).Status==Result::Committed);
         F.C.Network.Rating.fill(1.e-9);
         F.Advance(G,1./60.);
@@ -119,6 +120,7 @@ static double Cycle(int Hz,int Direction)
             CHECK_BANK(!F.Blade.Pending && !F.C.Power.Electric && F.C.Power.Trip);
             CHECK_BANK(F.C.Power.StoredJ==Saved && F.View.Write.Status==Result::Available);
         }
+        return Saved;
     }
     const auto Before=Seen;
     CHECK_BANK(W.Act(G,Seen,Operation::Remove,Pack).Status==Result::Rejected && Seen==Before && M.StoredJ==Saved);
@@ -168,14 +170,83 @@ static double Cycle(int Hz,int Direction)
         Do(Operation::Remove,Pack);
         Do(Operation::Undo);
         CHECK_BANK(M.CellId==Pack && !M.StoredJ);
+        // Actual recharge after exhaustion and undo. Opening the load
+        // first is intentional. No energy enters via the edit.
+        Do(Operation::Switch,Load);
+        Frames(Hz);
+        Do(Operation::Switch,Charge);
+        Frames(Hz);
+        CHECK_BANK(M.InputJ==Input && M.StoredJ==0.);
+        Do(Operation::Crank);
+        Frames(10*Hz);
+        CHECK_BANK(M.InputJ>Input && M.StoredJ>0. && *Sample().BatteryA>0.);
+        Do(Operation::Switch,Charge);
+        Frames(Hz);
+        Do(Operation::Crank);
+        Frames(2*Hz);
+        const double Recharged=M.StoredJ;
+        CHECK_BANK(Recharged>0. && M.CellId==Pack && !M.Electric);
+        // Removing the input mechanism compacts the slots. Only the
+        // physical ID travels, never a previous value of its charge.
+        Do(Operation::Remove,Gen);
+        Do(Operation::Remove,L.Parts[2].Id);
+        CHECK_BANK(N.Valid && N.Root<0 && M.CellId==Pack && *Sample().StoredJ==Recharged);
+        CHECK_BANK(W.Act(G,Seen,Operation::Crank).Status==Result::Rejected);
+        Do(Operation::Switch,Load);
+        Frames(Hz);
+        CHECK_BANK(M.OutputW>10. && M.StoredJ<Recharged && !M.Turning);
     }
     return Saved;
+}
+
+static void Limits()
+{
+    // Synthetic boundary inputs only. The player route above never seeds
+    // either energy or charge. Give the fixture matching prior input work.
+    auto Machine=std::make_unique<Workbench>();
+    auto& C=Machine->C;
+    auto& M=C.Power;
+    const Grant G{41,301,Access::Edit};
+    Layout L;
+    CHECK_BANK(Workbench::Starter(L));
+    const Id Gen=L.Parts[7].Id;
+    const Id Pack=L.Next;
+    auto P=Make(Kind::Battery);
+    P.Pos={33.,65.,142.};
+    CHECK_BANK(L.Put(P) && L.Connect({0,Gen,Pack,0,0}) && L.Connect({0,Pack,Gen,1,1}));
+    C.Change(L,0);
+    CHECK_BANK(C.Network.Valid && M.CellId==Pack);
+    M.InputJ=M.StoredJ=Copper::PackDC::CapacityJ-.001;
+    C.Turn();
+    for (int I=0;I<60;++I) CHECK_BANK(M.Advance(C.Built,C.Network,.2));
+    CHECK_BANK(!M.Trip && M.StoredJ==Copper::PackDC::CapacityJ && std::abs(M.Balance(C.Network))<1.e-7);
+    const auto AtLimit=Observe(G,C,Machine->Blade).Inspect(Pack).Measures;
+    CHECK_BANK(AtLimit.BatteryA && *AtLimit.BatteryA==0.);
+    C.Halt();
+    const double Full=M.StoredJ;
+    auto Fault=L;
+    CHECK_BANK(Fault.Connect({0,Pack,Pack,0,1}));
+    C.Change(Fault,0);
+    CHECK_BANK(C.Network.Valid && M.Advance(C.Built,C.Network,1./60.));
+    CHECK_BANK(M.Overcurrent && M.Trip && !M.Electric && M.StoredJ==Full && !M.OutputW);
+    C.History(false);
+    CHECK_BANK(!M.Trip && !M.Overcurrent && M.StoredJ==Full && C.Built.Wires==2);
+    for (double Bad:{-1.,Full+1.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()})
+    {
+        M.StoredJ=Bad;
+        CHECK_BANK(Observe(G,C,Machine->Blade).Read.Status==Result::Rejected);
+    }
+    M.StoredJ=Full;
+    M.CellId=Gen;
+    CHECK_BANK(Observe(G,C,Machine->Blade).Read.Status==Result::Rejected);
 }
 
 int main()
 {
     const double Reference=Cycle(120,0);
     for (int Hz:{24,30,60,90}) CHECK_BANK(std::abs(Cycle(Hz,0)-Reference)<1.e-6);
+    Cycle(60,0,true);
     Cycle(60,1); Cycle(60,-1);
+    Limits();
     return 0;
 }

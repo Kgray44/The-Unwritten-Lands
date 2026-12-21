@@ -148,7 +148,7 @@ class Sequence:
             print(self.key,seq[0],seq[-1],len(seq),"simulation Hz" if self.clock else "requested Hz only",
                   self.rate,"wall backbuffers/s",wall,"raster/AA",*self.config,file=sys.stderr)
 
-    def frames(self):
+    def frames(self, inspect=None):
         for seq in runs(self.shots):
             prev=None
             for index,f in enumerate(seq):
@@ -161,6 +161,8 @@ class Sequence:
                     if im.format!="PNG" or im.size!=(w,h) or im.mode not in ("RGB","RGBA"):
                         raise ValueError("wrong delivered image")
                     rgb=np.asarray(im)[:,:,:3]
+                if inspect is not None:
+                    inspect(f,rgb)
                 dt=(float(self.buffer[f]["time"])-prev) if prev is not None else None
                 prev=float(self.buffer[f]["time"])
                 clock=self.clock.get(f,{})

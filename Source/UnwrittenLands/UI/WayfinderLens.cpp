@@ -11,6 +11,12 @@
 #include "UnrealClient.h"
 #include "Engine/World.h"
 #include "../Horizon.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Verdant/WoodlandDisplay.h"
+#include "../Radiance/CrownClock.h"
+#include "GameFramework/GameStateBase.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#endif
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -67,12 +73,12 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         Grade.bOverride_AutoExposureBias = true;
         Grade.AutoExposureBias += Sun * Options.DaylightTenths * .1f;
         Grade.bOverride_LocalExposureHighlightContrastScale = true;
-        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.72f,Sun);
+        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.60f,Sun);
         Grade.bOverride_LocalExposureShadowContrastScale = true;
         // Match the night meter at handoff so the canopy never snaps darker.
         Grade.LocalExposureShadowContrastScale = FMath::Lerp(.67f,.73f,Sun);
         Grade.bOverride_BloomIntensity = true;
-        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.21f,Sun);
+        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.15f,Sun);
     }
     // Only change the transient view. The shared spring arm, camera component,
     // reference views and Core's inspection target retain their own values.
@@ -155,7 +161,17 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
             UE_LOG(LogTemp,Display,TEXT("RAD_CLOUD_EYE f=%llu eye=%.5f,%.5f,%.5f aim=%.6f,%.6f,%.6f"),
                 GFrameCounter,View.Location.X,View.Location.Y,View.Location.Z,View.Rotation.Pitch,View.Rotation.Yaw,View.Rotation.Roll);
         }
-        const auto* Control=Cast<AHorizonController>(PC);
+        auto* Control=Cast<AHorizonController>(PC);
+        static const bool Measure=Verdant::Wildwood::ReviewLayer(TEXT("CanopyDepth")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("BookRoute")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RadianceClarity"));
+        if (Measure && Control && Control->FirstPersonWalk() && WalkingLens && Target==EBlurView::Walk &&
+            Coast.IsValid() && Coast->ReadyCanopy() && Coast->Recipe.ForestVersion==2 &&
+            Coast->Digest==0x845b1ddbu && PC->GetNetMode()==NM_Standalone && PC->IsLocalController())
+        {
+            Control->CanopyReviewLand=Coast;
+            Control->CanopyReviewFrame=GFrameCounter;
+        }
         const auto* Kit=PC->GetPawn()->FindComponentByClass<UFieldCamera>();
         const FVector Speed=PC->GetPawn()->GetVelocity();
         UE_LOG(LogTemp,Display,TEXT("MOTION_HOST f=%llu view=%d trial=%d saved=%d reduced=%d requested=%d weight=%.4f first=%d kit=%d vx=%.3f vy=%.3f yaw=%.3f"),
@@ -225,3 +241,35 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     }
     return false;
 }
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+void AHorizonController::UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden)
+{
+    Super::UpdateHiddenComponents(ViewLocation,Hidden);
+    auto* Site=CanopyReviewLand.Get();
+    if (!Site || CanopyReviewFrame!=GFrameCounter || Site->GetWorld()!=GetWorld() ||
+        !Site->ReadyCanopy() || !FirstPersonWalk() || GetNetMode()!=NM_Standalone) return;
+    using FBatch=UHierarchicalInstancedStaticMeshComponent;
+    TInlineComponentArray<FBatch*> Batches(Site);
+    TArray<FPrimitiveComponentId,TInlineAllocator<24>> Display;
+    int32 Rows=0;
+    for (const auto* Batch:Batches)
+    {
+        if (!Batch->ComponentHasTag(TEXT("MainStandDisplay"))) continue;
+        if (!Batch->IsRegistered() || !Batch->IsVisible() || Batch->bHiddenInGame ||
+            Batch->IsQueryCollisionEnabled() || Batch==Site->WildwoodCarrier() ||
+            Hidden.Contains(Batch->GetPrimitiveSceneId())) return;
+        Display.AddUnique(Batch->GetPrimitiveSceneId());
+        Rows+=Batch->GetInstanceCount();
+    }
+    // Fail closed on a partial roster. Never remove terrain, younger layers or the query carrier.
+    if (Display.Num()!=22 || Rows!=8922 || Site->WildwoodBodies()!=8594) return;
+    if (const auto* Clock=GetWorld()->GetGameState())
+        Radiance::CrownClock(*Site,Site->WoodlandWind,Clock->GetServerWorldTimeSeconds(),
+            GetWorld()->GetTimeSeconds(),FLinearColor::Black,0.f,0.f,true);
+    static const bool Bare=FParse::Param(FCommandLine::Get(),TEXT("CanopyHidden"));
+    if (Bare) for (const auto Id:Display) Hidden.Add(Id);
+    UE_LOG(LogTemp,Display,TEXT("RAD_CANOPY_STATE f=%llu station=%s visible=%d groups=%d rows=%d"),
+        GFrameCounter,GFrameCounter<1219 ? TEXT("Walk") : TEXT("Gold"),int32(!Bare),Display.Num(),Rows);
+}
+#endif

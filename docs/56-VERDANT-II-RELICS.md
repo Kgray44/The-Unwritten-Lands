@@ -4,7 +4,7 @@
 
 **Goal.** Let a player infer a past storm from one patch of forest. The exposed plate fits a depression, the broken crown points downhill, leaves collect against the log, and a younger cohort grows in the gap. Derive the history at generation time. Avoid continuous historical simulation.
 
-> **Opening a gap.** Under [79](79-FOREST-INTEGRATION.md), trace one missing crown into grounded wood, changed sun access, a shelter boundary and a V3 recruitment patch. Reconcile registered support before removal and test saved return. Check for ghost shadows.
+> **Opening a gap.** Under [79](79-FOREST-INTEGRATION.md), trace one missing crown into grounded wood, changed sun access, a shelter boundary and a V3 recruitment patch. Reconcile registered support before removal and test saved return. Check for ghost shadows. For a tall survivor that falls, carry measured length, taper, branches and root plate through the fall. Check the far end across tile boundaries. Revoke stale seats and supports together and compare the new sky opening after reload.
 
 ## First three returns
 
@@ -15,6 +15,15 @@
 | R3 · V13 | A two-bank fallen trunk candidate or a grounded partial fall | Confluence and Terra confirm bank support, water and vessel clearances. Core proves both directions before treating it as walkable |
 
 Inspect existing Windthrow, SurveyStamp, Contact, Revisit and FirstGrowth before changing them. For the Survey133B Ridge stone veto, retain the failing station as an immutable regression control. Check which version Core has admitted. Newer evidence takes priority. Never weaken old receipts to make an example appear.
+
+## Prove installation before occupancy
+
+The [field review](VERDANT-PROGRESS.md) counts thirteen reserved logs and four proposed entrances in an editor experiment. Separate proposal, native installation, physical support, wildlife use and crossing into individual verdicts.
+
+- Verify the latest A33 derivative and body handoff against Core's admitted meshes. Keep the source packages intact. After native save and reload, circle one installed event, inspect the ends and underside, sweep the full body and check contact across all detail tiers. Preserve a bore for small fauna only where actually supported. Check the changed planting and floor after final transforms.
+- Fit torn roots and disturbed earth to real terrain. Seat woody debris, decay, moss, fungal attachments and new growth against that same identity. Keep a rejected site visible in the evidence.
+- At the [December handoff](23-INTEGRATION.md), Wildwood tree `9537249463940356182` lacked a sufficiently close resident. Resident `2712963596` at another entrance cannot prove occupancy of this tree. Wilds may demonstrate a different valid shelter with its own matched IDs. Report the first tree as unoccupied until real use is observed.
+- A supported dry incident can ship on its own. Test another trunk at water separately. Preserve a partial fall if a full crossing conflicts with the watercourse, navigation or engineering rights.
 
 ## Build a connected event
 

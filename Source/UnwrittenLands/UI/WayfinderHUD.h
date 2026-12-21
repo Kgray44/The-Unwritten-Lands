@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Horizon.h"
+#include "WayfinderII/CablePointer.h"
 #include "WayfinderHUD.generated.h"
 
 class SWayfinderMenu;
@@ -41,11 +42,13 @@ public:
     void CloseGestureWheel(bool Book=false,bool Restore=true);
     void TrackGesture(ACharacter* Walker,const WayfinderII::FSubmittedGesture& Request);
     bool LegacyActions() const;
-    // Core supplies the approved logical keys and routes pressed edges only.
+    // Only an accepted cable adjustment may follow a Use press.
     void ConfigureDevices(const TArray<FKey>& Logical);
     bool DeviceInput(WayfinderII::EDeviceInput Action);
     bool DeviceActive() const;
     void CancelDevice();
+    bool CaptureCableClick(EInputEvent Event);
+    bool CaptureConductorKey(FKey Key,EInputEvent Event);
     void DispatchDevices();
     void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
     void OpenConstruction();
@@ -77,10 +80,31 @@ private:
     TSharedPtr<WayfinderII::SWheel> Wheel;
     TSharedPtr<WayfinderII::SWorkshop> Workshop;
     void DrawWorkshop();
+    // One explicit Workshop release can request a preview after the walk camera returns.
+    struct FGroundEntry
+    {
+        TWeakObjectPtr<APlayerController> Player;
+        TWeakObjectPtr<APawn> Body;
+        FGuid WorldId;
+        uint64 Frame=0;
+        double Deadline=0.;
+    };
+    TOptional<FGroundEntry> GroundEntry;
     void LeaveWorkshop(bool Restore=true);
     TSharedPtr<WayfinderII::FPlacement> Construction;
     void DrawConstruction();
     TSharedPtr<WayfinderII::FDevicePrompt> DevicePrompt;
+    WayfinderII::CablePointer CableMouse;
+    uint8 ConductorHeld=0, ConductorPressed=0;
+    TOptional<uint64> LastDeviceUse;
+    bool DragByMouse=false;
+    bool DeviceAdjusting() const;
+    bool CutterInput(WayfinderII::EDeviceInput Action);
+    bool CutterActive() const;
+    bool InspectingCable() const;
+    TWeakObjectPtr<APlayerController> CutterOwner;
+    void PutAwayCutter();
+    void AdjustDevice(bool Released);
     bool DeviceReady() const;
     bool DrawDevice();
     FTimerHandle GestureTimer;

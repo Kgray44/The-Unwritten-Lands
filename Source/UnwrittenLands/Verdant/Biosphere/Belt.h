@@ -11,6 +11,7 @@ namespace Verdant::Biosphere::Woodland
 class Belt
 {
     friend class CanopyLayer;
+    friend class Interlock;
     friend class GapSaplings; // reuse exact grade and terrain controls
 public:
     struct Row

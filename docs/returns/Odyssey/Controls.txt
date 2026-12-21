@@ -1,0 +1,113 @@
+=== Valley01-17437 at 7506af37690a8ae0bb032098db8ff7fb429bedd5 ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=17437 layout=698c97989195aa8b terrain=53b7023109ae0839 start=-299.62,-302.31 gen_ms=2930.46
+off_route_origin_z=41.421 ground_bytes=86247792 routing_bytes=9984800
+water connected=1 toSea=1 run=995.98 segments=335 firstDry=-1:-1 gross=10.09 poolDepth=4.34 width=24.10 transects=328
+fall reach=0 hand=-1 look=144.54,13.15 drop=8.975 fine=709
+forest=f32305fa02a6690b stems=575 direct=8 at=-290.96,-296.16 d=10.62 missing=0 at=0.00,0.00 d=0.00
+reject=11 stopped=3 nodes=185001 excluded=23781 count=0 bank=-1 m=0.00 near=0.00 grade=0.000 grid=709 new=0 ms=5291.37
+process_peak_bytes=108445696 elapsed_ms=8553.63
+exit=0
+=== Valley01-204 at 7506af37690a8ae0bb032098db8ff7fb429bedd5 ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=204 layout=d00d8c533d6926b terrain=a58ac216a7ca09f start=-82.97,-388.66 gen_ms=2598.62
+off_route_origin_z=27.271 ground_bytes=86140008 routing_bytes=9798140
+water connected=1 toSea=1 run=1216.78 segments=409 firstDry=-1:-1 gross=10.63 poolDepth=4.30 width=25.22 transects=403
+fall reach=0 hand=1 look=238.73,175.79 drop=9.332 fine=735
+forest=61238d96f5711a5f stems=601 direct=8 at=-76.22,-376.82 d=13.62 missing=9 at=61.58,-224.42 d=228.11
+reject=0 stopped=0 nodes=77285 excluded=10299 count=648 bank=195 m=1458.52 near=375.10 grade=0.631 grid=735 new=859 ms=1781.54
+dry_static_both=647/647 reads=193641 first_stop_or_end=238.73,175.79
+uncovered=1308.88 local=35 blocks=1352 broad=52 blocks=1557
+full tiles=52 stems=2072 sign=cf2d1c23104f230 reason=0 explored=20207 fine=860 length=1489.55 bank=379.89 elapsed_ms=1200.94
+dry_static_both=665/665 reads=198201 first_stop_or_end=238.73,175.79
+bands=21 peak=1259 peakVertices=397251 missingOwnerRequests=0
+sites=3 examined=666 occupied=402 uneven=241 unknown=0 negative=1
+parcel at=600 xy=270.00,126.00 walk=1399.65 arm=0 grade=0.170 relief=0.68 water=64.00 above=1.01 tree=10.17 solar=0.87 exposure=0.31 soil=0.79 rock=0.13 depth=0.88 intake=67.29 expansion=0.00
+parcel at=297 xy=462.00,-108.00 walk=697.56 arm=1 grade=0.173 relief=0.99 water=11.00 above=1.43 tree=7.31 solar=0.82 exposure=0.29 soil=0.82 rock=0.09 depth=1.07 intake=366.35 expansion=0.00
+parcel at=98 xy=68.00,-218.00 walk=250.68 arm=0 grade=0.136 relief=0.89 water=222.30 above=30.41 tree=6.53 solar=0.84 exposure=0.33 soil=0.78 rock=0.14 depth=1.18 intake=446.03 expansion=0.00
+alternative=555..619 m=168.59 separation=24.04
+alternate route=1492.86 combinedFine=860
+dry_static_both=665/665 reads=198505 first_stop_or_end=238.73,175.79
+summit visible=54/71 gaps=1 span=1471.38 angle=2.657 sections=7430
+landmark=4 xy=283,-350 height=147.13 shoulder=1.20 lookalike=3
+reverse=0 frames=221 sections=35474 delta=0.615 at=360.00 clear=1440.00 summit=0.00..1488.00 closed=70
+reverse=1 frames=222 sections=34582 delta=0.692 at=1342.00 clear=0.00 summit=0.00..1482.00 closed=70
+replay identical reverse owner order, warm_ms=2039.84
+cancel_ms=0.00140 prior_grid_unchanged=1
+process_peak_bytes=108302336 elapsed_ms=14495.84
+exit=0
+=== Valley01-232 at 7506af37690a8ae0bb032098db8ff7fb429bedd5 ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=232 layout=960e3fb7fcaa875f terrain=99a651677a7bd471 start=319.08,264.14 gen_ms=2713.25
+off_route_origin_z=31.854 ground_bytes=86225840 routing_bytes=9360276
+water connected=1 toSea=1 run=1177.50 segments=394 firstDry=-1:-1 gross=11.58 poolDepth=4.49 width=27.26 transects=389
+fall reach=0 hand=-1 look=-227.49,-80.80 drop=10.145 fine=732
+forest=f7d586ab0b6864d3 stems=798 direct=8 at=306.93,256.47 d=14.37 missing=0 at=0.00,0.00 d=0.00
+reject=10 stopped=2 nodes=104935 excluded=13817 count=0 bank=-1 m=0.00 near=0.00 grade=0.000 grid=732 new=0 ms=2653.72
+process_peak_bytes=108224512 elapsed_ms=5774.06
+exit=0
+=== Valley01-71381 at 7506af37690a8ae0bb032098db8ff7fb429bedd5 ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=71381 layout=1328b9d5063674ae terrain=ef6807eedb6a49af start=-416.30,130.58 gen_ms=4113.93
+off_route_origin_z=32.447 ground_bytes=86018400 routing_bytes=9717792
+water connected=1 toSea=1 run=1416.08 segments=473 firstDry=-1:-1 gross=11.44 poolDepth=4.43 width=27.59 transects=469
+fall reach=0 hand=1 look=299.43,-314.02 drop=9.929 fine=778
+forest=5f15fa30dc266f6f stems=693 direct=8 at=-404.73,123.39 d=13.62 missing=9 at=-256.42,-23.58 d=224.91
+reject=0 stopped=0 nodes=71979 excluded=9698 count=693 bank=348 m=1525.51 near=228.06 grade=0.648 grid=778 new=920 ms=2481.40
+dry_static_both=692/692 reads=203654 first_stop_or_end=299.43,-314.02
+uncovered=1443.02 local=34 blocks=1460 broad=45 blocks=1544
+full tiles=47 stems=3300 sign=8a43ef0cd0d872a3 reason=0 explored=18728 fine=910 length=1589.71 bank=236.74 elapsed_ms=2147.10
+dry_static_both=727/727 reads=212926 first_stop_or_end=299.43,-314.02
+bands=23 peak=1352 peakVertices=424128 missingOwnerRequests=54
+sites=2 examined=728 occupied=529 uneven=97 unknown=0 negative=1
+parcel at=458 xy=-102.00,-478.00 walk=1019.03 arm=1 grade=0.099 relief=0.54 water=28.48 above=3.46 tree=8.89 solar=0.81 exposure=0.34 soil=0.79 rock=0.13 depth=1.01 intake=448.84 expansion=0.00
+parcel at=0 xy=-416.30,130.58 walk=0.00 arm=0 grade=0.077 relief=0.54 water=154.09 above=28.07 tree=9.53 solar=0.84 exposure=0.29 soil=0.83 rock=0.09 depth=1.23 intake=858.12 expansion=7.50
+alternative=611..675 m=156.51 separation=29.73
+alternate route=1590.88 combinedFine=912
+dry_static_both=728/728 reads=213134 first_stop_or_end=299.43,-314.02
+summit visible=59/77 gaps=2 span=1584.62 angle=2.474 sections=8080
+landmark=4 xy=-427,-292 height=138.83 shoulder=1.59 lookalike=1
+reverse=0 frames=227 sections=40437 delta=1.000 at=760.00 clear=1390.00 summit=0.00..1588.00 closed=126
+reverse=1 frames=227 sections=41204 delta=0.923 at=780.00 clear=0.00 summit=0.00..1580.00 closed=125
+process_peak_bytes=108285952 elapsed_ms=15421.70
+exit=0
+=== Valley01-94603 at 7506af37690a8ae0bb032098db8ff7fb429bedd5 ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=94603 layout=e80b71534bd126ba terrain=1e027211f2a8b08a start=280.93,337.36 gen_ms=3032.76
+off_route_origin_z=31.347 ground_bytes=86166016 routing_bytes=9809404
+water connected=1 toSea=1 run=933.60 segments=316 firstDry=-1:-1 gross=11.11 poolDepth=4.30 width=32.05 transects=310
+fall reach=2 hand=1 look=291.09,-285.85 drop=8.923 fine=748
+forest=49b6240f5a4e8dbf stems=602 direct=8 at=281.13,324.99 d=12.37 missing=0 at=0.00,0.00 d=0.00
+reject=10 stopped=2 nodes=154117 excluded=16649 count=0 bank=-1 m=0.00 near=0.00 grade=0.000 grid=748 new=0 ms=3879.32
+process_peak_bytes=108138496 elapsed_ms=7304.58
+exit=0
+=== Admission-204 at c92bcd0a87ba6f56a30193f4a137446c9369661a ===
+visibility, duplicate, unknown flood, synthetic power controls passed
+seed=204 layout=d00d8c533d6926b terrain=a58ac216a7ca09f start=-82.97,-388.66 gen_ms=3247.55
+off_route_origin_z=27.271 ground_bytes=86140008 routing_bytes=9798140
+water connected=1 toSea=1 run=1216.78 segments=409 firstDry=-1:-1 gross=10.63 poolDepth=4.30 width=25.22 transects=403
+fall reach=0 hand=1 look=238.73,175.79 drop=9.332 fine=735
+forest=61238d96f5711a5f stems=601 direct=8 at=-76.22,-376.82 d=13.62 missing=9 at=61.58,-224.42 d=228.11
+reject=0 stopped=0 nodes=77285 excluded=10299 count=648 bank=195 m=1458.52 near=375.10 grade=0.631 grid=735 new=859 ms=2132.94
+dry_static_both=647/647 reads=193641 first_stop_or_end=238.73,175.79
+uncovered=1308.88 local=35 blocks=1352 broad=52 blocks=1557
+full tiles=52 stems=2072 sign=cf2d1c23104f230 reason=0 explored=20207 fine=860 length=1489.55 bank=379.89 elapsed_ms=1653.26
+dry_static_both=665/665 reads=198201 first_stop_or_end=238.73,175.79
+bands=21 peak=1259 peakVertices=397251 missingOwnerRequests=0
+broad_staging_fits=1
+sites=3 examined=666 occupied=402 uneven=241 unknown=0 negative=1
+parcel at=600 xy=270.00,126.00 walk=1399.65 arm=0 grade=0.170 relief=0.68 water=64.00 above=1.01 tree=10.17 solar=0.87 exposure=0.31 soil=0.79 rock=0.13 depth=0.88 intake=67.29 expansion=0.00
+parcel at=297 xy=462.00,-108.00 walk=697.56 arm=1 grade=0.173 relief=0.99 water=11.00 above=1.43 tree=7.31 solar=0.82 exposure=0.29 soil=0.82 rock=0.09 depth=1.07 intake=366.35 expansion=0.00
+parcel at=98 xy=68.00,-218.00 walk=250.68 arm=0 grade=0.136 relief=0.89 water=222.30 above=30.41 tree=6.53 solar=0.84 exposure=0.33 soil=0.78 rock=0.14 depth=1.18 intake=446.03 expansion=0.00
+wheel step=641 xy=227.74,171.00 grade=0.177 relief=0.54 inlet=28.13 outlet=12.57 above_tail=1.32 stations=90..100
+alternative=555..619 m=168.59 separation=24.04
+alternate route=1492.86 combinedFine=860
+dry_static_both=665/665 reads=198505 first_stop_or_end=238.73,175.79
+summit visible=54/71 gaps=1 span=1471.38 angle=2.657 sections=7430
+landmark=4 xy=283,-350 height=147.13 shoulder=1.20 lookalike=3
+reverse=0 frames=221 sections=35474 delta=0.615 at=360.00 clear=1440.00 summit=0.00..1488.00 closed=70
+reverse=1 frames=222 sections=34582 delta=0.692 at=1342.00 clear=0.00 summit=0.00..1482.00 closed=70
+replay identical reverse owner order, warm_ms=2117.74
+cancel_ms=0.00090 prior_grid_unchanged=1
+process_peak_bytes=108335104 elapsed_ms=15001.22
+exit=0

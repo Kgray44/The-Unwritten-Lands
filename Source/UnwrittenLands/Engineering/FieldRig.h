@@ -54,6 +54,14 @@ struct Rig
         for (int I=0;I<Count;++I) if (Installed[I].Type==K) return true;
         return false;
     }
+    // Only a second pulley needs an existing axial plane. A switch
+    // or lamp anywhere else on the island cannot dictate shaft position.
+    const Stand* PeerRim(Id Moving) const
+    {
+        for (int I=0;I<Count;++I)
+            if (Installed[I].Rim && Installed[I].Item!=Moving) return &Installed[I];
+        return nullptr;
+    }
     Reply Editing(Stamp Seen) const
     {
         if (Seen!=S::Detail::Mark(Access,Bench.C)) return Reject(Reason::Stale,"Aim again");
@@ -67,12 +75,14 @@ struct Rig
         if (Gate.Status!=Result::Available) return Gate;
         if (std::find(Stock.begin(),Stock.end(),K)==Stock.end() ||
             !Flex::ContactDetail::FiniteCm({Ground.X,Ground.Y,Ground.Z}) ||
-            !FlexibleDetail::Finite(Spin) || std::abs(Spin)>Tau || std::abs(Ground.Z)>60.)
-            return Reject(Reason::BadGeometry,"Choose a level site close to the first stand");
+            !FlexibleDetail::Finite(Spin) || std::abs(Spin)>Tau || std::abs(Ground.X)>400000. ||
+            std::abs(Ground.Y)>400000. || std::abs(Ground.Z)>400000.)
+            return Reject(Reason::BadGeometry,"Choose a valid site on this island");
         const int Slot=Moving ? Find(Moving) : Count;
         if (Slot<0 || Slot>=Limit || (Moving && (Installed[Slot].Item!=Moving || Installed[Slot].Type!=K)))
             return Reject(Reason::UnknownPart,"Stand missing or at the stand limit");
-        if (Rotor(K) && (std::abs(Ground.X)>.001 || Spin!=0.))
+        const auto* Peer=PeerRim(Moving);
+        if (Rotor(K) && ((Peer && std::abs(Ground.X-Peer->Sole.X)>.001) || Spin!=0.))
             return Reject(Reason::BadGeometry,"Line up the shaft pulleys");
         const auto Size=Half(K);
         Id OtherRim=0;
@@ -115,6 +125,7 @@ struct Rig
             auto Fit=[&](Kind T,int Teeth=20)
             {
                 auto P=Make(T,Teeth);
+                P.OnStand=true;
                 if (T==Kind::Flywheel) P.Pos.X=17.;
                 P.Pos={Ground.X+(P.PlateDevice() ? 0. : P.Pos.X),Ground.Y,Ground.Z+102.};
                 if (P.PlateDevice()) {P.Pedestal=true;P.Spin=Spin;}
@@ -126,7 +137,7 @@ struct Rig
             if ((Rotor(K) && (!Fit(Kind::Bearing) || !Fit(Kind::Shaft) ||
                 !Fit(Kind::Pulley,K==Kind::Generator ? 40 : 20) ||
                 (K==Kind::Crank && !Fit(Kind::Flywheel)))) || !Fit(K))
-                return Reject(Reason::Clearance,"Stand out of range or obstructed by the rig");
+                return Reject(Reason::Clearance,"Check clearance around the stand");
             if (F.Rim && OtherRim)
             {
                 const bool Crank=K==Kind::Crank;
@@ -138,7 +149,7 @@ struct Rig
         {
             const auto& A=L.Parts[I];
             if (!F.Owns(A.Id)) continue;
-            if (!A.Fits()) return Reject(Reason::BadGeometry,"Move closer to the first stand");
+            if (!A.Fits()) return Reject(Reason::BadGeometry,"Check the stand geometry");
             for (int J=0;J<L.Count;++J)
                 if (J!=I && Compare(A,L.Parts[J]).Status==State::Block)
                     return Reject(Reason::Collision,"Moving parts would touch");
@@ -164,6 +175,45 @@ struct Rig
         Bench.Refresh(Access);
         return {Result::Committed,Reason::None,Moving ? "Stand moved" : "Stand mounted"};
     }
+    // The host checks support identity and measures each run. No extra
+    // visual cable goes in Built. Replace the whole set or change nothing.
+    Reply PatchCores(Stamp Seen,std::span<const Wire> Wires)
+    {
+        const auto Gate=Editing(Seen);
+        if (Gate.Status!=Result::Available) return Gate;
+        auto& C=Bench.C;
+        if (Bench.Previewed.Key.Sequence || Bench.Previewed.Ghost || C.WaterClock ||
+            C.Power.CellId || C.Power.StoredJ || C.Power.HeightM)
+            return Reject(Reason::Busy,"Stop and isolate the field equipment");
+        if (Count<0 || Count>Limit || Wires.size()>C.Routed.size() ||
+            Wires.size()>std::size_t(MaxWires-C.Built.Wires))
+            return Reject(Reason::Limit,"Too many field conductors");
+        for (const auto& W:Wires)
+            for (auto Item:{W.A,W.B})
+            {
+                if (IsJoint(Item)) continue;
+                const int Slot=Find(Item);
+                if (Slot<0 || Installed[Slot].Item!=Item)
+                    return Reject(Reason::BadPost,"Field terminal missing");
+            }
+        if (!Wires.empty())
+        {
+            Train Check;
+            if (!Check.Build(C.Built,-1,-1,Wires))
+                return Reject(Reason::InvalidPath,Check.Why);
+        }
+        const auto Previous=C.Cores();
+        if (std::equal(Previous.begin(),Previous.end(),Wires.begin(),Wires.end()))
+            return Reject(Reason::Unchanged,"No change to the field wiring");
+        // The supplied span may alias the current bank.
+        std::array<Wire,Train::MaxCores> Next{};
+        std::copy(Wires.begin(),Wires.end(),Next.begin());
+        C.Routed=Next;
+        C.RoutedCount=int(Wires.size());
+        C.Change(C.Built,C.Active,false);
+        Bench.Refresh(Access);
+        return {Result::Committed,Reason::None,Wires.empty() ? "Field wiring removed" : "Field wiring connected"};
+    }
     Reply RouteWire(Stamp Seen,Wire W,Layout& Next) const
     {
         const auto Gate=Editing(Seen);
@@ -175,7 +225,8 @@ struct Rig
         const double Minimum=100.*Next.LengthM(W);
         if (Minimum<=0.) return Reject(Reason::BadPost,"Choose two live binding posts");
         W.CutCm=Minimum+8.;
-        if (!Next.Connect(W)) return Reject(Reason::InvalidPath,"Repeated connection or obstructed wire");
+        if (!Next.Connect(W) || !Train::ValidCores(Next,Bench.C.Cores()))
+            return Reject(Reason::InvalidPath,"Repeated connection or obstructed wire");
         return Gate;
     }
     Reply Link(Stamp Seen,Wire W)

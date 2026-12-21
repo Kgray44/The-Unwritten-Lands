@@ -3,6 +3,7 @@
 #include "Spatial.h"
 #include "ForgeLoopArt.h"
 #include "ForgeWiringArt.h"
+#include "WinchArt.h"
 #include "StrandMesh.h"
 #include "WireContact.h"
 #include "WorkshopContinuity.h"
@@ -104,7 +105,7 @@ struct FWorkshopArt
         return false;
     }
 
-    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm,double* SlackCm=nullptr) const
+    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm,double* SlackCm=nullptr,bool* Positive=nullptr) const
     {
         if (MovingId || Shown!=C.GeometryRevision || Slot<0 || Slot>=C.Built.Wires || Slot>=MaxWires)
             return false;
@@ -113,6 +114,7 @@ struct FWorkshopArt
             !Cord.Span.LiveMesh() || !Cord.Span.LiveMesh()->IsVisible()) return false;
         PointsCm=Cord.Path;
         if (SlackCm) *SlackCm=Cord.SlackCm;
+        if (Positive) *Positive=Cord.Positive;
         const auto& Nodes=Cord.Span.Body.Nodes;
         for (int I=0;I<=WireDetail::Lead::Links;++I)
         {
@@ -309,17 +311,18 @@ private:
     }
     struct FModel
     {
-        FMesh Solid,Housing,Bulb,FlowNeedle;
+        FMesh Solid,Housing,Bulb,FlowNeedle,Fall;
         TWeakObjectPtr<UPointLightComponent> Glow;
         TWeakObjectPtr<UMaterialInstanceDynamic> Glass;
         Part Shape{};
+        bool HasLug=false;
         Slide Filament,Blade;
         double Brightness=-1.;
         int Tint=0;
         void Clear()
         {
             if (auto* Light=Glow.Get()) Light->DestroyComponent();
-            Drop(Bulb); Drop(Housing); Drop(Solid); Drop(FlowNeedle);
+            Drop(Bulb); Drop(Housing); Drop(Solid); Drop(FlowNeedle); Drop(Fall);
             *this=FModel{};
         }
     };
@@ -531,9 +534,10 @@ private:
                   const Knife& SwitchMotion,double Seconds,double Watts)
     {
         const auto& Old=Model.Shape;
-        const bool MakeBody=!Model.Solid.IsValid() || Model.Tint!=Tint || Old.Id!=P.Id ||
+        const bool Lug=P.Type==Kind::Load && C.Network.Lift.Bed>=0 && C.Network.Lift.MaxM>0.;
+        const bool MakeBody=Lug!=Model.HasLug || Old.BedRoller()!=P.BedRoller() || !Model.Solid.IsValid() || Model.Tint!=Tint || Old.Id!=P.Id ||
             Old.Type!=P.Type || Old.Teeth.Count!=P.Teeth.Count ||
-            Old.Radius!=P.Radius || Old.Length!=P.Length;
+            Old.Radius!=P.Radius || Old.Length!=P.Length || Old.PayloadKg!=P.PayloadKg;
         const bool Moved=MakeBody || Local(Old.Pos)!=Local(P.Pos) ||
             Old.Yaw!=P.Yaw || Old.Tilt!=P.Tilt || (P.PlateDevice() && Old.Spin!=P.Spin);
         const bool Spun=Moved || Old.Spin!=P.Spin;
@@ -542,7 +546,19 @@ private:
             Model.Clear();
             Model.Tint=Tint;
             Millwright::FJoinery Body,Fixture;
-            if (P.PlateDevice())
+            if (P.Type==Kind::Drum) WinchArt::Barrel(Body,P);
+            else if (P.Type==Kind::Load)
+            {
+                Millwright::FJoinery Rope;
+                WinchArt::LoadShoe(Body,Fixture,Rope,P,Lug);
+                Model.Fall=Mount(Rope,Tint);
+            }
+            else if (P.Type==Kind::Limit)
+            {
+                WinchArt::Roller(Body,Fixture,P.BedRoller());
+                DrawPosts(Body);
+            }
+            else if (P.PlateDevice())
             {
                 DrawDevice(Body,P);
                 DrawPosts(Body);
@@ -577,6 +593,7 @@ private:
             if (P.Type==Kind::Generator || P.Type==Kind::Lamp)
                 MakeGlobe(Model,P.Type==Kind::Lamp ? 5.5 : 2.7);
         }
+        Model.HasLug=Lug;
         Model.Shape=P;
         const auto Centre=Local(P.Pos);
         const auto Basis=FQuat(FVector::UpVector,P.Yaw)*FQuat(FVector::RightVector,P.Tilt);
@@ -589,7 +606,58 @@ private:
         }
         if (auto* Housing=Model.Housing.Get())
         {
-            if (P.Type==Kind::Switch)
+            if (P.Type==Kind::Load)
+            {
+                const auto& H=C.Network.Lift;
+                const auto& L=C.Built;
+                const bool Rigged=!Tint && C.Network.Valid && H.MaxM>0. && H.Drum>=0 &&
+                    H.Load>=0 && P.Id==L.Parts[H.Load].Id && Local(P.Pos)==Local(L.Parts[H.Load].Pos);
+                const double Height=Rigged ? C.Power.HeightM*100. : 0.;
+                const auto Shoe=Centre+FVector::UpVector*Height;
+                if (Moved || Model.Blade.At!=Height) Housing->SetRelativeLocationAndRotation(Shoe,Fixed);
+                Model.Blade.At=Height;
+                if (auto* Line=Model.Fall.Get())
+                {
+                    if (Show && Rigged)
+                    {
+                        const auto& Hub=L.Parts[H.Drum];
+                        const auto Exit=Local(Hub.Pos)+FVector::RightVector*
+                            (P.Pos.Y>Hub.Pos.Y ? Hub.BarrelCm : -Hub.BarrelCm);
+                        const auto Eye=Shoe+FVector::UpVector*7.8;
+                        const auto D=Exit-Eye;
+                        const FTransform Span(FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),
+                            Eye,FVector(1.,1.,D.Size()));
+                        if (!Line->GetRelativeTransform().Equals(Span)) Line->SetRelativeTransform(Span);
+                    }
+                    if (Line->IsVisible()!=(Show && Rigged)) Line->SetVisibility(Show && Rigged);
+                }
+            }
+            else if (P.Type==Kind::Limit)
+            {
+                const auto& H=C.Network.Lift;
+                // First contact is exactly 7.8 cm above the shoe and
+                // 2.5 + 1.7 cm below the limit. Follow the physical lift
+                // continuously, including a reload under the holding brake.
+                // Contact hysteresis is electrical and cannot lift the arm.
+                const double Rise=!Tint && H.Limit>=0 && H.RollerM>0. &&
+                    P.Id==C.Built.Parts[H.Limit].Id ? (C.Power.HeightM-H.RollerM)*100. : 0.;
+                constexpr double Arm=44.5-6.6,Drop=2.5;
+                const bool AtShoe=!Tint && H.Bed>=0 && H.MaxM>0. && P.Id==C.Built.Parts[H.Bed].Id;
+                const double Compression=AtShoe ? std::clamp(.8-C.Power.HeightM*100.,0.,.8) : 0.;
+                const double Goal=AtShoe ?
+                    std::asin((1.7+Compression)/std::hypot(Arm,1.7))-std::atan2(1.7,Arm) :
+                    Rise<=0. ? 0. : FMath::Min(.45,
+                    std::atan2(Drop,Arm)+std::asin(std::clamp((Rise-Drop)/std::hypot(Arm,Drop),-1.,1.)));
+                if (Moved || Model.Blade.At!=Goal)
+                {
+                    const FVector Pivot(-6.6,0.,0.);
+                    const FQuat Rotation(FVector::RightVector,Goal);
+                    Housing->SetRelativeLocationAndRotation(
+                        Centre+Fixed.RotateVector(Pivot-Rotation.RotateVector(Pivot)),Fixed*Rotation);
+                    Model.Blade.At=Goal;
+                }
+            }
+            else if (P.Type==Kind::Switch)
             {
                 const double Before=Model.Blade.At;
                 if (!Tint && SwitchMotion.Id==P.Id && SwitchMotion.Revision==C.Revision)

@@ -1,6 +1,6 @@
 # Roadmap and parallel execution
 
-> **20 December 2026 · Current forest priority.** Retain motion checks. Deliver [one sheltered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.
+> **21 December 2026 · Current forest priority.** Retain motion checks. Deliver [one towering, multilayered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.
 
 > **Project Radiance · 19 December 2026.** [One implementation lead](73-RADIANCE-INTEGRATION.md) coordinates three workstreams. First repair demonstrated motion defects. Follow with highlight recovery, valley and woodland light shafts, atmospheric particles, SDR and native HDR, then surface refinements. [Delivery order](69-RADIANCE.md) · [Original launch](75-RADIANCE-LAUNCH.md). Continue independently useful world and gameplay releases.
 
@@ -86,4 +86,4 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 ## 2026-12-19 · Project Verdant II
 
-[The Living Wilderness](54-VERDANT-II.md) expands the four original disciplines with Ecoregions, Relics and Zephyr. Prioritize different woodland identities, continuous biome transitions, canopy and missing middle layers. Advance fallen wood, shelter, sound and weather response independently. Expand proven rules to additional regions. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) to resume existing work. Core promotes bounded increments under [44](44-PRODUCTIVE-EXECUTION.md).
+[The Living Wilderness](54-VERDANT-II.md) expands the four original disciplines with Ecoregions, Relics and Zephyr. [Prioritize](54-VERDANT-II.md#delivery-order) natural enclosure per measured cost, visually distinct regions on a continuous walk and complete scenery on entry and return. Keep successful dense travel as a regression control. Defer blanket population increases, additional biome families and full succession until the current forests are visibly distinct. Advance fallen wood, shelter, sound and weather response independently. Expand proven rules to additional regions. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) to resume existing work. Core promotes bounded increments under [44](44-PRODUCTIVE-EXECUTION.md).

@@ -79,6 +79,11 @@ struct FStrandMesh
     {
         return PublishUsing(View,Origin,ShapeChanged,[this]{UploadShape();});
     }
+    // Two surveyed ground legs share a ring, with no ornamental coupling.
+    bool PublishGround(FVector Start,FVector End)
+    {
+        return PublishUsing({},{},true,[this]{UploadShape();},Start,End);
+    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // The installed bench can replace the one upload, never append another.
     // A stationary tail reuses the exact rings from the preceding publish.
@@ -97,7 +102,8 @@ struct FStrandMesh
 private:
     void UploadShape() {Mesh->UpdateMeshSection(0,Points,Normals,{},{},Tangents);}
     template<class Writer>
-    bool PublishUsing(LineV1::MeshView View,Flex::Point Origin,bool ShapeChanged,Writer&& Write)
+    bool PublishUsing(LineV1::MeshView View,Flex::Point Origin,bool ShapeChanged,Writer&& Write,
+                      FVector Start=FVector::ZeroVector,FVector End=FVector::ZeroVector)
     {
         if (!Registered.IsValid()) return false;
         // A camera change can move an otherwise sleeping span across the
@@ -127,7 +133,14 @@ private:
             if (Next.IsNearlyZero()) Next=Leaving.IsNearlyZero() ? Tangent : Leaving;
             // Transport the first frame through time, then from one
             // tangent to the next. A straight span needs no Frenet normal.
+            if (I==0 && !Start.IsNearlyZero()) Next=Start;
+            if (I==Links && !End.IsNearlyZero()) Next=End;
             Radial=Transport(Tangent,Next,Radial);
+            if (!Start.IsNearlyZero() || !End.IsNearlyZero())
+            {
+                const auto Up=FMath::Abs(Next.Z)<.97 ? FVector::UpVector : FVector::ForwardVector;
+                Radial=(Up-Next*(Next|Up)).GetSafeNormal();
+            }
             Tangent=Next;
             if (I==0) {FirstTangent=Tangent; FirstRadial=Radial;}
             Ring(I,Centre,Tangent,Radial,Displayed[I]);

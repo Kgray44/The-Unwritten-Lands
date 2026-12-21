@@ -4,6 +4,8 @@
 
 > **Forest return.** Reuse these assignments under [79](79-FOREST-INTEGRATION.md). Supply V2 crown envelopes, V3 accepted adults, V4 coverage, V5 site histories, V6 losses and V7 shelter response through existing interfaces. Keep the signed roster independent of camera and light settings.
 
+For the [scale handoff](79-FOREST-INTEGRATION.md#from-experiment-to-playable-forest), record the version, accepted IDs, changed geometry, cohort and support mapping, root and crown envelopes, attachment tests, resource cost and old-save route. A prototype multiplier cannot silently replace a physical tree. Keep disjoint lower layers and unrelated sites stable.
+
 ## Admission and ownership
 
 The seven roles extend the existing project. Reuse assigned branches, worktrees and returns. Core confirms actual base, current head, uncommitted work, scope and any exact transfer in the existing register. Expected branch names use `codex/verdant-<lowercase leaf>`. A local branch may have no GitHub counterpart. Branch existence never establishes live execution.
@@ -47,6 +49,20 @@ The following are required meanings, not a requirement for new classes, a schedu
 | Leave for a stream, marsh or ridge | Directional water, reeds, suitable insects, then exposed wind as cover drops | Prefer existing spatial sources. Verify silence at invalid sites and no double playback after return |
 
 A meadow can carry intermittent pollinators and grasses. Hardwood litter should sound different from a damp needle bed. At night reduce daytime activity and use appropriate nocturnal calls. Check left/right direction, distance falloff, rapid boundary reversal, photo mode, pause and listener changes. Evidence may use listening notes and authorized captures. A valid event counter alone cannot demonstrate an audible mix.
+
+## Joint woodland handoff
+
+Core pairs Arbor, Biosphere, Aesthetica, Optimization and Fidelity on one forest revision. Share a canopy and eye-height survey plus the player walk from [guide 59](59-VERDANT-II-QUALIFICATION.md#forest-comparison). Compare a crown-only variant with unchanged positions, a placement-only variant with unchanged assets and a combined candidate after each contribution is understood. Keep exposure and weather fixed during attribution. A fresh population needs its own identity and an explicit older-save control.
+
+| Dependency | Required handoff | If the next layer is unavailable |
+| --- | --- | --- |
+| V5 + Terra → V3 | Full regional identity, sustained community changes, ground support, dry bank clearance and holdout sites | Keep the admitted population and record the unsupported transition |
+| V2 + V3 → V4 | Actual growth envelopes, swept bounds, retained and displaced cover, verified native transforms and accepted deposits | Keep the earlier bound surface. Do not paint around a rejected candidate |
+| V6 → Core → Wilds | Installed body, footprint, entrance, resident match and complete route on one visit token | Preserve the cleared event without claiming a resident or a usable crossing |
+| Landscape → V7 + audio | Single contact trigger, location, wetness, wind and recovery, with duplicate suppression | Keep the existing movement and sound response if the cosmetic layer drops |
+| Optimization → Core | Separate request, input, worker, game-thread, upload, first visible and fully visible milestones on entry and return | Report missing markers as unmeasured and preserve affected controls |
+
+Core keeps [progress](VERDANT-PROGRESS.md) unnumbered. The [original report](VERDANT-FIELD-REVIEW-2026-12-19.md) is a historical snapshot. Reserve guide 55 for Ecoregions. Use the current delivery log and matching publication receipt to determine what players can launch.
 
 ## Delivery discipline
 

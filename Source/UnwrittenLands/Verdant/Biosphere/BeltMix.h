@@ -10,6 +10,7 @@ namespace Verdant::Biosphere::Woodland
 class BeltMix
 {
     friend class BankStand;
+    friend class Interlock;
 public:
     using Row=Belt::Row;
     static constexpr auto MaxRows=Belt::MaxRows;

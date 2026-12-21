@@ -18,6 +18,7 @@
 #include "../Verdant/Ecoregions/Neighbourhood.h"
 static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "CanopyFloor.h"
 #include "../Verdant/ValleyAudit.h"
 #include "../Verdant/Terra/WindwardCrest.h"
 #include "../Verdant/Terra/WindwardNorth.h"
@@ -52,6 +53,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #endif
 #include "Underbrush.h"
 #include "WoodlandWalk.h"
+#include "BranchFloor.h"
 
 namespace Living
 {
@@ -162,6 +164,7 @@ struct FWindwardStand
     double YoungMs=0.,YoungPeak=0.;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Living::WoodlandWalk::Record Witness;
+    Living::FBranchFloor Clearance;
     TArray<int> BatchKeys;
     TArray<FIntPoint> TrialTree;
     bool CheckTreePose=false;
@@ -199,6 +202,9 @@ struct FWindwardStand
     bool Wild=false;
     int32 Flowers=0, Beyond=0;
     int32 Spikes=0,FlowerFaces=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    Living::CanopyFloor::Study LocalFloor;
+#endif
     bool ReliefEnabled=false;
     bool RegionalTrial=false,StandTrial=false;
     int32 ReliefReads=0,ReliefMissing=0,ReliefLower=0,ReliefLift=0,ReliefKept=0;
@@ -294,6 +300,13 @@ struct FWindwardStand
              Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRelief"))) &&
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandReliefControl"));
         RegionalTrial=ReliefEnabled && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRegional"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        LocalFloor.Requested=ReliefEnabled && !RegionalTrial && Digest==Verdant::CoveSelection::Wildwood.Digest &&
+            Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyRegions")) &&
+            Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyFloor"));
+        LocalFloor.Apply=LocalFloor.Requested &&
+            !Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyFloorControl"));
+#endif
         StandTrial=RegionalTrial && Verdant::Wildwood::ReviewLayer(TEXT("V15Stand"));
         if (!Wild && (A->IsVerdantJourney() || (A->ReadyValley() && A->GetNetMode()==NM_Standalone &&
             FParse::Param(FCommandLine::Get(),TEXT("ValleyPilot")))))
@@ -820,6 +833,9 @@ struct FWindwardStand
         const int StemsHere=3+int(6.*R(4));
         const double Vigor=.75+.49*R(5);
         Living::FloorRelief::Reading Relief;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Living::FloorRelief::Reading BeforeFloor;
+#endif
         bool ReadColony=false;
         for (int K=0;K<StemsHere;++K)
         {
@@ -910,16 +926,29 @@ struct FWindwardStand
                         else if (Region)
                             Relief=Living::FloorRelief::Read(*Region,Mat->Shade,Mat->Duff,Mat->Moss);
                         else ++ReliefMissing;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                        BeforeFloor=Relief;
+                        if (LocalFloor.Requested && Region && Sources && Mat)
+                            Relief=LocalFloor.At(Owner->CanopyRegions.Get(),*WorldData,*Sources,
+                                X,Y,*Mat,*Region,*S,Relief);
+#endif
                     }
-                    const double Show=Living::FloorRelief::Height(Relief,ReliefCode,Size,Tall,Shade,
-                        [&](double Depth)
-                        {
-                            const auto Check=Mosaic::Seat(U,V,Height,.30*Size,.61,Depth,false,
-                                [this](double A,double B){return Ground(A,B);});
-                            if (Check && Check.Down<=Seat.Down) return true;
-                            ++ReliefKept;
-                            return false;
-                        });
+                    const auto Fits=[&](double Depth)
+                    {
+                        const auto Check=Mosaic::Seat(U,V,Height,.30*Size,.61,Depth,false,
+                            [this](double A,double B){return Ground(A,B);});
+                        if (Check && Check.Down<=Seat.Down) return true;
+                        ++ReliefKept;
+                        return false;
+                    };
+                    double Show=Living::FloorRelief::Height(Relief,ReliefCode,Size,Tall,Shade,Fits);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    // A shorter trial plant can fail a support the original
+                    // plant passed. Keep that original seated height on refusal.
+                    if (LocalFloor.Apply && Show==Tall && BeforeFloor.Short!=Relief.Short &&
+                        ReliefCode>504 && ReliefCode!=515 && ReliefCode!=516)
+                        Show=Living::FloorRelief::Height(BeforeFloor,ReliefCode,Size,Tall,Shade,Fits);
+#endif
                     if (Show!=Tall)
                     {
                         Target->Last().SetScale3D(FVector(Size,Size,Show));
@@ -1726,6 +1755,12 @@ struct FWindwardStand
             Boulders.Empty();
             Roots.Empty();
             WoodlandRoots.Empty();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (LocalFloor.Requested)
+                UE_LOG(LogTemp,Display,TEXT("LL_CANOPY_FLOOR apply=%d tried=%u read=%u invalid=%u candidate=%u fern_bias=%.6f short_bias=%.6f"),
+                    int(LocalFloor.Apply),LocalFloor.Tried,LocalFloor.Read,LocalFloor.Invalid,
+                    LocalFloor.Changed,LocalFloor.FernShift,LocalFloor.ShortShift);
+#endif
             if (ReliefEnabled)
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_RELIEF reads=%d missing=%d lower=%d lift=%d seat_kept=%d regional=%d"),
                     ReliefReads,ReliefMissing,ReliefLower,ReliefLift,ReliefKept,int(RegionalTrial));
@@ -2445,6 +2480,9 @@ void ULivingLandscape::Tick(float DeltaTime)
             if (Stand->Phase==FWindwardStand::Complete && !Stand->YoungPending &&
                 Verdant::Wildwood::ReviewLayer(TEXT("WoodlandWalkWitness")))
                 Stand->Witness.Step(*A);
+            if (Stand->Phase==FWindwardStand::Complete && !Stand->YoungPending && Stand->Digest==0x845b1ddbu &&
+                !Stand->Clearance.Finished && Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyClearance")))
+                Stand->Clearance.Step(*Stand);
             if (!HadCanopy && Stand->Swapped && ReviewFrame>0)
                 UE_LOG(LogTemp,Display,TEXT("LANDSCAPE swap frame=%d"),ReviewFrame-1);
 #endif

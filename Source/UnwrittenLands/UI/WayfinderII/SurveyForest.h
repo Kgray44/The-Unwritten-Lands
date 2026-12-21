@@ -386,6 +386,7 @@ struct FSurveyGrove
             Body->SetCollisionResponseToAllChannels(ECR_Ignore);
             Body->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
             Body->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+            if (&Host==&Island && Island.FirstValley) Body->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
             Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
             Body->RegisterComponent();
             if (!Body->IsRegistered() || !Body->IsPhysicsStateCreated() ||

@@ -728,13 +728,29 @@ struct FLayer
                             return Draft;
                         });
                 }
+                bool OfferSlopes=S.Owner->Recipe.BankEdition==1 && Wildwood::ReviewLayer(TEXT("WoodlandHillside"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                // Measure a final pass on the original inland stand independently
+                // of the riverbank edition. Never derive placements from the walk.
+                Nursery.GroveStudy=Nursery.Extend && S.Owner->Recipe.BankEdition==0 &&
+                    S.Owner->Recipe.ForestVersion==2 && S.Digest==0x845b1ddbu &&
+                    Trees->Snapshot()==0x7a44f0a524e30890ull &&
+                    Wildwood::ReviewLayer(TEXT("LivingCanopyGroves")) &&
+                    Wildwood::ReviewLayer(TEXT("LivingCanopyWalk")) &&
+                    !Wildwood::ReviewLayer(TEXT("WoodlandShoulderControl"));
+                if (Nursery.GroveStudy)
+                {
+                    Nursery.AddGroves=!Wildwood::ReviewLayer(TEXT("LivingCanopyGrovesControl"));
+                    OfferSlopes=Nursery.AddGroves;
+                }
+#endif
                 Nursery.Task=Async(EAsyncExecution::ThreadPool,
                     [Job=Prepared,Canopy=S.Owner->WoodlandParents,World=S.Owner->ValleyWorld,
                      Mixed=S.Owner->MidstoryStand,Ticket=Token,Extend=Nursery.Extend,
                      Shoulder=!Wildwood::ReviewLayer(TEXT("WoodlandShoulderControl")),
                      Banks=S.Owner->Recipe.BankEdition==1 && Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")),
                      Contour=Wildwood::ReviewLayer(TEXT("WoodlandBankContour")),
-                     Hills=S.Owner->Recipe.BankEdition==1 && Wildwood::ReviewLayer(TEXT("WoodlandHillside"))]()->TSharedPtr<FNursePlan>
+                     Hills=OfferSlopes]()->TSharedPtr<FNursePlan>
                     {
                         const W::Rights Prior{*Canopy,*World,Ticket,Job->Prior,*Job->Brush,
                             *Job->Young,*Job->Shade,*Job->Ferns};

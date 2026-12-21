@@ -1,5 +1,4 @@
 #pragma once
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "SurveyFoam.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -31,17 +30,26 @@ struct FSurveyRoar
         Screened=false;
     }
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     void Update(APlayerController& PC,AIsland& Island,AActor& Host,const FSurveyFoam& Foam,
                 const FVector& Origin,bool AtFalls,bool Walking,bool AtTree,float Dt)
     {
         static const bool Trial=FParse::Param(FCommandLine::Get(),TEXT("ProvinceRoar"));
-        if (!Trial) return;
+        if (Trial) Mix(PC,Island,Host,Foam,Origin,AtFalls,Walking,AtTree,Dt);
+    }
+#endif
+
+    // For an ordinary valley the resolved local listener owns the distance
+    // gate. The impact, receiving depth and registered sheet are still required.
+    void Mix(APlayerController& PC,AIsland& Island,AActor& Host,const FSurveyFoam& Foam,
+             const FVector& Origin,bool InRange,bool Walking,bool AtTree,float Dt)
+    {
         auto* World=Host.GetWorld();
         const auto& Jet=Foam.Jet;
         auto* Film=Foam.Film.Get();
         if (!World || !World->AllowAudioPlayback() || !PC.IsLocalController() ||
             PC.GetWorld()!=World || PC.GetNetMode()!=NM_Standalone || !PC.PlayerCameraManager ||
-            !Island.Riffle || Island.Ambience<=0.f || !AtFalls || !Jet.Active ||
+            !Island.Riffle || Island.Ambience<=0.f || !InRange || !Jet.Active ||
             !Film || !Film->IsRegistered() || !Film->IsVisible() || !Film->GetProcMeshSection(1) ||
             Foam.SheetPoints.Num()!=(Jet.Streams+1)*(Jet.Steps+1))
         {
@@ -103,6 +111,7 @@ struct FSurveyRoar
         const float Cutoff=FMath::Lerp(12500.f,1500.f,Cover)/(1.f+Metres*.011f);
         Loop->SetLowPassFilterFrequency(Cutoff);
         if (!Loop->IsPlaying()) Loop->Play();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Report-=Dt;
         if (Report<=0.f)
         {
@@ -111,7 +120,10 @@ struct FSurveyRoar
                 Metres,Depth,Gain,Cover,Cutoff);
             Report=.25f;
         }
+#else
+        (void)Walking;
+        (void)AtTree;
+#endif
     }
 };
 }
-#endif

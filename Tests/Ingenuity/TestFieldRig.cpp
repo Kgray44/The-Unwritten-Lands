@@ -18,6 +18,27 @@ static void Accepted(Reply R)
 
 int main()
 {
+    {
+        auto Remote=std::make_unique<Field::Rig>();
+        Remote->Open(103);
+        auto& W=Remote->Bench;
+        const auto& Seen=W.View.Seen;
+        Accepted(Remote->Mount(Seen,Kind::Switch,{33.,0.,0.}));
+        Accepted(Remote->Mount(Seen,Kind::Lamp,{10200.,-20500.,-1900.}));
+        Accepted(Remote->Mount(Seen,Kind::Crank,{-9100.,1000.,870.}));
+        CHECKED(Remote->Mount(Seen,Kind::Generator,{-9090.,1080.,870.}).Status!=Result::Committed);
+        Accepted(Remote->Mount(Seen,Kind::Generator,{-9100.,1080.,870.}));
+        CHECKED(W.C.Network.Valid && W.C.Network.Tracks[0].Engaged);
+        const auto& L=W.C.Built;
+        auto PartOnGround=L.Parts[0];
+        CHECKED(PartOnGround.OnStand && PartOnGround.Fits());
+        CHECKED(W.Preview(Remote->Access,Seen,Placement{PartOnGround}).State.Status==Result::Rejected);
+        PartOnGround=L.Parts[1];
+        PartOnGround.OnStand=false;
+        CHECKED(!PartOnGround.Fits());
+        CHECKED(Remote->Mount(Seen,Kind::Lamp,{10200.,-20500.,-1900.}).Status!=Result::Committed);
+        CHECKED(Remote->Mount(Seen,Kind::Lamp,{400001.,0.,0.}).Status!=Result::Committed);
+    }
     auto Host=std::make_unique<Field::Rig>();
     auto& R=*Host;
     R.Open(101);

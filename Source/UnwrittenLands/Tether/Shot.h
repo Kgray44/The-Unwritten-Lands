@@ -27,6 +27,34 @@ public:
     static constexpr double ReturnCmS = 4800.;
     static constexpr double Step = 1./120.;
 
+    // The sight readout and launch share exactly the same low arc. Caller
+    // supplies the checked, nonzero muzzle-to-target offset and cm units.
+    static Point LowArc(Point Offset,Point GravityCmS2,double ReachCm)
+    {
+        Point Aim = Offset;
+        for (int I=0; I<3; ++I)
+        {
+            const double T = std::min(ReachCm, Aim.Size()) / SpeedCmS;
+            Aim = Offset - GravityCmS2*(.5*T*T);
+        }
+        return Aim;
+    }
+
+    void SetFocus(bool Value)
+    {
+        FAction::SetFocus(Value);
+        if (!Focus && Closing) Release();
+    }
+
+    bool ConfirmGrip(const Line::Stamp& Expected)
+    {
+        if (!Closing || !Focus || Mode!=EStage::Seated || Driven || Borrowed ||
+            Read().Mode!=Line::Phase::Latched || Read().Current.Tag!=Expected) return false;
+        Closing=false;
+        Notify(ECue::Caught);
+        return true;
+    }
+
     Point Head{}, Facing{1.,0.,0.};
     double Age = 0.;
     const Line::State& Read() const
@@ -38,10 +66,27 @@ public:
     bool Claimed() const { return Driven && Read().Mode==Line::Phase::Latched; }
     bool InUse() const { return Borrowed; }
 
+    // Preempt even an edge already queued for the next view. A moving
+    // hook must not latch once the hands have been requested elsewhere.
+    // A seated player retains the brake and the explicit release path.
+    bool Handoff(EHandUse Use)
+    {
+        if (Use==EHandUse::Grapple) return false;
+        SetFocus(false);
+        if (Mode==EStage::Flight) Release();
+        return Mode==EStage::Ready && !Borrowed && OtherHandUse(Use);
+    }
+
+    void ApplyInput(EHandUse Use,bool Focused)
+    {
+        if (Use==EHandUse::Grapple) SetFocus(Focused);
+        else Handoff(Use);
+    }
+
     template<class Operation>
     bool ClaimLine(Line::Stamp Expected, Operation&& Begin)
     {
-        return Visit(Expected,true,Begin);
+        return Focus && Visit(Expected,true,Begin);
     }
 
     template<class Operation>
@@ -54,6 +99,7 @@ public:
     {
         Pending = false;
         if (!Loaded()) return;
+        Closing = false;
         Driven = false;
         // Transfer may have already released this exact line. Preserve its
         // last accepted sample for recall instead of releasing it twice.
@@ -104,12 +150,7 @@ public:
             return;
         }
         Acceleration = {0.,0.,Gravity};
-        Point Aim = Offset;
-        for (int I=0; I<3; ++I)
-        {
-            const double T = std::min(Reach, Aim.Size()) / SpeedCmS;
-            Aim = Offset - Acceleration*(.5*T*T);
-        }
+        const Point Aim = LowArc(Offset,Acceleration,Reach);
         Facing = Aim*(1./Aim.Size());
         Velocity = Facing*SpeedCmS;
         Age = 0.;
@@ -120,7 +161,7 @@ public:
     }
 
     template<class World>
-    void Advance(World& W, Point Muzzle, double Seconds)
+    void Advance(World& W, Point Muzzle, double Seconds, bool WaitForGrip=false)
     {
         // Movement alone owns the line clock from successful Begin until
         // release. This includes ticks between two movement substeps.
@@ -131,7 +172,7 @@ public:
             Finish(ECue::Lost);
             return;
         }
-        if (!Focus && Mode == EStage::Flight) Release();
+        if (!Focus && (Mode == EStage::Flight || Closing)) Release();
         if (Mode == EStage::Recall)
         {
             Retrieve(W,Muzzle,Seconds);
@@ -164,7 +205,7 @@ public:
             FImpact Hit;
             if (W.Sweep(Head,To,RadiusCm,Hit))
             {
-                Impact(W,Muzzle,Hit,To);
+                Impact(W,Muzzle,Hit,To,WaitForGrip);
                 return;
             }
             if ((To-Muzzle).Size() >= ReachCm)
@@ -183,15 +224,27 @@ public:
         if (!W.ClearPath(Muzzle,Head,false) || !Cord->Feed(S).Ok) Finish(ECue::Lost);
     }
 
+    // The brake has released. Change the endpoint to the free head and
+    // keep its orientation fixed until the four shoes have cleared the wood.
+    template<class World>
+    void OpenGrip(World& W,Point Muzzle)
+    {
+        if (Mode!=EStage::Recall || Borrowed || Driven || !Cord) return;
+        auto S=Next(Muzzle);
+        SwapHead(S,Hook(S.Tag.Identity));
+        if (!Line::Detail::WorldPoint(Muzzle) || !W.ClearPath(Muzzle,Head,false) ||
+            !Cord->Recall(S).Ok) Finish(ECue::Returned);
+    }
+
 private:
     std::optional<Line::Line> Cord;
     Point Acceleration{}, Velocity{};
-    bool Driven = false, Borrowed = false;
+    bool Driven = false, Borrowed = false, Closing = false;
 
     template<class Operation>
     bool Visit(Line::Stamp Expected, bool Starting, Operation& Use)
     {
-        if (Borrowed || Driven==Starting || Mode!=EStage::Seated ||
+        if (Closing || Borrowed || Driven==Starting || Mode!=EStage::Seated ||
             Read().Mode!=Line::Phase::Latched || Expected!=Read().Current.Tag) return false;
         const auto Before = Read().Current;
         Borrowed = true;
@@ -214,7 +267,8 @@ private:
         }
         // A refused Begin leaves the light catch alone. Failed movement
         // after a successful Begin can never fall back to unpowered Idle.
-        if (Starting && Now==Before) Driven = Keep;
+        if (Starting && Keep && !Focus) Release();
+        else if (Starting && Now==Before) Driven = Keep;
         else if (Starting || !Keep) Release(ECue::Lost);
         return Driven;
     }
@@ -225,6 +279,7 @@ private:
 
     void Finish(ECue Why)
     {
+        Closing = false;
         Driven = false;
         Cord->Destroy(Read().Current.Tag.Identity);
         Cord.reset();
@@ -246,7 +301,7 @@ private:
     }
 
     template<class World>
-    void Impact(World& W, Point Muzzle, const FImpact& Hit, Point To)
+    void Impact(World& W, Point Muzzle, const FImpact& Hit, Point To,bool WaitForGrip)
     {
         const Point Segment = To-Head;
         const double Along = std::clamp((Hit.Centre-Head).Dot(Segment) /
@@ -278,7 +333,11 @@ private:
             Facing = Hit.Normal*(-1.);
             Mode = EStage::Seated;
             Age = 0.;
-            Notify(ECue::Caught);
+            // The host may have selected the fixed head instead of the
+            // folding clamp at impact. Only a real clamp waits for a lock.
+            if constexpr (requires { W.GripSelected(); }) WaitForGrip=W.GripSelected();
+            Closing=WaitForGrip;
+            if (!Closing) Notify(ECue::Caught);
             return;
         }
 

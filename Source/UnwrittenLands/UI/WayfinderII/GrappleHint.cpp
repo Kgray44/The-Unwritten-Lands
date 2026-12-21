@@ -59,7 +59,15 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         using Direction=GrappleMovement::Approach;
         const auto Step=PC.KeyLabel(EKeys::W);
         const auto Lower=PC.KeyLabel(EKeys::S);
-        switch (View.Approach)
+        if (View.Tree || View.Field)
+        {
+            Phase=View.Obstructed ? TEXT("Path blocked") : View.AtHook ? TEXT("At hook") :
+                View.Winding ? TEXT("Pulling") : TEXT("Brake");
+            Recall=true;
+            Control=View.AtHook ? Lower+TEXT("  Lower") :
+                Fire()+(View.Winding ? TEXT("  Brake     ") : TEXT("  Resume     "))+Lower+TEXT("  Lower");
+        }
+        else switch (View.Approach)
         {
         case Direction::AtLip:
             Control=Step+TEXT("   Step onto deck");
@@ -84,14 +92,16 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     }
     else if (View.Stage==Stage::Flight)
     {
-        Phase=TEXT("Hook in flight");
+        Phase=View.Tree ? TEXT("Fitting trunk grip") : TEXT("Hook in flight");
         Recall=true;
     }
     else if (View.Stage==Stage::Seated)
     {
-        Phase=TEXT("Hook caught");
+        Phase=View.Tree ? TEXT("Trunk grip locked") : TEXT("Hook caught");
         Recall=true;
-        if (View.CanWind)
+        if (View.CanWind && (View.Tree || View.Field))
+            Control=Fire()+TEXT("   Pull to hook");
+        else if (View.CanWind)
             Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
                 Fire()+TEXT("   Hold to climb");
         else if (View.Reason.IsEmpty())
@@ -99,14 +109,8 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     }
     else if (View.Stage==Stage::Ready)
     {
-        Phase=View.AtBeam ? TEXT("Aim up at the middle of the brass beam") :
-            (!View.Landing.IsEmpty() ? *View.Landing : TEXT("Grapple"));
-        if (View.Raised && View.AtBeam)
-            Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
-        else if (!View.AtBeam)
-            Control=(View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim"))+
-                TEXT("    Only the brass beam can lift you");
-        else Control=TEXT("Hold ")+Aim()+TEXT(" to aim");
+        Phase=!View.Landing.IsEmpty() ? *View.Landing : TEXT("Field winch");
+        Control=(View.Raised ? FString() : Aim()+TEXT(" aim    "))+Fire()+(View.AtBeam ? TEXT(" hold to climb") : TEXT(" fire and pull"));
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }
     else return;
@@ -131,6 +135,17 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     auto* Font=GEngine->GetMediumFont();
     if (!Font || !(S>0.f)) return;
     // Keep the centre clear so the player can see what the hook will hit.
+    // Bracket a solid target in range. The seated sight is reserved for
+    // physical contact, and the centre remains unobstructed throughout.
+    if (View.InRange)
+    {
+        for (const float Sign : {-1.f,1.f})
+        {
+            const float Y=H*.5f+Sign*12.f*S;
+            HUD.DrawLine(W*.5f-5.f*S,Y,W*.5f+5.f*S,Y,Ink.Deep,4.f*S);
+            HUD.DrawLine(W*.5f-5.f*S,Y,W*.5f+5.f*S,Y,Ink.Brass,2.f*S);
+        }
+    }
     if (View.PracticePoint && View.Neutral && !View.Crossing)
     {
         FVector2D Target;

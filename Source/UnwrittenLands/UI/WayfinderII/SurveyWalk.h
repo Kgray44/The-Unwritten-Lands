@@ -44,6 +44,11 @@ struct FSurveyRelief
     bool Prepare(const Verdant::Province::Chart& Layout,const Land::Ground& Ground,bool UsePlunge,const Keep& Current)
     {
         Grid.Select(Ground,Layout);
+        return BuildSelected(Ground,UsePlunge,Current);
+    }
+    template<class Keep>
+    bool BuildSelected(const Land::Ground& Ground,bool UsePlunge,const Keep& Current)
+    {
         Shingle=!FParse::Param(FCommandLine::Get(),TEXT("NoProvinceShingle"));
         const int32 Budget=Grid.Fine*289+33400;
         if (!Current() || Budget>420000) return false;
@@ -447,17 +452,25 @@ struct FSurveyWalk
         TArray<int32> Owner,LocalBase;
         static constexpr int Side=Land::Survey::Grid::N/4;
         int Next=0;
+        FVector WorldOrigin=FVector::ZeroVector;
+        TWeakObjectPtr<AActor> OwnerActor;
         bool Complete() const {return Next==Side*Side && Pieces.Num()>0;}
-        bool Register(AActor& Host,const FSurveyRelief& Shape,double Until)
+        bool Register(AActor& Host,const FSurveyRelief& Shape,double Until,FVector Anchor,bool Fence=false)
         {
             using GridType=Land::Survey::Grid;
+            // Every batch of a single cook uses one origin. A normal
+            // Province need not occupy the survey's displaced coordinates.
+            if (Anchor.ContainsNaN() || !IsValid(&Host)) return false;
+            if (Next && (OwnerActor.Get()!=&Host || Anchor!=WorldOrigin)) return false;
             if (!Next)
             {
+                WorldOrigin=Anchor;
+                OwnerActor=&Host;
                 Owner.Init(INDEX_NONE,GridType::N*GridType::N);
                 LocalBase=Owner;
             }
-            TArray<FVector> P;
-            TArray<int32> F;
+            TArray<FVector> P,Rim;
+            TArray<int32> F,Sides;
             P.Reserve(16*289);
             F.Reserve(16*1536);
             while (Next<Side*Side)
@@ -465,7 +478,7 @@ struct FSurveyWalk
                 if (FPlatformTime::Seconds()>=Until) return true;
                 const int X=4*(Next%Side),Y=4*(Next/Side);
                 ++Next;
-                P.Reset(); F.Reset();
+                P.Reset(); F.Reset(); Rim.Reset(); Sides.Reset();
                 for (int J=Y;J<Y+4;++J) for (int I=X;I<X+4;++I)
                 {
                     if (!Shape.Grid.Dense(I,J)) continue;
@@ -486,11 +499,29 @@ struct FSurveyWalk
                         const int K=First+V*17+U;
                         F.Append({K,K+17,K+1,K+18,K+1,K+17});
                     }
+                    // The invisible play boundary blocks the pawn alone.
+                    // Keep it out of both sight traces and terrain addresses.
+                    if (Fence)
+                    {
+                        const auto Edge=[&](int A,int Step){
+                            for (int L=0;L<16;++L)
+                            {
+                                const int U=A+L*Step,V=U+Step,W=Rim.Num();
+                                const FVector Top(0.,0.,1800.);
+                                Rim.Append({P[U],P[V],P[U]+Top,P[V]+Top});
+                                Sides.Append({W,W+1,W+2,W+2,W+1,W+3});
+                            }
+                        };
+                        if (!Shape.Grid.Dense(I-1,J)) Edge(First,17);
+                        if (!Shape.Grid.Dense(I+1,J)) Edge(First+288,-17);
+                        if (!Shape.Grid.Dense(I,J-1)) Edge(First+16,-1);
+                        if (!Shape.Grid.Dense(I,J+1)) Edge(First+272,1);
+                    }
                 }
                 if (!F.Num()) continue;
                 auto* Piece=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
                 Piece->SetAbsolute(true,true,true);
-                Piece->SetWorldLocation(Origin());
+                Piece->SetWorldLocation(WorldOrigin);
                 Piece->SetCanEverAffectNavigation(false);
                 Piece->SetVisibility(false);
                 Piece->SetCollisionObjectType(ECC_WorldStatic);
@@ -498,14 +529,33 @@ struct FSurveyWalk
                 Piece->SetCollisionResponseToAllChannels(ECR_Ignore);
                 Piece->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
                 Piece->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+                if (Fence) Piece->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
                 Piece->SetGenerateOverlapEvents(false);
                 Piece->bUseAsyncCooking=false;
                 Piece->bUseComplexAsSimpleCollision=true;
                 Piece->CreateMeshSection_LinearColor(0,P,F,{},{},{},{},true);
                 Piece->RegisterComponent();
                 if (!Piece->IsRegistered() || !Piece->IsPhysicsStateCreated() ||
-                    !Piece->GetComponentLocation().Equals(Origin(),.001)) return false;
+                    !Piece->GetComponentLocation().Equals(WorldOrigin,.001)) return false;
                 Pieces.Add(Piece);
+                if (!Sides.IsEmpty())
+                {
+                    auto* Limit=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
+                    Limit->SetAbsolute(true,true,true);
+                    Limit->SetWorldLocation(WorldOrigin);
+                    Limit->SetCanEverAffectNavigation(false);
+                    Limit->SetVisibility(false);
+                    Limit->SetCollisionObjectType(ECC_WorldStatic);
+                    Limit->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                    Limit->SetCollisionResponseToAllChannels(ECR_Ignore);
+                    Limit->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+                    Limit->SetGenerateOverlapEvents(false);
+                    Limit->bUseAsyncCooking=false;
+                    Limit->bUseComplexAsSimpleCollision=true;
+                    Limit->CreateMeshSection_LinearColor(0,Rim,Sides,{},{},{},{},true);
+                    Limit->RegisterComponent();
+                    if (!Limit->IsRegistered() || !Limit->IsPhysicsStateCreated()) return false;
+                }
             }
             return Pieces.Num()>0;
         }
@@ -518,7 +568,7 @@ struct FSurveyWalk
             auto* Piece=Pieces[Owner[Cell]].Get();
             if (!Piece || !Piece->IsRegistered() || !Piece->IsPhysicsStateCreated() ||
                 Piece->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
-                !Piece->GetComponentLocation().Equals(Origin(),.001)) return nullptr;
+                !Piece->GetComponentLocation().Equals(WorldOrigin,.001)) return nullptr;
             Index=LocalBase[Cell]+6*(16*(V%16)+U%16)+3*(Step<0);
             return Piece->GetProcMeshSection(0);
         }
@@ -554,7 +604,7 @@ struct FSurveyWalk
             if (!Surfaces.IsValidIndex(Ref.Patch)) return {};
             auto* Registered=Surfaces[Ref.Patch].Get();
             if (!Registered || !Registered->IsRegistered() ||
-                !Registered->GetComponentLocation().Equals(Origin(),.001)) return {};
+                !Registered->GetComponentLocation().Equals(Support.WorldOrigin,.001)) return {};
             const auto* Rock=Registered->GetProcMeshSection(Ref.Cliff ? 2 : 0);
             if (!Rock || !Rock->ProcIndexBuffer.IsValidIndex(I+2)) return {};
             int Local=0;
@@ -930,13 +980,14 @@ struct FSurveyWalk
     // Batch at component boundaries. A single Chaos cook or render section
     // can exceed the time slice. Publish the view only on final success.
     bool Prepare(const Verdant::Province::Chart& Layout,const Land::Ground& Ground,
-                 const FSurveyRelief& Shape,const std::atomic_bool& Cancelled,uint64 Ticket,uint32 Recipe,FString& Info)
+                 const FSurveyRelief& Shape,const std::atomic_bool& Cancelled,uint64 Ticket,uint32 Recipe,FString& Info,AIsland* Valley=nullptr)
     {
-        auto* Camera=Eye.Get();
-        if (!Camera || !Source.IsValid() || !Player.IsValid() || !Previous.IsValid()) return false;
+        AActor* Camera=Valley ? static_cast<AActor*>(Valley) : Eye.Get();
+        const FVector Anchor=Valley ? Valley->GetActorLocation() : Origin();
+        if (!Camera || !Source.IsValid() || !Player.IsValid() || (!Valley && !Previous.IsValid())) return false;
         auto& PC=*Player.Get();
         auto& Island=*Source.Get();
-        if (!PC.PlayerCameraManager || PC.GetViewTarget()!=Previous.Get() ||
+        if (!PC.PlayerCameraManager || (!Valley && PC.GetViewTarget()!=Previous.Get()) ||
             PC.GetWorld()!=Camera->GetWorld() || PC.GetWorld()!=Island.GetWorld() ||
             !Island.TerrainMaterial || !Island.OceanMaterial || (Shape.Jet.Active && !Island.SprayMaterial)) return false;
         if (LastPrepare==GFrameCounter) return true;
@@ -951,7 +1002,7 @@ struct FSurveyWalk
         if (Batches==0) Prefetch(Shape);
         if (!Bed.Complete())
         {
-            if (!Bed.Register(*Camera,Shape,Until)) return false;
+            if (!Bed.Register(*Camera,Shape,Until,Anchor,Valley!=nullptr)) return false;
             Info=FString::Printf(TEXT("Checking footing   ·   %d terrain sections"),Bed.Pieces.Num());
             Account();
             return true;
@@ -999,7 +1050,7 @@ struct FSurveyWalk
                     for (const auto& Area:Shape.Patches) Covers+=Area.Gravel;
                     UE_LOG(LogTemp,Display,TEXT("PROVINCE_SHINGLE material=%d vertices=%d"),int(Sediment.IsValid()),Covers);
                 }
-                if ((SurfaceArt & WithRock) && !Shape.Crags.Mount(*Camera,Origin(),Bedrock.Get(),Scarp)) return false;
+                if ((SurfaceArt & WithRock) && !Shape.Crags.Mount(*Camera,Anchor,Bedrock.Get(),Scarp)) return false;
                 UMaterialInterface* PoolParent=Island.OceanMaterial.Get();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                 PoolParent=Radiance::FallSurface(*Camera->GetWorld(),PoolParent,Shape.Grid.Fall.has_value());
@@ -1014,7 +1065,7 @@ struct FSurveyWalk
                 const auto& Patch=Shape.Patches[Floor.Num()];
                 auto* Mesh=NewObject<UProceduralMeshComponent>(Camera,NAME_None,RF_Transient);
                 Mesh->SetAbsolute(true,true,true);
-                Mesh->SetWorldLocation(Origin());
+                Mesh->SetWorldLocation(Anchor);
                 Mesh->SetCanEverAffectNavigation(false);
                 Mesh->SetGenerateOverlapEvents(false);
                 Mesh->SetCollisionObjectType(ECC_WorldStatic);
@@ -1078,11 +1129,12 @@ struct FSurveyWalk
             }
             Contact={Layout.Signature(),Ground.Digest(),Shape.Grove.Fingerprint*1099511628211ull+Shape.UpperGrove.Fingerprint,Forest::StaticWater};
             HasFalls=FContact{Shape,Floor,Ground,Contact,Bed}.Approach(Layout);
-            if ((HasFalls || Shape.Jet.Active) && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")))
+            if (Valley && (!HasFalls || !Shape.Jet.Active || !Shape.UpperGrove.Owners)) return false;
+            if (!Valley && (HasFalls || Shape.Jet.Active) && !FParse::Param(FCommandLine::Get(),TEXT("NoProvinceFoam")))
             {
                 const bool Rendered=Foam.Prepare(Shape,Ground);
                 if (Shape.Jet.Active && !Rendered) return false;
-                if (Foam.Rebound.Enabled() && !Foam.Jet.IndexPool(Floor,Origin(),Pool.Get(),unsigned(Ground.Seed())))
+                if (Foam.Rebound.Enabled() && !Foam.Jet.IndexPool(Floor,Anchor,Pool.Get(),unsigned(Ground.Seed())))
                 {
                     // Keep the verified split waterfall on an unusual pool.
                     // The new mist needs a complete receiving surface.
@@ -1098,9 +1150,9 @@ struct FSurveyWalk
         {
             if (!StartTrees.Done)
             {
-                if (!Shape.Grove.Install(*Camera,Island,Origin(),StartTrees,Until)) return false;
+                if (!Shape.Grove.Install(*Camera,Island,Anchor,StartTrees,Until)) return false;
             }
-            else if (!Shape.UpperGrove.Install(*Camera,Island,Origin(),BankTrees,Until)) return false;
+            else if (!Shape.UpperGrove.Install(*Camera,Island,Anchor,BankTrees,Until)) return false;
             Info=FString::Printf(TEXT("Preparing the forest   ·   %d of %d trees"),
                 StartTrees.Tree+BankTrees.Tree,Shape.Grove.Trees.Num()+(HasFalls ? Shape.UpperGrove.Trees.Num() : 0));
             Account();
@@ -1126,11 +1178,11 @@ struct FSurveyWalk
             const auto& Run=Index ? BankTrees : StartTrees;
             const auto Gate=FSurveyGrove::Access(Layout,Ground,Cancelled,Ticket,Recipe,Shape.Grid.Fall);
             const FContact Map{Shape,Floor,Ground,Contact,Bed};
-            const bool Shown=Lower[Index].Install(*Camera,Island,Origin(),Map,*Grove.Lower,Grove.Fingerprint,[&]{
+            const bool Shown=Lower[Index].Install(*Camera,Island,Anchor,Map,*Grove.Lower,Grove.Fingerprint,[&]{
                 auto* G=Run.GrassHost.Get();
                 if (!G || G->GetOwner()!=Camera || !G->IsRegistered() || !Run.Done ||
                     G->GetInstanceCount()!=Grove.Field.Num() || G->GetStaticMesh()!=Island.Grass.Get() ||
-                    !G->GetComponentTransform().Equals(FTransform(Origin()),.001)) return false;
+                    !G->GetComponentTransform().Equals(FTransform(Anchor),.001)) return false;
                 for (int32 I=0;I<Grove.Field.Num();++I)
                 {
                     FTransform Actual;
@@ -1153,6 +1205,13 @@ struct FSurveyWalk
             Layout.Seed,Shape.Grid.Fine,int(Shape.Grid.Fall.has_value()),int(HasFalls));
         for (const auto& Registered:Floor)
             if (!Registered.IsValid() || !Registered->IsRegistered()) return false;
+        if (Valley)
+        {
+            // The mode owns the first possession. No survey camera or visitor.
+            Ready=StartTrees.Done && BankTrees.Done && Bed.Complete();
+            Account();
+            return Ready;
+        }
         if (!Stand(Ground,Shape,{P.X,P.Y},true)) return false;
         Look=FRotator(-9.,FMath::RadiansToDegrees(FMath::Atan2(Layout.Main[5].Y-P.Y,Layout.Main[5].X-P.X)),0.);
         if (Requested)

@@ -5,7 +5,7 @@
 | Permanent comparison scene | Visible acceptance | Gameplay/motion |
 |---|---|---|
 | Mountain overlook | Distinct ridges, credible scale/strata, horizon/atmospheric layering, no noise repetition | Approach/crest, turn, distant continuity |
-| Dense forest | Natural canopy, real silhouettes, layered vegetation, roots, shadows and wind | First/third person walk, stop, rapid 180, return |
+| Dense forest | Full explorer beside a dominant tree, supported roots, intermediate layers, filtered shafts and a legible clearing | [Scale and canopy walk](80-FOREST-QUALIFICATION.md#compare-tree-size-before-lighting) in both perspectives, stop, rapid 180, return |
 | Riverbank/ford | Coherent bed/banks, material wetness and plants, rock contact and plausible flow | Walk bank, safe ford, water query/contact, reverse |
 | Meadow | Uneven clusters, grass morphology and flowers, organic forest transition | Sprint out/return, visible readiness, no pop-in |
 | Forest floor/cliff detail | Soil grains, leaves, litter, fractures, moss, fine material texture and actual anchors | Close view, edge-on, photo, walk collision |

@@ -174,7 +174,7 @@ void SWayfinderMenu::Compose()
     ChangeStatus.Reset();
     SettingsKeys.Reset();
     if (InSettings()) { ComposeSettings(); return; }
-    if (Page==EFieldPage::Home && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
+    if (Page==EFieldPage::Home && (!Session->Island() || !Session->Island()->FirstValley) && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
     {
         if (Session->FrontDoor) ComposeLanding();
         else
@@ -183,7 +183,7 @@ void SWayfinderMenu::Compose()
         }
         return;
     }
-    if (Page==EFieldPage::Valleys && (Rows.Num()==10 || Rows.Num()==11)) { ComposeSpread(true); return; }
+    if (Page==EFieldPage::Valleys && (Rows.Num()>=10 && Rows.Num()<=12)) { ComposeSpread(true); return; }
     if (Page==EFieldPage::Journal && Folio && !FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal")))
     { ComposeJournal(); return; }
     const auto* HUD = Session->HUD.Get();

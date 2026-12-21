@@ -85,6 +85,49 @@ void Return(FShot& S,Bank& W)
     CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Returned && !S.Read().Live());
 }
 
+// A real low arc and swept sphere against a wall or horizontal ground.
+// A declined clamp must not leave the fixed head waiting for its motor.
+struct Solid : Bank
+{
+    Point Target{},Normal{};
+    bool Grip=false;
+    bool GripSelected() const { return Grip; }
+    Point Sight(Point,Point) const { return Target; }
+    bool Sweep(Point A,Point B,double R,FImpact& Hit)
+    {
+        const double D=(A-Target).Dot(Normal)-R;
+        const double V=(A-B).Dot(Normal);
+        if (V<=0. || D<0. || D>V) return false;
+        const Point C=A+(B-A)*(D/V);
+        Seat=C-Normal*R;
+        Hit={C,Seat,Normal,false};
+        return true;
+    }
+};
+void FieldHits()
+{
+    for (double Hz:{24.,30.,60.,120.})
+    for (const Point Offset:{Point{200,0,-160},Point{650,0,-160},Point{1600,0,-160},
+        Point{2350,0,-160},Point{300,0,-60},Point{600,0,0},Point{600,0,900},Point{500,0,2200}})
+    {
+        FShot S;
+        Solid W;
+        W.Target=Muzzle+Offset;
+        W.Normal=Offset.Z==-160. ? Point{0,0,1} : Point{-1,0,0};
+        S.SetFocus(true);
+        S.Raise(true);
+        CHECK(S.Trigger(true));
+        S.Launch(W,Key,TestMount,Muzzle,Offset*(1./Offset.Size()),-980.,24.);
+        for (int I=0;I<150 && S.Mode==EStage::Flight;++I)
+            S.Advance(W,Muzzle,1./Hz,true);
+        CHECK(S.Mode==EStage::Seated && S.Cue==ECue::Caught && S.Head==W.Seat);
+        S.Advance(W,Muzzle,1./Hz);
+        CHECK(S.Mode==EStage::Seated);
+        ++W.Revision;
+        S.Advance(W,Muzzle,1./Hz);
+        CHECK(S.Mode==EStage::Ready && S.Cue==ECue::Lost);
+    }
+}
 Point Crossing(double Step)
 {
     FShot S;
@@ -268,6 +311,7 @@ void Measure()
 
 int main()
 {
+    FieldHits();
     const auto A30=Crossing(1./30.);
     for (double Step : {1./60.,1./120.,0.}) CHECK((A30-Crossing(Step)).Size()<.02);
     Rejections();

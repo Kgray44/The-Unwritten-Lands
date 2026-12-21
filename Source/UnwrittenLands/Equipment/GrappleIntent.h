@@ -3,7 +3,19 @@
 
 namespace GrappleMovement
 {
-// A tap seats the hook. Only the continuous press that actually fired it
+// An accepted shot carries a single wind request through flight and grip
+// closure. Only a new press toggles it. A cancelled flight never rearms.
+class FieldGesture
+{
+    bool Requested=false;
+public:
+    void Fire(bool Accepted) { Requested=Accepted; }
+    void Toggle() { Requested=!Requested; }
+    void Stop() { Requested=false; }
+    bool Winding() const { return Requested; }
+};
+
+// Practice beam only. A tap seats the hook. Only the continuous press that actually fired it
 // can request powered travel. The host still has to admit the load.
 class PullGesture
 {

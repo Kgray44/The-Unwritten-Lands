@@ -36,6 +36,8 @@ public:
     bool OwnsView(const APlayerController& PC) const;
     void Leave();
     void RecheckSite();
+    uint64 WireBinding(const APlayerController& PC) const;
+    bool CancelWire(APlayerController& PC,uint64 Binding);
     bool OfferControl(APlayerController& PC,WayfinderII::FDeviceView& Offer);
     FReply UseControl(APlayerController& PC,const WayfinderII::FDeviceView& Seen);
     FTransform Frame() const;

@@ -7,10 +7,13 @@
 #include "Camera/PlayerCameraManager.h"
 #include "../WoodlandDisplay.h"
 #include "Walk.h"
+#include "../../../../Tests/Landscape/CanopyWalk.h"
+#include "../../../../Tests/Landscape/CanopyLight.h"
 #include "Pinch.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Presentation.h"
+#include "LivingCanopyResponse.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -46,6 +49,8 @@ struct Trial
     double RecordStart=0.;
     // Paired visual survey only. The pawn, route and physical tests stay live.
     bool Panorama=false;
+    TWeakObjectPtr<UDirectionalLightComponent> DayKey;
+    bool LightPair=false;
     unsigned Bearing=0;
     double TurnStart=0.;
     FVector ReferenceEye=FVector::ZeroVector,ReferenceCenter=FVector::ZeroVector;
@@ -167,6 +172,19 @@ struct Trial
         const auto L=Present(W,T,Feet.X,Feet.Y,
             {Airflow.X,Airflow.Y,Island->RainAt(Pawn->GetActorLocation(),Clock)},Island->RegionalProfiles(),{},Grouped);
         if (!G || !C || !L) return false;
+        if (Wildwood::ReviewLayer(TEXT("LivingCanopyRegions")))
+        {
+            const auto Regions=Island->CanopyRegions;
+            if (!Regions) return false;
+            const auto Plot=Regions->At(W,T,Q.X,Q.Y,Island->RegionalProfiles());
+            const auto Sole=Regions->At(W,T,Feet.X,Feet.Y,Island->RegionalProfiles());
+            if (!Plot || !Sole) return false;
+            UE_LOG(LogTemp,Display,TEXT("CANOPY_STOP digest=%08x snapshot=%016llx survey=%u reverse=%d stop=%u vertex=%u x=%d y=%d class=%u density=%.6f release=%.6f ground=%.6f spruce=%.6f mature=%.6f young=%.6f sapling=%.6f opening=%.6f dated=%d soleClass=%u soleDensity=%.6f"),
+                Path.Digest,uint64(T.Snapshot()),unsigned(Path.Area),int(Reverse),Stop,Vertex,Q.X,Q.Y,
+                unsigned(Plot->Kind),Plot->Density,LivingCanopy::Release(*Plot),Plot->Understory,
+                Plot->Evergreen,Plot->Mature,Plot->Young,Plot->Sapling,Plot->Opening,int(Plot->Dated),
+                unsigned(Sole->Kind),Sole->Density);
+        }
         const auto Lead=std::max_element(C->Weights.begin(),C->Weights.end());
         bool Witness=false;
 #if __has_include("../../Landscape/FloorStation.h")
@@ -186,7 +204,7 @@ struct Trial
             const FVector Local=Origin.InverseTransformPosition(Eye);
             UE_LOG(LogTemp,Display,TEXT("V15_VIEW stop=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
                 Stop,Local.X,Local.Y,Local.Z,Look.Pitch,Look.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
-            FScreenshotRequest::RequestScreenshot(false);
+            if (!Wildwood::ReviewLayer(TEXT("CanopyPace"))) FScreenshotRequest::RequestScreenshot(false);
         }
         ++Visits;
         return true;
@@ -239,15 +257,27 @@ struct Trial
                 return TEXT("drift");
             if (Bearing)
             {
-                // Four more directions from the same first-person eye, then
+                // Look around from the same first-person eye, then
                 // restore the incoming heading before releasing movement.
                 if (Move->Velocity.Size()>=1.) return TEXT("view-motion");
                 FRotator Aim=BearingToTarget();
                 if (Bearing==1) Aim.Pitch=88.;
                 else if (Bearing<5) Aim.Yaw+=90.*(Bearing-1);
+                else if (LightPair && (Bearing==5 || Bearing==6))
+                {
+                    if (!DayKey.IsValid()) return TEXT("day-key");
+                    Aim=(-DayKey->GetForwardVector()).Rotation();
+                    // Same elevation, opposite azimuth. Compare the two bright
+                    // canopy edges without tipping the second view into the soil.
+                    if (Bearing==6) Aim.Yaw+=180.;
+                }
                 Aim.Normalize();
                 Controller->SetControlRotation(Aim);
-                if (Time-TurnStart<.375 || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
+                // A single extra second under the initial crown for a 24 Hz motion comparison.
+                // Keep the same view and all live floor tests until the scheduled still.
+                const bool HoldCrown=Bearing==1 && unsigned(*Pending)==0 && !Reverse &&
+                    Wildwood::ReviewLayer(TEXT("CanopyReel"));
+                if (Time-TurnStart<(HoldCrown ? 1.375 : .375) || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
                 FVector Eye;
                 FRotator Actual;
                 Controller->GetPlayerViewPoint(Eye,Actual);
@@ -255,12 +285,15 @@ struct Trial
                 if (FVector::Dist(Center,ReferenceCenter)>1. ||
                     FVector::Dist(FacingOffset(Eye,Center,Actual.Yaw),ReferenceEye)>3.)
                     return TEXT("view-origin");
-                if (Bearing<5)
+                if (LightPair && (Bearing==1 || Bearing==5 || Bearing==6) &&
+                    !Living::CanopyWalk::LogLight(*Island.Get(),Path,unsigned(*Pending),Bearing,Reverse,
+                        Feet,Eye,Actual,DayKey.Get())) return TEXT("day-receipt");
+                if (Bearing<(LightPair ? 7u : 5u))
                 {
                     const FVector Local=Origin.InverseTransformPosition(Eye);
                     UE_LOG(LogTemp,Display,TEXT("DEEP_VIEW stop=%u view=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
                         unsigned(*Pending),Bearing,Local.X,Local.Y,Local.Z,Actual.Pitch,Actual.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
-                    FScreenshotRequest::RequestScreenshot(false);
+                    if (!Wildwood::ReviewLayer(TEXT("CanopyPace"))) FScreenshotRequest::RequestScreenshot(false);
                     ++Bearing;
                     TurnStart=Time;
                     return nullptr;
@@ -372,12 +405,24 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         return true;
     }
     const bool Back=Command.EndsWith(TEXT("Reverse"));
-    const bool Hold=Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
+    const unsigned Arm=Command==(Back ? TEXT("V15CanopyAReverse") : TEXT("V15CanopyA")) ? 1u :
+        Command==(Back ? TEXT("V15CanopyBReverse") : TEXT("V15CanopyB")) ? 2u :
+        Command==(Back ? TEXT("V15CanopyCReverse") : TEXT("V15CanopyC")) ? 3u :
+        Command==(Back ? TEXT("V15CanopyDReverse") : TEXT("V15CanopyD")) ? 4u :
+        Command==(Back ? TEXT("V15CanopyCheckReverse") : TEXT("V15CanopyCheck")) ? 5u :
+        Command==(Back ? TEXT("V15CanopyWestReverse") : TEXT("V15CanopyWest")) ? 6u :
+        Command==(Back ? TEXT("V15CanopyBendReverse") : TEXT("V15CanopyBend")) ? 7u : 0u;
+    const auto* Slice=Living::CanopyWalk::Find(Arm,Island.Digest);
+    if (Arm && (!Slice || !Wildwood::ReviewLayer(TEXT("LivingCanopyWalk")) ||
+        Wildwood::ReviewLayer(TEXT("V15Listen")))) return false;
+    const bool Hold=Slice ? Slice->Area==Traverse::Survey::Holdout :
+        Command==(Back ? TEXT("V15HoldoutReverse") : TEXT("V15Holdout"));
     using Traverse::Bypass;
-    const auto Side=Command==(Back ? TEXT("V15PrimaryShelfReverse") : TEXT("V15PrimaryShelf")) ? Bypass::Shelf :
+    const auto Side=Slice ? Slice->Side :
+        Command==(Back ? TEXT("V15PrimaryShelfReverse") : TEXT("V15PrimaryShelf")) ? Bypass::Shelf :
         Command==(Back ? TEXT("V15PrimaryNorthReverse") : TEXT("V15PrimaryNorth")) ? Bypass::North :
         Command==(Back ? TEXT("V15PrimarySouthReverse") : TEXT("V15PrimarySouth")) ? Bypass::South : Bypass::None;
-    if (!Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
+    if (!Slice && !Hold && Side==Bypass::None && Command!=(Back ? TEXT("V15PrimaryReverse") : TEXT("V15Primary"))) return false;
     auto* Walker=PC.GetCharacter();
     const auto* Cap=Walker ? Walker->GetCapsuleComponent() : nullptr;
     const auto* W=Island.ReadyValley();
@@ -388,15 +433,35 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         !Island.GetActorUpVector().Equals(FVector::UpVector,.001)) return false;
     const auto Area=Hold ? Traverse::Survey::Holdout : Traverse::Survey::Primary;
     Traverse::Inspection Check;
-    auto Route=Side==Bypass::None ? Traverse::Replay(*W,*T,Area) : Traverse::Pinch(*W,*T,Side,Check);
+    auto Route=Arm>=6 ? Living::CanopyWalk::West(*W,*T,Arm) :
+        Side==Bypass::None ? Traverse::Replay(*W,*T,Area) : Traverse::Pinch(*W,*T,Side,Check);
     if (Side!=Bypass::None)
         UE_LOG(LogTemp,Display,TEXT("V15_PINCH side=%u veto=%u x=%.2f y=%.2f maxGrade=%.5f"),
             unsigned(Side),unsigned(Check.Why),Check.X,Check.Y,Check.MaxGrade);
     if (!Route || Route->Path.size()<2) return false;
+    if (Slice)
+    {
+        if (!Living::CanopyWalk::Select(*Slice,*W,*T,*Route)) return false;
+        UE_LOG(LogTemp,Display,TEXT("LL_CROSS arm=%u digest=%08x first=%u last=%u reverse=%d treatment=%d"),
+            Arm,Route->Digest,Slice->First,Slice->First+unsigned(Route->Path.size())-1,int(Back),
+            int(FParse::Param(FCommandLine::Get(),TEXT("ShoulderCanopy")) ?
+                (FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 6 : 5) :
+                FParse::Param(FCommandLine::Get(),TEXT("PalmateCanopy")) ? 4 :
+                FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 3 : FParse::Param(FCommandLine::Get(),TEXT("MantleCanopy")) ? 2 : FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))));
+    }
     auto State=MakeShared<Trial>(Back);
     State->Side=Side;
     State->Panorama=Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")) &&
         Wildwood::ReviewLayer(TEXT("DeepwoodWalk"));
+    if (Slice && Wildwood::ReviewLayer(TEXT("CanopyWalkLight")))
+    {
+        if (!State->Panorama || Island.Digest!=0x845b1ddbu ||
+            (Wildwood::ReviewLayer(TEXT("CanopyDepth")) && !Wildwood::ReviewLayer(TEXT("CanopySight"))))
+            return false;
+        State->DayKey=Living::CanopyWalk::Day(PC.GetWorld());
+        if (!State->DayKey.IsValid()) return false;
+        State->LightPair=true;
+    }
     State->Listen=Wildwood::ReviewLayer(TEXT("V15Listen"));
     if (State->Listen && (Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
         UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic))

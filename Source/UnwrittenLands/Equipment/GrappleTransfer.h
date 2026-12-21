@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Tether/HandControl.h"
+#include "GrappleTravel.h"
 
 // Authority only. A is a translating character capsule and B is a fixed
 // rated support. A moving body or a rotating offset needs another owner.
@@ -22,6 +23,8 @@ class Transfer
     L::End Support{};
     double HoldN=0., ImpactNs=0.;
     bool Open=false;
+    bool TookSlackAtRest=false;
+    double TravelStop=0.;
     double Used=0.;
 
     static bool Rated(const Clearance& Seat,double Force,double Shock)
@@ -31,7 +34,7 @@ class Transfer
             Seat.ContinuousN>=Force && Seat.CatchNs>=Shock;
     }
 public:
-    bool Begin(L::Line& Cable,const L::Profile& Profile,const Clearance& Seat)
+    bool Begin(L::Line& Cable,const L::Profile& Profile,const Clearance& Seat,bool Assisted=false)
     {
         const auto& Snapshot=Cable.Read();
         if (Open || Snapshot.Mode!=L::Phase::Latched || Snapshot.Current.B!=Seat.Anchor ||
@@ -40,6 +43,7 @@ public:
         if (!Motor.Attach(Cable,Profile).Ok) { Lever.Release(); return false; }
         Support=Seat.Anchor;
         HoldN=Profile.BrakeN;
+        TravelStop=Assisted ? Profile.MinimumM : 0.;
         ImpactNs=Profile.CatchLimitNs;
         Open=true;
         return true;
@@ -47,6 +51,11 @@ public:
     void Input(bool Focus,bool Wind,bool Lower)
     {
         Lever.Focus(Focus);
+        if (TravelStop>0. && Wind && !Lower)
+        {
+            Lever.PayOut(false);
+            Lever.Trigger(false);
+        }
         Lever.Trigger(Wind);
         Lever.PayOut(Lower);
     }
@@ -119,7 +128,7 @@ public:
     Outcome Step(L::Line& Cable,L::Frame F,const Clearance& Seat,Owner& Movement)
     {
         Used=0.;
-        if (!Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag ||
+        if (!Open || F.GroundJoin.Requested() || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag ||
             F.Tag.Identity!=Read().Tag.Identity || F.Tag.Route!=Read().Tag.Route ||
             F.Tag.Step<=Read().Tag.Step) return Outcome::Invalid;
         if (!Rated(Seat,HoldN,ImpactNs) || Seat.Anchor!=Support || F.B.Mount!=Support ||
@@ -129,35 +138,95 @@ public:
             !F.PathClear || !Lever.Prepare(F,Cable.Read()))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
 
-        const auto P=Motor.Propose(Cable,F);
-        if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
-            P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
-            (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
-                P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
-            return Release(Cable) ? Outcome::Released : Outcome::Invalid;
-        const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
-            P.A.ImpulseNs*F.A.InverseKg)*100.;
-        const auto DeltaCm=P.A.TravelM*100.;
-        auto Trial=Movement.Stage(P,DeltaCm,VelocityCmS);
-        if (!Trial.Exact() || !Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag)
+        if (TravelStop>0.) Travel::Guide(F,TravelStop);
+        const auto Plane=F.GroundNormal;
+        // FirstContact can end take-up at full spindle speed with stationary
+        // feet. Let the existing brake absorb that spin at the contact before
+        // restarting a held wind from rest. Never apply it on a free swing.
+        if (TookSlackAtRest && (TravelStop>0. || Plane!=L::Point{}) && F.A.VelocityMs==L::Point{} &&
+            Cable.Read().SlackM<=1.e-9 && F.Intent==L::Command::Wind)
+            F.Intent=L::Command::Brake;
+        auto P=Motor.Propose(Cable,F);
+        if (P.GroundLifted)
         {
-            Motor.Cancel(P.Tag,P.Ticket);
-            Lever.Brake();
-            return Open ? Outcome::Blocked : Outcome::Released;
+            // A separating contact cannot supply a tensile floor reaction.
+            // The rejected ground attempt must not reserve a ticket.
+            if (P.Ticket || Plane==L::Point{} || P.Status!=L::Response::Unavailable)
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            F.GroundNormal={};
+            P=Motor.Propose(Cable,F);
+            // After the initial catch the point acceleration is constant
+            // within the step. A positive departure and positive terminal
+            // displacement exclude an intervening return through the plane.
+            const auto Depart=F.A.VelocityMs+P.A.CatchNs*F.A.InverseKg;
+            if (P.GroundLifted || P.A.GroundNs!=L::Point{} || !(Depart.Dot(Plane)>=-1.e-10) ||
+                !(P.A.TravelM.Dot(Plane)>0.))
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
         }
-        const L::Acceptance Receipt{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
-        if (!Motor.Commit(Cable,Receipt).Ok)
+        // Exactly one optional re-proposal. A crease never splits the
+        // clock, advances the line twice, or consumes a second reservation.
+        bool Retry=false;
+        for (;;)
         {
-            Motor.Cancel(P.Tag,P.Ticket);
-            return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            if (Retry)
+            {
+                P=Motor.Propose(Cable,F);
+                if (!P.Ticket || P.GroundLifted || P.EndsLine() || P.A.JoinImpactNs==L::Point{})
+                {
+                    if (P.Ticket && !Motor.Cancel(P.Tag,P.Ticket).Ok) return Outcome::Invalid;
+                    Lever.Brake();
+                    return Outcome::Blocked;
+                }
+            }
+            if (!P.Ticket || P.EndsLine() || P.TensionN>Seat.ContinuousN ||
+                P.B.CatchNs.Size()>Seat.CatchNs || P.InputJ>F.AvailableJ ||
+                (F.A.Motion==L::Mobility::Blocked && (P.A.TravelM!=L::Point{} ||
+                    P.A.ImpulseNs!=L::Point{} || P.InputJ<0. || P.TensionN!=0.)))
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            // The ground bears the foot, never the hold at B. Apply each
+            // accepted impulse once. Preserve the ordinary free-body expression.
+            const auto Impulse=F.GroundNormal==L::Point{} ? P.A.ImpulseNs : P.A.ImpulseNs+P.A.GroundNs;
+            const auto VelocityCmS=(F.A.VelocityMs+F.A.AccelerationMs2*P.Seconds+
+                Impulse*F.A.InverseKg)*100.;
+            const auto DeltaCm=P.A.TravelM*100.;
+            auto Trial=Movement.Stage(P,DeltaCm,VelocityCmS);
+            if (!Trial.Exact() || !Open || Cable.Read().Mode!=L::Phase::Latched || Cable.Read().Current.Tag!=Read().Tag)
+            {
+                // An emergency release inside Stage has already cleared the
+                // ticket. Drop both swept legs without retrying the line.
+                if (!Open) return Outcome::Released;
+                if (!Motor.Cancel(P.Tag,P.Ticket).Ok) return Outcome::Invalid;
+                if constexpr (requires {Trial.Crossing(F,P);})
+                {
+                    // This trial only discovered the next face. Its deferred
+                    // movement rolls back on continue, before a second proposal.
+                    if (!Retry && Open && P.TensionN==0. && P.A.ImpulseNs==L::Point{} &&
+                        Cable.Read().Mode==L::Phase::Latched && Cable.Read().Current.Tag==Read().Tag &&
+                        Cable.Read().SlackM>1.e-9 && F.GroundNormal!=L::Point{})
+                    {
+                        F.GroundJoin=Trial.Crossing(F,P);
+                        if (F.GroundJoin.Requested()) {Retry=true;continue;}
+                    }
+                }
+                Lever.Brake();
+                return Open ? Outcome::Blocked : Outcome::Released;
+            }
+            const L::Acceptance Receipt{P.Tag,P.Ticket,P.A,P.B,P.InputJ};
+            if (!Motor.Commit(Cable,Receipt).Ok)
+            {
+                Motor.Cancel(P.Tag,P.Ticket);
+                return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            }
+            // Capture the gauge before deferred callbacks can issue release.
+            const bool Gauge=Lever.Observe(P,Receipt,Cable.Read(),Motor.Read());
+            TookSlackAtRest=F.A.Motion==L::Mobility::Blocked && Cable.Read().SlackM<=1.e-9 &&
+                P.RateMs>0.;
+            Used=P.Seconds;
+            Trial.Accept();
+            if (!Open) return Outcome::Released;
+            if (!Gauge) return Release(Cable) ? Outcome::Released : Outcome::Invalid;
+            return Outcome::Accepted;
         }
-        // Capture the gauge before deferred callbacks can issue release.
-        const bool Gauge=Lever.Observe(P,Receipt,Cable.Read(),Motor.Read());
-        Used=P.Seconds;
-        Trial.Accept();
-        if (!Open) return Outcome::Released;
-        if (!Gauge) return Release(Cable) ? Outcome::Released : Outcome::Invalid;
-        return Outcome::Accepted;
     }
 };
 }

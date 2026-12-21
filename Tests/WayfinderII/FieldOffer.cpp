@@ -30,4 +30,15 @@ static_assert(!Offer::Board(true,true,42,-1));
 static_assert(!Offer::Board(true,true,42,0));
 static_assert(!Offer::Board(true,true,42,1));
 static_assert(!Offer::Wire(true,true,42,-3));
+constexpr Offer Post{10,true,true,true},OffPost{10,true,true,false};
+static_assert(Offer::BoardWire(true,-3) && !Offer::BoardWire(false,-3));
+static_assert(!Offer::BoardWire(true,-2) && !Offer::BoardWire(true,0));
+static_assert(Post.Check(11,false,true,false,true)==Action::Submit);
+static_assert(Post.Check(12,false,true,false,true)==Action::Suppress);
+static_assert(Post.Check(11,false,true,false,false)==Action::Suppress);
+static_assert(Post.Check(10,true,false,false,true)==Action::Suppress);
+static_assert(OffPost.Check(10,false,true,false,true)==Action::Suppress);
+static_assert(Offer::Lost(42,false,42) && Offer::Lost(42,false,0));
+static_assert(Offer::Lost(42,true,43) && !Offer::Lost(42,true,42));
+static_assert(!Offer::Lost(0,true,42) && !Offer::Lost(0,false,0));
 int main() {return 0;}

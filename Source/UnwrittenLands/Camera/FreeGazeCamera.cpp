@@ -1240,6 +1240,14 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     if (PriorOptical>0. && OpticalWeight==0.) RenderedOptics = {};
     bProjectionDirty = false;
     bReset = false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Only the registered offscreen review may rotate the final POV. Keep the
+    // resolved eye and ordinary intention above, including all sweep results.
+    if (const auto* ReviewPC=Cast<AHorizonController>(PC);
+        ReviewPC && ReviewPC->CanopyReviewFrame==GFrameCounter && ReviewPC->CanopyReviewLand.IsValid() &&
+        First && !Modal && !Raised && EyeWeight==1. && !FParse::Param(FCommandLine::Get(),TEXT("CanopySight")))
+        View.Rotation=FRotator(90.,View.Rotation.Yaw,0.);
+#endif
     return false;
 }
 

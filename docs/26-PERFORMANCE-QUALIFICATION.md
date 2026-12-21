@@ -78,3 +78,5 @@ Expand route qualification for every integrated new feature per [guide 43](43-EX
 ## 2026-12-19 · The Living Wilderness
 
 Apply [59](59-VERDANT-II-QUALIFICATION.md) to V06–V15. Record time to first and complete floor, understory, canopy and effects, worst entry hitch and matched traversal tails. Include return and quick turns with two settings. Separate internal raster and display, capture and timing, cold and warm, editor and Windows.
+
+Use the [December baseline](VERDANT-PROGRESS.md) for regression triage. Keep total frame p95 and GPU p95 separate. Compare fresh arrival, restored visits and canceled preparation with shared timing markers from [guide 59](59-VERDANT-II-QUALIFICATION.md#entry-and-return). Report total elapsed and remaining visible delay. A shorter game-thread pass cannot establish faster travel.

@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "DiscoveryMode.h"
+#include "UI/WayfinderHUD.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -438,6 +439,20 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key==EKeys::LeftMouseButton && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD && FieldHUD->CaptureCableClick(Params.Event))
+            return true;
+    // Left/right are also movement inputs on the walking template. Send
+    // a cable-owned edge to the usual HUD dispatch before enhanced input.
+    if (!Params.bIsTouchEvent && !Params.IsGamepad() && !Params.Key.IsAnalog())
+    {
+        const auto* Mapping=PhysicalToOriginal.Find(Params.Key);
+        const FKey Logical=Mapping ? *Mapping : Params.Key;
+        if ((Logical==EKeys::Left || Logical==EKeys::Right) &&
+            (Mapping || !PhysicalToOriginal.FindKey(Params.Key)))
+            if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD &&
+                FieldHUD->CaptureConductorKey(Logical,Params.Event)) return true;
+    }
     if (PhysicalToOriginal.IsEmpty() || Params.Key.IsAnalog() || Params.bIsTouchEvent || Params.IsGamepad())
         return Super::InputKey(Params);
     if (const FKey* Original=PhysicalToOriginal.Find(Params.Key))

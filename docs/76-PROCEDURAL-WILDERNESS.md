@@ -348,6 +348,10 @@ For an uprooting, pivot the root plate and preserve its connection to the trunk.
 
 > **From diagnosis to a playable stand.** [Living Canopy](78-LIVING-CANOPY.md) applies this method to the mature spruce interior, mixed stand, recovery, edge and valley. Compare [light transport](77-RADIANCE-III.md) separately. Use [guide 80](80-FOREST-QUALIFICATION.md) for actual upper-hemisphere closure, sight bands, sun access and the walk connecting them. [Guide 81](81-FOREST-ADDENDA.md) routes the work to existing owners.
 
+### Scale in the current Wildwood comparison
+
+Use [the base-form measurements](78-LIVING-CANOPY.md#what-we-measured) to identify which cohort might be missing. [Current creative bands](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) distinguish an open meadow from a sheltered interior. Measure the shape and connectivity of gaps separately from total cover. A stand can have many stems and still lack a dominant canopy.
+
 ### Separate the causes of a sparse forest
 
 At fixed distances along V06–V09, collect three different observations. Use the same positions in both directions and include a natural clearing. Proposed sampling uses 72 azimuths at 0.45, 1.6 and 3.0 m above local ground. These are diagnostic heights. Capture actual player cameras separately.
@@ -523,6 +527,8 @@ For the existing [three-bank route](../Tests/WayfinderII/PlungeWalk.md), compare
 **Priority order.** First fix the slope, channel and silhouette. Next qualify both impacts, mist and landing. Then integrate climate, fracture deposits, forest edges and individual trees. Revisit sound, wildlife and physical interactions on that same accepted world. Run each change alone and in the combined build. Use the project's [Verdant qualification](51-VERDANT-QUALIFICATION.md) and [Verdant II checks](59-VERDANT-II-QUALIFICATION.md) for promotion.
 
 ## One continuous walk
+
+[Project Odyssey](83-ODYSSEY.md) develops this walk into [The First Valley](85-ODYSSEY-01-FIRST-VALLEY.md), with a second approach, competing homesites and a return by landmark. See the [field tests](86-ODYSSEY-QUALIFICATION.md) and [launch prompts](87-ODYSSEY-LAUNCH.md).
 
 **First playable target.** From a valid ordinary start, follow a stream edge through mature trees, cross a windthrow opening, hear a fall behind rock, reach a safe bank with a view of the lip and find the way back. A short connected stretch can be reviewed before a high fall, a turbine or wildlife is available. Preserve the rest of [V15](59-VERDANT-II-QUALIFICATION.md) for full qualification.
 

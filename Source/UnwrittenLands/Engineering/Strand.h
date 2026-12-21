@@ -152,6 +152,12 @@ private:
     int Used=0;
 public:
     int Size() const {return Used;}
+    bool TouchesLink(Point A,Point B) const
+    {
+        for (int I=0;I<Used;++I)
+            if (Shapes[I].Query(A,B,{}).Gap<0.) return true;
+        return false;
+    }
     void Clear() {Used=0;}
     bool operator==(const ContactSet& Other) const
     {
@@ -295,6 +301,30 @@ template<int N> struct Span : Material
     // updates the mount positions and may initialise a slack strand.
     bool Advance(double Seconds,Point A,Point B,double LengthCm,Point Accel={0.,0.,-980.665})
     {
+        return Integrate(Seconds,A,B,LengthCm,Accel,nullptr);
+    }
+    // Only for an already seated, fixed-length span. Stations are physical
+    // material coordinates. A footfall must not redistribute the copper
+    // evenly between links or slide the cut distance around a turn.
+    bool AdvanceResting(double Seconds,const std::array<Point,N+1>& Survey,Point Accel)
+    {
+        if (!Ready || !(Seconds>0.) || Survey[0]!=Nodes[0] || Survey[N]!=Nodes[N] ||
+            Stiffness!=1.) return false;
+        std::array<double,N> Segment{};
+        double Arc=0.;
+        for (int I=0;I<N;++I)
+        {
+            Segment[I]=(Survey[I+1]-Survey[I]).Size();
+            if (!Valid(Segment[I]) || Segment[I]<=1.e-6) return false;
+            Arc+=Segment[I];
+        }
+        if (std::abs(Arc-Paid)>1.e-5) return false;
+        return Integrate(Seconds,Survey[0],Survey[N],Paid,Accel,&Segment);
+    }
+private:
+    bool Integrate(double Seconds,Point A,Point B,double LengthCm,Point Accel,
+                   const std::array<double,N>* Segment)
+    {
         if (!Valid(Seconds) || Seconds<0. || !Valid(A) || !Valid(B) || !Valid(Accel) ||
             !Valid(LengthCm) || LengthCm<0. || !Valid(Bias) || !Valid(SphereCenter) ||
             !Valid(PlaneNormal) || !Valid(PlaneOffset) || !Valid(SphereRadius) || SphereRadius<0. ||
@@ -314,7 +344,7 @@ template<int N> struct Span : Material
         Normal=Unit(PlaneNormal,{});
         const auto Axis=Unit(B-A,{0.,1.,0.});
         Bow=Perpendicular(Axis,Accel,Bias);
-        if (Paid<=Chord+1.e-7 && (Stiffness==1. || Paid<1.e-7) && !Blocked(A,B))
+        if (!Segment && Paid<=Chord+1.e-7 && (Stiffness==1. || Paid<1.e-7) && !Blocked(A,B))
         {
             // No transverse degree of freedom remains. The anchors take
             // priority if the caller asks for less than their separation.
@@ -360,7 +390,15 @@ template<int N> struct Span : Material
             Nodes[0]=T==1. ? A : Before[0]+(A-Before[0])*T;
             Nodes[N]=T==1. ? B : Before[N]+(B-Before[N])*T;
             std::array<Point,N+1> Curve{};
-            for (int I=1;I<N;++I) Curve[I]=Old[I-1]+Old[I+1]-Old[I]*2.;
+            if (!Segment)
+            {
+                for (int I=1;I<N;++I) Curve[I]=Old[I-1]+Old[I+1]-Old[I]*2.;
+            }
+            else for (int I=1;I<N;++I)
+            {
+                const double L=(*Segment)[I-1],R=(*Segment)[I];
+                Curve[I]=((Old[I-1]-Old[I])*R+(Old[I+1]-Old[I])*L)*(2./(L+R));
+            }
             for (int I=1;I<N;++I)
             {
                 // Damped position Verlet with a discrete curvature energy.
@@ -368,7 +406,7 @@ template<int N> struct Span : Material
                     (Curve[I]*2.-Curve[I-1]-Curve[I+1])*Flexion;
             }
             const double Length=StartLength+(Paid-StartLength)*T;
-            Solve(std::max(Length,(Nodes[N]-Nodes[0]).Size())/N,Dt,&Old);
+            Solve(std::max(Length,(Nodes[N]-Nodes[0]).Size())/N,Dt,&Old,Segment);
             double Excursion=0.;
             for (int I=1;I<N;++I)
             {
@@ -580,7 +618,7 @@ private:
             }
         }
     }
-    void Solve(double Rest,double Dt,const Poses* Old=nullptr)
+    void Solve(double Rest,double Dt,const Poses* Old=nullptr,const std::array<double,N>* Segment=nullptr)
     {
         // XPBD distance gradients couple adjacent links only. Solve that
         // tridiagonal system in linear time instead of propagating stretch
@@ -599,7 +637,8 @@ private:
                 Off[I]=I ? -Direction[I].Dot(Direction[I-1]) : 0.;
                 const double Pivot=Weight+Alpha+1.e-7-(I ? Off[I]*Off[I]*Inv[I-1] : 0.);
                 Inv[I]=1./Pivot;
-                Delta[I]=(Rest-L-Alpha*Lambda[I]-(I ? Off[I]*Delta[I-1] : 0.))*Inv[I];
+                const double Target=Segment ? (*Segment)[I] : Rest;
+                Delta[I]=(Target-L-Alpha*Lambda[I]-(I ? Off[I]*Delta[I-1] : 0.))*Inv[I];
             }
             for (int I=N-2;I>=0;--I) Delta[I]-=Inv[I]*Off[I+1]*Delta[I+1];
             for (int I=0;I<N;++I) Lambda[I]+=Delta[I];

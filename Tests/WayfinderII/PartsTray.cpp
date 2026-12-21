@@ -47,6 +47,7 @@ int main()
     auto Face=[](double Y,double Z){return Sight{{-180,Y,Z},{1,0,0}};};
     static_assert(TrayLayout::Count>=12 && Catalog[10]==Kind::Switch && Catalog[11]==Kind::Motor);
     static_assert(TrayLayout::Count>=13 && Catalog[12]==Kind::Battery);
+    static_assert(TrayLayout::Count>=16 && Catalog[13]==Kind::Drum && Catalog[14]==Kind::Load && Catalog[15]==Kind::Limit);
     for (double W:{480.,640.,960.,1280.,2560.})
     for (double Scale:{.8,1.,1.3})
     {
@@ -77,6 +78,24 @@ int main()
         Tray.Press(S);
         assert(Hand.Lift(S,Bench,Tray) && Hand.Settings().Raw.Type==K);
         assert(!Tray.Release(S) && !Hand.Show(S,Bench)->Ghost && !Hand.Show(S,Bench)->Key.Sequence);
+        if (K==Kind::Drum || K==Kind::Load || K==Kind::Limit)
+        {
+            // A loose drum or unsupported load may not have an installable token.
+            Hand.Aim(S,Bench,Face(7.,K==Kind::Load ? 35. : K==Kind::Limit ? 85. : 142.));
+            assert(FirstAxis(K)==(K==Kind::Limit ? Adjustment::Magnet : Adjustment::Size));
+            if (K!=Kind::Limit)
+            {
+                Hand.Adjust(S,Bench,Adjustment::Size,1);
+                const auto Large=Hand.Settings().Raw;
+                assert(K==Kind::Load ? Large.PayloadKg==8. : Large.BarrelCm==8.);
+                Hand.Adjust(S,Bench,Adjustment::Size,-1);
+                Hand.Adjust(S,Bench,Adjustment::Size,-1);
+                const auto Small=Hand.Settings().Raw;
+                assert(K==Kind::Load ? Small.PayloadKg==2. : Small.BarrelCm==5.);
+            }
+            Hand.Cancel(Bench);
+            continue;
+        }
         assert(Hand.Aim(S,Bench,Face(7.,140.)).Status==Result::Preview);
         auto Q=Hand.Show(S,Bench);
         assert(Q && Q->Ghost && Q->Ghost->Type==K && Q->Ghost->Pos.Y==7.);
@@ -166,6 +185,12 @@ int main()
         Sample.Read.Status=Result::Unavailable;
         assert(!ControlMotorReading(Sample));
         assert(!MotorReading(Sample,IdNow));
+    }
+    // Exercise the actual last slot after the battery, including new stock.
+    for (int I=13;I<TrayLayout::Count;++I)
+    {
+        Tray.Step(1);
+        assert(Tray.Selection()==I);
     }
     Tray.Step(1);
     assert(Tray.Selection()==0);

@@ -100,3 +100,5 @@ Start LL01–LL04 concurrently where ownership permits; deliver a visibly better
 ## 2026-12-19 · The Living Wilderness
 
 Preserve scenic routes, authored grants, vegetation response and the single population writer. Connect open grass, layered shade and a bank on an uninterrupted walk. [V5](55-VERDANT-II-ECOREGIONS.md) supplies gradients, [V6](56-VERDANT-II-RELICS.md) proposes history, and [V7](57-VERDANT-II-ZEPHYR.md) responds to shared motion. Feed sound and cosmetic effects once per contact. Check a return from the opposite direction.
+
+Compare the same stretch in both directions after a return. Show a fern yielding and recovering, dry litter scattering and a temporary ground trace from one contact. Use a wet negative control and preserve quiet periods after the player stops. Keep these responses on actual body or foot events and the same contact identity as sound, wildlife and Zephyr. Verify no double trigger or permanent scarring.

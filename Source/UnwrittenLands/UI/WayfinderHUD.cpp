@@ -2,6 +2,8 @@
 #include "WayfinderMenu.h"
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
+#include "../Engineering/FieldDevices.h"
+#include "UnrealClient.h"
 #include "../Homestead/Homestead.h"
 #include "../Equipment/FieldAccess.h"
 #include "../Character/ExplorerExpression.h"
@@ -64,38 +66,129 @@ void AWayfinderHUD::EnterConstruction()
     }));
 }
 
+void AWayfinderHUD::PutAwayCutter()
+{
+    if (auto* OwnerPC=CutterOwner.Get()) FFieldDevices::StowCutter(*OwnerPC);
+    CutterOwner.Reset();
+}
+
 void AWayfinderHUD::DispatchDevices()
 {
-    if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor) return;
+    const auto Mouse=CableMouse.Read();
+    const uint8 CoreEdges=ConductorPressed;
+    ConductorPressed=0;
+    const bool Held=DeviceAdjusting();
+    // The tool can be held before its first offer is painted. Retire that
+    // binding too if the view, input owner or physical hand is lost.
+    const bool Armed=CutterOwner.IsValid() || CutterActive();
+    if (Armed && (!DeviceReady() || !CutterOwner.IsValid() || CutterOwner.Get()!=Session->PC.Get() ||
+        !FFieldDevices::CutterHeld(*CutterOwner.Get())))
+    { CancelDevice(); return; }
+    if (Mouse.Conflict) {CancelDevice();return;}
+    if (!Session || !Session->PC.IsValid() || Menu || Workshop || Wheel || Session->FrontDoor)
+    {
+        if (Held || Mouse.Start) CancelDevice();
+        return;
+    }
     auto& PC=*Session->PC.Get();
     using Action=WayfinderII::EDeviceInput;
     const auto& Keys=FieldDeviceKeys();
     if (PC.WasInputKeyJustPressed(Keys[int32(Action::Cancel)])) { CancelConstruction(); CancelDevice(); return; }
-    int32 Press=INDEX_NONE;
+    int32 Press=Mouse.Start ? int32(Action::Use) : INDEX_NONE;
+    if (Mouse.Start) GroundEntry.Reset();
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
-        if (!PC.WasInputKeyJustPressed(Keys[I])) continue;
-        if (Press!=INDEX_NONE) return;
+        const bool Selected=(I==int32(Action::Previous) && (CoreEdges&1)) ||
+            (I==int32(Action::Next) && (CoreEdges&2));
+        if (!Selected && !PC.WasInputKeyJustPressed(Keys[I])) continue;
+        GroundEntry.Reset();
+        if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed || InspectingCable()) CancelDevice();return;}
         Press=I;
     }
-    if (Press==INDEX_NONE) return;
+    const bool Reading=InspectingCable();
+    if (Armed || Reading)
+    {
+        // Require fresh edges. Holding Enter through Delete cannot approve
+        // a later quote. A second command in the same pass cancels it.
+        constexpr Action Extra[]={Action::DeleteSection,Action::ConfirmDelete,Action::KeepSection};
+        const FKey Controls[]={EKeys::Delete,EKeys::Enter,EKeys::BackSpace};
+        for (int32 I=0;I<UE_ARRAY_COUNT(Extra);++I)
+        {
+            if (!PC.WasInputKeyJustPressed(Controls[I])) continue;
+            if (Press!=INDEX_NONE || Mouse.Down || Mouse.End)
+            { CancelDevice(); return; }
+            Press=int32(Extra[I]);
+        }
+    }
+    if (Press==INDEX_NONE && !Held) return;
     if (PC.WasInputKeyJustPressed(EKeys::G) || PC.WasInputKeyJustPressed(EKeys::Gamepad_Special_Left) ||
         PC.WasInputKeyJustPressed(EKeys::F10) || PC.WasInputKeyJustPressed(EKeys::Escape) ||
         PC.WasInputKeyJustPressed(EKeys::Six) || PC.WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick) ||
-        FFieldAccess::Read(PC).BlocksNewInteraction()) return;
+        FFieldAccess::Read(PC).BlocksNewInteraction())
+    {
+        if (Held || Mouse.Start || Armed || Reading) CancelDevice();
+        return;
+    }
     const auto* Pawn=PC.GetCharacter();
     const auto* Pose=Pawn ? Pawn->FindComponentByClass<UExplorerExpression>() : nullptr;
     if (!Pose || Pose->Expression.Gesture!=EExplorerGesture::Idle) { CancelDevice(); return; }
+    const FKey& Use=Keys[int32(Action::Use)];
+    const bool SamePress=LastDeviceUse.IsSet() && LastDeviceUse.GetValue()==GFrameCounter;
+    auto Follow=[&](bool First)
+    {
+        const bool Down=DragByMouse ? Mouse.Down : PC.IsInputKeyDown(Use);
+        const bool Up=DragByMouse ? Mouse.End : PC.WasInputKeyJustReleased(Use);
+        if (!DeviceReady() || Down==Up) CancelDevice();
+        else if (Up || !First) AdjustDevice(Up);
+    };
+    if (Held)
+    {
+        if (Press!=INDEX_NONE && !(Press==int32(Action::Use) && SamePress && !DragByMouse && !Mouse.Start))
+            CancelDevice();
+        else Follow(SamePress);
+        return;
+    }
+    if (Mouse.Start && (ConstructionActive() || PC.IsInputKeyDown(Use) || PC.WasInputKeyJustReleased(Use)))
+    { CancelDevice(); return; }
     if (ConstructionActive())
     {
         // Place, cancel, rotate left/right, align, move, remove.
         constexpr int32 Command[]={0,-1,4,6,2,3,5,-1};
         static_assert(UE_ARRAY_COUNT(Command)==int32(Action::Cancel));
-        if (Command[Press]>=0) ConstructionInput(Command[Press]);
+        if (Press>=0 && Press<int32(UE_ARRAY_COUNT(Command)) && Command[Press]>=0) ConstructionInput(Command[Press]);
         return;
     }
     if (!DeviceReady()) { CancelDevice(); return; }
-    if (!DeviceInput(Action(Press)) && Press==int32(Action::Use) && !DeviceActive()) UseFieldTarget();
+    if (Reading && Press>int32(Action::Cancel))
+    {
+        if (!FScreenshotRequest::IsScreenshotRequested()) CutterInput(Action(Press));
+        return;
+    }
+    if (Armed)
+    {
+        if (Press==int32(Action::Start)) { CancelDevice(); return; }
+        if (!CutterActive() || FScreenshotRequest::IsScreenshotRequested()) return;
+        if (Press>int32(Action::Cancel)) { CutterInput(Action(Press)); return; }
+        if (Press!=int32(Action::Use) && Press!=int32(Action::Previous) &&
+            Press!=int32(Action::Next)) return;
+    }
+    else if (Press==int32(Action::Start) &&
+        (PC.IsInputKeyDown(EKeys::LeftShift) || PC.IsInputKeyDown(EKeys::RightShift)))
+    {
+        if (!DeviceActive() && !PC.GrappleInHand() && !FScreenshotRequest::IsScreenshotRequested() &&
+            FFieldDevices::EquipCutter(PC)) CutterOwner=&PC;
+        return;
+    }
+    if (Press!=int32(Action::Use)) {DeviceInput(Action(Press));return;}
+    if (SamePress) return;
+    LastDeviceUse=GFrameCounter;
+    const bool Consumed=DeviceInput(Action::Use);
+    if (Consumed && DeviceAdjusting())
+    {
+        DragByMouse=Mouse.Start;
+        Follow(true);
+    }
+    else if (!Armed && !Mouse.Start && !Consumed && !DeviceActive()) UseFieldTarget();
 }
 
 void AWayfinderHUD::BeginPlay()
@@ -149,6 +242,11 @@ void AWayfinderHUD::BeginPlay()
 
 void AWayfinderHUD::TryFrontDoor()
 {
+    if (Session && Session->Island() && Session->Island()->FirstValley)
+    {
+        GetWorldTimerManager().ClearTimer(ArrivalTimer);
+        return;
+    }
     if (!Session || !Session->IsReady()) return;
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     Session->FrontDoor = true;
@@ -268,6 +366,20 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+    if (Session && !Menu)
+    {
+        const auto* Land=Session->Island();
+        if (Land && Land->FirstValley && !Land->ValleyStatus.IsEmpty())
+        {
+            if (Canvas && !CleanView && CaptureFrame!=GFrameCounter)
+            {
+                DrawRect(FLinearColor(.018f,.039f,.042f,.94f),22.f,32.f,540.f,66.f);
+                DrawText(TEXT("FIRST VALLEY     /     Walking preview"),FLinearColor(.86f,.65f,.32f),38.f,41.f);
+                DrawText(Land->ValleyStatus,FLinearColor::White,38.f,68.f);
+            }
+            return;
+        }
+    }
     if (!WatchedCamera.IsValid() && AHorizonController::FieldTrial()) WatchPrints();
     // The shutter can run in a ticker before the next viewport frame.
     // Tag the changed capture ID once, even if rendering skipped its frame.

@@ -187,12 +187,15 @@ inline TrayLayout DrawTray(AWayfinderHUD& HUD,UCanvas& Canvas,const Model::Snaps
         Status=Tray.Selection()>=0 ? FString(UTF8_TO_TCHAR(Name(Model::Catalog[Tray.Selection()]))) : FString(TEXT("Choose a part"));
         if (!Controls.IsEmpty()) Status+=TEXT("      ")+Controls;
     }
-    const double HalfStatus=FMath::Min(Bar.Cell*Bar.Count*.5,(24.+Status.Len()*5.2)*K);
+    auto* TrayFont=GEngine->GetMediumFont();
+    float TextW=0.f,TextH=0.f;
+    HUD.GetTextSize(Status,TextW,TextH,TrayFont,1.f);
+    const double TextScale=FMath::Min((Bar.Cell*Bar.Count-32.*K)/FMath::Max(TextW,1.f),
+        19.*K/FMath::Max(TextH,1.f));
+    const double HalfStatus=TextW*TextScale*.5+16.*K;
     HUD.DrawRect(Ink.Deep,Mid-HalfStatus,Bar.Top+1.08*Bar.Cell,2.*HalfStatus,.44*Bar.Cell);
-    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.30*Bar.Cell),FText::FromString(Status),
-        FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(14*K))),Ink.Ivory);
-    // UE 5.9 checks the canvas font even with an explicit Slate style.
-    Label.Font=GEngine->GetMediumFont();
+    FCanvasTextItem Label(FVector2D(Mid,Bar.Top+1.30*Bar.Cell),FText::FromString(Status),TrayFont,Ink.Ivory);
+    Label.Scale=FVector2D(TextScale,TextScale);
     Label.bCentreX=Label.bCentreY=true;
     Canvas.DrawItem(Label);
     // A visible tray still occludes the workbench while editing is locked.
@@ -211,12 +214,15 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
     const auto& Settings=Hand.Settings();
     const FFieldInk Ink(*HUD.Session);
     const float K=FMath::Min3(Canvas.ClipX/760.f,Canvas.ClipY/440.f,Ink.Scale*1.3f);
-    const auto Font=FCoreStyle::GetDefaultFontStyle("Regular",FMath::Max(9,FMath::RoundToInt(13*K)));
+    auto* Font=GEngine->GetMediumFont();
     auto Legend=[&](float Y,const FString& Text,FLinearColor Color){
         const FVector2D Mid(Canvas.ClipX*.5,Canvas.ClipY-Y*K);
         HUD.DrawRect(Ink.Deep,Mid.X-350*K,Mid.Y-15*K,700*K,30*K);
         FCanvasTextItem Item(Mid,FText::FromString(Text),Font,Color);
-        Item.Font=GEngine->GetMediumFont();
+        float W=0.f,H=0.f;
+        HUD.GetTextSize(Text,W,H,Font,1.f);
+        const float Fit=FMath::Min(670.f*K/FMath::Max(W,1.f),19.f*K/FMath::Max(H,1.f));
+        Item.Scale=FVector2D(Fit,Fit);
         Item.bCentreX=Item.bCentreY=true;
         Canvas.DrawItem(Item);
     };
@@ -263,6 +269,46 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         Legend(45,Depth,Ink.Mist);
         return {};
     }
+    // Alignment cues at the displayed height. They never satisfy the profile
+    // visibility test or substitute for the station's token and clearance.
+    if (Settings.Magnet && (PartShown.Type==Kind::Load || PartShown.Type==Kind::Limit))
+    {
+        auto Mark=[&](const Part& Candidate){
+            const auto& P=Candidate.Pos;
+            const auto At=Frame.TransformPosition(FVector(P.X,P.Y,P.Z));
+            FVector2D Pixel;
+            if (!PC->ProjectWorldLocationToScreen(At,Pixel,true) || Pixel.X<9*K ||
+                Pixel.X>=Canvas.ClipX-9*K || Pixel.Y<88*K || Pixel.Y>=Canvas.ClipY-105*K ||
+                !CanSee(At,At)) return;
+            const auto Tint=FMath::Abs(P.Y-PartShown.Pos.Y)<.01 ? Ink.Brass : Ink.Ivory;
+            for (int Sign:{-1,1})
+            {
+                const double Y=Pixel.Y+Sign*7.*K;
+                HUD.DrawLine(Pixel.X-4.*K,Y,Pixel.X+4.*K,Y,Ink.Deep,4.*K);
+                HUD.DrawLine(Pixel.X-4.*K,Y,Pixel.X+4.*K,Y,Tint,2.*K);
+            }
+        };
+        for (int I=0;I<S.Installed.Count;++I)
+        {
+            const auto& Other=S.Installed.Parts[I];
+            if (PartShown.Type==Kind::Load && Other.Type==Kind::Drum)
+                for (int Sign:{-1,1})
+                {
+                    auto Probe=PartShown;
+                    Probe.Pos.Y=Other.Pos.Y+Sign*Other.BarrelCm;
+                    if (RopeSeat(Other,Probe)) Mark(Probe);
+                }
+            if (PartShown.Type==Kind::Limit && Other.Type==Kind::Load)
+            {
+                auto Probe=PartShown;
+                Probe.Pos.Y=Other.Pos.Y;
+                if (LimitSeat(Other,Probe)) Mark(Probe);
+                Probe.Pos={33.,Other.Pos.Y+22.,Other.Pos.Z};
+                Probe.Spin=Tau*.5;
+                if (BedSeat(Other,Probe)) Mark(Probe);
+            }
+        }
+    }
     const bool Painted=Draw(HUD,Frame,S,S.Seen,*Trial,CanSee,FVector2D(Canvas.ClipX,Canvas.ClipY-100*K));
     const bool Ready=Painted && Trial->State.Status==Model::Result::Preview && Trial->Key.Sequence;
     FString Caption=UTF8_TO_TCHAR(Name(PartShown.Type));
@@ -274,12 +320,25 @@ Model::Token DrawStock(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
         Caption+=FString::Printf(TEXT("   %.1f cm"),PartShown.Length);
     if (PartShown.Type==Kind::Pulley)
         Caption+=FString::Printf(TEXT("   radius %.1f cm"),PartShown.Radius);
+    if (PartShown.Type==Kind::Drum)
+        Caption+=FString::Printf(TEXT("   %.0f cm radius"),PartShown.BarrelCm);
+    if (PartShown.Type==Kind::Load)
+        Caption+=FString::Printf(TEXT("   %.0f kg"),PartShown.PayloadKg);
     Caption+=TEXT("     /     ");
     if (Ready) Failure.Reset();
     else if (!Painted && Trial->State.Status==Model::Result::Preview) Failure=TEXT("Bring the outline into view");
     Caption+=Ready ? FString(UTF8_TO_TCHAR(Trial->State.Detail)) : Failure;
     Legend(75,Caption,Ready ? Ink.Ivory : Ink.Brass);
-    FString Aids=Depth;
+    FString Aids=Depth+FString::Printf(TEXT("    Y %.1f   Z %.1f"),PartShown.Pos.Y,PartShown.Pos.Z);
+    if (PartShown.Type==Kind::Load || PartShown.Type==Kind::Limit)
+        for (int I=0;I<S.Installed.Count;++I)
+        {
+            const auto& Other=S.Installed.Parts[I];
+            if (RopeSeat(Other,PartShown))
+                Aids+=PartShown.Pos.Y>Other.Pos.Y ? TEXT("    Right rim") : TEXT("    Left rim");
+            if (PartShown.BedRoller() && BedSeat(Other,PartShown)) Aids+=TEXT("    Bed stop    0 right");
+            else if (LimitSeat(Other,PartShown)) Aids+=TEXT("    Top stop    0 left");
+        }
     if (PartShown.Type==Kind::Sprocket) Aids+=TEXT("    Chain to a second sprocket");
     if (PartShown.Type==Kind::Gear) Aids+=TEXT("    Mesh with a spur gear");
     if (PartShown.Type==Kind::Pulley) Aids+=TEXT("    Belt to a second pulley");
@@ -350,10 +409,15 @@ Model::Token DrawRoute(AWayfinderHUD& HUD,UCanvas& Canvas,const FTransform& Fram
 }
 
 inline void InstrumentRows(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,
-    double PointerY,double TrayTop,float Unit,const FString& Upper,const FString& Lower)
+    double PointerY,double TrayTop,float Unit,const FString& Upper,const FString& Lower,
+    const FString* Torque=nullptr,const FString* Output=nullptr)
 {
     const double Mid=Canvas.ClipX*.5;
-    const double Top=PointerY<.5*TrayTop ? TrayTop-61*Unit : 84*Unit;
+    const bool Expanded=Torque && Output;
+    // Leave room for the tool rail, pointer and tray even at 480 x 270.
+    const double Height=(Expanded ? 94. : 50.)*Unit;
+    const double Split=Expanded ? .5*(TrayTop+73.*Unit) : .5*TrayTop;
+    const double Top=PointerY<Split ? TrayTop-Height-11.*Unit : 84.*Unit;
     auto Line=[&](const FString& Text,double Row,FLinearColor Tint){
         auto* Font=GEngine->GetMediumFont();
         float W=0.f,H=0.f;
@@ -364,9 +428,14 @@ inline void InstrumentRows(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& I
         Item.Scale=FVector2D(Factor,Factor);
         Canvas.DrawItem(Item);
     };
-    Inlay(HUD,Ink,Mid,Top,322*Unit,50*Unit,Unit);
+    Inlay(HUD,Ink,Mid,Top,322*Unit,Height,Unit);
     Line(Upper,14.,Ink.Brass);
     Line(Lower,36.,Ink.Ivory);
+    if (Expanded)
+    {
+        Line(*Torque,58.,Ink.Ivory);
+        Line(*Output,80.,Ink.Ivory);
+    }
 }
 
 // Only the hovered motor owns this readout. Its post convention is positive
@@ -386,6 +455,43 @@ inline void DrawMotor(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,co
     InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Terminals,Rotor);
 }
 
+inline void DrawHoist(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Part& Body,
+    const Model::Reading& V,
+    double PointerY,double TrayTop,float Unit)
+{
+    auto Value=[](const std::optional<double>& Reading){
+        return Reading && std::isfinite(*Reading) ? FString::Printf(TEXT("%.2f"),*Reading) : FString(TEXT("--"));
+    };
+    const auto State=V.HoistStatus ? FString(UTF8_TO_TCHAR(V.HoistStatus)) : FString(TEXT("Status unavailable"));
+    const auto Measures=FString::Printf(TEXT("Height %s m     %s m/s     Tension %s N     Lift %s J"),
+        *Value(V.HeightM),*Value(V.LineMps),*Value(V.TensionN),*Value(V.LiftJ));
+    if (Body.Type!=Kind::Drum || !Body.Id || Body.Id!=V.Owner ||
+        (!V.StartNm && !V.DriveNm && !V.DrumRatio && !V.LineW))
+    {
+        InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,State,Measures);
+        return;
+    }
+    auto Signed=[](const std::optional<double>& Number){
+        if (!Number || !std::isfinite(*Number)) return FString(TEXT("--"));
+        if (*Number==0.) return FString(TEXT("0.00"));
+        return FString::Printf(TEXT("%+.2f"),*Number);
+    };
+    // The motor torque pair estimates pull from rest, including when
+    // the rotor is moving. Only line power is an instantaneous reading.
+    const auto Header=FString::Printf(TEXT("%s     Drum radius %.0f cm"),*State,Body.BarrelCm);
+    const TCHAR* Drive=!V.DriveNm || !std::isfinite(*V.DriveNm) || *V.DriveNm==0. ? TEXT("Drive") :
+        *V.DriveNm>0. ? TEXT("Pull") : TEXT("Reverse");
+    const auto Torque=FString::Printf(TEXT("Motor start estimate     Need %s Nm     %s %s Nm"),
+        *Value(V.StartNm),Drive,*Signed(V.DriveNm));
+    const TCHAR* Rotation=!V.DrumRatio || !std::isfinite(*V.DrumRatio) || *V.DrumRatio==0. ? TEXT("") :
+        *V.DrumRatio<0. ? TEXT(" opposite") : TEXT(" same direction");
+    const TCHAR* Flow=!V.LineW || !std::isfinite(*V.LineW) || *V.LineW==0. ? TEXT("Line") :
+        *V.LineW>0. ? TEXT("Lifting") : TEXT("Lowering");
+    const auto Output=FString::Printf(TEXT("Drum / motor %s%s     %s %s W"),
+        *Signed(V.DrumRatio),Rotation,Flow,*Signed(V.LineW));
+    InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Header,Measures,&Torque,&Output);
+}
+
 inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,const Model::Reading& V,
     double PointerY,double TrayTop,float Unit)
 {
@@ -401,7 +507,9 @@ inline void DrawBattery(AWayfinderHUD& HUD,UCanvas& Canvas,const FFieldInk& Ink,
         FString::Printf(TEXT("%.2f J"),*V.StoredJ) : TEXT("-- J");
     const FString Percent=V.ChargePct && *V.ChargePct>=0. && *V.ChargePct<=100. ?
         FString::Printf(TEXT("%.1f%%"),*V.ChargePct) : TEXT("--%");
-    const auto Upper=FString::Printf(TEXT("Battery     %s       Stored    %s"),*Percent,*Joules);
+    const TCHAR* State=V.StoredJ && *V.StoredJ==0. ? TEXT("Empty") :
+        V.StoredJ && *V.StoredJ==Copper::PackDC::CapacityJ ? TEXT("Full") : TEXT("Battery");
+    const auto Upper=FString::Printf(TEXT("%s     %s       %s / %.0f J"),State,*Percent,*Joules,Copper::PackDC::CapacityJ);
     const auto Lower=FString::Printf(TEXT("%s     %s       %s"),Flow,*Amps,*Volts);
     InstrumentRows(HUD,Canvas,Ink,PointerY,TrayTop,Unit,Upper,Lower);
 }

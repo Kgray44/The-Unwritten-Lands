@@ -12,9 +12,17 @@ The owner prefers **ForestLight168Walk shot 00009**. Use **00004** to expose the
 
 ## Preserve the known baseline
 
-The [Core delivery record](STATUS.md#golden-light-in-wildwood) distinguishes ordinary standalone editor Wildwood from the separately lit survey and Windows packages. Keep the moderated 55% woodland response as control. It combines volumetric lighting, cloud shadow response, SDR walk highlights and existing local particles. Its full-strength comparison lost distant foliage contrast. The control is a useful implementation and still misses the visual target on the approach.
+The [Core delivery record](STATUS.md#golden-light-in-wildwood) distinguishes ordinary standalone editor Wildwood from the separately lit survey and Windows packages. Keep the earlier 55% woodland response as a historical reference and record the live settings for the new control. It combines volumetric lighting, cloud shadow response, SDR walk highlights and existing local particles. Its full-strength comparison lost distant foliage contrast. The control is a useful implementation and still misses the visual target on the approach.
 
 In the reviewed 167LiveB route the sun was 24° high at about 4565 K. Fog density was 0.012, extinction 1.774, scattering distribution 0.414, directional volumetric intensity 1.547, cloud shadow strength 0.609 and fog distance 60 m with an 8-pixel grid and 128 depth slices. These are route observations, not defaults to impose on another biome. The 168Native editor log recorded an RTX 5070 Laptop GPU and hardware RT disabled by the project. Recheck the admitted head and current build before using any of these values.
+
+## Light beneath a taller canopy
+
+[Windows 177](STATUS.md#windows-177) lowered the stock clear fog density from 0.012 to 0.0096, daylight local highlight scale from 0.72 to 0.60 and bloom from 0.21 to 0.15. The selected sky patch improved but the owner still found the change too slight. Preserve this build as evidence of the starting condition.
+
+At full daylight [WayfinderLens](../Source/UnwrittenLands/UI/WayfinderLens.cpp) now supplies 0.60 while [ShapeDaylight](../Source/UnwrittenLands/Radiance/Shoulder.h) checks a curve ending at 0.72. In the eligible solo SDR walking view log the actual incoming value, method, guard result, threshold overrides and final grade. Compare the current path to a deliberately reconciled curve. Keep the guard against unrelated profiles and avoid applying compensation twice. Treat the visible impact as unverified. Check dusk, transitions, menu, field optics and HDR exclusions.
+
+Run [the four matched comparisons](80-FOREST-QUALIFICATION.md#compare-the-same-walk) after the scale trials. In ordinary daylight follow a branch shadow from crown to moss as it moves. Separate direct occlusion, sky fill, indirect bounce, leaf transmission, volumetric scattering and local exposure. Preserve sunlit leaf edges, dark readable spruce, pale bark texture, moving shafts and detail on the far slope. Cross the clearing both ways under natural adaptation. Repeat in low sun. Reject a result that works only at sunset or relies on global darkening.
 
 ## First intervention on the existing renderer
 

@@ -4,6 +4,7 @@
 #include "FittedLine.h"
 #include "FieldThrower.h"
 #include "Ratchet.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -11,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/App.h"
+#include "TreeGripScene.h"
 
 namespace Tether
 {
@@ -102,6 +104,7 @@ struct FGrapple::FDevice
 {
     TWeakObjectPtr<APawn> Owner;
     FResolve ResolveHit = nullptr;
+    TSharedPtr<TreeGrip::FAttachment> Tree;
     FShot Shot;
     FFieldThrower Prop;
     FRatchet Sound;
@@ -179,17 +182,18 @@ struct FGrapple::FDevice
     {
 #if UE_BUILD_DEVELOPMENT
         if (!Review) return;
-        UE_LOG(LogTemp,Display,TEXT("TETHER_REFUSAL reason=%s actor=%s component=%s face=%d penetration=%d from=%s to=%s centre=%s impact=%s normal=%s approach=%.4f"),
+        UE_LOG(LogTemp,Display,TEXT("TETHER_REFUSAL reason=%s actor=%s component=%s face=%d penetration=%d from=%s to=%s centre=%s impact=%s normal=%s approach=%.4f item=%d"),
             Reason,*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Hit.FaceIndex,
             int(Hit.bStartPenetrating),*Hit.TraceStart.ToString(),*Hit.TraceEnd.ToString(),
             *Hit.Location.ToString(),*Hit.ImpactPoint.ToString(),*Hit.ImpactNormal.ToString(),
-            -Shot.Facing.Dot(Cm(Hit.ImpactNormal)));
+            -Shot.Facing.Dot(Cm(Hit.ImpactNormal)),Hit.Item);
 #endif
     }
 
     ~FDevice()
     {
         Shot.Reset();
+        if (Tree) Tree->Clear();
         Sound.Clear();
         Prop.Clear();
     }
@@ -212,31 +216,52 @@ struct FGrapple::FDevice
     Point Sight(Point Eye, Point Far) const
     {
         FHitResult Hit;
-        if (Owner->GetWorld()->LineTraceSingleByChannel(Hit,Unreal(Eye),Unreal(Far),ECC_Visibility,Query()))
-            return Cm(Hit.ImpactPoint);
-        return Far;
+        const bool Found=Owner->GetWorld()->LineTraceSingleByChannel(Hit,Unreal(Eye),Unreal(Far),ECC_Visibility,Query());
+        if (Tree) Tree->Sight(Hit);
+        return Found ? Cm(Hit.ImpactPoint) : Far;
     }
     bool CastBall(FHitResult& Hit, Point A, Point B, double Radius) const
     {
         return Owner->GetWorld()->SweepSingleByChannel(Hit,Unreal(A),Unreal(B),FQuat::Identity,
             ECC_Visibility,FCollisionShape::MakeSphere(float(Radius)),Query());
     }
-    bool Covered(Point Muzzle, double Radius) const
+    bool Covered(Point Muzzle, double Radius, bool Report=true) const
     {
         // A shoulder camera may be clear while the entire barrel protrudes
         // through cover. Start inside the pawn's collision capsule.
         const FVector Chest = Owner->GetActorLocation()+FVector(0,0,38);
         FHitResult Cover;
         if (!CastBall(Cover,Cm(Chest),Muzzle,Radius)) return false;
-        Rejected(TEXT("muzzle"),Cover);
+        if (Report) Rejected(TEXT("muzzle"),Cover);
         return true;
     }
     bool Sweep(Point From, Point To, double Radius, FImpact& Impact)
     {
         if (!CastBall(First,From,To,Radius)) return false;
         Impact = {Cm(First.Location),Cm(First.ImpactPoint),Cm(First.ImpactNormal),!!First.bStartPenetrating};
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if (Review && FApp::IsUnattended() &&
+            FParse::Param(FCommandLine::Get(),TEXT("TetherNaturalReview")))
+        {
+            auto* Island=Cast<AIsland>(First.GetActor());
+            auto* Group=Cast<UInstancedStaticMeshComponent>(First.GetComponent());
+            if (IsValid(Island) && IsValid(Group) && Owner.IsValid())
+            {
+                WildHold::FWitness Witness;
+                WildHold::FReadback Report;
+                const bool Found=WildHold::Inspect(*Owner.Get(),*Island,First,Witness,&Report);
+                UE_LOG(LogTemp,Display,TEXT("TETHER_NATURAL stage=%s witness=%d mesh=%s item=%d face=%d form=%u localZ=%.4f radialError=%.4f pawnItem=%d gap=%.4f"),
+                    Report.Stage,int(Found),*GetNameSafe(Group->GetStaticMesh()),First.Item,First.FaceIndex,
+                    Report.Form,Report.Height,Report.RadiusError,Report.PhysicalItem,Report.ImpactGap);
+                if (Found && FParse::Param(FCommandLine::Get(),TEXT("WoodGripReview")))
+                    UE_LOG(LogTemp,Display,TEXT("WOOD_HIT stem=%llu item=%d form=%u height=%.4f"),
+                        Witness.Stem,First.Item,Witness.Form,Witness.Local.Z*Witness.Pose.GetScale3D().Z);
+            }
+        }
+#endif
         return true;
     }
+    bool GripSelected() const { return Tree && Tree->Active(); }
     bool Resolve(End& Out, FSupport* Info = nullptr)
     {
         FSupport Seat;
@@ -248,7 +273,19 @@ struct FGrapple::FDevice
             return false;
         };
         if (!First.IsValidBlockingHit() || !IsValid(First.GetComponent())) return Reject(TEXT("support-lost"));
-        if (!ResolveHit(Owner.Get(),First,Seat)) return Reject(TEXT("support-declined"));
+        if (Tree && Tree->Active())
+        {
+            if (!Owner.IsValid() || !Tree->Resolve(*Owner.Get(),First,Installed,Grant,
+                Shot.Mode==EStage::Flight,Seat))
+            {
+                // Try the field head on the very same first hit, only before
+                // a clamp starts closing. Never exchange a seated mount.
+                if (Shot.Mode!=EStage::Flight || !ResolveHit(Owner.Get(),First,Seat))
+                    return Reject(TEXT("tree-grip"));
+                Tree->Sight(FHitResult{});
+            }
+        }
+        else if (!ResolveHit(Owner.Get(),First,Seat)) return Reject(TEXT("support-declined"));
         if (!FMath::IsFinite(Seat.RatingN) || Seat.RatingN<=0. ||
             Seat.World.ContainsNaN() || Seat.Local.ContainsNaN() ||
             !Seat.World.Equals(First.ImpactPoint,1.)) return Reject(TEXT("support-read"));
@@ -266,8 +303,16 @@ struct FGrapple::FDevice
         if (!CastBall(Hit,A,B,Installed.DiameterM*50.)) return true;
         // Accept only the terminal skin on the original support. A closer
         // face of the very same terrain mesh is still an obstruction.
-        if ((Seated || Shot.Mode==EStage::Recall) && !Hit.bStartPenetrating &&
-            Hit.GetComponent()==First.GetComponent() && (Cm(Hit.ImpactPoint)-B).Size()<=4.) return true;
+        auto* Support=First.GetComponent();
+        if ((Seated || Shot.Mode==EStage::Recall) && Hit.IsValidBlockingHit() &&
+            IsValid(Support) && Hit.GetComponent()==Support && (Cm(Hit.ImpactPoint)-B).Size()<=4.)
+        {
+            // Woodland trunks and rocks can share one component across
+            // thousands of instances. A neighbouring item is a blocker.
+            const auto* Batch=Cast<UInstancedStaticMeshComponent>(Support);
+            if (!Batch || (First.Item>=0 && First.Item<Batch->GetInstanceCount() &&
+                Hit.Item==First.Item)) return true;
+        }
         Rejected(Seated ? TEXT("seat-path") : Shot.Mode==EStage::Recall ?
             TEXT("return-path") : TEXT("flight-path"),Hit);
         return false;
@@ -284,7 +329,7 @@ struct FGrapple::FDevice
 
     bool ReadSeat(FSupport& Support)
     {
-        if (!LocalSeat()) return false;
+        if (!LocalSeat() || (Tree && Tree->Active() && Tree->Stage()!=TreeGrip::EGrip::Locked)) return false;
         const auto& S = Shot.Read().Current;
         End Check{};
         return Resolve(Check,&Support) && Check==S.B && ClearPath(S.A.WorldCm,S.B.WorldCm,true);
@@ -296,7 +341,7 @@ struct FGrapple::FDevice
         const uint64 Before = Shot.Serial;
         Refusal = nullptr;
 #endif
-        Shot.SetFocus(F.Focused);
+        Shot.ApplyInput(F.Hands,F.Focused);
         if (MountOffset && (Shot.Mode==EStage::Seated || Shot.Mode==EStage::Recall))
         {
             // Looking down or changing view must not consume slack between
@@ -307,9 +352,21 @@ struct FGrapple::FDevice
             // Advance can dock the head and retire the mount this tick.
             // The displayed thrower keeps this rotation until the next fit.
             PoseFromMount=true;
-            if (!Shot.Claimed()) Shot.Advance(*this,Cm(Tip),Dt);
+            if (Tree && Shot.Mode==EStage::Recall && Tree->Retracting())
+                Shot.OpenGrip(*this,Cm(Tip));
+            else if (!Shot.Claimed())
+                Shot.Advance(*this,Cm(Tip),Dt);
         }
         else UpdateFreePose(F,Dt);
+        if (Tree)
+        {
+            if (!Tree->Tick(*F.Pawn,Shot,Dt)) return false;
+            for (auto& Claw:Prop.Claws)
+            {
+                if (!Claw.IsValid()) return false;
+                if (Claw->IsVisible()==Tree->Active()) Claw->SetVisibility(!Tree->Active());
+            }
+        }
 #if UE_BUILD_DEVELOPMENT
         if (Review && Before!=Shot.Serial &&
             (Shot.Cue==ECue::Glanced || Shot.Cue==ECue::Lost || Shot.Cue==ECue::Blocked))
@@ -367,7 +424,7 @@ struct FGrapple::FDevice
                 Cm(F.Forward),F.Pawn->GetWorld()->GetGravityZ(),Installed.ReachM);
         }
         const bool Flying=Shot.Mode==EStage::Flight;
-        Shot.Advance(*this,Cm(Tip),Dt);
+        Shot.Advance(*this,Cm(Tip),Dt,Tree && Tree->Active());
         if (Flying && Shot.Mode==EStage::Seated)
             MountOffset=FFittedLine::CatchOffset(Installed,ImpactRatingN,
                 Shot.Read().Current.A.WorldCm,Cm(F.Pawn->GetActorLocation()));
@@ -379,7 +436,7 @@ FGrapple::~FGrapple() { Clear(); }
 
 bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Material)
 {
-    if (Device || !Resolve || !ValidFrame(F) || !F.Focused || !IsValid(Material) ||
+    if (Device || !Resolve || F.Hands!=EHandUse::Grapple || !ValidFrame(F) || !F.Focused || !IsValid(Material) ||
         !FFittedLine::Ready(F.Assembly,F.Player))
         return false;
     auto* Root = F.Pawn->GetRootComponent();
@@ -396,14 +453,28 @@ bool FGrapple::Equip(const FFrame& F, FResolve Resolve, UMaterialInterface* Mate
     return true;
 }
 
+bool FGrapple::FitTreeGrip(const TSharedPtr<TreeGrip::FAttachment>& Grip)
+{
+    if (!IsInGameThread() || !Grip || !Device || Device->Tree || Device->Shot.Mode!=EStage::Ready ||
+        Device->Shot.Pending || Device->Shot.Held || !Device->Prop.Valid() ||
+        !Grip->Install(Device->Installed,Device->Prop.Nose.Get(),Device->Prop.Finish.Get())) return false;
+    Device->Tree=Grip;
+    return true;
+}
+
 void FGrapple::Tick(const FFrame& F, double Seconds)
 {
     if (!Device) return;
     if (!Device->Owns(F) || !FMath::IsFinite(Seconds) || Seconds<0.) { Clear(); return; }
-    if (!Device->Shot.InUse() && !Device->Update(F,Seconds)) Clear();
+    const auto Held=Device;
+    if (!Held->Shot.InUse() && !Held->Update(F,Seconds) && Device==Held) Clear();
 }
 void FGrapple::Raise(bool Up) { if (Device) Device->Shot.Raise(Up); }
 bool FGrapple::Trigger(bool Down) { return Device && Device->Shot.Trigger(Down); }
+bool FGrapple::Handoff(EHandUse Use)
+{
+    return Device ? Device->Shot.Handoff(Use) : OtherHandUse(Use);
+}
 void FGrapple::Release() { if (Device) Device->Shot.Release(); }
 bool FGrapple::Stow()
 {
@@ -419,12 +490,25 @@ void FGrapple::Clear()
 bool FGrapple::Equipped() const { return !!Device; }
 bool FGrapple::Raised() const { return Device && Device->Shot.Up; }
 bool FGrapple::Loaded() const { return Device && Device->Shot.Loaded(); }
-EStage FGrapple::Stage() const { return Device ? Device->Shot.Mode : EStage::Stowed; }
+EStage FGrapple::Stage() const
+{
+    if (!Device) return EStage::Stowed;
+    // Keep the original press pending through closure. The attachment
+    // becomes available to the controller and cues only after locking.
+    if (Device->Tree && Device->Tree->Active() && Device->Shot.Mode==EStage::Seated &&
+        Device->Tree->Stage()!=TreeGrip::EGrip::Locked) return EStage::Flight;
+    return Device->Shot.Mode;
+}
 ECue FGrapple::LastCue() const { return Device ? Device->Shot.Cue : ECue::None; }
 uint64 FGrapple::CueSerial() const { return Device ? Device->Shot.Serial : 0; }
 double FGrapple::PaidMetres() const { return Device ? Device->Shot.Read().Current.PaidM : 0.; }
 double FGrapple::SlackMetres() const { return Device ? Device->Shot.Read().SlackM : 0.; }
 FVector FGrapple::HeadLocation() const { return Device ? Unreal(Device->Shot.Head) : FVector::ZeroVector; }
+bool FGrapple::MuzzleClear() const
+{
+    return Device && Device->Owner.IsValid() && Device->Owner->GetWorld() &&
+        !Device->Covered(Device->Shot.Head,FShot::RadiusCm,false);
+}
 bool FGrapple::GripTargets(FVector& Left, FVector& Right, TOptional<FQuat>& Retained) const
 {
     Retained.Reset();
@@ -443,9 +527,11 @@ bool FGrapple::InspectSeat(Line::State& Out, FHitResult& First, FSupport& Seat) 
     First = FHitResult();
     Seat = {};
     FSupport Current;
-    if (!IsInGameThread() || !Device || !Device->ReadSeat(Current)) return false;
-    Out = Device->Shot.Read();
-    First = Device->First;
+    if (!IsInGameThread()) return false;
+    const auto Held=Device;
+    if (!Held || !Held->ReadSeat(Current) || Device!=Held) return false;
+    Out = Held->Shot.Read();
+    First = Held->First;
     Seat = Current;
     return true;
 }
@@ -456,7 +542,7 @@ bool FGrapple::ClaimLine(const Line::Stamp& Expected, FLineUse Begin)
     const auto Held = Device;
     FSupport Current;
     if (Held->Shot.InUse() || Held->Shot.Claimed() || Held->Shot.Read().Current.Tag!=Expected ||
-        !Held->ReadSeat(Current)) return false;
+        !Held->ReadSeat(Current) || Device!=Held) return false;
     const FVector Tip = Unreal(Held->Shot.Read().Current.A.WorldCm);
     const FVector Offset = Tip-Held->Owner->GetActorLocation();
     if (Offset.ContainsNaN() || Offset.SizeSquared()>150.*150. ||

@@ -2,7 +2,7 @@
 
 [Physical Light](77-RADIANCE-III.md) · [Living Canopy](78-LIVING-CANOPY.md) · [Responsibilities](79-FOREST-INTEGRATION.md) · [Proof](80-FOREST-QUALIFICATION.md)
 
-Start with Genesis Core. Copy the relevant block to each existing owner. Where two names share a block, each handles only its current ownership. Route reviews through Core. A prompt records direction. It does not show that a conversation is running or that a build shipped.
+For this focused pass continue through Genesis Core. The blocks below describe responsibilities for existing owners when needed. Keep unrelated work parked. Where two names share a block, each handles only its current ownership. Route reviews through Core. A prompt records direction. It does not show that a conversation is running or that a build shipped.
 
 - **First comparison** · [Genesis Core](#genesis-core) · [Radiance](#radiance) · [Arbor](#arbor) · [Biosphere](#biosphere) · [Aesthetica](#aesthetica)
 - **Stand, atmosphere and reviews** · [Ecoregions](#ecoregions) · [Living Landscape](#living-landscape) · [Zephyr](#zephyr) · [Optimization](#optimization) · [Fidelity](#fidelity)
@@ -16,11 +16,13 @@ Read AGENTS.md, docs/01-GENESIS.md and guides 77–81 in Kgray44/The-Unwritten-L
 
 Treat Project Radiance III and the Living Canopy as one high-priority playable Wildwood delivery. Continue current work and protect the last working build. Check guide 23, local returns and actual active owners. Identify the admitted game revision, recipe, executable, file and asset ownership, current fallback and next safe Unreal window. The docs branch supplies direction only.
 
-Use existing assignments. Route the applicable blocks in guide 81 to reachable owners under existing authority. Report any handoffs I need to relay. Begin with Radiance, V2 Arbor, V3 Biosphere and V4 Aesthetica. Bring V5, V7 and Landscape into their specific dependencies. Run Optimization and Fidelity as standing reviews. Keep the rest conditional. Do not start duplicate chats.
+Reuse completed returns and current ownership. No new chats or unrelated restarts. Prioritize one unmistakably taller, denser Wildwood walk over broad parameter sweeps. Spend the available work on visible implementation and validation.
 
-Use the ordinary white-trunk approach and the turn toward the spruce in Wildwood plus one off-route interior. Preserve the 168Walk 00009 mood and repair the wash exposed by 00004. Reproduce each pose against itself. Check whether the first missing layer is crown shape, placement, material coverage or distance realization. Retain the baseline, isolate one tree change and one conventional lighting correction, then combine. Give the next available safe engine slot to the decision that unlocks visible progress. Return evidence to its owner.
+Use the ordinary white-trunk approach and the turn toward the spruce in Wildwood plus one off-route interior. Preserve the 168Walk 00009 mood and repair the wash exposed by 00004. Reproduce each pose against itself. Check whether the first missing layer is crown shape, placement, material coverage or distance realization. Retain the baseline, isolate the selected forest change and one conventional lighting correction, then combine. Give the next available safe engine slot to the decision that unlocks visible progress. Return evidence to its owner.
 
-Integrate the smallest clear improvement into normal play. Keep experimental hardware RT isolated with rollback. Do not hold the conventional win for RT, packaging or HDR. Return the revision, exact route and settings, matched walking evidence, cost, limitations and the next test. Distinguish integrated source, standalone editor, tested Windows package and owner review. Follow guide 44 when work is waiting.
+Measure the actual explorer, eye, capsule and loaded tree variants. Run guide 80 scale trials A–E at unchanged light. Keep existing smaller trees under developed mature crowns. Compare the strongest credible result with lighting alone and together. Inspect the largest connected sky opening, both perspectives, the ground, clearing and distant silhouette. Investigate the 0.60 versus 0.72 SDR guard in 77.
+
+Take the successful direction through real assets, physical support, stable identity, performance and ordinary play. Keep the playable fallback. Deliver a verified Windows candidate when ready without blocking on packaging. Report the route, matched views, short continuous walk where practical, old and new distributions, cost, outstanding limits and rollback. Distinguish editor, package and owner judgment. Park after this bounded return.
 ~~~
 
 ## Radiance
@@ -31,9 +33,9 @@ Read AGENTS.md, docs/01-GENESIS.md and guides 77–81 in Kgray44/The-Unwritten-L
 
 Continue the active light and motion work. Establish the current effective renderer and shared weather path for ordinary Wildwood. Compare 168Walk 00004 to its own replacement and 00009 to its own replacement. Keep the forest fixed. Find which term washes out the hillside, pale bark, shadowed spruce and sky. Isolate metering, air, skylight and bloom with fixed exposure, then confirm natural adaptation both ways.
 
-Implement the smallest conventional improvement. Seek discrete branch-shadowed shafts, a blue sky with shaped clouds, warm gaps and cooler readable foliage. Test local humid air with V7. Check one moving cloud opening over ground and water. Keep grass, branches, cape and cables legible in motion. Verify final blur, internal resolution and temporal behavior during continuous movement and after stopping.
+Test ordinary daylight under the selected taller stand and verify the 177 highlight guard in guide 77. Keep a matched lighting-only comparison. Seek discrete branch-shadowed shafts, a blue sky with shaped clouds, warm gaps and cooler readable foliage. Test local humid air with V7. Check one moving cloud opening over ground and water. Keep grass, branches, cape and cables legible in motion. Verify final blur, internal resolution and temporal behavior during continuous movement and after stopping.
 
-With Core and Optimization run guide 77 arms A–F as supported on the RTX 5070 Laptop GPU. Distinguish directional ray shadows, volume injection, hardware Lumen and reflections by actual pass evidence. Compare offscreen casters, moving leaves, GPU time, memory and denoiser trails. Preserve the stock fallback, prior blur choice, SDR and a separate physical HDR test. Hand back the conventional result independently.
+For a separate hardware review with Core and Optimization, run guide 77 arms A–F as supported on the RTX 5070 Laptop GPU. Distinguish directional ray shadows, volume injection, hardware Lumen and reflections by actual pass evidence. Compare offscreen casters, moving leaves, GPU time, memory and denoiser trails. Preserve the stock fallback, prior blur choice, SDR and a separate physical HDR test. Hand back the conventional result independently.
 
 Stay in your existing scope. Return revision, exact files, route, observed change, evidence gaps, cost, fallback and next decision to Core. Use Core’s shared test window. Freeze the handoff and continue independent high-value work under guide 44, or name the precise restart trigger.
 ~~~
@@ -44,7 +46,7 @@ Stay in your existing scope. Return revision, exact files, route, observed chang
 The Unwritten Lands · Arbor · Radiance III and the Living Canopy
 Read AGENTS.md, docs/01-GENESIS.md and guides 77–81 in Kgray44/The-Unwritten-Lands. Until merged, use https://github.com/Kgray44/The-Unwritten-Lands/tree/docs/radiance-iii-living-canopy/docs for the guidance. Work from Core’s admitted game base.
 
-Own V2 crown structure. Start with the existing dominant spruce at fixed accepted stems and light. Compare a real specimen at the edge, in the interior and from below. Measure directional spread, live crown depth, inner sprays and the holes left by each tier. If masks or culling explain the loss, send V4 or Optimization the first failing specimen.
+Own V2 crown structure. Keep 1.5× and 2× multipliers in isolated comparisons. Return a developed tall form with taper, roots, connected limbs and normal leaf size. Measure the full tree against the standing explorer. Start with the existing dominant spruce at fixed accepted stems and light. Compare a real specimen at the edge, in the interior and from below. Measure directional spread, live crown depth, inner sprays and the holes left by each tier. If masks or culling explain the loss, send V4 or Optimization the first failing specimen.
 
 Implement one crown family with connected secondary and tertiary boughs, tapered tips, varied aging and lower-limb loss. Let crowns reach into light and interlock above paths while maintaining stable solid wood. Compare a cheaper asymmetric model with bounded neighbor-aware growth. Add a spreading hardwood after the spruce result. Give V3 directional envelopes, V4 coverage references and Core stable support IDs, above/below views, rendered closure and generation cost. Check wind, neighboring tile order, LOD transitions and Tether anchors.
 
@@ -57,7 +59,7 @@ Stay in your existing scope. Return revision, exact files, route, observed chang
 The Unwritten Lands · Biosphere · Radiance III and the Living Canopy
 Read AGENTS.md, docs/01-GENESIS.md and guides 77–81 in Kgray44/The-Unwritten-Lands. Until merged, use https://github.com/Kgray44/The-Unwritten-Lands/tree/docs/radiance-iii-living-canopy/docs for the guidance. Work from Core’s admitted game base.
 
-Own V3 stand composition. Compare route and off-route plots in the same mature stand. Show eligible sites, accepted stems by age and layer, the first rejecting rule and the empty ground left by spacing, quotas, path reserves and competition. Check V2 crown envelopes against actual visible closure with V4 before adding stems.
+Own V3 stand composition. Try guide 78’s 25/30/40/5 established cohort mix in a productive stand. Preserve intermediate trees. Recheck the largest connected sky gap and lengths of shelter after placement. Compare route and off-route plots in the same mature stand. Show eligible sites, accepted stems by age and layer, the first rejecting rule and the empty ground left by spacing, quotas, path reserves and competition. Check V2 crown envelopes against actual visible closure with V4 before adding stems.
 
 Implement one demonstrated correction. Separate hard trunk or access exclusions from soft canopy competition. Trial clusters of shade-tolerant successors, an emergent veteran and irregular gap recruitment where the site permits. Preserve leafy openings, readable routes and a second stand with an open floor. Use V5 history and V6 disturbance once. Return the exact roster difference, crown closure, 5–20 m sight bands, control gaps, reversed tile order and save or peer implications. Send any physical recipe change to Core for versioning.
 
@@ -72,7 +74,7 @@ Read AGENTS.md, docs/01-GENESIS.md and guides 77–81 in Kgray44/The-Unwritten-L
 
 Own V4 visible foliage. At fixed roster, camera, meter and light, compare V2 geometry against the masked image and directional shadow. Inspect fine needle sprays and broad leaves across mip, LOD, wind, backlighting and wetness. Identify the first distance at which mass vanishes or becomes noisy. Check normals, two-sided transmission, roughness, clipping and previous-frame movement.
 
-Repair the smallest verified material defect. Preserve holes and silhouette variety, dark spruce interiors, luminous leaf edges, neutral pale bark and wet highlights. Compare visible foliage, shadow occupancy and any active ray proxy. Return matched motion, coverage, overdraw and material cost. Coordinate wind history with Radiance and the existing wind owner. Leave global grading and shared light settings with their owners.
+Check bark grain and leaf dimensions on adjacent generations. Repair the first verified loss of coverage. Preserve holes and silhouette variety, dark spruce interiors, luminous leaf edges, neutral pale bark and wet highlights. Compare visible foliage, shadow occupancy and any active ray proxy. Return matched motion, coverage, overdraw and material cost. Coordinate wind history with Radiance and the existing wind owner. Leave global grading and shared light settings with their owners.
 
 Stay in your existing scope. Return revision, exact files, route, observed change, evidence gaps, cost, fallback and next decision to Core. Use Core’s shared test window. Freeze the handoff and continue independent high-value work under guide 44, or name the precise restart trigger.
 ~~~

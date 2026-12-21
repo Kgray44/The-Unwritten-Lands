@@ -4,13 +4,27 @@
 
 **Goal.** A player walking uphill from a sheltered stream should see several communities on the same island. Two shores with the same scatter seed should still have distinct ecological histories. Keep continuity within a region and recognizable differences between regions.
 
-> **Stand comparison.** Preselect mature, mixed, disturbed and open samples under [78](78-LIVING-CANOPY.md). Keep held-out and off-route sites. Supply establishment and succession inputs to V3, then report connected shelter and outliers by stand class.
+> **Stand comparison.** Preselect mature, mixed, disturbed and open samples under [78](78-LIVING-CANOPY.md). Keep held-out and off-route sites. Supply establishment and succession inputs to V3, then report connected shelter and outliers by stand class. Contrast productive sheltered valleys, exposed ridges and a recovery patch. Supply a plausible cohort history and [height range](78-LIVING-CANOPY.md#tree-height-and-maturity) for each. Record missing soil or drainage data. Keep exceptional trees rare and locally justified.
 
 ## First playable increment
 
 Start from the admitted Community, Profiles and EcoregionPalette code and any newer V5 return. Compare Wildwood's sheltered hollows, Ridge's exposed conifer spurs and High Corrie's stream-fed benches. Connect a single V15 walk to three observable changes such as tree age, ground deposits and wind shelter. Give Core one reversible native profile comparison on unchanged terrain. Use a separately versioned fresh forest for changed persistent placements.
 
 Select primary and independent holdout walks before tuning. Record real endpoints, ordered stations, gradients, time and both directions of clearance. A chain of habitat samples alone cannot establish a walkable route. Keep failed links and classify the actual obstacle. Use the same ground under both profile variants and preserve a no-override control. Ask the player to identify the transition without a title card.
+
+## Regional character
+
+[Field evidence](VERDANT-PROGRESS.md) records 4,312 coincident horizontal positions in Wildwood and Ridge, 2,451 sharing the same form. On the approach, 179 coincide and 108 share a form. Compare these baselines only for matching regions and scales. Moving a trunk by a tiny offset can erase an exact match while leaving the same forest. Check spatial patterns, species, age, crown shape and walking impressions together.
+
+| Destination | Character to test | Interior and edge cues |
+| --- | --- | --- |
+| Wildwood | Enclosed mixed forest and mature spreading hardwoods | Fern hollows, deep leaf deposits, old fallen trunks, filtered green light |
+| Wildwood Ridge | Wind-shaped mountain conifers and evergreen recruitment | Mossy exposed stone, storm damage, darker sheltered pockets and legible breaks on spurs |
+| High Corrie | Open glacial basin with dense, sheltered groves | Wet depressions, scree, subalpine shrubs and an open skyline above local treeline |
+
+Use climate and terrain suitability to decide where each cue belongs. Keep the high basin open where exposure requires it. Compare the V3 fresh Ridge lineage trial against the saved version without changing the terrain and trail for that comparison. Check other seeds, neighboring tiles and new versus restored journeys. Do not tune solely to the entry rectangle.
+
+At the [19 December handoff](23-INTEGRATION.md), the portable Wildwood primary and holdout routes were 304 and 448 m. Corrie's first pair and the Ridge holdout failed selection. Retain failures, identify the failed edge or missing community, then recheck changed inputs. Require sustained transitions beyond a single label change. For the current selector verify three adjoining 4 m samples per interior stop, then walk every waypoint in both directions with live clearance. Record distinct player-visible changes and blind listening across cover, stream, meadow, exposed ridge and night. Use actual wind and surf response once per listener refresh. Do not apply shelter attenuation twice.
 
 ## How a site acquires character
 

@@ -2,7 +2,7 @@
 
 Owner expansion, 19 December 2026. Continues guides 44 and 46–52. These are development assignments. Check [delivery evidence](STATUS.md) for actual availability.
 
-> **Living Canopy · 20 December 2026.** Extend Deepwood through [five playable returns](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries). V5 supplies regional history, V6 opens real gaps and V7 makes sheltered air visible. [Core](79-FOREST-INTEGRATION.md) combines these with V1–V4 and Radiance.
+> **Living Canopy · 21 December 2026.** Extend Deepwood through [five playable returns](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries). V5 supplies regional history, V6 opens real gaps and V7 makes sheltered air visible. [Core](79-FOREST-INTEGRATION.md) combines these with V1–V4 and Radiance.
 
 ## The walk we are building
 
@@ -22,11 +22,21 @@ The player should be able to find evidence of growth, damage, shelter and recove
 
 ## Delivery order
 
-1. **P0 · Make the forest legible.** Preserve successful dense stands. Compare Wildwood, Ridge and High Corrie on fresh visits and returns. Correct repeated silhouettes, late saplings, bare shaded ground and missing middle layers. Show a real transition from clearing through shade to water. Keep the strongest verified improvements available while later work proceeds.
-2. **P1 · Show what happened here.** Start independent windthrow, shelter, living air, canopy light, mountain, riverbank and spatial audio work now. Start small enough to judge a whole event in motion. A hollow that an animal can enter and leave convincingly is more useful than a catalogue of unoccupied holes.
-3. **P2 · Extend proven rules.** Extend disturbance histories, animal routines, seasonal responses, regional variation and supported natural crossings. Verify on a second seed and previously unseen terrain before claiming broad coverage. Preserve the possibility of harvesting and construction without assuming either mechanic ships with this work.
+**Next milestone · Walk beneath a mature forest.** Use [height, cohort and layer targets](78-LIVING-CANOPY.md#tree-height-and-maturity) to make mature trees tower above both the explorer and the younger canopy. Retain smaller trees as living layers. From a wet bank, lose the coast behind interlocking crowns, pass through a short thicket and emerge into a real opening. Look up, stop and listen, then retrace the path. Preserve the same feeling away from the demonstration route. More stems count as progress only when the player can see a worthwhile difference at an acceptable cost.
 
-These priorities can overlap. Promote independent improvements as they qualify. [Productive execution](44-PRODUCTIVE-EXECUTION.md) governs all seven tracks. A return ready for integration can coexist with the next useful independent increment. Track the two separately. Stop safely when nothing useful remains in scope.
+[Current evidence and twelve priorities](VERDANT-PROGRESS.md) · [Original field review](VERDANT-FIELD-REVIEW-2026-12-19.md) · [Forest comparison](59-VERDANT-II-QUALIFICATION.md#forest-comparison)
+
+| Priority | Work and owners | Evidence for the next decision |
+| --- | --- | --- |
+| P0 · Preserve travel and improve readiness | Core and Optimization protect the released dense stands, old saves and supported terrain. Investigate delayed reveal and the Windows 131 to 138 frame-time increase. | Fresh and restored visits in each forest, visible completion relative to first movement, travel cancellation and matched frame tails |
+| P0 · Enclosure and diversity | Arbor, Biosphere and Aesthetica compare broader mature crowns, varied heights, spreading brush, organic ground and natural shade. Optimization isolates their costs. | V06, V07 and V09 from standing, upward and ground views. Compare open controls, a sheltered walk and a disjoint sample. Preserve usable gaps and lookouts. |
+| P0 · Regional identity | Ecoregions, Terra, Biosphere and Living Landscape differentiate a fresh Ridge from Wildwood and High Corrie. | V15 in real movement, unlabeled views and distinct transitions. Check the approach and unfamiliar interior. |
+| P1 · Physical history and refuge | Terra, Arbor, Relics, Aesthetica and Wilds install one supported windthrow with disturbance, decay and nearby recruitment. Test a suitable occupied entrance separately. | V08, V10 and V13 with actual collision, support, entry, shelter, exit and return. A safe natural crossing follows verified bank support. |
+| P1 · Light and life | Aesthetica and Core improve filtered sunlight, trunk contact and foliage contrast. Zephyr ties motion to wind, rain, flowers and actual water. | V11–V12 and a sheltered control, sustained visible response, quiet recovery and separate cost measurements |
+| P2 · Sound and disturbance | Ecoregions and Core compare regional sound. Landscape, Wilds and Zephyr share brush, litter, footfall, trace and recovery events. | Blind listening in woodland, meadow, river, ridge and night conditions. Repeat contact without double playback or endless bursts. |
+| P2 · Future seasons | Retain compatible age and disturbance data. Defer broad seasonal simulation, permanent succession and new biome catalogues while present communities still look alike. | Demonstrate meaningful differences in current communities on other seeds first. Site age alone cannot establish a seasonal cycle. |
+
+Run independent increments in parallel where useful. A failed shelter test does not block a qualified canopy or water improvement. Keep experimental populations isolated until their own support, identity, visual and performance checks pass. Use the existing seven owners and current consumers. [Guide 44](44-PRODUCTIVE-EXECUTION.md) governs useful continuation and safe parking.
 
 ## Ownership
 
@@ -52,7 +62,7 @@ Biosphere adjudicates prospective occupancy against frozen rights and verified p
 
 Retain prior routes. V06 old-growth interior, V07 thicket, V08 fallen tree and decay, V09 damp floor, V10 animal shelter, V11 airborne meadow life, V12 post-storm woodland, V13 forest to stream, V14 mountain to alpine, V15 continuous exploration. Record missing features honestly.
 
-* Inspect randomly selected square metres away from the approach. Preserve bare results. Compare upward and eye-level views, moving foliage, daylight and shade. Separate sky pixels from canopy estimates. Experiment with 25–45% open, 50–75% mixed, 70–90% mature, 80–95% evergreen and 70–95% regenerating closure. Check sightlines of 5–20 m in dense pockets and retain open understories elsewhere.
+* Inspect randomly selected square metres away from the approach. Preserve bare results. Compare upward and eye-level views, moving foliage, daylight and shade. Separate sky pixels from canopy estimates. Apply [the current closure bands](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) by intended setting. Track the largest connected opening and how long shelter lasts. Check sightlines of 5–20 m in dense pockets and retain open understories elsewhere.
 * Observe undisturbed for 30–60 seconds. Review actual motion and listen. Blind destination names for recognition. Walk off-route and check for age, disturbance, decay, shelter, regeneration and changing terrain. Detached cameras cannot prove traversal.
 * Compare two players on different settings when possible. Preserve physics and identities at all distances. Optimize by projected size and measured cost. Start with 0–5, 5–20, 20–60, 60–200, 200–1,000 and beyond 1,000 metres. Include sprints, fast turns, clearings, streams and overhead views. Separate screenshot work from timing. Record actual raster and output sizes separately, with a 60 FPS target on the RTX 5070 Laptop GPU.
 * Verify editor, Windows, multiplayer, performance and human visual acceptance independently. Preserve valuable expensive variants behind isolated trials. Keep delivering through guide 16 while independent implementation continues.
