@@ -367,7 +367,7 @@ def distribution(rows,trial):
         summary=dict(target=[low,high],scheduled=len(cohort),matched=len(accepted),
                      excluded=[r["station"] for r in cohort if "rejected" in r])
         for key in (("stock","trial") if trial else ("stock",)):
-            coverage=[r[key]["main"]["adult"] for r in accepted]
+            coverage=[float(r[key]["main"]["adult"]) for r in accepted]
             inside=sum(low<=v<=high for v in coverage)
             summary[key]=dict(closure=coverage,within=inside,
                               percentMatched=100*inside/len(coverage) if coverage else None,

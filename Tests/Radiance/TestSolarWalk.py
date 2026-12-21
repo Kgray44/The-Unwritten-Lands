@@ -1,5 +1,7 @@
 """Registered camera and weather tests. No renderer or game launch."""
+import json
 import math
+import numpy as np
 from pathlib import Path
 import sys
 import unittest
@@ -61,7 +63,8 @@ class Solar(unittest.TestCase):
                    stock=dict(main=dict(adult=.80)),trial=dict(main=dict(adult=.76))) for i in range(5)]
         rows.append(dict(mode="sight",station="0-toward"))
         rows[1]["rejected"]=["hidden background"]
-        groups=cd.distribution(rows,True)
+        rows[0]["stock"]["main"]["adult"]=np.float64(.80)
+        groups=json.loads(json.dumps(cd.distribution(rows,True),allow_nan=False))
         self.assertEqual(groups["mature"]["scheduled"],2)
         self.assertEqual(groups["mature"]["matched"],1)
         self.assertEqual(groups["mature"]["trial"]["percentMatched"],100)
