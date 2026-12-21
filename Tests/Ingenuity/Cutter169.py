@@ -60,7 +60,29 @@ def route(case="cut"):
     if case == "jumper":
         aim("Jumper")
         read()
-        event("SnipTap")
+        press("SnipDelete")
+        read()
+        press("SnipKeep")
+        read()
+        event("Frame", 16)
+        event("SnipTap", 20)
+        aim("First")
+        read()
+        event("Frame", 16)
+        aim("Second")
+        read()
+        press("SnipDelete")
+        read()
+        # Confirm after aiming at the other post must not remove either end.
+        aim("First")
+        press("SnipYes")
+        read()
+        aim("Second")
+        press("SnipDelete")
+        read()
+        event("Frame", 16)
+        press("SnipYes")
+        aim("First")
         read()
     else:
         aim("First")
@@ -113,6 +135,17 @@ def fields(text):
     return data
 
 
+def posts(row):
+    return tuple(row.get(k, -1) for k in ("a", "pinA", "b", "pinB"))
+
+
+def retained(original, pair):
+    a, pin_a, b, pin_b = posts(original)
+    demand(a > 0 and b > 0 and a != b and pin_a in (0, 1) and pin_b in (0, 1), "invalid original posts")
+    demand(posts(pair[0]) == (a, pin_a, 0, 0) and pair[0].get("stud") == a and
+           posts(pair[1]) == (0, 0, b, pin_b) and pair[1].get("stud") == b, "changed post or joined offcut")
+
+
 def verify(text, case="cut"):
     demand("LogExit: Exiting." in text and not re.search(
         r"Fatal error|Ensure condition failed|: Error:|GENESIS_BOOK .*handled=0", text), "unclean session")
@@ -141,11 +174,29 @@ def verify(text, case="cut"):
     demand(len({v["tool"] for v,_ in reads})==1 and len({v["ticket"] for v,_ in reads})==len(reads),
            "stale or changed tool")
     if case=="jumper":
-        demand(len(reads)==2 and all(not pieces and v["id"]==v["quoted"]==0 and v["wires"]==1 and
-               v["jumper"]>0 and math.isfinite(v["direct"]) and v["direct"]>0 for v,pieces in reads),
-               "direct jumper exposed as installed stock")
-        demand(all(reads[0][0][k]==reads[1][0][k] for k in ("jumper","direct")), "jumper changed")
-        return "direct jumper unchanged"
+        demand(len(reads)==9, "missing post cutter stage")
+        original = reads[0][0]
+        demand(original["jumper"]>0 and original["id"]==(1<<61)|original["jumper"] and
+               math.isfinite(original["direct"]) and original["direct"]>0, "wrong initial post wire")
+        for i,(v,pieces) in enumerate(reads[:3]):
+            demand(posts(v)==posts(original) and not pieces and v["wires"]==1 and v["quoted"]==int(i==1) and
+                   v["clips"]==0 and v["core"]==1 and
+                   abs(v["metres"]*100.-v["direct"])<1.e-8 and
+                   all(v[k]==original[k] for k in ("id","revision","jumper","direct")), "original changed")
+        pair=reads[3][1]
+        demand(len(pair)==2 and all(p["area0"]==.86 and p["count"]==1 and p["id"]!=original["id"]
+               and p["clips"]==0 for p in pair), "wrong retained end")
+        retained(original, pair)
+        demand(pair[0]["metres"]>pair[1]["metres"]+.01 and
+               abs(sum(p["metres"] for p in pair)-original["metres"])<1.e-8, "boot length lost")
+        for i,n in enumerate((0,1,1,0,1,0),3):
+            v,pieces=reads[i]
+            demand(pieces==([pair[0]] if i==8 else pair) and v["quoted"]==int(i in (5,7)),
+                   "lost end, stale quote or wrong removal")
+            demand(posts(v)==(0,0,0,0) and v["wires"]==v["jumper"]==v["direct"]==0 and
+                   all(v[k]==pair[n][k] for k in ("id","revision","metres","clips")) and v["core"]==1,
+                   "stale connection or wrong selected end")
+        return original["metres"], pair[1]["metres"], pair[0]["metres"]
     picks = [0,1,1] + ([1] if case=="cut" else []) + [1,1,1,0,1,1]
     demand(len(reads)==len(picks), "missing cutter exercise")
     original, pair, three = [p for _,p in reads[:3]]

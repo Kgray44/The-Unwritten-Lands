@@ -43,7 +43,7 @@ inline bool Locate(const Path& P,const Grip& G,Interval& Out)
         D.PivotIndex=Pin; D.Span=Pin-1; D.LeftCm=P.LengthCm[D.Span];
     }
     D.RightCm=D.PivotIndex<0 ? Full-D.LeftCm : P.LengthCm[D.PivotIndex];
-    D.PaidCm=D.LeftCm;
+    D.PaidCm=D.LeftCm+P.Pins[0].SleeveCm;
     for (int I=0;I<D.Span;++I) D.PaidCm+=P.LengthCm[I];
     D.RestCm=P.TotalCm()-D.PaidCm;
     if (!(D.PaidCm>Min && D.RestCm>Min)) return false;
@@ -109,15 +109,25 @@ struct Quote
     double Cm=0.;
     int Owned=0;
     void Clear() {*this={};}
+    void Arm(Key Tool,Key Now,Stamp Identity,double Length,int Count)
+    {
+        Clear();
+        if (Tool && Identity.Id && Identity.Revision && Copper::FiniteValue(Length) && Length>0. && Count>=0)
+            *this={Identity,Tool,Now,Length,Count};
+    }
+    bool Current(Key Tool,Key Now,Stamp Identity,double Length,int Count) const
+    {
+        return Tool && Binding==Tool && Now>=Frame && Now-Frame<=600 &&
+            Subject==Identity && Cm==Length && Owned==Count;
+    }
     void Arm(Key Tool,Key Now,const Ends& E)
     {
         Clear();
-        if (Tool && E.Routed()) *this={E.Seen(),Tool,Now,E.LengthCm(),Clips(*E.Routed())};
+        if (E.Routed()) Arm(Tool,Now,E.Seen(),E.LengthCm(),Clips(*E.Routed()));
     }
     bool Current(Key Tool,Key Now,const Ends& E) const
     {
-        return Tool && Binding==Tool && Now>=Frame && Now-Frame<=600 && Subject==E.Seen() &&
-            E.Routed() && Cm==E.LengthCm() && Owned==Clips(*E.Routed());
+        return E.Routed() && Current(Tool,Now,E.Seen(),E.LengthCm(),Clips(*E.Routed()));
     }
     bool Spend(Key Tool,Key Now,const Ends& E)
     {

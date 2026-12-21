@@ -69,7 +69,7 @@ $cases=if ($MachineOnly) {
     @('Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','Ingenuity/TestWalkControl','Ingenuity/TestWalkInstall',
       'WayfinderII/FieldOffer','Ingenuity/TestCableStock','Ingenuity/TestCableRoll','Ingenuity/TestCableEnds',
       'Ingenuity/TestCablePath','Ingenuity/TestCableDrag','Ingenuity/TestCableCircuit','Ingenuity/TestFieldLoom','Ingenuity/TestLaidCircuit','WayfinderII/CableSection','WayfinderII/CableGrip',
-      'Ingenuity/TestCableCut','WayfinderII/SectionQuote',
+      'Ingenuity/TestCableCut','Ingenuity/TestJumperCut','WayfinderII/SectionQuote',
       'Tether/TestSleeve','Tether/TestGroundPull','Tether/TestBowerStep','Tether/TestBowerEdge',
       'Ingenuity/TestFloorJoin','Tether/TestStemSight','Tether/TestShot','Equipment/GrappleTransfer',
       'Ingenuity/TestWaterBank','Ingenuity/TestWaterLift','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',

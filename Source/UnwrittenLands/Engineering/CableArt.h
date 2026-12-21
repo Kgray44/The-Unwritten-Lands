@@ -23,6 +23,8 @@ struct Art final
     static Point Tip(const Path& Route,int Side,int Number)
     {
         Trace P{};
+        if (Route.Socket() && Number==1 && (Side==0 || Side==1))
+            return Route.Pins[Side].At;
         return Fan(Route,Side,Number,P) ? P[5] : Point{};
     }
     // The owner can sweep these same ten edges before accepting a jumper.
@@ -127,7 +129,7 @@ struct Art final
             const bool New=!Mesh || !Mesh->IsRegistered();
             if (New)
             {
-                Tube->Build(Root,Finish,Route.RadiusCm(),Bundle ? Rubber() : Dye(Colour::Orange));
+                Tube->Build(Root,Finish,Route.RadiusCm(),Bundle ? Rubber() : Jacket(Route));
                 Mesh=Tube->LiveMesh();
                 if (!Mesh) return Reject();
                 Mesh->SetAbsolute(true,true,true);
@@ -157,6 +159,12 @@ private:
 
     static FVector V(Point P) {return FVector(P.X,P.Y,P.Z);}
     static Point Cm(FVector P) {return {P.X,P.Y,P.Z};}
+    static FLinearColor Jacket(const Path& Route)
+    {
+        const auto* Post=Route.Socket();
+        return !Post ? Dye(Colour::Orange) : Post->Signal ?
+            FLinearColor(.39f,.036f,.019f,.69f) : FLinearColor(.019f,.136f,.318f,.70f);
+    }
     static FLinearColor Rubber() {return {.027f,.055f,.061f,.66f};}
     static FLinearColor Dye(Colour Color)
     {
@@ -273,7 +281,7 @@ private:
     static bool Breakout(Geometry& G,const Path& Route,int Side,int Number,const Tail* Attached)
     {
         const auto* Set=std::get_if<Recipe>(&Route.Stock);
-        const auto Color=Dye(Set ? Set->Cores[Number-1].Color : Colour::Orange);
+        const auto Color=Set ? Dye(Set->Cores[Number-1].Color) : Jacket(Route);
         const auto Gauge=Set ? Set->Cores[Number-1].Gauge : std::get<Copper::Grade>(Route.Stock);
         const auto Grade=Copper::StockFor(Gauge);
         const double R=Grade.RadiusCm(),Bare=.1*FMath::Sqrt(Grade.AreaMM2/UE_DOUBLE_PI);
@@ -325,6 +333,27 @@ private:
     }
     static bool Details(Geometry& G,const Path& Route,const Ends* Terminated)
     {
+        if (const auto* Post=Route.Socket())
+        {
+            // The severed jumper has no made-up saddle, clip or 12 cm
+            // breakout. Put the lug and exposed copper on the paid length.
+            const int Free=Route.Pins[0].Stud ? 1 : 0;
+            const auto End=V(Route.Pins[Free].At),Start=V(Post->At);
+            const auto D=(End-Start).GetSafeNormal();
+            const double R=Route.RadiusCm();
+            const double Grip=FMath::Min(1.5,FVector::Dist(Start,End)*.28);
+            const auto Seat=V(Post->Hit.Mount.At);
+            Turn(G,Seat,Start,R,Jacket(Route),12);
+            Turn(G,Seat,Seat+V(Post->Hit.Normal)*.9,R+.12,Millwright::Bronze,12);
+            Turn(G,Start-D*.12,Start+D*Grip,R+.11,Millwright::Gunmetal,12);
+            Turn(G,Start+D*(.6*Grip),Start+D*(.82*Grip),R+.16,Millwright::Bronze,12);
+            if (!Terminated) return false;
+            const auto* TailAt=Terminated->Read(Free,1);
+            if (!TailAt) return false;
+            if (TailAt->PartId) return Breakout(G,Route,Free,1,TailAt);
+            Turn(G,End-D*(Grip*.44),End,R+.018,Millwright::Copper,12);
+            return true;
+        }
         for (int I=0;I<=Route.Count;++I) Saddle(G,Route,I);
         for (int Side=0;Side<2;++Side)
         {

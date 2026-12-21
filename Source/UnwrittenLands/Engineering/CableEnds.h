@@ -41,6 +41,11 @@ class Ends
     template<class Owner>
     static bool Present(const Path& P,int I,Owner& Host)
     {
+        if (P.Pins[I].Stud)
+        {
+            if constexpr (requires {Host.CurrentStud(P.Pins[I]);}) return Host.CurrentStud(P.Pins[I]);
+            else return false;
+        }
         if (!P.Pins[I].Hanging) return Host.Current(P.Pins[I].Hit.Mount);
         if constexpr (requires {Host.FreeTip(P.Pins[I]);}) return Host.FreeTip(P.Pins[I]);
         else return false;
@@ -73,6 +78,13 @@ class Ends
         if constexpr (requires {Host.WorldPoint(V);}) T.Post=Host.WorldPoint(V);
         else T.Post={V.X,V.Y,V.Z};
         if (!Flex::ContactDetail::FiniteCm(T.Post)) return -1;
+        const auto& Socket=Route.Pins[Side ? Route.Count : 0];
+        if (Socket.Stud)
+        {
+            if (Socket.Stud!=T.PartId || Socket.PostPin!=T.Pin || T.Post!=Socket.Hit.Mount.At) return -1;
+            T.LengthCm=0.; // the original curved boot is already in the paid span
+            return 2*I+T.Pin;
+        }
         T.LengthCm=Host.MeasureCm(S,Number,P,T.Pin);
         const double Span=(T.Post-S.At).Size();
         if (!Copper::FiniteValue(T.LengthCm) || !Copper::FiniteValue(Span) ||
@@ -143,6 +155,8 @@ public:
             Installed.Count=1;
             Installed.Cores[0].Gauge=std::get<Copper::Grade>(Route.Stock);
         }
+        if (A.Stud) Tails[0][0]={A.Stud,A.PostPin,0.,A.Hit.Mount.At};
+        if (B.Stud) Tails[1][0]={B.Stud,B.PostPin,0.,B.Hit.Mount.At};
         JacketCm=Receipt.TotalCm();
         Mark={Id,1};
         return true;
@@ -171,6 +185,7 @@ public:
     {
         if (!Address(Side,Number) || !Live(Expected,L,Host) ||
             Mark.Revision==std::numeric_limits<std::uint64_t>::max()) return false;
+        if (Route.Pins[Side ? Route.Count : 0].Stud) return false;
         auto& Old=Tails[Side][Number-1];
         Tail Next{PartId,Pin};
         if (!PartId)

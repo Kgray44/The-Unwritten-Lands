@@ -1,12 +1,20 @@
 # Genesis delivery log
 
+## Post wires in Windward
+
+**Source checkpoint after package request 171** · The field cutter can target a single wire fitted between two posts of a stopped field machine. The Workshop board is separate. A cut prepares both supported pieces before removing the electrical branch. A piece with a hanging end can be removed but needs support for another cut. Controls remain **Shift+8**, aim, click or **E**, then **Delete** for a length check. **Enter** confirms, **Backspace** cancels and **/** stows.
+
+**PASS · Portable only** · In Proof171A, TestJumperCut split 105.390901 cm into 63.838573 cm and 41.552328 cm. The lamp drew 5.941785 W before opening the circuit and zero after restarting the generator. Two separately routed connections remained intact. TestCableCut and TestLaidCircuit also passed. TestCutterPosts.py exercises the input log reader with synthetic observations, including swapped pins, changed length, reused tickets and removing the wrong section. The older Hoist170C and Hoist170D logs still pass the laid-run checks.
+
+**NOT RUN · Unreal** · Rebuild the editor and run `Tests/WayfinderII/RunWinch.py Hoist171A --roll jumper` through the normal guarded test window. Check the stopped field device, both post IDs and pins, free ends, retained lengths, stale confirmation and final removal. Repeat with fresh keys for `--roll cut` and `--roll cutwire`. This change is outside the 171 package.
+
 ## Wildwood hillside maples
 
 **PASS · Solo UE 5.9 Development Editor** · ForestLight171Normal completed through the front door on the default daylight walk with 13 screenshots and no comparison switches. The normal Wildwood display now uses Palmate on the 955 hillside sugar maples that previously used Bankwood Vault. The signed 8,922-tree stand, 8,594 bodies, attachment profiles, weather and lower layers remain in place. The alternate Reach and additional growth studies stay separate. The new package smoke requires the intended model and count in each valley and a complete leaf attachment record. Corrie and Ridge retain Bankwood Vault. Windows verification and co-op are pending.
 
 **Performance comparison** · At revision `4fa68f99f`, we ran the same display path twice in each order with a fixed 24 Hz simulation at 1600 × 900, without screenshots or depth capture. Of 720 requested frames, 696 matched exactly on the submitted camera across all four recordings. We excluded 24. Median GPU time for the original and Palmate was 16.59 and 17.99 ms in the first pair, then 18.02 and 16.49 ms in the second pair with Palmate first. The 95th percentiles were 19.76 and 21.65 ms, then 21.37 and 19.37 ms. The median of the two-order differences per frame was −0.12 ms. The order effect exceeds the measured difference. No consistent slowdown or speedup was established. These measurements do not establish real-time frame rate.
 
-Reproduce with `Tests/Radiance/CanopyPace.py ForestLight171FirstStock ForestLight171FirstField --reverse ForestLight171AgainField ForestLight171AgainStock`. Exit 2 records the exclusions. The paired walk and leaf comparisons follow below.
+Reproduce with `Tests/Radiance/CanopyPace.py ForestLight171FirstStock ForestLight171FirstField --reverse ForestLight171AgainField ForestLight171AgainStock`. Exit 2 records the exclusions. The paired walk and leaf comparisons follow below. The ordinary walk used dynamic resolution. The two reviewed sunward views had 1336 × 751 primary resolution at 1600 × 900 output. Screenshot stalls were excluded from the timing study. At frame 1340 the foreground shafts remain visible, but the distant ground still fades toward white.
 
 ## Windows 170
 

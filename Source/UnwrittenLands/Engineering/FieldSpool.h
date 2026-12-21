@@ -66,6 +66,18 @@ struct Run
     FVector2D PressOffset=FVector2D::ZeroVector;
     bool Closed=false,Editing=true;
     int FirstCore=0;
+    C::Pivot Socket{};
+    bool CurrentStud(const C::Pivot& Stud) const
+    {
+        const auto Rig=Ground.Pin();
+        if (!Socket.Stud || Socket!=Stud || !Rig || !Rig->Valid() || Rig->Driver!=Driver ||
+            Rig->WorldSite!=Land || Rig->Group.Access.Binding!=Stud.Hit.Mount.Revision ||
+            Stud.PostPin<0 || Stud.PostPin>1 || Rig->Group.Find(Stud.Stud)<0) return false;
+        const auto& L=Rig->Group.Bench.C.Built;
+        const int I=L.Index(Stud.Stud);
+        return I>=0 && F::WireDetail::Accessible(L.Parts[I]) &&
+            CM(Rig->World(L.Parts[I].Post(Stud.PostPin)))==Stud.Hit.Mount.At;
+    }
     bool FreeTip(const C::Pivot& Tip) const
     {
         return Tip.Hanging && !Tip.Clip && Tip.Hit.Mount.Id && !Tip.Hit.Mount.Revision;
@@ -135,6 +147,11 @@ struct Run
     {
         const FVector Eye=Walker->GetPawnViewLocation();
         if (Point.ContainsNaN() || (Point-Eye).Size()>350.) return false;
+        if (Socket.Stud)
+        {
+            const auto Rig=Ground.Pin();
+            return Rig && Rig->Valid() && Rig->Visible(Camera,Point);
+        }
         for (FVector From:{Camera,Eye})
         {
             FHitResult H;
@@ -182,7 +199,29 @@ struct Run
     {
         const auto Ball=FCollisionShape::MakeSphere(float(std::max(.05,Radius-.04)));
         auto* Scene=Actor->GetWorld();
-        const auto Q=Filter();
+        auto Q=Filter();
+        if (Socket.Stud)
+        {
+            // A binding post is inside its stand's conservative placement
+            // box. Exclude just that box, only forward of the physical case,
+            // mast and live axle. Belt, other stands and world stay solid.
+            const auto Rig=Ground.Pin();
+            if (!Rig || !CurrentStud(Socket)) return false;
+            const int Slot=Rig->Group.Find(Socket.Stud);
+            const auto& L=Rig->Group.Bench.C.Built;
+            const auto& Body=L.Parts[L.Index(Socket.Stud)];
+            const double Face=Body.Pos.X-.5*Body.Length-Radius-.1;
+            if (Rig->Local(World(A)).X>Face || Rig->Local(World(B)).X>Face) return false;
+            if (Body.Type==F::Kind::Generator)
+            {
+                const auto From=Rig->Local(World(A))-Body.Pos;
+                const auto To=Rig->Local(World(B))-Body.Pos;
+                double Lo=0.,Hi=1.;
+                if (F::WireDetail::Clip(From.Y,To.Y-From.Y,3.+Radius,Lo,Hi) &&
+                    F::WireDetail::Clip(From.Z,To.Z-From.Z,3.+Radius,Lo,Hi)) return false;
+            }
+            Q.AddIgnoredComponent(Rig->Feet[Slot].Case.Get());
+        }
         return !Scene->SweepTestByChannel(World(A),World(B),FQuat::Identity,ECC_Visibility,Ball,Q) &&
             !Scene->SweepTestByChannel(World(A),World(B),FQuat::Identity,ECC_Pawn,Ball,Q);
     }
@@ -269,6 +308,7 @@ struct Run
     {
         const Run& Wire;
         FString& Why;
+        bool CurrentStud(const C::Pivot& S0) const {return Wire.CurrentStud(S0);}
         bool Current(const C::Support& S0) const {return Wire.Current(S0);}
         bool FreeTip(const C::Pivot& Tip) const {return Tip.Hanging && !Tip.Clip && Tip.Hit.Mount.Id && !Tip.Hit.Mount.Revision;}
         P WorldPoint(F::Vec V) const {return Wire.WorldPoint(V);}
@@ -317,6 +357,7 @@ struct Run
         BankGap=6.; BankDepth=1.e10;
         for (int Side=0;Side<2;++Side) for (int N=0;N<=Count();++N)
         {
+            if (Route().Pins[Side ? Route().Count : 0].Stud) continue;
             const auto A=N ? World(C::Art::Tip(Route(),Side,N)) : World(Terminals.Bank(Side)->At);
             const auto D=A-Camera;
             const double Along=D.Dot(Dir),Gap=(D-Dir*Along).Size();
@@ -420,6 +461,7 @@ struct Run
                 Info.AreaMM2=F::Copper::StockFor(Terminals.Gauge(Info.Number)).AreaMM2;
                 if (const auto* Spec=std::get_if<C::Recipe>(&Route().Stock))
                     Info.Colour=Colours[int(Spec->Cores[Info.Number-1].Color)];
+                else if (Socket.Stud) Info.Colour=Socket.Signal ? TEXT("Red") : TEXT("Blue");
                 else Info.Colour=TEXT("Single");
             }
             return V;
@@ -633,7 +675,7 @@ struct Run
                 Solids.AddCapsule(CentreCm-P{0.,0.,Half},CentreCm+P{0.,0.,Half},Radius+R);
             auto Next=Body;
             Next.SetContacts(Solids);
-            if (!A.Clip && !B.Clip)
+            if (!A.Clip && !B.Clip && !A.Stud && !B.Stud)
             {
                 const auto N=A.Hit.Normal+B.Hit.Normal;
                 Next.PlaneNormal=N*(1./N.Size());
@@ -681,7 +723,8 @@ struct FFieldSpool
         for (const auto& Item:Runs)
         {
             if (!Item->Valid() || Item->Driver.Get()!=&PC) return false;
-            Used|=((1u<<Item->Count())-1u)<<Item->FirstCore;
+            // Stock salvaged from a direct lead never consumed a roll slot.
+            if (!Item->Socket.Stud) Used|=((1u<<Item->Count())-1u)<<Item->FirstCore;
             Spans+=Item->Route().Count;
         }
         if (Spans>5*FieldCableTool::C::Path::Max) return false;

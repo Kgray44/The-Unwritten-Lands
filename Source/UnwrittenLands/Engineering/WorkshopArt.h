@@ -105,7 +105,7 @@ struct FWorkshopArt
         return false;
     }
 
-    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm,double* SlackCm=nullptr) const
+    bool ReadLead(const Composer& C,int Slot,Spatial::Polyline& PointsCm,double* SlackCm=nullptr,bool* Positive=nullptr) const
     {
         if (MovingId || Shown!=C.GeometryRevision || Slot<0 || Slot>=C.Built.Wires || Slot>=MaxWires)
             return false;
@@ -114,6 +114,7 @@ struct FWorkshopArt
             !Cord.Span.LiveMesh() || !Cord.Span.LiveMesh()->IsVisible()) return false;
         PointsCm=Cord.Path;
         if (SlackCm) *SlackCm=Cord.SlackCm;
+        if (Positive) *Positive=Cord.Positive;
         const auto& Nodes=Cord.Span.Body.Nodes;
         for (int I=0;I<=WireDetail::Lead::Links;++I)
         {

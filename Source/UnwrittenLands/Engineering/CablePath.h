@@ -19,6 +19,11 @@ struct Pivot
     // Only an end of a severed span may hang straight down under its
     // remaining support. No surface, clip or ground rights at that end.
     bool Hanging=false;
+    // The surviving end of a cut post-to-post wire. Never a terrain clip.
+    std::uint32_t Stud=0;
+    int PostPin=0;
+    bool Signal=false;
+    double SleeveCm=0.;
     bool operator==(const Pivot&) const=default;
 };
 inline bool Seat(const Surface& Hit,double RadiusCm,Pivot& Out)
@@ -50,6 +55,12 @@ struct Path
     // the remaining section changes direction after a physical cut.
     std::array<Flex::Point,2> Exit{};
     bool operator==(const Path&) const=default;
+    // Only a severed jumper can have one end fixed directly on a terminal.
+    const Pivot* Socket() const
+    {
+        if (Count!=1) return nullptr;
+        return Pins[0].Stud ? &Pins[0] : Pins[1].Stud ? &Pins[1] : nullptr;
+    }
     // Geometry reuse only. Never authorizes an edit or skips a clearance check.
     bool SameSpan(const Path& Other,int I) const
     {
@@ -64,7 +75,7 @@ struct Path
     }
     double TotalCm() const
     {
-        double Total=0.;
+        double Total=Socket() ? Socket()->SleeveCm : 0.;
         if (Count>=0 && Count<=Max) for (int I=0;I<Count;++I) Total+=LengthCm[I];
         return Total;
     }
@@ -76,13 +87,23 @@ struct Path
         for (int I=0;I<=Count;++I)
         {
             const auto& Pin=Pins[I];
-            if (Pin.Hanging)
+            if ((Pin.PostPin || Pin.Signal || Pin.SleeveCm!=0.) && !Pin.Stud) return false;
+            if (Pin.Stud)
+            {
+                if (Count!=1 || Pins[1-I].Stud || !std::holds_alternative<Copper::Grade>(Stock) ||
+                    Pin.Clip || Pin.Hanging || Pin.Hit.Tree || Pin.PostPin<0 || Pin.PostPin>1 ||
+                    !Pin.Hit.Mount.Id || !Pin.Hit.Mount.Revision || !(Pin.SleeveCm>=1.65 && Pin.SleeveCm<=10.5) ||
+                    Pin.Hit.Mount.At+Pin.Hit.Normal*Pin.SleeveCm!=Pin.At ||
+                    !Flex::ContactDetail::FiniteCm(Pin.At) || !Flex::ContactDetail::FiniteCm(Pin.Hit.Normal) ||
+                    std::abs(Pin.Hit.Normal.Dot(Pin.Hit.Normal)-1.)>1.e-5) return false;
+            }
+            else if (Pin.Hanging)
             {
                 if ((I!=0 && I!=Count) || Pin.Clip || Pin.Hit.Tree || !Pin.Hit.Mount.Id ||
                     Pin.Hit.Mount.Revision || Pin.Hit.Mount.At!=Pin.At ||
                     Pin.Hit.Normal!=Flex::Point{0.,0.,1.} || !Flex::ContactDetail::FiniteCm(Pin.At)) return false;
                 const auto& Fix=Pins[I ? I-1 : 1];
-                if (Fix.Hanging || !Fix.Clip ||
+                if (Fix.Hanging || (!Fix.Clip && !Fix.Stud) ||
                     Pin.At!=Fix.At-Flex::Point{0.,0.,LengthCm[I ? I-1 : 0]}) return false;
             }
             else
@@ -105,6 +126,11 @@ struct Path
     template<class Owner>
     bool Present(Owner& Host,int I) const
     {
+        if (Pins[I].Stud)
+        {
+            if constexpr (requires {Host.CurrentStud(Pins[I]);}) return Host.CurrentStud(Pins[I]);
+            else return false;
+        }
         if (!Pins[I].Hanging) return Host.Current(Pins[I].Hit);
         if constexpr (requires {Host.FreeTip(Pins[I]);}) return Host.FreeTip(Pins[I]);
         else return false;
@@ -115,6 +141,8 @@ struct Path
         if (!Valid()) return false;
         for (int I=0;I<=Count;++I) if (!Present(Host,I)) return false;
         const double R=RadiusCm();
+        if (const auto* Post=Socket())
+            if (!Host.Clear(Post->Hit.Mount.At,Post->At,R)) return false;
         Flex::Span<Links> Body;
         for (int I=0;I<Count;++I)
         {
@@ -132,7 +160,7 @@ private:
         // Ground slack starts in the tangent plane. A suspended span
         // starts under gravity. The host checks the actual curved jacket.
         Flex::Point Bow{0.,0.,-980.665};
-        if (!A.Clip && !B.Clip)
+        if (!A.Clip && !B.Clip && !A.Stud && !B.Stud)
             Bow=Flex::ContactDetail::Cross(A.Hit.Normal+B.Hit.Normal,B.At-A.At);
         Body={};
         if (!Body.Advance(0.,A.At,B.At,LengthCm[Index],Bow)) return false;

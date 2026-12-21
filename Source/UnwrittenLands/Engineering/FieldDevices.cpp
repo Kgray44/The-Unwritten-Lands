@@ -904,6 +904,8 @@ bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)
     int32 Wires=0;
     uint32 Jumper=0;
     double DirectCm=0.;
+    uint32 PartA=0,PartB=0;
+    int32 PinA=0,PinB=0;
     if (RT->Machine)
     {
         const auto& Rig=*RT->Machine;
@@ -914,6 +916,10 @@ bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)
         {
             Jumper=C.Built.Cables[0].Id;
             DirectCm=C.Built.Cables[0].CutCm;
+            PartA=C.Built.Cables[0].A;
+            PartB=C.Built.Cables[0].B;
+            PinA=C.Built.Cables[0].From;
+            PinB=C.Built.Cables[0].To;
             if (Index==-2)
             {
                 Ingenuity::Forge::Spatial::Polyline Curve;
@@ -933,17 +939,21 @@ bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)
     }
     if (Index!=-1) return false;
     const auto* D=V.Cutter.IsSet() ? &V.Cutter.GetValue() : nullptr;
-    UE_LOG(LogTemp,Display,TEXT("SNIP_VIEW tool=%llu id=%llu revision=%llu ticket=%llu quoted=%d metres=%.12f clips=%d core=%d runs=%d wires=%d jumper=%u direct=%.12f"),
+    UE_LOG(LogTemp,Display,TEXT("SNIP_VIEW tool=%llu id=%llu revision=%llu ticket=%llu quoted=%d metres=%.12f clips=%d core=%d runs=%d wires=%d jumper=%u direct=%.12f a=%u pinA=%d b=%u pinB=%d"),
         V.Binding,V.Subject,V.Revision,V.Ticket,int(D && D->Confirming),D ? D->LengthM : 0.,
-        D ? D->Clips : 0,D ? D->Number : 0,Store.Runs.Num(),Wires,Jumper,DirectCm);
+        D ? D->Clips : 0,D ? D->Number : 0,Store.Runs.Num(),Wires,Jumper,DirectCm,PartA,PinA,PartB,PinB);
     for (int I=0;I<Store.Runs.Num();++I)
     {
         const auto& R=Store.Runs[I];
         if (!R->Valid() || !R->Closed || R->Driver.Get()!=&PC) return false;
-        UE_LOG(LogTemp,Display,TEXT("SNIP_PIECE slot=%d id=%llu revision=%llu metres=%.12f clips=%d count=%d area0=%.3f"),
+        const auto* EndA=R->Terminals.Read(0,1);
+        const auto* EndB=R->Terminals.Read(1,1);
+        if (!EndA || !EndB || (R->Socket.Stud && !R->CurrentStud(R->Socket))) return false;
+        UE_LOG(LogTemp,Display,TEXT("SNIP_PIECE slot=%d id=%llu revision=%llu metres=%.12f clips=%d count=%d area0=%.3f a=%u pinA=%d b=%u pinB=%d stud=%u"),
             I,R->Id,R->Terminals.Seen().Revision,.01*R->Terminals.LengthCm(),
             FieldCableTool::Cut::Clips(R->Route()),R->Count(),
-            Ingenuity::Forge::Copper::StockFor(R->Terminals.Gauge(1)).AreaMM2);
+            Ingenuity::Forge::Copper::StockFor(R->Terminals.Gauge(1)).AreaMM2,
+            EndA->PartId,EndA->Pin,EndB->PartId,EndB->Pin,R->Socket.Stud);
     }
     return true;
 }
