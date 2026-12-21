@@ -179,7 +179,10 @@ private:
             const auto Target=TargetMount-Host.MountOffset;
             if (!Sweep(*Capsule,Target,Joined)) return;
 
-            const bool OnPlane=Host.Tree && (Host.Resting || P.A.GroundNs!=L::Point{});
+            // No translated foot contact is proposed during slack take-up.
+            // Re-sampling a different triangle at an identical point must
+            // not discard an already checked stationary floor.
+            const bool OnPlane=Host.Tree && P.A.GroundNs!=L::Point{};
             bool Sphere=false;
             const bool Found=OnPlane && Host.WoodFloor(EndNormal,EndImpact,Sphere);
             const bool Same=Found && EndNormal.Equals(Host.StartNormal,1.e-5) &&

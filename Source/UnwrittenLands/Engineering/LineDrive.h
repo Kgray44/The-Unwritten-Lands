@@ -97,6 +97,8 @@ struct Frame
     // centre. The owner remeasures the plane at each accepted position.
     Point GroundNormal{};
     FloorJoin GroundJoin{};
+    // Optional governor on requested winding speed. Never raises a rating.
+    double WindLimitMs=0.;
 };
 struct Reaction
 {
@@ -505,8 +507,9 @@ public:
         Proposal Chosen;
         if (F.Intent!=Command::Brake && !Limit && (!Wind || F.AvailableJ>0.))
         {
-            const double Speed=Wind ? Motor.FreeRadS*Motor.RadiusM : Motor.DescentMs;
-            double Start=std::clamp(Wind ? Rate : -Rate,0.,std::min(Speed,Room/H));
+            const double FreeSpeed=Motor.FreeRadS*Motor.RadiusM;
+            const double Speed=Wind ? (F.WindLimitMs>0. ? std::min(FreeSpeed,F.WindLimitMs) : FreeSpeed) : Motor.DescentMs;
+            double Start=std::clamp(Wind ? Rate : -Rate,0.,std::min(Wind ? FreeSpeed : Speed,Room/H));
             // A lower trial speed must not instantly under-run a taut load.
             // Doing so can make every bisection select a vanishing free
             // flight to first contact instead of paying for a loaded step.

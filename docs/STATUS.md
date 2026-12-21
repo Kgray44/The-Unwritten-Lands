@@ -1,6 +1,12 @@
 # Genesis delivery log
 
-## Last Windows candidate
+## Field winch travel
+
+**After Windows 174** · The play log shows 28 catches from 30 shots. An accepted field shot now requests travel through flight and grip closure until the player brakes, lowers or releases. Take-up, braking and pull still use the fitted shared line and swept capsule. A separate 64 kJ assist per field shot powers a faster gear-dependent pull, counters transverse gravity and slows the player at the stop. It never recharges or draws from the saved bench cell. The training beam remains manual. A nearby supported lip with a clear capsule arc can transfer to normal falling physics. A bare wall keeps a current, unobstructed taut line.
+
+**PASS · MSVC** · TestTravel covers 126 simulated pulls including variable frame intervals, low pins, a 23.99 m vertical catch, brake and resume, rejected motion and conserved drive work. TestGroundPull, TestBowerEdge and TestPierTransfer also passed. **NOT RUN · Live travel** · Try a high trunk and a walkable rock edge in both views. Check click release through flight, automatic pull, another click to brake, S, 7, a blocked lip, and downhill contact on uneven seams. Compare REEL_START, REEL_STOP, REEL_ARRIVE, REEL_VAULT and REEL_END. A numerical arrival measures anchor to muzzle. It does not prove footing in Unreal.
+
+## Windows 174
 
 **Integrated · NOT RUN in Unreal** · The solo Windward valley menu adds First Valley beside the existing destinations. Save before entering. This separate level visit generates one immutable walking surface, installs the two original grove groups and requests a normal character at the checked start. The proposed 1,458.52 m route passed 647 dry terrain links each way offline. About 1.31 km falls outside the two forest areas. The installed terrain has a collision boundary. No survey camera transfer, automatic journey save or falls shortcut. Use F10 to return. Check actual spawn, forest visibility, full outward and return walks, waterfall sound and the return menu in the packaged game. The 52-owner forest, second approach and settlement checks remain separate.
 

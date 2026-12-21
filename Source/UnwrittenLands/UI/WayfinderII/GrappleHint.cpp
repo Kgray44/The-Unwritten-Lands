@@ -61,8 +61,11 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         const auto Lower=PC.KeyLabel(EKeys::S);
         if (View.Tree || View.Field)
         {
-            Phase=View.Tree ? TEXT("Trunk grip") : TEXT("Powered pull");
-            Control=Fire()+TEXT(" pull    Release to brake    ")+Lower+TEXT(" pay out");
+            Phase=View.Obstructed ? TEXT("Path blocked") : View.AtHook ? TEXT("At hook") :
+                View.Winding ? TEXT("Pulling") : TEXT("Brake");
+            Recall=true;
+            Control=View.AtHook ? Lower+TEXT("  Lower") :
+                Fire()+(View.Winding ? TEXT("  Brake     ") : TEXT("  Resume     "))+Lower+TEXT("  Lower");
         }
         else switch (View.Approach)
         {
@@ -97,8 +100,7 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         Phase=View.Tree ? TEXT("Trunk grip locked") : TEXT("Hook caught");
         Recall=true;
         if (View.CanWind && (View.Tree || View.Field))
-            Control=View.WindingPending ? Fire()+TEXT("   Keep holding to pull") :
-                Fire()+TEXT("   Hold to pull toward the hook");
+            Control=Fire()+TEXT("   Pull to hook");
         else if (View.CanWind)
             Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
                 Fire()+TEXT("   Hold to climb");
@@ -108,7 +110,7 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     else if (View.Stage==Stage::Ready)
     {
         Phase=!View.Landing.IsEmpty() ? *View.Landing : TEXT("Field winch");
-        Control=(View.Raised ? FString() : Aim()+TEXT(" aim    "))+Fire()+TEXT(" tap to hook, hold to pull");
+        Control=(View.Raised ? FString() : Aim()+TEXT(" aim    "))+Fire()+(View.AtBeam ? TEXT(" hold to climb") : TEXT(" fire and pull"));
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }
     else return;

@@ -151,6 +151,7 @@ struct FGrappleHost
     uint64 Revision=0, Generation=0, LastCue=0;
     bool Neutral=false, FireDown=false, ForwardDown=false, AwaitingDeck=false;
     GrappleMovement::PullGesture Pull;
+    GrappleMovement::FieldGesture Trip;
     bool TriedLanding=false;
     Tether::ECue LastFailure=Tether::ECue::None;
     double FailureUntil=0.;
@@ -253,6 +254,7 @@ struct FGrappleHost
     void CancelInput()
     {
         Pull.Cancel();
+        Trip.Stop();
         if (Ascent) Ascent->Brake();
         Tool.Trigger(false);
         Tool.Raise(false);
@@ -349,11 +351,18 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
     Out.Crossing=H.Crossing();
     Out.PaidM=H.Tool.PaidMetres();
     Out.ReachM=H.Parts.ReachM;
-    Out.EnergyJ=ReelEquipment.EnergyJ;
+    Out.EnergyJ=Out.AtBeam ? ReelEquipment.EnergyJ : GrappleMovement::Travel::ChargeJ;
     Out.WindingPending=H.Pull.Waiting();
+    Out.Winding=H.Trip.Winding();
     if (H.Ascent && Out.Claimed && !Out.Crossing)
     {
         Out.Field=H.Ascent->FieldPull();
+        if (H.Ascent->Assisted())
+        {
+            Out.EnergyJ=H.Ascent->Remaining();
+            Out.AtHook=H.Ascent->AtHook();
+            Out.Obstructed=H.Ascent->StoppedShort();
+        }
         Out.Approach=H.Ascent->Guidance(*GetCharacter());
     }
     if (Out.Stage==Tether::EStage::Seated && !Out.Claimed)
@@ -364,13 +373,14 @@ bool AHorizonController::ReadGrappleHint(FGrappleHint& Out) const
         const auto* Move=GetCharacter()->GetCharacterMovement();
         const bool Seated=H.Tool.InspectSeat(Line,Hit,Seat);
         Out.Field=Seated && !Out.Tree && (!TrainingPier || Hit.GetComponent()!=TrainingPier->Beam.Get());
+        if (Seated && !Out.Tree && !Out.Field) Out.EnergyJ=ReelEquipment.EnergyJ;
         if (!Seated) Out.Reason=TEXT("Contact lost. Recall the hook.");
-        else if (Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
-        else if (!Move || !Move->IsMovingOnGround() || !Move->Velocity.IsZero())
+        else if (!Out.Tree && !Out.Field && Out.EnergyJ<=0.) Out.Reason=TEXT("Reel depleted");
+        else if (!Move || !Move->IsMovingOnGround() || (!Out.Tree && !Out.Field && !Move->Velocity.IsZero()))
             Out.Reason=TEXT("Stand still to start the pull");
         else if (GetCharacter()->bIsCrouched) Out.Reason=TEXT("Stand up to use the reel");
         else if (Out.Tree && !GrappleMovement::FAscent::WithinTreeReach(*GetCharacter(),Line))
-            Out.Reason=TEXT("Recall and catch the trunk higher or farther away.");
+            Out.Reason=TEXT("Too close. Step back and fire again.");
         else if (!Out.Tree && !Out.Field && !GrappleMovement::FAscent::WithinLiftGeometry(*GetCharacter(),Line))
             Out.Reason=TEXT("Recall the hook and aim straight up beneath the beam.");
         else if (H.Parts.Motor.BrakeN>Seat.RatingN) Out.Reason=TEXT("This reel exceeds the anchor rating");
@@ -514,39 +524,53 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (!H.Frame(*this,F,Focus && H.Neutral)) { Grapple.Reset(); return; }
     if (F.Focused)
     {
-        H.Tool.Raise(Aim || Fire || Shot);
-        // The lift is a separate load claim, even for a continuous pull.
-        // A fresh press on a seated hook also works with the sight lowered.
-        // Enhanced Input can report a pressed event every frame during a
-        // continuous hold. Only a release breaks that original press.
-        const bool HeldPull=H.Pull.Consume(H.Tool.Stage(),Fire && !Draw &&
-            !Pressed(EKeys::S) && !WasInputKeyJustReleased(EKeys::LeftMouseButton) &&
+        H.Tool.Raise(Aim || Fire || Shot || (H.Trip.Winding() && H.Tool.Stage()==Tether::EStage::Flight));
+        const bool Click=Shot && !H.FireDown;
+        const bool Down=Pressed(EKeys::S);
+        if (Down) H.Trip.Stop();
+        const auto Stage=H.Tool.Stage();
+        const bool HeldPull=H.Pull.Consume(Stage,Fire && !Draw && !Down &&
+            !WasInputKeyJustReleased(EKeys::LeftMouseButton) &&
             !WasInputKeyJustReleased(EKeys::Gamepad_RightTrigger),Dt);
-#if WITH_EDITOR
-        if (FParse::Param(FCommandLine::Get(),TEXT("TetherReview")) &&
-            (Shot || HeldPull || H.Pull.Waiting()) && !H.Ascent)
-            UE_LOG(LogTemp,Display,TEXT("REEL_PRESS stage=%d down=%d event=%d prev=%d aim=%d wait=%d held=%d dt=%.4f"),
-                int(H.Tool.Stage()),int(Fire),int(Shot),int(H.FireDown),int(Aim),int(H.Pull.Waiting()),int(HeldPull),Dt);
-#endif
-        if ((HeldPull || (Shot && !H.FireDown && !Pressed(EKeys::S))) && !H.Ascent &&
-            H.Tool.Stage()==Tether::EStage::Seated)
+        if (H.Ascent)
         {
-            auto Trial=MakeShared<GrappleMovement::FAscent>();
-            if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier,ReelEquipment,H.Grip,*H.Land.Get()))
-            {
-                H.Driver=this;
-                H.Ascent=Trial;
-                H.ForwardDown=IsInputKeyDown(EKeys::W);
-                WalkerPawn->OnCharacterMovementUpdated.AddUniqueDynamic(this,&AHorizonController::AdvanceReel);
-                UE_LOG(LogTemp,Display,TEXT("REEL_INPUT held=%d"),int(HeldPull));
-            }
-            else UE_LOG(LogTemp,Display,TEXT("REEL_REFUSED claim"));
+            if (Click && !Down && H.Ascent->Assisted()) H.Trip.Toggle();
         }
-        else
-        if (Shot && !H.FireDown)
+        else if (Stage==Tether::EStage::Seated && !Down && (Click || HeldPull || H.Trip.Winding()))
+        {
+            // Resolve practice and field anchors by the actual hit, even
+            // when both are visible from the same stretch of shoreline.
+            Ingenuity::LineV1::State Cable;
+            FHitResult Contact;
+            Tether::FSupport Support;
+            const bool Beam=TrainingPier && H.Tool.InspectSeat(Cable,Contact,Support) &&
+                Contact.GetComponent()==TrainingPier->Beam.Get();
+            if (Beam) H.Trip.Stop();
+            else if (Click) H.Trip.Fire(true);
+            if ((Beam && (HeldPull || Click)) || H.Trip.Winding())
+            {
+                auto Trial=MakeShared<GrappleMovement::FAscent>();
+                if (Trial->Start(*WalkerPawn,H.Tool,TrainingPier,ReelEquipment,H.Grip,*H.Land.Get()))
+                {
+                    H.Driver=this;
+                    H.Ascent=Trial;
+                    H.Pull.Cancel();
+                    H.ForwardDown=IsInputKeyDown(EKeys::W);
+                    WalkerPawn->OnCharacterMovementUpdated.AddUniqueDynamic(this,&AHorizonController::AdvanceReel);
+                    UE_LOG(LogTemp,Display,TEXT("REEL_INPUT held=%d travel=%d"),int(HeldPull),int(Trial->Assisted()));
+                }
+                else
+                {
+                    H.Trip.Stop();
+                    UE_LOG(LogTemp,Display,TEXT("REEL_REFUSED claim"));
+                }
+            }
+        }
+        else if (Click && Stage==Tether::EStage::Ready)
         {
             const bool Fired=H.Tool.Trigger(true);
-            H.Pull.Start(Fired && Fire && !Pressed(EKeys::S));
+            H.Trip.Fire(Fired && !Down);
+            H.Pull.Start(Fired && Fire && !Down);
         }
         if (!Fire && (H.FireDown || Shot)) H.Tool.Trigger(false);
         H.FireDown=Fire;
@@ -556,6 +580,7 @@ void AHorizonController::UpdateCameraManager(float Dt)
     if (F.Focused && !Shot && !Fire && !H.Ascent && !H.Crossing())
         H.TryLanding(*WalkerPawn,TrainingPier);
     H.Tool.Tick(F,Dt);
+    if (!H.Tool.Loaded()) H.Trip.Stop();
     if (H.LastCue!=H.Tool.CueSerial())
     {
         H.LastCue=H.Tool.CueSerial();
@@ -704,8 +729,10 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
         return;
     }
     const bool Focus=Held->Neutral && Focused;
-    const bool Wind=IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger);
     const bool Lower=IsInputKeyDown(EKeys::S);
+    if (Lower || !Focus) Held->Trip.Stop();
+    const bool Wind=Motion->Assisted() ? Held->Trip.Winding() :
+        (IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::Gamepad_RightTrigger));
     const bool ForwardHeld=IsInputKeyDown(EKeys::W);
     const bool StepPressed=!Held->ForwardDown && WasInputKeyJustPressed(EKeys::W);
     Held->ForwardDown=ForwardHeld;
@@ -714,7 +741,10 @@ void AHorizonController::AdvanceReel(float Seconds,FVector Before,FVector Veloci
         Walker->GetActorLocation().Equals(Before,.01) &&
         Motion->Update(*Walker,Held->Tool,GrappleMovement::Transfer::FrameSeconds(Seconds),
             Focus,Wind,Lower,StepPressed,ForwardHeld,ReelEquipment)) return;
+    Held->Trip.Stop();
     Held->AwaitingDeck=Motion->FinishedStep();
+    UE_LOG(LogTemp,Display,TEXT("REEL_END travel=%d seconds=%.6f paid=%.4f location=%s"),
+        int(Motion->Assisted()),Seconds,Held->Tool.PaidMetres(),Walker ? *Walker->GetActorLocation().ToString() : TEXT("lost"));
     Held->Tool.Release();
     Held->EndMotion();
 #endif

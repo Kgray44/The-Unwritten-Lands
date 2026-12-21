@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Tether/HandControl.h"
+#include "GrappleTravel.h"
 
 // Authority only. A is a translating character capsule and B is a fixed
 // rated support. A moving body or a rotating offset needs another owner.
@@ -23,6 +24,7 @@ class Transfer
     double HoldN=0., ImpactNs=0.;
     bool Open=false;
     bool TookSlackAtRest=false;
+    double TravelStop=0.;
     double Used=0.;
 
     static bool Rated(const Clearance& Seat,double Force,double Shock)
@@ -32,7 +34,7 @@ class Transfer
             Seat.ContinuousN>=Force && Seat.CatchNs>=Shock;
     }
 public:
-    bool Begin(L::Line& Cable,const L::Profile& Profile,const Clearance& Seat)
+    bool Begin(L::Line& Cable,const L::Profile& Profile,const Clearance& Seat,bool Assisted=false)
     {
         const auto& Snapshot=Cable.Read();
         if (Open || Snapshot.Mode!=L::Phase::Latched || Snapshot.Current.B!=Seat.Anchor ||
@@ -41,6 +43,7 @@ public:
         if (!Motor.Attach(Cable,Profile).Ok) { Lever.Release(); return false; }
         Support=Seat.Anchor;
         HoldN=Profile.BrakeN;
+        TravelStop=Assisted ? Profile.MinimumM : 0.;
         ImpactNs=Profile.CatchLimitNs;
         Open=true;
         return true;
@@ -48,6 +51,11 @@ public:
     void Input(bool Focus,bool Wind,bool Lower)
     {
         Lever.Focus(Focus);
+        if (TravelStop>0. && Wind && !Lower)
+        {
+            Lever.PayOut(false);
+            Lever.Trigger(false);
+        }
         Lever.Trigger(Wind);
         Lever.PayOut(Lower);
     }
@@ -130,11 +138,12 @@ public:
             !F.PathClear || !Lever.Prepare(F,Cable.Read()))
             return Release(Cable) ? Outcome::Released : Outcome::Invalid;
 
+        if (TravelStop>0.) Travel::Guide(F,TravelStop);
         const auto Plane=F.GroundNormal;
         // FirstContact can end take-up at full spindle speed with stationary
         // feet. Let the existing brake absorb that spin at the contact before
         // restarting a held wind from rest. Never apply it on a free swing.
-        if (TookSlackAtRest && Plane!=L::Point{} && F.A.VelocityMs==L::Point{} &&
+        if (TookSlackAtRest && (TravelStop>0. || Plane!=L::Point{}) && F.A.VelocityMs==L::Point{} &&
             Cable.Read().SlackM<=1.e-9 && F.Intent==L::Command::Wind)
             F.Intent=L::Command::Brake;
         auto P=Motor.Propose(Cable,F);

@@ -14,7 +14,7 @@ struct FGrappleHint
     Tether::EStage Stage=Tether::EStage::Stowed;
     bool AtBeam=false, Raised=false, Neutral=false, CanWind=false, Claimed=false, Crossing=false;
     bool Field=false, InRange=false, Tree=false;
-    bool WindingPending=false;
+    bool WindingPending=false,Winding=false,AtHook=false,Obstructed=false;
     TOptional<FVector> PracticePoint;
     GrappleMovement::Approach Approach=GrappleMovement::Approach::Wind;
     double PaidM=-1., ReachM=-1., EnergyJ=-1.;
