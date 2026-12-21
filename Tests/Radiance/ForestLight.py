@@ -88,6 +88,8 @@ def check_meshes(data, living):
                 data.count(f"WILDWOOD_HILLSIDE mesh=SM_{model}_Vault count=955") != 1 or
                 len(rows) != 1 or expected not in rows[0]):
             raise RuntimeError("Slope maple registration incomplete")
+        if " extent=295.8058,288.7279,620.2116 " not in rows[0]:
+            raise RuntimeError("Slope maple extended bounds changed")
         if living == 4 and not rows[0].rstrip().endswith(
                 "nanite=0 tiers=4 geometry=27564,26413,1,1.00000000|10427,8017,1,0.41999999|"
                 "4202,2627,1,0.14500000|599,518,1,0.05500000"):

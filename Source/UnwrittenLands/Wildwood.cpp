@@ -825,6 +825,16 @@ bool AIsland::PlantWildwood()
                         Selected->GetNegativeBoundsExtension()!=Tree->GetNegativeBoundsExtension() ||
                         Selected->GetPositiveBoundsExtension()!=Tree->GetPositiveBoundsExtension() ||
                         !Selected->GetRenderData()) return nullptr;
+                    if (PalmateRequest)
+                    {
+                        // An unchanged pad alone does not preserve culling or LOD decisions.
+                        const auto BeforeBounds=Tree->GetExtendedBounds();
+                        const auto AfterBounds=Selected->GetExtendedBounds();
+                        if (!AfterBounds.Origin.Equals(BeforeBounds.Origin,.0001) ||
+                            !AfterBounds.BoxExtent.Equals(BeforeBounds.BoxExtent,.0001) ||
+                            !FMath::IsNearlyEqual(double(AfterBounds.SphereRadius),double(BeforeBounds.SphereRadius),.0001))
+                            return nullptr;
+                    }
                     for (int32 I=0;I<4;++I)
                     {
                         // Checked already requires the exact triangle counts at every tier.

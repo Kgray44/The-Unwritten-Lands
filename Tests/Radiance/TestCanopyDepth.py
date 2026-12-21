@@ -61,7 +61,7 @@ class Masks(unittest.TestCase):
         rows=["WOODLAND_SUGAR active=1 snapshot=7a44f0a524e30890 lists=1",
               "WILDWOOD_HILLSIDE mesh=SM_SugarLift_Vault count=955",
               "O11_CANOPY key=11202 code=202 mesh=SM_SugarLift_Vault parent=M_SunleafMaple "
-              "n=955 read=955 pose=a419bd53 same=1 shadow=1"]
+              "n=955 read=955 pose=a419bd53 same=1 shadow=1 extent=295.8058,288.7279,620.2116 lo=35"]
         for i,shape in enumerate(("Pennon","Drape","Saddle")):
             rows.extend([f"WILDWOOD_CROWNS slot={i} mesh=SM_Canopy_{shape} count=1",
                          f"WILDWOOD_HILLSIDE mesh=SM_Canopy_{shape} count=1"])
@@ -76,12 +76,12 @@ class Masks(unittest.TestCase):
         tiers=("nanite=0 tiers=4 geometry=27564,26413,1,1.00000000|10427,8017,1,0.41999999|"
                "4202,2627,1,0.14500000|599,518,1,0.05500000")
         revised=(trace.replace("SUGAR","PALMATE").replace("SugarLift","Palmate")
-                 .replace("candidate=3","candidate=4").replace("shadow=1","shadow=1 "+tiers))
+                 .replace("candidate=3","candidate=4").replace("lo=35","lo=35 "+tiers))
         with patch.object(Path,"read_text",return_value=revised):
             self.assertIn(1091,cd.read("leaf",True,4))
             with self.assertRaises(RuntimeError):
                 cd.read("leaf",True,3)
-        for bad in (trace,revised+"\n"+rows[0],revised+"\n"+rows[2],
+        for bad in (trace,revised.replace("295.8058","295.8059"),revised+"\n"+rows[0],revised+"\n"+rows[2],
                     revised.replace("8017","7561"),revised.replace("27564","27563"),
                     revised.replace("PALMATE","SUGAR"),revised.replace("candidate=4","candidate=3")):
             with patch.object(Path,"read_text",return_value=bad), self.assertRaises((ValueError,RuntimeError)):

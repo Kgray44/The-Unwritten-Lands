@@ -17,6 +17,8 @@ import UnrealLease
 # The original artist's offline generators are kept in the corresponding
 # worktree revisions. Export only the Python sources for this experiment.
 SETS={
+    "Palmate":("035075e95de09980e0489e2102cdf1dcbfd78f90",
+               ["MI_SugarMaple_Vault","M_SugarMaple"],["Vault"]),
     "SugarLift":("f9e157d1e8aaf6350c1f4f233b57c7d5749ae75e",
                  ["MI_SugarMaple_Vault","M_SugarMaple"],["Vault"]),
     "Mantle":("3b3d8be1787678c2be4973debb8d0d8253893fe2",
