@@ -261,7 +261,10 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False, ordin
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False, clearance=False):
+    if clearance and (living != 4 or not crossing or not canopy_wind or not depth_stops or not regions
+                      or any((ordinal, hidden, third, groves, sun_pair, pace, reel, floor))):
+        raise ValueError("Use --clearance alone with visible --palmate --regions and first-person crossing wind and depth")
     if ordinal and not (living == 4 and crossing and canopy_wind and depth_stops and regions and not third):
         raise ValueError("Use --ordinal-maple with --palmate --regions and first-person crossing wind and depth")
     if pace and (crossing!="A" or living or depth_stops or canopy_wind or third or hidden or sun_pair or
@@ -391,6 +394,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             cmd.extend(TRIAL_FLAGS[living].split())
         if ordinal:
             cmd.append('-OrdinalMaple')
+        if clearance:
+            cmd.append('-LivingCanopyClearance')
     elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
@@ -427,6 +432,12 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         if no_drift and data.count("ZEPHYR_CONTROL budget=0 disabled=1 ")!=1:
             raise RuntimeError("Unconfirmed airborne debris control")
         check_crossing(data, crossing, reverse, third, living, sun_pair, ordinal)
+        if clearance:
+            if "-LivingCanopyClearance" not in data:
+                raise RuntimeError("Missing plant measurement command")
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"Verdant"/"Biosphere"))
+            from BranchFloor import registered
+            registered(data)
         if pace:
             mesh="SM_Palmate_Vault" if pace=="field" else "SM_Bankwood_Vault"
             if (data.count(f"key=11202 code=202 mesh={mesh} parent=M_SunleafMaple n=955 read=955 pose=a419bd53 same=1 ")!=1
@@ -466,6 +477,7 @@ if __name__ == "__main__":
     forms.add_argument("--living", action="store_true")
     forms.add_argument("--shoulder", action="store_const", const=5, dest="living")
     forms.add_argument("--shoulder-sugar", action="store_const", const=6, dest="living")
+    p.add_argument("--clearance", action="store_true", help="Measure lower registered plant envelopes, exclude from timing")
     p.add_argument("--ordinal-maple", action="store_true", help="Verify original variation through custom data slot zero")
     forms.add_argument("--palmate", action="store_const", const=4, dest="living")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
@@ -483,4 +495,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple, args.clearance)

@@ -53,6 +53,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #endif
 #include "Underbrush.h"
 #include "WoodlandWalk.h"
+#include "BranchFloor.h"
 
 namespace Living
 {
@@ -163,6 +164,7 @@ struct FWindwardStand
     double YoungMs=0.,YoungPeak=0.;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     Living::WoodlandWalk::Record Witness;
+    Living::FBranchFloor Clearance;
     TArray<int> BatchKeys;
     TArray<FIntPoint> TrialTree;
     bool CheckTreePose=false;
@@ -2478,6 +2480,9 @@ void ULivingLandscape::Tick(float DeltaTime)
             if (Stand->Phase==FWindwardStand::Complete && !Stand->YoungPending &&
                 Verdant::Wildwood::ReviewLayer(TEXT("WoodlandWalkWitness")))
                 Stand->Witness.Step(*A);
+            if (Stand->Phase==FWindwardStand::Complete && !Stand->YoungPending && Stand->Digest==0x845b1ddbu &&
+                !Stand->Clearance.Finished && Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyClearance")))
+                Stand->Clearance.Step(*Stand);
             if (!HadCanopy && Stand->Swapped && ReviewFrame>0)
                 UE_LOG(LogTemp,Display,TEXT("LANDSCAPE swap frame=%d"),ReviewFrame-1);
 #endif

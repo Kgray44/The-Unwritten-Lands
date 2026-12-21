@@ -131,6 +131,18 @@ struct LowerControl
             ++n;
         }
         assert(n==2617 && ground.size()==95073);
+        // The original canopy still owns all roots. Count them once, separately
+        // from holds which do not identify their installed plant or height.
+        for (unsigned i=0;i<parents.Count();++i)
+        {
+            const auto* t=parents.Parent(i);
+            assert(t);
+            const auto* form=Art::Find(t->Form);
+            const auto p=ground.find({t->X,t->Y});
+            assert(form && p!=ground.end() && std::abs(p->second-std::max(.32,form->RootM*t->Scale))<1.e-9);
+            ground.erase(p);
+        }
+        assert(ground.size()==86151);
         for (const auto& [xy,radius]:ground)
             Undated[Cell(xy.first,xy.second)].push_back({xy.first,xy.second,radius,0.,0.});
         Groves(log,parents);
@@ -227,7 +239,7 @@ struct LowerControl
                 if (p==Undated.end()) continue;
                 for (const auto& f:p->second)
                 {
-                    if (std::hypot(f.X-d.X,f.Y-d.Y)>d.R+f.R+R::Guard) continue;
+                    if (std::hypot(f.X-d.X,f.Y-d.Y)>d.R+f.R+.075+R::Guard) continue;
                     const auto site=w.At(f.X,f.Y);
                     assert(site);
                     touched.emplace(f.X,f.Y);
@@ -363,7 +375,7 @@ static void Survey(const std::string& folder,const std::string& log,bool palm,bo
     }
     const LowerControl lower(folder,log,parents);
     const Archive host{ticket,w,*prior,lower,verbose};
-    std::printf("R112_INPUT survey=1 edition=%u parent=%s registered=4563 mid=262 wood=2617 xy_only=95073\n",
+    std::printf("R112_INPUT survey=1 edition=%u parent=%s registered=4563 mid=262 wood=2617 roots=8922 xy_only=86151\n",
         ticket.Edition,palm?"SM_Palmate_Vault":"SM_Bankwood_Vault");
     R::Plan plan;
     assert(plan.Begin(ticket,input,host));
