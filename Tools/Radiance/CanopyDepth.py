@@ -256,6 +256,11 @@ def review(pairs,archived=False,wind=False):
             stamp=dict(ref,sight="1") if archived else ref
             values={name:report(stamp,on[f][1],off[f][1])
                     for name,(on,off) in zip(("stock","trial"),pairs)}
+            if "light" in ref:
+                light=ref["light"]
+                if light["view"]=="5" and any(v[k] is None for v in values.values() for k in ("sun","nearSun")):
+                    raise ValueError("incomplete sun disk or halo")
+                row["light"]=light
             yield dict(row,**values)
         except ValueError as error:
             yield dict(row,rejected=[str(error)])
@@ -270,26 +275,77 @@ def crossing_route():
     return route
 
 
+def sunlight(data,name,back,views,run):
+    """Join the live game-thread light and footing to each submitted sample."""
+    emitted=re.findall(r"\[ *(\d+)\]LogTemp: Display: LL_CANOPY_LIGHT (.+)",data)
+    if len(emitted)!=15 or data.count("LL_CANOPY_LIGHT ")!=15:
+        raise ValueError("incomplete light walk")
+    stops={"A":(0,2,4,6,8),"B":range(5),"C":(0,2,4,6,8),"D":(0,1,3,5,9)}
+    previous={}
+    for (prefix,line),(f,n,b,_,_) in zip(emitted,views,strict=True):
+        row=fields(line)
+        ref=run[f][0]
+        if (int(prefix)!=f%1000 or int(row["gt"])!=f or row["stamp"]!="7a44f0a524e30890" or
+                int(row["reverse"])!=bool(back) or row["stop"]!=n or int(row["view"])!=b or
+                int(row["vertex"])!=stops[name][int(n)]):
+            raise ValueError(f"wrong light station at {f}")
+        for k,size in (("sole",3),("weather",6),("floor",4),("now",1)):
+            numbers(row[k],size)
+        pitch,yaw,disk,intensity=numbers(row["sun"],4)
+        aim=numbers(ref["aim"],3)[:2]
+        if (not 0<pitch<90 or not 0<disk<5 or intensity<=0 or
+                np.max(abs(numbers(row["eye"],3)-numbers(ref["eye"],3)))>.006 or
+                np.max(abs(numbers(row["aim"],2)-aim))>.001):
+            raise ValueError(f"changed light pose at {f}")
+        for t in ((f-1)//24*24+1,(f-1)//24*24+25):
+            key=ref["RAD_SUN",t]
+            delta=np.array([pitch+float(key["pitch"]),(yaw-float(key["yaw"]))%360-180,
+                            disk-float(key["disk"]),intensity-float(key["intensity"])])
+            if key["index"]!="0" or not np.allclose(delta,0,atol=.0001):
+                raise ValueError(f"daylight change at {f}")
+        sole=numbers(row["sole"],3)
+        if np.linalg.norm(sole-previous.setdefault(n,sole))>.01:
+            raise ValueError(f"moved between bearings at {f}")
+        if b!=1:
+            target=yaw+(180 if b==6 else 0)
+            if abs(aim[0]-pitch)>.001 or abs((aim[1]-target+180)%360-180)>.001:
+                raise ValueError(f"wrong sun bearing at {f}")
+            # Check actual projection too. A correct requested angle alone is insufficient.
+            c,u,v=project(ref)
+            x,y=map(math.radians,(pitch,target))
+            direction=np.array([math.cos(x)*math.cos(y),math.cos(x)*math.sin(y),math.sin(x)])
+            centre=c+u*float(ref["jitter"].split(",")[0])+v*float(ref["jitter"].split(",")[1])
+            if np.linalg.norm(centre/np.linalg.norm(centre)-direction)>.0001:
+                raise ValueError(f"projection misses solar bearing at {f}")
+        ref["light"]=row
+
+
 def crossing(path,visible,candidate,wind=False):
-    """Match the submitted upward depth to its own walk, never the Golden trail labels."""
+    """Bind submitted depth to the crossing, independent of the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
     route=crossing_route()
-    [(name,back)]=re.findall(r"CSVEvent \"Cmd: Genesis.BookRoute V15Canopy([ABCD])(Reverse)?\" ",data)
-    route.check_crossing(data,name,bool(back),False,candidate)
-    frames=route.upward_stops(data)
-    route.check_upward(data,frames,not visible,candidate)
+    [(name,back)]=re.findall(r'CSVEvent "Cmd: Genesis.BookRoute V15Canopy([ABCD])(Reverse)?" ',data)
+    solar=bool(re.search(r"(?i)(?<!\S)-CanopyWalkLight(?=\s|$)",data))
+    if solar!=("LL_CANOPY_LIGHT " in data):
+        raise ValueError("unconfirmed sunlight walk")
+    route.check_crossing(data,name,bool(back),False,candidate,solar)
+    views=route.sampled_views(data,solar)
+    frames=[v[0] for v in views]
+    route.check_upward(data,frames,not visible,candidate,solar)
     run=read(path,visible,candidate,wind)
     if list(run)!=frames:
         raise ValueError("Unexpected depth schedule")
-    order=re.findall(r"DEEP_VIEW stop=(\d) view=1 ",data)
-    for f,n in zip(frames,order,strict=True):
+    if solar:
+        sunlight(data,name,back,views,run)
+    for f,n,b,_,_ in views:
         ref=run[f][0]
-        if ref["sight"]!="1" or abs(numbers(ref["aim"],3)[0]-88)>.001:
-            raise ValueError("Expected the ordinary 88 degree upward view")
-        ref["station"]=name+back+n
-        # CanopySight preserved the real walk pitch. Integrate the full
-        # world-space zenith cap only after checking all four frustum edges.
-        ref["sight"]="0"
+        if ref["sight"]!="1":
+            raise ValueError("Expected unmodified crossing camera")
+        ref["station"]=name+back+n+{1:"",5:"-toward",6:"-away"}[b]
+        if b==1:
+            if abs(numbers(ref["aim"],3)[0]-88)>.001:
+                raise ValueError("Expected the ordinary 88 degree upward view")
+            ref["sight"]="0"
         project(ref)
     return run
 

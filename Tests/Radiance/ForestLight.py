@@ -92,23 +92,34 @@ def check_meshes(data, living):
             raise RuntimeError(f"Missing installed crown {mesh}")
 
 
-def upward_stops(data):
-    # Resolve the three-digit engine log prefix after the 1090 route command.
-    stamps = re.findall(r"\[ *(\d+)\]LogTemp: Display: DEEP_VIEW stop=\d view=1 ", data)
-    frames = []
+def sampled_views(data, sun_pair=False):
+    # The engine prefix rolls over at 1000. Recover the actual frame at
+    # each requested view from the route start, never from a nominal delay.
+    matches = re.findall(r"\[ *(\d+)\]LogTemp: Display: DEEP_VIEW stop=(\d) view=(\d+) "
+                         r"xyz_cm=([^ ]+) direction=([^ ]+)", data)
+    bearings = (1,5,6) if sun_pair else (1,)
+    result = []
     prev = 1090
-    for stamp in stamps:
+    for stamp,stop,bearing,xyz,angles in matches:
         prev += (int(stamp)-prev) % 1000
-        frames.append(prev)
-    if len(frames)!=5 or prev>4000 or any(b-a<8 for a,b in zip(frames,frames[1:])):
-        raise ValueError("Missing or overlapping upward views")
-    return frames
+        if int(bearing) in bearings:
+            result.append((prev,stop,int(bearing),xyz,angles))
+    expected = [(str(n),b) for n in range(5) for b in bearings]
+    actual = [(r[1],r[2]) for r in result]
+    if (sorted(actual)!=expected or any(r[2]!=bearings[i%len(bearings)] for i,r in enumerate(result))
+            or prev>4000 or any(b[0]-a[0]<8 for a,b in zip(result,result[1:]))):
+        raise ValueError("Missing or overlapping crossing views")
+    return result
 
 
-def check_upward(data, frames, hidden, living):
+def upward_stops(data, sun_pair=False):
+    return [r[0] for r in sampled_views(data,sun_pair)]
+
+
+def check_upward(data, frames, hidden, living, sun_pair=False):
     if "RAD_CANOPY_DROP" in data or "WOODLAND_SEATS total=8922 missing=0" not in data:
         raise ValueError("Incomplete crossing")
-    stops = re.findall(r"DEEP_VIEW stop=(\d) view=1 xyz_cm=([^ ]+) direction=([^ ]+)", data)
+    stops = [(n,xyz,aim) for _,n,_,xyz,aim in sampled_views(data,sun_pair)]
     for f,(stop,xyz,angles) in zip(frames,stops,strict=True):
         [(eye,aim)] = re.findall(rf"RAD_CANOPY f={f} .*?sight=1 candidate={int(living)} .*?eye=([^ ]+) aim=([^ ]+)", data)
         if len(re.findall(rf"RAD_CANOPY_STATE f={f} station=\w+ visible={int(not hidden)} groups=22 rows=8922",data))!=1:
@@ -118,7 +129,7 @@ def check_upward(data, frames, hidden, living):
                 raise ValueError(f"Incorrect rendered view at stop {stop} frame {f}")
 
 
-def check_crossing(data, crossing, reverse, third, living):
+def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
     code = "ABCD".index(crossing)
     edges = (8, 4, 8, 9)[code]
     start = (0, 11, 19, 47)[code]
@@ -135,7 +146,7 @@ def check_crossing(data, crossing, reverse, third, living):
             recorded(r"V15_EDGE to=(\d+) ") != targets or
             recorded(r"V15_STOP .*? stop=(\d+) ") != order or recorded(r"V15_VIEW stop=(\d+) ") != order or
             re.findall(r"DEEP_VIEW stop=(\d+) view=(\d+)", data) !=
-            ([] if third else [(str(i), str(j)) for i in order for j in range(1, 5)]) or
+            ([] if third else [(str(i), str(j)) for i in order for j in range(1, 7 if sun_pair else 5)]) or
             len(re.findall(rf"V15_END digest=845b1ddb .*?reverse={int(reverse)} result=complete "
                            rf"probe={probes} target={targets[-1]} visits=5 ", data)) != 1):
         raise RuntimeError("Crossing incomplete. Inspect V15_SUPPORT, V15_BLOCK and V15_END")
@@ -145,7 +156,9 @@ def check_crossing(data, crossing, reverse, third, living):
 
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
-        crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False):
+        crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False):
+    if sun_pair and (not crossing or third):
+        raise ValueError("Sun pair requires a first-person crossing")
     if living in (2,3) and not canopy_wind:
         raise ValueError("New crown trials require registered wind and depth")
     if canopy_wind and not (canopy or depth_stops):
@@ -200,15 +213,17 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             if third or not re.fullmatch(r"ForestLight[0-9]+[A-Za-z0-9]+", depth_stops):
                 raise ValueError("Use a completed first-person crossing as the rehearsal")
             rehearsal = (Package.LOG / (depth_stops + ".log")).read_text(errors="replace")
-            check_crossing(rehearsal, crossing, reverse, False, False)
+            check_crossing(rehearsal, crossing, reverse, False, False, sun_pair)
             if "LogExit: Exiting" not in rehearsal or "RAD_STOP pending=0" not in rehearsal:
                 raise ValueError("Unfinished rehearsal")
-            frames = upward_stops(rehearsal)
+            frames = upward_stops(rehearsal, sun_pair)
             cmd.extend(("-CanopyDepth", "-CanopySight", "-CanopyDepthFrames=" + "+".join(map(str,frames))))
             if hidden:
                 cmd.append("-CanopyHidden")
             duration = (max(frames)+240)//24+1
-        count = 5 if third else 25
+        count = 5 if third else 35 if sun_pair else 25
+        if sun_pair:
+            cmd.append("-CanopyWalkLight")
         if not third:
             commands.extend(("1002:Input.+key V", "1003:Input.-key V"))
             cmd.append("-DeepwoodWalk")
@@ -254,11 +269,11 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         for tag in ("RAD_SUN", "RAD_FIELD", "RAD_FOG", "RAD_CLOUD", "RAD_VIEW"):
             print(re.findall(tag + r" .*", data)[-1])
     if crossing:
-        check_crossing(data, crossing, reverse, third, living)
+        check_crossing(data, crossing, reverse, third, living, sun_pair)
         if depth_stops:
-            if frames != upward_stops(data):
+            if frames != upward_stops(data,sun_pair):
                 raise RuntimeError("Changed stop timing")
-            check_upward(data, frames, hidden, living)
+            check_upward(data, frames, hidden, living,sun_pair)
     if canopy:
         check_canopy(data, hidden, living, canopy)
     print("Closed", key)
@@ -279,10 +294,11 @@ if __name__ == "__main__":
     forms.add_argument("--living", action="store_true")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
+    p.add_argument("--sun-pair", action="store_true", help="Add views toward and away from the direct sun")
     p.add_argument("--crossing", choices=list("ABCD"))
     p.add_argument("--reverse", action="store_true")
     p.add_argument("--third", action="store_true")
-    p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views of this crossing")
+    p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair)

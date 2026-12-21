@@ -26,7 +26,8 @@ inline void CrystalFrame(FReadQueue& Reads,FRDGBuilder& Graph,const FSceneView& 
     if (!Rate || !V.GetViewKey() || V.GetFeatureLevel()<ERHIFeatureLevel::SM5 ||
         !V.ViewMatrices.IsPerspectiveProjection() || V.StereoPass!=EStereoscopicPass::eSSP_FULL) return;
     const uint64 F=V.Family->FrameCounter;
-    if (F<760 || F>uint64(Rate==24 ? 1510 : 1810)) return;
+    static const bool Crossing=Rate==24 && FParse::Param(FCommandLine::Get(),TEXT("LivingCanopyWalk"));
+    if (F<760 || F>uint64(Crossing ? 4320 : Rate==24 ? 1510 : 1810)) return;
     const auto Read=[](const TCHAR* Name)
     {
         const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);
@@ -42,6 +43,7 @@ inline void CrystalFrame(FReadQueue& Reads,FRDGBuilder& Graph,const FSceneView& 
         Read(TEXT("r.TSR.ThinGeometryDetection")),Read(TEXT("r.TSR.History.UpdateQuality")),
         Read(TEXT("r.VolumetricFog.TemporalReprojection")),Read(TEXT("r.VolumetricFog.HistoryWeight")),
         Read(TEXT("r.DynamicRes.OperationMode")));
+    if (Crossing && F>1510) return;
     const bool Walk=Rate==24 ? F>=1070 && F<=1115 : F>=1250 && F<=1355;
     const bool Stop=Rate==24 ? F>=1194 && F<=1259 : F>=1559 && F<=1721;
     if (!Walk && !Stop) return;

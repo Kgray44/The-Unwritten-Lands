@@ -8,6 +8,7 @@
 #include "../WoodlandDisplay.h"
 #include "Walk.h"
 #include "../../../../Tests/Landscape/CanopyWalk.h"
+#include "../../../../Tests/Landscape/CanopyLight.h"
 #include "Pinch.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -47,6 +48,8 @@ struct Trial
     double RecordStart=0.;
     // Paired visual survey only. The pawn, route and physical tests stay live.
     bool Panorama=false;
+    TWeakObjectPtr<UDirectionalLightComponent> DayKey;
+    bool LightPair=false;
     unsigned Bearing=0;
     double TurnStart=0.;
     FVector ReferenceEye=FVector::ZeroVector,ReferenceCenter=FVector::ZeroVector;
@@ -240,12 +243,20 @@ struct Trial
                 return TEXT("drift");
             if (Bearing)
             {
-                // Four more directions from the same first-person eye, then
+                // Look around from the same first-person eye, then
                 // restore the incoming heading before releasing movement.
                 if (Move->Velocity.Size()>=1.) return TEXT("view-motion");
                 FRotator Aim=BearingToTarget();
                 if (Bearing==1) Aim.Pitch=88.;
                 else if (Bearing<5) Aim.Yaw+=90.*(Bearing-1);
+                else if (LightPair && (Bearing==5 || Bearing==6))
+                {
+                    if (!DayKey.IsValid()) return TEXT("day-key");
+                    Aim=(-DayKey->GetForwardVector()).Rotation();
+                    // Same elevation, opposite azimuth. Compare the two bright
+                    // canopy edges without tipping the second view into the soil.
+                    if (Bearing==6) Aim.Yaw+=180.;
+                }
                 Aim.Normalize();
                 Controller->SetControlRotation(Aim);
                 if (Time-TurnStart<.375 || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
@@ -256,7 +267,10 @@ struct Trial
                 if (FVector::Dist(Center,ReferenceCenter)>1. ||
                     FVector::Dist(FacingOffset(Eye,Center,Actual.Yaw),ReferenceEye)>3.)
                     return TEXT("view-origin");
-                if (Bearing<5)
+                if (LightPair && (Bearing==1 || Bearing==5 || Bearing==6) &&
+                    !Living::CanopyWalk::LogLight(*Island.Get(),Path,unsigned(*Pending),Bearing,Reverse,
+                        Feet,Eye,Actual,DayKey.Get())) return TEXT("day-receipt");
+                if (Bearing<(LightPair ? 7u : 5u))
                 {
                     const FVector Local=Origin.InverseTransformPosition(Eye);
                     UE_LOG(LogTemp,Display,TEXT("DEEP_VIEW stop=%u view=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
@@ -415,6 +429,15 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
     State->Side=Side;
     State->Panorama=Wildwood::ReviewLayer(TEXT("WoodlandWalkShots")) &&
         Wildwood::ReviewLayer(TEXT("DeepwoodWalk"));
+    if (Slice && Wildwood::ReviewLayer(TEXT("CanopyWalkLight")))
+    {
+        if (!State->Panorama || Island.Digest!=0x845b1ddbu ||
+            (Wildwood::ReviewLayer(TEXT("CanopyDepth")) && !Wildwood::ReviewLayer(TEXT("CanopySight"))))
+            return false;
+        State->DayKey=Living::CanopyWalk::Day(PC.GetWorld());
+        if (!State->DayKey.IsValid()) return false;
+        State->LightPair=true;
+    }
     State->Listen=Wildwood::ReviewLayer(TEXT("V15Listen"));
     if (State->Listen && (Wildwood::ReviewLayer(TEXT("UnderbrushWalk")) ||
         UAudioMixerBlueprintLibrary::GetAudioDeviceRenderMode(&PC)!=EAudioDeviceRenderMode::Deterministic))

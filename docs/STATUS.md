@@ -2,6 +2,9 @@
 
 ## Development after 169
 
+* **Sunlight crossing** · The optional first-person `--sun-pair` uses the registered sun and the opposite azimuth at equal elevation. Run a fresh stock rehearsal per direction, then use that rehearsal with `--depth-stops` and `--canopy-wind` on all four walks. Each stop has three measured views among seven screenshots. The first integrates a 25° zenith cone. The other two measure the whole field and report a solar disk and 5° halo where fully visible. Ground litter, weather, exact eyes, registration and both neighbouring light samples must agree. These are occlusion measures only. The original 168Ever pair still yields three matched stops and two excluded gusts. Nine mask and three solar test groups passed offline. New sunlight walk in UE NOT RUN.
+* **Isolated author** · `python -B Tests/Radiance/AuthorCanopy.py SugarLift Arbor170A` creates a fresh editor-only project with the artist's pinned scripts and checked material sources under the common Unreal lease. Use a fresh job label per attempt. The verifier checks native counts and dependencies. Art stays outside game Content pending review.
+
 **Build 169 queued** at `3526401f0`. The verified Windows baseline at dispatch was 168. Later work below is outside that package request.
 
 * **Canopy** · The separate A106 spruce review retains the existing Wildwood bodies, all six display groups and all three shape slots. Arbor source at `3b3d8be17` passed CheckMantle101 on all twelve tiers, including unchanged shed seats and wind bounds. Native authoring, Editor play and performance remain NOT RUN. Use the isolated `-ArborMantle` author and verify the three models before staging. Keep away from ordinary Content. The missing-mesh fallback cannot pass the trial.
