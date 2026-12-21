@@ -68,6 +68,23 @@ class OrdinalTest(unittest.TestCase):
             lines.append(f"WOODLAND_ORDINAL key={key} seed={seed} n={count} crc={zlib.crc32(phases):08x}")
         altered = data.replace("parent=M_SunleafMaple ", "parent=M_OrdinalMaple ")+"\n"+"\n".join(lines)+"\n"
         route.check_meshes(altered,4,True)
+        for custom,source in enumerate((data,altered)):
+            rows = []
+            for key,(n,_,_) in route.MAPLES.items():
+                seed,stream = route.original_phases(key)
+                rows.append(f"WOODLAND_PHASE_GPU key={key} custom={custom} n={n} seed={seed} "
+                            f"crc={zlib.crc32(stream):08x} changed=0 pivot_cm=0.010000 axis=0.00005000")
+            done = f"WOODLAND_PHASE_DONE custom={custom} groups=7"
+            payload = "\n".join([*rows,done,""])
+            route.packed_phases(source+"\n"+payload,bool(custom))
+            for bad in [payload.replace("changed=0","changed=1",1),payload.replace("crc=","crc=0",1),
+                        payload.replace(rows[0],rows[-1]),payload.replace(done,""),
+                        payload.replace("pivot_cm=0.01","pivot_cm=0.21",1),
+                        payload.replace("axis=0.00005","axis=0.00205",1),
+                        payload.replace(f"custom={custom}",f"custom={1-custom}",1),
+                        "\n".join([done,*rows]),payload+"WOODLAND_PHASE_INVALID"]:
+                with self.assertRaises(RuntimeError):
+                    route.packed_phases(source+"\n"+bad,bool(custom))
         self.assertEqual(route.maple_rows(data,False),route.maple_rows(altered,True))
         for a,b in [("crc=67d2ecb0","crc=9e72b481"), ("key=11203 seed=","key=11202 seed="),
                     ("a419bd53","a419bd54"), ("read=955 ","read=954 "), (" -OrdinalMaple\n",""),

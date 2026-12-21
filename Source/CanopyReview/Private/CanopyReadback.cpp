@@ -38,16 +38,25 @@ struct FRead
     int32 Size=0;
     int32 Age=0;
     TArray<FMatrix> Decoded;
+    TArray<FPhase> Phases;
     TAtomic<bool> Done{false};
 };
 
 void Read(FSceneInterface* Scene,TArray<FSlot> Slots,TFunction<void(TArray<FMatrix>)> Finish)
 {
+    ReadPhases(Scene,MoveTemp(Slots),[Finish=MoveTemp(Finish)](TArray<FMatrix> Poses,TArray<FPhase>)
+    {
+        Finish(MoveTemp(Poses));
+    });
+}
+
+void ReadPhases(FSceneInterface* Scene,TArray<FSlot> Slots,TFunction<void(TArray<FMatrix>,TArray<FPhase>)> Finish)
+{
     check(IsInGameThread());
     if (!Scene || Slots.IsEmpty() || Slots.Num()>512 || Scene->GetFeatureLevel()!=ERHIFeatureLevel::SM6 ||
         !IsPCPlatform(Scene->GetShaderPlatform()))
     {
-        Finish({});
+        Finish({},{});
         return;
     }
     auto Work=MakeShared<FRead>();
@@ -86,7 +95,7 @@ void Read(FSceneInterface* Scene,TArray<FSlot> Slots,TFunction<void(TArray<FMatr
     {
         if (Work->Done.Load())
         {
-            Finish(MoveTemp(Work->Decoded));
+            Finish(MoveTemp(Work->Decoded),MoveTemp(Work->Phases));
             return false;
         }
         // Preserve order with submission, and map staging buffers only on
@@ -108,7 +117,8 @@ void Read(FSceneInterface* Scene,TArray<FSlot> Slots,TFunction<void(TArray<FMatr
                 for (int32 I=0;I<Work->Size;++I)
                 {
                     const FVector4f* M=Data+5*I;
-                    if (M[4].W!=1.f) { Decoded.Reset(); break; }
+                    if (M[4].W!=1.f) { Decoded.Reset(); Work->Phases.Reset(); break; }
+                    Work->Phases.Add(FPhase{M[0].W,M[1].W,M[2].W});
                     auto V=[](const FVector4f& A){return FVector(A.X,A.Y,A.Z);};
                     Decoded.Emplace(V(M[0]),V(M[1]),V(M[2]),V(M[3])+V(M[4]));
                 }

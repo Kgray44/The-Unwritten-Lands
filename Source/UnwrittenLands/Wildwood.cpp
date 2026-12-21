@@ -32,6 +32,7 @@
 #include <string_view>
 #include "Misc/Crc.h"
 #include "Verdant/BankReadback.inl"
+#include "Verdant/MapleReadback.inl"
 #endif
 #endif
 
@@ -437,6 +438,15 @@ bool AIsland::PlantWildwood()
     const bool ShoulderRequest=Forest::ReviewLayer(TEXT("ShoulderCanopy"));
     const bool OrdinalRequest=Forest::ReviewLayer(TEXT("OrdinalMaple"));
     Forest::FMapleCalibration Calibration;
+    TSharedPtr<Forest::FMapleReadback> PhaseAudit;
+    if (Forest::ReviewLayer(TEXT("MaplePhaseGPU")) && PalmateRequest && !ShoulderRequest &&
+        Forest::ReviewLayer(TEXT("LivingCanopyWalk")) && Forest::ReviewLayer(TEXT("O11CanopyAudit")) &&
+        Forest::ReviewLayer(TEXT("CanopyDepth")) && Forest::ReviewLayer(TEXT("CanopyWind")) &&
+        GetNetMode()==NM_Standalone && Recipe.BankEdition==0 && Recipe.ForestVersion==2 && Recipe.Seed==204)
+    {
+        PhaseAudit=MakeShared<Forest::FMapleReadback>();
+        PhaseAudit->Custom=OrdinalRequest;
+    }
     if (OrdinalRequest && (!PalmateRequest || ShoulderRequest || !Forest::SugarReview() ||
         !Forest::ReviewLayer(TEXT("LivingCanopyWalk")) || !Forest::ReviewLayer(TEXT("CanopyWind")) ||
         !Forest::ReviewLayer(TEXT("CanopyDepth")) || !Sunleaf || Recipe.Seed!=204 ||
@@ -741,6 +751,9 @@ bool AIsland::PlantWildwood()
                 const bool Same=Group->GetStaticMesh()==Display && Group->GetMaterial(0)==Mat;
                 if (PhaseGroup && (!Same || TreeParent!=WindMasters[1] || ReadCount!=Rows.Num() ||
                     !Calibration.Read(*Group,DisplayKey,PoseCrc,SourceSeed))) return false;
+                if (PhaseAudit && Moving && Family==1)
+                    PhaseAudit->Draws.Add(Forest::FMapleReadback::FDraw{
+                        Group,Display,Mat,DisplayKey,SourceSeed,Rows.Num(),{},{}});
                 if (MantleActive && F.Code==101)
                 {
                     unsigned Slot=3;
@@ -1172,6 +1185,13 @@ bool AIsland::PlantWildwood()
         Check->World=WorldId;
         Check->Stamp=Parents->Snapshot();
         RiverSurvey::Queue(Check.ToSharedRef());
+    }
+    if (PhaseAudit)
+    {
+        PhaseAudit->Island=this;
+        PhaseAudit->World=WorldId;
+        PhaseAudit->Parents=Parents;
+        Forest::FMapleReadback::Queue(PhaseAudit.ToSharedRef());
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_FOREST digest=%08x trees=%d bodies=%d outside=%d groups=%d ids=%016llx placement_ms=%.3f bodies_ms=%.3f assets_ms=%.3f groups_ms=%.3f"),

@@ -1,6 +1,7 @@
 // Development Editor survey. Use the renderer's own decoder before material
 // displacement. Preserve the two translation terms separately until CPU FP64.
 #define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1
+#define ENABLE_PER_INSTANCE_CUSTOM_DATA 1
 #include "/Engine/Private/Common.ush"
 #include "/Engine/Private/SceneData.ush"
 
@@ -21,9 +22,14 @@ void ReadTrees(uint3 Id : SV_DispatchThreadID)
     if (!Tree.ValidInstance || Tree.PrimitiveId != Row.y || Tree.RelativeId != Row.z) return;
     FPrimitiveSceneData Group = GetPrimitiveData(Row.y);
     if (Group.InstanceSceneDataOffset + Row.z != Row.x || Group.NumInstanceSceneDataEntries != Row.w) return;
-    Frames[Start + 0] = Tree.LocalToWorld.M[0];
-    Frames[Start + 1] = Tree.LocalToWorld.M[1];
-    Frames[Start + 2] = Tree.LocalToWorld.M[2];
+    // Affine axes only use xyz. Preserve the material inputs on the same
+    // GPU row as the transform, including legitimate zero fractions.
+    float Custom = -1.0f;
+    if (Tree.CustomDataCount == 1u && Tree.CustomDataOffset != 0xFFFFFFFFu)
+        Custom = LoadInstanceCustomDataFloat(Tree, 0u);
+    Frames[Start + 0] = float4(Tree.LocalToWorld.M[0].xyz, Tree.RandomID);
+    Frames[Start + 1] = float4(Tree.LocalToWorld.M[1].xyz, Custom);
+    Frames[Start + 2] = float4(Tree.LocalToWorld.M[2].xyz, float(Tree.CustomDataCount));
     Frames[Start + 3] = Tree.LocalToWorld.M[3];
     Frames[Start + 4] = float4(Tree.LocalToWorld.PostTranslation, 1);
 }
