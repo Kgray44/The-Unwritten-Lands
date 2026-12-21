@@ -19,7 +19,10 @@ def run(key, resume, dual=False, walk=False, roll=None):
     if log.exists() or folder.exists():
         raise FileExistsError(key)
     if roll:
-        import RollRoute
+        if roll == "lit":
+            import LitLoop as RollRoute
+        else:
+            import RollRoute
         events = RollRoute.route(roll)
     elif walk:
         import WalkStops
@@ -64,6 +67,6 @@ if __name__ == "__main__":
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
     mode.add_argument("--walk", action="store_true", help="Install both limit switches and wire a post on foot")
-    mode.add_argument("--roll", choices=("bundle","single","focus"))
+    mode.add_argument("--roll", choices=("bundle","single","focus","lit"))
     args = parser.parse_args()
     run(args.key, args.resume, args.dual, args.walk, args.roll)

@@ -1,5 +1,6 @@
 // Inside the editor-only AWayfinderHUD::ReviewWorkshop. Only read the
 // simulation. Ordinary Slate and controller edges perform all mutations.
+#include "LoomReview.inl"
     if (Command.StartsWith(TEXT("BenchRoll")))
     {
         const auto* Cmd=FCommandLine::Get();

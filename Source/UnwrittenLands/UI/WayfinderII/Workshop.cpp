@@ -1821,7 +1821,7 @@ public:
                 if (const char* Role=MotorPath.Role(MotorPath.Switch[I]))
                 {
                     const FString Name=UTF8_TO_TCHAR(Role);
-                    Line.ReplaceInline(*Name,*(Name+TEXT(" (")+Tags[I]+TEXT(")")),ESearchCase::IgnoreCase);
+                    Line.ReplaceInline(*Name,*(Name+TEXT(" / lever ")+Tags[I]),ESearchCase::IgnoreCase);
                 }
             return Line;
         };
@@ -2460,7 +2460,7 @@ public:
             // Project anew after orbit or zoom. Reserve the tool rail, both
             // instrument positions and the tray. If crowded, retain hover text.
             FVector2D Centres[4]{},Placed[4]{};
-            bool Shown[4]{};
+            bool LeverVisible[4]{};
             int Used=0;
             const double FloorY=(Bar.Cell ? Bar.Top : Height)-72.*Unit;
             const double MinY=(Pointer.Y<.5*(Bar.Cell ? Bar.Top : Height) ? 90. : 148.)*Unit;
@@ -2470,14 +2470,14 @@ public:
                 const int Slot=Id ? S.Installed.Index(Id) : -1;
                 if (Slot<0) continue;
                 const auto P=S.Installed.Parts[Slot].Pos;
-                Shown[I]=PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(P.X,P.Y,P.Z)),Centres[I],true)
+                LeverVisible[I]=PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(P.X,P.Y,P.Z)),Centres[I],true)
                     && Centres[I].X>=0. && Centres[I].X<Width && Centres[I].Y>=78.*Unit &&
                     Centres[I].Y<(Bar.Cell ? Bar.Top : Height) && H.Visible(Id);
             }
             constexpr double Offsets[][2]={{0.,-29.},{0.,29.},{-30.,0.},{30.,0.},{-23.,-23.},{23.,-23.}};
             for (int I=0;I<4;++I)
             {
-                if (!Shown[I]) continue;
+                if (!LeverVisible[I]) continue;
                 const auto At=Centres[I];
                 const auto Tint=MotorPath.Switch[I]==Hover.Item ? Ink.Brass : Ink.Ivory;
                 for (const auto& O:Offsets)
@@ -2487,7 +2487,7 @@ public:
                         (Pointer-Pos).Size()<16.*Unit) continue;
                     bool Clear=true;
                     for (int J=0;J<4;++J)
-                        if (J!=I && Shown[J] && (Centres[J]-Pos).Size()<31.*Unit) Clear=false;
+                        if (J!=I && LeverVisible[J] && (Centres[J]-Pos).Size()<31.*Unit) Clear=false;
                     for (int J=0;J<Used;++J)
                         if ((Placed[J]-Pos).Size()<30.*Unit) Clear=false;
                     if (!Clear) continue;
@@ -2507,9 +2507,9 @@ public:
         {
             const double LeftX=Midpoint-390.*Unit;
             HUD.DrawRect(Hover.Op==Action::CableSection ? Ink.Pine : Ink.Deep,LeftX-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
-            const FString Label=TEXT("Cable design");
-            FCanvasTextItem CableButton(FVector2D(LeftX,64.*Unit),FText::FromString(Label),GEngine->GetMediumFont(),Ink.Brass);
-            FitLabel(CableButton,Label,108.f);
+            const FString CableTitle=TEXT("Cable design");
+            FCanvasTextItem CableButton(FVector2D(LeftX,64.*Unit),FText::FromString(CableTitle),GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(CableButton,CableTitle,108.f);
             Surface.DrawItem(CableButton);
             const FString Title=Guiding ? TEXT("Hide guide") : TEXT("Winch guide");
             const double X=Midpoint+390.*Unit;
