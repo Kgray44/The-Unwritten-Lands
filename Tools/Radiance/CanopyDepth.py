@@ -99,8 +99,8 @@ def read(path,visible,candidate,wind=False):
         "UPLANDS digest=845b1ddb " not in s or
         "WILDWOOD_CANOPY parents=8922 snapshot=7a44f0a524e30890 " not in s):
         raise ValueError("unexpected world, incomplete run or dropped view")
-    if candidate==3:
-        crossing_route().check_meshes(s,3)
+    if candidate in (3,4):
+        crossing_route().check_meshes(s,candidate)
     if candidate==2 and s.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6")!=1:
         raise ValueError("missing six-group Mantle registration")
     requested=set(re.findall(r"(?i)-CanopyDepthFrames=([0-9+]+)(?=\s|$)",s))
@@ -446,6 +446,7 @@ if __name__=="__main__":
     cli.add_argument("hidden",nargs="?")
     cli.add_argument("--sky-only",choices=["stock","living"],help="Single visible crossing. No adult attribution.")
     trees=cli.add_mutually_exclusive_group()
+    trees.add_argument("--palmate",action="store_true",help="Compare A107 controls against A109 low shoots")
     trees.add_argument("--sugar",action="store_true",help="Require slope maple only, holding spruce fixed")
     trees.add_argument("--mantle",action="store_true",help="Require the separate six-group A106 trial")
     cli.add_argument("--trial",nargs=2,metavar=("VISIBLE","HIDDEN"))
@@ -460,7 +461,7 @@ if __name__=="__main__":
         cli.error("--gaps requires a paired crossing with --trial and --per-frame")
     if args.distribution and (not args.crossing or not args.per_frame or args.sky_only):
         cli.error("distribution requires --crossing --per-frame and paired masks")
-    if (args.mantle or args.sugar) and not (args.trial and args.per_frame and args.crown_clock):
+    if (args.mantle or args.sugar or args.palmate) and not (args.trial and args.per_frame and args.crown_clock):
         cli.error("New canopy comparisons need --trial with both controls, --per-frame and --crown-clock")
     if args.sky_only:
         if args.trial or args.hidden or args.archive_forward or not args.crossing:
@@ -480,8 +481,8 @@ if __name__=="__main__":
         archive((args.visible,args.hidden))
     if args.per_frame:
         load=crossing if args.crossing else read
-        treatment=3 if args.sugar else 2 if args.mantle else 1
-        pairs=[(load(a,True,i*treatment,args.crown_clock),load(b,False,i*treatment,args.crown_clock)) for i,(a,b) in
+        treatments=(3,4) if args.palmate else (0,3 if args.sugar else 2 if args.mantle else 1)
+        pairs=[(load(a,True,treatments[i],args.crown_clock),load(b,False,treatments[i],args.crown_clock)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
         if args.gaps:
@@ -489,11 +490,12 @@ if __name__=="__main__":
             rows=list(CrownGaps.review(pairs,args.crown_clock))
         else:
             rows=list(review(pairs,args.archive_forward,args.crown_clock))
+        labels={"models":{"stock":"SugarLift","trial":"Palmate"}} if args.palmate else {}
         for row in rows:
-            print(json.dumps(row,allow_nan=False))
+            print(json.dumps(dict(row,**labels),allow_nan=False))
             count+=int("rejected" not in row)
         if args.distribution:
-            print(json.dumps(dict(groups=distribution(rows,args.trial)),allow_nan=False))
+            print(json.dumps(dict(groups=distribution(rows,args.trial),**labels),allow_nan=False))
         if not count:
             raise SystemExit("no accepted frames")
         if count!=len(pairs[0][0]):

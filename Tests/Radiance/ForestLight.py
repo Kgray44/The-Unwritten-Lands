@@ -43,7 +43,7 @@ def route(realtime, light="day"):
 CANOPY = (1075, 1091, 1107, 1133, 1165, 1196, 1241, 1289, 1341, 1389)
 
 
-TRIAL_FLAGS = {1: "-LivingCanopy", 2: "-MantleCanopy", 3: "-SugarLiftCanopy"}
+TRIAL_FLAGS = {1: "-LivingCanopy", 2: "-MantleCanopy", 3: "-SugarLiftCanopy", 4: "-PalmateCanopy"}
 
 
 def canopy_args(view, hidden, living):
@@ -78,16 +78,24 @@ def check_canopy(data, hidden, living, view):
 
 
 def check_meshes(data, living):
-    if living == 3:
-        if (data.count("WOODLAND_SUGAR active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
-                data.count("WILDWOOD_HILLSIDE mesh=SM_SugarLift_Vault count=955") != 1 or
-                data.count("key=11202 code=202 mesh=SM_SugarLift_Vault parent=M_SunleafMaple "
-                           "n=955 read=955 pose=a419bd53 same=1 ") != 1):
+    if living in (3, 4):
+        tag, model = ("SUGAR", "SugarLift") if living == 3 else ("PALMATE", "Palmate")
+        expected = (f"key=11202 code=202 mesh=SM_{model}_Vault parent=M_SunleafMaple "
+                    "n=955 read=955 pose=a419bd53 same=1 ")
+        rows = re.findall(r"O11_CANOPY [^\n]*?key=11202 [^\n]+", data)
+        if (data.count(f"WOODLAND_{tag} active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
+                len(re.findall(r"WOODLAND_(?:SUGAR|PALMATE) active=", data)) != 1 or
+                data.count(f"WILDWOOD_HILLSIDE mesh=SM_{model}_Vault count=955") != 1 or
+                len(rows) != 1 or expected not in rows[0]):
             raise RuntimeError("Slope maple registration incomplete")
+        if living == 4 and not rows[0].rstrip().endswith(
+                "nanite=0 tiers=4 geometry=27564,26413,1,1.00000000|10427,8017,1,0.41999999|"
+                "4202,2627,1,0.14500000|599,518,1,0.05500000"):
+            raise RuntimeError("Palmate render tiers differ from the reviewed budgets")
     if living == 2 and data.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6") != 1:
         raise RuntimeError("Mantle display registration incomplete")
     for i, name in enumerate(("Pennon", "Drape", "Saddle")):
-        mesh = "SM_" + ("Canopy", "Living", "Mantle", "Canopy")[int(living)] + "_" + name
+        mesh = "SM_" + ("Canopy", "Living", "Mantle", "Canopy", "Canopy")[int(living)] + "_" + name
         if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
             raise RuntimeError(f"Missing installed crown {mesh}")
 
@@ -179,7 +187,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         raise ValueError("Isolate plants on unchanged visible stock crowns")
     if sun_pair and (not crossing or third):
         raise ValueError("Sun pair requires a first-person crossing")
-    if living in (2,3) and not canopy_wind:
+    if living in (2,3,4) and not canopy_wind:
         raise ValueError("New crown trials require registered wind and depth")
     if canopy_wind and not (canopy or depth_stops):
         raise ValueError("Crown wind readings require scheduled depth samples")
@@ -324,6 +332,7 @@ if __name__ == "__main__":
     p.add_argument("--hidden", action="store_true")
     forms = p.add_mutually_exclusive_group()
     forms.add_argument("--living", action="store_true")
+    forms.add_argument("--palmate", action="store_const", const=4, dest="living")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
     p.add_argument("--no-drift", action="store_true", help="Diagnostic crossing with the Zephyr particle budget disabled on all four passes")

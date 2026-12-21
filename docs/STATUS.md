@@ -2,6 +2,12 @@
 
 ## Development after 169
 
+### Low maple leaves
+
+The first Pines view shows diamond-shaped leaves below the expanded crown. A separate editor comparison uses Arbor revision `035075e95` and mesh `SM_Palmate_Vault`. It changes the opaque low leaves and their stalks. It retains the upper canopy from SugarLift. The exact four triangle budgets are 26,413 / 8,017 / 2,627 / 518. The second tier costs 456 additional triangles per visible instance. Keep this separate from the broader crown comparison.
+
+**Source only** · Author with the isolated Arbor script and `-ArborPalmate` and verify the imported tiers before review. Repeat both visible and hidden Pines walks using `--sugar` for the control and `--palmate` for the trial, with the same wind and depth options below. Replace `--sugar` with `--palmate` in the paired reader. In that mode the reference named `stock` must be SugarLift. Inspect the first upward view, reverse walk, distant transition and performance before adoption. Native Palmate import, rendering and timing remain untested.
+
 ### Pines maple comparison
 
 **Development Editor, solo, UE 5.9** · The A107 trial changes upper shoot directions on 955 hillside sugar maples. The actual display group 11202 retained pose checksum `a419bd53` on both passes. All 8,922 tree placements and 8,594 query bodies stayed registered. Each walk completed 129 ground probes, five stops and 25 views. The first view shows a wider maple crown but conspicuously angular low leaves. The player can still see sunlight streaks and long sightlines at ground level.

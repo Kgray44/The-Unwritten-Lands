@@ -73,6 +73,20 @@ class Masks(unittest.TestCase):
             with patch.object(Path,"read_text",return_value=trace.replace(old,new)), self.assertRaises((ValueError,RuntimeError)):
                 cd.read("maple",True,3)
 
+        tiers=("nanite=0 tiers=4 geometry=27564,26413,1,1.00000000|10427,8017,1,0.41999999|"
+               "4202,2627,1,0.14500000|599,518,1,0.05500000")
+        revised=(trace.replace("SUGAR","PALMATE").replace("SugarLift","Palmate")
+                 .replace("candidate=3","candidate=4").replace("shadow=1","shadow=1 "+tiers))
+        with patch.object(Path,"read_text",return_value=revised):
+            self.assertIn(1091,cd.read("leaf",True,4))
+            with self.assertRaises(RuntimeError):
+                cd.read("leaf",True,3)
+        for bad in (trace,revised+"\n"+rows[0],revised+"\n"+rows[2],
+                    revised.replace("8017","7561"),revised.replace("27564","27563"),
+                    revised.replace("PALMATE","SUGAR"),revised.replace("candidate=4","candidate=3")):
+            with patch.object(Path,"read_text",return_value=bad), self.assertRaises((ValueError,RuntimeError)):
+                cd.read("leaf",True,4)
+
     def test_roundtrip(self):
         rng=np.random.default_rng(62712)
         a=rng.random(SKY.shape)>.63

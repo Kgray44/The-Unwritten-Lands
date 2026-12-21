@@ -10,6 +10,7 @@
 #include "Arbor/Living.h"
 #include "Arbor/Mantle101.h"
 #include "Arbor/SugarLift.h"
+#include "Arbor/Palmate.h"
 #endif
 #include "Arbor/Scaffold.h"
 #include "Arbor/Underspray.h"
@@ -92,7 +93,7 @@ inline bool MantleAvailable()
 inline bool SugarReview()
 {
     return ReviewLayer(TEXT("O11CanopyAudit")) &&
-        ReviewLayer(TEXT("SugarLiftCanopy")) &&
+        (ReviewLayer(TEXT("SugarLiftCanopy")) != ReviewLayer(TEXT("PalmateCanopy"))) &&
         !ReviewLayer(TEXT("MantleCanopy")) && !ReviewLayer(TEXT("LivingCanopy")) &&
         !ReviewLayer(TEXT("WoodlandCompetition")) &&
         NewStand() && WideCanopy() && ShowMidstory();
@@ -154,7 +155,8 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         if (SugarReview())
         {
-            const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::SugarLift.Mesh));
+            const auto& Form=ReviewLayer(TEXT("PalmateCanopy")) ? Arbor::Hillside::Palmate : Arbor::Hillside::SugarLift;
+            const auto Path=ForestPath(UTF8_TO_TCHAR(Form.Mesh));
             if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
                 Paths.Emplace(Path);
         }

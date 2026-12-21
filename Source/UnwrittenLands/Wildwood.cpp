@@ -427,7 +427,8 @@ bool AIsland::PlantWildwood()
     bool MantleActive=false;
     const bool MantleRequest=Forest::ReviewLayer(TEXT("MantleCanopy"));
     namespace Sugar=Wood::SugarStand;
-    const bool SugarRequest=Forest::ReviewLayer(TEXT("SugarLiftCanopy"));
+    const bool PalmateRequest=Forest::ReviewLayer(TEXT("PalmateCanopy"));
+    const bool SugarRequest=PalmateRequest || Forest::ReviewLayer(TEXT("SugarLiftCanopy"));
     bool SugarBound=false,SugarRead=false;
     TArray<TPair<int32,int32>> SugarIndex;
 #endif
@@ -764,7 +765,8 @@ bool AIsland::PlantWildwood()
                 if (SugarBound && DisplayKey==Sugar::Group)
                 {
                     const auto* Original=Hill::BankFor(202);
-                    const auto* Name=Hill::SugarLiftParent(TCHAR_TO_UTF8(*Display->GetName()));
+                    const auto* Name=PalmateRequest ? Hill::PalmateParent(TCHAR_TO_UTF8(*Display->GetName())) :
+                        Hill::SugarLiftParent(TCHAR_TO_UTF8(*Display->GetName()));
                     if (!SugarRead || !Name || !Original || std::string_view(Name)!=Original->Mesh) return false;
                     Profile=Seats::Find(Name);
                     if (!Profile || Profile->Code!=202) return false;
@@ -804,15 +806,16 @@ bool AIsland::PlantWildwood()
                 // per-family ordinary variants, registration order or random seed.
                 const auto PrepareSugar=[&]() -> UStaticMesh*
                 {
-                    const auto& Next=Hill::SugarLift;
+                    const auto& Next=PalmateRequest ? Hill::Palmate : Hill::SugarLift;
                     if (SugarBound || Poses->Num()!=int32(Sugar::Count) ||
                         std::string_view(Profile->Mesh)!="SM_Bankwood_Vault" || Tree->IsNaniteEnabled() ||
                         Tree->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Profile->Mesh)) ||
                         !Seats::Find(Profile->Mesh) || Seats::Find(Profile->Mesh)->Code!=202 ||
                         TreeParent!=WindMasters[1] || !Tree->GetRenderData()) return nullptr;
-                    const auto* Alias=Hill::SugarLiftParent(Next.Mesh);
+                    const auto* Alias=PalmateRequest ? Hill::PalmateParent(Next.Mesh) : Hill::SugarLiftParent(Next.Mesh);
                     if (!Alias || std::string_view(Alias)!=Profile->Mesh ||
-                        std::string_view(Next.Mesh)!="SM_SugarLift_Vault" || Next.Limits.Code!=202 ||
+                        std::string_view(Next.Mesh)!=(PalmateRequest ? "SM_Palmate_Vault" : "SM_SugarLift_Vault") ||
+                        Next.Limits.Code!=202 ||
                         std::string_view(Next.Material)!=Profile->Material) return nullptr;
                     const FString Name=UTF8_TO_TCHAR(Next.Mesh);
                     const auto Path=Forest::ForestPath(Name);
@@ -823,10 +826,18 @@ bool AIsland::PlantWildwood()
                         Selected->GetPositiveBoundsExtension()!=Tree->GetPositiveBoundsExtension() ||
                         !Selected->GetRenderData()) return nullptr;
                     for (int32 I=0;I<4;++I)
-                        if (Next.Triangles[I]!=Profile->Triangles[I] ||
-                            Selected->GetNumVertices(I)>Tree->GetNumVertices(I) ||
-                            Selected->GetRenderData()->ScreenSize[I].GetValue()!=
+                    {
+                        // Checked already requires the exact triangle counts at every tier.
+                        // Only the separately authored low shoot may exceed stock at L1.
+                        if (PalmateRequest)
+                        {
+                            if (Selected->GetNumVertices(I)!=int32(Hill::PalmateVertices[I])) return nullptr;
+                        }
+                        else if (Next.Triangles[I]!=Profile->Triangles[I] ||
+                            Selected->GetNumVertices(I)>Tree->GetNumVertices(I)) return nullptr;
+                        if (Selected->GetRenderData()->ScreenSize[I].GetValue()!=
                             Tree->GetRenderData()->ScreenSize[I].GetValue()) return nullptr;
+                    }
                     const auto Match=[&](unsigned I,uint64 Id,unsigned Key)
                     {
                         return DisplayOrder.IsValidIndex(int32(I)) && DisplayOrder[I].Key==Id &&
@@ -942,7 +953,12 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (SugarBound && (!Certified || Missing || !SugarRead || SugarIndex.Num()!=int32(Sugar::Count))) return false;
-        if (SugarRequest)
+        if (PalmateRequest)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_PALMATE active=%d snapshot=%016llx lists=%d"),
+                int(SugarRead),uint64(Parents->Snapshot()),int(SugarRead));
+        }
+        else if (SugarRequest)
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_SUGAR active=%d snapshot=%016llx lists=%d"),
                 int(SugarRead),uint64(Parents->Snapshot()),int(SugarRead));
         if (MantleActive && (!Certified || Missing || !MantleRead.Complete())) return false;
