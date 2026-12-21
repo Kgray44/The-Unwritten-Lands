@@ -14,6 +14,7 @@
 #include "Verdant/ForestAssets.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
 #include "MaterialShared.h"
@@ -29,7 +30,6 @@
 #include "Verdant/Biosphere/ShoulderStand.h"
 #include <string_view>
 #include "Misc/Crc.h"
-#include "StaticMeshResources.h"
 #include "Verdant/BankReadback.inl"
 #endif
 #endif
@@ -474,6 +474,7 @@ bool AIsland::PlantWildwood()
     }
 #endif
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
+    UStaticMesh* FieldVault=nullptr;
     for (const auto& Entry:Forms)
     {
         const auto& F=Entry.Value;
@@ -832,6 +833,8 @@ bool AIsland::PlantWildwood()
                     if (const char* ParentName=Art::LivingParent(TCHAR_TO_UTF8(*Display->GetName())))
                         Profile=Seats::Find(ParentName);
 #endif
+                if (FieldVault && Display==FieldVault && DisplayKey==11202u && F.Code==202)
+                    Profile=Seats::Find(Hill::BankFor(202)->Mesh);
                 Profiles.Add(DisplayKey,Profile && Profile->Code==F.Code ? uint8(Profile-Seats::Forms) : uint8(255));
             }
             return true;
@@ -855,23 +858,43 @@ bool AIsland::PlantWildwood()
             if (!Profile || Base->GetName()!=UTF8_TO_TCHAR(Profile->Material)) return false;
             bool Building=false;
             auto* Tree=Checked(UTF8_TO_TCHAR(Profile->Mesh),Profile->Triangles,Building);
+            const bool UseField=F.Code==202 && Forest::FieldVault() && Digest==0x845b1ddbu &&
+                Recipe.BankEdition==0 && Identity==0x2f28620e5b94821dull &&
+                Parents->Count()==8922 && Physical.Num()==8594 &&
+#if WITH_EDITOR
+                Parents->Snapshot()==0x7a44f0a524e30890ull;
+#else
+                Parents->Snapshot()==0x37f8dcdcd38c090eull;
+#endif
+            bool SelectVault=UseField;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-            if (SugarRequest && F.Code==202 && MixedWoods && !River && Midstory && Sunleaf &&
-                Tree && Moving && Forest::SugarReview() && CrownFlex==1.f && CanopyMotionDistance==145.f)
+            SelectVault=SelectVault || (SugarRequest && Forest::SugarReview());
+#endif
+            if (SelectVault && F.Code==202 && MixedWoods && !River && Midstory && Sunleaf &&
+                Tree && Moving && CrownFlex==1.f && CanopyMotionDistance==145.f)
             {
                 // Compare one complete hillside display only. Do not alter the
                 // per-family ordinary variants, registration order or random seed.
                 const auto PrepareSugar=[&]() -> UStaticMesh*
                 {
-                    const auto& Next=PalmateRequest ? Hill::Palmate : Hill::SugarLift;
-                    if (SugarBound || Poses->Num()!=int32(Sugar::Count) ||
+                    const auto* Replacement=&Hill::Palmate;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (SugarBound) return nullptr;
+                    if (!UseField && !PalmateRequest) Replacement=&Hill::SugarLift;
+#endif
+                    const auto& Next=*Replacement;
+                    const bool LowShoot=Replacement==&Hill::Palmate;
+                    if (Poses->Num()!=955 ||
                         std::string_view(Profile->Mesh)!="SM_Bankwood_Vault" || Tree->IsNaniteEnabled() ||
                         Tree->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Profile->Mesh)) ||
                         !Seats::Find(Profile->Mesh) || Seats::Find(Profile->Mesh)->Code!=202 ||
                         TreeParent!=WindMasters[1] || !Tree->GetRenderData()) return nullptr;
-                    const auto* Alias=PalmateRequest ? Hill::PalmateParent(Next.Mesh) : Hill::SugarLiftParent(Next.Mesh);
+                    const auto* Alias=Hill::PalmateParent(Next.Mesh);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (!LowShoot) Alias=Hill::SugarLiftParent(Next.Mesh);
+#endif
                     if (!Alias || std::string_view(Alias)!=Profile->Mesh ||
-                        std::string_view(Next.Mesh)!=(PalmateRequest ? "SM_Palmate_Vault" : "SM_SugarLift_Vault") ||
+                        std::string_view(Next.Mesh)!=(LowShoot ? "SM_Palmate_Vault" : "SM_SugarLift_Vault") ||
                         Next.Limits.Code!=202 ||
                         std::string_view(Next.Material)!=Profile->Material) return nullptr;
                     const FString Name=UTF8_TO_TCHAR(Next.Mesh);
@@ -882,7 +905,7 @@ bool AIsland::PlantWildwood()
                         Selected->GetNegativeBoundsExtension()!=Tree->GetNegativeBoundsExtension() ||
                         Selected->GetPositiveBoundsExtension()!=Tree->GetPositiveBoundsExtension() ||
                         !Selected->GetRenderData()) return nullptr;
-                    if (PalmateRequest)
+                    if (LowShoot)
                     {
                         // An unchanged pad alone does not preserve culling or LOD decisions.
                         const auto BeforeBounds=Tree->GetExtendedBounds();
@@ -896,7 +919,7 @@ bool AIsland::PlantWildwood()
                     {
                         // Checked already requires the exact triangle counts at every tier.
                         // Only the separately authored low shoot may exceed stock at L1.
-                        if (PalmateRequest)
+                        if (LowShoot)
                         {
                             if (Selected->GetNumVertices(I)!=int32(Hill::PalmateVertices[I])) return nullptr;
                         }
@@ -905,6 +928,8 @@ bool AIsland::PlantWildwood()
                         if (Selected->GetRenderData()->ScreenSize[I].GetValue()!=
                             Tree->GetRenderData()->ScreenSize[I].GetValue()) return nullptr;
                     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (UseField) return Selected;
                     const auto Match=[&](unsigned I,uint64 Id,unsigned Key)
                     {
                         return DisplayOrder.IsValidIndex(int32(I)) && DisplayOrder[I].Key==Id &&
@@ -927,16 +952,21 @@ bool AIsland::PlantWildwood()
                     SugarIndex.Reserve(int32(Sugar::Count));
                     if (!ShoulderRequest && !Sugar::Bind(*ValleyWorld,*Parents,*Midstory,Recipe.ForestVersion,
                         Identity,unsigned(DisplayOrder.Num()),unsigned(Physical.Num()),Match,Stage)) return nullptr;
+#endif
                     return Selected;
                 };
                 if (auto* Bound=PrepareSugar())
                 {
                     Tree=Bound;
-                    SugarBound=true;
-                }
-                else SugarIndex.Reset();
-            }
+                    if (UseField) FieldVault=Bound;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    else SugarBound=true;
 #endif
+                }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                else SugarIndex.Reset();
+#endif
+            }
             if (Tree && MixedWoods && F.Code==203 && Forest::UprightMaple())
             {
                 const auto& Candidate=Hill::ScaffoldReach;

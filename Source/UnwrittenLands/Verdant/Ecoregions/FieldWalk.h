@@ -204,7 +204,7 @@ struct Trial
             const FVector Local=Origin.InverseTransformPosition(Eye);
             UE_LOG(LogTemp,Display,TEXT("V15_VIEW stop=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
                 Stop,Local.X,Local.Y,Local.Z,Look.Pitch,Look.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
-            FScreenshotRequest::RequestScreenshot(false);
+            if (!Wildwood::ReviewLayer(TEXT("CanopyPace"))) FScreenshotRequest::RequestScreenshot(false);
         }
         ++Visits;
         return true;
@@ -293,7 +293,7 @@ struct Trial
                     const FVector Local=Origin.InverseTransformPosition(Eye);
                     UE_LOG(LogTemp,Display,TEXT("DEEP_VIEW stop=%u view=%u xyz_cm=%.2f,%.2f,%.2f direction=%.3f,%.3f fov=%.3f"),
                         unsigned(*Pending),Bearing,Local.X,Local.Y,Local.Z,Actual.Pitch,Actual.Yaw,double(Controller->PlayerCameraManager->GetFOVAngle()));
-                    FScreenshotRequest::RequestScreenshot(false);
+                    if (!Wildwood::ReviewLayer(TEXT("CanopyPace"))) FScreenshotRequest::RequestScreenshot(false);
                     ++Bearing;
                     TurnStart=Time;
                     return nullptr;

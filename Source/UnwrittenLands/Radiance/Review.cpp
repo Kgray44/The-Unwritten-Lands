@@ -111,6 +111,11 @@ struct FObservation
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Crown.Observe(Graph, V, Rect);
         CrystalFrame(Reads, Graph, V, Rect);
+        // Keep submitted eye receipts only. Neither motion probes nor lighting
+        // readbacks belong in the paired no-screenshot performance walk.
+        static const bool TimedCrossing=FParse::Param(FCommandLine::Get(),TEXT("CanopyPace")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("LivingCanopyWalk"));
+        if (TimedCrossing) return;
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (!Light.Pending.IsEmpty()) Light.Drain(Data.Frame);

@@ -213,7 +213,10 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None, reel=False):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False):
+    if pace and (crossing!="A" or living or depth_stops or canopy_wind or third or hidden or sun_pair or
+                 floor or no_drift or groves or reel or reverse):
+        raise ValueError("Use ordinary first-person Pines for the capture-free timing walk")
     if reel and (crossing!="A" or not depth_stops or not canopy_wind or hidden or reverse or
                  third or sun_pair or groves or floor or no_drift):
         raise ValueError("Motion uses the visible outward Pines walk with active weather and depth")
@@ -304,6 +307,12 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                 cmd.append("-CanopyHidden")
             duration = (max(frames)+240)//24+1
         count = 5 if third else 35 if sun_pair else 73 if reel else 25
+        if pace:
+            duration=86
+            count=0
+            cmd.extend(("-CanopyPace", "-csvGpuStats", "-csvCategories=GPUMem"))
+            if pace=="original":
+                cmd.append("-OriginalVault")
         if sun_pair:
             cmd.append("-CanopyWalkLight")
         if floor or regions or groves:
@@ -366,6 +375,11 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         if no_drift and data.count("ZEPHYR_CONTROL budget=0 disabled=1 ")!=1:
             raise RuntimeError("Unconfirmed airborne debris control")
         check_crossing(data, crossing, reverse, third, living, sun_pair)
+        if pace:
+            mesh="SM_Palmate_Vault" if pace=="field" else "SM_Bankwood_Vault"
+            if (data.count(f"key=11202 code=202 mesh={mesh} parent=M_SunleafMaple n=955 read=955 pose=a419bd53 same=1 ")!=1
+                    or "RAD_SITE f=" in data or "RAD_CANOPY f=" in data or "Tracing Screenshot" in data or "WOODLAND_SEATS total=8922 missing=0" not in data):
+                raise RuntimeError("Uncontrolled hillside timing walk")
         if floor or regions or groves:
             check_regions(data,reverse,floor)
         if groves:
@@ -404,6 +418,7 @@ if __name__ == "__main__":
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
     p.add_argument("--no-drift", action="store_true", help="Diagnostic crossing with the Zephyr particle budget disabled on all four passes")
+    p.add_argument("--pace",choices=("original","field"),help="Full first-person walk with no screenshots or depth reads")
     p.add_argument("--reel",action="store_true",help="Two 24 Hz Pines clips with ordinary airborne motion")
     p.add_argument("--regions", action="store_true", help="Classify stops using the registered tree population")
     p.add_argument("--groves", choices=("control","slope"), help="Inspect additional sheltered saplings on the unchanged inland stand")
@@ -415,4 +430,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace)

@@ -10,10 +10,10 @@
 #include "Arbor/Living.h"
 #include "Arbor/Mantle101.h"
 #include "Arbor/SugarLift.h"
-#include "Arbor/Palmate.h"
 #include "Arbor/Shoulder.h"
 #endif
 #include "Arbor/Scaffold.h"
+#include "Arbor/Palmate.h"
 #include "Arbor/Underspray.h"
 #include "Engine/AssetManager.h"
 #include "Misc/PackageName.h"
@@ -123,6 +123,17 @@ inline bool LivingAvailable()
 }
 #endif
 
+// The timing walk uses the regular asset path without per-tree observation.
+// Archive comparisons retain their original tree set.
+inline bool FieldVault()
+{
+    return UprightMaple() && ShowMidstory() && MovingBoughs() &&
+        ReviewLayer(TEXT("CanopyPace")) && !ReviewLayer(TEXT("OriginalVault")) &&
+        !ReviewLayer(TEXT("LivingCanopy")) && !ReviewLayer(TEXT("MantleCanopy")) &&
+        !ReviewLayer(TEXT("ShoulderCanopy")) && !ReviewLayer(TEXT("SugarLiftCanopy")) &&
+        !ReviewLayer(TEXT("PalmateCanopy")) && !ReviewLayer(TEXT("WoodlandCompetition"));
+}
+
 inline TSharedPtr<FStreamableHandle> PrefetchTrees()
 {
     TArray<FSoftObjectPath> Paths;
@@ -188,6 +199,12 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
                 Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
         for (const auto& Tree:Arbor::Hillside::Bankwood)
             Paths.Emplace(ForestPath(UTF8_TO_TCHAR(Tree.Mesh)));
+        if (FieldVault())
+        {
+            const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::Palmate.Mesh));
+            if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
+                Paths.Emplace(Path);
+        }
         if (UprightMaple())
         {
             const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::ScaffoldReach.Mesh));

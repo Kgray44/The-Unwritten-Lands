@@ -34,9 +34,15 @@ On the Bend revision `cd90ec852` or later run `Tests/Radiance/ForestLight.py` wi
 
 ### Low maple leaves
 
-The first Pines view shows diamond-shaped leaves below the expanded crown. A separate editor comparison uses Arbor revision `035075e95` and mesh `SM_Palmate_Vault`. It changes the opaque low leaves and their stalks. It retains the upper canopy from SugarLift. The exact four triangle budgets are 26,413 / 8,017 / 2,627 / 518. The second tier costs 456 additional triangles per visible instance. Keep this separate from the broader crown comparison.
+**PASS · Standalone UE 5.9 editor** · Arbor171A imported and verified the Palmate maple from `035075e95`. It retains the wider upper crown of SugarLift. LOD0 uses 26,413 triangles, 118 fewer. LOD1 uses 8,017 triangles, 456 more per visible instance. LOD2 and LOD3 stay at 2,627 and 518. Bounds, wind, material, 955 transforms and all leaf attachment profiles matched.
 
-**Source only** · Author with the isolated Arbor script and `-ArborPalmate` and verify the imported tiers before review. Repeat both visible and hidden Pines walks using `--sugar` for the control and `--palmate` for the trial, with the same wind and depth options below. Replace `--sugar` with `--palmate` in the paired reader. In that mode the reference named `stock` must be SugarLift. Inspect the first upward view, reverse walk, distant transition and performance before adoption. Native Palmate import, rendering and timing remain untested.
+ForestLight171Lift, LiftBare, Palm and PalmBare isolated the low leaves with airborne debris off. All five first-person upward comparisons passed the tree wind, submitted camera and hidden background checks. The largest change in cover was +0.004325 percentage points. No pixel at the centre of a clear 65 × 65 square became covered. Clothing gust matched at two stops. This is a close-detail correction.
+
+ForestLight171ReelStock and ReelPalm compared original gameplay trees against the combined wider crown and lobed leaves with airborne movement on. At 24 Hz, 23 consecutive overhead pairs and 24 walking pairs matched on submitted eye, clock, projection, crown inputs and clothing gust. The first recording skipped a frame immediately before the regular overhead still. We excluded the still and fixed the command schedule. The upper-right leaf had a visible stalk on the first, middle and last sampled overhead views. Low diamond shapes became lobed leaves. The walk retained shafts of light. Some upper edges still look blunt. Reproduce with `Tests/Radiance/CanopyReel.py ForestLight171ReelStock ForestLight171ReelPalm OUTPUT.html` on the evidence machine.
+
+### Upper maple forks
+
+Arbor171B imported a second model for 305 hillside Reach trees. The source check covered 34 joints, 23 moving height bands and four original attachment points. All four render tier counts matched the original. ForestLight171BendReach completed the separate Bend with the original 955 Vault maples and all 8,922 trees. Visible sky fell by 0.49, 1.51, 0.99, 0.25 and 0.00 percentage points at successive stops. Hidden controls are still required to attribute the differences to the adult trees. The large opening remains conspicuous. This display is excluded from the Windows cook.
 
 ### Pines maple comparison
 
