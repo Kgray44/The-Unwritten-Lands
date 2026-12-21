@@ -13,7 +13,7 @@ struct FFieldDevices
 {
     static WayfinderII::FDeviceView Read(APlayerController& PC);
     static WayfinderII::FDeviceReply Send(APlayerController& PC,const WayfinderII::FDeviceView& Seen,
-        WayfinderII::EDeviceInput Action);
+        WayfinderII::EDeviceInput Action,bool FromWorkshop=false);
 #if WITH_EDITOR
     // One cut run on a four-stand rig. Never generate or consume an offer.
     struct FCircuit
@@ -29,6 +29,7 @@ struct FFieldDevices
     static bool RollTip(APlayerController& PC,int32 Side,int32 Number,FVector& WorldCm);
     static bool FieldPart(APlayerController& PC,Ingenuity::Forge::Kind Wanted,uint32& Id,
         FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base);
+    static bool GroundPreview(APlayerController& PC,bool Cancelled);
     static bool InspectLoad(APlayerController& PC,FVector* Aim);
     static bool InspectCuts(APlayerController& PC,int32 Index,FVector& Aim);
     static bool ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,

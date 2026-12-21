@@ -6,7 +6,7 @@ import runpy
 
 
 def route(case="lit"):
-    if case not in ("lit","live"):
+    if case not in ("lit","live","ground"):
         raise ValueError(case)
     events = []
     for event in runpy.run_path(str(Path(__file__).resolve().with_name("RollRoute.py")))["route"]().split(","):
@@ -36,11 +36,30 @@ def route(case="lit"):
             steps("Frame", 15)
         press("WalkKeyUse", rest)
 
-    steps("Exit", 42)
-    press("WalkKeyView", 38)
+    if case == "ground":
+        steps("GroundRig Frame", 15)
+        steps("Pointer", 42)
+        press("WalkKeyView", 38)
+        aim("Back")
+        aim("First")
+        steps("LoomPreview Frame", 15)
+        press("WalkKeyCancel")
+        steps("LoomCancelled")
+        steps("ReachFront ReachFront ReachFront ReachFront", 8)
+        steps("Open", 32)
+        steps("Enter", 48)
+        steps("GroundRig", 15)
+        steps("Pointer", 42)
+    else:
+        steps("Exit", 42)
+        press("WalkKeyView", 38)
     aim("Back")
     for part in ("First","Dynamo","Blade","Light"):
-        press("LoomStock")
+        if case == "ground" and part == "First":
+            aim(part)
+            steps("LoomPreview")
+        else:
+            press("LoomStock")
         use(part)
         steps("ReachIdle")
     steps("Frame", 18)
@@ -144,9 +163,12 @@ def verify(text, case="lit"):
     require(",".join(f"{m[2]}:{m[1]}" for m in marks) == expected, "wrong input route")
     require(re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)", text) ==
             [(cmd, "1") for cmd in re.findall(r"Genesis.BookRoute (Bench\w+)", expected)], "input refused")
-    samples, readings = [], []
+    samples, readings, previews = [], [], []
     for i, m in enumerate(marks):
         chunk = text[m.end():marks[i+1].start() if i+1 < len(marks) else None]
+        ground = re.findall(r"BENCH_GROUND ([^\r\n]+)", chunk)
+        require(len(ground) == int(m[1].endswith(" BenchLoomPreview")), "misplaced ground preview")
+        previews.extend(parse(row) for row in ground)
         live = re.findall(r"SNIP_LIVE ([^\r\n]+)", chunk)
         require(len(live) == int(m[1].endswith(" BenchSnipLiveRead")), "misplaced live reading")
         readings.extend(parse(row) for row in live)
@@ -161,6 +183,13 @@ def verify(text, case="lit"):
         else:
             require(not rows, "unexpected evidence")
     require(len(samples) == 9, "reads")
+    if case == "ground":
+        require(len(previews) == text.count("BENCH_GROUND ") == 2, "missing ground preview")
+        left, right = previews
+        for k in ("binding","ticket"):
+            require(left[k] > 0 and right[k] > 0 and left[k] != right[k], "stale ground preview")
+        require(abs(math.remainder(left["yaw"]-right["yaw"],360.)) < .01 and
+                math.hypot(left["x"]-right["x"],left["y"]-right["y"]) < 1., "placement drift")
     first = samples[0][0]
     parts = [first[k] for k in ("crank","gen","blade","lamp")]
     require(len(set(parts)) == 4 and min(parts) > 0, "part identity")
@@ -197,6 +226,6 @@ def verify(text, case="lit"):
 
 if __name__ == "__main__":
     import sys
-    mode = "live" if "--live" in sys.argv else "lit"
-    logs = [arg for arg in sys.argv[1:] if arg != "--live"]
+    mode = "ground" if "--ground" in sys.argv else "live" if "--live" in sys.argv else "lit"
+    logs = [arg for arg in sys.argv[1:] if arg not in ("--live","--ground")]
     print(verify(Path(logs[0]).read_text(errors="replace"), mode) if logs else route(mode))

@@ -28,6 +28,23 @@ class LiveLead(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_live(text, self.rows, self.power)
 
+    def test_ground_route(self):
+        events = route("ground").split(",")
+        frames = [int(item.split(":")[0]) for item in events]
+        self.assertEqual(frames, sorted(set(frames)))
+        events = [item.split(" Bench")[-1] for item in events]
+        self.assertEqual(events.count("LoomPreview"), 2)
+        self.assertEqual(events.count("GroundRig"), 2)
+        self.assertEqual(events.count("LoomStockDown"), 3)
+        self.assertEqual(events.count("LoomRead"), 9)
+        first = events.index("LoomPreview")
+        second = events.index("LoomPreview", first+1)
+        self.assertEqual(events[first+1:first+5], ["Frame","WalkKeyCancelDown","WalkKeyCancelUp","LoomCancelled"])
+        self.assertLess(events.index("LoomCancelled"), second)
+        self.assertLess(second, events.index("WalkKeyUseDown"))
+        self.assertLess(events.index("WalkKeyUseDown"), events.index("LoomStockDown"))
+        self.assertEqual(events.count("WalkKeyUseDown"), route().count("BenchWalkKeyUseDown"))
+
     def test_route(self):
         ordinary = [item.split(":")[1] for item in route().split(",")]
         live = [item.split(":")[1] for item in route("live").split(",")]

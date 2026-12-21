@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Ground rig entry
+
+**Source only** · Workshop adds Ground rig beside Cable design. It exits to the normal walking view and requests a preview only. Turn away from the board and aim at open ground. First placement faces away from the cabinet. Existing installations retain their pulley alignment. The terminal overlay gives the stow and cutter keys. The winch and guided load remain board parts.
+
+**PASS · Reader** · Three in-memory checks cover route order, live meter comparisons and altered observations. **NOT RUN · Unreal** · Run the Windward RunWinch.py route with `--roll ground` after the player and reserved wardrobe run release. Check 1280×720 labels and cancellation, preview the same footing with a fresh binding, then mount the four stands and power the lamp. Recheck `--roll lit`, the winch guide, remapped controls and focus loss during the transition. No release includes the new shortcut yet.
+
 ## Field meter under load
 
 The cutter now shows small drops in millivolts and losses in milliwatts. It distinguishes flowing current, a turning crank and a drive slowing to rest. The same edit checks still protect both laid cables and direct post wires.

@@ -3,6 +3,7 @@
 #if __has_include("../../Engineering/FieldDevices.h")
 #include "../../Engineering/FieldDevices.h"
 #include "../../Equipment/FieldAccess.h"
+#include "../../Camera/GazeInteraction.h"
 #include "FieldOffer.h"
 #include "CableGrip.h"
 #include "SectionQuote.h"
@@ -133,7 +134,7 @@ public:
         Note=Answer.Reason;
         Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+1.2;
     }
-    bool Input(AHorizonController& PC,Key K)
+    bool Input(AHorizonController& PC,Key K,bool FromWorkshop=false)
     {
         const bool Removal=RemovalKey(K);
         if (!Removal && (!Keys.IsValidIndex(int32(K)) || !Keys[int32(K)].IsValid())) return false;
@@ -185,7 +186,7 @@ public:
         if (K==Key::Start && Active(View)) return true;
         SentAt=GFrameCounter;
         Offer.Visible=false;
-        const auto Answer=FFieldDevices::Send(PC,View,K);
+        const auto Answer=FFieldDevices::Send(PC,View,K,FromWorkshop);
         if (Removal)
         {
             Quote={};
@@ -210,13 +211,17 @@ public:
         }
         Remember(PC,Next);
         Offer.Editing=Editing();
-        Note=Answer.Reason;
+        const bool Mounted=Answer.Accepted && K==Key::Use && View.Phase==EDevicePhase::Place;
+        if (Mounted)
+            Note=FString::Printf(TEXT("Mounted     %s   Add a stand     %s   Connect two posts"),
+                *Label(PC,Key::Start),*Label(PC,Key::Use));
+        else Note=Answer.Reason;
         // Bind an idle denial or a board response to its displayed target, not a later
         // post or wire that happens to enter the reticle during feedback.
         DeniedSubject=(!Answer.Accepted || View.Pin==-3) && K!=Key::Start && !Active(View) ? View.Subject : 0;
         DeniedBinding=View.Binding;
         DeniedPin=View.Pin;
-        Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+(Answer.Accepted ? 1.2 : 2.0);
+        Until=Note.IsEmpty() ? 0. : FPlatformTime::Seconds()+((Mounted || FromWorkshop) ? 3.5 : Answer.Accepted ? 1.2 : 2.0);
         return true;
     }
 
@@ -457,6 +462,17 @@ public:
             Offer.Visible=Relevant;
             return true;
         }
+        if (Cable && Cable->Mode==ECableMode::Terminal && !Adjusting())
+        {
+            const auto CutKey=Label(PC,Key::Start);
+            if (!CutKey.IsEmpty())
+            {
+                const auto StowFirst=EditingNow ? Label(PC,Key::Cancel)+TEXT("   Stow first     ") : FString();
+                Line(StowFirst+TEXT("Shift+")+CutKey+TEXT("   Wire cutter"),-47,.95f,Ink.Brass);
+            }
+        }
+        if (Seen.Phase==EDevicePhase::Place)
+            Line(TEXT("Ground rig    /    Crank, generator, switch and lamp"),-47,.95f,Ink.Brass);
         Line(Main,47,1.f,Ink.Ivory);
         // Keep the action or denial at the reticle. Idle control and wiring details come
         // from this same offer, including current only when measured.
@@ -498,6 +514,7 @@ bool AWayfinderHUD::CutterInput(WayfinderII::EDeviceInput Action)
 bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->Editing(); }
 void AWayfinderHUD::CancelDevice()
 {
+    GroundEntry.Reset();
     CableMouse.Cancel();
     ConductorPressed=0;
     DragByMouse=false;
@@ -566,6 +583,26 @@ bool AWayfinderHUD::DrawDevice()
 {
     if (!DeviceReady() || !Canvas || Canvas->ClipX<320 || Canvas->ClipY<240 || !GEngine)
     { CancelDevice(); return false; }
+    if (GroundEntry.IsSet())
+    {
+        const auto Request=GroundEntry.GetValue();
+        auto* PC=Session->PC.Get();
+        auto* Island=Session->Island();
+        FVector Eye,Direction;
+        // The board camera was detached last frame. Ignore its ray and the
+        // discontinuity frame. Never simulate Use or carry the click into play.
+        if (PC!=Request.Player.Get() || !Request.Body.IsValid() || Request.Body.Get()!=PC->GetPawn() ||
+            !Island || Island->WorldId!=Request.WorldId || DeviceActive() || CutterOwner.IsValid() ||
+            PC->GrappleInHand() || PC->IsRefittingReel() || FScreenshotRequest::IsScreenshotRequested() ||
+            GFrameCounter<Request.Frame || GFrameCounter-Request.Frame>8 ||
+            FPlatformTime::Seconds()>Request.Deadline)
+            GroundEntry.Reset();
+        else if (GFrameCounter>Request.Frame && GazeInteraction::Centre(*PC,Eye,Direction))
+        {
+            GroundEntry.Reset();
+            DevicePrompt->Input(*PC,WayfinderII::EDeviceInput::Start,true);
+        }
+    }
     return DevicePrompt->Paint(*Session,*Canvas);
 }
 bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput Action)

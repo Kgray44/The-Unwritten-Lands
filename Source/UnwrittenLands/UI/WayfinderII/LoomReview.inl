@@ -12,6 +12,8 @@
             PC->GetNetMode()!=NM_Standalone || !PC->IsLocalController() || !PC->FirstPersonWalk() ||
             !DeviceReady() || DeviceAdjusting()) return false;
         const FString Op=Command.Mid(9);
+        if (Op==TEXT("Preview")) return DeviceActive() && FFieldDevices::GroundPreview(*PC,false);
+        if (Op==TEXT("Cancelled")) return !DeviceActive() && FFieldDevices::GroundPreview(*PC,true);
         if (Op==TEXT("StockDown") || Op==TEXT("StockUp"))
         {
             const bool Down=Op==TEXT("StockDown");

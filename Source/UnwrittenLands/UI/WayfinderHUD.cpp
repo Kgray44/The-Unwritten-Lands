@@ -95,11 +95,13 @@ void AWayfinderHUD::DispatchDevices()
     const auto& Keys=FieldDeviceKeys();
     if (PC.WasInputKeyJustPressed(Keys[int32(Action::Cancel)])) { CancelConstruction(); CancelDevice(); return; }
     int32 Press=Mouse.Start ? int32(Action::Use) : INDEX_NONE;
+    if (Mouse.Start) GroundEntry.Reset();
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
         const bool Selected=(I==int32(Action::Previous) && (CoreEdges&1)) ||
             (I==int32(Action::Next) && (CoreEdges&2));
         if (!Selected && !PC.WasInputKeyJustPressed(Keys[I])) continue;
+        GroundEntry.Reset();
         if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed) CancelDevice();return;}
         Press=I;
     }

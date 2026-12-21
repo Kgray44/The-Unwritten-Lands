@@ -594,7 +594,7 @@ struct FGroundMachine
         return Result(R);
     }
 
-    Answer Start()
+    Answer Start(bool FromWorkshop)
     {
         using namespace FieldDeviceDetail;
         if (Mode!=Phase::Idle) return Denied(TEXT("Cancel the current action first"));
@@ -606,14 +606,21 @@ struct FGroundMachine
         Reset();
         Mode=Phase::Place; LastActiveFrame=GFrameCounter;
         Yaw=Group.Count ? Base.Rotator().Yaw : Dir.Rotation().Yaw;
+        // Leaving the board restores a view facing the cabinet. The clear
+        // working side is behind the player. Never rotate installed pulleys.
+        if (!Group.Count && FromWorkshop)
+        {
+            auto* Board=Driver->GetWorld()->GetSubsystem<UWindwardWorkshop>();
+            if (Board) Yaw=FRotator::NormalizeAxis(Board->Frame().Rotator().Yaw+180.);
+        }
         Choice=0;
         while (Choice<3 && Group.Has(Stock())) ++Choice;
-        return {true,TEXT("Aim at open ground")};
+        return {true,FromWorkshop && !Group.Count ? TEXT("Turn away from the board and aim at level ground") :
+            TEXT("Aim at open ground")};
     }
     Answer Send(const View& Seen,Action Key)
     {
         using namespace FieldDeviceDetail;
-        if (Key==Action::Start) return Start();
         if (Key==Action::Cancel && Seen.Binding==Binding)
         {
             Reset();
@@ -891,6 +898,24 @@ bool FFieldDevices::ReadCircuit(APlayerController& PC,FCircuit& Out)
     Out=T;
     return true;
 }
+// Observe the actual last offer. A cancelled first stand should have
+// released the empty ground machine by the next runtime tick.
+bool FFieldDevices::GroundPreview(APlayerController& PC,bool Cancelled)
+{
+    const auto* RT=FieldFor(PC);
+    if (!RT) return false;
+    if (Cancelled) return !RT->Machine;
+    if (!RT->Machine) return false;
+    const auto& Rig=*RT->Machine;
+    const auto& O=Rig.Last;
+    if (!Rig.Valid() || Rig.Driver.Get()!=&PC || Rig.Group.Count || Rig.Held ||
+        Rig.Mode!=WayfinderII::EDevicePhase::Place || Rig.Stock()!=Ingenuity::Forge::Kind::Crank ||
+        O.V.Phase!=Rig.Mode || !O.V.Ticket || Rig.Binding!=O.V.Binding || GFrameCounter-O.Frame>1 ||
+        !O.V.Allowed || !O.Sight || !O.Site.Valid()) return false;
+    UE_LOG(LogTemp,Display,TEXT("BENCH_GROUND binding=%llu ticket=%llu yaw=%.6f x=%.6f y=%.6f"),
+        Rig.Binding,O.V.Ticket,Rig.Yaw,O.Site.Sole.X,O.Site.Sole.Y);
+    return true;
+}
 // Separate from the stopped-wire review. Check the last painted current
 // against the original lead coefficient at the speed used for that paint.
 bool FFieldDevices::InspectLoad(APlayerController& PC,FVector* Aim)
@@ -1128,7 +1153,7 @@ WayfinderII::FDeviceView FFieldDevices::Read(APlayerController& PC)
     return Out;
 }
 WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const WayfinderII::FDeviceView& Seen,
-    WayfinderII::EDeviceInput Key)
+    WayfinderII::EDeviceInput Key,bool FromWorkshop)
 {
     using namespace FieldDeviceDetail;
     auto* Runtime=FieldFor(PC);
@@ -1186,6 +1211,7 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
         if (Slot<0 || Key==Action::Move || (Machine.Group.Installed[Slot].Type!=Kind::Switch &&
             Machine.Group.Installed[Slot].Type!=Kind::Crank)) return Denied(TEXT("Disconnect the cable first"));
     }
+    if (Key==Action::Start) return Machine.Start(FromWorkshop);
     return Machine.Send(Seen,Key);
 }
 void FFieldDevices::Cancel(APlayerController& PC,uint64 Binding)

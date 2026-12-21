@@ -80,6 +80,16 @@ private:
     TSharedPtr<WayfinderII::SWheel> Wheel;
     TSharedPtr<WayfinderII::SWorkshop> Workshop;
     void DrawWorkshop();
+    // One explicit Workshop release can request a preview after the walk camera returns.
+    struct FGroundEntry
+    {
+        TWeakObjectPtr<APlayerController> Player;
+        TWeakObjectPtr<APawn> Body;
+        FGuid WorldId;
+        uint64 Frame=0;
+        double Deadline=0.;
+    };
+    TOptional<FGroundEntry> GroundEntry;
     void LeaveWorkshop(bool Restore=true);
     TSharedPtr<WayfinderII::FPlacement> Construction;
     void DrawConstruction();

@@ -35,7 +35,7 @@ class SWorkshop final : public SLeafWidget
     enum class Tool { Inspect, Part, Lead, Rim, Remove };
     enum class Action { None, Starter, Lead, Rim, Crank, Undo, Remove, Confirm, Leave,
         Cancel, Lift, Pick, Back, Next, Rotate, Reverse, Adjust, RefitReel, Dismantle, Snap, Grid, Redo, Grab,
-        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker, Guide, CableSection };
+        TraceWire, NextWire, CutWire, Shorten, Lengthen, Unbelt, UndoRim, Thinner, Thicker, Guide, CableSection, GroundRig };
     struct Target
     {
         Action Op=Action::None;
@@ -102,7 +102,8 @@ class SWorkshop final : public SLeafWidget
     FVector2D OrbitDelta=FVector2D::ZeroVector,PanDelta=FVector2D::ZeroVector;
     double ZoomSteps=0.;
     FCableSectionPanel SectionPanel;
-    bool Guiding=false;
+    bool Guiding=false,GroundRequested=false;
+    static constexpr double GroundX=-262.;
     bool DragView=false,ResetView=false;
     bool ViewPending() const
     {
@@ -248,6 +249,8 @@ class SWorkshop final : public SLeafWidget
             return {Action::Guide,0,int(Guiding)};
         if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
             FMath::Abs(Pointer.X-Extent.X*.5+390.*Unit)<60.*Unit) return {Action::CableSection};
+        if (Mode==Tool::Inspect && Pointer.Y>=51*Unit && Pointer.Y<77*Unit &&
+            FMath::Abs(Pointer.X-Extent.X*.5-GroundX*Unit)<60.*Unit) return {Action::GroundRig};
         if (Pointer.Y<80*Unit) return {};
         if (Mode==Tool::Inspect)
         {
@@ -817,6 +820,11 @@ class SWorkshop final : public SLeafWidget
             return;
         }
 #endif
+        case Action::GroundRig:
+            if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
+            { Say(TEXT("Stop the drive before placing a ground rig.")); return; }
+            GroundRequested=true;
+            return;
         case Action::CableSection:
             if (Mode!=Tool::Inspect || S.Turning || S.Write.Status!=Bench::Result::Available)
             { Say(TEXT("Stop the drive before designing cable.")); return; }
@@ -1037,6 +1045,13 @@ class SWorkshop final : public SLeafWidget
         }
     }
 public:
+    bool TakeGroundRig()
+    {
+        if (!GroundRequested) return false;
+        GroundRequested=false;
+        return Current() && HasMouseCapture() && Mode==Tool::Inspect &&
+            !Host->Read().Turning && Host->Read().Write.Status==Bench::Result::Available;
+    }
 #if WITH_EDITOR
     // Move the local reticle. The next real HUD draw must still validate the
     // preview and its target before Slate can accept a press and release.
@@ -1054,6 +1069,14 @@ public:
                 Value.Red.Owner,Value.Red.Pin,Value.Black.Owner,Value.Black.Pin,int(Live),
                 Live ? *FString::Printf(TEXT("%.7f"),*Value.Volts) : TEXT("none"));
             return true;
+        }
+        if (Command==TEXT("BenchGroundRig"))
+        {
+            if (Mode!=Tool::Inspect || SectionPanel.Active() || Measuring || Pull.Held() ||
+                HeldKey.IsValid() || Host->Read().Turning || Host->Read().Write.Status!=Bench::Result::Available)
+                return false;
+            Pointer=FVector2D(Extent.X*.5+GroundX*Unit,64.*Unit);
+            return AtPointer().Op==Action::GroundRig;
         }
         if (Command==TEXT("BenchCableDesign"))
         {
@@ -2511,6 +2534,16 @@ public:
             FCanvasTextItem CableButton(FVector2D(LeftX,64.*Unit),FText::FromString(CableTitle),GEngine->GetMediumFont(),Ink.Brass);
             FitLabel(CableButton,CableTitle,108.f);
             Surface.DrawItem(CableButton);
+            const double GroundCentre=Midpoint+GroundX*Unit;
+            HUD.DrawRect(Hover.Op==Action::GroundRig ? Ink.Pine : Ink.Deep,
+                GroundCentre-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
+            const FString GroundTitle=TEXT("Ground rig");
+            FCanvasTextItem GroundButton(FVector2D(GroundCentre,64.*Unit),FText::FromString(GroundTitle),
+                GEngine->GetMediumFont(),Ink.Brass);
+            FitLabel(GroundButton,GroundTitle,108.f);
+            Surface.DrawItem(GroundButton);
+            if (Hover.Op==Action::GroundRig && !S.Turning && !S.Overcurrent && !S.Overload)
+                Help=TEXT("Leave the board to place a crank, generator, switch or lamp");
             const FString Title=Guiding ? TEXT("Hide guide") : TEXT("Winch guide");
             const double X=Midpoint+390.*Unit;
             HUD.DrawRect(Guiding || Hover.Op==Action::Guide ? Ink.Pine : Ink.Deep,X-60.*Unit,51.*Unit,120.*Unit,26.*Unit);
@@ -2537,10 +2570,10 @@ public:
         const auto& Prompt=Notice ? Note : Help;
         if (!Prompt.IsEmpty())
         {
-            const double Centre=Midpoint;
+            const double Centre=Midpoint+(GuideVisible ? 64.*Unit : 0.);
             FCanvasTextItem Hint(FVector2D(Centre,64*Unit),FText::FromString(Prompt),GEngine->GetMediumFont(),
                 Notice || DeleteAim ? Ink.Brass : Ink.Ivory);
-            const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 612.f : 876.f)+20.*Unit;
+            const double Span=.5*FitLabel(Hint,Prompt,GuideVisible ? 484.f : 876.f)+20.*Unit;
             HUD.DrawRect(Ink.Deep.CopyWithNewOpacity(.94f),Centre-Span,51*Unit,2*Span,26*Unit);
             for (int Side:{-1,1}) Jig::Stud(HUD,Centre+Side*(Span-8*Unit),64*Unit,2.4*Unit,Ink.Brass);
             Surface.DrawItem(Hint);
@@ -2660,9 +2693,10 @@ bool AWayfinderHUD::WorkshopOffer(FString& Hint) const
     auto* H=GetWorld()->GetSubsystem<UWindwardWorkshop>();
     if (!H) return false;
     const auto Gate=H->CanBegin(*Session->PC.Get());
-    Hint=Gate.Status==WayfinderII::Bench::Result::Available ?
-        TEXT("Fit a drive and wire a lamp on dry open ground. This workshop lasts for this visit.") :
-        UTF8_TO_TCHAR(Gate.Detail);
+    if (Gate.Status==WayfinderII::Bench::Result::Available)
+        Hint=FString::Printf(TEXT("Winch guide on the board. Press %s on foot for a ground rig. Both last for this visit."),
+            *Session->PC->KeyLabel(EKeys::Eight));
+    else Hint=UTF8_TO_TCHAR(Gate.Detail);
     return true;
 }
 
@@ -2735,6 +2769,19 @@ void AWayfinderHUD::EnterWorkshop()
 
 void AWayfinderHUD::DrawWorkshop()
 {
+    if (Canvas && Workshop->TakeGroundRig() && Session && Session->PC.IsValid() && Session->Island())
+    {
+        auto* PC=Session->PC.Get();
+        FGroundEntry Request;
+        Request.Player=PC;
+        Request.Body=PC->GetPawn();
+        Request.WorldId=Session->Island()->WorldId;
+        Request.Frame=GFrameCounter;
+        Request.Deadline=FPlatformTime::Seconds()+.65;
+        LeaveWorkshop();
+        GroundEntry=Request;
+        return;
+    }
     if (!Canvas || !Workshop->Render(*Canvas)) LeaveWorkshop();
 }
 
