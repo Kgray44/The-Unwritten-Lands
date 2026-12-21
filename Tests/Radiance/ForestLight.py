@@ -129,6 +129,19 @@ def check_upward(data, frames, hidden, living, sun_pair=False):
                 raise ValueError(f"Incorrect rendered view at stop {stop} frame {f}")
 
 
+def check_regions(data,reverse,floor=None):
+    if (data.count("CANOPY_REGIONS enabled=1 snapshot=7a44f0a524e30890 total=8922")!=1 or
+            re.findall(r"CANOPY_STOP digest=845b1ddb snapshot=7a44f0a524e30890 survey=\d reverse="
+                       +str(int(reverse))+r" stop=(\d) ",data)!=list("43210" if reverse else "01234")):
+        raise ValueError("Missing or changed stand census")
+    if floor:
+        [(apply,tried,read,changed)]=re.findall(
+            r"LL_CANOPY_FLOOR apply=(\d) tried=(\d+) read=(\d+) invalid=0 candidate=(\d+) ",data)
+        if (int(apply)!=int(floor=="local") or not int(tried)==int(read)>=int(changed)>0 or
+                data.count("V15_VALE digest=845b1ddb parents=7a44f0a524e30890 ")!=5):
+            raise ValueError("Missing rooted floor evidence")
+
+
 def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
     code = "ABCD".index(crossing)
     edges = (8, 4, 8, 9)[code]
@@ -156,7 +169,12 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
 
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
-        crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False):
+        crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
+        floor=None, regions=False):
+    if (floor or regions) and not crossing:
+        raise ValueError("Stand controls need a crossing")
+    if floor and (floor not in ("control","local") or living or depth_stops or sun_pair):
+        raise ValueError("Isolate plants on unchanged visible stock crowns")
     if sun_pair and (not crossing or third):
         raise ValueError("Sun pair requires a first-person crossing")
     if living in (2,3) and not canopy_wind:
@@ -224,6 +242,12 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         count = 5 if third else 35 if sun_pair else 25
         if sun_pair:
             cmd.append("-CanopyWalkLight")
+        if floor or regions:
+            cmd.append("-LivingCanopyRegions")
+        if floor:
+            cmd.extend(("-LivingCanopyFloor", "-WoodlandFloorWitness"))
+            if floor=="control":
+                cmd.append("-LivingCanopyFloorControl")
         if not third:
             commands.extend(("1002:Input.+key V", "1003:Input.-key V"))
             cmd.append("-DeepwoodWalk")
@@ -270,6 +294,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             print(re.findall(tag + r" .*", data)[-1])
     if crossing:
         check_crossing(data, crossing, reverse, third, living, sun_pair)
+        if floor or regions:
+            check_regions(data,reverse,floor)
         if depth_stops:
             if frames != upward_stops(data,sun_pair):
                 raise RuntimeError("Changed stop timing")
@@ -294,6 +320,8 @@ if __name__ == "__main__":
     forms.add_argument("--living", action="store_true")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
+    p.add_argument("--regions", action="store_true", help="Classify stops using the registered tree population")
+    p.add_argument("--floor", choices=("control","local"), help="Compare existing plant heights at fixed anchors")
     p.add_argument("--sun-pair", action="store_true", help="Add views toward and away from the direct sun")
     p.add_argument("--crossing", choices=list("ABCD"))
     p.add_argument("--reverse", action="store_true")
@@ -301,4 +329,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions)

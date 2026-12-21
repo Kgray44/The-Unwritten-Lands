@@ -28,6 +28,7 @@ class UCameraComponent;
 class UMaterialInterface;
 class UEcoregionPalette;
 namespace Verdant::Ecoregions { struct Profiles; }
+namespace Verdant::Ecoregions::LivingCanopy { class Index; }
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
@@ -507,6 +508,9 @@ public:
     const Terra::Valley::World* ReadyValley() const;
     // Game-thread borrow valid only until the current population is released.
     const Verdant::Biosphere::Woodland::Canopy* ReadyCanopy() const;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TSharedPtr<const Verdant::Ecoregions::LivingCanopy::Index> CanopyRegions;
+#endif
     TSharedPtr<const Verdant::Biosphere::Woodland::BeltMix> MidstoryStand;
     TWeakObjectPtr<UMaterialInterface> MidstoryNeedles;
     void TrackYoungWind(UMaterialInstanceDynamic* Mat) { WoodlandWind.Add(Mat); }

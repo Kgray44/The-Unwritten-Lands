@@ -555,6 +555,9 @@ void AIsland::ClearGenerated()
     RegionalSnapshot.Reset();
     WoodlandSeats.Reset();
     WoodlandParents.Reset();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    CanopyRegions.Reset();
+#endif
     MidstoryStand.Reset();
     MidstoryNeedles.Reset();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

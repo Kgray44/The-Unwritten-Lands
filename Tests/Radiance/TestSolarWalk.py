@@ -56,6 +56,22 @@ class Solar(unittest.TestCase):
             self.assertEqual(len({v["station"] for v,_ in run.values()}),15)
             self.assertEqual(next(iter(run.values()))[0]["station"],"DReverse4" if reverse else "D0")
 
+    def test_conditional_denominators(self):
+        rows=[dict(mode="zenith25",station=str(i),stand={"class":str(i),"mature":".7"},
+                   stock=dict(main=dict(adult=.80)),trial=dict(main=dict(adult=.76))) for i in range(5)]
+        rows.append(dict(mode="sight",station="0-toward"))
+        rows[1]["rejected"]=["hidden background"]
+        groups=cd.distribution(rows,True)
+        self.assertEqual(groups["mature"]["scheduled"],2)
+        self.assertEqual(groups["mature"]["matched"],1)
+        self.assertEqual(groups["mature"]["trial"]["percentMatched"],100)
+        self.assertIsNone(groups["mature"]["trial"]["percentScheduled"])
+        self.assertIsNone(groups["mixed"]["stock"]["percentMatched"])
+        self.assertEqual(groups["evergreen"]["trial"]["percentScheduled"],0)
+        self.assertEqual(groups["evergreen"]["stock"]["percentScheduled"],100)
+        with self.assertRaises(ValueError):
+            cd.distribution(rows[1:],True)
+
     def test_misregistration(self):
         for old,new in (("view=5 sole","view=6 sole"),("view=6 xyz","view=5 xyz"),
                         ("gt=1294","gt=1293"),("gt=1294","gt=12940"),("floor=.1","floor=nan"),

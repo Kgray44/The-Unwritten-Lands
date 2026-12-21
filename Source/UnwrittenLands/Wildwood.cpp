@@ -23,6 +23,7 @@
 #include "StaticMeshCompiler.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
+#include "Verdant/Ecoregions/LivingCanopyResponse.h"
 #include "Verdant/Biosphere/MantleStand.h"
 #include "Verdant/Biosphere/SugarStand.h"
 #include <string_view>
@@ -323,6 +324,18 @@ bool AIsland::PlantWildwood()
         Parents->Count()!=size_t(Total)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     namespace Study=Verdant::Biosphere::Lineage;
+    TSharedPtr<Verdant::Ecoregions::LivingCanopy::Index> LocalRegions;
+    if (MixedWoods && !River && Recipe.ForestVersion==2 && GetNetMode()==NM_Standalone &&
+        Digest==0x845b1ddbu && Forest::ReviewLayer(TEXT("LivingCanopyRegions")))
+    {
+        constexpr uint64 StockParents=0x7a44f0a524e30890ull;
+        auto ProbeIndex=MakeShared<Verdant::Ecoregions::LivingCanopy::Index>();
+        if (Total==8922 && ProbeIndex->Begin(*ValleyWorld,*Parents,StockParents) &&
+            ProbeIndex->Step(*ValleyWorld,*Parents,8922) && ProbeIndex->Ready())
+            LocalRegions=MoveTemp(ProbeIndex);
+        UE_LOG(LogTemp,Display,TEXT("CANOPY_REGIONS enabled=%d snapshot=%016llx total=%d"),
+            int(LocalRegions.IsValid()),uint64(Parents->Snapshot()),Total);
+    }
     if (MixedWoods && Forest::ReviewLayer(TEXT("RidgeMeasure")) && Study::Eligible(*ValleyWorld))
     {
         Study::Receipt Probe{};
@@ -942,6 +955,9 @@ bool AIsland::PlantWildwood()
             Physical.Num()!=8594+ConfirmedRiverRows)) return false;
     }
     WoodlandParents=Parents;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    CanopyRegions=MoveTemp(LocalRegions);
+#endif
     if (Midstory && Certified)
     {
         MidstoryStand=MoveTemp(Midstory);

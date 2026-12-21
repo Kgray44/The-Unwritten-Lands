@@ -13,6 +13,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Presentation.h"
+#include "LivingCanopyResponse.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -171,6 +172,19 @@ struct Trial
         const auto L=Present(W,T,Feet.X,Feet.Y,
             {Airflow.X,Airflow.Y,Island->RainAt(Pawn->GetActorLocation(),Clock)},Island->RegionalProfiles(),{},Grouped);
         if (!G || !C || !L) return false;
+        if (Wildwood::ReviewLayer(TEXT("LivingCanopyRegions")))
+        {
+            const auto Regions=Island->CanopyRegions;
+            if (!Regions) return false;
+            const auto Plot=Regions->At(W,T,Q.X,Q.Y,Island->RegionalProfiles());
+            const auto Sole=Regions->At(W,T,Feet.X,Feet.Y,Island->RegionalProfiles());
+            if (!Plot || !Sole) return false;
+            UE_LOG(LogTemp,Display,TEXT("CANOPY_STOP digest=%08x snapshot=%016llx survey=%u reverse=%d stop=%u vertex=%u x=%d y=%d class=%u density=%.6f release=%.6f ground=%.6f spruce=%.6f mature=%.6f young=%.6f sapling=%.6f opening=%.6f dated=%d soleClass=%u soleDensity=%.6f"),
+                Path.Digest,uint64(T.Snapshot()),unsigned(Path.Area),int(Reverse),Stop,Vertex,Q.X,Q.Y,
+                unsigned(Plot->Kind),Plot->Density,LivingCanopy::Release(*Plot),Plot->Understory,
+                Plot->Evergreen,Plot->Mature,Plot->Young,Plot->Sapling,Plot->Opening,int(Plot->Dated),
+                unsigned(Sole->Kind),Sole->Density);
+        }
         const auto Lead=std::max_element(C->Weights.begin(),C->Weights.end());
         bool Witness=false;
 #if __has_include("../../Landscape/FloorStation.h")

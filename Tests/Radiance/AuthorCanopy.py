@@ -1,7 +1,9 @@
 """One isolated, new-only native crown author. Never writes to the playable project."""
 import argparse
 import hashlib
+import io
 import json
+import zipfile
 from pathlib import Path
 import re
 import subprocess as sp
@@ -45,11 +47,12 @@ def inputs(names):
 def prepare(folder,arm):
     pin,names,_=SETS[arm]
     parts=inputs(names)
-    files=git("ls-tree","-r","--name-only",pin,"--",LIB,VERIFY,"Tools/Landscape/Flora.py").decode().splitlines()
-    for file in files:
-        if file.endswith(".py") and (file in (VERIFY,"Tools/Landscape/Flora.py") or
-                                     (Path(file).parent==Path(LIB) and Path(file).stem.isidentifier())):
-            parts[Path(file)]=git("cat-file","blob",pin+":"+file)
+    archive=git("archive","--format=zip",pin,"--",LIB,VERIFY,"Tools/Landscape/Flora.py")
+    with zipfile.ZipFile(io.BytesIO(archive)) as files:
+        for file in files.namelist():
+            if file.endswith(".py") and (file in (VERIFY,"Tools/Landscape/Flora.py") or
+                                         (Path(file).parent==Path(LIB) and Path(file).stem.isidentifier())):
+                parts[Path(file)]=files.read(file)
     if not all(Path(k) in parts for k in (LIB+"/AuthorSpruce.py",VERIFY,"Tools/Landscape/Flora.py")):
         raise ValueError("incomplete author")
     if sum(map(len,parts.values()))>64<<20:

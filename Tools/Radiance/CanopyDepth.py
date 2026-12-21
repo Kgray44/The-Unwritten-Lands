@@ -242,6 +242,8 @@ def review(pairs,archived=False,wind=False):
             mismatch.add("hidden background")
         label="archive-forward-only" if archived else ("sight" if ref["sight"]=="1" else "zenith25")
         row=dict(f=f,station=ref["station"],mode=label)
+        if "stand" in ref and "stand" not in mismatch:
+            row["stand"]=ref["stand"]
         if wind:
             if "crown" not in ref or archived:
                 raise ValueError("a separate forest-wind experiment needs measured crown controls")
@@ -320,6 +322,60 @@ def sunlight(data,name,back,views,run):
         ref["light"]=row
 
 
+def stands(data,route,back):
+    requested=bool(re.search(r"(?i)(?<!\S)-LivingCanopyRegions(?=\s|$)",data))
+    if not requested:
+        if "CANOPY_STOP " in data:
+            raise ValueError("unexpected stand record")
+        return {}
+    route.check_regions(data,back)
+    rows=[fields(line) for line in re.findall(r"\bCANOPY_STOP (.+)",data)]
+    feet=[fields(line) for line in re.findall(r"\bV15_STOP (.+)",data)]
+    if len(rows)!=5:
+        raise ValueError("incomplete stand census")
+    result={}
+    for row,stop in zip(rows,feet,strict=True):
+        if (any(row[k]!=stop[k] for k in ("digest","survey","stop","vertex","reverse")) or
+                math.hypot(*(float(row[k])-float(stop[k]) for k in ("x","y")))>.31 or
+                row["dated"]!="0" or int(row["class"]) not in range(7) or int(row["soleClass"]) not in range(7)):
+            raise ValueError("wrong stand at stop")
+        if any(not 0<=float(row[k])<=1 for k in
+               "density release ground spruce mature young sapling opening soleDensity".split()):
+            raise ValueError("invalid stand weights")
+        shares=sum(float(row[k]) for k in ("mature","young","sapling"))
+        if shares and abs(shares-1)>.000002:
+            raise ValueError("inconsistent age shares")
+        result[row["stop"]]=row
+    return result
+
+
+def distribution(rows,trial):
+    # Cohorts are fixed from the nominal plot without reading a sky mask.
+    # Mature is a separate overlapping proxy. Edge, exposed and opening
+    # samples are retained as controls rather than forced into a target.
+    zenith=[r for r in rows if r["mode"]=="zenith25"]
+    if len(zenith)!=5 or len({r["station"] for r in zenith})!=5 or any("stand" not in r for r in zenith):
+        raise ValueError("need five classified upward views")
+    groups={"mature":(.7,.9,lambda s: s["class"] in ("0","1","5") and float(s["mature"])>=.65),
+            "evergreen":(.8,.95,lambda s:s["class"]=="0"),
+            "mixed":(.5,.75,lambda s:s["class"]=="1"),
+            "regrowth":(.7,.95,lambda s:s["class"]=="2")}
+    result={}
+    for label,(low,high,qualifies) in groups.items():
+        cohort=[r for r in zenith if qualifies(r["stand"])]
+        accepted=[r for r in cohort if "rejected" not in r]
+        summary=dict(target=[low,high],scheduled=len(cohort),matched=len(accepted),
+                     excluded=[r["station"] for r in cohort if "rejected" in r])
+        for key in (("stock","trial") if trial else ("stock",)):
+            coverage=[r[key]["main"]["adult"] for r in accepted]
+            inside=sum(low<=v<=high for v in coverage)
+            summary[key]=dict(closure=coverage,within=inside,
+                              percentMatched=100*inside/len(coverage) if coverage else None,
+                              percentScheduled=100*inside/len(cohort) if coverage and len(cohort)==len(coverage) else None)
+        result[label]=summary
+    return result
+
+
 def crossing(path,visible,candidate,wind=False):
     """Bind submitted depth to the crossing, independent of the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
@@ -329,6 +385,7 @@ def crossing(path,visible,candidate,wind=False):
     if solar!=("LL_CANOPY_LIGHT " in data):
         raise ValueError("unconfirmed sunlight walk")
     route.check_crossing(data,name,bool(back),False,candidate,solar)
+    plots=stands(data,route,bool(back))
     views=route.sampled_views(data,solar)
     frames=[v[0] for v in views]
     route.check_upward(data,frames,not visible,candidate,solar)
@@ -341,6 +398,8 @@ def crossing(path,visible,candidate,wind=False):
         ref=run[f][0]
         if ref["sight"]!="1":
             raise ValueError("Expected unmodified crossing camera")
+        if plots:
+            ref["stand"]=plots[n]
         ref["station"]=name+back+n+{1:"",5:"-toward",6:"-away"}[b]
         if b==1:
             if abs(numbers(ref["aim"],3)[0]-88)>.001:
@@ -379,7 +438,10 @@ if __name__=="__main__":
     cli.add_argument("--crown-clock",action="store_true",help="Require measured crown wind on both arms")
     cli.add_argument("--archive-forward",action="store_true")
     cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
+    cli.add_argument("--distribution",action="store_true",help="Report coverage by registered stand with --regions captures")
     args=cli.parse_args()
+    if args.distribution and (not args.crossing or not args.per_frame or args.sky_only):
+        cli.error("distribution requires --crossing --per-frame and paired masks")
     if (args.mantle or args.sugar) and not (args.trial and args.per_frame and args.crown_clock):
         cli.error("New canopy comparisons need --trial with both controls, --per-frame and --crown-clock")
     if args.sky_only:
@@ -404,9 +466,12 @@ if __name__=="__main__":
         pairs=[(load(a,True,i*treatment,args.crown_clock),load(b,False,i*treatment,args.crown_clock)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
-        for row in review(pairs,args.archive_forward,args.crown_clock):
+        rows=list(review(pairs,args.archive_forward,args.crown_clock))
+        for row in rows:
             print(json.dumps(row,allow_nan=False))
             count+=int("rejected" not in row)
+        if args.distribution:
+            print(json.dumps(dict(groups=distribution(rows,args.trial)),allow_nan=False))
         if not count:
             raise SystemExit("no accepted frames")
         if count!=len(pairs[0][0]):
