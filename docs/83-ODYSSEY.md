@@ -12,6 +12,10 @@ A player glimpses a split summit between spruce crowns, loses it in a gorge and 
 
 **Give players places they can recognize, journeys they can choose and reasons to return.** Let them decide where to settle, what to name and what to leave wild. The most valuable moment is when two players stop walking and start discussing where the front door should face.
 
+## Quality between landmarks
+
+Carry [Lantern Hollow](100-LANTERN-HOLLOW.md) through every approach, transition and return. A compelling reveal still needs plausible soil, drainage, vegetation and rock at walking scale along alternate routes. Inspect the quiet stretches between landmarks and the reverse journey on more than one seed.
+
 ## What Odyssey adds
 
 [Verdant](54-VERDANT-II.md) supplies living scenery and [World](03-WORLD.md) defines its identity. [Procedural wilderness](76-PROCEDURAL-WILDERNESS.md) explains how geology, water and forests fit. Odyssey asks how those relationships read from a moving player's eyes and what someone could do with the land.

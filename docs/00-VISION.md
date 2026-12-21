@@ -6,6 +6,8 @@ A world whose creators can still get lost in it. Start as an open-world walking 
 
 The companion design guide [Game design and feel](19-GAME-DESIGN-FEEL.md) develops these pillars into character and interface decisions, with independent implementation tracks in guides [20](20-EMBODIMENT.md), [21](21-WAYFINDER.md) and [22](22-PLAYER-EXPERIENCE-DELIVERY.md).
 
+**Game-wide visual standard.** [Lantern Hollow](100-LANTERN-HOLLOW.md) sets the minimum for every destination and player-facing asset. The test is whether the world holds up when the player looks down, leaves the path or comes back in another light. Preserve each region's character and the game's visual identity.
+
 ## Pillars
 - Discovery: hidden seed, unknown geography, curiosity-driven destinations, a map that is revealed through exploration eventually.
 - Beauty: grounded materials, coastal wilderness, weather, light, environmental sound, readable scale, natural imperfections. Aim for the feeling of a living place rather than an asset showcase.

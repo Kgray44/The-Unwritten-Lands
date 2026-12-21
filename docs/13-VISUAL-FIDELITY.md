@@ -35,6 +35,10 @@ Choose one repeatable development seed with a sheltered clearing, exposed ridge 
 | Cove | Descend diagonally toward the water and trace the edge | Foam painted across dry land, moving geometry without normal response, detached reflections |
 | Return path | Face into the wind, turn away, switch views beside a rock | Camera penetration, sudden sound cuts, synchronized tree motion, weather resetting on view switch |
 
+## Minimum visual acceptance
+
+Use the [Lantern Hollow inspection table](100-LANTERN-HOLLOW.md#decisions-at-player-height) across the entire game. Pair the reference walk with matched control and candidate motion from the actual destination. Inspect boots, eye level, canopy and horizon in both cameras. Record gaps in off-route views, substitutions, material failures and owner judgment independently from functional success.
+
 ## Art direction by scale
 
 - **Kilometers.** Compose broad ridges, valley openings and a legible coastline. Separate near silhouettes, middle ground and distant layers using atmospheric depth. Keep enough contrast to identify a destination across the water.

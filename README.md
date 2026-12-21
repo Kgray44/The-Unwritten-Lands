@@ -148,6 +148,10 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
+## Visual standard · 21 December 2026
+
+[Lantern Hollow](docs/100-LANTERN-HOLLOW.md) sets the minimum level of visual craftsmanship for the whole game. The first comparison keeps Wildwood's geography and changes the visible forest, ground and rock. This is owner direction. See the [delivery log](docs/STATUS.md) for what is actually available in each build.
+
 ## Current owner direction · 18 December 2026
 
 **Project Wayfinder II — high-priority game interface overhaul.** [New governing design and launch assignment](docs/53-WAYFINDER-II.md) rejects the existing generic text-row presentation and abandons the stopped uncommitted redesign. A fresh native game UI: gesture wheel, contextual actions, visual construction and placement, live character/wardrobe, cinematic navigation/HUD, journal/map/photo and in-world engineering. Preserve real mechanics, data and authority; distinguish functional tests from visual/interaction and owner acceptance. Core integrates; one replacement UI track, guide 44 applies.

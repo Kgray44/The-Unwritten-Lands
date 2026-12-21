@@ -18,6 +18,10 @@ The player should be able to find evidence of growth, damage, shelter and recove
 | [Launch prompts](60-VERDANT-II-LAUNCH.md) | Core kickoff and three complete specialist starts or resumptions |
 | [Existing assignments](61-VERDANT-II-ADDENDA.md) | Individual updates for V1–V4, Wilds, Landscape, Optimization, Fidelity and shared consumers |
 
+## First destination comparison
+
+Make the [Lantern Hollow standard](100-LANTERN-HOLLOW.md) visible in Wildwood first. Keep the ordinary visit available. Compare the same stand, replace all visible plant strata, floor and stone, and verify undergrowth and ledges away from the marked walk. Continue to contrasting biomes and existing locations with regional palettes. Track every incomplete class and destination through the existing returns.
+
 ## Delivery order
 
 1. **P0 · Make the forest legible.** Preserve successful dense stands. Compare Wildwood, Ridge and High Corrie on fresh visits and returns. Correct repeated silhouettes, late saplings, bare shaded ground and missing middle layers. Show a real transition from clearing through shade to water. Keep the strongest verified improvements available while later work proceeds.

@@ -4,6 +4,10 @@ Owner authorization · 18 December 2026. High-priority immediate expansion of Th
 
 [Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds [V06–V15](59-VERDANT-II-QUALIFICATION.md).
 
+## Visual baseline · 21 December 2026
+
+[Lantern Hollow](100-LANTERN-HOLLOW.md) is Verdant's minimum quality across all biomes. Begin with installed and authorized professional art. Procedural systems choose, fit and connect it across the world. Prioritize uncovered ecological roles over rebuilding available assets. Apply the existing dependency and distribution checks per asset.
+
 ## Governing map
 
 | Guide | Responsibility |

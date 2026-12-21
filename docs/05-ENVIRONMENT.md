@@ -5,6 +5,10 @@ Visual goal: a grounded, cinematic coastal wilderness with convincing scale and 
 
 Use the [coastal walk](13-VISUAL-FIDELITY.md) to evaluate the experience from both cameras while moving. Drive foliage, waves, light and ambience from [shared weather inputs](15-ENVIRONMENTAL-SIMULATION.md). Compare image quality and [frame pacing](14-PERFORMANCE.md) at the same settings before and after integration. Start with the available route even if the ocean has yet to arrive.
 
+## Environmental art minimum
+
+Follow [Lantern Hollow](100-LANTERN-HOLLOW.md) from ground contact to the horizon. Fit licensed or original professional assets to local substrate, drainage and canopy. Blend soil into rocky shoulders, seat roots and outcrops, and give built objects credible supports and materials. Inspect shaded interiors, bright edges and exposed terrain under matched light before tuning exposure.
+
 ## First visual pass
 Terrain: elevation/slope/blend masks, macro color variation, close detail normals, damp coastline, rock outcrops and sand where appropriate. Avoid checker patterns, tiled textures, uniform grass and harsh biome boundaries. Use native material master and instances, parameters and named texture slots. Geometry and collision independent of cosmetic displacement.
 Vegetation: small compatible asset set (trees, grass, shrubs, rocks) with variations, clustered distribution, wind where available, scale bounds, slope exclusion and clear paths. Use HISM/PCG/foliage tools as appropriate; enforce collision for large trunks/rocks, not every grass blade. Cull/LOD by distance; use Nanite only where version and geometry support it; evaluate foliage overdraw and masked material cost.

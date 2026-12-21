@@ -22,6 +22,10 @@ For each of Terra, Arbor, Biosphere, Aesthetica, Ecoregions, Relics and Zephyr u
 | Core and current audio owner | Shared event routing, listener, mix and occlusion | Uses spatial sources and current ecology without duplicating footsteps or water |
 | Optimization and Fidelity | Cost evidence and visual verdict on the same revision | Separate independent judgments and promotion limits |
 
+## Optional art and physical identity
+
+For [Wildwood and subsequent conversions](100-LANTERN-HOLLOW.md), Core freezes the original placements, exclusions, bodies and anchors before selecting visual forms. Check pivot, trunk, sockets, grapple and contact agreement against that snapshot. Stage licensed assets privately, test pack presence and absence, and keep optional material and mesh references out of unlicensed cooks. Submit changed walkable ledges as physical terrain revisions.
+
 ## Reuse an existing signed snapshot
 
 The following are required meanings, not a requirement for new classes, a scheduler or parallel storage.

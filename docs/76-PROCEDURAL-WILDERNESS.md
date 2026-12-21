@@ -84,6 +84,10 @@ Keep feedback explicit. Evaluate canopy shade from a completed stand, grow its n
 
 **Persistence.** Store a typed transition such as standing → uprooted → resting against named supports. The event carries the original tree ID, old and new transforms, cause, time, affected footprint and revision. Validate all changed contacts before publishing. In multiplayer the server accepts that transition and clients display it according to [Epic's authority model](https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-overview-for-unreal-engine). Cosmetic particles can vary. A canoe-blocking log cannot. Restore from the old recipe and event history or use an explicit migration with a backup.
 
+## Visual realization across seeds
+
+[Lantern Hollow](100-LANTERN-HOLLOW.md) governs visual results for every seed. Resolve stable landform and habitat decisions first. Fit compatible asset families to strata, joints, transported debris, wetness and recruitment. Compare identical geography with a second art palette, then repeat on another seed. Check that changing the locally available art leaves gameplay unchanged.
+
 ## Landforms
 
 ### Shape a drainage basin before detailing its slopes

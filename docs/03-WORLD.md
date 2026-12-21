@@ -4,6 +4,10 @@ Design for surprise, reproducibility, geographic coherence and eventual scale. G
 ## Descriptor and deterministic identity
 WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion, ProfileId plus canonical parameter digest, authored revision/digest, extent and coordinate origin. Persist the descriptor before generation. Use explicit PRNG/hash algorithms with stable per-stage/per-cell sub-seeds derived from seed + version + stage + integer coordinates. Never use unordered iteration order, global random calls, machine time or unstable object hashes for authoritative generation. Random world seed can use OS randomness; the seed is then fixed. Keep normal UI seed hidden, show in developer tools only. Avoid leaking undiscovered POIs through UI; not a security boundary.
 
+## Stable places through art changes
+
+Apply the [Lantern Hollow standard](100-LANTERN-HOLLOW.md) to every generated region. Derive regional art choices from stable placement IDs and a versioned palette after world decisions. Never let an optional pack, mesh bounds, player camera or load order change terrain, occupancy, paths or physical contacts. Version any change to the actual world separately. Prove this first with the original Wildwood and its alternative art.
+
 ## Genesis pipeline
 1. World-space normalized continental/coastal mask, with ocean reachable from spawn.
 2. Low-frequency terrain base, ridge noise and bounded domain warp; combine with slope constraints/erosion-inspired shaping. Use coherent broad landforms rather than high-frequency bumps.

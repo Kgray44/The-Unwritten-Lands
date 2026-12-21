@@ -28,6 +28,10 @@ Keep V01 mountain overlook, V02 dense forest, V03 riverbank/ford, V04 meadow and
 - **History and silence.** Find plausible cause and consequence away from the showcase. Observe 30–60 seconds undisturbed. Check relative wind, wildlife, sound, quiet intervals and effects before intervening. Check player contact separately.
 - **Consistency.** Repeat after leaving and restoring, reverse patch order, cancel a load, test edited rights and an earlier save. For shared changes compare two observers at different settings and distances. Check trunks, supports, shelter IDs, water access and collisions. Solo testing cannot establish network behavior.
 
+## Lantern Hollow comparison
+
+Apply [guide 100](100-LANTERN-HOLLOW.md#acceptance-on-the-same-walk) across V01–V15 and later locations. Keep the original control, a matched asset candidate and a separately identified private visual reference. Include at least one unscripted detour, a reverse walk, near-ground inspection, stream-in and return. Report visible stock substitutions, physical parity, preset costs and owner assessment separately in the existing return.
+
 ## Performance and promotion
 
 Use existing O00–O11. Start with projected size and these experimental distance bands. Preserve readable silhouettes, smooth transitions and physical state at every distance.

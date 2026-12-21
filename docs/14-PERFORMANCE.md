@@ -35,6 +35,10 @@ These are planning targets for the development laptop. Actual results remain unk
 
 Each budget covers the whole frame. CPU and GPU work can overlap. Compare frame, game thread, render thread and GPU timings individually. Report generated display frames separately. Use rendered frame times for targets. A fast average alone cannot establish smoothness.
 
+## Cost of the Lantern Hollow standard
+
+Use [the same walk](100-LANTERN-HOLLOW.md#acceptance-on-the-same-walk) with and without the candidate art. Break down first-load costs, visible instances, wind deformation, masked overdraw, shadow pressure, peak memory and frame-time tails. Match delivered image quality and disclose each reduced representation. Protect near-field contact and physical continuity across presets.
+
 ## Repeatable comparison
 
 1. Identify baseline and candidate SHAs, assets, engine/build configuration and run mode. Pin map, synthetic seed, generation version, player path, camera, time, weather, input, resolution, render scale, upscaler, dynamic resolution, frame generation, VSync and caps. Record hardware, driver, power mode and other workloads. Change one suspected cause at a time.
