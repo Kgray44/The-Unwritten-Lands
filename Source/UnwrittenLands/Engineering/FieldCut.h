@@ -264,7 +264,9 @@ struct Scissors
     {
         auto& Old=*H.Wire;
         const int Slot=Spool.Runs.Find(H.Wire);
-        if (Slot==INDEX_NONE || !Stopped(Rig,Old) || !Old.Anchored()) return false;
+        // Send just checked the original supports on this thread. Recheck
+        // after staging the replacement, immediately before publication.
+        if (Slot==INDEX_NONE || !Stopped(Rig,Old)) return false;
         TSharedPtr<Run> Left,Right;
         if (!Remove)
         {

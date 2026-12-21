@@ -69,6 +69,7 @@ $cases=if ($MachineOnly) {
     @('Ingenuity/TestElectricWinch','WayfinderII/LeadRoute','Ingenuity/TestWalkControl','Ingenuity/TestWalkInstall',
       'WayfinderII/FieldOffer','Ingenuity/TestCableStock','Ingenuity/TestCableRoll','Ingenuity/TestCableEnds',
       'Ingenuity/TestCablePath','Ingenuity/TestCableDrag','Ingenuity/TestCableCircuit','Ingenuity/TestFieldLoom','Ingenuity/TestLaidCircuit','WayfinderII/CableSection','WayfinderII/CableGrip',
+      'Ingenuity/TestCableCut','WayfinderII/SectionQuote',
       'Tether/TestSleeve','Tether/TestGroundPull','Tether/TestBowerStep','Tether/TestBowerEdge',
       'Ingenuity/TestFloorJoin','Tether/TestStemSight','Tether/TestShot','Equipment/GrappleTransfer',
       'Ingenuity/TestWaterBank','Ingenuity/TestWaterLift','Ingenuity/TestBank','Ingenuity/TestWaterDrive','Ingenuity/TestMotor',
@@ -88,7 +89,7 @@ foreach ($test in $cases) {
         continue
     }
     $ports=if ($test -like 'Ingenuity/TestWater*') { '/ITests/Ingenuity/FiniteStore' }
-    & cl.exe /nologo /std:c++20 /permissive- /EHsc $ports /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" /I"Source/UnwrittenLands/UI/WayfinderII" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc $ports /I"Source/UnwrittenLands" /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" /I"Source/UnwrittenLands/UI/WayfinderII" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
     if (!$LASTEXITCODE) {
         Confirm-PortableWindow
         & $exe >> $log
