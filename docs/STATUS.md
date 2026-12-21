@@ -1,6 +1,8 @@
 # Genesis delivery log
 
-## Development after 169
+## Windows 170
+
+**Verified Windows Development** · Revision `5679d49f2` adds the handheld cutter to solo Windward. The launch selection, slot receipt and verified revision agree. The four managed slots include this release. The cutter operates on stopped laid runs during this visit. Direct post jumpers and ground contact of the animated jaws remain unresolved. The canopy comparisons below are editor experiments.
 
 ### West crossing and young trees
 

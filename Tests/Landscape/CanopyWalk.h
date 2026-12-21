@@ -1,5 +1,6 @@
 #pragma once
 #include "Verdant/Ecoregions/Pinch.h"
+#include "Verdant/Terra/Woodland.h"
 
 namespace Living::CanopyWalk
 {
@@ -57,7 +58,7 @@ inline std::optional<T::Route> West(const T::V::World& W,const T::Trees& Trees)
         if (Blocked[K]&1u) return {};
         for (int J=0;J<=16;++J)
         {
-            const auto Pad=Verdant::Terra::Woodland::Footprint(W,X+.25*J,Y,std::hypot(.125,Radius)+1.e-6);
+            const auto Pad=::Terra::Woodland::Footprint(W,X+.25*J,Y,std::hypot(.125,Radius)+1.e-6);
             if (!Pad || Pad->Grade>.80) return {};
         }
     }
