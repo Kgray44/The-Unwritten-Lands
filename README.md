@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Highwood shelter](docs/STATUS.md#shelter)** · In the separate Highwood profile choose F10 → Explore Verdant Valleys → Wildwood. Turn around at arrival, walk west about 23 metres and wait six seconds. Face the clearing and walk back out. Press T for the evening transition.
+
 **[Highwood and winch update](docs/STATUS.md#highwood-and-winch)** · After publication, `Highwood.cmd` opens a separate solo profile. Choose **F10 → Explore Verdant Valleys → Wildwood**. Look up as you walk the path into sunlight. Keep using `Play.cmd` for your existing world. Both launches include the daylight and movement changes.
 
 **[Windows 177](docs/STATUS.md#windows-177)** · Launch with `Play.cmd`. In Wildwood, walk toward the sunlit clearing and press **T** to see light through the trees. For the waterfall choose **Survey a world → Enter a seed → 204 → Walk the terrain**, then **F** for the bank and **E** to walk. Escape returns to the survey. These visual changes are enabled by default.

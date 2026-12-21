@@ -30,6 +30,16 @@ void AIsland::FindSun()
         if (!Sky || Sky->Mobility!=EComponentMobility::Movable) continue;
         Fill=Sky;
         DayFill=Sky->Intensity;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        int32 Mode=0;
+        if (Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("ClearDayShoulder")) &&
+            FParse::Value(FCommandLine::Get(),TEXT("ShadeMode="),Mode) && (Mode==2 || Mode==6))
+        {
+            DayFill*=.5f;
+            Sky->SetIntensity(DayFill);
+        }
+#endif
         break;
     }
     for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It)

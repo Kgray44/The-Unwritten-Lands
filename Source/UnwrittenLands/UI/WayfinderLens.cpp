@@ -2,6 +2,8 @@
 #include "WayfinderHUD.h"
 #include "Engine/GameViewportClient.h"
 #include "../Radiance/Shoulder.h"
+#include "../Radiance/HighwoodMeter.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "../Radiance/ForestSun.h"
 #include "WayfinderPreferences.h"
 #include "ViewBlur.h"
@@ -172,8 +174,49 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
                     Sun,Incoming,FMath::Lerp(1.f,Match ? .60f : .72f,Sun),int(Applied),Grade.LocalExposureHighlightContrastScale,
                     Grade.LocalExposureHighlightThreshold,Grade.LocalExposureHighlightThresholdStrength);
 #else
-            Radiance::ShapeDaylight(Grade,Sun,1.f,true);
+            const bool Applied=Radiance::ShapeDaylight(Grade,Sun,1.f,true);
 #endif
+            if (Applied && Coast->ReadyCanopy())
+            {
+                auto* Carrier=Coast->WildwoodCarrier();
+                const auto* Meter=Carrier ? Cast<UHighwoodMeter>(Carrier->GetAssetUserDataOfClass(UHighwoodMeter::StaticClass())) : nullptr;
+                if (Meter && Grade.AutoExposureMethod==AEM_Histogram && !Grade.bOverride_AutoExposureMinBrightness &&
+                    !Grade.bOverride_AutoExposureMaxBrightness && !Grade.LocalExposureShadowContrastCurve &&
+                    Grade.AutoExposureMinBrightness==-10.f && Grade.AutoExposureMaxBrightness==20.f)
+                {
+                    const FVector Local=Carrier->GetComponentTransform().InverseTransformPosition(PC->GetPawn()->GetActorLocation());
+                    const float Cover=Meter->At(Local);
+                    const float Rain=Coast->RainStrength(PC->GetWorld()->GetTimeSeconds());
+                    const float Weight=Sun*Cover*(1.f-.55f*Rain);
+                    int32 Arm=3;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    static const int32 Study=[](){
+                        int32 Mode=3;
+                        if (Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+                            FParse::Value(FCommandLine::Get(),TEXT("ShadeMode="),Mode);
+                        return Mode;
+                    }();
+                    Arm=Study;
+                    if (GFrameCounter%6==0)
+                        UE_LOG(LogTemp,Display,TEXT("WOOD_EYE f=%llu local=%s arm=%d cover=%.5f weight=%.5f"),GFrameCounter,*Local.ToString(),Arm,Cover,Weight);
+                    if (Arm==4 || Arm==6 || Arm==7 || Arm==8)
+                    {
+                        Grade.bOverride_AutoExposureMinBrightness=Grade.bOverride_AutoExposureMaxBrightness=true;
+                        Grade.AutoExposureMinBrightness=Grade.AutoExposureMaxBrightness=-5.65f;
+                    }
+                    if (Arm==5) Grade.LocalExposureShadowContrastScale=1.f;
+#endif
+                    if (Weight>0.f && (Arm==1 || Arm==3))
+                    {
+                        // Blend in luminance so the meter starts responding at the
+                        // edge. Brighter views retain their full histogram range.
+                        Grade.bOverride_AutoExposureMinBrightness=true;
+                        Grade.AutoExposureMinBrightness=FMath::Log2(FMath::Lerp(1.f/1024.f,FMath::Exp2(-5.36f),Weight));
+                        if (Arm==3)
+                            Grade.LocalExposureShadowContrastScale=FMath::Lerp(Grade.LocalExposureShadowContrastScale,.96f,Weight);
+                    }
+                }
+            }
         }
     }
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);

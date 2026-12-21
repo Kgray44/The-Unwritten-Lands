@@ -1,4 +1,5 @@
 #include "Verdant/Wildwood.h"
+#include "Radiance/HighwoodMeter.h"
 #include "Verdant/Journey.h"
 #include "Horizon.h"
 #include "Verdant/Biosphere/BeltMix.h"
@@ -24,6 +25,8 @@
 #include "PhysicsEngine/BodySetup.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
+#include "DistanceFieldAtlas.h"
+#include "Components/SkyLightComponent.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Verdant/Biosphere/RidgeCoverage.h"
 #include "Verdant/Biosphere/MantleStand.h"
@@ -422,6 +425,7 @@ bool AIsland::PlantWildwood()
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? (Forest::WideCanopy() ? TEXT("8") : TEXT("7")) : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
     UStaticMesh* HighArt[2]={};
     TArray<FTransform> HighContacts;
+    auto* Meter=Highwood ? NewObject<UHighwoodMeter>(Trunks,NAME_None,RF_Transient) : nullptr;
     if (Highwood)
     {
         const auto& Geo=Spruce->GetBodySetup()->AggGeom;
@@ -840,13 +844,32 @@ bool AIsland::PlantWildwood()
                     Tips->SetCullDistances(33000,41000);
                     Tips->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(CanopyMotionDistance*100.f));
                     Tips->InstancingRandomSeed=int32(Coast::Scramble(DisplayKey^0x713ab53u)&0x7ffffffeu)+1;
+                    Meter->Grow(Crowns,true);
                     Tips->AddInstances(Crowns,false,false,false);
                     Tips->ComponentTags.AddUnique(FName(TEXT("HighwoodDisplay")));
                     Tips->RegisterComponent();
                     if (!Tips->IsRegistered() || Tips->GetInstanceCount()!=Crowns.Num()) return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (Measure)
+                    {
+                        const auto& Levels=Tips->GetStaticMesh()->GetRenderData()->LODResources;
+                        for (int32 L=0;L<Levels.Num();++L)
+                        {
+                            const auto& Level=Levels[L];
+                            const auto* Sdf=Level.DistanceFieldData;
+                            int32 Shadow=0;
+                            for (const auto& Section:Level.Sections) Shadow+=int32(Section.bCastShadow);
+                            UE_LOG(LogTemp,Display,TEXT("WOOD_LIGHT mesh=%s lod=%d cast=%d dynamic=%d df=%d indirect=%d far=%d sdf=%d cards=%d sections=%d shadow=%d"),
+                                *GetNameSafe(Tips->GetStaticMesh()),L,int(Tips->CastShadow),int(Tips->bCastDynamicShadow),
+                                int(Tips->bAffectDistanceFieldLighting),int(Tips->bAffectDynamicIndirectLighting),int(Tips->bCastFarShadow),
+                                int(Sdf && Sdf->IsValid()),int(Level.CardRepresentationData!=nullptr),Level.Sections.Num(),Shadow);
+                        }
+                    }
+#endif
                     UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_GROUP key=%u n=%d"),DisplayKey,Crowns.Num());
                 }
             }
+            if (Meter) Meter->Grow(Rows,false);
             auto* Group=Make(Display);
             Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Group->SetMaterial(0,Mat);
@@ -1353,6 +1376,7 @@ bool AIsland::PlantWildwood()
         if (!Shafts->IsRegistered() || Shafts->GetInstanceCount()!=HighContacts.Num()) return false;
         for (int32 J=0;J<HighContacts.Num();++J)
             if (!Shafts->GetBodyInstance(NAME_None,false,J)) return false;
+        Trunks->AddAssetUserData(Meter);
         UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_READY revision=1 tops=%d base=%d"),HighContacts.Num(),Physical.Num());
     }
     WoodlandParents=Parents;

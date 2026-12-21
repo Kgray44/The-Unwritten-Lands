@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Shelter
+
+**PASS · Development Editor, SDR** · The opt-in Highwood daylight walking meter now limits recovery under overlapping crowns. The 2 m field uses the installed upper and original tree locations and scales. It tapers with openness, height, rain and night. This estimates surrounding shelter, without modifying lighting, tree data or the field camera. The lens keeps the 0.60 highlight scale and 0.15 threshold at 0.75 strength. Windows 178 stays the fallback.
+
+At 1600 × 900, Height179Pilot and Height179D walked the same 23 m in Wildwood, turned both ways, returned and repeated at sunset. Same tree rows and stops. Two walking camera records varied by up to 0.0042 cm and 0.00094°. At frame 1230, exposure 149.45 → 58.08 and fixed lower-window display luma 122.53 → 66.53. On return 136.1 → 135.9. Golden shade 120.5 → 65.7. A separate half-skylight comparison raised exposure to 174.66 at frame 1230. Retain full skylight. Five fixed Bend forward views fell from 123–141 to 85–98. Original 18.11 ms measurement was a different run. This walk yielded 32.09 → 33.00 ms median and 40.13 → 44.68 ms p95 across 304 samples with diagnostics. No 60 fps or hardware claim. Reproduce with Tests/Radiance/HeightStudy.py using fresh keys and 5 --clear --shelter --shade 0 then 3. Drop --shelter for Bend. See ReadShelter.py.
+
 ## Highwood and winch
 
 **PASS · Development Editor** · Package results are tracked by the build worker. Keep Windows 177 until a new candidate passes. Highwood uses a separate profile and two new native meshes in Wildwood. The original 8,922 trees, ground poses, lower growth, shed seats and 8,594 original bodies stay in place. Living Canopy stand readings, exposure, elevation and maturity control 3,608 connected spruce and maple tops with query trunks. 776 reach the higher growth tier. This is a new forest trial. The original canopy data still governs ecological shade and habitat. Upper branches have no individual collision or new wildlife seats.

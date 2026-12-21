@@ -6,6 +6,8 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyLight.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
@@ -130,6 +132,20 @@ inline void ReviewField(UWorld* World, const FSceneViewFamily& Family)
             Frame,View.GetViewKey(),int32(P.AutoExposureMethod),P.AutoExposureMinBrightness,
             P.AutoExposureMaxBrightness,P.AutoExposureSpeedUp,P.AutoExposureSpeedDown,
             P.LocalExposureShadowContrastScale,P.ColorGammaShadows.W);
+        if (FParse::Param(FCommandLine::Get(),TEXT("HeightStudy")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("WOOD_PP f=%llu hist=%.2f,%.2f pct=%.2f,%.2f biasCurve=%d localCurve=%d gi=%d indirect=%.3f leak=%.3f ao=%.3f lumen=%.0f trace=%.0f hw=%.0f gdf=%.0f fog=%.0f"),
+                Frame,P.HistogramLogMin,P.HistogramLogMax,P.AutoExposureLowPercent,P.AutoExposureHighPercent,
+                int(P.AutoExposureBiasCurve!=nullptr),int(P.LocalExposureShadowContrastCurve!=nullptr),
+                int(P.DynamicGlobalIlluminationMethod),P.IndirectLightingIntensity,P.LumenSkylightLeaking,P.AmbientOcclusionIntensity,
+                Setting(TEXT("r.Lumen.DiffuseIndirect.Allow")),Setting(TEXT("r.Lumen.TraceMeshSDFs.Allow")),
+                Setting(TEXT("r.Lumen.HardwareRayTracing")),Setting(TEXT("r.AOGlobalDistanceField")),Setting(TEXT("r.Fog")));
+            for (TActorIterator<ASkyLight> It(World); It; ++It)
+                if (const auto* Sky=It->FindComponentByClass<USkyLightComponent>(); Sky && Shown(Sky))
+                    UE_LOG(LogTemp,Display,TEXT("WOOD_FILL f=%llu intensity=%.5f shadow=%d indirect=%.3f scatter=%.3f movable=%d"),
+                        Frame,Sky->Intensity,int(Sky->CastShadows),Sky->IndirectLightingIntensity,Sky->VolumetricScatteringIntensity,
+                        int(Sky->Mobility==EComponentMobility::Movable));
+        }
     }
     for (TActorIterator<AVolumetricCloud> It(World); It; ++It)
     {
