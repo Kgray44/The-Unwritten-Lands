@@ -883,9 +883,18 @@ bool AIsland::PlantWildwood()
                     if (!UseField && !PalmateRequest) Replacement=&Hill::SugarLift;
 #endif
                     const auto& Next=*Replacement;
+                    const auto UsesNanite=[](const UStaticMesh* Mesh)
+                    {
+#if WITH_EDITOR
+                        return Mesh->IsNaniteEnabled();
+#else
+                        // Cooked builds retain the render resources, not the editor build settings.
+                        return Mesh->HasValidNaniteData();
+#endif
+                    };
                     const bool LowShoot=Replacement==&Hill::Palmate;
                     if (Poses->Num()!=955 ||
-                        std::string_view(Profile->Mesh)!="SM_Bankwood_Vault" || Tree->IsNaniteEnabled() ||
+                        std::string_view(Profile->Mesh)!="SM_Bankwood_Vault" || UsesNanite(Tree) ||
                         Tree->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Profile->Mesh)) ||
                         !Seats::Find(Profile->Mesh) || Seats::Find(Profile->Mesh)->Code!=202 ||
                         TreeParent!=WindMasters[1] || !Tree->GetRenderData()) return nullptr;
@@ -901,7 +910,7 @@ bool AIsland::PlantWildwood()
                     const auto Path=Forest::ForestPath(Name);
                     if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) return nullptr;
                     auto* Selected=Checked(Name,Next.Triangles,Building);
-                    if (!Selected || Selected->GetPathName()!=Path || Selected->IsNaniteEnabled() ||
+                    if (!Selected || Selected->GetPathName()!=Path || UsesNanite(Selected) ||
                         Selected->GetNegativeBoundsExtension()!=Tree->GetNegativeBoundsExtension() ||
                         Selected->GetPositiveBoundsExtension()!=Tree->GetPositiveBoundsExtension() ||
                         !Selected->GetRenderData()) return nullptr;
