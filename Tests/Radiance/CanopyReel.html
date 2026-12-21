@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wildwood • Pines in motion</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:clamp(15px,3vw,56px);max-width:1680px;background:#0e1c1a;color:#faf5df;font:16px/1.5 system-ui}
+small{font-size:12px;letter-spacing:.15em;color:#bbca99}
+h1{margin:12px 0;font:clamp(30px,4.2vw,60px) Georgia}
+p{color:#c7d4c5;max-width:86ch}nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
+button{padding:.65em 1em;font:inherit;border-radius:5px;background:none;color:inherit;border:1px solid #6c8b77;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#dfedae;color:#12261f}
+main{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+figure{margin:0;overflow:hidden}figcaption{padding:6px 0;font:22px Georgia}
+section{overflow:hidden;aspect-ratio:16/9;background:#192d27}
+img{width:100%;display:block}
+input{accent-color:#dbea9a;flex:1;min-width:120px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<small>THE UNWRITTEN LANDS &nbsp; / &nbsp; WILDWOOD &nbsp; / &nbsp; UNREAL ENGINE 5.9</small>
+<h1>Pines in motion</h1>
+<p>Compare the original hillside maples with the wider crown and new leaf stems. The same walker travels uphill beneath the same trees.</p>
+<nav><button id="up">Overhead</button><button id="walk">Uphill walk</button><button id="detail">Whole view</button></nav>
+<main>
+<figure><figcaption>Original</figcaption><section><img id="left" alt="Original trees"></section></figure>
+<figure><figcaption>Palmate</figcaption><section><img id="right" alt="Wider maple branches with lobed leaves"></section></figure>
+</main>
+<nav><button id="go">Play</button><button id="rate">1×</button><input id="frame" type="range" min="0" step="1" value="0" aria-label="Frame"><output id="time"></output></nav>
+<p id="info"></p><small>FIRST PERSON &nbsp; / &nbsp; 1600 × 900 &nbsp; / &nbsp; 24 HZ SIMULATION</small>
+<p>Original editor frames with matching camera and tree movement. The clips loop, so the view jumps back at each end. Playback speed depends on your browser.</p>
+<script>
+const clips=/*CLIPS*/;
+const el=id=>document.getElementById(id);
+let which=0,zoom=0,playing=false,speed=1,images=[],last=0,token=0;
+function draw(i){
+ const c=clips[which];
+ el('frame').value=i;
+ el('time').value=(i+1)+' / '+c.left.length;
+ for (const id of ['left','right']){
+  const img=el(id);
+  img.src=c[id][i];
+  img.style.transformOrigin=zoom===1?'52% 78%':'75% 19%';
+  img.style.transform=zoom?'scale(3.2)':'none';
+ }
+}
+function pause(){playing=false;el('go').textContent='Play'}
+function tick(t){
+ if(!playing)return;
+ if(t-last>=1000/(24*speed)){
+  const dt=1000/(24*speed);
+  last=t-(t-last)%dt;
+  draw((+el('frame').value+1)%clips[which].left.length);
+ }
+ requestAnimationFrame(tick);
+}
+async function choose(i){
+ pause();const seq=++token;
+ which=i;zoom=0;
+ const c=clips[i];
+ el('go').disabled=true;el('frame').max=c.left.length-1;
+ el('up').setAttribute('aria-pressed',i===0);el('walk').setAttribute('aria-pressed',i===1);
+ el('detail').disabled=!!i;el('detail').textContent='Whole view';
+ draw(0);
+ el('info').textContent='Loading local frames…';
+ images=[...c.left,...c.right].map(url=>{const img=new Image();img.src=url;return img});
+ try{await Promise.all(images.map(img=>img.decode()))}
+ catch{if(token===seq)el('info').textContent='A local capture is unavailable.';return}
+ if(token!==seq)return;
+ el('go').disabled=false;
+ el('info').textContent=i?'The eye travels about 2.5 metres over the slope.':'Choose Whole view to cycle between the lower twig, the upper leaf and the full crown.';
+}
+el('go').onclick=()=>{if(playing)return pause();playing=true;el('go').textContent='Pause';last=performance.now();requestAnimationFrame(tick)};
+el('frame').oninput=e=>{pause();draw(+e.target.value)};
+el('rate').onclick=()=>{speed=speed===1?.25:1;el('rate').textContent=speed+'×'};
+el('detail').onclick=()=>{zoom=(zoom+1)%3;el('detail').textContent=['Whole view','Lower twig','Upper leaf'][zoom];draw(+el('frame').value)};
+el('up').onclick=()=>choose(0);el('walk').onclick=()=>choose(1);
+choose(0);
+</script></html>

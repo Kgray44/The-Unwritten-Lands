@@ -26,6 +26,7 @@
 #include "Verdant/Ecoregions/LivingCanopyResponse.h"
 #include "Verdant/Biosphere/MantleStand.h"
 #include "Verdant/Biosphere/SugarStand.h"
+#include "Verdant/Biosphere/ShoulderStand.h"
 #include <string_view>
 #include "Misc/Crc.h"
 #include "StaticMeshResources.h"
@@ -431,6 +432,46 @@ bool AIsland::PlantWildwood()
     const bool SugarRequest=PalmateRequest || Forest::ReviewLayer(TEXT("SugarLiftCanopy"));
     bool SugarBound=false,SugarRead=false;
     TArray<TPair<int32,int32>> SugarIndex;
+    namespace Shoulder=Wood::ShoulderStand;
+    const bool ShoulderRequest=Forest::ReviewLayer(TEXT("ShoulderCanopy"));
+    bool ShoulderBound=false,ShoulderRead=false;
+    TArray<TPair<int32,int32>> ShoulderIndex;
+    if (ShoulderRequest)
+    {
+        if (!Forest::ShoulderReview() || !MixedWoods || Recipe.BankEdition!=0 ||
+            !Midstory || !Sunleaf || CrownFlex!=1.f || CanopyMotionDistance!=145.f ||
+            (SugarRequest && !Forest::SugarReview())) return false;
+        const auto* Reach=Banks.Find(203u);
+        const auto* Vault=Banks.Find(202u);
+        if (!Reach || Reach->Num()!=int32(Shoulder::Count) ||
+            !Vault || Vault->Num()!=int32(Sugar::Count)) return false;
+        const auto MatchMaples=[&](unsigned I,uint64 Id,unsigned Key)
+        {
+            return DisplayOrder.IsValidIndex(int32(I)) && DisplayOrder[I].Key==Id && DisplayOrder[I].Value==Key;
+        };
+        // Map physical carrier ordinals independently of mesh instance order.
+        // No camera, registration index or transient transform selects a tree.
+        const auto StageMaple=[&](const Wood::Stem& P,unsigned I,unsigned Carrier,unsigned Ordinal)
+        {
+            if ((P.Form!=202 && P.Form!=203) || !Physical.IsValidIndex(int32(Carrier))) return false;
+            auto& Index=P.Form==203 ? ShoulderIndex : SugarIndex;
+            const auto& Poses=P.Form==203 ? *Reach : *Vault;
+            if (Ordinal!=unsigned(Index.Num()) || !Poses.IsValidIndex(int32(Ordinal))) return false;
+            const FTransform Expected(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
+            const auto Equal=[&](const FTransform& T)
+            {
+                return !T.ContainsNaN() && T.GetTranslation()==Expected.GetTranslation() &&
+                    T.GetRotation()==Expected.GetRotation() && T.GetScale3D()==Expected.GetScale3D();
+            };
+            if (!Equal(Physical[Carrier]) || !Equal(Poses[Ordinal])) return false;
+            Index.Emplace(int32(I),int32(Carrier));
+            return true;
+        };
+        ShoulderIndex.Reserve(int32(Shoulder::Count));
+        SugarIndex.Reserve(int32(Sugar::Count));
+        if (!Shoulder::Bind(*ValleyWorld,*Parents,*Midstory,Recipe.ForestVersion,Identity,
+            unsigned(DisplayOrder.Num()),unsigned(Physical.Num()),MatchMaples,StageMaple)) return false;
+    }
 #endif
     AssetSeconds+=FPlatformTime::Seconds()-Registered;
     for (const auto& Entry:Forms)
@@ -635,23 +676,29 @@ bool AIsland::PlantWildwood()
             static const bool PriceCanopy=Verdant::Wildwood::ReviewLayer(TEXT("O11CanopyAudit"));
             if (PriceCanopy)
             {
+                const bool ReadReach=ShoulderRequest && DisplayKey==Shoulder::Group;
+                const bool ReadVault=(ShoulderRequest || SugarBound) && DisplayKey==Sugar::Group;
+                if ((ReadReach && (!ShoulderBound || F.Code!=203)) ||
+                    (ReadVault && (SugarBound!=SugarRequest || F.Code!=202))) return false;
                 uint32 PoseCrc=0;
                 int32 ReadCount=0;
                 for (int32 Index=0;Index<Rows.Num();++Index)
                 {
                     FTransform ActualPose;
                     if (!Group->GetInstanceTransform(Index,ActualPose,false) || ActualPose.ContainsNaN()) break;
-                    if (SugarBound && DisplayKey==Sugar::Group)
+                    if (ReadReach || ReadVault)
                     {
-                        if (!SugarIndex.IsValidIndex(Index) || !Spruce->GetBodySetup()) return false;
+                        const auto& Indices=ReadReach ? ShoulderIndex : SugarIndex;
+                        if (!Indices.IsValidIndex(Index) || !Spruce->GetBodySetup() ||
+                            (ShoulderRequest && (Trunks->GetStaticMesh()!=Spruce.Get() || !Trunks->IsRegistered()))) return false;
                         const auto& Geo=Spruce->GetBodySetup()->AggGeom;
                         if (Geo.SphylElems.Num()!=1 || Geo.GetElementCount()!=1 ||
                             !Trunks->IsQueryCollisionEnabled() || Trunks->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
                             !GetActorScale3D().Equals(FVector::OneVector,.00001)) return false;
-                        const auto& Ref=SugarIndex[Index];
+                        const auto& Ref=Indices[Index];
                         const auto P=Parents->Parent(Ref.Key);
                         const auto* Body=Trunks->GetBodyInstance(NAME_None,false,Ref.Value);
-                        if (!P || !Body || !Body->IsValidBodyInstance() || P->Form!=202 ||
+                        if (!P || !Body || !Body->IsValidBodyInstance() || P->Form!=F.Code ||
                             !Body->Scale3D.Equals(FVector(P->Scale),.00001)) return false;
                         const auto& Shape=Geo.SphylElems[0];
                         const auto Local=(ActualPose*Group->GetComponentTransform()).GetRelativeTransform(GetActorTransform());
@@ -686,15 +733,18 @@ bool AIsland::PlantWildwood()
                         BeginFade==28000 && EndFade==35000 && Group->GetLODDistanceScale()==.72f &&
                         Group->BoundsScale==1.08f)) return false;
                 }
-                if (SugarBound && DisplayKey==Sugar::Group)
+                if (ReadReach || ReadVault)
                 {
-                    if (SugarRead || !Same || Rows.Num()!=int32(Sugar::Count) || ReadCount!=Rows.Num() ||
-                        PoseCrc!=Sugar::Pose || TreeParent!=WindMasters[1] || !Group->CastShadow ||
+                    bool& Confirmed=ReadReach ? ShoulderRead : SugarRead;
+                    const auto Count=ReadReach ? Shoulder::Count : Sugar::Count;
+                    const auto Pose=ReadReach ? Shoulder::Pose : Sugar::Pose;
+                    if (Confirmed || !Same || Rows.Num()!=int32(Count) || ReadCount!=Rows.Num() ||
+                        PoseCrc!=Pose || TreeParent!=WindMasters[1] || !Group->CastShadow ||
                         Group->GetCollisionEnabled()!=ECollisionEnabled::NoCollision ||
                         !Group->bEvaluateWorldPositionOffset || Group->GetWorldPositionOffsetDisableDistance()!=14500 ||
                         BeginFade!=28000 || EndFade!=35000 || Group->GetLODDistanceScale()!=.72f ||
                         Group->BoundsScale!=1.08f) return false;
-                    SugarRead=true;
+                    Confirmed=true;
                 }
                 const auto* Render=Display->IsCompiling() ? nullptr : Display->GetRenderData();
                 const int32 Tiers=Render ? Render->LODResources.Num() : 0;
@@ -770,6 +820,13 @@ bool AIsland::PlantWildwood()
                     if (!SugarRead || !Name || !Original || std::string_view(Name)!=Original->Mesh) return false;
                     Profile=Seats::Find(Name);
                     if (!Profile || Profile->Code!=202) return false;
+                }
+                if (ShoulderBound && DisplayKey==Shoulder::Group)
+                {
+                    const auto* Original=Hill::ShoulderParent(TCHAR_TO_UTF8(*Display->GetName()));
+                    if (!ShoulderRead || !Original || std::string_view(Original)!=Hill::ScaffoldReach.Mesh) return false;
+                    Profile=Seats::Find(Original);
+                    if (!Profile || Profile->Code!=203) return false;
                 }
                 if (!Profile && F.Code==101 && Forest::ReviewLayer(TEXT("LivingCanopy")))
                     if (const char* ParentName=Art::LivingParent(TCHAR_TO_UTF8(*Display->GetName())))
@@ -868,7 +925,7 @@ bool AIsland::PlantWildwood()
                         return true;
                     };
                     SugarIndex.Reserve(int32(Sugar::Count));
-                    if (!Sugar::Bind(*ValleyWorld,*Parents,*Midstory,Recipe.ForestVersion,
+                    if (!ShoulderRequest && !Sugar::Bind(*ValleyWorld,*Parents,*Midstory,Recipe.ForestVersion,
                         Identity,unsigned(DisplayOrder.Num()),unsigned(Physical.Num()),Match,Stage)) return nullptr;
                     return Selected;
                 };
@@ -893,6 +950,49 @@ bool AIsland::PlantWildwood()
                         Tree=Test;
                 }
             }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (ShoulderRequest && F.Code==202 && (!Tree || SugarBound!=SugarRequest ||
+                (!SugarRequest && Tree->GetPathName()!=Forest::ForestPath(TEXT("SM_Bankwood_Vault"))))) return false;
+            if (ShoulderRequest && F.Code==203)
+            {
+                // A30 Reach is a different display. A111 requires the approved
+                // Scaffold on this exact group before inspecting its alternative.
+                const auto& Stock=Hill::ScaffoldReach;
+                const auto& Next=Hill::Shoulder;
+                const auto* Alias=Hill::ShoulderParent(Next.Mesh);
+                const auto* Seat=Seats::Find(Stock.Mesh);
+                if (!Tree || ShoulderBound || !Moving || TreeParent!=WindMasters[1] ||
+                    Poses->Num()!=int32(Shoulder::Count) || !Seat || Seat->Code!=203 ||
+                    std::string_view(Stock.Mesh)!="SM_Scaffold_Reach" ||
+                    Tree->GetPathName()!=Forest::ForestPath(UTF8_TO_TCHAR(Stock.Mesh)) ||
+                    !Alias || std::string_view(Alias)!=Stock.Mesh || Next.Limits.Code!=203 ||
+                    std::string_view(Next.Mesh)!="SM_Shoulder_Reach" ||
+                    std::string_view(Next.Material)!=Stock.Material || Tree->IsNaniteEnabled() ||
+                    !Tree->GetRenderData()) return false;
+                const FString Name=UTF8_TO_TCHAR(Next.Mesh);
+                const auto Path=Forest::ForestPath(Name);
+                if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path))) return false;
+                auto* Selected=Checked(Name,Next.Triangles,Building);
+                const FVector Pad(35.,35.,8.);
+                if (!Selected || Selected->GetPathName()!=Path || Selected->IsNaniteEnabled() ||
+                    !Selected->GetRenderData() || Tree->GetNegativeBoundsExtension()!=Pad ||
+                    Tree->GetPositiveBoundsExtension()!=Pad || Selected->GetNegativeBoundsExtension()!=Pad ||
+                    Selected->GetPositiveBoundsExtension()!=Pad) return false;
+                const auto Before=Tree->GetExtendedBounds();
+                const auto After=Selected->GetExtendedBounds();
+                if (!After.Origin.Equals(Before.Origin,.0001) ||
+                    !After.BoxExtent.Equals(Before.BoxExtent,.0001) ||
+                    !FMath::IsNearlyEqual(double(After.SphereRadius),double(Before.SphereRadius),.0001)) return false;
+                for (int32 I=0;I<4;++I)
+                    if (Stock.Triangles[I]!=Shoulder::Triangles[I] || Next.Triangles[I]!=Stock.Triangles[I] ||
+                        Tree->GetNumVertices(I)!=int32(Shoulder::Vertices[I]) ||
+                        Selected->GetNumVertices(I)!=int32(Shoulder::Vertices[I]) ||
+                        Tree->GetRenderData()->ScreenSize[I].GetValue()!=Shoulder::Screen[I] ||
+                        Selected->GetRenderData()->ScreenSize[I].GetValue()!=Shoulder::Screen[I]) return false;
+                Tree=Selected;
+                ShoulderBound=true;
+            }
+#endif
             if (!Tree || !Submit(Tree,*Poses,11000u+F.Code)) return false;
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HILLSIDE mesh=%s count=%d"),*Tree->GetName(),Poses->Num());
             Banks.Remove(F.Code);
@@ -963,6 +1063,15 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("WOODLAND_SEATS total=%d missing=%d"),WoodlandSeats.Num(),Missing);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (SugarBound && (!Certified || Missing || !SugarRead || SugarIndex.Num()!=int32(Sugar::Count))) return false;
+        if (ShoulderRequest)
+        {
+            if (!Certified || Missing || !ShoulderBound || !ShoulderRead || !SugarRead ||
+                SugarBound!=SugarRequest || ShoulderIndex.Num()!=int32(Shoulder::Count) ||
+                SugarIndex.Num()!=int32(Sugar::Count) || !Parents->Current(*ValleyWorld) ||
+                Parents->Snapshot()!=Sugar::Snapshot) return false;
+            UE_LOG(LogTemp,Display,TEXT("WOODLAND_SHOULDER active=1 snapshot=%016llx lists=1"),
+                uint64(Parents->Snapshot()));
+        }
         if (PalmateRequest)
         {
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_PALMATE active=%d snapshot=%016llx lists=%d"),

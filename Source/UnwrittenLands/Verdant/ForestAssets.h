@@ -11,6 +11,7 @@
 #include "Arbor/Mantle101.h"
 #include "Arbor/SugarLift.h"
 #include "Arbor/Palmate.h"
+#include "Arbor/Shoulder.h"
 #endif
 #include "Arbor/Scaffold.h"
 #include "Arbor/Underspray.h"
@@ -99,6 +100,18 @@ inline bool SugarReview()
         NewStand() && WideCanopy() && ShowMidstory();
 }
 
+inline bool ShoulderReview()
+{
+    // SugarLift on 11202 is the only paired treatment. Keep the walk,
+    // region diagnostics and hidden-canopy depth control available.
+    return ReviewLayer(TEXT("ShoulderCanopy")) && ReviewLayer(TEXT("O11CanopyAudit")) &&
+        !ReviewLayer(TEXT("PalmateCanopy")) && !ReviewLayer(TEXT("MantleCanopy")) &&
+        !ReviewLayer(TEXT("LivingCanopy")) && !ReviewLayer(TEXT("WoodlandCompetition")) &&
+        !ReviewLayer(TEXT("WoodlandShoulderControl")) && !ReviewLayer(TEXT("V15Stand")) &&
+        !ReviewLayer(TEXT("LivingCanopyGroves")) && !ReviewLayer(TEXT("WoodlandHillside")) &&
+        !ReviewLayer(TEXT("WoodlandOriginalLeaves")) && MovingBoughs() && UprightMaple() && ShowMidstory();
+}
+
 inline bool LivingAvailable()
 {
     if (!ReviewLayer(TEXT("LivingCanopy")) || ReviewLayer(TEXT("WoodlandCompetition")) ||
@@ -157,6 +170,12 @@ inline TSharedPtr<FStreamableHandle> PrefetchTrees()
         {
             const auto& Form=ReviewLayer(TEXT("PalmateCanopy")) ? Arbor::Hillside::Palmate : Arbor::Hillside::SugarLift;
             const auto Path=ForestPath(UTF8_TO_TCHAR(Form.Mesh));
+            if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
+                Paths.Emplace(Path);
+        }
+        if (ShoulderReview())
+        {
+            const auto Path=ForestPath(UTF8_TO_TCHAR(Arbor::Hillside::Shoulder.Mesh));
             if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)))
                 Paths.Emplace(Path);
         }

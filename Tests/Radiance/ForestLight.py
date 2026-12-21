@@ -294,16 +294,16 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             if reel:
                 if frames != [1133,1305,1463,1623,1784]:
                     raise ValueError("Pines timing changed")
-                # The ordinary upward still closes the first clip. Request additional
+                # The regular upward still follows the first clip. Request additional
                 # frames during the dwell and the subsequent real walking segment.
                 frames = [f+24 for f in frames]
                 cmd.append("-CanopyReel")
-                commands.extend(f"{f}:Shot" for f in (*range(1132,1155), *range(1203,1227)))
+                commands.extend(f"{f}:Shot" for f in (*range(1132,1156), *range(1203,1227)))
             cmd.extend(("-CanopyDepth", "-CanopySight", "-CanopyDepthFrames=" + "+".join(map(str,frames))))
             if hidden:
                 cmd.append("-CanopyHidden")
             duration = (max(frames)+240)//24+1
-        count = 5 if third else 35 if sun_pair else 72 if reel else 25
+        count = 5 if third else 35 if sun_pair else 73 if reel else 25
         if sun_pair:
             cmd.append("-CanopyWalkLight")
         if floor or regions or groves:
