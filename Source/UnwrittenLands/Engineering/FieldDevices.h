@@ -29,6 +29,7 @@ struct FFieldDevices
     static bool RollTip(APlayerController& PC,int32 Side,int32 Number,FVector& WorldCm);
     static bool FieldPart(APlayerController& PC,Ingenuity::Forge::Kind Wanted,uint32& Id,
         FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base);
+    static bool InspectLoad(APlayerController& PC,FVector* Aim);
     static bool InspectCuts(APlayerController& PC,int32 Index,FVector& Aim);
     static bool ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
         double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed);

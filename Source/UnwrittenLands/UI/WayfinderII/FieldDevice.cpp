@@ -438,8 +438,11 @@ public:
                     if (Feedback && Note!=Main) Line(Note,143,.88f,Ink.Brass);
                 }
                 const auto Show=[](const TOptional<double>& Value,const TCHAR* Unit){
-                    return Value.IsSet() && FMath::IsFinite(*Value) ?
-                        FString::Printf(TEXT("%.3f %s"),*Value,Unit) : FString(TEXT("-- "))+Unit;
+                    if (!Value.IsSet() || !FMath::IsFinite(*Value)) return FString(TEXT("-- "))+Unit;
+                    // Keep small measured drops and copper losses distinguishable from an open switch.
+                    if (*Value!=0. && FMath::Abs(*Value)<.01)
+                        return FString::Printf(TEXT("%.3g m%s"),*Value*1000.,Unit);
+                    return FString::Printf(TEXT("%.3f %s"),*Value,Unit);
                 };
                 if (C.Number>0 && C.Number<=C.Count && C.Count<=6)
                 {

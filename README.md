@@ -4,7 +4,7 @@
 
 **Windows 170 is playable.** The [Windows 172 request](docs/STATUS.md#windows-maple-retry) carries the hillside maple update separately from the next cutter trial. Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
 
-**Handheld cutter in Windward.** Stow the roll with **/**, press **Shift+8**, and aim at a stopped laid section. Use **E** or left click to split. **Delete** shows the length, **Enter** removes that section, and **Backspace** keeps it. **/** puts the cutter away. Direct post jumpers are excluded. The hand motion can fall short of ground wires.
+**Handheld cutter in Windward.** Stow the roll with **/**, press **Shift+8**, and aim at a stopped laid section. Use **E** or left click to split. **Delete** shows the length, **Enter** removes that section, and **Backspace** keeps it. **/** puts the cutter away. Build 170 excludes direct post jumpers. [The next cutter trial](docs/STATUS.md#field-meter-under-load) covers post wires on the ground rig. The hand motion can fall short of ground wires.
 
 **[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
 

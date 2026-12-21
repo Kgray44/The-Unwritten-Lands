@@ -40,7 +40,12 @@
         FVector Eye,Target;
         FRotator View;
         PC->GetPlayerViewPoint(Eye,View);
-        if (Op==TEXT("Start") || Op==TEXT("Finish"))
+        if (Op==TEXT("LiveRead")) return CutterActive() && FFieldDevices::InspectLoad(*PC,nullptr);
+        if (Op==TEXT("LiveAim"))
+        {
+            if (!CutterActive() || !FFieldDevices::InspectLoad(*PC,&Target)) return false;
+        }
+        else if (Op==TEXT("Start") || Op==TEXT("Finish"))
         {
             const auto Spot=Host->Frame().TransformPosition(FVector(-244.,Op==TEXT("Start") ? -172. : -84.,0.));
             FCollisionQueryParams Filter;

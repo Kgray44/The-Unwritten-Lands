@@ -6,7 +6,7 @@ import runpy
 
 
 def route(case="lit"):
-    if case != "lit":
+    if case not in ("lit","live"):
         raise ValueError(case)
     events = []
     for event in runpy.run_path(str(Path(__file__).resolve().with_name("RollRoute.py")))["route"]().split(","):
@@ -74,6 +74,21 @@ def route(case="lit"):
     use("Handle", 120)
     aim("Lamp")
     steps("LoomRead Frame", 20)
+    if case == "live":
+        # The same lamp must stay on through a click, Delete and a stray Enter.
+        steps("SnipOff SnipShiftDown", 4)
+        press("SnipEight")
+        steps("SnipShiftUp", 16)
+        steps("SnipOn")
+        steps(" ".join(["SnipLiveAim"]*8), 7)
+        steps("SnipLiveRead Frame", 14)
+        steps("SnipTap SnipLiveRead")
+        press("SnipDelete")
+        steps("SnipLiveRead")
+        press("SnipYes")
+        steps("SnipLiveRead Frame", 14)
+        press("WalkKeyCancel")
+        steps("SnipOff")
     use("Toggle", 28)
     aim("Lamp")
     steps("LoomRead Frame", 20)
@@ -97,6 +112,29 @@ def parse(line):
     return values
 
 
+def check_live(text, readings, powered):
+    draw = re.findall(r"CUTTER_DRAW f=(\d+) id=(\d+)", text)
+    stow = re.findall(r"CUTTER_STOW f=(\d+) id=(\d+) strokes=(\d+)", text)
+    require(len(draw) == len(stow) == 1 and draw[0][1] == stow[0][1] and
+            stow[0][2] == "0" and "CUTTER_USE" not in text, "unexpected cutter stroke or hand change")
+    require(len(readings) == text.count("SNIP_LIVE ") == 4, "missing or extra live reading")
+    require(len({r["ticket"] for r in readings}) == 4, "stale meter")
+    prior = int(draw[0][0])
+    for r in readings:
+        require(prior < r["painted"] < int(stow[0][0]), "stale or unheld display")
+        prior = r["painted"]
+        require(r["ticket"] > 0 and all(r[k] == readings[0][k] > 0 for k in
+                ("tool","wire","revision","metres","ohms")), "changed post wire")
+        require(r["run"] == powered["id"] and r["rev"] == powered["rev"] and
+                math.isclose(r["ohms"], powered["lead"], rel_tol=1e-8), "changed circuit")
+        require(r["watts"] > 0 and abs(r["out"]) > 1e-8 and
+                math.isclose(r["out"], -r["back"], rel_tol=1e-6), "load interrupted")
+        amps = r["amps"]
+        require(abs(amps) > 1e-8 and math.isclose(amps, r["expected"], rel_tol=1e-8) and
+                math.isclose(r["volts"], amps*r["ohms"], rel_tol=1e-8) and
+                math.isclose(r["loss"], amps*amps*r["ohms"], rel_tol=1e-8), "incorrect meter")
+
+
 def verify(text, case="lit"):
     expected = route(case)
     require("LogExit: Exiting." in text and not re.search(
@@ -105,9 +143,12 @@ def verify(text, case="lit"):
     require(",".join(f"{m[2]}:{m[1]}" for m in marks) == expected, "wrong input route")
     require(re.findall(r"BENCH_REVIEW command=(Bench\w+) accepted=(\d+)", text) ==
             [(cmd, "1") for cmd in re.findall(r"Genesis.BookRoute (Bench\w+)", expected)], "input refused")
-    samples = []
+    samples, readings = [], []
     for i, m in enumerate(marks):
         chunk = text[m.end():marks[i+1].start() if i+1 < len(marks) else None]
+        live = re.findall(r"SNIP_LIVE ([^\r\n]+)", chunk)
+        require(len(live) == int(m[1].endswith(" BenchSnipLiveRead")), "misplaced live reading")
+        readings.extend(parse(row) for row in live)
         rows = re.findall(r"BENCH_(CIRCUIT|CORE|ROLL) ([^\r\n]+)", chunk)
         if m[1].endswith(" BenchRollRead"):
             require([r[0] for r in rows] == ["ROLL"], "missing uncut run")
@@ -147,10 +188,14 @@ def verify(text, case="lit"):
             require(abs(s["watts"]) < 1e-8 and s["live"] == 0 and
                     all(not c["measured"] or abs(c["amps"]) <= 1e-8 for c in (a,b)), "unexpected load")
     require(abs(samples[7][0]["omega"]) > 0, "switch test lost rotation")
+    if case == "live":
+        check_live(text, readings, samples[6][0])
     return {"lamp_W":samples[6][0]["watts"],"out_A":samples[6][1]["amps"],
             "return_A":samples[6][2]["amps"],"open_W":samples[7][0]["watts"]}
 
 
 if __name__ == "__main__":
     import sys
-    print(verify(Path(sys.argv[1]).read_text(errors="replace")) if len(sys.argv) == 2 else route())
+    mode = "live" if "--live" in sys.argv else "lit"
+    logs = [arg for arg in sys.argv[1:] if arg != "--live"]
+    print(verify(Path(logs[0]).read_text(errors="replace"), mode) if logs else route(mode))

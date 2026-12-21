@@ -891,6 +891,40 @@ bool FFieldDevices::ReadCircuit(APlayerController& PC,FCircuit& Out)
     Out=T;
     return true;
 }
+// Separate from the stopped-wire review. Check the last painted current
+// against the original lead coefficient at the speed used for that paint.
+bool FFieldDevices::InspectLoad(APlayerController& PC,FVector* Aim)
+{
+    const auto* RT=FieldFor(PC);
+    FCircuit T{};
+    if (!RT || !CutterHeld(PC) || !ReadCircuit(PC,T) || !T.Turning || !T.Closed ||
+        T.Trip || T.Wires!=1 || T.Complete!=2 || T.Cores!=2 || T.Energized!=2 ||
+        !(T.LampW>0.) || !(std::abs(T.BalanceJ)<1.e-5)) return false;
+    const auto& Rig=*RT->Machine;
+    const auto& C=Rig.Group.Bench.C;
+    const auto& W=C.Built.Cables[0];
+    if (!W.Id || !C.Network.Metered[0] || W.A!=T.Part[0][1] || W.B!=T.Part[0][0] ||
+        W.From!=0 || W.To!=0) return false;
+    if (Aim)
+    {
+        Ingenuity::Forge::Spatial::Polyline Curve;
+        if (!Rig.Art.ReadLead(C,0,Curve)) return false;
+        *Aim=Rig.World(Curve[Curve.size()/2]);
+        return !Aim->ContainsNaN();
+    }
+    const auto& Tool=RT->Spool->Tool;
+    const auto& V=Tool.Last;
+    if (!V.Ticket || V.Binding!=Tool.Binding || V.Pin!=-5 || GFrameCounter-Tool.Painted>1 ||
+        V.Subject!=((uint64(1)<<61)|W.Id) || V.Revision!=C.Revision || !V.Cutter.IsSet()) return false;
+    const auto& D=V.Cutter.GetValue();
+    if (!D.Amps.IsSet() || !D.DropV.IsSet() || !D.LossW.IsSet() || D.Ohms!=W.Resistance() ||
+        D.LengthM!=W.CutCm*.01 || D.FromM<=0. || D.ToM<=0. || D.Count!=1 || D.Number!=1 ||
+        D.Clips || Tool.Removal.Binding || V.Allowed || D.Confirming || D.CanDelete) return false;
+    UE_LOG(LogTemp,Display,TEXT("SNIP_LIVE tool=%llu ticket=%llu painted=%llu wire=%u revision=%llu run=%llu rev=%llu metres=%.12g ohms=%.12g amps=%.12g expected=%.12g volts=%.12g loss=%.12g out=%.12g back=%.12g watts=%.12g"),
+        V.Binding,V.Ticket,Tool.Painted,W.Id,V.Revision,T.Id,T.Revision,D.LengthM,D.Ohms,
+        *D.Amps,C.Network.LeadAmps[0]*std::abs(Tool.MeterOmega),*D.DropV,*D.LossW,T.Amps[0],T.Amps[1],T.LampW);
+    return true;
+}
 // Called only by Cutter169.inl in the private review. Never refreshes an
 // offer or changes the selected wire. The next action uses the visible HUD.
 bool FFieldDevices::InspectCuts(APlayerController& PC,int32 Index,FVector& Aim)

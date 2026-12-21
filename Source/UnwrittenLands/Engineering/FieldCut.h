@@ -15,6 +15,10 @@ struct Scissors
     View Last;
     S::Stamp Layout{},QuotedLayout{};
     Cut::Quote Removal;
+#if WITH_EDITOR
+    // A review command may run one tick after the last visible meter.
+    double MeterOmega=0.;
+#endif
 
     void Stow()
     {
@@ -171,6 +175,20 @@ struct Scissors
         for (int I=0;I<L.Wires;++I) if (L.Cables[I]==W) return true;
         return false;
     }
+    static const TCHAR* LockedReason(const TSharedPtr<FGroundMachine>& Rig,const WayfinderII::FCutterView& Info)
+    {
+        if (!Rig || !Rig->Valid()) return TEXT("Check the field rig before editing");
+        const auto& Drive=Rig->Group.Bench.C.Power;
+        if (Drive.Braking || (Drive.Released && Drive.Turning))
+            return TEXT("Wait for the crank to stop");
+        if (Drive.Turning)
+            return Info.Amps.IsSet() && std::abs(*Info.Amps)>1.e-8 ?
+                TEXT("Current flowing. Stow the cutter and brake the crank") :
+                TEXT("Crank turning. Stow the cutter and brake the crank");
+        if (Drive.Electric || Drive.Omega!=0. || Drive.RotorRadS!=0. || Drive.Debt!=0.)
+            return TEXT("Wait for the drive to stop");
+        return TEXT("Check the field rig before editing");
+    }
     void PaintJumper(const TSharedPtr<FGroundMachine>& Rig,const Hit& H,bool Room)
     {
         auto& V=Last;
@@ -198,11 +216,14 @@ struct Scissors
         Info.FromM=.01*H.Measure.PaidCm; Info.ToM=.01*H.Measure.RestCm;
         if (Read.Amps && Read.DropV && Read.LossW && !B.C.Power.Trip && !B.C.Network.Tripped)
         {Info.Amps=*Read.Amps; Info.DropV=*Read.DropV; Info.LossW=*Read.LossW;}
+#if WITH_EDITOR
+        MeterOmega=B.C.Power.Omega;
+#endif
         Info.CanDelete=DirectReady(Rig,W,Layout);
         if (!Info.CanDelete || QuotedLayout!=Layout ||
             !Removal.Current(Binding,GFrameCounter,{V.Subject,V.Revision},W.CutCm,0)) Removal.Clear();
         Info.Confirming=Removal.Binding!=0;
-        if (!Info.CanDelete) V.Reason=TEXT("Stop the field rig first");
+        if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
         else if (Info.Confirming) V.Reason=TEXT("Confirm removal or keep this wire");
         else if (!H.Inside) V.Reason=TEXT("Move the cutter away from the post");
         else if (!Room) V.Reason=TEXT("Make room for both pieces first");
@@ -238,7 +259,7 @@ struct Scissors
         if (!Info.CanDelete || Layout!=QuotedLayout || !Removal.Current(Binding,GFrameCounter,R.Terminals))
             Removal.Clear();
         Info.Confirming=Removal.Binding!=0;
-        if (!Info.CanDelete) V.Reason=TEXT("Stop the field rig first");
+        if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
         else if (Info.Confirming) V.Reason=TEXT("Confirm removal or keep this section");
         else if (!H.Inside) V.Reason=TEXT("Move the cutter away from the end");
         else if (R.Route().Pins[H.At.Span].Hanging || R.Route().Pins[H.At.Span+1].Hanging)

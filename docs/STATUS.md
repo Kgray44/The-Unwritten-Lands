@@ -1,5 +1,13 @@
 # Genesis delivery log
 
+## Field meter under load
+
+The cutter now shows small drops in millivolts and losses in milliwatts. It distinguishes flowing current, a turning crank and a drive slowing to rest. The same edit checks still protect both laid cables and direct post wires.
+
+**PASS · Reader only** · The original Windward lamp log returned 9.45235 W under load, ±0.88762 A on the two cores and zero lamp power after opening the switch. Two in-memory tests checked the new command order and rejected 20 altered readings or hand events.
+
+**NOT RUN · New cutter route** · Once the play session and reserved wardrobe tests release the machine, rebuild the editor. Run the updated portable `TestJumperCut`, then `Tests/WayfinderII/RunWinch.py` with separate fresh keys for `--roll jumper`, `--roll live`, `--roll cut` and `--roll cutwire`. The live route aims at the generator-to-switch wire while the lamp is lit. Check that a click, Delete and Enter leave the same wire and both conducting cores intact, with no hand stroke. Confirm the visible readings against the recorded current, voltage drop and loss. Direct post cutting remains outside the Windows 172 request.
+
 ## Windows maple retry
 
 **FAIL · Windows 171 game target** · The editor target compiled, but two calls in the maple selector used an editor-only method. The Windows compiler reported C2039 on both. No game was staged. Core verified and retired the receipt-only reservation, kept 168–170 and preserved the failure logs. The last verified launcher target at dispatch was 170.

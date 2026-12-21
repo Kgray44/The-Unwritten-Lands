@@ -25,7 +25,7 @@ def run(key, resume, dual=False, walk=False, roll=None):
         if roll in CUTTER:
             sys.path.insert(0, str(root / "Tests/Ingenuity"))
             import Cutter169 as RollRoute
-        elif roll == "lit":
+        elif roll in ("lit","live"):
             import LitLoop as RollRoute
         else:
             import RollRoute
@@ -46,7 +46,7 @@ def run(key, resume, dual=False, walk=False, roll=None):
         "-UserDir=" + folder.as_posix(), "-abslog=" + log.as_posix(), "-Deterministic", "-fps=24",
         f"-seconds={end//24 + 4}", f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={end}",
         "-csvExecCmds=" + events]
-    if roll in CUTTER:
+    if roll in CUTTER or roll == "live":
         command.append("-ExplorerCutterProbe")
     code = UnrealLease.run("core", key, 8 << 30, 6 << 30, list(map(str, command)))
     if code:
@@ -75,6 +75,6 @@ if __name__ == "__main__":
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
     mode.add_argument("--walk", action="store_true", help="Install both limit switches and wire a post on foot")
-    mode.add_argument("--roll", choices=("bundle","single","focus","lit", *CUTTER))
+    mode.add_argument("--roll", choices=("bundle","single","focus","lit","live", *CUTTER))
     args = parser.parse_args()
     run(args.key, args.resume, args.dual, args.walk, args.roll)
