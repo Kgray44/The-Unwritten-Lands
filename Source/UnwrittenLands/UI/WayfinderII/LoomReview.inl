@@ -54,7 +54,7 @@
         if (Op==TEXT("Blade")) return GroundAt(Pose.TransformPosition(FVector(15.,58.,0.)));
         if (Op==TEXT("Light")) return GroundAt(Pose.TransformPosition(FVector(-20.,128.,0.)));
         if (Op==TEXT("Near") || Op==TEXT("Far"))
-            return GroundAt(Pose.TransformPosition(FVector(-75.,Op==TEXT("Near") ? 0. : 150.,0.)));
+            return GroundAt(Pose.TransformPosition(FVector(-75.,Op==TEXT("Near") ? 36. : 150.,0.)));
         if (!FindPart(EFixture::Generator,Gen)) return false;
         if (Op==TEXT("G0") || Op==TEXT("G1")) return Aim(Op==TEXT("G0") ? A : B);
         if (!FindPart(EFixture::Switch,Knife)) return false;

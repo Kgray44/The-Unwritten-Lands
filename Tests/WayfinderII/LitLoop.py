@@ -28,10 +28,12 @@ def route(case="lit"):
         steps(name+"Up", rest)
 
     def aim(site):
-        steps(" ".join(["Loom"+site]*4), 8)
+        steps(" ".join(["Loom"+site]*(9 if site in ("A1","A2","B1","B2","Toggle") else 4)), 8)
 
     def use(site, rest=15):
         aim(site)
+        if site in ("S1","A1","Toggle","Handle"):
+            steps("Frame", 15)
         press("WalkKeyUse", rest)
 
     steps("Exit", 42)
@@ -63,6 +65,10 @@ def route(case="lit"):
     steps("Frame", 16)
     press("WalkKeyCancel")
     steps("RollDone")
+    # Face the switch squarely so the nearer binding post is clear of the handle.
+    aim("Back")
+    steps("WalkKeyRightDown", 4)
+    steps("WalkKeyRightUp", 32)
     use("Toggle", 26)
     steps("LoomRead")
     use("Handle", 120)
