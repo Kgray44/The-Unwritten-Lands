@@ -56,6 +56,8 @@ $expected="-UserDir=$PSScriptRoot\Player -SaveToUserDir -FreeGaze -FieldCamera -
 & "$PSScriptRoot\Play.ps1" -Tether
 $expected="-UserDir=$PSScriptRoot\Highwood1 -SaveToUserDir -HighwoodOne"
 & "$PSScriptRoot\Play.ps1" -Highwood
+$expected+=" -SafeLighting -nohdr -noraytracing"
+& "$PSScriptRoot\Play.ps1" -Highwood -SafeLighting
 if((Get-Content -LiteralPath "$PSScriptRoot\last-player-exit") -ne '7654'){throw 'Missing grace'}
 """)
             result=subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",

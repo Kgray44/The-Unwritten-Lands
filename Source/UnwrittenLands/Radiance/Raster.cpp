@@ -12,13 +12,51 @@
 #include "SceneViewExtension.h"
 #include "SceneViewExtensionContext.h"
 #include "UnrealClient.h"
+#include "RenderGraphUtils.h"
+#include "RenderGraphBuilder.h"
 
 namespace Radiance
 {
 namespace
 {
+// Only the confirmed window format can select a transfer. Encode absolute
+// scene-output values before Slate composites the separate interface white.
+TAtomic<uint32> Steps(0);
+void Reference(FRDGBuilder& Graph,const FRenderTarget& Target,uint32 Values)
+{
+    const auto Output=Target.GetDisplayOutputFormat();
+    const bool Linear=Output==EDisplayOutputFormat::HDR_ACES_1000nit_ScRGB ||
+        Output==EDisplayOutputFormat::HDR_ACES_2000nit_ScRGB;
+    const bool PQ=Output==EDisplayOutputFormat::HDR_ACES_1000nit_ST2084 ||
+        Output==EDisplayOutputFormat::HDR_ACES_2000nit_ST2084;
+    if ((!Linear && !PQ) || !Target.GetSceneHDREnabled()) return;
+    auto* Surface=Target.GetRenderTargetTexture(Graph);
+    if (!Surface || Surface->Desc.Format!=(Linear ? PF_FloatRGBA : PF_A2B10G10R10)) return;
+    const FIntPoint Size=Surface->Desc.Extent;
+    if (Size.X<640 || Size.Y<360) return;
+    const float MaxNits=float(Values>>16), White=float(Values&65535);
+    const int32 W=Size.X/30,H=Size.Y/25,X=Size.X-7*W;
+    auto Patch=[&](int32 Col,int32 Row,float Nits)
+    {
+        const int32 L=X+Col*W,T=2*H+Row*H;
+        // SMPTE ST 2084, or the Windows scRGB 80-nit reference white.
+        const double V=FMath::Pow(double(Nits)/10000.,2610./16384.);
+        const float Code=Linear ? Nits/80.f :
+            float(FMath::Pow((3424./4096.+2413./128.*V)/(1.+2392./128.*V),2523./32.));
+        AddClearRenderTargetPass(Graph,Surface,FLinearColor(Code,Code,Code,1.f),FIntRect(L,T,L+W,T+H));
+    };
+    constexpr float Dark[]={0.f,.005f,.02f,.05f,.1f,1.f};
+    for (int32 I=0;I<6;++I)
+    {
+        Patch(I,0,Dark[I]);
+        Patch(I,1,White*(.75f+.05f*I));
+        Patch(I,2,MaxNits*(.75f+.05f*I));
+    }
+}
+
 struct FRasterSample
 {
+    float Luminance=-1.f;
     uint64 Frame=0;
     const FRenderTarget* Target=nullptr; // compare identities only
     const FSceneInterface* Scene=nullptr;
@@ -49,7 +87,7 @@ public:
         return Client && Client->Viewport==Context.Viewport;
     }
 
-    void PostRenderViewFamily_RenderThread(FRDGBuilder&,FSceneViewFamily& Family) override
+    void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph,FSceneViewFamily& Family) override
     {
         if (!Family.bIsMainViewFamily) return;
         FRasterSample Next;
@@ -62,6 +100,10 @@ public:
             View->PrimaryScreenPercentageMethod!=EPrimaryScreenPercentageMethod::RawOutput &&
             View->UnscaledViewRect.Min==FIntPoint::ZeroValue)
         {
+            if (const uint32 Values=Steps.Load(); Values && Family.RenderTarget && Family.bIsHDR)
+                Reference(Graph,*Family.RenderTarget,Values);
+            // Reuse the eye-adaptation history. No synchronous GPU readback.
+            if (View->State) Next.Luminance=View->GetLastAverageSceneLuminance();
             Next.Frame=Family.FrameCounter;
             Next.Target=Family.RenderTarget;
             Next.Scene=Family.Scene;
@@ -75,7 +117,7 @@ public:
         Gate.Unlock();
     }
 
-    bool Read(FIntPoint& Primary,FIntPoint& Output)
+    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr)
     {
         const auto* Client=LocalViewport();
         if (!Client || !Gate.TryLock()) return false;
@@ -89,6 +131,7 @@ public:
             Sample.Scene!=Client->GetWorld()->Scene || Sample.Output!=Client->Viewport->GetSizeXY() ||
             Sample.Input.X<=0 || Sample.Input.Y<=0 || Sample.Output.X<=0 || Sample.Output.Y<=0)
             return false;
+        if (Light) *Light=Sample.Luminance;
         Primary=Sample.Input;
         Output=Sample.Output;
         return true;
@@ -103,6 +146,12 @@ void RegisterDeviceRaster()
     if (!DeviceRaster && GEngine && GEngine->ViewExtensions)
         DeviceRaster=FSceneViewExtensions::NewExtension<FDeviceRaster>();
 }
+}
+
+void SetSteps(int32 Peak,int32 White)
+{
+    check(IsInGameThread());
+    Steps.Store(Peak>0 ? (uint32(Peak)<<16)|uint32(White) : 0u);
 }
 
 void StartRaster()
@@ -124,6 +173,14 @@ void StopRaster()
     }
     // In-flight families hold their own shared references.
     DeviceRaster.Reset();
+}
+
+float LastLuminance()
+{
+    check(IsInGameThread());
+    FIntPoint Primary,Output;
+    float Light=-1.f;
+    return DeviceRaster && DeviceRaster->Read(Primary,Output,&Light) ? Light : -1.f;
 }
 
 bool LastRaster(FIntPoint& Primary,FIntPoint& Output)

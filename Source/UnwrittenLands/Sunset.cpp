@@ -3,6 +3,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "UI/FieldVideo.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
@@ -18,6 +19,7 @@ void AIsland::FindSun()
         auto* Light=It->FindComponentByClass<UDirectionalLightComponent>();
         if (!Light || Light->Mobility!=EComponentMobility::Movable || !Light->IsUsedAsAtmosphereSunLight()) continue;
         Sun=Light;
+        FieldVideo::KeyLight(Light);
         DayAngle=Light->GetComponentRotation();
         DayTemperature=Light->Temperature;
         DayUsesTemperature=Light->bUseTemperature;

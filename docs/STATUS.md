@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Highwood light
+
+**PASS · Development Editor, SDR** · The original Hardware GI and Ray sun + mist · zero choices use hardware Lumen with zero skylight leaking. The latter preset passed actual menu selection and cold restart. The optional Eye setting changes exposure under dark cover and fades toward the live sun. The original remains selectable. [Settings, comparisons, limitations and replay](returns/Radiance/Highwood179.md).
+
+**FAIL · separate experiments** · Four-sample directional shadows and diffuse hit lighting each produced a device hang before the forest. Both were removed from selection. The automatic startup image comparison exceeded the strict difference threshold. Physical HDR, paired multiplayer and owner acceptance are open. Windows 178 remains the last known good build at this source checkpoint.
+
 ## Shelter
 
 **PASS · Development Editor, SDR** · The opt-in Highwood daylight walking meter now limits recovery under overlapping crowns. The 2 m field uses the installed upper and original tree locations and scales. It tapers with openness, height, rain and night. This estimates surrounding shelter, without modifying lighting, tree data or the field camera. The lens keeps the 0.60 highlight scale and 0.15 threshold at 0.75 strength. Windows 178 stays the fallback.

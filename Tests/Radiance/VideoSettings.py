@@ -1,0 +1,69 @@
+"""Real Slate actions and a cold restart. Never accepts an existing profile."""
+import argparse
+import re
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools"))
+import Package
+import UnrealLease
+
+
+def check(key,traced,eye):
+    assert not (traced and eye)
+    if not re.fullmatch("Output[A-Za-z0-9]+", key):
+        raise ValueError(key)
+    folder = Package.ROOT / "Tests" / ("WayfinderTest-" + key)
+    if folder.exists():
+        raise FileExistsError(folder)
+    for phase in ("apply", "restart"):
+        job = key + phase
+        log = Package.LOG / (job + ".log")
+        if log.exists():
+            raise FileExistsError(log)
+        command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", Path("UnwrittenLands.uproject").resolve(),
+                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
+                   "-NoSplash", "-NoSound", "-WaymarkTest", "-WayfinderReview", "-RadianceSettings",
+                   "-NoLiveCoding", "-NoP4", "-NoAutoRecompile", "-Windowed", "-ForceRes",
+                   "-ResX=1600", "-ResY=900", "-SaveToUserDir", "-UserDir=" + folder.as_posix(),
+                   "-abslog=" + log.as_posix(), "-NoThrottle", "-ExecCmds=DisableAllScreenMessages"]
+        if eye:
+            command.append("-RadianceEyePreset")
+        if traced:
+            command.append("-RadianceSunPreset")
+        if phase == "restart":
+            command.append("-RadianceRestart")
+        code = UnrealLease.run("core", job, 24 << 30, 4 << 30, list(map(str, command)), wait=160)
+        if code:
+            raise SystemExit(code)
+        text = log.read_text(errors="replace")
+        if ("RADIANCE_SETTINGS " + phase + " PASS" not in text or "LogExit: Exiting" not in text
+                or re.search("Ensure condition failed|Fatal error|: Error:", text)):
+            raise RuntimeError(job)
+        if phase=="restart":
+            wanted=int(traced)
+            device=f"RADIANCE_DEVICE allowed=1 requested=1 enabled=1 sun={wanted} lumen=1 lighting=0 fog={wanted} safe=0"
+            if device not in text:
+                raise RuntimeError("Startup diverged from the saved setting")
+            sunlight=re.findall(r"RADIANCE_SUN requested=(\d) actual=(\d) samples=(-?\d+) fog=(\d)",text)
+            ask,active,count,fog=map(int,sunlight[-1])
+            if ask!=wanted or active!=wanted or fog!=wanted or (traced and count!=1):
+                raise RuntimeError("Directional light did not accept the preset")
+        print(job, "PASS")
+    tags=["Scene","Light","Output","Rollback","Atmosphere","Image"]
+    if eye:
+        tags.append("EyeMode")
+    if traced:
+        tags.append("SunPreset")
+    for tag in tags:
+        if not (folder / "Saved/Screenshots" / (tag + ".png")).is_file():
+            raise FileNotFoundError(tag)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("key")
+    parser.add_argument("--sun",action="store_true")
+    parser.add_argument("--eye",action="store_true")
+    args=parser.parse_args()
+    check(args.key,args.sun,args.eye)

@@ -1,8 +1,12 @@
 #include "WayfinderLens.h"
+#include "HighwoodSky.h"
+#include "../Radiance/Raster.h"
+#include "FieldVideo.h"
 #include "WayfinderHUD.h"
 #include "Engine/GameViewportClient.h"
 #include "../Radiance/Shoulder.h"
 #include "../Radiance/HighwoodMeter.h"
+#include "Engine/DirectionalLight.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "../Radiance/ForestSun.h"
 #include "WayfinderPreferences.h"
@@ -64,7 +68,7 @@ bool UWayfinderLens::ProcessViewRotation(AActor* Target, float, FRotator&, FRota
     return false;
 }
 
-bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
+bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
 {
     if (!Profile.IsValid() || !CameraOwner || !CameraOwner->GetOwningPlayerController()) return false;
     auto* PC = CameraOwner->GetOwningPlayerController();
@@ -138,13 +142,14 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
     {
         const auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());
         const auto* Client=PC->GetWorld()->GetGameViewport();
-        if (HUD && !HUD->IsFieldMenuOpen() && Client && Client->Viewport && !Client->Viewport->IsHDRViewport())
+        if (HUD && (!HUD->IsFieldMenuOpen() || FieldVideo::Previewing()) && Client && Client->Viewport)
         {
+            const bool Wide=Client->Viewport->IsHDRViewport();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             static const bool Match=!FApp::IsUnattended() ||
                 FParse::Param(FCommandLine::Get(),TEXT("ClearDayShoulder"));
             const float Incoming=Grade.LocalExposureHighlightContrastScale;
-            const bool Applied=Radiance::ShapeDaylight(Grade,Sun,1.f,Match);
+            const bool Applied=!Wide && Radiance::ShapeDaylight(Grade,Sun,1.f,Match);
             static uint32 Samples=0;
             if (Samples==72 && Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
             {
@@ -174,9 +179,11 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
                     Sun,Incoming,FMath::Lerp(1.f,Match ? .60f : .72f,Sun),int(Applied),Grade.LocalExposureHighlightContrastScale,
                     Grade.LocalExposureHighlightThreshold,Grade.LocalExposureHighlightThresholdStrength);
 #else
-            const bool Applied=Radiance::ShapeDaylight(Grade,Sun,1.f,true);
+            const bool Applied=!Wide && Radiance::ShapeDaylight(Grade,Sun,1.f,true);
 #endif
-            if (Applied && Coast->ReadyCanopy())
+            // The meter is scene-referred. Preserve the native HDR highlight transform.
+            if ((Applied || (Wide && Grade.LocalExposureMethod==ELocalExposureMethod::Bilateral &&
+                Grade.bOverride_LocalExposureShadowContrastScale)) && Coast->ReadyCanopy())
             {
                 auto* Carrier=Coast->WildwoodCarrier();
                 const auto* Meter=Carrier ? Cast<UHighwoodMeter>(Carrier->GetAssetUserDataOfClass(UHighwoodMeter::StaticClass())) : nullptr;
@@ -218,6 +225,139 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
                 }
             }
         }
+    }
+    // Hardware Lumen can leave almost no signal before tonemapping.
+    // The reference leaves the light path unchanged. The optional eye
+    // combines the local stand, recent image and native shadow-only curve.
+    if (WalkingLens && Coast.IsValid() && Coast->IsWildwood() && FieldVideo::Running() &&
+        FieldVideo::Quality().Lumen && FieldVideo::Quality().Hardware && Sun>0.f &&
+        !Grade.bOverride_LumenSkylightLeaking && !Grade.bOverride_LumenFullSkylightLeakingDistance &&
+        Grade.LumenSkylightLeaking==0.f)
+    {
+        auto* Carrier=Coast->WildwoodCarrier();
+        if (Carrier && Carrier->GetAssetUserDataOfClass(UHighwoodMeter::StaticClass()))
+        {
+            float Sky=FieldVideo::SkySteps[FMath::Clamp(FieldVideo::Quality().Shelter,0,FieldVideo::LastSky)];
+            float DistanceCm=400.f;
+            if (FieldVideo::Quality().Shelter>=FieldVideo::AdaptiveSky)
+            {
+                if (ShadeIsland!=Coast || GFrameCounter-ShadeFrame>2)
+                {
+                    ShadeResponse=0.f;
+                    ShadeIsland=Coast;
+                    ShadeSun.Reset();
+                }
+                if (!ShadeSun.IsValid() && (ShadeFrame==0 || GFrameCounter-ShadeFrame>2 || GFrameCounter%60==0))
+                {
+                    for (TActorIterator<ADirectionalLight> It(PC->GetWorld());It;++It)
+                    {
+                        const auto* Actor=*It;
+                        auto* Key=Actor->FindComponentByClass<UDirectionalLightComponent>();
+                        if (!Key || Key->Mobility!=EComponentMobility::Movable || !Key->IsUsedAsAtmosphereSunLight()) continue;
+                        ShadeSun=Key;
+                        break;
+                    }
+                }
+                // A narrow shaft or a low sun behind a trunk can fall outside
+                // the metered percentiles. Give the whole backlit view priority.
+                const auto* KeySun=ShadeSun.Get();
+                const float Backlight=KeySun && KeySun->IsRegistered() && KeySun->GetWorld()==PC->GetWorld() ?
+                    FMath::SmoothStep(.48f,.82f,float(FVector::DotProduct(View.Rotation.Vector(),-KeySun->GetForwardVector()))) : 1.f;
+                const float SceneLight=Radiance::LastLuminance();
+                const auto* Stand=CastChecked<UHighwoodMeter>(Carrier->GetAssetUserDataOfClass(UHighwoodMeter::StaticClass()));
+                const auto LocalEye=Carrier->GetComponentTransform().InverseTransformPosition(View.Location);
+                const float Canopy=Stand->At(LocalEye);
+                // Require BOTH shelter and a dark image. A view into daylight
+                // releases quickly. Protect sunlit values within the view with
+                // the native luminance-weighted shadow curve, with no offset.
+                const float Dark=FMath::IsFinite(SceneLight) && SceneLight>0.f ?
+                    1.f-FMath::SmoothStep(.0023f,.0028f,SceneLight) : 0.f;
+                const float Enclosed=FMath::SmoothStep(.6f,.98f,Canopy);
+                const float Goal=Enclosed*Dark*(1.f-Backlight);
+                if (ShadeFrame!=GFrameCounter)
+                {
+                    const float Tau=Goal>ShadeResponse ? 1.75f : .32f;
+                    ShadeResponse+=(Goal-ShadeResponse)*(1.f-FMath::Exp(-FMath::Clamp(DeltaTime,0.f,.1f)/Tau));
+                    ShadeFrame=GFrameCounter;
+                }
+                int32 Treatment=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+                {
+                    FParse::Value(FCommandLine::Get(),TEXT("ShelterMethod="),Treatment);
+                    if (Treatment==6)
+                    {
+                        // Separate dark-view diagnostics with the same live eye.
+                        constexpr int32 Arms[]={7,1,7,2,7,3,7,4,7,5,7,0,7};
+                        Treatment=GFrameCounter<1240 ? 7 : Arms[FMath::Min(12,int32((GFrameCounter-1240)/120))];
+                    }
+                }
+#endif
+                const float Amount=ShadeResponse<.001f ? 0.f : ShadeResponse*Enclosed;
+                const int32 EyeStops=FieldVideo::Quality().Shelter-FieldVideo::FirstEye+1;
+                if (EyeStops>0)
+                {
+                    // Metering compensation only. Leave indirect light, shadow
+                    // grading, black level and both exposure limits unchanged.
+                    Treatment=8;
+                    Grade.AutoExposureBias+=float(EyeStops)*Amount*Sun;
+                }
+                const float Limit=FieldVideo::AdaptiveLimits[FMath::Clamp(FieldVideo::Quality().Shelter,FieldVideo::AdaptiveSky,FieldVideo::LastAdaptive)-FieldVideo::AdaptiveSky];
+                Sky=Treatment==0 || Treatment==1 ? Limit*Amount : 0.f;
+                if ((Treatment==0 || Treatment==2) && Amount>.001f &&
+                    !Grade.bOverride_ColorGammaShadows && !Grade.bOverride_ColorCorrectionShadowsMax)
+                {
+                    Grade.bOverride_ColorGammaShadows=Grade.bOverride_ColorCorrectionShadowsMax=true;
+                    Grade.ColorGammaShadows.W*=1.f+(Treatment==2 ? .42f : .16f*(Limit/.025f))*Amount*Sun;
+                    Grade.ColorCorrectionShadowsMax=.14f;
+                }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if (Treatment==3) Grade.LocalExposureShadowContrastScale-=.16f*Amount*Sun;
+                if (Treatment==4 && Grade.bOverride_AutoExposureMinBrightness)
+                    Grade.AutoExposureMinBrightness-=.55f*Amount*Sun;
+                if (Treatment==5 && !Grade.bOverride_FilmToe)
+                {
+                    Grade.bOverride_FilmToe=true;
+                    Grade.FilmToe-=.08f*Amount*Sun;
+                }
+                if (GFrameCounter%6==0 && Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+                    UE_LOG(LogTemp,Display,TEXT("WOOD_ADAPT f=%llu scene=%.8f stand=%.5f goal=%.5f amount=%.5f gamma=%.5f method=%d backlight=%.5f bias=%.5f"),
+                        GFrameCounter,SceneLight,Canopy,Goal,Amount,Grade.ColorGammaShadows.W,Treatment,Backlight,Grade.AutoExposureBias);
+#endif
+            }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if (Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+            {
+                const auto* Args=FCommandLine::Get();
+                int32 RangeCm=400;
+                if (FParse::Value(Args,TEXT("ShelterDistance="),RangeCm))
+                    DistanceCm=float(FMath::Clamp(RangeCm,100,2000));
+                if (FParse::Param(Args,TEXT("ShelterSteps")) && GFrameCounter>=1240)
+                {
+                    const int32 I=FMath::Min(16,int32((GFrameCounter-1240)/90));
+                    Sky=FieldVideo::SkySteps[FMath::Min(I,9)];
+                    if (I>=10)
+                    {
+                        constexpr float Ranges[]={100.f,200.f,400.f,800.f,1600.f,2000.f,400.f};
+                        DistanceCm=Ranges[I-10];
+                        Sky=I==16 ? 0.f : .025f;
+                    }
+                }
+            }
+#endif
+            if (Sky>0.f)
+            {
+                Grade.bOverride_LumenSkylightLeaking=true;
+                Grade.LumenSkylightLeaking=Sky*Sun;
+                Grade.bOverride_LumenFullSkylightLeakingDistance=true;
+                Grade.LumenFullSkylightLeakingDistance=DistanceCm;
+            }
+        }
+    }
+    if (WalkingLens && PC->GetWorld() && PC->GetWorld()->GetGameViewport())
+    {
+        const auto* Surface=PC->GetWorld()->GetGameViewport()->Viewport;
+        FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport());
     }
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)

@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "HighwoodSky.h"
 #include "WayfinderII/RenderScale.h"
 #include "../Radiance/Raster.h"
 #include "HAL/IConsoleManager.h"
@@ -56,6 +57,9 @@ namespace
 void SWayfinderMenu::ReadVideo()
 {
     auto* Settings = GEngine->GetGameUserSettings();
+    Screen=FieldVideo::Panel(true);
+    OriginalHDR=HDRDraft=FieldVideo::Output();
+    Calibration=false;
     CurrentSize = PendingSize = Settings->GetScreenResolution();
     CurrentMode = PendingMode = Settings->GetFullscreenMode();
     if (auto* Viewport = Session->PC->GetWorld()->GetGameViewport(); Viewport && Viewport->Viewport)
@@ -76,7 +80,51 @@ void SWayfinderMenu::Video()
         Title = TEXT("Keep this display?");
         Detail = FString::Printf(TEXT("Reverting automatically in %d seconds."), FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())));
         Add(TEXT("Revert"), [this]{ Back(); });
-        Add(TEXT("Keep changes"), [this]{ FinishPreview(true); Applied=TEXT("Display changes kept."); Show(EFieldPage::Settings, Category); });
+        Add(TEXT("Keep changes"), [this]{ Applied=TEXT("Display changes kept."); FinishPreview(true); Show(EFieldPage::Settings, Category); });
+        return;
+    }
+    if (Calibration)
+    {
+        Title=TEXT("HDR calibration");
+        Detail=Screen.Reason;
+        if (!OriginalHDR.HDR && !Screen.Key.IsEmpty())
+        {
+            Choice(TEXT("SDR brightness"),[this](int32 D){ HDRDraft.SDR=FMath::Clamp(HDRDraft.SDR+D,-10,10); Show(Page,Focus); },
+                FString::FromInt(HDRDraft.SDR));
+            Rows.Last().Hint=TEXT("Walking view midtones. Zero restores game brightness. Does not adjust HDR.");
+        }
+        if (!Screen.Available && !OriginalHDR.HDR)
+        {
+            Add(TEXT("HDR output"),nullptr,TEXT("Unavailable"));
+            Add(TEXT("Screen"),nullptr,Screen.Name);
+            if (!Screen.Key.IsEmpty())
+            {
+                Add(TEXT("Recommended"),[this]{ HDRDraft.SDR=0; Show(Page,Focus); });
+                Add(TEXT("Restore previous"),[this]{ HDRDraft=OriginalHDR; Show(Page,Focus); });
+                Add(TEXT("Apply"),[this]{ Preview(); });
+            }
+            Add(TEXT("Back"),[this]{ HDRDraft=OriginalHDR; Calibration=false; Show(Page); });
+            return;
+        }
+        Add(TEXT("Native HDR"),[this]{ HDRDraft.HDR=!HDRDraft.HDR; Show(Page,Focus); },HDRDraft.HDR ? TEXT("On") : TEXT("Off"));
+        Rows.Last().Hint=Screen.Name+TEXT("   /   ")+Screen.Reason;
+        auto Nits=[this](const TCHAR* Label,int& N,int A,int B,int Step,const TCHAR* Hint){
+            Choice(Label,[this,&N,A,B,Step](int32 D){ N=FMath::Clamp(N+D*Step,A,B); Show(Page,Focus); },
+                FString::Printf(TEXT("%d nits"),N));
+            Rows.Last().Hint=Hint;
+        };
+        Nits(TEXT("Peak highlight"),HDRDraft.Peak,300,2000,50,TEXT("Start with the screen estimate. Keep bright steps and sunlit cloud detail distinct."));
+        Nits(TEXT("Paper white"),HDRDraft.White,80,300,10,TEXT("Check neutral stone and pale bark. Avoid a glaring diffuse white."));
+        Nits(TEXT("Interface white"),HDRDraft.Ink,60,300,10,TEXT("Keep text and paper comfortable against dark woods and bright sky."));
+        Choice(TEXT("Near black"),[this](int32 D){ HDRDraft.Black=FMath::Clamp(HDRDraft.Black+D,-4,4); Show(Page,Focus); },
+            FString::FromInt(HDRDraft.Black));
+        Rows.Last().Hint=TEXT("Adjust shadow gamma in the walking view. Check bark detail beside the black reference.");
+        Choice(TEXT("HDR exposure"),[this](int32 D){ HDRDraft.EV=FMath::Clamp(HDRDraft.EV+D,-10,10); Show(Page,Focus); },
+            FString::Printf(TEXT("%+.1f EV"),.1*HDRDraft.EV));
+        Add(TEXT("Recommended"),[this]{ HDRDraft={}; HDRDraft.HDR=Screen.Available; HDRDraft.Peak=Screen.Suggested; Show(Page,Focus); });
+        Add(TEXT("Restore previous"),[this]{ HDRDraft=OriginalHDR; Show(Page,Focus); });
+        Add(TEXT("Apply"),[this]{ Preview(); });
+        Add(TEXT("Cancel"),[this]{ HDRDraft=OriginalHDR; Calibration=false; Show(Page); });
         return;
     }
     Title = TEXT("Display");
@@ -127,6 +175,12 @@ void SWayfinderMenu::Video()
         Show(Page, Focus);
     }, PendingCap > 0 ? FString::Printf(TEXT("%.0f fps"), PendingCap) : TEXT("Uncapped"));
     Add(TEXT("Vertical sync"), [this]{ PendingSync = !PendingSync; Show(Page, Focus); }, PendingSync ? TEXT("On") : TEXT("Off"));
+    Add(TEXT("HDR calibration"),[this]{
+        if (HasChanges()) { Detail=TEXT("First apply or reset display changes."); if (Description) Description->SetText(FText::FromString(Detail)); return; }
+        ReadVideo();
+        Calibration=true; Show(Page);
+    },Screen.Active ? TEXT("HDR") : Screen.Available ? TEXT("Available") : TEXT("SDR"));
+    Rows.Last().Hint=Screen.Reason;
     Add(TEXT("Reset changes"), [this]{ ReadVideo(); Show(Page, Focus); });
     Add(TEXT("Apply"), [this]{ Preview(); });
     Add(TEXT("Cancel"), [this]{ Back(); });
@@ -134,7 +188,21 @@ void SWayfinderMenu::Video()
 
 void SWayfinderMenu::Preview()
 {
-    if (PendingMode == CurrentMode && PendingSize == CurrentSize)
+    PreviewHDR=Calibration;
+    if (Calibration)
+    {
+        const auto Now=FieldVideo::Panel();
+        if (Screen.Key!=Now.Key || (HDRDraft.HDR && !Now.Available))
+        {
+            PreviewHDR=false;
+            ReadVideo();
+            Show(Page);
+            return;
+        }
+        FieldVideo::Preview(true);
+        FieldVideo::Present(HDRDraft);
+    }
+    else if (PendingMode == CurrentMode && PendingSize == CurrentSize)
     {
         FinishPreview(true);
         SavedSettings();
@@ -142,7 +210,7 @@ void SWayfinderMenu::Preview()
     }
     PreviewDisplay = true;
     PreviewEnds = FPlatformTime::Seconds() + 15.;
-    UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
+    if (!PreviewHDR) UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
     Show(EFieldPage::KeepDisplay);
     Countdown = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer),.25f);
 }
@@ -150,7 +218,12 @@ void SWayfinderMenu::Preview()
 bool SWayfinderMenu::RevertTimer(float)
 {
     if (!PreviewDisplay) return false;
-    if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid())
+    const auto Now=PreviewHDR ? FieldVideo::Panel() : FieldVideo::FPanel{};
+    if (PreviewHDR && HDRDraft.HDR && FieldVideo::Good(Now,HDRDraft))
+        Radiance::SetSteps(HDRDraft.Peak,HDRDraft.White);
+    if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid() ||
+        (PreviewHDR && (Now.Key!=Screen.Key || !FApp::HasFocus() ||
+            (FPlatformTime::Seconds()>PreviewEnds-11. && !FieldVideo::Good(Now,HDRDraft)))))
     {
         Countdown.Reset();
         FinishPreview(false);
@@ -171,6 +244,19 @@ void SWayfinderMenu::FinishPreview(bool Keep)
     if (!GEngine) return;
     auto* Settings = GEngine->GetGameUserSettings();
     if (!Settings) return;
+    if (PreviewHDR)
+    {
+        const auto Now=FieldVideo::Panel(true);
+        Keep=Keep && Now.Key==Screen.Key && FieldVideo::Good(Now,HDRDraft) &&
+            FPlatformTime::Seconds()<PreviewEnds && FApp::HasFocus();
+        if (Keep) FieldVideo::Confirm(HDRDraft,Now.Key);
+        else FieldVideo::Present(Now.Key==Screen.Key && (!OriginalHDR.HDR || Now.Available) ? OriginalHDR : FieldVideo::FOutput{});
+        Applied=Keep ? TEXT("Display calibration kept.") : TEXT("Calibration cancelled or unsupported. Display restored.");
+        Radiance::SetSteps(0,0);
+        FieldVideo::Preview(false);
+        PreviewDisplay=PreviewHDR=Calibration=false;
+        return;
+    }
     if (Keep)
     {
         if (PreviewDisplay)
@@ -218,18 +304,20 @@ void SWayfinderMenu::Graphics()
         Choice(Name, [this, &Value](int32 D){ Value = (Value+D+5)%5; Show(Page,Focus); },
             Value >= 0 && Value < 5 ? Names[Value] : TEXT("Custom"));
     };
-    if (!QualityPage)
+    const auto HardwareReady=FieldVideo::Capable();
+    if (QualityPage==0)
     {
-        int32 Preset = Levels.ShadowQuality;
-        if (Levels.EffectsQuality != Preset || Levels.ReflectionQuality != Preset ||
-            Levels.GlobalIlluminationQuality != Preset || Levels.PostProcessQuality != Preset) Preset = -1;
-        Choice(TEXT("Scene preset"), [this,Preset](int32 D){
-            const int32 Level = Cycle<int32>({1,2,3},Preset,D);
-            Levels.ShadowQuality = Levels.EffectsQuality = Levels.ReflectionQuality =
-                Levels.GlobalIlluminationQuality = Levels.PostProcessQuality = Level;
+        const int32 Index=FieldVideo::PresetIndex(VideoDraft,Levels);
+        const TCHAR* Presets[]={TEXT("Performance"),TEXT("Balanced"),TEXT("Quality"),TEXT("Ultra"),
+            TEXT("RTX"),TEXT("RTX Ultra"),TEXT("Cinematic"),TEXT("Hardware GI"),TEXT("Ray sun + mist · zero"),TEXT("Custom")};
+        Choice(TEXT("Scene preset"), [this,Index,HardwareReady](int32 D){
+            int32 Next=Index==9 ? 1 : (Index+D+9)%9;
+            if (!HardwareReady && (Next==4 || Next==5)) Next=D>0 ? 6 : 3;
+            if (!HardwareReady && Next>=7) Next=D>0 ? 0 : 6;
+            VideoDraft=FieldVideo::Preset(Next,Levels);
             Show(Page,Focus);
-        }, Preset == 1 ? TEXT("Medium") : Preset == 2 ? TEXT("High") :
-            Preset == 3 ? TEXT("Epic") : TEXT("Custom"));
+        },Presets[Index]);
+        Rows.Last().Hint=TEXT("Hardware GI uses virtual shadows. Ray sun + mist traces both with zero added skylight. Restart to switch hardware rays.");
         if (ScaleDriver.Writable())
         {
             Choice(TEXT("Internal resolution"), [this](int32 D){
@@ -255,17 +343,119 @@ void SWayfinderMenu::Graphics()
         Group(TEXT("Reflections"), Levels.ReflectionQuality);
         Group(TEXT("Effects"), Levels.EffectsQuality);
         Group(TEXT("Post processing"), Levels.PostProcessQuality);
-        Add(TEXT("More detail settings"), [this]{ QualityPage=1; Show(Page); }, TEXT("1 / 2"));
+        Add(TEXT("More detail settings"), [this]{ QualityPage=1; Show(Page); }, TEXT("Detail"));
+        Add(TEXT("Reset changes"), [this]{ Levels=OriginalLevels; VideoDraft=FieldVideo::Quality(); SaveError.Reset(); Show(Page, Focus); });
+        Add(TEXT("Restore defaults"),[this]{ VideoDraft=FieldVideo::Preset(2,Levels); Show(Page,Focus); },TEXT("Quality"));
+    }
+    else if (QualityPage==1)
+    {
+        Group(TEXT("View distance"), Levels.ViewDistanceQuality);
+        Group(TEXT("Anti-aliasing / TSR"), Levels.AntiAliasingQuality);
+        Group(TEXT("Textures"), Levels.TextureQuality);
+        Group(TEXT("Foliage"), Levels.FoliageQuality);
+        Group(TEXT("Material shading"), Levels.ShadingQuality);
+        Group(TEXT("Landscape"), Levels.LandscapeQuality);
+        Add(TEXT("Scene settings"), [this]{ QualityPage=0; Show(Page); });
+        Add(TEXT("Reset changes"), [this]{ Levels=OriginalLevels; VideoDraft=FieldVideo::Quality(); SaveError.Reset(); Show(Page, Focus); });
     }
     else
     {
-        Group(TEXT("View distance"), Levels.ViewDistanceQuality);
-        Group(TEXT("Anti-aliasing"), Levels.AntiAliasingQuality);
-        Group(TEXT("Textures"), Levels.TextureQuality);
-        Group(TEXT("Foliage"), Levels.FoliageQuality);
-        Group(TEXT("Shading"), Levels.ShadingQuality);
-        Add(TEXT("Scene settings"), [this]{ QualityPage=0; Show(Page); }, TEXT("2 / 2"));
-        Add(TEXT("Reset changes"), [this]{ Levels = OriginalLevels; SaveError.Reset(); Show(Page, Focus); });
+        auto& Q=VideoDraft;
+        const auto StepOption=[this](const TCHAR* Label,int32& N,TArray<FString> Names,const FString& Hint)
+        {
+            const int32 Count=Names.Num();
+            Choice(Label,[this,&N,Count](int32 D){ N=(N+D+Count)%Count; Show(Page,Focus); },Names[N]);
+            Rows.Last().Hint=Hint;
+        };
+        const auto Toggle=[this](const TCHAR* Label,bool& B,bool Enabled,const FString& Hint)
+        {
+            if (Enabled) Add(Label,[this,&B]{ B=!B; Show(Page,Focus); },B ? TEXT("On") : TEXT("Off"));
+            else Add(Label,nullptr,TEXT("Unavailable"));
+            Rows.Last().Hint=Hint;
+        };
+        const TArray<FString> Switches={TEXT("Default"),TEXT("Off"),TEXT("On")};
+        const TArray<FString> Range={TEXT("Auto"),TEXT("Low"),TEXT("High"),TEXT("Very high")};
+        if (QualityPage==2)
+        {
+            Title=TEXT("Lighting");
+            Detail=FieldVideo::Status();
+            Toggle(TEXT("Hardware rays"),Q.Hardware,HardwareReady,HardwareReady ?
+                FieldVideo::Status()+TEXT(". Restart to change. Higher GPU memory use.") :
+                TEXT("Needs project ray shaders, DX12 and a supported GPU. Conventional lighting remains available."));
+            const bool HW=HardwareReady && Q.Hardware;
+            if (HW)
+                Add(TEXT("Ray traced sun"),[this]{
+                    VideoDraft.Sun=!VideoDraft.Sun;
+                    VideoDraft.Fog=VideoDraft.Sun;
+                    Show(Page,Focus);
+                },Q.Sun ? TEXT("On") : TEXT("Off"));
+            else Add(TEXT("Ray traced sun"),nullptr,TEXT("Unavailable"));
+            Rows.Last().Hint=TEXT("Off uses virtual shadow maps. On also selects mist shadows to prevent sunlit fog under dense trees.");
+            if (HW && Q.Sun)
+            {
+                Add(TEXT("Sun samples"),[this]{VideoDraft.Samples=3-VideoDraft.Samples; Show(Page,Focus);},FString::FromInt(Q.Samples));
+                Rows.Last().Hint=TEXT("Choose 1 or 2 rays per pixel. Two rays cost extra GPU time.");
+            }
+            Toggle(TEXT("Ray traced mist"),Q.Fog,HW && Q.Sun,TEXT("Extra GPU work. Disabling this can wash out shadowed woods with bright haze."));
+            Toggle(TEXT("Hardware Lumen"),Q.Lumen,HW,TEXT("Light bouncing off nearby surfaces. GI and reflections share this path. Set both to High or better."));
+            if (HW && Q.Lumen)
+                StepOption(TEXT("Hit lighting"),Q.Reflections,{TEXT("Surface cache"),TEXT("Reflections")},
+                    TEXT("Light reflection hits individually at extra cost. GI keeps the surface cache. Separate water reflections are unchanged."));
+            if (HW && Q.Lumen)
+            {
+                Choice(TEXT("Highwood shade"),[this](int32 D){
+                    int32& Step=VideoDraft.Shelter;
+                    Step=FieldVideo::ShiftShade(Step,D);
+                    Show(Page,Focus);
+                },Q.Shelter>=FieldVideo::FirstEye ? FString::Printf(TEXT("Eye +%d EV"),Q.Shelter-FieldVideo::FirstEye+1) :
+                    Q.Shelter>=FieldVideo::AdaptiveSky ? FString::Printf(TEXT("Adapt %d"),FieldVideo::LastAdaptive-Q.Shelter+1) :
+                    FString::Printf(TEXT("%.4f"),FieldVideo::SkySteps[FMath::Clamp(Q.Shelter,0,FieldVideo::LastSky)]));
+                Rows.Last().Hint=Q.Shelter>=FieldVideo::FirstEye ?
+                    TEXT("Exposure only in dark woods. The lift fades toward sunlight. No extra skylight. Right to reduce.") :
+                    TEXT("Zero keeps original light. Left for eye exposure, then Adapt with fill. Right from zero adds fixed skylight.");
+            }
+            if (HW && Q.Lumen && (Levels.GlobalIlluminationQuality<2 || Levels.ReflectionQuality<2))
+                Detail=TEXT("Set both Lighting and Reflections to High or above on Scene to enable Lumen.");
+            else if (Q.Hardware!=FieldVideo::Running()) Detail=TEXT("Restart required for this hardware choice. ")+FieldVideo::Status();
+        }
+        if (QualityPage==3)
+        {
+            Title=TEXT("Atmosphere");
+            StepOption(TEXT("Fog detail"),Q.Grid,Range,TEXT("Smaller fog cells cost more. Requires volumetric fog in the shadow group."));
+            StepOption(TEXT("Cloud ray budget"),Q.Clouds,Range,TEXT("Caps cloud samples at 64, 128 or 256. The cloud material may use fewer."));
+            StepOption(TEXT("Contact shadows"),Q.Contact,Switches,TEXT("Uses the contact length on each light where authored."));
+            StepOption(TEXT("Shadow distance"),Q.Distance,{TEXT("Auto"),TEXT("65%"),TEXT("100%"),TEXT("140%")},TEXT("Distance-scaled shadow paths only. Virtual shadow clipmaps have their own reach."));
+            StepOption(TEXT("Lumen contact AO"),Q.AO,Switches,TEXT("Short-range ambient occlusion for Lumen. Can improve ground contact."));
+            StepOption(TEXT("Indirect detail"),Q.Indirect,Range,TEXT("Screen probe spacing of 32, 16 or 8 pixels. Tighter spacing is costly."));
+        }
+        if (QualityPage==4)
+        {
+            Title=TEXT("Image");
+            StepOption(TEXT("Anti-aliasing"),Q.AA,{TEXT("Default"),TEXT("FXAA"),TEXT("TAA"),TEXT("TSR"),TEXT("Off")},TEXT("TSR reconstructs fine branches at reduced render scale. Set quality under Detail."));
+            StepOption(TEXT("Sharpen"),Q.Sharp,{TEXT("Default"),TEXT("0"),TEXT("0.25"),TEXT("0.50"),TEXT("0.75")},TEXT("High sharpening can outline grass."));
+            StepOption(TEXT("Dynamic resolution"),Q.Dynamic,Switches,TEXT("On uses engine frame budgets on supported displays. Apply Off before setting a fixed scale."));
+            StepOption(TEXT("Depth of field"),Q.Focus,Switches,TEXT("Walking lens only. Photography has its own focus and aperture."));
+            StepOption(TEXT("Bloom"),Q.Bloom,Switches,TEXT("Gentle glow around bright sources. Default follows daylight."));
+            StepOption(TEXT("Lens flare"),Q.Flare,Switches,TEXT("Flare depends on post-processing quality and view angle."));
+            StepOption(TEXT("Film grain"),Q.Grain,Switches,TEXT("Subtle grain for ordinary gameplay."));
+            StepOption(TEXT("Color fringe"),Q.Fringe,Switches,TEXT("Optional lens dispersion around edges."));
+        }
+        Add(TEXT("Reset category"), [this]{
+            if (QualityPage==2)
+            {
+                VideoDraft.Hardware=VideoDraft.Sun=VideoDraft.Lumen=VideoDraft.Fog=false;
+                VideoDraft.Reflections=0; VideoDraft.Samples=1; VideoDraft.Shelter=0;
+            }
+            if (QualityPage==3)
+                VideoDraft.Grid=VideoDraft.Clouds=VideoDraft.Contact=VideoDraft.Distance=VideoDraft.AO=VideoDraft.Indirect=0;
+            if (QualityPage==4)
+                VideoDraft.AA=VideoDraft.Sharp=VideoDraft.Dynamic=VideoDraft.Focus=VideoDraft.Bloom=
+                    VideoDraft.Flare=VideoDraft.Grain=VideoDraft.Fringe=0;
+            Show(Page,Focus);
+        });
+        if (QualityPage==2)
+            Add(TEXT("Recommended"),[this,HardwareReady]{ VideoDraft=FieldVideo::Preset(HardwareReady ? 7 : 1,Levels); Show(Page,Focus); },
+                HardwareReady ? TEXT("Hardware GI") : TEXT("Balanced"));
     }
     Add(TEXT("Apply"), [this]{
         auto* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
@@ -283,6 +473,7 @@ void SWayfinderMenu::Graphics()
             Show(Page,Focus);
             return;
         }
+        FieldVideo::Save(VideoDraft);
         Settings->ScalabilityQuality = Driver.Read();
         Settings->SaveSettings();
         SavedSettings();

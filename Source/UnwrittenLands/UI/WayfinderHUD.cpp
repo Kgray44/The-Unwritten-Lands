@@ -204,6 +204,7 @@ void AWayfinderHUD::BeginPlay()
     Session->PC = OwnerPC;
     Session->Preferences = Player->GetSubsystem<UWayfinderPreferences>();
     if (!Session->Preferences.IsValid()) { Session.Reset(); return; }
+    FieldVideo::Start();
     Session->Preferences->ReadProfile();
     Session->LoadGestureInput();
     ConfigureDevices(FieldDeviceKeys());

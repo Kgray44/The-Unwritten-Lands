@@ -2,6 +2,7 @@
 #if WITH_EDITOR
 #include "WayfinderMenu.h"
 #include "WayfinderLens.h"
+#include "HighwoodSky.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -187,7 +188,12 @@ bool AWayfinderHUD::ReviewStep(float)
     auto Go = [this, Key](const FString& Label, bool ByValue=false){
         if (!Menu) return false;
         const int32 Index = Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){ return (ByValue ? Row.Value : Row.Label) == Label; });
-        if (Index < 0 || !Menu->Rows[Index].Execute) return false;
+        if (Index < 0 || !Menu->Rows[Index].Execute)
+        {
+            if (FParse::Param(FCommandLine::Get(),TEXT("RadianceSettings")))
+                UE_LOG(LogTemp,Warning,TEXT("RADIANCE_ROW unavailable=%s first=%s"),*Label,Menu->Rows.IsEmpty() ? TEXT("none") : *Menu->Rows[0].Label);
+            return false;
+        }
         for (int32 N=0; Menu && Menu->Focus != Index && N<Menu->Rows.Num(); ++N) Key(EKeys::Down);
         if (!Menu || Menu->Focus != Index) return false;
         Key(EKeys::Enter);
@@ -1205,6 +1211,93 @@ bool AWayfinderHUD::ReviewStep(float)
         default:
             if (!At(EFieldPage::Settings)) return Fail();
             UE_LOG(LogTemp,Display,TEXT("WAYFINDER PASS tuning and timeout"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        ++ReviewIndex;
+        return true;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("RadianceSettings")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SaveToUserDir")))
+    {
+        const bool Reboot=FParse::Param(FCommandLine::Get(),TEXT("RadianceRestart"));
+        const bool Traced=FParse::Param(FCommandLine::Get(),TEXT("RadianceSunPreset"));
+        const bool EyeMode=FParse::Param(FCommandLine::Get(),TEXT("RadianceEyePreset"));
+        switch (ReviewIndex)
+        {
+        case 0:
+            if (Reboot)
+            {
+                const auto& Q=FieldVideo::Quality();
+                if (!Q.Hardware || !Q.Lumen || Q.Sun!=Traced || Q.Fog!=Traced || Q.Reflections || Q.Shelter!=(EyeMode ? FieldVideo::FirstEye+2 : 0) || Q.Samples!=1 || Q.Sharp!=((Traced || EyeMode) ? 0 : 1) || !FieldVideo::Running()) return Fail();
+                UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS restart PASS"));
+                FPlatformMisc::RequestExit(false);
+                return false;
+            }
+            if (!Go(TEXT("Settings")) || !Go(TEXT("Graphics"))) return Fail();
+            break;
+        case 1: Shot(TEXT("Scene")); break;
+        case 2:
+            if (!Go(TEXT("Scene preset")) || !Go(TEXT("Reset changes"))) return Fail();
+            Key(EKeys::RightBracket);
+            Key(EKeys::Gamepad_FaceButton_Top);
+            if (!Go(TEXT("Hardware rays")) || !Go(TEXT("Ray traced sun")) ||
+                !Go(TEXT("Hardware Lumen"))) return Fail();
+            break;
+        case 3: Shot(TEXT("Light")); break;
+        case 4:
+            if (!Go(TEXT("Cancel")) || !At(EFieldPage::Settings) || FieldVideo::Quality().Hardware ||
+                !Go(TEXT("Display")) || !Go(TEXT("HDR calibration"))) return Fail();
+            break;
+        case 5: Shot(TEXT("Output")); break;
+        case 6:
+            Key(EKeys::Escape);
+            if (!Go(TEXT("Resolution")) || !Go(TEXT("Apply")) || !At(EFieldPage::KeepDisplay)) return Fail();
+            break;
+        case 7: Shot(TEXT("Rollback")); break;
+        case 8:
+            Key(EKeys::Escape);
+            if (!At(EFieldPage::Display) || !Go(TEXT("Cancel")) || !Go(TEXT("Graphics"))) return Fail();
+            Key(EKeys::LeftBracket);
+            if (!Go(TEXT("Sharpen"))) return Fail();
+            break;
+        case 9: Shot(TEXT("Image")); break;
+        case 10:
+            Key(EKeys::Gamepad_FaceButton_Left);
+            if (!Go(TEXT("Fog detail")) || !Go(TEXT("Reset category"))) return Fail();
+            break;
+        case 11: Shot(TEXT("Atmosphere")); break;
+        case 12:
+            Key(EKeys::LeftBracket);
+            if (!Go(TEXT("Recommended"))) return Fail();
+            if (EyeMode)
+            {
+                if (!Go(TEXT("Highwood shade"))) return Fail();
+                for (int32 Press=0;Press<4;++Press) Key(EKeys::Left);
+                break;
+            }
+            if (Traced)
+            {
+                Key(EKeys::LeftBracket);
+                Key(EKeys::LeftBracket);
+                if (!Go(TEXT("Scene preset"))) return Fail();
+                break;
+            }
+            Key(EKeys::RightBracket);
+            Key(EKeys::RightBracket);
+            if (!Go(TEXT("Sharpen")) || !Go(TEXT("Apply")) || !At(EFieldPage::Settings)) return Fail();
+            break;
+        case 13:
+            if (EyeMode) { Shot(TEXT("EyeMode")); break; }
+            if (Traced) { Shot(TEXT("SunPreset")); break; }
+            [[fallthrough]];
+        case 14:
+            if (Traced || EyeMode) { if (!Go(TEXT("Apply")) || !At(EFieldPage::Settings)) return Fail(); break; }
+            [[fallthrough]];
+        default:
+            if (!FieldVideo::Quality().Hardware || FieldVideo::Running()) return Fail();
+            UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS apply PASS"));
             FPlatformMisc::RequestExit(false);
             return false;
         }

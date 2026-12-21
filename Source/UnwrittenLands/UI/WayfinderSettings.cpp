@@ -182,10 +182,10 @@ bool SWayfinderMenu::HasChanges() const
     case EFieldPage::Settings:
     case EFieldPage::Interface: return Draft.Encode()!=Session->Preferences->Options.Encode();
     case EFieldPage::GestureInput: return PressDraft!=Session->PressToOpen();
-    case EFieldPage::Graphics: return !(Levels==OriginalLevels);
+    case EFieldPage::Graphics: return !(Levels==OriginalLevels) || VideoDraft!=FieldVideo::Quality();
     case EFieldPage::Display:
         if (auto* VideoSettings=GEngine ? GEngine->GetGameUserSettings() : nullptr)
-            return CurrentSize!=PendingSize || CurrentMode!=PendingMode ||
+            return OriginalHDR!=HDRDraft || CurrentSize!=PendingSize || CurrentMode!=PendingMode ||
                 PendingSync!=VideoSettings->IsVSyncEnabled() || PendingCap!=VideoSettings->GetFrameRateLimit();
         return false;
     default: return false;

@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Highwood light and display](docs/returns/Radiance/Highwood179.md)** · In Windows 179, F10 → Settings → Graphics → Scene → Scene preset. Hardware GI retains the original sun. One step right selects Ray sun + mist · zero. Neither adds skylight. To try exposure alone, choose Light → Highwood shade and move left from 0.0000. Apply and restart when changing Hardware rays. Use Highwood.cmd for the separate solo profile. Check the published build number before looking for the controls.
+
 **[Highwood shelter](docs/STATUS.md#shelter)** · In the separate Highwood profile choose F10 → Explore Verdant Valleys → Wildwood. Turn around at arrival, walk west about 23 metres and wait six seconds. Face the clearing and walk back out. Press T for the evening transition.
 
 **[Highwood and winch update](docs/STATUS.md#highwood-and-winch)** · After publication, `Highwood.cmd` opens a separate solo profile. Choose **F10 → Explore Verdant Valleys → Wildwood**. Look up as you walk the path into sunlight. Keep using `Play.cmd` for your existing world. Both launches include the daylight and movement changes.

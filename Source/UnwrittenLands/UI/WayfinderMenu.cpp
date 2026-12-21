@@ -97,6 +97,17 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
             FocusRow(Category);
             return FReply::Handled();
         }
+        if (Page==EFieldPage::Graphics && (Key==EKeys::LeftBracket || Key==EKeys::RightBracket ||
+            Key==EKeys::Gamepad_FaceButton_Left || Key==EKeys::Gamepad_FaceButton_Top))
+        {
+            if (!Event.IsRepeat())
+            {
+                const bool Advance=Key==EKeys::RightBracket || Key==EKeys::Gamepad_FaceButton_Top;
+                QualityPage=(QualityPage+(Advance ? 1 : 4))%5;
+                Show(Page,0);
+            }
+            return FReply::Handled();
+        }
         if (Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial() &&
             (Key==EKeys::LeftBracket || Key==EKeys::RightBracket))
         {
@@ -715,6 +726,7 @@ void SWayfinderMenu::Back()
     else if (Page == EFieldPage::Print) Show(EFieldPage::Album, AlbumRow);
     else if (Page == EFieldPage::Frame) Show(EFieldPage::Lens,1);
     else if (Page == EFieldPage::Lens) { LeaveLens(); Show(EFieldPage::Home,HomeRow); }
+    else if (Page==EFieldPage::Display && Calibration) { HDRDraft=OriginalHDR; Calibration=false; Show(Page); }
     else if (Page == EFieldPage::KeepDisplay) { FinishPreview(false); ReadVideo(); Show(EFieldPage::Display, ReturnRow); }
     else if (Page == EFieldPage::Performance && PerformanceReport)
     {
@@ -788,6 +800,7 @@ void SWayfinderMenu::FocusRow(int32 Index)
             else if (Rows[Index].Change) Keys+=TEXT("      ← →   Adjust");
             if (Page==EFieldPage::Camera && FWayfinderOptions::GazeTrial())
                 Keys+=TEXT("      [  ]   Camera tab      PgUp / PgDn   Category");
+            else if (Page==EFieldPage::Graphics) Keys+=TEXT("      [ ]  or  X / Y    Tab");
             else Keys+=TEXT("      PgUp / PgDn   or   LB / RB   Category");
         }
         SettingsKeys->SetText(FText::FromString(Keys+TEXT("      Enter / A   Select      Esc / B   Back")));

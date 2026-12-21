@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Highwood · Light between the trees</title>
+<style>
+*{box-sizing:border-box}body{background:#101614;color:#ede9dd;margin:2% auto 6%;width:min(96%,1440px);font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+h1,h2{font:normal clamp(27px,3vw,50px) Georgia;margin:.25em 0}h2{font-size:26px;margin-top:1.4em}
+p{max-width:94ch;color:#bfd0c8;margin:.4em 0 1em}small,label{letter-spacing:.11em;font-size:12px;text-transform:uppercase;color:#bed7cb}
+select,button{border:1px solid #577064;border-radius:4px;font:16px system-ui;color:inherit;background:#1e2b27;cursor:pointer;padding:.64em;max-width:100%}select{display:block;width:100%;margin-top:4px}
+#choose{display:grid;align-items:end;gap:12px;grid-template-columns:1fr 1fr auto 1fr;margin:18px 0 9px}select:focus,button:focus,a:focus{outline:2px solid #ffd08a}
+#view{position:relative;aspect-ratio:16/9;cursor:ew-resize;touch-action:pan-y;background:#090e0a}
+#view img{position:absolute;inset:0;width:100%;pointer-events:none}#line{position:absolute;top:0;bottom:0;border-left:1px solid ivory}
+#view span{position:absolute;top:9px;background:#0d1512cc;padding:.25em .6em;max-width:46%;font-size:14px}
+#before{left:9px;color:#a3d7f1}#after{right:9px;color:#ffd290}
+#drag{width:100%;accent-color:#ecca81}#cards{display:grid;grid-template-columns:1fr 1fr;gap:15px}article{padding:13px;background:#1b2623;border-top:2px solid #a3d7f1}article+article{border-color:#ffd290}
+a{color:#f6d594}b{font-weight:550}.numbers{font-size:14px;color:#c4cec9}a,select,button{letter-spacing:normal;text-transform:none}video{width:100%}
+svg{width:100%;height:145px;display:block;background:#1b2623}#curve{position:relative}#probe{position:absolute;height:100%;top:0;border-left:1px solid #eee;pointer-events:none}
+table{border-collapse:collapse;font-size:14px;width:100%}td,th{text-align:right;white-space:nowrap;padding:.53em;border-bottom:1px solid #36473f}td:first-child,th:first-child{text-align:left}th{color:#c3cbc2;font-weight:400}tr.active{background:#253a32}td button{padding:.2em .4em;font-size:14px}summary{cursor:pointer;color:#f6d594}
+@media(max-width:800px){#choose{grid-template-columns:1fr 1fr}#choose button{order:4}#cards{grid-template-columns:1fr}#view span{font-size:11px}body{font-size:14px}}
+</style>
+<small>The Unwritten Lands　 /　 Highwood 179　 /　 Unreal development editor　 /　 1600 × 900 SDR</small>
+<h1>Light between the trees</h1>
+<p>Drag across the forest to compare the same instant. Start under cover, then check Forest edge, Toward sun, Looking out and Golden into light. Both sides can show any completed walk. <a href="#films">Watch the walks ↓</a></p>
+<p><strong>In game</strong>　F10 → Settings → Graphics → Scene → Scene preset. Move one step right from Hardware GI for Ray sun + mist · zero, then Apply. Restart if switching hardware rays. C changes the sunlight and fog shadows. Both start at zero added skylight. On the Light tab, move Highwood shade left from 0.0000 for Eye +1 through +4 EV. These change only the exposure in shelter. The older Adapt choices also add skylight. The early Adapt tests precede the sunset fix.</p>
+<div id="choose"><label>View<select id="scene"></select></label><label>Left · reference<select id="left"></select></label><button id="swap">Swap</button><label>Right · comparison<select id="right"></select></label></div>
+<div id="view"><img id="a" alt="Left view"><img id="b" alt="Right view"><div id="line"></div><span id="before"></span><span id="after"></span></div>
+<input id="drag" type="range" min="0" max="100" step="0.1" value="45" aria-label="Comparison split">
+<div id="cards"></div>
+<p>At the sheltered stop, the same shaded trunk patch averaged 18.5 with Adapt 3, 2.2 with Eye +3 and 5.7 with Eye +4. Camera exposure also brightens gaps between the trees. Compare the full PNGs for the darkest detail.</p><h2>Through the canopy</h2>
+<p>Walk 23 metres west, stop, face the sun, turn back and walk out. The second approach is at golden hour. Blue tracks exposure on the left and gold on the right. Move over the chart to read a frame.</p>
+<div id="curve"><svg id="plot" viewBox="0 0 1900 255" preserveAspectRatio="none"></svg><div id="probe"></div></div><div id="read"></div>
+<h2>Same walk, different lighting</h2>
+<p>Choose a row for the right image. The first five numbers show luma in the same lower part of each frame. The remaining numbers cover 304 sampled movement frames, with screenshots and nearby inputs excluded. Lower GPU time is better. A single instrumented run cannot predict fullscreen performance.</p>
+<div style="overflow:auto"><table><thead><tr><th>Lighting · skylight</th><th>Edge</th><th>Cover</th><th>Sun</th><th>Away</th><th>Golden cover</th><th>GPU ms</th><th>Frame ms</th><th>p95</th><th>p99</th><th>Slow 1% fps</th><th>Local MiB</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>All tests here use hardware Lumen. Virtual means virtual shadow maps for the sun. Mist means traced directional shadows in volumetric fog. The original Hardware GI is the saved artistic reference. Different runs can vary with foliage, lighting history and streaming. Values come from the game camera, final lighting settings and GPU events. Luma uses 0–255 SDR codes in x 80–1519, y 380–836. Bright and dark percentages use 235+ and below 10. For adaptive runs, sky is the nearest camera reading within half a second. GPU events show one frame under cover. Adding those times can double count overlapping work. These SDR images cannot show OLED HDR.</p>
+<section id="films"><h2>From the clearing into shelter</h2>
+<p>Original Hardware GI on the left. Choose the right side below. Watch the trunks to the left and the small clearing on the right. The same movement plays at 24 frames per second, followed by a pause as the eye adjusts. Both sides share a single video timeline. These silent tests step the game at 24 Hz. Use the original PNGs for color and shadow judgments.</p>
+<label>Right side <select id="cut"><option value="EyeWalk">Eye +3 EV · exposure only</option><option value="FourWalk">Eye +4 EV · exposure only</option><option value="DarkWalk">Adapt 3 · virtual sun</option><option value="SunWalk">Ray sun + mist · zero</option></select></label>
+<video controls muted playsinline preload="metadata" id="comparison" src="Highwood179EyeWalk.mp4"></video>
+<p>Individual walks at 1600 × 900　<a href="Highwood179ReelA.mp4">Original</a>　<a href="Highwood179ReelE.mp4">Eye +3 EV</a>　<a href="Highwood179ReelFour.mp4">Eye +4 EV</a>　<a href="Highwood179ReelV.mp4">Adapt 3</a>　<a href="Highwood179ReelC.mp4">Ray sun + mist · zero</a></p></section>
+<h2>Earlier comparisons</h2><p><a href="Highwood179Shelter.html">Conventional lighting, half skylight, Bend stops and original film</a></p>
+<script>
+const data=PAYLOAD;
+const $=id=>document.getElementById(id);
+$('cut').onchange=()=>{
+const v=$('comparison'),t=v.currentTime,playing=!v.paused;
+v.pause();v.onloadedmetadata=()=>{v.currentTime=t;if(playing)v.play()};v.src='Highwood179'+$('cut').value+'.mp4'
+};
+const labels=['Clearing','First steps','Forest edge','Approach','Entering shade','First pause','Waiting','Three seconds','Under cover','Toward sun','Away from sun','Third person','Looking out','Return path','Walking out','Last trees','Emerging','Clearing again','Sunlit grass','Back to sun','Golden edge','Golden approach','Golden threshold','Golden arrival','Golden sheltered','Golden into light','Golden away'];
+const runs=data.runs;
+function name(r){return data.names[r.key]||r.key}
+function detail(r){
+const m=r.shots[+$('scene').value], text=r.light===0?'Surface cache':r.light===2?'Hit reflections':'Hit GI + reflections';
+const url='../Tests/BookRoute-Height179'+r.key+'/Saved/Screenshots/WindowsEditor/ScreenShot'+$('scene').value.padStart(5,'0')+'.png';
+return [url,'<b>'+name(r)+'</b>　<a target="_blank" href="'+url+'">Full PNG ↗</a><div class="numbers">'+text+' · '+(r.samples?'Ray sun × '+r.samples+' · mist '+(r.mist?'on':'off'):'Virtual sun')+' · sky '+m[6].toFixed(4)+(m[6]&&m[7]?' at '+m[7]/100+' m':'')+'<br>Luma '+m[0]+'　Exposure '+m[1]+'×　Scene '+m[2].toFixed(6)+'<br>5 / 50 / 95%　'+m.slice(8,11).join(' / ')+'　Dark '+m[4]+'%　Bright '+m[5]+'%<br>Contrast σ '+m[3]+'　Black (0) '+m[11]+'%　White (255) '+m[12]+'%<br>GPU median '+r.stats[4]+' ms　Local peak '+Math.round(r.stats[6])+' MiB<br>Profile at rest · shared ray scene '+r.costs[0]+' ms'+(r.samples?' · sun '+r.costs[1]+' ms · mist '+r.costs[2]+' ms'+(r.costs.length>3?' · denoise '+r.costs[3]+' ms':''):'')+'</div>']
+}
+function pair(){return [runs[+$('left').value],runs[+$('right').value]]}
+function mark(x){$('probe').style.left=x/19+'%';$('read').textContent='Frame '+(x+940)+'　　 '+pair().map(r=>r.exposure[x]+'×').join('　　 →　　 ')}
+function change(){
+const [l,r]=pair(), [A,L]=detail(l),[B,R]=detail(r);
+$('a').src=A;$('b').src=B;$('before').textContent=name(l);$('after').textContent=name(r);
+$('cards').innerHTML='<article>'+L+'</article><article>'+R+'</article>';
+$('plot').innerHTML=pair().map((s,i)=>'<polyline vector-effect="non-scaling-stroke" stroke-width="2" fill="none" stroke="'+(i?'#ffd290':'#a3d7f1')+'" points="'+s.exposure.map((v,t)=>t+','+(250-v)).join(' ')+'"/>').join('');
+mark(data.frames[+$('scene').value]-940);
+Array.from($('rows').children).forEach((row,i)=>row.classList.toggle('active',runs[i]===r))
+}
+labels.forEach((s,i)=>$('scene').add(new Option(s+' · '+data.frames[i],i)));
+runs.forEach((r,i)=>{
+for(const id of ['left','right'])$(id).add(new Option(name(r),i));
+const row=$('rows').insertRow();const b=document.createElement('button');b.textContent=name(r);
+b.onclick=()=>{$('right').value=i;change();$('choose').scrollIntoView()};row.insertCell().appendChild(b);
+for(let x of [2,8,9,10,24].map(j=>r.shots[j][0]).concat([4,0,1,2,3,5].map(j=>r.stats[j])))row.insertCell().textContent=x;
+});
+$('scene').value=8;$('left').value=0;$('right').value=runs.findIndex(r=>r.key===data.pick);
+for(const k of ['scene','left','right'])$(k).onchange=change;
+$('swap').onclick=()=>{let i=$('right').value;$('right').value=$('left').value;$('left').value=i;change()};
+function fraction(e){const box=e.currentTarget.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-box.left)/box.width))}
+$('curve').onpointermove=e=>mark(Math.round(fraction(e)*1900));
+$('drag').oninput=()=>{$('b').style.clipPath='inset(0 0 0 '+$('drag').value+'%)';$('line').style.left=$('drag').value+'%'};
+function wipe(e){$('drag').value=100*fraction(e);$('drag').oninput()}
+$('view').onpointerdown=e=>{$('view').setPointerCapture(e.pointerId);wipe(e)};
+$('view').onpointermove=e=>{if($('view').hasPointerCapture(e.pointerId))wipe(e)};
+$('drag').oninput();change()
+</script></html>

@@ -1,5 +1,5 @@
 # Run from the managed root. This is the player-facing game launch.
-param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera,[switch]$Tether,[switch]$Highwood)
+param([switch]$Showcase,[switch]$FieldCamera,[switch]$StockCamera,[switch]$Tether,[switch]$Highwood,[switch]$SafeLighting)
 $ErrorActionPreference='Stop'
 $guard="$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -EstimatedCBytes 2147483648 -EstimatedDBytes 1073741824
@@ -45,6 +45,7 @@ try {
         if($id -lt 16){throw 'The reference route requires Golden Coast or newer'}
         $options="-UserDir=$PSScriptRoot\Showcase -SaveToUserDir -FiveFaces"
     }
+    if($SafeLighting){$options+=' -SafeLighting -nohdr -noraytracing'}
     # Announce intent before spawning. The suffix identifies this launcher,
     # the contents still record the game PID. Closing either console is safe.
     $lease="$PSScriptRoot\lease-$id-$PID"

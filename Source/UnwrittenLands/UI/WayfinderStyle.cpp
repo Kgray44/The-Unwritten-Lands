@@ -242,6 +242,25 @@ void SWayfinderMenu::Compose()
         [ SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light", 43, -12)).ColorAndOpacity(Ivory) ] ] ];
     Rule();
     Editor.Reset();
+    if (Page==EFieldPage::KeepDisplay && PreviewHDR)
+    {
+        // Relative UI references. The live scene remains visible to the right.
+        auto Steps=SNew(SHorizontalBox);
+        for (float Y : {0.f,.001f,.003f,.007f,.015f,.04f,.18f,.5f,.75f,.9f,1.f})
+            Steps->AddSlot().FillWidth(1.f)[SNew(SBorder).BorderImage(White)
+                .BorderBackgroundColor(FLinearColor(Y,Y,Y)).Padding(0)[SNew(SBox).HeightOverride(38)]];
+        Book->AddSlot().AutoHeight().Padding(0,6)[Steps];
+        Book->AddSlot().AutoHeight().Padding(0,5)
+            [SNew(STextBlock).Text(FText::FromString(TEXT("Black     /     Shadow steps     /     Gray     /     Interface white")))
+                .ColorAndOpacity(Ivory).Font(Type("Regular",13))];
+    }
+    if (PreviewHDR && HDRDraft.HDR)
+    {
+        Book->AddSlot().AutoHeight().Padding(0,5)
+            [SNew(STextBlock).WrapTextAt(440).Text(FText::FromString(FString::Printf(
+                TEXT("At upper right, check black to 1 nit, then white to %d and highlights to %d nits. The final two rows step from 75 to 100%%. Look for separate steps."),HDRDraft.White,HDRDraft.Peak)))
+                .ColorAndOpacity(Ivory).Font(Type("Regular",13))];
+    }
     if (Page == EFieldPage::Write || Page == EFieldPage::OutfitName) ComposeEditor(Book);
     Highlights.Reset();
     Markers.Reset();
@@ -354,7 +373,7 @@ void SWayfinderMenu::Compose()
     ChildSlot
     [
         SNew(SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, Scale, Page==EFieldPage::Print && PrintImage.IsValid())
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, PreviewHDR ? FMath::Min(Scale,.85f) : Scale, Page==EFieldPage::Print && PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];
@@ -725,7 +744,7 @@ void SWayfinderMenu::ComposeSettings()
     {
         const auto Tabs=SNew(SHorizontalBox);
         const TCHAR* CameraNames[]={TEXT("View"),TEXT("Movement"),TEXT("First person"),TEXT("Response"),TEXT("Stride")};
-        const TCHAR* GraphicsNames[]={TEXT("Scene"),TEXT("Detail")};
+        const TCHAR* GraphicsNames[]={TEXT("Scene"),TEXT("Detail"),TEXT("Light"),TEXT("Air"),TEXT("Image")};
         const int32 N=CameraTabs ? CameraTabCount() : UE_ARRAY_COUNT(GraphicsNames);
         for (int32 I=0; I<N; ++I)
             Tabs->AddSlot().Padding(1,0)

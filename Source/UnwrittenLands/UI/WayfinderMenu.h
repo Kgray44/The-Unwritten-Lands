@@ -4,6 +4,7 @@
 #include "Containers/Ticker.h"
 #include "Hash/Blake3.h"
 #include "WayfinderPreferences.h"
+#include "FieldVideo.h"
 #include "WayfinderII/GestureInput.h"
 #include "WayfinderII/WorldPreview.h"
 #include "Widgets/SCompoundWidget.h"
@@ -216,6 +217,10 @@ private:
     int32 QuickApply = INDEX_NONE;
     int32 Tool = 0;
     int32 QualityPage = 0;
+    FieldVideo::FQuality VideoDraft;
+    FieldVideo::FPanel Screen;
+    FieldVideo::FOutput OriginalHDR, HDRDraft;
+    bool Calibration=false, PreviewHDR=false;
     Scalability::FQualityLevels OriginalLevels;
     Scalability::FQualityLevels Levels;
     FIntPoint CurrentSize, PendingSize;

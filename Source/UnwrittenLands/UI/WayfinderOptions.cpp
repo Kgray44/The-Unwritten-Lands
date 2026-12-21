@@ -38,6 +38,7 @@ void SWayfinderMenu::OptionsPage()
         {
             Add(TEXT("Graphics"), [this]{
                 SaveError.Reset();
+                VideoDraft=FieldVideo::Quality();
                 OriginalLevels = Levels = Scalability::GetQualityLevels();
                 QualityPage = 0;
                 Show(EFieldPage::Graphics);
