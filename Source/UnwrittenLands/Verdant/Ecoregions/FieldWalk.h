@@ -273,7 +273,11 @@ struct Trial
                 }
                 Aim.Normalize();
                 Controller->SetControlRotation(Aim);
-                if (Time-TurnStart<.375 || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
+                // A single extra second under the initial crown for a 24 Hz motion comparison.
+                // Keep the same view and all live floor tests until the scheduled still.
+                const bool HoldCrown=Bearing==1 && unsigned(*Pending)==0 && !Reverse &&
+                    Wildwood::ReviewLayer(TEXT("CanopyReel"));
+                if (Time-TurnStart<(HoldCrown ? 1.375 : .375) || FScreenshotRequest::IsScreenshotRequested()) return nullptr;
                 FVector Eye;
                 FRotator Actual;
                 Controller->GetPlayerViewPoint(Eye,Actual);
@@ -440,7 +444,9 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         if (!Living::CanopyWalk::Select(*Slice,*W,*T,*Route)) return false;
         UE_LOG(LogTemp,Display,TEXT("LL_CROSS arm=%u digest=%08x first=%u last=%u reverse=%d treatment=%d"),
             Arm,Route->Digest,Slice->First,Slice->First+unsigned(Route->Path.size())-1,int(Back),
-            int(FParse::Param(FCommandLine::Get(),TEXT("PalmateCanopy")) ? 4 :
+            int(FParse::Param(FCommandLine::Get(),TEXT("ShoulderCanopy")) ?
+                (FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 6 : 5) :
+                FParse::Param(FCommandLine::Get(),TEXT("PalmateCanopy")) ? 4 :
                 FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 3 : FParse::Param(FCommandLine::Get(),TEXT("MantleCanopy")) ? 2 : FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))));
     }
     auto State=MakeShared<Trial>(Back);

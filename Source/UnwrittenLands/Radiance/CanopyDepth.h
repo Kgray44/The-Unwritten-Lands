@@ -167,7 +167,9 @@ struct FQueue
         const auto& A=V.ViewRotation;
         const auto& T=V.Family->Time;
         S.Stamp=FString::Printf(TEXT("sight=%d candidate=%d sim=%.9f dt=%.9f rect=0,0,%d,%d eye=%.5f,%.5f,%.5f aim=%.6f,%.6f,%.6f jitter=%.8f,%.8f c=%.12g,%.12g,%.12g u=%.12g,%.12g,%.12g v=%.12g,%.12g,%.12g"),
-            int32(Plan.Sight),int32(FParse::Param(FCommandLine::Get(),TEXT("PalmateCanopy")) ? 4 :
+            int32(Plan.Sight),int32(FParse::Param(FCommandLine::Get(),TEXT("ShoulderCanopy")) ?
+                (FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 6 : 5) :
+                FParse::Param(FCommandLine::Get(),TEXT("PalmateCanopy")) ? 4 :
                 FParse::Param(FCommandLine::Get(),TEXT("SugarLiftCanopy")) ? 3 : FParse::Param(FCommandLine::Get(),TEXT("MantleCanopy")) ? 2 : FParse::Param(FCommandLine::Get(),TEXT("LivingCanopy"))),
             T.GetWorldTimeSeconds(),T.GetDeltaWorldTimeSeconds(),S.Size.X,S.Size.Y,
             Eye.X,Eye.Y,Eye.Z,A.Pitch,A.Yaw,A.Roll,J.X,J.Y,C.X,C.Y,C.Z,U.X,U.Y,U.Z,W.X,W.Y,W.Z);

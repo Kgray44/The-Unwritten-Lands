@@ -43,7 +43,8 @@ def route(realtime, light="day"):
 CANOPY = (1075, 1091, 1107, 1133, 1165, 1196, 1241, 1289, 1341, 1389)
 
 
-TRIAL_FLAGS = {1: "-LivingCanopy", 2: "-MantleCanopy", 3: "-SugarLiftCanopy", 4: "-PalmateCanopy"}
+TRIAL_FLAGS = {1: "-LivingCanopy", 2: "-MantleCanopy", 3: "-SugarLiftCanopy", 4: "-PalmateCanopy",
+               5: "-ShoulderCanopy", 6: "-ShoulderCanopy -SugarLiftCanopy"}
 
 
 def canopy_args(view, hidden, living):
@@ -56,7 +57,7 @@ def canopy_args(view, hidden, living):
     if hidden:
         args.append("-CanopyHidden")
     if living:
-        args.append(TRIAL_FLAGS[living])
+        args.extend(TRIAL_FLAGS[living].split())
     return args
 
 
@@ -78,8 +79,25 @@ def check_canopy(data, hidden, living, view):
 
 
 def check_meshes(data, living):
-    if living in (3, 4):
-        tag, model = ("SUGAR", "SugarLift") if living == 3 else ("PALMATE", "Palmate")
+    if living in (5, 6):
+        models = re.findall(r"O11_CANOPY [^\n]*?key=11203 [^\n]+", data)
+        if (data.count("WOODLAND_SHOULDER active=1 snapshot=7a44f0a524e30890 lists=1") != 1 or
+                data.count("WILDWOOD_HILLSIDE mesh=SM_Shoulder_Reach count=305") != 1 or
+                len(models) != 1 or not models[0].rstrip().endswith(
+                    "key=11203 code=203 mesh=SM_Shoulder_Reach parent=M_SunleafMaple n=305 read=305 "
+                    "pose=9c48ed98 same=1 shadow=1 collision=0 wpo=1 stop=14500 fade=28000,35000 "
+                    "scale=0.720000 bounds=1.080000 extent=343.5388,329.7436,528.5632 "
+                    "lo=35.0000,35.0000,8.0000 hi=35.0000,35.0000,8.0000 nanite=0 tiers=4 "
+                    "geometry=26992,25959,1,1.00000000|8525,6525,1,0.41999999|"
+                    "3585,2277,1,0.14500000|538,464,1,0.05500000")):
+            raise RuntimeError("Changed Reach tier, pose or registration")
+        if living == 5 and data.count("key=11202 code=202 mesh=SM_Bankwood_Vault parent=M_SunleafMaple "
+                                      "n=955 read=955 pose=a419bd53 same=1 ") != 1:
+            raise RuntimeError("Shoulder-only comparison lost the original hillside Vault")
+    elif "WOODLAND_SHOULDER active=1" in data or "WILDWOOD_HILLSIDE mesh=SM_Shoulder_Reach " in data:
+        raise RuntimeError("Unexpected Shoulder substitution")
+    if living in (3, 4, 6):
+        tag, model = ("SUGAR", "SugarLift") if living != 4 else ("PALMATE", "Palmate")
         expected = (f"key=11202 code=202 mesh=SM_{model}_Vault parent=M_SunleafMaple "
                     "n=955 read=955 pose=a419bd53 same=1 ")
         rows = re.findall(r"O11_CANOPY [^\n]*?key=11202 [^\n]+", data)
@@ -97,7 +115,7 @@ def check_meshes(data, living):
     if living == 2 and data.count("WOODLAND_MANTLE active=1 snapshot=7a44f0a524e30890 lists=6") != 1:
         raise RuntimeError("Mantle display registration incomplete")
     for i, name in enumerate(("Pennon", "Drape", "Saddle")):
-        mesh = "SM_" + ("Canopy", "Living", "Mantle", "Canopy", "Canopy")[int(living)] + "_" + name
+        mesh = "SM_" + {1: "Living", 2: "Mantle"}.get(int(living), "Canopy") + "_" + name
         if f"WILDWOOD_CROWNS slot={i} mesh={mesh} " not in data or f"WILDWOOD_HILLSIDE mesh={mesh} " not in data:
             raise RuntimeError(f"Missing installed crown {mesh}")
 
@@ -195,7 +213,10 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False):
+    if reel and (crossing!="A" or not depth_stops or not canopy_wind or hidden or reverse or
+                 third or sun_pair or groves or floor or no_drift):
+        raise ValueError("Motion uses the visible outward Pines walk with active weather and depth")
     if groves and (not crossing or groves not in ("control","slope") or
                    floor or living or sun_pair or hidden or (depth_stops and not canopy_wind)):
         raise ValueError("Groves require a separate ordinary crossing with original trees and floor")
@@ -207,7 +228,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         raise ValueError("Isolate plants on unchanged visible stock crowns")
     if sun_pair and (not crossing or third):
         raise ValueError("Sun pair requires a first-person crossing")
-    if living in (2,3,4) and not canopy_wind:
+    if living in (2,3,4,5,6) and not canopy_wind:
         raise ValueError("New crown trials require registered wind and depth")
     if canopy_wind and not (canopy or depth_stops):
         raise ValueError("Crown wind readings require scheduled depth samples")
@@ -270,11 +291,19 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                 frames = [r[0] for r in level_views(rehearsal)]
             else:
                 frames = upward_stops(rehearsal, sun_pair)
+            if reel:
+                if frames != [1133,1305,1463,1623,1784]:
+                    raise ValueError("Pines timing changed")
+                # The ordinary upward still closes the first clip. Request additional
+                # frames during the dwell and the subsequent real walking segment.
+                frames = [f+24 for f in frames]
+                cmd.append("-CanopyReel")
+                commands.extend(f"{f}:Shot" for f in (*range(1132,1155), *range(1203,1227)))
             cmd.extend(("-CanopyDepth", "-CanopySight", "-CanopyDepthFrames=" + "+".join(map(str,frames))))
             if hidden:
                 cmd.append("-CanopyHidden")
             duration = (max(frames)+240)//24+1
-        count = 5 if third else 35 if sun_pair else 25
+        count = 5 if third else 35 if sun_pair else 72 if reel else 25
         if sun_pair:
             cmd.append("-CanopyWalkLight")
         if floor or regions or groves:
@@ -300,7 +329,7 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                     f"100,CsvProfile FRAMES={24*(duration-2)}",
                     "-csvExecCmds=" + ",".join(commands)])
         if living:
-            cmd.append(TRIAL_FLAGS[living])
+            cmd.extend(TRIAL_FLAGS[living].split())
     elif third or reverse or depth_stops:
         raise ValueError("Select a crossing")
     elif canopy or hidden or living:
@@ -369,10 +398,13 @@ if __name__ == "__main__":
     p.add_argument("--hidden", action="store_true")
     forms = p.add_mutually_exclusive_group()
     forms.add_argument("--living", action="store_true")
+    forms.add_argument("--shoulder", action="store_const", const=5, dest="living")
+    forms.add_argument("--shoulder-sugar", action="store_const", const=6, dest="living")
     forms.add_argument("--palmate", action="store_const", const=4, dest="living")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
     p.add_argument("--no-drift", action="store_true", help="Diagnostic crossing with the Zephyr particle budget disabled on all four passes")
+    p.add_argument("--reel",action="store_true",help="Two 24 Hz Pines clips with ordinary airborne motion")
     p.add_argument("--regions", action="store_true", help="Classify stops using the registered tree population")
     p.add_argument("--groves", choices=("control","slope"), help="Inspect additional sheltered saplings on the unchanged inland stand")
     p.add_argument("--floor", choices=("control","local"), help="Compare existing plant heights at fixed anchors")
@@ -383,4 +415,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel)

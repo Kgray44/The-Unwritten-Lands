@@ -47,7 +47,9 @@ inline void CrownClock(const AIsland& Island,const TArray<TWeakObjectPtr<UMateri
         return Out;
     }();
     const uint64 F=GFrameCounter;
-    const bool Sample=Schedule.Walk ? (F>=792 && F<=1492) : Schedule.Frames.Contains(F);
+    static const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("CanopyReel"));
+    const bool Sample=Schedule.Walk ? (F>=792 && F<=1492) :
+        Schedule.Frames.Contains(F) || (Reel && !Schedule.Frames.IsEmpty() && F>=1130 && F<=1235);
     if (Schedule.Walk==AtView || !Sample || Island.GetNetMode()!=NM_Standalone || Island.Digest!=0x845b1ddbu ||
         Island.Recipe.ForestVersion!=2) return;
     if (AtView)

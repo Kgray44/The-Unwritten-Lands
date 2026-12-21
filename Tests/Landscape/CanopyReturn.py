@@ -55,7 +55,7 @@ def read_walk(log):
     first, area, side, start, moves, stops = ROUTES[arm]
     n = len(moves)
     need(back in (0, 1), "direction")
-    need(cross['treatment'] in ('0','1','2','3','4'), 'invalid request')
+    need(cross['treatment'] in ('0','1','2','3','4','5','6'), 'invalid request')
     expect(cross, digest="845b1ddb", first=first, last=first+n)
     expect(begin, digest="845b1ddb", survey=area, reverse=back, parents=STAMP, metres=n*4, side=side)
     expect(ready, probes=16*n+1)
