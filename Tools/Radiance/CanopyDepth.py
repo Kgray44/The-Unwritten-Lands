@@ -244,6 +244,8 @@ def review(pairs,archived=False,wind=False):
         row=dict(f=f,station=ref["station"],mode=label)
         if "stand" in ref and "stand" not in mismatch:
             row["stand"]=ref["stand"]
+        if "drift" in ref and "drift" not in mismatch:
+            row["drift"]=ref["drift"]
         if wind:
             if "crown" not in ref or archived:
                 raise ValueError("a separate forest-wind experiment needs measured crown controls")
@@ -376,6 +378,14 @@ def distribution(rows,trial):
     return result
 
 
+def drift_control(data):
+    off=bool(re.search(r"(?i)(?<!\S)-ZephyrOff(?=\s|$)",data))
+    matches=re.findall(r"ZEPHYR_CONTROL budget=(\d+) disabled=(\d+) ",data)
+    if matches!=([("0","1")] if off else [("24","0")]):
+        raise ValueError("missing or inconsistent airborne debris control")
+    return "disabled" if off else "ordinary"
+
+
 def crossing(path,visible,candidate,wind=False):
     """Bind submitted depth to the crossing, independent of the Golden trail labels."""
     data=Path(path).read_text(errors="replace")
@@ -386,6 +396,9 @@ def crossing(path,visible,candidate,wind=False):
         raise ValueError("unconfirmed sunlight walk")
     route.check_crossing(data,name,bool(back),False,candidate,solar)
     plots=stands(data,route,bool(back))
+    drift=drift_control(data) if wind or "-zephyroff" in data.lower() else None
+    if drift=="disabled" and not wind:
+        raise ValueError("particle-free controls require the crown clock")
     views=route.sampled_views(data,solar)
     frames=[v[0] for v in views]
     route.check_upward(data,frames,not visible,candidate,solar)
@@ -400,6 +413,8 @@ def crossing(path,visible,candidate,wind=False):
             raise ValueError("Expected unmodified crossing camera")
         if plots:
             ref["stand"]=plots[n]
+        if drift:
+            ref["drift"]=drift
         ref["station"]=name+back+n+{1:"",5:"-toward",6:"-away"}[b]
         if b==1:
             if abs(numbers(ref["aim"],3)[0]-88)>.001:

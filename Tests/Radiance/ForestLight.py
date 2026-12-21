@@ -170,7 +170,9 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False):
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False):
+        floor=None, regions=False, no_drift=False):
+    if no_drift and not (crossing and depth_stops and canopy_wind):
+        raise ValueError("Isolate airborne debris only on wind-checked depth crossings")
     if (floor or regions) and not crossing:
         raise ValueError("Stand controls need a crossing")
     if floor and (floor not in ("control","local") or living or depth_stops or sun_pair):
@@ -244,6 +246,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             cmd.append("-CanopyWalkLight")
         if floor or regions:
             cmd.append("-LivingCanopyRegions")
+        if no_drift:
+            cmd.append("-ZephyrOff")
         if floor:
             cmd.extend(("-LivingCanopyFloor", "-WoodlandFloorWitness"))
             if floor=="control":
@@ -293,6 +297,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
         for tag in ("RAD_SUN", "RAD_FIELD", "RAD_FOG", "RAD_CLOUD", "RAD_VIEW"):
             print(re.findall(tag + r" .*", data)[-1])
     if crossing:
+        if no_drift and data.count("ZEPHYR_CONTROL budget=0 disabled=1 ")!=1:
+            raise RuntimeError("Unconfirmed airborne debris control")
         check_crossing(data, crossing, reverse, third, living, sun_pair)
         if floor or regions:
             check_regions(data,reverse,floor)
@@ -320,6 +326,7 @@ if __name__ == "__main__":
     forms.add_argument("--living", action="store_true")
     forms.add_argument("--sugar", action="store_const", const=3, dest="living")
     forms.add_argument("--mantle", action="store_const", const=2, dest="living")
+    p.add_argument("--no-drift", action="store_true", help="Diagnostic crossing with the Zephyr particle budget disabled on all four passes")
     p.add_argument("--regions", action="store_true", help="Classify stops using the registered tree population")
     p.add_argument("--floor", choices=("control","local"), help="Compare existing plant heights at fixed anchors")
     p.add_argument("--sun-pair", action="store_true", help="Add views toward and away from the direct sun")
@@ -329,4 +336,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift)

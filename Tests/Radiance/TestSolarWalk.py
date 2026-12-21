@@ -75,6 +75,15 @@ class Solar(unittest.TestCase):
         with self.assertRaises(ValueError):
             cd.distribution(rows[1:],True)
 
+    def test_airborne_control(self):
+        enabled="ZEPHYR_CONTROL budget=24 disabled=0 material=M"
+        off="ZEPHYR_CONTROL budget=0 disabled=1 material=M"
+        self.assertEqual(cd.drift_control(enabled),"ordinary")
+        self.assertEqual(cd.drift_control("-ZephyrOff "+off),"disabled")
+        for bad in ("",off,enabled+enabled,"-ZephyrOff "+enabled,"-ZephyrOff "+off+off):
+            with self.assertRaises(ValueError):
+                cd.drift_control(bad)
+
     def test_region_registration(self):
         route=cd.crossing_route()
         lines=["-LivingCanopyRegions ","CANOPY_REGIONS enabled=1 snapshot=7a44f0a524e30890 total=8922"]
