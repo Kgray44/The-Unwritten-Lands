@@ -469,8 +469,8 @@ struct FSurveyWalk
                 Owner.Init(INDEX_NONE,GridType::N*GridType::N);
                 LocalBase=Owner;
             }
-            TArray<FVector> P;
-            TArray<int32> F;
+            TArray<FVector> P,Rim;
+            TArray<int32> F,Sides;
             P.Reserve(16*289);
             F.Reserve(16*1536);
             while (Next<Side*Side)
@@ -478,7 +478,7 @@ struct FSurveyWalk
                 if (FPlatformTime::Seconds()>=Until) return true;
                 const int X=4*(Next%Side),Y=4*(Next/Side);
                 ++Next;
-                P.Reset(); F.Reset();
+                P.Reset(); F.Reset(); Rim.Reset(); Sides.Reset();
                 for (int J=Y;J<Y+4;++J) for (int I=X;I<X+4;++I)
                 {
                     if (!Shape.Grid.Dense(I,J)) continue;
@@ -499,18 +499,17 @@ struct FSurveyWalk
                         const int K=First+V*17+U;
                         F.Append({K,K+17,K+1,K+18,K+1,K+17});
                     }
-                    // Keep the character on cooked ground. Append the rim only
-                    // after this cell's face indices so Locate stays exact.
+                    // The invisible play boundary blocks the pawn alone.
+                    // Keep it out of both sight traces and terrain addresses.
                     if (Fence)
                     {
                         const auto Edge=[&](int A,int Step){
                             for (int L=0;L<16;++L)
                             {
-                                const int U=A+L*Step,V=U+Step,W=P.Num();
+                                const int U=A+L*Step,V=U+Step,W=Rim.Num();
                                 const FVector Top(0.,0.,1800.);
-                                const FVector C=P[U]+Top,D=P[V]+Top;
-                                P.Add(C); P.Add(D);
-                                F.Append({U,V,W,W,V,W+1});
+                                Rim.Append({P[U],P[V],P[U]+Top,P[V]+Top});
+                                Sides.Append({W,W+1,W+2,W+2,W+1,W+3});
                             }
                         };
                         if (!Shape.Grid.Dense(I-1,J)) Edge(First,17);
@@ -530,6 +529,7 @@ struct FSurveyWalk
                 Piece->SetCollisionResponseToAllChannels(ECR_Ignore);
                 Piece->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
                 Piece->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+                if (Fence) Piece->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
                 Piece->SetGenerateOverlapEvents(false);
                 Piece->bUseAsyncCooking=false;
                 Piece->bUseComplexAsSimpleCollision=true;
@@ -538,6 +538,24 @@ struct FSurveyWalk
                 if (!Piece->IsRegistered() || !Piece->IsPhysicsStateCreated() ||
                     !Piece->GetComponentLocation().Equals(WorldOrigin,.001)) return false;
                 Pieces.Add(Piece);
+                if (!Sides.IsEmpty())
+                {
+                    auto* Limit=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
+                    Limit->SetAbsolute(true,true,true);
+                    Limit->SetWorldLocation(WorldOrigin);
+                    Limit->SetCanEverAffectNavigation(false);
+                    Limit->SetVisibility(false);
+                    Limit->SetCollisionObjectType(ECC_WorldStatic);
+                    Limit->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                    Limit->SetCollisionResponseToAllChannels(ECR_Ignore);
+                    Limit->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+                    Limit->SetGenerateOverlapEvents(false);
+                    Limit->bUseAsyncCooking=false;
+                    Limit->bUseComplexAsSimpleCollision=true;
+                    Limit->CreateMeshSection_LinearColor(0,Rim,Sides,{},{},{},{},true);
+                    Limit->RegisterComponent();
+                    if (!Limit->IsRegistered() || !Limit->IsPhysicsStateCreated()) return false;
+                }
             }
             return Pieces.Num()>0;
         }
