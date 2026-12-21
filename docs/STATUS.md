@@ -10,6 +10,8 @@
 
 **PASS · Lower plant geometry checks** · `08ac2d34` separates the 8,922 existing root positions and 2,617 woody plants from 86,151 ground holds whose plant heights are unknown. The accelerated calculation matched all 128 sampled exhaustive checks. The smallest measured room above an archived ground anchor was 5.714 m. This is a terrain measurement. Registered mesh tops and branch permissions remain unverified.
 
+**PASS · Offline membership replay** · The new editor survey reads the original Wildwood tree groups, terrain, regional profiles and lower meshes to select candidate branches. The reader recovered both original group fingerprints and 1,260 physical mappings from an archived roster with synthetic choices. It rejected 12 altered layouts. The survey cannot replace trees or change a save.
+
 **NOT RUN · Larger upper branches** · The detached survey preserves each original tree, trunk index and source ordinal in the proposed render groups. A branch may not change the surviving trees’ leaf pattern or wind timing. The isolated material calibration, complete clearance survey, in-world registration and packed instance verification are still pending. [Reproduction notes](returns/Verdant/Biosphere/Reiteration.md).
 
 ## Post wires in Windward

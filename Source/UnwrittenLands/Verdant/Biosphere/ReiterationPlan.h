@@ -111,6 +111,11 @@ class Plan
             !(r.Growth.Maturity>=0. && r.Growth.Maturity<=1. && r.Growth.Exposure>=0. && r.Growth.Exposure<=1.))
             return false;
         std::optional<Offer> best;
+        // The offline replay records even sectors which lose the first
+        // overlap check. The live reader needs cells only on the best sector.
+        bool allCells=Key.SurveyOnly;
+        if constexpr (requires{host.IncludeBlockedCells();})
+            allCells=allCells && host.IncludeBlockedCells();
         Cells census;
         Cover shape;
         for (unsigned k=0;k<8;++k)
@@ -123,7 +128,7 @@ class Plan
             const Offer a{owner,p,k,*fork,score,.65*r.Growth.Maturity-.17*r.Growth.Exposure+.18*score};
             if (!std::isfinite(score) || !shape.Set(a)) return false;
             // Retain every tip sample in the survey, including failed sectors.
-            if (Key.SurveyOnly)
+            if (allCells)
             {
                 if (!census.Sample(base,shape)) return false;
                 host.CellsAt(Key,a,census.Read());
@@ -154,7 +159,7 @@ class Plan
         ++Counts.Candidates;
         const auto& a=*best;
         if (!shape.Set(a) || !census.Sample(base,shape)) return false;
-        if (!Key.SurveyOnly) host.CellsAt(Key,a,census.Read());
+        if (!allCells) host.CellsAt(Key,a,census.Read());
         // Freeze one direction before the opening, relief and host vetoes.
         // A declined branch neither retries nor displaces the next tree.
         if (census.Open) {++Counts.Open;host.Report(Key,a,Result::Opening);return true;}

@@ -278,7 +278,9 @@ def check_crossing(data, crossing, reverse, third, living, sun_pair=False, ordin
 
 def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hidden=False, living=False,
         crossing=None, reverse=False, third=False, depth_stops=None, canopy_wind=False, sun_pair=False,
-        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False, clearance=False, phase_gpu=False):
+        floor=None, regions=False, no_drift=False, groves=None, reel=False, pace=False, ordinal=False, clearance=False, phase_gpu=False, growth=False):
+    if growth and not clearance:
+        raise ValueError("Use --growth with --clearance for the registered Palmate survey")
     if phase_gpu and (living != 4 or not crossing or not canopy_wind or not depth_stops or not regions
                       or any((clearance, hidden, third, groves, sun_pair, pace, reel, floor))):
         raise ValueError("Use --phase-gpu on a separate visible Palmate crossing with wind and depth")
@@ -416,6 +418,8 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
             cmd.append('-OrdinalMaple')
         if clearance:
             cmd.append('-LivingCanopyClearance')
+            if growth:
+                cmd.append('-MapleGrowth')
         if phase_gpu:
             cmd.append('-MaplePhaseGPU')
     elif third or reverse or depth_stops:
@@ -461,7 +465,11 @@ def run(key, arm, realtime, ev=None, light="day", crystal=None, canopy=None, hid
                 raise RuntimeError("Missing plant measurement command")
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"Verdant"/"Biosphere"))
             from BranchFloor import registered
-            registered(data)
+            gaps=registered(data)
+            if growth:
+                from BranchFloor import selected
+                layout=selected(data, gaps)
+                print("Growth survey, provisional only",len(layout))
         if pace:
             mesh="SM_Palmate_Vault" if pace=="field" else "SM_Bankwood_Vault"
             if (data.count(f"key=11202 code=202 mesh={mesh} parent=M_SunleafMaple n=955 read=955 pose=a419bd53 same=1 ")!=1
@@ -502,6 +510,7 @@ if __name__ == "__main__":
     forms.add_argument("--shoulder", action="store_const", const=5, dest="living")
     forms.add_argument("--shoulder-sugar", action="store_const", const=6, dest="living")
     p.add_argument("--phase-gpu", action="store_true", help="Read the original or custom maple phase from GPU Scene, exclude from timing")
+    p.add_argument("--growth", action="store_true", help="Compare provisional branch directions against the registered Palmate stand")
     p.add_argument("--clearance", action="store_true", help="Measure lower registered plant envelopes, exclude from timing")
     p.add_argument("--ordinal-maple", action="store_true", help="Verify original variation through custom data slot zero")
     forms.add_argument("--palmate", action="store_const", const=4, dest="living")
@@ -520,4 +529,4 @@ if __name__ == "__main__":
     p.add_argument("--depth-stops", metavar="REHEARSAL", help="Measure the five upward views and any requested sunlight pairs")
     args = p.parse_args()
     run(args.key, args.arm, args.realtime, args.ev, args.light, args.crystal, args.canopy, args.hidden, args.living,
-        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple, args.clearance, args.phase_gpu)
+        args.crossing, args.reverse, args.third, args.depth_stops, args.canopy_wind, args.sun_pair, args.floor, args.regions, args.no_drift, args.groves, args.reel, args.pace, args.ordinal_maple, args.clearance, args.phase_gpu, args.growth)

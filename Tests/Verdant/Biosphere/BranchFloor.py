@@ -166,6 +166,70 @@ def registered(data):
     return gaps
 
 
+def selected(data,gaps):
+    """Recover the provisional layout from an all-stand, read-only placement pass."""
+    for marker in ("WOODLAND_PALMATE active=1 snapshot=7a44f0a524e30890 lists=1",
+                   "CANOPY_REGIONS enabled=1 snapshot=7a44f0a524e30890 total=8922",
+                   "WILDWOOD_FOREST digest=845b1ddb trees=8922 bodies=8594 outside=8598 groups=13 ids=2f28620e5b94821d",
+                   "LANDSCAPE ready trees=8594 total=81399 groups=77","WOODLAND_FORK_DONE "):
+        if data.count(marker)!=1:
+            raise ValueError("missing or duplicate input "+marker)
+    report,=re.findall(r"WOODLAND_FORK_DONE directions=10080 stem=(\d+) head=(\d+) lower=(\d+) proposals=(\d+) "
+                       r"opening=(\d+) ground=(\d+) map=(\d+) contested=(\d+) provisional=(\d+) draws=(\d+) live=0\r?$",data,re.M)
+    stem,head,lower,count,*tail=map(int,report)
+    results=dict(zip((0,1,2,5,6),tail[:-1]))
+    if sum(results.values())!=count or not count<=10080-stem-head-lower<=8*count:
+        raise ValueError("inconsistent nomination counts")
+    nominations={}
+    for record in re.findall(r"WOODLAND_FORK id=(\d+) key=(1120[23]) ordinal=(\d+) carrier=(\d+) sector=([0-7]) result=([01256])\r?$",data,re.M):
+        tree,key,ordinal,body,sector,result=map(int,record)
+        if tree in nominations or gaps.get((tree,sector),0.)<=0:
+            raise ValueError("duplicate donor or blocked sector")
+        nominations[tree]=(key,ordinal,body,sector,result)
+        results[result]-=1
+    if any(results.values()) or len(nominations)!=data.count("WOODLAND_FORK "):
+        raise ValueError("lost proposal")
+    by_key={11202:[],11203:[]}
+    seen=set()
+    staged={}
+    original={11202:"SM_Palmate_Vault",11203:"SM_Scaffold_Reach"}
+    prefix={11202:"SM_PalmarRelease_Vault",11203:"SM_Reiteration_Reach"}
+    pattern=(r"WOODLAND_FORK_BATCH id=(\d+) key=(1120[23]) ordinal=(\d+) row=(\d+) carrier=(\d+) "
+             r"mesh=(\w+) index=(\d+)\r?$")
+    for record in re.findall(pattern,data,re.M):
+        tree,key,ordinal,row,body=map(int,record[:5])
+        mesh,index=record[5],int(record[6])
+        if tree in seen or (tree,0) not in gaps:
+            raise ValueError("unexpected staged tree")
+        seen.add(tree)
+        by_key[key].append((tree,row,body,key,ordinal))
+        want=original[key]
+        proposal=nominations.get(tree)
+        if proposal:
+            if proposal[:3]!=(key,ordinal,body):
+                raise ValueError("changed parent")
+            if proposal[4]==6:
+                want=prefix[key]+str(proposal[3])
+        bucket=staged.setdefault(mesh,[])
+        if want!=mesh or len(bucket)!=index or (bucket and bucket[-1]>=ordinal):
+            raise ValueError("wrong staged mesh or row")
+        bucket.append(ordinal)
+    if (len(seen)!=1260 or data.count("WOODLAND_FORK_BATCH ")!=1260 or len(staged)!=tail[-1] or
+        not seen.issuperset(nominations) or data.rindex("WOODLAND_FORK_BATCH ")>data.index("WOODLAND_FORK_DONE ") or
+        data.index("WOODLAND_FORK_DONE ")>data.index("WOODLAND_HEADROOM_DONE ")):
+        raise ValueError("incomplete batch plan")
+    for key,size,expected in ((11202,955,0xc850a296287b78e0),(11203,305,0x99129e33b395d688)):
+        digest=14695981039346656037
+        if len(by_key[key])!=size:
+            raise ValueError("incomplete membership")
+        for member in sorted(by_key[key],key=lambda item:item[-1]):
+            for value in member:
+                digest=((digest^value)*1099511628211)&0xffffffffffffffff
+        if digest!=expected:
+            raise ValueError("different physical membership")
+    return {tree:p[3] for tree,p in nominations.items() if p[4]==6}
+
+
 if __name__=="__main__":
     cli=argparse.ArgumentParser()
     cli.add_argument("archive",type=Path)
@@ -173,7 +237,13 @@ if __name__=="__main__":
     cli.add_argument("--registered",type=Path)
     args=cli.parse_args()
     if args.registered:
-        gaps=registered(args.registered.read_text(encoding="utf8",errors="replace"))
+        data=args.registered.read_text(encoding="utf8",errors="replace")
+        gaps=registered(data)
+        if "WOODLAND_FORK" in data or "-MapleGrowth" in data:
+            provisional=selected(data,gaps)
+            print("provisional",len(provisional),"no live changes")
+            for tree in args.inspect:
+                print("sector",tree,provisional.get(tree))
         print("registered bounds",len(gaps),"refine",sum(g<=0 for g in gaps.values()),
               "no overlap",sum(g==999 for g in gaps.values()),"minimum",min(gaps.values()))
         for tree in args.inspect:

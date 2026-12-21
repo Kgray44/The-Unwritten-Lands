@@ -29,6 +29,7 @@
 #include "Verdant/Biosphere/SugarStand.h"
 #include "Verdant/Biosphere/ShoulderStand.h"
 #include "Verdant/MaplePhase.h"
+#include "Verdant/UpperInputs.h"
 #include <string_view>
 #include "Misc/Crc.h"
 #include "Verdant/BankReadback.inl"
@@ -438,6 +439,12 @@ bool AIsland::PlantWildwood()
     const bool ShoulderRequest=Forest::ReviewLayer(TEXT("ShoulderCanopy"));
     const bool OrdinalRequest=Forest::ReviewLayer(TEXT("OrdinalMaple"));
     Forest::FMapleCalibration Calibration;
+    TSharedPtr<Forest::FUpperInputs> SurveyInputs;
+    if (Forest::ReviewLayer(TEXT("MapleGrowth")) && Forest::ReviewLayer(TEXT("LivingCanopyClearance")) &&
+        PalmateRequest && !ShoulderRequest && !OrdinalRequest && LocalRegions &&
+        Forest::ReviewLayer(TEXT("O11CanopyAudit")) && Recipe.BankEdition==0 && Recipe.ForestVersion==2 &&
+        Recipe.Seed==204 && Digest==0x845b1ddbu)
+        SurveyInputs=MakeShared<Forest::FUpperInputs>();
     TSharedPtr<Forest::FMapleReadback> PhaseAudit;
     if (Forest::ReviewLayer(TEXT("MaplePhaseGPU")) && PalmateRequest && !ShoulderRequest &&
         Forest::ReviewLayer(TEXT("LivingCanopyWalk")) && Forest::ReviewLayer(TEXT("O11CanopyAudit")) &&
@@ -751,6 +758,8 @@ bool AIsland::PlantWildwood()
                 const bool Same=Group->GetStaticMesh()==Display && Group->GetMaterial(0)==Mat;
                 if (PhaseGroup && (!Same || TreeParent!=WindMasters[1] || ReadCount!=Rows.Num() ||
                     !Calibration.Read(*Group,DisplayKey,PoseCrc,SourceSeed))) return false;
+                if (SurveyInputs && Same && ReadCount==Rows.Num() && !SurveyInputs->Draws.Contains(DisplayKey))
+                    SurveyInputs->Draws.Add(DisplayKey,Group);
                 if (PhaseAudit && Moving && Family==1)
                     PhaseAudit->Draws.Add(Forest::FMapleReadback::FDraw{
                         Group,Display,Mat,DisplayKey,SourceSeed,Rows.Num(),{},{}});
@@ -1165,6 +1174,14 @@ bool AIsland::PlantWildwood()
     WoodlandParents=Parents;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     CanopyRegions=MoveTemp(LocalRegions);
+    if (SurveyInputs && SugarRead && Certified && DisplayOrder.Num()==8922 && SurveyInputs->Draws.Num()==22)
+    {
+        SurveyInputs->World=WorldId;
+        SurveyInputs->Identity=Identity;
+        SurveyInputs->Order=MoveTemp(DisplayOrder);
+        SurveyInputs->Holds=MoveTemp(Masks);
+        UpperInputs=MoveTemp(SurveyInputs);
+    }
 #endif
     if (Midstory && Certified)
     {

@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/Arbor/Reiteration.h"
 #include "../Verdant/Biosphere/BeltMix.h"
+#include "GrowthSurvey.h"
 
 // Measurement only. World-aligned 2 m cells can overreport conflicts.
 // This cannot grant a limb or substitute for the packed-instance checks.
@@ -21,6 +22,7 @@ struct FBranchFloor
     };
     TArray<FGroup> Groups;
     TArray<double> Top;
+    TUniquePtr<Upper::FSurvey> Survey;
     int BatchIndex=0,Ordinal=0,Young=0,Older=0,Rows=0,Vaults=0,Reaches=0;
     bool Finished=false;
     const Verdant::Biosphere::Woodland::BeltMix* Source=nullptr;
@@ -76,7 +78,7 @@ struct FBranchFloor
     void Step(const Stand& S)
     {
         if (Finished) return;
-        const auto* A=S.Owner.Get();
+        auto* A=S.Owner.Get();
         if (!A || S.Digest!=0x845b1ddbu || A->GetNetMode()!=NM_Standalone ||
             A->Recipe.ForestVersion!=2 || !A->ReadyCanopy() || A->ReadyCanopy()->Snapshot()!=0x7a44f0a524e30890ull ||
             !A->MidstoryStand || A->MidstoryStand->Rows().size()!=8922 ||
@@ -85,6 +87,11 @@ struct FBranchFloor
         if (Top.IsEmpty())
         {
             Source=A->MidstoryStand.Get();
+            if (Verdant::Wildwood::ReviewLayer(TEXT("MapleGrowth")))
+            {
+                if (!A->UpperInputs || !A->CanopyRegions) return Stop(12);
+                Survey=MakeUnique<Upper::FSurvey>();
+            }
             Top.Init(-1.e6,Side*Side);
         }
         if (Source!=A->MidstoryStand.Get()) return Stop(2);
@@ -140,12 +147,23 @@ struct FBranchFloor
             if (!Row.Slope || (T.Form!=202 && T.Form!=203)) continue;
             (T.Form==202 ? Vaults : Reaches)++;
             FString Values;
+            auto* Room=Survey ? &Survey->LowerRoom.FindOrAdd(T.Id) : nullptr;
             for (unsigned K=0;K<8;++K)
-                Values+=FString::Printf(TEXT("%s%.5f"),K ? TEXT(",") : TEXT(""),Gap(T,K));
+            {
+                const double Z=Gap(T,K);
+                if (Room) Room->Add(Z);
+                Values+=FString::Printf(TEXT("%s%.5f"),K ? TEXT(",") : TEXT(""),Z);
+            }
             UE_LOG(LogTemp,Display,TEXT("WOODLAND_HEADROOM id=%llu group=%u gaps=%s"),uint64(T.Id),11000u+T.Form,*Values);
             --Remaining;
         }
         if (Rows!=8922) return;
+        if (Survey)
+        {
+            if (!Survey->Tick(*A,*this)) return Stop(13);
+            if (!Survey->Done) return;
+            Survey.Reset();
+        }
         int N=0;
         for (int I=0;I<Count;++I)
         {
