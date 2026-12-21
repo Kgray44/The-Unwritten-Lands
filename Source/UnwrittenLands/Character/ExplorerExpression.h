@@ -267,6 +267,8 @@ private:
 #if UE_BUILD_DEVELOPMENT
     friend struct FExplorerCutterRig;
     TSharedPtr<struct FExplorerCutterRig> Cutter;
+    friend struct FExplorerSpoolRig;
+    TSharedPtr<struct FExplorerSpoolRig> Spool;
 #endif
     UFUNCTION()
     void OnRep_Expression(const FExplorerGestureState& Previous);

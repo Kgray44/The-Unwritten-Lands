@@ -102,10 +102,11 @@ void AWayfinderHUD::DispatchDevices()
             (I==int32(Action::Next) && (CoreEdges&2));
         if (!Selected && !PC.WasInputKeyJustPressed(Keys[I])) continue;
         GroundEntry.Reset();
-        if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed) CancelDevice();return;}
+        if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed || InspectingCable()) CancelDevice();return;}
         Press=I;
     }
-    if (Armed)
+    const bool Reading=InspectingCable();
+    if (Armed || Reading)
     {
         // Require fresh edges. Holding Enter through Delete cannot approve
         // a later quote. A second command in the same pass cancels it.
@@ -125,7 +126,7 @@ void AWayfinderHUD::DispatchDevices()
         PC.WasInputKeyJustPressed(EKeys::Six) || PC.WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick) ||
         FFieldAccess::Read(PC).BlocksNewInteraction())
     {
-        if (Held || Mouse.Start || Armed) CancelDevice();
+        if (Held || Mouse.Start || Armed || Reading) CancelDevice();
         return;
     }
     const auto* Pawn=PC.GetCharacter();
@@ -154,10 +155,15 @@ void AWayfinderHUD::DispatchDevices()
         // Place, cancel, rotate left/right, align, move, remove.
         constexpr int32 Command[]={0,-1,4,6,2,3,5,-1};
         static_assert(UE_ARRAY_COUNT(Command)==int32(Action::Cancel));
-        if (Command[Press]>=0) ConstructionInput(Command[Press]);
+        if (Press>=0 && Press<int32(UE_ARRAY_COUNT(Command)) && Command[Press]>=0) ConstructionInput(Command[Press]);
         return;
     }
     if (!DeviceReady()) { CancelDevice(); return; }
+    if (Reading && Press>int32(Action::Cancel))
+    {
+        if (!FScreenshotRequest::IsScreenshotRequested()) CutterInput(Action(Press));
+        return;
+    }
     if (Armed)
     {
         if (Press==int32(Action::Start)) { CancelDevice(); return; }

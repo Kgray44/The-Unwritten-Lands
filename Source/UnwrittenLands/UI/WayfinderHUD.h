@@ -101,6 +101,7 @@ private:
     bool DeviceAdjusting() const;
     bool CutterInput(WayfinderII::EDeviceInput Action);
     bool CutterActive() const;
+    bool InspectingCable() const;
     TWeakObjectPtr<APlayerController> CutterOwner;
     void PutAwayCutter();
     void AdjustDevice(bool Released);

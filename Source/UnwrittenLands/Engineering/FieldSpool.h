@@ -1,6 +1,7 @@
 #pragma once
 // Included after the field equipment host. All coordinates here are world cm.
 // This transient owner never writes an island, registration or waymark.
+#include "../Character/ExplorerSpool.h"
 #include "CableDrag.h"
 #include "CableCircuit.h"
 #include "CableArt.h"
@@ -115,13 +116,35 @@ struct Run
         Driver=&PC; Walker=PC.GetCharacter();
         return Root->IsRegistered() && Valid();
     }
+    bool Carrying=false;
+    void PutAway()
+    {
+        if (Carrying && Driver.IsValid()) ExplorerSpool::Stow(*Driver.Get(),Id);
+        Carrying=false;
+    }
     void Destroy()
     {
+        PutAway();
         Model.Clear();
         if (Actor.IsValid()) Actor->Destroy();
         Actor.Reset();
     }
     const C::Path& Route() const {return Closed ? *Terminals.Routed() : Roll.Read();}
+    // Measured stock on the ground only. The reel owner adds the exposed
+    // lead to the hand once. A rejected drag falls back to the laid path.
+    bool FeedPoint(double& PaidCm,FVector& EndWorldCm) const
+    {
+        PaidCm=0.; EndWorldCm=FVector::ZeroVector;
+        if (Closed || !Editing || !Valid()) return false;
+        const auto* Preview=Grab.Preview();
+        const auto& Path=Preview ? *Preview : Route();
+        if (Path.Ticket!=Id || Path.Count<0 || Path.Count>C::Path::Max) return false;
+        const auto End=World(Path.Pins[Path.Count].At);
+        const double Total=Path.TotalCm();
+        if (End.ContainsNaN() || !FMath::IsFinite(Total) || Total<0. || Total>2400.+1.e-8) return false;
+        PaidCm=Total; EndWorldCm=End;
+        return true;
+    }
     int Count() const
     {
         const auto* Stock=std::get_if<C::Recipe>(&Route().Stock);
@@ -143,10 +166,10 @@ struct Run
         if (Scene->LineTraceSingleByChannel(Other,A,B,ECC_Pawn,Q) && (!One || Other.Time<H.Time)) H=Other;
         return H.bBlockingHit && !H.bStartPenetrating;
     }
-    bool Sight(FVector Camera,FVector Point) const
+    bool Sight(FVector Camera,FVector Point,bool Placement=false) const
     {
         const FVector Eye=Walker->GetPawnViewLocation();
-        if (Point.ContainsNaN() || (Point-Eye).Size()>350.) return false;
+        if (Point.ContainsNaN() || (!Placement && (Point-Eye).Size()>350.)) return false;
         if (Socket.Stud)
         {
             const auto Rig=Ground.Pin();
@@ -163,9 +186,9 @@ struct Run
     bool Survey(FVector Camera,FVector Dir,Contact& Out) const
     {
         FHitResult H;
-        if (!Hit(Camera,Camera+Dir*(350.+FVector::Dist(Camera,Walker->GetPawnViewLocation())),H) ||
+        if (!Hit(Camera,Camera+Dir*FieldDeviceDetail::SurveyCm,H) ||
             !H.GetComponent() || !H.GetComponent()->IsRegistered() || !H.ImpactNormal.IsNormalized() ||
-            !Sight(Camera,H.ImpactPoint)) return false;
+            !Sight(Camera,H.ImpactPoint,true)) return false;
         auto* Body=H.GetComponent();
         const bool Tree=Body==Land->WildwoodCarrier();
         if (Tree && H.Item<0) return false;
@@ -360,7 +383,7 @@ public:
             if (!Driver->ProjectWorldLocationToScreen(A+Up,Adjacent,true)) return C::Projected{};
             return C::Projected{Pixel.X,Pixel.Y,Depth,Depth,1./FMath::Max(.001,(Adjacent-Pixel).Size())};
         };
-        return Pick.PressScreen(Route(),Bodies,Centre,9.,Project) && Sight(Camera,World(Pick.Selection()->At));
+        return Pick.PressScreen(Route(),Bodies,Centre,9.,Project) && Sight(Camera,World(Pick.Selection()->At),true);
     }
     double BankGap=0.,BankDepth=0.;
     int BankAt(FVector Camera,FVector Dir,int& Core)
@@ -498,7 +521,7 @@ public:
             return V;
         }
         if (Route().Ticket) V.OriginCm=World(Route().Pins[Route().Count].At);
-        if (!GroundHit) {V.Reason=TEXT("Aim at a reachable solid surface");return V;}
+        if (!GroundHit) {V.Reason=TEXT("Aim at visible ground, rock or a tree");return V;}
         V.AimCm=World(Observed.Seat.Mount.At);
         V.Subject=Observed.Seat.Mount.Id;
         C::Pivot Seat;
@@ -509,10 +532,31 @@ public:
         Allow(V,Seat.Clip ? TEXT("Fit cable clip") : Route().Ticket ? TEXT("Lay ground point") : TEXT("Start roll"));
         return V;
     }
+    void ShowRoll()
+    {
+#if UE_BUILD_DEVELOPMENT
+        // Only open drafts presented to the owning player can draw a reel.
+        // Splits and staged replacements never pass through this branch.
+        if (Closed || !Editing || !Valid()) {PutAway();return;}
+        auto& PC=*Driver.Get();
+        if (!Carrying)
+        {
+            const auto Coat=Count()==1 ? FLinearColor(.89f,.199f,.022f,.60f) : FLinearColor(.027f,.055f,.061f,.66f);
+            Carrying=ExplorerSpool::Equip(PC,Id,Route().RadiusCm(),Coat);
+            if (!Carrying) return;
+        }
+        FVector End;
+        double Paid=0.;
+        const bool Point=FeedPoint(Paid,End);
+        if ((!Point && Route().Ticket) || !ExplorerSpool::Feed(PC,Id,Paid,Point ? &End : nullptr))
+            PutAway();
+#endif
+    }
     View Paint()
     {
         if (Painted==GFrameCounter && Last.Ticket && Last.Binding==Binding) return Last;
         Last=Read();
+        if (!Closed) ShowRoll();
         Painted=GFrameCounter;
         return Last;
     }
@@ -536,7 +580,7 @@ public:
         FVector Camera,Dir;
         const auto* G=Grab.Selection();
         if (!G || !Matches(Seen) || Seen.Subject!=uint64(G->Span+1) || !Ray(Camera,Dir) ||
-            !Sight(Camera,GrabOrigin) || !Anchored()) return Denied(TEXT("Cable grip lost"));
+            !Sight(Camera,GrabOrigin,true) || !Anchored()) return Denied(TEXT("Cable grip lost"));
         Last={};
         FVector2D Cursor,Held;
         if (!Driver->ProjectWorldLocationToScreen(Camera+Dir*120.,Cursor,true) ||
@@ -569,13 +613,14 @@ public:
         if (!Ray(Camera,Dir) || !Anchored()) return Denied(TEXT("Surface lost"));
         if (Cmd==Action::Wire)
         {
-            if (!Route().Count || !Sight(Camera,World(Route().Pins[Route().Count].At)))
-                return Denied(TEXT("Step back within reach of the last point"));
+            if (!Route().Count || !Sight(Camera,World(Route().Pins[Route().Count].At),true))
+                return Denied(TEXT("Keep the last point in sight"));
             if (!Roll.Finish(Id,*this)) return Denied(TEXT("Lay a clear span first"));
+            PutAway();
             Selected=1; Number=1;
             Binding=Key();
             if (!Refit(Route())) return Denied(TEXT("Could not display ends"));
-            return {true,TEXT("Cut. Select a core and a post")};
+            return {true,TEXT("Run finished. Connect a post or stow to inspect")};
         }
         if (!Seen.Allowed || Cmd!=Action::Use) return Denied(TEXT("Aim at a clear surface"));
         if (Seen.Cable->CanAdjust)
@@ -724,7 +769,7 @@ struct FFieldSpool
     using View=FieldCableTool::View;
     using Answer=FieldCableTool::Answer;
     using Action=FieldCableTool::Action;
-    FieldCableTool::Scissors Tool;
+    FieldCableTool::Scissors Tool,Reader;
     TArray<TSharedPtr<Run>> Runs;
     TSharedPtr<Run> Active,Hovered;
     bool Begin(APlayerController& PC,FieldCableTool::C::Path::Material Stock)
@@ -750,6 +795,7 @@ struct FFieldSpool
     }
     void Cancel(APlayerController& PC,uint64 Binding)
     {
+        if (Binding && Binding==Reader.Binding && Reader.Owner.Get()==&PC) {Reader.Stow();return;}
         if (Binding && Binding==Tool.Binding && Tool.Owner.Get()==&PC) {Tool.Stow();return;}
         if (!Active || Active->Driver.Get()!=&PC || !Binding || Binding!=Active->Binding) return;
         if (!Active->Closed) {Active->Destroy();Runs.RemoveSingle(Active);}
@@ -787,7 +833,20 @@ struct FFieldSpool
             if (V.Relevant && (!Hovered || R->BankGap<Hovered->BankGap ||
                 (R->BankGap==Hovered->BankGap && R->BankDepth<Hovered->BankDepth))) Hovered=R;
         }
-        return Hovered ? Hovered->Last : View{};
+        // Real terminals keep their existing wiring action. With hands
+        // free the intervening jacket also has a readable target.
+        if (Hovered || Runs.IsEmpty())
+        {
+            Reader.Stow();
+            return Hovered ? Hovered->Last : View{};
+        }
+        if (Reader.Owner.Get()!=&PC || Reader.Pawn.Get()!=PC.GetPawn() || GFrameCounter-Reader.Painted>1)
+        {
+            Reader.Stow();
+            Reader.InspectOnly=true;
+            Reader.Owner=&PC; Reader.Pawn=PC.GetCharacter(); Reader.Binding=FieldCableTool::Key();
+        }
+        return Reader.Paint(PC,*this,Rig);
     }
     bool Apply(FGroundMachine& Rig)
     {
@@ -904,7 +963,7 @@ struct FFieldSpool
     }
     void Destroy()
     {
-        Tool.Stow();
+        Tool.Stow(); Reader.Stow();
         for (auto& R:Runs) R->Destroy();
         Runs.Reset();Active.Reset();Hovered.Reset();
     }

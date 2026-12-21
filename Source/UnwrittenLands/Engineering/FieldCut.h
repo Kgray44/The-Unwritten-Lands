@@ -12,6 +12,9 @@ struct Scissors
     TWeakObjectPtr<ACharacter> Pawn;
     uint64 Binding=0,Painted=0,Section=0;
     int Number=1;
+    // Laid jackets support hands-free inspection. This mode cannot split
+    // a run, stroke the hand tool or act on direct post jumpers.
+    bool InspectOnly=false;
     View Last;
     S::Stamp Layout{},QuotedLayout{};
     Cut::Quote Removal;
@@ -23,15 +26,16 @@ struct Scissors
     void Stow()
     {
         auto* PC=Owner.Get();
+        const bool WasReading=InspectOnly;
         *this={};
-        if (PC) ExplorerCutter::Stow(*PC);
+        if (PC && !WasReading) ExplorerCutter::Stow(*PC);
     }
     bool Ready(APlayerController& PC) const
     {
         const auto* Host=Cast<AHorizonController>(&PC);
         return Binding && Owner.Get()==&PC && Pawn.IsValid() && Pawn.Get()==PC.GetPawn() &&
             Host && !Host->GrappleInHand() && !Host->IsRefittingReel() &&
-            FieldDeviceDetail::Eligible(PC) && ExplorerCutter::Ready(PC);
+            FieldDeviceDetail::Eligible(PC) && (InspectOnly || ExplorerCutter::Ready(PC));
     }
     bool Equip(APlayerController& PC)
     {
@@ -50,14 +54,16 @@ struct Scissors
         uint64 Target() const {return Wire ? Wire->Id : Direct.Id ? (uint64(1)<<61)|Direct.Id : 0;}
     };
     template<class Store>
-    static Hit Pick(APlayerController& PC,const Store& Spool,const TSharedPtr<FGroundMachine>& Rig)
+    Hit Pick(APlayerController& PC,const Store& Spool,const TSharedPtr<FGroundMachine>& Rig) const
     {
         FVector Camera,Dir;
         Hit H;
-        if (!GazeInteraction::Centre(PC,Camera,Dir) || !Dir.IsNormalized() || Camera.ContainsNaN()) return H;
+        if (!PC.GetCharacter() || !GazeInteraction::Centre(PC,Camera,Dir) || !Dir.IsNormalized() || Camera.ContainsNaN()) return H;
         const auto Eye=PC.GetCharacter()->GetPawnViewLocation();
         double Best=1.e10,Nearest=1.e10;
-        // One visibility and reach rule for stock runs and fitted jumpers.
+        // The jacket can be read at terminal range. Direct leads and
+        // actual cuts still require the original hand reach.
+        constexpr double ReadCm=350.;
         auto Closer=[&](P Start,P End,double Radius,const Run* R,int I,int J,C::Grip& Grip)
         {
             const auto A=World(Start)-Camera,D=World(End-Start);
@@ -68,9 +74,10 @@ struct Scissors
             const double Along=V.Dot(Dir);
             if (!(Along>1.)) return false;
             const double Gap=FMath::Max(0.,(V-Dir*Along).Size()-Radius);
-            if (Gap>1.7 || Gap>Best || (Gap==Best && Along>=Nearest)) return false;
+            const double AimCm=R ? FMath::Clamp(Along*.018,1.7,5.) : 1.7;
+            if (Gap>AimCm || Gap>Best || (Gap==Best && Along>=Nearest)) return false;
             const auto At=Start+(End-Start)*T;
-            if ((World(At)-Eye).Size()>185. ||
+            if ((World(At)-Eye).Size()>(R ? ReadCm : 185.) ||
                 !(R ? R->Sight(Camera,World(At)) : Rig->Visible(Camera,World(At)))) return false;
             Best=Gap; Nearest=Along; Grip={I,J,T,At};
             return true;
@@ -84,13 +91,13 @@ struct Scissors
             {
                 const auto& Points=R->Bodies[I].Nodes;
                 const auto Centre=(Points.front()+Points.back())*.5;
-                if ((World(Centre)-Eye).Size()>185.+Path.LengthCm[I]*.5+Radius) continue;
+                if ((World(Centre)-Eye).Size()>ReadCm+Path.LengthCm[I]*.5+Radius) continue;
                 for (int J=0;J<C::Path::Links;++J)
                     if (Closer(Points[J],Points[J+1],Radius,R.Get(),I,J,H.At)) H.Wire=R;
             }
         }
         if (H.Wire) H.Inside=Cut::Locate(H.Wire->Route(),H.At,H.Measure);
-        if (!Rig || Rig->Driver.Get()!=&PC || !Rig->Valid() || Rig->Mode!=Phase::Idle) return H;
+        if (InspectOnly || !Rig || Rig->Driver.Get()!=&PC || !Rig->Valid() || Rig->Mode!=Phase::Idle) return H;
         const auto& Bench=Rig->Group.Bench;
         const auto& L=Bench.C.Built;
         for (int I=0;I<L.Wires;++I)
@@ -238,7 +245,12 @@ struct Scissors
         V.Binding=Binding; V.Ticket=Key(); V.Phase=Phase::Wire; V.Pin=-5; V.Relevant=true;
         V.Part=TEXT("Wire cutter"); V.Reason=TEXT("Aim at a wire between posts or a laid wire or cable");
         const auto H=Pick(PC,Spool,Rig);
-        if (!H.Target()) {Removal.Clear(); Section=0; return V;}
+        if (!H.Target())
+        {
+            Removal.Clear(); Section=0;
+            if (InspectOnly) V={};
+            return V;
+        }
         if (H.Target()!=Section) {Removal.Clear(); Section=H.Target(); Number=1;}
         V.Subject=Section; V.AimCm=World(H.At.At);
         V.Cutter.Emplace();
@@ -249,17 +261,41 @@ struct Scissors
         V.Part=R.Count()==1 ? TEXT("Wire") : TEXT("Cable");
         auto& Info=V.Cutter.GetValue();
         Meter(Rig,R,Number,Info);
+        const auto& Nodes=R.Bodies[H.At.Span].Nodes;
+        const FVector Eye=PC.GetCharacter()->GetPawnViewLocation();
+        const bool InReach=FVector::DistSquared(Eye,V.AimCm)<=185.*185.;
+        // Trace only the two short neighbours of the picked link. Mark
+        // the physical strand through blades, never a hidden remote end.
+        FVector Camera,Direction;
+        if (R.Ray(Camera,Direction))
+        {
+            for (int I=0;I<2;++I)
+            {
+                const auto Offset=(World(Nodes[H.At.Link+I])-V.AimCm).GetClampedToMaxSize(18.);
+                if (Offset.SizeSquared()>1. && R.Sight(Camera,V.AimCm+Offset))
+                    Info.Highlight[I]=Offset;
+            }
+        }
         if (H.Inside)
         {
             Info.FromM=H.Measure.PaidCm*.01; Info.ToM=H.Measure.RestCm*.01;
         }
         else if (H.At.Span==0 && H.At.Link<C::Path::Links/2) Info.ToM=Info.LengthM;
         else Info.FromM=Info.LengthM;
-        Info.CanDelete=Stopped(Rig,R);
+        Info.CanDelete=Stopped(Rig,R) && (InspectOnly || InReach);
         if (!Info.CanDelete || Layout!=QuotedLayout || !Removal.Current(Binding,GFrameCounter,R.Terminals))
             Removal.Clear();
         Info.Confirming=Removal.Binding!=0;
-        if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
+        if (InspectOnly)
+        {
+            V.Pin=-6;
+            V.Reason.Reset();
+            V.Phase=Info.Confirming ? Phase::Wire : Phase::Idle;
+            if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
+            return V;
+        }
+        if (!InReach) V.Reason=TEXT("Step closer or crouch to reach the wire");
+        else if (!Info.CanDelete) V.Reason=LockedReason(Rig,Info);
         else if (Info.Confirming) V.Reason=TEXT("Confirm removal or keep this section");
         else if (!H.Inside) V.Reason=TEXT("Move the cutter away from the end");
         else if (R.Route().Pins[H.At.Span].Hanging || R.Route().Pins[H.At.Span+1].Hanging)
@@ -366,7 +402,7 @@ struct Scissors
         const int Slot=Spool.Runs.Find(H.Wire);
         // Send just checked the original supports on this thread. Recheck
         // after staging the replacement, immediately before publication.
-        if (Slot==INDEX_NONE || !Stopped(Rig,Old)) return false;
+        if ((InspectOnly && !Remove) || Slot==INDEX_NONE || !Stopped(Rig,Old)) return false;
         TSharedPtr<Run> Left,Right;
         if (!Remove)
         {
@@ -519,6 +555,9 @@ struct Scissors
     Answer Send(APlayerController& PC,Store& Spool,const TSharedPtr<FGroundMachine>& Rig,
         const View& Seen,Action KeyIn)
     {
+        if (InspectOnly && (Seen.Pin!=-6 || (KeyIn!=Action::Previous && KeyIn!=Action::Next &&
+            KeyIn!=Action::DeleteSection && KeyIn!=Action::ConfirmDelete && KeyIn!=Action::KeepSection)))
+            return Denied(TEXT("Use the cutter to split a section"));
         const bool Match=Ready(PC) && GFrameCounter-Painted<=1 && Seen.Binding==Binding &&
             FieldDeviceDetail::Same(Seen,Last) && Seen.Cutter.IsSet() && Last.Cutter.IsSet() &&
             Seen.Cutter->Confirming==Last.Cutter->Confirming && Seen.Cutter->Number==Number &&
@@ -529,7 +568,8 @@ struct Scissors
         const auto H=Match ? Pick(PC,Spool,Rig) : Hit{};
         if (H.Direct.Id) return SendJumper(PC,Spool,Rig,Seen,H,KeyIn);
         const auto& R=H.Wire;
-        if (!R || !R->Anchored() || R->Id!=Seen.Subject || R->Terminals.Seen().Revision!=Seen.Revision)
+        if (!R || (!InspectOnly && FVector::DistSquared(PC.GetCharacter()->GetPawnViewLocation(),World(H.At.At))>185.*185.) ||
+            !R->Anchored() || R->Id!=Seen.Subject || R->Terminals.Seen().Revision!=Seen.Revision)
         {Removal.Clear();return Denied(TEXT("Aim again at this section"));}
         if (KeyIn==Action::Next || KeyIn==Action::Previous)
         {

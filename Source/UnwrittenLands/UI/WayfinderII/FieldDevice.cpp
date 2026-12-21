@@ -33,7 +33,7 @@ class FDevicePrompt
     uint64 QuotedTicket=0;
     SectionQuote Section() const
     {
-        if (!Seen.Cutter.IsSet() || Seen.Pin!=-5) return {};
+        if (!Seen.Cutter.IsSet() || (Seen.Pin!=-5 && Seen.Pin!=-6)) return {};
         const auto& C=Seen.Cutter.GetValue();
         return {Seen.Binding,Seen.Revision,Seen.Subject,C.LengthM,C.Clips};
     }
@@ -92,6 +92,11 @@ public:
     {
         return Owned && Seen.Binding==Owned && Seen.Pin==-5 && Seen.Phase==EDevicePhase::Wire;
     }
+    bool Inspecting() const
+    {
+        return Seen.Pin==-6 && Seen.Relevant && Seen.Ticket && Section().Valid() && Offer.Visible &&
+            GFrameCounter>=Offer.Frame && GFrameCounter-Offer.Frame<=1;
+    }
     bool CableVisible(const AHorizonController& PC) const
     {
         return Owned && Seen.Binding==Owned && ((Seen.Pin==-4 && Seen.Cable.IsSet()) || Cutting()) &&
@@ -101,6 +106,8 @@ public:
     }
     bool SelectableCore(const AHorizonController& PC) const
     {
+        if (Inspecting()) return Player.Get()==&PC && Body.Get()==PC.GetPawn() &&
+            !Seen.Cutter->Confirming && Seen.Cutter->Count>1;
         if (!CableVisible(PC)) return false;
         if (Cutting()) return Seen.Cutter.IsSet() && !Seen.Cutter->Confirming &&
             Seen.Cutter->Count>1 && Section().Valid();
@@ -148,10 +155,12 @@ public:
         if (SentAt.IsSet() && SentAt.GetValue()==GFrameCounter) return true;
         const bool Same=Player.Get()==&PC && Body.Get()==PC.GetPawn();
         if (!Same && (Offer.Visible || Editing())) { Clear(); return true; }
-        if (Removal && !Cutting()) return false;
-        if (Cutting())
+        const bool Reading=Inspecting();
+        if (Removal && !Cutting() && !Reading) return false;
+        if (Cutting() || (Reading && K!=Key::Start))
         {
-            if (!CableVisible(PC) || !Seen.Cutter.IsSet() || !Section().Valid()) return true;
+            if ((!Reading && !CableVisible(PC)) || !Seen.Cutter.IsSet() || !Section().Valid()) return true;
+            if (Reading && K==Key::Use) return true;
             const auto& C=Seen.Cutter.GetValue();
             if (C.Confirming)
             {
@@ -175,7 +184,7 @@ public:
         if (Cable && K!=Key::Use && K!=Key::Wire && K!=Key::Start &&
             !(Terminal && (K==Key::Previous || K==Key::Next))) return true;
         if (Lead && K==Key::Move) return true;
-        const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead && !Terminal) ||
+        const bool Tool=((K==Key::Previous || K==Key::Next) && !Lead && !Terminal && !Reading) ||
             K==Key::RotateLeft || K==Key::RotateRight;
         const auto Route=Offer.Check(GFrameCounter,K==Key::Start,K==Key::Use,Tool,Same);
         if (Route!=FieldOffer::Route::Submit) return Route==FieldOffer::Route::Suppress;
@@ -240,7 +249,8 @@ public:
         const bool Board=FieldOffer::Board(!EditingNow,Seen.Relevant,Seen.Subject,Seen.Pin);
         const bool Connecting=FieldOffer::BoardWire(Seen.Phase==EDevicePhase::Wire,Seen.Pin);
         const auto* Cable=Seen.Pin==-4 && Seen.Cable.IsSet() ? &Seen.Cable.GetValue() : nullptr;
-        const bool Cutter=Cutting();
+        const bool Reading=Seen.Pin==-6 && Seen.Cutter.IsSet();
+        const bool Cutter=Cutting() || Reading;
         const bool Wiring=Lead || Post || Board || Connecting || Cable || Cutter;
         const auto Current=Section();
         if (!Cutter || !Seen.Cutter.IsSet() || !Seen.Cutter->Confirming) Quote={};
@@ -336,7 +346,7 @@ public:
             }
             if (Terminal && EditingNow && Cable->Connected && Seen.OriginCm.IsSet()) Hint(Key::Wire,TEXT("Disconnect"));
             else if (EditingNow && !Adjusting() && (Cable->Mode==ECableMode::Run || Cable->Mode==ECableMode::Finish))
-                Hint(Key::Wire,TEXT("Cut at last point"));
+                Hint(Key::Wire,TEXT("Finish run"));
             if (Adjusting()) Hint(Key::Use,TEXT("Release to set"));
             else if (Cable->CanAdjust && Seen.Allowed) Hint(Key::Use,TEXT("Hold to adjust span"));
             if (Cable->Number>0 && Cable->Number<=Cable->Count && Cable->Count<=6)
@@ -400,7 +410,7 @@ public:
         };
         if (Cutter)
         {
-            const auto Stow=Label(PC,Key::Cancel)+TEXT("  Stow");
+            const auto Stow=Reading ? FString() : Label(PC,Key::Cancel)+TEXT("  Stow");
             if (!Current.Valid())
             {
                 Offer.UseAllowed=false;
@@ -415,6 +425,22 @@ public:
             {
                 const auto& C=Seen.Cutter.GetValue();
                 const bool Bundle=C.Count>1;
+                FVector2D FocusPoint;
+                if (Visible(Seen.AimCm,FocusPoint))
+                {
+                    for (const auto& Delta:C.Highlight)
+                    {
+                        FVector2D End;
+                        if (!Delta.IsNearlyZero() && Visible(Seen.AimCm+Delta,End))
+                        {
+                            HUD.DrawLine(FocusPoint.X,FocusPoint.Y,End.X,End.Y,Ink.Deep,5*Scale);
+                            HUD.DrawLine(FocusPoint.X,FocusPoint.Y,End.X,End.Y,Ink.Brass,2*Scale);
+                        }
+                    }
+                    Mark(FocusPoint,8.f);
+                }
+                if (Reading && Main.IsEmpty())
+                    Main=FString::Printf(TEXT("Shift+%s   Equip cutter     Delete   Review removal"),*Label(PC,Key::Start));
                 const auto Whole=FString::Printf(TEXT("%.6f m    %d %s    %d %s"),
                     C.LengthM,C.Spans,C.Spans==1 ? TEXT("span") : TEXT("spans"),
                     C.Clips,C.Clips==1 ? TEXT("clip") : TEXT("clips"));
@@ -429,8 +455,6 @@ public:
                 }
                 else
                 {
-                    FVector2D Spot;
-                    if (Seen.Allowed && Visible(Seen.AimCm,Spot) && (Spot-Mid).Size()>12.*Scale) Mark(Spot,5.f);
                     Line(Main.IsEmpty() ? FString(TEXT("Inspect section")) : Main,47,1.f,Ink.Ivory);
                     if (Seen.Allowed)
                         Line(FString::Printf(TEXT("%.4f m   /   Cut %.4f + %.4f m    Slack %.3f m"),
@@ -438,7 +462,7 @@ public:
                     else Line(Whole,79,.91f,Ink.Ivory);
                     FString Actions=Bundle ? Label(PC,Key::Previous)+TEXT(" / ")+Label(PC,Key::Next)+
                         TEXT("  Core     ") : FString();
-                    if (C.CanDelete) Actions+=TEXT("Delete  Review removal     ");
+                    if (C.CanDelete && !Reading) Actions+=TEXT("Delete  Review removal     ");
                     Line(Actions+Stow,111,.87f,Ink.Mist);
                     if (Feedback && Note!=Main) Line(Note,143,.88f,Ink.Brass);
                 }
@@ -467,7 +491,7 @@ public:
             const auto CutKey=Label(PC,Key::Start);
             if (!CutKey.IsEmpty())
             {
-                const auto StowFirst=EditingNow ? Label(PC,Key::Cancel)+TEXT("   Stow first     ") : FString();
+                const auto StowFirst=EditingNow ? Label(PC,Key::Cancel)+TEXT("   Stow to inspect or delete     ") : FString();
                 Line(StowFirst+TEXT("Shift+")+CutKey+TEXT("   Wire cutter"),-47,.95f,Ink.Brass);
             }
         }
@@ -504,12 +528,13 @@ void AWayfinderHUD::ConfigureDevices(const TArray<FKey>& Logical)
     if (Logical.Num()==int32(WayfinderII::EDeviceInput::Cancel)+1)
         DevicePrompt=MakeShared<WayfinderII::FDevicePrompt>(Logical);
 }
+bool AWayfinderHUD::InspectingCable() const { return DevicePrompt && DevicePrompt->Inspecting(); }
 bool AWayfinderHUD::CutterActive() const { return DevicePrompt && DevicePrompt->Cutting(); }
 bool AWayfinderHUD::CutterInput(WayfinderII::EDeviceInput Action)
 {
     using Key=WayfinderII::EDeviceInput;
     if (Action!=Key::DeleteSection && Action!=Key::ConfirmDelete && Action!=Key::KeepSection) return false;
-    return CutterActive() && DeviceInput(Action);
+    return (CutterActive() || InspectingCable()) && DeviceInput(Action);
 }
 bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->Editing(); }
 void AWayfinderHUD::CancelDevice()
@@ -615,6 +640,7 @@ bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput Action)
 void AWayfinderHUD::ConfigureDevices(const TArray<FKey>&) {}
 bool AWayfinderHUD::DeviceInput(WayfinderII::EDeviceInput) {return false;}
 bool AWayfinderHUD::DeviceReady() const {return false;}
+bool AWayfinderHUD::InspectingCable() const {return false;}
 bool AWayfinderHUD::CutterActive() const {return false;}
 bool AWayfinderHUD::CutterInput(WayfinderII::EDeviceInput) {return false;}
 bool AWayfinderHUD::DeviceActive() const {return false;}

@@ -31,6 +31,7 @@ struct FCutterView
     double AreaMM2=0.,DiameterMM=0.,Ohms=0.;
     TOptional<double> Amps,DropV,LossW;
     bool Confirming=false,CanDelete=false;
+    FVector Highlight[2]={FVector::ZeroVector,FVector::ZeroVector};
 };
 
 // A single frame of the local host's offer. The opaque identity fields are

@@ -11,6 +11,7 @@
 #if UE_BUILD_DEVELOPMENT
 #include "ExplorerGear.h"
 #include "ExplorerCutterRig.h"
+#include "ExplorerSpoolRig.h"
 #include "Misc/ScopeExit.h"
 #include "../Equipment/FieldCamera.h"
 #include "Camera/PlayerCameraManager.h"
@@ -298,6 +299,7 @@ void UExplorerExpression::OnDriverChange(APawn* Walker, AController* Before, ACo
     if (Walker==GetOwner() && Before!=After && Walker->HasAuthority())
     {
 #if UE_BUILD_DEVELOPMENT
+        FExplorerSpoolRig::Release(*this);
         FExplorerCutterRig::Release(*this);
 #endif
         ExplorerCrouch::Cancel(Cast<ACharacter>(Walker));
@@ -308,6 +310,7 @@ void UExplorerExpression::OnDriverChange(APawn* Walker, AController* Before, ACo
 void UExplorerExpression::EndPlay(const EEndPlayReason::Type Reason)
 {
 #if UE_BUILD_DEVELOPMENT
+    FExplorerSpoolRig::Release(*this);
     FExplorerCutterRig::Release(*this);
 #endif
     if (auto* Walker=Cast<APawn>(GetOwner()); Walker && Walker->HasAuthority())
@@ -1599,10 +1602,11 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
     const auto* Component = Source.Get();
 #if UE_BUILD_DEVELOPMENT
     // A skipped pose, boarding or seating can return before the grip layer.
-    bool bCutterPlaced=false;
+    bool bCutterPlaced=false,bSpoolPlaced=false;
     ON_SCOPE_EXIT
     {
         if (!bCutterPlaced && Component && Component->Cutter) Component->Cutter->Hide();
+        if (!bSpoolPlaced && Component && Component->Spool) Component->Spool->Hide();
     };
 #endif
     auto ResetSupport=[this]()
@@ -1968,6 +1972,18 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
             Component->Cutter->Fit(ToolPose,Body->GetComponentTransform()))
         {
             bCutterPlaced=true;
+            IdleSeconds=0.;
+            LastAttention=-1.;
+            return;
+        }
+    }
+    if (Component->Spool && !Component->Cutter && !Sitting && !Rising &&
+        State.Gesture==Gesture::Idle && Strength<=.001)
+    {
+        FPose RollPose{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
+        if (Component->Spool->Fit(RollPose,Body->GetComponentTransform()))
+        {
+            bSpoolPlaced=true;
             IdleSeconds=0.;
             LastAttention=-1.;
             return;

@@ -22,7 +22,10 @@ using Action=WayfinderII::EDeviceInput;
 using Phase=WayfinderII::EDevicePhase;
 using View=WayfinderII::FDeviceView;
 using Answer=WayfinderII::FDeviceReply;
-constexpr double Reach=350.;
+constexpr double Reach=350.; // Direct operation and picking up an existing stand.
+// A diagonal through even the largest 1024 m radius island fits this ray.
+// Actual first blocking contact and current island support decide placement.
+constexpr double SurveyCm=400000.;
 constexpr int LeadPin=-2;
 inline uint64 Fresh()
 {
@@ -1062,6 +1065,7 @@ bool FFieldDevices::EquipCutter(APlayerController& PC)
         R->Machine->Mode!=WayfinderII::EDevicePhase::Idle)) return false;
     if (!R->Spool) R->Spool=MakeShared<FFieldSpool>();
     if (!R->Spool->Tool.Equip(PC)) return false;
+    R->Spool->Reader.Stow();
     R->Spool->Hovered.Reset();
     return true;
 }
@@ -1168,6 +1172,16 @@ WayfinderII::FDeviceReply FFieldDevices::Send(APlayerController& PC,const Wayfin
         return Runtime->Spool->Tool.Send(PC,*Runtime->Spool,Runtime->Machine,Seen,Key);
     }
     if (Seen.Pin==-5) return Denied(TEXT("Equip the cutter first"));
+    if (Seen.Pin==-6 && Key!=Action::Start)
+    {
+        auto& Spool=Runtime->Spool;
+        auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>();
+        if (!Spool || !Spool->Reader.InspectOnly || Spool->Active || Spool->Hovered ||
+            (Board && (Board->Active(PC) || Board->WireBinding(PC))) ||
+            (Runtime->Machine && (!Runtime->Machine->Valid() || Runtime->Machine->Driver.Get()!=&PC ||
+                Runtime->Machine->Mode!=Phase::Idle))) return Denied(TEXT("Aim at the laid cable"));
+        return Spool->Reader.Send(PC,*Spool,Runtime->Machine,Seen,Key);
+    }
     if (auto* Board=PC.GetWorld()->GetSubsystem<UWindwardWorkshop>(); Board && Board->WireBinding(PC))
     {
         if (Seen.Pin!=-3 || Key!=Action::Use || Seen.Phase!=Phase::Wire ||
