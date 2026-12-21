@@ -73,7 +73,22 @@ static void Edit(Path::Material Material)
     const auto& N=S[0].Nodes;
     const auto Between=N[4]+(N[5]-N[4])*.375;
     const auto Screen=Camera(Between);
-    DRAG_CHECK(Screen.Y>5. && Tool.PressScreen(Live,S,{Screen.X,Screen.Y},2.,Camera));
+    int Measurements=0;
+    auto Deferred=[&](Point V,bool Measure)
+    {
+        auto Image=Camera(V);
+        if (Measure) ++Measurements;
+        else Image.CmPerPixel=1.;
+        return Image;
+    };
+    DRAG_CHECK(!Tool.PressScreen(Live,S,{Screen.X,Screen.Y+500.},2.,Deferred) && !Measurements);
+    DRAG_CHECK(!Tool.PressScreen(Live,S,{Screen.X,Screen.Y},2.,[](Point V,bool Measure){
+        auto Image=Camera(V);
+        if (Measure) Image.CmPerPixel=0.;
+        return Image;
+    }) && !Tool.Selection());
+    DRAG_CHECK(Screen.Y>5. && Tool.PressScreen(Live,S,{Screen.X,Screen.Y},2.,Deferred));
+    DRAG_CHECK(Measurements==1);
     DRAG_CHECK(Tool.Selection()->Link==4 && Near(Tool.Selection()->Fraction,.375));
     DRAG_CHECK((Tool.Selection()->At-Between).Size()<1.e-7);
     DRAG_CHECK(Tool.Update(D,.25,Pixel{Screen.X,Screen.Y+8.},nullptr,H));

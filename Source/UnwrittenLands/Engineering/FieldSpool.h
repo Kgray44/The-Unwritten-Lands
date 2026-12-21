@@ -298,13 +298,14 @@ struct Run
         if (!Driver->ProjectWorldLocationToScreen(Camera+Direction*120.,Cross,true)) return false;
         Centre={Cross.X,Cross.Y};
         const FVector Up=Direction.Rotation().RotateVector(FVector::UpVector);
-        auto Project=[&](P V)
+        auto Project=[&](P V,bool Measure)
         {
             FVector2D Pixel,Adjacent;
             const FVector A=World(V);
             const double Depth=(A-Camera).Dot(Direction);
-            if (Depth<1. || !Driver->ProjectWorldLocationToScreen(A,Pixel,true) ||
-                !Driver->ProjectWorldLocationToScreen(A+Up,Adjacent,true)) return C::Projected{};
+            if (Depth<1. || !Driver->ProjectWorldLocationToScreen(A,Pixel,true)) return C::Projected{};
+            if (!Measure) return C::Projected{Pixel.X,Pixel.Y,Depth,Depth,1.};
+            if (!Driver->ProjectWorldLocationToScreen(A+Up,Adjacent,true)) return C::Projected{};
             return C::Projected{Pixel.X,Pixel.Y,Depth,Depth,1./FMath::Max(.001,(Adjacent-Pixel).Size())};
         };
         return Pick.PressScreen(Route(),Bodies,Centre,9.,Project) && Sight(Camera,World(Pick.Selection()->At));

@@ -94,7 +94,9 @@ private:
         }
         if (G.Span<0) return false;
         auto A=Map(Live.Pins[G.Span].At),B=Map(Live.Pins[G.Span+1].At);
-        const auto H=Map(G.At);
+        // Only the winning grip needs the world distance per pixel. Node
+        // and candidate projections still determine visibility and depth.
+        const auto H=Map(G.At,true);
         if (!Visible(A) || !Visible(B))
         {
             // A visible link can belong to a span with an off-screen pin.
@@ -139,14 +141,16 @@ public:
     // ticket and revision cannot accept this capture.
     bool PressWorld(const Path& Live,Bodies Sim,P At,double RadiusCm)
     {
-        return Press(Live,Sim,At,RadiusCm,false,[](P V){return Sample{V,1.,1.,1.};});
+        return Press(Live,Sim,At,RadiusCm,false,[](P V,bool=false){return Sample{V,1.,1.,1.};});
     }
     template<class Project>
     bool PressScreen(const Path& Live,Bodies Sim,Pixel At,double RadiusPx,Project&& Map)
     {
-        return Press(Live,Sim,Encode(At),RadiusPx,true,[&](P V)
+        return Press(Live,Sim,Encode(At),RadiusPx,true,[&](P V,bool Measure=false)
         {
-            const Projected S=Map(V);
+            Projected S;
+            if constexpr (requires {Map(V,Measure);}) S=Map(V,Measure);
+            else S=Map(V);
             return Sample{{S.X,S.Y,0.},S.Depth,S.W,S.CmPerPixel};
         });
     }

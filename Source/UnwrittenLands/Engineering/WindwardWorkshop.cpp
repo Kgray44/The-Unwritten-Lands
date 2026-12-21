@@ -526,6 +526,7 @@ bool UWindwardWorkshop::OfferControl(APlayerController& PC,WayfinderII::FDeviceV
     Offer.Revision=Rig->Model.C.Revision;
     Offer.Ticket=Rig->Ticket=Fresh();
     Offer.Pin=-3;
+    Offer.RollerSeat=Hit.Installing();
     Offer.Subject=Hit.Item;
     Offer.AimCm=Rig->Site.Pose.TransformPosition(Unreal(Hit.Target));
     if (!Hit.Item)

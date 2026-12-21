@@ -364,6 +364,8 @@ public:
             }
             Hint(Key::Cancel,TEXT("Cancel"));
         }
+        // Leave the roller and its contact with the carriage visible.
+        const bool Beside=Board && Seen.RollerSeat && W>=840.f*Scale;
         auto Line=[&](const FString& Text,float Offset,float Size,FLinearColor Tint)
         {
             if (Text.IsEmpty()) return;
@@ -371,14 +373,15 @@ public:
             auto* Font=GEngine->GetMediumFont();
             HUD.GetTextSize(Text,X,Y,Font,1.f);
             // Respect large text on short views wherever the measured line fits.
-            const float WidthLimit=500.f*Scale/FMath::Max(X,1.f);
+            const float WidthLimit=(Beside ? 300.f : 500.f)*Scale/FMath::Max(X,1.f);
             const float Factor=Wiring ? FMath::Min3(Size*RequestedScale,WidthLimit,23.f*Scale/FMath::Max(Y,1.f))
                 : FMath::Min(Size*Scale,WidthLimit);
             const float Half=.5f*X*Factor+12*Scale;
             const float Centre=Mid.Y+Offset*Scale;
+            const double LabelX=Mid.X+(Beside ? 240.f*Scale : 0.f);
             const float Height=FMath::Min(31*Scale,Y*Factor+8*Scale);
-            HUD.DrawRect(Ink.Deep,Mid.X-Half,Centre-Height*.5f,Half*2,Height);
-            FCanvasTextItem Item(FVector2D(Mid.X,Centre),FText::FromString(Text),Font,Tint);
+            HUD.DrawRect(Ink.Deep,LabelX-Half,Centre-Height*.5f,Half*2,Height);
+            FCanvasTextItem Item(FVector2D(LabelX,Centre),FText::FromString(Text),Font,Tint);
             Item.Scale=FVector2D(Factor,Factor);
             Item.bCentreX=Item.bCentreY=true;
             Canvas.DrawItem(Item);

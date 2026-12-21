@@ -46,6 +46,7 @@ struct FDeviceView
     bool Relevant=false,Allowed=false;
     TOptional<FCableView> Cable;
     TOptional<FCutterView> Cutter;
+    bool RollerSeat=false;
 };
 
 struct FDeviceReply
