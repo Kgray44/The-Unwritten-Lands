@@ -416,12 +416,13 @@ struct FSurveyFoam
         return FMath::Lerp(T.Path[Lo],T.Path[Hi],FMath::Clamp((Age-T.Clock[Lo])/(T.Clock[Hi]-T.Clock[Lo]),0.,1.));
     }
 
-    void Draw(AActor& Host,AIsland& Island,FVector Origin,double Dt,bool Visible,const FVector2D* SharedWind=nullptr)
+    void Draw(AActor& Host,AIsland& Island,FVector Origin,double Dt,bool Visible,const FVector2D* SharedWind=nullptr,
+              bool SurveyProximity=true)
     {
         if (!Capacity || !Island.SprayMaterial) return;
         Time+=Dt;
         auto* Water=Film.Get();
-        if (!Visible && Jet.Active && FVector::DistSquared(Host.GetActorLocation(),Origin+Jet.Lip)<FMath::Square(15000.)) Visible=true;
+        if (SurveyProximity && !Visible && Jet.Active && FVector::DistSquared(Host.GetActorLocation(),Origin+Jet.Lip)<FMath::Square(15000.)) Visible=true;
         if (!Visible)
         {
             if (Water && Water->IsVisible()) Water->SetVisibility(false);

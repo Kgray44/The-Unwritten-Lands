@@ -2,6 +2,8 @@
 
 ## Engineering field trial
 
+**DISPATCHED · Windows 173** · Core sent `da4ad62ad` to the single Windows worker after all nine solo editor runs passed. Use the [engineering guide](ENGINEERING-ON-FOOT.md) once this revision passes packaged checks. No Odyssey changes are in this request.
+
 **Windows 172** · The managed release is at `91cd0fe42`. [Current controls](ENGINEERING-ON-FOOT.md) include on-foot stands and a handheld cutter for laid lines. The maple update and this engineering trial have separate delivery boundaries.
 
 **PASS · Portable** · Through `88604c069`, the hand reel test covered 1,092 layouts. The ground test checked unequal legs, three gauges, slack, retained lengths and measured cuts. The rig test covered distant and elevated stands, pulley alignment, a powered lamp and board isolation. These are fixture results.
@@ -12,7 +14,13 @@ In the grass test, the old 1.85 m limit blocked a valid target. With 3.5 m reach
 
 ## Odyssey intake
 
-[PR 93](https://github.com/Kgray44/The-Unwritten-Lands/pull/93) merged at `1a1d65ed3`. [Core and Odyssey handoff](23-INTEGRATION.md#odyssey-01). **NOT RUN · Ordinary walk** · Province survey starts and its falls shortcut do not supply a normal player spawn or distance-based impact audio in ordinary play. Preserve them as controls. No new geography is active in Windows 172.
+[PR 93](https://github.com/Kgray44/The-Unwritten-Lands/pull/93) merged at `1a1d65ed3`. [Core and Odyssey handoff](23-INTEGRATION.md#odyssey-01). **NOT RUN · Ordinary walk** · Province survey starts and its falls shortcut do not supply a normal player spawn or distance-based impact audio in ordinary play. Preserve them as controls. No new geography is active in Windows 172 or requested in 173.
+
+**PASS · Static terrain only** · Core integrated [the Odyssey return](returns/Odyssey/README.md) and two Terra headers at `f171dd7e0`. The 204 candidate has two walking approaches of 1,489.55 and 1,492.86 m. Each passed 665 terrain links in both directions with 52 forest owners and 2,072 proposed stems. The three possible homesites still need real foundation and flood checks. The four other controls retain their search or staging failures. No lake or ordinary landing has been verified.
+
+**Source only** · FirstValleyEntry uses the registered ground at the installation origin. It asks the owner for current occupancy, water bounds, access and both camera sweeps. FirstValleyFalls uses the resolved local camera and checks the actual registered receiving pool. The existing survey keeps its displaced origin, shortcut and editor audio switch. A separate numerical flat-pool check matched 17,920 predicted impact points to the last sheet triangles at four rates.
+
+**NOT RUN · Native** · Build both targets and check the survey control. Bind a fresh ordinary session with continuous ownership of the 21 terrain windows, ground, foliage, edits and water. Recheck both approaches from the ordinary spawn in both directions. Verify sound before sight from both cameras, the dry bank, real settlement access and save with restart. Neither the F shortcut nor a transferred survey character counts.
 
 ## Ground rig entry
 

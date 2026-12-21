@@ -6,6 +6,7 @@
 #endif
 #include "ProvinceDelivery.h"
 #include "SurveyWalk.h"
+#include "../../FirstValleyEntry.h"
 #include "../../Verdant/Biosphere/SurveyShelf.h"
 #include "../../Verdant/Terra/ProvinceGround.h"
 #include "Async/Async.h"

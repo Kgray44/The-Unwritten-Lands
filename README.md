@@ -1,6 +1,6 @@
 # The Unwritten Lands
 
-[Odyssey 01 · The First Valley](docs/85-ODYSSEY-01-FIRST-VALLEY.md) follows the engineering field trial. Its first test is a continuous walk from an ordinary start through forest to a waterfall and back. The route is under development.
+[Odyssey 01 · The First Valley](docs/85-ODYSSEY-01-FIRST-VALLEY.md) follows the engineering field trial. Its first test is a continuous walk from an ordinary start through forest to a waterfall and back. The first [two approaches](docs/STATUS.md#odyssey-intake) pass offline terrain checks. There is no ordinary First Valley start yet.
 
 **[Wildwood maple update](docs/STATUS.md#wildwood-hillside-maples)** · In the new editor checkpoint, choose **F10 → Explore Verdant Valleys → Wildwood** and press **V** for first person. Look up near hillside sugar maples for wider branches, lobed leaves and visible leaf stalks. Tree positions, climbing holds and saves stay the same. Large sky openings remain.
 

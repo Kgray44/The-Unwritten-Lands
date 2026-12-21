@@ -447,12 +447,20 @@ struct FSurveyWalk
         TArray<int32> Owner,LocalBase;
         static constexpr int Side=Land::Survey::Grid::N/4;
         int Next=0;
+        FVector WorldOrigin=FVector::ZeroVector;
+        TWeakObjectPtr<AActor> OwnerActor;
         bool Complete() const {return Next==Side*Side && Pieces.Num()>0;}
-        bool Register(AActor& Host,const FSurveyRelief& Shape,double Until)
+        bool Register(AActor& Host,const FSurveyRelief& Shape,double Until,FVector Anchor)
         {
             using GridType=Land::Survey::Grid;
+            // Every batch of a single cook uses one origin. A normal
+            // Province need not occupy the survey's displaced coordinates.
+            if (Anchor.ContainsNaN() || !IsValid(&Host)) return false;
+            if (Next && (OwnerActor.Get()!=&Host || Anchor!=WorldOrigin)) return false;
             if (!Next)
             {
+                WorldOrigin=Anchor;
+                OwnerActor=&Host;
                 Owner.Init(INDEX_NONE,GridType::N*GridType::N);
                 LocalBase=Owner;
             }
@@ -490,7 +498,7 @@ struct FSurveyWalk
                 if (!F.Num()) continue;
                 auto* Piece=NewObject<UProceduralMeshComponent>(&Host,NAME_None,RF_Transient);
                 Piece->SetAbsolute(true,true,true);
-                Piece->SetWorldLocation(Origin());
+                Piece->SetWorldLocation(WorldOrigin);
                 Piece->SetCanEverAffectNavigation(false);
                 Piece->SetVisibility(false);
                 Piece->SetCollisionObjectType(ECC_WorldStatic);
@@ -504,7 +512,7 @@ struct FSurveyWalk
                 Piece->CreateMeshSection_LinearColor(0,P,F,{},{},{},{},true);
                 Piece->RegisterComponent();
                 if (!Piece->IsRegistered() || !Piece->IsPhysicsStateCreated() ||
-                    !Piece->GetComponentLocation().Equals(Origin(),.001)) return false;
+                    !Piece->GetComponentLocation().Equals(WorldOrigin,.001)) return false;
                 Pieces.Add(Piece);
             }
             return Pieces.Num()>0;
@@ -518,7 +526,7 @@ struct FSurveyWalk
             auto* Piece=Pieces[Owner[Cell]].Get();
             if (!Piece || !Piece->IsRegistered() || !Piece->IsPhysicsStateCreated() ||
                 Piece->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
-                !Piece->GetComponentLocation().Equals(Origin(),.001)) return nullptr;
+                !Piece->GetComponentLocation().Equals(WorldOrigin,.001)) return nullptr;
             Index=LocalBase[Cell]+6*(16*(V%16)+U%16)+3*(Step<0);
             return Piece->GetProcMeshSection(0);
         }
@@ -554,7 +562,7 @@ struct FSurveyWalk
             if (!Surfaces.IsValidIndex(Ref.Patch)) return {};
             auto* Registered=Surfaces[Ref.Patch].Get();
             if (!Registered || !Registered->IsRegistered() ||
-                !Registered->GetComponentLocation().Equals(Origin(),.001)) return {};
+                !Registered->GetComponentLocation().Equals(Support.WorldOrigin,.001)) return {};
             const auto* Rock=Registered->GetProcMeshSection(Ref.Cliff ? 2 : 0);
             if (!Rock || !Rock->ProcIndexBuffer.IsValidIndex(I+2)) return {};
             int Local=0;
@@ -951,7 +959,7 @@ struct FSurveyWalk
         if (Batches==0) Prefetch(Shape);
         if (!Bed.Complete())
         {
-            if (!Bed.Register(*Camera,Shape,Until)) return false;
+            if (!Bed.Register(*Camera,Shape,Until,Origin())) return false;
             Info=FString::Printf(TEXT("Checking footing   ·   %d terrain sections"),Bed.Pieces.Num());
             Account();
             return true;
