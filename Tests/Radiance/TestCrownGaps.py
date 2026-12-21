@@ -10,6 +10,15 @@ import CrownGaps as gaps
 
 
 class Gaps(unittest.TestCase):
+    def test_connected_openings(self):
+        # A split then a join must count the original region only once.
+        case=np.array([[2,2,2,0],[1,0,1,0],[1,1,1,0],[0,0,0,9]],float)
+        self.assertEqual(gaps.largest_opening(case),11)
+        self.assertEqual(gaps.largest_opening(case.T),11)
+        case[-1,-1]=13
+        self.assertEqual(gaps.largest_opening(case),13)
+        self.assertEqual(gaps.largest_opening(case*0),0)
+
     def test_squares(self):
         mask=np.zeros((9,11),bool)
         mask[4,5]=True
@@ -29,6 +38,7 @@ class Gaps(unittest.TestCase):
         up,away=gaps.review(pairs,wind=True)
         self.assertEqual(up["net"],0)
         self.assertFalse(up["hemMatched"])
+        self.assertEqual(up["largestSkyPct"],[100,100])
         self.assertNotIn("net",away)
         self.assertIn("trial",away)
         pairs[1][0][1][0]["crown"]="changed"

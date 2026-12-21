@@ -4,15 +4,33 @@
 
 **Verified Windows Development** · Revision `5679d49f2` adds the handheld cutter to solo Windward. The launch selection, slot receipt and verified revision agree. The four managed slots include this release. The cutter operates on stopped laid runs during this visit. Direct post jumpers and ground contact of the animated jaws remain unresolved. The canopy comparisons below are editor experiments.
 
+### At the bend
+
+**UE 5.9 Development Editor, solo, cd90ec852** · The straight West route failed at probe 10. Boulder 414 blocked the capsule at (−317.5, −232). We retained the obstruction and tested a separate 16 m route from (−312, −232) east, north, north and east in 4 m steps. Both directions passed 65 ground checks and five first-person stops on separate walks. The first four mixed plots also qualify as mature by their stem shares. None of these four met the 70–90% mature cover target in either version.
+
+| Stop | Mature share | Adult cover before → after | Largest sky opening before → after |
+| --- | ---: | ---: | ---: |
+| 1 | 82.4% | 50.75% → 52.20% | 48.70% → 47.19% |
+| 2 | 77.1% | 60.37% → 60.54% | 33.20% → 33.17% |
+| 3 | 72.8% | 56.86% → 59.67% | 42.49% → 39.63% |
+| 4 | 72.4% | 37.39% → 42.34% | 62.23% → 56.98% |
+| 5 | 54.8% | 59.12% → 64.91% | 38.46% → 32.13% |
+
+All four passes matched the five submitted upward views, adult material motion, weather and hidden backgrounds. Drifting debris was disabled. Clothing gust differed at stops 2 and 4. Cover and largest openings use angular shares of the full 25° cone. Each opening joins sky pixels sharing edges inside that cone. A single gap still dominates the sky at stop 4. The 955-maple treatment remains experimental.
+
+**Reproduction** · ForestLight171Bend is the rehearsal. ForestLight171BendWood, BendWoodBare, BendSugar and BendSugarBare use the same prefix and `Default --crossing Bend --regions --depth-stops ForestLight171Bend --canopy-wind --no-drift`. Add `--hidden` on the Bare runs and `--sugar` on the Sugar runs. Use the Pines reader flags below.
+
 ### West crossing and young trees
 
-**Editor trials only** · The original Pines plots did not meet the mature threshold. Before taking pictures, we selected a separate 24 m eastward walk from (−320, −232) on the same Wildwood. It stays at least 56 m from the previous 190 stations. Three sampled plots have estimated mature shares of 70.7%, 82.4% and 77.1% by the 12 m and 28 m stem kernels. These proportions describe the trees. Actual closure, ground clearance and success in each direction remain unmeasured. Use `--crossing West --regions` and a separate `--reverse` walk, with the signed bed and live movement checks intact.
+**Editor trials only** · The original Pines plots did not meet the mature threshold. Before taking pictures, we selected a separate 24 m eastward walk from (−320, −232) on the same Wildwood. It stays at least 56 m from the previous 190 stations. Three sampled plots have estimated mature shares of 70.7%, 82.4% and 77.1% by the 12 m and 28 m stem kernels. These proportions describe the trees. The straight route remains a failed clearance control. Use the separate Bend for comparisons.
 
 The slope experiment appends small groups of existing young trees after the original 4,563 nursery and fringe trees. Earlier growth, trail access, rock, channel, and shelter holds retain priority. These are nonblocking plants. This tests sightlines and leaves movement effects open. No ordinary generation or existing saves change.
 
-On revision `7a3fc4908` or later run `Tests/Radiance/ForestLight.py` with distinct ForestLight keys, `Default --crossing A --groves control` and the reverse. Then use each matching rehearsal key with `--depth-stops KEY --canopy-wind` on both control and slope. Pass the four new logs in control out, control back, slope out, slope back order to `Tests/Landscape/CanopyGroves.py` and `Tests/Verdant/Biosphere/GrovePoses.mjs`. Repeat for West. The first reader compares actual central-row scene distances at 5, 10, 20 and 40 m. Terrain counts toward scene obstruction. The second checks placement, parents and complete registered transforms. Neither establishes foliage cost or overhead coverage. Omit diagnostics from timing runs.
+On the Bend revision `cd90ec852` or later run `Tests/Radiance/ForestLight.py` with distinct ForestLight keys, `Default --crossing A --groves control` and the reverse. Then use each matching rehearsal key with `--depth-stops KEY --canopy-wind` on both control and slope. Pass the four new logs in control out, control back, slope out, slope back order to `Tests/Landscape/CanopyGroves.py` and `Tests/Verdant/Biosphere/GrovePoses.mjs`. Use Bend for the western comparison. The first reader compares actual central-row scene distances at 5, 10, 20 and 40 m. Terrain counts toward scene obstruction. The second checks placement, parents and complete registered transforms. Neither establishes foliage cost or overhead coverage. Omit diagnostics from timing runs.
 
-**Portable checks passed** · Both archived Pines walks yield the same five level frame requests including 1454. Projection, depth corruption, missing poses, ordering and registration controls passed. Native slope comparison pending.
+**Portable checks passed** · Both archived Pines walks yield the same five level frame requests including 1454. Projection, depth corruption, missing poses, ordering and registration controls passed. The connected sky calculation agreed with a separate flood fill on 256 masks.
+
+**Native slope comparison** · ForestLight171BendLine, BendLineBack, BendHill and BendHillBack used the Bend and BendBack rehearsals and disabled airborne debris. All original 4,563 young trees retained the same transforms, groups and owners. The slope pass added 12 in six groups from 869 draws. The nearest new stem was 125.2 m from the sampled stations. Neither direction changed a central-row sightline across the 5, 10, 20 or 40 m thresholds. At the first stop, 0% of the forward row and 95.39% of the reverse row saw past 10 m. The ground rises in front of the walker. Clothing gust differed at two return stops, with matching tree and young plant motion inputs. These results describe one scanline in each view and cannot establish cover lower down. Keep the slope pass out of ordinary generation.
 
 ### Low maple leaves
 

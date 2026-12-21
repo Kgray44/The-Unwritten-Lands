@@ -31,12 +31,56 @@ def directions(stamp):
     return yy,xx,w
 
 
+def largest_opening(weights):
+    """Angular area of the largest 4-connected sky region inside the cone.
+
+    Positive pixels carry percent of the entire cone. Clipping before joining
+    prevents gaps from merging via sky outside the measurement. A corner
+    contact alone cannot join two openings.
+    """
+    parent=[]
+    mass=[]
+    def find(k):
+        while parent[k]!=k:
+            parent[k]=parent[parent[k]]
+            k=parent[k]
+        return k
+
+    previous=[]
+    for row in weights:
+        if not np.any(row):
+            previous=[]
+            continue
+        runs=np.flatnonzero(np.diff(row>0,prepend=False,append=False)).reshape(-1,2)
+        active=[]
+        start=0
+        for left,right in runs:
+            node=len(parent)
+            parent.append(node)
+            mass.append(float(row[left:right].sum()))
+            while start<len(previous) and previous[start][1]<=left:
+                start+=1
+            j=start
+            while j<len(previous) and previous[j][0]<right:
+                root=find(previous[j][2])
+                if root!=node:
+                    mass[node]+=mass[root]
+                    parent[root]=node
+                j+=1
+            active.append((left,right,node))
+        previous=active
+    return round(max(mass,default=0.),6)
+
+
 def changes(stamp,a,b):
     yy,xx,w=directions(stamp)
     def score(mask):
         return int(mask.sum()),round(float(w[mask].sum()),6)
     old,new=a[yy,xx],b[yy,xx]
     result=dict(closed=score(~old&new),opened=score(old&~new),stillOpen=score(~old&~new))
+    cap=np.zeros_like(a,dtype=float)
+    cap[yy,xx]=w
+    result["largestSkyPct"]=[largest_opening(np.where(hit,0.,cap)) for hit in (a,b)]
     for radius in (8,32):
         first=interiors(a,radius)[yy,xx]
         last=interiors(b,radius)[yy,xx]

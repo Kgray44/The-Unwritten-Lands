@@ -80,6 +80,17 @@ class Solar(unittest.TestCase):
             views=self.read(text,run)
             self.assertEqual(next(iter(views.values()))[0]["station"],"WestReverse4" if reverse else "West0")
 
+    def test_bend_is_a_distinct_holdout(self):
+        for reverse in (True,False):
+            text,run=samples(reverse)
+            text=text.replace("V15CanopyD","V15CanopyBend")
+            with self.assertRaises(ValueError):
+                self.read(text,run)
+            for n,v in enumerate((0,1,2,3,4)):
+                text=text.replace(f"stop={n} vertex={(0,1,3,5,9)[n]} ",f"stop={n} vertex={v} ")
+            views=self.read(text,run)
+            self.assertEqual(next(iter(views.values()))[0]["station"],"BendReverse4" if reverse else "Bend0")
+
     def test_conditional_denominators(self):
         rows=[dict(mode="zenith25",station=str(i),stand={"class":str(i),"mature":".7"},
                    stock=dict(main=dict(adult=.80)),trial=dict(main=dict(adult=.76))) for i in range(5)]

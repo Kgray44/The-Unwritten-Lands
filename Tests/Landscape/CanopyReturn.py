@@ -100,7 +100,7 @@ def read_walk(log):
         need(math.isfinite(float(r["feet"])) and 0<float(views[pos]["fov"])<180, "station pose")
         for view in range(1,per_stop+1):
             expect(deep[pos*per_stop+view-1], stop=k, view=view)
-    depth.crossing_route().check_crossing(text,("A","B","C","D","Check","West")[arm-1],bool(back),per_stop==0,
+    depth.crossing_route().check_crossing(text,("A","B","C","D","Check","West","Bend")[arm-1],bool(back),per_stop==0,
                                           int(cross["treatment"]),per_stop==6)
     return cross, ready, {int(r["stop"]):r for r in halted}, rows, per_stop
 
