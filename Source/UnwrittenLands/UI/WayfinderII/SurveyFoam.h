@@ -101,7 +101,9 @@ struct FSurveyFoam
                     const double Fade=FMath::Clamp((T-.34)/(End-.34),0.,1.);
                     Coverage=FMath::Lerp(1.,Coverage,Fade*Fade*(3.-2.*Fade));
                 }
-                const float White=Light*(.021f+(.057f+.087f*float(T))*FMath::Max(.04f,Head));
+                // The streamlets and impact spray overlap at the foot. Keep the
+                // crest bright and let the gaps between threads read below.
+                const float White=Light*(.021f+(.057f+.063f*float(T))*FMath::Max(.04f,Head));
                 const float Density=float(Edge*Coverage);
                 SheetPoints.Add(P);
                 SheetTints.Add(FLinearColor(.57f*White,.83f*White,White,Density).ToFColor(false));
@@ -279,6 +281,13 @@ struct FSurveyFoam
                     // would subsequently drift over an intact wet face.
                     if (Rebound.Enabled() && !Rebound.Supported(I,J)) Density=0.;
                     Bright=.114+.045*Wobble+.038*Flow;
+                }
+                // Fade just the diffuse plume. Keep the individual droplets,
+                // contact foam and the shoreline depth mask intact.
+                if (J==FSurveyRebound::MistIndex && Rebound.Enabled())
+                {
+                    Density*=.76;
+                    Bright*=.84;
                 }
                 const float L=float(Bright*Light);
                 const auto Tint=FLinearColor(.76f*L,.92f*L,L,float(Density)).ToFColor(false);

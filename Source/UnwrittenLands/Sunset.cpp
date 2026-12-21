@@ -37,6 +37,14 @@ void AIsland::FindSun()
         auto* Fog=It->FindComponentByClass<UExponentialHeightFogComponent>();
         if (!Fog) continue;
         Mist=Fog;
+        // Ease the clear Windward veil. Match only the stock single layer
+        // and keep the same dry baseline after a shower or a trip to dusk.
+        // The forest volume still uses its optical-depth limit and sun phase.
+        if (!IsShowcase() && GetWorld()->GetMapName().EndsWith(TEXT("L_Windward")) &&
+            FMath::IsNearlyEqual(Fog->FogDensity,.012f,1.e-6f) &&
+            FMath::IsNearlyEqual(Fog->FogHeightFalloff,.22f,1.e-5f) &&
+            Fog->SecondFogData.FogDensity==0.f)
+            Fog->SetFogDensity(.0096f);
         Density=Fog->FogDensity;
         Falloff=Fog->FogHeightFalloff;
         FogStart=Fog->StartDistance;

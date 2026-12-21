@@ -73,12 +73,12 @@ bool UWayfinderLens::ModifyCamera(float, FMinimalViewInfo& View)
         Grade.bOverride_AutoExposureBias = true;
         Grade.AutoExposureBias += Sun * Options.DaylightTenths * .1f;
         Grade.bOverride_LocalExposureHighlightContrastScale = true;
-        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.72f,Sun);
+        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.60f,Sun);
         Grade.bOverride_LocalExposureShadowContrastScale = true;
         // Match the night meter at handoff so the canopy never snaps darker.
         Grade.LocalExposureShadowContrastScale = FMath::Lerp(.67f,.73f,Sun);
         Grade.bOverride_BloomIntensity = true;
-        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.21f,Sun);
+        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.15f,Sun);
     }
     // Only change the transient view. The shared spring arm, camera component,
     // reference views and Core's inspection target retain their own values.
