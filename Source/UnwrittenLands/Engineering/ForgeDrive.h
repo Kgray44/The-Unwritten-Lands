@@ -35,7 +35,7 @@ struct Train
     double OutputJ=0.,OutputDrag=0.,OutputResistance=0.;
     // The field host measures the run through its supports. Routed cores
     // are electrical branches only. They never become straight jig cables.
-    static constexpr int MaxCores=6;
+    static constexpr int MaxCores=MaxWires;
     static constexpr std::uint32_t CoreBase=0xffffffe0u;
     static bool ValidCores(const Layout& L,std::span<const Wire> Routed)
     {
@@ -58,8 +58,9 @@ struct Train
                 W.Stock>Copper::Grade::Heavy || !Copper::FiniteValue(W.CutCm) ||
                 W.CutCm<.1 || W.CutCm>100000.) return false;
             const int A=L.Index(W.A),B=L.Index(W.B);
-            if (A<0 || B<0 || !WireDetail::Accessible(L.Parts[A]) || !WireDetail::Accessible(L.Parts[B]) ||
-                (L.Parts[A].Post(W.From)-L.Parts[B].Post(W.To)).Norm()>W.CutCm+1.e-7) return false;
+            if ((IsJoint(W.A) ? W.From!=0 || A>=0 : A<0 || !WireDetail::Accessible(L.Parts[A])) ||
+                (IsJoint(W.B) ? W.To!=0 || B>=0 : B<0 || !WireDetail::Accessible(L.Parts[B]))) return false;
+            if (A>=0 && B>=0 && (L.Parts[A].Post(W.From)-L.Parts[B].Post(W.To)).Norm()>W.CutCm+1.e-7) return false;
             for (int J=0;J<L.Routes;++J) if (L.Paths[J].Id==W.Id) return false;
             for (int J=0;J<L.Wires+I;++J)
             {
@@ -77,13 +78,28 @@ struct Train
         const double Speed=std::abs(Ratios[I]);
         const double Square=Speed*Speed;
         std::array<Copper::Lead,MaxWires> Cords{};
+        // Each distinct crimp gets a single floating node. Pack two
+        // independent nodes into the isolated sides of one Open device.
+        std::array<std::uint32_t,2*MaxCores> Nodes{};
+        int JointCount=0;
+        auto Pin=[&](std::uint32_t Item,int Terminal,bool FieldLead)
+        {
+            const int K=L.Index(Item);
+            if (K>=0) return 2*K+Terminal;
+            if (!FieldLead || !IsJoint(Item) || Terminal!=0) return -1;
+            int N=0;
+            while (N<JointCount && Nodes[N]!=Item) ++N;
+            if (2*L.Count+N>=2*MaxParts || N>=int(Nodes.size())) return -1;
+            if (N==JointCount) Nodes[JointCount++]=Item;
+            return 2*L.Count+N;
+        };
         for (int N=0;N<Total;++N)
         {
             const auto& W=N<L.Wires ? L.Cables[N] : Routed[N-L.Wires];
-            const int A=L.Index(W.A),B=L.Index(W.B);
+            const int A=Pin(W.A,W.From,N>=L.Wires),B=Pin(W.B,W.To,N>=L.Wires);
             if (A<0 || B<0) return false;
-            Cords[N]={A*2+W.From,B*2+W.To,N<L.Wires ? L.LengthM(W) : W.CutCm*.01,W.Stock};
-            if (A==I || B==I) Plugged[I]=true;
+            Cords[N]={A,B,N<L.Wires ? L.LengthM(W) : W.CutCm*.01,W.Stock};
+            if (A/2==I || B/2==I) Plugged[I]=true;
         }
         if (!Plugged[I])
         {
@@ -100,7 +116,9 @@ struct Train
             Devices[K]=P.Type==Kind::Generator ? D::Generator : P.Type==Kind::Lamp ? D::Lamp :
                 (P.Type==Kind::Switch || P.Type==Kind::Limit) ? (P.Conducting() ? D::Closed : D::Open) : D::Other;
         }
-        const auto Circuit=Copper::Solve(std::span<const D>(Devices.data(),L.Count),
+        const int DeviceCount=L.Count+(JointCount+1)/2;
+        for (int K=L.Count;K<DeviceCount;++K) Devices[K]=D::Open;
+        const auto Circuit=Copper::Solve(std::span<const D>(Devices.data(),DeviceCount),
             std::span<const Copper::Lead>(Cords.data(),Total),I);
         CircuitStatus=Circuit.Why;
         if (!Circuit.Valid) return false;

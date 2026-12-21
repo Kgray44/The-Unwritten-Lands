@@ -138,6 +138,7 @@ struct Scissors
     static FString Label(const TSharedPtr<FGroundMachine>& Rig,const C::Tail& T)
     {
         if (!T.PartId) return TEXT("Free");
+        if (F::IsJoint(T.PartId)) return FString::Printf(TEXT("Joint %u"),T.PartId-F::JointBase);
         if (!Rig) return TEXT("Missing post");
         const auto& L=Rig->Group.Bench.C.Built;
         const int Index=L.Index(T.PartId);
@@ -397,7 +398,11 @@ struct Scissors
             if (!Tail) return false;
             if (Tail->PartId && !Piece.Pins[Side ? Piece.Count : 0].Stud)
             {
-                if (!Rig || !New.Terminals.Set(New.Terminals.Seen(),Rig->Group.Bench.C.Built,
+                if (F::IsJoint(Tail->PartId))
+                {
+                    if (!New.Terminals.Join(New.Terminals.Seen(),Side,N,Tail->PartId,Tail->Post,New)) return false;
+                }
+                else if (!Rig || !New.Terminals.Set(New.Terminals.Seen(),Rig->Group.Bench.C.Built,
                     Side,N,Tail->PartId,Tail->Pin,New)) return false;
                 const auto* Retained=New.Terminals.Read(Side,N);
                 if (Retained->Post!=Tail->Post || std::abs(Retained->LengthCm-Tail->LengthCm)>1.e-6)

@@ -22,6 +22,11 @@ struct RouteOwner
     bool Current(const C::Support& M) const {return !Stale && (M==A.Mount || M==B.Mount || M==Middle.Mount);}
     bool Current(const C::Surface& H) const {return Current(H.Mount) && (H==A || H==B || H==Middle);}
     bool Clear(P X,P Y,double Radius) const {return std::min(X.Z,Y.Z)>=Radius-1.e-7;}
+    double SpliceCm(int Side,int N,P At) const
+    {
+        if (Stale) return -1.;
+        return (Installed.Bank(Side)->At-At).Size()+3.+N;
+    }
     double MeasureCm(const C::Support& At,int N,const F::Part& Part,int Pin) const
     {
         const auto V=Part.Post(Pin);
@@ -117,6 +122,45 @@ static double Play(bool Loosen)
     Plug(1,2,0,0);
     CHECK_LINE(R.PatchCores(Seen,Collect()).Status==S::Result::Committed && Used==1 && !Graph.Generator);
     std::printf("Paid %.5f cm series %.9f ohm running %.6f W\n",E.LengthCm(),Series,Watts);
+    // Extend both cores at the far end with a new length of wire.
+    Plug(1,1,0,0);
+    RouteOwner More;
+    C::Draft Second(Stock,2400.);
+    CHECK_LINE(Second.Begin(222,More.B,More) && Second.Place(222,More.A,0.,More) && Second.Finish(222,More));
+    auto& X=More.Installed;
+    for (int N=1;N<=2;++N)
+    {
+        const P Hub{-75.+N*4.,150.,8.};
+        const auto Key=F::JointBase+N;
+        const auto Old=E.Seen();
+        CHECK_LINE(!E.Set(Old,L,1,N,Key,0,Site));
+        CHECK_LINE(E.Join(Old,1,N,Key,Hub,Site));
+        CHECK_LINE(!E.Join(Old,1,N,Key,Hub,Site));
+        CHECK_LINE(X.Join(X.Seen(),0,N,Key,Hub,More));
+        CHECK_LINE(!X.Join(X.Seen(),1,N,Key,Hub,More));
+        CHECK_LINE(X.Set(X.Seen(),L,1,N,Lamp,N-1,More));
+    }
+    std::array<F::Wire,6> Extension{};
+    int Extra=0;
+    CHECK_LINE(Collect().size()==2 && C::Collect(X,L,More,Extension,Extra) && Extra==2);
+    for (int I=0;I<2;++I)
+    {
+        Leads[I+2]=Extension[I];
+        Leads[I+2].Id=F::Train::CoreBase+I+3;
+        CHECK_LINE(Leads[I].B==Leads[I+2].A && Leads[I].B==F::JointBase+I+1);
+        CHECK_LINE(Leads[I].CutCm==E.CutCm(I+1) && Leads[I+2].CutCm==X.CutCm(I+1));
+    }
+    CHECK_LINE(R.PatchCores(Seen,{Leads.data(),4}).Status==S::Result::Committed);
+    double Sum=L.Cables[0].Resistance()+F::Copper::ArmatureOhm+F::Copper::LampOhm+F::Copper::SwitchOhm;
+    for (int I=0;I<4;++I) Sum+=Leads[I].Resistance();
+    CHECK_LINE(std::abs(Graph.LeadAmps[1]-F::Copper::EmfPerRadS*std::abs(Graph.Ratios[L.Index(Gen)])/Sum)<1.e-8);
+    CHECK_LINE(Graph.LeadAmps[1]>0. && Graph.LeadAmps[2]<0.);
+    More.Stale=true;
+    CHECK_LINE(!C::Collect(X,L,More,Extension,Extra));
+    More.Stale=false;
+    CHECK_LINE(X.Set(X.Seen(),L,0,1,0,0,More));
+    CHECK_LINE(C::Collect(X,L,More,Extension,Extra) && Extra==1);
+    CHECK_LINE(Extension[0].A==F::JointBase+2 && !X.Read(0,1)->PartId);
     return Series;
 }
 int main()

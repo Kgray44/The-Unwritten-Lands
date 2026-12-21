@@ -355,6 +355,14 @@ struct Loop
     std::array<std::uint32_t,6> Wheel{};
     double Rest=0.;
 };
+// Reserved field-only node addresses. A crimp is one conductor,
+// never a device, a whole jacket or a common electrical ground.
+inline constexpr std::uint32_t JointBase=0xfffff000u;
+inline constexpr int JointSlots=96;
+inline constexpr bool IsJoint(std::uint32_t Id)
+{
+    return Id>JointBase && Id<=JointBase+JointSlots;
+}
 struct Wire
 {
     std::uint32_t Id=0,A=0,B=0;

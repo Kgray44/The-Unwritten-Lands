@@ -4,7 +4,7 @@ These are default keyboard controls for **solo Windward** on Windows 172. The gr
 
 ## What changes in the next engineering build
 
-These changes are in the Unreal test build after 172. The rest of this guide describes 172.
+These changes are in the Unreal test build after 172. The original controls below describe 172. Cable joints are a later addition.
 
 - **8** or **F10 → Workshop → Ground rig** starts the same placement preview. Turn toward any visible, supported patch of dry ground and press **E**. You can set a stand across a clearing. Walk over to use it. A blocked view, steep slope or incompatible belt can still prevent placement.
 - Take a roll in Cable design and press **V** to see it in hand. Lay a turn across grass with two clicks after the first point. Check the remaining metres as you add slack. Plain ground turns round off. Fixed clips hold the line in place.
@@ -22,6 +22,18 @@ These changes are in the Unreal test build after 172. The rest of this guide des
 Open **F10 → Workshop → Cable design** while stopped. Choose **1** for one wire or **2** for the whole cable. In the field, use **left click** or **E** at the start and each new point. Each roll has **24 m**. Tap an existing span to add a point. Hold for a quarter second, then drag away from the straight line to pay out or toward it to tighten. Release to set it.
 
 **U** finishes laying. At each end, pick the end, choose the conductor with the arrows and use **E** on a post. Repeat for the matching conductor at the other end. **/** leaves terminal mode. Pressing **/** before finishing cancels the draft.
+
+## Join two runs or add a branch
+
+This is for solo Windward field wiring in the combined build after 175. Stop the drive first. You can join runs before placing a machine.
+
+1. Lay two wires or cables with their ends near each other. After each run press **U** to finish and **/** to put it down.
+2. Stand within **3.5 m** of both exposed ends. Aim at a coloured tip and press **E**. Use the arrows to pick the source core.
+3. Aim at the desired tip on the second cable. Check both core numbers in **Join** and press **E**. Keep the path between them clear.
+4. To share that connection, keep the first core selected and aim at a free tip on a third cable. Press **E** when **Branch** appears. You can also start with a free tip and aim at a joined one.
+5. Repeat for each conductor, including the return path. Press **/** to leave. A joint connects just the selected conductors.
+
+To disconnect, select the leg with **E**, look just off the ends while staying close, then press **U**. A three-way joint keeps its other two legs connected. For a branch in the middle of a line, split it with **Shift+8**, stow the cutters with **/**, rejoin the two fresh ends and add the third. The wiring lasts for this visit.
 
 ## Inspect, split or remove
 

@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Cable joints
+
+Solo Windward field wiring now supports connections between laid ends and branches per conductor. The circuit uses measured tails and the original gauge. Limit of 24 complete leads including direct wires. No workshop board or save changes.
+
+**PASS** · Portable MSVC tests for two lamps on shared junctions, disconnecting one branch, measured resistance across two cables, cutting and rejoining one, two and six cores, plus field loom, ends, jumper and circuit controls. The field device translation unit passed a syntax check with local UE headers. **NOT RUN** · In-game picking, powered joint edits after stopping, cutting a joined run, and the combined Windows playtest.
+
 ## Field winch travel
 
 **After Windows 174** · The play log shows 28 catches from 30 shots. An accepted field shot now requests travel through flight and grip closure until the player brakes, lowers or releases. Take-up, braking and pull still use the fitted shared line and swept capsule. A separate 64 kJ assist per field shot powers a faster gear-dependent pull, counters transverse gravity and slows the player at the stop. It never recharges or draws from the saved bench cell. The training beam remains manual. A nearby supported lip with a clear capsule arc can transfer to normal falling physics. A bare wall keeps a current, unobstructed taut line.

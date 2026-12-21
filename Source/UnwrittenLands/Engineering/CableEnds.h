@@ -67,6 +67,19 @@ class Ends
     template<class Owner>
     int Resolve(const Layout& L,int Side,int Number,Tail& T,Owner& Host) const
     {
+        if (IsJoint(T.PartId))
+        {
+            if constexpr (requires {Host.SpliceCm(Side,Number,T.Post);})
+            {
+                if (T.Pin || !Route.Count || !Flex::ContactDetail::FiniteCm(T.Post)) return -1;
+                T.LengthCm=Host.SpliceCm(Side,Number,T.Post);
+                const double Span=(T.Post-Banks[Side].At).Size();
+                if (!Copper::FiniteValue(T.LengthCm) || T.LengthCm<.1 ||
+                    T.LengthCm>1000. || T.LengthCm+1.e-7<Span) return -1;
+                return 2*MaxParts+int(T.PartId-JointBase);
+            }
+            else return -1;
+        }
         const int I=L.Index(T.PartId);
         if (I<0 || T.PartId>=L.Next || T.Pin<0 || T.Pin>1) return -1;
         for (int J=I+1;J<L.Count;++J) if (L.Parts[J].Id==T.PartId) return -1;
@@ -179,6 +192,22 @@ public:
         return true;
     }
 
+    template<class Owner>
+    bool Join(Stamp Expected,int Side,int Number,std::uint32_t Id,Flex::Point At,Owner& Host)
+    {
+        if (!Address(Side,Number) || !IsJoint(Id) || Mark!=Expected || !Route.Count ||
+            Mark.Revision==std::numeric_limits<std::uint64_t>::max() ||
+            Route.Pins[Side ? Route.Count : 0].Stud || Tails[Side][Number-1].PartId ||
+            Tails[1-Side][Number-1].PartId==Id) return false;
+        const Layout Empty{};
+        if (!Live(Expected,Empty,Host)) return false;
+        Tail Added{Id,0,0.,At};
+        if (Resolve(Empty,Side,Number,Added,Host)<0) return false;
+        Tails[Side][Number-1]=Added;
+        ++Mark.Revision;
+        return true;
+    }
+
     // Side 0 is A, side 1 is B. Disconnect explicitly with PartId=Pin=0.
     template<class Owner>
     bool Set(Stamp Expected,const Layout& L,int Side,int Number,std::uint32_t PartId,int Pin,Owner& Host)
@@ -187,6 +216,7 @@ public:
             Mark.Revision==std::numeric_limits<std::uint64_t>::max()) return false;
         if (Route.Pins[Side ? Route.Count : 0].Stud) return false;
         auto& Old=Tails[Side][Number-1];
+        if (IsJoint(PartId)) return false;
         Tail Next{PartId,Pin};
         if (!PartId)
         {
@@ -216,6 +246,8 @@ public:
         if (W.Pins<2*L.Count || W.Pins>Copper::NetworkDC::Pins) return false;
         for (int I=0;I<Installed.Count;++I)
         {
+            // Only Train maps shared crimp IDs across multiple runs.
+            if (IsJoint(Tails[0][I].PartId) || IsJoint(Tails[1][I].PartId)) return false;
             const int A=Nodes[0][I]<0 ? W.Pins++ : Nodes[0][I];
             const int B=Nodes[1][I]<0 ? W.Pins++ : Nodes[1][I];
             const double R=.01*CutCm(I+1)*Copper::OhmsPerM(Gauge(I+1));

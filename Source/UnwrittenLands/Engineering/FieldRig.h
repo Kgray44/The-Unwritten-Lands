@@ -191,6 +191,7 @@ struct Rig
         for (const auto& W:Wires)
             for (auto Item:{W.A,W.B})
             {
+                if (IsJoint(Item)) continue;
                 const int Slot=Find(Item);
                 if (Slot<0 || Installed[Slot].Item!=Item)
                     return Reject(Reason::BadPost,"Field terminal missing");

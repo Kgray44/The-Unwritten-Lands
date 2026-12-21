@@ -53,7 +53,7 @@ int main()
     Refused({Base+1,Switch,Gen,0,0,200.}); // same pair as the straight lead
     Refused({Base+1,Gen,Lamp,1,1,200.});   // same pair as core six
     Refused({Base+6,Switch,Lamp,1,0,200.});
-    Refused({Base+7,Switch,Lamp,1,0,200.});
+    Refused({Base+Train::MaxCores+1,Switch,Lamp,1,0,200.});
     Refused({Base+1,Switch,Lamp,2,0,200.});
     Refused({Base+1,Crank,Lamp,0,0,200.});
     Refused({Base+1,Switch,999,0,0,200.});

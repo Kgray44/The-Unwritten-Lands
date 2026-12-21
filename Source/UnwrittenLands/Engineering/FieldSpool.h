@@ -368,6 +368,19 @@ public:
         const auto Rig=Ground.Pin();
         return Rig ? CM(Rig->World(V)) : P{};
     }
+    double SpliceCm(int Side,int Core,P Hub) const
+    {
+        C::Art::Trace Curve{};
+        if (!Valid() || !Closed || !C::Art::TraceTail(Route(),Side,Core,Hub,Curve)) return -1.;
+        const double Radius=F::Copper::StockFor(Terminals.Gauge(Core)).RadiusCm();
+        double Cm=0.;
+        for (int I=1;I<=10;++I)
+        {
+            if (!Clear(Curve[I-1],Curve[I],Radius)) return -1.;
+            Cm+=(Curve[I]-Curve[I-1]).Size();
+        }
+        return Cm;
+    }
     double MeasureCm(const C::Support& Bank,int Core,const F::Part& Part,int Pin,FString* Why=nullptr) const
     {
         const auto& Path=Route();
@@ -529,9 +542,14 @@ public:
                 Info.Endpoint=Selected ? TEXT("B") : TEXT("A");
                 if (BankHit<0)
                 {
-                    V.Reason=Tail->PartId ? TEXT("Connected. Disconnect before moving") : TEXT("Aim at a field post");
+                    V.Reason=Tail->PartId ? TEXT("Connected. Disconnect before moving") : TEXT("Aim at another cable end or a field post");
+                    if (F::IsJoint(Tail->PartId))
+                    {
+                        V.Reason=FString::Printf(TEXT("Joint %u   Aim at another end to branch"),Tail->PartId-F::JointBase);
+                        V.Subject=Tail->PartId; V.AimCm=World(Tail->Post);
+                    }
                     auto Rig=Ground.Pin();
-                    if (Rig && Rig->Valid() && Tail->PartId)
+                    if (Rig && Rig->Valid() && Tail->PartId && !F::IsJoint(Tail->PartId))
                     {
                         LayoutSeen=Rig->Group.Bench.View.Seen;
                         V.Subject=Tail->PartId; V.AimCm=World(Tail->Post); Post=Tail->Pin;
@@ -705,7 +723,7 @@ public:
             Selected=1; Number=1;
             Binding=Key();
             if (!Refit(Route())) return Denied(TEXT("Could not display ends"));
-            return {true,TEXT("Run finished. Connect a post or stow to inspect")};
+            return {true,TEXT("Run finished. Aim at a cable tip or a post")};
         }
         if (!Seen.Allowed || Cmd!=Action::Use) return Denied(TEXT("Aim at a clear surface"));
         if (Seen.Cable->CanAdjust)
@@ -750,21 +768,21 @@ public:
         Grab.Cancel();Pending={};
         if (Valid()) Refit(Route());
     }
-    bool Connected(uint32 Which=0) const
+    bool Connected(uint32 Which=0,bool IncludeJoints=false) const
     {
         if (Closed) for (int I=1;I<=Count();++I) for (int Side=0;Side<2;++Side)
         {
             const auto Item=Terminals.Read(Side,I)->PartId;
-            if (Item && (!Which || Which==Item)) return true;
+            if (Item && (IncludeJoints || !F::IsJoint(Item)) && (!Which || Which==Item)) return true;
         }
         return false;
     }
-    bool Append(const F::Layout& L,std::array<F::Wire,6>& Out,int& N)
+    bool Append(const F::Layout& L,std::array<F::Wire,F::Train::MaxCores>& Out,int& N)
     {
-        if (!Connected()) return true;
+        if (!Connected(0,true)) return true;
         std::array<F::Wire,6> Wires{};
         int Used=0;
-        if (!C::Collect(Terminals,L,*this,Wires,Used) || N+Used>6) return false;
+        if (!C::Collect(Terminals,L,*this,Wires,Used) || N+Used>F::Train::MaxCores) return false;
         int K=0;
         for (int I=1;I<=Count();++I)
         {
@@ -881,6 +899,7 @@ struct FFieldSpool
     FieldCableTool::Scissors Tool,Reader;
     TArray<TSharedPtr<Run>> Runs;
     TSharedPtr<Run> Active,Hovered;
+#include "FieldSplice.inl"
     bool Begin(APlayerController& PC,FieldCableTool::C::Path::Material Stock)
     {
         if (Active || Tool.Binding || Runs.Num()>=16) return false;
@@ -896,8 +915,8 @@ struct FFieldSpool
         }
         if (Spans>5*FieldCableTool::C::Path::Max) return false;
         const unsigned Mask=(1u<<Candidate->Count())-1u;
-        while (Candidate->FirstCore<6 && (Used&(Mask<<Candidate->FirstCore))) ++Candidate->FirstCore;
-        if (Candidate->Count()+Candidate->FirstCore>6 || Candidate->Route().RadiusCm()<=0.) return false;
+        while (Candidate->FirstCore<Ingenuity::Forge::Train::MaxCores && (Used&(Mask<<Candidate->FirstCore))) ++Candidate->FirstCore;
+        if (Candidate->Count()+Candidate->FirstCore>Ingenuity::Forge::Train::MaxCores || Candidate->Route().RadiusCm()<=0.) return false;
         if (!Candidate->Open(PC)) {Candidate->Destroy();return false;}
         Runs.Add(Candidate);Active=Candidate;Hovered.Reset();
         return true;
@@ -932,7 +951,13 @@ struct FFieldSpool
         {
             if (!Owns(PC) || !Active->Valid()) return {};
             Active->Ground=Rig;
-            return Active->Paint();
+            if (!Active->Closed || Active->Selected<0) {Target={};return Active->Paint();}
+            if (Active->Painted!=GFrameCounter || !Active->Last.Ticket || Active->Last.Binding!=Active->Binding)
+            {
+                Active->Last=OfferJoint(*Active,Rig);
+                Active->Painted=GFrameCounter;
+            }
+            return Active->Last;
         }
         for (const auto& R:Runs)
         {
@@ -961,11 +986,17 @@ struct FFieldSpool
     }
     bool Apply(FGroundMachine& Rig)
     {
-        std::array<Ingenuity::Forge::Wire,6> Measured{};
+        std::array<Ingenuity::Forge::Wire,Ingenuity::Forge::Train::MaxCores> Measured{};
         int Count=0;
         auto& Group=Rig.Group;
         for (const auto& R:Runs)
             if (!R->Valid() || !R->Append(Group.Bench.C.Built,Measured,Count)) return false;
+        // A loose splice can be made before mounting any post. Keep
+        // floating-only groups off the dynamo until a real post is fitted.
+        bool HasPost=false;
+        for (int I=0;I<Count;++I)
+            HasPost|=!Ingenuity::Forge::IsJoint(Measured[I].A) || !Ingenuity::Forge::IsJoint(Measured[I].B);
+        if (!HasPost) Count=0;
         const auto Old=Group.Bench.C.Cores();
         if (int(Old.size())==Count && std::equal(Old.begin(),Old.end(),Measured.begin())) return true;
         const auto Reply=Group.PatchCores(Group.Bench.View.Seen,{Measured.data(),std::size_t(Count)});
@@ -987,7 +1018,10 @@ struct FFieldSpool
         }
         const auto Side=R.BankHit,Number=R.CoreHit,Pin=R.Post;
         const auto Stamp=R.LayoutSeen;
-        const auto Now=R.Read();
+        const auto Previous=Target;
+        const auto Now=OfferJoint(R,Rig);
+        if (R.Editing && R.Selected>=0 && Target!=Previous)
+            return Denied(TEXT("Cable target changed. Aim again"));
         if (!R.Anchored() || !Now.Relevant || R.Ground.Pin()!=Rig ||
             Seen.Subject!=Now.Subject || !Now.AimCm.Equals(Seen.AimCm,.1) ||
             Now.OriginCm!=Seen.OriginCm || Side!=R.BankHit || Number!=R.CoreHit || Pin!=R.Post)
@@ -1005,9 +1039,17 @@ struct FFieldSpool
             return {true,TEXT("Core selected")};
         }
         const bool Lift=Cmd==Action::Wire;
+        if (Lift && Side<0 && F::IsJoint(R.Terminals.Read(R.Selected,R.Number)->PartId))
+            return EditJoint(R,Rig,true);
+        if (Cmd==Action::Use && Target.Peer)
+        {
+            if (!Seen.Allowed || !Now.Allowed || Stamp!=R.LayoutSeen)
+                return Denied(TEXT("Check the highlighted ends"));
+            return EditJoint(R,Rig,false);
+        }
         if (!Rig || !Rig->Valid() || Side>=0 || (Cmd!=Action::Use && !Lift) ||
             Stamp!=R.LayoutSeen || (!Lift && (!Seen.Allowed || !Now.Allowed || Pin<0)))
-            return Denied(TEXT("Choose a field post"));
+            return Denied(TEXT("Choose a cable end or field post"));
         FVector Camera,Dir;
         const auto* Tail=R.Terminals.Read(R.Selected,R.Number);
         const auto Tip=World(C::Art::Tip(R.Route(),R.Selected,R.Number));
@@ -1050,7 +1092,7 @@ struct FFieldSpool
             if (CheckNow) R->SurveyDebt=.2;
             if (!R->Valid() || (CheckNow && !R->Anchored()) || (R->Connected() && (!Rig || !Rig->Valid() || R->Ground.Pin()!=Rig)))
             {
-                Lost|=R->Connected();
+                Lost|=R->Connected(0,true);
                 if (R==Active) Active.Reset();
                 if (R==Hovered) Hovered.Reset();
                 R->Destroy();Runs.RemoveAt(I);

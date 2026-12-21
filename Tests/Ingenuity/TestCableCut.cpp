@@ -16,6 +16,7 @@ struct Survey
     bool Current(const C::Surface& S) const {return Current(S.Mount);}
     bool FreeTip(const C::Pivot& Tip) const {return Tip.Hanging && Tip.At.Z>0.;}
     bool Clear(P A,P B,double R) const {return std::min(A.Z,B.Z)>=R-1.e-6;}
+    double SpliceCm(int,int,P) const {return 32.;}
     double MeasureCm(const C::Support& Bank,int N,const F::Part& Body,int Pin) const
     {
         const auto End=Body.Post(Pin);
@@ -82,6 +83,24 @@ static void Split(C::Path::Material Stock)
     EXPECT_CUT(C::Collect(Original,L,Site,Links,Count) && Count==Original.Count());
     EXPECT_CUT(C::Collect(A,L,Site,Links,Count) && Count==0);
     EXPECT_CUT(C::Collect(B,L,Site,Links,Count) && Count==0);
+    // Rejoin only the newly exposed tips. Keep each outer post, and
+    // account for both measured tails once in the complete circuit.
+    {
+        auto First=A,Second=B;
+        const auto Hub=(Left.Pins[Left.Count].At+Right.Pins[0].At)*.5+P{0.,0.,4.};
+        for (int I=1;I<=Original.Count();++I)
+        {
+            const auto Node=F::JointBase+I;
+            EXPECT_CUT(First.Join(First.Seen(),1,I,Node,Hub,Site));
+            EXPECT_CUT(Second.Join(Second.Seen(),0,I,Node,Hub,Site));
+            EXPECT_CUT(First.Read(0,I)->PartId==Cell && Second.Read(1,I)->PartId==Lamp);
+            EXPECT_CUT(std::abs(First.CutCm(I)+Second.CutCm(I)-Original.CutCm(I)-64.)<1.e-6);
+        }
+        EXPECT_CUT(C::Collect(First,L,Site,Links,Count) && Count==Original.Count());
+        for (int I=0;I<Count;++I) EXPECT_CUT(Links[I].B==F::JointBase+I+1);
+        EXPECT_CUT(C::Collect(Second,L,Site,Links,Count) && Count==Original.Count());
+        for (int I=0;I<Count;++I) EXPECT_CUT(Links[I].A==F::JointBase+I+1);
+    }
     K::Quote Ask;
     EXPECT_CUT(!Ask.Spend(8,111,B));
     Ask.Arm(8,111,A);

@@ -325,6 +325,14 @@ private:
             Turn(G,Shoulder+D*.84,TipAt,Bare,Millwright::Copper,8);
             return true;
         }
+        if (IsJoint(Attached->PartId))
+        {
+            // Each leg has its own ferrule, converging on the same point.
+            const auto Hub=V(Attached->Post);
+            const auto Leg=(V(P[9])-Hub).GetSafeNormal();
+            Turn(G,Hub-Leg*.12,Hub+Leg*1.2,.83,Millwright::Copper,12);
+            Turn(G,Hub+Leg*.83,Hub+Leg*1.08,.88,Millwright::Gunmetal,12);
+        }
         // Connected cores carry insulation through the fan to a copper
         // lug seated on the measured post. Only the small crimp is bare.
         Turn(G,Shoulder+D*.16,TipAt,R,Color);
