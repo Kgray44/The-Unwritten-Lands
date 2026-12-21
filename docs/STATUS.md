@@ -48,6 +48,20 @@ On the Bend revision `cd90ec852` or later run `Tests/Radiance/ForestLight.py` wi
 
 **Native slope comparison** · ForestLight171BendLine, BendLineBack, BendHill and BendHillBack used the Bend and BendBack rehearsals and disabled airborne debris. All original 4,563 young trees retained the same transforms, groups and owners. The slope pass added 12 in six groups from 869 draws. The nearest new stem was 125.2 m from the sampled stations. Neither direction changed a central-row sightline across the 5, 10, 20 or 40 m thresholds. At the first stop, 0% of the forward row and 95.39% of the reverse row saw past 10 m. The ground rises in front of the walker. Clothing gust differed at two return stops, with matching tree and young plant motion inputs. These results describe one scanline in each view and cannot establish cover lower down. Keep the slope pass out of ordinary generation.
 
+### Visible sky on the Pines walk
+
+The five upward stills in ForestLight171ReelStock and ReelPalm matched on the camera, projection, weather, adult wind and clothing gust. Percentages use solid angle within 25° of vertical. Each pair measures the full scene with airborne debris enabled. The recordings have no hidden control, so they cannot isolate the adult trees. None of these stops qualified as mature. The separate mature-stand result at the Bend still applies.
+
+| Stop | Frame | Original sky | Palmate sky | Closed (pp) | Opened (pp) | Net sky (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1157 | 29.29% | 20.45% | 9.27 | 0.43 | −8.84 |
+| 2 | 1329 | 9.94% | 9.40% | 0.56 | 0.02 | −0.54 |
+| 3 | 1487 | 23.58% | 21.69% | 2.04 | 0.15 | −1.89 |
+| 4 | 1647 | 5.37% | 5.23% | 0.17 | 0.02 | −0.15 |
+| 5 | 1808 | 30.52% | 28.30% | 2.39 | 0.18 | −2.22 |
+
+The clip viewer below includes these ten stills. Changes are computed before rounding.
+
 ### Low maple leaves
 
 **PASS · Standalone UE 5.9 editor** · Arbor171A imported and verified the Palmate maple from `035075e95`. It retains the wider upper crown of SugarLift. LOD0 uses 26,413 triangles, 118 fewer. LOD1 uses 8,017 triangles, 456 more per visible instance. LOD2 and LOD3 stay at 2,627 and 518. Bounds, wind, material, 955 transforms and all leaf attachment profiles matched.

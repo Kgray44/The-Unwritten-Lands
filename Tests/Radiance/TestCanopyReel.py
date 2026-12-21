@@ -25,6 +25,20 @@ class Walk(unittest.TestCase):
         with self.assertRaises(ValueError):
             CanopyReel.pair(clip,other)
 
+    def test_scene_sky(self):
+        # Mirror-image half caps have identical total sky with complete turnover.
+        stamp=dict(c="0,0,1",u="1,0,0",v="0,0.5625,0",sight="0",source=(24,-48,.5357),
+                   jitter="0,0",crown="steady",gust="0.1")
+        cd=CanopyReel.cd
+        left=np.zeros((cd.H,cd.W),dtype=bool)
+        left[:,:cd.W//2]=True
+        compare=CanopyReel.sky_change
+        np.testing.assert_allclose(compare((stamp,left),(stamp,~left)),[50,50,50,50],atol=1.e-6)
+        np.testing.assert_allclose(compare((stamp,left),(stamp,left)),[50,50,0,0],atol=1.e-6)
+        for bad in (dict(stamp,sight="1"),dict(stamp,gust="0.2"),dict(stamp,crown="other")):
+            with self.assertRaises(ValueError):
+                compare((stamp,left),(bad,left))
+
     def test_valley_display(self):
         package=ForestLight.Package
         for place,n,mesh in [("Wildwood",955,"Palmate"),("Corrie",135,"Bankwood"),("Ridge",46,"Bankwood")]:

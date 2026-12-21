@@ -12,7 +12,15 @@ figure{margin:0;overflow:hidden}figcaption{padding:6px 0;font:22px Georgia}
 section{overflow:hidden;aspect-ratio:16/9;background:#192d27}
 img{width:100%;display:block}
 input{accent-color:#dbea9a;flex:1;min-width:120px}
-@media(max-width:760px){main{grid-template-columns:1fr}}
+h2{margin:2em 0 0;font:34px Georgia}
+details{border-top:1px solid #41584a;padding:12px 0}
+summary{display:grid;grid-template-columns:1fr 3fr 1.5fr 1fr;align-items:center;gap:16px;cursor:pointer;font-variant-numeric:tabular-nums}
+summary:hover,summary:focus-visible,strong{color:#dfedae}
+summary span:first-child:before{content:"+ ";color:#dfedae}
+details[open] summary span:first-child:before{content:"− "}
+.bars i{display:block;height:6px;background:#c6d5da;margin:4px 0}
+.bars i:last-child{background:#dfedae}
+@media(max-width:760px){main{grid-template-columns:1fr}summary{grid-template-columns:1fr 1.4fr;gap:10px;font-size:14px}}
 </style>
 <small>THE UNWRITTEN LANDS &nbsp; / &nbsp; WILDWOOD &nbsp; / &nbsp; UNREAL ENGINE 5.9</small>
 <h1>Pines in motion</h1>
@@ -25,6 +33,10 @@ input{accent-color:#dbea9a;flex:1;min-width:120px}
 <nav><button id="go">Play</button><button id="rate">1×</button><input id="frame" type="range" min="0" step="1" value="0" aria-label="Frame"><output id="time"></output></nav>
 <p id="info"></p><small>FIRST PERSON &nbsp; / &nbsp; 1600 × 900 &nbsp; / &nbsp; 24 HZ SIMULATION</small>
 <p>Original editor frames with matching camera and tree movement. The clips loop, so the view jumps back at each end. Playback speed depends on your browser.</p>
+<h2>How much sky remained?</h2>
+<p>Open a stop to compare the two upward views. The bars show the share of visible sky within 25° of straight up on a 0–100% scale. Closed and opened areas are measured in percentage points of that view. The last number gives the net change in sky.</p>
+<p>These measurements include every object in the scene. The camera, wind and weather match at each stop. The five stops describe this walk only.</p>
+<!--STOPS-->
 <script>
 const clips=/*CLIPS*/;
 const el=id=>document.getElementById(id);

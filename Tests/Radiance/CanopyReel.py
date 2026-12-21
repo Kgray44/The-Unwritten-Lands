@@ -66,6 +66,54 @@ def take(key, model):
     return clips
 
 
+def sky_change(before,after):
+    """All scene geometry. Without hidden controls nothing is attributed to an adult."""
+    left,old=before
+    right,new=after
+    if left!=right or left["sight"]!="0" or "crown" not in left or old.shape!=new.shape:
+        raise ValueError("unmatched overhead camera, clock or weather")
+    # Use only common blockers as the reference for each visible mask.
+    # The two disjoint remainders are the uncovered and newly covered sky.
+    common=old & new
+    a=cd.report(left,old,common)["main"]
+    b=cd.report(right,new,common)["main"]
+    return tuple(float(x)*100 for x in (a["sky"],b["sky"],b["adult"],a["adult"]))
+
+
+def stops(first,second):
+    runs=[]
+    for key,model in ((first,0),(second,4)):
+        path=route.Package.LOG/(key+".log")
+        data=path.read_text(errors="replace")
+        run=cd.crossing(path,True,model,True)
+        traces=re.findall(r'\[ *(\d+)\]LogCore: Display: Tracing Screenshot "ScreenShot(\d+)" taken with size: 1600 x 900',data)
+        folder=route.Package.ROOT/"Tests"/("BookRoute-"+key)/"Saved/Screenshots/WindowsEditor"
+        images={}
+        for f in run:
+            shot,=[n for frame,n in traces if int(frame)==f%1000]
+            image=folder/f"ScreenShot{shot}.png"
+            with image.open("rb") as stream:
+                if stream.read(24)!=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sII",13,b"IHDR",1600,900):
+                    raise ValueError("incomplete upward still")
+            images[f]=image.as_uri()
+        runs.append((run,images))
+    (before,left),(after,right)=runs
+    if len(before)!=5 or before.keys()!=after.keys():
+        raise ValueError("unmatched stops")
+    result=[]
+    for i,f in enumerate(sorted(before),1):
+        a,b,closed,opened=sky_change(before[f],after[f])
+        result.append(f"""<details><summary>
+            <span>Stop {i}<br><small>FRAME {f}</small></span>
+            <span class="bars">Original {a:.2f}%<i style="width:{a:.4f}%"></i>
+            Palmate {b:.2f}%<i style="width:{b:.4f}%"></i></span>
+            <span>Closed {closed:.2f} pp<br>Opened {opened:.2f} pp</span>
+            <strong>{b-a:+.2f} pp</strong></summary>
+            <main><figure><figcaption>Original</figcaption><img loading="lazy" src="{left[f]}" alt="Original at stop {i}"></figure>
+            <figure><figcaption>Palmate</figcaption><img loading="lazy" src="{right[f]}" alt="Palmate at stop {i}"></figure></main></details>""")
+    return "\n".join(result)
+
+
 def pair(stock,trial):
     output=[]
     for a,b in zip(stock,trial,strict=True):
@@ -86,6 +134,7 @@ if __name__=="__main__":
     args=p.parse_args()
     clips=pair(take(args.original,0),take(args.palmate,4))
     template=Path(__file__).with_suffix(".html").read_text(encoding="utf8")
+    template=template.replace("<!--STOPS-->",stops(args.original,args.palmate))
     with args.output.open("x",encoding="utf8") as out:
         out.write(template.replace("/*CLIPS*/",json.dumps(clips)))
     print([(len(c["left"]),c["gust"]) for c in clips])
