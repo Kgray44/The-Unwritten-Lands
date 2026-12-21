@@ -98,6 +98,13 @@ public:
             Player.Get()==&PC && Body.Get()==PC.GetPawn() && Offer.Visible && Offer.Editing &&
             GFrameCounter>=Offer.Frame && GFrameCounter-Offer.Frame<=1;
     }
+    bool SelectableCore(const AHorizonController& PC) const
+    {
+        if (!CableVisible(PC)) return false;
+        if (Cutting()) return Seen.Cutter.IsSet() && !Seen.Cutter->Confirming &&
+            Seen.Cutter->Count>1 && Section().Valid();
+        return Seen.Cable->Mode==ECableMode::Terminal && Seen.Cable->Count>1;
+    }
     void Adjust(AHorizonController& PC,bool Release)
     {
         if (!Adjusting()) return;
@@ -503,7 +510,7 @@ bool AWayfinderHUD::CaptureConductorKey(FKey Key,EInputEvent Event)
     if (Event!=IE_Pressed) return Held;
     ConductorHeld&=uint8(~Bit);
     const auto* PC=Session ? Session->PC.Get() : nullptr;
-    if (!PC || !DevicePrompt || !DevicePrompt->CableVisible(*PC) || !DeviceReady()) return false;
+    if (!PC || !DevicePrompt || !DevicePrompt->SelectableCore(*PC) || !DeviceReady()) return false;
     ConductorHeld|=Bit;
     ConductorPressed|=Bit;
     return true;
