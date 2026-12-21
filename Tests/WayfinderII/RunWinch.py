@@ -79,6 +79,6 @@ if __name__ == "__main__":
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--dual", action="store_true", help="Fit both rollers, lower under power, then raise again")
     mode.add_argument("--walk", action="store_true", help="Install both limit switches and wire a post on foot")
-    mode.add_argument("--roll", choices=("bundle","single","focus","lit","live","ground","range", *CUTTER))
+    mode.add_argument("--roll", choices=("bundle","single","focus","reel","rewind","lit","live","ground","range", *CUTTER))
     args = parser.parse_args()
     run(args.key, args.resume, args.dual, args.walk, args.roll)

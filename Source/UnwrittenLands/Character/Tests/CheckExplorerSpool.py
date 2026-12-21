@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-def check(lines):
+def check(lines, expected_runs=2):
     active = {}
     done = []
     for row, line in enumerate(lines, 1):
@@ -53,8 +53,8 @@ def check(lines):
             if diff*(radius-old_radius) > .0001:
                 raise ValueError(f"line {row} layers changed the wrong way")
         seq.append((frame, paid, turns, radius, int(fields["first"])))
-    if active or len(done) < 2:
-        raise ValueError("need two closed runs")
+    if active or len(done) != expected_runs:
+        raise ValueError(f"expected {expected_runs} closed runs")
     for seq in done:
         if not seq:
             raise ValueError("missing anchored samples")

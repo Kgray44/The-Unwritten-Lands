@@ -1,5 +1,17 @@
 # Genesis delivery log
 
+## Engineering field trial
+
+**Windows 172** · The managed release is at `91cd0fe42`. [Current controls](ENGINEERING-ON-FOOT.md) include on-foot stands and a handheld cutter for laid lines. The maple update and this engineering trial have separate delivery boundaries.
+
+**PASS · Portable** · Through `88604c069`, the hand reel test covered 1,092 layouts. The ground test checked unequal legs, three gauges, slack, retained lengths and measured cuts. The rig test covered distant and elevated stands, pulley alignment, a powered lamp and board isolation. These are fixture results.
+
+**NOT RUN · Combined Unreal** · In solo Windward use a fresh profile for each RunWinch route. Check range, inspect, reel, rewind, ground and the existing cutter and power controls. Check steep and grassy ground by hand, real blockers, view switching, winding and retraction, retained conductor after Keep and stow after focus loss. Placement still needs a dry supported site. One connected installation is session-local. No remote operation or stock extension.
+
+## Odyssey intake
+
+[PR 93](https://github.com/Kgray44/The-Unwritten-Lands/pull/93) merged at `1a1d65ed3`. [Core and Odyssey handoff](23-INTEGRATION.md#odyssey-01). **NOT RUN · Ordinary walk** · Province survey starts and its falls shortcut do not supply a normal player spawn or distance-based impact audio in ordinary play. Preserve them as controls. No new geography is active in Windows 172.
+
 ## Ground rig entry
 
 **Source only** · Workshop adds Ground rig beside Cable design. It exits to the normal walking view and requests a preview only. Turn away from the board and aim at open ground. First placement faces away from the cabinet. Existing installations retain their pulley alignment. The terminal overlay gives the stow and cutter keys. The winch and guided load remain board parts.

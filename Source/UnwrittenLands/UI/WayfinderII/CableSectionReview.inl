@@ -103,10 +103,10 @@
                 Spot-FVector(0.,0.,120.),ECC_Visibility,Query) || Hit.ImpactNormal.Z<.85) return false;
             Target=Hit.ImpactPoint;
         }
-        else if (Op==TEXT("Span") || Op==TEXT("Pull"))
+        else if (Op==TEXT("Span") || Op==TEXT("Pull") || Op==TEXT("Take"))
         {
             if (!FFieldDevices::RollPoint(*PC,0,6,Target)) return false;
-            if (Op==TEXT("Pull"))
+            if (Op==TEXT("Pull") || Op==TEXT("Take"))
             {
                 if (!DeviceAdjusting()) return false;
                 FVector A,B;
@@ -118,6 +118,7 @@
                 auto Out=FVector2D(-Along.Y,Along.X);
                 if (Out.Y<0.) Out=-Out;
                 if (FVector2D::DotProduct(Middle-Left,Out)<-.01) Out=-Out;
+                if (Op==TEXT("Take")) Out=-Out;
                 FVector Ray,Dir;
                 if (!PC->DeprojectScreenPositionToWorld(Middle.X+Out.X*18.,Middle.Y+Out.Y*18.,Ray,Dir)) return false;
                 Target=Eye+Dir*150.;

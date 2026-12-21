@@ -224,7 +224,11 @@ public:
         Remember(PC,Next);
         Offer.Editing=Editing();
         const bool Mounted=Answer.Accepted && K==Key::Use && View.Phase==EDevicePhase::Place;
-        if (Mounted)
+        const double MountCm=Mounted && Body.IsValid() ?
+            FVector::Dist(Body->GetPawnViewLocation(),View.AimCm) : 0.;
+        if (Mounted && MountCm>350.)
+            Note=FString::Printf(TEXT("Mounted %.1f m away     Move within 3.5 m to operate or connect"),MountCm*.01);
+        else if (Mounted)
             Note=FString::Printf(TEXT("Mounted     %s   Add a stand     %s   Connect two posts"),
                 *Label(PC,Key::Start),*Label(PC,Key::Use));
         else Note=Answer.Reason;
