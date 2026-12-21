@@ -155,14 +155,22 @@ public:
         const Profiles& profiles=Defaults,std::optional<Gaps> history={}) const
     {
         if (!Ready() || !Matches(w,trees) || !(std::abs(x)<=496. && std::abs(y)<=496.)) return {};
+        const auto site=w.At(x,y);
+        if (!site) return {};
+        const auto c=Sample(w,x,y,*site,std::nullopt,profiles);
+        return c ? FromSite(w,trees,x,y,*site,*c,history) : std::nullopt;
+    }
+    // Same-frame values for one accepted colony. Never substitute a
+    // neighbourhood average for the point sample.
+    std::optional<Stand> FromSite(const W::World& w,const W::Canopy& trees,double x,double y,
+        const W::Site& site,const Community& c,std::optional<Gaps> history={}) const
+    {
+        if (!Ready() || !Matches(w,trees) || !(std::abs(x)<=496. && std::abs(y)<=496.)) return {};
         if (history && !(history->Parent==Snapshot && history->X==x && history->Y==y &&
             history->Old>=0. && history->Old<=1. &&
             history->Recent>=0. && history->Recent<=1.)) return {};
-        const auto site=w.At(x,y);
-        const auto ground=Terra::Woodland::At(w,x,y);
-        if (!site || !ground) return {};
-        const auto c=Sample(w,x,y,*site,std::nullopt,profiles);
-        if (!c) return {};
+        const auto ground=Terra::Woodland::FromSite(w,x,y,site);
+        if (!ground) return {};
         Local::Census p;
         for (int j=Bin(y-28.);j<=Bin(y+28.);++j)
         for (int i=Bin(x-28.);i<=Bin(x+28.);++i)
@@ -172,7 +180,7 @@ public:
             const double dx=a.X-x,dy=a.Y-y,d2=dx*dx+dy*dy;
             if (d2<784.) p.Add(a.Form,d2);
         }
-        return Local::Evaluate(p,*c,*ground,*site,history);
+        return Local::Evaluate(p,c,*ground,site,history);
     }
 };
 }

@@ -299,7 +299,7 @@ struct FWindwardStand
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandReliefControl"));
         RegionalTrial=ReliefEnabled && Verdant::Wildwood::ReviewLayer(TEXT("WoodlandRegional"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        LocalFloor.Requested=ReliefEnabled && Digest==Verdant::CoveSelection::Wildwood.Digest &&
+        LocalFloor.Requested=ReliefEnabled && !RegionalTrial && Digest==Verdant::CoveSelection::Wildwood.Digest &&
             Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyRegions")) &&
             Verdant::Wildwood::ReviewLayer(TEXT("LivingCanopyFloor"));
         LocalFloor.Apply=LocalFloor.Requested &&
@@ -831,6 +831,9 @@ struct FWindwardStand
         const int StemsHere=3+int(6.*R(4));
         const double Vigor=.75+.49*R(5);
         Living::FloorRelief::Reading Relief;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Living::FloorRelief::Reading BeforeFloor;
+#endif
         bool ReadColony=false;
         for (int K=0;K<StemsHere;++K)
         {
@@ -922,20 +925,28 @@ struct FWindwardStand
                             Relief=Living::FloorRelief::Read(*Region,Mat->Shade,Mat->Duff,Mat->Moss);
                         else ++ReliefMissing;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                        BeforeFloor=Relief;
                         if (LocalFloor.Requested && Region && Sources && Mat)
                             Relief=LocalFloor.At(Owner->CanopyRegions.Get(),*WorldData,*Sources,
-                                Owner->RegionalProfiles(),X,Y,*Mat,*Region,*S,Relief);
+                                X,Y,*Mat,*Region,*S,Relief);
 #endif
                     }
-                    const double Show=Living::FloorRelief::Height(Relief,ReliefCode,Size,Tall,Shade,
-                        [&](double Depth)
-                        {
-                            const auto Check=Mosaic::Seat(U,V,Height,.30*Size,.61,Depth,false,
-                                [this](double A,double B){return Ground(A,B);});
-                            if (Check && Check.Down<=Seat.Down) return true;
-                            ++ReliefKept;
-                            return false;
-                        });
+                    const auto Fits=[&](double Depth)
+                    {
+                        const auto Check=Mosaic::Seat(U,V,Height,.30*Size,.61,Depth,false,
+                            [this](double A,double B){return Ground(A,B);});
+                        if (Check && Check.Down<=Seat.Down) return true;
+                        ++ReliefKept;
+                        return false;
+                    };
+                    double Show=Living::FloorRelief::Height(Relief,ReliefCode,Size,Tall,Shade,Fits);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    // A shorter trial plant can fail a support the original
+                    // plant passed. Keep that original seated height on refusal.
+                    if (LocalFloor.Apply && Show==Tall && BeforeFloor.Short!=Relief.Short &&
+                        ReliefCode>504 && ReliefCode!=515 && ReliefCode!=516)
+                        Show=Living::FloorRelief::Height(BeforeFloor,ReliefCode,Size,Tall,Shade,Fits);
+#endif
                     if (Show!=Tall)
                     {
                         Target->Last().SetScale3D(FVector(Size,Size,Show));

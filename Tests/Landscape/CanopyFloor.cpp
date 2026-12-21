@@ -21,6 +21,14 @@ int main()
     if (!(Bare.Fronds>Dark.Fronds && Bare.Short<Dark.Short)) return 2;
     const auto Original=[&](CF::Bias B){return B.Fronds==Prior.Fronds &&
         B.Short==Prior.Short && B.Bank==Prior.Bank;};
+    auto Mature=Stand;
+    Mature.Evergreen=.9;
+    Mature.Understory=.7;
+    auto Bed=Mat;
+    Bed.Regrowth=1.;
+    if (CF::Study::Compose(Mature,Bed,Prior).Short<Prior.Short) return 10;
+    Bed.Shade=.1;
+    if (CF::Study::Compose(Mature,Bed,Prior).Short>=Prior.Short) return 11;
     Stand.Opening=.6;
     if (!Original(CF::Study::Compose(Stand,Mat,Prior))) return 3;
     Stand.Opening=0.; Stand.Dated=true;

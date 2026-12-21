@@ -25,12 +25,12 @@ struct Land
     bool operator==(const Land&) const=default;
 };
 
-inline std::optional<Land> At(const Valley::World& w,double x,double y)
+namespace Detail
+{
+inline std::optional<Land> ReadLand(const Valley::World& w,double x,double y,const Valley::Site* s)
 {
     using Coast::Ramp;
-    if (!Supported(w) || !(std::abs(x)<=496. && std::abs(y)<=496.)) return {};
-    const auto s=w.At(x,y);
-    if (!s || !(s->ElevationM>0. && s->Soil>=0. && s->Soil<=1. && s->Bedrock>=0. &&
+    if (!(s->ElevationM>0. && s->Soil>=0. && s->Soil<=1. && s->Bedrock>=0. &&
         s->Bedrock<=1. && s->Exposure>=0. && s->Exposure<=1. && s->Moisture>=0. &&
         s->Moisture<=1. && s->SedimentM>=0. && s->TalusM>=0. && s->AreaM2>=0. &&
         std::isfinite(s->ScourM+s->SedimentM+s->TalusM+s->AreaM2))) return {};
@@ -66,6 +66,22 @@ inline std::optional<Land> At(const Valley::World& w,double x,double y)
     const double wet=gentle*Ramp(.33,.71,s->Moisture)*
         (.45*concave+.31*Ramp(32.,680.,s->AreaM2)+.24*Ramp(.02,.20,fine));
     return Land{bench,pocket,shelter,depth,exposed,wet};
+}
+
+}
+
+// The site must be the value just sampled on this world at (x,y).
+inline std::optional<Land> FromSite(const Valley::World& w,double x,double y,const Valley::Site& site)
+{
+    if (!Supported(w) || !(std::abs(x)<=496. && std::abs(y)<=496.)) return {};
+    return Detail::ReadLand(w,x,y,&site);
+}
+
+inline std::optional<Land> At(const Valley::World& w,double x,double y)
+{
+    if (!Supported(w) || !(std::abs(x)<=496. && std::abs(y)<=496.)) return {};
+    const auto s=w.At(x,y);
+    return s ? Detail::ReadLand(w,x,y,&*s) : std::nullopt;
 }
 
 namespace Support
