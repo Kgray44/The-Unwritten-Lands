@@ -8,7 +8,7 @@
 * **Sunlight crossing** · The optional first-person `--sun-pair` uses the registered sun and the opposite azimuth at equal elevation. Run a fresh stock rehearsal per direction, then use that rehearsal with `--depth-stops` and `--canopy-wind` on all four walks. Each stop has three measured views among seven screenshots. The first integrates a 25° zenith cone. The other two measure the whole field and report a solar disk and 5° halo where fully visible. Ground litter, weather, exact eyes, registration and both neighbouring light samples must agree. These are occlusion measures only. The original 168Ever pair still yields three matched stops and two excluded gusts. Nine mask and three solar test groups passed offline. New sunlight walk in UE NOT RUN.
 * **Isolated author** · `python -B Tests/Radiance/AuthorCanopy.py SugarLift Arbor170A` creates a fresh editor-only project with the artist's pinned scripts and checked material sources under the common Unreal lease. Use a fresh job label per attempt. The verifier checks native counts and dependencies. Art stays outside game Content pending review.
 
-**Build 169 queued** at `3526401f0`. The verified Windows baseline at dispatch was 168. Later work below is outside that package request.
+**Windows 169 published and verified** at `3526401f0`. The player launcher, installation receipt and verification record agree. The four retained slots are 166–169 at publication. The package passed the existing smoke routes, including Wildwood. The detailed winch and cable tests below used the standalone editor. The cutter, new crowns and regional floor trial are outside 169.
 
 * **Canopy** · The separate A106 spruce review retains the existing Wildwood bodies, all six display groups and all three shape slots. Arbor source at `3b3d8be17` passed CheckMantle101 on all twelve tiers, including unchanged shed seats and wind bounds. Native authoring, Editor play and performance remain NOT RUN. Use the isolated `-ArborMantle` author and verify the three models before staging. Keep away from ordinary Content. The missing-mesh fallback cannot pass the trial.
 * **Compare** · Run ForestLight Default with `--crossing A --depth-stops ForestLight168Pines --canopy-wind`, then repeat with D and ForestLight168Cross. Per walk use four distinct names for original, original hidden, `--mantle`, and `--mantle --hidden`. Use `CanopyDepth.py STOCK HIDDEN --trial MANTLE MANTLE_HIDDEN --per-frame --crossing --crown-clock --mantle`. Repeat the forward Golden opening separately. Reject hidden background or foliage clock mismatches. Eight mask checks and 18 offline command combinations passed. No change in ordinary forest coverage is claimed.
@@ -18,7 +18,7 @@
 
 ## Field wiring and canopy comparison
 
-**PASS in Unreal Engine 5.9 Development Editor, solo Windward, gameplay revision `e44b95762`.** Inputs were replayed offscreen at 24 Hz with fresh test profiles. Windows packaging and multiplayer for this revision remain NOT RUN at this checkpoint. The previous verified Windows build is 168.
+**PASS in Unreal Engine 5.9 Development Editor, solo Windward, gameplay revision `e44b95762`.** Inputs were replayed offscreen at 24 Hz with fresh test profiles. This work was subsequently included in Windows 169. Multiplayer remains NOT RUN.
 
 ### What the player can do
 

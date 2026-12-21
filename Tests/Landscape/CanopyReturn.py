@@ -107,6 +107,7 @@ def return_walk(paths):
     need(len(paths) in (2,4), "out back [floor_out floor_back]")
     floors = []
     poses = []
+    matched = {}
     controls = None
     for i,path in enumerate(paths):
         cross,ready,stations,rows,pan = read_walk(path)
@@ -122,6 +123,23 @@ def return_walk(paths):
         expect(cross,treatment=0)
         depth.crossing_route().check_regions(Path(path).read_text(errors="replace"),bool(i%2),
                                              "local" if i>=2 else "control")
+        # The walk tolerance permits different viewpoints. Compare each floor
+        # leg only with its same-direction control, including the turned views.
+        plots = rows("CANOPY_STOP")
+        need([int(p["stop"]) for p in plots] == list(stations), "missing stand sample")
+        for plot in plots:
+            station = stations[int(plot["stop"])]
+            expect(plot, digest=station["digest"], snapshot=STAMP, survey=station["survey"],
+                   vertex=station["vertex"], reverse=i%2, dated=0,
+                   x=round(float(station["x"])), y=round(float(station["y"])))
+        views = rows("V15_VIEW") + rows("DEEP_VIEW")
+        for view in views:
+            depth.numbers(view["xyz_cm"], 3)
+            depth.numbers(view["direction"], 2)
+            need(0 < float(view["fov"]) < 180, "bad floor view")
+        saved = matched.setdefault(i%2, (plots, views))
+        need(saved[0] == plots, "stand changed between floor treatments")
+        need(saved[1] == views, "camera changed between floor treatments")
         field, = rows("LL_CANOPY_FLOOR")
         expect(field,apply=i//2,invalid=0)
         need(int(field["tried"])==int(field["read"])>=int(field["candidate"])>0, "floor inactive")

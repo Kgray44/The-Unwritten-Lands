@@ -1,6 +1,8 @@
 # The Unwritten Lands
 
-**[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. Open **F10 → Workshop** to try Winch guide or Cable design. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
+**Windows 169 is playable.** Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
+
+**[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
 
 **[Living Canopy](docs/STATUS.md#living-canopy)** · Unreal comparison in progress. See the measured openings on the Golden trail and the first five-stop walks through the woods. The spruce and hillside maple comparisons now have independent controls and an optional walk facing toward and away from the sun. The experimental crowns remain separate from saved worlds.
 
