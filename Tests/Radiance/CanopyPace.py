@@ -71,9 +71,48 @@ def compare(old,new):
         for key,a,b in zip(METRICS,old[1].T,new[1].T,strict=True)})
 
 
+def matched(runs):
+    """Diagnostic only. Never substitute or interpolate frames from another visit."""
+    if len(runs) not in (2,4):
+        raise ValueError("expected one pair or two pairs in reverse order")
+    (groups,views,base),sample=runs[0]
+    for (g,v,c),a in runs:
+        if (g!=groups or v!=views or len(c)!=len(base) or a.shape!=sample.shape or len(c)!=len(a)
+                or any(u[0]!=w[0] for u,w in zip(c,base,strict=True))):
+            raise ValueError("display, traversal or timeline changed")
+    keep=np.array([all(item[0][2][i]==camera for item in runs) for i,camera in enumerate(base)])
+    if not np.any(keep):
+        raise ValueError("no exact submitted views")
+    dropped=[camera[0] for camera,ok in zip(base,keep) if not ok]
+    def subset(i):
+        return (groups,views),runs[i][1][keep]
+    result=dict(excluded=dropped,scheduled=len(base),first=compare(subset(0),subset(1)))
+    if len(runs)==4:
+        result["reverse"]=compare(subset(3),subset(2))
+        a,b,c,d=[subset(i)[1] for i in range(4)]
+        # The mean of the two per-frame contrasts cancels linear drift when
+        # runs are equally spaced. Report both orders even when they disagree.
+        change=((b-a)+(c-d))*.5
+        result["medianPairedChange"]={k:round(float(np.median(x)),4)
+                                      for k,x in zip(METRICS,change.T,strict=True)}
+    return result
+
+
 if __name__=="__main__":
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("original")
     ap.add_argument("field")
+    ap.add_argument("--matched",action="store_true",help="Report exact matched frames and exit 2 for any exclusions")
+    ap.add_argument("--reverse",nargs=2,metavar=("FIELD","ORIGINAL"))
     args=ap.parse_args()
-    print(json.dumps(compare(recorded(args.original,True),recorded(args.field,False)),indent=2))
+    keys=[args.original,args.field,*(args.reverse or [])]
+    if len(set(keys))!=len(keys):
+        ap.error("independent recordings required")
+    logs=[route.Package.LOG/(k+".log") for k in keys]
+    if args.reverse and any(p.stat().st_mtime_ns>=q.stat().st_mtime_ns for p,q in zip(logs,logs[1:])):
+        ap.error("expected original, field, field, original in capture order")
+    runs=[recorded(key,i in (0,3)) for i,key in enumerate(keys)]
+    result=matched(runs) if args.matched or args.reverse else compare(*runs)
+    print(json.dumps(result,indent=2))
+    if result.get("excluded"):
+        raise SystemExit(2)

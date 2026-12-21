@@ -25,6 +25,18 @@ class Walk(unittest.TestCase):
         with self.assertRaises(ValueError):
             CanopyReel.pair(clip,other)
 
+    def test_valley_display(self):
+        package=ForestLight.Package
+        for place,n,mesh in [("Wildwood",955,"Palmate"),("Corrie",135,"Bankwood"),("Ridge",46,"Bankwood")]:
+            seats=f"WOODLAND_SEATS total={package.BELTS[place][2]} missing=0\n"
+            tree=f"WILDWOOD_HILLSIDE mesh=SM_{mesh}_Vault count={n}\n"
+            other="Bankwood" if mesh=="Palmate" else "Palmate"
+            self.assertTrue(package.vault_ready(tree+seats,place))
+            for bad in (tree, seats, tree*2+seats, tree+seats*2, tree.replace(mesh,other)+seats,
+                        tree+seats.replace("missing=0","missing=01"),tree+seats+seats.replace("missing=0","missing=1"),
+                        tree.replace(str(n),str(n+1))+seats):
+                self.assertFalse(package.vault_ready(bad,place))
+
     def test_timing(self):
         a=np.arange(100,dtype=float)[:,None]+np.ones((100,len(CanopyPace.METRICS)))
         before=(("stand","eye"),a)
@@ -34,6 +46,25 @@ class Walk(unittest.TestCase):
         for b in ((("stand","changed"),a),(before[0],a[:-1])):
             with self.assertRaises(ValueError):
                 CanopyPace.compare(before,b)
+
+    def test_reverse(self):
+        def run(index,bad=-1):
+            frames=[(i,str(i) if i!=bad else "different") for i in range(10)]
+            return (("stand","eye",frames),np.full((10,len(CanopyPace.METRICS)),index))
+        # Synthetic +2 per successive run and +1 for the alternative.
+        four=[run(10),run(13,2),run(15,4),run(16)]
+        result=CanopyPace.matched(four)
+        self.assertEqual(result["excluded"],[2,4])
+        self.assertEqual(result["first"]["frames"],8)
+        self.assertEqual(result["reverse"]["frames"],8)
+        self.assertEqual(result["medianPairedChange"]["GPUTime"],1.)
+        with self.assertRaises(ValueError):
+            CanopyPace.compare(*four[:2])
+        with self.assertRaises(ValueError):
+            CanopyPace.matched(four[:3])
+        four[-1][0][-1][3]=(2,"duplicate")
+        with self.assertRaises(ValueError):
+            CanopyPace.matched(four)
 
     def test_reject_incompatible_modes(self):
         with patch.object(ForestLight.UnrealLease,"run",side_effect=AssertionError("unexpected launch")):

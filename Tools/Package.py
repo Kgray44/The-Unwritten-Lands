@@ -367,6 +367,7 @@ def enqueue(summary, level, limitations):
                 ["git","ls-tree","-r","--name-only",revision,"Content/UnwrittenLands/Wildlife/Coastal"]),
             woodland_bower=True,
             woodland_branches=True,
+            wildwood_palmate=True,
             woodland_midstory=True,
             woodland_prepared=True,
             woodland_nursery=True,
@@ -826,7 +827,7 @@ def prepared_woodland(data):
 
 
 def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branches=False,
-               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, pine=False, rabbit=False, prior=None):
+               midstory=False, prepared=False, nursery=False, boughs=False, brushwood=False, sunleaf=False, gallery=False, banks=False, *, stag=False, pine=False, rabbit=False, prior=None, palmate=False):
     # Same front door and Slate keyboard input as the editor proof, fresh
     # per-build save root. Never force the new terrain or wildlife via flags.
     frames = (252,254,256,259,262,264) if place=="Wildwood" or place in UPLAND_COUNTS else (255,260)
@@ -888,6 +889,8 @@ def smoke_cove(key, slot, art=(), place="Cove", brush=False, bower=False, branch
         raise SmokeFailed(f"{place} woodland plan incomplete, pointer unchanged")
     if midstory and place in MIDSTORY and not midstory_ready(data, place):
         raise SmokeFailed(f"{place} middle canopy incomplete, pointer unchanged")
+    if palmate and place in MIXED_STANDS and not vault_ready(data,place):
+        raise SmokeFailed(f"{place} incorrect hillside Vault or leaf attachment, pointer unchanged")
     if branches and place in MIXED_STANDS and not (maple_ready(data,place) and lower_ready(data)):
         raise SmokeFailed(f"{place} hillside maple or juvenile group incomplete, pointer unchanged")
     if gallery and sorted(re.findall(r"WAYFINDER_VALLEY_PLATE index=(\d+)",data)) != list("123456789"):
@@ -1088,6 +1091,14 @@ def lower_ready(visit):
     return visit.count("WOODLAND_LOWER ")==8 and sorted(actual)==sorted(expected)
 
 
+def vault_ready(visit,place):
+    expected="Palmate" if place=="Wildwood" else "Bankwood"
+    count=MIXED_STANDS[place][3][4]
+    models=re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Vault count=(\d+)\b",visit)
+    seats=re.findall(r"WOODLAND_SEATS total=(\d+) missing=(\d+)\b",visit)
+    return models==[(expected,str(count))] and seats==[(str(BELTS[place][2]),"0")]
+
+
 def maple_ready(visit,place):
     count=MIXED_STANDS[place][3][5]
     return re.findall(r"WILDWOOD_HILLSIDE mesh=SM_(\w+)_Reach count=(\d+)\b",visit)==[("Scaffold",str(count))]
@@ -1110,6 +1121,10 @@ def dense_ready(visit, *, windows=False, corrie=False, ridge=False, competition=
     elif "WOODLAND_COMPETITION active=1" in visit:
         return False
     hillsides=names+HILL_FORMS[3:] if wide else HILL_FORMS
+    # Keep archived generation 8 evidence readable. The new package smoke
+    # additionally requires the correct model per valley in vault_ready.
+    if wide and place=="Wildwood" and vault_ready(visit,place):
+        hillsides=tuple("Palmate_Vault" if name=="Bankwood_Vault" else name for name in hillsides)
     if wide and maple_ready(visit,place):
         hillsides=tuple("Scaffold_Reach" if name=="Bankwood_Reach" else name for name in hillsides)
     if wide:
@@ -1601,7 +1616,8 @@ def smoke(job, *, resume_return=False):
                        job.get("woodland_brushwood", False), job.get("woodland_sunleaf", False),
                        job.get("valley_gallery", False), job.get("woodland_banks", False),
                        stag=job.get("coastal_stag", False), pine=job.get("resident_pine", False),
-                       rabbit=job.get("resident_rabbit", False), prior=prior)
+                       rabbit=job.get("resident_rabbit", False), prior=prior,
+                       palmate=job.get("wildwood_palmate", False))
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
