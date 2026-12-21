@@ -13,6 +13,8 @@
 #include "../Horizon.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../Verdant/WoodlandDisplay.h"
+#include "../Radiance/CrownClock.h"
+#include "GameFramework/GameStateBase.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #endif
 #include "EngineUtils.h"
@@ -262,6 +264,9 @@ void AHorizonController::UpdateHiddenComponents(const FVector& ViewLocation,TSet
     }
     // Fail closed on a partial roster. Never remove terrain, younger layers or the query carrier.
     if (Display.Num()!=22 || Rows!=8922 || Site->WildwoodBodies()!=8594) return;
+    if (const auto* Clock=GetWorld()->GetGameState())
+        Radiance::CrownClock(*Site,Site->WoodlandWind,Clock->GetServerWorldTimeSeconds(),
+            GetWorld()->GetTimeSeconds(),FLinearColor::Black,0.f,0.f,true);
     static const bool Bare=FParse::Param(FCommandLine::Get(),TEXT("CanopyHidden"));
     if (Bare) for (const auto Id:Display) Hidden.Add(Id);
     UE_LOG(LogTemp,Display,TEXT("RAD_CANOPY_STATE f=%llu station=%s visible=%d groups=%d rows=%d"),

@@ -7,10 +7,11 @@
 
 namespace Radiance
 {
-// GT only. Read the same authored drives that were just submitted to the
-// thirteen adult MIDs. No writes or references held past this call.
+// GT only. The island updates at 10 Hz. At a scheduled depth view read the
+// actual retained material values, including frames between weather updates.
+// The separate physical-light walk keeps its weather-update diagnostics.
 inline void CrownClock(const AIsland& Island,const TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Trees,
-    double Server,double Game,FLinearColor Written,float Wet,float Offset)
+    double Server,double Game,FLinearColor Written,float Wet,float Offset,bool AtView=false)
 {
     check(IsInGameThread());
     struct FSchedule
@@ -45,8 +46,16 @@ inline void CrownClock(const AIsland& Island,const TArray<TWeakObjectPtr<UMateri
     }();
     const uint64 F=GFrameCounter;
     const bool Sample=Schedule.Walk ? (F>=792 && F<=1492) : Schedule.Frames.Contains(F);
-    if (!Sample || Island.GetNetMode()!=NM_Standalone || Island.Digest!=0x845b1ddbu ||
+    if (Schedule.Walk==AtView || !Sample || Island.GetNetMode()!=NM_Standalone || Island.Digest!=0x845b1ddbu ||
         Island.Recipe.ForestVersion!=2) return;
+    if (AtView)
+    {
+        auto* First=Trees.Num()==0 ? nullptr : Trees[0].Get();
+        if (!IsValid(First) ||
+            !First->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Wind")),Written) ||
+            !First->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Wetness")),Wet) ||
+            !First->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Epoch")),Offset)) return;
+    }
     // The adult table precedes any optional young or bank registrations.
     // A missing or reordered parameter signature must fail the comparison.
     int32 Driven=0,Moving=0;
