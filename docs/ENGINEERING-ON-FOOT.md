@@ -2,6 +2,15 @@
 
 These are default keyboard controls for **solo Windward** on Windows 172. The ground rig and laid runs last for this visit. The Workshop board and the ground rig are separate installations.
 
+## What changes in the next engineering build
+
+These changes are in the Unreal test build after 172. The rest of this guide describes 172.
+
+- **8** or **F10 → Workshop → Ground rig** starts the same placement preview. Turn toward any visible, supported patch of dry ground and press **E**. You can set a stand across a clearing. Walk over to use it. A blocked view, steep slope or incompatible belt can still prevent placement.
+- Take a roll in Cable design and press **V** to see it in hand. Lay a turn across grass with two clicks after the first point. Check the remaining metres as you add slack. Plain ground turns round off. Fixed clips hold the line in place.
+- Finish with **U**, then press **/**. With your hands free, aim at the laid jacket within **3.5 m**. The highlight and panel identify the section. Use the arrows to read individual cores. To remove it, stop the drive and press **Delete** while aiming. Check metres and clips, then press **Enter** or **Backspace**. Looking at a different section cancels the quote.
+- **Shift+8** is still the way to split a line. Aim between the ends. For a short wire directly between field posts, equip the cutter and get within **1.85 m**. Crouching before equipping helps. A running rig permits inspection only. The action follows the aim point even when the character's hand falls short.
+
 ## Start on the ground
 
 1. Close the board and press **8** on the number row. Use **Left / Right** to select a crank, generator, switch or lamp.

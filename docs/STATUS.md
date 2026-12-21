@@ -6,7 +6,9 @@
 
 **PASS · Portable** · Through `88604c069`, the hand reel test covered 1,092 layouts. The ground test checked unequal legs, three gauges, slack, retained lengths and measured cuts. The rig test covered distant and elevated stands, pulley alignment, a powered lamp and board isolation. These are fixture results.
 
-**NOT RUN · Combined Unreal** · In solo Windward use a fresh profile for each RunWinch route. Check range, inspect, reel, rewind, ground and the existing cutter and power controls. Check steep and grassy ground by hand, real blockers, view switching, winding and retraction, retained conductor after Keep and stow after focus loss. Placement still needs a dry supported site. One connected installation is session-local. No remote operation or stock extension.
+**PASS · Solo Unreal Editor** · Build `63f4773c0` on Windward. Each Hoist173C test used a fresh local profile. The reel paid out 5.828 cm of slack then took it back to 0.950 cm on one span while the other span held its length. The single wire also paid out and rewound before cancellation. In Hoist173Cfocus losing focus during a drag cancelled the grip without committing a release. Inspection with free hands kept core 2 through a cancelled deletion, then removed the selected 0.84034 m cable.
+
+In the grass test, the old 1.85 m limit blocked a valid target. With 3.5 m reach the character laid cable, split it twice and removed the 0.219507 m middle section. The ends retained 0.440597 m and 0.220848 m. A change of aim invalidated confirmation. The hand motion is approximate. The jaws closed about 1.2 m short of the actual cut points. Dense grass can still hide the line. Other terrain, steep slopes, unusual bindings, multiplayer and the packaged build remain unverified.
 
 ## Odyssey intake
 
@@ -14,9 +16,9 @@
 
 ## Ground rig entry
 
-**Source only** · Workshop adds Ground rig beside Cable design. It exits to the normal walking view and requests a preview only. Turn away from the board and aim at open ground. First placement faces away from the cabinet. Existing installations retain their pulley alignment. The terminal overlay gives the stow and cutter keys. The winch and guided load remain board parts.
+**PASS · Solo Unreal Editor** · Workshop adds Ground rig beside Cable design. It exits to the normal walking view and requests a preview only. Turn away from the board and aim at open ground. First placement faces away from the cabinet. Existing installations retain their pulley alignment. The terminal overlay gives the stow and cutter keys. The winch and guided load remain board parts.
 
-**PASS · Reader** · Three in-memory checks cover route order, live meter comparisons and altered observations. **NOT RUN · Unreal** · Run the Windward RunWinch.py route with `--roll ground` after the player and reserved wardrobe run release. Check 1280×720 labels and cancellation, preview the same footing with a fresh binding, then mount the four stands and power the lamp. Recheck `--roll lit`, the winch guide, remapped controls and focus loss during the transition. No release includes the new shortcut yet.
+**PASS · Hoist173Cground and Hoist173Crange** · Cancelling and reopening the preview produced a fresh selection at the same footing within 1 cm. Four mounted stands, a direct lead and both conductors powered a 9.4527 W lamp. The outgoing and return readings were +0.88764 A and −0.88764 A. Opening the switch brought lamp power to zero. A second test mounted a crank 20.026 m away, checked the registered stand and confirmed that it could not be operated remotely.
 
 ## Field meter under load
 
@@ -24,13 +26,13 @@ The cutter now shows small drops in millivolts and losses in milliwatts. It dist
 
 **PASS · Reader only** · The original Windward lamp log returned 9.45235 W under load, ±0.88762 A on the two cores and zero lamp power after opening the switch. Two in-memory tests checked the new command order and rejected 21 altered readings or hand events.
 
-**NOT RUN · New cutter route** · Once the play session and reserved wardrobe tests release the machine, rebuild the editor. Run the updated portable `TestJumperCut`, then `Tests/WayfinderII/RunWinch.py` with separate fresh keys for `--roll jumper`, `--roll live`, `--roll cut` and `--roll cutwire`. The live route aims at the generator-to-switch wire while the lamp is lit. Check that a click, Delete and Enter leave the same wire and both conducting cores intact, with no hand stroke. Confirm the visible readings against the recorded current, voltage drop and loss. Direct post cutting remains outside the Windows 172 request.
+**PASS · Solo Unreal Editor** · Hoist173Cjumper split a stopped 1.057127 m post wire into 0.443932 m and 0.613196 m. The deletion removed only the second piece. In Hoist173Clive the click, Delete and Enter left the running circuit intact. All four current, drop and loss readings matched the circuit. The last was 0.93862 A, 19.845 mV and 18.627 mW. The lamp stayed on and the hand never cut. These changes apply to the ground rig. Workshop wiring remains on the board.
 
 ## Windows maple retry
 
 **FAIL · Windows 171 game target** · The editor target compiled, but two calls in the maple selector used an editor-only method. The Windows compiler reported C2039 on both. No game was staged. Core verified and retired the receipt-only reservation, kept 168–170 and preserved the failure logs. The last verified launcher target at dispatch was 170.
 
-**DISPATCHED · Windows 172** · The single worker received `91cd0fe424ed72a358927845a6e1927cd4d17cb1`. Its only change from the tested forest revision is the game-target check for actual cooked Nanite resources. Editor behaviour, the 955-instance requirement, four detail levels, bounds and original fallback remain intact. A launch and the ordinary valley checks are required before publication. The post-wire cutter and branch trials are outside this request.
+**PASS · Windows 172 published** · The single worker received `91cd0fe424ed72a358927845a6e1927cd4d17cb1`. Its only change from the tested forest revision is the game-target check for actual cooked Nanite resources. Editor behaviour, the 955-instance requirement, four detail levels, bounds and original fallback remain intact. The managed launcher now points to this revision. The post-wire cutter and branch trials are outside this request.
 
 **PASS · Offline checks** · The original-ordinal reader, material wiring double, depth and reel suites passed 19 tests. At three of five matched upward views of Lift and Palm, binary masks were identical while RGB differed. The captures used the same submitted tree wind. Cloth gust differed at three views and remains separately reported. The colour reader measures differences without claiming a cause.
 
