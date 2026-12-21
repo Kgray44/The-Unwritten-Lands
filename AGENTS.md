@@ -29,6 +29,10 @@ Status: owner-directed founding requirements, 2026-12-16. Read this file and doc
 
 [Guide 62](docs/62-TETHER.md) adds one handheld grapple specialist alongside current projects. [Ingenuity owns the common rope mechanics](docs/63-TETHER-ROPE.md), including extensions needed for unrestricted motion. Tether owns the device and uses the shared line. No forked rope solver, copied hoist or scripted pawn pull. Use [handling](docs/64-TETHER-GAMEPLAY.md), [ownership](docs/65-TETHER-INTEGRATION.md) and [qualification](docs/66-TETHER-QUALIFICATION.md). Core confirms the actual base and exclusive scope, integrates and publishes. Start [T00 assembly and T01R refitting](docs/63-TETHER-ROPE.md#first-refit) alongside T01 catch and recall. The stock grapple must use actual replaceable gearing, drum and cord from the first slice. Use derived limits for the first powered climb. T10 extends existing customization. Preserve consent, current releases and guide 44. [Launch](docs/67-TETHER-LAUNCH.md) and [addenda](docs/68-TETHER-ADDENDA.md) do not establish an active agent or granted lease.
 
+## Project Quill · 21 December 2026
+
+The owner requests one native UE5 Developer Toolkit implementation track. [Guide 102](docs/102-QUILL.md) covers world generation, Verdant, Odyssey, Radiance, weather, photography and performance. Follow [integration](docs/103-QUILL-INTEGRATION.md), [acceptance](docs/104-QUILL-QUALIFICATION.md) and the [full assignment](docs/105-QUILL-LAUNCH.md). Begin with a reversible Windward forest edit and continue through all seven workspaces. Keep the panel optional, preserve normal Unreal authoring, isolate previews and protect manual edits, signed worlds and existing saves. Core retains shared interface, asset admission, integration and packaging authority. Guide 44 applies. This assignment establishes scope only.
+
 ## Priority
 1. Get a native UE5 character moving immediately, using the installed engine and a standard template.
 2. Keep a playable checkpoint available while improving world, visuals, ocean and networking.

@@ -378,6 +378,8 @@ Edit the island’s **Showcase → Faces**, **Transition Seconds**, **Wind Adjus
 
 Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples first, then the larger swells. Try reversing halfway through. The host controls the transition. In **Weather → Front**, change the wind and swell multipliers or their separate rise times. **Wind At** and **Swell At** expose the current transition to Blueprints using server time. Wind direction stays fixed during the change. Weather is session state and is not saved with a waymark.
 
+**[Project Quill · UE5 Developer Toolkit](docs/102-QUILL.md)** is planned for the Unreal Editor. The first requested workflow is to preview a forest change, compare it at the same viewpoint, undo it and walk the result in PIE. See the [full implementation assignment](docs/105-QUILL-LAUNCH.md) and [acceptance walkthrough](docs/104-QUILL-QUALIFICATION.md). The native controls below remain available independently.
+
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
 
 The **Spruce** mesh slot holds **SM_FirNanite**. Open that asset in the Static Mesh Editor to inspect Nanite, the fallback detail levels and simple trunk collision. Edit **MI_NaniteNeedles** to tune needle density, light transmission and bark contrast. For the prior conventional fir, restore **SM_Fir** and **MI_NeedleSprays** together. Rebuild the preview after changing the slot.
