@@ -72,6 +72,64 @@ class Solar(unittest.TestCase):
         with self.assertRaises(ValueError):
             cd.distribution(rows[1:],True)
 
+    def test_region_registration(self):
+        route=cd.crossing_route()
+        lines=["-LivingCanopyRegions ","CANOPY_REGIONS enabled=1 snapshot=7a44f0a524e30890 total=8922"]
+        for n in range(5):
+            lines.append("CANOPY_STOP digest=845b1ddb snapshot=7a44f0a524e30890 survey=1 "
+                         f"reverse=1 stop={4-n} vertex={4-n} x=56 y=-92 class=1 density=.5 release=.2 "
+                         "ground=.2 spruce=.3 mature=.5 young=.4 sapling=.1 opening=0 dated=0 soleClass=1 soleDensity=.4")
+            lines.append(f"V15_STOP digest=845b1ddb survey=1 reverse=1 stop={4-n} vertex={4-n} x=56.05 y=-92")
+            lines.append(f"V15_VALE digest=845b1ddb parents=7a44f0a524e30890 area=1 stop={4-n}")
+        lines.append("LL_CANOPY_FLOOR apply=1 tried=12 read=12 invalid=0 candidate=1 fern_bias=.1 short_bias=.2")
+        data="\n".join(lines)
+        self.assertEqual(list(cd.stands(data,route,True)),list("43210"))
+        route.check_regions(data,True,"local")
+        for src,dst in (("x=56.05","x=57"),("mature=.5","mature=.6"),("density=.5","density=nan"),
+                        ("stop=4","stop=1"),("class=1","class=8"),("dated=0","dated=1")):
+            with self.subTest(src=src),self.assertRaises(ValueError):
+                cd.stands(data.replace(src,dst,1),route,True)
+        for src,dst in (("apply=1","apply=0"),("read=12","read=11"),("candidate=1","candidate=0"),
+                        ("invalid=0","invalid=1"),("V15_VALE","missing")):
+            with self.subTest(src=src),self.assertRaises(ValueError):
+                route.check_regions(data.replace(src,dst,1),True,"local")
+
+    def test_launch_controls(self):
+        route=cd.crossing_route()
+        class Built(Exception):
+            pass
+        with patch.object(Path,"exists",return_value=False),\
+             patch.object(route.UnrealLease,"run",side_effect=Built) as launch:
+            for letter in "ABCD":
+                for rev in (False,True):
+                    for arm in ("control","local"):
+                        with self.assertRaises(Built):
+                            route.run("ForestLight170Test","Default",False,crossing=letter,reverse=rev,floor=arm)
+                        args=launch.call_args.args[-1]
+                        self.assertIn("-WoodlandFloorWitness",args)
+                        self.assertIn("-LivingCanopyRegions",args)
+                        self.assertEqual("-LivingCanopyFloorControl" in args,arm=="control")
+                        self.assertNotIn("-CanopyDepth",args)
+            with patch.object(Path,"read_text",return_value=samples(False)[0]+"\nLogExit: Exiting RAD_STOP pending=0"),\
+                 patch.object(route,"check_crossing"):
+                for arm in range(4):
+                    for hidden in (True,False):
+                        with self.assertRaises(Built):
+                            route.run("ForestLight170Sun","Default",False,crossing="D",regions=True,
+                                      hidden=hidden,living=arm,canopy_wind=True,sun_pair=True,
+                                      depth_stops="ForestLight170Base")
+                        args=launch.call_args.args[-1]
+                        self.assertTrue({"-CanopyWalkLight","-CanopyWind","-CanopySight","-LivingCanopyRegions"}<=set(args))
+                        self.assertEqual("-CanopyHidden" in args,hidden)
+                        self.assertEqual(set(route.TRIAL_FLAGS.values())&set(args),
+                                         {route.TRIAL_FLAGS[arm]} if arm else set())
+                        [frames]=[x for x in args if x.startswith("-CanopyDepthFrames=")]
+                        self.assertEqual(len(frames.split("+")),15)
+            for opts in (dict(floor="local",living=1),dict(floor="control",sun_pair=True),
+                         dict(floor="local",depth_stops="ForestLight170Base"),dict(sun_pair=True,third=True)):
+                with self.assertRaises(ValueError):
+                    route.run("ForestLight170Bad","Default",False,crossing="D",**opts)
+
     def test_misregistration(self):
         for old,new in (("view=5 sole","view=6 sole"),("view=6 xyz","view=5 xyz"),
                         ("gt=1294","gt=1293"),("gt=1294","gt=12940"),("floor=.1","floor=nan"),

@@ -336,7 +336,7 @@ def stands(data,route,back):
     result={}
     for row,stop in zip(rows,feet,strict=True):
         if (any(row[k]!=stop[k] for k in ("digest","survey","stop","vertex","reverse")) or
-                math.hypot(*(float(row[k])-float(stop[k]) for k in ("x","y")))>.31 or
+                not math.hypot(*(float(row[k])-float(stop[k]) for k in ("x","y")))<=.31 or
                 row["dated"]!="0" or int(row["class"]) not in range(7) or int(row["soleClass"]) not in range(7)):
             raise ValueError("wrong stand at stop")
         if any(not 0<=float(row[k])<=1 for k in
