@@ -134,7 +134,7 @@ class Solar(unittest.TestCase):
             pass
         with patch.object(Path,"exists",return_value=False),\
              patch.object(route.UnrealLease,"run",side_effect=Built) as launch:
-            for letter in ("A","B","C","D","Check","West"):
+            for letter in ("A","B","C","D","Check","West","Bend"):
                 for rev in (False,True):
                     for arm in ("control","local"):
                         with self.assertRaises(Built):

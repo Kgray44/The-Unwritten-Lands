@@ -406,7 +406,8 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         Command==(Back ? TEXT("V15CanopyCReverse") : TEXT("V15CanopyC")) ? 3u :
         Command==(Back ? TEXT("V15CanopyDReverse") : TEXT("V15CanopyD")) ? 4u :
         Command==(Back ? TEXT("V15CanopyCheckReverse") : TEXT("V15CanopyCheck")) ? 5u :
-        Command==(Back ? TEXT("V15CanopyWestReverse") : TEXT("V15CanopyWest")) ? 6u : 0u;
+        Command==(Back ? TEXT("V15CanopyWestReverse") : TEXT("V15CanopyWest")) ? 6u :
+        Command==(Back ? TEXT("V15CanopyBendReverse") : TEXT("V15CanopyBend")) ? 7u : 0u;
     const auto* Slice=Living::CanopyWalk::Find(Arm,Island.Digest);
     if (Arm && (!Slice || !Wildwood::ReviewLayer(TEXT("LivingCanopyWalk")) ||
         Wildwood::ReviewLayer(TEXT("V15Listen")))) return false;
@@ -428,7 +429,7 @@ inline bool Begin(APlayerController& PC,AIsland& Island,const FString& Command)
         !Island.GetActorUpVector().Equals(FVector::UpVector,.001)) return false;
     const auto Area=Hold ? Traverse::Survey::Holdout : Traverse::Survey::Primary;
     Traverse::Inspection Check;
-    auto Route=Arm==6 ? Living::CanopyWalk::West(*W,*T) :
+    auto Route=Arm>=6 ? Living::CanopyWalk::West(*W,*T,Arm) :
         Side==Bypass::None ? Traverse::Replay(*W,*T,Area) : Traverse::Pinch(*W,*T,Side,Check);
     if (Side!=Bypass::None)
         UE_LOG(LogTemp,Display,TEXT("V15_PINCH side=%u veto=%u x=%.2f y=%.2f maxGrade=%.5f"),
