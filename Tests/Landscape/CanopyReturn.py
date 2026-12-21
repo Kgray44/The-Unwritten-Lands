@@ -16,6 +16,7 @@ ROUTES = {
     2: (11, 1, 0, (56, -76), "SSSS", (0, 1, 2, 3, 4)),
     3: (19, 0, 0, (-4, -12), "EEEEEESS", (0, 2, 4, 6, 8)),
     4: (47, 0, 3, (32, 0), "NNEENNENE", (0, 1, 3, 5, 9)),
+    5: (94, 1, 0, (-16, -248), "SSSESENNWN", (0, 2, 5, 8, 10)),
 }
 STAMP = "7a44f0a524e30890"
 
@@ -97,7 +98,7 @@ def read_walk(log):
         need(math.isfinite(float(r["feet"])) and 0<float(views[pos]["fov"])<180, "station pose")
         for view in range(1,per_stop+1):
             expect(deep[pos*per_stop+view-1], stop=k, view=view)
-    depth.crossing_route().check_crossing(text,"ABCD"[arm-1],bool(back),per_stop==0,
+    depth.crossing_route().check_crossing(text,("A","B","C","D","Check")[arm-1],bool(back),per_stop==0,
                                           int(cross["treatment"]),per_stop==6)
     return cross, ready, {int(r["stop"]):r for r in halted}, rows, per_stop
 

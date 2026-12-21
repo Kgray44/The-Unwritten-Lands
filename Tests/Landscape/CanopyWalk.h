@@ -22,6 +22,7 @@ inline constexpr Slice Routes[]={
     {2,0x845b1ddbu,T::Survey::Holdout,T::Bypass::None,11,56,-76,"SSSS",{0,1,2,3,4}},
     {3,0x845b1ddbu,T::Survey::Primary,T::Bypass::None,19,-4,-12,"EEEEEESS",{0,2,4,6,8}},
     {4,0x845b1ddbu,T::Survey::Primary,T::Bypass::Shelf,47,32,0,"NNEENNENE",{0,1,3,5,9}},
+    {5,0x845b1ddbu,T::Survey::Holdout,T::Bypass::None,94,-16,-248,"SSSESENNWN",{0,2,5,8,10}},
     {5,0x996ef6ceu,T::Survey::Holdout,T::Bypass::None,4,-12,-68,"EEENWNEEES",{0,2,4,7,10}},
     {5,0xcdc194a5u,T::Survey::Primary,T::Bypass::None,19,-108,20,"WWWSWNNN",{0,2,4,6,8}}
 };

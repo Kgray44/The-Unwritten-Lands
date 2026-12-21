@@ -58,6 +58,17 @@ class Solar(unittest.TestCase):
             self.assertEqual(len({v["station"] for v,_ in run.values()}),15)
             self.assertEqual(next(iter(run.values()))[0]["station"],"DReverse4" if reverse else "D0")
 
+    def test_glade_has_its_own_vertices(self):
+        for reverse in (True,False):
+            text,run=samples(reverse)
+            text=text.replace("V15CanopyD","V15CanopyCheck")
+            with self.assertRaises(ValueError):
+                self.read(text,run)
+            for n,v in enumerate((0,2,5,8,10)):
+                text=text.replace(f"stop={n} vertex={(0,1,3,5,9)[n]} ",f"stop={n} vertex={v} ")
+            views=self.read(text,run)
+            self.assertEqual(next(iter(views.values()))[0]["station"],"CheckReverse4" if reverse else "Check0")
+
     def test_conditional_denominators(self):
         rows=[dict(mode="zenith25",station=str(i),stand={"class":str(i),"mature":".7"},
                    stock=dict(main=dict(adult=.80)),trial=dict(main=dict(adult=.76))) for i in range(5)]
