@@ -23,6 +23,62 @@ struct FNursery
     uint64 PrefixKey=14695981039346656037ull;
     uint64 BankPoses=14695981039346656037ull;
 
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    bool GroveStudy=false,AddGroves=false;
+    int32 OriginalStems[FPlan::Kinds]={};
+
+    // Verify the actual HISM order and transforms after registration. Compare
+    // existing roots separately, since appending to each species moves indices
+    // in the combined list. Never credit an unpublished or lost sapling.
+    template<class State>
+    bool ReadGroves(const State& S) const
+    {
+        uint64 Preserved=14695981039346656037ull;
+        int32 Old=0,Added=0;
+        for (int I=0;I<FPlan::Kinds;++I)
+        {
+            const auto* B=Meshes[I].Get();
+            if (!B || !B->IsRegistered() || !B->IsVisible() || !B->GetStaticMesh() ||
+                !B->GetComponentTransform().Equals(S.Origin,.001) ||
+                B->GetCollisionEnabled()!=ECollisionEnabled::NoCollision ||
+                B->GetInstanceCount()!=Sprouts[I].Num() || OriginalStems[I]<=0 ||
+                B->GetInstanceCount()<OriginalStems[I]) return false;
+            const auto* Model=B->GetStaticMesh().Get();
+            const double Top=.01*(Model->GetBoundingBox().Max.Z-Model->GetPositiveBoundsExtension().Z);
+            if (!(Top>0. && Top<2.25)) return false;
+            const auto& Form=FPlan::Form(I);
+            for (int32 J=0;J<B->GetInstanceCount();++J)
+            {
+                FTransform Pose;
+                if (!B->GetInstanceTransform(J,Pose,false) || !Pose.IsValid() ||
+                    !Pose.Equals(Sprouts[I][J],.01)) return false;
+                const auto P=Pose.GetLocation()*.01;
+                const double K=Pose.GetScale3D().Z;
+                if (J<OriginalStems[I])
+                {
+                    ++Old;
+                    Preserved=(Preserved^uint64(Form.Code))*1099511628211ull;
+                    for (double Value:{P.X,P.Y,P.Z,Pose.Rotator().Yaw,K})
+                        Preserved=(Preserved^uint64(FMath::RoundToInt64(Value*100000.)))*1099511628211ull;
+                }
+                else
+                {
+                    ++Added;
+                    UE_LOG(LogTemp,Display,TEXT("GROVE_ROOT form=%u ordinal=%d xyz=%.5f,%.5f,%.5f top=%.5f radius=%.5f"),
+                        Form.Code,J,P.X,P.Y,P.Z,K*Top,K*Form.RadiusM);
+                }
+            }
+        }
+        if (Old!=896 || Added!=HillStems || HillPrefix!=0x41ef592e84629f47ull ||
+            Draft->OriginalFringe!=1004 || Draft->BankEnd!=Draft->OriginalFringe ||
+            (!AddGroves && (Added || Draft->SlopeDraws))) return false;
+        UE_LOG(LogTemp,Display,TEXT("GROVE_STAND active=%d prefix=%016llx poses=%016llx original=%d draws=%d offers=%d families=%d stems=%d"),
+            int(AddGroves),HillPrefix,Preserved,Old,Draft->SlopeDraws,
+            int(Draft->Fringe.size()-Draft->BankEnd),HillFamilies,HillStems);
+        return true;
+    }
+#endif
+
     // Earlier batches have been handed to YoungBatches. Keep their loaded
     // palette, signed draft and leader index. Retire may now destroy only
     // hidden batches from the final pass, including on owner cancellation.
@@ -235,7 +291,13 @@ struct FNursery
                 Signature=(Signature^P.Id)*1099511628211ull;
                 Signature=(Signature^P.Form)*1099511628211ull;
                 if (Late && Accepted[I]<Draft->OriginalFringe) PrefixKey=Signature;
-                if (Late && Accepted[I]<Draft->BankEnd) HillPrefix=Signature;
+                if (Late && Accepted[I]<Draft->BankEnd)
+                {
+                    HillPrefix=Signature;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                    if (GroveStudy) ++OriginalStems[Shoot.Index];
+#endif
+                }
                 if (Late && Accepted[I]>=Draft->BankEnd)
                 {
                     HillFamilies+=I==0;
@@ -340,6 +402,8 @@ struct FNursery
             if (Wildwood::ReviewLayer(TEXT("WoodlandBankFringe")))
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_BANK_FRINGE prefix=%016llx offers=%d families=%d stems=%d"),
                     PrefixKey,int(Draft->BankEnd-Draft->OriginalFringe),RiverFamilies,RiverStems);
+            if (GroveStudy && !ReadGroves(S))
+                UE_LOG(LogTemp,Warning,TEXT("GROVE_STAND invalid"));
             if (Wildwood::ReviewLayer(TEXT("WoodlandHillside")))
                 UE_LOG(LogTemp,Display,TEXT("WOODLAND_HILLSIDE prefix=%016llx groups=%d offers=%d families=%d stems=%d"),
                     HillPrefix,Draft->SlopeDraws,int(Rows.size()-Draft->BankEnd),HillFamilies,HillStems);
