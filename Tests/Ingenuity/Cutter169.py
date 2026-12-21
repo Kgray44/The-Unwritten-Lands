@@ -6,7 +6,7 @@ import runpy
 
 
 def route(case="cut"):
-    if case not in ("cut", "cutwire", "jumper", "inspect"):
+    if case not in ("cut", "cutwire", "jumper", "inspect", "grass"):
         raise ValueError(case)
     ui = Path(__file__).resolve().parents[1] / "WayfinderII"
     events = []
@@ -19,7 +19,7 @@ def route(case="cut"):
             raise ValueError("changed unpowered jumper route")
     else:
         base = runpy.run_path(str(ui / "RollRoute.py"))["route"]
-        for cmd in base("bundle" if case in ("cut", "inspect") else "single").split(","):
+        for cmd in base("bundle" if case in ("cut", "inspect", "grass") else "single").split(","):
             if cmd.endswith(" BenchRollStart"):
                 break
             events.append(cmd)
@@ -36,7 +36,10 @@ def route(case="cut"):
         # First-person eye offset follows the new yaw. After looking across
         # the cut, converge on the short middle section before asking Delete.
         for _ in range(10 if where in ("First", "Second") else 4):
-            event("Snip" + where, 7)
+            if case == "grass" and where in ("Start", "Finish"):
+                event("RollStart" if where == "Start" else "RollEnd", 7)
+            else:
+                event("Snip" + where, 7)
 
     def press(code):
         event(code+"Down", 2)
@@ -53,6 +56,10 @@ def route(case="cut"):
         press("RollCut")
         press("WalkKeyCancel")
     event("SnipOff")
+    if case == "grass":
+        press("SnipCrouch")
+        event("Frame", 24)
+        event("SnipLow")
     if case == "inspect":
         aim("Middle")
         event("SnipReadFree")
@@ -113,7 +120,7 @@ def route(case="cut"):
         press("WalkKeyUse")
         aim("Second")
         read()
-        if case == "cut":
+        if case in ("cut","grass"):
             press("RollNext")
             read()
         press("SnipDelete")
@@ -225,7 +232,7 @@ def verify(text, case="cut"):
                    all(v[k]==pair[n][k] for k in ("id","revision","metres","clips")) and v["core"]==1,
                    "stale connection or wrong selected end")
         return original["metres"], pair[1]["metres"], pair[0]["metres"]
-    picks = [0,1,1] + ([1] if case=="cut" else []) + [1,1,1,0,1,1]
+    picks = [0,1,1] + ([1] if case in ("cut","grass") else []) + [1,1,1,0,1,1]
     demand(len(reads)==len(picks), "missing cutter exercise")
     original, pair, three = [p for _,p in reads[:3]]
     demand([len(original),len(pair),len(three)]==[1,2,3], "failed to separate")
@@ -244,7 +251,7 @@ def verify(text, case="cut"):
         left=sum(q["metres"] for q in pieces)
         demand(abs(left+(three[1]["metres"] if i==len(picks)-1 else 0)-original[0]["metres"])<1e-8,
                "length mismatch")
-    if case=="cut":
+    if case in ("cut","grass"):
         demand(original[0]["count"]>1 and reads[2][0]["core"]==1 and reads[3][0]["core"]==2,
                "core inspection failed")
     else:

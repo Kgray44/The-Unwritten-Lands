@@ -11,7 +11,7 @@ import Package
 import UnrealLease
 
 
-CUTTER = ("cut", "cutwire", "jumper", "inspect")
+CUTTER = ("cut", "cutwire", "jumper", "inspect", "grass")
 
 
 def run(key, resume, dual=False, walk=False, roll=None):

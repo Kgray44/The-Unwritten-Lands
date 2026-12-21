@@ -40,7 +40,8 @@
             return !DeviceAdjusting() && !DeviceActive() && !Read(-1);
         }
         if (Op==TEXT("Done")) return !DeviceActive() && !DeviceAdjusting() && Read(-1) && Installed;
-        if (!DeviceReady() || !DeviceActive() || !PC->FirstPersonWalk()) return false;
+        const bool ReadNext=(Op==TEXT("NextDown") || Op==TEXT("NextUp")) && InspectingCable();
+        if (!DeviceReady() || (!DeviceActive() && !ReadNext) || !PC->FirstPersonWalk()) return false;
         if (Op==TEXT("DropFocus"))
         {
             const auto Window=Viewport.IsValid() ? Viewport->GetGameViewportWidget() : nullptr;

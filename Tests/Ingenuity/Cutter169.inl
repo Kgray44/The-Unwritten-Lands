@@ -17,6 +17,7 @@
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(Code,
                 Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
         };
+        if (Op==TEXT("Low")) return !DeviceActive() && PC->GetCharacter()->bIsCrouched;
         if (Op==TEXT("Off")) return !FFieldDevices::CutterHeld(*PC) && !DeviceActive();
         if (Op==TEXT("On")) return FFieldDevices::CutterHeld(*PC) && CutterActive();
         if (Op==TEXT("Tap"))
@@ -32,7 +33,7 @@
             const auto Name=Op.LeftChop(Down ? 4 : 2);
             const auto Code=Name==TEXT("Shift") ? EKeys::LeftShift : Name==TEXT("Eight") ?
                 PC->BoundKey(EKeys::Eight) : Name==TEXT("Delete") ? EKeys::Delete : Name==TEXT("Yes") ?
-                EKeys::Enter : Name==TEXT("Keep") ? EKeys::BackSpace : EKeys::Invalid;
+                EKeys::Enter : Name==TEXT("Keep") ? EKeys::BackSpace : Name==TEXT("Crouch") ? PC->BoundKey(EKeys::C) : EKeys::Invalid;
             if (!Code.IsValid() || PC->IsInputKeyDown(Code)==Down) return false;
             Edge(Code,Down);
             return true;

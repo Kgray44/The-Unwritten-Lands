@@ -16,7 +16,7 @@ Open **F10 → Workshop → Cable design** while stopped. Choose **1** for one w
 
 ## Inspect, split or remove
 
-Stow the roll with **/**. Hold **Shift** and press **8**. Try first person with **V** and crouch with **C**. Aim at the middle of the installed line, away from the posts and end caps. On 172 the cutter needs to be within **1.85 m from the character's eyes** to edit a laid run. Tall grass can make the target hard to find.
+Stow the roll with **/**. Try first person with **V** and crouch with **C** before equipping the cutter. Hold **Shift** and press **8**. Aim at the middle of the installed line, away from the posts and end caps. On 172 the cutter needs to be within **1.85 m from the character's eyes** to edit a laid run. Tall grass can make the target hard to find.
 
 - Read the length and use **Left / Right** to inspect conductors. Stop the rig before making changes.
 - **Left click** or **E** splits at the aimed point. To remove just the middle, cut at both ends of the unwanted length.
