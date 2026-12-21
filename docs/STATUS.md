@@ -1,5 +1,14 @@
 # Genesis delivery log
 
+## Windows 177
+
+**PASS · packaged Windows Development** · `ec66dbf55` published through the normal launcher. Stock Windward clear fog density .012 → .0096, daylight local highlight contrast .72 → .60 and bloom .21 → .15. Lower waterfall sheet brightness now increases more gently toward impact. Diffuse plume opacity and brightness reduced 24% and 16%. Forest sun, volume settings, water geometry and collision unchanged.
+
+- **Gameplay** · Fresh solo launch and menu travel, ten valley checks and Riverbank restart. BookRoute-LightWalk176/177 matched all 439 sampled ground positions across walking, crouch, stand, sprint, jump and perspective changes. Wildwood retained the 4565 K daylight key. LightLoad177 loaded a copied 176 waymark, took a verified field photo and saved again. Evening177 restored that location in a new process and reached low sun at 2560 × 1600. PlayerProof-Jacket177 changed Ridge tunic to Base jacket and wrote an isolated wardrobe.
+- **Visuals and timing** · Light177.html in local release evidence compares 11 original PNG pairs. At the entrance the selected sky patch above the player fell from 83.6% to 42.7% at luma ≥235. Shaded grass mean RGB changed by less than one code per channel. LightWalk at 1600 × 1000, 215 walking frames excluding input and capture windows, median frame time 13.03 → 12.18 ms and p95 15.10 → 14.34 ms. Separate 1280 × 720 Wildwood package smoke median 11.26 → 12.61 ms and median GPU 11.02 → 10.88 ms. Single offscreen pairs, no speedup claim.
+- **Survey** · Both PoolLook runs used seed 204, the same 9.332 m drop and 2.926 m character approach after switching to the bank. SurveyBody passed both. The full SurveyWalk editor checker cannot validate packaged terrain tiles because PROVINCE_TILES is editor-only. The survey does not prove a continuous First Valley journey.
+- **Limits** · Bright low-sun sky, steep rock texture stretching and occasional round spray shapes remain. No multiplayer retest, long-session stability test or human acceptance. No new winch or cable qualification this pass.
+
 ## Cable joints
 
 Solo Windward field wiring now supports connections between laid ends and branches per conductor. The circuit uses measured tails and the original gauge. Limit of 24 complete leads including direct wires. No workshop board or save changes.

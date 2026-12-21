@@ -1,5 +1,9 @@
 # Genesis integration register
 
+## Windows 177 · release freeze
+
+Core published `ec66dbf55d5ec919934f910e8275136c4f859e9f` on 21 December. The only game changes since 176 are in Sunset.cpp, WayfinderLens.cpp and SurveyFoam.h. No new assets, dependencies, control bindings, simulation or save schema. Windows 176 is the retained fallback. [Packaged checks](STATUS.md#windows-177) cover the ordinary game and the separate survey. Private Wayfinder III, extended Odyssey, canopy and wildlife trials remain outside this release. Development parked by owner direction.
+
 ## Odyssey 01
 
 Engineering field work stays first. One [Odyssey](83-ODYSSEY.md) lead has private base `5a1dbb87e` and exclusive new leaves under `Source/UnwrittenLands/Odyssey/`, `Tests/Odyssey/` and `docs/returns/Odyssey/`. Return small commits with exact base, path list, dependencies, checks, known failures, rollback and a reproducible ordinary play card. Core owns the fresh world entry, shared generation, collision, activation, listener and audio wiring, native assets, save compatibility, build and publication. Reuse Terra, Basin, Relics, Biosphere, Arbor, Ecoregions, Living Landscape, Radiance, Zephyr, audio, Wayfinder and engineering owners in their existing domains.
