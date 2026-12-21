@@ -48,6 +48,7 @@ public:
     bool DeviceActive() const;
     void CancelDevice();
     bool CaptureCableClick(EInputEvent Event);
+    bool CaptureConductorKey(FKey Key,EInputEvent Event);
     void DispatchDevices();
     void ConfigureConstruction(FKey Use,const TArray<FKey>& Commands);
     void OpenConstruction();
@@ -84,6 +85,7 @@ private:
     void DrawConstruction();
     TSharedPtr<WayfinderII::FDevicePrompt> DevicePrompt;
     WayfinderII::CablePointer CableMouse;
+    uint8 ConductorHeld=0, ConductorPressed=0;
     TOptional<uint64> LastDeviceUse;
     bool DragByMouse=false;
     bool DeviceAdjusting() const;

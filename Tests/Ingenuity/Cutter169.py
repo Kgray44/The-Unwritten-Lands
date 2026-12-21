@@ -33,7 +33,9 @@ def route(case="cut"):
         now += gap
 
     def aim(where):
-        for _ in range(4):
+        # First-person eye offset follows the new yaw. After looking across
+        # the cut, converge on the short middle section before asking Delete.
+        for _ in range(10 if where in ("First", "Second") else 4):
             event("Snip" + where, 7)
 
     def press(code):

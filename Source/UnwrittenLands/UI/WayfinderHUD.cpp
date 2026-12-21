@@ -75,6 +75,8 @@ void AWayfinderHUD::PutAwayCutter()
 void AWayfinderHUD::DispatchDevices()
 {
     const auto Mouse=CableMouse.Read();
+    const uint8 CoreEdges=ConductorPressed;
+    ConductorPressed=0;
     const bool Held=DeviceAdjusting();
     // The tool can be held before its first offer is painted. Retire that
     // binding too if the view, input owner or physical hand is lost.
@@ -95,7 +97,9 @@ void AWayfinderHUD::DispatchDevices()
     int32 Press=Mouse.Start ? int32(Action::Use) : INDEX_NONE;
     for (int32 I=0;I<int32(Action::Cancel);++I)
     {
-        if (!PC.WasInputKeyJustPressed(Keys[I])) continue;
+        const bool Selected=(I==int32(Action::Previous) && (CoreEdges&1)) ||
+            (I==int32(Action::Next) && (CoreEdges&2));
+        if (!Selected && !PC.WasInputKeyJustPressed(Keys[I])) continue;
         if (Press!=INDEX_NONE) {if (Held || Mouse.Start || Armed) CancelDevice();return;}
         Press=I;
     }

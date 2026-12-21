@@ -486,10 +486,29 @@ bool AWayfinderHUD::DeviceActive() const { return DevicePrompt && DevicePrompt->
 void AWayfinderHUD::CancelDevice()
 {
     CableMouse.Cancel();
+    ConductorPressed=0;
     DragByMouse=false;
     if (DevicePrompt) DevicePrompt->Clear();
     PutAwayCutter();
 }
+bool AWayfinderHUD::CaptureConductorKey(FKey Key,EInputEvent Event)
+{
+    const uint8 Bit=Key==EKeys::Left ? 1 : 2;
+    const bool Held=(ConductorHeld&Bit)!=0;
+    if (Event==IE_Released)
+    {
+        ConductorHeld&=uint8(~Bit);
+        return Held;
+    }
+    if (Event!=IE_Pressed) return Held;
+    ConductorHeld&=uint8(~Bit);
+    const auto* PC=Session ? Session->PC.Get() : nullptr;
+    if (!PC || !DevicePrompt || !DevicePrompt->CableVisible(*PC) || !DeviceReady()) return false;
+    ConductorHeld|=Bit;
+    ConductorPressed|=Bit;
+    return true;
+}
+
 bool AWayfinderHUD::CaptureCableClick(EInputEvent Event)
 {
     if (Event==IE_Released) return CableMouse.Release();
@@ -553,5 +572,6 @@ bool AWayfinderHUD::DeviceAdjusting() const {return false;}
 void AWayfinderHUD::AdjustDevice(bool) {}
 bool AWayfinderHUD::CaptureCableClick(EInputEvent) {return false;}
 bool AWayfinderHUD::DrawDevice() {return false;}
+bool AWayfinderHUD::CaptureConductorKey(FKey,EInputEvent) {return false;}
 void AWayfinderHUD::CancelDevice() {}
 #endif

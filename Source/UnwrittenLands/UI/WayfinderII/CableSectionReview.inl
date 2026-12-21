@@ -65,7 +65,8 @@
         {
             const auto K=Op.StartsWith(TEXT("Cut")) ? EKeys::U : EKeys::Right;
             const bool Down=Op.EndsWith(TEXT("Down"));
-            if (PC->IsInputKeyDown(K)==Down) return false;
+            const bool IsDown=PC->IsInputKeyDown(K) || (K==EKeys::Right && (ConductorHeld&2));
+            if (IsDown==Down) return false;
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),
                 Down ? IE_Pressed : IE_Released,Down ? 1.f : 0.f));
             return true;
