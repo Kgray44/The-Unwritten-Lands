@@ -59,9 +59,9 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
         using Direction=GrappleMovement::Approach;
         const auto Step=PC.KeyLabel(EKeys::W);
         const auto Lower=PC.KeyLabel(EKeys::S);
-        if (View.Tree)
+        if (View.Tree || View.Field)
         {
-            Phase=TEXT("Trunk grip");
+            Phase=View.Tree ? TEXT("Trunk grip") : TEXT("Powered pull");
             Control=Fire()+TEXT(" pull    Release to brake    ")+Lower+TEXT(" pay out");
         }
         else switch (View.Approach)
@@ -96,9 +96,9 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     {
         Phase=View.Tree ? TEXT("Trunk grip locked") : TEXT("Hook caught");
         Recall=true;
-        if (View.CanWind && View.Tree)
-            Control=View.WindingPending ? Aim()+TEXT(" + ")+Fire()+TEXT("   Keep holding to pull") :
-                Fire()+TEXT("   Hold to pull toward the trunk");
+        if (View.CanWind && (View.Tree || View.Field))
+            Control=View.WindingPending ? Fire()+TEXT("   Keep holding to pull") :
+                Fire()+TEXT("   Hold to pull toward the hook");
         else if (View.CanWind)
             Control=View.WindingPending ? FString::Printf(TEXT("Keep holding %s + %s to climb"),*Aim(),*Fire()) :
                 Fire()+TEXT("   Hold to climb");
@@ -107,35 +107,8 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     }
     else if (View.Stage==Stage::Ready)
     {
-        Phase=View.AtBeam ? TEXT("Aim up at the middle of the brass beam") :
-            (!View.Landing.IsEmpty() ? *View.Landing : TEXT("Grapple"));
-        if (View.TreeReady && !View.AtBeam && View.Raised)
-        {
-            Phase=TEXT("Bower maple grip");
-            using Cue=Tether::StemSight::Cue;
-            switch (View.TrunkAim)
-            {
-            case Cue::Other:    Control=TEXT("Unsuitable trunk. Look for a broad Bower maple."); break;
-            case Cue::Nearer:   Control=TEXT("Move closer to the trunk"); break;
-            case Cue::StepBack: Control=TEXT("Step back from the trunk"); break;
-            case Cue::Covered:  Control=TEXT("Move clear of cover"); break;
-            case Cue::FaceTrunk: Control=TEXT("Face the centre of the trunk"); break;
-            case Cue::Higher:   Control=TEXT("Aim higher on this trunk"); break;
-            case Cue::Lower:    Control=TEXT("Aim lower on this trunk"); break;
-            case Cue::Band:
-                Control=TEXT("Try this height. Stand still and hold ")+Aim()+TEXT(" + ")+Fire()+TEXT(" to pull");
-                break;
-            case Cue::None:
-                Control=TEXT("Aim 2 m up a straight trunk. Hold ")+Aim()+TEXT(" + ")+Fire()+TEXT(" to grip and pull");
-                break;
-            }
-        }
-        else if (View.Raised && View.AtBeam)
-            Control=FString::Printf(TEXT("Hold %s + %s to climb    Tap %s to hook"),*Aim(),*Fire(),*Fire());
-        else if (!View.AtBeam)
-            Control=(View.Raised ? Fire()+TEXT("   Fire") : TEXT("Hold ")+Aim()+TEXT(" to aim"))+
-                (View.TreeReady ? TEXT("    Aim at a mature Bower maple trunk about 2 m up") : TEXT("    Only the brass beam can lift you"));
-        else Control=TEXT("Hold ")+Aim()+TEXT(" to aim");
+        Phase=!View.Landing.IsEmpty() ? *View.Landing : TEXT("Field winch");
+        Control=(View.Raised ? FString() : Aim()+TEXT(" aim    "))+Fire()+TEXT(" tap to hook, hold to pull");
         Control+=TEXT("      ")+Key(EKeys::Six,TEXT("LS click"))+TEXT("   Stow");
     }
     else return;
@@ -160,9 +133,9 @@ void DrawGrappleHint(AWayfinderHUD& HUD,UCanvas& Surface)
     auto* Font=GEngine->GetMediumFont();
     if (!Font || !(S>0.f)) return;
     // Keep the centre clear so the player can see what the hook will hit.
-    // Bracket the candidate height. The seated sight is reserved for
+    // Bracket a solid target in range. The seated sight is reserved for
     // physical contact, and the centre remains unobstructed throughout.
-    if (View.TrunkAim==Tether::StemSight::Cue::Band)
+    if (View.InRange)
     {
         for (const float Sign : {-1.f,1.f})
         {

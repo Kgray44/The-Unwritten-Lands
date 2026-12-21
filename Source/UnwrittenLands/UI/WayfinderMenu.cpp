@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
@@ -47,7 +48,7 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
         int32 Target=Focus;
         if (Page==EFieldPage::Valleys)
         {
-            if (Focus==10) Target=Right ? 0 : 7;
+            if (Focus>=10) Target=Right ? (Focus+1)%Rows.Num() : Focus==10 ? 7 : Focus-1;
             else if (Focus==0) Target=Right ? 1 : 7;
             else Target=1+(Focus-1+(Right ? 3 : 6))%9;
         }
@@ -262,6 +263,23 @@ void SWayfinderMenu::BuildPage()
         break;
     case EFieldPage::Home:
     {
+        if (const auto* Site=Session->Island(); Site && Site->FirstValley)
+        {
+            Title=TEXT("First Valley");
+            Detail=TEXT("Walking preview   ·   This visit is separate from saved journeys.");
+            Add(TEXT("Resume"), [this]{ Session->HUD->CloseFieldMenu(); });
+            Add(TEXT("Return to Windward"), [this]{
+                Ask(TEXT("End this walk and return to Windward? Your saved journeys stay intact."),
+                    TEXT("Leave First Valley"), [this]{
+                        auto* PC=Session->PC.Get();
+                        if (!PC || !Session->Island() || !Session->Island()->FirstValley) return;
+                        Session->HUD->CloseFieldMenu();
+                        UGameplayStatics::OpenLevel(PC,TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward"),true);
+                    });
+            });
+            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            break;
+        }
         Title = TEXT("Unwritten Lands");
         const bool Ready = Session->IsReady();
         const bool Solo = Session->Solo();
@@ -500,7 +518,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Valleys:
         Title = TEXT("Choose a valley");
         // Keep the travel warning visible for mouse and keyboard focus.
-        Detail = TEXT("Choosing a valley starts a new journey and saves your arrival. Unsaved progress here will be lost.");
+        Detail = TEXT("Valleys save your arrival except First Valley, a walking preview. Unsaved progress here will be lost.");
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(TEXT("Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Spruce forest"));
         Add(TEXT("Birch Strand"), [this]{ RunVisit(EWayfinderVisit::Birch); }, TEXT("Birch grove"));
@@ -515,6 +533,21 @@ void SWayfinderMenu::BuildPage()
         if (Session->Solo() && Verdant::Wildwood::WoodyBanks() && Verdant::Wildwood::ShowMidstory() &&
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")))
             Add(TEXT("Wildwood Riverbank"), [this]{ RunVisit(EWayfinderVisit::Riverbank); }, TEXT("Wooded creek"));
+        if (Session->Solo() && Session->PC->GetWorld()->GetMapName().EndsWith(TEXT("L_Windward")))
+        {
+            Add(TEXT("First Valley"), [this]{
+                const int From=ReturnRow;
+                Ask(TEXT("Start a forest walk to the falls? This preview ends your current visit and does not save. Earlier journeys stay intact."),
+                    TEXT("Walk into First Valley"), [this]{
+                        auto* PC=Session->PC.Get();
+                        if (!PC || !Session->Solo() || !Session->IsReady() || !PC->CanExploreCove()) return;
+                        Session->HUD->CloseFieldMenu();
+                        UGameplayStatics::OpenLevel(PC,TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward"),true,TEXT("FirstValley01"));
+                    });
+                ReturnTo=EFieldPage::Home;
+                ReturnRow=From;
+            },TEXT("Preview"));
+        }
         break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :

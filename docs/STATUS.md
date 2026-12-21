@@ -1,5 +1,11 @@
 # Genesis delivery log
 
+## Last Windows candidate
+
+**Integrated · NOT RUN in Unreal** · The solo Windward valley menu adds First Valley beside the existing destinations. Save before entering. This separate level visit generates one immutable walking surface, installs the two original grove groups and requests a normal character at the checked start. The proposed 1,458.52 m route passed 647 dry terrain links each way offline. About 1.31 km falls outside the two forest areas. The installed terrain has a collision boundary. No survey camera transfer, automatic journey save or falls shortcut. Use F10 to return. Check actual spawn, forest visibility, full outward and return walks, waterfall sound and the return menu in the packaged game. The 52-owner forest, second approach and settlement checks remain separate.
+
+**PASS · Standalone winch tests** · TestShot, TestGroundPull, TestHookSeat, TestHandControl, TestBowerEdge and TestPierTransfer passed on MSVC. The field head now checks the first stationary blocking surface and its instance, including ground, rocks and trunks at arbitrary impact height within line reach. The old timber clamp still has its own fit and closure. No substitution after a seat is established. Added 32 swept shots at four rates and level and below-hand powered pulls. The hook rating is a gameplay assumption. Live height coverage depends on collision geometry. Unverified cases include uneven seams, thin branches, distant rock hits and first-person clearance. The eight changed Unreal translation units passed syntax checks against existing editor headers with temporary generated-line aliases. Full header generation, link, native movement and menu checks are pending.
+
 ## Engineering field trial
 
 **DISPATCHED · Windows 173** · Core sent `da4ad62ad` to the single Windows worker after all nine solo editor runs passed. Use the [engineering guide](ENGINEERING-ON-FOOT.md) once this revision passes packaged checks. No Odyssey changes are in this request.

@@ -261,6 +261,7 @@ struct FGrapple::FDevice
 #endif
         return true;
     }
+    bool GripSelected() const { return Tree && Tree->Active(); }
     bool Resolve(End& Out, FSupport* Info = nullptr)
     {
         FSupport Seat;
@@ -275,7 +276,14 @@ struct FGrapple::FDevice
         if (Tree && Tree->Active())
         {
             if (!Owner.IsValid() || !Tree->Resolve(*Owner.Get(),First,Installed,Grant,
-                Shot.Mode==EStage::Flight,Seat)) return Reject(TEXT("tree-grip"));
+                Shot.Mode==EStage::Flight,Seat))
+            {
+                // Try the field head on the very same first hit, only before
+                // a clamp starts closing. Never exchange a seated mount.
+                if (Shot.Mode!=EStage::Flight || !ResolveHit(Owner.Get(),First,Seat))
+                    return Reject(TEXT("tree-grip"));
+                Tree->Sight(FHitResult{});
+            }
         }
         else if (!ResolveHit(Owner.Get(),First,Seat)) return Reject(TEXT("support-declined"));
         if (!FMath::IsFinite(Seat.RatingN) || Seat.RatingN<=0. ||

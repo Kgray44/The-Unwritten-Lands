@@ -374,6 +374,16 @@ void AIsland::BeginPlay()
         FParse::Value(FCommandLine::Get(),TEXT("ValleySeed="),Recipe.Seed);
     }
     if (HasAuthority()) WorldId = FGuid::NewGuid();
+    if (!Showcase && HasAuthority() && GetNetMode()==NM_Standalone &&
+        GetWorld()->URL.HasOption(TEXT("FirstValley01")) && GetWorld()->GetMapName().EndsWith(TEXT("L_Windward")))
+    {
+        ClearGenerated();
+        Land->ClearAllMeshSections();
+        Sea->ClearAllMeshSections();
+        Ready=false;
+        BeginFirstValley();
+        return;
+    }
     if (!Ready && WorldId.IsValid()) Build(true);
     if (Ready && HasAuthority() && GetNetMode()==NM_Standalone)
         if (auto* Homes=FindComponentByClass<UHomestead>(); Homes && !Homes->State().World.IsValid())
@@ -443,6 +453,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    EndFirstValley();
     LightResponse.Reset();
     ForestGold.Reset();
     Verdant::Zephyr::Release(ZephyrLocal);
@@ -1927,6 +1938,7 @@ bool AIsland::Landing(FVector& Location, int32 Offset) const
 void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds)
 {
     if (World!=GetWorld() || TickMode==LEVELTICK_PauseTick || !(DeltaSeconds>0.f) || World->IsPaused()) return;
+    if (FirstValley) { AdvanceFirstValley(DeltaSeconds); return; }
     if (Ready && Recipe.ForestVersion==2 && IsWildwood())
     {
         const AGameStateBase* Clock=World->GetGameState();

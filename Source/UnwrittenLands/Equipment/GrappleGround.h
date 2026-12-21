@@ -7,12 +7,68 @@
 #include "GrapplePier.h"
 #endif
 #include "Engine/World.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "../Tether/Shot.h"
+#include "../Engineering/ReelAssembly.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/Character.h"
 
 struct FGrappleGround
 {
     static UGenesisTerrain* FloorMesh(AIsland& Land) { return Land.Surface.Get(); }
+    // The field head bites fixed collision, independent of species, tree
+    // height or slope. Its game load limit belongs to the fitted head.
+    // This is separate from the timber clamp and the training lift.
+    static bool Fixed(APawn* Pawn,const FHitResult& Hit,Tether::FSupport& Out)
+    {
+        Out={};
+        UPrimitiveComponent* Part=Hit.GetComponent();
+        AActor* Host=Hit.GetActor();
+        if (!IsValid(Pawn) || !Pawn->IsLocallyControlled() || !Pawn->HasAuthority() ||
+            Pawn->GetNetMode()!=NM_Standalone || !Pawn->IsPlayerControlled() ||
+            !Hit.IsValidBlockingHit() || Hit.ImpactPoint.ContainsNaN() || !Hit.ImpactNormal.IsNormalized() ||
+            !IsValid(Part) || !IsValid(Host) || Host->IsA<APawn>() || !Host->HasAuthority() ||
+            Host->GetWorld()!=Pawn->GetWorld() || Host!=Part->GetOwner() || !Part->IsRegistered() ||
+            !Part->IsQueryCollisionEnabled() || Part->IsSimulatingPhysics() ||
+            Part->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block ||
+            Part->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block ||
+            !Part->GetComponentVelocity().IsNearlyZero() || !Host->GetVelocity().IsNearlyZero()) return false;
+        FTransform Pose=Part->GetComponentTransform();
+        uint64 Generation=1;
+        if (auto* Group=Cast<UInstancedStaticMeshComponent>(Part))
+        {
+            if (Hit.Item<0 || Hit.Item>=Group->GetInstanceCount() ||
+                !Group->GetInstanceTransform(Hit.Item,Pose,true)) return false;
+            Generation=uint64(Hit.Item)+2;
+        }
+        if (!Pose.IsValid()) return false;
+        Out.Body=uint64(Host->GetUniqueID())+1;
+        Out.Component=uint64(Part->GetUniqueID())+1;
+        Out.Generation=Generation;
+        Out.World=Hit.ImpactPoint;
+        Out.Local=Pose.InverseTransformPosition(Out.World);
+        Out.RatingN=Ingenuity::Reel::Field().Chassis.HookN;
+        return !Out.Local.ContainsNaN();
+    }
+    static bool Fasten(APawn* Pawn,const FHitResult& Hit,Tether::FSupport& Out)
+    {
+#if UE_BUILD_DEVELOPMENT
+        auto* PC=IsValid(Pawn) ? Cast<AHorizonController>(Pawn->GetController()) : nullptr;
+        if (PC && PC->TrainingPier && PC->TrainingPier->Beam.Get()==Hit.GetComponent())
+            return Resolve(Pawn,Hit,Out);
+#endif
+        // Repeat the actual last segment. Reject a replaced surface, an
+        // intervening blocker or a neighbouring item of the same batch.
+        if (!Fixed(Pawn,Hit,Out) || Hit.TraceStart.ContainsNaN() || Hit.TraceEnd.ContainsNaN()) return false;
+        FHitResult Live;
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(FieldBite),true,Pawn);
+        Q.bReturnFaceIndex=true;
+        Q.bFindInitialOverlaps=true;
+        return Pawn->GetWorld()->SweepSingleByChannel(Live,Hit.TraceStart,Hit.TraceEnd,FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeSphere(float(Tether::FShot::RadiusCm)),Q) &&
+            Live.IsValidBlockingHit() && Live.GetComponent()==Hit.GetComponent() &&
+            Live.Item==Hit.Item && Live.ImpactPoint.Equals(Hit.ImpactPoint,.1);
+    }
     // Synchronous host callback for a hit from the device sweep. The same
     // stored trace is checked again independently of any later view direction.
     static bool Resolve(APawn* Pawn,const FHitResult& Hit,Tether::FSupport& Out)

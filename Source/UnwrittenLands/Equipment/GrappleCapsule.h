@@ -22,7 +22,7 @@ private:
     double& Joules;
     FCheck Revalidate;
     TWeakObjectPtr<AIsland> GroundOwner;
-    bool Tree=false;
+    bool Tree=false,Field=false;
     bool Resting=false;
     FVector StartNormal{},StartImpact{};
     bool StartSphere=false;
@@ -42,17 +42,20 @@ private:
         Sphere=false;
         auto* Land=GroundOwner.Get();
         auto* Surface=Land ? FGrappleGround::FloorMesh(*Land) : nullptr;
-        if (!Land || !Land->HasAuthority() || !Land->Ready || Land->GetWorld()!=Walker.GetWorld() ||
-            !IsValid(Surface) || !Surface->IsRegistered() ||
-            Surface->GetOwner()!=Land || Surface->IsSimulatingPhysics() ||
-            !Surface->IsQueryCollisionEnabled() ||
-            Surface->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
+        if (!Land || !Land->HasAuthority() || (!Land->Ready && !Land->FirstValley) ||
+            Land->GetWorld()!=Walker.GetWorld()) return false;
         FFindFloorResult Floor;
         Move.FindFloor(Walker.GetActorLocation(),Floor,false);
         const auto& Hit=Floor.HitResult;
+        // The standing player may be on rock or a different registered
+        // terrain section. Keep the exact generated-floor rule for clamps.
+        auto* Base=Hit.GetComponent();
+        if (!IsValid(Base) || !Base->IsRegistered() || !Base->IsQueryCollisionEnabled() ||
+            Base->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block || Base->IsSimulatingPhysics() ||
+            !Base->GetComponentVelocity().IsNearlyZero() || !IsValid(Hit.GetActor()) ||
+            Hit.GetActor()->IsA<APawn>() || (!Field && (Base!=Surface || Hit.GetActor()!=Land))) return false;
         const double Gap=Floor.GetDistanceToFloor();
         if (!Floor.IsWalkableFloor() || !(Gap>=0. && Gap<=3.) || !Hit.IsValidBlockingHit() ||
-            Hit.GetComponent()!=Surface || Hit.GetActor()!=Land ||
             Hit.ImpactNormal.ContainsNaN() || !Hit.ImpactNormal.IsNormalized()) return false;
         Impact=Hit.ImpactPoint;
         if (Impact.ContainsNaN()) return false;
@@ -237,9 +240,9 @@ private:
     const FVector MountOffset;
 public:
     FCapsuleOwner(UCharacterMovementComponent& Movement,ACharacter& Body,double& ReservedJ,
-        FCheck Check,const L::End& Anchor,FVector OffsetCm,AIsland* Terrain=nullptr)
+        FCheck Check,const L::End& Anchor,FVector OffsetCm,AIsland* Terrain=nullptr,bool FieldHead=false)
         :Move(Movement),Walker(Body),Joules(ReservedJ),Revalidate(MoveTemp(Check)),
-         GroundOwner(Terrain),Tree(Terrain!=nullptr),Fixed(Anchor),MountOffset(OffsetCm) {}
+         GroundOwner(Terrain),Tree(Terrain!=nullptr),Field(FieldHead),Fixed(Anchor),MountOffset(OffsetCm) {}
     FStep Stage(const L::Proposal& P,L::Point Travel,L::Point Speed)
     {
         return FStep(*this,P,Travel,Speed);

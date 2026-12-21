@@ -1,5 +1,5 @@
 #pragma once
-#include "Verdant/Terra/ProvinceCorridor.h"
+#include "../Verdant/Terra/ProvinceCorridor.h"
 
 // A nomination for a fresh ordinary world. No player movement, save,
 // population or authority writes. All positions in Province metres.

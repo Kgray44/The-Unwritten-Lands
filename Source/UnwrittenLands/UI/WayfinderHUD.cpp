@@ -242,6 +242,11 @@ void AWayfinderHUD::BeginPlay()
 
 void AWayfinderHUD::TryFrontDoor()
 {
+    if (Session && Session->Island() && Session->Island()->FirstValley)
+    {
+        GetWorldTimerManager().ClearTimer(ArrivalTimer);
+        return;
+    }
     if (!Session || !Session->IsReady()) return;
     GetWorldTimerManager().ClearTimer(ArrivalTimer);
     Session->FrontDoor = true;
@@ -361,6 +366,20 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+    if (Session && !Menu)
+    {
+        const auto* Land=Session->Island();
+        if (Land && Land->FirstValley && !Land->ValleyStatus.IsEmpty())
+        {
+            if (Canvas && !CleanView && CaptureFrame!=GFrameCounter)
+            {
+                DrawRect(FLinearColor(.018f,.039f,.042f,.94f),22.f,32.f,540.f,66.f);
+                DrawText(TEXT("FIRST VALLEY     /     Walking preview"),FLinearColor(.86f,.65f,.32f),38.f,41.f);
+                DrawText(Land->ValleyStatus,FLinearColor::White,38.f,68.f);
+            }
+            return;
+        }
+    }
     if (!WatchedCamera.IsValid() && AHorizonController::FieldTrial()) WatchPrints();
     // The shutter can run in a ticker before the next viewport frame.
     // Tag the changed capture ID once, even if rendering skipped its frame.

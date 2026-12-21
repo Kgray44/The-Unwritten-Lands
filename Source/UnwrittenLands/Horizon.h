@@ -502,6 +502,12 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Island")
     float ElevationMetres(FVector2D Metres) const;
+    // Standalone First Valley has separate terrain and no island save slot.
+    TSharedPtr<struct FFirstValleyRun> FirstValley;
+    FString ValleyStatus;
+    void BeginFirstValley();
+    void AdvanceFirstValley(float Delta);
+    void EndFirstValley();
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);

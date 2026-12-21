@@ -333,6 +333,9 @@ private:
             Facing = Hit.Normal*(-1.);
             Mode = EStage::Seated;
             Age = 0.;
+            // The host may have selected the fixed head instead of the
+            // folding clamp at impact. Only a real clamp waits for a lock.
+            if constexpr (requires { W.GripSelected(); }) WaitForGrip=W.GripSelected();
             Closing=WaitForGrip;
             if (!Closing) Notify(ECue::Caught);
             return;

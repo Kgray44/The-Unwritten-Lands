@@ -1,8 +1,8 @@
 #pragma once
 #include "Approach.h"
-#include "Verdant/Biosphere/SurveyGrove.h"
+#include "../Verdant/Biosphere/SurveyGrove.h"
 #include <map>
-#include "Verdant/Terra/ProvinceBankOwners.h"
+#include "../Verdant/Terra/ProvinceBankOwners.h"
 
 namespace Odyssey
 {

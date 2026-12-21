@@ -14,6 +14,7 @@ class FAscent
     TSharedPtr<Tether::TreeGrip::FAttachment> Grip;
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<AIsland> Island;
+    bool Field=false;
     FHitResult Contact;
     Clearance Seat;
     Transfer Rig;
@@ -43,7 +44,8 @@ class FAscent
                 !Grip->Path(Player,Contact,Parts,Cable,Tag,Tip)) return false;
             Support.World=Vector(B.WorldCm);
         }
-        else if (!Pier || !Pier->Resolve(Player,Contact,Support) ||
+        else if ((Field ? !FGrappleGround::Fixed(&Player,Contact,Support) :
+                    (!Pier || !Pier->Resolve(Player,Contact,Support))) ||
             Support.Body!=B.Body || Support.Component!=B.Component || Support.Generation!=B.Generation ||
             Support.RatingN<Seat.ContinuousN || !Support.Local.Equals(Vector(B.LocalCm),.001) ||
             !Support.World.Equals(Vector(B.WorldCm),.001)) return false;
@@ -55,7 +57,7 @@ class FAscent
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(3.f),Q)) return false;
         return !Scene->SweepSingleByChannel(Hit,A,Support.World,FQuat::Identity,ECC_Visibility,Sphere,Q) ||
             (Hit.IsValidBlockingHit() && Hit.GetComponent()==Contact.GetComponent() &&
-                (!Grip || Contact.Item==Hit.Item) &&
+                ((!Grip && !Field) || Contact.Item==Hit.Item) &&
                 Hit.ImpactPoint.Equals(Support.World,2.));
     }
     static bool InMode(const UCharacterMovementComponent& Move)
@@ -111,7 +113,7 @@ public:
         return (Tip-Player.GetActorLocation()).Size()<=150. && Delta.Size()>=75. && Delta.Z>0.;
     }
     bool Start(ACharacter& Player,Tether::FGrapple& Tool,const TSharedPtr<FGrapplePier>& Site,const FReelRecord& Gear,
-               const TSharedPtr<Tether::TreeGrip::FAttachment>& Tree)
+               const TSharedPtr<Tether::TreeGrip::FAttachment>& Tree,AIsland& Region)
     {
         Tether::FSupport Support;
         L::State Cable;
@@ -129,9 +131,17 @@ public:
                 !Grip->Path(Player,Contact,*Tool.Assembly(),Cable,Shot.Tag,Shot.A.WorldCm)) return false;
             Seat={Shot.B,Support.RatingN,Grip->Read().CatchNs,true};
         }
+        else if (!Site || Contact.GetComponent()!=Site->Beam.Get())
+        {
+            if (Region.GetWorld()!=Player.GetWorld() || !Region.HasAuthority() ||
+                !FGrappleGround::Fasten(&Player,Contact,Support) || Offset.Size()>150.) return false;
+            Island=&Region;
+            Field=true;
+            Seat={Shot.B,Support.RatingN,Ingenuity::Reel::Field().Chassis.CatchNs,true};
+        }
         else
         {
-            if (!Site || !Site->Resolve(Player,Contact,Support) || !Site->Current(Player) ||
+            if (!Site->Resolve(Player,Contact,Support) || !Site->Current(Player) ||
                 !WithinLiftGeometry(Player,Cable)) return false;
             Pier=Site;
             Seat={Shot.B,Support.RatingN,450.,true};
@@ -159,10 +169,11 @@ public:
         return true;
     }
     FVector Base() const {return Pier ? Pier->Base : Island.IsValid() ? Island->GetActorLocation() : FVector::ZeroVector;}
+    bool FieldPull() const { return Field; }
     bool FinishedStep() const {return ReachedDeckEdge;}
     Approach Location(ACharacter& Player) const
     {
-        if (Grip) return Approach::Wind;
+        if (Grip || Field) return Approach::Wind;
         if (!Pier || !Player.GetCharacterMovement() || !Player.GetCapsuleComponent()) return Approach::Blocked;
         const auto P=Player.GetActorLocation()-Pier->Base;
         return Position(P.Z-Player.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Pier->Height,
@@ -180,7 +191,7 @@ public:
         auto* Move=Player.GetCharacterMovement();
         if (Mount.Component!=Gear.Device || Mount.Generation!=Gear.Revision || Mount.Body!=Gear.OwnerId ||
             !OwnsMode || !Move || !InMode(*Move) || Walker.Get()!=&Player || !Tool.Assembly() ||
-            (Grip ? !Island.IsValid() : (!Pier || !Pier->Current(Player))) || !L::Steps(Dt) ||
+            ((Grip || Field) ? !Island.IsValid() : (!Pier || !Pier->Current(Player))) || !L::Steps(Dt) ||
             Player.IsPlayingRootMotion()) return false;
         if (Stepping)
         {
@@ -222,7 +233,7 @@ public:
             if (!Parts) return false;
             auto Check=[this,&C,Parts](ACharacter& P,const L::Stamp& Tag,const FVector& A,const L::End& B)
                 {return Path(P,Tag,A,B,C.Read(),*Parts,true);};
-            FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset,Grip ? Island.Get() : nullptr);
+            FCapsuleOwner Owner(*Move,Player,Gear.EnergyJ,Check,Seat.Anchor,Offset,(Grip || Field) ? Island.Get() : nullptr,Field);
             int Calls=0;
             Result=Rig.Interval(Dt,[&](double H){
                 const auto Status=Owner.Advance(Rig,C,Seat,H);
@@ -245,7 +256,7 @@ public:
                 // A blocked tree pull must relinquish custom movement here.
                 // Retrying the old tangential velocity can pin a player at
                 // a change of grade even after releasing the controls.
-                if (Grip)
+                if (Grip || Field)
                 {
                     if (Review) UE_LOG(LogTemp,Display,TEXT("WOOD_ROLLBACK step=%llu reserve=%.6f"),
                         C.Read().Current.Tag.Step,Gear.EnergyJ);

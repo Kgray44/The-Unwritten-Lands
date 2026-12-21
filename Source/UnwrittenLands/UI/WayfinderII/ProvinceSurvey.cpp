@@ -301,6 +301,7 @@ FWorldActions NewProvinceSurvey()
     return Actions;
 }
 }
+#include "../../FirstValley.inl"
 #if defined(_MSC_VER)
 #pragma float_control(pop)
 #endif

@@ -49,10 +49,10 @@ struct BodyOwner
     }
 };
 
-void Pull(double Slope,double Hz,bool Vertical,double Across=0.)
+void Pull(double Slope,double Hz,bool Vertical,double Across=0.,double TargetZ=37.)
 {
     const auto Kit=R::Inspect(R::Field(),R::Stock(22,11,{31,32,33,34},12000.));
-    const Point Pin=Vertical ? Point{0.,0.,200.} : Point{0.,-124.,37.};
+    const Point Pin=Vertical ? Point{0.,0.,200.} : Point{0.,TargetZ<0. ? -650. : -124.,TargetZ};
     M::Clearance Seat{{52,8,1,{},Pin},3200.,450.,true};
     L::Line Cable;
     L::Sample Sample{{{1,2,3,4,5},1,1},Tether::FFittedLine::Mount(Kit,11,{}),Seat.Anchor,
@@ -141,5 +141,7 @@ int main()
         for (double Grade:{-.05,0.,.05,.12}) Pull(Grade,Rate,false);
         // Archived Bower 204 starting face only. No seam or collision claim.
         Pull(-.025,Rate,false,.11);
+        Pull(0.,Rate,false,0.,-160.);
+        Pull(0.,Rate,false,0.,0.);
     }
 }
