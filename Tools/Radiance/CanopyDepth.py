@@ -439,7 +439,10 @@ if __name__=="__main__":
     cli.add_argument("--archive-forward",action="store_true")
     cli.add_argument("--crossing",action="store_true",help="Measure the five walking panorama zenith caps")
     cli.add_argument("--distribution",action="store_true",help="Report coverage by registered stand with --regions captures")
+    cli.add_argument("--gaps",action="store_true",help="Separate closed and reopened zenith rays and measure 17 and 65 pixel clear regions")
     args=cli.parse_args()
+    if args.gaps and not (args.crossing and args.trial and args.per_frame and not args.sky_only):
+        cli.error("--gaps requires a paired crossing with --trial and --per-frame")
     if args.distribution and (not args.crossing or not args.per_frame or args.sky_only):
         cli.error("distribution requires --crossing --per-frame and paired masks")
     if (args.mantle or args.sugar) and not (args.trial and args.per_frame and args.crown_clock):
@@ -466,7 +469,11 @@ if __name__=="__main__":
         pairs=[(load(a,True,i*treatment,args.crown_clock),load(b,False,i*treatment,args.crown_clock)) for i,(a,b) in
                enumerate([(args.visible,args.hidden)]+([args.trial] if args.trial else []))]
         count=0
-        rows=list(review(pairs,args.archive_forward,args.crown_clock))
+        if args.gaps:
+            import CrownGaps
+            rows=list(CrownGaps.review(pairs,args.crown_clock))
+        else:
+            rows=list(review(pairs,args.archive_forward,args.crown_clock))
         for row in rows:
             print(json.dumps(row,allow_nan=False))
             count+=int("rejected" not in row)
