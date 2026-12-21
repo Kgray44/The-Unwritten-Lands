@@ -1,5 +1,6 @@
 #pragma once
 #include "BeltMix.h"
+#include <type_traits>
 #include "../Arbor/SpireCrown.h"
 #include "../Arbor/Broadleaf.h"
 
@@ -165,6 +166,10 @@ inline std::optional<Signal> Read(const World& w,const Canopy& c,const Key& k,st
     return s;
 }
 
+// A maple-only pass validates the identical 101 display and ordinal
+// sequence, but does not consume spruce light or free-space samples.
+struct RosterOnly {};
+
 // Validate the join to the owner's admission order and the six existing
 // 101 groups. The visitor stages only. Discard every choice on false.
 template<class Match,class Visit>
@@ -193,8 +198,17 @@ bool ForEach101(const World& w,const Canopy& c,const Key& k,const BeltMix& plan,
         if (slot>=3) return false;
         const unsigned display=row.Slope ? (slot ? 10000+slot : 407) : 404+slot;
         if (!match(i,t.Id,display)) return false;
-        const auto site=Read(w,c,k,t.Id);
-        if (!site || !visit(Entry{*site,t,slot,counts[row.Slope][slot]++,i,display,row.Slope,e,m})) return false;
+        const auto ordinal=counts[row.Slope][slot]++;
+        if constexpr (!std::is_same_v<Visit,RosterOnly>)
+        {
+            const auto site=Read(w,c,k,t.Id);
+            if (!site || !visit(Entry{*site,t,slot,ordinal,i,display,row.Slope,e,m})) return false;
+        }
+        else
+        {
+            (void)ordinal;
+            (void)visit;
+        }
     }
     constexpr unsigned expected[2][3]={{399,396,388},{1327,1524,1468}};
     for (unsigned i=0;i<2;++i) for (unsigned j=0;j<3;++j)

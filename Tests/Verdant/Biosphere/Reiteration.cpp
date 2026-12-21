@@ -362,6 +362,32 @@ static void Survey(const std::string& folder,const std::string& log,bool palm,bo
         display=((display^p.Id)*1099511628211ull^group)*1099511628211ull;
     }
     assert(parents.Freeze(w) && parents.Snapshot()==W::SugarStand::Snapshot && display==R::L::DisplayId);
+    // Match the old signal-producing join against the maple-only path.
+    const auto frozen=R::L::Bind(w,parents,2,display);
+    assert(frozen);
+    using Pair=std::pair<std::uint64_t,unsigned>;
+    std::vector<Pair> order;
+    unsigned acted=0;
+    assert(R::L::ForEach101(w,parents,*frozen,b,8922,
+        [&](unsigned i,std::uint64_t id,unsigned group){
+            if (i!=order.size()) return false;
+            order.emplace_back(id,group);
+            return true;
+        },[&](const R::L::Entry& item){++acted;return item.Site.Id==item.Tree.Id;}));
+    assert(acted==5502 && order.size()==8922);
+    unsigned joined=0;
+    const auto exact=[&](unsigned i,std::uint64_t id,unsigned group){
+        return i==joined++ && i<order.size() && order[i]==std::make_pair(id,group);
+    };
+    assert(R::L::ForEach101(w,parents,*frozen,b,8922,exact,R::L::RosterOnly{}) && joined==8922);
+    for (unsigned fault:{0u,4461u,8921u})
+    {
+        joined=0;
+        order[fault].second^=1;
+        assert(!R::L::ForEach101(w,parents,*frozen,b,8922,exact,R::L::RosterOnly{}));
+        assert(joined==fault+1);
+        order[fault].second^=1;
+    }
     R::LC::Index habitat;
     assert(habitat.Begin(w,parents,parents.Snapshot()) && habitat.Step(w,parents,R::L::Count) && habitat.Ready());
     const R::Baseline input{w,parents,b,habitat,Verdant::Ecoregions::Defaults,2,display};

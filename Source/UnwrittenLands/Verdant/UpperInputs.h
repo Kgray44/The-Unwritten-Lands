@@ -13,7 +13,13 @@ struct FUpperInputs
     uint64 Identity=0;
     TMap<FIntPoint,TArray<FVector>> Holds;
     TArray<TPair<uint64,uint32>> Order;
-    TMap<uint32,TWeakObjectPtr<FBatch>> Draws;
+    struct FSource
+    {
+        TWeakObjectPtr<FBatch> Component;
+        TWeakObjectPtr<UStaticMesh> Mesh;
+        TWeakObjectPtr<UMaterialInterface> Material;
+    };
+    TMap<uint32,FSource> Draws;
 
     bool Clear(double X,double Y,double R) const
     {

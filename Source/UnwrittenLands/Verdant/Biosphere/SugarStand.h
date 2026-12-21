@@ -40,8 +40,7 @@ bool Bind(const World& w,const Canopy& parents,const BeltMix& plan,unsigned vers
         return body<=bodies;
     };
     // Reuse the complete roster join. No alternative is allowed on 101.
-    return LivingCanopy::ForEach101(w,parents,*key,plan,total,join,
-            [](const LivingCanopy::Entry&){return true;}) &&
+    return LivingCanopy::ForEach101(w,parents,*key,plan,total,join,LivingCanopy::RosterOnly{}) &&
         n==Count && body==bodies && stamp==Members && key->Current(w,parents);
 }
 }

@@ -24,6 +24,7 @@ struct FSurvey
     TMap<uint64,TArray<double>> LowerRoom;
     mutable uint32 Proposals=0;
     mutable uint32 RejectedByFloor=0;
+    int BuildTicks=0;
     bool Started=false,Done=false;
 
     static uint32 Habitat(const AIsland& A)
@@ -53,7 +54,7 @@ struct FSurvey
         const auto& P=Row.Tree;
         const auto* Name=Models.Find(Group);
         if (Item.Key!=P.Id || Item.Value!=Group || !Name || Mesh!=TCHAR_TO_UTF8(**Name)) return false;
-        const auto* B=OriginalDraws->Draws.FindChecked(Group).Get();
+        const auto* B=OriginalDraws->Draws.FindChecked(Group).Component.Get();
         FTransform T;
         if (!B || !B->GetInstanceTransform(Ordinals[Index],T,false) || !T.IsValid()) return false;
         const FTransform Source(FRotator(0.,P.Yaw,0.),FVector(P.X,P.Y,P.Z)*100.,FVector(P.Scale));
@@ -100,8 +101,11 @@ struct FSurvey
         for (const auto& Entry:OriginalDraws->Draws)
         {
             const auto* N=Counts.Find(Entry.Key);
-            auto* B=Entry.Value.Get();
-            if (!B || !B->IsRegistered() || !B->IsVisible() || !B->GetStaticMesh() ||
+            const auto& Source=Entry.Value;
+            auto* B=Source.Component.Get();
+            if (!B || !B->IsRegistered() || !B->IsVisible() || !Source.Mesh.IsValid() ||
+                !Source.Material.IsValid() || B->GetStaticMesh().Get()!=Source.Mesh.Get() ||
+                B->GetMaterial(0)!=Source.Material.Get() ||
                 B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->GetOwner()!=&A ||
                 !B->GetComponentTransform().Equals(A.GetActorTransform(),.0001) ||
                 !N || B->GetInstanceCount()!=*N || B->PerInstanceSMData.Num()!=*N) return false;
@@ -127,6 +131,14 @@ struct FSurvey
             A.RegionalProfiles(),unsigned(A.Recipe.ForestVersion),A.UpperInputs->Identity};
         if (!Started)
         {
+            // Initial HISM building can outlive lower-layer submission. A
+            // rebuild after binding invalidates the observation instead.
+            for (const auto& Draw:A.UpperInputs->Draws)
+            {
+                const auto* Bunch=Draw.Value.Component.Get();
+                if (!Bunch || !Bunch->IsRegistered()) return false;
+                if (Bunch->IsAsyncBuilding() || !Bunch->IsTreeFullyBuilt()) return ++BuildTicks<=180;
+            }
             Started=true;
             OriginalDraws=A.UpperInputs;
             Owner=&A;

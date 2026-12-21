@@ -759,7 +759,7 @@ bool AIsland::PlantWildwood()
                 if (PhaseGroup && (!Same || TreeParent!=WindMasters[1] || ReadCount!=Rows.Num() ||
                     !Calibration.Read(*Group,DisplayKey,PoseCrc,SourceSeed))) return false;
                 if (SurveyInputs && Same && ReadCount==Rows.Num() && !SurveyInputs->Draws.Contains(DisplayKey))
-                    SurveyInputs->Draws.Add(DisplayKey,Group);
+                    SurveyInputs->Draws.Add(DisplayKey,Forest::FUpperInputs::FSource{Group,Display,Mat});
                 if (PhaseAudit && Moving && Family==1)
                     PhaseAudit->Draws.Add(Forest::FMapleReadback::FDraw{
                         Group,Display,Mat,DisplayKey,SourceSeed,Rows.Num(),{},{}});
