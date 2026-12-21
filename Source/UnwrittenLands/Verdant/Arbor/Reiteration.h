@@ -38,14 +38,17 @@ inline constexpr std::optional<Fork> Resolve(unsigned display,unsigned sector)
     const bool wide=display==11203;
     const auto start=wide ? Point{.3389960019259466,.06366178495012634,7.460625}
                           : Point{.08979619168144165,.009276490180610136,7.385};
-    return Fork{wide ? reach[sector] : vault[sector],
-                wide ? "SM_Scaffold_Reach" : "SM_Bankwood_Vault",
-                {{start, wide ? Point{.18,-.27,7.88} : Point{.45,-.09,7.81},
+    // Assign each member separately for MSVC constant evaluation under Unreal.
+    Fork item{};
+    item.Mesh=wide ? reach[sector] : vault[sector];
+    item.Parent=wide ? "SM_Scaffold_Reach" : "SM_Bankwood_Vault";
+    item.Path={{start, wide ? Point{.18,-.27,7.88} : Point{.45,-.09,7.81},
                   wide ? Point{.06,-.53,8.76} : Point{.73,-.16,8.69},
                   wide ? Point{.04,-.42,10.4} : Point{.68,-.14,10.4},
-                  {0,0,12},{1.60*x,1.60*y,13.30},{3.10*x,3.10*y,14.55}}},
-                {3.10*x,3.10*y,2.85,13.35,16.35},
-                {3.10*x,3.10*y,2.72,13.35,16.35}};
+                  {0,0,12},{1.60*x,1.60*y,13.30},{3.10*x,3.10*y,14.55}}};
+    item.Head={3.10*x,3.10*y,2.85,13.35,16.35};
+    item.Hard={3.10*x,3.10*y,2.72,13.35,16.35};
+    return item;
 }
 static_assert(!Resolve(808,0) && !Resolve(11203,8) &&
               Resolve(11202,2)->Path[6].Y==3.10 && Resolve(11203,4)->Head.X==-3.10);
