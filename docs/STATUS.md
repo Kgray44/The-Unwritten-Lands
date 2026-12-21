@@ -1,5 +1,9 @@
 # Genesis delivery log
 
+## Forest eye
+
+**PASS · Development Editor, SDR** · [Adaptive Highwood exposure](returns/Radiance/ForestEye.md) retains hardware GI with virtual sun. After 15 seconds under dense cover the measured camera adjustment reached +3.95 EV, returning to zero toward sunlight. The edge and away-facing trunk vary across runs. Compare the original, fixed limits, two adaptive passes and the extended walk in Highwood179.html. Windows 179 is the last verified package at this checkpoint. The candidate for 180 is opt-in. See the linked report for settings, outstanding checks and known limits.
+
 ## Highwood light
 
 **PASS · Development Editor, SDR** · The original Hardware GI and Ray sun + mist · zero choices use hardware Lumen with zero skylight leaking. The latter preset passed actual menu selection and cold restart. The optional Eye setting changes exposure under dark cover and fades toward the live sun. The original remains selectable. [Settings, comparisons, limitations and replay](returns/Radiance/Highwood179.md).

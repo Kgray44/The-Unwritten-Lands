@@ -9,7 +9,8 @@ import Package
 import UnrealLease
 
 
-def check(key,traced,eye):
+def check(key,traced,eye,forest=False):
+    eye=eye or forest
     assert not (traced and eye)
     if not re.fullmatch("Output[A-Za-z0-9]+", key):
         raise ValueError(key)
@@ -28,7 +29,7 @@ def check(key,traced,eye):
                    "-ResX=1600", "-ResY=900", "-SaveToUserDir", "-UserDir=" + folder.as_posix(),
                    "-abslog=" + log.as_posix(), "-NoThrottle", "-ExecCmds=DisableAllScreenMessages"]
         if eye:
-            command.append("-RadianceEyePreset")
+            command.append("-RadianceForestEye" if forest else "-RadianceEyePreset")
         if traced:
             command.append("-RadianceSunPreset")
         if phase == "restart":
@@ -65,5 +66,6 @@ if __name__ == "__main__":
     parser.add_argument("key")
     parser.add_argument("--sun",action="store_true")
     parser.add_argument("--eye",action="store_true")
+    parser.add_argument("--forest",action="store_true")
     args=parser.parse_args()
-    check(args.key,args.sun,args.eye)
+    check(args.key,args.sun,args.eye,args.forest)

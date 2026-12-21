@@ -1,5 +1,7 @@
 # Highwood lighting and display guide
 
+This guide records Windows 179. The [subsequent Forest eye study](ForestEye.md) adds one step immediately to the left of zero. In that revision move left once more to reach each of the fixed Eye limits listed here.
+
 ## Playing the change
 
 Use **Highwood.cmd** after Windows 179 passes its launch checks. Play.cmd retains the original world. F10 → Explore Verdant Valleys → Wildwood. Pick Wildwood itself. At arrival turn around to face west. Walk about 23 m (roughly 5.4 seconds at the tested speed), stop for six seconds, look towards the sun, turn away and look down at the grass. Turn east, walk out into the light and stop again. V changes perspective. T starts the ten-second evening change. Return beneath the same trees.

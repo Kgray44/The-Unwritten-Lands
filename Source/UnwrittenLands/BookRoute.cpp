@@ -871,6 +871,42 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
     auto* PC=World->GetFirstPlayerController();
     auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
 #if WITH_EDITOR
+    if (Args[0].StartsWith(TEXT("ForestFace")) && Args[0].Len()==11 &&
+        FChar::IsDigit(Args[0][10]) && HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
+        FParse::Param(Cmd,TEXT("HeightStudy")) && FParse::Param(Cmd,TEXT("ForestClimate")) &&
+        !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())
+    {
+        for (TActorIterator<AIsland> It(World);It;++It)
+        {
+            auto& Site=**It;
+            if (!Site.IsWildwood() || !Site.HasAuthority()) continue;
+            const int32 Face=Args[0][10]-TEXT('0');
+            // Additional editor climates use the existing noon/cloud review
+            // values and the stock island transition. Never edit a saved face.
+            if (Face==5 && Site.Faces.Num()==5)
+            {
+                for (int32 Index=5;Index<=8;++Index)
+                {
+                    auto Profile=Site.Faces[1];
+                    const bool Grey=Index==6;
+                    Profile.Title=Grey ? TEXT("Overcast") : Index==5 ? TEXT("Noon") :
+                        Index==7 ? TEXT("Afternoon") : TEXT("Sunset");
+                    Profile.Elevation=Index==8 ? 1.f : Index==7 ? 32.f : 61.f;
+                    Profile.Yaw=Index>=7 ? -23.f : 157.f;
+                    Profile.Light=Grey ? 2.f : Index==8 ? 1.f : 9.f;
+                    Profile.Kelvin=Index==8 ? 3600.f : Index==7 ? 5500.f : 6500.f;
+                    Profile.Sky=Grey ? 1.35f : 1.15f;
+                    Profile.CloudCover=Grey ? .29f : -.35f;
+                    Profile.CloudDensity=Grey ? .031f : .005f;
+                    Site.Faces.Add(Profile);
+                }
+            }
+            if (Site.Faces.IsValidIndex(Face) && Site.SelectFace(Face))
+                UE_LOG(LogTemp,Display,TEXT("WOOD_FACE f=%llu slot=%d title=%s"),GFrameCounter,Face,*Site.Faces[Face].Title);
+            break;
+        }
+        return;
+    }
     if (Args[0].StartsWith(TEXT("LiftAim")) && HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
         FParse::Param(Cmd,TEXT("TetherReview")) &&
         !FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty())

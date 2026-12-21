@@ -14,7 +14,7 @@ ENTER = ("205:Genesis.BookRoute Down,215:Genesis.BookRoute Down,250:Genesis.Book
          "265:Genesis.BookRoute Down,410:Genesis.BookRoute Enter,528:Genesis.BookRoute Enter,")
 
 
-def compare(key, arm, clear=False, walk=False, bare=False, shade=None, shelter=False, rays=None, film=False, bounce=None, samples=1, distance=400, steps=False, probe=False, method=0, variance=False, inspect=False):
+def compare(key, arm, clear=False, walk=False, bare=False, shade=None, shelter=False, rays=None, film=False, bounce=None, samples=1, distance=400, steps=False, probe=False, method=0, variance=False, inspect=False, journey=False, climate=False, sweep=False, meter=False):
     if not re.fullmatch("Height[A-Za-z0-9]+", key) or (walk and bare):
         raise ValueError(key)
     folder = Package.ROOT / "Tests" / ("BookRoute-" + key)
@@ -37,6 +37,8 @@ def compare(key, arm, clear=False, walk=False, bare=False, shade=None, shelter=F
             raise ValueError("Keep the same sheltered route for tracing comparisons")
         # Zero exercises the normal first-launch decision without a ray override.
         cmd.extend(["-Rays="+str(rays) if rays else "-HighwoodOne", "-RadianceOutput"])
+    if meter:
+        cmd.append("-ForestControl")
     if bounce is not None:
         if rays not in (3,4,5,6,7):
             raise ValueError("Requires hardware Lumen")
@@ -112,6 +114,43 @@ def compare(key, arm, clear=False, walk=False, bare=False, shade=None, shelter=F
                           for f in range(928, 1192))
         cmd = [arg.replace("-seconds=123", "-seconds=52").replace("FRAMES=2880", "FRAMES=1220")
                for arg in cmd]
+    if journey or climate or sweep:
+        if sum((journey,climate,sweep,inspect,film,probe,steps,variance))!=1 or method or not shelter or rays!=3 or shade!=3:
+            raise ValueError("One dedicated Highwood exposure walk required")
+        route=route.split("1170:")[0]
+        if climate:
+            cmd.append("-ForestClimate")
+            # Exercise actual field optics during adaptation, then return to a
+            # walking camera before switching the standard climate profiles.
+            route+=("1230:Shot,1240:Input.+key B,1241:Input.-key B,1280:Input.+key RightMouseButton,"
+                    "1282:Input.-key RightMouseButton,1340:Shot,1350:Input.+key RightMouseButton,"
+                    "1352:Input.-key RightMouseButton,1385:Input.+key B,1386:Input.-key B,1480:Shot,")
+            cmd=[arg.replace("-seconds=123","-seconds=190").replace("FRAMES=2880","FRAMES=4460") for arg in cmd]
+            # Standard island transitions and four editor climates, sampled midway and after 12 s.
+            for i,face in enumerate((0,5,6,7,2,3,1,8,4)):
+                t=1490+i*326
+                route+=f"{t}:Genesis.BookRoute ForestFace{face},{t+120}:Shot,{t+298}:Shot,"
+            route=route.rstrip(",")
+        elif sweep:
+            # Suffixes are camera directions, independent from the response.
+            route+="1440:Shot,"
+            for i,(pitch,yaw) in enumerate(((-35,180),(-16,132),(0,132),(0,95),(-20,225),(0,270),(80,180),(0,0))):
+                t=1450+i*173
+                route+=f"{t}:Genesis.BookRoute LiftAim{pitch}_{yaw},{t+166}:Shot,"
+            route=route.rstrip(",")
+        else:
+            # A continuous 36 s entry, extended hold, turns, retreat and run.
+            events={951:"Input.+key W",1080:"Input.-key W",1578:"Input.+key S",
+                    1707:"Input.-key S",1714:"Input.+key LeftShift",1715:"Input.+key W",
+                    1780:"Input.-key W",1781:"Input.-key LeftShift"}
+            for start,end,a,b in [(1446,1480,180,312),(1510,1550,312,180)]:
+                for t in range(start,end+1):
+                    u=(t-start)/(end-start)
+                    events[t]=f"Genesis.BookRoute LiftAim0_{a+(b-a)*u*u*(3-2*u):.3f}"
+            route=route.split("950:Shot")[0]+",".join(
+                command for t in range(928,1792)
+                for command in ([f"{t}:{events[t]}"] if t in events else [])+[f"{t}:Shot"])
+            cmd=[arg.replace("-seconds=123","-seconds=77").replace("FRAMES=2880","FRAMES=1820") for arg in cmd]
     if method==6:
         route=route.split("1240:")[0]+",".join(f"{1350+120*i}:Shot" for i in range(13))
     if variance:
@@ -174,7 +213,11 @@ if __name__=="__main__":
     cli.add_argument("--shelter",action="store_true")
     cli.add_argument("--rays",type=int,choices=(0,1,2,3,4,5,7))
     cli.add_argument("--film",action="store_true")
-    cli.add_argument("--bounce",type=int,choices=range(24))
+    cli.add_argument("--journey",action="store_true")
+    cli.add_argument("--climate",action="store_true")
+    cli.add_argument("--sweep",action="store_true")
+    cli.add_argument("--meter",action="store_true")
+    cli.add_argument("--bounce",type=int,choices=range(25))
     cli.add_argument("--method",type=int,choices=range(7),default=0)
     cli.add_argument("--variance",action="store_true")
     cli.add_argument("--inspect",action="store_true")

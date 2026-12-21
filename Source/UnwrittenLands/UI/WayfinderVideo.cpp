@@ -407,12 +407,15 @@ void SWayfinderMenu::Graphics()
                     int32& Step=VideoDraft.Shelter;
                     Step=FieldVideo::ShiftShade(Step,D);
                     Show(Page,Focus);
-                },Q.Shelter>=FieldVideo::FirstEye ? FString::Printf(TEXT("Eye +%d EV"),Q.Shelter-FieldVideo::FirstEye+1) :
+                },Q.Shelter==FieldVideo::ForestAuto ? FString(TEXT("Forest eye · auto")) :
+                    Q.Shelter>=FieldVideo::FirstEye ? FString::Printf(TEXT("Eye +%d EV"),Q.Shelter-FieldVideo::FirstEye+1) :
                     Q.Shelter>=FieldVideo::AdaptiveSky ? FString::Printf(TEXT("Adapt %d"),FieldVideo::LastAdaptive-Q.Shelter+1) :
                     FString::Printf(TEXT("%.4f"),FieldVideo::SkySteps[FMath::Clamp(Q.Shelter,0,FieldVideo::LastSky)]));
-                Rows.Last().Hint=Q.Shelter>=FieldVideo::FirstEye ?
+                Rows.Last().Hint=Q.Shelter==FieldVideo::ForestAuto ?
+                    TEXT("Exposure only. Up to +3 EV in shade, +4 in sustained darkness. Right for original, left for fixed limits.") :
+                    Q.Shelter>=FieldVideo::FirstEye ?
                     TEXT("Exposure only in dark woods. The lift fades toward sunlight. No extra skylight. Right to reduce.") :
-                    TEXT("Zero keeps original light. Left for eye exposure, then Adapt with fill. Right from zero adds fixed skylight.");
+                    TEXT("Zero keeps original light. Left for Forest eye, fixed limits, then Adapt with fill. Right from zero adds fixed skylight.");
             }
             if (HW && Q.Lumen && (Levels.GlobalIlluminationQuality<2 || Levels.ReflectionQuality<2))
                 Detail=TEXT("Set both Lighting and Reflections to High or above on Scene to enable Lumen.");

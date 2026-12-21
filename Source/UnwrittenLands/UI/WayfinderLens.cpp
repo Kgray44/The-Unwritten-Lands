@@ -239,11 +239,20 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
         {
             float Sky=FieldVideo::SkySteps[FMath::Clamp(FieldVideo::Quality().Shelter,0,FieldVideo::LastSky)];
             float DistanceCm=400.f;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            // The fixed-EV comparison can sample the same pre-post-process grid
+            // without applying the adaptive response.
+            if (FieldVideo::Quality().Shelter!=FieldVideo::ForestAuto &&
+                FParse::Param(FCommandLine::Get(),TEXT("ForestControl")) &&
+                Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+                Radiance::SampleForest();
+#endif
             if (FieldVideo::Quality().Shelter>=FieldVideo::AdaptiveSky)
             {
                 if (ShadeIsland!=Coast || GFrameCounter-ShadeFrame>2)
                 {
                     ShadeResponse=0.f;
+                    ForestFrame=0;
                     ShadeIsland=Coast;
                     ShadeSun.Reset();
                 }
@@ -295,7 +304,63 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
 #endif
                 const float Amount=ShadeResponse<.001f ? 0.f : ShadeResponse*Enclosed;
                 const int32 EyeStops=FieldVideo::Quality().Shelter-FieldVideo::FirstEye+1;
-                if (EyeStops>0)
+                if (FieldVideo::Quality().Shelter==FieldVideo::ForestAuto)
+                {
+                    Treatment=9;
+                    const FVector PawnPosition=PC->GetPawn()->GetActorLocation();
+                    const bool Reset=ForestPawn.Get()!=PC->GetPawn() || !ForestFrame ||
+                        ForestFrame+1<GFrameCounter || CameraOwner->bGameCameraCutThisFrame ||
+                        FVector::DistSquared(PawnPosition,ForestPosition)>FMath::Square(600.);
+                    if (Reset)
+                    {
+                        ForestResponse={};
+                        ForestStart=GFrameCounter;
+                        ForestPawn=PC->GetPawn();
+                    }
+                    const auto Grid=Radiance::SampleForest();
+                    const FVector Forward=View.Rotation.Vector();
+                    const FVector Horizontal=Carrier->GetComponentTransform().InverseTransformVectorNoScale(Forward).GetSafeNormal2D();
+                    Radiance::ForestEye::FInput Stimulus;
+                    Stimulus.Cover=Canopy;
+                    Stimulus.Ahead=.5f*(Stand->At(LocalEye+Horizontal*400.)+Stand->At(LocalEye+Horizontal*800.));
+                    Stimulus.Sunward=Backlight;
+                    Stimulus.Day=Sun;
+                    Stimulus.Rain=FMath::Clamp(Coast->RainStrength(PC->GetWorld()->GetTimeSeconds()),0.f,1.f);
+                    Stimulus.Elevation=KeySun ? -float(KeySun->GetForwardVector().Z) : 0.f;
+                    Stimulus.Light=SceneLight;
+                    Stimulus.Ground=Grid.Ground;
+                    Stimulus.Centre=Grid.Centre;
+                    const bool CanExtend=Grade.AutoExposureMethod==AEM_Histogram &&
+                        !Grade.bOverride_HistogramLogMin && Grade.HistogramLogMin==-10.f;
+                    Stimulus.High=CanExtend ? Grid.High : 0.f;
+                    Stimulus.Dark=Grid.Dark;
+                    Stimulus.Open=Grid.Open;
+                    Stimulus.Lit=Grid.Lit;
+                    Stimulus.Current=Grid.Frame && Grid.Frame>=ForestStart &&
+                        FVector::DotProduct(Forward,Grid.Aim)>.90 && FVector::DistSquared(View.Location,Grid.Eye)<FMath::Square(350.);
+                    if (ForestFrame!=GFrameCounter)
+                    {
+                        ForestResponse.Tick(Stimulus,DeltaTime);
+                        ForestFrame=GFrameCounter;
+                        ForestPosition=PawnPosition;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                        if (Verdant::Wildwood::ReviewLayer(TEXT("HeightStudy")))
+                            UE_LOG(LogTemp,Display,TEXT("WOOD_FOREST_EV f=%llu source=%llu valid=%d pre=%.6g scene=%.8g p10=%.8g p50=%.8g p90=%.8g centre=%.8g ground=%.8g dark=%.6f open=%.6f lit=%.6f cover=%.5f ahead=%.5f enclosure=%.5f sunward=%.5f day=%.5f elevation=%.5f rain=%.5f daylight=%.5f darkness=%.5f sustained=%.5f normal=%.5f extra=%.5f base=%.5f deep=%.5f ev=%.5f reset=%d range=%.5f"),
+                                GFrameCounter,Grid.Frame,int(Stimulus.Current),Grid.Pre,SceneLight,Grid.Low,Grid.Mid,Grid.High,
+                                Grid.Centre,Grid.Ground,Grid.Dark,Grid.Open,Grid.Lit,Canopy,Stimulus.Ahead,ForestResponse.Enclosure,
+                                Backlight,Sun,Stimulus.Elevation,Stimulus.Rain,ForestResponse.Daylight,ForestResponse.Darkness,
+                                ForestResponse.Confidence,ForestResponse.BaseTarget,ForestResponse.DeepTarget,ForestResponse.Base,
+                                ForestResponse.Deep,ForestResponse.Total(),int(Reset),ForestResponse.ExtendedRange);
+#endif
+                    }
+                    if (CanExtend && ForestResponse.ExtendedRange>0.f)
+                    {
+                        Grade.bOverride_HistogramLogMin=true;
+                        Grade.HistogramLogMin-=6.f*ForestResponse.ExtendedRange;
+                    }
+                    Grade.AutoExposureBias+=ForestResponse.Total();
+                }
+                else if (EyeStops>0)
                 {
                     // Metering compensation only. Leave indirect light, shadow
                     // grading, black level and both exposure limits unchanged.
@@ -354,6 +419,8 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
             }
         }
     }
+    if (!WalkingLens || !OnPawn || Sun<=0.f || ForestFrame!=GFrameCounter)
+        ForestFrame=0;
     if (WalkingLens && PC->GetWorld() && PC->GetWorld()->GetGameViewport())
     {
         const auto* Surface=PC->GetWorld()->GetGameViewport()->Viewport;

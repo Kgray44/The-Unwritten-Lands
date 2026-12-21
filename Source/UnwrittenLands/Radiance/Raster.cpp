@@ -14,6 +14,7 @@
 #include "UnrealClient.h"
 #include "RenderGraphUtils.h"
 #include "RenderGraphBuilder.h"
+#include "ForestSampler.h"
 
 namespace Radiance
 {
@@ -22,6 +23,7 @@ namespace
 // Only the confirmed window format can select a transfer. Encode absolute
 // scene-output values before Slate composites the separate interface white.
 TAtomic<uint32> Steps(0);
+TAtomic<uint64> ForestRequest(0);
 void Reference(FRDGBuilder& Graph,const FRenderTarget& Target,uint32 Values)
 {
     const auto Output=Target.GetDisplayOutputFormat();
@@ -56,6 +58,7 @@ void Reference(FRDGBuilder& Graph,const FRenderTarget& Target,uint32 Values)
 
 struct FRasterSample
 {
+    FForestReading Forest;
     float Luminance=-1.f;
     uint64 Frame=0;
     const FRenderTarget* Target=nullptr; // compare identities only
@@ -76,6 +79,7 @@ class FDeviceRaster final : public FSceneViewExtensionBase
 {
     FCriticalSection Gate;
     FRasterSample Latest;
+    FForestSampler Meter;
 
 public:
     explicit FDeviceRaster(const FAutoRegister& Key) : FSceneViewExtensionBase(Key) {}
@@ -85,6 +89,17 @@ public:
         if (!IsInGameThread() || !Context.Viewport) return false;
         const auto* Client=LocalViewport();
         return Client && Client->Viewport==Context.Viewport;
+    }
+
+    void PrePostProcessPass_RenderThread(FRDGBuilder& Graph,const FSceneView& V,const FPostProcessingInputs&) override
+    {
+        if (!V.Family || !V.Family->bIsMainViewFamily || V.Family->Views.Num()!=1 ||
+            V.Family->Views[0]!=&V || !V.Family->EngineShowFlags.Rendering || V.Family->EngineShowFlags.HitProxies ||
+            !V.bIsViewInfo || !V.bIsGameView || V.bIsSceneCapture || V.bIsReflectionCapture ||
+            V.bIsPlanarReflection || V.bIsVirtualTexture || V.CustomRenderPass ||
+            V.StereoPass!=EStereoscopicPass::eSSP_FULL || V.UnscaledViewRect.Min!=FIntPoint::ZeroValue) return;
+        const uint64 Request=ForestRequest.Load();
+        if (Request) Meter.Observe(Graph,V,Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4);
     }
 
     void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph,FSceneViewFamily& Family) override
@@ -104,6 +119,7 @@ public:
                 Reference(Graph,*Family.RenderTarget,Values);
             // Reuse the eye-adaptation history. No synchronous GPU readback.
             if (View->State) Next.Luminance=View->GetLastAverageSceneLuminance();
+            Next.Forest=Meter.Get(*View);
             Next.Frame=Family.FrameCounter;
             Next.Target=Family.RenderTarget;
             Next.Scene=Family.Scene;
@@ -117,7 +133,7 @@ public:
         Gate.Unlock();
     }
 
-    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr)
+    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr,FForestReading* Forest=nullptr)
     {
         const auto* Client=LocalViewport();
         if (!Client || !Gate.TryLock()) return false;
@@ -132,6 +148,8 @@ public:
             Sample.Input.X<=0 || Sample.Input.Y<=0 || Sample.Output.X<=0 || Sample.Output.Y<=0)
             return false;
         if (Light) *Light=Sample.Luminance;
+        if (Forest && Sample.Forest.Frame && Sample.Forest.Frame<=Now && Now-Sample.Forest.Frame<=10)
+            *Forest=Sample.Forest;
         Primary=Sample.Input;
         Output=Sample.Output;
         return true;
@@ -173,6 +191,16 @@ void StopRaster()
     }
     // In-flight families hold their own shared references.
     DeviceRaster.Reset();
+}
+
+FForestReading SampleForest()
+{
+    check(IsInGameThread());
+    ForestRequest.Store(GFrameCounter);
+    FIntPoint Primary,Output;
+    FForestReading Result;
+    if (DeviceRaster) DeviceRaster->Read(Primary,Output,nullptr,&Result);
+    return Result;
 }
 
 float LastLuminance()

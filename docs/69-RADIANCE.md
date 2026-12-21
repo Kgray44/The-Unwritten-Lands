@@ -8,6 +8,14 @@ Step from a shaded fir stand into an amber meadow. The moving hem of the cape st
 
 The same standard applies at the bench. Follow a thin red lead from terminal to terminal while it swings. Undo a connection, turn the crank and walk away. The wire should read as one strand, the finish as insulation and the metal as machined metal. All of this must work in the regular player cameras, at a sustainable frame rate, across SDR and supported HDR displays.
 
+## Owner direction · Highwood forest exposure
+
+Use the original Height179Cache Hardware GI for open sun, edges, shafts and silhouettes. Preserve its virtual directional shadows, volumetric fog, scattering and surface-cache indirect lighting. Traced sun and mist remain a separate choice. Keep the world lighting independent of each player's camera.
+
+Recover visibility with the walking eye under shelter. Height179Eye3 is the interior reference. Approach three stops gradually. A slower fourth stop requires sustained, exceptionally dark surroundings and an unreadable path. Compare against Height179Eye4 only in those conditions. Release recovery when the player looks out, even when the sun itself is behind them. No added skylight, shadow gamma, ambient lights or bark changes. Retain dark recesses and the need for a light at night. Preserve manual photography and display calibration.
+
+Use [the forest walk and measurements](returns/Radiance/ForestEye.md) to separate camera exposure, scene lighting and display effects. Retain the original evidence. Repeat with a new matched baseline in every future asset-based destination before enabling the response there.
+
 ## Delivery order
 
 | Increment | First visible change | Evidence that earns the next decision |

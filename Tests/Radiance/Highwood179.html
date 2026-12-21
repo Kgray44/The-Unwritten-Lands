@@ -16,28 +16,52 @@ a{color:#f6d594}b{font-weight:550}.numbers{font-size:14px;color:#c4cec9}a,select
 svg{width:100%;height:145px;display:block;background:#1b2623}#curve{position:relative}#probe{position:absolute;height:100%;top:0;border-left:1px solid #eee;pointer-events:none}
 table{border-collapse:collapse;font-size:14px;width:100%}td,th{text-align:right;white-space:nowrap;padding:.53em;border-bottom:1px solid #36473f}td:first-child,th:first-child{text-align:left}th{color:#c3cbc2;font-weight:400}tr.active{background:#253a32}td button{padding:.2em .4em;font-size:14px}summary{cursor:pointer;color:#f6d594}
 @media(max-width:800px){#choose{grid-template-columns:1fr 1fr}#choose button{order:4}#cards{grid-template-columns:1fr}#view span{font-size:11px}body{font-size:14px}}
+#picks{display:flex;flex-wrap:wrap;gap:.55em;align-items:center;color:#bed7cb}
+#picks button,#jumps button{font-size:14px;padding:.4em .8em}
+#read,#eyeValues{padding:.5em 0;min-height:2.6em}
+#eyeValues{color:#ffd290}
+#base,#extra{height:.55em;display:inline-block;transition:width .07s linear}
+#base{background:#a3d7f1}#extra{background:#ffd290}
+#bar{background:#23312c;font-size:0;height:9px;border-radius:5px;overflow:hidden}
+#base,#extra{height:9px}
 </style>
-<small>The Unwritten Lands　 /　 Highwood 179　 /　 Unreal development editor　 /　 1600 × 900 SDR</small>
+<small>The Unwritten Lands　 /　 Highwood 179 / 180　 /　 Unreal development editor　 /　 1600 × 900 SDR</small>
 <h1>Light between the trees</h1>
-<p>Drag across the forest to compare the same instant. Start under cover, then check Forest edge, Toward sun, Looking out and Golden into light. Both sides can show any completed walk. <a href="#films">Watch the walks ↓</a></p>
-<p><strong>In game</strong>　F10 → Settings → Graphics → Scene → Scene preset. Move one step right from Hardware GI for Ray sun + mist · zero, then Apply. Restart if switching hardware rays. C changes the sunlight and fog shadows. Both start at zero added skylight. On the Light tab, move Highwood shade left from 0.0000 for Eye +1 through +4 EV. These change only the exposure in shelter. The older Adapt choices also add skylight. The early Adapt tests precede the sunset fix.</p>
+<p>Drag across the forest to compare the same instant. Start under cover, then check Forest edge, Toward sun, Looking out and Golden into light. Both sides can show any completed walk. <a href="#films">Watch the 36-second walk ↓</a></p>
+<p><strong>In game</strong>　F10 → Settings → Graphics → Scene → Scene preset. Choose Hardware GI for the original sunlight. In 180, go to Light → Highwood shade and move one step left from 0.0000 for Forest eye · auto. Apply and restart if switching hardware rays. For optional traced shadows, Ray sun + mist · zero is one step right of Hardware GI on the Scene page. Changing presets resets shade. From auto, the next four steps left select Eye +1 through +4 EV. These change only the exposure in shelter. The older Adapt choices also add skylight. The early Adapt tests precede the sunset fix.</p>
+<div id="picks"><button data-key="Cache">Original</button><button data-key="Eye3">Eye +3</button><button data-key="Eye4">Eye +4</button><span> on the left　 ·　</span><button data-right="AutoA">First pass</button><button data-right="AutoB">Refined</button> on the right</div>
 <div id="choose"><label>View<select id="scene"></select></label><label>Left · reference<select id="left"></select></label><button id="swap">Swap</button><label>Right · comparison<select id="right"></select></label></div>
 <div id="view"><img id="a" alt="Left view"><img id="b" alt="Right view"><div id="line"></div><span id="before"></span><span id="after"></span></div>
 <input id="drag" type="range" min="0" max="100" step="0.1" value="45" aria-label="Comparison split">
 <div id="cards"></div>
-<p>At the sheltered stop, the same shaded trunk patch averaged 18.5 with Adapt 3, 2.2 with Eye +3 and 5.7 with Eye +4. Camera exposure also brightens gaps between the trees. Compare the full PNGs for the darkest detail.</p><h2>Through the canopy</h2>
-<p>Walk 23 metres west, stop, face the sun, turn back and walk out. The second approach is at golden hour. Blue tracks exposure on the left and gold on the right. Move over the chart to read a frame.</p>
+<p>Check the foreground trunk in Away from sun. Its brightness varies between runs, even at the same camera gain. At Forest edge the refined camera adds zero. The earlier repeat is brighter than the original while the latest result is close. The movie pair shows the opposite ordering. Compare the full PNGs for the darkest detail.</p><h2>Through the canopy</h2>
+<p>Walk 23 metres west, stop, face the sun, turn back and walk out. The second approach is at golden hour. Blue tracks exposure on the left and gold on the right, on a log scale. Move over the chart to read a frame.</p>
 <div id="curve"><svg id="plot" viewBox="0 0 1900 255" preserveAspectRatio="none"></svg><div id="probe"></div></div><div id="read"></div>
 <h2>Same walk, different lighting</h2>
 <p>Choose a row for the right image. The first five numbers show luma in the same lower part of each frame. The remaining numbers cover 304 sampled movement frames, with screenshots and nearby inputs excluded. Lower GPU time is better. A single instrumented run cannot predict fullscreen performance.</p>
 <div style="overflow:auto"><table><thead><tr><th>Lighting · skylight</th><th>Edge</th><th>Cover</th><th>Sun</th><th>Away</th><th>Golden cover</th><th>GPU ms</th><th>Frame ms</th><th>p95</th><th>p99</th><th>Slow 1% fps</th><th>Local MiB</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>All tests here use hardware Lumen. Virtual means virtual shadow maps for the sun. Mist means traced directional shadows in volumetric fog. The original Hardware GI is the saved artistic reference. Different runs can vary with foliage, lighting history and streaming. Values come from the game camera, final lighting settings and GPU events. Luma uses 0–255 SDR codes in x 80–1519, y 380–836. Bright and dark percentages use 235+ and below 10. For adaptive runs, sky is the nearest camera reading within half a second. GPU events show one frame under cover. Adding those times can double count overlapping work. These SDR images cannot show OLED HDR.</p>
-<section id="films"><h2>From the clearing into shelter</h2>
+<section id="films">
+<h2>How the eyes adjust</h2>
+<p>Eye +3 on the left and Forest eye on the right. Follow the path under the canopy for 15 seconds at rest, turn through the sun, back into the clearing and run in again. Blue shows the ordinary adjustment up to three stops. Gold shows any extra recovery, up to one more stop. The numbers show the camera request and the delayed engine exposure separately. This walk predates the downward meter fix, which did not engage on replay. Compare the two Down at the path images below.</p>
+<video id="journey" controls muted playsinline preload="metadata" src="Highwood180Forest.mp4"></video>
+<div id="bar"><span id="base"></span><span id="extra"></span></div>
+<div id="eyeValues" aria-live="off"></div>
+<div id="jumps"><button data-frame="1086">Arrival</button> <button data-frame="1152">3 s</button> <button data-frame="1188">Extra begins</button> <button data-frame="1224">6 s in shade</button> <button data-frame="1320">10 s</button> <button data-frame="1440">15 s</button> <button data-frame="1470">Turn</button> <button data-frame="1509">Facing sun</button> <button data-frame="1578">Back out</button> <button data-frame="1715">Run</button></div>
+<p><a href="Highwood180Fixed.mp4">Eye +3 alone</a>　<a href="Highwood180Auto.mp4">Forest eye alone</a>　<a id="rawFixed" target="_blank">Left PNG</a>　<a id="rawAuto" target="_blank">Right PNG</a></p>
+<section id="field" hidden>
+<h2>From the same patch of ground</h2>
+<p>Compare Down at the path with Before meter fix · Down at the path. Follow the refined eye through changes of direction, the field camera and a day of changing weather. The weather sequence uses accelerated transitions in the editor. The two stops per condition are five seconds into the change and just over twelve seconds after it begins.</p>
+<label>View or conditions<select id="weather"></select></label>
+<p id="meter" aria-live="polite"></p>
+<a id="weatherLink" target="_blank"><img id="forestView" loading="lazy" width="1600" height="900" style="width:100%;height:auto" alt="Highwood field observation"></a>
+</section>
+<h2>Earlier walks from the clearing</h2>
 <p>Original Hardware GI on the left. Choose the right side below. Watch the trunks to the left and the small clearing on the right. The same movement plays at 24 frames per second, followed by a pause as the eye adjusts. Both sides share a single video timeline. These silent tests step the game at 24 Hz. Use the original PNGs for color and shadow judgments.</p>
 <label>Right side <select id="cut"><option value="EyeWalk">Eye +3 EV · exposure only</option><option value="FourWalk">Eye +4 EV · exposure only</option><option value="DarkWalk">Adapt 3 · virtual sun</option><option value="SunWalk">Ray sun + mist · zero</option></select></label>
 <video controls muted playsinline preload="metadata" id="comparison" src="Highwood179EyeWalk.mp4"></video>
 <p>Individual walks at 1600 × 900　<a href="Highwood179ReelA.mp4">Original</a>　<a href="Highwood179ReelE.mp4">Eye +3 EV</a>　<a href="Highwood179ReelFour.mp4">Eye +4 EV</a>　<a href="Highwood179ReelV.mp4">Adapt 3</a>　<a href="Highwood179ReelC.mp4">Ray sun + mist · zero</a></p></section>
-<h2>Earlier comparisons</h2><p><a href="Highwood179Shelter.html">Conventional lighting, half skylight, Bend stops and original film</a></p>
+<h2>Earlier comparisons</h2><a href="Highwood179Original.html">Original hardware GI gallery before Forest eye</a><p><a href="Highwood179Shelter.html">Conventional lighting, half skylight, Bend stops and original film</a></p>
 <script>
 const data=PAYLOAD;
 const $=id=>document.getElementById(id);
@@ -47,19 +71,43 @@ v.pause();v.onloadedmetadata=()=>{v.currentTime=t;if(playing)v.play()};v.src='Hi
 };
 const labels=['Clearing','First steps','Forest edge','Approach','Entering shade','First pause','Waiting','Three seconds','Under cover','Toward sun','Away from sun','Third person','Looking out','Return path','Walking out','Last trees','Emerging','Clearing again','Sunlit grass','Back to sun','Golden edge','Golden approach','Golden threshold','Golden arrival','Golden sheltered','Golden into light','Golden away'];
 const runs=data.runs;
+const journey=$('journey');
+function timeline(time){
+ const t=Math.max(0,Math.min(863,Math.floor(time*24+.0001)));
+ const [ev,mul,deep]=data.movie.MovieAuto[t],fixed=data.movie.MovieFixed[t];
+ $('base').style.width=((ev-deep)*25)+'%';
+ $('extra').style.width=(deep*25)+'%';
+ $('eyeValues').textContent='Frame '+(928+t)+'　 Eye +3　+'+fixed[0].toFixed(2)+' EV　'+fixed[1]+'×　　 Forest eye　'+(ev-deep).toFixed(2)+' + '+deep.toFixed(2)+' = '+ev.toFixed(2)+' EV　'+mul+'×';
+ for(const k of ['Auto','Fixed'])$('raw'+k).href='../Tests/BookRoute-Height179Movie'+k+'/Saved/Screenshots/WindowsEditor/ScreenShot'+String(t).padStart(5,'0')+'.png';
+}
+journey.ontimeupdate=()=>timeline(journey.currentTime);
+if(journey.requestVideoFrameCallback){
+ function frame(now,meta){timeline(meta.mediaTime);journey.requestVideoFrameCallback(frame)}
+ journey.requestVideoFrameCallback(frame)
+}
+timeline(0);
+$('jumps').onclick=e=>{if(e.target.dataset.frame){journey.pause();journey.currentTime=(+e.target.dataset.frame-928+.1)/24}};
+$('picks').onclick=e=>{const d=e.target.dataset;const i=runs.findIndex(r=>r.key===(d.key||d.right));if(i>=0){$(d.key?'left':'right').value=i;change()}};
+function info(s){
+ if(!s)return '';
+ const fixed=(v,d=2)=>v.toFixed(d);
+ return '<br>Base '+fixed(s.base)+' EV　Extra '+fixed(s.deep)+' EV　Target '+fixed(s.normal+s.extra)+' EV'+
+ '<br>Canopy '+fixed(s.cover*100,0)+'%　Open '+fixed(s.open*100,1)+'%　Backlight '+fixed(s.sunward*100,0)+'%'+
+ '<br>Ground / centre '+fixed(s.ground,6)+' / '+fixed(s.centre,6)+'　Grid age '+(s.f-s.source)+' frames';
+}
 function name(r){return data.names[r.key]||r.key}
 function detail(r){
 const m=r.shots[+$('scene').value], text=r.light===0?'Surface cache':r.light===2?'Hit reflections':'Hit GI + reflections';
 const url='../Tests/BookRoute-Height179'+r.key+'/Saved/Screenshots/WindowsEditor/ScreenShot'+$('scene').value.padStart(5,'0')+'.png';
-return [url,'<b>'+name(r)+'</b>　<a target="_blank" href="'+url+'">Full PNG ↗</a><div class="numbers">'+text+' · '+(r.samples?'Ray sun × '+r.samples+' · mist '+(r.mist?'on':'off'):'Virtual sun')+' · sky '+m[6].toFixed(4)+(m[6]&&m[7]?' at '+m[7]/100+' m':'')+'<br>Luma '+m[0]+'　Exposure '+m[1]+'×　Scene '+m[2].toFixed(6)+'<br>5 / 50 / 95%　'+m.slice(8,11).join(' / ')+'　Dark '+m[4]+'%　Bright '+m[5]+'%<br>Contrast σ '+m[3]+'　Black (0) '+m[11]+'%　White (255) '+m[12]+'%<br>GPU median '+r.stats[4]+' ms　Local peak '+Math.round(r.stats[6])+' MiB<br>Profile at rest · shared ray scene '+r.costs[0]+' ms'+(r.samples?' · sun '+r.costs[1]+' ms · mist '+r.costs[2]+' ms'+(r.costs.length>3?' · denoise '+r.costs[3]+' ms':''):'')+'</div>']
+return [url,'<b>'+name(r)+'</b>　<a target="_blank" href="'+url+'">Full PNG ↗</a><div class="numbers">'+text+' · '+(r.samples?'Ray sun × '+r.samples+' · mist '+(r.mist?'on':'off'):'Virtual sun')+' · sky '+m[6].toFixed(4)+(m[6]&&m[7]?' at '+m[7]/100+' m':'')+'<br>Luma '+m[0]+'　Exposure '+m[1]+'×　Scene '+m[2].toFixed(6)+'<br>5 / 50 / 95%　'+m.slice(8,11).join(' / ')+'　Dark '+m[4]+'%　Bright '+m[5]+'%<br>Contrast σ '+m[3]+'　Black (0) '+m[11]+'%　White (255) '+m[12]+'%<br>GPU median '+r.stats[4]+' ms　Local peak '+Math.round(r.stats[6])+' MiB<br>Profile at rest · shared ray scene '+r.costs[0]+' ms'+(r.samples?' · sun '+r.costs[1]+' ms · mist '+r.costs[2]+' ms'+(r.costs.length>3?' · denoise '+r.costs[3]+' ms':''):'')+info(r.stops?.[+$('scene').value])+'</div>']
 }
 function pair(){return [runs[+$('left').value],runs[+$('right').value]]}
-function mark(x){$('probe').style.left=x/19+'%';$('read').textContent='Frame '+(x+940)+'　　 '+pair().map(r=>r.exposure[x]+'×').join('　　 →　　 ')}
+function mark(x){$('probe').style.left=x/19+'%';$('read').textContent='Frame '+(x+940)+'　　 '+pair().map(r=>r.exposure[x]+'×'+(r.course?' ('+r.course[x].map(n=>n.toFixed(2)).join(' + ')+' EV)':'')).join('　　 →　　 ')}
 function change(){
 const [l,r]=pair(), [A,L]=detail(l),[B,R]=detail(r);
 $('a').src=A;$('b').src=B;$('before').textContent=name(l);$('after').textContent=name(r);
 $('cards').innerHTML='<article>'+L+'</article><article>'+R+'</article>';
-$('plot').innerHTML=pair().map((s,i)=>'<polyline vector-effect="non-scaling-stroke" stroke-width="2" fill="none" stroke="'+(i?'#ffd290':'#a3d7f1')+'" points="'+s.exposure.map((v,t)=>t+','+(250-v)).join(' ')+'"/>').join('');
+$('plot').innerHTML=pair().map((s,i)=>'<polyline vector-effect="non-scaling-stroke" stroke-width="2" fill="none" stroke="'+(i?'#ffd290':'#a3d7f1')+'" points="'+s.exposure.map((v,t)=>t+','+(250-245*Math.log2(1+v)/11)).join(' ')+'"/>').join('');
 mark(data.frames[+$('scene').value]-940);
 Array.from($('rows').children).forEach((row,i)=>row.classList.toggle('active',runs[i]===r))
 }
@@ -80,4 +128,23 @@ function wipe(e){$('drag').value=100*fraction(e);$('drag').oninput()}
 $('view').onpointerdown=e=>{$('view').setPointerCapture(e.pointerId);wipe(e)};
 $('view').onpointermove=e=>{if($('view').hasPointerCapture(e.pointerId))wipe(e)};
 $('drag').oninput();change()
+if(data.field){
+ $('field').hidden=false;
+ const choices=[];
+ for(const [key,rows] of Object.entries(data.field)){
+   for(const [i,s] of rows.entries()){
+     const n=choices.push({...s,url:'../Tests/BookRoute-Height179'+key+'/Saved/Screenshots/WindowsEditor/ScreenShot'+String(i+8).padStart(5,'0')+'.png'});
+     $('weather').add(new Option(s.title,n-1))
+   }
+ }
+ $('weather').value=0;
+ $('weather').onchange=()=>{
+   const v=choices[+$('weather').value],r=v.reading;
+   $('forestView').src=$('weatherLink').href=v.url;
+   $('forestView').alt='Highwood · '+v.title;
+   $('meter').textContent='Frame '+v.frame+'　 '+(r?'Base +'+r.base.toFixed(2)+' EV　 Extra +'+r.deep.toFixed(2)+' EV':'Walking adjustment inactive')+'　 Engine '+v.engine[2].toFixed(1)+'×　 ·　 Open image for full size'
+ };
+ $('weather').onchange()
+}
+
 </script></html>

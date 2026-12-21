@@ -230,7 +230,13 @@ public:
 
     TMap<FName,FSource> Sources;
     uint32 Serial = 0;
-    int32 Remaining = MaxFrames;
+    // One longer editor-only light study includes a full transition to moonlight.
+    int32 Remaining =
+#if WITH_EDITOR
+        FParse::Param(FCommandLine::Get(),TEXT("ForestClimate")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("HeightStudy")) ? 4600 :
+#endif
+        MaxFrames;
     FDelegateHandle Present;
     TSharedRef<FObservation, ESPMode::ThreadSafe> Render = MakeShared<FObservation, ESPMode::ThreadSafe>();
 
@@ -319,7 +325,7 @@ void RegisterReview()
     if (FSlateApplication::IsInitialized())
         if (auto* Renderer = FSlateApplication::Get().GetRenderer())
             Review->Present = Renderer->OnBackBufferReadyToPresent().AddSP(Review->Render, &FObservation::BackBuffer);
-    UE_LOG(LogTemp, Display, TEXT("RAD_START frames=%d tracks=%d"), MaxFrames, MaxTracks);
+    UE_LOG(LogTemp, Display, TEXT("RAD_START frames=%d tracks=%d"), Review->Remaining, MaxTracks);
 }
 }
 

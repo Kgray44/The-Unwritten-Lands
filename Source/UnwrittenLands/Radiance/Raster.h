@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ForestReading.h"
 
 namespace Radiance
 {
@@ -9,11 +10,13 @@ namespace Radiance
 #if UE_BUILD_DEVELOPMENT
 void SetSteps(int32 Peak,int32 White);
 float LastLuminance();
+FForestReading SampleForest();
 void StartRaster();
 void StopRaster();
 bool LastRaster(FIntPoint& Primary,FIntPoint& Output);
 #else
 inline void SetSteps(int32,int32) {}
+inline FForestReading SampleForest() { return {}; }
 inline float LastLuminance() { return -1.f; }
 inline void StartRaster() {}
 inline void StopRaster() {}

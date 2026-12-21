@@ -52,7 +52,7 @@ void Store(FQuality& Q,bool Write)
     };
 #define UL_OPTION(Name,Count) Property(TEXT(#Name),Q.Name,Count)
     UL_OPTION(Hardware,1); UL_OPTION(Sun,1); UL_OPTION(Lumen,1); UL_OPTION(Fog,1);
-    UL_OPTION(Reflections,1); UL_OPTION(Samples,2); UL_OPTION(Shelter,LastEye);
+    UL_OPTION(Reflections,1); UL_OPTION(Samples,2); UL_OPTION(Shelter,ForestAuto);
     UL_OPTION(Grid,3); UL_OPTION(Clouds,3); UL_OPTION(Contact,2); UL_OPTION(Distance,3);
     UL_OPTION(AO,2); UL_OPTION(Indirect,3); UL_OPTION(AA,4); UL_OPTION(Sharp,4);
     UL_OPTION(Dynamic,2); UL_OPTION(Focus,2); UL_OPTION(Bloom,2);
@@ -235,7 +235,7 @@ void Start()
         // Retain the independent reflections-only path and cached GI.
         Live.Reflections=Study==5 ? 1 : 0;
         int32 Bounce=0;
-        if (FParse::Value(Cmd,TEXT("ShelterBounce="),Bounce)) Live.Shelter=FMath::Clamp(Bounce,0,LastEye);
+        if (FParse::Value(Cmd,TEXT("ShelterBounce="),Bounce)) Live.Shelter=FMath::Clamp(Bounce,0,ForestAuto);
         int32 Rays=1;
         if (FParse::Value(Cmd,TEXT("ShelterSamples="),Rays) && (Rays==1 || Rays==2))
             Live.Samples=Rays;

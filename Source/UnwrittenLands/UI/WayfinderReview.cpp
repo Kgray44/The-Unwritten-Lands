@@ -1223,14 +1223,15 @@ bool AWayfinderHUD::ReviewStep(float)
     {
         const bool Reboot=FParse::Param(FCommandLine::Get(),TEXT("RadianceRestart"));
         const bool Traced=FParse::Param(FCommandLine::Get(),TEXT("RadianceSunPreset"));
-        const bool EyeMode=FParse::Param(FCommandLine::Get(),TEXT("RadianceEyePreset"));
+        const bool AutoEye=FParse::Param(FCommandLine::Get(),TEXT("RadianceForestEye"));
+        const bool EyeMode=AutoEye || FParse::Param(FCommandLine::Get(),TEXT("RadianceEyePreset"));
         switch (ReviewIndex)
         {
         case 0:
             if (Reboot)
             {
                 const auto& Q=FieldVideo::Quality();
-                if (!Q.Hardware || !Q.Lumen || Q.Sun!=Traced || Q.Fog!=Traced || Q.Reflections || Q.Shelter!=(EyeMode ? FieldVideo::FirstEye+2 : 0) || Q.Samples!=1 || Q.Sharp!=((Traced || EyeMode) ? 0 : 1) || !FieldVideo::Running()) return Fail();
+                if (!Q.Hardware || !Q.Lumen || Q.Sun!=Traced || Q.Fog!=Traced || Q.Reflections || Q.Shelter!=(AutoEye ? FieldVideo::ForestAuto : EyeMode ? FieldVideo::FirstEye+2 : 0) || Q.Samples!=1 || Q.Sharp!=((Traced || EyeMode) ? 0 : 1) || !FieldVideo::Running()) return Fail();
                 UE_LOG(LogTemp,Display,TEXT("RADIANCE_SETTINGS restart PASS"));
                 FPlatformMisc::RequestExit(false);
                 return false;
@@ -1274,7 +1275,7 @@ bool AWayfinderHUD::ReviewStep(float)
             if (EyeMode)
             {
                 if (!Go(TEXT("Highwood shade"))) return Fail();
-                for (int32 Press=0;Press<4;++Press) Key(EKeys::Left);
+                for (int32 Press=0;Press<(AutoEye ? 2 : 5);++Press) Key(EKeys::Left);
                 break;
             }
             if (Traced)
