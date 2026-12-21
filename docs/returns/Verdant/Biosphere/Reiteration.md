@@ -40,3 +40,17 @@ Call Plan::Begin(key,base,host), then Step(key,positiveBudget,host) until Ready(
 ## Evidence and limits
 
 A private arithmetic check covered 37,152 shaft samples across two species, eight directions, three scales and six chords with at most 195 discs in those cases. Around Bend, 37 donors without the final V5 weights or complete live permissions gave 121 versus 85 possible headings and 13 versus 9 provisional donors for A30 versus Palmate. All eight attempts for 876178440243 hit the retained round Palmate bound at 876178440241. Keep that negative. Check 876178571318 sector 2 and 876178636853 sector 5 in the full output. At (-310,-220), the latter needs Meadow plus Clearing below approximately .580346 as well as every other veto. These are diagnostics after selection. No sightline is guaranteed. C++ replay, complete current rights, actual motion, registration and rendered closure remain unverified.
+
+## Integrated checks
+
+Run `Tests/Verdant/Biosphere/BranchSurvey.py Canopy2e74 ForestLight171Bend.log FRESH_DIRECTORY` in a leased MSVC process. The runner checks the four hashes above before writing outputs, extracts the retained placement methods, runs the boundary case and runs each edition in a separate process. The new R112_BATCH records retain original display key, ordinal, stand row, carrier, tree ID, selected mesh and batch index in that order. R112_LAYOUT totals are observational. Only two baseline groups and up to sixteen directional additions are possible. The retained_shifted count tells how many original trees would get a different random-stream position even though their own mesh did not change.
+
+### Original wind and leaf variation
+
+Use `Tests/Radiance/AuthorCanopy.py OrdinalMaple Arbor172A` under the author lease. This duplicates only the pinned maple master in a scratch project. Keep any resulting M_OrdinalMaple outside package inputs. For a reviewed development editor trial the diagnostic master must be present at its corresponding Bough package path. Authoring, branch staging and ordinary play are independent.
+
+Capture forward Pines with ForestLight.py using `--crossing A --regions --depth-stops ForestLight170Pines --canopy-wind --no-drift --palmate`. Repeat with `--hidden`, then make a second pair with `--ordinal-maple`. A repeat visible Palmate capture with unchanged switches provides the normal colour variation. Use fresh keys and the ordinary guard on every invocation.
+
+* `Tools/Radiance/CanopyDepth.py VISIBLE HIDDEN --trial ORDINAL ORDINAL_HIDDEN --crossing --per-frame --crown-clock --ordinal-maple` requires the same 22 registrations, all seven original maple streams, identical hidden backgrounds and identical visible masks. Reject partial results.
+* `Tests/Radiance/MapleColour.py PALM_KEY REPEAT_KEY ORDINAL_KEY` reports both differences per frame against the same first capture. Check the full image and both low-shoot details at f1133. The comparison covers RGB differences behind foreground foliage that a sky mask cannot measure. No automatic visual acceptance.
+* `Tests/Radiance/MapleColour.py --geometry ForestLight171Lift ForestLight171Palm` is a sensitivity control only. Frames 1133, 1305, 1463, 1623 and 1784 had 471, 0, 10, 0 and 0 primary sky-mask differences. At 1133 the low-leaf rectangle had 5,859 pixels with a channel changing by more than eight code values. These figures include renderer variation. They say nothing about the unrendered ordinal material.

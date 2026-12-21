@@ -2,7 +2,7 @@
 // Reiteration.exe wildwood <Canopy2e74 folder> <171Bend.log> <11201|11202> [cells]
 // Keep assertions on. All output goes to stdout. No world or image writes.
 #include "WoodlandFixture.h"
-#include "Verdant/Biosphere/ReiterationPlan.h"
+#include "Verdant/Biosphere/ReiterationBatches.h"
 #include "Verdant/Arbor/Pocket.h"
 #include "Verdant/Biosphere/GapSaplings.h"
 #include <set>
@@ -374,6 +374,32 @@ static void Survey(const std::string& folder,const std::string& log,bool palm,bo
     while (!plan.Ready()) assert(plan.Step(ticket,17,host));
     const auto rows=plan.Preview(ticket,host);
     assert(rows && !plan.Preview(stale,host) && !plan.Certified(ticket,host));
+    assert(!R::Batches::Stage(plan,stale,input,host));
+    const auto batches=R::Batches::Stage(plan,ticket,input,host);
+    assert(batches);
+    std::set<std::pair<unsigned,unsigned>> members;
+    unsigned added=0,shifted=0;
+    for (const auto& batch:batches->Draws)
+    {
+        unsigned index=0;
+        for (const auto& m:batch.Members)
+        {
+            assert(batch.Group==m.Group && m.Row<b.Rows().size() && m.Carrier<8594);
+            assert(m.Ordinal<(m.Group==11202 ? W::SugarStand::Count : W::ShoulderStand::Count));
+            assert(members.emplace(m.Group,m.Ordinal).second);
+            const auto parent=palm ? R::P::Resolve(m.Group,0) : R::A::Resolve(m.Group,0);
+            assert(parent);
+            if (batch.Mesh!=parent->Parent) ++added;
+            else shifted+=index!=m.Ordinal;
+            if (verbose)
+                std::printf("R112_BATCH %u %u %u %u %llu %s %u\n",m.Group,m.Ordinal,m.Row,m.Carrier,
+                    U64(b.Rows()[m.Row].Tree.Id),batch.Mesh.data(),index);
+            ++index;
+        }
+    }
+    assert(members.size()==R::Hosts && added==rows->size());
+    std::printf("R112_LAYOUT members=%u draws=%u added=%u retained_shifted=%u live=0\n",
+                unsigned(members.size()),batches->Nonempty(),added,shifted);
     const auto n=plan.Totals();
     assert(n.Directions==8*R::Hosts && n.Candidates==n.Open+n.Ground+n.Rights+n.Contested+n.Selected);
     assert(n.Selected==rows->size() && n.Unknown==n.Contested+n.Selected && host.Samples>=n.Directions);

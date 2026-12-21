@@ -1,5 +1,15 @@
 # Genesis delivery log
 
+## Windows maple retry
+
+**FAIL · Windows 171 game target** · The editor target compiled, but two calls in the maple selector used an editor-only method. The Windows compiler reported C2039 on both. No game was staged. Core verified and retired the receipt-only reservation, kept 168–170 and preserved the failure logs. The last verified launcher target at dispatch was 170.
+
+**DISPATCHED · Windows 172** · The single worker received `91cd0fe424ed72a358927845a6e1927cd4d17cb1`. Its only change from the tested forest revision is the game-target check for actual cooked Nanite resources. Editor behaviour, the 955-instance requirement, four detail levels, bounds and original fallback remain intact. A launch and the ordinary valley checks are required before publication. The post-wire cutter and branch trials are outside this request.
+
+**PASS · Offline checks** · The original-ordinal reader, material wiring double, depth and reel suites passed 19 tests. At three of five matched upward views of Lift and Palm, binary masks were identical while RGB differed. The captures used the same submitted tree wind. Cloth gust differed at three views and remains separately reported. The colour reader measures differences without claiming a cause.
+
+**NOT RUN · Larger upper branches** · The detached survey preserves each original tree, trunk index and source ordinal in the proposed render groups. A branch may not change the surviving trees’ leaf pattern or wind timing. The isolated material calibration, complete clearance survey, in-world registration and packed instance verification are still pending. [Reproduction notes](returns/Verdant/Biosphere/Reiteration.md).
+
 ## Post wires in Windward
 
 **Source checkpoint after package request 171** · The field cutter can target a single wire fitted between two posts of a stopped field machine. The Workshop board is separate. A cut prepares both supported pieces before removing the electrical branch. A piece with a hanging end can be removed but needs support for another cut. Controls remain **Shift+8**, aim, click or **E**, then **Delete** for a length check. **Enter** confirms, **Backspace** cancels and **/** stows.

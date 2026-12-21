@@ -2,7 +2,7 @@
 
 **[Wildwood maple update](docs/STATUS.md#wildwood-hillside-maples)** · In the new editor checkpoint, choose **F10 → Explore Verdant Valleys → Wildwood** and press **V** for first person. Look up near hillside sugar maples for wider branches, lobed leaves and visible leaf stalks. Tree positions, climbing holds and saves stay the same. Large sky openings remain.
 
-**Windows 170 is playable.** Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
+**Windows 170 is playable.** The [Windows 172 request](docs/STATUS.md#windows-maple-retry) carries the hillside maple update separately from the next cutter trial. Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
 
 **Handheld cutter in Windward.** Stow the roll with **/**, press **Shift+8**, and aim at a stopped laid section. Use **E** or left click to split. **Delete** shows the length, **Enter** removes that section, and **Backspace** keeps it. **/** puts the cutter away. Direct post jumpers are excluded. The hand motion can fall short of ground wires.
 
