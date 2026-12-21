@@ -2,6 +2,8 @@
 
 **Windows 169 is playable.** Launch the managed Windows build, enter Windward solo and open **F10 → Workshop**. Winch guide teaches the two cutoff switches. Cable design lets you choose two to six cores. On foot, click to lay the line, tap a span to insert a pivot, or hold for a quarter second and drag to adjust slack. Press **U** to finish the run. These installations last for the visit.
 
+**Cutter in development after 169.** Stow the roll with **/**, press **Shift+8**, and aim at a stopped laid section. Use **E** or left click to split. **Delete** shows the length, **Enter** removes that section, and **Backspace** keeps it. **/** puts the cutter away. The hand motion currently falls short of ground wires.
+
 **[Field wiring and canopy comparison](docs/STATUS.md#field-wiring-and-canopy-comparison)** · Solo Unreal tests passed for the dual-limit winch, fitting switches on foot and laying wire or multicore cable. The forest placement test produced a sparser stand than ordinary Wildwood, so existing worlds retain their trees.
 
 **[Living Canopy](docs/STATUS.md#pines-maple-comparison)** · The hillside maple trial reduced visible sky at all five stops on the Pines walk. Three passed the separate adult-tree comparison. At the evergreen stop, overhead closure rose from 76.85% to 78.70%. The trial stays in the editor while we check the near leaves, light shafts and wider forest.
