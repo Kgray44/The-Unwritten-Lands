@@ -1812,6 +1812,19 @@ public:
             ReadWinch();
             return MotorPath.Next;
         };
+        // Letters identify physical handles, never hotkeys. On a finished
+        // circuit TwoStops follows wiring even if the handles trade places.
+        constexpr const TCHAR* Tags[]={TEXT("U"),TEXT("V"),TEXT("D"),TEXT("R")};
+        auto Marked=[&](FString Line)
+        {
+            for (int I=0;I<4;++I)
+                if (const char* Role=MotorPath.Role(MotorPath.Switch[I]))
+                {
+                    const FString Name=UTF8_TO_TCHAR(Role);
+                    Line.ReplaceInline(*Name,*(Name+TEXT(" (")+Tags[I]+TEXT(")")),ESearchCase::IgnoreCase);
+                }
+            return Line;
+        };
         const FFieldInk Ink(*HUD.Session);
         const float Width=Surface.ClipX,Height=Surface.ClipY;
         if (Width<480 || Height<270) return false;
@@ -2277,7 +2290,7 @@ public:
                 if (Guiding && P.Type==Jig::Kind::Switch && DualStops)
                 {
                     ReadWinch();
-                    if (const char* Role=MotorPath.Role(P.Id)) Title=UTF8_TO_TCHAR(Role);
+                    if (const char* Role=MotorPath.Role(P.Id)) Title=Marked(UTF8_TO_TCHAR(Role));
                 }
                 Help=FString::Printf(TEXT("%s   %s     %d %s     %s"),*Title,
                     P.Type==Jig::Kind::Limit ? (Port.Pin ? TEXT("1") : TEXT("0")) : (Port.Pin ? TEXT("-") : TEXT("+")),
@@ -2329,7 +2342,7 @@ public:
                 {
                     const auto Cue=ReadWinch();
                     if (const char* Role=MotorPath.Role(Hover.Item))
-                        Help=FString(UTF8_TO_TCHAR(Role))+(S.Installed.Parts[I].Closed ? TEXT("    Closed") : TEXT("    Open"));
+                        Help=Marked(UTF8_TO_TCHAR(Role))+(S.Installed.Parts[I].Closed ? TEXT("    Closed") : TEXT("    Open"));
                     if (Cue.SwitchToOpen==Hover.Item)
                         Help+=Pad ? TEXT("     A   Open switch") : TEXT("     Click to open switch");
                     else Help+=Pad ? TEXT("     A   Toggle") : TEXT("     Click to toggle");
@@ -2441,6 +2454,55 @@ public:
             Item.bCentreX=Item.bCentreY=true;
             return TextWidth*ScaleBy;
         };
+        if (DualStops && GuideVisible && !Pull.Held() && !SelectedWire && !DeleteAim)
+        {
+            ReadWinch();
+            // Project anew after orbit or zoom. Reserve the tool rail, both
+            // instrument positions and the tray. If crowded, retain hover text.
+            FVector2D Centres[4]{},Placed[4]{};
+            bool Shown[4]{};
+            int Used=0;
+            const double FloorY=(Bar.Cell ? Bar.Top : Height)-72.*Unit;
+            const double MinY=(Pointer.Y<.5*(Bar.Cell ? Bar.Top : Height) ? 90. : 148.)*Unit;
+            for (int I=0;I<4;++I)
+            {
+                const auto Id=MotorPath.Switch[I];
+                const int Slot=Id ? S.Installed.Index(Id) : -1;
+                if (Slot<0) continue;
+                const auto P=S.Installed.Parts[Slot].Pos;
+                Shown[I]=PC->ProjectWorldLocationToScreen(Frame.TransformPosition(FVector(P.X,P.Y,P.Z)),Centres[I],true)
+                    && Centres[I].X>=0. && Centres[I].X<Width && Centres[I].Y>=78.*Unit &&
+                    Centres[I].Y<(Bar.Cell ? Bar.Top : Height) && H.Visible(Id);
+            }
+            constexpr double Offsets[][2]={{0.,-29.},{0.,29.},{-30.,0.},{30.,0.},{-23.,-23.},{23.,-23.}};
+            for (int I=0;I<4;++I)
+            {
+                if (!Shown[I]) continue;
+                const auto At=Centres[I];
+                const auto Tint=MotorPath.Switch[I]==Hover.Item ? Ink.Brass : Ink.Ivory;
+                for (const auto& O:Offsets)
+                {
+                    const FVector2D Pos=At+FVector2D(O[0],O[1])*Unit;
+                    if (Pos.X<13.*Unit || Pos.X>Width-13.*Unit || Pos.Y<MinY || Pos.Y>FloorY ||
+                        (Pointer-Pos).Size()<16.*Unit) continue;
+                    bool Clear=true;
+                    for (int J=0;J<4;++J)
+                        if (J!=I && Shown[J] && (Centres[J]-Pos).Size()<31.*Unit) Clear=false;
+                    for (int J=0;J<Used;++J)
+                        if ((Placed[J]-Pos).Size()<30.*Unit) Clear=false;
+                    if (!Clear) continue;
+                    Placed[Used++]=Pos;
+                    const auto Stem=At+(Pos-At)*.39;
+                    HUD.DrawLine(Stem.X,Stem.Y,Pos.X,Pos.Y,Tint,1.5f*Unit);
+                    HUD.DrawRect(Ink.Deep,Pos.X-11.*Unit,Pos.Y-11.*Unit,22.*Unit,22.*Unit);
+                    const FString Tag(Tags[I]);
+                    FCanvasTextItem Badge(Pos,FText::FromString(Tag),GEngine->GetMediumFont(),Tint);
+                    FitLabel(Badge,Tag,17.f);
+                    Surface.DrawItem(Badge);
+                    break;
+                }
+            }
+        }
         if (GuideVisible)
         {
             const double LeftX=Midpoint-390.*Unit;
@@ -2465,7 +2527,7 @@ public:
                     Help=Pad ? TEXT("Right stick   Aim      A   Select      Point at a part to inspect") :
                         TEXT("Point at a part to inspect     W   Wire     C   Crank / brake");
                 Jig::InstrumentRows(HUD,Surface,Ink,Pointer.Y,Bar.Cell ? Bar.Top : Height,Unit,
-                    FString(UTF8_TO_TCHAR(Step.Title)),FString(UTF8_TO_TCHAR(Step.Detail)));
+                    Marked(UTF8_TO_TCHAR(Step.Title)),Marked(UTF8_TO_TCHAR(Step.Detail)));
                 if (Step.Stock && Bar.Cell && Jig::PartsTray::Available(S))
                     for (int I=0;I<Bar.Count;++I)
                         if (Bench::Catalog[I]==*Step.Stock)

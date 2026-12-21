@@ -10,7 +10,7 @@ using namespace Ingenuity::Forge::Spatial;
 
 // Actual workbench proposals, delayed contacts and accepted wiring. No
 // initial charge, no bypass of fits and no writes to the live store.
-static double Cycle(int Hz,int Direction)
+static double Cycle(int Hz,int Direction,bool InjectFault=false)
 {
     auto Machine=std::make_unique<Workbench>();
     auto& W=*Machine;
@@ -102,12 +102,12 @@ static double Cycle(int Hz,int Direction)
     Frames(2*Hz);
     const double Saved=M.StoredJ,Input=M.InputJ;
     CHECK_BANK(!M.Turning && !M.Electric && Saved>*Live.StoredJ && !*Sample().BatteryA);
-    if (!Direction && Hz==60)
+    if (InjectFault)
     {
         // Derate a link for one overloaded drive step. Throwing the
         // isolated load switch must still finish both strokes after trip.
-        auto Fault=std::make_unique<Workbench>(W);
-        auto& F=*Fault;
+        // A dedicated cycle preserves the live editor and its revision history.
+        auto& F=W;
         CHECK_BANK(F.Act(G,F.View.Seen,Operation::Crank).Status==Result::Committed);
         F.C.Network.Rating.fill(1.e-9);
         F.Advance(G,1./60.);
@@ -120,6 +120,7 @@ static double Cycle(int Hz,int Direction)
             CHECK_BANK(!F.Blade.Pending && !F.C.Power.Electric && F.C.Power.Trip);
             CHECK_BANK(F.C.Power.StoredJ==Saved && F.View.Write.Status==Result::Available);
         }
+        return Saved;
     }
     const auto Before=Seen;
     CHECK_BANK(W.Act(G,Seen,Operation::Remove,Pack).Status==Result::Rejected && Seen==Before && M.StoredJ==Saved);
@@ -244,6 +245,7 @@ int main()
 {
     const double Reference=Cycle(120,0);
     for (int Hz:{24,30,60,90}) CHECK_BANK(std::abs(Cycle(Hz,0)-Reference)<1.e-6);
+    Cycle(60,0,true);
     Cycle(60,1); Cycle(60,-1);
     Limits();
     return 0;

@@ -290,7 +290,16 @@ struct Trial
                 LIFT(Low() && Power().StoredJ==Saved && Parts().Wires==13);
                 Toggle(V);
                 Toggle(Run);
-                LIFT(!Low() && Power().HeightM>0. && Power().StoredJ<Saved);
+                // The upward circuit must lift immediately even while the lower
+                // switch still has travel left. It resets after 6 mm of rise.
+                LIFT(Power().HeightM>0. && Power().RotorRadS>0. && Power().StoredJ<Saved);
+                LIFT(Low()==(Power().HeightM<=.006));
+                for (int I=0;I<Hz && Low();++I)
+                {
+                    Time(1);
+                    LIFT(Low()==(Power().HeightM<=.006));
+                }
+                LIFT(!Low() && Power().HeightM>.006);
                 for (int I=0;I<22*Hz && !Check();++I) Time(1);
                 LIFT(Check() && Power().HeightM>.37);
                 // The contact opens at the crossing. The unpowered rotor

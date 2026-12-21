@@ -74,7 +74,7 @@ struct OpenBench
 };
 // Exercise tray release, the actual suggestion, shaft phasing, terminal
 // picking and measured lift. Keep the original lamp route independent.
-static void GuidedWinch()
+static void GuidedWinchRoute()
 {
     auto Host=std::make_unique<OpenBench>();
     auto& B=*Host;
@@ -203,7 +203,7 @@ static void GuidedWinch()
 }
 int main()
 {
-    GuidedWinch();
+    GuidedWinchRoute();
     auto Stand=std::make_unique<OpenBench>();
     auto& B=*Stand;
     auto& W=B.W;

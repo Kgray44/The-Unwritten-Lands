@@ -156,7 +156,8 @@ public:
         }
         // Exactly one optional re-proposal. A crease never splits the
         // clock, advances the line twice, or consumes a second reservation.
-        for (int Retry=0;Retry<2;++Retry)
+        bool Retry=false;
+        for (;;)
         {
             if (Retry)
             {
@@ -195,7 +196,7 @@ public:
                         Cable.Read().SlackM>1.e-9 && F.GroundNormal!=L::Point{})
                     {
                         F.GroundJoin=Trial.Crossing(F,P);
-                        if (F.GroundJoin.Requested()) continue;
+                        if (F.GroundJoin.Requested()) {Retry=true;continue;}
                     }
                 }
                 Lever.Brake();
@@ -217,7 +218,6 @@ public:
             if (!Gauge) return Release(Cable) ? Outcome::Released : Outcome::Invalid;
             return Outcome::Accepted;
         }
-        return Outcome::Invalid;
     }
 };
 }

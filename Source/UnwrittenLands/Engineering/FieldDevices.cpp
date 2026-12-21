@@ -790,6 +790,107 @@ static UFieldRuntime* FieldFor(APlayerController& PC)
     return IsInGameThread() && World ? World->GetSubsystem<UFieldRuntime>() : nullptr;
 }
 #if WITH_EDITOR
+bool FFieldDevices::FieldPart(APlayerController& PC,Ingenuity::Forge::Kind Wanted,uint32& Id,
+    FVector& Body,FVector& Post0,FVector& Post1,FTransform& Base)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Machine) return false;
+    const auto& Rig=*Runtime->Machine;
+    if (!Rig.Valid() || Rig.Driver.Get()!=&PC) return false;
+    const auto& G=Rig.Group;
+    const auto& L=G.Bench.C.Built;
+    int Found=-1;
+    for (int I=0;I<G.Count;++I) if (G.Installed[I].Type==Wanted)
+    {
+        if (Found>=0 || (Found=L.Index(G.Installed[I].Item))<0) return false;
+    }
+    if (Found<0 || L.Parts[Found].Type!=Wanted) return false;
+    const auto& Part=L.Parts[Found];
+    Id=Part.Id;
+    Body=Rig.World(Part.Pos);
+    Post0=Part.Terminal() ? Rig.World(Part.Post(0)) : Body;
+    Post1=Part.Terminal() ? Rig.World(Part.Post(1)) : Body;
+    Base=Rig.Base;
+    return Id && !Body.ContainsNaN() && !Post0.ContainsNaN() && !Post1.ContainsNaN();
+}
+bool FFieldDevices::RollTip(APlayerController& PC,int32 Side,int32 Number,FVector& WorldCm)
+{
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.Num()!=1) return false;
+    const auto& R=Runtime->Spool->Runs[0];
+    if (!R || !R->Valid() || !R->Closed || R->Driver.Get()!=&PC ||
+        !R->Terminals.Read(Side,Number) || !R->Route().Valid()) return false;
+    WorldCm=FieldCableTool::World(Ingenuity::Forge::Cable::Art::Tip(R->Route(),Side,Number));
+    return !WorldCm.ContainsNaN();
+}
+bool FFieldDevices::ReadCircuit(APlayerController& PC,FCircuit& Out)
+{
+    namespace F=Ingenuity::Forge;
+    const auto* Runtime=FieldFor(PC);
+    if (!Runtime || !Runtime->Spool || Runtime->Spool->Runs.Num()!=1 || !Runtime->Machine) return false;
+    const auto& R=Runtime->Spool->Runs[0];
+    const auto& Rig=*Runtime->Machine;
+    if (!R || !R->Valid() || !R->Closed || R->Driver.Get()!=&PC ||
+        R->Ground.Pin()!=Runtime->Machine || !Rig.Valid() || Rig.Driver.Get()!=&PC) return false;
+    const auto& Bench=Rig.Group.Bench;
+    const auto& C=Bench.C;
+    const auto& G=C.Network;
+    const auto& L=C.Built;
+    const auto& P=C.Power;
+    const auto& E=R->Terminals;
+    FCircuit T{};
+    T.Cores=E.Count(); T.Id=E.Seen().Id; T.Revision=E.Seen().Revision;
+    T.Wires=L.Wires;
+    if (!G.Valid || !T.Id || T.Id!=R->Id || T.Cores<1 || T.Cores>6 || R->FirstCore!=0 ||
+        T.Wires<0 || C.RoutedCount<0 || C.RoutedCount>T.Cores || T.Wires+C.RoutedCount>F::MaxWires)
+        return false;
+    for (int I=0;I<T.Wires;++I)
+        T.LeadOhms+=F::Copper::OhmsPerM(L.Cables[I].Stock)*L.LengthM(L.Cables[I]);
+    bool HasSwitch=false,HasLamp=false;
+    for (int I=0;I<L.Count;++I)
+    {
+        if (L.Parts[I].Type==F::Kind::Switch)
+        {
+            if (HasSwitch) return false;
+            HasSwitch=true; T.Closed=L.Parts[I].Closed;
+        }
+        if (L.Parts[I].Type==F::Kind::Lamp)
+        {
+            if (HasLamp) return false;
+            HasLamp=true; T.LampW=P.LightWatts(G,I);
+        }
+    }
+    if (!HasSwitch || !HasLamp) return false;
+    T.Trip=P.Trip || P.Overcurrent || G.Tripped;
+    T.Omega=P.Omega; T.Turning=P.Turning; T.BalanceJ=P.Balance(G);
+    for (int I=0;I<T.Cores;++I)
+    {
+        for (int Side=0;Side<2;++Side)
+        {
+            const auto* Tail=E.Read(Side,I+1);
+            if (!Tail) return false;
+            T.Part[Side][I]=Tail->PartId;
+            T.Pin[Side][I]=Tail->PartId ? Tail->Pin : -1;
+        }
+        if (!T.Part[0][I] || !T.Part[1][I]) continue;
+        if (T.Complete>=C.RoutedCount) return false;
+        const auto& W=C.Cores()[T.Complete];
+        if (W.Id!=F::Train::CoreBase+I+1 || W.A!=T.Part[0][I] || W.B!=T.Part[1][I] ||
+            W.From!=T.Pin[0][I] || W.To!=T.Pin[1][I] || W.Stock!=E.Gauge(I+1) ||
+            W.CutCm!=E.CutCm(I+1)) return false;
+        const int Branch=T.Wires+T.Complete++;
+        T.Ohms[I]=W.Resistance();
+        T.Metered[I]=G.Metered[Branch] && !T.Trip;
+        if (T.Metered[I])
+        {
+            T.Amps[I]=G.LeadAmps[Branch]*std::abs(T.Omega);
+            if (std::abs(T.Amps[I])>1.e-8) ++T.Energized;
+        }
+    }
+    if (T.Complete!=C.RoutedCount) return false;
+    Out=T;
+    return true;
+}
 bool FFieldDevices::ReadRoll(APlayerController& PC,uint64& Id,uint64& Revision,int32& Spans,int32 SpanIndex,
     double& PaidCm,double& SlackCm,int32& Number,int32& Side,bool& Installed)
 {

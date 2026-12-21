@@ -42,7 +42,10 @@ if ($CanopyArchive) {
         if (!(Test-Path -LiteralPath (Join-Path $CanopyArchive $file) -PathType Leaf)) { throw "Missing $file" }
     }
     Confirm-PortableWindow
-    & cl.exe /nologo /std:c++20 /permissive- /EHsc /fp:precise /Od /UNDEBUG /DV3_INTERLOCK_ROWS /ISource/UnwrittenLands "/Fo$dest\Interlock.obj" "/Fe$exe" Tests/Verdant/Biosphere/Interlock.cpp > (Join-Path $dest 'compile.txt')
+    $replay=Join-Path $dest 'Replay'
+    & python -B Tests/Verdant/Biosphere/WalkReplay.py $replay --passage
+    if ($LASTEXITCODE) { throw 'Placement replay extraction failed' }
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc /fp:precise /Od /UNDEBUG "/I$replay" /DV3_INTERLOCK_ROWS /ISource/UnwrittenLands /ISource/UnwrittenLands/Landscape "/Fo$dest\Interlock.obj" "/Fe$exe" Tests/Verdant/Biosphere/Interlock.cpp > (Join-Path $dest 'compile.txt')
     if ($LASTEXITCODE) { throw 'Canopy compile failed' }
     Confirm-PortableWindow
     & $exe
@@ -84,7 +87,8 @@ foreach ($test in $cases) {
         if ($LASTEXITCODE) { $failed+=$name; Get-Content $log -Tail 5 } else { Write-Output "PASS $name static assertions" }
         continue
     }
-    & cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" /I"Source/UnwrittenLands/UI/WayfinderII" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
+    $ports=if ($test -like 'Ingenuity/TestWater*') { '/ITests/Ingenuity/FiniteStore' }
+    & cl.exe /nologo /std:c++20 /permissive- /EHsc $ports /O2 /fp:precise /W4 /WX /I"Source/UnwrittenLands/Engineering" /I"Source/UnwrittenLands/Equipment" /I"Source/UnwrittenLands/UI/WayfinderII" "/Fo$dest\$name.obj" "/Fe$exe" "Tests/$test.cpp" > $log
     if (!$LASTEXITCODE) {
         Confirm-PortableWindow
         & $exe >> $log

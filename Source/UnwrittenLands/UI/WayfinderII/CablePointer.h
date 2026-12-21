@@ -11,7 +11,14 @@ struct CablePointer
     bool Captured=false;
     constexpr bool Press(bool eligible)
     {
-        if (Captured || Pending.End)
+        // Another click before dispatch cannot replace the completed gesture
+        // or cancel the whole run. Consume its release without adding a point.
+        if (Pending.End)
+        {
+            Captured=true;
+            return true;
+        }
+        if (Captured)
         {
             Pending.Conflict=true;
             Captured=true;
@@ -26,7 +33,7 @@ struct CablePointer
     {
         if (!Captured) return false;
         Captured=false;
-        Pending.End=Pending.Down;
+        Pending.End=Pending.End || Pending.Down;
         Pending.Down=false;
         return true;
     }

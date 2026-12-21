@@ -6,7 +6,7 @@ namespace
 {
 using namespace Ingenuity::LineV1;
 constexpr double G=9.80665,Kg=80.,Dt=MaxStepS;
-constexpr Point Flat{0.,0.,1.},Slope{-.28,0.,.96},Uphill{.96,0.,.28};
+constexpr Point Flat{0.,0.,1.},GradeNormal{-.28,0.,.96},Uphill{.96,0.,.28};
 constexpr Profile Winch{.05,110.,60.,1500.,.8,3200.,450.,2.4,1.,.1,.003};
 #define PLANE(C) do { if (!(C)) { std::fprintf(stderr,"ground %d %s\n",__LINE__,#C);std::exit(1); } } while(false)
 struct Pull
@@ -81,17 +81,17 @@ struct Pull
 
 int main()
 {
-    Pull Grade(Uphill,Slope);
+    Pull Grade(Uphill,GradeNormal);
     const auto First=Grade.Step();
     PLANE(std::abs(First.TensionN-Kg*(.28*G+2.4))<1.e-5);
-    PLANE(std::abs(First.A.GroundNs.Dot(Slope)-Kg*.96*G*Dt)<1.e-7);
+    PLANE(std::abs(First.A.GroundNs.Dot(GradeNormal)-Kg*.96*G*Dt)<1.e-7);
     for (int I=0;I<23;++I) Grade.Step();
     PLANE(Grade.F.A.Mount.WorldCm.Z>1.);
-    Pull Rest(Uphill,Slope);
+    Pull Rest(Uphill,GradeNormal);
     Rest.F.Intent=Command::Brake;
     const auto Held=Rest.Step();
     PLANE(std::abs(Held.TensionN-Kg*.28*G)<1.e-5 && !Held.InputJ && Held.A.TravelM.Size()<1.e-10);
-    Pull Slack(Uphill,Slope,5.);
+    Pull Slack(Uphill,GradeNormal,5.);
     Slack.F.Intent=Command::Brake;
     const auto Loose=Slack.Step();
     PLANE(!Loose.TensionN && Loose.A.TravelM.Dot(Uphill)<0. && !Loose.InputJ);
@@ -143,12 +143,12 @@ int main()
             PLANE(Tail.Motor.Cancel(Flight.Tag,Flight.Ticket).Ok);
         }
     }
-    Pull Bad(Uphill,Slope);
+    Pull Bad(Uphill,GradeNormal);
     auto Invalid=Bad.F;
-    Invalid.GroundNormal=Slope*2.;
+    Invalid.GroundNormal=GradeNormal*2.;
     PLANE(!Bad.Motor.Propose(Bad.Rope,Invalid).Ticket);
     Invalid=Bad.F;
-    Invalid.A.VelocityMs=Slope*.01;
+    Invalid.A.VelocityMs=GradeNormal*.01;
     PLANE(!Bad.Motor.Propose(Bad.Rope,Invalid).Ticket);
     Invalid=Bad.F;
     Invalid.A.InvPrincipal.Z=.1;

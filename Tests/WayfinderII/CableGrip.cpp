@@ -1,5 +1,6 @@
 #include "../../Source/UnwrittenLands/UI/WayfinderII/CableGrip.h"
 #include <cassert>
+#include <initializer_list>
 #include "../../Source/UnwrittenLands/UI/WayfinderII/CablePointer.h"
 
 constexpr bool Clicks()
@@ -11,7 +12,17 @@ constexpr bool Clicks()
     if (!P.Press(true) || !P.Read().Start || !P.Read().Down || P.Read().Start) return false;
     P.Cancel();
     if (!P.Release() || P.Read().End || P.Read().Down) return false;
-    if (!P.Press(true) || !P.Release() || !P.Press(true) || !P.Read().Conflict) return false;
+    for (bool Early:{false,true})
+    {
+        if (!P.Press(true) || !P.Release() || !P.Press(true)) return false;
+        if (Early && !P.Release()) return false;
+        const auto Single=P.Read();
+        if (!Single.Start || !Single.End || Single.Down || Single.Conflict) return false;
+        if (!Early && !P.Release()) return false;
+        const auto Empty=P.Read();
+        if (Empty.Start || Empty.End || Empty.Down || Empty.Conflict || P.Captured) return false;
+    }
+    if (!P.Press(true) || !P.Press(true) || !P.Read().Conflict) return false;
     P.Cancel();
     return P.Release() && !P.Read().End && !P.Captured;
 }
