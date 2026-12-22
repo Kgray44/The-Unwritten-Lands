@@ -49,6 +49,10 @@ These are possibilities, never a list every seed must contain. Reserve long stre
 
 One Odyssey lead covers all three for [The First Valley](85-ODYSSEY-01-FIRST-VALLEY.md). These are responsibilities that can split later if Core establishes distinct scopes. They do not imply three active workers. Reuse existing specialists and their current returns.
 
+## A flowering valley
+
+[Rosewater Hollow](Hanami/Rosewater-Hollow.md) applies the same composition principles to Project Hanami. Look for a wooded approach, a recognizable island tree, a real inlet and outlet, a high meadow and a second way home. Test whether the walk still works outside peak bloom. Keep First Valley and its acceptance evidence separate.
+
 ## What stays in the player's hands
 
 - No permanent breadcrumb trail, forced turn, scripted camera, compulsory itinerary or assigned housing plot. If a player climbs the ridge and sees the lake early, reward the climb.

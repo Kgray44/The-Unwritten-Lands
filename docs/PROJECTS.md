@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**79 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 7 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -39,6 +39,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | [Verdant II · Living Wilderness](54-VERDANT-II.md) | Partial | 3 · P0–2 | 40% | [Wildwood, Ridge and High Corrie](VERDANT-PROGRESS.md) have distinct stands. Prove a continuous transition with shelter, debris and animal activity. |
 | [Living Canopy](https://github.com/Kgray44/The-Unwritten-Lands/pull/91) | Partial | 5 settings | 35% | [Highwood](STATUS.md#highwood-and-winch) adds an upper layer. Measure sustained overhead cover while walking, including the largest gap and the return to open sky. |
 | [Lantern Hollow · visual standard](https://github.com/Kgray44/The-Unwritten-Lands/pull/96) | Private preview | 4 stages | 15% | The separate art walk sets the reference. Rebuild Wildwood’s trees, ground and rock ledges on unchanged geography, then compare collision, frame time and saves. |
+| [Hanami · The Blossom Valleys](Hanami/README.md) | Design | 12 · HA01–12 | 0% | [Rosewater Hollow](Hanami/Rosewater-Hollow.md) is planned. Walk from evergreen shade to a cherry over a stream and back. Trace a petal from its branch to the current and inspect the sheltered bank off the path. |
 | [Living Wilds](39-LIVING-WILDS.md) | Partial | 8 · LW01–08 | 40% | Gulls, squirrels, a stag and [rabbits](STATUS.md#a-rabbit-below-the-birches) have evidence. The [beaver](STATUS.md#swimming-through-wildwood) is an editor study. Verify habitat use across a revisit. |
 | [Odyssey · landscape composition](83-ODYSSEY.md) | Prototype | Open | 15% | [Seed 204](STATUS.md#odyssey-intake) has two terrain paths and three proposed homesites. On an unfamiliar seed, recognize one summit from two approaches and compare buildable sites for access and flooding. |
 | [Odyssey 01 · First Valley](85-ODYSSEY-01-FIRST-VALLEY.md) | Integrated preview | 5 · A–E | 20% | The [solo entry](../README.md) uses two groves. Its [1,459 m route](STATUS.md#windows-174) passed offline terrain checks. Walk from spawn to the falls and back in a package, hear the water before seeing it and verify the exit. No journey save yet. |

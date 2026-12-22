@@ -16,6 +16,7 @@ Inspect the admitted Zephyr, Drift, Blade and Underlight components, Arbor's she
 
 | Setting | Source and motion | Negative control |
 | --- | --- | --- |
+| [Hanami · Blossomfall](Hanami/Blossomfall.md) | Ripe sprays shed in waves. Compare crown wind with sheltered roots, boot scatter, wet clumps, bank capture and floating petals. | Bare or spent branches stay quiet. Changing detail cannot restart the shower or create inventory. |
 | Hardwood grove | Parent-sourced leaves detach, flutter, turn edge-on, descend and settle against ground or wood | No broadleaf emission from a pure spruce crown |
 | Conifer shelter | Occasional needle or short spray, localized shaft dust and small insects | Avoid permanent visible glitter or snowfall |
 | Meadow | Seed heads lift in gusts, pollen follows air, brief pollinator visits and grass disturbances | Suppress dry loft during soaking rain |

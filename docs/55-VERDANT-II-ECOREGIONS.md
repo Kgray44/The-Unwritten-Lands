@@ -41,6 +41,10 @@ These are original design profiles. Each row describes a combination a player ca
 | Coastal woodland | Leeward shore with salt and wind gradient | Wind-shaped crowns, low shrubs and audible surf | Sheltered inland mixed forest |
 | Storm damage | Directional disturbance across a host community | Root plates, broken crowns, logs and age-matched seedlings | Surviving canopy and older decay along margins |
 
+### Regional variation · [Hanami](Hanami/README.md)
+
+Blend flowering cherry groups into the mixed woodland, meadow and riparian edges of suitable valleys. Distinguish a dry terrace with room for an old crown from a saturated gravel margin. Evaluate the [Rosewater Hollow approach](Hanami/Rosewater-Hollow.md) in and out of bloom. Keep the same accepted stand across flowering modes, weather and local effect settings.
+
 ## Authoring, failure and evidence
 
 - Keep native presets editable with versioned units, valid ranges and an immutable sampling snapshot. Compare default, hollow, ridge and glade where supported. Reject stale terrain, invalid profiles and nonfinite samples before binding. Retain the previous valid profile on failure.
