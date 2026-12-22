@@ -6,6 +6,7 @@
 #include "MechanicalWing.h"
 #include "FlightReadout.h"
 #include "PracticeLaunch.h"
+#include "PracticeSurface.h"
 #include "KestrelPractice.generated.h"
 
 class AIsland;
@@ -34,6 +35,10 @@ public:
     // Release before ExplorerPresence saves its ordinary ground response.
     void ReleaseFlightMovement();
     double RearLinkGapCm() const;
+    double SpinePitchDegrees() const;
+    double FlapDegrees() const { return LastFlapDegrees; }
+    double HeightAboveTerrainM() const { return LastHeightM; }
+    bool Flaring() const { return SurfaceControl.Flaring; }
     double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
     double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
@@ -57,6 +62,8 @@ private:
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
     Kestrel::LaunchLatch LaunchIntent{};
+    Kestrel::PracticeSurface SurfaceControl{};
+    double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     bool bArmed=false,bAirOverride=false;
     float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
     uint64 Frame=0,Sequence=0;

@@ -25,6 +25,16 @@ int main(int argc,char**argv){
     Check(Gust.Tension>Calm.Tension&&Gust.Leading[1][3].z>Calm.Leading[1][3].z,"gust tension and frame flex");
     Check((Skin(Gust,1,1,.5,.5)-Skin(GustLater,1,1,.5,.5)).Length()>1.e-4,"time-driven flutter");
     for(std::size_t s=0;s<2;++s)for(std::size_t i=0;i<3;++i)Check(std::abs((Gust.Spars[s][i].B-Gust.Spars[s][i].A).Length()-(Closed.Spars[s][i].B-Closed.Spars[s][i].A).Length())<1.e-6,"gust preserves spar lengths");
+    const auto Flat=Pose(R,1),Raise=Pose(R,1,{0,0,0,0,-.31}),Flare=Pose(R,1,{0,0,0,0,.66});
+    Check((SpineHinge(Flat)-SpineHinge(Flare)).Length()<1.e-9&&(SpineHinge(Flat)-SpineHinge(Raise)).Length()<1.e-9,"fixed spine hinge");
+    Check((Skin(Flat,1,1,.5,.4)-Skin(Flare,1,1,.5,.4)).Length()<1.e-9,"forward sail stays rigid");
+    Check(RearAnchor(Flare).z<RearAnchor(Flat).z-20&&RearAnchor(Raise).z>RearAnchor(Flat).z+10,"actual trailing edge raises and lowers");
+    for(const auto P:{Flat,Raise,Flare}){
+        const auto Geo=Wing(P);CheckMesh(Geo);double Gap=1e9;
+        for(const auto& v:Geo[std::size_t(Surface::Timber)].Vertices)Gap=std::min(Gap,(v.P-RearAnchor(P)).Length());
+        Check(Gap<=3.,"moving rear flap still joined to articulated keel");
+        Check(std::abs((RearAnchor(P)-SpineHinge(P)).Length()-(RearAnchor(Flat)-SpineHinge(Flat)).Length())<1.e-6,"rigid aft linkage length");
+    }
     CheckMesh(Wing(Gust));CheckMesh(Wing(GustLater));
     Check(!Pose(R,NAN).Valid&&!Pose(R,-.01).Valid,"invalid phase rejected");
     std::printf("Mechanical wing: full span %.2f m, area %.2f m2; folded envelope y +/- %.1f cm, bottom %.1f cm, aft %.1f cm. 101 posed meshes passed.\n",R.SpanM,Area/10000.,MaxY,MinZ,MinX);

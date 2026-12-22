@@ -436,7 +436,7 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             target="Win64 Development",
         )
         if sp.run(["git","cat-file","-e",revision+":Source/UnwrittenLands/Kestrel/KestrelPractice.cpp"]).returncode==0:
-            job["controls"] += " Solo F10 > Settings > Developer > Kestrel glider practice: equip a temporary rig, press F4 (default; Settings > Keybinds > Travel) or LMB to arm before jumping, deploy or fold; W/S pitch, A/D bank. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
+            job["controls"] += " Solo F10 > Settings > Developer > Kestrel glider practice: equip a temporary rig, press F4 (default; Settings > Keybinds > Travel) or LMB to arm before jumping, deploy or fold; W/S articulate flaps, hold S near ground to flare, A/D bank. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
         if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
             job["practice_gate"]=True
         if PENDING.exists():

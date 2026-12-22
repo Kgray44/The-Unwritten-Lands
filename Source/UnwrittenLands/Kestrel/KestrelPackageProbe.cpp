@@ -30,7 +30,8 @@ struct FPracticeFlightProbe
     bool LowJump=false,LowJumpAir=false,LowJumpLoaded=false,LowJumpReleased=false,LowJumpLanded=false;
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
-    bool Cruise=false,CruiseWing=false,CruiseAir=false;
+    bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false;
+    double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0;
     FVector CourseStart{},CourseHeading{},CourseTakeoff{},CourseDeckCenter{};
     TWeakObjectPtr<AActor> LaunchPlatform;
     TWeakObjectPtr<AIsland> CourseIsland;
@@ -79,6 +80,7 @@ struct FPracticeFlightProbe
         M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
+        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=0;
         CruiseStart=C->GetWorld()->GetTimeSeconds();Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
@@ -121,6 +123,19 @@ struct FPracticeFlightProbe
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
                 if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
+                MaxSpinePitch=FMath::Max(MaxSpinePitch,FMath::Abs(Practice->SpinePitchDegrees()));
+                MaxVisibleFlap=FMath::Max(MaxVisibleFlap,Practice->FlapDegrees());MinVisibleFlap=FMath::Min(MinVisibleFlap,Practice->FlapDegrees());
+                if(MaxSpinePitch>.3)return End(false,TEXT("rigid spine pitched instead of moving flaps"));
+                if(FlareProbe&&!FlareRequested&&Practice->HeightAboveTerrainM()>0&&Practice->HeightAboveTerrainM()<4.8){
+                    ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);FlareRequested=true;FlareInputAt=T;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE input S at height %.2f speed %.2f"),Practice->HeightAboveTerrainM(),V.Size2D()*.01);
+                }
+                if(FlareRequested&&Practice->Flaring()&&Practice->FlapDegrees()>15.){
+                    FlareSeen=true;
+                    const auto Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png");
+                    if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Shot))FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
+                }
                 LoadedSeconds+=Dt;const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
                 CourseMaxPitch=FMath::Max(CourseMaxPitch,Pitch);CourseMaxLift=FMath::Max(CourseMaxLift,Practice->LastLiftNewtons());
                 if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
@@ -153,7 +168,7 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE baseline seconds=%.2f range_cm=%.2f launch_speed=%.2f"),BaseTime,BaseRange,BaseLaunchSpeed);
                     if(!ResetCruise(C))return End(false,TEXT("matched deck reset"));return true;
                 }
-                ReleaseKey(PC->BoundKey(EKeys::W));
+                ReleaseKey(PC->BoundKey(EKeys::W));if(FlareRequested)ReleaseKey(PC->BoundKey(EKeys::S));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE landing seconds=%.2f range_cm=%.2f baseline_seconds=%.2f baseline_range_cm=%.2f loaded=%.2f stable=%.2f max_pitch=%.1f max_lift=%.1f launch_speed=%.2f baseline_launch_speed=%.2f"),T-AirStart,Dist,BaseTime,BaseRange,LoadedSeconds,StableSeconds,CourseMaxPitch,CourseMaxLift,FlightLaunchSpeed,BaseLaunchSpeed);
                 if(FMath::Abs(FlightLaunchSpeed-BaseLaunchSpeed)>180.||LoadedSeconds<5.||StableSeconds<3.||Dist<2500.||Dist<BaseRange*1.5||T-AirStart<BaseTime+2.||CourseMaxLift<100.)
                     return End(false,TEXT("sustained glide did not outperform matched folded descent"));
@@ -167,6 +182,11 @@ struct FPracticeFlightProbe
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
                     return End(false,TEXT("native walking/ordinary falling response not restored"));
+                if(MinVisibleFlap>-10.||MaxSpinePitch>.3)return End(false,TEXT("native trailing edge did not articulate with fixed spine"));
+                if(FlareProbe){
+                    if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, rigid spine %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
+                }
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
                 for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE PASS solid-deck native sprint and jump, held-forward flight, matched folded baseline, sustained glide, clean native landing"));
@@ -295,13 +315,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Cruise=Mode==TEXT("Cruise");if(!LowJump&&!Cruise&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif
