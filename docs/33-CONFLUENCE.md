@@ -86,3 +86,7 @@ Current expansions: Core Confluence retains water identities, shared clock, auth
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed wet bounds, stage, bank support and local velocity through [58](58-VERDANT-II-INTEGRATION.md). V13 must preserve ford, runup, boat, wildlife and engineering clearances. Verify a proposed fallen crossing against both banks and actual movement. [Zephyr](57-VERDANT-II-ZEPHYR.md) may sample flow for temporary drift without changing mass, reach or physics.
+
+## 2026-12-22 · Earthworks design
+
+For [Earthworks](Earthworks/Living-Ground.md), take the changed bed, cavity and connection geometry through Core Hydrology. Lowering a dry basin increases capacity. Opening a wetted inlet transfers water from a real source and changes downstream flow. Raising fill displaces water. Preserve storage, sediment and boundary transfers across unloaded reaches. Test a high sill, a low sill, a sealed cellar, a breach and a finite turbine supply before claiming coupled flow.

@@ -22,3 +22,7 @@ Native property controls, seed/version manifests, reproducible bounded artifacts
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed final contacts for V6 plates, depressions, shelter approaches and spans. Compare sheltered benches, thin soil, drainage pockets and exposed slopes without flattening a mountain to fit trees. Keep both a supported example and a rejected unsafe footing. Check [V08, V13 and V14](59-VERDANT-II-QUALIFICATION.md) and preserve saved terrain.
+
+## 2026-12-22 · Earthworks design
+
+Supply [Earthworks](Earthworks/README.md) with stable substrate, bedding, moisture, drainage, source revision and units across tile edges. Preserve original geological fields beneath versioned edits. Compare exposed layers at a riverbank, ridge and rooted forest. Reconcile [material yields](Earthworks/Materials.md) with the accepted cut and test the transition from unmodified terrain to the [first cross-boundary passage](Earthworks/Field-Tests.md#breaking-ground). Core retains the canonical terrain and water path.

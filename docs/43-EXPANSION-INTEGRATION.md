@@ -120,3 +120,7 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## 2026-12-22 · Earthworks design
+
+[Earthworks](Earthworks/README.md) proposes edits through [one Core-authorized transaction](Earthworks/Terrain.md). Terrain, supports, water connections, material custody and history must resolve together. Share existing commands, rights, settings, saves and network ordering. The project proposes no independent world writer or package authority. [EW01–12](Earthworks/Field-Tests.md) distinguish the dry proof from the integrated garden and multiplayer qualification.

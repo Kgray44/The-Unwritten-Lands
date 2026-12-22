@@ -44,3 +44,7 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 ## 2026-12-19 · The Living Wilderness
 
 [Ecoregions](55-VERDANT-II-ECOREGIONS.md) scopes stable climate, age and disturbance to the full world and terrain identity. Distinguish two terrain producers sharing a seed. Sample continuous influences across patch boundaries. Resolve [connected events](56-VERDANT-II-RELICS.md) against existing rights before committing a fresh population. Keep old visits reproducible. Prove a real V15 walk and disjoint holdout.
+
+## 2026-12-22 · Earthworks design
+
+[Project Earthworks](Earthworks/README.md) targets editable natural terrain throughout the playable world, including overhangs, caves and underwater beds. Preserve the original recipe and authored overrides. Compose [versioned player changes](Earthworks/Terrain.md) over them. A single surface height cannot select both a trail and a passage below. Validate the first through-cut, collision and useful recovered supplies before committing to a backend.

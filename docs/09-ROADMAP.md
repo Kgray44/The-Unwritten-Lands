@@ -85,3 +85,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 ## 2026-12-19 · Project Verdant II
 
 [The Living Wilderness](54-VERDANT-II.md) expands the four original disciplines with Ecoregions, Relics and Zephyr. Prioritize different woodland identities, continuous biome transitions, canopy and missing middle layers. Advance fallen wood, shelter, sound and weather response independently. Expand proven rules to additional regions. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) to resume existing work. Core promotes bounded increments under [44](44-PRODUCTIVE-EXECUTION.md).
+
+## 2026-12-22 · Earthworks design
+
+[Project Earthworks](Earthworks/README.md) adds twelve design phases for player-shaped geography. Test compatibility early with [Breaking Ground](Earthworks/Field-Tests.md#breaking-ground), a dry passage, material recovery and a restart. [The Garden by the Stream](Earthworks/Field-Tests.md#the-garden-by-the-stream) later joins grading, supplies, water, planting, underground storage and retaining walls in one ordinary outing. Preserve existing playable routes while testing.

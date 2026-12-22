@@ -45,3 +45,7 @@ The active expansion requires explicit Core-approved schemas and shared contract
 ## Shared lines and lifetime
 
 [Ingenuity](63-TETHER-ROPE.md) supplies reusable mechanical response and span presentation to [Tether](65-TETHER-INTEGRATION.md), craft and assemblies. Core resolves stable world identities and accepts transfers once through each body owner. Keep line shape, authoritative mechanics and device commands separate. Live handheld line connections are transient. The [equipped machine](63-TETHER-ROPE.md#first-refit) persists with actual part identities and versioned definitions. Retain device revision and energy across refits and recompute derived response on load. Recover a safe position on reload. Persist a mounted rig only through the existing versioned assembly transaction, with one device identity across inventory and structure.
+
+## 2026-12-22 · Earthworks design
+
+The [Earthworks design](Earthworks/Terrain.md) extends regional changes to three-dimensional solids, support and material custody. Make local contact queries depth-aware. Commit a cut and its [supply transfer](Earthworks/Materials.md) together across all affected regions. Stage matching collision and surface data before admitting movement. Preserve the old save on failed recovery. The [first comparison](Earthworks/Field-Tests.md#breaking-ground) leaves the production backend open.

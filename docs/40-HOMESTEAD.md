@@ -82,3 +82,7 @@ Start HS01/HS02 immediately; expand architecture, structural models and furnishi
 ## Mounting a portable winch
 
 The later [Tether mounting route](65-TETHER-INTEGRATION.md) requires a rated support and authorized transfer of one device between hand and structure. Show actual orientation and load compatibility with optional snap. Revalidate under server control. Prevent removal that would orphan a hanging load. Test interrupted placement, reloading a permitted rig and returning the device to hand without duplication.
+
+## 2026-12-22 · Earthworks design
+
+[Earthworks](Earthworks/README.md) proposes graded pads, post holes, retaining walls, root cellars and cliff homes. Keep site preparation deliberate. Revalidate substrate, headroom, occupants, connected loads, utilities and supports on the actual changed floor before approving adjacent or underground edits. Respect protected homes and offer reinforcement or a revised cut. Use [recovered stone](Earthworks/Materials.md) with its source history intact.
