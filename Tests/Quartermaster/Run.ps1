@@ -1,0 +1,18 @@
+param([Parameter(Mandatory=$true)][string] $OutputDirectory)
+$ErrorActionPreference='Stop'
+if (-not [IO.Path]::IsPathFullyQualified($OutputDirectory)) {
+    throw 'Pass an absolute output directory outside source.'
+}
+New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+Push-Location (Join-Path $PSScriptRoot '..\..')
+try {
+    foreach ($Case in @('Tests\Quartermaster\FirstDelivery.cpp','Tests\Quartermaster\TravelFit.cpp',
+        'Tests\Quartermaster\StockLength.cpp','Tests\Quartermaster\TransportMath.cpp',
+        'Tests\Equipment\ReelKit.cpp','Tests\Equipment\GrappleTransfer.cpp')) {
+        $Name=[IO.Path]::GetFileNameWithoutExtension($Case)
+        & cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /I Source\UnwrittenLands\Equipment "/Fo$OutputDirectory\$Name.obj" "/Fe$OutputDirectory\$Name.exe" $Case
+        if ($LASTEXITCODE -ne 0) { throw "$Name compile failed ($LASTEXITCODE)" }
+        & (Join-Path $OutputDirectory "$Name.exe")
+        if ($LASTEXITCODE -ne 0) { throw "$Name test failed ($LASTEXITCODE)" }
+    }
+} finally { Pop-Location }
