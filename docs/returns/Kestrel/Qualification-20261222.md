@@ -1,5 +1,5 @@
 # Kestrel portable qualification — 22 December 2026
-Tested implementation source: . Base ce02ae5592b303178172d13d325e3f020dd7ea56. GCC 14.2 C++20 -O2 -Wall -Wextra -Werror UBSan. All seven portable suites passed; existing Tether TestGroundPull also passed (optimized strict flags; existing fixture only). No Codex, Unreal editor, package, live pawn, native save, or multiplayer claim.
+Tested implementation source: `07535dbf909d8ccb24cc062cfe362e7885ecc63c`. Base ce02ae5592b303178172d13d325e3f020dd7ea56. GCC 14.2 C++20 -O2 -Wall -Wextra -Werror UBSan. All seven portable suites passed; existing Tether TestGroundPull also passed (optimized strict flags; existing fixture only). No Codex, Unreal editor, package, live pawn, native save, or multiplayer claim.
 Run: UBSAN=1 Tests/Kestrel/Run.sh /tmp/kestrel-qualified
 
 ## What has actually been verified
