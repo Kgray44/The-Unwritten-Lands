@@ -21,6 +21,7 @@ struct DepositPlan
 {
     PackResult Status=PackResult::Invalid;
     PackGraph Graph{};
+    std::uint64_t Source=0;
     std::size_t Moved=0,Skipped=0;
     std::array<DepositResult,MaxPackNodes> Results{};
 };
@@ -55,7 +56,7 @@ inline DepositPlan PlanDeposit(const PackGraph& G,std::uint64_t Source,std::uint
         if(A.PathCost!=B.PathCost)return A.PathCost<B.PathCost;
         return A.Store<B.Store;
     });
-    DepositPlan P;P.Graph=G;
+    DepositPlan P;P.Graph=G;P.Source=Source;
     for(std::size_t I=0;I<Items.size();++I){
         const auto& E=Ordered[I];const auto N=FindPack(P.Graph,E.Id);
         auto& Summary=P.Results[I];Summary.Item=E.Id;
@@ -78,5 +79,36 @@ inline DepositPlan PlanDeposit(const PackGraph& G,std::uint64_t Source,std::uint
     if(AllOrNothing&&P.Skipped)return Refuse(PackResult::Denied);
     if(!P.Moved){P.Status=PackResult::Unchanged;return P;}
     P.Graph.Revision=G.Revision+1;P.Status=PackResult::Ready;return P;
+}
+struct UndoRoute {std::uint64_t Item=0,From=0;bool Allowed=false,Reachable=false;};
+// Host resolves the original durable receipt, not a caller-supplied plan,
+// and rechecks source capacity and every current item's return permission.
+// Reverse all changes or none. Do not rewrite the old graph blindly.
+inline PackPlan UndoDeposit(const DepositPlan& Receipt,std::uint64_t Source,const PackGraph& Current,
+    std::uint64_t Revision,std::span<const UndoRoute> Facts)
+{
+    const auto Refuse=[&](PackResult S){return PackPlan{S,Current};};
+    if(Revision!=Current.Revision||Receipt.Graph.Revision!=Revision||Receipt.Graph!=Current)
+        return Refuse(PackResult::Stale);
+    if(Receipt.Status!=PackResult::Ready||!Source||Receipt.Source!=Source||!Receipt.Moved||
+        Receipt.Moved>MaxPackNodes||Facts.size()!=Receipt.Moved||Current.Revision==std::numeric_limits<std::uint64_t>::max()||
+        ValidateGraph(Current)!=PackResult::Ready)return Refuse(PackResult::Invalid);
+    auto N=Current;std::size_t Moved=0;
+    for(const auto& E:Receipt.Results)if(E.Status==PackResult::Ready){
+        if(++Moved>Receipt.Moved||!E.Item||!E.Destination)return Refuse(PackResult::Invalid);
+        const UndoRoute* F=nullptr;
+        for(const auto& Candidate:Facts)if(Candidate.Item==E.Item){
+            if(F)return Refuse(PackResult::Invalid);
+            F=&Candidate;
+        }
+        if(!F||!F->Allowed||!F->Reachable||F->From!=E.Destination)return Refuse(PackResult::Denied);
+        const auto I=FindPack(N,E.Item);
+        if(I==MaxPackNodes||N.Nodes[I].Parent!=E.Destination)return Refuse(PackResult::Stale);
+        const auto Plan=MovePack(N,{Current.World,Revision,E.Item,Source,true,true,true});
+        if(Plan.Status!=PackResult::Ready)return Refuse(Plan.Status);
+        N=Plan.Graph;N.Revision=Revision;
+    }
+    if(Moved!=Receipt.Moved)return Refuse(PackResult::Invalid);
+    N.Revision=Revision+1;return {PackResult::Ready,N};
 }
 }
