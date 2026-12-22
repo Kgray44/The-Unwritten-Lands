@@ -1592,6 +1592,10 @@ def smoke(job, *, resume_return=False):
             or load(LOG / (key + "-files.json")) != Retention.manifest(slot)
             or load(LATEST)["id"] >= job["id"]):
         raise RuntimeError("Unverified Riverbank stage")
+    if job.get("practice_gate"):
+        import PracticeQualification
+        if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
+            raise SmokeFailed("Required exact native practice proof failed; pointer unchanged")
     banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
     run_smoke(
         [
@@ -1681,10 +1685,6 @@ def smoke(job, *, resume_return=False):
                        stag=job.get("coastal_stag", False), pine=job.get("resident_pine", False),
                        rabbit=job.get("resident_rabbit", False), prior=prior,
                        palmate=job.get("wildwood_palmate", False), highwood=job.get("highwood", False))
-    if job.get("practice_gate"):
-        import PracticeQualification
-        if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
-            raise SmokeFailed("Required exact native practice proof failed; pointer unchanged")
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")

@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 import Retention
 import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
-NAMES=["MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","KestrelCruise","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
+NAMES=["KestrelCruise","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
     return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),"")} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):
@@ -50,5 +50,6 @@ class GateProof(unittest.TestCase):
         gate=s.index("qualify_staged(job,")
         publish=s.index("write(LATEST, job)",gate)
         self.assertLess(gate,publish)
+        self.assertLess(gate,s.index("run_smoke(",s.index("def smoke(job,")))
         self.assertIn("practice-gate.json",s[gate:publish])
 if __name__=="__main__": unittest.main()
