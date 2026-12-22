@@ -9,6 +9,7 @@ int main(){
     for(std::size_t i=0;i<100;++i){
         stack.Members[i]={{1000+i,2000+i},false,false};
         archive[i]={1,2000+i,1000+i,71,1+i,3000+i,4000+i,9,HistoryKind::Gathered};
+        archive[i].Facts={KnownMass|KnownLength|KnownMoisture,10+i,200+i,150000+i,0};
     }
     stack.Members[0].Protected=true;stack.Members[1].Reserved=true;
     Check(ValidMemberStack(stack),"100 unique items in one virtual stack");
@@ -41,6 +42,11 @@ int main(){
     Check(DecodeItemHistory(EncodeItemHistory(artifact),1,reloaded)&&reloaded==artifact,"artifact provenance durable");
     auto ancestry=TraceOrigins(reloaded,std::span<const ItemHistory>{archive.data(),101},true);
     Check(ancestry.Status==HistoryStatus::Complete&&ancestry.Count==1&&ancestry.Origins[0].Place==3042&&ancestry.Origins[0].NaturalSource==4042,"original location and source preserved despite stack");
+    Check(ancestry.Origins[0].Facts.MassGrams==52&&ancestry.Origins[0].Facts.LengthMm==242&&ancestry.Origins[0].Facts.MoisturePpm==150042,"individual measured properties survive lineage");
+    ItemHistory twig;
+    Check(DecodeItemHistory(EncodeItemHistory(archive[42]),1,twig)&&twig==archive[42],"saved distinct origin properties");
+    auto invalidFacts=archive[42];invalidFacts.Facts.Known=0;
+    Check(!ValidItemHistory(invalidFacts),"unknown cannot silently carry fabricated facts");
     auto next=RandomMembers(craft.Remaining,3,123,true);
     auto further=ConsumeMembers(craft.Remaining,next,true);
     auto second=MakeCraftHistory(1,9001,8001,88,102,500,9,further.Used,true);
