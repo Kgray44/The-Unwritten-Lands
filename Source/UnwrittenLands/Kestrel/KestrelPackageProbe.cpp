@@ -41,6 +41,18 @@ struct FPracticeFlightProbe
     double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
+    bool AltitudeGroundSeen=false,AltitudeAirSeen=false;
+    bool CheckAltitude(ACharacter* C,bool Air){
+        double Displayed=0.;
+        if(!HUD->ProbeAltitude(Displayed))return false;
+        AIsland* Land=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Land=*It;break;}
+        if(!Land)return false;
+        const double Expected=(C->GetActorLocation().Z-Land->GetActorLocation().Z-C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight())*.01;
+        if(FMath::Abs(Displayed-Expected)>3.)return false;
+        bool& Seen=Air?AltitudeAirSeen:AltitudeGroundSeen;
+        if(!Seen)UE_LOG(LogTemp,Display,TEXT("WAYFINDER_ALTITUDE PASS air=%d rendered_m=%.2f expected_m=%.2f"),Air,Displayed,Expected);
+        Seen=true;return true;
+    }
     void BeginWear(ACharacter& C,int Next){Stage=Next;WearStart=C.GetWorld()->GetTimeSeconds();WearSample=false;WearMotion=WearSpeed=0.;WearOrigin=C.GetActorLocation();}
     bool TickWear(ACharacter* C){
         const double T=C->GetWorld()->GetTimeSeconds(),Elapsed=T-WearStart;
@@ -69,6 +81,7 @@ struct FPracticeFlightProbe
             PressThroughViewport(W,false);BeginWear(*C,34);return true;
         }
         if(Stage==34||Stage==36){
+            CheckAltitude(C,false);
             FVector Left,Right;float Weight=0;TOptional<FQuat> Retained;
             const bool Ready=Stage==34?Camera&&Camera->GripTargets(Left,Right,Weight):PC->GrappleGrip(Left,Right,Retained);
             if(!Ready)return End(false,TEXT("equipped tool grip disappeared while walking"));
@@ -88,6 +101,7 @@ struct FPracticeFlightProbe
             PressThroughViewport(W,false);BeginWear(*C,36);return true;
         }
         if(Stage==37&&Elapsed>.35){
+            if(!AltitudeGroundSeen)return End(false,TEXT("altitude did not render during ordinary walk with glider stowed"));
             PressThroughViewport(PC->BoundKey(EKeys::Six));
             UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE PASS ground walk mount motion=%.3f run=%.3f camera_grip_cm=%.3f winch_grip_cm=%.3f"),WalkMotion,RunMotion,CameraMotion,WinchMotion);
             return End(true,TEXT("actual normal equipment walk/run and both body-following tools"));
@@ -411,6 +425,7 @@ struct FPracticeFlightProbe
             }if(Now-StepAt>5.)return End(false,TEXT("wing never loaded or no physical lift"));
         } else if(Stage==2){
             if(BankProbe){
+                CheckAltitude(C,true);
                 if(Practice->OpenFraction()!=1.||!C->GetCharacterMovement()->IsFalling()||!CarrierAligned())return End(false,TEXT("bank carrier alignment lost"));
                 const double Bank=Practice->WingBankDegrees(),BankTime=C->GetWorld()->GetTimeSeconds();
                 if(BankPhase==0){
@@ -446,6 +461,7 @@ struct FPracticeFlightProbe
                     if(FMath::Abs(Bank)<3.){
                         UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK geometry heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f right=%.2f left=%.2f yaw_change=%.2f right_yaw=%.2f left_yaw=%.2f"),MaxHeadingError,MaxNormalError,MaxAnchorGap,RightBank,LeftBank,MaxYawChange,RightYawChange,LeftYawChange);
                         if(RightYawChange<3.||LeftYawChange<3.||RightBank<22.||LeftBank> -22.)return End(false,TEXT("banked flight did not change real heading"));
+                        if(!AltitudeAirSeen)return End(false,TEXT("altitude did not render during actual banked flight"));
                         BankPhase=4;
                     }
                     if(BankTime-BankStart>3.5)return End(false,TEXT("bank did not settle"));

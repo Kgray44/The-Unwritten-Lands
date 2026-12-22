@@ -449,9 +449,10 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
-    if (Session && !Menu)
+    if (Session && !Menu && !Workshop && !Wheel)
     {
         const auto* Land=Session->Island();
+        if (Land && Land->Ready) DrawAltitude(*Land);
         if (Land && Land->FirstValley && !Land->ValleyStatus.IsEmpty())
         {
             if (Canvas && !CleanView && CaptureFrame!=GFrameCounter)

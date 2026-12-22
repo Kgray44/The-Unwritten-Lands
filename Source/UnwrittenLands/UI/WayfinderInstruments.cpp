@@ -8,6 +8,9 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "UnrealClient.h"
 
 namespace Wayfinder
@@ -67,6 +70,43 @@ void AWayfinderHUD::SampleField()
         Readings.Add(FString::Printf(TEXT("Sea %+.2f m   Mean depth %.2f m"),
             (Sample.Water.SurfaceZ-SeaZ)*.01, Sample.Water.MeanDepth*.01));
     else if (Floor < 0.) Readings.Add(TEXT("Surface unavailable"));
+}
+
+// Live feet altitude uses the same mean-sea-level datum as the field survey.
+void AWayfinderHUD::DrawAltitude(const AIsland& Land)
+{
+    if (!Canvas || !GEngine || CleanView || CaptureFrame==GFrameCounter ||
+        Canvas->ClipX<320 || Canvas->ClipY<240 || !Session ||
+        !Session->PC.IsValid() || !Session->Preferences.IsValid() ||
+        (FScreenshotRequest::IsScreenshotRequested() && !FScreenshotRequest::ShouldShowUI())) return;
+    auto* PC=Session->PC.Get();
+    const auto* Walker=PC->GetCharacter();
+    if (!Walker || !Walker->GetCapsuleComponent() || PC->GetViewTarget()!=Walker) return;
+    const double Metres=(Walker->GetActorLocation().Z-Land.GetActorLocation().Z-
+        Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight())*.01;
+    if (!FMath::IsFinite(Metres)) return;
+    const auto& Style=Session->Preferences->Options;
+    const float S=FMath::Min3(FMath::Clamp(Canvas->ClipY/900.f,1.f,2.f)*Style.Scale*.01f,
+        Canvas->ClipX/420.f,Canvas->ClipY/240.f);
+    const FString Value=FString::Printf(TEXT("%.1f m  /  %.0f ft ASL"),Metres,Metres/.3048);
+    const auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(8,FMath::RoundToInt(12.f*S)));
+    const float DX=216.f*S,X=(Canvas->ClipX-DX)*.5f,Y=20.f*S;
+    const auto Ink=Style.HighContrast?FLinearColor::White:Paper;
+    auto Background=Style.HighContrast?FLinearColor::Black:SlateSea;
+    Background.A=Style.HighContrast?1.f:.94f;
+    DrawRect(Background,X,Y,DX,51.f*S);
+    DrawRect(Brass,X,Y,DX,S);
+    const auto Draw=[&](const FString& Label,float Line,const FSlateFontInfo& Face,FLinearColor Color){
+        FCanvasTextItem Item(FVector2D(X+13.f*S,Y+Line*S),FText::FromString(Label),Face,Color);
+        Item.Font=GEngine->GetMediumFont();
+        Canvas->DrawItem(Item);
+    };
+    Draw(TEXT("A L T I T U D E"),5.f,FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),FMath::Max(7,FMath::RoundToInt(8.f*S))),Brass);
+    Draw(Value,24.f,Font,Ink);
+#if UE_BUILD_DEVELOPMENT
+    LastAltitudeM=Metres;
+    LastAltitudeFrame=GFrameCounter;
+#endif
 }
 
 void AWayfinderHUD::DrawInstruments()

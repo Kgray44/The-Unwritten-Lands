@@ -79,6 +79,13 @@ public:
 
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
+#if UE_BUILD_DEVELOPMENT
+    bool ProbeAltitude(double& Metres) const
+    {
+        Metres=LastAltitudeM;
+        return LastAltitudeFrame!=MAX_uint64&&GFrameCounter-LastAltitudeFrame<=3;
+    }
+#endif
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     TSharedPtr<FWayfinderSession> Session;
 private:
@@ -134,6 +141,11 @@ private:
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
     void DrawInstruments();
+    void DrawAltitude(const AIsland& Land);
+#if UE_BUILD_DEVELOPMENT
+    uint64 LastAltitudeFrame=MAX_uint64;
+    double LastAltitudeM=0.;
+#endif
     void CheckInvitation();
     TWeakObjectPtr<class UFieldCamera> WatchedCamera;
     void WatchPrints();
