@@ -437,6 +437,8 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
         )
         if sp.run(["git","cat-file","-e",revision+":Source/UnwrittenLands/Kestrel/KestrelPractice.cpp"]).returncode==0:
             job["controls"] += " Solo F10 > Settings > Developer > Kestrel glider practice: equip a temporary rig, press F4 (default; Settings > Keybinds > Travel) or LMB to arm before jumping, deploy or fold; W/S pitch, A/D bank. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
+        if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
+            job["practice_gate"]=True
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)
@@ -1679,11 +1681,17 @@ def smoke(job, *, resume_return=False):
                        stag=job.get("coastal_stag", False), pine=job.get("resident_pine", False),
                        rabbit=job.get("resident_rabbit", False), prior=prior,
                        palmate=job.get("wildwood_palmate", False), highwood=job.get("highwood", False))
+    if job.get("practice_gate"):
+        import PracticeQualification
+        if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
+            raise SmokeFailed("Required exact native practice proof failed; pointer unchanged")
     with lock("registry"):
         if load(ACTIVE) != job or load(slot / "receipt.json") != job:
             raise RuntimeError("Registry mismatch")
         if load(LOG / (key + "-files.json")) != Retention.manifest(slot):
             raise RuntimeError("Stage changed during smoke")
+        if job.get("practice_gate") and not PracticeQualification.proof_passed(job,load(LOG / (key + "-practice-gate.json"))):
+            raise RuntimeError("Practice publication proof invalid")
         write(LOG / (key + "-verified.json"), job)
         write(LATEST, job)
         os.replace(ACTIVE, LOG / (key + "-published.json"))

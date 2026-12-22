@@ -15,25 +15,25 @@ import Retention
 from Performance.Governor.Handoff import wait_for_phase
 
 
-def phase(job, profile, name, arg, token, attempt):
+def phase(job, profile, name, arg, token, attempt, engine=P):
     """Run one actual native feature probe; fail closed on interruption."""
     tag=f"{job['id']:03}-{name}-{attempt}"
-    log=P.LOG/f"{tag}.log"
-    out_path=P.LOG/f"{tag}.process.log"
-    signal=P.LOG/f"{tag}.yield"
-    exe=P.SLOTS/str(job['id'])/"Windows/UnwrittenLands.exe"
-    if (profile.parent!=P.ROOT/"Tests" or not profile.name.startswith("WayfinderTest-")
+    log=engine.LOG/f"{tag}.log"
+    out_path=engine.LOG/f"{tag}.process.log"
+    signal=engine.LOG/f"{tag}.yield"
+    exe=engine.SLOTS/str(job['id'])/"Windows/UnwrittenLands.exe"
+    if (profile.parent!=engine.ROOT/"Tests" or not profile.name.startswith("WayfinderTest-")
             or profile.resolve()!=profile or any(x.exists() for x in (log,out_path,signal))):
         raise RuntimeError("Private fresh probe evidence required")
-    env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(P.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
+    env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
     args=[exe,"-unattended","-RenderOffscreen","-NoSound","-nosplash","-SaveToUserDir","-WaymarkTest","-WayfinderSkipFront","-GenesisPackageSmoke","-ResX=1280","-ResY=720","-Windowed","-ExecCmds=t.MaxFPS 60",f"-UserDir={profile}",f"-abslog={log}",arg]
     started=time.monotonic()
     with out_path.open("xb") as out:
-        child=P.start_phase(args,out,env=env)
+        child=engine.start_phase(args,out,env=env)
         def renewal():
-            P.preflight()
+            engine.preflight()
             if time.monotonic()-started>150:raise TimeoutError("Probe exceeded two and a half minutes")
-        try:code,overlap=wait_for_phase(child,lambda:P.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renewal)
+        try:code,overlap=wait_for_phase(child,lambda:engine.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renewal)
         except Exception:
             # Only the admitted child, never another game process or a user lease.
             signal.touch(exist_ok=True)
@@ -43,43 +43,95 @@ def phase(job, profile, name, arg, token, attempt):
             raise
     data=log.read_text(errors="replace") if log.is_file() else ""
     if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log)}
-    ok=(code==0 and P.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
+    ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
     return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token}
+
+
+PLANS=[("MaterialWrite","Material","-GenesisMaterialJournal=Write","MATERIAL_NATIVE_PROBE Write PASS"),
+       ("MaterialRead","Material","-GenesisMaterialJournal=Read","MATERIAL_NATIVE_PROBE Read PASS"),
+       ("KestrelFlight","Kestrel","-GenesisKestrelProbe","KESTREL_NATIVE_PROBE PASS"),
+       ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS"),
+       ("QuartermasterResume","Quartermaster","-GenesisQuartermasterProbe=Resume","QUARTERMASTER_NATIVE_PROBE PASS"),
+       ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS")]
+
+
+def proof_passed(job, proof):
+    try:
+        return (proof["id"]==job["id"] and proof["sha"]==job["sha"] and
+                [r["name"] for r in proof["results"]]==[plan[0] for plan in PLANS] and
+                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] for r,plan in zip(proof["results"],PLANS)))
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+def run_probes(job, engine, *, staged=False):
+    seq=job["id"];attempt=str(time.time_ns());results=[]
+    report=engine.LOG/f"{seq:03}-PracticeQualification-{attempt}.json"
+    proof={"id":seq,"sha":job["sha"],"results":results,"staged":staged}
+    engine.player_window();engine.preflight()
+    for name,profile_name,arg,token in PLANS:
+        expected=engine.ACTIVE if staged else engine.LATEST
+        if engine.load(expected)!=job:raise RuntimeError("Build changed during probe")
+        profile=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{seq}-{attempt}"
+        result=None
+        if name in ("MaterialRead","QuartermasterResume"):
+            previous_name="MaterialWrite" if name=="MaterialRead" else "QuartermasterBank"
+            previous=next((r for r in results if r["name"]==previous_name),{})
+            folder="MaterialPractice" if name=="MaterialRead" else "QuartermasterPractice"
+            if previous.get("status")!="pass":result={"name":name,"status":"skipped","reason":"Initial native probe did not pass"}
+            elif not (profile/"Saved"/folder).is_dir():result={"name":name,"status":"fail","reason":"Resolved receipt folder missing"}
+        elif profile.exists():raise RuntimeError("Fresh isolated profile required")
+        if result is None:
+            try:result=phase(job,profile,name,arg,token,attempt,engine)
+            except Exception as exc:
+                result={"name":name,"status":"fail","error":str(exc)}
+                if staged:
+                    results.append(result);engine.write(report,proof);raise
+        print(json.dumps(result),flush=True);results.append(result);engine.write(report,proof)
+        if result["status"]=="yielded":break
+    return proof
+
+
+def check_manifest(job, engine):
+    seq=job["id"];slot=engine.SLOTS/str(seq)
+    if engine.load(slot/"receipt.json")!=job:raise RuntimeError("Slot receipt differs from requested job")
+    if engine.load(engine.LOG/f"{seq:03}-files.json")!=Retention.manifest(slot):raise RuntimeError("Staged manifest differs from recorded build")
+
+
+def qualify_staged(job, engine):
+    """Called only by the canonical worker while it owns the existing exclusive lock.
+    Never resets the worker's observed C: budget and never edits the live pointer.
+    Actual failures reject publication; interrupted phases preserve their evidence.
+    """
+    if not engine.D_ONLY or engine.load(engine.ACTIVE)!=job or engine.load(engine.LATEST)["id"]>=job["id"]:
+        raise RuntimeError("Exact active D-focused staged candidate required")
+    seq=job["id"];gate=engine.LOG/f"{seq:03}-practice-gate.json"
+    check_manifest(job,engine)
+    if gate.exists():
+        if not proof_passed(job,engine.load(gate)):raise RuntimeError("Existing practice gate receipt invalid")
+        return True
+    while True:
+        proof=run_probes(job,engine,staged=True)
+        if any(r["status"]=="yielded" for r in proof["results"]):
+            print("Practice qualification yielded to player. Restarting in fresh private profiles after play.",flush=True)
+            engine.player_window()
+            continue
+        if not proof_passed(job,proof):return False
+        check_manifest(job,engine)
+        engine.write(gate,proof)
+        return True
 
 
 def qualify(seq, sha):
     if not P.D_ONLY:raise RuntimeError("D-focused profile required")
     if not re.fullmatch(r"[a-f0-9]{40}",sha):raise ValueError("Expected exact revision")
-    job=P.load(P.LATEST); slot=P.SLOTS/str(seq)
-    if job['id']!=seq or job['sha']!=sha or P.load(slot/"receipt.json")!=job or P.load(P.LOG/f"{seq:03}-verified.json")!=job:
+    job=P.load(P.LATEST)
+    if job["id"]!=seq or job["sha"]!=sha or P.load(P.LOG/f"{seq:03}-verified.json")!=job:
         raise RuntimeError("Exact published build and verified receipt required")
-    if P.load(P.LOG/f"{seq:03}-files.json")!=Retention.manifest(slot):raise RuntimeError("Staged manifest differs from verified build")
-    attempt=str(time.time_ns());results=[];report=P.LOG/f"{seq:03}-PracticeQualification-{attempt}.json"
     with P.lock("worker"):
         if P.PENDING.exists() or P.ACTIVE.exists():raise RuntimeError("Canonical build queue has priority")
-        P.player_window();P.preflight()
-        plans=[("MaterialWrite","Material","-GenesisMaterialJournal=Write","MATERIAL_NATIVE_PROBE Write PASS"),
-               ("MaterialRead","Material","-GenesisMaterialJournal=Read","MATERIAL_NATIVE_PROBE Read PASS"),
-               ("KestrelFlight","Kestrel","-GenesisKestrelProbe","KESTREL_NATIVE_PROBE PASS"),
-               ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS"),
-               ("QuartermasterResume","Quartermaster","-GenesisQuartermasterProbe=Resume","QUARTERMASTER_NATIVE_PROBE PASS"),
-               ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS")]
-        for name,profile_name,arg,token in plans:
-            if P.load(P.LATEST)!=job:raise RuntimeError("Build changed during probe")
-            profile=P.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{seq}-{attempt}"
-            if name=="MaterialRead":
-                if results[0]['status']!="pass":results.append({"name":name,"status":"skipped","reason":"Material write did not pass"});continue
-                if not (profile/"Saved/MaterialPractice").is_dir():results.append({"name":name,"status":"fail","reason":"Resolved journal folder missing"});continue
-            elif name=="QuartermasterResume":
-                previous=next((r for r in results if r["name"]=="QuartermasterBank"),{})
-                if previous.get("status")!="pass":results.append({"name":name,"status":"skipped","reason":"First delivery did not pass"});continue
-                if not (profile/"Saved/QuartermasterPractice").is_dir():results.append({"name":name,"status":"fail","reason":"Resolved delivery receipt folder missing"});continue
-            elif profile.exists():raise RuntimeError("Fresh isolated profile required")
-            try:result=phase(job,profile,name,arg,token,attempt)
-            except Exception as exc:result={"name":name,"status":"fail","error":str(exc)}
-            print(json.dumps(result),flush=True);results.append(result);P.write(report,{"id":seq,"sha":sha,"results":results})
-            if result['status']=="yielded":break
-    return all(r['status']=="pass" for r in results) and len(results)==len(plans)
+        check_manifest(job,P)
+        return proof_passed(job,run_probes(job,P))
 
 
 if __name__=="__main__":
