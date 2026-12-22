@@ -41,7 +41,7 @@ Start with a stationary bank and a compact work area. Repeat the same trip from 
 
 These phases describe integration order, with reusable parts introduced early where needed. They are never an unlock tree. A phase can ship in useful increments. Q05 depends on the admitted transport mode, Q06 on a reliable physical route. Do not hold the first walk, workshop, canoe or photography hostage to the full sequence.
 
-**Project register handoff.** For the existing Inventory and materials entry in the [proposed register](https://github.com/Kgray44/The-Unwritten-Lands/pull/98), use Quartermaster · Design · 6 phases Q01–Q06 · 0% implementation credited by this proposal · Next check, First Delivery on the bank. Keep Gathering and crafting separate. Its recipes consume and produce stock through the same records. Treat guide 114 as a shared design standard. Neither this proposal nor adjacent prototypes earn completion credit.
+**Project register handoff.** Keep Quartermaster Q01–Q06 and [Artisan · Gathering and crafting](https://github.com/Kgray44/The-Unwritten-Lands/blob/e680f7f89dc9b73623a350f4935c8daaec4c8fc5/docs/123-ARTISAN.md) separate in the [project overview](https://github.com/Kgray44/The-Unwritten-Lands/pull/98). Quartermaster owns custody, claims and jobs. Artisan defines a feasible shape, process and functional outcome. A single accepted transformation can exercise both contracts. Record implementation evidence independently, including the [First Delivery return](https://github.com/Kgray44/The-Unwritten-Lands/pull/101). Neither design earns implementation credit on its own.
 
 ## The larger journey
 
