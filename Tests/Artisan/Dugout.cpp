@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Artisan/DugoutRecord.h"
+#include "../../Source/UnwrittenLands/Artisan/HistoricalCraft.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Artisan;
@@ -50,6 +50,15 @@ int main(){
     PaddleOrder final{{1,6,5,2,4,ClaimStep::Consume},side.Revision,14,15,DefaultPaddle(side)};
     auto carvedAgain=PlanPaddle(cutClaims,side,final,paddleOnly,outputs,{true,true,true});
     Check(carvedAgain.Status==CutStatus::Ready&&carvedAgain.Geometry.DryOutput+carvedAgain.Geometry.DryOffcut+carvedAgain.Geometry.DryWaste+planned.Geometry.DryHull+planned.Geometry.DryRemnants==b.DryGrams,"from original trunk to both objects conservation");
+    auto newer=carvedAgain.Claims;
+    ClaimRetirement proof{1,2,3,10,{0,4600},3,99,true,true,true};
+    Check(UpdateClaims(newer,{1,7,6,2,3,ClaimStep::Retire,10,{0,4600}},{},true,&proof)==ClaimResult::Applied,"retire original trunk after downstream carving");
+    MaterialClaims restoredNewer;
+    Check(DecodeClaims(EncodeClaims(newer),1,restoredNewer)&&restoredNewer==newer,"newer ledger saved independently");
+    const std::array<std::uint64_t,4> newerOutputs{{11,13,14,15}};
+    Check(ReadHistoricalCraft(planned,restoredNewer,newerOutputs,{true,true})==HistoricalCraftStatus::OutputsChanged,"historical hull remains readable after its side blank becomes a paddle");
+    auto stalePlan=PlanDugout(restoredNewer,b,order,{},newerOutputs,{true,true,true},&restored);
+    Check(stalePlan.Claims==newer&&stalePlan.Status!=CutStatus::Ready&&stalePlan.Status!=CutStatus::Replay,"old hull receipt cannot restore side blank or old ledger");
     Check(r.Hull.CenterM[2]>0 && r.Hull.DiagonalKgM2[1]>0,"body mass descriptors");
     std::puts("PASS Artisan AT03: hull/paddle partition, wall limits, mass and exterior geometry, seat clearance");
 }
