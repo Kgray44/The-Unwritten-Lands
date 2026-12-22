@@ -33,7 +33,7 @@ struct FPracticeFlightProbe
     FString Dir,Root,Signal;
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     int BankPhase=0;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
-    double RightBank=0,LeftBank=0,BankWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
+    double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
     bool BaseOrient=false,BaseDesired=false,BaseYaw=false,BasePitch=false,BaseRoll=false;
     FTransform BaseMesh=FTransform::Identity;
     bool CarrierAligned(){
@@ -97,23 +97,29 @@ struct FPracticeFlightProbe
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
         FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
-        CruiseStart=C->GetWorld()->GetTimeSeconds();Stage=20;return true;
+        CruiseStart=C->GetWorld()->GetTimeSeconds();DeckWarmAt=0;Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
         auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
         if(Stage==20){
             if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
+            if(C->GetWorld()->GetDeltaSeconds()>.08f||DeckWarmAt==0)DeckWarmAt=T;
+            if(T-DeckWarmAt<1.5)return true;
             if(CruiseWing&&(!PressThroughViewport(EKeys::LeftMouseButton)||Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed))return End(false,TEXT("cruise mouse arm"));
             PressThroughViewport(PC->BoundKey(EKeys::LeftShift),false);
             PressThroughViewport(PC->BoundKey(EKeys::W),false);
             CruiseStart=T;Stage=21;return true;
         }
         if(Stage==21){
-            if(M->IsFalling())return End(false,TEXT("ran off deck before normal jump"));
             const double Along=FVector::DotProduct(C->GetActorLocation()-CourseDeckCenter,CourseHeading);
+            if(M->IsFalling()){
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE early deck departure along=%.2f speed=%.2f dt=%.3f"),Along,M->Velocity.Size2D(),C->GetWorld()->GetDeltaSeconds());
+                return End(false,TEXT("ran off deck before normal jump"));
+            }
             // Baseline must clear the real deck, not jump back onto it.
-            // Approach the last 150 cm at ordinary sprint speed before jumping.
-            if(M->Velocity.Size2D()<480.||Along<450.){
+            // Leave at least 270 cm for the 20 Hz observation cadence;
+            // ordinary jump still has to clear the deck and land on terrain.
+            if(M->Velocity.Size2D()<480.||Along<330.){
                 if(T-CruiseStart>4.)return End(false,TEXT("native sprint did not reach deck launch mark"));
                 return true;
             }
@@ -266,10 +272,8 @@ struct FPracticeFlightProbe
             if(!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
             // Wait for actual native frame cadence before the isolated bank launch.
             // A first-use shader stall must not be confused with flight physics.
-            if(BankProbe){
-                if(C->GetWorld()->GetDeltaSeconds()>.10f||BankWarmAt==0)BankWarmAt=Now;
-                if(Now-BankWarmAt<2.)return true;
-            }
+            if(C->GetWorld()->GetDeltaSeconds()>.08f||ProbeWarmAt==0)ProbeWarmAt=Now;
+            if(Now-ProbeWarmAt<2.)return true;
             const auto Sample=Island->SampleEnvironment(C->GetActorLocation());if(!Sample.bValid)return true;
             HUD->CloseFieldMenu();
             if(!C->GetMesh())return End(false,TEXT("pilot mesh missing"));
