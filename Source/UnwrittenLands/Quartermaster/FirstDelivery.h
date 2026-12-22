@@ -63,7 +63,11 @@ inline bool Valid(const State& S)
     return true;
 }
 
-inline Result Apply(State& S, Command C, Access Facts)
+namespace Detail
+{
+// Restore first reverses a retained suffix, so its temporary baseline has
+// no earlier receipt history. Public application validates full state.
+inline Result ApplyTrusted(State& S, Command C, Access Facts)
 {
     if (!C.Id || !ValidOperation(C.Action)) return Result::Invalid;
     if (!Facts.Authorized) return Result::Denied;
@@ -111,6 +115,14 @@ inline Result Apply(State& S, Command C, Access Facts)
     return Result::Applied;
 }
 
+}
+
+inline Result Apply(State& S,Command C,Access Facts)
+{
+    if (!Valid(S)) return Result::Invalid;
+    return Detail::ApplyTrusted(S,C,Facts);
+}
+
 // Never install a failed load. For untrusted save input, replay the full history
 // while present; once aged out, prove the retained suffix against the final state.
 inline Result Restore(const State& Saved, State& Out)
@@ -139,7 +151,7 @@ inline Result Restore(const State& Saved, State& Out)
     Start.Receipts={};
     if (!First && Start!=MakeFirstDelivery()) return Result::Invalid;
     for (auto I=First; I<Saved.Revision; ++I)
-        if (Apply(Start,Saved.Receipts[I%State::ReceiptCount],{true,true,true})!=Result::Applied)
+        if (Detail::ApplyTrusted(Start,Saved.Receipts[I%State::ReceiptCount],{true,true,true})!=Result::Applied)
             return Result::Invalid;
     if (Start!=Saved) return Result::Invalid;
     Out=Saved;

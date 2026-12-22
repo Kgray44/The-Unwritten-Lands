@@ -101,7 +101,7 @@ inline bool CanAllocate(std::span<const StockPiece> Stock,std::uint64_t Id,Segme
 
 inline ClaimResult UpdateClaims(MaterialClaims& S,ClaimOrder C,std::span<const StockPiece> Stock,bool Authorized)
 {
-    if (!ValidClaimOrder(C)) return ClaimResult::Invalid;
+    if (!ValidClaims(S) || !ValidClaimOrder(C)) return ClaimResult::Invalid;
     if (!Authorized || C.World!=S.World) return ClaimResult::Denied;
     if (C.Sequence==S.Last.Sequence) return C==S.Last ? ClaimResult::Replay : ClaimResult::Conflict;
     if (C.Revision!=S.Revision || C.Sequence<S.Last.Sequence) return ClaimResult::Stale;

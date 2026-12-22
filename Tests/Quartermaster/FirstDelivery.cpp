@@ -29,6 +29,8 @@ int main()
     Check(Restore(s,restored)==Result::Applied && restored==s,"restore exact manifest and replay history");
     auto bad=s; bad.LineMillimeters=24000;
     Check(Restore(bad,restored)==Result::Invalid && restored==s,"bad save does not overwrite");
+    const auto malformed=bad;
+    Check(Apply(bad,{6,5,Operation::TakeLine},allowed)==Result::Invalid && bad==malformed,"malformed live state cannot mutate");
     Check(Apply(restored,{5,4,Operation::PutAway},allowed)==Result::Replay,"post-restore retry");
     Check(Apply(restored,{6,4,Operation::TakeLine},allowed)==Result::Stale,"stale command denied");
     Check(Apply(restored,{6,5,Operation::TakeLine},allowed)==Result::Applied && restored.Line==Support::Belt,"retrieve same line");

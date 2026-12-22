@@ -45,6 +45,8 @@ int main()
     auto overlapping=restored;
     overlapping.Entries[0].Part.End=13000;
     Check(!DecodeClaims(EncodeClaims(overlapping),World,restored),"snapshot with overlapping claims rejected");
+    const auto malformed=overlapping;
+    Check(UpdateClaims(overlapping,{World,7,6,45,102,ClaimStep::Release},source,true)==ClaimResult::Invalid && overlapping==malformed,"invalid claims cannot mutate");
     auto bounded=NewClaims(World);
     for (std::uint64_t i=0;i<MaterialClaims::Capacity;++i)
         Check(UpdateClaims(bounded,{World,i+1,i,45,100+i,ClaimStep::Reserve,17,
