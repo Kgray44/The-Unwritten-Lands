@@ -68,13 +68,20 @@ inline bool ValidGrant(const WorkGrant& G){
         W.Valid&&E(W.InputJ)&&E(W.UsefulJ)&&E(W.LossJ)&&E(W.InputNm)&&G.AllocatedJ<=W.UsefulJ&&
         std::abs(W.InputJ-W.UsefulJ-W.LossJ)<=std::max(1.,W.InputJ)*1.e-8;
 }
+inline bool ValidBatchJob(const BatchJob& J){
+    if(!J.World||!J.Id||!J.Master||!J.MasterRevision||J.Count<1||J.Count>64||J.Done<0||J.Done>J.Count||
+       J.RequiredJ<=0||J.RequiredJ>1000000000||J.ProgressJ<0||J.ProgressJ>=J.RequiredJ||
+       J.Active!=(J.ProgressJ>0)||(J.Done==J.Count&&J.Active)||J.Last.Sequence!=J.LastSequence)return false;
+    if(!J.LastSequence)return J.Last==WorkGrant{}&&!J.Active&&!J.Done;
+    if(!ValidGrant(J.Last)||J.Last.World!=J.World||J.Last.Job!=J.Id||J.Last.Master!=J.Master||
+        J.Last.MasterRevision!=J.MasterRevision||J.Last.AllocatedJ>J.RequiredJ)return false;
+    return J.Active?J.ProgressJ>=J.Last.AllocatedJ:J.Done>0;
+}
 inline JobProposal AdvanceBatch(const BatchJob& J,const WorkGrant& G,MachineAccess A)
 {
     const auto Refuse=[&](JobStatus S){return JobProposal{S,J};};
-    if(!J.World||!J.Id||!J.Master||!J.MasterRevision||J.Count<1||J.Count>64||J.Done<0||J.Done>J.Count||
-       J.RequiredJ<=0||J.RequiredJ>1000000000||J.ProgressJ<0||J.ProgressJ>=J.RequiredJ||
-       J.Active!=(J.ProgressJ>0)||!ValidGrant(G)||G.World!=J.World||G.Job!=J.Id||G.Master!=J.Master||
-       G.MasterRevision!=J.MasterRevision||J.Last.Sequence!=J.LastSequence)return Refuse(JobStatus::Invalid);
+    if(!ValidBatchJob(J)||!ValidGrant(G)||G.World!=J.World||G.Job!=J.Id||G.Master!=J.Master||
+       G.MasterRevision!=J.MasterRevision)return Refuse(JobStatus::Invalid);
     if(!A.Authorized)return Refuse(JobStatus::Blocked);
     if(G.Sequence==J.LastSequence)return Refuse(G==J.Last?JobStatus::Replay:JobStatus::Conflict);
     if(G.Sequence<J.LastSequence)return Refuse(JobStatus::Conflict);

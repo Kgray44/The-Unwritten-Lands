@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Artisan/Workshop.h"
+#include "../../Source/UnwrittenLands/Artisan/WorkshopRecord.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Artisan;
@@ -17,6 +17,14 @@ int main(){
     auto j=AdvanceBatch(job,g,A);
     Check(j.Status==JobStatus::Advanced&&j.Job.Active&&j.Job.ProgressJ==300,"actual work advances one blank");
     Check(AdvanceBatch(j.Job,g,A).Status==JobStatus::Replay,"same energy grant cannot repeat");
+    auto saved=EncodeWorkshop(j.Job);BatchJob restored;
+    Check(DecodeWorkshop(saved,1,restored)&&restored.ProgressJ==300&&restored.Active,"partial work checkpoint survives validation");
+    Check(AdvanceBatch(restored,g,A).Status==JobStatus::Replay,"restore does not debit work twice");
+    auto corrupt=saved;corrupt[0]^=0x80;
+    Check(!DecodeWorkshop(corrupt,1,restored)&&restored.ProgressJ==300,"corrupt save preserves existing job");
+    auto invalid=restored;invalid.Last.MasterRevision=99;
+    auto second=g;second.Sequence=2;
+    Check(AdvanceBatch(invalid,second,A).Status==JobStatus::Invalid,"invalid last grant rejected before advancing");
     auto denied=A;denied.OutputSpace=false;
     auto next=g;next.Sequence=2;
     Check(AdvanceBatch(j.Job,next,denied).Status==JobStatus::Blocked,"full output blocks");
