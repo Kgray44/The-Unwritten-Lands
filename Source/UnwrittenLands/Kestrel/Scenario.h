@@ -1,0 +1,84 @@
+#pragma once
+#include "FlightState.h"
+namespace Kestrel
+{
+// Standalone scenario fixture: consumes the production force and deployment
+// functions. Gravity/flat contact are test-world owners only. Unreal uses
+// its existing CharacterMovement, not this integrator.
+struct Scenario
+{
+    double InitialHeightM=0;
+    Vec InitialVelocity{},Wind{};
+    double DeployAtSeconds=0,Bank=0;
+    bool Deploy=true;
+};
+struct FlightPoint
+{
+    double Seconds=0,Open=0;
+    Vec Position{},Velocity{};
+    Attitude Wing{};
+    ForceSample Aero{};
+    double EnergyJ=0,AirWorkJ=0;
+};
+struct FlightResult
+{
+    bool Valid=false,Landed=false;
+    double Time=0,LoadedSeconds=0,MaxEnergyResidualJ=0,MaxLoad=0,AirWorkJ=0;
+    Vec Position{},Velocity{};
+};
+struct NoTrace {void operator()(const FlightPoint&)const{}};
+inline double Energy(const Rig& R,Vec X,Vec V){return R.MassKg*(Gravity*X.z+.5*V.Dot(V));}
+template<class Trace=NoTrace>
+FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={})
+{
+    if(!ValidRig(R)||!std::isfinite(S.InitialHeightM)||S.InitialHeightM<0||S.InitialHeightM>2000||
+       !S.InitialVelocity.Finite(100)||!S.Wind.Finite(50)||!std::isfinite(S.DeployAtSeconds)||S.DeployAtSeconds<0||
+       !std::isfinite(S.Bank)||std::abs(S.Bank)>1||SubstepHz<30||SubstepHz>1000||PresentationHz<15||PresentationHz>1000)return {};
+    auto State=Equipped(1,1,1);const Access Air{true,true,true,true,true,false};
+    FlightResult Out;Out.Valid=true;
+    Vec X{0,0,S.InitialHeightM},V=S.InitialVelocity;
+    Attitude A{};bool Sent=false;
+    const double Dt=1./SubstepHz;
+    // Fixed integer step index; presentation frames cannot change physics.
+    std::uint64_t Step=0,FrameIndex=0;
+    const double StartEnergy=Energy(R,X,V);
+    while(Step<static_cast<std::uint64_t>(600*SubstepHz)){
+        const double FrameEnd=double(++FrameIndex)/PresentationHz;
+        while(double(Step+1)/SubstepHz<=FrameEnd+1.e-12){
+            const double T=double(Step)/SubstepHz;
+            if(S.Deploy&&!Sent&&T+1.e-12>=S.DeployAtSeconds){
+                Apply(State,{1,1,1,1,Command::Deploy},Air);Sent=true;
+            }
+            const auto BeforeOpen=State.Open;
+            if(!StepDeployment(State,R,Dt,Air))return {};
+            A=Control(R,A,V,S.Wind,{0,S.Bank,1},Dt);
+            const double Open=(BeforeOpen+State.Open)*.5;
+            const auto F0=Forces(R,V,S.Wind,1.2,A,Open);
+            if(!F0.Valid)return {};
+            const Vec GravityA{0,0,-Gravity};
+            const auto VM=V+(F0.Acceleration+GravityA)*(Dt*.5);
+            const auto F=Forces(R,VM,S.Wind,1.2,A,Open);
+            if(!F.Valid)return {};
+            const auto VN=V+(F.Acceleration+GravityA)*Dt;
+            const auto XN=X+(V+VN)*(Dt*.5);
+            if(XN.z<=0 && VN.z<=0){
+                const double Fraction=X.z>0?std::clamp(X.z/(X.z-XN.z),0.,1.):0.;
+                Out.Position=X+(XN-X)*Fraction;Out.Position.z=0;
+                Out.Velocity=V+(VN-V)*Fraction;Out.Time=T+Dt*Fraction;Out.Landed=true;
+                if(Open>.9)Out.LoadedSeconds+=Dt*Fraction;
+                return Out;
+            }
+            X=XN;V=VN;++Step;
+            Out.AirWorkJ+=F.Total.Dot(VM)*Dt;
+            Out.MaxEnergyResidualJ=std::max(Out.MaxEnergyResidualJ,std::abs(Energy(R,X,V)-StartEnergy-Out.AirWorkJ));
+            Out.MaxLoad=std::max(Out.MaxLoad,F.LoadFactor);
+            if(Open>.9)Out.LoadedSeconds+=Dt;
+            Observe(FlightPoint{double(Step)/SubstepHz,State.Open,X,V,A,F,Energy(R,X,V),Out.AirWorkJ});
+            if(!X.Finite(1.e6)||!V.Finite(200))return {};
+            if(Step>=static_cast<std::uint64_t>(600*SubstepHz))break;
+        }
+    }
+    Out.Time=double(Step)/SubstepHz;Out.Position=X;Out.Velocity=V;
+    return Out;
+}
+}
