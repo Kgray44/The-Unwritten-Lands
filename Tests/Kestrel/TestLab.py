@@ -10,7 +10,7 @@ spec.loader.exec_module(lab)
 exe=pathlib.Path(sys.argv[1]).resolve(strict=True)
 a=lab.simulate(exe,{"rig":["1"],"height":["80"],"mass":["105"],"liftScale":["0.9"]},"abcdef1")
 setup=lab.setup_record(a)
-assert setup["schema"]=="kestrel-flight-setup/v1" and setup["solverRevision"]=="abcdef1"
+assert setup["schema"]=="kestrel-flight-setup/v2" and setup["solverRevision"]=="abcdef1"
 assert setup["inputs"]["height"]==80 and setup["inputs"]["liftScale"]==0.9
 params=lab.setup_query(setup)
 b=lab.simulate(exe,params,"abcdef1")
@@ -20,4 +20,10 @@ try:
     raise AssertionError("invalid setup accepted")
 except ValueError:
     pass
+legacy={"schema":"kestrel-flight-setup/v1","inputs":{k: a["inputs"][k] for k in lab.LEGACY_FIELDS}}
+assert lab.simulate(exe,lab.setup_query(legacy),"abcdef1")==a
+maneuver=lab.simulate(exe,{"height":["150"],"maneuverStart":["12"],"maneuverDuration":["4"],"maneuverPitch":["1"],"recoveryDuration":["4"],"recoveryPitch":["-.5"],"flareHeight":["3"]},"abcdef1")
+straight=lab.simulate(exe,{"height":["150"]},"abcdef1")
+assert maneuver["trace"]!=straight["trace"] and maneuver["landed"]
+assert maneuver==lab.simulate(exe,lab.setup_query(lab.setup_record(maneuver)),"abcdef1")
 print("PASS reproducible versioned exact-input Flight Lab setup and trace")

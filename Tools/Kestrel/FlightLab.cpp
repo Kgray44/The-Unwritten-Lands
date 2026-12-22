@@ -13,7 +13,7 @@ static double Number(const char* s){
     return v;
 }
 int main(int argc,char** argv){
-    if(argc!=18){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
+    if(argc!=18 && argc!=26){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
     try{
         const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
         auto R=Derive(Example(static_cast<Archetype>(k))).R;
@@ -29,6 +29,14 @@ int main(int argc,char** argv){
         if(efficiency>0)R.Efficiency=efficiency;
         if(opening>0)R.OpenSeconds=opening;
         for(std::size_t i=0;i<R.Curve.Count;++i){R.Curve.Points[i].CL*=liftScale;R.Curve.Points[i].CD*=dragScale;}
+        // Optional scheduled controls use the same in-game control law.
+        double start=0,duration=0,bank=0,pitch=0,recovery=0,recoveryPitch=-.5,flareHeight=0,flarePitch=.5;
+        if(argc==26){
+            start=Number(argv[18]);duration=Number(argv[19]);bank=Number(argv[20]);pitch=Number(argv[21]);
+            recovery=Number(argv[22]);recoveryPitch=Number(argv[23]);flareHeight=Number(argv[24]);flarePitch=Number(argv[25]);
+            if(start<0||start>600||duration<0||duration>120||std::abs(bank)>1||std::abs(pitch)>1||
+               recovery<0||recovery>120||std::abs(recoveryPitch)>1||flareHeight<0||flareHeight>30||std::abs(flarePitch)>1)return 2;
+        }
         auto polar=ComparePolar(R,1.2);if(!polar.Valid)return 2;
         std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;
         const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){if(++counter%12==0)points.push_back(p);},
@@ -38,6 +46,11 @@ int main(int argc,char** argv){
                 const Thermal source{1,{150,0,0},wind,0,600,80,300,thermal};
                 const auto sample=SampleAir(a,p,true,{&source,1});
                 return sample.Valid?sample.Wind:wind;
+            },[=](double t,Vec p,Vec v,Controls c){
+                if(duration>0&&t>=start&&t<start+duration){c.Pitch=pitch;c.Bank=bank;}
+                else if(duration>0&&recovery>0&&t>=start+duration&&t<start+duration+recovery){c.Pitch=recoveryPitch;c.Bank=0;}
+                if(flareHeight>0&&p.z<=flareHeight&&v.z<0){c.Pitch=flarePitch;c.Bank=0;}
+                return c;
             });
         if(!result.Valid)return 3;
         std::cout<<std::setprecision(10)<<"{\"mass\":"<<R.MassKg<<",\"area\":"<<R.AreaM2<<",\"span\":"<<R.SpanM
