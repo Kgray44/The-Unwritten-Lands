@@ -8,6 +8,8 @@ Float a small native canoe in protected water, board from a dry accessible edge,
 
 ## Integration
 
+[Cargo and passage](119-CARGO-AND-PASSAGE.md) defines future secured loads, automatic stowage, individual control and a shore recovery requirement. Driftwood retains vessel physics. Verify custody and save recovery before carrying valuable stock. Keep existing solo canoe access independent.
+
 Own `Source/UnwrittenLands/Driftwood/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `driftwood` role on the existing Unreal lease.
 
 Use a single world and instant for each bounded group of hull samples. Clip displacement at both waterline and bed. Apply drag to relative point velocity with angular motion. Record water reaction separately until accepted. Authority validates seat reservation, strokes, collision and safe dismount. Embodiment owns pose, Free Gaze owns ride framing and Wayfinder owns remapping.

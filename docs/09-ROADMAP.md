@@ -31,6 +31,8 @@ Each release below is a sequence of small playable changes. Queue each useful ch
 
 ## Parallel player-experience milestones
 
+**Future design · [Project Quartermaster](115-QUARTERMASTER.md).** Q01–Q06 cover possessions, field equipment, the ledger, material processing, cargo and supply networks. Start with [First Delivery](122-QUARTERMASTER-PLAYTESTS.md) on a stable bank. Gate valuable vessel cargo on recovery. Preserve independent travel and creative building. This roadmap entry does not launch work or change release order.
+
 Start [Embodiment](20-EMBODIMENT.md) and [Wayfinder](21-WAYFINDER.md) now, following [game feel](19-GAME-DESIGN-FEEL.md) and [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md). Core remains integration and packaging authority; world development continues. These are independent playable increments, not dates or claims of completion.
 
 | Character | Interface |

@@ -50,6 +50,8 @@ Build native UE5 presentation: use Slate and/or UMG and editable styles/assets a
 
 ## 3. Surface map and concrete player experience
 
+For the future [Quartermaster’s Ledger](117-QUARTERMASTERS-LEDGER.md), lead with the object, pack or place. Offer one-action sorting, optional direct manipulation, searchable detail and an equivalent path without dragging. Preserve existing actions and private journal boundaries.
+
 | Surface | Target presentation | Interaction |
 | --- | --- | --- |
 | Start/front door | Cinematic live native world, clear original title and concise journey choices | Continue, new journey, together only where backed, settings, exit; never require account |

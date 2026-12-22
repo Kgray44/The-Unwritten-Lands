@@ -10,6 +10,8 @@ Choose dry ground for a small campsite, preview a shelter, rotate, place and rem
 
 ## Integration
 
+For future functional storage use [the ledger](117-QUARTERMASTERS-LEDGER.md) and [shared custody](121-QUARTERMASTER-INTEGRATION.md). A shelf is a real support. Local building honors reserved pieces and a dismantled shelf preserves its contents. Keep free construction available.
+
 Own `Source/UnwrittenLands/Homestead/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `homestead` role on the existing Unreal lease.
 
 The host repeats footprint, headroom, substrate, overlap and support checks. Use the existing terrain and water samplers. Persist a bounded versioned record through Core’s Waymark path only after admission. Identify anchors by persistent structure GUID and fixed socket. Ask Ingenuity to veto removal while an attached assembly needs support. Keep any framed personal photograph private.

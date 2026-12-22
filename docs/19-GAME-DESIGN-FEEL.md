@@ -14,6 +14,8 @@ The emotional arc: arrive with curiosity, notice something distant, choose to in
 
 ## Feel principles
 
+Apply [The Art of Effortless Realism](114-EFFORTLESS-REALISM.md) across activities. Review the first encounter, assisted repeat and specialist takeover against the same physical outcome. Measure forced administration separately from chosen time in the world using the [field trials](122-QUARTERMASTER-PLAYTESTS.md).
+
 | Principle | Player experience | Implementation consequence |
 |---|---|---|
 | Agency first | I can stop, look, wander, turn around | Responsive input; no forced objectives or cinematic locks |

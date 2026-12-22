@@ -44,6 +44,8 @@ T00 and T01 start together. T01R and T02 can progress independently on the same 
 
 ## Where this leads
 
+[Quartermaster](121-QUARTERMASTER-INTEGRATION.md) describes future transfers of reels, fitted lines and suspended packs. Preserve the existing mechanism and authority. Paying out line changes its distribution and grants no loose inventory.
+
 A player standing on the bank can bring an empty canoe within reach. From a secured boat mount, the same shot at a tree can bring the boat in. Between free craft both can move. A pull near the bow can turn the hull. The target type never secretly selects a winner. [Driftwood](42-DRIFTWOOD.md) supplies the hull and water response.
 
 Later, an explorer who cannot pull a load can fix the device to a tree, fit a pulley to the load and route the return to a rated anchor. A successful lift trades extra line travel for lower required pull. The same components could drive a lift, a temporary ferry or a sail control. Those are opportunities for [physical construction](45-PHYSICAL-ENGINEERING.md), outside first-crossing acceptance.

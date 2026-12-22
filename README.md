@@ -277,6 +277,9 @@ The owner has prioritized physical photography and a natural camera experience a
 
 ## Founding documents
 
+- [The Art of Effortless Realism](docs/114-EFFORTLESS-REALISM.md) · Game-wide interaction and pacing principles
+- [Project Quartermaster](docs/115-QUARTERMASTER.md) · Future inventory, materials, equipment, cargo and supply networks
+
 - [AGENTS.md](AGENTS.md): binding implementation rules.
 - [Genesis delivery plan](docs/01-GENESIS.md): start playing immediately; do not wait for all systems.
 - [Vision and scope](docs/00-VISION.md)

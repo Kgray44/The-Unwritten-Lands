@@ -14,6 +14,8 @@ Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). Begin 
 
 ## Integration
 
+[Supply networks](120-SUPPLY-NETWORKS.md) give future machines domestic and industrial uses. A complete working assembly and a hand-built one follow the same work and load rules. Coordinate counted material, installed parts and occupied lines through [Quartermaster](121-QUARTERMASTER-INTEGRATION.md).
+
 Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `ingenuity` role on the existing Unreal lease.
 
 Use stable device and socket IDs, typed hydraulic, shaft and electrical connections, explicit SI units and common head datum. The host steps in a stable order. Homestead owns structural attachment and removal. Confluence owns accepted hydraulic exchange. A local flow estimate cannot supply unlimited energy. Reuse one contextual instrument display through Wayfinder.

@@ -28,6 +28,8 @@ Use foot IK and pelvis adjustment with trace channels that respect authored grou
 
 ## E05 · The Wanderer
 
+[The traveler](116-TRAVELER.md) describes future visible loads, accessible pack release, mounting conflicts and recovery. Bind both perspectives to the same equipment. Preserve camera access and cosmetic wardrobe behavior.
+
 Create/evaluate a realistic neutral explorer silhouette: human proportions, practical boots, layered weathered fabrics, subtle stitching, natural colors, face/hair, optional backpack and visible attachments. Avoid a committed historical period or lore. Modular mesh slots, compatible skeleton, material instances, attachment sockets, cloth/hair fallback, LOD, texture/VRAM budgets and stable appearance identifiers. Evaluate available licensed assets, original authoring, template retargeting and MetaHuman as a candidate only; prove rig/animation, packaged availability, memory, customization and redistribution terms before adoption. No restricted Epic/raw third-party assets or personal likeness in public Git. Keep local dependencies reproducible and versioned in documentation. Start with one good appearance and a small swatch/slot choice, not a giant creator; later body/face/hair/clothing variation, accessibility and diverse options. Authoring should remain editable in UE.
 
 ## E06 · Weathered Clothing

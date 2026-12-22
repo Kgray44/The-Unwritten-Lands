@@ -25,6 +25,8 @@ Temperate coastal wilderness, hills and ridges, valleys, forest patches, beaches
 A shared cottage with photographs of discoveries; climbing to see sunrise; sailing to an unknown island; restoring abandoned bridges or watermills; building an outpost, operating mines and mechanical power, navigating storms, exploring ruins. Optional gestures and romance, wildlife, danger, building, crafting, inventory, boats, engineering, ecology and civilization enter only when their foundations are ready. Avoid turning exploration into compulsory grind.
 
 ## What success looks like
+
+[The Art of Effortless Realism](114-EFFORTLESS-REALISM.md) sets the interaction standard. Keep consequences players can feel, give ordinary tasks a quick path and leave specialist controls within reach. [Quartermaster](115-QUARTERMASTER.md) applies it to future inventory, material history and transport. A quiet visit still asks for no chores.
 A player launches a build, walks somewhere that wasn't individually hand-placed, finds a view worth remembering, switches camera perspectives, and wants to explore further. Later, a friend can visit the same place and shared actions persist. Keep that experience intact at every milestone.
 
 ## 2026-12-18 · Tangible playable progress
