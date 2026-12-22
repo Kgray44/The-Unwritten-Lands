@@ -52,6 +52,10 @@ The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, pred
 ## First gameplay expansion (historical initial priority, 2026-12-17)
 Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. The initial decision placed physical photography before full inventory, wardrobe/creator, wildlife, construction and engineering; the later First Expedition authorizes these new scoped systems to start now in parallel. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
 
+## Foundation · Project Keystone
+
+[Ten increments](Keystone/Field-Tests.md) connect [material and object standards](Keystone/README.md) to the first tools, homesteads and mechanisms. Begin with two consumers of one twig definition, independent unit preferences and duplicate detection. Follow the same individual through drying, crafting, a shared installation and a cold restart. Continue unrelated releases independently.
+
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
 0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.

@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**79 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 7 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -21,6 +21,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Genesis Core · First Footsteps](01-GENESIS.md) | Playable | 8 · P0–P7 | 90% | Seeded Windward, movement, both views, coast and saves work. Recheck the [shared walk](04-PLAYER-NETWORK.md) on the current package and record the sunset review. |
+| [Keystone · materials and physical standards](Keystone/README.md) | Design | 10 · KS01–10 | 0% | [One wet twig](Keystone/Field-Tests.md) connects the registry to individual history. Resolve one definition in two consumers and switch between mm and fractional inches without changing the item. |
 | [First Expedition](35-FIRST-EXPEDITION.md) | Partial | 7 tracks | 45% | Wildlife, outfits, camp, machinery and paddling have individual routes. Join them with a named discovery and a photograph on one continuous outing. |
 | [Procedural world generation](03-WORLD.md) | Partial | Open | 50% | [Windward regeneration](STATUS.md#082--regenerated-windward) kept seven placed actors and reloaded generated surfaces. Recreate the same seed in editor and package, then compare terrain, collision and authored overrides. |
 | [World saves and return](03-WORLD.md) | Playable | Open | 60% | [Windows 177](STATUS.md#windows-177) loaded an earlier waymark and saved again. Check upgrades and explicitly separate visits, photos and persistent worlds. |

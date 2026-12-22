@@ -6,6 +6,10 @@ Use [Confluence](33-CONFLUENCE.md) for the SI water query, network boundary, loc
 
 Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.
 
+## Shared physical definitions
+
+[Keystone](Keystone/README.md) separates versioned materials and forms from realized world instances. Pin the manifest with the world recipe. Preserve existing item, history, placement and graph identities through [versioned mappings](Keystone/Integration.md). Domain owners consume typed quantities and update state through Core transactions. Local units and rendered assets cannot change physical identity or simulation results.
+
 ## Proposed responsibilities
 Core: GameMode, GameState, GameInstance/session orchestration, world lifecycle, version compatibility.
 Player: ACharacter, controller, input, camera, local presentation.

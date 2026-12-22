@@ -271,6 +271,8 @@ Use the primary Tools/UnrealLease.py from your working directory with python -B,
 
 ## Standing owner direction · Settings and help
 
+**Keystone design addition · 22 December 2026.** [Measurements](Keystone/Measurements.md) belongs in the shared settings system. Let each player choose Metric, US customary, Imperial (UK), Nautical or Mixed with per-quantity overrides, dual readouts, accessible previews and resets. Keep physical consequences and experimental changes under host-authorized World Rules. Test a shared cut using two display profiles. This describes proposed controls.
+
 Every future key binding and setting needs a home under Settings. Group by player intent, show the current value and provide a reset. Temporary world controls belong under Settings → Developer and must obey the same authority checks as gameplay. Do not add undocumented shortcuts or hide settings behind a console.
 
 Core takes the Settings → Keybinds integration and existing AWaymarkHUD help panels. Wayfinder keeps its other settings, Developer navigation and menu styling. Reserve Keybinds for Core. No separate input file in UI. Core will connect the page on its integration branch after reviewing the focused menu return. Local bindings drive both input and displayed keycaps. Keep F10, the controller menu button and menu navigation as recovery controls.
