@@ -25,9 +25,11 @@ struct FPracticeFlightProbe
     double Start=FPlatformTime::Seconds(),StepAt=0,MaxLift=0;
     int Stage=0,MotionShots=0;double LastMotionAt=0;
     FVector Launch=FVector::ZeroVector;
+    bool LowJump=false,LowJumpAir=false,LowJumpLoaded=false,LowJumpReleased=false,LowJumpLanded=false;
+    double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
-    bool PressThroughViewport(FKey Key)
+    bool PressThroughViewport(FKey Key,bool ReleaseImmediately=true)
     {
         if(!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return false;
         auto* ViewportClient=PC->GetGameInstance()->GetGameViewportClient();
@@ -36,9 +38,17 @@ struct FPracticeFlightProbe
         const auto Device=Mapper.GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
         const bool Fullscreen=ViewportClient->Viewport->IsFullscreen();
         const bool Consumed=ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Pressed,1.f,-1,Device,false,ViewportClient->Viewport));
-        ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,Device,false,ViewportClient->Viewport));
+        if(ReleaseImmediately)ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,Device,false,ViewportClient->Viewport));
         UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_INPUT key=%s consumed=%d fullscreen_changed=%d"),*Key.ToString(),Consumed,int(Fullscreen!=ViewportClient->Viewport->IsFullscreen()));
         return Consumed&&Fullscreen==ViewportClient->Viewport->IsFullscreen();
+    }
+    void ReleaseJump()
+    {
+        if(LowJumpReleased||!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return;
+        auto* V=PC->GetGameInstance()->GetGameViewportClient();if(!V||!V->Viewport)return;
+        const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
+        V->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::SpaceBar),IE_Released,0.f,-1,D,false,V->Viewport));
+        LowJumpReleased=true;
     }
     void SampleMotion(double Now)
     {
@@ -66,6 +76,11 @@ struct FPracticeFlightProbe
             FString Reason;
             if(!PC->BindLocalKey(EKeys::F4,EKeys::Q,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::Q||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::Ground)return End(false,TEXT("remapped viewport cancel"));
             if(!PC->BindLocalKey(EKeys::F4,EKeys::F4,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(EKeys::LeftMouseButton)||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("mouse ground arm"));
+            if(LowJump){
+                Launch=C->GetActorLocation();Stage=10;StepAt=Now;
+                if(!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return End(false,TEXT("ordinary jump input"));
+                return true;
+            }
             Launch=C->GetActorLocation()+FVector(0,0,4500);
             if(!C->SetActorLocation(Launch,false,nullptr,ETeleportType::TeleportPhysics))return End(false,TEXT("private airborne setup"));
             C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);C->GetCharacterMovement()->Velocity=C->GetActorForwardVector().GetSafeNormal2D()*1300;
@@ -73,6 +88,29 @@ struct FPracticeFlightProbe
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
+        if(Stage==10){
+            const bool Air=C->GetCharacterMovement()->IsFalling();
+            if(Air||Now-StepAt>.22)ReleaseJump();
+            LowJumpPeak=FMath::Max(LowJumpPeak,C->GetActorLocation().Z-Launch.Z);
+            if(Air){
+                LowJumpAir=true;LowJumpOpen=FMath::Max(LowJumpOpen,Practice->OpenFraction());
+                if(Practice->OpenFraction()>=.99)LowJumpLoaded=true;
+            }else if(LowJumpAir){
+                if(!LowJumpLanded){
+                    LowJumpLanded=true;LowJumpLandingAt=Now;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_LOW_JUMP landed height=%.2f max_open=%.3f loaded=%d"),LowJumpPeak,LowJumpOpen,int(LowJumpLoaded));
+                    if(!LowJumpLoaded||LowJumpPeak<20.)return End(false,TEXT("normal jump landed before full deployment"));
+                }
+                if(Now-LowJumpLandingAt>.2&&(Practice->OpenFraction()!=0.||Practice->FieldReadout().LiftN!=0.))return End(false,TEXT("normal jump retained physical lift after landing"));
+                if(Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.&&Practice->VisualFraction()==0.){
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_LOW_JUMP PASS ordinary viewport jump, full opening before landing, clean fold; height=%.2f max_open=%.3f"),LowJumpPeak,LowJumpOpen);
+                    return End(true,TEXT("ordinary unboosted jump"));
+                }
+            }
+            if(!LowJumpAir&&Now-StepAt>1.5){ReleaseJump();return End(false,TEXT("ordinary jump never left ground"));}
+            if(Now-StepAt>7.)return End(false,TEXT("normal jump or fold did not complete"));
+            return true;
+        }
         if(Stage==1){
             if(Practice->OpenFraction()==1.&&MaxLift>5.){
                 const auto Readout=Practice->FieldReadout();if(Readout.Mode!=Kestrel::ReadoutMode::Flying||Readout.Percent!=100||Readout.AirspeedMs<=0||Readout.LiftN<=0)return End(false,TEXT("flight guide not reporting real loaded state"));
@@ -107,13 +145,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();if(!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;const bool LowJump=FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)&&Mode==TEXT("LowJump");if(!LowJump&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

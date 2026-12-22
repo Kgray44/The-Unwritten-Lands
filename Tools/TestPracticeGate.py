@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 import Retention
 import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
-NAMES=["MaterialWrite","MaterialRead","KestrelFlight","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
+NAMES=["MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
     return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),"")} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):
@@ -17,8 +17,8 @@ class GateProof(unittest.TestCase):
         self.assertFalse(Q.proof_passed(JOB,receipt(NAMES[:-1])))
         self.assertFalse(Q.proof_passed(JOB,receipt([*NAMES[:-1],NAMES[0]])))
         self.assertFalse(Q.proof_passed(JOB,receipt(sha="b"*40)))
-        self.assertFalse(Q.proof_passed(JOB,receipt(statuses=["pass"]*5+["fail"])))
-        self.assertFalse(Q.proof_passed(JOB,receipt(statuses=["pass"]*5+["yielded"])))
+        self.assertFalse(Q.proof_passed(JOB,receipt(statuses=["pass"]*6+["fail"])))
+        self.assertFalse(Q.proof_passed(JOB,receipt(statuses=["pass"]*6+["yielded"])))
         bad=receipt();bad["results"][0]["exit"]=1
         self.assertFalse(Q.proof_passed(JOB,bad))
     def test_staged_gate_behavior_and_exact_manifest(self):
@@ -34,9 +34,9 @@ class GateProof(unittest.TestCase):
             write(evidence/"042-files.json",Retention.manifest(slot))
             P=SimpleNamespace(D_ONLY=True,ACTIVE=active,LATEST=latest,LOG=evidence,SLOTS=slots,load=load,write=write,player_window=Mock())
             marker=evidence/"042-practice-gate.json"
-            with patch.object(Q,"run_probes",return_value=receipt(statuses=["pass"]*5+["fail"])):
+            with patch.object(Q,"run_probes",return_value=receipt(statuses=["pass"]*6+["fail"])):
                 self.assertFalse(Q.qualify_staged(JOB,P));self.assertFalse(marker.exists())
-            with patch.object(Q,"run_probes",side_effect=[receipt(statuses=["yielded"]*6),receipt()]) as native:
+            with patch.object(Q,"run_probes",side_effect=[receipt(statuses=["yielded"]*7),receipt()]) as native:
                 self.assertTrue(Q.qualify_staged(JOB,P));self.assertEqual(native.call_count,2);P.player_window.assert_called_once()
             self.assertTrue(Q.proof_passed(JOB,load(marker)))
             # Exact proof doesn't transfer onto modified stage bytes.
