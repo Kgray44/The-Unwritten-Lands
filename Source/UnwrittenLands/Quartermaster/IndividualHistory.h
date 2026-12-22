@@ -218,6 +218,42 @@ inline HistoryTrace TraceHistory(const ItemHistory& Root,std::span<const ItemHis
     });
     Out.Status=HistoryStatus::Complete;return Out;
 }
+// Reverse the same immutable history graph: an individual material can be
+// followed through crafting, installation, repair and custody after it leaves
+// the virtual stack. A complete result is limited to the supplied archive.
+// An incomplete or corrupt in-world archive is never represented as unused.
+inline HistoryTrace TraceDescendants(std::uint64_t World,ItemRef Source,std::span<const ItemHistory> Archive,bool Authorized)
+{
+    const auto Refuse=[](HistoryStatus S){HistoryTrace R;R.Status=S;return R;};
+    if(!Authorized)return Refuse(HistoryStatus::Denied);
+    if(!World||!ValidRef(Source)||Archive.size()>4096)return Refuse(HistoryStatus::Invalid);
+    std::vector<const ItemHistory*> Index;
+    for(const auto& H:Archive)if(H.World==World){if(!ValidItemHistory(H))return Refuse(HistoryStatus::Invalid);Index.push_back(&H);}
+    std::sort(Index.begin(),Index.end(),[](const auto* A,const auto* B){return A->History<B->History;});
+    for(std::size_t I=1;I<Index.size();++I)if(Index[I-1]->History==Index[I]->History)return Refuse(HistoryStatus::Invalid);
+    const auto Find=[&](std::uint64_t Id){return std::lower_bound(Index.begin(),Index.end(),Id,[](const auto* H,std::uint64_t V){return H->History<V;});};
+    const auto Root=Find(Source.History);
+    if(Root==Index.end()||(*Root)->History!=Source.History)return Refuse(HistoryStatus::Missing);
+    if((*Root)->Item!=Source.Item)return Refuse(HistoryStatus::Invalid);
+    auto Chronological=Index;
+    std::sort(Chronological.begin(),Chronological.end(),[](const auto* A,const auto* B){return A->Sequence<B->Sequence||(A->Sequence==B->Sequence&&A->History<B->History);});
+    std::vector<std::uint8_t> Reached(Index.size(),0);
+    HistoryTrace Out;
+    for(const auto* H:Chronological){
+        bool Related=H->History==Source.History;
+        for(std::size_t J=0;J<H->Count;++J){
+            const auto Ref=H->Parents[J];const auto Parent=Find(Ref.History);
+            if(Parent==Index.end()||(*Parent)->History!=Ref.History)return Refuse(HistoryStatus::Missing);
+            if((*Parent)->Item!=Ref.Item||(*Parent)->Sequence>=H->Sequence)return Refuse(HistoryStatus::Invalid);
+            Related=Related||Reached[static_cast<std::size_t>(Parent-Index.begin())]!=0;
+        }
+        if(Related){
+            if(Out.Events.size()==MaxHistoryTrace)return Refuse(HistoryStatus::Limit);
+            Reached[static_cast<std::size_t>(Find(H->History)-Index.begin())]=1;Out.Events.push_back(*H);
+        }
+    }
+    Out.Status=HistoryStatus::Complete;return Out;
+}
 struct OriginTrace{HistoryStatus Status=HistoryStatus::Invalid;std::size_t Count=0;std::vector<ItemHistory> Origins{};};
 inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHistory> Archive,bool Authorized)
 {

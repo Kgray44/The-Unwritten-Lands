@@ -132,6 +132,36 @@ void SWayfinderMenu::MaterialPractice()
     if(Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
     else Add(TEXT("Weave a basket from selected twig"),nullptr,TEXT("Choose an available twig"));
     Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
+    const auto Consumed=Trial.ConsumedOrigins();
+    if(!Consumed.empty()){
+        Add(MaterialTraceOpen?TEXT("Hide used material history"):TEXT("Follow used material history"),[this]{MaterialTraceOpen=!MaterialTraceOpen;Show(Page,Focus);},FString::Printf(TEXT("%d individual materials"),int32(Consumed.size())));
+        if(MaterialTraceOpen){
+            if(std::find(Consumed.begin(),Consumed.end(),MaterialTraceItem)==Consumed.end())MaterialTraceItem=Consumed.front();
+            const auto Trace=Trial.TraceSource(MaterialTraceItem);
+            const auto Label=Trace.Status==Quartermaster::HistoryStatus::Complete&&!Trace.Events.empty()&&Trace.Events.front().Material==70?TEXT("Twig"):TEXT("Fiber");
+            Choice(TEXT("Follow individual material"),[this](int32 D){
+                const auto Used=Session->MaterialPracticeState->ConsumedOrigins();if(Used.empty())return;
+                const auto It=std::find(Used.begin(),Used.end(),MaterialTraceItem);
+                const auto N=Used.size(),I=It==Used.end()?std::size_t(0):static_cast<std::size_t>(It-Used.begin());
+                MaterialTraceItem=Used[D<0?(I+N-1)%N:(I+1)%N];Show(Page,Focus);
+            },FString::Printf(TEXT("%s #%llu"),Label,MaterialTraceItem));
+            if(Trace.Status!=Quartermaster::HistoryStatus::Complete||Trace.Events.empty())Add(TEXT("History unavailable"),nullptr,TEXT("No assumptions made about missing records"));
+            else{
+                const auto& Origin=Trace.Events.front();
+                Add(TEXT("Original gathered material"),nullptr,FString::Printf(TEXT("#%llu | source #%llu | place #%llu"),Origin.Item,Origin.NaturalSource,Origin.Place));
+                if(Origin.Facts.Known&Quartermaster::KnownLength)Add(TEXT("Original length"),nullptr,FString::Printf(TEXT("%llu mm"),Origin.Facts.LengthMm));
+                for(std::size_t I=1;I<Trace.Events.size();++I){
+                    const auto& H=Trace.Events[I];
+                    if(H.Kind==Quartermaster::HistoryKind::Crafted&&H.Material==80){
+                        Add(FString::Printf(TEXT("Used in basket #%llu"),H.Item),[this,Item=H.Item]{
+                            auto& State=*Session->MaterialPracticeState;for(std::size_t J=0;J<State.Next;++J)if(State.Archive[110+J].Item==Item){State.BasketFocus=J;break;}
+                            Feedback=FString::Printf(TEXT("Selected woven basket #%llu, with its original materials."),Item);Show(Page,Focus);
+                        },FString::Printf(TEXT("Event #%llu | place #%llu"),H.History,H.Place));
+                    }else Add(TEXT("Later material record"),nullptr,FString::Printf(TEXT("Item #%llu | event #%llu"),H.Item,H.History));
+                }
+            }
+        }
+    }else MaterialTraceOpen=false;
     if(const auto* Basket=Trial.InspectBasket())
     {
         Choice(TEXT("Inspect woven basket"),[this](int32 D){Session->MaterialPracticeState->StepBasket(D);Show(Page,Focus);},

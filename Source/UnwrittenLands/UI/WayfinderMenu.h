@@ -212,6 +212,8 @@ private:
     bool MaterialAvailableOnly=false;
     bool MaterialBrowseOpen=false;
     int32 MaterialBrowsePage=0;
+    bool MaterialTraceOpen=false;
+    uint64 MaterialTraceItem=0;
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;

@@ -96,6 +96,30 @@ struct FMaterialPracticeState
         I=I==Twigs.Count?0:(Direction<0?(I+Twigs.Count-1)%Twigs.Count:(I+1)%Twigs.Count);
         Selected=Twigs.Members[I].Ref.Item;
     }
+    // Includes exactly the gathered members already consumed by this journal.
+    // No inferred or anonymous stack count can produce a history row.
+    std::vector<std::uint64_t> ConsumedOrigins() const
+    {
+        using namespace Quartermaster;
+        if(Count>Archive.size()||Count<110||!ValidMemberStack(Twigs)||!ValidMemberStack(Fiber))return {};
+        std::vector<std::uint64_t> Used;
+        for(std::size_t I=0;I<110;++I){
+            const auto& H=Archive[I];if(!ValidItemHistory(H)||H.Kind!=HistoryKind::Gathered)return {};
+            const auto Live=[&](const MemberStack& S){return std::any_of(S.Members.begin(),S.Members.begin()+S.Count,[&](const auto& M){return M.Ref==ItemRef{H.Item,H.History};});};
+            if(Live(Twigs)||Live(Fiber))continue;
+            const auto Trace=TraceDescendants(H.World,{H.Item,H.History},{Archive.data(),Count},true);
+            if(Trace.Status!=HistoryStatus::Complete||Trace.Events.size()<2)return {};
+            Used.push_back(H.Item);
+        }
+        return Used;
+    }
+    Quartermaster::HistoryTrace TraceSource(std::uint64_t Item) const
+    {
+        using namespace Quartermaster;
+        if(Count>Archive.size()||Count<110)return {};
+        for(std::size_t I=0;I<110;++I){const auto& H=Archive[I];if(H.Item==Item&&H.Kind==HistoryKind::Gathered)return TraceDescendants(H.World,{H.Item,H.History},{Archive.data(),Count},true);}
+        return {HistoryStatus::Missing,{}};
+    }
     const Quartermaster::ItemHistory* InspectBasket() const
     {
         return Next&&BasketFocus<Next?&Archive[110+BasketFocus]:nullptr;

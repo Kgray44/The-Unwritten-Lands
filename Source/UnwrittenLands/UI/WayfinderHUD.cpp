@@ -295,7 +295,15 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
     const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
     if(Craft==INDEX_NONE)return false;
     Menu->Choose(Craft);
-    return S.Next==1&&S.Twigs.Count==99&&S.Latest.Parents[0].Item==103;
+    if(S.Next!=1||S.Twigs.Count!=99||S.Latest.Parents[0].Item!=103)return false;
+    const int32 Follow=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Follow used material history")&&bool(R.Execute);});
+    if(Follow==INDEX_NONE)return false;
+    Menu->Choose(Follow);
+    const bool Source=Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Original gathered material")&&R.Value.Contains(TEXT("#103 | source #4003"));});
+    const int32 Basket=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Used in basket #800")&&bool(R.Execute);});
+    if(!Source||Basket==INDEX_NONE)return false;
+    Menu->Choose(Basket);
+    return S.InspectBasket()&&S.InspectBasket()->Item==800&&S.Twigs.Count==99;
 }
 #endif
 void AWayfinderHUD::OpenFieldMenu()

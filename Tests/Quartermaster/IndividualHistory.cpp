@@ -63,6 +63,18 @@ int main(){
     Check(indirect.Status==HistoryStatus::Complete&&indirect.Origins[0].NaturalSource==4042,"source persists after finished object changes custody");
     auto timeline=TraceHistory(transported,archive,true);
     Check(timeline.Status==HistoryStatus::Complete&&timeline.Events.size()==3&&timeline.Events[0].Item==1042&&timeline.Events[1].Item==8000&&timeline.Events[2].Place==999,"complete chronological gathered-crafted-transferred history");
+    const auto downstream=TraceDescendants(1,{1042,2042},archive,true);
+    Check(downstream.Status==HistoryStatus::Complete&&downstream.Events.size()==3&&downstream.Events[0].Item==1042&&downstream.Events[1]==artifact&&downstream.Events[2]==transported,"specific twig follows crafted object and later custody");
+    const auto unused=TraceDescendants(1,{1000,2000},archive,true);
+    Check(unused.Status==HistoryStatus::Complete&&unused.Events.size()==1,"protected unused sibling has no fabricated output");
+    Check(TraceDescendants(1,{1042,2042},archive,false).Status==HistoryStatus::Denied,"reverse history remains authorized");
+    Check(TraceDescendants(1,{99999,2042},archive,true).Status==HistoryStatus::Invalid,"exact item and event must match");
+    auto missingParent=archive;missingParent[101].Parents[0].History=99001;
+    Check(TraceDescendants(1,{1042,2042},missingParent,true).Status==HistoryStatus::Missing,"incomplete archive cannot claim absent downstream history");
+    auto forged=archive;forged[102].Parents[0].Item=8001;
+    Check(TraceDescendants(1,{1042,2042},forged,true).Status==HistoryStatus::Invalid,"mismatched event identity cannot misattribute custody");
+    auto reversed=archive;std::reverse(reversed.begin(),reversed.end());
+    Check(TraceDescendants(1,{1042,2042},reversed,true).Events==downstream.Events,"archive storage order does not alter history");
     transported.Sequence=100;
     Check(TraceOrigins(transported,archive,true).Status==HistoryStatus::Invalid,"history cannot point forward in time");
     auto duplicated=archive;duplicated[99]=duplicated[42];

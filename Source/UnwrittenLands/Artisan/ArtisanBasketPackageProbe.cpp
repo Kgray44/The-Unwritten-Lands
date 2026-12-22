@@ -36,6 +36,16 @@ struct FBasketProbe
             if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("ArtisanNativeStockBrowser.png"))))return End(false,TEXT("stock browser capture missing"));
             if(!HUD->ProbeSelectAndCraftMaterial())return End(false,TEXT("native stock browser row selection/craft"));
             UE_LOG(LogTemp,Display,TEXT("ARTISAN_NATIVE_STOCK PASS actual menu rows; selected #103/tree #4003 and crafted exact member"));
+            UE_LOG(LogTemp,Display,TEXT("ARTISAN_NATIVE_REVERSE PASS consumed twig #103/tree #4003 links back to basket #800 after leaving stock"));
+            Stage=12;StepAt=Now;return true;
+        }
+        if(Stage==12&&Now-StepAt>.35){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("ArtisanNativeConsumedHistory.png");
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
+            Stage=13;StepAt=Now;return true;
+        }
+        if(Stage==13&&Now-StepAt>.45){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("ArtisanNativeConsumedHistory.png"))))return End(false,TEXT("consumed history capture missing"));
             HUD->CloseFieldMenu();BrowserDone=true;Stage=0;return true;
         }
         if(Stage==0){AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}
