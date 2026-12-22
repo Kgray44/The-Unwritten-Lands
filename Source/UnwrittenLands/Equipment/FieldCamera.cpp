@@ -1,5 +1,5 @@
-#include "../Kestrel/KestrelPractice.h"
 #include "FieldCamera.h"
+#include "../Kestrel/KestrelPractice.h"
 #include "../DiscoveryMode.h"
 #include "../Horizon.h"
 #include "../Camera/GazeMotion.h"
