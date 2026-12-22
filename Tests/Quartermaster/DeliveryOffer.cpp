@@ -25,6 +25,7 @@ int main()
     Check(DeliveryDisplay(s).CrateContents==1&&DeliveryDisplay(s).RailInstalled,"consumed only board and pegs");
     const DeliveryFocus rail{11,22,DeliveryTarget::Rail,{true,true,true}};
     Check(SubmitDelivery(s,PresentDelivery(s,rail,103),rail,103,4)==Result::Applied,"hang line context");
+    Check(PresentDelivery(s,crate,104).Action==Operation::PutAway,"aim at open crate to put away supplies");
     const DeliveryFocus drawer{11,22,DeliveryTarget::Drawer,{true,true,true}};
     Check(SubmitDelivery(s,PresentDelivery(s,drawer,104),drawer,104,5)==Result::Applied,"put away fitting");
     Check(DeliveryDisplay(s).CrateContents==0&&DeliveryDisplay(s).Spare==Support::Drawer&&DeliveryDisplay(s).Line==Support::Rail,"visible final state");

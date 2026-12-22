@@ -39,7 +39,9 @@ inline DeliveryOffer PresentDelivery(const State& S,const DeliveryFocus& F,std::
     const char* Caption=nullptr;Operation Action=Operation::PickUp;
     switch(F.Target) {
         case DeliveryTarget::Crate:
-            if(S.Crate==Support::Pad){Caption="Pick up crate";Action=Operation::PickUp;}break;
+            if(S.Crate==Support::Pad){Caption="Pick up crate";Action=Operation::PickUp;}
+            else if(!S.Sealed&&S.Spare==Support::Crate){Caption="Put away supplies";Action=Operation::PutAway;}
+            break;
         case DeliveryTarget::Cradle:
             if(S.Crate==Support::Hands){Caption="Set crate on bench";Action=Operation::Deliver;}break;
         case DeliveryTarget::WallBay:
