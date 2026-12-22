@@ -1,0 +1,236 @@
+#pragma once
+#include "QuartermasterRecords.h"
+#include <span>
+namespace Quartermaster
+{
+// Virtual stack is a view, never a merged identity. All member/provenance
+// references resolve in the existing world owner, not an independent ledger.
+// This bounded page is not a total-world history limit.
+constexpr std::size_t MaxStackMembers=256,MaxHistoryInputs=16,MaxHistoryTrace=512;
+struct ItemRef{
+    std::uint64_t Item=0,History=0;
+    bool operator==(const ItemRef&)const=default;
+};
+inline bool ValidRef(ItemRef R){return R.Item&&R.History;}
+struct StackMember{
+    ItemRef Ref{};
+    bool Protected=false,Reserved=false;
+    bool operator==(const StackMember&)const=default;
+};
+struct MemberStack{
+    std::uint64_t World=0,Id=0,Revision=0,Material=0;
+    std::size_t Count=0;
+    std::array<StackMember,MaxStackMembers> Members{};
+    bool operator==(const MemberStack&)const=default;
+};
+inline bool ValidMemberStack(const MemberStack& S)
+{
+    if(!S.World||!S.Id||!S.Revision||!S.Material||S.Count>MaxStackMembers)return false;
+    for(std::size_t I=0;I<S.Count;++I){
+        const auto& M=S.Members[I];
+        if(!ValidRef(M.Ref)||M.Ref.Item==S.Id||(I&&M.Ref.Item<=S.Members[I-1].Ref.Item))return false;
+        for(std::size_t J=0;J<I;++J)if(M.Ref.History==S.Members[J].Ref.History)return false;
+    }
+    for(std::size_t I=S.Count;I<MaxStackMembers;++I)if(S.Members[I]!=StackMember{})return false;
+    return true;
+}
+struct MemberSelection{
+    std::uint64_t World=0,Stack=0,Revision=0,Material=0,Seed=0;
+    std::size_t Count=0;
+    std::array<ItemRef,MaxHistoryInputs> Items{};
+    bool operator==(const MemberSelection&)const=default;
+};
+inline bool ValidMemberSelection(const MemberSelection& S){
+    if(!S.World||!S.Stack||!S.Revision||!S.Material||!S.Count||S.Count>S.Items.size())return false;
+    for(std::size_t I=0;I<S.Count;++I)
+        if(!ValidRef(S.Items[I])||S.Items[I].Item==S.Stack||(I&&S.Items[I].Item<=S.Items[I-1].Item))return false;
+    for(std::size_t I=S.Count;I<S.Items.size();++I)if(S.Items[I]!=ItemRef{})return false;
+    return true;
+}
+inline MemberSelection PickMembers(const MemberStack& S,std::span<const std::uint64_t> Ids,bool Authorized)
+{
+    if(!Authorized||!ValidMemberStack(S)||Ids.empty()||Ids.size()>MaxHistoryInputs)return {};
+    MemberSelection R{S.World,S.Id,S.Revision,S.Material,0,Ids.size()};
+    for(std::size_t I=0;I<Ids.size();++I){
+        const auto It=std::find_if(S.Members.begin(),S.Members.begin()+S.Count,[&](const auto& M){return M.Ref.Item==Ids[I];});
+        if(It==S.Members.begin()+S.Count||It->Protected||It->Reserved)return {};
+        R.Items[I]=It->Ref;
+    }
+    std::sort(R.Items.begin(),R.Items.begin()+R.Count,[](auto A,auto B){return A.Item<B.Item;});
+    return ValidMemberSelection(R)?R:MemberSelection{};
+}
+inline std::uint64_t MemberRandom(std::uint64_t& State)
+{
+    // Stable portable SplitMix64; game sampling only, not cryptography.
+    auto Z=(State+=0x9e3779b97f4a7c15ull);
+    Z=(Z^(Z>>30))*0xbf58476d1ce4e5b9ull;
+    Z=(Z^(Z>>27))*0x94d049bb133111ebull;
+    return Z^(Z>>31);
+}
+inline MemberSelection RandomMembers(const MemberStack& S,std::size_t Count,std::uint64_t Seed,bool Authorized)
+{
+    if(!Authorized||!ValidMemberStack(S)||!Seed||!Count||Count>MaxHistoryInputs)return {};
+    std::array<std::uint64_t,MaxStackMembers> Eligible{};std::size_t N=0;
+    for(std::size_t I=0;I<S.Count;++I)if(!S.Members[I].Protected&&!S.Members[I].Reserved)Eligible[N++]=S.Members[I].Ref.Item;
+    if(Count>N)return {};
+    auto State=Seed;
+    for(std::size_t I=0;I<Count;++I){
+        const auto Range=static_cast<std::uint64_t>(N-I),Threshold=(std::uint64_t(0)-Range)%Range;
+        std::uint64_t R=0;bool Accepted=false;
+        for(int Attempt=0;Attempt<32;++Attempt)if((R=MemberRandom(State))>=Threshold){Accepted=true;break;}
+        if(!Accepted)return {};
+        std::swap(Eligible[I],Eligible[I+static_cast<std::size_t>(R%Range)]);
+    }
+    auto Out=PickMembers(S,{Eligible.data(),Count},true);Out.Seed=Seed;return Out;
+}
+struct MemberConsumption{
+    PackResult Status=PackResult::Invalid;MemberStack Remaining{};MemberSelection Used{};
+};
+inline MemberConsumption ConsumeMembers(const MemberStack& S,const MemberSelection& R,bool Authorized)
+{
+    const auto Refuse=[&](PackResult P){return MemberConsumption{P,S,{}};};
+    if(!Authorized)return Refuse(PackResult::Denied);
+    if(R.World!=S.World||R.Stack!=S.Id||R.Revision!=S.Revision||R.Material!=S.Material)return Refuse(PackResult::Stale);
+    if(!ValidMemberStack(S)||!ValidMemberSelection(R)||S.Revision==UINT64_MAX)return Refuse(PackResult::Invalid);
+    std::array<std::uint64_t,MaxHistoryInputs> Ids{};
+    for(std::size_t I=0;I<R.Count;++I)Ids[I]=R.Items[I].Item;
+    auto Expected=R.Seed?RandomMembers(S,R.Count,R.Seed,true):PickMembers(S,{Ids.data(),R.Count},true);
+    if(Expected!=R)return Refuse(PackResult::Denied);
+    auto Next=S;Next.Members={};Next.Count=0;++Next.Revision;
+    for(std::size_t I=0;I<S.Count;++I)
+        if(std::find(R.Items.begin(),R.Items.begin()+R.Count,S.Members[I].Ref)==R.Items.begin()+R.Count)
+            Next.Members[Next.Count++]=S.Members[I];
+    if(Next.Count+R.Count!=S.Count)return Refuse(PackResult::Invalid);
+    return {PackResult::Ready,Next,R};
+}
+struct MemberMovePlan{PackResult Status=PackResult::Invalid;MemberStack Source{},Destination{};};
+inline MemberMovePlan MoveMembers(const MemberStack& From,const MemberStack& To,
+    const MemberSelection& R,std::uint64_t DestinationRevision,bool SourceAllowed,bool DestinationAllowed,bool LocalReach)
+{
+    const auto Refuse=[&](PackResult P){return MemberMovePlan{P,From,To};};
+    if(!SourceAllowed||!DestinationAllowed||!LocalReach)return Refuse(PackResult::Denied);
+    if(To.Revision!=DestinationRevision)return Refuse(PackResult::Stale);
+    if(!ValidMemberStack(From)||!ValidMemberStack(To)||From.World!=To.World||From.Material!=To.Material||From.Id==To.Id||
+       To.Revision==UINT64_MAX||R.Count>MaxStackMembers-To.Count)return Refuse(PackResult::Invalid);
+    for(std::size_t I=0;I<From.Count&&I<MaxStackMembers;++I)
+        for(std::size_t J=0;J<To.Count;++J)
+            if(From.Members[I].Ref.Item==To.Members[J].Ref.Item||From.Members[I].Ref.History==To.Members[J].Ref.History)
+                return Refuse(PackResult::Invalid);
+    const auto Selection=ConsumeMembers(From,R,true);
+    if(Selection.Status!=PackResult::Ready)return Refuse(Selection.Status);
+    auto Destination=To;
+    for(std::size_t I=0;I<R.Count;++I)Destination.Members[Destination.Count++]={R.Items[I],false,false};
+    std::sort(Destination.Members.begin(),Destination.Members.begin()+Destination.Count,
+        [](const StackMember& A,const StackMember& B){return A.Ref.Item<B.Ref.Item;});
+    ++Destination.Revision;
+    if(!ValidMemberStack(Destination))return Refuse(PackResult::Invalid);
+    return {PackResult::Ready,Selection.Remaining,Destination};
+}
+enum class HistoryKind:std::uint8_t{Gathered,Crafted,Transferred};
+struct ItemHistory{
+    std::uint64_t World=0,History=0,Item=0,Material=0,Sequence=0,Place=0,NaturalSource=0,Actor=0;
+    HistoryKind Kind=HistoryKind::Gathered;
+    std::size_t Count=0;
+    std::array<ItemRef,MaxHistoryInputs> Parents{};
+    bool operator==(const ItemHistory&)const=default;
+};
+inline bool ValidItemHistory(const ItemHistory& H){
+    if(!H.World||!H.History||!H.Item||!H.Material||!H.Sequence||!H.Place||!H.Actor||
+       H.Count>H.Parents.size()||static_cast<unsigned>(H.Kind)>static_cast<unsigned>(HistoryKind::Transferred))return false;
+    if(H.Kind==HistoryKind::Gathered){if(!H.NaturalSource||H.Count)return false;}
+    else if(H.Kind==HistoryKind::Crafted){if(!H.Count||H.NaturalSource)return false;}
+    else if(H.Count!=1||H.NaturalSource||H.Parents[0].Item!=H.Item)return false;
+    for(std::size_t I=0;I<H.Count;++I){
+        const auto P=H.Parents[I];
+        if(!ValidRef(P)||P.History==H.History||(H.Kind==HistoryKind::Crafted&&P.Item==H.Item))return false;
+        for(std::size_t J=0;J<I;++J)if(H.Parents[J].History==P.History||H.Parents[J].Item==P.Item)return false;
+    }
+    for(std::size_t I=H.Count;I<H.Parents.size();++I)if(H.Parents[I]!=ItemRef{})return false;
+    return true;
+}
+inline ItemHistory MakeCraftHistory(std::uint64_t World,std::uint64_t History,std::uint64_t Item,
+    std::uint64_t Material,std::uint64_t Sequence,std::uint64_t Place,std::uint64_t Actor,
+    const MemberSelection& Used,bool ReceiptAuthorized)
+{
+    if(!ReceiptAuthorized||!ValidMemberSelection(Used)||Used.World!=World)return {};
+    ItemHistory H{World,History,Item,Material,Sequence,Place,0,Actor,HistoryKind::Crafted,Used.Count,Used.Items};
+    return ValidItemHistory(H)?H:ItemHistory{};
+}
+enum class HistoryStatus:std::uint8_t{Complete,Missing,Invalid,Limit,Denied};
+struct OriginTrace{HistoryStatus Status=HistoryStatus::Invalid;std::size_t Count=0;std::array<ItemHistory,MaxHistoryTrace> Origins{};};
+inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHistory> Archive,bool Authorized)
+{
+    const auto Refuse=[](HistoryStatus S){OriginTrace R;R.Status=S;return R;};
+    if(!Authorized)return Refuse(HistoryStatus::Denied);
+    if(!ValidItemHistory(Root)||Archive.size()>4096)return Refuse(HistoryStatus::Invalid);
+    OriginTrace Out;std::array<const ItemHistory*,MaxHistoryTrace> Todo{};std::size_t N=1;Todo[0]=&Root;
+    for(std::size_t I=0;I<N;++I){
+        const auto& H=*Todo[I];
+        if(!ValidItemHistory(H))return Refuse(HistoryStatus::Invalid);
+        if(H.Kind==HistoryKind::Gathered){Out.Origins[Out.Count++]=H;continue;}
+        for(std::size_t J=0;J<H.Count;++J){
+            const auto Ref=H.Parents[J];const ItemHistory* Parent=nullptr;
+            for(const auto& Candidate:Archive)if(Candidate.History==Ref.History){
+                if(Parent)return Refuse(HistoryStatus::Invalid);
+                Parent=&Candidate;
+            }
+            if(!Parent)return Refuse(HistoryStatus::Missing);
+            if(Parent->World!=Root.World||Parent->Item!=Ref.Item||Parent->Sequence>=H.Sequence)return Refuse(HistoryStatus::Invalid);
+            bool Seen=false;for(std::size_t K=0;K<N;++K)if(Todo[K]->History==Parent->History)Seen=true;
+            if(!Seen){if(N==Todo.size())return Refuse(HistoryStatus::Limit);Todo[N++]=Parent;}
+        }
+    }
+    Out.Status=HistoryStatus::Complete;return Out;
+}
+// Versioned fixed little-endian images. Host retains durable receipts and
+// checks actual live identity authorization; these codecs never grant items.
+constexpr std::size_t MemberStackBytes=4+5*8+MaxStackMembers*18;
+constexpr std::size_t MemberSelectionBytes=4+6*8+MaxHistoryInputs*16;
+constexpr std::size_t ItemHistoryBytes=4+8*8+1+8+MaxHistoryInputs*16;
+using MemberStackRecord=std::array<std::uint8_t,MemberStackBytes>;
+using MemberSelectionRecord=std::array<std::uint8_t,MemberSelectionBytes>;
+using ItemHistoryRecord=std::array<std::uint8_t,ItemHistoryBytes>;
+inline MemberStackRecord EncodeMemberStack(const MemberStack& S){
+    if(!ValidMemberStack(S))return {};
+    RecordDetail::Writer<MemberStackBytes> W;W.Put(0x31534d51,4);W.Put(S.World);W.Put(S.Id);W.Put(S.Revision);W.Put(S.Material);W.Put(S.Count);
+    for(const auto& M:S.Members){W.Put(M.Ref.Item);W.Put(M.Ref.History);W.Put(M.Protected,1);W.Put(M.Reserved,1);}return W.Finish();
+}
+inline bool DecodeMemberStack(std::span<const std::uint8_t> Bytes,std::uint64_t World,MemberStack& Out){
+    if(Bytes.size()!=MemberStackBytes||!World)return false;
+    RecordDetail::Reader R{Bytes};MemberStack S;
+    if(R.Get(4)!=0x31534d51||R.Get()!=World)return false;
+    S.World=World;S.Id=R.Get();S.Revision=R.Get();S.Material=R.Get();const auto N=R.Get();if(N>MaxStackMembers)return false;S.Count=static_cast<std::size_t>(N);
+    for(auto& M:S.Members){M.Ref={R.Get(),R.Get()};M.Protected=R.Bit();M.Reserved=R.Bit();}
+    if(!R.Finish()||!ValidMemberStack(S))return false;
+    Out=S;return true;
+}
+inline MemberSelectionRecord EncodeMemberSelection(const MemberSelection& S){
+    if(!ValidMemberSelection(S))return {};
+    RecordDetail::Writer<MemberSelectionBytes> W;W.Put(0x31434d49,4);W.Put(S.World);W.Put(S.Stack);W.Put(S.Revision);W.Put(S.Material);W.Put(S.Seed);W.Put(S.Count);
+    for(const auto P:S.Items){W.Put(P.Item);W.Put(P.History);}return W.Finish();
+}
+inline bool DecodeMemberSelection(std::span<const std::uint8_t> Bytes,std::uint64_t World,MemberSelection& Out){
+    if(Bytes.size()!=MemberSelectionBytes||!World)return false;
+    RecordDetail::Reader R{Bytes};MemberSelection S;
+    if(R.Get(4)!=0x31434d49||R.Get()!=World)return false;
+    S.World=World;S.Stack=R.Get();S.Revision=R.Get();S.Material=R.Get();S.Seed=R.Get();const auto N=R.Get();if(N>MaxHistoryInputs)return false;S.Count=static_cast<std::size_t>(N);
+    for(auto& P:S.Items)P={R.Get(),R.Get()};
+    if(!R.Finish()||!ValidMemberSelection(S))return false;
+    Out=S;return true;
+}
+inline ItemHistoryRecord EncodeItemHistory(const ItemHistory& H){
+    if(!ValidItemHistory(H))return {};
+    RecordDetail::Writer<ItemHistoryBytes> W;W.Put(0x31484d51,4);W.Put(H.World);W.Put(H.History);W.Put(H.Item);W.Put(H.Material);W.Put(H.Sequence);W.Put(H.Place);W.Put(H.NaturalSource);W.Put(H.Actor);W.Put(static_cast<unsigned>(H.Kind),1);W.Put(H.Count);
+    for(auto P:H.Parents){W.Put(P.Item);W.Put(P.History);}return W.Finish();
+}
+inline bool DecodeItemHistory(std::span<const std::uint8_t> Bytes,std::uint64_t World,ItemHistory& Out){
+    if(Bytes.size()!=ItemHistoryBytes||!World)return false;
+    RecordDetail::Reader R{Bytes};ItemHistory H;
+    if(R.Get(4)!=0x31484d51||R.Get()!=World)return false;
+    H.World=World;H.History=R.Get();H.Item=R.Get();H.Material=R.Get();H.Sequence=R.Get();H.Place=R.Get();H.NaturalSource=R.Get();H.Actor=R.Get();
+    H.Kind=static_cast<HistoryKind>(R.Get(1));const auto N=R.Get();if(N>MaxHistoryInputs)return false;H.Count=static_cast<std::size_t>(N);
+    for(auto& P:H.Parents)P={R.Get(),R.Get()};
+    if(!R.Finish()||!ValidItemHistory(H))return false;
+    Out=H;return true;
+}
+}
