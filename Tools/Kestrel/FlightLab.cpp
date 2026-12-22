@@ -1,0 +1,54 @@
+#include "../../Source/UnwrittenLands/Kestrel/Assembly.h"
+#include "../../Source/UnwrittenLands/Kestrel/Scenario.h"
+#include "../../Source/UnwrittenLands/Kestrel/LivingAir.h"
+#include <cstdlib>
+#include <iostream>
+#include <iomanip>
+#include <string>
+#include <vector>
+using namespace Kestrel;
+static double Number(const char* s){
+    std::size_t used=0;const std::string text=s;auto v=std::stod(text,&used);
+    if(used!=text.size()||!std::isfinite(v))throw std::invalid_argument("invalid numeric value");
+    return v;
+}
+int main(int argc,char** argv){
+    if(argc!=14){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal\n";return 2;}
+    try{
+        const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
+        auto R=Derive(Example(static_cast<Archetype>(k))).R;
+        Scenario S{Number(argv[2]),{Number(argv[3]),0,Number(argv[4])},{Number(argv[8]),Number(argv[9]),0},Number(argv[5]),Number(argv[6]),true};
+        S.Pitch=Number(argv[7]);
+        const auto mass=Number(argv[10]),area=Number(argv[11]),span=Number(argv[12]),thermal=Number(argv[13]);
+        if(mass<0||area<0||span<0||thermal<0||thermal>8)return 2;
+        if(mass>0)R.MassKg=mass;
+        if(area>0)R.AreaM2=area;
+        if(span>0)R.SpanM=span;
+        auto polar=ComparePolar(R,1.2);if(!polar.Valid)return 2;
+        std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;
+        const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){if(++counter%12==0)points.push_back(p);},
+            [thermal](Vec p,double t,Vec wind){
+                if(thermal<=0)return wind;
+                AirFacts a{1,1,t,wind,1,0,0,0,1};
+                const Thermal source{1,{150,0,0},wind,0,600,80,300,thermal};
+                const auto sample=SampleAir(a,p,true,{&source,1});
+                return sample.Valid?sample.Wind:wind;
+            });
+        if(!result.Valid)return 3;
+        std::cout<<std::setprecision(10)<<"{\"mass\":"<<R.MassKg<<",\"area\":"<<R.AreaM2<<",\"span\":"<<R.SpanM
+          <<",\"time\":"<<result.Time<<",\"landed\":"<<(result.Landed?"true":"false")
+          <<",\"range\":"<<std::hypot(result.Position.x,result.Position.y)<<",\"x\":"<<result.Position.x<<",\"y\":"<<result.Position.y
+          <<",\"loaded\":"<<result.LoadedSeconds<<",\"energyResidual\":"<<result.MaxEnergyResidualJ
+          <<",\"bestRatio\":"<<polar.BestRatio<<",\"bestSpeed\":"<<polar.BestSpeedMs<<",\"minSink\":"<<polar.MinSinkMs
+          <<",\"stallSpeed\":"<<polar.StallSpeedMs<<",\"trace\":[";
+        bool first=true;
+        for(const auto& p:points){
+            if(!first)std::cout<<',';
+            first=false;
+            std::cout<<'['<<p.Seconds<<','<<p.Position.x<<','<<p.Position.y<<','<<p.Position.z<<','<<p.Aero.SpeedMs<<','<<p.Velocity.z
+              <<','<<p.Aero.LiftN<<','<<p.Aero.DragN<<','<<p.Aero.AlphaRad*180/Pi<<','<<p.Wing.Bank*180/Pi
+              <<','<<p.Aero.LoadFactor<<','<<p.EnergyJ<<','<<p.Open<<','<<p.AirWorkJ<<']';
+        }
+        std::cout<<"]}\n";
+    }catch(const std::exception&){std::cerr<<"Invalid parameters\n";return 2;}
+}
