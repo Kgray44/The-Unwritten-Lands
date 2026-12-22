@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Kestrel/Assembly.h"
+#include "../../Source/UnwrittenLands/Kestrel/Inspection.h"
 #include "../../Source/UnwrittenLands/Kestrel/Scenario.h"
 #include "../../Source/UnwrittenLands/Kestrel/LivingAir.h"
 #include <cstdlib>
@@ -13,10 +13,10 @@ static double Number(const char* s){
     return v;
 }
 int main(int argc,char** argv){
-    if(argc!=18 && argc!=26 && argc!=30){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
+    if(argc!=18 && argc!=26 && argc!=30 && argc!=36){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
     try{
         const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
-        auto R=Derive(Example(static_cast<Archetype>(k))).R;
+        const auto Original=Example(static_cast<Archetype>(k));auto R=Derive(Original).R;
         Scenario S{Number(argv[2]),{Number(argv[3]),0,Number(argv[4])},{Number(argv[8]),Number(argv[9]),0},Number(argv[5]),Number(argv[6]),true};
         S.Pitch=Number(argv[7]);
         const auto mass=Number(argv[10]),area=Number(argv[11]),span=Number(argv[12]),thermal=Number(argv[13]);
@@ -38,14 +38,20 @@ int main(int argc,char** argv){
                recovery<0||recovery>120||std::abs(recoveryPitch)>1||flareHeight<0||flareHeight>30||std::abs(flarePitch)>1)return 2;
         }
         double ridgeX=0,ridgeY=0,exposure=1;
-        if(argc==30){S.Density=Number(argv[26]);ridgeX=Number(argv[27]);ridgeY=Number(argv[28]);exposure=Number(argv[29]);
+        if(argc>=30){S.Density=Number(argv[26]);ridgeX=Number(argv[27]);ridgeY=Number(argv[28]);exposure=Number(argv[29]);
             if(S.Density<.3||S.Density>1.6||std::abs(ridgeX)>2||std::abs(ridgeY)>2||exposure<0||exposure>1)return 2;}
+        std::array<PartObservation,6> Observations{};
+        for(std::size_t I=0;I<Observations.size();++I){
+            auto Condition=argc==36?Number(argv[30+I]):1.;
+            if(Condition<0||Condition>1)return 2;
+            Observations[I]={Original.Parts[I].Id,1000+I,Condition,true};
+        }
         auto polar=ComparePolar(R,S.Density);if(!polar.Valid)return 2;
-        std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;double last=0,stallSeconds=0,firstStall=-1,maxSpeed=0;bool stalled=false;unsigned stallEvents=0;
+        std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;double last=0,stallSeconds=0,firstStall=-1,maxSpeed=0,peakForceN=0;bool stalled=false;unsigned stallEvents=0;
         const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){
             const bool now=p.Open>.9&&p.Aero.Stalled;
             if(now){stallSeconds+=p.Seconds-last;if(!stalled){++stallEvents;if(firstStall<0)firstStall=last;}}
-            stalled=now;last=p.Seconds;maxSpeed=std::max(maxSpeed,p.Aero.SpeedMs);
+            stalled=now;last=p.Seconds;maxSpeed=std::max(maxSpeed,p.Aero.SpeedMs);peakForceN=std::max(peakForceN,p.Aero.Total.Length());
             if(++counter%12==0||p.Position.z==0)points.push_back(p);
         },
             [=](Vec p,double t,Vec wind){
@@ -77,7 +83,18 @@ int main(int argc,char** argv){
             polarFirst=false;
             std::cout<<'['<<q.SpeedMs<<','<<q.SinkMs<<','<<q.Ratio<<','<<q.AlphaRad*180/Pi<<','<<q.CL<<','<<q.CD<<']';
         }
-        std::cout<<"],\"trace\":[";
+        std::cout<<"],\"inspection\":{";
+        const bool Comparable=area==0&&span==0&&peakForceN>0;
+        const auto Inspection=Comparable?InspectRig(Original,Observations,peakForceN,true):RigInspection{};
+        std::cout<<"\"comparable\":"<<(Comparable?"true":"false")<<",\"peakForceN\":"<<peakForceN
+                 <<",\"status\":"<<static_cast<unsigned>(Inspection.Status)<<",\"parts\":[";
+        bool partFirst=true;
+        if(Comparable)for(const auto& Part:Inspection.Parts){
+            if(!partFirst)std::cout<<',';
+            partFirst=false;
+            std::cout<<'['<<static_cast<unsigned>(Part.Role)<<','<<Part.Condition<<','<<Part.ForceMargin<<','<<Part.BendMargin<<']';
+        }
+        std::cout<<"]},\"trace\":[";
         bool first=true;
         for(const auto& p:points){
             if(!first)std::cout<<',';
