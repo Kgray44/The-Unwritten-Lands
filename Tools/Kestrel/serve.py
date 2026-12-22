@@ -19,6 +19,8 @@ LEGACY_FIELDS = tuple(FIELDS)
 FIELDS.update({"maneuverStart": (0, 600, 0), "maneuverDuration": (0, 120, 0), "maneuverBank": (-1, 1, 0),
                "maneuverPitch": (-1, 1, 0), "recoveryDuration": (0, 120, 0), "recoveryPitch": (-1, 1, -.5),
                "flareHeight": (0, 30, 0), "flarePitch": (-1, 1, .5)})
+V2_FIELDS = tuple(FIELDS)
+FIELDS.update({"density": (.3, 1.6, 1.2), "ridgeX": (-2, 2, 0), "ridgeY": (-2, 2, 0), "exposure": (0, 1, 1)})
 HTML = pathlib.Path(__file__).with_name("lab.html")
 
 def normalize(params):
@@ -33,14 +35,14 @@ def normalize(params):
     return normalized
 
 def setup_record(run):
-    return {"schema": "kestrel-flight-setup/v2", "solverRevision": run["solverRevision"],
+    return {"schema": "kestrel-flight-setup/v3", "solverRevision": run["solverRevision"],
             "inputs": run["inputs"], "timeCapSeconds": run["timeCapSeconds"], "substepHz": run["substepHz"]}
 
 def setup_query(setup):
-    if not isinstance(setup, dict) or setup.get("schema") not in ("kestrel-flight-setup/v1", "kestrel-flight-setup/v2") or not isinstance(setup.get("inputs"), dict):
+    if not isinstance(setup, dict) or setup.get("schema") not in ("kestrel-flight-setup/v1", "kestrel-flight-setup/v2", "kestrel-flight-setup/v3") or not isinstance(setup.get("inputs"), dict):
         raise ValueError("Invalid setup")
     inputs = setup["inputs"]
-    expected = LEGACY_FIELDS if setup["schema"].endswith("/v1") else FIELDS
+    expected = LEGACY_FIELDS if setup["schema"].endswith("/v1") else V2_FIELDS if setup["schema"].endswith("/v2") else FIELDS
     if set(inputs) != set(expected) or any(type(v) not in (int, float) for v in inputs.values()):
         raise ValueError("Invalid setup values")
     normalized = normalize({k:[v] for k,v in inputs.items()})
