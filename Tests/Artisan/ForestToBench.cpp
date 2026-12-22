@@ -1,5 +1,5 @@
 #include "../../Source/UnwrittenLands/Artisan/SawTransaction.h"
-#include "../../Source/UnwrittenLands/Artisan/DugoutRecord.h"
+#include "../../Source/UnwrittenLands/Artisan/CraftDelivery.h"
 #include "../../Source/UnwrittenLands/Quartermaster/WorldRecords.h"
 #include <cstdio>
 #include <cstdlib>
@@ -56,5 +56,25 @@ int main(){
     auto hull=PlanDugout(downstream,p.Blank,carve,blank,newLive,{true,true,true});
     Check(hull.Status==CutStatus::Ready&&hull.Geometry.DryHull+hull.Geometry.DryPaddle+hull.Geometry.DryRemnants+p.RemnantDry+p.KerfDry==source.DryGrams,"one harvested trunk to hull, paddle blank and remnants");
     Check(hull.Geometry.WaterHull+hull.Geometry.WaterPaddle+hull.Geometry.WaterRemnants+p.RemnantWater+p.KerfWater==source.WaterGrams,"water conservation across stages");
+    const auto& M=hull.Geometry;
+    const PackNode remains{25,3,{M.DryRemnants+M.WaterRemnants,400000,{4600,400,300}}};
+    auto delivered=DeliverDugout(downstream,cut.Graph,p.Blank,carve,blank,newLive,{true,true,true},{3,4,true,true},remains);
+    Check(delivered.Status==CutStatus::Ready&&FindPack(delivered.Graph,21)==MaxPackNodes&&FindPack(delivered.Graph,23)!=MaxPackNodes,"actual hull custody delivered");
+    auto deniedHull=DeliverDugout(downstream,cut.Graph,p.Blank,carve,blank,newLive,{true,true,true},{3,4,true,false},remains);
+    Check(deniedHull.Graph==cut.Graph&&deniedHull.Claims==downstream,"denied delivery leaves both records unchanged");
+    auto next=delivered.Claims;
+    const std::array<StockPiece,1> side{{{24,1400,{},false,true}}};
+    Check(UpdateClaims(next,{1,7,6,4,7,ClaimStep::Reserve,24,{0,1400}},side,true)==ClaimResult::Applied,"reserve actual hull side blank");
+    Check(UpdateClaims(next,{1,8,7,4,7,ClaimStep::Stage},side,true)==ClaimResult::Applied,"stage side blank");
+    const std::array<std::uint64_t,4> afterHull{{22,23,24,25}};
+    auto pb=M.PaddleBlank;
+    PaddleOrder paddle{{1,9,8,4,7,ClaimStep::Consume},pb.Revision,26,27,DefaultPaddle(pb)};
+    auto finished=DeliverPaddle(next,delivered.Graph,pb,paddle,side,afterHull,{true,true,true},{3,5,true,true});
+    Check(finished.Status==CutStatus::Ready&&FindPack(finished.Graph,24)==MaxPackNodes&&FindPack(finished.Graph,26)!=MaxPackNodes,"actual paddle custody delivered beside hull");
+    const auto& P=finished.Craft.Geometry;
+    Check(EvaluateGraph(g).Gross[0]+EvaluateGraph(g).Gross[2]-EvaluateGraph(finished.Graph).Gross[0]-EvaluateGraph(finished.Graph).Gross[2]==
+          p.KerfDry+p.KerfWater+P.DryWaste+P.WaterWaste,"forest to complete canoe and paddle mass balance");
+    PackGraph reload;MaterialClaims ledger;
+    Check(DecodePackGraph(EncodePackGraph(finished.Graph),1,reload)&&reload==finished.Graph&&DecodeClaims(EncodeClaims(finished.Claims),1,ledger)&&ledger==finished.Claims,"final custody and claims reload");
     std::puts("PASS Artisan forest-to-bench journey: persisted lift, landing, atomic sawing, actual billet to hull and paddle");
 }
