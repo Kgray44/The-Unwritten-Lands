@@ -1,0 +1,9 @@
+# Kestrel autonomous implementation
+Base ce02ae5592b303178172d13d325e3f020dd7ea56; governing design PR #95 753e675a4ef5e213ccb6d0d608d7f992f9d27cd3. No existing Kestrel source on inspected main; keep isolated branch feature/kestrel-flight-engineering. One movement owner supplies SI world velocity and wind, applies gravity/collision once. No duplicate native movement or line solver. 
+- K01/K02: bounded authored coefficient curves, force/energy checks, timed deployment/controls; integrate production force function into portable scenario runner for matched launches/step convergence, not a separate flight implementation.
+- K05: stable physical assemblies and derived mass, CG, inertia, span, area, efficiency, structural load margins, compatible parts; three archetypes compared by polar/range.
+- K03: deterministic local air contributions from actual host input, ridge and thermal falloff, no separate clock or weather owner.
+- K04: state-based presentation outputs for wing span/hinges/fabric/loads with no authority through rendering.
+- K06: validate existing line work and generation; no new rope constraint, no duplicate release impulse.
+- K07: conservative speed/turn/descent/coverage needs, authority snapshots, recovery, performance tests and small lab consuming same simulation.
+References: NASA Glenn [lift](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/), [induced drag](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/), [L/D](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-to-lift-ratio/); FAA [Weight-Shift Control handbook](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/FAA-H-8083-5.pdf) describes pitch and roll from pilot movement. Model is a bounded fictional game flight approximation, not actual aircraft design or certification.
