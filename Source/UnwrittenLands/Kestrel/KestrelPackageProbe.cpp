@@ -1,0 +1,74 @@
+#include "KestrelPractice.h"
+#if UE_BUILD_DEVELOPMENT
+#include "../Horizon.h"
+#include "../UI/WayfinderHUD.h"
+#include "Containers/Ticker.h"
+#include "EngineUtils.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "UnrealClient.h"
+namespace {
+struct FPracticeFlightProbe
+{
+    TWeakObjectPtr<AHorizonController> PC;
+    TWeakObjectPtr<AWayfinderHUD> HUD;
+    TWeakObjectPtr<UKestrelPractice> Practice;
+    double Start=FPlatformTime::Seconds(),StepAt=0,MaxLift=0;
+    int Stage=0;
+    FVector Launch=FVector::ZeroVector;
+    FString Dir,Root,Signal;
+    bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool Tick(float){
+        TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
+        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
+        const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));
+        if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller missing"));
+        auto* C=PC->GetCharacter();if(!C||!C->GetWorld()||!C->GetCharacterMovement())return true;
+        if(Stage==0){
+            AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}if(!Island)return true;
+            if(!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
+            const auto Sample=Island->SampleEnvironment(C->GetActorLocation());if(!Sample.bValid)return true;
+            HUD->CloseFieldMenu();
+            auto* K=C->FindComponentByClass<UKestrelPractice>();if(!K){K=NewObject<UKestrelPractice>(C,NAME_None,RF_Transient);C->AddInstanceComponent(K);K->RegisterComponent();}
+            if(!K->Start(Island))return End(false,TEXT("equip"));Practice=K;
+            Launch=C->GetActorLocation()+FVector(0,0,4500);
+            if(!C->SetActorLocation(Launch,false,nullptr,ETeleportType::TeleportPhysics))return End(false,TEXT("private airborne setup"));
+            C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);C->GetCharacterMovement()->Velocity=C->GetActorForwardVector().GetSafeNormal2D()*1300;
+            if(!K->ToggleWing())return End(false,TEXT("deploy intent"));Stage=1;StepAt=Now;return true;
+        }
+        if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
+        MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
+        if(Stage==1){
+            if(Practice->OpenFraction()>=.99&&MaxLift>5.){
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE loaded open=%.3f lift=%.2f position_delta=%.2f"),Practice->OpenFraction(),MaxLift,FVector::Distance(Launch,C->GetActorLocation()));
+                if(FVector::Distance(Launch,C->GetActorLocation())<100.)return End(false,TEXT("no actual movement"));
+                const FString Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlight.png");
+                if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                Stage=2;StepAt=Now;return true;
+            }if(Now-StepAt>5.)return End(false,TEXT("wing never loaded or no physical lift"));
+        } else if(Stage==2&&Now-StepAt>.35){
+            if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;
+        } else if(Stage==3){
+            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.)return End(true,TEXT("actual airborne deployment, movement, lift and folded visuals"));
+            if(Now-StepAt>4.)return End(false,TEXT("fold timeout"));
+        }
+        return true;
+    }
+};
+}
+void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
+{
+    const TCHAR* Args=FCommandLine::Get();if(!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
+    if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
+       !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
+       !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
+       !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
+}
+#endif

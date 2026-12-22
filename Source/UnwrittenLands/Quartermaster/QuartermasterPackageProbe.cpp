@@ -1,0 +1,60 @@
+#include "QuartermasterPracticeBank.h"
+#if UE_BUILD_DEVELOPMENT
+#include "../Horizon.h"
+#include "../UI/WayfinderHUD.h"
+#include "Containers/Ticker.h"
+#include "EngineUtils.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "UnrealClient.h"
+namespace {
+struct FBankPackageProbe
+{
+    TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AQuartermasterPracticeBank> Bank;
+    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;
+    bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool Tick(float){
+        TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
+        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
+        const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));
+        if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller missing"));auto* C=PC->GetCharacter();if(!C||!C->GetCharacterMovement())return true;
+        if(!Bank.IsValid()){
+            AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}if(!Island||Now-Start<2||!C->GetCharacterMovement()->IsMovingOnGround())return true;
+            HUD->CloseFieldMenu();if(Try>=8)return End(false,TEXT("no clear level dry placement"));
+            C->SetActorRotation(FRotator(0,Try++*45.,0));Bank=AQuartermasterPracticeBank::Create(*C,*Island);
+            if(Bank.IsValid()){Stage=0;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE fixture placed"));}return true;
+        }
+        using Quartermaster::DeliveryTarget;constexpr DeliveryTarget Steps[]={DeliveryTarget::Crate,DeliveryTarget::Cradle,DeliveryTarget::WallBay,DeliveryTarget::Rail,DeliveryTarget::Drawer};
+        if(Stage==int32(UE_ARRAY_COUNT(Steps))){
+            if(!Bank->ProbeComplete()||Bank->ProbeRevision()!=5)return End(false,TEXT("custody mismatch"));
+            if(Now-StepAt<.5)return true;
+            return End(true,TEXT("five focused physical actions; crate bench, rail, coil and drawer custody"));
+        }
+        if(Stage>int32(UE_ARRAY_COUNT(Steps))||Now-StepAt>6.){
+            UE_LOG(LogTemp,Error,TEXT("QUARTERMASTER_NATIVE_PROBE target=%d focus=%d stage=%d"),int32(Steps[FMath::Min(Stage,4)]),int32(Bank->ProbeFocus()),Stage);return End(false,TEXT("focus or placement blocked"));
+        }
+        FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);const FVector P=Bank->ProbePoint(Steps[Stage]);PC->SetControlRotation((P-Eyes).Rotation());
+        if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
+            ++Stage;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
+            if(Stage==int32(UE_ARRAY_COUNT(Steps))){const FString Shot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeBank.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
+        }
+        return true;
+    }
+};
+}
+void StartQuartermasterPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
+{
+    const TCHAR* Args=FCommandLine::Get();if(!FParse::Param(Args,TEXT("GenesisQuartermasterProbe")))return;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
+    if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
+       !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Quartermaster-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
+       !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
+       !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("QUARTERMASTER_NATIVE_PROBE refused unsafe profile"));return;}
+    auto Probe=MakeShared<FBankPackageProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Root=Root;Probe->Signal=Signal;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
+}
+#endif

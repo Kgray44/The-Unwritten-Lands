@@ -1,0 +1,28 @@
+#include "../../Source/UnwrittenLands/Kestrel/MechanicalWing.h"
+#include "../../Source/UnwrittenLands/Kestrel/Assembly.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+using namespace Kestrel;
+using namespace Kestrel::Mechanical;
+void Check(bool b,const char*why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
+void CheckMesh(const MeshSet& Set){for(const auto& M:Set){Check(M.Vertices.size()<30000&&M.Indices.size()%3==0,"bounded geometry");for(const auto& V:M.Vertices)Check(V.P.Finite(4000)&&V.N.Finite(2)&&std::abs(V.N.Length()-1.)<1.e-6,"finite normalized geometry");for(auto I:M.Indices)Check(I<M.Vertices.size(),"mesh index bounds");}}
+int main(int argc,char**argv){
+    const auto R=Derive(Example(Archetype::Sparrow)).R;
+    const auto Closed=Pose(R,0),Open=Pose(R,1);Check(Closed.Valid&&Open.Valid,"valid pose");
+    Check(std::abs(Open.Leading[1][3].y-Open.Leading[0][3].y-R.SpanM*100.)<1.e-6,"full span matches actual rig");
+    double Area=0;for(std::size_t s=0;s<2;++s){Area+=std::abs(Open.Leading[s][0].y)*(Open.Leading[s][0]-Open.Trailing[s][0]).Length();for(std::size_t i=0;i<3;++i){const auto chord0=(Open.Leading[s][i]-Open.Trailing[s][i]).Length(),chord1=(Open.Leading[s][i+1]-Open.Trailing[s][i+1]).Length();Area+=(chord0+chord1)*.5*std::abs(Open.Leading[s][i+1].y-Open.Leading[s][i].y);}}
+    Check(std::abs(Area/10000.-R.AreaM2)<1.e-6,"wing planform matches flight area");
+    const auto Baseline=Wing(Closed);const auto H0=Harness(Closed);
+    double MinZ=1000,MaxY=0,MinX=1000;for(const auto& M:Baseline)for(const auto& V:M.Vertices){MinZ=std::min(MinZ,V.P.z);MaxY=std::max(MaxY,std::abs(V.P.y));MinX=std::min(MinX,V.P.x);}
+    Check(MinZ>-140&&MaxY<50&&MinX>-45,"folded frame fits back-mounted envelope");
+    for(int F=0;F<=100;++F){const auto P=Pose(R,F/100.);const auto W=Wing(P),H=Harness(P);CheckMesh(W);CheckMesh(H);for(std::size_t s=0;s<2;++s)for(std::size_t i=0;i<3;++i)Check(std::abs((P.Spars[s][i].B-P.Spars[s][i].A).Length()-(Closed.Spars[s][i].B-Closed.Spars[s][i].A).Length())<1.e-6,"rigid spar length across animation");for(std::size_t i=0;i<Sections;++i){Check(W[i].Vertices.size()==Baseline[i].Vertices.size()&&W[i].Indices==Baseline[i].Indices,"fixed wing topology");Check(H[i].Vertices.size()==H0[i].Vertices.size()&&H[i].Indices==H0[i].Indices,"fixed pack topology");}}
+    auto Calm=Pose(R,1,{20,.3,.1,1}),Gust=Pose(R,1,{600,2,.8,1}),GustLater=Pose(R,1,{600,2,.8,1.3});
+    Check(Gust.Tension>Calm.Tension&&Gust.Leading[1][3].z>Calm.Leading[1][3].z,"gust tension and frame flex");
+    Check((Skin(Gust,1,1,.5,.5)-Skin(GustLater,1,1,.5,.5)).Length()>1.e-4,"time-driven flutter");
+    for(std::size_t s=0;s<2;++s)for(std::size_t i=0;i<3;++i)Check(std::abs((Gust.Spars[s][i].B-Gust.Spars[s][i].A).Length()-(Closed.Spars[s][i].B-Closed.Spars[s][i].A).Length())<1.e-6,"gust preserves spar lengths");
+    CheckMesh(Wing(Gust));CheckMesh(Wing(GustLater));
+    Check(!Pose(R,NAN).Valid&&!Pose(R,-.01).Valid,"invalid phase rejected");
+    std::printf("Mechanical wing: full span %.2f m, area %.2f m2; folded envelope y +/- %.1f cm, bottom %.1f cm, aft %.1f cm. 101 posed meshes passed.\n",R.SpanM,Area/10000.,MaxY,MinZ,MinX);
+    if(argc>=2){std::ofstream Out(argv[1]);std::uint32_t Start=1; const bool Anim=argc==3;std::vector<int> Frames{0,35,100};if(Anim){Frames.clear();for(int I=0;I<48;++I)Frames.push_back(I);}for(int f:Frames){const double t=f/15.;const double Opening=Anim?std::clamp(t<1.05?t/1.05:(t<2.2?1.:(3.2-t)/1.),0.,1.):f/100.;const double WindGust=Anim&&t>=1.05&&t<2.2?.75+.25*std::sin(t*13.):0.;const auto P=Pose(R,Opening,Anim?VisualLoad{Opening*(210+200*WindGust),Opening*(1.+WindGust*.6),WindGust,t}:VisualLoad{});auto Parts=Wing(P),H=Harness(P);Out<<"o pose_"<<f<<'\n';for(int which=0;which<2;++which){const auto& Set=which?H:Parts;for(std::size_t g=0;g<Sections;++g){const auto& M=Set[g];Out<<"g pose_"<<f<<"_"<<which<<"_"<<g<<'\n';for(const auto& V:M.Vertices){const auto Pos=V.P+(which?Vec{}:Vec{-20,0,60+P.Lift});Out<<"v "<<Pos.x<<' '<<Pos.y<<' '<<Pos.z<<'\n';}for(std::size_t i=0;i<M.Indices.size();i+=3)Out<<"f "<<Start+M.Indices[i]<<' '<<Start+M.Indices[i+1]<<' '<<Start+M.Indices[i+2]<<'\n';Start+=static_cast<std::uint32_t>(M.Vertices.size());}}}}
+}

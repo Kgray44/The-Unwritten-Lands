@@ -207,6 +207,7 @@ private:
     double ShotTime = 0.;
     void Developer();
     void MaterialPractice();
+    int32 PracticeJournalIndex=0;
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;

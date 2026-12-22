@@ -1,6 +1,7 @@
 #include "WayfinderMenu.h"
 #include "../RunningBuild.h"
 #include "../Kestrel/KestrelPractice.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
 #include "GameFramework/Character.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
@@ -72,6 +73,13 @@ void SWayfinderMenu::Developer()
         {
             Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
+            Add(TEXT("Quartermaster delivery bank"),[this]{
+                auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();if(!Walker||!Land)return;
+                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){Bank->Destroy();Reopen(TEXT("Practice bank packed away."));return;}
+                if(AQuartermasterPracticeBank::Create(*Walker,*Land)){Session->HUD->CloseFieldMenu();return;}
+                Reopen(TEXT("Stand on level dry ground, with clear space ahead and other equipment stowed."));
+            },TEXT("Solo physical trial"));
+            Rows.Last().Hint=TEXT("Place a temporary delivery bank in front of you. Aim and use E to carry the crate, place it on the bench, build the rail, hang the coil, and store the fitting. Same authoritative custody, no world save changes.");
             Add(TEXT("Kestrel glider practice"), [this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
                 auto* Land=Session->Island();if(!Walker||!Land)return;
@@ -144,7 +152,7 @@ void SWayfinderMenu::Developer()
                 return A->SetFaceWind(A->FaceWindTarget() > .001f ? 0.f : A->DefaultFaceWind());
             }, FString::Printf(TEXT("%.1f m/s"),Island->FaceWindTarget()));
             Command(TEXT("Increase wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()+2.f); }, TEXT("+2 m/s"));
-            Command(TEXT("Decrease wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()-2.f); }, TEXT("−2 m/s"));
+            Command(TEXT("Decrease wind"), [](AIsland* A){ return A->SetFaceWind(A->FaceWindTarget()-2.f); }, TEXT("âˆ’2 m/s"));
         }
         Choice(TEXT("Rain target"), [this](int32 D){
             auto* Current = Session->Island();
@@ -196,7 +204,7 @@ void SWayfinderMenu::Inspect()
             else if (Key==TEXT("MeadowRange") || Key==TEXT("ShoreDetailDepth") || Key==TEXT("CanopyMotionDistance"))
                 Value+=TEXT(" m");
             else if (Key==TEXT("InspectFov") || Key==TEXT("EveningTurn") || Key==TEXT("MoonBearing") ||
-                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT("°");
+                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT("Â°");
             else if (Key==TEXT("SprayOnset")) Value+=TEXT(" m/s");
             FString Label = FName::NameToDisplayString(P->GetName(),false);
             if (Key==TEXT("InspectFov")) Label=TEXT("Inspect FOV");
@@ -209,11 +217,11 @@ void SWayfinderMenu::Inspect()
         if (const auto* Presence = Pawn->FindComponentByClass<UExplorerPresence>())
         {
             const auto& P = Presence->Response;
-            Values.Emplace(TEXT("Acceleration"),FString::Printf(TEXT("%.0f cm/s²"),P.Acceleration));
-            Values.Emplace(TEXT("Deceleration"),FString::Printf(TEXT("%.0f cm/s²"),P.Deceleration));
+            Values.Emplace(TEXT("Acceleration"),FString::Printf(TEXT("%.0f cm/sÂ²"),P.Acceleration));
+            Values.Emplace(TEXT("Deceleration"),FString::Printf(TEXT("%.0f cm/sÂ²"),P.Deceleration));
             Values.Emplace(TEXT("Steering friction"),FString::SanitizeFloat(P.SteeringFriction));
             Values.Emplace(TEXT("Braking drag"),FString::SanitizeFloat(P.BrakingDrag));
-            Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0f°/s"),P.TurnDegreesPerSecond));
+            Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0fÂ°/s"),P.TurnDegreesPerSecond));
         }
     const int32 WorldStart = Values.Num();
     if (const auto* Island = Session->Island())
@@ -256,7 +264,7 @@ void SWayfinderMenu::Inspect()
     Choice(TEXT("Section"),[this,FirstPages,Selected=Sheet.Group](int32 D){
         PropertyPage=FirstPages[(Selected+D+FirstPages.Num())%FirstPages.Num()];
         Show(Page);
-    },FString::Printf(TEXT("%s    ·    %d / %d"),Sheet.Name,Sheet.InGroup,Sheet.Total));
+    },FString::Printf(TEXT("%s    Â·    %d / %d"),Sheet.Name,Sheet.InGroup,Sheet.Total));
     for (int32 I=Sheet.First; I<Sheet.End; ++I)
         Add(Values[I].Key,nullptr,Values[I].Value);
     if (PropertyPage+1<Sheets.Num()) Add(TEXT("Next page"),[this]{ ++PropertyPage; Show(Page); });

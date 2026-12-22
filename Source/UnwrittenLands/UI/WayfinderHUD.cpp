@@ -20,6 +20,12 @@
 #include "GameFramework/PlayerInput.h"
 #include "TimerManager.h"
 
+#if UE_BUILD_DEVELOPMENT
+bool RunMaterialPracticePackageProbe();
+void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD);
+void StartQuartermasterPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD);
+#endif
+
 AWayfinderMode::AWayfinderMode()
 {
     HUDClass = AWayfinderHUD::StaticClass();
@@ -207,6 +213,11 @@ void AWayfinderHUD::BeginPlay()
     FieldVideo::Start();
     Session->Preferences->ReadProfile();
     Session->LoadGestureInput();
+#if UE_BUILD_DEVELOPMENT
+    if(RunMaterialPracticePackageProbe())return;
+    StartKestrelPackageProbe(OwnerPC,this);
+    StartQuartermasterPackageProbe(OwnerPC,this);
+#endif
     ConfigureDevices(FieldDeviceKeys());
     if (GetNetMode()==NM_Standalone)
         ConfigureConstruction(EKeys::E,{EKeys::E,EKeys::Slash,EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Nine,EKeys::Right});
@@ -359,7 +370,7 @@ void AWayfinderHUD::PossessionChanged(APawn*)
     CancelDevice();
     if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
     GetWorldTimerManager().ClearTimer(GestureTimer);
-    DismissNotification(TEXT("Waiting for a response…"));
+    DismissNotification(TEXT("Waiting for a responseÃ¢â‚¬Â¦"));
     WatchedCamera.Reset();
     WatchPrints();
     ReleaseMenu(true);

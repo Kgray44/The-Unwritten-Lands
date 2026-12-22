@@ -5,19 +5,30 @@
 #include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 namespace
 {
     FString JournalFolder(){return FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("MaterialPractice"));}
     enum class EJournalLoad { Missing, Loaded, Invalid };
-    EJournalLoad LoadJournal(FMaterialPracticeState& Trial)
+    TArray<FString> JournalFiles(const FString& Folder)
     {
-        TArray<FString> Files;
-        const FString Folder=JournalFolder();
-        IFileManager::Get().FindFiles(Files,*FPaths::Combine(Folder,TEXT("*.practice")),true,false);
-        if(Files.IsEmpty())return EJournalLoad::Missing;
-        Files.Sort();
-        const FString Path=FPaths::Combine(Folder,Files.Last());
+        TArray<FString> Files;IFileManager::Get().FindFiles(Files,*FPaths::Combine(Folder,TEXT("*.practice")),true,false);
+        Files.RemoveAll([](const FString& Name){
+            if(Name.Len()!=61||Name[19]!=TEXT('-')||!Name.EndsWith(TEXT(".practice")))return true;
+            for(int32 I=0;I<19;++I)if(!FChar::IsDigit(Name[I]))return true;
+            for(int32 I=20;I<52;++I)if(!FChar::IsHexDigit(Name[I]))return true;
+            return false;
+        });Files.Sort([](const FString& A,const FString& B){return A>B;});return Files;
+    }
+    EJournalLoad LoadNamedJournal(const FString& Folder,const FString& Name,FMaterialPracticeState& Trial)
+    {
+        if(Name.IsEmpty()||Name!=FPaths::GetCleanFilename(Name))return EJournalLoad::Missing;
+        const FString Path=FPaths::Combine(Folder,Name);
         const int64 Size=IFileManager::Get().FileSize(*Path);
         constexpr int64 MaxBytes=13+5*(1+Quartermaster::ItemHistoryBytes);
         TArray<uint8> Bytes;
@@ -25,10 +36,20 @@ namespace
            !FMaterialPracticeState::Decode({Bytes.GetData(),std::size_t(Bytes.Num())},Trial))return EJournalLoad::Invalid;
         return EJournalLoad::Loaded;
     }
-    bool SaveJournal(const FMaterialPracticeState& Trial)
+    EJournalLoad LoadJournal(FMaterialPracticeState& Trial)
+    {
+        const FString Folder=JournalFolder();const auto Files=JournalFiles(Folder);
+        return Files.IsEmpty()?EJournalLoad::Missing:LoadNamedJournal(Folder,Files[0],Trial);
+    }
+    FText JournalLabel(const FString& Name,int32 Index,int32 Count)
+    {
+        int64 Ticks=FCString::Atoi64(*Name.Left(19));
+        FString Date=Ticks>=0&&Ticks<=FDateTime::MaxValue().GetTicks()?FDateTime(Ticks).ToString(TEXT("%m/%d %H:%M UTC")):TEXT("Unknown time");
+        return FText::FromString(FString::Printf(TEXT("%d/%d  |  %s"),Index+1,Count,*Date));
+    }
+    bool SaveJournalTo(const FString& Folder,const FMaterialPracticeState& Trial)
     {
         const auto Data=Trial.Encode();if(Data.empty())return false;
-        const FString Folder=JournalFolder();
         auto& Platform=FPlatformFileManager::Get().GetPlatformFile();
         if(!Platform.CreateDirectoryTree(*Folder))return false;
         const FString Name=FString::Printf(TEXT("%019lld-%s"),FDateTime::UtcNow().GetTicks(),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
@@ -38,6 +59,7 @@ namespace
         // New immutable receipt, same-directory rename. Never replace an existing receipt.
         return !Platform.FileExists(*Final)&&FFileHelper::SaveArrayToFile(Bytes,*Partial)&&Platform.MoveFile(*Final,*Partial);
     }
+    bool SaveJournal(const FMaterialPracticeState& Trial){return SaveJournalTo(JournalFolder(),Trial);}
 }
 
 void SWayfinderMenu::MaterialPractice()
@@ -58,9 +80,9 @@ void SWayfinderMenu::MaterialPractice()
     Choice(TEXT("Inspect twig"),[this](int32 D){Session->MaterialPracticeState->Step(D);Show(Page,Focus);},FString::Printf(TEXT("#%llu"),Trial.Selected));
     if(const auto* H=Trial.Inspect())
     {
-        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu Â· place #%llu"),H->NaturalSource,H->Place));
-        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
-        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
+        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu Ãƒâ€šÃ‚Â· place #%llu"),H->NaturalSource,H->Place));
+        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g Ãƒâ€šÃ‚Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
+        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% Ãƒâ€šÃ‚Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
     }
     const auto Craft=[this](bool Random)
     {
@@ -78,11 +100,79 @@ void SWayfinderMenu::MaterialPractice()
         if(Trace.Status==Quartermaster::HistoryStatus::Complete)
             for(const auto& H:Trace.Events)
                 Add(H.Kind==Quartermaster::HistoryKind::Gathered?TEXT("Gathered material"):TEXT("Woven basket"),nullptr,
-                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu Â· source #%llu"),H.Item,H.NaturalSource):
-                        FString::Printf(TEXT("#%llu Â· %d exact inputs"),H.Item,int32(H.Count)));
+                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu Ãƒâ€šÃ‚Â· source #%llu"),H.Item,H.NaturalSource):
+                        FString::Printf(TEXT("#%llu Ãƒâ€šÃ‚Â· %d exact inputs"),H.Item,int32(H.Count)));
     }
-    Add(TEXT("Save practice journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
+    Add(TEXT("Save practice journal"),[this]{PracticeJournalIndex=0;Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
     Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
+    const auto Files=JournalFiles(JournalFolder());
+    if(!Files.IsEmpty()){
+        PracticeJournalIndex=FMath::Clamp(PracticeJournalIndex,0,Files.Num()-1);
+        Choice(TEXT("Browse saved practice journals"),[this](int32 D){const auto Count=JournalFiles(JournalFolder()).Num();if(Count)PracticeJournalIndex=(PracticeJournalIndex+Count+(D<0?-1:1))%Count;Show(Page,Focus);},
+            JournalLabel(Files[PracticeJournalIndex],PracticeJournalIndex,Files.Num()).ToString());
+        const FString SelectedReceipt=Files[PracticeJournalIndex];
+        Add(TEXT("Restore selected journal"),[this,SelectedReceipt]{const auto Loaded=LoadNamedJournal(JournalFolder(),SelectedReceipt,*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored the selected immutable journal. Other archives were retained."):TEXT("This journal is invalid or missing. No stock or archives were changed; choose an earlier journal.");Show(Page,Focus);});
+    }
     Add(TEXT("Reset practice stock"),[this]{Session->MaterialPracticeState->Reset();Feedback.Reset();Show(Page,Focus);});
     Add(TEXT("Back"),[this]{Back();});
 }
+
+#if UE_BUILD_DEVELOPMENT
+bool RunMaterialPracticePackageProbe()
+{
+    FString Mode,UserDir;const TCHAR* Args=FCommandLine::Get();
+    if(!FParse::Value(Args,TEXT("GenesisMaterialJournal="),Mode))return false;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
+    const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));
+    const FString Folder=FPaths::ConvertRelativePathToFull(JournalFolder());
+    TArray<FString> Leases;
+    if(!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+       !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Material-"))||
+       Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||!FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||
+       !FPaths::IsUnderDirectory(Folder,FPaths::ConvertRelativePathToFull(UserDir))||!Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence")))
+    {UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE refused unsafe profile"));return false;}
+    IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
+    if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return true;}
+    auto Practice=std::make_unique<FMaterialPracticeState>();bool Pass=false;
+    if(Mode==TEXT("Write")){
+        Practice->Selected=142;
+        Pass=JournalFiles(Folder).IsEmpty()&&Practice->Craft(false)&&SaveJournal(*Practice)&&Practice->Craft(true)&&SaveJournal(*Practice)&&JournalFiles(Folder).Num()==2;
+    }else if(Mode==TEXT("Read")){
+        const auto Files=JournalFiles(Folder);
+        Pass=Files.Num()==2&&LoadJournal(*Practice)==EJournalLoad::Loaded&&Practice->Twigs.Count==98&&Practice->Fiber.Count==6;
+        if(Pass){Practice->StepBasket(-1);const auto* B=Practice->InspectBasket();Pass=B&&B->Parents[0].Item==142;
+            if(Pass){const auto Trace=Quartermaster::TraceOrigins(*B,{Practice->Archive.data(),Practice->Count},true);Pass=Trace.Status==Quartermaster::HistoryStatus::Complete&&std::any_of(Trace.Origins.begin(),Trace.Origins.end(),[](const auto& H){return H.Item==142&&H.NaturalSource==4042;});}
+            if(Pass)Pass=LoadNamedJournal(Folder,Files[1],*Practice)==EJournalLoad::Loaded&&Practice->Twigs.Count==99&&JournalFiles(Folder).Num()==2;
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_NATIVE_PROBE %s %s folder=%s"),*Mode,Pass?TEXT("PASS"):TEXT("FAIL"),*Folder);
+    FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaterialPracticeNativeJournal,"Unwritten.Artisan.PracticeJournal",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FMaterialPracticeNativeJournal::RunTest(const FString&)
+{
+    FString UserDir;
+    const FString Folder=FPaths::ConvertRelativePathToFull(JournalFolder());
+    if(!FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest"))||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||
+       !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-"))||
+       !FPaths::IsUnderDirectory(Folder,FPaths::ConvertRelativePathToFull(UserDir))||!JournalFiles(Folder).IsEmpty()){
+        AddError(TEXT("Private fresh Wayfinder test-user-dir required; refused to write any journal."));return false;
+    }
+    auto Trial=std::make_unique<FMaterialPracticeState>();Trial->Selected=142;
+    if(!TestTrue(TEXT("Craft selected twig and save actual native journal"),Trial->Craft(false)&&SaveJournalTo(Folder,*Trial)))return false;
+    const auto First=JournalFiles(Folder);if(!TestEqual(TEXT("One immutable journal"),First.Num(),1))return false;
+    if(!TestTrue(TEXT("Craft random twig and save a new receipt"),Trial->Craft(true)&&SaveJournalTo(Folder,*Trial)))return false;
+    const auto Both=JournalFiles(Folder);if(!TestEqual(TEXT("Two preserved journals"),Both.Num(),2))return false;
+    auto Restored=std::make_unique<FMaterialPracticeState>();
+    if(!TestTrue(TEXT("Restore most recent native receipt"),LoadNamedJournal(Folder,Both[0],*Restored)==EJournalLoad::Loaded))return false;
+    Restored->StepBasket(-1);const auto* Basket=Restored->InspectBasket();
+    if(!TestTrue(TEXT("Exact older basket and remaining stock"),Basket&&Basket->Parents[0].Item==142&&Restored->Twigs.Count==98&&Restored->Fiber.Count==6))return false;
+    const auto Trace=Quartermaster::TraceOrigins(*Basket,{Restored->Archive.data(),Restored->Count},true);
+    TestTrue(TEXT("Original tree #4042"),Trace.Status==Quartermaster::HistoryStatus::Complete&&std::any_of(Trace.Origins.begin(),Trace.Origins.end(),[](const auto& H){return H.Item==142&&H.NaturalSource==4042;}));
+    TestTrue(TEXT("Restore earlier receipt without overwriting history"),LoadNamedJournal(Folder,First[0],*Restored)==EJournalLoad::Loaded&&Restored->Twigs.Count==99&&JournalFiles(Folder).Num()==2);
+    return true;
+}
+#endif

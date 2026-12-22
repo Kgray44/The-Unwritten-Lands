@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Kestrel/KestrelPractice.h"
+#include "Quartermaster/QuartermasterPracticeBank.h"
 #include "UObject/Package.h"
 #include "Character/ExplorerCrouch.h"
 #include "DiscoveryMode.h"
@@ -462,6 +463,9 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key==BoundKey(EKeys::E) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Bank=AQuartermasterPracticeBank::Find(*Walker); Bank && Bank->Interact(*Walker)) return true;
     if (Params.Key==EKeys::F11 && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWing())
