@@ -1,5 +1,5 @@
 #include "../../Source/UnwrittenLands/Artisan/SawTransaction.h"
-#include "../../Source/UnwrittenLands/Artisan/CraftDelivery.h"
+#include "../../Source/UnwrittenLands/Artisan/PhysicalCraftHistory.h"
 #include "../../Source/UnwrittenLands/Quartermaster/WorldRecords.h"
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +74,24 @@ int main(){
     const auto& P=finished.Craft.Geometry;
     Check(EvaluateGraph(g).Gross[0]+EvaluateGraph(g).Gross[2]-EvaluateGraph(finished.Graph).Gross[0]-EvaluateGraph(finished.Graph).Gross[2]==
           p.KerfDry+p.KerfWater+P.DryWaste+P.WaterWaste,"forest to complete canoe and paddle mass balance");
+    // Every material artifact, including multiple outputs, retains the
+    // measured natural source through the actual physical transactions.
+    ItemHistory trunk{1,1000,20,70,1,3000,4000,9,HistoryKind::Gathered};
+    trunk.Facts={KnownMass|KnownLength|KnownMoisture,2100000,4600,200000,0};
+    const std::array<OutputHistorySpec,2> sawn{{{21,1001,71,{KnownLength,0,4600,0,0}},{22,1002,72,{}}}};
+    auto sawHistory=BindPhysicalCraftHistory(cut,landing.Graph,trunk,{1,500,2,3,9},sawn,true,true);
+    Check(sawHistory.Ready&&sawHistory.History.Count==2,"actual sawn billet and remainder share trunk lineage");
+    const std::array<OutputHistorySpec,3> carvedHist{{{23,1003,73,{}},{24,1004,71,{KnownLength,0,1400,0,0}},{25,1005,72,{}}}};
+    auto hullHistory=BindPhysicalCraftHistory(delivered,cut.Graph,sawHistory.History.Events[0],{1,501,3,3,9},carvedHist,true,true);
+    Check(hullHistory.Ready&&hullHistory.History.Events[1].Item==24,"hull and side blank inherit sawn source");
+    const std::array<OutputHistorySpec,2> paddleHist{{{26,1006,74,{KnownLength,0,1400,0,0}},{27,1007,72,{}}}};
+    auto paddleHistory=BindPhysicalCraftHistory(finished,delivered.Graph,hullHistory.History.Events[1],{1,502,4,3,9},paddleHist,true,true);
+    Check(paddleHistory.Ready&&paddleHistory.History.Events[0].Parents[0]==ItemRef{24,1004},"actual paddle links exact side blank");
+    const std::array<ItemHistory,3> ancestors{{trunk,sawHistory.History.Events[0],hullHistory.History.Events[1]}};
+    auto forest=TraceHistory(paddleHistory.History.Events[0],ancestors,true);
+    Check(forest.Status==HistoryStatus::Complete&&forest.Events.size()==4&&forest.Events[0].NaturalSource==4000&&forest.Events[2].Item==24,"final canoe paddle knows original tree and every material transformation");
+    auto wrong=paddleHist;wrong[0].Item=27;
+    Check(!BindPhysicalCraftHistory(finished,delivered.Graph,hullHistory.History.Events[1],{1,502,4,3,9},wrong,true,true).Ready,"invalid lineage prevents joint physical commit");
     PackGraph reload;MaterialClaims ledger;
     Check(DecodePackGraph(EncodePackGraph(finished.Graph),1,reload)&&reload==finished.Graph&&DecodeClaims(EncodeClaims(finished.Claims),1,ledger)&&ledger==finished.Claims,"final custody and claims reload");
     std::puts("PASS Artisan forest-to-bench journey: persisted lift, landing, atomic sawing, actual billet to hull and paddle");

@@ -10,6 +10,7 @@ struct CraftDeliveryPlan
     Quartermaster::MaterialClaims Claims{};
     Quartermaster::PackGraph Graph{};
     Artifact Craft{};
+    Quartermaster::PackTransform Transform{};
 };
 struct BenchCustody
 {
@@ -48,7 +49,7 @@ inline CraftDeliveryPlan<PaddlePlan> DeliverPaddle(const MaterialClaims& C,const
         std::int64_t(B.LengthMm)*M.OffcutWidthMm*B.DepthMm,{B.LengthMm,M.OffcutWidthMm,B.DepthMm});
     const auto Pack=PlanPackTransform(G,T,{true,true,true,true});
     if(Pack.Status!=PackResult::Ready)return Refuse(CutStatus::Unavailable);
-    return {CutStatus::Ready,P.Claims,Pack.Graph,P};
+    return {CutStatus::Ready,P.Claims,Pack.Graph,P,T};
 }
 inline CraftDeliveryPlan<DugoutPlan> DeliverDugout(const MaterialClaims& C,const Quartermaster::PackGraph& G,
     const Billet& B,const DugoutOrder& R,std::span<const Quartermaster::StockPiece> Stock,
@@ -71,6 +72,6 @@ inline CraftDeliveryPlan<DugoutPlan> DeliverDugout(const MaterialClaims& C,const
     T.Outputs[2]=Remnant;
     const auto Pack=PlanPackTransform(G,T,{true,true,true,true});
     if(Pack.Status!=PackResult::Ready)return Refuse(CutStatus::Unavailable);
-    return {CutStatus::Ready,P.Claims,Pack.Graph,P};
+    return {CutStatus::Ready,P.Claims,Pack.Graph,P,T};
 }
 }

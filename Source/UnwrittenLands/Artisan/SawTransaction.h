@@ -15,6 +15,7 @@ struct SawTransactionPlan{
     Quartermaster::MaterialClaims Claims{};
     Quartermaster::PackGraph Graph{};
     SawProposal Material{};
+    Quartermaster::PackTransform Transform{};
 };
 // Atomic proposal joining the actual measured stock, whole-piece staged claim,
 // current physical support, and exact output custody. Core commits both
@@ -58,6 +59,6 @@ inline SawTransactionPlan PlanSawTransaction(const Quartermaster::MaterialClaims
     if(Pack.Status!=PackResult::Ready)return Refuse(CutStatus::Unavailable);
     auto Next=C;
     if(UpdateClaims(Next,R.Consume,Stock,true)!=ClaimResult::Applied)return Refuse(CutStatus::Unavailable);
-    return {CutStatus::Ready,Next,Pack.Graph,Material};
+    return {CutStatus::Ready,Next,Pack.Graph,Material,T};
 }
 }
