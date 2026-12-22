@@ -223,11 +223,11 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     LastClosingMs=(V.Z-FloorRate)*.01;
     const double Speed=(V*.01-FVector(Sample.Wind.X,Sample.Wind.Y,0.)).Size();
     const double Input=State.Equipment.Mode==Kestrel::Phase::Folding?0.:Key(EKeys::S)-Key(EKeys::W);
-    const double Trim=SurfaceControl.Step(Input,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded);
+    const double Trim=SurfaceControl.Step(Input,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2);
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
-        {Trim,Key(EKeys::D)-Key(EKeys::A),1}};
+        {Trim,Key(EKeys::D)-Key(EKeys::A),1,SurfaceControl.ExtraDrag()}};
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){
         UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(Proposal.Valid&&ClearWing(&Proposal.Next.Wing)));

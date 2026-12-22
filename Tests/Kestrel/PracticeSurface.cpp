@@ -12,7 +12,7 @@ int main(){
     for(int i=0;i<18;++i)S.Step(1,.5,13,-3,1./60,true);
     Check(S.Flaring&&S.Command>.34&&S.Deflection()>.62,"deliberate near-ground S flare");
     for(int i=0;i<90;++i)S.Step(1,.5,13,-3,1./60,true);
-    Check(!S.Flaring&&S.Spent&&std::abs(S.Command)<.001,"held flare does not repeat or balloon");
+    Check(!S.Flaring&&S.Spent&&std::abs(S.Command-S.Approach)<.001,"held flare does not repeat or balloon");
     S.Step(0,.5,13,-3,1./60,true);S.Step(1,.5,7,-3,1./60,true);
     Check(!S.Flaring,"inadequate airspeed cannot command deep flare");
     for(int i=0;i<90;++i)S.Step(0,2,13,-3,1./60,true);
@@ -20,10 +20,18 @@ int main(){
     const auto R=Derive(Example(Archetype::Sparrow)).R;
     Scenario Course{8,{13,0,-1.8},{},0,0,true};Course.InitiallyLoaded=true;
     const auto Base=Fly(R,Course,120);
+    PracticeSurface High;for(int i=0;i<90;++i)High.Step(-1,12,21,-2,1./60,true,&R);
+    const auto Prior=High.Command;
+    for(int i=0;i<15;++i)High.Step(1,4.6,21,-2,1./60,true,&R);
+    Check(std::abs(High.Command-Prior)<.001&&!High.Flaring,"arming at high speed preserves approach trim rather than ballooning");
+    for(int i=0;i<18;++i)High.Step(1,.5,21,-2,1./60,true,&R);
+    Check(High.Flaring&&High.Deflection()>.60&&High.Command<0&&High.ExtraDrag()>.1,"high speed flare adds actual drag while compensating lift");
+    const auto D=Forces(R,{13,0,-1.8},{},1.2,{0,0,0},1,.15);const auto N=Forces(R,{13,0,-1.8},{},1.2,{0,0,0},1.);
+    Check(D.Valid&&D.DragN>N.DragN&&D.Total.Dot({13,0,-1.8})<N.Total.Dot({13,0,-1.8}),"flap drag dissipates real energy");
     PracticeSurface F;double FlareAt=-1,Peak=0;
     auto Pilot=[&](double t,Vec x,Vec v,Controls c){
         const double input=x.z<4?1.:0.;
-        c.Pitch=F.Step(input,x.z,v.Length(),v.z,1./120,true);
+        c.Pitch=F.Step(input,x.z,v.Length(),v.z,1./120,true,&R,1.2);c.FlapDrag=F.ExtraDrag();
         if(F.Flaring&&FlareAt<0)FlareAt=t;
         Peak=std::max(Peak,F.Deflection());
         return c;

@@ -2,32 +2,47 @@
 #include "PracticeLaunch.h"
 #include "Aero.h"
 namespace Kestrel {
+// Maximum effective incidence at a controlled load. This does not clamp
+// physical velocity or force: the pilot's camber/trim command is limited
+// before the existing aerodynamic solver evaluates the actual air state.
+inline double FlareTrimLimit(const Rig& R,double Speed,double Density)
+{
+    if(!ValidRig(R)||!std::isfinite(Speed)||Speed<1||!std::isfinite(Density)||Density<.3||Density>1.6)return -.28;
+    const double CL=1.42*R.MassKg*Gravity/(.5*Density*Speed*Speed*R.AreaM2);
+    double L=0.,H=.252;
+    for(int I=0;I<24;++I){const double M=(L+H)*.5;if(Evaluate(R.Curve,M).CL<=CL)L=M;else H=M;}
+    return std::clamp((L-.14)/.32,-.28,.36);
+}
 // Game-practice variable-camber control. The established solver's pitch
-// channel represents effective trim rather than the visible rigid spine angle.
-// Positive deflection lowers the actual trailing edge; no extra energy,
-// velocity, gravity or landing authority is introduced.
+// channel represents effective trim, not visible rigid spine angle. The
+// actual flap carries drag; trim compensation limits excess lift at speed.
 struct PracticeSurface
 {
-    double Command=0,FlareRemaining=0;
-    bool Flaring=false,Spent=false;
-    void Reset(){Command=0;FlareRemaining=0;Flaring=Spent=false;}
-    double Deflection()const{return Command<0?Command/.28*(18.*Pi/180.):Command/.36*(38.*Pi/180.);}
-    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded)
+    double Command=0,FlareRemaining=0,Approach=0,Angle=0;
+    bool Flaring=false,Spent=false,LandingArmed=false;
+    void Reset(){Command=FlareRemaining=Approach=Angle=0;Flaring=Spent=LandingArmed=false;}
+    double Deflection()const{return Angle;}
+    double ExtraDrag()const{return .16*Smooth01(std::max(0.,Angle)/(38.*Pi/180.));}
+    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2)
     {
         if(!std::isfinite(Input)||!std::isfinite(HeightM)||!std::isfinite(AirspeedMs)||!std::isfinite(SinkMs)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0;}
         const bool Held=Input>.5,Near=Loaded&&HeightM>0&&HeightM<5.;
-        if(!Held||!Loaded){Spent=false;FlareRemaining=0;}
-        // Holding S near ground arms a short flare at predicted contact, not
-        // at arbitrary height. A one-shot dwell prevents a prolonged flare
-        // ballooning into a stall. No energy is added to the solver.
+        if(!Held||!Loaded){Spent=LandingArmed=false;FlareRemaining=0;}
+        // The first version immediately changed W trim to neutral when S
+        // armed a flare. At 21 m/s this doubled lift and ballooned/stalled.
+        // Freeze the already stable approach command until contact is imminent.
+        if(Held&&Near&&!LandingArmed){LandingArmed=true;Approach=Command;}
         if(Held&&Near&&!Spent&&AirspeedMs>8.5&&SinkMs<-.15&&
            (HeightM<=.65||HeightM/std::max(.5,-SinkMs)<=.36)){
             Spent=true;FlareRemaining=.42;
         }
         if(!Held||!Loaded||AirspeedMs<=8.5||HeightM<=0)FlareRemaining=0;
         Flaring=FlareRemaining>0.;
-        const double Target=Flaring?.36:Near&&Held?0.:PracticePitch(Input);
-        Command+=(Target-Command)*(1.-std::exp(-15.*Dt));
+        const double Limit=R?FlareTrimLimit(*R,AirspeedMs,Density):.36;
+        const double Target=Flaring?std::min(.36,Limit):LandingArmed?Approach:PracticePitch(Input);
+        const double Visual=Flaring?38.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
+        const double Blend=1.-std::exp(-15.*Dt);
+        Command+=(Target-Command)*Blend;Angle+=(Visual-Angle)*Blend;
         Command=std::clamp(Command,-.28,.36);
         FlareRemaining=std::max(0.,FlareRemaining-Dt);
         return Command;

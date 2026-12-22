@@ -31,7 +31,9 @@ struct FPracticeFlightProbe
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false;
-    double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0;
+    double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0,FlareArmZ=0,MaxFlareRise=0,MinFlareSpeed=1e9;
+    FVector LastAirVelocity=FVector::ZeroVector;
+    double TouchdownVz=0,TouchdownNormal=0;
     FVector CourseStart{},CourseHeading{},CourseTakeoff{},CourseDeckCenter{};
     TWeakObjectPtr<AActor> LaunchPlatform;
     TWeakObjectPtr<AIsland> CourseIsland;
@@ -80,7 +82,7 @@ struct FPracticeFlightProbe
         M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
-        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=0;
+        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
         CruiseStart=C->GetWorld()->GetTimeSeconds();Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
@@ -119,6 +121,7 @@ struct FPracticeFlightProbe
         }
         if(Stage==23){
             const auto V=M->Velocity;const double Dt=FMath::Clamp(T-CruiseLast,0.,.25);CruiseLast=T;
+            if(M->IsFalling())LastAirVelocity=V;
             const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
@@ -127,8 +130,13 @@ struct FPracticeFlightProbe
                 MaxVisibleFlap=FMath::Max(MaxVisibleFlap,Practice->FlapDegrees());MinVisibleFlap=FMath::Min(MinVisibleFlap,Practice->FlapDegrees());
                 if(MaxSpinePitch>.3)return End(false,TEXT("rigid spine pitched instead of moving flaps"));
                 if(FlareProbe&&!FlareRequested&&Practice->HeightAboveTerrainM()>0&&Practice->HeightAboveTerrainM()<4.8){
-                    ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);FlareRequested=true;FlareInputAt=T;
+                    ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);FlareRequested=true;FlareInputAt=T;FlareArmZ=C->GetActorLocation().Z;
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE input S at height %.2f speed %.2f"),Practice->HeightAboveTerrainM(),V.Size2D()*.01);
+                }
+                if(FlareRequested){
+                    MaxFlareRise=FMath::Max(MaxFlareRise,C->GetActorLocation().Z-FlareArmZ);
+                    MinFlareSpeed=FMath::Min(MinFlareSpeed,Practice->FieldReadout().AirspeedMs);
+                    if(MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("landing flare ballooned or stalled"));
                 }
                 if(FlareRequested&&Practice->Flaring()&&Practice->FlapDegrees()>15.){
                     FlareSeen=true;
@@ -162,6 +170,8 @@ struct FPracticeFlightProbe
                 const double Along=FVector::DotProduct(C->GetActorLocation()-CourseDeckCenter,CourseHeading);
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE ground mode=%d walkable=%d deck=%d dry=%d terrain=%d floor=%s expected_z=%.2f drop=%.2f along=%.2f contact=%s"),int(M->MovementMode),int(Floor.IsWalkableFloor()),int(Deck),int(Dry),int(Terrain),*Foot.ToCompactString(),Land.FloorZ,Drop,Along,*GetNameSafe(Floor.HitResult.GetActor()));
                 if(!M->IsMovingOnGround()||!Floor.IsWalkableFloor()||Deck||!Dry||!Terrain||Drop<=0.||Along<=650.)return End(false,TEXT("cruise did not establish walkable dry terrain contact outside deck"));
+                TouchdownVz=LastAirVelocity.Z*.01;TouchdownNormal=FVector::DotProduct(LastAirVelocity,Floor.HitResult.ImpactNormal)*.01;
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_TOUCHDOWN wing=%d flare=%d last_vertical_ms=%.3f last_normal_ms=%.3f balloon_cm=%.2f min_flare_speed=%.2f"),int(CruiseWing),int(FlareRequested),TouchdownVz,TouchdownNormal,MaxFlareRise,MinFlareSpeed);
                 if(!CruiseWing){
                     ReleaseKey(PC->BoundKey(EKeys::W));
                     BaseRange=Dist;BaseTime=T-AirStart;CruiseWing=true;
@@ -185,6 +195,7 @@ struct FPracticeFlightProbe
                 if(MinVisibleFlap>-10.||MaxSpinePitch>.3)return End(false,TEXT("native trailing edge did not articulate with fixed spine"));
                 if(FlareProbe){
                     if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
+                    if(FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare touchdown too hard or insufficient control"));
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, rigid spine %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
                 }
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));

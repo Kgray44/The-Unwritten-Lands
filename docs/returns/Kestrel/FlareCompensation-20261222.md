@@ -1,0 +1,7 @@
+# Flight-tested flare compensation, revision after build 195
+
+Build 195 passed native fixed spine and actual moving flaps, but the offscreen flare exposed a real control defect: releasing W and arming S at 4.59 m while flying at 21 m/s airspeed changed trim to neutral immediately. Lift peaked over 2300 N, the explorer ballooned and stalled, then landed at about -10.4 m/s vertical speed. This is not a smooth landing. The package was deliberately held from publication and preserved under the normal D: evidence area; 194 remains live.
+
+The correction preserves the existing approach command when S is armed, waits for imminent contact relative to the terrain, and uses the actual rig polar and dynamic pressure to limit effective flare trim to a sensible load at high airspeed. Flaps visibly deploy independently of trim compensation; their additional drag opposes the air-relative velocity in the same force solver, with no extra energy or direct velocity writes. Normal laboratory and unflared flights use zero extra flap drag.
+
+The portable 13 m/s matched flat-landing fixture now reaches -0.769 m/s versus -2.021 m/s without flare, and an explicit 21 m/s approaching/arming case checks that the command does not jump, high-speed flare drag dissipates energy and effective trim is limited. Native flare must now demonstrate visible flaps and fixed spine, no balloon greater than 1.5 m or stall after arming, actual dry terrain contact and absolute pre-contact vertical velocity <=2.5 m/s; terrain-normal impact velocity is logged. Native confirmation pending.

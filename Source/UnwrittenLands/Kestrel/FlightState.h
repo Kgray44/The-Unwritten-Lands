@@ -74,7 +74,7 @@ inline bool StepDeployment(Session& S,const Rig& R,double Dt,Access A)
     }
     return true;
 }
-struct Controls{double Pitch=0,Bank=0,Assist=1;};
+struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0;};
 inline double Wrap(double a){return std::remainder(a,2*Pi);}
 inline double Toward(double From,double To,double Step){return From+std::clamp(To-From,-Step,Step);}
 inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Input,double Dt)

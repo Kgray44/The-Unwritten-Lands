@@ -83,9 +83,9 @@ struct ForceSample{
     Vec Lift{},Drag{},Total{},Acceleration{};
 };
 inline double Smooth01(double t){t=std::clamp(t,0.,1.);return t*t*(3.-2.*t);}
-inline ForceSample Forces(const Rig& R,Vec Velocity,Vec Wind,double Density,Attitude A,double Open){
+inline ForceSample Forces(const Rig& R,Vec Velocity,Vec Wind,double Density,Attitude A,double Open,double FlapDrag=0.){
     if(!ValidRig(R)||!Velocity.Finite(200)||!Wind.Finite(100)||!ValidAttitude(A)||
-       !std::isfinite(Density)||Density<.3||Density>1.6||!std::isfinite(Open)||Open<0||Open>1)return {};
+       !std::isfinite(Density)||Density<.3||Density>1.6||!std::isfinite(Open)||Open<0||Open>1||!std::isfinite(FlapDrag)||FlapDrag<0||FlapDrag>.35)return {};
     const auto U=Velocity-Wind;const auto V=U.Length();
     if(V>200)return {};
     ForceSample F;F.Valid=true;F.SpeedMs=V;
@@ -104,7 +104,7 @@ inline ForceSample Forces(const Rig& R,Vec Velocity,Vec Wind,double Density,Atti
     F.CL=C.CL*LiftBlend;
     if(P<1.e-8)F.CL=0;
     const auto AR=R.SpanM*R.SpanM/R.AreaM2;
-    F.CD=C.CD*LiftBlend+.65*(1-LiftBlend);
+    F.CD=C.CD*LiftBlend+.65*(1-LiftBlend)+FlapDrag;
     if(!R.Curve.TotalDrag)F.CD+=F.CL*F.CL/(Pi*R.Efficiency*AR);
     F.LiftN=F.PressurePa*F.AreaM2*F.CL;F.DragN=F.PressurePa*F.AreaM2*F.CD;
     if(P>=1.e-8)F.Lift=Projection*(F.LiftN/P);

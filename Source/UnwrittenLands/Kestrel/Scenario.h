@@ -67,22 +67,23 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
             const auto Wind=Sample(X,T,S.Wind);
             const auto BeforeOpen=State.Open;
             if(!StepDeployment(State,R,Dt,Air))return {};
-            A=Control(R,A,V,Wind,ControlsAt(T,X,V,{S.Pitch,S.Bank,1}),Dt);
+            const auto Input=ControlsAt(T,X,V,{S.Pitch,S.Bank,1});
+            A=Control(R,A,V,Wind,Input,Dt);
             const double Open=(BeforeOpen+State.Open)*.5;
-            const auto F0=Forces(R,V,Wind,S.Density,A,Open);
+            const auto F0=Forces(R,V,Wind,S.Density,A,Open,Input.FlapDrag);
             if(!F0.Valid)return {};
             const Vec GravityA{0,0,-Gravity};
             auto VM=V+(F0.Acceleration+GravityA)*(Dt*.5);
             // Bounded fixed-point midpoint correction keeps force and
             // velocity evaluation consistent during sharp incidence changes.
             // No unbounded solve, no extra force application.
-            auto F=Forces(R,VM,Wind,S.Density,A,Open);
+            auto F=Forces(R,VM,Wind,S.Density,A,Open,Input.FlapDrag);
             if(!F.Valid)return {};
             for(int Iter=0;Iter<3;++Iter){
                 const auto Correct=V+(F.Acceleration+GravityA)*(Dt*.5);
                 if((Correct-VM).Length()<1e-7)break;
                 VM=Correct;
-                F=Forces(R,VM,Wind,S.Density,A,Open);
+                F=Forces(R,VM,Wind,S.Density,A,Open,Input.FlapDrag);
                 if(!F.Valid)return {};
             }
             const auto VN=V+(F.Acceleration+GravityA)*Dt;

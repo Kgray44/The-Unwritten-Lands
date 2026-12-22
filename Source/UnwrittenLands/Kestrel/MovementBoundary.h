@@ -38,7 +38,7 @@ inline MovementProposal ProposeMovement(const Rig& R,const MovementState& S,cons
     if(!StepDeployment(N.Equipment,R,F.Delta,F.Allowed))return {};
     const auto V=F.VelocityCmS*.01;
     N.Wing=Control(R,N.Wing,V,F.WindMs,F.Input,F.Delta);
-    const auto Aero=Forces(R,V,F.WindMs,F.Density,N.Wing,N.Equipment.Open);
+    const auto Aero=Forces(R,V,F.WindMs,F.Density,N.Wing,N.Equipment.Open,F.Input.FlapDrag);
     if(!Aero.Valid)return {};
     N.LastFrame=F.Frame;N.NextSeconds=F.Seconds+F.Delta;
     return {true,N,Aero.Acceleration*100.,Aero};
