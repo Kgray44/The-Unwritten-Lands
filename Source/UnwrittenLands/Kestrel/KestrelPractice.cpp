@@ -75,7 +75,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     Movement->AddTickPrerequisiteComponent(this);
     SetComponentTickEnabled(true);
     ShowWing();
-    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),TEXT("Glider practice armed. Jump from high ground, F11 deploys/folds. W/S pitch, A/D bank."));
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider practice armed. Jump from high ground, %s deploys/folds. W/S pitch, A/D bank."),*PC->KeyLabel(EKeys::F4)));
     UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE armed"));
     return true;
 }

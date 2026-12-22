@@ -101,7 +101,7 @@ void SWayfinderMenu::Developer()
                 if(Practice->Start(Land)){Session->HUD->CloseFieldMenu();return;}
                 Reopen(TEXT("Return to your solo explorer and stow other tools first."));
             },TEXT("Solo trial"));
-            Rows.Last().Hint=TEXT("Equip a practice glider. Jump from high ground, F11 deploys or folds; W/S pitches, A/D banks. Not part of the persistent inventory yet.");
+            Rows.Last().Hint=FString::Printf(TEXT("Equip a practice glider. Jump from high ground, %s deploys or folds; W/S pitches, A/D banks. Change this key in Settings > Keybinds > Travel."),*Session->PC->KeyLabel(EKeys::F4));
             Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));
             Rows.Last().Hint=TEXT("Tune waves, wind, light, sound and the field book. Restore each group separately during this visit.");
         }

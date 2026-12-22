@@ -4,6 +4,11 @@
 #include "../UI/WayfinderHUD.h"
 #include "Containers/Ticker.h"
 #include "EngineUtils.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "InputKeyEventArgs.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -22,6 +27,20 @@ struct FPracticeFlightProbe
     FVector Launch=FVector::ZeroVector;
     FString Dir,Root,Signal;
     bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool PressDeployThroughViewport()
+    {
+        if(!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return false;
+        auto* ViewportClient=PC->GetGameInstance()->GetGameViewportClient();
+        if(!ViewportClient||!ViewportClient->Viewport)return false;
+        auto& Mapper=IPlatformInputDeviceMapper::Get();
+        const auto Device=Mapper.GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
+        const auto Key=PC->BoundKey(EKeys::F4);
+        const bool Fullscreen=ViewportClient->Viewport->IsFullscreen();
+        const bool Consumed=ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Pressed,1.f,-1,Device,false,ViewportClient->Viewport));
+        ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,Device,false,ViewportClient->Viewport));
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_INPUT key=%s consumed=%d fullscreen_changed=%d"),*Key.ToString(),Consumed,int(Fullscreen!=ViewportClient->Viewport->IsFullscreen()));
+        return Consumed&&Fullscreen==ViewportClient->Viewport->IsFullscreen();
+    }
     void SampleMotion(double Now)
     {
         if(MotionShots>=32||Now-LastMotionAt<.12||FScreenshotRequest::IsScreenshotRequested())return;
@@ -47,7 +66,7 @@ struct FPracticeFlightProbe
             Launch=C->GetActorLocation()+FVector(0,0,4500);
             if(!C->SetActorLocation(Launch,false,nullptr,ETeleportType::TeleportPhysics))return End(false,TEXT("private airborne setup"));
             C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);C->GetCharacterMovement()->Velocity=C->GetActorForwardVector().GetSafeNormal2D()*1300;
-            if(!K->ToggleWing())return End(false,TEXT("deploy intent"));Stage=1;StepAt=Now;return true;
+            if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressDeployThroughViewport()||K->FieldReadout().Mode!=Kestrel::ReadoutMode::Opening)return End(false,TEXT("default viewport deploy intent"));Stage=1;StepAt=Now;return true;
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
@@ -65,7 +84,12 @@ struct FPracticeFlightProbe
             const bool Captured=IFileManager::Get().FileExists(*Shot);
             if(!Captured&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
             if(Now-StepAt>3.&&!Captured)return End(false,TEXT("loaded wing photograph missing"));
-            if(Now-StepAt>.85&&Captured){if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;}
+            if(Now-StepAt>.85&&Captured){
+                FString Reason;
+                if(!PC->BindLocalKey(EKeys::F4,EKeys::Q,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::Q||!PressDeployThroughViewport()||
+                   Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::Folding)return End(false,TEXT("remapped viewport fold intent"));
+                Stage=3;StepAt=Now;
+            }
         } else if(Stage==3){
             if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));Stage=4;StepAt=Now;}
             if(Stage==3&&Now-StepAt>4.)return End(false,TEXT("fold timeout"));

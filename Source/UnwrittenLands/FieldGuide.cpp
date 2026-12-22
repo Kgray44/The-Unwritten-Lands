@@ -157,8 +157,8 @@ void AWaymarkHUD::DrawHUD()
         const bool Flying=Flight.Mode==ReadoutMode::Flying||Flight.Mode==ReadoutMode::Opening;
         const FString State=Ground?TEXT("SPARROW  /  Packed"):Ready?TEXT("SPARROW  /  Ready to deploy"):
             Folding?TEXT("SPARROW  /  Folding"):Flight.Mode==ReadoutMode::Opening?TEXT("SPARROW  /  Opening"):TEXT("SPARROW  /  In flight");
-        const FString Cue=Ground?TEXT("Jump from high ground into clear air.") : Ready?TEXT("F11  Deploy"):
-            Folding?TEXT("Returning to packed position") : FString::Printf(TEXT("F11  Fold    |    %s/%s  Pitch    |    %s/%s  Bank"),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
+        const FString Cue=Ground?TEXT("Jump from high ground into clear air.") : Ready?FString::Printf(TEXT("%s  Deploy"),*Key(EKeys::F4)):
+            Folding?TEXT("Returning to packed position") : FString::Printf(TEXT("%s  Fold    |    %s/%s  Pitch    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
         const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
             Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
         const float DX=FMath::Max(300.f,FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12))+54.f);

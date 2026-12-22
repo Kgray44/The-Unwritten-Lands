@@ -56,6 +56,7 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::D,TEXT("Right"),TEXT("Travel")},
         {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
         {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
+        {EKeys::F4,TEXT("Deploy / fold glider"),TEXT("Travel")},
         {EKeys::C,TEXT("Toggle crouch"),TEXT("Travel")},
         {EKeys::G,TEXT("Field actions"),TEXT("Travel")},
         {EKeys::V,TEXT("Perspective"),TEXT("View")},
@@ -133,7 +134,7 @@ bool AllowedBinding(const FKey& Key)
     // Keep system shortcuts, console, menu navigation and recovery independent.
     const FString Name=Key.ToString();
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
-        Key==EKeys::F5 || Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        Key==EKeys::F4 || Key==EKeys::F5 || Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
             Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End || Key==EKeys::PageUp)) ||
@@ -466,7 +467,7 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
     if (Params.Key==BoundKey(EKeys::E) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Bank=AQuartermasterPracticeBank::Find(*Walker); Bank && Bank->Interact(*Walker)) return true;
-    if (Params.Key==EKeys::F11 && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+    if (Params.Key==BoundKey(EKeys::F4) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWing())
                 return true;
