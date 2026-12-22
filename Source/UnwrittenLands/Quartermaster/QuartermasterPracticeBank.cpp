@@ -1,4 +1,7 @@
 #include "QuartermasterPracticeBank.h"
+#include "CoilPresentation.h"
+#include "ProceduralMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "../Horizon.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "GameFramework/Character.h"
@@ -20,6 +23,7 @@ AQuartermasterPracticeBank::AQuartermasterPracticeBank()
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Board(TEXT("/Engine/BasicShapes/Cube.Cube"));Cube=Board.Object;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Round(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));Cylinder=Round.Object;
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Stain(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));Finish=Stain.Object;
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Weave(TEXT("/Game/UnwrittenLands/Characters/M_TrailCanvas.M_TrailCanvas"));Canvas=Weave.Object;
 }
 AQuartermasterPracticeBank* AQuartermasterPracticeBank::Find(ACharacter& Player)
 {
@@ -70,15 +74,28 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
     Bindings.WallBay=Anchor(Root,{30,72,105});Piece(Bindings.WallBay,{0,0,0},{9,66,90},Wood);
     Bindings.Drawer=Anchor(Root,{-27,0,62});Piece(Bindings.Drawer,{0,0,0},{21,66,17},Wood);Piece(Bindings.Drawer,{-14,0,0},{7,24,5},Brass);
     Bindings.CrateVisual=Anchor(Bindings.Pad,{0,0,0});CrateMesh=Piece(Bindings.CrateVisual,{0,0,16},{48,48,32},Wood);
-    for(double Y:{-24.,24.})Piece(Bindings.CrateVisual,{0,Y,17},{48,5,32},Iron,false);
+    for(double Y:{-24.,24.}){Piece(Bindings.CrateVisual,{0,Y,17},{48,5,32},Iron,false);for(double Z:{7.,16.,25.})Piece(Bindings.CrateVisual,{0,Y*1.015,Z},{46,.65,.8},FColor(71,46,30),false);}
+    for(double X:{-16.,0.,16.})Piece(Bindings.CrateVisual,{X,0,1},{4,47,2},Pale,false);
     Bindings.LidVisual=Anchor(Bindings.CrateVisual,{0,0,33});Piece(Bindings.LidVisual,{0,0,0},{51,51,6},Pale,false);
     Bindings.BoardAndPegsVisual=Anchor(Bindings.CrateVisual,{0,0,27});Piece(Bindings.BoardAndPegsVisual,{0,0,4},{38,12,4},Pale,false);Piece(Bindings.BoardAndPegsVisual,{0,14,5},{7,7,10},Pale,false);Piece(Bindings.BoardAndPegsVisual,{14,14,5},{7,7,10},Pale,false);
     Bindings.CrateSpareAnchor=Anchor(Bindings.CrateVisual,{-12,-9,31});Bindings.DrawerSpareAnchor=Anchor(Bindings.Drawer,{-15,20,14});
     Bindings.SpareVisual=Anchor(Bindings.CrateSpareAnchor,{0,0,0});Piece(Bindings.SpareVisual,{0,0,0},{9,9,7},Brass,false,true);
     Bindings.RailVisual=Anchor(Bindings.WallBay,{-12,0,14});RailMesh=Piece(Bindings.RailVisual,{0,0,0},{10,57,9},Pale);
-    for(double Y:{-19.,0.,19.})Piece(Bindings.RailVisual,{-7,Y,0},{17,7,9},Iron,false);
+    for(double Y:{-19.,0.,19.}){auto* Peg=Piece(Bindings.RailVisual,{-8,Y,0},{7,7,19},Pale,false,true);Peg->SetRelativeRotation(FRotator(90,0,0));}
     Bindings.RailLineAnchor=Anchor(Bindings.RailVisual,{-20,0,-20});Bindings.LineVisual=Anchor(Bindings.RailLineAnchor,{0,0,0});
-    LineMesh=Piece(Bindings.LineVisual,{0,0,0},{13,25,31},Rope,true,true);for(double Z:{-10.,0.,10.})Piece(Bindings.LineVisual,{0,0,Z},{16,29,6},Rope,false,true);
+    const auto Coil=Quartermaster::CoilFor(Delivery->Snapshot().LineMillimeters);
+    if(!Coil.Valid)return false;
+    LineMesh=NewObject<UBoxComponent>(this,NAME_None,RF_Transient);AddInstanceComponent(LineMesh);LineMesh->SetupAttachment(Bindings.LineVisual);LineMesh->SetBoxExtent(FVector(Coil.HalfWidthCm,Coil.OuterRadiusCm,Coil.OuterRadiusCm));
+    LineMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);LineMesh->SetCollisionResponseToAllChannels(ECR_Ignore);LineMesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);LineMesh->RegisterComponent();
+    auto* RopeMesh=NewObject<UProceduralMeshComponent>(this,NAME_None,RF_Transient);AddInstanceComponent(RopeMesh);RopeMesh->SetupAttachment(Bindings.LineVisual);RopeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);RopeMesh->RegisterComponent();
+    TArray<FVector> V,N;TArray<FVector2D> UV;TArray<int32> Tri;TArray<FLinearColor> Colors;TArray<FProcMeshTangent> Tangents;
+    const auto Point=[&](std::size_t I){const auto P=Coil.Points[I];return FVector(P.X,P.Y,P.Z);};constexpr int Sides=8;
+    for(std::size_t I=0;I<Coil.Points.size();++I){const FVector P=Point(I),Dir=(Point(FMath::Min(I+1,Coil.Points.size()-1))-Point(I?I-1:0)).GetSafeNormal();
+        const FVector U=FVector::CrossProduct(Dir,FVector::ForwardVector).GetSafeNormal(),W=FVector::CrossProduct(Dir,U).GetSafeNormal();
+        for(int J=0;J<Sides;++J){const double A=2.*PI*J/Sides;const FVector Normal=U*FMath::Cos(A)+W*FMath::Sin(A);V.Add(P+Normal*Coil.RopeRadiusCm);N.Add(Normal);UV.Add({double(I)*.04,double(J)/Sides});Colors.Add(FLinearColor::FromSRGBColor(Rope));Tangents.Emplace(Dir,false);}
+        if(I){const int32 Base=int32(I*Sides);for(int J=0;J<Sides;++J){const int32 K=(J+1)%Sides;Tri.Append({Base-Sides+J,Base+K,Base-Sides+K,Base-Sides+J,Base+J,Base+K});}}
+    }
+    RopeMesh->CreateMeshSection_LinearColor(0,V,Tri,N,UV,Colors,Tangents,false,false);if(Canvas)RopeMesh->SetMaterial(0,Canvas);else if(Finish){if(auto* Mat=UMaterialInstanceDynamic::Create(Finish,RopeMesh)){Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Rope));RopeMesh->SetMaterial(0,Mat);}}
     auto PlayerAnchor=[&](FVector Offset){auto* C=NewObject<USceneComponent>(&Player,NAME_None,RF_Transient);Player.AddInstanceComponent(C);C->SetupAttachment(Player.GetRootComponent());C->SetRelativeLocation(Offset);C->RegisterComponent();return C;};
     Hands=PlayerAnchor({52,0,10});Belt=PlayerAnchor({-7,36,-16});Refresh();return true;
 }
@@ -117,7 +134,7 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 {
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
     ++Frame;const auto Offer=Delivery->PaintOffer(Focus(),Frame);bOffer=Offer.Visible;
-    if(bOffer&&GEngine)GEngine->AddOnScreenDebugMessage(int32(GetUniqueID()),.13f,FColor(224,198,137),FString::Printf(TEXT("%s  Ã‚Â·  %s"),*CastChecked<AHorizonController>(Walker->GetController())->BoundKey(EKeys::E).GetDisplayName().ToString(),UTF8_TO_TCHAR(Offer.Caption)));
+    if(bOffer&&GEngine)GEngine->AddOnScreenDebugMessage(int32(GetUniqueID()),.13f,FColor(224,198,137),FString::Printf(TEXT("%s  Ãƒâ€šÃ‚Â·  %s"),*CastChecked<AHorizonController>(Walker->GetController())->BoundKey(EKeys::E).GetDisplayName().ToString(),UTF8_TO_TCHAR(Offer.Caption)));
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {

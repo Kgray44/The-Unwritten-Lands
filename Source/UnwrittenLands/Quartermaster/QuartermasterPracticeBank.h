@@ -9,6 +9,7 @@ class AIsland;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UBoxComponent;
 // Disposable solo fixture. Nothing is granted to the world inventory or saved.
 UCLASS()
 class AQuartermasterPracticeBank : public AActor
@@ -40,10 +41,11 @@ private:
     UPROPERTY() TObjectPtr<UStaticMesh> Cube;
     UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
     UPROPERTY() TObjectPtr<UMaterialInterface> Finish;
+    UPROPERTY() TObjectPtr<UMaterialInterface> Canvas;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Hands;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Belt;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> CrateMesh;
-    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LineMesh;
+    UPROPERTY(Transient) TObjectPtr<UBoxComponent> LineMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RailMesh;
     FQuartermasterBankBindings Bindings{};
     TWeakObjectPtr<ACharacter> Walker;
