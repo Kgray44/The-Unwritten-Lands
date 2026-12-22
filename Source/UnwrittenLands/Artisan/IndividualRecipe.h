@@ -1,0 +1,73 @@
+#pragma once
+#include "../Quartermaster/IndividualHistory.h"
+namespace Artisan
+{
+constexpr std::size_t MaxRecipeStacks=8;
+struct RecipeRequirement{std::uint64_t Material=0;std::size_t Count=0;};
+struct RecipeSpec{
+    std::uint64_t World=0,Recipe=0,OutputMaterial=0;
+    std::size_t Count=0;
+    std::array<RecipeRequirement,MaxRecipeStacks> Inputs{};
+};
+struct CraftStackInput{
+    const Quartermaster::MemberStack* Stack=nullptr;
+    Quartermaster::MemberSelection Selection{};
+    bool LocalAllowed=false;
+};
+struct CraftIdentity{std::uint64_t World=0,History=0,Item=0,Sequence=0,Place=0,Actor=0;};
+struct CraftStackAccess{bool RecipeApproved=false,ToolReady=false,LocalSupported=false,OutputFresh=false,HistoryFresh=false;};
+struct IndividualRecipePlan{
+    Quartermaster::PackResult Status=Quartermaster::PackResult::Invalid;
+    std::size_t Count=0;
+    std::array<Quartermaster::MemberStack,MaxRecipeStacks> Remaining{};
+    Quartermaster::ItemHistory History{};
+};
+// Actual source members are frozen before this proposal. The recipe owner
+// supplies the approved recipe, fresh identities, verified archive and local
+// permissions; the Core owner commits every member revision and output
+// history together or neither. No stock or physical object is spawned.
+inline IndividualRecipePlan PlanIndividualRecipe(const RecipeSpec& R,CraftIdentity I,
+    std::span<const CraftStackInput> Inputs,std::span<const Quartermaster::ItemHistory> Archive,CraftStackAccess A)
+{
+    using namespace Quartermaster;
+    const auto Refuse=[](PackResult S){IndividualRecipePlan P;P.Status=S;return P;};
+    if(!A.RecipeApproved||!A.ToolReady||!A.LocalSupported||!A.OutputFresh||!A.HistoryFresh)return Refuse(PackResult::Denied);
+    if(!R.World||R.World!=I.World||!R.Recipe||!R.OutputMaterial||!R.Count||R.Count>R.Inputs.size()||
+       Inputs.empty()||Inputs.size()>MaxRecipeStacks||Archive.size()>4096||!I.Item||!I.History)return Refuse(PackResult::Invalid);
+    for(const auto& H:Archive)if(H.World==I.World&&(H.Item==I.Item||H.History==I.History))return Refuse(PackResult::Invalid);
+    std::size_t Total=0;
+    for(std::size_t J=0;J<R.Count;++J){
+        const auto Q=R.Inputs[J];if(!Q.Material||!Q.Count||Q.Count>MaxHistoryInputs-Total)return Refuse(PackResult::Invalid);
+        Total+=Q.Count;
+        for(std::size_t K=0;K<J;++K)if(R.Inputs[K].Material==Q.Material)return Refuse(PackResult::Invalid);
+    }
+    std::array<std::size_t,MaxRecipeStacks> Counts{};
+    IndividualRecipePlan P;P.Count=Inputs.size();
+    ItemHistory H{I.World,I.History,I.Item,R.OutputMaterial,I.Sequence,I.Place,0,I.Actor,HistoryKind::Crafted};
+    H.Context=R.Recipe;
+    for(std::size_t J=0;J<Inputs.size();++J){
+        const auto& Input=Inputs[J];if(!Input.Stack||!Input.LocalAllowed)return Refuse(PackResult::Denied);
+        if(Input.Stack->World!=I.World||!ValidMemberStack(*Input.Stack))return Refuse(PackResult::Invalid);
+        for(std::size_t K=0;K<J;++K)if(Inputs[K].Stack->Id==Input.Stack->Id)return Refuse(PackResult::Invalid);
+        std::size_t Q=0;
+        while(Q<R.Count&&R.Inputs[Q].Material!=Input.Stack->Material)++Q;
+        if(Q==R.Count||Input.Selection.Count>R.Inputs[Q].Count-Counts[Q])return Refuse(PackResult::Invalid);
+        const auto Selection=ConsumeMembers(*Input.Stack,Input.Selection,true);
+        if(Selection.Status!=PackResult::Ready)return Refuse(Selection.Status);
+        P.Remaining[J]=Selection.Remaining;Counts[Q]+=Selection.Used.Count;
+        for(std::size_t K=0;K<Selection.Used.Count;++K){
+            const auto Ref=Selection.Used.Items[K];
+            const ItemHistory* Parent=nullptr;
+            for(const auto& Candidate:Archive)if(Candidate.History==Ref.History){
+                if(Parent)return Refuse(PackResult::Invalid);
+                Parent=&Candidate;
+            }
+            if(!Parent||Parent->World!=I.World||Parent->Item!=Ref.Item||Parent->Material!=Input.Stack->Material)return Refuse(PackResult::Invalid);
+            H.Parents[H.Count++]=Ref;
+        }
+    }
+    for(std::size_t J=0;J<R.Count;++J)if(Counts[J]!=R.Inputs[J].Count)return Refuse(PackResult::Invalid);
+    if(H.Count!=Total||!ValidItemHistory(H)||TraceOrigins(H,Archive,true).Status!=HistoryStatus::Complete)return Refuse(PackResult::Invalid);
+    P.Status=PackResult::Ready;P.History=H;return P;
+}
+}
