@@ -18,10 +18,19 @@ struct FPracticeFlightProbe
     TWeakObjectPtr<AWayfinderHUD> HUD;
     TWeakObjectPtr<UKestrelPractice> Practice;
     double Start=FPlatformTime::Seconds(),StepAt=0,MaxLift=0;
-    int Stage=0;
+    int Stage=0,MotionShots=0;double LastMotionAt=0;
     FVector Launch=FVector::ZeroVector;
     FString Dir,Root,Signal;
     bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    void SampleMotion(double Now)
+    {
+        if(MotionShots>=32||Now-LastMotionAt<.12||FScreenshotRequest::IsScreenshotRequested())return;
+        const FString Shot=FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelMotion-%03d.png"),MotionShots);
+        if(IFileManager::Get().FileExists(*Shot))return;
+        FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_MOTION frame=%d seconds=%.3f visual=%.3f"),MotionShots,Now-Start,Practice->VisualFraction());
+        ++MotionShots;LastMotionAt=Now;
+    }
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
@@ -51,12 +60,17 @@ struct FPracticeFlightProbe
                 if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
                 Stage=2;StepAt=Now;return true;
             }if(Now-StepAt>5.)return End(false,TEXT("wing never loaded or no physical lift"));
-        } else if(Stage==2&&Now-StepAt>.35){
+        } else if(Stage==2&&Now-StepAt>.85){
             if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;
         } else if(Stage==3){
-            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));return End(true,TEXT("actual airborne deployment, movement, lift, field guide and folded visuals"));}
-            if(Now-StepAt>4.)return End(false,TEXT("fold timeout"));
+            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));Stage=4;StepAt=Now;}
+            if(Stage==3&&Now-StepAt>4.)return End(false,TEXT("fold timeout"));
+        } else if(Stage==4&&Now-StepAt>.45){
+            if(MotionShots<8)return End(false,TEXT("native motion evidence insufficient"));
+            for(int I=0;I<MotionShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelMotion-%03d.png"),I))))return End(false,TEXT("missing native motion frame"));
+            return End(true,TEXT("actual airborne deployment, movement, lift, field guide, folded visuals and native motion frames"));
         }
+        SampleMotion(Now);
         return true;
     }
 };
