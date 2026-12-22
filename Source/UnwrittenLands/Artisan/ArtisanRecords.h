@@ -1,0 +1,55 @@
+#pragma once
+#include "FirstPaddle.h"
+#include "../Quartermaster/QuartermasterRecords.h"
+namespace Artisan
+{
+// A fixed optional receipt in the Core/QM transaction. Re-derived physical
+// properties, no serialized floats, no source grants. Outer save validates
+// integrity, live identities and atomic custody before accepting the image.
+inline bool ValidPaddleRecord(const PaddlePlan& P){
+    using namespace Quartermaster;
+    const auto& R=P.Request;const auto& B=P.Source;
+    const auto G=AssessPaddle(B,R.Shape,true);
+    if(P.Status!=CutStatus::Ready||!ValidClaims(P.Claims)||P.Claims.World!=B.World||
+        P.Claims.Last!=R.Consume||R.SourceRevision!=B.Revision||G.Status!=FitStatus::Ready||G!=P.Geometry||
+        !R.PaddleId||R.PaddleId==B.Id||R.OffcutId==B.Id||R.OffcutId==R.PaddleId||
+        (G.OffcutWidthMm>0)!=bool(R.OffcutId))return false;
+    const auto* C=CutClaim(P.Claims,{R.Consume,B.Id,B.LengthMm});
+    return C && C->Status==ClaimStatus::Consumed && R.Consume.Step==ClaimStep::Consume;
+}
+constexpr std::size_t PaddleRecordSize=4+Quartermaster::ClaimRecordSize+1+8*(8+8*4+6+16*3);
+using PaddleRecord=std::array<std::uint8_t,PaddleRecordSize>;
+inline PaddleRecord EncodePaddle(const PaddlePlan& P){
+    if(!ValidPaddleRecord(P))return {};
+    Quartermaster::RecordDetail::Writer<PaddleRecordSize> W;
+    W.Put(0x31505441,4); // ATP1
+    for(auto X:Quartermaster::EncodeClaims(P.Claims))W.Put(X,1);
+    const auto& B=P.Source;const auto& R=P.Request;
+    W.Put(B.World);W.Put(B.Id);W.Put(B.Revision);W.Put(B.LengthMm);W.Put(B.WidthMm);W.Put(B.DepthMm);
+    W.Put(B.DryGrams);W.Put(B.MoisturePpm);W.Put(B.InteriorKnown,1);
+    for(const auto& D:B.Defects){W.Put(D.BeginMm);W.Put(D.EndMm);W.Put(D.LeftMm);W.Put(D.RightMm);}
+    W.Put(R.SourceRevision);W.Put(R.PaddleId);W.Put(R.OffcutId);W.Put(R.Shape.Count);
+    W.Put(R.Shape.StripMm);W.Put(R.Shape.MarginMm);
+    for(const auto& S:R.Shape.Parts){W.Put(S.LengthMm);W.Put(S.WidthMm);W.Put(S.DepthMm);}
+    return W.Finish();
+}
+inline bool DecodePaddle(std::span<const std::uint8_t> Data,std::uint64_t World,PaddlePlan& Out){
+    using namespace Quartermaster;
+    if(Data.size()!=PaddleRecordSize||!World)return false;
+    RecordDetail::Reader Q{Data};PaddlePlan P;
+    if(Q.Get(4)!=0x31505441||!DecodeClaims(Data.subspan(Q.At,ClaimRecordSize),World,P.Claims))return false;
+    Q.At+=ClaimRecordSize;
+    auto& B=P.Source;auto& R=P.Request;auto& S=R.Shape;
+    B.World=Q.Get();B.Id=Q.Get();B.Revision=Q.Get();B.LengthMm=Q.Nonnegative<std::int32_t>();
+    B.WidthMm=Q.Nonnegative<std::int32_t>();B.DepthMm=Q.Nonnegative<std::int32_t>();B.DryGrams=Q.Nonnegative<std::int64_t>();
+    B.MoisturePpm=Q.Nonnegative<std::int64_t>();B.InteriorKnown=Q.Bit();
+    for(auto& D:B.Defects){D.BeginMm=Q.Nonnegative<std::int32_t>();D.EndMm=Q.Nonnegative<std::int32_t>();D.LeftMm=Q.Nonnegative<std::int32_t>();D.RightMm=Q.Nonnegative<std::int32_t>();}
+    R.Consume=P.Claims.Last;R.SourceRevision=Q.Get();R.PaddleId=Q.Get();R.OffcutId=Q.Get();
+    const auto Count=Q.Get();if(Count>S.Parts.size())return false;S.Count=static_cast<std::size_t>(Count);
+    S.StripMm=Q.Nonnegative<std::int32_t>();S.MarginMm=Q.Nonnegative<std::int32_t>();
+    for(auto& Part:S.Parts){Part.LengthMm=Q.Nonnegative<std::int32_t>();Part.WidthMm=Q.Nonnegative<std::int32_t>();Part.DepthMm=Q.Nonnegative<std::int32_t>();}
+    P.Status=CutStatus::Ready;P.Geometry=AssessPaddle(B,S,true);
+    if(!Q.Finish()||B.World!=World||!ValidPaddleRecord(P))return false;
+    Out=P;return true;
+}
+}

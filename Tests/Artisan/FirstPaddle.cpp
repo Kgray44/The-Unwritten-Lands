@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Artisan/FirstPaddle.h"
+#include "../../Source/UnwrittenLands/Artisan/ArtisanRecords.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -38,6 +38,12 @@ int main(){
     Check(PlanPaddle(claims,b,stale,stock,live,{true,true,true}).Status!=CutStatus::Ready,"stale source denied");
     const std::array<std::uint64_t,2> outputs{{11,12}};
     Check(PlanPaddle(tx.Claims,b,o,{},outputs,{true,true,true},&tx).Status==CutStatus::Replay,"exact retry returns receipt");
+    auto bytes=EncodePaddle(tx); PaddlePlan restored;
+    Check(DecodePaddle(bytes,1,restored) && restored.Source==b && restored.Request==o && restored.Geometry==v && restored.Claims==tx.Claims,"durable staged carve receipt");
+    Check(PlanPaddle(restored.Claims,b,o,{},outputs,{true,true,true},&restored).Status==CutStatus::Replay,"reloaded receipt suppresses mint");
+    auto corrupt=bytes;corrupt[0]^=1;
+    Check(!DecodePaddle(corrupt,1,restored) && restored.Request==o,"corrupt save leaves prior state");
+    Check(!DecodePaddle(bytes,99,restored),"wrong world rejected");
     auto changed=o;changed.Shape.Parts[0].WidthMm--;
     Check(PlanPaddle(tx.Claims,b,changed,{},outputs,{true,true,true},&tx).Status==CutStatus::Conflict,"different retry refused");
     Check(PlanPaddle(claims,b,o,stock,live,{true,true,false}).Status==CutStatus::Denied,"full shelf denied");
