@@ -8,7 +8,7 @@ Push-Location (Join-Path $PSScriptRoot '..\..')
 try {
     foreach ($Case in @('Tests\Quartermaster\FirstDelivery.cpp','Tests\Quartermaster\TravelFit.cpp',
         'Tests\Quartermaster\StockLength.cpp','Tests\Quartermaster\TransportMath.cpp',
-        'Tests\Quartermaster\MaterialClaims.cpp','Tests\Quartermaster\PackGraph.cpp','Tests\Quartermaster\ExpeditionPack.cpp','Tests\Equipment\ReelKit.cpp','Tests\Equipment\GrappleTransfer.cpp')) {
+        'Tests\Quartermaster\MaterialClaims.cpp','Tests\Quartermaster\MaterialCut.cpp','Tests\Quartermaster\PackGraph.cpp','Tests\Quartermaster\ExpeditionPack.cpp','Tests\Equipment\ReelKit.cpp','Tests\Equipment\GrappleTransfer.cpp')) {
         $Name=[IO.Path]::GetFileNameWithoutExtension($Case)
         & cl /nologo /std:c++20 /EHsc /W4 /WX /O2 /I Source\UnwrittenLands\Equipment "/Fo$OutputDirectory\$Name.obj" "/Fe$OutputDirectory\$Name.exe" $Case
         if ($LASTEXITCODE -ne 0) { throw "$Name compile failed ($LASTEXITCODE)" }
