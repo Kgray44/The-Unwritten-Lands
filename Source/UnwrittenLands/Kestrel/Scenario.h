@@ -12,6 +12,8 @@ struct Scenario
     double DeployAtSeconds=0,Bank=0;
     bool Deploy=true;
     double Pitch=0,FoldAtSeconds=-1,ReopenAtSeconds=-1;
+    bool InitiallyLoaded=false; // only a pre-qualified test fixture, never player authority
+    Attitude InitialWing{};
     unsigned HitchEveryFrames=0; // fixture only; add 125 ms on the specified presentation interval
 };
 struct FlightPoint
@@ -34,14 +36,14 @@ inline double Energy(const Rig& R,Vec X,Vec V){return R.MassKg*(Gravity*X.z+.5*V
 template<class Trace=NoTrace,class AirSampler=ConstantAir>
 FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={},AirSampler Sample={})
 {
-    if(!ValidRig(R)||!std::isfinite(S.InitialHeightM)||S.InitialHeightM<0||S.InitialHeightM>2000||
+    if(!ValidRig(R)||!ValidAttitude(S.InitialWing)||!std::isfinite(S.InitialHeightM)||S.InitialHeightM<0||S.InitialHeightM>2000||
        !S.InitialVelocity.Finite(100)||!S.Wind.Finite(50)||!std::isfinite(S.DeployAtSeconds)||S.DeployAtSeconds<0||
        !std::isfinite(S.Pitch)||std::abs(S.Pitch)>1||!std::isfinite(S.FoldAtSeconds)||!std::isfinite(S.ReopenAtSeconds)||
        !std::isfinite(S.Bank)||std::abs(S.Bank)>1||SubstepHz<30||SubstepHz>1000||PresentationHz<15||PresentationHz>1000)return {};
-    auto State=Equipped(1,1,1);const Access Air{true,true,true,true,true,false};
+    auto State=Equipped(1,1,1);if(S.InitiallyLoaded){State.Mode=Phase::Loaded;State.Open=1.;}const Access Air{true,true,true,true,true,false};
     FlightResult Out;Out.Valid=true;
     Vec X{0,0,S.InitialHeightM},V=S.InitialVelocity;
-    Attitude A{};bool Sent=false,Folded=false,Reopened=false;
+    Attitude A=S.InitialWing;bool Sent=S.InitiallyLoaded,Folded=false,Reopened=false;
     const double Dt=1./SubstepHz;
     // Fixed integer step index; presentation frames cannot change physics.
     std::uint64_t Step=0,FrameIndex=0;

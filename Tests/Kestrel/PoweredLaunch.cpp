@@ -1,10 +1,11 @@
 #include "../../Source/UnwrittenLands/Kestrel/Tow.h"
+#include "../../Source/UnwrittenLands/Kestrel/Scenario.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Kestrel;
 namespace L=Ingenuity::LineV1;
 static void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
-struct LaunchResult {bool Lifted=false;double Speed=0,Travel=0,Height=0,InputJ=0;};
+struct LaunchResult {bool Lifted=false;double Speed=0,Travel=0,Height=0,InputJ=0;Vec Velocity{};};
 static LaunchResult Launch(const Ingenuity::Transmission& T,double Budget)
 {
     const auto R=StockRig();
@@ -51,7 +52,7 @@ static LaunchResult Launch(const Ingenuity::Transmission& T,double Budget)
     auto tag=line.Read().Current.Tag;++tag.Step;
     if(line.Read().Live())Check(drive.Release(line,tag).Ok,"release existing constraint");
     Check(A.VelocityMs==pre,"no release impulse");
-    return {!Grounded,A.VelocityMs.Size(),A.Mount.WorldCm.X*.01,A.Mount.WorldCm.Z*.01,Ledger.InputJ};
+    return {!Grounded,A.VelocityMs.Size(),A.Mount.WorldCm.X*.01,A.Mount.WorldCm.Z*.01,Ledger.InputJ,{pre.X,pre.Y,pre.Z}};
 }
 int main(){
     const std::array<Ingenuity::ShaftSpec,2> shafts{{{1,1},{2,1}}};
@@ -62,5 +63,10 @@ int main(){
     std::printf("weak %.2f m/s %.2f m %.2f J; strong %.2f m/s %.2f m %.3f m height %.2f J; zero %.2f m/s\n",a.Speed,a.Travel,a.InputJ,b.Speed,b.Travel,b.Height,b.InputJ,c.Speed);
     Check(!a.Lifted&&b.Lifted&&b.Speed>a.Speed,"gearing change enables physically loaded liftoff in synthetic fixture");
     Check(!c.Lifted&&c.Speed<1e-6&&c.InputJ==0,"zero power no launch");
+    Scenario glide{b.Height,b.Velocity,{},0,0,false};
+    glide.InitiallyLoaded=true;glide.InitialWing={0,.20,0};
+    const auto free=Fly(StockRig(),glide);
+    Check(free.Valid&&free.LoadedSeconds>0&&free.Position.x>1.,"actual released velocity enters free glide without renewed deployment");
+    std::printf("released free glide %.3f s %.2f m\n",free.Time,free.Position.x);
     std::puts("PASS Kestrel actual shared-line powered launch fixture");
 }
