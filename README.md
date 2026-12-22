@@ -1,5 +1,7 @@
 # The Unwritten Lands
 
+**[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
+
 **[Forest eye](docs/returns/Radiance/ForestEye.md)** · In the Windows 180 candidate, choose Hardware GI, then Light → Highwood shade → one step left of 0.0000. Apply and restart if switching hardware rays. Walk west beneath the Wildwood canopy and wait fifteen seconds before turning toward the sun. One step right restores the original. Windows 179 retains the previous fixed limits.
 
 **[Highwood light and display](docs/returns/Radiance/Highwood179.md)** · In Windows 179, F10 → Settings → Graphics → Scene → Scene preset. Hardware GI retains the original sun. One step right selects Ray sun + mist · zero. Neither adds skylight. To try exposure alone, choose Light → Highwood shade and move left from 0.0000. Apply and restart when changing Hardware rays. Use Highwood.cmd for the separate solo profile. Check the published build number before looking for the controls.
