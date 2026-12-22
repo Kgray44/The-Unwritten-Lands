@@ -16,6 +16,12 @@ int main(){
     Check(bank.Valid&&left.Valid&&bank.Position.y>0&&left.Position.y<0,"mirrored intentional destinations");
     Check((bank.Position-left.Position).Length()>R.SpanM,"two separated landing choices");
     Check(ridge.MaxEnergyResidualJ<8,"calm midpoint work check");
+    Scenario cycle{100,{8,0,0},{},0,0,true};cycle.FoldAtSeconds=3;cycle.ReopenAtSeconds=4;
+    const auto folded=Fly(R,cycle,120);
+    Check(folded.Valid&&folded.Landed&&folded.MaxEnergyResidualJ<12,"no free energy on repeated fold/open");
+    Scenario thermal{100,{8,0,0},{},0,0,true};
+    const auto lifted=Fly(R,thermal,120,60,NoTrace{},[](Vec,double,Vec){return Vec{0,0,2.0};});
+    Check(lifted.Valid && lifted.Time>ridge.Time,"moving air changes endurance");
     const auto fine=Fly(R,{100,{8,0,0},{},0,0,true},240);
     Check(std::abs(fine.Position.x-ridge.Position.x)<1.5&&std::abs(fine.Time-ridge.Time)<.3,"half-step convergence");
     for(int hz:{30,60,120,165}){

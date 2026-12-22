@@ -11,6 +11,7 @@ struct Scenario
     Vec InitialVelocity{},Wind{};
     double DeployAtSeconds=0,Bank=0;
     bool Deploy=true;
+    double Pitch=0,FoldAtSeconds=-1,ReopenAtSeconds=-1;
 };
 struct FlightPoint
 {
@@ -27,17 +28,19 @@ struct FlightResult
     Vec Position{},Velocity{};
 };
 struct NoTrace {void operator()(const FlightPoint&)const{}};
+struct ConstantAir {Vec operator()(Vec,double,Vec Wind)const{return Wind;}};
 inline double Energy(const Rig& R,Vec X,Vec V){return R.MassKg*(Gravity*X.z+.5*V.Dot(V));}
-template<class Trace=NoTrace>
-FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={})
+template<class Trace=NoTrace,class AirSampler=ConstantAir>
+FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={},AirSampler Sample={})
 {
     if(!ValidRig(R)||!std::isfinite(S.InitialHeightM)||S.InitialHeightM<0||S.InitialHeightM>2000||
        !S.InitialVelocity.Finite(100)||!S.Wind.Finite(50)||!std::isfinite(S.DeployAtSeconds)||S.DeployAtSeconds<0||
+       !std::isfinite(S.Pitch)||std::abs(S.Pitch)>1||!std::isfinite(S.FoldAtSeconds)||!std::isfinite(S.ReopenAtSeconds)||
        !std::isfinite(S.Bank)||std::abs(S.Bank)>1||SubstepHz<30||SubstepHz>1000||PresentationHz<15||PresentationHz>1000)return {};
     auto State=Equipped(1,1,1);const Access Air{true,true,true,true,true,false};
     FlightResult Out;Out.Valid=true;
     Vec X{0,0,S.InitialHeightM},V=S.InitialVelocity;
-    Attitude A{};bool Sent=false;
+    Attitude A{};bool Sent=false,Folded=false,Reopened=false;
     const double Dt=1./SubstepHz;
     // Fixed integer step index; presentation frames cannot change physics.
     std::uint64_t Step=0,FrameIndex=0;
@@ -49,15 +52,22 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
             if(S.Deploy&&!Sent&&T+1.e-12>=S.DeployAtSeconds){
                 Apply(State,{1,1,1,1,Command::Deploy},Air);Sent=true;
             }
+            if(Sent&&!Folded&&S.FoldAtSeconds>=0&&T+1.e-12>=S.FoldAtSeconds){
+                Apply(State,{1,1,1,2,Command::Fold},Air);Folded=true;
+            }
+            if(Folded&&!Reopened&&S.ReopenAtSeconds>=0&&T+1.e-12>=S.ReopenAtSeconds){
+                Apply(State,{1,1,1,3,Command::Deploy},Air);Reopened=true;
+            }
+            const auto Wind=Sample(X,T,S.Wind);
             const auto BeforeOpen=State.Open;
             if(!StepDeployment(State,R,Dt,Air))return {};
-            A=Control(R,A,V,S.Wind,{0,S.Bank,1},Dt);
+            A=Control(R,A,V,Wind,{S.Pitch,S.Bank,1},Dt);
             const double Open=(BeforeOpen+State.Open)*.5;
-            const auto F0=Forces(R,V,S.Wind,1.2,A,Open);
+            const auto F0=Forces(R,V,Wind,1.2,A,Open);
             if(!F0.Valid)return {};
             const Vec GravityA{0,0,-Gravity};
             const auto VM=V+(F0.Acceleration+GravityA)*(Dt*.5);
-            const auto F=Forces(R,VM,S.Wind,1.2,A,Open);
+            const auto F=Forces(R,VM,Wind,1.2,A,Open);
             if(!F.Valid)return {};
             const auto VN=V+(F.Acceleration+GravityA)*Dt;
             const auto XN=X+(V+VN)*(Dt*.5);
