@@ -13,6 +13,9 @@ int main(){
     }
     stack.Members[0].Protected=true;stack.Members[1].Reserved=true;
     Check(ValidMemberStack(stack),"100 unique items in one virtual stack");
+    auto summary=SummarizeMembers(stack,true);
+    Check(summary.Valid&&summary.Total==100&&summary.Available==98&&summary.Protected==1&&summary.Reserved==1,"virtual stack count disjoint and exact");
+    Check(!SummarizeMembers(stack,false).Valid,"unavailable inventory remains private");
     const std::array<std::uint64_t,1> wanted{{1042}};
     auto chosen=PickMembers(stack,wanted,true);
     Check(chosen.Count==1&&chosen.Items[0]==ItemRef{1042,2042},"handpick a particular twig");
@@ -62,6 +65,8 @@ int main(){
     Check(timeline.Status==HistoryStatus::Complete&&timeline.Events.size()==3&&timeline.Events[0].Item==1042&&timeline.Events[1].Item==8000&&timeline.Events[2].Place==999,"complete chronological gathered-crafted-transferred history");
     transported.Sequence=100;
     Check(TraceOrigins(transported,archive,true).Status==HistoryStatus::Invalid,"history cannot point forward in time");
+    auto duplicated=archive;duplicated[99]=duplicated[42];
+    Check(TraceOrigins(artifact,duplicated,true).Status==HistoryStatus::Invalid,"duplicate canonical history rejected");
     auto missing=TraceOrigins(second,std::span<const ItemHistory>{archive.data(),20},true);
     Check(missing.Status==HistoryStatus::Missing,"missing data is not invented");
     auto corrupt=selection;corrupt[0]^=1;
