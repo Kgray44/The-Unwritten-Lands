@@ -60,8 +60,12 @@ struct FPracticeFlightProbe
                 if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
                 Stage=2;StepAt=Now;return true;
             }if(Now-StepAt>5.)return End(false,TEXT("wing never loaded or no physical lift"));
-        } else if(Stage==2&&Now-StepAt>.85){
-            if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;
+        } else if(Stage==2){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlight.png");
+            const bool Captured=IFileManager::Get().FileExists(*Shot);
+            if(!Captured&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+            if(Now-StepAt>3.&&!Captured)return End(false,TEXT("loaded wing photograph missing"));
+            if(Now-StepAt>.85&&Captured){if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;}
         } else if(Stage==3){
             if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));Stage=4;StepAt=Now;}
             if(Stage==3&&Now-StepAt>4.)return End(false,TEXT("fold timeout"));
@@ -70,7 +74,7 @@ struct FPracticeFlightProbe
             for(int I=0;I<MotionShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelMotion-%03d.png"),I))))return End(false,TEXT("missing native motion frame"));
             return End(true,TEXT("actual airborne deployment, movement, lift, field guide, folded visuals and native motion frames"));
         }
-        SampleMotion(Now);
+        if(Stage<4||Now-StepAt<.25)SampleMotion(Now);
         return true;
     }
 };
