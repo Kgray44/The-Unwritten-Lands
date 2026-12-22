@@ -31,10 +31,11 @@ struct FPracticeFlightProbe
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool Cruise=false,CruiseWing=false,CruiseAir=false;
-    FVector CourseStart{},CourseHeading{},CourseTakeoff{};
+    FVector CourseStart{},CourseHeading{},CourseTakeoff{},CourseDeckCenter{};
     TWeakObjectPtr<AActor> LaunchPlatform;
     double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
-    double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0;
+    double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0;
+    int CruiseShots=0;
     void ReleaseKey(FKey Key){
         auto* V=PC->GetGameInstance()->GetGameViewportClient();
         const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
@@ -62,12 +63,12 @@ struct FPracticeFlightProbe
         LaunchPlatform=Platform;
         auto* Box=NewObject<UBoxComponent>(Platform);
         Platform->SetRootComponent(Box);Platform->AddInstanceComponent(Box);
-        Box->SetBoxExtent(FVector(350.,350.,20.));Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->SetBoxExtent(FVector(600.,300.,20.));Box->SetCollisionProfileName(TEXT("BlockAll"));
         Box->RegisterComponent();
         const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         const FVector Deck=Here+FVector(0,0,4500-Half-20.);
-        Platform->SetActorLocation(Deck);
-        CourseStart=Deck+FVector(0,0,20.+Half+2.)-CourseHeading*160.;
+        Platform->SetActorLocationAndRotation(Deck,CourseHeading.Rotation());CourseDeckCenter=Deck;
+        CourseStart=Deck+FVector(0,0,20.+Half+2.)-CourseHeading*450.;
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE course deck=%s heading=%s wind=%s"),*Deck.ToCompactString(),*CourseHeading.ToCompactString(),*Air.Wind.ToString());
         return ResetCruise(C);
     }
@@ -89,17 +90,22 @@ struct FPracticeFlightProbe
         }
         if(Stage==21){
             if(M->IsFalling())return End(false,TEXT("ran off deck before normal jump"));
-            if(M->Velocity.Size2D()<480.){
-                if(T-CruiseStart>1.6)return End(false,TEXT("native sprint never reached launch speed"));
+            const double Along=FVector::DotProduct(C->GetActorLocation()-CourseDeckCenter,CourseHeading);
+            // Baseline must clear the real deck, not jump back onto it.
+            // Approach the last 150 cm at ordinary sprint speed before jumping.
+            if(M->Velocity.Size2D()<480.||Along<450.){
+                if(T-CruiseStart>4.)return End(false,TEXT("native sprint did not reach deck launch mark"));
                 return true;
             }
+            if(Along>610.)return End(false,TEXT("native jump reached invalid deck edge"));
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE launch mark=%.2f speed=%.2f"),Along,M->Velocity.Size2D());
             if(!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return End(false,TEXT("cruise jump input"));
             CruiseStart=T;Stage=22;return true;
         }
         if(Stage==22){
             if(!M->IsFalling()){if(T-CruiseStart>1.5)return End(false,TEXT("cruise jump never left deck"));return true;}
             ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));
-            if(!CruiseWing)ReleaseKey(PC->BoundKey(EKeys::W));
+            // Hold the same W input through both baseline and wing flights.
             CourseTakeoff=C->GetActorLocation();AirStart=CruiseLast=T;CourseLastLog=T;CruiseAir=true;
             if(CruiseWing)FlightLaunchSpeed=M->Velocity.Size2D();else BaseLaunchSpeed=M->Velocity.Size2D();
             Stage=23;return true;
@@ -115,11 +121,18 @@ struct FPracticeFlightProbe
                 if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
                 if(StableSeconds>=1.5&&!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
                     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"),false,false,false);
+                else if(CruiseShots<16&&T-LastCruiseShot>=.55&&!FScreenshotRequest::IsScreenshotRequested()){
+                    const auto Shot=FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),CruiseShots);
+                    FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_FRAME frame=%d seconds=%.3f range_cm=%.2f pitch=%.2f"),CruiseShots,T-AirStart,Dist,Pitch);
+                    ++CruiseShots;LastCruiseShot=T;
+                }
             }
             if(T-CourseLastLog>=.5){CourseLastLog=T;UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE wing=%d t=%.2f range=%.2f drop=%.2f speed=%.2f vz=%.2f pitch=%.1f open=%.3f stable=%.2f rear_gap_cm=%.3f"),int(CruiseWing),T-AirStart,Dist,Drop,V.Size2D(),V.Z,Practice->WingPitchDegrees(),Practice->OpenFraction(),StableSeconds,Practice->RearLinkGapCm());}
             if(!M->IsFalling()&&CruiseAir){
                 if(!M->IsMovingOnGround()||Drop<3000.)return End(false,TEXT("cruise did not land below launch deck"));
                 if(!CruiseWing){
+                    ReleaseKey(PC->BoundKey(EKeys::W));
                     BaseRange=Dist;BaseTime=T-AirStart;CruiseWing=true;
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE baseline seconds=%.2f range_cm=%.2f launch_speed=%.2f"),BaseTime,BaseRange,BaseLaunchSpeed);
                     if(!ResetCruise(C))return End(false,TEXT("matched deck reset"));return true;
@@ -136,6 +149,8 @@ struct FPracticeFlightProbe
         if(Stage==24){
             if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.){
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
+                if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
+                for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE PASS solid-deck native sprint and jump, held-forward flight, matched folded baseline, sustained glide, clean native landing"));
                 return End(true,TEXT("sustained controlled flight"));
             }
