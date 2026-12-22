@@ -3,6 +3,24 @@
 #include "../Quartermaster/QuartermasterRecords.h"
 namespace Artisan
 {
+namespace Detail
+{
+template<class W> inline void PutBillet(W& Wt,const Billet& B){
+    Wt.Put(B.World);Wt.Put(B.Id);Wt.Put(B.Revision);Wt.Put(B.LengthMm);Wt.Put(B.WidthMm);Wt.Put(B.DepthMm);
+    Wt.Put(B.DryGrams);Wt.Put(B.MoisturePpm);Wt.Put(B.InteriorKnown,1);Wt.Put(static_cast<std::uint64_t>(B.ExactWaterGrams+1));
+    for(const auto& D:B.Defects){Wt.Put(D.BeginMm);Wt.Put(D.EndMm);Wt.Put(D.LeftMm);Wt.Put(D.RightMm);}
+}
+inline Billet GetBillet(Quartermaster::RecordDetail::Reader& Q){
+    Billet B;
+    B.World=Q.Get();B.Id=Q.Get();B.Revision=Q.Get();B.LengthMm=Q.Nonnegative<std::int32_t>();
+    B.WidthMm=Q.Nonnegative<std::int32_t>();B.DepthMm=Q.Nonnegative<std::int32_t>();B.DryGrams=Q.Nonnegative<std::int64_t>();
+    B.MoisturePpm=Q.Nonnegative<std::int64_t>();B.InteriorKnown=Q.Bit();B.ExactWaterGrams=Q.Nonnegative<std::int64_t>()-1;
+    for(auto& D:B.Defects){D.BeginMm=Q.Nonnegative<std::int32_t>();D.EndMm=Q.Nonnegative<std::int32_t>();D.LeftMm=Q.Nonnegative<std::int32_t>();D.RightMm=Q.Nonnegative<std::int32_t>();}
+    return B;
+}
+constexpr std::size_t BilletSize=1+8*(9+8*4);
+}
+
 // A fixed optional receipt in the Core/QM transaction. Re-derived physical
 // properties, no serialized floats, no source grants. Outer save validates
 // integrity, live identities and atomic custody before accepting the image.
@@ -25,9 +43,7 @@ inline PaddleRecord EncodePaddle(const PaddlePlan& P){
     W.Put(0x32505441,4); // ATP2
     for(auto X:Quartermaster::EncodeClaims(P.Claims))W.Put(X,1);
     const auto& B=P.Source;const auto& R=P.Request;
-    W.Put(B.World);W.Put(B.Id);W.Put(B.Revision);W.Put(B.LengthMm);W.Put(B.WidthMm);W.Put(B.DepthMm);
-    W.Put(B.DryGrams);W.Put(B.MoisturePpm);W.Put(B.InteriorKnown,1);W.Put(static_cast<std::uint64_t>(B.ExactWaterGrams+1));
-    for(const auto& D:B.Defects){W.Put(D.BeginMm);W.Put(D.EndMm);W.Put(D.LeftMm);W.Put(D.RightMm);}
+    Detail::PutBillet(W,B);
     W.Put(R.SourceRevision);W.Put(R.PaddleId);W.Put(R.OffcutId);W.Put(R.Shape.Count);
     W.Put(R.Shape.StripMm);W.Put(R.Shape.MarginMm);
     for(const auto& S:R.Shape.Parts){W.Put(S.LengthMm);W.Put(S.WidthMm);W.Put(S.DepthMm);}
@@ -40,10 +56,7 @@ inline bool DecodePaddle(std::span<const std::uint8_t> Data,std::uint64_t World,
     if(Q.Get(4)!=0x32505441||!DecodeClaims(Data.subspan(Q.At,ClaimRecordSize),World,P.Claims))return false;
     Q.At+=ClaimRecordSize;
     auto& B=P.Source;auto& R=P.Request;auto& S=R.Shape;
-    B.World=Q.Get();B.Id=Q.Get();B.Revision=Q.Get();B.LengthMm=Q.Nonnegative<std::int32_t>();
-    B.WidthMm=Q.Nonnegative<std::int32_t>();B.DepthMm=Q.Nonnegative<std::int32_t>();B.DryGrams=Q.Nonnegative<std::int64_t>();
-    B.MoisturePpm=Q.Nonnegative<std::int64_t>();B.InteriorKnown=Q.Bit();B.ExactWaterGrams=Q.Nonnegative<std::int64_t>()-1;
-    for(auto& D:B.Defects){D.BeginMm=Q.Nonnegative<std::int32_t>();D.EndMm=Q.Nonnegative<std::int32_t>();D.LeftMm=Q.Nonnegative<std::int32_t>();D.RightMm=Q.Nonnegative<std::int32_t>();}
+    B=Detail::GetBillet(Q);
     R.Consume=P.Claims.Last;R.SourceRevision=Q.Get();R.PaddleId=Q.Get();R.OffcutId=Q.Get();
     const auto Count=Q.Get();if(Count>S.Parts.size())return false;S.Count=static_cast<std::size_t>(Count);
     S.StripMm=Q.Nonnegative<std::int32_t>();S.MarginMm=Q.Nonnegative<std::int32_t>();

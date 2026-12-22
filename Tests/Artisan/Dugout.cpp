@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Artisan/Dugout.h"
+#include "../../Source/UnwrittenLands/Artisan/DugoutRecord.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Artisan;
@@ -36,7 +36,13 @@ int main(){
     Check(planned.Status==CutStatus::Ready&&planned.Geometry.PaddleBlank.Id==12,"same source paddle blank output");
     const std::array<std::uint64_t,3> outputs{{11,12,13}};
     Check(PlanDugout(planned.Claims,b,order,{},outputs,{true,true,true},&planned).Status==CutStatus::Replay,"replay only");
-    auto cutClaims=planned.Claims;
+    const auto saved=EncodeDugout(planned);DugoutPlan restored;
+    Check(DecodeDugout(saved,1,restored)&&restored.Source==b&&restored.Request==order&&restored.Claims==planned.Claims,"durable exact hull+blank receipt");
+    Check(PlanDugout(restored.Claims,b,order,{},outputs,{true,true,true},&restored).Status==CutStatus::Replay,"restored hull receipt suppresses duplication");
+    auto corrupted=saved;corrupted[0]^=0x80;
+    Check(!DecodeDugout(corrupted,1,restored)&&restored.Request==order,"invalid record retains prior");
+    Check(!DecodeDugout(saved,2,restored),"cross-world image rejected");
+    auto cutClaims=restored.Claims;
     const std::array<StockPiece,1> paddleOnly{{{12,1400,{},false,true}}};
     Check(UpdateClaims(cutClaims,{1,4,3,2,4,ClaimStep::Reserve,12,{0,1400}},paddleOnly,true)==ClaimResult::Applied,"reserve same-tree side blank");
     Check(UpdateClaims(cutClaims,{1,5,4,2,4,ClaimStep::Stage},paddleOnly,true)==ClaimResult::Applied,"stage exact side blank");
