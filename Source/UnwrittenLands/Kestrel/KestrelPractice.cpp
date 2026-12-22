@@ -278,7 +278,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     Super::TickComponent(Dt,Tick,Function);
     if(!Ready()){LaunchIntent.Cancel();if(bArmed){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);}return;}
     auto* PC=Cast<AHorizonController>(Walker->GetController());
-    if(Dt<=0||Dt>.25f){LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(Dt<=0||Dt>.25f){if(State.Equipment.Mode!=Kestrel::Phase::Folded)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD unsafe frame delta=%.3f"),Dt);LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
     FVector GroundNormal=FVector::UpVector;const auto Sample=Island->SampleContact(Walker->GetActorLocation(),&GroundNormal);
     const bool Air=Movement->IsFalling();
     if(LaunchIntent.Armed()&&State.Equipment.Mode==Kestrel::Phase::Folded){
