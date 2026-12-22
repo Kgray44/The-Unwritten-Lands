@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline a1f4e982](https://github.com/Kgray44/The-Unwritten-Lands/commit/a1f4e98242f9b0819b9497067646d3e4f609a3cc) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**84 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 12 designs · 2 ongoing responsibilities
+**85 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 13 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -86,6 +86,7 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Homestead](40-HOMESTEAD.md) | Playable | 8 · HS01–08 | 40% | Solo placement and use are available. Reopen a furnished shelter, remove a support and verify structural rules, permissions and recovery. |
+| [Causeway · civil engineering and transportation](https://github.com/Kgray44/The-Unwritten-Lands/blob/d39303052c225dcedf3e969a3664c75e17573a28/docs/Causeway/README.md) | Design | 11 divisions · CW01–11 | 0% | For [The Workshop Road](https://github.com/Kgray44/The-Unwritten-Lands/blob/d39303052c225dcedf3e969a3664c75e17573a28/docs/Causeway/Field-Tests.md#the-workshop-road), stake a route from workshop to dock, curve it around the cherry tree and cancel the survey. Verify that terrain, collision, stock and shared edits remain unchanged. |
 | [Ingenuity](41-INGENUITY.md) | Playable | 9 · IN01–09 | 40% | [Ground rigs, wiring and the winch](ENGINEERING-ON-FOOT.md) work within a visit. Restore the same working assembly and its connections after reload. |
 | [Ingenuity · Instrumentation and Control](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Ingenuity/Instrumentation/README.md) | Design | 8 · IC01–08 | 0% | In [Quiet wire](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Ingenuity/Instrumentation/Observatory.md#field-trials), compare exposed and sheltered wind meters. Distinguish a healthy 4 mA reading in calm air from a broken circuit. Reconnect one lead without interrupting the other meter. |
 | [Physical engineering](45-PHYSICAL-ENGINEERING.md) | Partial | 8 tests · A–H | 35% | Gears, chains, belts and branching cables cover parts of the tests. Drive a lamp from a measured finite water supply and account for the losses. |
