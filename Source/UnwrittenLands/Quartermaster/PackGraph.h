@@ -62,7 +62,7 @@ inline PackEvaluation EvaluateGraph(const PackGraph& G)
         const auto& N=G.Nodes[I];
         if (!N.Id || FindPack(G,N.Id)!=I || N.Shell.MassGrams<=0 ||
             N.Shell.VolumeCm3<=0 || !Positive(N.Shell.EnvelopeMm) ||
-            (!N.Container && (N.Sealed || !N.Parent))) return E;
+            (!N.Container && (N.Sealed || !N.Parent || N.Limits!=PackLimits{}))) return E;
         if (N.Container && (N.Limits.MassGrams<=0 || N.Limits.VolumeCm3<=0 ||
             !Positive(N.Limits.OpeningMm) || !Positive(N.Limits.BayMm))) return E;
         std::uint64_t Anc=N.Parent;
@@ -77,6 +77,8 @@ inline PackEvaluation EvaluateGraph(const PackGraph& G)
         Depth[I]=D;
         E.Gross[I]=N.Shell.MassGrams;
     }
+    for (std::size_t I=G.Count; I<MaxPackNodes; ++I)
+        if (G.Nodes[I]!=PackNode{}) return E;
     // Bottom-up: child gross is counted once, only its shell occupies its parent's volume.
     for (std::size_t D=MaxPackDepth; D>0; --D)
         for (std::size_t I=0; I<G.Count; ++I) {
