@@ -20,15 +20,27 @@ struct FBasketProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AArtisanBasketPreview> Preview;TWeakObjectPtr<ACameraActor> Camera;
     std::unique_ptr<FMaterialPracticeState> State=std::make_unique<FMaterialPracticeState>();
-    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;
+    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool BrowserDone=false;
     bool End(bool Pass,const TCHAR* Why){if(Camera.IsValid())Camera->Destroy();if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
         const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller unavailable"));
         auto* C=PC->GetCharacter();if(!C||!C->GetCharacterMovement())return true;
+        if(Stage==10&&Now-StepAt>.35){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("ArtisanNativeStockBrowser.png");
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
+            Stage=11;StepAt=Now;return true;
+        }
+        if(Stage==11&&Now-StepAt>.45){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("ArtisanNativeStockBrowser.png"))))return End(false,TEXT("stock browser capture missing"));
+            if(!HUD->ProbeSelectAndCraftMaterial())return End(false,TEXT("native stock browser row selection/craft"));
+            UE_LOG(LogTemp,Display,TEXT("ARTISAN_NATIVE_STOCK PASS actual menu rows; selected #103/tree #4003 and crafted exact member"));
+            HUD->CloseFieldMenu();BrowserDone=true;Stage=0;return true;
+        }
         if(Stage==0){AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}
             if(!Island||!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
+            if(!BrowserDone){if(!HUD->ProbeOpenMaterialBrowser())return End(false,TEXT("native stock browser open"));Stage=10;StepAt=Now;return true;}
             HUD->CloseFieldMenu();if(Try>=8)return End(false,TEXT("no clear preview location"));C->SetActorRotation(FRotator(0,Try++*45.,0));
             if(!State->Next){State->Selected=142;if(!State->Craft(false))return End(false,TEXT("recipe"));}
             if(!AArtisanBasketPreview::Show(*C,*Island,*State->InspectBasket(),{State->Archive.data(),State->Count}))return true;

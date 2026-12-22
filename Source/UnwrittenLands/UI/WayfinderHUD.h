@@ -63,6 +63,10 @@ public:
     UFUNCTION(BlueprintPure, Category="Wayfinder")
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
     void Viewfinder(bool Active);
+#if UE_BUILD_DEVELOPMENT
+    bool ProbeOpenMaterialBrowser();
+    bool ProbeSelectAndCraftMaterial();
+#endif
 #if WITH_EDITOR
     UFUNCTION(BlueprintCallable, Category="Wayfinder|Review")
     bool ReviewFieldChoice(const FString& Label);

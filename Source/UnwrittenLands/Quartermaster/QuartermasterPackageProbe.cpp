@@ -53,6 +53,13 @@ struct FBankPackageProbe
             UE_LOG(LogTemp,Error,TEXT("QUARTERMASTER_NATIVE_PROBE target=%d focus=%d stage=%d"),int32(Steps[FMath::Min(Stage,4)]),int32(Bank->ProbeFocus()),Stage);return End(false,TEXT("focus or placement blocked"));
         }
         FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);const FVector P=Bank->ProbePoint(Steps[Stage]);PC->SetControlRotation((P-Eyes).Rotation());
+        if(Stage==0&&Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->ProbeGuideVisible()){
+            const FString GuideShot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeGuide.png");
+            if(!IFileManager::Get().FileExists(*GuideShot)){
+                if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(GuideShot,false,false,false);
+                return true;
+            }
+        }
         if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->ProbeGuideVisible()&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
             ++Stage;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
             if(Stage==int32(UE_ARRAY_COUNT(Steps))){const FString Shot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeBank.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}

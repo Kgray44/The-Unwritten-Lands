@@ -1,5 +1,8 @@
 #include "WayfinderHUD.h"
 #include "WayfinderMenu.h"
+#if UE_BUILD_DEVELOPMENT
+#include "../Integration/MaterialPractice.h"
+#endif
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
 #include "../Engineering/FieldDevices.h"
@@ -269,6 +272,32 @@ void AWayfinderHUD::TryFrontDoor()
         Session->Lens->OpeningIsland = Session->Island();
 }
 
+#if UE_BUILD_DEVELOPMENT
+bool AWayfinderHUD::ProbeOpenMaterialBrowser()
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();
+    if(!Menu)return false;
+    Menu->Show(EFieldPage::MaterialPractice);
+    const int32 Browse=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Browse individual twigs")&&bool(R.Execute);});
+    if(Browse==INDEX_NONE)return false;
+    Menu->Choose(Browse);
+    int32 Count=0;for(const auto& R:Menu->Rows)if(R.Label.StartsWith(TEXT("Twig #"))||R.Label.StartsWith(TEXT("* Twig #")))++Count;
+    return Count==8;
+}
+bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
+{
+    if(!Menu||!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))return false;
+    const int32 Row=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label.StartsWith(TEXT("Twig #103 |"))&&bool(R.Execute);});
+    if(Row==INDEX_NONE)return false;
+    Menu->Choose(Row);auto& S=*Session->MaterialPracticeState;
+    if(S.Selected!=103||!S.Inspect()||S.Inspect()->NaturalSource!=4003)return false;
+    const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
+    if(Craft==INDEX_NONE)return false;
+    Menu->Choose(Craft);
+    return S.Next==1&&S.Twigs.Count==99&&S.Latest.Parents[0].Item==103;
+}
+#endif
 void AWayfinderHUD::OpenFieldMenu()
 {
     if (ConstructionActive()) { CancelConstruction(); return; }
