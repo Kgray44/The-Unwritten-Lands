@@ -1,5 +1,7 @@
 # 43 · Expansion integration — shared contracts, ownership and qualification
 
+> **[Under Sail integration](111-UNDER-SAIL-INTEGRATION.md)** extends the existing Driftwood assignment to sailing controls, shared rigging, crew authority, transferable roles and persistent vessels. [Qualification](112-UNDER-SAIL-QUALIFICATION.md) separates the canoe probe from playable sloop evidence.
+
 > **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) supersedes the prior UI presentation across all tracks. One UI owner (the replacement Wayfinder chat); Core grants actual exclusive scopes and shared adapters, preserves domain ownership, and alone integrates and publishes. No reuse of the stopped uncommitted local redesign, no duplicate UI/input/data/physics systems, no global release gate. Preserve independently qualified gameplay, and verify visual/interaction/owner judgment separately.
 
 Owner authorization · 2026-12-18. Governs all thirteen chats under [The First Expedition](35-FIRST-EXPEDITION.md), alongside [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [player experience](22-PLAYER-EXPERIENCE-DELIVERY.md), [integration register](23-INTEGRATION.md), [resource coordination](17-RESOURCE-COORDINATION.md) and [Tangible Playable Progress](34-TANGIBLE-PLAYABLE-PROGRESS.md). No running service, granted physical desktop lease, integration, agent or implemented API is implied. These are proposed contracts to reconcile against actual current code; no new orchestration framework prerequisite.

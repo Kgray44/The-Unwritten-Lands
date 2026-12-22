@@ -1,5 +1,7 @@
 # Project Confluence · connected water
 
+> **[Under Sail water and wind](110-UNDER-SAIL-WORLD.md)** uses shared, timestamped environment samples for the rig, hull and visible breeze. [Integration](111-UNDER-SAIL-INTEGRATION.md) preserves optional flow quantities and distinguishes diagnostics from accepted water reactions.
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Driftwood may now develop boarding and paddling. Ingenuity may implement working finite-store devices. Keep the earlier feasibility experiments as tests and retain all coupling limits until verified.
 
 Core owns water identity, terrain, physics and release. This guide extends [water](06-WATER.md), [architecture](07-ARCHITECTURE.md) and [performance](14-PERFORMANCE.md). The baseline is Windward 078 b99563c. The experiments below have no authority over a saved world.

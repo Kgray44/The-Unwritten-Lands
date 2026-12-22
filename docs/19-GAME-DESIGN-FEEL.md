@@ -1,5 +1,7 @@
 # 19 · Game design and feel — a place worth inhabiting
 
+> **[At the helm](107-UNDER-SAIL-HELM.md)** gives a first-time sailor a prepared boat and one-action departure. The same crossing supports manual sheets, hiking and voluntary crew roles. Measure first departure and handling separately.
+
 > **Current owner priority · Wayfinder II (18 December 2026).** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) supersedes the rejected interface presentation. Design original cinematic naturalism and purpose-built native game interactions, not universal text-row menus. Preserve world-first calm, actual gameplay, user agency, accessibility and independent delivery. Visual/interaction/immersion and owner acceptance are separate from functional tests.
 
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Make a first outing worth remembering. The explorer can choose clothes, notice animals, record a place, share a rest, build, experiment and paddle at their own pace. Keep these activities optional.

@@ -1,5 +1,7 @@
 # Roadmap and parallel execution
 
+> **[Under Sail](106-DRIFTWOOD-II.md)** extends Driftwood from the sailing canoe to a two-sail daysailer. Aim for a solo departure, real tack and safe return before the [wooded island voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
+
 > **Project Radiance · 19 December 2026.** [One implementation lead](73-RADIANCE-INTEGRATION.md) coordinates three workstreams. First repair demonstrated motion defects. Follow with highlight recovery, valley and woodland light shafts, atmospheric particles, SDR and native HDR, then surface refinements. [Delivery order](69-RADIANCE.md) · [Start the work](75-RADIANCE-LAUNCH.md). Continue independently useful world and gameplay releases.
 
 > **Wayfinder II — immediate owner priority:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) replaces the rejected general-purpose menu UX with purpose-specific game interfaces, beginning gestures/context actions, Homestead and character/wardrobe; follow with main/pause/HUD/settings, journal/map/camera and physical engineering. Existing Wayfinder remit is replaced, not multiplied. Continue verified world/Verdant progress and qualified individual UI returns; guide 44 applies.

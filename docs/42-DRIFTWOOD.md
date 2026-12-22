@@ -1,5 +1,7 @@
 # 42 · Project Driftwood
 
+> **[Driftwood II · Under Sail](106-DRIFTWOOD-II.md)** expands DW07 and DW08. Keep the lug-equipped canoe and add a separate centerboard sloop. Start with [the existing model checks](112-UNDER-SAIL-QUALIFICATION.md) and [First Voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route
