@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Kestrel/KestrelPractice.h"
+#include "UObject/Package.h"
 #include "Character/ExplorerCrouch.h"
 #include "DiscoveryMode.h"
 #include "UI/WayfinderHUD.h"
@@ -460,6 +462,10 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key==EKeys::F11 && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWing())
+                return true;
     if (Params.Key==EKeys::LeftMouseButton && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD && FieldHUD->CaptureCableClick(Params.Event))
             return true;

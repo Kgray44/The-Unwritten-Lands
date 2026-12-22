@@ -6,6 +6,7 @@
 #include "GameFramework/SaveGame.h"
 #include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
 #include "CoastPlume.h"

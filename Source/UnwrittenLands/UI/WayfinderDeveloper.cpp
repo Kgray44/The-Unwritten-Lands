@@ -1,5 +1,7 @@
 #include "WayfinderMenu.h"
 #include "../RunningBuild.h"
+#include "../Kestrel/KestrelPractice.h"
+#include "GameFramework/Character.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
 #include "../Character/ExplorerPresence.h"
@@ -68,6 +70,18 @@ void SWayfinderMenu::Developer()
             }, TEXT("Showcase"));
         if (Authority && Island->GetNetMode() == NM_Standalone)
         {
+            Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
+            Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
+            Add(TEXT("Kestrel glider practice"), [this]{
+                auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
+                auto* Land=Session->Island();if(!Walker||!Land)return;
+                auto* Practice=Walker->FindComponentByClass<UKestrelPractice>();
+                if(Practice&&Practice->Armed()){Practice->Stop();Reopen(TEXT("Glider practice stowed."));return;}
+                if(!Practice){Practice=NewObject<UKestrelPractice>(Walker,NAME_None,RF_Transient);Walker->AddInstanceComponent(Practice);Practice->RegisterComponent();}
+                if(Practice->Start(Land)){Session->HUD->CloseFieldMenu();return;}
+                Reopen(TEXT("Return to your solo explorer and stow other tools first."));
+            },TEXT("Solo trial"));
+            Rows.Last().Hint=TEXT("Equip a practice glider. Jump from high ground, F11 deploys or folds; W/S pitches, A/D banks. Not part of the persistent inventory yet.");
             Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));
             Rows.Last().Hint=TEXT("Tune waves, wind, light, sound and the field book. Restore each group separately during this visit.");
         }

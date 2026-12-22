@@ -504,6 +504,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::GestureInput: GestureSettings(); break;
     case EFieldPage::Performance: PerformancePage(); break;
     case EFieldPage::Tuning: Tuning(); break;
+    case EFieldPage::MaterialPractice: MaterialPractice(); break;
     case EFieldPage::Developer:
     case EFieldPage::Weather:
     case EFieldPage::Faces:
@@ -687,6 +688,7 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Interface,GestureRow);
         return;
     }
+    if (Page == EFieldPage::MaterialPractice) { Feedback.Reset(); Show(EFieldPage::Developer,Tool); return; }
     if (Page == EFieldPage::Invite || Page == EFieldPage::Equipment)
     {
         Show(EFieldPage::Actions,ActionRow);

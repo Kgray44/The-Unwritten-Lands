@@ -13,6 +13,7 @@ import sys
 import Retention
 
 import psutil
+import DStorageProfile
 
 ROOT = Path(r"D:\UnwrittenLands")
 UE = Path.home() / "Epic Games/UE_5.9"
@@ -22,7 +23,14 @@ LOG = ROOT / "Evidence"
 PENDING = ROOT / "pending.json"
 ACTIVE = ROOT / "active.json"
 LATEST = ROOT / "latest.json"
-GUARD = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
+GUARD = Path.home() / "AppData/Local/AeroStorageWatch/ReserveGuard.ps1"
+D_ONLY = os.environ.get("UNWRITTEN_D_BUILD") == "1"
+D_ENV = {}
+D_START_C = None
+if D_ONLY:
+    D_ENV = DStorageProfile.environment()
+    os.environ.update(D_ENV)
+
 
 
 def load(file):
@@ -60,6 +68,12 @@ def lock(name):
 
 
 def preflight():
+    global D_START_C
+    c_est,d_est=DStorageProfile.estimates(D_ONLY)
+    if D_ONLY and D_START_C is None:
+        D_START_C=DStorageProfile.shutil.disk_usage("C:/").free
+    if D_ONLY and not DStorageProfile.runtime_allowed(DStorageProfile.shutil.disk_usage("C:/").free,DStorageProfile.shutil.disk_usage("D:/").free,D_START_C):
+        raise RuntimeError("D-focused build reached monitored storage budget")
     sp.run(
         [
             "powershell.exe",
@@ -69,9 +83,9 @@ def preflight():
             "-File",
             str(GUARD),
             "-EstimatedCBytes",
-            str(100 << 30),
+            str(c_est),
             "-EstimatedDBytes",
-            str(120 << 30),
+            str(d_est),
         ],
         check=True,
     )
@@ -135,6 +149,9 @@ def start_phase(args, out, *, env=None):
     # Hashing the stage and checking storage can take seconds. The launcher
     # may have acquired a lease in that gap. Check again under its lock,
     # then release immediately so the player never waits for the phase.
+    if D_ONLY:
+        args=DStorageProfile.force_local(args)
+        env=dict(os.environ if env is None else env,**D_ENV)
     while True:
         player_window()
         preflight()
@@ -160,10 +177,27 @@ def run(args, log):
         p = start_phase(args, out)
         while True:
             try:
-                code = p.wait(timeout=100)
+                code = p.wait(timeout=10 if D_ONLY else 100)
                 break
             except sp.TimeoutExpired:
-                preflight()
+                try:
+                    preflight()
+                except Exception:
+                    if D_ONLY and p.poll() is None:
+                        # Only this admitted phase's descendants. Preserve the
+                        # staged slot and receipts for normal recovery.
+                        root=psutil.Process(p.pid)
+                        children=root.children(recursive=True)
+                        for child in reversed(children):
+                            try: child.terminate()
+                            except psutil.NoSuchProcess: pass
+                        try: root.terminate()
+                        except psutil.NoSuchProcess: pass
+                        _,alive=psutil.wait_procs(children+[root],timeout=5)
+                        for child in alive:
+                            try: child.kill()
+                            except psutil.NoSuchProcess: pass
+                    raise
         if code:
             raise RuntimeError(f"{log.name} exit {code}")
 
@@ -392,8 +426,13 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             cove=level.endswith("/L_Windward") and "Aesthetica/Escarpment" in
                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True),
+            storageProfile="D-focused" if D_ONLY else "standard",
+            estimatedCBytes=DStorageProfile.estimates(D_ONLY)[0],
+            estimatedDBytes=DStorageProfile.estimates(D_ONLY)[1],
             target="Win64 Development",
         )
+        if sp.run(["git","cat-file","-e",revision+":Source/UnwrittenLands/Kestrel/KestrelPractice.cpp"]).returncode==0:
+            job["controls"] += " Solo F10 > Settings > Developer > Kestrel glider practice: equip a temporary rig, jump from high ground and press F11 to deploy/fold; W/S pitch, A/D bank. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)

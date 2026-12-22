@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -34,6 +34,7 @@ struct FFieldRow
 };
 
 namespace WayfinderII { class FTide; }
+struct FMaterialPracticeState;
 class FWayfinderSession
 {
 public:
@@ -46,6 +47,7 @@ public:
     bool ApplyGestureInput(bool Press);
     bool PressToOpen() const { return GestureInput==WayfinderII::EGestureInput::Press; }
     TWeakObjectPtr<AWayfinderHUD> HUD;
+    TSharedPtr<FMaterialPracticeState> MaterialPracticeState;
     TWeakObjectPtr<AHorizonController> PC;
     bool IsReady() const;
     bool Solo() const;
@@ -204,6 +206,7 @@ private:
     FTSTicker::FDelegateHandle PhotoTimer;
     double ShotTime = 0.;
     void Developer();
+    void MaterialPractice();
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;
