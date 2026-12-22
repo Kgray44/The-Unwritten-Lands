@@ -67,7 +67,7 @@ inline DugoutAssessment AssessDugout(const Billet& B,const DugoutShape& D,bool A
     if(At!=B.LengthMm||!Seat||Void<=0||Void>=Outer)return {FitStatus::DoesNotFit};
     const auto Solid=Outer-Void,Stock=Volume(B),Paddle=std::int64_t(D.PaddleLengthMm)*D.PaddleWidthMm*D.PaddleDepthMm;
     if(Solid+Paddle>Stock)return {};
-    const auto Water=(B.DryGrams*B.MoisturePpm+500000)/1000000;
+    const auto Water=WaterGrams(B);
     DugoutAssessment R; R.Status=FitStatus::Ready;
     R.DryHull=B.DryGrams*Solid/Stock;R.DryPaddle=B.DryGrams*Paddle/Stock;R.DryRemnants=B.DryGrams-R.DryHull-R.DryPaddle;
     R.WaterHull=Water*Solid/Stock;R.WaterPaddle=Water*Paddle/Stock;R.WaterRemnants=Water-R.WaterHull-R.WaterPaddle;
@@ -76,7 +76,7 @@ inline DugoutAssessment AssessDugout(const Billet& B,const DugoutShape& D,bool A
     for(std::size_t K=0;K<3;++K)R.Hull.CenterM[K]=M[K]/Solid;
     const auto X=R.Hull.CenterM[0],Z=R.Hull.CenterM[2];
     R.Hull.DiagonalKgM2={R.Hull.Kg*(I[0]/Solid-Z*Z),R.Hull.Kg*(I[1]/Solid-X*X-Z*Z),R.Hull.Kg*(I[2]/Solid-X*X)};
-    R.PaddleBlank={B.World,0,B.Revision,D.PaddleLengthMm,D.PaddleWidthMm,D.PaddleDepthMm,R.DryPaddle,B.MoisturePpm,true,{}};
+    R.PaddleBlank={B.World,0,B.Revision,D.PaddleLengthMm,D.PaddleWidthMm,D.PaddleDepthMm,R.DryPaddle,B.MoisturePpm,true,{},R.WaterPaddle};
     if(!Quartermaster::BodyValid(R.Hull)||R.DryPaddle<=0)return {};
     return R;
 }

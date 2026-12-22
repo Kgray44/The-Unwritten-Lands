@@ -23,7 +23,7 @@ inline CopyFit FitCopy(const RadialPattern& Master,const RadialPattern& Blank,st
     for(std::size_t I=0;I<Master.Count;++I){
         const auto M=Master.Points[I],B=Blank.Points[I];
         if(M.AtMm!=B.AtMm||M.AtMm<0||M.AtMm>2000||M.RadiusMm<3||M.RadiusMm>200||
-           B.RadiusMm< M.RadiusMm+RegistrationErrorMm/10.||B.RadiusMm>300||(!I&&M.AtMm!=0))return {};
+           B.RadiusMm< M.RadiusMm+RegistrationErrorMm||B.RadiusMm>300||(!I&&M.AtMm!=0))return {};
         if(I){
             const auto N=Master.Points[I-1],A=Blank.Points[I-1];
             const auto L=M.AtMm-N.AtMm;

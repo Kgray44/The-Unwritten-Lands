@@ -23,16 +23,20 @@ struct Billet
     std::int64_t DryGrams=0,MoisturePpm=0;
     bool InteriorKnown=false;
     std::array<Defect,8> Defects{};
+    std::int64_t ExactWaterGrams=-1; // inherited integer partition; -1 derives from initial measured ratio
     bool operator==(const Billet&) const=default;
 };
 inline std::int64_t Volume(const Billet& B)
 {return std::int64_t(B.LengthMm)*B.WidthMm*B.DepthMm;}
+inline std::int64_t WaterGrams(const Billet& B){return B.ExactWaterGrams>=0?B.ExactWaterGrams:(B.DryGrams*B.MoisturePpm+500000)/1000000;}
 inline bool ValidBillet(const Billet& B)
 {
     if(!B.World||!B.Id||!B.Revision||B.LengthMm<500||B.LengthMm>5000||
        B.WidthMm<40||B.WidthMm>1000||B.DepthMm<10||B.DepthMm>1000||
        B.DryGrams<=0||B.DryGrams>10000000||!Quartermaster::MoisturePpmValid(B.MoisturePpm))return false;
     // A supported range of game timber density (kg/m^3), no species strength rating.
+    if(B.ExactWaterGrams < -1 || (B.ExactWaterGrams>=0 && (B.ExactWaterGrams>B.DryGrams*2+2 ||
+        std::abs(B.ExactWaterGrams-(B.DryGrams*B.MoisturePpm+500000)/1000000)>2)))return false;
     const double Density=1.e6*B.DryGrams/Volume(B);
     if(Density<100.||Density>1500.)return false;
     for(const auto& D:B.Defects)if(D!=Defect{}&&(D.BeginMm<0||D.EndMm<=D.BeginMm||D.EndMm>B.LengthMm||
@@ -98,7 +102,7 @@ inline PaddleAssessment AssessPaddle(const Billet& B,const PaddleShape& P,bool A
     const auto Total=Volume(B),Off=std::int64_t(P.StripMm)*B.DepthMm*B.LengthMm;
     if(V<=0||V+Off>Total)return {};
     // All rounding residual stays in waste; bounded products < 5e16.
-    const auto Water=(B.DryGrams*B.MoisturePpm+500000)/1000000;
+    const auto Water=WaterGrams(B);
     PaddleAssessment A;A.Status=FitStatus::Ready;
     A.DryOutput=B.DryGrams*V/Total; A.DryOffcut=B.DryGrams*Off/Total;
     A.DryWaste=B.DryGrams-A.DryOutput-A.DryOffcut;

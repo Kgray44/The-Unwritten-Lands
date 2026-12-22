@@ -20,6 +20,11 @@ int main(){
     Check(AssessDugout(b,overlap,true).Status==FitStatus::DoesNotFit,"reserved paddle stock not overlapped");
     auto seat=d;seat.SeatMm=50;
     Check(AssessDugout(b,seat,true).Status==FitStatus::DoesNotFit,"closed end cannot seat");
+    auto wet=b;wet.MoisturePpm=98;
+    auto wetHull=AssessDugout(wet,d,true);
+    auto paddleStock=wetHull.PaddleBlank;paddleStock.Id=11;
+    auto carved=AssessPaddle(paddleStock,DefaultPaddle(paddleStock),true);
+    Check(carved.Status==FitStatus::Ready&&carved.WaterOutput+carved.WaterOffcut+carved.WaterWaste==wetHull.WaterPaddle,"nested exact water accounting");
     Check(r.Hull.CenterM[2]>0 && r.Hull.DiagonalKgM2[1]>0,"body mass descriptors");
     std::puts("PASS Artisan AT03: hull/paddle partition, wall limits, mass and exterior geometry, seat clearance");
 }

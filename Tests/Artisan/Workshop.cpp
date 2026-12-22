@@ -6,10 +6,11 @@ static void Check(bool v,const char* why){if(!v){std::fprintf(stderr,"%s\n",why)
 int main(){
     RadialPattern master{7,1,4,{{{0,20},{100,18},{200,14},{300,20}}}};
     RadialPattern blank{8,1,4,{{{0,25},{100,25},{200,25},{300,25}}}};
-    auto fit=FitCopy(master,blank,3,10);
+    auto fit=FitCopy(master,blank,3,2);
     Check(fit.Valid&&fit.RemovedMm3>0,"actual profile removed");
+    Check(!FitCopy(master,blank,3,10).Valid,"full registration deviation cannot fit");
     blank.Points[1].RadiusMm=10;
-    Check(!FitCopy(master,blank,3,10).Valid,"cannot add missing stock");
+    Check(!FitCopy(master,blank,3,2).Valid,"cannot add missing stock");
     BatchJob job{1,2,7,1,6,0,0,0,0,900};
     MachineAccess A{true,true,true,true,true,true};
     WorkGrant g{1,2,1,7,1,300,{true,12,400,300,100}};

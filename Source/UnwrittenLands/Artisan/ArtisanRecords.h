@@ -17,16 +17,16 @@ inline bool ValidPaddleRecord(const PaddlePlan& P){
     const auto* C=CutClaim(P.Claims,{R.Consume,B.Id,B.LengthMm});
     return C && C->Status==ClaimStatus::Consumed && R.Consume.Step==ClaimStep::Consume;
 }
-constexpr std::size_t PaddleRecordSize=4+Quartermaster::ClaimRecordSize+1+8*(8+8*4+6+16*3);
+constexpr std::size_t PaddleRecordSize=4+Quartermaster::ClaimRecordSize+1+8*(9+8*4+6+16*3);
 using PaddleRecord=std::array<std::uint8_t,PaddleRecordSize>;
 inline PaddleRecord EncodePaddle(const PaddlePlan& P){
     if(!ValidPaddleRecord(P))return {};
     Quartermaster::RecordDetail::Writer<PaddleRecordSize> W;
-    W.Put(0x31505441,4); // ATP1
+    W.Put(0x32505441,4); // ATP2
     for(auto X:Quartermaster::EncodeClaims(P.Claims))W.Put(X,1);
     const auto& B=P.Source;const auto& R=P.Request;
     W.Put(B.World);W.Put(B.Id);W.Put(B.Revision);W.Put(B.LengthMm);W.Put(B.WidthMm);W.Put(B.DepthMm);
-    W.Put(B.DryGrams);W.Put(B.MoisturePpm);W.Put(B.InteriorKnown,1);
+    W.Put(B.DryGrams);W.Put(B.MoisturePpm);W.Put(B.InteriorKnown,1);W.Put(static_cast<std::uint64_t>(B.ExactWaterGrams+1));
     for(const auto& D:B.Defects){W.Put(D.BeginMm);W.Put(D.EndMm);W.Put(D.LeftMm);W.Put(D.RightMm);}
     W.Put(R.SourceRevision);W.Put(R.PaddleId);W.Put(R.OffcutId);W.Put(R.Shape.Count);
     W.Put(R.Shape.StripMm);W.Put(R.Shape.MarginMm);
@@ -37,12 +37,12 @@ inline bool DecodePaddle(std::span<const std::uint8_t> Data,std::uint64_t World,
     using namespace Quartermaster;
     if(Data.size()!=PaddleRecordSize||!World)return false;
     RecordDetail::Reader Q{Data};PaddlePlan P;
-    if(Q.Get(4)!=0x31505441||!DecodeClaims(Data.subspan(Q.At,ClaimRecordSize),World,P.Claims))return false;
+    if(Q.Get(4)!=0x32505441||!DecodeClaims(Data.subspan(Q.At,ClaimRecordSize),World,P.Claims))return false;
     Q.At+=ClaimRecordSize;
     auto& B=P.Source;auto& R=P.Request;auto& S=R.Shape;
     B.World=Q.Get();B.Id=Q.Get();B.Revision=Q.Get();B.LengthMm=Q.Nonnegative<std::int32_t>();
     B.WidthMm=Q.Nonnegative<std::int32_t>();B.DepthMm=Q.Nonnegative<std::int32_t>();B.DryGrams=Q.Nonnegative<std::int64_t>();
-    B.MoisturePpm=Q.Nonnegative<std::int64_t>();B.InteriorKnown=Q.Bit();
+    B.MoisturePpm=Q.Nonnegative<std::int64_t>();B.InteriorKnown=Q.Bit();B.ExactWaterGrams=Q.Nonnegative<std::int64_t>()-1;
     for(auto& D:B.Defects){D.BeginMm=Q.Nonnegative<std::int32_t>();D.EndMm=Q.Nonnegative<std::int32_t>();D.LeftMm=Q.Nonnegative<std::int32_t>();D.RightMm=Q.Nonnegative<std::int32_t>();}
     R.Consume=P.Claims.Last;R.SourceRevision=Q.Get();R.PaddleId=Q.Get();R.OffcutId=Q.Get();
     const auto Count=Q.Get();if(Count>S.Parts.size())return false;S.Count=static_cast<std::size_t>(Count);
