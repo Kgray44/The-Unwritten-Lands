@@ -1,0 +1,3 @@
+# Exact published Windows portable qualification
+Published source 443fd018278307c2edaf44c88dce3c7ad1a3e76b, tree 6918f83130f682b632be8a9b74bfe60d34e2b12d; independently verified identical to the cloud candidate tree after restoring the 14 commits. Dec 22, 2026.
+MSVC x64 Developer Shell, /std:c++20 /EHsc /O2 /W4 /WX /utf-8. Each of the eight Tests/Artisan/*.cpp compiled and exited zero on Windows: Cultivation, Dugout, FirstPaddle, Inheritance, MarkedTree, MaterialChoice, Prospecting, Workshop. No Unreal editor, UHT, packaged game, native persistence or multiplayer run. All generated output stayed outside source on the designated scratch drive.
