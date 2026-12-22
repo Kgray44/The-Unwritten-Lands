@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**80 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 8 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -65,7 +65,9 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
-| [Embodiment](20-EMBODIMENT.md) | Playable | 8 · E01–08 | 55% | Wren walks, gestures and carries equipment. Check foot planting on banks, hand contact on the canoe and cape motion during turns. |
+| [Embodiment](20-EMBODIMENT.md) | Partial | 14 · E01–14 | 35% | Wren still walks, gestures and carries equipment. The estimate reflects six added phases. Retest bank footing, paddle grip and cape turns. [Test seated reading](Embodiment/Shared-Playtests.md) with the current rig while the other player stands. |
+| [Touchstone](Touchstone/README.md) | Design | 8 · TS01–08 | 0% | Reuse the earlier field gestures. Compare [friendly and mutually enabled seating](Touchstone/Companionship.md), withdraw during a page turn and verify the book stays private. |
+| [Traverse](Traverse/README.md) | Design | 8 · TR01–08 | 0% | Preserve the existing walk and jump. Step over a low branch, vault a clear trunk and reject the same vault when its landing is blocked. |
 | [Identity and Wardrobe](38-IDENTITY-WARDROBE.md) | Playable | 7 · IW01–07 | 55% | Live fitting, camera rotation and Apply Look work. Check every clothing layer after changing proportions, saving and restarting. |
 | [The Art of Discovery](30-ART-OF-DISCOVERY.md) | Playable | 2 tracks | 60% | [PhotoWalk](STATUS.md#094--following-the-creek-by-ear) combined independent look, walking, focus, capture and field-of-view recovery in PIE. Repeat after a seated view change with a controller and check the original framing returns. |
 | [Free Gaze](32-FREE-GAZE.md) | Playable | 10 · FG01–10 | 65% | Both perspectives and independent look are available. Repeat a moving switch under branches and at a wall, then raise and lower the camera. |

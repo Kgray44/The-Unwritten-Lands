@@ -120,3 +120,9 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## Player action handoff · 22 December 2026
+
+Keep one interaction command and one authoritative result. [Touchstone](Touchstone/README.md) selects the verb, partner, grips and cancellation policy. [Traverse](Traverse/README.md) validates the body path, footing and movement handoff. [Embodiment](20-EMBODIMENT.md) resolves pose requests against the accepted action. A clip marker never becomes the authority for a transfer. Core and the relevant domain retain world state, permissions, simulation and persistence.
+
+A seat, a companion contact and a book may coexist. Releasing one must not destroy the others. Keep [personal agreements](Touchstone/Companionship.md) outside shared world saves. Never persist transient grips or partner tickets. Test [interruption and recovery](Embodiment/Shared-Playtests.md) before crediting a cross-project route.

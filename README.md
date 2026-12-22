@@ -261,7 +261,9 @@ These guides define intended development, not completed features. World developm
 | Guide | Scope |
 |---|---|
 | [19 · Game design and feel](docs/19-GAME-DESIGN-FEEL.md) | Exploration, emotional experience, visual identity and shared discovery |
-| [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
+| [20 · Embodiment](docs/20-EMBODIMENT.md) | Shared animation library, body, contacts, expression and [paired playtests](docs/Embodiment/Shared-Playtests.md) |
+| [Touchstone](docs/Touchstone/README.md) | Physical interaction, emotes, [companionship](docs/Touchstone/Companionship.md) and continuous shared activities |
+| [Traverse](docs/Traverse/README.md) | Locomotion, obstacles, climbing, moving supports and recovery |
 | [21 · Wayfinder](docs/21-WAYFINDER.md) | Existing functional UI contracts; presentation superseded by Wayfinder II |
 | [53 · Wayfinder II](docs/53-WAYFINDER-II.md) | Owner-directed original native game UI overhaul, interaction modes and launch assignment |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |

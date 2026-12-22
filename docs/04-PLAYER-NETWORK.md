@@ -34,3 +34,9 @@ Extend authoritative shared player/entity interactions for instruments, small ph
 ## Grapple movement and rescue
 
 For [Tether](65-TETHER-INTEGRATION.md), verify the actual muzzle path, support ID, authority and line generation on the host. Route accepted tension through existing movement prediction and collision. Preserve tangential velocity, handle an obstructed landing and restore ordinary movement after release. Replicate bounded line state and attachment points. Peers reconstruct the curve. Test stale replies, rejoin, settings while hanging, deep-water recovery and both views. Require fresh mutual agreement for a rescue and immediate cancellation by either participant.
+
+## Shared movement and social authority · 22 December 2026
+
+[Traverse](Traverse/README.md) extends land movement through the existing authority and prediction path. [Touchstone](Touchstone/README.md) validates interaction intent through Core. [Embodiment](20-EMBODIMENT.md) presents accepted activity. Keep a single pawn, an independent view per player and the existing explicit invitation path.
+
+[Companionship](Touchstone/Companionship.md) defines a narrow standing permission for automatic ambient poses after both players independently choose compatible activities. Romantic variations require bilateral per-identity and category approval. Keep individual choices private, fail closed on an unresolved identity or stale agreement and release immediately on withdrawal. No host override. Never infer journal access, camera control, property transfer or a manual invitation reply from proximity or relationship settings. Test [all three companion configurations](Embodiment/Shared-Playtests.md) in each claimed network mode.
