@@ -80,6 +80,21 @@ inline StructuralMargin LoadMargin(const Derived& D,double LoadN)
     const auto Bend=LoadN*D.R.SpanM/8.;
     return {true,Bend,D.RatingN/LoadN,D.RootMomentNm/Bend};
 }
+struct PolarPoint{
+    bool Valid=false;double SpeedMs=0,SinkMs=0,Ratio=0,CL=0,CD=0,AlphaRad=0;
+};
+// Steady force equilibrium at a forward, attached trim point.
+inline PolarPoint PolarAt(const Rig& R,double Density,double Alpha)
+{
+    if(!ValidRig(R)||!std::isfinite(Density)||Density<.3||Density>1.6||
+       !std::isfinite(Alpha)||Alpha<-.15||Alpha>R.Curve.StallRad)return {};
+    const auto C=Evaluate(R.Curve,Alpha);
+    if(C.CL<=.05)return {};
+    const auto CD=C.CD+(R.Curve.TotalDrag?0:C.CL*C.CL/(Pi*R.Efficiency*(R.SpanM*R.SpanM/R.AreaM2)));
+    const auto Ratio=C.CL/CD,Gamma=std::atan2(CD,C.CL);
+    const auto Speed=std::sqrt(2*R.MassKg*Gravity/(Density*R.AreaM2*std::hypot(C.CL,CD)));
+    return {true,Speed,Speed*std::sin(Gamma),Ratio,C.CL,CD,Alpha};
+}
 struct PolarSummary
 {
     bool Valid=false;
@@ -92,14 +107,10 @@ inline PolarSummary ComparePolar(const Rig& R,double Density)
     double MaxCL=0;
     for(int I=0;I<=300;++I){
         const auto Alpha=-.05+(R.Curve.StallRad+.05)*I/300.;
-        const auto C=Evaluate(R.Curve,Alpha);
-        if(C.CL<=.05)continue;
-        const auto CD=C.CD+(R.Curve.TotalDrag?0:C.CL*C.CL/(Pi*R.Efficiency*(R.SpanM*R.SpanM/R.AreaM2)));
-        const auto Ratio=C.CL/CD,Gamma=std::atan2(CD,C.CL);
-        const auto Speed=std::sqrt(2*R.MassKg*Gravity/(Density*R.AreaM2*std::hypot(C.CL,CD)));
-        const auto Sink=Speed*std::sin(Gamma);
-        if(Ratio>P.BestRatio){P.BestRatio=Ratio;P.BestSpeedMs=Speed;P.BestSinkMs=Sink;}
-        if(Sink<P.MinSinkMs){P.MinSinkMs=Sink;P.MinSinkSpeedMs=Speed;}
+        const auto C=PolarAt(R,Density,Alpha);
+        if(!C.Valid)continue;
+        if(C.Ratio>P.BestRatio){P.BestRatio=C.Ratio;P.BestSpeedMs=C.SpeedMs;P.BestSinkMs=C.SinkMs;}
+        if(C.SinkMs<P.MinSinkMs){P.MinSinkMs=C.SinkMs;P.MinSinkSpeedMs=C.SpeedMs;}
         MaxCL=std::max(MaxCL,C.CL);
     }
     if(MaxCL<=0||!std::isfinite(P.MinSinkMs))return {};

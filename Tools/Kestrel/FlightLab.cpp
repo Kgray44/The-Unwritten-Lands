@@ -13,7 +13,7 @@ static double Number(const char* s){
     return v;
 }
 int main(int argc,char** argv){
-    if(argc!=14){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal\n";return 2;}
+    if(argc!=18){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
     try{
         const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
         auto R=Derive(Example(static_cast<Archetype>(k))).R;
@@ -24,6 +24,11 @@ int main(int argc,char** argv){
         if(mass>0)R.MassKg=mass;
         if(area>0)R.AreaM2=area;
         if(span>0)R.SpanM=span;
+        const auto efficiency=Number(argv[14]),opening=Number(argv[15]),liftScale=Number(argv[16]),dragScale=Number(argv[17]);
+        if(efficiency<0||opening<0||liftScale<.5||liftScale>1.5||dragScale<.5||dragScale>2)return 2;
+        if(efficiency>0)R.Efficiency=efficiency;
+        if(opening>0)R.OpenSeconds=opening;
+        for(std::size_t i=0;i<R.Curve.Count;++i){R.Curve.Points[i].CL*=liftScale;R.Curve.Points[i].CD*=dragScale;}
         auto polar=ComparePolar(R,1.2);if(!polar.Valid)return 2;
         std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;
         const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){if(++counter%12==0)points.push_back(p);},
@@ -40,7 +45,16 @@ int main(int argc,char** argv){
           <<",\"range\":"<<std::hypot(result.Position.x,result.Position.y)<<",\"x\":"<<result.Position.x<<",\"y\":"<<result.Position.y
           <<",\"loaded\":"<<result.LoadedSeconds<<",\"energyResidual\":"<<result.MaxEnergyResidualJ
           <<",\"bestRatio\":"<<polar.BestRatio<<",\"bestSpeed\":"<<polar.BestSpeedMs<<",\"minSink\":"<<polar.MinSinkMs
-          <<",\"stallSpeed\":"<<polar.StallSpeedMs<<",\"trace\":[";
+          <<",\"stallSpeed\":"<<polar.StallSpeedMs<<",\"polar\":[";
+        bool polarFirst=true;
+        for(int i=0;i<=120;++i){
+            const auto q=PolarAt(R,1.2,-.05+(R.Curve.StallRad+.05)*i/120.);
+            if(!q.Valid)continue;
+            if(!polarFirst)std::cout<<',';
+            polarFirst=false;
+            std::cout<<'['<<q.SpeedMs<<','<<q.SinkMs<<','<<q.Ratio<<','<<q.AlphaRad*180/Pi<<','<<q.CL<<','<<q.CD<<']';
+        }
+        std::cout<<"],\"trace\":[";
         bool first=true;
         for(const auto& p:points){
             if(!first)std::cout<<',';

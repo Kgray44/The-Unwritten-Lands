@@ -18,6 +18,9 @@ int main(){
     const auto shortTurn=Control(x.R,{},{12,0,-2},{},{0,1,1},.1);
     const auto longTurn=Control(y.R,{},{12,0,-2},{},{0,1,1},.1);
     Check(longTurn.Bank<shortTurn.Bank,"long-span inertia slows the same bank command");
+    const auto sample=PolarAt(x.R,1.2,.14);
+    Check(sample.Valid&&sample.SpeedMs>0&&sample.SinkMs>0&&sample.Ratio>0,"one polar sample from actual curve");
+    Check(!PolarAt(x.R,1.2,NAN).Valid,"invalid trim point");
     auto payload=x.R;payload.MassKg*=1.21;
     auto heavy=ComparePolar(payload,1.2);
     Check(heavy.Valid&&std::abs(heavy.StallSpeedMs/p.StallSpeedMs-1.1)<1e-6,"mass speed sqrt");

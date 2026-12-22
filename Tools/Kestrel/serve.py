@@ -11,7 +11,8 @@ FIELDS = {
     "rig": (0, 2, 0), "height": (0, 1000, 100), "speed": (0, 50, 8),
     "vertical": (-30, 20, 0), "delay": (0, 60, 0), "bank": (-1, 1, 0),
     "pitch": (-1, 1, 0), "windx": (-30, 30, 0), "windy": (-30, 30, 0),
-    "mass": (0, 300, 0), "area": (0, 35, 0), "span": (0, 20, 0), "thermal": (0, 8, 0)
+    "mass": (0, 300, 0), "area": (0, 35, 0), "span": (0, 20, 0), "thermal": (0, 8, 0),
+    "efficiency": (0, 1, 0), "opening": (0, 5, 0), "liftScale": (.5, 1.5, 1), "dragScale": (.5, 2, 1)
 }
 HTML = pathlib.Path(__file__).with_name("lab.html")
 
