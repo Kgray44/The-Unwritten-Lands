@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -16,23 +17,47 @@ FIELDS = {
 }
 HTML = pathlib.Path(__file__).with_name("lab.html")
 
-def simulate(executable, params):
-    args = []
+def normalize(params):
+    if set(params) - set(FIELDS):
+        raise ValueError("Unknown input")
+    normalized = {}
     for key, (lo, hi, default) in FIELDS.items():
         x = float(params.get(key, [default])[0])
         if not math.isfinite(x) or not lo <= x <= hi or (key == "rig" and x != int(x)):
             raise ValueError(f"Invalid {key}")
-        args.append(str(x))
+        normalized[key] = x
+    return normalized
+
+def setup_record(run):
+    return {"schema": "kestrel-flight-setup/v1", "solverRevision": run["solverRevision"],
+            "inputs": run["inputs"], "timeCapSeconds": run["timeCapSeconds"], "substepHz": run["substepHz"]}
+
+def setup_query(setup):
+    if not isinstance(setup, dict) or setup.get("schema") != "kestrel-flight-setup/v1" or not isinstance(setup.get("inputs"), dict):
+        raise ValueError("Invalid setup")
+    inputs = setup["inputs"]
+    if set(inputs) != set(FIELDS) or any(type(v) not in (int, float) for v in inputs.values()):
+        raise ValueError("Invalid setup values")
+    normalized = normalize({k:[v] for k,v in inputs.items()})
+    return {k:[str(v)] for k,v in normalized.items()}
+
+def simulate(executable, params, revision="unrecorded-local-build"):
+    if revision!="unrecorded-local-build" and not re.fullmatch(r"[0-9a-f]{7,40}",revision):
+        raise ValueError("Invalid source revision")
+    inputs=normalize(params)
+    args=[str(inputs[k]) for k in FIELDS]
     r = subprocess.run([str(executable), *args], capture_output=True, text=True, timeout=15, check=True)
     result = json.loads(r.stdout)
     if len(result.get("trace", [])) > 6001:
         raise ValueError("Unexpected trace")
+    result.update(solverRevision=revision,inputs=inputs,timeCapSeconds=600,substepHz=120)
     return result
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("executable", type=pathlib.Path)
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--revision", default="unrecorded-local-build", help="Exact source SHA used for the compiled executable")
     args = ap.parse_args()
     executable = args.executable.resolve(strict=True)
     class Handler(BaseHTTPRequestHandler):
@@ -49,7 +74,7 @@ def main():
                     params = parse_qs(target.query)
                     if set(params) - set(FIELDS) or any(len(v) != 1 for v in params.values()):
                         raise ValueError("Invalid parameters")
-                    payload = json.dumps(simulate(executable, params), allow_nan=False, separators=(",", ":")).encode()
+                    payload = json.dumps(simulate(executable, params, args.revision), allow_nan=False, separators=(",", ":")).encode()
                     self.send_response(200)
                 except (ValueError, OSError, subprocess.SubprocessError):
                     payload = b'{"error":"Parameters outside supported simulation envelope"}'
