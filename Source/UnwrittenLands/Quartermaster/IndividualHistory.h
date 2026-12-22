@@ -127,15 +127,28 @@ inline MemberMovePlan MoveMembers(const MemberStack& From,const MemberStack& To,
     return {PackResult::Ready,Selection.Remaining,Destination};
 }
 enum class HistoryKind:std::uint8_t{Gathered,Crafted,Transferred};
+enum HistoryFact : std::uint64_t {KnownMass=1,KnownLength=2,KnownMoisture=4,KnownCondition=8};
+struct HistoryFacts{
+    std::uint64_t Known=0,MassGrams=0,LengthMm=0,MoisturePpm=0,ConditionPpm=0;
+    bool operator==(const HistoryFacts&)const=default;
+};
+inline bool ValidHistoryFacts(const HistoryFacts& F){
+    if(F.Known&~std::uint64_t(KnownMass|KnownLength|KnownMoisture|KnownCondition))return false;
+    return ((F.Known&KnownMass)?F.MassGrams>0&&F.MassGrams<=1000000000:!F.MassGrams)&&
+           ((F.Known&KnownLength)?F.LengthMm>0&&F.LengthMm<=1000000:!F.LengthMm)&&
+           ((F.Known&KnownMoisture)?F.MoisturePpm<=2000000:!F.MoisturePpm)&&
+           ((F.Known&KnownCondition)?F.ConditionPpm<=1000000:!F.ConditionPpm);
+}
 struct ItemHistory{
     std::uint64_t World=0,History=0,Item=0,Material=0,Sequence=0,Place=0,NaturalSource=0,Actor=0;
     HistoryKind Kind=HistoryKind::Gathered;
     std::size_t Count=0;
     std::array<ItemRef,MaxHistoryInputs> Parents{};
+    HistoryFacts Facts{}; // measured at this event; absent is unknown, not zero
     bool operator==(const ItemHistory&)const=default;
 };
 inline bool ValidItemHistory(const ItemHistory& H){
-    if(!H.World||!H.History||!H.Item||!H.Material||!H.Sequence||!H.Place||!H.Actor||
+    if(!ValidHistoryFacts(H.Facts)||!H.World||!H.History||!H.Item||!H.Material||!H.Sequence||!H.Place||!H.Actor||
        H.Count>H.Parents.size()||static_cast<unsigned>(H.Kind)>static_cast<unsigned>(HistoryKind::Transferred))return false;
     if(H.Kind==HistoryKind::Gathered){if(!H.NaturalSource||H.Count)return false;}
     else if(H.Kind==HistoryKind::Crafted){if(!H.Count||H.NaturalSource)return false;}
@@ -186,7 +199,7 @@ inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHist
 // checks actual live identity authorization; these codecs never grant items.
 constexpr std::size_t MemberStackBytes=4+5*8+MaxStackMembers*18;
 constexpr std::size_t MemberSelectionBytes=4+6*8+MaxHistoryInputs*16;
-constexpr std::size_t ItemHistoryBytes=4+8*8+1+8+MaxHistoryInputs*16;
+constexpr std::size_t ItemHistoryBytes=4+8*8+1+8+MaxHistoryInputs*16+5*8;
 using MemberStackRecord=std::array<std::uint8_t,MemberStackBytes>;
 using MemberSelectionRecord=std::array<std::uint8_t,MemberSelectionBytes>;
 using ItemHistoryRecord=std::array<std::uint8_t,ItemHistoryBytes>;
@@ -221,7 +234,8 @@ inline bool DecodeMemberSelection(std::span<const std::uint8_t> Bytes,std::uint6
 inline ItemHistoryRecord EncodeItemHistory(const ItemHistory& H){
     if(!ValidItemHistory(H))return {};
     RecordDetail::Writer<ItemHistoryBytes> W;W.Put(0x31484d51,4);W.Put(H.World);W.Put(H.History);W.Put(H.Item);W.Put(H.Material);W.Put(H.Sequence);W.Put(H.Place);W.Put(H.NaturalSource);W.Put(H.Actor);W.Put(static_cast<unsigned>(H.Kind),1);W.Put(H.Count);
-    for(auto P:H.Parents){W.Put(P.Item);W.Put(P.History);}return W.Finish();
+    for(auto P:H.Parents){W.Put(P.Item);W.Put(P.History);}
+    W.Put(H.Facts.Known);W.Put(H.Facts.MassGrams);W.Put(H.Facts.LengthMm);W.Put(H.Facts.MoisturePpm);W.Put(H.Facts.ConditionPpm);return W.Finish();
 }
 inline bool DecodeItemHistory(std::span<const std::uint8_t> Bytes,std::uint64_t World,ItemHistory& Out){
     if(Bytes.size()!=ItemHistoryBytes||!World)return false;
@@ -230,6 +244,7 @@ inline bool DecodeItemHistory(std::span<const std::uint8_t> Bytes,std::uint64_t 
     H.World=World;H.History=R.Get();H.Item=R.Get();H.Material=R.Get();H.Sequence=R.Get();H.Place=R.Get();H.NaturalSource=R.Get();H.Actor=R.Get();
     H.Kind=static_cast<HistoryKind>(R.Get(1));const auto N=R.Get();if(N>MaxHistoryInputs)return false;H.Count=static_cast<std::size_t>(N);
     for(auto& P:H.Parents)P={R.Get(),R.Get()};
+    H.Facts={R.Get(),R.Get(),R.Get(),R.Get(),R.Get()};
     if(!R.Finish()||!ValidItemHistory(H))return false;
     Out=H;return true;
 }
