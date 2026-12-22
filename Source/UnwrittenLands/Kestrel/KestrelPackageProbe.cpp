@@ -292,7 +292,8 @@ struct FPracticeFlightProbe
                 if(!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return End(false,TEXT("ordinary jump input"));
                 return true;
             }
-            Launch=C->GetActorLocation()+FVector(0,0,4500);
+            // Bank qualification needs room for both sustained opposing turns.
+            Launch=C->GetActorLocation()+FVector(0,0,BankProbe?9000.:4500.);
             if(!C->SetActorLocation(Launch,false,nullptr,ETeleportType::TeleportPhysics))return End(false,TEXT("private airborne setup"));
             C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);C->GetCharacterMovement()->Velocity=C->GetActorForwardVector().GetSafeNormal2D()*1300;
             Stage=1;StepAt=Now;return true;
@@ -335,42 +336,42 @@ struct FPracticeFlightProbe
         } else if(Stage==2){
             if(BankProbe){
                 if(Practice->OpenFraction()!=1.||!C->GetCharacterMovement()->IsFalling()||!CarrierAligned())return End(false,TEXT("bank carrier alignment lost"));
-                const double Bank=Practice->WingBankDegrees();
+                const double Bank=Practice->WingBankDegrees(),BankTime=C->GetWorld()->GetTimeSeconds();
                 if(BankPhase==0){
                     InitialBankYaw=C->GetActorRotation().Yaw;
                     // Deliberately look elsewhere while turning the real wing.
                     // The camera may turn but the pilot must face the nose.
                     PC->SetControlRotation(FRotator(0.,InitialBankYaw+75.,0.));
-                    if(!PressThroughViewport(PC->BoundKey(EKeys::D),false))return End(false,TEXT("right input not consumed"));BankPhase=1;BankStart=Now;
+                    if(!PressThroughViewport(PC->BoundKey(EKeys::D),false))return End(false,TEXT("right input not consumed"));BankPhase=1;BankStart=BankTime;
                 }else if(BankPhase==1){
                     MaxYawChange=FMath::Max(MaxYawChange,FMath::Abs(FMath::FindDeltaAngleDegrees(InitialBankYaw,C->GetActorRotation().Yaw)));
                     RightBank=FMath::Max(RightBank,Bank);RightYawChange=FMath::Max(RightYawChange,FMath::FindDeltaAngleDegrees(InitialBankYaw,C->GetActorRotation().Yaw));
                     if(Bank>22.){
                         const auto Path=FPaths::ProjectSavedDir()/TEXT("KestrelNativeBankRight.png");
                         if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Path))FScreenshotRequest::RequestScreenshot(Path,false,false,false);
-                        if(IFileManager::Get().FileExists(*Path)&&Now-BankStart>.7){
-                            ReleaseKey(PC->BoundKey(EKeys::D));LeftStartYaw=C->GetActorRotation().Yaw;if(!PressThroughViewport(PC->BoundKey(EKeys::A),false))return End(false,TEXT("left input not consumed"));BankPhase=2;BankStart=Now;
+                        if(IFileManager::Get().FileExists(*Path)&&BankTime-BankStart>.7&&RightYawChange>=3.){
+                            ReleaseKey(PC->BoundKey(EKeys::D));LeftStartYaw=C->GetActorRotation().Yaw;if(!PressThroughViewport(PC->BoundKey(EKeys::A),false))return End(false,TEXT("left input not consumed"));BankPhase=2;BankStart=BankTime;
                         }
                     }
-                    if(Now-BankStart>2.8)return End(false,TEXT("native right bank missing"));
+                    if(BankTime-BankStart>4.5){UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK right timeout bank=%.2f yaw=%.2f"),RightBank,RightYawChange);return End(false,TEXT("native right bank missing"));}
                 }else if(BankPhase==2){
                     MaxYawChange=FMath::Max(MaxYawChange,FMath::Abs(FMath::FindDeltaAngleDegrees(InitialBankYaw,C->GetActorRotation().Yaw)));
                     LeftBank=FMath::Min(LeftBank,Bank);LeftYawChange=FMath::Max(LeftYawChange,-FMath::FindDeltaAngleDegrees(LeftStartYaw,C->GetActorRotation().Yaw));
                     if(Bank< -22.){
                         const auto Path=FPaths::ProjectSavedDir()/TEXT("KestrelNativeBankLeft.png");
                         if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Path))FScreenshotRequest::RequestScreenshot(Path,false,false,false);
-                        if(IFileManager::Get().FileExists(*Path)){
-                            ReleaseKey(PC->BoundKey(EKeys::A));BankPhase=3;BankStart=Now;
+                        if(IFileManager::Get().FileExists(*Path)&&LeftYawChange>=3.){
+                            ReleaseKey(PC->BoundKey(EKeys::A));BankPhase=3;BankStart=BankTime;
                         }
                     }
-                    if(Now-BankStart>3.2)return End(false,TEXT("native left bank missing"));
+                    if(BankTime-BankStart>4.5){UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK left timeout bank=%.2f yaw=%.2f"),LeftBank,LeftYawChange);return End(false,TEXT("native left bank missing"));}
                 }else if(BankPhase==3){
                     if(FMath::Abs(Bank)<3.){
-                        if(RightYawChange<3.||LeftYawChange<3.||RightBank<22.||LeftBank> -22.)return End(false,TEXT("banked flight did not change real heading"));
                         UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK geometry heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f right=%.2f left=%.2f yaw_change=%.2f right_yaw=%.2f left_yaw=%.2f"),MaxHeadingError,MaxNormalError,MaxAnchorGap,RightBank,LeftBank,MaxYawChange,RightYawChange,LeftYawChange);
+                        if(RightYawChange<3.||LeftYawChange<3.||RightBank<22.||LeftBank> -22.)return End(false,TEXT("banked flight did not change real heading"));
                         BankPhase=4;
                     }
-                    if(Now-BankStart>2.8)return End(false,TEXT("bank did not settle"));
+                    if(BankTime-BankStart>3.5)return End(false,TEXT("bank did not settle"));
                 }
                 if(BankPhase!=4){SampleMotion(Now);return true;}
             }
