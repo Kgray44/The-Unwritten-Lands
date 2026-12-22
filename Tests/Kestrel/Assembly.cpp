@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Kestrel/Assembly.h"
+#include "../../Source/UnwrittenLands/Kestrel/FlightState.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Kestrel;
@@ -14,6 +15,9 @@ int main(){
     auto p=ComparePolar(x.R,1.2),q=ComparePolar(y.R,1.2),r=ComparePolar(z.R,1.2);
     Check(p.Valid&&q.Valid&&r.Valid&&q.BestRatio>p.BestRatio,"aspect ratio comparison");
     Check(p.MinSinkMs<=p.BestSinkMs&&p.StallSpeedMs< p.BestSpeedMs,"range vs minimum sink");
+    const auto shortTurn=Control(x.R,{},{12,0,-2},{},{0,1,1},.1);
+    const auto longTurn=Control(y.R,{},{12,0,-2},{},{0,1,1},.1);
+    Check(longTurn.Bank<shortTurn.Bank,"long-span inertia slows the same bank command");
     auto payload=x.R;payload.MassKg*=1.21;
     auto heavy=ComparePolar(payload,1.2);
     Check(heavy.Valid&&std::abs(heavy.StallSpeedMs/p.StallSpeedMs-1.1)<1e-6,"mass speed sqrt");

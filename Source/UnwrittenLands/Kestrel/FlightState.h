@@ -90,7 +90,7 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
     const auto Trim=std::clamp(Path+.14+Input.Pitch*.32,-1.15,.85);
     const double TargetPitch=Input.Assist*Trim+(1-Input.Assist)*std::clamp(A.Pitch+Input.Pitch*.4,-1.15,.85);
     A.Pitch=Toward(A.Pitch,TargetPitch,.95*Authority*Dt);
-    A.Bank=Toward(A.Bank,Input.Bank*.75,1.25*Authority*Dt);
+    A.Bank=Toward(A.Bank,Input.Bank*.75,1.25*Authority*R.RollResponse*Dt);
     if(Horizontal>.05){
         const auto PathYaw=std::atan2(U.y,U.x);
         A.Yaw=Wrap(A.Yaw+std::clamp(Wrap(PathYaw-A.Yaw),-.85*Authority*Dt,.85*Authority*Dt));

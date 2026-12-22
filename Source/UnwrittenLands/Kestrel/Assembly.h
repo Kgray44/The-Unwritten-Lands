@@ -52,6 +52,7 @@ inline Derived Derive(const Assembly& A)
     };
     Add(A.PilotKg,A.PilotM,{});Add(A.PayloadKg,A.PayloadM,{});
     for(const auto& P:A.Parts)Add(P.Kg,P.CenterM,P.InertiaKgM2);
+    D.R.RollResponse=std::clamp(std::sqrt(60./std::max(1.,D.InertiaKgM2.x)),.35,1.8);
     D.Valid=true;return D;
 }
 enum class Archetype:std::uint8_t{Sparrow,Albatross,Peregrine};
