@@ -12,6 +12,7 @@ struct Scenario
     double DeployAtSeconds=0,Bank=0;
     bool Deploy=true;
     double Pitch=0,FoldAtSeconds=-1,ReopenAtSeconds=-1;
+    unsigned HitchEveryFrames=0; // fixture only; add 125 ms on the specified presentation interval
 };
 struct FlightPoint
 {
@@ -46,7 +47,8 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
     std::uint64_t Step=0,FrameIndex=0;
     const double StartEnergy=Energy(R,X,V);
     while(Step<static_cast<std::uint64_t>(600*SubstepHz)){
-        const double FrameEnd=double(++FrameIndex)/PresentationHz;
+        ++FrameIndex;
+        const double FrameEnd=double(FrameIndex)/PresentationHz+(S.HitchEveryFrames?double(FrameIndex/S.HitchEveryFrames)*.125:0.);
         while(double(Step+1)/SubstepHz<=FrameEnd+1.e-12){
             const double T=double(Step)/SubstepHz;
             if(S.Deploy&&!Sent&&T+1.e-12>=S.DeployAtSeconds){
