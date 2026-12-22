@@ -3,6 +3,8 @@
 #include "Quartermaster/InstalledMembers.h"
 #include "Kestrel/PartExchangeCustody.h"
 #include "Kestrel/BoundInspection.h"
+#include "Kestrel/ExchangeReceipt.h"
+#include "Quartermaster/InstallationReceipt.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Quartermaster;using namespace Kestrel;
@@ -32,6 +34,15 @@ int main(){
     auto oldTrace=TraceOrigins(removed.Event,origins,true),newTrace=TraceOrigins(installed.Event,origins,true);
     Check(oldTrace.Status==HistoryStatus::Complete&&oldTrace.Origins[0].NaturalSource==1001&&
           newTrace.Status==HistoryStatus::Complete&&newTrace.Origins[0].NaturalSource==2001,"both parts retain their distinct origins");
+    const auto engineeringReceipt=MakeExchangeReceipt(rig,edit,{true,true,true,true},proof,900);
+    ExchangeReceipt reloadedExchange;
+    Check(DecodeExchangeReceipt(EncodeExchangeReceipt(engineeringReceipt),1,rig.Id,reloadedExchange)&&reloadedExchange.Transaction==900,"engineering and physical proof references save as one receipt");
+    const auto physicalReceipt=MakeInstallationReceipt(installed,{1,rig.Id,2,2,3,111,4,500,9},900,true);
+    InstallationReceipt reloadedPhysical;
+    Check(DecodeInstallationReceipt(EncodeInstallationReceipt(physicalReceipt),1,reloadedPhysical)&&
+          reloadedPhysical.Transaction==reloadedExchange.Transaction,"same owner transaction receipt across domains");
+    Check(ReadExchangeReceipt(reloadedExchange,next.Next,true)==ExchangeReadback::Exact&&
+          ReadInstallationReceipt(reloadedPhysical,installed.Stack,installed.Assembly,true,true)==InstallationReadback::Exact,"both exact current readbacks");
     Assembly reloadedRig;InstalledSet reloadedSlots;MemberStack reloadedDepot;
     Check(DecodeAssembly(EncodeAssembly(next.Next),1,rig.Id,2,reloadedRig)&&
           DecodeInstalledSet(EncodeInstalledSet(installed.Assembly),1,reloadedSlots)&&
@@ -52,5 +63,7 @@ int main(){
     AssemblyEdit revert{1,rig.Id,2,13,{{{80,rig.Parts[2]}}},1};
     auto reverted=BindAssemblyExchange(reloadedRig,revert,{true,true,true,true},reverse);
     Check(reverted.Status==EditResult::Ready&&reverted.Next.Parts[2].Id==3&&installOriginal.Assembly.Members[2].Ref.Item==3,"reversible exchange of exact physical components");
+    Check(ReadExchangeReceipt(reloadedExchange,reverted.Next,true)==ExchangeReadback::Historical&&
+          ReadInstallationReceipt(reloadedPhysical,installOriginal.Stack,installOriginal.Assembly,true,true)==InstallationReadback::Historical,"older receipts retain history but cannot restore old custody or rig");
     std::puts("PASS cross-project Kestrel/Quartermaster actual exchange proposals: exact old and new provenance");
 }
