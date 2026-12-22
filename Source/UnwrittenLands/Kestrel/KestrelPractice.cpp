@@ -118,7 +118,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     Movement->AddTickPrerequisiteComponent(this);
     SetComponentTickEnabled(true);
     ShowWing();
-    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider equipped. %s or LMB to arm before jumping, deploy or fold. W/S flaps, hold S near ground to flare, A/D bank. Stow on ground."),*PC->KeyLabel(EKeys::F4)));
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider equipped. %s or LMB arms, deploys or folds. Choose keyboard or mouse steering in Settings. Stow on ground."),*PC->KeyLabel(EKeys::F4)));
     UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE armed"));
     return true;
 }
