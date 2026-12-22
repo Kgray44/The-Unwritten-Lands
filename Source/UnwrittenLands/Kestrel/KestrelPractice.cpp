@@ -1,6 +1,7 @@
 #include "KestrelPractice.h"
 #include "../Horizon.h"
 #include "../UI/WayfinderHUD.h"
+#include "../Equipment/FieldCamera.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -58,7 +59,7 @@ bool UKestrelPractice::Ready() const
 Kestrel::Readout UKestrelPractice::FieldReadout() const
 {
     if(!Walker.IsValid()||!Movement.IsValid()||!bArmed)return {};
-    return Kestrel::FlightReadout(bArmed,State.Equipment,VisualOpen,Movement->IsFalling(),LastSpeed,Movement->Velocity.Z*.01,LastLift);
+    return Kestrel::FlightReadout(bArmed,State.Equipment,VisualOpen,Movement->IsFalling(),LastSpeed,Movement->Velocity.Z*.01,LastLift,LaunchIntent.Armed());
 }
 bool UKestrelPractice::Start(AIsland* Land)
 {
@@ -67,6 +68,7 @@ bool UKestrelPractice::Start(AIsland* Land)
        GetWorld()->GetNetMode()!=NM_Standalone||PC->GrappleInHand()||!C->GetCharacterMovement())return false;
     Stop();
     Island=Land;Walker=C;Movement=C->GetCharacterMovement();Rig=Kestrel::Derive(Kestrel::Example(Kestrel::Archetype::Sparrow)).R;
+    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();
     State={};State.Equipment=Kestrel::Equipped(static_cast<uint64>(Land->GetUniqueID()),static_cast<uint64>(C->GetUniqueID()),1);
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
@@ -75,7 +77,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     Movement->AddTickPrerequisiteComponent(this);
     SetComponentTickEnabled(true);
     ShowWing();
-    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider practice armed. Jump from high ground, %s deploys/folds. W/S pitch, A/D bank."),*PC->KeyLabel(EKeys::F4)));
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider equipped. %s or LMB to arm before jumping, deploy or fold. W/S pitch, A/D bank."),*PC->KeyLabel(EKeys::F4)));
     UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE armed"));
     return true;
 }
@@ -92,11 +94,27 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed) const
     const FCollisionShape Bounds=FCollisionShape::MakeBox(FVector(P.RootChord*.65+25,P.Span*.5+10,35));
     return !GetWorld()->OverlapBlockingTestByChannel(Center,Rotation.Quaternion(),ECC_Visibility,Bounds,Q);
 }
+bool UKestrelPractice::ToggleWingFromPointer()
+{
+    if(!Ready())return false;
+    const auto* PC=Cast<AHorizonController>(Walker->GetController());
+    if(!PC||PC->GrappleInHand())return false;
+    if(const auto* Camera=Walker->FindComponentByClass<UFieldCamera>();Camera&&Camera->CameraPhase()!=0)return false;
+    if(const auto* HUD=Cast<AWayfinderHUD>(PC->GetHUD());HUD&&(HUD->ConstructionActive()||HUD->DeviceActive()||HUD->IsGestureWheelOpen()))return false;
+    return ToggleWing();
+}
 bool UKestrelPractice::ToggleWing()
 {
     if(!Ready())return false;
     const auto* PC=Cast<AHorizonController>(Walker->GetController());
     const bool Open=State.Equipment.Mode==Kestrel::Phase::Opening||State.Equipment.Mode==Kestrel::Phase::Loaded;
+    if(PC->GrappleInHand()){LaunchIntent.Cancel();return false;}
+    if(State.Equipment.Mode==Kestrel::Phase::Folded&&!Movement->IsFalling()){
+        LaunchIntent.Toggle();
+        if(GEngine)GEngine->AddOnScreenDebugMessage(-1,2.f,FColor(226,193,130),LaunchIntent.Armed()?TEXT("Glider ready for your next jump"):TEXT("Jump deployment canceled"));
+        return true;
+    }
+    LaunchIntent.Cancel();
     if(State.Equipment.Mode==Kestrel::Phase::Folded){State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Walker->GetActorRotation().Yaw)),0,0};}
     const Kestrel::Access Facts{true,true,Movement->IsFalling(),Open||ClearWing(),true,PC->GrappleInHand()};
     const auto Result=Kestrel::Apply(State.Equipment,{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Sequence,
@@ -114,7 +132,7 @@ void UKestrelPractice::Fold(float Dt)
 }
 void UKestrelPractice::Stop()
 {
-    bArmed=false;Fold();
+    bArmed=false;LaunchIntent.Cancel();Fold();
     if(Movement.IsValid())Movement->RemoveTickPrerequisiteComponent(this);
     SetComponentTickEnabled(false);
     if(WingMesh){WingMesh->DestroyComponent();WingMesh=nullptr;}
@@ -128,7 +146,7 @@ void UKestrelPractice::ShowWing(float Dt)
     // Physics folds immediately if clearance or authority is lost. The visible
     // mechanism returns to its backpack state smoothly without retaining lift.
     if(State.Equipment.Open>0)VisualOpen=State.Equipment.Open;
-    else VisualOpen=FMath::Max(0.,VisualOpen-double(FMath::Max(0.f,Dt))/.65);
+    else VisualOpen=FMath::Max(0.,VisualOpen-double(FMath::Max(0.f,Dt))/(Rig.FoldSeconds>0?Rig.FoldSeconds:.65));
     const auto Pose=Kestrel::Mechanical::Pose(Rig,VisualOpen,VisualLoad);
     if(!Pose.Valid)return;
     const auto Make=[&](){auto* Mesh=NewObject<UProceduralMeshComponent>(Walker.Get(),NAME_None,RF_Transient);
@@ -152,11 +170,16 @@ void UKestrelPractice::ShowWing(float Dt)
 void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTickFunction* Function)
 {
     Super::TickComponent(Dt,Tick,Function);
-    if(!Ready()){if(bArmed){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);}return;}
+    if(!Ready()){LaunchIntent.Cancel();if(bArmed){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);}return;}
     auto* PC=Cast<AHorizonController>(Walker->GetController());
-    if(Dt<=0||Dt>.25f){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(Dt<=0||Dt>.25f){LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
     const auto Sample=Island->SampleEnvironment(Walker->GetActorLocation());
-    const bool Air=Movement->IsFalling();const bool Active=State.Equipment.Mode!=Kestrel::Phase::Folded;
+    const bool Air=Movement->IsFalling();
+    if(LaunchIntent.Armed()&&State.Equipment.Mode==Kestrel::Phase::Folded){
+        if(Air)State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Walker->GetActorRotation().Yaw)),0,0};
+        if(LaunchIntent.Advance(Dt,Air,Sample.bValid&&!PC->GrappleInHand(),!Air||ClearWing()))ToggleWing();
+    }
+    const bool Active=State.Equipment.Mode!=Kestrel::Phase::Folded;
     const Kestrel::Access Facts{true,true,Air,!Active||ClearWing(),true,PC->GrappleInHand()};
     if(!Sample.bValid||!Air||!Facts.Clear||Facts.LineActive){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
     if(!Active){Fold(Dt);return;}

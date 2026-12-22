@@ -27,14 +27,13 @@ struct FPracticeFlightProbe
     FVector Launch=FVector::ZeroVector;
     FString Dir,Root,Signal;
     bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
-    bool PressDeployThroughViewport()
+    bool PressThroughViewport(FKey Key)
     {
         if(!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return false;
         auto* ViewportClient=PC->GetGameInstance()->GetGameViewportClient();
         if(!ViewportClient||!ViewportClient->Viewport)return false;
         auto& Mapper=IPlatformInputDeviceMapper::Get();
         const auto Device=Mapper.GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
-        const auto Key=PC->BoundKey(EKeys::F4);
         const bool Fullscreen=ViewportClient->Viewport->IsFullscreen();
         const bool Consumed=ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Pressed,1.f,-1,Device,false,ViewportClient->Viewport));
         ViewportClient->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,Device,false,ViewportClient->Viewport));
@@ -63,10 +62,14 @@ struct FPracticeFlightProbe
             HUD->CloseFieldMenu();
             auto* K=C->FindComponentByClass<UKestrelPractice>();if(!K){K=NewObject<UKestrelPractice>(C,NAME_None,RF_Transient);C->AddInstanceComponent(K);K->RegisterComponent();}
             if(!K->Start(Island))return End(false,TEXT("equip"));Practice=K;
+            if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("default viewport ground arm"));
+            FString Reason;
+            if(!PC->BindLocalKey(EKeys::F4,EKeys::Q,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::Q||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::Ground)return End(false,TEXT("remapped viewport cancel"));
+            if(!PC->BindLocalKey(EKeys::F4,EKeys::F4,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(EKeys::LeftMouseButton)||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("mouse ground arm"));
             Launch=C->GetActorLocation()+FVector(0,0,4500);
             if(!C->SetActorLocation(Launch,false,nullptr,ETeleportType::TeleportPhysics))return End(false,TEXT("private airborne setup"));
             C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);C->GetCharacterMovement()->Velocity=C->GetActorForwardVector().GetSafeNormal2D()*1300;
-            if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressDeployThroughViewport()||K->FieldReadout().Mode!=Kestrel::ReadoutMode::Opening)return End(false,TEXT("default viewport deploy intent"));Stage=1;StepAt=Now;return true;
+            Stage=1;StepAt=Now;return true;
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
@@ -85,9 +88,8 @@ struct FPracticeFlightProbe
             if(!Captured&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
             if(Now-StepAt>3.&&!Captured)return End(false,TEXT("loaded wing photograph missing"));
             if(Now-StepAt>.85&&Captured){
-                FString Reason;
-                if(!PC->BindLocalKey(EKeys::F4,EKeys::Q,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::Q||!PressDeployThroughViewport()||
-                   Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::Folding)return End(false,TEXT("remapped viewport fold intent"));
+                if(!PressThroughViewport(EKeys::LeftMouseButton)||
+                   Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::Folding)return End(false,TEXT("mouse viewport fold intent"));
                 Stage=3;StepAt=Now;
             }
         } else if(Stage==3){
@@ -96,7 +98,7 @@ struct FPracticeFlightProbe
         } else if(Stage==4&&Now-StepAt>.45){
             if(MotionShots<8)return End(false,TEXT("native motion evidence insufficient"));
             for(int I=0;I<MotionShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelMotion-%03d.png"),I))))return End(false,TEXT("missing native motion frame"));
-            return End(true,TEXT("actual airborne deployment, movement, lift, field guide, folded visuals and native motion frames"));
+            return End(true,TEXT("viewport F4 and remap, mouse arm, auto deploy, mouse fold, actual lift and native motion frames"));
         }
         if(Stage<4||Now-StepAt<.25)SampleMotion(Now);
         return true;

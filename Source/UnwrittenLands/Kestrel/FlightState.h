@@ -69,7 +69,7 @@ inline bool StepDeployment(Session& S,const Rig& R,double Dt,Access A)
         S.Open=std::min(1.,S.Open+Dt/R.OpenSeconds);
         if(S.Open==1.)S.Mode=Phase::Loaded;
     } else if(S.Mode==Phase::Folding){
-        S.Open=std::max(0.,S.Open-Dt/(.6*R.OpenSeconds));
+        S.Open=std::max(0.,S.Open-Dt/(R.FoldSeconds>0?R.FoldSeconds:.6*R.OpenSeconds));
         if(S.Open==0.)S.Mode=Phase::Folded;
     }
     return true;

@@ -5,6 +5,7 @@
 #include "MovementBoundary.h"
 #include "MechanicalWing.h"
 #include "FlightReadout.h"
+#include "PracticeLaunch.h"
 #include "KestrelPractice.generated.h"
 
 class AIsland;
@@ -23,6 +24,7 @@ public:
     UKestrelPractice();
     bool Start(AIsland* Land);
     bool ToggleWing();
+    bool ToggleWingFromPointer();
     bool Armed() const { return bArmed; }
     double OpenFraction() const { return State.Equipment.Open; }
     double VisualFraction() const { return VisualOpen; }
@@ -49,6 +51,7 @@ private:
     FVector PreviousWind=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
+    Kestrel::LaunchLatch LaunchIntent{};
     bool bArmed=false,bAirOverride=false;
     float PriorAirControl=0.f;
     uint64 Frame=0,Sequence=0;

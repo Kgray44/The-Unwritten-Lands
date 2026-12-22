@@ -6,7 +6,7 @@ public class UnwrittenLands : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         if (Target.Configuration != UnrealTargetConfiguration.Shipping)
-            PrivateDependencyModuleNames.Add("Renderer");
+            PrivateDependencyModuleNames.AddRange(new[] { "Renderer", "ApplicationCore" });
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
         if (Target.bBuildEditor)
         {

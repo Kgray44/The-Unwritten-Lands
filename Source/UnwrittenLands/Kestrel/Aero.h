@@ -63,6 +63,7 @@ struct Rig{
     double MassKg=92,AreaM2=12,SpanM=8,Efficiency=.74,OpenSeconds=1.10;
     Profile Curve{};
     double RollResponse=1.; // bounded relative attitude rate, derived by assembly owner
+    double FoldSeconds=0.; // zero preserves existing assembly-derived timing
 };
 inline Rig StockRig(){
     Rig R;R.Curve.Count=9;
@@ -73,7 +74,7 @@ inline Rig StockRig(){
 inline bool ValidRig(const Rig& R){
     const auto V=[](double x,double a,double b){return std::isfinite(x)&&x>=a&&x<=b;};
     return V(R.MassKg,25,300)&&V(R.AreaM2,2,35)&&V(R.SpanM,2,20)&&V(R.Efficiency,.3,1)&&
-        V(R.SpanM*R.SpanM/R.AreaM2,1,20)&&V(R.OpenSeconds,.3,5)&&V(R.RollResponse,.3,2)&&ValidProfile(R.Curve);
+        V(R.SpanM*R.SpanM/R.AreaM2,1,20)&&V(R.OpenSeconds,.3,5)&&V(R.RollResponse,.3,2)&&(R.FoldSeconds==0||V(R.FoldSeconds,.3,5))&&ValidProfile(R.Curve);
 }
 struct ForceSample{
     bool Valid=false;

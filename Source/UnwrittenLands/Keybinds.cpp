@@ -467,13 +467,17 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
     if (Params.Key==BoundKey(EKeys::E) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Bank=AQuartermasterPracticeBank::Find(*Walker); Bank && Bank->Interact(*Walker)) return true;
-    if (Params.Key==BoundKey(EKeys::F4) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+    if (Params.Key==BoundKey(EKeys::F4) && Params.Key!=EKeys::LeftMouseButton && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWing())
                 return true;
     if (Params.Key==EKeys::LeftMouseButton && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD && FieldHUD->CaptureCableClick(Params.Event))
             return true;
+    if (Params.Key==EKeys::LeftMouseButton && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWingFromPointer())
+                return true;
     // Left/right are also movement inputs on the walking template. Send
     // a cable-owned edge to the usual HUD dispatch before enhanced input.
     if (!Params.bIsTouchEvent && !Params.IsGamepad() && !Params.Key.IsAnalog())

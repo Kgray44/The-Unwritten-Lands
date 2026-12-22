@@ -152,13 +152,14 @@ void AWaymarkHUD::DrawHUD()
     {
         using Kestrel::ReadoutMode;
         const bool Ground=Flight.Mode==ReadoutMode::Ground;
+        const bool GroundArmed=Flight.Mode==ReadoutMode::GroundArmed;
         const bool Ready=Flight.Mode==ReadoutMode::Ready;
         const bool Folding=Flight.Mode==ReadoutMode::Folding;
         const bool Flying=Flight.Mode==ReadoutMode::Flying||Flight.Mode==ReadoutMode::Opening;
-        const FString State=Ground?TEXT("SPARROW  /  Packed"):Ready?TEXT("SPARROW  /  Ready to deploy"):
+        const FString State=Ground?TEXT("SPARROW  /  Packed"):GroundArmed?TEXT("SPARROW  /  Ready on next jump"):Ready?TEXT("SPARROW  /  Ready to deploy"):
             Folding?TEXT("SPARROW  /  Folding"):Flight.Mode==ReadoutMode::Opening?TEXT("SPARROW  /  Opening"):TEXT("SPARROW  /  In flight");
-        const FString Cue=Ground?TEXT("Jump from high ground into clear air.") : Ready?FString::Printf(TEXT("%s  Deploy"),*Key(EKeys::F4)):
-            Folding?TEXT("Returning to packed position") : FString::Printf(TEXT("%s  Fold    |    %s/%s  Pitch    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
+        const FString Cue=Ground?FString::Printf(TEXT("%s / LMB  Arm next jump"),*Key(EKeys::F4)):GroundArmed?TEXT("Jump into clear air  |  Press again to cancel"):Ready?FString::Printf(TEXT("%s / LMB  Deploy"),*Key(EKeys::F4)):
+            Folding?TEXT("Returning to packed position") : FString::Printf(TEXT("%s / LMB  Fold    |    %s/%s  Pitch    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
         const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
             Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
         const float DX=FMath::Max(300.f,FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12))+54.f);
