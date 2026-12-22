@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Quartermaster/AutoDeposit.h"
+#include "../../Source/UnwrittenLands/Quartermaster/DepositRecord.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Quartermaster;
@@ -18,8 +18,12 @@ int main(){
     Check(p.Status==PackResult::Ready&&p.Moved==2&&p.Skipped==1&&p.Graph.Revision==2,"one-action partial deposit one graph revision");
     Check(p.Graph.Nodes[3].Parent==2&&p.Graph.Nodes[4].Parent==3&&p.Graph.Nodes[5].Parent==1,"label first, full rack fallback, pinned preserved");
     Check(PlanDeposit(g,1,1,items,routes,true).Graph==g,"whole request does not silently partially move");
+    auto record=EncodeDeposit(p);DepositPlan restored;
+    Check(DecodeDeposit(record,1,restored)&&restored.Graph==p.Graph&&restored.Source==1&&restored.Moved==2,"valid durable deposit receipt");
+    auto corrupt=record;corrupt[0]^=1;
+    Check(!DecodeDeposit(corrupt,1,restored)&&restored.Graph==p.Graph,"failed restore retains prior state");
     const std::array<UndoRoute,2> reverse{{{11,2,true,true},{12,3,true,true}}};
-    auto undo=UndoDeposit(p,1,p.Graph,2,reverse);
+    auto undo=UndoDeposit(restored,1,p.Graph,2,reverse);
     Check(undo.Status==PackResult::Ready&&undo.Graph.Revision==3&&undo.Graph.Nodes[3].Parent==1&&undo.Graph.Nodes[4].Parent==1,"undo deposit only with fresh reverse rights");
     auto deniedUndo=reverse;deniedUndo[1].Allowed=false;
     Check(UndoDeposit(p,1,p.Graph,2,deniedUndo).Graph==p.Graph,"denied undo leaves all intact");

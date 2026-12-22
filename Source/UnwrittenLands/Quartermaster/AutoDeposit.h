@@ -80,6 +80,24 @@ inline DepositPlan PlanDeposit(const PackGraph& G,std::uint64_t Source,std::uint
     if(!P.Moved){P.Status=PackResult::Unchanged;return P;}
     P.Graph.Revision=G.Revision+1;P.Status=PackResult::Ready;return P;
 }
+inline bool ValidDepositReceipt(const DepositPlan& P)
+{
+    if(P.Status!=PackResult::Ready||!P.Source||!P.Moved||P.Moved>MaxPackNodes||P.Skipped>MaxPackNodes-P.Moved||
+       ValidateGraph(P.Graph)!=PackResult::Ready||FindPack(P.Graph,P.Source)==MaxPackNodes)return false;
+    const auto Count=P.Moved+P.Skipped;std::size_t Moved=0;std::uint64_t Previous=0;
+    for(std::size_t I=0;I<P.Results.size();++I){
+        const auto& E=P.Results[I];
+        if(I>=Count){if(E.Item||E.Destination||E.Status!=PackResult::Invalid)return false;continue;}
+        if(!E.Item||E.Item<=Previous||static_cast<unsigned>(E.Status)>static_cast<unsigned>(PackResult::Unchanged))return false;
+        Previous=E.Item;
+        if(E.Status==PackResult::Ready){
+            const auto N=FindPack(P.Graph,E.Item);
+            if(!E.Destination||E.Destination==P.Source||N==MaxPackNodes||P.Graph.Nodes[N].Parent!=E.Destination)return false;
+            ++Moved;
+        }else if(E.Destination)return false;
+    }
+    return Moved==P.Moved;
+}
 struct UndoRoute {std::uint64_t Item=0,From=0;bool Allowed=false,Reachable=false;};
 // Host resolves the original durable receipt, not a caller-supplied plan,
 // and rechecks source capacity and every current item's return permission.
@@ -90,7 +108,7 @@ inline PackPlan UndoDeposit(const DepositPlan& Receipt,std::uint64_t Source,cons
     const auto Refuse=[&](PackResult S){return PackPlan{S,Current};};
     if(Revision!=Current.Revision||Receipt.Graph.Revision!=Revision||Receipt.Graph!=Current)
         return Refuse(PackResult::Stale);
-    if(Receipt.Status!=PackResult::Ready||!Source||Receipt.Source!=Source||!Receipt.Moved||
+    if(!ValidDepositReceipt(Receipt)||!Source||Receipt.Source!=Source||!Receipt.Moved||
         Receipt.Moved>MaxPackNodes||Facts.size()!=Receipt.Moved||Current.Revision==std::numeric_limits<std::uint64_t>::max()||
         ValidateGraph(Current)!=PackResult::Ready)return Refuse(PackResult::Invalid);
     auto N=Current;std::size_t Moved=0;
