@@ -4,6 +4,7 @@
 #include "../Equipment/FieldCamera.h"
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -95,7 +96,9 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed) const
     // The spine does not pitch with virtual aerodynamic trim. Only bank
     // and yaw rotate the rigid forward assembly; the trailing flap moves.
     const FRotator Rotation(0.,FMath::RadiansToDegrees(A.Yaw),FMath::RadiansToDegrees(A.Bank));
-    const FVector Root=C->GetActorTransform().TransformPositionNoScale(FVector(-20,0,155));
+    const auto Carrier=Kestrel::Carrier(A,1.,P.Lift);
+    if(!Carrier.Valid)return false;
+    const FVector Root=C->GetActorLocation()+V(Carrier.Root);
     const FVector Center=Root+Rotation.RotateVector(FVector(-P.RootChord*.55,0,0));
     FCollisionQueryParams Q(SCENE_QUERY_STAT(KestrelPracticeWing),false,C);
     const FCollisionShape Bounds=FCollisionShape::MakeBox(FVector(P.RootChord*.65+25,P.Span*.5+10,35.+P.RootChord*.30*std::sin(38.*Kestrel::Pi/180.)));
@@ -131,8 +134,79 @@ bool UKestrelPractice::ToggleWing()
     UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE intent result=%d"),int32(Result));
     return true;
 }
+bool UKestrelPractice::AcquirePilotOrientation()
+{
+    auto* C=Walker.Get();auto* M=Movement.Get();
+    if(!C||!M||!C->GetMesh()||C->GetMesh()->GetAttachParent()!=C->GetRootComponent())return false;
+    if(!bPilotOverride){
+        PriorOrient=M->bOrientRotationToMovement;PriorDesired=M->bUseControllerDesiredRotation;
+        PriorYaw=C->bUseControllerRotationYaw;PriorPitch=C->bUseControllerRotationPitch;PriorRoll=C->bUseControllerRotationRoll;
+        PriorPilotMesh=C->GetMesh()->GetRelativeTransform();bPilotOverride=true;
+    }
+    // Control/view remains independent; ordinary walking input cannot turn the
+    // body away from the flight heading. Never roll the native collision capsule.
+    M->bOrientRotationToMovement=false;M->bUseControllerDesiredRotation=false;
+    C->bUseControllerRotationYaw=false;C->bUseControllerRotationPitch=false;C->bUseControllerRotationRoll=false;
+    return true;
+}
+void UKestrelPractice::ReleasePilotOrientation()
+{
+    if(!bPilotOverride)return;
+    if(auto* M=Movement.Get()){M->bOrientRotationToMovement=PriorOrient;M->bUseControllerDesiredRotation=PriorDesired;}
+    if(auto* C=Walker.Get()){
+        C->bUseControllerRotationYaw=PriorYaw;C->bUseControllerRotationPitch=PriorPitch;C->bUseControllerRotationRoll=PriorRoll;
+        if(C->GetMesh())C->GetMesh()->SetRelativeTransform(PriorPilotMesh);
+    }
+    if(HarnessMesh)HarnessMesh->SetRelativeRotation(FRotator::ZeroRotator);
+    bPilotOverride=false;
+}
+void UKestrelPractice::PosePilot(const Kestrel::PilotCarrier& Carrier)
+{
+    if(!Carrier.Valid||!bPilotOverride||!Walker.IsValid())return;
+    auto* C=Walker.Get();
+    C->SetActorRotation(FRotator(0.,FMath::RadiansToDegrees(Carrier.Visual.Yaw),0.));
+    const FQuat Lean=FRotator(0.,0.,FMath::RadiansToDegrees(Carrier.Visual.Bank)).Quaternion();
+    if(auto* Mesh=C->GetMesh()){
+        auto Pose=PriorPilotMesh;
+        Pose.SetRotation(Lean*PriorPilotMesh.GetRotation());
+        Pose.SetLocation(Lean.RotateVector(PriorPilotMesh.GetLocation()));
+        Mesh->SetRelativeTransform(Pose);
+    }
+    // Bank everything about one common pivot, not merely the sail. This keeps
+    // shoulder straps and central collar attached throughout a turn.
+    if(HarnessMesh)HarnessMesh->SetRelativeRotation(Lean);
+    if(WingMesh){
+        WingMesh->SetRelativeLocation(Lean.RotateVector(FVector(-20,0,Carrier.Root.Dot(Carrier.Axes.Normal))));
+        WingMesh->SetRelativeRotation(Lean);
+    }
+}
+namespace {
+double AngleBetween(const FVector& A,const FVector& B)
+{
+    return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(A.GetSafeNormal(),B.GetSafeNormal()),-1.,1.)));
+}
+}
+double UKestrelPractice::PilotHeadingErrorDegrees() const
+{
+    if(!bPilotOverride||!WingMesh||!Walker.IsValid()||!Walker->GetMesh())return 1.e9;
+    const auto Body=Walker->GetMesh()->GetComponentQuat()*PriorPilotMesh.GetRotation().Inverse();
+    return AngleBetween(Body.GetForwardVector(),WingMesh->GetForwardVector());
+}
+double UKestrelPractice::PilotNormalErrorDegrees() const
+{
+    if(!bPilotOverride||!WingMesh||!Walker.IsValid()||!Walker->GetMesh())return 1.e9;
+    const auto Body=Walker->GetMesh()->GetComponentQuat()*PriorPilotMesh.GetRotation().Inverse();
+    return AngleBetween(Body.GetUpVector(),WingMesh->GetUpVector());
+}
+double UKestrelPractice::PilotAnchorGapCm() const
+{
+    if(!bPilotOverride||!WingMesh||!HarnessMesh)return 1.e9;
+    const auto P=Kestrel::Mechanical::Pose(Rig,VisualOpen,VisualLoad);
+    return FVector::Dist(HarnessMesh->GetComponentTransform().TransformPosition(FVector(-20,0,60+P.Lift)),WingMesh->GetComponentLocation());
+}
 void UKestrelPractice::ReleaseFlightMovement()
 {
+    ReleasePilotOrientation();
     if(Movement.IsValid()&&bAirOverride){
         Movement->AirControl=PriorAirControl;
         Movement->FallingLateralFriction=PriorFallingFriction;
@@ -182,10 +256,14 @@ void UKestrelPractice::ShowWing(float Dt)
     const bool NewWing=!WingMesh,NewHarness=!HarnessMesh;
     if(NewWing)WingMesh=Make();
     if(NewHarness)HarnessMesh=Make();
-    WingMesh->SetRelativeLocation(FVector(-20,0,60+Pose.Lift));
-    const auto Body=Walker->GetActorRotation();
-    const double Yaw=Body.Yaw+FMath::FindDeltaAngleDegrees(Body.Yaw,FMath::RadiansToDegrees(State.Wing.Yaw))*Pose.Openness;
-    WingMesh->SetWorldRotation(FRotator(0.,Yaw,FMath::RadiansToDegrees(State.Wing.Bank)*Pose.Openness));
+    if(bPilotOverride)PosePilot(Kestrel::Carrier(State.Wing,Pose.Openness,Pose.Lift));
+    else{
+        WingMesh->SetRelativeLocation(FVector(-20,0,60+Pose.Lift));
+        HarnessMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        const auto Body=Walker->GetActorRotation();
+        const double Yaw=Body.Yaw+FMath::FindDeltaAngleDegrees(Body.Yaw,FMath::RadiansToDegrees(State.Wing.Yaw))*Pose.Openness;
+        WingMesh->SetWorldRotation(FRotator(0.,Yaw,FMath::RadiansToDegrees(State.Wing.Bank)*Pose.Openness));
+    }
     const double Now=FPlatformTime::Seconds();
     if(NewWing||((VisualOpen>0||LastRenderedOpen!=VisualOpen)&&Now-LastVisualAt>=1./30.)){
         Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,CanvasMaterial,NewWing,VisualWetness);LastRenderedOpen=VisualOpen;LastVisualAt=Now;
@@ -251,6 +329,9 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         Movement->AirControl=0;Movement->FallingLateralFriction=0;
         Movement->BrakingDecelerationFalling=0;Movement->BrakingFrictionFactor=0;
         bAirOverride=true;
+    }
+    if(!AcquirePilotOrientation()){
+        State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*Movement->Mass);

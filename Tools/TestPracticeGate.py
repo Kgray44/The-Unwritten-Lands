@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 import Retention
 import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
-NAMES=["KestrelCruise","KestrelFlare","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
+NAMES=["KestrelBank","KestrelCruise","KestrelFlare","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
     return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),"")} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):

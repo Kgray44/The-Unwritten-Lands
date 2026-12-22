@@ -18,6 +18,7 @@
 #include "UnrealClient.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 namespace {
 struct FPracticeFlightProbe
 {
@@ -30,7 +31,20 @@ struct FPracticeFlightProbe
     bool LowJump=false,LowJumpAir=false,LowJumpLoaded=false,LowJumpReleased=false,LowJumpLanded=false;
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
-    bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false;
+    bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
+    int BankPhase=0;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
+    double RightBank=0,LeftBank=0;
+    bool BaseOrient=false,BaseDesired=false,BaseYaw=false,BasePitch=false,BaseRoll=false;
+    FTransform BaseMesh=FTransform::Identity;
+    bool CarrierAligned(){
+        const double Heading=Practice->PilotHeadingErrorDegrees(),Normal=Practice->PilotNormalErrorDegrees(),Anchor=Practice->PilotAnchorGapCm();
+        MaxHeadingError=FMath::Max(MaxHeadingError,Heading);MaxNormalError=FMath::Max(MaxNormalError,Normal);MaxAnchorGap=FMath::Max(MaxAnchorGap,Anchor);
+        return Heading<=.5&&Normal<=.5&&Anchor<=1.;
+    }
+    bool Restored(ACharacter* C){
+        const auto* M=C->GetCharacterMovement();
+        return C->GetMesh()&&C->GetMesh()->GetRelativeTransform().Equals(BaseMesh,.01)&&M->bOrientRotationToMovement==BaseOrient&&M->bUseControllerDesiredRotation==BaseDesired&&C->bUseControllerRotationYaw==BaseYaw&&C->bUseControllerRotationPitch==BasePitch&&C->bUseControllerRotationRoll==BaseRoll;
+    }
     double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0,FlareArmZ=0,MaxFlareRise=0,MinFlareSpeed=1e9;
     FVector LastAirVelocity=FVector::ZeroVector;
     double TouchdownVz=0,TouchdownNormal=0;
@@ -126,6 +140,7 @@ struct FPracticeFlightProbe
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
                 if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
+                if(!CarrierAligned())return End(false,TEXT("pilot and wing separated during sustained flight"));
                 MaxSpinePitch=FMath::Max(MaxSpinePitch,FMath::Abs(Practice->SpinePitchDegrees()));
                 MaxVisibleFlap=FMath::Max(MaxVisibleFlap,Practice->FlapDegrees());MinVisibleFlap=FMath::Min(MinVisibleFlap,Practice->FlapDegrees());
                 if(MaxSpinePitch>.3)return End(false,TEXT("rigid spine pitched instead of moving flaps"));
@@ -193,6 +208,8 @@ struct FPracticeFlightProbe
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
                     return End(false,TEXT("native walking/ordinary falling response not restored"));
                 if(MinVisibleFlap>-10.||MaxSpinePitch>.3)return End(false,TEXT("native trailing edge did not articulate with fixed spine"));
+                if(!Restored(C))return End(false,TEXT("ordinary pilot transform or rotation settings not restored at touchdown"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f"),MaxHeadingError,MaxNormalError,MaxAnchorGap);
                 if(FlareProbe){
                     if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
                     if(FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare touchdown too hard or insufficient control"));
@@ -249,6 +266,10 @@ struct FPracticeFlightProbe
             if(!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
             const auto Sample=Island->SampleEnvironment(C->GetActorLocation());if(!Sample.bValid)return true;
             HUD->CloseFieldMenu();
+            if(!C->GetMesh())return End(false,TEXT("pilot mesh missing"));
+            BaseMesh=C->GetMesh()->GetRelativeTransform();
+            const auto* CM=C->GetCharacterMovement();BaseOrient=CM->bOrientRotationToMovement;BaseDesired=CM->bUseControllerDesiredRotation;
+            BaseYaw=C->bUseControllerRotationYaw;BasePitch=C->bUseControllerRotationPitch;BaseRoll=C->bUseControllerRotationRoll;
             auto* K=C->FindComponentByClass<UKestrelPractice>();if(!K){K=NewObject<UKestrelPractice>(C,NAME_None,RF_Transient);C->AddInstanceComponent(K);K->RegisterComponent();}
             if(!K->Start(Island))return End(false,TEXT("equip"));Practice=K;
             if(Cruise){if(!SetupCruise(C,Island))return End(false,TEXT("no valid cruise corridor"));return true;}
@@ -302,6 +323,47 @@ struct FPracticeFlightProbe
                 Stage=2;StepAt=Now;return true;
             }if(Now-StepAt>5.)return End(false,TEXT("wing never loaded or no physical lift"));
         } else if(Stage==2){
+            if(BankProbe){
+                if(Practice->OpenFraction()!=1.||!C->GetCharacterMovement()->IsFalling()||!CarrierAligned())return End(false,TEXT("bank carrier alignment lost"));
+                const double Bank=Practice->WingBankDegrees();
+                if(BankPhase==0){
+                    InitialBankYaw=C->GetActorRotation().Yaw;
+                    // Deliberately look elsewhere while turning the real wing.
+                    // The camera may turn but the pilot must face the nose.
+                    PC->SetControlRotation(FRotator(0.,InitialBankYaw+75.,0.));
+                    PressThroughViewport(PC->BoundKey(EKeys::D),false);BankPhase=1;BankStart=Now;
+                }else if(BankPhase==1){
+                    MaxYawChange=FMath::Max(MaxYawChange,FMath::Abs(FMath::FindDeltaAngleDegrees(InitialBankYaw,C->GetActorRotation().Yaw)));
+                    RightBank=FMath::Max(RightBank,Bank);
+                    if(Bank>22.){
+                        const auto Path=FPaths::ProjectSavedDir()/TEXT("KestrelNativeBankRight.png");
+                        if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Path))FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+                        if(IFileManager::Get().FileExists(*Path)&&Now-BankStart>.7){
+                            ReleaseKey(PC->BoundKey(EKeys::D));PressThroughViewport(PC->BoundKey(EKeys::A),false);BankPhase=2;BankStart=Now;
+                        }
+                    }
+                    if(Now-BankStart>2.8)return End(false,TEXT("native right bank missing"));
+                }else if(BankPhase==2){
+                    MaxYawChange=FMath::Max(MaxYawChange,FMath::Abs(FMath::FindDeltaAngleDegrees(InitialBankYaw,C->GetActorRotation().Yaw)));
+                    LeftBank=FMath::Min(LeftBank,Bank);
+                    if(Bank< -22.){
+                        const auto Path=FPaths::ProjectSavedDir()/TEXT("KestrelNativeBankLeft.png");
+                        if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Path))FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+                        if(IFileManager::Get().FileExists(*Path)){
+                            ReleaseKey(PC->BoundKey(EKeys::A));BankPhase=3;BankStart=Now;
+                        }
+                    }
+                    if(Now-BankStart>3.2)return End(false,TEXT("native left bank missing"));
+                }else if(BankPhase==3){
+                    if(FMath::Abs(Bank)<3.){
+                        if(MaxYawChange<3.||RightBank<22.||LeftBank> -22.)return End(false,TEXT("banked flight did not change real heading"));
+                        UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK geometry heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f right=%.2f left=%.2f yaw_change=%.2f"),MaxHeadingError,MaxNormalError,MaxAnchorGap,RightBank,LeftBank,MaxYawChange);
+                        BankPhase=4;
+                    }
+                    if(Now-BankStart>2.8)return End(false,TEXT("bank did not settle"));
+                }
+                if(BankPhase!=4){SampleMotion(Now);return true;}
+            }
             const FString Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlight.png");
             const bool Captured=IFileManager::Get().FileExists(*Shot);
             if(!Captured&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
@@ -312,11 +374,12 @@ struct FPracticeFlightProbe
                 Stage=3;StepAt=Now;
             }
         } else if(Stage==3){
-            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));Stage=4;StepAt=Now;}
+            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){if(!Restored(C))return End(false,TEXT("pilot orientation not restored after airborne fold"));const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));Stage=4;StepAt=Now;}
             if(Stage==3&&Now-StepAt>4.)return End(false,TEXT("fold timeout"));
         } else if(Stage==4&&Now-StepAt>.45){
             if(MotionShots<8)return End(false,TEXT("native motion evidence insufficient"));
             for(int I=0;I<MotionShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelMotion-%03d.png"),I))))return End(false,TEXT("missing native motion frame"));
+            if(BankProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK PASS actual left/right bank, synchronized pilot heading and perpendicular body, anchor stable, ordinary rotation restored"));
             return End(true,TEXT("viewport F4 and remap, mouse arm, auto deploy, mouse fold, actual lift and native motion frames"));
         }
         if(Stage<4||Now-StepAt<.25)SampleMotion(Now);
@@ -326,13 +389,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Bank=Mode==TEXT("Bank"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

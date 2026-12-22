@@ -1,3 +1,4 @@
+#include "../Kestrel/KestrelPractice.h"
 #include "FieldCamera.h"
 #include "../DiscoveryMode.h"
 #include "../Horizon.h"
@@ -201,6 +202,9 @@ void UFieldCamera::ServerFirstView_Implementation(bool First)
 void UFieldCamera::FaceView(bool Enable)
 {
     if (Facing==Enable) return;
+    // Let the flight carrier release its saved orientation before a deliberate
+    // perspective change; it will capture the new ordinary settings next tick.
+    if(auto* K=GetOwner()->FindComponentByClass<UKestrelPractice>())K->ReleasePilotOrientation();
     auto* Move=CastChecked<ACharacter>(GetOwner())->GetCharacterMovement();
     if (!Move) return;
     if (Enable)

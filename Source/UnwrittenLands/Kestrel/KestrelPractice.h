@@ -7,6 +7,7 @@
 #include "FlightReadout.h"
 #include "PracticeLaunch.h"
 #include "PracticeSurface.h"
+#include "PilotCarrier.h"
 #include "KestrelPractice.generated.h"
 
 class AIsland;
@@ -34,6 +35,11 @@ public:
     void Stop();
     // Release before ExplorerPresence saves its ordinary ground response.
     void ReleaseFlightMovement();
+    // Camera/perspective retains ownership of its ordinary rotation settings.
+    void ReleasePilotOrientation();
+    double PilotHeadingErrorDegrees() const;
+    double PilotNormalErrorDegrees() const;
+    double PilotAnchorGapCm() const;
     double RearLinkGapCm() const;
     double SpinePitchDegrees() const;
     double FlapDegrees() const { return LastFlapDegrees; }
@@ -48,6 +54,8 @@ private:
     bool ClearWing(const Kestrel::Attitude* Proposed=nullptr) const;
     void Fold(float Dt=0.f);
     void ShowWing(float Dt=0.f);
+    bool AcquirePilotOrientation();
+    void PosePilot(const Kestrel::PilotCarrier& Carrier);
     TWeakObjectPtr<AIsland> Island;
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<UCharacterMovementComponent> Movement;
@@ -64,7 +72,9 @@ private:
     Kestrel::LaunchLatch LaunchIntent{};
     Kestrel::PracticeSurface SurfaceControl{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
-    bool bArmed=false,bAirOverride=false;
+    bool bArmed=false,bAirOverride=false,bPilotOverride=false;
+    bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;
+    FTransform PriorPilotMesh=FTransform::Identity;
     float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
     uint64 Frame=0,Sequence=0;
 };
