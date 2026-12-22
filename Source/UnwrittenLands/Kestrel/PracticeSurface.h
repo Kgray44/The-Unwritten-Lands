@@ -15,8 +15,9 @@ inline double FlareTrimLimit(const Rig& R,double Speed,double Density)
     return std::clamp((L-.14)/.32,-.28,.36);
 }
 // Game-practice variable-camber control. The established solver's pitch
-// channel represents effective trim, not visible rigid spine angle. The
-// actual flap carries drag; trim compensation limits excess lift at speed.
+// channel represents effective trim; the shared carrier separately renders
+// a bounded fraction of it. The flap remains independently articulated and
+// carries drag; trim compensation limits excess lift at speed.
 struct PracticeSurface
 {
     double Command=0,FlareRemaining=0,Approach=0,Angle=0;

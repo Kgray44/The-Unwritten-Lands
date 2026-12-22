@@ -128,11 +128,11 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed) const
     const auto* C=Walker.Get();const auto P=Kestrel::Mechanical::Pose(Rig,1.);
     if(!P.Valid)return false;
     const auto& A=Proposed?*Proposed:State.Wing;
-    // The spine does not pitch with virtual aerodynamic trim. Only bank
-    // and yaw rotate the rigid forward assembly; the trailing flap moves.
-    const FRotator Rotation(0.,FMath::RadiansToDegrees(A.Yaw),FMath::RadiansToDegrees(A.Bank));
+    // The clearance estimate uses the same full-open carrier pose as the
+    // visible assembly, including its bounded pitch and independent flaps.
     const auto Carrier=Kestrel::Carrier(A,1.,P.Lift);
     if(!Carrier.Valid)return false;
+    const FRotator Rotation(FMath::RadiansToDegrees(Carrier.Visual.Pitch),FMath::RadiansToDegrees(Carrier.Visual.Yaw),FMath::RadiansToDegrees(Carrier.Visual.Bank));
     const FVector Root=C->GetActorLocation()+V(Carrier.Root);
     const FVector Center=Root+Rotation.RotateVector(FVector(-P.RootChord*.55,0,0));
     FCollisionQueryParams Q(SCENE_QUERY_STAT(KestrelPracticeWing),false,C);
@@ -204,14 +204,14 @@ void UKestrelPractice::PosePilot(const Kestrel::PilotCarrier& Carrier)
     if(!Carrier.Valid||!bPilotOverride||!Walker.IsValid())return;
     auto* C=Walker.Get();
     C->SetActorRotation(FRotator(0.,FMath::RadiansToDegrees(Carrier.Visual.Yaw),0.));
-    const FQuat Lean=FRotator(0.,0.,FMath::RadiansToDegrees(Carrier.Visual.Bank)).Quaternion();
+    const FQuat Lean=FRotator(FMath::RadiansToDegrees(Carrier.Visual.Pitch),0.,FMath::RadiansToDegrees(Carrier.Visual.Bank)).Quaternion();
     if(auto* Mesh=C->GetMesh()){
         auto Pose=PriorPilotMesh;
         Pose.SetRotation(Lean*PriorPilotMesh.GetRotation());
         Pose.SetLocation(Lean.RotateVector(PriorPilotMesh.GetLocation()));
         Mesh->SetRelativeTransform(Pose);
     }
-    // Bank everything about one common pivot, not merely the sail. This keeps
+    // Pitch and bank everything about one common pivot, not merely the sail. This keeps
     // shoulder straps and central collar attached throughout a turn.
     if(HarnessMesh)HarnessMesh->SetRelativeTransform(FTransform(Lean,FVector::ZeroVector,FVector::OneVector));
     if(WingMesh){

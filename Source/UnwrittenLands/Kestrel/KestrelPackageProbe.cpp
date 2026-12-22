@@ -123,7 +123,7 @@ struct FPracticeFlightProbe
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER_RESTORE mesh=%d orient=%d desired=%d yaw=%d pitch=%d roll=%d"),int(Mesh),int(Orient),int(Desired),int(Yaw),int(Pitch),int(Roll));
         return Mesh&&Orient&&Desired&&Yaw&&Pitch&&Roll;
     }
-    double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0,FlareArmZ=0,MaxFlareRise=0,MinFlareSpeed=1e9;
+    double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,MinSignedPitch=9.,MaxSignedPitch=-9.,FlareInputAt=0,FlareArmZ=0,MaxFlareRise=0,MinFlareSpeed=1e9;
     FVector LastAirVelocity=FVector::ZeroVector;
     double TouchdownVz=0,TouchdownNormal=0;
     FVector CourseStart{},CourseHeading{},CourseTakeoff{},CourseDeckCenter{};
@@ -174,7 +174,7 @@ struct FPracticeFlightProbe
         M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
-        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
+        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinSignedPitch=9.;MaxSignedPitch=-9.;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
         CruiseStart=C->GetWorld()->GetTimeSeconds();DeckWarmAt=0;Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
@@ -225,9 +225,12 @@ struct FPracticeFlightProbe
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
                 if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
                 if(!CarrierAligned())return End(false,TEXT("pilot and wing separated during sustained flight"));
-                MaxSpinePitch=FMath::Max(MaxSpinePitch,FMath::Abs(Practice->SpinePitchDegrees()));
+                const double ActualPitch=Practice->SpinePitchDegrees();
+                const double ExpectedPitch=FMath::Clamp(Practice->WingPitchDegrees()*.32,-8.,8.)*Practice->VisualFraction();
+                MaxSpinePitch=FMath::Max(MaxSpinePitch,FMath::Abs(ActualPitch));
+                MinSignedPitch=FMath::Min(MinSignedPitch,ActualPitch);MaxSignedPitch=FMath::Max(MaxSignedPitch,ActualPitch);
                 MaxVisibleFlap=FMath::Max(MaxVisibleFlap,Practice->FlapDegrees());MinVisibleFlap=FMath::Min(MinVisibleFlap,Practice->FlapDegrees());
-                if(MaxSpinePitch>.3)return End(false,TEXT("rigid spine pitched instead of moving flaps"));
+                if(MaxSpinePitch>8.05||FMath::Abs(ActualPitch-ExpectedPitch)>.15)return End(false,TEXT("visible carrier pitch did not follow bounded aerodynamic attitude"));
                 if(FlareProbe&&!FlareRequested&&Practice->HeightAboveTerrainM()>0&&Practice->HeightAboveTerrainM()<4.8){
                     ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);FlareRequested=true;FlareInputAt=T;FlareArmZ=C->GetActorLocation().Z;
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE input S at height %.2f speed %.2f"),Practice->HeightAboveTerrainM(),V.Size2D()*.01);
@@ -291,13 +294,14 @@ struct FPracticeFlightProbe
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
                     return End(false,TEXT("native walking/ordinary falling response not restored"));
-                if(MinVisibleFlap>-10.||MaxSpinePitch>.3)return End(false,TEXT("native trailing edge did not articulate with fixed spine"));
+                if(MinVisibleFlap>-10.||MaxSpinePitch>8.05||MaxSignedPitch-MinSignedPitch<1.)return End(false,TEXT("native trailing edge or gentle carrier pitch not witnessed"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_PITCH PASS rendered degrees min=%.2f max=%.2f with preserved carrier and independent flaps"),MinSignedPitch,MaxSignedPitch);
                 if(!Restored(C))return End(false,TEXT("ordinary pilot transform or rotation settings not restored at touchdown"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f"),MaxHeadingError,MaxNormalError,MaxAnchorGap);
                 if(FlareProbe){
                     if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
                     if(FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare touchdown too hard or insufficient control"));
-                    UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, rigid spine %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, bounded carrier pitch %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
                 }
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
                 for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
