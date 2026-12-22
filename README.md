@@ -290,6 +290,7 @@ The owner has prioritized physical photography and a natural camera experience a
 - [Architecture and persistence](docs/07-ARCHITECTURE.md)
 - [Builds, performance and verification](docs/08-DELIVERY.md)
 - [Roadmap and parallel work](docs/09-ROADMAP.md)
+- [Project Causeway · civil engineering and transportation](docs/Causeway/README.md) · Design for eleven divisions, from a staked footpath to connected ports, railways and utilities. [The Workshop Road](docs/Causeway/Field-Tests.md#the-workshop-road) is the first proposed outing.
 - [Technical references and asset policy](docs/10-REFERENCES.md)
 - [Codex launch mission](docs/11-CODEX-MISSION.md)
 - [Tangible playable progress — shared owner playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md)

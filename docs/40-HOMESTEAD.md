@@ -14,6 +14,8 @@ Own `Source/UnwrittenLands/Homestead/`, corresponding isolated tests and origina
 
 The host repeats footprint, headroom, substrate, overlap and support checks. Use the existing terrain and water samplers. Persist a bounded versioned record through Core’s Waymark path only after admission. Identify anchors by persistent structure GUID and fixed socket. Ask Ingenuity to veto removal while an attached assembly needs support. Keep any framed personal photograph private.
 
+[Causeway bridges](Causeway/Span.md) and [harbor works](Causeway/Anchorage.md) extend the same support, placement and permission checks. Link the actual seats, foundations, moving decks and gangways to route clearance. Before removing a support, account for occupants, connected services and the remaining way out.
+
 ## Evidence and follow-through
 
 Attempt placement on a steep face, in a channel, across a player, beside a valid structure and over a support seam. Exercise cancellation, stale request, removal, join and corrupt restore with rollback. Preserve older waymarks.

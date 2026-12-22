@@ -14,6 +14,8 @@ Own `Source/UnwrittenLands/Exploration/`, corresponding isolated tests and origi
 
 Journey owns the observed trail, landmarks and instrument readings. Wayfinder draws the map, notes and controls. Use island-origin metres with north +X and east +Y. Break the line across travel, restarts and missing observations. Bind private observations to the world GUID and generation fingerprint. Validate verified photo references before opening. Field Camera owns optics and prints.
 
+[Causeway surveys](Causeway/Survey.md) use the same observations, datum and map coverage. A player can publish construction stakes without publishing the private sketch, photographs or unvisited geography. A terrain revision marks affected stations stale.
+
 ## Evidence and follow-through
 
 Verify two independent local profiles, hiding unvisited cells, travel to a different world, return, missing image, renaming and repeated visits. Cap survey growth and drawing work. No sharing of personal notes or routes by default.

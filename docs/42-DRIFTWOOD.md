@@ -12,6 +12,8 @@ Own `Source/UnwrittenLands/Driftwood/`, corresponding isolated tests and origina
 
 Use a single world and instant for each bounded group of hull samples. Clip displacement at both waterline and bed. Apply drag to relative point velocity with angular motion. Record water reaction separately until accepted. Authority validates seat reservation, strokes, collision and safe dismount. Embodiment owns pose, Free Gaze owns ride framing and Wayfinder owns remapping.
 
+[Causeway berths](Causeway/Anchorage.md) and [lock passages](Causeway/Waterway.md) use Driftwood’s actual hull, seats, draft and boarding state. Return measured clearance and mooring loads. Check both a moving gangway and an interrupted lock cycle before claiming a navigable service.
+
 ## Evidence and follow-through
 
 Begin at four hull points plus one blade. Check draft, a dry contact, shallow grounding, drift, zero relative flow, mirrored yaw and outlet passage at two time steps. Reject mixed worlds and invalid samples. Check a second observer, disconnect and recovery. Report one-way coupling honestly.

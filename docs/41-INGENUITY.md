@@ -18,6 +18,8 @@ Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and origi
 
 Use stable device and socket IDs, typed hydraulic, shaft and electrical connections, explicit SI units and common head datum. The host steps in a stable order. Homestead owns structural attachment and removal. Confluence owns accepted hydraulic exchange. A local flow estimate cannot supply unlimited energy. Reuse one contextual instrument display through Wayfinder.
 
+[Causeway](Causeway/Integration.md) proposes service routes for physical machines. Ingenuity retains the line, device, port and power calculations. Use the [ore incline](Causeway/Ironway.md#the-ore-incline) to balance mechanical work, recovered electricity and braking when the receiver fills. Use [Lifelines](Causeway/Lifelines.md) to compare remote meter readings under load.
+
 ## Evidence and follow-through
 
 Reverse the head, stall the shaft, fill the receiver, invalidate a port revision and repeat the same step. Account for source, delivery, storage, mechanical work and losses. Compare one and two observers with the machinery off screen. Keep open and pressurized interfaces separate.

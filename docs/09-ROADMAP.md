@@ -59,7 +59,9 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 0.0.4 Beyond Horizon: chunk streaming, maps/discovery, durable saves.
 0.0.5 First Tools: physical camera and reusable equipment interaction; resources and inventory later.
 0.0.6 Somewhere to Call Home: placement/building, shared persistent structures.
-0.0.7 Forgotten World: modular ruins, caves, infrastructure and discovery.
+0.0.7 Forgotten World: modular ruins, caves, [infrastructure](Causeway/README.md) and discovery.
+
+> **Causeway · 22 December 2026 · Design.** Start with [The Workshop Road](Causeway/Field-Tests.md#the-workshop-road). Prove a reversible survey before committing formation, drainage, a crossing and a delivery. Expand through railways, waterways, harbors, lifts, utilities, freight and stewardship as individual dependencies qualify. CW01–11 can advance independently of ruin restoration and release numbering.
 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
 0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Sailing and advanced engineering now have separate active development tracks; production-grade implementations remain incremental. Later settlements, advanced photography and optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
