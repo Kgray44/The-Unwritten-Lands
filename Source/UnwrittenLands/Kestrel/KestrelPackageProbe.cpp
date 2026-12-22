@@ -33,6 +33,8 @@ struct FPracticeFlightProbe
     bool Cruise=false,CruiseWing=false,CruiseAir=false;
     FVector CourseStart{},CourseHeading{},CourseTakeoff{},CourseDeckCenter{};
     TWeakObjectPtr<AActor> LaunchPlatform;
+    TWeakObjectPtr<AIsland> CourseIsland;
+    float NormalAirControl=0,NormalFallBrake=0,NormalFallFriction=0;
     double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
     double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0;
     int CruiseShots=0;
@@ -45,7 +47,7 @@ struct FPracticeFlightProbe
         // Prefer a real inland, headwind corridor. The temporary raised
         // collision deck is a test fixture only; no airborne teleport or
         // injected flying velocity. Both trials start on the same solid deck.
-        const auto Here=C->GetActorLocation();
+        CourseIsland=Island;const auto Here=C->GetActorLocation();
         const auto Air=Island->SampleEnvironment(Here);
         double Best=-1e9;
         for(int I=0;I<16;++I){
@@ -107,7 +109,10 @@ struct FPracticeFlightProbe
             ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));
             // Hold the same W input through both baseline and wing flights.
             CourseTakeoff=C->GetActorLocation();AirStart=CruiseLast=T;CourseLastLog=T;CruiseAir=true;
-            if(CruiseWing)FlightLaunchSpeed=M->Velocity.Size2D();else BaseLaunchSpeed=M->Velocity.Size2D();
+            if(CruiseWing)FlightLaunchSpeed=M->Velocity.Size2D();else{
+                BaseLaunchSpeed=M->Velocity.Size2D();NormalAirControl=M->AirControl;
+                NormalFallBrake=M->BrakingDecelerationFalling;NormalFallFriction=M->FallingLateralFriction;
+            }
             Stage=23;return true;
         }
         if(Stage==23){
@@ -130,7 +135,18 @@ struct FPracticeFlightProbe
             }
             if(T-CourseLastLog>=.5){CourseLastLog=T;UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE wing=%d t=%.2f range=%.2f drop=%.2f speed=%.2f vz=%.2f pitch=%.1f open=%.3f stable=%.2f rear_gap_cm=%.3f"),int(CruiseWing),T-AirStart,Dist,Drop,V.Size2D(),V.Z,Practice->WingPitchDegrees(),Practice->OpenFraction(),StableSeconds,Practice->RearLinkGapCm());}
             if(!M->IsFalling()&&CruiseAir){
-                if(!M->IsMovingOnGround()||Drop<3000.)return End(false,TEXT("cruise did not land below launch deck"));
+                // The real island rises and falls. A fixed 30 m drop is not a
+                // landing criterion; prove native walkable contact outside the
+                // test deck, at the sampled terrain, with no water or teleport.
+                const auto& Floor=M->CurrentFloor;
+                const auto Land=CourseIsland.IsValid()?CourseIsland->SampleEnvironment(C->GetActorLocation()):FIslandSample{};
+                const auto Foot=Floor.HitResult.ImpactPoint;
+                const bool Dry=Land.bValid&&(!Land.Water.Valid||Land.Water.SurfaceZ<=Foot.Z+10.);
+                const bool Terrain=Land.bValid&&FMath::Abs(Foot.Z-Land.FloorZ)<150.;
+                const bool Deck=Floor.HitResult.GetActor()==LaunchPlatform.Get();
+                const double Along=FVector::DotProduct(C->GetActorLocation()-CourseDeckCenter,CourseHeading);
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE ground mode=%d walkable=%d deck=%d dry=%d terrain=%d floor=%s expected_z=%.2f drop=%.2f along=%.2f contact=%s"),int(M->MovementMode),int(Floor.IsWalkableFloor()),int(Deck),int(Dry),int(Terrain),*Foot.ToCompactString(),Land.FloorZ,Drop,Along,*GetNameSafe(Floor.HitResult.GetActor()));
+                if(!M->IsMovingOnGround()||!Floor.IsWalkableFloor()||Deck||!Dry||!Terrain||Drop<=0.||Along<=650.)return End(false,TEXT("cruise did not establish walkable dry terrain contact outside deck"));
                 if(!CruiseWing){
                     ReleaseKey(PC->BoundKey(EKeys::W));
                     BaseRange=Dist;BaseTime=T-AirStart;CruiseWing=true;
@@ -149,6 +165,8 @@ struct FPracticeFlightProbe
         if(Stage==24){
             if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.){
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
+                if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
+                    return End(false,TEXT("native walking/ordinary falling response not restored"));
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
                 for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE PASS solid-deck native sprint and jump, held-forward flight, matched folded baseline, sustained glide, clean native landing"));
