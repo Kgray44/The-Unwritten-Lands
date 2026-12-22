@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline a1f4e982](https://github.com/Kgray44/The-Unwritten-Lands/commit/a1f4e98242f9b0819b9497067646d3e4f609a3cc) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**82 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 10 designs · 2 ongoing responsibilities
+**84 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 12 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -32,6 +32,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
+| [Weatherglass](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Weatherglass/README.md) | Design | 10 · WG01–10 | 0% | For [The Approaching Storm](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Weatherglass/Approaching-Storm.md), start in calm air. Track one gust with simultaneous readings above the canopy, beneath the trees and in a clearing. Check that the crowns still move when the player’s clothing settles. |
 | [Living Landscape](36-LIVING-LANDSCAPE.md) | Playable | 6 · LL01–06 | 55% | [Survey waterfalls](STATUS.md#fractured-waterfall-cliffs), valleys and the Windward coast are visible. Connect landforms, contact, sound and discovery on one walk. |
 | [Earthworks · editable terrain and supplies](https://github.com/Kgray44/The-Unwritten-Lands/blob/a5074093940816f2b30ec502b7c15a32945a6444/docs/Earthworks/README.md) | Design | 12 · EW01–12 | 0% | In the proposed [Breaking Ground test](https://github.com/Kgray44/The-Unwritten-Lands/blob/a5074093940816f2b30ec502b7c15a32945a6444/docs/Earthworks/Field-Tests.md#breaking-ground), tunnel beneath a trail across a region boundary and use the excavated rock to build a step. After a cold restart, walk both routes and check the step and remaining stock. |
 | [Procedural wilderness](76-PROCEDURAL-WILDERNESS.md) | Partial | 5 field passes | 35% | [Windows 165](STATUS.md#crest-spray-and-mist) showed a waterfall crest and drifting spray in survey. Follow a tributary from the forest to the bank without shortcuts and identify the same outcrop on the way back. |
@@ -86,6 +87,7 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | --- | --- | ---: | ---: | --- |
 | [Homestead](40-HOMESTEAD.md) | Playable | 8 · HS01–08 | 40% | Solo placement and use are available. Reopen a furnished shelter, remove a support and verify structural rules, permissions and recovery. |
 | [Ingenuity](41-INGENUITY.md) | Playable | 9 · IN01–09 | 40% | [Ground rigs, wiring and the winch](ENGINEERING-ON-FOOT.md) work within a visit. Restore the same working assembly and its connections after reload. |
+| [Ingenuity · Instrumentation and Control](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Ingenuity/Instrumentation/README.md) | Design | 8 · IC01–08 | 0% | In [Quiet wire](https://github.com/Kgray44/The-Unwritten-Lands/blob/13845347c862e1fdc07e2aa496721bff449ae545/docs/Ingenuity/Instrumentation/Observatory.md#field-trials), compare exposed and sheltered wind meters. Distinguish a healthy 4 mA reading in calm air from a broken circuit. Reconnect one lead without interrupting the other meter. |
 | [Physical engineering](45-PHYSICAL-ENGINEERING.md) | Partial | 8 tests · A–H | 35% | Gears, chains, belts and branching cables cover parts of the tests. Drive a lamp from a measured finite water supply and account for the losses. |
 | [Tether · field winch](62-TETHER.md) | Playable | 12 · T00–10 + T01R | 40% | [Field pulls](STATUS.md#field-winch-travel), braking, lowering and refits exist. Repeat a climb with two gear sets and isolate the effect of powered assistance before testing moving loads. |
 | [Driftwood · canoe and sailing](42-DRIFTWOOD.md) | Playable canoe | 8 · DW01–08 | 45% | [Solo boarding and strokes](STATUS.md#cedar-canoe-in-solo-windward) exist. Prove a packaged paddle out and back, then docking, persistent position and two paddlers. |
